@@ -38,7 +38,8 @@ rel: reinforces -> [[feedback_converge_repeated_shapes]]
 The user decided on 2026-11-08 that the memory dir is organised by TYPE (lifecycle) in folders,
 never by topic, and that topics come from derived subjects
 ([[plan-26-memory-organisation#context]]). What the plan measured before deciding
-([[plan-26-memory-organisation#measured]]):
+([[plan-26-memory-organisation#measured]]; the cites below name the code of 2026-11-08, before
+26.1-26.4 changed it, and are kept as history):
 
 - **The refmatrix dir is flat.** 291 top-level `.md` files: 40 save-states plus 250 typed files;
   `impressions/` holds 67. Every save-state reader and writer is top-level only
@@ -152,7 +153,9 @@ of a memory dir:
 
 The store a memdir belongs to is resolved from its UNRESOLVED path
 `~/.claude/projects/<slug>/memory` via the projects slug (`_root_from_projects_slug`), never from
-the caller's cwd (plan-26 B2; [[task-26.5-memory-organise-verb]] AC-1).
+the caller's cwd (plan-26 B2; [[task-26.5-memory-organise-verb]] AC-1). "Never from the cwd"
+means the cwd never overrides a slug match; which roots the slug can match is stated in
+[[#amend-2026-11-15]].
 
 - The path is never `.resolve()`d: a symlinked memdir (viascope's) resolves outside `projects/`
   and the lookup would fail.
@@ -391,7 +394,7 @@ rel: derives-from -> [[plan-review-2026-11-13#lead]]
 rel: derives-from -> [[bsd-spec-t2-b5fe2d3]]
 
 - **2026-11-13 (plan-review L11, L12, L37; spec gaps G4 and G19).** The status stays Proposed. {#amend-2026-11-13}
-  - Appendix A's MEMORY-RULES text carries the marker condition (L11; `contra-a.md` Ca-4).
+  - Appendix A's MEMORY-RULES text carries the marker condition (L11; [[pop-2026-11-13-contra-a]] Ca-4).
   - Appendix A.2 proposes forget-flow step 5 for the user's decision at 26.8 AC-8 (L12; Ca-9).
   - [[#marker]]'s every-dir list gains classification by location (bug-220, L37), scoped to
     walks without `--as-memory`.
@@ -407,11 +410,33 @@ rel: derives-from -> [[bsd-spec-t2-b5fe2d3]]
   - The marker-encoding open question is marked closed.
   - No folder, identity or gating rule changes. The reroute is ungated because it is store-side,
     and its only possible file write is already marker-gated.
+- **2026-11-15 (freshness revision of the T2 specs).** Re-read at `master` `b2f74b0` (0.84.0).
+  The status stays Proposed; moving it to Accepted is proposed to the lead
+  ([[plan-26-memory-organisation#rev-note-fresh-proposals]], P8), since 26.1-26.4 and 26.6 have
+  been deployed on this decision since 0.82.0. {#amend-2026-11-15}
+  - **The resolver's candidate set, stated.** [[#store-resolution]] resolves a slug against
+    `discovery.discover_roots()`: the launchd-supervised roots, the registry, the global store
+    and the caller's own root. A store in none of the first three resolves only when the caller
+    stands in it, and from anywhere else its memdir reads "no store". Two fleet stores were in
+    that state on 2026-11-15. Excluding the caller's root, with a named error in its place, is
+    proposed (P3) and is not part of this ADR yet.
+  - **A twin is any `kind=doc` row at the memory file's path**, whatever its name: a row named
+    by relative path (stores built before 0.84.0 on a tldr cache) as well as one named by the
+    doc id ([[task-26.5-memory-organise-verb#fresh-routing]]). This narrows nothing in
+    [[#marker]]; it says what "twin" covers.
+  - **Appendix A.2's premise was re-read and holds:** no path in `ingest_gmd.py` removes a
+    memory row for a vanished file. 26.8 AC-8 still re-checks it at the deployed sha.
+  - **Q8 is closed** ([[#q8-b-closed]]).
+  - No folder, identity, marker or gating rule changes.
 
 ## Lines that change under plan-review Q8 b {#q8-b}
 
-Q8 is open ([[open-questions]]). This ADR holds under Q8 a or c. Under Q8 b (save-states kept
-out at ingest), three things change:
+**Closed 2026-11-13: Q8 = a, as amended by Q9 (D-Q1 is final,
+[[plan-review-2026-11-13#d-q1]]).** Save-states stay in the store. Nothing below changes; the
+list is kept as a record. {#q8-b-closed}
+
+As written while Q8 was open ([[open-questions]]): this ADR holds under Q8 a or c. Under Q8 b
+(save-states kept out at ingest), three things change:
 - [[#authority]]'s "the bridge stores that mtype and counts each override";
 - [[#marker]]'s every-dir "save-state mtype correction in the store".
 
@@ -425,6 +450,6 @@ by `organise --apply` stays.
 
 | decision | basis | status |
 |---|---|---|
-| The spec-wave revisions in this file are approved by the lead on the user's pattern (d9co) after ch-bsd bsd-spec-t2 r8 MEH-only (0B/0S/2M), folded at `8ea3230` per L66 with no further round | `workflow/bullshit/2026-11-14-0105-spec-t2-r8-e3cd4c7.md` (over `spec-wave-t2` up to `e3cd4c7`; r1-r7 in the same ledger) | the document's own status is unchanged; the revised records above are approved |
+| The spec-wave revisions in this file are approved by the lead on the user's pattern (d9co) after ch-bsd bsd-spec-t2 r8 MEH-only (0B/0S/2M), folded at `8ea3230` per L66 with no further round | [[bsd-spec-t2-r8-e3cd4c7]] (over `spec-wave-t2` up to `e3cd4c7`; r1-r7 in the same ledger) | the document's own status is unchanged; the revised records above are approved |
 
 rel: derives-from -> [[bsd-spec-t2-r8-e3cd4c7]]

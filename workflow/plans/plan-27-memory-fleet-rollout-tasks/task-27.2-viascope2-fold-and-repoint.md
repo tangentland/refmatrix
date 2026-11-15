@@ -7,7 +7,7 @@ metadata:
   node_type: task
   status: pending
   plan: plan-27-memory-fleet-rollout
-  updated: 2026-11-09
+  updated: 2026-11-15
 ---
 
 # Task 27.2: viascope2 → viascope {#root}
@@ -140,3 +140,23 @@ rel: derives-from -> [[bsd-plan26-27-spec-review-r5-3ded49e]]
 | finding | change | anchor |
 |---|---|---|
 | m6 (Q2 decided at 3ded49e but AC-6 said "neither is done here"; no archive step) | AC-6 reworded; new AC-8 archives the checkout as a whole-repo tarball in `~/.refmatrix/backups/memory-organise/` plus an untracked `RETIRED.md` tombstone, after the fold verifies; nothing moved or deleted without a further go | AC-6, AC-8, [[#files]] |
+
+## Revision note (2026-11-15, freshness) {#rev-note-fresh}
+
+Re-read at `master` `b2f74b0`. The memory review found this spec ready. No requirement changes.
+The plan-wide tables are in [[plan-27-memory-fleet-rollout#rev-note-fresh]]. Status is unchanged
+(`pending`).
+
+rel: derives-from -> [[plan-review-fable-2026-11-14-memory]]
+
+- **AC-1's hook rows.** viascope's `.claude/settings.json` has carried the generated hook layer,
+  the SessionStart bridge included, since the 0.82.0 re-install, and again since 0.83.0. AC-1
+  reads what is installed; it no longer expects "no bridge".
+- **AC-2 and AC-4, the bridge.** A bridge that reports `deferred` has bridged nothing. It is
+  re-run after the named job ends, before AC-3's `source_path` read and AC-5's recall
+  ([[task-26.5-memory-organise-verb#fresh-deferred]]).
+- **The store resolves.** viascope is supervised and in the registry, so 26.5's resolver finds
+  it from a refmatrix session ([[task-27.1-fleet-inventory#fresh-registered]]).
+- **plan-31.** AC-1's "any `[[id]]` in viascope's memories that names a viascope2-only id" is
+  read with the resolver 31.6 defines, as in [[task-27.0-organise-merge-from#rev-note-fresh-plans]].
+- No code, no test, and no cite of a `src/` line.
