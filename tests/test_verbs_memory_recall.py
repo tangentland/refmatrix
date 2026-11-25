@@ -93,24 +93,28 @@ def test_exclude_mtype_glob_applies(live):
     assert _names(res) == ["fresh", "old"]
 
 
-# ---- bug-325: the per-prompt recall hook delivers the live successor, not the superseded --------
+# ---- bug-325: the recall hooks deliver the live successor, not the superseded memory ------------
 #
 # M4 (2026-11-25): 4.7% of memory deliveries were superseded when delivered, 19.4% of queries that
-# delivered memories carried one. Q88 = a (L254): on the hook channels a superseded memory is
-# replaced by its live successor (chains to the head), deduplicated against the payload; an
-# amended memory carries one `amended by:` line; a cycle is loud, once, and delivers the original;
-# each substitution is in the call's `recall-events.jsonl` delivered row (`superseded`). Pull
-# calls are unchanged. The store is GMD files with real `rel:` lines through the real bridge,
-# served by a real sandbox daemon, and the call is the GENERATED UserPromptSubmit command.
+# delivered memories carried one. Q88 = a (L254), with the lead's ruling on bsd-325 r1 S1 (the
+# SessionStart hook is a hook entry point too): on the hook recalls a superseded memory is
+# replaced by its live successor(s) (chains to the heads), deduplicated against the payload; an
+# amended memory carries one `amended by:` line; a cycle is loud, once, and delivers the
+# original; each substitution is in the call's `recall-events.jsonl` delivered row
+# (`superseded`) and counted on its query.log row, as is a skipped check. Pull calls are
+# unchanged. The store is GMD files with real `rel:` lines through the real bridge, served by a
+# real sandbox daemon (or none: the SessionStart hook's replica fall-through), and the call is
+# the GENERATED hook command.
 
 from tests import task21_1_support as h  # noqa: E402
 
-_B325 = h.B325_PROMPTS
-h.mark_token(*_B325.values())                      # live-log guard (bug-134)
+_SUP = h.B325_PROMPTS
+h.mark_token(*_SUP.values())                       # live-log guard (bug-134)
 
 
 @pytest.fixture(scope="module")
-def b325():
+def supersede_store():
+    """Embedded and served by a live sandbox daemon."""
     root, d = h.build_b325_store(embed=True)
     try:
         yield root
@@ -118,65 +122,80 @@ def b325():
         h.remove_b325_store(root, d)
 
 
+@pytest.fixture(scope="module")
+def supersede_replica():
+    """The same memories, snapshotted, with its daemon STOPPED: the hooks read the replica."""
+    root, d = h.build_b325_store(embed=False)
+    d.stop()
+    try:
+        yield root
+    finally:
+        h.remove_b325_store(root, d)
+
+
 @pytest.fixture
-def _b325_live_logs_untouched():
+def _live_logs_untouched_here():
     snap = h.live_snapshot()
     yield
     h.assert_live_logs_unchanged(snap)
 
 
-def _b325_prompt_recall(root, case: str):
-    """The generated per-prompt recall on case `case`'s prompt: (pack text, stderr, the call's
-    `prompt_recall` delivered events)."""
-    cmd = h.generated_cmd(root, "UserPromptSubmit", "memory recall --stdin-json")
-    before = h.line_count(root / "recall-events.jsonl")
-    r = h.run_hook_bytes(cmd, root=root, envelope={
-        "session_id": "sess-b325", "prompt": _B325[case],
-        "hook_event_name": "UserPromptSubmit", "cwd": "", "transcript_path": ""})
+def _hook_recall(root, event: str, prompt: str = ""):
+    """The generated recall hook of `event` (UserPromptSubmit: per-prompt; SessionStart):
+    (pack text, stderr, the call's delivered events, the call's query.log row)."""
+    needle = {"UserPromptSubmit": "memory recall --stdin-json",
+              "SessionStart": "memory recall --session-start"}[event]
+    cmd = h.generated_cmd(root, event, needle)
+    before_ev = h.line_count(root / "recall-events.jsonl")
+    before_q = h.line_count(root / "query.log")
+    env = {"session_id": "sess-b325", "prompt": prompt, "hook_event_name": event, "cwd": "",
+           "transcript_path": ""}
+    if event == "SessionStart":
+        env["source"] = "resume"
+    r = h.run_hook_bytes(cmd, root=root, envelope=env)
     err = r.stderr.decode("utf-8", "replace")
     assert r.returncode == 0, (r.returncode, err[-2000:])
     text = r.stdout.decode("utf-8")
-    assert h.pack_rows(text), f"{case}: the hook delivered no memory: {text!r} {err[-1500:]}"
-    evs = [e for e in h.events(root)[before:]
-           if e.get("channel") == "prompt_recall" and e.get("stage") == "delivered"]
-    return text, err, evs
+    assert h.pack_rows(text), f"{event}: the hook delivered no memory: {text!r} {err[-1500:]}"
+    evs = [e for e in h.events(root)[before_ev:] if e.get("stage") == "delivered"]
+    rows = [q for q in h.query_rows(root)[before_q:] if q.get("kind") == "recall"]
+    assert len(rows) == 1, rows
+    return text, err, evs, rows[0]
 
 
-# (case, the memory retrieved, the memory that must be delivered in its place or None when
-# the original stays, superseded memories that must not be delivered)
-_B325_RECALL_CASES = [
-    ("plain", "b325_plain_old", "b325_plain_new", ["b325_plain_old"]),
-    ("chain", "b325_chain_1", "b325_chain_3", ["b325_chain_1", "b325_chain_2"]),
-    ("dup", "b325_dup_old", "b325_dup_new", ["b325_dup_old"]),
+# (case, the memory the recall retrieves, its live heads, superseded memories not delivered)
+_RECALL_CASES = [
+    ("plain", "b325_plain_old", ["b325_plain_new"], ["b325_plain_old"]),
+    ("chain", "b325_chain_1", ["b325_chain_3"], ["b325_chain_1", "b325_chain_2"]),
+    ("dup", "b325_dup_old", ["b325_dup_new"], ["b325_dup_old"]),
+    ("fork", "b325_fork_old", ["b325_fork_a", "b325_fork_b"], ["b325_fork_old"]),
 ]
 
 
-@pytest.mark.parametrize("case,retrieved,head,gone", _B325_RECALL_CASES,
-                         ids=[c[0] for c in _B325_RECALL_CASES])
-def test_b325_prompt_recall_delivers_the_live_successor(b325, _b325_live_logs_untouched,
-                                                        case, retrieved, head, gone):
-    """bug-325 #fix 1, 2, 4: the superseded memory the recall found is not in the pack; its live
-    head is, ONCE (a chain is followed to C; a head already in the pack is not repeated); the
-    call's delivered event for the head carries `superseded` = the memory retrieved (except in
-    `dup`, where the head was delivered on its own merit and the superseded one is only
-    dropped)."""
-    text, _err, evs = _b325_prompt_recall(b325, case)
+@pytest.mark.parametrize("case,retrieved,heads,gone", _RECALL_CASES,
+                         ids=[c[0] for c in _RECALL_CASES])
+def test_prompt_recall_hook_delivers_the_live_successor_of_a_superseded_memory(
+        supersede_store, _live_logs_untouched_here, case, retrieved, heads, gone):
+    """The superseded memory the recall found is not in the pack; each live head is, ONCE (a
+    chain is followed to C; two successors are both delivered, bsd-325 r1 M2; a head already in
+    the pack is not repeated); the delivered event for a head carries `superseded` = the memory
+    retrieved (`dup`: the head was there on its own, the superseded one is only dropped)."""
+    text, _err, evs, _row = _hook_recall(supersede_store, "UserPromptSubmit", _SUP[case])
     names = [r["name"] for r in h.pack_rows(text)]
     for g in gone:
         assert g not in names, f"{case}: superseded {g} delivered: {names}"
-    assert names.count(head) == 1, f"{case}: head {head} delivered {names.count(head)}x: {names}"
-    sub = [e for e in evs if e.get("name") == head]
-    assert len(sub) == 1, f"{case}: delivered events for {head}: {sub}"
-    if case == "dup":
-        assert sub[0].get("superseded") is None, sub[0]
-    else:
-        assert sub[0].get("superseded") == retrieved, sub[0]
+    for head in heads:
+        assert names.count(head) == 1, f"{case}: {head} delivered {names.count(head)}x: {names}"
+        sub = [e for e in evs if e.get("name") == head]
+        assert len(sub) == 1, f"{case}: delivered events for {head}: {sub}"
+        assert sub[0].get("superseded") == (None if case == "dup" else retrieved), sub[0]
 
 
-def test_b325_prompt_recall_names_an_amendment_on_one_line(b325, _b325_live_logs_untouched):
+def test_prompt_recall_hook_names_an_amendment_on_one_line(supersede_store,
+                                                           _live_logs_untouched_here):
     """bug-325 #fix 3: an amended memory is still delivered, followed by ONE line naming its
     amendment by id."""
-    text, _err, _evs = _b325_prompt_recall(b325, "amend")
+    text, _err, _evs, _row = _hook_recall(supersede_store, "UserPromptSubmit", _SUP["amend"])
     lines = text.splitlines()
     hook = [i for i, ln in enumerate(lines) if ln.startswith("- b325_amend_base ")]
     assert len(hook) == 1, f"amended memory not delivered once: {text!r}"
@@ -184,35 +203,79 @@ def test_b325_prompt_recall_names_an_amendment_on_one_line(b325, _b325_live_logs
         lines[hook[0]:hook[0] + 2]
 
 
-def test_b325_prompt_recall_cycle_is_loud_once_and_delivers_the_originals(
-        b325, _b325_live_logs_untouched):
+def test_prompt_recall_hook_cycle_is_loud_once_and_delivers_the_originals(
+        supersede_store, _live_logs_untouched_here):
     """bug-325 #fix 1: A supersedes B supersedes A. Both originals are delivered (never
     nothing), and the cycle is ONE stderr line however many of its members were retrieved."""
-    text, err, _evs = _b325_prompt_recall(b325, "cycle")
+    text, err, _evs, row = _hook_recall(supersede_store, "UserPromptSubmit", _SUP["cycle"])
     names = [r["name"] for r in h.pack_rows(text)]
     assert {"b325_cycle_a", "b325_cycle_b"} <= set(names), names
     said = [ln for ln in err.splitlines() if "supersedes cycle among" in ln]
-    assert said == [f"# rmx: warning: supersedes cycle among b325_cycle_a, b325_cycle_b; "
-                    f"delivered the original (bug-325)"], err[-2000:]
+    assert said == ["# rmx: warning: supersedes cycle among b325_cycle_a, b325_cycle_b; "
+                    "delivered the original (bug-325)"], err[-2000:]
+    assert row.get("supersede_cycles") == 1, row
+
+
+@pytest.mark.parametrize("served_by", ["daemon", "replica"])
+def test_session_start_hook_delivers_the_live_successors(
+        supersede_store, supersede_replica, _live_logs_untouched_here, served_by):
+    """bsd-325 r1 S1 (the lead's ruling: SessionStart is a hook entry point): the 7-day window
+    holds `b325_plain_old`, `b325_chain_1`, `b325_fork_old` and `b325_amend_base`; the hook
+    delivers their live heads and the amended memory with its pointer, through the verb (daemon
+    up) and through the CLI's replica fall-through (daemon down), and counts the three
+    substitutions on its query.log row."""
+    root = supersede_store if served_by == "daemon" else supersede_replica
+    text, err, evs, row = _hook_recall(root, "SessionStart")
+    if served_by == "replica":
+        assert "reading the replica" in err, err[-1500:]
+    names = [r["name"] for r in h.pack_rows(text)]
+    assert sorted(names) == ["b325_amend_base", "b325_chain_3", "b325_fork_a", "b325_fork_b",
+                             "b325_plain_new"], names
+    lines = text.splitlines()
+    i = next(n for n, ln in enumerate(lines) if ln.startswith("- b325_amend_base "))
+    assert lines[i + 1] == "  amended by: b325_amend_note", lines[i:i + 2]
+    sup = {e["name"]: e.get("superseded") for e in evs if e.get("channel") == "session_start"}
+    assert sup.get("b325_plain_new") == "b325_plain_old", sup
+    assert sup.get("b325_chain_3") == "b325_chain_1", sup
+    assert sup.get("b325_fork_a") == sup.get("b325_fork_b") == "b325_fork_old", sup
+    assert row.get("supersede_substituted") == 3, row
+
+
+def test_prompt_recall_hook_says_and_counts_a_skipped_check(supersede_store,
+                                                            _live_logs_untouched_here):
+    """bsd-325 r1 S2: with no read snapshot under a live daemon the check cannot read the
+    edges; the recall still answers with the rows as retrieved, says why on stderr and counts
+    the skip on its query.log row (CLAUDE.md #no-silent-failures: counted and printed)."""
+    from refmatrix import daemon as dm
+    (supersede_store / "catalog.read.duckdb").unlink()
+    try:
+        text, err, _evs, row = _hook_recall(supersede_store, "UserPromptSubmit", _SUP["plain"])
+    finally:
+        assert dm.call(supersede_store, "snapshot", {"force": True}, timeout=300).get("ok")
+    assert "b325_plain_old" in [r["name"] for r in h.pack_rows(text)], text
+    assert [ln for ln in err.splitlines() if "supersede check skipped" in ln], err[-1500:]
+    assert row.get("supersede_skipped") == 1, row
 
 
 @pytest.mark.parametrize("call", ["memory_get", "context", "mcp_recall"])
-def test_b325_pull_calls_return_the_memory_asked_for(b325, _b325_live_logs_untouched, call):
+def test_pull_calls_return_the_superseded_memory_asked_for(supersede_store,
+                                                           _live_logs_untouched_here, call):
     """bug-325 #fix 5: an agent that asks for a superseded memory by name (or recalls it
     through MCP) gets that memory, not its successor."""
     if call == "memory_get":
-        r = h.run_rmx(["memory", "get", "b325_plain_old"], root=b325)
+        r = h.run_rmx(["memory", "get", "b325_plain_old"], root=supersede_store)
         assert r.returncode == 0, r.stderr[-1500:]
         assert "a marmoset ballot needs five votes" in r.stdout, r.stdout[-1500:]
         return
     if call == "context":
-        r = h.run_rmx(["context", "b325_plain_old"], root=b325)
+        r = h.run_rmx(["context", "b325_plain_old"], root=supersede_store)
         assert r.returncode == 0, r.stderr[-1500:]
-        assert "anchor: b325_plain_old  [memory]" in r.stdout, r.stdout[-1500:]
+        assert "anchor: b325_plain_old  [" in r.stdout, r.stdout[-1500:]
+        assert "superseded by" not in r.stdout, r.stdout[-1500:]
         return
     import refmatrix.mcp as mcp
-    out = mcp._t_memory_recall({"query": _B325["plain"], "k": 12, "scope": "project",
-                                "root": str(b325)})
+    out = mcp._t_memory_recall({"query": _SUP["plain"], "k": 12, "scope": "project",
+                                "root": str(supersede_store)})
     names = [m["name"] for m in out.get("memories") or []]
     assert "b325_plain_old" in names, out
     assert not any(m.get("superseded") for m in out["memories"]), out
