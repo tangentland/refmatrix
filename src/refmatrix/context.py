@@ -134,6 +134,9 @@ class ContextBundle:
     # score time used to reach only the process's stderr — the DAEMON's log
     # on the daemon path — while the answer looked fully ranked.
     warnings: "list[str]" = field(default_factory=list)
+    # bug-325: scan-prompt built this bundle for a superseded memory's live head in place of
+    # the memory (a symbol the prompt did not name); the anchor's delivered event carries it.
+    anchor_superseded: "str | None" = None
 
     def total_entities(self) -> int:
         return sum(len(v) for v in self.groups.values())
@@ -1755,6 +1758,8 @@ def bundle_items(b: ContextBundle) -> "list[dict]":
                 out.append({**_item(mem.get("name") or a.name, mem.get("id"), "memory",
                                     mtype=mem.get("mtype"), partition=mem.get("partition")),
                             "attached": True})
+        if b.anchor_superseded:
+            out[0]["superseded"] = b.anchor_superseded
     for entries in b.groups.values():
         for e in entries:
             it = {**_item(e.entity.name, e.entity.id, e.entity.kind),

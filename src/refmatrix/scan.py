@@ -1073,12 +1073,15 @@ def scan_prompt(
     sup_view: list = []
     sup_stats = {"substituted": 0, "dropped": 0, "cycles": 0}
 
+    def _view():
+        if not sup_view:
+            sup_view.append(supersede_mod.SupersedeView(s))
+        return sup_view[0]
+
     def _live(b) -> None:
         """Successors in place of superseded entries (after `_retrieve`, so `retrieved` still
         names what the bundle found)."""
-        if not sup_view:
-            sup_view.append(supersede_mod.SupersedeView(s))
-        st = supersede_mod.apply_to_bundle(sup_view[0], s, b)
+        st = supersede_mod.apply_to_bundle(_view(), s, b)
         sup_stats["substituted"] += st["substituted"]
         sup_stats["dropped"] += st["dropped"]
 
@@ -1350,15 +1353,47 @@ def scan_prompt(
     def _tier_header(names: "list[str]") -> str:
         return f"# refmatrix context for prompt-mentioned symbols: {', '.join(names)}"
 
+    def _live_names(names: "list[str]", kind: str) -> "tuple[list[str], dict[str, str]]":
+        """bug-325: a symbol the prompt did NOT name (a PPR expansion, a plain word's concept)
+        that is a superseded memory or its `#root` node is replaced by its live head, and
+        dropped when the head is already in the payload or in this list; a symbol the prompt
+        named is what it asked for and stays. Returns the names and `{head: superseded}`."""
+        if kind == "symbol_named" or not names:
+            return names, {}
+        view = _view()
+        if not view:
+            return names, {}
+        listed = {_render_key(n) for n in names}
+        out: list[str] = []
+        was: dict[str, str] = {}
+        for n in names:
+            base, sep, anchor = n.partition("#")
+            mid = view.by_name.get(base) if (not sep or anchor == "root") else None
+            head = view.head_of(mid) if mid is not None else None
+            if head is None:
+                out.append(n)
+                continue
+            hn = view.name(head)
+            if _render_key(hn) in shown or _render_key(hn) in listed or hn in out:
+                sup_stats["dropped"] += 1
+                continue
+            out.append(hn)
+            was[hn] = base
+            sup_stats["substituted"] += 1
+        return out, was
+
     def _symbol_sections(names: "list[str]", kind: str) -> bool:
         """Render `names`' bundles under one header; False when `max_tokens` ran out."""
         nonlocal used
+        names, was = _live_names(names, kind)
         if not names:
             return True
         header = _tier_header(names)
         for idx, name in enumerate(names):
             b = build_context(s, name, max_tokens=per_concept_tokens, max_entities=10,
                               degree=degree)
+            if name in was:
+                b.anchor_superseded = was[name]
             if b.anchor is None or not b.groups:
                 continue
             _retrieve(b)
