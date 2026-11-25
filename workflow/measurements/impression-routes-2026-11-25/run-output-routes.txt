@@ -1,0 +1,74 @@
+rows: retrieval-miss 13, salience-miss 7; briefs found 15/15 (missing [])
+base resolved for 19 of 20 rows
+294a-r1-b-1 [ret] base 2026-11-24 (sha; branch files 32); prior kinds ['impression']; R1 0 (src ['own-text']) R2 0 R2-bullet 1 R3 0 R3+other 1; bytes R1 [11588, 11588] R2 [2408, 2753] R3 869
+294a-r1-s-1 [ret] base 2026-11-24 (sha; branch files 32); prior kinds ['impression']; R1 0 (src ['own-text']) R2 1 R2-bullet 1 R3 1 R3+other 1; bytes R1 [11588, 11588] R2 [2408, 2753] R3 869
+315-r1-S4 [ret] base 2026-11-15 (sha; branch files 52); prior kinds ['impression']; R1 1 (src ['report']) R2 1 R2-bullet 1 R3 1 R3+other 1; bytes R1 [10672, 11172] R2 [2408, 2753] R3 869
+31a-spec-r1-B1 [sal] base 2026-11-15 (sha; branch files 5); prior kinds ['bug-row']; R1 0 (src []) R2 0 R2-bullet 0 R3 0 R3+other 0; bytes R1 [9562] R2 [2281] R3 869
+31a-spec-r1-B2 [ret] base 2026-11-15 (sha; branch files 5); prior kinds ['impression']; R1 1 (src ['report']) R2 1 R2-bullet 1 R3 1 R3+other 1; bytes R1 [9562] R2 [2281] R3 869
+31b-spec-r1-B1 [ret] base 2026-11-15 (sha; branch files 155); prior kinds ['impression']; R1 0 (src ['own-text']) R2 0 R2-bullet 0 R3 1 R3+other 1; bytes R1 [14628] R2 [2281] R3 869
+31b-spec-r1-B2 [ret] base 2026-11-15 (sha; branch files 155); prior kinds ['impression', 'other']; R1 1 (src ['report']) R2 1 R2-bullet 1 R3 1 R3+other 1; bytes R1 [14628] R2 [2281] R3 869
+b318-r1-B1 [ret] base 2026-11-24 (sha; branch files 5); prior kinds ['bug-row']; R1 1 (src []) R2 0 R2-bullet 0 R3 0 R3+other 0; bytes R1 [11834] R2 [2753] R3 869
+cah-r1-b-1 [ret] base 2026-11-24 (sha; branch files 17); prior kinds ['bug-row', 'other']; R1 1 (src []) R2 0 R2-bullet 0 R3 0 R3+other 0; bytes R1 [11967, 12211] R2 [2408, 2753] R3 869
+cah-r1-b-2 [ret] base 2026-11-24 (sha; branch files 17); prior kinds ['bug-row', 'other']; R1 1 (src []) R2 0 R2-bullet 0 R3 0 R3+other 0; bytes R1 [11967, 12211] R2 [2408, 2753] R3 869
+cah-r1-s-2 [sal] base 2026-11-24 (sha; branch files 17); prior kinds ['other']; R1 0 (src []) R2 0 R2-bullet 0 R3 0 R3+other 0; bytes R1 [11967, 12211] R2 [2408, 2753] R3 869
+t02-r1-B1 [ret] base 2026-11-15 (sha; branch files 106); prior kinds ['other']; R1 0 (src []) R2 0 R2-bullet 0 R3 0 R3+other 0; bytes R1 [12434, 10669] R2 [2408, 2753] R3 869
+t02-r1-B2 [ret] base 2026-11-15 (sha; branch files 106); prior kinds ['impression', 'other']; R1 1 (src ['report']) R2 0 R2-bullet 0 R3 1 R3+other 1; bytes R1 [12434, 10669] R2 [2408, 2753] R3 869
+t02-r1-S3 [sal] base 2026-11-15 (sha; branch files 106); prior kinds ['bug-row']; R1 1 (src []) R2 0 R2-bullet 0 R3 0 R3+other 0; bytes R1 [12434, 10669] R2 [2408, 2753] R3 869
+t03-confirm-A2 [sal] base 2026-11-16 (date; branch files 0); prior kinds ['other']; R1 0 (src []) R2 0 R2-bullet 0 R3 0 R3+other 0; bytes R1 [] R2 [] R3 869
+t03-r1-B1 [ret] base 2026-11-15 (sha; branch files 370); prior kinds ['impression', 'other']; R1 1 (src ['report']) R2 0 R2-bullet 0 R3 1 R3+other 1; bytes R1 [9420] R2 [2753] R3 869
+t03-r1-S3 [sal] base 2026-11-15 (sha; branch files 370); prior kinds ['other']; R1 0 (src []) R2 0 R2-bullet 0 R3 0 R3+other 0; bytes R1 [10919, 9420] R2 [2408, 2753] R3 869
+t06-r1-b-1 [sal] base 2026-11-24 (sha; branch files 7); prior kinds ['other']; R1 0 (src []) R2 0 R2-bullet 0 R3 0 R3+other 0; bytes R1 [7097] R2 [2753] R3 869
+t06-r1-b-2 [sal] base 2026-11-24 (sha; branch files 7); prior kinds ['other']; R1 0 (src []) R2 0 R2-bullet 0 R3 0 R3+other 0; bytes R1 [7097] R2 [2753] R3 869
+t08-r1-S2 [ret] base 2026-11-15 (sha; branch files 17); prior kinds ['impression']; R1 1 (src ['report']) R2 0 R2-bullet 0 R3 1 R3+other 1; bytes R1 [10041] R2 [2408] R3 869
+
+== retrieval misses (primary): n 13
+  R1: 9/13 = 0.692 [0.424, 0.873]
+  R2: 4/13 = 0.308 [0.127, 0.576]
+  R2b: 5/13 = 0.385 [0.177, 0.645]
+  R3: 8/13 = 0.615 [0.355, 0.823]
+  R3all: 9/13 = 0.692 [0.424, 0.873]
+  union R1|R2|R3: 11/13 = 0.846 [0.578, 0.957]
+  R1 placebo: 108/228 = 0.474 of prior x other-row pairs
+  R1 bytes per author: median 11588, min 9420, max 14628
+  R2 bytes per author: median 2408, min 2281, max 2753
+  R3 bytes per author: median 869, min 869, max 869
+  reached by no route: ['294a-r1-b-1', 't02-r1-B1']
+
+== retrieval misses with an impression prior: n 9
+  R1: 6/9 = 0.667 [0.354, 0.879]
+  R2: 4/9 = 0.444 [0.189, 0.733]
+  R2b: 5/9 = 0.556 [0.267, 0.811]
+  R3: 8/9 = 0.889 [0.565, 0.980]
+  R3all: 9/9 = 1.000 [0.701, 1.000]
+  union R1|R2|R3: 8/9 = 0.889 [0.565, 0.980]
+  R1 placebo: 91/180 = 0.506 of prior x other-row pairs
+  R1 bytes per author: median 11588, min 9420, max 14628
+  R2 bytes per author: median 2408, min 2281, max 2753
+  R3 bytes per author: median 869, min 869, max 869
+  reached by no route: ['294a-r1-b-1']
+
+== retrieval misses with no impression prior: n 4
+  R1: 3/4 = 0.750 [0.301, 0.954]
+  R2: 0/4 = 0.000 [0.000, 0.490]
+  R2b: 0/4 = 0.000 [0.000, 0.490]
+  R3: 0/4 = 0.000 [0.000, 0.490]
+  R3all: 0/4 = 0.000 [0.000, 0.490]
+  union R1|R2|R3: 3/4 = 0.750 [0.301, 0.954]
+  R1 placebo: 17/48 = 0.354 of prior x other-row pairs
+  R1 bytes per author: median 11967, min 10669, max 12434
+  R2 bytes per author: median 2753, min 2408, max 2753
+  R3 bytes per author: median 869, min 869, max 869
+  reached by no route: ['t02-r1-B1']
+
+== salience misses: n 7
+  R1: 1/7 = 0.143 [0.026, 0.513]
+  R2: 0/7 = 0.000 [0.000, 0.354]
+  R2b: 0/7 = 0.000 [0.000, 0.354]
+  R3: 0/7 = 0.000 [0.000, 0.354]
+  R3all: 0/7 = 0.000 [0.000, 0.354]
+  union R1|R2|R3: 1/7 = 0.143 [0.026, 0.513]
+  R1 placebo: 2/24 = 0.083 of prior x other-row pairs
+  R1 bytes per author: median 10669, min 7097, max 12434
+  R2 bytes per author: median 2753, min 2281, max 2753
+  R3 bytes per author: median 869, min 869, max 869
+  reached by no route: ['31a-spec-r1-B1', 'cah-r1-s-2', 't03-confirm-A2', 't03-r1-S3', 't06-r1-b-1', 't06-r1-b-2']
