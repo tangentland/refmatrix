@@ -377,6 +377,17 @@ def test_scan_prompt_hook_delivers_the_live_successor_of_a_superseded_memory(
             assert [e.get("superseded") for e in marked] == [retrieved], sub
 
 
+def test_scan_prompt_hook_takes_the_successor_for_a_superseded_section_symbol(
+        supersede_store, _live_logs_untouched_here):
+    """bsd-325 r1 B2 on the symbol tier: the walk picks `b325_plain_old#ballot` for a prompt
+    about the clerk and the seals (without the mapping its bundle is delivered, anchored at the
+    section). The tier maps it to the successor, which the content section already shows, so
+    neither a header nor an anchor names the superseded memory."""
+    sc = _Scan(supersede_store, "section_symbol")
+    assert "b325_plain_old" not in sc.symbols(), sc.symbols()
+    assert "b325_plain_old" not in sc.current(), sc.current()
+
+
 def test_scan_prompt_hook_keeps_a_typed_edge_and_points_at_the_successor(
         supersede_store, _live_logs_untouched_here):
     """bsd-325 r1 B1: an edge the graph holds for the superseded memory (`b325_typed_ref`

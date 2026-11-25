@@ -601,6 +601,9 @@ B325_PROMPTS = {
     "cycle": "what is the vexil quorum quokka rule",
     "fork": "what is the vexil quorum lemming rule",
     "section": "how does the vexil clerk count the marmoset ballot details",
+    # Two plain words of the superseded memory's `#ballot` section: the PPR walk then picks the
+    # section itself as a symbol the prompt never named.
+    "section_symbol": "clerk seals",
     "typed": "check b325_typed_ref please",
     "named_old": "show b325_plain_old and b325_amend_base",
     "named_new": "show b325_plain_new",
