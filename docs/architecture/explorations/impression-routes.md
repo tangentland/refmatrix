@@ -185,3 +185,37 @@ unlinked `t03-confirm-A2` uses its report date. {#part-b-note}
 - 13 rows: every interval is wide.
 
 {#limits-list}
+
+## Lesson-level map and R3 at lesson level (the lead's addition) {#lessons}
+
+Added at the lead's request after Part B, and not pre-registered: the index lines will name
+lessons, not ledger titles. Each standalone impression and each ledger bullet is one lesson
+(`<impression-id>` or `<ledger-id>#<imp-anchor>`), carrying its own Part A label and its own
+citation count. The gist is the impression's title or the bullet's headline sentence. Output
+`classes-lessons.jsonl` (376 lessons: 67 standalone, 309 bullets; 47 uncited), script
+`lessons.py`, per-class top five in `run-output-lessons.txt`. SA-3's top five are now
+`quoted_line_sibling` (21), then four bullets on caches, census claims, helper walks and
+defaults (4-6 each), not five ledgers. {#lessons-map}
+
+**R3 replayed at lesson level** (`r3_lessons.py`; same rows, base dates and availability as
+R3). A ledger-bullet prior counts only when its own bullet is named.
+
+| R3 form | 13 retrieval misses | bytes (8 SA lines) |
+|---|---|---|
+| impression level (pre-registered) | 8/13 = 0.615 [0.355, 0.823]; 4/13 name the lesson itself | 869 B |
+| lesson level, ids only | 5/13 = 0.385 [0.177, 0.645] | 1,547 B |
+| lesson level, id + gist per lesson | 5/13 (same) | 5,183 B |
+
+{#lessons-table}
+
+- **Hits:** `315-r1-S4`, `31a-spec-r1-B2`, `31b-spec-r1-B2`, `t02-r1-B2` (standalone priors), and
+  `t03-r1-B1` (B's prior `ledger_2026_10_07#imp-budget-view-shares-the-lock`, in SA-4's top five).
+- **Lost against the impression level:** `294a-r1-s-1`, `31b-spec-r1-B1` and `t08-r1-S2`. Their
+  ledger was named, but their bullet is not in its class's top five, or (`t08-r1-S2`,
+  `printed-count-needs-a-fixture`) its class is `other:test-power`, which has no SA line.
+- **Read against the pre-registered bands:** ids only, 5/13 with lower bound 0.177 at 1,547 B,
+  would band build. With gists, 5,183 B is above the 4,000 B bar: measure more, or trim. This is
+  a post-hoc reading, not a pre-registered result.
+- Salience misses: 0/7, as at impression level.
+
+{#lessons-list}
