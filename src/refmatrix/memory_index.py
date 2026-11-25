@@ -774,6 +774,22 @@ def _class_map(memdir: Path) -> "list | None":
         return None
 
 
+def _say_stale_lessons(classes: list, ids: set) -> None:
+    """One stderr line naming every lesson in the map whose id (anchor off)
+    is no memory on disk, shown on a line or not. The lesson still renders --
+    the curator's map is not rewritten behind their back -- but a pointer to
+    nothing is never silent (CLAUDE.md #no-silent-failures; lead, 2026-11-25)."""
+    stale = []
+    for _t, _s, lessons in classes:
+        for target, _g in lessons:
+            base = target.split("#", 1)[0]
+            if base not in ids and base not in stale:
+                stale.append(base)
+    if stale:
+        print(f"{INDEX_NAME}: {CLASS_MAP_REL}: {len(stale)} lesson id(s) name no memory "
+              f"file: {', '.join(stale)}", file=sys.stderr)
+
+
 def _short_id(target: str) -> str:
     return target[len(_IMP_ID_PREFIX):] if target.startswith(_IMP_ID_PREFIX) else target
 
@@ -855,6 +871,8 @@ def _render_entries(memdir: Path, entries: list, *, max_lines: int, max_chars: i
     # Rule 2's impressions pointer, by class when the curated map reads.
     imps = by.get("impression", [])
     classes = _class_map(memdir) if imps else None
+    if classes:
+        _say_stale_lessons(classes, {e.id for e in entries} | {e.path.stem for e in entries})
 
     lines: list = []
     for kind in ("feedback", "reference", "project"):
