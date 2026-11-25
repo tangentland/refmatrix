@@ -18,7 +18,9 @@ Three rules, in the order they fire:
    agent's cross-run ledger, already indexed in `workflow/bullshit/
    IMPRESSIONS.md`; save-states are read by `rmx recall-state`, which always
    wants the newest. Both become a single line that says how many they stand
-   for, so nothing is hidden — it is summarised.
+   for, so nothing is hidden — it is summarised. When the curated impression
+   class map (`CLASS_MAP_REL`) reads, impressions render instead as one line
+   per class naming its top lessons (M9 R3, L266, 2026-11-25).
 3. **Fold the oldest PROJECT notes last, and never feedback.** Feedback is how
    the user corrects behaviour and it outranks a project note when something has
    to give; project notes are recoverable through `rmx memory list` and the
@@ -94,6 +96,29 @@ CARRY_HEAD = "<!-- carried from the hand-written index; edit freely -->"
 _FOLD_RE = re.compile(r"^- (\d+) older project memories folded\b")
 _IMPS_RE = re.compile(r"^- \[ch-bsd impressions \((\d+)\)\]\(impressions/\)")
 _SAVES_RE = re.compile(r"^- \[Save-states \((\d+)\), newest ")
+
+# The curated impression class map (M9 R3, L266, 2026-11-25). The single
+# `ch-bsd impressions (N)` line reached none of M7's 13 retrieval misses; one
+# line per self-audit class naming its top lessons reached 8 of 13 at 869 B
+# (docs/architecture/explorations/impression-routes.md). The lead writes the
+# map; the renderer only reads it.
+#
+# Its place: `reference/`, typed `reference`, the `reference_` prefix. Not
+# `impressions/`: every file there is kind `impression` (`Entry.kind` reads the
+# folder first), so it would be counted as one, and ADR-0005 #authority makes a
+# `reference`-typed file in `impressions/` a folder/type mismatch that
+# `memory organise` reports on every run. In `reference/` the folder, the type
+# and the filename prefix agree, so organise has nothing to move, and the
+# bridge ingests it as an ordinary recallable reference memory.
+CLASS_MAP_REL = "reference/reference_impression_classes.md"
+CLASS_LESSONS_MAX = 5
+# Lesson ids are shown without this prefix (M9's measured `SA-n: id; id`
+# shape); `_named_count` resolves them back with it.
+_IMP_ID_PREFIX = "impression_bsd_"
+_CLASS_RE = re.compile(r"^- \[ch-bsd: [^\]]*\]\(([^)#]+)#[^)]*\)")
+_CLASS_HEAD_RE = re.compile(r"^## ([^\[\]{}]+?) \{#([a-z0-9][a-z0-9._/-]*)\}\s*$")
+_LESSON_RE = re.compile(
+    r"^- \[\[([^\]#|\s]+)(#[a-z0-9][a-z0-9._/-]*)?\]\](?:\s+—\s*(.*))?$")
 
 # When carried prose alone leaves less than this share of the char budget for
 # entries, an organised write refuses rather than fold every entry away
@@ -260,7 +285,10 @@ def _split_entry_line(line: str) -> "tuple[str, str, str] | None":
     hook and the next render shifted it again — a generator that was not
     idempotent on its own output. Caught on the real index, not in a
     fixture, because the fixture titles had no dashes (2026-09-16)."""
-    if not line.startswith("- [") or _SAVES_RE.match(line) or _FOLD_RE.match(line):
+    if (not line.startswith("- [") or _SAVES_RE.match(line) or _FOLD_RE.match(line)
+            or _CLASS_RE.match(line)):
+        # A class line is generated from the map: its lessons are no hook,
+        # and an organised write would keep them as dead ones (`_dead_hooks`).
         return None
     head, sep, rest = line.partition("](")
     if not sep:
@@ -289,6 +317,9 @@ def _link_refs(lines: list) -> set:
         if not _is_entry_line(ln):
             continue
         rel, sep, _ = ln.split("](", 1)[1].partition(")")
+        # `x.md#slug` names x.md: a class line's anchor never makes the map's
+        # file read as gone when a slug changes.
+        rel = rel.split("#", 1)[0]
         if sep and rel and not rel.endswith("…"):
             refs.add(rel)
     return refs
@@ -671,18 +702,132 @@ def _index_lines(memdir: Path) -> list:
     return idx.read_text(errors="replace").splitlines() if idx.exists() else []
 
 
+class ClassMapError(ValueError):
+    """The impression class map exists but cannot be read as one."""
+
+
+def _read_class_map(memdir: Path) -> "list | None":
+    """`[(title, slug, [(target, gist), ...]), ...]` in the map's order, or None
+    when there is no map. RAISES `ClassMapError` naming the line.
+
+    The shape (MEMORY-RULES GMD, one H2 per class): `## <title> {#<slug>}`,
+    then up to CLASS_LESSONS_MAX list items `- [[<id>]] — <gist>` or
+    `- [[<id>#<anchor>]] — <gist>`, ranked. Other prose and `rel:` lines are
+    the curator's and are skipped. A `;` in a gist becomes `,` so the rendered
+    `id: gist; id: gist` hook splits back into its lessons (`_named_count`)."""
+    p = memdir / CLASS_MAP_REL
+    if not p.is_file():
+        return None
+    try:
+        lines = p.read_text(encoding="utf-8").splitlines()
+    except (OSError, UnicodeDecodeError) as exc:
+        raise ClassMapError(f"unreadable ({type(exc).__name__}: {exc})") from exc
+    start = 0
+    if lines and lines[0].strip() == "---":
+        close = next((i for i in range(1, len(lines)) if lines[i].strip() == "---"), None)
+        if close is None:
+            raise ClassMapError("its frontmatter is never closed")
+        start = close + 1
+    classes: list = []
+    for n in range(start, len(lines)):
+        ln = lines[n].rstrip()
+        if ln.startswith("## "):
+            m = _CLASS_HEAD_RE.match(ln)
+            if not m:
+                raise ClassMapError(f"line {n + 1}: a class heading is "
+                                    f"'## <title> {{#<slug>}}', got {ln!r}")
+            if any(slug == m.group(2) for _t, slug, _l in classes):
+                raise ClassMapError(f"line {n + 1}: duplicate class slug {m.group(2)!r}")
+            classes.append((m.group(1).strip(), m.group(2), []))
+        elif ln.startswith("- "):
+            if not classes:
+                raise ClassMapError(f"line {n + 1}: a lesson before the first class heading")
+            m = _LESSON_RE.match(ln)
+            if not m:
+                raise ClassMapError(f"line {n + 1}: not a lesson ('- [[<id>]] — <gist>' or "
+                                    f"'- [[<id>#<anchor>]] — <gist>'): {ln!r}")
+            title, slug, lessons = classes[-1]
+            if len(lessons) == CLASS_LESSONS_MAX:
+                raise ClassMapError(f"line {n + 1}: class {slug!r} has more than "
+                                    f"{CLASS_LESSONS_MAX} lessons")
+            lessons.append((m.group(1) + (m.group(2) or ""),
+                            (m.group(3) or "").strip().replace(";", ",")))
+    if not classes:
+        raise ClassMapError("no class sections ('## <title> {#<slug>}')")
+    return classes
+
+
+def _class_map(memdir: Path) -> "list | None":
+    """The map, or None. An unparseable map falls back to the single line and
+    says why ONCE on stderr -- a curation slip must not empty the index, and
+    must not be silent (CLAUDE.md #no-silent-failures)."""
+    try:
+        return _read_class_map(memdir)
+    except ClassMapError as exc:
+        print(f"{INDEX_NAME}: {CLASS_MAP_REL}: {exc}; rendering the single ch-bsd "
+              f"impressions line instead", file=sys.stderr)
+        return None
+
+
+def _lesson_text(target: str, gist: str) -> str:
+    sid = target[len(_IMP_ID_PREFIX):] if target.startswith(_IMP_ID_PREFIX) else target
+    return f"{sid}: {gist}" if gist else sid
+
+
+def _class_line(title: str, slug: str, lessons: list) -> "tuple[str, int]":
+    """`(line, lessons shown)`: the class line under MAX_LINE_CHARS, dropping its
+    lowest-ranked lesson first. The class line itself always renders; a lone
+    lesson too long for the line keeps its id whole and cuts only its gist."""
+    link = f"- [ch-bsd: {title}]({CLASS_MAP_REL}#{slug})"
+    room = MAX_LINE_CHARS - len(link) - len(" — ")
+    shown = list(lessons)
+    while shown:
+        hook = "; ".join(_lesson_text(t, g) for t, g in shown)
+        if len(hook) <= room:
+            return f"{link} — {hook}", len(shown)
+        if len(shown) == 1:
+            sid = _lesson_text(shown[0][0], "")
+            if room - 1 >= len(sid) + len(": x"):
+                return f"{link} — {hook[:room - 1].rstrip()}…", 1
+            if len(sid) <= room:
+                return f"{link} — {sid}", 1
+            break
+        shown.pop()
+    return link, 0
+
+
+def _class_lines(classes: list, drop: int) -> list:
+    """Every class line, after `drop` more lessons are removed under the char
+    budget: one at a time from the class showing the most (ties: the later
+    class), so rank-5 lessons go before any rank-4, and no class line goes."""
+    fitted = [_class_line(t, s, ls)[1] for t, s, ls in classes]
+    for _ in range(min(drop, sum(fitted))):
+        top = max(fitted)
+        i = max(j for j, k in enumerate(fitted) if k == top)
+        fitted[i] -= 1
+    return [_class_line(t, s, ls[:k])[0] for (t, s, ls), k in zip(classes, fitted)]
+
+
 def _render_entries(memdir: Path, entries: list, *, max_lines: int, max_chars: int) -> str:
     by = {}
     for e in entries:
         by.setdefault(e.kind, []).append(e)
 
+    # Rule 2's impressions pointer, by class when the curated map reads.
+    imps = by.get("impression", [])
+    classes = _class_map(memdir) if imps else None
+
     lines: list = []
     for kind in ("feedback", "reference", "project"):
-        lines.extend(e.line() for e in by.get(kind, []))
+        # With the class lines, the map is reached through them.
+        lines.extend(e.line() for e in by.get(kind, [])
+                     if not (classes and e.rel == CLASS_MAP_REL))
 
     # Rule 2: the pointer classes.
-    imps = by.get("impression", [])
-    if imps:
+    cls_at = len(lines)
+    if classes:
+        lines.extend(_class_lines(classes, 0))
+    elif imps:
         lines.append(
             f"- [ch-bsd impressions ({len(imps)})](impressions/) — cross-run audit "
             f"memories; full ledger in `workflow/bullshit/IMPRESSIONS.md`")
@@ -710,12 +855,16 @@ def _render_entries(memdir: Path, entries: list, *, max_lines: int, max_chars: i
     # line that survives.
     projects = sorted(by.get("project", []), key=lambda e: e.mtime)
 
-    def _assemble(fold_n: int) -> str:
+    def _assemble(fold_n: int, drop: int = 0) -> str:
+        body = lines
+        if drop:
+            body = (lines[:cls_at] + _class_lines(classes, drop)
+                    + lines[cls_at + len(classes):])
         if fold_n <= 0:
-            return "\n".join(lines) + "\n"
+            return "\n".join(body) + "\n"
         fold = projects[:fold_n]
         folded = {e.rel for e in fold}
-        kept = [l for l in lines
+        kept = [l for l in body
                 if not any(f"]({rel})" in l for rel in folded)]
         kept.append(
             f"- {len(fold)} older project memories folded — `rmx memory list` or "
@@ -734,6 +883,15 @@ def _render_entries(memdir: Path, entries: list, *, max_lines: int, max_chars: i
         mean = max(1, (len(text) // max(1, len(lines))))
         need = min(len(projects), need + max(1, over // mean))
         text = _assemble(need)
+    # Only when folding has run out do lessons go, lowest rank first. Projects
+    # fold first: the live index is already folded to fit (183 notes,
+    # 2026-11-25), so dropping lessons first would empty every class line.
+    if classes:
+        droppable = sum(_class_line(t, s, ls)[1] for t, s, ls in classes)
+        drop = 0
+        while len(text) > max_chars and drop < droppable:
+            drop += 1
+            text = _assemble(need, drop)
     return text
 
 
@@ -767,9 +925,23 @@ def _named_count(lines: list, rels: set) -> int:
     """How many memories a rendered index NAMES: inline entry links, plus the
     count each generated pointer and the fold line stand for (task 26.1 AC-6).
     A fold is a summary, not a loss -- counting links only would refuse every
-    legitimate fold."""
+    legitimate fold.
+
+    A class line (M9 R3) names the map it links and every lesson id that
+    resolves to a memory on disk (`impression_bsd_<id>` or `<id>`, the anchor
+    off); each named once however many lines carry it."""
     n = 0
+    stems = {Path(r).stem for r in rels}
+    named: set = set()
     for ln in lines:
+        cm = _CLASS_RE.match(ln)
+        if cm:
+            named.add(Path(cm.group(1)).stem)
+            hook = ln.split(") — ", 1)[1] if ") — " in ln else ""
+            for item in filter(None, hook.split("; ")):
+                base = item.split(": ", 1)[0].rstrip("…").split("#", 1)[0]
+                named.update(c for c in (base, _IMP_ID_PREFIX + base) if c in stems)
+            continue
         for rx in (_FOLD_RE, _IMPS_RE, _SAVES_RE):
             m = rx.match(ln)
             if m:
@@ -778,7 +950,7 @@ def _named_count(lines: list, rels: set) -> int:
         else:
             if _is_entry_line(ln) and ln.split("](", 1)[1].split(")", 1)[0] in rels:
                 n += 1
-    return n
+    return n + len(named & stems)
 
 
 def _refuse(out, reason: str) -> int:
