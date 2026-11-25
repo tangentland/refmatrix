@@ -260,3 +260,107 @@ def test_an_entry_whose_file_is_gone_is_dropped_and_counted(memdir, capsys):
     out = capsys.readouterr().err
     assert "dropped 1 entry" in out and "project_gone.md" in out
     assert "project_here.md" in (memdir / "MEMORY.md").read_text()
+
+
+# ---- the impression class map (M9 R3, L266) ------------------------------
+#
+# M9 measured the single folded `ch-bsd impressions (N)` line reaching none of
+# the 13 retrieval misses an author had; one line per self-audit class, naming
+# its top lessons, reached 8 of 13 at 869 B. The map is curated by the lead in
+# the memory dir; these fixtures write their own.
+
+CLASS_MAP_REL = "reference/reference_impression_classes.md"
+MAP_LINK = f"]({CLASS_MAP_REL}#"
+TODAY_IMPS = ("- [ch-bsd impressions ({n})](impressions/) — cross-run audit memories; "
+              "full ledger in `workflow/bullshit/IMPRESSIONS.md`")
+
+CLASSES = [
+    ("SA-1 ran it for real", "sa-1", [
+        ("impression_bsd_my_fix_needs_measuring", "measure your own fix"),
+        ("impression_bsd_ledger_2026_11_09#imp-carry-rule", "the carry rule eats its output"),
+    ]),
+    ("SA-6 the guard can fire", "sa-6", [
+        ("impression_bsd_guard_cannot_fire", "a guard on a value nobody sets"),
+    ]),
+    ("other: test power", "other-test-power", []),
+]
+
+
+def write_class_map(d: Path, classes=CLASSES, *, body: "str | None" = None) -> Path:
+    """The curated map as the lead writes it: GMD, type reference, one H2 per class."""
+    p = d / CLASS_MAP_REL
+    p.parent.mkdir(parents=True, exist_ok=True)
+    if body is None:
+        parts = []
+        for title, slug, lessons in classes:
+            parts.append(f"## {title} {{#{slug}}}\n")
+            parts.extend(f"- [[{t}]] — {g}" if g else f"- [[{t}]]" for t, g in lessons)
+            parts.append("")
+        body = "\n".join(parts)
+    p.write_text(
+        '---\ngmd: "0.1"\nid: reference_impression_classes\n'
+        'title: "ch-bsd impression classes"\ntags: [reference, impressions]\n'
+        "metadata:\n  node_type: memory\n  type: reference\n  created: 2026-11-25\n"
+        "---\n\n# ch-bsd impression classes {#root}\n\nCurated by the lead.\n\n" + body,
+        encoding="utf-8")
+    return p
+
+
+def class_fixture(d: Path) -> None:
+    for name in ("impression_bsd_my_fix_needs_measuring", "impression_bsd_ledger_2026_11_09",
+                 "impression_bsd_guard_cannot_fire", "impression_bsd_unnamed"):
+        _mem(d / "impressions", name, title=name, mtype="impression")
+    _mem(d, "feedback_a", title="A", mtype="feedback")
+
+
+def test_the_class_map_renders_one_line_per_class_in_map_order(memdir, capsys):
+    class_fixture(memdir)
+    write_class_map(memdir)
+    out = mi.render(memdir)
+    lines = out.splitlines()
+    cls = [l for l in lines if MAP_LINK in l]
+    assert cls == [
+        f"- [ch-bsd: SA-1 ran it for real]({CLASS_MAP_REL}#sa-1) — my_fix_needs_measuring: "
+        "measure your own fix; ledger_2026_11_09#imp-carry-rule: the carry rule eats its output",
+        f"- [ch-bsd: SA-6 the guard can fire]({CLASS_MAP_REL}#sa-6) — guard_cannot_fire: "
+        "a guard on a value nobody sets",
+        f"- [ch-bsd: other: test power]({CLASS_MAP_REL}#other-test-power)",
+    ], out
+    assert "ch-bsd impressions (" not in out, "the single line is replaced, not kept beside"
+    assert f"]({CLASS_MAP_REL})" not in out, "the map is reached through its class lines"
+    assert lines.index(cls[0]) > lines.index("- [A](feedback_a.md) — body")
+    assert capsys.readouterr().err == ""
+
+
+def test_a_missing_class_map_renders_todays_line_byte_identically(memdir, capsys):
+    class_fixture(memdir)
+    assert mi.render(memdir) == "- [A](feedback_a.md) — body\n" + TODAY_IMPS.format(n=4) + "\n"
+    assert capsys.readouterr().err == ""
+
+
+BAD_MAPS = {
+    "not-a-lesson": ("## SA-1 ran it {#sa-1}\n\n- prose in a list, no wikilink\n",
+                     "line 18: not a lesson"),
+    "six-lessons": ("## SA-1 ran it {#sa-1}\n\n"
+                    + "".join(f"- [[impression_bsd_x{i}]] — g{i}\n" for i in range(6)),
+                    "more than 5 lessons"),
+    "no-class": ("Just prose.\n", "no class sections"),
+    "duplicate-slug": ("## SA-1 a {#sa-1}\n\n## SA-1 b {#sa-1}\n", "duplicate class slug 'sa-1'"),
+    "lesson-before-class": ("- [[impression_bsd_x]] — g\n## SA-1 a {#sa-1}\n",
+                            "before the first class heading"),
+}
+
+
+@pytest.mark.parametrize("case", sorted(BAD_MAPS))
+def test_an_unparseable_class_map_renders_todays_line_and_says_why_once(memdir, capsys, case):
+    class_fixture(memdir)
+    body, reason = BAD_MAPS[case]
+    write_class_map(memdir, body=body)
+    out = mi.render(memdir)
+    assert TODAY_IMPS.format(n=4) in out.splitlines(), out
+    assert MAP_LINK not in out
+    # Not hidden: the map is an ordinary reference memory again, linked by its own line.
+    assert f"]({CLASS_MAP_REL})" in out
+    err = [l for l in capsys.readouterr().err.splitlines() if l.strip()]
+    assert len(err) == 1, err
+    assert CLASS_MAP_REL in err[0] and reason in err[0], err
