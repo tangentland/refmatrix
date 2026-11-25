@@ -27,7 +27,7 @@ says a superseded node is history. Q88 = a (L254) fixes the two per-prompt hook 
 
 | where | what |
 |---|---|
-| `supersede.py` (new) | `SupersedeView`: the `supersedes` / `amends` edges between memory rows, read once from `entity_links` (ids are global, so any partition binding works). A source `X#<any>` maps to memory `X`; a target maps when it is the memory row or `X#root`. `head_of` follows the chain to its head (two successors: the newest row), records a cycle once and returns None (the original is delivered). `apply_to_rows` (recall rows) and `apply_to_bundle` (scan-prompt entries) substitute, dedupe against the payload, and set `amended_by`. `HOOK_CHANNELS = {scan_prompt, prompt_recall}`. |
+| `supersede.py` (new) | `SupersedeView`: the `supersedes` / `amends` edges between memory rows, read once from `entity_links` (ids are global, so any partition binding works). A source `X#<any>` maps to memory `X`; a target maps when it is the memory row or `X#root`. `heads_of` follows every chain to its live heads (superseded by the fold below: it was `head_of`, the highest id), records a cycle once and returns None (the original is delivered). `apply_to_rows` (recall rows) and `apply_to_bundle` (scan-prompt entries) substitute, dedupe against the payload, and set `amended_by`. `HOOK_CHANNELS = {scan_prompt, prompt_recall}`. |
 | `verbs.py` `_memory_recall_rows` | on `channel in HOOK_CHANNELS` (only the CLI's `--stdin-json` call passes `prompt_recall`; MCP passes no channel, interactive recall passes `recall`), the final project rows go through `_live_successors` on the verb-layer snapshot before the pack. Any failure there is a `warnings` line (stderr on the hook) and the rows go out as retrieved. Cycles are a warnings line. `res["supersede"]` carries the counts. |
 | `recall_pack.py` `hook_line` | a row with `amended_by` gets one `  amended by: <ids>` line in the same block, so the budget fit keeps or drops it with its hit. |
 | `scan.py` `scan_prompt` | every bundle the text path renders goes through `_live` after `_retrieve` (so `retrieved` still names what was found). Non-named symbols (PPR expansions, plain words) that are a superseded memory or its `#root` node are replaced by the head, or dropped when the head is already shown or listed (`_live_names`). The anchor's delivered event carries `superseded`. A symbol the prompt NAMED stays. Cycles go to stderr once and the counts go to `trace["supersede"]`. |
@@ -134,3 +134,65 @@ unchanged. {#mutations-body}
    row's `error` field. {#q7}
 8. **Handoffs.** None filed. Census items (a), (b) and (d) are listed for the lead. No registry
    row was edited, per the brief. {#q8}
+
+## Fold after ch-bsd r1 {#fold-r1}
+
+The report is `workflow/bullshit/2026-11-25-1335-bug325-r1-2e063d44.md` (id `bsd-bug325-r1-2e063d44`, on master since `cf03e4cd`, not on this branch), which came back DIRTY (B1, B2, G1, S1-S3, M2-M4). The
+fold is `a71afc97` (tests, RED), `00559f9f` (src) and `20f2843e` (the section-symbol test).
+{#fold-r1-body}
+
+| finding | what changed |
+|---|---|
+| B1 | `apply_to_bundle` substitutes only in untyped groups (`UNTYPED_GROUPS`: mentions, content, lead, walk). `walk` is the seeded-PPR association group, not a claim edge. In a typed group the original stays and gains `superseded by: <heads>`. The bundle's anchor is a dedupe key, so no bundle lists itself. |
+| B2 | Any `X#<anchor>` of a superseded `X` maps to the head's `#root`, or is dropped when the head is already present. This applies to entries (`SupersedeView.target`) and to symbol-tier names (`_live_names`). |
+| G1 | `test_scan_prompt_capture_past_the_token_stop_carries_the_successor`: four named knobs reach the token stop. The cut fifth symbol holds `#ballot`, and the cut content bundle holds the memory. |
+| S1 | `session_start` joins `HOOK_CHANNELS`. It is covered through the verb and through the CLI's replica fall-through (`supersede.live_rows` on the replica). |
+| S2 | `_live_successors` runs only with at least `MIN_BUDGET_S` (1 s) of the `--timeout` left. A skip (budget, or an unreadable snapshot) is a warning and is counted (`skipped: 1`). The recall's query.log row carries `supersede_*`, as scan-prompt's row does. |
+| S3 | A named anchor gets `superseded by:` or `amended by:` (`ContextBundle.anchor_superseded_by` / `anchor_amended_by`). A path-less concept named after a memory denotes it. |
+| M2 | Every live head of a fork is delivered, deduped. |
+| M3 | `SupersedeView.skipped_endpoints` counts edges with a non-memory endpoint, and it is written on the query.log rows. |
+| M4 | Tests are renamed after their behaviour (`test_*_hook_*`). |
+
+Known limits, per the lead's ruling, recorded in the bug-325 registry row: global-scope rows,
+the STM composite, and `--format json`. {#fold-r1-limits}
+
+**E lines at `2e063d44`** (`b325-fold-red.log`, `b325-fold-red-sectionsym.log`): 13 of the new
+or changed cases fail. {#fold-r1-red}
+
+- recall [fork]: `b325_fork_a delivered 0x`
+- recall cycle: `assert None == 1` (`supersede_cycles` absent on the row)
+- session_start [daemon] and [replica]: `['b325_plain_old', 'b325_fork_old', 'b325_chain_1', 'b325_amend_base']` delivered
+- skip counted: `assert None == 1`
+- scan [plain] and [section]: `superseded b325_plain_old delivered`
+- scan [fork]: `b325_fork_a delivered 0x`
+- typed edge: `{('b325_chain_3', 'contradicts'): None, ('b325_plain_new', 'depends-on'): None}`
+- own SUPERSEDES group: `assert [] == ['b325_plain_old']`
+- named anchor: `assert '' == '  superseded by: b325_plain_new'`
+- capture: `'b325_plain_old' not in {...}` fails
+- section symbol: `'b325_plain_old' not in ['seals', 'clerk', 'b325_plain_old', 'vexil_ballot_box', 'b325_plain_new']`
+
+**Mutations** (one at a time, each restored with `git checkout -- src/` in its own command,
+`__pycache__` cleared after the batch; logs `b325-mut-F*.log`): {#fold-r1-mutations}
+
+| mutant | killed by |
+|---|---|
+| F1 substitute in typed groups again | typed-edge test, own-SUPERSEDES-group test |
+| F2a no section mapping (entries) | scan [plain], [section], the capture test |
+| F2b no section mapping (symbol tier) | the section-symbol test (survived until `20f2843e` added it) |
+| F3a drop `_live(b)` in `_capture_cut` | the capture test |
+| F3b drop `_live(cbundle)` in `_after_tier1_stop` | the capture test |
+| F4a drop `session_start` from `HOOK_CHANNELS` | session_start [daemon], [replica] |
+| F4b drop the replica fall-through step | session_start [replica] |
+| F5 drop the skip counter | the skipped-check test |
+| F6 one head only | recall [fork], scan [fork], session_start both |
+| F7 drop the named-anchor pointer | the named-anchor test |
+
+**Probe on a read-only copy of the live catalog** (`cat.duckdb`, ch-bsd's run5 and run4
+metrics, script `scratchpad/b325/probe.py`): {#fold-r1-probe}
+
+- B1, entries swapped under a typed group, over 280 bundles: 111 before (part-of 63,
+  denotes 22, related-to 21, depends-on 3, contradicts 2) and 0 after. After the fold, 138
+  typed entries are kept with a pointer, and 0 bundles list themselves.
+- B2, superseded-memory items delivered as current by scan_prompt, over 87 prompts (ch-bsd's 4
+  plus one per section of a superseded memory, 83 sections): 66 before (all sections) and 0
+  after.
