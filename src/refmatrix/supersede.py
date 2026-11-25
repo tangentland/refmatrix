@@ -33,7 +33,6 @@ are global, so one query serves a store bound to any partition (scan-prompt read
 partition, a legacy store keeps memories in `memory-<project>`)."""
 from __future__ import annotations
 
-import sys
 from typing import TYPE_CHECKING, Callable
 
 if TYPE_CHECKING:
@@ -159,7 +158,7 @@ def apply_to_rows(view: SupersedeView, rows: "list[dict]",
     (fetched by `fetch(id)` from the same store the view read), dropped when the head is already
     in the rows, and every amended row carrying `amended_by`. Global rows are left as they are:
     the view reads the project store, whose edges cannot name a global row. Returns `(rows,
-    stats)`; a cycle or an unreadable successor is a `warnings` line, never silent."""
+    stats)`; a cycle is a `warnings` line, never silent."""
     stats = {"substituted": 0, "dropped": 0, "cycles": 0}
     present = {int(r["id"]) for r in rows if r.get("id") is not None
                and (r.get("scope") or "project") == "project"}
@@ -175,16 +174,13 @@ def apply_to_rows(view: SupersedeView, rows: "list[dict]",
             if head in present:
                 stats["dropped"] += 1
                 continue
+            # `head` is a memory row of the snapshot the view was read from (`fetch` reads the
+            # same handle), so it resolves.
             m = fetch(head)
-            if m is None:
-                warnings.append(f"superseded memory {r.get('name')!r}: its successor "
-                                f"{view.name(head)!r} (id {head}) is unreadable; delivered "
-                                f"the original (bug-325)")
-            else:
-                row = {**{k: v for k, v in r.items() if k not in m}, **m,
-                       "scope": r.get("scope") or "project", "superseded": r.get("name")}
-                present.add(head)
-                stats["substituted"] += 1
+            row = {**{k: v for k, v in r.items() if k not in m}, **m,
+                   "scope": r.get("scope") or "project", "superseded": r.get("name")}
+            present.add(head)
+            stats["substituted"] += 1
         amends = view.amended_by(int(row["id"]))
         if amends:
             row = {**row, "amended_by": amends}
@@ -225,21 +221,13 @@ def apply_to_bundle(view: SupersedeView, store: "Store", bundle) -> "dict":
                 if hname in keys:
                     stats["dropped"] += 1
                     continue
-                ent = store.get_entity_by_id(head)
-                if ent is None:
-                    print(f"rmx scan-prompt: superseded memory {e.entity.name!r}: successor "
-                          f"{hname!r} (id {head}) unreadable; delivered the original (bug-325)",
-                          file=sys.stderr)
-                else:
-                    body = None
-                    if e.body:
-                        m = store.get_memory(head)
-                        body = (m or {}).get("content")
-                    e = ContextEntry(entity=ent, linkage=e.linkage, weight=e.weight, body=body,
-                                     superseded=view.name(mid))
-                    keys.add(hname)
-                    stats["substituted"] += 1
-                    mid = head
+                # `head` is a memory row of the store the view was read from, so it resolves.
+                body = store.get_memory(head)["content"] if e.body else None
+                e = ContextEntry(entity=store.get_entity_by_id(head), linkage=e.linkage,
+                                 weight=e.weight, body=body, superseded=view.name(mid))
+                keys.add(hname)
+                stats["substituted"] += 1
+                mid = head
             amends = view.amended_by(mid)
             if amends:
                 e.amended_by = amends
