@@ -1,0 +1,22 @@
+294a-r1-b-1 [ret] base 2026-11-24: R3-lesson 0; bytes ids 1547, with gists 5183
+294a-r1-s-1 [ret] base 2026-11-24: R3-lesson 0; bytes ids 1547, with gists 5183
+315-r1-S4 [ret] base 2026-11-15: R3-lesson 1; bytes ids 1547, with gists 5183
+31a-spec-r1-B1 [sal] base 2026-11-15: R3-lesson 0; bytes ids 1547, with gists 5183
+31a-spec-r1-B2 [ret] base 2026-11-15: R3-lesson 1; bytes ids 1547, with gists 5183
+31b-spec-r1-B1 [ret] base 2026-11-15: R3-lesson 0; bytes ids 1547, with gists 5183
+31b-spec-r1-B2 [ret] base 2026-11-15: R3-lesson 1; bytes ids 1547, with gists 5183
+b318-r1-B1 [ret] base 2026-11-24: R3-lesson 0; bytes ids 1547, with gists 5183
+cah-r1-b-1 [ret] base 2026-11-24: R3-lesson 0; bytes ids 1547, with gists 5183
+cah-r1-b-2 [ret] base 2026-11-24: R3-lesson 0; bytes ids 1547, with gists 5183
+cah-r1-s-2 [sal] base 2026-11-24: R3-lesson 0; bytes ids 1547, with gists 5183
+t02-r1-B1 [ret] base 2026-11-15: R3-lesson 0; bytes ids 1547, with gists 5183
+t02-r1-B2 [ret] base 2026-11-15: R3-lesson 1; bytes ids 1547, with gists 5183
+t02-r1-S3 [sal] base 2026-11-15: R3-lesson 0; bytes ids 1547, with gists 5183
+t03-confirm-A2 [sal] base 2026-11-16: R3-lesson 0; bytes ids 1547, with gists 5183
+t03-r1-B1 [ret] base 2026-11-15: R3-lesson 1; bytes ids 1547, with gists 5183
+t03-r1-S3 [sal] base 2026-11-15: R3-lesson 0; bytes ids 1547, with gists 5183
+t06-r1-b-1 [sal] base 2026-11-24: R3-lesson 0; bytes ids 1547, with gists 5183
+t06-r1-b-2 [sal] base 2026-11-24: R3-lesson 0; bytes ids 1547, with gists 5183
+t08-r1-S2 [ret] base 2026-11-15: R3-lesson 0; bytes ids 1547, with gists 5183
+== retrieval-miss: R3-lesson 5/13 = 0.385 [0.177, 0.645]; bytes median ids 1547, with gists 5183; not named: ['294a-r1-b-1', '294a-r1-s-1', '31b-spec-r1-B1', 'b318-r1-B1', 'cah-r1-b-1', 'cah-r1-b-2', 't02-r1-B1', 't08-r1-S2']
+== salience-miss: R3-lesson 0/7 = 0.000 [0.000, 0.354]; bytes median ids 1547, with gists 5183; not named: ['31a-spec-r1-B1', 'cah-r1-s-2', 't02-r1-S3', 't03-confirm-A2', 't03-r1-S3', 't06-r1-b-1', 't06-r1-b-2']
