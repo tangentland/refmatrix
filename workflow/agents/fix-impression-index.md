@@ -47,6 +47,10 @@ itself (a ledger bullet's anchor, not the ledger) closes most of the rest. {#why
    line. M9: full gists 2,585 B, gist plus id 4,274 B for the eight SA lines, so about 40-50
    characters per gist fits under 4,000 B. The fixture follows
    `workflow/measurements/impression-routes-2026-11-25/classes-lessons.jsonl`'s shape.
+5. **Truncation is marked** (the user, 2026-11-25): a cut gist ends with `…` after its last whole
+   word; a gist that fits carries no `…` (a source gist ending in `…`/`...` is normalised on
+   read); dropped lessons show as `(+N more)` linking to the class section. Each is tested and
+   each has a mutation (no marker; marker on a fitting gist; wrong N).
 
 {#change-list}
 
