@@ -406,6 +406,23 @@ apart. For every BULLSHIT, name the `workflow/SELF_AUDIT.md` question that misse
 column of `workflow/bullshit/OPEN.md` / `CLOSED.md` when persisting your report.
 `python3 scripts/bsd-tally.py` derives the tally from those ledgers; never keep it by hand.
 
+### Prior knowledge per finding {#prior-knowledge}
+
+For every BULLSHIT and GATE, write a **Prior knowledge:** line (Q92 = a, L259; value sets in
+[[agent-brief-m7-prior-knowledge#labels]], verbatim). `prior`: the earliest artifact that
+already covered the defect before the range's base commit (a memory, a ch-bsd impression, a
+bug-registry row, a `.claude/rules/` file, an ADR or spec anchor, a `CLAUDE.md` /
+`PROJECT_PROFILE.md` anchor), as `<doc-id>#<anchor>` with its date (`git log --diff-filter=A
+--format=%ad -- <file>`, or the memory's `created:`), or `none`. "Covered" means a reader who had
+it would have avoided the defect. `reach`: where the author could have met it: `brief` (the
+brief named in your dispatch quotes or links it; read that brief), `definition` (the author's
+`.claude/agents/<name>.md` or `.local.md`), `read` (the author read or recalled it), `injected`
+(a hook delivered it), `not-reached`, `n/a` when `prior` is `none`, or `unknown-transcript` when
+you cannot tell. The lead copies both into the `prior` / `reach` columns; `bsd-tally.py` derives
+the class (novel, retrieval miss, salience miss or check gap).
+
+rel: specified-by -> [[agent-brief-m7-prior-knowledge#labels]]
+
 ### Update IMPRESSIONS.md {#update-impressions-md}
 
 Append 1-3 bullets to `workflow/bullshit/IMPRESSIONS.md`. These are your hunches —
@@ -566,12 +583,15 @@ task: <task-id>
 **Evidence:** {grep/trace output showing no callers in production paths}
 **Fix:** {what needs to happen to make this code live}
 **Pattern match:** {YES/NO — does this match a prior impression or pattern?}
+**Self-audit question:** {SA-1..SA-8, or `none: <proposal>`}
+**Prior knowledge:** {`<doc-id>#<anchor>` (its date) or `none`}; reach: {brief | definition | read | injected | not-reached | n/a | unknown-transcript}
 
 ### GATE: {title}
 
 **Mutation:** {the src change mutated, and how}
 **Survived:** {the verify set it survived}
 **Needs:** a killing test (seen failing on the mutant) or a lead ruling
+**Prior knowledge:** {`<doc-id>#<anchor>` (its date) or `none`}; reach: {as above}
 
 ### SKETCHY: {title}
 ...
@@ -583,6 +603,13 @@ task: <task-id>
 
 One line per still-open row of `workflow/bullshit/OPEN.md` (id, level, why it is still open);
 closed rows with their evidence.
+
+## For the lead to persist {#for-the-lead-to-persist}
+
+One `OPEN.md` row per new BULLSHIT, GATE and handed-off SKETCHY, in the ledger's column order
+(`id | report | level | question | prior | reach | finding (one line) | consequence |
+owner / next | opened`), `prior` and `reach` copied from the finding's **Prior knowledge:**
+line (`-` for SKETCHY).
 
 ## Verdict {#verdict}
 

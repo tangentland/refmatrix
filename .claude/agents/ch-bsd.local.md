@@ -65,9 +65,11 @@ stayed green, fixed 2026-11-09):
 (`./scripts/lint-gmd.sh` reports a missed one as `dangling-anchor`); (4) confirm a sample with
 `rmx context "bsd-impression-anchors#<id>" --no-grep` after the next ingest.
 
-**Findings ledger column.** Name the self-audit question per BULLSHIT (`SA-1`..`SA-8`, or
-`none: <proposal>`); the lead copies it into the `question` column of `OPEN.md` / `CLOSED.md`, and
-`python3 scripts/bsd-tally.py` tallies it (exit 1 on an empty cell).
+**Findings ledger columns.** Name the self-audit question per BULLSHIT (`SA-1`..`SA-8`, or
+`none: <proposal>`), and the **Prior knowledge:** line (`prior`, `reach`) per BULLSHIT and GATE
+(ch-bsd.md `#prior-knowledge`); the lead copies them into the `question`, `prior` and `reach`
+columns of `OPEN.md` / `CLOSED.md`, and `python3 scripts/bsd-tally.py` tallies them (exit 1 on an
+empty cell).
 
 ## One pass, and close the loop (L165, L166)
 
