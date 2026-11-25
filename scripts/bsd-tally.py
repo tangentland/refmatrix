@@ -7,18 +7,18 @@ rows open, closed-upheld and closed-overruled; every `none:` proposal; the
 `unnamed` count; and F5's upheld / overruled rate. Derived, never kept by hand.
 
 Q92 = a (L259, 2026-11-25): over BULLSHIT-level and GATE rows it also tallies
-M7's class (workflow/agents/m7-prior-knowledge.md `#labels`), derived from the
-`prior` and `reach` cells: `novel` (prior `none`), `retrieval-miss` (reach
-`not-reached`), `salience-miss or check-gap` (reach brief / definition / read /
-injected: the two cells cannot tell M7's check-gap from a salience miss, so
-they share a bucket), and `unknown-transcript`. `pending (M7)` in both cells
+M7's `class` column (workflow/agents/m7-prior-knowledge.md `#labels`), checked
+against the row's `prior` and `reach` cells. `class` is its own column because
+the two cells cannot tell a salience miss from a check gap (lead amendment,
+workflow/agents/bsd-prior-reach.md item 4). `pending (M7)` in all three cells
 (rows from before the columns existed) is counted and printed, not refused.
 
 Exit 1, naming the row id, for a BULLSHIT-level row whose `question` cell is
 empty or `-`, holds an unknown token; for a BULLSHIT-level or GATE row whose
-`prior` / `reach` cell is empty, `-`, outside the M7 value sets, or
-inconsistent (prior `none` iff reach `n/a`; `pending (M7)` in both or
-neither); or for any row it cannot parse.
+`prior` / `reach` / `class` cell is empty, `-` or outside the M7 value sets,
+or that contradicts itself (`novel` iff prior `none`; `retrieval-miss` iff
+reach `not-reached`; reach `n/a` iff prior `none`; `pending (M7)` in all three
+or none); or for any row it cannot parse.
 """
 
 from __future__ import annotations
@@ -38,11 +38,11 @@ QUESTIONS = {
 }
 # M7 `#labels`, verbatim. `prior` is `<doc-id>#<anchor>` (bare or as a
 # `[[wikilink]]`) or `none`.
-REACH_REACHED = ("brief", "definition", "read", "injected")
-REACH = REACH_REACHED + ("not-reached", "n/a", "unknown-transcript")
+REACH = ("brief", "definition", "read", "injected", "not-reached", "n/a",
+         "unknown-transcript")
+CLASSES = ("novel", "retrieval-miss", "salience-miss", "check-gap")
 PENDING = "pending (M7)"
-CLASSES = ("novel", "retrieval-miss", "salience-miss or check-gap",
-           "unknown-transcript")
+LABEL_COLS = ("prior", "reach", "class")
 PRIOR_RE = re.compile(r"(\[\[)?[A-Za-z0-9_./-]+#[A-Za-z0-9_.-]+(?(1)\]\])")
 
 
@@ -63,7 +63,7 @@ def read_rows(path: Path, errors: list[str]) -> list[dict]:
         if header is None:
             errors.append(f"{path.name}:{n}: row before any header: {cells[0]}")
             continue
-        missing = [c for c in ("question", "prior", "reach") if c not in header]
+        missing = [c for c in ("question",) + LABEL_COLS if c not in header]
         if missing:
             errors.append(f"{path.name}: the header has no "
                           f"{', '.join(f'`{c}`' for c in missing)} column")
@@ -94,21 +94,24 @@ def classify(q: str) -> tuple[str, list[int]] | None:
     return "sa", nums
 
 
-def prior_class(prior: str, reach: str) -> str | None:
-    """M7 class from the two cells; PENDING; None = invalid or inconsistent."""
-    if prior == PENDING or reach == PENDING:
-        return PENDING if prior == reach else None
+def label_problem(prior: str, reach: str, cls: str) -> str | None:
+    """Why a row's prior / reach / class cells are invalid; None = they agree."""
+    cells = (prior, reach, cls)
+    if PENDING in cells:
+        return None if cells == (PENDING,) * 3 else f"`{PENDING}` in only some cells"
+    if prior != "none" and not PRIOR_RE.fullmatch(prior):
+        return "prior is not `<doc-id>#<anchor>` or `none`"
     if reach not in REACH:
-        return None
-    if prior == "none":
-        return "novel" if reach == "n/a" else None
-    if not PRIOR_RE.fullmatch(prior) or reach == "n/a":
-        return None
-    if reach == "not-reached":
-        return "retrieval-miss"
-    if reach == "unknown-transcript":
-        return "unknown-transcript"
-    return "salience-miss or check-gap"
+        return f"reach is not one of {', '.join(REACH)}"
+    if cls not in CLASSES:
+        return f"class is not one of {', '.join(CLASSES)}"
+    if (prior == "none") != (reach == "n/a"):
+        return "reach is `n/a` exactly when prior is `none`"
+    if (cls == "novel") != (prior == "none"):
+        return "class is `novel` exactly when prior is `none`"
+    if (cls == "retrieval-miss") != (reach == "not-reached"):
+        return "class is `retrieval-miss` exactly when reach is `not-reached`"
+    return None
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -128,16 +131,14 @@ def main(argv: list[str] | None = None) -> int:
     per_class = {c: 0 for c in CLASSES + (PENDING,)}
     for r, state in rows:
         if "BULLSHIT" in r["level"] or "GATE" in r["level"]:
-            k = prior_class(r["prior"], r["reach"])
-            if k is None:
+            why = label_problem(r["prior"], r["reach"], r["class"])
+            if why:
                 errors.append(
                     f"{r['id']}: {r['_src']}: {r['level']} row has prior "
-                    f"{r['prior']!r}, reach {r['reach']!r}; want prior "
-                    "`<doc-id>#<anchor>` or `none`, reach one of "
-                    f"{', '.join(REACH)} (`n/a` exactly when prior is `none`), "
-                    f"or `{PENDING}` in both")
+                    f"{r['prior']!r}, reach {r['reach']!r}, class "
+                    f"{r['class']!r}: {why}")
             else:
-                per_class[k] += 1
+                per_class[r["class"]] += 1
         if "BULLSHIT" not in r["level"]:
             continue
         if state not in total:

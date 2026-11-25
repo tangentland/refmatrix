@@ -418,8 +418,11 @@ it would have avoided the defect. `reach`: where the author could have met it: `
 brief named in your dispatch quotes or links it; read that brief), `definition` (the author's
 `.claude/agents/<name>.md` or `.local.md`), `read` (the author read or recalled it), `injected`
 (a hook delivered it), `not-reached`, `n/a` when `prior` is `none`, or `unknown-transcript` when
-you cannot tell. The lead copies both into the `prior` / `reach` columns; `bsd-tally.py` derives
-the class (novel, retrieval miss, salience miss or check gap).
+you cannot tell. `class`: `novel` (prior `none`), `retrieval-miss` (prior exists, `not-reached`),
+`salience-miss` (reached, still made), or `check-gap` (the knowledge existed only as prose no
+check enforces, and it was reached or the author was the lead). The lead copies all three into
+the `prior` / `reach` / `class` columns; `bsd-tally.py` refuses a contradiction (`novel` exactly
+when prior is `none`, `retrieval-miss` exactly when reach is `not-reached`).
 
 rel: specified-by -> [[agent-brief-m7-prior-knowledge#labels]]
 
@@ -584,14 +587,14 @@ task: <task-id>
 **Fix:** {what needs to happen to make this code live}
 **Pattern match:** {YES/NO — does this match a prior impression or pattern?}
 **Self-audit question:** {SA-1..SA-8, or `none: <proposal>`}
-**Prior knowledge:** {`<doc-id>#<anchor>` (its date) or `none`}; reach: {brief | definition | read | injected | not-reached | n/a | unknown-transcript}
+**Prior knowledge:** {`<doc-id>#<anchor>` (its date) or `none`}; reach: {brief | definition | read | injected | not-reached | n/a | unknown-transcript}; class: {novel | retrieval-miss | salience-miss | check-gap}
 
 ### GATE: {title}
 
 **Mutation:** {the src change mutated, and how}
 **Survived:** {the verify set it survived}
 **Needs:** a killing test (seen failing on the mutant) or a lead ruling
-**Prior knowledge:** {`<doc-id>#<anchor>` (its date) or `none`}; reach: {as above}
+**Prior knowledge:** {`<doc-id>#<anchor>` (its date) or `none`}; reach: {as above}; class: {as above}
 
 ### SKETCHY: {title}
 ...
@@ -607,9 +610,9 @@ closed rows with their evidence.
 ## For the lead to persist {#for-the-lead-to-persist}
 
 One `OPEN.md` row per new BULLSHIT, GATE and handed-off SKETCHY, in the ledger's column order
-(`id | report | level | question | prior | reach | finding (one line) | consequence |
-owner / next | opened`), `prior` and `reach` copied from the finding's **Prior knowledge:**
-line (`-` for SKETCHY).
+(`id | report | level | question | prior | reach | class | finding (one line) | consequence |
+owner / next | opened`), `prior`, `reach` and `class` copied from the finding's **Prior
+knowledge:** line (`-` for SKETCHY).
 
 ## Verdict {#verdict}
 
