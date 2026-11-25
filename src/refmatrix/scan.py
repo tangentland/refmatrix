@@ -1071,7 +1071,8 @@ def scan_prompt(
     # query.log row carries the count).
     from refmatrix import supersede as supersede_mod
     sup_view: list = []
-    sup_stats = {"substituted": 0, "dropped": 0, "cycles": 0}
+    sup_stats = {"substituted": 0, "dropped": 0, "marked": 0, "cycles": 0,
+                 "skipped_endpoints": 0}
 
     def _view():
         if not sup_view:
@@ -1082,12 +1083,13 @@ def scan_prompt(
         """Successors in place of superseded entries (after `_retrieve`, so `retrieved` still
         names what the bundle found)."""
         st = supersede_mod.apply_to_bundle(_view(), s, b)
-        sup_stats["substituted"] += st["substituted"]
-        sup_stats["dropped"] += st["dropped"]
+        for k in ("substituted", "dropped", "marked"):
+            sup_stats[k] += st[k]
 
     def _say_cycles() -> None:
         if sup_view:
             sup_stats["cycles"] = len(sup_view[0].cycles)
+            sup_stats["skipped_endpoints"] = sup_view[0].skipped_endpoints
             for line in sup_view[0].cycle_lines():
                 print(f"rmx scan-prompt: {line}", file=sys.stderr)
         if trace is not None:
@@ -1355,9 +1357,11 @@ def scan_prompt(
 
     def _live_names(names: "list[str]", kind: str) -> "tuple[list[str], dict[str, str]]":
         """bug-325: a symbol the prompt did NOT name (a PPR expansion, a plain word's concept)
-        that is a superseded memory or its `#root` node is replaced by its live head, and
-        dropped when the head is already in the payload or in this list; a symbol the prompt
-        named is what it asked for and stays. Returns the names and `{head: superseded}`."""
+        that is a superseded memory, its `#root` or a section `X#<anchor>` of it (bsd-325 r1
+        B2) is replaced by each live head (a bare name by the head's name, a node by the head's
+        `#root`), and a head already in the payload or in this list is not repeated; a symbol
+        the prompt named is what it asked for and stays (its anchor gets the pointer line).
+        Returns the names and `{head symbol: superseded}`."""
         if kind == "symbol_named" or not names:
             return names, {}
         view = _view()
@@ -1367,18 +1371,26 @@ def scan_prompt(
         out: list[str] = []
         was: dict[str, str] = {}
         for n in names:
-            base, sep, anchor = n.partition("#")
-            mid = view.by_name.get(base) if (not sep or anchor == "root") else None
-            head = view.head_of(mid) if mid is not None else None
-            if head is None:
+            base, sep, _anchor = n.partition("#")
+            mid = view.by_name.get(base)
+            heads = view.heads_of(mid) if mid is not None else None
+            if heads is None:
                 out.append(n)
                 continue
-            hn = view.name(head)
-            if _render_key(hn) in shown or _render_key(hn) in listed or hn in out:
+            new = []
+            for h in heads:
+                hn = view.name(h)
+                sym = f"{hn}#root" if sep and s.get_entity("concept", f"{hn}#root") else hn
+                if _render_key(sym) in shown or _render_key(sym) in listed or \
+                        _render_key(sym) in {_render_key(o) for o in out}:
+                    continue
+                new.append(sym)
+            if not new:
                 sup_stats["dropped"] += 1
                 continue
-            out.append(hn)
-            was[hn] = base
+            for sym in new:
+                out.append(sym)
+                was[sym] = base
             sup_stats["substituted"] += 1
         return out, was
 

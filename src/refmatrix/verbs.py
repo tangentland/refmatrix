@@ -1367,26 +1367,23 @@ def memory_recall(root: Path, *, query: str | None = None, k: int = 10,
     return res
 
 
-def _live_successors(root: Path, rows: "list[dict]", partition: str,
-                     warnings: "list[str]") -> "tuple[list[dict], dict | None]":
-    """bug-325 (Q88 = a, L254): `prompt_recall`'s final rows with each superseded memory
-    replaced by its live successor, read from the verb-layer snapshot (never the writer). A
-    snapshot that cannot be read leaves the rows as they were and SAYS so in `warnings`, never
-    silently; the per-prompt hook prints them on stderr."""
-    from refmatrix import supersede as supersede_mod
+def _live_successors(root: Path, rows: "list[dict]", partition: str, warnings: "list[str]",
+                     left_s: "float | None") -> "tuple[list[dict], dict]":
+    """bug-325 (Q88 = a, L254): a hook recall's final rows with each superseded memory replaced
+    by its live successor(s), read from the verb-layer snapshot (never the writer).
 
-    def _apply(s) -> dict:
-        out, stats = supersede_mod.apply_to_rows(supersede_mod.SupersedeView(s), rows,
-                                                 s.get_memory, warnings)
-        return {"rows": out, "stats": stats}
-    try:
-        res = snapshot_read(root, _apply, partition=partition)
-    except Exception as e:  # noqa: BLE001 -- said in `warnings` (stderr on the hook), not raised:
-        # a recall that found memories still answers; the skip is never silent.
-        warnings.append(f"supersede check skipped ({type(e).__name__}: {e}); delivered rows "
-                        f"as retrieved (bug-325)")
-        return rows, None
-    return res["rows"], res["stats"]
+    Inside the call's budget (bsd-325 r1 S2): with less than `supersede.MIN_BUDGET_S` left of
+    the `--timeout` the step is skipped. A skip, for want of budget or because the snapshot
+    could not be read, leaves the rows as retrieved, is SAID in `warnings` (stderr on the hook)
+    and COUNTED (`skipped: 1`, written on the call's query.log row by the CLI)."""
+    from refmatrix import supersede as supersede_mod
+    if left_s is not None and left_s < supersede_mod.MIN_BUDGET_S:
+        warnings.append(f"supersede check skipped ({left_s:.2f}s left of the recall budget, "
+                        f"needs {supersede_mod.MIN_BUDGET_S:g}s); delivered rows as retrieved "
+                        f"(bug-325)")
+        return rows, {"skipped": 1}
+    return supersede_mod.live_rows(lambda fn: snapshot_read(root, fn, partition=partition),
+                                   rows, warnings)
 
 
 def _live_turn(root: Path, session: "str | None") -> "int | None":
@@ -1699,7 +1696,9 @@ def _memory_recall_rows(root: Path, *, query: str | None = None, k: int = 10,
       from refmatrix import supersede as supersede_mod
       supersede_stats = None
       if channel in supersede_mod.HOOK_CHANNELS and want_project and rows:
-        rows, supersede_stats = _live_successors(root, rows, partition, warnings)
+        rows, supersede_stats = _live_successors(
+            root, rows, partition, warnings,
+            None if deadline is None else deadline - _time.monotonic())
       rows = attach_context(root, rows, degree, partition, warnings,
                             timeout=_left(120.0) if degree > 0 else 120.0)
     except VerbBusyError as e:

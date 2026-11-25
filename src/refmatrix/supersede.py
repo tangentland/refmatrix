@@ -6,12 +6,14 @@ memories carried at least one superseded memory. No injection path read the `sup
 `brief.py` was its only reader. GMD says a superseded node is history: it is loaded only as
 context for the node that replaces it (`docs/gmd/SPEC.md`, `rel: supersedes`).
 
-What this module does, for the two hook channels that inject memories on every prompt
-(`scan_prompt` and `prompt_recall`; `HOOK_CHANNELS`):
+What this module does, for the hook channels that push memories (`HOOK_CHANNELS`:
+`scan_prompt`, `prompt_recall`, `session_start`):
 
-1. A memory that is the target of a `supersedes` edge is replaced by its live successor; a chain
-   is followed to its head (A <- B <- C delivers C). A cycle is a loud error, said once per call,
-   and the original is delivered rather than nothing.
+1. A memory that is the target of a `supersedes` edge (its row, its `#root` or any section
+   `X#<anchor>` of it) is replaced by its live successor(s); a chain is followed to its heads
+   (A <- B <- C delivers C; two successors deliver both). A cycle is a loud error, said once
+   per call, and the original is delivered rather than nothing. In scan-prompt's TYPED groups
+   (an edge the graph holds for the original) the original stays, with `superseded by:`.
 2. The successor is deduplicated against the payload: when it is already there, the superseded
    memory is only dropped.
 3. A memory that is the target of an `amends` edge is still delivered, with one line naming its
@@ -38,19 +40,39 @@ from typing import TYPE_CHECKING, Callable
 if TYPE_CHECKING:
     from refmatrix.store import Store
 
-# The channels whose memory legs honour `supersedes` / `amends` (bug-325 #fix). Pull channels
-# (`context`, `recall`, an MCP call with no channel) are deliberately absent (#fix-list item 5).
-HOOK_CHANNELS = frozenset({"scan_prompt", "prompt_recall"})
+# The channels whose memory legs honour `supersedes` / `amends` (bug-325 #fix): the three hook
+# entry points that push memories (session_start added by the lead's ruling on bsd-325 r1 S1:
+# Q88 reads "through the hook entry points"). Pull channels (`context`, `recall`, an MCP call
+# with no channel) are deliberately absent (#fix-list item 5).
+HOOK_CHANNELS = frozenset({"scan_prompt", "prompt_recall", "session_start"})
+
+# Groups whose entries are associations, not claims (bsd-325 r1 B1): a term mentions the entry,
+# the content ranker or the seeded walk reached it. Substituting the successor there states
+# nothing false. A typed group (contradicts, depends-on, part-of, denotes, related-to,
+# supersedes, ...) states an edge the graph holds for THAT memory; swapping its successor in
+# claimed 111 edges that do not exist on a copy of the live catalog, so a typed entry keeps the
+# original and gains a `superseded by:` line instead.
+UNTYPED_GROUPS = frozenset({"mentions", "content", "lead", "walk"})
+
+# The least budget left for prompt_recall's supersede read (bsd-325 r1 S2): one 0.5 s ping plus
+# a read-only open and the ~100 ms view load (measured on a copy of the live catalog). With less
+# left the step is skipped, said and counted rather than run past the hook's `--timeout`.
+MIN_BUDGET_S = 1.0
 
 _VERBS = ("supersedes", "amends")
+
+
+class _Cycle(Exception):
+    pass
 
 
 class SupersedeView:
     """The `supersedes` / `amends` edges between memory rows of one store, read once.
 
-    `head_of(mid)` follows the successor chain; `amended_by(mid)` names the amendments. Cycles
-    found while resolving are collected in `cycles` (one entry per distinct cycle) and said on
-    stderr ONCE each by `say_cycles`."""
+    `heads_of(mid)` follows every successor chain to its live heads; `amended_by(mid)` names
+    the amendments. Cycles found while resolving are collected in `cycles` (one entry per
+    distinct cycle) for the caller to say once. `skipped_endpoints` counts the edges whose
+    source or target is not a memory row nor a node of one (bsd-325 r1 M3)."""
 
     def __init__(self, store: "Store") -> None:
         self.succ: dict[int, set[int]] = {}
@@ -58,6 +80,7 @@ class SupersedeView:
         self.names: dict[int, str] = {}
         self.by_name: dict[str, int] = {}
         self.cycles: list[frozenset] = []
+        self.skipped_endpoints = 0
         self._said: set[frozenset] = set()
         self._load_edges(store)
 
@@ -112,8 +135,11 @@ class SupersedeView:
         for r in edges:
             src = memory(int(r["src"]), source=True)
             tgt = memory(int(r["tgt"]), source=False)
-            if src is None or tgt is None or src == tgt:
+            if src is None or tgt is None:
+                self.skipped_endpoints += 1
                 continue
+            if src == tgt:
+                continue                  # the root mirror of a memory's own edge
             (self.succ if r["verb"] == "supersedes" else self.amenders) \
                 .setdefault(tgt, set()).add(src)
         self.by_name = {n: i for i, n in self.names.items()}
@@ -124,25 +150,36 @@ class SupersedeView:
     def name(self, mid: int) -> str:
         return self.names.get(mid, str(mid))
 
-    def head_of(self, mid: int) -> "int | None":
-        """The live head of `mid`'s successor chain, or None when `mid` is not superseded or the
-        chain cycles (the original is then delivered; the cycle is recorded once). Two
-        successors of one memory: the newest row (highest id) is followed."""
+    def heads_of(self, mid: int) -> "list[int] | None":
+        """Every live head reachable from `mid` through `supersedes` (a memory with two
+        successors has two heads; bsd-325 r1 M2: an entity id is not a date, so none is
+        "newer"), in name order. None when `mid` is not superseded, or when any chain from it
+        cycles (the original is then delivered; the cycle is recorded once)."""
         if mid not in self.succ:
             return None
-        chain = [mid]
-        cur = mid
-        while self.succ.get(cur):
-            nxt = max(self.succ[cur])
-            if nxt in chain:
-                cyc = frozenset(chain[chain.index(nxt):])
-                if cyc not in self._said:
-                    self._said.add(cyc)
-                    self.cycles.append(cyc)
-                return None
-            chain.append(nxt)
-            cur = nxt
-        return cur
+        heads: list[int] = []
+        seen: set[int] = {mid}
+
+        def walk(n: int, path: "list[int]") -> None:
+            for nxt in sorted(self.succ.get(n, ())):
+                if nxt in path:
+                    cyc = frozenset(path[path.index(nxt):])
+                    if cyc not in self._said:
+                        self._said.add(cyc)
+                        self.cycles.append(cyc)
+                    raise _Cycle
+                if nxt in seen:
+                    continue
+                seen.add(nxt)
+                if self.succ.get(nxt):
+                    walk(nxt, path + [nxt])
+                else:
+                    heads.append(nxt)
+        try:
+            walk(mid, [mid])
+        except _Cycle:
+            return None
+        return sorted(heads, key=self.name)
 
     def amended_by(self, mid: int) -> "list[str]":
         return sorted(self.name(a) for a in self.amenders.get(mid, ()))
@@ -151,87 +188,157 @@ class SupersedeView:
         return [f"supersedes cycle among {', '.join(sorted(self.name(m) for m in c))}; "
                 f"delivered the original (bug-325)" for c in self.cycles]
 
+    def target(self, ent) -> "tuple[int | None, bool]":
+        """(the memory `ent` is, or is a node of, when that memory has supersede/amend edges;
+        whether `ent` is the WHOLE memory: its row or its `#root`, not a section)."""
+        if ent.kind == "memory":
+            return (ent.id if ent.id in self.names else None), True
+        base, sep, anchor = ent.name.partition("#")
+        if not sep:
+            # A path-less concept named after a memory (minted by a plain `[[X]]`) denotes it
+            # (bug-216 R7(b)): a prompt that names the memory reaches it this way.
+            return self.by_name.get(base), True
+        return self.by_name.get(base), anchor == "root"
+
 
 def apply_to_rows(view: SupersedeView, rows: "list[dict]",
                   fetch: "Callable[[int], dict | None]", warnings: "list[str]") -> "tuple[list[dict], dict]":
-    """`prompt_recall`'s final rows with every superseded PROJECT row replaced by its live head
-    (fetched by `fetch(id)` from the same store the view read), dropped when the head is already
-    in the rows, and every amended row carrying `amended_by`. Global rows are left as they are:
-    the view reads the project store, whose edges cannot name a global row. Returns `(rows,
-    stats)`; a cycle is a `warnings` line, never silent."""
-    stats = {"substituted": 0, "dropped": 0, "cycles": 0}
+    """A hook recall's final rows with every superseded PROJECT row replaced by its live heads
+    (fetched by `fetch(id)` from the same store the view read), each head dropped when it is
+    already in the rows (the superseded row then only dropped), and every amended row carrying
+    `amended_by`. Global rows are left as they are: the view reads the project store, whose
+    edges cannot name a global row. Returns `(rows, stats)`; a cycle is a `warnings` line."""
+    stats = {"substituted": 0, "dropped": 0, "cycles": 0, "skipped_endpoints": 0}
     present = {int(r["id"]) for r in rows if r.get("id") is not None
                and (r.get("scope") or "project") == "project"}
     out: list[dict] = []
+
+    def amended(row: dict) -> dict:
+        amends = view.amended_by(int(row["id"]))
+        return {**row, "amended_by": amends} if amends else row
+
     for r in rows:
         rid = r.get("id")
         if rid is None or (r.get("scope") or "project") != "project":
             out.append(r)
             continue
-        row = r
-        head = view.head_of(int(rid))
-        if head is not None:
-            if head in present:
-                stats["dropped"] += 1
-                continue
-            # `head` is a memory row of the snapshot the view was read from (`fetch` reads the
+        heads = view.heads_of(int(rid))
+        if heads is None:
+            out.append(amended(r))
+            continue
+        new = [h for h in heads if h not in present]
+        if not new:
+            stats["dropped"] += 1
+            continue
+        for h in new:
+            # `h` is a memory row of the snapshot the view was read from (`fetch` reads the
             # same handle), so it resolves.
-            m = fetch(head)
-            row = {**{k: v for k, v in r.items() if k not in m}, **m,
-                   "scope": r.get("scope") or "project", "superseded": r.get("name")}
-            present.add(head)
-            stats["substituted"] += 1
-        amends = view.amended_by(int(row["id"]))
-        if amends:
-            row = {**row, "amended_by": amends}
-        out.append(row)
+            m = fetch(h)
+            out.append(amended({**{k: v for k, v in r.items() if k not in m}, **m,
+                                "scope": r.get("scope") or "project",
+                                "superseded": r.get("name")}))
+            present.add(h)
+        stats["substituted"] += 1
     stats["cycles"] = len(view.cycles)
+    stats["skipped_endpoints"] = view.skipped_endpoints
     warnings.extend(view.cycle_lines())
     return out, stats
 
 
+def live_rows(read: "Callable[[Callable], dict]", rows: "list[dict]",
+              warnings: "list[str]") -> "tuple[list[dict], dict]":
+    """`apply_to_rows` on the store `read(fn)` hands `fn` (the verb's snapshot, the CLI's
+    replica). Any failure leaves the rows as retrieved and is SAID in `warnings` (stderr on the
+    hook) and COUNTED (`skipped: 1`, which the CLI writes on the call's query.log row):
+    CLAUDE.md #no-silent-failures, bsd-325 r1 S2."""
+    try:
+        res = read(lambda s: dict(zip(("rows", "stats"), apply_to_rows(
+            SupersedeView(s), rows, s.get_memory, warnings))))
+    except Exception as e:  # noqa: BLE001 -- said in `warnings` and counted, not raised: a
+        # recall that found memories still answers; the skip is never silent.
+        warnings.append(f"supersede check skipped ({type(e).__name__}: {e}); delivered rows "
+                        f"as retrieved (bug-325)")
+        return rows, {"skipped": 1}
+    return res["rows"], res["stats"]
+
+
+def _head_entity(store: "Store", view: SupersedeView, head: int, *, node: bool):
+    """The entity a substituted entry shows: the head's memory row for a memory-row entry, the
+    head's `#root` node for a node entry (`X#root` or a section `X#<anchor>`, bsd-325 r1 B2),
+    else its row when it has no `#root` node in this partition."""
+    if node:
+        ent = store.get_entity("concept", f"{view.name(head)}#root")
+        if ent is not None:
+            return ent
+    return store.get_entity_by_id(head)
+
+
 def apply_to_bundle(view: SupersedeView, store: "Store", bundle) -> "dict":
-    """scan-prompt: replace each group entry that is a superseded memory (or its `#root` twin)
-    with an entry for its live head, drop it when the head is already an entry of the bundle
-    (earlier sections are the caller's cross-section dedup, which keys on the head's name once
-    substituted), and mark amended memories. The anchor is left alone: a prompt that NAMES a
-    memory asked for that memory. Returns the counts."""
+    """scan-prompt, one bundle (bsd-325 r1 B1, B2, S3, M2):
+
+    - an entry in an UNTYPED group that is a superseded memory, its `#root` or any section
+      `X#<anchor>` of it is replaced by an entry for each live head (the head's row for a row,
+      its `#root` for a node), and dropped when every head is already an entry of the bundle
+      or its anchor (no bundle lists itself; earlier sections are the caller's cross-section
+      dedup, which keys on the head's name once substituted);
+    - an entry in a TYPED group keeps the original and gains `superseded_by` (the edge is the
+      original's; the successor does not hold it);
+    - a whole memory (row or `#root`) that is amended gains `amended_by`;
+    - the anchor gets the same pointers (a prompt that names a memory gets that memory, with
+      the line an entry would carry).
+
+    Returns the counts."""
     from refmatrix.context import ContextEntry
-    stats = {"substituted": 0, "dropped": 0}
+    stats = {"substituted": 0, "dropped": 0, "marked": 0}
     if not view:
         return stats
-
-    def mid_of(ent) -> "int | None":
-        if ent.kind == "memory":
-            return ent.id if ent.id in view.names else None
-        base, sep, anchor = ent.name.partition("#")
-        return view.by_name.get(base) if sep and anchor == "root" else None
-
+    a = bundle.anchor
     keys = {e.entity.name.removesuffix("#root") for es in bundle.groups.values() for e in es}
+    if a is not None:
+        keys.add(a.name.removesuffix("#root"))
+        mid, whole = view.target(a)
+        if mid is not None:
+            heads = view.heads_of(mid)
+            if heads:
+                bundle.anchor_superseded_by = [view.name(h) for h in heads]
+                stats["marked"] += 1
+            elif whole and view.amended_by(mid):
+                bundle.anchor_amended_by = view.amended_by(mid)
     for ln in list(bundle.groups):
+        typed = ln not in UNTYPED_GROUPS
         kept = []
         for e in bundle.groups[ln]:
-            mid = mid_of(e.entity)
+            mid, whole = view.target(e.entity)
             if mid is None:
                 kept.append(e)
                 continue
-            head = view.head_of(mid)
-            if head is not None:
-                hname = view.name(head)
-                if hname in keys:
-                    stats["dropped"] += 1
-                    continue
-                # `head` is a memory row of the store the view was read from, so it resolves.
-                body = store.get_memory(head)["content"] if e.body else None
-                e = ContextEntry(entity=store.get_entity_by_id(head), linkage=e.linkage,
-                                 weight=e.weight, body=body, superseded=view.name(mid))
-                keys.add(hname)
-                stats["substituted"] += 1
-                mid = head
-            amends = view.amended_by(mid)
-            if amends:
-                e.amended_by = amends
-            kept.append(e)
+            heads = view.heads_of(mid)
+            if heads is None:
+                if whole and view.amended_by(mid):
+                    e.amended_by = view.amended_by(mid)
+                kept.append(e)
+                continue
+            if typed:
+                e.superseded_by = [view.name(h) for h in heads]
+                stats["marked"] += 1
+                kept.append(e)
+                continue
+            new = [h for h in heads if view.name(h) not in keys]
+            if not new:
+                stats["dropped"] += 1
+                continue
+            for h in new:
+                # `h` is a memory row of the store the view was read from, so it resolves.
+                body = store.get_memory(h)["content"] if e.body else None
+                ne = ContextEntry(entity=_head_entity(store, view, h,
+                                                      node=e.entity.kind != "memory"),
+                                  linkage=e.linkage, weight=e.weight, body=body,
+                                  superseded=view.name(mid))
+                if view.amended_by(h):
+                    ne.amended_by = view.amended_by(h)
+                keys.add(view.name(h))
+                kept.append(ne)
+            stats["substituted"] += 1
         if kept:
             bundle.groups[ln] = kept
         else:

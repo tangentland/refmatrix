@@ -13280,6 +13280,7 @@ def _memory_recall_impl(query, prompt_query, text, stdin_json, k, recent, since,
                 channel=rec_channel)
             rows = res["memories"]
             packed = res if pack else None
+            rec.supersede = res.get("supersede")
             rec.retrieved = list(_recall_trace) or list(rows)
             widened = bool(res.get("widened"))
             _say_verb_warnings(res)
@@ -13312,6 +13313,14 @@ def _memory_recall_impl(query, prompt_query, text, stdin_json, k, recent, since,
                 if widened:
                     since_s = None
             rec.retrieved = list(rows)
+            from refmatrix import supersede as _supersede
+            if rec_channel in _supersede.HOOK_CHANNELS and scope != "global" and rows:
+                # bug-325 (bsd-325 r1 S1): the replica fall-through bypasses the verb, so the
+                # hook's live-successor step runs here, on the same replica, said and counted.
+                _sws: list[str] = []
+                rows, rec.supersede = _supersede.live_rows(lambda fn: fn(rs), rows, _sws)
+                for w in _sws:
+                    _warn(w)
             if scope != "project":
                 rows = _merge_scope(rows, _global_rows(None, recent_flag=True, since=since_s),
                                     k, scope)
@@ -13407,6 +13416,7 @@ def _memory_recall_impl(query, prompt_query, text, stdin_json, k, recent, since,
     except _verbs.VerbError as e:
         raise click.ClickException(str(e))
     rec.retrieved = list(_trace)
+    rec.supersede = res.get("supersede")
     _say_verb_warnings(res)
     rows = res["memories"]
     if pack:
@@ -13592,6 +13602,8 @@ class _RecallCall:
         self.pack = False
         self.pack_bytes: "int | None" = None
         self.pack_res: "dict | None" = None
+        # bug-325: the hook recall's successor substitutions / skips, for the query.log row.
+        self.supersede: "dict | None" = None
 
     def set_query(self, q: str, envelope: "dict | None") -> None:
         self.query, self.envelope = q or "", envelope
@@ -13625,6 +13637,9 @@ class _RecallCall:
         self.tlog.body = self.query[:200]
         self.tlog.extra.update(session_start=self.session_start, stdin_json=self.stdin_json,
                                recent=self.recent)
+        if self.supersede:
+            # bsd-325 r1 S2: counted on the row, as scan-prompt's are (a skip is never silent).
+            self.tlog.extra.update({f"supersede_{k}": int(v) for k, v in self.supersede.items()})
         # Resolved ONCE for the row and the events (one resolver miss per call, not two).
         self.session = _tel.resolve_event_session(_root(), self.envelope)
         self.tlog.session = self.session
