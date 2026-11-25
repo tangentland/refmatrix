@@ -73,9 +73,21 @@ def main():
     cites = A.cite_counts(items)
     A.classify(items, cites)
     ls = lessons(items, cites)
-    with open(HERE / "classes-lessons.jsonl", "w") as f:
+    # Every lesson, with its headline as the gist (the full ranking).
+    with open(HERE / "lessons-all.jsonl", "w") as f:
         for l in sorted(ls, key=lambda l: (l["class"], -l["citations"], l["lesson"])):
             f.write(json.dumps({k: l[k] for k in ("lesson", "class", "citations", "gist")}) + "\n")
+    # The lead's map: top five per class (other:* included), each with a hand-written
+    # imperative gist of at most 80 characters (lesson_gists.tsv); a missing gist is an error.
+    gists = dict(l.rstrip("\n").split("\t") for l in open(HERE / "lesson_gists.tsv") if l.strip())
+    with open(HERE / "classes-lessons.jsonl", "w") as f:
+        for k, v in sorted(top_lessons(ls).items(), key=lambda kv: (not kv[0].startswith("SA"), kv[0])):
+            for rank, l in enumerate(v, 1):
+                g = gists.get(l["lesson"])
+                if not g or len(g) > 80:
+                    raise SystemExit(f"gist missing or over 80 chars: {l['lesson']}")
+                f.write(json.dumps({"class": k, "rank": rank, "lesson": l["lesson"],
+                                    "citations": l["citations"], "gist": g}) + "\n")
     print(f"lessons {len(ls)} (standalone {sum(1 for l in ls if '#' not in l['lesson'])}, bullets "
           f"{sum(1 for l in ls if '#' in l['lesson'])}); uncited {sum(1 for l in ls if not l['citations'])}")
     for k, v in sorted(top_lessons(ls).items(), key=lambda kv: (not kv[0].startswith("SA"), kv[0])):
