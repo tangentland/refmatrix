@@ -1,0 +1,16 @@
+briefs: 13 authors found (12 from the lead's Agent-call prompt, 1 from workflow/agents/fix-handoff.md); none missing
+294a-r1-b-1: authors with a brief 2; recall A 0 B 0; context A 0 B 0
+294a-r1-s-1: authors with a brief 2; recall A 0 B 0; context A 0 B 0
+315-r1-S4: authors with a brief 2; recall A 0 B 0; context A 0 B 0
+31a-spec-r1-B2: authors with a brief 1; recall A 1 B 1; context A 0 B 0
+31b-spec-r1-B1: authors with a brief 1; recall A 0 B 0; context A 0 B 0
+31b-spec-r1-B2: authors with a brief 1; recall A 0 B 1; context A 0 B 0
+b318-r1-B1: authors with a brief 1; recall A 0 B 0; context A 0 B 0
+cah-r1-b-1: authors with a brief 2; recall A 0 B 0; context A 0 B 0
+cah-r1-b-2: authors with a brief 2; recall A 0 B 0; context A 0 B 0
+t02-r1-B1: authors with a brief 2; recall A 0 B 0; context A 0 B 0
+t02-r1-B2: authors with a brief 2; recall A 0 B 1; context A 0 B 0
+t03-r1-B1: authors with a brief 1; recall A 0 B 0; context A 0 B 1
+t08-r1-S2: authors with a brief 1; recall A 0 B 0; context A 0 B 0
+recall: either 3/13, A's prior 1/13, B's prior 3/13
+context: either 1/13, A's prior 0/13, B's prior 1/13
