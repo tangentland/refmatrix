@@ -5,15 +5,15 @@ title: "Exploration: making ch-bsd impressions reachable, a class map and three 
 tags: [exploration, measurement, m-lane, ch-bsd, impressions, reachability, injection]
 metadata:
   node_type: exploration
-  status: in-progress
+  status: provisional
   created: 2026-11-25
 ---
 
 # Exploration: impression routes (M9) {#root}
 
 **Date:** 2026-11-25
-**Status:** Part A done (`62ff9e64`); Part B pre-registered below, committed alone before any
-Part B result is computed.
+**Status:** Measured, provisional until reviewed. Part A `62ff9e64`; Part B's pre-registration
+`10346d83` was committed before any Part B number was computed.
 **Motivation:** The user (Q95 = a): impressions should reach authors. M7 found they do not
 ([[exploration-prior-knowledge#recall]]). Brief: [[agent-brief-m9-impression-routes]].
 
@@ -135,3 +135,53 @@ ids without the `impression_bsd_` prefix; the full map is `classes.jsonl`.
 - One labeller; no agreement measure.
 
 {#part-a-notes}
+
+## Part B: results {#part-b-results}
+
+Script `routes.py`, output `run-output-routes.txt`; run 2026-11-25 on copies (deleted after).
+All 15 authors' briefs were found. The base resolved from a commit for 19 of 20 rows; the
+unlinked `t03-confirm-A2` uses its report date. {#part-b-note}
+
+| route | reach, 13 retrieval misses (Wilson 95%) | bytes at agent start (median per author) | band | action |
+|---|---|---|---|---|
+| R1 file-keyed | 9/13 = 0.692 [0.424, 0.873]; placebo 108/228 = 0.474 | 11,588 B (9,420-14,628) | measure more (the placebo is above half the reach; bytes above 4,000) | do not build as specified; its matches are mostly the shared files every brief names |
+| R2 class-keyed | 4/13 = 0.308 [0.127, 0.576]; bullet-class reading 5/13 | 2,408 B (2,281-2,753) | measure more (k < 5) | not first |
+| **R3 index** | **8/13 = 0.615 [0.355, 0.823]**; with `other:*` lines 9/13 | **869 B** | **build** | **build first** |
+| union R1, R2, R3 | 11/13 = 0.846 [0.578, 0.957] | — | — | — |
+
+{#part-b-table}
+
+- **R3's hits.** Of the eight, four name a ledger whose bullet is the prior (`ledger_2026_11_09`,
+  `ledger_2026_11_10`, `ledger_2026_10_07`, `ledger_2026_11_11_13`). The author would still have
+  to open the ledger and find the bullet among 10 to 28. The other four name a standalone
+  impression, and three of those four are the same one (`registry_row_deferral`, on `31a-spec-r1-B2`,
+  `31b-spec-r1-B2` and `t02-r1-B2`; plus `quoted_line_sibling` on `315-r1-S4`). Read strictly
+  (the line names the lesson itself), R3 reaches 4/13.
+- **R1.** It reaches nine rows, but 47% of the prior × other-row placebo pairs match as well.
+  Briefs and diffs share hub files (the plan-of-plans, the handoff, the bug registry), so the
+  found-in edge does not discriminate as specified. The three bug-row hits (`b318-r1-B1`,
+  `cah-r1-b-1`, `cah-r1-b-2`, all via bug-103's or bug-307's files) are R1's only reach on
+  non-impression priors.
+- **By prior kind.** Nine retrieval misses have an impression prior: R3 reaches 8/9, R2 4/9, R1
+  6/9, and all nine with the `other:*` lines. Four have none (bug rows, a memory, a pattern doc):
+  only R1 reaches any (3/4).
+- **Reached by no route:** `294a-r1-b-1` (prior `ledger_2026_11_09e#imp-carry-rule-eats-own-output`;
+  the ledger ranks in `other:test-power`, which R3's SA lines do not carry; its bullet is SA-1,
+  so R2's bullet-class reading reaches it for the RED author) and `t02-r1-B1` (prior `bsd-pattern-guard-cannot-fire`, a pattern doc that is not an
+  impression).
+- **Salience misses (7).** Their priors are bug rows, memories and a report, so R2 and R3 cannot
+  reach them. R1 reaches 1/7 (`t02-r1-S3`, bug-051). These rows were already reached, so their
+  cause is not reach.
+
+{#part-b-list}
+
+## Limits {#limits}
+
+- One labeller for Part A; the classes decide R2 and R3.
+- The ledgers' `created:` dates are when the ledger file was written (2026-11-09 or later), not
+  each bullet's date. Bullets inside a ledger created after a finding's base are unavailable to
+  that finding even if the bullet is older.
+- Reach is not use. A named id in an index line is a pointer the author still has to follow.
+- 13 rows: every interval is wide.
+
+{#limits-list}
