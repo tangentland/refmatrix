@@ -696,3 +696,64 @@ and `scan_prompt` excluded); pointer-first items (5 held-out); subject-partition
 files; the bare session ring was replayed); pins (not in the ring); session-clustered intervals
 (4 held-out sessions). The STM-order result in Q2 was a reference, not a candidate, so it carries
 no band. {#m6-not-measured}
+
+## M10: the question behind an answer {#m10}
+
+Brief [[agent-brief-m10-answer-cue]] (Q96 = a, L265). About a third of the user's prompts answer
+the lead's questions ("q94 - yes a"); scan-prompt sees only the answer's tokens. Should the
+question join the cue? Measured first.
+
+rel: implements -> [[agent-brief-m10-answer-cue]]
+rel: related-to -> [[task-10.4-non-human-prompt-gate]]
+
+### Pre-registration {#m10-prereg}
+
+Written before any M10 number was computed; committed alone. Known before writing: M4-M9's
+results, the record shapes, the hook's scan-prompt call (`--max-tokens 2000 --timeout 5`, byte
+cap from `hook_budget`'s `scan_prompt` entry, 9,000 B). {#m10-prereg-note}
+
+- **Data.** `cp -c` copies of the dev store's `catalog.read.duckdb` and `vectors/` (the
+  catalog as of the copy, the same for every arm), the STM rings, the transcripts; deleted
+  after. `git show` of `workflow/plan-of-plans.md` from the dev tree's history.
+- **Prompts.** Every human prompt in the transcripts' main loops (M4's loader: teammate,
+  task-notification and command messages excluded). Window and gold as M4 ([[#defs]]): the next
+  10 main-loop calls before the next prompt; gold = the keys newly touched there. Split: M4's
+  C1 T* (2026-11-15 03:13:18 UTC); **primary = held-out prompts**, all prompts reported beside.
+- **Families.** *answer*: the prompt has a `Q<n>` id (case-insensitive), or, lower-cased with
+  punctuation removed, it is one of `yes`, `no`, `go`, `push`, `agree`, `a`, `b`, `c`, `d`, or
+  `yes <letter>`; *ack*: at most six words and starts with `ok`, `okay`, `thanks`, `thank`,
+  `good`, `great`, `nice`, `cool`, `continue`, `proceed`, `perfect`, `done`, `sounds`; *other*:
+  the rest.
+- **Arms** (the cue is the only difference):
+  1. **prompt**: the prompt text.
+  2. **prompt + Q row**: plus, for each `Q<n>` in the prompt, that row of the POP's
+     `#questions` table as of the last commit before the prompt (the cells after id and date,
+     markdown stripped). Prompts with no `Q<n>`, or whose row does not exist yet, get arm 1's cue.
+  3. **prompt + last reply**: plus the `terse` text of the session's last ring `say` event before
+     the prompt (ring times are America/Los_Angeles).
+- **Retrieval.** `refmatrix.scan.scan_prompt` from the clone's `src`, on `Store(<copy>,
+  read_only=True)`, with the hook's arguments (`max_tokens=2000`, `rerank_timeout=5`, `rank`
+  default, `max_bytes` = the `scan_prompt` budget − 1, `trace={}`). Two changes from the live
+  hook, the same in every arm: the STM composite is off (it reads the live session's focus, not
+  the cue), and `RMX_RERANK=0`, so the content bundle keeps BM25 order (the hub-down path; no
+  live model worker is called).
+- **Metric.** reach = a gold key among the keys of `trace["delivered"]` (M4's item-key mapping);
+  the denominator is prompts with at least one gold. Also: the share of calls that deliver no item
+  (all prompts), and payload bytes (the returned text). Δ = reach(arm) − reach(arm 1), paired
+  bootstrap over prompts (2,000, seed `m10`); Wilson intervals for rates.
+
+{#m10-prereg-defs}
+
+#### Bands {#m10-bands}
+
+Per arm (2 and 3), on the held-out **answer** family:
+
+1. Fewer than 30 answer prompts with a gold → **measure more**.
+2. Δ ≥ 5 pp with lower bound > 0, no other family's Δ below −2 pp (point), and median payload
+   change ≤ +25% → **build** that cue.
+3. Δ < 1 pp, or upper bound < 2 pp → **drop**.
+4. Otherwise → **measure more**.
+
+Arm 2 is also reported on the answer prompts that carry a `Q<n>`, since it changes nothing on the
+rest. Arm 3 changes every prompt's cue, so its ack and other rows are part of its band (the
+"no family below −2 pp" clause). {#m10-bands-note}
