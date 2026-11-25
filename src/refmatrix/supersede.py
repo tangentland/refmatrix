@@ -59,9 +59,9 @@ class SupersedeView:
         self.by_name: dict[str, int] = {}
         self.cycles: list[frozenset] = []
         self._said: set[frozenset] = set()
-        self._load(store)
+        self._load_edges(store)
 
-    def _load(self, store: "Store") -> None:
+    def _load_edges(self, store: "Store") -> None:
         marks = ",".join("?" for _ in _VERBS)
         edges = store._read().execute(
             "SELECT el.concept_id AS src, el.entity_id AS tgt, lt.name AS verb "
