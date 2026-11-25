@@ -1360,7 +1360,7 @@ def test_r3_one_parser_parse_index_hooks_is_the_projection_of_the_records(memdir
 # ---- the impression class lines in an organised dir (M9 R3, L266) -------------------------
 
 from tests.test_memory_index import (  # noqa: E402
-    CLASSES, MAP_LINK, class_fixture, write_class_map)
+    MAP_LINK, ROWS, class_fixture, write_class_map)
 
 
 def test_class_lines_rewrite_in_an_organised_dir_with_no_refusal_or_dead_hook(memdir):
@@ -1383,7 +1383,8 @@ def test_class_lines_rewrite_in_an_organised_dir_with_no_refusal_or_dead_hook(me
     assert (memdir / "MEMORY.md").read_text(encoding="utf-8") == first
     assert not [k for k in sidecar(memdir) if "#" in k or "ch-bsd" in k], sidecar(memdir)
     # A renamed class slug drops a `#sa-6` link; its file is still there.
-    write_class_map(memdir, [(t, s + "b" if s == "sa-6" else s, ls) for t, s, ls in CLASSES])
+    write_class_map(memdir, [dict(r, **{"class": "SA-6b"}) if r["class"] == "SA-6" else r
+                             for r in ROWS])
     assert mi.write(memdir, out=said) > 0, said.getvalue()
     assert "whose file is gone" not in said.getvalue(), said.getvalue()
     assert "untouched" not in said.getvalue(), said.getvalue()

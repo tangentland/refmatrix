@@ -267,28 +267,33 @@ def test_the_sidecar_is_not_indexed_as_a_memory(tmp_path):
     assert mi.HOOKS_SIDECAR not in text
 
 
+
 # ---- the impression class lines under both budgets (M9 R3, L266) ---------
 #
-# A class line is cut to MAX_LINE_CHARS by dropping its lowest-ranked lesson
-# first; under the char budget the oldest project notes fold first (the live
-# index is already folded to fit), then lessons drop lowest rank first across
-# classes -- a class line itself is never dropped.
+# The order, per line and under the char budget (lead amendment, 2026-11-25):
+# cut every gist at a word boundary with `…`, down to a floor; only then drop
+# the lowest-ranked lesson, counted as `(+N more)`; never drop a class line.
+# Under the char budget the oldest project notes fold before any of that.
+
+import re  # noqa: E402
 
 from tests.test_memory_index import MAP_LINK, write_class_map  # noqa: E402
 
+WORDS = ("alpha bravo charlie delta echo foxtrot golf hotel india juliet kilo lima mike "
+         "november oscar papa quebec romeo sierra tango uniform victor whiskey xray yankee")
 
-def _class_dir(tmp_path, classes, *, projects: int = 0, feedback: int = 0):
+
+def _class_dir(tmp_path, rows, *, projects: int = 0, feedback: int = 0):
     d = tmp_path / "memory"
     d.mkdir()
     imps = d / "impressions"
     imps.mkdir()
-    for _title, _slug, lessons in classes:
-        for target, _gist in lessons:
-            stem = target.split("#")[0]
-            (imps / f"{stem}.md").write_text(
-                f'---\ngmd: "0.1"\nid: {stem}\ntitle: "{stem}"\nmetadata:\n'
-                f"  type: impression\n---\n\n# {stem} {{#root}}\n\nimp\n", encoding="utf-8")
-    write_class_map(d, classes)
+    for r in rows:
+        stem = r["lesson"].split("#")[0]
+        (imps / f"{stem}.md").write_text(
+            f'---\ngmd: "0.1"\nid: {stem}\ntitle: "{stem}"\nmetadata:\n'
+            f"  type: impression\n---\n\n# {stem} {{#root}}\n\nimp\n", encoding="utf-8")
+    write_class_map(d, rows, empty=())
     for kind, n in (("project", projects), ("feedback", feedback)):
         for i in range(n):
             (d / f"{kind}_e{i:03d}.md").write_text(
@@ -298,61 +303,114 @@ def _class_dir(tmp_path, classes, *, projects: int = 0, feedback: int = 0):
     return d
 
 
-def _lessons_shown(line: str) -> list:
-    if " — " not in line:
-        return []
-    return [item.split(": ", 1)[0] for item in line.split(") — ", 1)[1].split("; ")]
+def _rows(n_classes: int, n_lessons: int, gist: str) -> list:
+    return [{"class": f"SA-{c}", "rank": k, "lesson": f"impression_bsd_c{c}l{k}",
+             "citations": 0, "gist": gist}
+            for c in range(1, n_classes + 1) for k in range(1, n_lessons + 1)]
 
 
-def _classes(n_classes: int, n_lessons: int, gist: str) -> list:
-    return [(f"SA-{c} class {c}", f"sa-{c}",
-             [(f"impression_bsd_c{c}_l{k}", gist) for k in range(n_lessons)])
-            for c in range(1, n_classes + 1)]
+_MORE = re.compile(r" \(\+(\d+) more\)$")
 
 
-@pytest.mark.parametrize("gists, shown_ids", [
-    # five lessons, 40-char gists: only a prefix fits in 200 chars, rank order kept
-    ([("impression_bsd_c1_l%d" % k, "g" * 40) for k in range(5)],
-     ["c1_l0", "c1_l1"]),
-    # one lesson whose gist alone overflows: its id is kept whole, the gist is cut
-    ([("impression_bsd_c1_l0", "y" * 300)], ["c1_l0"]),
-])
-def test_a_class_line_is_cut_to_the_line_cap_lowest_ranked_lesson_first(tmp_path, gists,
-                                                                         shown_ids):
-    d = _class_dir(tmp_path, [("SA-1 ran it for real", "sa-1", gists)])
-    line = next(l for l in mi.render(d).splitlines() if MAP_LINK in l)
-    assert len(line) <= mi.MAX_LINE_CHARS, len(line)
-    assert line.startswith("- [ch-bsd: SA-1 ran it for real]("), line
-    assert _lessons_shown(line) == shown_ids, line
-    if len(gists) == 1:
-        assert line.endswith("…"), line
+def _parse(line: str) -> "tuple[list, int]":
+    """`([(gist, id), ...], N more)` of a rendered class line."""
+    m = _MORE.search(line)
+    more = int(m.group(1)) if m else 0
+    body = line[:m.start()] if m else line
+    if ") — " not in body:
+        return [], more
+    items = []
+    for item in body.split(") — ", 1)[1].split("; "):
+        gist, _, sid = item.rpartition(" (")
+        items.append((gist, sid.rstrip(")")))
+    return items, more
 
 
-def test_char_budget_pressure_drops_lessons_lowest_rank_first_never_a_class(tmp_path):
-    d = _class_dir(tmp_path, _classes(8, 3, "short gist"), feedback=3)
+def _class_lines(text: str) -> list:
+    return [l for l in text.splitlines() if MAP_LINK in l]
+
+
+def test_an_over_long_gist_is_cut_at_a_word_boundary_and_marked(tmp_path):
+    """The planted gist cannot fit the line: it ends `…` right after a whole word of the
+    source, and its id is whole. The short gist beside it fits and carries no marker."""
+    rows = [{"class": "SA-1", "rank": 1, "lesson": "impression_bsd_long", "citations": 0,
+             "gist": WORDS},
+            {"class": "SA-1", "rank": 2, "lesson": "impression_bsd_short", "citations": 0,
+             "gist": "short one"}]
+    line = _class_lines(mi.render(_class_dir(tmp_path, rows)))[0]
+    assert len(line) <= mi.CLASS_LINE_CHARS, len(line)
+    (g1, id1), (g2, id2) = _parse(line)[0]
+    assert (id1, id2) == ("long", "short"), line
+    assert g1.endswith("…") and not g1.endswith(" …"), g1
+    kept = g1[:-1]
+    assert WORDS.startswith(kept) and WORDS[len(kept)] == " ", f"not a word boundary: {g1!r}"
+    assert g2 == "short one", "a gist that fits is rendered whole, with no marker"
+
+
+def test_gists_are_cut_before_any_lesson_drops(tmp_path):
+    """Three lessons whose whole gists overflow the line but fit once cut to the floor:
+    all three stay, cut, and nothing reads `(+N more)`."""
+    room = mi.CLASS_LINE_CHARS - len(f"- [ch-bsd: SA-1]({mi.CLASS_MAP_REL}#sa-1) — ")
+    per = room // 3 - len("; (c1lN)")          # what each lesson may spend on its gist
+    assert per >= mi.CLASS_GIST_FLOOR, "the fixture must fit three at the floor"
+    rows = [{"class": "SA-1", "rank": k, "lesson": f"impression_bsd_c1l{k}", "citations": 0,
+             "gist": WORDS} for k in (1, 2, 3)]
+    line = _class_lines(mi.render(_class_dir(tmp_path, rows)))[0]
+    items, more = _parse(line)
+    assert [i for _g, i in items] == ["c1l1", "c1l2", "c1l3"] and more == 0, line
+    assert all(g.endswith("…") for g, _i in items), line
+    assert len(line) <= mi.CLASS_LINE_CHARS
+
+
+def test_a_dropped_lesson_is_counted_as_n_more(tmp_path):
+    """Nine lessons cannot all fit at the floor: the lowest-ranked go, and the line ends
+    `(+N more)` with N the exact number not shown; every shown gist kept the floor."""
+    rows = [{"class": "SA-1", "rank": k, "lesson": f"impression_bsd_c1l{k}", "citations": 0,
+             "gist": WORDS} for k in range(1, 10)]
+    line = _class_lines(mi.render(_class_dir(tmp_path, rows)))[0]
+    items, more = _parse(line)
+    assert 1 <= len(items) < 9, line
+    assert more == 9 - len(items), line
+    assert [i for _g, i in items] == [f"c1l{k}" for k in range(1, len(items) + 1)], line
+    assert all(len(g) >= mi.CLASS_GIST_FLOOR - 5 for g, _i in items), line
+    assert len(line) <= mi.CLASS_LINE_CHARS
+
+
+def _shown(text):
+    return [len(_parse(l)[0]) for l in _class_lines(text)]
+
+
+def test_char_budget_cuts_gists_first_then_drops_lowest_rank_never_a_class(tmp_path):
+    d = _class_dir(tmp_path, _rows(8, 2, "alpha bravo charlie delta echo foxtrot golf hotel"),
+                   feedback=3)
     full = mi.render(d, max_chars=10 ** 6)
-    assert all(len(_lessons_shown(l)) == 3 for l in full.splitlines() if MAP_LINK in l)
-    # ~19 chars a lesson: 60 over drops 4 of 8 rank-3 lessons, stopping MID-round, so the
-    # order across classes is visible (a full round leaves every class equal in any order).
-    budget = len(full) - 60
+    assert _shown(full) == [2] * 8 and "…" not in full, "the fixture must fit whole at first"
+    # A little over: the gists are cut, every lesson stays.
+    budget = len(full) - 40
     text = mi.render(d, max_chars=budget)
-    cls = [l for l in text.splitlines() if MAP_LINK in l]
-    assert len(cls) == 8, "a class line is never dropped"
+    assert len(text) <= budget and _shown(text) == [2] * 8, text
+    assert "…" in text and " more)" not in text, text
+    # Far over: gists at the floor are not enough; rank-2 lessons drop, later class first,
+    # stopping mid-round so the order shows; every class line stays.
+    at_floor_all = len(full) - 8 * 2 * (len("alpha bravo charlie delta echo foxtrot golf hotel")
+                                        - mi.CLASS_GIST_FLOOR)
+    budget = at_floor_all - 60
+    text = mi.render(d, max_chars=budget)
+    assert len(_class_lines(text)) == 8, "a class line is never dropped"
     assert len(text) <= budget, (len(text), budget)
-    counts = [len(_lessons_shown(l)) for l in cls]
-    assert 0 < 24 - sum(counts) < 8, f"the fixture must stop mid-round: {counts}"
-    assert min(counts) >= 1, f"a rank-1 lesson went while a rank-2 or 3 stayed: {counts}"
-    assert counts == sorted(counts, reverse=True) and max(counts) - min(counts) <= 1, counts
-    for c, line in enumerate(cls, start=1):
-        assert _lessons_shown(line) == [f"c{c}_l{k}" for k in range(counts[c - 1])], line
+    counts = _shown(text)
+    assert 0 < 16 - sum(counts) < 8, f"the fixture must stop mid-round: {counts}"
+    assert counts == sorted(counts, reverse=True), counts
+    for line in _class_lines(text):
+        items, more = _parse(line)
+        assert more == 2 - len(items), line
 
 
-def test_project_notes_fold_before_any_lesson_drops(tmp_path):
-    d = _class_dir(tmp_path, _classes(8, 3, "short gist"), projects=30)
+def test_project_notes_fold_before_any_gist_is_cut(tmp_path):
+    d = _class_dir(tmp_path, _rows(8, 3, "short gist"), projects=30)
     full = mi.render(d, max_chars=10 ** 6)
     budget = len(full) - 1000
     text = mi.render(d, max_chars=budget)
     assert len(text) <= budget
     assert "older project memories folded" in text
-    cls = [l for l in text.splitlines() if MAP_LINK in l]
-    assert [len(_lessons_shown(l)) for l in cls] == [3] * 8, cls
+    assert _class_lines(text) == _class_lines(full), "class lines changed before folding ran out"
