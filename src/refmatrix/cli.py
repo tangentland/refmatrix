@@ -10104,6 +10104,10 @@ def scan_prompt_cmd(query, text, max_tokens, per_concept_tokens, max_concepts,
                 capture=capture_mode,
             )
             tlog.cardinality = result.count("=== context for") if result else 0
+            # bug-325: the call's successor substitutions and supersedes cycles, on its row
+            # (the generated command discards stderr, so a cycle is COUNTED here).
+            sup = trace.get("supersede") or {}
+            tlog.extra.update({f"supersede_{k}": int(v) for k, v in sup.items()})
         # The item rows' partitions, read on the store that served them (R10).
         annotate_items(s, trace.get("retrieved") or [])
         annotate_items(s, trace.get("delivered") or [])

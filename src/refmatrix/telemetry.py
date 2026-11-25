@@ -1275,6 +1275,9 @@ RECALL_EVENT_FIELDS_V1 = (
     "phase", "restored_cluster_id",
     "block_id", "block_sha", "rev", "unchanged",
     "evidence", "ref_query_id", "lag_turns",
+    # bug-325 (additive, `v` stays 1): on a delivered row of a hook channel, the memory the call
+    # RETRIEVED when the payload carries its live successor in its place (the row's `name`).
+    "superseded",
 )
 
 # R5 class 0: an event lacking any of these is `malformed`.
@@ -1566,14 +1569,14 @@ def recall_item(row: dict, *, rank: int) -> dict:
     return {"name": row.get("name"), "entity_id": row.get("id") or row.get("entity_id"),
             "catalog_kind": row.get("kind") or "memory", "mtype": row.get("mtype"),
             "partition": row.get("partition"), "scope": row.get("scope") or "project",
-            "rank": rank}
+            "rank": rank, "superseded": row.get("superseded")}
 
 
 def _item_fields(it: dict) -> dict:
     return {"name": it.get("name"), "entity_id": it.get("entity_id"),
             "kind": event_kind(it.get("catalog_kind"), it.get("mtype")),
             "scope": it.get("scope") or "project", "partition": it.get("partition"),
-            "rank": it.get("rank")}
+            "rank": it.get("rank"), "superseded": it.get("superseded")}
 
 
 def call_events(*, channel: str, invocation: str, session: "str | None",

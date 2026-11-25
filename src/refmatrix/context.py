@@ -84,6 +84,12 @@ class ContextEntry:
     # (line_no, source_text) for each hit line — populated under `--hit-lines
     # text` so the renderer shows grep -n style content, not just numbers.
     hit_lines: list[tuple[int, str]] | None = None
+    # bug-325 (2026-11-25): on the scan-prompt hook a superseded memory's entry is replaced by
+    # its live successor (`supersede.apply_to_bundle`). `superseded` names the memory the
+    # bundle retrieved, for the delivered event; `amended_by` names the memories that amend
+    # this one, rendered as one `amended by:` line under the entry.
+    superseded: str | None = None
+    amended_by: list[str] | None = None
 
 
 # Helix neighbor sweep bounds: how many neighbor names to test against the
@@ -1532,6 +1538,10 @@ def _render_entry(e: ContextEntry) -> str:
     line = f"  {e.entity.name}  [{e.entity.kind}]"
     if e.weight is not None:
         line += f"  (w={e.weight:g})"
+    if e.amended_by:
+        # Right under the naming line, so an inline body block still ends the entry (the span
+        # recorder finds it with `endswith`).
+        line += f"\n    amended by: {', '.join(e.amended_by)}"
     parts, show_snippet = _location_block(e)
     # text mode: location + hit lines are the whole payload.
     if e.hit_lines:
@@ -1747,8 +1757,11 @@ def bundle_items(b: ContextBundle) -> "list[dict]":
                             "attached": True})
     for entries in b.groups.values():
         for e in entries:
-            out.append({**_item(e.entity.name, e.entity.id, e.entity.kind),
-                        "grep_floor": e.linkage == "grep"})
+            it = {**_item(e.entity.name, e.entity.id, e.entity.kind),
+                  "grep_floor": e.linkage == "grep"}
+            if e.superseded:
+                it["superseded"] = e.superseded       # bug-325: what the bundle retrieved
+            out.append(it)
     for rank, it in enumerate(out, 1):
         it["rank"] = rank
     return out

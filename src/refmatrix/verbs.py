@@ -1367,6 +1367,28 @@ def memory_recall(root: Path, *, query: str | None = None, k: int = 10,
     return res
 
 
+def _live_successors(root: Path, rows: "list[dict]", partition: str,
+                     warnings: "list[str]") -> "tuple[list[dict], dict | None]":
+    """bug-325 (Q88 = a, L254): `prompt_recall`'s final rows with each superseded memory
+    replaced by its live successor, read from the verb-layer snapshot (never the writer). A
+    snapshot that cannot be read leaves the rows as they were and SAYS so in `warnings`, never
+    silently; the per-prompt hook prints them on stderr."""
+    from refmatrix import supersede as supersede_mod
+
+    def _apply(s) -> dict:
+        out, stats = supersede_mod.apply_to_rows(supersede_mod.SupersedeView(s), rows,
+                                                 s.get_memory, warnings)
+        return {"rows": out, "stats": stats}
+    try:
+        res = snapshot_read(root, _apply, partition=partition)
+    except Exception as e:  # noqa: BLE001 -- said in `warnings` (stderr on the hook), not raised:
+        # a recall that found memories still answers; the skip is never silent.
+        warnings.append(f"supersede check skipped ({type(e).__name__}: {e}); delivered rows "
+                        f"as retrieved (bug-325)")
+        return rows, None
+    return res["rows"], res["stats"]
+
+
 def _live_turn(root: Path, session: "str | None") -> "int | None":
     from refmatrix import stm as stm_mod
     return stm_mod.live_turn(root, session)
@@ -1674,6 +1696,10 @@ def _memory_recall_rows(root: Path, *, query: str | None = None, k: int = 10,
                 warnings.append(f"global rows omitted: {e}")
                 grows = []
         rows = merge_scope(project_rows, grows, k, scope)
+      from refmatrix import supersede as supersede_mod
+      supersede_stats = None
+      if channel in supersede_mod.HOOK_CHANNELS and want_project and rows:
+        rows, supersede_stats = _live_successors(root, rows, partition, warnings)
       rows = attach_context(root, rows, degree, partition, warnings,
                             timeout=_left(120.0) if degree > 0 else 120.0)
     except VerbBusyError as e:
@@ -1684,6 +1710,8 @@ def _memory_recall_rows(root: Path, *, query: str | None = None, k: int = 10,
         raise
     out = {"memories": rows, "mode": mode, "widened": widened,
            "since_seconds": since_seconds, "warnings": warnings}
+    if supersede_stats is not None:
+        out["supersede"] = supersede_stats
     if pack:
         out.update(pack_recall(root, rows, mode=mode, query=query, k=k, max_bytes=max_bytes,
                                channel=channel, since=since if not widened else None,

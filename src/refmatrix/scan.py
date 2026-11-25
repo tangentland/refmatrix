@@ -1064,6 +1064,32 @@ def scan_prompt(
         if cb.groups:
             cbundle = cb
 
+    # bug-325 (Q88 = a, L254): superseded memories are replaced by their live successor and
+    # amended ones carry a pointer, on every bundle this hook renders. One view per call, read
+    # lazily from the store the bundles came from; cycles are said once and counted in
+    # `trace["supersede"]` (the generated command sends stderr to /dev/null, so the call's
+    # query.log row carries the count).
+    from refmatrix import supersede as supersede_mod
+    sup_view: list = []
+    sup_stats = {"substituted": 0, "dropped": 0, "cycles": 0}
+
+    def _live(b) -> None:
+        """Successors in place of superseded entries (after `_retrieve`, so `retrieved` still
+        names what the bundle found)."""
+        if not sup_view:
+            sup_view.append(supersede_mod.SupersedeView(s))
+        st = supersede_mod.apply_to_bundle(sup_view[0], s, b)
+        sup_stats["substituted"] += st["substituted"]
+        sup_stats["dropped"] += st["dropped"]
+
+    def _say_cycles() -> None:
+        if sup_view:
+            sup_stats["cycles"] = len(sup_view[0].cycles)
+            for line in sup_view[0].cycle_lines():
+                print(f"rmx scan-prompt: {line}", file=sys.stderr)
+        if trace is not None:
+            trace["supersede"] = dict(sup_stats)
+
     retrieved: list[dict] = []
     marks: list[tuple[int, list[dict]]] = []
     # Task 31.5 S0: what the capture knows per `parts` entry (kind, names, dedup_rows), the
@@ -1159,6 +1185,7 @@ def scan_prompt(
         # "unchanged", so it was never delivered.
         if comp and _comp_commit and kept == len(blocks):
             _comp_commit[0]()
+        _say_cycles()
         if trace is None:
             return text
         trace["composite_error"] = _comp_error[0] if _comp_error else None
@@ -1303,6 +1330,7 @@ def scan_prompt(
             cap["built"] += 1
             if b.anchor is None or not b.groups:
                 continue
+            _live(b)
             ok, removed = _drop_shown(b)
             if not ok:
                 continue
@@ -1334,6 +1362,7 @@ def scan_prompt(
             if b.anchor is None or not b.groups:
                 continue
             _retrieve(b)
+            _live(b)
             ok, removed = _drop_shown(b)
             if not ok:
                 continue
@@ -1370,6 +1399,7 @@ def scan_prompt(
             def _after_tier1_stop() -> None:
                 from refmatrix.telemetry import capture_block
                 if cbundle is not None:
+                    _live(cbundle)
                     ok, removed = _drop_shown(cbundle)
                     if ok:
                         cbundle.helix_pending.clear()  # reached no output: no readership row
@@ -1386,6 +1416,7 @@ def scan_prompt(
     if cbundle is not None:
         header = _content_header()
         _retrieve(cbundle)
+        _live(cbundle)
         ok, removed = _drop_shown(cbundle)
         if ok:
             rendered, ritems = render_text_spans(cbundle)
