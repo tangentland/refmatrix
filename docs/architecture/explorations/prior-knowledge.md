@@ -148,8 +148,9 @@ Rows = labeller A, columns = labeller B.
   medium, so the lead's "B has 12 at low confidence" does not match B's file (11 rows, all
   medium). Without them κ is 0.54-0.55: on the substantive rows the rubric is conditional.
 - **Injected.** Counting the harness's start-of-agent attachment as `injected` moves 17 of A's
-  and 19 of B's rows out of retrieval-miss. It barely changes κ when both apply it, but it decides
-  the class shares: as labelled, retrieval-miss is 0.35 of agreed rows; brief-literal, 0.79.
+  and 19 of B's rows out of retrieval-miss. Dropping only the index-line route moves κ little
+  (0.594); dropping the CLAUDE.md attachment too lowers it to 0.474. It also decides the class
+  shares: as labelled, retrieval-miss is 0.35 of agreed rows; brief-literal, 0.79.
 - **`alt`.** A's four `alt` rows name the reach of a later artifact, which makes them check-gap;
   B labels the earliest artifact, not reached, retrieval-miss. Dropping `alt` resolves all four.
 - **Verdict.** The primary κ meets the pre-registered "acceptable" band, so M8 may reuse the
@@ -179,8 +180,9 @@ Rows = labeller A, columns = labeller B.
 - `t04-r1-B1`: check-gap / brief (A `alt`) / `impression_bsd_registry_row_deferral#rule` → retrieval-miss / not-reached / `impression_bsd_registry_row_deferral#apply`
 - `t05-cl-b-1-r2`: salience-miss / read / `task-26.6-compile-subject-hygiene#rm-one-corpus` → novel / n/a / none
 
-Five of the 14 are prior-or-none splits (one labeller found a covering artifact, the other none);
-four are `alt`; the rest are reach judgements on the same or a sibling artifact. {#disagreements-note}
+Seven of the 14 are prior-or-none splits: one labeller found a covering artifact, the other
+none. Four are `alt`. The other three (`315-r1-S3`, `31a-spec-r1-B3`, `c2-r1-g-1`) are reach or
+artifact judgements on the same row. {#disagreements-note}
 
 ### Recall test {#recall}
 
