@@ -325,7 +325,7 @@ def test_b325_scan_prompt_names_an_amendment_on_one_line(b325_scan, _b325_live_l
           if (m := _ENTRY.match(ln)) and m.group("name").removesuffix("#root") == "b325_amend_base"]
     assert at, f"amended memory not delivered: {names}"
     for i in at:
-        assert lines[i + 1] == "    amended by: b325_amend_note", lines[i:i + 3]
+        assert lines[i + 1:i + 2] == ["    amended by: b325_amend_note"], lines[i:i + 3]
 
 
 def test_b325_scan_prompt_cycle_is_counted_once_and_delivers_the_originals(

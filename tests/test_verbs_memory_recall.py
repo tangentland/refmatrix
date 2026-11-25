@@ -182,7 +182,8 @@ def test_b325_prompt_recall_names_an_amendment_on_one_line(b325, _b325_live_logs
     lines = text.splitlines()
     hook = [i for i, ln in enumerate(lines) if ln.startswith("- b325_amend_base ")]
     assert len(hook) == 1, f"amended memory not delivered once: {text!r}"
-    assert lines[hook[0] + 1] == "  amended by: b325_amend_note", lines[hook[0]:hook[0] + 2]
+    assert lines[hook[0] + 1:hook[0] + 2] == ["  amended by: b325_amend_note"], \
+        lines[hook[0]:hook[0] + 2]
 
 
 def test_b325_prompt_recall_cycle_is_loud_once_and_delivers_the_originals(
