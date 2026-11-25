@@ -395,8 +395,9 @@ def test_char_budget_cuts_gists_first_then_drops_lowest_rank_never_a_class(tmp_p
     # The smallest budget that still shows all 16 (gists at the floor), found by probing,
     # since a word-boundary cut lands a few chars under the floor.
     at_floor = len(full)
-    while sum(_shown(mi.render(d, max_chars=at_floor - 5))) == 16:
+    while at_floor > len(full) // 2 and sum(_shown(mi.render(d, max_chars=at_floor - 5))) == 16:
         at_floor -= 5
+    assert at_floor > len(full) // 2, "no lesson dropped at half the budget: drops never run"
     budget = at_floor - 60
     text = mi.render(d, max_chars=budget)
     assert len(_class_lines(text)) == 8, "a class line is never dropped"
