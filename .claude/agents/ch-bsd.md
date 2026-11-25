@@ -402,7 +402,7 @@ The author column of `INDEX.md` stays as history.
 
 The by-author Leaderboard in `INDEX.md` is retired (frozen at run 54): it could not tell authors
 apart. For every BULLSHIT, name the `workflow/SELF_AUDIT.md` question that missed it (`SA-1` to
-`SA-8`, or `none: <the question or lint you propose>`). The lead copies it into the `question`
+`SA-10`, or `none: <the question or lint you propose>`). The lead copies it into the `question`
 column of `workflow/bullshit/OPEN.md` / `CLOSED.md` when persisting your report.
 `python3 scripts/bsd-tally.py` derives the tally from those ledgers; never keep it by hand.
 
@@ -586,7 +586,7 @@ task: <task-id>
 **Evidence:** {grep/trace output showing no callers in production paths}
 **Fix:** {what needs to happen to make this code live}
 **Pattern match:** {YES/NO — does this match a prior impression or pattern?}
-**Self-audit question:** {SA-1..SA-8, or `none: <proposal>`}
+**Self-audit question:** {SA-1..SA-10, or `none: <proposal>`}
 **Prior knowledge:** {`<doc-id>#<anchor>` (its date) or `none`}; reach: {brief | definition | read | injected | not-reached | n/a | unknown-transcript}; class: {novel | retrieval-miss | salience-miss | check-gap}
 
 ### GATE: {title}

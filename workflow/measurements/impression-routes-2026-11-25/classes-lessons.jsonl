@@ -1,0 +1,79 @@
+{"class": "SA-1", "rank": 1, "lesson": "impression_bsd_ledger_2026_11_09b#imp-probe-real-dirs-not-fixture", "citations": 4, "gist": "probe the real directories, not only the fixture, before accepting a rule"}
+{"class": "SA-1", "rank": 2, "lesson": "impression_bsd_ledger_2026_11_09e#imp-carry-rule-eats-own-output", "citations": 3, "gist": "run a text classifier over its own output, on real data"}
+{"class": "SA-1", "rank": 3, "lesson": "impression_bsd_ledger_2026_11_09e#imp-run-the-rendered-hook", "citations": 3, "gist": "run the generated hook string, not the CLI behind it"}
+{"class": "SA-1", "rank": 4, "lesson": "impression_bsd_ledger_2026_11_11_13#imp-prototype-the-join", "citations": 3, "gist": "run a join spec once over the data it joins before approving it"}
+{"class": "SA-1", "rank": 5, "lesson": "impression_bsd_ledger_2026_11_14_15#imp-remap-composition", "citations": 3, "gist": "probe both sides of a two-sided remap, and their composition"}
+{"class": "SA-2", "rank": 1, "lesson": "impression_bsd_tests_bypass_wiring", "citations": 14, "gist": "test through the entry point; a helper test is not proof of wiring"}
+{"class": "SA-2", "rank": 2, "lesson": "impression_bsd_existence_check_tests", "citations": 10, "gist": "include the plan's own subject in a parity test's compared set"}
+{"class": "SA-2", "rank": 3, "lesson": "impression_bsd_ledger_2026_09_14_16#imp-renderer-destroys-payload", "citations": 4, "gist": "assert on the bytes the CLI prints; a renderer can destroy a payload"}
+{"class": "SA-2", "rank": 4, "lesson": "impression_bsd_ledger_2026_10_07#imp-route-named-helper-tested", "citations": 4, "gist": "make a test named for a route call the route, not the helper"}
+{"class": "SA-2", "rank": 5, "lesson": "impression_bsd_ledger_2026_09_14_16#imp-fake-omits-the-new-field", "citations": 2, "gist": "give every fake the new field, or the test cannot see it"}
+{"class": "SA-3", "rank": 1, "lesson": "impression_bsd_quoted_line_sibling", "citations": 21, "gist": "grep the file for siblings of the quoted line before calling it fixed"}
+{"class": "SA-3", "rank": 2, "lesson": "impression_bsd_ledger_2026_10_14#imp-binding-is-every-cache", "citations": 6, "gist": "change every cache keyed by a binding, not only the binding"}
+{"class": "SA-3", "rank": 3, "lesson": "impression_bsd_ledger_2026_11_11_13#imp-one-control-point-is-a-census", "citations": 5, "gist": "grep for every constructor before accepting \"the one control point\""}
+{"class": "SA-3", "rank": 4, "lesson": "impression_bsd_ledger_2026_10_15_16#imp-static-rule-walks-helpers", "citations": 4, "gist": "make a static lock rule walk helpers and list every default=None wait"}
+{"class": "SA-3", "rank": 5, "lesson": "impression_bsd_ledger_2026_11_11_13#imp-default-reaches-every-caller", "citations": 4, "gist": "probe every caller a changed default reaches, not only the target"}
+{"class": "SA-4", "rank": 1, "lesson": "impression_bsd_partial_bound_guard", "citations": 6, "gist": "bound every call on the command's path, not the one RPC"}
+{"class": "SA-4", "rank": 2, "lesson": "impression_bsd_ledger_2026_10_07#imp-batch-one-level-down", "citations": 3, "gist": "check the next loop level after batching one level down"}
+{"class": "SA-4", "rank": 3, "lesson": "impression_bsd_ledger_2026_10_07#imp-budget-view-shares-the-lock", "citations": 2, "gist": "bound the shared client too; a budgeted view inherits its lock"}
+{"class": "SA-4", "rank": 4, "lesson": "impression_bsd_ledger_2026_10_07#imp-deadline-is-not-a-timeout", "citations": 2, "gist": "put the timeout on the call; a deadline in the payload is not one"}
+{"class": "SA-4", "rank": 5, "lesson": "impression_bsd_ledger_2026_11_10#imp-requeue-needs-a-bound", "citations": 2, "gist": "bound every re-queue, or a poison path stays alive"}
+{"class": "SA-5", "rank": 1, "lesson": "impression_bsd_cost_measured_idle", "citations": 16, "gist": "measure a hook's cost while the fleet is busy, not idle"}
+{"class": "SA-5", "rank": 2, "lesson": "impression_bsd_ledger_2026_11_09e#imp-fallback-one-way-door", "citations": 4, "gist": "make a fallback re-probe the primary, or it is a one-way door"}
+{"class": "SA-5", "rank": 3, "lesson": "impression_bsd_ledger_2026_09_14_16#imp-consolidated-0914b", "citations": 2, "gist": "treat busy as not absent; check an op's ok:false survives the wire"}
+{"class": "SA-5", "rank": 4, "lesson": "impression_bsd_ledger_2026_10_14#imp-unknown-is-not-absent", "citations": 2, "gist": "keep \"could not tell\" apart from \"not present\""}
+{"class": "SA-5", "rank": 5, "lesson": "impression_bsd_ledger_2026_11_09e#imp-retry-count-is-not-readiness", "citations": 2, "gist": "wait for readiness; a retry count is not a readiness check"}
+{"class": "SA-6", "rank": 1, "lesson": "impression_bsd_guard_cannot_fire", "citations": 20, "gist": "name the real state that fires a guard; reject input-patching tests"}
+{"class": "SA-6", "rank": 2, "lesson": "impression_bsd_ledger_2026_10_14#imp-circular-guard", "citations": 3, "gist": "compute a deletion guard apart from the selection, before the delete"}
+{"class": "SA-6", "rank": 3, "lesson": "impression_bsd_same_input_guard", "citations": 3, "gist": "compare values from independent sources, not one input twice"}
+{"class": "SA-6", "rank": 4, "lesson": "impression_bsd_dead_flag_surface", "citations": 2, "gist": "show a production caller reaches each flag's branch, or delete it"}
+{"class": "SA-6", "rank": 5, "lesson": "impression_bsd_ledger_2026_09_14_16#imp-consolidated-0914c", "citations": 2, "gist": "assert counters can move; a counter at 0 by construction proves nothing"}
+{"class": "SA-7", "rank": 1, "lesson": "impression_bsd_ledger_2026_09_14_16#imp-consolidated-0914", "citations": 21, "gist": "surface every drop on a memory path; count and print every skip"}
+{"class": "SA-7", "rank": 2, "lesson": "impression_bsd_ledger_2026_11_11_13#imp-fail-closed-covers-every-call", "citations": 5, "gist": "fail closed on every git call, not only the one that answers"}
+{"class": "SA-7", "rank": 3, "lesson": "impression_bsd_unread_diagnostic_field", "citations": 5, "gist": "print a drop count where a human sees it, not only in a dict key"}
+{"class": "SA-7", "rank": 4, "lesson": "impression_bsd_ledger_2026_10_07#imp-count-in-a-dict", "citations": 4, "gist": "put the count on the console; a count in a return dict is silent"}
+{"class": "SA-7", "rank": 5, "lesson": "impression_bsd_ledger_2026_11_10#imp-clear-on-the-failed-item", "citations": 3, "gist": "clear a route record only on that item's success, not any clean run"}
+{"class": "SA-8", "rank": 1, "lesson": "impression_bsd_registry_row_deferral", "citations": 9, "gist": "grep the named task's spec before crediting a deferral row"}
+{"class": "SA-8", "rank": 2, "lesson": "impression_bsd_ledger_2026_11_10#imp-flag-needs-an-anchor", "citations": 4, "gist": "anchor an implementer's flag to a task, AC or registry row"}
+{"class": "SA-8", "rank": 3, "lesson": "impression_bsd_ledger_2026_10_19#imp-owes-is-a-deferral", "citations": 3, "gist": "treat an \"owes\" category as a deferral: give it an owner and an AC"}
+{"class": "SA-8", "rank": 4, "lesson": "impression_bsd_ledger_2026_10_14#imp-anchor-must-measure-the-thing", "citations": 2, "gist": "anchor a deferral to a future measurement of the thing itself"}
+{"class": "SA-8", "rank": 5, "lesson": "impression_bsd_ledger_2026_10_14#imp-idempotent-is-a-claim", "citations": 2, "gist": "test an \"idempotent\" flag by running the operation twice"}
+{"class": "other:auditor-practice", "rank": 1, "lesson": "impression_bsd_ledger_2026_09_14_16#imp-i-did-it-too", "citations": 3, "gist": "audit your own fixes by the rules you file against others"}
+{"class": "other:auditor-practice", "rank": 2, "lesson": "impression_bsd_ledger_2026_09_14_16#imp-plan12-close", "citations": 1, "gist": "measure your own fix's firing rate before writing it into a finding"}
+{"class": "other:auditor-practice", "rank": 3, "lesson": "impression_bsd_ledger_2026_11_10#imp-no-ampersand-pytest", "citations": 1, "gist": "never background pytest with & inside a backgrounded shell"}
+{"class": "other:auditor-practice", "rank": 4, "lesson": "impression_bsd_ledger_2026_11_10#imp-real-fault-beside-injection", "citations": 1, "gist": "pair each registered injection test with a real-filesystem fault test"}
+{"class": "other:deploy-reach", "rank": 1, "lesson": "impression_bsd_gate_in_an_artifact_no_deploy_step_rerenders", "citations": 3, "gist": "re-render every artifact a gate lives in on every deploy path"}
+{"class": "other:deploy-reach", "rank": 2, "lesson": "impression_bsd_ledger_2026_11_11_13#imp-reinstall-needs-a-verifier", "citations": 3, "gist": "verify a re-install by byte-comparing every installed copy"}
+{"class": "other:deploy-reach", "rank": 3, "lesson": "impression_bsd_ledger_2026_11_09#imp-deploy-reaches-fleet", "citations": 2, "gist": "count every project a change to the deployed renderer edits"}
+{"class": "other:deploy-reach", "rank": 4, "lesson": "impression_bsd_ledger_2026_11_10#imp-fleet-cleanup-trunk-tree", "citations": 1, "gist": "check each repo's trunk tree, not just its working tree"}
+{"class": "other:deploy-reach", "rank": 5, "lesson": "impression_bsd_ledger_2026_11_10#imp-repair-after-deploy", "citations": 1, "gist": "deploy the fix before a live repair, or the old writer undoes it"}
+{"class": "other:identity-keys", "rank": 1, "lesson": "impression_bsd_ledger_2026_10_14#imp-restore-shares-a-key", "citations": 3, "gist": "check the producer's key survives the consumer's restore"}
+{"class": "other:identity-keys", "rank": 2, "lesson": "impression_bsd_ledger_2026_11_09d#imp-order-key-every-stage", "citations": 2, "gist": "carry the ordering key through every stage that orders"}
+{"class": "other:identity-keys", "rank": 3, "lesson": "impression_bsd_ledger_2026_11_14_15#imp-allow-realpath", "citations": 2, "gist": "build an allow list on names; realpath allows whatever they point at"}
+{"class": "other:identity-keys", "rank": 4, "lesson": "impression_bsd_ledger_2026_11_14_15#imp-main-is-a-second-copy", "citations": 2, "gist": "never import a module also run as __main__; it is a second copy"}
+{"class": "other:identity-keys", "rank": 5, "lesson": "impression_bsd_substring_signature_widens", "citations": 2, "gist": "use a lookup normalisation to match, never as a key or a set"}
+{"class": "other:measurement-validity", "rank": 1, "lesson": "impression_bsd_ledger_2026_09_14_16#imp-counter-read-at-completion", "citations": 3, "gist": "read a depth counter at entry; at completion it counts the queue"}
+{"class": "other:measurement-validity", "rank": 2, "lesson": "impression_bsd_ledger_2026_11_09#imp-copy-measures-the-copy", "citations": 3, "gist": "re-key path-keyed metrics before measuring on a copy"}
+{"class": "other:measurement-validity", "rank": 3, "lesson": "impression_bsd_counter_read_at_completion", "citations": 2, "gist": "read a depth counter at entry, not at completion"}
+{"class": "other:measurement-validity", "rank": 4, "lesson": "impression_bsd_getsource_mid_run_edit", "citations": 2, "gist": "suspect a mid-run file edit when a source-reading assert fails"}
+{"class": "other:measurement-validity", "rank": 5, "lesson": "impression_bsd_ledger_2026_09_20#imp-harness-env-decides", "citations": 2, "gist": "pin the harness's own env; it can decide the result"}
+{"class": "other:premise-check", "rank": 1, "lesson": "impression_bsd_ledger_2026_09_20#imp-gap-that-already-ships", "citations": 2, "gist": "check \"this does not exist yet\" with one ls before planning it"}
+{"class": "other:premise-check", "rank": 2, "lesson": "impression_bsd_ledger_2026_10_14#imp-phantom-handle", "citations": 2, "gist": "check a cached handle caches anything before a spec relies on it"}
+{"class": "other:premise-check", "rank": 3, "lesson": "impression_bsd_ledger_2026_10_14#imp-recovery-primitive-assumed", "citations": 2, "gist": "prove the recovery primitive exists before a spec assumes it"}
+{"class": "other:premise-check", "rank": 4, "lesson": "impression_bsd_ledger_2026_09_20#imp-partition-is-not-a-peer", "citations": 1, "gist": "check a partition is a peer and still wanted, not just that it exists"}
+{"class": "other:premise-check", "rank": 5, "lesson": "impression_bsd_ledger_2026_09_20#imp-the-before-row", "citations": 1, "gist": "check a motivating number is the \"after\" row, not the \"before\" row"}
+{"class": "other:spec-consistency", "rank": 1, "lesson": "impression_bsd_ledger_2026_10_14#imp-adopt-by-merge-not-sha", "citations": 7, "gist": "depend on a hotfix's merge, not on a sha list the spec trails"}
+{"class": "other:spec-consistency", "rank": 2, "lesson": "impression_bsd_ledger_2026_11_09b#imp-widening-fold-breaks-identity-clauses", "citations": 4, "gist": "re-check older byte-identical clauses when a fold widens behaviour"}
+{"class": "other:spec-consistency", "rank": 3, "lesson": "impression_bsd_ledger_2026_10_19#imp-spec-contradiction-settled-in-src", "citations": 3, "gist": "settle a self-contradicting spec in the spec, not in src"}
+{"class": "other:spec-consistency", "rank": 4, "lesson": "impression_bsd_ledger_2026_11_14_15#imp-gate-vs-own-mandate", "citations": 3, "gist": "check every gate against the end state the same spec mandates"}
+{"class": "other:spec-consistency", "rank": 5, "lesson": "impression_bsd_ledger_2026_10_14#imp-paraphrase-flips-the-verb", "citations": 2, "gist": "quote fixes in a decision log; a paraphrase can flip the verb"}
+{"class": "other:state-lifecycle", "rank": 1, "lesson": "impression_bsd_ledger_2026_10_14#imp-exactly-once-window", "citations": 3, "gist": "prove exactly-once across two stores over the window between them"}
+{"class": "other:state-lifecycle", "rank": 2, "lesson": "impression_bsd_ledger_2026_10_14#imp-log-on-read-is-a-write", "citations": 3, "gist": "treat an error log on a read path as a write"}
+{"class": "other:state-lifecycle", "rank": 3, "lesson": "impression_bsd_ledger_2026_10_14#imp-yield-owns-the-binding", "citations": 3, "gist": "make a harness that adds yields own what each yield releases"}
+{"class": "other:state-lifecycle", "rank": 4, "lesson": "impression_bsd_ledger_2026_11_09e#imp-cache-must-forget-dead", "citations": 3, "gist": "make a leak-fixing cache forget dead entries"}
+{"class": "other:state-lifecycle", "rank": 5, "lesson": "impression_bsd_ledger_2026_11_10#imp-atomic-write-changes-mode", "citations": 3, "gist": "preserve the file mode in an atomic-write helper"}
+{"class": "other:test-power", "rank": 1, "lesson": "impression_bsd_ledger_2026_10_14#imp-remedy-guards-unpinned", "citations": 7, "gist": "pin every guard a remedy adds with a test that kills its mutant"}
+{"class": "other:test-power", "rank": 2, "lesson": "impression_bsd_ledger_2026_11_11_13#imp-printed-count-needs-a-fixture", "citations": 4, "gist": "test a printed count against an exact fixture value"}
+{"class": "other:test-power", "rank": 3, "lesson": "impression_bsd_ledger_2026_10_07#imp-heal-runs-once", "citations": 3, "gist": "test a self-heal over two episodes on one object"}
+{"class": "other:test-power", "rank": 4, "lesson": "impression_bsd_ledger_2026_10_15_16#imp-ast-guard-one-spelling", "citations": 3, "gist": "test a text-shape AST guard against aliases and other spellings"}
+{"class": "other:test-power", "rank": 5, "lesson": "impression_bsd_ledger_2026_11_09#imp-sort-key-granularity", "citations": 3, "gist": "check a promoted sort key at the field's real granularity"}

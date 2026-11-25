@@ -48,7 +48,7 @@ lacks `_st` (bug registry). Fix it; do not skip it.
 
 ## Self-audit before you report done (mandatory, L166)
 
-Answer the eight questions in `workflow/SELF_AUDIT.md` in your summary, using its `## Self-audit`
+Answer the ten questions in `workflow/SELF_AUDIT.md` in your summary, using its `## Self-audit`
 form, with evidence (command + output, grep list, test node). "N/A" needs a reason. An
 unanswered question blocks the merge. The questions are ch-bsd's recurring findings: running the
 real path, the test reaching the wiring, the census of callers and siblings, the whole path

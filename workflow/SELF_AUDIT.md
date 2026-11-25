@@ -57,6 +57,15 @@ rel: derives-from -> [[bsd-pattern-handoff-without-sibling-ac]]
 8. **Nothing handed off on paper.** Anything deferred ("task X handles it") has an AC in X's
    spec or a registry row, linked. A stated rule or count ("the rule is green on our code") was
    run, and the run is cited. {#q-handoff}
+9. **The number measures the claim.** For any number a change or report rests on (a cost, a
+   rate, a count, a lift): say what it would read if the claim were false, take it on the path
+   users run (not a bespoke one), under realistic load rather than the quiet window after a
+   restart, with its interval and its control. A touch is proximity, not use. (Q97 = a, L267:
+   M9's largest uncovered class, measurement validity.) {#q-measure}
+10. **The test can fail for the reason it names.** Show the new test failing at base with the
+   E line of its stated reason (not an ImportError or a fixture error), plant a must-fail case,
+   and size the fixture for the property, not for existence (a count cannot see an order; a
+   list checked by length survives a substitution). (Q97 = a, L267: test power.) {#q-power}
 
 ## Summary form {#form}
 
@@ -70,6 +79,8 @@ rel: derives-from -> [[bsd-pattern-handoff-without-sibling-ac]]
 6 guard:    <guard> fires on <state>; reached by <caller>; test <node>
 7 loud:     forced <failure> → exit <n>, stderr "<…>"
 8 handoff:  <none> | <item> → <spec#ac / bug-NNN>
+9 measure:  <number> on <path>, <load>, interval <…>, control <…>; false would read <…>
+10 power:   <test> fails at base: E "<…>"; must-fail case <…>; fixture sized for <property>
 ```
 
 ## The loop back {#loop}

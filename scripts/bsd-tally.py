@@ -2,7 +2,7 @@
 """Tally ch-bsd BULLSHIT findings by the self-audit question that missed them.
 
 Reads workflow/bullshit/OPEN.md and CLOSED.md (the findings ledger) and prints,
-per question SA-1..SA-8 (workflow/SELF_AUDIT.md `#questions`): the BULLSHIT-level
+per question SA-1..SA-10 (workflow/SELF_AUDIT.md `#questions`): the BULLSHIT-level
 rows open, closed-upheld and closed-overruled; every `none:` proposal; the
 `unnamed` count; and F5's upheld / overruled rate. Derived, never kept by hand.
 
@@ -35,6 +35,9 @@ QUESTIONS = {
     3: "census of callers and siblings", 4: "the whole path is bounded",
     5: "busy is not absent", 6: "the guard can fire",
     7: "failures are loud", 8: "nothing handed off on paper",
+    # Q97 = a (L267, 2026-11-25): M9 found 27 of 84 impressions and 144 of 309 ledger
+    # bullets fit none of the eight; the two largest uncovered classes became questions.
+    9: "the number measures the claim", 10: "the test can fail for the reason it names",
 }
 # M7 `#labels`, verbatim. `prior` is `<doc-id>#<anchor>` (bare or as a
 # `[[wikilink]]`) or `none`.
@@ -88,7 +91,7 @@ def classify(q: str) -> tuple[str, list[int]] | None:
     nums = []
     for p in parts:
         m = re.fullmatch(r"SA-(\d+)", p)
-        if not m or not 1 <= int(m.group(1)) <= 8:
+        if not m or int(m.group(1)) not in QUESTIONS:
             return None
         nums.append(int(m.group(1)))
     return "sa", nums
@@ -149,7 +152,7 @@ def main(argv: list[str] | None = None) -> int:
         c = classify(q) if q not in ("", "-") else None
         if c is None:
             errors.append(f"{r['id']}: {r['_src']}: BULLSHIT-level row has "
-                          f"question {q!r}; want SA-1..SA-8, `none: <proposal>` "
+                          f"question {q!r}; want SA-1..SA-10, `none: <proposal>` "
                           "or `unnamed`")
             continue
         total[state] += 1

@@ -67,7 +67,9 @@ def test_tally_on_the_committed_ledger():
     r = _run(LEDGER_DIR / "OPEN.md", LEDGER_DIR / "CLOSED.md")
     assert r.returncode == 0, r.stderr
     out = r.stdout
-    for n in range(1, 9):
+    # Q97 = a (L267, 2026-11-25): SA-9 (the number measures the claim) and SA-10 (the test
+    # can fail for the reason it names) joined the eight.
+    for n in range(1, 11):
         assert re.search(rf"^SA-{n}\b", out, re.M), out
     assert re.search(r"^unnamed\b", out, re.M), out
     m = re.search(r"^BULLSHIT-level rows: (\d+) \(open (\d+), upheld (\d+), "
@@ -132,7 +134,7 @@ def _plant_rows(tmp_path: Path, *builders) -> tuple[Path, Path]:
 @pytest.mark.parametrize("case,over", [
     ("empty-cell", {"question": ""}),
     ("dash", {"question": "-"}),
-    ("unknown-token", {"question": "SA-9"}),
+    ("unknown-token", {"question": "SA-11"}),  # SA-9, SA-10 valid since Q97 (L267)
     ("missing-column", {"question": _DROP}),
     ("empty-prior", {"prior": ""}),
     ("dash-prior", {"prior": "-"}),
