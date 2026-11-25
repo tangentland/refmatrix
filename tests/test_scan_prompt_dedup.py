@@ -231,3 +231,107 @@ def test_concentration_curve_shape():
     assert abs(_mention_concentration(2) - 0.5) < 0.01
     assert _mention_concentration(8) == 1.0
     assert _mention_concentration(24) == 1.0
+
+
+# --- 6. superseded memories: the live successor fills the slot (bug-325) -------------------
+# M4 (2026-11-25) measured superseded memories in 4.7% of memory deliveries on the logged product
+# path; no injection path read `supersedes`. Q88 = a (L254): on the scan-prompt hook a superseded
+# memory entry is replaced by its live successor (chains to the head), dropped when the successor
+# is already in the payload; an amended memory carries one `amended by:` line; a cycle delivers
+# the original and is counted once (`supersede_cycles` on the call's query.log row, because the
+# generated command sends stderr to /dev/null). GMD files with real `rel:` lines through the real
+# bridge, a real sandbox daemon, the GENERATED scan-prompt command.
+
+import re  # noqa: E402
+
+from tests import task21_1_support as h  # noqa: E402
+
+_B325 = h.B325_PROMPTS
+h.mark_token(*_B325.values())                      # live-log guard (bug-134)
+_ENTRY = re.compile(r"^  (?P<name>\S+)  \[(?P<kind>memory|concept)\]")
+
+
+@pytest.fixture(scope="module")
+def b325_scan():
+    import rmx_sandbox
+    root, d = h.build_b325_store(embed=False)
+    try:
+        yield root
+    finally:
+        d.stop()
+        rmx_sandbox.remove_tree(root.parent)
+
+
+@pytest.fixture
+def _b325_live_logs_untouched():
+    snap = h.live_snapshot()
+    yield
+    h.assert_live_logs_unchanged(snap)
+
+
+def _b325_scan(root, case: str):
+    """The generated scan-prompt command (without its chained curator leg) on case `case`'s
+    prompt: (payload lines, entry memory names as rendered, the call's delivered events, the
+    call's query.log row)."""
+    cmd = h.generated_cmd(root, "UserPromptSubmit", "scan-prompt")
+    cmd = cmd[:cmd.find(" ; rmx curator status")]
+    before_ev = h.line_count(root / "recall-events.jsonl")
+    before_q = h.line_count(root / "query.log")
+    r = h.run_hook_bytes(cmd, root=root, envelope={
+        "session_id": "sess-b325", "prompt": _B325[case],
+        "hook_event_name": "UserPromptSubmit", "cwd": "", "transcript_path": ""})
+    assert r.returncode == 0, r.stderr[-2000:]
+    lines = r.stdout.decode("utf-8").splitlines()
+    names = [m.group("name").removesuffix("#root") for ln in lines if (m := _ENTRY.match(ln))]
+    assert names, f"{case}: scan-prompt delivered no entry: {lines[:40]}"
+    evs = [e for e in h.events(root)[before_ev:]
+           if e.get("channel") == "scan_prompt" and e.get("stage") == "delivered"]
+    rows = [q for q in h.query_rows(root)[before_q:] if q.get("kind") == "scan"]
+    assert len(rows) == 1, rows
+    return lines, names, evs, rows[0]
+
+
+_B325_SCAN_CASES = [
+    ("plain", "b325_plain_old", "b325_plain_new", ["b325_plain_old"]),
+    ("chain", "b325_chain_1", "b325_chain_3", ["b325_chain_1", "b325_chain_2"]),
+    ("dup", "b325_dup_old", "b325_dup_new", ["b325_dup_old"]),
+]
+
+
+@pytest.mark.parametrize("case,retrieved,head,gone", _B325_SCAN_CASES,
+                         ids=[c[0] for c in _B325_SCAN_CASES])
+def test_b325_scan_prompt_delivers_the_live_successor(b325_scan, _b325_live_logs_untouched,
+                                                      case, retrieved, head, gone):
+    """bug-325 #fix 1, 2, 4 on scan-prompt: no entry names the superseded memory; its live head
+    is ONE entry; a substituted entry's delivered event carries `superseded` = the memory the
+    bundle retrieved (`dup`: the head was there on its own, the superseded entry is dropped)."""
+    _lines, names, evs, _row = _b325_scan(b325_scan, case)
+    for g in gone:
+        assert g not in names, f"{case}: superseded {g} delivered: {names}"
+    assert names.count(head) == 1, f"{case}: head {head} rendered {names.count(head)}x: {names}"
+    sub = [e for e in evs if (e.get("name") or "").removesuffix("#root") == head]
+    assert len(sub) == 1, f"{case}: delivered events for {head}: {sub}"
+    if case == "dup":
+        assert sub[0].get("superseded") is None, sub[0]
+    else:
+        assert sub[0].get("superseded") == retrieved, sub[0]
+
+
+def test_b325_scan_prompt_names_an_amendment_on_one_line(b325_scan, _b325_live_logs_untouched):
+    """bug-325 #fix 3 on scan-prompt: the amended memory's entry is followed by ONE line naming
+    its amendment by id."""
+    lines, names, _evs, _row = _b325_scan(b325_scan, "amend")
+    at = [i for i, ln in enumerate(lines)
+          if (m := _ENTRY.match(ln)) and m.group("name").removesuffix("#root") == "b325_amend_base"]
+    assert at, f"amended memory not delivered: {names}"
+    for i in at:
+        assert lines[i + 1] == "    amended by: b325_amend_note", lines[i:i + 3]
+
+
+def test_b325_scan_prompt_cycle_is_counted_once_and_delivers_the_originals(
+        b325_scan, _b325_live_logs_untouched):
+    """bug-325 #fix 1 on scan-prompt: A supersedes B supersedes A. Both originals are delivered,
+    and the call's query.log row counts ONE cycle (the hook's stderr goes to /dev/null)."""
+    _lines, names, _evs, row = _b325_scan(b325_scan, "cycle")
+    assert {"b325_cycle_a", "b325_cycle_b"} <= set(names), names
+    assert row.get("supersede_cycles") == 1, row

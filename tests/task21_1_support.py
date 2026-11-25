@@ -578,3 +578,105 @@ def reaped_pid() -> int:
     p = subprocess.Popen([sys.executable, "-c", "pass"], env=clean_env())
     p.wait(timeout=30)
     return p.pid
+
+
+# ---- bug-325: a store whose memories carry real `rel: supersedes` / `rel: amends` lines ---------
+#
+# Shared by the two hook channels' files (tests/test_verbs_memory_recall.py for prompt recall and
+# the pull calls, tests/test_scan_prompt_dedup.py for scan-prompt). Every case's ORIGINAL memory
+# says `vexil quorum <animal>`, the word its prompt names; every successor and amendment that is
+# meant to stay out of the retrieval is about something else (a kettle, a hose). Fourteen
+# `vexil quorum` fillers keep the unrelated successors out of the per-prompt recall's top 12.
+
+B325_PROMPTS = {
+    "plain": "what is the vexil quorum marmoset rule",
+    "chain": "what is the vexil quorum pangolin rule",
+    "dup": "what is the vexil quorum ocelot rule",
+    "amend": "what is the vexil quorum tapir rule",
+    "cycle": "what is the vexil quorum quokka rule",
+}
+
+# name -> (title, body, [(verb, target)])
+B325_MEMORIES = {
+    "b325_plain_old": ("Vexil quorum marmoset rule",
+                       "The vexil quorum marmoset rule: a marmoset ballot needs five votes.", []),
+    "b325_plain_new": ("Kettle descaling",
+                       "Descale the office kettle every second Friday with citric acid.",
+                       [("supersedes", "b325_plain_old")]),
+    "b325_chain_1": ("Vexil quorum pangolin rule",
+                     "The vexil quorum pangolin rule: a pangolin ballot needs three votes.", []),
+    "b325_chain_2": ("Garden hose storage",
+                     "Coil the garden hose on the north wall before the first frost.",
+                     [("supersedes", "b325_chain_1")]),
+    "b325_chain_3": ("Bicycle chain oiling",
+                     "Oil the bicycle chain after every rainy ride home.",
+                     [("supersedes", "b325_chain_2")]),
+    "b325_dup_old": ("Vexil quorum ocelot rule",
+                     "The vexil quorum ocelot rule: an ocelot ballot needs two votes.", []),
+    "b325_dup_new": ("Vexil quorum ocelot rule revised",
+                     "The vexil quorum ocelot rule, revised: an ocelot ballot needs four votes.",
+                     [("supersedes", "b325_dup_old")]),
+    "b325_amend_base": ("Vexil quorum tapir rule",
+                        "The vexil quorum tapir rule: a tapir ballot needs six votes.", []),
+    "b325_amend_note": ("Window cleaning",
+                        "Wash the street windows on the first Monday of every month.",
+                        [("amends", "b325_amend_base")]),
+    "b325_cycle_a": ("Vexil quorum quokka rule A",
+                     "The vexil quorum quokka rule A: a quokka ballot needs seven votes.",
+                     [("supersedes", "b325_cycle_b")]),
+    "b325_cycle_b": ("Vexil quorum quokka rule B",
+                     "The vexil quorum quokka rule B: a quokka ballot needs eight votes.",
+                     [("supersedes", "b325_cycle_a")]),
+}
+_B325_FILLER_WORDS = ("heron", "badger", "falcon", "otter", "lynx", "bison", "walrus", "gecko",
+                      "ibis", "jackal", "koala", "lemur", "moose", "newt")
+for _i, _w in enumerate(_B325_FILLER_WORDS):
+    B325_MEMORIES[f"b325_filler_{_i:02d}"] = (
+        f"Vexil quorum note {_i}",
+        f"Vexil quorum note {_i}: the {_w} clause of the vexil quorum applies to committee {_i}.",
+        [])
+
+
+def b325_gmd(name: str) -> str:
+    title, body, rels = B325_MEMORIES[name]
+    rel_lines = "".join(f"rel: {v} -> [[{t}]]\n" for v, t in rels)
+    return (f'---\ngmd: "0.1"\nid: {name}\ntitle: "{title}"\ntags: [test]\n'
+            f"metadata:\n  node_type: memory\n  type: feedback\n---\n\n"
+            f"# {title} {{#root}}\n\n{body}\n\n{rel_lines}")
+
+
+def build_b325_store(*, embed: bool) -> "tuple[Path, SandboxDaemon]":
+    """A sandbox store holding `B325_MEMORIES`, written as GMD files and brought in by the real
+    bridge (`rmx ingest-gmd --as-memory`), then served by a real sandbox daemon that has (when
+    `embed`) embedded the memories and has snapshotted the catalog. The caller stops the daemon
+    and removes `root.parent`."""
+    import rmx_sandbox
+    from refmatrix import daemon as dm, verbs
+    from refmatrix.store import Store
+
+    root = rmx_sandbox.new_store_root(Path(os.environ["RMX_SANDBOX_ROOT"]))
+    st = Store(root)
+    try:
+        st.init()
+    finally:
+        st.close()
+    mem = root.parent / "b325-memory"
+    mem.mkdir()
+    for name in B325_MEMORIES:
+        (mem / f"{name}.md").write_text(b325_gmd(name), encoding="utf-8")
+    r = run_rmx(["ingest-gmd", "--as-memory", str(mem)], root=root, timeout=600)
+    assert r.returncode == 0, (r.stdout[-2000:], r.stderr[-2000:])
+    extra = {"RMX_RERANK": "0"} if embed else {"RMX_NO_EMBED_WARMUP": "1"}
+    d = SandboxDaemon(root, **extra)
+    try:
+        if embed:
+            d.wait_models_warm()
+            part = verbs.memory_partition(root, timeout=30)
+            res = dm.call(root, "embed", {"kinds": ["memory"], "partition": part}, timeout=900)
+            assert res.get("ok"), res
+        res = dm.call(root, "snapshot", {"force": True}, timeout=300)
+        assert res.get("ok"), res
+    except BaseException:
+        d.stop()
+        raise
+    return root, d
