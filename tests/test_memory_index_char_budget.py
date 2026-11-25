@@ -332,13 +332,15 @@ def test_char_budget_pressure_drops_lessons_lowest_rank_first_never_a_class(tmp_
     d = _class_dir(tmp_path, _classes(8, 3, "short gist"), feedback=3)
     full = mi.render(d, max_chars=10 ** 6)
     assert all(len(_lessons_shown(l)) == 3 for l in full.splitlines() if MAP_LINK in l)
-    budget = len(full) - 150
+    # ~19 chars a lesson: 60 over drops 4 of 8 rank-3 lessons, stopping MID-round, so the
+    # order across classes is visible (a full round leaves every class equal in any order).
+    budget = len(full) - 60
     text = mi.render(d, max_chars=budget)
     cls = [l for l in text.splitlines() if MAP_LINK in l]
     assert len(cls) == 8, "a class line is never dropped"
     assert len(text) <= budget, (len(text), budget)
     counts = [len(_lessons_shown(l)) for l in cls]
-    assert sum(counts) < 24, counts
+    assert 0 < 24 - sum(counts) < 8, f"the fixture must stop mid-round: {counts}"
     assert min(counts) >= 1, f"a rank-1 lesson went while a rank-2 or 3 stayed: {counts}"
     assert counts == sorted(counts, reverse=True) and max(counts) - min(counts) <= 1, counts
     for c, line in enumerate(cls, start=1):
