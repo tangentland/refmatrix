@@ -5,8 +5,9 @@ test runs it as a subprocess on the real files or on a copy with one planted
 row, the way the release step runs it.
 
 Q92 = a (L259, 2026-11-25): BULLSHIT-level and GATE rows also carry `prior`
-(what was already known) and `reach` (whether it reached the author); the
-tally derives M7's class from them and counts `pending (M7)`.
+(what was already known), `reach` (whether it reached the author) and M7's
+`class`; the tally checks `class` against the other two (the lead's
+amendment: class is not derivable from them) and counts `pending (M7)`.
 """
 
 from __future__ import annotations
@@ -47,8 +48,7 @@ def _bullshit_rows(*paths: Path, levels: tuple[str, ...] = ("BULLSHIT",)) -> int
     return n
 
 
-CLASSES = ("novel", "retrieval-miss", "salience-miss or check-gap",
-           "unknown-transcript")
+CLASSES = ("novel", "retrieval-miss", "salience-miss", "check-gap")
 
 
 def _class_counts(out: str) -> dict[str, int]:
@@ -80,13 +80,13 @@ def test_tally_on_the_committed_ledger():
     assert total > 0
 
 
-def test_committed_ledgers_carry_prior_and_reach_after_question():
+def test_committed_ledgers_carry_prior_reach_and_class_after_question():
     for name in ("OPEN.md", "CLOSED.md"):
         header = next(l for l in (LEDGER_DIR / name).read_text().splitlines()
                       if l.startswith("| id "))
         cells = _cells(header)
         q = cells.index("question")
-        assert cells[q + 1:q + 3] == ["prior", "reach"], (name, cells)
+        assert cells[q + 1:q + 4] == ["prior", "reach", "class"], (name, cells)
 
 
 def test_class_tally_on_the_committed_ledger_covers_every_bullshit_and_gate_row():
@@ -103,7 +103,7 @@ def test_class_tally_on_the_committed_ledger_covers_every_bullshit_and_gate_row(
 
 _GOOD = {"id": "plant-x1", "report": "[[r]]", "level": "BULLSHIT",
          "question": "SA-3, SA-6", "prior": "bsd-impressions#imp-x",
-         "reach": "brief", "finding (one line)": "a planted finding",
+         "reach": "brief", "class": "salience-miss", "finding (one line)": "a planted finding",
          "outcome": "upheld", "evidence": "fixed abc", "closed": "2026-11-25"}
 _DROP = object()
 
@@ -139,9 +139,17 @@ def _plant_rows(tmp_path: Path, *builders) -> tuple[Path, Path]:
     ("prose-prior", {"prior": "the earlier memory"}),
     ("empty-reach", {"reach": ""}),
     ("unknown-reach", {"reach": "maybe"}),
-    ("none-prior-but-reached", {"prior": "none", "reach": "brief"}),
+    ("none-prior-but-reached", {"prior": "none", "reach": "brief", "class": "novel"}),
     ("prior-but-reach-n/a", {"reach": "n/a"}),
-    ("half-pending", {"prior": "pending (M7)"}),
+    ("half-pending", {"prior": "pending (M7)", "reach": "pending (M7)"}),
+    ("empty-class", {"class": ""}),
+    ("dash-class", {"class": "-"}),
+    ("unknown-class", {"class": "salience-miss or check-gap"}),
+    # contradictions: novel iff prior none; retrieval-miss iff reach not-reached
+    ("novel-with-a-prior", {"class": "novel"}),
+    ("none-prior-not-novel", {"prior": "none", "reach": "n/a", "class": "check-gap"}),
+    ("retrieval-miss-but-reached", {"class": "retrieval-miss"}),
+    ("not-reached-not-retrieval-miss", {"reach": "not-reached"}),
     ("gate-empty-prior", {"level": "GATE", "question": "-", "prior": ""}),
 ])
 def test_tally_refuses_a_bad_row(tmp_path, case, over):
@@ -161,7 +169,8 @@ def test_tally_accepts_a_planted_good_row(tmp_path):
 def test_pending_m7_is_counted_not_refused(tmp_path):
     base = _class_counts(_run(LEDGER_DIR / "OPEN.md",
                               LEDGER_DIR / "CLOSED.md").stdout)
-    o, c = _plant_rows(tmp_path, _row(prior="pending (M7)", reach="pending (M7)"))
+    o, c = _plant_rows(tmp_path, _row(prior="pending (M7)", reach="pending (M7)",
+                                      **{"class": "pending (M7)"}))
     r = _run(o, c)
     assert r.returncode == 0, r.stderr
     got = _class_counts(r.stdout)
@@ -171,21 +180,27 @@ def test_pending_m7_is_counted_not_refused(tmp_path):
 
 
 def test_class_tally_matches_a_planted_table(tmp_path):
-    """Each M7 class derived from prior + reach, over BULLSHIT-level and GATE rows only."""
+    """Each M7 class read from its column, over BULLSHIT-level and GATE rows only."""
+    def r(**kw):
+        if "cls" in kw:
+            kw["class"] = kw.pop("cls")
+        return _row(**kw)
     table = [
-        _row(id="p-novel", prior="none", reach="n/a"),
-        _row(id="p-retr", prior="[[bug-registry#bug-267]]", reach="not-reached"),
-        _row(id="p-retr2", level="GATE", question="-",
-             prior="claude-md#test-discipline", reach="not-reached"),
-        _row(id="p-sal-brief", reach="brief"),
-        _row(id="p-sal-def", reach="definition"),
-        _row(id="p-sal-read", level="SKETCHY → BULLSHIT (F8)", reach="read"),
-        _row(id="p-sal-inj", reach="injected"),
-        _row(id="p-unk", reach="unknown-transcript"),
-        _row(id="p-pend", prior="pending (M7)", reach="pending (M7)"),
+        r(id="p-novel", prior="none", reach="n/a", cls="novel"),
+        r(id="p-retr", prior="[[bug-registry#bug-267]]", reach="not-reached",
+          cls="retrieval-miss"),
+        r(id="p-retr2", level="GATE", question="-", prior="claude-md#test-discipline",
+          reach="not-reached", cls="retrieval-miss"),
+        r(id="p-sal-brief", reach="brief", cls="salience-miss"),
+        r(id="p-sal-def", reach="definition", cls="salience-miss"),
+        r(id="p-sal-read", level="SKETCHY → BULLSHIT (F8)", reach="read",
+          cls="salience-miss"),
+        r(id="p-gap-inj", reach="injected", cls="check-gap"),
+        r(id="p-gap-lead", reach="unknown-transcript", cls="check-gap"),
+        r(id="p-pend", prior="pending (M7)", reach="pending (M7)", cls="pending (M7)"),
         # not tallied: a handed-off SKETCHY keeps `-`
-        _row(id="p-sketchy", level="SKETCHY (handed off)", question="-",
-             prior="-", reach="-"),
+        r(id="p-sketchy", level="SKETCHY (handed off)", question="-",
+          prior="-", reach="-", cls="-"),
     ]
     head = (LEDGER_DIR / "CLOSED.md").read_text().splitlines()
     header = next(l for l in head if l.startswith("| id "))
@@ -201,7 +216,7 @@ def test_class_tally_matches_a_planted_table(tmp_path):
     r = _run(open_md, closed)
     assert r.returncode == 0, r.stderr
     assert _class_counts(r.stdout) == {
-        "novel": 1, "retrieval-miss": 2, "salience-miss or check-gap": 4,
-        "unknown-transcript": 1, "pending": 1}, r.stdout
+        "novel": 1, "retrieval-miss": 2, "salience-miss": 3, "check-gap": 2,
+        "pending": 1}, r.stdout
     assert re.search(r"^prior/reach rows \(BULLSHIT-level and GATE\): 9$",
                      r.stdout, re.M), r.stdout
