@@ -111,10 +111,16 @@ _SAVES_RE = re.compile(r"^- \[Save-states \((\d+)\), newest ")
 # and the filename prefix agree, so organise has nothing to move, and the
 # bridge ingests it as an ordinary recallable reference memory.
 CLASS_MAP_REL = "reference/reference_impression_classes.md"
-CLASS_LESSONS_MAX = 5
-# Lesson ids are shown without this prefix (M9's measured `SA-n: id; id`
-# shape); `_named_count` resolves them back with it.
+# A class line's own width cap. The map lists every lesson of a class; a line
+# shows the first lessons in rank order that fit it (lead amendments,
+# 2026-11-25): every gist is cut at a word boundary, down to
+# CLASS_GIST_FLOOR chars, before the lowest-ranked lesson is dropped.
+CLASS_LINE_CHARS = MAX_LINE_CHARS
+CLASS_GIST_FLOOR = 30
+# Ids are shown without this prefix (M9's measured shape); `_named_count`
+# resolves them back with it.
 _IMP_ID_PREFIX = "impression_bsd_"
+_MORE_RE = re.compile(r" \(\+\d+ more\)$")
 _CLASS_RE = re.compile(r"^- \[ch-bsd: [^\]]*\]\(([^)#]+)#[^)]*\)")
 _CLASS_HEAD_RE = re.compile(r"^## ([^\[\]{}]+?) \{#([a-z0-9][a-z0-9._/-]*)\}\s*$")
 _LESSON_RE = re.compile(
@@ -711,10 +717,12 @@ def _read_class_map(memdir: Path) -> "list | None":
     when there is no map. RAISES `ClassMapError` naming the line.
 
     The shape (MEMORY-RULES GMD, one H2 per class): `## <title> {#<slug>}`,
-    then up to CLASS_LESSONS_MAX list items `- [[<id>]] — <gist>` or
-    `- [[<id>#<anchor>]] — <gist>`, ranked. Other prose and `rel:` lines are
-    the curator's and are skipped. A `;` in a gist becomes `,` so the rendered
-    `id: gist; id: gist` hook splits back into its lessons (`_named_count`)."""
+    then every lesson of the class in rank order, `- [[<id>]] — <gist>` or
+    `- [[<id>#<anchor>]] — <gist>`. Other prose and `rel:` lines are the
+    curator's and are skipped. A `;` in a gist becomes `,`, so the rendered
+    `gist (id); gist (id)` hook splits back into its lessons (`_named_count`),
+    and a trailing `…` / `...` is dropped, so on a rendered line the marker
+    only ever means "cut by the renderer" (the user, 2026-11-25)."""
     p = memdir / CLASS_MAP_REL
     if not p.is_file():
         return None
@@ -746,12 +754,9 @@ def _read_class_map(memdir: Path) -> "list | None":
             if not m:
                 raise ClassMapError(f"line {n + 1}: not a lesson ('- [[<id>]] — <gist>' or "
                                     f"'- [[<id>#<anchor>]] — <gist>'): {ln!r}")
-            title, slug, lessons = classes[-1]
-            if len(lessons) == CLASS_LESSONS_MAX:
-                raise ClassMapError(f"line {n + 1}: class {slug!r} has more than "
-                                    f"{CLASS_LESSONS_MAX} lessons")
-            lessons.append((m.group(1) + (m.group(2) or ""),
-                            (m.group(3) or "").strip().replace(";", ",")))
+            gist = (m.group(3) or "").strip().replace(";", ",")
+            gist = re.sub(r"\s*(…|\.\.\.)+$", "", gist)
+            classes[-1][2].append((m.group(1) + (m.group(2) or ""), gist))
     if not classes:
         raise ClassMapError("no class sections ('## <title> {#<slug>}')")
     return classes
@@ -769,43 +774,77 @@ def _class_map(memdir: Path) -> "list | None":
         return None
 
 
-def _lesson_text(target: str, gist: str) -> str:
-    sid = target[len(_IMP_ID_PREFIX):] if target.startswith(_IMP_ID_PREFIX) else target
-    return f"{sid}: {gist}" if gist else sid
+def _short_id(target: str) -> str:
+    return target[len(_IMP_ID_PREFIX):] if target.startswith(_IMP_ID_PREFIX) else target
 
 
-def _class_line(title: str, slug: str, lessons: list) -> "tuple[str, int]":
-    """`(line, lessons shown)`: the class line under MAX_LINE_CHARS, dropping its
-    lowest-ranked lesson first. The class line itself always renders; a lone
-    lesson too long for the line keeps its id whole and cuts only its gist."""
+def _cut_gist(gist: str, width: int) -> str:
+    """`gist` whole when it fits `width`; else cut after its last whole word that
+    leaves room for `…`, the marker that says the renderer cut it. A first word
+    longer than the room is cut inside the word rather than lost."""
+    if len(gist) <= width:
+        return gist
+    if width < 2:
+        return ""
+    room = width - 1
+    head = gist[:room]
+    if gist[room] != " " and " " in head:
+        head = head.rsplit(" ", 1)[0]
+    head = head.rstrip(" ,;:-—")
+    return (head or gist[:room]) + "…"
+
+
+def _lesson_item(target: str, gist: str, width: int) -> str:
+    cut = _cut_gist(gist, width)
+    return f"{cut} ({_short_id(target)})" if cut else f"({_short_id(target)})"
+
+
+def _class_line(title: str, slug: str, lessons: list, *, cap: "int | None" = None,
+                keep: "int | None" = None) -> "tuple[str, int]":
+    """`(line, lessons shown)` under CLASS_LINE_CHARS, in the amended order:
+    the first `keep` lessons (all by default), every gist cut to the widest
+    common width (at most `cap`) that fits, never below CLASS_GIST_FLOOR; only
+    when the floor does not fit is the lowest-ranked lesson dropped, and the
+    line says `(+N more)`. A lone lesson may go below the floor, down to its id
+    alone, before it is dropped. The class line itself always renders."""
     link = f"- [ch-bsd: {title}]({CLASS_MAP_REL}#{slug})"
-    room = MAX_LINE_CHARS - len(link) - len(" — ")
-    shown = list(lessons)
-    while shown:
-        hook = "; ".join(_lesson_text(t, g) for t, g in shown)
-        if len(hook) <= room:
-            return f"{link} — {hook}", len(shown)
-        if len(shown) == 1:
-            sid = _lesson_text(shown[0][0], "")
-            if room - 1 >= len(sid) + len(": x"):
-                return f"{link} — {hook[:room - 1].rstrip()}…", 1
-            if len(sid) <= room:
-                return f"{link} — {sid}", 1
-            break
-        shown.pop()
-    return link, 0
+    total = len(lessons)
+    n = total if keep is None else min(keep, total)
+    while n > 0:
+        shown = lessons[:n]
+        more = f" (+{total - n} more)" if n < total else ""
+
+        def line(width: int) -> str:
+            return f"{link} — " + "; ".join(_lesson_item(t, g, width) for t, g in shown) + more
+
+        hi = max(len(g) for _t, g in shown)
+        if cap is not None:
+            hi = min(hi, cap)
+        lo = min(hi, CLASS_GIST_FLOOR if n > 1 else 0)
+        if len(line(lo)) <= CLASS_LINE_CHARS:
+            while lo < hi:                     # the widest width that fits
+                mid = (lo + hi + 1) // 2
+                if len(line(mid)) <= CLASS_LINE_CHARS:
+                    lo = mid
+                else:
+                    hi = mid - 1
+            return line(lo), n
+        n -= 1
+    return link + (f" (+{total} more)" if total else ""), 0
 
 
-def _class_lines(classes: list, drop: int) -> list:
-    """Every class line, after `drop` more lessons are removed under the char
-    budget: one at a time from the class showing the most (ties: the later
-    class), so rank-5 lessons go before any rank-4, and no class line goes."""
-    fitted = [_class_line(t, s, ls)[1] for t, s, ls in classes]
+def _class_lines(classes: list, cap: "int | None", drop: int) -> list:
+    """Every class line with gists cut to `cap`, after `drop` more lessons are
+    removed under the char budget: one at a time from the class showing the
+    most (ties: the later class), so a lower rank always goes first, and no
+    class line goes."""
+    fitted = [_class_line(t, s, ls, cap=cap)[1] for t, s, ls in classes]
     for _ in range(min(drop, sum(fitted))):
         top = max(fitted)
         i = max(j for j, k in enumerate(fitted) if k == top)
         fitted[i] -= 1
-    return [_class_line(t, s, ls[:k])[0] for (t, s, ls), k in zip(classes, fitted)]
+    return [_class_line(t, s, ls, cap=cap, keep=k)[0]
+            for (t, s, ls), k in zip(classes, fitted)]
 
 
 def _render_entries(memdir: Path, entries: list, *, max_lines: int, max_chars: int) -> str:
@@ -826,7 +865,7 @@ def _render_entries(memdir: Path, entries: list, *, max_lines: int, max_chars: i
     # Rule 2: the pointer classes.
     cls_at = len(lines)
     if classes:
-        lines.extend(_class_lines(classes, 0))
+        lines.extend(_class_lines(classes, None, 0))
     elif imps:
         lines.append(
             f"- [ch-bsd impressions ({len(imps)})](impressions/) — cross-run audit "
@@ -855,10 +894,10 @@ def _render_entries(memdir: Path, entries: list, *, max_lines: int, max_chars: i
     # line that survives.
     projects = sorted(by.get("project", []), key=lambda e: e.mtime)
 
-    def _assemble(fold_n: int, drop: int = 0) -> str:
+    def _assemble(fold_n: int, cap: "int | None" = None, drop: int = 0) -> str:
         body = lines
-        if drop:
-            body = (lines[:cls_at] + _class_lines(classes, drop)
+        if cap is not None or drop:
+            body = (lines[:cls_at] + _class_lines(classes, cap, drop)
                     + lines[cls_at + len(classes):])
         if fold_n <= 0:
             return "\n".join(body) + "\n"
@@ -883,15 +922,29 @@ def _render_entries(memdir: Path, entries: list, *, max_lines: int, max_chars: i
         mean = max(1, (len(text) // max(1, len(lines))))
         need = min(len(projects), need + max(1, over // mean))
         text = _assemble(need)
-    # Only when folding has run out do lessons go, lowest rank first. Projects
-    # fold first: the live index is already folded to fit (183 notes,
-    # 2026-11-25), so dropping lessons first would empty every class line.
-    if classes:
-        droppable = sum(_class_line(t, s, ls)[1] for t, s, ls in classes)
-        drop = 0
-        while len(text) > max_chars and drop < droppable:
-            drop += 1
-            text = _assemble(need, drop)
+    # Only when folding has run out do the class lines give: first every gist
+    # is cut to one common width (the widest that fits, down to the floor),
+    # then lessons drop, lowest rank first. Projects fold first: the live index
+    # is already folded to fit (183 notes, 2026-11-25), so cutting lessons first
+    # would strip every class line whenever there is char pressure.
+    if classes and len(text) > max_chars:
+        widest = max((len(g) for _t, _s, ls in classes for _i, g in ls), default=0)
+        lo, hi = CLASS_GIST_FLOOR, max(CLASS_GIST_FLOOR, widest)
+        if len(_assemble(need, lo)) <= max_chars:
+            while lo < hi:
+                mid = (lo + hi + 1) // 2
+                if len(_assemble(need, mid)) <= max_chars:
+                    lo = mid
+                else:
+                    hi = mid - 1
+            text = _assemble(need, lo)
+        else:
+            droppable = sum(_class_line(t, s, ls, cap=lo)[1] for t, s, ls in classes)
+            drop = 0
+            text = _assemble(need, lo)
+            while len(text) > max_chars and drop < droppable:
+                drop += 1
+                text = _assemble(need, lo, drop)
     return text
 
 
@@ -937,9 +990,10 @@ def _named_count(lines: list, rels: set) -> int:
         cm = _CLASS_RE.match(ln)
         if cm:
             named.add(Path(cm.group(1)).stem)
-            hook = ln.split(") — ", 1)[1] if ") — " in ln else ""
+            body = _MORE_RE.sub("", ln)
+            hook = body.split(") — ", 1)[1] if ") — " in body else ""
             for item in filter(None, hook.split("; ")):
-                base = item.split(": ", 1)[0].rstrip("…").split("#", 1)[0]
+                base = item.rpartition("(")[2].rstrip(")").split("#", 1)[0]
                 named.update(c for c in (base, _IMP_ID_PREFIX + base) if c in stems)
             continue
         for rx in (_FOLD_RE, _IMPS_RE, _SAVES_RE):

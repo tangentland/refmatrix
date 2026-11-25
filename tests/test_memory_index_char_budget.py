@@ -392,9 +392,12 @@ def test_char_budget_cuts_gists_first_then_drops_lowest_rank_never_a_class(tmp_p
     assert "…" in text and " more)" not in text, text
     # Far over: gists at the floor are not enough; rank-2 lessons drop, later class first,
     # stopping mid-round so the order shows; every class line stays.
-    at_floor_all = len(full) - 8 * 2 * (len("alpha bravo charlie delta echo foxtrot golf hotel")
-                                        - mi.CLASS_GIST_FLOOR)
-    budget = at_floor_all - 60
+    # The smallest budget that still shows all 16 (gists at the floor), found by probing,
+    # since a word-boundary cut lands a few chars under the floor.
+    at_floor = len(full)
+    while sum(_shown(mi.render(d, max_chars=at_floor - 5))) == 16:
+        at_floor -= 5
+    budget = at_floor - 60
     text = mi.render(d, max_chars=budget)
     assert len(_class_lines(text)) == 8, "a class line is never dropped"
     assert len(text) <= budget, (len(text), budget)
