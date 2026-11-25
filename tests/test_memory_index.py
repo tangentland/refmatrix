@@ -390,3 +390,25 @@ def test_an_unparseable_class_map_renders_todays_line_and_says_why_once(memdir, 
     err = [l for l in capsys.readouterr().err.splitlines() if l.strip()]
     assert len(err) == 1, err
     assert CLASS_MAP_REL in err[0] and reason in err[0], err
+
+
+def test_a_lesson_id_that_names_no_memory_is_said_once_on_stderr(memdir, capsys):
+    """A stale id still renders (the curator's line is not rewritten behind their back),
+    but it is never silent: one stderr line names every id with no memory file."""
+    class_fixture(memdir)
+    write_class_map(memdir, [*ROWS,
+                             {"class": "SA-6", "rank": 2, "lesson": "impression_bsd_gone_one",
+                              "citations": 0, "gist": "a lesson whose file was removed"},
+                             {"class": "SA-1", "rank": 3,
+                              "lesson": "impression_bsd_gone_two#imp-x", "citations": 0,
+                              "gist": "another"}])
+    out = mi.render(memdir)
+    assert "(gone_one)" in out, out
+    # gone_two is past SA-1's line budget (`(+N more)`): the check covers every lesson in
+    # the map, shown or not, because the curator is the one who must fix it.
+    assert "(gone_two#imp-x)" not in out and " more)" in out, out
+    err = [l for l in capsys.readouterr().err.splitlines() if l.strip()]
+    assert len(err) == 1, err
+    assert CLASS_MAP_REL in err[0] and "2 lesson id" in err[0], err
+    assert "impression_bsd_gone_one" in err[0] and "impression_bsd_gone_two" in err[0], err
+    assert "guard_cannot_fire" not in err[0] and "my_fix_needs_measuring" not in err[0], err
