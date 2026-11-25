@@ -22,6 +22,15 @@ Do all of this, in this order:
 1. **Commit** outstanding intentional work (multiple commits if it spans
    concerns). Tool noise (`.tldr/`, `__pycache__/`, `egg-info/`) stays
    unstaged. Never commit another agent's in-flight files.
+1a. **Plan index current** — if the project keeps a plan index (the one its CLAUDE.md names,
+   e.g. `workflow/plan-of-plans.md`), bring it up to date before anything points at it:
+   - every state change this session has its row or cell: a merge, release, deploy, dispatch,
+     ruling, answered or new question, bug row;
+   - every row marked running, in flight or dispatched is checked against the agents and
+     branches as they actually are (an agent that finished without reporting still finished);
+   - finished rows move where the index's own rules say.
+   Commit it with the work it records. The status file then points at the index instead of
+   restating it.
 2. **Enduring memory FIRST** — write/append any feedback rules, project-state facts, or gotchas
    to the memory dir + update its `MEMORY.md` index (per `~/.claude/MEMORY-RULES.md`). Before
    save-state, because save-state's memory bridge ingests the dir as it is at that moment.
