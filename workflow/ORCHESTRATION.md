@@ -35,8 +35,11 @@ rel: depends-on -> [[plan-of-plans#ledgers]]
 - **Models.** Plans and specs on Fable (`model: fable`); everything else on the agent default.
   {#roles-models}
 - **Briefs** name the clone, branch, base sha, what to read, the expected artifact, and the
-  hard rules above. Agents in flight at a save-state are listed in the handoff. Every ruling an
-  agent needs is sent to it, not only written to the POP. {#roles-briefs}
+  hard rules above, and the **orient-first** step: `scripts/rmx-master memory recall` on the task,
+  `rmx-master context` on each named file, a bug-registry search on the area, findings named in
+  the report (Q94 = a, L262; the role overlays carry it too). Agents in flight at a save-state are
+  listed in the handoff. Every ruling an agent needs is sent to it, not only written to the POP.
+  {#roles-briefs}
 
 ## 2. Planning path {#planning}
 

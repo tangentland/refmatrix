@@ -16,7 +16,9 @@ enabled: true
 This project uses **Graph Markdown (GMD)**. A doc is GMD when its frontmatter has `gmd: "0.1"`.
 `{#id}` = stable node id; `[[doc-id#id]]` = a graph edge (follow it, don't grep prose);
 `rel: <verb> -> [[target]]` at column 0 = a typed edge. Navigate via `rmx context <symbol>` /
-`rmx grep <pattern>` first (the discovery ladder — indexes before raw search).
+`rmx grep <pattern>` first (the discovery ladder — indexes before raw search). In a clone with no
+`.refmatrix/` store these fall back to grep: use the read-only refmatrix MCP tools (`rmx_context`,
+`rmx_memory_recall`) or the lookup wrapper your project overlay names, and orient first as it says.
 
 ---
 
