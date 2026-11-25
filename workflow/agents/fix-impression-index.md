@@ -24,8 +24,8 @@ itself (a ledger bullet's anchor, not the ledger) closes most of the rest. {#why
    write the memory dir; your tests use a fixture dir): one GMD file, e.g.
    `impressions/impression-classes.md`, one `## <class> {#<class-slug>}` section per class
    (SA-1 … SA-8 by their `workflow/SELF_AUDIT.md` titles, plus `other:*` classes), each a list
-   of up to five lessons: `- [[<impression-id>]] — <gist>` or `- [[<ledger-id>#<imp-anchor>]] —
-   <gist>`. Read `memory_index.collect`, the bridge (`ingest_gmd`) and `memory_layout` first and
+   of up to five lessons, each a list item holding a wikilink to the lesson (an impression id,
+   or a ledger id plus its `#imp-…` anchor) followed by ` — <gist>`. Read `memory_index.collect`, the bridge (`ingest_gmd`) and `memory_layout` first and
    choose the file's name, folder and frontmatter so that: it is not counted as an impression
    memory, the bridge ingests it cleanly (it should be recallable: frontmatter type `reference`
    is the likely fit), and `rmx memory organise` leaves it where it is. Say what you chose and why.
