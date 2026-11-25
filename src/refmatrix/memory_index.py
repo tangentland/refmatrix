@@ -115,7 +115,9 @@ CLASS_MAP_REL = "reference/reference_impression_classes.md"
 # shows the first lessons in rank order that fit it (lead amendments,
 # 2026-11-25): every gist is cut at a word boundary, down to
 # CLASS_GIST_FLOOR chars, before the lowest-ranked lesson is dropped.
-CLASS_LINE_CHARS = MAX_LINE_CHARS
+# 300 by the lead's ruling on the real-map table (2026-11-25): the SA-only map
+# shows 24 of 50 lessons at 3,019 B, where 200 showed 10.
+CLASS_LINE_CHARS = 300
 CLASS_GIST_FLOOR = 30
 # Ids are shown without this prefix (M9's measured shape); `_named_count`
 # resolves them back with it.

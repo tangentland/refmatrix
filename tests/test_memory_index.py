@@ -396,10 +396,14 @@ def test_a_lesson_id_that_names_no_memory_is_said_once_on_stderr(memdir, capsys)
     """A stale id still renders (the curator's line is not rewritten behind their back),
     but it is never silent: one stderr line names every id with no memory file."""
     class_fixture(memdir)
-    write_class_map(memdir, [*ROWS,
+    # gone_two is ranked after enough real lessons that no line cap shows it.
+    filler = [{"class": "SA-1", "rank": k, "lesson": "impression_bsd_my_fix_needs_measuring",
+               "citations": 0, "gist": "a real lesson with a gist long enough to fill"}
+              for k in range(3, 3 + mi.CLASS_LINE_CHARS // 40)]
+    write_class_map(memdir, [*ROWS, *filler,
                              {"class": "SA-6", "rank": 2, "lesson": "impression_bsd_gone_one",
                               "citations": 0, "gist": "a lesson whose file was removed"},
-                             {"class": "SA-1", "rank": 3,
+                             {"class": "SA-1", "rank": 999,
                               "lesson": "impression_bsd_gone_two#imp-x", "citations": 0,
                               "gist": "another"}])
     out = mi.render(memdir)

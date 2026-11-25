@@ -333,8 +333,9 @@ def _class_lines(text: str) -> list:
 def test_an_over_long_gist_is_cut_at_a_word_boundary_and_marked(tmp_path):
     """The planted gist cannot fit the line: it ends `…` right after a whole word of the
     source, and its id is whole. The short gist beside it fits and carries no marker."""
+    long_gist = " ".join([WORDS] * (mi.CLASS_LINE_CHARS // len(WORDS) + 2))   # > any cap
     rows = [{"class": "SA-1", "rank": 1, "lesson": "impression_bsd_long", "citations": 0,
-             "gist": WORDS},
+             "gist": long_gist},
             {"class": "SA-1", "rank": 2, "lesson": "impression_bsd_short", "citations": 0,
              "gist": "short one"}]
     line = _class_lines(mi.render(_class_dir(tmp_path, rows)))[0]
@@ -343,7 +344,8 @@ def test_an_over_long_gist_is_cut_at_a_word_boundary_and_marked(tmp_path):
     assert (id1, id2) == ("long", "short"), line
     assert g1.endswith("…") and not g1.endswith(" …"), g1
     kept = g1[:-1]
-    assert WORDS.startswith(kept) and WORDS[len(kept)] == " ", f"not a word boundary: {g1!r}"
+    assert long_gist.startswith(kept) and long_gist[len(kept)] == " ", \
+        f"not a word boundary: {g1!r}"
     assert g2 == "short one", "a gist that fits is rendered whole, with no marker"
 
 
