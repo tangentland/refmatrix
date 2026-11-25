@@ -40,6 +40,14 @@ itself (a ledger bullet's anchor, not the ledger) closes most of the rest. {#why
 3. The total stays inside `MAX_LINES` and `MAX_INDEX_CHARS`; measure the real dir's render
    before and after (read-only: render to stdout, never `write`).
 
+4. **Amendment (2026-11-25, the user: "can we just truncate the gists"):** a class line
+   renders each lesson as its gist cut at a word boundary with `…`, plus its id (in parentheses
+   or as the link target, whichever is smaller). Budget order: shorten every gist on the line
+   (floor about 30 characters) before dropping the lowest-ranked lesson; never drop the class
+   line. M9: full gists 2,585 B, gist plus id 4,274 B for the eight SA lines, so about 40-50
+   characters per gist fits under 4,000 B. The fixture follows
+   `workflow/measurements/impression-routes-2026-11-25/classes-lessons.jsonl`'s shape.
+
 {#change-list}
 
 ## How {#how}
