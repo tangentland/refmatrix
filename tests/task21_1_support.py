@@ -646,12 +646,15 @@ def b325_gmd(name: str) -> str:
 
 
 def build_b325_store(*, embed: bool) -> "tuple[Path, SandboxDaemon]":
-    """A sandbox store holding `B325_MEMORIES`, written as GMD files and brought in by the real
+    """A sandbox store holding `B325_MEMORIES`, written as GMD files in the project's memory dir
+    (`handoff.default_memory_dir`, under the sandbox HOME and OUTSIDE the project tree, as in
+    production: a grep floor over the tree never finds a memory file) and brought in by the real
     bridge (`rmx ingest-gmd --as-memory`), then served by a real sandbox daemon that has (when
-    `embed`) embedded the memories and has snapshotted the catalog. The caller stops the daemon
-    and removes `root.parent`."""
+    `embed`) embedded the memories and has snapshotted the catalog. Torn down by
+    `remove_b325_store`."""
     import rmx_sandbox
     from refmatrix import daemon as dm, verbs
+    from refmatrix.handoff import default_memory_dir
     from refmatrix.store import Store
 
     root = rmx_sandbox.new_store_root(Path(os.environ["RMX_SANDBOX_ROOT"]))
@@ -660,8 +663,9 @@ def build_b325_store(*, embed: bool) -> "tuple[Path, SandboxDaemon]":
         st.init()
     finally:
         st.close()
-    mem = root.parent / "b325-memory"
-    mem.mkdir()
+    mem = default_memory_dir(root.parent)
+    assert str(mem).startswith(os.environ["HOME"]), mem
+    mem.mkdir(parents=True)
     for name in B325_MEMORIES:
         (mem / f"{name}.md").write_text(b325_gmd(name), encoding="utf-8")
     r = run_rmx(["ingest-gmd", "--as-memory", str(mem)], root=root, timeout=600)
@@ -680,3 +684,14 @@ def build_b325_store(*, embed: bool) -> "tuple[Path, SandboxDaemon]":
         d.stop()
         raise
     return root, d
+
+
+def remove_b325_store(root: Path, d: SandboxDaemon) -> None:
+    """Stop `build_b325_store`'s daemon and remove its project tree and memory dir."""
+    import shutil
+
+    import rmx_sandbox
+    from refmatrix.handoff import default_memory_dir
+    d.stop()
+    shutil.rmtree(default_memory_dir(root.parent))
+    rmx_sandbox.remove_tree(root.parent)

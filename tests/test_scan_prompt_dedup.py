@@ -249,17 +249,20 @@ from tests import task21_1_support as h  # noqa: E402
 _B325 = h.B325_PROMPTS
 h.mark_token(*_B325.values())                      # live-log guard (bug-134)
 _ENTRY = re.compile(r"^  (?P<name>\S+)  \[(?P<kind>memory|concept)\]")
+# A bundle's anchor names an item too: PPR expansion can pick a superseded memory's `#root` node
+# as a symbol the prompt never named, and its bundle then shows the superseded memory as current.
+_ANCHOR = re.compile(r"^anchor: (?P<name>\S+)  \[(?P<kind>memory|concept)\]")
+# The symbol tier's header lists every symbol it builds a bundle for, delivered or cut.
+_SYMBOLS = re.compile(r"^# refmatrix context for prompt-mentioned symbols: (?P<names>.+)$")
 
 
 @pytest.fixture(scope="module")
 def b325_scan():
-    import rmx_sandbox
     root, d = h.build_b325_store(embed=False)
     try:
         yield root
     finally:
-        d.stop()
-        rmx_sandbox.remove_tree(root.parent)
+        h.remove_b325_store(root, d)
 
 
 @pytest.fixture
@@ -271,8 +274,8 @@ def _b325_live_logs_untouched():
 
 def _b325_scan(root, case: str):
     """The generated scan-prompt command (without its chained curator leg) on case `case`'s
-    prompt: (payload lines, entry memory names as rendered, the call's delivered events, the
-    call's query.log row)."""
+    prompt: (payload lines, entry and anchor names as rendered, the call's delivered events, the
+    call's query.log row, the symbols the tier headers name)."""
     cmd = h.generated_cmd(root, "UserPromptSubmit", "scan-prompt")
     cmd = cmd[:cmd.find(" ; rmx curator status")]
     before_ev = h.line_count(root / "recall-events.jsonl")
@@ -282,13 +285,16 @@ def _b325_scan(root, case: str):
         "hook_event_name": "UserPromptSubmit", "cwd": "", "transcript_path": ""})
     assert r.returncode == 0, r.stderr[-2000:]
     lines = r.stdout.decode("utf-8").splitlines()
-    names = [m.group("name").removesuffix("#root") for ln in lines if (m := _ENTRY.match(ln))]
+    names = [m.group("name").removesuffix("#root") for ln in lines
+             if (m := _ENTRY.match(ln) or _ANCHOR.match(ln))]
     assert names, f"{case}: scan-prompt delivered no entry: {lines[:40]}"
     evs = [e for e in h.events(root)[before_ev:]
            if e.get("channel") == "scan_prompt" and e.get("stage") == "delivered"]
     rows = [q for q in h.query_rows(root)[before_q:] if q.get("kind") == "scan"]
     assert len(rows) == 1, rows
-    return lines, names, evs, rows[0]
+    symbols = [n.strip().removesuffix("#root") for ln in lines if (m := _SYMBOLS.match(ln))
+               for n in m.group("names").split(",")]
+    return lines, names, evs, rows[0], symbols
 
 
 _B325_SCAN_CASES = [
@@ -304,10 +310,13 @@ def test_b325_scan_prompt_delivers_the_live_successor(b325_scan, _b325_live_logs
                                                       case, retrieved, head, gone):
     """bug-325 #fix 1, 2, 4 on scan-prompt: no entry names the superseded memory; its live head
     is ONE entry; a substituted entry's delivered event carries `superseded` = the memory the
-    bundle retrieved (`dup`: the head was there on its own, the superseded entry is dropped)."""
-    _lines, names, evs, _row = _b325_scan(b325_scan, case)
+    bundle retrieved (`dup`: the head was there on its own, the superseded entry is dropped).
+    No symbol header names it either: PPR expansion picks a superseded memory's `#root` node as
+    a symbol the prompt never named, and its bundle would show that memory as current."""
+    _lines, names, evs, _row, symbols = _b325_scan(b325_scan, case)
     for g in gone:
         assert g not in names, f"{case}: superseded {g} delivered: {names}"
+        assert g not in symbols, f"{case}: superseded {g} taken as a symbol: {symbols}"
     assert names.count(head) == 1, f"{case}: head {head} rendered {names.count(head)}x: {names}"
     sub = [e for e in evs if (e.get("name") or "").removesuffix("#root") == head]
     assert len(sub) == 1, f"{case}: delivered events for {head}: {sub}"
@@ -320,7 +329,7 @@ def test_b325_scan_prompt_delivers_the_live_successor(b325_scan, _b325_live_logs
 def test_b325_scan_prompt_names_an_amendment_on_one_line(b325_scan, _b325_live_logs_untouched):
     """bug-325 #fix 3 on scan-prompt: the amended memory's entry is followed by ONE line naming
     its amendment by id."""
-    lines, names, _evs, _row = _b325_scan(b325_scan, "amend")
+    lines, names, _evs, _row, _sym = _b325_scan(b325_scan, "amend")
     at = [i for i, ln in enumerate(lines)
           if (m := _ENTRY.match(ln)) and m.group("name").removesuffix("#root") == "b325_amend_base"]
     assert at, f"amended memory not delivered: {names}"
@@ -332,6 +341,6 @@ def test_b325_scan_prompt_cycle_is_counted_once_and_delivers_the_originals(
         b325_scan, _b325_live_logs_untouched):
     """bug-325 #fix 1 on scan-prompt: A supersedes B supersedes A. Both originals are delivered,
     and the call's query.log row counts ONE cycle (the hook's stderr goes to /dev/null)."""
-    _lines, names, _evs, row = _b325_scan(b325_scan, "cycle")
+    _lines, names, _evs, row, _sym = _b325_scan(b325_scan, "cycle")
     assert {"b325_cycle_a", "b325_cycle_b"} <= set(names), names
     assert row.get("supersede_cycles") == 1, row

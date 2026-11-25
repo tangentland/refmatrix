@@ -111,13 +111,11 @@ h.mark_token(*_B325.values())                      # live-log guard (bug-134)
 
 @pytest.fixture(scope="module")
 def b325():
-    import rmx_sandbox
     root, d = h.build_b325_store(embed=True)
     try:
         yield root
     finally:
-        d.stop()
-        rmx_sandbox.remove_tree(root.parent)
+        h.remove_b325_store(root, d)
 
 
 @pytest.fixture
