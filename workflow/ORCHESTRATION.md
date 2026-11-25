@@ -138,7 +138,7 @@ Copy a ch-bsd report to `workflow/bullshit/<UTC-stamp>-<subject>-r<n>-<sha>.md`,
 `workflow/bullshit/OPEN.md` in the same commit: add a row for every new BULLSHIT, GATE and
 handed-off SKETCHY; move a row to `CLOSED.md` only with its evidence (a fix sha reachable from
 `master`, or an L-row) and its F5 outcome (upheld / overruled) (L216). Every BULLSHIT-level row
-carries the `question` column: the self-audit question ch-bsd named (`SA-1`..`SA-8`, `none:
+carries the `question` column: the self-audit question ch-bsd named (`SA-1`..`SA-10`, `none:
 <proposal>`, or `unnamed`), copied by the lead; every BULLSHIT-level and GATE row carries `prior`,
 `reach` and `class` from the finding's **Prior knowledge:** line (Q92 = a, L259;
 [[bsd-open-findings#question-column]]); `python3 scripts/bsd-tally.py` fails on an empty cell. `IMPRESSIONS.md` is capped at 50 lines (`wc -l`); its pointer register is
