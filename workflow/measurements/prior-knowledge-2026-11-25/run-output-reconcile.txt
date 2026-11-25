@@ -1,0 +1,44 @@
+== primary
+class, all rows: n 51, agree 37 (0.725), kappa 0.620 [0.445, 0.775]
+confusion (rows = A, cols = B): retrieval-miss | salience-miss | check-gap | novel
+  retrieval-miss   13   1   2   1   (A total 17)
+  salience-miss     0   7   0   3   (A total 10)
+  check-gap         4   0  13   1   (A total 18)
+  novel             1   1   0   4   (A total 6)
+  B totals         18   9  15   9
+
+== sensitivity
+before-commit GATE rows: A 8, B 0, both 0, union 8
+1 before-commit rows removed (union): n 43, agree 29 (0.674), kappa 0.547 [0.346, 0.724]
+before-commit check-gap rows at any confidence: A 10, B 11, both 10, union 11
+1'' before-commit check-gap rows removed (any confidence, union): n 40, agree 27 (0.675), kappa 0.542 [0.332, 0.728]
+2a index-line injection not counted (rows moved: A 5, B 6): n 51, agree 37 (0.725), kappa 0.594 [0.405, 0.751]
+2b + CLAUDE.md attachment not counted (rows moved: A 17, B 19): n 51, agree 38 (0.745), kappa 0.474 [0.262, 0.666]
+3 A's alt not used (rows moved: A 4, B 0): n 51, agree 41 (0.804), kappa 0.727 [0.571, 0.864]
+4 brief-literal (2b + 3, 1's rows removed): n 43, agree 34 (0.791), kappa 0.570 [0.345, 0.775]
+
+== prior agreement
+all rows: n 51, exact 28 (0.549) [0.414, 0.677], same artifact 36 (0.706) [0.570, 0.813]
+neither none: n 40, exact 24 (0.600) [0.446, 0.737], same artifact 32 (0.800) [0.652, 0.895]
+both none 4; one none 7
+same artifact among class-agreed rows: 32/37
+
+== class shares over agreed rows
+as labelled: agreed 37 of 51: retrieval-miss 13 = 0.351 [0.218, 0.512]; salience-miss 7 = 0.189 [0.095, 0.342]; check-gap 13 = 0.351 [0.218, 0.512]; novel 4 = 0.108 [0.043, 0.247]
+brief-literal (4): agreed 34 of 43: retrieval-miss 27 = 0.794 [0.632, 0.897]; salience-miss 3 = 0.088 [0.030, 0.230]; check-gap 0 = 0.000 [0.000, 0.102]; novel 4 = 0.118 [0.047, 0.266]
+
+== disagreements (id | A class / reach / prior | B class / reach / prior | tags)
+  315-r1-S1 | salience-miss / brief / task-31.5-scan-prompt-block-measure#r0-6-list | novel / n/a / none | 
+  315-r1-S2 | retrieval-miss / not-reached / bsd-pattern-sibling-render-path#rule | novel / n/a / none | 
+  315-r1-S3 | retrieval-miss / not-reached / impression_bsd_arbiter_cannot_see_mechanism#root | salience-miss / read / feedback_clean_corpus_hides_a_dead_gate#rule | 
+  31a-spec-r1-B3 | retrieval-miss / not-reached / impression_bsd_registry_row_deferral#rule | check-gap / read / impression_bsd_registry_row_deferral#apply | 
+  b300-r1-b-1 | novel / n/a / none | salience-miss / injected / feedback_check_the_sibling_condition#rule | B:injected-memory
+  b318-r1-B2 | novel / n/a / none | retrieval-miss / unknown-transcript / impression_bsd_ledger_2026_11_11_13#imp-fail-closed-covers-every-call | 
+  c2-r1-g-1 | retrieval-miss / not-reached / bsd-impressions#imp-unpinned-defensive-guard | check-gap / injected / claude#before-commit | B:injected-claude-md
+  cah-cl-s-3 | check-gap / definition / impression_bsd_verb_bound_twin_bypass#root | retrieval-miss / not-reached / impression_bsd_verb_bound_twin_bypass#how | A:alt
+  cah-r1-b-3 | salience-miss / brief / task-compaction-as-handoff#r3b | novel / n/a / none | 
+  i1b1-r1-b-1 | check-gap / definition / impression_bsd_json_format_drops_the_payload#root | retrieval-miss / not-reached / impression_bsd_faked_wire_field#lead | A:alt
+  s1-r1-b-2 | check-gap / brief / impression_bsd_registry_row_deferral#rule | retrieval-miss / not-reached / impression_bsd_registry_row_deferral#apply | A:alt
+  scanorder-r1-S3 | check-gap / not-reached / impression_bsd_renderer_destroys_payload#rule | novel / n/a / none | 
+  t04-r1-B1 | check-gap / brief / impression_bsd_registry_row_deferral#rule | retrieval-miss / not-reached / impression_bsd_registry_row_deferral#apply | A:alt
+  t05-cl-b-1-r2 | salience-miss / read / task-26.6-compile-subject-hygiene#rm-one-corpus | novel / n/a / none | 
