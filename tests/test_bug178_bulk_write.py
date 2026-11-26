@@ -1,6 +1,6 @@
 """bug-178: no `executemany` reaches DuckDB — one bulk-write helper (TDD RED, 2026-11-09).
 
-Spec: workflow/plans/task-bug178-bulk-write-helper.md (AC-1, AC-2, AC-4, AC-5; AC-3 is the
+Spec: workflow/finished/plans/task-bug178-bulk-write-helper.md (AC-1, AC-2, AC-4, AC-5; AC-3 is the
 timing harness workflow/measurements/bug178-store-scores.py, not a test here).
 
 WHY: DuckDB runs `executemany` one statement per row under the store's single writer lock. On

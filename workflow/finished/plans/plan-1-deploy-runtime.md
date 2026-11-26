@@ -14,7 +14,7 @@ metadata:
 
 **Date:** 2026-09-14
 **Status:** Accepted
-**Location:** `workflow/plans/plan-1-deploy-runtime.md` — permanent home; stage is `metadata.status`.
+**Location:** `workflow/finished/plans/plan-1-deploy-runtime.md` — permanent home; stage is `metadata.status`.
 
 rel: evidence-for -> [[bsd-0661-e2e-memory-bridge]]
 rel: depends-on -> [[constitution]]

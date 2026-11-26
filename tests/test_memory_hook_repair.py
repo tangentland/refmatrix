@@ -3,7 +3,7 @@
 bug-193 (precedence fixed in 25af9ca) saved the renderer's `prefix…` cut back into
 `.memory_hooks.json` as if it were the curated hook. The fixed precedence stops new damage
 but never heals old values: the live refmatrix sidecar held 66 values ending in `…` on
-2026-11-10. Spec: `workflow/plans/task-bug195-cut-hook-repair.md` (R1-R5, AC-1..AC-6).
+2026-11-10. Spec: `workflow/finished/plans/task-bug195-cut-hook-repair.md` (R1-R5, AC-1..AC-6).
 
 Every test drives the REAL entry point, `python -m refmatrix.memory_index
 --repair-cut-hooks <memdir> [--apply] [--restore k=text]`, in a child process, on a tmp

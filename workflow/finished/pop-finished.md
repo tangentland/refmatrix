@@ -22,6 +22,7 @@ The user, 2026-11-15: "append finished items to a pop-finished.md doc before del
 | rulings, decisions | [[finished-rulings]] (`rulings.md`) | an `L<n>` or `plan-N D<n>` applied |
 | work | [[finished-work]] (`work.md`) | a plan, task, queue row, bug fix or pending-status row finished |
 | POP rewrites | [[finished-pop-rewrites]] (`pop-rewrites.md`) | POP wording or a section replaced |
+| plans and task specs | `plans/` | a finished plan file with its `-tasks/` folder, or a finished standalone task spec, moved whole by `git mv` |
 
 {#kinds}
 
@@ -69,3 +70,27 @@ The user, 2026-11-15: "append finished items to a pop-finished.md doc before del
 - [[finished-work#queue-finished-2026-11-25]] — Queue rows finished on 2026-11-25, as they stood
 
 {#entries-list}
+
+## Finished plans and task specs {#plans}
+
+Moved from `workflow/plans/` on 2026-11-26 (the user: "do the plan-task org too"). A plan moves with its `-tasks/` folder once the POP lists it as finished; a live plan keeps its finished tasks beside the live ones. Links are by id, so they still resolve; every path mention was repointed. {#plans-rule}
+
+- [[plan-1-deploy-runtime]] — Deploy runtime: `rmx`, daemons, and hub execute the deploy tree, and say so (3 task specs)
+- [[plan-11-helix-phase2-versioned-graph]] — Helix phase 2, Option B — a versioned edge store so the graph has a past tense
+- [[plan-12-open-bug-remediation]] — The six open bugs: make the cost knowable, the decay detectable, the bytes trustworthy (6 task specs)
+- [[plan-14-grep-learning-measurement]] — Does funnelling grep through rmx actually teach the graph anything? Instrument it, give it an off switch, and replay the corpus against both arms (4 task specs)
+- [[plan-3-verbs-parity]] — Every MCP tool is a verb; CLI and MCP are adapters; parity is a test (7 task specs)
+- [[plan-4-daemon-resilience]] — A read never kills the daemon; index corruption is repaired in-band; supervisors never SIGKILL a working daemon (6 task specs)
+- [[plan-5-memory-bridge-complete]] — The memory bridge ingests every file, counts what it skips, survives overlap, and is tested for real (3 task specs)
+- [[plan-6-deferrals-docs-benchmark]] — No stale deferrals, generated CLI docs, a committed benchmark artifact, registered mocks (5 task specs)
+- [[plan-9-context-cost-telemetry]] — Context cost is measured: injected bytes per surface, and who asked (3 task specs)
+- [[task-bug178-bulk-write-helper]] — Task bug-178: one bulk-write helper; no executemany reaches DuckDB
+- [[task-bug179-lint-ingest-anchor-parity]] — Task bug-179: lint and ingester agree on block anchors
+- [[task-bug195-cut-hook-repair]] — Task bug-195: a one-shot, backed-up repair of hook values cut by bug-193
+- [[task-bug216-rule-docs-in-graph]] — Task bug-216: GMD rel: edges bind to the doc they cite — bare doc-id targets resolve doc-first, the rule docs reach the graph, and the gate checks both
+- [[task-bug300-memory-body-bm25]] — Task bug-300: a memory's body is searchable by BM25, so `memory recall --fuse` fuses something
+- [[task-compaction-as-handoff]] — Compaction and /clear as a handoff: PreCompact saves state and shrinks the summary to one line; SessionStart(compact|clear) points at the full recall-state file
+- [[task-hook-writes-queue]] — Hook writes enqueue and return: 23.1 R11 pulled forward on an interim spool (bug-309, bug-177)
+- [[task-s1-drop-sqlite-backend]] — Task S1: drop the SQLite catalog backend
+
+{#plans-list}

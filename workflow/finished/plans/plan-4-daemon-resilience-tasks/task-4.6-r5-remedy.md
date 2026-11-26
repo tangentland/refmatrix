@@ -474,7 +474,7 @@ These tests move onto `deployed_rmx`. All are GREEN at HEAD after migration unle
   - `version --json` keys (S2).
 - `tests/test_task4_6_r5_remedy.py` (new), `tests/conftest.py` (`deployed_rmx`),
   `tests/fake_rmx.py` (identity `import_path`), and the migrated files above.
-- `workflow/test_mock_registry.md`, `workflow/plans/plan-4-daemon-resilience.md`.
+- `workflow/test_mock_registry.md`, `workflow/finished/plans/plan-4-daemon-resilience.md`.
 
 ## Test Strategy {#tests}
 

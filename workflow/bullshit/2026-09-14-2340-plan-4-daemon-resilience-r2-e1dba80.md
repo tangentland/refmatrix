@@ -111,7 +111,7 @@ rel: contradicts -> [[project-profile#constraints]]
 
 ### MEH: task 4.1's spec and title are now false by Q7 {#m-8}
 
-**File:** `workflow/plans/plan-4-daemon-resilience-tasks/task-4.1-plan-4-daemon-resilience.md:4,12,16`, `tests/test_daemon_learn_guard.py:47-51`
+**File:** `workflow/finished/plans/plan-4-daemon-resilience-tasks/task-4.1-plan-4-daemon-resilience.md:4,12,16`, `tests/test_daemon_learn_guard.py:47-51`
 **What:** "learn_from_grep never fast-exits … the daemon keeps serving" — the daemon now exits 2 s after a degraded read (Q7, my #m-10). The decision is recorded in the plan; the task spec was not amended and the test's assertion text was rewritten instead ("the READ itself must never…"). Amend the spec (requirement: answers the read, exits within `RMX_DEGRADE_EXIT_S`, marker present) so the spec and the test say the same thing.
 
 ## Verdict {#verdict}

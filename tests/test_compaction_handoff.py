@@ -1,6 +1,6 @@
 """task-compaction-as-handoff (L195, queue row C1): compaction and /clear as a handoff.
 
-Spec: `workflow/plans/task-compaction-as-handoff.md` (R1-R5, R3b, AC-1/2/4/5). RED, written
+Spec: `workflow/finished/plans/task-compaction-as-handoff.md` (R1-R5, R3b, AC-1/2/4/5). RED, written
 before `src/`; every test fails at base `e4913e51` for the reason named in its docstring.
 
 HOW THE HOOKS ARE DRIVEN (rule 3, through the entry point). Each test fires an EVENT the way

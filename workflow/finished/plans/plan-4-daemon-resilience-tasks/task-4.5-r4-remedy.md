@@ -164,7 +164,7 @@ rel: depends-on -> [[task-4.4-plan-4-daemon-resilience]]
   (R3).
 - `src/refmatrix/session_launchctl.py` — `ExitTimeOut` (R4).
 - `src/refmatrix/hub.py` — `{root}` in the `_await_shutdown` line (R5b).
-- `docs/architecture/todo.md`, `workflow/plans/plan-4-daemon-resilience.md` (R6).
+- `docs/architecture/todo.md`, `workflow/finished/plans/plan-4-daemon-resilience.md` (R6).
 - `tests/test_task4_5_r4_remedy.py` (new, RED), `workflow/test_mock_registry.md`.
 
 ## Test Strategy {#tests}

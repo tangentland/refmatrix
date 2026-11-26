@@ -106,8 +106,8 @@ rel: contradicts -> [[claude#no-mocks]]
 
 ### SKETCHY: new deferral — "kept as an alias for one release" / Q2 "delete in 0.68" — the deploy is 0.69.1 and nothing schedules the deletion {#s-6}
 
-**File:** `src/refmatrix/cli.py:10477`, `workflow/plans/plan-5-memory-bridge-complete.md` Q2
-**What:** The alias is deferred to a release that already shipped before the alias was written (pyproject `0.69.1`). No task spec under `workflow/plans/plan-5-memory-bridge-complete-tasks/` covers removal; `workflow/deferral_registry.md` has no row.
+**File:** `src/refmatrix/cli.py:10477`, `workflow/finished/plans/plan-5-memory-bridge-complete.md` Q2
+**What:** The alias is deferred to a release that already shipped before the alias was written (pyproject `0.69.1`). No task spec under `workflow/finished/plans/plan-5-memory-bridge-complete-tasks/` covers removal; `workflow/deferral_registry.md` has no row.
 **Why it's sketchy:** Rule 9 — a new deferral in the diff (SKETCHY on first occurrence) whose target is not concrete (rule 9a: "one release" names no plan/task; "0.68" is in the past).
 **Fix:** Either delete the alias now (the walker is already gone; the alias is 30 lines) or file a deferral-registry row naming the release/task that removes it, and fix Q2's number.
 **Pattern match:** YES — `imp-registry-row-deferral`.

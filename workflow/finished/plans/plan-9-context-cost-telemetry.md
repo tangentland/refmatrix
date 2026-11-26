@@ -13,7 +13,7 @@ metadata:
 
 **Date:** 2026-09-15
 **Status:** Approved
-**Location:** `workflow/plans/plan-9-context-cost-telemetry.md` — permanent home; stage is `metadata.status`.
+**Location:** `workflow/finished/plans/plan-9-context-cost-telemetry.md` — permanent home; stage is `metadata.status`.
 
 rel: depends-on -> [[constitution]]
 rel: implements -> [[tdd-governance]]

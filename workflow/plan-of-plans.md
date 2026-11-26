@@ -196,7 +196,7 @@ at `1cf3b9f`; 0.83.0 and 0.84.0 shipped after. {#queue-stale-lead}
 ## Plans {#plans}
 
 Live plans only: in progress, approved and waiting, dormant, or post-mod. Finished plans (1, 3,
-4, 5, 9, 11, 12, 14) are in [[pop-finished]]. The **status** column is the value the plan file's
+4, 5, 6, 9, 11, 12, 14) and their task specs are in `workflow/finished/plans/` ([[pop-finished#plans]]). The **status** column is the value the plan file's
 `metadata.status` carries. **Where** says which queue step holds the remaining work, or that it
 is post-mod. {#plans-lead}
 

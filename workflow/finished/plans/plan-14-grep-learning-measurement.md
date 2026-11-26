@@ -14,7 +14,7 @@ metadata:
 
 **Date:** 2026-10-05
 **Status:** COMPLETED (plan review C10, user 2026-10-07): all four tasks are done, and the open re-measure lives in plan-16 task 16.4. All four tasks complete. The threshold in [[#negative-criterion]] is NOT met — the loop pays for itself: index share 18.5% (ingest only) -> 31.7% (with the read-path teach), precision median 1.000 (**superseded**: bug-074 changed what counts as an index answer; the re-measure is plan-16 task 16.4, ch-bsd r3 #s-5). bug-067 was found BY the instrument and fixed before the measurement was taken; bug-070 records the precision cost of that fix. Report: [[refmatrix/grep-learning-replay]].
-**Location:** `workflow/plans/plan-14-grep-learning-measurement.md` — permanent home; stage is
+**Location:** `workflow/finished/plans/plan-14-grep-learning-measurement.md` — permanent home; stage is
 `metadata.status`.
 
 rel: depends-on -> [[constitution]]

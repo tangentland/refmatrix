@@ -428,7 +428,7 @@ def test_ac2_prestage_through_the_daemon_walks_the_same_set(ac2_daemon):
 def test_ac2_doc_ingest_keeps_its_own_walk(capfd):
     """Without `as_memory` the directory walk is the DOC walk, and the doc walk follows
     `ingest.should_ignore` (bug-216 R2, 2026-11-13; spec
-    workflow/plans/task-bug216-rule-docs-in-graph.md #r2, which supersedes this test's original
+    workflow/finished/plans/task-bug216-rule-docs-in-graph.md #r2, which supersedes this test's original
     26.1 assertion that doc ingest reads dot-dirs). So the two dot-dir files are excluded by the
     hidden-dir rule -- and counted and named, never dropped silently (CLAUDE.md
     #no-silent-failures): into `ignored=` when the caller passes it, else on stderr.
