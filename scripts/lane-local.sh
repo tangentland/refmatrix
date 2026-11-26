@@ -5,8 +5,8 @@
 # rmxtest users to 6"). Slots are split into two groups (the user,
 # 2026-11-26: "break the queue into two isolated groups"): a repo's group is its line in
 # scripts/lane-groups.conf (or LANE_GROUP=A|B): A = rmxtest1-3, B = rmxtest4-6. An unlisted repo is
-# refused. A full suite never runs here (the user, 2026-11-26: "keep the full suite runs in a direct
-# subagent not using the queue. one run one at a time"): see ORCHESTRATION #full-suite.
+# refused. A full suite runs only on slot 7 (LANE_GROUP=FULL, user rmxtest7), from one direct
+# subagent, one run at a time (the user, 2026-11-26; ORCHESTRATION #full-suite); A and B never use it.
 #
 #   scripts/lane-local.sh <repo-dir> <ref> <log-name> <pytest args / test files...>
 #
@@ -35,6 +35,7 @@ CONF="$(cd "$(dirname "$0")" && pwd)/lane-groups.conf"
 GROUP=${LANE_GROUP:-$(awk -v r="$REPO" '$1 !~ /^#/ && $2 == r {print $1; exit}' "$CONF" 2>/dev/null)}
 case "$GROUP" in
   A) SLOTS="1 2 3";; B) SLOTS="4 5 6";;
+  FULL) SLOTS="7";;   # the full-suite slot (L286): one direct subagent, one run at a time
   *) echo "local-lane: no lane group for $REPO — add it to $CONF (A or B), or set LANE_GROUP — DID NOT RUN" >&2; exit 2;;
 esac
 MAX=${LANE_MAX_PER_REPO:-3}

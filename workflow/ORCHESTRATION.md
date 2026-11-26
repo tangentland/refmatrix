@@ -134,10 +134,12 @@ failing; never red; the lane). {#task-tests}
   clone, and the fourth is refused. Agents follow [[agent-operating-rules]]. {#one-suite}
 - **The full suite runs in one direct subagent, one run at a time** (the user, 2026-11-26: "you
   can keep the full suite runs in a direct subagent not using the queue. one run one at a time").
-  The release gate's full suite never goes through the lane slots. It runs on merged `master` in
-  the dev tree, under the single `lockf /private/tmp/claude-501/rmx-test-lane.lock` lane, from one
-  subagent dispatched for that run alone, with its log tee'd to `workflow/review-output/`. A
-  second full suite waits for the first. The same lane keeps the dev-tree-only tests. Batch fixes
+  The release gate's full suite never uses group A's or group B's slots. It runs on merged
+  `master` on its own isolated slot, `LANE_GROUP=FULL scripts/lane-local.sh <dev tree> <sha>
+  <log> tests/` (user `rmxtest7`, set up by `scripts/lane-slot-add.sh 7`). It is driven by one
+  subagent dispatched for that run alone, which polls the log with a deadline. The slot's lock
+  makes a second full suite wait for the first. The single `lockf
+  /private/tmp/claude-501/rmx-test-lane.lock` lane is left for dev-tree-only tests. Batch fixes
   waiting on a gate into one release. {#full-suite}
 - **Commits:** own paths by pathspec; batch doc edits (each commit re-ingests the large GMD files
   and holds the store writer, bug-177); never commit to `release`. {#commits}
