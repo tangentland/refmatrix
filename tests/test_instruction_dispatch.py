@@ -750,11 +750,16 @@ def _post_twice_unit(proj: Path) -> Path:
     return p
 
 
-def test_post_delivery_is_once():
+@pytest.mark.parametrize("once", ["writable", "once-dir-read-only"])
+def test_post_delivery_is_once(once):
     """D4 / D7 (bsd-i1b3 r1 G5, mutant X9). A unit whose PostToolUse bind and whose PreToolUse
-    `post` fallback both land on one PostToolUse call is delivered ONCE: its text appears once
-    in `additionalContext` and one `injected` ledger row is written.
-    HEAD (`7b6c8bef`): passes; kills X9 (the dedupe of the fallback items removed)."""
+    `post` fallback both land on one PostToolUse call is ONE delivery. `writable`: its text
+    appears once in `additionalContext` and the call writes exactly one ledger row for it,
+    `injected`; a second decision of the same unit is not logged as `suppressed_once` (which is
+    how the once entry hid the duplicate from the first version of this test). `once-dir-read-
+    only`: the once entry cannot be written, so nothing else hides a duplicate, and the text
+    still appears once.
+    `7b6c8bef`: passes; kills X9 (the dedupe of the fallback items removed)."""
     root, proj = iu.sandbox()
     _post_twice_unit(proj)
     r = iu.apply(root)
@@ -764,11 +769,22 @@ def test_post_delivery_is_once():
     edit = iu.tool_env(proj, S, "PreToolUse", "Edit",
                        {"file_path": str(proj / "twicedir" / "a.txt"), "old_string": "a",
                         "new_string": "b"})
-    out = iu.hso(iu.fire_dispatch(root, hooks, iu.as_post(edit), timeout=60))
-    assert out is not None and out.get("hookEventName") == "PostToolUse", out
+    locked = iu.emitted_dir(root, S) / "instructions"
+    if once == "once-dir-read-only":
+        iu.unwritable(locked)
+    try:
+        res = iu.fire_dispatch(root, hooks, iu.as_post(edit), timeout=60)
+    finally:
+        if once == "once-dir-read-only":
+            iu.restore(locked)
+    out = iu.hso(res)
+    assert out is not None and out.get("hookEventName") == "PostToolUse", (
+        out, res.stderr.decode()[-600:])
     ctx = str(out.get("additionalContext"))
     assert ctx.count("POST-TWICE-TEXT") == 1, (
         f"G5: the unit was delivered {ctx.count('POST-TWICE-TEXT')} times in one call: {ctx!r}")
-    injected = [x for x in _ledger(root)[before:]
-                if x.get("unit") == "post-twice" and x.get("outcome") == "injected"]
-    assert len(injected) == 1, injected
+    mine = [x.get("outcome") for x in _ledger(root)[before:] if x.get("unit") == "post-twice"]
+    if once == "writable":
+        assert mine == ["injected"], f"G5: one delivery, one row; rows {mine}"
+    else:
+        assert mine.count("injected") == 1, mine
