@@ -1085,6 +1085,16 @@ def init(path: Path | None, hooks: bool, memory_hooks: bool, agents: bool,
             )
         elif agents:
             plan = install_composition(project_root, roster=roster, apply=True, force=force)
+        if agents and roster is None and compose.load(project_root) is None:
+            # An UNCOMPOSED project (a flags file, no roster: every fleet repo until its H1.f
+            # window) keeps what `rmx init` always gave it: the packaged agents and commands,
+            # missing files written, a differing copy kept unless --force. Without this the
+            # first c1 build copied nothing there (the lead's review, 2026-11-26).
+            from refmatrix.init_agents import install_agents, install_commands
+            plan.append("rmx init: this project is not composed, so the packaged agents and "
+                        "commands are installed as before (missing files; --force overwrites)")
+            plan += install_agents(project_root=project_root, force=force)
+            plan += install_commands(project_root=project_root, force=force)
     except (instructions.CompileRefused, compose.ComposeRefused,
             stacks.DetectionError) as exc:
         # task-I1.b1 #d3: a refused instruction unit stops the hook install, loudly; so does a

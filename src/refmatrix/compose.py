@@ -716,7 +716,8 @@ def write_files(project_root: Path, files: "dict[str, bytes]", kinds: "dict[str,
 def install_cores(project_root: Path, kind: str, *, force: bool) -> "list[str]":
     """`init_agents.install_agents` / `install_commands` (L281 T13): every packaged core of
     `kind` (`agents`, or the project-level `commands`) written through `write_files`. A core
-    is rendered with no `skills:` line: these callers compose nothing else."""
+    is rendered with no `skills:` line: these callers compose nothing else. `rmx init` calls
+    them in an uncomposed project only (a composed one gets the full render)."""
     from refmatrix import init_agents
     files, kinds = {}, {}
     for name, text in init_agents.packaged_md(kind).items():
@@ -724,7 +725,11 @@ def install_cores(project_root: Path, kind: str, *, force: bool) -> "list[str]":
             continue
         rel = f".claude/{kind}/{name}"
         files[rel] = text.encode("utf-8")
-        kinds[rel] = "agent" if kind == "agents" else "command"
+        # `packaged`: a missing core is written, an existing one that differs is kept unless
+        # `force` (the old copy loop's contract). An uncomposed project's installed agent may
+        # carry a hand-written `skills:` line (I1.d #preloads) that an `agent`-kind rewrite
+        # would drop.
+        kinds[rel] = "packaged"
     if not files:
         return [f"[yellow]no packaged {kind} found[/]"]
     return write_files(Path(project_root), files, kinds, apply=True, force=force)
