@@ -746,3 +746,125 @@ def hook_env(root: Path, **over) -> dict:
     base = {"HOME": os.environ["HOME"], "REFMATRIX_ROOT": str(root)}
     base.update(over)
     return h.clean_env(**base)
+
+
+# ---- task-I1.d: the first skills, their gates and preloads ----------------------------------
+#
+# task-I1.d (plan-32; ADR-0007 #contract #t3-fallbacks #practice-slots #pointers). Seven skills,
+# each in its layer: T the template (`templates/skills/`), P `practice/tdd`
+# (`templates/practices/tdd/skills/`), L this checkout's own (`.claude/skills/`, never shipped).
+# A gate is a trigger unit in the SAME layer's `triggers/` whose `from:` names
+# `<skill>#<anchor>`; a preload is a `SubagentStart` bind `who: agent:<type>` on the skill unit,
+# mirrored by the agent file's `skills:` line (#skill-units, #preloads).
+
+CHECKOUT_CLAUDE = REPO / ".claude"
+PRACTICE_TDD = TEMPLATES / "practices" / "tdd"
+# Where each layer keeps its skills and its triggers (task-I1.d #skills-lead).
+LAYER_SKILLS = {"T": TEMPLATES / "skills", "P": PRACTICE_TDD / "skills",
+                "L": CHECKOUT_CLAUDE / "skills"}
+LAYER_TRIGGERS = {"T": TEMPLATES / "triggers", "P": PRACTICE_TDD / "triggers",
+                  "L": CHECKOUT_CLAUDE / "triggers"}
+
+
+def checkout_local_unit_files() -> "list[Path]":
+    """Every unit file of THIS checkout's local layer (`.claude/{triggers,checks,rules,skills}`),
+    as the compiler's loader sees it: installed copies of packaged files are not local units
+    (the compile reads the package), and native rules and skills (no `unit:` map, such as
+    `.claude/rules/bug-registry.md`, whose `globs: **/*` is not even YAML) are skipped. A local
+    file the loader refuses is returned too, so its fixtures case fails naming it."""
+    from refmatrix import instructions
+    layers = instructions.load_layers(REPO)
+    return [REPO / lf.where for lf in layers.local
+            if lf.unit is not None or getattr(lf, "error", None)]
+
+
+def install_checkout_local(proj: Path) -> "dict[str, Path]":
+    """Copy every unit of this checkout's local layer into `proj/.claude/` at the same path;
+    {unit id: installed path}. (A gate's `from:` skill comes with it: it is a local unit too,
+    or a packaged one the compile reads from the package.)"""
+    out = {}
+    for src in checkout_local_unit_files():
+        dst = Path(proj) / src.relative_to(REPO)
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(src, dst)
+        out[frontmatter(src)[0]["id"]] = dst
+    return out
+
+
+def units_from(proj: Path, frm: str) -> "list[dict]":
+    """The compiled entries of `proj` whose `from:` is exactly `frm` (`<skill>#<anchor>`)."""
+    return [e for e in compiled_units(proj).values() if e.get("from") == frm]
+
+
+def fire_every_entry(root: Path, hooks: dict, env_in: dict, *, timeout: float = 60,
+                     env: "dict | None" = None) -> "list[subprocess.CompletedProcess]":
+    """Every dispatcher command the envelope's event renders for the call, fired. An event the
+    render leaves out (no unit delivers on it: D1, lead ruling 2026-11-26) contributes nothing,
+    so a project whose units do not exist yet answers with an empty list: "not gated"."""
+    return [run_entry(hk["command"], root, env_in, env=env, timeout=timeout)
+            for _e, hk in dispatch_hooks_of(hooks, env_in["hook_event_name"], env_in)]
+
+
+def delivered(results: "list[subprocess.CompletedProcess]", what: str = "") -> "dict | None":
+    """The ONE `hookSpecificOutput` the fired entries printed (each must exit 0); None when
+    every entry printed nothing. Two entries printing for one call is a failure."""
+    outs = []
+    for r in results:
+        assert r.returncode == 0, (what, r.returncode, r.stderr.decode()[-800:])
+        o = hso(r)
+        if o is not None:
+            outs.append((o, r))
+    assert len(outs) <= 1, f"{what}: {len(outs)} dispatcher entries printed for one call: {outs}"
+    return outs[0][0] if outs else None
+
+
+def stdout_bytes(results: "list[subprocess.CompletedProcess]") -> int:
+    return sum(len(r.stdout.strip()) for r in results)
+
+
+def agent_env(proj: Path, session: str, subagent_type: str, *, form: str = "fg",
+              **kw) -> dict:
+    """A PreToolUse on the Agent tool, as Claude Code 2.1.331 sends it (P9: `tool_input` holds
+    `description`, `prompt`, `subagent_type`; the background form adds `run_in_background:
+    true`; the fork form is `subagent_type: fork` with no `run_in_background`)."""
+    ti = {"description": "RED wave probe", "prompt": "Implement the task spec; report as text.",
+          "subagent_type": subagent_type}
+    if form == "fg":
+        ti["run_in_background"] = False
+    elif form == "bg":
+        ti["run_in_background"] = True
+    elif form == "fork":
+        ti["subagent_type"] = "fork"
+    else:
+        raise AssertionError(form)
+    return tool_env(proj, session, "PreToolUse", "Agent", ti, **kw)
+
+
+def edit_env(proj: Path, session: str, file_path: "Path | str", old: str, new: str, *,
+             cwd: "Path | str | None" = None, **kw) -> dict:
+    return tool_env(proj, session, "PreToolUse", "Edit",
+                    {"file_path": str(file_path), "old_string": old, "new_string": new},
+                    cwd=cwd, **kw)
+
+
+def agent_skills(path: Path) -> "list[str]":
+    """The `skills:` list of an agent file's frontmatter ([] when it has none)."""
+    fm, _ = frontmatter(path)
+    got = fm.get("skills") or []
+    if isinstance(got, str):
+        got = [s.strip() for s in got.split(",") if s.strip()]
+    assert isinstance(got, list) and all(isinstance(s, str) for s in got), (path, got)
+    return list(got)
+
+
+def agent_files() -> "dict[str, Path]":
+    """{agent name: file} of this checkout's installed agent files (`.claude/agents/*.md`; the
+    `.local.md` overlays and `.example` files are not agents). The name is the frontmatter
+    `name:`, else the file stem."""
+    out = {}
+    for p in sorted((CHECKOUT_CLAUDE / "agents").glob("*.md")):
+        if p.name.endswith(".local.md"):
+            continue
+        fm, _ = frontmatter(p)
+        out[str(fm.get("name") or p.stem)] = p
+    return out

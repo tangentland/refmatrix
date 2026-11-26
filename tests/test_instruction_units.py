@@ -408,6 +408,10 @@ def _through_the_command(path: Path, unit, side: str, index: int, outcome, tmp_p
         u.install_local(proj, tuple(ids))
     elif u.DISPATCH in path.parents:
         u.install_dispatch(proj, unit.id)
+    elif u.CHECKOUT_CLAUDE in path.parents:
+        # task-I1.c / I1.d AC-1: this checkout's local layer, whole (a gate's `from:` skill is
+        # local too, or packaged and read from the package).
+        u.install_checkout_local(proj)
     r = u.apply(root)
     assert r.returncode == 0, f"fixture: --apply failed: {u.out_of(r)[-1500:]}"
     hooks = u.dispatch_hooks(proj)
@@ -462,6 +466,48 @@ def _through_the_command(path: Path, unit, side: str, index: int, outcome, tmp_p
         return
     raise AssertionError(f"{where}: unexpected outcome {outcome!r}")
 
+
+
+def _local_fixture_cases() -> list:
+    from refmatrix import instructions
+    cases = []
+    for path in u.checkout_local_unit_files():
+        try:
+            unit = instructions.load_unit(path)
+        except instructions.UnitError:
+            # refused by the loader: one case, which fails on load naming the file
+            cases.append(pytest.param(path, "fire", 0, id=f"refused:{path.name}"))
+            continue
+        fx = unit.spec.get("fixtures") or {}
+        for side in ("fire", "pass"):
+            for i, _ in enumerate(fx.get(side) or []):
+                cases.append(pytest.param(path, side, i, id=f"{unit.id}/{side}[{i}]"))
+    # An empty local layer is a failure, not a skip: I1.c and I1.d ship local units.
+    return cases or [pytest.param(None, "fire", 0, id="no-local-units")]
+
+
+@pytest.mark.parametrize("path,side,index", _local_fixture_cases())
+def test_this_checkouts_local_units(path, side, index, tmp_path):
+    """task-I1.c AC-1 / task-I1.d AC-1: every unit of THIS checkout's local layer
+    (`.claude/{triggers,checks,rules,skills}`, installed copies of packaged files excluded)
+    proves itself the way a packaged unit does: the runner, then the generated dispatcher
+    command in a sandbox holding the checkout's local layer and the clone's package. It runs in
+    a clone (no store is read)."""
+    assert path is not None, (
+        "this checkout has no local units (.claude/triggers, .claude/skills, ...): I1.c's "
+        "denies and I1.d's release-deploy and lane-verify are not written yet")
+    from refmatrix import instructions
+    unit = instructions.load_unit(path)
+    res = _result(unit, instructions.run_fixtures(unit), side, index)
+    assert res.ok, f"{unit.id} {side}[{index}]: {res.reason}"
+    if side == "pass":
+        assert not res.outcome, f"{unit.id} pass[{index}] fired: {res.outcome}"
+    else:
+        assert res.outcome, f"{unit.id} fire[{index}] gave no outcome"
+        want = _OUTCOME.get(unit.kind)
+        if want:
+            assert res.outcome in want, (unit.id, res.outcome, want)
+    _through_the_command(path, unit, side, index, res.outcome, tmp_path)
 
 _PLANTED = [
     ("planted-fire-nomatch", "fire", 1, None),
@@ -607,3 +653,624 @@ def test_replay_names_unmeasurable_binds(case, proj):
     assert f"unmeasurable: bind[0].match.{key} is not stored in the ring" in out, (
         f"replay does not name the bind it cannot measure:\n{out}")
     assert _count("hits", out) == 0, out
+
+
+# ---- task-I1.d: the first seven skills, their gates and their preloads ----------------------
+#
+# task-I1.d (plan-32; ADR-0007 #contract #t3-fallbacks #practice-slots #pointers). The spec's
+# table (#skills) is pinned here once and every I1.d test reads it: the layer, the agents whose
+# `skills:` line preloads the skill, its byte limit (#preloads), and each gate as (anchor, tool,
+# who, where, mode, fallback). `where` None: the gate is not bound to a tree. brief and
+# lane-verify are `context` with `fallback: gate` (L243, #context-fallback). A gate's text is the
+# skill's `#<anchor>` section (`from:`), so a gate pointed at the root (M3) is a different unit.
+
+_TE, _IM, _AR, _BSD = "ch-test-engineer", "ch-implementer", "ch-architect", "ch-bsd"
+_SKILLS = {
+    "release-deploy": ("L", (), 10_000,
+                       (("checklist-release", "Edit", "main", "store", "gate", None),
+                        ("checklist-deploy", "Bash", "main", None, "gate", None))),
+    "lane-verify": ("L", (_TE, _IM, _BSD), 6_000,
+                    (("checklist", "Bash", "main", None, "context", "gate"),)),
+    "brief": ("T", (), 6_000, (("checklist", "Agent", "main", None, "context", "gate"),)),
+    "bsd-pass": ("T", (_BSD,), 6_000, (("checklist-lead", "Agent", "main", None, "gate", None),)),
+    "self-audit": ("T", (_IM, _TE, _AR, _BSD), 6_000, ()),
+    "dispatch-red-green": ("P", (_TE, _IM), 6_000, (("lead", "Agent", "main", None, "gate", None),)),
+    "mutation-loop": ("P", (_TE,), 6_000, (("checklist", "Bash", "any", None, "gate", None),)),
+}
+_PRACTICE_SKILLS = ("dispatch-red-green", "mutation-loop")
+_PRACTICE_SLOT = {"dispatch-red-green": "dispatch", "mutation-loop": "proof"}
+_GATES = [(sid, g[0]) for sid, spec in _SKILLS.items() for g in spec[3]]
+_PRELOAD_LIST_MAX = 24_000
+
+
+def _skill_file(sid: str) -> Path:
+    return u.LAYER_SKILLS[_SKILLS[sid][0]] / sid / "SKILL.md"
+
+
+def _gate_files(sid: str, anchor: str) -> "list[Path]":
+    """The trigger unit(s) of the skill's layer whose `from:` is `<sid>#<anchor>`."""
+    base = u.LAYER_TRIGGERS[_SKILLS[sid][0]]
+    if not base.is_dir():
+        return []
+    return [p for p in u.unit_files(base)
+            if u.frontmatter(p)[0]["unit"].get("from") == f"{sid}#{anchor}"]
+
+
+@pytest.mark.parametrize("sid", sorted(_SKILLS))
+def test_first_skills_are_units(sid):
+    """task-I1.d AC-1 / #skill-units / #preloads: each of the seven skills is a skill unit in
+    its layer, within its byte limit, carrying one `SubagentStart` bind `who: agent:<type>` per
+    agent that preloads it and none for any other agent; each gate is ONE trigger unit of the
+    same layer whose `from:` names the skill's checklist anchor, bound to the tool, `who` and
+    `where` of the spec's table, in its mode (brief and lane-verify: `context` with
+    `fallback: gate`, L243). Every packaged file carries `metadata.version: 1.0.0` (L241), and
+    a packaged skill has its generated copy under this checkout's `.claude/skills/`."""
+    from refmatrix import instructions
+    layer, preloaded, limit, gates = _SKILLS[sid]
+    path = _skill_file(sid)
+    assert path.is_file(), f"skill `{sid}` ({layer}) is not at {path.relative_to(u.REPO)}"
+    unit = instructions.load_unit(path)
+    assert unit.id == sid and unit.kind == "skill", (sid, unit.id, unit.kind)
+    size = path.stat().st_size
+    assert size <= limit, f"{sid}: SKILL.md is {size:,} B; the limit is {limit:,} B (#preloads)"
+    fm, _ = u.frontmatter(path)
+    agents = {str(b.get("who"))[len("agent:"):] for b in unit.bind
+              if b.get("event") == "SubagentStart" and str(b.get("who", "")).startswith("agent:")}
+    assert agents == set(preloaded), (
+        f"{sid}: SubagentStart binds name {sorted(agents)}; the preload list is "
+        f"{sorted(preloaded)} (#skill-units)")
+    if layer in ("T", "P"):
+        assert str((fm.get("metadata") or {}).get("version")) == "1.0.0", (
+            f"{sid}: a packaged skill carries metadata.version: 1.0.0 (L241): {fm.get('metadata')}")
+        copy = u.CHECKOUT_CLAUDE / "skills" / sid / "SKILL.md"
+        assert copy.is_file(), f"{sid}: no generated copy at {copy.relative_to(u.REPO)}"
+    for anchor, tool, who, where, mode, fallback in gates:
+        files = _gate_files(sid, anchor)
+        assert len(files) == 1, (
+            f"{sid}#{anchor}: expected one gate unit in {u.LAYER_TRIGGERS[layer]} whose `from:` "
+            f"is `{sid}#{anchor}`; found {[str(f) for f in files]}")
+        gate = instructions.load_unit(files[0])
+        assert gate.kind == "inject", (sid, anchor, gate.kind)
+        assert instructions.section(unit.body, anchor), f"{sid} has no `{{#{anchor}}}` section"
+        for i, b in enumerate(gate.bind):
+            where_b = f"{gate.id} bind[{i}]"
+            assert b.get("event") == "PreToolUse", (where_b, b)
+            assert re.fullmatch(str(b.get("tool")), tool), (where_b, "tool", b.get("tool"), tool)
+            assert b.get("who", "any") == who, (where_b, "who", b.get("who", "any"), who)
+            if where is not None:
+                assert b.get("where") == where, (where_b, "where", b.get("where"), where)
+            assert b.get("mode") == mode, (where_b, "mode", b.get("mode"), mode)
+            assert b.get("fallback") == fallback, (where_b, "fallback", b.get("fallback"), fallback)
+        if layer in ("T", "P"):
+            gfm, _ = u.frontmatter(files[0])
+            assert str((gfm.get("metadata") or {}).get("version")) == "1.0.0", (
+                f"{gate.id}: a packaged trigger carries metadata.version: 1.0.0 (L241)")
+
+
+def test_practice_tdd_names_its_slots():
+    """task-I1.d #skills / ADR-0007 #practice-slots: the practice manifest (`practice.md`, id
+    `practice-tdd`, one anchor per unit, L241's version) fills the `dispatch` slot with
+    dispatch-red-green and the `proof` slot with mutation-loop."""
+    p = u.PRACTICE_TDD / "practice.md"
+    assert p.is_file(), f"no practice manifest at {p.relative_to(u.REPO)}"
+    fm, body = u.frontmatter(p)
+    assert fm.get("id") == "practice-tdd", fm.get("id")
+    assert str((fm.get("metadata") or {}).get("version")) == "1.0.0", fm.get("metadata")
+    for sid, slot in _PRACTICE_SLOT.items():
+        assert "{#" + sid + "}" in body, f"practice.md has no anchor for its unit `{sid}`"
+        lines = [ln for ln in body.splitlines() if sid in ln and re.search(rf"\b{slot}\b", ln)]
+        assert lines, f"practice.md does not put `{sid}` in its `{slot}` slot on one line"
+
+
+# ---- AC-11: the preload lists and the skills agree -------------------------------------------
+
+def test_preload_lists_match_skill_binds():
+    """task-I1.d AC-11 (M2): for this checkout, each skill unit's `SubagentStart` binds name
+    exactly the agent files whose `skills:` list holds it; a skill added to one side only
+    fails. The four lists are the spec's (#skills), practice skills first (#preloads), and the
+    largest stays under 24,000 B. A forked agent has no file and so no list (P11)."""
+    from refmatrix import instructions
+    layers = instructions.load_layers(u.REPO)
+    assert not layers.errors, [str(e) for e in layers.errors]
+    skills = {x.id: x for x in layers.units if x.kind == "skill"}
+    binds = {sid: {str(b["who"])[len("agent:"):] for b in x.bind
+                   if b.get("event") == "SubagentStart"
+                   and str(b.get("who", "")).startswith("agent:")}
+             for sid, x in skills.items()}
+    lists = {name: u.agent_skills(p) for name, p in u.agent_files().items()}
+    by_skill: "dict[str, set]" = {}
+    for agent, names in lists.items():
+        for s in names:
+            by_skill.setdefault(s, set()).add(agent)
+    for sid in sorted(set(binds) | set(by_skill)):
+        assert binds.get(sid, set()) == by_skill.get(sid, set()), (
+            f"`{sid}`: its SubagentStart binds name {sorted(binds.get(sid, set()))}, the agent "
+            f"files listing it are {sorted(by_skill.get(sid, set()))}")
+    for sid, (_l, preloaded, _lim, _g) in sorted(_SKILLS.items()):
+        assert by_skill.get(sid, set()) == set(preloaded), (
+            f"`{sid}` is preloaded in {sorted(by_skill.get(sid, set()))}; the spec's list is "
+            f"{sorted(preloaded)}")
+    for agent, names in sorted(lists.items()):
+        practice = [i for i, s in enumerate(names) if s in _PRACTICE_SKILLS]
+        other = [i for i, s in enumerate(names) if s not in _PRACTICE_SKILLS]
+        assert not (practice and other) or max(practice) < min(other), (
+            f"{agent}: practice skills come first in its skills: line: {names}")
+        total = sum(_skill_file(s).stat().st_size for s in names if s in _SKILLS)
+        assert total < _PRELOAD_LIST_MAX, f"{agent}: its preloads are {total:,} B ({names})"
+
+
+# ---- AC-1, AC-5, AC-10: the gates, through the generated dispatcher command ------------------
+#
+# Each case is a real envelope fired through every dispatcher entry the render has, in a sandbox
+# project holding the packaged layer (the clone's package) and this checkout's local units. A
+# case names the gates it expects, in order, as `<skill>#<anchor>`; `()` expects none of the
+# seven skills' gates (another unit, I1.c's denies, may still answer the call). At base no unit
+# exists, the render has no PreToolUse entry, and every expected gate is "not gated".
+
+_LABEL_RE = re.compile(r"\[rmx [^:\]]+: ([^\]]+)\]")
+_DEPLOY_PULL = "git -C ~/refmatrix pull --ff-only origin master"
+_TEST_RUN = (".venv-eval/bin/python -m pytest tests/test_hooks.py -q -p no:cacheprovider 2>&1 "
+             "| tee workflow/review-output/pytest-hooks.log")
+_LANE_RUN = ("scripts/lane-local.sh /Volumes/littlebig/refmatrix-x 0123abcd i1d-x "
+             "tests/test_hooks.py")
+
+
+def _gate_case(case: str, proj: Path, session: str, tmp_path: Path) -> "tuple[dict, tuple]":
+    """(envelope, expected gates in order) of one case."""
+    sub = dict(u.SUBAGENT)
+    nostore = tmp_path / "nostore"
+    if case in ("version-main-nostore",):
+        nostore.mkdir()
+        u.no_store_above(nostore)
+    ver = ('version = "26.3.0"', 'version = "26.4.0"')
+    table = {
+        # release-deploy #checklist-release: an Edit of the version line, main, store tree
+        "version-main-store": (lambda: u.edit_env(proj, session, proj / "pyproject.toml", *ver),
+                               ("release-deploy#checklist-release",)),
+        "version-main-nostore": (lambda: u.edit_env(proj, session, nostore / "pyproject.toml",
+                                                    *ver, cwd=nostore), ()),
+        "pyproject-other-line": (lambda: u.edit_env(proj, session, proj / "pyproject.toml",
+                                                    'name = "a"', 'name = "b"'), ()),
+        # release-deploy #checklist-deploy: the deploy tree's pull, main only
+        "deploy-pull-main": (lambda: u.bash_env(proj, session, _DEPLOY_PULL),
+                             ("release-deploy#checklist-deploy",)),
+        "deploy-pull-subagent": (lambda: u.bash_env(proj, session, _DEPLOY_PULL, **sub), ()),
+        "deploy-status": (lambda: u.bash_env(proj, session, "git -C ~/refmatrix status --short"),
+                          ()),
+        # lane-verify #checklist: a test run or a lane script, main only (context → gate, L243)
+        "test-run-main": (lambda: u.bash_env(proj, session, _TEST_RUN), ("lane-verify#checklist",)),
+        "lane-script-main": (lambda: u.bash_env(proj, session, _LANE_RUN),
+                             ("lane-verify#checklist",)),
+        "test-run-subagent": (lambda: u.bash_env(proj, session, _TEST_RUN, **sub), ()),
+        "not-a-test-run": (lambda: u.bash_env(proj, session, "ls tests/ | head -5"), ()),
+        # brief #checklist, then dispatch-red-green #lead (packed after it); bsd-pass for ch-bsd
+        "agent-fg": (lambda: u.agent_env(proj, session, "ch-implementer", form="fg"),
+                     ("brief#checklist", "dispatch-red-green#lead")),
+        "agent-bg": (lambda: u.agent_env(proj, session, "ch-test-engineer", form="bg"),
+                     ("brief#checklist", "dispatch-red-green#lead")),
+        "agent-fork": (lambda: u.agent_env(proj, session, "ch-implementer", form="fork"),
+                       ("brief#checklist", "dispatch-red-green#lead")),
+        "agent-ch-bsd": (lambda: u.agent_env(proj, session, "ch-bsd"),
+                         ("brief#checklist", "dispatch-red-green#lead", "bsd-pass#checklist-lead")),
+        "agent-namespaced-ch-bsd": (lambda: u.agent_env(proj, session, "refmatrix:ch-bsd"),
+                                    ("brief#checklist", "dispatch-red-green#lead",
+                                     "bsd-pass#checklist-lead")),
+        "agent-from-subagent": (lambda: u.agent_env(proj, session, "ch-implementer", **sub), ()),
+        # mutation-loop #checklist: an in-place edit of a file outside the test paths, any context
+        "sed-i-main": (lambda: u.bash_env(proj, session,
+                                          "sed -i '' 's/A/B/' src/refmatrix/hooks.py"),
+                       ("mutation-loop#checklist",)),
+        "perl-pi-subagent": (lambda: u.bash_env(proj, session,
+                                                "perl -pi -e 's/A/B/' src/refmatrix/hooks.py",
+                                                **sub),
+                             ("mutation-loop#checklist",)),
+        "sed-i-test-path": (lambda: u.bash_env(proj, session,
+                                               "sed -i '' 's/A/B/' tests/test_hooks.py"), ()),
+        "sed-n-read": (lambda: u.bash_env(proj, session, "sed -n 1,5p src/refmatrix/hooks.py"),
+                       ()),
+    }
+    build, want = table[case]
+    return build(), want
+
+
+_GATE_CASES = ["version-main-store", "version-main-nostore", "pyproject-other-line",
+               "deploy-pull-main", "deploy-pull-subagent", "deploy-status",
+               "test-run-main", "lane-script-main", "test-run-subagent", "not-a-test-run",
+               "agent-fg", "agent-bg", "agent-fork", "agent-ch-bsd", "agent-namespaced-ch-bsd",
+               "agent-from-subagent", "sed-i-main", "perl-pi-subagent", "sed-i-test-path",
+               "sed-n-read"]
+
+
+def _gate_sandbox() -> "tuple[Path, Path, dict]":
+    root, proj = u.sandbox()
+    u.install_checkout_local(proj)
+    r = u.apply(root)
+    assert r.returncode == 0, f"fixture: --apply failed: {u.out_of(r)[-1500:]}"
+    return root, proj, u.dispatch_hooks(proj)
+
+
+def _ours(proj: Path) -> "dict[str, str]":
+    """{compiled unit id: `<skill>#<anchor>`} of every compiled gate of the seven skills."""
+    out = {}
+    for e in u.compiled_units(proj).values():
+        frm = e.get("from")
+        if isinstance(frm, str) and frm.split("#", 1)[0] in _SKILLS:
+            out[e["id"]] = frm
+    return out
+
+
+def _labels(out: "dict | None") -> "list[str]":
+    if not out:
+        return []
+    body = str(out.get("permissionDecisionReason") or out.get("additionalContext") or "")
+    return _LABEL_RE.findall(body)
+
+
+@pytest.mark.parametrize("case", _GATE_CASES)
+def test_first_skills_gate(case, tmp_path):
+    """task-I1.d AC-1 (each `fire` envelope shown not gated before its skill exists), AC-5 (the
+    right text reaches the right context, once: an Agent call → brief, then
+    dispatch-red-green#lead, in that order, inside `instruction_pre`; with `subagent_type`
+    ch-bsd, bare or namespaced → bsd-pass#checklist-lead as well; the same call again →
+    nothing) and AC-10 (with CONTEXT_VERIFIED as committed, brief and lane-verify gate). Each
+    expected gate is a JSON deny at exit 0 whose reason labels exactly the expected units, in
+    order, each carrying its skill section whole (bsd-pass may be the one pointer line, #risks
+    4), with a `gated` row; the retry prints nothing and writes `suppressed_once`. A case that
+    expects no gate gets none of the seven skills' gates and no `gated` row for them."""
+    from refmatrix import instructions
+    from refmatrix.hook_budget import budget
+    root, proj, hooks = _gate_sandbox()
+    session = f"i1d-{uuid.uuid4().hex[:12]}"
+    env_in, want = _gate_case(case, proj, session, tmp_path)
+    ours = _ours(proj)
+    res = u.fire_every_entry(root, hooks, env_in)
+    out = u.delivered(res, case)
+    labels = _labels(out)
+    got = [ours[x] for x in labels if x in ours]
+    if not want:
+        assert got == [], f"{case}: gated by {got}; this call is not one of theirs"
+        rows, _ = u.ledger_rows(u.ledger_path(root))
+        assert not [r for r in rows if r.get("unit") in ours and r.get("outcome") == "gated"], rows
+        return
+    assert out is not None, (
+        f"{case}: not gated (no dispatcher output; want {list(want)}). Compiled gates: "
+        f"{sorted(ours.values())}; PreToolUse entries: "
+        f"{len(u.dispatch_hooks_of(hooks, 'PreToolUse', env_in))}")
+    assert out.get("permissionDecision") == "deny", (case, out)
+    assert got == list(want), f"{case}: the reason labels {got}; want {list(want)} in that order"
+    assert stdout_ok(res, budget("instruction_pre")), (case, u.stdout_bytes(res))
+    reason = str(out.get("permissionDecisionReason"))
+    by_from = {v: k for k, v in ours.items()}
+    for frm in want:
+        uid = by_from[frm]
+        sid, anchor = frm.split("#", 1)
+        text = instructions.section(instructions.load_unit(_skill_file(sid)).body, anchor)
+        assert u.compiled_units(proj)[uid]["text"] == text, (
+            f"{uid}: its compiled text is not {sid}'s `#{anchor}` section")
+        outcomes = u.ledger_outcomes(root, uid)
+        if text in reason:
+            assert outcomes == ["gated"], (uid, outcomes)
+        else:
+            assert frm == "bsd-pass#checklist-lead" and frm == want[-1], (
+                f"{case}: {frm}'s section is not whole in the reason; only the lowest-priority "
+                f"third Agent gate may become a pointer line (#risks 4):\n{reason[:1500]}")
+            assert outcomes == ["dropped_bytes"], (uid, outcomes)
+    again = u.fire_every_entry(root, hooks, env_in)
+    assert u.delivered(again, case + " (retry)") is None, (
+        f"{case}: the retry was not let through: {[r.stdout[:400] for r in again]}")
+    for frm in want:
+        outcomes = u.ledger_outcomes(root, by_from[frm])
+        if outcomes[0] == "gated":
+            assert outcomes == ["gated", "suppressed_once"], (frm, outcomes)
+
+
+def stdout_ok(results, cap: int) -> bool:
+    """Each dispatcher entry's stdout within the channel (D6)."""
+    return all(len(r.stdout.strip()) <= cap for r in results)
+
+
+@pytest.mark.parametrize("sid", ["brief", "lane-verify"])
+def test_context_skills_take_their_fallback(sid, tmp_path):
+    """task-I1.d AC-10 / L243: brief and lane-verify compile as `mode: context` with
+    `fallback: gate`. The fixture names the mode it expects from the committed constant: while
+    CONTEXT_VERIFIED is off the first envelope is denied with the checklist and the retry
+    passes; the commit that turns the constant on changes this expectation in the same diff."""
+    from refmatrix import instructions
+    root, proj, hooks = _gate_sandbox()
+    hits = u.units_from(proj, f"{sid}#checklist")
+    assert len(hits) == 1, f"no compiled gate from `{sid}#checklist`: {sorted(_ours(proj).values())}"
+    entry = hits[0]
+    assert [(b.get("mode"), b.get("fallback")) for b in entry["bind"]] == [
+        ("context", "gate")] * len(entry["bind"]), entry["bind"]
+    expect = "context" if instructions.CONTEXT_VERIFIED else "gate"
+    session = f"i1d-{uuid.uuid4().hex[:12]}"
+    env_in = (u.agent_env(proj, session, "ch-implementer") if sid == "brief"
+              else u.bash_env(proj, session, _TEST_RUN))
+    out = u.delivered(u.fire_every_entry(root, hooks, env_in), sid)
+    first = entry["text"].strip().splitlines()[0]
+    if expect == "gate":
+        assert out and out.get("permissionDecision") == "deny", (sid, out)
+        assert first in str(out.get("permissionDecisionReason")), (sid, out)
+        again = u.delivered(u.fire_every_entry(root, hooks, env_in), sid + " (retry)")
+        assert again is None or entry["id"] not in _labels(again), (sid, again)
+    else:
+        assert out and "permissionDecision" not in out, (sid, out)
+        assert first in str(out.get("additionalContext")), (sid, out)
+
+
+_VERSION_CASES = {"main-store": ("release-deploy#checklist-release", None),
+                  "subagent-store": (None, "version-edit"),
+                  "main-nostore": (None, "version-edit")}
+
+
+@pytest.mark.parametrize("case", sorted(_VERSION_CASES))
+def test_version_edit_reaches_one_context(case, tmp_path):
+    """task-I1.d AC-5's first clause: the version edit from the main session in the store tree
+    → gated with release-deploy#checklist-release; from a subagent (or in a tree with no
+    store) → I1.c's `version-edit` deny, never both. The gate's once entry is not spent on a
+    call the deny answers (no `gated` row)."""
+    root, proj, hooks = _gate_sandbox()
+    session = f"i1d-{uuid.uuid4().hex[:12]}"
+    ver = ('version = "26.3.0"', 'version = "26.4.0"')
+    if case == "main-store":
+        env_in = u.edit_env(proj, session, proj / "pyproject.toml", *ver)
+    elif case == "subagent-store":
+        env_in = u.edit_env(proj, session, proj / "pyproject.toml", *ver, **u.SUBAGENT)
+    else:
+        d = tmp_path / "nostore"
+        d.mkdir()
+        u.no_store_above(d)
+        env_in = u.edit_env(proj, session, d / "pyproject.toml", *ver, cwd=d)
+    gate, deny = _VERSION_CASES[case]
+    ours = _ours(proj)
+    out = u.delivered(u.fire_every_entry(root, hooks, env_in), case)
+    assert out is not None and out.get("permissionDecision") == "deny", (
+        f"{case}: no deny at all (want {gate or deny}): {out}")
+    labels = _labels(out)
+    gated = [ours[x] for x in labels if x in ours]
+    if gate:
+        assert gated == [gate], (case, labels)
+        assert "version-edit" not in labels, f"{case}: both the gate and the deny: {labels}"
+    else:
+        assert deny in labels, f"{case}: I1.c's `{deny}` deny is not the answer: {labels}"
+        assert gated == [], f"{case}: the release gate rode along with the deny: {labels}"
+        rows, _ = u.ledger_rows(u.ledger_path(root))
+        assert not [r for r in rows if r.get("unit") in ours and r.get("outcome") == "gated"], rows
+
+
+@pytest.mark.parametrize("sid,anchor", [g for g in _GATES if g != ("mutation-loop", "checklist")],
+                         ids=[f"{s}#{a}" for s, a in _GATES if (s, a) != ("mutation-loop",
+                                                                         "checklist")])
+def test_gate_fixtures_pin_who_and_where(sid, anchor):
+    """task-I1.d #risks 6: each `who` and `where` on a gate has a `pass` envelope that differs
+    from a `fire` envelope only there (the agent fields for `who`, the `store:` state for
+    `where`), so a gate that drops either fails its own fixtures (AC-1)."""
+    files = _gate_files(sid, anchor)
+    assert len(files) == 1, f"no gate unit from `{sid}#{anchor}`"
+    fm, _ = u.frontmatter(files[0])
+    fx = fm["unit"]["fixtures"]
+    agent_keys = ("agent_id", "agent_type")
+
+    def strip(f: dict, drop_env=(), drop_state=()) -> str:
+        env = {k: v for k, v in (f.get("envelope") or {}).items() if k not in drop_env}
+        state = {k: v for k, v in f.items() if k != "envelope" and k not in drop_state}
+        return json.dumps([env, state], sort_keys=True)
+
+    _a, _t, who, where, _m, _f = next(g for g in _SKILLS[sid][3] if g[0] == anchor)
+    if who != "any":
+        fires = {strip(f, agent_keys) for f in fx["fire"]
+                 if not (f.get("envelope") or {}).get("agent_id")}
+        pairs = [p for p in fx["pass"] if (p.get("envelope") or {}).get("agent_id")
+                 and strip(p, agent_keys) in fires]
+        assert pairs, f"{files[0].name}: no `pass` envelope that differs from a `fire` only by " \
+                      f"its agent fields (who: {who})"
+    if where is not None:
+        fires = {strip(f, drop_state=("store",)) for f in fx["fire"] if f.get("store") == "present"}
+        pairs = [p for p in fx["pass"] if p.get("store") == "absent"
+                 and strip(p, drop_state=("store",)) in fires]
+        assert pairs, f"{files[0].name}: no `pass` envelope that differs from a `fire` only by " \
+                      f"its store state (where: {where})"
+
+
+# ---- AC-3, AC-4, AC-7: one home per procedure, and the pointers ------------------------------
+#
+# Guards on stated rules (CLAUDE.md #test-discipline rule 5): each reads the skill file or a
+# pointer site, and each has a planted case that must fail.
+
+_SEVERITY_TABLE = (u.FIX / "i1d" / "ch-bsd-severity-table.txt").read_text(
+    encoding="utf-8").splitlines()[1:]
+_F4_SENTENCE = ("for each BULLSHIT name the self-audit question that should have caught it; the "
+                "lead copies it into the row's `question` cell")
+
+
+def _holds_table(text: str, rows: "list[str]") -> "list[str]":
+    """The rows of `rows` that `text` does not hold verbatim as a line."""
+    lines = {ln.rstrip() for ln in text.splitlines()}
+    return [r for r in rows if r.rstrip() not in lines]
+
+
+@pytest.mark.parametrize("planted", [False, True], ids=["bsd-pass", "planted-changed-cell"])
+def test_bsd_pass_is_the_one_home(planted):
+    """task-I1.d AC-3: bsd-pass holds ch-bsd.md's severity table (as it stood at the base sha,
+    pinned in `tests/fixtures/instruction_units/i1d/`) unchanged, line for line, and F4's
+    sentence ([[task-b1-f4-f7#d3]]). The planted case changes one cell and must not be found."""
+    rows = list(_SEVERITY_TABLE)
+    assert len(rows) == 6 and rows[2].startswith("| **BULLSHIT**"), rows
+    if planted:
+        rows[3] = rows[3].replace("survives every test", "survives most tests")
+    path = _skill_file("bsd-pass")
+    assert path.is_file(), f"skill `bsd-pass` is not at {path.relative_to(u.REPO)}"
+    text = path.read_text(encoding="utf-8")
+    missing = _holds_table(text, rows)
+    if planted:
+        assert missing == [rows[3]], f"the guard cannot fail: {missing}"
+        return
+    assert not missing, f"bsd-pass does not hold the severity table unchanged; missing {missing}"
+    assert _F4_SENTENCE.lower() in " ".join(text.split()).lower(), (
+        "bsd-pass does not carry F4's sentence (the BULLSHIT's self-audit question → the "
+        "row's `question` cell)")
+
+
+# #release-deploy: what each checklist names, by its literal (R163, R036-R039, R045, R196,
+# L217, Q57). The summary maps every line to its row (AC-4); this pins that none is dropped.
+_RELEASE_ITEMS = {
+    "checklist-release": ("pyproject.toml", "__init__.py", "OPEN.md", "CLOSED.md",
+                          "bsd-tally.py", "merge-base --is-ancestor"),
+    "checklist-deploy": ("git -C ~/refmatrix status --short", "--ff-only",
+                         "daemon restart --relaunch", "version -v", "hub relaunch-fleet",
+                         "launchctl list", "rmx hub stop", "kickstart", "install-hooks --check",
+                         "--apply --force", "/mcp", "FatalException", "daemon.stderr.log"),
+}
+
+
+@pytest.mark.parametrize("anchor", sorted(_RELEASE_ITEMS) + ["planted-dropped-item"])
+def test_release_deploy_checklists_carry_their_rows(anchor):
+    """task-I1.d AC-4 / #release-deploy: `#checklist-release` carries the bump in both files,
+    step 1b (OPEN.md → CLOSED.md by `merge-base --is-ancestor`, bsd-tally's lines);
+    `#checklist-deploy` starts from `git -C ~/refmatrix status --short` (Q57 = b) and carries
+    the fast-forward, the relaunch and version checks, the stale-hub path, the fleet hooks,
+    `/mcp`, and the FatalException read. The planted case drops one item and must fail."""
+    from refmatrix import instructions
+    path = _skill_file("release-deploy")
+    assert path.is_file(), f"skill `release-deploy` is not at {path.relative_to(u.REPO)}"
+    body = instructions.load_unit(path).body
+    real = anchor if anchor in _RELEASE_ITEMS else "checklist-deploy"
+    sec = instructions.section(body, real)
+    assert sec, f"release-deploy has no `{{#{real}}}` section"
+    if anchor == "planted-dropped-item":
+        sec = sec.replace("FatalException", "Fatal")
+        assert [i for i in _RELEASE_ITEMS[real] if i not in sec] == ["FatalException"]
+        return
+    missing = [i for i in _RELEASE_ITEMS[anchor] if i not in sec]
+    assert not missing, f"release-deploy #{anchor} does not name {missing}"
+    if anchor == "checklist-deploy":
+        assert sec.find("status --short") < sec.find("--ff-only"), (
+            "Q57 = b: the deploy checklist names every differing file BEFORE the fast-forward")
+
+
+def _section_by_heading(text: str, heading_starts: str) -> "str | None":
+    """The text under the first heading whose title starts with `heading_starts` (a file with
+    no anchors, the overlays), to the next heading of the same or a higher level."""
+    lines = text.splitlines()
+    for i, ln in enumerate(lines):
+        m = re.match(r"^(#{1,6})[ \t]+(.*)$", ln)
+        if m and m.group(2).startswith(heading_starts):
+            out = []
+            for nxt in lines[i + 1:]:
+                m2 = re.match(r"^(#{1,6})[ \t]", nxt)
+                if m2 and len(m2.group(1)) <= len(m.group(1)):
+                    break
+                out.append(nxt)
+            return "\n".join(out)
+    return None
+
+
+# AC-7's pointer sites: (file, how the section is found, the skill it names). `#x`: a GMD anchor
+# (a heading's, or a paragraph's: the text from the previous anchor to it); `title:`: a heading
+# by its title (the overlays carry no anchors).
+_POINTERS = {
+    "ch-bsd#severity-levels": (".claude/agents/ch-bsd.md", "#severity-levels", "bsd-pass"),
+    "ch-bsd.local#one-pass": (".claude/agents/ch-bsd.local.md", "title:One pass", "bsd-pass"),
+    "orchestration#task": ("workflow/ORCHESTRATION.md", "#task", "bsd-pass"),
+    "orchestration#release": ("workflow/ORCHESTRATION.md", "#release", "release-deploy"),
+    "orchestration#task-verify": ("workflow/ORCHESTRATION.md", "#task-verify", "lane-verify"),
+    "orchestration#roles-briefs": ("workflow/ORCHESTRATION.md", "#roles-briefs", "brief"),
+    "self-audit#questions": ("workflow/SELF_AUDIT.md", "#questions", "self-audit"),
+}
+
+
+def _pointer_section(text: str, how: str) -> "str | None":
+    from refmatrix import instructions
+    if how.startswith("title:"):
+        return _section_by_heading(text, how[len("title:"):])
+    anchor = how[1:]
+    sec = instructions.section(text, anchor)
+    if sec is not None:
+        return sec
+    tag = "{#" + anchor + "}"
+    if tag not in text:
+        return None
+    before = text[:text.index(tag)]
+    return before[before.rfind("{#") + 1:] if "{#" in before else before
+
+
+@pytest.mark.parametrize("site", sorted(_POINTERS))
+def test_rule_sources_point_at_their_skill(site):
+    """task-I1.d AC-7 (#sources): after AC-1 to AC-5, each place the procedure was stated keeps
+    its anchor and names its skill; ch-bsd.md's severity section no longer holds the table, so
+    bsd-pass is the one home (AC-3). CLAUDE.md is I1.h's, not touched here."""
+    rel, how, sid = _POINTERS[site]
+    text = (u.REPO / rel).read_text(encoding="utf-8")
+    sec = _pointer_section(text, how)
+    assert sec is not None, f"{rel}: the pointer site {how} is gone (its anchor must stay)"
+    assert re.search(rf"(?<![\w-]){re.escape(sid)}(?![\w-])", sec), (
+        f"{rel} {how} does not name the skill `{sid}`")
+    if site == "ch-bsd#severity-levels":
+        kept = [r for r in _SEVERITY_TABLE[2:] if r in sec]
+        assert not kept, f"ch-bsd.md still holds the severity table beside the pointer: {kept}"
+
+
+# ---- AC-2: one graph node per packaged file ---------------------------------------------------
+
+_PACKAGED_PAIR = {
+    # kind: (the packaged source, under src/refmatrix/templates/; the installed copy's path)
+    "skill": ("skills/brief/SKILL.md", ".claude/skills/brief/SKILL.md"),
+    "agent": ("agents/gmd-curator.md", ".claude/agents/gmd-curator.md"),
+}
+_REINCLUDE_DOT_CLAUDE = "!.claude/skills\n!.claude/agents\n"
+
+
+def _docs_at(root: Path, paths: "list[Path]") -> "list[tuple[str, str]]":
+    """(name, path) of every `kind='doc'` entity whose path is one of `paths` (resolved)."""
+    from refmatrix.store import Store
+    want = {str(p.resolve()) for p in paths}
+    s = Store(root)
+    s.init()
+    try:
+        rows = s._connect().execute(
+            "SELECT name, path FROM entities WHERE kind = 'doc' AND path IS NOT NULL").fetchall()
+    finally:
+        s.close()
+    return sorted((n, p) for n, p in rows if str(Path(p).resolve()) in want)
+
+
+@pytest.mark.parametrize("kind", sorted(_PACKAGED_PAIR))
+def test_a_packaged_file_is_one_graph_node(kind):
+    """task-I1.d AC-2: a sandbox project that holds a packaged file's source (under
+    `src/refmatrix/templates/`, as this repository does) and its installed copy (written by the
+    real installer: `install-hooks --apply` for a skill, `install_agents` for an agent) is synced
+    by a sandbox daemon; the store holds ONE doc for the pair. Twice: with no ignore file (a
+    clone's default: hidden `.claude/` is not walked) and with `.claude/skills` and
+    `.claude/agents` re-included (a project that ingests its `.claude/`, where the copy, whose
+    id the installer namespaces, would otherwise be a second node: L235's note)."""
+    root, proj = u.sandbox()
+    rel_src, rel_copy = _PACKAGED_PAIR[kind]
+    shipped = u.TEMPLATES / rel_src
+    assert shipped.is_file(), f"packaged {kind} not shipped: no {shipped.relative_to(u.REPO)}"
+    src = proj / "src" / "refmatrix" / "templates" / rel_src
+    src.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(shipped, src)
+    if kind == "skill":
+        r = u.apply(root)
+        assert r.returncode == 0, u.out_of(r)
+    else:
+        from refmatrix.init_agents import install_agents
+        install_agents(proj)
+    copy = proj / rel_copy
+    assert copy.is_file(), f"the installer wrote no copy at {rel_copy}"
+    d = h.SandboxDaemon(root, RMX_NO_EMBED_WARMUP="1", RMX_RERANK="0")
+    try:
+        for config in ("default", "dot-claude-included"):
+            if config == "dot-claude-included":
+                (root / ".refmatrix_ignore").write_text(_REINCLUDE_DOT_CLAUDE)
+            r = u.rmx(root, "sync", "--files", str(src), "--files", str(copy),
+                      "--project-root", str(proj), timeout=300)
+            assert r.returncode == 0 and "[daemon]" in u.out_of(r), (
+                f"{config}: `rmx sync` did not go through the sandbox daemon: {u.out_of(r)}")
+    finally:
+        d.stop()
+    # Read back after the daemon has stopped (the sandbox catalog's one writer is gone).
+    docs = _docs_at(root, [src, copy])
+    assert len(docs) == 1, (
+        f"{kind}: the store holds {len(docs)} docs for one packaged file (source "
+        f"{rel_src}, copy {rel_copy}): {docs}")
