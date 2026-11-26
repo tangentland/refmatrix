@@ -93,7 +93,8 @@ AC-11's ten first (M1-M10), then RED's additions. Each must fail at least the na
 
 | # | mutation (on the GREEN `src/` change) | must fail |
 |---|---|---|
-| M1 | the prefilter under-matches (e.g. it tests the event's literals JSON-quoted, or only the first literal of the event) | `test_instruction_units.py::test_packaged_unit_fixtures[sample-deny/fire[0]]`, `[sample-gate/fire[0]]`, `[sample-context/fire[0]]`, `[dispatch-*/fire[0]]`; `test_instruction_dispatch.py::test_prefilter_starts_no_process[hit]`, `[literal-only]` |
+| M1 | the prefilter under-matches: only the event's FIRST literal is tested | `test_instruction_dispatch.py::test_prefilter_starts_no_process[hit]`, `[literal-only]` (several literals per event there). NOT the AC-10 fire cases: each AC-10 project compiles one unit, so its event has one literal (green-i1b3's mutation run at `34c293dc`) |
+| M1b | the prefilter under-matches: the literals tested JSON-quoted (added by green-i1b3) | `test_instruction_units.py::test_packaged_unit_fixtures[sample-deny/fire[0]]`, `[sample-gate/fire[0]]`, `[sample-context/fire[0]]`, `[dispatch-*/fire[0]]` (all six AC-10 fire cases) |
 | M2 | `allow` emitted (`permissionDecision: allow` on a delivered inject, or on "no match") | `test_never_allows`; `test_probe_gated_modes` |
 | M3 | exit 2 passed through (the generated command's mapping removed) | `test_failures_allow_and_are_counted[old-rmx]` |
 | M4 | the once key without the agent id | `test_gate_once[subagent-own]`, `[subagent-marker]` |
