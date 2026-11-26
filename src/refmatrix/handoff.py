@@ -1411,8 +1411,10 @@ def _row_epoch(row: dict) -> "float | None":
         return float(t)
     try:
         return time.mktime(time.strptime(str(row.get("ts"))[:19], "%Y-%m-%dT%H:%M:%S"))
-    except (TypeError, ValueError, OverflowError, OSError):
-        # OverflowError / OSError: `mktime` on a year it cannot convert (ch-bsd i1b2 r1 #b-1).
+    except (TypeError, ValueError):
+        # An OverflowError from `mktime` (year 1, ch-bsd i1b2 r1 #b-1) is not caught here: this
+        # function is only ever the ledger helper's `row_epoch`, whose reap treats any exception
+        # as "no readable time" (lead ruling (b), 2026-11-26: one guard per path, each pinned).
         return None
 
 

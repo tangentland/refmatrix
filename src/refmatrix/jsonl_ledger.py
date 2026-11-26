@@ -165,8 +165,11 @@ def append(path: Path, row: dict, *, now: float, keep_s: float,
             out.reap_ran = True
             try:
                 out.reaped = _reap_unlocked(path, now=now, keep_s=keep_s, row_epoch=row_epoch)
-            except Exception as e:      # noqa: BLE001 -- said by the caller; the row is still written
-                # Any reap failure (ch-bsd i1b2 r1 #b-1): the append must not be lost to it.
+            except OSError as e:
+                # A file the reap cannot read or replace: said by the caller, the row is still
+                # written. Any other exception is a bug in this module (an unreadable row time
+                # is already "no readable time" above) and crashes loudly (lead ruling (b),
+                # 2026-11-26).
                 out.reap_error = f"{type(e).__name__}: {e}"
         with open(path, "a", encoding="utf-8") as f:
             f.write(line)
