@@ -17,12 +17,12 @@ rel: implements -> [[refmatrix/adr-0007-instruction-architecture#once]]
 rel: implements -> [[refmatrix/adr-0007-instruction-architecture#cap]]
 rel: implements -> [[refmatrix/adr-0007-instruction-architecture#dispatcher-failure]]
 rel: derives-from -> [[i1b3-red-notes]]
-rel: depends-on -> [[agent-brief-green-i1b3#rulings]]
 rel: evidence-for -> [[instruction-probes-2026-11-25#dispatcher-cost]]
 
 GREEN for [[task-I1.b3-dispatcher]] on branch `task-I1.b3-dispatcher` (clone
 `/Volumes/littlebig/refmatrix-i1b3-green`), on top of `5beefdd8` (RED `5ce65437` with I1.b2's
-GREEN `c3df67a2` merged). Commits: `fa673178` (the build), `771204aa` (both tool entries rendered,
+GREEN `c3df67a2` merged). Brief: `workflow/agents/green-i1b3.md` in the dev tree (untracked),
+its `#rulings` on RED's 22 traps. Commits: `fa673178` (the build), `771204aa` (both tool entries rendered,
 since reverted; the cost harness target), `ed5e0428` (CLI tree, `--instructions` help),
 `fd87e50f` (AC-12), `8ee625d0` (telemetry producer map; channel order), `502637cd` (per-event
 rendering, lead ruling [[#flag-trap1]]), `a1b3559c` (AC-12 on the final command); merges of
