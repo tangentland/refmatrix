@@ -6721,6 +6721,19 @@ def _op_memory_recall(d: Daemon, args: dict) -> dict:
         except Exception as exc:
             d._log(f"concept prefilter skipped: {exc!r}")
 
+    # Task U1 L280 (2): the hook's prompt recall asks for the concept ids of its prompt's gate
+    # terms (`cue_terms`), resolved on the read store this op already reads, outside the lock;
+    # they ride back in the reply for the caller's recall events only. A failure is returned,
+    # not raised: the recall itself is unaffected, and the caller counts it.
+    cue_reply: dict = {}
+    if args.get("cue_terms"):
+        from refmatrix.use_observations import cue_ids
+        try:
+            cue_reply["cue_ids"] = _read_with_fallback(
+                d, partition, lambda rs: cue_ids(rs, list(args["cue_terms"])))
+        except Exception as exc:  # noqa: BLE001 -- returned and counted by the caller
+            cue_reply["cue_error"] = f"{type(exc).__name__}: {exc}"
+
     # The model call happens HERE, outside the lock (ch-bsd r9 #s-1).
     q_emb = _PrecomputedQuery(emb, query, emb.embed_texts([query]))
     # bug-300 R3 (2026-11-23): a fused recall whose symbolic leg returned
@@ -6761,7 +6774,7 @@ def _op_memory_recall(d: Daemon, args: dict) -> dict:
         reranked = _apply_rerank_safe(d, query, docs, k, warnings=rr_warnings)
         if reranked is not None:
             res = {"hits": _m([{"id": eid, "score": sc, "fused": bool(fuse),
-                                "reranked": True} for eid, sc in reranked])}
+                                "reranked": True} for eid, sc in reranked]), **cue_reply}
             if fuse_warnings:
                 res["warnings"] = list(fuse_warnings)
             return res
@@ -6771,6 +6784,7 @@ def _op_memory_recall(d: Daemon, args: dict) -> dict:
         out = {"hits": _m([{"id": eid, "score": sc, "fused": True} for eid, sc in hits])}
     else:
         out = {"hits": _m([{"id": eid, "distance": dist} for eid, dist in hits])}
+    out.update(cue_reply)
     if fuse_warnings or rr_warnings:
         out["warnings"] = fuse_warnings + rr_warnings
     return out

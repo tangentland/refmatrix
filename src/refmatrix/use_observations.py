@@ -371,6 +371,22 @@ def cue_and_paths(s, terms: "list[str]", names: "list[str]", ids: "list[int]"
     return term_ids, {n: c for n, c in name_ids.items() if c is not None}, paths
 
 
+def cue_ids(store, terms: "list[str]") -> "list[int]":
+    """L280 (2): the concept ids of `terms`, in prompt order, de-duplicated, resolved by the
+    store the recall leg already holds (`resolve_concept_ids_many`, one indexed SELECT on
+    `canonical_name`, every partition). The daemon's `memory_recall` op and the replica leg call
+    it, so prompt recall's cue costs no second snapshot open."""
+    if not terms:
+        return []
+    got = store.resolve_concept_ids_many(list(terms), all_partitions=True)
+    out: "list[int]" = []
+    for t in terms:
+        for cid in got.get(t) or []:
+            if int(cid) not in out:
+                out.append(int(cid))
+    return out
+
+
 def cue_from_resolved(terms: "list[str]", resolved: "dict[str, tuple[int, str]]"
                       ) -> "tuple[list[int], dict[str, int]]":
     """The scan's own resolution (`scan.match_concepts(resolved=...)`: concept name ->

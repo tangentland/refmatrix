@@ -1002,7 +1002,8 @@ def replica_memory_recall(root, *, partition: str, query: str, k: int,
                           kinds: "Sequence[str] | None", fuse: bool,
                           rerank: "bool | None", left=None,
                           warnings: "list[str] | None" = None,
-                          embedder_policy: str = "hub_only") -> "dict | None":
+                          embedder_policy: str = "hub_only",
+                          cue_terms: "list[str] | None" = None) -> "dict | None":
     """Writer-independent recall: the store's replica slot + lock-free Lance + an embedder that
     never waits on the writer. Returns `{"hits": [...], "fetch": fn, "embedder": str}` -- hits
     in the daemon RPC's shape plus the catalog metadata of each (`Store.item_meta`, so a
@@ -1118,12 +1119,20 @@ def replica_memory_recall(root, *, partition: str, query: str, k: int,
             ids = [int(h["id"]) for h in out_hits]
             if ids:
                 apply_item_meta(out_hits, s.item_meta(ids))
+            # Task U1 L280 (2): the prompt's concept ids, on the replica this leg holds.
+            cue_reply: dict = {}
+            if cue_terms:
+                from refmatrix.use_observations import cue_ids
+                try:
+                    cue_reply["cue_ids"] = cue_ids(s, list(cue_terms))
+                except Exception as e:  # noqa: BLE001 -- returned and counted by the caller
+                    cue_reply["cue_error"] = f"{type(e).__name__}: {e}"
 
         def fetch(eid: int) -> "dict | None":
             with lock, s.with_partition(partition):
                 return entity_row(s, int(eid), kinds)
         ws.extend(fuse_ws)
-        return {"hits": out_hits, "fetch": fetch, "embedder": kind}
+        return {"hits": out_hits, "fetch": fetch, "embedder": kind, **cue_reply}
     except _verbs.VerbBusyError:
         raise                       # the deadline itself: the caller degrades
     except _verbs.VerbError:

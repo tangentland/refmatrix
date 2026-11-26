@@ -13548,6 +13548,11 @@ def _memory_recall_impl(query, prompt_query, text, stdin_json, k, recent, since,
         _degrade_or_raise(e)
         return
     _trace: list = []
+    # Task U1 L280 (2): the hook's prompt recall asks the recall leg that serves it for its
+    # prompt's concept ids (the cue), so no second snapshot is opened for them.
+    from refmatrix import use_observations as _uo
+    if rec_channel in _uo.OBSERVED_CHANNELS and rec.invocation == "hook":
+        rec.cue_req = {"terms": _uo.gate_terms(q)}
     try:
         res = _verbs.memory_recall(
             root, query=q, k=k, scope=scope, kinds=kinds_list, fuse=fuse, rerank=rerank,
@@ -13556,7 +13561,8 @@ def _memory_recall_impl(query, prompt_query, text, stdin_json, k, recent, since,
             pack=pack, max_bytes=pack_bytes, timeout=_left(budget), trace=_trace,
             # d10: a hook cannot spawn a private worker or load a model (6-33 s against
             # 5 s); an interactive call may, but only when no daemon answers.
-            embedder_policy="hub_only" if hook_mode else "shared", channel=rec_channel)
+            embedder_policy="hub_only" if hook_mode else "shared", channel=rec_channel,
+            cue=rec.cue_req)
     except (_verbs.VerbBusyError, _verbs.VerbAbsentError) as e:
         rec.retrieved = list(_trace)
         _degrade_or_raise(e)
@@ -13777,6 +13783,9 @@ class _RecallCall:
         self.delivered_ranks: "list[int] | None" = None
         self.held: list = []
         self._session_resolved = False
+        # L280 (2): `{"terms": [...]}` sent with the dense recall; the serving leg adds `ids` or
+        # `error`. None when the call is not an observed prompt recall.
+        self.cue_req: "dict | None" = None
 
     def event_session(self) -> "str | None":
         """The call's session for its row and its events, resolved ONCE (one resolver miss per
@@ -13841,6 +13850,22 @@ class _RecallCall:
             self.tlog.extra["holdout_skipped"] = self.uo_plan.skip    # T5: counted on the row
         if self.held:
             self.tlog.extra["held_out"] = len(self.held)
+        cue_err = self.cue_error()
+        if cue_err:
+            # L280 (2): a cue that could not be resolved is counted on the row and said once.
+            self.tlog.extra["cue_error"] = cue_err
+            click.echo(f"rmx: prompt_recall: cue not recorded ({cue_err})", err=True)
+
+    def cue_error(self) -> "str | None":
+        """Why an observed prompt recall that served rows has no cue ids, else None."""
+        req = self.cue_req
+        if req is None or not req.get("terms") or not (self.delivered or self.held):
+            return None
+        if req.get("error"):
+            return str(req["error"])
+        if "ids" not in req:
+            return "no recall leg returned cue ids"
+        return None
 
     def emit(self) -> None:
         """The call's recall events (21.1 R11), then its injection-capture record (task 31.5
@@ -13965,21 +13990,10 @@ class _RecallCall:
             it["metadata"] = row.get("metadata")
             it["source_path"] = row.get("source_path") or row.get("path")
         items = delivered + held
-        term_ids, paths = [], {}
-        rs = _reader_store()
-        if rs is None:
-            click.echo(f"rmx: {channel}: cue not recorded (no read snapshot to look the "
-                       f"prompt's concepts up in)", err=True)
-        else:
-            try:
-                term_ids, _names, paths = _uo.cue_and_paths(
-                    rs, gate, [], [i for it in items if (i := it.get("entity_id")) is not None])
-            except Exception as e:  # noqa: BLE001 -- said; the payload is already written
-                click.echo(f"rmx: {channel}: cue not recorded ({type(e).__name__}: {e})",
-                           err=True)
-            finally:
-                rs.close()
-        _uo.annotate(items, term_ids=term_ids, name_ids={}, paths=paths, project=root.parent)
+        # L280 (2): the ids came back with the recall itself (`cue_req`); a failure was counted
+        # on the row (`close_row`). A memory's path is its own source file (`metadata`).
+        term_ids = list((self.cue_req or {}).get("ids") or [])
+        _uo.annotate(items, term_ids=term_ids, name_ids={}, paths={}, project=root.parent)
         mode, mode_n = _uo.mode_counts(root, self.session, (phase or {}).get("stm_events_n"))
         return self.uo_plan.obs(cue_n=len(gate), mode=mode, mode_n=mode_n)
 
