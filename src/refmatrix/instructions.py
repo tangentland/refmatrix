@@ -801,16 +801,33 @@ def _outcome(kind: str, b: dict) -> "str | None":
     return mode
 
 
+def _key_values(tool_input: dict, key: str) -> "list[str]":
+    """Every string value of `key` in a call's `tool_input`: the top-level one, then the one in
+    each `edits[*]` item (MultiEdit carries `old_string` / `new_string` per edit, not at the
+    top). task-I1.c, lead ruling L279 (T19 amended): `version-edit` covers MultiEdit, and a
+    match key read only at the top level never saw a MultiEdit's version line."""
+    out = []
+    v = tool_input.get(key)
+    if isinstance(v, str):
+        out.append(v)
+    edits = tool_input.get("edits")
+    if isinstance(edits, list):
+        out.extend(ed[key] for ed in edits
+                   if isinstance(ed, dict) and isinstance(ed.get(key), str))
+    return out
+
+
 def _input_matches(b: dict, tool_input: dict) -> bool:
-    """`match` (every pair a `tool_input` string value searched by its ERE) and `unless` (an ERE
-    over the matched values, or over every string value when there is no `match`)."""
+    """`match` (every pair: some string value of that `tool_input` key, at the top level or in
+    an `edits[*]` item, searched by its ERE) and `unless` (an ERE over the values that matched,
+    or over every top-level string value when there is no `match`)."""
     match = b.get("match") or {}
     vals = []
     for key, ere in match.items():
-        v = tool_input.get(key)
-        if not isinstance(v, str) or not re.search(ere, v):
+        hit = [v for v in _key_values(tool_input, key) if re.search(ere, v)]
+        if not hit:
             return False
-        vals.append(v)
+        vals.extend(hit)
     unless = b.get("unless")
     if unless:
         if not match:
@@ -950,6 +967,33 @@ def _root_flag(words: "tuple[str, ...]") -> "str | None":
     return None
 
 
+def file_target(file_path: str, cwd: "str | None") -> "str | None":
+    """The directory a file tool's call acts in (task-I1.c D3): the directory of `file_path`,
+    so `where` and `when` are judged where the file is. A subagent's envelope carries the dev
+    tree's `cwd` while it edits a clone, so a rule read off `cwd` judged the wrong tree.
+
+    A relative `file_path` is joined to the envelope's `cwd`, never to this process's cwd
+    (lead ruling L279 T3; mutant O4), and the join is NORMALISED before anything walks it:
+    `<store>/../elsewhere/x` left as is would let `store_tree` climb its `..` parents back into
+    the tree the path left (L278 (8); mutant O9, the first scratch D3's bug). A directory that
+    does not exist yet (a Write creating `src/<new package>/mod.py`) is judged at its nearest
+    existing ancestor (L279 T4), or `store_tree` would find no directory and call the call "no
+    store". A relative path with no `cwd` has no known directory: None, which no `where` but
+    `any` accepts and `when` refuses as unreadable."""
+    p = os.path.expanduser(file_path.strip())
+    if not os.path.isabs(p):
+        if not cwd:
+            return None
+        p = os.path.join(cwd, p)
+    d = os.path.dirname(os.path.normpath(p))
+    while not os.path.isdir(d):
+        parent = os.path.dirname(d)
+        if parent == d:
+            return None
+        d = parent
+    return d
+
+
 def effective_targets(env: dict, command_ere: "str | None" = None) -> "list[str | None]":
     """The directories a tool call acts in (task-I1.b3 #d3): `where` and `when` are judged on
     these, never on the envelope's `cwd` alone. ch-bsd counted 360 of 551 live git events
@@ -961,8 +1005,9 @@ def effective_targets(env: dict, command_ere: "str | None" = None) -> "list[str 
     the line (`shell_calls.calls`, the walk bug-318's milestone capture shares): `cwd` moved by
     a leading `cd X &&` / `pushd X`, then by `git -C X`, `--root X` or `REFMATRIX_ROOT=X` (a
     store root counts as the tree it serves). A `cd $X` is not followed: that target is None
-    (unknown), which no `where` but `any` accepts. Any other call has one target, `cwd`.
-    Distinct targets, in order; never empty.
+    (unknown), which no `where` but `any` accepts. A file tool's call (a `file_path` in its
+    `tool_input`) has one target, the directory of that file (`file_target`, task-I1.c D3).
+    Any other call has one target, `cwd`. Distinct targets, in order; never empty.
 
     `command_ere` (the bind's `match.command`): only the simple commands it hits count, so
     `where` judges the command the rule is about, not any command of the line (bsd-i1b3 r1
@@ -973,6 +1018,9 @@ def effective_targets(env: dict, command_ere: "str | None" = None) -> "list[str 
     ti = env.get("tool_input")
     cmd = ti.get("command") if isinstance(ti, dict) else None
     if not isinstance(cmd, str) or not cmd.strip():
+        fp = ti.get("file_path") if isinstance(ti, dict) else None
+        if isinstance(fp, str) and fp.strip():
+            return [file_target(fp, cwd)]
         return [cwd]
     from refmatrix import shell_calls
     calls = shell_calls.calls(cmd, cwd or "")

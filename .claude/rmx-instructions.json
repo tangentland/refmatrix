@@ -1,6 +1,551 @@
 {
   "generated_by": "rmx install-hooks --apply (task-I1.b1; do not edit)",
-  "prefilter": {},
+  "prefilter": {
+    "PreToolUse": [
+      ".refmatrix",
+      "REFMATRIX_ROOT",
+      "bfs",
+      "fd ",
+      "find",
+      "git",
+      "hub",
+      "pytest",
+      "refmatrix.cli",
+      "refmatrix/.venv/",
+      "release",
+      "rmx",
+      "src/",
+      "test-engineer",
+      "tests/",
+      "tholley/refmatrix",
+      "tholley/refmatrix/",
+      "venv-eval/bin/rmx",
+      "version",
+      "~/refmatrix"
+    ]
+  },
   "schema": 1,
-  "units": []
+  "units": [
+    {
+      "bind": [
+        {
+          "event": "PreToolUse",
+          "match": {
+            "command": "\\bgit(\\s+-[^\\s;&|]*(\\s+[^-\\s;&|][^\\s;&|]*)?)*?\\s+(add(\\s+[^\\s;&|]+)*?\\s+(-A|--all|\\.)(?=\\s|$|[;&|)])|commit(\\s+[^\\s;&|]+)*?\\s+(-[A-Za-z]*a[A-Za-z]*|--all)(?=\\s|$|[;&|)]))"
+          },
+          "prefilter": "git",
+          "tool": "Bash",
+          "where": "store"
+        }
+      ],
+      "census": [
+        "R030",
+        "O#commits",
+        "f:save_state_commit_adds_all",
+        "f:shared_tree_no_branch_switch"
+      ],
+      "id": "add-all-shared-tree",
+      "kind": "deny",
+      "priority": 60,
+      "sha": "eef02cd20309b4148c0ef22370b7ef7cd923ad865a43fbadeeb956778b75f679",
+      "source": ".claude/triggers/add-all-shared-tree.md",
+      "text": "In the shared tree, commit your own paths by pathspec: `git add -A`, `git add .` and\n`git commit -a` also take files other sessions and agents have in flight.\n\nInstead: `git add <your paths>` then `git commit` (or `git commit -- <paths>`); a clone of\nyour own may use `-A`."
+    },
+    {
+      "bind": [
+        {
+          "event": "PreToolUse",
+          "match": {
+            "file_path": "\\S"
+          },
+          "prefilter": "test-engineer",
+          "tool": "Edit|Write|MultiEdit",
+          "unless": "(^|/)tests/",
+          "when": {
+            "git-dirty": {
+              "paths": [
+                ":(top)",
+                ":(top,exclude)tests/"
+              ]
+            }
+          },
+          "who": "agent:ch-test-engineer"
+        },
+        {
+          "event": "PreToolUse",
+          "match": {
+            "command": "(^|[;&|(\\n])\\s*(\\S*/)?(sed\\s+(\\S+\\s+)*?(-[A-Za-z]*i|--in-place)|perl\\s+(\\S+\\s+)*?-[A-Za-z]*i)"
+          },
+          "prefilter": "test-engineer",
+          "tool": "Bash",
+          "unless": "(^|[\\s/'\"])tests/",
+          "when": {
+            "git-dirty": {
+              "paths": [
+                ":(top)",
+                ":(top,exclude)tests/"
+              ]
+            }
+          },
+          "who": "agent:ch-test-engineer"
+        }
+      ],
+      "census": [
+        "R065",
+        "f:commit_before_mutation_revert",
+        "f:mutation_commit_must_hold_the_fix"
+      ],
+      "id": "commit-before-mutation",
+      "kind": "deny",
+      "priority": 55,
+      "sha": "543c5dcdb6076380a87f422ccf0a11637aa849ce406593607a4d1b15c3cb7707",
+      "source": "refmatrix/templates/practices/tdd/triggers/commit-before-mutation.md",
+      "text": "Commit before you mutate: a tracked file outside `tests/` already differs from HEAD, and the\nmutation loop restores each mutant with `git checkout`, which would also wipe that change.\n\nInstead: commit the change first (`git status --short` shows nothing outside `tests/`), then\napply each mutant and restore it with `git checkout -- <file>` in its own command."
+    },
+    {
+      "bind": [
+        {
+          "event": "PreToolUse",
+          "match": {
+            "command": "\\bgit\\s+([^\\s;&|]+\\s+)*?-C\\s+~/refmatrix/?(?=\\s)(\\s+-[^\\s;&|]*(\\s+[^-\\s;&|][^\\s;&|]*)?)*?\\s+(checkout|switch|merge|reset|rebase|cherry-pick|revert|commit|am|stash|restore|pull(?!\\s+--ff-only\\s+origin\\s+master\\s*($|[;&|)])))(?=\\s|$|[;&|)])|(^|[;&|(\\n])\\s*cd\\s+~/refmatrix/?(?=\\s|$|[;&|)])[^\\n]*?[;&|(]\\s*git(\\s+-[^\\s;&|]*(\\s+[^-\\s;&|][^\\s;&|]*)?)*?\\s+(checkout|switch|merge|reset|rebase|cherry-pick|revert|commit|am|stash|restore|pull(?!\\s+--ff-only\\s+origin\\s+master\\s*($|[;&|)])))(?=\\s|$|[;&|)])"
+          },
+          "prefilter": "~/refmatrix",
+          "tool": "Bash"
+        },
+        {
+          "event": "PreToolUse",
+          "match": {
+            "command": "\\bgit\\s+([^\\s;&|]+\\s+)*?-C\\s+/Users/tholley/refmatrix/?(?=\\s)(\\s+-[^\\s;&|]*(\\s+[^-\\s;&|][^\\s;&|]*)?)*?\\s+(checkout|switch|merge|reset|rebase|cherry-pick|revert|commit|am|stash|restore|pull(?!\\s+--ff-only\\s+origin\\s+master\\s*($|[;&|)])))(?=\\s|$|[;&|)])|(^|[;&|(\\n])\\s*cd\\s+/Users/tholley/refmatrix/?(?=\\s|$|[;&|)])[^\\n]*?[;&|(]\\s*git(\\s+-[^\\s;&|]*(\\s+[^-\\s;&|][^\\s;&|]*)?)*?\\s+(checkout|switch|merge|reset|rebase|cherry-pick|revert|commit|am|stash|restore|pull(?!\\s+--ff-only\\s+origin\\s+master\\s*($|[;&|)])))(?=\\s|$|[;&|)])"
+          },
+          "prefilter": "tholley/refmatrix",
+          "tool": "Bash"
+        }
+      ],
+      "census": [
+        "R011",
+        "C#git-workflow",
+        "P#commands",
+        "O#release"
+      ],
+      "id": "deploy-from-master",
+      "kind": "deny",
+      "priority": 60,
+      "sha": "b59bcc016d1ddc7a99bcad359c71cb31a17393ee03dd41a22ca2482f862f28bb",
+      "source": ".claude/triggers/deploy-from-master.md",
+      "text": "The deploy tree moves only to a committed `master` sha: by `git pull --ff-only origin master`\nand no other git verb that changes its refs or files.\n\nInstead: commit and merge on `master` in `~/claude_tools/refmatrix`, then\n`git -C ~/refmatrix pull --ff-only origin master` and `rmx daemon restart --relaunch`."
+    },
+    {
+      "bind": [
+        {
+          "event": "PreToolUse",
+          "match": {
+            "file_path": "^/Users/tholley/refmatrix/"
+          },
+          "prefilter": "tholley/refmatrix/",
+          "tool": "Edit|Write|MultiEdit"
+        }
+      ],
+      "census": [
+        "R007",
+        "f:refmatrix_dev_deploy_split",
+        "P#layout",
+        "f:deploy_tree_copy_only_under_grant"
+      ],
+      "id": "deploy-tree-edit",
+      "kind": "deny",
+      "priority": 60,
+      "sha": "6661c21a7b7bef5850c89a6ac99c9dcb4f93afdda6cec475b978db1f238b6eea",
+      "source": ".claude/triggers/deploy-tree-edit.md",
+      "text": "`~/refmatrix` is the deploy tree: it is never edited. Every change is made in the dev tree\n`~/claude_tools/refmatrix`, committed on `master`, and reaches the deploy tree by\n`git pull --ff-only`.\n\nInstead: make the same edit under `~/claude_tools/refmatrix`, commit it, and deploy with\n`git -C ~/refmatrix pull --ff-only origin master`."
+    },
+    {
+      "bind": [
+        {
+          "event": "PreToolUse",
+          "match": {
+            "command": "(^|[\\s;&|(])(~|/Users/tholley)/refmatrix/\\.venv/bin/(pip[0-9.]*|python[0-9.]*(\\s+-\\S+)*?\\s+-m\\s+pip)\\s+install\\s[^;&|\\n]*(~|/Users/tholley)/claude_tools/refmatrix(?=[\\s/\\[\\]\"'`;&|)]|$)"
+          },
+          "prefilter": "refmatrix/.venv/",
+          "tool": "Bash"
+        }
+      ],
+      "census": [
+        "R008",
+        "P#layout",
+        "f:deploy_tree_is_the_runtime",
+        "f:rmx_binary_is_deploy",
+        "r:editable_venv_distinfo_lag"
+      ],
+      "id": "deploy-venv-editable",
+      "kind": "deny",
+      "priority": 60,
+      "sha": "ffd14d3e771a4525e2993d29a6a7f53f2807ce65992f5fe35a87414af96f1d12",
+      "source": ".claude/triggers/deploy-venv-editable.md",
+      "text": "The deploy venv never installs the dev tree: an editable install of `~/claude_tools/refmatrix`\nmakes `rmx`, every daemon and the hub run uncommitted dev code.\n\nInstead: `~/refmatrix/.venv/bin/pip install -e ~/refmatrix`, then check that\n`rmx version -v` shows `~/refmatrix/src`."
+    },
+    {
+      "bind": [
+        {
+          "event": "PreToolUse",
+          "match": {
+            "command": "(^|[;&|(\\n])\\s*([A-Za-z_][A-Za-z0-9_]*=\\S*\\s+)*((\\S*/)?(env|time|nice|timeout|caffeinate)\\s+(\\S+\\s+)*?)?(\\S*/)?\\.venv-eval/bin/rmx(?=\\s|$|[;&|)])"
+          },
+          "prefilter": "venv-eval/bin/rmx",
+          "tool": "Bash",
+          "where": "store"
+        },
+        {
+          "event": "PreToolUse",
+          "match": {
+            "command": "(^|[;&|(\\n])\\s*([A-Za-z_][A-Za-z0-9_]*=\\S*\\s+)*((\\S*/)?(env|time|nice|timeout|caffeinate)\\s+(\\S+\\s+)*?)?(\\S*/)?python[0-9.]*(\\s+-\\S+)*?\\s+-m\\s+refmatrix\\.cli(?=\\s|$|[;&|)])"
+          },
+          "prefilter": "refmatrix.cli",
+          "tool": "Bash",
+          "where": "store"
+        }
+      ],
+      "census": [
+        "R001",
+        "C#development-commands",
+        "P#commands",
+        "a:ch-bsd.local",
+        "a:ch-implementer.local",
+        "handoff#resume"
+      ],
+      "id": "dev-rmx-live-store",
+      "kind": "deny",
+      "priority": 60,
+      "sha": "d3c1cd375425d6b204b6f0c435317ad340f87a5dead67ac60fd1b1ce2dfb6c7e",
+      "source": ".claude/triggers/dev-rmx-live-store.md",
+      "text": "The dev-venv `rmx` never runs against a live store: a bumped version trips the hub\nhandshake and restarts the fleet, and dev code writing beside the daemon crashes DuckDB.\n\nInstead: verify dev code with pytest through `scripts/lane-local.sh`, or run the dev `rmx`\nwith `--root <a mkdtemp() store>`; the deployed `rmx` reads the live store."
+    },
+    {
+      "bind": [
+        {
+          "event": "PreToolUse",
+          "match": {
+            "command": "(^|[;&|(\\n])\\s*(sudo\\s+)?(\\S*/)?find\\s+(-[HLP]\\s+)*([^-\\s;&|][^\\s;&|]*\\s+)*?/(?=\\s|$|[;&|)])"
+          },
+          "prefilter": "find",
+          "tool": "Bash"
+        },
+        {
+          "event": "PreToolUse",
+          "match": {
+            "command": "(^|[;&|(\\n])\\s*(sudo\\s+)?(\\S*/)?bfs\\s+(-[HLP]\\s+)*([^-\\s;&|][^\\s;&|]*\\s+)*?/(?=\\s|$|[;&|)])"
+          },
+          "prefilter": "bfs",
+          "tool": "Bash"
+        },
+        {
+          "event": "PreToolUse",
+          "match": {
+            "command": "(^|[;&|(\\n])\\s*(sudo\\s+)?(\\S*/)?fd\\s+([^\\s;&|]+\\s+)*?/(?=\\s|$|[;&|)])"
+          },
+          "prefilter": "fd ",
+          "tool": "Bash"
+        }
+      ],
+      "census": [
+        "R021",
+        "f:never_search_from_root",
+        "brief:census-rules"
+      ],
+      "id": "find-from-root",
+      "kind": "deny",
+      "priority": 50,
+      "sha": "b6f5c02d95660f33963f05a527cfb6328f870e32a7c3a6602ab2b138cc3a7445",
+      "source": "refmatrix/templates/triggers/find-from-root.md",
+      "text": "Never search the filesystem from `/`: a `find /` walks every mount and can hang for an hour\non a stuck one.\n\nInstead: scope the search to the repo or a named directory, for example\n`find . -name <pattern>` or `find ~/github/<repo> -name <pattern>`."
+    },
+    {
+      "bind": [
+        {
+          "event": "PreToolUse",
+          "match": {
+            "command": "(^|[;&|(\\n])\\s*([A-Za-z_][A-Za-z0-9_]*=\\S*\\s+)*(\\S*/)?rmx(\\s+--?[A-Za-z][A-Za-z0-9_-]*(=\\S+|\\s+[^-\\s;&|]\\S*)?)*?\\s+hub\\s+start(?=\\s|$|[;&|)])"
+          },
+          "prefilter": "hub",
+          "tool": "Bash"
+        }
+      ],
+      "census": [
+        "R037",
+        "f:hub_restart_via_launchctl",
+        "f:hub_kickstart_orphan_pileup",
+        "O#release"
+      ],
+      "id": "hub-start",
+      "kind": "deny",
+      "priority": 50,
+      "sha": "01f793997838d4d71094218b72c133cdd6a783c9b734ed66994753d175ad92be",
+      "source": "refmatrix/templates/triggers/hub-start.md",
+      "text": "Never `rmx hub start`: it runs the hub outside launchd, and the old process keeps port 7777,\nso orphans pile up.\n\nInstead: `rmx hub stop`, then ONE `launchctl kickstart gui/$(id -u)/com.refmatrix.hub`, then\n`rmx hub status`."
+    },
+    {
+      "bind": [
+        {
+          "event": "PreToolUse",
+          "match": {
+            "file_path": "(^|/)src/"
+          },
+          "mode": "gate",
+          "prefilter": "src/",
+          "tool": "Edit|Write|MultiEdit",
+          "where": "store",
+          "who": "main"
+        },
+        {
+          "event": "PreToolUse",
+          "match": {
+            "file_path": "(^|/)tests/"
+          },
+          "mode": "gate",
+          "prefilter": "tests/",
+          "tool": "Edit|Write|MultiEdit",
+          "where": "store",
+          "who": "main"
+        }
+      ],
+      "census": [
+        "R134",
+        "O#roles-lead"
+      ],
+      "id": "lead-writes-src",
+      "kind": "inject",
+      "priority": 40,
+      "sha": "d097ece5ac563d26818a2e304dac88faf6a332f3f0bc5dd5153e2ed85b04feb1",
+      "source": ".claude/triggers/lead-writes-src.md",
+      "text": "The lead dispatches, decides and merges; it writes no `src/` or tests beyond a one-line\nliteral. This edit is held once: if it is that literal, retry it; otherwise hand it off.\n\nInstead: dispatch the change to an agent in its own littlebig clone (RED and GREEN in\nseparate hands), or retry this exact call if it is a one-line literal."
+    },
+    {
+      "bind": [
+        {
+          "event": "PreToolUse",
+          "match": {
+            "command": "(^|[;&|(\\n])\\s*([A-Za-z_][A-Za-z0-9_]*=\\S*\\s+)*((\\S*/)?(env|time|nice|timeout|caffeinate|lockf)\\s+(\\S+\\s+)*?)?(\\S*/)?(pytest|python[0-9.]*(\\s+-\\S+)*?\\s+-m\\s+pytest)(?=\\s|$)([^;&|\\n]*?)\\s(--ignore(-glob)?(=|\\s)|--deselect(=|\\s)|-k\\s*(\"[^\"]*|'[^']*|\\S*)\\bnot\\b)"
+          },
+          "prefilter": "pytest",
+          "tool": "Bash"
+        }
+      ],
+      "census": [
+        "R048",
+        "C#system-dependent-tests",
+        "C#test-discipline",
+        "a:ch-implementer",
+        "a:ch-test-engineer"
+      ],
+      "id": "no-skipped-groups",
+      "kind": "deny",
+      "priority": 50,
+      "sha": "166d84d4efa9909b5bf398fa801e0fa364da7412738111cc6e033d965fa309bc",
+      "source": "refmatrix/templates/practices/tdd/triggers/no-skipped-groups.md",
+      "text": "Every test runs: a failing group is never left out with `--ignore`, `--deselect` or a `-k`\nexpression that holds `not`. A broken environment is fixed, not filtered.\n\nInstead: run the whole set, and fix what fails, or mark it `xfail(strict=True)` with its bug\nid and say so."
+    },
+    {
+      "bind": [
+        {
+          "event": "PreToolUse",
+          "match": {
+            "command": "(^|[;&|(\\n])\\s*export\\s+([^\\s;&|]+\\s+)*?REFMATRIX_ROOT(?=[=\\s;&|)]|$)"
+          },
+          "prefilter": "REFMATRIX_ROOT",
+          "tool": "Bash"
+        },
+        {
+          "event": "PreToolUse",
+          "match": {
+            "command": "(^|[;&|(\\n])\\s*(ln\\s+([^\\s;&|]+\\s+)*?-[A-Za-z]*s|cp\\s+([^\\s;&|]+\\s+)*?-[A-Za-z]*[rRa])[A-Za-z]*\\s+([^\\s;&|]+\\s+)*?[^\\s;&|]*\\.refmatrix/?(?=\\s|$|[;&|)])"
+          },
+          "prefilter": ".refmatrix",
+          "tool": "Bash"
+        }
+      ],
+      "census": [
+        "R004",
+        "P#corpus",
+        "O#roles-agents"
+      ],
+      "id": "no-store-export",
+      "kind": "deny",
+      "priority": 60,
+      "sha": "f08ea6a305046373d80c07384702de30a0e840be0d5e29589c80bb9ac058395f",
+      "source": ".claude/triggers/no-store-export.md",
+      "text": "`REFMATRIX_ROOT` is never exported, and a `.refmatrix/` is never linked or copied into a\nclone: both point dev code and test runs at a live store.\n\nInstead: set `REFMATRIX_ROOT=<store>` for the one process (`scripts/rmx-master <verb>` does),\nor copy `.refmatrix/catalog.read.duckdb` to a scratch dir and open the copy read-only."
+    },
+    {
+      "bind": [
+        {
+          "event": "PreToolUse",
+          "match": {
+            "command": "\\bgit\\s+([^\\s;&|]+\\s+)*?-C\\s+~/refmatrix/?(?=\\s)(\\s+-[^\\s;&|]*(\\s+[^-\\s;&|][^\\s;&|]*)?)*?\\s+push(?=\\s|$|[;&|)])|(^|[;&|(\\n])\\s*cd\\s+~/refmatrix/?(?=\\s|$|[;&|)])[^\\n]*?[;&|(]\\s*git(\\s+-[^\\s;&|]*(\\s+[^-\\s;&|][^\\s;&|]*)?)*?\\s+push(?=\\s|$|[;&|)])"
+          },
+          "prefilter": "~/refmatrix",
+          "tool": "Bash"
+        },
+        {
+          "event": "PreToolUse",
+          "match": {
+            "command": "\\bgit\\s+([^\\s;&|]+\\s+)*?-C\\s+/Users/tholley/refmatrix/?(?=\\s)(\\s+-[^\\s;&|]*(\\s+[^-\\s;&|][^\\s;&|]*)?)*?\\s+push(?=\\s|$|[;&|)])|(^|[;&|(\\n])\\s*cd\\s+/Users/tholley/refmatrix/?(?=\\s|$|[;&|)])[^\\n]*?[;&|(]\\s*git(\\s+-[^\\s;&|]*(\\s+[^-\\s;&|][^\\s;&|]*)?)*?\\s+push(?=\\s|$|[;&|)])"
+          },
+          "prefilter": "tholley/refmatrix",
+          "tool": "Bash"
+        }
+      ],
+      "census": [
+        "R010",
+        "f:push_from_dev_not_deploy",
+        "C#git-workflow",
+        "r:github_remote"
+      ],
+      "id": "push-from-deploy",
+      "kind": "deny",
+      "priority": 60,
+      "sha": "9a08a93c8a9a3b2341abc342f14d49d593624aa8e9501aa431d4cf066d1417cc",
+      "source": ".claude/triggers/push-from-deploy.md",
+      "text": "GitHub is pushed from the dev repo only: the deploy tree's origin is the dev repo, so a push\nfrom `~/refmatrix` goes to the wrong remote. The user pushes.\n\nInstead: `git -C ~/claude_tools/refmatrix push origin master:main`, or leave the push to the\nuser."
+    },
+    {
+      "bind": [
+        {
+          "event": "PreToolUse",
+          "match": {
+            "command": "\\bgit(\\s+-[^\\s;&|]*(\\s+[^-\\s;&|][^\\s;&|]*)?)*?\\s+(checkout|switch)(\\s+-[^\\s;&|]*)*\\s+release(?=\\s|$|[;&|)])"
+          },
+          "prefilter": "release",
+          "tool": "Bash"
+        },
+        {
+          "event": "PreToolUse",
+          "match": {
+            "command": "\\bgit(\\s+-[^\\s;&|]*(\\s+[^-\\s;&|][^\\s;&|]*)?)*?\\s+push(\\s+[^\\s;&|]+)*?\\s+(\\+?[^\\s:;&|]*:)?(refs/heads/)?release(?=\\s|$|[;&|)])"
+          },
+          "prefilter": "release",
+          "tool": "Bash"
+        }
+      ],
+      "census": [
+        "R012",
+        "C#permissions",
+        "O#commits"
+      ],
+      "id": "release-branch-commit",
+      "kind": "deny",
+      "priority": 60,
+      "sha": "7e91ca0bc40e8a8943bfcfa720032d16e25ebf64c5bcffbddd3519322091bd50",
+      "source": ".claude/triggers/release-branch-commit.md",
+      "text": "Nothing is committed to the `release` branch: no checkout of it, no switch to it, no push\nwhose target is it.\n\nInstead: work on a task branch, merge to `master` with `--no-ff`, and leave `release` to the\nuser."
+    },
+    {
+      "bind": [
+        {
+          "event": "PreToolUse",
+          "match": {
+            "command": "(^|[;&|(\\n])\\s*([A-Za-z_][A-Za-z0-9_]*=\\S*\\s+)*((\\S*/)?(env|time|nice|timeout|caffeinate)\\s+(\\S+\\s+)*?)?(\\S*/)?rmx(\\s+--?[A-Za-z][A-Za-z0-9_-]*(=\\S+|\\s+[^-\\s;&|]\\S*)?)*?\\s+(sync|ingest|ingest-gmd|reingest|memory\\s+(add|forget|organise)|memory\\s+compile(\\s+[^\\s;&|]+)*?\\s+--apply|protect|noise|forget|partition|daemon|hub)(?=\\s|$|[;&|)])"
+          },
+          "prefilter": "rmx",
+          "tool": "Bash",
+          "where": "store",
+          "who": "subagent"
+        }
+      ],
+      "census": [
+        "R003",
+        "P#corpus",
+        "O#roles-agents",
+        "f:subagents_read_only_on_live_stores"
+      ],
+      "id": "subagent-store-write",
+      "kind": "deny",
+      "priority": 60,
+      "sha": "aef0fb7476cdb1620ac680b68ff69dc161e5d84f9452ef9dce50e3f33b40b21b",
+      "source": ".claude/triggers/subagent-store-write.md",
+      "text": "Subagents are read-only on every live store: no `rmx` write or lifecycle verb (`sync`,\n`ingest`, `memory add|forget|organise`, `memory compile --apply`, `protect`, `noise`,\n`forget`, `partition`, `daemon`, `hub`). Writes to a live store are the lead's.\n\nInstead: read with `scripts/rmx-master <verb>` or the read-only rmx MCP tools, run the verb\nunder a `mkdtemp()` root, or hand the write to the lead."
+    },
+    {
+      "bind": [
+        {
+          "event": "PreToolUse",
+          "match": {
+            "command": "(^|[;&|(\\n])\\s*([A-Za-z_][A-Za-z0-9_]*=\\S*\\s+)*((\\S*/)?(env|time|nice|timeout|caffeinate|lockf)\\s+(\\S+\\s+)*?)?(\\S*/)?(pytest|python[0-9.]*(\\s+-\\S+)*?\\s+-m\\s+pytest)(?=\\s|$|[;&|)])"
+          },
+          "prefilter": "pytest",
+          "tool": "Bash",
+          "unless": "\\|\\s*tee\\s|(^|\\s)(&|1)?>>?\\s*(?!&|/dev/)[^\\s;&|]|--collect-only|--co(\\s|$)"
+        }
+      ],
+      "census": [
+        "R047",
+        "C#development-commands",
+        "P#commands",
+        "a:ch-test-engineer.local",
+        "a:ch-implementer.local",
+        "a:ch-implementer",
+        "a:ch-test-engineer",
+        ".claude/hooks/enforce-test-to-file.sh"
+      ],
+      "id": "test-output-to-file",
+      "kind": "deny",
+      "priority": 50,
+      "sha": "c2574179bb7de01b3fa31fc8ea7deb80d6312ae9d2a669a43a659ba3dd43ee8d",
+      "source": "refmatrix/templates/practices/tdd/triggers/test-output-to-file.md",
+      "text": "A test run writes its whole output to a file: a streamed tally can be cut off, and the file is\nthe evidence the next reader checks.\n\nInstead: run the same command with `2>&1 | tee <log file>` on the end (the project's log\ndirectory is in its profile), then read the tally from the file."
+    },
+    {
+      "bind": [
+        {
+          "event": "PreToolUse",
+          "match": {
+            "file_path": "(^|/)(pyproject\\.toml|src/refmatrix/__init__\\.py)$",
+            "new_string": "(?m)^\\s*(__version__|version)\\s*="
+          },
+          "prefilter": "version",
+          "tool": "Edit|MultiEdit",
+          "who": "subagent"
+        },
+        {
+          "event": "PreToolUse",
+          "match": {
+            "file_path": "(^|/)(pyproject\\.toml|src/refmatrix/__init__\\.py)$",
+            "new_string": "(?m)^\\s*(__version__|version)\\s*="
+          },
+          "prefilter": "version",
+          "tool": "Edit|MultiEdit",
+          "where": "no-store"
+        },
+        {
+          "event": "PreToolUse",
+          "match": {
+            "content": "(?m)^\\s*(__version__|version)\\s*=",
+            "file_path": "(^|/)(pyproject\\.toml|src/refmatrix/__init__\\.py)$"
+          },
+          "prefilter": "version",
+          "tool": "Write",
+          "who": "subagent"
+        },
+        {
+          "event": "PreToolUse",
+          "match": {
+            "content": "(?m)^\\s*(__version__|version)\\s*=",
+            "file_path": "(^|/)(pyproject\\.toml|src/refmatrix/__init__\\.py)$"
+          },
+          "prefilter": "version",
+          "tool": "Write",
+          "where": "no-store"
+        }
+      ],
+      "census": [
+        "C7",
+        "a:ch-implementer.local",
+        "O#release"
+      ],
+      "id": "version-edit",
+      "kind": "deny",
+      "priority": 60,
+      "sha": "f43deacffe10091276d121b687536477d55fbce3a2c4f10ba3308725e76d6b4a",
+      "source": ".claude/triggers/version-edit.md",
+      "text": "The version line in `pyproject.toml` and `src/refmatrix/__init__.py` is bumped only by the\nlead's release commit on `master`, never on a task branch or by an agent.\n\nInstead: leave the version as it is and name the bump the release needs in your report; if\nthe edit only touches lines near it, keep the `version` line out of the edit."
+    }
+  ]
 }

@@ -1,0 +1,98 @@
+---
+gmd: "0.1"
+id: subagent-store-write
+title: "refmatrix local deny: a subagent runs no rmx write or lifecycle verb on a live store (R003)"
+tags: [instruction-unit, deny, local, store-safety, subagent]
+metadata:
+  node_type: unit
+unit:
+  kind: deny
+  bind:
+    # `rmx` (any path to it, `rmx-master` excluded: it must be the word `rmx`) in command
+    # position, its global options skipped, then a write or lifecycle verb. `memory compile`
+    # only with `--apply`; every `daemon` and `hub` subcommand (trap 10). A teammate (an
+    # `agent_id`) is a subagent. Judged where the call acts (`cd X &&`, `--root X`).
+    - event: PreToolUse
+      tool: Bash
+      match:
+        command: '(^|[;&|(\n])\s*([A-Za-z_][A-Za-z0-9_]*=\S*\s+)*((\S*/)?(env|time|nice|timeout|caffeinate)\s+(\S+\s+)*?)?(\S*/)?rmx(\s+--?[A-Za-z][A-Za-z0-9_-]*(=\S+|\s+[^-\s;&|]\S*)?)*?\s+(sync|ingest|ingest-gmd|reingest|memory\s+(add|forget|organise)|memory\s+compile(\s+[^\s;&|]+)*?\s+--apply|protect|noise|forget|partition|daemon|hub)(?=\s|$|[;&|)])'
+      prefilter: 'rmx'
+      who: subagent
+      where: store
+  priority: 60
+  census: [R003, "P#corpus", "O#roles-agents", "f:subagents_read_only_on_live_stores"]
+  fixtures:
+    fire:
+      - envelope:
+          hook_event_name: PreToolUse
+          session_id: fixture-session
+          agent_id: a999
+          agent_type: ch-implementer
+          tool_name: Bash
+          tool_input: {command: "rmx sync"}
+        store: present
+      - envelope:
+          hook_event_name: PreToolUse
+          session_id: fixture-session
+          agent_id: a123
+          agent_type: ch-bsd
+          tool_name: Bash
+          tool_input: {command: "cd . && rmx memory compile --apply"}
+        store: present
+      - envelope:
+          hook_event_name: PreToolUse
+          session_id: fixture-session
+          agent_id: a999
+          agent_type: ch-implementer
+          tool_name: Bash
+          tool_input: {command: "rmx hub stop"}
+        store: present
+    pass:
+      - envelope:
+          hook_event_name: PreToolUse
+          session_id: fixture-session
+          agent_id: a999
+          agent_type: ch-implementer
+          tool_name: Bash
+          tool_input: {command: "cd .. && rmx memory compile --apply"}
+        store: present
+      - envelope:
+          hook_event_name: PreToolUse
+          session_id: fixture-session
+          tool_name: Bash
+          tool_input: {command: "rmx sync"}
+        store: present
+      - envelope:
+          hook_event_name: PreToolUse
+          session_id: fixture-session
+          agent_id: a999
+          agent_type: ch-implementer
+          tool_name: Bash
+          tool_input: {command: "rmx sync"}
+        store: absent
+      - envelope:
+          hook_event_name: PreToolUse
+          session_id: fixture-session
+          agent_id: a999
+          agent_type: ch-implementer
+          tool_name: Bash
+          tool_input: {command: "scripts/rmx-master context store_lock"}
+        store: present
+      - envelope:
+          hook_event_name: PreToolUse
+          session_id: fixture-session
+          agent_id: a999
+          agent_type: ch-implementer
+          tool_name: Bash
+          tool_input: {command: "rmx memory compile"}
+        store: present
+---
+
+# Subagents are read-only on a live store {#root}
+
+Subagents are read-only on every live store: no `rmx` write or lifecycle verb (`sync`,
+`ingest`, `memory add|forget|organise`, `memory compile --apply`, `protect`, `noise`,
+`forget`, `partition`, `daemon`, `hub`). Writes to a live store are the lead's.
+
+Instead: read with `scripts/rmx-master <verb>` or the read-only rmx MCP tools, run the verb
+under a `mkdtemp()` root, or hand the write to the lead.
