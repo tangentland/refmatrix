@@ -672,7 +672,9 @@ def test_ledgers_share_one_helper(ledger):
     file, a generated `rmx rules loaded` that has opened it writes nothing; released, its row
     lands. `handoff-lone-surrogate` (S1): a handoff row holding a lone surrogate is written (as
     on master, `ensure_ascii`) and does not raise. c3df67a2: B1 and S1 fail; G2 and G3 pass
-    there and kill mutants B and C."""
+    there and kill mutants B and C. `*-deep-nest` (confirm-lite b2-c1-S1): a line nested
+    200,000 deep (`json.loads` raises RecursionError) is kept and counted as one unreadable
+    line; the append writes, the stamp is written, the save prints, both views render."""
     now = int(time.time())
     if ledger.endswith("-bad-ts"):
         return _planted_bad_ts(ledger.split("-")[0], now)
