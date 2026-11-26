@@ -21,7 +21,6 @@ import json
 import os
 import shutil
 import subprocess
-import time
 from pathlib import Path
 
 import pytest
@@ -458,9 +457,7 @@ def test_detection_failures(case, site, request):
         shim = request.getfixturevalue("slow_git")
         env = {"PATH": f"{shim}{os.pathsep}{os.environ['PATH']}", LS_FILES_TIMEOUT_ENV: "0.5"}
     before = tree(proj)
-    t0 = time.monotonic()
     r = apply(root, site, timeout=60, **env)
-    took = time.monotonic() - t0
     out = iu.out_of(r)
     assert r.returncode != 0, f"--apply went on after detection failed ({case}):\n{out}"
     assert not tree_diff(before, tree(proj)), (
@@ -468,7 +465,11 @@ def test_detection_failures(case, site, request):
     named = has_line(out, "git", "ls-files") or has_line(out, "git", "detect", ci=True)
     assert named, f"the failure does not name git's detection read:\n{out}"
     if case == "git-held":
-        assert took < 8, f"--apply took {took:.1f} s: the {LS_FILES_TIMEOUT_ENV} knob is not read"
+        # The budget is honoured by its mechanism, not by a wall clock (29.4 #r3-rule; CLAUDE.md
+        # test discipline rule 6): the refusal names the knob and the test-sized value it read.
+        # A child that ignored the knob would name the 10 s default (O9).
+        assert has_line(out, LS_FILES_TIMEOUT_ENV, "0.5 s"), (
+            f"the refusal does not name {LS_FILES_TIMEOUT_ENV} and its 0.5 s value:\n{out}")
     c = check(root, site, timeout=60, **env)
     cout = iu.out_of(c)
     assert c.returncode == 1, f"--check passed after detection failed ({case}):\n{cout}"

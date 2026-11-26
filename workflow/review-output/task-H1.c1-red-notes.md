@@ -75,11 +75,11 @@ and the mutant at `c3c49e6a`, where three tests fail. `__pycache__` was cleared 
 | O6 | no `.git` falls back to a directory walk | `test_detection[no-git]` |
 | O7 | the cell limit compared with `>=` | `test_preload_budget[cell-over-6000]` (the 6,000 B cell is accepted) |
 | O8 | the overlay skill kept after the overlay is deleted | `test_overlay_skill[deleted]` |
-| O9 | the `ls-files` knob not read | `test_detection_failures[git-held]` (under 8 s) |
+| O9 | the `ls-files` knob not read | `test_detection_failures[git-held]`: the refusal names `RMX_LS_FILES_TIMEOUT_S` and `0.5 s` (fix `6a15082e`; **run:** mutant `23ae0337` on green `6b9f7c05` + fix fails, "within 10 s", lane `h1c1-fix-O9-23ae0337.log`) |
 | O10 | a pack selected but not installed is read as in sync | `test_packs_follow_selection[selected-not-installed]` |
 | O11 | `requires` ignored (a framework selected on its dependency alone) | `test_detection[framework-without-base]` (L281 T11) |
 
-No row is "none". {#mutations-none}
+No row is "none". The first `took < 8` form of O9's kill was an unlisted wall-clock bound (`test_wallclock_census`); `red-h1c1-fix` replaced it with the mechanism assertion. At `6a15082e` the RED files plus the nine repo guards: 56 failed (the RED set), 510 passed, no guard failed (`h1c1-redfix-6a15082e.log`); on green `6b9f7c05` + the fix (`6a55a740`) `test_detection_failures` and the census: 43 passed (`h1c1-fix-on-green-6a55a740.log`). {#mutations-none}
 
 ## Traps: contracts these tests fix that the spec leaves open {#traps}
 
