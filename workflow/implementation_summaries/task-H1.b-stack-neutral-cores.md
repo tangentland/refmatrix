@@ -348,6 +348,31 @@ instruction artifacts:
 demanded in a project that tracks a Dockerfile (D6). Risk 1's agent spawn from an installed
 core is the lead's, after the merge.
 
+## Fold of ch-bsd r1 (`bsd-h1b-r1-ab7c0b1a`: 0B/4G/4S/3M) {#fold-r1}
+
+Commit `7c830277`. G1-G4 and the four mock forms added to the stack-term seed are red-h1b's
+(tests). {#fold-r1-lead}
+
+- **S-1** `ch-gap-master.md`'s mock-usage scan named `@patch, MagicMock, dependency_overrides,
+  vi.mock`; it now names "the stack's mock forms, as the stack cell or the project overlay
+  lists them". {#fold-s1}
+- **S-2** the `ch-bsd` core dropped `(L216, 2026-11-24)` (`#0a-open-findings`), the F1/L213
+  parenthetical (`#update-last-run-log`), "frozen at run 54", `(Q92 = a, L259)` and the sweep
+  roots `src/`, `ui/src/` ("the project's source roots (the project overlay names them, with
+  migrations/schema and any language-specific comment locations)"). `ch-bsd.local.md` keeps
+  their provenance and this repo's roots (`src/ --include="*.py"`, no `ui/src/`, no
+  migrations). **One accepted exception** (the lead's ruling, 2026-11-26):
+  `(consequence package, L213, 2026-11-24)` at `ch-bsd.md:319` stays, because it is inside
+  `#severity-levels`, which stays byte-identical to base (D1, [[task-I1.d-first-skills#ac-3]]);
+  that contract outranks one dangling parenthetical. The fold's edit script asserts the section
+  unchanged. {#fold-s2}
+- **M-2** this repo's mechanism ids return to its overlays (D8): `ch-test-engineer.local.md`
+  names `monkeypatch` (the id `workflow/test_mock_registry.md` uses, 11 rows) and
+  `unittest-mock` (not used by the registry today; the brief's "uses them" holds for
+  `monkeypatch` only); a new `ch-security-auditor.local.md` names `pip-audit`. {#fold-m2}
+- **D8** the two changed cores are re-installed; every installed agent equals its core except
+  the `id:` line, every installed `ch-*` command equals its template. {#fold-d8}
+
 ## Handoffs {#handoff}
 
 - **The overlay sentence and its guard flip** → [[task-H1.c-composition-and-detection#d4]].
