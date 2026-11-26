@@ -524,6 +524,8 @@ def test_apply_refuses_a_local_unit_at_a_packaged_path(layer, _overlay_with_trig
 # `--apply` keeps the recorded value; a flags file without the key renders exactly as before.
 # `--check` is clean after `--apply` in both. Through the dev `rmx` in the sandbox project.
 
+import os  # noqa: E402
+
 from tests import instruction_units_support as _iu2  # noqa: E402
 
 
@@ -575,3 +577,57 @@ def test_instructions_option_is_recorded_and_checked(option):
         assert len(_instruction_cmds(_installed_hooks(proj))) == 3
         c = _iu.check(root)
         assert c.returncode == 0, _iu.out_of(c)
+
+
+_GUARD_PATHS = ["check-recorded-unknown-event", "apply-unknown-event", "loaded-unreadable-file"]
+
+
+@pytest.mark.parametrize("path", _GUARD_PATHS)
+def test_instruction_guards(path):
+    """bsd-i1b2 r1 S3: three guards GREEN showed once by hand, pinned. Each passes at c3df67a2
+    (existing behaviour; these pin it).
+    `check-recorded-unknown-event`: a recorded `flags.instructions` naming an unknown event
+    makes `rmx install-hooks --check` exit 1 naming it (`hooks.check`), never a traceback.
+    `apply-unknown-event`: `--apply --instructions bogus` exits 1 (never click's 2) naming
+    `bogus`, and writes no flags file. `loaded-unreadable-file`: the generated `rmx rules loaded`
+    on a real unreadable (0000) CLAUDE.md still appends its row, `bytes` null, and exits 1 with
+    one stderr line."""
+    root, proj = _iu.sandbox()
+    base = ("install-hooks", "--no-git", "--no-briefing", "--no-agent-env", "--no-search",
+            "--apply", "--force")
+    if path == "check-recorded-unknown-event":
+        r = _iu.rmx(root, *base, "--instructions", _iu2.INSTRUCTIONS_ARG)
+        assert r.returncode == 0, _iu.out_of(r)
+        fp = proj / ".claude" / "rmx-hooks.json"
+        rec = json.loads(fp.read_text())
+        rec["flags"]["instructions"] = ["PreCompact", "Bogus"]
+        fp.write_text(json.dumps(rec, indent=2) + "\n")
+        c = _iu.check(root)
+        out = _iu.out_of(c)
+        assert c.returncode == 1 and "Traceback" not in out, (c.returncode, out[-1500:])
+        assert _iu.lines_with(out, "Bogus"), f"the unknown event is not named:\n{out}"
+    elif path == "apply-unknown-event":
+        r = _iu.rmx(root, *base, "--instructions", "bogus")
+        out = _iu.out_of(r)
+        assert r.returncode == 1, f"want exit 1 (never 2), got {r.returncode}:\n{out}"
+        assert "bogus" in out and "Traceback" not in out, out
+        assert not (proj / ".claude" / "rmx-hooks.json").exists(), "a refused --apply wrote flags"
+    else:
+        rproj = Path(proj).resolve()
+        hooks = _iu2.render_hooks(rproj)
+        md = rproj / "CLAUDE.md"
+        md.write_text("# Rules {#root}\n\nS3-UNREADABLE\n", encoding="utf-8")
+        os.chmod(md, 0)
+        try:
+            env_in = _iu2.file_load_env(rproj, "s3guard01", md, reason="session_start")
+            res = _iu2.fire(root, hooks, "InstructionsLoaded", "session_start", env_in)
+        finally:
+            os.chmod(md, 0o644)
+        r = _iu2.result_of(res, _iu2.LOADED_NEEDLE)
+        err = r.stderr.decode("utf-8", "replace")
+        lines = [ln for ln in err.splitlines() if ln.strip()]
+        assert r.returncode == 1 and "Traceback" not in err, (r.returncode, err[-800:])
+        assert len(lines) == 1, lines
+        rows, bad = _iu2.ledger_rows(_iu2.ledger_path(root))
+        assert bad == 0 and len(rows) == 1, (bad, rows)
+        assert rows[0]["bytes"] is None and rows[0]["unit"] == _iu2.path_hash_unit(md), rows
