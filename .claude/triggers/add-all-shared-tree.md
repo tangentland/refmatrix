@@ -16,7 +16,7 @@ unit:
     - event: PreToolUse
       tool: Bash
       match:
-        command: '\bgit(\s+-[^\s;&|]*(\s+[^-\s;&|][^\s;&|]*)?)*?\s+(add(\s+-[^\s;&|]*)*?\s+(-A|--all|-u|--update|\.)(\s+-[^\s;&|]*)*(?=\s*$|\s*[;&|)]|\s+[0-9&]?>)|commit(\s+[^\s;&|]+)*?\s+(-[A-Za-z]*a[A-Za-z]*|--all)(?=\s|$|[;&|)]))'
+        command: '^([^\s=;&|]*/)?git(\s+-[^\s;&|]*(\s+[^-\s;&|][^\s;&|]*)?)*?\s+(add(\s+-[^\s;&|]*)*?\s+(-A|--all|-u|--update|\.)(\s+-[^\s;&|]*)*(?=\s*$|\s*[;&|)]|\s+[0-9&]?>)|commit(\s+[^\s;&|]+)*?\s+(-[A-Za-z]*a[A-Za-z]*|--all)(?=\s|$|[;&|)]))'
       prefilter: 'git'
       where: store
   priority: 60

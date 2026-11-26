@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import os
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 GIT_OPT_WITH_ARG = ("-C", "-c", "--git-dir", "--work-tree", "--namespace")
 SEGMENT_SPLIT_RE = re.compile(r"&&|\|\||[;|&\n`]")
@@ -27,23 +27,66 @@ WRAPPERS = ("time", "command", "nohup", "exec", "{", "!", "builtin",
 _ASSIGN_RE = re.compile(r"^([A-Za-z_]\w*)=(.*)$", re.S)
 
 
+MASK = "\x07"                        # not whitespace: `\s` must not match it (U+001F is)
+SHELLS = ("sh", "bash", "zsh")
+PIPE = ["\0|"]                       # a `|` between two simple commands (dispatch mode only)
+# Inside a quoted word's VIEW these become MASK: the word stays ONE token to a pattern, its
+# content still readable as an argument (`-k "not slow"`), but it can never read as an
+# operator, a redirect or a second word (L288 P1, L290 S1).
+_QUOTE_HIDES = frozenset(" \t\n;&|()<>`")
+_SHELL_C_RE = re.compile(r"^-[A-Za-z]*c[A-Za-z]*$")
+_HEREDOC_RE = re.compile(r"<<-?\s*(['\"]?)([A-Za-z_][\w]*)\1")
+
+
+def _mask(text: str) -> str:
+    return "".join(MASK if ch in _QUOTE_HIDES else ch for ch in text)
+
+
+def _runs_its_argument(words: "list[str]") -> bool:
+    """Does the next word of this simple command run as a command line: the argument of
+    `sh|bash|zsh -c` (any flag cluster holding `c`, e.g. `-lc`), or of `eval` (L289 (3))?"""
+    head = strip_prefix(list(words))
+    if not head:
+        return False
+    name = head[0].rsplit("/", 1)[-1]
+    if name == "eval":
+        return True
+    return name in SHELLS and len(head) >= 2 and bool(_SHELL_C_RE.match(head[-1]))
+
+
 def segments(cmd: str) -> "list[list[str]]":
     """The simple commands of a shell line as word lists, with `(`/`)` as marker segments:
     split on unquoted `&&`, `||`, `;`, `|`, `&`, newlines and backticks; quotes group a word and
     hide operators; heredoc bodies are skipped; a `$(...)` inside double quotes is parsed as its
     own commands. Not a full shell: enough to tell a command from text."""
-    segs: "list[list[str]]" = []
-    words: "list[str]" = []
+    return [s if s in (OPEN, CLOSE, PIPE) else [w for w, _v in s]
+            for s in _segments(cmd, dispatch=False)]
+
+
+def _segments(cmd: str, *, dispatch: bool) -> list:
+    """`segments`' walk. Each segment is a list of (word, view) pairs, or a marker. The VIEW of
+    a word is the word as written with its quoted parts masked (`_mask`), quotes kept.
+
+    `dispatch` (task-I1.c fold, L288 P1, L289 (3), L290 (2)) is the instruction dispatcher's
+    reading, the one place it is built: the quoted argument of `sh|bash|zsh -c` or `eval`, and
+    a heredoc body fed to `sh|bash|zsh`, are parsed as commands inside `( … )`; a single `|`
+    leaves a `PIPE` marker so a call's pipeline can be read with it (`| tee <file>`); and the
+    `&` of a redirect (`2>&1`, `&>`) does not split a command. Off, the walk is the one bug-318's
+    milestone capture has always read. Accepted carve-out (L289 (5)): a heredoc fed to
+    `python3 -` stays a body, even when the script shells out."""
+    segs: list = []
+    words: list = []
     cur: "list[str]" = []
+    curv: "list[str]" = []
     have = False
-    heredocs: "list[str]" = []
+    heredocs: "list[tuple[str, bool]]" = []
     i, n = 0, len(cmd)
 
     def end_word():
-        nonlocal cur, have
+        nonlocal cur, curv, have
         if have:
-            words.append("".join(cur))
-        cur, have = [], False
+            words.append(("".join(cur), "".join(curv)))
+        cur, curv, have = [], [], False
 
     def end_seg():
         nonlocal words
@@ -55,12 +98,20 @@ def segments(cmd: str) -> "list[list[str]]":
     while i < n:
         c = cmd[i]
         if c == "\\" and i + 1 < n:
-            cur.append(cmd[i + 1]); have = True; i += 2; continue
+            cur.append(cmd[i + 1]); curv.append(cmd[i:i + 2]); have = True; i += 2; continue
         if c in "'\"":
             j = i + 1
             while j < n and cmd[j] != c:
                 j += 2 if (c == '"' and cmd[j] == "\\") else 1
             body = cmd[i + 1:j]
+            if dispatch and not have and _runs_its_argument([w for w, _v in words]):
+                plain = body.replace('\\"', '"').replace("\\\\", "\\") if c == '"' else body
+                end_seg()
+                segs.append(OPEN)
+                segs.extend(_segments(plain, dispatch=True))
+                segs.append(CLOSE)
+                i = j + 1
+                continue
             if c == '"':
                 k = body.find("$(")
                 while k >= 0:           # command substitutions inside double quotes
@@ -70,34 +121,60 @@ def segments(cmd: str) -> "list[list[str]]":
                         m += 1
                     end_seg()
                     segs.append(OPEN)
-                    segs.extend(segments(body[k + 2:m - 1]))
+                    segs.extend(_segments(body[k + 2:m - 1], dispatch=dispatch))
                     segs.append(CLOSE)
                     k = body.find("$(", m)
-            cur.append(body); have = True; i = j + 1; continue
+            cur.append(body); curv.append(c + _mask(body) + c); have = True; i = j + 1
+            continue
         if cmd.startswith("<<", i) and not cmd.startswith("<<<", i):
-            m = re.match(r"<<-?\s*(['\"]?)([A-Za-z_][\w]*)\1", cmd[i:])
+            m = _HEREDOC_RE.match(cmd, i)
             if m:
-                heredocs.append(m.group(2)); i += m.end(); continue
+                head = strip_prefix([w for w, _v in words] + (["".join(cur)] if have else []))
+                fed = dispatch and bool(head) and head[0].rsplit("/", 1)[-1] in SHELLS
+                heredocs.append((m.group(2), fed)); i = m.end(); continue
         if c == "\n" and heredocs:
             end_seg()
             i += 1
-            for tag in heredocs:
+            for tag, fed in heredocs:
+                body_lines = []
                 while i < n:
                     e = cmd.find("\n", i)
                     line = cmd[i:n if e < 0 else e]
                     i = n if e < 0 else e + 1
                     if line.strip() == tag:
                         break
+                    body_lines.append(line)
+                if fed:
+                    segs.append(OPEN)
+                    segs.extend(_segments("\n".join(body_lines), dispatch=True))
+                    segs.append(CLOSE)
             heredocs = []
             continue
+        if dispatch and cmd.startswith("$(", i):
+            # an unquoted `$( … )` stays part of its word (`X=$(pwd)/.refmatrix` is one value)
+            # and its commands are parsed too, ahead of the call they feed
+            depth, m = 1, i + 2
+            while m < n and depth:
+                depth += {"(": 1, ")": -1}.get(cmd[m], 0)
+                m += 1
+            segs.append(OPEN)
+            segs.extend(_segments(cmd[i + 2:m - 1], dispatch=True))
+            segs.append(CLOSE)
+            cur.append(cmd[i:m]); curv.append(cmd[i:m]); have = True; i = m; continue
         if c in "()":
             end_seg(); segs.append(OPEN if c == "(" else CLOSE); i += 1; continue
+        if dispatch and c == "&" and ((i > 0 and cmd[i - 1] in "<>")
+                                      or cmd.startswith("&>", i)):
+            cur.append(c); curv.append(c); have = True; i += 1; continue
         m = SEGMENT_SPLIT_RE.match(cmd, i)
         if m:
-            end_seg(); i = m.end(); continue
+            end_seg()
+            if dispatch and m.group(0) == "|":
+                segs.append(PIPE)
+            i = m.end(); continue
         if c.isspace():
             end_word(); i += 1; continue
-        cur.append(c); have = True; i += 1
+        cur.append(c); curv.append(c); have = True; i += 1
     end_seg()
     return segs
 
@@ -147,9 +224,13 @@ class Call:
     env: "dict[str, str]" = field(default_factory=dict)
     git_verb: "str | None" = None
     repo: str = ""
+    # dispatch mode only (task-I1.c fold): the words as written, quoted parts masked, after the
+    # same prefix strip as `words`; and whether a `|` pipes this call into the next one
+    view: "tuple[str, ...]" = ()
+    piped: bool = False
 
 
-def calls(cmd: str, cwd: str = "") -> "list[Call]":
+def calls(cmd: str, cwd: str = "", *, dispatch: bool = False) -> "list[Call]":
     """Every simple command `cmd` runs, in order, each with the directory it runs in: `cwd`,
     moved by the `cd` / `pushd` before it in the same chain or subshell (a `( ... )` restores
     it); for a git call, its repo moved by each `-C <path>` (`~` expanded, relative to the
@@ -157,14 +238,20 @@ def calls(cmd: str, cwd: str = "") -> "list[Call]":
     it carry `?cd $X`, which no reader takes for a place."""
     out: "list[Call]" = []
     here, stack = cwd, []
-    for w in segments(cmd):
-        if w == OPEN:
+    for seg in _segments(cmd, dispatch=dispatch):
+        if seg == OPEN:
             stack.append(here); continue
-        if w == CLOSE:
+        if seg == CLOSE:
             here = stack.pop() if stack else here
             continue
+        if seg == PIPE:
+            if out:
+                out[-1] = replace(out[-1], piped=True)
+            continue
+        raw = [w for w, _v in seg]
         assigns: "dict[str, str]" = {}
-        w = strip_prefix(w, assigns)
+        w = strip_prefix(raw, assigns)
+        view = tuple(v for _w, v in seg[len(raw) - len(w):])
         if not w:
             continue
         if w[0] in ("cd", "pushd"):
@@ -182,145 +269,5 @@ def calls(cmd: str, cwd: str = "") -> "list[Call]":
                     repo = resolve_dir(repo, w[k + 1])
                 k += 2 if w[k] in GIT_OPT_WITH_ARG else 1
             verb = w[k] if k < len(w) else None
-        out.append(Call(tuple(w), here, assigns, verb, repo))
+        out.append(Call(tuple(w), here, assigns, verb, repo, view))
     return out
-
-
-# ---- the command as the shell runs it (task-I1.c fold, L288 P1, L289 (3)) -------------------
-#
-# The lead's 30-day replay of I1.c's units (workflow/measurements/instruction-replay.md
-# #pattern-bugs, P1) found 63 hits across eight units on text the shell never runs: a heredoc
-# body fed to `cat` or `python3 -`, a quoted argument, a `|` inside a quoted grep regex read as a
-# pipe. One live block on 2026-11-26: enforce-test-to-file.sh denied the lead's read-only
-# analysis script because its quoted regex held the word `pytest`. `command_view` is the ONE
-# place that builds the text a `command` pattern is matched against, so no unit masks for
-# itself.
-
-MASK = "\x1f"
-SHELLS = ("sh", "bash", "zsh")
-# Inside a masked quote these become MASK: the quote stays ONE word to a pattern, so its
-# content is still readable as an argument (`-k "not slow"`, a quoted live path in an
-# assignment value) but can never open a command position or read as an operator.
-_QUOTE_HIDES = frozenset(" \t\n;&|()<>`")
-_SHELL_C_RE = re.compile(r"^-[A-Za-z]*c[A-Za-z]*$")
-_HEREDOC_RE = re.compile(r"<<-?\s*(['\"]?)([A-Za-z_][\w]*)\1")
-
-
-def _mask(text: str) -> str:
-    return "".join(MASK if ch in _QUOTE_HIDES else ch for ch in text)
-
-
-def _head(words: "list[str]") -> "list[str]":
-    """The words of a simple command after its assignments and wrappers (`strip_prefix`)."""
-    return strip_prefix(list(words))
-
-
-def _runs_its_argument(words: "list[str]") -> bool:
-    """Does the next word of this simple command run as a command line: the argument of
-    `sh|bash|zsh -c` (any flag cluster holding `c`, e.g. `-lc`), or of `eval`?"""
-    head = _head(words)
-    if not head:
-        return False
-    name = head[0].rsplit("/", 1)[-1]
-    if name == "eval":
-        return True
-    return name in SHELLS and len(head) >= 2 and bool(_SHELL_C_RE.match(head[-1]))
-
-
-def command_view(cmd: str) -> str:
-    """`cmd` as the text a `command` pattern is matched against (L288 P1): what the shell runs.
-
-    - A heredoc body is dropped, unless the heredoc feeds `sh`, `bash` or `zsh`: then its body
-      is matched as commands, inside `( … )`.
-    - A quoted string is masked: its quotes stay, and its spaces and shell operators become
-      `MASK`, so it is one opaque word. Its other characters stay, so an argument pattern still
-      reads it, and a quoted assignment value is still a value (P4).
-    - The quoted argument of `sh|bash|zsh -c` or of `eval` is matched as commands, inside
-      `( … )`; a `$( … )` inside double quotes is matched as commands too (the shell runs it).
-
-    Unquoted text is copied as it is. Accepted carve-outs (L289 (5)): a heredoc fed to
-    `python3 -` is masked even when the script shells out; an unquoted `bash -c word` is one
-    word, as the shell reads it. Pure: no I/O."""
-    out: "list[str]" = []
-    words: "list[str]" = []        # the current simple command's words, unquoted
-    cur: "list[str]" = []
-    have = False
-    heredocs: "list[tuple[str, bool]]" = []
-    i, n = 0, len(cmd)
-
-    def end_word():
-        nonlocal cur, have
-        if have:
-            words.append("".join(cur))
-        cur, have = [], False
-
-    def end_cmd():
-        nonlocal words
-        end_word()
-        words = []
-
-    while i < n:
-        c = cmd[i]
-        if c == "\\" and i + 1 < n:
-            out.append(cmd[i:i + 2]); cur.append(cmd[i + 1]); have = True; i += 2; continue
-        if c in "'\"":
-            j = i + 1
-            while j < n and cmd[j] != c:
-                j += 2 if (c == '"' and cmd[j] == "\\") else 1
-            body = cmd[i + 1:j]
-            plain = body.replace('\\"', '"').replace("\\\\", "\\") if c == '"' else body
-            if not have and _runs_its_argument(words):
-                out.append(" ( " + command_view(plain) + " ) ")
-            elif c == '"' and "$(" in body:
-                out.append(c + _view_substitutions(body) + c)
-            else:
-                out.append(c + _mask(body) + c)
-            cur.append(plain); have = True; i = j + 1; continue
-        if cmd.startswith("<<", i) and not cmd.startswith("<<<", i):
-            m = _HEREDOC_RE.match(cmd, i)
-            if m:
-                end_word()
-                head = _head(words)
-                fed = bool(head) and head[0].rsplit("/", 1)[-1] in SHELLS
-                heredocs.append((m.group(2), fed))
-                out.append(m.group(0)); i = m.end(); continue
-        if c == "\n" and heredocs:
-            out.append("\n"); end_cmd(); i += 1
-            for tag, fed in heredocs:
-                body_lines = []
-                while i < n:
-                    e = cmd.find("\n", i)
-                    line = cmd[i:n if e < 0 else e]
-                    i = n if e < 0 else e + 1
-                    if line.strip() == tag:
-                        break
-                    body_lines.append(line)
-                if fed:
-                    out.append("(\n" + command_view("\n".join(body_lines)) + "\n)\n")
-            heredocs = []
-            continue
-        m = SEGMENT_SPLIT_RE.match(cmd, i)
-        if m or c in "()":
-            end_cmd()
-            tok = m.group(0) if m else c
-            out.append(tok); i += len(tok); continue
-        if c.isspace():
-            end_word(); out.append(c); i += 1; continue
-        out.append(c); cur.append(c); have = True; i += 1
-    return "".join(out)
-
-
-def _view_substitutions(body: str) -> str:
-    """A double-quoted body with each `$( … )` matched as commands and the rest masked."""
-    parts, k, last = [], body.find("$("), 0
-    while k >= 0:
-        depth, m = 1, k + 2
-        while m < len(body) and depth:
-            depth += {"(": 1, ")": -1}.get(body[m], 0)
-            m += 1
-        parts.append(_mask(body[last:k]))
-        parts.append("$( " + command_view(body[k + 2:m - 1]) + " )")
-        last = m
-        k = body.find("$(", m)
-    parts.append(_mask(body[last:]))
-    return "".join(parts)

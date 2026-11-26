@@ -13,11 +13,12 @@ unit:
   bind:
     # A test run in command position (the same head as `test-output-to-file`), then, in the
     # same simple command, `--ignore` / `--ignore-glob` / `--deselect`, or a `-k` expression
-    # holding the WORD `not` (`-k test_notify_on_save` selects one test and passes).
+    # holding the WORD `not` (`-k test_notify_on_save` selects one test and passes), or a
+    # `-m` marker expression holding it (L290 (5), M3: `-m 'not slow'` deselects too).
     - event: PreToolUse
       tool: Bash
       match:
-        command: '(^|[;&|(\n])\s*([A-Za-z_][A-Za-z0-9_]*=[^\s;&|]*\s+)*(([^\s=;&|]*/)?(env|time|nice|timeout|caffeinate|lockf)\s+([^\s;&|]+\s+)*?)?([^\s=;&|]*/)?(pytest|python[0-9.]*(\s+-\S+)*?\s+-m\s+pytest)(?!\s+(--help|-h|--version|-V)(?=\s*$|\s*[;&|)]|\s+[0-9&]?>))(?=\s|$)([^;&|\n]*?)\s(--ignore(-glob)?(=|\s)|--deselect(=|\s)|-k\s*("[^"]*|''[^'']*|\S*)\bnot\b)'
+        command: '^([A-Za-z_][A-Za-z0-9_]*=[^\s;&|]*\s+)*(([^\s=;&|]*/)?(env|time|nice|timeout|caffeinate|lockf)\s+([^\s;&|]+\s+)*?)?([^\s=;&|]*/)?(pytest|python[0-9.]*(\s+-\S+)*?\s+-m\s+pytest)(?!\s+(--help|-h|--version|-V)(?=\s*$|\s*[;&|)]|\s+[0-9&]?>))(?=\s|$)([^;&|\n]*?)\s(--ignore(-glob)?(=|\s)|--deselect(=|\s)|-[km]\s*("[^"]*|''[^'']*|\S*)\bnot\b)'
       prefilter: 'pytest'
   priority: 50
   census: [R048, "C#system-dependent-tests", "C#test-discipline", "a:ch-implementer",

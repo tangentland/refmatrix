@@ -8,23 +8,26 @@ metadata:
 unit:
   kind: deny
   bind:
-    # A ref- or tree-changing git verb in the deploy tree (`git -C <deploy>`, or `cd <deploy>`
-    # earlier in the line), other than `pull --ff-only origin master` (trap 12), with `-q` /
-    # `--quiet` anywhere among its flags and any redirect or pipe after `master` (L288 P2:
-    # ten of ten live hits were the lead's deploy). A `pull` without `--ff-only` or to
-    # another branch fires. Read-only
-    # verbs (`status`, `log`, `diff`) pass. One bind per spelling of the home (see
-    # push-from-deploy for why).
+    # A ref- or tree-changing git verb in the deploy tree (the call's own directory: `git -C
+    # <deploy>`, or a `cd <deploy>` earlier in the line; L290 (2) M5), other than `pull
+    # --ff-only origin master` with `-q` / `--quiet` anywhere among its flags and any redirect
+    # or pipe after `master` (L288 P2, L290 (1) B1: the deploy as the lead types it). A pull
+    # without `--ff-only` or to another branch fires; read-only verbs (`status`, `log`) pass.
+    # One bind per spelling of the home; the tree itself only, not its subdirectories.
+    # The prefilter is `git`: under this user's HOME the two spellings are one path, so
+    # either bind may be the one that fires.
     - event: PreToolUse
       tool: Bash
       match:
-        command: '\bgit\s+([^\s;&|]+\s+)*?-C\s+~/refmatrix/?(?=\s)(\s+-[^\s;&|]*(\s+[^-\s;&|][^\s;&|]*)?)*?\s+(checkout|switch|merge|reset|rebase|cherry-pick|revert|commit|am|stash|restore|pull(?!(\s+(-q|--quiet))*\s+--ff-only(\s+(-q|--quiet))*\s+origin\s+master(?=\s*$|\s*[;&|)]|\s+[0-9&]?>)))(?=\s|$|[;&|)])|(^|[;&|(\n])\s*cd\s+~/refmatrix/?(?=\s|$|[;&|)])[^\n]*?[;&|(]\s*git(\s+-[^\s;&|]*(\s+[^-\s;&|][^\s;&|]*)?)*?\s+(checkout|switch|merge|reset|rebase|cherry-pick|revert|commit|am|stash|restore|pull(?!(\s+(-q|--quiet))*\s+--ff-only(\s+(-q|--quiet))*\s+origin\s+master(?=\s*$|\s*[;&|)]|\s+[0-9&]?>)))(?=\s|$|[;&|)])'
-      prefilter: '~/refmatrix'
+        command: '^([^\s=;&|]*/)?git(\s+-[^\s;&|]*(\s+[^-\s;&|][^\s;&|]*)?)*?\s+(checkout|switch|merge|reset|rebase|cherry-pick|revert|commit|am|stash|restore|pull(?!(\s+(-q|--quiet))*\s+--ff-only(\s+(-q|--quiet))*\s+origin\s+master(?=\s*$|\s*[;&|)]|\s+[0-9&]?>)))(?=\s|$)'
+      prefilter: 'git'
+      where: 'path:~/refmatrix'
     - event: PreToolUse
       tool: Bash
       match:
-        command: '\bgit\s+([^\s;&|]+\s+)*?-C\s+/Users/tholley/refmatrix/?(?=\s)(\s+-[^\s;&|]*(\s+[^-\s;&|][^\s;&|]*)?)*?\s+(checkout|switch|merge|reset|rebase|cherry-pick|revert|commit|am|stash|restore|pull(?!(\s+(-q|--quiet))*\s+--ff-only(\s+(-q|--quiet))*\s+origin\s+master(?=\s*$|\s*[;&|)]|\s+[0-9&]?>)))(?=\s|$|[;&|)])|(^|[;&|(\n])\s*cd\s+/Users/tholley/refmatrix/?(?=\s|$|[;&|)])[^\n]*?[;&|(]\s*git(\s+-[^\s;&|]*(\s+[^-\s;&|][^\s;&|]*)?)*?\s+(checkout|switch|merge|reset|rebase|cherry-pick|revert|commit|am|stash|restore|pull(?!(\s+(-q|--quiet))*\s+--ff-only(\s+(-q|--quiet))*\s+origin\s+master(?=\s*$|\s*[;&|)]|\s+[0-9&]?>)))(?=\s|$|[;&|)])'
-      prefilter: 'tholley/refmatrix'
+        command: '^([^\s=;&|]*/)?git(\s+-[^\s;&|]*(\s+[^-\s;&|][^\s;&|]*)?)*?\s+(checkout|switch|merge|reset|rebase|cherry-pick|revert|commit|am|stash|restore|pull(?!(\s+(-q|--quiet))*\s+--ff-only(\s+(-q|--quiet))*\s+origin\s+master(?=\s*$|\s*[;&|)]|\s+[0-9&]?>)))(?=\s|$)'
+      prefilter: 'git'
+      where: 'path:/Users/tholley/refmatrix'
   priority: 60
   census: [R011, "C#git-workflow", "P#commands", "O#release"]
   fixtures:

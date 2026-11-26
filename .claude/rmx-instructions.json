@@ -3,12 +3,15 @@
   "prefilter": {
     "PreToolUse": [
       ".refmatrix",
+      ".venv/bin/",
       "REFMATRIX_ROOT",
       "bfs",
+      "ch-bsd",
       "fd ",
       "find",
       "git",
       "hub",
+      "push",
       "pytest",
       "refmatrix.cli",
       "refmatrix/.venv/",
@@ -17,11 +20,9 @@
       "src/",
       "test-engineer",
       "tests/",
-      "tholley/refmatrix",
       "tholley/refmatrix/",
       "venv-eval/bin/rmx",
-      "version",
-      "~/refmatrix"
+      "version"
     ]
   },
   "schema": 1,
@@ -31,7 +32,7 @@
         {
           "event": "PreToolUse",
           "match": {
-            "command": "\\bgit(\\s+-[^\\s;&|]*(\\s+[^-\\s;&|][^\\s;&|]*)?)*?\\s+(add(\\s+-[^\\s;&|]*)*?\\s+(-A|--all|-u|--update|\\.)(\\s+-[^\\s;&|]*)*(?=\\s*$|\\s*[;&|)]|\\s+[0-9&]?>)|commit(\\s+[^\\s;&|]+)*?\\s+(-[A-Za-z]*a[A-Za-z]*|--all)(?=\\s|$|[;&|)]))"
+            "command": "^([^\\s=;&|]*/)?git(\\s+-[^\\s;&|]*(\\s+[^-\\s;&|][^\\s;&|]*)?)*?\\s+(add(\\s+-[^\\s;&|]*)*?\\s+(-A|--all|-u|--update|\\.)(\\s+-[^\\s;&|]*)*(?=\\s*$|\\s*[;&|)]|\\s+[0-9&]?>)|commit(\\s+[^\\s;&|]+)*?\\s+(-[A-Za-z]*a[A-Za-z]*|--all)(?=\\s|$|[;&|)]))"
           },
           "prefilter": "git",
           "tool": "Bash",
@@ -47,7 +48,7 @@
       "id": "add-all-shared-tree",
       "kind": "deny",
       "priority": 60,
-      "sha": "1236af757bacd8568187f07431bafa2fe3a4f4c7356977faba1c19431f06d621",
+      "sha": "1d491f5b57cec899c9acd977ea009d5cbc9879625a992e667fc812073a9d004e",
       "source": ".claude/triggers/add-all-shared-tree.md",
       "text": "In the shared tree, commit your own paths by pathspec: `git add -A`, `git add .` and\n`git commit -a` also take files other sessions and agents have in flight.\n\nInstead: `git add <your paths>` then `git commit` (or `git commit -- <paths>`); a clone of\nyour own may use `-A`."
     },
@@ -56,16 +57,15 @@
         {
           "event": "PreToolUse",
           "match": {
-            "file_path": "\\S"
+            "file_path": "(^|/)src/"
           },
           "prefilter": "test-engineer",
           "tool": "Edit|Write|MultiEdit",
-          "unless": "(^|/)tests/",
           "when": {
             "git-dirty": {
+              "others": true,
               "paths": [
-                ":(top)",
-                ":(top,exclude)tests/"
+                ":(top)src/"
               ]
             }
           },
@@ -74,20 +74,51 @@
         {
           "event": "PreToolUse",
           "match": {
-            "command": "(^|[;&|(\\n])\\s*([^\\s=;&|]*/)?(sed\\s+([^\\s;&|]+\\s+)*?(-[A-Za-z]*i|--in-place)|perl\\s+([^\\s;&|]+\\s+)*?-[A-Za-z]*i)"
+            "file_path": "(^|/)src/"
+          },
+          "prefilter": "ch-bsd",
+          "tool": "Edit|Write|MultiEdit",
+          "when": {
+            "git-dirty": {
+              "others": true,
+              "paths": [
+                ":(top)src/"
+              ]
+            }
+          },
+          "who": "agent:ch-bsd"
+        },
+        {
+          "event": "PreToolUse",
+          "match": {
+            "command": "^([^\\s=;&|]*/)?(sed\\s+([^\\s;&|]+\\s+)*?(-[A-Za-z]*i|--in-place)|perl\\s+([^\\s;&|]+\\s+)*?-[A-Za-z]*i)(\\s+[^\\s;&|]+)*?\\s([^\\s;&|]*/)?src/[^\\s;&|]+"
           },
           "prefilter": "test-engineer",
           "tool": "Bash",
-          "unless": "(^|[\\s/'\"])tests/",
           "when": {
             "git-dirty": {
               "paths": [
-                ":(top)",
-                ":(top,exclude)tests/"
+                ":(top)src/"
               ]
             }
           },
           "who": "agent:ch-test-engineer"
+        },
+        {
+          "event": "PreToolUse",
+          "match": {
+            "command": "^([^\\s=;&|]*/)?(sed\\s+([^\\s;&|]+\\s+)*?(-[A-Za-z]*i|--in-place)|perl\\s+([^\\s;&|]+\\s+)*?-[A-Za-z]*i)(\\s+[^\\s;&|]+)*?\\s([^\\s;&|]*/)?src/[^\\s;&|]+"
+          },
+          "prefilter": "ch-bsd",
+          "tool": "Bash",
+          "when": {
+            "git-dirty": {
+              "paths": [
+                ":(top)src/"
+              ]
+            }
+          },
+          "who": "agent:ch-bsd"
         }
       ],
       "census": [
@@ -98,27 +129,29 @@
       "id": "commit-before-mutation",
       "kind": "deny",
       "priority": 55,
-      "sha": "3648fb005b754df3bcaee8da8895c0795061f302269c86ff18a536d2807d92ad",
+      "sha": "dab5012500fc39f5fcad5fe030c41455c9e5fb8c5ab561c1a94d5bbbefc21788",
       "source": "refmatrix/templates/practices/tdd/triggers/commit-before-mutation.md",
-      "text": "Commit before you mutate: a tracked file outside `tests/` already differs from HEAD, and the\nmutation loop restores each mutant with `git checkout`, which would also wipe that change.\n\nInstead: commit the change first (`git status --short` shows nothing outside `tests/`), then\napply each mutant and restore it with `git checkout -- <file>` in its own command."
+      "text": "Commit before you mutate: another `src/` file already differs from HEAD, and the mutation\nloop restores each mutant with `git checkout`, which would also wipe that change.\n\nInstead: commit the change first (`git status --short src` shows nothing), then apply each\nmutant (a multi-file one file by file on its `mut-*` branch) and restore it with `git checkout -- <file>` in its own command."
     },
     {
       "bind": [
         {
           "event": "PreToolUse",
           "match": {
-            "command": "\\bgit\\s+([^\\s;&|]+\\s+)*?-C\\s+~/refmatrix/?(?=\\s)(\\s+-[^\\s;&|]*(\\s+[^-\\s;&|][^\\s;&|]*)?)*?\\s+(checkout|switch|merge|reset|rebase|cherry-pick|revert|commit|am|stash|restore|pull(?!(\\s+(-q|--quiet))*\\s+--ff-only(\\s+(-q|--quiet))*\\s+origin\\s+master(?=\\s*$|\\s*[;&|)]|\\s+[0-9&]?>)))(?=\\s|$|[;&|)])|(^|[;&|(\\n])\\s*cd\\s+~/refmatrix/?(?=\\s|$|[;&|)])[^\\n]*?[;&|(]\\s*git(\\s+-[^\\s;&|]*(\\s+[^-\\s;&|][^\\s;&|]*)?)*?\\s+(checkout|switch|merge|reset|rebase|cherry-pick|revert|commit|am|stash|restore|pull(?!(\\s+(-q|--quiet))*\\s+--ff-only(\\s+(-q|--quiet))*\\s+origin\\s+master(?=\\s*$|\\s*[;&|)]|\\s+[0-9&]?>)))(?=\\s|$|[;&|)])"
+            "command": "^([^\\s=;&|]*/)?git(\\s+-[^\\s;&|]*(\\s+[^-\\s;&|][^\\s;&|]*)?)*?\\s+(checkout|switch|merge|reset|rebase|cherry-pick|revert|commit|am|stash|restore|pull(?!(\\s+(-q|--quiet))*\\s+--ff-only(\\s+(-q|--quiet))*\\s+origin\\s+master(?=\\s*$|\\s*[;&|)]|\\s+[0-9&]?>)))(?=\\s|$)"
           },
-          "prefilter": "~/refmatrix",
-          "tool": "Bash"
+          "prefilter": "git",
+          "tool": "Bash",
+          "where": "path:~/refmatrix"
         },
         {
           "event": "PreToolUse",
           "match": {
-            "command": "\\bgit\\s+([^\\s;&|]+\\s+)*?-C\\s+/Users/tholley/refmatrix/?(?=\\s)(\\s+-[^\\s;&|]*(\\s+[^-\\s;&|][^\\s;&|]*)?)*?\\s+(checkout|switch|merge|reset|rebase|cherry-pick|revert|commit|am|stash|restore|pull(?!(\\s+(-q|--quiet))*\\s+--ff-only(\\s+(-q|--quiet))*\\s+origin\\s+master(?=\\s*$|\\s*[;&|)]|\\s+[0-9&]?>)))(?=\\s|$|[;&|)])|(^|[;&|(\\n])\\s*cd\\s+/Users/tholley/refmatrix/?(?=\\s|$|[;&|)])[^\\n]*?[;&|(]\\s*git(\\s+-[^\\s;&|]*(\\s+[^-\\s;&|][^\\s;&|]*)?)*?\\s+(checkout|switch|merge|reset|rebase|cherry-pick|revert|commit|am|stash|restore|pull(?!(\\s+(-q|--quiet))*\\s+--ff-only(\\s+(-q|--quiet))*\\s+origin\\s+master(?=\\s*$|\\s*[;&|)]|\\s+[0-9&]?>)))(?=\\s|$|[;&|)])"
+            "command": "^([^\\s=;&|]*/)?git(\\s+-[^\\s;&|]*(\\s+[^-\\s;&|][^\\s;&|]*)?)*?\\s+(checkout|switch|merge|reset|rebase|cherry-pick|revert|commit|am|stash|restore|pull(?!(\\s+(-q|--quiet))*\\s+--ff-only(\\s+(-q|--quiet))*\\s+origin\\s+master(?=\\s*$|\\s*[;&|)]|\\s+[0-9&]?>)))(?=\\s|$)"
           },
-          "prefilter": "tholley/refmatrix",
-          "tool": "Bash"
+          "prefilter": "git",
+          "tool": "Bash",
+          "where": "path:/Users/tholley/refmatrix"
         }
       ],
       "census": [
@@ -130,7 +163,7 @@
       "id": "deploy-from-master",
       "kind": "deny",
       "priority": 60,
-      "sha": "4628eb8900c90d49cfd861f866ee02479fb0ffcda6eaf034d1098a5ff55f4108",
+      "sha": "89c851baf5b1c92fddb9ecba4cecc7dcfb9f912d933f7f726cb0c5beb455252e",
       "source": ".claude/triggers/deploy-from-master.md",
       "text": "The deploy tree moves only to a committed `master` sha: by `git pull --ff-only origin master`\nand no other git verb that changes its refs or files.\n\nInstead: commit and merge on `master` in `~/claude_tools/refmatrix`, then\n`git -C ~/refmatrix pull --ff-only origin master` and `rmx daemon restart --relaunch`."
     },
@@ -163,10 +196,28 @@
         {
           "event": "PreToolUse",
           "match": {
-            "command": "(^|[\\s;&|(])(~|/Users/tholley)/refmatrix/\\.venv/bin/(pip[0-9.]*|python[0-9.]*(\\s+-\\S+)*?\\s+-m\\s+pip)\\s+install\\s[^;&|\\n]*(~|/Users/tholley)/claude_tools/refmatrix(?=[\\s/\\[\\]\"'`;&|)]|$)"
+            "command": "^(~|/Users/tholley)/refmatrix/\\.venv/bin/(pip[0-9.]*|python[0-9.]*(\\s+-\\S+)*?\\s+-m\\s+pip)\\s+install\\s[^;&|\\n]*(~|/Users/tholley)/claude_tools/refmatrix(?=[\\s/\\[\\]\\\"']|$)"
           },
           "prefilter": "refmatrix/.venv/",
           "tool": "Bash"
+        },
+        {
+          "event": "PreToolUse",
+          "match": {
+            "command": "^(\\./)?\\.venv/bin/(pip[0-9.]*|python[0-9.]*(\\s+-\\S+)*?\\s+-m\\s+pip)\\s+install\\s[^;&|\\n]*(~|/Users/tholley)/claude_tools/refmatrix(?=[\\s/\\[\\]\\\"']|$)"
+          },
+          "prefilter": ".venv/bin/",
+          "tool": "Bash",
+          "where": "path:~/refmatrix"
+        },
+        {
+          "event": "PreToolUse",
+          "match": {
+            "command": "^(\\./)?\\.venv/bin/(pip[0-9.]*|python[0-9.]*(\\s+-\\S+)*?\\s+-m\\s+pip)\\s+install\\s[^;&|\\n]*(~|/Users/tholley)/claude_tools/refmatrix(?=[\\s/\\[\\]\\\"']|$)"
+          },
+          "prefilter": ".venv/bin/",
+          "tool": "Bash",
+          "where": "path:/Users/tholley/refmatrix"
         }
       ],
       "census": [
@@ -179,7 +230,7 @@
       "id": "deploy-venv-editable",
       "kind": "deny",
       "priority": 60,
-      "sha": "ffd14d3e771a4525e2993d29a6a7f53f2807ce65992f5fe35a87414af96f1d12",
+      "sha": "68bed020b95285d33ce3e51e742e0733b8fb392537f25032bdba5edbcdeef24c",
       "source": ".claude/triggers/deploy-venv-editable.md",
       "text": "The deploy venv never installs the dev tree: an editable install of `~/claude_tools/refmatrix`\nmakes `rmx`, every daemon and the hub run uncommitted dev code.\n\nInstead: `~/refmatrix/.venv/bin/pip install -e ~/refmatrix`, then check that\n`rmx version -v` shows `~/refmatrix/src`."
     },
@@ -188,7 +239,7 @@
         {
           "event": "PreToolUse",
           "match": {
-            "command": "(^|[;&|(\\n])\\s*([A-Za-z_][A-Za-z0-9_]*=[^\\s;&|]*\\s+)*(([^\\s=;&|]*/)?(env|time|nice|timeout|caffeinate)\\s+([^\\s;&|]+\\s+)*?)?([^\\s=;&|]*/)?\\.venv-eval/bin/rmx(?!\\s+(--help|-h|version|--version|-V)(?=\\s*$|\\s*[;&|)]|\\s+[0-9&]?>))(?=\\s|$|[;&|)])"
+            "command": "^([A-Za-z_][A-Za-z0-9_]*=[^\\s;&|]*\\s+)*(([^\\s=;&|]*/)?(env|time|nice|timeout|caffeinate)\\s+([^\\s;&|]+\\s+)*?)?([^\\s=;&|]*/)?\\.venv-eval/bin/rmx(?!\\s+(--help|-h|version|--version|-V)(?=\\s*$|\\s*[;&|)]|\\s+[0-9&]?>))(?=\\s|$|[;&|)])"
           },
           "prefilter": "venv-eval/bin/rmx",
           "tool": "Bash",
@@ -197,7 +248,7 @@
         {
           "event": "PreToolUse",
           "match": {
-            "command": "(^|[;&|(\\n])\\s*([A-Za-z_][A-Za-z0-9_]*=[^\\s;&|]*\\s+)*(([^\\s=;&|]*/)?(env|time|nice|timeout|caffeinate)\\s+([^\\s;&|]+\\s+)*?)?([^\\s=;&|]*/)?python[0-9.]*(\\s+-\\S+)*?\\s+-m\\s+refmatrix\\.cli(?!\\s+(--help|-h|version|--version|-V)(?=\\s*$|\\s*[;&|)]|\\s+[0-9&]?>))(?=\\s|$|[;&|)])"
+            "command": "^([A-Za-z_][A-Za-z0-9_]*=[^\\s;&|]*\\s+)*(([^\\s=;&|]*/)?(env|time|nice|timeout|caffeinate)\\s+([^\\s;&|]+\\s+)*?)?([^\\s=;&|]*/)?python[0-9.]*(\\s+-\\S+)*?\\s+-m\\s+refmatrix\\.cli(?!\\s+(--help|-h|version|--version|-V)(?=\\s*$|\\s*[;&|)]|\\s+[0-9&]?>))(?=\\s|$|[;&|)])"
           },
           "prefilter": "refmatrix.cli",
           "tool": "Bash",
@@ -215,7 +266,7 @@
       "id": "dev-rmx-live-store",
       "kind": "deny",
       "priority": 60,
-      "sha": "e362fea16a5afa0af5ebe63c3a58f4a48785a7e00607edd2122efa825443a1a5",
+      "sha": "b4a43db6d337bcc4a3ebe8eb48aaec95537e39e80a8341840cb08932611fdab6",
       "source": ".claude/triggers/dev-rmx-live-store.md",
       "text": "The dev-venv `rmx` never runs against a live store: a bumped version trips the hub\nhandshake and restarts the fleet, and dev code writing beside the daemon crashes DuckDB.\n\nInstead: verify dev code with pytest through `scripts/lane-local.sh`, or run the dev `rmx`\nwith `--root <a mkdtemp() store>`; the deployed `rmx` reads the live store."
     },
@@ -224,7 +275,7 @@
         {
           "event": "PreToolUse",
           "match": {
-            "command": "(^|[;&|(\\n])\\s*(sudo\\s+)?([^\\s=;&|]*/)?find\\s+(-[HLP]\\s+)*([^-\\s;&|][^\\s;&|]*\\s+)*?/(?=\\s|$|[;&|)])"
+            "command": "^(sudo\\s+)?([^\\s=;&|]*/)?find\\s+(-[HLP]\\s+)*([^-\\s;&|][^\\s;&|]*\\s+)*?/(?=\\s|$|[;&|)])"
           },
           "prefilter": "find",
           "tool": "Bash"
@@ -232,7 +283,7 @@
         {
           "event": "PreToolUse",
           "match": {
-            "command": "(^|[;&|(\\n])\\s*(sudo\\s+)?([^\\s=;&|]*/)?bfs\\s+(-[HLP]\\s+)*([^-\\s;&|][^\\s;&|]*\\s+)*?/(?=\\s|$|[;&|)])"
+            "command": "^(sudo\\s+)?([^\\s=;&|]*/)?bfs\\s+(-[HLP]\\s+)*([^-\\s;&|][^\\s;&|]*\\s+)*?/(?=\\s|$|[;&|)])"
           },
           "prefilter": "bfs",
           "tool": "Bash"
@@ -240,7 +291,7 @@
         {
           "event": "PreToolUse",
           "match": {
-            "command": "(^|[;&|(\\n])\\s*(sudo\\s+)?([^\\s=;&|]*/)?fd\\s+([^\\s;&|]+\\s+)*?/(?=\\s|$|[;&|)])"
+            "command": "^(sudo\\s+)?([^\\s=;&|]*/)?fd\\s+([^\\s;&|]+\\s+)*?/(?=\\s|$|[;&|)])"
           },
           "prefilter": "fd ",
           "tool": "Bash"
@@ -254,7 +305,7 @@
       "id": "find-from-root",
       "kind": "deny",
       "priority": 50,
-      "sha": "472cc8e8d20f13a648b59eb8ed41152f6dac357909ea515921ac2739ea7a45fc",
+      "sha": "0ca5c717f315373931423844aa44fc6c0fba3c769a5cc8acad694326550fcbe5",
       "source": "refmatrix/templates/triggers/find-from-root.md",
       "text": "Never search the filesystem from `/`: a `find /` walks every mount and can hang for an hour\non a stuck one.\n\nInstead: scope the search to the repo or a named directory, for example\n`find . -name <pattern>` or `find ~/github/<repo> -name <pattern>`."
     },
@@ -263,7 +314,7 @@
         {
           "event": "PreToolUse",
           "match": {
-            "command": "(^|[;&|(\\n])\\s*([A-Za-z_][A-Za-z0-9_]*=[^\\s;&|]*\\s+)*([^\\s=;&|]*/)?rmx(\\s+--?[A-Za-z][A-Za-z0-9_-]*(=\\S+|\\s+[^-\\s;&|]\\S*)?)*?\\s+hub\\s+start(?=\\s|$|[;&|)])"
+            "command": "^([A-Za-z_][A-Za-z0-9_]*=[^\\s;&|]*\\s+)*([^\\s=;&|]*/)?rmx(\\s+--?[A-Za-z][A-Za-z0-9_-]*(=\\S+|\\s+[^-\\s;&|]\\S*)?)*?\\s+hub\\s+start(?=\\s|$|[;&|)])"
           },
           "prefilter": "hub",
           "tool": "Bash"
@@ -278,7 +329,7 @@
       "id": "hub-start",
       "kind": "deny",
       "priority": 50,
-      "sha": "8e81806e82e125a8088056d007b11f57afc092efcae32d016bca8c022b9d2484",
+      "sha": "492b9a6e71dda889f107920643a8ba2ff52b5b58ff1a162c99a0bbae2aafa4c6",
       "source": "refmatrix/templates/triggers/hub-start.md",
       "text": "Never `rmx hub start`: it runs the hub outside launchd, and the old process keeps port 7777,\nso orphans pile up.\n\nInstead: `rmx hub stop`, then ONE `launchctl kickstart gui/$(id -u)/com.refmatrix.hub`, then\n`rmx hub status`."
     },
@@ -323,7 +374,7 @@
         {
           "event": "PreToolUse",
           "match": {
-            "command": "(^|[;&|(\\n])\\s*([A-Za-z_][A-Za-z0-9_]*=[^\\s;&|]*\\s+)*(([^\\s=;&|]*/)?(env|time|nice|timeout|caffeinate|lockf)\\s+([^\\s;&|]+\\s+)*?)?([^\\s=;&|]*/)?(pytest|python[0-9.]*(\\s+-\\S+)*?\\s+-m\\s+pytest)(?!\\s+(--help|-h|--version|-V)(?=\\s*$|\\s*[;&|)]|\\s+[0-9&]?>))(?=\\s|$)([^;&|\\n]*?)\\s(--ignore(-glob)?(=|\\s)|--deselect(=|\\s)|-k\\s*(\"[^\"]*|'[^']*|\\S*)\\bnot\\b)"
+            "command": "^([A-Za-z_][A-Za-z0-9_]*=[^\\s;&|]*\\s+)*(([^\\s=;&|]*/)?(env|time|nice|timeout|caffeinate|lockf)\\s+([^\\s;&|]+\\s+)*?)?([^\\s=;&|]*/)?(pytest|python[0-9.]*(\\s+-\\S+)*?\\s+-m\\s+pytest)(?!\\s+(--help|-h|--version|-V)(?=\\s*$|\\s*[;&|)]|\\s+[0-9&]?>))(?=\\s|$)([^;&|\\n]*?)\\s(--ignore(-glob)?(=|\\s)|--deselect(=|\\s)|-[km]\\s*(\"[^\"]*|'[^']*|\\S*)\\bnot\\b)"
           },
           "prefilter": "pytest",
           "tool": "Bash"
@@ -339,7 +390,7 @@
       "id": "no-skipped-groups",
       "kind": "deny",
       "priority": 50,
-      "sha": "b2d89ae60e9b21636539a0f92ca86635be8ab0b3d3b880f7f365a7cc8a2145bc",
+      "sha": "e609a6e938e50c59fbbcc6f916202828319efdd9ecffe9a4470c47a8df89e9bf",
       "source": "refmatrix/templates/practices/tdd/triggers/no-skipped-groups.md",
       "text": "Every test runs: a failing group is never left out with `--ignore`, `--deselect` or a `-k`\nexpression that holds `not`. A broken environment is fixed, not filtered.\n\nInstead: run the whole set, and fix what fails, or mark it `xfail(strict=True)` with its bug\nid and say so."
     },
@@ -348,7 +399,7 @@
         {
           "event": "PreToolUse",
           "match": {
-            "command": "(^|[;&|(\\n])\\s*export\\s+([^\\s;&|]+\\s+)*?REFMATRIX_ROOT=[\"']?(?!/private/tmp/|/tmp/|/var/folders/)(/|~|\\$PWD\\b|\\$\\{PWD\\}|\\$\\(\\s*pwd\\s*\\)|\\$HOME\\b|\\$\\{HOME\\})"
+            "command": "^export\\s+([^\\s;&|]+\\s+)*?REFMATRIX_ROOT=[\"']?(?!/private/tmp/|/tmp/|/var/folders/)(/|~|\\$PWD\\b|\\$\\{PWD\\}|\\$\\(\\s*pwd\\s*\\)|\\$HOME\\b|\\$\\{HOME\\})"
           },
           "prefilter": "REFMATRIX_ROOT",
           "tool": "Bash"
@@ -356,10 +407,13 @@
         {
           "event": "PreToolUse",
           "match": {
-            "command": "(^|[;&|(\\n])\\s*(ln\\s+([^\\s;&|]+\\s+)*?-[A-Za-z]*s|cp\\s+([^\\s;&|]+\\s+)*?-[A-Za-z]*[rRa])[A-Za-z]*\\s+([^\\s;&|]+\\s+)*?[^\\s;&|]*\\.refmatrix/?[\"']?\\s+([^\\s;&|]+\\s+)*?(?![\"']?(/private/tmp/|/tmp/|/var/folders/|\\$(?!PWD\\b|\\{PWD\\}|HOME\\b|\\{HOME\\}|\\(\\s*pwd)))[^\\s;&|]+(?=\\s*$|\\s*[;&|)]|\\s+[0-9&]?>)"
+            "command": "^(ln\\s+([^\\s;&|]+\\s+)*?-[A-Za-z]*s[A-Za-z]*|cp\\s+([^\\s;&|]+\\s+)*?-[A-Za-z]*[rRa][A-Za-z]*|rsync)\\s(.*\\s)?[^\\s;&|]*\\.refmatrix"
           },
           "prefilter": ".refmatrix",
-          "tool": "Bash"
+          "tool": "Bash",
+          "when": {
+            "copy-into-worktree": {}
+          }
         }
       ],
       "census": [
@@ -370,7 +424,7 @@
       "id": "no-store-export",
       "kind": "deny",
       "priority": 60,
-      "sha": "7ae4948087f4bd674bf51f9153b5f141020ad6d57bee690e13c366a19c08a0de",
+      "sha": "64f0df7eb7d3e73f148bf6542eaa291541a9e4ad155f5b14186fd39f76f61bb6",
       "source": ".claude/triggers/no-store-export.md",
       "text": "`REFMATRIX_ROOT` is never exported, and a `.refmatrix/` is never linked or copied into a\nclone: both point dev code and test runs at a live store.\n\nInstead: set `REFMATRIX_ROOT=<store>` for the one process (`scripts/rmx-master <verb>` does),\nor copy `.refmatrix/catalog.read.duckdb` to a scratch dir and open the copy read-only."
     },
@@ -379,17 +433,27 @@
         {
           "event": "PreToolUse",
           "match": {
-            "command": "\\bgit\\s+([^\\s;&|]+\\s+)*?-C\\s+~/refmatrix/?(?=\\s)(\\s+-[^\\s;&|]*(\\s+[^-\\s;&|][^\\s;&|]*)?)*?\\s+push(?=\\s|$|[;&|)])|(^|[;&|(\\n])\\s*cd\\s+~/refmatrix/?(?=\\s|$|[;&|)])[^\\n]*?[;&|(]\\s*git(\\s+-[^\\s;&|]*(\\s+[^-\\s;&|][^\\s;&|]*)?)*?\\s+push(?=\\s|$|[;&|)])"
+            "command": "^([^\\s=;&|]*/)?git(\\s+-[^\\s;&|]*(\\s+[^-\\s;&|][^\\s;&|]*)?)*?\\s+push(?=\\s|$)"
           },
-          "prefilter": "~/refmatrix",
-          "tool": "Bash"
+          "prefilter": "git",
+          "tool": "Bash",
+          "where": "path:~/refmatrix"
         },
         {
           "event": "PreToolUse",
           "match": {
-            "command": "\\bgit\\s+([^\\s;&|]+\\s+)*?-C\\s+/Users/tholley/refmatrix/?(?=\\s)(\\s+-[^\\s;&|]*(\\s+[^-\\s;&|][^\\s;&|]*)?)*?\\s+push(?=\\s|$|[;&|)])|(^|[;&|(\\n])\\s*cd\\s+/Users/tholley/refmatrix/?(?=\\s|$|[;&|)])[^\\n]*?[;&|(]\\s*git(\\s+-[^\\s;&|]*(\\s+[^-\\s;&|][^\\s;&|]*)?)*?\\s+push(?=\\s|$|[;&|)])"
+            "command": "^([^\\s=;&|]*/)?git(\\s+-[^\\s;&|]*(\\s+[^-\\s;&|][^\\s;&|]*)?)*?\\s+push(?=\\s|$)"
           },
-          "prefilter": "tholley/refmatrix",
+          "prefilter": "git",
+          "tool": "Bash",
+          "where": "path:/Users/tholley/refmatrix"
+        },
+        {
+          "event": "PreToolUse",
+          "match": {
+            "command": "^([^\\s=;&|]*/)?git\\s+([^\\s;&|]+\\s+)*?(-C\\s+|--git-dir=|--work-tree=)[\"']?(\\$HOME|\\$\\{HOME\\}|~|/Users/tholley)/refmatrix(/\\.git)?/?[\"']?(\\s+[^\\s;&|]+)*?\\s+push(?=\\s|$)"
+          },
+          "prefilter": "push",
           "tool": "Bash"
         }
       ],
@@ -402,7 +466,7 @@
       "id": "push-from-deploy",
       "kind": "deny",
       "priority": 60,
-      "sha": "9a08a93c8a9a3b2341abc342f14d49d593624aa8e9501aa431d4cf066d1417cc",
+      "sha": "efb12caf3b17cd77c5b46d49eb1762f0d88417334948bf04b37c4272b299bc1a",
       "source": ".claude/triggers/push-from-deploy.md",
       "text": "GitHub is pushed from the dev repo only: the deploy tree's origin is the dev repo, so a push\nfrom `~/refmatrix` goes to the wrong remote. The user pushes.\n\nInstead: `git -C ~/claude_tools/refmatrix push origin master:main`, or leave the push to the\nuser."
     },
@@ -411,7 +475,7 @@
         {
           "event": "PreToolUse",
           "match": {
-            "command": "\\bgit(\\s+-[^\\s;&|]*(\\s+[^-\\s;&|][^\\s;&|]*)?)*?\\s+(checkout|switch)(\\s+-[^\\s;&|]*)*\\s+release(?=\\s|$|[;&|)])"
+            "command": "^([^\\s=;&|]*/)?git(\\s+-[^\\s;&|]*(\\s+[^-\\s;&|][^\\s;&|]*)?)*?\\s+(checkout|switch)(\\s+-[^\\s;&|]*)*\\s+release(?=\\s|$|[;&|)])"
           },
           "prefilter": "release",
           "tool": "Bash"
@@ -419,7 +483,7 @@
         {
           "event": "PreToolUse",
           "match": {
-            "command": "\\bgit(\\s+-[^\\s;&|]*(\\s+[^-\\s;&|][^\\s;&|]*)?)*?\\s+push(\\s+[^\\s;&|]+)*?\\s+(\\+?[^\\s:;&|]*:)?(refs/heads/)?release(?=\\s|$|[;&|)])"
+            "command": "^([^\\s=;&|]*/)?git(\\s+-[^\\s;&|]*(\\s+[^-\\s;&|][^\\s;&|]*)?)*?\\s+push(\\s+[^\\s;&|]+)*?\\s+(\\+?[^\\s:;&|]*:)?(refs/heads/)?release(?=\\s|$|[;&|)])"
           },
           "prefilter": "release",
           "tool": "Bash"
@@ -433,7 +497,7 @@
       "id": "release-branch-commit",
       "kind": "deny",
       "priority": 60,
-      "sha": "7e91ca0bc40e8a8943bfcfa720032d16e25ebf64c5bcffbddd3519322091bd50",
+      "sha": "f642aa75b863b3a97c1e9c38cc4a8198c1b4084ac4404015fad71d90e65d12f2",
       "source": ".claude/triggers/release-branch-commit.md",
       "text": "Nothing is committed to the `release` branch: no checkout of it, no switch to it, no push\nwhose target is it.\n\nInstead: work on a task branch, merge to `master` with `--no-ff`, and leave `release` to the\nuser."
     },
@@ -442,7 +506,7 @@
         {
           "event": "PreToolUse",
           "match": {
-            "command": "(^|[;&|(\\n])\\s*([A-Za-z_][A-Za-z0-9_]*=[^\\s;&|]*\\s+)*(([^\\s=;&|]*/)?(env|time|nice|timeout|caffeinate)\\s+([^\\s;&|]+\\s+)*?)?([^\\s=;&|]*/)?rmx(\\s+--?[A-Za-z][A-Za-z0-9_-]*(=\\S+|\\s+[^-\\s;&|]\\S*)?)*?\\s+(sync|ingest|ingest-gmd|reingest|memory\\s+(add|forget|organise)|memory\\s+compile(\\s+[^\\s;&|]+)*?\\s+--apply|protect|noise|forget|partition|daemon|hub)(?=\\s|$|[;&|)])"
+            "command": "^([A-Za-z_][A-Za-z0-9_]*=[^\\s;&|]*\\s+)*(([^\\s=;&|]*/)?(env|time|nice|timeout|caffeinate)\\s+([^\\s;&|]+\\s+)*?)?([^\\s=;&|]*/)?rmx(\\s+--?[A-Za-z][A-Za-z0-9_-]*(=\\S+|\\s+[^-\\s;&|]\\S*)?)*?\\s+(sync|ingest|ingest-gmd|reingest|memory\\s+(add|forget|organise)|memory\\s+compile(\\s+[^\\s;&|]+)*?\\s+--apply|protect|noise|forget|partition|daemon|hub)(?=\\s|$|[;&|)])"
           },
           "prefilter": "rmx",
           "tool": "Bash",
@@ -459,7 +523,7 @@
       "id": "subagent-store-write",
       "kind": "deny",
       "priority": 60,
-      "sha": "5a3067df3e034b7d1e08e51281407c443e8908da3289403fecf602a2a19a6fd6",
+      "sha": "28e758af01f4c5f41162fbf917ec261da36c1f35f3241d03abc5ec28f50549f0",
       "source": ".claude/triggers/subagent-store-write.md",
       "text": "Subagents are read-only on every live store: no `rmx` write or lifecycle verb (`sync`,\n`ingest`, `memory add|forget|organise`, `memory compile --apply`, `protect`, `noise`,\n`forget`, `partition`, `daemon`, `hub`). Writes to a live store are the lead's.\n\nInstead: read with `scripts/rmx-master <verb>` or the read-only rmx MCP tools, run the verb\nunder a `mkdtemp()` root, or hand the write to the lead."
     },
@@ -468,7 +532,7 @@
         {
           "event": "PreToolUse",
           "match": {
-            "command": "(^|[;&|(\\n])\\s*([A-Za-z_][A-Za-z0-9_]*=[^\\s;&|]*\\s+)*(([^\\s=;&|]*/)?(env|time|nice|timeout|caffeinate|lockf)\\s+([^\\s;&|]+\\s+)*?)?([^\\s=;&|]*/)?(pytest|python[0-9.]*(\\s+-\\S+)*?\\s+-m\\s+pytest)(?!\\s+(--help|-h|--version|-V)(?=\\s*$|\\s*[;&|)]|\\s+[0-9&]?>))(?=\\s|$|[;&|)])"
+            "command": "^([A-Za-z_][A-Za-z0-9_]*=[^\\s;&|]*\\s+)*(([^\\s=;&|]*/)?(env|time|nice|timeout|caffeinate|lockf)\\s+([^\\s;&|]+\\s+)*?)?([^\\s=;&|]*/)?(pytest|python[0-9.]*(\\s+-\\S+)*?\\s+-m\\s+pytest)(?!\\s+(--help|-h|--version|-V)(?=\\s*$|\\s*[;&|)]|\\s+[0-9&]?>))(?=\\s|$|[;&|)])"
           },
           "prefilter": "pytest",
           "tool": "Bash",
@@ -488,7 +552,7 @@
       "id": "test-output-to-file",
       "kind": "deny",
       "priority": 50,
-      "sha": "058435673fd0e23727cce2dd7a23f0a2e0e5aa89a96f962077e56070ab4711c8",
+      "sha": "7885d848555e7877048df7ac57e835ce6006e15a4fae3703509638a829ea9fd2",
       "source": "refmatrix/templates/practices/tdd/triggers/test-output-to-file.md",
       "text": "A test run writes its whole output to a file: a streamed tally can be cut off, and the file is\nthe evidence the next reader checks.\n\nInstead: run the same command with `2>&1 | tee <log file>` on the end (the project's log\ndirectory is in its profile), then read the tally from the file."
     },
@@ -537,7 +601,7 @@
         {
           "event": "PreToolUse",
           "match": {
-            "command": "(^|[;&|(\\n])\\s*([^\\s=;&|]*/)?(sed\\s+([^\\s;&|]+\\s+)*?(-[A-Za-z]*i|--in-place)|perl\\s+([^\\s;&|]+\\s+)*?-[A-Za-z]*i)[^;&|\\n]*version[^;&|\\n]*\\s([^\\s;&|]*/)?(pyproject\\.toml|src/refmatrix/__init__\\.py)(?=\\s*$|\\s*[;&|)]|\\s+[0-9&]?>)"
+            "command": "^([^\\s=;&|]*/)?(sed\\s+([^\\s;&|]+\\s+)*?(-[A-Za-z]*i|--in-place)|perl\\s+([^\\s;&|]+\\s+)*?-[A-Za-z]*i)[^;&|\\n]*version[^;&|\\n]*\\s([^\\s;&|]*/)?(pyproject\\.toml|src/refmatrix/__init__\\.py)(?=\\s*$|\\s*[;&|)]|\\s+[0-9&]?>)"
           },
           "prefilter": "version",
           "tool": "Bash",
@@ -552,7 +616,7 @@
       "id": "version-edit",
       "kind": "deny",
       "priority": 60,
-      "sha": "57d57b87dcaec2852149775894b681f58d04787fa444083688cad6a6a2cd35e5",
+      "sha": "56af1dc6526dd8056e3f7c1c57f99b2b1f9a8f220b54bed46f70a54999525cc6",
       "source": ".claude/triggers/version-edit.md",
       "text": "The version line in `pyproject.toml` and `src/refmatrix/__init__.py` is bumped only by the\nlead's release commit on `master`, never on a task branch or by an agent.\n\nInstead: leave the version as it is and name the bump the release needs in your report; if\nthe edit only touches lines near it, keep the `version` line out of the edit."
     }

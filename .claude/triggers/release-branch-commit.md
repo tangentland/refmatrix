@@ -13,7 +13,7 @@ unit:
     - event: PreToolUse
       tool: Bash
       match:
-        command: '\bgit(\s+-[^\s;&|]*(\s+[^-\s;&|][^\s;&|]*)?)*?\s+(checkout|switch)(\s+-[^\s;&|]*)*\s+release(?=\s|$|[;&|)])'
+        command: '^([^\s=;&|]*/)?git(\s+-[^\s;&|]*(\s+[^-\s;&|][^\s;&|]*)?)*?\s+(checkout|switch)(\s+-[^\s;&|]*)*\s+release(?=\s|$|[;&|)])'
       prefilter: 'release'
     # A `git push` whose refspec targets `release` (`release`, `<src>:release`,
     # `refs/heads/release`). A commit made on `release` by a route that never checks it out is
@@ -21,7 +21,7 @@ unit:
     - event: PreToolUse
       tool: Bash
       match:
-        command: '\bgit(\s+-[^\s;&|]*(\s+[^-\s;&|][^\s;&|]*)?)*?\s+push(\s+[^\s;&|]+)*?\s+(\+?[^\s:;&|]*:)?(refs/heads/)?release(?=\s|$|[;&|)])'
+        command: '^([^\s=;&|]*/)?git(\s+-[^\s;&|]*(\s+[^-\s;&|][^\s;&|]*)?)*?\s+push(\s+[^\s;&|]+)*?\s+(\+?[^\s:;&|]*:)?(refs/heads/)?release(?=\s|$|[;&|)])'
       prefilter: 'release'
   priority: 60
   census: [R012, "C#permissions", "O#commits"]

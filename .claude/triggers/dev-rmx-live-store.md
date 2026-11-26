@@ -15,20 +15,20 @@ unit:
     # A `NAME=value;` is an assignment, not a prefix, and the path before the command holds
     # no `=` (L288 P6). Accepted under-match (L289 (4)): `R=…/.venv-eval/bin/rmx; $R init`
     # runs the dev rmx unseen. The command is matched as the shell runs it (L288 P1,
-    # `shell_calls.command_view`): `bash -c`, `eval` and a heredoc fed to a shell are read;
+    # L290 (2), per parsed call: `instructions.command_calls`): `bash -c`, `eval` and a heredoc fed to a shell are read;
     # a heredoc fed to `python3 -` is not, even when it shells out (L289 (5)). A `cd $B`
     # whose `B` the same command took from `$(mktemp …)` / `$(cat …)` is no store; any other
     # unresolved `cd` is judged at the envelope's cwd (L288 P5).
     - event: PreToolUse
       tool: Bash
       match:
-        command: '(^|[;&|(\n])\s*([A-Za-z_][A-Za-z0-9_]*=[^\s;&|]*\s+)*(([^\s=;&|]*/)?(env|time|nice|timeout|caffeinate)\s+([^\s;&|]+\s+)*?)?([^\s=;&|]*/)?\.venv-eval/bin/rmx(?!\s+(--help|-h|version|--version|-V)(?=\s*$|\s*[;&|)]|\s+[0-9&]?>))(?=\s|$|[;&|)])'
+        command: '^([A-Za-z_][A-Za-z0-9_]*=[^\s;&|]*\s+)*(([^\s=;&|]*/)?(env|time|nice|timeout|caffeinate)\s+([^\s;&|]+\s+)*?)?([^\s=;&|]*/)?\.venv-eval/bin/rmx(?!\s+(--help|-h|version|--version|-V)(?=\s*$|\s*[;&|)]|\s+[0-9&]?>))(?=\s|$|[;&|)])'
       prefilter: 'venv-eval/bin/rmx'
       where: store
     - event: PreToolUse
       tool: Bash
       match:
-        command: '(^|[;&|(\n])\s*([A-Za-z_][A-Za-z0-9_]*=[^\s;&|]*\s+)*(([^\s=;&|]*/)?(env|time|nice|timeout|caffeinate)\s+([^\s;&|]+\s+)*?)?([^\s=;&|]*/)?python[0-9.]*(\s+-\S+)*?\s+-m\s+refmatrix\.cli(?!\s+(--help|-h|version|--version|-V)(?=\s*$|\s*[;&|)]|\s+[0-9&]?>))(?=\s|$|[;&|)])'
+        command: '^([A-Za-z_][A-Za-z0-9_]*=[^\s;&|]*\s+)*(([^\s=;&|]*/)?(env|time|nice|timeout|caffeinate)\s+([^\s;&|]+\s+)*?)?([^\s=;&|]*/)?python[0-9.]*(\s+-\S+)*?\s+-m\s+refmatrix\.cli(?!\s+(--help|-h|version|--version|-V)(?=\s*$|\s*[;&|)]|\s+[0-9&]?>))(?=\s|$|[;&|)])'
       prefilter: 'refmatrix.cli'
       where: store
   priority: 60

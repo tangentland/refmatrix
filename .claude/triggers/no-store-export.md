@@ -18,20 +18,23 @@ unit:
     - event: PreToolUse
       tool: Bash
       match:
-        command: '(^|[;&|(\n])\s*export\s+([^\s;&|]+\s+)*?REFMATRIX_ROOT=["'']?(?!/private/tmp/|/tmp/|/var/folders/)(/|~|\$PWD\b|\$\{PWD\}|\$\(\s*pwd\s*\)|\$HOME\b|\$\{HOME\})'
+        command: '^export\s+([^\s;&|]+\s+)*?REFMATRIX_ROOT=["'']?(?!/private/tmp/|/tmp/|/var/folders/)(/|~|\$PWD\b|\$\{PWD\}|\$\(\s*pwd\s*\)|\$HOME\b|\$\{HOME\})'
       prefilter: 'REFMATRIX_ROOT'
-    # `ln -s` or a recursive `cp` (`-r`, `-R`, `-a`) of a `.refmatrix` directory whose
-    # destination (the last word) is a literal path outside a temp root (L288 P4); a `$VAR`
-    # destination other than `$PWD` / `$HOME` / `$(pwd)` and one under `/private/tmp/`,
-    # `/tmp/` or `/var/folders/` pass. A RELATIVE destination fires: a pattern cannot read
-    # the call's cwd, so L289 (1)'s cwd resolution is not built here (flagged). Accepted
-    # under-match (L289 (4)): a variable that holds the live path passes.
+    # L290 (3), bsd-i1c S3 (replaces P4's temp-root rule here): `ln -s`, a recursive `cp`
+    # (`-r`, `-R`, `-a`) or `rsync` of a `.refmatrix` directory whose destination (the last
+    # word, judged at its nearest existing ancestor, L294 (3)) lies inside a git work tree
+    # other than the source's: a store copied or linked into a clone. Into a directory that is
+    # not a work tree (a backup, a scratch store) it passes. Accepted under-match (L294 (4)): a
+    # destination that is a variable (`$R/.refmatrix/`) is not resolved, and passes; so does
+    # a variable that holds the live path (L289 (4)).
     # `cp .refmatrix/catalog.read.duckdb <scratch>` (R005's read-only copy) passes.
     - event: PreToolUse
       tool: Bash
       match:
-        command: '(^|[;&|(\n])\s*(ln\s+([^\s;&|]+\s+)*?-[A-Za-z]*s|cp\s+([^\s;&|]+\s+)*?-[A-Za-z]*[rRa])[A-Za-z]*\s+([^\s;&|]+\s+)*?[^\s;&|]*\.refmatrix/?["'']?\s+([^\s;&|]+\s+)*?(?!["'']?(/private/tmp/|/tmp/|/var/folders/|\$(?!PWD\b|\{PWD\}|HOME\b|\{HOME\}|\(\s*pwd)))[^\s;&|]+(?=\s*$|\s*[;&|)]|\s+[0-9&]?>)'
+        command: '^(ln\s+([^\s;&|]+\s+)*?-[A-Za-z]*s[A-Za-z]*|cp\s+([^\s;&|]+\s+)*?-[A-Za-z]*[rRa][A-Za-z]*|rsync)\s(.*\s)?[^\s;&|]*\.refmatrix'
       prefilter: '.refmatrix'
+      when:
+        copy-into-worktree: {}
   priority: 60
   census: [R004, "P#corpus", "O#roles-agents"]
   fixtures:
@@ -47,15 +50,23 @@ unit:
           agent_id: a999
           agent_type: ch-implementer
           tool_name: Bash
-          tool_input: {command: "ln -sf /Users/x/proj/.refmatrix .refmatrix"}
+          tool_input: {command: "ln -sf /private/tmp/rmx-no-such-src/.refmatrix .refmatrix"}
+        repo: {files: {"README.md": "r\n"}, commits: 1}
       - envelope:
           hook_event_name: PreToolUse
           session_id: fixture-session
           agent_id: a999
           agent_type: ch-implementer
           tool_name: Bash
-          tool_input: {command: "cp -R /Users/x/proj/.refmatrix /Volumes/littlebig/x/"}
+          tool_input: {command: "rsync -a /private/tmp/rmx-no-such-src/.refmatrix/ ./copy/"}
+        repo: {files: {"README.md": "r\n"}, commits: 1}
     pass:
+      - envelope:
+          hook_event_name: PreToolUse
+          session_id: fixture-session
+          tool_name: Bash
+          tool_input: {command: "rsync -a /private/tmp/rmx-no-such-src/.refmatrix/ ./copy/"}
+        store: absent
       - envelope:
           hook_event_name: PreToolUse
           session_id: fixture-session

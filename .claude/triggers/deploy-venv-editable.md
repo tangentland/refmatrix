@@ -14,8 +14,22 @@ unit:
     - event: PreToolUse
       tool: Bash
       match:
-        command: '(^|[\s;&|(])(~|/Users/tholley)/refmatrix/\.venv/bin/(pip[0-9.]*|python[0-9.]*(\s+-\S+)*?\s+-m\s+pip)\s+install\s[^;&|\n]*(~|/Users/tholley)/claude_tools/refmatrix(?=[\s/\[\]"''`;&|)]|$)'
+        command: '^(~|/Users/tholley)/refmatrix/\.venv/bin/(pip[0-9.]*|python[0-9.]*(\s+-\S+)*?\s+-m\s+pip)\s+install\s[^;&|\n]*(~|/Users/tholley)/claude_tools/refmatrix(?=[\s/\[\]\"'']|$)'
       prefilter: 'refmatrix/.venv/'
+    # L290 (5), M4: the same reached by `cd <deploy> && .venv/bin/pip …` (the call's own
+    # directory), one bind per spelling of the home.
+    - event: PreToolUse
+      tool: Bash
+      match:
+        command: '^(\./)?\.venv/bin/(pip[0-9.]*|python[0-9.]*(\s+-\S+)*?\s+-m\s+pip)\s+install\s[^;&|\n]*(~|/Users/tholley)/claude_tools/refmatrix(?=[\s/\[\]\"'']|$)'
+      prefilter: '.venv/bin/'
+      where: 'path:~/refmatrix'
+    - event: PreToolUse
+      tool: Bash
+      match:
+        command: '^(\./)?\.venv/bin/(pip[0-9.]*|python[0-9.]*(\s+-\S+)*?\s+-m\s+pip)\s+install\s[^;&|\n]*(~|/Users/tholley)/claude_tools/refmatrix(?=[\s/\[\]\"'']|$)'
+      prefilter: '.venv/bin/'
+      where: 'path:/Users/tholley/refmatrix'
   priority: 60
   census: [R008, "P#layout", "f:deploy_tree_is_the_runtime", "f:rmx_binary_is_deploy",
            "r:editable_venv_distinfo_lag"]

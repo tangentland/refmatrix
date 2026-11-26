@@ -11,32 +11,48 @@ metadata:
 unit:
   kind: deny
   bind:
-    # The one stateful unit (task-I1.c D1): `ch-test-engineer` changes a file outside the
-    # test paths while a tracked file outside them already differs from HEAD. The state is
-    # judged where the change lands: a file tool in the directory of its `file_path` (D3), a
-    # Bash call in its effective directory (`cd`, `git -C`). The pathspecs are TOP-anchored, so
-    # the whole repository is read from any subdirectory (trap 6, L279 T6). The test-paths
-    # literal is `tests/` until a stack pack supplies `test-paths` (H1.d).
+    # L290 (6), L294 (1) (bsd-i1c S2): a `src/` edit by `ch-test-engineer` or `ch-bsd` (the
+    # roles whose every `src/` edit is a mutant) while ANOTHER `src/` file already differs
+    # from HEAD; the file this call edits is left out (`others`), so a repeat edit of the one
+    # dirty file passes and a multi-file mutant is committed file by file on its `mut-*`
+    # branch. Notes, registries and README do not arm it. GREEN's own loop is not bound here
+    # (GREEN edits `src/` to build); it stays with the `mutation-loop` skill (I1.d). The state
+    # is judged where the change lands (D3; a Bash call in its own directory), with a
+    # top-anchored pathspec (trap 6). Outside any git repository the state does not apply
+    # (flag 1, L288 (2)); in a fresh `mktemp` directory neither (P5). The `src/` literal is
+    # the python layout until a stack pack supplies the source paths (H1.d).
     - event: PreToolUse
       tool: 'Edit|Write|MultiEdit'
       match:
-        file_path: '\S'
-      unless: '(^|/)tests/'
+        file_path: '(^|/)src/'
       prefilter: 'test-engineer'
       who: 'agent:ch-test-engineer'
       when:
-        git-dirty: {paths: [':(top)', ':(top,exclude)tests/']}
-    # A Bash in-place edit (`sed -i`, `sed --in-place`, `perl -i` / `-pi`) of a path that is
-    # not under `tests/`.
+        git-dirty: {paths: [':(top)src/'], others: true}
+    - event: PreToolUse
+      tool: 'Edit|Write|MultiEdit'
+      match:
+        file_path: '(^|/)src/'
+      prefilter: 'ch-bsd'
+      who: 'agent:ch-bsd'
+      when:
+        git-dirty: {paths: [':(top)src/'], others: true}
     - event: PreToolUse
       tool: Bash
       match:
-        command: '(^|[;&|(\n])\s*([^\s=;&|]*/)?(sed\s+([^\s;&|]+\s+)*?(-[A-Za-z]*i|--in-place)|perl\s+([^\s;&|]+\s+)*?-[A-Za-z]*i)'
-      unless: '(^|[\s/''"])tests/'
+        command: '^([^\s=;&|]*/)?(sed\s+([^\s;&|]+\s+)*?(-[A-Za-z]*i|--in-place)|perl\s+([^\s;&|]+\s+)*?-[A-Za-z]*i)(\s+[^\s;&|]+)*?\s([^\s;&|]*/)?src/[^\s;&|]+'
       prefilter: 'test-engineer'
       who: 'agent:ch-test-engineer'
       when:
-        git-dirty: {paths: [':(top)', ':(top,exclude)tests/']}
+        git-dirty: {paths: [':(top)src/']}
+    - event: PreToolUse
+      tool: Bash
+      match:
+        command: '^([^\s=;&|]*/)?(sed\s+([^\s;&|]+\s+)*?(-[A-Za-z]*i|--in-place)|perl\s+([^\s;&|]+\s+)*?-[A-Za-z]*i)(\s+[^\s;&|]+)*?\s([^\s;&|]*/)?src/[^\s;&|]+'
+      prefilter: 'ch-bsd'
+      who: 'agent:ch-bsd'
+      when:
+        git-dirty: {paths: [':(top)src/']}
   priority: 55
   census: [R065, "f:commit_before_mutation_revert", "f:mutation_commit_must_hold_the_fix"]
   fixtures:
@@ -49,18 +65,23 @@ unit:
           agent_type: ch-test-engineer
           tool_name: Edit
           tool_input: {file_path: "src/x.py", old_string: "a", new_string: "b"}
-        repo: {files: {"src/x.py": "a\n", "tests/test_x.py": "t\n"}, commits: 1,
-               dirty: ["src/x.py"]}
+        repo: {files: {"src/x.py": "a\n", "src/y.py": "y\n", "tests/test_x.py": "t\n", "README.md": "r\n", "workflow/notes.md": "n\n"}, commits: 1, dirty: ["src/y.py"]}
       - envelope:
           hook_event_name: PreToolUse
           session_id: fixture-session
           agent_id: a777
           agent_type: ch-test-engineer
           tool_name: Bash
-          tool_input:
-            command: "sed -i '' 's/a/b/' src/x.py"
-        repo: {files: {"src/x.py": "a\n", "README.md": "r\n"}, commits: 1,
-               dirty: ["README.md"]}
+          tool_input: {command: "sed -i '' 's/a/b/' src/x.py"}
+        repo: {files: {"src/x.py": "a\n", "src/y.py": "y\n", "tests/test_x.py": "t\n", "README.md": "r\n", "workflow/notes.md": "n\n"}, commits: 1, dirty: ["src/y.py"]}
+      - envelope:
+          hook_event_name: PreToolUse
+          session_id: fixture-session
+          agent_id: a888
+          agent_type: ch-bsd
+          tool_name: Edit
+          tool_input: {file_path: "src/x.py", old_string: "a", new_string: "b"}
+        repo: {files: {"src/x.py": "a\n", "src/y.py": "y\n", "tests/test_x.py": "t\n", "README.md": "r\n", "workflow/notes.md": "n\n"}, commits: 1, dirty: ["src/y.py"]}
     pass:
       - envelope:
           hook_event_name: PreToolUse
@@ -69,7 +90,7 @@ unit:
           agent_type: ch-test-engineer
           tool_name: Edit
           tool_input: {file_path: "src/x.py", old_string: "a", new_string: "b"}
-        repo: {files: {"src/x.py": "a\n", "tests/test_x.py": "t\n"}, commits: 1}
+        repo: {files: {"src/x.py": "a\n", "src/y.py": "y\n", "tests/test_x.py": "t\n", "README.md": "r\n", "workflow/notes.md": "n\n"}, commits: 1}
       - envelope:
           hook_event_name: PreToolUse
           session_id: fixture-session
@@ -77,17 +98,31 @@ unit:
           agent_type: ch-test-engineer
           tool_name: Edit
           tool_input: {file_path: "src/x.py", old_string: "a", new_string: "b"}
-        repo: {files: {"src/x.py": "a\n", "tests/test_x.py": "t\n"}, commits: 1,
-               dirty: ["tests/test_x.py"]}
+        repo: {files: {"src/x.py": "a\n", "src/y.py": "y\n", "tests/test_x.py": "t\n", "README.md": "r\n", "workflow/notes.md": "n\n"}, commits: 1, dirty: ["README.md"]}
       - envelope:
           hook_event_name: PreToolUse
           session_id: fixture-session
           agent_id: a777
           agent_type: ch-test-engineer
           tool_name: Edit
-          tool_input: {file_path: "tests/test_x.py", old_string: "t", new_string: "u"}
-        repo: {files: {"src/x.py": "a\n", "tests/test_x.py": "t\n"}, commits: 1,
-               dirty: ["src/x.py"]}
+          tool_input: {file_path: "src/x.py", old_string: "a", new_string: "b"}
+        repo: {files: {"src/x.py": "a\n", "src/y.py": "y\n", "tests/test_x.py": "t\n", "README.md": "r\n", "workflow/notes.md": "n\n"}, commits: 1, dirty: ["tests/test_x.py"]}
+      - envelope:
+          hook_event_name: PreToolUse
+          session_id: fixture-session
+          agent_id: a777
+          agent_type: ch-test-engineer
+          tool_name: Edit
+          tool_input: {file_path: "src/x.py", old_string: "a", new_string: "b"}
+        repo: {files: {"src/x.py": "a\n", "src/y.py": "y\n", "tests/test_x.py": "t\n", "README.md": "r\n", "workflow/notes.md": "n\n"}, commits: 1, dirty: ["src/x.py"]}
+      - envelope:
+          hook_event_name: PreToolUse
+          session_id: fixture-session
+          agent_id: a777
+          agent_type: ch-test-engineer
+          tool_name: Edit
+          tool_input: {file_path: "workflow/notes.md", old_string: "n", new_string: "m"}
+        repo: {files: {"src/x.py": "a\n", "src/y.py": "y\n", "tests/test_x.py": "t\n", "README.md": "r\n", "workflow/notes.md": "n\n"}, commits: 1, dirty: ["src/y.py"]}
       - envelope:
           hook_event_name: PreToolUse
           session_id: fixture-session
@@ -95,14 +130,13 @@ unit:
           agent_type: ch-implementer
           tool_name: Edit
           tool_input: {file_path: "src/x.py", old_string: "a", new_string: "b"}
-        repo: {files: {"src/x.py": "a\n", "tests/test_x.py": "t\n"}, commits: 1,
-               dirty: ["src/x.py"]}
+        repo: {files: {"src/x.py": "a\n", "src/y.py": "y\n", "tests/test_x.py": "t\n", "README.md": "r\n", "workflow/notes.md": "n\n"}, commits: 1, dirty: ["src/y.py"]}
 ---
 
 # Commit before mutating {#root}
 
-Commit before you mutate: a tracked file outside `tests/` already differs from HEAD, and the
-mutation loop restores each mutant with `git checkout`, which would also wipe that change.
+Commit before you mutate: another `src/` file already differs from HEAD, and the mutation
+loop restores each mutant with `git checkout`, which would also wipe that change.
 
-Instead: commit the change first (`git status --short` shows nothing outside `tests/`), then
-apply each mutant and restore it with `git checkout -- <file>` in its own command.
+Instead: commit the change first (`git status --short src` shows nothing), then apply each
+mutant (a multi-file one file by file on its `mut-*` branch) and restore it with `git checkout -- <file>` in its own command.

@@ -16,7 +16,7 @@ unit:
     - event: PreToolUse
       tool: Bash
       match:
-        command: '(^|[;&|(\n])\s*([A-Za-z_][A-Za-z0-9_]*=[^\s;&|]*\s+)*([^\s=;&|]*/)?rmx(\s+--?[A-Za-z][A-Za-z0-9_-]*(=\S+|\s+[^-\s;&|]\S*)?)*?\s+hub\s+start(?=\s|$|[;&|)])'
+        command: '^([A-Za-z_][A-Za-z0-9_]*=[^\s;&|]*\s+)*([^\s=;&|]*/)?rmx(\s+--?[A-Za-z][A-Za-z0-9_-]*(=\S+|\s+[^-\s;&|]\S*)?)*?\s+hub\s+start(?=\s|$|[;&|)])'
       prefilter: 'hub'
   priority: 50
   census: [R037, "f:hub_restart_via_launchctl", "f:hub_kickstart_orphan_pileup", "O#release"]

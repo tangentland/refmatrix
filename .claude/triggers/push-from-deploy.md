@@ -8,21 +8,30 @@ metadata:
 unit:
   kind: deny
   bind:
-    # A `git push` in a command that names the deploy tree: `git -C <deploy> push`, or a
-    # `cd <deploy>` earlier in the line. One bind per spelling of the home, so each has a
-    # prefilter that the dev tree's own paths never carry (`refmatrix` alone is in every cwd
-    # here). The tree name ends at a space, a slash or an operator: `~/refmatrix-old` passes.
-    # A session started inside the deploy tree is not covered (risk 3).
+    # L290 (2), M5: each simple command is judged on its own directory: `git -C <deploy>
+    # push`, or a `git push` that a `cd <deploy>` earlier in the line moved into the deploy
+    # tree (`where: path:`, `~` read with the dispatcher's HOME). A push after `cd` back to the
+    # dev tree passes. One bind per spelling of the home. M4: `-C "$HOME/refmatrix"`,
+    # `--git-dir=` / `--work-tree=` spellings, read from the call's text. The tree itself
+    # only, not its subdirectories; a session started inside the deploy tree is not covered
+    # (risk 3).
     - event: PreToolUse
       tool: Bash
       match:
-        command: '\bgit\s+([^\s;&|]+\s+)*?-C\s+~/refmatrix/?(?=\s)(\s+-[^\s;&|]*(\s+[^-\s;&|][^\s;&|]*)?)*?\s+push(?=\s|$|[;&|)])|(^|[;&|(\n])\s*cd\s+~/refmatrix/?(?=\s|$|[;&|)])[^\n]*?[;&|(]\s*git(\s+-[^\s;&|]*(\s+[^-\s;&|][^\s;&|]*)?)*?\s+push(?=\s|$|[;&|)])'
-      prefilter: '~/refmatrix'
+        command: '^([^\s=;&|]*/)?git(\s+-[^\s;&|]*(\s+[^-\s;&|][^\s;&|]*)?)*?\s+push(?=\s|$)'
+      prefilter: 'git'
+      where: 'path:~/refmatrix'
     - event: PreToolUse
       tool: Bash
       match:
-        command: '\bgit\s+([^\s;&|]+\s+)*?-C\s+/Users/tholley/refmatrix/?(?=\s)(\s+-[^\s;&|]*(\s+[^-\s;&|][^\s;&|]*)?)*?\s+push(?=\s|$|[;&|)])|(^|[;&|(\n])\s*cd\s+/Users/tholley/refmatrix/?(?=\s|$|[;&|)])[^\n]*?[;&|(]\s*git(\s+-[^\s;&|]*(\s+[^-\s;&|][^\s;&|]*)?)*?\s+push(?=\s|$|[;&|)])'
-      prefilter: 'tholley/refmatrix'
+        command: '^([^\s=;&|]*/)?git(\s+-[^\s;&|]*(\s+[^-\s;&|][^\s;&|]*)?)*?\s+push(?=\s|$)'
+      prefilter: 'git'
+      where: 'path:/Users/tholley/refmatrix'
+    - event: PreToolUse
+      tool: Bash
+      match:
+        command: '^([^\s=;&|]*/)?git\s+([^\s;&|]+\s+)*?(-C\s+|--git-dir=|--work-tree=)["'']?(\$HOME|\$\{HOME\}|~|/Users/tholley)/refmatrix(/\.git)?/?["'']?(\s+[^\s;&|]+)*?\s+push(?=\s|$)'
+      prefilter: 'push'
   priority: 60
   census: [R010, "f:push_from_dev_not_deploy", "C#git-workflow", "r:github_remote"]
   fixtures:

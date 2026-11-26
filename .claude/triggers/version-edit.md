@@ -48,7 +48,7 @@ unit:
     - event: PreToolUse
       tool: Bash
       match:
-        command: '(^|[;&|(\n])\s*([^\s=;&|]*/)?(sed\s+([^\s;&|]+\s+)*?(-[A-Za-z]*i|--in-place)|perl\s+([^\s;&|]+\s+)*?-[A-Za-z]*i)[^;&|\n]*version[^;&|\n]*\s([^\s;&|]*/)?(pyproject\.toml|src/refmatrix/__init__\.py)(?=\s*$|\s*[;&|)]|\s+[0-9&]?>)'
+        command: '^([^\s=;&|]*/)?(sed\s+([^\s;&|]+\s+)*?(-[A-Za-z]*i|--in-place)|perl\s+([^\s;&|]+\s+)*?-[A-Za-z]*i)[^;&|\n]*version[^;&|\n]*\s([^\s;&|]*/)?(pyproject\.toml|src/refmatrix/__init__\.py)(?=\s*$|\s*[;&|)]|\s+[0-9&]?>)'
       prefilter: 'version'
       who: subagent
   priority: 60
