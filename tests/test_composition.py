@@ -458,7 +458,8 @@ def test_detection_failures(case, site, request):
 
 # ---- AC-5: packs follow the selection --------------------------------------------------------
 
-@pytest.mark.parametrize("case", ["manifest-removed", "one-more-file", "roster-limits-cells"])
+@pytest.mark.parametrize("case", ["manifest-removed", "selected-not-installed",
+                                  "one-more-file", "roster-limits-cells"])
 def test_packs_follow_selection(case, site):
     """AC-5 (#d2 #d3). With the manifest tracked the pack's rule and the rostered roles' cells
     are installed; the manifest removed and committed: `--check` exits 1 naming `--apply`, and
@@ -485,6 +486,20 @@ def test_packs_follow_selection(case, site):
         assert not left, f"--apply left the unselected pack installed: {left}\n{out}"
         assert "fixrole-fixlang" not in (skills_of(agent(proj, "fixrole")) or [])
         ok(check(root, site), "--check after the pack was removed")
+    elif case == "selected-not-installed":
+        repo(proj, {"README.md": "no stack yet\n"})
+        ok(apply(root, site, "--roster", "all"))
+        assert not rule.exists()
+        write(proj, MANIFEST)
+        git(proj, "add", "fixlang.toml")
+        git(proj, "commit", "-q", "-m", "add the manifest")
+        c = check(root, site)
+        cout = iu.out_of(c)
+        assert c.returncode == 1, f"a detected stack whose pack is not installed passed:\n{cout}"
+        assert has_line(cout, "fixlang", "--apply"), cout
+        ok(apply(root, site))
+        assert rule.is_file() and all(c.is_file() for c in cells)
+        ok(check(root, site))
     elif case == "one-more-file":
         repo(proj, fxl(5))
         ok(apply(root, site, "--roster", "all"))
