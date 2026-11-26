@@ -183,9 +183,11 @@ its lane `h1b-green-r2` (`59ddf362`). It is parenthesised in this commit. The RE
 was the same text for the right reason (the cores were absent), which is why the run did not
 show it. The sibling set expressions in the four files were checked and are correct. The
 lead asked for a must-fail case on the missing-file half:
-`test_missing_core_guard_fails_on_a_planted_omission[<one core or command>]` takes one name
-out of the real packaged set and expects exactly that one reported (RED at base: the
-unplanted package is incomplete).
+`test_missing_core_guard_fails_on_a_planted_omission[<one core or command>]` copies the real
+templates dir to a tmp dir, reads it complete, deletes ONE core or command file from the
+copy, and expects exactly that file named missing (a real absent file, not a subtracted
+name; RED at base: the unplanted package is incomplete). Registered as bug-330 (the lead's
+row, `9f673c5e` on master; its Guard is this test).
 {#red-defect-body}
 
 ## Not tested here {#not-tested}

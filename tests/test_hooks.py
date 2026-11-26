@@ -167,15 +167,19 @@ _PROJECT_SPECIFIC = ("~/claude_tools", "~/refmatrix", ".venv-eval", "/Users/", "
                      "tholley", "Todd Holley")
 
 
-def _packaged_markdown() -> "list[tuple[str, str]]":
-    """(package-relative name, text) for every agent and command `rmx init` installs."""
+def _packaged_markdown(templates: "Path | None" = None) -> "list[tuple[str, str]]":
+    """(package-relative name, text) for every agent and command `rmx init` installs, read
+    through `importlib.resources`; or, given `templates`, from that copy of the templates dir
+    (a must-fail case's sandboxed package)."""
     from importlib import resources
     from refmatrix.init_agents import COMMANDS_PKG, TEMPLATE_PKG
     out = []
     for pkg in (TEMPLATE_PKG, COMMANDS_PKG):
-        for p in sorted(resources.files(pkg).iterdir(), key=lambda q: q.name):
+        kind = pkg.rsplit(".", 1)[1]
+        root = resources.files(pkg) if templates is None else Path(templates) / kind
+        for p in sorted(root.iterdir(), key=lambda q: q.name):
             if p.is_file() and p.name.endswith(".md"):
-                out.append((f"{pkg.rsplit('.', 1)[1]}/{p.name}", p.read_text(encoding="utf-8")))
+                out.append((f"{kind}/{p.name}", p.read_text(encoding="utf-8")))
     return out
 
 
@@ -325,13 +329,21 @@ def test_packaged_agents_and_commands_hold_no_stack_term():
 
 @pytest.mark.parametrize("absent", ["agents/ch-test-engineer.md", "agents/general-purpose.md",
                                     "commands/ch-test-gen.md"])
-def test_missing_core_guard_fails_on_a_planted_omission(absent):
-    """The missing-file half of AC-1, shown to fail (lead, after build-h1b found the `|`/`-`
-    precedence bug that reported every core missing): with the real packaged set it reports
-    nothing, and with ONE core or command taken out it reports exactly that one."""
-    names = {n for n, _ in _packaged_markdown()}
+def test_missing_core_guard_fails_on_a_planted_omission(absent, tmp_path):
+    """The missing-file half of AC-1, shown to fail (bug-330: the `|`/`-` precedence bug
+    reported every core missing, so the check had only ever failed by that bug). A sandboxed
+    copy of the real templates dir reads complete; with ONE core or command file deleted from
+    it, the guard names exactly that file."""
+    import shutil
+    templates = tmp_path / "templates"
+    shutil.copytree(_iu.TEMPLATES, templates,
+                    ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+    names = {n for n, _ in _packaged_markdown(templates)}
     assert missing_cores_and_commands(names) == [], "the unplanted package is incomplete"
-    assert missing_cores_and_commands(names - {absent}) == [absent]
+    (templates / absent).unlink()
+    names = {n for n, _ in _packaged_markdown(templates)}
+    assert absent not in names, f"{absent} is still read after its file was deleted"
+    assert missing_cores_and_commands(names) == [absent]
 
 
 _PLANT_CORE = "agents/ch-test-engineer.md"
