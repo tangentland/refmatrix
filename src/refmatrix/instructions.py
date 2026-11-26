@@ -1773,34 +1773,48 @@ def _once_path(d: Path, ctx: str, entry: dict) -> Path:
     return d / f"{stm._safe(ctx)}.{stm._safe(entry['id'])}.{str(entry['sha'])[:16]}.json"
 
 
-def _marker_problem(root: Path, session: str, env: dict) -> "str | None":
-    """The one failure line for this call's context when its compaction marker exists and is
-    unreadable, else None (bsd-i1b3 confirm-lite M-c: `last_marker`'s stderr line at exit 0
-    left a corrupt marker unsaid). `fire` adds it to its failures, prints its decision as
-    usual and exits 1; the generated wrapper passes the decision through, exits 0 and counts
-    ONE row (the contract every caught failure of `fire` uses: D8, `hooks._counted`)."""
+_UNREAD = object()       # `once_suppresses`: the caller did not read the marker for it
+
+
+def context_marker(root: Path, session: str, env: dict):
+    """This call's context's compaction marker (`stm.last_marker`: the subagent's own for an
+    `agent_id`), read ONCE per `fire` call and handed to every `once_suppresses` of the call
+    (bsd-i1b3 confirm-lite M-c: two reads printed the unreadable line twice, and the stderr
+    lines reach the failure row and the SessionStart report). Read with `say=False`:
+    `_marker_problem`'s failure line is the one line said. None with no store, no session or
+    no marker."""
     from refmatrix import stm
     if not session or not Path(root).is_dir():
         return None
     agent = env.get("agent_id") or None
+    return stm.last_marker(root, session, agent_id=str(agent) if agent else None, say=False)
+
+
+def _marker_problem(root: Path, session: str, env: dict, marker) -> "str | None":
+    """The one failure line when the context's marker is unreadable, else None (confirm-lite
+    M-c: `last_marker`'s stderr line at exit 0 left a corrupt marker unsaid). `fire` adds it to
+    its failures, prints its decision as usual and exits 1; the generated wrapper passes the
+    decision through, exits 0 and counts ONE row (the contract every caught failure of `fire`
+    uses: D8, `hooks._counted`)."""
+    from refmatrix import stm
+    if marker is None or marker.source != "unreadable":
+        return None
+    agent = env.get("agent_id") or None
     mp = stm.marker_path(root, session, str(agent) if agent else None)
-    if not mp.exists():
-        return None
-    m = stm.last_marker(root, session, agent_id=str(agent) if agent else None)
-    if m is None or m.source != "unreadable":
-        return None
     return (f"the compaction marker {mp} is unreadable; once entries reset on its mtime "
             "(the next compaction rewrites it)")
 
 
-def once_suppresses(root: Path, session: str, env: dict, entry: dict, now: float) -> bool:
+def once_suppresses(root: Path, session: str, env: dict, entry: dict, now: float,
+                    marker=_UNREAD) -> bool:
     """Was `entry` already delivered in this context since its last compaction? An entry
     older than the context's marker (`stm.last_marker`: the subagent's own for an `agent_id`)
     suppresses nothing; an unreadable entry suppresses nothing (the inject is delivered again).
 
     An unreadable marker resets against the marker FILE's mtime, or, when even that cannot be
     read, against nothing; never against `now` (bsd-i1b3 r1 B1, 2026-11-26). `fire` counts
-    the unreadable marker once per call (`_marker_problem`, confirm-lite M-c). 10.3 f5's "read it
+    the unreadable marker once per call (`_marker_problem`, confirm-lite M-c) and passes
+    `marker`, read once per call (`context_marker`). 10.3 f5's "read it
     as a compaction now" is safe for an inject but traps a gate: no once entry is ever newer
     than `now`, so every retry was denied again (probe p1: gated, gated, gated), breaking AC-4
     and D5. The mtime still re-delivers once after the corrupt marker appeared, and the retry
@@ -1814,8 +1828,7 @@ def once_suppresses(root: Path, session: str, env: dict, entry: dict, now: float
     except (OSError, ValueError, KeyError, TypeError):
         return False
     if Path(root).is_dir():
-        agent = env.get("agent_id") or None
-        m = stm.last_marker(root, session, agent_id=str(agent) if agent else None)
+        m = context_marker(root, session, env) if marker is _UNREAD else marker
         if m is not None:
             # `last_marker` gives an unreadable marker its file's mtime (0 when even that
             # cannot be read: it resets nothing); bsd-i1b3 confirm-lite M-c. `fire` counts it.
@@ -1994,7 +2007,8 @@ def fire(root: Path, event: str, raw: str, *, started: float) -> FireResult:
     items.sort(key=lambda it: (PRECEDENCE[it.fired.outcome], -it.fired.priority, it.entry["id"]))
     rows: "list[dict]" = [_row(env, event, e, "error", cause=c) for e, c in errors]
     session = str(env.get("session_id") or "")
-    marker_problem = _marker_problem(root, session, env)
+    marker = context_marker(root, session, env)
+    marker_problem = _marker_problem(root, session, env, marker)
     if marker_problem:
         res.failures.append(marker_problem)
     outcome, chosen = None, []
@@ -2009,7 +2023,7 @@ def fire(root: Path, event: str, raw: str, *, started: float) -> FireResult:
         if oc in _ONCE_OUTCOMES:
             live = []
             for it in cand:
-                if session and once_suppresses(root, session, env, it.entry, now):
+                if session and once_suppresses(root, session, env, it.entry, now, marker):
                     rows.append(_row(env, event, it.entry, "suppressed_once", cause="once"))
                     continue
                 try:

@@ -1141,12 +1141,14 @@ def mark_compaction(root: Path, session: str, *, source: str,
     return doc
 
 
-def last_marker(root: Path, session: str, agent_id: "str | None" = None) -> "Marker | None":
+def last_marker(root: Path, session: str, agent_id: "str | None" = None, *,
+                say: bool = True) -> "Marker | None":
     """The context's marker (10.3 R2): None when it has none. A subagent's read is its own file
     only: it never falls back to the session's marker (task-I1.b2 #d3; ADR 0007 #once, "a
     subagent never inherits the lead's entries"). A file that exists and cannot be read or
     parsed is `Marker(ts=<its mtime>, source="unreadable")` plus ONE stderr line (10.3 f5, as
-    amended by bsd-i1b3 confirm-lite M-c: the mtime, not now). Every
+    amended by bsd-i1b3 confirm-lite M-c: the mtime, not now). `say=False` is for a caller that
+    says the problem itself, once (the dispatcher counts it as its failure line). Every
     reader calls this; nothing opens the file directly."""
     import sys
     p = marker_path(root, session, agent_id)
@@ -1175,7 +1177,8 @@ def last_marker(root: Path, session: str, agent_id: "str | None" = None) -> "Mar
         except OSError as e:
             mtime = 0.0
             said = f"its mtime is unreadable too ({type(e).__name__}); it resets nothing"
-        print(f"rmx: compaction marker {p} unreadable ({problem}); {said}", file=sys.stderr)
+        if say:
+            print(f"rmx: compaction marker {p} unreadable ({problem}); {said}", file=sys.stderr)
         return Marker(ts=mtime, source="unreadable")
     return Marker(ts=float(d["ts"]), source=str(d["source"]))
 
