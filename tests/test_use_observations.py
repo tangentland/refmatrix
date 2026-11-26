@@ -66,6 +66,21 @@ KNOWN_TERMS = tuple(f"zqk_{w}_{i:02d}" for i, w in enumerate(
      "dune", "elm", "fern", "grove", "heath", "iris")))
 UNKNOWN_TERMS = tuple(f"zqx_ghost_{i}" for i in range(5))
 CUE_PROMPT = " ".join(KNOWN_TERMS[:20] + UNKNOWN_TERMS + KNOWN_TERMS[20:])
+# Lead ruling T3 (a): on scan_prompt the 40 identifiers above fill the budget with the first
+# named-identifier section, whose cue is (correctly, D2) that section's one concept. So the
+# scan_prompt case uses 40 PLAIN words (not identifier-shaped: no `_`, digit, capital or dot),
+# 35 known to the store through one doc the content leg renders, 5 unknown. Every word has a
+# letter outside a-f, so none can occur inside a hex id or sha.
+KNOWN_WORDS = ("quorvant", "belmixor", "trunwhal", "plosvik", "gorniquet", "wexalump",
+               "brintoss", "mulvarq", "snorvelt", "kilpathy", "drovenx", "yarbolt",
+               "fenwosk", "glumtrix", "horvanel", "jistrow", "lomquiver", "norbitz",
+               "pexwold", "quintrel", "rumbosk", "sporlix", "torvemp", "ulgrath",
+               "vintrosk", "wombrel", "xylothar", "yovrank", "zulpher", "blorvic",
+               "crumwex", "dristol", "frozmik", "grevulk", "hulnorp")
+UNKNOWN_WORDS = ("skorvanth", "plimzorq", "trovulix", "wrenquoth", "zympolt")
+CUE_WORDS_PROMPT = " ".join(KNOWN_WORDS[:20] + UNKNOWN_WORDS + KNOWN_WORDS[20:])
+CUE_CASE = {"scan_prompt": (CUE_WORDS_PROMPT, KNOWN_WORDS, UNKNOWN_WORDS),
+            "prompt_recall": (CUE_PROMPT, KNOWN_TERMS, UNKNOWN_TERMS)}
 
 # The memories. Name prefix = mtype (the spec names them by prefix, D4 by type: both agree here).
 # The two kinds of note are worded alike, so the recall's top 12 mixes them (r1: notes worded
@@ -88,7 +103,8 @@ for _i in range(N_FEEDBACK_TIPS):
 
 MTYPE_OF_PREFIX = {"project_": "project", "feedback_": "feedback", "guardrail_": "guardrail"}
 
-h.mark_token(SCAN_PROMPT, RECALL_PROMPT, CUE_PROMPT)         # live-log guard (bug-134)
+h.mark_token(SCAN_PROMPT, RECALL_PROMPT, CUE_PROMPT,
+             CUE_WORDS_PROMPT)                                  # live-log guard (bug-134)
 
 
 # ---- the eligibility rule the tests apply (D4) ------------------------------------------------
@@ -126,6 +142,8 @@ def _corpus(proj: Path) -> Path:
     (c / "cue_bank.md").write_text(
         "# Cue bank\n\n" + "\n".join(f"- {t} is a cue term." for t in KNOWN_TERMS) + "\n",
         encoding="utf-8")
+    (c / "cue_words.md").write_text(
+        "# Word list\n\n" + " ".join(KNOWN_WORDS) + "\n", encoding="utf-8")
     return c
 
 
@@ -144,7 +162,7 @@ def _build_store(*, memories: dict, corpus) -> Path:
     assert r.returncode == 0, f"fixture: ingest failed: {r.stderr[-1500:]}"
     s = Store(root)
     try:
-        for t in KNOWN_TERMS:
+        for t in KNOWN_TERMS + KNOWN_WORDS:
             s.add_concept(t)
         for name, (mtype, body) in memories.items():
             s.add_memory(name, body, mtype=mtype)
@@ -198,7 +216,7 @@ def uo():
     import rmx_sandbox
     from refmatrix import daemon as dm
     root = _build_store(memories=MEMORIES, corpus=_corpus)
-    ids = _concept_ids(root, KNOWN_TERMS)
+    ids = _concept_ids(root, KNOWN_TERMS + KNOWN_WORDS)
     d = h.SandboxDaemon(root, RMX_RERANK="0")
     try:
         d.wait_models_warm()
@@ -313,7 +331,8 @@ def _is_file_of(path_value, root: Path, basename: str) -> bool:
     return p.name == basename and p.exists()
 
 
-CORPUS_FILES = ("wombat_guide.md", "wombat_mod.py", "cue_bank.md", "kestrel_notes.md",
+CORPUS_FILES = ("wombat_guide.md", "wombat_mod.py", "cue_bank.md", "cue_words.md",
+                "kestrel_notes.md",
                 "osprey_diary.md")
 
 
@@ -619,14 +638,17 @@ def test_pull_calls_keep_everything(uo, route):
 
 @pytest.mark.parametrize("channel", CHANNELS)
 def test_cue_is_bounded_and_textless(uo, channel):
-    """AC-7: a prompt of 40 gate terms, 5 unknown to the store. Every delivered / held-out row
+    """AC-7: a prompt of 40 gate terms, 5 unknown to the store (scan_prompt: plain words the
+    content leg renders, lead ruling T3 (a); prompt_recall: identifiers). Every delivered /
+    held-out row
     has `cue` of at most 16 ids, each a concept id of a KNOWN term, and `cue_n` 40; no term of
     the prompt appears in the call's rows outside an item's own identity (`name`: a concept the
     prompt named IS that item), and no unknown term appears anywhere in the event file. Kills M9,
     M10. (Run at rate 1 so held-out rows are covered too.)"""
     root = uo["root"]
+    prompt, known_terms, unknown_terms = CUE_CASE[channel]
     with rate(root, "1"):
-        c = Call(root, channel, CUE_PROMPT, _sid("cue"))
+        c = Call(root, channel, prompt, _sid("cue"))
     rows = c.stage("delivered") + c.stage("held_out")
     assert rows, f"fixture: the 40-term prompt delivered nothing on {channel}: {c.stderr[-600:]}"
     known = uo["cue_ids"]
@@ -636,14 +658,15 @@ def test_cue_is_bounded_and_textless(uo, channel):
         assert set(e["cue"]) <= known, (
             f"AC-7: cue ids {sorted(set(e['cue']) - known)} are not concepts of known terms")
     assert any(len(e["cue"]) == 16 for e in rows), (
-        "AC-7: no row reached the 16-id cap with 35 known terms (cue not filled, or not capped)")
+        "AC-7: no row reached the 16-id cap with 35 known terms (cue not filled, or not "
+        f"capped); cue sizes {sorted(len(e['cue']) for e in rows)}")
     for e in c.rows:
         bare = {k: v for k, v in e.items() if k not in ("name", "superseded", "superseded_by")}
         blob = json.dumps(bare)
-        leaked = [t for t in KNOWN_TERMS + UNKNOWN_TERMS if t in blob]
+        leaked = [t for t in known_terms + unknown_terms if t in blob]
         assert not leaked, f"AC-7: prompt terms written as text in a {e['stage']} row: {leaked}"
     text = (root / "recall-events.jsonl").read_text(encoding="utf-8", errors="replace")
-    assert not [t for t in UNKNOWN_TERMS if t in text], "AC-7: an unknown term is in the file"
+    assert not [t for t in unknown_terms if t in text], "AC-7: an unknown term is in the file"
 
 
 # ---- AC-7b ------------------------------------------------------------------------------------
