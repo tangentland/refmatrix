@@ -2428,6 +2428,18 @@ def _hook_write_pointer(stm_mod, root: Path, session: str, *, hook: str) -> "int
     return owner
 
 
+def _hook_stdin_text(what: str) -> str:
+    """The hook envelope on stdin as text, decoded here as strict UTF-8 so bytes that are not
+    UTF-8 are ONE `Error: <what>: ...` line and exit 1, not a `UnicodeDecodeError` traceback
+    from `sys.stdin.read()` under a UTF-8 locale (SELF_AUDIT q-loud, L178: a failure outside
+    the class the handler names). Used by task-I1.b2's two hook commands."""
+    data = sys.stdin.buffer.read()
+    try:
+        return data.decode("utf-8")
+    except UnicodeDecodeError as e:
+        raise click.ClickException(f"{what}: the hook envelope is not UTF-8 ({e})") from None
+
+
 def _focus_hook_compact_marker(stm_mod, root: Path) -> None:
     """`rmx focus hook --event compact-marker` (task 10.3 R1/R4, task-I1.b2 D1-D3, ADR 0007
     #once). Its own entry on PreCompact and on SessionStart(`compact|clear`); the dispatch
@@ -2445,7 +2457,7 @@ def _focus_hook_compact_marker(stm_mod, root: Path) -> None:
     fails, is ONE stderr line and exit 1, never 2 (bug-308), never a traceback. A store root
     that does not exist writes nothing (no store is created; no reader exists there). No
     daemon call: one file write."""
-    raw = sys.stdin.read()
+    raw = _hook_stdin_text("compaction marker not written")
     env = stm_mod.read_hook_envelope(raw, root=root, hook="focus hook compact-marker",
                                      require_session=True, prose_ok=False)
     d = env.envelope
@@ -14994,7 +15006,7 @@ def rules_loaded():
     from refmatrix import instructions
     from refmatrix import stm as stm_mod
     root = _root()
-    raw = sys.stdin.read()
+    raw = _hook_stdin_text("rules loaded")
     if not root.is_dir():
         return
     env = stm_mod.read_hook_envelope(raw, root=root, hook="rules loaded",
