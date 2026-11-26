@@ -191,6 +191,10 @@ _PROJECT_NAMES = ("refmatrix", "cat-herder")
 _ROLE_LINE = re.compile(r"^[\s>*_-]*You are\b")
 _NAMES_A_PROJECT = re.compile(r"(?i)\b(" + "|".join(map(re.escape, _PROJECT_NAMES)) + r")\b")
 ROLE_NAMES_A_PROJECT = "a role line that names a project"
+# ch-bsd h1b-r1 S-2: a ruling or question id of THIS repo's ledger (`L216`, `Q92`) is a
+# dangling citation in every other project. Two to four digits, standing alone.
+_LQ_ID = re.compile(r"(?<![\w-])[LQ]\d{2,4}(?![\w-])")
+LQ_ID = "a ruling or question id (L-row / Q-row)"
 
 
 def project_specifics(name: str, text: str) -> "list[str]":
@@ -201,6 +205,8 @@ def project_specifics(name: str, text: str) -> "list[str]":
         out += [f"{name}:{i}: {pat}" for pat in _PROJECT_SPECIFIC if pat in line]
         if _ROLE_LINE.match(line) and _NAMES_A_PROJECT.search(line):
             out.append(f"{name}:{i}: {ROLE_NAMES_A_PROJECT}")
+        if _LQ_ID.search(line):
+            out.append(f"{name}:{i}: {LQ_ID}")
     return out
 
 
@@ -236,7 +242,14 @@ _PLANTED_SPECIFICS = (
                     ROLE_NAMES_A_PROJECT, id="role-code-project"),
        pytest.param("You are a test engineer for the project.", None, id="role-neutral"),
        pytest.param("Use the read-only refmatrix MCP tools (`rmx_context`, `rmx_query`).", None,
-                    id="mcp-tools-line")])
+                    id="mcp-tools-line"),
+       # S-2: the L-row / Q-row id, and what must not read as one
+       pytest.param("no unaddressed finding is lost between runs (L216, 2026-11-24).", LQ_ID,
+                    id="l-row"),
+       pytest.param("write a Prior knowledge line (Q92 = a; the value sets).", LQ_ID,
+                    id="q-row"),
+       pytest.param("A warm L2 cache and a Q1 review; HL216 is a part number.", None,
+                    id="lq-lookalikes")])
 
 
 @pytest.mark.parametrize("line,pattern", _PLANTED_SPECIFICS)
@@ -269,6 +282,9 @@ STACK_TERM_SEED = (
     (r"\.tsx", "App.tsx"), (r"monkeypatch", "monkeypatch"), (r"unittest", "unittest"),
     (r"cProfile", "cProfile"), (r"\.venv", ".venv"), (r"useQuery", "useQuery"),
     (r"GraphQL|resolver", "GraphQL"),
+    # ch-bsd h1b-r1 S-1: the mock forms moved out of ch-bsd into the python and node cells
+    (r"@patch", "@patch"), (r"MagicMock", "MagicMock"),
+    (r"dependency_overrides", "dependency_overrides"), (r"vi\.mock", "vi.mock"),
 )
 
 

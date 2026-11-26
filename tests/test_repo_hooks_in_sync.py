@@ -243,12 +243,44 @@ def test_installed_agents_and_commands_equal_the_packaged_templates(tmp_path):
 # (rel, plant, drift?) H1.a's one-line body edit for an agent and a command; task-H1.b #d7's two
 # inputs (a `skills:` line the template lacks is not drift, a `tools:` line that differs is:
 # mutations M3 and M4) and a `skills:` line in the BODY, which is not the frontmatter key.
-_DRIFT_PLANTS = [("agents/gmd-curator.md", "body-line", True),
-                 ("commands/commit-state.md", "body-line", True),
-                 ("agents/gmd-curator.md", "skills-line", False),
-                 ("agents/gmd-curator.md", "tools-line", True),
-                 ("agents/gmd-curator.md", "skills-in-body", True),
-                 ("agents/gmd-curator.md", "skills-block-list", False)]
+#
+# ch-bsd h1b-r1 G3 (mutant X4: `model` added to the free keys survived; only `tools:` was
+# pinned): every frontmatter key a core carries, other than the two free ones, is planted on
+# ch-bsd (the core that carries all of them) and must read as drift. G4 (X5): a column-0
+# `skills:` block list (`- a` items at column 0) is not drift either.
+CORE_KEYS = ("gmd", "title", "tags", "metadata", "name", "description", "tools", "model",
+             "effort", "enabled")
+FREE_KEYS = ("id", "skills")
+_KEY_CORE = "agents/ch-bsd.md"
+_DRIFT_PLANTS = ([("agents/gmd-curator.md", "body-line", True),
+                  ("commands/commit-state.md", "body-line", True),
+                  ("agents/gmd-curator.md", "skills-line", False),
+                  ("agents/gmd-curator.md", "tools-line", True),
+                  ("agents/gmd-curator.md", "skills-in-body", True),
+                  ("agents/gmd-curator.md", "skills-block-list", False),
+                  ("agents/gmd-curator.md", "skills-block-list-col0", False)]
+                 + [(_KEY_CORE, f"key:{k}", True) for k in CORE_KEYS])
+
+
+def _frontmatter_keys(lines: "list[str]") -> "dict[str, int]":
+    """{top-level frontmatter key: its line index} of `lines` (a file's lines, keepends)."""
+    close = lines.index("---\n", 1)
+    return {ln.split(":", 1)[0]: i for i, ln in enumerate(lines[1:close], 1)
+            if ln[:1].isalpha() and ":" in ln}
+
+
+def test_every_core_frontmatter_key_is_planted():
+    """G3's completeness half: a key a packaged agent carries that is neither free nor in
+    CORE_KEYS has no drift plant, so a mutant freeing it would survive."""
+    from importlib import resources
+    seen = set()
+    for p in resources.files("refmatrix.templates.agents").iterdir():
+        if p.is_file() and p.name.endswith(".md"):
+            seen |= set(_frontmatter_keys(p.read_text(encoding="utf-8")
+                                          .splitlines(keepends=True)))
+    assert seen - set(FREE_KEYS) <= set(CORE_KEYS), (
+        f"frontmatter keys with no drift plant: {sorted(seen - set(FREE_KEYS) - set(CORE_KEYS))}")
+    assert {"model", "tools", "effort"} <= seen, f"no packaged core carries them: {sorted(seen)}"
 
 
 @pytest.mark.parametrize("rel,plant,is_drift", _DRIFT_PLANTS,
@@ -256,9 +288,9 @@ _DRIFT_PLANTS = [("agents/gmd-curator.md", "body-line", True),
 def test_installed_template_drift_fails_on_a_planted_one_line_edit(tmp_path, rel, plant,
                                                                    is_drift):
     """AC-2's must-fail case (H1.a), and task-H1.b AC-7's two inputs: a checkout whose copy
-    equals the package except ONE line is reported exactly when that line is not one of the two
-    a project may differ in, the frontmatter `id:` (always tried first: never drift) and
-    `skills:`."""
+    equals the package except ONE line (or one `skills:` block) is reported exactly when that
+    line is not one of the two a project may differ in, the frontmatter `id:` (always tried
+    first: never drift) and `skills:`. Every other frontmatter key a core carries is drift."""
     from importlib import resources
     kind, name = rel.split("/")
     text = (resources.files(f"refmatrix.templates.{kind}") / name).read_text(encoding="utf-8")
@@ -266,10 +298,15 @@ def test_installed_template_drift_fails_on_a_planted_one_line_edit(tmp_path, rel
     (checkout / ".claude" / kind).mkdir(parents=True)
     target = checkout / ".claude" / rel
     lines = text.splitlines(keepends=True)
+    # a project's id never counts as drift. Only the FRONTMATTER `id:` is the project's: ch-bsd's
+    # body carries an `id: bsd-<plan>-…` template line, which is the core's text (G3's first run
+    # replaced it too and read the copy as drift).
     if lines[0] == "---\n" and not any(ln.startswith("id: ") for ln in lines[1:8]):
-        lines.insert(1, "id: some-project/x\n")      # a project's id never counts as drift
+        lines.insert(1, "id: some-project/x\n")
     else:
-        lines = [("id: some-project/x\n" if ln.startswith("id: ") else ln) for ln in lines]
+        close = lines.index("---\n", 1)
+        lines = [("id: some-project/x\n" if i < close and ln.startswith("id: ") else ln)
+                 for i, ln in enumerate(lines)]
     target.write_text("".join(lines), encoding="utf-8")
     assert installed_template_drift(checkout, tmp_path / "a")[0] == [], "the id line counted"
     if plant == "body-line":
@@ -291,6 +328,20 @@ def test_installed_template_drift_fails_on_a_planted_one_line_edit(tmp_path, rel
         # the other shape I1.d may write: a frontmatter block list, continuation lines included
         lines[lines.index("---\n", 1):lines.index("---\n", 1)] = [
             "skills:\n", "  - self-audit\n", "  - lane-verify\n"]
+    elif plant == "skills-block-list-col0":
+        # YAML's other block-list spelling: the `- ` items at column 0 (G4, mutant X5)
+        lines[lines.index("---\n", 1):lines.index("---\n", 1)] = [
+            "skills:\n", "- self-audit\n", "- lane-verify\n"]
+    elif plant.startswith("key:"):
+        key = plant[len("key:"):]
+        keys = _frontmatter_keys(lines)
+        assert key in keys, f"{rel} carries no `{key}:` key; it has {sorted(keys)}"
+        k = keys[key]
+        nxt = lines[k + 1]
+        # a block value (`description: >`, `metadata:` + indented lines) changes on its first
+        # continuation line; a one-line value on the key's own line
+        at = k + 1 if (nxt[:1].isspace() or nxt.startswith("- ")) else k
+        lines[at] = lines[at].rstrip("\n") + " (edited)\n"
     else:
         raise AssertionError(plant)
     target.write_text("".join(lines), encoding="utf-8")
