@@ -304,11 +304,16 @@ def stack_term_hits(name: str, text: str, terms) -> "list[str]":
             for label, rx in terms if rx.search(line)]
 
 
+def missing_cores_and_commands(names) -> "list[str]":
+    """The twelve cores and thirteen SDD commands (H1.b) absent from the packaged `names`."""
+    return sorted(({f"agents/{r}.md" for r in _iu.CORE_ROLES}
+                   | {f"commands/{c}.md" for c in _iu.SDD_COMMANDS}) - set(names))
+
+
 def test_packaged_agents_and_commands_hold_no_stack_term():
     files = _packaged_markdown()
     names = {n for n, _ in files}
-    missing = sorted({f"agents/{r}.md" for r in _iu.CORE_ROLES}
-                     | {f"commands/{c}.md" for c in _iu.SDD_COMMANDS} - names)
+    missing = missing_cores_and_commands(names)
     terms = stack_terms()
     hits = [h for n, t in files for h in stack_term_hits(n, t, terms)]
     assert not missing and not hits, (
@@ -316,6 +321,17 @@ def test_packaged_agents_and_commands_hold_no_stack_term():
         f"{len(hits)} stack-term line(s) in packaged agents and commands; move each passage to "
         "a pack cell (templates/skills/<role>-<stack>/) or the project's overlay "
         "(task-H1.b #d2):\n" + "\n".join(hits))
+
+
+@pytest.mark.parametrize("absent", ["agents/ch-test-engineer.md", "agents/general-purpose.md",
+                                    "commands/ch-test-gen.md"])
+def test_missing_core_guard_fails_on_a_planted_omission(absent):
+    """The missing-file half of AC-1, shown to fail (lead, after build-h1b found the `|`/`-`
+    precedence bug that reported every core missing): with the real packaged set it reports
+    nothing, and with ONE core or command taken out it reports exactly that one."""
+    names = {n for n, _ in _packaged_markdown()}
+    assert missing_cores_and_commands(names) == [], "the unplanted package is incomplete"
+    assert missing_cores_and_commands(names - {absent}) == [absent]
 
 
 _PLANT_CORE = "agents/ch-test-engineer.md"
