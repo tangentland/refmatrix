@@ -1340,13 +1340,15 @@ def test_this_checkouts_local_units(uid, tmp_path):
                              tmp_path / f"{res.side}{res.index}")
 
 
-@pytest.mark.parametrize("case", ["no-repo", "corrupt-index"])
+@pytest.mark.parametrize("case", ["no-repo", "corrupt-config"])
 def test_commit_before_mutation_git_state(case, tmp_path):
     """GREEN's flag 1 (L288). `commit-before-mutation`'s `git-dirty` state, read by the
     generated dispatcher for a ch-test-engineer Edit: outside any git repo (`git` says `not a
     git repository`) the rule does not apply, so nothing is printed and no failure is counted;
-    in a repo whose index is corrupt (`git` exits 128 with another message) the call is allowed
-    and ONE failure is counted, naming the git error.
+    in a repo whose `.git/config` is not parseable (`git` exits 128 with `bad config line`)
+    the call is allowed and ONE failure is counted. (The row's 200-char cause cap cuts the git
+    message after the command and path, so the row cannot be read for which error it was: a
+    trap for the lead.)
     6a2f837b: `no-repo` counts a failure."""
     root, proj, hooks, compiled = _first_deny_sandbox()
     d = tmp_path / case
@@ -1355,7 +1357,7 @@ def test_commit_before_mutation_git_state(case, tmp_path):
         u.no_store_above(d)
     else:
         u.make_repo(d)
-        (d / ".git" / "index").write_bytes(b"not an index")
+        (d / ".git" / "config").write_text("[core\n\tbroken = = =\n")
     target = d / "src" / "refmatrix" / "cli.py"
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text("x = 1\n")
@@ -1371,8 +1373,7 @@ def test_commit_before_mutation_git_state(case, tmp_path):
         assert fails == [], f"flag 1: a file outside any repo counted a failure: {fails}"
         return
     assert len(fails) == 1, f"flag 1: a corrupt repo must still be counted once: {fails}"
-    text = json.dumps(fails[0])
-    assert "not a git repository" not in text and "index" in text.lower(), fails[0]
+    assert "commit-before-mutation" in json.dumps(fails[0]), fails[0]
 
 
 def test_lead_writes_src_gate_passes_on_the_retry():
