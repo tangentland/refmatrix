@@ -346,3 +346,20 @@ holds its killing case:
    call. {#f2t-g1-home}
 
 {#fold2-traps-body}
+
+## GREEN's fold survivors (0095d77e) {#fold3}
+
+These cases are at `2779c591`, written against green-i1c's three survivors on
+`tests/test_instruction_units.py`. Each ran on a check branch that merges RED with GREEN's
+`fmut-*` branch:
+
+| survivor | case | lane log | result |
+|---|---|---|---|
+| C1 (cause back in the old order) | `test_commit_before_mutation_git_state[corrupt-config]` now asserts `commit-before-mutation: git exit 128: fatal: bad config line` in the row's stderr | `i1c-fold3-mut-C1.log` | killed (1 failed, 1 passed) |
+| V5 (`$( … )` in double quotes not read) | dev-rmx-live-store fire[23], `echo "synced: $(.venv-eval/bin/rmx sync)"`. GREEN's suggested `X="$(…)"` (fire[22]) does NOT kill it, because an assignment value is read by its own path. | `i1c-fold3-mut-V5b.log` (`i1c-fold3-mut-V5.log` shows fire[22] alone surviving) | killed (1 failed) |
+| W1 (`_when`'s fresh-dir branch removed) | commit-before-mutation pass[20], `B=$(mktemp -d); cd $B && sed -i '' 's/a/b/' x.py` from a src-dirty store tree, with no failure counted | `i1c-fold3-mut-W1.log` | killed (pass[20] counted a failure) |
+
+On GREEN's head `0095d77e`, `i1c-fold3-on-green-0095d77e.log` shows 7 failed, 198 passed. Every
+failure is a batch-2 (L290) case: S2, S3, M2, M3, M4, M5, and S1's `-name … -la` message.
+GREEN had not built batch 2 at that sha. The new cases pass there:
+`i1c-fold3-green-devrmx.log` (1 passed), and pass[20] is not among the failures. {#fold3-body}
