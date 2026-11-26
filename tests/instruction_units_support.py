@@ -791,11 +791,6 @@ def install_checkout_local(proj: Path) -> "dict[str, Path]":
     return out
 
 
-def units_from(proj: Path, frm: str) -> "list[dict]":
-    """The compiled entries of `proj` whose `from:` is exactly `frm` (`<skill>#<anchor>`)."""
-    return [e for e in compiled_units(proj).values() if e.get("from") == frm]
-
-
 def fire_every_entry(root: Path, hooks: dict, env_in: dict, *, timeout: float = 60,
                      env: "dict | None" = None) -> "list[subprocess.CompletedProcess]":
     """Every dispatcher command the envelope's event renders for the call, fired. An event the

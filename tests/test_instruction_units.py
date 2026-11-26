@@ -31,6 +31,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import uuid
 from pathlib import Path
 
@@ -889,10 +890,16 @@ def _gate_sandbox() -> "tuple[Path, Path, dict]":
     return root, proj, u.dispatch_hooks(proj)
 
 
+def _compiled_units(proj: Path) -> "dict[str, dict]":
+    """The compiled table's entries; {} when `--apply` wrote no table (a project with no unit
+    in either layer gets none: the base of this task)."""
+    return u.compiled_units(proj) if (proj / u.COMPILED).exists() else {}
+
+
 def _ours(proj: Path) -> "dict[str, str]":
     """{compiled unit id: `<skill>#<anchor>`} of every compiled gate of the seven skills."""
     out = {}
-    for e in u.compiled_units(proj).values():
+    for e in _compiled_units(proj).values():
         frm = e.get("from")
         if isinstance(frm, str) and frm.split("#", 1)[0] in _SKILLS:
             out[e["id"]] = frm
@@ -945,7 +952,7 @@ def test_first_skills_gate(case, tmp_path):
         uid = by_from[frm]
         sid, anchor = frm.split("#", 1)
         text = instructions.section(instructions.load_unit(_skill_file(sid)).body, anchor)
-        assert u.compiled_units(proj)[uid]["text"] == text, (
+        assert _compiled_units(proj)[uid]["text"] == text, (
             f"{uid}: its compiled text is not {sid}'s `#{anchor}` section")
         outcomes = u.ledger_outcomes(root, uid)
         if text in reason:
@@ -977,7 +984,7 @@ def test_context_skills_take_their_fallback(sid, tmp_path):
     passes; the commit that turns the constant on changes this expectation in the same diff."""
     from refmatrix import instructions
     root, proj, hooks = _gate_sandbox()
-    hits = u.units_from(proj, f"{sid}#checklist")
+    hits = [e for e in _compiled_units(proj).values() if e.get("from") == f"{sid}#checklist"]
     assert len(hits) == 1, f"no compiled gate from `{sid}#checklist`: {sorted(_ours(proj).values())}"
     entry = hits[0]
     assert [(b.get("mode"), b.get("fallback")) for b in entry["bind"]] == [
@@ -1097,14 +1104,14 @@ def test_bsd_pass_is_the_one_home(planted):
     rows = list(_SEVERITY_TABLE)
     assert len(rows) == 6 and rows[2].startswith("| **BULLSHIT**"), rows
     if planted:
-        rows[3] = rows[3].replace("survives every test", "survives most tests")
+        # the guard over a text that holds the table with one cell changed
+        text = "\n".join(rows).replace("survives every test", "survives most tests")
+        assert _holds_table(text, rows) == [rows[3]], "the guard cannot fail"
+        return
     path = _skill_file("bsd-pass")
     assert path.is_file(), f"skill `bsd-pass` is not at {path.relative_to(u.REPO)}"
     text = path.read_text(encoding="utf-8")
     missing = _holds_table(text, rows)
-    if planted:
-        assert missing == [rows[3]], f"the guard cannot fail: {missing}"
-        return
     assert not missing, f"bsd-pass does not hold the severity table unchanged; missing {missing}"
     assert _F4_SENTENCE.lower() in " ".join(text.split()).lower(), (
         "bsd-pass does not carry F4's sentence (the BULLSHIT's self-audit question → the "
@@ -1131,16 +1138,18 @@ def test_release_deploy_checklists_carry_their_rows(anchor):
     the fast-forward, the relaunch and version checks, the stale-hub path, the fleet hooks,
     `/mcp`, and the FatalException read. The planted case drops one item and must fail."""
     from refmatrix import instructions
+    if anchor == "planted-dropped-item":
+        # the guard over a checklist that names every item but one
+        sec = "\n".join(f"1. {i}" for i in _RELEASE_ITEMS["checklist-deploy"]
+                        if i != "FatalException")
+        assert [i for i in _RELEASE_ITEMS["checklist-deploy"] if i not in sec] == [
+            "FatalException"], "the guard cannot fail"
+        return
     path = _skill_file("release-deploy")
     assert path.is_file(), f"skill `release-deploy` is not at {path.relative_to(u.REPO)}"
     body = instructions.load_unit(path).body
-    real = anchor if anchor in _RELEASE_ITEMS else "checklist-deploy"
-    sec = instructions.section(body, real)
-    assert sec, f"release-deploy has no `{{#{real}}}` section"
-    if anchor == "planted-dropped-item":
-        sec = sec.replace("FatalException", "Fatal")
-        assert [i for i in _RELEASE_ITEMS[real] if i not in sec] == ["FatalException"]
-        return
+    sec = instructions.section(body, anchor)
+    assert sec, f"release-deploy has no `{{#{anchor}}}` section"
     missing = [i for i in _RELEASE_ITEMS[anchor] if i not in sec]
     assert not missing, f"release-deploy #{anchor} does not name {missing}"
     if anchor == "checklist-deploy":
