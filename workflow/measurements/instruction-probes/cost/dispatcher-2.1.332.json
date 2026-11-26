@@ -6,25 +6,25 @@
  ],
  "n": 200,
  "hook": {
-  "median_ms": 4.04,
-  "p95_ms": 4.65,
-  "min_ms": 3.65,
-  "max_ms": 5.63
+  "median_ms": 4.47,
+  "p95_ms": 5.59,
+  "min_ms": 3.87,
+  "max_ms": 6.13
  },
  "floor": {
-  "median_ms": 2.09,
-  "p95_ms": 2.65,
-  "min_ms": 1.9,
-  "max_ms": 3.02
+  "median_ms": 2.61,
+  "p95_ms": 3.32,
+  "min_ms": 1.92,
+  "max_ms": 4.17
  },
- "added_median_ms": 1.95,
+ "added_median_ms": 1.86,
  "band": "median<=10ms: the form stands",
  "load_avg": [
-  8.54,
-  8.57,
-  8.69
+  7.98,
+  8.45,
+  9.12
  ],
  "machine": "arm64",
- "command_len": 1428,
+ "command_len": 1374,
  "command_head": "export RMX_INVOCATION_SOURCE=hook PATH=\"$HOME/bin:$HOME/.local/bin:$PATH\"; export OBJC_DISABLE_INITIALIZE_FORK_SAFETY=YES; export TOKENIZERS_PARALLELISM=false; "
 }

@@ -89,22 +89,25 @@ compiled by `hooks.render_artifacts` (the table and its prefilter sidecar, PreTo
 `git commit|launchit|rmfoo|shipit|zapstore`), and times it 200 times on b0's non-matching
 envelope (`echo hi`), 10 warm-ups discarded. One probe run first asserts the miss path printed
 nothing on stdout or stderr (it did not reach `rmx`). No `if` field (lead ruling on RED's trap
-5). Machine: Mac15,8 (Apple M3 Max), arm64, 16 cores; three lane slots were running the verify
-set, so the load is high and recorded. Clone sha `ed5e0428`. {#dispatcher-cost-cmd}
+5). Machine: Mac15,8 (Apple M3 Max), arm64, 16 cores; the three lane slots were busy, so the load
+is high and recorded. Final command at clone sha `34c293dc` (per-event
+rendering, the lead's trap-1 ruling); `ed5e0428`'s command (one more shell test) gave 5.88 and
+4.04 ms. {#dispatcher-cost-cmd}
 
-| run | median | p95 | min | max | floor median | added | load (1, 5, 15 min) |
+| run (sha `34c293dc`) | median | p95 | min | max | floor median | added | load (1, 5, 15 min) |
 |---|---|---|---|---|---|---|---|
-| dispatcher, run 1 | 5.88 ms | 8.94 ms | 4.29 ms | 12.09 ms | 3.10 ms | 2.78 ms | 9.11, 8.68, 8.73 |
-| dispatcher, run 2 | **4.04 ms** | 4.65 ms | 3.65 ms | 5.63 ms | 2.09 ms | 1.95 ms | 8.54, 8.57, 8.69 |
-| control: b0's gate hook, same minute as run 2 | 4.11 ms | 4.84 ms | 3.57 ms | 5.78 ms | 2.02 ms | 2.09 ms | 8.54, 8.57, 8.69 |
+| dispatcher, run 1 | 5.28 ms | 6.05 ms | 4.26 ms | 6.69 ms | 2.87 ms | 2.41 ms | 8.06, 8.48, 9.13 |
+| control: b0's gate hook, run 1's minute | 4.63 ms | 5.23 ms | 3.64 ms | 6.09 ms | 2.39 ms | 2.24 ms | 8.06, 8.48, 9.13 |
+| dispatcher, run 2 | **4.47 ms** | 5.59 ms | 3.87 ms | 6.13 ms | 2.61 ms | 1.86 ms | 7.98, 8.45, 9.12 |
+| control: b0's gate hook, run 2's minute | 4.57 ms | 5.31 ms | 3.64 ms | 5.71 ms | 2.34 ms | 2.23 ms | 7.98, 8.45, 9.12 |
 
-**Band: median at most 10 ms (both runs) → the form stands, with no native filter**
+**Band: median at most 10 ms (every run) → the form stands, with no native filter**
 ([[refmatrix/adr-0007-instruction-architecture#dispatcher-cost]]); nothing goes to the user
 under the spec's `#for-the-user`. The dispatcher's miss path costs what b0's prefiltered gate
-costs under the same load (4.04 vs 4.11 ms). A false claim would read a median over 10 ms, or a
-miss that printed (the probe run's assertion). The raw result of run 2 is
-`instruction-probes/cost/dispatcher-2.1.332.json` (the harness times bash only; the version is
-the Claude Code installed at the run). {#dispatcher-cost-band}
+costs under the same load (added 1.86-2.41 ms against 2.23-2.24 ms). A false claim would read a
+median over 10 ms, or a miss that printed (the probe run's assertion). The raw result of run 2
+is `instruction-probes/cost/dispatcher-2.1.332.json` (the harness times bash only; the version
+is the Claude Code installed at the run). {#dispatcher-cost-band}
 
 ## Re-run {#rerun}
 
