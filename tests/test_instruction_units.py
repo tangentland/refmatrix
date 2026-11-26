@@ -76,9 +76,12 @@ def test_apply_compiles_local_units(proj):
     ids = [x["id"] for x in units]
     assert ids == sorted(ids), f"units are not sorted by id: {ids}"
     # task-I1.c: packaged units (the template denies and `practice/tdd`) compile into every
-    # project, so the table is the local samples plus exactly the packaged units.
+    # project; H1.b's pack cells only where their stack is. So the table is every local sample
+    # plus packaged units only.
     packaged = {u.frontmatter(f)[0]["id"] for f in _packaged_unit_files()}
-    assert set(ids) == set(u.LOCAL_SAMPLES) | packaged, sorted(set(ids) ^ (set(u.LOCAL_SAMPLES) | packaged))
+    assert set(u.LOCAL_SAMPLES) <= set(ids), sorted(set(u.LOCAL_SAMPLES) - set(ids))
+    assert set(ids) - set(u.LOCAL_SAMPLES) <= packaged, sorted(set(ids) - set(u.LOCAL_SAMPLES)
+                                                               - packaged)
     by_id = {x["id"]: x for x in units}
     for uid, kind in _KIND.items():
         unit = by_id[uid]
