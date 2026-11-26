@@ -1,0 +1,69 @@
+# local-lane slot=rmxtest2 sha=6c031a06fad636ae0944d7ab832cdd166b3ae87f start=2026-11-26 01:44:40 load={ 6.06 7.19 7.07 }
+pyc-guard: recompiled 26 timestamp pyc(s) under /Users/rmxtest2/lane/runs/i1b2-mut-M14.vo5k/src/refmatrix as checked-hash (bug-037)
+FF                                                                       [100%]
+=================================== FAILURES ===================================
+___________ test_instruction_entries_follow_the_recorded_option[off] ___________
+
+option = 'off'
+
+    @pytest.mark.parametrize("option", list(_AC1_OPTIONS))
+    def test_instruction_entries_follow_the_recorded_option(option):
+        """AC-1 (render half; the CLI --apply/--check half is in test_hooks_reproducible.py). With
+        `instructions` on: PreCompact holds the save entry and exactly ONE marker command, in an
+        entry of its own (never chained into the save command, 10.3 R1); SessionStart holds exactly
+        one marker command, in its own entry with matcher `compact|clear` (D1); one
+        `InstructionsLoaded` entry runs `rmx rules loaded` (D8); the session-start focus entry is
+        byte-identical to the render without the option (D1: no dispatch built into it); and the
+        render minus those three commands IS the render without the option. The marker entries do
+        not depend on the memory hooks or the checkpoint (10.3 R1: "present whether or not ...").
+        `only-precompact`: the option lists PreCompact alone, so only that entry renders (#c-flag:
+        the list of events whose entries are rendered). `off`: no instruction entry anywhere (the
+        behaviour HEAD already has; the case guards that the option stays opt-in).
+        HEAD: the option is not read, so no marker or loaded command is rendered."""
+        _root, proj = iu.sandbox()
+        flags = _AC1_OPTIONS[option]
+        events = (("PreCompact",) if option == "only-precompact"
+                  else None if option == "off" else iu.INSTRUCTION_EVENTS)
+        base = iu.render_hooks(proj, instructions=None, **flags)
+        on = iu.render_hooks(proj, instructions=events, **flags)
+        if option == "off":
+            assert on == base
+            cmds = [hk["command"] for ents in on.values() for e in ents for hk in e["hooks"]]
+>           assert not [c for c in cmds if iu.MARKER_NEEDLE in c or iu.LOADED_NEEDLE in c], cmds
+E           AssertionError: ['export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; export OBJC_DISABLE_INITIALIZE_FORK_SAFET...SABLE_INITIALIZE_FORK_SAFETY=YES; export TOKENIZERS_PARALLELISM=false; rmx focus summarize --promote --timeout 8', ...]
+E           assert not ['export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; export OBJC_DISABLE_INITIALIZE_FORK_SAFET...X_ROOT=\'/private/tmp/rmx-vlqevlsh/r/1/.refmatrix\' rmx rules loaded; s=$?; if [ $s -eq 2 ]; then exit 1; fi; exit $s']
+
+tests/test_hook_wiring.py:153: AssertionError
+____________ test_instructions_option_is_recorded_and_checked[off] _____________
+
+option = 'off'
+
+    @pytest.mark.parametrize("option", ["on", "off"])
+    def test_instructions_option_is_recorded_and_checked(option):
+        """AC-1 (CLI half). `on`: `rmx install-hooks --apply --instructions
+        PreCompact,SessionStart,InstructionsLoaded` exits 0, records `flags.instructions` (those
+        three events), installs exactly the three instruction commands (PreCompact marker,
+        SessionStart(compact|clear) marker, InstructionsLoaded `rules loaded`), and `--check` is
+        clean; a second `--apply` with no `--instructions` keeps the recorded list and `--check`
+        stays clean. `off`: no `--instructions` -> no `instructions` key is recorded, no instruction
+        command is installed, `--check` clean (HEAD's behaviour; the case guards the opt-in).
+        HEAD: `--instructions` is not an option (click usage error, exit 2)."""
+        root, proj = _iu.sandbox()
+        extra = ("--instructions", _iu2.INSTRUCTIONS_ARG) if option == "on" else ()
+        r = _iu.rmx(root, "install-hooks", "--no-git", "--no-briefing", "--no-agent-env",
+                    "--no-search", "--apply", "--force", *extra)
+        assert r.returncode == 0, _iu.out_of(r)
+        rec = json.loads((proj / ".claude" / "rmx-hooks.json").read_text())["flags"]
+        got = _instruction_cmds(_installed_hooks(proj))
+        if option == "off":
+            assert "instructions" not in rec, rec
+>           assert not got, got
+E           AssertionError: [('SessionStart', 'compact|clear', 'export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; export ..._ROOT=\'/private/tmp/rmx-vlqevlsh/r/2/.refmatrix\' rmx rules loaded; s=$?; if [ $s -eq 2 ]; then exit 1; fi; exit $s')]
+E           assert not [('SessionStart', 'compact|clear', 'export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; export ..._ROOT=\'/private/tmp/rmx-vlqevlsh/r/2/.refmatrix\' rmx rules loaded; s=$?; if [ $s -eq 2 ]; then exit 1; fi; exit $s')]
+
+tests/test_hooks_reproducible.py:560: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_hook_wiring.py::test_instruction_entries_follow_the_recorded_option[off]
+FAILED tests/test_hooks_reproducible.py::test_instructions_option_is_recorded_and_checked[off]
+2 failed in 0.54s
+exit 1

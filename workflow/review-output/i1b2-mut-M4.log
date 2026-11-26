@@ -1,0 +1,84 @@
+# local-lane slot=rmxtest2 sha=f813253752b20f8bc78f41b8f112477bdf837fe5 start=2026-11-26 01:45:25 load={ 9.01 7.84 7.32 }
+pyc-guard: recompiled 26 timestamp pyc(s) under /Users/rmxtest2/lane/runs/i1b2-mut-M4.G7II/src/refmatrix as checked-hash (bug-037)
+F                                                                        [100%]
+=================================== FAILURES ===================================
+__________________ test_marker_failures[exit-2-never-passed] ___________________
+
+case = 'exit-2-never-passed'
+capfd = <_pytest.capture.CaptureFixture object at 0x10340ef90>
+
+    @pytest.mark.parametrize("case", _AC3_CASES)
+    def test_marker_failures(case, capfd):
+        """AC-3 (10.3 R3, R4, f5; D2). `nothing-else-moves`: every file under `stm/` but the
+        `.emitted` directory (the ring, `focus.json` and its graph `turn`) is byte-identical around
+        the marker entries of PreCompact, SessionStart(compact) and SessionStart(clear).
+        `unreadable`: a marker file holding `{` reads as `source == "unreadable"` (ts now) with ONE
+        stderr line; the next generated write replaces it. `unwritable-*`: a real 0555
+        `.emitted` directory -> the marker entry exits 1 (never 2, bug-308) with exactly one stderr
+        line, `Error: compaction marker not written: ...`, no traceback, nothing on stdout.
+        `exit-2-never-passed`: an older `rmx` on the hook PATH that exits 2 for the unknown
+        `--event` choice -> the generated marker command exits 1, not 2 (the `_handoff_cmd` rule;
+        the stub is registered in workflow/test_mock_registry.md).
+        HEAD: no marker command is generated, and `stm.last_marker` does not exist."""
+        root, proj = iu.sandbox()
+        hooks = iu.render_hooks(proj)
+        from refmatrix import stm
+    
+        if case == "nothing-else-moves":
+            s = stm.Stm(root, S)
+            s.record("input", "work on build_context in context.py", refs=["build_context"])
+            s.record("tool", "Edit src/refmatrix/context.py", refs=["src/refmatrix/context.py"])
+            before = iu.stm_snapshot(root)
+            assert any(k.endswith(".focus.json") for k in before) and any(
+                k.endswith(".jsonl") for k in before), sorted(before)
+            t0 = time.time()
+            for event, value, env_in in (
+                    ("PreCompact", "auto", iu.precompact_env(proj, S)),
+                    ("SessionStart", "compact", iu.session_start_env(proj, S, "compact")),
+                    ("SessionStart", "clear", iu.session_start_env(proj, S, "clear"))):
+                res = _fire_marker_only(root, hooks, event, value, env_in)
+                assert len(res) == 1 and res[0][1].returncode == 0, (
+                    event, [(c[-60:], r.returncode, r.stderr[-300:]) for c, r in res])
+            assert iu.stm_snapshot(root) == before, "R3: the marker moved the ring or focus graph"
+            _assert_marker(root, S, "clear", t0, time.time())
+            return
+    
+        if case == "unreadable":
+            p = iu.marker_file(root, S)
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text("{")
+            capfd.readouterr()
+            t0 = time.time()
+            m = _last(root, S)
+            t1 = time.time()
+            err = capfd.readouterr().err
+            assert m is not None and m.source == "unreadable", m
+            assert int(t0) - 1 <= iu.epoch_of(m.ts) <= t1 + 1, m
+            assert len([ln for ln in err.splitlines() if ln.strip()]) == 1, (
+                f"f5: want ONE stderr line for an unreadable marker: {err!r}")
+            r = iu.run_entry(iu.the_command(hooks, "PreCompact", iu.MARKER_NEEDLE), root,
+                             iu.precompact_env(proj, S))
+            assert r.returncode == 0, r.stderr.decode()[-600:]
+            assert _last(root, S).source == "precompact"
+            return
+    
+        if case == "exit-2-never-passed":
+            cmd = iu.the_command(hooks, "PreCompact", iu.MARKER_NEEDLE)
+            home = Path(proj) / "oldhome"
+            (home / "bin").mkdir(parents=True)
+            stub = home / "bin" / "rmx"
+            stub.write_text(_OLD_RMX_NO_MARKER)
+            stub.chmod(0o755)
+            env = h.rmx_env(root)
+            env["HOME"] = str(home)                  # HOOK_ENV puts $HOME/bin first on PATH
+            r = iu.run_entry(cmd, root, iu.precompact_env(proj, S), env=env)
+>           assert r.returncode != 2, "bug-308: the marker command passed click's exit 2 through"
+E           AssertionError: bug-308: the marker command passed click's exit 2 through
+E           assert 2 != 2
+E            +  where 2 = CompletedProcess(args=['/bin/bash', '-c', 'export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; ...r: Invalid value for '--event': 'compact-marker' is not one of 'input', 'tool', 'tool-pre', 'say', 'session-start'.\n").returncode
+
+tests/test_hook_wiring.py:357: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_hook_wiring.py::test_marker_failures[exit-2-never-passed]
+1 failed in 0.19s
+exit 1
