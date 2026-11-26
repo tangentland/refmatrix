@@ -1,0 +1,33 @@
+# local-lane slot=rmxtest3 sha=dfe7a71ea583b66137727c45359c208985bb87b8 start=2026-11-26 12:40:47 load={ 8.84 18.57 22.06 }
+pyc-guard: recompiled 26 timestamp pyc(s) under /Users/rmxtest3/lane/runs/u1-mut-X4.qeR9/src/refmatrix as checked-hash (bug-037)
+F.                                                                       [100%]
+=================================== FAILURES ===================================
+________________ test_cue_is_bounded_and_textless[scan_prompt] _________________
+
+uo = {'cue_ids': {11, 12, 13, 16, 17, 18, ...}, 'daemon': <tests.task21_1_support.SandboxDaemon object at 0x11182ef90>, 'root': PosixPath('/private/tmp/rmx-vsfhfz6w/r/1/.refmatrix')}
+channel = 'scan_prompt'
+
+    @pytest.mark.parametrize("channel", CHANNELS)
+    def test_cue_is_bounded_and_textless(uo, channel):
+        """AC-7: a prompt of 40 gate terms, 5 unknown to the store. Every delivered / held-out row
+        has `cue` of at most 16 ids, each a concept id of a KNOWN term, and `cue_n` 40; no term of
+        the prompt appears in the call's rows outside an item's own identity (`name`: a concept the
+        prompt named IS that item), and no unknown term appears anywhere in the event file. Kills M9,
+        M10. (Run at rate 1 so held-out rows are covered too.)"""
+        root = uo["root"]
+        with rate(root, "1"):
+            c = Call(root, channel, CUE_PROMPT, _sid("cue"))
+        rows = c.stage("delivered") + c.stage("held_out")
+        assert rows, f"fixture: the 40-term prompt delivered nothing on {channel}: {c.stderr[-600:]}"
+        known = uo["cue_ids"]
+        for e in rows:
+            _check_new_fields(e, root)
+>           assert e["cue_n"] == 40, f"AC-7: cue_n is {e['cue_n']} for {e['name']!r}, not 40"
+E           AssertionError: AC-7: cue_n is 35 for 'zqk_amber_00', not 40
+E           assert 35 == 40
+
+tests/test_use_observations.py:635: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_use_observations.py::test_cue_is_bounded_and_textless[scan_prompt]
+1 failed, 1 passed in 11.67s
+exit 1

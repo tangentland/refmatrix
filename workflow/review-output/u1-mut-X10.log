@@ -1,0 +1,188 @@
+# local-lane slot=rmxtest1 sha=6d514b554186ae0d2b670b3b700e18ba9fb9e169 start=2026-11-26 12:41:42 load={ 7.81 16.62 21.12 }
+pyc-guard: recompiled 26 timestamp pyc(s) under /Users/rmxtest1/lane/runs/u1-mut-X10.P5hG/src/refmatrix as checked-hash (bug-037)
+..F.FF                                                                   [100%]
+=================================== FAILURES ===================================
+_________________________ test_report_classes[ignored] _________________________
+
+sess = {'N': 'uo-N-ae359c545d', 'S': 'uo-S-01e61663bc', 'alpha': <test_use_observations.Call object at 0x10a416f90>, 'd1_first': <test_use_observations.Call object at 0x10a15b4d0>, ...}
+case = 'ignored'
+
+    @pytest.mark.parametrize("case", ["caused", "informed", "ignored", "already-held",
+                                      "held-out-informed", "after-compaction"])
+    def test_report_classes(sess, case):
+        """AC-9: in one session written by the real hooks: a delivered memory then `rmx memory get`
+        of it -> `caused` (evidence: that `used` event); a delivered doc then a Read of its path
+        two turns later -> `informed`; a delivered doc never touched -> `ignored`; the second
+        delivery of a doc in one context -> `already-held`; a held-out doc Read later -> `informed`
+        in the held-out arm. Each positive carries an evidence reference. Kills M12, M13.
+        `after-compaction` (D8's context boundary, X11): the same doc delivered again after a
+        compaction marker is a new context, so it is `ignored`, not `already-held`."""
+        root = sess["root"]
+        rep = _report_json(root)
+        def _all(rows: list[dict], want: str, *, evidence: bool) -> None:
+            assert rows, f"AC-9 ({case}): the report has no row for the item"
+            assert {_class(r) for r in rows} == {want}, [(r.get("name"), _class(r)) for r in rows]
+            if evidence:
+                assert all(r.get("evidence") for r in rows), [r.get("evidence") for r in rows]
+    
+        if case == "caused":
+            rows = _rows_of(rep, sess["alpha"], name=ALPHA)
+            assert len(rows) == 1, rows
+            _all(rows, "caused", evidence=True)
+            assert sess["used"]["query_id"] in json.dumps(rows[0].get("evidence")), (
+                f"AC-9: caused without a reference to its `used` event: {rows[0].get('evidence')!r}")
+        elif case == "informed":
+            _all(_rows_of(rep, sess["d1_first"], name_file="wombat_guide.md", arm="delivered"),
+                 "informed", evidence=True)
+        elif case == "ignored":
+>           _all(_rows_of(rep, sess["d2"], name_file="kestrel_notes.md", arm="delivered"),
+
+tests/test_use_observations.py:1007: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+rows = [{'arm': 'delivered', 'channel': 'scan_prompt', 'class': 'ignored', 'evidence': None, ...}, {'arm': 'delivered', 'chan...dy-held', 'evidence': {'earlier_query_id': 'b763c14da8f94e65a41c23255696f8a7', 'ts': '2026-11-26T20:41:53.918Z'}, ...}]
+want = 'ignored'
+
+    def _all(rows: list[dict], want: str, *, evidence: bool) -> None:
+        assert rows, f"AC-9 ({case}): the report has no row for the item"
+>       assert {_class(r) for r in rows} == {want}, [(r.get("name"), _class(r)) for r in rows]
+E       AssertionError: [('kestrel_notes.md', 'ignored'), ('corpus/kestrel_notes.md', 'already-held')]
+E       assert {'already-held', 'ignored'} == {'ignored'}
+E         
+E         Extra items in the left set:
+E         'already-held'
+E         Use -v to get more diff
+
+tests/test_use_observations.py:993: AssertionError
+____________________ test_report_classes[held-out-informed] ____________________
+
+sess = {'N': 'uo-N-ae359c545d', 'S': 'uo-S-01e61663bc', 'alpha': <test_use_observations.Call object at 0x10a416f90>, 'd1_first': <test_use_observations.Call object at 0x10a15b4d0>, ...}
+case = 'held-out-informed'
+
+    @pytest.mark.parametrize("case", ["caused", "informed", "ignored", "already-held",
+                                      "held-out-informed", "after-compaction"])
+    def test_report_classes(sess, case):
+        """AC-9: in one session written by the real hooks: a delivered memory then `rmx memory get`
+        of it -> `caused` (evidence: that `used` event); a delivered doc then a Read of its path
+        two turns later -> `informed`; a delivered doc never touched -> `ignored`; the second
+        delivery of a doc in one context -> `already-held`; a held-out doc Read later -> `informed`
+        in the held-out arm. Each positive carries an evidence reference. Kills M12, M13.
+        `after-compaction` (D8's context boundary, X11): the same doc delivered again after a
+        compaction marker is a new context, so it is `ignored`, not `already-held`."""
+        root = sess["root"]
+        rep = _report_json(root)
+        def _all(rows: list[dict], want: str, *, evidence: bool) -> None:
+            assert rows, f"AC-9 ({case}): the report has no row for the item"
+            assert {_class(r) for r in rows} == {want}, [(r.get("name"), _class(r)) for r in rows]
+            if evidence:
+                assert all(r.get("evidence") for r in rows), [r.get("evidence") for r in rows]
+    
+        if case == "caused":
+            rows = _rows_of(rep, sess["alpha"], name=ALPHA)
+            assert len(rows) == 1, rows
+            _all(rows, "caused", evidence=True)
+            assert sess["used"]["query_id"] in json.dumps(rows[0].get("evidence")), (
+                f"AC-9: caused without a reference to its `used` event: {rows[0].get('evidence')!r}")
+        elif case == "informed":
+            _all(_rows_of(rep, sess["d1_first"], name_file="wombat_guide.md", arm="delivered"),
+                 "informed", evidence=True)
+        elif case == "ignored":
+            _all(_rows_of(rep, sess["d2"], name_file="kestrel_notes.md", arm="delivered"),
+                 "ignored", evidence=False)
+        elif case == "already-held":
+            _all(_rows_of(rep, sess["d1_second"], name_file="wombat_guide.md", arm="delivered"),
+                 "already-held", evidence=False)
+        elif case == "after-compaction":
+            _all(_rows_of(rep, sess["d2_after"], name_file="kestrel_notes.md", arm="delivered"),
+                 "ignored", evidence=False)
+        else:
+            rows = _rows_of(rep, sess["d3"], name_file="osprey_notes.md")
+            assert rows and {r.get("arm") for r in rows} == {"held-out"}, (
+                f"AC-9: the withheld doc's rows are not held-out rows (M12): "
+                f"{[(r.get('name'), r.get('arm')) for r in rows]}")
+>           _all(rows, "informed", evidence=True)
+
+tests/test_use_observations.py:1020: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+rows = [{'arm': 'held-out', 'channel': 'scan_prompt', 'class': 'informed', 'evidence': {'line': 8, 'ring': 'uo-S-01e61663bc.j...dy-held', 'evidence': {'earlier_query_id': 'b763c14da8f94e65a41c23255696f8a7', 'ts': '2026-11-26T20:41:53.918Z'}, ...}]
+want = 'informed'
+
+    def _all(rows: list[dict], want: str, *, evidence: bool) -> None:
+        assert rows, f"AC-9 ({case}): the report has no row for the item"
+>       assert {_class(r) for r in rows} == {want}, [(r.get("name"), _class(r)) for r in rows]
+E       AssertionError: [('osprey_notes.md', 'informed'), ('corpus/osprey_notes.md', 'already-held')]
+E       assert {'already-held', 'informed'} == {'informed'}
+E         
+E         Extra items in the left set:
+E         'already-held'
+E         Use -v to get more diff
+
+tests/test_use_observations.py:993: AssertionError
+____________________ test_report_classes[after-compaction] _____________________
+
+sess = {'N': 'uo-N-ae359c545d', 'S': 'uo-S-01e61663bc', 'alpha': <test_use_observations.Call object at 0x10a416f90>, 'd1_first': <test_use_observations.Call object at 0x10a15b4d0>, ...}
+case = 'after-compaction'
+
+    @pytest.mark.parametrize("case", ["caused", "informed", "ignored", "already-held",
+                                      "held-out-informed", "after-compaction"])
+    def test_report_classes(sess, case):
+        """AC-9: in one session written by the real hooks: a delivered memory then `rmx memory get`
+        of it -> `caused` (evidence: that `used` event); a delivered doc then a Read of its path
+        two turns later -> `informed`; a delivered doc never touched -> `ignored`; the second
+        delivery of a doc in one context -> `already-held`; a held-out doc Read later -> `informed`
+        in the held-out arm. Each positive carries an evidence reference. Kills M12, M13.
+        `after-compaction` (D8's context boundary, X11): the same doc delivered again after a
+        compaction marker is a new context, so it is `ignored`, not `already-held`."""
+        root = sess["root"]
+        rep = _report_json(root)
+        def _all(rows: list[dict], want: str, *, evidence: bool) -> None:
+            assert rows, f"AC-9 ({case}): the report has no row for the item"
+            assert {_class(r) for r in rows} == {want}, [(r.get("name"), _class(r)) for r in rows]
+            if evidence:
+                assert all(r.get("evidence") for r in rows), [r.get("evidence") for r in rows]
+    
+        if case == "caused":
+            rows = _rows_of(rep, sess["alpha"], name=ALPHA)
+            assert len(rows) == 1, rows
+            _all(rows, "caused", evidence=True)
+            assert sess["used"]["query_id"] in json.dumps(rows[0].get("evidence")), (
+                f"AC-9: caused without a reference to its `used` event: {rows[0].get('evidence')!r}")
+        elif case == "informed":
+            _all(_rows_of(rep, sess["d1_first"], name_file="wombat_guide.md", arm="delivered"),
+                 "informed", evidence=True)
+        elif case == "ignored":
+            _all(_rows_of(rep, sess["d2"], name_file="kestrel_notes.md", arm="delivered"),
+                 "ignored", evidence=False)
+        elif case == "already-held":
+            _all(_rows_of(rep, sess["d1_second"], name_file="wombat_guide.md", arm="delivered"),
+                 "already-held", evidence=False)
+        elif case == "after-compaction":
+>           _all(_rows_of(rep, sess["d2_after"], name_file="kestrel_notes.md", arm="delivered"),
+                 "ignored", evidence=False)
+
+tests/test_use_observations.py:1013: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+rows = [{'arm': 'delivered', 'channel': 'scan_prompt', 'class': 'already-held', 'evidence': {'earlier_query_id': 'ca19cd17763...dy-held', 'evidence': {'earlier_query_id': 'b763c14da8f94e65a41c23255696f8a7', 'ts': '2026-11-26T20:41:53.918Z'}, ...}]
+want = 'ignored'
+
+    def _all(rows: list[dict], want: str, *, evidence: bool) -> None:
+        assert rows, f"AC-9 ({case}): the report has no row for the item"
+>       assert {_class(r) for r in rows} == {want}, [(r.get("name"), _class(r)) for r in rows]
+E       AssertionError: [('kestrel_notes.md', 'already-held'), ('corpus/kestrel_notes.md', 'already-held')]
+E       assert {'already-held'} == {'ignored'}
+E         
+E         Extra items in the left set:
+E         'already-held'
+E         Extra items in the right set:
+E         'ignored'
+E         Use -v to get more diff
+
+tests/test_use_observations.py:993: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_use_observations.py::test_report_classes[ignored] - Asserti...
+FAILED tests/test_use_observations.py::test_report_classes[held-out-informed]
+FAILED tests/test_use_observations.py::test_report_classes[after-compaction]
+3 failed, 3 passed in 18.72s
+exit 1

@@ -1,0 +1,95 @@
+# local-lane slot=rmxtest5 sha=213044f99bbbc74cc4732a6510374c0a4d9895a3 start=2026-11-26 09:56:14 load={ 16.24 13.58 12.55 }
+pyc-guard: recompiled 26 timestamp pyc(s) under /Users/rmxtest5/lane/runs/u1-mut-x1b.VMSE/src/refmatrix as checked-hash (bug-037)
+FFF                                                                      [100%]
+=================================== FAILURES ===================================
+_________________ test_pull_calls_keep_everything[cli-context] _________________
+
+uo = {'cue_ids': {11, 12, 13, 16, 17, 18, ...}, 'daemon': <tests.task21_1_support.SandboxDaemon object at 0x108f72e40>, 'root': PosixPath('/private/tmp/rmx-dbjezbzz/r/1/.refmatrix')}
+route = 'cli-context'
+
+    @pytest.mark.parametrize("route", ["cli-context", "mcp-recall", "session-start"])
+    def test_pull_calls_keep_everything(uo, route):
+        """AC-6 / D4: a call the agent made (`rmx context`, the MCP recall) is never thinned: at
+        rate 1 it delivers what it delivers at rate 0, writes no `held_out` row, and its rows keep
+        `arm: fixed`, `policy: fixed-v0`. The `session-start` route is D4's other exclusion (the
+        generated SessionStart recall is a hook, but not a prompt channel). A guard (passes at
+        HEAD); kills M8 and X6 (the arm on session_start) once GREEN exists."""
+        root = uo["root"]
+        d0, _r0 = _pull(root, route, _sid("pull0"))
+        with rate(root, "1"):
+            d1, r1 = _pull(root, route, _sid("pull1"))
+        assert d0, f"fixture: the {route} call delivered nothing"
+        assert any(eligible(n, k) for n, k in d0), f"fixture: nothing eligible in {sorted(d0)}"
+        assert d1 == d0, f"AC-6: the {route} call was thinned at rate 1: {sorted(d0 - d1)}"
+        assert not [e for e in r1 if e["stage"] == "held_out"], "AC-6: a pull call has held_out rows"
+>       assert {(e["arm"], e["policy"]) for e in r1} == {("fixed", "fixed-v0")}, \
+            {(e["arm"], e["policy"]) for e in r1}
+E       AssertionError: {('delivered', 'fixed-v0')}
+E       assert {('delivered', 'fixed-v0')} == {('fixed', 'fixed-v0')}
+E         
+E         Extra items in the left set:
+E         ('delivered', 'fixed-v0')
+E         Extra items in the right set:
+E         ('fixed', 'fixed-v0')
+E         Use -v to get more diff
+
+tests/test_use_observations.py:594: AssertionError
+_________________ test_pull_calls_keep_everything[mcp-recall] __________________
+
+uo = {'cue_ids': {11, 12, 13, 16, 17, 18, ...}, 'daemon': <tests.task21_1_support.SandboxDaemon object at 0x108f72e40>, 'root': PosixPath('/private/tmp/rmx-dbjezbzz/r/1/.refmatrix')}
+route = 'mcp-recall'
+
+    @pytest.mark.parametrize("route", ["cli-context", "mcp-recall", "session-start"])
+    def test_pull_calls_keep_everything(uo, route):
+        """AC-6 / D4: a call the agent made (`rmx context`, the MCP recall) is never thinned: at
+        rate 1 it delivers what it delivers at rate 0, writes no `held_out` row, and its rows keep
+        `arm: fixed`, `policy: fixed-v0`. The `session-start` route is D4's other exclusion (the
+        generated SessionStart recall is a hook, but not a prompt channel). A guard (passes at
+        HEAD); kills M8 and X6 (the arm on session_start) once GREEN exists."""
+        root = uo["root"]
+        d0, _r0 = _pull(root, route, _sid("pull0"))
+        with rate(root, "1"):
+            d1, r1 = _pull(root, route, _sid("pull1"))
+        assert d0, f"fixture: the {route} call delivered nothing"
+        assert any(eligible(n, k) for n, k in d0), f"fixture: nothing eligible in {sorted(d0)}"
+        assert d1 == d0, f"AC-6: the {route} call was thinned at rate 1: {sorted(d0 - d1)}"
+        assert not [e for e in r1 if e["stage"] == "held_out"], "AC-6: a pull call has held_out rows"
+>       assert {(e["arm"], e["policy"]) for e in r1} == {("fixed", "fixed-v0")}, \
+            {(e["arm"], e["policy"]) for e in r1}
+E       AssertionError: {('delivered', 'fixed-v0')}
+E       assert {('delivered', 'fixed-v0')} == {('fixed', 'fixed-v0')}
+E         
+E         Extra items in the left set:
+E         ('delivered', 'fixed-v0')
+E         Extra items in the right set:
+E         ('fixed', 'fixed-v0')
+E         Use -v to get more diff
+
+tests/test_use_observations.py:594: AssertionError
+________________ test_pull_calls_keep_everything[session-start] ________________
+
+uo = {'cue_ids': {11, 12, 13, 16, 17, 18, ...}, 'daemon': <tests.task21_1_support.SandboxDaemon object at 0x108f72e40>, 'root': PosixPath('/private/tmp/rmx-dbjezbzz/r/1/.refmatrix')}
+route = 'session-start'
+
+    @pytest.mark.parametrize("route", ["cli-context", "mcp-recall", "session-start"])
+    def test_pull_calls_keep_everything(uo, route):
+        """AC-6 / D4: a call the agent made (`rmx context`, the MCP recall) is never thinned: at
+        rate 1 it delivers what it delivers at rate 0, writes no `held_out` row, and its rows keep
+        `arm: fixed`, `policy: fixed-v0`. The `session-start` route is D4's other exclusion (the
+        generated SessionStart recall is a hook, but not a prompt channel). A guard (passes at
+        HEAD); kills M8 and X6 (the arm on session_start) once GREEN exists."""
+        root = uo["root"]
+        d0, _r0 = _pull(root, route, _sid("pull0"))
+        with rate(root, "1"):
+            d1, r1 = _pull(root, route, _sid("pull1"))
+>       assert d0, f"fixture: the {route} call delivered nothing"
+E       AssertionError: fixture: the session-start call delivered nothing
+E       assert set()
+
+tests/test_use_observations.py:590: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_use_observations.py::test_pull_calls_keep_everything[cli-context]
+FAILED tests/test_use_observations.py::test_pull_calls_keep_everything[mcp-recall]
+FAILED tests/test_use_observations.py::test_pull_calls_keep_everything[session-start]
+3 failed in 13.15s
+exit 1

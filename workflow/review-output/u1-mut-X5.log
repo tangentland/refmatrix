@@ -1,0 +1,38 @@
+# local-lane slot=rmxtest3 sha=064a1a72813e83ee008a9285d3cb3ef43e700ce7 start=2026-11-26 12:41:01 load={ 8.22 17.95 21.78 }
+pyc-guard: recompiled 26 timestamp pyc(s) under /Users/rmxtest3/lane/runs/u1-mut-X5.YMZe/src/refmatrix as checked-hash (bug-037)
+..F                                                                      [100%]
+=================================== FAILURES ===================================
+________________ test_pull_calls_keep_everything[session-start] ________________
+
+uo = {'cue_ids': {11, 12, 13, 16, 17, 18, ...}, 'daemon': <tests.task21_1_support.SandboxDaemon object at 0x103c7ef90>, 'root': PosixPath('/private/tmp/rmx-ix_70f_t/r/1/.refmatrix')}
+route = 'session-start'
+
+    @pytest.mark.parametrize("route", ["cli-context", "mcp-recall", "session-start"])
+    def test_pull_calls_keep_everything(uo, route):
+        """AC-6 / D4: a call the agent made (`rmx context`, the MCP recall) is never thinned: at
+        rate 1 it delivers what it delivers at rate 0, writes no `held_out` row, and its rows keep
+        `arm: fixed`, `policy: fixed-v0`. The `session-start` route is D4's other exclusion (the
+        generated SessionStart recall is a hook, but not a prompt channel). A guard (passes at
+        HEAD); kills M8 and X6 (the arm on session_start) once GREEN exists."""
+        root = uo["root"]
+        d0, _r0 = _pull(root, route, _sid("pull0"))
+        with rate(root, "1"):
+            d1, r1 = _pull(root, route, _sid("pull1"))
+        assert d0, f"fixture: the {route} call delivered nothing"
+        assert any(eligible(n, k) for n, k in d0), f"fixture: nothing eligible in {sorted(d0)}"
+        assert d1 == d0, f"AC-6: the {route} call was thinned at rate 1: {sorted(d0 - d1)}"
+        assert not [e for e in r1 if e["stage"] == "held_out"], "AC-6: a pull call has held_out rows"
+>       assert {(e["arm"], e["policy"]) for e in r1} == {("fixed", "fixed-v0")}, \
+            {(e["arm"], e["policy"]) for e in r1}
+E       AssertionError: {('delivered', 'holdout-v1@0'), ('fixed', 'fixed-v0')}
+E       assert {('delivered'..., 'fixed-v0')} == {('fixed', 'fixed-v0')}
+E         
+E         Extra items in the left set:
+E         ('delivered', 'holdout-v1@0')
+E         Use -v to get more diff
+
+tests/test_use_observations.py:614: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_use_observations.py::test_pull_calls_keep_everything[session-start]
+1 failed, 2 passed in 12.88s
+exit 1

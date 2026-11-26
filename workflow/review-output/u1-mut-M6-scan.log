@@ -1,0 +1,40 @@
+# local-lane slot=rmxtest3 sha=779ef98c8b4e949acf51a204305d80a5e7e8b38f start=2026-11-26 12:42:01 load={ 9.25 16.39 20.93 }
+pyc-guard: recompiled 26 timestamp pyc(s) under /Users/rmxtest3/lane/runs/u1-mut-M6-scan.DvS6/src/refmatrix as checked-hash (bug-037)
+F.                                                                       [100%]
+=================================== FAILURES ===================================
+________________________ test_no_backfill[scan_prompt] _________________________
+
+uo = {'cue_ids': {11, 12, 13, 16, 17, 18, ...}, 'daemon': <tests.task21_1_support.SandboxDaemon object at 0x107e32f90>, 'root': PosixPath('/private/tmp/rmx-0gppu4v5/r/1/.refmatrix')}
+channel = 'scan_prompt'
+
+    @pytest.mark.parametrize("channel", CHANNELS)
+    def test_no_backfill(uo, channel):
+        """AC-4: at rate 1 the payload is the base payload minus the withheld items: every item
+        delivered at rate 1 was delivered by the base call, delivered + held-out = the base's
+        delivered set, and nothing below the base's cut enters. The fixture has items the base
+        retrieved and cut (so a backfill has something to pull). Kills M6."""
+        root = uo["root"]
+        prompt = SCAN_PROMPT if channel == "scan_prompt" else RECALL_PROMPT
+        base = Call(root, channel, prompt, _sid("bf-base"))
+        with rate(root, "1"):
+            one = Call(root, channel, prompt, _sid("bf-one"))
+        cut = base.keys("retrieved") - base.keys("delivered")
+        assert cut, f"fixture: the base {channel} call cut nothing, so a backfill is invisible"
+        held, dlv = one.keys("held_out"), one.keys("delivered")
+        assert held, "AC-4: nothing was withheld at rate 1"
+>       assert dlv <= base.keys("delivered"), (
+            f"AC-4: items the base call did not deliver entered the payload: "
+            f"{sorted(dlv - base.keys('delivered'))}")
+E       AssertionError: AC-4: items the base call did not deliver entered the payload: [('how', 'concept'), ('step', 'concept'), ('turns', 'concept')]
+E       assert {('how', 'con...', 'concept')} <= {('corpus/wom...', 'concept')}
+E         
+E         Extra items in the left set:
+E         ('how', 'concept')
+E         ('turns', 'concept')
+E         ('step', 'concept')
+
+tests/test_use_observations.py:483: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_use_observations.py::test_no_backfill[scan_prompt] - Assert...
+1 failed, 1 passed in 12.88s
+exit 1

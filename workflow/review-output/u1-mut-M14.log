@@ -1,0 +1,48 @@
+# local-lane slot=rmxtest3 sha=16dfc4cecf3f4e5cc806e20b7b151f115a6b227c start=2026-11-26 12:39:32 load={ 13.92 21.70 23.39 }
+pyc-guard: recompiled 26 timestamp pyc(s) under /Users/rmxtest3/lane/runs/u1-mut-M14.cLwd/src/refmatrix as checked-hash (bug-037)
+F....                                                                    [100%]
+=================================== FAILURES ===================================
+________________________ test_report_edges[unparseable] ________________________
+
+sess = {'N': 'uo-N-c166203413', 'S': 'uo-S-84a306e5c2', 'alpha': <test_use_observations.Call object at 0x114a16f90>, 'd1_first': <test_use_observations.Call object at 0x1148574d0>, ...}
+case = 'unparseable'
+
+    @pytest.mark.parametrize("case", ["unparseable", "no-ring", "term-concept", "no-session",
+                                      "read-only"])
+    def test_report_edges(sess, case):
+        """AC-10: an unparseable line is counted; a row whose session has no ring is
+        `unclassified: no ring`; a term concept is `unclassified: no evidence route`; a SessionStart
+        row (session null) is `unclassified: no session` (lead ruling T14); the report
+        changes no file under the store (sizes and mtimes), the generic `cli.log` row every `rmx`
+        command writes excepted (trap T9). Kills M14, M15."""
+        root = sess["root"]
+        if case == "read-only":
+            # Precheck: an existing read-only report changes nothing but cli.log, so a change
+            # below is the new report's.
+            s0 = _tree_state(root)
+            r = h.run_rmx(["telemetry", "--agent-usage"], root=root, timeout=300)
+            assert r.returncode == 0, r.stderr[-800:]
+            assert _changed(s0, _tree_state(root)) <= {"cli.log"}, _changed(s0, _tree_state(root))
+            s1 = _tree_state(root)
+            n_cli = h.line_count(root / "cli.log")
+            t = _report(root)
+            j = _report(root, "--format", "json")
+            assert t.returncode == 0 and j.returncode == 0, (t.stderr[-800:], j.stderr[-800:])
+            changed = _changed(s1, _tree_state(root))
+            assert changed <= {"cli.log"}, f"AC-10: the report wrote {sorted(changed)}"
+            new_cli = h.jsonl(root / "cli.log")[n_cli:]
+            assert all((x.get("argv") or [None])[0] == "telemetry" for x in new_cli), new_cli
+            return
+        rep = _report_json(root)
+        if case == "unparseable":
+>           assert rep.get("unparseable") == 1, f"AC-10: unparseable={rep.get('unparseable')!r}"
+E           AssertionError: AC-10: unparseable=0
+E           assert 0 == 1
+E            +  where 0 = <built-in method get of dict object at 0x117299880>('unparseable')
+E            +    where <built-in method get of dict object at 0x117299880> = {'differences': [{'channel': 'scan_prompt', 'difference': -0.6666666666666667, 'interval_95': [-0.9746509535834742, -0....}, {'already-held': 0, 'arm': 'fixed', 'caused': 0, 'channel': 'session_start', ...}], 'growth_7d_bytes': 154702, ...}.get
+
+tests/test_use_observations.py:1064: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_use_observations.py::test_report_edges[unparseable] - Asser...
+1 failed, 4 passed in 20.09s
+exit 1

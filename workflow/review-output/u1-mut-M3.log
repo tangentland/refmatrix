@@ -1,0 +1,56 @@
+# local-lane slot=rmxtest3 sha=f3bb5520de3ee6953cc1ef743afc29ab9cf1d889 start=2026-11-26 12:42:37 load={ 9.24 15.59 20.45 }
+pyc-guard: recompiled 26 timestamp pyc(s) under /Users/rmxtest3/lane/runs/u1-mut-M3.rZhn/src/refmatrix as checked-hash (bug-037)
+F.                                                                       [100%]
+=================================== FAILURES ===================================
+____________________ test_holdout_eligibility[scan_prompt] _____________________
+
+uo = {'cue_ids': {11, 12, 13, 16, 17, 18, ...}, 'daemon': <tests.task21_1_support.SandboxDaemon object at 0x112016f90>, 'root': PosixPath('/private/tmp/rmx-0tgc1rnn/r/1/.refmatrix')}
+channel = 'scan_prompt'
+
+    @pytest.mark.parametrize("channel", CHANNELS)
+    def test_holdout_eligibility(uo, channel):
+        """AC-2: at rate 1, every item the base call delivers that D4 lets be withheld (doc, code,
+        a `project_` memory) is gone from the payload and has ONE `held_out` row with its rank (the
+        call's own retrieved rank), cue and path and no offset; a `feedback_` / `guardrail_` memory
+        and a term concept are delivered. Kills M2, M3, M4."""
+        root = uo["root"]
+        prompt = SCAN_PROMPT if channel == "scan_prompt" else RECALL_PROMPT
+        base = Call(root, channel, prompt, _sid("el-base"))
+        with rate(root, "1"):
+            one = Call(root, channel, prompt, _sid("el-one"))
+        bk = base.keys("delivered")
+        kinds = {k for _n, k in bk}
+        if channel == "scan_prompt":
+            assert {"doc", "code", "concept"} <= kinds, f"fixture: scan base delivered {sorted(bk)}"
+        else:
+            names = {n for n, _k in bk}
+            assert any(n.startswith("project_") for n in names) and \
+                any(n.startswith("feedback_") for n in names), f"fixture: recall base {sorted(names)}"
+        ret_rank = {(e["name"], e["kind"]): e["rank"] for e in one.stage("retrieved")}
+        held = {}
+        for e in one.stage("held_out"):
+            held.setdefault((e["name"], e["kind"]), []).append(e)
+        dlv = one.keys("delivered")
+        for key in sorted(bk):
+            name, kind = key
+            if eligible(name, kind):
+                assert key not in dlv, f"AC-2: eligible {key} still has a delivered span at rate 1"
+                assert name not in one.named(), f"AC-2: eligible {key} still named in the payload"
+                rows = held.get(key, [])
+                assert len(rows) == 1, f"AC-2: eligible {key} has {len(rows)} held_out rows (M4)"
+                e = rows[0]
+                assert e["offset_bytes"] is None and e["bytes"] is None, e
+                assert e["rank"] == ret_rank.get(key), (e["rank"], ret_rank.get(key))
+                assert (e["arm"], e["policy"]) == ("held-out", _policy(1)), e
+                assert e["v"] == 1, e
+                _check_new_fields(e, root)
+            else:
+>               assert key in dlv, f"AC-2: ineligible {key} was withheld at rate 1 (M2/M3)"
+E               AssertionError: AC-2: ineligible ('wombat_guide.md#_h1', 'concept') was withheld at rate 1 (M2/M3)
+E               assert ('wombat_guide.md#_h1', 'concept') in set()
+
+tests/test_use_observations.py:411: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_use_observations.py::test_holdout_eligibility[scan_prompt]
+1 failed, 1 passed in 13.63s
+exit 1

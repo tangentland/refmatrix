@@ -1,0 +1,43 @@
+# local-lane slot=rmxtest3 sha=9b29e6dc9035f70086bd93ad0e5ff68692bc8f6c start=2026-11-26 12:38:41 load={ 20.58 24.06 24.27 }
+pyc-guard: recompiled 26 timestamp pyc(s) under /Users/rmxtest3/lane/runs/u1-mut-M11.qjET/src/refmatrix as checked-hash (bug-037)
+F                                                                        [100%]
+=================================== FAILURES ===================================
+_________________ test_u1_held_out_rows_keep_the_event_schema __________________
+
+store = PosixPath('/private/tmp/rmx-jzf3oinf/r/1/.refmatrix')
+
+    def test_u1_held_out_rows_keep_the_event_schema(store):
+        """Task U1 AC-8 (`workflow/plans/task-U1-use-observations.md`): `held_out` is an event stage
+        and the five additive fields (D2, D2b) are written fields; a rate-1 scan-prompt through the
+        generated hook writes `held_out` rows whose `v` is 1, that carry every field, that
+        `row_provenance` classes `attributed` for this store, and that the delivered-set lookup
+        behind `used` events (`delivered_in_session`) never reads as deliveries. Kills M11."""
+        from refmatrix import telemetry
+        root = store
+        assert "held_out" in telemetry.EVENT_STAGES, telemetry.EVENT_STAGES
+        missing = [f for f in U1_NEW_FIELDS if f not in telemetry.RECALL_EVENT_FIELDS_V1]
+        assert not missing, f"U1 D2: fields not in RECALL_EVENT_FIELDS_V1: {missing}"
+        sess = f"u1-ac8-{os.getpid()}-{time.monotonic_ns()}"
+        h.mark_token(sess)
+        rate = root / "use-holdout.rate"
+        before = h.line_count(_ev_path(root))
+        rate.write_text("1\n")
+        try:
+            cmd = h.generated_cmd(root, "UserPromptSubmit", "scan-prompt")
+            h.run_hook_bytes(cmd, root=root, envelope=_envelope(SCAN_PROMPT, session=sess))
+        finally:
+            rate.unlink(missing_ok=True)
+        evs = [e for e in _new_events(_ev_path(root), before) if e.get("session") == sess]
+        held = [e for e in evs if e.get("stage") == "held_out"]
+        assert held, (f"U1 D3: a rate-1 scan-prompt over doc/code items wrote no held_out row; "
+                      f"stages={sorted({e.get('stage') for e in evs})}")
+        for e in held:
+>           assert e["v"] == 1, e["v"]
+E           AssertionError: 2
+E           assert 2 == 1
+
+tests/test_task21_1_emitters.py:1081: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_task21_1_emitters.py::test_u1_held_out_rows_keep_the_event_schema
+1 failed in 6.98s
+exit 1
