@@ -103,6 +103,15 @@ Guard mutations (test side; each guard has a plant that must fail): {#guard-muta
    `<role>-node` makes "node" a term, and every core's GMD preamble ("Node ID") fails. The
    same goes for any common word used as a stack name. H1.d owns the term list's pack names
    ([[task-H1.b-stack-neutral-cores#handoff]]). This was sent to build-h1b. {#t-pack-names}
+   - **Lead ruling (2026-11-26, on build-h1b's report of 34 GMD "node" hits):** a pack name
+     that is also ordinary vocabulary is not itself a term. Each pack has a term list, its
+     name by default or the forms it declares; `node`'s forms are `Node.js`,
+     `node_modules`, `package.json` and `npm` (`PACK_TERM_FORMS` in `tests/test_hooks.py`).
+     The planted case plants each form (`[pack:<name>=<form>]`), and
+     `test_stack_term_guard_reads_a_pack_by_its_forms` pins the ruling with the docker and
+     node packs given explicitly: `node_modules`, `Node.js`, `package.json` and `docker` are
+     reported; "Node ID", "a new GMD node" and "pseudocode/ node" are not. It passes at
+     base (7 cases). {#t-node-ruling}
 3. **The role-line pattern** is a line starting with `You are` (after optional `>*_-` markup)
    that names `refmatrix` or `cat-herder` as a word. At base it hits **4** lines, not 1:
    `ch-security-auditor:29`, `ch-test-engineer:30`, `ch-work-summary:29` and

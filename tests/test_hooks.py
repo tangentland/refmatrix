@@ -274,11 +274,27 @@ def packaged_pack_names() -> "list[str]":
     return sorted({stack for _, stack in _iu.pack_files(_iu.packaged_tree(), roles).values()})
 
 
-def stack_terms() -> "list[tuple[str, re.Pattern]]":
-    """(label, regex): the seed list, then `pack:<name>` for every packaged pack name."""
+# Lead ruling (2026-11-26, on build-h1b's report): a pack name that is also ordinary vocabulary
+# is not itself a term. Each pack has a term list: its name by default, or the forms it
+# declares here. `node` is GMD's word for a graph node ("Node ID", "a new GMD node",
+# "pseudocode/ node"), so the node pack is read by its stack forms. H1.d owns the pack names
+# and may move a pack's forms into its rule half's frontmatter.
+PACK_TERM_FORMS = {"node": ("Node.js", "node_modules", "package.json", "npm")}
+
+
+def pack_terms(name: str) -> "tuple[str, ...]":
+    """The forms that name pack `name`'s stack in text: its declared forms, else its name."""
+    return PACK_TERM_FORMS.get(name, (name,))
+
+
+def stack_terms(pack_names: "list[str] | None" = None) -> "list[tuple[str, re.Pattern]]":
+    """(label, regex): the seed list, then `pack:<name>` for each form of every packaged pack
+    (`pack_names` replaces the packaged set: the ruling's own must-fail case). A form is a whole
+    word in any case."""
+    names = packaged_pack_names() if pack_names is None else pack_names
     terms = [(pat, re.compile(pat)) for pat, _ in STACK_TERM_SEED]
-    terms += [(f"pack:{n}", re.compile(r"(?i)(?<![\w-])" + re.escape(n) + r"(?![\w-])"))
-              for n in packaged_pack_names()]
+    terms += [(f"pack:{n}", re.compile(r"(?i)(?<![\w-])" + re.escape(form) + r"(?![\w-])"))
+              for n in names for form in pack_terms(n)]
     return terms
 
 
@@ -304,7 +320,8 @@ def test_packaged_agents_and_commands_hold_no_stack_term():
 
 _PLANT_CORE = "agents/ch-test-engineer.md"
 _TERM_PLANTS = ([pytest.param(pat, sample, id=pat) for pat, sample in STACK_TERM_SEED]
-                + [pytest.param(f"pack:{n}", n, id=f"pack:{n}") for n in packaged_pack_names()])
+                + [pytest.param(f"pack:{n}", form, id=f"pack:{n}={form}")
+                   for n in packaged_pack_names() for form in pack_terms(n)])
 
 
 @pytest.mark.parametrize("label,sample", _TERM_PLANTS)
@@ -320,6 +337,28 @@ def test_stack_term_guard_fails_on_a_planted_line(label, sample):
     on_line = [h for h in hits if h.startswith(f"{_PLANT_CORE}:{at + 1}: ")]
     assert f"{_PLANT_CORE}:{at + 1}: {label}" in on_line, (label, hits)
     assert set(hits) == set(on_line), f"the core carries stack terms off the planted line: {hits}"
+
+
+_PACK_FORM_PLANTS = [
+    ("Run `rm -rf node_modules` first.", "pack:node"),
+    ("The service is a Node.js app.", "pack:node"),
+    ("Read package.json for its scripts.", "pack:node"),
+    ("Build the docker image.", "pack:docker"),
+    ("Node ID. Stable address. Don't rename casually.", None),
+    ("File a new GMD node for the synthesis.", None),
+    ("Read the pseudocode/ node for the ADR.", None),
+]
+
+
+@pytest.mark.parametrize("line,label", _PACK_FORM_PLANTS,
+                         ids=[c[0][:28] for c in _PACK_FORM_PLANTS])
+def test_stack_term_guard_reads_a_pack_by_its_forms(line, label):
+    """The lead's ruling on `node`: with the node and docker packs shipped, a real node stack
+    form is reported as `pack:node`, a bare pack name with no declared forms is its own term,
+    and GMD's "node" is not a stack word. Independent of what is packaged today."""
+    labels = {lab for lab, rx in stack_terms(pack_names=["docker", "node"]) if rx.search(line)
+              and lab.startswith("pack:")}
+    assert labels == ({label} if label else set()), (line, labels)
 
 
 # ---- H1.b AC-3: one preamble per core (#d5) ------------------------------------------------
