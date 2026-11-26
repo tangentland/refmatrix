@@ -332,7 +332,7 @@ def _is_file_of(path_value, root: Path, basename: str) -> bool:
 
 
 CORPUS_FILES = ("wombat_guide.md", "wombat_mod.py", "cue_bank.md", "cue_words.md",
-                "kestrel_notes.md",
+                "kestrel_notes.md", "heron_wade.md",
                 "osprey_diary.md")
 
 
@@ -597,6 +597,23 @@ def _pull(root: Path, route: str, session: str):
         r = h.run_rmx(["context", "wombatize"], root=root, CLAUDECODE="1", RMX_SESSION=session,
                       RMX_RERANK="0")
         assert r.returncode == 0, r.stderr[-800:]
+    elif route == "agent-scan":
+        # L283 (2), M8's killing case: scan-prompt run by the agent as a CLI (invocation
+        # `agent`, not the hook form), with a session, so a hold-out could choose items.
+        r = h.run_rmx(["scan-prompt", SCAN_PROMPT], root=root, CLAUDECODE="1",
+                      RMX_SESSION=session, RMX_RERANK="0")
+        assert r.returncode == 0, r.stderr[-800:]
+    elif route == "agent-prompt-recall":
+        # The per-prompt recall's CLI form run by the agent: `--stdin-json` makes the channel
+        # `prompt_recall` whatever the invocation (R11), so the arm's channel test passes and
+        # only its invocation test can keep the call whole.
+        r = h.run_rmx(["memory", "recall", "--stdin-json", "--k", "12", "--scope", "both",
+                       "--pack", "--timeout", "30"], root=root, CLAUDECODE="1",
+                      RMX_RERANK="0", input=json.dumps({
+                          "session_id": session, "prompt": RECALL_PROMPT,
+                          "hook_event_name": "UserPromptSubmit", "cwd": str(root.parent),
+                          "transcript_path": ""}))
+        assert r.returncode == 0, r.stderr[-800:]
     elif route == "session-start":
         cmd = h.generated_cmd(root, "SessionStart", "memory recall --session-start")
         r = h.run_hook(cmd, root=root, timeout=180, RMX_RERANK="0", envelope={
@@ -610,18 +627,23 @@ def _pull(root: Path, route: str, session: str):
     # By channel, not by session: the SessionStart recall reads no envelope session (its rows
     # carry `session: null`, as the 21.1 AC-8c leg found), and these calls run one at a time.
     channel = {"cli-context": "context", "mcp-recall": "recall",
-               "session-start": "session_start"}[route]
+               "session-start": "session_start", "agent-scan": "scan_prompt",
+               "agent-prompt-recall": "prompt_recall"}[route]
     rows = [e for e in h.jsonl(ev)[n0:] if e.get("channel") == channel]
     return {(e["name"], e["kind"]) for e in rows if e["stage"] == "delivered"}, rows
 
 
-@pytest.mark.parametrize("route", ["cli-context", "mcp-recall", "session-start"])
+@pytest.mark.parametrize("route", ["cli-context", "mcp-recall", "session-start",
+                                   "agent-scan", "agent-prompt-recall"])
 def test_pull_calls_keep_everything(uo, route):
     """AC-6 / D4: a call the agent made (`rmx context`, the MCP recall) is never thinned: at
     rate 1 it delivers what it delivers at rate 0, writes no `held_out` row, and its rows keep
     `arm: fixed`, `policy: fixed-v0`. The `session-start` route is D4's other exclusion (the
-    generated SessionStart recall is a hook, but not a prompt channel). A guard (passes at
-    HEAD); kills M8 and X6 (the arm on session_start) once GREEN exists."""
+    generated SessionStart recall is a hook, but not a prompt channel). The `agent-scan` and
+    `agent-prompt-recall` routes (L283 (2)) run the two prompt channels as the agent's own CLI
+    calls (invocation `agent`): only the arm's invocation test keeps them whole, so they kill
+    M8. A guard (passes at base src, where nothing is ever withheld); kills M8 and X6 (the arm
+    on session_start)."""
     root = uo["root"]
     d0, _r0 = _pull(root, route, _sid("pull0"))
     with rate(root, "1"):
@@ -632,6 +654,8 @@ def test_pull_calls_keep_everything(uo, route):
     assert not [e for e in r1 if e["stage"] == "held_out"], "AC-6: a pull call has held_out rows"
     assert {(e["arm"], e["policy"]) for e in r1} == {("fixed", "fixed-v0")}, \
         {(e["arm"], e["policy"]) for e in r1}
+    if route.startswith("agent-"):
+        assert {e["invocation"] for e in r1} == {"agent"}, {e["invocation"] for e in r1}
 
 
 # ---- AC-7 -------------------------------------------------------------------------------------
@@ -843,6 +867,11 @@ def _session_corpus(proj: Path) -> Path:
     (c / "osprey_diary.md").write_text(
         "# Ospreyize diary\n\nospreyize: one ospreyize dive picks a fish.\n",
         encoding="utf-8")
+    # L283 (2) M13: a fourth doc, delivered twice in one context and never Read, so its
+    # second delivery is already held by the earlier delivery ALONE (no file-touch leg).
+    (c / "heron_wade.md").write_text(
+        "# Heronize wade\n\nheronize: every heronize stalk spears minnows.\n",
+        encoding="utf-8")
     return c
 
 
@@ -906,6 +935,10 @@ def sess():
         _input(root, S, "what about kestrelize")
         info["d2"] = Call(root, "scan_prompt", "what about kestrelize", S)
         assert _doc_rows(info["d2"], "kestrel_notes.md", "delivered"), "setup: no D2"
+        # t3b: scan delivers D4 (heron_wade.md); no Read of it ever happens (L283 (2) M13).
+        _input(root, S, "heronize stalk")
+        info["h1"] = Call(root, "scan_prompt", "heronize stalk", S)
+        assert _doc_rows(info["h1"], "heron_wade.md", "delivered"), "setup: no D4"
         # t4: the agent fetches the memory by name (a `used` event) and Reads D1's file.
         _input(root, S, "ok continue with the plan")
         n0 = h.line_count(root / "recall-events.jsonl")
@@ -920,6 +953,10 @@ def sess():
         _input(root, S, T5_PROMPT)
         info["d1_second"] = Call(root, "scan_prompt", T5_PROMPT, S)
         assert _doc_rows(info["d1_second"], "wombat_guide.md", "delivered"), "setup: no D1 again"
+        # t5b: D4 again, same context, its file never Read: already held by delivery alone.
+        _input(root, S, "heronize stalk again")
+        info["h2"] = Call(root, "scan_prompt", "heronize stalk again", S)
+        assert _doc_rows(info["h2"], "heron_wade.md", "delivered"), "setup: no D4 again"
         # t6: rate 1: D3 (osprey_diary.md) is withheld.
         _input(root, S, T6_PROMPT)
         with rate(root, "1"):
@@ -940,7 +977,7 @@ def sess():
         assert _doc_rows(info["d2_after"], "kestrel_notes.md", "delivered"), "setup: no D2 again"
         # L280 (1): each class case's item reaches S first where the case says it does, so its
         # class is not `already-held` by an earlier delivery the case did not plan.
-        order = ["d1_first", "d2", "d1_second", "d3", "d2_after"]
+        order = ["d1_first", "d2", "h1", "d1_second", "h2", "d3", "d2_after"]
         first_seen: dict = {}
         how: dict = {}
         for k in order:
@@ -956,6 +993,10 @@ def sess():
             f"setup (L280): kestrel_notes.md reached S before t3: {how.get('kestrel_notes.md')}")
         assert first_seen.get("osprey_diary.md") == "d3", (
             f"setup (L280): osprey_diary.md reached S before t6: {how.get('osprey_diary.md')}")
+        assert first_seen.get("heron_wade.md") == "h1", (
+            f"setup (L283): heron_wade.md reached S before t3b: {how.get('heron_wade.md')}")
+        ring = (root / "stm" / f"{S}.jsonl").read_text(encoding="utf-8", errors="replace")
+        assert "heron_wade.md" not in ring, "setup (L283): heron_wade.md was touched in S"
         # A SessionStart recall: its rows carry `session: null` (lead ruling T14).
         n0 = h.line_count(root / "recall-events.jsonl")
         r = h.run_hook(h.generated_cmd(root, "SessionStart", "memory recall --session-start"),
@@ -1030,7 +1071,8 @@ def test_report_prints_per_channel_kind_and_arm(sess):
 
 
 @pytest.mark.parametrize("case", ["caused", "informed", "ignored", "already-held",
-                                  "held-out-informed", "after-compaction"])
+                                  "already-held-by-delivery", "held-out-informed",
+                                  "after-compaction"])
 def test_report_classes(sess, case):
     """AC-9: in one session written by the real hooks: a delivered memory then `rmx memory get`
     of it -> `caused` (evidence: that `used` event); a delivered doc then a Read of its path
@@ -1061,6 +1103,11 @@ def test_report_classes(sess, case):
              "ignored", evidence=False)
     elif case == "already-held":
         _all(_rows_of(rep, sess["d1_second"], name_file="wombat_guide.md", arm="delivered"),
+             "already-held", evidence=False)
+    elif case == "already-held-by-delivery":
+        # L283 (2), M13's killing case: heron_wade.md is never Read, so only the earlier
+        # delivery in this context (t3b) can class its t5b delivery already held.
+        _all(_rows_of(rep, sess["h2"], name_file="heron_wade.md", arm="delivered"),
              "already-held", evidence=False)
     elif case == "after-compaction":
         _all(_rows_of(rep, sess["d2_after"], name_file="kestrel_notes.md", arm="delivered"),
