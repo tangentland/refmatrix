@@ -1,5 +1,71 @@
-# local-lane slot=rmxtest2 sha=cd3321881d83c61c53350938ff169e7df3a9e13e start=2026-11-26 12:49:39 load={ 19.45 15.93 18.48 }
-pyc-guard: recompiled 26 timestamp pyc(s) under /Users/rmxtest2/lane/runs/u1-mut-M13.NiKj/src/refmatrix as checked-hash (bug-037)
-......                                                                   [100%]
-6 passed in 17.88s
-exit 0
+# local-lane slot=rmxtest6 sha=4ba7480bdb750e58cfce37449ede9d0006740b4f start=2026-11-26 14:10:41 load={ 25.78 20.69 20.03 }
+pyc-guard: recompiled 26 timestamp pyc(s) under /Users/rmxtest6/lane/runs/u1-mut-M13.hhyD/src/refmatrix as checked-hash (bug-037)
+....F..                                                                  [100%]
+=================================== FAILURES ===================================
+________________ test_report_classes[already-held-by-delivery] _________________
+
+sess = {'N': 'uo-N-382b2a1981', 'S': 'uo-S-286f63dcc0', 'alpha': <test_use_observations.Call object at 0x11071c050>, 'd1_first': <test_use_observations.Call object at 0x1104274d0>, ...}
+case = 'already-held-by-delivery'
+
+    @pytest.mark.parametrize("case", ["caused", "informed", "ignored", "already-held",
+                                      "already-held-by-delivery", "held-out-informed",
+                                      "after-compaction"])
+    def test_report_classes(sess, case):
+        """AC-9: in one session written by the real hooks: a delivered memory then `rmx memory get`
+        of it -> `caused` (evidence: that `used` event); a delivered doc then a Read of its path
+        two turns later -> `informed`; a delivered doc never touched -> `ignored`; the second
+        delivery of a doc in one context -> `already-held`; a held-out doc Read later -> `informed`
+        in the held-out arm. Each positive carries an evidence reference. Kills M12, M13.
+        `after-compaction` (D8's context boundary, X11): the same doc delivered again after a
+        compaction marker is a new context, so it is `ignored`, not `already-held`."""
+        root = sess["root"]
+        rep = _report_json(root)
+        def _all(rows: list[dict], want: str, *, evidence: bool) -> None:
+            assert rows, f"AC-9 ({case}): the report has no row for the item"
+            assert {_class(r) for r in rows} == {want}, [(r.get("name"), _class(r)) for r in rows]
+            if evidence:
+                assert all(r.get("evidence") for r in rows), [r.get("evidence") for r in rows]
+    
+        if case == "caused":
+            rows = _rows_of(rep, sess["alpha"], name=ALPHA)
+            assert len(rows) == 1, rows
+            _all(rows, "caused", evidence=True)
+            assert sess["used"]["query_id"] in json.dumps(rows[0].get("evidence")), (
+                f"AC-9: caused without a reference to its `used` event: {rows[0].get('evidence')!r}")
+        elif case == "informed":
+            _all(_rows_of(rep, sess["d1_first"], name_file="wombat_guide.md", arm="delivered"),
+                 "informed", evidence=True)
+        elif case == "ignored":
+            _all(_rows_of(rep, sess["d2"], name_file="kestrel_notes.md", arm="delivered"),
+                 "ignored", evidence=False)
+        elif case == "already-held":
+            _all(_rows_of(rep, sess["d1_second"], name_file="wombat_guide.md", arm="delivered"),
+                 "already-held", evidence=False)
+        elif case == "already-held-by-delivery":
+            # L283 (2), M13's killing case: heron_wade.md is never Read, so only the earlier
+            # delivery in this context (t3b) can class its t5b delivery already held.
+>           _all(_rows_of(rep, sess["h2"], name_file="heron_wade.md", arm="delivered"),
+
+tests/test_use_observations.py:1110: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+rows = [{'arm': 'delivered', 'channel': 'scan_prompt', 'class': 'ignored', 'evidence': None, ...}, {'arm': 'delivered', 'channel': 'scan_prompt', 'class': 'ignored', 'evidence': None, ...}]
+want = 'already-held'
+
+    def _all(rows: list[dict], want: str, *, evidence: bool) -> None:
+        assert rows, f"AC-9 ({case}): the report has no row for the item"
+>       assert {_class(r) for r in rows} == {want}, [(r.get("name"), _class(r)) for r in rows]
+E       AssertionError: [('corpus/heron_wade.md', 'ignored'), ('heron_wade.md', 'ignored')]
+E       assert {'ignored'} == {'already-held'}
+E         
+E         Extra items in the left set:
+E         'ignored'
+E         Extra items in the right set:
+E         'already-held'
+E         Use -v to get more diff
+
+tests/test_use_observations.py:1088: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_use_observations.py::test_report_classes[already-held-by-delivery]
+1 failed, 6 passed in 21.37s
+exit 1

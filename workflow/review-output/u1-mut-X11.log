@@ -1,10 +1,10 @@
-# local-lane slot=rmxtest3 sha=f4a4062165f911dc822dbfcbd11b665d15a48e76 start=2026-11-26 12:41:43 load={ 7.81 16.62 21.12 }
-pyc-guard: recompiled 26 timestamp pyc(s) under /Users/rmxtest3/lane/runs/u1-mut-X11.SO0d/src/refmatrix as checked-hash (bug-037)
+# local-lane slot=rmxtest5 sha=589838509641fe142031ba788be2c386b3165fe4 start=2026-11-26 14:12:26 load={ 31.18 23.83 21.31 }
+pyc-guard: recompiled 26 timestamp pyc(s) under /Users/rmxtest5/lane/runs/u1-mut-X11.uRGK/src/refmatrix as checked-hash (bug-037)
 F                                                                        [100%]
 =================================== FAILURES ===================================
 ________ test_u1_agent_usage_prints_the_same_counts_with_held_out_rows _________
 
-R = PosixPath('/private/tmp/rmx-1aaevktz/r/1/.refmatrix')
+R = PosixPath('/private/tmp/rmx-cc980ilt/r/1/.refmatrix')
 
     def test_u1_agent_usage_prints_the_same_counts_with_held_out_rows(R):
         """Task U1 AC-8 (`workflow/plans/task-U1-use-observations.md`): `rmx telemetry
@@ -51,5 +51,5 @@ E       assert not ['recall-events.jsonl: folded=4 malformed=0 unparseable=0 exc
 tests/test_task21_1_agent_usage_report.py:801: AssertionError
 =========================== short test summary info ============================
 FAILED tests/test_task21_1_agent_usage_report.py::test_u1_agent_usage_prints_the_same_counts_with_held_out_rows
-1 failed in 0.17s
+1 failed in 0.18s
 exit 1

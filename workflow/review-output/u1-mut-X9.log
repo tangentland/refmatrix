@@ -1,5 +1,5 @@
-# local-lane slot=rmxtest3 sha=07e9a10dc8cfc383f659280261dbcde651b4d603 start=2026-11-26 12:41:40 load={ 7.81 16.62 21.12 }
-pyc-guard: recompiled 26 timestamp pyc(s) under /Users/rmxtest3/lane/runs/u1-mut-X9.OkbT/src/refmatrix as checked-hash (bug-037)
+# local-lane slot=rmxtest5 sha=d1850a95da3d8905b628df6aa9d8df892b3ecb0a start=2026-11-26 14:12:23 load={ 31.18 23.83 21.31 }
+pyc-guard: recompiled 26 timestamp pyc(s) under /Users/rmxtest5/lane/runs/u1-mut-X9.Tz9t/src/refmatrix as checked-hash (bug-037)
 FF                                                                       [100%]
 =================================== FAILURES ===================================
 _________________ test_capture_records_spawns_textless[Agent] __________________
@@ -46,11 +46,11 @@ tool = 'Agent'
             if p.is_file():
 >               assert secret not in p.read_text(encoding="utf-8", errors="replace"), (
                     f"D2c: the {tool} text was written into {p.name}")
-E               AssertionError: D2c: the Agent text was written into u1-7c-Agent-0f478997.jsonl
-E               assert 'SECRET-Agent-TEXT-f1a34754' not in '{"ts": "202...pose\\"}"}\n'
+E               AssertionError: D2c: the Agent text was written into u1-7c-Agent-3d6a5a03.jsonl
+E               assert 'SECRET-Agent-TEXT-92bf79ff' not in '{"ts": "202...pose\\"}"}\n'
 E                 
-E                 'SECRET-Agent-TEXT-f1a34754' is contained here:
-E                   ompt\": \"SECRET-Agent-TEXT-f1a34754\", \"subagent_type\": \"general-purpose\"}"}
+E                 'SECRET-Agent-TEXT-92bf79ff' is contained here:
+E                   ompt\": \"SECRET-Agent-TEXT-92bf79ff\", \"subagent_type\": \"general-purpose\"}"}
 E                 ?           ++++++++++++++++++++++++++
 
 tests/test_stm.py:364: AssertionError
@@ -98,15 +98,15 @@ tool = 'SendMessage'
             if p.is_file():
 >               assert secret not in p.read_text(encoding="utf-8", errors="replace"), (
                     f"D2c: the {tool} text was written into {p.name}")
-E               AssertionError: D2c: the SendMessage text was written into u1-7c-SendMessage-3a66a85b.jsonl
-E               assert 'SECRET-Send...EXT-8aaaac87' not in '{"ts": "202...atus\\"}"}\n'
+E               AssertionError: D2c: the SendMessage text was written into u1-7c-SendMessage-3d3c11df.jsonl
+E               assert 'SECRET-Send...EXT-7dc75dd6' not in '{"ts": "202...atus\\"}"}\n'
 E                 
-E                 'SECRET-SendMessage-TEXT-8aaaac87' is contained here:
-E                   sage\": \"SECRET-SendMessage-TEXT-8aaaac87\", \"summary\": \"status\"}"}
+E                 'SECRET-SendMessage-TEXT-7dc75dd6' is contained here:
+E                   sage\": \"SECRET-SendMessage-TEXT-7dc75dd6\", \"summary\": \"status\"}"}
 
 tests/test_stm.py:364: AssertionError
 =========================== short test summary info ============================
 FAILED tests/test_stm.py::test_capture_records_spawns_textless[Agent] - Asser...
 FAILED tests/test_stm.py::test_capture_records_spawns_textless[SendMessage]
-2 failed in 0.79s
+2 failed in 0.89s
 exit 1

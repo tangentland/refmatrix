@@ -1,10 +1,10 @@
-# local-lane slot=rmxtest5 sha=f9c06f81efd862e23fbbfbd0a014c6d9b8270fd2 start=2026-11-26 12:45:07 load={ 9.99 13.58 18.85 }
-pyc-guard: recompiled 26 timestamp pyc(s) under /Users/rmxtest5/lane/runs/u1-mut-M2.m63I/src/refmatrix as checked-hash (bug-037)
+# local-lane slot=rmxtest6 sha=cd5191d813704cc8d129b205a8fcc5b82427c5af start=2026-11-26 14:06:19 load={ 23.68 22.25 20.45 }
+pyc-guard: recompiled 26 timestamp pyc(s) under /Users/rmxtest6/lane/runs/u1-mut-M2.mJGy/src/refmatrix as checked-hash (bug-037)
 .F                                                                       [100%]
 =================================== FAILURES ===================================
 ___________________ test_holdout_eligibility[prompt_recall] ____________________
 
-uo = {'cue_ids': {11, 12, 13, 16, 17, 18, ...}, 'daemon': <tests.task21_1_support.SandboxDaemon object at 0x11191af90>, 'root': PosixPath('/private/tmp/rmx-c5a8vq1e/r/1/.refmatrix')}
+uo = {'cue_ids': {13, 14, 15, 18, 19, 20, ...}, 'daemon': <tests.task21_1_support.SandboxDaemon object at 0x114e24050>, 'root': PosixPath('/private/tmp/rmx-m3rhywmu/r/1/.refmatrix')}
 channel = 'prompt_recall'
 
     @pytest.mark.parametrize("channel", CHANNELS)
@@ -49,8 +49,8 @@ channel = 'prompt_recall'
 E               AssertionError: AC-2: ineligible ('feedback_wombat_tip_01', 'memory') was withheld at rate 1 (M2/M3)
 E               assert ('feedback_wombat_tip_01', 'memory') in set()
 
-tests/test_use_observations.py:411: AssertionError
+tests/test_use_observations.py:430: AssertionError
 =========================== short test summary info ============================
 FAILED tests/test_use_observations.py::test_holdout_eligibility[prompt_recall]
-1 failed, 1 passed in 13.46s
+1 failed, 1 passed in 13.73s
 exit 1

@@ -1,10 +1,10 @@
-# local-lane slot=rmxtest3 sha=f3bb5520de3ee6953cc1ef743afc29ab9cf1d889 start=2026-11-26 12:42:37 load={ 9.24 15.59 20.45 }
-pyc-guard: recompiled 26 timestamp pyc(s) under /Users/rmxtest3/lane/runs/u1-mut-M3.rZhn/src/refmatrix as checked-hash (bug-037)
+# local-lane slot=rmxtest5 sha=4ef960e2258be24e9c5fb6880e2780c695a3d3de start=2026-11-26 14:03:35 load={ 16.51 18.56 18.83 }
+pyc-guard: recompiled 26 timestamp pyc(s) under /Users/rmxtest5/lane/runs/u1-mut-M3.OSIV/src/refmatrix as checked-hash (bug-037)
 F.                                                                       [100%]
 =================================== FAILURES ===================================
 ____________________ test_holdout_eligibility[scan_prompt] _____________________
 
-uo = {'cue_ids': {11, 12, 13, 16, 17, 18, ...}, 'daemon': <tests.task21_1_support.SandboxDaemon object at 0x112016f90>, 'root': PosixPath('/private/tmp/rmx-0tgc1rnn/r/1/.refmatrix')}
+uo = {'cue_ids': {13, 14, 15, 18, 19, 20, ...}, 'daemon': <tests.task21_1_support.SandboxDaemon object at 0x11ceb4050>, 'root': PosixPath('/private/tmp/rmx-iy9j8tb8/r/1/.refmatrix')}
 channel = 'scan_prompt'
 
     @pytest.mark.parametrize("channel", CHANNELS)
@@ -49,8 +49,8 @@ channel = 'scan_prompt'
 E               AssertionError: AC-2: ineligible ('wombat_guide.md#_h1', 'concept') was withheld at rate 1 (M2/M3)
 E               assert ('wombat_guide.md#_h1', 'concept') in set()
 
-tests/test_use_observations.py:411: AssertionError
+tests/test_use_observations.py:430: AssertionError
 =========================== short test summary info ============================
 FAILED tests/test_use_observations.py::test_holdout_eligibility[scan_prompt]
-1 failed, 1 passed in 13.63s
+1 failed, 1 passed in 19.29s
 exit 1

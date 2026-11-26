@@ -1,10 +1,10 @@
-# local-lane slot=rmxtest3 sha=9b29e6dc9035f70086bd93ad0e5ff68692bc8f6c start=2026-11-26 12:38:41 load={ 20.58 24.06 24.27 }
-pyc-guard: recompiled 26 timestamp pyc(s) under /Users/rmxtest3/lane/runs/u1-mut-M11.qjET/src/refmatrix as checked-hash (bug-037)
+# local-lane slot=rmxtest5 sha=69ec749f7ab57aead66538110a04b195b73e9e67 start=2026-11-26 14:10:29 load={ 25.42 20.34 19.90 }
+pyc-guard: recompiled 26 timestamp pyc(s) under /Users/rmxtest5/lane/runs/u1-mut-M11.i7An/src/refmatrix as checked-hash (bug-037)
 F                                                                        [100%]
 =================================== FAILURES ===================================
 _________________ test_u1_held_out_rows_keep_the_event_schema __________________
 
-store = PosixPath('/private/tmp/rmx-jzf3oinf/r/1/.refmatrix')
+store = PosixPath('/private/tmp/rmx-x5vl2y3z/r/1/.refmatrix')
 
     def test_u1_held_out_rows_keep_the_event_schema(store):
         """Task U1 AC-8 (`workflow/plans/task-U1-use-observations.md`): `held_out` is an event stage
@@ -39,5 +39,5 @@ E           assert 2 == 1
 tests/test_task21_1_emitters.py:1081: AssertionError
 =========================== short test summary info ============================
 FAILED tests/test_task21_1_emitters.py::test_u1_held_out_rows_keep_the_event_schema
-1 failed in 6.98s
+1 failed in 7.79s
 exit 1

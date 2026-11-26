@@ -1,10 +1,10 @@
-# local-lane slot=rmxtest3 sha=322dcb557430e313f2413302ae6d3de04d42dc91 start=2026-11-26 12:37:14 load={ 19.99 25.25 24.68 }
-pyc-guard: recompiled 26 timestamp pyc(s) under /Users/rmxtest3/lane/runs/u1-mut-M5.H5bk/src/refmatrix as checked-hash (bug-037)
+# local-lane slot=rmxtest6 sha=8e8c18f870b7e6ac4c96f20c9425ac10fb7d9b38 start=2026-11-26 14:09:52 load={ 14.44 17.90 19.05 }
+pyc-guard: recompiled 26 timestamp pyc(s) under /Users/rmxtest6/lane/runs/u1-mut-M5.M2XW/src/refmatrix as checked-hash (bug-037)
 F                                                                        [100%]
 =================================== FAILURES ===================================
 ___________________ test_holdout_is_sticky_and_proportional ____________________
 
-uo = {'cue_ids': {11, 12, 13, 16, 17, 18, ...}, 'daemon': <tests.task21_1_support.SandboxDaemon object at 0x10bb0cc20>, 'root': PosixPath('/private/tmp/rmx-cuehrsy1/r/1/.refmatrix')}
+uo = {'cue_ids': {13, 14, 15, 18, 19, 20, ...}, 'daemon': <tests.task21_1_support.SandboxDaemon object at 0x108000c20>, 'root': PosixPath('/private/tmp/rmx-ratnkr5v/r/1/.refmatrix')}
 
     def test_holdout_is_sticky_and_proportional(uo):
         """AC-3 through the hook: at rate 0.5 two calls of ONE session withhold the same items and
@@ -23,15 +23,18 @@ uo = {'cue_ids': {11, 12, 13, 16, 17, 18, ...}, 'daemon': <tests.task21_1_suppor
         elig1 = {k for k in a1.keys("retrieved") if eligible(*k)}
         assert h1 < elig1, f"AC-3: rate 0.5 withheld every eligible item: {sorted(h1)}"
 >       assert h1 == h2, f"AC-3: one session withheld different sets: {sorted(h1 ^ h2)}"
-E       AssertionError: AC-3: one session withheld different sets: [('project_wombat_note_01', 'memory')]
+E       AssertionError: AC-3: one session withheld different sets: [('project_wombat_note_01', 'memory'), ('project_wombat_note_03', 'memory'), ('project_wombat_note_05', 'memory')]
 E       assert {('project_wo...7', 'memory')} == {('project_wo...7', 'memory')}
 E         
-E         Extra items in the right set:
+E         Extra items in the left set:
 E         ('project_wombat_note_01', 'memory')
+E         ('project_wombat_note_03', 'memory')
+E         Extra items in the right set:
+E         ('project_wombat_note_05', 'memory')
 E         Use -v to get more diff
 
-tests/test_use_observations.py:451: AssertionError
+tests/test_use_observations.py:470: AssertionError
 =========================== short test summary info ============================
 FAILED tests/test_use_observations.py::test_holdout_is_sticky_and_proportional
-1 failed in 13.17s
+1 failed in 13.53s
 exit 1

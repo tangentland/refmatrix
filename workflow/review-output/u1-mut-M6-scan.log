@@ -1,10 +1,10 @@
-# local-lane slot=rmxtest3 sha=779ef98c8b4e949acf51a204305d80a5e7e8b38f start=2026-11-26 12:42:01 load={ 9.25 16.39 20.93 }
-pyc-guard: recompiled 26 timestamp pyc(s) under /Users/rmxtest3/lane/runs/u1-mut-M6-scan.DvS6/src/refmatrix as checked-hash (bug-037)
+# local-lane slot=rmxtest5 sha=369ee0b30aed008443b1ed4ad59dfee5feaf9e53 start=2026-11-26 14:12:44 load={ 28.53 23.72 21.33 }
+pyc-guard: recompiled 26 timestamp pyc(s) under /Users/rmxtest5/lane/runs/u1-mut-M6-scan.7ybs/src/refmatrix as checked-hash (bug-037)
 F.                                                                       [100%]
 =================================== FAILURES ===================================
 ________________________ test_no_backfill[scan_prompt] _________________________
 
-uo = {'cue_ids': {11, 12, 13, 16, 17, 18, ...}, 'daemon': <tests.task21_1_support.SandboxDaemon object at 0x107e32f90>, 'root': PosixPath('/private/tmp/rmx-0gppu4v5/r/1/.refmatrix')}
+uo = {'cue_ids': {13, 14, 15, 18, 19, 20, ...}, 'daemon': <tests.task21_1_support.SandboxDaemon object at 0x10c260050>, 'root': PosixPath('/private/tmp/rmx-yp_08wat/r/1/.refmatrix')}
 channel = 'scan_prompt'
 
     @pytest.mark.parametrize("channel", CHANNELS)
@@ -30,11 +30,11 @@ E       assert {('how', 'con...', 'concept')} <= {('corpus/wom...', 'concept')}
 E         
 E         Extra items in the left set:
 E         ('how', 'concept')
-E         ('turns', 'concept')
 E         ('step', 'concept')
+E         ('turns', 'concept')
 
-tests/test_use_observations.py:483: AssertionError
+tests/test_use_observations.py:502: AssertionError
 =========================== short test summary info ============================
 FAILED tests/test_use_observations.py::test_no_backfill[scan_prompt] - Assert...
-1 failed, 1 passed in 12.88s
+1 failed, 1 passed in 13.81s
 exit 1

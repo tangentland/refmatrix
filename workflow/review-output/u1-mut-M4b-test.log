@@ -1,10 +1,10 @@
-# local-lane slot=rmxtest3 sha=43cda0c126f72fae2fb202569d8168fb49d261a5 start=2026-11-26 12:36:50 load={ 21.87 25.96 24.92 }
-pyc-guard: recompiled 26 timestamp pyc(s) under /Users/rmxtest3/lane/runs/u1-mut-M4b-test.93lm/src/refmatrix as checked-hash (bug-037)
+# local-lane slot=rmxtest5 sha=811a605f60147b04b1001421b51f40ef870c9a7a start=2026-11-26 14:09:30 load={ 7.84 17.04 18.79 }
+pyc-guard: recompiled 26 timestamp pyc(s) under /Users/rmxtest5/lane/runs/u1-mut-M4b-test.t7hu/src/refmatrix as checked-hash (bug-037)
 FF                                                                       [100%]
 =================================== FAILURES ===================================
 __________________ test_mode_is_textless_counts[scan_prompt] ___________________
 
-uo = {'cue_ids': {11, 12, 13, 16, 17, 18, ...}, 'daemon': <tests.task21_1_support.SandboxDaemon object at 0x108506f90>, 'root': PosixPath('/private/tmp/rmx-y85d32we/r/1/.refmatrix')}
+uo = {'cue_ids': {13, 14, 15, 18, 19, 20, ...}, 'daemon': <tests.task21_1_support.SandboxDaemon object at 0x107904050>, 'root': PosixPath('/private/tmp/rmx-dru0omgh/r/1/.refmatrix')}
 channel = 'scan_prompt'
 
     @pytest.mark.parametrize("channel", CHANNELS)
@@ -36,14 +36,14 @@ E           assert ({'agent': 1, ...ther': 0, ...} == {'agent': 1, ...ther': 0, 
 E             
 E             Omitting 5 identical items, use -vv to show
 E             Differing items:
-E             {'test': 0} != {'test': 2}
 E             {'bash': 2} != {'bash': 0}
+E             {'test': 0} != {'test': 2}
 E             Use -v to get more diff)
 
-tests/test_use_observations.py:716: AssertionError
+tests/test_use_observations.py:763: AssertionError
 _________________ test_mode_is_textless_counts[prompt_recall] __________________
 
-uo = {'cue_ids': {11, 12, 13, 16, 17, 18, ...}, 'daemon': <tests.task21_1_support.SandboxDaemon object at 0x108506f90>, 'root': PosixPath('/private/tmp/rmx-y85d32we/r/1/.refmatrix')}
+uo = {'cue_ids': {13, 14, 15, 18, 19, 20, ...}, 'daemon': <tests.task21_1_support.SandboxDaemon object at 0x107904050>, 'root': PosixPath('/private/tmp/rmx-dru0omgh/r/1/.refmatrix')}
 channel = 'prompt_recall'
 
     @pytest.mark.parametrize("channel", CHANNELS)
@@ -75,13 +75,13 @@ E           assert ({'agent': 1, ...ther': 0, ...} == {'agent': 1, ...ther': 0, 
 E             
 E             Omitting 5 identical items, use -vv to show
 E             Differing items:
-E             {'test': 0} != {'test': 2}
 E             {'bash': 2} != {'bash': 0}
+E             {'test': 0} != {'test': 2}
 E             Use -v to get more diff)
 
-tests/test_use_observations.py:716: AssertionError
+tests/test_use_observations.py:763: AssertionError
 =========================== short test summary info ============================
 FAILED tests/test_use_observations.py::test_mode_is_textless_counts[scan_prompt]
 FAILED tests/test_use_observations.py::test_mode_is_textless_counts[prompt_recall]
-2 failed in 20.72s
+2 failed in 20.32s
 exit 1

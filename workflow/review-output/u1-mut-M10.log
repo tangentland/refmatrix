@@ -1,33 +1,36 @@
-# local-lane slot=rmxtest3 sha=da024231f49a2315346bcb90aa96873e0c94dfd9 start=2026-11-26 12:38:25 load={ 20.46 24.21 24.33 }
-pyc-guard: recompiled 26 timestamp pyc(s) under /Users/rmxtest3/lane/runs/u1-mut-M10.tZu0/src/refmatrix as checked-hash (bug-037)
-FF                                                                       [100%]
+# local-lane slot=rmxtest6 sha=a99b048ca00249a19575031d724e83f38bda6870 start=2026-11-26 14:10:26 load={ 24.33 20.04 19.79 }
+pyc-guard: recompiled 26 timestamp pyc(s) under /Users/rmxtest6/lane/runs/u1-mut-M10.TNjj/src/refmatrix as checked-hash (bug-037)
+F.                                                                       [100%]
 =================================== FAILURES ===================================
 ________________ test_cue_is_bounded_and_textless[scan_prompt] _________________
 
-uo = {'cue_ids': {11, 12, 13, 16, 17, 18, ...}, 'daemon': <tests.task21_1_support.SandboxDaemon object at 0x109a02f90>, 'root': PosixPath('/private/tmp/rmx-o4f331b6/r/1/.refmatrix')}
+uo = {'cue_ids': {13, 14, 15, 18, 19, 20, ...}, 'daemon': <tests.task21_1_support.SandboxDaemon object at 0x103b28050>, 'root': PosixPath('/private/tmp/rmx-5d0l0qb2/r/1/.refmatrix')}
 channel = 'scan_prompt'
 
     @pytest.mark.parametrize("channel", CHANNELS)
     def test_cue_is_bounded_and_textless(uo, channel):
-        """AC-7: a prompt of 40 gate terms, 5 unknown to the store. Every delivered / held-out row
+        """AC-7: a prompt of 40 gate terms, 5 unknown to the store (scan_prompt: plain words the
+        content leg renders, lead ruling T3 (a); prompt_recall: identifiers). Every delivered /
+        held-out row
         has `cue` of at most 16 ids, each a concept id of a KNOWN term, and `cue_n` 40; no term of
         the prompt appears in the call's rows outside an item's own identity (`name`: a concept the
         prompt named IS that item), and no unknown term appears anywhere in the event file. Kills M9,
         M10. (Run at rate 1 so held-out rows are covered too.)"""
         root = uo["root"]
+        prompt, known_terms, unknown_terms = CUE_CASE[channel]
         with rate(root, "1"):
-            c = Call(root, channel, CUE_PROMPT, _sid("cue"))
+            c = Call(root, channel, prompt, _sid("cue"))
         rows = c.stage("delivered") + c.stage("held_out")
         assert rows, f"fixture: the 40-term prompt delivered nothing on {channel}: {c.stderr[-600:]}"
         known = uo["cue_ids"]
         for e in rows:
 >           _check_new_fields(e, root)
 
-tests/test_use_observations.py:634: 
+tests/test_use_observations.py:680: 
 _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
 
-e = {'arm': 'delivered', 'block_id': 'scan-prompt', 'block_sha': '57ddae857dbdb082b656512eec61ceafb0fe5f7b65ad3217774022c91f21e7fb', 'body_bytes': None, ...}
-root = PosixPath('/private/tmp/rmx-o4f331b6/r/1/.refmatrix')
+e = {'arm': 'delivered', 'block_id': 'scan-prompt', 'block_sha': '0b7410862fae1670cc7d77a619a4bb38e1548a64dbfaa644efa21ef42e78391e', 'body_bytes': None, ...}
+root = PosixPath('/private/tmp/rmx-5d0l0qb2/r/1/.refmatrix')
 
     def _check_new_fields(e: dict, root: Path) -> None:
         """D2 on one delivered / held-out row: `cue` a list of at most 16 int ids, `cue_n` an int,
@@ -37,49 +40,12 @@ root = PosixPath('/private/tmp/rmx-o4f331b6/r/1/.refmatrix')
         assert isinstance(e["cue"], list) and len(e["cue"]) <= 16, e["cue"]
         assert all(isinstance(x, int) and not isinstance(x, bool) for x in e["cue"]), e["cue"]
 >       assert isinstance(e["cue_n"], int) and e["cue_n"] >= len(e["cue"]), (e["cue"], e["cue_n"])
-E       AssertionError: ([11], 'zqk_amber_00 zqk_basil_01 zqk_cedar_02 zqk_delta_03 zqk_ember_04 zqk_fjord_05 zqk_garnet_06 zqk_hazel_07 zqk_i...a_25 zqk_acorn_26 zqk_birch_27 zqk_clover_28 zqk_dune_29 zqk_elm_30 zqk_fern_31 zqk_grove_32 zqk_heath_33 zqk_iris_34')
+E       AssertionError: ([125, 126, 127, 128, 129, 130, ...], 'quorvant belmixor trunwhal plosvik gorniquet wexalump brintoss mulvarq snorvelt...osk sporlix torvemp ulgrath vintrosk wombrel xylothar yovrank zulpher blorvic crumwex dristol frozmik grevulk hulnorp')
 E       assert (False)
-E        +  where False = isinstance('zqk_amber_00 zqk_basil_01 zqk_cedar_02 zqk_delta_03 zqk_ember_04 zqk_fjord_05 zqk_garnet_06 zqk_hazel_07 zqk_indigo_0...ia_25 zqk_acorn_26 zqk_birch_27 zqk_clover_28 zqk_dune_29 zqk_elm_30 zqk_fern_31 zqk_grove_32 zqk_heath_33 zqk_iris_34', int)
+E        +  where False = isinstance('quorvant belmixor trunwhal plosvik gorniquet wexalump brintoss mulvarq snorvelt kilpathy drovenx yarbolt fenwosk glum...bosk sporlix torvemp ulgrath vintrosk wombrel xylothar yovrank zulpher blorvic crumwex dristol frozmik grevulk hulnorp', int)
 
-tests/test_use_observations.py:335: AssertionError
-_______________ test_cue_is_bounded_and_textless[prompt_recall] ________________
-
-uo = {'cue_ids': {11, 12, 13, 16, 17, 18, ...}, 'daemon': <tests.task21_1_support.SandboxDaemon object at 0x109a02f90>, 'root': PosixPath('/private/tmp/rmx-o4f331b6/r/1/.refmatrix')}
-channel = 'prompt_recall'
-
-    @pytest.mark.parametrize("channel", CHANNELS)
-    def test_cue_is_bounded_and_textless(uo, channel):
-        """AC-7: a prompt of 40 gate terms, 5 unknown to the store. Every delivered / held-out row
-        has `cue` of at most 16 ids, each a concept id of a KNOWN term, and `cue_n` 40; no term of
-        the prompt appears in the call's rows outside an item's own identity (`name`: a concept the
-        prompt named IS that item), and no unknown term appears anywhere in the event file. Kills M9,
-        M10. (Run at rate 1 so held-out rows are covered too.)"""
-        root = uo["root"]
-        with rate(root, "1"):
-            c = Call(root, channel, CUE_PROMPT, _sid("cue"))
-        rows = c.stage("delivered") + c.stage("held_out")
-        assert rows, f"fixture: the 40-term prompt delivered nothing on {channel}: {c.stderr[-600:]}"
-        known = uo["cue_ids"]
-        for e in rows:
-            _check_new_fields(e, root)
-            assert e["cue_n"] == 40, f"AC-7: cue_n is {e['cue_n']} for {e['name']!r}, not 40"
-            assert set(e["cue"]) <= known, (
-                f"AC-7: cue ids {sorted(set(e['cue']) - known)} are not concepts of known terms")
-        assert any(len(e["cue"]) == 16 for e in rows), (
-            "AC-7: no row reached the 16-id cap with 35 known terms (cue not filled, or not capped)")
-        for e in c.rows:
-            bare = {k: v for k, v in e.items() if k not in ("name", "superseded", "superseded_by")}
-            blob = json.dumps(bare)
-            leaked = [t for t in KNOWN_TERMS + UNKNOWN_TERMS if t in blob]
-            assert not leaked, f"AC-7: prompt terms written as text in a {e['stage']} row: {leaked}"
-        text = (root / "recall-events.jsonl").read_text(encoding="utf-8", errors="replace")
->       assert not [t for t in UNKNOWN_TERMS if t in text], "AC-7: an unknown term is in the file"
-E       AssertionError: AC-7: an unknown term is in the file
-E       assert not ['zqx_ghost_0', 'zqx_ghost_1', 'zqx_ghost_2', 'zqx_ghost_3', 'zqx_ghost_4']
-
-tests/test_use_observations.py:646: AssertionError
+tests/test_use_observations.py:354: AssertionError
 =========================== short test summary info ============================
 FAILED tests/test_use_observations.py::test_cue_is_bounded_and_textless[scan_prompt]
-FAILED tests/test_use_observations.py::test_cue_is_bounded_and_textless[prompt_recall]
-2 failed in 14.00s
+1 failed, 1 passed in 13.29s
 exit 1

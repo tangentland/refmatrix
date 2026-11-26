@@ -1,10 +1,10 @@
-# local-lane slot=rmxtest3 sha=16dfc4cecf3f4e5cc806e20b7b151f115a6b227c start=2026-11-26 12:39:32 load={ 13.92 21.70 23.39 }
-pyc-guard: recompiled 26 timestamp pyc(s) under /Users/rmxtest3/lane/runs/u1-mut-M14.cLwd/src/refmatrix as checked-hash (bug-037)
+# local-lane slot=rmxtest5 sha=08a0524ef6bd6cf80f06d2d5c0ac787d4ea5343d start=2026-11-26 14:11:03 load={ 23.84 20.62 20.02 }
+pyc-guard: recompiled 26 timestamp pyc(s) under /Users/rmxtest5/lane/runs/u1-mut-M14.WMzy/src/refmatrix as checked-hash (bug-037)
 F....                                                                    [100%]
 =================================== FAILURES ===================================
 ________________________ test_report_edges[unparseable] ________________________
 
-sess = {'N': 'uo-N-c166203413', 'S': 'uo-S-84a306e5c2', 'alpha': <test_use_observations.Call object at 0x114a16f90>, 'd1_first': <test_use_observations.Call object at 0x1148574d0>, ...}
+sess = {'N': 'uo-N-cffcb564f1', 'S': 'uo-S-fc484953c7', 'alpha': <test_use_observations.Call object at 0x106708050>, 'd1_first': <test_use_observations.Call object at 0x10665f4d0>, ...}
 case = 'unparseable'
 
     @pytest.mark.parametrize("case", ["unparseable", "no-ring", "term-concept", "no-session",
@@ -38,11 +38,11 @@ case = 'unparseable'
 >           assert rep.get("unparseable") == 1, f"AC-10: unparseable={rep.get('unparseable')!r}"
 E           AssertionError: AC-10: unparseable=0
 E           assert 0 == 1
-E            +  where 0 = <built-in method get of dict object at 0x117299880>('unparseable')
-E            +    where <built-in method get of dict object at 0x117299880> = {'differences': [{'channel': 'scan_prompt', 'difference': -0.6666666666666667, 'interval_95': [-0.9746509535834742, -0....}, {'already-held': 0, 'arm': 'fixed', 'caused': 0, 'channel': 'session_start', ...}], 'growth_7d_bytes': 154702, ...}.get
+E            +  where 0 = <built-in method get of dict object at 0x1069b81c0>('unparseable')
+E            +    where <built-in method get of dict object at 0x1069b81c0> = {'differences': [{'channel': 'scan_prompt', 'difference': -0.75, 'interval_95': [-1.0500624934909393, -0.4499375065090....}, {'already-held': 0, 'arm': 'fixed', 'caused': 0, 'channel': 'session_start', ...}], 'growth_7d_bytes': 106677, ...}.get
 
-tests/test_use_observations.py:1064: AssertionError
+tests/test_use_observations.py:1164: AssertionError
 =========================== short test summary info ============================
 FAILED tests/test_use_observations.py::test_report_edges[unparseable] - Asser...
-1 failed, 4 passed in 20.09s
+1 failed, 4 passed in 21.22s
 exit 1

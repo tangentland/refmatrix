@@ -1,10 +1,10 @@
-# local-lane slot=rmxtest4 sha=ccb4ce3d43c26569c4f9c03a5823bddb4cbc4920 start=2026-11-26 12:45:38 load={ 17.23 14.95 19.17 }
-pyc-guard: recompiled 26 timestamp pyc(s) under /Users/rmxtest4/lane/runs/u1-mut-M4.R2CD/src/refmatrix as checked-hash (bug-037)
+# local-lane slot=rmxtest6 sha=47274b99d9d39924e26f855845dcf1d88172c4be start=2026-11-26 14:06:50 load={ 25.41 22.91 20.76 }
+pyc-guard: recompiled 26 timestamp pyc(s) under /Users/rmxtest6/lane/runs/u1-mut-M4.cZkK/src/refmatrix as checked-hash (bug-037)
 FF                                                                       [100%]
 =================================== FAILURES ===================================
 ____________________ test_holdout_eligibility[scan_prompt] _____________________
 
-uo = {'cue_ids': {11, 12, 13, 16, 17, 18, ...}, 'daemon': <tests.task21_1_support.SandboxDaemon object at 0x10c900c20>, 'root': PosixPath('/private/tmp/rmx-povx70kz/r/1/.refmatrix')}
+uo = {'cue_ids': {13, 14, 15, 18, 19, 20, ...}, 'daemon': <tests.task21_1_support.SandboxDaemon object at 0x106714050>, 'root': PosixPath('/private/tmp/rmx-evheww37/r/1/.refmatrix')}
 channel = 'scan_prompt'
 
     @pytest.mark.parametrize("channel", CHANNELS)
@@ -42,10 +42,10 @@ E               AssertionError: AC-2: eligible ('corpus/wombat_guide.md', 'doc')
 E               assert 0 == 1
 E                +  where 0 = len([])
 
-tests/test_use_observations.py:403: AssertionError
+tests/test_use_observations.py:422: AssertionError
 ___________________ test_holdout_eligibility[prompt_recall] ____________________
 
-uo = {'cue_ids': {11, 12, 13, 16, 17, 18, ...}, 'daemon': <tests.task21_1_support.SandboxDaemon object at 0x10c900c20>, 'root': PosixPath('/private/tmp/rmx-povx70kz/r/1/.refmatrix')}
+uo = {'cue_ids': {13, 14, 15, 18, 19, 20, ...}, 'daemon': <tests.task21_1_support.SandboxDaemon object at 0x106714050>, 'root': PosixPath('/private/tmp/rmx-evheww37/r/1/.refmatrix')}
 channel = 'prompt_recall'
 
     @pytest.mark.parametrize("channel", CHANNELS)
@@ -83,9 +83,9 @@ E               AssertionError: AC-2: eligible ('project_wombat_note_01', 'memor
 E               assert 0 == 1
 E                +  where 0 = len([])
 
-tests/test_use_observations.py:403: AssertionError
+tests/test_use_observations.py:422: AssertionError
 =========================== short test summary info ============================
 FAILED tests/test_use_observations.py::test_holdout_eligibility[scan_prompt]
 FAILED tests/test_use_observations.py::test_holdout_eligibility[prompt_recall]
-2 failed in 13.59s
+2 failed in 14.58s
 exit 1

@@ -1,10 +1,10 @@
-# local-lane slot=rmxtest3 sha=6023419051d86228a616f8129dacc08161df82e4 start=2026-11-26 12:41:46 load={ 8.38 16.60 21.08 }
-pyc-guard: recompiled 26 timestamp pyc(s) under /Users/rmxtest3/lane/runs/u1-mut-M6-recall.eDaf/src/refmatrix as checked-hash (bug-037)
+# local-lane slot=rmxtest5 sha=9423687859dd58cdd2cda4e10c923406b21c4c8f start=2026-11-26 14:12:28 load={ 29.88 23.68 21.27 }
+pyc-guard: recompiled 26 timestamp pyc(s) under /Users/rmxtest5/lane/runs/u1-mut-M6-recall.vfIb/src/refmatrix as checked-hash (bug-037)
 .F                                                                       [100%]
 =================================== FAILURES ===================================
 _______________________ test_no_backfill[prompt_recall] ________________________
 
-uo = {'cue_ids': {11, 12, 13, 16, 17, 18, ...}, 'daemon': <tests.task21_1_support.SandboxDaemon object at 0x10b706f90>, 'root': PosixPath('/private/tmp/rmx-cwwq0b3u/r/1/.refmatrix')}
+uo = {'cue_ids': {13, 14, 15, 18, 19, 20, ...}, 'daemon': <tests.task21_1_support.SandboxDaemon object at 0x10c400050>, 'root': PosixPath('/private/tmp/rmx-5mnw7m9x/r/1/.refmatrix')}
 channel = 'prompt_recall'
 
     @pytest.mark.parametrize("channel", CHANNELS)
@@ -29,15 +29,15 @@ E       AssertionError: AC-4: items the base call did not deliver entered the pa
 E       assert {('feedback_w...memory'), ...} <= {('feedback_w...memory'), ...}
 E         
 E         Extra items in the left set:
-E         ('feedback_wombat_tip_04', 'memory')
-E         ('feedback_wombat_tip_00', 'memory')
-E         ('feedback_wombat_rule', 'memory')
-E         ('project_wombat_plan', 'memory')
 E         ('project_wombat_note_04', 'memory')
 E         ('project_wombat_note_00', 'memory')
+E         ('feedback_wombat_tip_04', 'memory')
+E         ('project_wombat_plan', 'memory')
+E         ('feedback_wombat_tip_00', 'memory')
+E         ('feedback_wombat_rule', 'memory')
 
-tests/test_use_observations.py:483: AssertionError
+tests/test_use_observations.py:502: AssertionError
 =========================== short test summary info ============================
 FAILED tests/test_use_observations.py::test_no_backfill[prompt_recall] - Asse...
-1 failed, 1 passed in 12.99s
+1 failed, 1 passed in 13.69s
 exit 1

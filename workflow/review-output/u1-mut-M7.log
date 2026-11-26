@@ -1,12 +1,12 @@
-# local-lane slot=rmxtest3 sha=4ef0468a3aae06180ed82bebc608ed0feb0ebcff start=2026-11-26 12:37:30 load={ 18.43 24.55 24.45 }
-pyc-guard: recompiled 26 timestamp pyc(s) under /Users/rmxtest3/lane/runs/u1-mut-M7.dpo4/src/refmatrix as checked-hash (bug-037)
+# local-lane slot=rmxtest5 sha=ed2fe5ed1f79620c5e53d825cb49760b8de1bfd7 start=2026-11-26 14:09:53 load={ 14.44 17.90 19.05 }
+pyc-guard: recompiled 26 timestamp pyc(s) under /Users/rmxtest5/lane/runs/u1-mut-M7.BI0N/src/refmatrix as checked-hash (bug-037)
 FF....                                                                   [100%]
 =================================== FAILURES ===================================
 __________ test_no_holdout_without_a_record[no-telemetry-scan_prompt] __________
 
-uo = {'cue_ids': {11, 12, 13, 16, 17, 18, ...}, 'daemon': <tests.task21_1_support.SandboxDaemon object at 0x10850ef90>, 'root': PosixPath('/private/tmp/rmx-pxa0yc1x/r/1/.refmatrix')}
+uo = {'cue_ids': {13, 14, 15, 18, 19, 20, ...}, 'daemon': <tests.task21_1_support.SandboxDaemon object at 0x122900050>, 'root': PosixPath('/private/tmp/rmx-1zeh41of/r/1/.refmatrix')}
 channel = 'scan_prompt', case = 'no-telemetry'
-tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest3/pytest-193/test_no_holdout_without_a_reco0')
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest5/pytest-38/test_no_holdout_without_a_reco0')
 
     @pytest.mark.parametrize("channel", CHANNELS)
     @pytest.mark.parametrize("case", ["no-telemetry", "readonly-dir", "readonly-file"])
@@ -31,12 +31,12 @@ E
 E         At index 548 diff: b'\n' != b' '
 E         Use -v to get more diff
 
-tests/test_use_observations.py:544: AssertionError
+tests/test_use_observations.py:563: AssertionError
 _________ test_no_holdout_without_a_record[no-telemetry-prompt_recall] _________
 
-uo = {'cue_ids': {11, 12, 13, 16, 17, 18, ...}, 'daemon': <tests.task21_1_support.SandboxDaemon object at 0x10850ef90>, 'root': PosixPath('/private/tmp/rmx-pxa0yc1x/r/1/.refmatrix')}
+uo = {'cue_ids': {13, 14, 15, 18, 19, 20, ...}, 'daemon': <tests.task21_1_support.SandboxDaemon object at 0x122900050>, 'root': PosixPath('/private/tmp/rmx-1zeh41of/r/1/.refmatrix')}
 channel = 'prompt_recall', case = 'no-telemetry'
-tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest3/pytest-193/test_no_holdout_without_a_reco1')
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest5/pytest-38/test_no_holdout_without_a_reco1')
 
     @pytest.mark.parametrize("channel", CHANNELS)
     @pytest.mark.parametrize("case", ["no-telemetry", "readonly-dir", "readonly-file"])
@@ -61,9 +61,9 @@ E
 E         At index 172 diff: b'f' != b'p'
 E         Use -v to get more diff
 
-tests/test_use_observations.py:544: AssertionError
+tests/test_use_observations.py:563: AssertionError
 =========================== short test summary info ============================
 FAILED tests/test_use_observations.py::test_no_holdout_without_a_record[no-telemetry-scan_prompt]
 FAILED tests/test_use_observations.py::test_no_holdout_without_a_record[no-telemetry-prompt_recall]
-2 failed, 4 passed in 18.23s
+2 failed, 4 passed in 18.24s
 exit 1
