@@ -22,7 +22,9 @@ GREEN for AC-1 to AC-10 of [[task-H1.c-composition-and-detection]], in the littl
 `refmatrix-green-h1c1`, branch `task-H1.c1-composition`. RED `9250a5c2` (notes `68a0f16c`).
 The base merge of dev `master` `cc694542` (H1.b merged at `de9a610a`) is `c7cf3e7c`. GREEN
 commits: `4d171f72` (the change), `abf8f28e` (an unreadable overlay is refused by name),
-`5ef85937` (`render_artifacts` composes; the D1 deferral row). This agent wrote no test and
+`5ef85937` (`render_artifacts` composes; the D1 deferral row), `7a24ced3` (merge of RED's
+bug-335 fix `ddb981dc`), `d3087e4d` (an uncomposed project keeps `rmx init`'s agent and
+command install, [[#answers]]). This agent wrote no test and
 edited none of RED's. {#lead}
 
 **Status of the two outside blockers (updated 2026-11-26):**
@@ -149,12 +151,50 @@ sorted lists. A hand-edited value is kept byte for byte. {#t4}
 - An agent file the roster no longer names is left in place and listed `unrostered`. It is not
   removed: removing it without a backup waits for c2.
 - `rmx init` in a project that already has a flags file but no roster stays uncomposed (a
-  consumer is composed in its H1.f window). It therefore no longer copies agents there, and it
-  says so in one line. That is a behaviour change from the copy loop.
+  consumer is composed in its H1.f window). See [[#answers]] for what it still installs there.
 - The overlay skill is LISTED (no hiding key): D4's fallback until risk 1's run shows that a
   hidden skill still preloads.
 
 {#choices-body}
+
+## The lead's two questions, answered {#answers}
+
+**1. Does an uncomposed project still get agent and command updates?** Yes, by the same route as
+before c1. The first build (`4d171f72`) dropped them: with the copy loop gone, `rmx init` in a
+project with a flags file and no roster wrote no agent. `d3087e4d` fixes that. There,
+`rmx init` calls the thin callers `install_agents` and `install_commands`. These go through
+`compose.write_files` as `packaged`, so a missing core is written and a differing copy is kept
+unless `--force`: the old loop's contract. A hand-written `skills:` line in an uncomposed agent
+is therefore never rewritten. `install-hooks --apply` installs no agent or command in an
+uncomposed project, and it never did. Release step 3's fleet `--apply` brings consumers no
+agent update, before c1 or after it. Sandbox run (`/private/tmp/claude-501/uc.*`): a flags file
+with no roster, an old `gmd-curator.md` installed, `ch-bsd.md` missing, and the
+`gmd-curator` template changed. Branch `d3087e4d` and master `cc694542` side by side:
+
+```text
+step                         branch d3087e4d                                  master cc694542
+install-hooks --apply        roster: none recorded …; no agent line, exit 0   no agent line, exit 0
+install-hooks --check        drift .claude/agents/gmd-curator.md (printed),   the same drift line, exit 0
+                             exit 0, plus the one roster line
+rmx init                     write .claude/agents/ch-bsd.md                    write .claude/agents/ch-bsd.md
+                             skip .claude/agents/gmd-curator.md (differs …;    skip .claude/agents/gmd-curator.md
+                             pass --force to overwrite)
+rmx init --force             write .claude/agents/gmd-curator.md (new text)    write …/gmd-curator.md (new text)
+```
+
+{#answer-1}
+
+**2. Who can reach "an edited core replaced under `--force` with no backup"?** Only a project
+with a recorded `roster`. The `agent` and `command` kinds of `write_files`, and their `drift` →
+`--force` branch, are fed only by `compose.render`. `hooks.install` and `install_composition`
+call it only when `compose.load` returns a `Composition`, which needs a recorded roster or a
+`--roster` argument. No fleet repo has a roster before H1.f (the deferral row on this branch).
+One `--force` overwrite with no backup is still reachable in an uncomposed project: `rmx init
+--force` through the thin callers. That is exactly the pre-c1 copy loop's behaviour (master
+does the same, last row above), and c2's D8 adds the backup for both.
+
+{#answer-2}
+
 
 ## Lane runs (lane-local) {#lanes}
 
@@ -170,6 +210,8 @@ sorted lists. A hand-edited value is kept byte for byte. {#t4}
 | `h1c1-green-scratch-b09f7de0` | head + tdd stand-in | RED's 5 + census | 236 passed, 1 skipped, 1 failed (the census row) |
 | `h1c1-guards-b09f7de0` | same | the 9 repo guards + `test_search_hooks`, `test_sync_and_extras` | 423 passed, 1 failed (the census row) |
 | `h1c1-verify-e1bb210a-1..3` | **final: task head `7a24ced3` + the real tdd pack `37ee67bd` (as `e1bb210a`)** | verify set, 165 files | 1012 + 1330 (1 skipped, 1 xpassed) + 1027 passed; 5 failed, none in `src/`'s reach (see below) |
+| `h1c1-targeted-2774af61` | **final: task head `d3087e4d` + `37ee67bd` (as `2774af61`)** | `test_install_commands_user_level`, `test_hooks_reproducible` | 53 passed, 2 failed: the AC-10 slug flake (sandbox root `rmx-y_fr6ic_`) and the pack-alone `zero-units` |
+| `h1c1-verify-2774af61-1..3` | same, **the one verify run on the final sha** | verify set, 165 files | 1013 + 1330 (1 skipped, 1 xpassed) + 1027 = **3370 passed**; 4 failed: bug-297 (22 E lines equal master's) and the 3 pack-alone cases of [[#final-run]]; AC-10 passed this time (no `_` in the sandbox name) |
 
 {#lanes-body}
 
