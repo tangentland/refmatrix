@@ -128,13 +128,18 @@ def fetch_of(row: dict) -> str:
 
 
 def hook_line(row: dict, hooks: "Mapping[str, str]") -> str:
-    """`- <name> — <title> — <hook>  (<fetch>)` + newline (19.1 R3(b)); one line, always."""
+    """`- <name> — <title> — <hook>  (<fetch>)` + newline (19.1 R3(b)); one line, plus, for a
+    row the recall marked `amended_by` (bug-325, 2026-11-25), ONE `  amended by: <ids>` line
+    in the same block, so the budget fit keeps or drops the pointer with its hit."""
     parts = [str(row.get("name"))]
     title = _title_of(row)
     if title:
         parts.append(title)
     parts.append(hook_for(row, hooks))
-    return "- " + " — ".join(parts) + f"  ({fetch_of(row)})\n"
+    line = "- " + " — ".join(parts) + f"  ({fetch_of(row)})\n"
+    if row.get("amended_by"):
+        line += f"  amended by: {', '.join(map(str, row['amended_by']))}\n"
+    return line
 
 
 def more_command(*, mode: str, query: "str | None", k_more: int, since: "str | None",

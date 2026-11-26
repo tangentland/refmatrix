@@ -1,0 +1,139 @@
+population 204; pilot 15; overlap 20; A full 110; B full 131
+
+population rows missing their owner's label: none 
+
+## PILOT (carried over): n=15
+kappa(class, all rows) = 0.885 [0.615, 1.000] (bootstrap NaN dropped 0)
+kappa(class, no generic) = 0.885 [0.615, 1.000] n=15
+raw class agreement = 14/15
+confusion (rows A, cols B): retrieval-miss  salience-miss  check-gap  novel
+  retrieval-miss  [2, 0, 0, 0]
+  salience-miss   [0, 0, 0, 0]
+  check-gap       [0, 0, 4, 0]
+  novel           [1, 0, 0, 8]
+prior exact = 10/15; same-artifact = 11/15; same-artifact where neither is none = 3/6
+reach agreement = 14/15; author agreement = 15/15
+  DIS bug-228: A retrieval-miss/unknown-transcript/impression_bsd_acceptance_in_the_quiet_window#observation/subagent  |  B retrieval-miss/unknown-transcript/bug_registry#bug-025/subagent
+  DIS bug-184: A retrieval-miss/unknown-transcript/bug_registry#bug-014/subagent  |  B retrieval-miss/unknown-transcript/project_hub_version_handshake#fix/subagent
+  DIS bug-065: A check-gap/unknown-transcript/project_memory_reembed_on_edit_fix#cause/lead  |  B check-gap/unknown-transcript/project_memory_recall_gmd_and_kinds#root/lead
+  DIS bug-286: A novel/n/a/none/subagent  |  B retrieval-miss/not-reached/impression_bsd_plist_set_is_the_unit#how/subagent
+
+## OVERLAP 1 (re-scored under R7-R11): n=20
+kappa(class, all rows) = 0.320 [-0.065, 0.672] (bootstrap NaN dropped 0)
+kappa(class, no generic) = 0.320 [-0.065, 0.672] n=20
+raw class agreement = 13/20
+confusion (rows A, cols B): retrieval-miss  salience-miss  check-gap  novel
+  retrieval-miss  [0, 0, 0, 0]
+  salience-miss   [0, 1, 1, 1]
+  check-gap       [0, 0, 2, 3]
+  novel           [0, 1, 1, 10]
+prior exact = 13/20; same-artifact = 13/20; same-artifact where neither is none = 3/4
+reach agreement = 14/20; author agreement = 18/20
+  DIS bug-297: A check-gap/read/bug_registry#bug-155/lead  |  B novel/n/a/none/lead
+  DIS bug-211: A salience-miss/injected/feedback_read_identifiers_at_write_time#root/subagent:bsd-266 (ch-bsd)  |  B check-gap/injected/claude#before-commit/lead
+  DIS bug-213: A novel/n/a/none/subagent:green (26.2 GREEN)  |  B salience-miss/brief/task-26.4-savestate-mtype-normalisation#requirements/subagent
+  DIS bug-150: A novel/n/a/none/lead  |  B check-gap/unknown-transcript/feedback_no_silent_failures#root/lead
+  DIS bug-292: A check-gap/injected/feedback_family_list_misses_generated_checks#root/lead  |  B novel/n/a/none/lead
+  DIS bug-171: A salience-miss/injected/project_shared_worker_private_split#fact/subagent:ch-implementer (3.7 Batch A GREEN)  |  B novel/n/a/none/subagent
+  DIS bug-327: A check-gap/unknown-transcript/impression_bsd_resolve_is_not_an_identity#root/lead  |  B novel/n/a/none/subagent
+
+## OVERLAP 2 (rows 36-55 in sha256 order; the result, L-brief #rubric-added-2): n=20
+kappa(class, all rows) = 0.520 [0.000, 1.000] (bootstrap NaN dropped 10)
+kappa(class, no generic) = 0.627 [0.000, 1.000] n=19
+raw class agreement = 17/20
+confusion (rows A, cols B): retrieval-miss  salience-miss  check-gap  novel
+  retrieval-miss  [0, 0, 0, 0]
+  salience-miss   [0, 1, 0, 0]
+  check-gap       [0, 0, 1, 3]
+  novel           [0, 0, 0, 15]
+prior exact = 15/20; same-artifact = 16/20; same-artifact where neither is none = 1/2
+reach agreement = 17/20; author agreement = 17/20
+  DIS bug-189: A check-gap/definition/ch-test-engineer.local#red-discipline/subagent:ch-test-engineer (3.7 r6 RED)  |  B novel/n/a/none/subagent
+  DIS bug-176: A check-gap/not-reached/impression_bsd_quoted_line_sibling#quoted-line-sibling-fact/lead  |  B novel/n/a/none/lead
+  DIS bug-165: A check-gap/unknown-transcript/project_recall_hook_savestate_noise_fix#default-exclude/lead  |  B novel/n/a/none/lead
+  DIS bug-303: A check-gap/unknown-transcript/impression_bsd_probe_timeout_leak#root/lead  |  B check-gap/unknown-transcript/feedback_measure_the_outcome_not_the_wall#rule/lead
+
+## POOLED (pilot + overlap 1 + overlap 2): n=55
+kappa(class, all rows) = 0.583 [0.346, 0.776] (bootstrap NaN dropped 0)
+kappa(class, no generic) = 0.610 [0.384, 0.812] n=54
+raw class agreement = 44/55
+confusion (rows A, cols B): retrieval-miss  salience-miss  check-gap  novel
+  retrieval-miss  [2, 0, 0, 0]
+  salience-miss   [0, 2, 1, 1]
+  check-gap       [0, 0, 7, 6]
+  novel           [1, 1, 1, 33]
+prior exact = 38/55; same-artifact = 40/55; same-artifact where neither is none = 7/12
+reach agreement = 45/55; author agreement = 50/55
+  DIS bug-228: A retrieval-miss/unknown-transcript/impression_bsd_acceptance_in_the_quiet_window#observation/subagent  |  B retrieval-miss/unknown-transcript/bug_registry#bug-025/subagent
+  DIS bug-184: A retrieval-miss/unknown-transcript/bug_registry#bug-014/subagent  |  B retrieval-miss/unknown-transcript/project_hub_version_handshake#fix/subagent
+  DIS bug-065: A check-gap/unknown-transcript/project_memory_reembed_on_edit_fix#cause/lead  |  B check-gap/unknown-transcript/project_memory_recall_gmd_and_kinds#root/lead
+  DIS bug-286: A novel/n/a/none/subagent  |  B retrieval-miss/not-reached/impression_bsd_plist_set_is_the_unit#how/subagent
+  DIS bug-297: A check-gap/read/bug_registry#bug-155/lead  |  B novel/n/a/none/lead
+  DIS bug-211: A salience-miss/injected/feedback_read_identifiers_at_write_time#root/subagent:bsd-266 (ch-bsd)  |  B check-gap/injected/claude#before-commit/lead
+  DIS bug-213: A novel/n/a/none/subagent:green (26.2 GREEN)  |  B salience-miss/brief/task-26.4-savestate-mtype-normalisation#requirements/subagent
+  DIS bug-150: A novel/n/a/none/lead  |  B check-gap/unknown-transcript/feedback_no_silent_failures#root/lead
+  DIS bug-292: A check-gap/injected/feedback_family_list_misses_generated_checks#root/lead  |  B novel/n/a/none/lead
+  DIS bug-171: A salience-miss/injected/project_shared_worker_private_split#fact/subagent:ch-implementer (3.7 Batch A GREEN)  |  B novel/n/a/none/subagent
+  DIS bug-327: A check-gap/unknown-transcript/impression_bsd_resolve_is_not_an_identity#root/lead  |  B novel/n/a/none/subagent
+  DIS bug-189: A check-gap/definition/ch-test-engineer.local#red-discipline/subagent:ch-test-engineer (3.7 r6 RED)  |  B novel/n/a/none/subagent
+  DIS bug-176: A check-gap/not-reached/impression_bsd_quoted_line_sibling#quoted-line-sibling-fact/lead  |  B novel/n/a/none/lead
+  DIS bug-165: A check-gap/unknown-transcript/project_recall_hook_savestate_noise_fix#default-exclude/lead  |  B novel/n/a/none/lead
+  DIS bug-303: A check-gap/unknown-transcript/impression_bsd_probe_timeout_leak#root/lead  |  B check-gap/unknown-transcript/feedback_measure_the_outcome_not_the_wall#rule/lead
+
+kappa(prior exists vs novel, overlap 1) = 0.348 [-0.100, 0.706]
+kappa(prior exists vs novel, overlap 2) = 0.500 [0.000, 1.000]
+kappa(prior exists vs novel, pooled) = 0.577 [0.328, 0.784]
+
+## CLASS SHARES over all 204 labelled rows (owner's label)
+  retrieval-miss   11  0.054  [0.030, 0.094]
+  salience-miss    15  0.074  [0.045, 0.118]
+  check-gap        40  0.196  [0.147, 0.256]
+  novel           138  0.676  [0.610, 0.737]
+  generic (R3) rows: 1
+  reach: {'n/a': 138, 'brief': 11, 'unknown-transcript': 29, 'not-reached': 13, 'read': 4, 'injected': 8, 'definition': 1}
+  prior_kind: {'none': 138, 'spec': 10, 'memory': 21, 'impression': 19, 'bug-row': 10, 'claude-md': 5, 'rule': 1}
+  author: {'lead': 151, 'subagent': 53}
+  class | author=lead (n=151): retrieval-miss=0 0.000 [0.000, 0.025]  salience-miss=0 0.000 [0.000, 0.025]  check-gap=38 0.252 [0.189, 0.326]  novel=113 0.748 [0.674, 0.811]
+  class | author=subagent (n=53): retrieval-miss=11 0.208 [0.120, 0.335]  salience-miss=15 0.283 [0.180, 0.416]  check-gap=2 0.038 [0.010, 0.128]  novel=25 0.472 [0.344, 0.603]
+  double-labelled rows agreeing on class: 44/55
+  prior exists (not novel): 66/204 = 0.324 (0.263, 0.39)
+
+## FAMILIES (mechanical, from the Tags cell)
+  test-isolation     n= 42  prior-exists 15 [0.23, 0.51]  retrieval-miss=4  salience-miss=2  check-gap=9  novel=27
+  graph-consistency  n= 35  prior-exists  8 [0.12, 0.39]  retrieval-miss=2  salience-miss=3  check-gap=3  novel=27
+  silent-failure     n= 25  prior-exists 12 [0.30, 0.67]  retrieval-miss=0  salience-miss=1  check-gap=11  novel=13
+  generated-config   n= 22  prior-exists  7 [0.16, 0.53]  retrieval-miss=1  salience-miss=2  check-gap=4  novel=15
+  budget-latency     n= 20  prior-exists  4 [0.08, 0.42]  retrieval-miss=0  salience-miss=0  check-gap=4  novel=16
+  daemon-concurrency n= 18  prior-exists  8 [0.25, 0.66]  retrieval-miss=2  salience-miss=3  check-gap=3  novel=10
+  retrieval-ranking  n= 13  prior-exists  3 [0.08, 0.50]  retrieval-miss=0  salience-miss=1  check-gap=2  novel=10
+  other              n= 13  prior-exists  1 [0.01, 0.33]  retrieval-miss=0  salience-miss=1  check-gap=0  novel=12
+  memory-session     n=  9  prior-exists  3 [0.12, 0.65]  retrieval-miss=2  salience-miss=0  check-gap=1  novel=6
+  docs-process       n=  7  prior-exists  5 [0.36, 0.92]  retrieval-miss=0  salience-miss=2  check-gap=3  novel=2
+  most-cited priors: [('bug-registry', 10), ('feedback-no-silent-failures', 7), ('impression-bsd-cost-measured-idle', 5), ('claude', 4), ('task-21.1-context-usage-telemetry', 3), ('task-bug216-rule-docs-in-graph', 2), ('impression-bsd-partial-bound-guard', 2), ('feedback-family-list-misses-generated-checks', 2), ('project-ingest-gmd-partition-fix', 2), ('impression-bsd-lint-scope-is-checkout-derived', 2), ('project-grep-dropin-sync-stale-sql-calls', 2), ('impression-bsd-quoted-line-sibling', 2)]
+
+## READ-THE-REGISTRY-FIRST (sibling) TEST
+  rows whose earliest prior is an earlier registry row: 10/204 (0.027, 0.088)
+  rows whose label names any earlier bug row (prior or why): 36/204
+  files-query search ranks the sibling in the top 5: 3/10 (0.108, 0.603)
+  root-cause-query (upper bound) ranks it in the top 5: 6/10 (0.313, 0.832)
+    bug-190 <- bug-014: files-query rank None, cause-query rank 1
+    bug-199 <- bug-050: files-query rank 2, cause-query rank 2
+    bug-208 <- bug-142: files-query rank None, cause-query rank 85
+    bug-217 <- bug-191: files-query rank 1, cause-query rank 1
+    bug-226 <- bug-135: files-query rank 1, cause-query rank 1
+    bug-253 <- bug-127: files-query rank 16, cause-query rank 35
+    bug-285 <- bug-268: files-query rank 7, cause-query rank 30
+    bug-296 <- bug-284: files-query rank 50, cause-query rank 2
+    bug-297 <- bug-155: files-query rank None, cause-query rank 2
+    bug-307 <- bug-103: files-query rank None, cause-query rank 13
+    bug-190: defect sha 6e86af01 fix-commit=True
+    bug-199: defect sha ccb9398a5 fix-commit=True
+    bug-208: defect sha 3733dab3 fix-commit=True
+    bug-217: defect sha 99d96c7d fix-commit=False
+    bug-226: defect sha bd6fe5b8 fix-commit=True
+    bug-253: defect sha a2ac8336 fix-commit=True
+    bug-285: defect sha c3e04d39 fix-commit=True
+    bug-296: defect sha 465608ed fix-commit=True
+    bug-297: defect sha e370c61d fix-commit=False
+    bug-307: defect sha e671f36c fix-commit=True
+  sibling rows whose defect commit was itself a fix (the rule applied): 8/10

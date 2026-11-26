@@ -103,7 +103,7 @@ that writes or reviews a test follows them.
 9. **Running tests: in an isolated slot, on a committed sha.** A verify run goes through
    `scripts/lane-mini.sh <repo> <ref> <log-name> <files…>` (the Mac mini, users `rmxtest1..2`;
    `rmxtest3` there is the latest-versions canary, L172) or
-   `scripts/lane-local.sh …` (this machine, local users `rmxtest1..3`). Each slot is its own macOS
+   `scripts/lane-local.sh …` (this machine, local users `rmxtest1..6`, L275). Each slot is its own macOS
    user (own HOME, `~/.refmatrix`, launchd domain, TMPDIR; no write access to the live stores), takes
    the first free slot, and copies the log to `workflow/review-output/<log-name>.log`. Prefer
    the mini; it keeps load off this machine. The old single lane

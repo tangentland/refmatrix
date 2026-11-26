@@ -1,0 +1,404 @@
+# local-lane slot=rmxtest1 sha=3b917f54842ea36b3305f9e15fd82f52c62dd9d3 start=2026-11-26 03:17:42 load={ 8.51 9.57 10.15 }
+pyc-guard: recompiled 26 timestamp pyc(s) under /Users/rmxtest1/lane/runs/i1b2-mut-M3.oJnB/src/refmatrix as checked-hash (bug-037)
+FFFFFFF                                                                  [100%]
+=================================== FAILURES ===================================
+_______________________ test_marker_by_event[precompact] _______________________
+
+source = 'precompact'
+
+    @pytest.mark.parametrize("source", _AC2_CASES)
+    def test_marker_by_event(source):
+        """AC-2 (10.3 AC-2/AC-3 with D1/D2). The whole fan-out of the event fires. PreCompact ->
+        `last_marker(...).source == "precompact"` with a ts inside the run; SessionStart `compact`
+        and `clear` -> those; `resume` and `startup` -> the marker file is unchanged (bytes and
+        mtime), both through the fan-out and when the marker command itself is handed that
+        envelope (D1: it reads `source` and writes nothing for any other event). The marker
+        command's stdout is empty in every case (D2: every PreCompact stdout byte is a summary
+        instruction) and it exits 0. Risk 5: once beside a held writer lock, no daemon up: it does
+        not wait. `compact-option-off`: without the option the SessionStart(compact) fan-out writes
+        no marker (D1: no dispatch inside `--event session-start`).
+        HEAD: no marker command is generated."""
+        root, proj = iu.sandbox()
+        if source == "compact-option-off":
+            hooks = iu.render_hooks(proj, instructions=None)
+            iu.fire(root, hooks, "SessionStart", "compact", iu.session_start_env(proj, S, "compact"))
+            assert not iu.emitted_dir(root, S).exists(), (
+                f"D1: a marker was written with the option off: {list(iu.emitted_dir(root, S).iterdir())}")
+            assert _last(root, S) is None
+            return
+        hooks = iu.render_hooks(proj)
+        marker = iu.marker_file(root, S)
+    
+        if source in ("resume", "startup"):
+            mcmd = iu.the_command(hooks, "PreCompact", iu.MARKER_NEEDLE)
+            r = iu.run_entry(mcmd, root, iu.precompact_env(proj, S))
+            assert r.returncode == 0, r.stderr.decode()[-600:]
+            before = iu.file_state(marker)
+            assert before is not None, "the PreCompact marker entry wrote no marker.json"
+            env_in = iu.session_start_env(proj, S, source)
+            res = iu.fire(root, hooks, "SessionStart", source, env_in)
+            assert not [c for c, _r in res if iu.MARKER_NEEDLE in c], (
+                f"D1: the marker entry's matcher matched {source}")
+            sscmd = iu.the_command(hooks, "SessionStart", iu.MARKER_NEEDLE)
+            r = iu.run_entry(sscmd, root, env_in)
+            assert r.returncode == 0 and r.stdout == b"", (r.returncode, r.stdout, r.stderr)
+            assert iu.file_state(marker) == before, f"AC-2: SessionStart({source}) moved the marker"
+            assert _last(root, S).source == "precompact"
+            return
+    
+        held = iu.held_writer(root) if source == "precompact-beside-held-writer" else None
+        try:
+            t0 = time.time()
+            if source.startswith("precompact"):
+                event, value, want = "PreCompact", "auto", "precompact"
+                env_in = iu.precompact_env(proj, S)
+            else:
+                event, value, want = "SessionStart", source, source
+                env_in = iu.session_start_env(proj, S, source)
+            if held is not None:
+                res = _fire_marker_only(root, hooks, event, value, env_in, timeout=60)
+            else:
+                res = iu.fire(root, hooks, event, value, env_in)
+            t1 = time.time()
+        finally:
+            if held is not None:
+                held.close()
+        r = iu.result_of(res, iu.MARKER_NEEDLE)
+        assert r.returncode == 0, f"marker entry exit {r.returncode}: {r.stderr.decode()[-600:]}"
+>       assert r.stdout == b"", f"D2: the marker entry printed on stdout: {r.stdout[:300]!r}"
+E       AssertionError: D2: the marker entry printed on stdout: b'compaction marker written: precompact\n'
+E       assert b'compaction ... precompact\n' == b''
+E         
+E         Use -v to get more diff
+
+tests/test_hook_wiring.py:271: AssertionError
+________________________ test_marker_by_event[compact] _________________________
+
+source = 'compact'
+
+    @pytest.mark.parametrize("source", _AC2_CASES)
+    def test_marker_by_event(source):
+        """AC-2 (10.3 AC-2/AC-3 with D1/D2). The whole fan-out of the event fires. PreCompact ->
+        `last_marker(...).source == "precompact"` with a ts inside the run; SessionStart `compact`
+        and `clear` -> those; `resume` and `startup` -> the marker file is unchanged (bytes and
+        mtime), both through the fan-out and when the marker command itself is handed that
+        envelope (D1: it reads `source` and writes nothing for any other event). The marker
+        command's stdout is empty in every case (D2: every PreCompact stdout byte is a summary
+        instruction) and it exits 0. Risk 5: once beside a held writer lock, no daemon up: it does
+        not wait. `compact-option-off`: without the option the SessionStart(compact) fan-out writes
+        no marker (D1: no dispatch inside `--event session-start`).
+        HEAD: no marker command is generated."""
+        root, proj = iu.sandbox()
+        if source == "compact-option-off":
+            hooks = iu.render_hooks(proj, instructions=None)
+            iu.fire(root, hooks, "SessionStart", "compact", iu.session_start_env(proj, S, "compact"))
+            assert not iu.emitted_dir(root, S).exists(), (
+                f"D1: a marker was written with the option off: {list(iu.emitted_dir(root, S).iterdir())}")
+            assert _last(root, S) is None
+            return
+        hooks = iu.render_hooks(proj)
+        marker = iu.marker_file(root, S)
+    
+        if source in ("resume", "startup"):
+            mcmd = iu.the_command(hooks, "PreCompact", iu.MARKER_NEEDLE)
+            r = iu.run_entry(mcmd, root, iu.precompact_env(proj, S))
+            assert r.returncode == 0, r.stderr.decode()[-600:]
+            before = iu.file_state(marker)
+            assert before is not None, "the PreCompact marker entry wrote no marker.json"
+            env_in = iu.session_start_env(proj, S, source)
+            res = iu.fire(root, hooks, "SessionStart", source, env_in)
+            assert not [c for c, _r in res if iu.MARKER_NEEDLE in c], (
+                f"D1: the marker entry's matcher matched {source}")
+            sscmd = iu.the_command(hooks, "SessionStart", iu.MARKER_NEEDLE)
+            r = iu.run_entry(sscmd, root, env_in)
+            assert r.returncode == 0 and r.stdout == b"", (r.returncode, r.stdout, r.stderr)
+            assert iu.file_state(marker) == before, f"AC-2: SessionStart({source}) moved the marker"
+            assert _last(root, S).source == "precompact"
+            return
+    
+        held = iu.held_writer(root) if source == "precompact-beside-held-writer" else None
+        try:
+            t0 = time.time()
+            if source.startswith("precompact"):
+                event, value, want = "PreCompact", "auto", "precompact"
+                env_in = iu.precompact_env(proj, S)
+            else:
+                event, value, want = "SessionStart", source, source
+                env_in = iu.session_start_env(proj, S, source)
+            if held is not None:
+                res = _fire_marker_only(root, hooks, event, value, env_in, timeout=60)
+            else:
+                res = iu.fire(root, hooks, event, value, env_in)
+            t1 = time.time()
+        finally:
+            if held is not None:
+                held.close()
+        r = iu.result_of(res, iu.MARKER_NEEDLE)
+        assert r.returncode == 0, f"marker entry exit {r.returncode}: {r.stderr.decode()[-600:]}"
+>       assert r.stdout == b"", f"D2: the marker entry printed on stdout: {r.stdout[:300]!r}"
+E       AssertionError: D2: the marker entry printed on stdout: b'compaction marker written: compact\n'
+E       assert b'compaction ...en: compact\n' == b''
+E         
+E         Use -v to get more diff
+
+tests/test_hook_wiring.py:271: AssertionError
+_________________________ test_marker_by_event[clear] __________________________
+
+source = 'clear'
+
+    @pytest.mark.parametrize("source", _AC2_CASES)
+    def test_marker_by_event(source):
+        """AC-2 (10.3 AC-2/AC-3 with D1/D2). The whole fan-out of the event fires. PreCompact ->
+        `last_marker(...).source == "precompact"` with a ts inside the run; SessionStart `compact`
+        and `clear` -> those; `resume` and `startup` -> the marker file is unchanged (bytes and
+        mtime), both through the fan-out and when the marker command itself is handed that
+        envelope (D1: it reads `source` and writes nothing for any other event). The marker
+        command's stdout is empty in every case (D2: every PreCompact stdout byte is a summary
+        instruction) and it exits 0. Risk 5: once beside a held writer lock, no daemon up: it does
+        not wait. `compact-option-off`: without the option the SessionStart(compact) fan-out writes
+        no marker (D1: no dispatch inside `--event session-start`).
+        HEAD: no marker command is generated."""
+        root, proj = iu.sandbox()
+        if source == "compact-option-off":
+            hooks = iu.render_hooks(proj, instructions=None)
+            iu.fire(root, hooks, "SessionStart", "compact", iu.session_start_env(proj, S, "compact"))
+            assert not iu.emitted_dir(root, S).exists(), (
+                f"D1: a marker was written with the option off: {list(iu.emitted_dir(root, S).iterdir())}")
+            assert _last(root, S) is None
+            return
+        hooks = iu.render_hooks(proj)
+        marker = iu.marker_file(root, S)
+    
+        if source in ("resume", "startup"):
+            mcmd = iu.the_command(hooks, "PreCompact", iu.MARKER_NEEDLE)
+            r = iu.run_entry(mcmd, root, iu.precompact_env(proj, S))
+            assert r.returncode == 0, r.stderr.decode()[-600:]
+            before = iu.file_state(marker)
+            assert before is not None, "the PreCompact marker entry wrote no marker.json"
+            env_in = iu.session_start_env(proj, S, source)
+            res = iu.fire(root, hooks, "SessionStart", source, env_in)
+            assert not [c for c, _r in res if iu.MARKER_NEEDLE in c], (
+                f"D1: the marker entry's matcher matched {source}")
+            sscmd = iu.the_command(hooks, "SessionStart", iu.MARKER_NEEDLE)
+            r = iu.run_entry(sscmd, root, env_in)
+            assert r.returncode == 0 and r.stdout == b"", (r.returncode, r.stdout, r.stderr)
+            assert iu.file_state(marker) == before, f"AC-2: SessionStart({source}) moved the marker"
+            assert _last(root, S).source == "precompact"
+            return
+    
+        held = iu.held_writer(root) if source == "precompact-beside-held-writer" else None
+        try:
+            t0 = time.time()
+            if source.startswith("precompact"):
+                event, value, want = "PreCompact", "auto", "precompact"
+                env_in = iu.precompact_env(proj, S)
+            else:
+                event, value, want = "SessionStart", source, source
+                env_in = iu.session_start_env(proj, S, source)
+            if held is not None:
+                res = _fire_marker_only(root, hooks, event, value, env_in, timeout=60)
+            else:
+                res = iu.fire(root, hooks, event, value, env_in)
+            t1 = time.time()
+        finally:
+            if held is not None:
+                held.close()
+        r = iu.result_of(res, iu.MARKER_NEEDLE)
+        assert r.returncode == 0, f"marker entry exit {r.returncode}: {r.stderr.decode()[-600:]}"
+>       assert r.stdout == b"", f"D2: the marker entry printed on stdout: {r.stdout[:300]!r}"
+E       AssertionError: D2: the marker entry printed on stdout: b'compaction marker written: clear\n'
+E       assert b'compaction ...tten: clear\n' == b''
+E         
+E         Use -v to get more diff
+
+tests/test_hook_wiring.py:271: AssertionError
+_______________ test_marker_is_per_context[subagent-PreCompact] ________________
+
+who = 'subagent', event = 'PreCompact'
+
+    @pytest.mark.parametrize("who,event", [("subagent", "PreCompact"), ("subagent", "compact"),
+                                           ("teammate", "PreCompact"), ("teammate", "compact")])
+    def test_marker_is_per_context(who, event):
+        """AC-4 (D3, bug-307; P5: a subagent's PreCompact and SessionStart(compact) both carry its
+        `agent_id`). The lead's marker is written first; then the other context's compaction (the
+        lead's `session_id` + its own `agent_id` / `agent_type`) fires the whole fan-out. It writes
+        `marker.<agent_id>.json`, leaves the session's `marker.json` unchanged (bytes and mtime),
+        and `last_marker(root, session, agent_id=...)` reads it, while the lead's read is still
+        the lead's. Before it, that context has no marker of its own (never inherited).
+        HEAD: no marker command is generated."""
+        root, proj = iu.sandbox()
+        hooks = iu.render_hooks(proj)
+        ctx = iu.SUBAGENT if who == "subagent" else iu.TEAMMATE
+        aid = ctx["agent_id"]
+        r = iu.run_entry(iu.the_command(hooks, "PreCompact", iu.MARKER_NEEDLE), root,
+                         iu.precompact_env(proj, S))
+        assert r.returncode == 0, r.stderr.decode()[-600:]
+        lead = iu.file_state(iu.marker_file(root, S))
+        assert lead is not None
+        assert _last(root, S, aid) is None, "D3: a subagent inherited the lead's marker"
+        t0 = time.time()
+        if event == "PreCompact":
+            res = iu.fire(root, hooks, "PreCompact", "auto",
+                          iu.precompact_env(proj, S, prompt_id="p-77", **ctx))
+            want = "precompact"
+        else:
+            res = iu.fire(root, hooks, "SessionStart", "compact",
+                          iu.session_start_env(proj, S, "compact", prompt_id="p-77",
+                                               model="claude-opus-5-5", **ctx))
+            want = "compact"
+        t1 = time.time()
+        rr = iu.result_of(res, iu.MARKER_NEEDLE)
+>       assert rr.returncode == 0 and rr.stdout == b"", (rr.returncode, rr.stdout, rr.stderr)
+E       AssertionError: (0, b'compaction marker written: precompact
+E         ', b'')
+E       assert (0 == 0 and b'compaction ... precompact\n' == b''
+E        +  where 0 = CompletedProcess(args=['/bin/bash', '-c', 'export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; ... [ $s -eq 2 ]; then exit 1; fi; exit $s'], returncode=0, stdout=b'compaction marker written: precompact\n', stderr=b'').returncode
+E         
+E         Use -v to get more diff)
+
+tests/test_hook_wiring.py:414: AssertionError
+_________________ test_marker_is_per_context[subagent-compact] _________________
+
+who = 'subagent', event = 'compact'
+
+    @pytest.mark.parametrize("who,event", [("subagent", "PreCompact"), ("subagent", "compact"),
+                                           ("teammate", "PreCompact"), ("teammate", "compact")])
+    def test_marker_is_per_context(who, event):
+        """AC-4 (D3, bug-307; P5: a subagent's PreCompact and SessionStart(compact) both carry its
+        `agent_id`). The lead's marker is written first; then the other context's compaction (the
+        lead's `session_id` + its own `agent_id` / `agent_type`) fires the whole fan-out. It writes
+        `marker.<agent_id>.json`, leaves the session's `marker.json` unchanged (bytes and mtime),
+        and `last_marker(root, session, agent_id=...)` reads it, while the lead's read is still
+        the lead's. Before it, that context has no marker of its own (never inherited).
+        HEAD: no marker command is generated."""
+        root, proj = iu.sandbox()
+        hooks = iu.render_hooks(proj)
+        ctx = iu.SUBAGENT if who == "subagent" else iu.TEAMMATE
+        aid = ctx["agent_id"]
+        r = iu.run_entry(iu.the_command(hooks, "PreCompact", iu.MARKER_NEEDLE), root,
+                         iu.precompact_env(proj, S))
+        assert r.returncode == 0, r.stderr.decode()[-600:]
+        lead = iu.file_state(iu.marker_file(root, S))
+        assert lead is not None
+        assert _last(root, S, aid) is None, "D3: a subagent inherited the lead's marker"
+        t0 = time.time()
+        if event == "PreCompact":
+            res = iu.fire(root, hooks, "PreCompact", "auto",
+                          iu.precompact_env(proj, S, prompt_id="p-77", **ctx))
+            want = "precompact"
+        else:
+            res = iu.fire(root, hooks, "SessionStart", "compact",
+                          iu.session_start_env(proj, S, "compact", prompt_id="p-77",
+                                               model="claude-opus-5-5", **ctx))
+            want = "compact"
+        t1 = time.time()
+        rr = iu.result_of(res, iu.MARKER_NEEDLE)
+>       assert rr.returncode == 0 and rr.stdout == b"", (rr.returncode, rr.stdout, rr.stderr)
+E       AssertionError: (0, b'compaction marker written: compact
+E         ', b'')
+E       assert (0 == 0 and b'compaction ...en: compact\n' == b''
+E        +  where 0 = CompletedProcess(args=['/bin/bash', '-c', 'export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; ... if [ $s -eq 2 ]; then exit 1; fi; exit $s'], returncode=0, stdout=b'compaction marker written: compact\n', stderr=b'').returncode
+E         
+E         Use -v to get more diff)
+
+tests/test_hook_wiring.py:414: AssertionError
+_______________ test_marker_is_per_context[teammate-PreCompact] ________________
+
+who = 'teammate', event = 'PreCompact'
+
+    @pytest.mark.parametrize("who,event", [("subagent", "PreCompact"), ("subagent", "compact"),
+                                           ("teammate", "PreCompact"), ("teammate", "compact")])
+    def test_marker_is_per_context(who, event):
+        """AC-4 (D3, bug-307; P5: a subagent's PreCompact and SessionStart(compact) both carry its
+        `agent_id`). The lead's marker is written first; then the other context's compaction (the
+        lead's `session_id` + its own `agent_id` / `agent_type`) fires the whole fan-out. It writes
+        `marker.<agent_id>.json`, leaves the session's `marker.json` unchanged (bytes and mtime),
+        and `last_marker(root, session, agent_id=...)` reads it, while the lead's read is still
+        the lead's. Before it, that context has no marker of its own (never inherited).
+        HEAD: no marker command is generated."""
+        root, proj = iu.sandbox()
+        hooks = iu.render_hooks(proj)
+        ctx = iu.SUBAGENT if who == "subagent" else iu.TEAMMATE
+        aid = ctx["agent_id"]
+        r = iu.run_entry(iu.the_command(hooks, "PreCompact", iu.MARKER_NEEDLE), root,
+                         iu.precompact_env(proj, S))
+        assert r.returncode == 0, r.stderr.decode()[-600:]
+        lead = iu.file_state(iu.marker_file(root, S))
+        assert lead is not None
+        assert _last(root, S, aid) is None, "D3: a subagent inherited the lead's marker"
+        t0 = time.time()
+        if event == "PreCompact":
+            res = iu.fire(root, hooks, "PreCompact", "auto",
+                          iu.precompact_env(proj, S, prompt_id="p-77", **ctx))
+            want = "precompact"
+        else:
+            res = iu.fire(root, hooks, "SessionStart", "compact",
+                          iu.session_start_env(proj, S, "compact", prompt_id="p-77",
+                                               model="claude-opus-5-5", **ctx))
+            want = "compact"
+        t1 = time.time()
+        rr = iu.result_of(res, iu.MARKER_NEEDLE)
+>       assert rr.returncode == 0 and rr.stdout == b"", (rr.returncode, rr.stdout, rr.stderr)
+E       AssertionError: (0, b'compaction marker written: precompact
+E         ', b'')
+E       assert (0 == 0 and b'compaction ... precompact\n' == b''
+E        +  where 0 = CompletedProcess(args=['/bin/bash', '-c', 'export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; ... [ $s -eq 2 ]; then exit 1; fi; exit $s'], returncode=0, stdout=b'compaction marker written: precompact\n', stderr=b'').returncode
+E         
+E         Use -v to get more diff)
+
+tests/test_hook_wiring.py:414: AssertionError
+_________________ test_marker_is_per_context[teammate-compact] _________________
+
+who = 'teammate', event = 'compact'
+
+    @pytest.mark.parametrize("who,event", [("subagent", "PreCompact"), ("subagent", "compact"),
+                                           ("teammate", "PreCompact"), ("teammate", "compact")])
+    def test_marker_is_per_context(who, event):
+        """AC-4 (D3, bug-307; P5: a subagent's PreCompact and SessionStart(compact) both carry its
+        `agent_id`). The lead's marker is written first; then the other context's compaction (the
+        lead's `session_id` + its own `agent_id` / `agent_type`) fires the whole fan-out. It writes
+        `marker.<agent_id>.json`, leaves the session's `marker.json` unchanged (bytes and mtime),
+        and `last_marker(root, session, agent_id=...)` reads it, while the lead's read is still
+        the lead's. Before it, that context has no marker of its own (never inherited).
+        HEAD: no marker command is generated."""
+        root, proj = iu.sandbox()
+        hooks = iu.render_hooks(proj)
+        ctx = iu.SUBAGENT if who == "subagent" else iu.TEAMMATE
+        aid = ctx["agent_id"]
+        r = iu.run_entry(iu.the_command(hooks, "PreCompact", iu.MARKER_NEEDLE), root,
+                         iu.precompact_env(proj, S))
+        assert r.returncode == 0, r.stderr.decode()[-600:]
+        lead = iu.file_state(iu.marker_file(root, S))
+        assert lead is not None
+        assert _last(root, S, aid) is None, "D3: a subagent inherited the lead's marker"
+        t0 = time.time()
+        if event == "PreCompact":
+            res = iu.fire(root, hooks, "PreCompact", "auto",
+                          iu.precompact_env(proj, S, prompt_id="p-77", **ctx))
+            want = "precompact"
+        else:
+            res = iu.fire(root, hooks, "SessionStart", "compact",
+                          iu.session_start_env(proj, S, "compact", prompt_id="p-77",
+                                               model="claude-opus-5-5", **ctx))
+            want = "compact"
+        t1 = time.time()
+        rr = iu.result_of(res, iu.MARKER_NEEDLE)
+>       assert rr.returncode == 0 and rr.stdout == b"", (rr.returncode, rr.stdout, rr.stderr)
+E       AssertionError: (0, b'compaction marker written: compact
+E         ', b'')
+E       assert (0 == 0 and b'compaction ...en: compact\n' == b''
+E        +  where 0 = CompletedProcess(args=['/bin/bash', '-c', 'export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; ... if [ $s -eq 2 ]; then exit 1; fi; exit $s'], returncode=0, stdout=b'compaction marker written: compact\n', stderr=b'').returncode
+E         
+E         Use -v to get more diff)
+
+tests/test_hook_wiring.py:414: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_hook_wiring.py::test_marker_by_event[precompact] - Assertio...
+FAILED tests/test_hook_wiring.py::test_marker_by_event[compact] - AssertionEr...
+FAILED tests/test_hook_wiring.py::test_marker_by_event[clear] - AssertionErro...
+FAILED tests/test_hook_wiring.py::test_marker_is_per_context[subagent-PreCompact]
+FAILED tests/test_hook_wiring.py::test_marker_is_per_context[subagent-compact]
+FAILED tests/test_hook_wiring.py::test_marker_is_per_context[teammate-PreCompact]
+FAILED tests/test_hook_wiring.py::test_marker_is_per_context[teammate-compact]
+7 failed in 4.75s
+exit 1

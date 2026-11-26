@@ -101,7 +101,7 @@ committed: no brief text, no command output; ids, anchors and counts only.
 
 ## Results {#results}
 
-Scripts `reconcile.py` and `recall_test.py`; outputs `run-output-reconcile.txt` and
+Scripts `reconcile.py` and `recall_probe.py`; outputs `run-output-reconcile.txt` and
 `run-output-recall.txt`, all in `workflow/measurements/prior-knowledge-2026-11-25/`. Run
 2026-11-25. {#results-note}
 

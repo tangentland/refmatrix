@@ -1,0 +1,203 @@
+# local-lane slot=rmxtest2 sha=95683784c23f818f0300d114506da7932c92c630 start=2026-11-26 01:44:56 load={ 6.60 7.25 7.09 }
+pyc-guard: recompiled 26 timestamp pyc(s) under /Users/rmxtest2/lane/runs/i1b2-mut-M5.15fl/src/refmatrix as checked-hash (bug-037)
+FFFF                                                                     [100%]
+=================================== FAILURES ===================================
+_______________ test_marker_is_per_context[subagent-PreCompact] ________________
+
+who = 'subagent', event = 'PreCompact'
+
+    @pytest.mark.parametrize("who,event", [("subagent", "PreCompact"), ("subagent", "compact"),
+                                           ("teammate", "PreCompact"), ("teammate", "compact")])
+    def test_marker_is_per_context(who, event):
+        """AC-4 (D3, bug-307; P5: a subagent's PreCompact and SessionStart(compact) both carry its
+        `agent_id`). The lead's marker is written first; then the other context's compaction (the
+        lead's `session_id` + its own `agent_id` / `agent_type`) fires the whole fan-out. It writes
+        `marker.<agent_id>.json`, leaves the session's `marker.json` unchanged (bytes and mtime),
+        and `last_marker(root, session, agent_id=...)` reads it, while the lead's read is still
+        the lead's. Before it, that context has no marker of its own (never inherited).
+        HEAD: no marker command is generated."""
+        root, proj = iu.sandbox()
+        hooks = iu.render_hooks(proj)
+        ctx = iu.SUBAGENT if who == "subagent" else iu.TEAMMATE
+        aid = ctx["agent_id"]
+        r = iu.run_entry(iu.the_command(hooks, "PreCompact", iu.MARKER_NEEDLE), root,
+                         iu.precompact_env(proj, S))
+        assert r.returncode == 0, r.stderr.decode()[-600:]
+        lead = iu.file_state(iu.marker_file(root, S))
+        assert lead is not None
+        assert _last(root, S, aid) is None, "D3: a subagent inherited the lead's marker"
+        t0 = time.time()
+        if event == "PreCompact":
+            res = iu.fire(root, hooks, "PreCompact", "auto",
+                          iu.precompact_env(proj, S, prompt_id="p-77", **ctx))
+            want = "precompact"
+        else:
+            res = iu.fire(root, hooks, "SessionStart", "compact",
+                          iu.session_start_env(proj, S, "compact", prompt_id="p-77",
+                                               model="claude-opus-5-5", **ctx))
+            want = "compact"
+        t1 = time.time()
+        rr = iu.result_of(res, iu.MARKER_NEEDLE)
+        assert rr.returncode == 0 and rr.stdout == b"", (rr.returncode, rr.stdout, rr.stderr)
+>       assert iu.marker_file(root, S, aid).is_file(), (
+            f"D3: no marker.{aid}.json; .emitted holds "
+            f"{sorted(p.name for p in iu.emitted_dir(root, S).iterdir())}")
+E       AssertionError: D3: no marker.a999.json; .emitted holds ['marker.json']
+E       assert False
+E        +  where False = is_file()
+E        +    where is_file = PosixPath('/private/tmp/rmx-zsuhqtz4/r/1/.refmatrix/stm/i1b2sess01.emitted/marker.a999.json').is_file
+E        +      where PosixPath('/private/tmp/rmx-zsuhqtz4/r/1/.refmatrix/stm/i1b2sess01.emitted/marker.a999.json') = <function marker_file at 0x121801170>(PosixPath('/private/tmp/rmx-zsuhqtz4/r/1/.refmatrix'), 'i1b2sess01', 'a999')
+E        +        where <function marker_file at 0x121801170> = iu.marker_file
+
+tests/test_hook_wiring.py:415: AssertionError
+_________________ test_marker_is_per_context[subagent-compact] _________________
+
+who = 'subagent', event = 'compact'
+
+    @pytest.mark.parametrize("who,event", [("subagent", "PreCompact"), ("subagent", "compact"),
+                                           ("teammate", "PreCompact"), ("teammate", "compact")])
+    def test_marker_is_per_context(who, event):
+        """AC-4 (D3, bug-307; P5: a subagent's PreCompact and SessionStart(compact) both carry its
+        `agent_id`). The lead's marker is written first; then the other context's compaction (the
+        lead's `session_id` + its own `agent_id` / `agent_type`) fires the whole fan-out. It writes
+        `marker.<agent_id>.json`, leaves the session's `marker.json` unchanged (bytes and mtime),
+        and `last_marker(root, session, agent_id=...)` reads it, while the lead's read is still
+        the lead's. Before it, that context has no marker of its own (never inherited).
+        HEAD: no marker command is generated."""
+        root, proj = iu.sandbox()
+        hooks = iu.render_hooks(proj)
+        ctx = iu.SUBAGENT if who == "subagent" else iu.TEAMMATE
+        aid = ctx["agent_id"]
+        r = iu.run_entry(iu.the_command(hooks, "PreCompact", iu.MARKER_NEEDLE), root,
+                         iu.precompact_env(proj, S))
+        assert r.returncode == 0, r.stderr.decode()[-600:]
+        lead = iu.file_state(iu.marker_file(root, S))
+        assert lead is not None
+        assert _last(root, S, aid) is None, "D3: a subagent inherited the lead's marker"
+        t0 = time.time()
+        if event == "PreCompact":
+            res = iu.fire(root, hooks, "PreCompact", "auto",
+                          iu.precompact_env(proj, S, prompt_id="p-77", **ctx))
+            want = "precompact"
+        else:
+            res = iu.fire(root, hooks, "SessionStart", "compact",
+                          iu.session_start_env(proj, S, "compact", prompt_id="p-77",
+                                               model="claude-opus-5-5", **ctx))
+            want = "compact"
+        t1 = time.time()
+        rr = iu.result_of(res, iu.MARKER_NEEDLE)
+        assert rr.returncode == 0 and rr.stdout == b"", (rr.returncode, rr.stdout, rr.stderr)
+>       assert iu.marker_file(root, S, aid).is_file(), (
+            f"D3: no marker.{aid}.json; .emitted holds "
+            f"{sorted(p.name for p in iu.emitted_dir(root, S).iterdir())}")
+E       AssertionError: D3: no marker.a999.json; .emitted holds ['marker.json']
+E       assert False
+E        +  where False = is_file()
+E        +    where is_file = PosixPath('/private/tmp/rmx-zsuhqtz4/r/2/.refmatrix/stm/i1b2sess01.emitted/marker.a999.json').is_file
+E        +      where PosixPath('/private/tmp/rmx-zsuhqtz4/r/2/.refmatrix/stm/i1b2sess01.emitted/marker.a999.json') = <function marker_file at 0x121801170>(PosixPath('/private/tmp/rmx-zsuhqtz4/r/2/.refmatrix'), 'i1b2sess01', 'a999')
+E        +        where <function marker_file at 0x121801170> = iu.marker_file
+
+tests/test_hook_wiring.py:415: AssertionError
+_______________ test_marker_is_per_context[teammate-PreCompact] ________________
+
+who = 'teammate', event = 'PreCompact'
+
+    @pytest.mark.parametrize("who,event", [("subagent", "PreCompact"), ("subagent", "compact"),
+                                           ("teammate", "PreCompact"), ("teammate", "compact")])
+    def test_marker_is_per_context(who, event):
+        """AC-4 (D3, bug-307; P5: a subagent's PreCompact and SessionStart(compact) both carry its
+        `agent_id`). The lead's marker is written first; then the other context's compaction (the
+        lead's `session_id` + its own `agent_id` / `agent_type`) fires the whole fan-out. It writes
+        `marker.<agent_id>.json`, leaves the session's `marker.json` unchanged (bytes and mtime),
+        and `last_marker(root, session, agent_id=...)` reads it, while the lead's read is still
+        the lead's. Before it, that context has no marker of its own (never inherited).
+        HEAD: no marker command is generated."""
+        root, proj = iu.sandbox()
+        hooks = iu.render_hooks(proj)
+        ctx = iu.SUBAGENT if who == "subagent" else iu.TEAMMATE
+        aid = ctx["agent_id"]
+        r = iu.run_entry(iu.the_command(hooks, "PreCompact", iu.MARKER_NEEDLE), root,
+                         iu.precompact_env(proj, S))
+        assert r.returncode == 0, r.stderr.decode()[-600:]
+        lead = iu.file_state(iu.marker_file(root, S))
+        assert lead is not None
+        assert _last(root, S, aid) is None, "D3: a subagent inherited the lead's marker"
+        t0 = time.time()
+        if event == "PreCompact":
+            res = iu.fire(root, hooks, "PreCompact", "auto",
+                          iu.precompact_env(proj, S, prompt_id="p-77", **ctx))
+            want = "precompact"
+        else:
+            res = iu.fire(root, hooks, "SessionStart", "compact",
+                          iu.session_start_env(proj, S, "compact", prompt_id="p-77",
+                                               model="claude-opus-5-5", **ctx))
+            want = "compact"
+        t1 = time.time()
+        rr = iu.result_of(res, iu.MARKER_NEEDLE)
+        assert rr.returncode == 0 and rr.stdout == b"", (rr.returncode, rr.stdout, rr.stderr)
+>       assert iu.marker_file(root, S, aid).is_file(), (
+            f"D3: no marker.{aid}.json; .emitted holds "
+            f"{sorted(p.name for p in iu.emitted_dir(root, S).iterdir())}")
+E       AssertionError: D3: no marker.a123.json; .emitted holds ['marker.json']
+E       assert False
+E        +  where False = is_file()
+E        +    where is_file = PosixPath('/private/tmp/rmx-zsuhqtz4/r/3/.refmatrix/stm/i1b2sess01.emitted/marker.a123.json').is_file
+E        +      where PosixPath('/private/tmp/rmx-zsuhqtz4/r/3/.refmatrix/stm/i1b2sess01.emitted/marker.a123.json') = <function marker_file at 0x121801170>(PosixPath('/private/tmp/rmx-zsuhqtz4/r/3/.refmatrix'), 'i1b2sess01', 'a123')
+E        +        where <function marker_file at 0x121801170> = iu.marker_file
+
+tests/test_hook_wiring.py:415: AssertionError
+_________________ test_marker_is_per_context[teammate-compact] _________________
+
+who = 'teammate', event = 'compact'
+
+    @pytest.mark.parametrize("who,event", [("subagent", "PreCompact"), ("subagent", "compact"),
+                                           ("teammate", "PreCompact"), ("teammate", "compact")])
+    def test_marker_is_per_context(who, event):
+        """AC-4 (D3, bug-307; P5: a subagent's PreCompact and SessionStart(compact) both carry its
+        `agent_id`). The lead's marker is written first; then the other context's compaction (the
+        lead's `session_id` + its own `agent_id` / `agent_type`) fires the whole fan-out. It writes
+        `marker.<agent_id>.json`, leaves the session's `marker.json` unchanged (bytes and mtime),
+        and `last_marker(root, session, agent_id=...)` reads it, while the lead's read is still
+        the lead's. Before it, that context has no marker of its own (never inherited).
+        HEAD: no marker command is generated."""
+        root, proj = iu.sandbox()
+        hooks = iu.render_hooks(proj)
+        ctx = iu.SUBAGENT if who == "subagent" else iu.TEAMMATE
+        aid = ctx["agent_id"]
+        r = iu.run_entry(iu.the_command(hooks, "PreCompact", iu.MARKER_NEEDLE), root,
+                         iu.precompact_env(proj, S))
+        assert r.returncode == 0, r.stderr.decode()[-600:]
+        lead = iu.file_state(iu.marker_file(root, S))
+        assert lead is not None
+        assert _last(root, S, aid) is None, "D3: a subagent inherited the lead's marker"
+        t0 = time.time()
+        if event == "PreCompact":
+            res = iu.fire(root, hooks, "PreCompact", "auto",
+                          iu.precompact_env(proj, S, prompt_id="p-77", **ctx))
+            want = "precompact"
+        else:
+            res = iu.fire(root, hooks, "SessionStart", "compact",
+                          iu.session_start_env(proj, S, "compact", prompt_id="p-77",
+                                               model="claude-opus-5-5", **ctx))
+            want = "compact"
+        t1 = time.time()
+        rr = iu.result_of(res, iu.MARKER_NEEDLE)
+        assert rr.returncode == 0 and rr.stdout == b"", (rr.returncode, rr.stdout, rr.stderr)
+>       assert iu.marker_file(root, S, aid).is_file(), (
+            f"D3: no marker.{aid}.json; .emitted holds "
+            f"{sorted(p.name for p in iu.emitted_dir(root, S).iterdir())}")
+E       AssertionError: D3: no marker.a123.json; .emitted holds ['marker.json']
+E       assert False
+E        +  where False = is_file()
+E        +    where is_file = PosixPath('/private/tmp/rmx-zsuhqtz4/r/4/.refmatrix/stm/i1b2sess01.emitted/marker.a123.json').is_file
+E        +      where PosixPath('/private/tmp/rmx-zsuhqtz4/r/4/.refmatrix/stm/i1b2sess01.emitted/marker.a123.json') = <function marker_file at 0x121801170>(PosixPath('/private/tmp/rmx-zsuhqtz4/r/4/.refmatrix'), 'i1b2sess01', 'a123')
+E        +        where <function marker_file at 0x121801170> = iu.marker_file
+
+tests/test_hook_wiring.py:415: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_hook_wiring.py::test_marker_is_per_context[subagent-PreCompact]
+FAILED tests/test_hook_wiring.py::test_marker_is_per_context[subagent-compact]
+FAILED tests/test_hook_wiring.py::test_marker_is_per_context[teammate-PreCompact]
+FAILED tests/test_hook_wiring.py::test_marker_is_per_context[teammate-compact]
+4 failed in 2.58s
+exit 1

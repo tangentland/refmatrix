@@ -1,0 +1,56 @@
+# local-lane slot=rmxtest2 sha=1268e632cb519477c61f696734df480e5380f84a start=2026-11-26 01:45:14 load={ 9.14 7.80 7.29 }
+pyc-guard: recompiled 26 timestamp pyc(s) under /Users/rmxtest2/lane/runs/i1b2-mut-M16.2UYt/src/refmatrix as checked-hash (bug-037)
+F                                                                        [100%]
+=================================== FAILURES ===================================
+_____________ test_instructions_option_is_recorded_and_checked[on] _____________
+
+option = 'on'
+
+    @pytest.mark.parametrize("option", ["on", "off"])
+    def test_instructions_option_is_recorded_and_checked(option):
+        """AC-1 (CLI half). `on`: `rmx install-hooks --apply --instructions
+        PreCompact,SessionStart,InstructionsLoaded` exits 0, records `flags.instructions` (those
+        three events), installs exactly the three instruction commands (PreCompact marker,
+        SessionStart(compact|clear) marker, InstructionsLoaded `rules loaded`), and `--check` is
+        clean; a second `--apply` with no `--instructions` keeps the recorded list and `--check`
+        stays clean. `off`: no `--instructions` -> no `instructions` key is recorded, no instruction
+        command is installed, `--check` clean (HEAD's behaviour; the case guards the opt-in).
+        HEAD: `--instructions` is not an option (click usage error, exit 2)."""
+        root, proj = _iu.sandbox()
+        extra = ("--instructions", _iu2.INSTRUCTIONS_ARG) if option == "on" else ()
+        r = _iu.rmx(root, "install-hooks", "--no-git", "--no-briefing", "--no-agent-env",
+                    "--no-search", "--apply", "--force", *extra)
+        assert r.returncode == 0, _iu.out_of(r)
+        rec = json.loads((proj / ".claude" / "rmx-hooks.json").read_text())["flags"]
+        got = _instruction_cmds(_installed_hooks(proj))
+        if option == "off":
+            assert "instructions" not in rec, rec
+            assert not got, got
+        else:
+            assert isinstance(rec.get("instructions"), list) and set(rec["instructions"]) == set(
+                _iu2.INSTRUCTION_EVENTS), f"#c-flag: the option is not recorded: {rec}"
+            assert len(got) == 3, got
+            assert sorted(ev for ev, _m, _c in got) == sorted(_iu2.INSTRUCTION_EVENTS), got
+            assert [m for ev, m, _c in got if ev == "SessionStart"] == ["compact|clear"], got
+        c = _iu.check(root)
+        assert c.returncode == 0, f"AC-1: --check is not clean after --apply:\n{_iu.out_of(c)}"
+        if option == "on":
+            r = _iu.apply(root)
+            assert r.returncode == 0, _iu.out_of(r)
+            rec = json.loads((proj / ".claude" / "rmx-hooks.json").read_text())["flags"]
+>           assert set(rec.get("instructions") or ()) == set(_iu2.INSTRUCTION_EVENTS), (
+                f"#c-flag: a plain --apply dropped the recorded option: {rec}")
+E           AssertionError: #c-flag: a plain --apply dropped the recorded option: {'claude': True, 'memory_hooks': True, 'primer': True, 'scan_prompt': True, 'search': False, 'composite_every': 3, 'precompact_checkpoint': True, 'stop_promote': True, 'resume_focus': 15, 'enforce': None}
+E           assert set() == {'Instruction...SessionStart'}
+E             
+E             Extra items in the right set:
+E             'InstructionsLoaded'
+E             'SessionStart'
+E             'PreCompact'
+E             Use -v to get more diff
+
+tests/test_hooks_reproducible.py:573: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_hooks_reproducible.py::test_instructions_option_is_recorded_and_checked[on]
+1 failed in 1.01s
+exit 1

@@ -1,5 +1,5 @@
 #!/bin/bash
-# scripts/lane-status.sh — one line naming what each local isolated user (rmxtest1..3) is doing:
+# scripts/lane-status.sh — one line naming what each local isolated user (rmxtest1..6) is doing:
 #   lanes 1:<run> 2:- 3:<run> | agents 2:<label>
 # A lane is busy while `lockf` holds ~/lane/slot.lock (scripts/lane-local.sh); its run name is
 # the `runs/<log-name>.XXXX` work dir. An agent is a live `tmux -S ~/agents/tmux.sock` session
@@ -15,9 +15,9 @@ $1 ~ /^rmxtest[0-9]$/ {
     ag[n] = substr($0, RSTART + 9, RLENGTH - 9)
 }
 END {
-  for (i = 1; i <= 3; i++) printf "%s%d:%s", (i > 1 ? " " : "lanes "), i, (i in lane ? lane[i] : "-")
+  for (i = 1; i <= 6; i++) printf "%s%d:%s", (i > 1 ? " " : "lanes "), i, (i in lane ? lane[i] : "-")
   printf " | agents"; any = 0
-  for (i = 1; i <= 3; i++) if (i in ag) { printf " %d:%s", i, ag[i]; any = 1 }
+  for (i = 1; i <= 6; i++) if (i in ag) { printf " %d:%s", i, ag[i]; any = 1 }
   if (!any) printf " -"
   print ""
 }'

@@ -178,7 +178,8 @@ def _claude_hook_block(refmatrix_root: Path, primer: bool = True,
                        stop_promote: bool = True,
                        resume_focus: "int | None" = 15,
                        enforce: "bool | None" = None,
-                       project_root: "Path | None" = None) -> dict:
+                       project_root: "Path | None" = None,
+                       instructions: "list[str] | tuple[str, ...] | None" = None) -> dict:
     """The ONE generator of a project's rmx hook config (Claude Code
     `.claude/settings.json`).
 
@@ -202,6 +203,11 @@ def _claude_hook_block(refmatrix_root: Path, primer: bool = True,
                             p20-0 guardrail compile); None = auto, i.e. each
                             entry only when its script exists under
                             `<project_root>/.claude/hooks` or `.claude/p20-0`.
+      instructions          the events whose instruction entries are rendered
+                            (task-I1.b #c-flag; `INSTRUCTION_EVENTS`); None or empty
+                            renders none, so a flags file without the key renders exactly
+                            as before it existed. task-I1.b2 hangs three entries here
+                            (`_add_instruction_entries`).
 
     Loudness contract: every command on a memory path (memory recall,
     ingest-gmd, save-state, focus summarize) runs in the foreground with no
@@ -524,6 +530,7 @@ def _claude_hook_block(refmatrix_root: Path, primer: bool = True,
     # settings file has one author. Auto mode: each entry only when its
     # script is on disk under the project.
     _add_enforce_entries(block, project_root, enforce)
+    _add_instruction_entries(block, refmatrix_root, instructions)
     return block
 
 
@@ -551,15 +558,89 @@ def _handoff_cmd(refmatrix_root: Path, sub: str, *, per_session: bool) -> str:
     `handoff` group (a rollback while a gate exists) blocked every tool with no way out. The
     gate denies with JSON at exit 0; any other failure is exit 1: loud, and the call goes
     ahead. No `|| true`."""
-    root = str(Path(refmatrix_root))
     hd = str(Path(refmatrix_root) / "handoffs")
-    run = (f"REFMATRIX_ROOT='{root}' rmx handoff {sub}; s=$?; "
-           "if [ $s -eq 2 ]; then exit 1; fi; exit $s")
+    run = _baked_rmx(refmatrix_root, f"handoff {sub}")
     if per_session:
         return (HOOK_ENV + f"J=$(cat); re='{_ENVELOPE_SESSION_RE}'; "
                 f"if [[ $J =~ $re ]] && [ ! -e '{hd}/'\"${{BASH_REMATCH[1]}}\".gate ]; "
                 f"then exit 0; fi; printf '%s' \"$J\" | {run}")
     return (HOOK_ENV + f"set -- '{hd}/'*.gate; if [ ! -e \"$1\" ]; then exit 0; fi; {run}")
+
+
+def _baked_rmx(refmatrix_root: Path, args: str) -> str:
+    """`rmx <args>` on THIS store, with exit 2 mapped to 1: the tail of every generated
+    command that must decide on the store it was generated for and must never hand click's
+    usage-error exit 2 to Claude Code (bug-308: a PreToolUse exit 2 is a block; an older
+    deployed `rmx` without the subcommand exits 2). `REFMATRIX_ROOT` is set for that one
+    `rmx` (bsd-cah r1 #m-1), so a hook whose cwd is outside the project, or a project whose
+    store is gone, never resolves another store (the global one `_root()` falls back to).
+    First used by `_handoff_cmd` (task-compaction-as-handoff R3b); task-I1.b2's marker and
+    `rules loaded` entries share it."""
+    root = str(Path(refmatrix_root))
+    return (f"REFMATRIX_ROOT='{root}' rmx {args}; s=$?; "
+            "if [ $s -eq 2 ]; then exit 1; fi; exit $s")
+
+
+# The events the recorded `instructions` option may list (task-I1.b #c-flag), in render order.
+# task-I1.b2 fills PreCompact, SessionStart and InstructionsLoaded; task-I1.b3's dispatcher
+# adds its own events here when it lands.
+INSTRUCTION_EVENTS = ("PreCompact", "SessionStart", "InstructionsLoaded")
+
+
+def parse_instruction_events(value: "str | list | tuple | None") -> "list[str] | None":
+    """The `instructions` option as a list of known events, or None when absent. A string is a
+    comma-separated list (`rmx install-hooks --instructions a,b,c`); "" or `none` is an
+    explicit empty list (the option off). Unknown events raise `ValueError` naming them
+    (fail closed: a misspelt event must not render nothing silently)."""
+    if value is None:
+        return None
+    if isinstance(value, str):
+        items = [] if value.strip().lower() in ("", "none") else value.split(",")
+    elif isinstance(value, (list, tuple)):
+        items = list(value)
+    else:
+        raise ValueError(f"instructions: want a list of events, got {type(value).__name__}")
+    out: "list[str]" = []
+    for it in items:
+        ev = str(it).strip()
+        if ev not in INSTRUCTION_EVENTS:
+            raise ValueError(f"instructions: unknown event {ev!r} (known: "
+                             f"{', '.join(INSTRUCTION_EVENTS)})")
+        if ev not in out:
+            out.append(ev)
+    return out
+
+
+def _add_instruction_entries(block: dict, refmatrix_root: Path,
+                             instructions: "list[str] | tuple[str, ...] | None") -> None:
+    """task-I1.b2 #d1, #d8, #d10 (plan-32; ADR 0007 #once, #ledger-writers): the instruction
+    entries of each event the recorded option lists, each in an entry of its OWN, appended
+    after every other entry so nothing else in the render moves.
+
+    - PreCompact: `rmx focus hook --event compact-marker`, never chained into the save
+      command (10.3 R1): that command's stdout is the summary instruction (C1), and the
+      marker must be written whether or not the memory hooks or the checkpoint are on.
+    - SessionStart, matcher `compact|clear`: the same command (D1). Not a dispatch inside
+      `--event session-start`: a failing SessionStart command loses its stdout, and that
+      entry's stdout is the pointer-error surfacing.
+    - InstructionsLoaded, no matcher (every `load_reason`): `rmx rules loaded`, the ledger's
+      `loaded` writer (D8). The event is asynchronous and cannot gate.
+
+    Each command is `_baked_rmx`: the store is baked in (no store, no row, and never the
+    global store: RED's trap 9) and exit 2 is mapped to 1 (bug-308)."""
+    events = parse_instruction_events(list(instructions) if instructions else None) or []
+    hooks = block["hooks"]
+    marker = HOOK_ENV + _baked_rmx(refmatrix_root, "focus hook --event compact-marker")
+    if "PreCompact" in events:
+        hooks.setdefault("PreCompact", []).append(
+            {"hooks": [{"type": "command", "command": marker}]})
+    if "SessionStart" in events:
+        hooks.setdefault("SessionStart", []).append(
+            {"matcher": "compact|clear", "hooks": [{"type": "command", "command": marker}]})
+    if "InstructionsLoaded" in events:
+        hooks.setdefault("InstructionsLoaded", []).append(
+            {"hooks": [{"type": "command",
+                        "command": HOOK_ENV + _baked_rmx(refmatrix_root, "rules loaded")}]})
 
 
 def _optional_project_hook(script: str) -> str:
@@ -634,8 +715,14 @@ def install(
     stop_promote: bool = True,
     resume_focus: "int | None" = 15,
     enforce: "bool | None" = None,
+    instructions: "list[str] | None" = None,
 ) -> list[str]:
     """Return a list of human-readable plan lines. Performs writes if apply=True.
+
+    `instructions` (task-I1.b #c-flag, task-I1.b2 #d10): the events whose instruction entries
+    are rendered. None KEEPS the value recorded in `.claude/rmx-hooks.json` (a plain `--apply`
+    never drops it); a list, empty included, replaces it. It is recorded only when non-empty,
+    so a project that never enabled it keeps a flags file without the key.
 
     At project scope the instruction units are compiled FIRST (task-I1.b1 #d3): a refused
     unit raises `instructions.CompileRefused` before any file is written, so a bad unit never
@@ -646,6 +733,9 @@ def install(
                      precompact_checkpoint=precompact_checkpoint,
                      stop_promote=stop_promote, resume_focus=resume_focus,
                      enforce=enforce)
+    if instructions is None and scope == "project":
+        instructions = recorded_instructions(project_root)
+    instructions = parse_instruction_events(instructions) or None
     artifacts = render_artifacts(project_root) if scope == "project" else None
 
     if git:
@@ -654,7 +744,8 @@ def install(
         out.extend(_install_claude_hooks(project_root, refmatrix_root,
                                          scope=scope, apply=apply, force=force,
                                          primer=primer, scan_prompt=scan_prompt,
-                                         memory_hooks=memory_hooks, **hook_opts))
+                                         memory_hooks=memory_hooks,
+                                         instructions=instructions, **hook_opts))
     elif scope == "project":
         # --no-claude means "no rmx block is managed here": a block a
         # previous apply wrote is reaped, so --check is clean and the
@@ -676,7 +767,9 @@ def install(
     if apply and scope == "project":
         record_flags(project_root, dict(claude=claude, memory_hooks=memory_hooks,
                                         primer=primer, scan_prompt=scan_prompt,
-                                        search=search, **hook_opts))
+                                        search=search, **hook_opts,
+                                        **({"instructions": list(instructions)}
+                                           if instructions else {})))
         out.append(f"[green]write[/] {project_root / '.claude' / 'rmx-hooks.json'} (flags)")
     if not apply:
         out.append("[dim]dry-run — pass --apply to write[/]")
@@ -693,6 +786,22 @@ def record_flags(project_root: Path, flags: dict) -> Path:
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(json.dumps({"version": __version__, "flags": flags}, indent=2) + "\n")
     return p
+
+
+def recorded_instructions(project_root: Path) -> "list[str] | None":
+    """The `instructions` value recorded in `.claude/rmx-hooks.json`, or None when the file
+    or the key is absent. A flags file that exists and cannot be read raises `ValueError`
+    naming it: a plain `--apply` must keep the recorded value (task-I1.b #c-flag), so it
+    cannot guess one."""
+    fp = Path(project_root) / FLAGS_FILE
+    if not fp.exists():
+        return None
+    try:
+        flags = json.loads(fp.read_text()).get("flags") or {}
+    except (OSError, ValueError, AttributeError) as e:
+        raise ValueError(f"{fp}: cannot read the recorded `instructions` option "
+                         f"({type(e).__name__}: {e}); pass --instructions to set it") from e
+    return parse_instruction_events(flags.get("instructions"))
 
 
 def _managed_entries(hooks: dict) -> "set[tuple[str, str, str]]":
@@ -751,6 +860,7 @@ def render_managed(project_root: Path, flags: dict) -> dict:
         resume_focus=flags.get("resume_focus", 15),
         enforce=flags.get("enforce"),
         project_root=project_root,
+        instructions=flags.get("instructions"),
     )
     if flags.get("search", True):
         from refmatrix.search_hooks import search_hook_block
@@ -821,7 +931,10 @@ def check(project_root: Path) -> "tuple[bool, str]":
         except json.JSONDecodeError as e:
             return False, f"{settings}: invalid JSON ({e})"
     have, foreign = _entry_multiset(installed)
-    want, _ = _entry_multiset(render_managed(project_root, flags)["hooks"])
+    try:
+        want, _ = _entry_multiset(render_managed(project_root, flags)["hooks"])
+    except ValueError as e:             # a recorded `instructions` naming an unknown event
+        return False, f"{fp}: {e}"
     lines: list = []
     # Say WHOSE hooks these are before printing a path-rebased diff. In a
     # second checkout of the same commit every rendered command differs only
