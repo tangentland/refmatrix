@@ -245,6 +245,10 @@ def sample(state: dict) -> dict:
         if stale:
             a["runs_on_old_sha"] = stale
         agents[path] = a
+    # L287: an agent clone head the POP does not name is drift, and drift is an alert, so the
+    # watch exits and the lead records the report before a compaction can lose it.
+    pop_drift = pop_drift_lines()
+    alerts.extend(pop_drift)
     # a group's waiters while another group's slots idle is a balance signal, not an alert
     waiting = {g: 0 for g in ("A", "B", "FULL")}
     for r in ln["runs"]:
@@ -256,7 +260,21 @@ def sample(state: dict) -> dict:
             "cpu_by_kind": {k: round(v) for k, v in sorted(cpu.items(), key=lambda kv: -kv[1])},
             "slots": ln["slots"], "waiting_by_group": waiting, "idle_by_group": idle,
             "runs": ln["runs"], "agents": agents,
-            "hogs": [{"cpu": p["cpu"], "cmd": p["cmd"][:120]} for p in hogs], "alerts": alerts}
+            "hogs": [{"cpu": p["cpu"], "cmd": p["cmd"][:120]} for p in hogs],
+            "pop_drift": pop_drift, "alerts": alerts}
+
+
+def pop_drift_lines() -> list[str]:
+    """`scripts/pop-drift.py`'s lines (L287). A run that fails is itself a line, never a skip."""
+    try:
+        out = subprocess.run([sys.executable, str(REPO / "scripts" / "pop-drift.py")],
+                             capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return [f"POP drift: check did not run: {exc}"]
+    lines = [ln for ln in out.stdout.splitlines() if ln.strip()]
+    if out.returncode != 0 and not lines:
+        lines = [f"POP drift: check exit {out.returncode}: {out.stderr.strip()[:200]}"]
+    return lines
 
 
 def render(s: dict) -> str:
@@ -276,6 +294,8 @@ def render(s: dict) -> str:
                    if "agent" in a else "")
             out.append(f"  [{a['group']}] {Path(path).name}: runs {a['lane_runs']}, last commit {ca}, "
                        f"last log {la}{box}{extra}")
+    for d in s.get("pop_drift", []):
+        out.append(f"  {d}")
     for h in s["hogs"]:
         out.append(f"  hog {h['cpu']:.0f}%: {h['cmd']}")
     out.append("ALERTS: " + ("; ".join(s["alerts"]) if s["alerts"] else "none"))
