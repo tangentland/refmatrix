@@ -210,8 +210,15 @@ def sample(state: dict) -> dict:
         alerts.append(f"load {m['load'][0]:.1f} over {LOAD_PER_CPU}x{m['ncpu']} cores")
     if m["mem_free_pct"] is not None and m["mem_free_pct"] < MEM_FREE_MIN:
         alerts.append(f"memory free {m['mem_free_pct']}% < {MEM_FREE_MIN}%")
+    # Two samples in a row, like a hog: root's mds and the lead's mdworker index the dev tree's own
+    # churn in short bursts (62% for one sample on 2026-11-26, slot users at 0% after bug-336).
     if cpu.get("spotlight", 0) > SPOTLIGHT_CPU_MAX:
-        alerts.append(f"spotlight at {cpu['spotlight']:.0f}% CPU (tests {cpu.get('tests', 0):.0f}%)")
+        state["spotlight_seen"] = state.get("spotlight_seen", 0) + 1
+        if state["spotlight_seen"] >= HOG_SAMPLES:
+            alerts.append(f"spotlight at {cpu['spotlight']:.0f}% CPU in {state['spotlight_seen']} "
+                          f"samples (tests {cpu.get('tests', 0):.0f}%)")
+    else:
+        state["spotlight_seen"] = 0
     # A hog is CPU used BETWEEN samples (the `time` delta over the interval), not the instant
     # %CPU: the live daemon bursts ~150% for ~5 s on every prompt hook (scan-prompt and
     # memory-recall, query.log 2026-11-26) and two samples landing on bursts read as a hog.
