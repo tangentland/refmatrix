@@ -169,7 +169,7 @@ def test_prefilter_starts_no_process(case, tmp_path):
     for lit in ("rmfoo", "shipit", "migrations/"):
         if not starts:
             assert lit not in json.dumps(env_in), f"fixture: the miss envelope holds {lit!r}"
-    r = iu.fire_dispatch(root, hooks, env_in, env=h.rmx_env(root, HOME=str(home)), timeout=60)
+    r = iu.fire_dispatch(root, hooks, env_in, env=iu.hook_env(root, HOME=str(home)), timeout=60)
     started = sentinel.read_text() if sentinel.exists() else ""
     assert r.returncode == 0, (r.returncode, r.stderr.decode()[-800:])
     if not starts:
@@ -306,7 +306,7 @@ def test_gate_never_denies_twice(case, tmp_path):
         shutil.rmtree(root)
         tmpd = tmp_path / "t"
         tmpd.mkdir()
-        env = h.rmx_env(root, REFMATRIX_ROOT=None, TMPDIR=str(tmpd))
+        env = iu.hook_env(root, REFMATRIX_ROOT=None, TMPDIR=str(tmpd))
         env_in = iu.bash_env(proj, S, "launchit --now")
         r = iu.fire_dispatch(root, hooks, env_in, env=env, timeout=60)
         iu.assert_denied(r, "DISPATCH-GATE-TEXT")
@@ -521,11 +521,11 @@ def test_failures_allow_and_are_counted(case, tmp_path):
     elif case == "unreadable-table":
         os.chmod(table, 0)
     elif case == "old-rmx":
-        env = h.rmx_env(root, HOME=str(iu.shim_home(tmp_path, {"rmx": iu.OLD_RMX_SHIM})))
+        env = iu.hook_env(root, HOME=str(iu.shim_home(tmp_path, {"rmx": iu.OLD_RMX_SHIM})))
     else:
         bare = tmp_path / "barehome"
         bare.mkdir()
-        env = h.rmx_env(root, HOME=str(bare), PATH="/usr/bin:/bin:/usr/sbin:/sbin")
+        env = iu.hook_env(root, HOME=str(bare), PATH="/usr/bin:/bin:/usr/sbin:/sbin")
     before = len(iu.failure_rows(root))
     try:
         r = iu.fire_dispatch(root, hooks, iu.bash_env(proj, S, "rmfoo --all build/"), env=env,
@@ -581,7 +581,7 @@ def test_dispatch_is_bounded(budget, tmp_path):
     assert isinstance(limit, int) and limit > 1, f"D8: the entry carries no `timeout`: {hk}"
     home = iu.shim_home(tmp_path, {"git": iu.SLEEPING_GIT_SHIM})
     extra = {iu.FIRE_BUDGET_ENV: "0.5"} if budget == "knob" else {}
-    env = h.rmx_env(root, HOME=str(home), **extra)
+    env = iu.hook_env(root, HOME=str(home), **extra)
     before = len(iu.failure_rows(root))
     t0 = time.monotonic()
     try:

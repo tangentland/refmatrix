@@ -737,3 +737,12 @@ def no_store_above(d: Path) -> None:
         st = p / ".refmatrix"
         assert not (st.is_dir() and st.resolve() != home.resolve()), (
             f"fixture error: {d} sits under a store ({st}); the case would prove nothing")
+
+
+def hook_env(root: Path, **over) -> dict:
+    """`task21_1_support.rmx_env(root)` with any key replaced (`HOME` for a shim home,
+    `REFMATRIX_ROOT=None` to drop it, `PATH`, `TMPDIR`, a knob). `rmx_env` passes `HOME` and
+    `REFMATRIX_ROOT` itself, so they cannot be overridden through its `**extra`."""
+    base = {"HOME": os.environ["HOME"], "REFMATRIX_ROOT": str(root)}
+    base.update(over)
+    return h.clean_env(**base)
