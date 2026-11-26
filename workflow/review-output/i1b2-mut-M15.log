@@ -1,0 +1,59 @@
+# local-lane slot=rmxtest1 sha=28416a075ac39d66f2c94371d1d5a2f44b8fee99 start=2026-11-26 03:01:28 load={ 8.00 9.56 10.16 }
+pyc-guard: recompiled 26 timestamp pyc(s) under /Users/rmxtest1/lane/runs/i1b2-mut-M15.afxS/src/refmatrix as checked-hash (bug-037)
+F                                                                        [100%]
+=================================== FAILURES ===================================
+_____ test_instruction_entries_follow_the_recorded_option[only-precompact] _____
+
+option = 'only-precompact'
+
+    @pytest.mark.parametrize("option", list(_AC1_OPTIONS))
+    def test_instruction_entries_follow_the_recorded_option(option):
+        """AC-1 (render half; the CLI --apply/--check half is in test_hooks_reproducible.py). With
+        `instructions` on: PreCompact holds the save entry and exactly ONE marker command, in an
+        entry of its own (never chained into the save command, 10.3 R1); SessionStart holds exactly
+        one marker command, in its own entry with matcher `compact|clear` (D1); one
+        `InstructionsLoaded` entry runs `rmx rules loaded` (D8); the session-start focus entry is
+        byte-identical to the render without the option (D1: no dispatch built into it); and the
+        render minus those three commands IS the render without the option. The marker entries do
+        not depend on the memory hooks or the checkpoint (10.3 R1: "present whether or not ...").
+        `only-precompact`: the option lists PreCompact alone, so only that entry renders (#c-flag:
+        the list of events whose entries are rendered). `off`: no instruction entry anywhere (the
+        behaviour HEAD already has; the case guards that the option stays opt-in).
+        HEAD: the option is not read, so no marker or loaded command is rendered."""
+        _root, proj = iu.sandbox()
+        flags = _AC1_OPTIONS[option]
+        events = (("PreCompact",) if option == "only-precompact"
+                  else None if option == "off" else iu.INSTRUCTION_EVENTS)
+        base = iu.render_hooks(proj, instructions=None, **flags)
+        on = iu.render_hooks(proj, instructions=events, **flags)
+        if option == "off":
+            assert on == base
+            cmds = [hk["command"] for ents in on.values() for e in ents for hk in e["hooks"]]
+            assert not [c for c in cmds if iu.MARKER_NEEDLE in c or iu.LOADED_NEEDLE in c], cmds
+            assert "InstructionsLoaded" not in on
+            return
+    
+        pre = iu.entries_with(on, "PreCompact", iu.MARKER_NEEDLE)
+        assert len(pre) == 1, f"AC-1: want exactly one PreCompact marker command; got {pre}"
+        entry, cmd = pre[0]
+        assert len(entry["hooks"]) == 1, f"AC-1: the marker shares a PreCompact entry: {entry}"
+        assert not any(n in cmd for n in iu.SAVE_NEEDLES), f"AC-1: marker chained to save: {cmd}"
+        saves = [c for e in on.get("PreCompact", []) for hk in e["hooks"]
+                 for c in [hk["command"]] if any(n in c for n in iu.SAVE_NEEDLES)]
+        assert not [c for c in saves if "compact-marker" in c], f"AC-1: chained into save: {saves}"
+        if flags.get("memory_hooks", True):
+            assert len(saves) == 1, f"AC-1: the PreCompact save entry is not kept: {on['PreCompact']}"
+    
+        ss = iu.entries_with(on, "SessionStart", iu.MARKER_NEEDLE)
+        loaded = iu.entries_with(on, "InstructionsLoaded", iu.LOADED_NEEDLE)
+        if option == "only-precompact":
+>           assert not ss and not loaded, (
+                f"#c-flag: an event not in the option rendered its entry: {ss} {loaded}")
+E           AssertionError: #c-flag: an event not in the option rendered its entry: [({'matcher': 'compact|clear', 'hooks': [{'type': 'command', 'command': 'export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; export OBJC_DISABLE_INITIALIZE_FORK_SAFETY=YES; export TOKENIZERS_PARALLELISM=false; REFMATRIX_ROOT=\'/private/tmp/rmx-dus5mi2x/r/1/.refmatrix\' rmx focus hook --event compact-marker; s=$?; if [ $s -eq 2 ]; then exit 1; fi; exit $s'}]}, 'export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; export OBJC_DISABLE_INITIALIZE_FORK_SAFETY=YES; export TOKENIZERS_PARALLELISM=false; REFMATRIX_ROOT=\'/private/tmp/rmx-dus5mi2x/r/1/.refmatrix\' rmx focus hook --event compact-marker; s=$?; if [ $s -eq 2 ]; then exit 1; fi; exit $s')] [({'hooks': [{'type': 'command', 'command': 'export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; export OBJC_DISABLE_INITIALIZE_FORK_SAFETY=YES; export TOKENIZERS_PARALLELISM=false; REFMATRIX_ROOT=\'/private/tmp/rmx-dus5mi2x/r/1/.refmatrix\' rmx rules loaded; s=$?; if [ $s -eq 2 ]; then exit 1; fi; exit $s'}]}, 'export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; export OBJC_DISABLE_INITIALIZE_FORK_SAFETY=YES; export TOKENIZERS_PARALLELISM=false; REFMATRIX_ROOT=\'/private/tmp/rmx-dus5mi2x/r/1/.refmatrix\' rmx rules loaded; s=$?; if [ $s -eq 2 ]; then exit 1; fi; exit $s')]
+E           assert (not [({'hooks': [{'command': 'export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; export OBJC_DISAB...rmx-dus5mi2x/r/1/.refmatrix\' rmx focus hook --event compact-marker; s=$?; if [ $s -eq 2 ]; then exit 1; fi; exit $s')])
+
+tests/test_hook_wiring.py:171: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_hook_wiring.py::test_instruction_entries_follow_the_recorded_option[only-precompact]
+1 failed in 0.35s
+exit 1

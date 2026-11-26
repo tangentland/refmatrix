@@ -593,6 +593,9 @@ _INTERNAL_SEED = {
     # task-I1.b1 #d7 (plan-32): `rmx rules replay`, read-only over the STM ring, hook plumbing
     # beside the dispatcher (`verbs.INTERNAL_CLI`, ADR-0007 #dispatcher).
     ("rules", "replay"),
+    # task-I1.b2 #d8 (plan-32): `rmx rules loaded`, the generated InstructionsLoaded entry's
+    # ledger writer -- hook plumbing (`verbs.INTERNAL_CLI`, ADR-0007 #ledger-writers).
+    ("rules", "loaded"),
 }
 _ACTIONS_SEED = {
     ("memory", "list"): ("rmx_memory", "list"),

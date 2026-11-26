@@ -1,0 +1,56 @@
+# local-lane slot=rmxtest1 sha=2226643e66360aa5e3489f54e7562d98e9b5839a start=2026-11-26 03:17:31 load={ 8.07 9.52 10.14 }
+pyc-guard: recompiled 26 timestamp pyc(s) under /Users/rmxtest1/lane/runs/i1b2-mut-M2.Cz1M/src/refmatrix as checked-hash (bug-037)
+F                                                                        [100%]
+=================================== FAILURES ===================================
+_________________________ test_marker_by_event[resume] _________________________
+
+source = 'resume'
+
+    @pytest.mark.parametrize("source", _AC2_CASES)
+    def test_marker_by_event(source):
+        """AC-2 (10.3 AC-2/AC-3 with D1/D2). The whole fan-out of the event fires. PreCompact ->
+        `last_marker(...).source == "precompact"` with a ts inside the run; SessionStart `compact`
+        and `clear` -> those; `resume` and `startup` -> the marker file is unchanged (bytes and
+        mtime), both through the fan-out and when the marker command itself is handed that
+        envelope (D1: it reads `source` and writes nothing for any other event). The marker
+        command's stdout is empty in every case (D2: every PreCompact stdout byte is a summary
+        instruction) and it exits 0. Risk 5: once beside a held writer lock, no daemon up: it does
+        not wait. `compact-option-off`: without the option the SessionStart(compact) fan-out writes
+        no marker (D1: no dispatch inside `--event session-start`).
+        HEAD: no marker command is generated."""
+        root, proj = iu.sandbox()
+        if source == "compact-option-off":
+            hooks = iu.render_hooks(proj, instructions=None)
+            iu.fire(root, hooks, "SessionStart", "compact", iu.session_start_env(proj, S, "compact"))
+            assert not iu.emitted_dir(root, S).exists(), (
+                f"D1: a marker was written with the option off: {list(iu.emitted_dir(root, S).iterdir())}")
+            assert _last(root, S) is None
+            return
+        hooks = iu.render_hooks(proj)
+        marker = iu.marker_file(root, S)
+    
+        if source in ("resume", "startup"):
+            mcmd = iu.the_command(hooks, "PreCompact", iu.MARKER_NEEDLE)
+            r = iu.run_entry(mcmd, root, iu.precompact_env(proj, S))
+            assert r.returncode == 0, r.stderr.decode()[-600:]
+            before = iu.file_state(marker)
+            assert before is not None, "the PreCompact marker entry wrote no marker.json"
+            env_in = iu.session_start_env(proj, S, source)
+            res = iu.fire(root, hooks, "SessionStart", source, env_in)
+            assert not [c for c, _r in res if iu.MARKER_NEEDLE in c], (
+                f"D1: the marker entry's matcher matched {source}")
+            sscmd = iu.the_command(hooks, "SessionStart", iu.MARKER_NEEDLE)
+            r = iu.run_entry(sscmd, root, env_in)
+            assert r.returncode == 0 and r.stdout == b"", (r.returncode, r.stdout, r.stderr)
+>           assert iu.file_state(marker) == before, f"AC-2: SessionStart({source}) moved the marker"
+E           AssertionError: AC-2: SessionStart(resume) moved the marker
+E           assert (b'{"schema":...1855870597596) == (b'{"schema":...1853569823269)
+E             
+E             At index 0 diff: b'{"schema": 1, "source": "compact", "ts": 1795691855.870246, "writer": "rmx focus hook"}\n' != b'{"schema": 1, "source": "precompact", "ts": 1795691853.569403, "writer": "rmx focus hook"}\n'
+E             Use -v to get more diff
+
+tests/test_hook_wiring.py:248: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_hook_wiring.py::test_marker_by_event[resume] - AssertionErr...
+1 failed in 2.75s
+exit 1

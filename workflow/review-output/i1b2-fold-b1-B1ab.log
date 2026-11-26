@@ -1,0 +1,142 @@
+# local-lane slot=rmxtest1 sha=e7133a0efe4bf1fe5f1deb66043b339690805729 start=2026-11-26 07:59:51 load={ 7.79 8.17 8.35 }
+pyc-guard: recompiled 26 timestamp pyc(s) under /Users/rmxtest1/lane/runs/i1b2-fold-b1-B1ab.zNQZ/src/refmatrix as checked-hash (bug-037)
+...F...F                                                                 [100%]
+=================================== FAILURES ===================================
+________________ test_ledgers_share_one_helper[handoff-bad-ts] _________________
+
+ledger = 'handoff-bad-ts'
+
+    @pytest.mark.parametrize("ledger", _LEDGERS)
+    def test_ledgers_share_one_helper(ledger):
+        """AC-6 (D6, D7). One helper appends, reaps and counts for both ledgers. A row is written
+        by a real append at a clock 8 days (handoff: the PreCompact save's `precompact` row) or
+        100 days (instructions: a `loaded` row) in the past; a `{` line is planted; an append at
+        now reaps the old row (past the keep time: 7 days, 90 days) and keeps the `{` line; the
+        view (`rmx telemetry --context --format json`, `handoff` / `instructions`) reports one
+        unreadable line. `instructions-at-most-daily`: the reap runs at most once a day, on an
+        append (a row that crosses the 90 days an hour after a reap is kept until the append a
+        day later). `tests/test_compaction_handoff.py` passing unchanged is the rest of AC-6.
+        HEAD: an append that is not a handoff write reaps nothing (handoff); no `InstructionsLoaded`
+        entry is generated (instructions).
+    
+        The fold of bsd-i1b2 r1 (`workflow/bullshit/2026-11-26-0507-i1b2-r1-c3df67a2.md`):
+        `[handoff]` also asserts G3's `reap` row. `*-bad-ts` (B1): a valid JSON row whose `ts`
+        cannot be turned into a time (`0001-01-01T00:00:00`, `mktime` overflows) is planted in a
+        ledger with no reap stamp; an append at now still writes its row and keeps the planted one,
+        the generated PreCompact save still exits 0 and prints its summary instruction (handoff),
+        `rmx rules loaded` exits 0 (instructions), and `rmx telemetry --context` renders, text and
+        JSON. `append-waits-for-the-lock` (G2): while the test holds `LOCK_EX` on the ledger's lock
+        file, a generated `rmx rules loaded` that has opened it writes nothing; released, its row
+        lands. `handoff-lone-surrogate` (S1): a handoff row holding a lone surrogate is written (as
+        on master, `ensure_ascii`) and does not raise. c3df67a2: B1 and S1 fail; G2 and G3 pass
+        there and kill mutants B and C."""
+        now = int(time.time())
+        if ledger.endswith("-bad-ts"):
+>           return _planted_bad_ts(ledger.split("-")[0], now)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_context_cost.py:659: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_context_cost.py:548: in _planted_bad_ts
+    _stamped_without_reap_error(path, now, err)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+path = PosixPath('/private/tmp/rmx-n5va5z3i/r/4/.refmatrix/handoffs/ledger.jsonl')
+now = 1795708795
+stderr = 'MEMORY.md: 1 -> 1 lines, 130 chars (caps 200 lines / 24000 chars; 1 memories on disk)\nrmx handoff: could not reap ol...mp-rmx-n5va5z3i-r-4/memory/savestate_i1b2ledg01.md (0 events, session i1b2ledg01); promoted focus_summary_i1b2ledg01\n'
+
+    def _stamped_without_reap_error(path: Path, now: int, stderr: str) -> None:
+        """B1 (lead, fold of bsd-i1b2 r1, green's mutant B1ab): the append that reaped over the
+        planted row wrote the reap stamp at `now` (so the next append does not reap again) and its
+        command said no reap error. An append that swallows a reap error writes its row but never
+        the stamp, so every later append re-reaps and prints the error."""
+        from refmatrix import jsonl_ledger
+        sp = jsonl_ledger.stamp_path(path)
+>       assert sp.is_file() and float(sp.read_text().strip()) == float(now), (
+            f"B1: the reap over the planted row left no stamp at {now}: "
+            f"{sp.read_text().strip() if sp.is_file() else 'absent'}")
+E       AssertionError: B1: the reap over the planted row left no stamp at 1795708795: absent
+E       assert (False)
+E        +  where False = is_file()
+E        +    where is_file = PosixPath('/private/tmp/rmx-n5va5z3i/r/4/.refmatrix/handoffs/.ledger.jsonl.reaped').is_file
+
+tests/test_context_cost.py:521: AssertionError
+____________ test_ledgers_share_one_helper[helper-row-epoch-raises] ____________
+
+ledger = 'helper-row-epoch-raises'
+
+    @pytest.mark.parametrize("ledger", _LEDGERS)
+    def test_ledgers_share_one_helper(ledger):
+        """AC-6 (D6, D7). One helper appends, reaps and counts for both ledgers. A row is written
+        by a real append at a clock 8 days (handoff: the PreCompact save's `precompact` row) or
+        100 days (instructions: a `loaded` row) in the past; a `{` line is planted; an append at
+        now reaps the old row (past the keep time: 7 days, 90 days) and keeps the `{` line; the
+        view (`rmx telemetry --context --format json`, `handoff` / `instructions`) reports one
+        unreadable line. `instructions-at-most-daily`: the reap runs at most once a day, on an
+        append (a row that crosses the 90 days an hour after a reap is kept until the append a
+        day later). `tests/test_compaction_handoff.py` passing unchanged is the rest of AC-6.
+        HEAD: an append that is not a handoff write reaps nothing (handoff); no `InstructionsLoaded`
+        entry is generated (instructions).
+    
+        The fold of bsd-i1b2 r1 (`workflow/bullshit/2026-11-26-0507-i1b2-r1-c3df67a2.md`):
+        `[handoff]` also asserts G3's `reap` row. `*-bad-ts` (B1): a valid JSON row whose `ts`
+        cannot be turned into a time (`0001-01-01T00:00:00`, `mktime` overflows) is planted in a
+        ledger with no reap stamp; an append at now still writes its row and keeps the planted one,
+        the generated PreCompact save still exits 0 and prints its summary instruction (handoff),
+        `rmx rules loaded` exits 0 (instructions), and `rmx telemetry --context` renders, text and
+        JSON. `append-waits-for-the-lock` (G2): while the test holds `LOCK_EX` on the ledger's lock
+        file, a generated `rmx rules loaded` that has opened it writes nothing; released, its row
+        lands. `handoff-lone-surrogate` (S1): a handoff row holding a lone surrogate is written (as
+        on master, `ensure_ascii`) and does not raise. c3df67a2: B1 and S1 fail; G2 and G3 pass
+        there and kill mutants B and C."""
+        now = int(time.time())
+        if ledger.endswith("-bad-ts"):
+            return _planted_bad_ts(ledger.split("-")[0], now)
+        if ledger == "append-waits-for-the-lock":
+            return _append_waits_for_the_lock()
+        if ledger == "helper-row-epoch-raises":
+>           return _helper_reap_survives_a_raising_row_epoch(now)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_context_cost.py:663: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+now = 1795708799
+
+    def _helper_reap_survives_a_raising_row_epoch(now: int) -> None:
+        """B1, the helper's catch-all (lead, fold of bsd-i1b2 r1): `jsonl_ledger.append`'s reap is
+        handed a `row_epoch` that raises (`OverflowError`) for one row. That row is kept (no
+        readable time), the reap still drops the row past its keep time, the appended row is
+        written, and the reap stamp is written at `now` (so the next append does not reap again).
+        No real ledger row reaches this today once the epoch functions catch their own errors;
+        this pins the helper. c3df67a2: the `OverflowError` escapes `append`."""
+        from refmatrix import jsonl_ledger
+        root, _proj = iu.sandbox()
+        path = Path(root) / "helper-ledger" / "ledger.jsonl"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps({"id": "raises", "t": now}) + "\n"
+                        + json.dumps({"id": "old", "t": now - 10 * iu.DAY}) + "\n",
+                        encoding="utf-8")
+    
+        def row_epoch(row: dict) -> float:
+            if row.get("id") == "raises":
+                raise OverflowError("planted: mktime argument out of range")
+            return float(row["t"])
+    
+        res = jsonl_ledger.append(path, {"id": "new", "t": now}, now=now, keep_s=iu.DAY,
+                                  row_epoch=row_epoch)
+        rows, bad = iu.ledger_rows(path)
+        ids = [r.get("id") for r in rows]
+        assert bad == 0 and "raises" in ids, f"the row whose epoch raised was dropped: {ids}"
+        assert "new" in ids, f"the append did not write its row: {ids}"
+>       assert "old" not in ids and res.reaped == 1, (
+            f"the reap stopped at the raising row: {ids} reaped={res.reaped}")
+E       AssertionError: the reap stopped at the raising row: ['raises', 'old', 'new'] reaped=0
+E       assert ('old' not in ['raises', 'old', 'new'])
+
+tests/test_context_cost.py:490: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_context_cost.py::test_ledgers_share_one_helper[handoff-bad-ts]
+FAILED tests/test_context_cost.py::test_ledgers_share_one_helper[helper-row-epoch-raises]
+2 failed, 6 passed in 7.07s
+exit 1

@@ -1,0 +1,55 @@
+# local-lane slot=rmxtest1 sha=8fff07e0d001f4332c2196e3c3f582037eb4b55b start=2026-11-26 03:01:22 load={ 8.18 9.62 10.18 }
+pyc-guard: recompiled 26 timestamp pyc(s) under /Users/rmxtest1/lane/runs/i1b2-mut-M12.ZOcr/src/refmatrix as checked-hash (bug-037)
+F                                                                        [100%]
+=================================== FAILURES ===================================
+___________________ test_marker_failures[nothing-else-moves] ___________________
+
+case = 'nothing-else-moves'
+capfd = <_pytest.capture.CaptureFixture object at 0x107b8ef90>
+
+    @pytest.mark.parametrize("case", _AC3_CASES)
+    def test_marker_failures(case, capfd):
+        """AC-3 (10.3 R3, R4, f5; D2). `nothing-else-moves`: every file under `stm/` but the
+        `.emitted` directory (the ring, `focus.json` and its graph `turn`) is byte-identical around
+        the marker entries of PreCompact, SessionStart(compact) and SessionStart(clear).
+        `unreadable`: a marker file holding `{` reads as `source == "unreadable"` (ts now) with ONE
+        stderr line; the next generated write replaces it. `unwritable-*`: a real 0555
+        `.emitted` directory -> the marker entry exits 1 (never 2, bug-308) with exactly one stderr
+        line, `Error: compaction marker not written: ...`, no traceback, nothing on stdout.
+        `exit-2-never-passed`: an older `rmx` on the hook PATH that exits 2 for the unknown
+        `--event` choice -> the generated marker command exits 1, not 2 (the `_handoff_cmd` rule;
+        the stub is registered in workflow/test_mock_registry.md).
+        HEAD: no marker command is generated, and `stm.last_marker` does not exist."""
+        root, proj = iu.sandbox()
+        hooks = iu.render_hooks(proj)
+        from refmatrix import stm
+    
+        if case == "nothing-else-moves":
+            s = stm.Stm(root, S)
+            s.record("input", "work on build_context in context.py", refs=["build_context"])
+            s.record("tool", "Edit src/refmatrix/context.py", refs=["src/refmatrix/context.py"])
+            before = iu.stm_snapshot(root)
+            assert any(k.endswith(".focus.json") for k in before) and any(
+                k.endswith(".jsonl") for k in before), sorted(before)
+            t0 = time.time()
+            for event, value, env_in in (
+                    ("PreCompact", "auto", iu.precompact_env(proj, S)),
+                    ("SessionStart", "compact", iu.session_start_env(proj, S, "compact")),
+                    ("SessionStart", "clear", iu.session_start_env(proj, S, "clear"))):
+                res = _fire_marker_only(root, hooks, event, value, env_in)
+                assert len(res) == 1 and res[0][1].returncode == 0, (
+                    event, [(c[-60:], r.returncode, r.stderr[-300:]) for c, r in res])
+>           assert iu.stm_snapshot(root) == before, "R3: the marker moved the ring or focus graph"
+E           AssertionError: R3: the marker moved the ring or focus graph
+E           assert {'i1b2sess01....sk": null}\n'} == {'i1b2sess01....sk": null}\n'}
+E             
+E             Omitting 1 identical items, use -vv to show
+E             Differing items:
+E             {'i1b2sess01.jsonl': b'{"ts": "2026-11-26T03:01:25", "session": "i1b2sess01", "kind": "input", "terse": "work on build...26-11-26T03:01:25", "session": "i1b2sess01", "kind": "mark", "terse": "compaction clear", "refs": [], "task": null}\n'} != {'i1b2sess01.jsonl': b'{"ts": "2026-11-26T03:01:25", "session": "i1b2sess01", "kind": "input", "terse": "work on build...s01", "kind": "tool", "terse": "Edit src/refmatrix/context.py", "refs": ["src/refmatrix/context.py"], "task": null}\n'}
+E             Use -v to get more diff
+
+tests/test_hook_wiring.py:324: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_hook_wiring.py::test_marker_failures[nothing-else-moves] - ...
+1 failed in 1.17s
+exit 1

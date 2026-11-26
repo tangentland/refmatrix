@@ -1,0 +1,56 @@
+# local-lane slot=rmxtest1 sha=a3dc74b57b36bf1586c01cac65c9320245197cbf start=2026-11-26 03:01:32 load={ 8.16 9.57 10.16 }
+pyc-guard: recompiled 26 timestamp pyc(s) under /Users/rmxtest1/lane/runs/i1b2-mut-M18.3kr0/src/refmatrix as checked-hash (bug-037)
+F                                                                        [100%]
+=================================== FAILURES ===================================
+_________________ test_ledgers_share_one_helper[instructions] __________________
+
+ledger = 'instructions'
+
+    @pytest.mark.parametrize("ledger", _LEDGERS)
+    def test_ledgers_share_one_helper(ledger):
+        """AC-6 (D6, D7). One helper appends, reaps and counts for both ledgers. A row is written
+        by a real append at a clock 8 days (handoff: the PreCompact save's `precompact` row) or
+        100 days (instructions: a `loaded` row) in the past; a `{` line is planted; an append at
+        now reaps the old row (past the keep time: 7 days, 90 days) and keeps the `{` line; the
+        view (`rmx telemetry --context --format json`, `handoff` / `instructions`) reports one
+        unreadable line. `instructions-at-most-daily`: the reap runs at most once a day, on an
+        append (a row that crosses the 90 days an hour after a reap is kept until the append a
+        day later). `tests/test_compaction_handoff.py` passing unchanged is the rest of AC-6.
+        HEAD: an append that is not a handoff write reaps nothing (handoff); no `InstructionsLoaded`
+        entry is generated (instructions)."""
+        now = int(time.time())
+        if ledger == "handoff":
+            root, proj = iu.sandbox()
+            hooks = iu.render_hooks(proj)
+            path = iu.handoff_ledger_path(root)
+            env_in = iu.precompact_env(proj, LS)
+            iu.fire(root, hooks, "PreCompact", "auto", env_in, **iu.clock_env(now - 8 * iu.DAY))
+            rows, _ = _rows_after(path)
+            assert [r for r in rows if r.get("event") == "precompact"
+                    and now - iu.row_epoch(r) > 7 * iu.DAY], (
+                f"precondition: no 8-day-old precompact row was appended: {rows}")
+            with path.open("a", encoding="utf-8") as f:
+                f.write("{\n")
+            iu.fire(root, hooks, "PreCompact", "auto", env_in, **iu.clock_env(now))
+            keep, view_key = 7 * iu.DAY, "handoff"
+        else:
+            fx = _Loads()
+            root, path = fx.root, iu.ledger_path(fx.root)
+            env_in = fx.claude_md_env(reason="session_start")
+            if ledger == "instructions":
+                fx.fire(env_in, **iu.clock_env(now - 100 * iu.DAY))
+                rows, _ = _rows_after(path)
+>               assert len(rows) == 1 and now - iu.row_epoch(rows[0]) > 90 * iu.DAY, (
+                    f"precondition: no 100-day-old row (ts from the clock knob): {rows}")
+E               AssertionError: precondition: no 100-day-old row (ts from the clock knob): [{'agent_id': None, 'agent_type': None, 'bytes': 72, 'cause': 'session_start', 'event': 'InstructionsLoaded', 'outcome': 'loaded', 'session': 'i1b2ledg01', 'tool': None, 'ts': '2026-11-26T03:01:35-08:00', 'type': 'Project', 'unit': 'file:01ae2669f60eefff12520bd37b548169d887562cfe95376c73323da0c131e792', 'unit_sha': '21060977ba3551328bff31fc3e73e7d35f544ff6751a633607429a8ae268150a', 'v': 1}]
+E               assert (1 == 1 and (1795690895 - 1795690895.0) > (90 * 86400))
+E                +  where 1 = len([{'agent_id': None, 'agent_type': None, 'bytes': 72, 'cause': 'session_start', ...}])
+E                +  and   1795690895.0 = <function row_epoch at 0x10c63bd70>({'agent_id': None, 'agent_type': None, 'bytes': 72, 'cause': 'session_start', ...})
+E                +    where <function row_epoch at 0x10c63bd70> = iu.row_epoch
+E                +  and   86400 = iu.DAY
+
+tests/test_context_cost.py:494: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_context_cost.py::test_ledgers_share_one_helper[instructions]
+1 failed in 1.20s
+exit 1

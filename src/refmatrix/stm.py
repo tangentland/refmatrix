@@ -1075,6 +1075,101 @@ def _safe(session: str) -> str:
     return re.sub(r"[^A-Za-z0-9._-]+", "_", session) or "default"
 
 
+# ---- the compaction marker (task 10.3 R1-R4 with task-I1.b2 D1-D5; ADR 0007 #once) ----------
+#
+# "The window was emptied here." Compaction and /clear drop every byte a hook injected, so an
+# injected rule must be delivered again after them (ADR 0007 #once: an entry older than its own
+# context's marker suppresses nothing). One file per context under the session's `.emitted`
+# directory, written by temp + replace (10.3 f2: one writer per file, no read-modify-write
+# between the concurrent hooks). A subagent's or a teammate's envelope carries the LEAD's
+# `session_id` plus its own `agent_id` (bug-307, 2026-11-24), so its compaction writes
+# `marker.<agent_id>.json` and never the session's (task-I1.b2 #d3): its context is not the
+# lead's. The marker is not a ring event and not a focus-graph field (10.3 R3).
+
+MARKER_SCHEMA = 1
+MARKER_SOURCES = ("precompact", "compact", "clear")
+
+
+class Marker(typing.NamedTuple):
+    """The newest compaction of one context: `ts` epoch seconds, `source` one of
+    `MARKER_SOURCES`, or `unreadable` (10.3 f5: a file that exists and cannot be read counts
+    as "marker now", because a missed reset is the unsafe direction)."""
+    ts: float
+    source: str
+
+
+def emitted_dir(root: Path, session: str) -> Path:
+    """`<store>/stm/<session>.emitted/`: the session's last-emitted state (10.3 f2): the
+    markers, and the once-ledger entries of task-I1.b3 under `instructions/` (ADR 0007
+    #once)."""
+    return stm_dir(root) / f"{_safe(str(session))}.emitted"
+
+
+def marker_path(root: Path, session: str, agent_id: "str | None" = None) -> Path:
+    """`marker.json` for the main thread; `marker.<agent_id>.json` for a subagent's or a
+    teammate's own compaction (task-I1.b2 #d3)."""
+    name = f"marker.{_safe(str(agent_id))}.json" if agent_id else "marker.json"
+    return emitted_dir(root, session) / name
+
+
+def mark_compaction(root: Path, session: str, *, source: str,
+                    agent_id: "str | None" = None, writer: str = "rmx focus hook") -> dict:
+    """Write the context's marker (10.3 R1): `{schema, ts, source, writer}` by temp file +
+    replace, creating the directory. Raises `OSError` when it cannot be written (the caller
+    says it in ONE `Error: compaction marker not written: ...` line, exit 1; 10.3 R4,
+    task-I1.b2 #d2, never exit 2: bug-308) and `ValueError` for a source that is not a
+    compaction. Deletes nothing."""
+    import sys
+    if source not in MARKER_SOURCES:
+        raise ValueError(f"not a compaction source: {source!r} (want one of "
+                         f"{', '.join(MARKER_SOURCES)})")
+    p = marker_path(root, session, agent_id)
+    doc = {"schema": MARKER_SCHEMA, "ts": time.time(), "source": source, "writer": writer}
+    p.parent.mkdir(parents=True, exist_ok=True)
+    tmp = p.with_name(f".{p.name}.{os.getpid()}.tmp")
+    try:
+        tmp.write_text(json.dumps(doc, sort_keys=True) + "\n", encoding="utf-8")
+        os.replace(tmp, p)
+    except OSError:
+        try:
+            tmp.unlink(missing_ok=True)
+        except OSError as e:
+            # The write's own error is the one raised; a leftover temp is said, not hidden.
+            print(f"rmx: could not remove the temp marker {tmp}: {type(e).__name__}: {e}",
+                  file=sys.stderr)
+        raise
+    return doc
+
+
+def last_marker(root: Path, session: str, agent_id: "str | None" = None) -> "Marker | None":
+    """The context's marker (10.3 R2): None when it has none. A subagent's read is its own file
+    only: it never falls back to the session's marker (task-I1.b2 #d3; ADR 0007 #once, "a
+    subagent never inherits the lead's entries"). A file that exists and cannot be read or
+    parsed is `Marker(ts=now, source="unreadable")` plus ONE stderr line (10.3 f5). Every
+    reader calls this; nothing opens the file directly."""
+    import sys
+    p = marker_path(root, session, agent_id)
+    problem = None
+    try:
+        d = json.loads(p.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError) as e:      # unreadable, not UTF-8, or not JSON
+        d, problem = None, f"{type(e).__name__}: {e}"
+    if problem is None:
+        if not isinstance(d, dict):
+            problem = "not a JSON object"
+        elif not isinstance(d.get("ts"), (int, float)) or isinstance(d.get("ts"), bool):
+            problem = "no numeric ts"
+        elif d.get("source") not in MARKER_SOURCES:
+            problem = f"unknown source {d.get('source')!r}"
+    if problem is not None:
+        print(f"rmx: compaction marker {p} unreadable ({problem}); read as a compaction now",
+              file=sys.stderr)
+        return Marker(ts=time.time(), source="unreadable")
+    return Marker(ts=float(d["ts"]), source=str(d["source"]))
+
+
 def subject_slug(label: str) -> str:
     """Slug a subject label into a stable partition-key fragment. Lowercase,
     non-alphanumerics → `_`, collapsed, capped. Empty → 'subject'."""

@@ -1,0 +1,111 @@
+# local-lane slot=rmxtest1 sha=988f47fef4b342edebb218045587de125a4b4dd4 start=2026-11-26 03:17:49 load={ 8.39 9.53 10.13 }
+pyc-guard: recompiled 26 timestamp pyc(s) under /Users/rmxtest1/lane/runs/i1b2-mut-M6.KUnz/src/refmatrix as checked-hash (bug-037)
+FF                                                                       [100%]
+=================================== FAILURES ===================================
+_________________________ test_loaded_rows[no-daemon] __________________________
+
+state = 'no-daemon'
+
+    @pytest.mark.parametrize("state", ["no-daemon", "beside-held-writer"])
+    def test_loaded_rows(state):
+        """AC-5 (D7, D8). Firing the `InstructionsLoaded` entry for a path rule in the main session
+        (`path_glob_match`) and for a `CLAUDE.md` reload in a subagent (`compact`, `agent_id` +
+        `agent_type`) appends exactly two rows to `<store>/instructions/ledger.jsonl`, each with
+        exactly D7's keys: `unit` the unit id (rule; `unit_sha` its compiled sha) or
+        `file:<sha256 of the path>` (CLAUDE.md, not a unit); `type` = `memory_type`; `cause` =
+        `load_reason`; `bytes` = the file's size; `outcome` `loaded`; `event`
+        `InstructionsLoaded`; `agent_id` / `agent_type` from the envelope (null in the main
+        session); `tool` null; `session` the envelope's; `ts` ISO-8601 inside the run. No path text
+        from either envelope (file, trigger, glob, cwd, transcript, the file name `CLAUDE.md`) is in
+        the ledger file. Risk 5: beside a held writer lock it does not wait.
+        HEAD: no `InstructionsLoaded` entry is generated."""
+        fx = _Loads()
+        held = iu.held_writer(fx.root) if state == "beside-held-writer" else None
+        try:
+            t0 = time.time()
+            fx.fire(fx.rule_env(), timeout=60)
+            fx.fire(fx.claude_md_env(**iu.SUBAGENT), timeout=60)
+            t1 = time.time()
+        finally:
+            if held is not None:
+                held.close()
+        if held is not None:
+            assert t1 - t0 < 30, f"risk 5: the loaded writer waited on the held writer ({t1 - t0:.1f}s)"
+        led = iu.ledger_path(fx.root)
+        rows, bad = iu.ledger_rows(led)
+        assert bad == 0 and len(rows) == 2, (bad, rows)
+        for r in rows:
+            assert set(r) == iu.LEDGER_KEYS, f"D7: row keys {sorted(r)}"
+            assert r["event"] == "InstructionsLoaded" and r["outcome"] == "loaded", r
+            assert r["session"] == LS and r["tool"] is None and r["type"] == "Project", r
+            assert isinstance(r["v"], int) and isinstance(r["ts"], str), r
+            assert int(t0) - 1 <= iu.epoch_of(r["ts"]) <= t1 + 1, r
+        rule = next(r for r in rows if r["cause"] == "path_glob_match")
+        md = next(r for r in rows if r["cause"] == "compact")
+        assert rule["unit"] == "sample-rule" and rule["unit_sha"] == fx.rule_sha, rule
+        assert rule["bytes"] == fx.rule.stat().st_size, rule
+        assert rule["agent_id"] is None and rule["agent_type"] is None, rule
+>       assert md["unit"] == iu.path_hash_unit(fx.claude_md), md
+E       AssertionError: {'agent_id': 'a999', 'agent_type': 'ch-implementer', 'bytes': 72, 'cause': 'compact', ...}
+E       assert '/private/tmp...r/1/CLAUDE.md' == 'file:61d2d75...1151400def523'
+E         
+E         - file:61d2d75c1122d6b4ba7385af180ad2bb646c41ea59ce908e9271151400def523
+E         + /private/tmp/rmx-yqlu07yj/r/1/CLAUDE.md
+
+tests/test_context_cost.py:438: AssertionError
+_____________________ test_loaded_rows[beside-held-writer] _____________________
+
+state = 'beside-held-writer'
+
+    @pytest.mark.parametrize("state", ["no-daemon", "beside-held-writer"])
+    def test_loaded_rows(state):
+        """AC-5 (D7, D8). Firing the `InstructionsLoaded` entry for a path rule in the main session
+        (`path_glob_match`) and for a `CLAUDE.md` reload in a subagent (`compact`, `agent_id` +
+        `agent_type`) appends exactly two rows to `<store>/instructions/ledger.jsonl`, each with
+        exactly D7's keys: `unit` the unit id (rule; `unit_sha` its compiled sha) or
+        `file:<sha256 of the path>` (CLAUDE.md, not a unit); `type` = `memory_type`; `cause` =
+        `load_reason`; `bytes` = the file's size; `outcome` `loaded`; `event`
+        `InstructionsLoaded`; `agent_id` / `agent_type` from the envelope (null in the main
+        session); `tool` null; `session` the envelope's; `ts` ISO-8601 inside the run. No path text
+        from either envelope (file, trigger, glob, cwd, transcript, the file name `CLAUDE.md`) is in
+        the ledger file. Risk 5: beside a held writer lock it does not wait.
+        HEAD: no `InstructionsLoaded` entry is generated."""
+        fx = _Loads()
+        held = iu.held_writer(fx.root) if state == "beside-held-writer" else None
+        try:
+            t0 = time.time()
+            fx.fire(fx.rule_env(), timeout=60)
+            fx.fire(fx.claude_md_env(**iu.SUBAGENT), timeout=60)
+            t1 = time.time()
+        finally:
+            if held is not None:
+                held.close()
+        if held is not None:
+            assert t1 - t0 < 30, f"risk 5: the loaded writer waited on the held writer ({t1 - t0:.1f}s)"
+        led = iu.ledger_path(fx.root)
+        rows, bad = iu.ledger_rows(led)
+        assert bad == 0 and len(rows) == 2, (bad, rows)
+        for r in rows:
+            assert set(r) == iu.LEDGER_KEYS, f"D7: row keys {sorted(r)}"
+            assert r["event"] == "InstructionsLoaded" and r["outcome"] == "loaded", r
+            assert r["session"] == LS and r["tool"] is None and r["type"] == "Project", r
+            assert isinstance(r["v"], int) and isinstance(r["ts"], str), r
+            assert int(t0) - 1 <= iu.epoch_of(r["ts"]) <= t1 + 1, r
+        rule = next(r for r in rows if r["cause"] == "path_glob_match")
+        md = next(r for r in rows if r["cause"] == "compact")
+        assert rule["unit"] == "sample-rule" and rule["unit_sha"] == fx.rule_sha, rule
+        assert rule["bytes"] == fx.rule.stat().st_size, rule
+        assert rule["agent_id"] is None and rule["agent_type"] is None, rule
+>       assert md["unit"] == iu.path_hash_unit(fx.claude_md), md
+E       AssertionError: {'agent_id': 'a999', 'agent_type': 'ch-implementer', 'bytes': 72, 'cause': 'compact', ...}
+E       assert '/private/tmp...r/2/CLAUDE.md' == 'file:2cc5d2a...0127bccbe03f3'
+E         
+E         - file:2cc5d2a38e7a8d9ceda1c3972ff7e6c697c2feec281fb49a4d60127bccbe03f3
+E         + /private/tmp/rmx-yqlu07yj/r/2/CLAUDE.md
+
+tests/test_context_cost.py:438: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_context_cost.py::test_loaded_rows[no-daemon] - AssertionErr...
+FAILED tests/test_context_cost.py::test_loaded_rows[beside-held-writer] - Ass...
+2 failed in 1.43s
+exit 1

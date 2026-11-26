@@ -1,0 +1,20 @@
+# local-lane slot=rmxtest2 sha=8142ca0f189f6eada40ab388a39d5abdffdae6bb start=2026-11-26 01:45:23 load={ 9.36 7.89 7.33 }
+pyc-guard: recompiled 26 timestamp pyc(s) under /Users/rmxtest2/lane/runs/i1b2-mut-M23.PqyL/src/refmatrix as checked-hash (bug-037)
+F                                                                        [100%]
+=================================== FAILURES ===================================
+_____ test_internal_cli_is_exactly_the_seeded_set_and_quotes_the_decision ______
+
+    def test_internal_cli_is_exactly_the_seeded_set_and_quotes_the_decision():
+>       assert set(verbs.INTERNAL_CLI) == _INTERNAL_SEED, sorted(set(verbs.INTERNAL_CLI) ^ _INTERNAL_SEED)
+E       AssertionError: [('rules', 'loaded')]
+E       assert {('derive', '...ompact'), ...} == {('derive', '...ompact'), ...}
+E         
+E         Extra items in the right set:
+E         ('rules', 'loaded')
+E         Use -v to get more diff
+
+tests/test_verb_parity.py:841: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_verb_parity.py::test_internal_cli_is_exactly_the_seeded_set_and_quotes_the_decision
+1 failed in 0.23s
+exit 1

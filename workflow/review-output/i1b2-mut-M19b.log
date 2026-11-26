@@ -1,0 +1,56 @@
+# local-lane slot=rmxtest2 sha=15b9ab9be08a3fd34b336397b4e4b5bb0c47e60a start=2026-11-26 01:44:46 load={ 5.89 7.14 7.05 }
+pyc-guard: recompiled 26 timestamp pyc(s) under /Users/rmxtest2/lane/runs/i1b2-mut-M19b.nEhr/src/refmatrix as checked-hash (bug-037)
+F                                                                        [100%]
+=================================== FAILURES ===================================
+________________________ test_loaded_failures[no-store] ________________________
+
+case = 'no-store'
+
+    @pytest.mark.parametrize("case", ["unwritable-ledger-dir", "no-store"])
+    def test_loaded_failures(case):
+        """AC-7 (D7; ADR-0007 #consequences). `unwritable-ledger-dir`: a real 0555
+        `<store>/instructions/` -> the generated `rmx rules loaded` exits 1 with exactly one stderr
+        line naming the ledger's directory, no traceback, no row anywhere. `no-store`: the project's
+        `.refmatrix/` is gone and no `REFMATRIX_ROOT` is set (a Claude Code hook's env, cwd = the
+        project) -> exit 0, no row in the project, no row in the global store, and no store is
+        created. HEAD: no `InstructionsLoaded` entry is generated."""
+        fx = _Loads()
+        cmd = iu.the_command(fx.hooks, "InstructionsLoaded", iu.LOADED_NEEDLE)
+        env_in = fx.rule_env()
+        glob_ledger = iu.ledger_path(h.global_root())
+        glob_before = iu.file_state(glob_ledger)
+        if case == "unwritable-ledger-dir":
+            d = iu.ledger_path(fx.root).parent
+            iu.unwritable(d)
+            try:
+                r = iu.run_entry(cmd, fx.root, env_in)
+            finally:
+                iu.restore(d)
+            err = r.stderr.decode("utf-8", "replace")
+            lines = [ln for ln in err.splitlines() if ln.strip()]
+            assert r.returncode == 1, f"AC-7: want exit 1, got {r.returncode}: {err}"
+            assert "Traceback" not in err, err
+            spellings = {str(d), str(Path(d).resolve())}
+            assert len(lines) == 1 and any(s in lines[0] for s in spellings), (
+                f"AC-7: want ONE stderr line naming {d}: {lines}")
+            assert not iu.ledger_path(fx.root).exists()
+        else:
+            moved = fx.root.parent / "store-moved-away"
+            os.rename(fx.root, moved)
+            env = h.clean_env(HOME=os.environ["HOME"], REFMATRIX_ROOT=None)
+            r = iu.run_entry(cmd, fx.root, env_in, cwd=fx.proj, env=env)
+            err = r.stderr.decode("utf-8", "replace")
+            assert r.returncode == 0, f"AC-7: no store must not be an error: {r.returncode} {err}"
+            assert "Traceback" not in err, err
+>           assert not fx.root.exists(), "AC-7: the loaded writer created a store"
+E           AssertionError: AC-7: the loaded writer created a store
+E           assert not True
+E            +  where True = exists()
+E            +    where exists = PosixPath('/private/tmp/rmx-4yiva0xy/r/1/.refmatrix').exists
+E            +      where PosixPath('/private/tmp/rmx-4yiva0xy/r/1/.refmatrix') = <test_context_cost._Loads object at 0x1059363c0>.root
+
+tests/test_context_cost.py:567: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_context_cost.py::test_loaded_failures[no-store] - Assertion...
+1 failed in 0.63s
+exit 1

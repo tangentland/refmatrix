@@ -73,3 +73,381 @@ def test_focus_hook_empty_envelope_noop(tmp_path, monkeypatch):
     monkeypatch.setenv("REFMATRIX_ROOT", str(root))
     r = CliRunner().invoke(main, ["focus", "hook", "--event", "input"], input="")
     assert r.exit_code == 0  # malformed stdin = silent no-op
+
+
+# ---- task-I1.b2: the compaction marker (10.3 R1-R4 with D1-D5) ---------------------------------
+#
+# Spec: workflow/plans/plan-32-tasks/task-I1.b2-marker-and-ledger.md (AC-1 to AC-4; D4 puts them
+# here). Every event is fired the way Claude Code fires it: each command of the GENERATED config
+# (rendered under the recorded `instructions` option, task-I1.b #c-flag) whose matcher matches,
+# run by `/bin/bash -c` with the envelope on stdin, in the per-test sandbox project. The marker
+# file is 10.3 f2's `stm/<session>.emitted/marker.json` (D3: `marker.<agent_id>.json` for a
+# subagent's own compaction); `stm.last_marker` is called directly only in addition. No daemon
+# is up; one case of AC-2 runs beside a held writer lock (risk 5). Nothing in `src/` is patched.
+
+import os
+import time
+from pathlib import Path
+
+import pytest
+
+from tests import instruction_units_support as iu
+from tests import task21_1_support as h
+
+S = "i1b2sess01"
+
+
+def _strip_instruction_entries(hooks: dict) -> dict:
+    """`hooks` minus every command carrying the marker or the loaded writer, empty entries and
+    events dropped: what the render must equal with the option absent."""
+    out: dict = {}
+    for ev, entries in hooks.items():
+        kept = []
+        for e in entries:
+            hs = [hk for hk in e.get("hooks", [])
+                  if iu.MARKER_NEEDLE not in hk.get("command", "")
+                  and iu.LOADED_NEEDLE not in hk.get("command", "")]
+            if hs:
+                kept.append({**e, "hooks": hs})
+        if kept:
+            out[ev] = kept
+    return out
+
+
+def _focus_session_start_entries(hooks: dict) -> list:
+    return [e for e, _c in iu.entries_with(hooks, "SessionStart",
+                                           "focus hook --event session-start")]
+
+
+_AC1_OPTIONS = {
+    "on": dict(),
+    "on-checkpoint-off": dict(precompact_checkpoint=False),
+    "on-no-memory-hooks": dict(memory_hooks=False),
+    "only-precompact": dict(),
+    "off": dict(),
+}
+
+
+@pytest.mark.parametrize("option", list(_AC1_OPTIONS))
+def test_instruction_entries_follow_the_recorded_option(option):
+    """AC-1 (render half; the CLI --apply/--check half is in test_hooks_reproducible.py). With
+    `instructions` on: PreCompact holds the save entry and exactly ONE marker command, in an
+    entry of its own (never chained into the save command, 10.3 R1); SessionStart holds exactly
+    one marker command, in its own entry with matcher `compact|clear` (D1); one
+    `InstructionsLoaded` entry runs `rmx rules loaded` (D8); the session-start focus entry is
+    byte-identical to the render without the option (D1: no dispatch built into it); and the
+    render minus those three commands IS the render without the option. The marker entries do
+    not depend on the memory hooks or the checkpoint (10.3 R1: "present whether or not ...").
+    `only-precompact`: the option lists PreCompact alone, so only that entry renders (#c-flag:
+    the list of events whose entries are rendered). `off`: no instruction entry anywhere (the
+    behaviour HEAD already has; the case guards that the option stays opt-in).
+    HEAD: the option is not read, so no marker or loaded command is rendered."""
+    _root, proj = iu.sandbox()
+    flags = _AC1_OPTIONS[option]
+    events = (("PreCompact",) if option == "only-precompact"
+              else None if option == "off" else iu.INSTRUCTION_EVENTS)
+    base = iu.render_hooks(proj, instructions=None, **flags)
+    on = iu.render_hooks(proj, instructions=events, **flags)
+    if option == "off":
+        assert on == base
+        cmds = [hk["command"] for ents in on.values() for e in ents for hk in e["hooks"]]
+        assert not [c for c in cmds if iu.MARKER_NEEDLE in c or iu.LOADED_NEEDLE in c], cmds
+        assert "InstructionsLoaded" not in on
+        return
+
+    pre = iu.entries_with(on, "PreCompact", iu.MARKER_NEEDLE)
+    assert len(pre) == 1, f"AC-1: want exactly one PreCompact marker command; got {pre}"
+    entry, cmd = pre[0]
+    assert len(entry["hooks"]) == 1, f"AC-1: the marker shares a PreCompact entry: {entry}"
+    assert not any(n in cmd for n in iu.SAVE_NEEDLES), f"AC-1: marker chained to save: {cmd}"
+    saves = [c for e in on.get("PreCompact", []) for hk in e["hooks"]
+             for c in [hk["command"]] if any(n in c for n in iu.SAVE_NEEDLES)]
+    assert not [c for c in saves if "compact-marker" in c], f"AC-1: chained into save: {saves}"
+    if flags.get("memory_hooks", True):
+        assert len(saves) == 1, f"AC-1: the PreCompact save entry is not kept: {on['PreCompact']}"
+
+    ss = iu.entries_with(on, "SessionStart", iu.MARKER_NEEDLE)
+    loaded = iu.entries_with(on, "InstructionsLoaded", iu.LOADED_NEEDLE)
+    if option == "only-precompact":
+        assert not ss and not loaded, (
+            f"#c-flag: an event not in the option rendered its entry: {ss} {loaded}")
+    else:
+        assert len(ss) == 1, f"D1: want exactly one SessionStart marker command; got {ss}"
+        sentry, _scmd = ss[0]
+        assert sentry.get("matcher") == "compact|clear", sentry
+        assert len(sentry["hooks"]) == 1, f"D1: the SessionStart marker is chained: {sentry}"
+        assert len(on.get("InstructionsLoaded", [])) == 1 and len(loaded) == 1, (
+            f"D8: want one InstructionsLoaded entry running `rmx rules loaded`: "
+            f"{on.get('InstructionsLoaded')}")
+
+    assert _focus_session_start_entries(on) == _focus_session_start_entries(base), (
+        "AC-1: the session-start focus entry changed under the option (D1)")
+    assert _strip_instruction_entries(on) == base, (
+        "AC-1: the option changed more than its own entries")
+
+
+def _fire_marker_only(root, hooks, event, value, env_in, **extra):
+    """Just the marker command(s) of `event` whose matcher matches."""
+    return iu.fire(root, hooks, event, value, env_in, only=iu.MARKER_NEEDLE, **extra)
+
+
+def _last(root, session, agent_id=None):
+    from refmatrix import stm
+    if agent_id is None:
+        return stm.last_marker(root, session)
+    return stm.last_marker(root, session, agent_id=agent_id)
+
+
+def _assert_marker(root, session, source, t0, t1, agent_id=None):
+    m = _last(root, session, agent_id)
+    assert m is not None, f"no marker read for {session}/{agent_id}"
+    assert m.source == source, (m.source, source)
+    ts = iu.epoch_of(m.ts)
+    assert int(t0) - 1 <= ts <= t1 + 1, f"marker ts {m.ts!r} is outside the run [{t0}, {t1}]"
+
+
+_AC2_CASES = ["precompact", "compact", "clear", "resume", "startup",
+              "precompact-beside-held-writer", "compact-option-off"]
+
+
+@pytest.mark.parametrize("source", _AC2_CASES)
+def test_marker_by_event(source):
+    """AC-2 (10.3 AC-2/AC-3 with D1/D2). The whole fan-out of the event fires. PreCompact ->
+    `last_marker(...).source == "precompact"` with a ts inside the run; SessionStart `compact`
+    and `clear` -> those; `resume` and `startup` -> the marker file is unchanged (bytes and
+    mtime), both through the fan-out and when the marker command itself is handed that
+    envelope (D1: it reads `source` and writes nothing for any other event). The marker
+    command's stdout is empty in every case (D2: every PreCompact stdout byte is a summary
+    instruction) and it exits 0. Risk 5: once beside a held writer lock, no daemon up: it does
+    not wait. `compact-option-off`: without the option the SessionStart(compact) fan-out writes
+    no marker (D1: no dispatch inside `--event session-start`).
+    HEAD: no marker command is generated."""
+    root, proj = iu.sandbox()
+    if source == "compact-option-off":
+        hooks = iu.render_hooks(proj, instructions=None)
+        iu.fire(root, hooks, "SessionStart", "compact", iu.session_start_env(proj, S, "compact"))
+        assert not iu.emitted_dir(root, S).exists(), (
+            f"D1: a marker was written with the option off: {list(iu.emitted_dir(root, S).iterdir())}")
+        assert _last(root, S) is None
+        return
+    hooks = iu.render_hooks(proj)
+    marker = iu.marker_file(root, S)
+
+    if source in ("resume", "startup"):
+        mcmd = iu.the_command(hooks, "PreCompact", iu.MARKER_NEEDLE)
+        r = iu.run_entry(mcmd, root, iu.precompact_env(proj, S))
+        assert r.returncode == 0, r.stderr.decode()[-600:]
+        before = iu.file_state(marker)
+        assert before is not None, "the PreCompact marker entry wrote no marker.json"
+        env_in = iu.session_start_env(proj, S, source)
+        res = iu.fire(root, hooks, "SessionStart", source, env_in)
+        assert not [c for c, _r in res if iu.MARKER_NEEDLE in c], (
+            f"D1: the marker entry's matcher matched {source}")
+        sscmd = iu.the_command(hooks, "SessionStart", iu.MARKER_NEEDLE)
+        r = iu.run_entry(sscmd, root, env_in)
+        assert r.returncode == 0 and r.stdout == b"", (r.returncode, r.stdout, r.stderr)
+        assert iu.file_state(marker) == before, f"AC-2: SessionStart({source}) moved the marker"
+        assert _last(root, S).source == "precompact"
+        return
+
+    held = iu.held_writer(root) if source == "precompact-beside-held-writer" else None
+    try:
+        t0 = time.time()
+        if source.startswith("precompact"):
+            event, value, want = "PreCompact", "auto", "precompact"
+            env_in = iu.precompact_env(proj, S)
+        else:
+            event, value, want = "SessionStart", source, source
+            env_in = iu.session_start_env(proj, S, source)
+        if held is not None:
+            res = _fire_marker_only(root, hooks, event, value, env_in, timeout=60)
+        else:
+            res = iu.fire(root, hooks, event, value, env_in)
+        t1 = time.time()
+    finally:
+        if held is not None:
+            held.close()
+    r = iu.result_of(res, iu.MARKER_NEEDLE)
+    assert r.returncode == 0, f"marker entry exit {r.returncode}: {r.stderr.decode()[-600:]}"
+    assert r.stdout == b"", f"D2: the marker entry printed on stdout: {r.stdout[:300]!r}"
+    if held is not None:
+        assert t1 - t0 < 20, f"risk 5: the marker entry waited on the held writer ({t1 - t0:.1f}s)"
+    assert marker.is_file(), f"no {marker}"
+    _assert_marker(root, S, want, t0, t1)
+
+
+_AC3_CASES = ["nothing-else-moves", "unreadable", "unwritable-precompact",
+              "unwritable-compact", "exit-2-never-passed", "no-store"]
+
+_OLD_RMX_NO_MARKER = """#!/bin/sh
+# An older deployed rmx whose `focus hook --event` has no `compact-marker` choice (a rollback
+# after install window 1): click's usage error, exit 2 (bug-308).
+echo "Usage: rmx focus hook [OPTIONS]" >&2
+echo "Try 'rmx focus hook --help' for help." >&2
+echo "" >&2
+echo "Error: Invalid value for '--event': 'compact-marker' is not one of 'input', 'tool', 'tool-pre', 'say', 'session-start'." >&2
+exit 2
+"""
+
+
+@pytest.mark.parametrize("case", _AC3_CASES)
+def test_marker_failures(case, capfd):
+    """AC-3 (10.3 R3, R4, f5; D2). `nothing-else-moves`: every file under `stm/` but the
+    `.emitted` directory (the ring, `focus.json` and its graph `turn`) is byte-identical around
+    the marker entries of PreCompact, SessionStart(compact) and SessionStart(clear).
+    `unreadable`: a marker file holding `{` reads as `source == "unreadable"` (ts now) with ONE
+    stderr line; the next generated write replaces it. `unwritable-*`: a real 0555
+    `.emitted` directory -> the marker entry exits 1 (never 2, bug-308) with exactly one stderr
+    line, `Error: compaction marker not written: ...`, no traceback, nothing on stdout.
+    `exit-2-never-passed`: an older `rmx` on the hook PATH that exits 2 for the unknown
+    `--event` choice -> the generated marker command exits 1, not 2 (the `_handoff_cmd` rule;
+    the stub is registered in workflow/test_mock_registry.md). `no-store` (bsd-i1b2 r1 G1):
+    with the project's `.refmatrix/` gone and no `REFMATRIX_ROOT`, the generated marker exits
+    0, prints nothing and creates no store, no `stm/` and no global marker (kills mutant A).
+    HEAD: no marker command is generated, and `stm.last_marker` does not exist."""
+    root, proj = iu.sandbox()
+    hooks = iu.render_hooks(proj)
+    from refmatrix import stm
+
+    if case == "nothing-else-moves":
+        s = stm.Stm(root, S)
+        s.record("input", "work on build_context in context.py", refs=["build_context"])
+        s.record("tool", "Edit src/refmatrix/context.py", refs=["src/refmatrix/context.py"])
+        before = iu.stm_snapshot(root)
+        assert any(k.endswith(".focus.json") for k in before) and any(
+            k.endswith(".jsonl") for k in before), sorted(before)
+        t0 = time.time()
+        for event, value, env_in in (
+                ("PreCompact", "auto", iu.precompact_env(proj, S)),
+                ("SessionStart", "compact", iu.session_start_env(proj, S, "compact")),
+                ("SessionStart", "clear", iu.session_start_env(proj, S, "clear"))):
+            res = _fire_marker_only(root, hooks, event, value, env_in)
+            assert len(res) == 1 and res[0][1].returncode == 0, (
+                event, [(c[-60:], r.returncode, r.stderr[-300:]) for c, r in res])
+        assert iu.stm_snapshot(root) == before, "R3: the marker moved the ring or focus graph"
+        _assert_marker(root, S, "clear", t0, time.time())
+        return
+
+    if case == "unreadable":
+        p = iu.marker_file(root, S)
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text("{")
+        capfd.readouterr()
+        t0 = time.time()
+        m = _last(root, S)
+        t1 = time.time()
+        err = capfd.readouterr().err
+        assert m is not None and m.source == "unreadable", m
+        assert int(t0) - 1 <= iu.epoch_of(m.ts) <= t1 + 1, m
+        assert len([ln for ln in err.splitlines() if ln.strip()]) == 1, (
+            f"f5: want ONE stderr line for an unreadable marker: {err!r}")
+        r = iu.run_entry(iu.the_command(hooks, "PreCompact", iu.MARKER_NEEDLE), root,
+                         iu.precompact_env(proj, S))
+        assert r.returncode == 0, r.stderr.decode()[-600:]
+        assert _last(root, S).source == "precompact"
+        return
+
+    if case == "exit-2-never-passed":
+        cmd = iu.the_command(hooks, "PreCompact", iu.MARKER_NEEDLE)
+        home = Path(proj) / "oldhome"
+        (home / "bin").mkdir(parents=True)
+        stub = home / "bin" / "rmx"
+        stub.write_text(_OLD_RMX_NO_MARKER)
+        stub.chmod(0o755)
+        env = h.rmx_env(root)
+        env["HOME"] = str(home)                  # HOOK_ENV puts $HOME/bin first on PATH
+        r = iu.run_entry(cmd, root, iu.precompact_env(proj, S), env=env)
+        assert r.returncode != 2, "bug-308: the marker command passed click's exit 2 through"
+        assert r.returncode == 1, (r.returncode, r.stderr.decode()[-600:])
+        assert r.stdout == b"", r.stdout
+        return
+
+    if case == "no-store":
+        # bsd-i1b2 r1 G1 (mutant A `534da0c6`: the no-store guard deleted, survived 145
+        # tests). The project's `.refmatrix/` is gone and the hook's env has no
+        # `REFMATRIX_ROOT` (Claude Code sets none): the generated marker writes nothing
+        # anywhere and creates no store, no `stm/` and no global marker.
+        g = h.global_root()
+        g_before = sorted(str(p.relative_to(g)) for p in (g / "stm").rglob("*")) if (
+            g / "stm").exists() else None
+        moved = Path(proj) / "store-moved-away"
+        os.rename(root, moved)
+        env = h.clean_env(HOME=os.environ["HOME"], REFMATRIX_ROOT=None)
+        for event, value, env_in in (
+                ("PreCompact", "auto", iu.precompact_env(proj, S)),
+                ("SessionStart", "compact", iu.session_start_env(proj, S, "compact"))):
+            cmds = [c for e, c in iu.entries_with(hooks, event, iu.MARKER_NEEDLE)
+                    if iu.matches(e.get("matcher"), value)]
+            assert len(cmds) == 1, (event, cmds)
+            for c in cmds:
+                r = iu.run_entry(c, root, env_in, cwd=proj, env=env)
+                err = r.stderr.decode("utf-8", "replace")
+                assert r.returncode == 0, f"G1: no store must not be an error: {r.returncode} {err}"
+                assert r.stdout == b"" and "Traceback" not in err, (r.stdout, err)
+        assert not root.exists(), f"G1: the marker created a store: {sorted(root.rglob('*'))}"
+        assert not (moved / "stm").exists(), "G1: a marker reached the moved store"
+        g_after = sorted(str(p.relative_to(g)) for p in (g / "stm").rglob("*")) if (
+            g / "stm").exists() else None
+        assert g_after == g_before, f"G1: the marker wrote into the global store: {g_after}"
+        return
+
+    d = iu.emitted_dir(root, S)
+    iu.unwritable(d)
+    try:
+        if case == "unwritable-precompact":
+            res = iu.fire(root, hooks, "PreCompact", "auto", iu.precompact_env(proj, S))
+        else:
+            res = iu.fire(root, hooks, "SessionStart", "compact",
+                          iu.session_start_env(proj, S, "compact"))
+    finally:
+        iu.restore(d)
+    r = iu.result_of(res, iu.MARKER_NEEDLE)
+    err = r.stderr.decode("utf-8", "replace")
+    lines = [ln for ln in err.splitlines() if ln.strip()]
+    assert r.returncode == 1, f"R4/D2: want exit 1 on a failed write, got {r.returncode}: {err}"
+    assert "Traceback" not in err, err
+    assert len(lines) == 1 and lines[0].startswith("Error: compaction marker not written"), (
+        f"R4: want one `Error: compaction marker not written: ...` line: {lines}")
+    assert r.stdout == b"", r.stdout
+
+
+@pytest.mark.parametrize("who,event", [("subagent", "PreCompact"), ("subagent", "compact"),
+                                       ("teammate", "PreCompact"), ("teammate", "compact")])
+def test_marker_is_per_context(who, event):
+    """AC-4 (D3, bug-307; P5: a subagent's PreCompact and SessionStart(compact) both carry its
+    `agent_id`). The lead's marker is written first; then the other context's compaction (the
+    lead's `session_id` + its own `agent_id` / `agent_type`) fires the whole fan-out. It writes
+    `marker.<agent_id>.json`, leaves the session's `marker.json` unchanged (bytes and mtime),
+    and `last_marker(root, session, agent_id=...)` reads it, while the lead's read is still
+    the lead's. Before it, that context has no marker of its own (never inherited).
+    HEAD: no marker command is generated."""
+    root, proj = iu.sandbox()
+    hooks = iu.render_hooks(proj)
+    ctx = iu.SUBAGENT if who == "subagent" else iu.TEAMMATE
+    aid = ctx["agent_id"]
+    r = iu.run_entry(iu.the_command(hooks, "PreCompact", iu.MARKER_NEEDLE), root,
+                     iu.precompact_env(proj, S))
+    assert r.returncode == 0, r.stderr.decode()[-600:]
+    lead = iu.file_state(iu.marker_file(root, S))
+    assert lead is not None
+    assert _last(root, S, aid) is None, "D3: a subagent inherited the lead's marker"
+    t0 = time.time()
+    if event == "PreCompact":
+        res = iu.fire(root, hooks, "PreCompact", "auto",
+                      iu.precompact_env(proj, S, prompt_id="p-77", **ctx))
+        want = "precompact"
+    else:
+        res = iu.fire(root, hooks, "SessionStart", "compact",
+                      iu.session_start_env(proj, S, "compact", prompt_id="p-77",
+                                           model="claude-opus-5-5", **ctx))
+        want = "compact"
+    t1 = time.time()
+    rr = iu.result_of(res, iu.MARKER_NEEDLE)
+    assert rr.returncode == 0 and rr.stdout == b"", (rr.returncode, rr.stdout, rr.stderr)
+    assert iu.marker_file(root, S, aid).is_file(), (
+        f"D3: no marker.{aid}.json; .emitted holds "
+        f"{sorted(p.name for p in iu.emitted_dir(root, S).iterdir())}")
+    assert iu.file_state(iu.marker_file(root, S)) == lead, (
+        "D3: a subagent's compaction moved the session's marker")
+    _assert_marker(root, S, want, t0, t1, agent_id=aid)
+    assert _last(root, S).source == "precompact"

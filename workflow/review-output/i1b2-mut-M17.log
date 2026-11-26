@@ -1,0 +1,65 @@
+# local-lane slot=rmxtest2 sha=424f348b882cb3159132f8ca1a2e356fa182ffc8 start=2026-11-26 01:44:43 load={ 6.06 7.19 7.07 }
+pyc-guard: recompiled 26 timestamp pyc(s) under /Users/rmxtest2/lane/runs/i1b2-mut-M17.ZfyI/src/refmatrix as checked-hash (bug-037)
+F                                                                        [100%]
+=================================== FAILURES ===================================
+__________ test_ledgers_share_one_helper[instructions-at-most-daily] ___________
+
+ledger = 'instructions-at-most-daily'
+
+    @pytest.mark.parametrize("ledger", _LEDGERS)
+    def test_ledgers_share_one_helper(ledger):
+        """AC-6 (D6, D7). One helper appends, reaps and counts for both ledgers. A row is written
+        by a real append at a clock 8 days (handoff: the PreCompact save's `precompact` row) or
+        100 days (instructions: a `loaded` row) in the past; a `{` line is planted; an append at
+        now reaps the old row (past the keep time: 7 days, 90 days) and keeps the `{` line; the
+        view (`rmx telemetry --context --format json`, `handoff` / `instructions`) reports one
+        unreadable line. `instructions-at-most-daily`: the reap runs at most once a day, on an
+        append (a row that crosses the 90 days an hour after a reap is kept until the append a
+        day later). `tests/test_compaction_handoff.py` passing unchanged is the rest of AC-6.
+        HEAD: an append that is not a handoff write reaps nothing (handoff); no `InstructionsLoaded`
+        entry is generated (instructions)."""
+        now = int(time.time())
+        if ledger == "handoff":
+            root, proj = iu.sandbox()
+            hooks = iu.render_hooks(proj)
+            path = iu.handoff_ledger_path(root)
+            env_in = iu.precompact_env(proj, LS)
+            iu.fire(root, hooks, "PreCompact", "auto", env_in, **iu.clock_env(now - 8 * iu.DAY))
+            rows, _ = _rows_after(path)
+            assert [r for r in rows if r.get("event") == "precompact"
+                    and now - iu.row_epoch(r) > 7 * iu.DAY], (
+                f"precondition: no 8-day-old precompact row was appended: {rows}")
+            with path.open("a", encoding="utf-8") as f:
+                f.write("{\n")
+            iu.fire(root, hooks, "PreCompact", "auto", env_in, **iu.clock_env(now))
+            keep, view_key = 7 * iu.DAY, "handoff"
+        else:
+            fx = _Loads()
+            root, path = fx.root, iu.ledger_path(fx.root)
+            env_in = fx.claude_md_env(reason="session_start")
+            if ledger == "instructions":
+                fx.fire(env_in, **iu.clock_env(now - 100 * iu.DAY))
+                rows, _ = _rows_after(path)
+                assert len(rows) == 1 and now - iu.row_epoch(rows[0]) > 90 * iu.DAY, (
+                    f"precondition: no 100-day-old row (ts from the clock knob): {rows}")
+                with path.open("a", encoding="utf-8") as f:
+                    f.write("{\n")
+                fx.fire(env_in, **iu.clock_env(now))
+            else:
+                t1 = now - 120 * iu.DAY
+                tr = t1 + 90 * iu.DAY - 1800
+                fx.fire(env_in, **iu.clock_env(t1))                  # r1; first reap
+                fx.fire(env_in, **iu.clock_env(tr))                  # a reap; r1 is 89.98 d old
+                fx.fire(env_in, **iu.clock_env(tr + 3600))           # r1 now 90 d + 30 min old
+                rows, _ = _rows_after(path)
+>               assert len(rows) == 3 and min(iu.row_epoch(r) for r in rows) <= t1 + 1, (
+                    f"D7: a second reap ran within a day of the last one: {rows}")
+E               AssertionError: D7: a second reap ran within a day of the last one: [{'agent_id': None, 'agent_type': None, 'bytes': 72, 'cause': 'session_start', 'event': 'InstructionsLoaded', 'outcome': 'loaded', 'session': 'i1b2ledg01', 'tool': None, 'ts': '2026-10-27T02:14:44-07:00', 'type': 'Project', 'unit': 'file:96d4b45698d371c0ca3530001118f210716980a3bfb9a4f59bda46842c268662', 'unit_sha': '21060977ba3551328bff31fc3e73e7d35f544ff6751a633607429a8ae268150a', 'v': 1}, {'agent_id': None, 'agent_type': None, 'bytes': 72, 'cause': 'session_start', 'event': 'InstructionsLoaded', 'outcome': 'loaded', 'session': 'i1b2ledg01', 'tool': None, 'ts': '2026-10-27T03:14:44-07:00', 'type': 'Project', 'unit': 'file:96d4b45698d371c0ca3530001118f210716980a3bfb9a4f59bda46842c268662', 'unit_sha': '21060977ba3551328bff31fc3e73e7d35f544ff6751a633607429a8ae268150a', 'v': 1}]
+E               assert (2 == 3)
+E                +  where 2 = len([{'agent_id': None, 'agent_type': None, 'bytes': 72, 'cause': 'session_start', ...}, {'agent_id': None, 'agent_type': None, 'bytes': 72, 'cause': 'session_start', ...}])
+
+tests/test_context_cost.py:506: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_context_cost.py::test_ledgers_share_one_helper[instructions-at-most-daily]
+1 failed in 0.89s
+exit 1
