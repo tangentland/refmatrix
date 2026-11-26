@@ -159,7 +159,8 @@ def test_corroborated_fires_on_a_subject_spanning_several_dates(store):
     plan = {"clusters": [_cluster("daemon-writes", ["a", "b", "c", "d"], ids)],
             "unclustered": [], "stats": {}}
     dates = {100: 1.0, 101: 200000.0, 102: 400000.0, 103: 600000.0}
-    out = brief.corroborated(plan, dates=dates, min_members=3, min_dates=3)
+    out = brief.corroborated(plan, dates=dates, corpus=set(ids.values()), min_members=3,
+                              min_dates=3)
     assert [b.label for b in out] == ["daemon-writes"]
     assert sorted(out[0].evidence) == [100, 101, 102, 103]
 
@@ -170,8 +171,8 @@ def test_corroborated_does_not_fire_when_every_member_lands_on_one_day(store):
     plan = {"clusters": [_cluster("daemon-writes", ["a", "b", "c", "d"], ids)],
             "unclustered": [], "stats": {}}
     same_day = {i: 1000.0 + i for i in ids.values()}
-    assert brief.corroborated(plan, dates=same_day, min_members=3,
-                              min_dates=3) == []
+    assert brief.corroborated(plan, dates=same_day, corpus=set(ids.values()),
+                              min_members=3, min_dates=3) == []
 
 
 def test_corroborated_thresholds_are_real_knobs(store):
@@ -179,8 +180,10 @@ def test_corroborated_thresholds_are_real_knobs(store):
     plan = {"clusters": [_cluster("small", ["a", "b"], ids)],
             "unclustered": [], "stats": {}}
     dates = {100: 1.0, 101: 400000.0}
-    assert brief.corroborated(plan, dates=dates, min_members=3, min_dates=2) == []
-    assert len(brief.corroborated(plan, dates=dates, min_members=2,
+    corpus = set(ids.values())
+    assert brief.corroborated(plan, dates=dates, corpus=corpus, min_members=3,
+                              min_dates=2) == []
+    assert len(brief.corroborated(plan, dates=dates, corpus=corpus, min_members=2,
                                   min_dates=2)) == 1
 
 

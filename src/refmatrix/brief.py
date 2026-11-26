@@ -38,7 +38,7 @@ import re
 import time
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Iterable
+from typing import TYPE_CHECKING, Container, Iterable
 
 from refmatrix.consolidate import DEFAULT_EXCLUDE_MTYPES, DEFAULT_SCOPE, _OPERATIONAL_RE
 from refmatrix.store import _CONCEPT_SHIFT, _ENTITY_MASK
@@ -214,6 +214,7 @@ def _authored_ts(meta_json) -> "float | None":
 # ── detectors ──────────────────────────────────────────────────────────────
 
 def corroborated(plan: dict, *, dates: dict[int, float],
+                 corpus: "Container[int]",
                  min_members: int = MIN_MEMBERS,
                  min_dates: int = MIN_DATES) -> list[Brief]:
     """Subjects the corpus arrived at more than once, on more than one day.
@@ -222,10 +223,20 @@ def corroborated(plan: dict, *, dates: dict[int, float],
     one observation recorded four times — the writer's mood, not the corpus's
     agreement. Requiring distinct DAYS is what separates "this keeps coming
     back" from "this was on my mind that afternoon".
+
+    `corpus` is the brief's own corpus by id (`compile_briefs`' `rows`, the set
+    `_plan_unplaced` and `singleton` read). A cluster member outside it is
+    dropped BEFORE the thresholds, so the member count, the days and the
+    evidence all speak for the corpus `stats.memories` states. A caller plan (a
+    dry-run `memory compile` at its default exclusions) clusters the brief's
+    own saved `brief/*` rows too, and before this a subject's finding and
+    evidence counted them (bug-295, 2026-11-26). Required, not defaulted: a
+    detector that silently reads the whole plan is the bug.
     """
     out: list[Brief] = []
     for cluster in plan.get("clusters") or []:
-        members = [int(m["id"]) for m in cluster.get("members") or []]
+        listed = [int(m["id"]) for m in cluster.get("members") or []]
+        members = [m for m in listed if m in corpus]
         if len(members) < min_members:
             continue
         days = {_day(dates[m]) for m in members if m in dates}
@@ -535,7 +546,7 @@ def compile_briefs(store: "Store", *, plan: "dict | None" = None,
                 skipped_by[why_unplaced] = skipped_by.get(why_unplaced, 0) + n
             if "corroborated" in wanted:
                 dates = memory_dates(store, rows)
-                briefs += corroborated(plan, dates=dates,
+                briefs += corroborated(plan, dates=dates, corpus=rows,
                                        min_members=min_members,
                                        min_dates=min_dates)
                 ran.append("corroborated")
