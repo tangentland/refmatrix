@@ -911,7 +911,15 @@ def session_pointer_anomalies(root: Path, *, window_s: float = 86400.0) -> list[
 # clean check adds 0 B: hook text is paid in tokens. Every failure is one line, never a skip
 # (CLAUDE.md #no-silent-failures). When I1.e builds T4 checks, these fold into `checks/` units
 # bound to the compaction events (workflow/deferral_registry.md).
+#
+# The allow gate (lead follow-up, 2026-11-26): these are executables COMMITTED to a repo, and
+# recall-state (the CLI, the `rmx_recall_state` MCP verb, the compact hook) runs in any project
+# with a store. Unlike a Claude Code project hook there is no trust step, so a cloned repo could
+# run code through rmx. They run only when the resolved project root is a line of the user-level
+# `<user_home()>/recall-checks.allow` (one absolute path a line; blank and `#` lines ignored).
+# Not listed, or the file unreadable: no check runs and ONE anomaly line says so.
 RECALL_CHECKS_DIR = Path(".claude") / "recall-checks"
+RECALL_CHECKS_ALLOW = "recall-checks.allow"
 RECALL_CHECK_TIMEOUT_S = 3.0
 RECALL_CHECKS_BUDGET_S = 5.0
 RECALL_CHECK_MAX_LINES = 20
@@ -934,6 +942,34 @@ def _recall_check_seconds(env: str, default: float, said: "list[str]") -> float:
     said.append(f"recall checks: {env}={v!r} is not a positive number of seconds; "
                 f"using {default:g} s")
     return default
+
+
+def _recall_checks_gate(project: Path, n: int) -> "str | None":
+    """None when the user allow-listed `project` (resolved) in `<user_home()>/recall-checks.
+    allow`; else the ONE anomaly line saying why its `n` checks did not run. A missing allow
+    file lists nothing. A listed line that is not absolute, or does not resolve, matches
+    nothing."""
+    from refmatrix.taxonomy import user_home
+    allow = user_home() / RECALL_CHECKS_ALLOW
+    try:
+        root = project.resolve()
+        text = allow.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        text = ""
+    except (OSError, UnicodeDecodeError, RuntimeError) as e:
+        why = getattr(e, "strerror", None) or str(e)
+        return (f"recall checks: {n} present, not run: cannot read {allow}: "
+                f"{type(e).__name__}: {why}")
+    for line in text.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or not os.path.isabs(line):
+            continue
+        try:
+            if Path(line).resolve() == root:
+                return None
+        except (OSError, RuntimeError):
+            continue
+    return f"recall checks: {n} present, not run: {root} is not in {allow}"
 
 
 def _run_recall_check(path: Path, name: str, project: Path, limit: float, timeout: float,
@@ -989,7 +1025,8 @@ def recall_check_anomalies(project: Path) -> "list[str]":
     failure (a non-zero exit with no stdout, a timeout, a file that is not executable, an
     OSError) is `recall check <name> failed: <reason>`, and a check the 5 s budget leaves no
     time for is `recall check <name> not run: ...`. No directory: no lines. A subdirectory is
-    not a check."""
+    not a check. Nothing runs unless the user allow-listed the project
+    (`_recall_checks_gate`: a repo's committed executables, no trust step)."""
     project = Path(project)
     d = project / RECALL_CHECKS_DIR
     said: list[str] = []
@@ -1002,12 +1039,21 @@ def recall_check_anomalies(project: Path) -> "list[str]":
         return said
     except OSError as e:
         return said + [f"recall checks: cannot read {d}: {type(e).__name__}: {e}"]
-    start = time.monotonic()
+    checks: "list[tuple[os.DirEntry, OSError | None]]" = []
     for e in entries:
         try:
-            if e.is_dir():
-                continue
+            if not e.is_dir():
+                checks.append((e, None))
         except OSError as exc:
+            checks.append((e, exc))
+    if not checks:
+        return said
+    gate = _recall_checks_gate(project, len(checks))
+    if gate is not None:
+        return said + [gate]
+    start = time.monotonic()
+    for e, exc in checks:
+        if exc is not None:
             said.append(f"recall check {e.name} failed: {type(exc).__name__}: {exc}")
             continue
         left = budget - (time.monotonic() - start)
