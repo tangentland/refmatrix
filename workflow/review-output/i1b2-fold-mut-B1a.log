@@ -1,0 +1,5 @@
+# local-lane slot=rmxtest1 sha=17cca654959179e66bc3544550500c8d5f674871 start=2026-11-26 06:22:13 load={ 9.84 10.05 9.58 }
+pyc-guard: recompiled 26 timestamp pyc(s) under /Users/rmxtest1/lane/runs/i1b2-fold-mut-B1a.ceug/src/refmatrix as checked-hash (bug-037)
+..                                                                       [100%]
+2 passed in 2.04s
+exit 0
