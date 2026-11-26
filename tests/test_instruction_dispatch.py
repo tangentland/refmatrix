@@ -32,6 +32,7 @@ import re
 import shutil
 import subprocess
 import time
+import uuid
 from pathlib import Path
 
 import pytest
@@ -197,6 +198,45 @@ def test_deny_who_where(case, tmp_path):
     raw = iu.ledger_path(root).read_text()
     assert text not in raw and str(elsewhere) not in raw and str(proj) not in raw, (
         "D7: command or path text in the ledger")
+
+
+@pytest.mark.parametrize("case", ["home-expanded", "relative-no-cwd"])
+def test_file_target_edges(case, tmp_path):
+    """L290 (4), bsd-i1c r1 G1 / G2, through the generated command with
+    `dispatch-deny-edit-store` (`where: store` on Edit). `home-expanded` (kills X6): an Edit of
+    `~/<dir>/pyproject.toml`, `<dir>` a store tree under the hook's HOME, from a no-store cwd,
+    is judged at the expanded path: denied. `relative-no-cwd` (kills X11): a relative
+    `pyproject.toml` from an envelope with no `cwd` has no known directory (None), never the
+    dispatcher's process cwd (the project, a store tree): nothing."""
+    root, proj, hooks = _setup("dispatch-deny-edit-store")
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    iu.no_store_above(elsewhere)
+    home = Path(os.environ["HOME"])
+    made = None
+    if case == "home-expanded":
+        name = "i1c-g1-" + uuid.uuid4().hex[:10]
+        made = home / name
+        (made / ".refmatrix").mkdir(parents=True)
+        fp, want = f"~/{name}/pyproject.toml", True
+        env_in = iu.tool_env(proj, S, "PreToolUse", "Edit",
+                             {"file_path": fp, "old_string": "a", "new_string": "b"},
+                             cwd=elsewhere)
+    else:
+        fp, want = "pyproject.toml", False
+        env_in = iu.tool_env(proj, S, "PreToolUse", "Edit",
+                             {"file_path": fp, "old_string": "a", "new_string": "b"})
+        env_in.pop("cwd", None)
+    try:
+        r = iu.fire_dispatch(root, hooks, env_in, env=iu.hook_env(root, HOME=str(home)),
+                             timeout=60)
+    finally:
+        if made is not None:
+            shutil.rmtree(made)
+    if want:
+        iu.assert_denied(r, "DISPATCH-STORE-EDIT-TEXT")
+    else:
+        iu.assert_nothing(r, case)
 
 
 # ---- AC-2: a non-matching call starts no `rmx` (D2) ----------------------------------------
