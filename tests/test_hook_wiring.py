@@ -631,7 +631,12 @@ def test_parallel_tool_pre_captures_are_not_misattributed():
     is counted as a `FileNotFoundError` blamed on the wrong call. With a per-process temp name
     no row is written. Three rounds of 24 parallel captures, one session, a writable store.
     The lost-entry race under the read-modify-write is bug-332 and is NOT asserted here.
-    `7b6c8bef`: fixed temp name; a misattributed row is expected in at least one round."""
+    `7b6c8bef`: fixed temp name; a misattributed row is expected in at least one round.
+
+    Determinism (lead ruling on RED's trap (e), 2026-11-26): the FAIL side is probabilistic
+    (it needs two processes to meet on the shared temp name; 3 x 24 makes a miss unlikely, and
+    the RED run at 84725029 saw 4 rows), but the PASS side is deterministic: with a per-process
+    temp name no `os.replace` can lose its source, so no row is ever written."""
     import subprocess
     root, proj = iu.sandbox()
     iu.install_local(proj)
