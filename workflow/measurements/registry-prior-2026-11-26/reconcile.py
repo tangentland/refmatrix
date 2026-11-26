@@ -210,7 +210,9 @@ def main():
     # One label per row: the owner's label (A even digit, B odd), pilot and overlap included.
     final = {}
     for i in order:
-        src = (pa if owner(i) == "a" else pb) if i in pilot else (fa if owner(i) == "a" else fb)
+        full, pil = (fa, pa) if owner(i) == "a" else (fb, pb)
+        # A pilot row re-scored under R7-R11 lives in the full file; otherwise the pilot label.
+        src = full if (i in full) else pil
         if i in src:  # a missing row is already listed above; it is counted out, not guessed
             final[i] = src[i]
     n = len(final)
