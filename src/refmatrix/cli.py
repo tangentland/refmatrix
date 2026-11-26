@@ -13979,7 +13979,7 @@ class _RecallCall:
                            err=True)
             finally:
                 rs.close()
-        _uo.annotate(items, term_ids=term_ids, name_ids={}, paths=paths)
+        _uo.annotate(items, term_ids=term_ids, name_ids={}, paths=paths, project=root.parent)
         mode, mode_n = _uo.mode_counts(root, self.session, (phase or {}).get("stm_events_n"))
         return self.uo_plan.obs(cue_n=len(gate), mode=mode, mode_n=mode_n)
 

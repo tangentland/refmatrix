@@ -412,6 +412,21 @@ def _file_of_name(name: "str | None", project: "Path | None") -> "str | None":
     return str(q) if q.is_file() else None
 
 
+def _project_relative(p: str, project: "Path | None") -> str:
+    """D9: a file under the project is stored relative to it (T13 allows either form; the
+    report resolves it against the row's `root`): about 40 B less per row on the live tree."""
+    if project is None or not os.path.isabs(p):
+        return p
+    try:
+        return Path(p).relative_to(Path(project)).as_posix()
+    except ValueError:
+        try:
+            return Path(os.path.realpath(p)).relative_to(
+                Path(os.path.realpath(project))).as_posix()
+        except ValueError:
+            return p
+
+
 def annotate(items: "list[dict]", *, term_ids: "list[int]", name_ids: "dict[str, int]",
              paths: "dict[int, str | None]", project: "Path | None" = None) -> None:
     """Set each item's `cue` and `path` in place. An item a symbol section rendered
@@ -433,7 +448,7 @@ def annotate(items: "list[dict]", *, term_ids: "list[int]", name_ids: "dict[str,
             p = md.get("source_path") or it.get("source_path")
         if not p and _event_kind(it) in ("doc", "code"):
             p = _file_of_name(it.get("name"), project)
-        it["path"] = str(p) if p else None
+        it["path"] = _project_relative(str(p), project) if p else None
 
 
 # ---- the activity mode (D2b) ----------------------------------------------------------------
