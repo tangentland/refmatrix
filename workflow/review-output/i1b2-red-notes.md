@@ -167,3 +167,30 @@ Contracts the tests fix that the spec leaves open. GREEN does not start until th
 - **D9's other known files** (a nested `CLAUDE.md`, the user-level files) are not exercised;
   only the project `CLAUDE.md` is shown by name. The reap's bound by the ledger's size is not
   measured. {#gap-d9}
+
+## Fold RED for bsd-i1b2 r1 (c3df67a2) {#fold-r1}
+
+rel: depends-on -> [[bsd-i1b2-r1-c3df67a2]]
+
+Tests at `f5c0f85d` (on GREEN's `c3df67a2`, merged fast-forward). Lane `i1b2-fold-red`
+(`test_hook_wiring.py`, `test_hooks_reproducible.py`, `test_context_cost.py`,
+`test_compaction_handoff.py`): **4 failed, 150 passed**. The bsd's mutants were re-applied on
+top of `f5c0f85d` (branches `fold-mut-A`/`B`/`C` in this clone) and run on the lane. {#fold-run}
+
+| finding | test | at c3df67a2 | E line / kill |
+|---|---|---|---|
+| B1 | `test_context_cost.py::test_ledgers_share_one_helper[handoff-bad-ts]` | fails | `B1: the PreCompact save exits 1: … OverflowError: mktime argument out of range` (`handoff._row_epoch`) |
+| B1 | `…[instructions-bad-ts]` | fails | ``B1: `rules loaded` failed on a planted row: 1 … OverflowError`` (`instructions.ledger_row_epoch`); the view half runs once the append survives |
+| G1 | `test_hook_wiring.py::test_marker_failures[no-store]` | passes | kills mutant A: MUTA_LINE |
+| G2 | `test_context_cost.py::test_ledgers_share_one_helper[append-waits-for-the-lock]` | passes | kills mutant B: `G2: the append did not wait for the held ledger lock (reached=False, exit=None, rows=[…])` |
+| G3 | `…[handoff]` (the `reap` row assertion) | passes | kills mutant C: MUTC_LINE |
+| S1 | `…[handoff-lone-surrogate]` | fails | `UnicodeEncodeError: 'utf-8' codec can't encode character '\udc80' … surrogates not allowed` (`jsonl_ledger.py:160`) |
+| S3 | `test_hooks_reproducible.py::test_instruction_guards[check-recorded-unknown-event]`, `[apply-unknown-event]`, `[loaded-unreadable-file]` | pass | pin existing behaviour (no kill claimed) |
+| M2 | `test_context_cost.py::test_instructions_view[unreadable-import]` | fails | `M2: an unreadable imported file is skipped uncounted; notes=[]` |
+
+{#fold-table}
+
+Contracts these add, for GREEN: G2 reads the lock file from `jsonl_ledger.lock_path` and
+detects the child at the lock with `/usr/sbin/lsof -t`; M2 wants a note in
+`instructions.notes` naming `extra.md` (and a text `note:` line naming it); B1's handoff case
+wants the save's stdout to still hold "authoritative" and the planted row kept. {#fold-contracts}
