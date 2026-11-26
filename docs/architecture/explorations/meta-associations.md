@@ -757,3 +757,35 @@ Per arm (2 and 3), on the held-out **answer** family:
 Arm 2 is also reported on the answer prompts that carry a `Q<n>`, since it changes nothing on the
 rest. Arm 3 changes every prompt's cue, so its ack and other rows are part of its band (the
 "no family below −2 pp" clause). {#m10-bands-note}
+
+#### Amendment (L268, 2026-11-25) {#m10-amendment}
+
+rel: amends -> [[#m10-prereg]]
+rel: derives-from -> [[plan-of-plans#rulings]] {ruling: "L268"}
+
+The text above is the original pre-registration (`8a882824`), kept as written and now amended.
+The first run was stopped at 1,507 cached calls before any result was read. The diagnosis: 438
+of the 627 held-out turns from M4's loader were machine turns, and one arm-2 call on a long
+relayed message ran over 15 minutes. The lead ruled (L268, POP `#rulings`): {#m10-amendment-note}
+
+- **A1, population.** A *human prompt* is a turn from M4's loader that does not start with
+  `Another Claude session sent`, `<bash-`, `[Request interrupted`, `This session is being
+  continued`, or a shape `stm.is_ambient_text` accepts (`<channel`, `<task-notification`,
+  `[SYSTEM NOTIFICATION`). The machine-turn count is reported by kind. The arms, metric and bands
+  are unchanged and apply to human prompts.
+- **A2, slow calls.** Arm 2 stays uncapped, and every call keeps its real result. Calls over 60 s
+  and over 600 s are counted as their own rows, and each arm is reported both with and without
+  them. (The product's `--timeout 5` bounds only the rerank, which is off in every arm here.)
+- **A3, run hygiene.** One process, `nice -n 15`, launched when the 1-minute load is under 8 and
+  the verify lanes are idle; a progress deadline replaces the wall-clock timeout.
+- **Cached results.** Calls cached before the amendment carry no duration, so every human-prompt
+  call is re-run with its duration recorded. Each re-run result is compared with its cached one
+  (the arms have no time-dependent step, so a difference is a finding, not noise).
+
+{#m10-amendment-list}
+
+**Re-split of M4-M6 (L268, sensitivity, no new bands).** M4-M6 used the same loader, so their
+prompt-keyed numbers mixed machine turns in. Machine turns are real hook deliveries, so they are
+split, not dropped: M4's recall ceiling (1,572 new-touch golds, 43 retrieved, 2.7%), M5's blend Δ,
+and M6's STM-score held-line ordering, each by human vs machine turn, with intervals, and
+whether any L-row reading changes. {#m10-resplit}
