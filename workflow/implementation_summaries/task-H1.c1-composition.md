@@ -25,21 +25,21 @@ commits: `4d171f72` (the change), `abf8f28e` (an unreadable overlay is refused b
 `5ef85937` (`render_artifacts` composes; the D1 deferral row). This agent wrote no test and
 edited none of RED's. {#lead}
 
-**Not yet mergeable, for two reasons outside `src/`:**
+**Status of the two outside blockers (updated 2026-11-26):**
 
-1. **I1.c's `tdd` pack (L281 T1).** A composed project defaults to `practices: ["tdd"]`. A
-   practice is known only while `templates/practices/<name>/` exists, so until I1.c merges every
+1. **I1.c's `tdd` pack (L281 T1).** A composed project defaults to `practices: ["tdd"]`, and a
+   practice is known only while `templates/practices/<name>/` exists. Without the pack, every
    `--roster all` and `rmx init` case is refused with `` `practices` names unknown practice(s)
-   tdd ``. On the branch head that is 38 failures, every one on that line (see [[#lanes]]). Two of
-   them are existing tests that run `rmx init`: `test_check_classes[init-then-check]` and
-   `test_rmx_init_installs_the_pair_at_user_level`. To prove the rest, a scratch branch adds an
-   empty `templates/practices/tdd/__init__.py` (`scratch-h1c1-tdd` `6b9f7c05`,
-   `scratch-h1c1-tdd-2` `b09f7de0`). That branch is never merged. The branch rebases onto I1.c's
-   merge before ch-bsd.
-2. **A RED test breaks a repo guard.** `test_wallclock_census` rejects
-   `test_composition.py:471` (`took < 8`, an unlisted wall-clock bound, 29.4 #r3-rule). It fails
-   the same way at RED's sha (`h1c1-red-wallclock-9250a5c2.log`). The lead has it. O9's kill
-   currently rests on that line ([[#mutations]]).
+   tdd `` (38 cases on the branch alone, two of them existing `rmx init` tests). The lanes below
+   use the REAL pack: green-i1c's `37ee67bd` (`practices/tdd/`: `practice.md` and three trigger
+   units, nothing else), cherry-picked as `e1bb210a` on the test branch `h1c1-with-tdd-37ee67bd`
+   (on top of task head `7a24ced3`). The task branch itself does not carry the pack: it rebases
+   onto I1.c's merge before ch-bsd. The earlier empty stand-in (`6b9f7c05`, `b09f7de0`) was
+   used only for the first runs and the mutants.
+2. **bug-335 (RED's `took < 8` rejected by the wall-clock census): fixed and merged.** The fix
+   is red-h1c1's `red-h1c1-fix` `ddb981dc` (test change `6a15082e`: one line names both
+   `RMX_LS_FILES_TIMEOUT_S` and `0.5 s`), merged into `task-H1.c1-composition` as `7a24ced3`.
+   O9 now fails on that assertion (RED's `h1c1-fix-O9-23ae0337.log`).
 
 {#blockers}
 
@@ -169,6 +169,7 @@ sorted lists. A hand-edited value is kept byte for byte. {#t4}
 | `h1c1-green-5ef85937` | head `5ef85937` | RED's 5 + census | 39 failed, 198 passed, 1 skipped: 38 tdd + the census row |
 | `h1c1-green-scratch-b09f7de0` | head + tdd stand-in | RED's 5 + census | 236 passed, 1 skipped, 1 failed (the census row) |
 | `h1c1-guards-b09f7de0` | same | the 9 repo guards + `test_search_hooks`, `test_sync_and_extras` | 423 passed, 1 failed (the census row) |
+| `h1c1-verify-e1bb210a-1..3` | **final: task head `7a24ced3` + the real tdd pack `37ee67bd` (as `e1bb210a`)** | verify set, 165 files | 1012 + 1330 (1 skipped, 1 xpassed) + 1027 passed; 5 failed, none in `src/`'s reach (see below) |
 
 {#lanes-body}
 
@@ -178,6 +179,20 @@ are 145 files), the nine repo guards and `test_gmd_lint_requires_version`. That 
 files, listed in the lane commands. `./scripts/lint-gmd.sh` (with `RMX_DEV_PYTHON` set to the
 dev venv, as a clone needs; bug-253): 1366 files, **0 errors**, 92 warnings. `gen-cli-tree.py
 --check`: the docs sections match. {#verify-notes}
+
+**The final run, `e1bb210a` (real pack):** every composition case, RED's five files and the census
+are green. Of the 5 failures, 1 is bug-297 (`test_gmd_lint_requires_version`, its 22 E lines equal
+master `cc694542`'s). 1 is a RED flake in `test_init_and_install_hooks_render_the_same`: its
+`_project_files` substitutes the path with `/`→`-`, but the memory-dir slug (`cctree.slug_for`)
+also maps `_`→`-`, so a sandbox mkdtemp name holding `_` leaves the r/1 and r/2 slugs differing
+(reproduced under `/private/tmp/claude-501/s_b.x7e8/r/{1,2}`; reported to the lead). The other 3
+are what picking the pack ALONE does to the uncomposed path, which compiles every practice's units
+as I1.b1 built it: `test_apply_compiles_local_units` and
+`test_check_compiled_file_absent[zero-units]` see the three tdd triggers, and this checkout's tracked
+`.claude/rmx-instructions.json` lacks them (`test_repo_instruction_artifacts_match_their_render`).
+I1.c's branch carries the regenerated compiled file and its changes to those two test files, so
+all three resolve at the rebase onto I1.c's merge. {#final-run}
+
 
 ## Mutations {#mutations}
 
@@ -209,7 +224,7 @@ reason; none hangs; no survivor.** {#mutations-lead}
 | O6 | no `.git`: a recursive walk | `test_detection[no-git]` | outside git, a nested manifest or extension files detected a stack |
 | O7 | cell limit `>=` | `test_preload_budget[cell-over-6000]` | a 6,000 B cell exited 1 |
 | O8 | a stale overlay skill not orphaned | `test_overlay_skill[deleted]` | --apply left the overlay skill of a deleted overlay |
-| O9 | the `ls-files` knob not read | `test_detection_failures[git-held]` | --apply took 10.3 s: the knob is not read (**this is the census-rejected line**) |
+| O9 | the `ls-files` knob not read | `test_detection_failures[git-held]` | --apply took 10.3 s: the knob is not read (the old line; since bug-335's fix it fails on the knob message, RED's log) |
 | O10 | `--check` renders from the RECORDED detection | `[selected-not-installed]`, `[manifest-removed]` | a detected stack whose pack is not installed passed (2 failed) |
 | O11 | `requires` ignored | `test_detection[framework-without-base]` | a framework was selected without its base stack |
 | G1 | `copy_class`: a list-only difference is `generated` | `test_agent_render[hand-edited-list]` | a hand-edited `skills:` list passed --check |
@@ -222,11 +237,9 @@ O1 (the preamble guard allowing one `.local.md`) is a mutation of the test's gua
 six plants (scratch run above). G1 and G2 are GREEN's own additions: two branches no listed
 mutant reached. {#mutations-notes}
 
-**For RED's census fix:** if `took < 8` becomes a class-B check, O9 still needs a killer.
-GREEN's refusal reads ``Error: stack detection: `git ls-files` in <P> did not finish within
-0.5 s (RMX_LS_FILES_TIMEOUT_S); no stack can be detected``. Asserting `0.5 s` in the output
-kills O9: the unread knob makes the message say 10 s, and the test's own 60 s timeout holds
-past the shim's 30 s sleep. {#o9-note}
+**O9 after bug-335's fix:** the run above killed O9 on `took < 8`. That line is gone (red-h1c1's
+`6a15082e`, merged as `7a24ced3`). The test now asserts one line naming `RMX_LS_FILES_TIMEOUT_S`
+and `0.5 s`, and RED's `h1c1-fix-O9-23ae0337.log` shows O9 failing on it. {#o9-note}
 
 ## The real run {#real-run}
 
