@@ -5,7 +5,7 @@ title: "Task H1.b: one stack-neutral core per role in the template, stack text e
 tags: [task, plan-32, h1, templates, agents, composition, packs, cat-herder, guard]
 metadata:
   node_type: task
-  status: approved
+  status: completed
   plan: plan-32-instruction-architecture
   created: 2026-11-26
   author: ch-architect (Fable 5.2)
