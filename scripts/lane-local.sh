@@ -15,6 +15,8 @@
 # as that user: own HOME, own ~/.refmatrix, own launchd domain, own TMPDIR, and NO write access to
 # the live stores or their sockets (they belong to tholley, mode 755 / socket 600). Packages: the
 # slot's thin ~/.venv-lane over .venv-eval's site-packages (same versions as the local verify runs).
+# Worktrees go under ~/lane/runs.noindex: Spotlight skips a `.noindex` folder, and on 2026-11-26 its
+# mdworkers indexing each fresh worktree took ~200% CPU against ~139% for the tests themselves.
 # HF_HUB_OFFLINE=1, PYTHONPATH=<worktree>/src. The log is copied to
 # <repo-dir>/workflow/review-output/<log-name>.log. Exit code = pytest's.
 # All slots busy → waits (15 s polls) up to LOCAL_LANE_WAIT_S (default 3600), then exit 4.
@@ -54,10 +56,10 @@ while :; do
     U=rmxtest$n
     sudo -n -H -u "$U" bash -c "
       set -u
-      mkdir -p ~/lane/runs ~/lane/logs
+      mkdir -p ~/lane/runs.noindex ~/lane/logs
       exec /usr/bin/lockf -t 0 ~/lane/slot.lock bash -c '
         set -u
-        WT=\$(mktemp -d ~/lane/runs/$NAME.XXXX)
+        WT=\$(mktemp -d ~/lane/runs.noindex/$NAME.XXXX)
         git -C ~/lane/refmatrix fetch -q \"$REPO\" $SHA 2>/dev/null || git -C ~/lane/refmatrix fetch -q \"$REPO\" \"+refs/heads/*:refs/remotes/src/*\"
         git -C ~/lane/refmatrix worktree add -q --detach \"\$WT\" $SHA || { echo \"local-lane: checkout of $SHA failed\"; exit 2; }
         ln -sfn ~/.venv-lane \"\$WT/.venv-eval\"
