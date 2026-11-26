@@ -2065,13 +2065,15 @@ _PRODUCER_OF = (
 
 def _dispatcher_cmds(root: Path, event: str) -> "list[str]":
     """Every generated `event` command of the project of `root` with the b3 events in the
-    recorded `instructions` option, after a real `rmx install-hooks --apply` compiled a unit
-    that delivers on both tool events (`sample-context`: a `context` inject whose `post`
-    fallback lands on PostToolUse; task-I1.b3 #d1)."""
+    recorded `instructions` option, after a real `rmx install-hooks --apply` compiled units
+    that deliver on both tool events. A tool event's entry renders only when a unit's outcome
+    lands on it (task-I1.b3 #d1, RED's trap 1, lead ruling 2026-11-26), so it takes two:
+    `sample-deny` lands on PreToolUse, and `sample-context` (a `context` inject whose `post`
+    fallback lands on PostToolUse while CONTEXT_VERIFIED is off) lands on PostToolUse."""
     from tests import instruction_units_support as iu
     proj = root.parent
     if not (proj / iu.COMPILED).exists():
-        iu.install_local(proj, ("sample-context",))
+        iu.install_local(proj, ("sample-deny", "sample-context"))
         r = iu.apply(root)
         assert r.returncode == 0, f"fixture: --apply failed: {iu.out_of(r)[-1500:]}"
     return [hk["command"] for e in iu.dispatch_hooks(proj).get(event, [])
