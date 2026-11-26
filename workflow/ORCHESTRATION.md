@@ -125,7 +125,14 @@ failing; never red; the lane). {#task-tests}
   this case; propose the lighter path first. {#proportionate}
 - **Measure before deciding**, read-only, on a copy of `catalog.read.duckdb`. {#measure}
 - **Registry:** every defect found gets a `workflow/bug_registry.md` row. {#registry}
-- **Watch long runs:** tail an agent's log after its expected duration. {#watch}
+- **Watch long runs, automatically** (the user, 2026-11-26: "we need a way to produce these
+  utilization signals automatically. we should have seen all of this overhead sooner"). While any
+  agent runs, the lead keeps `scripts/utilization.py watch --interval 300 --until <s>` running in
+  the background. It samples load, memory, CPU by kind (tests, Spotlight, rmx, claude, other), the
+  slots and per-group waiters, each registered clone's last commit, log and lane runs, runs on an
+  old sha, and hogs. It exits 3 with the alerts at the first one. The lead acts, then restarts it.
+  `snapshot` prints one sample on demand. Samples append to
+  `workflow/review-output/utilization.jsonl`. {#watch}
 - **Test runs go to isolated slots** (CLAUDE.md `#test-discipline` rule 9): `scripts/lane-mini.sh`
   (3 users on the Mac mini) or `scripts/lane-local.sh` (6 local users), on a committed sha. The
   local slots are split by queue group ([[plan-of-plans#groups]], the user 2026-11-26): group A
