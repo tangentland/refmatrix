@@ -102,10 +102,15 @@ def reap_due(path: Path, now: float) -> bool:
 
 
 def _parse(raw: bytes) -> "dict | None":
-    """One line's row, or None when it is not UTF-8 JSON holding an object."""
+    """One line's row, or None when it is not UTF-8 JSON holding an object.
+
+    A line nested deeper than the parser's recursion limit (`[[[[…` over ~100k levels) raises
+    `RecursionError`, not a `ValueError`; it escaped `reap` and `read`, so one such line broke
+    every append and the views (ch-bsd i1b2 confirm-lite #s-1, 2026-11-26). It is an unreadable
+    line like any other: None here, kept by the reap, counted by `read`."""
     try:
         row = json.loads(raw.decode("utf-8"))
-    except ValueError:              # UnicodeDecodeError and JSONDecodeError are ValueErrors
+    except (ValueError, RecursionError):  # UnicodeDecodeError, JSONDecodeError: ValueErrors
         return None
     return row if isinstance(row, dict) else None
 
