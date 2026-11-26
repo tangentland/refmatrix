@@ -1,0 +1,97 @@
+---
+gmd: "0.1"
+id: test-output-to-file
+title: "practice/tdd, slot test-run: a test run writes its output to a file (R047)"
+tags: [instruction-unit, deny, practice-tdd, test-run]
+metadata:
+  node_type: unit
+  version: 1.0.0
+  practice: tdd
+  slot: test-run
+unit:
+  kind: deny
+  bind:
+    # A test run: `pytest` or `python -m pytest` in COMMAND position (the start of a simple
+    # command, after env assignments and an env/time/nice/timeout/caffeinate/lockf wrapper),
+    # never the word inside a path or an argument: `ls /private/tmp/pytest-of-<u>/` and
+    # `git log | grep pytest` are not test runs (task-I1.c trap 9). The runner literal is
+    # `pytest` until a stack pack supplies `test-runner` (H1.d).
+    # `unless`: the output reaches a file (`| tee <file>`, or stdout redirected to a file that
+    # is not under /dev/), or the call only collects (`--collect-only`, `--co`). `2>&1` alone
+    # is not a file, and `2> err.log` keeps stdout on the stream, so neither passes.
+    - event: PreToolUse
+      tool: Bash
+      match:
+        command: '(^|[;&|(\n])\s*([A-Za-z_][A-Za-z0-9_]*=\S*\s+)*((\S*/)?(env|time|nice|timeout|caffeinate|lockf)\s+(\S+\s+)*?)?(\S*/)?(pytest|python[0-9.]*(\s+-\S+)*?\s+-m\s+pytest)(?=\s|$|[;&|)])'
+      unless: '\|\s*tee\s|(^|\s)(&|1)?>>?\s*(?!&|/dev/)[^\s;&|]|--collect-only|--co(\s|$)'
+      prefilter: 'pytest'
+  priority: 50
+  census: [R047, "C#development-commands", "P#commands", "a:ch-test-engineer.local",
+           "a:ch-implementer.local", "a:ch-implementer", "a:ch-test-engineer",
+           ".claude/hooks/enforce-test-to-file.sh"]
+  fixtures:
+    fire:
+      - envelope:
+          hook_event_name: PreToolUse
+          session_id: fixture-session
+          tool_name: Bash
+          tool_input:
+            command: ".venv/bin/python -m pytest tests/test_a.py -q"
+      - envelope:
+          hook_event_name: PreToolUse
+          session_id: fixture-session
+          tool_name: Bash
+          tool_input:
+            command: "pytest -q 2>&1 | tail -5"
+      - envelope:
+          hook_event_name: PreToolUse
+          session_id: fixture-session
+          tool_name: Bash
+          tool_input:
+            command: "cd tests && timeout 600 python3 -m pytest -x"
+      - envelope:
+          hook_event_name: PreToolUse
+          session_id: fixture-session
+          tool_name: Bash
+          tool_input:
+            command: "pytest -q > /dev/null 2>&1"
+    pass:
+      - envelope:
+          hook_event_name: PreToolUse
+          session_id: fixture-session
+          tool_name: Bash
+          tool_input:
+            command: "pytest -q 2>&1 | tee logs/pytest.log"
+      - envelope:
+          hook_event_name: PreToolUse
+          session_id: fixture-session
+          tool_name: Bash
+          tool_input:
+            command: "python -m pytest -q > logs/pytest.log 2>&1"
+      - envelope:
+          hook_event_name: PreToolUse
+          session_id: fixture-session
+          tool_name: Bash
+          tool_input:
+            command: "pytest --collect-only -q 2>&1 | tail -1"
+      - envelope:
+          hook_event_name: PreToolUse
+          session_id: fixture-session
+          tool_name: Bash
+          tool_input:
+            command: "git log --oneline | grep pytest"
+      - envelope:
+          hook_event_name: PreToolUse
+          session_id: fixture-session
+          tool_name: Bash
+          tool_input:
+            command: "ls /private/tmp/pytest-of-u/pytest-3/"
+---
+
+# Test output goes to a file {#root}
+
+A test run writes its whole output to a file: a streamed tally can be cut off, and the file is
+the evidence the next reader checks.
+
+Instead: run the same command with `2>&1 | tee <log file>` on the end (the project's log
+directory is in its profile), then read the tally from the file.
