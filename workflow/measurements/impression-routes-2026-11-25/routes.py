@@ -28,7 +28,7 @@ ROOT = Path(os.environ["M9_ROOT"])
 M7 = REPO / "workflow" / "measurements" / "prior-knowledge-2026-11-25"
 ROLE_SETS = {"implementer": {"SA-2", "SA-3", "SA-7"}, "test": {"SA-1", "SA-6"},
              "architect": {"SA-8", "SA-3"}}
-AUTHORS = {  # M7's author list (recall_test.py), plus the salience rows' authors
+AUTHORS = {  # M7's author list (recall_probe.py), plus the salience rows' authors
     "294a-r1-b-1": ["red-294a", "green-294a"], "294a-r1-s-1": ["red-294a", "green-294a"],
     "315-r1-S4": ["red-315", "green-315"], "31a-spec-r1-B2": ["arch-31a"],
     "31b-spec-r1-B1": ["arch-31b"], "31b-spec-r1-B2": ["arch-31b"], "b318-r1-B1": ["fix-handoff"],
