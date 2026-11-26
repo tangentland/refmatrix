@@ -68,6 +68,35 @@ label. {#rubric-added}
   message, its branch name, or an `implementation_summaries/` file names an agent role,
   brief or RED/GREEN step. Otherwise the author is the lead. {#r6}
 
+**Added after the full run's overlap (2026-11-26).** On the 20 overlap rows κ was 0.394, with
+6 of 20 rows disagreeing (048, 150, 171, 211, 292, 327). Every disagreement falls in a gap
+one of the labellers named. These rules close those gaps. Each labeller re-labels the rows in
+their own half that these rules change, then both label the 20 rows that come next in
+sha256 order after the first overlap. The reconciler reports both κs: the first overlap
+re-scored under R7-R11, and the second overlap. The lead runs no further amendment round:
+whatever band the second overlap lands in is reported as the result, and the class shares
+carry its interval. {#rubric-added-2}
+
+- **R7: a lead-authored row with a prior is `check-gap`, whatever reach is shown** (A's
+  convention; M7's "or the author was the lead"). The lead holds `CLAUDE.md`, the index and
+  the registry, so for the lead the gap is enforcement, not delivery. `reach` still records
+  what the evidence shows. {#r7}
+- **R8: what "covers" means.** A prior covers the defect when a reader applying it literally
+  to the defective change would have flagged that change. A rule that names the defect's
+  class covers it (for example, "no silent failure on a memory path" for an uncounted
+  `except` on a memory path). An analogy from another mechanism or domain does not cover it:
+  label that row `prior: none`. {#r8}
+- **R9: the task's own spec or brief as the prior.** When the defect breaks a requirement
+  written in the authoring task's own spec or brief, the prior is that anchor,
+  `reach: brief`, `class: salience-miss`, unless R7 makes it `check-gap`. {#r9}
+- **R10: which commit is the defect's.** It is the commit the row's root cause names. When
+  the root cause is a later fix that missed a sibling site, it is that fix commit (bug-048's
+  case); otherwise it is the original code. {#r10}
+- **R11: R3's scope, and bundled rows.** A rule counts as `generic` only when no item in it
+  names this defect's mechanism. A checklist item that names the mechanism (for example,
+  "GMD lint" for a dangling link) is a specific prior. When one row records several defects,
+  label the first one its root cause names. {#r11}
+
 ## Full run {#full-run}
 
 The population is labeller A's `population.tsv` (`284df3c2`, 204 rows). Each labeller labels
