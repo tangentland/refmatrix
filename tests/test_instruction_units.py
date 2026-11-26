@@ -1068,6 +1068,22 @@ def test_version_edit_reaches_one_context(case, tmp_path):
         assert not [r for r in rows if r.get("unit") in ours and r.get("outcome") == "gated"], rows
 
 
+def test_agent_gates_rank_brief_first():
+    """task-I1.d AC-5 / #risks 4: the three Agent-tool gates rank brief, then
+    dispatch-red-green#lead ("packed after brief"), then bsd-pass#checklist-lead, so the
+    dispatcher packs them in that order (D6, by priority) and the one that becomes a pointer
+    line when they overflow `instruction_pre` is bsd-pass. Read from the gate units; the
+    dispatcher's order is `test_first_skills_gate[agent-*]`."""
+    from refmatrix import instructions
+    prio = {}
+    for sid, anchor in (("brief", "checklist"), ("dispatch-red-green", "lead"),
+                        ("bsd-pass", "checklist-lead")):
+        files = _gate_files(sid, anchor)
+        assert len(files) == 1, f"no gate unit from `{sid}#{anchor}`"
+        prio[sid] = instructions.load_unit(files[0]).priority
+    assert prio["brief"] > prio["dispatch-red-green"] > prio["bsd-pass"], prio
+
+
 @pytest.mark.parametrize("sid,anchor", [g for g in _GATES if g != ("mutation-loop", "checklist")],
                          ids=[f"{s}#{a}" for s, a in _GATES if (s, a) != ("mutation-loop",
                                                                          "checklist")])
