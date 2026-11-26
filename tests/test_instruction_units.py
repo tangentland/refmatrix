@@ -329,7 +329,7 @@ def _packaged_unit_files() -> "list[Path]":
 
 def _fixture_cases() -> list:
     cases = []
-    for path in _packaged_unit_files() + u.unit_files(u.SAMPLE):
+    for path in _packaged_unit_files() + u.unit_files(u.SAMPLE) + u.unit_files(u.DISPATCH):
         fm, _ = u.frontmatter(path)
         fx = fm["unit"].get("fixtures") or {}
         for side in ("fire", "pass"):
@@ -345,7 +345,8 @@ assert _SAMPLE_KINDS >= {"deny", "ask", "inject", "check", "rule", "skill"}, (
 # The outcome a firing envelope must give, where the kind fixes it (#d4). `sample-context` may
 # take its declared fallback while CONTEXT_VERIFIED is off.
 _OUTCOME = {"deny": {"deny"}, "ask": {"ask"}}
-_OUTCOME_BY_ID = {"sample-gate": {"gate"}, "sample-context": {"context", "post"}}
+_OUTCOME_BY_ID = {"sample-gate": {"gate"}, "sample-context": {"context", "post"},
+                  "dispatch-gate-any": {"gate"}}
 
 
 def _result(unit, results, side: str, index: int):
@@ -355,21 +356,96 @@ def _result(unit, results, side: str, index: int):
 
 
 @pytest.mark.parametrize("path,side,index", _fixture_cases())
-def test_packaged_unit_fixtures(path, side, index):
+def test_packaged_unit_fixtures(path, side, index, tmp_path):
     """AC-3: every packaged unit's envelopes and the sample directory's (one unit per kind, the
     check and the gate stateful: a dirty repo, a store present or absent) go through the
-    runner: `fire` gives the unit's outcome and carries its prefilter, `pass` gives nothing."""
+    runner: `fire` gives the unit's outcome and carries its prefilter, `pass` gives nothing.
+    task-I1.b3 AC-10 (and the b3 `dispatch/` units, one of them stateful): each envelope of a
+    dispatchable unit then goes through the GENERATED dispatcher command, prefilter included
+    (`_through_the_command`). HEAD (b1 merged, b3 not): the runner half passes; the command
+    half fails, no dispatcher command being generated."""
     from refmatrix import instructions
     unit = instructions.load_unit(path)
     res = _result(unit, instructions.run_fixtures(unit), side, index)
     assert res.ok, f"{unit.id} {side}[{index}]: {res.reason}"
     if side == "pass":
         assert not res.outcome, f"{unit.id} pass[{index}] fired: {res.outcome}"
+    else:
+        want = _OUTCOME_BY_ID.get(unit.id) or _OUTCOME.get(unit.kind)
+        assert res.outcome, f"{unit.id} fire[{index}] gave no outcome"
+        if want:
+            assert res.outcome in want, (unit.id, res.outcome, want)
+    _through_the_command(path, unit, side, index, res.outcome, tmp_path)
+
+
+def _through_the_command(path: Path, unit, side: str, index: int, outcome, tmp_path: Path):
+    """task-I1.b3 AC-10. The unit compiled into a sandbox project by a real `--apply` (a
+    packaged unit is there already; a sample or dispatch unit is copied into the local layer,
+    with the skill its `from:` names), the block rendered with the b3 events in the option,
+    the fixture's `repo:` / `store:` state built with real git as the envelope's `cwd`, and the
+    envelope fired through the dispatcher command its event selects. `fire`: the outcome the
+    runner gave, as Claude Code receives it (deny / gate: a JSON deny whose reason holds the
+    text; ask: `permissionDecision: ask`; context: `additionalContext` beside the call; post,
+    or a context unit's `post` fallback: `additionalContext` from the PostToolUse dispatcher of
+    the same call). `pass`: nothing, at the call and after it. A prefilter that under-matches
+    (AC-11) turns a `fire` into nothing. Kinds b3 does not dispatch (check, rule, skill) and an
+    `ask` while ASK_VERIFIED is off (refused at compile) stop after the runner."""
+    from refmatrix import instructions
+    if unit.kind not in instructions.DISPATCHABLE:
         return
-    want = _OUTCOME_BY_ID.get(unit.id) or _OUTCOME.get(unit.kind)
-    assert res.outcome, f"{unit.id} fire[{index}] gave no outcome"
-    if want:
-        assert res.outcome in want, (unit.id, res.outcome, want)
+    if unit.kind == "ask" and not instructions.ASK_VERIFIED:
+        return
+    root, proj = u.sandbox()
+    fm, _ = u.frontmatter(path)
+    if u.SAMPLE in path.parents:
+        ids = [unit.id]
+        frm = fm["unit"].get("from")
+        if frm:
+            ids.append(str(frm).split("#", 1)[0])
+        u.install_local(proj, tuple(ids))
+    elif u.DISPATCH in path.parents:
+        u.install_dispatch(proj, unit.id)
+    r = u.apply(root)
+    assert r.returncode == 0, f"fixture: --apply failed: {u.out_of(r)[-1500:]}"
+    hooks = u.dispatch_hooks(proj)
+    fx = fm["unit"]["fixtures"][side][index]
+    cwd = proj
+    if "repo" in fx or "store" in fx:
+        u.no_store_above(tmp_path)
+        cwd = u.build_fixture_state(tmp_path, fx)
+    env_in = dict(fx["envelope"], cwd=str(cwd),
+                  transcript_path=str(proj / "transcript.jsonl"), tool_use_id="toolu_ac10")
+    first = u.compiled_units(proj)[unit.id]["text"].strip().splitlines()[0][:40]
+    got = u.fire_dispatch(root, hooks, env_in, timeout=60)
+    later = (u.fire_dispatch(root, hooks, u.as_post(env_in), timeout=60)
+             if env_in["hook_event_name"] == "PreToolUse" else None)
+    where = f"{unit.id} {side}[{index}]"
+    if side == "pass":
+        u.assert_nothing(got, where)
+        if later is not None:
+            u.assert_nothing(later, where + " (PostToolUse)")
+        return
+    if outcome in ("deny", "gate"):
+        u.assert_denied(got, first)
+        return
+    if outcome == "ask":
+        out = u.hso(got)
+        assert out and out.get("permissionDecision") == "ask" and first in str(
+            out.get("permissionDecisionReason")), (where, out)
+        return
+    if outcome == "context":
+        out = u.hso(got)
+        assert out and first in str(out.get("additionalContext")), (where, out)
+        assert "permissionDecision" not in out, (where, out)
+        return
+    assert outcome == "post", (where, outcome)
+    if later is None:
+        later = got
+    else:
+        u.assert_nothing(got, where + " (a post delivery prints nothing beside the call)")
+    out = u.hso(later)
+    assert out and out.get("hookEventName") == "PostToolUse", (where, out)
+    assert first in str(out.get("additionalContext")), (where, out)
 
 
 _PLANTED = [

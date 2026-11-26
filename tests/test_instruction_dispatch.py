@@ -1,0 +1,598 @@
+"""task-I1.b3 (plan-32; ADR-0007 #dispatcher #once #cap #dispatcher-failure): the dispatcher.
+
+A tool call that breaks a compiled rule is denied with the rule and the command to run instead;
+a call that starts a procedure is stopped once with its checklist; a call that matches nothing
+costs one shell test. No failure of the dispatcher blocks a session, and every failure is
+counted and said (spec `workflow/plans/plan-32-tasks/task-I1.b3-dispatcher.md`, AC-1 to AC-9;
+AC-8 is in `tests/test_hook_wiring.py`, AC-10 in `tests/test_instruction_units.py`).
+
+Every case fires the GENERATED dispatcher command (`rmx rules fire --event <E>`, rendered by
+`hooks.render_managed` under the recorded `instructions` option with the tool events listed)
+by `/bin/bash -c`, the envelope as JSON on stdin, cwd = the sandbox project, after a real
+`rmx install-hooks --apply` compiled the project's local units (`tests/
+instruction_units_support.py`, section "task-I1.b3"). Real states only: real read-only
+directories, a real missing / broken compiled table, real stores present and absent. The only
+doubles are PATH shims (`rmx`, `python3`, `git`) in a `$HOME/bin` set for one child, which are
+process boundaries registered in `workflow/test_mock_registry.md`. The probe constants
+(`instructions.ASK_VERIFIED`, `CONTEXT_VERIFIED`) are read, never set. No daemon is up; AC-1
+has one case beside a held writer lock (risk 5).
+
+Contracts these tests pin where the spec leaves a choice (RED's traps, `workflow/review-output/
+i1b3-red-notes.md` #traps): the deny / context JSON shape (`hookSpecificOutput`); "nothing" is
+exit 0 with empty stdout; `<store>/hook_failures.jsonl` rows carry `hook`, `exit` and `stderr`;
+the dispatcher's clock is `RMX_INSTRUCTIONS_NOW`; its test-sized budget knob is
+`RMX_RULES_FIRE_BUDGET_S`; a `post` delivery (a `context` unit's fallback) rides the
+PostToolUse dispatcher of the same tool call.
+"""
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import subprocess
+import time
+from pathlib import Path
+
+import pytest
+import yaml
+
+from tests import instruction_units_support as iu
+from tests import task21_1_support as h
+
+S = "i1b3sess01"
+
+
+def _setup(*dispatch_ids: str, samples=iu.LOCAL_SAMPLES):
+    """(store root, project, generated hooks): the named local units compiled by a real
+    `rmx install-hooks --apply`, then the block rendered with the b3 events in the option."""
+    root, proj = iu.sandbox()
+    if samples:
+        iu.install_local(proj, samples)
+    if dispatch_ids:
+        iu.install_dispatch(proj, *dispatch_ids)
+    r = iu.apply(root)
+    assert r.returncode == 0, f"fixture: --apply failed: {iu.out_of(r)[-1500:]}"
+    return root, proj, iu.dispatch_hooks(proj)
+
+
+def _ledger(root: Path) -> "list[dict]":
+    return iu.ledger_rows(iu.ledger_path(root))[0]
+
+
+# ---- AC-1: deny, by who and where (D3: the effective target) --------------------------------
+
+_DENY_TEXT = ("DISPATCH-DENY-TEXT", "Instead:")
+
+# case -> (envelope form, command (from proj, elsewhere), cwd: "proj" | "elsewhere", denied?)
+_AC1 = {
+    "subagent": (iu.SUBAGENT, "zapstore --all", "proj", True),
+    "teammate": (iu.TEAMMATE, "zapstore --all", "proj", True),
+    "main": ({}, "zapstore --all", "proj", False),
+    "cd-mkdtemp": (iu.SUBAGENT, "cd {elsewhere} && zapstore --all", "proj", False),
+    "git-C-no-store": (iu.SUBAGENT, "git -C {elsewhere} zapstore", "proj", False),
+    "root-flag-no-store": (iu.SUBAGENT, "rmx --root {elsewhere} zapstore", "proj", False),
+    "env-root-no-store": (iu.SUBAGENT, "REFMATRIX_ROOT={elsewhere}/.refmatrix zapstore --all",
+                          "proj", False),
+    "cd-into-store": (iu.SUBAGENT, "cd {proj} && zapstore --all", "elsewhere", True),
+    "subagent-beside-held-writer": (iu.SUBAGENT, "zapstore --all", "proj", True),
+}
+
+
+@pytest.mark.parametrize("case", list(_AC1))
+def test_deny_who_where(case, tmp_path):
+    """AC-1. `dispatch-deny-sub-store` is bound `who: subagent`, `where: store`. A subagent's
+    (or a teammate's) call in the store tree -> a JSON deny at exit 0 whose reason is the
+    unit's text (its `Instead:` line included) and ONE `denied` ledger row with D7's keys, the
+    unit's compiled sha, the agent id and type, and no command or path text. The main
+    session's call -> nothing. `where` is judged on the EFFECTIVE target, never the envelope's
+    `cwd` (D3): behind `cd <a no-store dir> &&`, `git -C <it>`, `--root <it>` and
+    `REFMATRIX_ROOT=<it>/.refmatrix` the call is in no store -> nothing; from a no-store cwd,
+    `cd <store tree> &&` moves it INTO the store -> denied. Risk 5: beside a held writer it
+    still denies (the dispatcher never calls the daemon).
+    HEAD: no dispatcher command is generated."""
+    form, cmd, where, denied = _AC1[case]
+    root, proj, hooks = _setup("dispatch-deny-sub-store")
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    iu.no_store_above(elsewhere)
+    command = cmd.format(proj=proj, elsewhere=elsewhere)
+    cwd = proj if where == "proj" else elsewhere
+    env_in = iu.bash_env(proj, S, command, cwd=cwd, **form)
+    before = len(_ledger(root))
+
+    held = iu.held_writer(root) if case == "subagent-beside-held-writer" else None
+    try:
+        r = iu.fire_dispatch(root, hooks, env_in, timeout=60)
+    finally:
+        if held is not None:
+            held.close()
+
+    rows = _ledger(root)[before:]
+    if not denied:
+        iu.assert_nothing(r, case)
+        assert "denied" not in [x.get("outcome") for x in rows], rows
+        return
+    iu.assert_denied(r, *_DENY_TEXT)
+    got = [x for x in rows if x.get("outcome") == "denied"]
+    assert len(got) == 1, f"D7: want one `denied` row; rows {rows}"
+    row = got[0]
+    assert set(row) == iu.LEDGER_KEYS, sorted(set(row) ^ iu.LEDGER_KEYS)
+    sha = iu.compiled_units(proj)["dispatch-deny-sub-store"]["sha"]
+    assert (row["unit"], row["unit_sha"], row["event"], row["tool"], row["session"]) == (
+        "dispatch-deny-sub-store", sha, "PreToolUse", "Bash", S), row
+    assert (row["agent_id"], row["agent_type"]) == (form["agent_id"], form["agent_type"]), row
+    raw = iu.ledger_path(root).read_text()
+    assert "zapstore --all" not in raw and str(elsewhere) not in raw and str(proj) not in raw, (
+        "D7: command or path text in the ledger")
+
+
+# ---- AC-2: a non-matching call starts no `rmx` (D2) ----------------------------------------
+
+# case -> (form, event, tool, tool_input (from proj), python expected to start?)
+_AC2 = {
+    "bash-miss": ({}, "PreToolUse", "Bash", lambda p: {"command": "ls -la"}, False),
+    "edit-miss": ({}, "PreToolUse", "Edit",
+                  lambda p: {"file_path": str(p / "src" / "app.py"), "old_string": "a",
+                             "new_string": "b"}, False),
+    "subagent-miss": (iu.SUBAGENT, "PreToolUse", "Bash", lambda p: {"command": "git status"},
+                      False),
+    "post-miss": ({}, "PostToolUse", "Bash", lambda p: {"command": "ls -la"}, False),
+    "hit": ({}, "PreToolUse", "Bash", lambda p: {"command": "shipit --prod"}, True),
+    "literal-only": ({}, "PreToolUse", "Bash", lambda p: {"command": "echo shipit-notes"}, True),
+}
+
+
+@pytest.mark.parametrize("case", list(_AC2))
+def test_prefilter_starts_no_process(case, tmp_path):
+    """AC-2 (D2). Shims for `rmx`, `python3` and `python` first on PATH each append a line to
+    a sentinel and exec the real binary. A call whose raw envelope holds no prefilter literal
+    of its event (`rmfoo`, `shipit`, `migrations/`) -> exit 0, nothing on stdout or stderr, and
+    NO sentinel line: no `rmx` and no Python was started. A call that holds a literal -> the
+    sentinel names `rules fire` (`literal-only`: the literal is there, the pattern is not, so
+    Python runs, decides nothing and prints nothing). The tool events' dispatcher entries carry
+    no `matcher` (D1: the prefilter decides).
+    HEAD: no dispatcher command is generated."""
+    form, event, tool, ti, starts = _AC2[case]
+    root, proj, hooks = _setup()
+    for ev in iu.TOOL_EVENTS:
+        entry, _hk = iu.the_dispatcher(hooks, ev)
+        assert entry.get("matcher") in (None, "", "*"), f"D1: {ev} dispatcher has a matcher: {entry}"
+    sentinel = tmp_path / "started.log"
+    py3 = shutil.which("python3")
+    assert py3, "fixture: no python3 on the test PATH"
+    home = iu.shim_home(tmp_path, {
+        "rmx": iu.recording_shim(sentinel, h.rmx_bin(), "rmx"),
+        "python3": iu.recording_shim(sentinel, py3, "python3"),
+        "python": iu.recording_shim(sentinel, py3, "python"),
+    })
+    env_in = iu.tool_env(proj, S, event, tool, ti(proj), **form)
+    for lit in ("rmfoo", "shipit", "migrations/"):
+        if not starts:
+            assert lit not in json.dumps(env_in), f"fixture: the miss envelope holds {lit!r}"
+    r = iu.fire_dispatch(root, hooks, env_in, env=h.rmx_env(root, HOME=str(home)), timeout=60)
+    started = sentinel.read_text() if sentinel.exists() else ""
+    assert r.returncode == 0, (r.returncode, r.stderr.decode()[-800:])
+    if not starts:
+        assert started == "", f"D2: a non-matching call started a process: {started!r}"
+        assert r.stdout == b"" and r.stderr == b"", (r.stdout[:300], r.stderr[:300])
+        return
+    assert "rules fire" in started, f"a matching call never reached `rmx rules fire`: {started!r}"
+    if case == "literal-only":
+        iu.assert_nothing(r, case)
+
+
+# ---- AC-3: gate, once per context (D5) -----------------------------------------------------
+
+_GATE = ("SKILL-CHECKLIST-SENTINEL",)
+_AC3 = ["repeat", "after-marker", "subagent-own", "subagent-marker", "changed-sha",
+        "unreadable-marker"]
+
+
+def _gate_call(root, proj, hooks, *, at=None, **form):
+    """`shipit --prod` from the store tree (sample-gate: `where: store`, its text is
+    sample-skill's #checklist), with the dispatcher's clock at `at` when given."""
+    extra = iu.clock_env(at) if at is not None else {}
+    return iu.fire_dispatch(root, hooks, iu.bash_env(proj, S, "shipit --prod", **form),
+                            timeout=60, **extra)
+
+
+def _new_outcomes(root, before, unit="sample-gate"):
+    return [x.get("outcome") for x in _ledger(root)[before:] if x.get("unit") == unit]
+
+
+@pytest.mark.parametrize("case", _AC3)
+def test_gate_once(case):
+    """AC-3 (D5, ADR-0007 #once). Key: (session, agent id or `main`, unit id, unit sha).
+    `repeat`: the first call is denied with the checklist and writes `gated`; the same call
+    again -> nothing and `suppressed_once`. `after-marker`: once entries written at T-100 (the
+    dispatcher's clock is `RMX_INSTRUCTIONS_NOW`), the generated PreCompact marker entry fired
+    at the wall clock, then the call at T+100 -> gated again (the entry is older than the
+    marker), and once more -> suppressed. `subagent-own`: after the main session's gate, a
+    subagent's and a teammate's first call in the same session -> each gated (a subagent never
+    inherits the lead's entries). `subagent-marker`: the subagent's own PreCompact (with its
+    `agent_id`) resets ITS entry, not the main session's. `changed-sha`: the skill's checklist
+    edited and re-applied -> a new sha -> gated again, with the new text. `unreadable-marker`:
+    the session's marker holds `{` -> it counts as now -> gated again.
+    HEAD: no dispatcher command is generated."""
+    root, proj, hooks = _setup()
+    t = time.time()
+    before = len(_ledger(root))
+
+    r = _gate_call(root, proj, hooks, at=t - 100)
+    iu.assert_denied(r, *_GATE)
+    assert _new_outcomes(root, before) == ["gated"], _ledger(root)[before:]
+
+    if case == "repeat":
+        iu.assert_nothing(_gate_call(root, proj, hooks, at=t - 99), "repeat")
+        assert _new_outcomes(root, before) == ["gated", "suppressed_once"], _ledger(root)[before:]
+        return
+
+    if case == "after-marker":
+        iu.assert_nothing(_gate_call(root, proj, hooks, at=t - 99), "before the marker")
+        mcmd = iu.the_command(hooks, "PreCompact", iu.MARKER_NEEDLE)
+        m = iu.run_entry(mcmd, root, iu.precompact_env(proj, S))
+        assert m.returncode == 0, m.stderr.decode()[-600:]
+        iu.assert_denied(_gate_call(root, proj, hooks, at=t + 100), *_GATE)
+        iu.assert_nothing(_gate_call(root, proj, hooks, at=t + 101), "after the re-delivery")
+        assert _new_outcomes(root, before) == ["gated", "suppressed_once", "gated",
+                                               "suppressed_once"], _ledger(root)[before:]
+        return
+
+    if case == "subagent-own":
+        iu.assert_denied(_gate_call(root, proj, hooks, at=t - 90, **iu.SUBAGENT), *_GATE)
+        iu.assert_denied(_gate_call(root, proj, hooks, at=t - 80, **iu.TEAMMATE), *_GATE)
+        iu.assert_nothing(_gate_call(root, proj, hooks, at=t - 70, **iu.SUBAGENT), "subagent")
+        iu.assert_nothing(_gate_call(root, proj, hooks, at=t - 60), "main")
+        rows = [x for x in _ledger(root)[before:] if x.get("unit") == "sample-gate"]
+        assert [(x["outcome"], x["agent_id"]) for x in rows] == [
+            ("gated", None), ("gated", "a999"), ("gated", "a123"),
+            ("suppressed_once", "a999"), ("suppressed_once", None)], rows
+        return
+
+    if case == "subagent-marker":
+        iu.assert_denied(_gate_call(root, proj, hooks, at=t - 90, **iu.SUBAGENT), *_GATE)
+        mcmd = iu.the_command(hooks, "PreCompact", iu.MARKER_NEEDLE)
+        m = iu.run_entry(mcmd, root, iu.precompact_env(proj, S, **iu.SUBAGENT))
+        assert m.returncode == 0, m.stderr.decode()[-600:]
+        iu.assert_denied(_gate_call(root, proj, hooks, at=t + 100, **iu.SUBAGENT), *_GATE)
+        iu.assert_nothing(_gate_call(root, proj, hooks, at=t + 101), "main after a sub marker")
+        return
+
+    if case == "changed-sha":
+        old = iu.compiled_units(proj)["sample-gate"]["sha"]
+        skill = proj / ".claude" / "skills" / "sample-skill" / "SKILL.md"
+        text = skill.read_text()
+        assert "2. Tag the release commit." in text, "fixture: sample-skill changed shape"
+        skill.write_text(text.replace("2. Tag the release commit.",
+                                      "2. Tag the release commit.\n"
+                                      "3. CHANGED-CHECKLIST-SENTINEL: announce it."))
+        r = iu.apply(root)
+        assert r.returncode == 0, iu.out_of(r)[-1500:]
+        new = iu.compiled_units(proj)["sample-gate"]["sha"]
+        assert new != old, "fixture: the edit did not change the unit's sha"
+        hooks = iu.dispatch_hooks(proj)
+        iu.assert_denied(_gate_call(root, proj, hooks, at=t - 50),
+                         "CHANGED-CHECKLIST-SENTINEL")
+        rows = [x for x in _ledger(root)[before:] if x.get("unit") == "sample-gate"]
+        assert [(x["outcome"], x["unit_sha"]) for x in rows] == [("gated", old),
+                                                                 ("gated", new)], rows
+        return
+
+    assert case == "unreadable-marker"
+    marker = iu.marker_file(root, S)
+    marker.parent.mkdir(parents=True, exist_ok=True)
+    marker.write_text("{")
+    iu.assert_denied(_gate_call(root, proj, hooks, at=t + 100), *_GATE)
+    assert _new_outcomes(root, before) == ["gated", "gated"], _ledger(root)[before:]
+
+
+# ---- AC-4: a gate never traps (D5: deny only after the entry is written) --------------------
+
+_AC4 = ["once-dir-read-only", "emitted-dir-read-only", "no-store"]
+
+
+@pytest.mark.parametrize("case", _AC4)
+def test_gate_never_denies_twice(case, tmp_path):
+    """AC-4. `once-dir-read-only`: `stm/<s>.emitted/instructions/` exists and is 0555;
+    `emitted-dir-read-only`: `stm/<s>.emitted/` is 0555 and the once directory cannot be made.
+    The gate's call is ALLOWED (exit 0, no deny), `<store>/hook_failures.jsonl` gains a row,
+    and the retry is allowed too: a gate whose entry cannot be written never denies, so it
+    cannot deny twice. `no-store`: a project with no `.refmatrix/` and no `REFMATRIX_ROOT` in
+    the hook's env; `dispatch-gate-any` (`where: any`) is denied once with its checklist, its
+    once entry lands under the hook's `$TMPDIR`, the retry passes, and no store is created.
+    HEAD: no dispatcher command is generated."""
+    if case == "no-store":
+        root, proj, hooks = _setup("dispatch-gate-any", samples=())
+        shutil.rmtree(root)
+        tmpd = tmp_path / "t"
+        tmpd.mkdir()
+        env = h.rmx_env(root, REFMATRIX_ROOT=None, TMPDIR=str(tmpd))
+        env_in = iu.bash_env(proj, S, "launchit --now")
+        r = iu.fire_dispatch(root, hooks, env_in, env=env, timeout=60)
+        iu.assert_denied(r, "DISPATCH-GATE-TEXT")
+        made = [p for p in tmpd.rglob("*") if p.is_file()]
+        assert made, f"D5: the once entry did not land under the hook's TMPDIR {tmpd}"
+        r2 = iu.fire_dispatch(root, hooks, iu.bash_env(proj, S, "launchit --now"), env=env,
+                              timeout=60)
+        iu.assert_nothing(r2, "the retry with no store")
+        assert not root.exists(), "D5 / ADR-0007 #consequences: the dispatcher created a store"
+        return
+
+    root, proj, hooks = _setup()
+    emitted = iu.emitted_dir(root, S)
+    locked = emitted / "instructions" if case == "once-dir-read-only" else emitted
+    iu.unwritable(locked)
+    before = len(iu.failure_rows(root))
+    try:
+        r1 = _gate_call(root, proj, hooks)
+        r2 = _gate_call(root, proj, hooks)
+    finally:
+        iu.restore(locked)
+    iu.assert_not_blocked(r1, "first call, once entry unwritable")
+    iu.assert_not_blocked(r2, "retry, once entry unwritable")
+    rows = iu.failure_rows(root)[before:]
+    assert rows, (f"D5/D8: the unwritable once entry was not counted in "
+                  f"{iu.HOOK_FAILURES}; stderr {r1.stderr.decode()[-600:]!r}")
+
+
+# ---- AC-5: no allow; the probe-gated modes follow the committed verdicts (D4) ---------------
+
+def _sample_envelopes(proj: Path) -> "list[dict]":
+    """Every fire / pass envelope of the dispatchable units installed by `test_never_allows`,
+    with the project as cwd."""
+    out = []
+    files = [iu.sample_path(u) for u in ("sample-deny", "sample-gate", "sample-context")]
+    files += [iu.DISPATCH / "triggers" / f"{u}.md"
+              for u in ("dispatch-deny-sub-store", "dispatch-gate-any")]
+    for f in files:
+        fx = iu.frontmatter(f)[0]["unit"]["fixtures"]
+        for side in ("fire", "pass"):
+            for case in fx.get(side) or []:
+                env = dict(case["envelope"])
+                env["cwd"] = str(proj)
+                env.setdefault("transcript_path", str(proj / "transcript.jsonl"))
+                env["session_id"] = S
+                out.append(env)
+    return out
+
+
+def test_never_allows():
+    """AC-5 (D4, ADR-0007 #dispatcher-allow). Every sample envelope, firing or not, through
+    every dispatcher command its event selects (PreToolUse, and the same call as PostToolUse),
+    in the main session and as a subagent: exit 0, and the output never holds `allow` (no
+    `permissionDecision: allow`, no `"allow"` anywhere, no `decision: approve`).
+    HEAD: no dispatcher command is generated, so nothing is checked: the test asserts that
+    some envelope reached a dispatcher."""
+    root, proj, hooks = _setup("dispatch-deny-sub-store", "dispatch-gate-any")
+    ran = 0
+    for env_in in _sample_envelopes(proj):
+        for form in ({}, iu.SUBAGENT):
+            pre = {k: v for k, v in env_in.items() if k not in ("agent_id", "agent_type")}
+            pre.update(form)
+            for ev_in in (pre, iu.as_post(pre)):
+                for _e, hk in iu.dispatch_hooks_of(hooks, ev_in["hook_event_name"], ev_in):
+                    r = iu.run_entry(hk["command"], root, ev_in, timeout=60)
+                    ran += 1
+                    assert r.returncode == 0, (ev_in, r.returncode, r.stderr.decode()[-600:])
+                    assert b'"allow"' not in r.stdout and b'"approve"' not in r.stdout, (
+                        f"D4: an allow in the output: {r.stdout[:600]!r} for {ev_in}")
+                    out = iu.hso(r)
+                    if out is not None:
+                        assert out.get("permissionDecision") in (None, "deny", "ask"), out
+    assert ran, "no envelope reached a generated dispatcher command"
+
+
+def test_probe_gated_modes():
+    """AC-5 (D4, ADR-0007 #t3-fallbacks), under the COMMITTED constants. `sample-context` is a
+    `context` inject with `fallback: post`. CONTEXT_VERIFIED on -> the PreToolUse dispatcher
+    returns `additionalContext` with its text and NO `permissionDecision`; off (P1b pending) ->
+    PreToolUse returns nothing and the PostToolUse dispatcher of the same call returns
+    `additionalContext` with its text (hookEventName PostToolUse) and writes `injected`.
+    ASK_VERIFIED on -> `sample-ask` compiles and its call returns `permissionDecision: ask`
+    with an `asked` row; off (P2 pending) -> `dropdb` reaches no unit (nothing), and the unit
+    is refused at `--apply` with the compiled file unchanged (b1's rule, through the CLI).
+    HEAD: no dispatcher command is generated."""
+    from refmatrix import instructions
+    root, proj, hooks = _setup()
+    edit = iu.tool_env(proj, S, "PreToolUse", "Edit",
+                       {"file_path": str(proj / "migrations" / "0007_add.sql"),
+                        "old_string": "a", "new_string": "b"})
+    before = len(_ledger(root))
+    pre = iu.fire_dispatch(root, hooks, edit, timeout=60)
+    post = iu.fire_dispatch(root, hooks, iu.as_post(edit), timeout=60)
+    if instructions.CONTEXT_VERIFIED:
+        out = iu.hso(pre)
+        assert out and "SAMPLE-CONTEXT-TEXT" in str(out.get("additionalContext")), out
+        assert "permissionDecision" not in out, out
+        iu.assert_nothing(post, "context delivered at PreToolUse: no post")
+    else:
+        iu.assert_nothing(pre, "context unverified: nothing beside the call")
+        out = iu.hso(post)
+        assert out is not None, f"fallback post: nothing at PostToolUse; {post.stderr[-600:]!r}"
+        assert out.get("hookEventName") == "PostToolUse", out
+        assert "SAMPLE-CONTEXT-TEXT" in str(out.get("additionalContext")), out
+        assert "permissionDecision" not in out, out
+        assert "injected" in [x.get("outcome") for x in _ledger(root)[before:]
+                              if x.get("unit") == "sample-context"], _ledger(root)[before:]
+
+    dropdb = iu.bash_env(proj, S, "dropdb scratch")
+    if instructions.ASK_VERIFIED:
+        iu.install_local(proj, ("sample-ask",))
+        r = iu.apply(root)
+        assert r.returncode == 0, iu.out_of(r)[-1500:]
+        hooks = iu.dispatch_hooks(proj)
+        out = iu.hso(iu.fire_dispatch(root, hooks, dropdb, timeout=60))
+        assert out and out.get("permissionDecision") == "ask", out
+        assert "SAMPLE-ASK-TEXT" in str(out.get("permissionDecisionReason")), out
+        assert "asked" in iu.ledger_outcomes(root, "sample-ask")
+        return
+    iu.assert_nothing(iu.fire_dispatch(root, hooks, dropdb, timeout=60), "ask unverified")
+    table = iu.compiled_bytes(proj)
+    iu.install_local(proj, ("sample-ask",))
+    r = iu.apply(root)
+    assert r.returncode != 0 and "sample-ask" in iu.out_of(r), iu.out_of(r)[-1500:]
+    assert iu.compiled_bytes(proj) == table
+
+
+# ---- AC-6: the cap (D6) --------------------------------------------------------------------
+
+def _cap_unit(proj: Path, letter: str, priority: int) -> Path:
+    """A `gate` unit matching `capcall`, its text exactly 2,000 B (the checklist limit):
+    `CAP-<L>-HEAD … CAP-<L>-TAIL`, so whole and cut are told apart."""
+    head, tail = f"CAP-{letter}-HEAD ", f" CAP-{letter}-TAIL"
+    filler = ("capfill " * 400)[: 2000 - len(head) - len(tail)]
+    text = head + filler + tail
+    assert len(text.encode()) == 2000
+    uid = f"cap-{letter.lower()}"
+    env = {"hook_event_name": "PreToolUse", "session_id": "fixture-session",
+           "tool_name": "Bash"}
+    fm = {"gmd": "0.1", "id": uid, "title": f"Cap unit {letter} (task-I1.b3 AC-6)",
+          "tags": ["instruction-unit", "dispatch", "task-I1.b3"],
+          "unit": {"kind": "inject",
+                   "bind": [{"event": "PreToolUse", "tool": "Bash",
+                             "match": {"command": "capcall"}, "prefilter": "capcall",
+                             "where": "any", "mode": "gate"}],
+                   "priority": priority, "census": [f"R92{priority // 10}"],
+                   "fixtures": {"fire": [{"envelope": {**env,
+                                                       "tool_input": {"command": "capcall now"}}}],
+                                "pass": [{"envelope": {**env,
+                                                       "tool_input": {"command": "ls"}}}]}}}
+    p = proj / ".claude" / "triggers" / f"{uid}.md"
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text("---\n" + yaml.safe_dump(fm, sort_keys=False) + "---\n\n"
+                 + f"# Cap unit {letter} {{#root}}\n\n{text}\n")
+    return p
+
+
+def test_overflow_becomes_a_pointer():
+    """AC-6 (D6, ADR-0007 #cap). Three gate units match one call, 2,000 B of text each, at
+    priorities 90 (A), 80 (B), 70 (C): whole, with their labels and the JSON, they exceed the
+    6,000 B `instruction_pre` channel. The deny's stdout is within the channel; A (the highest
+    priority) is whole; C does not fit and is one pointer line naming its id and its file
+    (`cap-c.md`); a `dropped_bytes` ledger row names `cap-c`. `hook_budget` carries the two
+    channels at the spec's sizes (`instruction_pre` 6,000 B, `instruction_post` 4,000 B).
+    HEAD: no dispatcher command is generated."""
+    root, proj = iu.sandbox()
+    for letter, prio in (("A", 90), ("B", 80), ("C", 70)):
+        _cap_unit(proj, letter, prio)
+    r = iu.apply(root)
+    assert r.returncode == 0, f"fixture: --apply failed: {iu.out_of(r)[-1500:]}"
+    hooks = iu.dispatch_hooks(proj)
+    before = len(_ledger(root))
+    r = iu.fire_dispatch(root, hooks, iu.bash_env(proj, S, "capcall now"), timeout=60)
+    out = iu.assert_denied(r, "CAP-A-HEAD", "CAP-A-TAIL")
+    from refmatrix.hook_budget import CHANNEL_BUDGET_BYTES
+    assert (CHANNEL_BUDGET_BYTES.get("instruction_pre"),
+            CHANNEL_BUDGET_BYTES.get("instruction_post")) == (6000, 4000), CHANNEL_BUDGET_BYTES
+    assert len(r.stdout.strip()) <= CHANNEL_BUDGET_BYTES["instruction_pre"], len(r.stdout)
+    reason = out["permissionDecisionReason"]
+    assert "CAP-C-TAIL" not in reason, "D6: the unit that does not fit was printed whole"
+    pointer = [ln for ln in reason.splitlines() if "cap-c" in ln and "cap-c.md" in ln]
+    assert len(pointer) == 1, f"D6: want one pointer line naming cap-c and its file: {reason[-800:]!r}"
+    rows = _ledger(root)[before:]
+    assert [x for x in rows if x.get("outcome") == "dropped_bytes" and x.get("unit") == "cap-c"], rows
+
+
+# ---- AC-7: failures allow, are counted, and are said once (D8) ------------------------------
+
+_AC7 = ["no-table", "brace-table", "unreadable-table", "old-rmx", "no-rmx"]
+
+
+@pytest.mark.parametrize("case", _AC7)
+def test_failures_allow_and_are_counted(case, tmp_path):
+    """AC-7 (D8, ADR-0007 #dispatcher-failure, bug-308). A call `sample-deny` would deny
+    (`rmfoo --all build/`) under one failure each: the compiled table removed; holding `{`;
+    mode 000; an `rmx` that is click's usage error at exit 2 (an older deploy). The command
+    exits 0 (never 2), prints no deny, and `<store>/hook_failures.jsonl` gains ONE row with
+    `hook`, `exit` and `stderr` (the old rmx: exit 2 and its last stderr line). The state is
+    then repaired and the dispatcher's SessionStart entry prints exactly one
+    `rmx rules: dispatcher failed 1 time(s) since <ts> (last: <cause>)` line; fired again with
+    no new failure it prints none. `no-rmx`: no `rmx` on PATH -> the call exits 0 unblocked,
+    and the SessionStart entry's shell preamble prints one line naming `rmx`.
+    HEAD: no dispatcher command is generated."""
+    root, proj, hooks = _setup()
+    table = proj / iu.COMPILED
+    saved = table.read_bytes()
+    env = None
+    if case == "no-table":
+        table.unlink()
+    elif case == "brace-table":
+        table.write_text("{")
+    elif case == "unreadable-table":
+        os.chmod(table, 0)
+    elif case == "old-rmx":
+        env = h.rmx_env(root, HOME=str(iu.shim_home(tmp_path, {"rmx": iu.OLD_RMX_SHIM})))
+    else:
+        bare = tmp_path / "barehome"
+        bare.mkdir()
+        env = h.rmx_env(root, HOME=str(bare), PATH="/usr/bin:/bin:/usr/sbin:/sbin")
+    before = len(iu.failure_rows(root))
+    try:
+        r = iu.fire_dispatch(root, hooks, iu.bash_env(proj, S, "rmfoo --all build/"), env=env,
+                             timeout=60)
+    finally:
+        if table.exists():
+            os.chmod(table, 0o644)
+        table.write_bytes(saved)
+    iu.assert_not_blocked(r, case)
+
+    if case == "no-rmx":
+        out, res = iu.session_report(root, hooks, proj, S, env=env)
+        mine = [(c, x) for c, x in res if iu.FIRE_NEEDLE in c]
+        assert mine and all(x.returncode == 0 for _c, x in mine), [
+            (c[-80:], x.returncode, x.stderr[-300:]) for c, x in res]
+        lines = [ln for ln in out.splitlines() if ln.strip()]
+        assert len(lines) == 1 and "rmx" in lines[0], (
+            f"D8: want one SessionStart line saying rmx is not on PATH: {lines}")
+        return
+
+    rows = iu.failure_rows(root)[before:]
+    assert len(rows) == 1, f"D8: want ONE counted failure; rows {rows}"
+    row = rows[0]
+    assert {"hook", "exit", "stderr"} <= set(row), row
+    assert isinstance(row["hook"], str) and row["hook"], row
+    if case == "old-rmx":
+        assert (row["exit"], row["stderr"]) == (2, iu.OLD_RMX_LAST_LINE), row
+
+    out1, _res = iu.session_report(root, hooks, proj, S)
+    said = iu.DISPATCH_FAILED_RE.findall(out1)
+    assert len(said) == 1, f"D8: want one dispatcher-failed line at SessionStart: {out1!r}"
+    n, _since, last = said[0]
+    assert int(n) == 1 and last.strip(), said
+    out2, _res = iu.session_report(root, hooks, proj, S)
+    assert not iu.DISPATCH_FAILED_RE.search(out2), f"D8: said twice for one count: {out2!r}"
+
+
+# ---- AC-9: bounded (risk 4) ----------------------------------------------------------------
+
+@pytest.mark.parametrize("budget", ["knob", "default"])
+def test_dispatch_is_bounded(budget, tmp_path):
+    """AC-9 (D8's time budget, risk 4). `dispatch-deny-when` (deny `git commit` while src/ is
+    dirty) needs one `git` for its `when:` state; a `git` shim first on PATH sleeps 30 s. The
+    harness runs the command under its own entry's `timeout` (as Claude Code would kill it):
+    the dispatcher returns inside it, exit 0, the call allowed, and ONE failure counted in
+    `hook_failures.jsonl`. `knob`: `RMX_RULES_FIRE_BUDGET_S=0.5`, under the 2 s per-`git`
+    bound, so the dispatcher's own budget is what stops it: the row's cause names the budget.
+    `default`: no knob, the real defaults.
+    HEAD: no dispatcher command is generated."""
+    root, proj, hooks = _setup("dispatch-deny-when", samples=())
+    _entry, hk = iu.the_dispatcher(hooks, "PreToolUse")
+    limit = hk.get("timeout")
+    assert isinstance(limit, int) and limit > 1, f"D8: the entry carries no `timeout`: {hk}"
+    home = iu.shim_home(tmp_path, {"git": iu.SLEEPING_GIT_SHIM})
+    extra = {iu.FIRE_BUDGET_ENV: "0.5"} if budget == "knob" else {}
+    env = h.rmx_env(root, HOME=str(home), **extra)
+    before = len(iu.failure_rows(root))
+    t0 = time.monotonic()
+    try:
+        r = iu.fire_dispatch(root, hooks, iu.bash_env(proj, S, "git commit -m wip"), env=env,
+                             timeout=limit)
+    except subprocess.TimeoutExpired as e:
+        raise AssertionError(f"risk 4: the dispatcher overran its entry's timeout ({limit} s)") from e
+    took = time.monotonic() - t0
+    iu.assert_not_blocked(r, f"{budget} (took {took:.2f} s)")
+    rows = iu.failure_rows(root)[before:]
+    assert len(rows) == 1, f"D8: want one counted failure (took {took:.2f} s): {rows}"
+    if budget == "knob":
+        assert "budget" in json.dumps(rows[0]).lower(), (
+            f"the dispatcher's budget did not stop it (took {took:.2f} s): {rows[0]}")
