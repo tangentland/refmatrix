@@ -1336,13 +1336,25 @@ class Stm:
             return {}
 
     def _write_inflight(self, d: dict) -> None:
+        """Replace the sidecar by temp + rename. RAISES OSError when it cannot be written:
+        until task-I1.b3 (C13, lead ruling on RED's trap 17, 2026-11-26) an `except OSError:
+        pass` here made a `tool-pre` capture into an unwritable `stm/` exit 0 with nothing
+        parked and nothing said. The capture command now says it in one line and exits 1; with
+        the `instructions` option on, its generated entry counts it (`hooks._counted`)."""
+        import sys
         self._dir.mkdir(parents=True, exist_ok=True)
         tmp = self._inflight_path.with_suffix(".json.tmp")
         try:
             tmp.write_text(json.dumps(d))
             tmp.replace(self._inflight_path)
         except OSError:
-            pass
+            try:
+                tmp.unlink(missing_ok=True)
+            except OSError as e:
+                # The write's own error is the one raised; a leftover temp is said, not hidden.
+                print(f"rmx: could not remove the temp in-flight file {tmp}: "
+                      f"{type(e).__name__}: {e}", file=sys.stderr)
+            raise
 
     def inflight_begin(self, key: str, *, terse: str, refs: list[str],
                        detail: str | None = None, sig: dict | None = None) -> dict:

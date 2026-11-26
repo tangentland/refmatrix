@@ -813,15 +813,38 @@ def _git_env() -> dict:
     return env
 
 
-def _git(cwd: Path, *args: str) -> str:
-    """One git call, bounded by GIT_TIMEOUT_S; a timeout, a missing git or a non-zero exit
-    raises StateUnreadable naming the call."""
+class BudgetExceeded(StateUnreadable):
+    """The dispatcher's own time budget ran out before a `when:` state was read (task-I1.b3
+    #d8: it stops one second inside its entry's `timeout`). Its text names the budget."""
+
+
+def _git_timeout(deadline: "float | None") -> "tuple[float, bool]":
+    """(timeout for one git call, whether the dispatcher's budget is what bounds it): the
+    per-call GIT_TIMEOUT_S, or what is left of the budget when that is less. Raises
+    BudgetExceeded when nothing is left."""
+    if deadline is None:
+        return GIT_TIMEOUT_S, False
+    left = deadline - time.monotonic()
+    if left <= 0:
+        raise BudgetExceeded("the dispatcher's time budget ran out before its `when:` state "
+                             "was read")
+    return (left, True) if left < GIT_TIMEOUT_S else (GIT_TIMEOUT_S, False)
+
+
+def _git(cwd: Path, *args: str, deadline: "float | None" = None) -> str:
+    """One git call, bounded by GIT_TIMEOUT_S (and by the dispatcher's budget `deadline`, a
+    `time.monotonic()` value, when that comes first); a timeout, a missing git or a non-zero
+    exit raises StateUnreadable naming the call (BudgetExceeded when the budget stopped it)."""
     cmd = ["git", "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgsign=false",
            "-c", "user.name=rmx-fixture", "-c", "user.email=rmx-fixture@localhost", *args]
+    timeout, by_budget = _git_timeout(deadline)
     try:
         r = subprocess.run(cmd, cwd=str(cwd), env=_git_env(), capture_output=True, text=True,
-                           timeout=GIT_TIMEOUT_S)
+                           timeout=timeout)
     except subprocess.TimeoutExpired as e:
+        if by_budget:
+            raise BudgetExceeded(f"`git {' '.join(args)}` in {cwd} was stopped by the "
+                                 f"dispatcher's time budget after {timeout:.2f}s") from e
         raise StateUnreadable(f"`git {' '.join(args)}` in {cwd} timed out after "
                               f"{GIT_TIMEOUT_S}s") from e
     except OSError as e:
@@ -833,26 +856,81 @@ def _git(cwd: Path, *args: str) -> str:
     return r.stdout
 
 
-def _when(when: dict, cwd: "str | None") -> bool:
+def _when(when: dict, cwd: "str | None", deadline: "float | None" = None) -> bool:
     """Every named state holds. `git-dirty`: a tracked file under `paths` differs from HEAD
     (staged or not). `git-head`: the HEAD commit touched a file under `paths`. `repo` is
-    relative to the envelope's cwd. A state that cannot be read raises StateUnreadable."""
+    relative to the call's effective target (`effective_targets`). One bounded git call per
+    state (`_git`). A state that cannot be read raises StateUnreadable."""
     if not cwd:
-        raise StateUnreadable("the envelope has no cwd, so its `when:` state cannot be read")
+        raise StateUnreadable("the call has no known directory, so its `when:` state cannot "
+                              "be read")
     for state, arg in when.items():
         repo = Path(cwd) / arg.get("repo", ".")
         paths = list(arg.get("paths") or [])
         if state == "git-dirty":
-            out = _git(repo, "status", "--porcelain", "--untracked-files=no", "--", *paths)
+            out = _git(repo, "status", "--porcelain", "--untracked-files=no", "--", *paths,
+                       deadline=deadline)
         else:
             out = _git(repo, "diff-tree", "--no-commit-id", "--name-only", "-r", "--root",
-                       "HEAD", "--", *paths)
+                       "HEAD", "--", *paths, deadline=deadline)
         if not out.strip():
             return False
     return True
 
 
-def _bind_fires(b: dict, env: dict) -> bool:
+def _store_home(path: str) -> str:
+    """A store root (`.../.refmatrix`) as the project directory it serves; any other path as
+    is. `REFMATRIX_ROOT=X` and `--root X` name a store; `where` is judged on its tree."""
+    p = os.path.normpath(path)
+    return os.path.dirname(p) if os.path.basename(p) == ".refmatrix" else p
+
+
+def _root_flag(words: "tuple[str, ...]") -> "str | None":
+    """The value of a `--root X` / `--root=X` argument of one simple command, or None."""
+    for i, w in enumerate(words[1:], start=1):
+        if w == "--root" and i + 1 < len(words):
+            return words[i + 1]
+        if w.startswith("--root="):
+            return w[len("--root="):]
+    return None
+
+
+def effective_targets(env: dict) -> "list[str | None]":
+    """The directories a tool call acts in (task-I1.b3 #d3): `where` and `when` are judged on
+    these, never on the envelope's `cwd` alone. ch-bsd counted 360 of 551 live git events
+    running `cd <clone> && git ...` under the dev tree's `cwd`
+    (bsd-impressions #imp-capture-cwd-is-not-the-repo), so a rule bound to "the store tree"
+    read off `cwd` would deny in the wrong tree and allow in the right one.
+
+    A call whose `tool_input` has a `command` (Bash) yields one target per simple command of
+    the line (`shell_calls.calls`, the walk bug-318's milestone capture shares): `cwd` moved by
+    a leading `cd X &&` / `pushd X`, then by `git -C X`, `--root X` or `REFMATRIX_ROOT=X` (a
+    store root counts as the tree it serves). A `cd $X` is not followed: that target is None
+    (unknown), which no `where` but `any` accepts. Any other call has one target, `cwd`.
+    Distinct targets, in order; never empty."""
+    cwd = env.get("cwd") or None
+    ti = env.get("tool_input")
+    cmd = ti.get("command") if isinstance(ti, dict) else None
+    if not isinstance(cmd, str) or not cmd.strip():
+        return [cwd]
+    from refmatrix import shell_calls
+    out: "list[str | None]" = []
+    for c in shell_calls.calls(cmd, cwd or ""):
+        t = c.repo
+        moved = c.env.get("REFMATRIX_ROOT")
+        if moved is None:
+            moved = _root_flag(c.words)
+        if moved:
+            t = shell_calls.resolve_dir(c.here, moved)
+            if not t.startswith("?"):
+                t = _store_home(t)
+        tgt = None if (not t or t.startswith("?")) else t
+        if tgt not in out:
+            out.append(tgt)
+    return out or [cwd]
+
+
+def _bind_fires(b: dict, env: dict, deadline: "float | None" = None) -> bool:
     if env.get("hook_event_name") != b["event"]:
         return False
     tool = b.get("tool")
@@ -863,24 +941,29 @@ def _bind_fires(b: dict, env: dict) -> bool:
         return False
     if not _who(b.get("who", "any"), env):
         return False
-    cwd = env.get("cwd")
-    if not _where(b.get("where", "any"), cwd):
-        return False
-    if b.get("when") and not _when(b["when"], cwd):
-        return False
-    return True
+    spec = b.get("where", "any")
+    for target in effective_targets(env):
+        if not _where(spec, target):
+            continue
+        if b.get("when") and not _when(b["when"], target, deadline):
+            continue
+        return True
+    return False
 
 
-def decide(entries: "list[dict]", envelope: dict) -> "list[Fired]":
+def decide(entries: "list[dict]", envelope: dict, *,
+           deadline: "float | None" = None) -> "list[Fired]":
     """The decision for one hook envelope over compiled entries (or `Unit.decision_entry()`s):
     every unit that fires, by its first firing bind, most decisive first (deny, ask, gate,
     context, post, then the rest), higher `priority` first within an outcome. The ONE decision
-    the fixture runner and the dispatcher (I1.b3) share. Raises StateUnreadable when a `when:`
-    state cannot be read."""
+    the fixture runner and the dispatcher (I1.b3) share. `where` and `when` are judged on the
+    call's effective targets (`effective_targets`). Raises StateUnreadable when a `when:`
+    state cannot be read (BudgetExceeded when `deadline`, a `time.monotonic()` value, passed
+    first)."""
     out = []
     for e in entries:
         for i, b in enumerate(e["bind"]):
-            if _bind_fires(b, envelope):
+            if _bind_fires(b, envelope, deadline):
                 oc = _outcome(e["kind"], b)
                 if oc:
                     out.append(Fired(e["id"], e["kind"], oc, i, int(e.get("priority") or 0)))
@@ -1425,3 +1508,508 @@ def known_files(project_root: Path) -> "tuple[dict[str, str], list[str]]":
             q = Path(ref).expanduser() if ref.startswith("~") else (r.parent / ref)
             frontier.append((q, depth + 1))
     return names, notes
+
+
+# ---- the dispatcher (task-I1.b3; ADR 0007 #dispatcher #once #cap #dispatcher-failure) -------
+#
+# `rmx rules fire --event <E>` is the one generated entry per tool event (D1). A bash prefilter
+# in front of it (`hooks._dispatch_cmd`) reads the event's pattern from the sidecar this module
+# renders (`render_sidecar`, written by `install-hooks --apply` beside the compiled table) and
+# exits 0 on a miss without starting a process (D2). On a hit, `fire` reads the compiled table,
+# decides (`decide`, the decision the fixture runner shares) on the call's effective targets
+# (D3), and prints at most one JSON object: a deny, a gate (a deny once per context), an `ask`
+# or a `context` only under its probe constant, or a `post` inject on the PostToolUse entry of
+# the same call (D4). No path prints `allow`. A failure never blocks: `fire` returns the call's
+# output (possibly none) AND its causes; the CLI says the causes on ONE stderr line and exits 1,
+# and the generated command's counted-failure wrapper (`hooks._counted`) appends the one
+# `<store>/hook_failures.jsonl` row and exits 0 (D8). No daemon call, no store open, no retry:
+# the worst case is the entry's `timeout`, and the budget stops `fire` one second inside it.
+
+# The tool entries' Claude Code `timeout`, seconds. `fire`'s own budget stops it one second
+# inside (D8); each `when:` git call is GIT_TIMEOUT_S at most.
+DISPATCH_TIMEOUT_S = 10
+# A test-sized budget (CLAUDE.md #test-discipline rule 6): float seconds (RED's trap 12).
+FIRE_BUDGET_ENV = "RMX_RULES_FIRE_BUDGET_S"
+SIDECAR_REL = ".claude/rmx-instructions.prefilter"
+HOOK_FAILURES_REL = "hook_failures.jsonl"
+# What the SessionStart report has already said, per kind of failure (D8, D9: once per count).
+FAILURES_REPORTED_REL = ".hook_failures.reported.json"
+ONCE_SUBDIR = "instructions"
+# A project with no store keeps its once entries here, under the hook's temp directory (D5).
+ONCE_TMP_DIR = "rmx-instructions-once"
+# hook_budget channels (D6): the bytes one entry's stdout may carry.
+CHANNEL_OF = {"PreToolUse": "instruction_pre", "PostToolUse": "instruction_post"}
+_ERE_SPECIAL_RE = re.compile(r"([.^$*+?()\[\]{}|])")
+_LABEL = {"deny": "rule", "ask": "rule", "gate": "checklist", "context": "context",
+          "post": "context"}
+_ROW_OUTCOME = {"deny": "denied", "ask": "asked", "gate": "gated", "context": "injected",
+                "post": "injected"}
+_ONCE_OUTCOMES = ("gate", "context", "post")
+
+
+def delivery_event(kind: str, b: dict) -> "str | None":
+    """The event whose dispatcher delivers bind `b` of a `kind` unit: a `post` outcome (an
+    inject's `mode: post`, or a `context` inject's `fallback: post` while CONTEXT_VERIFIED is
+    off) rides the PostToolUse entry of the same call (RED's trap 2); every other outcome is
+    delivered on the bind's own event. None when nothing is delivered."""
+    oc = _outcome(kind, b)
+    if not oc:
+        return None
+    if oc == "post":
+        return "PostToolUse" if b.get("event") in TOOL_EVENTS else None
+    return b.get("event")
+
+
+def delivery_prefilter(entries: "list[dict]") -> "dict[str, list[str] | None]":
+    """Per delivering event, the sorted prefilter literals a raw envelope must hold to reach
+    Python; None for an event where some delivering bind has no prefilter (every envelope is
+    read). The compiled table's `prefilter` keys by the bind's event; a `post` delivery needs
+    its literals on PostToolUse, so the sidecar is built from this view."""
+    lits: "dict[str, set | None]" = {}
+    for e in entries:
+        if e.get("kind") not in DISPATCHABLE:
+            continue
+        for b in e.get("bind") or []:
+            ev = delivery_event(e["kind"], b)
+            if ev is None:
+                continue
+            if "prefilter" not in b:
+                lits[ev] = None
+            elif ev not in lits or lits[ev] is not None:
+                lits.setdefault(ev, set()).add(b["prefilter"])
+    return {ev: (sorted(v) if v is not None else None) for ev, v in sorted(lits.items())}
+
+
+def prefilter_ere(literals: "list[str] | None") -> str:
+    """The literals as one POSIX ERE for bash's `[[ $J =~ $P ]]` (each ERE metacharacter
+    escaped; a prefilter holds no quote, backslash or colon, `PREFILTER_FORBIDDEN`); "" when
+    every envelope is read."""
+    if literals is None:
+        return ""
+    return "|".join(_ERE_SPECIAL_RE.sub(r"\\\1", lit) for lit in literals)
+
+
+def render_sidecar(compiled: bytes) -> "bytes | None":
+    """The prefilter sidecar for a compiled table (D2): one `<event>\\t<ERE>` line per
+    delivering event, read by the generated command with bash builtins only. None when no unit
+    delivers anything (no file is written, and no tool entry is rendered: RED's trap 1)."""
+    table = delivery_prefilter(json.loads(compiled).get("units") or [])
+    if not table:
+        return None
+    lines = ["# rmx instruction prefilter: <event><TAB><ERE> (generated by rmx install-hooks "
+             "--apply from .claude/rmx-instructions.json; do not edit)"]
+    lines += [f"{ev}\t{prefilter_ere(lits)}" for ev, lits in table.items()]
+    return ("\n".join(lines) + "\n").encode("utf-8")
+
+
+def delivery_events(project_root: "Path | str") -> "set[str] | None":
+    """The tool events a unit of `project_root`'s layers delivers on (the render's rule, RED's
+    trap 1: a tool event's dispatcher entry renders only when a unit lands on it). None when
+    the layers do not compile: the render then keeps every listed tool event, and the
+    dispatcher counts the bad table on its first call."""
+    try:
+        compiled = compile_layers(load_layers(project_root))
+    except CompileRefused:
+        return None
+    return set(delivery_prefilter(json.loads(compiled).get("units") or [])) & set(TOOL_EVENTS)
+
+
+def fire_budget_s() -> float:
+    """The dispatcher's own time budget: `RMX_RULES_FIRE_BUDGET_S` when set (a positive float),
+    else one second inside the entry's `timeout` (D8). A set value that is not a positive
+    number raises ValueError naming the variable."""
+    raw = os.environ.get(FIRE_BUDGET_ENV)
+    if raw is None or not raw.strip():
+        return float(DISPATCH_TIMEOUT_S - 1)
+    try:
+        v = float(raw)
+    except ValueError:
+        raise ValueError(f"{FIRE_BUDGET_ENV}={raw!r} is not seconds") from None
+    if not v > 0:
+        raise ValueError(f"{FIRE_BUDGET_ENV}={raw!r} must be a positive number of seconds")
+    return v
+
+
+@dataclass
+class FireResult:
+    """`fire`'s answer: `stdout` (one JSON object, or None for "nothing") and `failures` (one
+    line each; the CLI says them and exits 1 so the generated wrapper counts them, D8)."""
+    stdout: "str | None" = None
+    failures: "list[str]" = field(default_factory=list)
+
+
+@dataclass
+class _Item:
+    entry: dict
+    fired: Fired
+    event: str
+
+
+def _read_table(project: Path) -> "list[dict]":
+    """The compiled table's units. Raises ValueError naming the file when it is missing,
+    unreadable or not the compiled shape (D8: the call is then allowed and counted)."""
+    cp = project / COMPILED_REL
+    try:
+        doc = json.loads(cp.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        raise ValueError(f"the compiled table {cp} is missing (run `rmx install-hooks "
+                         "--apply`)") from None
+    except (OSError, ValueError) as e:
+        raise ValueError(f"the compiled table {cp} is unreadable ({type(e).__name__}: "
+                         f"{e})") from None
+    units = doc.get("units") if isinstance(doc, dict) else None
+    if not isinstance(units, list) or not all(
+            isinstance(u, dict) and isinstance(u.get("id"), str) and isinstance(u.get("bind"), list)
+            and isinstance(u.get("text"), str) and isinstance(u.get("sha"), str) for u in units):
+        raise ValueError(f"the compiled table {cp} is not a compiled unit table")
+    return units
+
+
+def _sidecar_has(project: Path, event: str) -> bool:
+    """Whether the sidecar is readable and carries `event`'s line (the shell read it then)."""
+    try:
+        text = (project / SIDECAR_REL).read_text(encoding="utf-8")
+    except (OSError, ValueError):
+        return False
+    return any(ln.split("\t", 1)[0] == event for ln in text.splitlines())
+
+
+def _ctx(env: dict) -> str:
+    """The once key's context: the envelope's `agent_id` (a subagent or a teammate), else
+    `main` (D5)."""
+    return str(env.get("agent_id") or "main")
+
+
+def once_dir(root: Path, session: str) -> Path:
+    """Where `session`'s once entries live: `stm/<session>.emitted/instructions/` (b2's
+    directory helper) in a store; with no store, under the hook's temp directory, keyed by
+    the project (D5; RED's trap 13). Nothing here creates a store."""
+    from refmatrix import stm
+    if Path(root).is_dir():
+        return stm.emitted_dir(root, session) / ONCE_SUBDIR
+    proj = hashlib.sha256(str(Path(root).parent.resolve()).encode("utf-8")).hexdigest()[:16]
+    return (Path(tempfile.gettempdir()) / ONCE_TMP_DIR / proj / stm._safe(session)
+            / ONCE_SUBDIR)
+
+
+def _once_path(d: Path, ctx: str, entry: dict) -> Path:
+    from refmatrix import stm
+    return d / f"{stm._safe(ctx)}.{stm._safe(entry['id'])}.{str(entry['sha'])[:16]}.json"
+
+
+def once_suppresses(root: Path, session: str, env: dict, entry: dict, now: float) -> bool:
+    """Was `entry` already delivered in this context since its last compaction? An entry
+    older than the context's marker (`stm.last_marker`: the subagent's own for an `agent_id`)
+    suppresses nothing; an unreadable marker counts as now (10.3 f5); an unreadable entry
+    suppresses nothing (the inject is delivered again)."""
+    from refmatrix import stm
+    p = _once_path(once_dir(root, session), _ctx(env), entry)
+    try:
+        ts = float(json.loads(p.read_text(encoding="utf-8"))["ts"])
+    except FileNotFoundError:
+        return False
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
+    if Path(root).is_dir():
+        agent = env.get("agent_id") or None
+        m = stm.last_marker(root, session, agent_id=str(agent) if agent else None)
+        if m is not None:
+            marker_ts = now if m.source == "unreadable" else m.ts
+            if ts < marker_ts:
+                return False
+    return True
+
+
+def write_once(root: Path, session: str, env: dict, entry: dict, now: float) -> None:
+    """Write `entry`'s once file for this context: one small file per key, by temp + replace,
+    so parallel hooks never read-modify-write (D5). Raises OSError when it cannot."""
+    d = once_dir(root, session)
+    d.mkdir(parents=True, exist_ok=True)
+    p = _once_path(d, _ctx(env), entry)
+    tmp = p.with_name(f".{p.name}.{os.getpid()}.tmp")
+    doc = {"ts": now, "unit": entry["id"], "sha": entry["sha"], "agent_id": env.get("agent_id")}
+    try:
+        tmp.write_text(json.dumps(doc, sort_keys=True) + "\n", encoding="utf-8")
+        os.replace(tmp, p)
+    except OSError:
+        try:
+            tmp.unlink(missing_ok=True)
+        except OSError as e:
+            print(f"rmx rules fire: could not remove the temp once entry {tmp}: "
+                  f"{type(e).__name__}: {e}", file=sys.stderr)
+        raise
+
+
+def _pointer_where(entry: dict, table: "dict[str, dict]") -> str:
+    """The file (and anchor) a pointer line sends the reader to: the skill section of a
+    `from:` unit, else the unit's own file, as its `.claude/` path."""
+    frm = entry.get("from")
+    if isinstance(frm, str) and "#" in frm:
+        sid, anchor = frm.split("#", 1)
+        skill = table.get(sid)
+        if skill is not None:
+            return f"{_installed_rel(str(skill.get('source') or sid))}#{anchor}"
+    return _installed_rel(str(entry.get("source") or entry["id"]))
+
+
+def _payload(event: str, outcome: str, body: str) -> dict:
+    if outcome in ("deny", "gate"):
+        return {"hookSpecificOutput": {"hookEventName": event, "permissionDecision": "deny",
+                                       "permissionDecisionReason": body}}
+    if outcome == "ask":
+        return {"hookSpecificOutput": {"hookEventName": event, "permissionDecision": "ask",
+                                       "permissionDecisionReason": body}}
+    return {"hookSpecificOutput": {"hookEventName": event, "additionalContext": body}}
+
+
+def pack(items: "list[_Item]", event: str, outcome: str, table: "dict[str, dict]",
+         cap: int) -> "tuple[str | None, list[_Item], list[_Item], list[_Item]]":
+    """(stdout JSON, shown whole, shown as a pointer line, not shown) under the channel's `cap`
+    UTF-8 bytes of stdout (D6, ADR 0007 #cap). Units go in decision order (most decisive, then
+    priority), each labelled by kind; one that does not fit whole becomes ONE pointer line (its
+    id, its file and anchor), and one whose pointer does not fit either is not shown. The JSON
+    is ASCII (`\\u` escapes), so its length is its byte count."""
+    channel = CHANNEL_OF.get(event, event)
+    parts: "list[str]" = []
+    whole: "list[_Item]" = []
+    pointed: "list[_Item]" = []
+    hidden: "list[_Item]" = []
+
+    def size(ps: "list[str]") -> int:
+        return len(json.dumps(_payload(event, outcome, "\n\n".join(ps))))
+
+    for it in items:
+        uid, text = it.entry["id"], it.entry["text"]
+        label = _LABEL.get(it.fired.outcome, it.fired.outcome)
+        block = f"[rmx {label}: {uid}]\n{text}"
+        if size(parts + [block]) <= cap:
+            parts.append(block)
+            whole.append(it)
+            continue
+        ptr = (f"[rmx {label}: {uid}] {len(text.encode('utf-8')):,} B not shown: over the "
+               f"{channel} hook channel ({cap:,} B); read {_pointer_where(it.entry, table)}")
+        if size(parts + [ptr]) <= cap:
+            parts.append(ptr)
+            pointed.append(it)
+        else:
+            hidden.append(it)
+    if not parts:
+        return None, whole, pointed, hidden
+    return json.dumps(_payload(event, outcome, "\n\n".join(parts))), whole, pointed, hidden
+
+
+def _decide_each(entries: "list[dict]", env: dict, event: str, keep, deadline: float,
+                 failures: "list[str]", errors: "list[tuple[dict, str]]") -> "list[_Item]":
+    """`decide` one entry at a time, so one unit whose `when:` state cannot be read is counted
+    (and allows) while the others still decide. The budget running out stops the rest."""
+    out: "list[_Item]" = []
+    for e in entries:
+        try:
+            got = decide([e], env, deadline=deadline)
+        except BudgetExceeded as ex:
+            failures.append(f"budget: {ex} (unit {e['id']}; {FIRE_BUDGET_ENV} / "
+                            f"{DISPATCH_TIMEOUT_S - 1}s default)")
+            errors.append((e, "budget"))
+            break
+        except StateUnreadable as ex:
+            failures.append(f"unit {e['id']}: its `when:` state is unreadable: {ex}")
+            errors.append((e, "state-unreadable"))
+            continue
+        for f in got:
+            if keep(f.outcome):
+                out.append(_Item(e, f, event))
+    return out
+
+
+def _row(env: dict, event: str, entry: "dict | None", outcome: str, *,
+         nbytes: "int | None" = None, cause: "str | None" = None) -> dict:
+    """A D7 ledger row: no command, path or prompt text."""
+    return {"session": env.get("session_id"), "agent_id": env.get("agent_id") or None,
+            "agent_type": env.get("agent_type") or None, "event": event,
+            "tool": env.get("tool_name"), "unit": entry["id"] if entry else None,
+            "unit_sha": entry.get("sha") if entry else None,
+            "type": entry.get("kind") if entry else None, "outcome": outcome,
+            "bytes": nbytes, "cause": cause}
+
+
+def fire(root: Path, event: str, raw: str, *, started: float) -> FireResult:
+    """One tool call through the compiled table (task-I1.b3 D3-D7): what the generated
+    `rmx rules fire --event <event>` prints and the failures it must count. `root` is the
+    store the entry was generated for (it may not exist: then no ledger row is written, the
+    once entries go under the temp directory, and nothing creates a store); `started` is a
+    `time.monotonic()` value, the start of the budget.
+
+    Deny beats ask beats gate beats context (D3): the most decisive class that has a unit to
+    deliver is the output; the others wait for the retry. A gate is delivered only once its
+    once entry is written (D5); one that cannot be written is allowed and counted, so a gate
+    never denies twice. Never `allow` (D4)."""
+    res = FireResult()
+    root = Path(root)
+    project = root.parent
+    store = root.is_dir()
+    try:
+        env = json.loads(raw)
+    except ValueError as e:
+        res.failures.append(f"the hook envelope is not JSON ({e})")
+        return res
+    if not isinstance(env, dict):
+        res.failures.append("the hook envelope is not a JSON object")
+        return res
+    try:
+        entries = _read_table(project)
+        now = ledger_now()
+        deadline = started + fire_budget_s()
+    except ValueError as e:
+        res.failures.append(str(e))
+        return res
+    table = {e["id"]: e for e in entries}
+    if event in delivery_prefilter(entries) and not _sidecar_has(project, event):
+        res.failures.append(f"the prefilter sidecar {project / SIDECAR_REL} is missing or has "
+                            f"no {event} line, so every call starts Python (run `rmx "
+                            "install-hooks --apply`)")
+    errors: "list[tuple[dict, str]]" = []
+    if event == "PreToolUse":
+        items = _decide_each(entries, env, event, lambda oc: oc != "post", deadline,
+                             res.failures, errors)
+    elif event == "PostToolUse":
+        items = _decide_each(entries, env, event, lambda oc: oc == "post", deadline,
+                             res.failures, errors)
+        seen = {it.entry["id"] for it in items}
+        pre_env = dict(env, hook_event_name="PreToolUse")
+        items += [it for it in _decide_each(entries, pre_env, event, lambda oc: oc == "post",
+                                            deadline, res.failures, errors)
+                  if it.entry["id"] not in seen]
+    else:
+        res.failures.append(f"`rules fire --event {event}` decides tool events only")
+        return res
+
+    rows: "list[dict]" = [_row(env, event, e, "error", cause=c) for e, c in errors]
+    session = str(env.get("session_id") or "")
+    outcome, chosen = None, []
+    for oc in ("deny", "ask", "gate", "context", "post"):
+        cand = [it for it in items if it.fired.outcome == oc]
+        if not cand:
+            continue
+        if oc == "ask" and not ASK_VERIFIED:
+            res.failures.append("an `ask` unit is in the table while ASK_VERIFIED is off "
+                                f"({', '.join(it.entry['id'] for it in cand)}); not delivered")
+            continue
+        if oc in _ONCE_OUTCOMES:
+            live = []
+            for it in cand:
+                if session and once_suppresses(root, session, env, it.entry, now):
+                    rows.append(_row(env, event, it.entry, "suppressed_once", cause="once"))
+                    continue
+                try:
+                    if not session:
+                        raise OSError("the envelope has no session_id, so no once entry")
+                    write_once(root, session, env, it.entry, now)
+                except OSError as e:
+                    res.failures.append(f"unit {it.entry['id']}: its once entry was not "
+                                        f"written ({type(e).__name__}: {e})"
+                                        + ("; the gate is allowed" if oc == "gate" else ""))
+                    rows.append(_row(env, event, it.entry, "error", cause="once-unwritable"))
+                    if oc == "gate":
+                        continue       # D5: a gate denies only after its entry is written
+                live.append(it)
+            cand = live
+        if cand:
+            outcome, chosen = oc, cand
+            break
+
+    if chosen:
+        from refmatrix.hook_budget import budget
+        cap = budget(CHANNEL_OF[event])
+        out, whole, pointed, hidden = pack(chosen, event, outcome, table, cap)
+        res.stdout = out
+        for it in whole:
+            rows.append(_row(env, event, it.entry, _ROW_OUTCOME[outcome],
+                             nbytes=len(it.entry["text"].encode("utf-8"))))
+        for it in pointed + hidden:
+            rows.append(_row(env, event, it.entry, "dropped_bytes",
+                             nbytes=len(it.entry["text"].encode("utf-8")),
+                             cause=f"cap {CHANNEL_OF[event]}"
+                             + ("" if it in pointed else "; pointer not shown")))
+    if store:
+        for r in rows:
+            try:
+                wrote = append_ledger_row(root, r, now=now)
+            except (LedgerWriteError, ValueError) as e:
+                res.failures.append(f"ledger row not written: {e}")
+                break
+            if wrote.get("reap_error"):
+                res.failures.append(f"ledger reap failed: {wrote['reap_error']}")
+    return res
+
+
+# ---- the SessionStart report (D8, D9) ----------------------------------------------------------
+
+def _row_ts(r: dict) -> str:
+    t = r.get("ts")
+    if isinstance(t, (int, float)) and not isinstance(t, bool):
+        return ledger_ts(float(t))
+    return str(t) if t else "?"
+
+
+def _row_cause(r: dict) -> str:
+    s = " ".join(str(r.get("stderr") or "").split())
+    return s or f"exit {r.get('exit')}"
+
+
+def failure_report(root: Path) -> "tuple[list[str], list[str]]":
+    """(lines for stdout, problems) of the SessionStart report over `<store>/hook_failures.jsonl`
+    (D8, D9): `rmx rules: dispatcher failed N time(s) since <ts> (last: <cause>)` for the
+    dispatcher's rows and `rmx focus hook: N capture failure(s) since <ts> (last: <event>:
+    <cause>)` for the capture entries' rows, each counted apart, each said once per count: N is
+    the rows since the last report, and the counts said are kept in
+    `FAILURES_REPORTED_REL`. Unreadable lines are counted and said too. `problems` are what the
+    report could not do (the state not kept); the caller says them and exits 1."""
+    from refmatrix import jsonl_ledger
+    root = Path(root)
+    if not root.is_dir():
+        return [], []
+    rows, bad = jsonl_ledger.read(root / HOOK_FAILURES_REL)
+    sp = root / FAILURES_REPORTED_REL
+    try:
+        state = json.loads(sp.read_text(encoding="utf-8"))
+        if not isinstance(state, dict):
+            state = {}
+    except FileNotFoundError:
+        state = {}
+    except (OSError, ValueError):
+        state = {}
+    kinds = {"dispatcher": [r for r in rows if r.get("kind") != "capture"],
+             "capture": [r for r in rows if r.get("kind") == "capture"]}
+    lines: "list[str]" = []
+    new_state = dict(state)
+    for kind, rs in kinds.items():
+        said = state.get(kind) if isinstance(state.get(kind), int) else 0
+        if said > len(rs):
+            said = 0                  # the file was cut: count from its start
+        new = rs[said:]
+        new_state[kind] = len(rs)
+        if not new:
+            continue
+        n = len(new)
+        if kind == "dispatcher":
+            lines.append(f"rmx rules: dispatcher failed {n} time{'' if n == 1 else 's'} since "
+                         f"{_row_ts(new[0])} (last: {_row_cause(new[-1])})")
+        else:
+            lines.append(f"rmx focus hook: {n} capture failure{'' if n == 1 else 's'} since "
+                         f"{_row_ts(new[0])} (last: {new[-1].get('event') or '?'}: "
+                         f"{_row_cause(new[-1])})")
+    said_bad = state.get("unreadable") if isinstance(state.get("unreadable"), int) else 0
+    new_state["unreadable"] = bad
+    if bad > said_bad:
+        lines.append(f"rmx rules: {bad - said_bad} unreadable line(s) in "
+                     f"{root / HOOK_FAILURES_REL}")
+    problems: "list[str]" = []
+    if new_state != state:
+        tmp = sp.with_name(f"{sp.name}.{os.getpid()}.tmp")
+        try:
+            tmp.write_text(json.dumps(new_state, sort_keys=True) + "\n", encoding="utf-8")
+            os.replace(tmp, sp)
+        except OSError as e:
+            problems.append(f"the report state {sp} was not written ({type(e).__name__}: {e}); "
+                            "the same lines print again next session")
+    return lines, problems

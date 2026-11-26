@@ -3738,6 +3738,12 @@ INTERNAL_CLI: dict[tuple[str, ...], str] = {
     ("rules", "loaded"): (f"hook plumbing, invoked only by the generated InstructionsLoaded "
                           f"entry: the instruction ledger's `loaded` row writer (task-I1.b2) "
                           f"— {_INTERNAL_DECISION}"),
+    # task-I1.b3 #d1 (plan-32): the generated PreToolUse / PostToolUse / SessionStart entries'
+    # dispatcher, hook plumbing (ADR 0007 #dispatcher); its logic is `instructions.fire` and
+    # `instructions.failure_report`.
+    ("rules", "fire"): (f"hook plumbing, invoked only by the generated dispatcher entries: "
+                        f"the instruction dispatcher and its SessionStart failure report "
+                        f"(task-I1.b3) — {_INTERNAL_DECISION}"),
 }
 
 # The six `_alias` copies: a HIDDEN command running the same callback as a
