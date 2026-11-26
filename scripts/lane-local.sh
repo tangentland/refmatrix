@@ -2,7 +2,11 @@
 # scripts/lane-local.sh — INTERIM isolated test lane on THIS workstation, six slots (local users
 # rmxtest1..6, standard accounts, no sudo). Lead-built 2026-11-15 (the user: "we can add three
 # rmxtest users locally too"); rmxtest4..6 added 2026-11-26 (the user: "increase the number of
-# rmxtest users to 6"). LOCAL_LANE_SLOTS (default 6) is how many slots are tried.
+# rmxtest users to 6"). Slots are split into two groups (the user,
+# 2026-11-26: "break the queue into two isolated groups"): a repo's group is its line in
+# scripts/lane-groups.conf (or LANE_GROUP=A|B): A = rmxtest1-3, B = rmxtest4-6. An unlisted repo is
+# refused. A full suite never runs here (the user, 2026-11-26: "keep the full suite runs in a direct
+# subagent not using the queue. one run one at a time"): see ORCHESTRATION #full-suite.
 #
 #   scripts/lane-local.sh <repo-dir> <ref> <log-name> <pytest args / test files...>
 #
@@ -27,6 +31,12 @@ ARGS=$(printf '%q ' "$@")
 # instead of queued. Each run holds one file named by its pid under a per-repo directory; dead
 # pids are pruned first. (pgrep was tried and over-counted: a `timeout` wrapper and this script's
 # own $(…) subshells carry the same command line.)
+CONF="$(cd "$(dirname "$0")" && pwd)/lane-groups.conf"
+GROUP=${LANE_GROUP:-$(awk -v r="$REPO" '$1 !~ /^#/ && $2 == r {print $1; exit}' "$CONF" 2>/dev/null)}
+case "$GROUP" in
+  A) SLOTS="1 2 3";; B) SLOTS="4 5 6";;
+  *) echo "local-lane: no lane group for $REPO — add it to $CONF (A or B), or set LANE_GROUP — DID NOT RUN" >&2; exit 2;;
+esac
 MAX=${LANE_MAX_PER_REPO:-3}
 HOLD=/private/tmp/lane-local-holds/$(printf '%s' "$REPO" | shasum | cut -c1-12)
 mkdir -p "$HOLD"
@@ -39,7 +49,7 @@ fi
 echo "$REPO $NAME" > "$HOLD/$$"; trap 'rm -f "$HOLD/$$"' EXIT
 WAIT=${LOCAL_LANE_WAIT_S:-3600}; waited=0
 while :; do
-  for n in $(seq 1 "${LOCAL_LANE_SLOTS:-6}"); do
+  for n in $SLOTS; do
     U=rmxtest$n
     sudo -n -H -u "$U" bash -c "
       set -u
@@ -69,6 +79,6 @@ while :; do
       exit "$RC"
     fi
   done
-  [ "$waited" -ge "$WAIT" ] && { echo "local-lane: all ${LOCAL_LANE_SLOTS:-6} slots busy for ${WAIT}s — DID NOT RUN" >&2; exit 4; }
+  [ "$waited" -ge "$WAIT" ] && { echo "local-lane: group $GROUP slots ($SLOTS) busy for ${WAIT}s — DID NOT RUN" >&2; exit 4; }
   sleep 15; waited=$((waited+15))
 done

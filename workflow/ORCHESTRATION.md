@@ -127,9 +127,18 @@ failing; never red; the lane). {#task-tests}
 - **Registry:** every defect found gets a `workflow/bug_registry.md` row. {#registry}
 - **Watch long runs:** tail an agent's log after its expected duration. {#watch}
 - **Test runs go to isolated slots** (CLAUDE.md `#test-discipline` rule 9): `scripts/lane-mini.sh`
-  (3 users on the Mac mini) or `scripts/lane-local.sh` (3 local users), on a committed sha. The
-  single `lockf /private/tmp/claude-501/rmx-test-lane.lock` lane is left for dev-tree-only tests and
-  the release gate's full suite. Batch fixes waiting on a gate into one release. {#one-suite}
+  (3 users on the Mac mini) or `scripts/lane-local.sh` (6 local users), on a committed sha. The
+  local slots are split by queue group ([[plan-of-plans#groups]], the user 2026-11-26): group A
+  uses rmxtest1-3 and group B uses rmxtest4-6. A repo's group is its line in
+  `scripts/lane-groups.conf`, and an unlisted repo is refused. At most 3 runs are in flight per
+  clone, and the fourth is refused. Agents follow [[agent-operating-rules]]. {#one-suite}
+- **The full suite runs in one direct subagent, one run at a time** (the user, 2026-11-26: "you
+  can keep the full suite runs in a direct subagent not using the queue. one run one at a time").
+  The release gate's full suite never goes through the lane slots. It runs on merged `master` in
+  the dev tree, under the single `lockf /private/tmp/claude-501/rmx-test-lane.lock` lane, from one
+  subagent dispatched for that run alone, with its log tee'd to `workflow/review-output/`. A
+  second full suite waits for the first. The same lane keeps the dev-tree-only tests. Batch fixes
+  waiting on a gate into one release. {#full-suite}
 - **Commits:** own paths by pathspec; batch doc edits (each commit re-ingests the large GMD files
   and holds the store writer, bug-177); never commit to `release`. {#commits}
 
