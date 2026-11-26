@@ -171,3 +171,162 @@ def overlay_pythonpath(site: Path) -> str:
     rest = [p for p in h.clean_env()["PYTHONPATH"].split(os.pathsep)
             if p and p != str(SRC)]
     return os.pathsep.join([str(site)] + rest)
+
+
+# ---- task-H1.b: the stack-neutral cores, the SDD commands and the pack files ---------------
+#
+# The names H1.b packages (task-H1.b #m-roles, #m-commands): twelve role cores beside the
+# curator, thirteen SDD commands beside H1.a's six project and two user-level commands.
+
+CORE_ROLES = ("ch-alignment", "ch-architect", "ch-bsd", "ch-code-reviewer", "ch-doc-writer",
+              "ch-gap-master", "ch-implementer", "ch-performance-tuner", "ch-security-auditor",
+              "ch-test-engineer", "ch-work-summary", "general-purpose")
+SDD_COMMANDS = ("ch-analyze", "ch-audit", "ch-bsd", "ch-clarify", "ch-constitution",
+                "ch-crucible", "ch-handoff", "ch-implement", "ch-plan", "ch-review",
+                "ch-specify", "ch-tasks", "ch-test-gen")
+SESSION_COMMANDS = ("commit-state", "detour", "return", "stash", "stash-list", "stash-pop")
+USER_COMMANDS = ("recall-state", "save-state")
+# ADR-0007 #packs-first: the stacks the first packs cover. A skill directory named `<x>-<one of
+# these>` is shaped like a cell, so it must be named for a packaged role (AC-4).
+FIRST_STACKS = ("python", "shell", "postgres", "node", "node-express", "docker")
+
+
+def packaged_agent_names() -> "list[str]":
+    """The packaged agents' names (file stems), read the installer's way
+    (`importlib.resources`, task-H1.b risk 2)."""
+    from importlib import resources
+    return sorted(p.name[:-3] for p in resources.files("refmatrix.templates.agents").iterdir()
+                  if p.is_file() and p.name.endswith(".md"))
+
+
+def packaged_tree(dirs: "tuple[str, ...]" = ("rules", "skills")) -> "dict[str, bytes]":
+    """{path under templates/: bytes} of every packaged file under `dirs`, read through
+    `importlib.resources` (package plumbing excluded)."""
+    from importlib import resources
+
+    out: "dict[str, bytes]" = {}
+
+    def walk(node, prefix: str) -> None:
+        for c in sorted(node.iterdir(), key=lambda q: q.name):
+            if c.name in ("__init__.py", "__pycache__") or c.name.endswith(".pyc"):
+                continue
+            rel = f"{prefix}/{c.name}"
+            if c.is_dir():
+                walk(c, rel)
+            elif c.is_file():
+                out[rel] = c.read_bytes()
+
+    root = resources.files("refmatrix.templates")
+    for d in dirs:
+        if (root / d).is_dir():
+            walk(root / d, d)
+    return out
+
+
+def pack_of(rel: str, roles) -> "tuple[str | None, str] | None":
+    """(role, stack) when `rel` (a path under `templates/`) is a pack file by task-H1.b #d6,
+    read here independently of `src/` (the second hand on D6): `rules/stack-<x>.md` is
+    (None, x); a file under `skills/<role>-<x>/`, `<role>` the LONGEST packaged agent name the
+    directory starts with (followed by `-`), is (role, x). Anything else: None."""
+    parts = rel.split("/")
+    if (len(parts) == 2 and parts[0] == "rules" and parts[1].startswith("stack-")
+            and parts[1].endswith(".md") and len(parts[1]) > len("stack-.md")):
+        return None, parts[1][len("stack-"):-len(".md")]
+    if len(parts) >= 3 and parts[0] == "skills":
+        d = parts[1]
+        hits = [r for r in roles if d.startswith(r + "-") and len(d) > len(r) + 1]
+        if hits:
+            role = max(hits, key=len)
+            return role, d[len(role) + 1:]
+    return None
+
+
+def pack_files(tree: "dict[str, bytes]", roles) -> "dict[str, tuple[str | None, str]]":
+    """{rel: (role, stack)} of the pack files in `tree`."""
+    return {rel: p for rel in sorted(tree) if (p := pack_of(rel, roles)) is not None}
+
+
+def frontmatter_of(text: str) -> "tuple[dict, str]":
+    """`frontmatter` for text in hand (a packaged file's bytes, decoded)."""
+    assert text.startswith("---\n"), "no frontmatter"
+    head, _, body = text[4:].partition("\n---\n")
+    return yaml.safe_load(head) or {}, body
+
+
+PACK_CELL_MAX_BYTES = 6000      # task-H1.b #d4, ADR-0007 #composition-rules
+DETECT_KEYS = frozenset({"manifests", "extensions", "requires", "dependencies"})  # H1.c #d2
+
+
+def pack_problems(tree: "dict[str, bytes]", roles) -> "list[str]":
+    """`rel: problem` for every pack file of `tree` that is not well formed (task-H1.b AC-4):
+
+    - a cell (`skills/<role>-<x>/SKILL.md`) is at most 6,000 B, a `skill` unit with a
+      `SubagentStart` bind for `agent:<role>` and no `agent:` bind for another role, and
+      carries `metadata.version: 1.0.0` (#d10);
+    - a skill directory shaped like a cell (`<x>-<stack>`, the stack a first-pack or a
+      packaged pack's) that starts with no packaged role is a cell named for no role;
+    - a rule half (`rules/stack-<x>.md`) is a `rule` unit with a non-empty `paths:` list and a
+      `detect:` map of H1.c's keys, and carries `metadata.version: 1.0.0`; `stack-docker`'s
+      manifests match a `Dockerfile`."""
+    import fnmatch
+
+    roles = list(roles)
+    packs = pack_files(tree, roles)
+    stacks = set(FIRST_STACKS) | {s for _, s in packs.values()}
+    out: "list[str]" = []
+    for rel in sorted(tree):
+        parts = rel.split("/")
+        if parts[0] != "skills" or len(parts) != 3 or parts[2] != "SKILL.md":
+            continue
+        if rel not in packs and any(parts[1].endswith("-" + s) for s in stacks):
+            out.append(f"{rel}: a cell named for no packaged role (roles: {', '.join(roles)})")
+    for rel, (role, stack) in packs.items():
+        parts = rel.split("/")
+        if parts[0] == "skills" and parts[-1] != "SKILL.md":
+            continue                       # a cell's other files ride with its SKILL.md
+        data = tree[rel]
+        try:
+            fm, _ = frontmatter_of(data.decode("utf-8"))
+        except (AssertionError, UnicodeDecodeError, yaml.YAMLError) as e:
+            out.append(f"{rel}: unreadable frontmatter ({type(e).__name__})")
+            continue
+        unit = fm.get("unit") if isinstance(fm.get("unit"), dict) else {}
+        version = (fm.get("metadata") or {}).get("version") if isinstance(
+            fm.get("metadata"), dict) else None
+        if str(version) != "1.0.0":
+            out.append(f"{rel}: metadata.version is {version!r}, want 1.0.0")
+        if parts[0] == "skills":
+            if len(data) > PACK_CELL_MAX_BYTES:
+                out.append(f"{rel}: {len(data):,} B, over the {PACK_CELL_MAX_BYTES:,} B cell "
+                           "limit")
+            if unit.get("kind") != "skill":
+                out.append(f"{rel}: not a skill unit (kind {unit.get('kind')!r})")
+            binds = unit.get("bind") or []
+            whos = {b.get("who") for b in binds if isinstance(b, dict)}
+            if not any(isinstance(b, dict) and b.get("event") == "SubagentStart"
+                       and b.get("who") == f"agent:{role}" for b in binds):
+                out.append(f"{rel}: no SubagentStart bind for agent:{role}")
+            other = sorted(w for w in whos if isinstance(w, str) and w.startswith("agent:")
+                           and w != f"agent:{role}")
+            if other:
+                out.append(f"{rel}: bound for another role ({', '.join(other)})")
+        else:
+            if unit.get("kind") != "rule":
+                out.append(f"{rel}: not a rule unit (kind {unit.get('kind')!r})")
+            paths = fm.get("paths")
+            if not (isinstance(paths, list) and paths
+                    and all(isinstance(p, str) and p for p in paths)):
+                out.append(f"{rel}: no `paths:` list")
+            detect = fm.get("detect")
+            if not (isinstance(detect, dict) and detect):
+                out.append(f"{rel}: no `detect:` map")
+            else:
+                extra = sorted(set(detect) - DETECT_KEYS)
+                if extra:
+                    out.append(f"{rel}: `detect:` keys {extra} are not H1.c's "
+                               f"({', '.join(sorted(DETECT_KEYS))})")
+                if stack == "docker" and not any(
+                        fnmatch.fnmatch("Dockerfile", m)
+                        for m in (detect.get("manifests") or []) if isinstance(m, str)):
+                    out.append(f"{rel}: `detect.manifests` matches no `Dockerfile`")
+    return out
