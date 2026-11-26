@@ -425,8 +425,14 @@ def _plant_pack(tree: dict, plant: str) -> dict:
     """A copy of the real packaged tree with ONE planted defect."""
     out = dict(tree)
     roles = u.packaged_agent_names()
-    cell = next(r for r in sorted(out) if r.startswith("skills/")
-                and r.endswith("-docker/SKILL.md") and u.pack_of(r, roles))
+    cells = [r for r in sorted(out) if r.startswith("skills/")
+             and r.endswith("-docker/SKILL.md") and u.pack_of(r, roles)]
+    if plant.startswith("cell-"):
+        assert cells, f"no packaged docker cell to plant in; packaged: {sorted(out)}"
+        cell = cells[0]
+    else:
+        assert "rules/stack-docker.md" in out, (
+            f"no packaged rules/stack-docker.md to plant in; packaged: {sorted(out)}")
     if plant in ("cell-6001", "cell-6000"):
         want = 6001 if plant == "cell-6001" else 6000
         data = out[cell].rstrip(b"\n") + b"\n\n"
