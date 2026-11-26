@@ -353,6 +353,11 @@ def test_check_classes(case, _overlay, request, tmp_path, monkeypatch):
         return
     root, proj = _iu.sandbox()
     pp = dict(PYTHONPATH=_overlay)
+    if case == "sidecar-stale-removed":
+        # task-I1.c: packaged denies deliver on PreToolUse in every project, so removing the
+        # local units leaves the sidecar live. The case runs on a release whose only packaged
+        # unit is the one rule (`_overlay` minus every other packaged unit).
+        pp = dict(PYTHONPATH=request.getfixturevalue("_overlay_rule_only"))
     _iu.install_local(proj)
     agent = proj / _AGENT
     agent.parent.mkdir(parents=True, exist_ok=True)
@@ -694,6 +699,14 @@ def test_check_covers_git_hooks(case):
 
 
 # ---- the fold of bsd-i1b1 r1: s-1 (no compiled file) and s-3 (a local unit at a packaged path)
+
+@pytest.fixture(scope="module")
+def _overlay_rule_only(tmp_path_factory):
+    """task-I1.c: `_overlay` with every other packaged unit removed first (the I1.c denies,
+    `practice/tdd`, H1.b's pack cells): a release that ships the one packaged rule only."""
+    site = _iu.build_overlay_site(tmp_path_factory.mktemp("site-ruleonly"), strip_packaged=True)
+    return _iu.overlay_pythonpath(site)
+
 
 @pytest.fixture(scope="module")
 def _overlay_no_units(tmp_path_factory):
