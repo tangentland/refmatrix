@@ -95,8 +95,21 @@ _AC10 = {
     "file-tool-write-new-dir": ("Write", "elsewhere-new-dir", "proj", True),
 }
 
+# task-I1.c D3, lead ruling L278 (8): a RELATIVE `file_path` is resolved against the
+# envelope's `cwd` before its directory is judged. `dispatch-deny-edit-store` is bound
+# `where: store` on Edit. case -> (file_path, cwd: "proj" | "elsewhere", denied?);
+# `{inner}` is `elsewhere/inner`, a store tree inside the no-store dir; `{out}` is the path from
+# the project to `elsewhere`. The first two hold whether the path is resolved or `cwd` is read
+# (the file sits in `cwd`); the last two tell them apart.
+_D3_REL = {
+    "relative-in-store": ("pyproject.toml", "proj", True),
+    "relative-no-store": ("pyproject.toml", "elsewhere", False),
+    "relative-into-store": ("inner/pyproject.toml", "elsewhere", True),
+    "relative-out-of-store": ("{out}/pyproject.toml", "proj", False),
+}
 
-@pytest.mark.parametrize("case", list(_AC1) + list(_AC10))
+
+@pytest.mark.parametrize("case", list(_AC1) + list(_AC10) + list(_D3_REL))
 def test_deny_who_where(case, tmp_path):
     """AC-1. `dispatch-deny-sub-store` is bound `who: subagent`, `where: store`. A subagent's
     (or a teammate's) call in the store tree -> a JSON deny at exit 0 whose reason is the
@@ -114,13 +127,31 @@ def test_deny_who_where(case, tmp_path):
     the store tree -> nothing; `file-tool-write-new-dir`: a Write that creates a file in a
     directory that does not exist yet is judged at its nearest existing ancestor (RED's trap).
     Mutation M1 (the clause removed) fails all three.
-    HEAD: no dispatcher command is generated (I1.b3); with it, `where` reads `cwd` (I1.c)."""
-    root_unit = "dispatch-deny-edit-no-store" if case in _AC10 else "dispatch-deny-sub-store"
+    The `relative-*` cases (L278 (8)): an Edit's relative `file_path` is joined to the
+    envelope's `cwd`, then judged: `pyproject.toml` from the store tree -> denied, from a
+    no-store dir -> nothing; `inner/pyproject.toml` from a no-store dir whose `inner/` is a
+    store tree -> denied; `../…/elsewhere/pyproject.toml` from the store tree -> nothing.
+    Mutant O4 (resolved against the dispatcher's process cwd, the project) fails
+    `relative-no-store` and `relative-into-store`.
+    HEAD: no dispatcher command is generated (I1.b3); with it, `where` reads `cwd` (I1.c), so
+    `relative-into-store` and `relative-out-of-store` fail and the other two hold."""
+    root_unit = ("dispatch-deny-edit-no-store" if case in _AC10 else
+                 "dispatch-deny-edit-store" if case in _D3_REL else "dispatch-deny-sub-store")
     root, proj, hooks = _setup(root_unit)
     elsewhere = tmp_path / "elsewhere"
     elsewhere.mkdir()
     iu.no_store_above(elsewhere)
-    if case in _AC10:
+    if case in _D3_REL:
+        rel, where, denied = _D3_REL[case]
+        (elsewhere / "inner" / ".refmatrix").mkdir(parents=True)
+        rel = rel.replace("{out}", os.path.relpath(elsewhere, proj))
+        assert not os.path.isabs(rel), rel
+        form, tool = {}, "Edit"
+        ti = {"file_path": rel, "old_string": "a", "new_string": "b"}
+        cwd = proj if where == "proj" else elsewhere
+        env_in = iu.tool_env(proj, S, "PreToolUse", tool, ti, cwd=cwd)
+        text, deny_text = str(elsewhere), ("DISPATCH-STORE-EDIT-TEXT", "Instead:")
+    elif case in _AC10:
         tool, file_in, where, denied = _AC10[case]
         form = {}
         base = {"proj": proj, "elsewhere": elsewhere,
