@@ -330,10 +330,16 @@ def _class_lines(text: str) -> list:
     return [l for l in text.splitlines() if MAP_LINK in l]
 
 
-def test_an_over_long_gist_is_cut_at_a_word_boundary_and_marked(tmp_path):
+@pytest.mark.parametrize("word_len", [9, 13])
+def test_an_over_long_gist_is_cut_at_a_word_boundary_and_marked(tmp_path, word_len):
     """The planted gist cannot fit the line: it ends `…` right after a whole word of the
-    source, and its id is whole. The short gist beside it fits and carries no marker."""
-    long_gist = " ".join([WORDS] * (mi.CLASS_LINE_CHARS // len(WORDS) + 2))   # > any cap
+    source, and its id is whole. The short gist beside it fits and carries no marker.
+
+    Two word lengths, so a mid-word cut cannot land on a space by chance at every cap:
+    at CLASS_LINE_CHARS 300 a cut inside WORDS fell exactly before a space and the
+    mid-word mutant (M11) survived."""
+    word = "abcdefghijklmnopqrstuvwxyz"[:word_len]
+    long_gist = " ".join([word] * (mi.CLASS_LINE_CHARS // word_len + 2))   # > any cap
     rows = [{"class": "SA-1", "rank": 1, "lesson": "impression_bsd_long", "citations": 0,
              "gist": long_gist},
             {"class": "SA-1", "rank": 2, "lesson": "impression_bsd_short", "citations": 0,
