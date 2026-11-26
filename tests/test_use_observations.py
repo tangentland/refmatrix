@@ -572,7 +572,11 @@ def _pull(root: Path, route: str, session: str):
         with h.McpServer(root, RMX_SESSION=session, RMX_RERANK="0") as m:
             out = m.tool("rmx_memory_recall", {"query": RECALL_PROMPT, "k": 12})
             assert not out["isError"], out["text"][:600]
-    rows = [e for e in h.jsonl(ev)[n0:] if e.get("session") == session]
+    # By channel, not by session: the SessionStart recall reads no envelope session (its rows
+    # carry `session: null`, as the 21.1 AC-8c leg found), and these calls run one at a time.
+    channel = {"cli-context": "context", "mcp-recall": "recall",
+               "session-start": "session_start"}[route]
+    rows = [e for e in h.jsonl(ev)[n0:] if e.get("channel") == channel]
     return {(e["name"], e["kind"]) for e in rows if e["stage"] == "delivered"}, rows
 
 
@@ -686,8 +690,10 @@ def test_mode_is_textless_counts(uo, channel):
         c = Call(root, channel, prompt, s)
         e0 = Call(root, channel, prompt, empty)
     want = {"read": 5, "search": 0, "edit": 3, "bash": 0, "test": 2, "agent": 1, "other": 0}
-    for st in ("delivered", "held_out"):
-        assert c.stage(st), f"fixture: no {st} row on {channel} at rate 1"
+    assert c.stage("delivered"), f"fixture: no delivered row on {channel}"
+    for e in c.stage("delivered"):
+        assert isinstance(e.get("mode"), dict), "D2b: no `mode` dict on a delivered row"
+    assert c.stage("held_out"), f"AC-7b: no held_out row on {channel} at rate 1"
     for e in c.stage("delivered") + c.stage("held_out"):
         assert isinstance(e.get("mode"), dict), f"D2b: no `mode` dict on a {e['stage']} row"
         assert set(e["mode"]) == set(BUCKETS), sorted(e["mode"])
@@ -720,7 +726,9 @@ def test_mode_counts_only_the_last_20_events(uo):
     assert rows, "fixture: no delivered row"
     for e in rows:
         assert e.get("mode_n") == 20 and (e.get("mode") or {}).get("read") == 20 and \
-            (e.get("mode") or {}).get("edit") == 0, (e.get("mode"), e.get("mode_n"))
+            (e.get("mode") or {}).get("edit") == 0, (
+            f"D2b: mode over the last 20 events should be read 20, edit 0, mode_n 20; got "
+            f"mode={e.get('mode')} mode_n={e.get('mode_n')}")
 
 
 # ---- AC-12 ------------------------------------------------------------------------------------
@@ -770,7 +778,9 @@ def test_holdout_beside_a_held_writer(held, channel):
         return
     elig = {k for k in base.keys("delivered") if eligible(*k)}
     assert elig, f"fixture: the base call delivered nothing eligible: {base.keys('delivered')}"
-    assert one.keys("held_out") == elig, (sorted(one.keys("held_out")), sorted(elig))
+    assert one.keys("held_out") == elig, (
+        f"AC-12: beside the held writer the rate-1 call withheld {sorted(one.keys('held_out'))}, "
+        f"not the base call's eligible items {sorted(elig)}")
     assert not (one.keys("delivered") & elig)
 
 
