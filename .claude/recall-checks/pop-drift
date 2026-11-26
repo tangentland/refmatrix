@@ -1,0 +1,5 @@
+#!/bin/sh
+# L287 (3): `rmx recall-state`, and so the compact handoff file, runs this from the project root
+# (handoff.recall_check_anomalies). Each stdout line of scripts/pop-drift.py is one anomaly: an
+# agent clone head the plan-of-plans does not name.
+exec python3 scripts/pop-drift.py
