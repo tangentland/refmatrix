@@ -148,7 +148,9 @@ commit on its own branch, run on the lane; restored by `git checkout` of the scr
 - **I1.c's D3 and the release gate's fixtures.** Once a file tool is judged at its
   `file_path`'s directory (I1.c D3), a `where: store` Edit fixture needs a `file_path` inside
   the fixture's state directory; the scratch used a relative `pyproject.toml`, which works only
-  while `cwd` is judged. {#trap-d3}
+  while `cwd` is judged. Ruled L278 (8), master `5a0682d7`: I1.c D3 resolves a relative
+  `file_path` against the envelope's `cwd` before judging its directory (option a); I1.c GREEN
+  owns it, red-i1c adds the case; no I1.d test change. {#trap-d3}
 
 ## Not tested by RED {#not-tested}
 
