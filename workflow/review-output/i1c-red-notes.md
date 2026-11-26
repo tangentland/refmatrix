@@ -15,7 +15,7 @@ rel: depends-on -> [[task-I1.c-first-denies]]
 rel: depends-on -> [[agent-brief-red-wave-1126]]
 rel: depends-on -> [[i1b3-red-notes]]
 
-RED tests at `4bcfb675` (first commit `409842b8`; L278 (8)'s relative cases added at
+**Current RED: `84a37478`, rebased onto I1.b3's fold head `94c6c95e` (L279)**; lane `workflow/review-output/i1c-red-84a37478.log`, 5 files: 51 failed, 270 passed, 1 skipped (the 49 below plus `test_deny_who_where[relative-into-store]` and `[relative-out-of-store]`). Against the pre-rebase run the normalised E lines differ only by the new MultiEdit fire case and the relative cases: the fold's B1 marker and B2 sort changed none. Before the rebase: RED tests at `4bcfb675` (first commit `409842b8`; L278 (8)'s relative cases added at
 `2dd54ca1`, lane `i1c-red-2dd54ca1.log`: 51 failed, 107 passed on the two RED files) on branch `task-I1.c-first-denies` (clone
 `/Volumes/littlebig/refmatrix-red-i1c`, base `610fd70b` = master `51dc7c86` + I1.b3 GREEN
 `7b6c8bef`). Tests only; nothing in `src/` changed. Lane logs (`scripts/lane-local.sh`):
@@ -57,7 +57,7 @@ through the generated command and is not denied. AC-5's second half
 
 ### Pre-existing tests changed {#changed}
 
-The packaged units compile into every project, so four pieces of the I1.b1 / I1.b3 tests had
+The packaged units compile into every project, so six pieces of the I1.b1 / I1.b3 tests had
 to change before GREEN can ship one. All of them pass at RED and on the scratch branch:
 
 - `test_apply_compiles_local_units`: the compiled ids are the local samples plus exactly the
@@ -68,6 +68,12 @@ to change before GREEN can ship one. All of them pass at RED and on the scratch 
 - `tests/test_hook_wiring.py::_tool_entries_follow_the_units`: counts the package's own delivery
   events. With packaged denies, "a context-unverified project renders no PreToolUse entry" is
   no longer observable in a real project.
+- After the rebase onto the fold (which carries H1.b's stack-gated pack cells, compiled only
+  where their stack is): `test_apply_compiles_local_units` asserts every local sample is
+  compiled and every other compiled id is a packaged unit, and
+  `test_hooks_reproducible.py::test_check_classes[sidecar-stale-removed]` runs on a release that
+  ships only the one packaged rule (`_overlay_rule_only`), since packaged denies keep the
+  sidecar live in every project.
 - `_through_the_command` (AC-10 harness): a `pass` envelope proves THIS unit does not fire (its
   text absent, no delivery row of its id); another compiled unit may deliver on the same call.
 
@@ -101,6 +107,8 @@ of the kill lists. There are no survivors. {#mut-how}
 | O4 | D3 resolves a relative `file_path` against the process cwd | `test_packaged_unit_fixtures[dispatch-deny-edit-no-store/fire[0]]`, `[…/pass[0]]`, `test_this_checkouts_local_units[lead-writes-src]`, `[version-edit]` |
 | O4b | the same, rerun on the L278 (8) cases (`i1c-mut-O4b-d3-relative-to-process.log`) | `test_deny_who_where[relative-no-store]`; `test_packaged_unit_fixtures[dispatch-deny-edit-store/fire[0]]`, `[…/pass[0]]`, and the `dispatch-deny-edit-no-store` pair |
 | O9 | the `cwd` join left unnormalised (`<cwd>/../../x`): `store_tree` walks its `..` parents back into the store tree. The first scratch D3 had exactly this bug (`i1c-scratch-fc084a02.log`). | `test_deny_who_where[relative-out-of-store]` |
+| M3 | `version-edit`: MultiEdit dropped from its tool (L279, T19) | `test_first_denies_fire_and_pass[version-edit]` fire[9] (`i1c-mut-M3-ve-no-multiedit.log`) |
+| O10 | `_input_matches` reads no key inside `edits[*]` (the scratch's MultiEdit support) | `test_first_denies_fire_and_pass[version-edit]` fire[9] (`i1c-mut-O10-no-edits-lookup.log`) |
 | O5 | `_input_matches` ignores `unless` | 10 tests, among them `test_first_denies_fire_and_pass[deploy-from-master]`, `[test-output-to-file]`, `[commit-before-mutation]` |
 | O6 | the gate's once entry never suppresses | `test_lead_writes_src_gate_passes_on_the_retry`; I1.b3's `test_gate_once[*]` |
 | O7 | `--root X` not followed | `test_first_denies_fire_and_pass[dev-rmx-live-store]`; I1.b3's `test_deny_who_where[root-flag-no-store]` |
@@ -186,9 +194,12 @@ Contracts the tests fix where the spec leaves a choice. Each is RED's reading; t
 18. **A counted failure is not a pass.** Every case also requires that `hook_failures.jsonl`
     gains no row: a `when:` state that could not be read allows the call, and that must not
     pass as "did not fire". {#t-no-failure}
-19. **`version-edit` is keyed on the version line in `new_string` / `content`.**
-    `target-version` and `requires-python` edits pass; a version line in `cli.py` passes.
-    MultiEdit's `edits` list has no case. {#t-version}
+19. **`version-edit` is keyed on the version line in `new_string` / `content`, and (L279,
+    amended) in each MultiEdit `edits[*].new_string`.** `target-version` and `requires-python`
+    edits pass; a version line in `cli.py` passes; a MultiEdit of the version line fires
+    (fire[9]) and one of `requires-python` passes (pass[10]). A match key is read at the top of
+    `tool_input` today, so GREEN extends `decide` to look inside `edits[*]` (the scratch does it
+    in `_input_matches`; O10 drops it). {#t-version}
 
 ## Not tested {#not-tested}
 
