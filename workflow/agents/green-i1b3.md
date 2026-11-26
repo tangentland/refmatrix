@@ -46,6 +46,12 @@ than acceptance:
 - **Trap 21 (git `-C`):** don't widen `cli._git_milestone_calls` (that is bug-318's
   milestone filter). Give the dispatcher its own mover parse, or a shared helper that both
   call, with the milestone filter applied only on the milestone side. {#r-movers}
+- **Trap 1 against AC-10's helper (2026-11-26, after GREEN `771204aa`):** D1 and trap 1 win.
+  A tool event's entry renders only when a unit's outcome lands on it, so a project with only
+  deny units gets no PostToolUse entry, which saves one bash spawn on every tool call.
+  `test_packaged_unit_fixtures` fired PostToolUse for every PreToolUse envelope. RED changes it
+  to fire PostToolUse only when that entry exists, and pins both rendering cases. GREEN reverts
+  the change that rendered both tool entries. {#r-trap1}
 
 ## Where and how {#where}
 
