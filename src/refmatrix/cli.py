@@ -10285,12 +10285,17 @@ def _scan_holdout(s, plan, result: str, trace: dict, gate: "list[str]") -> "tupl
     if not chosen:
         return result, []
     base = result.encode("utf-8")
-    payload, kept, done = _uo.withhold(base, delivered, chosen)
+    # L291 (1) B1: a symbol section whose every item is withheld goes whole (`section_cut`).
+    sections = [tuple(c) for it in delivered if (c := it.get("section_cut"))]
+    gone: list = []
+    payload, kept, done = _uo.withhold(base, delivered, chosen, extra=sections, applied=gone)
     held = _uo.held_rows(delivered, done, trace.get("retrieved") or [])
     if done:
-        # L291 (9) M1: the footers are rewritten after the cut (`refooter` moves the kept
-        # items' offsets with any footer whose length changed).
-        payload, kept = _uo.refooter(base, payload, delivered, done, kept)
+        # L291 (1) B1 the tier headers name no removed section; L291 (9) M1 the footers count
+        # what is left. Both edit the cut payload (the kept items' offsets move with them).
+        payload, kept = _uo.apply_edits(
+            payload, kept, _uo.header_edits(payload, delivered, gone)
+            + _uo.footer_edits(base, payload, delivered, done, gone))
     trace["delivered"] = kept
     return payload.decode("utf-8"), held
 

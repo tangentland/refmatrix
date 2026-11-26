@@ -278,13 +278,18 @@ def _overlaps(a: "tuple[int, int]", b: "tuple[int, int]") -> bool:
     return a[0] < b[1] and b[0] < a[1]
 
 
-def withhold(payload: bytes, items: "list[dict]", chosen: "list[int]"
+def withhold(payload: bytes, items: "list[dict]", chosen: "list[int]",
+             extra: "list[tuple[int, int]]" = (), applied: "list | None" = None
              ) -> "tuple[bytes, list[dict], list[int]]":
     """Remove the chosen items' bytes from `payload`: (new payload, the items that stay with
     their offsets moved, the indices actually withheld). An item whose bytes cannot be removed
     without cutting into an item that stays (an anchor whose line also names an attached
     memory) is NOT withheld: a half-cut item is neither delivered nor withheld. Nothing is
-    added: the payload is the base payload minus the withheld spans (AC-4)."""
+    added: the payload is the base payload minus the withheld spans (AC-4).
+
+    `extra` (L291 (1) B1) are byte ranges of `payload` that go too when they hold no item that
+    stays: a scan section whose every item is withheld (its `=== context for` line names its
+    anchor). The ones removed are appended to `applied`."""
     chosen_set = {i for i in chosen if items[i].get("offset_bytes") is not None}
     while True:
         cuts = {i: _cut_range(items[i]) for i in chosen_set}
@@ -296,7 +301,11 @@ def withhold(payload: bytes, items: "list[dict]", chosen: "list[int]"
             break
         chosen_set -= bad
     n = len(payload)
-    ranges = sorted((max(0, a), min(n, b)) for a, b in cuts.values())
+    whole = [(int(a), int(b)) for a, b in dict.fromkeys(tuple(r) for r in extra)
+             if chosen_set and not any(_overlaps((int(a), int(b)), k) for k in keep_spans)]
+    if applied is not None:
+        applied.extend(whole)
+    ranges = sorted((max(0, a), min(n, b)) for a, b in list(cuts.values()) + whole)
     merged: "list[list[int]]" = []
     for a, b in ranges:
         if merged and a <= merged[-1][1]:
@@ -329,21 +338,25 @@ def withhold(payload: bytes, items: "list[dict]", chosen: "list[int]"
 _FOOTER_RE = re.compile(rb"\[~(\d+) tokens, (\d+) neighbors, degree=(\d+)\]")
 
 
-def refooter(base: bytes, payload: bytes, items: "list[dict]", done: "list[int]",
-             kept: "list[dict]") -> "tuple[bytes, list[dict]]":
+def _inside(x: int, ranges: "list[tuple[int, int]]") -> bool:
+    return any(a <= x < b for a, b in ranges)
+
+
+def footer_edits(base: bytes, payload: bytes, items: "list[dict]", done: "list[int]",
+                 gone: "list[tuple[int, int]]" = ()) -> "list[tuple[int, int, bytes]]":
     """L291 (9) M1: each context section's footer (`[~N tokens, M neighbors, degree=D]`,
-    `context.render_text`) recomputed after `withhold`, so a section that lost items does not
-    show its base counts (a footer that disagrees with what is printed tells the agent something
-    was withheld). Per section (the bytes up to its footer in `base`): M less the withheld
-    neighbour entries (`grep_floor` marks an entry; the anchor and its attached memory are not
-    neighbours), N less the withheld bytes / 4 (`context.estimate_tokens`'s rate), never below
-    1. A rewritten footer can change length, so the `kept` items after it move with it. When
-    `payload` does not carry the same footers in the same order, both are returned as they are
+    `context.render_text`) recomputed after `withhold`, as edits of `payload`, so a section
+    that lost items does not show its base counts (a footer that disagrees with what is printed
+    tells the agent something was withheld). Per section (the bytes up to its footer in
+    `base`): M less the withheld neighbour entries (`grep_floor` marks an entry; the anchor and
+    its attached memory are not neighbours), N less the withheld bytes / 4
+    (`context.estimate_tokens`'s rate), never below 1. A footer inside a removed whole section
+    (`gone`) has no counterpart. When the footers left do not line up, nothing is edited
     (nothing is guessed)."""
-    old = list(_FOOTER_RE.finditer(base))
+    old = [m for m in _FOOTER_RE.finditer(base) if not _inside(m.start(), list(gone))]
     new = list(_FOOTER_RE.finditer(payload))
     if not old or len(old) != len(new) or not done:
-        return payload, kept
+        return []
     ends = [m.start() for m in old]
     lost_n = [0] * len(old)
     lost_b = [0] * len(old)
@@ -358,22 +371,65 @@ def refooter(base: bytes, payload: bytes, items: "list[dict]", done: "list[int]"
         lost_b[k] += b - a
         if "grep_floor" in it and not it.get("attached"):
             lost_n[k] += 1
+    edits = []
+    for k, m in enumerate(new):
+        if not lost_b[k]:
+            continue
+        tok, nb, deg = (int(x) for x in m.groups())
+        edits.append((m.start(), m.end(),
+                      (f"[~{max(1, tok - lost_b[k] // 4)} tokens, {max(0, nb - lost_n[k])} "
+                       f"neighbors, degree={deg}]").encode("utf-8")))
+    return edits
+
+
+def header_edits(payload: bytes, items: "list[dict]", gone: "list[tuple[int, int]]"
+                 ) -> "list[tuple[int, int, bytes]]":
+    """L291 (1) B1: a scan tier header (`# refmatrix context for prompt-mentioned symbols:
+    a, b, c`) no longer lists a section `withhold` removed whole (`gone`), as edits of
+    `payload`: the agent is told of no symbol whose section is not there."""
+    gone_set = {tuple(g) for g in gone}
+    tiers: "dict[str, tuple[list[str], set]]" = {}
+    for it in items:
+        hdr, names, cut = it.get("tier_header"), it.get("tier_names"), it.get("section_cut")
+        if not hdr or not names:
+            continue
+        t = tiers.setdefault(hdr, (list(names), set()))
+        if cut and tuple(int(x) for x in cut) in gone_set and it.get("cue_of"):
+            t[1].add(it["cue_of"])
+    edits = []
+    pos = 0
+    for hdr, (names, drop) in tiers.items():
+        hb = hdr.encode("utf-8")
+        at = payload.find(hb, pos)
+        if at < 0:
+            continue
+        pos = at + len(hb)
+        if not drop:
+            continue
+        head = hdr[:len(hdr) - len(", ".join(names))]
+        edits.append((at, at + len(hb),
+                      (head + ", ".join(n for n in names if n not in drop)).encode("utf-8")))
+    return edits
+
+
+def apply_edits(payload: bytes, kept: "list[dict]", edits: "list[tuple[int, int, bytes]]"
+                ) -> "tuple[bytes, list[dict]]":
+    """Replace `payload`'s [start, end) ranges (none overlapping) with new bytes and move the
+    `kept` items after each by its length change."""
+    if not edits:
+        return payload, kept
+    edits = sorted(edits)
     out = bytearray()
     pos = 0
-    moves: "list[tuple[int, int]]" = []          # (footer end in `payload`, length change)
-    for k, m in enumerate(new):
-        tok, nb, deg = (int(x) for x in m.groups())
-        text = (f"[~{max(1, tok - lost_b[k] // 4)} tokens, {max(0, nb - lost_n[k])} "
-                f"neighbors, degree={deg}]").encode("utf-8")
-        out += payload[pos:m.start()] + text
-        pos = m.end()
-        moves.append((m.end(), len(text) - (m.end() - m.start())))
+    for a, b, text in edits:
+        out += payload[pos:a] + text
+        pos = b
     out += payload[pos:]
 
     def shift(x):
         if x is None:
             return None
-        return int(x) + sum(d for end, d in moves if end <= int(x))
+        return int(x) + sum(len(t) - (b - a) for a, b, t in edits if b <= int(x))
     moved = []
     for it in kept:
         it = dict(it)

@@ -1224,8 +1224,19 @@ def scan_prompt(
         for idx, items in marks:
             if idx >= kept:
                 continue                  # a block the budget dropped delivers nothing
+            meta = part_meta[idx]
+            cut = None
+            if meta.get("symbol"):
+                # Task U1 L291 (1) B1: the bytes a symbol section takes, so a section whose
+                # every item is withheld leaves no trace (its `=== context for` line names
+                # it). A headed section keeps its tier header: the cut starts at the blank
+                # line after it; else it takes the joiner newline before it.
+                a = offs[idx] + meta["pb"] - 2 if meta["header"] else offs[idx] - 1
+                cut = [max(0, a), offs[idx] + len(parts[idx].encode("utf-8"))]
             for it in items:
                 it = dict(it)
+                if cut is not None:
+                    it["section_cut"] = list(cut)
                 it["offset_bytes"] += offs[idx]
                 if it.get("body_offset_bytes") is not None:
                     it["body_offset_bytes"] += offs[idx]
@@ -1315,22 +1326,29 @@ def scan_prompt(
         return list(dict.fromkeys(str(it["name"]) for it in ritems if it.get("name")))
 
     def _add_section(header: str, rendered: str, ritems: "list[dict]", *, kind: str,
-                     dedup_rows: int, cue_of: "str | None" = None) -> None:
+                     dedup_rows: int, cue_of: "str | None" = None,
+                     tier: "tuple[str, list[str]] | None" = None) -> None:
         """One block: optional header + body. Item spans shift by the prefix's bytes. `cue_of`
         (task U1 D2) is the concept a symbol section was built for; None for the content
-        bundle, which every prompt term retrieved."""
+        bundle, which every prompt term retrieved. `tier` (task U1 L291 (1) B1) is the symbol
+        tier's header and the names it lists: a section whose every item is withheld leaves
+        the payload whole, its name in that header included (`_finish` gives each item its
+        section's `section_cut`)."""
         prefix = _section_prefix(header)
         pb = len(prefix.encode("utf-8"))
         items = []
         for it in ritems:
             it = dict(it)
             it["cue_of"] = cue_of
+            if tier is not None:
+                it["tier_header"], it["tier_names"] = tier[0], list(tier[1])
             it["offset_bytes"] += pb
             if it.get("body_offset_bytes") is not None:
                 it["body_offset_bytes"] += pb
             items.append(it)
         parts.append(prefix + rendered)
-        part_meta.append({"kind": kind, "names": _names_of(ritems), "dedup_rows": dedup_rows})
+        part_meta.append({"kind": kind, "names": _names_of(ritems), "dedup_rows": dedup_rows,
+                          "pb": pb, "header": bool(header), "symbol": cue_of is not None})
         marks.append((len(parts) - 1, items))
 
     def _capture_cut(kind: str, names: "list[str]", header: str,
@@ -1418,6 +1436,7 @@ def scan_prompt(
         if not names:
             return True
         header = _tier_header(names)
+        tier = (header, list(names))
         for idx, name in enumerate(names):
             b = build_context(s, name, max_tokens=per_concept_tokens, max_entities=10,
                               degree=degree)
@@ -1449,7 +1468,8 @@ def scan_prompt(
                 parts.append("# [truncated by --max-tokens]")
                 part_meta.append({"kind": "marker", "names": [], "dedup_rows": 0})
                 return False
-            _add_section(header, rendered, ritems, kind=kind, dedup_rows=removed, cue_of=name)
+            _add_section(header, rendered, ritems, kind=kind, dedup_rows=removed, cue_of=name,
+                         tier=tier)
             header = ""                       # the header rides on the tier's first bundle
             used += cost
             _mark_shown(b)
