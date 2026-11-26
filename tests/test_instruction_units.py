@@ -387,7 +387,10 @@ def _through_the_command(path: Path, unit, side: str, index: int, outcome, tmp_p
     runner gave, as Claude Code receives it (deny / gate: a JSON deny whose reason holds the
     text; ask: `permissionDecision: ask`; context: `additionalContext` beside the call; post,
     or a context unit's `post` fallback: `additionalContext` from the PostToolUse dispatcher of
-    the same call). `pass`: nothing, at the call and after it. A prefilter that under-matches
+    the same call). `pass`: nothing, at the call and after it, from every dispatcher entry the
+    render HAS: an event no unit's outcome lands on has no entry (D1, RED's trap 1, lead
+    ruling 2026-11-26), so a deny-only project's call is never sent to a PostToolUse entry and
+    a `post` delivery still requires exactly one. A prefilter that under-matches
     (AC-11) turns a `fire` into nothing. Kinds b3 does not dispatch (check, rule, skill) and an
     `ask` while ASK_VERIFIED is off (refused at compile) stop after the runner."""
     from refmatrix import instructions
@@ -416,15 +419,34 @@ def _through_the_command(path: Path, unit, side: str, index: int, outcome, tmp_p
     env_in = dict(fx["envelope"], cwd=str(cwd),
                   transcript_path=str(proj / "transcript.jsonl"), tool_use_id="toolu_ac10")
     first = u.compiled_units(proj)[unit.id]["text"].strip().splitlines()[0][:40]
-    got = u.fire_dispatch(root, hooks, env_in, timeout=60)
-    later = (u.fire_dispatch(root, hooks, u.as_post(env_in), timeout=60)
-             if env_in["hook_event_name"] == "PreToolUse" else None)
     where = f"{unit.id} {side}[{index}]"
+    is_pre = env_in["hook_event_name"] == "PreToolUse"
+
+    def every_entry(ev_in: dict) -> list:
+        """Every dispatcher entry the event renders for the call, fired; an event the render
+        leaves out (no unit's outcome lands on it: D1, RED's trap 1, lead ruling 2026-11-26)
+        delivers nothing and contributes nothing."""
+        return [u.run_entry(hk["command"], root, ev_in, timeout=60)
+                for _e, hk in u.dispatch_hooks_of(hooks, ev_in["hook_event_name"], ev_in)]
+
     if side == "pass":
-        u.assert_nothing(got, where)
-        if later is not None:
-            u.assert_nothing(later, where + " (PostToolUse)")
+        for r in every_entry(env_in):
+            u.assert_nothing(r, where)
+        if is_pre:
+            for r in every_entry(u.as_post(env_in)):
+                u.assert_nothing(r, where + " (PostToolUse)")
         return
+    if outcome == "post":
+        if is_pre:
+            for r in every_entry(env_in):
+                u.assert_nothing(r, where + " (a post delivery prints nothing beside the call)")
+        later = u.fire_dispatch(root, hooks, u.as_post(env_in) if is_pre else env_in,
+                                timeout=60)
+        out = u.hso(later)
+        assert out and out.get("hookEventName") == "PostToolUse", (where, out)
+        assert first in str(out.get("additionalContext")), (where, out)
+        return
+    got = u.fire_dispatch(root, hooks, env_in, timeout=60)
     if outcome in ("deny", "gate"):
         u.assert_denied(got, first)
         return
@@ -438,14 +460,7 @@ def _through_the_command(path: Path, unit, side: str, index: int, outcome, tmp_p
         assert out and first in str(out.get("additionalContext")), (where, out)
         assert "permissionDecision" not in out, (where, out)
         return
-    assert outcome == "post", (where, outcome)
-    if later is None:
-        later = got
-    else:
-        u.assert_nothing(got, where + " (a post delivery prints nothing beside the call)")
-    out = u.hso(later)
-    assert out and out.get("hookEventName") == "PostToolUse", (where, out)
-    assert first in str(out.get("additionalContext")), (where, out)
+    raise AssertionError(f"{where}: unexpected outcome {outcome!r}")
 
 
 _PLANTED = [
