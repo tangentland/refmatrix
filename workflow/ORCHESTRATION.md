@@ -124,6 +124,18 @@ failing; never red; the lane). {#task-tests}
 - **Proportionate process.** Before running a band, a round or a table, say what it buys in
   this case; propose the lighter path first. {#proportionate}
 - **Measure before deciding**, read-only, on a copy of `catalog.read.duckdb`. {#measure}
+- **A timing states its conditions** (the user, 2026-11-26: "do the latest changes for the
+  utilization/command efficiency have any impact on measurements past or planned?"). Any latency
+  or CPU reading names:
+  - the machine load at the time, from `workflow/review-output/utilization.jsonl` or
+    `scripts/utilization.py snapshot`;
+  - whether lane runs were in flight;
+  - for a hook or scan-prompt timing, whether `rg` was on the PATH it ran with. Without `rg`, the
+    grep floor's fallback reads the whole tree (bug-337).
+
+  Take the reading under load and not only in a quiet window, as `feedback_measure_the_outcome_not_the_wall`
+  says. Readings taken on this machine before 14:14 on 2026-11-26, while lanes ran, carry
+  Spotlight's indexing of the lane worktrees (bug-336): they err high, never low. {#timing-conditions}
 - **Registry:** every defect found gets a `workflow/bug_registry.md` row. {#registry}
 - **Watch long runs, automatically** (the user, 2026-11-26: "we need a way to produce these
   utilization signals automatically. we should have seen all of this overhead sooner"). While any
