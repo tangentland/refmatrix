@@ -437,18 +437,25 @@ def render(project_root: "Path | str", comp: Composition, *, strict: bool = True
 
     # D4: the overlay of each rostered role, as its `<role>-local` skill
     generated: "dict[str, bytes]" = {}
+    unreadable: "list[str]" = []
     for role in sorted(agents):
         op = project_root / overlay_path(role)
         if op.is_file():
-            generated[overlay_skill_path(role)] = overlay_skill(
-                role, op.read_text(encoding="utf-8", errors="replace"))
+            try:
+                generated[overlay_skill_path(role)] = overlay_skill(
+                    role, op.read_bytes().decode("utf-8"))
+            except (OSError, UnicodeDecodeError) as e:
+                # an overlay the render cannot read is refused by name, never preloaded half
+                # read or with replaced bytes (SELF_AUDIT q7)
+                unreadable.append(f"{overlay_path(role)}: cannot read the overlay "
+                                  f"({type(e).__name__}: {e}); fix its permissions or encoding")
     packaged = instructions.packaged_files()
     all_installed = {pf.installed: pf for pf in packaged if pf.installs}
     kept = {pf.installed for pf in packaged if pf.installs and keep(pf)}
     rendered_paths = kept | set(generated)
 
     # D6: a local file named like a pack that the render did not write
-    refusals: "list[str]" = []
+    refusals: "list[str]" = list(unreadable)
     refused_local: "set[str]" = set()
     orphans: "list[Orphan]" = []
     rules_dir = project_root / ".claude" / "rules"
@@ -471,7 +478,15 @@ def render(project_root: "Path | str", comp: Composition, *, strict: bool = True
             if role is None or rel in rendered_paths or rel in all_installed:
                 continue
             if d.name == f"{role}-local":
-                if is_generated_overlay(sk.read_bytes()):
+                try:
+                    marked = is_generated_overlay(sk.read_bytes())
+                except OSError as e:
+                    refused_local.add(rel)
+                    refusals.append(f"{rel}: cannot read it ({type(e).__name__}: {e})")
+                    continue
+                if marked:
+                    if role in agents and (project_root / overlay_path(role)).is_file():
+                        continue        # its overlay exists but is unreadable: refused above
                     why = ("its overlay " + overlay_path(role) + " is gone" if role in agents
                            else f"{role} is not in the roster")
                     orphans.append(Orphan(rel, f"a generated overlay skill: {why}", True))
@@ -500,7 +515,13 @@ def render(project_root: "Path | str", comp: Composition, *, strict: bool = True
         else:
             why = (f"a cell of {stack} for {_role_of_skill_dir(parts[1], roles)}, which is "
                    "not in the roster")
-        orphans.append(Orphan(pf.installed, why, target.read_bytes() == pf.data))
+        try:
+            stale = target.read_bytes() == pf.data
+        except OSError as e:
+            refusals.append(f"{pf.installed}: {why}, and it cannot be read "
+                            f"({type(e).__name__}: {e})")
+            continue
+        orphans.append(Orphan(pf.installed, why, stale))
 
     layers = instructions.load_layers(project_root, keep=keep,
                                       skip_local=set(generated) | refused_local)
