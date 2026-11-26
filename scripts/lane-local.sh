@@ -1,7 +1,8 @@
 #!/bin/bash
-# scripts/lane-local.sh — INTERIM isolated test lane on THIS workstation, three slots (local users
-# rmxtest1..3, standard accounts, no sudo). Lead-built 2026-11-15 (the user: "we can add three
-# rmxtest users locally too").
+# scripts/lane-local.sh — INTERIM isolated test lane on THIS workstation, six slots (local users
+# rmxtest1..6, standard accounts, no sudo). Lead-built 2026-11-15 (the user: "we can add three
+# rmxtest users locally too"); rmxtest4..6 added 2026-11-26 (the user: "increase the number of
+# rmxtest users to 6"). LOCAL_LANE_SLOTS (default 6) is how many slots are tried.
 #
 #   scripts/lane-local.sh <repo-dir> <ref> <log-name> <pytest args / test files...>
 #
@@ -22,7 +23,7 @@ SHA=$(git -C "$REPO" rev-parse --verify "$REF^{commit}") || { echo "local-lane: 
 ARGS=$(printf '%q ' "$@")
 WAIT=${LOCAL_LANE_WAIT_S:-3600}; waited=0
 while :; do
-  for n in 1 2 3; do
+  for n in $(seq 1 "${LOCAL_LANE_SLOTS:-6}"); do
     U=rmxtest$n
     sudo -n -H -u "$U" bash -c "
       set -u
@@ -52,6 +53,6 @@ while :; do
       exit "$RC"
     fi
   done
-  [ "$waited" -ge "$WAIT" ] && { echo "local-lane: all 3 slots busy for ${WAIT}s — DID NOT RUN" >&2; exit 4; }
+  [ "$waited" -ge "$WAIT" ] && { echo "local-lane: all ${LOCAL_LANE_SLOTS:-6} slots busy for ${WAIT}s — DID NOT RUN" >&2; exit 4; }
   sleep 15; waited=$((waited+15))
 done
