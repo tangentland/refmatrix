@@ -829,7 +829,32 @@ def _unreadable_import_is_noted() -> None:
         t.stdout[-1500:])
 
 
-@pytest.mark.parametrize("fmt", ["text", "json", "unreadable-import"])
+def _hook_failures_are_counted() -> None:
+    """S4 (bsd-i1b3 r1): task-I1.b3 risk 7 names `rmx telemetry --context` as a loud point for
+    the dispatcher's failures, so the `instructions` view reports `<store>/hook_failures.jsonl`.
+    The file holds three rows in the wrapper's shape (two dispatcher, one capture). JSON:
+    `instructions.hook_failures == 3`. Text: one line naming `hook_failures` with the count.
+    `7b6c8bef`: the view does not read the file."""
+    root, _proj = iu.sandbox()
+    rows = [{"ts": 1764140000, "hook": "rules fire PreToolUse", "kind": "dispatcher", "exit": 1,
+             "stderr": "Error: compiled table unreadable"},
+            {"ts": 1764140060, "hook": "rules fire PreToolUse", "kind": "dispatcher", "exit": 2,
+             "stderr": "Error: No such command 'rules'."},
+            {"ts": 1764140120, "hook": "focus hook tool", "kind": "capture", "event": "tool",
+             "exit": 1, "stderr": "PermissionError: stm"}]
+    (root / "hook_failures.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows),
+                                              encoding="utf-8")
+    j = iu.telemetry_context(root, json_format=True)
+    t = iu.telemetry_context(root, json_format=False)
+    assert j.returncode == 0 and t.returncode == 0, (j.stderr[-600:], t.stderr[-600:])
+    view = json.loads(j.stdout).get("instructions") or {}
+    assert view.get("hook_failures") == 3, (
+        f"S4: the instructions view does not report hook_failures' count: {view}")
+    lines = [ln for ln in t.stdout.splitlines() if "hook_failures" in ln and "3" in ln]
+    assert lines, f"S4: no text line names hook_failures with its count:\n{t.stdout[-2000:]}"
+
+
+@pytest.mark.parametrize("fmt", ["text", "json", "unreadable-import", "hook-failures"])
 def test_instructions_view(fmt):
     """AC-8 (D9). After AC-5's two loads, `rmx telemetry --context` shows, per unit and agent
     type, the count by outcome, the bytes and the last use, and the unreadable lines. JSON
@@ -842,6 +867,8 @@ def test_instructions_view(fmt):
     `unreadable-import`: bsd-i1b2 r1 M2 (`_unreadable_import_is_noted`)."""
     if fmt == "unreadable-import":
         return _unreadable_import_is_noted()
+    if fmt == "hook-failures":
+        return _hook_failures_are_counted()
     fx = _Loads()
     fx.fire(fx.rule_env())
     fx.fire(fx.claude_md_env(**iu.SUBAGENT))
