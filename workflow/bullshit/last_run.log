@@ -152,3 +152,4 @@
 2026-11-25T16:54:46Z commit=87a599c4 verdict=GO findings=2 (0B/0G/0S/2M) report=2026-11-25-0854-i1b1-confirm-87a599c4.md
 2026-11-25T21:35:30Z commit=2e063d44 verdict=DIRTY findings=11 (2B/1G/3S/5M) report=2026-11-25-1335-bug325-r1-2e063d44.md
 2026-11-26T02:50:35Z commit=a4370862 verdict=GO findings=6 (0B/1G/2S/3M) report=2026-11-25-1850-bug325-confirm-a4370862.md
+2026-11-26T13:07:22Z commit=c3df67a2 verdict=DIRTY findings=9 (1B/3G/3S/2M) report=2026-11-26-0507-i1b2-r1-c3df67a2.md
