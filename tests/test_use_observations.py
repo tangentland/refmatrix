@@ -994,23 +994,27 @@ def sess():
         _input(root, S, "heronize stalk again")
         info["h2"] = Call(root, "scan_prompt", "heronize stalk again", S)
         assert _doc_rows(info["h2"], "heron_wade.md", "delivered"), "setup: no D4 again"
-        # t5c (L291 (3) B3): the prompt NAMES project_kiwi_plan (its concept is in the cue);
-        # the agent then fetches it. D8: an explicit use where the cue named the item is
-        # `informed`, never `caused`. Recorded only: the tests assert.
-        _input(root, S, KIWI_PROMPT)
-        info["kiwi"] = Call(root, "prompt_recall", KIWI_PROMPT, S)
+        # Sessions K and L (L291 (3) B3, (4) B4), each with its own ring, so their memory's
+        # first delivery is the call under test (S's t1 recall delivers every memory).
+        # K: the prompt NAMES project_kiwi_plan (its concept is in the cue); the agent then
+        # fetches it. D8: an explicit use where the cue named the item is `informed`, never
+        # `caused`. Recorded only: the tests assert.
+        K, L = _sid("K"), _sid("L")
+        info["K"], info["L"] = K, L
+        _input(root, K, KIWI_PROMPT)
+        info["kiwi"] = Call(root, "prompt_recall", KIWI_PROMPT, K)
         info["kiwi_get"] = h.run_rmx(["memory", "get", KIWI], root=root, CLAUDECODE="1",
-                                     RMX_SESSION=S)
-        # t5d (L291 (4) B4): at rate 1 project_lark_plan is withheld; the agent fetches it by
-        # name anyway. The used event must name the held_out row.
-        _input(root, S, LARK_PROMPT)
+                                     RMX_SESSION=K)
+        # L: at rate 1 project_lark_plan is withheld; the agent fetches it by name anyway. The
+        # used event must name the held_out row.
+        _input(root, L, LARK_PROMPT)
         with rate(root, "1"):
-            info["lark"] = Call(root, "prompt_recall", LARK_PROMPT, S)
+            info["lark"] = Call(root, "prompt_recall", LARK_PROMPT, L)
         n0 = h.line_count(root / "recall-events.jsonl")
         info["lark_get"] = h.run_rmx(["memory", "get", LARK], root=root, CLAUDECODE="1",
-                                     RMX_SESSION=S)
+                                     RMX_SESSION=L)
         info["lark_used"] = [e for e in h.jsonl(root / "recall-events.jsonl")[n0:]
-                             if e.get("stage") == "used" and e.get("session") == S]
+                             if e.get("stage") == "used" and e.get("session") == L]
         # t6: rate 1: D3 (osprey_diary.md) is withheld.
         _input(root, S, T6_PROMPT)
         with rate(root, "1"):
@@ -1452,8 +1456,7 @@ def test_attached_memory_is_not_cut_out_of_its_anchor():
     at rate 1 it is NOT withheld (no held_out row) and every delivered span still names its
     item."""
     name = "project_heron_rule"
-    with _scan_store({"heron_doc.md": "# Heron doc\n\nheronize marsh notes.\n"},
-                     concepts=[name],
+    with _scan_store({"heron_doc.md": f"# Heron doc\n\n{name}: wade before dawn.\n"},
                      memories=[(name, "project", "The heron rule: wade before dawn.")]) as root:
         base = Call(root, "scan_prompt", f"check {name}", _sid("g3-r0"))
         with rate(root, "1"):
