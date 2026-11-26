@@ -378,6 +378,12 @@ Commit `7c830277`. G1-G4 and the four mock forms added to the stack-term seed ar
   failed (`agents/ch-bsd.md:318` L213, the accepted exception), 608 passed, 1 skipped.
   `h1b-fold-v2` at `cda7011c`, RED's four files + the nine repo guards (13 files): **612
   passed, 1 skipped**. {#fold-verify}
+- **Master merged.** Master `51dc7c86` (I1.b2) merged as `b858070c`. The one conflict was
+  `tests/instruction_units_support.py`: both sides appended helper blocks at the end of the file,
+  and both are kept (H1.b's pack helpers, then I1.b2's marker/ledger helpers). `hooks.py` and
+  `instructions.py` auto-merged. Against master, the merge differs only in H1.b's paths.
+  `h1b-master-v1` at `b858070c` ran RED's four files, `test_hook_wiring`, `test_context_cost`
+  and the nine repo guards (15 files): **683 passed, 1 skipped**. {#master-merge}
 
 ## Handoffs {#handoff}
 
