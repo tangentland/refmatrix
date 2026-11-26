@@ -1,0 +1,33 @@
+impressions 84 (ledgers 17, bullets 309); ledger ties broken by citations: 5
+per class (impressions | bullets):
+  SA-1: 11 | 31
+  SA-2: 3 | 11
+  SA-3: 14 | 53
+  SA-4: 9 | 11
+  SA-5: 5 | 6
+  SA-6: 7 | 16
+  SA-7: 4 | 20
+  SA-8: 4 | 17
+  other:auditor-practice: 0 | 4
+  other:deploy-reach: 1 | 4
+  other:identity-keys: 4 | 21
+  other:measurement-validity: 17 | 41
+  other:premise-check: 1 | 13
+  other:spec-consistency: 1 | 16
+  other:state-lifecycle: 0 | 17
+  other:test-power: 3 | 28
+top five per class (id, citations):
+  SA-1: impression_bsd_ledger_2026_11_09 (18); impression_bsd_my_fix_needs_measuring (3); impression_bsd_acceptance_in_the_quiet_window (1); impression_bsd_gate_firing_rate (1); impression_bsd_whole_function_diff (1)
+  SA-2: impression_bsd_tests_bypass_wiring (14); impression_bsd_existence_check_tests (10); impression_bsd_renderer_destroys_payload (1)
+  SA-3: impression_bsd_ledger_2026_10_14 (107); impression_bsd_ledger_2026_11_14_15 (71); impression_bsd_ledger_2026_09_14_16 (60); impression_bsd_ledger_2026_11_11_13 (44); impression_bsd_ledger_2026_10_15_16 (31)
+  SA-4: impression_bsd_ledger_2026_10_07 (33); impression_bsd_partial_bound_guard (6); impression_bsd_probe_timeout_leak (2); impression_bsd_grace_spent_before_signal (1); impression_bsd_partial_bound_guard_2 (1)
+  SA-5: impression_bsd_cost_measured_idle (16); impression_bsd_busy_absent_call_tree (1); impression_bsd_boot_window_absent (0); impression_bsd_bridge_direct_writer_under_busy_daemon (0); impression_bsd_liveness_tick_on_the_busy_queue (0)
+  SA-6: impression_bsd_guard_cannot_fire (20); impression_bsd_same_input_guard (3); impression_bsd_dead_flag_surface (2); impression_bsd_faked_wire_field (1); impression_bsd_guard_after_irreversible_step (1)
+  SA-7: impression_bsd_ledger_2026_11_10 (38); impression_bsd_unread_diagnostic_field (5); impression_bsd_silent_memory_paths (2); impression_bsd_whose_stdout_is_it (0)
+  SA-8: impression_bsd_registry_row_deferral (9); impression_bsd_docstring_is_the_lie (1); impression_bsd_identifier_recalled_not_read (1); impression_bsd_complete_without_summary (0)
+  other:deploy-reach: impression_bsd_gate_in_an_artifact_no_deploy_step_rerenders (3)
+  other:identity-keys: impression_bsd_ledger_2026_11_09d (6); impression_bsd_substring_signature_widens (2); impression_bsd_offset_paging_needs_a_total_order (1); impression_bsd_resolve_is_not_an_identity (1)
+  other:measurement-validity: impression_bsd_ledger_2026_10_01 (16); impression_bsd_ledger_2026_09_20 (11); impression_bsd_ledger_2026_10_06 (11); impression_bsd_ledger_2026_11_09c (4); impression_bsd_counter_read_at_completion (2)
+  other:premise-check: impression_bsd_partition_exists_but_is_not_a_peer (0)
+  other:spec-consistency: impression_bsd_correction_reverses_decision (0)
+  other:test-power: impression_bsd_ledger_2026_11_09e (27); impression_bsd_count_cannot_see_order (0); impression_bsd_guard_list_by_length (0)

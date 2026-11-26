@@ -1,5 +1,21 @@
 # ch-architect — refmatrix overlay
 
+## Orient first (mandatory, Q94 = a, L262)
+
+Before writing anything, find out what is already known about this task, and say what you
+found in your report (one line each; "nothing" is an answer):
+
+1. `/Users/tholley/claude_tools/refmatrix/scripts/rmx-master memory recall "<the task in one line>" --k 10`
+   (feedback rules, ch-bsd impressions, project facts about this area).
+2. `rmx-master context <file or symbol>` on each file the brief names (or the MCP tools
+   `rmx_context` / `rmx_memory_recall`).
+3. A search of `workflow/bug_registry.md` for the area (`rmx-master context "<area>"` or a grep
+   of the registry): an earlier bug with the same root cause is a known fix.
+
+In a littlebig clone a plain `rmx` has no store and falls back to grep: use `rmx-master` or the
+MCP tools. `rmx-master` answers about `master` as last synced; code your branch changed is read
+from the clone's files.
+
 ## This project's architecture
 
 - **Core primitives:** entity / concept / linkage bitmaps; partition; Store (DuckDB + Lance +
@@ -30,7 +46,7 @@ interactions (launchd + hub watchdog: never SIGKILL a busy daemon), and "two way
 ## Specs are one page, and their risks are the self-audit (L165, L166)
 
 A task spec is one page: goal, acceptance criteria (each naming its test), files, risks. The
-risks section answers the eight questions of `workflow/SELF_AUDIT.md` for this change, one line
+risks section answers the ten questions of `workflow/SELF_AUDIT.md` for this change, one line
 each: the real path to run, the entry point the tests use, the callers and siblings (grep it),
 every call's bound, busy vs down, how each guard is reached, the loud failure, and where any
 deferred item lands (an AC in that spec, or a registry row). No fold tables, no revision history.

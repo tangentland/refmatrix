@@ -1,0 +1,205 @@
+id	added	seen	status
+bug-008	2026-09-14	2	fixed 2026-09-16
+bug-013	2026-09-15	2	fixed
+bug-014	2026-09-15	2	fixed
+bug-015	2026-09-15	3	remedied
+bug-019	2026-09-15	2	fixed 2026-09-16
+bug-059	2026-09-24	2	fixed 2026-10-01
+bug-065	2026-10-01	2	fixed
+bug-041	2026-09-16	2	fixed 2026-09-16
+bug-048	2026-09-17	2	fixed 2026-09-16
+bug-081	2026-10-07	3	open (exposure removed by plan-16)
+bug-085	2026-10-07	4	fix on branch (undeployed); compaction open
+bug-088	2026-10-07	2	open (deferred by user)
+bug-091	2026-10-07	2	recurring (flaky)
+bug-130	2026-10-16	2	recurring
+bug-134	2026-10-19	2	fixed
+bug-139	2026-10-20	1	fixed (8e01d11)
+bug-140	2026-10-20	1	fixed (8e01d11)
+bug-141	2026-10-20	1	fixed (8e01d11)
+bug-142	2026-10-20	1	fixed (1085cf6)
+bug-143	2026-10-20	1	fixed (1085cf6)
+bug-144	2026-10-20	1	fixed (1085cf6)
+bug-145	2026-10-20	1	fixed (08c63cd)
+bug-146	2026-10-20	1	fixed (08c63cd)
+bug-147	2026-10-20	1	fixed (08c63cd)
+bug-148	2026-10-20	1	fixed (c7285a5)
+bug-149	2026-10-20	1	fixed (7995a1a)
+bug-150	2026-10-20	1	fixed (7995a1a)
+bug-151	2026-10-20	1	open
+bug-152	2026-10-20	1	open
+bug-153	2026-10-20	1	open
+bug-154	2026-10-20	1	open
+bug-155	2026-10-20	5	fixed a0c7560 (T0.1', 29.4 stage 1; ships in the next major release (0.N.0), full-suite gate)
+bug-156	2026-10-20	2	fixed (ac6-fixture merge)
+bug-157	2026-10-20	1	fixed (cae4373)
+bug-158	2026-10-20	1	fixed (68df326)
+bug-159	2026-10-20	1	fixed (7e20c4a)
+bug-160	2026-10-20	1	fixed (7e20c4a)
+bug-161	2026-10-20	1	open (mitigated by restart)
+bug-162	2026-11-08	1	fixed (2ade58b, deployed 0.80.2 `d624344`; hub plist Standard, rerank worker PRI 20, cliquedb scan-prompt 0.57 s no skip)
+bug-163	2026-11-08	1	fixed (2ade58b, deployed 0.80.2 `d624344`; refmatrix hooks regenerated `70ae0b5`; other projects pending)
+bug-164	2026-11-08	1	open
+bug-165	2026-11-08	1	open
+bug-166	2026-11-08	1	open
+bug-167	2026-11-08	2	open
+bug-168	2026-11-08	2	**fixed `b0d5eabf`** (T0.2 merge, 2026-11-15; verified on merged master, 83 passed). Before: recurring
+bug-169	2026-11-08	1	open
+bug-170	2026-11-08	2	**fixed `b0d5eabf`** (T0.2 merge, 2026-11-15; verified on merged master, 83 passed). Before: recurring
+bug-171	2026-11-08	1	fixed (4643541; r3 e60033e: a process that fell back to a private worker re-adopts the hub once it answers, through the daemon's own re-probe `recall.reprobe_shared_client`, and the rebuild notice reaches stderr at WARNING)
+bug-172	2026-11-08	1	fixed (uncommitted in target repos)
+bug-173	2026-11-09	1	fixed (`d093f65`, branch task-3.7-verb-it-backlog; pending merge)
+bug-174	2026-11-09	1	open
+bug-176	2026-11-09	1	fixed (branch fix-daemon-qos, deploy pending)
+bug-177	2026-11-09	3	recurring; seen again 2026-11-10 16:41 and 17:00 (4 Stop errors, `memory_add` 5 s timeout), each inside a post-merge / post-commit `sync` re-ingesting large GMD files (`bug_registry.md`, `workflow/bullshit/INDEX.md`, `IMPRESSIONS.md`; sync.log 16:42:11 paths=33 touched=10, 17:00:58 touched=3 semantic=True) **Recurring, seen 3: 2026-11-15 11:13-11:19 PST**, 4 Stop errors (`memory_add` 5 s timeout), each 9-23 s after a lead commit touching `workflow/plan-of-plans.md` (`9ef08bf` 11:13:04 → 11:13:19; `9d5f01e` 11:15:29 → 11:15:38; `116808e` 11:16:13 → 11:16:36; `071686c` 11:19:00 → 11:19:23); a manual promote at 11:2x took 0.3 s; the digest is not lost (same entity re-promoted). Fix stays 23.1's `hook_writes` queue + bug-185 (POP queue step 13).
+bug-178	2026-11-09	1	fixed 76ec748 (merge of fix-bug178-bulk-write: eeda2a1 + r2 96873e3; ch-bsd r2 closed; released 0.81.1)
+bug-179	2026-11-09	1	fixed aea4098 (merge; branch fix 44c6196, upstream gmd efb514a after viascope 0b443ef69; released 0.81.2)
+bug-180	2026-11-09	1	open
+bug-181	2026-11-09	1	open
+bug-182	2026-11-09	1	open
+bug-183	2026-11-09	1	fixed 2026-11-09 (user-level config, not in this repo): the user chose to wire it. Registered in `~/.claude/settings.json` PostToolUse `Write|Edit|MultiEdit`; the hook was also fixed: warn mode now reaches the MODEL via `additionalContext` (exit 1 had shown findings to the user only) and a lint that fails to run is reported, not read as clean (`|| true` + `grep error:` passed a traceback). MEMORY-RULES `#validation` updated. Verified: a live Write of a memory file with a dangling local link surfaced the lint error to the agent. Backups `*.bak-bug183-20261109-192325`
+bug-184	2026-11-09	2	fixed 37c487f (readiness wait + monotonic deadlines; ch-bsd r7 full suite at dae0f9e: 2 failed = bug-155/156 by error text, 3762 passed, zero AC-11 retries; merged to master with task 3.7) — previously REOPENED by ch-bsd r6 #b-1 (`workflow/bullshit/2026-11-09-1058-task-3.7-remedy-r5-e285c1c.md`, 2026-11-09): the 9b664c6 "fix" was claimed from a narrower run than the gate; the full suite at e285c1c failed 4 AC-11 setups (ac11a, ac11b code symbol, ac11d, ac11f) with every attempt `skipped_budget` (`bsd-r6-full-suite.log`). Measured mechanism (replaces "under suite load"): a sandbox has no hub (`RMX_HUB_MODELS=0`), so every fresh `SandboxDaemon` cold-loads PRIVATE embed (~7.4-7.9 s idle) and rerank (~4.7-5.5 s) workers, and a recall issued before they are warm misses the 5 s budget deterministically, load or no load (`bsd-r6-probe-recall-latency.log`); 3 attempts cover that window only while it is under 15 s. r6 test fix (ch-test-engineer): `SandboxDaemon.wait_models_warm` waits for the warmup thread's terminal `rmxd.log` lines (`embedder warm in` / `reranker warm in`, read from the launch's own offset; no daemon op reports warmth: `ping`'s `workers` says `private` once the client object exists, before its model loads), and `_prompt_recall_delivering(..., daemons=)` waits on both sandbox daemons before retrying the hook to a 60 s deadline (warns per retry; SETUP error listing every attempt). Same hook-budget family as bug-182 (scan-prompt 5 s overrun); the recall hook's latency policy is owned by task-25.1-recall-hook-byte-budget (d10: hook modes stay hub-only, a 6-33 s spawn cannot fit 5 s) -- the sandbox is that situation made deterministic. Orchestrator flips this to fixed only after a FULL suite whose only failures are bug-155 and bug-156
+bug-185	2026-11-09	1	open
+bug-186	2026-11-09	1	open
+bug-187	2026-11-09	1	fixed 37c487f
+bug-188	2026-11-09	1	open (after 3.7 merges)
+bug-189	2026-11-09	1	open (merged with 3.7; ch-bsd 3.7 r7 #m-1)
+bug-190	2026-11-09	1	fixed: test-side (L164); merged `c42a2b04` (T0.3 + 29.4c; bsd-t03 r1 + confirm-lite GO; merged-master verify on the mini 2865 passed, 1 failed = bug-281)
+bug-191	2026-11-09	1	fixed (wave0-spec-reviews merge)
+bug-192	2026-11-09	1	fixed 9b2c4ac (merge of task 26.1; ships with the next release, after the 26.1 follow-up that also stops the false "dropped N entries whose file is gone" line the first post-fix render prints)
+bug-193	2026-11-09	1	fixed `25af9ca` (precedence; ch-bsd 26.1 r4 GO); restore half open as bug-195
+bug-194	2026-11-10	1	open
+bug-195	2026-11-10	1	fixed `102524d`
+bug-196	2026-11-10	1	fixed (T0.8, merged at this commit; ships in R1 with 29.4's release point)
+bug-197	2026-11-10	1	fixed (task-bug197-198 merge; ch-bsd r1 GO)
+bug-198	2026-11-10	1	fixed (task-bug197-198 merge; ch-bsd r1 GO)
+bug-199	2026-11-10	1	fixed (merges `6c2abb2` r1 + `54e4f70` r2 remedy; ch-bsd r2 MEH-only GO: a drop keeps a hand edit, a restore replaces it and says so, an index-write failure rolls the sidecar back, an old-path restore reaches the moved line). Follow-up r2 #m-1-r2: the rollback-also-fails branch is proven by one hand run only (`bug199-r2-double-failure.log`). Live re-run done at the 0.82.0 deploy: dropped 11 derived, restored 9 curated (texts from the 2026-11-10 hand repair), after a write 0 `…` values, 9/9 restores intact, a second dry-run "nothing to repair" (backup `~/.refmatrix/backups/memory-hooks/…-20261111T121747…`); re-counted after a 0.82.0 save-state (2026-11-11): 0 `…` of 369, 9/9 restores intact, MEMORY.md in sync
+bug-200	2026-11-10	1	fixed (merge `6c2abb2`; ch-bsd r1 GO; m-2's cited lines 160-176 now hold a pointer to `tests/test_bug200_brief_compile_real_daemon.py`)
+bug-201	2026-11-10	1	open
+bug-202	2026-11-10	1	fixed (merge `05164ce`, 26.2 ch-bsd r3 GO); ch-bsd 26.2 r2 [[bsd-task-26.2-r2-remedy-9204814#m2-2]]: a SECOND, fleet-wide route — PostToolUse enqueues an edited memory file in ANY project and the Stop `rmx sync --flush-queue --async` purges its anchors once the bridge has run. Measured on a copy of refmatrix's snapshot: 2 of 349 bridged memories lost ALL anchors (`guardrail-coordinator-lane-dispatch`, `guardrail-two-writers-one-logical-db`), ~10 some. The 0.82.0 deploy stops new loss; restoring those needs a forced re-bridge (26.5 AC-5's force input)
+bug-203	2026-11-10	1	open
+bug-204	2026-11-10	1	fixed (merge `05164ce`, 26.2 ch-bsd r3 GO)
+bug-205	2026-11-10	1	fixed (merge `05164ce`, 26.2 ch-bsd r3 GO)
+bug-206	2026-11-10	1	open → scheduled: plan-31 31.1 (the removed-anchor rule serves the bridge; L148)
+bug-207	2026-11-10	1	open
+bug-208	2026-11-10	1	open — fix before 26.5 ships the marker writer (no live dir is organised until then; flat dirs had this loss at HEAD already)
+bug-209	2026-11-10	2	**fixed** 2026-11-25 (I1.b1 merged `bf29ded2`: `--check` diffs every refmatrix-marked `.git/hooks/*` and fails on drift or an unknown marked hook; GREEN `2f392131`, fold `9c7394dd`) — was: recurring — seen again 2026-11-11 by ch-bsd bug-212 r1 #s-2: the 0.82.0 fleet re-install (driven from the hub registry) MISSED atlftpd and bdep/thiquet, which still run the pre-26.2 silent bodies (`[ -d … ]` gate, `>/dev/null 2>&1 || true`); nothing could tell. 0.83.0 must land this (`--check` diffs every refmatrix-marked `.git/hooks/<name>`), find fleet repos by the installed hook marker rather than `rmx hub status`, and byte-compare after install
+bug-210	2026-11-10	1	open
+bug-211	2026-11-10	1	fixed (0.82.0 release prep)
+bug-212	2026-11-11	1	fixed — merged to master `cc061f4` (2026-11-14), ships in 0.83.0: worktree hooks no longer crash; no in-process read-write open of a git-tracked catalog (store-level check in `_store_rw`, compact, migrate-to-duckdb aimed at dst, `verbs.local_write`; resource-keyed census with copy family); save-state promote/bridge failures are one verb error (CLI exit 1, MCP isError carrying the result); a bridge deferred behind a running ingest job is a typed `sync.deferred` warning; change-subject is store-first; init / partition drop refuse under a busy daemon; `timeout=10` on `sync.changed_since`. Rulings L72, L82, L95, L98, L102; ch-bsd r1-r7. Follow-up bug-232
+bug-213	2026-11-11	1	open (→ 26.5)
+bug-214	2026-11-11	1	fixed on the checked-out branches (user decision 2026-11-13: untrack + ignore): cliquet `74bea2d` (gmd-conformance-sweep), atldb `e9a3289` (cycle_query_5.0), prep_prolific `88c683e` (gmd-conformance-sweep) — `.gitignore` gains `.refmatrix/`, `git rm -r --cached`, files kept on disk, 0 tracked after. Still tracked on unmerged branches until they merge: cliquet `main` + `fix-hooks-path`, atldb `fix-hooks-path`, prep_prolific `master` + `fix-hooks-path`. Not pushed (user pushes). History keeps the old blobs (STM rings, query/facts logs)
+bug-215	2026-11-11	1	open
+bug-216	2026-11-13	1	fixed in code — merged to master `7aed8df` (2026-11-14), ships in 0.83.0; R4 ignore edit applied to the live store before the merge (backup `~/.refmatrix/backups/refmatrix_ignore.refmatrix.20261114-085623`); the forced `rmx reingest --force --no-sessions` (R4) runs after the 0.83.0 deploy; spec rev 2 R6-R8 included; bsd-216 r1-r6 + diff check; rulings L81, L86, L94, L97, L99, L101, L103
+bug-217	2026-11-13	1	fixed `0818327` (2026-11-13, user: gate must run clean): the 21.5 task branch (docs only) merged to master; `./scripts/lint-gmd.sh` exit 0, 0 errors
+bug-218	2026-11-13	1	suspected — channel is off by default (`RMX_REINFORCE_ALPHA=0`, `RMX_BOOST_REINFORCE` unset), so no live ranking is affected; needs a RED test
+bug-219	2026-11-13	1	open
+bug-220	2026-11-13	1	open
+bug-221	2026-11-13	1	open
+bug-222	2026-11-13	1	open
+bug-223	2026-11-13	1	open
+bug-224	2026-11-13	1	open
+bug-225	2026-11-13	1	fixed — merged to master `3e37fb3` (2026-11-14), ships in 0.83.0
+bug-226	2026-11-13	1	open — same family as bug-135 (fixed `1919764` for `memory add`: `verbs.memory_partition`'s replica-first probe caches the writer's primary file as a replica); check whether reingest's probe reaches the same `search.cached_replica` path before fixing, and if so this is a recurrence on a route the bug-135 fix did not cover
+bug-227	2026-11-13	1	fixed — merged with bug-216 `7aed8df` (2026-11-14), ships in 0.83.0: memory_content, entity_links, linkage_evidence, pending_refs and fragments follow remap_a/remap_b (remap_a chained through fresh_b); shared fragment rows OR B's remapped bits; every id whose owner changed loses its Lance row in one batched delete per table and is re-queued; lance-unavailable is counted and loud on merge and purge
+bug-228	2026-11-14	4	fixed: test-side replacement, confirm trials pass (T0.3 `#ac-3-1`); merged `c42a2b04` (T0.3 + 29.4c; bsd-t03 r1 + confirm-lite GO; merged-master verify on the mini 2865 passed, 1 failed = bug-281)
+bug-229	2026-11-14	2	**fixed `b0d5eabf`** (T0.2 merge, 2026-11-15; verified on merged master, 83 passed). Before: open
+bug-230	2026-11-14	1	fixed — merged to master (2026-11-14): `assert_gate_ran_clean` requires exit 0; the sandbox allows only a provably read-only open of this checkout's `.refmatrix/.refmatrix_ignore` (a symlinked spec gets no allow; O_RDONLY with CREAT/TRUNC/EXCL denied). Dev tree 139 passed, no teardown violation. ch-bsd r1 MEH-only GO, M1/M2 fixed
+bug-231	2026-11-14	2	fixed: class-A replacement under HANG_GUARD_S, confirm trials pass after bug-269; merged `c42a2b04` (T0.3 + 29.4c; bsd-t03 r1 + confirm-lite GO; merged-master verify on the mini 2865 passed, 1 failed = bug-281)
+bug-232	2026-11-14	1	open — after 0.83.0 (loud, rare commands; deferred by the lead 2026-11-14 to release)
+bug-233	2026-11-14	2	recurring
+bug-234	2026-11-14	1	open
+bug-235	2026-11-14	1	open
+bug-236	2026-11-14	1	open
+bug-237	2026-11-14	1	open
+bug-238	2026-11-14	1	open
+bug-239	2026-11-14	1	open
+bug-240	2026-11-14	1	fixed b11e5e5 (0.84.0, deployed 2026-11-15)
+bug-241	2026-11-14	1	fixed b11e5e5 (0.84.0). AC-6 recount 2026-11-15 after deploy + `rmx reingest --force --no-sessions` (`workflow/review-output/recount-0.84.0-refmatrix.log`): target_unresolved `claude` 234 → 0, `project-profile` 38 → 0; misbound 928 → 0; landed 2,685 → 4,187 of 4,232; stale 807 → 8. The 37 still unresolved are bug-251
+bug-242	2026-11-14	1	fixed e7f1c8e; guard scheduled → plan-31-pre-mod-loose-ends (P31), task 31.3
+bug-243	2026-11-14	1	scheduled → task-30.4-daemon-adjacency-ppr-op (P30); plan-30 drafting 2026-11-14: 30.1 adapter, 30.2 vectorised build, 30.4 daemon-held adjacency + `ppr_rank` op; the open facts.log question is task 30.0
+bug-244	2026-11-14	1	scheduled → plan-31-pre-mod-loose-ends (P31); task 31.1, admitted under the pre-mod freeze 2026-11-15
+bug-245	2026-11-14	1	fixed bba7313 (on master via b11e5e5; 0.84.0)
+bug-246	2026-11-14	1	scheduled (plan-30 30.5, drafting)
+bug-247	2026-11-14	1	scheduled → plan-31-pre-mod-loose-ends (P31); task 31.2 with bug-107
+bug-248	2026-11-14	2	deferred: post-mod under the pre-mod freeze (plan-of-plans#post-mod); review 2027-02-15
+bug-249	2026-11-14	1	fixed b11e5e5 (0.84.0; repo-scope lint test green in the 0.84.0 gate)
+bug-250	2026-11-14	1	deferred: post-mod under the pre-mod freeze (plan-of-plans#post-mod); review 2027-02-15
+bug-251	2026-11-14	1	open → scheduled: plan-31 31.6 (P31)
+bug-252	2026-11-14	1	open
+bug-253	2026-11-15	1	**fixed `b0d5eabf`** (T0.2 merge, 2026-11-15; verified on merged master, 83 passed). Before: open
+bug-254	2026-11-15	1	fixed a0c7560 (T0.1', 29.4 stage 1; ships in the next major release (0.N.0), full-suite gate)
+bug-255	2026-11-15	1	open → scheduled: plan-31 31.1 (P31)
+bug-256	2026-11-15	1	open → scheduled: plan-31 31.5
+bug-257	2026-11-15	1	duplicate of bug-221 (L136); built by 31.6 as bug-185 R10's rule
+bug-258	2026-11-15	1	open → scheduled: plan-31 31.1
+bug-259	2026-11-15	1	open → scheduled: plan-31 31.2
+bug-260	2026-11-15	1	open → scheduled: plan-31 31.2
+bug-261	2026-11-15	1	open (user action in four repos)
+bug-262	2026-11-15	1	open → scheduled: plan-31 31.2
+bug-263	2026-11-15	1	post-mod
+bug-264	2026-11-15	1	open → scheduled: plan-31 31.1
+bug-265	2026-11-15	1	open → scheduled: plan-31 31.6 (census entry)
+bug-266	2026-11-15	1	post-mod
+bug-267	2026-11-15	1	**fixed `b0d5eabf`** (T0.2 merge, 2026-11-15; verified on merged master, 83 passed). Before: open → scheduled: T0.2 (29.4 stage 2)
+bug-268	2026-11-15	1	fixed: `83125cc` (every reader; L178), merged `655fad9f`; remainder logged as bug-285. History: scheduled plan-31 31.5. Release A at `51bbdfb` fixed the phase read only (`phase_fields_checked`, `focus_graph_problem`, `stm_error` on the record); bsd-315 r1 S4: `Stm.snapshot_pre_prompt` (`stm.py:1344`), `_ingest_into_graph` (`:1451`, the focus hook: the corruption is sticky), `focus_graph` (`:1560`), `pin` (`:1566`) still raise on `[]`. red-315 (L178 RED, 2026-11-15) adds a sixth shape: a non-finite turn (`{"turn": Infinity}`, accepted by `json.loads`) passes `focus_graph_problem` and `phase_fields` raises `OverflowError: cannot convert float infinity to integer` (scan-prompt and both recall routes exit 1); kept in the fold. Fold (L178): `_load_graph` treats a wrong shape as corrupt for every reader
+bug-269	2026-11-15	1	fixed: `e8277d4` (L161) + the L177 fold; merged `c42a2b04` (T0.3 + 29.4c; bsd-t03 r1 + confirm-lite GO; merged-master verify on the mini 2865 passed, 1 failed = bug-281)
+bug-270	2026-11-15	1	open → scheduled: T0.3
+bug-271	2026-11-15	1	fixed (dev master, not deployed)
+bug-272	2026-11-15	1	fixed: the `_model_client` post-assignment recheck (both roles, L177); merged `c42a2b04` (T0.3 + 29.4c; bsd-t03 r1 + confirm-lite GO; merged-master verify on the mini 2865 passed, 1 failed = bug-281)
+bug-273	2026-11-15	1	fixed (dev master)
+bug-274	2026-11-15	1	**fixed `b0d5eabf`** (T0.2 merge, 2026-11-15; verified on merged master, 83 passed). Before: open
+bug-275	2026-11-15	1	fixed (procedure; no code change)
+bug-276	2026-11-15	1	fixed: `83125cc` (green-315), merged `655fad9f`; RED nodes seen failing at `51bbdfb`, mutations killed (red-315 round 2)
+bug-277	2026-11-15	1	fixed: `83125cc` (green-315), merged `655fad9f`; RED nodes seen failing at `51bbdfb`, mutations killed (red-315 round 2)
+bug-278	2026-11-15	1	fixed: per-call `SharedWorkerClient` (L180), A2/R2 pinned (L181); merged `c42a2b04` (T0.3 + 29.4c; bsd-t03 r1 + confirm-lite GO; merged-master verify on the mini 2865 passed, 1 failed = bug-281)
+bug-279	2026-11-15	1	fixed
+bug-280	2026-11-15	3	fixed (the drop's cause open; third sighting 2026-11-16 on rmxtest1, `t03-merged-master-verify`: the fix took the exit from the log, no hang)
+bug-281	2026-11-15	1	open
+bug-282	2026-11-15	1	open
+bug-283	2026-11-15	1	fixed
+bug-284	2026-11-15	1	fixed
+bug-285	2026-11-15	1	fixed
+bug-286	2026-11-15	1	open
+bug-287	2026-11-18	1	fixed
+bug-288	2026-11-18	1	open
+bug-289	2026-11-18	1	open
+bug-290	2026-11-18	1	fixed (merged `21728dac`)
+bug-291	2026-11-18	1	open
+bug-292	2026-11-18	1	fixed: red-t04 `d40e6772` (census RED at `c073a9e3` naming both roots; after: 90 passed on lane-mini), merged to master
+bug-293	2026-11-19	3	fixed
+bug-294	2026-11-19	1	fixed
+bug-295	2026-11-19	0	open
+bug-296	2026-11-19	1	fixed `56c0a1b5` (the 9-guard set + `test_plan4_remedy_r2.py` on the mini: 394 passed, `bug296-verify.log`)
+bug-297	2026-11-19	1	open
+bug-298	2026-11-19	2	**recurring** (2026-11-24 release gate at `d6c2a36a`, full suite: `assert constants.HF_HUB_OFFLINE is _AMBIENT_HUB_OFFLINE` / `AssertionError: assert True is False` — the inverse of the original E line; the file alone passes. Cross-file leak: an earlier test file flips the module constant to True (production's `enforce_offline`, the cache-only rule working) after this file's collection-time snapshot. Marked `xfail(strict=False)` for R0; durable fix: snapshot at this module's first test, and find the leaking file)
+bug-299	2026-11-23	1	fixed `41b107fa`
+bug-300	2026-11-23	1	fixed (merged `09175133`, 2026-11-24; GREEN `a5887fd8` + L209 fold `8cd15f00`; merged-master verify 968 passed)
+bug-301	2026-11-23	1	fixed
+bug-302	2026-11-23	1	fixed
+bug-303	2026-11-23	1	open
+bug-304	2026-11-23	1	fixed (29.4a fold `f639c6b2`, merged with 29.4a; bsd-294a confirm-lite CLEAN; single-condition tests `5c14d2b3`)
+bug-305	2026-11-23	1	open
+bug-306	2026-11-23	2	open
+bug-307	2026-11-23	1	fixed (C1 fold `8daaa0aa`, confirmed by bsd-cah confirm-lite; merged `641401c4`)
+bug-308	2026-11-23	1	fixed (C1 fold `8daaa0aa`, confirmed by bsd-cah confirm-lite; merged `641401c4`)
+bug-309	2026-11-23	2	open
+bug-310	2026-11-23	1	open
+bug-311	2026-11-23	1	fixed
+bug-312	2026-11-24	5	open
+bug-313	2026-11-24	1	open
+bug-314	2026-11-24	1	open
+bug-315	2026-11-24	1	open
+bug-316	2026-11-24	3	recurring
+bug-317	2026-11-24	1	open
+bug-318	2026-11-24	1	fixed (parts 1-2) `4ae4ecef`; part 3 (in-flight agents in the handoff) open with the lead
+bug-319	2026-11-25	1	fixed (template `ec537111`, H1.a, released 0.86.0; fleet rollout + Q71 done 2026-11-25, L246)
+bug-320	2026-11-25	1	open
+bug-321	2026-11-25	1	open
+bug-322	2026-11-25	3	open (seen again at 0.86.0, 2026-11-25: hub STALE after relaunch-fleet; stop + one kickstart)
+bug-323	2026-11-25	1	open
+bug-324	2026-11-25	1	open
+bug-325	2026-11-25	1	open
+bug-326	2026-11-25	1	open
+bug-327	2026-11-25	1	open
+bug-328	2026-11-25	1	open

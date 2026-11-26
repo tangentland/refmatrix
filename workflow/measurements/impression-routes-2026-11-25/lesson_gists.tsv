@@ -1,0 +1,79 @@
+impression_bsd_ledger_2026_11_09b#imp-probe-real-dirs-not-fixture	probe the real directories, not only the fixture, before accepting a rule
+impression_bsd_ledger_2026_11_09e#imp-carry-rule-eats-own-output	run a text classifier over its own output, on real data
+impression_bsd_ledger_2026_11_09e#imp-run-the-rendered-hook	run the generated hook string, not the CLI behind it
+impression_bsd_ledger_2026_11_11_13#imp-prototype-the-join	run a join spec once over the data it joins before approving it
+impression_bsd_ledger_2026_11_14_15#imp-remap-composition	probe both sides of a two-sided remap, and their composition
+impression_bsd_tests_bypass_wiring	test through the entry point; a helper test is not proof of wiring
+impression_bsd_existence_check_tests	include the plan's own subject in a parity test's compared set
+impression_bsd_ledger_2026_09_14_16#imp-renderer-destroys-payload	assert on the bytes the CLI prints; a renderer can destroy a payload
+impression_bsd_ledger_2026_10_07#imp-route-named-helper-tested	make a test named for a route call the route, not the helper
+impression_bsd_ledger_2026_09_14_16#imp-fake-omits-the-new-field	give every fake the new field, or the test cannot see it
+impression_bsd_quoted_line_sibling	grep the file for siblings of the quoted line before calling it fixed
+impression_bsd_ledger_2026_10_14#imp-binding-is-every-cache	change every cache keyed by a binding, not only the binding
+impression_bsd_ledger_2026_11_11_13#imp-one-control-point-is-a-census	grep for every constructor before accepting "the one control point"
+impression_bsd_ledger_2026_10_15_16#imp-static-rule-walks-helpers	make a static lock rule walk helpers and list every default=None wait
+impression_bsd_ledger_2026_11_11_13#imp-default-reaches-every-caller	probe every caller a changed default reaches, not only the target
+impression_bsd_partial_bound_guard	bound every call on the command's path, not the one RPC
+impression_bsd_ledger_2026_10_07#imp-batch-one-level-down	check the next loop level after batching one level down
+impression_bsd_ledger_2026_10_07#imp-budget-view-shares-the-lock	bound the shared client too; a budgeted view inherits its lock
+impression_bsd_ledger_2026_10_07#imp-deadline-is-not-a-timeout	put the timeout on the call; a deadline in the payload is not one
+impression_bsd_ledger_2026_11_10#imp-requeue-needs-a-bound	bound every re-queue, or a poison path stays alive
+impression_bsd_cost_measured_idle	measure a hook's cost while the fleet is busy, not idle
+impression_bsd_ledger_2026_11_09e#imp-fallback-one-way-door	make a fallback re-probe the primary, or it is a one-way door
+impression_bsd_ledger_2026_09_14_16#imp-consolidated-0914b	treat busy as not absent; check an op's ok:false survives the wire
+impression_bsd_ledger_2026_10_14#imp-unknown-is-not-absent	keep "could not tell" apart from "not present"
+impression_bsd_ledger_2026_11_09e#imp-retry-count-is-not-readiness	wait for readiness; a retry count is not a readiness check
+impression_bsd_guard_cannot_fire	name the real state that fires a guard; reject input-patching tests
+impression_bsd_ledger_2026_10_14#imp-circular-guard	compute a deletion guard apart from the selection, before the delete
+impression_bsd_same_input_guard	compare values from independent sources, not one input twice
+impression_bsd_dead_flag_surface	show a production caller reaches each flag's branch, or delete it
+impression_bsd_ledger_2026_09_14_16#imp-consolidated-0914c	assert counters can move; a counter at 0 by construction proves nothing
+impression_bsd_ledger_2026_09_14_16#imp-consolidated-0914	surface every drop on a memory path; count and print every skip
+impression_bsd_ledger_2026_11_11_13#imp-fail-closed-covers-every-call	fail closed on every git call, not only the one that answers
+impression_bsd_unread_diagnostic_field	print a drop count where a human sees it, not only in a dict key
+impression_bsd_ledger_2026_10_07#imp-count-in-a-dict	put the count on the console; a count in a return dict is silent
+impression_bsd_ledger_2026_11_10#imp-clear-on-the-failed-item	clear a route record only on that item's success, not any clean run
+impression_bsd_registry_row_deferral	grep the named task's spec before crediting a deferral row
+impression_bsd_ledger_2026_11_10#imp-flag-needs-an-anchor	anchor an implementer's flag to a task, AC or registry row
+impression_bsd_ledger_2026_10_19#imp-owes-is-a-deferral	treat an "owes" category as a deferral: give it an owner and an AC
+impression_bsd_ledger_2026_10_14#imp-anchor-must-measure-the-thing	anchor a deferral to a future measurement of the thing itself
+impression_bsd_ledger_2026_10_14#imp-idempotent-is-a-claim	test an "idempotent" flag by running the operation twice
+impression_bsd_ledger_2026_09_14_16#imp-i-did-it-too	audit your own fixes by the rules you file against others
+impression_bsd_ledger_2026_09_14_16#imp-plan12-close	measure your own fix's firing rate before writing it into a finding
+impression_bsd_ledger_2026_11_10#imp-no-ampersand-pytest	never background pytest with & inside a backgrounded shell
+impression_bsd_ledger_2026_11_10#imp-real-fault-beside-injection	pair each registered injection test with a real-filesystem fault test
+impression_bsd_gate_in_an_artifact_no_deploy_step_rerenders	re-render every artifact a gate lives in on every deploy path
+impression_bsd_ledger_2026_11_11_13#imp-reinstall-needs-a-verifier	verify a re-install by byte-comparing every installed copy
+impression_bsd_ledger_2026_11_09#imp-deploy-reaches-fleet	count every project a change to the deployed renderer edits
+impression_bsd_ledger_2026_11_10#imp-fleet-cleanup-trunk-tree	check each repo's trunk tree, not just its working tree
+impression_bsd_ledger_2026_11_10#imp-repair-after-deploy	deploy the fix before a live repair, or the old writer undoes it
+impression_bsd_ledger_2026_10_14#imp-restore-shares-a-key	check the producer's key survives the consumer's restore
+impression_bsd_ledger_2026_11_09d#imp-order-key-every-stage	carry the ordering key through every stage that orders
+impression_bsd_ledger_2026_11_14_15#imp-allow-realpath	build an allow list on names; realpath allows whatever they point at
+impression_bsd_ledger_2026_11_14_15#imp-main-is-a-second-copy	never import a module also run as __main__; it is a second copy
+impression_bsd_substring_signature_widens	use a lookup normalisation to match, never as a key or a set
+impression_bsd_ledger_2026_09_14_16#imp-counter-read-at-completion	read a depth counter at entry; at completion it counts the queue
+impression_bsd_ledger_2026_11_09#imp-copy-measures-the-copy	re-key path-keyed metrics before measuring on a copy
+impression_bsd_counter_read_at_completion	read a depth counter at entry, not at completion
+impression_bsd_getsource_mid_run_edit	suspect a mid-run file edit when a source-reading assert fails
+impression_bsd_ledger_2026_09_20#imp-harness-env-decides	pin the harness's own env; it can decide the result
+impression_bsd_ledger_2026_09_20#imp-gap-that-already-ships	check "this does not exist yet" with one ls before planning it
+impression_bsd_ledger_2026_10_14#imp-phantom-handle	check a cached handle caches anything before a spec relies on it
+impression_bsd_ledger_2026_10_14#imp-recovery-primitive-assumed	prove the recovery primitive exists before a spec assumes it
+impression_bsd_ledger_2026_09_20#imp-partition-is-not-a-peer	check a partition is a peer and still wanted, not just that it exists
+impression_bsd_ledger_2026_09_20#imp-the-before-row	check a motivating number is the "after" row, not the "before" row
+impression_bsd_ledger_2026_10_14#imp-adopt-by-merge-not-sha	depend on a hotfix's merge, not on a sha list the spec trails
+impression_bsd_ledger_2026_11_09b#imp-widening-fold-breaks-identity-clauses	re-check older byte-identical clauses when a fold widens behaviour
+impression_bsd_ledger_2026_10_19#imp-spec-contradiction-settled-in-src	settle a self-contradicting spec in the spec, not in src
+impression_bsd_ledger_2026_11_14_15#imp-gate-vs-own-mandate	check every gate against the end state the same spec mandates
+impression_bsd_ledger_2026_10_14#imp-paraphrase-flips-the-verb	quote fixes in a decision log; a paraphrase can flip the verb
+impression_bsd_ledger_2026_10_14#imp-exactly-once-window	prove exactly-once across two stores over the window between them
+impression_bsd_ledger_2026_10_14#imp-log-on-read-is-a-write	treat an error log on a read path as a write
+impression_bsd_ledger_2026_10_14#imp-yield-owns-the-binding	make a harness that adds yields own what each yield releases
+impression_bsd_ledger_2026_11_09e#imp-cache-must-forget-dead	make a leak-fixing cache forget dead entries
+impression_bsd_ledger_2026_11_10#imp-atomic-write-changes-mode	preserve the file mode in an atomic-write helper
+impression_bsd_ledger_2026_10_14#imp-remedy-guards-unpinned	pin every guard a remedy adds with a test that kills its mutant
+impression_bsd_ledger_2026_11_11_13#imp-printed-count-needs-a-fixture	test a printed count against an exact fixture value
+impression_bsd_ledger_2026_10_07#imp-heal-runs-once	test a self-heal over two episodes on one object
+impression_bsd_ledger_2026_10_15_16#imp-ast-guard-one-spelling	test a text-shape AST guard against aliases and other spellings
+impression_bsd_ledger_2026_11_09#imp-sort-key-granularity	check a promoted sort key at the field's real granularity

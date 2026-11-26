@@ -1,0 +1,96 @@
+lessons 376 (standalone 67, bullets 309); uncited 47
+SA-1:
+  ledger_2026_11_09b#imp-probe-real-dirs-not-fixture (4) PROBE THE REAL DIRS, NOT ONLY THE FIXTURE, BEFORE ACCEPTING "UN-ORGANISED = HEAD".
+  ledger_2026_11_09e#imp-carry-rule-eats-own-output (3) A CLASSIFIER OF HAND-WRITTEN TEXT MUST BE RUN OVER ITS OWN OUTPUT, ON REAL DATA.
+  ledger_2026_11_09e#imp-run-the-rendered-hook (3) run the GENERATED hook string, not the CLI behind it: a bash -c of the rendered segment is cheap and is the only proof the hook itself stopped draining.
+  ledger_2026_11_11_13#imp-prototype-the-join (3) A JOIN SPEC MUST BE RUN ONCE OVER THE DATA IT JOINS.
+  ledger_2026_11_14_15#imp-remap-composition (3) A TWO-SIDED REMAP NEEDS BOTH SIDES PROBED, AND THEIR COMPOSITION.
+SA-2:
+  tests_bypass_wiring (14) ch-bsd impression: tests prove helpers in isolation while summaries cite them as proof of wiring
+  existence_check_tests (10) ch-bsd impression: parity tests that exclude the plan's own subject from the compared set
+  ledger_2026_09_14_16#imp-renderer-destroys-payload (4) A RENDERER CAN DESTROY A CORRECT PAYLOAD, AND THE LINTER WILL BLESS THE WRECKAGE.
+  ledger_2026_10_07#imp-route-named-helper-tested (4) A TEST NAMED FOR THE ROUTE THAT CALLS THE HELPER.
+  ledger_2026_09_14_16#imp-fake-omits-the-new-field (2) THE FAKE THAT OMITS THE NEW FIELD IS THE BLINDFOLD.
+SA-3:
+  quoted_line_sibling (21) A swallow fixed at the quoted line survives in its sibling — grep the file, probe with a real ok:false and a starting daemon
+  ledger_2026_10_14#imp-binding-is-every-cache (6) A BINDING IS EVERY CACHE KEYED BY IT.
+  ledger_2026_11_11_13#imp-one-control-point-is-a-census (5) "THE ONE CONTROL POINT" IS A CENSUS CLAIM; GREP FOR THE CONSTRUCTOR BEFORE ACCEPTING IT.
+  ledger_2026_10_15_16#imp-static-rule-walks-helpers (4) A STATIC "NO HANDLER TAKES THE LOCK" RULE MUST WALK HELPERS, AND ITS #FACTS MUST LIST EVERY DEFAULT=None WAIT.
+  ledger_2026_11_11_13#imp-default-reaches-every-caller (4) A DEFAULT CHANGED IN THE ONE PREDICATE CHANGES EVERY CALLER, SO PROBE THE CALLERS IT WAS NOT AIMED AT.
+SA-4:
+  partial_bound_guard (6) A timeout on one RPC is not a bound on the command — enumerate every call per STM state
+  ledger_2026_10_07#imp-batch-one-level-down (3) A WEDGE FIX THAT BATCHES ONE LEVEL DOWN LEAVES THE NEXT LEVEL'S LOOP.
+  ledger_2026_10_07#imp-budget-view-shares-the-lock (2) A BUDGETED VIEW OVER A SHARED CLIENT INHERITS THE CLIENT'S LOCK AND ITS FAILURE MODE.
+  ledger_2026_10_07#imp-deadline-is-not-a-timeout (2) A DEADLINE IN THE PAYLOAD IS NOT A TIMEOUT ON THE CALL.
+  ledger_2026_11_10#imp-requeue-needs-a-bound (2) A RE-QUEUE THAT SAVES WORK ALSO KEEPS A POISON PATH ALIVE.
+SA-5:
+  cost_measured_idle (16) ch-bsd: a hook's cost is its cost while the fleet is busy, not the idle one-off timing
+  ledger_2026_11_09e#imp-fallback-one-way-door (4) A FALLBACK THAT NEVER RE-PROBES IS A ONE-WAY DOOR.
+  ledger_2026_09_14_16#imp-consolidated-0914b (2) busy≠absent's 4th sighting inside the plan whose thesis is "never SIGKILL a working daemon"; `ok:false` returned from an op is `ok:true` on the wire; the mem...
+  ledger_2026_10_14#imp-unknown-is-not-absent (2) "NOT UNDER CLAUDE" AND "COULD NOT TELL" WERE ONE VALUE.
+  ledger_2026_11_09e#imp-retry-count-is-not-readiness (2) A RETRY COUNT IS NOT A READINESS WAIT, AND "UNDER LOAD" WAS A STORY.
+SA-6:
+  guard_cannot_fire (20) ch-bsd: a guard whose input the caller has already ruled out — write the precondition beside the branch, reject tests that patch the input
+  ledger_2026_10_14#imp-circular-guard (3) "VERIFIED BY THE FINGERPRINT ARITHMETIC" verifies what was removed, not whether it should have been.
+  same_input_guard (3) ch-bsd: a guard that compares two values derived from the same input cannot catch the incident
+  dead_flag_surface (2) ch-bsd: a CLI flag whose branch no production caller can reach is dead code with a help string
+  ledger_2026_09_14_16#imp-consolidated-0914c (2) counters that cannot move (0 by construction, asserted `: 0`); the boot window where the writer lock is held before the socket binds reads as `absent`; parti...
+SA-7:
+  ledger_2026_09_14_16#imp-consolidated-0914 (21) Silent drops on memory paths; two-ways-to-do-X; DuckDB index drift reachable from a READ; tests that monkeypatch the SUT; helpers tested in isolation cited a...
+  ledger_2026_11_11_13#imp-fail-closed-covers-every-call (5) A FAIL-CLOSED CONTRACT HAS TO COVER EVERY GIT CALL, NOT ONLY THE ONE THAT ANSWERS.
+  unread_diagnostic_field (5) A silent drop converted into a dict key is still silent until a human-facing surface prints the key
+  ledger_2026_10_07#imp-count-in-a-dict (4) A COUNT IN A RETURN DICT IS NOT A SURFACE.
+  ledger_2026_11_10#imp-clear-on-the-failed-item (3) A ROUTE RECORD CLEARED BY ANY CLEAN RUN CAN FORGET THE ITEM IT WAS ABOUT.
+SA-8:
+  registry_row_deferral (9) ch-bsd: deferral-registry rows can be unanchored too; registry omissions hit 3 strikes in plan 1
+  ledger_2026_11_10#imp-flag-needs-an-anchor (4) AN IMPLEMENTER'S FLAG IN A SUMMARY IS HONEST BUT UNANCHORED.
+  ledger_2026_10_19#imp-owes-is-a-deferral (3) A CLASSIFICATION CATEGORY THAT SAYS "OWES" IS A DEFERRAL, AND MY OWN BUILD LIST MINTED IT.
+  ledger_2026_10_14#imp-anchor-must-measure-the-thing (2) A DEFERRAL ANCHORED TO A MEASUREMENT MUST NAME ONE THAT MEASURES THE THING AND IS STILL IN THE FUTURE.
+  ledger_2026_10_14#imp-idempotent-is-a-claim (2) AN "IDEMPOTENT" FLAG IS A CLAIM.
+other:auditor-practice:
+  ledger_2026_09_14_16#imp-i-did-it-too (3) I COMMITTED THE HABIT I SPENT FIVE ROUNDS FILING AGAINST.
+  ledger_2026_09_14_16#imp-plan12-close (1) THE MOST USEFUL CORRECTION OF THE ARC WAS TO MY OWN RECOMMENDATION.
+  ledger_2026_11_10#imp-no-ampersand-pytest (1) AUDITOR SELF-CHECK: NEVER BACKGROUND PYTEST WITH `&` INSIDE A BACKGROUNDED SHELL.
+  ledger_2026_11_10#imp-real-fault-beside-injection (1) CLEAN r1→r2 IN ONE REMEDY.
+other:deploy-reach:
+  gate_in_an_artifact_no_deploy_step_rerenders (3) A gate delivered by a rendered artifact (plist env, hook block) is dead on every install the deploy path never re-renders
+  ledger_2026_11_11_13#imp-reinstall-needs-a-verifier (3) A RE-INSTALL WITH NO VERIFIER HAS ALREADY MISSED REPOS.
+  ledger_2026_11_09#imp-deploy-reaches-fleet (2) A PLAN THAT SHIPS RENDERER CHANGES TO THE DEPLOYED BINARY EDITS EVERY PROJECT THAT RUNS IT.
+  ledger_2026_11_10#imp-fleet-cleanup-trunk-tree (1) A FLEET FILE CLEANUP HAS TO CHECK EACH REPO'S TRUNK TREE, NOT JUST THE WORKING TREE.
+  ledger_2026_11_10#imp-repair-after-deploy (1) A LIVE REPAIR IS UNDONE BY THE DEPLOYED WRITER WHILE THE FIX IS UNDEPLOYED.
+other:identity-keys:
+  ledger_2026_10_14#imp-restore-shares-a-key (3) A RESTORE CONTRACT NEEDS THE KEY BOTH SIDES SHARE.
+  ledger_2026_11_09d#imp-order-key-every-stage (2) AN ORDERING KEY HAS TO BE CARRIED THROUGH EVERY STAGE THAT ORDERS.
+  ledger_2026_11_14_15#imp-allow-realpath (2) AN ALLOW LIST BUILT WITH `realpath` ALLOWS WHATEVER THE NAME POINTS AT.
+  ledger_2026_11_14_15#imp-main-is-a-second-copy (2) `python -m pkg.mod` RUNS THE MODULE AS `__main__`; A LATER `import pkg.mod` IS A SECOND COPY.
+  substring_signature_widens (2) ch-bsd: a normalisation that is right for LOOKUP is lossy as a KEY or a SET
+other:measurement-validity:
+  ledger_2026_09_14_16#imp-counter-read-at-completion (3) A COUNTER READ AT COMPLETION MEASURES THE PEOPLE BEHIND YOU.
+  ledger_2026_11_09#imp-copy-measures-the-copy (3) A MEASUREMENT ON A COPY MEASURES THE COPY WHEN THE METRIC IS PATH-KEYED.
+  counter_read_at_completion (2) ch-bsd: a depth counter read at completion measures the callers behind you
+  getsource_mid_run_edit (2) ch-bsd: an unattributable failure whose assertion reads source text means the file changed mid-run
+  ledger_2026_09_20#imp-harness-env-decides (2) THE HARNESS'S OWN ENV CAN DECIDE THE RESULT.
+other:premise-check:
+  ledger_2026_09_20#imp-gap-that-already-ships (2) "THIS DOES NOT EXIST YET" IS A CLAIM, AND IT IS CHECKABLE IN ONE `ls`.
+  ledger_2026_10_14#imp-phantom-handle (2) A SPEC THAT JUSTIFIES A MECHANISM BY A CACHED HANDLE must be checked for whether the handle caches anything.
+  ledger_2026_10_14#imp-recovery-primitive-assumed (2) THE RECOVERY PRIMITIVE IS ASSUMED.
+  ledger_2026_09_20#imp-partition-is-not-a-peer (1) A PARTITION CAN EXIST AND NOT BE A PEER, AND A PARTITION THE PLAN NAMES CAN HAVE BEEN DELETED ON PURPOSE.
+  ledger_2026_09_20#imp-the-before-row (1) THE MOTIVATING NUMBER WAS THE ROW ITS OWN SOURCE LABELS "BEFORE".
+other:spec-consistency:
+  ledger_2026_10_14#imp-adopt-by-merge-not-sha (7) A SPEC THAT ADOPTS A HOTFIX BY SHA TRAILS IT BY ONE AUDIT ROUND.
+  ledger_2026_11_09b#imp-widening-fold-breaks-identity-clauses (4) A FOLD THAT WIDENS ONE BEHAVIOUR BREAKS OLDER "BYTE-IDENTICAL" CLAUSES ELSEWHERE.
+  ledger_2026_10_19#imp-spec-contradiction-settled-in-src (3) WHEN A SPEC CONTRADICTS ITSELF, THE IMPLEMENTER SETTLES IT IN SRC.
+  ledger_2026_11_14_15#imp-gate-vs-own-mandate (3) CHECK EVERY GATE AGAINST THE END STATE THE SAME SPEC MANDATES.
+  ledger_2026_10_14#imp-paraphrase-flips-the-verb (2) A DECISION LOG REWRITES FIXES AS IT SUMMARIZES THEM.
+other:state-lifecycle:
+  ledger_2026_10_14#imp-exactly-once-window (3) EXACTLY-ONCE ACROSS TWO STORES IS A CLAIM ABOUT THE WINDOW BETWEEN THEM.
+  ledger_2026_10_14#imp-log-on-read-is-a-write (3) AN ERROR LOG ON A READ PATH IS A WRITE.
+  ledger_2026_10_14#imp-yield-owns-the-binding (3) A HARNESS THAT ADDS YIELDS MUST OWN WHAT A YIELD RELEASES.
+  ledger_2026_11_09e#imp-cache-must-forget-dead (3) A CACHE THAT FIXES A LEAK MUST ALSO FORGET A DEAD ENTRY.
+  ledger_2026_11_10#imp-atomic-write-changes-mode (3) AN ATOMIC-WRITE HELPER CHANGES THE FILE MODE AS A SIDE EFFECT.
+other:test-power:
+  ledger_2026_10_14#imp-remedy-guards-unpinned (7) A GUARD ADDED IN A REMEDY IS A BRANCH, AND IT SHIPS UNPINNED.
+  ledger_2026_11_11_13#imp-printed-count-needs-a-fixture (4) A COUNT THAT IS PRINTED IS NOT A COUNT THAT IS TESTED.
+  ledger_2026_10_07#imp-heal-runs-once (3) A HEAL THAT RUNS ONCE IS TESTED ONCE.
+  ledger_2026_10_15_16#imp-ast-guard-one-spelling (3) A TEXT-SHAPE AST GUARD IS A GUARD AGAINST ONE SPELLING.
+  ledger_2026_11_09#imp-sort-key-granularity (3) A FOLD THAT DEFINES "ONE ORDERING" MUST BE CHECKED AT THE FIELD'S GRANULARITY.
