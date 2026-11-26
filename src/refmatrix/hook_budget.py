@@ -56,13 +56,13 @@ CHANNEL_BUDGET_BYTES: "dict[str, int]" = {
     # (`precompact`, 9,000 B, is retired: R2 removed the generated PreCompact recall, and
     # bsd-cah r1 #m-4 found the channel kept alive only by a hand-written test argv.)
     "handoff_remind": 512,
-    # R11 (rev 6): `rmx recall-state --max-bytes N` on SessionStart compact|clear, own command.
-    "recall_state": 9_000,
     # task-I1.b3 #d6 (ADR 0007 #cap): the instruction dispatcher's stdout on each tool event,
     # its own command. Matching units are packed by priority; one that does not fit becomes a
     # pointer line and a `dropped_bytes` ledger row (`instructions.pack`).
     "instruction_pre": 6_000,
     "instruction_post": 4_000,
+    # R11 (rev 6): `rmx recall-state --max-bytes N` on SessionStart compact|clear, own command.
+    "recall_state": 9_000,
 }
 
 # Which channels write into ONE generated hook command (hooks._claude_hook_block). A command's
@@ -75,9 +75,9 @@ HOOK_COMMAND_CHANNELS: "dict[str, tuple[str, ...]]" = {
     "session_start_cmd": ("session_start",),
     "focus_context_cmd": ("focus_context",),
     "handoff_remind_cmd": ("handoff_remind",),
-    "recall_state_cmd": ("recall_state",),
     "instruction_pre_cmd": ("instruction_pre",),
     "instruction_post_cmd": ("instruction_post",),
+    "recall_state_cmd": ("recall_state",),
 }
 
 # The rmx producers on each event, with the share each would get under a PER-EVENT cap

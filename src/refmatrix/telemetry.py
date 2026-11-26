@@ -1036,7 +1036,8 @@ def hook_producer(command: str, argv: "list") -> "str | None":
     recall-state` hook landed in `by_command` beside every interactive run of the same
     command, so nothing read the HOOK's bytes against its budget. The memory-recall producers
     follow `recall_channel`'s first-match order (`--session-start`, then `--stdin-json`).
-    `rmx handoff remind` (task-compaction-as-handoff R3b) is the `handoff_remind` producer."""
+    `rmx handoff remind` (task-compaction-as-handoff R3b) is the `handoff_remind` producer;
+    `rmx rules fire --event PreToolUse|PostToolUse` (task-I1.b3) `instruction_pre|_post`."""
     flags = {str(a) for a in argv}
     if command == "memory recall":
         if "--session-start" in flags:
@@ -1048,6 +1049,11 @@ def hook_producer(command: str, argv: "list") -> "str | None":
         return None
     if command == "focus hook":
         return "focus_input" if _flag_value(argv, "--event") == "input" else None
+    if command == "rules fire":
+        # task-I1.b3 #d6: the dispatcher's tool entries, one budgeted channel each; its
+        # SessionStart report has no channel of its own (at most three short lines).
+        return {"PreToolUse": "instruction_pre",
+                "PostToolUse": "instruction_post"}.get(_flag_value(argv, "--event") or "")
     return {"recall-state": "recall_state", "scan-prompt": "scan_prompt",
             "curator status": "curator_status",
             "focus context": "focus_context",
