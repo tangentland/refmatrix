@@ -219,6 +219,7 @@ def plan(root: Path, *, channel: str, invocation: str, session: "str | None") ->
     p = Plan(root=Path(root), channel=channel, session=session, rate=rate, store_rate=rate)
     if problem:
         _say(channel, f"rate setting unusable ({problem}); nothing held out")
+        p.skip = f"rate setting unusable: {problem}"     # counted on the call's row too (T5)
     if rate > 0.0:
         if telemetry._disabled():
             p._stop("telemetry is off (REFMATRIX_NO_TELEMETRY), so no held_out row could be "
