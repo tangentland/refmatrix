@@ -255,6 +255,7 @@ and RED's runs saw the same one: the clone-only `test_installed_hooks_match_gene
 | `h1b-green-r3` | `7d8aee03` | RED's four files (RED `e7e7f3e1`) | 219 passed, 1 skipped |
 | `h1b-green-r4` | `73a3304c` | RED's four files (RED `b9f83822`) | 219 passed, 1 skipped |
 | `h1b-green-r5` | `e5b2480d` | `test_repo_hooks_in_sync.py`, `test_hooks_reproducible.py` (RED `402d9690` changed only the former) | 44 passed, 1 skipped |
+| `h1b-green-r6` | `a5040398` | `test_repo_hooks_in_sync.py`, `test_hooks.py` (the lead's re-run on the merged sha) | 83 passed, 1 skipped |
 
 The verify set (41 files): RED's four files; every importer of `instructions.py`,
 `init_agents.py` and `hooks.py` (`hooks.py` changed too: one `--check` line); H1.a's tests
