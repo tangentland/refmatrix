@@ -372,6 +372,12 @@ Commit `7c830277`. G1-G4 and the four mock forms added to the stack-term seed ar
   `monkeypatch` only); a new `ch-security-auditor.local.md` names `pip-audit`. {#fold-m2}
 - **D8** the two changed cores are re-installed; every installed agent equals its core except
   the `id:` line, every installed `ch-*` command equals its template. {#fold-d8}
+- **Verify after the fold.** RED's r1 fold merged as `023b9dfa` (RED `0daeb515`: G1-G4, four
+  mock forms in the seed, the L/Q-id pattern) and `cda7011c` (RED `43d6ee69`: the L/Q check
+  skips ch-bsd's `#severity-levels` only, the lead's ruling). `h1b-fold-v1` at `023b9dfa`: 1
+  failed (`agents/ch-bsd.md:318` L213, the accepted exception), 608 passed, 1 skipped.
+  `h1b-fold-v2` at `cda7011c`, RED's four files + the nine repo guards (13 files): **612
+  passed, 1 skipped**. {#fold-verify}
 
 ## Handoffs {#handoff}
 
