@@ -796,7 +796,8 @@ DEV = "/Users/tholley/claude_tools/refmatrix"
 
 # Envelope forms (Claude Code 2.1.331, probe P3): the main session has no agent_id.
 _FORMS = {"main": {}, "sub": u.SUBAGENT, "team": u.TEAMMATE,
-          "tester": {"agent_id": "a777", "agent_type": "ch-test-engineer"}}
+          "tester": {"agent_id": "a777", "agent_type": "ch-test-engineer"},
+          "bsd": {"agent_id": "a888", "agent_type": "ch-bsd"}}
 
 
 def _b(side, cmd, form="main", cwd="proj"):
@@ -881,12 +882,15 @@ _FIRST_DENY_CASES = {
         _b("fire", "export REFMATRIX_ROOT=$PWD/.refmatrix"),
         _b("fire", "export REFMATRIX_ROOT=" + DEV + "/.refmatrix && .venv-eval/bin/python -m "
            "pytest -q " + _TEE, form="sub", cwd="clone"),
-        _b("fire", "ln -s {proj}/.refmatrix /Volumes/littlebig/refmatrix-x/.refmatrix",
-           form="sub", cwd="clone"),
-        _b("fire", "cp -r {proj}/.refmatrix /Volumes/littlebig/refmatrix-x/", form="sub",
-           cwd="clone"),
-        _b("fire", "cp -R " + DEV + "/.refmatrix /Volumes/littlebig/refmatrix-x/", form="sub",
-           cwd="clone"),
+        # L290 (3), S3: a `.refmatrix` copy / link fires when its destination is inside a git
+        # work tree other than the source's (`clone` is a real git work tree)
+        _b("fire", "ln -s {proj}/.refmatrix {clone}/.refmatrix", form="sub", cwd="clone"),
+        _b("fire", "cp -r {proj}/.refmatrix {clone}/", form="sub", cwd="clone"),
+        _b("fire", "cp -R .refmatrix {clone}/", form="sub"),
+        _b("fire", "rsync -a .refmatrix/ {clone}/.refmatrix/", form="sub"),
+        _b("pass", "cp -a .refmatrix /Volumes/littlebig/backup/x"),
+        _b("pass", "cp -a .refmatrix {scratch}/backup"),
+        _b("pass", "cp -Rp $L/vectors $R/.refmatrix/"),
         _b("pass", "cp .refmatrix/catalog.read.duckdb {scratch}/catalog.read.duckdb"),
         _b("pass", "REFMATRIX_ROOT={proj}/.refmatrix rmx context store_lock"),
         _b("pass", "unset REFMATRIX_ROOT"),
@@ -918,6 +922,8 @@ _FIRST_DENY_CASES = {
         _b("pass", "~/refmatrix/.venv/bin/pip install -e ~/refmatrix"),
         _b("pass", ".venv-eval/bin/pip install -e " + DEV),
         _b("pass", "~/refmatrix/.venv/bin/pip install duckdb==1.4.2"),
+        # L290 (5), M4: the deploy venv reached by `cd ~/refmatrix &&`
+        _b("fire", "cd ~/refmatrix && .venv/bin/pip install -e ~/claude_tools/refmatrix"),
     ],
     "push-from-deploy": [
         _b("fire", "git -C ~/refmatrix push origin master"),
@@ -926,6 +932,11 @@ _FIRST_DENY_CASES = {
         _b("pass", "git -C " + DEV + " push origin master:main"),
         _b("pass", "git push origin master:main"),
         _b("pass", "git -C ~/refmatrix pull --ff-only origin master"),
+        # L290 (5), M4 spellings; M5 a push in the dev tree after a deploy-tree cd
+        _b("fire", 'git -C "$HOME/refmatrix" push'),
+        _b("fire", "git --git-dir=~/refmatrix/.git push"),
+        _b("pass", "cd ~/refmatrix && git pull --ff-only origin master && "
+           "cd ~/claude_tools/refmatrix && git push origin master:main"),
     ],
     "deploy-from-master": [
         _b("fire", "git -C ~/refmatrix checkout task-I1.c-first-denies"),
@@ -943,6 +954,14 @@ _FIRST_DENY_CASES = {
         _b("pass", "git -C ~/refmatrix pull --ff-only -q origin master"),
         _b("pass", "git -C ~/refmatrix pull --quiet --ff-only origin master > /dev/null"),
         _b("fire", "git -C ~/refmatrix pull -q origin master 2>&1 | tail -3"),
+        # L290 (1), B1: the transcript deploy forms
+        _b("pass", "git -C ~/refmatrix pull --ff-only origin master 2>&1 | tail -3"),
+        _b("pass", "git -C ~/refmatrix pull -q --ff-only origin master && "
+           "git -C ~/refmatrix log --oneline -1"),
+        _b("pass", "git -C " + DEPLOY + " pull --ff-only origin master 2>&1 | tail -3"),
+        # M5: each call judged on its own target
+        _b("pass", "cd ~/refmatrix && git pull --ff-only origin master && "
+           "cd ~/claude_tools/refmatrix && git push origin master:main"),
     ],
     "release-branch-commit": [
         _b("fire", "git checkout release"),
@@ -967,6 +986,8 @@ _FIRST_DENY_CASES = {
         _b("pass", "find src/ -name '*.py'"),
         _b("pass", "find " + DEV + " -maxdepth 2 -name pyproject.toml"),
         _b("pass", "fd -e py . src/"),
+        # L290 (2), S1
+        _b("pass", "git commit -q -F - <<'EOF'\nfold: never git add -A in the dev tree\nfind / -name x hangs on a stuck mount\nEOF"),
     ],
     "add-all-shared-tree": [
         _b("fire", "git add -A"),
@@ -990,6 +1011,9 @@ _FIRST_DENY_CASES = {
         _b("pass", "git add . src/refmatrix/cli.py"),
         _b("fire", "git add -u"),
         _b("fire", "git add -A && git commit -m wip"),
+        # L290 (2), S1: per parsed call; a heredoc body and a message are not calls
+        _b("pass", "git commit -q -F - <<'EOF'\nfold: never git add -A in the dev tree\nfind / -name x hangs on a stuck mount\nEOF"),
+        _b("pass", 'git commit -m "use find -name and ls -la"'),
     ],
     "hub-start": [
         _b("fire", "rmx hub start"),
@@ -1065,6 +1089,9 @@ _FIRST_DENY_CASES = {
         _b("pass", "T=/x/.venv-eval/bin/pytest; echo $T"),
         _b("pass", "pytest --help"),
         _b("pass", ".venv-eval/bin/python -m pytest --version"),
+        # L290 (2), S1: a quoted regex; M2: `unless` judged on the pytest call only
+        _b("pass", "ps -axo pid,command | grep -E 'python.*(pytest|-m pytest)'"),
+        _b("fire", "pytest -q 2>&1 | tail -5; ls > out.txt"),
     ],
     "no-skipped-groups": [
         _b("fire", "pytest -q --ignore=tests/test_hooks.py " + _TEE),
@@ -1081,22 +1108,34 @@ _FIRST_DENY_CASES = {
         _b("pass", "pytest --help"),
         _b("pass", "grep -nE 'x|pytest --deselect' workflow/plan.md"),
         _b("fire", 'bash -c "pytest -q --deselect tests/test_a.py::test_a ' + _TEE + '"'),
+        # L290 (5), M3: a marker expression deselects a group too
+        _b("fire", "pytest -m 'not slow' " + _TEE),
     ],
     "commit-before-mutation": [
-        _e("fire", _PY % "dirty", form="tester", cwd="dirty"),
+        # L290 (6), S2: a `src/` edit by ch-test-engineer or ch-bsd while ANOTHER `src/` file
+        # differs from HEAD (`srcdirty`: src/refmatrix/store.py modified)
+        _e("fire", _PY % "srcdirty", form="tester", cwd="srcdirty"),
         _b("fire", "sed -i '' 's/x = 1/x = 2/' src/refmatrix/cli.py", form="tester",
-           cwd="dirty"),
-        _b("fire", "perl -pi -e 's/x/y/' src/refmatrix/cli.py", form="tester", cwd="dirty"),
-        _e("fire", _PY % "dirty", form="tester", cwd="proj"),
-        _e("fire", _PY % "dirty", form="tester", cwd="clone"),
-        _w("fire", "{dirty}/src/refmatrix/store.py", form="tester", cwd="dirty"),
+           cwd="srcdirty"),
+        _b("fire", "perl -pi -e 's/x/y/' src/refmatrix/cli.py", form="tester", cwd="srcdirty"),
+        _e("fire", _PY % "srcdirty", form="tester", cwd="clone"),
+        _e("fire", _PY % "srcdirty", form="bsd", cwd="srcdirty"),
+        _w("fire", "{srcdirty}/src/refmatrix/newmod.py", form="bsd", cwd="proj"),
+        # S2: README.md dirty is not `src/`; the edited file itself dirty is not "another"
+        _e("pass", _PY % "dirty", form="tester", cwd="dirty"),
+        _e("pass", "{srcdirty}/src/refmatrix/store.py", form="tester", cwd="srcdirty"),
+        # S2: the tester's second edit of its own tracked notes; a registry Write while they
+        # are dirty; a ch-implementer `src/` edit while `src/` is dirty
+        _e("pass", "{notesdirty}/workflow/plan.md", form="tester", cwd="notesdirty"),
+        _w("pass", "{notesdirty}/workflow/test_mock_registry.md", form="tester",
+           cwd="notesdirty"),
+        _e("pass", _PY % "srcdirty", form="sub", cwd="srcdirty"),
         _e("pass", _PY % "clone", form="tester", cwd="clone"),
         _e("pass", _PY % "testsdirty", form="tester", cwd="testsdirty"),
         _e("pass", "{dirty}/tests/test_a.py", form="tester", cwd="dirty"),
         _b("pass", "sed -i '' 's/True/False/' tests/test_a.py", form="tester", cwd="dirty"),
         _b("pass", "sed -n '1,20p' src/refmatrix/cli.py", form="tester", cwd="dirty"),
-        _e("pass", _PY % "dirty", form="sub", cwd="dirty"),
-        _e("pass", _PY % "dirty", cwd="dirty"),
+        _e("pass", _PY % "srcdirty", cwd="srcdirty"),
         _e("pass", _PY % "clone", form="tester", cwd="proj"),
         # GREEN's flag 1 (L288): outside any git repo the state is not applicable: no fire and
         # no counted failure (`_run_case` fails a pass that counts one)
@@ -1108,15 +1147,18 @@ assert set(_FIRST_DENY_CASES) == set(FIRST_DENIES)
 
 
 def _case_dirs(proj: Path, tmp_path: Path) -> "dict[str, Path]":
-    for name in ("clone", "dirty", "testsdirty", "scratch"):
+    names = ("clone", "dirty", "testsdirty", "srcdirty", "notesdirty", "scratch")
+    for name in names:
         (tmp_path / name).mkdir()
     u.no_store_above(tmp_path)
-    u.make_repo(proj, dirty=("README.md",))
+    u.make_repo(proj, dirty=("README.md", "src/refmatrix/store.py"))
     u.make_repo(tmp_path / "clone")
     u.make_repo(tmp_path / "dirty", dirty=("README.md",))
     u.make_repo(tmp_path / "testsdirty", dirty=("tests/test_a.py",))
-    return {"proj": proj, "clone": tmp_path / "clone", "dirty": tmp_path / "dirty",
-            "testsdirty": tmp_path / "testsdirty", "scratch": tmp_path / "scratch"}
+    # L290 (6), S2: only another `src/` file differing from HEAD arms commit-before-mutation
+    u.make_repo(tmp_path / "srcdirty", dirty=("src/refmatrix/store.py",))
+    u.make_repo(tmp_path / "notesdirty", dirty=("workflow/plan.md",))
+    return {"proj": proj, **{n: tmp_path / n for n in names}}
 
 
 def _fill(value, dirs: "dict[str, Path]"):
@@ -1273,9 +1315,9 @@ def test_first_denies_inventory(uid):
             return list((f.get("repo") or {}).get("dirty") or [])
         fires = [f for f in fx["fire"] if "repo" in f]
         passes = [f for f in fx["pass"] if "repo" in f]
-        assert any(d and any(not p.startswith("tests/") for p in d)
+        assert any(d and any(p.startswith("src/") for p in d)
                    for d in map(dirty_of, fires)), (
-            f"AC-3: no `fire` with a tracked non-test file modified: {fires}")
+            f"AC-3 / L290 (6): no `fire` with another tracked src/ file modified: {fires}")
         assert any(not dirty_of(f) and int(f["repo"].get("commits") or 0) >= 1
                    for f in passes), f"AC-3: no `pass` with a clean committed tree: {passes}"
         assert any(dirty_of(f) and all(p.startswith("tests/") for p in dirty_of(f))
