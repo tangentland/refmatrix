@@ -246,6 +246,8 @@ The binary was never the variable: the deployed `~/bin/rmx` is shadowed by the h
 - The copy is `catalog.read.duckdb`, 1.5 GB, opened read-only.
 - 60 prompts, taken from the input events of a real 3.7 MB ring, which is also the mode's ring.
 - The machine was under load 16-18 throughout (other tracks' lanes).
+- The grep floor ran rg: `shutil.which("rg")` = `/opt/local/bin/rg`, the same binary the
+  hook's PATH resolves.
 - Scripts and logs are in the session scratchpad's `ac13/` (`u1steps.py`, `u1steps.log`,
   `bench2.log`).
 
@@ -261,8 +263,14 @@ The binary was never the variable: the deployed `~/bin/rmx` is shadowed by the h
 - The 17.7 ms is a worst case. Since `58adfa13` the lookup runs beside the embedding, so the
   latency it adds is max(0, lookup − embed).
 - Both channels are under the 20 ms band. L280 (2) supersedes the spec's fallback clause.
-- An end-to-end hook-form timing on the copy was attempted and stopped. With no daemon, every
-  call, before and after alike, waited 15-75 s in steps of 15 s, so it could not measure U1.
+- The hook-form end-to-end timing on the copy (`e2e.py`) is INVALID and is not used. It ran
+  under `PATH=/usr/bin:/bin`, where `type -P rg` finds nothing. Every scan-prompt call, before
+  and after alike, took the grep floor's fallback, `grep -rnHiF`, over the 1.5 GB catalog copy,
+  and hit `_BACKSTOP_TIMEOUT_S` (15 s) once per floor call. That is bug-337, logged on master,
+  and it is not U1's to fix. The hook's real PATH (`$HOME/bin:$HOME/.local/bin:/opt/local/bin:
+  /usr/bin:/bin`) resolves `/opt/local/bin/rg`.
+- The in-process run above is the result. Its interpreter resolves `shutil.which("rg")` to
+  `/opt/local/bin/rg`, the hook's own binary.
 
 {#ac13-notes}
 
