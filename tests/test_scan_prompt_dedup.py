@@ -285,9 +285,13 @@ class _Scan:
     """One generated scan-prompt call: its payload lines, its delivered events, its query.log
     row and (when captured) its injection-capture record."""
 
-    def __init__(self, root, case: str, **env):
+    def __init__(self, root, case: str, *, argv: str = "", **env):
         cmd = h.generated_cmd(root, "UserPromptSubmit", "scan-prompt")
         cmd = cmd[:cmd.find(" ; rmx curator status")]
+        if argv:
+            # A test-sized knob goes on the scan-prompt argv itself, before its redirect.
+            assert cmd.count(" 2>/dev/null") == 1, cmd
+            cmd = cmd.replace(" 2>/dev/null", f" {argv} 2>/dev/null")
         before_ev = h.line_count(root / "recall-events.jsonl")
         before_q = h.line_count(root / "query.log")
         r = h.run_hook_bytes(cmd, root=root, envelope={
@@ -399,6 +403,16 @@ def test_scan_prompt_hook_keeps_a_typed_edge_and_points_at_the_successor(
     assert typed.get(("b325_plain_old", "depends-on")) == "superseded by: b325_plain_new", typed
     assert typed.get(("b325_chain_1", "contradicts")) == "superseded by: b325_chain_3", typed
     assert not {_base(n) for n, _g in typed} & {"b325_plain_new", "b325_chain_3"}, typed
+    # bsd-325 c1 S5: every delivered event for a kept superseded memory says it is pointed at
+    # its successor, so a re-measure of M4 tells these designed deliveries from a leak.
+    for old, heads in (("b325_plain_old", ["b325_plain_new"]), ("b325_chain_1", ["b325_chain_3"])):
+        evs = [e for e in sc.evs if _base(e.get("name") or "") == old]
+        assert evs and all(e.get("superseded_by") == heads for e in evs), evs
+    # The call's row counts the kept-with-pointer entries and the skipped endpoints: the
+    # fixture's `b325_section_ref` supersedes a section, through its `#root` edge and the
+    # root mirror (2), bsd-325 c1 MEH.
+    assert sc.row.get("supersede_marked", 0) >= 2, sc.row
+    assert sc.row.get("supersede_skipped_endpoints") == 2, sc.row
 
 
 def test_scan_prompt_hook_never_lists_a_bundle_inside_its_own_supersedes_group(
@@ -420,6 +434,8 @@ def test_scan_prompt_hook_points_a_named_memory_at_its_successor_and_amendment(
         sc.lines[anchors["b325_plain_old"]:anchors["b325_plain_old"] + 3]
     assert sc.lines[anchors["b325_amend_base"] + 1] == "  amended by: b325_amend_note", \
         sc.lines[anchors["b325_amend_base"]:anchors["b325_amend_base"] + 3]
+    evs = [e for e in sc.evs if _base(e.get("name") or "") == "b325_plain_old"]
+    assert evs and all(e.get("superseded_by") == ["b325_plain_new"] for e in evs), evs
 
 
 def test_scan_prompt_hook_names_an_amendment_on_one_line(supersede_store,
@@ -457,3 +473,19 @@ def test_scan_prompt_capture_past_the_token_stop_carries_the_successor(
     assert "b325_plain_old" not in names, sorted(names)
     got = {_base(n) for b in cut if b.get("kind") == "symbol_named" for n in b.get("names") or []}
     assert "b325_plain_new" in got, f"no successor in the cut symbol blocks: {sorted(got)}"
+
+
+def test_scan_prompt_capture_past_a_tier_one_stop_maps_the_other_symbols(
+        supersede_store, _live_logs_untouched_here):
+    """bsd-325 c1 S4: when the named tier reaches the token stop, the capture builds the
+    other-symbol tier the stop cut. The walk put `b325_plain_old#ballot` there; it is built as
+    the successor (or dropped as already shown), as the payload path maps it, never under the
+    superseded memory's name. Three named knobs reach a test-sized `--max-tokens 1500`."""
+    sc = _Scan(supersede_store, "token_stop_rest", argv="--max-tokens 1500",
+               RMX_INJECTION_CAPTURE="full")
+    blocks = sc.capture()["blocks"]
+    states = {(b.get("kind"), b.get("state")) for b in blocks}
+    assert ("symbol_named", "dropped_tokens") in states, f"no tier-one stop: {states}"
+    cut = {_base(n) for b in blocks if b.get("state") == "dropped_tokens"
+           for n in b.get("names") or []}
+    assert "b325_plain_old" not in cut, sorted(cut)

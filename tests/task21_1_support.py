@@ -610,6 +610,9 @@ B325_PROMPTS = {
     # Four named knobs reach the token stop; the fifth named identifier's bundle (cut by the
     # stop, built only for the capture) holds the superseded memory's `#ballot` section, and the
     # content bundle (cut too) holds the superseded memory itself.
+    # Three named knobs reach a test-sized token stop (`--max-tokens 1500`); the walk puts the
+    # superseded memory's `#ballot` section in the other-symbol tier the stop cut (bsd-325 c1 S4).
+    "token_stop_rest": "tune qx_alpha_knob qx_beta_knob qx_gamma_knob seals",
     "token_stop": ("tune qx_alpha_knob qx_beta_knob qx_gamma_knob qx_delta_knob "
                    "vexil_ballot_box for the vexil quorum marmoset rule"),
 }
@@ -656,6 +659,11 @@ B325_MEMORIES = {
     "b325_fork_b": ("Winter tyres",
                     "Fit the winter tyres in November and store the summer set dry.",
                     [("supersedes", "b325_fork_old")], ""),
+    # A `supersedes` edge to a SECTION is not followed (it replaces a section, not the memory)
+    # and is counted as a skipped endpoint (bsd-325 r1 M3).
+    "b325_section_ref": ("Bathroom scales",
+                         "Calibrate the bathroom scales every quarter.",
+                         [("supersedes", "b325_plain_old#ballot")], ""),
     "b325_typed_ref": ("Audit checklist",
                        "The audit checklist leans on older ballot rules.",
                        [("depends-on", "b325_plain_old"), ("contradicts", "b325_chain_1")], ""),

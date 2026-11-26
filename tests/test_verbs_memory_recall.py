@@ -140,12 +140,13 @@ def _live_logs_untouched_here():
     h.assert_live_logs_unchanged(snap)
 
 
-def _hook_recall(root, event: str, prompt: str = ""):
-    """The generated recall hook of `event` (UserPromptSubmit: per-prompt; SessionStart):
-    (pack text, stderr, the call's delivered events, the call's query.log row)."""
+def _hook_recall(root, event: str, prompt: str = "", *, argv: str = ""):
+    """The generated recall hook of `event` (UserPromptSubmit: per-prompt; SessionStart), with
+    `argv` (a test-sized knob) appended: (pack text, stderr, the call's delivered events, the
+    call's query.log row)."""
     needle = {"UserPromptSubmit": "memory recall --stdin-json",
               "SessionStart": "memory recall --session-start"}[event]
-    cmd = h.generated_cmd(root, event, needle)
+    cmd = h.generated_cmd(root, event, needle) + (f" {argv}" if argv else "")
     before_ev = h.line_count(root / "recall-events.jsonl")
     before_q = h.line_count(root / "query.log")
     env = {"session_id": "sess-b325", "prompt": prompt, "hook_event_name": event, "cwd": "",
@@ -239,6 +240,8 @@ def test_session_start_hook_delivers_the_live_successors(
     assert sup.get("b325_chain_3") == "b325_chain_1", sup
     assert sup.get("b325_fork_a") == sup.get("b325_fork_b") == "b325_fork_old", sup
     assert row.get("supersede_substituted") == 3, row
+    # `b325_section_ref` supersedes a section: its `#root` edge and the root mirror, 2 skipped.
+    assert row.get("supersede_skipped_endpoints") == 2, row
 
 
 def test_prompt_recall_hook_says_and_counts_a_skipped_check(supersede_store,
@@ -254,6 +257,21 @@ def test_prompt_recall_hook_says_and_counts_a_skipped_check(supersede_store,
         assert dm.call(supersede_store, "snapshot", {"force": True}, timeout=300).get("ok")
     assert "b325_plain_old" in [r["name"] for r in h.pack_rows(text)], text
     assert [ln for ln in err.splitlines() if "supersede check skipped" in ln], err[-1500:]
+    assert row.get("supersede_skipped") == 1, row
+
+
+@pytest.mark.parametrize("served_by", ["daemon", "replica"])
+def test_hook_recall_skips_and_counts_the_check_it_has_no_budget_for(
+        supersede_store, supersede_replica, _live_logs_untouched_here, served_by):
+    """bsd-325 c1 G2 / MEH: with a test-sized `--timeout 0.95` the supersede check can never
+    have its `supersede.MIN_BUDGET_S` (1 s) left, through the verb (daemon up) or the CLI's
+    replica fall-through (daemon down). The hook still answers, with the rows as retrieved,
+    says the skip and counts it on its query.log row; it never runs past the budget."""
+    root = supersede_store if served_by == "daemon" else supersede_replica
+    text, err, _evs, row = _hook_recall(root, "SessionStart", argv="--timeout 0.95")
+    assert "b325_plain_old" in [r["name"] for r in h.pack_rows(text)], text
+    said = [ln for ln in err.splitlines() if "supersede check skipped (" in ln]
+    assert len(said) == 1 and "left of the recall budget, needs 1s" in said[0], err[-1500:]
     assert row.get("supersede_skipped") == 1, row
 
 
