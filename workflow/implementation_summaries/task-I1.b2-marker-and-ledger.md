@@ -430,6 +430,19 @@ carries no `reap` (`bb2457e6`, head `ccdfd263`, which contains `fb7e6291`); merg
 Logs: `workflow/review-output/i1b2-fold2-mut-<M>.log`. B1b, B1d and B1e have no mutant now: the
 code they named is gone or back to its pre-fold form. {#fold-mut-final-notes}
 
+### Confirm-lite fold: a too-deeply nested line {#fold-c1}
+
+The confirm-lite (`bsd-i1b2-c1-18c5c149`, GO, 0B/0G/1S/1M) found b2-c1-S1: `jsonl_ledger._parse`
+caught only `ValueError`, so a line nested past the recursion limit raised `RecursionError` out
+of the reap and `read`. `e4011c80` maps it to an unreadable line (kept by the reap, counted by
+`read`), as a `ValueError` line is; nothing else changed. red-i1b2's `[handoff-deep-nest]` and
+`[instructions-deep-nest]` cases (`4cc63a42`) are merged at `1c401dce`. On `1c401dce`:
+`i1b2-fold3-red` (RED's five files + `test_docs_generated.py`, which include
+`test_context_cost.py`, the only test file importing `jsonl_ledger`) 331 passed; the mutant
+with the `RecursionError` catch removed (`9f2d6f7a`) fails both cases, 2 failed,
+`AssertionError: S1(c1): the PreCompact save exits 1: … in _parse … json.loads(…)`
+(`i1b2-fold3-mut-DN.log`). {#fold-c1-body}
+
 ## For the lead {#for-the-lead}
 
 - **No RED test is wrong.** All 31 RED tests pass unchanged; RED's 281 others still pass.
