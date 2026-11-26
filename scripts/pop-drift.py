@@ -8,17 +8,17 @@ PreCompact hook runs only `rmx save-state --precompact`, which never reads it.
 
 For every row of `scripts/lane-groups.conf` that names an agent (the 3rd column), the clone's
 task-branch head must be named in `workflow/plan-of-plans.md` by a 7-12 char sha prefix. A head
-that is a mutant (a `mut*` branch, or a commit whose subject starts `MUTANT`) falls back to the
-newest local branch head that is neither. Each head the POP does not name is one line:
+that is scaffolding (a `mut*` or `*probe*` branch, or a commit whose subject starts `MUTANT` or
+says "(not for merge)") falls back to the newest local branch head that is neither. Each head the POP does not name is one line:
 
     POP behind <agent>: <clone> <branch> <sha> <age> "<subject>"
 
 A clone that cannot be read is a line too, never a skip (CLAUDE.md #no-silent-failures).
 Exit 0 when the check ran (lines or none), 1 when the conf or the POP cannot be read.
 
-`--min-age MIN` names only heads older than MIN minutes. The watch passes 20: an agent commits
-many times between reports, and the lead records the report, not each commit, so a fresh head
-is not drift yet; one left unrecorded for 20 minutes is a missed report. The compaction check
+`--min-age MIN` names only heads older than MIN minutes. The watch passes 45, the agents'
+check-in interval (operating-rules #time): an agent commits many times between reports, and the
+lead records the report, not each commit, so a head is drift only once a report was due. The compaction check
 passes nothing, so the handoff names every unrecorded head, however new.
 
 Callers: `scripts/utilization.py watch` (each sample, an alert on any line) and
@@ -60,7 +60,10 @@ def agent_rows(conf_text: str) -> "list[tuple[str, str]]":
 
 
 def _is_mutant(branch: str, subject: str) -> bool:
-    return branch.startswith("mut") or subject.startswith("MUTANT")
+    """A mutant or a reviewer's probe branch is scaffolding, not a state the POP records: the
+    review report names its probe sha when the lead persists it."""
+    return (branch.startswith("mut") or "probe" in branch or subject.startswith("MUTANT")
+            or "(not for merge)" in subject)
 
 
 def task_head(clone: str) -> "tuple[str, str, int, str]":
@@ -110,7 +113,7 @@ def main() -> int:
     import argparse
     ap = argparse.ArgumentParser()
     ap.add_argument("--min-age", type=float, default=0.0, metavar="MIN",
-                    help="name only heads older than MIN minutes (the watch passes 20)")
+                    help="name only heads older than MIN minutes (the watch passes 45)")
     a = ap.parse_args()
     try:
         conf_text = CONF.read_text(encoding="utf-8")

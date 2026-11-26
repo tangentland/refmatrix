@@ -47,7 +47,7 @@ HOG_SAMPLES = 2             # ... in this many consecutive samples
 WAIT_MAX_S = 20 * 60        # a lane run waiting for a slot longer than this
 PER_REPO_MAX = 3            # lane runs in flight per repo (lane-local.sh's cap)
 AGENT_QUIET_S = 30 * 60     # a registered clone with no lane run and nothing new for this long
-POP_DRIFT_MIN_AGE_MIN = 20  # an agent clone head the POP has not named for this long (L287)
+POP_DRIFT_MIN_AGE_MIN = 45  # an agent head the POP has not named past one check-in interval (L287)
 
 
 def sh(*cmd: str, timeout: float = 20) -> str:
