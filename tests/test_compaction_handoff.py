@@ -796,7 +796,8 @@ def test_unreadable_transcript_says_so_in_one_line_and_guesses_no_goal(fx, how):
     """AC-6: a transcript that cannot be parsed (not JSON) or read (missing) is SAID in one line
     of the save-state's `{#active-goal}` block naming the transcript, never a guessed or empty
     goal; the save and the R2 instruction still happen, and the pointer has no goal line.
-    HEAD: no save-state from the envelope."""
+    bug-318 part 3: the `## Agents in flight` section of the save-state and of the handoff file
+    says so in one line too, never "none". HEAD: no agents section."""
     tr = fx.base / "broken.jsonl"
     if how == "garbage":
         tr.write_bytes(b"\x00\xff not json {\n" + _goal_cmd(GOAL_Y).encode() + b"\n")
@@ -808,6 +809,13 @@ def test_unreadable_transcript_says_so_in_one_line_and_guesses_no_goal(fx, how):
                                                          r"not (be )?(read|pars)|missing", ln)]
     assert len(said) == 1, f"R6: want one line saying the transcript was unreadable: {block!r}"
     assert GOAL_Y not in block and not goal_lines(block), block
+    # bug-318 part 3: the agents section says the same, loudly, in one line, file included.
+    saved = savestates_of(fx, SESSION)[0].read_text(encoding="utf-8")
+    for text in (saved, start_with(fx, "compact", SESSION, tr)[0].read_text(encoding="utf-8")):
+        sec = agents_section(text)
+        loud = [ln for ln in sec.splitlines() if "transcript" in ln.lower()
+                and re.search(r"(?i)could not|cannot|not (be )?(read|pars)", ln)]
+        assert len(loud) == 1, f"want one line saying the agents are unknown: {sec!r}"
     _p, out = start_with(fx, "compact", SESSION, tr)
     assert not goal_lines(out), f"R6: a goal line from an unreadable transcript: {out!r}"
 
@@ -1408,3 +1416,152 @@ def test_a_digest_over_the_cap_loses_milestones_before_topics_and_arc(fx):
     assert "omitted to fit 40000 B" in body
     assert "## Milestones" not in body, "the milestones are cut first"
     assert "## Top" in body and "## Topics worked on" in body and "## Arc" in body, body[-900:]
+
+
+# ---- bug-318 part 3: background agents in flight ----------------------------------------------
+#
+# Record shapes probed 2026-11-26 from real transcripts of this project (field names and value
+# kinds only; every fixture value below is synthetic):
+# - a launch is an `assistant` record whose content holds `{"type": "tool_use", "name": "Agent",
+#   "id": <tool_use_id>, "input": {"description", "prompt", "subagent_type", "name"?,
+#   "run_in_background": "true"}}` (the flag is the STRING "true");
+# - its `user` tool_result record carries `toolUseResult.status`: `async_launched` (a plain
+#   background agent, `agentId`) or `teammate_spawned` (a named teammate, `agentId`/`agent_id`,
+#   `name`, `teammate_id` = `<name>@<team>`); a foreground agent's result is its final answer;
+# - a plain agent completes with a `<task-notification>` holding `<tool-use-id>` and `<status>`,
+#   either as a `user` record whose content is that string or as an `attachment` record of type
+#   `queued_command` (`commandMode: task-notification`) whose `prompt` is that string;
+# - a teammate never gets a task-notification: it sends `<teammate-message teammate_id="<name>"
+#   summary=...>` messages and, at the end of each turn, a teammate-message whose body is
+#   `{"type": "idle_notification", "from", "timestamp", "idleReason", "result"}`. Nothing in the
+#   transcript tells a final report from a partial one, so a teammate stays listed with its
+#   last state (the conservative reading).
+
+T_RUN = "2026-11-25T08:10:00.000Z"
+T_IDLE = "2026-11-25T08:20:00.000Z"
+DONE_A, DONE_Q, RUN_D, IDLE_D = ("sweep the done docs", "queue the done probe",
+                                 "probe the running lane", "review the idle teammate")
+
+
+def _launch(tu: str, ts: str, desc: str, *, name: "str | None" = None) -> dict:
+    inp = {"description": desc, "prompt": "synthetic brief", "subagent_type": "general-purpose",
+           "run_in_background": "true", **({"name": name} if name else {})}
+    return _rec("assistant", ts, [{"type": "tool_use", "id": tu, "name": "Agent", "input": inp}])
+
+
+def _launched(tu: str, ts: str, agent_id: str, *, name: "str | None" = None) -> dict:
+    tur = ({"status": "teammate_spawned", "agentId": agent_id, "agent_id": agent_id,
+            "name": name, "teammate_id": f"{name}@cah-team"} if name else
+           {"status": "async_launched", "agentId": agent_id, "isAsync": True})
+    return _rec("user", ts, [{"type": "tool_result", "tool_use_id": tu, "content": [
+        {"type": "text", "text": f"launched agent_id: {agent_id}"}]}], toolUseResult=tur)
+
+
+def _notification(tu: str, task_id: str) -> str:
+    return (f"<task-notification>\n<task-id>{task_id}</task-id>\n<tool-use-id>{tu}</tool-use-id>"
+            f"\n<output-file>/x/{task_id}.output</output-file>\n<status>completed</status>\n"
+            f"<summary>Agent finished</summary>\n</task-notification>")
+
+
+def _idle(name: str, ts: str) -> str:
+    body = json.dumps({"type": "idle_notification", "from": name, "timestamp": ts,
+                       "idleReason": "available", "result": "turn ended"})
+    return (f"Another Claude session sent a message:\n<teammate-message teammate_id=\"{name}\" "
+            f"color=\"blue\">\n{body}\n</teammate-message>\n")
+
+
+def agents_transcript() -> "list[dict]":
+    """A goal, then four launches: one done by a user-record notification, one done by a queued
+    notification attachment, one running (a tool result QUOTING its notification is not one),
+    and a teammate that went idle without sending a message."""
+    return [
+        _rec("user", T_X, _goal_cmd(GOAL_Y)),
+        _launch("toolu_done", "2026-11-25T08:00:00.000Z", DONE_A),
+        _launched("toolu_done", "2026-11-25T08:00:01.000Z", "adone0001"),
+        _launch("toolu_doneq", "2026-11-25T08:05:00.000Z", DONE_Q),
+        _launched("toolu_doneq", "2026-11-25T08:05:01.000Z", "adone0002"),
+        _launch("toolu_run", T_RUN, RUN_D),
+        _launched("toolu_run", "2026-11-25T08:10:01.000Z", "arun00001"),
+        _launch("toolu_idle", "2026-11-25T08:15:00.000Z", IDLE_D, name="idle-mate"),
+        _launched("toolu_idle", "2026-11-25T08:15:01.000Z", "aidle-mate-01", name="idle-mate"),
+        _rec("user", "2026-11-25T08:30:00.000Z", _notification("toolu_done", "adone0001")),
+        {"type": "attachment", "timestamp": "2026-11-25T08:31:00.000Z", "isSidechain": False,
+         "attachment": {"type": "queued_command", "commandMode": "task-notification",
+                        "prompt": _notification("toolu_doneq", "adone0002"),
+                        "origin": {"kind": "task-notification", "producer": "session-task"}}},
+        _rec("user", "2026-11-25T08:32:00.000Z", [{
+            "type": "tool_result", "tool_use_id": "t9",
+            "content": "quoted: " + _notification("toolu_run", "arun00001")}]),
+        _rec("user", T_IDLE, _idle("idle-mate", T_IDLE)),
+    ]
+
+
+def agents_section(text: str) -> str:
+    """From the `## Agents in flight` heading to the next heading (or `rel:` line). Fails (the
+    RED line) when there is no such section."""
+    i = text.find("## Agents in flight")
+    assert i >= 0, f"bug-318 p3: no `## Agents in flight` section in {text[:200]!r}..."
+    nxt = re.search(r"^(#{1,6} |rel: )", text[i + 3:], re.M)
+    return text[i:i + 3 + nxt.start()] if nxt else text[i:]
+
+
+@pytest.mark.parametrize("entry", ["save-state", "precompact"])
+def test_agents_in_flight_ride_the_save_state_and_the_handoff_file(fx, entry):
+    """bug-318 part 3 (mutations: completion ignored; a teammate's idle taken as done): the
+    save-state (`rmx save-state --transcript`, or the PreCompact hook) and the compact handoff
+    file carry `## Agents in flight` with the running agent (description, agent id, launch
+    time) and the idle teammate marked idle, and neither done agent. In the file the section
+    comes after the active goal and before git. HEAD: no section."""
+    tr = goal_transcript(fx, agents_transcript(), name="agents.jsonl")
+    if entry == "save-state":
+        r = h.run_rmx(["save-state", "-s", SESSION, "--transcript", str(tr), "--no-promote",
+                       "--no-sync", "--no-lint"], root=fx.root, RMX_HOME=str(fx.home))
+        assert r.returncode == 0, (r.stdout + r.stderr)[-800:]
+    else:
+        precompact_with(fx, SESSION, tr)
+    saves = savestates_of(fx, SESSION)
+    assert saves, f"no savestate_{SESSION}.md from {entry}"
+    p, _out = start_with(fx, "compact", SESSION, tr)
+    body = p.read_text(encoding="utf-8")
+    for where, text in (("save-state", saves[0].read_text(encoding="utf-8")),
+                        ("handoff file", body)):
+        sec = agents_section(text)
+        run = [ln for ln in sec.splitlines() if RUN_D in ln]
+        assert len(run) == 1 and "arun00001" in run[0] and "2026-11-25T08:10:00Z" in run[0], (
+            f"{where}: the running agent is not listed with its id and launch time: {sec!r}")
+        idle = [ln for ln in sec.splitlines() if "idle-mate" in ln]
+        assert len(idle) == 1 and "aidle-mate-01" in idle[0] and "idle" in idle[0].replace(
+            "idle-mate", ""), f"{where}: the idle teammate is not listed as idle: {sec!r}"
+        assert DONE_A not in sec and DONE_Q not in sec and "adone000" not in sec, (
+            f"{where}: a completed agent is listed as in flight: {sec!r}")
+    g, a, git = body.find(GOAL_Y), body.find("## Agents in flight"), body.find("\ngit branch ")
+    assert -1 < g < a < git, f"the section is not after the goal and before git: {(g, a, git)}"
+
+
+def test_agents_in_flight_are_capped_newest_first_within_the_handoff_bound(fx):
+    """bug-318 part 3 (mutation: the section left out of the 40,000 B fit): 40 running agents,
+    200 milestones and recent memories long enough to push the report over the bound. The file
+    stays <= 40,000 B, the section is kept near the top (before git, under the head) and lists
+    the newest 12 with the cut stated. HEAD: no section."""
+    recs = [_rec("user", T_X, _goal_cmd(GOAL_Y))]
+    for i in range(40):
+        ts = f"2026-11-25T09:{i:02d}:00.000Z"
+        recs += [_launch(f"toolu_{i:02d}", ts, f"lane agent {i:02d} " + "quasar " * 30),
+                 _launched(f"toolu_{i:02d}", ts, f"alane{i:04d}")]
+    tr = goal_transcript(fx, recs, name="many.jsonl")
+    _seed_milestones(fx, SESSION)
+    for i in range(LONG_N):
+        f = fx.memdir / f"cah_long_{i}.md"
+        f.write_text(re.sub(r'(?m)^title: ".*"$', 'title: "' + "quasar ledger flux " * 400 + '"',
+                            f.read_text(encoding="utf-8")), encoding="utf-8")
+    precompact_with(fx, SESSION, tr)
+    p, _out = start_with(fx, "compact", SESSION, tr)
+    body = p.read_text(encoding="utf-8")
+    n = len(body.encode("utf-8"))
+    assert n <= HANDOFF_MAX, f"bug-318: the handoff file is {n} B > {HANDOFF_MAX}"
+    assert body.startswith(PRE_LINE), body[:200]
+    sec = agents_section(body)
+    assert -1 < body.find("## Agents in flight") < body.find("\ngit branch "), body[:3000]
+    listed = re.findall(r"alane(\d{4})", sec)
+    assert listed == [f"{i:04d}" for i in range(28, 40)], f"want the newest 12: {listed}"
+    assert re.search(r"28 older", sec), f"the cut is not stated: {sec[-400:]!r}"
