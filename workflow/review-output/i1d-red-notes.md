@@ -70,7 +70,7 @@ envelopes or planted cases: correct at base by design; the mutation table shows 
 
 Run on a scratch stand-in GREEN (minimal skills, gates, agent lines, pointers and the C12 line,
 written by RED on `scratch-i1d-*` only, to prove the tests can pass and can fail). Its baseline
-fails only `test_first_skills_gate[agent-ch-bsd|agent-namespaced-ch-bsd]` ([[#trap-pack-order]]),
+fails only `test_first_skills_gate[agent-ch-bsd|agent-namespaced-ch-bsd]` (I1.b3 B2, fixed upstream: [[#trap-pack-order]]),
 the I1.c-dependent `test_version_edit_reaches_one_context` cases and AC-2. Each mutant is one
 commit on its own branch, run on the lane; restored by `git checkout` of the scratch branch.
 {#mutations-lead}
@@ -96,11 +96,14 @@ commit on its own branch, run on the lane; restored by `git checkout` of the scr
 
 ## Traps for the lead {#traps}
 
-- **Pack order (b3 bug).** `instructions.fire` packs in compiled-table (id) order: `_decide_each`
-  decides one entry at a time and nothing re-sorts. D6 says by priority. The ch-bsd Agent call
-  comes out brief, bsd-pass, dispatch-red-green. The fix is in `src` (b3's code); I1.d GREEN
-  cannot pass `test_first_skills_gate[agent-ch-bsd|agent-namespaced-ch-bsd]` without it. Sent
-  to the lead during RED. {#trap-pack-order}
+- **Pack order: I1.b3 B2, fixed upstream.** On `7b6c8bef`, `instructions.fire` packs in
+  compiled-table (id) order: `_decide_each` decides one entry at a time and nothing re-sorts
+  (D6 says by priority), so the ch-bsd Agent call comes out brief, bsd-pass,
+  dispatch-red-green. This is i1b3-r1-B2 ([[bsd-i1b3-r1-7b6c8bef]]); green-i1b3 folded it at
+  `7512cb94` (sort by precedence, -priority, id before pack). E line of
+  `test_first_skills_gate[agent-ch-bsd|agent-namespaced-ch-bsd]` against a stand-in GREEN on
+  `7b6c8bef`: "I1.b3 B2, fixed upstream". The cases stay as written; they pass once I1.d is
+  rebased onto I1.b3's fixed merge (lead, 2026-11-26). {#trap-pack-order}
 - **I1.c dependency.** `test_version_edit_reaches_one_context[subagent-store|main-nostore]`
   expect I1.c's unit id `version-edit`; they stay red on an I1.d branch without I1.c. The lead
   orders the merges or rebases GREEN. {#trap-i1c}
