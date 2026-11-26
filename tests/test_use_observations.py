@@ -119,11 +119,15 @@ def _mtype(name: str) -> "str | None":
     return None
 
 
-def eligible(name: str, kind: str) -> bool:
+def eligible(name: str, kind: str, path: "str | None" = None) -> bool:
     """D4: doc, code, subject and memory may be withheld; never a feedback or guardrail memory,
-    a term concept, a session card."""
+    a term concept, a session card. L291 (1): a concept WITH a path (a file's section anchor)
+    goes with its file, so it is withheld when its file is; only a path-less (term) concept is
+    never withheld."""
     if kind in ("doc", "code", "subject"):
         return True
+    if kind == "concept":
+        return bool(path)
     if kind == "memory":
         t = _mtype(name)
         assert t is not None, f"fixture: memory {name!r} is not one of this file's memories"
@@ -298,6 +302,13 @@ class Call:
     def keys(self, st: str) -> "set[tuple]":
         return {(e["name"], e["kind"]) for e in self.stage(st)}
 
+    def path_of(self, key: tuple) -> "str | None":
+        """The item's `path` on any of the call's rows (None when it has none)."""
+        for e in self.rows:
+            if (e.get("name"), e.get("kind")) == tuple(key) and e.get("path"):
+                return e["path"]
+        return None
+
     def named(self) -> "set[str]":
         """The items the payload NAMES (what a reader of the stdout sees)."""
         if self.channel == "prompt_recall":
@@ -418,7 +429,7 @@ def test_holdout_eligibility(uo, channel):
     dlv = one.keys("delivered")
     for key in sorted(bk):
         name, kind = key
-        if eligible(name, kind):
+        if eligible(name, kind, base.path_of(key) or one.path_of(key)):
             assert key not in dlv, f"AC-2: eligible {key} still has a delivered span at rate 1"
             assert name not in one.named(), f"AC-2: eligible {key} still named in the payload"
             rows = held.get(key, [])
@@ -471,7 +482,7 @@ def test_holdout_is_sticky_and_proportional(uo):
         b1 = Call(root, "prompt_recall", RECALL_PROMPT, b)
     h1, h2, hb = a1.keys("held_out"), a2.keys("held_out"), b1.keys("held_out")
     assert h1, "AC-3: nothing was withheld at rate 0.5 over the call's eligible items"
-    elig1 = {k for k in a1.keys("retrieved") if eligible(*k)}
+    elig1 = {k for k in a1.keys("retrieved") if eligible(*k, a1.path_of(k))}
     assert h1 < elig1, f"AC-3: rate 0.5 withheld every eligible item: {sorted(h1)}"
     assert h1 == h2, f"AC-3: one session withheld different sets: {sorted(h1 ^ h2)}"
     assert not (a1.keys("delivered") & h2), "AC-3: the second call withheld what the first gave"
@@ -651,11 +662,13 @@ def test_pull_calls_keep_everything(uo, route):
     M8. A guard (passes at base src, where nothing is ever withheld); kills M8 and X6 (the arm
     on session_start)."""
     root = uo["root"]
-    d0, _r0 = _pull(root, route, _sid("pull0"))
+    d0, r0 = _pull(root, route, _sid("pull0"))
     with rate(root, "1"):
         d1, r1 = _pull(root, route, _sid("pull1"))
     assert d0, f"fixture: the {route} call delivered nothing"
-    assert any(eligible(n, k) for n, k in d0), f"fixture: nothing eligible in {sorted(d0)}"
+    paths0 = {(e["name"], e["kind"]): e.get("path") for e in r0 if e.get("path")}
+    assert any(eligible(n, k, paths0.get((n, k))) for n, k in d0), (
+        f"fixture: nothing eligible in {sorted(d0)}")
     assert d1 == d0, f"AC-6: the {route} call was thinned at rate 1: {sorted(d0 - d1)}"
     assert not [e for e in r1 if e["stage"] == "held_out"], "AC-6: a pull call has held_out rows"
     assert {(e["arm"], e["policy"]) for e in r1} == {("fixed", "fixed-v0")}, \
@@ -847,7 +860,7 @@ def test_holdout_beside_a_held_writer(held, channel):
         assert not one.stdout.strip(), "AC-12: an empty base call printed at rate 1"
         assert one.rows == [], f"AC-12: rows written for a call that printed nothing: {one.rows}"
         return
-    elig = {k for k in base.keys("delivered") if eligible(*k)}
+    elig = {k for k in base.keys("delivered") if eligible(*k, base.path_of(k))}
     assert elig, f"fixture: the base call delivered nothing eligible: {base.keys('delivered')}"
     assert one.keys("held_out") == elig, (
         f"AC-12: beside the held writer the rate-1 call withheld {sorted(one.keys('held_out'))}, "
@@ -1264,9 +1277,12 @@ def test_report_edges(sess, case):
         assert {_class(r) for r in rows} == {"unclassified: no ring"}, \
             {_class(r) for r in rows}
     else:
+        # L291 (1): only a concept with NO path is a term concept; a section-anchor concept
+        # is classed by its file's path (test_held_out_file_leaves_no_sibling_in_the_payload).
         concepts = [r for c in ("d1_first", "d2", "d3") for r in _rows_of(rep, sess[c])
-                    if r.get("kind") == "concept"]
-        assert concepts, "fixture: no term concept was delivered in S"
+                    if r.get("kind") == "concept"
+                    and not sess[c].path_of((r.get("name"), "concept"))]
+        assert concepts, "fixture: no term (path-less) concept was delivered in S"
         assert {_class(r) for r in concepts} == {"unclassified: no evidence route"}, \
             {_class(r) for r in concepts}
 
