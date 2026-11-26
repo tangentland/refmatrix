@@ -976,6 +976,11 @@ _FIRST_DENY_CASES = {
            old='target-version = "py310"', new='target-version = "py311"'),
         _e("pass", "{clone}/src/refmatrix/cli.py", form="sub", cwd="clone",
            old="x = 1", new=_V_NEW),
+        # L279 (T19 amended): MultiEdit is judged on each `edits[*].new_string`
+        _e("fire", "{proj}/pyproject.toml", form="sub", tool="MultiEdit", old=_V_OLD,
+           new=_V_NEW),
+        _e("pass", "{proj}/pyproject.toml", form="sub", tool="MultiEdit",
+           old='requires-python = ">=3.10"', new='requires-python = ">=3.11"'),
     ],
     "test-output-to-file": [
         _b("fire", ".venv-eval/bin/python -m pytest tests/test_hooks.py -q"),
