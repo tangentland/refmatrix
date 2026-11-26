@@ -6682,11 +6682,6 @@ def _op_graph_recall(d: Daemon, args: dict) -> dict:
         private=True, missing="raise")
 
 
-# Task U1 L280 (2): the longest the recall op waits for its cue lookup after the embedding; past
-# it the reply carries `cue_error` and the caller counts it (the recall itself is unaffected).
-CUE_LOOKUP_TIMEOUT_S = 5.0
-
-
 def _op_memory_recall(d: Daemon, args: dict) -> dict:
     """Hybrid memory recall: dense ANN ⊕ symbolic content_rank, RRF-fused —
     the lexical side the pure-dense `ann_search` op lacks. `fuse=False` falls
@@ -6741,7 +6736,12 @@ def _op_memory_recall(d: Daemon, args: dict) -> dict:
 
     # The model call happens HERE, outside the lock (ch-bsd r9 #s-1).
     q_emb = _PrecomputedQuery(emb, query, emb.embed_texts([query]))
-    cue_reply: dict = cue_job.reply(timeout=CUE_LOOKUP_TIMEOUT_S) if cue_job else {}
+    # L291 (8) S3: the wait is min(the cap or its knob, the caller's remaining budget).
+    if cue_job:
+        from refmatrix.use_observations import cue_lookup_timeout
+        cue_reply: dict = cue_job.reply(timeout=cue_lookup_timeout(args.get("cue_timeout_s")))
+    else:
+        cue_reply = {}
     # bug-300 R3 (2026-11-23): a fused recall whose symbolic leg returned
     # nothing says so on BOTH returns below; the verb, CLI and MCP pass
     # `warnings` through.

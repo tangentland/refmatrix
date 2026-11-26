@@ -1080,7 +1080,13 @@ def replica_memory_recall(root, *, partition: str, query: str, k: int,
             cue_job = CueLookup(_cue_lookup)
         # The query vector BEFORE the replica lock (the model call never runs under a lock).
         qvec_emb = PrecomputedQuery(emb, query, emb.embed_texts([query])) if query else emb
-        cue_reply: dict = cue_job.reply() if cue_job else {}
+        if cue_job:
+            # L291 (8) S3: min(the cap or its knob, the call's remaining budget).
+            from refmatrix.use_observations import cue_lookup_timeout
+            cue_reply: dict = cue_job.reply(cue_lookup_timeout(
+                left(5.0) if left is not None else None))
+        else:
+            cue_reply = {}
         out_hits: "list[dict] | None" = None
         with lock, s.with_partition(partition):
             # bug-300 R3: the empty-symbolic-leg warning joins `ws` only when this leg

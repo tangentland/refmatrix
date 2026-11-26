@@ -2533,6 +2533,15 @@ def focus_hook(event):
     if event == "session-start":
         owner = _hook_write_pointer(stm_mod, root, session,
                                     hook=f"session-start:{d.get('source') or 'unknown'}")
+        if d.get("source") in ("compact", "clear") and not d.get("agent_id"):
+            # Task U1 L291 (7) S2: the context boundary goes in the ring, one event per
+            # compaction, so `rmx telemetry --use` bounds EVERY context of the session (the
+            # marker file keeps only the newest). A subagent's compaction bounds its own
+            # context, not the lead's ring. `t` is the sub-second epoch (`ts` is cut to the
+            # second).
+            stm_mod.Stm(root, session).record(
+                "mark", f"compaction: {d['source']}", refs=[],
+                extra={"compaction": str(d["source"]), "t": time.time()})
         out, err = stm_mod.session_start_surfacing(root, owner)
         for line in out:
             click.echo(line)
@@ -10265,16 +10274,23 @@ def _scan_holdout(s, plan, result: str, trace: dict, gate: "list[str]") -> "tupl
     delivered = trace.get("delivered") or []
     # The concepts the scan already resolved its candidates to (`match_concepts`), so the cue
     # costs no second concept lookup; only the items' paths are read.
-    term_ids, name_ids = _uo.cue_from_resolved(gate, trace.get("concepts") or {})
+    resolved = trace.get("concepts") or {}
+    term_ids, name_ids = _uo.cue_from_resolved(gate, resolved)
     _t, _n, paths = _uo.cue_and_paths(
         s, [], [], [i for it in delivered if (i := it.get("entity_id")) is not None])
-    _uo.annotate(delivered, term_ids=term_ids, name_ids=name_ids, paths=paths,
-                 project=Path(s.root).parent)
+    _uo.set_paths(delivered, paths, Path(s.root).parent)
+    _uo.annotate(delivered, term_ids=term_ids, name_ids=name_ids,
+                 names=_uo.name_map((n, c) for n, (c, _tok) in resolved.items()))
     chosen = plan.select(delivered)
     if not chosen:
         return result, []
-    payload, kept, done = _uo.withhold(result.encode("utf-8"), delivered, chosen)
+    base = result.encode("utf-8")
+    payload, kept, done = _uo.withhold(base, delivered, chosen)
     held = _uo.held_rows(delivered, done, trace.get("retrieved") or [])
+    if done:
+        # L291 (9) M1: the footers are rewritten after the cut (`refooter` moves the kept
+        # items' offsets with any footer whose length changed).
+        payload, kept = _uo.refooter(base, payload, delivered, done, kept)
     trace["delivered"] = kept
     return payload.decode("utf-8"), held
 
@@ -13646,8 +13662,17 @@ def _echo_pack(rec: "_RecallCall", res: dict) -> None:
     if plan is not None and text:
         # Task U1 D3: the chosen hits' hook lines leave the pack; nothing takes their place.
         from refmatrix import telemetry as _tel, use_observations as _uo
-        items = [{**_tel.recall_item(r, rank=i), **sp}
+        items = [{**_tel.recall_item(r, rank=i), **sp,
+                  "metadata": r.get("metadata"),
+                  "source_path": r.get("source_path") or r.get("path")}
                  for i, (r, sp) in enumerate(zip(rec.delivered, spans), 1)]
+        # The arm is chosen by file (L291 (1)), so each hit's path is known before selection.
+        _uo.set_paths(items, {}, _root().parent)
+        if len(spans) != len(rec.delivered):
+            # L291 (9) M2: a pack whose spans and named rows disagree holds nothing out; said
+            # and counted, never silent.
+            plan._stop(f"the pack named {len(rec.delivered)} hit(s) but gave {len(spans)} "
+                       f"span(s)")
         chosen = plan.select(items) if len(items) == len(rec.delivered) else []
         if chosen:
             payload, kept, done = _uo.withhold(text.encode("utf-8"), items, chosen)
@@ -13992,8 +14017,12 @@ class _RecallCall:
         items = delivered + held
         # L280 (2): the ids came back with the recall itself (`cue_req`); a failure was counted
         # on the row (`close_row`). A memory's path is its own source file (`metadata`).
-        term_ids = list((self.cue_req or {}).get("ids") or [])
-        _uo.annotate(items, term_ids=term_ids, name_ids={}, paths={}, project=root.parent)
+        req = self.cue_req or {}
+        term_ids = list(req.get("ids") or [])
+        by_term = req.get("by_term") or {}
+        _uo.set_paths(items, {}, root.parent)
+        _uo.annotate(items, term_ids=term_ids, name_ids={},
+                     names=_uo.name_map((t, (ids or [None])[0]) for t, ids in by_term.items()))
         mode, mode_n = _uo.mode_counts(root, self.session, (phase or {}).get("stm_events_n"))
         return self.uo_plan.obs(cue_n=len(gate), mode=mode, mode_n=mode_n)
 

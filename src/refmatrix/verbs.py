@@ -1419,6 +1419,7 @@ def _dense_legs(root: Path, *, query: str, k: int, kinds: "list[str] | None", fu
             cue["error"] = src["cue_error"]
         elif "cue_ids" in src:
             cue["ids"] = list(src["cue_ids"])
+            cue["by_term"] = dict(src.get("cue_by_term") or {})
         else:
             cue["error"] = "the recall leg returned no cue ids"
     if embedder_policy not in recall_mod.EMBEDDER_POLICIES:
@@ -1435,10 +1436,13 @@ def _dense_legs(root: Path, *, query: str, k: int, kinds: "list[str] | None", fu
             _cue(r)
             return r["hits"], r["fetch"]
     try:
-        res = _call(root, "memory_recall",
-                    payload_memory_recall(query, k=k, kinds=kinds, fuse=fuse, rerank=rerank,
-                                          partition=partition, cue_terms=terms),
-                    timeout=left(180.0), retries=retries)
+        payload = payload_memory_recall(query, k=k, kinds=kinds, fuse=fuse, rerank=rerank,
+                                        partition=partition, cue_terms=terms)
+        if terms:
+            # L291 (8) S3: the daemon's cue wait is capped by THIS call's remaining budget too.
+            from refmatrix.use_observations import CUE_LOOKUP_TIMEOUT_S
+            payload["cue_timeout_s"] = left(CUE_LOOKUP_TIMEOUT_S)
+        res = _call(root, "memory_recall", payload, timeout=left(180.0), retries=retries)
     except VerbAbsentError as e:
         # `from e`, never `from None` (2026-11-13): a refused connect AFTER a good ping is a
         # transport fact (ConnectionRefusedError under the classifier's VerbAbsentError), and

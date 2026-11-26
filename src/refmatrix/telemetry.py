@@ -1294,6 +1294,10 @@ RECALL_EVENT_FIELDS_V1 = (
     # (doc / code; a memory's source file when it has one), `mode` = the counts of tool types
     # over the session's last 20 ring events before the call, `mode_n` = the events read.
     "cue", "cue_n", "path", "mode", "mode_n",
+    # L291 (3) B3 (additive): the concept id of the item's own name when the prompt spelled it,
+    # recorded at write time, so the report can tell "the cue named the item" (D8's `informed`)
+    # from a use the cue did not name (`caused`); the cue holds concept ids, not entity ids.
+    "name_cid",
 )
 
 # R5 class 0: an event lacking any of these is `malformed`.
@@ -1623,7 +1627,8 @@ def _obs_fields(it: dict, obs: dict) -> dict:
     """Task U1 D2/D2b's fields of one delivered / held_out row of an observed call: the item's
     own `cue` and `path`, the call's `cue_n`, `mode` and `mode_n`."""
     return {"cue": list(it.get("cue") or []), "cue_n": obs.get("cue_n"),
-            "path": it.get("path"), "mode": obs.get("mode"), "mode_n": obs.get("mode_n")}
+            "path": it.get("path"), "mode": obs.get("mode"), "mode_n": obs.get("mode_n"),
+            "name_cid": it.get("name_cid")}
 
 
 def call_events(*, channel: str, invocation: str, session: "str | None",
@@ -1791,8 +1796,11 @@ def used_events(root: Path, *, session: "str | None", invocation: str, evidence:
             _log_used_lookup(root, evidence=evidence, body=body, session=None,
                              used_no_session=True)
         return []
+    # Task U1 L291 (4) B4: the session's held_out rows are looked up too, so a withheld item the
+    # agent fetches anyway gets its used event (pointing at the held_out row); without it the
+    # held-out arm could never be `caused`, and the loss is unrecoverable after the fact.
     delivered = delivered_in_session(session, root=root, global_root=global_root,
-                                     exclude_query_id=exclude_query_id)
+                                     exclude_query_id=exclude_query_id, include_held=True)
     if delivered.cap_hits:
         _log_used_lookup(root, evidence=evidence, body=body, session=session,
                          cap_hits=delivered.cap_hits)
@@ -1865,9 +1873,16 @@ def _lines_backwards(path: Path, cap: int) -> "tuple[list[bytes], int, bool]":
     return out, read, capped
 
 
+def _held_ref_key(ev: dict, qid) -> tuple:
+    """A held_out row's identity as a `used` event names it: (its query id, name, kind,
+    scope)."""
+    return (qid, ev.get("name"), ev.get("kind"), ev.get("scope") or "project")
+
+
 def delivered_in_session(session: "str | None", *, root: Path,
                          global_root: "Path | None" = None,
-                         exclude_query_id: "str | None" = None) -> DeliveredSet:
+                         exclude_query_id: "str | None" = None,
+                         include_held: bool = False) -> DeliveredSet:
     """R12's lookup: the `delivered` events of `session`, newest per
     `(name, kind, scope)`, from `root`'s and the global root's
     `recall-events.jsonl`, read BACKWARDS from the end and capped at 4 MB per
@@ -1875,7 +1890,9 @@ def delivered_in_session(session: "str | None", *, root: Path,
     direction for a never-decaying counter — and the cut is counted
     (`cap_hits`). Events with a null session are in no set; `precompact`
     deliveries are excluded until 19.5 R1 decides whether PreCompact stdout
-    reaches the agent (d5d). Runs only on the explicit `used` calls."""
+    reaches the agent (d5d). Runs only on the explicit `used` calls.
+    `include_held` (task U1 L291 (4) B4) adds the session's `held_out` rows, newest per key
+    across both stages, for `used_events`; the default set stays deliveries only."""
     found = DeliveredSet()
     if not session:
         return found
@@ -1902,7 +1919,8 @@ def delivered_in_session(session: "str | None", *, root: Path,
                 ev = json.loads(ln)
             except ValueError:
                 continue                     # counted by the report, not here
-            if not isinstance(ev, dict) or ev.get("stage") != "delivered":
+            stages = ("delivered", "held_out") if include_held else ("delivered",)
+            if not isinstance(ev, dict) or ev.get("stage") not in stages:
                 continue
             if ev.get("session") != session or ev.get("channel") == "precompact":
                 continue
@@ -2207,6 +2225,12 @@ def agent_usage_report(root: Path, *, since: "str | None" = None,
     ecount = Counter()
     folded = Counter()
     held_out = 0
+    held_used = 0
+    # Task U1 L291 (4) B4: a `used` event pointing (`ref_query_id`) at a `held_out` row is the
+    # agent fetching a withheld item; like the held_out row it reached no payload's count, so it
+    # is kept out of the fold and said on its own line.
+    held_refs = {_held_ref_key(ev, ev.get("query_id")) for ev in erows
+                 if isinstance(ev, dict) and ev.get("stage") == "held_out"}
     for ev in erows:
         cls = row_provenance(ev, reader_root=root, source="events")
         ecount[cls] += 1
@@ -2216,6 +2240,10 @@ def agent_usage_report(root: Path, *, since: "str | None" = None,
                 # their own line, never folded into the counts this report printed before U1.
                 held_out += 1
                 continue
+            if (ev.get("stage") == "used"
+                    and _held_ref_key(ev, ev.get("ref_query_id")) in held_refs):
+                held_used += 1
+                continue
             folded[(ev.get("channel"), ev.get("stage"))] += 1
     out.append(f"recall-events.jsonl: folded={sum(folded.values())} "
                f"malformed={ecount['malformed']} unparseable={e_bad} "
@@ -2224,6 +2252,9 @@ def agent_usage_report(root: Path, *, since: "str | None" = None,
         out.append(f"  events {ch} {st}: {n}")
     if held_out:
         out.append(f"  events held_out (task U1 hold-out arm, not folded): {held_out}")
+    if held_used:
+        out.append(f"  events used of held_out rows (task U1 hold-out arm, not folded): "
+                   f"{held_used}")
 
     if by_session:
         out.append("by session:")

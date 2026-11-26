@@ -125,14 +125,35 @@ def eligible(it: dict) -> bool:
     """D4: an item with a path or a body the agent could fetch -- a doc, code, subject, or a
     memory -- may be withheld; never a `feedback` / `guardrail` memory, a memory whose type is
     unknown (it could be a rule: the costly error is withholding one), a term concept or a
-    session card."""
+    session card.
+
+    L291 (bsd-u1 r1, 2026-11-26): a concept WITH a path (a doc's section anchor,
+    `plover_notes.md#_h1`) is its file's text, so it goes with its file (B1: the held-out doc was
+    still printed through it); a global-scope item is never withheld (S1: its rows go to the
+    global file, which no project report reads, so withholding it costs the user and measures
+    nothing)."""
+    if (it.get("scope") or "project") == "global":
+        return False
     kind = _event_kind(it)
     if kind in ("doc", "code", "subject"):
         return True
+    if kind == "concept":
+        return bool(it.get("path"))
     if kind == "memory":
         mtype = str(it.get("mtype") or "").split("/", 1)[0]
         return bool(mtype) and mtype not in NEVER_WITHHELD_MTYPES
     return False
+
+
+def arm_key(it: dict) -> tuple:
+    """L291 (1) B1: what the arm is chosen by. An item with a path is chosen by its FILE, so a
+    file's keys (its doc rows, its code rows, its section-anchor concepts) never split across
+    arms (at rate 0.1 two keys of one file split about 18% of the time); any other item by its
+    `(name, kind, scope)`."""
+    path = it.get("path")
+    if path:
+        return ("path", str(path).split("::", 1)[0].split("#", 1)[0])
+    return item_key(it)
 
 
 def item_key(it: dict) -> tuple:
@@ -182,23 +203,24 @@ class Plan:
         self.rate = 0.0
 
     def select(self, items: "list[dict]") -> "list[int]":
-        """Indices of `items` (the call's delivered items, in payload order) to withhold. Every
-        span of a chosen key is withheld (the payload names it nowhere). A global-scope item's
-        row is written to the global store's file, so that file must be appendable too."""
+        """Indices of `items` (the call's delivered items, in payload order) to withhold: the
+        eligible items whose arm (`arm_key`: the file when the item has a path) falls under the
+        rate. Every span of a held file is withheld, so the payload names it nowhere (L291 (1)).
+        Items must carry their `path` (`set_paths`) before this runs."""
         if self.rate <= 0.0:
             return []
-        out = [i for i, it in enumerate(items)
-               if eligible(it) and held_out(self.root, self.session, item_key(it), self.rate)]
-        if any((items[i].get("scope") or "project") == "global" for i in out):
-            from refmatrix.telemetry import EVENTS_NAME, _global_root_default
-            try:
-                reason = _not_appendable(Path(_global_root_default()) / EVENTS_NAME)
-            except Exception as e:  # noqa: BLE001 -- said, and nothing is held out
-                reason = f"the global store is unresolvable ({type(e).__name__}: {e})"
-            if reason:
-                self._stop(reason)
-                return []
-        return out
+        held_files = set()
+        out = []
+        for i, it in enumerate(items):
+            if eligible(it) and held_out(self.root, self.session, arm_key(it), self.rate):
+                out.append(i)
+                if it.get("path"):
+                    held_files.add(arm_key(it))
+        # A span carrying a held file's path is withheld with it even when its own kind would
+        # not be chosen alone (an attached or sibling span of the same file).
+        out += [i for i, it in enumerate(items) if i not in set(out) and it.get("path")
+                and (it.get("scope") or "project") != "global" and arm_key(it) in held_files]
+        return sorted(out)
 
     def obs(self, *, cue_n: "int | None", mode: "dict | None",
             mode_n: "int | None") -> dict:
@@ -304,6 +326,63 @@ def withhold(payload: bytes, items: "list[dict]", chosen: "list[int]"
     return bytes(out), kept, sorted(chosen_set)
 
 
+_FOOTER_RE = re.compile(rb"\[~(\d+) tokens, (\d+) neighbors, degree=(\d+)\]")
+
+
+def refooter(base: bytes, payload: bytes, items: "list[dict]", done: "list[int]",
+             kept: "list[dict]") -> "tuple[bytes, list[dict]]":
+    """L291 (9) M1: each context section's footer (`[~N tokens, M neighbors, degree=D]`,
+    `context.render_text`) recomputed after `withhold`, so a section that lost items does not
+    show its base counts (a footer that disagrees with what is printed tells the agent something
+    was withheld). Per section (the bytes up to its footer in `base`): M less the withheld
+    neighbour entries (`grep_floor` marks an entry; the anchor and its attached memory are not
+    neighbours), N less the withheld bytes / 4 (`context.estimate_tokens`'s rate), never below
+    1. A rewritten footer can change length, so the `kept` items after it move with it. When
+    `payload` does not carry the same footers in the same order, both are returned as they are
+    (nothing is guessed)."""
+    old = list(_FOOTER_RE.finditer(base))
+    new = list(_FOOTER_RE.finditer(payload))
+    if not old or len(old) != len(new) or not done:
+        return payload, kept
+    ends = [m.start() for m in old]
+    lost_n = [0] * len(old)
+    lost_b = [0] * len(old)
+    for i in done:
+        it = items[i]
+        if it.get("offset_bytes") is None:
+            continue
+        a, b = _cut_range(it)
+        k = next((k for k, e in enumerate(ends) if a < e), None)
+        if k is None:
+            continue
+        lost_b[k] += b - a
+        if "grep_floor" in it and not it.get("attached"):
+            lost_n[k] += 1
+    out = bytearray()
+    pos = 0
+    moves: "list[tuple[int, int]]" = []          # (footer end in `payload`, length change)
+    for k, m in enumerate(new):
+        tok, nb, deg = (int(x) for x in m.groups())
+        text = (f"[~{max(1, tok - lost_b[k] // 4)} tokens, {max(0, nb - lost_n[k])} "
+                f"neighbors, degree={deg}]").encode("utf-8")
+        out += payload[pos:m.start()] + text
+        pos = m.end()
+        moves.append((m.end(), len(text) - (m.end() - m.start())))
+    out += payload[pos:]
+
+    def shift(x):
+        if x is None:
+            return None
+        return int(x) + sum(d for end, d in moves if end <= int(x))
+    moved = []
+    for it in kept:
+        it = dict(it)
+        it["offset_bytes"] = shift(it.get("offset_bytes"))
+        it["body_offset_bytes"] = shift(it.get("body_offset_bytes"))
+        moved.append(it)
+    return bytes(out), moved
+
+
 def held_rows(items: "list[dict]", idx: "list[int]", retrieved: "list[dict]") -> "list[dict]":
     """ONE `held_out` item per withheld key (a key withheld at several spans is one row), with
     the call's own retrieved rank (AC-2) and no span."""
@@ -379,44 +458,76 @@ def cue_and_paths(s, terms: "list[str]", names: "list[str]", ids: "list[int]"
     return term_ids, {n: c for n, c in name_ids.items() if c is not None}, paths
 
 
-def cue_ids(store, terms: "list[str]") -> "list[int]":
+def cue_ids(store, terms: "list[str]") -> "tuple[list[int], dict[str, list[int]]]":
     """L280 (2): the concept ids of `terms`, in prompt order, de-duplicated, resolved by the
     store the recall leg already holds (`resolve_concept_ids_many`, one indexed SELECT on
-    `canonical_name`, every partition). The daemon's `memory_recall` op and the replica leg call
-    it, so prompt recall's cue costs no second snapshot open."""
+    `canonical_name`, every partition), and `{term: ids}` (L291 (3): the item whose name a term
+    spells gets that concept as its `name_cid`). The daemon's `memory_recall` op and the replica
+    leg call it, so prompt recall's cue costs no second snapshot open."""
     if not terms:
-        return []
+        return [], {}
     got = store.resolve_concept_ids_many(list(terms), all_partitions=True)
     out: "list[int]" = []
+    by_term: "dict[str, list[int]]" = {}
     for t in terms:
-        for cid in got.get(t) or []:
-            if int(cid) not in out:
-                out.append(int(cid))
-    return out
+        ids = [int(c) for c in (got.get(t) or [])]
+        by_term[t] = ids
+        for cid in ids:
+            if cid not in out:
+                out.append(cid)
+    return out, by_term
+
+
+# L291 (8) S3: the longest a recall leg waits for its cue lookup; each leg also caps it by the
+# call's remaining budget. `RMX_CUE_LOOKUP_TIMEOUT_S` is its test-sized knob, read where the
+# wait happens (the daemon's process for its leg, the CLI's for the replica leg).
+CUE_LOOKUP_TIMEOUT_S = 5.0
+
+
+def cue_lookup_timeout(left_s: "float | None" = None) -> float:
+    """`min(CUE_LOOKUP_TIMEOUT_S or its knob, the call's remaining budget)`."""
+    raw = os.environ.get("RMX_CUE_LOOKUP_TIMEOUT_S")
+    try:
+        t = float(raw) if raw not in (None, "") else CUE_LOOKUP_TIMEOUT_S
+    except ValueError:
+        print(f"rmx: RMX_CUE_LOOKUP_TIMEOUT_S={raw!r} is not a number; using "
+              f"{CUE_LOOKUP_TIMEOUT_S:g}", file=sys.stderr)
+        t = CUE_LOOKUP_TIMEOUT_S
+    if left_s is not None:
+        t = min(t, max(0.0, float(left_s)))
+    return max(0.0, t)
 
 
 class CueLookup:
     """`cue_ids` started on its own thread so it runs WHILE the recall embeds the query (the
     model call needs no store): L280 (2)'s ids then add about nothing to the recall's latency
     (AC-13 band; a warm canonical lookup measured 14 ms p50 / 20 ms p95 on the live copy under
-    load, 2026-11-26). `reply()` waits for it and returns `{"cue_ids": [...]}` or
-    `{"cue_error": "..."}`; a failure never reaches the recall."""
+    load, 2026-11-26). `reply(timeout)` returns `{"cue_ids", "cue_by_term"}` or
+    `{"cue_error"}`. The bound is on the LOOKUP's own time from its start (L291 (8) S3): a lookup
+    that took longer than `timeout` is discarded and said, even when it finished during the
+    embedding, so the bound means the same whatever the embedding cost. A failure never reaches
+    the recall."""
 
     def __init__(self, fn):
         import threading
         self._out: dict = {}
+        self._t0 = time.monotonic()
+        self._took: "float | None" = None
         self._t = threading.Thread(target=self._run, args=(fn,), name="u1-cue", daemon=True)
         self._t.start()
 
     def _run(self, fn) -> None:
         try:
-            self._out["cue_ids"] = fn()
+            self._out["cue_ids"], self._out["cue_by_term"] = fn()
         except Exception as e:  # noqa: BLE001 -- returned to the caller, which counts it
             self._out["cue_error"] = f"{type(e).__name__}: {e}"
+        finally:
+            self._took = time.monotonic() - self._t0
 
-    def reply(self, timeout: "float | None" = None) -> dict:
-        self._t.join(timeout)
-        if self._t.is_alive():
+    def reply(self, timeout: float) -> dict:
+        self._t.join(max(0.0, timeout - (time.monotonic() - self._t0)))
+        took = self._took
+        if self._t.is_alive() or took is None or took > timeout:
             return {"cue_error": f"the cue lookup did not finish within {timeout:g}s"}
         return dict(self._out)
 
@@ -435,6 +546,23 @@ def cue_from_resolved(terms: "list[str]", resolved: "dict[str, tuple[int, str]]"
             if cid not in ids:
                 ids.append(cid)
     return ids, {n: int(c) for n, (c, _t) in resolved.items()}
+
+
+def canon(name: "str | None") -> str:
+    """One spelling for matching an item's name against a prompt term or a concept name: the
+    store's own `canonicalize_name` (the form `canonical_name` indexes)."""
+    from refmatrix.identifier import canonicalize_name
+    return canonicalize_name(str(name or "")) or str(name or "").lower()
+
+
+def name_map(pairs) -> "dict[str, int]":
+    """`{canonical name: concept id}` from (name, id) pairs, first id kept: the prompt's own
+    concepts, by the name the prompt spelled them with (L291 (3) B3)."""
+    out: "dict[str, int]" = {}
+    for n, cid in pairs:
+        if cid is not None:
+            out.setdefault(canon(n), int(cid))
+    return out
 
 
 def _eid(it: dict) -> "int | None":
@@ -477,20 +605,13 @@ def _project_relative(p: str, project: "Path | None") -> str:
             return p
 
 
-def annotate(items: "list[dict]", *, term_ids: "list[int]", name_ids: "dict[str, int]",
-             paths: "dict[int, str | None]", project: "Path | None" = None) -> None:
-    """Set each item's `cue` and `path` in place. An item a symbol section rendered
-    (`cue_of` = the section's concept, scan) is cued by that concept when a prompt term spelled
-    it; a content-leg item, a prompt recall hit, or an expansion the prompt's terms seeded, by
-    the prompt's term concepts (at most `CUE_CAP`). `path`: the catalog row's file, else a
-    memory's `metadata.source_path`, else (a doc / code hit with no catalog path) the file its
-    name spells under `project`."""
-    allc = term_ids[:CUE_CAP]
-    known = set(term_ids)
+def set_paths(items: "list[dict]", paths: "dict[int, str | None]",
+              project: "Path | None") -> None:
+    """Each item's `path`, in place: the catalog row's file, else a memory's
+    `metadata.source_path`, else (a doc / code hit with no catalog path) the file its name
+    spells under `project`; project-relative when under it (D9). Runs BEFORE `Plan.select`,
+    which chooses the arm by file (L291 (1))."""
     for it in items:
-        src = it.get("cue_of")
-        cid = name_ids.get(src) if src else None
-        it["cue"] = [cid] if cid is not None and cid in known else list(allc)
         eid = _eid(it)
         p = paths.get(eid) if eid is not None else None
         if not p:
@@ -499,6 +620,26 @@ def annotate(items: "list[dict]", *, term_ids: "list[int]", name_ids: "dict[str,
         if not p and _event_kind(it) in ("doc", "code"):
             p = _file_of_name(it.get("name"), project)
         it["path"] = _project_relative(str(p), project) if p else None
+
+
+def annotate(items: "list[dict]", *, term_ids: "list[int]", name_ids: "dict[str, int]",
+             names: "dict[str, int] | None" = None) -> None:
+    """Set each item's `cue` and `name_cid` in place. An item a symbol section rendered
+    (`cue_of` = the section's concept, scan) is cued by that concept when a prompt term spelled
+    it; a content-leg item, a prompt recall hit, or an expansion the prompt's terms seeded, by
+    the prompt's term concepts (at most `CUE_CAP`). `name_cid` (L291 (3) B3, recorded at write
+    time) is the concept id of the item's own name when the prompt spelled it (`names`, a
+    `name_map`), else None: the report compares it with the cue, since the cue holds concept
+    ids and the item's entity id is not one."""
+    allc = term_ids[:CUE_CAP]
+    known = set(term_ids)
+    names = names or {}
+    for it in items:
+        src = it.get("cue_of")
+        cid = name_ids.get(src) if src else None
+        it["cue"] = [cid] if cid is not None and cid in known else list(allc)
+        nc = names.get(canon(it.get("name")))
+        it["name_cid"] = nc if nc is not None and nc in known else None
 
 
 # ---- the activity mode (D2b) ----------------------------------------------------------------
@@ -688,10 +829,29 @@ def _touches(ev: dict) -> "set[str]":
     return {n for r in (ev.get("refs") or []) if isinstance(r, str) and (n := _norm(r))}
 
 
-def _context_start(marker, t: "float | None") -> float:
-    """D8's context of a delivery at `t`: since the last compaction marker when the delivery
-    is after it; before the newest marker, from the session's start (older markers are not
-    kept)."""
+def _compactions(ring: "_Ring | None") -> "list[float]":
+    """The epochs of the ring's compaction events (`focus hook --event session-start` with
+    source `compact` / `clear` writes one; L291 (7) S2), oldest first."""
+    out = []
+    for _i, ev, rt in (ring.events if ring is not None else []):
+        if ev.get("kind") == "mark" and ev.get("compaction"):
+            t = ev.get("t")
+            t = float(t) if isinstance(t, (int, float)) and not isinstance(t, bool) else rt
+            if t is not None:
+                out.append(t)
+    return sorted(out)
+
+
+def _context_start(compactions: "list[float]", marker, t: "float | None") -> float:
+    """D8's context of a delivery at `t`, from the session's compactions (L291 (7) S2): since
+    the latest ring compaction event at or before `t`, from the session's start when none is.
+    A ring with no compaction event (written before S2) falls back to the newest marker file,
+    which bounds only the context after it (older markers are not kept)."""
+    if compactions:
+        if t is None:
+            return float("-inf")
+        before = [c for c in compactions if c <= t]
+        return before[-1] if before else float("-inf")
     if marker is not None and t is not None and t >= float(marker.ts):
         return float(marker.ts)
     return float("-inf")
@@ -732,10 +892,10 @@ def report(root: Path, *, now: "float | None" = None) -> dict:
     - `unclassified` with a reason when it cannot be judged: `no session` (a SessionStart
       recall row, T14), `no ring` (its session's ring is gone), `no evidence route` (a term
       concept: the pilot found none);
-    - `already-held`: the same key was delivered earlier in this context (since the last
-      compaction marker), or its file was touched before the delivery;
-    - `caused`: an explicit `used` event references this delivery and the cue did not name the
-      item (its own id is not in `cue`);
+    - `already-held`: the same key was delivered or held out earlier in this context (since
+      the ring's last compaction event before it), or its file was touched before the delivery;
+    - `caused`: an explicit `used` event references this delivery (or this held_out row) and
+      the cue did not name the item (its `name_cid` is not in `cue`);
     - `informed`: a later main-loop Read / Edit / Write of the item's `path`, or an explicit
       use where the cue named the item;
     - `ignored`: none of these before the session ends.
@@ -785,7 +945,9 @@ def report(root: Path, *, now: "float | None" = None) -> dict:
     used_by_ref: "dict[tuple, list[dict]]" = {}
     for i, ev, t in events:
         st, sess = ev.get("stage"), ev.get("session")
-        if st == "delivered" and sess:
+        # L291 (2) B2: an earlier held_out row of the key in the context holds it too, so both
+        # arms count the same units (a repeat is `already-held` in either arm).
+        if st in ("delivered", "held_out") and sess:
             delivered_by_sess.setdefault(sess, []).append((i, ev, t))
         elif st == "used" and sess:
             used_by_ref.setdefault((sess, ev.get("ref_query_id"), key(ev)), []).append(ev)
@@ -842,14 +1004,16 @@ def _classify(root: Path, i: int, ev: dict, t: "float | None", *, rings: dict, m
         return "unclassified", "no session", None
     if sess not in rings:
         rings[sess] = _read_ring(root, sess)
-        markers[sess] = stm_mod.last_marker(root, sess)
+        markers[sess] = (_compactions(rings[sess]), stm_mod.last_marker(root, sess))
     ring = rings[sess]
     if ring is None:
         return "unclassified", "no ring", None
-    if ev.get("kind") == "concept":
+    if ev.get("kind") == "concept" and not ev.get("path"):
+        # A term concept has no route; a concept with a path (a section anchor) is classed by
+        # its file, the arm it was chosen by (L291 (1)).
         return "unclassified", "no evidence route", None
     k = key(ev)
-    start = _context_start(markers[sess], t)
+    start = _context_start(*markers[sess], t)
     for j, d, dt in delivered:
         if j >= i or d.get("query_id") == ev.get("query_id") or key(d) != k:
             continue
@@ -864,9 +1028,11 @@ def _classify(root: Path, i: int, ev: dict, t: "float | None", *, rings: dict, m
             if (rt is None or rt >= start) and path in _touches(rev):
                 return "already-held", None, {"ring": ring.name, "line": idx,
                                               "tool": _tool_of(rev), "ts": rev.get("ts")}
+    # L291 (3) B3: the cue holds concept ids; the item's own name's concept id (`name_cid`,
+    # recorded at write time) is what the cue is compared with, never its entity id.
     cue = ev.get("cue") or []
-    eid = ev.get("entity_id")
-    named = eid is not None and eid in cue
+    ncid = ev.get("name_cid")
+    named = ncid is not None and ncid in cue
     for u in used.get((sess, ev.get("query_id"), k)) or []:
         evidence = {"used_query_id": u.get("query_id"), "used_evidence": u.get("evidence"),
                     "ts": u.get("ts")}
