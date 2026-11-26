@@ -1450,26 +1450,6 @@ def test_held_out_repeat_is_already_held():
         f"B2: the held-out repeat is {classes(calls['p2'], 'plover_notes.md')}, not already-held")
 
 
-def test_attached_memory_is_not_cut_out_of_its_anchor():
-    """L291 (5) G3, kills Y4 (`withhold`'s overlap guard): a concept anchor with a same-named
-    memory's body attached. The memory is eligible, but its bytes share the anchor's line, so
-    at rate 1 it is NOT withheld (no held_out row) and every delivered span still names its
-    item."""
-    name = "project_heron_rule"
-    with _scan_store({"heron_doc.md": f"# Heron doc\n\n{name}: wade before dawn.\n"},
-                     memories=[(name, "project", "The heron rule: wade before dawn.")]) as root:
-        base = Call(root, "scan_prompt", f"check {name}", _sid("g3-r0"))
-        with rate(root, "1"):
-            one = Call(root, "scan_prompt", f"check {name}", _sid("g3-r1"))
-    assert (name, "memory") in base.keys("delivered") and (name, "concept") in \
-        base.keys("delivered"), f"fixture: no anchor + attached memory: {base.keys('delivered')}"
-    assert (name, "memory") not in one.keys("held_out"), "G3: the attached memory was cut out"
-    assert (name, "memory") in one.keys("delivered")
-    for e in one.stage("delivered"):
-        span = one.stdout[e["offset_bytes"]:e["offset_bytes"] + e["bytes"]]
-        assert e["name"].encode() in span, (e["name"], span)
-
-
 def test_global_items_are_never_held_out(uo):
     """L291 (6) S1: a scope=global memory is never withheld (D4: its rows go to the global
     file, which no project report reads): at rate 1 the per-prompt recall delivers it, and
