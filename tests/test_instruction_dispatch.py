@@ -132,7 +132,8 @@ def test_deny_who_where(case, tmp_path):
     no-store dir -> nothing; `inner/pyproject.toml` from a no-store dir whose `inner/` is a
     store tree -> denied; `../…/elsewhere/pyproject.toml` from the store tree -> nothing.
     Mutant O4 (resolved against the dispatcher's process cwd, the project) fails
-    `relative-no-store` and `relative-into-store`.
+    `relative-no-store`; a join left unnormalised (`<cwd>/../x` walked up through its `..`
+    parents back into the store tree) fails `relative-out-of-store`.
     HEAD: no dispatcher command is generated (I1.b3); with it, `where` reads `cwd` (I1.c), so
     `relative-into-store` and `relative-out-of-store` fail and the other two hold."""
     root_unit = ("dispatch-deny-edit-no-store" if case in _AC10 else
