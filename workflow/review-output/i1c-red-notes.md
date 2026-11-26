@@ -1,0 +1,195 @@
+---
+gmd: "0.1"
+id: i1c-red-notes
+title: "I1.c RED notes for GREEN: tests by AC, E lines at the RED sha, mutations, traps"
+tags: [red-notes, plan-32, i1, instructions, deny, units]
+metadata:
+  node_type: report
+  created: 2026-11-26
+  author: red-i1c
+---
+
+# I1.c RED notes {#root}
+
+rel: depends-on -> [[task-I1.c-first-denies]]
+rel: depends-on -> [[agent-brief-red-wave-1126]]
+rel: depends-on -> [[i1b3-red-notes]]
+
+RED tests at `5bedf8b0` (first commit `409842b8`) on branch `task-I1.c-first-denies` (clone
+`/Volumes/littlebig/refmatrix-red-i1c`, base `610fd70b` = master `51dc7c86` + I1.b3 GREEN
+`7b6c8bef`). Tests only; nothing in `src/` changed. Lane logs (`scripts/lane-local.sh`):
+`workflow/review-output/i1c-red-5bedf8b0.log` (5 files: 49 failed, 180 passed, 1 skipped, the
+pinned clone-only skip of `test_repo_hooks_in_sync.py`) and `i1c-red-409842b8.log` (the two RED
+files: 49 failed, 103 passed). Every pre-existing test passes at the RED sha. {#where}
+
+A scratch branch (`scratch-i1c-mutations`, never to merge) holds reference units for all sixteen
+and a D3 clause, written only to prove the tests can pass and to run the mutation pass. There
+every test passes but `test_replay_record_covers_first_denies[record]` (the lead's replay
+record): `workflow/review-output/i1c-scratch-1e3d70ce.log`, 1 failed, 232 passed. The
+reference units are not GREEN's; GREEN writes its own. {#scratch}
+
+## Tests and E lines by AC {#e-lines}
+
+All in `tests/test_instruction_units.py` unless named. The E lines are from
+`i1c-red-5bedf8b0.log`.
+
+| test | AC | E line at RED | passes when |
+|---|---|---|---|
+| `test_first_denies_fire_and_pass[<16 units>]` | #units, AC-2, AC-4, AC-5 (deny half), risks 3 and 6, M2 | `<uid>: N case(s) do not hold:` then `<uid>: not in the compiled table: no unit file at …` and, per fire case, `fire[i] <form>@<dir> '<call>': not denied with the unit's text (stdout '')` and `want one \`denied\` row of <uid>, got []`. No pass case fails at RED. | the unit exists in its layer and, through the generated dispatcher, denies every fire case (one `denied` row, `gated` for the gate) and delivers on no pass case, with no counted failure |
+| `test_first_denies_inventory[<16 units>]` | AC-1 (layer), AC-8, D2, risk 3, risk 4, AC-3 / AC-4 shape | `<uid>: no unit file at <layer path>/<uid>.md (layer L\|T\|P)` | the file is at its layer path; deny (gate: inject, every bind `mode: gate`) on PreToolUse; `census` names the row; packaged units carry `metadata.version: 1.0.0`; every bind has a prefilter; compiled text <= 600 B with an `Instead:` line; AC-3's three `repo:` fixtures; AC-4's `cd ` fire and pass for the two Bash units |
+| `test_practice_tdd_pack` | D2 | `D2: no …/templates/practices/tdd/practice.md` | `practice.md`, id `practice-tdd`, an anchor per unit, slots `test-run` and `proof` named, `H1.d` named for the unfilled slots, lint clean |
+| `test_this_checkouts_local_units[<11 local units>]` | AC-1 (local) | `<uid>: want one local unit file in …/.claude; found []` | the unit file in `.claude/triggers/`; the checkout's whole local layer compiles; every fixture passes the runner and the generated command |
+| `test_lead_writes_src_gate_passes_on_the_retry` | AC-6 | `lead-writes-src is not in the compiled table` | first Edit of the store tree's `src/` denied with the text, the retry prints nothing, ledger `gated`, `suppressed_once` |
+| `test_replay_record_covers_first_denies[record]` | AC-7, AC-11 | `AC-7: no replay record at …/workflow/measurements/instruction-replay.md` | the lead's record in the pinned shape (trap 15); the three `planted-*` cases pass at RED and prove the check fails |
+| `tests/test_instruction_dispatch.py::test_deny_who_where[file-tool]` | AC-10, M1 | `AssertionError: no deny: stdout empty; stderr ''` | D3: an Edit with `cwd` in the store tree and the file in a no-store dir is denied |
+| `test_deny_who_where[file-tool-reverse]` | AC-10, M1 | `file-tool-reverse: expected nothing, got b'{… "permissionDecision": "deny" … dispatch-deny-edit-no-store …'` | the reverse passes |
+| `test_deny_who_where[file-tool-write-new-dir]` | AC-10 (trap 4) | `AssertionError: no deny: stdout empty; stderr ''` | a Write into a directory that does not exist yet is judged at its nearest existing ancestor |
+
+AC-2's seen-failing list is the first row's E lines: at RED every fire case of every unit goes
+through the generated command and is not denied. AC-5's second half
+(`test_enforce_entries_follow_scripts_on_disk`) and AC-9's `--check`
+(`test_repo_hooks_in_sync.py`) are existing tests; GREEN regenerates
+`.claude/rmx-instructions.json` and its prefilter sidecar. {#e-lines-notes}
+
+### Pre-existing tests changed {#changed}
+
+The packaged units compile into every project, so four pieces of the I1.b1 / I1.b3 tests had
+to change before GREEN can ship one. All of them pass at RED and on the scratch branch:
+
+- `test_apply_compiles_local_units`: the compiled ids are the local samples plus exactly the
+  packaged units.
+- `tests/test_hooks_reproducible.py::test_check_compiled_file_absent`: runs on a release that
+  ships no unit (`build_overlay_site(strip_packaged=True)`); a zero-unit project exists only
+  there now.
+- `tests/test_hook_wiring.py::_tool_entries_follow_the_units`: counts the package's own delivery
+  events. With packaged denies, "a context-unverified project renders no PreToolUse entry" is
+  no longer observable in a real project.
+- `_through_the_command` (AC-10 harness): a `pass` envelope proves THIS unit does not fire (its
+  text absent, no delivery row of its id); another compiled unit may deliver on the same call.
+
+{#changed-list}
+
+## Mutations {#mutations}
+
+Each mutant got its own branch (`mut-<name>`), cut from the scratch base `1e3d70ce` (the
+reference units plus the D3 clause). Each was restored by `git checkout` back to that base, and
+`__pycache__` was cleared after the batch. Each mutant ran `tests/test_instruction_units.py`
+and `tests/test_instruction_dispatch.py` on the lane, with logs at
+`workflow/review-output/i1c-mut-<name>.log`. The base fails only
+`test_replay_record_covers_first_denies[record]` (the lead's record), so that test is left out
+of the kill lists. There are no survivors. {#mut-how}
+
+| # | mutation (alone) | killed by (`test_instruction_units.py` unless named) |
+|---|---|---|
+| M1 | the D3 file-tool clause removed (`where` / `when` read `cwd`) | `test_deny_who_where[file-tool]`, `[file-tool-reverse]`, `[file-tool-write-new-dir]` (dispatch); `test_first_denies_fire_and_pass[lead-writes-src]`, `[version-edit]`, `[commit-before-mutation]`. RED's HEAD is this mutant. |
+| M2a | `deploy-from-master`: `unless` (`pull --ff-only origin master`) removed | `test_first_denies_fire_and_pass[deploy-from-master]`, `test_this_checkouts_local_units[deploy-from-master]` |
+| M2b | `test-output-to-file`: `--collect-only` dropped from `unless` | `test_first_denies_fire_and_pass[test-output-to-file]` |
+| M2c | `add-all-shared-tree`: `where: store` removed | `test_first_denies_fire_and_pass[add-all-shared-tree]`, `test_this_checkouts_local_units[add-all-shared-tree]` |
+| M2d | `subagent-store-write`: `who: subagent` removed | `test_first_denies_fire_and_pass[subagent-store-write]`, `test_this_checkouts_local_units[subagent-store-write]` |
+| M2e | `release-branch-commit`: the boundary after `release` removed | `test_first_denies_fire_and_pass[release-branch-commit]`, `test_this_checkouts_local_units[release-branch-commit]` |
+| M2f | `no-skipped-groups`: `\bnot\b` loosened to `not` | `test_first_denies_fire_and_pass[no-skipped-groups]` (`-k test_notify_on_save`) |
+| M2g | `lead-writes-src`: `who: main` removed | `test_first_denies_fire_and_pass[lead-writes-src]`, `test_this_checkouts_local_units[lead-writes-src]` |
+| M2h | `commit-before-mutation`: `when: git-dirty` removed | `test_packaged_unit_fixtures[commit-before-mutation/pass[0]]`, `[…/pass[1]]`, `test_first_denies_fire_and_pass[commit-before-mutation]` |
+| M2i | `version-edit`: the `^\s*` line anchor dropped | `test_first_denies_fire_and_pass[version-edit]` (`target-version`) |
+| O1 | `_who`: `agent:<type>` accepts any agent | `test_first_denies_fire_and_pass[commit-before-mutation]` (pass[11], another agent type); also `[deploy-tree-edit]` (a counted failure) |
+| O2 | `_when`: `git status` without the pathspecs | `test_packaged_unit_fixtures[commit-before-mutation/pass[1]]`, `test_first_denies_fire_and_pass[commit-before-mutation]` (only tests/ dirty) |
+| O3 | D3 without the nearest-existing-ancestor walk | `test_deny_who_where[file-tool-write-new-dir]` (dispatch), `test_first_denies_fire_and_pass[lead-writes-src]`, `test_this_checkouts_local_units[lead-writes-src]` |
+| O4 | D3 resolves a relative `file_path` against the process cwd | `test_packaged_unit_fixtures[dispatch-deny-edit-no-store/fire[0]]`, `[…/pass[0]]`, `test_this_checkouts_local_units[lead-writes-src]`, `[version-edit]` |
+| O5 | `_input_matches` ignores `unless` | 10 tests, among them `test_first_denies_fire_and_pass[deploy-from-master]`, `[test-output-to-file]`, `[commit-before-mutation]` |
+| O6 | the gate's once entry never suppresses | `test_lead_writes_src_gate_passes_on_the_retry`; I1.b3's `test_gate_once[*]` |
+| O7 | `--root X` not followed | `test_first_denies_fire_and_pass[dev-rmx-live-store]`; I1.b3's `test_deny_who_where[root-flag-no-store]` |
+| O8 | a leading `cd X &&` not followed | `test_first_denies_fire_and_pass[dev-rmx-live-store]`, `[subagent-store-write]`, `[add-all-shared-tree]`, `test_this_checkouts_local_units[add-all-shared-tree]`, `[subagent-store-write]`; I1.b3's cd / git-C cases |
+
+Mutants after GREEN: M2 is a contract on GREEN's units. Each RED case holds whatever pattern
+GREEN writes, and `test_this_checkouts_local_units` / `test_packaged_unit_fixtures` add GREEN's
+own fixtures. One more finding from the scratch run: a natural lookahead mistake in the
+reference units (`(?=.*~/refmatrix)\bgit…` unanchored) let `cd ~/refmatrix && git push` and
+`cd ~/refmatrix && git merge …` through. The fire cases caught it. {#mut-after}
+
+## Traps for the lead {#traps}
+
+Contracts the tests fix where the spec leaves a choice. Each is RED's reading; the lead rules.
+
+1. **The packaged units compile into every project** ([[#changed]]). Four pre-existing pieces
+   change so GREEN can ship packaged units without editing tests. One property is lost: with
+   packaged denies, no real project can show "a context-unverified unit renders no PreToolUse
+   entry". {#t-packaged}
+2. **A pass is per unit.** `test_first_denies_fire_and_pass` and `_through_the_command` require
+   that THIS unit does not fire on a pass call (its text absent, no `denied` / `gated` /
+   `asked` / `injected` row of its id). They do not require that nothing fires: the spec's own
+   R001 pass, `.venv-eval/bin/python -m pytest`, is a fire of R047. {#t-per-unit}
+3. **D3 resolves a RELATIVE `file_path` against the envelope's `cwd`.** Claude Code always sends
+   an absolute path, so this matters only for fixtures. Without it, a file tool's `where` /
+   `when` state cannot be written as a fixture: the state directory is a temp dir, and a static
+   absolute path cannot name it. `dispatch-deny-edit-no-store` uses relative paths. Mutant O4
+   (resolving against the process cwd) shows whether a test pins this. {#t-relative}
+4. **D3 judges a missing directory at its nearest existing ancestor.** This covers a Write that
+   creates `src/<new package>/mod.py`. Without it, `store_tree` sees no directory, the call is in
+   "no store", and the lead's gate never fires on a new module. Pinned by
+   `test_deny_who_where[file-tool-write-new-dir]` and by `lead-writes-src` fire[4]. {#t-ancestor}
+5. **AC-4 for file tools cannot be written as a fixture.** A fixture has one state directory,
+   so it cannot hold both "cwd in the store tree" and "file in a clone". RED pins the pair
+   behaviourally instead (`test_first_denies_fire_and_pass`, where an index counts the unit's
+   whole case list: lead-writes-src fire[3] / pass[9], version-edit fire[2] / pass[5],
+   commit-before-mutation fire[3] / fire[4] / pass[13]). The
+   inventory checks AC-4's fixture shape only for the two Bash units, where `cd ..` / `cd .`
+   from a `store: present` state can express it. Options for the lead: accept the behavioural
+   pin, or extend the runner (for example a second state directory). {#t-ac4-files}
+6. **`commit-before-mutation`'s `when` covers the whole repo.** An Edit in `src/refmatrix/` fires
+   when `README.md` at the repo top is modified. A `when` judged in the file's directory
+   (D3) with plain relative pathspecs sees only that subtree, so the unit needs top-anchored
+   pathspecs (the scratch unit uses `:(top)` and `:(top,exclude)tests/`). Pinned by fire[0],
+   fire[3] and fire[4]. The test paths literal is `tests/` (D2). {#t-when-top}
+7. **Deploy-tree and dev-tree spellings.** The cases use `~/refmatrix`, `/Users/tholley/refmatrix`
+   and `/Users/tholley/claude_tools/refmatrix` literally (the live events' forms), with
+   `/Users/tholley/refmatrix-old/…` as a boundary near miss. A local unit may be user-specific.
+   Risk 3's gap stands: a session started inside the deploy tree is not covered. {#t-paths}
+8. **Every bind carries a prefilter** (inventory). A bind without one sets its event's
+   prefilter to "every call", and every PreToolUse call then starts Python (I1.b3 D2). {#t-prefilter}
+9. **The R047 and R048 units must not match `pytest` inside a path.** Lane temp roots are
+   `/private/tmp/pytest-of-rmxtestN/…`. On the first scratch run, a `\bpytest\b` pattern denied
+   the existing `test_deny_who_where[cd-mkdtemp]`, `[root-flag-no-store]` and
+   `[env-root-no-store]` calls. Pass cases `ls /private/tmp/pytest-of-…` and
+   `ls --ignore=… /private/tmp/pytest-of-…` pin this. The same false positive blocked RED's own
+   shell command through today's `enforce-test-to-file.sh`. {#t-pytest-word}
+10. **R003's verb list.** Any `rmx daemon …` or `rmx hub …` subcommand fires for a subagent
+    (`rmx hub stop` is a fire case). `rmx memory compile` without `--apply` and
+    `rmx context "daemon restart"` pass, and so does `scripts/rmx-master context …`
+    (`rmx-master` is not `rmx`). A teammate (an `agent_id`) counts as a subagent. {#t-r003}
+11. **R001 is who-any and follows the target.** It fires for a subagent too, and from a clone
+    with `REFMATRIX_ROOT=<store>/.refmatrix` (the census's "cwd or REFMATRIX_ROOT") or
+    `cd <store> &&`. The deployed `rmx sync` in the store tree passes. {#t-r001}
+12. **R011 reads "other than `pull --ff-only origin master`" exactly.** `pull --ff-only origin
+    <branch>` and `pull origin master` fire; `cd ~/refmatrix && git pull --ff-only origin master`
+    passes. {#t-r011}
+13. **R030 includes `git commit --all`** (risk 3: "`git commit -a` and `--all` are both covered").
+    `git add ./src/x` and `git commit --amend` pass. {#t-r030}
+14. **AC-8 applies to all sixteen.** `lead-writes-src` is an inject (a 2,000 B limit at compile),
+    but the inventory holds it to 600 B and an `Instead:` line too. {#t-ac8-gate}
+15. **The replay record's shape** (`test_replay_record_covers_first_denies`): one section per unit
+    anchored `{#<unit id>}`, with `scanned <n>` and `hits <n>`. A section with hits names a
+    sha256 prefix of 12+ hex and a `verdict`. `version-edit` names `new_string` and `content`
+    as unmeasurable and says the Edits and Writes were read "by hand". The four who-bound or
+    stateful units say "upper bound". {#t-record}
+16. **`practice.md` names `H1.d`** as the task that fills the unfilled slots, and lints clean. {#t-practice}
+17. **AC-10's test ids.** The spec names `test_deny_who_where[file-tool]`; RED adds
+    `[file-tool-reverse]` and `[file-tool-write-new-dir]`. {#t-ids}
+18. **A counted failure is not a pass.** Every case also requires that `hook_failures.jsonl`
+    gains no row: a `when:` state that could not be read allows the call, and that must not
+    pass as "did not fire". {#t-no-failure}
+19. **`version-edit` is keyed on the version line in `new_string` / `content`.**
+    `target-version` and `requires-python` edits pass; a version line in `cli.py` passes.
+    MultiEdit's `edits` list has no case. {#t-version}
+
+## Not tested {#not-tested}
+
+- AC-9's "no rule text is removed" (the lead reads the diff). `install-hooks --check` is
+  `test_repo_hooks_in_sync.py`, and it fails until GREEN regenerates
+  `.claude/rmx-instructions.json` and the prefilter sidecar.
+- D4 (`hub-start`'s second pattern depends on the replay), D5 and risk 1 (the window-1 commit
+  and the lead's three provoked denials), and AC-7 / AC-11 beyond the record's shape (the
+  replay itself is the lead's).
+- The `slot` of a practice unit: the unit format has no `slot` key, so only `practice.md`
+  names it.
+
+{#not-tested-list}
