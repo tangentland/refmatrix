@@ -136,6 +136,162 @@ Specific amendments:
 
 {#rows-9-10-questions}
 
+## Row 5: plan-31 31.3, 31.4, 31.1, 31.6 (align-row5, at `6aae8a2a`) {#row-5}
+
+rel: derives-from -> [[spec-alignment-2026-11-26-reports#row-5]]
+
+**Verdict: all four amend; none re-spec, nothing built since.** The files the four specs cite
+(`ingest_gmd.py`, `sync.py`, `ingest.py`, `tools/gmd/*`, the parity script) have had no commits
+since `f3a508f`, and no plan-32 merge or in-flight clone touches them. What changed is how they
+run: the lean process (L165, L244), RED's mutation pass (L277 (2)), and the `devtree` tier (L192,
+L197), which runs only in the dev tree. {#row-5-verdict}
+
+| spec | verdict | main reasons |
+|---|---|---|
+| 31.3 ledger anchor guard | amend | baseline recount (18 ledger docs, 332 bullets); R4's ORCHESTRATION site moved; `#r6-bypass` meets two later stub writers (29.4a); AC-7 / AC-8 are `devtree`-tier; `#why-body` overstated (287 of 302 archive bullets already guarded by the register; the window's 30 are not) |
+| 31.4 retire standing warnings | amend | bucket 3 is empty at base; R5's statement list is incomplete (`PROJECT_PROFILE.md:144`, `docs/gmd/PRIMER.md:35`, `MEMORY-RULES.md:92`); AC-1 belongs in the `devtree` file; risk 1 is false (the memory hook is silent on warnings); D9's edge now changes retrieval (bug-325) |
+| 31.1 frontmatter type refusal | amend (small) | line moves only; the test file name fails `test_suite_discipline.py`; R4's child daemon goes through `register_spawn` |
+| 31.6 one wikilink resolver | amend | a fourth `link_part_of` caller (`hook_writes.py:325`); bug-325's `SupersedeView` reads bound edges; Q40 is answered (L162); the test file name fails the same guard |
+
+{#row-5-table}
+
+The full anchor tables are in [[spec-alignment-2026-11-26-reports#row-5]]. {#row-5-pointer}
+
+**The lead's rulings (L295):**
+1. 31.3 and 31.4 are small, because they touch no `src/`: one agent writes the test and the fix.
+   Their mutation rows stand (Q74 = a). 31.1 and 31.6 are large.
+2. 31.1's R6 (bug-264, bug-206, AC-11, mutations 19-33) is built first, as its own merge, before
+   R1-R5. bug-264 is live: it has dropped inbound edges on every edit of a synced GMD doc since
+   2026-11-15.
+3. Two bug rows are allocated: bug-343 (save-state's lint leg hands the agent every standing
+   warning, 2,639 B on one save) and bug-344 (the impression register lacks D7's 15 ids).
+4. I1.e's AC-9 replay of `gmd-lint` over 90 days names the wrapper it runs: each commit's own
+   wrapper. Today's `--strict` wrapper would fail every earlier commit.
+5. align-row5's amendments are adopted as written, the table rows marked "none" excepted:
+   - the literal-stub exemption, with a planted stub case;
+   - the behaviour-named test files;
+   - the census rows;
+   - the corrected `#risks-list`, `#census-table` and `#why-body`;
+   - the cap on `anchors_removed`.
+
+{#row-5-rulings}
+
+**For the user:** 31.4 D9's forward edge; the second line of `MEMORY-RULES.md`; the write-time
+signal for a memory that fails the strict gate (Q103-Q105). {#row-5-questions}
+
+## Rows 6-8: plan-29 29.1, 29.5, 29.3, 29.2 (align-r6-8, at `f39f0742`) {#rows-6-8}
+
+rel: derives-from -> [[spec-alignment-2026-11-26-reports#rows-6-8]]
+
+align-r6-8 re-ran the specs' own census scripts and mypy on `f3709d2`. That run reproduced every
+number in the specs, so the differences it found come from the tree, not the method. Since then:
+- 1,319 commits;
+- `src/` +15,009 / -2,321 lines, 76 modules;
+- the click tree has 227 paths (`handoff` and `rules` added, `migrate-to-duckdb` gone);
+- mypy under the gate config reports 843 errors (602 in the strict set);
+- the registry has 339 rows in 11 columns.
+
+{#rows-6-8-measured}
+
+| spec | verdict | main reasons |
+|---|---|---|
+| 29.1 registry triage | amend | the checker's 8-cell rule is false of the 11-column registry (L272); `fixed-ancestor` / `fixed-git` overlap I1.e; R5 overlaps I1.f's packaged rule; R6 is two-thirds done (I1.a `23a02b35`) |
+| 29.5 split giant modules | **re-spec** (already "rewrite at entry", L244) | ADR 0006 is unwritten; the map misses `handoff`, `rules` and 8 `Store` methods; the `legs_ms` prerequisite is superseded (L128); G5's route conflicts with L286; the test regroup L168 attached to it has no requirement |
+| 29.3 converge shapes | amend | a-R5 was built differently by bug-318 (`4ae4ecef`); a-R6 contradicts `ptest.py`'s stdlib contract; slice f lost `migrate-to-duckdb`; two new test file names fail the guard; L244's edits were not applied |
+| 29.2 mypy gate | amend | counts grew; the `Store._connect` cast went with S1; L244's AC-14 and test-strategy edits were not applied; a test file name fails the guard |
+
+{#rows-6-8-table}
+
+Every proposed 29.5 module is still under 3,000 lines when re-cut by the spec's own rule. The
+largest is `session_cmds`, at 2,554 with `handoff`. `telemetry.py` is 174 lines under the ceiling,
+and U1 and I1.c both edit it. {#rows-6-8-split}
+
+**The lead's rulings (L296):**
+1. 29.1: `scheduled → plan-of-plans#<row>` is a valid owner for an item that is a POP row with no
+   spec file. Without it, those rows read `deferred` ("nobody owns it"), which is false.
+2. 29.3 a-R5 is reduced to: adopt `run_git` at the six milestone spawns and surface their
+   failures. bug-318's rule stands: the sha and label are read from git, never from a command's
+   output. bug-233 closes on `4ae4ecef` if AC-a7's cases pass at master.
+3. 29.3 a-R6: `scripts/ptest.py` and the lead tools (`pop-drift.py`, `utilization.py`) are
+   allow-listed with a reason. The census requires an explicit `timeout` on their git spawns.
+4. L244's pending edits are applied to 29.2 (AC-14, test strategy) and 29.3 (AC-c7, test
+   strategy). Q74 = a covers 29.1's 26 checker mutations, as it does 31.3's and 31.4's.
+5. POP row 7's parenthetical ("I1 work in flight in its window touches none of the four modules")
+   is replaced with the `#groups` rule: no group-A branch is open across 29.5's window.
+6. 29.1 and 29.2 against I1.e: there is one ancestor check and one commit gate. Whichever task
+   lands second registers with the first. If I1.e's runner is merged when either starts, the gate
+   is a check unit there, and `CLAUDE.md` gains no line.
+7. 29.1 R5 against I1.f: the rule file is edited as it stands at base, with the M8 columns kept.
+   The refmatrix grammar (tracks, plan ids) goes in the project layer, not the packaged template.
+8. 29.5 at entry: ADR 0006 is written first. It takes ADR 0007 lines 876-878 as an input, and
+   align-r6-8's `#r0` to `#ac-14` table is the rewrite's checklist.
+
+{#rows-6-8-rulings}
+
+**For the user:** how 29.5's G5 runs execute under L286, and who does the test regroup
+(Q106-Q107). {#rows-6-8-questions}
+
+## Rows 14-16: 31.5, 21.4 R4, 21.5 phase M, plan-24 (align-r14-16) {#rows-14-16}
+
+rel: derives-from -> [[spec-alignment-2026-11-26-reports#rows-14-16]]
+
+The dev store's capture since 2026-11-24 holds:
+- 223 hook scan prompts in **2 sessions** (153 and 70), across three versions (0.85.0, 0.85.1,
+  0.86.0);
+- mode `names` on all of them;
+- the composite delivered on 58 of the 223.
+
+`.claude/rmx-hooks.json` is still at 0.85.0, so I1's window 1 has not happened. The window was
+sized at 7 sessions a week. At about 75 prompts a day it fills by about 2026-11-29, short of the 6
+sessions of 20+ prompts that D2 requires. {#rows-14-16-measured}
+
+| spec | verdict | main reasons |
+|---|---|---|
+| 31.5 S0b-S3 | amend | the session count cannot be met (Q108); regimes are incomplete (bug-325, I1 windows, U1); `not_built` blocks are uncounted under L158's `names` default; recall's band waits for I1.h (L226); S0b's scorer does not exist and I1.h needs it; the transcripts it reads expire (Q110); U1's held-out items would score `uncovered` (Q109) |
+| 21.4 R4 | amend | the text still places R4 at a post-mod window; R4 and its AC moved to I1.h (L226); 21.2 and 21.4 frontmatter say `pending` |
+| 21.5 phase M | amend | R14's segment boundary is gone (since C1 a compaction writes no recall row); use the transcript's `compact_boundary`; segment with `shell_calls`; U1's `held_out` rows as a second control |
+| plan-24 (row 16 input) | 24.6, 24.7, 24.8, 24.2a re-spec; 24.0, 24.2-24.5 amend; 24.1 aligned | nothing in plan-24 is built. The hooks plan-32 now generates, the dispatcher, ADR 0007's once-ledger and U1's capture each overtake a 24.x decision (the list is in the report) |
+
+{#rows-14-16-table}
+
+**The lead's rulings (L297):**
+1. S0b's scorer (`scripts/score-injection-blocks.py` and its tests, no `src/`) is built now as
+   its own small group-B task, ahead of row 14. ADR 0007 `#primer` and I1.h's PRIMER read both
+   need it. POP `#groups` gains the meet point.
+2. AC-0-17's reading is recorded: scan `capture_ms` p95 0.6 ms over the first 100 hook prompts,
+   mode `names`. The window start stays at the 0.85.0 deploy.
+3. 31.5's amendments are adopted as written:
+   - regimes by `rmx_version` plus each install-window and rate instant;
+   - `nx` counts dropped-with-text, with `avoidable_unverified` beside `A`;
+   - recall's band is read on a window that opens at I1.h's install;
+   - S2 re-reads its bands from the latest 400 prompts before release B;
+   - `uncovered` splits into `primer_only` and `nowhere`;
+   - Bash targets come from `shell_calls.calls`, and out-of-project paths are counted in no rate;
+   - `compact_boundary` is named as the source;
+   - L255's hashed fixtures;
+   - each knob is a recorded flag;
+   - the lead's read replaces S3's ch-bsd review;
+   - I1.i's review re-reads an `insufficient` kind;
+   - `#ac-2-0` is marked done (`655fad9f`).
+4. 21.4 gains a header note: R4 and its AC move to I1.h (L226), and row 14 builds R1-R3. 21.2's
+   and 21.4's frontmatter is set to the POP's `approved`.
+5. 21.5 phase M's amendments are adopted as written:
+   - the boundary is `compact_boundary`, cross-checked with the handoff ledger;
+   - the prototype segments with `shell_calls`;
+   - only `stage=delivered` is counted, with `held_out` as a second control;
+   - the path stratum's precision is reported as the precision of U1's `informed` class;
+   - L255's labels;
+   - a block-kind split joined by `query_id`;
+   - "queue item 7" becomes row 15.
+6. Row 16: align-r14-16's stale list and its 2.1.332 re-probe list are the plan-24 revision's
+   required inputs. The revision puts its own design choices to the user when it is written.
+   align-r14-16's four leanings are recorded there, not asked now.
+
+{#rows-14-16-rulings}
+
+**For the user:** 31.5's window unit; when U1's rate is set; the transcript archive
+(Q108-Q110). {#rows-14-16-questions}
+
 ## Answers {#answers}
 
 The user answered one by one, on 2026-11-26:
