@@ -5,6 +5,8 @@ argument-hint: [principle statements, or empty for interactive]
 allowed-tools: [Read, Write, Edit, Grep, Glob, Bash]
 model: inherit
 enabled: true
+metadata:
+  version: 1.0.0
 ---
 
 # /ch-constitution — Establish governing principles {#root}
