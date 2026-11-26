@@ -1,0 +1,2583 @@
+# local-lane slot=rmxtest4 sha=9250a5c235483138f1fae366dd967409d7076c8d start=2026-11-26 12:32:37 load={ 41.31 30.77 25.72 }
+pyc-guard: recompiled 26 timestamp pyc(s) under /Users/rmxtest4/lane/runs/h1c1-red-9250a5c2.mXzx/src/refmatrix as checked-hash (bug-037)
+FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF..........................FF........... [ 36%]
+..................................................................FFFFFF [ 73%]
+FFFFFFFFFFFFFs.......................F..............F                    [100%]
+=================================== FAILURES ===================================
+________________________ test_roster_and_choices[keeps] ________________________
+
+case = 'keeps'
+site = '/private/tmp/pytest-of-rmxtest4/pytest-23/compose-site0:/Users/rmxtest4/lane/runs/h1c1-red-9250a5c2.mXzx/tests/sandbox_site'
+
+    @pytest.mark.parametrize("case", _ROSTER_CASES)
+    def test_roster_and_choices(case, site):
+        """AC-2 (#d1). `--apply --roster all` writes `roster`, `stacks` and `practices` beside
+        `flags`; a second `--apply` writes identical bytes; the project's own lines (`roster`,
+        `include`, `exclude`, `practices`) survive a hand edit, `detected` is rewritten. An unknown
+        agent, an unknown pin, an unknown practice and a file that is not JSON each exit non-zero,
+        name the fault, and write nothing. (M2)"""
+        root, proj = iu.sandbox()
+        repo(proj, MANIFEST)
+>       ok(apply(root, site, "--roster", "all"), "--apply --roster all")
+
+tests/test_composition.py:235: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+r = CompletedProcess(args=['/Users/rmxtest4/.venv-lane/bin/rmx', 'install-hooks', '--no-git', '--no-briefing', '--no-agent... install-hooks -h' for help.\n\nError: No such option: --roster (Possible options: --no-search, --primer, --search)\n")
+what = '--apply --roster all'
+
+    def ok(r, what: str = "the command") -> str:
+        out = iu.out_of(r)
+>       assert r.returncode == 0, f"{what} exited {r.returncode}:\n{out}"
+E       AssertionError: --apply --roster all exited 2:
+E         Usage: rmx install-hooks [OPTIONS]
+E         Try 'rmx install-hooks -h' for help.
+E         
+E         Error: No such option: --roster (Possible options: --no-search, --primer, --search)
+E         
+E       assert 2 == 0
+E        +  where 2 = CompletedProcess(args=['/Users/rmxtest4/.venv-lane/bin/rmx', 'install-hooks', '--no-git', '--no-briefing', '--no-agent... install-hooks -h' for help.\n\nError: No such option: --roster (Possible options: --no-search, --primer, --search)\n").returncode
+
+tests/test_composition.py:80: AssertionError
+____________________ test_roster_and_choices[unknown-agent] ____________________
+
+case = 'unknown-agent'
+site = '/private/tmp/pytest-of-rmxtest4/pytest-23/compose-site0:/Users/rmxtest4/lane/runs/h1c1-red-9250a5c2.mXzx/tests/sandbox_site'
+
+    @pytest.mark.parametrize("case", _ROSTER_CASES)
+    def test_roster_and_choices(case, site):
+        """AC-2 (#d1). `--apply --roster all` writes `roster`, `stacks` and `practices` beside
+        `flags`; a second `--apply` writes identical bytes; the project's own lines (`roster`,
+        `include`, `exclude`, `practices`) survive a hand edit, `detected` is rewritten. An unknown
+        agent, an unknown pin, an unknown practice and a file that is not JSON each exit non-zero,
+        name the fault, and write nothing. (M2)"""
+        root, proj = iu.sandbox()
+        repo(proj, MANIFEST)
+>       ok(apply(root, site, "--roster", "all"), "--apply --roster all")
+
+tests/test_composition.py:235: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+r = CompletedProcess(args=['/Users/rmxtest4/.venv-lane/bin/rmx', 'install-hooks', '--no-git', '--no-briefing', '--no-agent... install-hooks -h' for help.\n\nError: No such option: --roster (Possible options: --no-search, --primer, --search)\n")
+what = '--apply --roster all'
+
+    def ok(r, what: str = "the command") -> str:
+        out = iu.out_of(r)
+>       assert r.returncode == 0, f"{what} exited {r.returncode}:\n{out}"
+E       AssertionError: --apply --roster all exited 2:
+E         Usage: rmx install-hooks [OPTIONS]
+E         Try 'rmx install-hooks -h' for help.
+E         
+E         Error: No such option: --roster (Possible options: --no-search, --primer, --search)
+E         
+E       assert 2 == 0
+E        +  where 2 = CompletedProcess(args=['/Users/rmxtest4/.venv-lane/bin/rmx', 'install-hooks', '--no-git', '--no-briefing', '--no-agent... install-hooks -h' for help.\n\nError: No such option: --roster (Possible options: --no-search, --primer, --search)\n").returncode
+
+tests/test_composition.py:80: AssertionError
+_____________________ test_roster_and_choices[unknown-pin] _____________________
+
+case = 'unknown-pin'
+site = '/private/tmp/pytest-of-rmxtest4/pytest-23/compose-site0:/Users/rmxtest4/lane/runs/h1c1-red-9250a5c2.mXzx/tests/sandbox_site'
+
+    @pytest.mark.parametrize("case", _ROSTER_CASES)
+    def test_roster_and_choices(case, site):
+        """AC-2 (#d1). `--apply --roster all` writes `roster`, `stacks` and `practices` beside
+        `flags`; a second `--apply` writes identical bytes; the project's own lines (`roster`,
+        `include`, `exclude`, `practices`) survive a hand edit, `detected` is rewritten. An unknown
+        agent, an unknown pin, an unknown practice and a file that is not JSON each exit non-zero,
+        name the fault, and write nothing. (M2)"""
+        root, proj = iu.sandbox()
+        repo(proj, MANIFEST)
+>       ok(apply(root, site, "--roster", "all"), "--apply --roster all")
+
+tests/test_composition.py:235: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+r = CompletedProcess(args=['/Users/rmxtest4/.venv-lane/bin/rmx', 'install-hooks', '--no-git', '--no-briefing', '--no-agent... install-hooks -h' for help.\n\nError: No such option: --roster (Possible options: --no-search, --primer, --search)\n")
+what = '--apply --roster all'
+
+    def ok(r, what: str = "the command") -> str:
+        out = iu.out_of(r)
+>       assert r.returncode == 0, f"{what} exited {r.returncode}:\n{out}"
+E       AssertionError: --apply --roster all exited 2:
+E         Usage: rmx install-hooks [OPTIONS]
+E         Try 'rmx install-hooks -h' for help.
+E         
+E         Error: No such option: --roster (Possible options: --no-search, --primer, --search)
+E         
+E       assert 2 == 0
+E        +  where 2 = CompletedProcess(args=['/Users/rmxtest4/.venv-lane/bin/rmx', 'install-hooks', '--no-git', '--no-briefing', '--no-agent... install-hooks -h' for help.\n\nError: No such option: --roster (Possible options: --no-search, --primer, --search)\n").returncode
+
+tests/test_composition.py:80: AssertionError
+__________________ test_roster_and_choices[unknown-practice] ___________________
+
+case = 'unknown-practice'
+site = '/private/tmp/pytest-of-rmxtest4/pytest-23/compose-site0:/Users/rmxtest4/lane/runs/h1c1-red-9250a5c2.mXzx/tests/sandbox_site'
+
+    @pytest.mark.parametrize("case", _ROSTER_CASES)
+    def test_roster_and_choices(case, site):
+        """AC-2 (#d1). `--apply --roster all` writes `roster`, `stacks` and `practices` beside
+        `flags`; a second `--apply` writes identical bytes; the project's own lines (`roster`,
+        `include`, `exclude`, `practices`) survive a hand edit, `detected` is rewritten. An unknown
+        agent, an unknown pin, an unknown practice and a file that is not JSON each exit non-zero,
+        name the fault, and write nothing. (M2)"""
+        root, proj = iu.sandbox()
+        repo(proj, MANIFEST)
+>       ok(apply(root, site, "--roster", "all"), "--apply --roster all")
+
+tests/test_composition.py:235: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+r = CompletedProcess(args=['/Users/rmxtest4/.venv-lane/bin/rmx', 'install-hooks', '--no-git', '--no-briefing', '--no-agent... install-hooks -h' for help.\n\nError: No such option: --roster (Possible options: --no-search, --primer, --search)\n")
+what = '--apply --roster all'
+
+    def ok(r, what: str = "the command") -> str:
+        out = iu.out_of(r)
+>       assert r.returncode == 0, f"{what} exited {r.returncode}:\n{out}"
+E       AssertionError: --apply --roster all exited 2:
+E         Usage: rmx install-hooks [OPTIONS]
+E         Try 'rmx install-hooks -h' for help.
+E         
+E         Error: No such option: --roster (Possible options: --no-search, --primer, --search)
+E         
+E       assert 2 == 0
+E        +  where 2 = CompletedProcess(args=['/Users/rmxtest4/.venv-lane/bin/rmx', 'install-hooks', '--no-git', '--no-briefing', '--no-agent... install-hooks -h' for help.\n\nError: No such option: --roster (Possible options: --no-search, --primer, --search)\n").returncode
+
+tests/test_composition.py:80: AssertionError
+______________________ test_roster_and_choices[not-json] _______________________
+
+case = 'not-json'
+site = '/private/tmp/pytest-of-rmxtest4/pytest-23/compose-site0:/Users/rmxtest4/lane/runs/h1c1-red-9250a5c2.mXzx/tests/sandbox_site'
+
+    @pytest.mark.parametrize("case", _ROSTER_CASES)
+    def test_roster_and_choices(case, site):
+        """AC-2 (#d1). `--apply --roster all` writes `roster`, `stacks` and `practices` beside
+        `flags`; a second `--apply` writes identical bytes; the project's own lines (`roster`,
+        `include`, `exclude`, `practices`) survive a hand edit, `detected` is rewritten. An unknown
+        agent, an unknown pin, an unknown practice and a file that is not JSON each exit non-zero,
+        name the fault, and write nothing. (M2)"""
+        root, proj = iu.sandbox()
+        repo(proj, MANIFEST)
+>       ok(apply(root, site, "--roster", "all"), "--apply --roster all")
+
+tests/test_composition.py:235: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+r = CompletedProcess(args=['/Users/rmxtest4/.venv-lane/bin/rmx', 'install-hooks', '--no-git', '--no-briefing', '--no-agent... install-hooks -h' for help.\n\nError: No such option: --roster (Possible options: --no-search, --primer, --search)\n")
+what = '--apply --roster all'
+
+    def ok(r, what: str = "the command") -> str:
+        out = iu.out_of(r)
+>       assert r.returncode == 0, f"{what} exited {r.returncode}:\n{out}"
+E       AssertionError: --apply --roster all exited 2:
+E         Usage: rmx install-hooks [OPTIONS]
+E         Try 'rmx install-hooks -h' for help.
+E         
+E         Error: No such option: --roster (Possible options: --no-search, --primer, --search)
+E         
+E       assert 2 == 0
+E        +  where 2 = CompletedProcess(args=['/Users/rmxtest4/.venv-lane/bin/rmx', 'install-hooks', '--no-git', '--no-briefing', '--no-agent... install-hooks -h' for help.\n\nError: No such option: --roster (Possible options: --no-search, --primer, --search)\n").returncode
+
+tests/test_composition.py:80: AssertionError
+___________________________ test_detection[manifest] ___________________________
+
+case = 'manifest'
+site = '/private/tmp/pytest-of-rmxtest4/pytest-23/compose-site0:/Users/rmxtest4/lane/runs/h1c1-red-9250a5c2.mXzx/tests/sandbox_site'
+
+    @pytest.mark.parametrize("case", _DETECT_CASES)
+    def test_detection(case, site):
+        """AC-3 (#d2; ADR-0007 #stack-detection). Each branch asserts the recorded `stacks` key and
+        the printed lines of `--apply --roster all`. (M3 MIN_FILES 5 -> 4, M4 untracked counted, M5
+        a detection overriding `exclude`)"""
+        root, proj = iu.sandbox()
+        rule = proj / ".claude" / "rules" / "stack-fixlang.md"
+        if case == "manifest":
+            repo(proj, {"sub/fixlang.toml": "name = 'app'\n"})
+>           out = ok(apply(root, site, "--roster", "all"))
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_composition.py:311: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+r = CompletedProcess(args=['/Users/rmxtest4/.venv-lane/bin/rmx', 'install-hooks', '--no-git', '--no-briefing', '--no-agent... install-hooks -h' for help.\n\nError: No such option: --roster (Possible options: --no-search, --primer, --search)\n")
+what = 'the command'
+
+    def ok(r, what: str = "the command") -> str:
+        out = iu.out_of(r)
+>       assert r.returncode == 0, f"{what} exited {r.returncode}:\n{out}"
+E       AssertionError: the command exited 2:
+E         Usage: rmx install-hooks [OPTIONS]
+E         Try 'rmx install-hooks -h' for help.
+E         
+E         Error: No such option: --roster (Possible options: --no-search, --primer, --search)
+E         
+E       assert 2 == 0
+E        +  where 2 = CompletedProcess(args=['/Users/rmxtest4/.venv-lane/bin/rmx', 'install-hooks', '--no-git', '--no-briefing', '--no-agent... install-hooks -h' for help.\n\nError: No such option: --roster (Possible options: --no-search, --primer, --search)\n").returncode
+
+tests/test_composition.py:80: AssertionError
+__________________________ test_detection[five-files] __________________________
+
+case = 'five-files'
+site = '/private/tmp/pytest-of-rmxtest4/pytest-23/compose-site0:/Users/rmxtest4/lane/runs/h1c1-red-9250a5c2.mXzx/tests/sandbox_site'
+
+    @pytest.mark.parametrize("case", _DETECT_CASES)
+    def test_detection(case, site):
+        """AC-3 (#d2; ADR-0007 #stack-detection). Each branch asserts the recorded `stacks` key and
+        the printed lines of `--apply --roster all`. (M3 MIN_FILES 5 -> 4, M4 untracked counted, M5
+        a detection overriding `exclude`)"""
+        root, proj = iu.sandbox()
+        rule = proj / ".claude" / "rules" / "stack-fixlang.md"
+        if case == "manifest":
+            repo(proj, {"sub/fixlang.toml": "name = 'app'\n"})
+            out = ok(apply(root, site, "--roster", "all"))
+            det = detected(proj)
+            assert "fixlang" in det and "fixlang.toml" in str(det["fixlang"].get("by")), det
+            assert has_line(out, "fixlang", "fixlang.toml"), out
+            assert rule.is_file(), f"a detected stack's rule was not installed:\n{out}"
+        elif case == "five-files":
+            repo(proj, fxl(5))
+>           out = ok(apply(root, site, "--roster", "all"))
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_composition.py:318: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+r = CompletedProcess(args=['/Users/rmxtest4/.venv-lane/bin/rmx', 'install-hooks', '--no-git', '--no-briefing', '--no-agent... install-hooks -h' for help.\n\nError: No such option: --roster (Possible options: --no-search, --primer, --search)\n")
+what = 'the command'
+
+    def ok(r, what: str = "the command") -> str:
+        out = iu.out_of(r)
+>       assert r.returncode == 0, f"{what} exited {r.returncode}:\n{out}"
+E       AssertionError: the command exited 2:
+E         Usage: rmx install-hooks [OPTIONS]
+E         Try 'rmx install-hooks -h' for help.
+E         
+E         Error: No such option: --roster (Possible options: --no-search, --primer, --search)
+E         
+E       assert 2 == 0
+E        +  where 2 = CompletedProcess(args=['/Users/rmxtest4/.venv-lane/bin/rmx', 'install-hooks', '--no-git', '--no-briefing', '--no-agent... install-hooks -h' for help.\n\nError: No such option: --roster (Possible options: --no-search, --primer, --search)\n").returncode
+
+tests/test_composition.py:80: AssertionError
+__________________________ test_detection[four-files] __________________________
+
+case = 'four-files'
+site = '/private/tmp/pytest-of-rmxtest4/pytest-23/compose-site0:/Users/rmxtest4/lane/runs/h1c1-red-9250a5c2.mXzx/tests/sandbox_site'
+
+    @pytest.mark.parametrize("case", _DETECT_CASES)
+    def test_detection(case, site):
+        """AC-3 (#d2; ADR-0007 #stack-detection). Each branch asserts the recorded `stacks` key and
+        the printed lines of `--apply --roster all`. (M3 MIN_FILES 5 -> 4, M4 untracked counted, M5
+        a detection overriding `exclude`)"""
+        root, proj = iu.sandbox()
+        rule = proj / ".claude" / "rules" / "stack-fixlang.md"
+        if case == "manifest":
+            repo(proj, {"sub/fixlang.toml": "name = 'app'\n"})
+            out = ok(apply(root, site, "--roster", "all"))
+            det = detected(proj)
+            assert "fixlang" in det and "fixlang.toml" in str(det["fixlang"].get("by")), det
+            assert has_line(out, "fixlang", "fixlang.toml"), out
+            assert rule.is_file(), f"a detected stack's rule was not installed:\n{out}"
+        elif case == "five-files":
+            repo(proj, fxl(5))
+            out = ok(apply(root, site, "--roster", "all"))
+            det = detected(proj)
+            assert "fixlang" in det, f"5 tracked .fxl files did not detect fixlang: {det}\n{out}"
+            assert ".fxl" in str(det["fixlang"].get("by")), det
+            assert det["fixlang"].get("files") == 5, det
+            assert has_line(out, "fixlang", ".fxl"), out
+        elif case == "four-files":
+            repo(proj, fxl(4))
+>           out = ok(apply(root, site, "--roster", "all"))
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_composition.py:326: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+r = CompletedProcess(args=['/Users/rmxtest4/.venv-lane/bin/rmx', 'install-hooks', '--no-git', '--no-briefing', '--no-agent... install-hooks -h' for help.\n\nError: No such option: --roster (Possible options: --no-search, --primer, --search)\n")
+what = 'the command'
+
+    def ok(r, what: str = "the command") -> str:
+        out = iu.out_of(r)
+>       assert r.returncode == 0, f"{what} exited {r.returncode}:\n{out}"
+E       AssertionError: the command exited 2:
+E         Usage: rmx install-hooks [OPTIONS]
+E         Try 'rmx install-hooks -h' for help.
+E         
+E         Error: No such option: --roster (Possible options: --no-search, --primer, --search)
+E         
+E       assert 2 == 0
+E        +  where 2 = CompletedProcess(args=['/Users/rmxtest4/.venv-lane/bin/rmx', 'install-hooks', '--no-git', '--no-briefing', '--no-agent... install-hooks -h' for help.\n\nError: No such option: --roster (Possible options: --no-search, --primer, --search)\n").returncode
+
+tests/test_composition.py:80: AssertionError
+______________________ test_detection[untracked-ignored] _______________________
+
+case = 'untracked-ignored'
+site = '/private/tmp/pytest-of-rmxtest4/pytest-23/compose-site0:/Users/rmxtest4/lane/runs/h1c1-red-9250a5c2.mXzx/tests/sandbox_site'
+
+    @pytest.mark.parametrize("case", _DETECT_CASES)
+    def test_detection(case, site):
+        """AC-3 (#d2; ADR-0007 #stack-detection). Each branch asserts the recorded `stacks` key and
+        the printed lines of `--apply --roster all`. (M3 MIN_FILES 5 -> 4, M4 untracked counted, M5
+        a detection overriding `exclude`)"""
+        root, proj = iu.sandbox()
+        rule = proj / ".claude" / "rules" / "stack-fixlang.md"
+        if case == "manifest":
+            repo(proj, {"sub/fixlang.toml": "name = 'app'\n"})
+            out = ok(apply(root, site, "--roster", "all"))
+            det = detected(proj)
+            assert "fixlang" in det and "fixlang.toml" in str(det["fixlang"].get("by")), det
+            assert has_line(out, "fixlang", "fixlang.toml"), out
+            assert rule.is_file(), f"a detected stack's rule was not installed:\n{out}"
+        elif case == "five-files":
+            repo(proj, fxl(5))
+            out = ok(apply(root, site, "--roster", "all"))
+            det = detected(proj)
+            assert "fixlang" in det, f"5 tracked .fxl files did not detect fixlang: {det}\n{out}"
+            assert ".fxl" in str(det["fixlang"].get("by")), det
+            assert det["fixlang"].get("files") == 5, det
+            assert has_line(out, "fixlang", ".fxl"), out
+        elif case == "four-files":
+            repo(proj, fxl(4))
+            out = ok(apply(root, site, "--roster", "all"))
+            assert "fixlang" not in detected(proj), f"4 files detected a stack:\n{out}"
+            assert not rule.exists()
+            assert "stacks" in flags_of(proj), "no `stacks` key recorded"
+        elif case == "untracked-ignored":
+            repo(proj, {**fxl(3), ".gitignore": "ignored/\n"})
+            write(proj, {**fxl(2, "loose"), **fxl(2, "ignored")})
+>           out = ok(apply(root, site, "--roster", "all"))
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_composition.py:333: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+r = CompletedProcess(args=['/Users/rmxtest4/.venv-lane/bin/rmx', 'install-hooks', '--no-git', '--no-briefing', '--no-agent... install-hooks -h' for help.\n\nError: No such option: --roster (Possible options: --no-search, --primer, --search)\n")
+what = 'the command'
+
+    def ok(r, what: str = "the command") -> str:
+        out = iu.out_of(r)
+>       assert r.returncode == 0, f"{what} exited {r.returncode}:\n{out}"
+E       AssertionError: the command exited 2:
+E         Usage: rmx install-hooks [OPTIONS]
+E         Try 'rmx install-hooks -h' for help.
+E         
+E         Error: No such option: --roster (Possible options: --no-search, --primer, --search)
+E         
+E       assert 2 == 0
+E        +  where 2 = CompletedProcess(args=['/Users/rmxtest4/.venv-lane/bin/rmx', 'install-hooks', '--no-git', '--no-briefing', '--no-agent... install-hooks -h' for help.\n\nError: No such option: --roster (Possible options: --no-search, --primer, --search)\n").returncode
+
+tests/test_composition.py:80: AssertionError
+___________________________ test_detection[vendored] ___________________________
+
+case = 'vendored'
+site = '/private/tmp/pytest-of-rmxtest4/pytest-23/compose-site0:/Users/rmxtest4/lane/runs/h1c1-red-9250a5c2.mXzx/tests/sandbox_site'
+
+    @pytest.mark.parametrize("case", _DETECT_CASES)
+    def test_detection(case, site):
+        """AC-3 (#d2; ADR-0007 #stack-detection). Each branch asserts the recorded `stacks` key and
+        the printed lines of `--apply --roster all`. (M3 MIN_FILES 5 -> 4, M4 untracked counted, M5
+        a detection overriding `exclude`)"""
+        root, proj = iu.sandbox()
+        rule = proj / ".claude" / "rules" / "stack-fixlang.md"
+        if case == "manifest":
+            repo(proj, {"sub/fixlang.toml": "name = 'app'\n"})
+            out = ok(apply(root, site, "--roster", "all"))
+            det = detected(proj)
+            assert "fixlang" in det and "fixlang.toml" in str(det["fixlang"].get("by")), det
+            assert has_line(out, "fixlang", "fixlang.toml"), out
+            assert rule.is_file(), f"a detected stack's rule was not installed:\n{out}"
+        elif case == "five-files":
+            repo(proj, fxl(5))
+            out = ok(apply(root, site, "--roster", "all"))
+            det = detected(proj)
+            assert "fixlang" in det, f"5 tracked .fxl files did not detect fixlang: {det}\n{out}"
+            assert ".fxl" in str(det["fixlang"].get("by")), det
+            assert det["fixlang"].get("files") == 5, det
+            assert has_line(out, "fixlang", ".fxl"), out
+        elif case == "four-files":
+            repo(proj, fxl(4))
+            out = ok(apply(root, site, "--roster", "all"))
+            assert "fixlang" not in detected(proj), f"4 files detected a stack:\n{out}"
+            assert not rule.exists()
+            assert "stacks" in flags_of(proj), "no `stacks` key recorded"
+        elif case == "untracked-ignored":
+            repo(proj, {**fxl(3), ".gitignore": "ignored/\n"})
+            write(proj, {**fxl(2, "loose"), **fxl(2, "ignored")})
+            out = ok(apply(root, site, "--roster", "all"))
+            assert "fixlang" not in detected(proj), (
+                f"untracked or ignored files were counted (3 tracked + 2 untracked + 2 ignored):\n"
+                f"{detected(proj)}\n{out}")
+            assert not rule.exists()
+        elif case == "vendored":
+            repo(proj, fxl(5, "vendor/lib"))
+>           out = ok(apply(root, site, "--roster", "all"))
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_composition.py:340: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+r = CompletedProcess(args=['/Users/rmxtest4/.venv-lane/bin/rmx', 'install-hooks', '--no-git', '--no-briefing', '--no-agent... install-hooks -h' for help.\n\nError: No such option: --roster (Possible options: --no-search, --primer, --search)\n")
+what = 'the command'
+
+    def ok(r, what: str = "the command") -> str:
+        out = iu.out_of(r)
+>       assert r.returncode == 0, f"{what} exited {r.returncode}:\n{out}"
+E       AssertionError: the command exited 2:
+E         Usage: rmx install-hooks [OPTIONS]
+E         Try 'rmx install-hooks -h' for help.
+E         
+E         Error: No such option: --roster (Possible options: --no-search, --primer, --search)
+E         
+E       assert 2 == 0
+E        +  where 2 = CompletedProcess(args=['/Users/rmxtest4/.venv-lane/bin/rmx', 'install-hooks', '--no-git', '--no-briefing', '--no-agent... install-hooks -h' for help.\n\nError: No such option: --roster (Possible options: --no-search, --primer, --search)\n").returncode
+
+tests/test_composition.py:80: AssertionError
+______________________ test_detection[framework-with-dep] ______________________
+
+case = 'framework-with-dep'
+site = '/private/tmp/pytest-of-rmxtest4/pytest-23/compose-site0:/Users/rmxtest4/lane/runs/h1c1-red-9250a5c2.mXzx/tests/sandbox_site'
+
+    @pytest.mark.parametrize("case", _DETECT_CASES)
+    def test_detection(case, site):
+        """AC-3 (#d2; ADR-0007 #stack-detection). Each branch asserts the recorded `stacks` key and
+        the printed lines of `--apply --roster all`. (M3 MIN_FILES 5 -> 4, M4 untracked counted, M5
+        a detection overriding `exclude`)"""
+        root, proj = iu.sandbox()
+        rule = proj / ".claude" / "rules" / "stack-fixlang.md"
+        if case == "manifest":
+            repo(proj, {"sub/fixlang.toml": "name = 'app'\n"})
+            out = ok(apply(root, site, "--roster", "all"))
+            det = detected(proj)
+            assert "fixlang" in det and "fixlang.toml" in str(det["fixlang"].get("by")), det
+            assert has_line(out, "fixlang", "fixlang.toml"), out
+            assert rule.is_file(), f"a detected stack's rule was not installed:\n{out}"
+        elif case == "five-files":
+            repo(proj, fxl(5))
+            out = ok(apply(root, site, "--roster", "all"))
+            det = detected(proj)
+            assert "fixlang" in det, f"5 tracked .fxl files did not detect fixlang: {det}\n{out}"
+            assert ".fxl" in str(det["fixlang"].get("by")), det
+            assert det["fixlang"].get("files") == 5, det
+            assert has_line(out, "fixlang", ".fxl"), out
+        elif case == "four-files":
+            repo(proj, fxl(4))
+            out = ok(apply(root, site, "--roster", "all"))
+            assert "fixlang" not in detected(proj), f"4 files detected a stack:\n{out}"
+            assert not rule.exists()
+            assert "stacks" in flags_of(proj), "no `stacks` key recorded"
+        elif case == "untracked-ignored":
+            repo(proj, {**fxl(3), ".gitignore": "ignored/\n"})
+            write(proj, {**fxl(2, "loose"), **fxl(2, "ignored")})
+            out = ok(apply(root, site, "--roster", "all"))
+            assert "fixlang" not in detected(proj), (
+                f"untracked or ignored files were counted (3 tracked + 2 untracked + 2 ignored):\n"
+                f"{detected(proj)}\n{out}")
+            assert not rule.exists()
+        elif case == "vendored":
+            repo(proj, fxl(5, "vendor/lib"))
+            out = ok(apply(root, site, "--roster", "all"))
+            assert "fixlang" not in detected(proj), f"vendored files were counted:\n{out}"
+            assert has_line(out, "vendor", "5"), f"the dropped vendored files are not counted:\n{out}"
+        elif case == "framework-with-dep":
+            repo(proj, {**fxl(5), **WITH_FIXWEB})
+>           out = ok(apply(root, site, "--roster", "all"))
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_composition.py:345: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+r = CompletedProcess(args=['/Users/rmxtest4/.venv-lane/bin/rmx', 'install-hooks', '--no-git', '--no-briefing', '--no-agent... install-hooks -h' for help.\n\nError: No such option: --roster (Possible options: --no-search, --primer, --search)\n")
+what = 'the command'
+
+    def ok(r, what: str = "the command") -> str:
+        out = iu.out_of(r)
+>       assert r.returncode == 0, f"{what} exited {r.returncode}:\n{out}"
+E       AssertionError: the command exited 2:
+E         Usage: rmx install-hooks [OPTIONS]
+E         Try 'rmx install-hooks -h' for help.
+E         
+E         Error: No such option: --roster (Possible options: --no-search, --primer, --search)
+E         
+E       assert 2 == 0
+E        +  where 2 = CompletedProcess(args=['/Users/rmxtest4/.venv-lane/bin/rmx', 'install-hooks', '--no-git', '--no-briefing', '--no-agent... install-hooks -h' for help.\n\nError: No such option: --roster (Possible options: --no-search, --primer, --search)\n").returncode
+
+tests/test_composition.py:80: AssertionError
+____________________ test_detection[framework-without-dep] _____________________
+
+case = 'framework-without-dep'
+site = '/private/tmp/pytest-of-rmxtest4/pytest-23/compose-site0:/Users/rmxtest4/lane/runs/h1c1-red-9250a5c2.mXzx/tests/sandbox_site'
+
+    @pytest.mark.parametrize("case", _DETECT_CASES)
+    def test_detection(case, site):
+        """AC-3 (#d2; ADR-0007 #stack-detection). Each branch asserts the recorded `stacks` key and
+        the printed lines of `--apply --roster all`. (M3 MIN_FILES 5 -> 4, M4 untracked counted, M5
+        a detection overriding `exclude`)"""
+        root, proj = iu.sandbox()
+        rule = proj / ".claude" / "rules" / "stack-fixlang.md"
+        if case == "manifest":
+            repo(proj, {"sub/fixlang.toml": "name = 'app'\n"})
+            out = ok(apply(root, site, "--roster", "all"))
+            det = detected(proj)
+            assert "fixlang" in det and "fixlang.toml" in str(det["fixlang"].get("by")), det
+            assert has_line(out, "fixlang", "fixlang.toml"), out
+            assert rule.is_file(), f"a detected stack's rule was not installed:\n{out}"
+        elif case == "five-files":
+            repo(proj, fxl(5))
+            out = ok(apply(root, site, "--roster", "all"))
+            det = detected(proj)
+            assert "fixlang" in det, f"5 tracked .fxl files did not detect fixlang: {det}\n{out}"
+            assert ".fxl" in str(det["fixlang"].get("by")), det
+            assert det["fixlang"].get("files") == 5, det
+            assert has_line(out, "fixlang", ".fxl"), out
+        elif case == "four-files":
+            repo(proj, fxl(4))
+            out = ok(apply(root, site, "--roster", "all"))
+            assert "fixlang" not in detected(proj), f"4 files detected a stack:\n{out}"
+            assert not rule.exists()
+            assert "stacks" in flags_of(proj), "no `stacks` key recorded"
+        elif case == "untracked-ignored":
+            repo(proj, {**fxl(3), ".gitignore": "ignored/\n"})
+            write(proj, {**fxl(2, "loose"), **fxl(2, "ignored")})
+            out = ok(apply(root, site, "--roster", "all"))
+            assert "fixlang" not in detected(proj), (
+                f"untracked or ignored files were counted (3 tracked + 2 untracked + 2 ignored):\n"
+                f"{detected(proj)}\n{out}")
+            assert not rule.exists()
+        elif case == "vendored":
+            repo(proj, fxl(5, "vendor/lib"))
+            out = ok(apply(root, site, "--roster", "all"))
+            assert "fixlang" not in detected(proj), f"vendored files were counted:\n{out}"
+            assert has_line(out, "vendor", "5"), f"the dropped vendored files are not counted:\n{out}"
+        elif case == "framework-with-dep":
+            repo(proj, {**fxl(5), **WITH_FIXWEB})
+            out = ok(apply(root, site, "--roster", "all"))
+            det = detected(proj)
+            assert {"fixlang", "fixlang-web"} <= set(det), det
+            assert "fixweb" in str(det["fixlang-web"].get("by")), det
+            assert has_line(out, "fixlang-web", "fixweb"), out
+            assert (proj / ".claude" / "rules" / "stack-fixlang-web.md").is_file()
+        elif case == "framework-without-dep":
+            repo(proj, {**fxl(5),
+                        "package.json": json.dumps({"dependencies": {"other": "1"}}) + "\n",
+                        "README.md": "This app could use fixweb one day.\n"})
+>           out = ok(apply(root, site, "--roster", "all"))
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_composition.py:355: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+r = CompletedProcess(args=['/Users/rmxtest4/.venv-lane/bin/rmx', 'install-hooks', '--no-git', '--no-briefing', '--no-agent... install-hooks -h' for help.\n\nError: No such option: --roster (Possible options: --no-search, --primer, --search)\n")
+what = 'the command'
+
+    def ok(r, what: str = "the command") -> str:
+        out = iu.out_of(r)
+>       assert r.returncode == 0, f"{what} exited {r.returncode}:\n{out}"
+E       AssertionError: the command exited 2:
+E         Usage: rmx install-hooks [OPTIONS]
+E         Try 'rmx install-hooks -h' for help.
+E         
+E         Error: No such option: --roster (Possible options: --no-search, --primer, --search)
+E         
+E       assert 2 == 0
+E        +  where 2 = CompletedProcess(args=['/Users/rmxtest4/.venv-lane/bin/rmx', 'install-hooks', '--no-git', '--no-briefing', '--no-agent... install-hooks -h' for help.\n\nError: No such option: --roster (Possible options: --no-search, --primer, --search)\n").returncode
+
+tests/test_composition.py:80: AssertionError
+____________________ test_detection[framework-without-base] ____________________
+
+case = 'framework-without-base'
+site = '/private/tmp/pytest-of-rmxtest4/pytest-23/compose-site0:/Users/rmxtest4/lane/runs/h1c1-red-9250a5c2.mXzx/tests/sandbox_site'
+
+    @pytest.mark.parametrize("case", _DETECT_CASES)
+    def test_detection(case, site):
+        """AC-3 (#d2; ADR-0007 #stack-detection). Each branch asserts the recorded `stacks` key and
+        the printed lines of `--apply --roster all`. (M3 MIN_FILES 5 -> 4, M4 untracked counted, M5
+        a detection overriding `exclude`)"""
+        root, proj = iu.sandbox()
+        rule = proj / ".claude" / "rules" / "stack-fixlang.md"
+        if case == "manifest":
+            repo(proj, {"sub/fixlang.toml": "name = 'app'\n"})
+            out = ok(apply(root, site, "--roster", "all"))
+            det = detected(proj)
+            assert "fixlang" in det and "fixlang.toml" in str(det["fixlang"].get("by")), det
+            assert has_line(out, "fixlang", "fixlang.toml"), out
+            assert rule.is_file(), f"a detected stack's rule was not installed:\n{out}"
+        elif case == "five-files":
+            repo(proj, fxl(5))
+            out = ok(apply(root, site, "--roster", "all"))
+            det = detected(proj)
+            assert "fixlang" in det, f"5 tracked .fxl files did not detect fixlang: {det}\n{out}"
+            assert ".fxl" in str(det["fixlang"].get("by")), det
+            assert det["fixlang"].get("files") == 5, det
+            assert has_line(out, "fixlang", ".fxl"), out
+        elif case == "four-files":
+            repo(proj, fxl(4))
+            out = ok(apply(root, site, "--roster", "all"))
+            assert "fixlang" not in detected(proj), f"4 files detected a stack:\n{out}"
+            assert not rule.exists()
+            assert "stacks" in flags_of(proj), "no `stacks` key recorded"
+        elif case == "untracked-ignored":
+            repo(proj, {**fxl(3), ".gitignore": "ignored/\n"})
+            write(proj, {**fxl(2, "loose"), **fxl(2, "ignored")})
+            out = ok(apply(root, site, "--roster", "all"))
+            assert "fixlang" not in detected(proj), (
+                f"untracked or ignored files were counted (3 tracked + 2 untracked + 2 ignored):\n"
+                f"{detected(proj)}\n{out}")
+            assert not rule.exists()
+        elif case == "vendored":
+            repo(proj, fxl(5, "vendor/lib"))
+            out = ok(apply(root, site, "--roster", "all"))
+            assert "fixlang" not in detected(proj), f"vendored files were counted:\n{out}"
+            assert has_line(out, "vendor", "5"), f"the dropped vendored files are not counted:\n{out}"
+        elif case == "framework-with-dep":
+            repo(proj, {**fxl(5), **WITH_FIXWEB})
+            out = ok(apply(root, site, "--roster", "all"))
+            det = detected(proj)
+            assert {"fixlang", "fixlang-web"} <= set(det), det
+            assert "fixweb" in str(det["fixlang-web"].get("by")), det
+            assert has_line(out, "fixlang-web", "fixweb"), out
+            assert (proj / ".claude" / "rules" / "stack-fixlang-web.md").is_file()
+        elif case == "framework-without-dep":
+            repo(proj, {**fxl(5),
+                        "package.json": json.dumps({"dependencies": {"other": "1"}}) + "\n",
+                        "README.md": "This app could use fixweb one day.\n"})
+            out = ok(apply(root, site, "--roster", "all"))
+            det = detected(proj)
+            assert "fixlang" in det and "fixlang-web" not in det, (
+                f"a framework was detected without its dependency in a manifest's list: {det}")
+            assert not (proj / ".claude" / "rules" / "stack-fixlang-web.md").exists()
+        elif case == "framework-without-base":
+            # L281 (T11): `requires` means the base stack is SELECTED (detected or included). With
+            # the dependency in a manifest but fixlang neither detected nor chosen, fixlang-web is
+            # not selected, and the run says so; once fixlang is included, it is.
+            web_rule = proj / ".claude" / "rules" / "stack-fixlang-web.md"
+            repo(proj, {**fxl(2), **WITH_FIXWEB})
+>           out = ok(apply(root, site, "--roster", "all"))
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_composition.py:366: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+r = CompletedProcess(args=['/Users/rmxtest4/.venv-lane/bin/rmx', 'install-hooks', '--no-git', '--no-briefing', '--no-agent... install-hooks -h' for help.\n\nError: No such option: --roster (Possible options: --no-search, --primer, --search)\n")
+what = 'the command'
+
+    def ok(r, what: str = "the command") -> str:
+        out = iu.out_of(r)
+>       assert r.returncode == 0, f"{what} exited {r.returncode}:\n{out}"
+E       AssertionError: the command exited 2:
+E         Usage: rmx install-hooks [OPTIONS]
+E         Try 'rmx install-hooks -h' for help.
+E         
+E         Error: No such option: --roster (Possible options: --no-search, --primer, --search)
+E         
+E       assert 2 == 0
+E        +  where 2 = CompletedProcess(args=['/Users/rmxtest4/.venv-lane/bin/rmx', 'install-hooks', '--no-git', '--no-briefing', '--no-agent... install-hooks -h' for help.\n\nError: No such option: --roster (Possible options: --no-search, --primer, --search)\n").returncode
+
+tests/test_composition.py:80: AssertionError
+___________________________ test_detection[include] ____________________________
+
+case = 'include'
+site = '/private/tmp/pytest-of-rmxtest4/pytest-23/compose-site0:/Users/rmxtest4/lane/runs/h1c1-red-9250a5c2.mXzx/tests/sandbox_site'
+
+    @pytest.mark.parametrize("case", _DETECT_CASES)
+    def test_detection(case, site):
+        """AC-3 (#d2; ADR-0007 #stack-detection). Each branch asserts the recorded `stacks` key and
+        the printed lines of `--apply --roster all`. (M3 MIN_FILES 5 -> 4, M4 untracked counted, M5
+        a detection overriding `exclude`)"""
+        root, proj = iu.sandbox()
+        rule = proj / ".claude" / "rules" / "stack-fixlang.md"
+        if case == "manifest":
+            repo(proj, {"sub/fixlang.toml": "name = 'app'\n"})
+            out = ok(apply(root, site, "--roster", "all"))
+            det = detected(proj)
+            assert "fixlang" in det and "fixlang.toml" in str(det["fixlang"].get("by")), det
+            assert has_line(out, "fixlang", "fixlang.toml"), out
+            assert rule.is_file(), f"a detected stack's rule was not installed:\n{out}"
+        elif case == "five-files":
+            repo(proj, fxl(5))
+            out = ok(apply(root, site, "--roster", "all"))
+            det = detected(proj)
+            assert "fixlang" in det, f"5 tracked .fxl files did not detect fixlang: {det}\n{out}"
+            assert ".fxl" in str(det["fixlang"].get("by")), det
+            assert det["fixlang"].get("files") == 5, det
+            assert has_line(out, "fixlang", ".fxl"), out
+        elif case == "four-files":
+            repo(proj, fxl(4))
+            out = ok(apply(root, site, "--roster", "all"))
+            assert "fixlang" not in detected(proj), f"4 files detected a stack:\n{out}"
+            assert not rule.exists()
+            assert "stacks" in flags_of(proj), "no `stacks` key recorded"
+        elif case == "untracked-ignored":
+            repo(proj, {**fxl(3), ".gitignore": "ignored/\n"})
+            write(proj, {**fxl(2, "loose"), **fxl(2, "ignored")})
+            out = ok(apply(root, site, "--roster", "all"))
+            assert "fixlang" not in detected(proj), (
+                f"untracked or ignored files were counted (3 tracked + 2 untracked + 2 ignored):\n"
+                f"{detected(proj)}\n{out}")
+            assert not rule.exists()
+        elif case == "vendored":
+            repo(proj, fxl(5, "vendor/lib"))
+            out = ok(apply(root, site, "--roster", "all"))
+            assert "fixlang" not in detected(proj), f"vendored files were counted:\n{out}"
+            assert has_line(out, "vendor", "5"), f"the dropped vendored files are not counted:\n{out}"
+        elif case == "framework-with-dep":
+            repo(proj, {**fxl(5), **WITH_FIXWEB})
+            out = ok(apply(root, site, "--roster", "all"))
+            det = detected(proj)
+            assert {"fixlang", "fixlang-web"} <= set(det), det
+            assert "fixweb" in str(det["fixlang-web"].get("by")), det
+            assert has_line(out, "fixlang-web", "fixweb"), out
+            assert (proj / ".claude" / "rules" / "stack-fixlang-web.md").is_file()
+        elif case == "framework-without-dep":
+            repo(proj, {**fxl(5),
+                        "package.json": json.dumps({"dependencies": {"other": "1"}}) + "\n",
+                        "README.md": "This app could use fixweb one day.\n"})
+            out = ok(apply(root, site, "--roster", "all"))
+            det = detected(proj)
+            assert "fixlang" in det and "fixlang-web" not in det, (
+                f"a framework was detected without its dependency in a manifest's list: {det}")
+            assert not (proj / ".claude" / "rules" / "stack-fixlang-web.md").exists()
+        elif case == "framework-without-base":
+            # L281 (T11): `requires` means the base stack is SELECTED (detected or included). With
+            # the dependency in a manifest but fixlang neither detected nor chosen, fixlang-web is
+            # not selected, and the run says so; once fixlang is included, it is.
+            web_rule = proj / ".claude" / "rules" / "stack-fixlang-web.md"
+            repo(proj, {**fxl(2), **WITH_FIXWEB})
+            out = ok(apply(root, site, "--roster", "all"))
+            assert "fixlang" not in detected(proj), detected(proj)
+            assert not web_rule.exists() and not skill_file(proj, "fixrole-fixlang-web").exists(), (
+                f"a framework was selected without its base stack:\n{out}")
+            assert "fixrole-fixlang-web" not in (skills_of(agent(proj, "fixrole")) or [])
+            said = [ln for ln in out.splitlines() if "fixlang-web" in ln
+                    and ("not selected" in ln or "requires" in ln)]
+            assert said, f"no line says fixlang-web is not selected for want of fixlang:\n{out}"
+            edit_flags(proj, lambda d: d["stacks"].__setitem__("include", ["fixlang"]))
+            out = ok(apply(root, site))
+            assert web_rule.is_file(), (
+                f"the framework is not selected once its base stack is included:\n{out}")
+        elif case == "include":
+            repo(proj, {"README.md": "nothing of fixlang here\n"})
+>           ok(apply(root, site, "--roster", "all"))
+
+tests/test_composition.py:380: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+r = CompletedProcess(args=['/Users/rmxtest4/.venv-lane/bin/rmx', 'install-hooks', '--no-git', '--no-briefing', '--no-agent... install-hooks -h' for help.\n\nError: No such option: --roster (Possible options: --no-search, --primer, --search)\n")
+what = 'the command'
+
+    def ok(r, what: str = "the command") -> str:
+        out = iu.out_of(r)
+>       assert r.returncode == 0, f"{what} exited {r.returncode}:\n{out}"
+E       AssertionError: the command exited 2:
+E         Usage: rmx install-hooks [OPTIONS]
+E         Try 'rmx install-hooks -h' for help.
+E         
+E         Error: No such option: --roster (Possible options: --no-search, --primer, --search)
+E         
+E       assert 2 == 0
+E        +  where 2 = CompletedProcess(args=['/Users/rmxtest4/.venv-lane/bin/rmx', 'install-hooks', '--no-git', '--no-briefing', '--no-agent... install-hooks -h' for help.\n\nError: No such option: --roster (Possible options: --no-search, --primer, --search)\n").returncode
+
+tests/test_composition.py:80: AssertionError
+____________________ test_detection[exclude-over-detection] ____________________
+
+case = 'exclude-over-detection'
+site = '/private/tmp/pytest-of-rmxtest4/pytest-23/compose-site0:/Users/rmxtest4/lane/runs/h1c1-red-9250a5c2.mXzx/tests/sandbox_site'
+
+    @pytest.mark.parametrize("case", _DETECT_CASES)
+    def test_detection(case, site):
+        """AC-3 (#d2; ADR-0007 #stack-detection). Each branch asserts the recorded `stacks` key and
+        the printed lines of `--apply --roster all`. (M3 MIN_FILES 5 -> 4, M4 untracked counted, M5
+        a detection overriding `exclude`)"""
+        root, proj = iu.sandbox()
+        rule = proj / ".claude" / "rules" / "stack-fixlang.md"
+        if case == "manifest":
+            repo(proj, {"sub/fixlang.toml": "name = 'app'\n"})
+            out = ok(apply(root, site, "--roster", "all"))
+            det = detected(proj)
+            assert "fixlang" in det and "fixlang.toml" in str(det["fixlang"].get("by")), det
+            assert has_line(out, "fixlang", "fixlang.toml"), out
+            assert rule.is_file(), f"a detected stack's rule was not installed:\n{out}"
+        elif case == "five-files":
+            repo(proj, fxl(5))
+            out = ok(apply(root, site, "--roster", "all"))
+            det = detected(proj)
+            assert "fixlang" in det, f"5 tracked .fxl files did not detect fixlang: {det}\n{out}"
+            assert ".fxl" in str(det["fixlang"].get("by")), det
+            assert det["fixlang"].get("files") == 5, det
+            assert has_line(out, "fixlang", ".fxl"), out
+        elif case == "four-files":
+            repo(proj, fxl(4))
+            out = ok(apply(root, site, "--roster", "all"))
+            assert "fixlang" not in detected(proj), f"4 files detected a stack:\n{out}"
+            assert not rule.exists()
+            assert "stacks" in flags_of(proj), "no `stacks` key recorded"
+        elif case == "untracked-ignored":
+            repo(proj, {**fxl(3), ".gitignore": "ignored/\n"})
+            write(proj, {**fxl(2, "loose"), **fxl(2, "ignored")})
+            out = ok(apply(root, site, "--roster", "all"))
+            assert "fixlang" not in detected(proj), (
+                f"untracked or ignored files were counted (3 tracked + 2 untracked + 2 ignored):\n"
+                f"{detected(proj)}\n{out}")
+            assert not rule.exists()
+        elif case == "vendored":
+            repo(proj, fxl(5, "vendor/lib"))
+            out = ok(apply(root, site, "--roster", "all"))
+            assert "fixlang" not in detected(proj), f"vendored files were counted:\n{out}"
+            assert has_line(out, "vendor", "5"), f"the dropped vendored files are not counted:\n{out}"
+        elif case == "framework-with-dep":
+            repo(proj, {**fxl(5), **WITH_FIXWEB})
+            out = ok(apply(root, site, "--roster", "all"))
+            det = detected(proj)
+            assert {"fixlang", "fixlang-web"} <= set(det), det
+            assert "fixweb" in str(det["fixlang-web"].get("by")), det
+            assert has_line(out, "fixlang-web", "fixweb"), out
+            assert (proj / ".claude" / "rules" / "stack-fixlang-web.md").is_file()
+        elif case == "framework-without-dep":
+            repo(proj, {**fxl(5),
+                        "package.json": json.dumps({"dependencies": {"other": "1"}}) + "\n",
+                        "README.md": "This app could use fixweb one day.\n"})
+            out = ok(apply(root, site, "--roster", "all"))
+            det = detected(proj)
+            assert "fixlang" in det and "fixlang-web" not in det, (
+                f"a framework was detected without its dependency in a manifest's list: {det}")
+            assert not (proj / ".claude" / "rules" / "stack-fixlang-web.md").exists()
+        elif case == "framework-without-base":
+            # L281 (T11): `requires` means the base stack is SELECTED (detected or included). With
+            # the dependency in a manifest but fixlang neither detected nor chosen, fixlang-web is
+            # not selected, and the run says so; once fixlang is included, it is.
+            web_rule = proj / ".claude" / "rules" / "stack-fixlang-web.md"
+            repo(proj, {**fxl(2), **WITH_FIXWEB})
+            out = ok(apply(root, site, "--roster", "all"))
+            assert "fixlang" not in detected(proj), detected(proj)
+            assert not web_rule.exists() and not skill_file(proj, "fixrole-fixlang-web").exists(), (
+                f"a framework was selected without its base stack:\n{out}")
+            assert "fixrole-fixlang-web" not in (skills_of(agent(proj, "fixrole")) or [])
+            said = [ln for ln in out.splitlines() if "fixlang-web" in ln
+                    and ("not selected" in ln or "requires" in ln)]
+            assert said, f"no line says fixlang-web is not selected for want of fixlang:\n{out}"
+            edit_flags(proj, lambda d: d["stacks"].__setitem__("include", ["fixlang"]))
+            out = ok(apply(root, site))
+            assert web_rule.is_file(), (
+                f"the framework is not selected once its base stack is included:\n{out}")
+        elif case == "include":
+            repo(proj, {"README.md": "nothing of fixlang here\n"})
+            ok(apply(root, site, "--roster", "all"))
+            assert not rule.exists()
+            edit_flags(proj, lambda d: d["stacks"].__setitem__("include", ["fixlang"]))
+            out = ok(apply(root, site))
+            assert stacks_of(proj).get("include") == ["fixlang"]
+            assert "fixlang" not in detected(proj)
+            assert rule.is_file(), f"an included stack's rule was not installed:\n{out}"
+            assert has_line(out, "fixlang", "include"), out
+        elif case == "exclude-over-detection":
+            repo(proj, fxl(5))
+>           ok(apply(root, site, "--roster", "all"))
+
+tests/test_composition.py:390: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+r = CompletedProcess(args=['/Users/rmxtest4/.venv-lane/bin/rmx', 'install-hooks', '--no-git', '--no-briefing', '--no-agent... install-hooks -h' for help.\n\nError: No such option: --roster (Possible options: --no-search, --primer, --search)\n")
+what = 'the command'
+
+    def ok(r, what: str = "the command") -> str:
+        out = iu.out_of(r)
+>       assert r.returncode == 0, f"{what} exited {r.returncode}:\n{out}"
+E       AssertionError: the command exited 2:
+E         Usage: rmx install-hooks [OPTIONS]
+E         Try 'rmx install-hooks -h' for help.
+E         
+E         Error: No such option: --roster (Possible options: --no-search, --primer, --search)
+E         
+E       assert 2 == 0
+E        +  where 2 = CompletedProcess(args=['/Users/rmxtest4/.venv-lane/bin/rmx', 'install-hooks', '--no-git', '--no-briefing', '--no-agent... install-hooks -h' for help.\n\nError: No such option: --roster (Possible options: --no-search, --primer, --search)\n").returncode
+
+tests/test_composition.py:80: AssertionError
+__________________________ test_detection[unmatched] ___________________________
+
+case = 'unmatched'
+site = '/private/tmp/pytest-of-rmxtest4/pytest-23/compose-site0:/Users/rmxtest4/lane/runs/h1c1-red-9250a5c2.mXzx/tests/sandbox_site'
+
+    @pytest.mark.parametrize("case", _DETECT_CASES)
+    def test_detection(case, site):
+        """AC-3 (#d2; ADR-0007 #stack-detection). Each branch asserts the recorded `stacks` key and
+        the printed lines of `--apply --roster all`. (M3 MIN_FILES 5 -> 4, M4 untracked counted, M5
+        a detection overriding `exclude`)"""
+        root, proj = iu.sandbox()
+        rule = proj / ".claude" / "rules" / "stack-fixlang.md"
+        if case == "manifest":
+            repo(proj, {"sub/fixlang.toml": "name = 'app'\n"})
+            out = ok(apply(root, site, "--roster", "all"))
+            det = detected(proj)
+            assert "fixlang" in det and "fixlang.toml" in str(det["fixlang"].get("by")), det
+            assert has_line(out, "fixlang", "fixlang.toml"), out
+            assert rule.is_file(), f"a detected stack's rule was not installed:\n{out}"
+        elif case == "five-files":
+            repo(proj, fxl(5))
+            out = ok(apply(root, site, "--roster", "all"))
+            det = detected(proj)
+            assert "fixlang" in det, f"5 tracked .fxl files did not detect fixlang: {det}\n{out}"
+            assert ".fxl" in str(det["fixlang"].get("by")), det
+            assert det["fixlang"].get("files") == 5, det
+            assert has_line(out, "fixlang", ".fxl"), out
+        elif case == "four-files":
+            repo(proj, fxl(4))
+            out = ok(apply(root, site, "--roster", "all"))
+            assert "fixlang" not in detected(proj), f"4 files detected a stack:\n{out}"
+            assert not rule.exists()
+            assert "stacks" in flags_of(proj), "no `stacks` key recorded"
+        elif case == "untracked-ignored":
+            repo(proj, {**fxl(3), ".gitignore": "ignored/\n"})
+            write(proj, {**fxl(2, "loose"), **fxl(2, "ignored")})
+            out = ok(apply(root, site, "--roster", "all"))
+            assert "fixlang" not in detected(proj), (
+                f"untracked or ignored files were counted (3 tracked + 2 untracked + 2 ignored):\n"
+                f"{detected(proj)}\n{out}")
+            assert not rule.exists()
+        elif case == "vendored":
+            repo(proj, fxl(5, "vendor/lib"))
+            out = ok(apply(root, site, "--roster", "all"))
+            assert "fixlang" not in detected(proj), f"vendored files were counted:\n{out}"
+            assert has_line(out, "vendor", "5"), f"the dropped vendored files are not counted:\n{out}"
+        elif case == "framework-with-dep":
+            repo(proj, {**fxl(5), **WITH_FIXWEB})
+            out = ok(apply(root, site, "--roster", "all"))
+            det = detected(proj)
+            assert {"fixlang", "fixlang-web"} <= set(det), det
+            assert "fixweb" in str(det["fixlang-web"].get("by")), det
+            assert has_line(out, "fixlang-web", "fixweb"), out
+            assert (proj / ".claude" / "rules" / "stack-fixlang-web.md").is_file()
+        elif case == "framework-without-dep":
+            repo(proj, {**fxl(5),
+                        "package.json": json.dumps({"dependencies": {"other": "1"}}) + "\n",
+                        "README.md": "This app could use fixweb one day.\n"})
+            out = ok(apply(root, site, "--roster", "all"))
+            det = detected(proj)
+            assert "fixlang" in det and "fixlang-web" not in det, (
+                f"a framework was detected without its dependency in a manifest's list: {det}")
+            assert not (proj / ".claude" / "rules" / "stack-fixlang-web.md").exists()
+        elif case == "framework-without-base":
+            # L281 (T11): `requires` means the base stack is SELECTED (detected or included). With
+            # the dependency in a manifest but fixlang neither detected nor chosen, fixlang-web is
+            # not selected, and the run says so; once fixlang is included, it is.
+            web_rule = proj / ".claude" / "rules" / "stack-fixlang-web.md"
+            repo(proj, {**fxl(2), **WITH_FIXWEB})
+            out = ok(apply(root, site, "--roster", "all"))
+            assert "fixlang" not in detected(proj), detected(proj)
+            assert not web_rule.exists() and not skill_file(proj, "fixrole-fixlang-web").exists(), (
+                f"a framework was selected without its base stack:\n{out}")
+            assert "fixrole-fixlang-web" not in (skills_of(agent(proj, "fixrole")) or [])
+            said = [ln for ln in out.splitlines() if "fixlang-web" in ln
+                    and ("not selected" in ln or "requires" in ln)]
+            assert said, f"no line says fixlang-web is not selected for want of fixlang:\n{out}"
+            edit_flags(proj, lambda d: d["stacks"].__setitem__("include", ["fixlang"]))
+            out = ok(apply(root, site))
+            assert web_rule.is_file(), (
+                f"the framework is not selected once its base stack is included:\n{out}")
+        elif case == "include":
+            repo(proj, {"README.md": "nothing of fixlang here\n"})
+            ok(apply(root, site, "--roster", "all"))
+            assert not rule.exists()
+            edit_flags(proj, lambda d: d["stacks"].__setitem__("include", ["fixlang"]))
+            out = ok(apply(root, site))
+            assert stacks_of(proj).get("include") == ["fixlang"]
+            assert "fixlang" not in detected(proj)
+            assert rule.is_file(), f"an included stack's rule was not installed:\n{out}"
+            assert has_line(out, "fixlang", "include"), out
+        elif case == "exclude-over-detection":
+            repo(proj, fxl(5))
+            ok(apply(root, site, "--roster", "all"))
+            assert rule.is_file()
+            edit_flags(proj, lambda d: d["stacks"].__setitem__("exclude", ["fixlang"]))
+            out = ok(apply(root, site))
+            assert "fixlang" in detected(proj), "an excluded stack is still detected and recorded"
+            assert stacks_of(proj).get("exclude") == ["fixlang"]
+            assert not rule.exists(), f"a detection overrode the project's exclude:\n{out}"
+            assert not skill_file(proj, "fixrole-fixlang").exists()
+            assert has_line(out, "fixlang", "exclude"), out
+        elif case == "unmatched":
+            repo(proj, {**{f"z/f{i}.zzq": "z\n" for i in range(6)},
+                        **{f"y/f{i}.yyq": "y\n" for i in range(4)}})
+>           out = ok(apply(root, site, "--roster", "all"))
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_composition.py:402: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+r = CompletedProcess(args=['/Users/rmxtest4/.venv-lane/bin/rmx', 'install-hooks', '--no-git', '--no-briefing', '--no-agent... install-hooks -h' for help.\n\nError: No such option: --roster (Possible options: --no-search, --primer, --search)\n")
+what = 'the command'
+
+    def ok(r, what: str = "the command") -> str:
+        out = iu.out_of(r)
+>       assert r.returncode == 0, f"{what} exited {r.returncode}:\n{out}"
+E       AssertionError: the command exited 2:
+E         Usage: rmx install-hooks [OPTIONS]
+E         Try 'rmx install-hooks -h' for help.
+E         
+E         Error: No such option: --roster (Possible options: --no-search, --primer, --search)
+E         
+E       assert 2 == 0
+E        +  where 2 = CompletedProcess(args=['/Users/rmxtest4/.venv-lane/bin/rmx', 'install-hooks', '--no-git', '--no-briefing', '--no-agent... install-hooks -h' for help.\n\nError: No such option: --roster (Possible options: --no-search, --primer, --search)\n").returncode
+
+tests/test_composition.py:80: AssertionError
+_______________________ test_detection[no-tracked-file] ________________________
+
+case = 'no-tracked-file'
+site = '/private/tmp/pytest-of-rmxtest4/pytest-23/compose-site0:/Users/rmxtest4/lane/runs/h1c1-red-9250a5c2.mXzx/tests/sandbox_site'
+
+    @pytest.mark.parametrize("case", _DETECT_CASES)
+    def test_detection(case, site):
+        """AC-3 (#d2; ADR-0007 #stack-detection). Each branch asserts the recorded `stacks` key and
+        the printed lines of `--apply --roster all`. (M3 MIN_FILES 5 -> 4, M4 untracked counted, M5
+        a detection overriding `exclude`)"""
+        root, proj = iu.sandbox()
+        rule = proj / ".claude" / "rules" / "stack-fixlang.md"
+        if case == "manifest":
+            repo(proj, {"sub/fixlang.toml": "name = 'app'\n"})
+            out = ok(apply(root, site, "--roster", "all"))
+            det = detected(proj)
+            assert "fixlang" in det and "fixlang.toml" in str(det["fixlang"].get("by")), det
+            assert has_line(out, "fixlang", "fixlang.toml"), out
+            assert rule.is_file(), f"a detected stack's rule was not installed:\n{out}"
+        elif case == "five-files":
+            repo(proj, fxl(5))
+            out = ok(apply(root, site, "--roster", "all"))
+            det = detected(proj)
+            assert "fixlang" in det, f"5 tracked .fxl files did not detect fixlang: {det}\n{out}"
+            assert ".fxl" in str(det["fixlang"].get("by")), det
+            assert det["fixlang"].get("files") == 5, det
+            assert has_line(out, "fixlang", ".fxl"), out
+        elif case == "four-files":
+            repo(proj, fxl(4))
+            out = ok(apply(root, site, "--roster", "all"))
+            assert "fixlang" not in detected(proj), f"4 files detected a stack:\n{out}"
+            assert not rule.exists()
+            assert "stacks" in flags_of(proj), "no `stacks` key recorded"
+        elif case == "untracked-ignored":
+            repo(proj, {**fxl(3), ".gitignore": "ignored/\n"})
+            write(proj, {**fxl(2, "loose"), **fxl(2, "ignored")})
+            out = ok(apply(root, site, "--roster", "all"))
+            assert "fixlang" not in detected(proj), (
+                f"untracked or ignored files were counted (3 tracked + 2 untracked + 2 ignored):\n"
+                f"{detected(proj)}\n{out}")
+            assert not rule.exists()
+        elif case == "vendored":
+            repo(proj, fxl(5, "vendor/lib"))
+            out = ok(apply(root, site, "--roster", "all"))
+            assert "fixlang" not in detected(proj), f"vendored files were counted:\n{out}"
+            assert has_line(out, "vendor", "5"), f"the dropped vendored files are not counted:\n{out}"
+        elif case == "framework-with-dep":
+            repo(proj, {**fxl(5), **WITH_FIXWEB})
+            out = ok(apply(root, site, "--roster", "all"))
+            det = detected(proj)
+            assert {"fixlang", "fixlang-web"} <= set(det), det
+            assert "fixweb" in str(det["fixlang-web"].get("by")), det
+            assert has_line(out, "fixlang-web", "fixweb"), out
+            assert (proj / ".claude" / "rules" / "stack-fixlang-web.md").is_file()
+        elif case == "framework-without-dep":
+            repo(proj, {**fxl(5),
+                        "package.json": json.dumps({"dependencies": {"other": "1"}}) + "\n",
+                        "README.md": "This app could use fixweb one day.\n"})
+            out = ok(apply(root, site, "--roster", "all"))
+            det = detected(proj)
+            assert "fixlang" in det and "fixlang-web" not in det, (
+                f"a framework was detected without its dependency in a manifest's list: {det}")
+            assert not (proj / ".claude" / "rules" / "stack-fixlang-web.md").exists()
+        elif case == "framework-without-base":
+            # L281 (T11): `requires` means the base stack is SELECTED (detected or included). With
+            # the dependency in a manifest but fixlang neither detected nor chosen, fixlang-web is
+            # not selected, and the run says so; once fixlang is included, it is.
+            web_rule = proj / ".claude" / "rules" / "stack-fixlang-web.md"
+            repo(proj, {**fxl(2), **WITH_FIXWEB})
+            out = ok(apply(root, site, "--roster", "all"))
+            assert "fixlang" not in detected(proj), detected(proj)
+            assert not web_rule.exists() and not skill_file(proj, "fixrole-fixlang-web").exists(), (
+                f"a framework was selected without its base stack:\n{out}")
+            assert "fixrole-fixlang-web" not in (skills_of(agent(proj, "fixrole")) or [])
+            said = [ln for ln in out.splitlines() if "fixlang-web" in ln
+                    and ("not selected" in ln or "requires" in ln)]
+            assert said, f"no line says fixlang-web is not selected for want of fixlang:\n{out}"
+            edit_flags(proj, lambda d: d["stacks"].__setitem__("include", ["fixlang"]))
+            out = ok(apply(root, site))
+            assert web_rule.is_file(), (
+                f"the framework is not selected once its base stack is included:\n{out}")
+        elif case == "include":
+            repo(proj, {"README.md": "nothing of fixlang here\n"})
+            ok(apply(root, site, "--roster", "all"))
+            assert not rule.exists()
+            edit_flags(proj, lambda d: d["stacks"].__setitem__("include", ["fixlang"]))
+            out = ok(apply(root, site))
+            assert stacks_of(proj).get("include") == ["fixlang"]
+            assert "fixlang" not in detected(proj)
+            assert rule.is_file(), f"an included stack's rule was not installed:\n{out}"
+            assert has_line(out, "fixlang", "include"), out
+        elif case == "exclude-over-detection":
+            repo(proj, fxl(5))
+            ok(apply(root, site, "--roster", "all"))
+            assert rule.is_file()
+            edit_flags(proj, lambda d: d["stacks"].__setitem__("exclude", ["fixlang"]))
+            out = ok(apply(root, site))
+            assert "fixlang" in detected(proj), "an excluded stack is still detected and recorded"
+            assert stacks_of(proj).get("exclude") == ["fixlang"]
+            assert not rule.exists(), f"a detection overrode the project's exclude:\n{out}"
+            assert not skill_file(proj, "fixrole-fixlang").exists()
+            assert has_line(out, "fixlang", "exclude"), out
+        elif case == "unmatched":
+            repo(proj, {**{f"z/f{i}.zzq": "z\n" for i in range(6)},
+                        **{f"y/f{i}.yyq": "y\n" for i in range(4)}})
+            out = ok(apply(root, site, "--roster", "all"))
+            assert stacks_of(proj).get("unmatched") == {".zzq": 6}, stacks_of(proj)
+            assert has_line(out, ".zzq", "6"), f"the unmatched group is not printed:\n{out}"
+        elif case == "no-tracked-file":
+            repo(proj)
+            write(proj, fxl(6))                  # on disk, never tracked
+>           out = ok(apply(root, site, "--roster", "all"))
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_composition.py:408: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+r = CompletedProcess(args=['/Users/rmxtest4/.venv-lane/bin/rmx', 'install-hooks', '--no-git', '--no-briefing', '--no-agent... install-hooks -h' for help.\n\nError: No such option: --roster (Possible options: --no-search, --primer, --search)\n")
+what = 'the command'
+
+    def ok(r, what: str = "the command") -> str:
+        out = iu.out_of(r)
+>       assert r.returncode == 0, f"{what} exited {r.returncode}:\n{out}"
+E       AssertionError: the command exited 2:
+E         Usage: rmx install-hooks [OPTIONS]
+E         Try 'rmx install-hooks -h' for help.
+E         
+E         Error: No such option: --roster (Possible options: --no-search, --primer, --search)
+E         
+E       assert 2 == 0
+E        +  where 2 = CompletedProcess(args=['/Users/rmxtest4/.venv-lane/bin/rmx', 'install-hooks', '--no-git', '--no-briefing', '--no-agent... install-hooks -h' for help.\n\nError: No such option: --roster (Possible options: --no-search, --primer, --search)\n").returncode
+
+tests/test_composition.py:80: AssertionError
+____________________________ test_detection[no-git] ____________________________
+
+case = 'no-git'
+site = '/private/tmp/pytest-of-rmxtest4/pytest-23/compose-site0:/Users/rmxtest4/lane/runs/h1c1-red-9250a5c2.mXzx/tests/sandbox_site'
+
+    @pytest.mark.parametrize("case", _DETECT_CASES)
+    def test_detection(case, site):
+        """AC-3 (#d2; ADR-0007 #stack-detection). Each branch asserts the recorded `stacks` key and
+        the printed lines of `--apply --roster all`. (M3 MIN_FILES 5 -> 4, M4 untracked counted, M5
+        a detection overriding `exclude`)"""
+        root, proj = iu.sandbox()
+        rule = proj / ".claude" / "rules" / "stack-fixlang.md"
+        if case == "manifest":
+            repo(proj, {"sub/fixlang.toml": "name = 'app'\n"})
+            out = ok(apply(root, site, "--roster", "all"))
+            det = detected(proj)
+            assert "fixlang" in det and "fixlang.toml" in str(det["fixlang"].get("by")), det
+            assert has_line(out, "fixlang", "fixlang.toml"), out
+            assert rule.is_file(), f"a detected stack's rule was not installed:\n{out}"
+        elif case == "five-files":
+            repo(proj, fxl(5))
+            out = ok(apply(root, site, "--roster", "all"))
+            det = detected(proj)
+            assert "fixlang" in det, f"5 tracked .fxl files did not detect fixlang: {det}\n{out}"
+            assert ".fxl" in str(det["fixlang"].get("by")), det
+            assert det["fixlang"].get("files") == 5, det
+            assert has_line(out, "fixlang", ".fxl"), out
+        elif case == "four-files":
+            repo(proj, fxl(4))
+            out = ok(apply(root, site, "--roster", "all"))
+            assert "fixlang" not in detected(proj), f"4 files detected a stack:\n{out}"
+            assert not rule.exists()
+            assert "stacks" in flags_of(proj), "no `stacks` key recorded"
+        elif case == "untracked-ignored":
+            repo(proj, {**fxl(3), ".gitignore": "ignored/\n"})
+            write(proj, {**fxl(2, "loose"), **fxl(2, "ignored")})
+            out = ok(apply(root, site, "--roster", "all"))
+            assert "fixlang" not in detected(proj), (
+                f"untracked or ignored files were counted (3 tracked + 2 untracked + 2 ignored):\n"
+                f"{detected(proj)}\n{out}")
+            assert not rule.exists()
+        elif case == "vendored":
+            repo(proj, fxl(5, "vendor/lib"))
+            out = ok(apply(root, site, "--roster", "all"))
+            assert "fixlang" not in detected(proj), f"vendored files were counted:\n{out}"
+            assert has_line(out, "vendor", "5"), f"the dropped vendored files are not counted:\n{out}"
+        elif case == "framework-with-dep":
+            repo(proj, {**fxl(5), **WITH_FIXWEB})
+            out = ok(apply(root, site, "--roster", "all"))
+            det = detected(proj)
+            assert {"fixlang", "fixlang-web"} <= set(det), det
+            assert "fixweb" in str(det["fixlang-web"].get("by")), det
+            assert has_line(out, "fixlang-web", "fixweb"), out
+            assert (proj / ".claude" / "rules" / "stack-fixlang-web.md").is_file()
+        elif case == "framework-without-dep":
+            repo(proj, {**fxl(5),
+                        "package.json": json.dumps({"dependencies": {"other": "1"}}) + "\n",
+                        "README.md": "This app could use fixweb one day.\n"})
+            out = ok(apply(root, site, "--roster", "all"))
+            det = detected(proj)
+            assert "fixlang" in det and "fixlang-web" not in det, (
+                f"a framework was detected without its dependency in a manifest's list: {det}")
+            assert not (proj / ".claude" / "rules" / "stack-fixlang-web.md").exists()
+        elif case == "framework-without-base":
+            # L281 (T11): `requires` means the base stack is SELECTED (detected or included). With
+            # the dependency in a manifest but fixlang neither detected nor chosen, fixlang-web is
+            # not selected, and the run says so; once fixlang is included, it is.
+            web_rule = proj / ".claude" / "rules" / "stack-fixlang-web.md"
+            repo(proj, {**fxl(2), **WITH_FIXWEB})
+            out = ok(apply(root, site, "--roster", "all"))
+            assert "fixlang" not in detected(proj), detected(proj)
+            assert not web_rule.exists() and not skill_file(proj, "fixrole-fixlang-web").exists(), (
+                f"a framework was selected without its base stack:\n{out}")
+            assert "fixrole-fixlang-web" not in (skills_of(agent(proj, "fixrole")) or [])
+            said = [ln for ln in out.splitlines() if "fixlang-web" in ln
+                    and ("not selected" in ln or "requires" in ln)]
+            assert said, f"no line says fixlang-web is not selected for want of fixlang:\n{out}"
+            edit_flags(proj, lambda d: d["stacks"].__setitem__("include", ["fixlang"]))
+            out = ok(apply(root, site))
+            assert web_rule.is_file(), (
+                f"the framework is not selected once its base stack is included:\n{out}")
+        elif case == "include":
+            repo(proj, {"README.md": "nothing of fixlang here\n"})
+            ok(apply(root, site, "--roster", "all"))
+            assert not rule.exists()
+            edit_flags(proj, lambda d: d["stacks"].__setitem__("include", ["fixlang"]))
+            out = ok(apply(root, site))
+            assert stacks_of(proj).get("include") == ["fixlang"]
+            assert "fixlang" not in detected(proj)
+            assert rule.is_file(), f"an included stack's rule was not installed:\n{out}"
+            assert has_line(out, "fixlang", "include"), out
+        elif case == "exclude-over-detection":
+            repo(proj, fxl(5))
+            ok(apply(root, site, "--roster", "all"))
+            assert rule.is_file()
+            edit_flags(proj, lambda d: d["stacks"].__setitem__("exclude", ["fixlang"]))
+            out = ok(apply(root, site))
+            assert "fixlang" in detected(proj), "an excluded stack is still detected and recorded"
+            assert stacks_of(proj).get("exclude") == ["fixlang"]
+            assert not rule.exists(), f"a detection overrode the project's exclude:\n{out}"
+            assert not skill_file(proj, "fixrole-fixlang").exists()
+            assert has_line(out, "fixlang", "exclude"), out
+        elif case == "unmatched":
+            repo(proj, {**{f"z/f{i}.zzq": "z\n" for i in range(6)},
+                        **{f"y/f{i}.yyq": "y\n" for i in range(4)}})
+            out = ok(apply(root, site, "--roster", "all"))
+            assert stacks_of(proj).get("unmatched") == {".zzq": 6}, stacks_of(proj)
+            assert has_line(out, ".zzq", "6"), f"the unmatched group is not printed:\n{out}"
+        elif case == "no-tracked-file":
+            repo(proj)
+            write(proj, fxl(6))                  # on disk, never tracked
+            out = ok(apply(root, site, "--roster", "all"))
+            assert detected(proj) == {}, detected(proj)
+            assert has_line(out, "no tracked file", ci=True), out
+        elif case == "no-git":
+            write(proj, {"sub/fixlang.toml": "name = 'x'\n", **fxl(6, ".")})
+>           out = ok(apply(root, site, "--roster", "all"))
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_composition.py:413: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+r = CompletedProcess(args=['/Users/rmxtest4/.venv-lane/bin/rmx', 'install-hooks', '--no-git', '--no-briefing', '--no-agent... install-hooks -h' for help.\n\nError: No such option: --roster (Possible options: --no-search, --primer, --search)\n")
+what = 'the command'
+
+    def ok(r, what: str = "the command") -> str:
+        out = iu.out_of(r)
+>       assert r.returncode == 0, f"{what} exited {r.returncode}:\n{out}"
+E       AssertionError: the command exited 2:
+E         Usage: rmx install-hooks [OPTIONS]
+E         Try 'rmx install-hooks -h' for help.
+E         
+E         Error: No such option: --roster (Possible options: --no-search, --primer, --search)
+E         
+E       assert 2 == 0
+E        +  where 2 = CompletedProcess(args=['/Users/rmxtest4/.venv-lane/bin/rmx', 'install-hooks', '--no-git', '--no-briefing', '--no-agent... install-hooks -h' for help.\n\nError: No such option: --roster (Possible options: --no-search, --primer, --search)\n").returncode
+
+tests/test_composition.py:80: AssertionError
+__________________ test_detection_failures[index-unreadable] ___________________
+
+case = 'index-unreadable'
+site = '/private/tmp/pytest-of-rmxtest4/pytest-23/compose-site0:/Users/rmxtest4/lane/runs/h1c1-red-9250a5c2.mXzx/tests/sandbox_site'
+request = <FixtureRequest for <Function test_detection_failures[index-unreadable]>>
+
+    @pytest.mark.parametrize("case", ["index-unreadable", "git-held"])
+    def test_detection_failures(case, site, request):
+        """AC-4 (#d2). An index `git` cannot read, and `ls-files` held past the knob: `--apply`
+        exits non-zero and writes nothing; `--check` exits 1 and names it. (M6: a failed git read
+        as "no stack")"""
+        root, proj = iu.sandbox()
+        repo(proj, fxl(5))
+>       ok(apply(root, site, "--roster", "all"))
+
+tests/test_composition.py:450: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+r = CompletedProcess(args=['/Users/rmxtest4/.venv-lane/bin/rmx', 'install-hooks', '--no-git', '--no-briefing', '--no-agent... install-hooks -h' for help.\n\nError: No such option: --roster (Possible options: --no-search, --primer, --search)\n")
+what = 'the command'
+
+    def ok(r, what: str = "the command") -> str:
+        out = iu.out_of(r)
+>       assert r.returncode == 0, f"{what} exited {r.returncode}:\n{out}"
+E       AssertionError: the command exited 2:
+E         Usage: rmx install-hooks [OPTIONS]
+E         Try 'rmx install-hooks -h' for help.
+E         
+E         Error: No such option: --roster (Possible options: --no-search, --primer, --search)
+E         
+E       assert 2 == 0
+E        +  where 2 = CompletedProcess(args=['/Users/rmxtest4/.venv-lane/bin/rmx', 'install-hooks', '--no-git', '--no-briefing', '--no-agent... install-hooks -h' for help.\n\nError: No such option: --roster (Possible options: --no-search, --primer, --search)\n").returncode
+
+tests/test_composition.py:80: AssertionError
+______________________ test_detection_failures[git-held] _______________________
+
+case = 'git-held'
+site = '/private/tmp/pytest-of-rmxtest4/pytest-23/compose-site0:/Users/rmxtest4/lane/runs/h1c1-red-9250a5c2.mXzx/tests/sandbox_site'
+request = <FixtureRequest for <Function test_detection_failures[git-held]>>
+
+    @pytest.mark.parametrize("case", ["index-unreadable", "git-held"])
+    def test_detection_failures(case, site, request):
+        """AC-4 (#d2). An index `git` cannot read, and `ls-files` held past the knob: `--apply`
+        exits non-zero and writes nothing; `--check` exits 1 and names it. (M6: a failed git read
+        as "no stack")"""
+        root, proj = iu.sandbox()
+        repo(proj, fxl(5))
+>       ok(apply(root, site, "--roster", "all"))
+
+tests/test_composition.py:450: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+r = CompletedProcess(args=['/Users/rmxtest4/.venv-lane/bin/rmx', 'install-hooks', '--no-git', '--no-briefing', '--no-agent... install-hooks -h' for help.\n\nError: No such option: --roster (Possible options: --no-search, --primer, --search)\n")
+what = 'the command'
+
+    def ok(r, what: str = "the command") -> str:
+        out = iu.out_of(r)
+>       assert r.returncode == 0, f"{what} exited {r.returncode}:\n{out}"
+E       AssertionError: the command exited 2:
+E         Usage: rmx install-hooks [OPTIONS]
+E         Try 'rmx install-hooks -h' for help.
+E         
+E         Error: No such option: --roster (Possible options: --no-search, --primer, --search)
+E         
+E       assert 2 == 0
+E        +  where 2 = CompletedProcess(args=['/Users/rmxtest4/.venv-lane/bin/rmx', 'install-hooks', '--no-git', '--no-briefing', '--no-agent... install-hooks -h' for help.\n\nError: No such option: --roster (Possible options: --no-search, --primer, --search)\n").returncode
+
+tests/test_composition.py:80: AssertionError
+________________ test_packs_follow_selection[manifest-removed] _________________
+
+case = 'manifest-removed'
+site = '/private/tmp/pytest-of-rmxtest4/pytest-23/compose-site0:/Users/rmxtest4/lane/runs/h1c1-red-9250a5c2.mXzx/tests/sandbox_site'
+
+    @pytest.mark.parametrize("case", ["manifest-removed", "selected-not-installed",
+                                      "one-more-file", "roster-limits-cells"])
+    def test_packs_follow_selection(case, site):
+        """AC-5 (#d2 #d3). With the manifest tracked the pack's rule and the rostered roles' cells
+        are installed; the manifest removed and committed: `--check` exits 1 naming `--apply`, and
+        `--apply` removes them. One more file of the extension: `--check` exits 0 (names and what
+        detected each are compared, never counts). No daemon is up; one check runs beside a held
+        writer. (M7 counts compared, M8 an unselected pack left installed)"""
+        root, proj = iu.sandbox()
+        rule = proj / ".claude" / "rules" / "stack-fixlang.md"
+        cells = [skill_file(proj, "fixrole-fixlang"), skill_file(proj, "ch-test-engineer-fixlang")]
+        if case == "manifest-removed":
+            repo(proj, MANIFEST)
+>           out = ok(apply(root, site, "--roster", "all"))
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_composition.py:493: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+r = CompletedProcess(args=['/Users/rmxtest4/.venv-lane/bin/rmx', 'install-hooks', '--no-git', '--no-briefing', '--no-agent... install-hooks -h' for help.\n\nError: No such option: --roster (Possible options: --no-search, --primer, --search)\n")
+what = 'the command'
+
+    def ok(r, what: str = "the command") -> str:
+        out = iu.out_of(r)
+>       assert r.returncode == 0, f"{what} exited {r.returncode}:\n{out}"
+E       AssertionError: the command exited 2:
+E         Usage: rmx install-hooks [OPTIONS]
+E         Try 'rmx install-hooks -h' for help.
+E         
+E         Error: No such option: --roster (Possible options: --no-search, --primer, --search)
+E         
+E       assert 2 == 0
+E        +  where 2 = CompletedProcess(args=['/Users/rmxtest4/.venv-lane/bin/rmx', 'install-hooks', '--no-git', '--no-briefing', '--no-agent... install-hooks -h' for help.\n\nError: No such option: --roster (Possible options: --no-search, --primer, --search)\n").returncode
+
+tests/test_composition.py:80: AssertionError
+_____________ test_packs_follow_selection[selected-not-installed] ______________
+
+case = 'selected-not-installed'
+site = '/private/tmp/pytest-of-rmxtest4/pytest-23/compose-site0:/Users/rmxtest4/lane/runs/h1c1-red-9250a5c2.mXzx/tests/sandbox_site'
+
+    @pytest.mark.parametrize("case", ["manifest-removed", "selected-not-installed",
+                                      "one-more-file", "roster-limits-cells"])
+    def test_packs_follow_selection(case, site):
+        """AC-5 (#d2 #d3). With the manifest tracked the pack's rule and the rostered roles' cells
+        are installed; the manifest removed and committed: `--check` exits 1 naming `--apply`, and
+        `--apply` removes them. One more file of the extension: `--check` exits 0 (names and what
+        detected each are compared, never counts). No daemon is up; one check runs beside a held
+        writer. (M7 counts compared, M8 an unselected pack left installed)"""
+        root, proj = iu.sandbox()
+        rule = proj / ".claude" / "rules" / "stack-fixlang.md"
+        cells = [skill_file(proj, "fixrole-fixlang"), skill_file(proj, "ch-test-engineer-fixlang")]
+        if case == "manifest-removed":
+            repo(proj, MANIFEST)
+            out = ok(apply(root, site, "--roster", "all"))
+            assert rule.is_file() and "STACK-FIXLANG-RULE-TEXT" in rule.read_text(), out
+            assert all(c.is_file() for c in cells), f"cells not installed:\n{out}"
+            ok(check(root, site), "--check after a composed --apply")
+            git(proj, "rm", "-q", "fixlang.toml")
+            git(proj, "commit", "-q", "-m", "drop the manifest")
+            c = check(root, site)
+            cout = iu.out_of(c)
+            assert c.returncode == 1, f"a pack of a stack no longer detected passed --check:\n{cout}"
+            assert has_line(cout, "fixlang", "--apply"), cout
+            out = ok(apply(root, site))
+            left = [p for p in [rule, *cells] if p.exists()]
+            assert not left, f"--apply left the unselected pack installed: {left}\n{out}"
+            assert "fixrole-fixlang" not in (skills_of(agent(proj, "fixrole")) or [])
+            ok(check(root, site), "--check after the pack was removed")
+        elif case == "selected-not-installed":
+            repo(proj, {"README.md": "no stack yet\n"})
+>           ok(apply(root, site, "--roster", "all"))
+
+tests/test_composition.py:510: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+r = CompletedProcess(args=['/Users/rmxtest4/.venv-lane/bin/rmx', 'install-hooks', '--no-git', '--no-briefing', '--no-agent... install-hooks -h' for help.\n\nError: No such option: --roster (Possible options: --no-search, --primer, --search)\n")
+what = 'the command'
+
+    def ok(r, what: str = "the command") -> str:
+        out = iu.out_of(r)
+>       assert r.returncode == 0, f"{what} exited {r.returncode}:\n{out}"
+E       AssertionError: the command exited 2:
+E         Usage: rmx install-hooks [OPTIONS]
+E         Try 'rmx install-hooks -h' for help.
+E         
+E         Error: No such option: --roster (Possible options: --no-search, --primer, --search)
+E         
+E       assert 2 == 0
+E        +  where 2 = CompletedProcess(args=['/Users/rmxtest4/.venv-lane/bin/rmx', 'install-hooks', '--no-git', '--no-briefing', '--no-agent... install-hooks -h' for help.\n\nError: No such option: --roster (Possible options: --no-search, --primer, --search)\n").returncode
+
+tests/test_composition.py:80: AssertionError
+__________________ test_packs_follow_selection[one-more-file] __________________
+
+case = 'one-more-file'
+site = '/private/tmp/pytest-of-rmxtest4/pytest-23/compose-site0:/Users/rmxtest4/lane/runs/h1c1-red-9250a5c2.mXzx/tests/sandbox_site'
+
+    @pytest.mark.parametrize("case", ["manifest-removed", "selected-not-installed",
+                                      "one-more-file", "roster-limits-cells"])
+    def test_packs_follow_selection(case, site):
+        """AC-5 (#d2 #d3). With the manifest tracked the pack's rule and the rostered roles' cells
+        are installed; the manifest removed and committed: `--check` exits 1 naming `--apply`, and
+        `--apply` removes them. One more file of the extension: `--check` exits 0 (names and what
+        detected each are compared, never counts). No daemon is up; one check runs beside a held
+        writer. (M7 counts compared, M8 an unselected pack left installed)"""
+        root, proj = iu.sandbox()
+        rule = proj / ".claude" / "rules" / "stack-fixlang.md"
+        cells = [skill_file(proj, "fixrole-fixlang"), skill_file(proj, "ch-test-engineer-fixlang")]
+        if case == "manifest-removed":
+            repo(proj, MANIFEST)
+            out = ok(apply(root, site, "--roster", "all"))
+            assert rule.is_file() and "STACK-FIXLANG-RULE-TEXT" in rule.read_text(), out
+            assert all(c.is_file() for c in cells), f"cells not installed:\n{out}"
+            ok(check(root, site), "--check after a composed --apply")
+            git(proj, "rm", "-q", "fixlang.toml")
+            git(proj, "commit", "-q", "-m", "drop the manifest")
+            c = check(root, site)
+            cout = iu.out_of(c)
+            assert c.returncode == 1, f"a pack of a stack no longer detected passed --check:\n{cout}"
+            assert has_line(cout, "fixlang", "--apply"), cout
+            out = ok(apply(root, site))
+            left = [p for p in [rule, *cells] if p.exists()]
+            assert not left, f"--apply left the unselected pack installed: {left}\n{out}"
+            assert "fixrole-fixlang" not in (skills_of(agent(proj, "fixrole")) or [])
+            ok(check(root, site), "--check after the pack was removed")
+        elif case == "selected-not-installed":
+            repo(proj, {"README.md": "no stack yet\n"})
+            ok(apply(root, site, "--roster", "all"))
+            assert not rule.exists()
+            write(proj, MANIFEST)
+            git(proj, "add", "fixlang.toml")
+            git(proj, "commit", "-q", "-m", "add the manifest")
+            c = check(root, site)
+            cout = iu.out_of(c)
+            assert c.returncode == 1, f"a detected stack whose pack is not installed passed:\n{cout}"
+            assert has_line(cout, "fixlang", "--apply"), cout
+            ok(apply(root, site))
+            assert rule.is_file() and all(c.is_file() for c in cells)
+            ok(check(root, site))
+        elif case == "one-more-file":
+            repo(proj, fxl(5))
+>           ok(apply(root, site, "--roster", "all"))
+
+tests/test_composition.py:524: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+r = CompletedProcess(args=['/Users/rmxtest4/.venv-lane/bin/rmx', 'install-hooks', '--no-git', '--no-briefing', '--no-agent... install-hooks -h' for help.\n\nError: No such option: --roster (Possible options: --no-search, --primer, --search)\n")
+what = 'the command'
+
+    def ok(r, what: str = "the command") -> str:
+        out = iu.out_of(r)
+>       assert r.returncode == 0, f"{what} exited {r.returncode}:\n{out}"
+E       AssertionError: the command exited 2:
+E         Usage: rmx install-hooks [OPTIONS]
+E         Try 'rmx install-hooks -h' for help.
+E         
+E         Error: No such option: --roster (Possible options: --no-search, --primer, --search)
+E         
+E       assert 2 == 0
+E        +  where 2 = CompletedProcess(args=['/Users/rmxtest4/.venv-lane/bin/rmx', 'install-hooks', '--no-git', '--no-briefing', '--no-agent... install-hooks -h' for help.\n\nError: No such option: --roster (Possible options: --no-search, --primer, --search)\n").returncode
+
+tests/test_composition.py:80: AssertionError
+_______________ test_packs_follow_selection[roster-limits-cells] _______________
+
+case = 'roster-limits-cells'
+site = '/private/tmp/pytest-of-rmxtest4/pytest-23/compose-site0:/Users/rmxtest4/lane/runs/h1c1-red-9250a5c2.mXzx/tests/sandbox_site'
+
+    @pytest.mark.parametrize("case", ["manifest-removed", "selected-not-installed",
+                                      "one-more-file", "roster-limits-cells"])
+    def test_packs_follow_selection(case, site):
+        """AC-5 (#d2 #d3). With the manifest tracked the pack's rule and the rostered roles' cells
+        are installed; the manifest removed and committed: `--check` exits 1 naming `--apply`, and
+        `--apply` removes them. One more file of the extension: `--check` exits 0 (names and what
+        detected each are compared, never counts). No daemon is up; one check runs beside a held
+        writer. (M7 counts compared, M8 an unselected pack left installed)"""
+        root, proj = iu.sandbox()
+        rule = proj / ".claude" / "rules" / "stack-fixlang.md"
+        cells = [skill_file(proj, "fixrole-fixlang"), skill_file(proj, "ch-test-engineer-fixlang")]
+        if case == "manifest-removed":
+            repo(proj, MANIFEST)
+            out = ok(apply(root, site, "--roster", "all"))
+            assert rule.is_file() and "STACK-FIXLANG-RULE-TEXT" in rule.read_text(), out
+            assert all(c.is_file() for c in cells), f"cells not installed:\n{out}"
+            ok(check(root, site), "--check after a composed --apply")
+            git(proj, "rm", "-q", "fixlang.toml")
+            git(proj, "commit", "-q", "-m", "drop the manifest")
+            c = check(root, site)
+            cout = iu.out_of(c)
+            assert c.returncode == 1, f"a pack of a stack no longer detected passed --check:\n{cout}"
+            assert has_line(cout, "fixlang", "--apply"), cout
+            out = ok(apply(root, site))
+            left = [p for p in [rule, *cells] if p.exists()]
+            assert not left, f"--apply left the unselected pack installed: {left}\n{out}"
+            assert "fixrole-fixlang" not in (skills_of(agent(proj, "fixrole")) or [])
+            ok(check(root, site), "--check after the pack was removed")
+        elif case == "selected-not-installed":
+            repo(proj, {"README.md": "no stack yet\n"})
+            ok(apply(root, site, "--roster", "all"))
+            assert not rule.exists()
+            write(proj, MANIFEST)
+            git(proj, "add", "fixlang.toml")
+            git(proj, "commit", "-q", "-m", "add the manifest")
+            c = check(root, site)
+            cout = iu.out_of(c)
+            assert c.returncode == 1, f"a detected stack whose pack is not installed passed:\n{cout}"
+            assert has_line(cout, "fixlang", "--apply"), cout
+            ok(apply(root, site))
+            assert rule.is_file() and all(c.is_file() for c in cells)
+            ok(check(root, site))
+        elif case == "one-more-file":
+            repo(proj, fxl(5))
+            ok(apply(root, site, "--roster", "all"))
+            assert rule.is_file()
+            ok(check(root, site))
+            repo_files = fxl(6)
+            write(proj, repo_files)
+            git(proj, "add", "--", *repo_files)
+            git(proj, "commit", "-q", "-m", "one more")
+            before = (proj / FLAGS).read_bytes()
+            held = iu.held_writer(root)
+            try:
+                c = check(root, site, timeout=60)
+            finally:
+                held.close()
+            assert c.returncode == 0, (
+                f"--check failed on a changed file count (counts compared):\n{iu.out_of(c)}")
+            assert (proj / FLAGS).read_bytes() == before, "--check wrote the flags file"
+        elif case == "roster-limits-cells":
+            repo(proj, MANIFEST)
+>           out = ok(apply(root, site, "--roster", "fixrole"))
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_composition.py:542: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+r = CompletedProcess(args=['/Users/rmxtest4/.venv-lane/bin/rmx', 'install-hooks', '--no-git', '--no-briefing', '--no-agent... install-hooks -h' for help.\n\nError: No such option: --roster (Possible options: --no-search, --primer, --search)\n")
+what = 'the command'
+
+    def ok(r, what: str = "the command") -> str:
+        out = iu.out_of(r)
+>       assert r.returncode == 0, f"{what} exited {r.returncode}:\n{out}"
+E       AssertionError: the command exited 2:
+E         Usage: rmx install-hooks [OPTIONS]
+E         Try 'rmx install-hooks -h' for help.
+E         
+E         Error: No such option: --roster (Possible options: --no-search, --primer, --search)
+E         
+E       assert 2 == 0
+E        +  where 2 = CompletedProcess(args=['/Users/rmxtest4/.venv-lane/bin/rmx', 'install-hooks', '--no-git', '--no-briefing', '--no-agent... install-hooks -h' for help.\n\nError: No such option: --roster (Possible options: --no-search, --primer, --search)\n").returncode
+
+tests/test_composition.py:80: AssertionError
+________________________ test_agent_render[each-source] ________________________
+
+case = 'each-source'
+site = '/private/tmp/pytest-of-rmxtest4/pytest-23/compose-site0:/Users/rmxtest4/lane/runs/h1c1-red-9250a5c2.mXzx/tests/sandbox_site'
+
+    @pytest.mark.parametrize("case", ["each-source", "no-skills", "hand-edited-list"])
+    def test_agent_render(case, site):
+        """AC-6 (#d3). The installed agent is its core plus ONE `skills:` line in D3's order:
+        practice, template skills bound by SubagentStart, cells of selected stacks, local skills,
+        `<role>-local`. A role with none has no line. A hand-edited list is out of sync. (M9)
+    
+        Not tested here: I1.d's `test_preload_lists_match_skill_binds` (I1.d has not merged)."""
+        root, proj = iu.sandbox()
+>       _composed_project(root, proj, site)
+
+tests/test_composition.py:574: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_composition.py:561: in _composed_project
+    ok(apply(root, site, "--roster", "all"))
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+r = CompletedProcess(args=['/Users/rmxtest4/.venv-lane/bin/rmx', 'install-hooks', '--no-git', '--no-briefing', '--no-agent... install-hooks -h' for help.\n\nError: No such option: --roster (Possible options: --no-search, --primer, --search)\n")
+what = 'the command'
+
+    def ok(r, what: str = "the command") -> str:
+        out = iu.out_of(r)
+>       assert r.returncode == 0, f"{what} exited {r.returncode}:\n{out}"
+E       AssertionError: the command exited 2:
+E         Usage: rmx install-hooks [OPTIONS]
+E         Try 'rmx install-hooks -h' for help.
+E         
+E         Error: No such option: --roster (Possible options: --no-search, --primer, --search)
+E         
+E       assert 2 == 0
+E        +  where 2 = CompletedProcess(args=['/Users/rmxtest4/.venv-lane/bin/rmx', 'install-hooks', '--no-git', '--no-briefing', '--no-agent... install-hooks -h' for help.\n\nError: No such option: --roster (Possible options: --no-search, --primer, --search)\n").returncode
+
+tests/test_composition.py:80: AssertionError
+_________________________ test_agent_render[no-skills] _________________________
+
+case = 'no-skills'
+site = '/private/tmp/pytest-of-rmxtest4/pytest-23/compose-site0:/Users/rmxtest4/lane/runs/h1c1-red-9250a5c2.mXzx/tests/sandbox_site'
+
+    @pytest.mark.parametrize("case", ["each-source", "no-skills", "hand-edited-list"])
+    def test_agent_render(case, site):
+        """AC-6 (#d3). The installed agent is its core plus ONE `skills:` line in D3's order:
+        practice, template skills bound by SubagentStart, cells of selected stacks, local skills,
+        `<role>-local`. A role with none has no line. A hand-edited list is out of sync. (M9)
+    
+        Not tested here: I1.d's `test_preload_lists_match_skill_binds` (I1.d has not merged)."""
+        root, proj = iu.sandbox()
+>       _composed_project(root, proj, site)
+
+tests/test_composition.py:574: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_composition.py:561: in _composed_project
+    ok(apply(root, site, "--roster", "all"))
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+r = CompletedProcess(args=['/Users/rmxtest4/.venv-lane/bin/rmx', 'install-hooks', '--no-git', '--no-briefing', '--no-agent... install-hooks -h' for help.\n\nError: No such option: --roster (Possible options: --no-search, --primer, --search)\n")
+what = 'the command'
+
+    def ok(r, what: str = "the command") -> str:
+        out = iu.out_of(r)
+>       assert r.returncode == 0, f"{what} exited {r.returncode}:\n{out}"
+E       AssertionError: the command exited 2:
+E         Usage: rmx install-hooks [OPTIONS]
+E         Try 'rmx install-hooks -h' for help.
+E         
+E         Error: No such option: --roster (Possible options: --no-search, --primer, --search)
+E         
+E       assert 2 == 0
+E        +  where 2 = CompletedProcess(args=['/Users/rmxtest4/.venv-lane/bin/rmx', 'install-hooks', '--no-git', '--no-briefing', '--no-agent... install-hooks -h' for help.\n\nError: No such option: --roster (Possible options: --no-search, --primer, --search)\n").returncode
+
+tests/test_composition.py:80: AssertionError
+_____________________ test_agent_render[hand-edited-list] ______________________
+
+case = 'hand-edited-list'
+site = '/private/tmp/pytest-of-rmxtest4/pytest-23/compose-site0:/Users/rmxtest4/lane/runs/h1c1-red-9250a5c2.mXzx/tests/sandbox_site'
+
+    @pytest.mark.parametrize("case", ["each-source", "no-skills", "hand-edited-list"])
+    def test_agent_render(case, site):
+        """AC-6 (#d3). The installed agent is its core plus ONE `skills:` line in D3's order:
+        practice, template skills bound by SubagentStart, cells of selected stacks, local skills,
+        `<role>-local`. A role with none has no line. A hand-edited list is out of sync. (M9)
+    
+        Not tested here: I1.d's `test_preload_lists_match_skill_binds` (I1.d has not merged)."""
+        root, proj = iu.sandbox()
+>       _composed_project(root, proj, site)
+
+tests/test_composition.py:574: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_composition.py:561: in _composed_project
+    ok(apply(root, site, "--roster", "all"))
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+r = CompletedProcess(args=['/Users/rmxtest4/.venv-lane/bin/rmx', 'install-hooks', '--no-git', '--no-briefing', '--no-agent... install-hooks -h' for help.\n\nError: No such option: --roster (Possible options: --no-search, --primer, --search)\n")
+what = 'the command'
+
+    def ok(r, what: str = "the command") -> str:
+        out = iu.out_of(r)
+>       assert r.returncode == 0, f"{what} exited {r.returncode}:\n{out}"
+E       AssertionError: the command exited 2:
+E         Usage: rmx install-hooks [OPTIONS]
+E         Try 'rmx install-hooks -h' for help.
+E         
+E         Error: No such option: --roster (Possible options: --no-search, --primer, --search)
+E         
+E       assert 2 == 0
+E        +  where 2 = CompletedProcess(args=['/Users/rmxtest4/.venv-lane/bin/rmx', 'install-hooks', '--no-git', '--no-briefing', '--no-agent... install-hooks -h' for help.\n\nError: No such option: --roster (Possible options: --no-search, --primer, --search)\n").returncode
+
+tests/test_composition.py:80: AssertionError
+_______________________ test_overlay_skill[renders-last] _______________________
+
+case = 'renders-last'
+site = '/private/tmp/pytest-of-rmxtest4/pytest-23/compose-site0:/Users/rmxtest4/lane/runs/h1c1-red-9250a5c2.mXzx/tests/sandbox_site'
+
+    @pytest.mark.parametrize("case", ["renders-last", "edited-without-apply", "deleted"])
+    def test_overlay_skill(case, site):
+        """AC-7 (#d4). `.claude/agents/<role>.local.md` renders `.claude/skills/<role>-local/SKILL.md`
+        (generated frontmatter: a description of at most 120 characters and "edit the overlay, not
+        this file"; the overlay's body), last in the list. Edited without `--apply`: exit 1 naming
+        `--apply`. Deleted: `--apply` removes the skill and the entry. (M9)"""
+        root, proj = iu.sandbox()
+        repo(proj, fxl(5))
+        write(proj, {OVERLAY: OVERLAY_BODY})
+>       ok(apply(root, site, "--roster", "all"))
+
+tests/test_composition.py:628: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+r = CompletedProcess(args=['/Users/rmxtest4/.venv-lane/bin/rmx', 'install-hooks', '--no-git', '--no-briefing', '--no-agent... install-hooks -h' for help.\n\nError: No such option: --roster (Possible options: --no-search, --primer, --search)\n")
+what = 'the command'
+
+    def ok(r, what: str = "the command") -> str:
+        out = iu.out_of(r)
+>       assert r.returncode == 0, f"{what} exited {r.returncode}:\n{out}"
+E       AssertionError: the command exited 2:
+E         Usage: rmx install-hooks [OPTIONS]
+E         Try 'rmx install-hooks -h' for help.
+E         
+E         Error: No such option: --roster (Possible options: --no-search, --primer, --search)
+E         
+E       assert 2 == 0
+E        +  where 2 = CompletedProcess(args=['/Users/rmxtest4/.venv-lane/bin/rmx', 'install-hooks', '--no-git', '--no-briefing', '--no-agent... install-hooks -h' for help.\n\nError: No such option: --roster (Possible options: --no-search, --primer, --search)\n").returncode
+
+tests/test_composition.py:80: AssertionError
+___________________ test_overlay_skill[edited-without-apply] ___________________
+
+case = 'edited-without-apply'
+site = '/private/tmp/pytest-of-rmxtest4/pytest-23/compose-site0:/Users/rmxtest4/lane/runs/h1c1-red-9250a5c2.mXzx/tests/sandbox_site'
+
+    @pytest.mark.parametrize("case", ["renders-last", "edited-without-apply", "deleted"])
+    def test_overlay_skill(case, site):
+        """AC-7 (#d4). `.claude/agents/<role>.local.md` renders `.claude/skills/<role>-local/SKILL.md`
+        (generated frontmatter: a description of at most 120 characters and "edit the overlay, not
+        this file"; the overlay's body), last in the list. Edited without `--apply`: exit 1 naming
+        `--apply`. Deleted: `--apply` removes the skill and the entry. (M9)"""
+        root, proj = iu.sandbox()
+        repo(proj, fxl(5))
+        write(proj, {OVERLAY: OVERLAY_BODY})
+>       ok(apply(root, site, "--roster", "all"))
+
+tests/test_composition.py:628: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+r = CompletedProcess(args=['/Users/rmxtest4/.venv-lane/bin/rmx', 'install-hooks', '--no-git', '--no-briefing', '--no-agent... install-hooks -h' for help.\n\nError: No such option: --roster (Possible options: --no-search, --primer, --search)\n")
+what = 'the command'
+
+    def ok(r, what: str = "the command") -> str:
+        out = iu.out_of(r)
+>       assert r.returncode == 0, f"{what} exited {r.returncode}:\n{out}"
+E       AssertionError: the command exited 2:
+E         Usage: rmx install-hooks [OPTIONS]
+E         Try 'rmx install-hooks -h' for help.
+E         
+E         Error: No such option: --roster (Possible options: --no-search, --primer, --search)
+E         
+E       assert 2 == 0
+E        +  where 2 = CompletedProcess(args=['/Users/rmxtest4/.venv-lane/bin/rmx', 'install-hooks', '--no-git', '--no-briefing', '--no-agent... install-hooks -h' for help.\n\nError: No such option: --roster (Possible options: --no-search, --primer, --search)\n").returncode
+
+tests/test_composition.py:80: AssertionError
+_________________________ test_overlay_skill[deleted] __________________________
+
+case = 'deleted'
+site = '/private/tmp/pytest-of-rmxtest4/pytest-23/compose-site0:/Users/rmxtest4/lane/runs/h1c1-red-9250a5c2.mXzx/tests/sandbox_site'
+
+    @pytest.mark.parametrize("case", ["renders-last", "edited-without-apply", "deleted"])
+    def test_overlay_skill(case, site):
+        """AC-7 (#d4). `.claude/agents/<role>.local.md` renders `.claude/skills/<role>-local/SKILL.md`
+        (generated frontmatter: a description of at most 120 characters and "edit the overlay, not
+        this file"; the overlay's body), last in the list. Edited without `--apply`: exit 1 naming
+        `--apply`. Deleted: `--apply` removes the skill and the entry. (M9)"""
+        root, proj = iu.sandbox()
+        repo(proj, fxl(5))
+        write(proj, {OVERLAY: OVERLAY_BODY})
+>       ok(apply(root, site, "--roster", "all"))
+
+tests/test_composition.py:628: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+r = CompletedProcess(args=['/Users/rmxtest4/.venv-lane/bin/rmx', 'install-hooks', '--no-git', '--no-briefing', '--no-agent... install-hooks -h' for help.\n\nError: No such option: --roster (Possible options: --no-search, --primer, --search)\n")
+what = 'the command'
+
+    def ok(r, what: str = "the command") -> str:
+        out = iu.out_of(r)
+>       assert r.returncode == 0, f"{what} exited {r.returncode}:\n{out}"
+E       AssertionError: the command exited 2:
+E         Usage: rmx install-hooks [OPTIONS]
+E         Try 'rmx install-hooks -h' for help.
+E         
+E         Error: No such option: --roster (Possible options: --no-search, --primer, --search)
+E         
+E       assert 2 == 0
+E        +  where 2 = CompletedProcess(args=['/Users/rmxtest4/.venv-lane/bin/rmx', 'install-hooks', '--no-git', '--no-briefing', '--no-agent... install-hooks -h' for help.\n\nError: No such option: --roster (Possible options: --no-search, --primer, --search)\n").returncode
+
+tests/test_composition.py:80: AssertionError
+_______________________ test_preload_budget[over-budget] _______________________
+
+case = 'over-budget'
+site = '/private/tmp/pytest-of-rmxtest4/pytest-23/compose-site0:/Users/rmxtest4/lane/runs/h1c1-red-9250a5c2.mXzx/tests/sandbox_site'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest4/pytest-23/test_preload_budget_over_budge0')
+
+    @pytest.mark.parametrize("case", ["over-budget", "cell-over-6000", "long-body-printed"])
+    def test_preload_budget(case, site, tmp_path):
+        """AC-8 (#d5). Over a knob-sized budget `--apply` refuses, names each skill and its bytes,
+        and writes nothing; the same project applies at the real default. A 6,001 B cell is
+        refused, a 6,000 B one is not. A body over 10,000 B is printed. (M10)"""
+        root, proj = iu.sandbox()
+        repo(proj, MANIFEST)
+        if case == "over-budget":
+            sizes = {s: len((site_templates(site) / "skills" / s / "SKILL.md").read_bytes())
+                     for s in ("guide-for-fixrole", "fixrole-fixlang")}
+            budget = sum(sizes.values()) - 100
+            assert len((site_templates(site) / "skills" / "ch-test-engineer-fixlang" / "SKILL.md")
+                       .read_bytes()) < budget
+            before = tree(proj)
+            r = apply(root, site, "--roster", "all", **{PRELOAD_BUDGET_ENV: str(budget)})
+            out = iu.out_of(r)
+            assert r.returncode != 0, f"a list over the {budget} B budget was accepted:\n{out}"
+            for s, n in sizes.items():
+                hits = [ln for ln in out.splitlines() if s in ln]
+>               assert hits and _sized(hits, n), f"the refusal does not name {s} with {n} B:\n{out}"
+E               AssertionError: the refusal does not name guide-for-fixrole with 1632 B:
+E                 Usage: rmx install-hooks [OPTIONS]
+E                 Try 'rmx install-hooks -h' for help.
+E                 
+E                 Error: No such option: --roster (Possible options: --no-search, --primer, --search)
+E                 
+E               assert ([])
+
+tests/test_composition.py:690: AssertionError
+_____________________ test_preload_budget[cell-over-6000] ______________________
+
+case = 'cell-over-6000'
+site = '/private/tmp/pytest-of-rmxtest4/pytest-23/compose-site0:/Users/rmxtest4/lane/runs/h1c1-red-9250a5c2.mXzx/tests/sandbox_site'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest4/pytest-23/test_preload_budget_cell_over_0')
+
+    @pytest.mark.parametrize("case", ["over-budget", "cell-over-6000", "long-body-printed"])
+    def test_preload_budget(case, site, tmp_path):
+        """AC-8 (#d5). Over a knob-sized budget `--apply` refuses, names each skill and its bytes,
+        and writes nothing; the same project applies at the real default. A 6,001 B cell is
+        refused, a 6,000 B one is not. A body over 10,000 B is printed. (M10)"""
+        root, proj = iu.sandbox()
+        repo(proj, MANIFEST)
+        if case == "over-budget":
+            sizes = {s: len((site_templates(site) / "skills" / s / "SKILL.md").read_bytes())
+                     for s in ("guide-for-fixrole", "fixrole-fixlang")}
+            budget = sum(sizes.values()) - 100
+            assert len((site_templates(site) / "skills" / "ch-test-engineer-fixlang" / "SKILL.md")
+                       .read_bytes()) < budget
+            before = tree(proj)
+            r = apply(root, site, "--roster", "all", **{PRELOAD_BUDGET_ENV: str(budget)})
+            out = iu.out_of(r)
+            assert r.returncode != 0, f"a list over the {budget} B budget was accepted:\n{out}"
+            for s, n in sizes.items():
+                hits = [ln for ln in out.splitlines() if s in ln]
+                assert hits and _sized(hits, n), f"the refusal does not name {s} with {n} B:\n{out}"
+            assert not tree_diff(before, tree(proj)), tree_diff(before, tree(proj))
+            ok(apply(root, site, "--roster", "all"), "the same project at the real default")
+        elif case == "cell-over-6000":
+            own = iu.overlay_pythonpath(iu.build_overlay_site(tmp_path / "site", ships=SHIPS))
+            cell = site_templates(own) / "skills" / "fixrole-fixlang" / "SKILL.md"
+            base = cell.read_text(encoding="utf-8").rstrip("\n") + "\n\n"
+    
+            def pad(total: int) -> None:
+                cell.write_text(base + "x" * (total - len(base.encode()) - 1) + "\n",
+                                encoding="utf-8")
+                assert len(cell.read_bytes()) == total
+            pad(CELL_MAX_BYTES + 1)
+            before = tree(proj)
+            r = apply(root, own, "--roster", "all")
+            out = iu.out_of(r)
+            assert r.returncode != 0, f"a 6,001 B cell was accepted:\n{out}"
+            hits = [ln for ln in out.splitlines() if "fixrole-fixlang" in ln]
+>           assert hits and _sized(hits, CELL_MAX_BYTES + 1), out
+E           AssertionError: Usage: rmx install-hooks [OPTIONS]
+E             Try 'rmx install-hooks -h' for help.
+E             
+E             Error: No such option: --roster (Possible options: --no-search, --primer, --search)
+E             
+E           assert ([])
+
+tests/test_composition.py:708: AssertionError
+____________________ test_preload_budget[long-body-printed] ____________________
+
+case = 'long-body-printed'
+site = '/private/tmp/pytest-of-rmxtest4/pytest-23/compose-site0:/Users/rmxtest4/lane/runs/h1c1-red-9250a5c2.mXzx/tests/sandbox_site'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest4/pytest-23/test_preload_budget_long_body_0')
+
+    @pytest.mark.parametrize("case", ["over-budget", "cell-over-6000", "long-body-printed"])
+    def test_preload_budget(case, site, tmp_path):
+        """AC-8 (#d5). Over a knob-sized budget `--apply` refuses, names each skill and its bytes,
+        and writes nothing; the same project applies at the real default. A 6,001 B cell is
+        refused, a 6,000 B one is not. A body over 10,000 B is printed. (M10)"""
+        root, proj = iu.sandbox()
+        repo(proj, MANIFEST)
+        if case == "over-budget":
+            sizes = {s: len((site_templates(site) / "skills" / s / "SKILL.md").read_bytes())
+                     for s in ("guide-for-fixrole", "fixrole-fixlang")}
+            budget = sum(sizes.values()) - 100
+            assert len((site_templates(site) / "skills" / "ch-test-engineer-fixlang" / "SKILL.md")
+                       .read_bytes()) < budget
+            before = tree(proj)
+            r = apply(root, site, "--roster", "all", **{PRELOAD_BUDGET_ENV: str(budget)})
+            out = iu.out_of(r)
+            assert r.returncode != 0, f"a list over the {budget} B budget was accepted:\n{out}"
+            for s, n in sizes.items():
+                hits = [ln for ln in out.splitlines() if s in ln]
+                assert hits and _sized(hits, n), f"the refusal does not name {s} with {n} B:\n{out}"
+            assert not tree_diff(before, tree(proj)), tree_diff(before, tree(proj))
+            ok(apply(root, site, "--roster", "all"), "the same project at the real default")
+        elif case == "cell-over-6000":
+            own = iu.overlay_pythonpath(iu.build_overlay_site(tmp_path / "site", ships=SHIPS))
+            cell = site_templates(own) / "skills" / "fixrole-fixlang" / "SKILL.md"
+            base = cell.read_text(encoding="utf-8").rstrip("\n") + "\n\n"
+    
+            def pad(total: int) -> None:
+                cell.write_text(base + "x" * (total - len(base.encode()) - 1) + "\n",
+                                encoding="utf-8")
+                assert len(cell.read_bytes()) == total
+            pad(CELL_MAX_BYTES + 1)
+            before = tree(proj)
+            r = apply(root, own, "--roster", "all")
+            out = iu.out_of(r)
+            assert r.returncode != 0, f"a 6,001 B cell was accepted:\n{out}"
+            hits = [ln for ln in out.splitlines() if "fixrole-fixlang" in ln]
+            assert hits and _sized(hits, CELL_MAX_BYTES + 1), out
+            assert not tree_diff(before, tree(proj)), tree_diff(before, tree(proj))
+            pad(CELL_MAX_BYTES)
+            ok(apply(root, own, "--roster", "all"), "a 6,000 B cell")
+        elif case == "long-body-printed":
+            long_body = "# overlay\n\n" + "".join(f"LONG-OVERLAY line {i:05d}: a fact.\n"
+                                                 for i in range(380))
+            assert len(long_body.encode()) > 10_000
+            write(proj, {OVERLAY: long_body})
+>           out = ok(apply(root, site, "--roster", "all"))
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_composition.py:717: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+r = CompletedProcess(args=['/Users/rmxtest4/.venv-lane/bin/rmx', 'install-hooks', '--no-git', '--no-briefing', '--no-agent... install-hooks -h' for help.\n\nError: No such option: --roster (Possible options: --no-search, --primer, --search)\n")
+what = 'the command'
+
+    def ok(r, what: str = "the command") -> str:
+        out = iu.out_of(r)
+>       assert r.returncode == 0, f"{what} exited {r.returncode}:\n{out}"
+E       AssertionError: the command exited 2:
+E         Usage: rmx install-hooks [OPTIONS]
+E         Try 'rmx install-hooks -h' for help.
+E         
+E         Error: No such option: --roster (Possible options: --no-search, --primer, --search)
+E         
+E       assert 2 == 0
+E        +  where 2 = CompletedProcess(args=['/Users/rmxtest4/.venv-lane/bin/rmx', 'install-hooks', '--no-git', '--no-briefing', '--no-agent... install-hooks -h' for help.\n\nError: No such option: --roster (Possible options: --no-search, --primer, --search)\n").returncode
+
+tests/test_composition.py:80: AssertionError
+________________________ test_check_classes[no-roster] _________________________
+
+case = 'no-roster'
+_overlay = '/private/tmp/pytest-of-rmxtest4/pytest-23/site0:/Users/rmxtest4/lane/runs/h1c1-red-9250a5c2.mXzx/tests/sandbox_site'
+request = <FixtureRequest for <Function test_check_classes[no-roster]>>
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest4/pytest-23/test_check_classes_no_roster_0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x117f582f0>
+
+    @pytest.mark.parametrize("case", _CLASS_CASES)
+    def test_check_classes(case, _overlay, request, tmp_path, monkeypatch):
+        """AC-4 (task-I1.b1 #d5 #d6). After `--apply`, `--check` exits 0 and lists the local
+        files; then one change per case: a generated rule edited is `drift` with its diff, exit 1;
+        a local unit edited leaves the compiled file out of sync, exit 1, the line names
+        `--apply`; a local unit's `fire` envelope broken (and re-applied) fails naming the unit
+        and the envelope; a packaged agent edited is printed as drift, exit 0. No daemon is up;
+        one clean run is made beside a held writer lock to show `--check` does not wait on it.
+    
+        task-H1.b: `agent-skills-line` (#d7: an installed agent whose frontmatter gains a `skills:`
+        line is still `generated`; one whose `tools:` line differs is `drift`); AC-5
+        `pack-not-selected` (#d6: no pack file reaches a project that tracks a Dockerfile; a
+        packaged skill that is not a pack file still does); AC-6 `init-then-check` (`rmx init`
+        installs the cores and `--check` classes every one `generated`)."""
+        if case == "pack-not-selected":
+            _pack_not_selected(request.getfixturevalue("_overlay_packs"))
+            return
+        if case == "init-then-check":
+            _init_then_check(tmp_path, monkeypatch)
+            return
+        if case == "no-roster":
+>           _no_roster(_overlay)
+
+tests/test_hooks_reproducible.py:329: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+pythonpath = '/private/tmp/pytest-of-rmxtest4/pytest-23/site0:/Users/rmxtest4/lane/runs/h1c1-red-9250a5c2.mXzx/tests/sandbox_site'
+
+    def _no_roster(pythonpath: str) -> None:
+        """AC-1 (#d1; M1). A project with no recorded roster renders and checks as I1.b1 left it:
+        a second `--apply` without `--roster` changes no file and no `--check` text; the project is
+        not composed (its tracked Dockerfile selects no pack, its overlay renders no skill, no other
+        agent is installed, the flags file gains no D1 key); `--check` says so in ONE line; an
+        edited agent is printed as drift and exit 0."""
+        root, proj = _iu.sandbox()
+        pp = dict(PYTHONPATH=pythonpath)
+        _git(proj, "init", "-q")
+        (proj / "Dockerfile").write_text("FROM scratch\n")
+        _git(proj, "add", "Dockerfile")
+        _git(proj, *_GIT_ID, "commit", "-q", "-m", "a docker project")
+        agent = proj / _AGENT
+        agent.parent.mkdir(parents=True, exist_ok=True)
+        agent.write_text(_resources.files("refmatrix.templates.agents")
+                         .joinpath("gmd-curator.md").read_text(encoding="utf-8"), encoding="utf-8")
+        (proj / ".claude" / "agents" / "gmd-curator.local.md").write_text(
+            "# gmd-curator overlay\n\nNO-ROSTER-OVERLAY-TEXT\n", encoding="utf-8")
+        r = _iu.apply(root, **pp)
+        assert r.returncode == 0, _iu.out_of(r)
+        first = _tree(proj)
+        c1 = _iu.check(root, **pp)
+        out1 = _iu.out_of(c1)
+        assert c1.returncode == 0, out1
+        rec = json.loads((proj / ".claude" / "rmx-hooks.json").read_text())
+        composed = sorted({"roster", "stacks", "practices"} & set(rec))
+        assert not composed, f"a project with no roster was recorded as composed: {composed}"
+        assert sorted(p.name for p in (proj / ".claude" / "agents").iterdir()) == [
+            "gmd-curator.local.md", "gmd-curator.md"], "--apply with no roster installed agents"
+        assert not (proj / ".claude" / "skills" / "gmd-curator-local").exists(), (
+            "--apply with no roster rendered the overlay as a skill")
+        assert not (proj / ".claude" / "rules" / "stack-docker.md").exists(), (
+            "--apply with no roster selected a pack")
+        assert agent.read_bytes() == _resources.files("refmatrix.templates.agents").joinpath(
+            "gmd-curator.md").read_bytes(), "--apply with no roster re-rendered the agent"
+        roster_lines = [ln for ln in out1.splitlines() if "roster" in ln.lower()]
+>       assert len(roster_lines) == 1, (
+            f"--check does not say, in one line, that no roster is recorded:\n{out1}")
+E       AssertionError: --check does not say, in one line, that no roster is recorded:
+E         hooks in sync /private/tmp/rmx-1mqzhfb0/r/60/.claude/settings.json
+E         instruction artifacts:
+E           generated .claude/rmx-instructions.json (1 unit(s))
+E           generated .claude/rules/sample-packaged-rule.md
+E           not selected 13 pack file(s) of stack(s) docker, node, python: no stack is selected before H1.c records one
+E           local     .claude/agents/gmd-curator.local.md
+E           generated .claude/agents/gmd-curator.md
+E           not installed ~/.claude/commands/recall-state.md (user-level; `rmx init` installs it)
+E           not installed ~/.claude/commands/save-state.md (user-level; `rmx init` installs it)
+E         
+E       assert 0 == 1
+E        +  where 0 = len([])
+
+tests/test_hooks_reproducible.py:650: AssertionError
+_____________________ test_check_classes[local-pack-name] ______________________
+
+case = 'local-pack-name'
+_overlay = '/private/tmp/pytest-of-rmxtest4/pytest-23/site0:/Users/rmxtest4/lane/runs/h1c1-red-9250a5c2.mXzx/tests/sandbox_site'
+request = <FixtureRequest for <Function test_check_classes[local-pack-name]>>
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest4/pytest-23/test_check_classes_local_pack_0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x1147b15c0>
+
+    @pytest.mark.parametrize("case", _CLASS_CASES)
+    def test_check_classes(case, _overlay, request, tmp_path, monkeypatch):
+        """AC-4 (task-I1.b1 #d5 #d6). After `--apply`, `--check` exits 0 and lists the local
+        files; then one change per case: a generated rule edited is `drift` with its diff, exit 1;
+        a local unit edited leaves the compiled file out of sync, exit 1, the line names
+        `--apply`; a local unit's `fire` envelope broken (and re-applied) fails naming the unit
+        and the envelope; a packaged agent edited is printed as drift, exit 0. No daemon is up;
+        one clean run is made beside a held writer lock to show `--check` does not wait on it.
+    
+        task-H1.b: `agent-skills-line` (#d7: an installed agent whose frontmatter gains a `skills:`
+        line is still `generated`; one whose `tools:` line differs is `drift`); AC-5
+        `pack-not-selected` (#d6: no pack file reaches a project that tracks a Dockerfile; a
+        packaged skill that is not a pack file still does); AC-6 `init-then-check` (`rmx init`
+        installs the cores and `--check` classes every one `generated`)."""
+        if case == "pack-not-selected":
+            _pack_not_selected(request.getfixturevalue("_overlay_packs"))
+            return
+        if case == "init-then-check":
+            _init_then_check(tmp_path, monkeypatch)
+            return
+        if case == "no-roster":
+            _no_roster(_overlay)
+            return
+        if case == "local-pack-name":
+>           _local_pack_name(_overlay)
+
+tests/test_hooks_reproducible.py:332: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+pythonpath = '/private/tmp/pytest-of-rmxtest4/pytest-23/site0:/Users/rmxtest4/lane/runs/h1c1-red-9250a5c2.mXzx/tests/sandbox_site'
+
+    def _local_pack_name(pythonpath: str) -> None:
+        """AC-9 (#d6; M11). In a composed project a local `stack-x.md`, a local `<role>-x` skill and
+        a hand-written `<role>-local` with no overlay: `--apply` refuses (writes nothing) and
+        `--check` exits 1, naming the file; the two pack-shaped names say "add the stack to the
+        template". A local skill of another name is listed `local`."""
+        root, proj = _iu.sandbox()
+        pp = dict(PYTHONPATH=pythonpath)
+        args = [a for a in _iu.APPLY_ARGS if a != "--force"]
+        args.insert(1, "--no-git")
+        r = _iu.rmx(root, *args, "--roster", "all", **pp)
+>       assert r.returncode == 0, _iu.out_of(r)
+E       AssertionError: Usage: rmx install-hooks [OPTIONS]
+E         Try 'rmx install-hooks -h' for help.
+E         
+E         Error: No such option: --roster (Possible options: --no-search, --primer, --search)
+E         
+E       assert 2 == 0
+E        +  where 2 = CompletedProcess(args=['/Users/rmxtest4/.venv-lane/bin/rmx', 'install-hooks', '--no-git', '--no-briefing', '--no-agent... install-hooks -h' for help.\n\nError: No such option: --roster (Possible options: --no-search, --primer, --search)\n").returncode
+
+tests/test_hooks_reproducible.py:689: AssertionError
+_______________________ test_core_preamble[gmd-curator] ________________________
+
+role = 'gmd-curator'
+
+    @pytest.mark.parametrize("role", _PREAMBLE_AGENTS)
+    def test_core_preamble(role):
+        files = dict(_packaged_markdown())
+        name = f"agents/{role}.md"
+        assert name in files, f"{name} is not packaged"
+        problems = preamble_problems(role, files[name])
+>       assert not problems, f"{name}: " + "; ".join(problems)
+E       AssertionError: agents/gmd-curator.md: `.local.md` named 1 time(s); want none: the overlay arrives as the `gmd-curator-local` skill (task-H1.c D4)
+E       assert not ['`.local.md` named 1 time(s); want none: the overlay arrives as the `gmd-curator-local` skill (task-H1.c D4)']
+
+tests/test_hooks.py:522: AssertionError
+_______________________ test_core_preamble[ch-alignment] _______________________
+
+role = 'ch-alignment'
+
+    @pytest.mark.parametrize("role", _PREAMBLE_AGENTS)
+    def test_core_preamble(role):
+        files = dict(_packaged_markdown())
+        name = f"agents/{role}.md"
+        assert name in files, f"{name} is not packaged"
+        problems = preamble_problems(role, files[name])
+>       assert not problems, f"{name}: " + "; ".join(problems)
+E       AssertionError: agents/ch-alignment.md: `.local.md` named 1 time(s); want none: the overlay arrives as the `ch-alignment-local` skill (task-H1.c D4)
+E       assert not ['`.local.md` named 1 time(s); want none: the overlay arrives as the `ch-alignment-local` skill (task-H1.c D4)']
+
+tests/test_hooks.py:522: AssertionError
+_______________________ test_core_preamble[ch-architect] _______________________
+
+role = 'ch-architect'
+
+    @pytest.mark.parametrize("role", _PREAMBLE_AGENTS)
+    def test_core_preamble(role):
+        files = dict(_packaged_markdown())
+        name = f"agents/{role}.md"
+        assert name in files, f"{name} is not packaged"
+        problems = preamble_problems(role, files[name])
+>       assert not problems, f"{name}: " + "; ".join(problems)
+E       AssertionError: agents/ch-architect.md: `.local.md` named 1 time(s); want none: the overlay arrives as the `ch-architect-local` skill (task-H1.c D4)
+E       assert not ['`.local.md` named 1 time(s); want none: the overlay arrives as the `ch-architect-local` skill (task-H1.c D4)']
+
+tests/test_hooks.py:522: AssertionError
+__________________________ test_core_preamble[ch-bsd] __________________________
+
+role = 'ch-bsd'
+
+    @pytest.mark.parametrize("role", _PREAMBLE_AGENTS)
+    def test_core_preamble(role):
+        files = dict(_packaged_markdown())
+        name = f"agents/{role}.md"
+        assert name in files, f"{name} is not packaged"
+        problems = preamble_problems(role, files[name])
+>       assert not problems, f"{name}: " + "; ".join(problems)
+E       AssertionError: agents/ch-bsd.md: `.local.md` named 1 time(s); want none: the overlay arrives as the `ch-bsd-local` skill (task-H1.c D4)
+E       assert not ['`.local.md` named 1 time(s); want none: the overlay arrives as the `ch-bsd-local` skill (task-H1.c D4)']
+
+tests/test_hooks.py:522: AssertionError
+_____________________ test_core_preamble[ch-code-reviewer] _____________________
+
+role = 'ch-code-reviewer'
+
+    @pytest.mark.parametrize("role", _PREAMBLE_AGENTS)
+    def test_core_preamble(role):
+        files = dict(_packaged_markdown())
+        name = f"agents/{role}.md"
+        assert name in files, f"{name} is not packaged"
+        problems = preamble_problems(role, files[name])
+>       assert not problems, f"{name}: " + "; ".join(problems)
+E       AssertionError: agents/ch-code-reviewer.md: `.local.md` named 1 time(s); want none: the overlay arrives as the `ch-code-reviewer-local` skill (task-H1.c D4)
+E       assert not ['`.local.md` named 1 time(s); want none: the overlay arrives as the `ch-code-reviewer-local` skill (task-H1.c D4)']
+
+tests/test_hooks.py:522: AssertionError
+______________________ test_core_preamble[ch-doc-writer] _______________________
+
+role = 'ch-doc-writer'
+
+    @pytest.mark.parametrize("role", _PREAMBLE_AGENTS)
+    def test_core_preamble(role):
+        files = dict(_packaged_markdown())
+        name = f"agents/{role}.md"
+        assert name in files, f"{name} is not packaged"
+        problems = preamble_problems(role, files[name])
+>       assert not problems, f"{name}: " + "; ".join(problems)
+E       AssertionError: agents/ch-doc-writer.md: `.local.md` named 1 time(s); want none: the overlay arrives as the `ch-doc-writer-local` skill (task-H1.c D4)
+E       assert not ['`.local.md` named 1 time(s); want none: the overlay arrives as the `ch-doc-writer-local` skill (task-H1.c D4)']
+
+tests/test_hooks.py:522: AssertionError
+______________________ test_core_preamble[ch-gap-master] _______________________
+
+role = 'ch-gap-master'
+
+    @pytest.mark.parametrize("role", _PREAMBLE_AGENTS)
+    def test_core_preamble(role):
+        files = dict(_packaged_markdown())
+        name = f"agents/{role}.md"
+        assert name in files, f"{name} is not packaged"
+        problems = preamble_problems(role, files[name])
+>       assert not problems, f"{name}: " + "; ".join(problems)
+E       AssertionError: agents/ch-gap-master.md: `.local.md` named 1 time(s); want none: the overlay arrives as the `ch-gap-master-local` skill (task-H1.c D4)
+E       assert not ['`.local.md` named 1 time(s); want none: the overlay arrives as the `ch-gap-master-local` skill (task-H1.c D4)']
+
+tests/test_hooks.py:522: AssertionError
+______________________ test_core_preamble[ch-implementer] ______________________
+
+role = 'ch-implementer'
+
+    @pytest.mark.parametrize("role", _PREAMBLE_AGENTS)
+    def test_core_preamble(role):
+        files = dict(_packaged_markdown())
+        name = f"agents/{role}.md"
+        assert name in files, f"{name} is not packaged"
+        problems = preamble_problems(role, files[name])
+>       assert not problems, f"{name}: " + "; ".join(problems)
+E       AssertionError: agents/ch-implementer.md: `.local.md` named 1 time(s); want none: the overlay arrives as the `ch-implementer-local` skill (task-H1.c D4)
+E       assert not ['`.local.md` named 1 time(s); want none: the overlay arrives as the `ch-implementer-local` skill (task-H1.c D4)']
+
+tests/test_hooks.py:522: AssertionError
+___________________ test_core_preamble[ch-performance-tuner] ___________________
+
+role = 'ch-performance-tuner'
+
+    @pytest.mark.parametrize("role", _PREAMBLE_AGENTS)
+    def test_core_preamble(role):
+        files = dict(_packaged_markdown())
+        name = f"agents/{role}.md"
+        assert name in files, f"{name} is not packaged"
+        problems = preamble_problems(role, files[name])
+>       assert not problems, f"{name}: " + "; ".join(problems)
+E       AssertionError: agents/ch-performance-tuner.md: `.local.md` named 1 time(s); want none: the overlay arrives as the `ch-performance-tuner-local` skill (task-H1.c D4)
+E       assert not ['`.local.md` named 1 time(s); want none: the overlay arrives as the `ch-performance-tuner-local` skill (task-H1.c D4)']
+
+tests/test_hooks.py:522: AssertionError
+___________________ test_core_preamble[ch-security-auditor] ____________________
+
+role = 'ch-security-auditor'
+
+    @pytest.mark.parametrize("role", _PREAMBLE_AGENTS)
+    def test_core_preamble(role):
+        files = dict(_packaged_markdown())
+        name = f"agents/{role}.md"
+        assert name in files, f"{name} is not packaged"
+        problems = preamble_problems(role, files[name])
+>       assert not problems, f"{name}: " + "; ".join(problems)
+E       AssertionError: agents/ch-security-auditor.md: `.local.md` named 1 time(s); want none: the overlay arrives as the `ch-security-auditor-local` skill (task-H1.c D4)
+E       assert not ['`.local.md` named 1 time(s); want none: the overlay arrives as the `ch-security-auditor-local` skill (task-H1.c D4)']
+
+tests/test_hooks.py:522: AssertionError
+_____________________ test_core_preamble[ch-test-engineer] _____________________
+
+role = 'ch-test-engineer'
+
+    @pytest.mark.parametrize("role", _PREAMBLE_AGENTS)
+    def test_core_preamble(role):
+        files = dict(_packaged_markdown())
+        name = f"agents/{role}.md"
+        assert name in files, f"{name} is not packaged"
+        problems = preamble_problems(role, files[name])
+>       assert not problems, f"{name}: " + "; ".join(problems)
+E       AssertionError: agents/ch-test-engineer.md: `.local.md` named 1 time(s); want none: the overlay arrives as the `ch-test-engineer-local` skill (task-H1.c D4)
+E       assert not ['`.local.md` named 1 time(s); want none: the overlay arrives as the `ch-test-engineer-local` skill (task-H1.c D4)']
+
+tests/test_hooks.py:522: AssertionError
+_____________________ test_core_preamble[ch-work-summary] ______________________
+
+role = 'ch-work-summary'
+
+    @pytest.mark.parametrize("role", _PREAMBLE_AGENTS)
+    def test_core_preamble(role):
+        files = dict(_packaged_markdown())
+        name = f"agents/{role}.md"
+        assert name in files, f"{name} is not packaged"
+        problems = preamble_problems(role, files[name])
+>       assert not problems, f"{name}: " + "; ".join(problems)
+E       AssertionError: agents/ch-work-summary.md: `.local.md` named 1 time(s); want none: the overlay arrives as the `ch-work-summary-local` skill (task-H1.c D4)
+E       assert not ['`.local.md` named 1 time(s); want none: the overlay arrives as the `ch-work-summary-local` skill (task-H1.c D4)']
+
+tests/test_hooks.py:522: AssertionError
+_____________________ test_core_preamble[general-purpose] ______________________
+
+role = 'general-purpose'
+
+    @pytest.mark.parametrize("role", _PREAMBLE_AGENTS)
+    def test_core_preamble(role):
+        files = dict(_packaged_markdown())
+        name = f"agents/{role}.md"
+        assert name in files, f"{name} is not packaged"
+        problems = preamble_problems(role, files[name])
+>       assert not problems, f"{name}: " + "; ".join(problems)
+E       AssertionError: agents/general-purpose.md: `.local.md` named 1 time(s); want none: the overlay arrives as the `general-purpose-local` skill (task-H1.c D4)
+E       assert not ['`.local.md` named 1 time(s); want none: the overlay arrives as the `general-purpose-local` skill (task-H1.c D4)']
+
+tests/test_hooks.py:522: AssertionError
+_________ test_core_preamble_fails_on_a_planted_input[local-md-at-end] _________
+
+plant = 'local-md-at-end'
+
+    @pytest.mark.parametrize("plant", sorted(_PREAMBLE_PLANTS))
+    def test_core_preamble_fails_on_a_planted_input(plant):
+        """AC-3's must-fail cases on a real core: a `.local.md` line (at the end, in the preamble or
+        in the frontmatter: task-H1.c AC-7), a missing marker (and one moved out of the preamble), a
+        `skills:` line. Each is the one problem reported."""
+        files = dict(_packaged_markdown())
+        name = _PLANT_CORE
+        assert name in files, f"{name} is not packaged"
+        role = name.split("/")[1][:-3]
+>       assert preamble_problems(role, files[name]) == [], "the unplanted core is not clean"
+E       AssertionError: the unplanted core is not clean
+E       assert ['`.local.md`...ask-H1.c D4)'] == []
+E         
+E         Left contains one more item: '`.local.md` named 1 time(s); want none: the overlay arrives as the `ch-test-engineer-local` skill (task-H1.c D4)'
+E         Use -v to get more diff
+
+tests/test_hooks.py:566: AssertionError
+_____ test_core_preamble_fails_on_a_planted_input[local-md-in-frontmatter] _____
+
+plant = 'local-md-in-frontmatter'
+
+    @pytest.mark.parametrize("plant", sorted(_PREAMBLE_PLANTS))
+    def test_core_preamble_fails_on_a_planted_input(plant):
+        """AC-3's must-fail cases on a real core: a `.local.md` line (at the end, in the preamble or
+        in the frontmatter: task-H1.c AC-7), a missing marker (and one moved out of the preamble), a
+        `skills:` line. Each is the one problem reported."""
+        files = dict(_packaged_markdown())
+        name = _PLANT_CORE
+        assert name in files, f"{name} is not packaged"
+        role = name.split("/")[1][:-3]
+>       assert preamble_problems(role, files[name]) == [], "the unplanted core is not clean"
+E       AssertionError: the unplanted core is not clean
+E       assert ['`.local.md`...ask-H1.c D4)'] == []
+E         
+E         Left contains one more item: '`.local.md` named 1 time(s); want none: the overlay arrives as the `ch-test-engineer-local` skill (task-H1.c D4)'
+E         Use -v to get more diff
+
+tests/test_hooks.py:566: AssertionError
+______ test_core_preamble_fails_on_a_planted_input[local-md-in-preamble] _______
+
+plant = 'local-md-in-preamble'
+
+    @pytest.mark.parametrize("plant", sorted(_PREAMBLE_PLANTS))
+    def test_core_preamble_fails_on_a_planted_input(plant):
+        """AC-3's must-fail cases on a real core: a `.local.md` line (at the end, in the preamble or
+        in the frontmatter: task-H1.c AC-7), a missing marker (and one moved out of the preamble), a
+        `skills:` line. Each is the one problem reported."""
+        files = dict(_packaged_markdown())
+        name = _PLANT_CORE
+        assert name in files, f"{name} is not packaged"
+        role = name.split("/")[1][:-3]
+>       assert preamble_problems(role, files[name]) == [], "the unplanted core is not clean"
+E       AssertionError: the unplanted core is not clean
+E       assert ['`.local.md`...ask-H1.c D4)'] == []
+E         
+E         Left contains one more item: '`.local.md` named 1 time(s); want none: the overlay arrives as the `ch-test-engineer-local` skill (task-H1.c D4)'
+E         Use -v to get more diff
+
+tests/test_hooks.py:566: AssertionError
+_________ test_core_preamble_fails_on_a_planted_input[marker-outside] __________
+
+plant = 'marker-outside'
+
+    @pytest.mark.parametrize("plant", sorted(_PREAMBLE_PLANTS))
+    def test_core_preamble_fails_on_a_planted_input(plant):
+        """AC-3's must-fail cases on a real core: a `.local.md` line (at the end, in the preamble or
+        in the frontmatter: task-H1.c AC-7), a missing marker (and one moved out of the preamble), a
+        `skills:` line. Each is the one problem reported."""
+        files = dict(_packaged_markdown())
+        name = _PLANT_CORE
+        assert name in files, f"{name} is not packaged"
+        role = name.split("/")[1][:-3]
+>       assert preamble_problems(role, files[name]) == [], "the unplanted core is not clean"
+E       AssertionError: the unplanted core is not clean
+E       assert ['`.local.md`...ask-H1.c D4)'] == []
+E         
+E         Left contains one more item: '`.local.md` named 1 time(s); want none: the overlay arrives as the `ch-test-engineer-local` skill (task-H1.c D4)'
+E         Use -v to get more diff
+
+tests/test_hooks.py:566: AssertionError
+_________ test_core_preamble_fails_on_a_planted_input[missing-marker] __________
+
+plant = 'missing-marker'
+
+    @pytest.mark.parametrize("plant", sorted(_PREAMBLE_PLANTS))
+    def test_core_preamble_fails_on_a_planted_input(plant):
+        """AC-3's must-fail cases on a real core: a `.local.md` line (at the end, in the preamble or
+        in the frontmatter: task-H1.c AC-7), a missing marker (and one moved out of the preamble), a
+        `skills:` line. Each is the one problem reported."""
+        files = dict(_packaged_markdown())
+        name = _PLANT_CORE
+        assert name in files, f"{name} is not packaged"
+        role = name.split("/")[1][:-3]
+>       assert preamble_problems(role, files[name]) == [], "the unplanted core is not clean"
+E       AssertionError: the unplanted core is not clean
+E       assert ['`.local.md`...ask-H1.c D4)'] == []
+E         
+E         Left contains one more item: '`.local.md` named 1 time(s); want none: the overlay arrives as the `ch-test-engineer-local` skill (task-H1.c D4)'
+E         Use -v to get more diff
+
+tests/test_hooks.py:566: AssertionError
+___________ test_core_preamble_fails_on_a_planted_input[skills-line] ___________
+
+plant = 'skills-line'
+
+    @pytest.mark.parametrize("plant", sorted(_PREAMBLE_PLANTS))
+    def test_core_preamble_fails_on_a_planted_input(plant):
+        """AC-3's must-fail cases on a real core: a `.local.md` line (at the end, in the preamble or
+        in the frontmatter: task-H1.c AC-7), a missing marker (and one moved out of the preamble), a
+        `skills:` line. Each is the one problem reported."""
+        files = dict(_packaged_markdown())
+        name = _PLANT_CORE
+        assert name in files, f"{name} is not packaged"
+        role = name.split("/")[1][:-3]
+>       assert preamble_problems(role, files[name]) == [], "the unplanted core is not clean"
+E       AssertionError: the unplanted core is not clean
+E       assert ['`.local.md`...ask-H1.c D4)'] == []
+E         
+E         Left contains one more item: '`.local.md` named 1 time(s); want none: the overlay arrives as the `ch-test-engineer-local` skill (task-H1.c D4)'
+E         Use -v to get more diff
+
+tests/test_hooks.py:566: AssertionError
+______ test_every_rostered_agent_of_this_checkout_fits_the_preload_budget ______
+
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest4/pytest-23/test_every_rostered_agent_of_t0')
+
+    def test_every_rostered_agent_of_this_checkout_fits_the_preload_budget(tmp_path):
+        import subprocess
+    
+        import yaml
+    
+        from tests import task21_1_support as h
+        clone = tmp_path / "co"
+        r = subprocess.run(["git", "clone", "-q", "--shared", str(REPO), str(clone)],
+                           capture_output=True, text=True, timeout=120)
+        assert r.returncode == 0, r.stderr
+        store = clone / ".refmatrix"
+        store.mkdir()
+        r = h.run_rmx(["install-hooks", "--no-git", "--no-briefing", "--no-agent-env",
+                       "--no-search", "--apply", "--force", "--roster", "all"],
+                      root=store, cwd=clone, timeout=300)
+        out = (r.stdout or "") + (r.stderr or "")
+>       assert r.returncode == 0, f"this checkout does not compose at the real default:\n{out}"
+E       AssertionError: this checkout does not compose at the real default:
+E         Usage: rmx install-hooks [OPTIONS]
+E         Try 'rmx install-hooks -h' for help.
+E         
+E         Error: No such option: --roster (Possible options: --no-search, --primer, --search)
+E         
+E       assert 2 == 0
+E        +  where 2 = CompletedProcess(args=['/Users/rmxtest4/.venv-lane/bin/rmx', 'install-hooks', '--no-git', '--no-briefing', '--no-agent... install-hooks -h' for help.\n\nError: No such option: --roster (Possible options: --no-search, --primer, --search)\n").returncode
+
+tests/test_repo_hooks_in_sync.py:382: AssertionError
+_________________ test_init_and_install_hooks_render_the_same __________________
+
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest4/pytest-23/test_init_and_install_hooks_re0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x123879470>
+
+    def test_init_and_install_hooks_render_the_same(tmp_path, monkeypatch):
+        import json
+        import os
+        import subprocess
+    
+        import rmx_sandbox
+    
+        from tests import instruction_units_support as iu
+        monkeypatch.setenv("HOME", str(tmp_path / "home"))
+        (tmp_path / "home").mkdir()
+        root1, proj1 = iu.sandbox()
+        root2 = rmx_sandbox.new_store_root(Path(os.environ["RMX_SANDBOX_ROOT"]))
+        root3 = rmx_sandbox.new_store_root(Path(os.environ["RMX_SANDBOX_ROOT"]))
+        for proj in (proj1, root2.parent, root3.parent):
+            subprocess.run(["git", "init", "-q", str(proj)], check=True, capture_output=True)
+        r = iu.rmx(root1, "init", timeout=180)
+        assert r.returncode == 0, iu.out_of(r)
+        r = iu.rmx(root2, "install-hooks", "--apply", "--roster", "all", timeout=180)
+>       assert r.returncode == 0, iu.out_of(r)
+E       AssertionError: Usage: rmx install-hooks [OPTIONS]
+E         Try 'rmx install-hooks -h' for help.
+E         
+E         Error: No such option: --roster (Possible options: --no-search, --primer, --search)
+E         
+E       assert 2 == 0
+E        +  where 2 = CompletedProcess(args=['/Users/rmxtest4/.venv-lane/bin/rmx', 'install-hooks', '--apply', '--roster', 'all'], returncod... install-hooks -h' for help.\n\nError: No such option: --roster (Possible options: --no-search, --primer, --search)\n").returncode
+
+tests/test_install_commands_user_level.py:224: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_composition.py::test_roster_and_choices[keeps] - AssertionE...
+FAILED tests/test_composition.py::test_roster_and_choices[unknown-agent] - As...
+FAILED tests/test_composition.py::test_roster_and_choices[unknown-pin] - Asse...
+FAILED tests/test_composition.py::test_roster_and_choices[unknown-practice]
+FAILED tests/test_composition.py::test_roster_and_choices[not-json] - Asserti...
+FAILED tests/test_composition.py::test_detection[manifest] - AssertionError: ...
+FAILED tests/test_composition.py::test_detection[five-files] - AssertionError...
+FAILED tests/test_composition.py::test_detection[four-files] - AssertionError...
+FAILED tests/test_composition.py::test_detection[untracked-ignored] - Asserti...
+FAILED tests/test_composition.py::test_detection[vendored] - AssertionError: ...
+FAILED tests/test_composition.py::test_detection[framework-with-dep] - Assert...
+FAILED tests/test_composition.py::test_detection[framework-without-dep] - Ass...
+FAILED tests/test_composition.py::test_detection[framework-without-base] - As...
+FAILED tests/test_composition.py::test_detection[include] - AssertionError: t...
+FAILED tests/test_composition.py::test_detection[exclude-over-detection] - As...
+FAILED tests/test_composition.py::test_detection[unmatched] - AssertionError:...
+FAILED tests/test_composition.py::test_detection[no-tracked-file] - Assertion...
+FAILED tests/test_composition.py::test_detection[no-git] - AssertionError: th...
+FAILED tests/test_composition.py::test_detection_failures[index-unreadable]
+FAILED tests/test_composition.py::test_detection_failures[git-held] - Asserti...
+FAILED tests/test_composition.py::test_packs_follow_selection[manifest-removed]
+FAILED tests/test_composition.py::test_packs_follow_selection[selected-not-installed]
+FAILED tests/test_composition.py::test_packs_follow_selection[one-more-file]
+FAILED tests/test_composition.py::test_packs_follow_selection[roster-limits-cells]
+FAILED tests/test_composition.py::test_agent_render[each-source] - AssertionE...
+FAILED tests/test_composition.py::test_agent_render[no-skills] - AssertionErr...
+FAILED tests/test_composition.py::test_agent_render[hand-edited-list] - Asser...
+FAILED tests/test_composition.py::test_overlay_skill[renders-last] - Assertio...
+FAILED tests/test_composition.py::test_overlay_skill[edited-without-apply] - ...
+FAILED tests/test_composition.py::test_overlay_skill[deleted] - AssertionErro...
+FAILED tests/test_composition.py::test_preload_budget[over-budget] - Assertio...
+FAILED tests/test_composition.py::test_preload_budget[cell-over-6000] - Asser...
+FAILED tests/test_composition.py::test_preload_budget[long-body-printed] - As...
+FAILED tests/test_hooks_reproducible.py::test_check_classes[no-roster] - Asse...
+FAILED tests/test_hooks_reproducible.py::test_check_classes[local-pack-name]
+FAILED tests/test_hooks.py::test_core_preamble[gmd-curator] - AssertionError:...
+FAILED tests/test_hooks.py::test_core_preamble[ch-alignment] - AssertionError...
+FAILED tests/test_hooks.py::test_core_preamble[ch-architect] - AssertionError...
+FAILED tests/test_hooks.py::test_core_preamble[ch-bsd] - AssertionError: agen...
+FAILED tests/test_hooks.py::test_core_preamble[ch-code-reviewer] - AssertionE...
+FAILED tests/test_hooks.py::test_core_preamble[ch-doc-writer] - AssertionErro...
+FAILED tests/test_hooks.py::test_core_preamble[ch-gap-master] - AssertionErro...
+FAILED tests/test_hooks.py::test_core_preamble[ch-implementer] - AssertionErr...
+FAILED tests/test_hooks.py::test_core_preamble[ch-performance-tuner] - Assert...
+FAILED tests/test_hooks.py::test_core_preamble[ch-security-auditor] - Asserti...
+FAILED tests/test_hooks.py::test_core_preamble[ch-test-engineer] - AssertionE...
+FAILED tests/test_hooks.py::test_core_preamble[ch-work-summary] - AssertionEr...
+FAILED tests/test_hooks.py::test_core_preamble[general-purpose] - AssertionEr...
+FAILED tests/test_hooks.py::test_core_preamble_fails_on_a_planted_input[local-md-at-end]
+FAILED tests/test_hooks.py::test_core_preamble_fails_on_a_planted_input[local-md-in-frontmatter]
+FAILED tests/test_hooks.py::test_core_preamble_fails_on_a_planted_input[local-md-in-preamble]
+FAILED tests/test_hooks.py::test_core_preamble_fails_on_a_planted_input[marker-outside]
+FAILED tests/test_hooks.py::test_core_preamble_fails_on_a_planted_input[missing-marker]
+FAILED tests/test_hooks.py::test_core_preamble_fails_on_a_planted_input[skills-line]
+FAILED tests/test_repo_hooks_in_sync.py::test_every_rostered_agent_of_this_checkout_fits_the_preload_budget
+FAILED tests/test_install_commands_user_level.py::test_init_and_install_hooks_render_the_same
+56 failed, 140 passed, 1 skipped in 44.74s
+exit 1

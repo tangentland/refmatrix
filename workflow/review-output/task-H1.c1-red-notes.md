@@ -1,0 +1,160 @@
+---
+gmd: "0.1"
+id: task-H1.c1-red-notes
+title: "task-H1.c1 RED notes: E lines, mutation table, traps"
+tags: [red-notes, plan-32, h1, composition, task-H1.c]
+metadata:
+  node_type: report
+  created: 2026-11-26
+  author: red-h1c1 (ch-test-engineer)
+---
+
+# task-H1.c1 RED notes {#root}
+
+rel: implements -> [[task-H1.c-composition-and-detection#ac-c1]]
+rel: depends-on -> [[agent-brief-red-wave-1126#report]]
+
+RED sha `9250a5c2` on `task-H1.c1-composition` (base `eb151bd7`, master plus H1.b `8c6e77da`).
+Lane log `workflow/review-output/h1c1-red-9250a5c2.log` (lane-local): **56 failed, 140 passed,
+1 skipped** (the skip is `test_installed_hooks_match_generated`, the existing clone-only skip).
+Every new case fails. None fails on a fixture error. 101 `No such option: --roster` lines
+show the reason for the exit-2 failures. Every test that existed before still passes in the
+five files. {#summary}
+
+## E-line table {#e-lines}
+
+| test | AC | E line at RED | what makes it pass |
+|---|---|---|---|
+| `test_hooks_reproducible.py::test_check_classes[no-roster]` | AC-1 | `--check does not say, in one line, that no roster is recorded` | the one no-roster line. A no-roster project stays uncomposed: no overlay skill, no docker rule, no agent added, no D1 key in the flags file. |
+| `test_composition.py::test_roster_and_choices[keeps, unknown-agent, unknown-pin, unknown-practice, not-json]` | AC-2 | `--apply --roster all exited 2` (`No such option: --roster`) | `--roster`. The three keys are kept or rewritten as D1 says. Each fault is refused, named, and nothing is written. |
+| `…::test_detection[manifest … no-git]` (13 cases, `framework-without-base` added by L281 T11) | AC-3 | `the command exited 2` (`No such option: --roster`) | `stacks.py` detection, recorded in `stacks` and printed |
+| `…::test_detection_failures[index-unreadable, git-held]` | AC-4 | `the command exited 2` | a failed or held `git ls-files` exits non-zero and writes nothing; `--check` exits 1 and names it; the knob is read (the call takes under 8 s) |
+| `…::test_packs_follow_selection[manifest-removed, selected-not-installed, one-more-file, roster-limits-cells]` | AC-5 | `the command exited 2` | packs installed or removed as the selection says; both out-of-sync directions; no count comparison; cells only for rostered roles |
+| `…::test_agent_render[each-source, no-skills, hand-edited-list]` | AC-6 | `the command exited 2` | the core plus one `skills:` line in D3's order; no line for a role with no skills; a hand-edited list is out of sync |
+| `…::test_overlay_skill[renders-last, edited-without-apply, deleted]` | AC-7 | `the command exited 2` | `<role>-local` rendered from the overlay, placed last, kept in sync, and removed with the overlay |
+| `test_hooks.py::test_core_preamble[13 roles]` | AC-7 | `` `.local.md` named 1 time(s); want none `` | the overlay sentence leaves every core |
+| `test_hooks.py::test_core_preamble_fails_on_a_planted_input[6 plants]` | AC-7 | `the unplanted core is not clean` | the same template change; each plant then reports its one problem |
+| `…::test_preload_budget[over-budget]` | AC-8 | `the refusal does not name guide-for-fixrole with 1632 B` | the budget sum; the refusal names each skill and its bytes |
+| `…::test_preload_budget[cell-over-6000]` | AC-8 | `Usage: rmx install-hooks [OPTIONS]` | a cell over 6,000 B is refused; a cell of exactly 6,000 B is accepted |
+| `…::test_preload_budget[long-body-printed]` | AC-8 (D5) | `the command exited 2` | a body over 10,000 B is printed |
+| `test_repo_hooks_in_sync.py::test_every_rostered_agent_of_this_checkout_fits_the_preload_budget` | AC-8 | `this checkout does not compose at the real default` | `--roster all` composes a clone of this sha; every list is at most 50,000 B and preloads its overlay |
+| `test_hooks_reproducible.py::test_check_classes[local-pack-name]` | AC-9 | `Usage: rmx install-hooks [OPTIONS]` | D6's refusal in a composed project; a local skill with any other name is listed |
+| `test_install_commands_user_level.py::test_init_and_install_hooks_render_the_same` | AC-10 | `Usage: rmx install-hooks [OPTIONS]` | one engine: `rmx init` and `--apply --roster all` write the same bytes; `--no-agents` records an empty roster |
+
+Most cases fail on their first `--roster` call, a precondition, before reaching their own
+assertion. Two cases fail on the assertion itself: no-roster, and over-budget (the exit-2 run
+satisfies "non-zero", then the naming assertion fails). In each case the cause is that the
+feature is absent. {#e-lines-note}
+
+## Mutation table {#mutations}
+
+c1's `src/` does not exist yet, so M1 to M11 are a contract: each row names the test that
+must kill the mutation once GREEN exists. O1 was run on the lane. A scratch branch,
+`scratch-h1c1-mutations`, holds the simulated D4 cores at `94399d17` (`test_hooks.py`: exit 0)
+and the mutant at `c3c49e6a`, where three tests fail. `__pycache__` was cleared afterwards.
+{#mutations-lead}
+
+| # | mutation | killing test |
+|---|---|---|
+| M1 | a project with no roster rendered as composed | `test_check_classes[no-roster]` |
+| M2 | the project's lines dropped on a second `--apply` | `test_roster_and_choices[keeps]` |
+| M3 | `MIN_FILES` 5 -> 4 | `test_detection[four-files]` |
+| M4 | untracked files counted | `test_detection[untracked-ignored]` |
+| M5 | a detection overriding `exclude` | `test_detection[exclude-over-detection]` |
+| M6 | a failed `git` read as "no stack" | `test_detection_failures[index-unreadable]`, `[git-held]` |
+| M7 | `--check` comparing the counts | `test_packs_follow_selection[one-more-file]` |
+| M8 | an unselected pack left installed by `--apply` | `test_packs_follow_selection[manifest-removed]`, `test_detection[exclude-over-detection]` |
+| M9 | the list order changed, `<role>-local` not last | `test_agent_render[each-source]`, `test_overlay_skill[renders-last]` |
+| M10 | the budget sum skipped | `test_preload_budget[over-budget]` |
+| M11 | a local pack-shaped name classed `local` | `test_check_classes[local-pack-name]` |
+| O1 | the preamble guard allows one `.local.md` (`if total > 1`) | **run:** `test_core_preamble_fails_on_a_planted_input[local-md-at-end, -in-frontmatter, -in-preamble]` fail (lane `h1c1-mut-c3c49e6a.log`) |
+| O2 | a framework detected from any tracked file that names its dependency | `test_detection[framework-without-dep]` (a README names `fixweb`) |
+| O3 | vendored files counted | `test_detection[vendored]` |
+| O4 | `detected` kept from the file, not rewritten | `test_roster_and_choices[keeps]` (`bogus-stack`) |
+| O5 | a refused `--apply` writes the flags file first | `test_roster_and_choices[unknown-*]`, `test_detection_failures[*]` (tree diff) |
+| O6 | no `.git` falls back to a directory walk | `test_detection[no-git]` |
+| O7 | the cell limit compared with `>=` | `test_preload_budget[cell-over-6000]` (the 6,000 B cell is accepted) |
+| O8 | the overlay skill kept after the overlay is deleted | `test_overlay_skill[deleted]` |
+| O9 | the `ls-files` knob not read | `test_detection_failures[git-held]` (under 8 s) |
+| O10 | a pack selected but not installed is read as in sync | `test_packs_follow_selection[selected-not-installed]` |
+| O11 | `requires` ignored (a framework selected on its dependency alone) | `test_detection[framework-without-base]` (L281 T11) |
+
+No row is "none". {#mutations-none}
+
+## Traps: contracts these tests fix that the spec leaves open {#traps}
+
+Ruled by the lead in L281 (master `2a3387ea`). T1: a practice is known when
+`templates/practices/<name>/` exists, with no special case for `tdd`. H1.c1 merges after
+I1.c. T3: a bare name that is both an agent and a command selects both. T4: GREEN chooses.
+T11: see below. T13: GREEN keeps `install_agents`/`install_commands` as thin callers. The
+rest are accepted as pinned. {#traps-ruled}
+
+- **T1 `tdd` before I1.c.** D1 records `practices: ["tdd"]` (`rmx init`, `--roster all`), but
+  there is no `templates/practices/tdd/` until I1.c merges. AC-2 also refuses an unknown
+  practice. The tests need `--apply --roster all` to exit 0 in a package with no `tdd` pack,
+  and AC-10 needs `rmx init` to record `["tdd"]`. Ruling needed: is `tdd` known in c1 without
+  a pack, or does c1 wait for I1.c? {#t1}
+- **T2 Knob names.** `RMX_LS_FILES_TIMEOUT_S` and `RMX_PRELOAD_BUDGET_BYTES`, read from the
+  child's environment. {#t2}
+- **T3 `--roster <names>`.** The tests pass one comma-separated value that mixes agent and
+  command names. `ch-bsd` is both an agent and a command, so a bare name is ambiguous; the
+  tests avoid it. {#t3}
+- **T4 Roster format.** The hand edit in AC-2 uses D1's dict form,
+  `{"agents": [...], "commands": [...]}`. How `all` is recorded is left open. AC-10 requires
+  the flags file to be byte-equal after `init` and after `install-hooks --roster all`.
+  `--no-agents` may record `[]` or a dict of empty lists. {#t4}
+- **T5 The vendored segment.** The tests use `vendor/`. {#t5}
+- **T6 Wording needles:**
+  - no-roster: exactly one `--check` line contains "roster".
+  - empty project: "no tracked file".
+  - outside a repo: "no .git" or "not a git".
+  - vendored: a line with "vendor" and the count.
+  - pins: a line with the stack and "include" or "exclude".
+  - detection failure: "git" with "ls-files" or "detect".
+  - hand-edited list: "out of sync" and "--apply".
+  - D6: the exact phrase "add the stack to the template".
+  - overlay skill: "edit the overlay" in its frontmatter.
+  - long body: "10,000" or "compaction".
+  - budget refusal: each skill's packaged byte count, as `1,632` or `1632`.
+
+  {#t6}
+- **T7 `skills:` format.** One flow-list line inside the frontmatter. The installed agent is
+  its core byte for byte plus that line; where the line goes is free. A role with no skills is
+  its core byte for byte (c3's stance will change this). {#t7}
+- **T8 D6 scope.** D6 applies only in a composed project. The H1.b `pack-not-selected` G2 case
+  still lists a local file at a pack path as `local` when there is no roster. {#t8}
+- **T9 No-roster flags file.** A no-roster `--apply` writes no `roster`, `stacks` or
+  `practices` key, so detection is not recorded without a roster. {#t9}
+- **T10 Cell order.** Cells of selected stacks are sorted by stack name, so the base stack
+  comes before its framework. {#t10}
+- **T11 Detection record.** `by` contains the manifest basename, the extension or the
+  dependency name. `files` is the count of tracked files with the stack's extension.
+  **Ruled L281:** `requires` means the base stack is selected (detected or included); a
+  framework whose base is neither is not selected and the run says so (a line naming
+  `fixlang-web` with "not selected" or "requires"). Tested by `framework-without-base`. {#t11}
+- **T12 Practice skills in c1.** D3's first source is read from
+  `templates/practices/<name>/skills/` for the names in `practices`. The fixture practice has
+  no `practice.md`; c3's RED adds one under D9. {#t12}
+- **T13 The copy loop.** D3 removes the copy loop, but existing tests still call
+  `init_agents.install_agents` and `install_commands`:
+  `test_repo_hooks_in_sync.installed_template_drift` and `test_install_commands_user_level`.
+  GREEN must keep or migrate them. {#t13}
+- **T14 Composed `--check` exit code.** A composed project's `--check` exits 0 when the two
+  user-level commands are not installed in the sandbox HOME. They stay printed until c2
+  (AC-14). {#t14}
+- **T15 AC-8 at the real default.** The test runs `--apply --force --roster all` on a shared
+  clone of the sha. It needs this checkout's seven overlays to preload within 50,000 B, and
+  D6 must not refuse anything in this checkout's `.claude/`. {#t15}
+- **T16 AC-10 comparison.** It compares `.claude/**`, non-sample `.git/hooks/*` and
+  `.refmatrix/CLAUDE.md`, with each project's path and its memory-dir slug replaced by one
+  placeholder. `install-hooks` runs with all defaults (git, briefing, agent-env, search) to
+  match `rmx init`. {#t16}
+
+## Not tested {#untested}
+
+- AC-6's last clause, I1.d's `test_preload_lists_match_skill_binds`: I1.d has not merged.
+- D4: whether a skill hidden from the listing can still be preloaded (risk 1; undocumented).
+- Risk 1's real run and the P11 spawn probe.
+- D2: "another manifest is not read for dependencies, and the line says so".
+
+{#untested-body}
