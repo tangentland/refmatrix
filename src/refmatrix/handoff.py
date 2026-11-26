@@ -1118,18 +1118,32 @@ def _now_ts() -> str:
 
 def _record_event(root: Path, row: dict) -> bool:
     """Append one row to `<store>/handoffs/ledger.jsonl` (what `rmx telemetry --context`
-    reads). A row that cannot be written is said on stderr, never dropped silently."""
+    reads). A row that cannot be written is said on stderr, never dropped silently.
+
+    Through the shared ledger helper (task-I1.b2 #d6, ADR 0007 `#ledger`, 2026-11-26): the
+    append also reaps rows past `HANDOFF_KEEP_S`, at most once a day on this ledger's clock
+    (`RMX_HANDOFF_NOW`), as AC-6 requires of both ledgers (lead ruling on RED's trap 2). The
+    reap at a handoff write (`reap_handoffs`) stays. Rows an append-reap dropped are recorded
+    as one `reap` row, the way `reap_handoffs` records its own; a reap that failed is said and
+    the row is still written."""
+    from refmatrix import jsonl_ledger
     p = handoffs_dir(root) / HANDOFF_LEDGER
-    row = {"ts": _now_ts(), "t": round(_now(), 3), **row}
+    now = _now()
+    row = {"ts": _now_ts(), "t": round(now, 3), **row}
     try:
-        p.parent.mkdir(parents=True, exist_ok=True)
-        with open(p, "a", encoding="utf-8") as f:
-            f.write(json.dumps(row, sort_keys=True) + "\n")
-        return True
+        res = jsonl_ledger.append(p, row, now=now, keep_s=HANDOFF_KEEP_S, row_epoch=_row_epoch)
     except OSError as e:
         _say(f"rmx handoff: could not record the {row.get('event')} event in {p}: "
              f"{type(e).__name__}: {e}")
         return False
+    if res.reap_error:
+        _say(f"rmx handoff: could not reap old rows of {p}: {res.reap_error}")
+    if res.reaped:
+        # Only after a reap that succeeded: its stamp was written, so this append does not
+        # reap again (after a failed reap it would, and recurse).
+        _record_event(root, {"event": "reap", "gates": 0, "files": 0, "rows": res.reaped,
+                             "errors": 0})
+    return True
 
 
 def _clip(text: str, max_bytes: int) -> str:
@@ -1441,22 +1455,12 @@ def reap_handoffs(root: Path, *, keep: "Path | None" = None) -> dict:
             _say(f"rmx handoff: could not reap {f}: {type(e).__name__}: {e}")
     led = d / HANDOFF_LEDGER
     if led.is_file():
+        # The row leg is the shared ledger helper's reap (task-I1.b2 #d6): an unreadable line
+        # stays, for telemetry to count.
+        from refmatrix import jsonl_ledger
         try:
-            lines = led.read_text(encoding="utf-8").splitlines()
-            kept = []
-            for ln in lines:
-                try:
-                    t = _row_epoch(json.loads(ln))
-                except ValueError:
-                    t = None                  # an unreadable line stays: telemetry counts it
-                if t is not None and now - t > HANDOFF_KEEP_S:
-                    out["rows"] += 1
-                else:
-                    kept.append(ln)
-            if out["rows"]:
-                tmp = led.with_name(f".{led.name}.{os.getpid()}.tmp")
-                tmp.write_text("".join(x + "\n" for x in kept), encoding="utf-8")
-                os.replace(tmp, led)
+            out["rows"] = jsonl_ledger.reap(led, now=now, keep_s=HANDOFF_KEEP_S,
+                                            row_epoch=_row_epoch)
         except OSError as e:
             out["errors"] += 1
             _say(f"rmx handoff: could not reap old rows of {led}: {type(e).__name__}: {e}")
@@ -1715,7 +1719,7 @@ def record_precompact_save(root: Path, session: str, *, saved: bool,
 
 def handoff_events(root: Path, *, since: "str | None" = None) -> dict:
     """`rmx telemetry --context`'s `handoff` view: every handoff written, pulled and stood
-    down, from `<store>/handoffs/events.jsonl`. Compliance is `len(pulls) / len(written)`;
+    down, from `<store>/handoffs/ledger.jsonl`. Compliance is `len(pulls) / len(written)`;
     `seconds` is from the write (the session's start) to the Read. Unreadable lines are
     counted, never skipped silently."""
     out: dict = {"written": [], "pulls": [], "stand_downs": [], "reaps": [],
@@ -1725,11 +1729,14 @@ def handoff_events(root: Path, *, since: "str | None" = None) -> dict:
                  # `--timeout` bound ({ts, session, cause}).
                  "precompact_deferred": [],
                  "unreadable_lines": 0}
+    from refmatrix import jsonl_ledger
     p = handoffs_dir(root) / HANDOFF_LEDGER
     if not p.is_file():
         return out
     try:
-        text = p.read_text(encoding="utf-8")
+        # The shared ledger helper's read (task-I1.b2 #d6): it counts every line that is not
+        # a JSON object; a row of an event this view does not know is counted below.
+        rows, out["unreadable_lines"] = jsonl_ledger.read(p)
     except OSError as e:
         out["error"] = f"{p}: {type(e).__name__}: {e}"
         return out
@@ -1737,15 +1744,8 @@ def handoff_events(root: Path, *, since: "str | None" = None) -> dict:
             "pull": ("pulls", ("session", "path", "bytes", "seconds")),
             "stand_down": ("stand_downs", ("session", "path", "reason")),
             "reap": ("reaps", ("gates", "files", "rows", "errors"))}
-    for line in text.splitlines():
-        if not line.strip():
-            continue
-        try:
-            row = json.loads(line)
-        except ValueError:
-            out["unreadable_lines"] += 1
-            continue
-        if not isinstance(row, dict) or row.get("event") not in (*keys, "precompact"):
+    for row in rows:
+        if row.get("event") not in (*keys, "precompact"):
             out["unreadable_lines"] += 1
             continue
         if since and str(row.get("ts") or "") < since:

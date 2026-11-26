@@ -1202,6 +1202,8 @@ def summarize_context(root: Path, *, since: "str | None" = None,
     from refmatrix.handoff import handoff_events
     return {
         "handoff": handoff_events(root, since=since),
+        # task-I1.b2 #d9 (ADR 0007 #telemetry): the instruction ledger, per unit and agent type.
+        "instructions": instructions_view(root, since=since),
         # Task 31.5 R0.6 (2026-11-15): the injection capture's state and coverage, the ONE
         # `capture:` line. The scan hook discards stderr, so this is where a capture that
         # stopped, or a composite that failed (bug-256), becomes visible.
@@ -2695,3 +2697,83 @@ def capture_line(rep: dict) -> str:
             f"call{'' if calls == 1 else 's'} ({rep['records']} record(s)) · errors {errs} · "
             f"composite_errors={rep['composite_errors']} · stm_errors={rep['stm_errors']} · "
             f"malformed={rep['malformed']}{tail}")
+
+
+# ---- the `instructions` view (task-I1.b2 #d9; ADR 0007 #telemetry) ----------------------------
+
+def instructions_view(root: Path, *, since: "str | None" = None) -> dict:
+    """`rmx telemetry --context`'s `instructions` view over `<store>/instructions/ledger.jsonl`
+    (ADR 0007 "the raw view"): one entry per (unit, agent type) with the count by outcome, the
+    bytes summed, and the last use (the newest row's `ts`, verbatim), plus the unreadable
+    lines, counted by the shared ledger helper (task-I1.b2 #d6), never skipped. `agent_type`
+    is None for the main session. A file row (`file:<sha>`) whose hash is a known instruction
+    file (`instructions.known_files`) carries that file's name; any other is named by its
+    hash. `since` keeps rows whose `ts` is at or after the ISO prefix (the other views' rule).
+
+    Shape (RED's trap 5): {"units": [{"unit", "name", "agent_type", "outcomes", "bytes",
+    "last"}], "unreadable_lines": N}, plus "error" when the ledger cannot be read and "notes"
+    when a known-file listing was incomplete."""
+    from refmatrix import instructions, jsonl_ledger
+    out: dict = {"units": [], "unreadable_lines": 0}
+    p = instructions.ledger_path(root)
+    try:
+        rows, out["unreadable_lines"] = jsonl_ledger.read(p)
+    except OSError as e:
+        out["error"] = f"{p}: {type(e).__name__}: {e}"
+        return out
+    groups: "dict[tuple, dict]" = {}
+    for r in rows:
+        ts = r.get("ts")
+        if since and str(ts or "") < since:
+            continue
+        key = (str(r.get("unit")), r.get("agent_type") or None)
+        g = groups.setdefault(key, {"unit": key[0], "name": None, "agent_type": key[1],
+                                    "outcomes": {}, "bytes": 0, "last": None})
+        oc = str(r.get("outcome"))
+        g["outcomes"][oc] = g["outcomes"].get(oc, 0) + 1
+        if isinstance(r.get("bytes"), int) and not isinstance(r.get("bytes"), bool):
+            g["bytes"] += r["bytes"]
+        if isinstance(ts, str) and (g["last"] is None
+                                    or _iso_epoch(ts) >= _iso_epoch(g["last"])):
+            g["last"] = ts
+    names: "dict[str, str]" = {}
+    if any(u.startswith("file:") for u, _a in groups):
+        names, notes = instructions.known_files(Path(root).parent)
+        if notes:
+            out["notes"] = notes
+    for g in groups.values():
+        g["name"] = names.get(g["unit"]) if g["unit"].startswith("file:") else g["unit"]
+    out["units"] = sorted(groups.values(),
+                          key=lambda g: (-_iso_epoch(g["last"] or ""), g["unit"],
+                                         g["agent_type"] or ""))
+    return out
+
+
+def _iso_epoch(ts: str) -> float:
+    """An ISO-8601 `ts` (with or without an offset) as epoch seconds; 0 when unreadable, so an
+    unreadable `ts` sorts last instead of failing the view."""
+    from refmatrix.instructions import ledger_row_epoch
+    t = ledger_row_epoch({"ts": ts})
+    return t if t is not None else 0.0
+
+
+def instructions_lines(view: dict) -> "list[str]":
+    """The `instructions` view as plain lines (RED's trap 6: `click.echo`, never a rich table
+    that wraps): a head line with the entry and unreadable counts, then one line per entry:
+    the name (or the unit hash), the outcome counts, the bytes, the last use to the minute and
+    the agent type when it is not the main session."""
+    units = view.get("units") or []
+    head = (f"instructions: {len(units)} unit/agent entr{'y' if len(units) == 1 else 'ies'}, "
+            f"{view.get('unreadable_lines', 0)} unreadable line(s)")
+    if view.get("error"):
+        head += f"; {view['error']}"
+    out = [head]
+    for g in units:
+        name = g.get("name") or (g["unit"][:17] if g["unit"].startswith("file:") else g["unit"])
+        outcomes = ", ".join(f"{k} {v}" for k, v in sorted(g["outcomes"].items()))
+        last = (g.get("last") or "")[:16].replace("T", " ") or "-"
+        who = f"  agent {g['agent_type']}" if g.get("agent_type") else ""
+        out.append(f"  {name}  {outcomes}  {g['bytes']} B  last {last}{who}")
+    for n in view.get("notes") or []:
+        out.append(f"  note: {n}")
+    return out

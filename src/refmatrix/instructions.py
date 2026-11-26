@@ -1170,3 +1170,258 @@ def format_replay(rep: ReplayReport, *, show: bool) -> "list[str]":
                "a `who`-bound unit's count is an upper bound; `when` (git state) and `where` "
                "(the call's directory) are not evaluated.")
     return out
+
+
+# ---- the instruction ledger's `loaded` writer (task-I1.b2 #d7, #d8; ADR 0007 #ledger) --------
+#
+# `<store>/instructions/ledger.jsonl`: one row per delivery, appended through the helper the
+# handoff ledger uses (`jsonl_ledger`, D6), so "was it delivered" is a row and not a belief.
+# This module writes the `loaded` rows: the generated `InstructionsLoaded` entry runs
+# `rmx rules loaded` for every CLAUDE.md, nested CLAUDE.md and rule load (ADR 0007
+# #ledger-writers). The dispatcher (I1.b3), the SubagentStart entry (I1.g) and the `invoked`
+# writer (I1.d) add their own outcomes later, through `append_ledger_row`.
+
+LEDGER_REL = Path("instructions") / "ledger.jsonl"
+LEDGER_SCHEMA = 1
+LEDGER_KEEP_S = 90 * 86_400       # rows kept 90 days (D7); reaped at most once a day, on append
+# The instruction ledger's clock: epoch seconds, `RMX_INSTRUCTIONS_NOW` when set (a test knob
+# for the 90-day keep and the once-a-day reap, CLAUDE.md #test-discipline rule 6), else the
+# wall clock. The handoff ledger's is `handoff.HANDOFF_NOW_ENV` (RED's trap 1, ruled as RED
+# wrote it).
+INSTRUCTIONS_NOW_ENV = "RMX_INSTRUCTIONS_NOW"
+# ADR 0007 #ledger-row: every row carries exactly these keys, `None` where one does not apply.
+LEDGER_KEYS = ("v", "ts", "session", "agent_id", "agent_type", "event", "tool", "unit",
+               "unit_sha", "type", "outcome", "bytes", "cause")
+_TEMPLATES_PREFIX = "refmatrix/templates/"
+
+
+class LedgerWriteError(Exception):
+    """A ledger row that could not be written; the message names the ledger's path."""
+
+
+def ledger_path(root: Path) -> Path:
+    return Path(root) / LEDGER_REL
+
+
+def ledger_now() -> float:
+    v = os.environ.get(INSTRUCTIONS_NOW_ENV)
+    if v:
+        try:
+            return float(v)
+        except ValueError:
+            raise ValueError(f"{INSTRUCTIONS_NOW_ENV}={v!r} is not epoch seconds") from None
+    return time.time()
+
+
+def ledger_ts(epoch: float) -> str:
+    """ISO-8601 with the local offset, to the second (`2026-11-26T01:20:28-08:00`)."""
+    from datetime import datetime
+    return datetime.fromtimestamp(epoch).astimezone().isoformat(timespec="seconds")
+
+
+def ledger_row_epoch(row: dict) -> "float | None":
+    """A row's time as epoch seconds (its `ts`), or None when it has none readable (the reap
+    then keeps it)."""
+    from datetime import datetime
+    ts = row.get("ts")
+    if not isinstance(ts, str):
+        return None
+    try:
+        d = datetime.fromisoformat(ts.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return d.timestamp() if d.tzinfo else time.mktime(d.timetuple()) + d.microsecond / 1e6
+
+
+def file_unit(path: str) -> str:
+    """D7: a loaded file that is not a unit is `file:<sha256 of its path>`, the path exactly as
+    the envelope spells it (lead ruling on RED's trap 4): no path text enters the ledger. The
+    view names it by hashing the known instruction files the same way (`known_files`)."""
+    return "file:" + hashlib.sha256(str(path).encode("utf-8")).hexdigest()
+
+
+def _installed_rel(source: str) -> str:
+    """A compiled entry's `source` as the `.claude/` path its file has in a project: a local
+    unit's source already is one; a packaged one is `refmatrix/templates/[practices/<name>/]
+    <dir>/<inner>` and lands at `.claude/<dir>/<inner>` (`packaged_files`)."""
+    if not source.startswith(_TEMPLATES_PREFIX):
+        return source
+    rest = source[len(_TEMPLATES_PREFIX):].split("/")
+    if rest[0] == "practices" and len(rest) > 2:
+        rest = rest[2:]
+    return ".claude/" + "/".join(rest)
+
+
+def _unit_of(project_root: Path, file_path: str) -> "tuple[str, str] | None":
+    """(unit id, unit sha) of the compiled unit whose installed file is `file_path`, or None
+    (a native rule, a CLAUDE.md, a file outside the project, no compiled file). A compiled file
+    that exists and cannot be read raises `ValueError` naming it."""
+    proj = Path(project_root).resolve()
+    try:
+        rel = Path(file_path).resolve().relative_to(proj).as_posix()
+    except (OSError, ValueError):
+        return None
+    if not rel.startswith(".claude/"):
+        return None
+    cp = proj / COMPILED_REL
+    try:
+        doc = json.loads(cp.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError) as e:
+        raise ValueError(f"{cp} unreadable ({type(e).__name__}: {e}); the row names the "
+                         "file by hash, not by unit") from e
+    for e in (doc.get("units") or []) if isinstance(doc, dict) else []:
+        if isinstance(e, dict) and _installed_rel(str(e.get("source") or "")) == rel:
+            return str(e.get("id")), str(e.get("sha"))
+    return None
+
+
+def append_ledger_row(root: Path, row: dict, *, now: "float | None" = None) -> dict:
+    """Append one ledger row (exactly `LEDGER_KEYS`; missing keys are None, unknown keys are
+    refused) through the shared helper, reaping at most once a day. Raises `LedgerWriteError`
+    naming the ledger when the row is not written; a failed reap rides back as `reap_error`
+    (the row was written)."""
+    from refmatrix import jsonl_ledger
+    extra = set(row) - set(LEDGER_KEYS)
+    if extra:
+        raise ValueError(f"ledger row: unknown keys {sorted(extra)} (ADR 0007 #ledger-row)")
+    t = ledger_now() if now is None else now
+    full = {k: row.get(k) for k in LEDGER_KEYS}
+    full["v"] = LEDGER_SCHEMA
+    full["ts"] = ledger_ts(t)
+    p = ledger_path(root)
+    try:
+        res = jsonl_ledger.append(p, full, now=t, keep_s=LEDGER_KEEP_S,
+                                  row_epoch=ledger_row_epoch)
+    except OSError as e:
+        raise LedgerWriteError(f"could not append to {p}: {type(e).__name__}: {e}") from e
+    return {"row": full, "reaped": res.reaped, "reap_error": res.reap_error, "path": str(p)}
+
+
+def record_loaded(root: Path, envelope: dict) -> dict:
+    """The `loaded` row of one `InstructionsLoaded` envelope (task-I1.b2 #d8): `unit` the
+    compiled unit's id when the file is a unit's installed file (`unit_sha` its compiled sha),
+    else `file:<sha256 of the path>` (`unit_sha` the sha256 of the file's bytes, so a changed
+    file is a new version); `type` = `memory_type`; `cause` = `load_reason` (a reload after
+    compaction is told from a first load, ADR 0007 #ledger-writers); `bytes` the file's size;
+    `agent_id` / `agent_type` from the envelope (None in the main session). No path, prompt or
+    glob text is written (D7).
+
+    Returns {"row", "reaped", "reap_error", "path", "problems"}: `problems` are what the row
+    could not carry (an unreadable file, an unreadable compiled file), each said by the caller,
+    which exits 1. Raises `ValueError` for an envelope with no `file_path`, and
+    `LedgerWriteError` when the row is not written."""
+    fp = envelope.get("file_path")
+    if not isinstance(fp, str) or not fp:
+        raise ValueError("InstructionsLoaded envelope carries no file_path")
+    problems: "list[str]" = []
+    try:
+        hit = _unit_of(Path(root).parent, fp)
+    except ValueError as e:
+        hit = None
+        problems.append(str(e))
+    size = None
+    digest = None
+    try:
+        data = Path(fp).read_bytes()
+        size = len(data)
+        digest = hashlib.sha256(data).hexdigest()
+    except OSError as e:
+        problems.append(f"the loaded file could not be read ({type(e).__name__}); "
+                        "its bytes are not recorded")
+    unit, unit_sha = hit if hit is not None else (file_unit(fp), digest)
+    row = {"session": envelope.get("session_id"),
+           "agent_id": envelope.get("agent_id") or None,
+           "agent_type": envelope.get("agent_type") or None,
+           "event": "InstructionsLoaded", "tool": None, "unit": unit, "unit_sha": unit_sha,
+           "type": envelope.get("memory_type"), "outcome": "loaded", "bytes": size,
+           "cause": envelope.get("load_reason")}
+    out = append_ledger_row(root, row)
+    out["problems"] = problems
+    return out
+
+
+# ---- known instruction files, by hash (task-I1.b2 #d9) ----------------------------------------
+
+_IMPORT_RE = re.compile(r"(?m)^\s*@(\S+)\s*$")
+_IMPORT_DEPTH = 5                 # Claude Code follows `@path` imports at most five hops deep
+NESTED_GIT_TIMEOUT_S = GIT_TIMEOUT_S
+
+
+def known_files(project_root: Path) -> "tuple[dict[str, str], list[str]]":
+    """({`file:<sha>`: display name}, notes) for the instruction files Claude Code loads, so
+    the view shows a file row by name (D9): the project's `CLAUDE.md`, `CLAUDE.local.md` and
+    `.claude/CLAUDE.md`, nested `CLAUDE.md` files git tracks, `.claude/rules/**/*.md`, the
+    user-level `~/.claude/CLAUDE.md` and `~/.claude/rules/**/*.md`, and every file those
+    `CLAUDE.md` files import with an `@path` line (to `_IMPORT_DEPTH` hops).
+
+    Each file is hashed in the form Claude Code hands a hook, absolute and resolved (probe P3,
+    `workflow/measurements/instruction-probes.md` #P3: every `file_path` observed was absolute;
+    lead ruling on RED's trap 4), and also as its unresolved absolute spelling, so a path
+    through a symlink still matches. A name is the path relative to the project, or `~/…` for a
+    user-level file. `notes` say what could not be listed (a `git ls-files` that failed); a
+    file that is not there is not an error."""
+    proj = Path(project_root).resolve()
+    home = Path.home()
+    names: "dict[str, str]" = {}
+    notes: "list[str]" = []
+
+    def name_of(p: Path) -> str:
+        for base, prefix in ((proj, ""), (home, "~/")):
+            try:
+                return prefix + p.relative_to(base).as_posix()
+            except ValueError:
+                continue
+        return p.name
+
+    def add(p: Path) -> bool:
+        try:
+            if not p.is_file():
+                return False
+            r = p.resolve()
+        except OSError:
+            return False
+        nm = name_of(r)
+        for spelling in {str(p.absolute()), str(r)}:
+            names.setdefault(file_unit(spelling), nm)
+        return True
+
+    roots: "list[Path]" = [proj / "CLAUDE.md", proj / "CLAUDE.local.md",
+                           proj / ".claude" / "CLAUDE.md", home / ".claude" / "CLAUDE.md"]
+    if (proj / ".git").exists():
+        try:
+            r = subprocess.run(["git", "-C", str(proj), "ls-files", "-z", "--",
+                                ":(glob)**/CLAUDE.md"], capture_output=True,
+                               timeout=NESTED_GIT_TIMEOUT_S, env=_git_env())
+            if r.returncode == 0:
+                roots += [proj / x for x in r.stdout.decode("utf-8", "replace").split("\0")
+                          if x]
+            else:
+                notes.append("nested CLAUDE.md files not listed: git ls-files exit "
+                             f"{r.returncode}")
+        except (OSError, subprocess.TimeoutExpired) as e:
+            notes.append(f"nested CLAUDE.md files not listed: {type(e).__name__}")
+    for rules in (proj / ".claude" / "rules", home / ".claude" / "rules"):
+        if rules.is_dir():
+            for p in sorted(rules.rglob("*.md")):
+                add(p)
+    seen: "set[Path]" = set()
+    frontier = [(p, 0) for p in roots]
+    while frontier:
+        p, depth = frontier.pop(0)
+        if not add(p):
+            continue
+        r = p.resolve()
+        if r in seen or depth >= _IMPORT_DEPTH:
+            continue
+        seen.add(r)
+        try:
+            text = r.read_text(encoding="utf-8")
+        except (OSError, ValueError):
+            continue                  # listed by name; its imports cannot be followed
+        for m in _IMPORT_RE.finditer(text):
+            ref = m.group(1)
+            q = Path(ref).expanduser() if ref.startswith("~") else (r.parent / ref)
+            frontier.append((q, depth + 1))
+    return names, notes

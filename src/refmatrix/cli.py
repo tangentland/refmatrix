@@ -2428,9 +2428,64 @@ def _hook_write_pointer(stm_mod, root: Path, session: str, *, hook: str) -> "int
     return owner
 
 
+def _hook_stdin_text(what: str) -> str:
+    """The hook envelope on stdin as text, decoded here as strict UTF-8 so bytes that are not
+    UTF-8 are ONE `Error: <what>: ...` line and exit 1, not a `UnicodeDecodeError` traceback
+    from `sys.stdin.read()` under a UTF-8 locale (SELF_AUDIT q-loud, L178: a failure outside
+    the class the handler names). Used by task-I1.b2's two hook commands."""
+    data = sys.stdin.buffer.read()
+    try:
+        return data.decode("utf-8")
+    except UnicodeDecodeError as e:
+        raise click.ClickException(f"{what}: the hook envelope is not UTF-8 ({e})") from None
+
+
+def _focus_hook_compact_marker(stm_mod, root: Path) -> None:
+    """`rmx focus hook --event compact-marker` (task 10.3 R1/R4, task-I1.b2 D1-D3, ADR 0007
+    #once). Its own entry on PreCompact and on SessionStart(`compact|clear`); the dispatch
+    inside `--event session-start` that 10.3 f1 named is NOT built (D1): 10.3 R4 exits non-zero
+    on a failed write, a SessionStart command that fails loses its stdout, and that entry's
+    stdout is the pointer-error surfacing.
+
+    The event comes from the envelope (RED's trap 7): `PreCompact` writes `precompact`;
+    `SessionStart` writes its `source` when that is `compact` or `clear`; anything else
+    (`resume`, `startup`, another event) writes nothing and exits 0 (10.3 f4). An `agent_id`
+    in the envelope (a subagent or teammate: the lead's `session_id` plus its own id,
+    bug-307) writes that context's own marker (D3).
+
+    Silent on stdout (D2). Loud on failure: an envelope with no session, or a write that
+    fails, is ONE stderr line and exit 1, never 2 (bug-308), never a traceback. A store root
+    that does not exist writes nothing (no store is created; no reader exists there). No
+    daemon call: one file write."""
+    raw = _hook_stdin_text("compaction marker not written")
+    env = stm_mod.read_hook_envelope(raw, root=root, hook="focus hook compact-marker",
+                                     require_session=True, prose_ok=False)
+    d = env.envelope
+    if d is None:
+        raise SystemExit(1)             # read_hook_envelope said why, in one line
+    ev = d.get("hook_event_name")
+    if ev == "PreCompact":
+        source = "precompact"
+    elif ev == "SessionStart" and d.get("source") in ("compact", "clear"):
+        source = str(d["source"])
+    else:
+        return
+    if not root.is_dir():
+        return
+    agent_id = d.get("agent_id") or None
+    try:
+        stm_mod.mark_compaction(root, str(d["session_id"]), source=source,
+                                agent_id=str(agent_id) if agent_id else None)
+    except (OSError, ValueError) as e:
+        click.echo(" ".join(f"Error: compaction marker not written: "
+                            f"{type(e).__name__}: {e}".split()), err=True)
+        raise SystemExit(1) from None
+
+
 @focus.command("hook")
 @click.option("--event",
-              type=click.Choice(["input", "tool", "tool-pre", "say", "session-start"]),
+              type=click.Choice(["input", "tool", "tool-pre", "say", "session-start",
+                                 "compact-marker"]),
               required=True, help="Which Claude Code hook is firing.")
 def focus_hook(event):
     """Record a short-term event from a Claude Code hook envelope on stdin.
@@ -2444,6 +2499,11 @@ def focus_hook(event):
     rows of this owner and of this root's ended sessions on stdout, and prunes
     dead processes' files).
 
+    `compact-marker` (task 10.3 R1 with task-I1.b2 D1-D3; PreCompact, and SessionStart with
+    matcher `compact|clear`, each its OWN generated entry): writes this context's compaction
+    marker (`stm.mark_compaction`) and prints nothing on stdout (every PreCompact stdout byte
+    is a summary instruction, C1). A failed write is one `Error:` line and exit 1.
+
     `tool-pre` parks the call in a sidecar instead of appending to the ring —
     the matching `tool` clears it, and anything still parked at the next
     `input` is folded in as an `abandoned` event. That is the only way a tool
@@ -2454,6 +2514,9 @@ def focus_hook(event):
     durable channel), then exit 0 so the hook never blocks."""
     from refmatrix import stm as stm_mod
     root = _root()
+    if event == "compact-marker":
+        _focus_hook_compact_marker(stm_mod, root)
+        return
     env = stm_mod.read_hook_envelope(sys.stdin.read(), root=root, hook=f"focus hook {event}",
                                      require_session=True, prose_ok=False)
     d = env.envelope
@@ -8280,6 +8343,10 @@ def telemetry(since, top_queried, zero_results, as_context, window, agent_usage,
         # capture that stopped is visible where the hook's discarded stderr is not.
         from refmatrix.telemetry import capture_line
         click.echo(capture_line(data["capture"]))
+        # task-I1.b2 #d9: the instruction ledger, one plain line per unit and agent type.
+        from refmatrix.telemetry import instructions_lines
+        for line in instructions_lines(data["instructions"]):
+            click.echo(line)
         return
 
     def _run(s) -> tuple[str, Any]:
@@ -10316,13 +10383,20 @@ def projects_cmd(footprint, fmt):
               help="Stop runs `rmx focus summarize --promote`.")
 @click.option("--resume-focus", type=int, default=15, show_default=True,
               help="SessionStart(resume) `rmx focus context --top N` (0 = off).")
+@click.option("--instructions", "instructions_opt", default=None, metavar="EVENTS",
+              help="Comma-separated events whose instruction entries are rendered "
+                   "(PreCompact, SessionStart, InstructionsLoaded: the compaction marker and "
+                   "the instruction ledger's `rules loaded` writer; task-I1.b2). Recorded in "
+                   ".claude/rmx-hooks.json; a later --apply without it keeps the recorded "
+                   "list. An empty value or `none` turns them off.")
 @click.option("--check", "check_only", is_flag=True,
               help="Diff the installed .claude/settings.json against what this "
                    "version generates under the recorded flags "
                    "(.claude/rmx-hooks.json). Exit 1 on drift. Writes nothing.")
 def install_hooks(git, claude, briefing, agent_env, search, apply, force, scope,
                   memory_hooks, primer, scan_prompt, enforce, composite_every,
-                  precompact_checkpoint, stop_promote, resume_focus, check_only):
+                  precompact_checkpoint, stop_promote, resume_focus, instructions_opt,
+                  check_only):
     """Install, preview, or verify the hooks that keep refmatrix in sync.
 
     The generated block is the ONLY source of a project's rmx hooks: `--apply`
@@ -10358,11 +10432,17 @@ def install_hooks(git, claude, briefing, agent_env, search, apply, force, scope,
             memory_hooks=memory_hooks, primer=primer, scan_prompt=scan_prompt,
             composite_every=composite_every or None,
             precompact_checkpoint=precompact_checkpoint, stop_promote=stop_promote,
-            resume_focus=resume_focus or None, enforce=enforce)
+            resume_focus=resume_focus or None, enforce=enforce,
+            # task-I1.b #c-flag: None keeps the recorded list; an explicit value replaces it.
+            instructions=hooks_mod.parse_instruction_events(instructions_opt))
     except instructions.CompileRefused as exc:
         # task-I1.b1 #d3: a refused unit is loud (stderr names each file and rule, exit 1) and
         # nothing was written.
         raise click.ClickException(str(exc)) from exc
+    except ValueError as exc:
+        # An unknown --instructions event, or a flags file whose recorded list cannot be read
+        # (task-I1.b2): exit 1 with the cause, nothing written.
+        raise click.ClickException(" ".join(str(exc).split())) from exc
     for line in plan:
         console.print(line)
 
@@ -14910,6 +14990,39 @@ def rules_replay(unit_id, days, show):
     rep = instructions.replay(root, unit, days=days)
     for line in instructions.format_replay(rep, show=show):
         click.echo(line)
+
+
+@rules_grp.command("loaded")
+def rules_loaded():
+    """Record one instruction load in the ledger (hook plumbing; task-I1.b2 #d8).
+
+    The generated `InstructionsLoaded` entry runs this with the envelope on stdin: one
+    `loaded` row in `<store>/instructions/ledger.jsonl` (ADR 0007 #ledger-row; no path text,
+    a file that is not a unit is `file:<sha256 of its path>`). The entry bakes this project's
+    store in; with no store there, nothing is written and that is not an error (ADR 0007
+    #consequences): never the global store, never a new store. A row that cannot be written,
+    or an unreadable envelope, is ONE stderr line and exit 1 (never 2, bug-308). No daemon
+    call: one file append."""
+    from refmatrix import instructions
+    from refmatrix import stm as stm_mod
+    root = _root()
+    raw = _hook_stdin_text("rules loaded")
+    if not root.is_dir():
+        return
+    env = stm_mod.read_hook_envelope(raw, root=root, hook="rules loaded",
+                                     require_session=True, prose_ok=False)
+    if env.envelope is None:
+        raise SystemExit(1)             # read_hook_envelope said why, in one line
+    try:
+        res = instructions.record_loaded(root, env.envelope)
+    except (instructions.LedgerWriteError, ValueError) as e:
+        raise click.ClickException(" ".join(f"rules loaded: {e}".split())) from None
+    problems = list(res["problems"])
+    if res["reap_error"]:
+        problems.append(f"the row was written; the reap of {res['path']} failed: "
+                        f"{res['reap_error']}")
+    if problems:
+        raise click.ClickException(" ".join(("rules loaded: " + "; ".join(problems)).split()))
 
 
 @main.group("handoff")

@@ -1,0 +1,63 @@
+# local-lane slot=rmxtest2 sha=f1b1db021ec3a2f3f95596fb50dc5473a44d2975 start=2026-11-26 01:44:36 load={ 6.06 7.21 7.08 }
+pyc-guard: recompiled 26 timestamp pyc(s) under /Users/rmxtest2/lane/runs/i1b2-mut-M11.14Ty/src/refmatrix as checked-hash (bug-037)
+F                                                                        [100%]
+=================================== FAILURES ===================================
+_______________________ test_marker_failures[unreadable] _______________________
+
+case = 'unreadable'
+capfd = <_pytest.capture.CaptureFixture object at 0x114926f90>
+
+    @pytest.mark.parametrize("case", _AC3_CASES)
+    def test_marker_failures(case, capfd):
+        """AC-3 (10.3 R3, R4, f5; D2). `nothing-else-moves`: every file under `stm/` but the
+        `.emitted` directory (the ring, `focus.json` and its graph `turn`) is byte-identical around
+        the marker entries of PreCompact, SessionStart(compact) and SessionStart(clear).
+        `unreadable`: a marker file holding `{` reads as `source == "unreadable"` (ts now) with ONE
+        stderr line; the next generated write replaces it. `unwritable-*`: a real 0555
+        `.emitted` directory -> the marker entry exits 1 (never 2, bug-308) with exactly one stderr
+        line, `Error: compaction marker not written: ...`, no traceback, nothing on stdout.
+        `exit-2-never-passed`: an older `rmx` on the hook PATH that exits 2 for the unknown
+        `--event` choice -> the generated marker command exits 1, not 2 (the `_handoff_cmd` rule;
+        the stub is registered in workflow/test_mock_registry.md).
+        HEAD: no marker command is generated, and `stm.last_marker` does not exist."""
+        root, proj = iu.sandbox()
+        hooks = iu.render_hooks(proj)
+        from refmatrix import stm
+    
+        if case == "nothing-else-moves":
+            s = stm.Stm(root, S)
+            s.record("input", "work on build_context in context.py", refs=["build_context"])
+            s.record("tool", "Edit src/refmatrix/context.py", refs=["src/refmatrix/context.py"])
+            before = iu.stm_snapshot(root)
+            assert any(k.endswith(".focus.json") for k in before) and any(
+                k.endswith(".jsonl") for k in before), sorted(before)
+            t0 = time.time()
+            for event, value, env_in in (
+                    ("PreCompact", "auto", iu.precompact_env(proj, S)),
+                    ("SessionStart", "compact", iu.session_start_env(proj, S, "compact")),
+                    ("SessionStart", "clear", iu.session_start_env(proj, S, "clear"))):
+                res = _fire_marker_only(root, hooks, event, value, env_in)
+                assert len(res) == 1 and res[0][1].returncode == 0, (
+                    event, [(c[-60:], r.returncode, r.stderr[-300:]) for c, r in res])
+            assert iu.stm_snapshot(root) == before, "R3: the marker moved the ring or focus graph"
+            _assert_marker(root, S, "clear", t0, time.time())
+            return
+    
+        if case == "unreadable":
+            p = iu.marker_file(root, S)
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text("{")
+            capfd.readouterr()
+            t0 = time.time()
+            m = _last(root, S)
+            t1 = time.time()
+            err = capfd.readouterr().err
+>           assert m is not None and m.source == "unreadable", m
+E           AssertionError: None
+E           assert (None is not None)
+
+tests/test_hook_wiring.py:337: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_hook_wiring.py::test_marker_failures[unreadable] - Assertio...
+1 failed in 0.25s
+exit 1

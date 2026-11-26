@@ -1,0 +1,38 @@
+# local-lane slot=rmxtest1 sha=4705ff31ae51d002c0438327cc42257f73c855c8 start=2026-11-26 03:17:52 load={ 8.43 9.52 10.12 }
+pyc-guard: recompiled 26 timestamp pyc(s) under /Users/rmxtest1/lane/runs/i1b2-mut-M9.Ibbt/src/refmatrix as checked-hash (bug-037)
+F                                                                        [100%]
+=================================== FAILURES ===================================
+___________________ test_marker_by_event[compact-option-off] ___________________
+
+source = 'compact-option-off'
+
+    @pytest.mark.parametrize("source", _AC2_CASES)
+    def test_marker_by_event(source):
+        """AC-2 (10.3 AC-2/AC-3 with D1/D2). The whole fan-out of the event fires. PreCompact ->
+        `last_marker(...).source == "precompact"` with a ts inside the run; SessionStart `compact`
+        and `clear` -> those; `resume` and `startup` -> the marker file is unchanged (bytes and
+        mtime), both through the fan-out and when the marker command itself is handed that
+        envelope (D1: it reads `source` and writes nothing for any other event). The marker
+        command's stdout is empty in every case (D2: every PreCompact stdout byte is a summary
+        instruction) and it exits 0. Risk 5: once beside a held writer lock, no daemon up: it does
+        not wait. `compact-option-off`: without the option the SessionStart(compact) fan-out writes
+        no marker (D1: no dispatch inside `--event session-start`).
+        HEAD: no marker command is generated."""
+        root, proj = iu.sandbox()
+        if source == "compact-option-off":
+            hooks = iu.render_hooks(proj, instructions=None)
+            iu.fire(root, hooks, "SessionStart", "compact", iu.session_start_env(proj, S, "compact"))
+>           assert not iu.emitted_dir(root, S).exists(), (
+                f"D1: a marker was written with the option off: {list(iu.emitted_dir(root, S).iterdir())}")
+E           AssertionError: D1: a marker was written with the option off: [PosixPath('/private/tmp/rmx-3v70w2q4/r/1/.refmatrix/stm/i1b2sess01.emitted/marker.json')]
+E           assert not True
+E            +  where True = exists()
+E            +    where exists = PosixPath('/private/tmp/rmx-3v70w2q4/r/1/.refmatrix/stm/i1b2sess01.emitted').exists
+E            +      where PosixPath('/private/tmp/rmx-3v70w2q4/r/1/.refmatrix/stm/i1b2sess01.emitted') = <function emitted_dir at 0x10ba29010>(PosixPath('/private/tmp/rmx-3v70w2q4/r/1/.refmatrix'), 'i1b2sess01')
+E            +        where <function emitted_dir at 0x10ba29010> = iu.emitted_dir
+
+tests/test_hook_wiring.py:228: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_hook_wiring.py::test_marker_by_event[compact-option-off] - ...
+1 failed in 0.66s
+exit 1

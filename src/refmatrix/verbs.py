@@ -3733,6 +3733,11 @@ INTERNAL_CLI: dict[tuple[str, ...], str] = {
     # plumbing (ADR-0007 #dispatcher); its logic is `instructions.replay`.
     ("rules", "replay"): (f"instruction-unit replay over the STM ring, read-only, run by the "
                           f"lead before a deny ships (task-I1.b1) — {_INTERNAL_DECISION}"),
+    # task-I1.b2 #d8 (plan-32): the generated InstructionsLoaded entry's ledger writer, hook
+    # plumbing (ADR 0007 #ledger-writers); its logic is `instructions.record_loaded`.
+    ("rules", "loaded"): (f"hook plumbing, invoked only by the generated InstructionsLoaded "
+                          f"entry: the instruction ledger's `loaded` row writer (task-I1.b2) "
+                          f"— {_INTERNAL_DECISION}"),
 }
 
 # The six `_alias` copies: a HIDDEN command running the same callback as a

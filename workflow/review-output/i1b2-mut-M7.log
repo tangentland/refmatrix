@@ -1,0 +1,167 @@
+# local-lane slot=rmxtest1 sha=f4d5ddc35f372660d980a72549f3293f78d6c337 start=2026-11-26 03:00:19 load={ 6.99 9.90 10.33 }
+pyc-guard: recompiled 26 timestamp pyc(s) under /Users/rmxtest1/lane/runs/i1b2-mut-M7.ewhd/src/refmatrix as checked-hash (bug-037)
+FF.                                                                      [100%]
+=================================== FAILURES ===================================
+____________________ test_ledgers_share_one_helper[handoff] ____________________
+
+ledger = 'handoff'
+
+    @pytest.mark.parametrize("ledger", _LEDGERS)
+    def test_ledgers_share_one_helper(ledger):
+        """AC-6 (D6, D7). One helper appends, reaps and counts for both ledgers. A row is written
+        by a real append at a clock 8 days (handoff: the PreCompact save's `precompact` row) or
+        100 days (instructions: a `loaded` row) in the past; a `{` line is planted; an append at
+        now reaps the old row (past the keep time: 7 days, 90 days) and keeps the `{` line; the
+        view (`rmx telemetry --context --format json`, `handoff` / `instructions`) reports one
+        unreadable line. `instructions-at-most-daily`: the reap runs at most once a day, on an
+        append (a row that crosses the 90 days an hour after a reap is kept until the append a
+        day later). `tests/test_compaction_handoff.py` passing unchanged is the rest of AC-6.
+        HEAD: an append that is not a handoff write reaps nothing (handoff); no `InstructionsLoaded`
+        entry is generated (instructions)."""
+        now = int(time.time())
+        if ledger == "handoff":
+            root, proj = iu.sandbox()
+            hooks = iu.render_hooks(proj)
+            path = iu.handoff_ledger_path(root)
+            env_in = iu.precompact_env(proj, LS)
+            iu.fire(root, hooks, "PreCompact", "auto", env_in, **iu.clock_env(now - 8 * iu.DAY))
+            rows, _ = _rows_after(path)
+            assert [r for r in rows if r.get("event") == "precompact"
+                    and now - iu.row_epoch(r) > 7 * iu.DAY], (
+                f"precondition: no 8-day-old precompact row was appended: {rows}")
+            with path.open("a", encoding="utf-8") as f:
+                f.write("{\n")
+            iu.fire(root, hooks, "PreCompact", "auto", env_in, **iu.clock_env(now))
+            keep, view_key = 7 * iu.DAY, "handoff"
+        else:
+            fx = _Loads()
+            root, path = fx.root, iu.ledger_path(fx.root)
+            env_in = fx.claude_md_env(reason="session_start")
+            if ledger == "instructions":
+                fx.fire(env_in, **iu.clock_env(now - 100 * iu.DAY))
+                rows, _ = _rows_after(path)
+                assert len(rows) == 1 and now - iu.row_epoch(rows[0]) > 90 * iu.DAY, (
+                    f"precondition: no 100-day-old row (ts from the clock knob): {rows}")
+                with path.open("a", encoding="utf-8") as f:
+                    f.write("{\n")
+                fx.fire(env_in, **iu.clock_env(now))
+            else:
+                t1 = now - 120 * iu.DAY
+                tr = t1 + 90 * iu.DAY - 1800
+                fx.fire(env_in, **iu.clock_env(t1))                  # r1; first reap
+                fx.fire(env_in, **iu.clock_env(tr))                  # a reap; r1 is 89.98 d old
+                fx.fire(env_in, **iu.clock_env(tr + 3600))           # r1 now 90 d + 30 min old
+                rows, _ = _rows_after(path)
+                assert len(rows) == 3 and min(iu.row_epoch(r) for r in rows) <= t1 + 1, (
+                    f"D7: a second reap ran within a day of the last one: {rows}")
+                with path.open("a", encoding="utf-8") as f:
+                    f.write("{\n")
+                fx.fire(env_in, **iu.clock_env(tr + 25 * 3600))      # a day later: reaped
+                rows, bad = _rows_after(path)
+                assert len(rows) == 3 and min(iu.row_epoch(r) for r in rows) > t1 + 1, (
+                    f"D7: the append a day after the last reap did not reap: {rows}")
+                assert bad == 1, f"the `{{` line was not kept for the count: {bad}"
+                return
+            keep, view_key = 90 * iu.DAY, "instructions"
+    
+        rows, bad = _rows_after(path)
+        old = [r for r in rows if now - iu.row_epoch(r) > keep]
+        assert not old, f"D6/D7: an append at now did not reap rows past {keep // iu.DAY} days: {old}"
+        assert rows, "the append at now wrote no row"
+        assert bad == 1, f"the `{{` line must stay in the ledger (counted, never dropped): {bad}"
+        r = iu.telemetry_context(root, json_format=True)
+        assert r.returncode == 0, r.stderr[-800:]
+        view = json.loads(r.stdout).get(view_key)
+        assert isinstance(view, dict), f"D9: no `{view_key}` view in telemetry --context"
+>       assert view.get("unreadable_lines") == 1, (
+            f"D6: the {view_key} view must count the unreadable line: {view.get('unreadable_lines')}")
+E       AssertionError: D6: the handoff view must count the unreadable line: 0
+E       assert 0 == 1
+E        +  where 0 = <built-in method get of dict object at 0x117a90840>('unreadable_lines')
+E        +    where <built-in method get of dict object at 0x117a90840> = {'precompact': {'commits_deferred': 0, 'commits_deferred_by_bound': 0, 'save_failures': 0, 'saves': 1}, 'precompact_deferred': [], 'pulls': [], 'reaps': [{'errors': 0, 'files': 0, 'gates': 0, 'rows': 1, ...}], ...}.get
+
+tests/test_context_cost.py:527: AssertionError
+_________________ test_ledgers_share_one_helper[instructions] __________________
+
+ledger = 'instructions'
+
+    @pytest.mark.parametrize("ledger", _LEDGERS)
+    def test_ledgers_share_one_helper(ledger):
+        """AC-6 (D6, D7). One helper appends, reaps and counts for both ledgers. A row is written
+        by a real append at a clock 8 days (handoff: the PreCompact save's `precompact` row) or
+        100 days (instructions: a `loaded` row) in the past; a `{` line is planted; an append at
+        now reaps the old row (past the keep time: 7 days, 90 days) and keeps the `{` line; the
+        view (`rmx telemetry --context --format json`, `handoff` / `instructions`) reports one
+        unreadable line. `instructions-at-most-daily`: the reap runs at most once a day, on an
+        append (a row that crosses the 90 days an hour after a reap is kept until the append a
+        day later). `tests/test_compaction_handoff.py` passing unchanged is the rest of AC-6.
+        HEAD: an append that is not a handoff write reaps nothing (handoff); no `InstructionsLoaded`
+        entry is generated (instructions)."""
+        now = int(time.time())
+        if ledger == "handoff":
+            root, proj = iu.sandbox()
+            hooks = iu.render_hooks(proj)
+            path = iu.handoff_ledger_path(root)
+            env_in = iu.precompact_env(proj, LS)
+            iu.fire(root, hooks, "PreCompact", "auto", env_in, **iu.clock_env(now - 8 * iu.DAY))
+            rows, _ = _rows_after(path)
+            assert [r for r in rows if r.get("event") == "precompact"
+                    and now - iu.row_epoch(r) > 7 * iu.DAY], (
+                f"precondition: no 8-day-old precompact row was appended: {rows}")
+            with path.open("a", encoding="utf-8") as f:
+                f.write("{\n")
+            iu.fire(root, hooks, "PreCompact", "auto", env_in, **iu.clock_env(now))
+            keep, view_key = 7 * iu.DAY, "handoff"
+        else:
+            fx = _Loads()
+            root, path = fx.root, iu.ledger_path(fx.root)
+            env_in = fx.claude_md_env(reason="session_start")
+            if ledger == "instructions":
+                fx.fire(env_in, **iu.clock_env(now - 100 * iu.DAY))
+                rows, _ = _rows_after(path)
+                assert len(rows) == 1 and now - iu.row_epoch(rows[0]) > 90 * iu.DAY, (
+                    f"precondition: no 100-day-old row (ts from the clock knob): {rows}")
+                with path.open("a", encoding="utf-8") as f:
+                    f.write("{\n")
+                fx.fire(env_in, **iu.clock_env(now))
+            else:
+                t1 = now - 120 * iu.DAY
+                tr = t1 + 90 * iu.DAY - 1800
+                fx.fire(env_in, **iu.clock_env(t1))                  # r1; first reap
+                fx.fire(env_in, **iu.clock_env(tr))                  # a reap; r1 is 89.98 d old
+                fx.fire(env_in, **iu.clock_env(tr + 3600))           # r1 now 90 d + 30 min old
+                rows, _ = _rows_after(path)
+                assert len(rows) == 3 and min(iu.row_epoch(r) for r in rows) <= t1 + 1, (
+                    f"D7: a second reap ran within a day of the last one: {rows}")
+                with path.open("a", encoding="utf-8") as f:
+                    f.write("{\n")
+                fx.fire(env_in, **iu.clock_env(tr + 25 * 3600))      # a day later: reaped
+                rows, bad = _rows_after(path)
+                assert len(rows) == 3 and min(iu.row_epoch(r) for r in rows) > t1 + 1, (
+                    f"D7: the append a day after the last reap did not reap: {rows}")
+                assert bad == 1, f"the `{{` line was not kept for the count: {bad}"
+                return
+            keep, view_key = 90 * iu.DAY, "instructions"
+    
+        rows, bad = _rows_after(path)
+        old = [r for r in rows if now - iu.row_epoch(r) > keep]
+        assert not old, f"D6/D7: an append at now did not reap rows past {keep // iu.DAY} days: {old}"
+        assert rows, "the append at now wrote no row"
+        assert bad == 1, f"the `{{` line must stay in the ledger (counted, never dropped): {bad}"
+        r = iu.telemetry_context(root, json_format=True)
+        assert r.returncode == 0, r.stderr[-800:]
+        view = json.loads(r.stdout).get(view_key)
+        assert isinstance(view, dict), f"D9: no `{view_key}` view in telemetry --context"
+>       assert view.get("unreadable_lines") == 1, (
+            f"D6: the {view_key} view must count the unreadable line: {view.get('unreadable_lines')}")
+E       AssertionError: D6: the instructions view must count the unreadable line: 0
+E       assert 0 == 1
+E        +  where 0 = <built-in method get of dict object at 0x117d173c0>('unreadable_lines')
+E        +    where <built-in method get of dict object at 0x117d173c0> = {'units': [{'agent_type': None, 'bytes': 72, 'last': '2026-11-26T03:00:22-08:00', 'name': 'CLAUDE.md', ...}], 'unreadable_lines': 0}.get
+
+tests/test_context_cost.py:527: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_context_cost.py::test_ledgers_share_one_helper[handoff] - A...
+FAILED tests/test_context_cost.py::test_ledgers_share_one_helper[instructions]
+2 failed, 1 passed in 3.75s
+exit 1

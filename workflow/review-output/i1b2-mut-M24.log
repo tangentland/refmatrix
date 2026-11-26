@@ -1,0 +1,156 @@
+# local-lane slot=rmxtest2 sha=98c1ae4b6248a0f07008cefc7ab3f2f3061e481b start=2026-11-26 01:44:52 load={ 6.22 7.19 7.07 }
+pyc-guard: recompiled 26 timestamp pyc(s) under /Users/rmxtest2/lane/runs/i1b2-mut-M24.IZt0/src/refmatrix as checked-hash (bug-037)
+FF                                                                       [100%]
+=================================== FAILURES ===================================
+_________________________ test_instructions_view[json] _________________________
+
+fmt = 'json'
+
+    @pytest.mark.parametrize("fmt", ["text", "json"])
+    def test_instructions_view(fmt):
+        """AC-8 (D9). After AC-5's two loads, `rmx telemetry --context` shows, per unit and agent
+        type, the count by outcome, the bytes and the last use, and the unreadable lines. JSON
+        (`--format json`): `instructions.units` has one entry per (unit, agent type) --
+        `{"unit", "name", "agent_type", "outcomes", "bytes", "last"}` -- and
+        `instructions.unreadable_lines`; the `CLAUDE.md` hash is shown by name (`name` holds
+        `CLAUDE.md`). Text: one line per entry carrying the name, the outcome, the bytes and the
+        last use (to the minute); the subagent's line carries its agent type.
+        HEAD: no `InstructionsLoaded` entry is generated, so nothing is recorded."""
+        fx = _Loads()
+        fx.fire(fx.rule_env())
+        fx.fire(fx.claude_md_env(**iu.SUBAGENT))
+        rows, _ = iu.ledger_rows(iu.ledger_path(fx.root))
+        assert len(rows) == 2, rows
+        by_cause = {r["cause"]: r for r in rows}
+        rule, md = by_cause["path_glob_match"], by_cause["compact"]
+        r = iu.telemetry_context(fx.root, json_format=(fmt == "json"))
+        assert r.returncode == 0, r.stderr[-800:]
+        if fmt == "json":
+            view = json.loads(r.stdout).get("instructions")
+            assert isinstance(view, dict), "D9: no `instructions` view"
+            assert view.get("unreadable_lines") == 0, view
+            units = view.get("units")
+            assert isinstance(units, list) and len(units) == 2, units
+            u_rule = next(u for u in units if u.get("unit") == "sample-rule")
+            u_md = next(u for u in units if u.get("unit") == iu.path_hash_unit(fx.claude_md))
+            assert u_rule["outcomes"] == {"loaded": 1} and u_rule["bytes"] == rule["bytes"], u_rule
+            assert u_rule["last"] == rule["ts"] and u_rule["agent_type"] in (None, "main"), u_rule
+            assert u_md["outcomes"] == {"loaded": 1} and u_md["bytes"] == md["bytes"], u_md
+            assert u_md["last"] == md["ts"], u_md
+            assert u_md["agent_type"] == iu.SUBAGENT["agent_type"], u_md
+>           assert "CLAUDE.md" in str(u_md.get("name") or ""), (
+                f"D9: the CLAUDE.md hash is not shown by name: {u_md}")
+E           AssertionError: D9: the CLAUDE.md hash is not shown by name: {'unit': 'file:fb1259ed662b67d21dd71a08091debb24fe1aefa8b7d7543fbeaca6010b81409', 'name': None, 'agent_type': 'ch-implementer', 'outcomes': {'loaded': 1}, 'bytes': 72, 'last': '2026-11-26T01:44:53-08:00'}
+E           assert 'CLAUDE.md' in ''
+E            +  where '' = str((None or ''))
+E            +    where None = <built-in method get of dict object at 0x123343b80>('name')
+E            +      where <built-in method get of dict object at 0x123343b80> = {'agent_type': 'ch-implementer', 'bytes': 72, 'last': '2026-11-26T01:44:53-08:00', 'name': None, ...}.get
+
+tests/test_context_cost.py:604: AssertionError
+_________________________ test_instructions_view[text] _________________________
+
+fmt = 'text'
+
+    @pytest.mark.parametrize("fmt", ["text", "json"])
+    def test_instructions_view(fmt):
+        """AC-8 (D9). After AC-5's two loads, `rmx telemetry --context` shows, per unit and agent
+        type, the count by outcome, the bytes and the last use, and the unreadable lines. JSON
+        (`--format json`): `instructions.units` has one entry per (unit, agent type) --
+        `{"unit", "name", "agent_type", "outcomes", "bytes", "last"}` -- and
+        `instructions.unreadable_lines`; the `CLAUDE.md` hash is shown by name (`name` holds
+        `CLAUDE.md`). Text: one line per entry carrying the name, the outcome, the bytes and the
+        last use (to the minute); the subagent's line carries its agent type.
+        HEAD: no `InstructionsLoaded` entry is generated, so nothing is recorded."""
+        fx = _Loads()
+        fx.fire(fx.rule_env())
+        fx.fire(fx.claude_md_env(**iu.SUBAGENT))
+        rows, _ = iu.ledger_rows(iu.ledger_path(fx.root))
+        assert len(rows) == 2, rows
+        by_cause = {r["cause"]: r for r in rows}
+        rule, md = by_cause["path_glob_match"], by_cause["compact"]
+        r = iu.telemetry_context(fx.root, json_format=(fmt == "json"))
+        assert r.returncode == 0, r.stderr[-800:]
+        if fmt == "json":
+            view = json.loads(r.stdout).get("instructions")
+            assert isinstance(view, dict), "D9: no `instructions` view"
+            assert view.get("unreadable_lines") == 0, view
+            units = view.get("units")
+            assert isinstance(units, list) and len(units) == 2, units
+            u_rule = next(u for u in units if u.get("unit") == "sample-rule")
+            u_md = next(u for u in units if u.get("unit") == iu.path_hash_unit(fx.claude_md))
+            assert u_rule["outcomes"] == {"loaded": 1} and u_rule["bytes"] == rule["bytes"], u_rule
+            assert u_rule["last"] == rule["ts"] and u_rule["agent_type"] in (None, "main"), u_rule
+            assert u_md["outcomes"] == {"loaded": 1} and u_md["bytes"] == md["bytes"], u_md
+            assert u_md["last"] == md["ts"], u_md
+            assert u_md["agent_type"] == iu.SUBAGENT["agent_type"], u_md
+            assert "CLAUDE.md" in str(u_md.get("name") or ""), (
+                f"D9: the CLAUDE.md hash is not shown by name: {u_md}")
+            return
+    
+        out = r.stdout
+    
+        def minute(ts: str) -> "tuple[str, str]":
+            return ts[:16], ts[:16].replace("T", " ")
+    
+        def line_for(name, row, *extra):
+            hits = [ln for ln in out.splitlines()
+                    if name in ln and "loaded" in ln and str(row["bytes"]) in ln
+                    and any(m in ln for m in minute(row["ts"])) and all(x in ln for x in extra)]
+            assert len(hits) == 1, (
+                f"D9: want one text line with {name}, loaded, {row['bytes']} B, {row['ts'][:16]}, "
+                f"{extra}:\n{out[-3000:]}")
+        line_for("sample-rule", rule)
+>       line_for("CLAUDE.md", md, iu.SUBAGENT["agent_type"])
+
+tests/test_context_cost.py:621: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+name = 'CLAUDE.md'
+row = {'agent_id': 'a999', 'agent_type': 'ch-implementer', 'bytes': 72, 'cause': 'compact', ...}
+extra = ('ch-implementer',), hits = [], @py_assert2 = 0
+
+    def line_for(name, row, *extra):
+        hits = [ln for ln in out.splitlines()
+                if name in ln and "loaded" in ln and str(row["bytes"]) in ln
+                and any(m in ln for m in minute(row["ts"])) and all(x in ln for x in extra)]
+>       assert len(hits) == 1, (
+            f"D9: want one text line with {name}, loaded, {row['bytes']} B, {row['ts'][:16]}, "
+            f"{extra}:\n{out[-3000:]}")
+E       AssertionError: D9: want one text line with CLAUDE.md, loaded, 72 B, 2026-11-26T01:44, ('ch-implementer',):
+E         191 bytes (~47 tokens est) over 3 counted invocation(s)
+E         ┏━━━━━━━━━━━━━━━┳━━━┳━━━━━━━┳━━━━━━┳━━━━━┳━━━━━┳━━━━━┓
+E         ┃ command       ┃ n ┃ total ┃ mean ┃ p50 ┃ p95 ┃ max ┃
+E         ┡━━━━━━━━━━━━━━━╇━━━╇━━━━━━━╇━━━━━━╇━━━━━╇━━━━━╇━━━━━┩
+E         │ install-hooks │ 1 │ 191   │ 191  │ 191 │ 191 │ 191 │
+E         │ rules loaded  │ 2 │ 0     │ 0    │ 0   │ 0   │ 0   │
+E         └───────────────┴───┴───────┴──────┴─────┴─────┴─────┘
+E         ┏━━━━━━━━━━━━━━━━━━━━━━┳━━━┳━━━━━━━┳━━━━━┳━━━━━━━━┳━━━━━━┓
+E         ┃ producer (hook runs) ┃ n ┃ total ┃ max ┃ budget ┃ over ┃
+E         ┡━━━━━━━━━━━━━━━━━━━━━━╇━━━╇━━━━━━━╇━━━━━╇━━━━━━━━╇━━━━━━┩
+E         │ prompt_recall        │ 0 │ 0     │ 0   │ 4,000  │ 0    │
+E         │ scan_prompt          │ 0 │ 0     │ 0   │ 9,000  │ 0    │
+E         │ curator_status       │ 0 │ 0     │ 0   │ 500    │ 0    │
+E         │ focus_input          │ 0 │ 0     │ 0   │ 256    │ 0    │
+E         │ session_start        │ 0 │ 0     │ 0   │ 9,000  │ 0    │
+E         │ focus_context        │ 0 │ 0     │ 0   │ 1,500  │ 0    │
+E         │ handoff_remind       │ 0 │ 0     │ 0   │ 512    │ 0    │
+E         │ recall_state         │ 0 │ 0     │ 0   │ 9,000  │ 0    │
+E         └──────────────────────┴───┴───────┴─────┴────────┴──────┘
+E         
+E         per-prompt hook budget over 0 window(s): p50 0 B (~0 tok), p95 0 B, max 0 B
+E         grouping: hook-sourced rows within a 5s window ANCHORED on a scan-prompt row are one prompt's hook fan-out; windows with no prompt command are excluded
+E         handoff: 0 written, 0 pulled, 0 stood down; PreCompact saves 0 (0 failed), store commits deferred 0 (0 by the bound)
+E         capture: on (mode names) · 0 day file(s), 0 B, newest none · 0 captured of 0 hook calls (0 record(s)) · errors none · composite_errors=0 · stm_errors=0 · malformed=0
+E         instructions: 2 unit/agent entries, 0 unreadable line(s)
+E           file:739f90944ea5  loaded 1  72 B  last 2026-11-26 01:44  agent ch-implementer
+E           sample-rule  loaded 1  891 B  last 2026-11-26 01:44
+E         
+E       assert 0 == 1
+E        +  where 0 = len([])
+
+tests/test_context_cost.py:617: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_context_cost.py::test_instructions_view[json] - AssertionEr...
+FAILED tests/test_context_cost.py::test_instructions_view[text] - AssertionEr...
+2 failed in 1.91s
+exit 1
