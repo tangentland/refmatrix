@@ -50,6 +50,43 @@ means before the commit that introduced the defect. {#rubric-lead}
   κ over all rows is reported beside it. **Why:** in M7, 10 of the 37 agreements came from
   this convention, not from independent judgement; they inflated κ from 0.54 to 0.62. {#r3}
 
+**Added after the pilot (2026-11-26).** The pilot passed: κ on `class` was 0.885, with 14
+of 15 rows agreeing (bug-286 the only split). These three rules write down the choices both
+labellers made independently where the rubric was silent; they do not change any pilot
+label. {#rubric-added}
+
+- **R4: a lead-authored row whose reach cannot be shown.** No transcript exists from before
+  2026-10-19, `recall-events.jsonl` starts on 2026-10-20, and no `MEMORY.md` snapshot survives
+  from before 2026-11-10. When the lead wrote the defect and the prior's reach cannot be
+  shown, label it `reach: unknown-transcript`, `class: check-gap`. M7's "or the author was
+  the lead" clause wins over R1. {#r4}
+- **R5: a subagent author whose transcript is gone.** Read the brief and the agent definition
+  that applied at that date. If neither carries the prior, label it
+  `reach: unknown-transcript`, `class: retrieval-miss`. If either does, label it
+  `reach: brief|definition`, `class: salience-miss`. {#r5}
+- **R6: who wrote it, when no transcript exists.** The author is a subagent when the commit
+  message, its branch name, or an `implementation_summaries/` file names an agent role,
+  brief or RED/GREEN step. Otherwise the author is the lead. {#r6}
+
+## Full run {#full-run}
+
+The population is labeller A's `population.tsv` (`284df3c2`, 204 rows). Each labeller labels
+half of it: A takes the rows whose `sha256(id)` has an even last hex digit, B the odd. Both
+also label the 20 rows that come next after the pilot in sha256 order, as a drift check:
+κ is reported on those 20, and the pilot's 15 labels carry over unchanged. Files:
+`labels-full-<a|b>.jsonl`. When both are done, A reconciles:
+- the overlap κ;
+- the class shares with Wilson intervals over all labelled rows;
+- the family grouping of root causes;
+- the read-the-registry-first test (whether a later sibling row repeats an earlier row's
+  root cause);
+- the forward-column proposal for `workflow/bug_registry.md` and
+  `.claude/rules/bug-registry.md`.
+
+All of it goes in `docs/architecture/explorations/registry-prior.md` (GMD). The registry
+and the rules file are not edited by the labellers; the lead does that as one small fix.
+{#full-run-body}
+
 ## Population {#population}
 
 Every registry row with `Seen` ≥ 2, plus every row added on or after 2026-10-20. Get a row's
