@@ -195,3 +195,20 @@ Contracts these add, for GREEN: G2 reads the lock file from `jsonl_ledger.lock_p
 detects the child at the lock with `/usr/sbin/lsof -t`; M2 wants a note in
 `instructions.notes` naming `extra.md` (and a text `note:` line naming it); B1's handoff case
 wants the save's stdout to still hold "authoritative" and the planted row kept. {#fold-contracts}
+
+### The reap stamp after a reap over a bad row (lead, B1ab) {#fold-stamp}
+
+Test commit `bb2457e6`: both `*-bad-ts` cases now also assert that, after the append that
+reaps over the planted row, `jsonl_ledger.stamp_path` holds `now` (so the next append does not
+reap again) and the command's stderr says no reap error. Scratch commits in this clone, each
+run on the lane over the whole `test_ledgers_share_one_helper`: {#fold-stamp-lead}
+
+| scratch | what it is | result | E line |
+|---|---|---|---|
+| `2d8d86c6` (`fold-b1-base`) | `bb2457e6` + green's fix `ff7f8d18` | 8 passed | - |
+| `9694aedb` (`fold-b1-base` + B1a) | the helper's catch-all around `row_epoch` removed | 1 failed | `[helper-row-epoch-raises]`: `the reap stopped at the raising row: ['raises', 'old', 'new'] reaped=0` (the bad-ts cases pass: both epoch functions still catch) |
+| `e7133a0e` (`fold-b1ab`) | B1a + `handoff._row_epoch`'s `OverflowError` catch removed (green's B1ab) | 2 failed | `[handoff-bad-ts]`: `B1: the reap over the planted row left no stamp at 1795708795: absent`; `[helper-row-epoch-raises]` as above |
+
+Logs: `i1b2-fold-b1-base.log`, `i1b2-fold-b1-B1a.log`, `i1b2-fold-b1-B1ab.log`. On
+`c3df67a2` the bad-ts E lines are unchanged in reason (the handoff save exits 1; `rules
+loaded` now fails first on its `Traceback` check). {#fold-stamp-result}
