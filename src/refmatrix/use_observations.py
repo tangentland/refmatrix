@@ -370,6 +370,22 @@ def cue_and_paths(s, terms: "list[str]", names: "list[str]", ids: "list[int]"
     return term_ids, {n: c for n, c in name_ids.items() if c is not None}, paths
 
 
+def cue_from_resolved(terms: "list[str]", resolved: "dict[str, tuple[int, str]]"
+                      ) -> "tuple[list[int], dict[str, int]]":
+    """The scan's own resolution (`scan.match_concepts(resolved=...)`: concept name ->
+    (id, the prompt token that resolved to it)) as (the gate terms' concept ids in prompt
+    order, de-duplicated; {concept name: id})."""
+    by_token: "dict[str, list[int]]" = {}
+    for _name, (cid, tok) in resolved.items():
+        by_token.setdefault(tok, []).append(int(cid))
+    ids: "list[int]" = []
+    for t in terms:
+        for cid in by_token.get(t, []):
+            if cid not in ids:
+                ids.append(cid)
+    return ids, {n: int(c) for n, (c, _t) in resolved.items()}
+
+
 def _eid(it: dict) -> "int | None":
     v = it.get("entity_id") if it.get("entity_id") is not None else it.get("id")
     try:
@@ -378,13 +394,31 @@ def _eid(it: dict) -> "int | None":
         return None
 
 
+def _file_of_name(name: "str | None", project: "Path | None") -> "str | None":
+    """A doc / code item the catalog gives no path (the grep floor's file hits carry no id,
+    named by their path relative to the project): its file, when the name's file part (before
+    `::` / `#`) is an existing file, absolute or under `project`."""
+    if not name:
+        return None
+    part = re.split(r"::|#", str(name), maxsplit=1)[0]
+    if not part:
+        return None
+    q = Path(part)
+    if not q.is_absolute():
+        if project is None:
+            return None
+        q = Path(project) / q
+    return str(q) if q.is_file() else None
+
+
 def annotate(items: "list[dict]", *, term_ids: "list[int]", name_ids: "dict[str, int]",
-             paths: "dict[int, str | None]") -> None:
+             paths: "dict[int, str | None]", project: "Path | None" = None) -> None:
     """Set each item's `cue` and `path` in place. An item a symbol section rendered
     (`cue_of` = the section's concept, scan) is cued by that concept when a prompt term spelled
     it; a content-leg item, a prompt recall hit, or an expansion the prompt's terms seeded, by
     the prompt's term concepts (at most `CUE_CAP`). `path`: the catalog row's file, else a
-    memory's `metadata.source_path`."""
+    memory's `metadata.source_path`, else (a doc / code hit with no catalog path) the file its
+    name spells under `project`."""
     allc = term_ids[:CUE_CAP]
     known = set(term_ids)
     for it in items:
@@ -396,6 +430,8 @@ def annotate(items: "list[dict]", *, term_ids: "list[int]", name_ids: "dict[str,
         if not p:
             md = it.get("metadata") if isinstance(it.get("metadata"), dict) else {}
             p = md.get("source_path") or it.get("source_path")
+        if not p and _event_kind(it) in ("doc", "code"):
+            p = _file_of_name(it.get("name"), project)
         it["path"] = str(p) if p else None
 
 
@@ -469,6 +505,33 @@ def _ring_lines(path: Path) -> "list[bytes]":
     return out
 
 
+def _ring_window(path: Path, events_n: "int | None") -> "list[bytes]":
+    """The last `MODE_WINDOW` of the ring's first `events_n` counted lines. A ring never
+    trimmed reaches MBs (3.7 MB measured, 2026-11-26), and this runs on every prompt: when no
+    line carries `origin` (none does until 19.0 R2) every complete line counts, so the window
+    is found from the end by newline positions instead of splitting the whole file."""
+    try:
+        data = path.read_bytes()
+    except FileNotFoundError:
+        return []
+    if b'"origin"' in data:
+        lines = _ring_lines(path)
+        if isinstance(events_n, int):
+            lines = lines[:max(0, events_n)]
+        return lines[-MODE_WINDOW:]
+    total = data.count(b"\n")                    # complete lines (a torn tail is not one)
+    stop = total if not isinstance(events_n, int) else max(0, min(total, events_n))
+    start = max(0, stop - MODE_WINDOW)
+    end = data.rfind(b"\n") + 1                  # just past the last complete line
+    out: "list[bytes]" = []
+    for idx in range(total - 1, start - 1, -1):  # line idx spans [prev newline + 1, end - 1)
+        begin = data.rfind(b"\n", 0, end - 1) + 1
+        if idx < stop:
+            out.append(data[begin:end - 1])
+        end = begin
+    return out[::-1]
+
+
 def mode_counts(root: Path, session: "str | None", events_n: "int | None"
                 ) -> "tuple[dict | None, int | None]":
     """D2b: (`mode`, `mode_n`) over the session's last `MODE_WINDOW` ring events BEFORE the
@@ -479,13 +542,10 @@ def mode_counts(root: Path, session: "str | None", events_n: "int | None"
         return None, None
     from refmatrix.stm import Stm
     try:
-        lines = _ring_lines(Stm(root, session)._path)
+        window = _ring_window(Stm(root, session)._path, events_n)
     except OSError as e:
         print(f"rmx: mode not read (ring unreadable: {type(e).__name__}: {e})", file=sys.stderr)
         return None, None
-    if isinstance(events_n, int):
-        lines = lines[:max(0, events_n)]
-    window = lines[-MODE_WINDOW:]
     counts = dict.fromkeys(MODE_BUCKETS, 0)
     for ln in window:
         try:

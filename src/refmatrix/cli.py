@@ -10263,10 +10263,13 @@ def _scan_holdout(s, plan, result: str, trace: dict, gate: "list[str]") -> "tupl
     moved); returns (the payload text, the withheld items with their retrieved rank)."""
     from refmatrix import use_observations as _uo
     delivered = trace.get("delivered") or []
-    names = sorted({str(it["cue_of"]) for it in delivered if it.get("cue_of")})
-    term_ids, name_ids, paths = _uo.cue_and_paths(
-        s, gate, names, [i for it in delivered if (i := it.get("entity_id")) is not None])
-    _uo.annotate(delivered, term_ids=term_ids, name_ids=name_ids, paths=paths)
+    # The concepts the scan already resolved its candidates to (`match_concepts`), so the cue
+    # costs no second concept lookup; only the items' paths are read.
+    term_ids, name_ids = _uo.cue_from_resolved(gate, trace.get("concepts") or {})
+    _t, _n, paths = _uo.cue_and_paths(
+        s, [], [], [i for it in delivered if (i := it.get("entity_id")) is not None])
+    _uo.annotate(delivered, term_ids=term_ids, name_ids=name_ids, paths=paths,
+                 project=Path(s.root).parent)
     chosen = plan.select(delivered)
     if not chosen:
         return result, []

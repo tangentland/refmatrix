@@ -399,6 +399,7 @@ def match_concepts(
     case_insensitive: bool = True,
     include_noise: bool = False,
     drop_unlinked_plain: bool = True,
+    resolved: "dict | None" = None,
 ) -> list[str]:
     """Resolve candidate tokens to concept names that exist in the index,
     salience-ranked (most-informative first).
@@ -415,7 +416,11 @@ def match_concepts(
     actually cared about, not on the first lowercase dictionary word that
     happened to be registered. Order is salience desc, first-seen as the
     stable tie-break. Set `drop_unlinked_plain=False` to keep every resolved
-    match (demote-only, pre-gate behavior)."""
+    match (demote-only, pre-gate behavior).
+
+    `resolved` (task U1 D2), when given, receives `{concept name: (concept id, source token)}`
+    for every concept a candidate resolved to, gated or not: the ids the call already holds,
+    so the hook's `cue` costs no second lookup (AC-13's band)."""
     excluded = set(exclude_namespaces)
     found: list[tuple[str, str]] = []   # (concept name, source token)
     seen: set[str] = set()
@@ -499,6 +504,8 @@ def match_concepts(
     scored: list[tuple[int, str, float]] = []
     for idx, (name, token) in enumerate(found):
         cid, deg, df, max_tf = _concept_signal(s, con, name)
+        if resolved is not None and cid is not None:
+            resolved.setdefault(name, (int(cid), token))
         if drop_unlinked_plain and _is_unlinked_plain(token, deg):
             continue
         sal = _salience(s, name, token, cid, deg, df, pr_computed=pr_computed,
@@ -987,11 +994,15 @@ def scan_prompt(
         return comp or ""
 
     cands = extract_candidates(prompt)
+    _resolved: dict = {}
     matches = match_concepts(
         s, cands,
         exclude_namespaces=exclude_namespaces,
         include_noise=include_noise,
+        resolved=_resolved,
     )
+    if trace is not None:
+        trace["concepts"] = _resolved          # task U1 D2: the cue's ids, no second lookup
     # Named identifiers get their slots BEFORE the rerank and the `max_concepts` cut (ch-bsd
     # scan-order r1 #s2, 2026-11-15): on the real hook prompt PPR kept five PageRank-central
     # plain words and cut the `scan-prompt` the prompt named, so tier 1 was empty.
