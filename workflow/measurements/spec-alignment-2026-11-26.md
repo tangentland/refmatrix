@@ -135,3 +135,14 @@ Specific amendments:
    branch, and the release gate's full suite on merged master as the AC's run.
 
 {#rows-9-10-questions}
+
+## Answers {#answers}
+
+The user answered one by one, on 2026-11-26:
+- Q98 = a: keep D15's load ≤ 8.0 for the three timing runs, draining both lane groups for about an hour.
+- Q99 = a: `ptest.sh --merge-gate` becomes a dev-tree step in ORCHESTRATION `#task` step 6.
+- Q100 = a: keep 31.2 R9, with I1.d's `live-surgery` as the guard and a pre-deploy check for scheduled `vacuum`.
+- **Q101 = b, against the lead's recommendation:** the 30.2 R5 / 30.4 R6 warning prints on every prompt while its condition lasts.
+- Q102 = a: the verify set on the branch, and the release gate's full suite as the AC's run.
+
+{#answers-body}
