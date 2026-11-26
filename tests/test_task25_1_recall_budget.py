@@ -128,9 +128,12 @@ def _pack(r, what) -> "s.Pack":
 # R1's seven channels plus rev 6's `recall_state` (R11: "a CHANNEL_BUDGET_BYTES entry like every
 # other producer"), less `precompact`: task-compaction-as-handoff R2 removed the generated
 # PreCompact recall, and bsd-cah r1 #m-4 (L202) retires its budget channel with it; plus
-# `handoff_remind`, the R3b UserPromptSubmit reminder's own channel (L202 fold).
+# `handoff_remind`, the R3b UserPromptSubmit reminder's own channel (L202 fold); plus the
+# dispatcher's two channels, `instruction_pre` (6,000 B) and `instruction_post` (4,000 B)
+# (task-I1.b3 #d6, ADR-0007 #cap).
 CHANNELS = {"prompt_recall", "scan_prompt", "curator_status", "focus_input", "session_start",
-            "focus_context", "recall_state", "handoff_remind"}
+            "focus_context", "recall_state", "handoff_remind", "instruction_pre",
+            "instruction_post"}
 EVENTS = {"UserPromptSubmit", "SessionStart"}
 
 
@@ -2053,13 +2056,36 @@ _PRODUCER_OF = (
     ("SessionStart", "rmx focus context", "focus_context"),
     ("SessionStart", "rmx recall-state", "recall_state"),
     ("UserPromptSubmit", "rmx handoff remind", "handoff_remind"),
+    # task-I1.b3 #d6: the dispatcher entries, rendered only under the recorded `instructions`
+    # option with a compiled unit that delivers (`_dispatcher_cmds`).
+    ("PreToolUse", "rmx rules fire --event PreToolUse", "instruction_pre"),
+    ("PostToolUse", "rmx rules fire --event PostToolUse", "instruction_post"),
 )
+
+
+def _dispatcher_cmds(root: Path, event: str) -> "list[str]":
+    """Every generated `event` command of the project of `root` with the b3 events in the
+    recorded `instructions` option, after a real `rmx install-hooks --apply` compiled a unit
+    that delivers on both tool events (`sample-context`: a `context` inject whose `post`
+    fallback lands on PostToolUse; task-I1.b3 #d1)."""
+    from tests import instruction_units_support as iu
+    proj = root.parent
+    if not (proj / iu.COMPILED).exists():
+        iu.install_local(proj, ("sample-context",))
+        r = iu.apply(root)
+        assert r.returncode == 0, f"fixture: --apply failed: {iu.out_of(r)[-1500:]}"
+    return [hk["command"] for e in iu.dispatch_hooks(proj).get(event, [])
+            for hk in e.get("hooks", [])]
 
 
 def _generated_argv(root: Path, event: str, needle: str) -> list[str]:
     """The cli.log `argv` (after `rmx`) of the generated hook segment that runs `needle`: the
     command split on `;` / `&&` / `||`, the segment shlex-split, redirections dropped."""
-    for _e, _m, cmd in h.hook_entries(root, event):
+    if "rules fire" in needle:
+        cmds = _dispatcher_cmds(root, event)
+    else:
+        cmds = [cmd for _e, _m, cmd in h.hook_entries(root, event)]
+    for cmd in cmds:
         for seg in re.split(r"\s*(?:;|&&|\|\|)\s*", s.after_env(cmd)):
             if needle in seg:
                 toks = shlex.split(seg)
@@ -2074,10 +2100,15 @@ def test_m2_by_producer_counts_every_hook_producer(tmp_path):
     producer (source "hook", a distinct size each, two for `prompt_recall`), plus rows that
     must count nowhere: the same commands run interactively, a hook `focus hook --event tool`,
     and a hook `memory recall` with none of the three channel flags. Kills bsd-251 m5
-    (`--stdin-json` → None) and any other mis-mapped channel."""
+    (`--stdin-json` → None) and any other mis-mapped channel. task-I1.b3 #d6: the dispatcher's
+    `rules fire --event PreToolUse` / `PostToolUse` count as `instruction_pre` /
+    `instruction_post`."""
     from refmatrix import hook_budget, telemetry
-    root = tmp_path / "proj" / ".refmatrix"
-    root.mkdir(parents=True)
+    from tests import instruction_units_support as iu
+    # The per-test sandbox store (real, initialized): the dispatcher rows need a real
+    # `install-hooks --apply` in its project (`_dispatcher_cmds`). The cli.log written below
+    # replaces whatever that apply logged.
+    root, _proj = iu.sandbox()
     rows, want = [], {}
     for i, (ev, needle, prod) in enumerate(_PRODUCER_OF):
         argv = _generated_argv(root, ev, needle)
