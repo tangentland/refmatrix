@@ -94,7 +94,7 @@ Read `workflow/bullshit/OPEN.md`: every BULLSHIT, GATE and handed-off SKETCHY no
 with evidence. For each row whose code your range touches, re-run its probe and report it
 closed (with the evidence: a fix sha reachable from the trunk, or the ruling that closed it) or
 still open. Every row you do not close is listed in your report's **Carried over** section, so
-no unaddressed finding is lost between runs (L216, 2026-11-24).
+no unaddressed finding is lost between runs.
 
 ### 0b. Read impressions {#0b-read-impressions}
 
@@ -249,9 +249,8 @@ acceptance criteria) the comment can point to. A deferral with a real scheduled 
 it drops to MEH; a deferral that just gestures at "later" stays BULLSHIT.
 
 This check runs on EVERY audit, not just when deferral comments appear in the diff.
-On plan-completion audits, run a full sweep of the project's source roots (`src/`, `ui/src/`,
-migrations/schema, and any language-specific comment locations named in the project
-overlay) for stale deferrals to the just-completed plan AND for unanchored deferrals
+On plan-completion audits, run a full sweep of the project's source roots (the project overlay names them, with
+migrations/schema and any language-specific comment locations) for stale deferrals to the just-completed plan AND for unanchored deferrals
 (rule 9a). Any stale or unanchored deferral blocks plan closure.
 
 ### 10. Cheap Fix Detection (BULLSHIT severity) {#cheap-fix-detection}
@@ -377,9 +376,8 @@ APPEND one line to `workflow/bullshit/last_run.log`:
 ```
 {ISO-8601-timestamp} commit={short_hash} verdict={CLEAN/DIRTY} findings={count} ({XB/YG/YS/ZM}) report={findings-filename.md}
 ```
-The file is an append log: its LAST line is the most recent run (F1, L213, 2026-11-24: the
-"overwrite, one line" contract was never followed and the history is worth keeping). Sessions
-read its last lines to know whether the latest audit passed.
+The file is an append log: its LAST line is the most recent run, and the history is kept.
+Sessions read its last lines to know whether the latest audit passed.
 
 ### Update INDEX.md {#update-index-md}
 
@@ -407,8 +405,7 @@ The author column of `INDEX.md` stays as history.
 
 ### Tally by self-audit question {#update-leaderboard-in-index-md}
 
-The by-author Leaderboard in `INDEX.md` is retired (frozen at run 54): it could not tell authors
-apart. For every BULLSHIT, name the `workflow/SELF_AUDIT.md` question that missed it (`SA-1` to
+There is no by-author leaderboard: an author column cannot tell authors apart. For every BULLSHIT, name the `workflow/SELF_AUDIT.md` question that missed it (`SA-1` to
 `SA-10`, or `none: <the question or lint you propose>`). The lead copies it into the `question`
 column of `workflow/bullshit/OPEN.md` / `CLOSED.md` when persisting your report.
 The tally is derived from those ledgers (the project overlay names its script); never keep it by
@@ -416,8 +413,8 @@ hand.
 
 ### Prior knowledge per finding {#prior-knowledge}
 
-For every BULLSHIT and GATE, write a **Prior knowledge:** line (Q92 = a, L259; the value sets
-below, verbatim). `prior`: the earliest artifact that
+For every BULLSHIT and GATE, write a **Prior knowledge:** line (the value sets below,
+verbatim). `prior`: the earliest artifact that
 already covered the defect before the range's base commit (a memory, a ch-bsd impression, a
 bug-registry row, a `.claude/rules/` file, an ADR or spec anchor, a `CLAUDE.md` /
 `PROJECT_PROFILE.md` anchor), as `<doc-id>#<anchor>` with its date (`git log --diff-filter=A

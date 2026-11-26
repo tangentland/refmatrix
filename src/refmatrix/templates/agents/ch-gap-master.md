@@ -137,7 +137,7 @@ Phase 1 — dispatch background Task agents to scan in parallel:
 
 - the production source roots (the project overlay names them; `src/` by default) for workaround indicators (TODO bypasses, HACK/FIXME, import fallbacks, pass in non-abstract, hardcoded returns)
 - the same roots for hollow implementations (all patterns above)
-- `tests/` for mock usage (@patch, MagicMock, dependency_overrides, vi.mock)
+- `tests/` for mock usage (the stack's mock forms, as the stack cell or the project overlay lists them)
 - `plan-of-plans.md` and `docs/architecture/todo.md` for staleness (age, blocker specificity, resolution status)
 - `workflow/test_mock_registry.md` cross-referenced against current source
 

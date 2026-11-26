@@ -36,7 +36,8 @@ Module docstrings ("Phase N", "deferred to v1", "for now"), `# TODO`, `_ = unuse
 facades (`RMX_*` read once, no caller), `except Exception: pass` on write paths, and `|| true` /
 `2>/dev/null` inside generated hook strings.
 
-The plan-completion sweep's roots and glob here: `src/ --include="*.py"`.
+The plan-completion sweep's roots and glob here: `src/ --include="*.py"` (no `ui/src/`, no
+migrations).
 Rule 3's mock forms in this repo (no stack pack is installed here, task-H1.b D8): `Mock()`,
 `MagicMock()`, `AsyncMock()`, `@patch`. A closing fix sha is reachable from `master`
 (`git merge-base --is-ancestor <sha> master`).
@@ -109,3 +110,11 @@ behaviour, any test that waits out a real timeout, and any new source-text test 
 must-fail case. Each is at least SKETCHY. A test or guard that cannot fail for its stated
 property, a patched guard input, or a waited-out timeout that hides a defect is BULLSHIT (P1
 clause 4 or 6).
+
+## Provenance of the definition's ledger rules (moved from the neutral core, task-H1.b fold)
+
+- `#0a-open-findings` (re-check `OPEN.md` every run): L216, 2026-11-24.
+- `#update-last-run-log` (append, never overwrite): F1, L213, 2026-11-24; the "overwrite, one
+  line" contract was never followed and the history is worth keeping.
+- `#update-leaderboard-in-index-md`: the by-author Leaderboard in `INDEX.md` is frozen at run 54.
+- `#prior-knowledge`: Q92 = a, L259.
