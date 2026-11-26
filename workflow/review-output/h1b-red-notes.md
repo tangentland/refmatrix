@@ -194,6 +194,32 @@ name; RED at base: the unplanted package is incomplete). Registered as bug-330 (
 row, `9f673c5e` on master; its Guard is this test).
 {#red-defect-body}
 
+## ch-bsd r1 fold (bsd-h1b-r1-ab7c0b1a) {#bsd-r1-fold}
+
+Killing cases for the four surviving reviewer mutants, extending existing tests only. RED is at
+`ad258c99`. Each mutant (`mut-X1`..`X5` from `/Volumes/littlebig/refmatrix-bsd-h1b`, built on
+build `ab7c0b1a`) was merged with it and run on the lane: {#bsd-r1-lead}
+
+| Gate | Mutant | Killing case | Lane (merge sha) | E line |
+|---|---|---|---|---|
+| G1 | X1: `--check`'s `not selected` line removed | `hr::test_check_classes[pack-not-selected]`, `[init-then-check]` | `3e4c11f0`: 2 failed, 31 passed | `no 'not selected 14 pack file(s)' line in --check` (13 in init-then-check) |
+| G2 | X3: `packaged_at` from the unfiltered package | `hr::test_check_classes[pack-not-selected]` (a local unit at `.claude/skills/gmd-curator-docker/SKILL.md` is compiled and listed `local`) | `8f1c600d`: 1 failed, 32 passed | `a local unit at a pack path was dropped from the compile: ['sample-packaged-skill']` |
+| G3 | X4: `model` added to `COPY_FREE_KEYS` | `rs::…[agents-key:model]` (one case per core key: gmd, title, tags, metadata, name, description, tools, model, effort, enabled; `test_every_core_frontmatter_key_is_planted` fails on a new unplanted key) | `e75ebfa6`: 1 failed, 22 passed | `assert (0 == 1)` (no drift reported) |
+| G4 | X5: continuation no longer drops column-0 `- ` items | `rs::…[agents-skills-block-list-col0]` | `31369254`: 1 failed, 22 passed | `a differing frontmatter skills: key was counted` |
+
+Unmutated build `ab7c0b1a` + `ad258c99` (merge `8a1e57d7`, all four files): 2 failed, 237
+passed, 1 skipped. The two failures are the folds' guard halves, waiting for build-h1b's text:
+AC-1 `agents/ch-gap-master.md:140` (`@patch`, `MagicMock`, `dependency_overrides`, `vi\.mock`,
+S-1's four forms now in `STACK_TERM_SEED`); AC-2 `agents/ch-bsd.md:97,319,380,419` (S-2's new
+pattern: a standalone `L`/`Q` + 2-4 digits, planted as `[l-row]`, `[q-row]`, with
+`[lq-lookalikes]` `L2`, `Q1`, `HL216` not reported). With the four seed forms the unedited-copy
+count is 89 lines, not 86. G2's case is the lead's ruling to fold now: a local file at a pack
+path is the project's own unit until H1.c #d6 refuses such a name.
+
+A test defect found on the way: the first G3 run read every `key:` plant as drift because the
+planted copy replaced EVERY `id: ` line, and ch-bsd's body has an `id: bsd-<plan>-…` template
+line. The planted copy now replaces the frontmatter `id:` only. {#bsd-r1-body}
+
 ## Not tested here {#not-tested}
 
 D3 (F2's recharter prose), AC-8's hunk and passage rows, D8's overlay content, AC-9's lint and
