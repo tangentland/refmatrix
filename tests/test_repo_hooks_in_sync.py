@@ -247,7 +247,8 @@ _DRIFT_PLANTS = [("agents/gmd-curator.md", "body-line", True),
                  ("commands/commit-state.md", "body-line", True),
                  ("agents/gmd-curator.md", "skills-line", False),
                  ("agents/gmd-curator.md", "tools-line", True),
-                 ("agents/gmd-curator.md", "skills-in-body", True)]
+                 ("agents/gmd-curator.md", "skills-in-body", True),
+                 ("agents/gmd-curator.md", "skills-block-list", False)]
 
 
 @pytest.mark.parametrize("rel,plant,is_drift", _DRIFT_PLANTS,
@@ -280,7 +281,16 @@ def test_installed_template_drift_fails_on_a_planted_one_line_edit(tmp_path, rel
         t = next(i for i, ln in enumerate(lines) if ln.startswith("tools:"))
         lines[t] = lines[t].rstrip("\n") + ", WebFetch\n"
     elif plant == "skills-in-body":
-        lines.insert(len(lines) - 2, "skills: [self-audit, lane-verify]\n")
+        # before the body's last `## ` heading: a line that is neither indented nor `- `, so a
+        # block-list continuation rule cannot swallow real body lines with it (build-h1b's M8
+        # survivor: planted above two `- ` items, the mutant's continuation drop kept the drift)
+        close = lines.index("---\n", 1)
+        h = max(i for i, ln in enumerate(lines) if i > close and ln.startswith("## "))
+        lines.insert(h, "skills: [self-audit, lane-verify]\n")
+    elif plant == "skills-block-list":
+        # the other shape I1.d may write: a frontmatter block list, continuation lines included
+        lines[lines.index("---\n", 1):lines.index("---\n", 1)] = [
+            "skills:\n", "  - self-audit\n", "  - lane-verify\n"]
     else:
         raise AssertionError(plant)
     target.write_text("".join(lines), encoding="utf-8")
@@ -288,4 +298,4 @@ def test_installed_template_drift_fails_on_a_planted_one_line_edit(tmp_path, rel
     if is_drift:
         assert len(drift) == 1 and drift[0].startswith(f".claude/{rel} differs"), drift
     else:
-        assert drift == [], f"a differing frontmatter `skills:` line was counted: {drift}"
+        assert drift == [], f"a differing frontmatter `skills:` key was counted: {drift}"
