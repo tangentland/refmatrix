@@ -85,6 +85,7 @@ def test_focus_hook_empty_envelope_noop(tmp_path, monkeypatch):
 # subagent's own compaction); `stm.last_marker` is called directly only in addition. No daemon
 # is up; one case of AC-2 runs beside a held writer lock (risk 5). Nothing in `src/` is patched.
 
+import os
 import time
 from pathlib import Path
 
@@ -276,7 +277,7 @@ def test_marker_by_event(source):
 
 
 _AC3_CASES = ["nothing-else-moves", "unreadable", "unwritable-precompact",
-              "unwritable-compact", "exit-2-never-passed"]
+              "unwritable-compact", "exit-2-never-passed", "no-store"]
 
 _OLD_RMX_NO_MARKER = """#!/bin/sh
 # An older deployed rmx whose `focus hook --event` has no `compact-marker` choice (a rollback
@@ -300,7 +301,9 @@ def test_marker_failures(case, capfd):
     line, `Error: compaction marker not written: ...`, no traceback, nothing on stdout.
     `exit-2-never-passed`: an older `rmx` on the hook PATH that exits 2 for the unknown
     `--event` choice -> the generated marker command exits 1, not 2 (the `_handoff_cmd` rule;
-    the stub is registered in workflow/test_mock_registry.md).
+    the stub is registered in workflow/test_mock_registry.md). `no-store` (bsd-i1b2 r1 G1):
+    with the project's `.refmatrix/` gone and no `REFMATRIX_ROOT`, the generated marker exits
+    0, prints nothing and creates no store, no `stm/` and no global marker (kills mutant A).
     HEAD: no marker command is generated, and `stm.last_marker` does not exist."""
     root, proj = iu.sandbox()
     hooks = iu.render_hooks(proj)
@@ -357,6 +360,35 @@ def test_marker_failures(case, capfd):
         assert r.returncode != 2, "bug-308: the marker command passed click's exit 2 through"
         assert r.returncode == 1, (r.returncode, r.stderr.decode()[-600:])
         assert r.stdout == b"", r.stdout
+        return
+
+    if case == "no-store":
+        # bsd-i1b2 r1 G1 (mutant A `534da0c6`: the no-store guard deleted, survived 145
+        # tests). The project's `.refmatrix/` is gone and the hook's env has no
+        # `REFMATRIX_ROOT` (Claude Code sets none): the generated marker writes nothing
+        # anywhere and creates no store, no `stm/` and no global marker.
+        g = h.global_root()
+        g_before = sorted(str(p.relative_to(g)) for p in (g / "stm").rglob("*")) if (
+            g / "stm").exists() else None
+        moved = Path(proj) / "store-moved-away"
+        os.rename(root, moved)
+        env = h.clean_env(HOME=os.environ["HOME"], REFMATRIX_ROOT=None)
+        for event, value, env_in in (
+                ("PreCompact", "auto", iu.precompact_env(proj, S)),
+                ("SessionStart", "compact", iu.session_start_env(proj, S, "compact"))):
+            cmds = [c for e, c in iu.entries_with(hooks, event, iu.MARKER_NEEDLE)
+                    if iu.matches(e.get("matcher"), value)]
+            assert len(cmds) == 1, (event, cmds)
+            for c in cmds:
+                r = iu.run_entry(c, root, env_in, cwd=proj, env=env)
+                err = r.stderr.decode("utf-8", "replace")
+                assert r.returncode == 0, f"G1: no store must not be an error: {r.returncode} {err}"
+                assert r.stdout == b"" and "Traceback" not in err, (r.stdout, err)
+        assert not root.exists(), f"G1: the marker created a store: {sorted(root.rglob('*'))}"
+        assert not (moved / "stm").exists(), "G1: a marker reached the moved store"
+        g_after = sorted(str(p.relative_to(g)) for p in (g / "stm").rglob("*")) if (
+            g / "stm").exists() else None
+        assert g_after == g_before, f"G1: the marker wrote into the global store: {g_after}"
         return
 
     d = iu.emitted_dir(root, S)

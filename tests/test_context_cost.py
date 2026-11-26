@@ -457,6 +457,128 @@ def _rows_after(path: Path) -> "tuple[list[dict], int]":
     return iu.ledger_rows(path)
 
 
+_LEDGERS += ["handoff-bad-ts", "instructions-bad-ts", "append-waits-for-the-lock",
+             "handoff-lone-surrogate"]
+# A valid JSON row whose `ts` no clock can hold: `time.mktime` overflows on year 1 (B1).
+BAD_TS = "0001-01-01T00:00:00"
+
+
+def _views_render(root: Path, key: str) -> dict:
+    """`rmx telemetry --context`, text and JSON, both exit 0; the JSON view `key`."""
+    t = iu.telemetry_context(root, json_format=False)
+    assert t.returncode == 0 and "Traceback" not in t.stderr, (
+        f"B1: the text view died: {t.returncode} {t.stderr[-800:]}")
+    assert [ln for ln in t.stdout.splitlines() if ln.startswith(f"{key}:")], t.stdout[-1500:]
+    j = iu.telemetry_context(root, json_format=True)
+    assert j.returncode == 0, f"B1: the JSON view died: {j.returncode} {j.stderr[-800:]}"
+    view = json.loads(j.stdout).get(key)
+    assert isinstance(view, dict), sorted(json.loads(j.stdout))
+    return view
+
+
+def _planted_bad_ts(which: str, now: int) -> None:
+    """B1 (bsd-i1b2 r1): a planted row whose `ts` cannot be converted, in a ledger with no reap
+    stamp (so the next append reaps): the append, the PreCompact save and the views survive."""
+    if which == "handoff":
+        root, proj = iu.sandbox()
+        hooks = iu.render_hooks(proj)
+        path = iu.handoff_ledger_path(root)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps({"ts": BAD_TS, "event": "pull", "session": "planted01",
+                                    "bytes": 1, "seconds": 1.0}) + "\n", encoding="utf-8")
+        res = iu.fire(root, hooks, "PreCompact", "auto", iu.precompact_env(proj, LS),
+                      **iu.clock_env(now))
+        save = iu.result_of(res, "save-state --precompact")
+        err = save.stderr.decode("utf-8", "replace")
+        assert save.returncode == 0, f"B1: the PreCompact save exits {save.returncode}: {err[-800:]}"
+        assert "authoritative" in save.stdout.decode("utf-8", "replace").lower(), (
+            f"B1: the summary instruction is gone: {save.stdout[:400]!r} {err[-400:]}")
+        rows, _ = iu.ledger_rows(path)
+        assert [r for r in rows if r.get("event") == "precompact" and r.get("session") == LS], (
+            f"B1: the append at now wrote no precompact row: {rows}")
+        assert [r for r in rows if r.get("ts") == BAD_TS], "B1: the planted row was dropped"
+        _views_render(root, "handoff")
+        return
+    fx = _Loads()
+    path = iu.ledger_path(fx.root)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    planted = {k: None for k in iu.LEDGER_KEYS}
+    planted.update(v=1, ts=BAD_TS, session="planted01", event="InstructionsLoaded",
+                   unit="planted-unit", outcome="loaded", bytes=1, type="Project",
+                   cause="session_start")
+    path.write_text(json.dumps(planted) + "\n", encoding="utf-8")
+    env_in = fx.claude_md_env(reason="session_start")
+    res = iu.fire(fx.root, fx.hooks, "InstructionsLoaded", "session_start", env_in,
+                  **iu.clock_env(now))
+    r = iu.result_of(res, iu.LOADED_NEEDLE)
+    err = r.stderr.decode("utf-8", "replace")
+    assert r.returncode == 0 and "Traceback" not in err, (
+        f"B1: `rules loaded` failed on a planted row: {r.returncode} {err[-800:]}")
+    rows, _ = iu.ledger_rows(path)
+    assert [x for x in rows if x.get("session") == LS], f"B1: the append wrote no row: {rows}"
+    assert [x for x in rows if x.get("ts") == BAD_TS], "B1: the planted row was dropped"
+    view = _views_render(fx.root, "instructions")
+    assert {u.get("unit") for u in view.get("units") or []} >= {"planted-unit"}, view
+
+
+def _append_waits_for_the_lock() -> None:
+    """G2 (bsd-i1b2 r1, mutant B `1dbb7899`: the flock removed, survived). The test holds
+    `LOCK_EX` on the ledger's lock file (`jsonl_ledger.lock_path`, a real lock). A generated
+    `rmx rules loaded` is started; once `lsof` shows it holding the lock file open, it must
+    not write while the lock is held (checked for a test-sized 2 s). Released, the row lands."""
+    import fcntl
+    import subprocess
+    from refmatrix import jsonl_ledger
+    fx = _Loads()
+    path = iu.ledger_path(fx.root)
+    lp = jsonl_ledger.lock_path(path)
+    lp.parent.mkdir(parents=True, exist_ok=True)
+    fd = os.open(lp, os.O_WRONLY | os.O_CREAT, 0o644)
+    fcntl.flock(fd, fcntl.LOCK_EX)
+    cmd = iu.the_command(fx.hooks, "InstructionsLoaded", iu.LOADED_NEEDLE)
+    p = subprocess.Popen(["/bin/bash", "-c", cmd], stdin=subprocess.PIPE,
+                         stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                         env=h.rmx_env(fx.root), cwd=str(fx.proj))
+    try:
+        p.stdin.write(json.dumps(fx.claude_md_env(reason="session_start")).encode())
+        p.stdin.close()
+
+        def opened_by_child() -> bool:
+            q = subprocess.run(["/usr/sbin/lsof", "-t", "--", str(lp)], capture_output=True,
+                               text=True, timeout=30)
+            return any(x.strip() and int(x) != os.getpid() for x in q.stdout.split())
+
+        deadline = time.monotonic() + 90
+        reached = False
+        while time.monotonic() < deadline:
+            if p.poll() is not None or iu.ledger_rows(path)[0]:
+                break
+            if opened_by_child():
+                reached = True
+                break
+            time.sleep(0.05)
+        settle = time.monotonic() + 2.0
+        while reached and time.monotonic() < settle:
+            if p.poll() is not None or iu.ledger_rows(path)[0]:
+                break
+            time.sleep(0.05)
+        rows, _ = iu.ledger_rows(path)
+        assert not rows and p.poll() is None, (
+            f"G2: the append did not wait for the held ledger lock (reached={reached}, "
+            f"exit={p.poll()}, rows={rows})")
+        assert reached, "G2: the append never opened the ledger's lock file"
+    finally:
+        os.close(fd)                                   # releases the flock
+    try:
+        out, err = p.communicate(timeout=60)
+    finally:
+        if p.poll() is None:
+            p.kill()
+    assert p.returncode == 0, (p.returncode, err.decode()[-800:])
+    rows, _ = iu.ledger_rows(path)
+    assert len(rows) == 1 and rows[0]["session"] == LS, rows
+
+
 @pytest.mark.parametrize("ledger", _LEDGERS)
 def test_ledgers_share_one_helper(ledger):
     """AC-6 (D6, D7). One helper appends, reaps and counts for both ledgers. A row is written
@@ -468,8 +590,34 @@ def test_ledgers_share_one_helper(ledger):
     append (a row that crosses the 90 days an hour after a reap is kept until the append a
     day later). `tests/test_compaction_handoff.py` passing unchanged is the rest of AC-6.
     HEAD: an append that is not a handoff write reaps nothing (handoff); no `InstructionsLoaded`
-    entry is generated (instructions)."""
+    entry is generated (instructions).
+
+    The fold of bsd-i1b2 r1 (`workflow/bullshit/2026-11-26-0507-i1b2-r1-c3df67a2.md`):
+    `[handoff]` also asserts G3's `reap` row. `*-bad-ts` (B1): a valid JSON row whose `ts`
+    cannot be turned into a time (`0001-01-01T00:00:00`, `mktime` overflows) is planted in a
+    ledger with no reap stamp; an append at now still writes its row and keeps the planted one,
+    the generated PreCompact save still exits 0 and prints its summary instruction (handoff),
+    `rmx rules loaded` exits 0 (instructions), and `rmx telemetry --context` renders, text and
+    JSON. `append-waits-for-the-lock` (G2): while the test holds `LOCK_EX` on the ledger's lock
+    file, a generated `rmx rules loaded` that has opened it writes nothing; released, its row
+    lands. `handoff-lone-surrogate` (S1): a handoff row holding a lone surrogate is written (as
+    on master, `ensure_ascii`) and does not raise. c3df67a2: B1 and S1 fail; G2 and G3 pass
+    there and kill mutants B and C."""
     now = int(time.time())
+    if ledger.endswith("-bad-ts"):
+        return _planted_bad_ts(ledger.split("-")[0], now)
+    if ledger == "append-waits-for-the-lock":
+        return _append_waits_for_the_lock()
+    if ledger == "handoff-lone-surrogate":
+        root, _proj = iu.sandbox()
+        from refmatrix import handoff
+        odd = "/x/caf\udc80.txt"
+        ok = handoff._record_event(root, {"event": "pull", "session": "s1lone01", "path": odd,
+                                          "bytes": 1, "seconds": 0.5})
+        assert ok is True, "S1: the row was not written"
+        rows, bad = iu.ledger_rows(iu.handoff_ledger_path(root))
+        assert bad == 0 and [r for r in rows if r.get("path") == odd], (bad, rows)
+        return
     if ledger == "handoff":
         root, proj = iu.sandbox()
         hooks = iu.render_hooks(proj)
@@ -484,6 +632,11 @@ def test_ledgers_share_one_helper(ledger):
             f.write("{\n")
         iu.fire(root, hooks, "PreCompact", "auto", env_in, **iu.clock_env(now))
         keep, view_key = 7 * iu.DAY, "handoff"
+        # bsd-i1b2 r1 G3 (mutant C `ebc55f40`: the append-reap's `reap` row dropped, survived):
+        # rows an append-reap dropped are recorded as ONE `reap` row, as `reap_handoffs` does.
+        reaps = [r for r in _rows_after(path)[0]
+                 if r.get("event") == "reap" and int(r.get("rows") or 0) >= 1]
+        assert len(reaps) == 1, f"G3: want one `reap` row (rows >= 1) after the append-reap: {reaps}"
     else:
         fx = _Loads()
         root, path = fx.root, iu.ledger_path(fx.root)
@@ -569,7 +722,38 @@ def test_loaded_failures(case):
     assert iu.file_state(glob_ledger) == glob_before, "AC-7: a row went to the global store"
 
 
-@pytest.mark.parametrize("fmt", ["text", "json"])
+def _unreadable_import_is_noted() -> None:
+    """M2 (bsd-i1b2 r1): `instructions.known_files` skipped a CLAUDE.md `@import` it could not
+    read with an uncounted `continue`. The project's CLAUDE.md imports `docs/extra.md`, a real
+    file made unreadable (0000); after a CLAUDE.md load the JSON view's `instructions.notes`
+    has a note naming it, and the text view prints it. c3df67a2: no note."""
+    fx = _Loads()
+    extra = fx.proj / "docs" / "extra.md"
+    extra.parent.mkdir(parents=True, exist_ok=True)
+    extra.write_text("# Extra {#root}\n\n@docs/deeper.md\n", encoding="utf-8")
+    fx.claude_md.write_text(CLAUDE_MD_TEXT + "\n@docs/extra.md\n", encoding="utf-8")
+    fx.fire(fx.claude_md_env(reason="session_start"))
+    os.chmod(extra, 0)
+    try:
+        try:
+            extra.read_text()
+        except OSError:
+            pass
+        else:
+            raise AssertionError(f"{extra} is still readable after chmod 0 (running as root?)")
+        j = iu.telemetry_context(fx.root, json_format=True)
+        t = iu.telemetry_context(fx.root, json_format=False)
+    finally:
+        os.chmod(extra, 0o644)
+    assert j.returncode == 0 and t.returncode == 0, (j.stderr[-600:], t.stderr[-600:])
+    notes = json.loads(j.stdout)["instructions"].get("notes") or []
+    assert [n for n in notes if "extra.md" in n], (
+        f"M2: an unreadable imported file is skipped uncounted; notes={notes}")
+    assert [ln for ln in t.stdout.splitlines() if "note" in ln and "extra.md" in ln], (
+        t.stdout[-1500:])
+
+
+@pytest.mark.parametrize("fmt", ["text", "json", "unreadable-import"])
 def test_instructions_view(fmt):
     """AC-8 (D9). After AC-5's two loads, `rmx telemetry --context` shows, per unit and agent
     type, the count by outcome, the bytes and the last use, and the unreadable lines. JSON
@@ -578,7 +762,10 @@ def test_instructions_view(fmt):
     `instructions.unreadable_lines`; the `CLAUDE.md` hash is shown by name (`name` holds
     `CLAUDE.md`). Text: one line per entry carrying the name, the outcome, the bytes and the
     last use (to the minute); the subagent's line carries its agent type.
-    HEAD: no `InstructionsLoaded` entry is generated, so nothing is recorded."""
+    HEAD: no `InstructionsLoaded` entry is generated, so nothing is recorded.
+    `unreadable-import`: bsd-i1b2 r1 M2 (`_unreadable_import_is_noted`)."""
+    if fmt == "unreadable-import":
+        return _unreadable_import_is_noted()
     fx = _Loads()
     fx.fire(fx.rule_env())
     fx.fire(fx.claude_md_env(**iu.SUBAGENT))
