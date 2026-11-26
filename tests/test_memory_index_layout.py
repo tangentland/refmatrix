@@ -1355,3 +1355,36 @@ def test_r3_one_parser_parse_index_hooks_is_the_projection_of_the_records(memdir
     assert records[long_rel][0] == _cut_line(f"- [Long]({long_rel})", LONG_HOOK).split(
         " — ", 1)[1]
     assert set(records) - {"impressions/"} == set(lines) - {"impressions/"}, sorted(records)
+
+
+# ---- the impression class lines in an organised dir (M9 R3, L266) -------------------------
+
+from tests.test_memory_index import (  # noqa: E402
+    MAP_LINK, ROWS, class_fixture, write_class_map)
+
+
+def test_class_lines_rewrite_in_an_organised_dir_with_no_refusal_or_dead_hook(memdir):
+    """AC-6's content guard counts what the class lines NAME (the map and the impressions
+    their lessons resolve to); the lines are no hook source, so the id-keyed sidecar never
+    keeps them as dead hooks; a link's `#slug` never makes its file read as gone."""
+    class_fixture(memdir)
+    write_class_map(memdir)
+    organise(memdir)
+    said = io.StringIO()
+    assert mi.write(memdir, out=said) > 0, said.getvalue()
+    first = (memdir / "MEMORY.md").read_text(encoding="utf-8")
+    assert len([ln for ln in first.splitlines() if MAP_LINK in ln]) == 3, first
+    rels = {e.rel for e in mi.collect(memdir)}
+    # feedback_a + the map + my_fix_needs_measuring, ledger_2026_11_09, guard_cannot_fire
+    assert mi._named_count(first.splitlines(), rels) == 5
+    # Re-write: 4 entry-shaped lines before; counting the class lines as naming nothing
+    # would keep 1 of 4 and refuse.
+    assert mi.write(memdir, out=said) > 0, said.getvalue()
+    assert (memdir / "MEMORY.md").read_text(encoding="utf-8") == first
+    assert not [k for k in sidecar(memdir) if "#" in k or "ch-bsd" in k], sidecar(memdir)
+    # A renamed class slug drops a `#sa-6` link; its file is still there.
+    write_class_map(memdir, [dict(r, **{"class": "SA-6b"}) if r["class"] == "SA-6" else r
+                             for r in ROWS])
+    assert mi.write(memdir, out=said) > 0, said.getvalue()
+    assert "whose file is gone" not in said.getvalue(), said.getvalue()
+    assert "untouched" not in said.getvalue(), said.getvalue()
