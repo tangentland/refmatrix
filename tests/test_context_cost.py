@@ -511,6 +511,19 @@ def _views_render(root: Path, key: str) -> dict:
     return view
 
 
+def _stamped_without_reap_error(path: Path, now: int, stderr: str) -> None:
+    """B1 (lead, fold of bsd-i1b2 r1, green's mutant B1ab): the append that reaped over the
+    planted row wrote the reap stamp at `now` (so the next append does not reap again) and its
+    command said no reap error. An append that swallows a reap error writes its row but never
+    the stamp, so every later append re-reaps and prints the error."""
+    from refmatrix import jsonl_ledger
+    sp = jsonl_ledger.stamp_path(path)
+    assert sp.is_file() and float(sp.read_text().strip()) == float(now), (
+        f"B1: the reap over the planted row left no stamp at {now}: "
+        f"{sp.read_text().strip() if sp.is_file() else 'absent'}")
+    assert "reap" not in stderr.lower(), f"B1: the append said a reap error: {stderr[-600:]}"
+
+
 def _planted_bad_ts(which: str, now: int) -> None:
     """B1 (bsd-i1b2 r1): a planted row whose `ts` cannot be converted, in a ledger with no reap
     stamp (so the next append reaps): the append, the PreCompact save and the views survive."""
@@ -532,6 +545,7 @@ def _planted_bad_ts(which: str, now: int) -> None:
         assert [r for r in rows if r.get("event") == "precompact" and r.get("session") == LS], (
             f"B1: the append at now wrote no precompact row: {rows}")
         assert [r for r in rows if r.get("ts") == BAD_TS], "B1: the planted row was dropped"
+        _stamped_without_reap_error(path, now, err)
         _views_render(root, "handoff")
         return
     fx = _Loads()
@@ -547,7 +561,9 @@ def _planted_bad_ts(which: str, now: int) -> None:
                   **iu.clock_env(now))
     r = iu.result_of(res, iu.LOADED_NEEDLE)
     err = r.stderr.decode("utf-8", "replace")
-    assert r.returncode == 0 and "Traceback" not in err, (
+    assert "Traceback" not in err, f"B1: `rules loaded` crashed on a planted row: {err[-800:]}"
+    _stamped_without_reap_error(path, now, err)
+    assert r.returncode == 0, (
         f"B1: `rules loaded` failed on a planted row: {r.returncode} {err[-800:]}")
     rows, _ = iu.ledger_rows(path)
     assert [x for x in rows if x.get("session") == LS], f"B1: the append wrote no row: {rows}"
