@@ -1,14 +1,14 @@
 ---
 gmd: "0.1"
 id: agent-brief-align-premod-specs
-title: "Alignment brief: are the approved specs for POP rows 4 and 5 still true of master?"
+title: "Alignment brief: are the approved specs for POP rows 4-16 still true of master?"
 tags: [agent-brief, ch-alignment, spec-freshness, plan-29, plan-31, t0]
 metadata:
   node_type: brief
   created: 2026-11-26
 ---
 
-# Alignment check: the specs behind POP rows 4 and 5 {#root}
+# Alignment check: the specs behind POP rows 4-16 {#root}
 
 rel: depends-on -> [[plan-of-plans#queue]]
 
@@ -35,7 +35,29 @@ This is a read-only check. Change nothing and commit nothing, and return the rep
   `workflow/plans/plan-31-pre-mod-loose-ends-tasks/`: task-31.3 (next), task-31.4, task-31.1 and
   task-31.6. Read 31.5's merged state (step 0) only for what they depend on.
 
-{#scope-body}
+The user's follow-up, the same day ("follow that up with 6-16"), adds four more scopes:
+- **align-r6-8:** rows 6-8 (29.1 registry triage; 29.5 split giant modules, with ADR 0006;
+  29.3 converge shapes; 29.2 mypy gate). The specs are in
+  `workflow/plans/plan-29-code-quality-tasks/`, and `plan-29-code-quality.md` holds D1-D23.
+  29.5 runs exclusive. Say what plan-32's merges since approval (`instructions.py`,
+  `shell_calls.py`, `cli.py` registrations) change in its module split.
+- **align-r9-10:** row 9 (`task-31.2-learned-evidence-agreement.md`) and row 10 (plan-30
+  30.0-30.6 with G22 and G30: `workflow/plans/plan-30-*` and its tasks dir).
+- **align-r11-13:** rows 11-13:
+  - row 11, T2 memory organisation (26.5 with bug-208, 213 and 220; 26.7; the 26.6 R3 residual;
+    26.8);
+  - row 12, the hook-side items (25.3's STM half, 25.2, and the rest the row names);
+  - row 13, T4 bounded writes (bug-185 → 23.2 → 23.1b → 23.1a → 23.1c, and 23.5 with R9).
+
+  Their specs are under `workflow/plans/plan-26-*`, `plan-25-*` and `plan-23-*`, plus the
+  bug-185 task spec. Check against the I1.b2/b3 hook changes and U1's capture changes.
+- **align-r14-16:** row 14 (31.5 steps 1-3 and 21.4 R4, now in I1.h), row 15 (21.5 phase M, the
+  R12 re-measure) and row 16 (the plan-24 freshness revision). Row 16 is a revision still to be
+  written, so check its inputs: what in plan-24 (`workflow/plans/plan-24-*`) the changes since
+  2026-11-10 have made stale. That covers the hooks plan-32 now generates, the dispatcher, the
+  instruction units and U1's observations. List what the revision must cover.
+
+Each of the six agents reports only on its own rows. {#scope-body}
 
 ## Check, for each requirement and AC {#check}
 
