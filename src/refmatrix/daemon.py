@@ -6682,6 +6682,11 @@ def _op_graph_recall(d: Daemon, args: dict) -> dict:
         private=True, missing="raise")
 
 
+# Task U1 L280 (2): the longest the recall op waits for its cue lookup after the embedding; past
+# it the reply carries `cue_error` and the caller counts it (the recall itself is unaffected).
+CUE_LOOKUP_TIMEOUT_S = 5.0
+
+
 def _op_memory_recall(d: Daemon, args: dict) -> dict:
     """Hybrid memory recall: dense ANN ⊕ symbolic content_rank, RRF-fused —
     the lexical side the pure-dense `ann_search` op lacks. `fuse=False` falls
@@ -6725,17 +6730,18 @@ def _op_memory_recall(d: Daemon, args: dict) -> dict:
     # terms (`cue_terms`), resolved on the read store this op already reads, outside the lock;
     # they ride back in the reply for the caller's recall events only. A failure is returned,
     # not raised: the recall itself is unaffected, and the caller counts it.
-    cue_reply: dict = {}
+    # It runs on its own thread WHILE the query is embedded (`CueLookup`), so it adds about
+    # nothing to the op's latency (AC-13).
+    cue_job = None
     if args.get("cue_terms"):
-        from refmatrix.use_observations import cue_ids
-        try:
-            cue_reply["cue_ids"] = _read_with_fallback(
-                d, partition, lambda rs: cue_ids(rs, list(args["cue_terms"])))
-        except Exception as exc:  # noqa: BLE001 -- returned and counted by the caller
-            cue_reply["cue_error"] = f"{type(exc).__name__}: {exc}"
+        from refmatrix.use_observations import CueLookup, cue_ids
+        terms = list(args["cue_terms"])
+        cue_job = CueLookup(lambda: _read_with_fallback(d, partition,
+                                                        lambda rs: cue_ids(rs, terms)))
 
     # The model call happens HERE, outside the lock (ch-bsd r9 #s-1).
     q_emb = _PrecomputedQuery(emb, query, emb.embed_texts([query]))
+    cue_reply: dict = cue_job.reply(timeout=CUE_LOOKUP_TIMEOUT_S) if cue_job else {}
     # bug-300 R3 (2026-11-23): a fused recall whose symbolic leg returned
     # nothing says so on BOTH returns below; the verb, CLI and MCP pass
     # `warnings` through.

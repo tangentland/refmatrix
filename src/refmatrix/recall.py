@@ -1066,8 +1066,21 @@ def replica_memory_recall(root, *, partition: str, query: str, k: int,
         want_rerank = _reranker.rerank_enabled() if rerank is None else bool(rerank)
         retrieve_k = (min(max(k, k * _reranker.DEFAULT_POOL_MULT), _reranker.MAX_POOL)
                       if want_rerank else k)
+        # Task U1 L280 (2): the prompt's concept ids, on the replica this leg holds, looked up
+        # WHILE the query is embedded (the lookup takes the replica lock; the model call needs
+        # none), so they add about nothing to the leg's latency.
+        cue_job = None
+        if cue_terms:
+            from refmatrix.use_observations import CueLookup, cue_ids
+            _terms = list(cue_terms)
+
+            def _cue_lookup():
+                with lock:
+                    return cue_ids(s, _terms)
+            cue_job = CueLookup(_cue_lookup)
         # The query vector BEFORE the replica lock (the model call never runs under a lock).
         qvec_emb = PrecomputedQuery(emb, query, emb.embed_texts([query])) if query else emb
+        cue_reply: dict = cue_job.reply() if cue_job else {}
         out_hits: "list[dict] | None" = None
         with lock, s.with_partition(partition):
             # bug-300 R3: the empty-symbolic-leg warning joins `ws` only when this leg
@@ -1119,14 +1132,6 @@ def replica_memory_recall(root, *, partition: str, query: str, k: int,
             ids = [int(h["id"]) for h in out_hits]
             if ids:
                 apply_item_meta(out_hits, s.item_meta(ids))
-            # Task U1 L280 (2): the prompt's concept ids, on the replica this leg holds.
-            cue_reply: dict = {}
-            if cue_terms:
-                from refmatrix.use_observations import cue_ids
-                try:
-                    cue_reply["cue_ids"] = cue_ids(s, list(cue_terms))
-                except Exception as e:  # noqa: BLE001 -- returned and counted by the caller
-                    cue_reply["cue_error"] = f"{type(e).__name__}: {e}"
 
         def fetch(eid: int) -> "dict | None":
             with lock, s.with_partition(partition):

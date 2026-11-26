@@ -387,6 +387,32 @@ def cue_ids(store, terms: "list[str]") -> "list[int]":
     return out
 
 
+class CueLookup:
+    """`cue_ids` started on its own thread so it runs WHILE the recall embeds the query (the
+    model call needs no store): L280 (2)'s ids then add about nothing to the recall's latency
+    (AC-13 band; a warm canonical lookup measured 14 ms p50 / 20 ms p95 on the live copy under
+    load, 2026-11-26). `reply()` waits for it and returns `{"cue_ids": [...]}` or
+    `{"cue_error": "..."}`; a failure never reaches the recall."""
+
+    def __init__(self, fn):
+        import threading
+        self._out: dict = {}
+        self._t = threading.Thread(target=self._run, args=(fn,), name="u1-cue", daemon=True)
+        self._t.start()
+
+    def _run(self, fn) -> None:
+        try:
+            self._out["cue_ids"] = fn()
+        except Exception as e:  # noqa: BLE001 -- returned to the caller, which counts it
+            self._out["cue_error"] = f"{type(e).__name__}: {e}"
+
+    def reply(self, timeout: "float | None" = None) -> dict:
+        self._t.join(timeout)
+        if self._t.is_alive():
+            return {"cue_error": f"the cue lookup did not finish within {timeout:g}s"}
+        return dict(self._out)
+
+
 def cue_from_resolved(terms: "list[str]", resolved: "dict[str, tuple[int, str]]"
                       ) -> "tuple[list[int], dict[str, int]]":
     """The scan's own resolution (`scan.match_concepts(resolved=...)`: concept name ->
