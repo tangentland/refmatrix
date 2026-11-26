@@ -1,0 +1,412 @@
+---
+gmd: "0.1"
+id: impl-task-H1.c1-composition
+title: "H1.c1: composition. The recorded roster, stack detection, packs by selection, the composed agent, the overlay as a skill, the preload budget, one engine for rmx init and install-hooks"
+tags: [implementation-summary, plan-32, h1, composition, stack-detection, packs, install-hooks, templates]
+metadata:
+  node_type: implementation-summary
+  status: green-pending-i1c
+  created: 2026-11-26
+  author: green-h1c1 (ch-implementer)
+---
+
+# H1.c1: composition {#root}
+
+rel: implements -> [[task-H1.c-composition-and-detection#c1]]
+rel: implements -> [[task-H1.c-composition-and-detection#ac-c1]]
+rel: depends-on -> [[agent-brief-green-h1c1]]
+rel: depends-on -> [[task-H1.c1-red-notes]]
+rel: depends-on -> [[self-audit]]
+
+GREEN for AC-1 to AC-10 of [[task-H1.c-composition-and-detection]], in the littlebig clone
+`refmatrix-green-h1c1`, branch `task-H1.c1-composition`. RED `9250a5c2` (notes `68a0f16c`).
+The base merge of dev `master` `cc694542` (H1.b merged at `de9a610a`) is `c7cf3e7c`. GREEN
+commits: `4d171f72` (the change), `abf8f28e` (an unreadable overlay is refused by name),
+`5ef85937` (`render_artifacts` composes; the D1 deferral row). This agent wrote no test and
+edited none of RED's. {#lead}
+
+**Not yet mergeable, for two reasons outside `src/`:**
+
+1. **I1.c's `tdd` pack (L281 T1).** A composed project defaults to `practices: ["tdd"]`. A
+   practice is known only while `templates/practices/<name>/` exists, so until I1.c merges every
+   `--roster all` and `rmx init` case is refused with `` `practices` names unknown practice(s)
+   tdd ``. On the branch head that is 38 failures, every one on that line (see [[#lanes]]). Two of
+   them are existing tests that run `rmx init`: `test_check_classes[init-then-check]` and
+   `test_rmx_init_installs_the_pair_at_user_level`. To prove the rest, a scratch branch adds an
+   empty `templates/practices/tdd/__init__.py` (`scratch-h1c1-tdd` `6b9f7c05`,
+   `scratch-h1c1-tdd-2` `b09f7de0`). That branch is never merged. The branch rebases onto I1.c's
+   merge before ch-bsd.
+2. **A RED test breaks a repo guard.** `test_wallclock_census` rejects
+   `test_composition.py:471` (`took < 8`, an unlisted wall-clock bound, 29.4 #r3-rule). It fails
+   the same way at RED's sha (`h1c1-red-wallclock-9250a5c2.log`). The lead has it. O9's kill
+   currently rests on that line ([[#mutations]]).
+
+{#blockers}
+
+## What changed {#changed}
+
+- **`src/refmatrix/stacks.py` (new, D2).** `packs() -> dict[str, Pack]` reads each packaged
+  `rules/stack-<x>.md` frontmatter (`detect:` keys checked; a bad map raises).
+  `tracked_files(root) -> list[str]` is ONE `git -C root ls-files -z`, bounded by
+  `LS_FILES_TIMEOUT_S = 10` (knob `RMX_LS_FILES_TIMEOUT_S`, T2). A non-zero exit, a timeout or a
+  missing git raises `DetectionError` naming `git ls-files`.
+  `detect(root, *, include=(), exclude=(), pack_map=None) -> Detection` works as follows:
+  - It drops vendored segments (`vendor`, `_vendor`, `node_modules`, `third_party`,
+    `third-party`), counting and printing them.
+  - A base stack is detected by a manifest basename glob, or else by `MIN_FILES = 5` files of
+    its extension.
+  - A framework is detected only from the dependency lists of `package.json`, `pyproject.toml`
+    and `requirements*.txt`, and only while its `requires` base is selected (L281 T11). When it
+    is not, the line says "not selected … requires".
+  - Selected = detected + `include` − `exclude`. Extension groups of 5+ files that no pack
+    claims are recorded as `unmatched`. "No tracked file" and "no .git" (root manifests only)
+    are each said.
+  - `Detection.signature()` is `{stack: by}`, which is what `--check` compares: never counts.
+- **`src/refmatrix/compose.py` (new, D1, D3-D6).**
+  - `load(root, roster_arg=None) -> Composition | None` returns None when no roster is recorded
+    or given: the project is not composed. It refuses an unknown roster name, stack pin or
+    practice, and a flags file that is not a JSON object. `parse_roster_arg` takes
+    `all|none|a,b`; a name that is both an agent and a command selects both (T3).
+    `init_roster(root, *, agents)` gives `all`/`none` in a project with no flags file, and None
+    otherwise.
+  - `render(root, comp, *, strict=True) -> Render` produces every file of the composed project:
+    - each rostered agent = its core plus ONE `skills: [..]` line before the frontmatter closes,
+      in D3's order: active practice skills bound by SubagentStart, template skills bound to
+      the role, cells of selected stacks by stack name (T10), local skills bound to it, then
+      `<role>-local`;
+    - rostered project commands;
+    - packaged non-pack rules/skills, the active practices' files, selected rule halves and
+      rostered roles' cells;
+    - `<role>-local` overlay skills (D4: generated frontmatter with a ≤120-char description
+      that says "edit the overlay, not this file", a `generated-from:` key, and the overlay's
+      body);
+    - the compiled file.
+
+    It also lists the orphans (installed copies of unselected or unrostered pack files,
+    inactive practice files, generated overlay skills whose overlay is gone). It refuses a
+    preload list over `PRELOAD_BUDGET_BYTES = 50,000` (knob `RMX_PRELOAD_BUDGET_BYTES`), naming
+    each skill and its bytes; a cell over `CELL_MAX_BYTES = 6,000`; a local
+    `.claude/rules/stack-*.md` or `<role>-<x>` skill the render did not write (D6, "add the
+    stack to the template"); a hand-written `<role>-local`; and an unreadable overlay. It notes
+    a preloaded body over 10,000 B ("may not survive compaction").
+  - `write_files(root, files, kinds, *, apply, force, orphans=None) -> list[str]` is the ONE
+    writer. It:
+    - rewrites an agent whose core is current but whose generated list differs (its own `id:`
+      kept);
+    - rewrites a generated overlay skill;
+    - replaces anything else that differs only under `--force`;
+    - removes stale orphans, and edited ones only under `--force`.
+  - `check(root, comp) -> (ok, lines)` is the composed `--check`.
+  - `install_cores(root, kind, *, force)` backs the thin callers (T13).
+- **`src/refmatrix/hooks.py`.**
+  - `install(..., roster=None)` loads and renders before any write. A composed project goes
+    through `_install_composed` (the summary line, every detection line, `write_files`, the
+    rostered user-level commands). One without a roster gets I1.b1's path plus one roster line.
+  - `record_flags(root, flags, composition=None)` keeps the project's own lines and rewrites
+    `detected`/`unmatched`. With no roster it adds no D1 key (T9). `flags=None` keeps the
+    recorded flags.
+  - New `install_composition(root, *, roster, apply=True, force=False)` (`rmx init --no-hooks`).
+  - `render_artifacts` returns `compose.render(...).files` when composed.
+  - `check_artifacts` dispatches: composed → `compose.check` plus the git-hook leg; uncomposed →
+    I1.b1's legs plus the ONE line `roster    none recorded in .claude/rmx-hooks.json: …`.
+- **`src/refmatrix/instructions.py`.** `load_layers(root, *, keep=None, skip_local=frozenset())`.
+  With `keep` (composed), packaged files are split by the selection. A local file at ANY
+  packaged installed path is not read as a local unit (it is an orphan, not the project's own
+  unit), and neither is a generated or D6-refused file. Without `keep`, H1.b's split stands
+  (G2, T8).
+- **`src/refmatrix/init_agents.py`.** The copy loop `_install_pkg_md` and `_iter_template_names`
+  are gone. `install_agents` and `install_commands` call `compose.install_cores` (T13). The
+  user-level helper is unchanged.
+- **`src/refmatrix/cli.py`.**
+  - `install-hooks --roster all|none|NAMES` (refused with `--check`). `ComposeRefused` and
+    `DetectionError` are exit 1, with stderr naming each cause. Plan lines print with
+    `soft_wrap=True`, so a stack and its cause stay on one line in a captured log.
+  - `rmx init` goes through `install(..., roster=init_roster(...))`, or through
+    `install_composition` under `--no-hooks`. `--no-hooks --no-agents` composes nothing and
+    writes nothing, as before.
+- **Templates (D4).** The overlay sentence leaves all 13 cores: "guidance for this role arrives
+  as the `<role>-local` skill, preloaded from the project's overlay when it has one". This
+  checkout's 13 `.claude/agents/<role>.md` copies get the same edit, with their own `id:` and
+  `skills:` lines kept.
+- **`workflow/deferral_registry.md`.** D1's row for the no-roster rendering, `live-unrouted`,
+  closed when H1.f has composed the last consumer.
+
+{#changed-body}
+
+**T4 (how `all` is recorded):** as the string `"all"`. `rmx init` and `--apply --roster all`
+both write `"roster": "all"` (AC-10), and a packaged agent added in a later release joins every
+`all` project. `none` and `--no-agents` record `{"agents": [], "commands": []}`. Names record
+sorted lists. A hand-edited value is kept byte for byte. {#t4}
+
+**Choices the spec leaves open, for the review lenses:** {#choices}
+
+- A rostered command set that holds `save-state` or `recall-state` (so `all`) installs them at
+  user level, through the existing backed-up helper. In `--check` they are printed and not
+  failed (T14; c2's AC-14).
+- In a composed project an agent or command whose core was edited fails `--check` (#roster
+  amendment). `--apply` skips it unless `--force`, which replaces it without a backup until c2's
+  D8.
+- An agent file the roster no longer names is left in place and listed `unrostered`. It is not
+  removed: removing it without a backup waits for c2.
+- `rmx init` in a project that already has a flags file but no roster stays uncomposed (a
+  consumer is composed in its H1.f window). It therefore no longer copies agents there, and it
+  says so in one line. That is a behaviour change from the copy loop.
+- The overlay skill is LISTED (no hiding key): D4's fallback until risk 1's run shows that a
+  hidden skill still preloads.
+
+{#choices-body}
+
+## Lane runs (lane-local) {#lanes}
+
+| log | sha | files | result |
+|---|---|---|---|
+| `h1c1-green-base-c7cf3e7c` | `c7cf3e7c` base merge | RED's 5 | 56 failed, 140 passed, 1 skipped; failing set identical to RED's, 101 `No such option: --roster` lines (as RED's) |
+| `h1c1-green-4d171f72` | `4d171f72` | RED's 5 | 38 failed, 158 passed, 1 skipped; all 38 on `unknown practice(s) tdd` |
+| `h1c1-green-scratch-6b9f7c05` | `4d171f72` + tdd stand-in | RED's 5 | **196 passed**, 1 skipped |
+| `h1c1-verify-6b9f7c05-1..3` | same | verify set, 165 files | 1013 + 1311 (1 skipped, 1 xpassed) + 1027 passed; 2 failed: bug-297 and the census row |
+| `h1c1-master-gmdlint-cc694542` | master `cc694542` | `test_gmd_lint_requires_version` | 1 failed; its 22 E lines equal the branch's (bug-297, environmental) |
+| `h1c1-red-wallclock-9250a5c2` | RED `9250a5c2` | `test_wallclock_census` | 1 failed, the same `took < 8` row |
+| `h1c1-green-5ef85937` | head `5ef85937` | RED's 5 + census | 39 failed, 198 passed, 1 skipped: 38 tdd + the census row |
+| `h1c1-green-scratch-b09f7de0` | head + tdd stand-in | RED's 5 + census | 236 passed, 1 skipped, 1 failed (the census row) |
+| `h1c1-guards-b09f7de0` | same | the 9 repo guards + `test_search_hooks`, `test_sync_and_extras` | 423 passed, 1 failed (the census row) |
+
+{#lanes-body}
+
+The verify set is RED's 5 files, every test file that imports `hooks`, `init_agents`,
+`instructions` or `cli` (`compose` and `stacks` have no importer but RED's; the `cli` importers
+are 145 files), the nine repo guards and `test_gmd_lint_requires_version`. That makes 165
+files, listed in the lane commands. `./scripts/lint-gmd.sh` (with `RMX_DEV_PYTHON` set to the
+dev venv, as a clone needs; bug-253): 1366 files, **0 errors**, 92 warnings. `gen-cli-tree.py
+--check`: the docs sections match. {#verify-notes}
+
+## Mutations {#mutations}
+
+Each mutant was applied alone, as a commit `mut-h1c1-<id>` on `scratch-h1c1-tdd`, so that a
+mutant cannot be "killed" by the tdd refusal. Each was run on the lane with only its killing
+tests; logs are `h1c1-mut-<id>-<sha>.log`. The working tree was restored by
+`git checkout task-H1.c1-composition` in its own command, then checked (the fix present, no
+mutant), and `__pycache__` was cleared after the batch. **24 of 24 fail for the intended
+reason; none hangs; no survivor.** {#mutations-lead}
+
+| # | mutant (in `src/`) | killing test | E line |
+|---|---|---|---|
+| M1 | no roster rendered as `all` | `test_check_classes[no-roster]` | a project with no roster was recorded as composed |
+| M2 | `include`/`exclude` written `[]` | `test_roster_and_choices[keeps]` | the project's `stacks.include` was not kept |
+| M3 | `MIN_FILES = 4` | `test_detection[four-files]` | 4 files detected a stack |
+| M4 | `ls-files --cached --others` | `test_detection[untracked-ignored]` | untracked or ignored files were counted (`files: 7`) |
+| M5 | `selected` not minus `exclude` | `test_detection[exclude-over-detection]` | a detection overrode the project's exclude |
+| M6 | a failed `git` returns `[]` | `test_detection_failures[index-unreadable]` | --apply went on after detection failed |
+| M6b | a timed-out `git` returns `[]` | `test_detection_failures[git-held]` | --apply went on after detection failed |
+| M7 | the signature and the record compare include `files` | `test_packs_follow_selection[one-more-file]` | --check failed on a changed file count |
+| M8 | unselected pack copies not orphaned | `[manifest-removed]`, `test_detection[exclude-over-detection]` | --apply left the unselected pack installed (2 failed) |
+| M9 | `<role>-local` first | `test_agent_render[each-source]`, `test_overlay_skill[renders-last]` | fixrole's list is ['fixrole-local', …] (2 failed) |
+| M10 | the sum replaced by the largest skill | `test_preload_budget[over-budget]` | a list over the 3076 B budget was accepted |
+| M11 | a `<role>-<x>` skill not refused | `test_check_classes[local-pack-name]` | --apply accepted a local …/ch-test-engineer-x/SKILL.md |
+| O2 | dependencies read from any tracked file | `test_detection[framework-without-dep]` | … `'fixlang-web': {'by': 'dependency fixweb in README.md'` |
+| O3 | `_vendored` always False | `test_detection[vendored]` | vendored files were counted |
+| O4 | `detected` merged with the recorded one | `test_roster_and_choices[keeps]` | `detected` was not rewritten (`bogus-stack` kept) |
+| O5 | a refused load/render writes the flags file | `test_roster_and_choices[unknown-*]`, `test_detection_failures[index-unreadable]` | a refused --apply wrote files: ['~ .claude/rmx-hooks.json'] (4 failed) |
+| O6 | no `.git`: a recursive walk | `test_detection[no-git]` | outside git, a nested manifest or extension files detected a stack |
+| O7 | cell limit `>=` | `test_preload_budget[cell-over-6000]` | a 6,000 B cell exited 1 |
+| O8 | a stale overlay skill not orphaned | `test_overlay_skill[deleted]` | --apply left the overlay skill of a deleted overlay |
+| O9 | the `ls-files` knob not read | `test_detection_failures[git-held]` | --apply took 10.3 s: the knob is not read (**this is the census-rejected line**) |
+| O10 | `--check` renders from the RECORDED detection | `[selected-not-installed]`, `[manifest-removed]` | a detected stack whose pack is not installed passed (2 failed) |
+| O11 | `requires` ignored | `test_detection[framework-without-base]` | a framework was selected without its base stack |
+| G1 | `copy_class`: a list-only difference is `generated` | `test_agent_render[hand-edited-list]` | a hand-edited `skills:` list passed --check |
+| G2 | every `<role>-local` read as generated | `test_check_classes[local-pack-name]` | --apply accepted a local …/ch-test-engineer-local/SKILL.md |
+
+{#mutations-table}
+
+O1 (the preamble guard allowing one `.local.md`) is a mutation of the test's guard, not of
+`src/`. RED ran it at `c3c49e6a`. With this branch's cores the guard passes all 13 roles and the
+six plants (scratch run above). G1 and G2 are GREEN's own additions: two branches no listed
+mutant reached. {#mutations-notes}
+
+**For RED's census fix:** if `took < 8` becomes a class-B check, O9 still needs a killer.
+GREEN's refusal reads ``Error: stack detection: `git ls-files` in <P> did not finish within
+0.5 s (RMX_LS_FILES_TIMEOUT_S); no stack can be detected``. Asserting `0.5 s` in the output
+kills O9: the unread knob makes the message say 10 s, and the test's own 60 s timeout holds
+past the shim's 30 s sleep. {#o9-note}
+
+## The real run {#real-run}
+
+The dev code (a copy of `src/` at `abf8f28e` plus the empty `practices/tdd/` stand-in) ran
+under `.venv-eval`, in a throwaway git project under `/private/tmp/claude-501/rp.*` that
+tracks a `Dockerfile`. HOME was a throwaway, `RMX_HUB_MODELS=0`, and no daemon was involved.
+`RMX_CLAUDE_HOOKS_DIR` pointed at the throwaway home, because bug-008's foreign-tree guard
+refuses the user-level hooks dir from a non-deploy tree (pre-existing, environmental). `<P>` is
+the project and `<H>` the home. {#real-run-lead}
+
+```text
+$ rmx init                                   exit 0
+initialized <P>/.refmatrix (partition=rp.8Qpu)
+write <P>/.git/hooks/post-commit … post-rewrite
+write <P>/.claude/settings.json
+…
+composition: roster all: 13 agent(s), 21 command(s); practices: tdd
+stacks: docker detected (manifest Dockerfile, 0 file(s))
+write <P>/.claude/rmx-instructions.json
+write <P>/.claude/rules/stack-docker.md
+write <P>/.claude/skills/ch-security-auditor-docker/SKILL.md
+write <P>/.claude/skills/ch-test-engineer-docker/SKILL.md
+write <H>/.claude/commands/recall-state.md
+write <H>/.claude/commands/save-state.md
+write <P>/.claude/rmx-hooks.json (flags)
+(13 agents and 19 project commands written)
+
+(an overlay .claude/agents/ch-test-engineer.local.md written)
+$ rmx install-hooks --apply --roster ch-test-engineer,ch-security-auditor   exit 0
+composition: roster names: 2 agent(s), 0 command(s); practices: tdd
+stacks: docker detected (manifest Dockerfile, 0 file(s))
+write <P>/.claude/agents/ch-test-engineer.md (out of sync: generated `skills:` line rewritten)
+write <P>/.claude/skills/ch-test-engineer-local/SKILL.md
+write <P>/.claude/rmx-hooks.json (flags)
+
+$ rmx install-hooks --check                  exit 0
+hooks in sync <P>/.claude/settings.json
+instruction artifacts:
+  roster names: 2 agent(s), 0 command(s); practices: tdd
+  stacks: docker detected (manifest Dockerfile, 0 file(s))
+  generated .claude/rmx-instructions.json (3 unit(s))
+  generated .claude/agents/ch-security-auditor.md
+  generated .claude/agents/ch-test-engineer.md
+  generated .claude/rules/stack-docker.md
+  generated .claude/skills/ch-security-auditor-docker/SKILL.md
+  generated .claude/skills/ch-test-engineer-docker/SKILL.md
+  generated .claude/skills/ch-test-engineer-local/SKILL.md
+  not selected 10 pack file(s) of stack(s) node, python: not detected or included
+  unrostered .claude/agents/ch-alignment.md (packaged, not in the roster; not compared)
+  … (the other 10 unrostered agents and 19 commands)
+  overlay   .claude/agents/ch-test-engineer.local.md (preloaded as ch-test-engineer-local)
+  generated .git/hooks/post-checkout … post-rewrite
+
+.claude/rmx-hooks.json (flags elided):
+{"version": "0.86.0", "roster": {"agents": ["ch-security-auditor", "ch-test-engineer"],
+ "commands": []}, "stacks": {"include": [], "exclude": [], "detected": {"docker": {"by":
+ "manifest Dockerfile", "files": 0}}, "unmatched": {}}, "practices": ["tdd"]}
+```
+
+{#real-run-out}
+
+The installed `.claude/agents/ch-test-engineer.md` frontmatter is its core plus one line:
+
+```yaml
+---
+gmd: "0.1"
+id: ch-test-engineer
+title: "ch-test-engineer — Test Engineer"
+tags: [agent, cat-herder]
+metadata:
+  node_type: agent
+  version: 1.0.0
+name: "ch-test-engineer"
+description: "Designs test strategy and coverage across unit, integration, e2e, and contract tiers. Enforces mock governance, the project's test-execution rules, real-auth tests, and contract tests for UI-facing shapes."
+tools: [Read, Write, Edit, Grep, Glob, Bash, Task, mcp__refmatrix__rmx_context, mcp__refmatrix__rmx_query, mcp__refmatrix__rmx_search, mcp__refmatrix__rmx_memory_recall, mcp__refmatrix__rmx_graph, mcp__refmatrix__rmx_locate, mcp__refmatrix__rmx_where]
+model: inherit
+effort: high
+enabled: true
+skills: [ch-test-engineer-docker, ch-test-engineer-local]
+---
+```
+
+The generated overlay skill:
+
+```text
+---
+name: ch-test-engineer-local
+description: "Project overlay for ch-test-engineer, preloaded (generated: edit the overlay, not this file)."
+generated-from: .claude/agents/ch-test-engineer.local.md
+---
+
+# ch-test-engineer overlay
+
+REAL-RUN-OVERLAY: run the verify set on a lane slot.
+```
+
+{#real-run-files}
+
+Forced failures in the same project:
+
+```text
+$ chmod 000 .claude/agents/ch-test-engineer.local.md; rmx install-hooks --apply      exit 1
+Error: rmx install-hooks: refused 1 composition problem(s); nothing was written:
+  .claude/agents/ch-test-engineer.local.md: cannot read the overlay (PermissionError: [Errno 13]
+  Permission denied: '<P>/.claude/agents/ch-test-engineer.local.md'); fix its permissions or encoding
+$ (overlay holds 0xff 0xfe) rmx install-hooks --check                              exit 1
+  refused   .claude/agents/ch-test-engineer.local.md: cannot read the overlay (UnicodeDecodeError: …)
+$ PATH=<shim: ls-files sleeps 30>:$PATH RMX_LS_FILES_TIMEOUT_S=0.5 rmx install-hooks --apply
+Error: stack detection: `git ls-files` in <P> did not finish within 0.5 s (RMX_LS_FILES_TIMEOUT_S); no stack can be detected
+exit=1     real 0m0.821s
+```
+
+{#real-run-loud}
+
+The two non-UTF-8 and unreadable cases first raised a traceback from `compose.render`. That was
+fixed in `abf8f28e` and re-run above. Not run here: risk 1's P11 spawn probe (whether a spawned
+agent sees the overlay and a cell in its context). That is the lead's, with the dev tree's own
+`--apply --roster all`. {#real-run-notes}
+
+## Handoffs {#handoff}
+
+- **I1.c's `tdd` pack** → [[task-I1.c-first-denies]]. The 38 cases go green when it merges;
+  this branch rebases onto I1.c's merge before ch-bsd ([[agent-brief-green-h1c1#where]]).
+- **The census row in `test_composition.py:471`** → RED, via the lead (reported 2026-11-26),
+  with the O9 note above.
+- **AC-6's last clause** (I1.d's `test_preload_lists_match_skill_binds`) → I1.d has not merged.
+- **D4's hidden-skill question** (risk 1) → the lead's P11 run. Until then the overlay skill is
+  listed.
+- **The no-roster rendering** → the deferral row added on this branch (H1.f closes it).
+- **A local edit of an agent, command or orphan pack replaced under `--force` without a backup**
+  → c2's D8 ([[task-H1.c-composition-and-detection#d8]]).
+- **D2's "another manifest is not read for dependencies"** is printed when a framework's base
+  is selected but no dependency is found. RED does not test it ([[task-H1.c1-red-notes#untested]]).
+- **This checkout's own composition** (`--apply --roster all` in the dev tree, the generated
+  lists, the seven overlay skills) is the lead's ([[task-H1.c-composition-and-detection#parts-release]]).
+- **Clone housekeeping.** The scratch and mutant branches (`scratch-h1c1-tdd`,
+  `scratch-h1c1-tdd-2`, `mut-h1c1-*`) are in the clone only and are never merged.
+
+{#handoff-body}
+
+## Self-audit {#self-audit}
+
+```text
+1 real:     rmx init; install-hooks --apply --roster ch-test-engineer,ch-security-auditor;
+            --check → exit 0 each, output in #real-run (throwaway project, tdd stand-in).
+2 wiring:   every AC test enters via the dev `rmx` child (install-hooks / init):
+            test_composition.py (33), test_check_classes[no-roster|local-pack-name],
+            test_init_and_install_hooks_render_the_same, the AC-8 clone test; none patches src/.
+3 census:   callers of render_artifacts / check_artifacts / check_all / record_flags /
+            hooks.install: cli init + install-hooks, ui/server.py onboarding (rmx init, then
+            install-hooks --apply: a new project is now composed `all`), test_search_hooks,
+            test_sync_and_extras, test_repo_hooks_in_sync (check_artifacts on this uncomposed
+            tree, green); writers of .claude/rmx-hooks.json: record_flags only (install,
+            install_composition); init_agents.install_agents/install_commands: tests only, now
+            thin callers; both --check outputs: settings leg unchanged, artifacts leg
+            dispatched; consumers (no roster): the uncomposed path + one line (AC-1).
+            Left: none; install-hooks and init have no verb or MCP tool (verbs.py
+            LEGACY_UNPAIRED `operator` rows: CLI-only).
+4 bound:    one `git ls-files -z` (10 s, RMX_LS_FILES_TIMEOUT_S); the compile's fixture git
+            calls (2 s each, existing); local file reads; no daemon call, no retry. Worst case
+            10 s + the existing fixture runs. Held git at 0.5 s: 0.82 s wall (#real-run-loud).
+5 busy:     no daemon on the path. Down: every composition test runs with no daemon.
+            Busy: test_packs_follow_selection[one-more-file] runs --check beside a held writer
+            (green on b09f7de0).
+6 guard:    each refusal and class is reached with real files and real git through the CLI:
+            unknown name/pin/practice/not-json (test_roster_and_choices), git failing/held
+            (test_detection_failures, a PATH shim registered by RED), over-budget/cell/body
+            (test_preload_budget), D6 (local-pack-name); each pinned by a mutant in #mutations.
+7 loud:     forced: unreadable overlay → exit 1 with "refused 1 composition problem(s) …
+            PermissionError"; non-UTF-8 overlay → --check exit 1 "UnicodeDecodeError"; held
+            git → exit 1 "did not finish within 0.5 s". The first two were tracebacks before
+            abf8f28e (outside the class the code named). No except-pass; a dependency file that
+            cannot be read or parsed raises DetectionError.
+8 handoff:  #handoff; the deferral row is on this branch (workflow/deferral_registry.md).
+9 measure:  N/A: no number is claimed beyond the lane counts. The AC-8 budget is measured by
+            RED's clone test at the real default (green on b09f7de0); the largest overlay here
+            is ch-bsd.local.md at 7,673 B (wc -c).
+10 power:   at the base merge c7cf3e7c the same 56 failed (101 `No such option: --roster`);
+            no-roster's E line was "--check does not say, in one line, that no roster is
+            recorded"; every mutant in #mutations fails its test; G1/G2 add two.
+```
+
+{#self-audit-body}
