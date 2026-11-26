@@ -126,3 +126,13 @@ transcript (17 MB) the reader takes ~0.3 s and the section is ~2.6 KB with 12 li
   from.
 - A teammate's state is its last event only; a teammate that sent its final report and went idle
   is listed as idle with that message's time and summary, by design (see [[#in-flight]]).
+
+## Lead fold: unparsable lines counted {#fold}
+
+The lead asked, before merge, that agent-marker lines that are not JSON be counted rather than
+skipped silently (CLAUDE.md `#no-silent-failures`). Fold RED at `9954c903` (tests only) failed
+2 cases, both with `AssertionError: save-state: the skipped transcript lines are not counted`.
+The fix at `0ae6ddfa` makes the section's `source:` line end with `(N unparsable line(s) skipped)`
+when N > 0. The verify run at `0ae6ddfa` (test file + 9 guards) passed 429. Mutant d at
+`c66f002e` (count dropped) failed 2 tests with the same E line. Logs, kept in the clone:
+`fix-bug318p3-{fold-red,fold-verify,mut-d}.log`. Merged `7514ba6d`. {#fold-body}
