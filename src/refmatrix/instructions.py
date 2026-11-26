@@ -216,6 +216,8 @@ class Layers:
     units: "list[Unit]" = field(default_factory=list)
     local: "list[LocalFile]" = field(default_factory=list)
     errors: "list[UnitError]" = field(default_factory=list)
+    # pack files of stacks the project did not select: not rendered, compiled or demanded
+    unselected: "list[PackagedFile]" = field(default_factory=list)
 
 
 def _split_frontmatter(text: str, where: str) -> "tuple[str | None, str]":
@@ -531,6 +533,42 @@ def packaged_files() -> "list[PackagedFile]":
     return out
 
 
+AGENTS_PKG = "refmatrix.templates.agents"
+
+
+def _packaged_roles() -> "list[str]":
+    """The packaged agent names (`ch-bsd`, `ch-test-engineer`, ...), longest first."""
+    pkg = resources.files(AGENTS_PKG)
+    names = [p.name[:-3] for p in pkg.iterdir() if p.is_file() and p.name.endswith(".md")]
+    return sorted(names, key=lambda n: (-len(n), n))
+
+
+def pack_stack(rel: str) -> "str | None":
+    """The stack a packaged file belongs to, or None when it is not a pack file. `rel` is its
+    path under `templates/`. A pack file is a stack pack's rule half, `rules/stack-<x>.md`, or
+    one of its role cells, `skills/<role>-<x>/…`, where `<role>` is the LONGEST packaged agent
+    name the directory starts with (so `ch-security-auditor-docker` is the auditor's cell).
+    Any other skill, hyphenated or not, is not a pack file.
+
+    task-H1.b D6 (L271; ADR-0007 #composition-rules, #amend-9): as built in I1.b1 every packaged
+    rule and skill was installed into, and demanded of, every project. H1.b adds the first pack
+    files (the `docker` pack), so they are told apart here and gated by `load_layers`."""
+    parts = rel.split("/")
+    if len(parts) == 2 and parts[0] == "rules":
+        m = re.fullmatch(r"stack-([A-Za-z0-9][A-Za-z0-9_.-]*)\.md", parts[1])
+        return m.group(1) if m else None
+    if len(parts) >= 3 and parts[0] == "skills":
+        for role in _packaged_roles():
+            if parts[1].startswith(role + "-") and len(parts[1]) > len(role) + 1:
+                return parts[1][len(role) + 1:]
+    return None
+
+
+def is_pack_file(rel: str) -> bool:
+    """Is the packaged file at `templates/<rel>` part of a stack pack (`pack_stack`)?"""
+    return pack_stack(rel) is not None
+
+
 def _local_candidates(project_root: Path) -> "list[tuple[str, str, Path]]":
     """(dir, path under `.claude/<dir>/`, file) of every local unit candidate, sorted."""
     out = []
@@ -554,9 +592,16 @@ def load_layers(project_root: "Path | str") -> Layers:
     installed packaged file's `.claude/` path (a rule or a skill) is that file's copy, compared
     by `--check`. A local file at a packaged trigger's or check's path is refused: those are
     never installed, so it can only be a local unit the loader would otherwise drop
-    (bsd-i1b1 r1 #s-3)."""
+    (bsd-i1b1 r1 #s-3).
+
+    A pack file (`is_pack_file`) reaches a project only for a stack it selected, and no project
+    selects one before H1.c records the selection (task-H1.b D6, L271; ADR-0007 #amend-9). So
+    every pack file is left out of the project's render, compile and `--check`, and is listed
+    in `.unselected`. The package's own fixture run reads the template files directly."""
     project_root = Path(project_root)
-    layers = Layers(packaged=packaged_files())
+    packaged = packaged_files()
+    layers = Layers(packaged=[pf for pf in packaged if not is_pack_file(pf.rel)],
+                    unselected=[pf for pf in packaged if is_pack_file(pf.rel)])
     for pf in layers.packaged:
         d = pf.installed.split("/")[1]
         inner = pf.installed.split("/", 2)[2]

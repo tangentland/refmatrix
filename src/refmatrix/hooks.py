@@ -978,7 +978,7 @@ def _check_git_hooks(project_root: Path) -> "tuple[bool, list[str]]":
 def _check_agents_and_commands(project_root: Path) -> list[str]:
     """Agents, project commands and the two user-level commands, classed and printed. Never a
     failure before H1.c (task-I1.b1 #agents-leg). A copy that differs from its template only by
-    its frontmatter `id:` is generated (task-H1.a AC-2)."""
+    its frontmatter `id:` or `skills:` is generated (task-H1.a AC-2, task-H1.b D7)."""
     from refmatrix import init_agents
     lines: list[str] = []
     for kind in ("agents", "commands"):
@@ -1095,6 +1095,11 @@ def check_artifacts(project_root: Path) -> "tuple[bool, str]":
                          "(`rmx install-hooks --apply --force`; a project's own change goes "
                          "in a unit of its own):")
             lines += _diff_lines(pf.installed, want, text)
+    # pack files of an unselected stack: neither rendered nor demanded (task-H1.b D6, L271)
+    if layers.unselected:
+        stacks = sorted({instructions.pack_stack(pf.rel) for pf in layers.unselected})
+        lines.append(f"  not selected {len(layers.unselected)} pack file(s) of stack(s) "
+                     f"{', '.join(stacks)}: no stack is selected before H1.c records one")
     # the local layer: listed; each unit's fixtures run
     for lf in sorted(layers.local, key=lambda f: f.where):
         if lf.error is not None:

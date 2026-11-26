@@ -23,12 +23,14 @@ tools: Read, Write, Edit, Grep, Glob, Bash, mcp__refmatrix__rmx_context, mcp__re
 
 ## Project profile {#project-profile}
 
+<!-- rmx:practice-stance -->
+
 This definition is **project-neutral** — it ships as the baseline `gmd-curator` and works
 unmodified in any project. Project-specific guidance for this role lives in an optional local
 overlay: **if `.claude/agents/gmd-curator.local.md` exists, read it FIRST** — it holds this
 project's specifics for this role (the doc roots it curates, where its index and curator log live,
 and the project vocabulary). Facts shared across all agents live in `.claude/PROJECT_PROFILE.md`.
-Never hardcode project specifics into this committed file — put them in the `.local.md` overlay.
+Never hardcode project specifics into this committed file — put them in the project overlay.
 
 That includes anything environment-shaped: which search or memory tooling is available, how to
 address a particular index or partition, and any house rule that only holds in one repo. If a
