@@ -190,7 +190,7 @@ def num(bid: str) -> int:
 def main():
     pop = list(csv.DictReader(open(HERE / "population.tsv"), delimiter="\t"))
     order = sorted((r["id"] for r in pop), key=sha)
-    pilot, overlap = order[:15], order[15:35]
+    pilot, overlap, overlap2 = order[:15], order[15:35], order[35:55]
     pa, pb = load("labels-pilot-a.jsonl"), load("labels-pilot-b.jsonl")
     fa, fb = load("labels-full-a.jsonl"), load("labels-full-b.jsonl")
     print(f"population {len(pop)}; pilot {len(pilot)}; overlap {len(overlap)}; "
@@ -203,7 +203,9 @@ def main():
     print("population rows missing their owner's label:", missing or "none", "\n")
 
     report_agreement("PILOT (carried over)", pa, pb, pilot)
-    report_agreement("OVERLAP (drift check)", fa, fb, overlap)
+    report_agreement("OVERLAP 1 (re-scored under R7-R11)", fa, fb, overlap)
+    report_agreement("OVERLAP 2 (rows 36-55 in sha256 order; the result, L-brief #rubric-added-2)",
+                     fa, fb, overlap2)
 
     # One label per row: the owner's label (A even digit, B odd), pilot and overlap included.
     final = {}
@@ -227,8 +229,9 @@ def main():
         sub = [r for r in final.values() if r.get("author", "?").split(":")[0] == who]
         print(f"  class | author={who} (n={len(sub)}):", dict(Counter(r["class"] for r in sub)))
     # Sensitivity: agreed rows only on the 35 double-labelled rows.
-    both = pilot + overlap
-    agreed = [i for i in both if (pa if i in pilot else fa)[i]["class"] == (pb if i in pilot else fb)[i]["class"]]
+    both = pilot + overlap + overlap2
+    agreed = [i for i in both if i in (pa if i in pilot else fa) and i in (pb if i in pilot else fb)
+              and (pa if i in pilot else fa)[i]["class"] == (pb if i in pilot else fb)[i]["class"]]
     print(f"  double-labelled rows agreeing on class: {len(agreed)}/{len(both)}")
     # Not-novel share with interval: what could have been known at all.
     nn = n - cc["novel"]
