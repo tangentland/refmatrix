@@ -1339,8 +1339,9 @@ class Stm:
         """Replace the sidecar by temp + rename (a per-process temp). RAISES OSError when it
         cannot be written: until task-I1.b3 (C13, lead ruling on RED's trap 17, 2026-11-26)
         an `except OSError: pass` here made a `tool-pre` capture into an unwritable `stm/`
-        exit 0 with nothing parked and nothing said. The capture command now says it in one line and exits 1; with
-        the `instructions` option on, its generated entry counts it (`hooks._counted`)."""
+        exit 0 with nothing parked and nothing said. The capture command now says it in one
+        line and exits 1; with the `instructions` option on, its generated entry counts it
+        (`hooks._counted`)."""
         import sys
         self._dir.mkdir(parents=True, exist_ok=True)
         # A per-process temp name (bsd-i1b3 r1 S2): with one fixed `.json.tmp`, 12 parallel
