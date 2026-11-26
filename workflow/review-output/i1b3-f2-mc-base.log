@@ -1,0 +1,263 @@
+# local-lane slot=rmxtest2 sha=5977c27e93c2f56d42a7d42a8a7f9a1ba22cb2f8 start=2026-11-26 14:46:11 load={ 8.38 8.39 11.07 }
+pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest2/lane/runs.noindex/i1b3-f2-mc-base.nn5w/src/refmatrix as checked-hash (bug-037)
+FF                                                                       [100%]
+=================================== FAILURES ===================================
+_________________ test_gate_once[unreadable-marker-is-counted] _________________
+
+case = 'unreadable-marker-is-counted'
+
+    @pytest.mark.parametrize("case", _AC3)
+    def test_gate_once(case):
+        """AC-3 (D5, ADR-0007 #once). Key: (session, agent id or `main`, unit id, unit sha).
+        `repeat`: the first call is denied with the checklist and writes `gated`; the same call
+        again -> nothing and `suppressed_once`. `after-marker`: once entries written at T-100 (the
+        dispatcher's clock is `RMX_INSTRUCTIONS_NOW`), the generated PreCompact marker entry fired
+        at the wall clock, then the call at T+100 -> gated again (the entry is older than the
+        marker), and once more -> suppressed. `subagent-own`: after the main session's gate, a
+        subagent's and a teammate's first call in the same session -> each gated (a subagent never
+        inherits the lead's entries). `subagent-marker`: the subagent's own PreCompact (with its
+        `agent_id`) resets ITS entry, not the main session's. `changed-sha`: the skill's checklist
+        edited and re-applied -> a new sha -> gated again, with the new text. `unreadable-marker`:
+        the session's marker holds `{` -> gated again, and the retry after it passes (it resets as
+        of the marker file's mtime; bsd-i1b3 r1 B1). `corrupt-entry`: the once entry holds `{`
+        -> gated again (bsd-i1b3 r1 G6).
+        HEAD: no dispatcher command is generated."""
+        root, proj, hooks = _setup()
+        t = time.time()
+        before = len(_ledger(root))
+    
+        r = _gate_call(root, proj, hooks, at=t - 100)
+        iu.assert_denied(r, *_GATE)
+        assert _new_outcomes(root, before) == ["gated"], _ledger(root)[before:]
+    
+        if case == "repeat":
+            iu.assert_nothing(_gate_call(root, proj, hooks, at=t - 99), "repeat")
+            assert _new_outcomes(root, before) == ["gated", "suppressed_once"], _ledger(root)[before:]
+            return
+    
+        if case == "after-marker":
+            iu.assert_nothing(_gate_call(root, proj, hooks, at=t - 99), "before the marker")
+            mcmd = iu.the_command(hooks, "PreCompact", iu.MARKER_NEEDLE)
+            m = iu.run_entry(mcmd, root, iu.precompact_env(proj, S))
+            assert m.returncode == 0, m.stderr.decode()[-600:]
+            iu.assert_denied(_gate_call(root, proj, hooks, at=t + 100), *_GATE)
+            iu.assert_nothing(_gate_call(root, proj, hooks, at=t + 101), "after the re-delivery")
+            assert _new_outcomes(root, before) == ["gated", "suppressed_once", "gated",
+                                                   "suppressed_once"], _ledger(root)[before:]
+            return
+    
+        if case == "subagent-own":
+            iu.assert_denied(_gate_call(root, proj, hooks, at=t - 90, **iu.SUBAGENT), *_GATE)
+            iu.assert_denied(_gate_call(root, proj, hooks, at=t - 80, **iu.TEAMMATE), *_GATE)
+            iu.assert_nothing(_gate_call(root, proj, hooks, at=t - 70, **iu.SUBAGENT), "subagent")
+            iu.assert_nothing(_gate_call(root, proj, hooks, at=t - 60), "main")
+            rows = [x for x in _ledger(root)[before:] if x.get("unit") == "sample-gate"]
+            assert [(x["outcome"], x["agent_id"]) for x in rows] == [
+                ("gated", None), ("gated", "a999"), ("gated", "a123"),
+                ("suppressed_once", "a999"), ("suppressed_once", None)], rows
+            return
+    
+        if case == "subagent-marker":
+            iu.assert_denied(_gate_call(root, proj, hooks, at=t - 90, **iu.SUBAGENT), *_GATE)
+            mcmd = iu.the_command(hooks, "PreCompact", iu.MARKER_NEEDLE)
+            m = iu.run_entry(mcmd, root, iu.precompact_env(proj, S, **iu.SUBAGENT))
+            assert m.returncode == 0, m.stderr.decode()[-600:]
+            iu.assert_denied(_gate_call(root, proj, hooks, at=t + 100, **iu.SUBAGENT), *_GATE)
+            iu.assert_nothing(_gate_call(root, proj, hooks, at=t + 101), "main after a sub marker")
+            return
+    
+        if case == "changed-sha":
+            old = iu.compiled_units(proj)["sample-gate"]["sha"]
+            skill = proj / ".claude" / "skills" / "sample-skill" / "SKILL.md"
+            text = skill.read_text()
+            assert "2. Tag the release commit." in text, "fixture: sample-skill changed shape"
+            skill.write_text(text.replace("2. Tag the release commit.",
+                                          "2. Tag the release commit.\n"
+                                          "3. CHANGED-CHECKLIST-SENTINEL: announce it."))
+            r = iu.apply(root)
+            assert r.returncode == 0, iu.out_of(r)[-1500:]
+            new = iu.compiled_units(proj)["sample-gate"]["sha"]
+            assert new != old, "fixture: the edit did not change the unit's sha"
+            hooks = iu.dispatch_hooks(proj)
+            iu.assert_denied(_gate_call(root, proj, hooks, at=t - 50),
+                             "CHANGED-CHECKLIST-SENTINEL")
+            rows = [x for x in _ledger(root)[before:] if x.get("unit") == "sample-gate"]
+            assert [(x["outcome"], x["unit_sha"]) for x in rows] == [("gated", old),
+                                                                     ("gated", new)], rows
+            return
+    
+        if case == "subagent-unreadable-marker":
+            # bsd-i1b3 c1 G2 (mutant Y15): B1's mtime reset on the SUBAGENT's own marker. The
+            # subagent's `marker.<agent_id>.json` holds `{`; the main session has no marker at all,
+            # so a reset dated by the main session's marker path finds nothing and keeps
+            # suppressing: the subagent's gate would never be re-delivered after its compaction.
+            iu.assert_denied(_gate_call(root, proj, hooks, at=t - 90, **iu.SUBAGENT), *_GATE)
+            assert not iu.marker_file(root, S).exists(), "fixture: the main session has a marker"
+            sub_marker = iu.marker_file(root, S, iu.SUBAGENT["agent_id"])
+            sub_marker.parent.mkdir(parents=True, exist_ok=True)
+            sub_marker.write_text("{")
+            iu.assert_denied(_gate_call(root, proj, hooks, at=t + 100, **iu.SUBAGENT), *_GATE)
+            iu.assert_nothing(_gate_call(root, proj, hooks, at=t + 101, **iu.SUBAGENT),
+                              "the subagent's retry after its unreadable marker")
+            return
+    
+        if case in ("unreadable-marker-is-counted", "unreadable-marker-deny-still-denies"):
+            # bsd-i1b3 c1 M-c: an unreadable marker is a failure the dispatcher counts (ONE row in
+            # hook_failures.jsonl per call, its cause naming the marker ONCE: the lead, 2026-11-26,
+            # after 7291cfe6 read the marker twice per call), the call says it in one stderr line,
+            # and nothing says "read as a compaction now": the dispatcher resets on the file's
+            # mtime, so that message is false (CLAUDE.md #no-silent-failures: a stderr line at exit
+            # 0 is unsaid). `...-deny-still-denies` (the lead): the marker problem never drops the
+            # decision (fail-open): sample-deny's fire envelope is still denied, counted once.
+            marker = iu.marker_file(root, S)
+            marker.parent.mkdir(parents=True, exist_ok=True)
+            marker.write_text("{")
+            before_f = len(iu.failure_rows(root))
+            if case == "unreadable-marker-deny-still-denies":
+                r = iu.fire_dispatch(root, hooks, iu.bash_env(proj, S, "rmfoo --all build/"),
+                                     timeout=60, **iu.clock_env(t + 100))
+                iu.assert_denied(r, "SAMPLE-DENY-TEXT", "Instead:")
+            else:
+                r = _gate_call(root, proj, hooks, at=t + 100)
+                iu.assert_denied(r, *_GATE)
+            rows = iu.failure_rows(root)[before_f:]
+>           assert len(rows) == 1, (
+                f"M-c: an unreadable compaction marker wrote {len(rows)} counted failure rows, want "
+                f"1: {rows}; stderr {r.stderr.decode()[-400:]!r}")
+E           AssertionError: M-c: an unreadable compaction marker wrote 0 counted failure rows, want 1: []; stderr 'rmx: compaction marker /private/tmp/rmx-446scwch/r/1/.refmatrix/stm/i1b3sess01.emitted/marker.json unreadable (JSONDecodeError: Expecting property name enclosed in double quotes: line 1 column 2 (char 1)); read as a compaction now\n'
+E           assert 0 == 1
+E            +  where 0 = len([])
+
+tests/test_instruction_dispatch.py:401: AssertionError
+_____________ test_gate_once[unreadable-marker-deny-still-denies] ______________
+
+case = 'unreadable-marker-deny-still-denies'
+
+    @pytest.mark.parametrize("case", _AC3)
+    def test_gate_once(case):
+        """AC-3 (D5, ADR-0007 #once). Key: (session, agent id or `main`, unit id, unit sha).
+        `repeat`: the first call is denied with the checklist and writes `gated`; the same call
+        again -> nothing and `suppressed_once`. `after-marker`: once entries written at T-100 (the
+        dispatcher's clock is `RMX_INSTRUCTIONS_NOW`), the generated PreCompact marker entry fired
+        at the wall clock, then the call at T+100 -> gated again (the entry is older than the
+        marker), and once more -> suppressed. `subagent-own`: after the main session's gate, a
+        subagent's and a teammate's first call in the same session -> each gated (a subagent never
+        inherits the lead's entries). `subagent-marker`: the subagent's own PreCompact (with its
+        `agent_id`) resets ITS entry, not the main session's. `changed-sha`: the skill's checklist
+        edited and re-applied -> a new sha -> gated again, with the new text. `unreadable-marker`:
+        the session's marker holds `{` -> gated again, and the retry after it passes (it resets as
+        of the marker file's mtime; bsd-i1b3 r1 B1). `corrupt-entry`: the once entry holds `{`
+        -> gated again (bsd-i1b3 r1 G6).
+        HEAD: no dispatcher command is generated."""
+        root, proj, hooks = _setup()
+        t = time.time()
+        before = len(_ledger(root))
+    
+        r = _gate_call(root, proj, hooks, at=t - 100)
+        iu.assert_denied(r, *_GATE)
+        assert _new_outcomes(root, before) == ["gated"], _ledger(root)[before:]
+    
+        if case == "repeat":
+            iu.assert_nothing(_gate_call(root, proj, hooks, at=t - 99), "repeat")
+            assert _new_outcomes(root, before) == ["gated", "suppressed_once"], _ledger(root)[before:]
+            return
+    
+        if case == "after-marker":
+            iu.assert_nothing(_gate_call(root, proj, hooks, at=t - 99), "before the marker")
+            mcmd = iu.the_command(hooks, "PreCompact", iu.MARKER_NEEDLE)
+            m = iu.run_entry(mcmd, root, iu.precompact_env(proj, S))
+            assert m.returncode == 0, m.stderr.decode()[-600:]
+            iu.assert_denied(_gate_call(root, proj, hooks, at=t + 100), *_GATE)
+            iu.assert_nothing(_gate_call(root, proj, hooks, at=t + 101), "after the re-delivery")
+            assert _new_outcomes(root, before) == ["gated", "suppressed_once", "gated",
+                                                   "suppressed_once"], _ledger(root)[before:]
+            return
+    
+        if case == "subagent-own":
+            iu.assert_denied(_gate_call(root, proj, hooks, at=t - 90, **iu.SUBAGENT), *_GATE)
+            iu.assert_denied(_gate_call(root, proj, hooks, at=t - 80, **iu.TEAMMATE), *_GATE)
+            iu.assert_nothing(_gate_call(root, proj, hooks, at=t - 70, **iu.SUBAGENT), "subagent")
+            iu.assert_nothing(_gate_call(root, proj, hooks, at=t - 60), "main")
+            rows = [x for x in _ledger(root)[before:] if x.get("unit") == "sample-gate"]
+            assert [(x["outcome"], x["agent_id"]) for x in rows] == [
+                ("gated", None), ("gated", "a999"), ("gated", "a123"),
+                ("suppressed_once", "a999"), ("suppressed_once", None)], rows
+            return
+    
+        if case == "subagent-marker":
+            iu.assert_denied(_gate_call(root, proj, hooks, at=t - 90, **iu.SUBAGENT), *_GATE)
+            mcmd = iu.the_command(hooks, "PreCompact", iu.MARKER_NEEDLE)
+            m = iu.run_entry(mcmd, root, iu.precompact_env(proj, S, **iu.SUBAGENT))
+            assert m.returncode == 0, m.stderr.decode()[-600:]
+            iu.assert_denied(_gate_call(root, proj, hooks, at=t + 100, **iu.SUBAGENT), *_GATE)
+            iu.assert_nothing(_gate_call(root, proj, hooks, at=t + 101), "main after a sub marker")
+            return
+    
+        if case == "changed-sha":
+            old = iu.compiled_units(proj)["sample-gate"]["sha"]
+            skill = proj / ".claude" / "skills" / "sample-skill" / "SKILL.md"
+            text = skill.read_text()
+            assert "2. Tag the release commit." in text, "fixture: sample-skill changed shape"
+            skill.write_text(text.replace("2. Tag the release commit.",
+                                          "2. Tag the release commit.\n"
+                                          "3. CHANGED-CHECKLIST-SENTINEL: announce it."))
+            r = iu.apply(root)
+            assert r.returncode == 0, iu.out_of(r)[-1500:]
+            new = iu.compiled_units(proj)["sample-gate"]["sha"]
+            assert new != old, "fixture: the edit did not change the unit's sha"
+            hooks = iu.dispatch_hooks(proj)
+            iu.assert_denied(_gate_call(root, proj, hooks, at=t - 50),
+                             "CHANGED-CHECKLIST-SENTINEL")
+            rows = [x for x in _ledger(root)[before:] if x.get("unit") == "sample-gate"]
+            assert [(x["outcome"], x["unit_sha"]) for x in rows] == [("gated", old),
+                                                                     ("gated", new)], rows
+            return
+    
+        if case == "subagent-unreadable-marker":
+            # bsd-i1b3 c1 G2 (mutant Y15): B1's mtime reset on the SUBAGENT's own marker. The
+            # subagent's `marker.<agent_id>.json` holds `{`; the main session has no marker at all,
+            # so a reset dated by the main session's marker path finds nothing and keeps
+            # suppressing: the subagent's gate would never be re-delivered after its compaction.
+            iu.assert_denied(_gate_call(root, proj, hooks, at=t - 90, **iu.SUBAGENT), *_GATE)
+            assert not iu.marker_file(root, S).exists(), "fixture: the main session has a marker"
+            sub_marker = iu.marker_file(root, S, iu.SUBAGENT["agent_id"])
+            sub_marker.parent.mkdir(parents=True, exist_ok=True)
+            sub_marker.write_text("{")
+            iu.assert_denied(_gate_call(root, proj, hooks, at=t + 100, **iu.SUBAGENT), *_GATE)
+            iu.assert_nothing(_gate_call(root, proj, hooks, at=t + 101, **iu.SUBAGENT),
+                              "the subagent's retry after its unreadable marker")
+            return
+    
+        if case in ("unreadable-marker-is-counted", "unreadable-marker-deny-still-denies"):
+            # bsd-i1b3 c1 M-c: an unreadable marker is a failure the dispatcher counts (ONE row in
+            # hook_failures.jsonl per call, its cause naming the marker ONCE: the lead, 2026-11-26,
+            # after 7291cfe6 read the marker twice per call), the call says it in one stderr line,
+            # and nothing says "read as a compaction now": the dispatcher resets on the file's
+            # mtime, so that message is false (CLAUDE.md #no-silent-failures: a stderr line at exit
+            # 0 is unsaid). `...-deny-still-denies` (the lead): the marker problem never drops the
+            # decision (fail-open): sample-deny's fire envelope is still denied, counted once.
+            marker = iu.marker_file(root, S)
+            marker.parent.mkdir(parents=True, exist_ok=True)
+            marker.write_text("{")
+            before_f = len(iu.failure_rows(root))
+            if case == "unreadable-marker-deny-still-denies":
+                r = iu.fire_dispatch(root, hooks, iu.bash_env(proj, S, "rmfoo --all build/"),
+                                     timeout=60, **iu.clock_env(t + 100))
+                iu.assert_denied(r, "SAMPLE-DENY-TEXT", "Instead:")
+            else:
+                r = _gate_call(root, proj, hooks, at=t + 100)
+                iu.assert_denied(r, *_GATE)
+            rows = iu.failure_rows(root)[before_f:]
+>           assert len(rows) == 1, (
+                f"M-c: an unreadable compaction marker wrote {len(rows)} counted failure rows, want "
+                f"1: {rows}; stderr {r.stderr.decode()[-400:]!r}")
+E           AssertionError: M-c: an unreadable compaction marker wrote 0 counted failure rows, want 1: []; stderr ''
+E           assert 0 == 1
+E            +  where 0 = len([])
+
+tests/test_instruction_dispatch.py:401: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_instruction_dispatch.py::test_gate_once[unreadable-marker-is-counted]
+FAILED tests/test_instruction_dispatch.py::test_gate_once[unreadable-marker-deny-still-denies]
+2 failed in 1.67s
+exit 1
