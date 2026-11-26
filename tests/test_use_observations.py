@@ -821,6 +821,12 @@ def _session_corpus(proj: Path) -> Path:
 
 ALPHA = "feedback_alpha_rule"
 ALPHA_PROMPT = "apply the alpha rule"
+# L280 (1): no session prompt may share a word with a doc it is not about (the corpus docs all
+# say "how the …"), or the grep floor delivers that doc early and its later delivery is, by D8,
+# already held.
+T2_PROMPT = "wombatize steps"
+T5_PROMPT = "wombatize steps again"
+T6_PROMPT = "ospreyize steps"
 
 
 def _input(root: Path, session: str, prompt: str) -> None:
@@ -863,9 +869,11 @@ def sess():
                 break
             assert time.monotonic() < deadline, f"setup: recall never delivered {ALPHA}"
             time.sleep(1.0)
-        # t2: scan delivers D1 (wombat_guide.md).
-        _input(root, S, "how does wombatize work")
-        info["d1_first"] = Call(root, "scan_prompt", "how does wombatize work", S)
+        # t2: scan delivers D1 (wombat_guide.md). L280 (1): the prompt names no word the other
+        # two docs share: "how" reached kestrel_notes.md and osprey_notes.md through the `how`
+        # concept's grep floor, so D2 and D3 were (correctly) already held at t3 and t6.
+        _input(root, S, T2_PROMPT)
+        info["d1_first"] = Call(root, "scan_prompt", T2_PROMPT, S)
         assert _doc_rows(info["d1_first"], "wombat_guide.md", "delivered"), "setup: no D1"
         # t3: scan delivers D2 (kestrel_notes.md), never touched afterwards.
         _input(root, S, "what about kestrelize")
@@ -882,13 +890,13 @@ def sess():
         info["used"] = used[0]
         tool_call(root, S, "Read", {"file_path": str(proj / "corpus" / "wombat_guide.md")}, 1)
         # t5: D1 again, in the same context: the second delivery is already held.
-        _input(root, S, "how does wombatize work again")
-        info["d1_second"] = Call(root, "scan_prompt", "how does wombatize work again", S)
+        _input(root, S, T5_PROMPT)
+        info["d1_second"] = Call(root, "scan_prompt", T5_PROMPT, S)
         assert _doc_rows(info["d1_second"], "wombat_guide.md", "delivered"), "setup: no D1 again"
         # t6: rate 1: D3 (osprey_notes.md) is withheld.
-        _input(root, S, "how does ospreyize work")
+        _input(root, S, T6_PROMPT)
         with rate(root, "1"):
-            info["d3"] = Call(root, "scan_prompt", "how does ospreyize work", S)
+            info["d3"] = Call(root, "scan_prompt", T6_PROMPT, S)
         # t7: the agent Reads D3's file anyway.
         _input(root, S, "next step")
         tool_call(root, S, "Read", {"file_path": str(proj / "corpus" / "osprey_notes.md")}, 2)
@@ -903,6 +911,21 @@ def sess():
         _input(root, S, "what about kestrelize after compaction")
         info["d2_after"] = Call(root, "scan_prompt", "what about kestrelize", S)
         assert _doc_rows(info["d2_after"], "kestrel_notes.md", "delivered"), "setup: no D2 again"
+        # L280 (1): each class case's item reaches S first where the case says it does, so its
+        # class is not `already-held` by an earlier delivery the case did not plan.
+        order = ["d1_first", "d2", "d1_second", "d3", "d2_after"]
+        first_seen: dict = {}
+        for k in order:
+            for st in ("delivered", "held_out"):
+                for e in info[k].stage(st):
+                    f = _corpus_file(e["name"]) if e.get("kind") == "doc" else None
+                    if f and f not in first_seen:
+                        first_seen[f] = k
+        assert first_seen.get("wombat_guide.md") == "d1_first", first_seen
+        assert first_seen.get("kestrel_notes.md") == "d2", (
+            f"setup (L280): kestrel_notes.md reached S before t3: {first_seen}")
+        assert first_seen.get("osprey_notes.md") == "d3", (
+            f"setup (L280): osprey_notes.md reached S before t6: {first_seen}")
         # A SessionStart recall: its rows carry `session: null` (lead ruling T14).
         n0 = h.line_count(root / "recall-events.jsonl")
         r = h.run_hook(h.generated_cmd(root, "SessionStart", "memory recall --session-start"),
