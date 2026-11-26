@@ -833,7 +833,9 @@ def _hook_failures_are_counted() -> None:
     """S4 (bsd-i1b3 r1): task-I1.b3 risk 7 names `rmx telemetry --context` as a loud point for
     the dispatcher's failures, so the `instructions` view reports `<store>/hook_failures.jsonl`.
     The file holds three rows in the wrapper's shape (two dispatcher, one capture). JSON:
-    `instructions.hook_failures == 3`. Text: one line naming `hook_failures` with the count.
+    `instructions.hook_failures` is an object (lead ruling on RED's trap (a), 2026-11-26:
+    `{rows, dispatcher, capture, unreadable_lines, last, last_cause}`) with `rows == 3`,
+    `dispatcher == 2`, `capture == 1`. Text: one line naming `hook_failures` with the count.
     `7b6c8bef`: the view does not read the file."""
     root, _proj = iu.sandbox()
     rows = [{"ts": 1764140000, "hook": "rules fire PreToolUse", "kind": "dispatcher", "exit": 1,
@@ -848,8 +850,11 @@ def _hook_failures_are_counted() -> None:
     t = iu.telemetry_context(root, json_format=False)
     assert j.returncode == 0 and t.returncode == 0, (j.stderr[-600:], t.stderr[-600:])
     view = json.loads(j.stdout).get("instructions") or {}
-    assert view.get("hook_failures") == 3, (
-        f"S4: the instructions view does not report hook_failures' count: {view}")
+    hf = view.get("hook_failures")
+    assert isinstance(hf, dict), (
+        f"S4: the instructions view does not report hook_failures: {view}")
+    assert (hf.get("rows"), hf.get("dispatcher"), hf.get("capture")) == (3, 2, 1), (
+        f"S4: hook_failures' count or its split is wrong: {hf}")
     lines = [ln for ln in t.stdout.splitlines() if "hook_failures" in ln and "3" in ln]
     assert lines, f"S4: no text line names hook_failures with its count:\n{t.stdout[-2000:]}"
 
