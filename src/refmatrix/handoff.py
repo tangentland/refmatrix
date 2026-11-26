@@ -1385,17 +1385,21 @@ def read_agents_in_flight(transcript: "str | Path") -> dict:
     attachment's prompt; a quote inside a tool result is not one). A teammate gets no such
     notification, only messages and idle notices, and nothing tells a final report from a
     partial one, so a teammate stays listed with its last state. Returns `{"state": "read",
-    "agents": [...], "cut", "transcript"}`; an unreadable file raises (the caller says it)."""
+    "agents": [...], "cut", "skipped", "transcript"}`; an unreadable file raises (the caller
+    says it). `skipped` counts the lines holding an agent marker that are not JSON: said on the
+    section's `source:` line, never dropped silently (#no-silent-failures, lead fold)."""
     raw = Path(transcript).read_bytes()
     agents: dict = {}
     names: dict = {}
     done: set = set()
+    skipped = 0
     for line in raw.decode("utf-8", "replace").splitlines():
         if not any(m in line for m in _AGENT_MARKS):
             continue
         try:
             rec = json.loads(line)
         except ValueError:
+            skipped += 1
             continue
         if not isinstance(rec, dict) or rec.get("isSidechain"):
             continue
@@ -1448,7 +1452,7 @@ def read_agents_in_flight(transcript: "str | Path") -> dict:
     live = [a for tu, a in agents.items()
             if a["kind"] in ("async_launched", "teammate_spawned") and tu not in done]
     return {"state": "read", "transcript": str(transcript), "agents": live[-AGENTS_MAX:],
-            "cut": max(0, len(live) - AGENTS_MAX)}
+            "cut": max(0, len(live) - AGENTS_MAX), "skipped": skipped}
 
 
 def _agents_block_lines(r: dict) -> "list[str]":
@@ -1472,7 +1476,9 @@ def _agents_block_lines(r: dict) -> "list[str]":
     if r["cut"]:
         L.append(f"- +{r['cut']} older in-flight agent(s) not listed (the newest {AGENTS_MAX} "
                  f"are); all are in the transcript")
-    return L + [f"- source: `{r.get('transcript')}`"]
+    n = r.get("skipped") or 0
+    return L + [f"- source: `{r.get('transcript')}`"
+                + (f" ({n} unparsable line{'s' if n != 1 else ''} skipped)" if n else "")]
 
 
 # ---- R3: the per-session handoff file and its pointer ---------------------------------------
