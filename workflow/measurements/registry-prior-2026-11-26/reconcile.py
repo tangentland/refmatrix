@@ -242,7 +242,10 @@ def main():
     print("  author:", dict(au))
     for who in ("lead", "subagent"):
         sub = [r for r in final.values() if r.get("author", "?").split(":")[0] == who]
-        print(f"  class | author={who} (n={len(sub)}):", dict(Counter(r["class"] for r in sub)))
+        cs = Counter(r["class"] for r in sub)
+        print(f"  class | author={who} (n={len(sub)}):", "  ".join(
+            f"{c}={cs[c]} {cs[c]/len(sub):.3f} [{wilson(cs[c], len(sub))[0]:.3f}, "
+            f"{wilson(cs[c], len(sub))[1]:.3f}]" for c in CLASSES))
     # Sensitivity: agreed rows only on the 35 double-labelled rows.
     both = pilot + overlap + overlap2
     agreed = [i for i in both if i in (pa if i in pilot else fa) and i in (pb if i in pilot else fb)
