@@ -185,31 +185,20 @@ def test_repo_instruction_artifacts_match_their_render():
 # that installed them, so each `.claude/` file with a packaged name equals what the installer
 # writes, byte for byte. At 8c4c9eb3 the template's gmd-curator.md lacked the GMD frontmatter,
 # the MCP tools, the overlay and the raw-`git` sections this repo's copy had, and cat-herder
-# shipped a third, pre-task-3.7 copy (bug-319, task-H1.a AC-2). The ONE allowed difference is the
-# frontmatter `id:` line: an installed GMD doc carries its project's id (`refmatrix/gmd-curator`).
+# shipped a third, pre-task-3.7 copy (bug-319, task-H1.a AC-2). The allowed differences are the
+# frontmatter `id:` line (an installed GMD doc carries its project's id, `refmatrix/gmd-curator`)
+# and, since task-H1.b #d7, the frontmatter `skills:` line (I1.d's hand-written preloads).
 # The comparison needs no hooks and no home, so it runs in any checkout (a clone included).
-
-def _without_frontmatter_id(text: str) -> str:
-    """`text` with the `id:` line of its leading frontmatter block removed (nothing else)."""
-    lines = text.splitlines(keepends=True)
-    if not lines or lines[0].rstrip("\n") != "---":
-        return text
-    for i in range(1, len(lines)):
-        if lines[i].rstrip("\n") == "---":
-            break
-        if lines[i].startswith("id: "):
-            return "".join(lines[:i] + lines[i + 1:])
-    return text
-
 
 def installed_template_drift(checkout: Path,
                              tmp_path: Path) -> "tuple[list[str], list[str]]":
     """(drift, written): one drift line per `<checkout>/.claude/{agents,commands}/<name>` that
-    differs from what `install_agents` + `install_commands` write for <name>, the frontmatter
-    `id:` line excepted.
+    differs from what `install_agents` + `install_commands` write for <name>, as
+    `init_agents.template_copy_class` classes it: the frontmatter `id:` line excepted (H1.a) and,
+    since task-H1.b #d7, the frontmatter `skills:` line (I1.d writes it by hand until H1.c).
     `written` names every file the installer wrote (`agents/x.md`, `commands/y.md`). It writes
     into a fresh tmp project and a tmp user dir; `checkout` is only read."""
-    from refmatrix.init_agents import install_agents, install_commands
+    from refmatrix.init_agents import install_agents, install_commands, template_copy_class
     proj = tmp_path / "fresh"
     user = tmp_path / "user-commands"
     install_agents(proj, force=True)
@@ -222,9 +211,9 @@ def installed_template_drift(checkout: Path,
         mine = checkout / ".claude" / rel
         if not mine.is_file():
             continue
-        want = _without_frontmatter_id(packaged.read_text(encoding="utf-8"))
-        have = _without_frontmatter_id(mine.read_text(encoding="utf-8"))
-        if have != want:
+        want = packaged.read_text(encoding="utf-8")
+        have = mine.read_text(encoding="utf-8")
+        if template_copy_class(have, want) != "generated":
             pairs = zip(have.splitlines() + [None], want.splitlines() + [None])
             first = next((i for i, (a, b) in enumerate(pairs, 1) if a != b),
                          "end (line endings)")
@@ -233,19 +222,42 @@ def installed_template_drift(checkout: Path,
 
 
 def test_installed_agents_and_commands_equal_the_packaged_templates(tmp_path):
+    from tests import instruction_units_support as iu
     drift, written = installed_template_drift(REPO, tmp_path)
-    # the installer really wrote the nine files H1.a reconciles; an empty install passes nothing
-    assert {"agents/gmd-curator.md", "commands/commit-state.md", "commands/save-state.md",
-            "commands/recall-state.md"} <= set(written), written
-    assert (REPO / ".claude" / "agents" / "gmd-curator.md").is_file()
+    # the installer really wrote the files H1.a reconciles and H1.b's twelve cores and thirteen
+    # SDD commands (#d8, #d9); an empty install passes nothing
+    required = ({"agents/gmd-curator.md", "commands/commit-state.md", "commands/save-state.md",
+                 "commands/recall-state.md"}
+                | {f"agents/{r}.md" for r in iu.CORE_ROLES}
+                | {f"commands/{c}.md" for c in iu.SDD_COMMANDS})
+    not_written = sorted(required - set(written))
+    # ... and this checkout holds each of them (the user-level pair lives in ~/.claude)
+    not_here = sorted(r for r in required - {"commands/save-state.md", "commands/recall-state.md"}
+                      if not (REPO / ".claude" / r).is_file())
+    assert not not_written and not not_here, (
+        f"the installer did not write {not_written}; this checkout lacks {not_here}")
     assert not drift, ("installed copies drifted from src/refmatrix/templates/ — edit the "
                        "template, then reinstall it here:\n" + "\n".join(drift))
 
 
-@pytest.mark.parametrize("rel", ["agents/gmd-curator.md", "commands/commit-state.md"])
-def test_installed_template_drift_fails_on_a_planted_one_line_edit(tmp_path, rel):
-    """AC-2's must-fail case: a checkout whose copy equals the package except ONE body line
-    is reported, and an `id:` line that differs is not (the one allowed difference)."""
+# (rel, plant, drift?) H1.a's one-line body edit for an agent and a command; task-H1.b #d7's two
+# inputs (a `skills:` line the template lacks is not drift, a `tools:` line that differs is:
+# mutations M3 and M4) and a `skills:` line in the BODY, which is not the frontmatter key.
+_DRIFT_PLANTS = [("agents/gmd-curator.md", "body-line", True),
+                 ("commands/commit-state.md", "body-line", True),
+                 ("agents/gmd-curator.md", "skills-line", False),
+                 ("agents/gmd-curator.md", "tools-line", True),
+                 ("agents/gmd-curator.md", "skills-in-body", True)]
+
+
+@pytest.mark.parametrize("rel,plant,is_drift", _DRIFT_PLANTS,
+                         ids=[f"{r.split('/')[0]}-{p}" for r, p, _ in _DRIFT_PLANTS])
+def test_installed_template_drift_fails_on_a_planted_one_line_edit(tmp_path, rel, plant,
+                                                                   is_drift):
+    """AC-2's must-fail case (H1.a), and task-H1.b AC-7's two inputs: a checkout whose copy
+    equals the package except ONE line is reported exactly when that line is not one of the two
+    a project may differ in, the frontmatter `id:` (always tried first: never drift) and
+    `skills:`."""
     from importlib import resources
     kind, name = rel.split("/")
     text = (resources.files(f"refmatrix.templates.{kind}") / name).read_text(encoding="utf-8")
@@ -259,8 +271,21 @@ def test_installed_template_drift_fails_on_a_planted_one_line_edit(tmp_path, rel
         lines = [("id: some-project/x\n" if ln.startswith("id: ") else ln) for ln in lines]
     target.write_text("".join(lines), encoding="utf-8")
     assert installed_template_drift(checkout, tmp_path / "a")[0] == [], "the id line counted"
-    body = len(lines) - 3
-    lines[body] = lines[body].rstrip("\n") + " (edited)\n"
+    if plant == "body-line":
+        body = len(lines) - 3
+        lines[body] = lines[body].rstrip("\n") + " (edited)\n"
+    elif plant == "skills-line":
+        lines.insert(lines.index("---\n", 1), "skills: [self-audit, lane-verify]\n")
+    elif plant == "tools-line":
+        t = next(i for i, ln in enumerate(lines) if ln.startswith("tools:"))
+        lines[t] = lines[t].rstrip("\n") + ", WebFetch\n"
+    elif plant == "skills-in-body":
+        lines.insert(len(lines) - 2, "skills: [self-audit, lane-verify]\n")
+    else:
+        raise AssertionError(plant)
     target.write_text("".join(lines), encoding="utf-8")
     drift = installed_template_drift(checkout, tmp_path / "b")[0]
-    assert len(drift) == 1 and drift[0].startswith(f".claude/{rel} differs"), drift
+    if is_drift:
+        assert len(drift) == 1 and drift[0].startswith(f".claude/{rel} differs"), drift
+    else:
+        assert drift == [], f"a differing frontmatter `skills:` line was counted: {drift}"

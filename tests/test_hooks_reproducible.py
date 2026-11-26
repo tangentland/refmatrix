@@ -300,17 +300,30 @@ def _held_writer(root: Path):
 
 
 _CLASS_CASES = ["clean", "clean-beside-held-writer", "rule-drift", "local-edited",
-                "fire-broken", "agent-drift", "rule-edited-apply-without-force"]
+                "fire-broken", "agent-drift", "rule-edited-apply-without-force",
+                "agent-skills-line", "pack-not-selected", "init-then-check"]
 
 
 @pytest.mark.parametrize("case", _CLASS_CASES)
-def test_check_classes(case, _overlay):
+def test_check_classes(case, _overlay, request, tmp_path, monkeypatch):
     """AC-4 (task-I1.b1 #d5 #d6). After `--apply`, `--check` exits 0 and lists the local
     files; then one change per case: a generated rule edited is `drift` with its diff, exit 1;
     a local unit edited leaves the compiled file out of sync, exit 1, the line names
     `--apply`; a local unit's `fire` envelope broken (and re-applied) fails naming the unit
     and the envelope; a packaged agent edited is printed as drift, exit 0. No daemon is up;
-    one clean run is made beside a held writer lock to show `--check` does not wait on it."""
+    one clean run is made beside a held writer lock to show `--check` does not wait on it.
+
+    task-H1.b: `agent-skills-line` (#d7: an installed agent whose frontmatter gains a `skills:`
+    line is still `generated`; one whose `tools:` line differs is `drift`); AC-5
+    `pack-not-selected` (#d6: no pack file reaches a project that tracks a Dockerfile; a
+    packaged skill that is not a pack file still does); AC-6 `init-then-check` (`rmx init`
+    installs the cores and `--check` classes every one `generated`)."""
+    if case == "pack-not-selected":
+        _pack_not_selected(request.getfixturevalue("_overlay_packs"))
+        return
+    if case == "init-then-check":
+        _init_then_check(tmp_path, monkeypatch)
+        return
     root, proj = _iu.sandbox()
     pp = dict(PYTHONPATH=_overlay)
     _iu.install_local(proj)
@@ -392,8 +405,159 @@ def test_check_classes(case, _overlay):
             f"a plain --apply (no --force) overwrote a hand-edited installed rule:\n{out}")
         assert _iu.lines_with(out, "skip", "sample-packaged-rule.md"), (
             f"no `skip` line names the rule --apply left alone:\n{out}")
+    elif case == "agent-skills-line":
+        # task-H1.b #d7, through --check's agents leg: I1.d writes `skills:` lists by hand in
+        # installed agent files until H1.c generates them, so that line is not drift; any other
+        # frontmatter line still is (mutations M3 and M4 at the entry point).
+        lines = agent.read_text(encoding="utf-8").splitlines(keepends=True)
+        lines.insert(lines.index("---\n", 1), "skills: [self-audit, lane-verify]\n")
+        agent.write_text("".join(lines), encoding="utf-8")
+        r = _iu.check(root, **pp)
+        out = _iu.out_of(r)
+        assert r.returncode == 0, out
+        assert (_iu.lines_with(out, "generated", "gmd-curator.md")
+                and not _iu.lines_with(out, "drift", "gmd-curator.md")), (
+            f"an installed agent whose only change is a `skills:` line is not generated:\n{out}")
+        t = next(i for i, ln in enumerate(lines) if ln.startswith("tools:"))
+        lines[t] = lines[t].rstrip("\n") + ", WebFetch\n"
+        agent.write_text("".join(lines), encoding="utf-8")
+        r = _iu.check(root, **pp)
+        out = _iu.out_of(r)
+        assert r.returncode == 0, f"agent drift failed --check before H1.c (#agents-leg):\n{out}"
+        assert _iu.lines_with(out, "drift", "gmd-curator.md"), (
+            f"an installed agent whose `tools:` line differs is not printed as drift:\n{out}")
     else:
         raise AssertionError(case)
+
+
+# ---- task-H1.b AC-5: a pack file reaches no project without a selection (#d6) ---------------
+#
+# A refmatrix that ships a pack-shaped rule (`rules/stack-docker.md`) and cell
+# (`skills/gmd-curator-docker/`: the curator is the role packaged at every sha), plus a
+# packaged skill that is NOT a pack file (`sample-packaged-skill`: hyphenated, named for no
+# role). Before H1.c nothing selects a stack, so a project that tracks a Dockerfile gets
+# neither pack file, installed or compiled, and `--check` demands neither; the other skill is
+# installed as any packaged skill is. (M1, the gate removed: the rule is installed. M2, the
+# match widened to any hyphenated skill directory: the other skill is not.)
+
+_PACK_SHIPS = ("rules/stack-docker.md", "skills/gmd-curator-docker/SKILL.md",
+               "skills/sample-packaged-skill/SKILL.md")
+
+
+@pytest.fixture(scope="module")
+def _overlay_packs(tmp_path_factory):
+    """A refmatrix that also ships `_PACK_SHIPS` (see `build_overlay_site`): the child
+    PYTHONPATH."""
+    site = _iu.build_overlay_site(tmp_path_factory.mktemp("site-packs"), ships=_PACK_SHIPS)
+    return _iu.overlay_pythonpath(site)
+
+
+def _git(proj: Path, *args: str) -> str:
+    r = _subprocess.run(["git", "-C", str(proj), *args], capture_output=True, text=True,
+                        timeout=20)
+    assert r.returncode == 0, f"git {' '.join(args)}: {r.stderr}"
+    return r.stdout
+
+
+def _site_tree(pythonpath: str) -> "tuple[dict[str, bytes], list[str]]":
+    """({path under templates/: bytes} of the rules and skills the child's package ships, its
+    packaged agent names), read from the overlay site the child imports."""
+    import os as _os
+    templates = Path(pythonpath.split(_os.pathsep)[0]) / "refmatrix" / "templates"
+    tree = {}
+    for d in ("rules", "skills"):
+        for p in sorted((templates / d).rglob("*")):
+            if p.is_file() and p.name != "__init__.py" and "__pycache__" not in p.parts:
+                tree[p.relative_to(templates).as_posix()] = p.read_bytes()
+    roles = sorted(p.stem for p in (templates / "agents").glob("*.md"))
+    return tree, roles
+
+
+def _pack_not_selected(pythonpath: str) -> None:
+    root, proj = _iu.sandbox()
+    pp = dict(PYTHONPATH=pythonpath)
+    tree, roles = _site_tree(pythonpath)
+    packs = _iu.pack_files(tree, roles)
+    assert {"rules/stack-docker.md", "skills/gmd-curator-docker/SKILL.md"} <= set(packs), (
+        f"the overlay ships no pack-shaped rule and cell; its pack files: {sorted(packs)}")
+    # a project that tracks a Dockerfile: the state docker's detection reads (H1.c #d2)
+    _git(proj, "init", "-q")
+    (proj / "Dockerfile").write_text("FROM scratch\n")
+    _git(proj, "add", "Dockerfile")
+    _git(proj, "-c", "user.name=rmx-test", "-c", "user.email=rmx-test@example.invalid",
+         "-c", "commit.gpgsign=false", "commit", "-q", "-m", "a docker project")
+    assert _git(proj, "ls-files").split() == ["Dockerfile"]
+    r = _iu.apply(root, git=True, **pp)
+    assert r.returncode == 0, _iu.out_of(r)
+    installed = [rel for rel in packs if (proj / ".claude" / rel).exists()]
+    skills = proj / ".claude" / "skills"
+    docker_skills = sorted(p.name for p in skills.iterdir()
+                           if p.name.endswith("-docker")) if skills.is_dir() else []
+    assert not installed and not docker_skills, (
+        f"pack files reached a project that selected no stack: {installed} {docker_skills}\n"
+        f"{_iu.out_of(r)}")
+    assert not (proj / ".claude" / "rules" / "stack-docker.md").exists()
+    other = proj / ".claude" / "skills" / "sample-packaged-skill" / "SKILL.md"
+    want = tree["skills/sample-packaged-skill/SKILL.md"]
+    assert other.is_file() and other.read_bytes() == want, (
+        f"a packaged skill that is not a pack file was not installed:\n{_iu.out_of(r)}")
+    compiled = json.loads(_iu.compiled_bytes(proj) or b'{"units": []}')
+    pack_ids = {_iu.frontmatter_of(tree[rel].decode("utf-8"))[0].get("id")
+                for rel in packs if rel.startswith("rules/") or rel.endswith("/SKILL.md")}
+    in_compiled = sorted(e["id"] for e in compiled["units"]
+                         if e["id"] in pack_ids
+                         or any(e.get("source", "").endswith(rel) for rel in packs))
+    assert not in_compiled, f"pack units in the compiled file: {in_compiled}"
+    assert "sample-packaged-skill" in {e["id"] for e in compiled["units"]}, (
+        f"the packaged non-pack skill is not compiled: {[e['id'] for e in compiled['units']]}")
+    r = _iu.check(root, **pp)
+    out = _iu.out_of(r)
+    assert r.returncode == 0, f"--check failed in a project with no stack selected:\n{out}"
+    assert not [ln for ln in out.splitlines() if "missing" in ln], (
+        f"--check demands a file of an unselected pack:\n{out}")
+
+
+# ---- task-H1.b AC-6: `rmx init` installs the cores and `--check` classes them --------------
+
+def _init_then_check(tmp_path: Path, monkeypatch) -> None:
+    """In a fresh git project under a fresh HOME: `rmx init` writes thirteen agents, nineteen
+    project commands and the two user-level ones; `--check` prints each `generated` and exits
+    0; no pack file is installed (nothing selects a stack before H1.c)."""
+    root, proj = _iu.sandbox()
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))       # the child's HOME (`run_rmx` passes it)
+    _git(proj, "init", "-q")
+    r = _iu.rmx(root, "init", timeout=120)
+    init_out = _iu.out_of(r)
+    assert r.returncode == 0, init_out
+    c = _iu.check(root, timeout=120)
+    out = _iu.out_of(c)
+    ctx = f"rmx init:\n{init_out}\n--check (exit {c.returncode}):\n{out}"
+    want_agents = sorted(f"{a}.md" for a in ("gmd-curator",) + _iu.CORE_ROLES)
+    want_cmds = sorted(f"{x}.md" for x in _iu.SDD_COMMANDS + _iu.SESSION_COMMANDS)
+    want_user = sorted(f"{x}.md" for x in _iu.USER_COMMANDS)
+    have_agents = sorted(p.name for p in (proj / ".claude" / "agents").glob("*.md"))
+    have_cmds = sorted(p.name for p in (proj / ".claude" / "commands").glob("*.md"))
+    have_user = sorted(p.name for p in (home / ".claude" / "commands").glob("*.md"))
+    assert (len(want_agents), len(want_cmds), len(want_user)) == (13, 19, 2)
+    assert (have_agents, have_cmds, have_user) == (want_agents, want_cmds, want_user), (
+        f"agents missing {sorted(set(want_agents) - set(have_agents))}, extra "
+        f"{sorted(set(have_agents) - set(want_agents))}; commands missing "
+        f"{sorted(set(want_cmds) - set(have_cmds))}, extra "
+        f"{sorted(set(have_cmds) - set(want_cmds))}; user-level {have_user}\n{ctx}")
+    assert c.returncode == 0, ctx
+    not_generated = ([f".claude/agents/{n}" for n in want_agents]
+                     + [f".claude/commands/{n}" for n in want_cmds]
+                     + [f"~/.claude/commands/{n}" for n in want_user])
+    not_generated = [f for f in not_generated if not _iu.lines_with(out, "generated", f)]
+    assert not not_generated, f"not classed generated: {not_generated}\n{ctx}"
+    roles = _iu.packaged_agent_names()
+    stray = sorted(p.relative_to(proj).as_posix()
+                   for p in (proj / ".claude").rglob("*")
+                   if p.is_file() and _iu.pack_of(
+                       p.relative_to(proj / ".claude").as_posix(), roles))
+    assert not stray, f"`rmx init` installed pack files: {stray}\n{ctx}"
 
 
 _GIT_CASES = ["marked-body-rewritten", "unmarked-hook-listed", "marked-hook-unknown-name"]
