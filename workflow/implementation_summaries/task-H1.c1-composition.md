@@ -212,6 +212,7 @@ does the same, last row above), and c2's D8 adds the backup for both.
 | `h1c1-verify-e1bb210a-1..3` | **final: task head `7a24ced3` + the real tdd pack `37ee67bd` (as `e1bb210a`)** | verify set, 165 files | 1012 + 1330 (1 skipped, 1 xpassed) + 1027 passed; 5 failed, none in `src/`'s reach (see below) |
 | `h1c1-targeted-2774af61` | **final: task head `d3087e4d` + `37ee67bd` (as `2774af61`)** | `test_install_commands_user_level`, `test_hooks_reproducible` | 53 passed, 2 failed: the AC-10 slug flake (sandbox root `rmx-y_fr6ic_`) and the pack-alone `zero-units` |
 | `h1c1-verify-2774af61-1..3` | same, **the one verify run on the final sha** | verify set, 165 files | 1013 + 1330 (1 skipped, 1 xpassed) + 1027 = **3370 passed**; 4 failed: bug-297 (22 E lines equal master's) and the 3 pack-alone cases of [[#final-run]]; AC-10 passed this time (no `_` in the sandbox name) |
+| `h1c1-bug338-caf7344e` | task head `3ee63d80` (bug-338 fix `e628c0aa` merged) + `37ee67bd` (as `caf7344e`) | `test_install_commands_user_level` (now with `[underscore-root]`), `test_suite_discipline`, `test_wallclock_census` | **60 passed**: the AC-10 slug flake (bug-338) is fixed |
 
 {#lanes-body}
 
