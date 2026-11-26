@@ -294,6 +294,11 @@ Runs at `266acb22`: `i1b3-f2-green-a` (`test_instruction_dispatch.py`,
 
 {#fold2-runs}
 
+RED's M-c additions (`5977c27e`, logs `ec0aaf49`, merged as `ba340a23`): both M-c cases assert
+the cause names the marker once and stderr has one line, plus
+`test_gate_once[unreadable-marker-deny-still-denies]`; they fail on `7291cfe6` (2 stderr lines).
+`i1b3-f2-green-c` (`test_instruction_dispatch.py` at `ba340a23`): **52 passed**. {#fold2-red2}
+
 ## AC-12 {#ac-12}
 
 [[instruction-probes-2026-11-25#dispatcher-cost]]: the generated PreToolUse dispatcher's miss
