@@ -155,9 +155,13 @@ Guard mutations (test side; each guard has a plant that must fail): {#guard-muta
    Practice-pack paths (`practices/<n>/rules/stack-*.md`) are not specified and not tested.
    "Longest role" cannot be tested today: no packaged role is another's `<role>-` prefix.
    {#t-is-pack-file}
-7. **D7 excepts only the frontmatter `skills:` line.** A `skills:` line in the body is drift,
-   and so is a differing `tools:` line. A block-list `skills:` (continuation `  - x` lines) is
-   not tested; under a one-line exception it would be drift. {#t-d7}
+7. **D7 excepts only the frontmatter `skills:` key.** A `skills:` line in the body is drift,
+   and so is a differing `tools:` line. A frontmatter block-list `skills:` (continuation
+   `  - x` lines) is NOT drift: `[agents-skills-block-list]`, added at build-h1b's request to
+   pin its `without_free_keys` continuation handling. The body plant sits before the last
+   `## ` heading, not above `- ` list items: there, M8's continuation drop swallowed two real
+   body lines and the copy still read as drift, so M8 survived (build-h1b, `h1b-mut-M8`,
+   147 passed). {#t-d7}
 8. **AC-5's fixture cell is `gmd-curator-docker`**, because the curator is the only role
    packaged at base. The overlay site ships it with a fixture `stack-docker.md` and a non-pack
    `sample-packaged-skill` (under `tests/fixtures/instruction_units/packaged/`). After GREEN the
