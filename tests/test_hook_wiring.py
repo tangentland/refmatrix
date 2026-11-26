@@ -143,7 +143,45 @@ _AC1_OPTIONS = {
     "on-no-memory-hooks": dict(memory_hooks=False),
     "only-precompact": dict(),
     "off": dict(),
+    # task-I1.b3 D1 / RED's trap 1 (lead ruling 2026-11-26): a tool event's dispatcher entry
+    # renders only when a compiled unit's outcome lands on it.
+    "tool-units-deny-gate": dict(),
+    "tool-units-post-fallback": dict(),
 }
+
+# The local units of each tool-entry case: deny and gate land on PreToolUse only (the gate's
+# text comes from sample-skill, which is not dispatched); sample-context is a `context` inject
+# whose `fallback: post` lands on PostToolUse while CONTEXT_VERIFIED is off.
+_TOOL_UNITS = {"tool-units-deny-gate": ("sample-deny", "sample-gate", "sample-skill"),
+               "tool-units-post-fallback": ("sample-context",)}
+
+
+def _tool_entries_follow_the_units(option: str) -> None:
+    """task-I1.b3 D1 + RED's trap 1: with every b3 event in the option, after a real
+    `install-hooks --apply`, a project whose units deliver only at PreToolUse (deny, gate)
+    renders exactly one PreToolUse dispatcher entry and NO PostToolUse one; a project whose only
+    unit is a `context` inject falling back to `post` renders exactly one PostToolUse entry
+    (and a PreToolUse one only if CONTEXT_VERIFIED is on, since only then does the unit land
+    there)."""
+    from refmatrix import instructions
+    root, proj = iu.sandbox()
+    iu.install_local(proj, _TOOL_UNITS[option])
+    r = iu.apply(root)
+    assert r.returncode == 0, f"fixture: --apply failed: {iu.out_of(r)[-1500:]}"
+    on = iu.dispatch_hooks(proj)
+    pre = iu.dispatch_hooks_of(on, "PreToolUse")
+    post = iu.dispatch_hooks_of(on, "PostToolUse")
+    if option == "tool-units-deny-gate":
+        assert len(pre) == 1, f"D1: want one PreToolUse dispatcher entry; got {len(pre)}"
+        assert post == [], (
+            f"D1/trap 1: no unit's outcome lands on PostToolUse, yet {len(post)} PostToolUse "
+            f"dispatcher entr(y/ies) rendered: {[hk['command'][-90:] for _e, hk in post]}")
+        return
+    assert len(post) == 1, f"D1: the post fallback lands on PostToolUse; got {len(post)} entries"
+    want_pre = 1 if instructions.CONTEXT_VERIFIED else 0
+    assert len(pre) == want_pre, (
+        f"D1/trap 1: PreToolUse entries {len(pre)}, want {want_pre} "
+        f"(CONTEXT_VERIFIED={instructions.CONTEXT_VERIFIED})")
 
 
 @pytest.mark.parametrize("option", list(_AC1_OPTIONS))
@@ -159,7 +197,11 @@ def test_instruction_entries_follow_the_recorded_option(option):
     `only-precompact`: the option lists PreCompact alone, so only that entry renders (#c-flag:
     the list of events whose entries are rendered). `off`: no instruction entry anywhere (the
     behaviour HEAD already has; the case guards that the option stays opt-in).
-    HEAD: the option is not read, so no marker or loaded command is rendered."""
+    HEAD: the option is not read, so no marker or loaded command is rendered.
+    `tool-units-*` (task-I1.b3 D1, trap 1): see `_tool_entries_follow_the_units`."""
+    if option in _TOOL_UNITS:
+        _tool_entries_follow_the_units(option)
+        return
     _root, proj = iu.sandbox()
     flags = _AC1_OPTIONS[option]
     events = (("PreCompact",) if option == "only-precompact"
