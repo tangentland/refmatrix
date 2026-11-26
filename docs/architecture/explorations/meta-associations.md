@@ -696,3 +696,178 @@ and `scan_prompt` excluded); pointer-first items (5 held-out); subject-partition
 files; the bare session ring was replayed); pins (not in the ring); session-clustered intervals
 (4 held-out sessions). The STM-order result in Q2 was a reference, not a candidate, so it carries
 no band. {#m6-not-measured}
+
+## M10: the question behind an answer {#m10}
+
+Brief [[agent-brief-m10-answer-cue]] (Q96 = a, L265). About a third of the user's prompts answer
+the lead's questions ("q94 - yes a"); scan-prompt sees only the answer's tokens. Should the
+question join the cue? Measured first.
+
+rel: implements -> [[agent-brief-m10-answer-cue]]
+rel: related-to -> [[task-10.4-non-human-prompt-gate]]
+
+### Pre-registration {#m10-prereg}
+
+Written before any M10 number was computed; committed alone. Known before writing: M4-M9's
+results, the record shapes, the hook's scan-prompt call (`--max-tokens 2000 --timeout 5`, byte
+cap from `hook_budget`'s `scan_prompt` entry, 9,000 B). {#m10-prereg-note}
+
+- **Data.** `cp -c` copies of the dev store's `catalog.read.duckdb` and `vectors/` (the
+  catalog as of the copy, the same for every arm), the STM rings, the transcripts; deleted
+  after. `git show` of `workflow/plan-of-plans.md` from the dev tree's history.
+- **Prompts.** Every human prompt in the transcripts' main loops (M4's loader: teammate,
+  task-notification and command messages excluded). Window and gold as M4 ([[#defs]]): the next
+  10 main-loop calls before the next prompt; gold = the keys newly touched there. Split: M4's
+  C1 T* (2026-11-15 03:13:18 UTC); **primary = held-out prompts**, all prompts reported beside.
+- **Families.** *answer*: the prompt has a `Q<n>` id (case-insensitive), or, lower-cased with
+  punctuation removed, it is one of `yes`, `no`, `go`, `push`, `agree`, `a`, `b`, `c`, `d`, or
+  `yes <letter>`; *ack*: at most six words and starts with `ok`, `okay`, `thanks`, `thank`,
+  `good`, `great`, `nice`, `cool`, `continue`, `proceed`, `perfect`, `done`, `sounds`; *other*:
+  the rest.
+- **Arms** (the cue is the only difference):
+  1. **prompt**: the prompt text.
+  2. **prompt + Q row**: plus, for each `Q<n>` in the prompt, that row of the POP's
+     `#questions` table as of the last commit before the prompt (the cells after id and date,
+     markdown stripped). Prompts with no `Q<n>`, or whose row does not exist yet, get arm 1's cue.
+  3. **prompt + last reply**: plus the `terse` text of the session's last ring `say` event before
+     the prompt (ring times are America/Los_Angeles).
+- **Retrieval.** `refmatrix.scan.scan_prompt` from the clone's `src`, on `Store(<copy>,
+  read_only=True)`, with the hook's arguments (`max_tokens=2000`, `rerank_timeout=5`, `rank`
+  default, `max_bytes` = the `scan_prompt` budget − 1, `trace={}`). Two changes from the live
+  hook, the same in every arm: the STM composite is off (it reads the live session's focus, not
+  the cue), and `RMX_RERANK=0`, so the content bundle keeps BM25 order (the hub-down path; no
+  live model worker is called).
+- **Metric.** reach = a gold key among the keys of `trace["delivered"]` (M4's item-key mapping);
+  the denominator is prompts with at least one gold. Also: the share of calls that deliver no item
+  (all prompts), and payload bytes (the returned text). Δ = reach(arm) − reach(arm 1), paired
+  bootstrap over prompts (2,000, seed `m10`); Wilson intervals for rates.
+
+{#m10-prereg-defs}
+
+#### Bands {#m10-bands}
+
+Per arm (2 and 3), on the held-out **answer** family:
+
+1. Fewer than 30 answer prompts with a gold → **measure more**.
+2. Δ ≥ 5 pp with lower bound > 0, no other family's Δ below −2 pp (point), and median payload
+   change ≤ +25% → **build** that cue.
+3. Δ < 1 pp, or upper bound < 2 pp → **drop**.
+4. Otherwise → **measure more**.
+
+Arm 2 is also reported on the answer prompts that carry a `Q<n>`, since it changes nothing on the
+rest. Arm 3 changes every prompt's cue, so its ack and other rows are part of its band (the
+"no family below −2 pp" clause). {#m10-bands-note}
+
+#### Amendment (L268, 2026-11-25) {#m10-amendment}
+
+rel: amends -> [[#m10-prereg]]
+rel: derives-from -> [[plan-of-plans#rulings]] {ruling: "L268"}
+
+The text above is the original pre-registration (`8a882824`), kept as written and now amended.
+The first run was stopped at 1,507 cached calls before any result was read. The diagnosis: 438
+of the 627 held-out turns from M4's loader were machine turns, and one arm-2 call on a long
+relayed message ran over 15 minutes. The lead ruled (L268, POP `#rulings`): {#m10-amendment-note}
+
+- **A1, population.** A *human prompt* is a turn from M4's loader that does not start with
+  `Another Claude session sent`, `<bash-`, `[Request interrupted`, `This session is being
+  continued`, or a shape `stm.is_ambient_text` accepts (`<channel`, `<task-notification`,
+  `[SYSTEM NOTIFICATION`). The machine-turn count is reported by kind. The arms, metric and bands
+  are unchanged and apply to human prompts.
+- **A2, slow calls.** Arm 2 stays uncapped, and every call keeps its real result. Calls over 60 s
+  and over 600 s are counted as their own rows, and each arm is reported both with and without
+  them. (The product's `--timeout 5` bounds only the rerank, which is off in every arm here.)
+- **A3, run hygiene.** One process, `nice -n 15`, launched when the 1-minute load is under 8 and
+  the verify lanes are idle; a progress deadline replaces the wall-clock timeout.
+- **Cached results.** Calls cached before the amendment carry no duration, so every human-prompt
+  call is re-run with its duration recorded. Each re-run result is compared with its cached one
+  (the arms have no time-dependent step, so a difference is a finding, not noise).
+
+{#m10-amendment-list}
+
+**Re-split of M4-M6 (L268, sensitivity, no new bands).** M4-M6 used the same loader, so their
+prompt-keyed numbers mixed machine turns in. Machine turns are real hook deliveries, so they are
+split, not dropped: M4's recall ceiling (1,572 new-touch golds, 43 retrieved, 2.7%), M5's blend Δ,
+and M6's STM-score held-line ordering, each by human vs machine turn, with intervals, and
+whether any L-row reading changes. {#m10-resplit}
+
+### Results {#m10-results}
+
+Script `m10_answer_cue.py` (amended at `d279590f`), run 2026-11-25 18:25-19:31 under A3, on
+copies deleted after; output `run-output-m10-2026-11-25.txt`. 406 calls; re-run against the
+pre-amendment cache, 420 of 420 identical results (the arms are deterministic). {#m10-results-note}
+
+**Population (A1).** Of 627 held-out turns from M4's loader, 438 are machine turns: 412 relayed
+cross-session messages, 14 bash echoes, 6 interrupt markers, 6 compaction summaries. Over all
+1,511 turns: 1,052 machine (984 cross-session). 189 held-out human prompts remain: answer 41
+(28 with a Q row found), ack 1, other 147; 82 have a gold. {#m10-population}
+
+| arm × family (held-out human) | reach of the turn's new touches (Wilson 95%) | Δ vs arm 1 (bootstrap 95%) | payload, median change | empty calls | band | action |
+|---|---|---|---|---|---|---|
+| arm 1 prompt, answer | 5/18 = 0.28 [0.13, 0.51] | — | — | 16/41 | — | — |
+| arm 2 + Q row, answer | 5/18 = 0.28 [0.13, 0.51] | **+0.0 pp [−22.2, +22.2]** | +14.1% | 6/41 | measure more (18 < 30 answer prompts with gold) | do not build; adds nothing on the 12 Q-id answers with gold (5 → 5) |
+| arm 3 + last reply, answer | 7/18 = 0.39 [0.20, 0.61] | **+11.1 pp [+0.0, +27.8]** | +40.5% | 0/41 | measure more (underpowered) | do not build as an always-on cue |
+| arm 3, other | 12/63 vs 19/63 | **−11.1 pp [−22.2, −1.6]** | +228% | 0/147 | fails the "no other family below −2 pp" clause | — |
+| arm 3, all | 20/82 vs 24/82 | −4.9 pp [−14.6, +4.9] | +212% | 0/189 | — | — |
+| arm 2, other / all | unchanged (arm 2 = arm 1 without a Q id) | +0.0 pp | +0% | — | — | — |
+
+{#m10-table}
+
+- **Reading.** Neither added cue earns a build. Arm 2 changes no reach: the Q row's text does not
+  steer delivery to the files the turn opens, though it removes 10 of arm 1's 16 empty answer
+  calls. Arm 3 points the right way on answers (+11.1 pp, underpowered). On other prompts it
+  costs 11.1 pp at 3.3× the payload, so as specified it would fail the band even at full power.
+  A cue gated to answer prompts is what the numbers leave open; it is not measured here.
+- **Slow calls (A2).** Three calls ran over 60 s: arm 3 `1dcd8467ee` 907 s, arm 1 `2ab80916de`
+  273 s, arm 3 `865643401e` 214 s; one was over 600 s. Without them (186 and 188 prompts),
+  every reach cell is identical, and the payload medians move by under 2 pp. Arm 2's calls: median 15.7 s, max 23.6 s.
+  Arm 1 median 0.7 s, arm 3 median 9.1 s.
+- **Limits.** Every arm is BM25 order (`RMX_RERANK=0`, pre-registered); the catalog is today's
+  copy for every prompt; 18 answer prompts with a gold. A touch is proximity, not use.
+
+{#m10-results-list}
+
+### The three slow calls were machine sleep {#m10-slow-calls}
+
+The lead asked whether a 273 s arm-1 call (today's product cue) is a product problem. Measured:
+
+- **Not the cue's size.** `2ab80916de` is 3 words, 2 candidates (an answer prompt). `1dcd8467ee`
+  is 61 words, 51 candidates (arm 3). `865643401e` is 35 words, 31 candidates (arm 3).
+- **Re-timed twice each on the same copy** (20:04, load about 13): 2.8 / 2.7 s, 4.4 / 4.5 s and
+  3.4 / 3.6 s. The stages: `build_context` 1.3-2.0 s, `_ppr_rerank` 1.3-1.4 s (`build_adjacency`
+  2.9 s of 4.7 s under cProfile), `_grep_backstop` 0.6 s, `match_concepts` up to 1.0 s.
+- **The wall clock matched sleep exactly.** Call starts reconstructed from the progress log
+  (launch 18:25:23) against `pmset -g log`:
+
+| call | started | lasted | `pmset` sleep |
+|---|---|---|---|
+| `1dcd8467ee` | 19:02:10 | 907 s | 19:02:12 "Maintenance Sleep", 904 s |
+| `2ab80916de` | 19:22:07 | 273 s | 19:22:14 "Dark Wake Thermal Emergency", 275 s |
+| `865643401e` | 19:27:29 | 214 s | 19:27:34 "Maintenance Sleep", 216 s |
+
+- **Production.** `query.log` holds 3,776 `scan-prompt` latencies (2026-06-03 → 11-25): p50
+  1.9 s, p95 14.2 s, p99 21.0 s, max 29.1 s, and none over 60 s. Since 2026-11-15 (n 360): p50
+  3.5 s, p95 12.3 s, max 24.8 s, 95 calls over 5 s. The 273 s is not a product latency. The
+  seconds-long tail is real, but M10 did not measure why. {#m10-slow-calls-prod}
+
+{#m10-slow-calls-list}
+
+### Re-split of M4-M6 by turn kind (L268) {#m10-resplit-results}
+
+Script `resplit_l268.py`, output `run-output-resplit-l268.txt`. Fresh copies (transcripts at
+11:30, `recall-events.jsonl` at 18:26), so totals differ slightly from the originals. Each unit
+is classed by the turn its hook query answered: human, machine (A1's shapes), pull (agent
+queries), or no-prompt (a hook query with no prompt in the prior 600 s, such as `session_start`).
+Of 1,907 joined units: human 1,222; machine 209 (190 cross-session); pull 194; no-prompt 282.
+{#m10-resplit-note}
+
+| number | original | all (fresh) | human turns | machine turns | other strata | L-row reading |
+|---|---|---|---|---|---|---|
+| M4 recall ceiling (new-touch golds the query retrieved) | 43/1,572 = 2.7% | 43/1,751 = 2.5% [1.8, 3.3] | 35/1,104 = 3.2% [2.3, 4.4] | 3/91 = 3.3% [1.1, 9.2] | pull 2/310 = 0.6%; no-prompt 3/246 = 1.2% | L255 unchanged: retrieval reaches about 3% of new touches on human turns too |
+| M5 Q2 blend Δ (25% of the budget) | +5.4 pp [+1.5, +10.0], n 130 | +5.8 pp [+1.4, +10.1], n 139 | **+3.7 pp [−0.9, +8.3]**, n 108 | +5.3 pp [+0.0, +15.8], n 19 | no-prompt +25.0 pp [+0.0, +50.0], n 12 | L256 unchanged (measure more, no prior built), and weaker: on human turns the interval includes 0 |
+| M6 held-line order, Δ MRR vs rank order | pressure +0.118 [−0.038, +0.276], STM 0.828, n 40 | pressure +0.132; STM +0.400 [+0.263, +0.535], n 41 | pressure **+0.035 [−0.134, +0.209]**; STM **+0.296 [+0.166, +0.436]** (0.513 → 0.809), n 30 | pressure +0.195, STM +0.575, n 5 | no-prompt: pressure +0.561, STM +0.770, n 6 | L258 unchanged: no pressure score; STM order stays the candidate, and it holds on human turns |
+
+{#m10-resplit-table}
+
+No L-row reading changes. Two get weaker on human turns alone. M5's blend gain is now inside 0,
+since part of it came from no-prompt and machine units. M6's pressure gain is about zero, while
+the STM-order reference holds. {#m10-resplit-reading}

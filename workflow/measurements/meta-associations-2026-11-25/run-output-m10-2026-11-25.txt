@@ -1,0 +1,77 @@
+human prompts 1511 (held-out 627); families {'answer': 228, 'ack': 5, 'other': 1278}; with Q id 217 (row found 64); with a last say 1499; with gold 388
+machine turns (held-out): 438 of 627: {'cross-session': 412, 'bash-echo': 14, 'interrupt': 6, 'compaction-summary': 6}; human 189
+machine turns (all): 1052 of 1511: {'cross-session': 984, 'bash-echo': 44, 'compaction-summary': 13, 'interrupt': 11}; human 459
+human held-out prompts 189: families {'answer': 41, 'ack': 1, 'other': 147}; with gold 82; answer with a Q row 28
+  ... 10 calls, 63s
+  ... 20 calls, 142s
+  ... 30 calls, 240s
+  ... 40 calls, 338s
+  ... 50 calls, 407s
+  ... 60 calls, 484s
+  ... 70 calls, 556s
+  ... 80 calls, 639s
+  ... 90 calls, 732s
+  ... 100 calls, 848s
+  ... 110 calls, 939s
+  ... 120 calls, 1029s
+  ... 130 calls, 1121s
+  ... 140 calls, 1202s
+  ... 150 calls, 1265s
+  ... 160 calls, 1361s
+  ... 170 calls, 1453s
+  ... 180 calls, 1496s
+  ... 190 calls, 1542s
+  ... 200 calls, 1603s
+  ... 210 calls, 1679s
+  ... 220 calls, 1749s
+  ... 230 calls, 1835s
+  ... 240 calls, 1879s
+  ... 250 calls, 1957s
+  ... 260 calls, 2030s
+  ... 270 calls, 2084s
+  ... 280 calls, 2148s
+  ... 290 calls, 3118s
+  ... 300 calls, 3147s
+  ... 310 calls, 3167s
+  ... 320 calls, 3191s
+  ... 330 calls, 3213s
+  ... 340 calls, 3239s
+  ... 350 calls, 3265s
+  ... 360 calls, 3292s
+  ... 370 calls, 3335s
+  ... 380 calls, 3367s
+  ... 390 calls, 3684s
+  ... 400 calls, 3726s
+calls run now 406 in 3950s; errors in cache 0
+determinism vs the pre-amendment cache: 420 identical, 0 different
+arm1 call seconds: n 189, median 0.7, max 273.4, >60 s 1, >600 s 0
+arm2 call seconds: n 28, median 15.7, max 23.6, >60 s 0, >600 s 0
+arm3 call seconds: n 189, median 9.1, max 907.0, >60 s 2, >600 s 1
+
+== held-out human prompts (primary, all calls): prompts 189
+answer: n 41, with gold 18 | arm1 reach 5/18 [0.125,0.509] empty 16/41 | arm2 reach 5/18 [0.125,0.509] empty 6/41 | arm3 reach 7/18 [0.203,0.614] empty 0/41 | Δ2 +0.0pp [-22.2,+22.2] payload median +14.1% | Δ3 +11.1pp [+0.0,+27.8] payload median +40.5%
+ack: n 1, with gold 1 | arm1 reach 0/1 [0.000,0.793] empty 0/1 | arm2 reach 0/1 [0.000,0.793] empty 0/1 | arm3 reach 1/1 [0.207,1.000] empty 0/1 | Δ2 +0.0pp [+0.0,+0.0] payload median +0.0% | Δ3 +100.0pp [+100.0,+100.0] payload median +276.0%
+other: n 147, with gold 63 | arm1 reach 19/63 [0.202,0.424] empty 5/147 | arm2 reach 19/63 [0.202,0.424] empty 5/147 | arm3 reach 12/63 [0.112,0.304] empty 0/147 | Δ2 +0.0pp [+0.0,+0.0] payload median +0.0% | Δ3 -11.1pp [-22.2,-1.6] payload median +228.3%
+all: n 189, with gold 82 | arm1 reach 24/82 [0.205,0.399] empty 21/189 | arm2 reach 24/82 [0.205,0.399] empty 11/189 | arm3 reach 20/82 [0.164,0.347] empty 0/189 | Δ2 +0.0pp [-4.9,+4.9] payload median +0.0% | Δ3 -4.9pp [-14.6,+4.9] payload median +211.5%
+answer prompts with a Q id and gold: 12; Δ2 +0.0pp (arm1 5, arm2 5)
+
+prompts with any call over 60 s: 3
+
+== held-out human prompts without calls over 60 s: prompts 186
+answer: n 40, with gold 18 | arm1 reach 5/18 [0.125,0.509] empty 16/40 | arm2 reach 5/18 [0.125,0.509] empty 6/40 | arm3 reach 7/18 [0.203,0.614] empty 0/40 | Δ2 +0.0pp [-22.2,+22.2] payload median +13.9% | Δ3 +11.1pp [+0.0,+27.8] payload median +40.3%
+ack: n 1, with gold 1 | arm1 reach 0/1 [0.000,0.793] empty 0/1 | arm2 reach 0/1 [0.000,0.793] empty 0/1 | arm3 reach 1/1 [0.207,1.000] empty 0/1 | Δ2 +0.0pp [+0.0,+0.0] payload median +0.0% | Δ3 +100.0pp [+100.0,+100.0] payload median +276.0%
+other: n 145, with gold 63 | arm1 reach 19/63 [0.202,0.424] empty 5/145 | arm2 reach 19/63 [0.202,0.424] empty 5/145 | arm3 reach 12/63 [0.112,0.304] empty 0/145 | Δ2 +0.0pp [+0.0,+0.0] payload median +0.0% | Δ3 -11.1pp [-22.2,-1.6] payload median +228.3%
+all: n 186, with gold 82 | arm1 reach 24/82 [0.205,0.399] empty 21/186 | arm2 reach 24/82 [0.205,0.399] empty 11/186 | arm3 reach 20/82 [0.164,0.347] empty 0/186 | Δ2 +0.0pp [-4.9,+4.9] payload median +0.0% | Δ3 -4.9pp [-14.6,+4.9] payload median +210.1%
+answer prompts with a Q id and gold: 12; Δ2 +0.0pp (arm1 5, arm2 5)
+
+prompts with any call over 600 s: 1
+
+== held-out human prompts without calls over 600 s: prompts 188
+answer: n 41, with gold 18 | arm1 reach 5/18 [0.125,0.509] empty 16/41 | arm2 reach 5/18 [0.125,0.509] empty 6/41 | arm3 reach 7/18 [0.203,0.614] empty 0/41 | Δ2 +0.0pp [-22.2,+22.2] payload median +14.1% | Δ3 +11.1pp [+0.0,+27.8] payload median +40.5%
+ack: n 1, with gold 1 | arm1 reach 0/1 [0.000,0.793] empty 0/1 | arm2 reach 0/1 [0.000,0.793] empty 0/1 | arm3 reach 1/1 [0.207,1.000] empty 0/1 | Δ2 +0.0pp [+0.0,+0.0] payload median +0.0% | Δ3 +100.0pp [+100.0,+100.0] payload median +276.0%
+other: n 146, with gold 63 | arm1 reach 19/63 [0.202,0.424] empty 5/146 | arm2 reach 19/63 [0.202,0.424] empty 5/146 | arm3 reach 12/63 [0.112,0.304] empty 0/146 | Δ2 +0.0pp [+0.0,+0.0] payload median +0.0% | Δ3 -11.1pp [-22.2,-1.6] payload median +229.9%
+all: n 188, with gold 82 | arm1 reach 24/82 [0.205,0.399] empty 21/188 | arm2 reach 24/82 [0.205,0.399] empty 11/188 | arm3 reach 20/82 [0.164,0.347] empty 0/188 | Δ2 +0.0pp [-4.9,+4.9] payload median +0.0% | Δ3 -4.9pp [-14.6,+4.9] payload median +210.4%
+answer prompts with a Q id and gold: 12; Δ2 +0.0pp (arm1 5, arm2 5)
+
+volume: answer prompts/week 31.5
+EXIT 0 at 19:31:20
