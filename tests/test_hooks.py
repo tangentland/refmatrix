@@ -195,17 +195,45 @@ ROLE_NAMES_A_PROJECT = "a role line that names a project"
 # dangling citation in every other project. Two to four digits, standing alone.
 _LQ_ID = re.compile(r"(?<![\w-])[LQ]\d{2,4}(?![\w-])")
 LQ_ID = "a ruling or question id (L-row / Q-row)"
+# The ONE exemption (lead ruling on the r1 fold): ch-bsd's `#severity-levels` section is held
+# byte-identical to base by task-H1.b #d1 and I1.d AC-3 (`bsd-pass` diffs its table against
+# it), so the `L213` inside it stays until I1.d moves the table. Only that section of that file.
+_LQ_EXEMPT_SECTIONS = {"agents/ch-bsd.md": "severity-levels"}
+
+
+def section_line_numbers(text: str, anchor: str) -> "set[int]":
+    """1-based line numbers of the section whose heading carries `{#anchor}`: the heading and
+    every line up to the next heading of the same or a higher level (fenced code skipped)."""
+    lines = text.splitlines()
+    out: "set[int]" = set()
+    level = None
+    fence = False
+    for i, ln in enumerate(lines, 1):
+        if ln.lstrip().startswith("```"):
+            fence = not fence
+        m = None if fence else re.match(r"^(#{1,6})[ \t]", ln)
+        if level is None:
+            if m and ln.rstrip().endswith("{#" + anchor + "}"):
+                level = len(m.group(1))
+                out.add(i)
+            continue
+        if m and len(m.group(1)) <= level:
+            break
+        out.add(i)
+    return out
 
 
 def project_specifics(name: str, text: str) -> "list[str]":
     """`name:line: pattern` for every line of `text` that carries a project-specific form, and
     `name:line: a role line that names a project` for a `You are ...` line naming one."""
     out = []
+    exempt = (section_line_numbers(text, _LQ_EXEMPT_SECTIONS[name])
+              if name in _LQ_EXEMPT_SECTIONS else set())
     for i, line in enumerate(text.splitlines(), 1):
         out += [f"{name}:{i}: {pat}" for pat in _PROJECT_SPECIFIC if pat in line]
         if _ROLE_LINE.match(line) and _NAMES_A_PROJECT.search(line):
             out.append(f"{name}:{i}: {ROLE_NAMES_A_PROJECT}")
-        if _LQ_ID.search(line):
+        if _LQ_ID.search(line) and i not in exempt:
             out.append(f"{name}:{i}: {LQ_ID}")
     return out
 
@@ -263,6 +291,29 @@ def test_project_specifics_guard_fails_on_a_planted_line(line, pattern):
     on_planted_line = [h for h in project_specifics(name, planted)
                        if h.startswith(f"{name}:{n}: ")]
     assert on_planted_line == ([f"{name}:{n}: {pattern}"] if pattern else [])
+
+
+@pytest.mark.parametrize("where,reported", [("before-the-section", True),
+                                             ("inside-the-section", False),
+                                             ("after-the-section", True)])
+def test_lq_row_exemption_covers_only_ch_bsds_severity_table(where, reported):
+    """S-2's one exemption is the byte-identical `#severity-levels` section of ch-bsd, nothing
+    else: an L-row planted on the line before its heading, or on the first line of the next
+    section, is reported; one planted inside it is not."""
+    files = dict(_packaged_markdown())
+    name = "agents/ch-bsd.md"
+    assert name in files, f"{name} is not packaged"
+    text = files[name]
+    sec = section_line_numbers(text, "severity-levels")
+    assert sec, f"{name} has no {{#severity-levels}} section"
+    lines = text.splitlines()
+    at = {"before-the-section": min(sec) - 1,          # 0-based index of the heading line
+          "inside-the-section": min(sec) + 1,          # after the heading and one more line
+          "after-the-section": max(sec) + 1}[where]    # just after the next section's heading
+    lines.insert(at, "Planted: decided in L999, 2026-11-26.")
+    planted = "\n".join(lines) + "\n"
+    hits = [h for h in project_specifics(name, planted) if h == f"{name}:{at + 1}: {LQ_ID}"]
+    assert bool(hits) is reported, (where, project_specifics(name, planted))
 
 
 # ---- H1.b AC-1: no packaged agent or command names a stack (ADR-0007 #composition-rules) ----
