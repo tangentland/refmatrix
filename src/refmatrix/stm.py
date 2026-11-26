@@ -1336,14 +1336,17 @@ class Stm:
             return {}
 
     def _write_inflight(self, d: dict) -> None:
-        """Replace the sidecar by temp + rename. RAISES OSError when it cannot be written:
-        until task-I1.b3 (C13, lead ruling on RED's trap 17, 2026-11-26) an `except OSError:
-        pass` here made a `tool-pre` capture into an unwritable `stm/` exit 0 with nothing
-        parked and nothing said. The capture command now says it in one line and exits 1; with
+        """Replace the sidecar by temp + rename (a per-process temp). RAISES OSError when it
+        cannot be written: until task-I1.b3 (C13, lead ruling on RED's trap 17, 2026-11-26)
+        an `except OSError: pass` here made a `tool-pre` capture into an unwritable `stm/`
+        exit 0 with nothing parked and nothing said. The capture command now says it in one line and exits 1; with
         the `instructions` option on, its generated entry counts it (`hooks._counted`)."""
         import sys
         self._dir.mkdir(parents=True, exist_ok=True)
-        tmp = self._inflight_path.with_suffix(".json.tmp")
+        # A per-process temp name (bsd-i1b3 r1 S2): with one fixed `.json.tmp`, 12 parallel
+        # captures shared the file and a failure was blamed on the wrong caller. The
+        # read-modify-write race on the sidecar itself is bug-332.
+        tmp = self._inflight_path.with_name(f".{self._inflight_path.name}.{os.getpid()}.tmp")
         try:
             tmp.write_text(json.dumps(d))
             tmp.replace(self._inflight_path)

@@ -106,6 +106,10 @@ FIXTURE_MAX_COMMITS = 10
 # `json.dumps` and the dispatcher's raw stdin bytes (I1.b3 D2) could disagree on a match
 # (bsd-i1b1 r1 #s-2, lead ruling).
 PREFILTER_FORBIDDEN = ('"', "\\", ":")
+# ... and every control character (bsd-i1b3 r1 M3): JSON escapes them (a tab as backslash-t),
+# so a raw literal holding one can never match the envelope's bytes, and a tab or newline would
+# also break the sidecar's `<event><TAB><ERE>` line.
+PREFILTER_FORBIDDEN_BELOW = 0x20
 # What the STM ring keeps of a tool call (`cli._tool_event_fields`): a Bash call's `command`;
 # every other tool's input minus these bulk keys. A bind on a key the ring drops can never be
 # hit by replay (bsd-i1b1 r1 #b-1).
@@ -400,6 +404,12 @@ def _validate_bind(b, kind: str, where: str, i: int) -> None:
         _regex(where, b["unless"], f"{what}.unless")
     if "prefilter" in b and (not isinstance(b["prefilter"], str) or not b["prefilter"]):
         raise UnitError(where, "bad binding", f"{what}.prefilter must be a non-empty literal")
+    pre = b.get("prefilter", "")
+    if isinstance(pre, str) and any(ord(c) < PREFILTER_FORBIDDEN_BELOW for c in pre):
+        raise UnitError(where, "bad prefilter",
+                        f"{what}.prefilter {pre!r} contains a control character: JSON escapes "
+                        "it, so the raw envelope never holds it, and it would break the "
+                        "sidecar line (bsd-i1b3 r1 M3)")
     for ch in PREFILTER_FORBIDDEN:
         if ch in b.get("prefilter", ""):
             raise UnitError(where, "bad prefilter",
@@ -895,7 +905,7 @@ def _root_flag(words: "tuple[str, ...]") -> "str | None":
     return None
 
 
-def effective_targets(env: dict) -> "list[str | None]":
+def effective_targets(env: dict, command_ere: "str | None" = None) -> "list[str | None]":
     """The directories a tool call acts in (task-I1.b3 #d3): `where` and `when` are judged on
     these, never on the envelope's `cwd` alone. ch-bsd counted 360 of 551 live git events
     running `cd <clone> && git ...` under the dev tree's `cwd`
@@ -907,15 +917,26 @@ def effective_targets(env: dict) -> "list[str | None]":
     a leading `cd X &&` / `pushd X`, then by `git -C X`, `--root X` or `REFMATRIX_ROOT=X` (a
     store root counts as the tree it serves). A `cd $X` is not followed: that target is None
     (unknown), which no `where` but `any` accepts. Any other call has one target, `cwd`.
-    Distinct targets, in order; never empty."""
+    Distinct targets, in order; never empty.
+
+    `command_ere` (the bind's `match.command`): only the simple commands it hits count, so
+    `where` judges the command the rule is about, not any command of the line (bsd-i1b3 r1
+    S1: `(cd <no-store> && zapstore --all) && ls` from the store tree was denied). A command's
+    text is its leading assignments and its words joined by spaces (quoting is gone); when no
+    single command matches (the pattern spans an operator), every command counts, as before."""
     cwd = env.get("cwd") or None
     ti = env.get("tool_input")
     cmd = ti.get("command") if isinstance(ti, dict) else None
     if not isinstance(cmd, str) or not cmd.strip():
         return [cwd]
     from refmatrix import shell_calls
+    calls = shell_calls.calls(cmd, cwd or "")
+    if command_ere:
+        hit = [c for c in calls if re.search(command_ere, " ".join(
+            [f"{k}={v}" for k, v in c.env.items()] + list(c.words)))]
+        calls = hit or calls
     out: "list[str | None]" = []
-    for c in shell_calls.calls(cmd, cwd or ""):
+    for c in calls:
         t = c.repo
         moved = c.env.get("REFMATRIX_ROOT")
         if moved is None:
@@ -942,7 +963,7 @@ def _bind_fires(b: dict, env: dict, deadline: "float | None" = None) -> bool:
     if not _who(b.get("who", "any"), env):
         return False
     spec = b.get("where", "any")
-    for target in effective_targets(env):
+    for target in effective_targets(env, (b.get("match") or {}).get("command")):
         if not _where(spec, target):
             continue
         if b.get("when") and not _when(b["when"], target, deadline):
@@ -1710,8 +1731,14 @@ def _once_path(d: Path, ctx: str, entry: dict) -> Path:
 def once_suppresses(root: Path, session: str, env: dict, entry: dict, now: float) -> bool:
     """Was `entry` already delivered in this context since its last compaction? An entry
     older than the context's marker (`stm.last_marker`: the subagent's own for an `agent_id`)
-    suppresses nothing; an unreadable marker counts as now (10.3 f5); an unreadable entry
-    suppresses nothing (the inject is delivered again)."""
+    suppresses nothing; an unreadable entry suppresses nothing (the inject is delivered again).
+
+    An unreadable marker resets against the marker FILE's mtime, or, when even that cannot be
+    read, against nothing; never against `now` (bsd-i1b3 r1 B1, 2026-11-26). 10.3 f5's "read it
+    as a compaction now" is safe for an inject but traps a gate: no once entry is ever newer
+    than `now`, so every retry was denied again (probe p1: gated, gated, gated), breaking AC-4
+    and D5. The mtime still re-delivers once after the corrupt marker appeared, and the retry
+    then passes."""
     from refmatrix import stm
     p = _once_path(once_dir(root, session), _ctx(env), entry)
     try:
@@ -1724,8 +1751,15 @@ def once_suppresses(root: Path, session: str, env: dict, entry: dict, now: float
         agent = env.get("agent_id") or None
         m = stm.last_marker(root, session, agent_id=str(agent) if agent else None)
         if m is not None:
-            marker_ts = now if m.source == "unreadable" else m.ts
-            if ts < marker_ts:
+            if m.source == "unreadable":
+                mp = stm.marker_path(root, session, str(agent) if agent else None)
+                try:
+                    marker_ts: "float | None" = mp.stat().st_mtime
+                except OSError:
+                    marker_ts = None
+            else:
+                marker_ts = m.ts
+            if marker_ts is not None and ts < marker_ts:
                 return False
     return True
 
@@ -1893,6 +1927,11 @@ def fire(root: Path, event: str, raw: str, *, started: float) -> FireResult:
         res.failures.append(f"`rules fire --event {event}` decides tool events only")
         return res
 
+    # `_decide_each` calls `decide` one entry at a time, so `decide`'s own sort never ran
+    # across entries: over the cap units were packed by id, not priority (bsd-i1b3 r1 B2; probe
+    # p2: at priorities 70/80/90 the 90 became the pointer). Most decisive, then priority, then
+    # id, as `decide` orders them.
+    items.sort(key=lambda it: (PRECEDENCE[it.fired.outcome], -it.fired.priority, it.entry["id"]))
     rows: "list[dict]" = [_row(env, event, e, "error", cause=c) for e, c in errors]
     session = str(env.get("session_id") or "")
     outcome, chosen = None, []
@@ -1961,8 +2000,13 @@ def _row_ts(r: dict) -> str:
     return str(t) if t else "?"
 
 
+# The longest cause a failure row or a report line carries (bsd-i1b3 r1 M1); the wrapper cuts
+# the row's `stderr` at the same length (`hooks._counted`).
+CAUSE_MAX_CHARS = 200
+
+
 def _row_cause(r: dict) -> str:
-    s = " ".join(str(r.get("stderr") or "").split())
+    s = " ".join(str(r.get("stderr") or "").split())[:CAUSE_MAX_CHARS]
     return s or f"exit {r.get('exit')}"
 
 

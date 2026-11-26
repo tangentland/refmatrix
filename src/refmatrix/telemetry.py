@@ -2725,10 +2725,11 @@ def instructions_view(root: Path, *, since: "str | None" = None) -> dict:
     hash. `since` keeps rows whose `ts` is at or after the ISO prefix (the other views' rule).
 
     Shape (RED's trap 5): {"units": [{"unit", "name", "agent_type", "outcomes", "bytes",
-    "last"}], "unreadable_lines": N}, plus "error" when the ledger cannot be read and "notes"
-    when a known-file listing was incomplete."""
+    "last"}], "unreadable_lines": N, "hook_failures": `hook_failures_view`}, plus "error"
+    when the ledger cannot be read and "notes" when a known-file listing was incomplete."""
     from refmatrix import instructions, jsonl_ledger
-    out: dict = {"units": [], "unreadable_lines": 0}
+    out: dict = {"units": [], "unreadable_lines": 0,
+                 "hook_failures": hook_failures_view(root)}
     p = instructions.ledger_path(root)
     try:
         rows, out["unreadable_lines"] = jsonl_ledger.read(p)
@@ -2773,6 +2774,26 @@ def _iso_epoch(ts: str) -> float:
     return t if t is not None else 0.0
 
 
+def hook_failures_view(root: Path) -> dict:
+    """The counted hook failures (`<store>/hook_failures.jsonl`, task-I1.b3 #d8, #d9) for
+    `telemetry --context`: risk 7 names it a loud point beside the SessionStart line, and it did
+    not read the file (bsd-i1b3 r1 S4). {"rows", "dispatcher", "capture", "unreadable_lines",
+    "last" (the newest row's time, ISO), "last_cause"}, or {"error"} when the file exists and
+    cannot be read. Every row is counted; the report's once-per-count state is not consulted."""
+    from refmatrix import instructions, jsonl_ledger
+    p = Path(root) / instructions.HOOK_FAILURES_REL
+    try:
+        rows, bad = jsonl_ledger.read(p)
+    except OSError as e:
+        return {"error": f"{p}: {type(e).__name__}: {e}"}
+    cap = sum(1 for r in rows if r.get("kind") == "capture")
+    last = rows[-1] if rows else None
+    return {"rows": len(rows), "dispatcher": len(rows) - cap, "capture": cap,
+            "unreadable_lines": bad,
+            "last": instructions._row_ts(last) if last else None,
+            "last_cause": instructions._row_cause(last) if last else None}
+
+
 def instructions_lines(view: dict) -> "list[str]":
     """The `instructions` view as plain lines (RED's trap 6: `click.echo`, never a rich table
     that wraps): a head line with the entry and unreadable counts, then one line per entry:
@@ -2790,6 +2811,15 @@ def instructions_lines(view: dict) -> "list[str]":
         last = (g.get("last") or "")[:16].replace("T", " ") or "-"
         who = f"  agent {g['agent_type']}" if g.get("agent_type") else ""
         out.append(f"  {name}  {outcomes}  {g['bytes']} B  last {last}{who}")
+    hf = view.get("hook_failures")
+    if isinstance(hf, dict):
+        if hf.get("error"):
+            out.append(f"  hook failures: unreadable: {hf['error']}")
+        else:
+            tail = (f", last {hf['last']}: {hf['last_cause']}" if hf.get("last") else "")
+            out.append(f"  hook failures: {hf.get('rows', 0)} (dispatcher {hf.get('dispatcher', 0)}"
+                       f", capture {hf.get('capture', 0)}), {hf.get('unreadable_lines', 0)} "
+                       f"unreadable line(s){tail}")
     for n in view.get("notes") or []:
         out.append(f"  note: {n}")
     return out
