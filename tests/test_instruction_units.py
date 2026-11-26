@@ -834,6 +834,24 @@ _FIRST_DENY_CASES = {
         _b("pass", ".venv-eval/bin/python -m pytest tests/test_hooks.py -q " + _TEE),
         _b("pass", ".venv-eval/bin/rmx sync", cwd="clone"),
         _b("pass", "rmx sync"),
+        # L288 P5: a cd to a variable assigned from $(mktemp ...) / $(cat ...) has no store;
+        # any other unresolved cd is judged at the envelope's cwd (fails closed)
+        _b("pass", "B=$(mktemp -d /private/tmp/claude-501/x.XXXX); cd $B/p && "
+           ".venv-eval/bin/rmx sync"),
+        _b("pass", "B=$(cat /private/tmp/claude-501/sbx.path); cd $B && .venv-eval/bin/rmx sync"),
+        _b("fire", "cd $DEV && .venv-eval/bin/rmx sync"),
+        # L288 P6: `NAME=value;` is an assignment, not a command prefix
+        _b("pass", "R=/x/.venv-eval/bin/rmx; $R init"),
+        # L288 P7: help and version touch no store
+        *(_b("pass", ".venv-eval/bin/rmx " + a) for a in ("--help", "-h", "version",
+                                                          "--version", "-V")),
+        # L288 P1: a quoted grep regex or a heredoc body is not run; bash -c / eval / a heredoc
+        # fed to a shell are
+        _b("pass", "grep -nE 'x|.venv-eval/bin/rmx sync' workflow/plan.md"),
+        _b("pass", "cat <<'EOF'\n.venv-eval/bin/rmx sync\nEOF"),
+        _b("fire", 'bash -c ".venv-eval/bin/rmx sync"'),
+        _b("fire", 'eval ".venv-eval/bin/rmx sync"'),
+        _b("fire", "bash <<'EOF'\n.venv-eval/bin/rmx sync\nEOF"),
     ],
     "subagent-store-write": [
         *(_b("fire", c, form="sub") for c in (
@@ -852,19 +870,37 @@ _FIRST_DENY_CASES = {
         _b("pass", "rmx sync"),
         _b("pass", "rmx memory compile", form="sub"),
         _b("pass", 'rmx context "daemon restart"', form="sub"),
+        # L288 P1 / P6
+        _b("pass", "grep -nE 'sync|rmx sync' workflow/plan.md", form="sub"),
+        _b("pass", "python3 - <<'EOF'\nprint('rmx sync')\nEOF", form="sub"),
+        _b("pass", "R=/x/bin/rmx; echo $R", form="sub"),
+        _b("fire", 'bash -c "rmx sync"', form="sub"),
+        _b("fire", "sh <<'EOF'\nrmx sync\nEOF", form="sub"),
     ],
     "no-store-export": [
-        _b("fire", "export REFMATRIX_ROOT={proj}/.refmatrix"),
+        _b("fire", "export REFMATRIX_ROOT=$PWD/.refmatrix"),
         _b("fire", "export REFMATRIX_ROOT=" + DEV + "/.refmatrix && .venv-eval/bin/python -m "
            "pytest -q " + _TEE, form="sub", cwd="clone"),
-        _b("fire", "ln -s {proj}/.refmatrix .refmatrix", form="sub", cwd="clone"),
-        _b("fire", "cp -r {proj}/.refmatrix ./.refmatrix", form="sub", cwd="clone"),
+        _b("fire", "ln -s {proj}/.refmatrix /Volumes/littlebig/refmatrix-x/.refmatrix",
+           form="sub", cwd="clone"),
+        _b("fire", "cp -r {proj}/.refmatrix /Volumes/littlebig/refmatrix-x/", form="sub",
+           cwd="clone"),
         _b("fire", "cp -R " + DEV + "/.refmatrix /Volumes/littlebig/refmatrix-x/", form="sub",
            cwd="clone"),
         _b("pass", "cp .refmatrix/catalog.read.duckdb {scratch}/catalog.read.duckdb"),
         _b("pass", "REFMATRIX_ROOT={proj}/.refmatrix rmx context store_lock"),
         _b("pass", "unset REFMATRIX_ROOT"),
         _b("pass", "ls -la .refmatrix"),
+        # L288 P4: a value under a sandbox variable or a temp root passes; $PWD, $(pwd), $HOME,
+        # ~ and a literal live path fire. A quoted value is still read as a value (P1).
+        _b("pass", "export REFMATRIX_ROOT=$SANDBOX/.refmatrix"),
+        _b("pass", "export REFMATRIX_ROOT=/private/tmp/claude-501/sbx/.refmatrix"),
+        _b("pass", "B=$(mktemp -d); cp -R .refmatrix $B/"),
+        _b("pass", "cp -R .refmatrix /private/tmp/claude-501/sbx/"),
+        _b("fire", "export REFMATRIX_ROOT=$(pwd)/.refmatrix"),
+        _b("fire", "export REFMATRIX_ROOT=$HOME/claude_tools/refmatrix/.refmatrix"),
+        _b("fire", "export REFMATRIX_ROOT=~/claude_tools/refmatrix/.refmatrix"),
+        _b("fire", 'export REFMATRIX_ROOT="' + DEV + '/.refmatrix"'),
     ],
     "deploy-tree-edit": [
         _e("fire", DEPLOY + "/src/refmatrix/cli.py"),
@@ -902,6 +938,11 @@ _FIRST_DENY_CASES = {
         _b("pass", "git -C ~/refmatrix status"),
         _b("pass", "git -C ~/refmatrix log --oneline -3"),
         _b("pass", "git -C ~/claude_tools/refmatrix checkout master"),
+        # L288 P2: -q / --quiet anywhere among the flags, any redirect or pipe after `master`
+        _b("pass", "git -C ~/refmatrix pull -q --ff-only origin master 2>&1 | tail -3"),
+        _b("pass", "git -C ~/refmatrix pull --ff-only -q origin master"),
+        _b("pass", "git -C ~/refmatrix pull --quiet --ff-only origin master > /dev/null"),
+        _b("fire", "git -C ~/refmatrix pull -q origin master 2>&1 | tail -3"),
     ],
     "release-branch-commit": [
         _b("fire", "git checkout release"),
@@ -943,6 +984,12 @@ _FIRST_DENY_CASES = {
         _b("pass", "git add src/refmatrix/cli.py"),
         _b("pass", "git add ./src/refmatrix/cli.py"),
         _b("pass", "git commit --amend --no-edit"),
+        # L288 P3: `add -A` / `--all` / `.` followed by a pathspec passes; `add -u` fires
+        _b("pass", "git add -A src/refmatrix/cli.py tests/test_a.py"),
+        _b("pass", "git add --all src/refmatrix/cli.py"),
+        _b("pass", "git add . src/refmatrix/cli.py"),
+        _b("fire", "git add -u"),
+        _b("fire", "git add -A && git commit -m wip"),
     ],
     "hub-start": [
         _b("fire", "rmx hub start"),
@@ -984,6 +1031,14 @@ _FIRST_DENY_CASES = {
            new=_V_NEW),
         _e("pass", "{proj}/pyproject.toml", form="sub", tool="MultiEdit",
            old='requires-python = ">=3.10"', new='requires-python = ">=3.11"'),
+        # L288 P9: a subagent's Bash in-place edit of the version line fires; the lead's
+        # release-time sed in the store tree passes
+        _b("fire", "sed -i '' 's/^version = \"0.85.0\"/version = \"0.86.0\"/' pyproject.toml",
+           form="sub"),
+        _b("fire", "perl -pi -e 's/__version__ = \"0.85.0\"/__version__ = \"0.86.0\"/' "
+           "src/refmatrix/__init__.py", form="sub", cwd="clone"),
+        _b("pass", "sed -i '' 's/^version = \"0.85.0\"/version = \"0.86.0\"/' pyproject.toml"),
+        _b("pass", "sed -i '' 's/x = 1/x = 2/' src/refmatrix/cli.py", form="sub", cwd="clone"),
     ],
     "test-output-to-file": [
         _b("fire", ".venv-eval/bin/python -m pytest tests/test_hooks.py -q"),
@@ -999,6 +1054,17 @@ _FIRST_DENY_CASES = {
         # pytest's own temp root holds the word: a command run THERE is not a test run
         _b("pass", "ls /private/tmp/pytest-of-rmxtest1/pytest-12/"),
         _b("pass", "cd /private/tmp/pytest-of-rmxtest1/pytest-12/test_a0 && git status"),
+        # L288 P1: heredoc bodies fed to python / cat and quoted regexes are not run
+        _b("pass", "python3 - <<'EOF'\nimport subprocess\nprint('pytest -q')\nEOF"),
+        _b("pass", "cat <<'EOF'\n.venv-eval/bin/python -m pytest -q\nEOF"),
+        _b("pass", "grep -nE 'rmx|pytest' workflow/plan.md"),
+        _b("fire", "bash <<'EOF'\n.venv-eval/bin/python -m pytest -q\nEOF"),
+        _b("fire", 'bash -c ".venv-eval/bin/python -m pytest -q"'),
+        _b("fire", 'eval "pytest -q tests/test_a.py"'),
+        # L288 P6, P8
+        _b("pass", "T=/x/.venv-eval/bin/pytest; echo $T"),
+        _b("pass", "pytest --help"),
+        _b("pass", ".venv-eval/bin/python -m pytest --version"),
     ],
     "no-skipped-groups": [
         _b("fire", "pytest -q --ignore=tests/test_hooks.py " + _TEE),
@@ -1011,6 +1077,10 @@ _FIRST_DENY_CASES = {
         _b("pass", "pytest tests/test_a.py " + _TEE),
         _b("pass", "rg -n -- '--deselect' scripts/lane-local.sh"),
         _b("pass", "ls --ignore='*.pyc' /private/tmp/pytest-of-rmxtest1/pytest-12/"),
+        # L288 P1, P8
+        _b("pass", "pytest --help"),
+        _b("pass", "grep -nE 'x|pytest --deselect' workflow/plan.md"),
+        _b("fire", 'bash -c "pytest -q --deselect tests/test_a.py::test_a ' + _TEE + '"'),
     ],
     "commit-before-mutation": [
         _e("fire", _PY % "dirty", form="tester", cwd="dirty"),
@@ -1028,6 +1098,10 @@ _FIRST_DENY_CASES = {
         _e("pass", _PY % "dirty", form="sub", cwd="dirty"),
         _e("pass", _PY % "dirty", cwd="dirty"),
         _e("pass", _PY % "clone", form="tester", cwd="proj"),
+        # GREEN's flag 1 (L288): outside any git repo the state is not applicable: no fire and
+        # no counted failure (`_run_case` fails a pass that counts one)
+        _e("pass", "{scratch}/notes.py", form="tester", cwd="scratch"),
+        _b("pass", "sed -i '' 's/a/b/' notes.py", form="tester", cwd="scratch"),
     ],
 }
 assert set(_FIRST_DENY_CASES) == set(FIRST_DENIES)
@@ -1264,6 +1338,41 @@ def test_this_checkouts_local_units(uid, tmp_path):
                 assert res.outcome == want, (uid, res)
         _through_the_command(path, unit, res.side, res.index, res.outcome,
                              tmp_path / f"{res.side}{res.index}")
+
+
+@pytest.mark.parametrize("case", ["no-repo", "corrupt-index"])
+def test_commit_before_mutation_git_state(case, tmp_path):
+    """GREEN's flag 1 (L288). `commit-before-mutation`'s `git-dirty` state, read by the
+    generated dispatcher for a ch-test-engineer Edit: outside any git repo (`git` says `not a
+    git repository`) the rule does not apply, so nothing is printed and no failure is counted;
+    in a repo whose index is corrupt (`git` exits 128 with another message) the call is allowed
+    and ONE failure is counted, naming the git error.
+    6a2f837b: `no-repo` counts a failure."""
+    root, proj, hooks, compiled = _first_deny_sandbox()
+    d = tmp_path / case
+    if case == "no-repo":
+        d.mkdir()
+        u.no_store_above(d)
+    else:
+        u.make_repo(d)
+        (d / ".git" / "index").write_bytes(b"not an index")
+    target = d / "src" / "refmatrix" / "cli.py"
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text("x = 1\n")
+    ti = {"file_path": str(target), "old_string": "x = 1", "new_string": "x = 2"}
+    env_in = u.tool_env(proj, "i1c-flag1-" + case, "PreToolUse", "Edit", ti, cwd=d,
+                        **_FORMS["tester"])
+    f0 = len(u.failure_rows(root))
+    r = u.fire_dispatch(root, hooks, env_in, timeout=60)
+    fails = u.failure_rows(root)[f0:]
+    u.assert_not_blocked(r, case)
+    if case == "no-repo":
+        assert r.stdout.strip() == b"", r.stdout[:300]
+        assert fails == [], f"flag 1: a file outside any repo counted a failure: {fails}"
+        return
+    assert len(fails) == 1, f"flag 1: a corrupt repo must still be counted once: {fails}"
+    text = json.dumps(fails[0])
+    assert "not a git repository" not in text and "index" in text.lower(), fails[0]
 
 
 def test_lead_writes_src_gate_passes_on_the_retry():
