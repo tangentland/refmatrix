@@ -681,11 +681,10 @@ def _add_instruction_entries(block: dict, refmatrix_root: Path,
       report of `hook_failures.jsonl` (D8, D9), rendered whenever SessionStart is listed. Its
       shell preamble says, in one line, that `rmx` is not on PATH when it is not.
     - PreToolUse and PostToolUse, NO matcher (the prefilter decides): `_dispatch_cmd`, each
-      rendered when its event is listed AND a compiled unit delivers on a tool event
-      (`instructions.delivery_events`; a `context` unit's `post` fallback lands on
-      PostToolUse). An event no unit delivers on exits at its sidecar line
-      (`instructions.SIDECAR_NONE`). It carries a Claude Code `timeout`; the dispatcher stops
-      one second inside it."""
+      rendered when its event is listed AND a compiled unit's outcome lands on it
+      (`instructions.delivery_events`, RED's trap 1; a `context` unit's `post` fallback lands
+      on PostToolUse). It carries a Claude Code `timeout`; the dispatcher stops one second
+      inside it."""
     events = parse_instruction_events(list(instructions) if instructions else None) or []
     hooks = block["hooks"]
     marker = HOOK_ENV + _baked_rmx(refmatrix_root, "focus hook --event compact-marker")
@@ -707,7 +706,7 @@ def _add_instruction_entries(block: dict, refmatrix_root: Path,
         from refmatrix import instructions as instructions_mod
         landing = instructions_mod.delivery_events(Path(refmatrix_root).parent)
         for ev in tool_events:
-            if landing is not None and not landing:
+            if landing is not None and ev not in landing:
                 continue
             hooks.setdefault(ev, []).append(
                 {"hooks": [{"type": "command", "command": _dispatch_cmd(refmatrix_root, ev),
@@ -738,16 +737,14 @@ def _dispatch_cmd(refmatrix_root: Path, event: str) -> str:
     tests the raw envelope: on a definite no-match it exits 0 having started no process (the
     `cat` that reads stdin aside: b0 measured this form). A missing or unreadable sidecar, an
     event line with no pattern (a bind with no prefilter), or a match goes to Python, which
-    decides and counts a missing sidecar; the `SIDECAR_NONE` line (no unit delivers on this
-    event) exits 0. `[[ =~ ]]` exits 2 on a bad pattern: that is not a
+    decides and counts a missing sidecar. `[[ =~ ]]` exits 2 on a bad pattern: that is not a
     miss either. Through `_counted`: every failure ends at exit 0, counted."""
-    from refmatrix.instructions import SIDECAR_NONE, SIDECAR_REL
+    from refmatrix.instructions import SIDECAR_REL
     side = Path(refmatrix_root).parent / SIDECAR_REL
     return (HOOK_ENV
             + f"J=$(cat); P=; G=0; F='{side}'; "
             "if [ -r \"$F\" ]; then while IFS=$'\\t' read -r e p; do "
             f"if [ \"$e\" = {event} ]; then P=$p; G=1; break; fi; done < \"$F\"; fi; "
-            f"if [ $G = 1 ] && [ \"$P\" = '{SIDECAR_NONE}' ]; then exit 0; fi; "
             "if [ $G = 1 ] && [ -n \"$P\" ]; then [[ $J =~ $P ]]; "
             "if [ $? -eq 1 ]; then exit 0; fi; fi; "
             + _counted(f"printf '%s' \"$J\" | {_fire_rmx(refmatrix_root, event)}",
