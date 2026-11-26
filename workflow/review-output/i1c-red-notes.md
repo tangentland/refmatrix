@@ -213,3 +213,68 @@ Contracts the tests fix where the spec leaves a choice. Each is RED's reading; t
   names it.
 
 {#not-tested-list}
+
+## The fold (L288 P1-P9, GREEN's flag 1) {#fold}
+
+rel: depends-on -> [[instruction-replay#pattern-bugs]]
+
+The cases are at `7331d5b7` (first commit `3afb4bc8`), on GREEN `6a2f837b` plus master
+`774fa534`, merged. All but the `test_commit_before_mutation_git_state` pair are cases in
+`_FIRST_DENY_CASES`, so `test_first_denies_fire_and_pass[<unit>]` lists each failing case by
+index.
+
+- `i1c-fold-red-units.log` (`tests/test_instruction_units.py`): 10 failed, 193 passed.
+  - The failures are `test_first_denies_fire_and_pass` for dev-rmx-live-store,
+    subagent-store-write, no-store-export, deploy-from-master, add-all-shared-tree,
+    version-edit, test-output-to-file, no-skipped-groups and commit-before-mutation, plus
+    `test_commit_before_mutation_git_state[no-repo]`.
+- `i1c-fold-red-rest.log` (dispatch, hooks_reproducible, hook_wiring, repo_hooks_in_sync):
+  153 passed, 1 skipped (the pinned one).
+
+{#fold-runs}
+
+| case (unit, index at 7331d5b7) | fails at 6a2f837b? | kills |
+|---|---|---|
+| P1 pass: `cat <<EOF` / `python3 - <<EOF` bodies, quoted `grep -E 'x\|…'` (dev-rmx pass[18],[19]; ssw pass; tof pass; nsg grep pass) | yes (fired) | GREEN today: no masking |
+| P1 fire: `bash -c "…"`, `eval "…"` (dev-rmx fire[20],[21]; ssw fire[27]; tof fire[15],[16]; nsg fire[12]) | yes (not denied) | the fold masking a shell's `-c` / `eval` argument as quoted text |
+| P1 fire: a heredoc fed to `bash` / `sh` (dev-rmx fire[22], ssw, tof) | no (guard) | a mask over every heredoc body, the shell-fed one included |
+| P1 / P4 fire: `export REFMATRIX_ROOT="<live path>"` | no (guard) | a mask over quoted assignment values |
+| P2 pass: `pull -q --ff-only …`, `--ff-only -q`, `--quiet … > /dev/null` (dfm pass[10]-[12]) | yes | GREEN today; an `unless` that drops the flag order |
+| P2 fire: `pull -q origin master …` (dfm) | no (guard) | `-q` read as a pass without `--ff-only` |
+| P3 pass: `add -A`, `--all`, `.` plus a pathspec (aas pass[15]-[17]) | yes | GREEN today |
+| P3 fire: `git add -u` (aas fire[18]) | yes (not denied) | GREEN today does not bind `-u` |
+| P3 fire: `git add -A && git commit …` | no (guard) | a pathspec read across `&&` |
+| P4 pass: `$SANDBOX`, `/private/tmp/…`, `cp -R … $B/`, `cp -R … /private/tmp/…` (nse pass[9]-[12]) | yes | GREEN today |
+| P4 fire: `$(pwd)`, `$HOME`, `~`, quoted live path | no (guard) | "any `$` value passes" |
+| P5 fire: `cd $DEV && .venv-eval/bin/rmx sync` (dev-rmx fire[11]) | yes (not denied) | an unresolved `cd` read as no target (GREEN today) |
+| P5 pass: `B=$(mktemp …); cd $B/p && …`, `B=$(cat …); cd $B && …` | no (guard) | failing closed on a mktemp / cat variable as well |
+| P6 pass: `R=/x/.venv-eval/bin/rmx; $R init` (dev-rmx pass[12]), `T=/x/.venv-eval/bin/pytest; echo $T` (tof pass[17]), `R=/x/bin/rmx; echo $R` (ssw) | yes, dev-rmx and tof | a head that allows `=` in its path prefix |
+| P7 pass: `rmx --help`, `-h`, `version`, `--version`, `-V` (dev-rmx pass[13]-[17]) | yes | GREEN today |
+| P8 pass: `pytest --help`, `-m pytest --version` (tof pass[18],[19]); `pytest --help` (nsg) | tof yes; nsg no (guard) | GREEN today |
+| P9 fire: a subagent's `sed -i` on pyproject's version line, `perl -pi` on `__init__.py` (ve fire[11],[12]) | yes (not denied) | no Bash bind (GREEN today); a bind on the wrong file |
+| P9 pass: the main session's `sed -i` in the store tree; a subagent's `sed -i` on `cli.py` | no (guard) | the Bash bind missing `who: subagent`; a bind on any file |
+| flag 1 pass: a tester's Edit / `sed -i` outside any repo (cbm pass[14],[15]) and `test_commit_before_mutation_git_state[no-repo]` | yes (counted a failure) | `not a git repository` counted (GREEN today) |
+| flag 1: `test_commit_before_mutation_git_state[corrupt-config]` (one failure counted) | no (guard) | every git failure read as not applicable |
+
+{#fold-map}
+
+### Fold traps for the lead {#fold-traps}
+
+1. **The test sandbox is under `/private/tmp`.** P4's temp-root exemption would have turned the
+   existing fires that name `{proj}` into passes, so those fires now use the
+   `/Volumes/littlebig/…` and live literal paths. A relative destination such as `./.refmatrix`
+   in a temp cwd cannot be pinned as a fire here. RED's reading: a relative destination is
+   judged after resolving it against `cwd`. {#ft-tmp}
+2. **The 200-char cause cap** cuts a `when:` failure row after the git command and path, so the
+   row never shows which git error occurred. Flag 1's counted case asserts only that one
+   failure row names the unit. Option: put git's stderr first. {#ft-cap}
+3. **`bash -c "…"` and `eval "…"` are not denied today.** Quoted text is already invisible to
+   GREEN's heads, so P1 has to unmask these as well as mask the others. {#ft-unmask}
+4. **P6 is an accepted under-match.** `R=…/.venv-eval/bin/rmx; $R init` does run the dev rmx,
+   and it passes. The same holds for P4's "a variable that holds the live path". {#ft-p6}
+5. **P1 passes a heredoc fed to `python3 -`** even when that Python shells out. P5 recognises
+   only a variable assigned in the same command. {#ft-p1-python}
+6. **P9's Bash bind is who-only.** A subagent's `sed -i` of the version line fires in any tree;
+   the lead's main-session `sed -i` passes. {#ft-p9}
+
+{#fold-traps-body}
