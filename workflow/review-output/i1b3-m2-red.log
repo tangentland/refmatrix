@@ -1,0 +1,100 @@
+# local-lane slot=rmxtest1 sha=7a74f0654633856e660a735f4c23262475f5ecbc start=2026-11-26 07:30:56 load={ 10.61 10.58 10.35 }
+pyc-guard: recompiled 26 timestamp pyc(s) under /Users/rmxtest1/lane/runs/i1b3-m2-red.OF4i/src/refmatrix as checked-hash (bug-037)
+F.F..................................................................... [ 50%]
+.....................X...........................................F....   [100%]
+=================================== FAILURES ===================================
+_______ test_r1_hook_budget_table_names_every_channel_event_and_command ________
+
+    def test_r1_hook_budget_table_names_every_channel_event_and_command():
+        """R1: one module, one table, keyed by 21.1's channel names; the generated hook COMMAND is
+        the unit (d9): `scan_cmd` = scan_prompt + curator_status, `sess_cmd` = curator_status."""
+        hb = s.hook_budget_mod()
+        assert hb is not None, "R1: refmatrix.hook_budget is not built"
+>       assert set(hb.CHANNEL_BUDGET_BYTES) == CHANNELS
+E       AssertionError: assert {'curator_sta...l_state', ...} == {'curator_sta...ion_pre', ...}
+E         
+E         Extra items in the right set:
+E         'instruction_post'
+E         'instruction_pre'
+E         Use -v to get more diff
+
+tests/test_task25_1_recall_budget.py:145: AssertionError
+_____________________ test_r1_env_override_and_non_integer _____________________
+
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x117158830>
+
+    def test_r1_env_override_and_non_integer(monkeypatch):
+        """R1: RMX_HOOK_BUDGET_BYTES overrides every channel; a non-integer names the variable."""
+        hb = s.hook_budget_mod()
+        assert hb is not None, "R1: refmatrix.hook_budget is not built"
+        monkeypatch.setenv("RMX_HOOK_BUDGET_BYTES", "3000")
+>       assert {hb.budget(c) for c in CHANNELS} == {3000}
+                ^^^^^^^^^^^^
+
+tests/test_task25_1_recall_budget.py:177: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+channel = 'instruction_post'
+
+    def budget(channel: str) -> int:
+        """The byte budget of `channel`: `RMX_HOOK_BUDGET_BYTES` when set (it overrides EVERY
+        channel), else the table. An unknown channel raises `ValueError` (a caller bug)."""
+        if channel not in CHANNEL_BUDGET_BYTES:
+>           raise ValueError(f"hook_budget: unknown channel {channel!r}; known: "
+                             f"{', '.join(sorted(CHANNEL_BUDGET_BYTES))}")
+E           ValueError: hook_budget: unknown channel 'instruction_post'; known: curator_status, focus_context, focus_input, handoff_remind, prompt_recall, recall_state, scan_prompt, session_start
+
+src/refmatrix/hook_budget.py:184: ValueError
+________________ test_m2_by_producer_counts_every_hook_producer ________________
+
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest1/pytest-603/test_m2_by_producer_counts_eve0')
+
+    def test_m2_by_producer_counts_every_hook_producer(tmp_path):
+        """bsd-251 m-2 / L68 (2026-11-14): `by_producer` is pinned for every channel (`precompact` retired and `handoff_remind` added by the L202 fold), not only
+        `recall_state`. A cli.log is written whose rows carry the argv of each GENERATED hook
+        producer (source "hook", a distinct size each, two for `prompt_recall`), plus rows that
+        must count nowhere: the same commands run interactively, a hook `focus hook --event tool`,
+        and a hook `memory recall` with none of the three channel flags. Kills bsd-251 m5
+        (`--stdin-json` → None) and any other mis-mapped channel. task-I1.b3 #d6: the dispatcher's
+        `rules fire --event PreToolUse` / `PostToolUse` count as `instruction_pre` /
+        `instruction_post`."""
+        from refmatrix import hook_budget, telemetry
+        from tests import instruction_units_support as iu
+        # The per-test sandbox store (real, initialized): the dispatcher rows need a real
+        # `install-hooks --apply` in its project (`_dispatcher_cmds`). The cli.log written below
+        # replaces whatever that apply logged.
+        root, _proj = iu.sandbox()
+        rows, want = [], {}
+        for i, (ev, needle, prod) in enumerate(_PRODUCER_OF):
+>           argv = _generated_argv(root, ev, needle)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_task25_1_recall_budget.py:2114: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+root = PosixPath('/private/tmp/rmx-a8s6e6s1/r/138/.refmatrix')
+event = 'PreToolUse', needle = 'rmx rules fire --event PreToolUse'
+
+    def _generated_argv(root: Path, event: str, needle: str) -> list[str]:
+        """The cli.log `argv` (after `rmx`) of the generated hook segment that runs `needle`: the
+        command split on `;` / `&&` / `||`, the segment shlex-split, redirections dropped."""
+        if "rules fire" in needle:
+            cmds = _dispatcher_cmds(root, event)
+        else:
+            cmds = [cmd for _e, _m, cmd in h.hook_entries(root, event)]
+        for cmd in cmds:
+            for seg in re.split(r"\s*(?:;|&&|\|\|)\s*", s.after_env(cmd)):
+                if needle in seg:
+                    toks = shlex.split(seg)
+                    toks = toks[toks.index("rmx") + 1:]
+                    return [x for x in toks if not re.match(r"^\d?>|^&$|^<", x)]
+>       raise AssertionError(f"no generated {event} segment runs {needle!r}")
+E       AssertionError: no generated PreToolUse segment runs 'rmx rules fire --event PreToolUse'
+
+tests/test_task25_1_recall_budget.py:2094: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_task25_1_recall_budget.py::test_r1_hook_budget_table_names_every_channel_event_and_command
+FAILED tests/test_task25_1_recall_budget.py::test_r1_env_override_and_non_integer
+FAILED tests/test_task25_1_recall_budget.py::test_m2_by_producer_counts_every_hook_producer
+3 failed, 138 passed, 1 xpassed in 163.53s (0:02:43)
+exit 1

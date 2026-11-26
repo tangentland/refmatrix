@@ -1,0 +1,507 @@
+# local-lane slot=rmxtest1 sha=bd3f4372c1e9c9cd70d70faf72702260e1692e97 start=2026-11-26 07:54:45 load={ 6.78 8.07 8.39 }
+pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest1/lane/runs/i1b3-mut-M19.tE3q/src/refmatrix as checked-hash (bug-037)
+FFFF.FFFF                                                                [100%]
+=================================== FAILURES ===================================
+________________ test_failures_allow_and_are_counted[no-table] _________________
+
+case = 'no-table'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest1/pytest-638/test_failures_allow_and_are_co0')
+
+    @pytest.mark.parametrize("case", _AC7)
+    def test_failures_allow_and_are_counted(case, tmp_path):
+        """AC-7 (D8, ADR-0007 #dispatcher-failure, bug-308). A call `sample-deny` would deny
+        (`rmfoo --all build/`) under one failure each: the compiled table removed; holding `{`;
+        mode 000; an `rmx` that is click's usage error at exit 2 (an older deploy). The command
+        exits 0 (never 2), prints no deny, and `<store>/hook_failures.jsonl` gains ONE row with
+        `hook`, `exit` and `stderr` (the old rmx: exit 2 and its last stderr line). The state is
+        then repaired and the dispatcher's SessionStart entry prints exactly one
+        `rmx rules: dispatcher failed 1 time(s) since <ts> (last: <cause>)` line; fired again with
+        no new failure it prints none. `no-rmx`: no `rmx` on PATH -> the call exits 0 unblocked,
+        and the SessionStart entry's shell preamble prints one line naming `rmx`.
+        HEAD: no dispatcher command is generated."""
+        root, proj, hooks = _setup()
+        table = proj / iu.COMPILED
+        saved = table.read_bytes()
+        env = None
+        if case == "no-table":
+            table.unlink()
+        elif case == "brace-table":
+            table.write_text("{")
+        elif case == "unreadable-table":
+            os.chmod(table, 0)
+        elif case == "old-rmx":
+            env = iu.hook_env(root, HOME=str(iu.shim_home(tmp_path, {"rmx": iu.OLD_RMX_SHIM})))
+        else:
+            bare = tmp_path / "barehome"
+            bare.mkdir()
+            env = iu.hook_env(root, HOME=str(bare), PATH="/usr/bin:/bin:/usr/sbin:/sbin")
+        before = len(iu.failure_rows(root))
+        try:
+            r = iu.fire_dispatch(root, hooks, iu.bash_env(proj, S, "rmfoo --all build/"), env=env,
+                                 timeout=60)
+        finally:
+            if table.exists():
+                os.chmod(table, 0o644)
+            table.write_bytes(saved)
+        iu.assert_not_blocked(r, case)
+    
+        if case == "no-rmx":
+            out, res = iu.session_report(root, hooks, proj, S, env=env)
+            mine = [(c, x) for c, x in res if iu.FIRE_NEEDLE in c]
+            assert mine and all(x.returncode == 0 for _c, x in mine), [
+                (c[-80:], x.returncode, x.stderr[-300:]) for c, x in res]
+            lines = [ln for ln in out.splitlines() if ln.strip()]
+            assert len(lines) == 1 and "rmx" in lines[0], (
+                f"D8: want one SessionStart line saying rmx is not on PATH: {lines}")
+            return
+    
+        rows = iu.failure_rows(root)[before:]
+        assert len(rows) == 1, f"D8: want ONE counted failure; rows {rows}"
+        row = rows[0]
+        assert {"hook", "exit", "stderr"} <= set(row), row
+        assert isinstance(row["hook"], str) and row["hook"], row
+        if case == "old-rmx":
+            assert (row["exit"], row["stderr"]) == (2, iu.OLD_RMX_LAST_LINE), row
+    
+        out1, _res = iu.session_report(root, hooks, proj, S)
+        said = iu.DISPATCH_FAILED_RE.findall(out1)
+>       assert len(said) == 1, f"D8: want one dispatcher-failed line at SessionStart: {out1!r}"
+E       AssertionError: D8: want one dispatcher-failed line at SessionStart: 'unowned_in_root=1 (see rmx recall-state)\nrmx session-pointer: migrated=0 legacy_pointers_dropped=0 pruned=0\n'
+E       assert 0 == 1
+E        +  where 0 = len([])
+
+tests/test_instruction_dispatch.py:559: AssertionError
+_______________ test_failures_allow_and_are_counted[brace-table] _______________
+
+case = 'brace-table'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest1/pytest-638/test_failures_allow_and_are_co1')
+
+    @pytest.mark.parametrize("case", _AC7)
+    def test_failures_allow_and_are_counted(case, tmp_path):
+        """AC-7 (D8, ADR-0007 #dispatcher-failure, bug-308). A call `sample-deny` would deny
+        (`rmfoo --all build/`) under one failure each: the compiled table removed; holding `{`;
+        mode 000; an `rmx` that is click's usage error at exit 2 (an older deploy). The command
+        exits 0 (never 2), prints no deny, and `<store>/hook_failures.jsonl` gains ONE row with
+        `hook`, `exit` and `stderr` (the old rmx: exit 2 and its last stderr line). The state is
+        then repaired and the dispatcher's SessionStart entry prints exactly one
+        `rmx rules: dispatcher failed 1 time(s) since <ts> (last: <cause>)` line; fired again with
+        no new failure it prints none. `no-rmx`: no `rmx` on PATH -> the call exits 0 unblocked,
+        and the SessionStart entry's shell preamble prints one line naming `rmx`.
+        HEAD: no dispatcher command is generated."""
+        root, proj, hooks = _setup()
+        table = proj / iu.COMPILED
+        saved = table.read_bytes()
+        env = None
+        if case == "no-table":
+            table.unlink()
+        elif case == "brace-table":
+            table.write_text("{")
+        elif case == "unreadable-table":
+            os.chmod(table, 0)
+        elif case == "old-rmx":
+            env = iu.hook_env(root, HOME=str(iu.shim_home(tmp_path, {"rmx": iu.OLD_RMX_SHIM})))
+        else:
+            bare = tmp_path / "barehome"
+            bare.mkdir()
+            env = iu.hook_env(root, HOME=str(bare), PATH="/usr/bin:/bin:/usr/sbin:/sbin")
+        before = len(iu.failure_rows(root))
+        try:
+            r = iu.fire_dispatch(root, hooks, iu.bash_env(proj, S, "rmfoo --all build/"), env=env,
+                                 timeout=60)
+        finally:
+            if table.exists():
+                os.chmod(table, 0o644)
+            table.write_bytes(saved)
+        iu.assert_not_blocked(r, case)
+    
+        if case == "no-rmx":
+            out, res = iu.session_report(root, hooks, proj, S, env=env)
+            mine = [(c, x) for c, x in res if iu.FIRE_NEEDLE in c]
+            assert mine and all(x.returncode == 0 for _c, x in mine), [
+                (c[-80:], x.returncode, x.stderr[-300:]) for c, x in res]
+            lines = [ln for ln in out.splitlines() if ln.strip()]
+            assert len(lines) == 1 and "rmx" in lines[0], (
+                f"D8: want one SessionStart line saying rmx is not on PATH: {lines}")
+            return
+    
+        rows = iu.failure_rows(root)[before:]
+        assert len(rows) == 1, f"D8: want ONE counted failure; rows {rows}"
+        row = rows[0]
+        assert {"hook", "exit", "stderr"} <= set(row), row
+        assert isinstance(row["hook"], str) and row["hook"], row
+        if case == "old-rmx":
+            assert (row["exit"], row["stderr"]) == (2, iu.OLD_RMX_LAST_LINE), row
+    
+        out1, _res = iu.session_report(root, hooks, proj, S)
+        said = iu.DISPATCH_FAILED_RE.findall(out1)
+>       assert len(said) == 1, f"D8: want one dispatcher-failed line at SessionStart: {out1!r}"
+E       AssertionError: D8: want one dispatcher-failed line at SessionStart: 'unowned_in_root=1 (see rmx recall-state)\nrmx session-pointer: migrated=0 legacy_pointers_dropped=0 pruned=0\n'
+E       assert 0 == 1
+E        +  where 0 = len([])
+
+tests/test_instruction_dispatch.py:559: AssertionError
+____________ test_failures_allow_and_are_counted[unreadable-table] _____________
+
+case = 'unreadable-table'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest1/pytest-638/test_failures_allow_and_are_co2')
+
+    @pytest.mark.parametrize("case", _AC7)
+    def test_failures_allow_and_are_counted(case, tmp_path):
+        """AC-7 (D8, ADR-0007 #dispatcher-failure, bug-308). A call `sample-deny` would deny
+        (`rmfoo --all build/`) under one failure each: the compiled table removed; holding `{`;
+        mode 000; an `rmx` that is click's usage error at exit 2 (an older deploy). The command
+        exits 0 (never 2), prints no deny, and `<store>/hook_failures.jsonl` gains ONE row with
+        `hook`, `exit` and `stderr` (the old rmx: exit 2 and its last stderr line). The state is
+        then repaired and the dispatcher's SessionStart entry prints exactly one
+        `rmx rules: dispatcher failed 1 time(s) since <ts> (last: <cause>)` line; fired again with
+        no new failure it prints none. `no-rmx`: no `rmx` on PATH -> the call exits 0 unblocked,
+        and the SessionStart entry's shell preamble prints one line naming `rmx`.
+        HEAD: no dispatcher command is generated."""
+        root, proj, hooks = _setup()
+        table = proj / iu.COMPILED
+        saved = table.read_bytes()
+        env = None
+        if case == "no-table":
+            table.unlink()
+        elif case == "brace-table":
+            table.write_text("{")
+        elif case == "unreadable-table":
+            os.chmod(table, 0)
+        elif case == "old-rmx":
+            env = iu.hook_env(root, HOME=str(iu.shim_home(tmp_path, {"rmx": iu.OLD_RMX_SHIM})))
+        else:
+            bare = tmp_path / "barehome"
+            bare.mkdir()
+            env = iu.hook_env(root, HOME=str(bare), PATH="/usr/bin:/bin:/usr/sbin:/sbin")
+        before = len(iu.failure_rows(root))
+        try:
+            r = iu.fire_dispatch(root, hooks, iu.bash_env(proj, S, "rmfoo --all build/"), env=env,
+                                 timeout=60)
+        finally:
+            if table.exists():
+                os.chmod(table, 0o644)
+            table.write_bytes(saved)
+        iu.assert_not_blocked(r, case)
+    
+        if case == "no-rmx":
+            out, res = iu.session_report(root, hooks, proj, S, env=env)
+            mine = [(c, x) for c, x in res if iu.FIRE_NEEDLE in c]
+            assert mine and all(x.returncode == 0 for _c, x in mine), [
+                (c[-80:], x.returncode, x.stderr[-300:]) for c, x in res]
+            lines = [ln for ln in out.splitlines() if ln.strip()]
+            assert len(lines) == 1 and "rmx" in lines[0], (
+                f"D8: want one SessionStart line saying rmx is not on PATH: {lines}")
+            return
+    
+        rows = iu.failure_rows(root)[before:]
+        assert len(rows) == 1, f"D8: want ONE counted failure; rows {rows}"
+        row = rows[0]
+        assert {"hook", "exit", "stderr"} <= set(row), row
+        assert isinstance(row["hook"], str) and row["hook"], row
+        if case == "old-rmx":
+            assert (row["exit"], row["stderr"]) == (2, iu.OLD_RMX_LAST_LINE), row
+    
+        out1, _res = iu.session_report(root, hooks, proj, S)
+        said = iu.DISPATCH_FAILED_RE.findall(out1)
+>       assert len(said) == 1, f"D8: want one dispatcher-failed line at SessionStart: {out1!r}"
+E       AssertionError: D8: want one dispatcher-failed line at SessionStart: 'unowned_in_root=1 (see rmx recall-state)\nrmx session-pointer: migrated=0 legacy_pointers_dropped=0 pruned=0\n'
+E       assert 0 == 1
+E        +  where 0 = len([])
+
+tests/test_instruction_dispatch.py:559: AssertionError
+_________________ test_failures_allow_and_are_counted[old-rmx] _________________
+
+case = 'old-rmx'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest1/pytest-638/test_failures_allow_and_are_co3')
+
+    @pytest.mark.parametrize("case", _AC7)
+    def test_failures_allow_and_are_counted(case, tmp_path):
+        """AC-7 (D8, ADR-0007 #dispatcher-failure, bug-308). A call `sample-deny` would deny
+        (`rmfoo --all build/`) under one failure each: the compiled table removed; holding `{`;
+        mode 000; an `rmx` that is click's usage error at exit 2 (an older deploy). The command
+        exits 0 (never 2), prints no deny, and `<store>/hook_failures.jsonl` gains ONE row with
+        `hook`, `exit` and `stderr` (the old rmx: exit 2 and its last stderr line). The state is
+        then repaired and the dispatcher's SessionStart entry prints exactly one
+        `rmx rules: dispatcher failed 1 time(s) since <ts> (last: <cause>)` line; fired again with
+        no new failure it prints none. `no-rmx`: no `rmx` on PATH -> the call exits 0 unblocked,
+        and the SessionStart entry's shell preamble prints one line naming `rmx`.
+        HEAD: no dispatcher command is generated."""
+        root, proj, hooks = _setup()
+        table = proj / iu.COMPILED
+        saved = table.read_bytes()
+        env = None
+        if case == "no-table":
+            table.unlink()
+        elif case == "brace-table":
+            table.write_text("{")
+        elif case == "unreadable-table":
+            os.chmod(table, 0)
+        elif case == "old-rmx":
+            env = iu.hook_env(root, HOME=str(iu.shim_home(tmp_path, {"rmx": iu.OLD_RMX_SHIM})))
+        else:
+            bare = tmp_path / "barehome"
+            bare.mkdir()
+            env = iu.hook_env(root, HOME=str(bare), PATH="/usr/bin:/bin:/usr/sbin:/sbin")
+        before = len(iu.failure_rows(root))
+        try:
+            r = iu.fire_dispatch(root, hooks, iu.bash_env(proj, S, "rmfoo --all build/"), env=env,
+                                 timeout=60)
+        finally:
+            if table.exists():
+                os.chmod(table, 0o644)
+            table.write_bytes(saved)
+        iu.assert_not_blocked(r, case)
+    
+        if case == "no-rmx":
+            out, res = iu.session_report(root, hooks, proj, S, env=env)
+            mine = [(c, x) for c, x in res if iu.FIRE_NEEDLE in c]
+            assert mine and all(x.returncode == 0 for _c, x in mine), [
+                (c[-80:], x.returncode, x.stderr[-300:]) for c, x in res]
+            lines = [ln for ln in out.splitlines() if ln.strip()]
+            assert len(lines) == 1 and "rmx" in lines[0], (
+                f"D8: want one SessionStart line saying rmx is not on PATH: {lines}")
+            return
+    
+        rows = iu.failure_rows(root)[before:]
+        assert len(rows) == 1, f"D8: want ONE counted failure; rows {rows}"
+        row = rows[0]
+        assert {"hook", "exit", "stderr"} <= set(row), row
+        assert isinstance(row["hook"], str) and row["hook"], row
+        if case == "old-rmx":
+            assert (row["exit"], row["stderr"]) == (2, iu.OLD_RMX_LAST_LINE), row
+    
+        out1, _res = iu.session_report(root, hooks, proj, S)
+        said = iu.DISPATCH_FAILED_RE.findall(out1)
+>       assert len(said) == 1, f"D8: want one dispatcher-failed line at SessionStart: {out1!r}"
+E       AssertionError: D8: want one dispatcher-failed line at SessionStart: 'unowned_in_root=1 (see rmx recall-state)\nrmx session-pointer: migrated=0 legacy_pointers_dropped=0 pruned=0\n'
+E       assert 0 == 1
+E        +  where 0 = len([])
+
+tests/test_instruction_dispatch.py:559: AssertionError
+___________________ test_capture_failures_are_counted[input] ___________________
+
+event = 'input'
+
+    @pytest.mark.parametrize("event", iu.CAPTURE_EVENTS)
+    def test_capture_failures_are_counted(event):
+        """AC-8 (D9). Option absent: each of the four capture commands is exactly HEAD's
+        (`<HOOK_ENV>rmx focus hook --event <e> 2>/dev/null || true`). Option on: each is one
+        command holding no `2>/dev/null` and no `|| true`; fired with `<store>/stm` unwritable it
+        exits 0 and `hook_failures.jsonl` gains ONE row; the next SessionStart prints exactly one
+        `rmx focus hook: 1 capture failure(s) since <ts> (last: <event>: <cause>)` line (the event
+        named as the capture event or its hook event) and no dispatcher-failed line; fired again,
+        it prints none. `tool-pre` reaches `Stm._write_inflight`, which swallows an OSError today
+        (a trap for GREEN: C13 says a capture failure is counted).
+        HEAD: the option renders the capture commands unchanged (`2>/dev/null || true`)."""
+        from refmatrix.hooks import HOOK_ENV
+        root, proj = iu.sandbox()
+        iu.install_local(proj)
+        r = iu.apply(root)
+        assert r.returncode == 0, iu.out_of(r)[-1500:]
+        base = _capture_commands(iu.render_hooks(proj, instructions=None))
+        on_hooks = iu.dispatch_hooks(proj)
+        on = _capture_commands(on_hooks)
+        for e in iu.CAPTURE_EVENTS:
+            assert [c for _ev, c in base.get(e, [])] == [
+                HOOK_ENV + f"rmx focus hook --event {e} 2>/dev/null || true"], (e, base.get(e))
+            assert len(on.get(e, [])) == 1, (e, on.get(e))
+            _ev, cmd = on[e][0]
+            assert "2>/dev/null" not in cmd and "|| true" not in cmd, (
+                f"D9: the {e} capture entry is still masked under the option: {cmd}")
+    
+        hook_event, cmd = on[event][0]
+        assert hook_event == iu.CAPTURE_HOOK_EVENT[event], (event, hook_event)
+        env_in = _capture_envelope(proj, event)
+        stm = root / "stm"
+        before = len(iu.failure_rows(root))
+        iu.unwritable(stm)
+        try:
+            r = iu.run_entry(cmd, root, env_in, timeout=60)
+        finally:
+            iu.restore(stm)
+        assert r.returncode == 0, (r.returncode, r.stderr.decode()[-800:])
+        rows = iu.failure_rows(root)[before:]
+        assert len(rows) == 1, (f"D9: an unwritable stm/ was not counted once: {rows}; "
+                                f"stderr {r.stderr.decode()[-600:]!r}")
+    
+        out1, _res = iu.session_report(root, on_hooks, proj, S8)
+        said = iu.CAPTURE_FAILED_RE.findall(out1)
+>       assert len(said) == 1, f"D9: want one capture-failures line at SessionStart: {out1!r}"
+E       AssertionError: D9: want one capture-failures line at SessionStart: 'unowned_in_root=2 (see rmx recall-state)\nrmx session-pointer: migrated=0 legacy_pointers_dropped=0 pruned=0\n'
+E       assert 0 == 1
+E        +  where 0 = len([])
+
+tests/test_hook_wiring.py:570: AssertionError
+___________________ test_capture_failures_are_counted[tool] ____________________
+
+event = 'tool'
+
+    @pytest.mark.parametrize("event", iu.CAPTURE_EVENTS)
+    def test_capture_failures_are_counted(event):
+        """AC-8 (D9). Option absent: each of the four capture commands is exactly HEAD's
+        (`<HOOK_ENV>rmx focus hook --event <e> 2>/dev/null || true`). Option on: each is one
+        command holding no `2>/dev/null` and no `|| true`; fired with `<store>/stm` unwritable it
+        exits 0 and `hook_failures.jsonl` gains ONE row; the next SessionStart prints exactly one
+        `rmx focus hook: 1 capture failure(s) since <ts> (last: <event>: <cause>)` line (the event
+        named as the capture event or its hook event) and no dispatcher-failed line; fired again,
+        it prints none. `tool-pre` reaches `Stm._write_inflight`, which swallows an OSError today
+        (a trap for GREEN: C13 says a capture failure is counted).
+        HEAD: the option renders the capture commands unchanged (`2>/dev/null || true`)."""
+        from refmatrix.hooks import HOOK_ENV
+        root, proj = iu.sandbox()
+        iu.install_local(proj)
+        r = iu.apply(root)
+        assert r.returncode == 0, iu.out_of(r)[-1500:]
+        base = _capture_commands(iu.render_hooks(proj, instructions=None))
+        on_hooks = iu.dispatch_hooks(proj)
+        on = _capture_commands(on_hooks)
+        for e in iu.CAPTURE_EVENTS:
+            assert [c for _ev, c in base.get(e, [])] == [
+                HOOK_ENV + f"rmx focus hook --event {e} 2>/dev/null || true"], (e, base.get(e))
+            assert len(on.get(e, [])) == 1, (e, on.get(e))
+            _ev, cmd = on[e][0]
+            assert "2>/dev/null" not in cmd and "|| true" not in cmd, (
+                f"D9: the {e} capture entry is still masked under the option: {cmd}")
+    
+        hook_event, cmd = on[event][0]
+        assert hook_event == iu.CAPTURE_HOOK_EVENT[event], (event, hook_event)
+        env_in = _capture_envelope(proj, event)
+        stm = root / "stm"
+        before = len(iu.failure_rows(root))
+        iu.unwritable(stm)
+        try:
+            r = iu.run_entry(cmd, root, env_in, timeout=60)
+        finally:
+            iu.restore(stm)
+        assert r.returncode == 0, (r.returncode, r.stderr.decode()[-800:])
+        rows = iu.failure_rows(root)[before:]
+        assert len(rows) == 1, (f"D9: an unwritable stm/ was not counted once: {rows}; "
+                                f"stderr {r.stderr.decode()[-600:]!r}")
+    
+        out1, _res = iu.session_report(root, on_hooks, proj, S8)
+        said = iu.CAPTURE_FAILED_RE.findall(out1)
+>       assert len(said) == 1, f"D9: want one capture-failures line at SessionStart: {out1!r}"
+E       AssertionError: D9: want one capture-failures line at SessionStart: 'unowned_in_root=1 (see rmx recall-state)\nrmx session-pointer: migrated=0 legacy_pointers_dropped=0 pruned=0\n'
+E       assert 0 == 1
+E        +  where 0 = len([])
+
+tests/test_hook_wiring.py:570: AssertionError
+_________________ test_capture_failures_are_counted[tool-pre] __________________
+
+event = 'tool-pre'
+
+    @pytest.mark.parametrize("event", iu.CAPTURE_EVENTS)
+    def test_capture_failures_are_counted(event):
+        """AC-8 (D9). Option absent: each of the four capture commands is exactly HEAD's
+        (`<HOOK_ENV>rmx focus hook --event <e> 2>/dev/null || true`). Option on: each is one
+        command holding no `2>/dev/null` and no `|| true`; fired with `<store>/stm` unwritable it
+        exits 0 and `hook_failures.jsonl` gains ONE row; the next SessionStart prints exactly one
+        `rmx focus hook: 1 capture failure(s) since <ts> (last: <event>: <cause>)` line (the event
+        named as the capture event or its hook event) and no dispatcher-failed line; fired again,
+        it prints none. `tool-pre` reaches `Stm._write_inflight`, which swallows an OSError today
+        (a trap for GREEN: C13 says a capture failure is counted).
+        HEAD: the option renders the capture commands unchanged (`2>/dev/null || true`)."""
+        from refmatrix.hooks import HOOK_ENV
+        root, proj = iu.sandbox()
+        iu.install_local(proj)
+        r = iu.apply(root)
+        assert r.returncode == 0, iu.out_of(r)[-1500:]
+        base = _capture_commands(iu.render_hooks(proj, instructions=None))
+        on_hooks = iu.dispatch_hooks(proj)
+        on = _capture_commands(on_hooks)
+        for e in iu.CAPTURE_EVENTS:
+            assert [c for _ev, c in base.get(e, [])] == [
+                HOOK_ENV + f"rmx focus hook --event {e} 2>/dev/null || true"], (e, base.get(e))
+            assert len(on.get(e, [])) == 1, (e, on.get(e))
+            _ev, cmd = on[e][0]
+            assert "2>/dev/null" not in cmd and "|| true" not in cmd, (
+                f"D9: the {e} capture entry is still masked under the option: {cmd}")
+    
+        hook_event, cmd = on[event][0]
+        assert hook_event == iu.CAPTURE_HOOK_EVENT[event], (event, hook_event)
+        env_in = _capture_envelope(proj, event)
+        stm = root / "stm"
+        before = len(iu.failure_rows(root))
+        iu.unwritable(stm)
+        try:
+            r = iu.run_entry(cmd, root, env_in, timeout=60)
+        finally:
+            iu.restore(stm)
+        assert r.returncode == 0, (r.returncode, r.stderr.decode()[-800:])
+        rows = iu.failure_rows(root)[before:]
+        assert len(rows) == 1, (f"D9: an unwritable stm/ was not counted once: {rows}; "
+                                f"stderr {r.stderr.decode()[-600:]!r}")
+    
+        out1, _res = iu.session_report(root, on_hooks, proj, S8)
+        said = iu.CAPTURE_FAILED_RE.findall(out1)
+>       assert len(said) == 1, f"D9: want one capture-failures line at SessionStart: {out1!r}"
+E       AssertionError: D9: want one capture-failures line at SessionStart: 'unowned_in_root=1 (see rmx recall-state)\nrmx session-pointer: migrated=0 legacy_pointers_dropped=0 pruned=0\n'
+E       assert 0 == 1
+E        +  where 0 = len([])
+
+tests/test_hook_wiring.py:570: AssertionError
+____________________ test_capture_failures_are_counted[say] ____________________
+
+event = 'say'
+
+    @pytest.mark.parametrize("event", iu.CAPTURE_EVENTS)
+    def test_capture_failures_are_counted(event):
+        """AC-8 (D9). Option absent: each of the four capture commands is exactly HEAD's
+        (`<HOOK_ENV>rmx focus hook --event <e> 2>/dev/null || true`). Option on: each is one
+        command holding no `2>/dev/null` and no `|| true`; fired with `<store>/stm` unwritable it
+        exits 0 and `hook_failures.jsonl` gains ONE row; the next SessionStart prints exactly one
+        `rmx focus hook: 1 capture failure(s) since <ts> (last: <event>: <cause>)` line (the event
+        named as the capture event or its hook event) and no dispatcher-failed line; fired again,
+        it prints none. `tool-pre` reaches `Stm._write_inflight`, which swallows an OSError today
+        (a trap for GREEN: C13 says a capture failure is counted).
+        HEAD: the option renders the capture commands unchanged (`2>/dev/null || true`)."""
+        from refmatrix.hooks import HOOK_ENV
+        root, proj = iu.sandbox()
+        iu.install_local(proj)
+        r = iu.apply(root)
+        assert r.returncode == 0, iu.out_of(r)[-1500:]
+        base = _capture_commands(iu.render_hooks(proj, instructions=None))
+        on_hooks = iu.dispatch_hooks(proj)
+        on = _capture_commands(on_hooks)
+        for e in iu.CAPTURE_EVENTS:
+            assert [c for _ev, c in base.get(e, [])] == [
+                HOOK_ENV + f"rmx focus hook --event {e} 2>/dev/null || true"], (e, base.get(e))
+            assert len(on.get(e, [])) == 1, (e, on.get(e))
+            _ev, cmd = on[e][0]
+            assert "2>/dev/null" not in cmd and "|| true" not in cmd, (
+                f"D9: the {e} capture entry is still masked under the option: {cmd}")
+    
+        hook_event, cmd = on[event][0]
+        assert hook_event == iu.CAPTURE_HOOK_EVENT[event], (event, hook_event)
+        env_in = _capture_envelope(proj, event)
+        stm = root / "stm"
+        before = len(iu.failure_rows(root))
+        iu.unwritable(stm)
+        try:
+            r = iu.run_entry(cmd, root, env_in, timeout=60)
+        finally:
+            iu.restore(stm)
+        assert r.returncode == 0, (r.returncode, r.stderr.decode()[-800:])
+        rows = iu.failure_rows(root)[before:]
+        assert len(rows) == 1, (f"D9: an unwritable stm/ was not counted once: {rows}; "
+                                f"stderr {r.stderr.decode()[-600:]!r}")
+    
+        out1, _res = iu.session_report(root, on_hooks, proj, S8)
+        said = iu.CAPTURE_FAILED_RE.findall(out1)
+>       assert len(said) == 1, f"D9: want one capture-failures line at SessionStart: {out1!r}"
+E       AssertionError: D9: want one capture-failures line at SessionStart: 'unowned_in_root=1 (see rmx recall-state)\nrmx session-pointer: migrated=0 legacy_pointers_dropped=0 pruned=0\n'
+E       assert 0 == 1
+E        +  where 0 = len([])
+
+tests/test_hook_wiring.py:570: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_instruction_dispatch.py::test_failures_allow_and_are_counted[no-table]
+FAILED tests/test_instruction_dispatch.py::test_failures_allow_and_are_counted[brace-table]
+FAILED tests/test_instruction_dispatch.py::test_failures_allow_and_are_counted[unreadable-table]
+FAILED tests/test_instruction_dispatch.py::test_failures_allow_and_are_counted[old-rmx]
+FAILED tests/test_hook_wiring.py::test_capture_failures_are_counted[input] - ...
+FAILED tests/test_hook_wiring.py::test_capture_failures_are_counted[tool] - A...
+FAILED tests/test_hook_wiring.py::test_capture_failures_are_counted[tool-pre]
+FAILED tests/test_hook_wiring.py::test_capture_failures_are_counted[say] - As...
+8 failed, 1 passed in 7.69s
+exit 1

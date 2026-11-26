@@ -1,0 +1,247 @@
+# local-lane slot=rmxtest1 sha=e2f29d317a61628be4d12d99b38346585e8204c5 start=2026-11-26 07:57:01 load={ 8.19 8.12 8.36 }
+pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest1/lane/runs/i1b3-mut-M26.l0oC/src/refmatrix as checked-hash (bug-037)
+FF.....FF                                                                [100%]
+=================================== FAILURES ===================================
+________________________ test_deny_who_where[subagent] _________________________
+
+case = 'subagent'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest1/pytest-656/test_deny_who_where_subagent_0')
+
+    @pytest.mark.parametrize("case", list(_AC1))
+    def test_deny_who_where(case, tmp_path):
+        """AC-1. `dispatch-deny-sub-store` is bound `who: subagent`, `where: store`. A subagent's
+        (or a teammate's) call in the store tree -> a JSON deny at exit 0 whose reason is the
+        unit's text (its `Instead:` line included) and ONE `denied` ledger row with D7's keys, the
+        unit's compiled sha, the agent id and type, and no command or path text. The main
+        session's call -> nothing. `where` is judged on the EFFECTIVE target, never the envelope's
+        `cwd` (D3): behind `cd <a no-store dir> &&`, `git -C <it>`, `--root <it>` and
+        `REFMATRIX_ROOT=<it>/.refmatrix` the call is in no store -> nothing; from a no-store cwd,
+        `cd <store tree> &&` moves it INTO the store -> denied. Risk 5: beside a held writer it
+        still denies (the dispatcher never calls the daemon).
+        HEAD: no dispatcher command is generated."""
+        form, cmd, where, denied = _AC1[case]
+        root, proj, hooks = _setup("dispatch-deny-sub-store")
+        elsewhere = tmp_path / "elsewhere"
+        elsewhere.mkdir()
+        iu.no_store_above(elsewhere)
+        command = cmd.format(proj=proj, elsewhere=elsewhere)
+        cwd = proj if where == "proj" else elsewhere
+        env_in = iu.bash_env(proj, S, command, cwd=cwd, **form)
+        before = len(_ledger(root))
+    
+        held = iu.held_writer(root) if case == "subagent-beside-held-writer" else None
+        try:
+            r = iu.fire_dispatch(root, hooks, env_in, timeout=60)
+        finally:
+            if held is not None:
+                held.close()
+    
+        rows = _ledger(root)[before:]
+        if not denied:
+            iu.assert_nothing(r, case)
+            assert "denied" not in [x.get("outcome") for x in rows], rows
+            return
+        iu.assert_denied(r, *_DENY_TEXT)
+        got = [x for x in rows if x.get("outcome") == "denied"]
+        assert len(got) == 1, f"D7: want one `denied` row; rows {rows}"
+        row = got[0]
+        assert set(row) == iu.LEDGER_KEYS, sorted(set(row) ^ iu.LEDGER_KEYS)
+        sha = iu.compiled_units(proj)["dispatch-deny-sub-store"]["sha"]
+        assert (row["unit"], row["unit_sha"], row["event"], row["tool"], row["session"]) == (
+            "dispatch-deny-sub-store", sha, "PreToolUse", "Bash", S), row
+        assert (row["agent_id"], row["agent_type"]) == (form["agent_id"], form["agent_type"]), row
+        raw = iu.ledger_path(root).read_text()
+>       assert "zapstore --all" not in raw and str(elsewhere) not in raw and str(proj) not in raw, (
+            "D7: command or path text in the ledger")
+E       AssertionError: D7: command or path text in the ledger
+E       assert ('zapstore --all' not in '{"agent_id"...", "v": 1}\n'
+E         
+E         'zapstore --all' is contained here:
+E           mand\": \"zapstore --all\"}", "event": "PreToolUse", "outcome": "denied", "session": "i1b3sess01", "tool": "Bash", "ts": "2026-11-26T07:57:03-08:00", "type": "deny", "unit": "dispatch-deny-sub-store", "unit_sha": "c02073b1dedf69b329f7b45c14adaf0065d0173e299ed809cdeedc41a909ee05", "v": 1}
+E         ?           ++++++++++++++)
+
+tests/test_instruction_dispatch.py:125: AssertionError
+________________________ test_deny_who_where[teammate] _________________________
+
+case = 'teammate'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest1/pytest-656/test_deny_who_where_teammate_0')
+
+    @pytest.mark.parametrize("case", list(_AC1))
+    def test_deny_who_where(case, tmp_path):
+        """AC-1. `dispatch-deny-sub-store` is bound `who: subagent`, `where: store`. A subagent's
+        (or a teammate's) call in the store tree -> a JSON deny at exit 0 whose reason is the
+        unit's text (its `Instead:` line included) and ONE `denied` ledger row with D7's keys, the
+        unit's compiled sha, the agent id and type, and no command or path text. The main
+        session's call -> nothing. `where` is judged on the EFFECTIVE target, never the envelope's
+        `cwd` (D3): behind `cd <a no-store dir> &&`, `git -C <it>`, `--root <it>` and
+        `REFMATRIX_ROOT=<it>/.refmatrix` the call is in no store -> nothing; from a no-store cwd,
+        `cd <store tree> &&` moves it INTO the store -> denied. Risk 5: beside a held writer it
+        still denies (the dispatcher never calls the daemon).
+        HEAD: no dispatcher command is generated."""
+        form, cmd, where, denied = _AC1[case]
+        root, proj, hooks = _setup("dispatch-deny-sub-store")
+        elsewhere = tmp_path / "elsewhere"
+        elsewhere.mkdir()
+        iu.no_store_above(elsewhere)
+        command = cmd.format(proj=proj, elsewhere=elsewhere)
+        cwd = proj if where == "proj" else elsewhere
+        env_in = iu.bash_env(proj, S, command, cwd=cwd, **form)
+        before = len(_ledger(root))
+    
+        held = iu.held_writer(root) if case == "subagent-beside-held-writer" else None
+        try:
+            r = iu.fire_dispatch(root, hooks, env_in, timeout=60)
+        finally:
+            if held is not None:
+                held.close()
+    
+        rows = _ledger(root)[before:]
+        if not denied:
+            iu.assert_nothing(r, case)
+            assert "denied" not in [x.get("outcome") for x in rows], rows
+            return
+        iu.assert_denied(r, *_DENY_TEXT)
+        got = [x for x in rows if x.get("outcome") == "denied"]
+        assert len(got) == 1, f"D7: want one `denied` row; rows {rows}"
+        row = got[0]
+        assert set(row) == iu.LEDGER_KEYS, sorted(set(row) ^ iu.LEDGER_KEYS)
+        sha = iu.compiled_units(proj)["dispatch-deny-sub-store"]["sha"]
+        assert (row["unit"], row["unit_sha"], row["event"], row["tool"], row["session"]) == (
+            "dispatch-deny-sub-store", sha, "PreToolUse", "Bash", S), row
+        assert (row["agent_id"], row["agent_type"]) == (form["agent_id"], form["agent_type"]), row
+        raw = iu.ledger_path(root).read_text()
+>       assert "zapstore --all" not in raw and str(elsewhere) not in raw and str(proj) not in raw, (
+            "D7: command or path text in the ledger")
+E       AssertionError: D7: command or path text in the ledger
+E       assert ('zapstore --all' not in '{"agent_id"...", "v": 1}\n'
+E         
+E         'zapstore --all' is contained here:
+E           mand\": \"zapstore --all\"}", "event": "PreToolUse", "outcome": "denied", "session": "i1b3sess01", "tool": "Bash", "ts": "2026-11-26T07:57:04-08:00", "type": "deny", "unit": "dispatch-deny-sub-store", "unit_sha": "c02073b1dedf69b329f7b45c14adaf0065d0173e299ed809cdeedc41a909ee05", "v": 1}
+E         ?           ++++++++++++++)
+
+tests/test_instruction_dispatch.py:125: AssertionError
+______________________ test_deny_who_where[cd-into-store] ______________________
+
+case = 'cd-into-store'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest1/pytest-656/test_deny_who_where_cd_into_st0')
+
+    @pytest.mark.parametrize("case", list(_AC1))
+    def test_deny_who_where(case, tmp_path):
+        """AC-1. `dispatch-deny-sub-store` is bound `who: subagent`, `where: store`. A subagent's
+        (or a teammate's) call in the store tree -> a JSON deny at exit 0 whose reason is the
+        unit's text (its `Instead:` line included) and ONE `denied` ledger row with D7's keys, the
+        unit's compiled sha, the agent id and type, and no command or path text. The main
+        session's call -> nothing. `where` is judged on the EFFECTIVE target, never the envelope's
+        `cwd` (D3): behind `cd <a no-store dir> &&`, `git -C <it>`, `--root <it>` and
+        `REFMATRIX_ROOT=<it>/.refmatrix` the call is in no store -> nothing; from a no-store cwd,
+        `cd <store tree> &&` moves it INTO the store -> denied. Risk 5: beside a held writer it
+        still denies (the dispatcher never calls the daemon).
+        HEAD: no dispatcher command is generated."""
+        form, cmd, where, denied = _AC1[case]
+        root, proj, hooks = _setup("dispatch-deny-sub-store")
+        elsewhere = tmp_path / "elsewhere"
+        elsewhere.mkdir()
+        iu.no_store_above(elsewhere)
+        command = cmd.format(proj=proj, elsewhere=elsewhere)
+        cwd = proj if where == "proj" else elsewhere
+        env_in = iu.bash_env(proj, S, command, cwd=cwd, **form)
+        before = len(_ledger(root))
+    
+        held = iu.held_writer(root) if case == "subagent-beside-held-writer" else None
+        try:
+            r = iu.fire_dispatch(root, hooks, env_in, timeout=60)
+        finally:
+            if held is not None:
+                held.close()
+    
+        rows = _ledger(root)[before:]
+        if not denied:
+            iu.assert_nothing(r, case)
+            assert "denied" not in [x.get("outcome") for x in rows], rows
+            return
+        iu.assert_denied(r, *_DENY_TEXT)
+        got = [x for x in rows if x.get("outcome") == "denied"]
+        assert len(got) == 1, f"D7: want one `denied` row; rows {rows}"
+        row = got[0]
+        assert set(row) == iu.LEDGER_KEYS, sorted(set(row) ^ iu.LEDGER_KEYS)
+        sha = iu.compiled_units(proj)["dispatch-deny-sub-store"]["sha"]
+        assert (row["unit"], row["unit_sha"], row["event"], row["tool"], row["session"]) == (
+            "dispatch-deny-sub-store", sha, "PreToolUse", "Bash", S), row
+        assert (row["agent_id"], row["agent_type"]) == (form["agent_id"], form["agent_type"]), row
+        raw = iu.ledger_path(root).read_text()
+>       assert "zapstore --all" not in raw and str(elsewhere) not in raw and str(proj) not in raw, (
+            "D7: command or path text in the ledger")
+E       AssertionError: D7: command or path text in the ledger
+E       assert ('zapstore --all' not in '{"agent_id"...", "v": 1}\n'
+E         
+E         'zapstore --all' is contained here:
+E           la/r/8 && zapstore --all\"}", "event": "PreToolUse", "outcome": "denied", "session": "i1b3sess01", "tool": "Bash", "ts": "2026-11-26T07:57:07-08:00", "type": "deny", "unit": "dispatch-deny-sub-store", "unit_sha": "c02073b1dedf69b329f7b45c14adaf0065d0173e299ed809cdeedc41a909ee05", "v": 1}
+E         ?           ++++++++++++++)
+
+tests/test_instruction_dispatch.py:125: AssertionError
+_______________ test_deny_who_where[subagent-beside-held-writer] _______________
+
+case = 'subagent-beside-held-writer'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest1/pytest-656/test_deny_who_where_subagent_b0')
+
+    @pytest.mark.parametrize("case", list(_AC1))
+    def test_deny_who_where(case, tmp_path):
+        """AC-1. `dispatch-deny-sub-store` is bound `who: subagent`, `where: store`. A subagent's
+        (or a teammate's) call in the store tree -> a JSON deny at exit 0 whose reason is the
+        unit's text (its `Instead:` line included) and ONE `denied` ledger row with D7's keys, the
+        unit's compiled sha, the agent id and type, and no command or path text. The main
+        session's call -> nothing. `where` is judged on the EFFECTIVE target, never the envelope's
+        `cwd` (D3): behind `cd <a no-store dir> &&`, `git -C <it>`, `--root <it>` and
+        `REFMATRIX_ROOT=<it>/.refmatrix` the call is in no store -> nothing; from a no-store cwd,
+        `cd <store tree> &&` moves it INTO the store -> denied. Risk 5: beside a held writer it
+        still denies (the dispatcher never calls the daemon).
+        HEAD: no dispatcher command is generated."""
+        form, cmd, where, denied = _AC1[case]
+        root, proj, hooks = _setup("dispatch-deny-sub-store")
+        elsewhere = tmp_path / "elsewhere"
+        elsewhere.mkdir()
+        iu.no_store_above(elsewhere)
+        command = cmd.format(proj=proj, elsewhere=elsewhere)
+        cwd = proj if where == "proj" else elsewhere
+        env_in = iu.bash_env(proj, S, command, cwd=cwd, **form)
+        before = len(_ledger(root))
+    
+        held = iu.held_writer(root) if case == "subagent-beside-held-writer" else None
+        try:
+            r = iu.fire_dispatch(root, hooks, env_in, timeout=60)
+        finally:
+            if held is not None:
+                held.close()
+    
+        rows = _ledger(root)[before:]
+        if not denied:
+            iu.assert_nothing(r, case)
+            assert "denied" not in [x.get("outcome") for x in rows], rows
+            return
+        iu.assert_denied(r, *_DENY_TEXT)
+        got = [x for x in rows if x.get("outcome") == "denied"]
+        assert len(got) == 1, f"D7: want one `denied` row; rows {rows}"
+        row = got[0]
+        assert set(row) == iu.LEDGER_KEYS, sorted(set(row) ^ iu.LEDGER_KEYS)
+        sha = iu.compiled_units(proj)["dispatch-deny-sub-store"]["sha"]
+        assert (row["unit"], row["unit_sha"], row["event"], row["tool"], row["session"]) == (
+            "dispatch-deny-sub-store", sha, "PreToolUse", "Bash", S), row
+        assert (row["agent_id"], row["agent_type"]) == (form["agent_id"], form["agent_type"]), row
+        raw = iu.ledger_path(root).read_text()
+>       assert "zapstore --all" not in raw and str(elsewhere) not in raw and str(proj) not in raw, (
+            "D7: command or path text in the ledger")
+E       AssertionError: D7: command or path text in the ledger
+E       assert ('zapstore --all' not in '{"agent_id"...", "v": 1}\n'
+E         
+E         'zapstore --all' is contained here:
+E           mand\": \"zapstore --all\"}", "event": "PreToolUse", "outcome": "denied", "session": "i1b3sess01", "tool": "Bash", "ts": "2026-11-26T07:57:08-08:00", "type": "deny", "unit": "dispatch-deny-sub-store", "unit_sha": "c02073b1dedf69b329f7b45c14adaf0065d0173e299ed809cdeedc41a909ee05", "v": 1}
+E         ?           ++++++++++++++)
+
+tests/test_instruction_dispatch.py:125: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_instruction_dispatch.py::test_deny_who_where[subagent] - As...
+FAILED tests/test_instruction_dispatch.py::test_deny_who_where[teammate] - As...
+FAILED tests/test_instruction_dispatch.py::test_deny_who_where[cd-into-store]
+FAILED tests/test_instruction_dispatch.py::test_deny_who_where[subagent-beside-held-writer]
+4 failed, 5 passed in 5.50s
+exit 1

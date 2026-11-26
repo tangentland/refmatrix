@@ -1,0 +1,58 @@
+# local-lane slot=rmxtest1 sha=26bf1bea7504a7e9890510cac6d302e64f5db77b start=2026-11-26 07:55:01 load={ 7.04 8.07 8.38 }
+pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest1/lane/runs/i1b3-mut-M23.ydss/src/refmatrix as checked-hash (bug-037)
+..F.                                                                     [100%]
+=================================== FAILURES ===================================
+_________________ test_capture_failures_are_counted[tool-pre] __________________
+
+event = 'tool-pre'
+
+    @pytest.mark.parametrize("event", iu.CAPTURE_EVENTS)
+    def test_capture_failures_are_counted(event):
+        """AC-8 (D9). Option absent: each of the four capture commands is exactly HEAD's
+        (`<HOOK_ENV>rmx focus hook --event <e> 2>/dev/null || true`). Option on: each is one
+        command holding no `2>/dev/null` and no `|| true`; fired with `<store>/stm` unwritable it
+        exits 0 and `hook_failures.jsonl` gains ONE row; the next SessionStart prints exactly one
+        `rmx focus hook: 1 capture failure(s) since <ts> (last: <event>: <cause>)` line (the event
+        named as the capture event or its hook event) and no dispatcher-failed line; fired again,
+        it prints none. `tool-pre` reaches `Stm._write_inflight`, which swallows an OSError today
+        (a trap for GREEN: C13 says a capture failure is counted).
+        HEAD: the option renders the capture commands unchanged (`2>/dev/null || true`)."""
+        from refmatrix.hooks import HOOK_ENV
+        root, proj = iu.sandbox()
+        iu.install_local(proj)
+        r = iu.apply(root)
+        assert r.returncode == 0, iu.out_of(r)[-1500:]
+        base = _capture_commands(iu.render_hooks(proj, instructions=None))
+        on_hooks = iu.dispatch_hooks(proj)
+        on = _capture_commands(on_hooks)
+        for e in iu.CAPTURE_EVENTS:
+            assert [c for _ev, c in base.get(e, [])] == [
+                HOOK_ENV + f"rmx focus hook --event {e} 2>/dev/null || true"], (e, base.get(e))
+            assert len(on.get(e, [])) == 1, (e, on.get(e))
+            _ev, cmd = on[e][0]
+            assert "2>/dev/null" not in cmd and "|| true" not in cmd, (
+                f"D9: the {e} capture entry is still masked under the option: {cmd}")
+    
+        hook_event, cmd = on[event][0]
+        assert hook_event == iu.CAPTURE_HOOK_EVENT[event], (event, hook_event)
+        env_in = _capture_envelope(proj, event)
+        stm = root / "stm"
+        before = len(iu.failure_rows(root))
+        iu.unwritable(stm)
+        try:
+            r = iu.run_entry(cmd, root, env_in, timeout=60)
+        finally:
+            iu.restore(stm)
+        assert r.returncode == 0, (r.returncode, r.stderr.decode()[-800:])
+        rows = iu.failure_rows(root)[before:]
+>       assert len(rows) == 1, (f"D9: an unwritable stm/ was not counted once: {rows}; "
+                                f"stderr {r.stderr.decode()[-600:]!r}")
+E       AssertionError: D9: an unwritable stm/ was not counted once: []; stderr ''
+E       assert 0 == 1
+E        +  where 0 = len([])
+
+tests/test_hook_wiring.py:565: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_hook_wiring.py::test_capture_failures_are_counted[tool-pre]
+1 failed, 3 passed in 4.24s
+exit 1

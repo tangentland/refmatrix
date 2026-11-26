@@ -1,0 +1,1794 @@
+# local-lane slot=rmxtest2 sha=ca7b44c21f21e86cbf0bb479b5aee32deb44d238 start=2026-11-26 03:17:53 load={ 8.43 9.52 10.12 }
+pyc-guard: recompiled 26 timestamp pyc(s) under /Users/rmxtest2/lane/runs/i1b3-red-r2a.qRdd/src/refmatrix as checked-hash (bug-037)
+FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF                                       [100%]
+=================================== FAILURES ===================================
+________________________ test_deny_who_where[subagent] _________________________
+
+case = 'subagent'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest2/pytest-229/test_deny_who_where_subagent_0')
+
+    @pytest.mark.parametrize("case", list(_AC1))
+    def test_deny_who_where(case, tmp_path):
+        """AC-1. `dispatch-deny-sub-store` is bound `who: subagent`, `where: store`. A subagent's
+        (or a teammate's) call in the store tree -> a JSON deny at exit 0 whose reason is the
+        unit's text (its `Instead:` line included) and ONE `denied` ledger row with D7's keys, the
+        unit's compiled sha, the agent id and type, and no command or path text. The main
+        session's call -> nothing. `where` is judged on the EFFECTIVE target, never the envelope's
+        `cwd` (D3): behind `cd <a no-store dir> &&`, `git -C <it>`, `--root <it>` and
+        `REFMATRIX_ROOT=<it>/.refmatrix` the call is in no store -> nothing; from a no-store cwd,
+        `cd <store tree> &&` moves it INTO the store -> denied. Risk 5: beside a held writer it
+        still denies (the dispatcher never calls the daemon).
+        HEAD: no dispatcher command is generated."""
+        form, cmd, where, denied = _AC1[case]
+        root, proj, hooks = _setup("dispatch-deny-sub-store")
+        elsewhere = tmp_path / "elsewhere"
+        elsewhere.mkdir()
+        iu.no_store_above(elsewhere)
+        command = cmd.format(proj=proj, elsewhere=elsewhere)
+        cwd = proj if where == "proj" else elsewhere
+        env_in = iu.bash_env(proj, S, command, cwd=cwd, **form)
+        before = len(_ledger(root))
+    
+        held = iu.held_writer(root) if case == "subagent-beside-held-writer" else None
+        try:
+>           r = iu.fire_dispatch(root, hooks, env_in, timeout=60)
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_instruction_dispatch.py:105: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+root = PosixPath('/private/tmp/rmx-v_6v2sl7/r/1/.refmatrix')
+hooks = {'PostToolUse': [{'hooks': [{'command': 'export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; ex...YES; export TOKENIZERS_PARALLELISM=false; rmx focus context --top 15', 'type': 'command'}], 'matcher': 'resume'}], ...}
+env_in = {'agent_id': 'a999', 'agent_type': 'ch-implementer', 'cwd': '/private/tmp/rmx-v_6v2sl7/r/1', 'hook_event_name': 'PreToolUse', ...}
+env = None, cwd = None, timeout = 60, extra = {}, event = 'PreToolUse'
+hits = []
+
+    def fire_dispatch(root: Path, hooks: dict, env_in: dict, *, env: "dict | None" = None,
+                      cwd: "Path | None" = None, timeout: float = 120, **extra
+                      ) -> subprocess.CompletedProcess:
+        """Run the one dispatcher command the envelope's event selects (stdout/stderr as bytes).
+        A tool call no dispatcher entry selects is a test failure (the dispatcher exists and its
+        matcher / `if` select the call, or the call is not one the dispatcher may skip)."""
+        event = env_in["hook_event_name"]
+        hits = dispatch_hooks_of(hooks, event, env_in)
+>       assert len(hits) == 1, (
+               ^^^^^^^^^^^^^^
+            f"D1: expected exactly one {event} dispatcher command selecting "
+            f"{env_in.get('tool_name') or env_in.get('source')}; got "
+            f"{[hk.get('command', '')[-120:] for _e, hk in hits]}")
+E       AssertionError: D1: expected exactly one PreToolUse dispatcher command selecting Bash; got []
+
+tests/instruction_units_support.py:579: AssertionError
+________________________ test_deny_who_where[teammate] _________________________
+
+case = 'teammate'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest2/pytest-229/test_deny_who_where_teammate_0')
+
+    @pytest.mark.parametrize("case", list(_AC1))
+    def test_deny_who_where(case, tmp_path):
+        """AC-1. `dispatch-deny-sub-store` is bound `who: subagent`, `where: store`. A subagent's
+        (or a teammate's) call in the store tree -> a JSON deny at exit 0 whose reason is the
+        unit's text (its `Instead:` line included) and ONE `denied` ledger row with D7's keys, the
+        unit's compiled sha, the agent id and type, and no command or path text. The main
+        session's call -> nothing. `where` is judged on the EFFECTIVE target, never the envelope's
+        `cwd` (D3): behind `cd <a no-store dir> &&`, `git -C <it>`, `--root <it>` and
+        `REFMATRIX_ROOT=<it>/.refmatrix` the call is in no store -> nothing; from a no-store cwd,
+        `cd <store tree> &&` moves it INTO the store -> denied. Risk 5: beside a held writer it
+        still denies (the dispatcher never calls the daemon).
+        HEAD: no dispatcher command is generated."""
+        form, cmd, where, denied = _AC1[case]
+        root, proj, hooks = _setup("dispatch-deny-sub-store")
+        elsewhere = tmp_path / "elsewhere"
+        elsewhere.mkdir()
+        iu.no_store_above(elsewhere)
+        command = cmd.format(proj=proj, elsewhere=elsewhere)
+        cwd = proj if where == "proj" else elsewhere
+        env_in = iu.bash_env(proj, S, command, cwd=cwd, **form)
+        before = len(_ledger(root))
+    
+        held = iu.held_writer(root) if case == "subagent-beside-held-writer" else None
+        try:
+>           r = iu.fire_dispatch(root, hooks, env_in, timeout=60)
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_instruction_dispatch.py:105: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+root = PosixPath('/private/tmp/rmx-v_6v2sl7/r/2/.refmatrix')
+hooks = {'PostToolUse': [{'hooks': [{'command': 'export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; ex...YES; export TOKENIZERS_PARALLELISM=false; rmx focus context --top 15', 'type': 'command'}], 'matcher': 'resume'}], ...}
+env_in = {'agent_id': 'a123', 'agent_type': 'ch-bsd', 'cwd': '/private/tmp/rmx-v_6v2sl7/r/2', 'hook_event_name': 'PreToolUse', ...}
+env = None, cwd = None, timeout = 60, extra = {}, event = 'PreToolUse'
+hits = []
+
+    def fire_dispatch(root: Path, hooks: dict, env_in: dict, *, env: "dict | None" = None,
+                      cwd: "Path | None" = None, timeout: float = 120, **extra
+                      ) -> subprocess.CompletedProcess:
+        """Run the one dispatcher command the envelope's event selects (stdout/stderr as bytes).
+        A tool call no dispatcher entry selects is a test failure (the dispatcher exists and its
+        matcher / `if` select the call, or the call is not one the dispatcher may skip)."""
+        event = env_in["hook_event_name"]
+        hits = dispatch_hooks_of(hooks, event, env_in)
+>       assert len(hits) == 1, (
+               ^^^^^^^^^^^^^^
+            f"D1: expected exactly one {event} dispatcher command selecting "
+            f"{env_in.get('tool_name') or env_in.get('source')}; got "
+            f"{[hk.get('command', '')[-120:] for _e, hk in hits]}")
+E       AssertionError: D1: expected exactly one PreToolUse dispatcher command selecting Bash; got []
+
+tests/instruction_units_support.py:579: AssertionError
+__________________________ test_deny_who_where[main] ___________________________
+
+case = 'main'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest2/pytest-229/test_deny_who_where_main_0')
+
+    @pytest.mark.parametrize("case", list(_AC1))
+    def test_deny_who_where(case, tmp_path):
+        """AC-1. `dispatch-deny-sub-store` is bound `who: subagent`, `where: store`. A subagent's
+        (or a teammate's) call in the store tree -> a JSON deny at exit 0 whose reason is the
+        unit's text (its `Instead:` line included) and ONE `denied` ledger row with D7's keys, the
+        unit's compiled sha, the agent id and type, and no command or path text. The main
+        session's call -> nothing. `where` is judged on the EFFECTIVE target, never the envelope's
+        `cwd` (D3): behind `cd <a no-store dir> &&`, `git -C <it>`, `--root <it>` and
+        `REFMATRIX_ROOT=<it>/.refmatrix` the call is in no store -> nothing; from a no-store cwd,
+        `cd <store tree> &&` moves it INTO the store -> denied. Risk 5: beside a held writer it
+        still denies (the dispatcher never calls the daemon).
+        HEAD: no dispatcher command is generated."""
+        form, cmd, where, denied = _AC1[case]
+        root, proj, hooks = _setup("dispatch-deny-sub-store")
+        elsewhere = tmp_path / "elsewhere"
+        elsewhere.mkdir()
+        iu.no_store_above(elsewhere)
+        command = cmd.format(proj=proj, elsewhere=elsewhere)
+        cwd = proj if where == "proj" else elsewhere
+        env_in = iu.bash_env(proj, S, command, cwd=cwd, **form)
+        before = len(_ledger(root))
+    
+        held = iu.held_writer(root) if case == "subagent-beside-held-writer" else None
+        try:
+>           r = iu.fire_dispatch(root, hooks, env_in, timeout=60)
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_instruction_dispatch.py:105: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+root = PosixPath('/private/tmp/rmx-v_6v2sl7/r/3/.refmatrix')
+hooks = {'PostToolUse': [{'hooks': [{'command': 'export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; ex...YES; export TOKENIZERS_PARALLELISM=false; rmx focus context --top 15', 'type': 'command'}], 'matcher': 'resume'}], ...}
+env_in = {'cwd': '/private/tmp/rmx-v_6v2sl7/r/3', 'hook_event_name': 'PreToolUse', 'permission_mode': 'default', 'session_id': 'i1b3sess01', ...}
+env = None, cwd = None, timeout = 60, extra = {}, event = 'PreToolUse'
+hits = []
+
+    def fire_dispatch(root: Path, hooks: dict, env_in: dict, *, env: "dict | None" = None,
+                      cwd: "Path | None" = None, timeout: float = 120, **extra
+                      ) -> subprocess.CompletedProcess:
+        """Run the one dispatcher command the envelope's event selects (stdout/stderr as bytes).
+        A tool call no dispatcher entry selects is a test failure (the dispatcher exists and its
+        matcher / `if` select the call, or the call is not one the dispatcher may skip)."""
+        event = env_in["hook_event_name"]
+        hits = dispatch_hooks_of(hooks, event, env_in)
+>       assert len(hits) == 1, (
+               ^^^^^^^^^^^^^^
+            f"D1: expected exactly one {event} dispatcher command selecting "
+            f"{env_in.get('tool_name') or env_in.get('source')}; got "
+            f"{[hk.get('command', '')[-120:] for _e, hk in hits]}")
+E       AssertionError: D1: expected exactly one PreToolUse dispatcher command selecting Bash; got []
+
+tests/instruction_units_support.py:579: AssertionError
+_______________________ test_deny_who_where[cd-mkdtemp] ________________________
+
+case = 'cd-mkdtemp'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest2/pytest-229/test_deny_who_where_cd_mkdtemp0')
+
+    @pytest.mark.parametrize("case", list(_AC1))
+    def test_deny_who_where(case, tmp_path):
+        """AC-1. `dispatch-deny-sub-store` is bound `who: subagent`, `where: store`. A subagent's
+        (or a teammate's) call in the store tree -> a JSON deny at exit 0 whose reason is the
+        unit's text (its `Instead:` line included) and ONE `denied` ledger row with D7's keys, the
+        unit's compiled sha, the agent id and type, and no command or path text. The main
+        session's call -> nothing. `where` is judged on the EFFECTIVE target, never the envelope's
+        `cwd` (D3): behind `cd <a no-store dir> &&`, `git -C <it>`, `--root <it>` and
+        `REFMATRIX_ROOT=<it>/.refmatrix` the call is in no store -> nothing; from a no-store cwd,
+        `cd <store tree> &&` moves it INTO the store -> denied. Risk 5: beside a held writer it
+        still denies (the dispatcher never calls the daemon).
+        HEAD: no dispatcher command is generated."""
+        form, cmd, where, denied = _AC1[case]
+        root, proj, hooks = _setup("dispatch-deny-sub-store")
+        elsewhere = tmp_path / "elsewhere"
+        elsewhere.mkdir()
+        iu.no_store_above(elsewhere)
+        command = cmd.format(proj=proj, elsewhere=elsewhere)
+        cwd = proj if where == "proj" else elsewhere
+        env_in = iu.bash_env(proj, S, command, cwd=cwd, **form)
+        before = len(_ledger(root))
+    
+        held = iu.held_writer(root) if case == "subagent-beside-held-writer" else None
+        try:
+>           r = iu.fire_dispatch(root, hooks, env_in, timeout=60)
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_instruction_dispatch.py:105: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+root = PosixPath('/private/tmp/rmx-v_6v2sl7/r/4/.refmatrix')
+hooks = {'PostToolUse': [{'hooks': [{'command': 'export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; ex...YES; export TOKENIZERS_PARALLELISM=false; rmx focus context --top 15', 'type': 'command'}], 'matcher': 'resume'}], ...}
+env_in = {'agent_id': 'a999', 'agent_type': 'ch-implementer', 'cwd': '/private/tmp/rmx-v_6v2sl7/r/4', 'hook_event_name': 'PreToolUse', ...}
+env = None, cwd = None, timeout = 60, extra = {}, event = 'PreToolUse'
+hits = []
+
+    def fire_dispatch(root: Path, hooks: dict, env_in: dict, *, env: "dict | None" = None,
+                      cwd: "Path | None" = None, timeout: float = 120, **extra
+                      ) -> subprocess.CompletedProcess:
+        """Run the one dispatcher command the envelope's event selects (stdout/stderr as bytes).
+        A tool call no dispatcher entry selects is a test failure (the dispatcher exists and its
+        matcher / `if` select the call, or the call is not one the dispatcher may skip)."""
+        event = env_in["hook_event_name"]
+        hits = dispatch_hooks_of(hooks, event, env_in)
+>       assert len(hits) == 1, (
+               ^^^^^^^^^^^^^^
+            f"D1: expected exactly one {event} dispatcher command selecting "
+            f"{env_in.get('tool_name') or env_in.get('source')}; got "
+            f"{[hk.get('command', '')[-120:] for _e, hk in hits]}")
+E       AssertionError: D1: expected exactly one PreToolUse dispatcher command selecting Bash; got []
+
+tests/instruction_units_support.py:579: AssertionError
+_____________________ test_deny_who_where[git-C-no-store] ______________________
+
+case = 'git-C-no-store'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest2/pytest-229/test_deny_who_where_git_C_no_s0')
+
+    @pytest.mark.parametrize("case", list(_AC1))
+    def test_deny_who_where(case, tmp_path):
+        """AC-1. `dispatch-deny-sub-store` is bound `who: subagent`, `where: store`. A subagent's
+        (or a teammate's) call in the store tree -> a JSON deny at exit 0 whose reason is the
+        unit's text (its `Instead:` line included) and ONE `denied` ledger row with D7's keys, the
+        unit's compiled sha, the agent id and type, and no command or path text. The main
+        session's call -> nothing. `where` is judged on the EFFECTIVE target, never the envelope's
+        `cwd` (D3): behind `cd <a no-store dir> &&`, `git -C <it>`, `--root <it>` and
+        `REFMATRIX_ROOT=<it>/.refmatrix` the call is in no store -> nothing; from a no-store cwd,
+        `cd <store tree> &&` moves it INTO the store -> denied. Risk 5: beside a held writer it
+        still denies (the dispatcher never calls the daemon).
+        HEAD: no dispatcher command is generated."""
+        form, cmd, where, denied = _AC1[case]
+        root, proj, hooks = _setup("dispatch-deny-sub-store")
+        elsewhere = tmp_path / "elsewhere"
+        elsewhere.mkdir()
+        iu.no_store_above(elsewhere)
+        command = cmd.format(proj=proj, elsewhere=elsewhere)
+        cwd = proj if where == "proj" else elsewhere
+        env_in = iu.bash_env(proj, S, command, cwd=cwd, **form)
+        before = len(_ledger(root))
+    
+        held = iu.held_writer(root) if case == "subagent-beside-held-writer" else None
+        try:
+>           r = iu.fire_dispatch(root, hooks, env_in, timeout=60)
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_instruction_dispatch.py:105: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+root = PosixPath('/private/tmp/rmx-v_6v2sl7/r/5/.refmatrix')
+hooks = {'PostToolUse': [{'hooks': [{'command': 'export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; ex...YES; export TOKENIZERS_PARALLELISM=false; rmx focus context --top 15', 'type': 'command'}], 'matcher': 'resume'}], ...}
+env_in = {'agent_id': 'a999', 'agent_type': 'ch-implementer', 'cwd': '/private/tmp/rmx-v_6v2sl7/r/5', 'hook_event_name': 'PreToolUse', ...}
+env = None, cwd = None, timeout = 60, extra = {}, event = 'PreToolUse'
+hits = []
+
+    def fire_dispatch(root: Path, hooks: dict, env_in: dict, *, env: "dict | None" = None,
+                      cwd: "Path | None" = None, timeout: float = 120, **extra
+                      ) -> subprocess.CompletedProcess:
+        """Run the one dispatcher command the envelope's event selects (stdout/stderr as bytes).
+        A tool call no dispatcher entry selects is a test failure (the dispatcher exists and its
+        matcher / `if` select the call, or the call is not one the dispatcher may skip)."""
+        event = env_in["hook_event_name"]
+        hits = dispatch_hooks_of(hooks, event, env_in)
+>       assert len(hits) == 1, (
+               ^^^^^^^^^^^^^^
+            f"D1: expected exactly one {event} dispatcher command selecting "
+            f"{env_in.get('tool_name') or env_in.get('source')}; got "
+            f"{[hk.get('command', '')[-120:] for _e, hk in hits]}")
+E       AssertionError: D1: expected exactly one PreToolUse dispatcher command selecting Bash; got []
+
+tests/instruction_units_support.py:579: AssertionError
+___________________ test_deny_who_where[root-flag-no-store] ____________________
+
+case = 'root-flag-no-store'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest2/pytest-229/test_deny_who_where_root_flag_0')
+
+    @pytest.mark.parametrize("case", list(_AC1))
+    def test_deny_who_where(case, tmp_path):
+        """AC-1. `dispatch-deny-sub-store` is bound `who: subagent`, `where: store`. A subagent's
+        (or a teammate's) call in the store tree -> a JSON deny at exit 0 whose reason is the
+        unit's text (its `Instead:` line included) and ONE `denied` ledger row with D7's keys, the
+        unit's compiled sha, the agent id and type, and no command or path text. The main
+        session's call -> nothing. `where` is judged on the EFFECTIVE target, never the envelope's
+        `cwd` (D3): behind `cd <a no-store dir> &&`, `git -C <it>`, `--root <it>` and
+        `REFMATRIX_ROOT=<it>/.refmatrix` the call is in no store -> nothing; from a no-store cwd,
+        `cd <store tree> &&` moves it INTO the store -> denied. Risk 5: beside a held writer it
+        still denies (the dispatcher never calls the daemon).
+        HEAD: no dispatcher command is generated."""
+        form, cmd, where, denied = _AC1[case]
+        root, proj, hooks = _setup("dispatch-deny-sub-store")
+        elsewhere = tmp_path / "elsewhere"
+        elsewhere.mkdir()
+        iu.no_store_above(elsewhere)
+        command = cmd.format(proj=proj, elsewhere=elsewhere)
+        cwd = proj if where == "proj" else elsewhere
+        env_in = iu.bash_env(proj, S, command, cwd=cwd, **form)
+        before = len(_ledger(root))
+    
+        held = iu.held_writer(root) if case == "subagent-beside-held-writer" else None
+        try:
+>           r = iu.fire_dispatch(root, hooks, env_in, timeout=60)
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_instruction_dispatch.py:105: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+root = PosixPath('/private/tmp/rmx-v_6v2sl7/r/6/.refmatrix')
+hooks = {'PostToolUse': [{'hooks': [{'command': 'export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; ex...YES; export TOKENIZERS_PARALLELISM=false; rmx focus context --top 15', 'type': 'command'}], 'matcher': 'resume'}], ...}
+env_in = {'agent_id': 'a999', 'agent_type': 'ch-implementer', 'cwd': '/private/tmp/rmx-v_6v2sl7/r/6', 'hook_event_name': 'PreToolUse', ...}
+env = None, cwd = None, timeout = 60, extra = {}, event = 'PreToolUse'
+hits = []
+
+    def fire_dispatch(root: Path, hooks: dict, env_in: dict, *, env: "dict | None" = None,
+                      cwd: "Path | None" = None, timeout: float = 120, **extra
+                      ) -> subprocess.CompletedProcess:
+        """Run the one dispatcher command the envelope's event selects (stdout/stderr as bytes).
+        A tool call no dispatcher entry selects is a test failure (the dispatcher exists and its
+        matcher / `if` select the call, or the call is not one the dispatcher may skip)."""
+        event = env_in["hook_event_name"]
+        hits = dispatch_hooks_of(hooks, event, env_in)
+>       assert len(hits) == 1, (
+               ^^^^^^^^^^^^^^
+            f"D1: expected exactly one {event} dispatcher command selecting "
+            f"{env_in.get('tool_name') or env_in.get('source')}; got "
+            f"{[hk.get('command', '')[-120:] for _e, hk in hits]}")
+E       AssertionError: D1: expected exactly one PreToolUse dispatcher command selecting Bash; got []
+
+tests/instruction_units_support.py:579: AssertionError
+____________________ test_deny_who_where[env-root-no-store] ____________________
+
+case = 'env-root-no-store'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest2/pytest-229/test_deny_who_where_env_root_n0')
+
+    @pytest.mark.parametrize("case", list(_AC1))
+    def test_deny_who_where(case, tmp_path):
+        """AC-1. `dispatch-deny-sub-store` is bound `who: subagent`, `where: store`. A subagent's
+        (or a teammate's) call in the store tree -> a JSON deny at exit 0 whose reason is the
+        unit's text (its `Instead:` line included) and ONE `denied` ledger row with D7's keys, the
+        unit's compiled sha, the agent id and type, and no command or path text. The main
+        session's call -> nothing. `where` is judged on the EFFECTIVE target, never the envelope's
+        `cwd` (D3): behind `cd <a no-store dir> &&`, `git -C <it>`, `--root <it>` and
+        `REFMATRIX_ROOT=<it>/.refmatrix` the call is in no store -> nothing; from a no-store cwd,
+        `cd <store tree> &&` moves it INTO the store -> denied. Risk 5: beside a held writer it
+        still denies (the dispatcher never calls the daemon).
+        HEAD: no dispatcher command is generated."""
+        form, cmd, where, denied = _AC1[case]
+        root, proj, hooks = _setup("dispatch-deny-sub-store")
+        elsewhere = tmp_path / "elsewhere"
+        elsewhere.mkdir()
+        iu.no_store_above(elsewhere)
+        command = cmd.format(proj=proj, elsewhere=elsewhere)
+        cwd = proj if where == "proj" else elsewhere
+        env_in = iu.bash_env(proj, S, command, cwd=cwd, **form)
+        before = len(_ledger(root))
+    
+        held = iu.held_writer(root) if case == "subagent-beside-held-writer" else None
+        try:
+>           r = iu.fire_dispatch(root, hooks, env_in, timeout=60)
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_instruction_dispatch.py:105: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+root = PosixPath('/private/tmp/rmx-v_6v2sl7/r/7/.refmatrix')
+hooks = {'PostToolUse': [{'hooks': [{'command': 'export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; ex...YES; export TOKENIZERS_PARALLELISM=false; rmx focus context --top 15', 'type': 'command'}], 'matcher': 'resume'}], ...}
+env_in = {'agent_id': 'a999', 'agent_type': 'ch-implementer', 'cwd': '/private/tmp/rmx-v_6v2sl7/r/7', 'hook_event_name': 'PreToolUse', ...}
+env = None, cwd = None, timeout = 60, extra = {}, event = 'PreToolUse'
+hits = []
+
+    def fire_dispatch(root: Path, hooks: dict, env_in: dict, *, env: "dict | None" = None,
+                      cwd: "Path | None" = None, timeout: float = 120, **extra
+                      ) -> subprocess.CompletedProcess:
+        """Run the one dispatcher command the envelope's event selects (stdout/stderr as bytes).
+        A tool call no dispatcher entry selects is a test failure (the dispatcher exists and its
+        matcher / `if` select the call, or the call is not one the dispatcher may skip)."""
+        event = env_in["hook_event_name"]
+        hits = dispatch_hooks_of(hooks, event, env_in)
+>       assert len(hits) == 1, (
+               ^^^^^^^^^^^^^^
+            f"D1: expected exactly one {event} dispatcher command selecting "
+            f"{env_in.get('tool_name') or env_in.get('source')}; got "
+            f"{[hk.get('command', '')[-120:] for _e, hk in hits]}")
+E       AssertionError: D1: expected exactly one PreToolUse dispatcher command selecting Bash; got []
+
+tests/instruction_units_support.py:579: AssertionError
+______________________ test_deny_who_where[cd-into-store] ______________________
+
+case = 'cd-into-store'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest2/pytest-229/test_deny_who_where_cd_into_st0')
+
+    @pytest.mark.parametrize("case", list(_AC1))
+    def test_deny_who_where(case, tmp_path):
+        """AC-1. `dispatch-deny-sub-store` is bound `who: subagent`, `where: store`. A subagent's
+        (or a teammate's) call in the store tree -> a JSON deny at exit 0 whose reason is the
+        unit's text (its `Instead:` line included) and ONE `denied` ledger row with D7's keys, the
+        unit's compiled sha, the agent id and type, and no command or path text. The main
+        session's call -> nothing. `where` is judged on the EFFECTIVE target, never the envelope's
+        `cwd` (D3): behind `cd <a no-store dir> &&`, `git -C <it>`, `--root <it>` and
+        `REFMATRIX_ROOT=<it>/.refmatrix` the call is in no store -> nothing; from a no-store cwd,
+        `cd <store tree> &&` moves it INTO the store -> denied. Risk 5: beside a held writer it
+        still denies (the dispatcher never calls the daemon).
+        HEAD: no dispatcher command is generated."""
+        form, cmd, where, denied = _AC1[case]
+        root, proj, hooks = _setup("dispatch-deny-sub-store")
+        elsewhere = tmp_path / "elsewhere"
+        elsewhere.mkdir()
+        iu.no_store_above(elsewhere)
+        command = cmd.format(proj=proj, elsewhere=elsewhere)
+        cwd = proj if where == "proj" else elsewhere
+        env_in = iu.bash_env(proj, S, command, cwd=cwd, **form)
+        before = len(_ledger(root))
+    
+        held = iu.held_writer(root) if case == "subagent-beside-held-writer" else None
+        try:
+>           r = iu.fire_dispatch(root, hooks, env_in, timeout=60)
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_instruction_dispatch.py:105: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+root = PosixPath('/private/tmp/rmx-v_6v2sl7/r/8/.refmatrix')
+hooks = {'PostToolUse': [{'hooks': [{'command': 'export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; ex...YES; export TOKENIZERS_PARALLELISM=false; rmx focus context --top 15', 'type': 'command'}], 'matcher': 'resume'}], ...}
+env_in = {'agent_id': 'a999', 'agent_type': 'ch-implementer', 'cwd': '/private/tmp/pytest-of-rmxtest2/pytest-229/test_deny_who_where_cd_into_st0/elsewhere', 'hook_event_name': 'PreToolUse', ...}
+env = None, cwd = None, timeout = 60, extra = {}, event = 'PreToolUse'
+hits = []
+
+    def fire_dispatch(root: Path, hooks: dict, env_in: dict, *, env: "dict | None" = None,
+                      cwd: "Path | None" = None, timeout: float = 120, **extra
+                      ) -> subprocess.CompletedProcess:
+        """Run the one dispatcher command the envelope's event selects (stdout/stderr as bytes).
+        A tool call no dispatcher entry selects is a test failure (the dispatcher exists and its
+        matcher / `if` select the call, or the call is not one the dispatcher may skip)."""
+        event = env_in["hook_event_name"]
+        hits = dispatch_hooks_of(hooks, event, env_in)
+>       assert len(hits) == 1, (
+               ^^^^^^^^^^^^^^
+            f"D1: expected exactly one {event} dispatcher command selecting "
+            f"{env_in.get('tool_name') or env_in.get('source')}; got "
+            f"{[hk.get('command', '')[-120:] for _e, hk in hits]}")
+E       AssertionError: D1: expected exactly one PreToolUse dispatcher command selecting Bash; got []
+
+tests/instruction_units_support.py:579: AssertionError
+_______________ test_deny_who_where[subagent-beside-held-writer] _______________
+
+case = 'subagent-beside-held-writer'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest2/pytest-229/test_deny_who_where_subagent_b0')
+
+    @pytest.mark.parametrize("case", list(_AC1))
+    def test_deny_who_where(case, tmp_path):
+        """AC-1. `dispatch-deny-sub-store` is bound `who: subagent`, `where: store`. A subagent's
+        (or a teammate's) call in the store tree -> a JSON deny at exit 0 whose reason is the
+        unit's text (its `Instead:` line included) and ONE `denied` ledger row with D7's keys, the
+        unit's compiled sha, the agent id and type, and no command or path text. The main
+        session's call -> nothing. `where` is judged on the EFFECTIVE target, never the envelope's
+        `cwd` (D3): behind `cd <a no-store dir> &&`, `git -C <it>`, `--root <it>` and
+        `REFMATRIX_ROOT=<it>/.refmatrix` the call is in no store -> nothing; from a no-store cwd,
+        `cd <store tree> &&` moves it INTO the store -> denied. Risk 5: beside a held writer it
+        still denies (the dispatcher never calls the daemon).
+        HEAD: no dispatcher command is generated."""
+        form, cmd, where, denied = _AC1[case]
+        root, proj, hooks = _setup("dispatch-deny-sub-store")
+        elsewhere = tmp_path / "elsewhere"
+        elsewhere.mkdir()
+        iu.no_store_above(elsewhere)
+        command = cmd.format(proj=proj, elsewhere=elsewhere)
+        cwd = proj if where == "proj" else elsewhere
+        env_in = iu.bash_env(proj, S, command, cwd=cwd, **form)
+        before = len(_ledger(root))
+    
+        held = iu.held_writer(root) if case == "subagent-beside-held-writer" else None
+        try:
+>           r = iu.fire_dispatch(root, hooks, env_in, timeout=60)
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_instruction_dispatch.py:105: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+root = PosixPath('/private/tmp/rmx-v_6v2sl7/r/9/.refmatrix')
+hooks = {'PostToolUse': [{'hooks': [{'command': 'export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; ex...YES; export TOKENIZERS_PARALLELISM=false; rmx focus context --top 15', 'type': 'command'}], 'matcher': 'resume'}], ...}
+env_in = {'agent_id': 'a999', 'agent_type': 'ch-implementer', 'cwd': '/private/tmp/rmx-v_6v2sl7/r/9', 'hook_event_name': 'PreToolUse', ...}
+env = None, cwd = None, timeout = 60, extra = {}, event = 'PreToolUse'
+hits = []
+
+    def fire_dispatch(root: Path, hooks: dict, env_in: dict, *, env: "dict | None" = None,
+                      cwd: "Path | None" = None, timeout: float = 120, **extra
+                      ) -> subprocess.CompletedProcess:
+        """Run the one dispatcher command the envelope's event selects (stdout/stderr as bytes).
+        A tool call no dispatcher entry selects is a test failure (the dispatcher exists and its
+        matcher / `if` select the call, or the call is not one the dispatcher may skip)."""
+        event = env_in["hook_event_name"]
+        hits = dispatch_hooks_of(hooks, event, env_in)
+>       assert len(hits) == 1, (
+               ^^^^^^^^^^^^^^
+            f"D1: expected exactly one {event} dispatcher command selecting "
+            f"{env_in.get('tool_name') or env_in.get('source')}; got "
+            f"{[hk.get('command', '')[-120:] for _e, hk in hits]}")
+E       AssertionError: D1: expected exactly one PreToolUse dispatcher command selecting Bash; got []
+
+tests/instruction_units_support.py:579: AssertionError
+_________________ test_prefilter_starts_no_process[bash-miss] __________________
+
+case = 'bash-miss'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest2/pytest-229/test_prefilter_starts_no_proce0')
+
+    @pytest.mark.parametrize("case", list(_AC2))
+    def test_prefilter_starts_no_process(case, tmp_path):
+        """AC-2 (D2). Shims for `rmx`, `python3` and `python` first on PATH each append a line to
+        a sentinel and exec the real binary. A call whose raw envelope holds no prefilter literal
+        of its event (`rmfoo`, `shipit`, `migrations/`) -> exit 0, nothing on stdout or stderr, and
+        NO sentinel line: no `rmx` and no Python was started. A call that holds a literal -> the
+        sentinel names `rules fire` (`literal-only`: the literal is there, the pattern is not, so
+        Python runs, decides nothing and prints nothing). The tool events' dispatcher entries carry
+        no `matcher` (D1: the prefilter decides).
+        HEAD: no dispatcher command is generated."""
+        form, event, tool, ti, starts = _AC2[case]
+        root, proj, hooks = _setup()
+        for ev in iu.TOOL_EVENTS:
+>           entry, _hk = iu.the_dispatcher(hooks, ev)
+                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_instruction_dispatch.py:158: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+hooks = {'PostToolUse': [{'hooks': [{'command': 'export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; ex...YES; export TOKENIZERS_PARALLELISM=false; rmx focus context --top 15', 'type': 'command'}], 'matcher': 'resume'}], ...}
+event = 'PreToolUse'
+
+    def the_dispatcher(hooks: dict, event: str) -> "tuple[dict, dict]":
+        """THE generated dispatcher entry and hook of `event` (D1: one per event)."""
+        hits = dispatch_hooks_of(hooks, event)
+>       assert len(hits) == 1, (
+               ^^^^^^^^^^^^^^
+            f"D1: expected exactly one generated {event} command containing {FIRE_NEEDLE!r}; got "
+            f"{[hk.get('command', '')[-120:] for _e, hk in hits]}")
+E       AssertionError: D1: expected exactly one generated PreToolUse command containing 'rules fire'; got []
+
+tests/instruction_units_support.py:565: AssertionError
+_________________ test_prefilter_starts_no_process[edit-miss] __________________
+
+case = 'edit-miss'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest2/pytest-229/test_prefilter_starts_no_proce1')
+
+    @pytest.mark.parametrize("case", list(_AC2))
+    def test_prefilter_starts_no_process(case, tmp_path):
+        """AC-2 (D2). Shims for `rmx`, `python3` and `python` first on PATH each append a line to
+        a sentinel and exec the real binary. A call whose raw envelope holds no prefilter literal
+        of its event (`rmfoo`, `shipit`, `migrations/`) -> exit 0, nothing on stdout or stderr, and
+        NO sentinel line: no `rmx` and no Python was started. A call that holds a literal -> the
+        sentinel names `rules fire` (`literal-only`: the literal is there, the pattern is not, so
+        Python runs, decides nothing and prints nothing). The tool events' dispatcher entries carry
+        no `matcher` (D1: the prefilter decides).
+        HEAD: no dispatcher command is generated."""
+        form, event, tool, ti, starts = _AC2[case]
+        root, proj, hooks = _setup()
+        for ev in iu.TOOL_EVENTS:
+>           entry, _hk = iu.the_dispatcher(hooks, ev)
+                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_instruction_dispatch.py:158: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+hooks = {'PostToolUse': [{'hooks': [{'command': 'export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; ex...YES; export TOKENIZERS_PARALLELISM=false; rmx focus context --top 15', 'type': 'command'}], 'matcher': 'resume'}], ...}
+event = 'PreToolUse'
+
+    def the_dispatcher(hooks: dict, event: str) -> "tuple[dict, dict]":
+        """THE generated dispatcher entry and hook of `event` (D1: one per event)."""
+        hits = dispatch_hooks_of(hooks, event)
+>       assert len(hits) == 1, (
+               ^^^^^^^^^^^^^^
+            f"D1: expected exactly one generated {event} command containing {FIRE_NEEDLE!r}; got "
+            f"{[hk.get('command', '')[-120:] for _e, hk in hits]}")
+E       AssertionError: D1: expected exactly one generated PreToolUse command containing 'rules fire'; got []
+
+tests/instruction_units_support.py:565: AssertionError
+_______________ test_prefilter_starts_no_process[subagent-miss] ________________
+
+case = 'subagent-miss'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest2/pytest-229/test_prefilter_starts_no_proce2')
+
+    @pytest.mark.parametrize("case", list(_AC2))
+    def test_prefilter_starts_no_process(case, tmp_path):
+        """AC-2 (D2). Shims for `rmx`, `python3` and `python` first on PATH each append a line to
+        a sentinel and exec the real binary. A call whose raw envelope holds no prefilter literal
+        of its event (`rmfoo`, `shipit`, `migrations/`) -> exit 0, nothing on stdout or stderr, and
+        NO sentinel line: no `rmx` and no Python was started. A call that holds a literal -> the
+        sentinel names `rules fire` (`literal-only`: the literal is there, the pattern is not, so
+        Python runs, decides nothing and prints nothing). The tool events' dispatcher entries carry
+        no `matcher` (D1: the prefilter decides).
+        HEAD: no dispatcher command is generated."""
+        form, event, tool, ti, starts = _AC2[case]
+        root, proj, hooks = _setup()
+        for ev in iu.TOOL_EVENTS:
+>           entry, _hk = iu.the_dispatcher(hooks, ev)
+                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_instruction_dispatch.py:158: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+hooks = {'PostToolUse': [{'hooks': [{'command': 'export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; ex...YES; export TOKENIZERS_PARALLELISM=false; rmx focus context --top 15', 'type': 'command'}], 'matcher': 'resume'}], ...}
+event = 'PreToolUse'
+
+    def the_dispatcher(hooks: dict, event: str) -> "tuple[dict, dict]":
+        """THE generated dispatcher entry and hook of `event` (D1: one per event)."""
+        hits = dispatch_hooks_of(hooks, event)
+>       assert len(hits) == 1, (
+               ^^^^^^^^^^^^^^
+            f"D1: expected exactly one generated {event} command containing {FIRE_NEEDLE!r}; got "
+            f"{[hk.get('command', '')[-120:] for _e, hk in hits]}")
+E       AssertionError: D1: expected exactly one generated PreToolUse command containing 'rules fire'; got []
+
+tests/instruction_units_support.py:565: AssertionError
+_________________ test_prefilter_starts_no_process[post-miss] __________________
+
+case = 'post-miss'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest2/pytest-229/test_prefilter_starts_no_proce3')
+
+    @pytest.mark.parametrize("case", list(_AC2))
+    def test_prefilter_starts_no_process(case, tmp_path):
+        """AC-2 (D2). Shims for `rmx`, `python3` and `python` first on PATH each append a line to
+        a sentinel and exec the real binary. A call whose raw envelope holds no prefilter literal
+        of its event (`rmfoo`, `shipit`, `migrations/`) -> exit 0, nothing on stdout or stderr, and
+        NO sentinel line: no `rmx` and no Python was started. A call that holds a literal -> the
+        sentinel names `rules fire` (`literal-only`: the literal is there, the pattern is not, so
+        Python runs, decides nothing and prints nothing). The tool events' dispatcher entries carry
+        no `matcher` (D1: the prefilter decides).
+        HEAD: no dispatcher command is generated."""
+        form, event, tool, ti, starts = _AC2[case]
+        root, proj, hooks = _setup()
+        for ev in iu.TOOL_EVENTS:
+>           entry, _hk = iu.the_dispatcher(hooks, ev)
+                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_instruction_dispatch.py:158: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+hooks = {'PostToolUse': [{'hooks': [{'command': 'export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; ex...YES; export TOKENIZERS_PARALLELISM=false; rmx focus context --top 15', 'type': 'command'}], 'matcher': 'resume'}], ...}
+event = 'PreToolUse'
+
+    def the_dispatcher(hooks: dict, event: str) -> "tuple[dict, dict]":
+        """THE generated dispatcher entry and hook of `event` (D1: one per event)."""
+        hits = dispatch_hooks_of(hooks, event)
+>       assert len(hits) == 1, (
+               ^^^^^^^^^^^^^^
+            f"D1: expected exactly one generated {event} command containing {FIRE_NEEDLE!r}; got "
+            f"{[hk.get('command', '')[-120:] for _e, hk in hits]}")
+E       AssertionError: D1: expected exactly one generated PreToolUse command containing 'rules fire'; got []
+
+tests/instruction_units_support.py:565: AssertionError
+____________________ test_prefilter_starts_no_process[hit] _____________________
+
+case = 'hit'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest2/pytest-229/test_prefilter_starts_no_proce4')
+
+    @pytest.mark.parametrize("case", list(_AC2))
+    def test_prefilter_starts_no_process(case, tmp_path):
+        """AC-2 (D2). Shims for `rmx`, `python3` and `python` first on PATH each append a line to
+        a sentinel and exec the real binary. A call whose raw envelope holds no prefilter literal
+        of its event (`rmfoo`, `shipit`, `migrations/`) -> exit 0, nothing on stdout or stderr, and
+        NO sentinel line: no `rmx` and no Python was started. A call that holds a literal -> the
+        sentinel names `rules fire` (`literal-only`: the literal is there, the pattern is not, so
+        Python runs, decides nothing and prints nothing). The tool events' dispatcher entries carry
+        no `matcher` (D1: the prefilter decides).
+        HEAD: no dispatcher command is generated."""
+        form, event, tool, ti, starts = _AC2[case]
+        root, proj, hooks = _setup()
+        for ev in iu.TOOL_EVENTS:
+>           entry, _hk = iu.the_dispatcher(hooks, ev)
+                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_instruction_dispatch.py:158: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+hooks = {'PostToolUse': [{'hooks': [{'command': 'export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; ex...YES; export TOKENIZERS_PARALLELISM=false; rmx focus context --top 15', 'type': 'command'}], 'matcher': 'resume'}], ...}
+event = 'PreToolUse'
+
+    def the_dispatcher(hooks: dict, event: str) -> "tuple[dict, dict]":
+        """THE generated dispatcher entry and hook of `event` (D1: one per event)."""
+        hits = dispatch_hooks_of(hooks, event)
+>       assert len(hits) == 1, (
+               ^^^^^^^^^^^^^^
+            f"D1: expected exactly one generated {event} command containing {FIRE_NEEDLE!r}; got "
+            f"{[hk.get('command', '')[-120:] for _e, hk in hits]}")
+E       AssertionError: D1: expected exactly one generated PreToolUse command containing 'rules fire'; got []
+
+tests/instruction_units_support.py:565: AssertionError
+________________ test_prefilter_starts_no_process[literal-only] ________________
+
+case = 'literal-only'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest2/pytest-229/test_prefilter_starts_no_proce5')
+
+    @pytest.mark.parametrize("case", list(_AC2))
+    def test_prefilter_starts_no_process(case, tmp_path):
+        """AC-2 (D2). Shims for `rmx`, `python3` and `python` first on PATH each append a line to
+        a sentinel and exec the real binary. A call whose raw envelope holds no prefilter literal
+        of its event (`rmfoo`, `shipit`, `migrations/`) -> exit 0, nothing on stdout or stderr, and
+        NO sentinel line: no `rmx` and no Python was started. A call that holds a literal -> the
+        sentinel names `rules fire` (`literal-only`: the literal is there, the pattern is not, so
+        Python runs, decides nothing and prints nothing). The tool events' dispatcher entries carry
+        no `matcher` (D1: the prefilter decides).
+        HEAD: no dispatcher command is generated."""
+        form, event, tool, ti, starts = _AC2[case]
+        root, proj, hooks = _setup()
+        for ev in iu.TOOL_EVENTS:
+>           entry, _hk = iu.the_dispatcher(hooks, ev)
+                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_instruction_dispatch.py:158: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+hooks = {'PostToolUse': [{'hooks': [{'command': 'export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; ex...YES; export TOKENIZERS_PARALLELISM=false; rmx focus context --top 15', 'type': 'command'}], 'matcher': 'resume'}], ...}
+event = 'PreToolUse'
+
+    def the_dispatcher(hooks: dict, event: str) -> "tuple[dict, dict]":
+        """THE generated dispatcher entry and hook of `event` (D1: one per event)."""
+        hits = dispatch_hooks_of(hooks, event)
+>       assert len(hits) == 1, (
+               ^^^^^^^^^^^^^^
+            f"D1: expected exactly one generated {event} command containing {FIRE_NEEDLE!r}; got "
+            f"{[hk.get('command', '')[-120:] for _e, hk in hits]}")
+E       AssertionError: D1: expected exactly one generated PreToolUse command containing 'rules fire'; got []
+
+tests/instruction_units_support.py:565: AssertionError
+____________________________ test_gate_once[repeat] ____________________________
+
+case = 'repeat'
+
+    @pytest.mark.parametrize("case", _AC3)
+    def test_gate_once(case):
+        """AC-3 (D5, ADR-0007 #once). Key: (session, agent id or `main`, unit id, unit sha).
+        `repeat`: the first call is denied with the checklist and writes `gated`; the same call
+        again -> nothing and `suppressed_once`. `after-marker`: once entries written at T-100 (the
+        dispatcher's clock is `RMX_INSTRUCTIONS_NOW`), the generated PreCompact marker entry fired
+        at the wall clock, then the call at T+100 -> gated again (the entry is older than the
+        marker), and once more -> suppressed. `subagent-own`: after the main session's gate, a
+        subagent's and a teammate's first call in the same session -> each gated (a subagent never
+        inherits the lead's entries). `subagent-marker`: the subagent's own PreCompact (with its
+        `agent_id`) resets ITS entry, not the main session's. `changed-sha`: the skill's checklist
+        edited and re-applied -> a new sha -> gated again, with the new text. `unreadable-marker`:
+        the session's marker holds `{` -> it counts as now -> gated again.
+        HEAD: no dispatcher command is generated."""
+        root, proj, hooks = _setup()
+        t = time.time()
+        before = len(_ledger(root))
+    
+>       r = _gate_call(root, proj, hooks, at=t - 100)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_instruction_dispatch.py:221: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_instruction_dispatch.py:195: in _gate_call
+    return iu.fire_dispatch(root, hooks, iu.bash_env(proj, S, "shipit --prod", **form),
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+root = PosixPath('/private/tmp/rmx-v_6v2sl7/r/16/.refmatrix')
+hooks = {'PostToolUse': [{'hooks': [{'command': 'export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; ex...YES; export TOKENIZERS_PARALLELISM=false; rmx focus context --top 15', 'type': 'command'}], 'matcher': 'resume'}], ...}
+env_in = {'cwd': '/private/tmp/rmx-v_6v2sl7/r/16', 'hook_event_name': 'PreToolUse', 'permission_mode': 'default', 'session_id': 'i1b3sess01', ...}
+env = None, cwd = None, timeout = 60
+extra = {'RMX_HANDOFF_NOW': '1795691781', 'RMX_INSTRUCTIONS_NOW': '1795691781'}
+event = 'PreToolUse', hits = []
+
+    def fire_dispatch(root: Path, hooks: dict, env_in: dict, *, env: "dict | None" = None,
+                      cwd: "Path | None" = None, timeout: float = 120, **extra
+                      ) -> subprocess.CompletedProcess:
+        """Run the one dispatcher command the envelope's event selects (stdout/stderr as bytes).
+        A tool call no dispatcher entry selects is a test failure (the dispatcher exists and its
+        matcher / `if` select the call, or the call is not one the dispatcher may skip)."""
+        event = env_in["hook_event_name"]
+        hits = dispatch_hooks_of(hooks, event, env_in)
+>       assert len(hits) == 1, (
+               ^^^^^^^^^^^^^^
+            f"D1: expected exactly one {event} dispatcher command selecting "
+            f"{env_in.get('tool_name') or env_in.get('source')}; got "
+            f"{[hk.get('command', '')[-120:] for _e, hk in hits]}")
+E       AssertionError: D1: expected exactly one PreToolUse dispatcher command selecting Bash; got []
+
+tests/instruction_units_support.py:579: AssertionError
+_________________________ test_gate_once[after-marker] _________________________
+
+case = 'after-marker'
+
+    @pytest.mark.parametrize("case", _AC3)
+    def test_gate_once(case):
+        """AC-3 (D5, ADR-0007 #once). Key: (session, agent id or `main`, unit id, unit sha).
+        `repeat`: the first call is denied with the checklist and writes `gated`; the same call
+        again -> nothing and `suppressed_once`. `after-marker`: once entries written at T-100 (the
+        dispatcher's clock is `RMX_INSTRUCTIONS_NOW`), the generated PreCompact marker entry fired
+        at the wall clock, then the call at T+100 -> gated again (the entry is older than the
+        marker), and once more -> suppressed. `subagent-own`: after the main session's gate, a
+        subagent's and a teammate's first call in the same session -> each gated (a subagent never
+        inherits the lead's entries). `subagent-marker`: the subagent's own PreCompact (with its
+        `agent_id`) resets ITS entry, not the main session's. `changed-sha`: the skill's checklist
+        edited and re-applied -> a new sha -> gated again, with the new text. `unreadable-marker`:
+        the session's marker holds `{` -> it counts as now -> gated again.
+        HEAD: no dispatcher command is generated."""
+        root, proj, hooks = _setup()
+        t = time.time()
+        before = len(_ledger(root))
+    
+>       r = _gate_call(root, proj, hooks, at=t - 100)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_instruction_dispatch.py:221: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_instruction_dispatch.py:195: in _gate_call
+    return iu.fire_dispatch(root, hooks, iu.bash_env(proj, S, "shipit --prod", **form),
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+root = PosixPath('/private/tmp/rmx-v_6v2sl7/r/17/.refmatrix')
+hooks = {'PostToolUse': [{'hooks': [{'command': 'export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; ex...YES; export TOKENIZERS_PARALLELISM=false; rmx focus context --top 15', 'type': 'command'}], 'matcher': 'resume'}], ...}
+env_in = {'cwd': '/private/tmp/rmx-v_6v2sl7/r/17', 'hook_event_name': 'PreToolUse', 'permission_mode': 'default', 'session_id': 'i1b3sess01', ...}
+env = None, cwd = None, timeout = 60
+extra = {'RMX_HANDOFF_NOW': '1795691782', 'RMX_INSTRUCTIONS_NOW': '1795691782'}
+event = 'PreToolUse', hits = []
+
+    def fire_dispatch(root: Path, hooks: dict, env_in: dict, *, env: "dict | None" = None,
+                      cwd: "Path | None" = None, timeout: float = 120, **extra
+                      ) -> subprocess.CompletedProcess:
+        """Run the one dispatcher command the envelope's event selects (stdout/stderr as bytes).
+        A tool call no dispatcher entry selects is a test failure (the dispatcher exists and its
+        matcher / `if` select the call, or the call is not one the dispatcher may skip)."""
+        event = env_in["hook_event_name"]
+        hits = dispatch_hooks_of(hooks, event, env_in)
+>       assert len(hits) == 1, (
+               ^^^^^^^^^^^^^^
+            f"D1: expected exactly one {event} dispatcher command selecting "
+            f"{env_in.get('tool_name') or env_in.get('source')}; got "
+            f"{[hk.get('command', '')[-120:] for _e, hk in hits]}")
+E       AssertionError: D1: expected exactly one PreToolUse dispatcher command selecting Bash; got []
+
+tests/instruction_units_support.py:579: AssertionError
+_________________________ test_gate_once[subagent-own] _________________________
+
+case = 'subagent-own'
+
+    @pytest.mark.parametrize("case", _AC3)
+    def test_gate_once(case):
+        """AC-3 (D5, ADR-0007 #once). Key: (session, agent id or `main`, unit id, unit sha).
+        `repeat`: the first call is denied with the checklist and writes `gated`; the same call
+        again -> nothing and `suppressed_once`. `after-marker`: once entries written at T-100 (the
+        dispatcher's clock is `RMX_INSTRUCTIONS_NOW`), the generated PreCompact marker entry fired
+        at the wall clock, then the call at T+100 -> gated again (the entry is older than the
+        marker), and once more -> suppressed. `subagent-own`: after the main session's gate, a
+        subagent's and a teammate's first call in the same session -> each gated (a subagent never
+        inherits the lead's entries). `subagent-marker`: the subagent's own PreCompact (with its
+        `agent_id`) resets ITS entry, not the main session's. `changed-sha`: the skill's checklist
+        edited and re-applied -> a new sha -> gated again, with the new text. `unreadable-marker`:
+        the session's marker holds `{` -> it counts as now -> gated again.
+        HEAD: no dispatcher command is generated."""
+        root, proj, hooks = _setup()
+        t = time.time()
+        before = len(_ledger(root))
+    
+>       r = _gate_call(root, proj, hooks, at=t - 100)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_instruction_dispatch.py:221: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_instruction_dispatch.py:195: in _gate_call
+    return iu.fire_dispatch(root, hooks, iu.bash_env(proj, S, "shipit --prod", **form),
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+root = PosixPath('/private/tmp/rmx-v_6v2sl7/r/18/.refmatrix')
+hooks = {'PostToolUse': [{'hooks': [{'command': 'export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; ex...YES; export TOKENIZERS_PARALLELISM=false; rmx focus context --top 15', 'type': 'command'}], 'matcher': 'resume'}], ...}
+env_in = {'cwd': '/private/tmp/rmx-v_6v2sl7/r/18', 'hook_event_name': 'PreToolUse', 'permission_mode': 'default', 'session_id': 'i1b3sess01', ...}
+env = None, cwd = None, timeout = 60
+extra = {'RMX_HANDOFF_NOW': '1795691782', 'RMX_INSTRUCTIONS_NOW': '1795691782'}
+event = 'PreToolUse', hits = []
+
+    def fire_dispatch(root: Path, hooks: dict, env_in: dict, *, env: "dict | None" = None,
+                      cwd: "Path | None" = None, timeout: float = 120, **extra
+                      ) -> subprocess.CompletedProcess:
+        """Run the one dispatcher command the envelope's event selects (stdout/stderr as bytes).
+        A tool call no dispatcher entry selects is a test failure (the dispatcher exists and its
+        matcher / `if` select the call, or the call is not one the dispatcher may skip)."""
+        event = env_in["hook_event_name"]
+        hits = dispatch_hooks_of(hooks, event, env_in)
+>       assert len(hits) == 1, (
+               ^^^^^^^^^^^^^^
+            f"D1: expected exactly one {event} dispatcher command selecting "
+            f"{env_in.get('tool_name') or env_in.get('source')}; got "
+            f"{[hk.get('command', '')[-120:] for _e, hk in hits]}")
+E       AssertionError: D1: expected exactly one PreToolUse dispatcher command selecting Bash; got []
+
+tests/instruction_units_support.py:579: AssertionError
+_______________________ test_gate_once[subagent-marker] ________________________
+
+case = 'subagent-marker'
+
+    @pytest.mark.parametrize("case", _AC3)
+    def test_gate_once(case):
+        """AC-3 (D5, ADR-0007 #once). Key: (session, agent id or `main`, unit id, unit sha).
+        `repeat`: the first call is denied with the checklist and writes `gated`; the same call
+        again -> nothing and `suppressed_once`. `after-marker`: once entries written at T-100 (the
+        dispatcher's clock is `RMX_INSTRUCTIONS_NOW`), the generated PreCompact marker entry fired
+        at the wall clock, then the call at T+100 -> gated again (the entry is older than the
+        marker), and once more -> suppressed. `subagent-own`: after the main session's gate, a
+        subagent's and a teammate's first call in the same session -> each gated (a subagent never
+        inherits the lead's entries). `subagent-marker`: the subagent's own PreCompact (with its
+        `agent_id`) resets ITS entry, not the main session's. `changed-sha`: the skill's checklist
+        edited and re-applied -> a new sha -> gated again, with the new text. `unreadable-marker`:
+        the session's marker holds `{` -> it counts as now -> gated again.
+        HEAD: no dispatcher command is generated."""
+        root, proj, hooks = _setup()
+        t = time.time()
+        before = len(_ledger(root))
+    
+>       r = _gate_call(root, proj, hooks, at=t - 100)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_instruction_dispatch.py:221: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_instruction_dispatch.py:195: in _gate_call
+    return iu.fire_dispatch(root, hooks, iu.bash_env(proj, S, "shipit --prod", **form),
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+root = PosixPath('/private/tmp/rmx-v_6v2sl7/r/19/.refmatrix')
+hooks = {'PostToolUse': [{'hooks': [{'command': 'export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; ex...YES; export TOKENIZERS_PARALLELISM=false; rmx focus context --top 15', 'type': 'command'}], 'matcher': 'resume'}], ...}
+env_in = {'cwd': '/private/tmp/rmx-v_6v2sl7/r/19', 'hook_event_name': 'PreToolUse', 'permission_mode': 'default', 'session_id': 'i1b3sess01', ...}
+env = None, cwd = None, timeout = 60
+extra = {'RMX_HANDOFF_NOW': '1795691782', 'RMX_INSTRUCTIONS_NOW': '1795691782'}
+event = 'PreToolUse', hits = []
+
+    def fire_dispatch(root: Path, hooks: dict, env_in: dict, *, env: "dict | None" = None,
+                      cwd: "Path | None" = None, timeout: float = 120, **extra
+                      ) -> subprocess.CompletedProcess:
+        """Run the one dispatcher command the envelope's event selects (stdout/stderr as bytes).
+        A tool call no dispatcher entry selects is a test failure (the dispatcher exists and its
+        matcher / `if` select the call, or the call is not one the dispatcher may skip)."""
+        event = env_in["hook_event_name"]
+        hits = dispatch_hooks_of(hooks, event, env_in)
+>       assert len(hits) == 1, (
+               ^^^^^^^^^^^^^^
+            f"D1: expected exactly one {event} dispatcher command selecting "
+            f"{env_in.get('tool_name') or env_in.get('source')}; got "
+            f"{[hk.get('command', '')[-120:] for _e, hk in hits]}")
+E       AssertionError: D1: expected exactly one PreToolUse dispatcher command selecting Bash; got []
+
+tests/instruction_units_support.py:579: AssertionError
+_________________________ test_gate_once[changed-sha] __________________________
+
+case = 'changed-sha'
+
+    @pytest.mark.parametrize("case", _AC3)
+    def test_gate_once(case):
+        """AC-3 (D5, ADR-0007 #once). Key: (session, agent id or `main`, unit id, unit sha).
+        `repeat`: the first call is denied with the checklist and writes `gated`; the same call
+        again -> nothing and `suppressed_once`. `after-marker`: once entries written at T-100 (the
+        dispatcher's clock is `RMX_INSTRUCTIONS_NOW`), the generated PreCompact marker entry fired
+        at the wall clock, then the call at T+100 -> gated again (the entry is older than the
+        marker), and once more -> suppressed. `subagent-own`: after the main session's gate, a
+        subagent's and a teammate's first call in the same session -> each gated (a subagent never
+        inherits the lead's entries). `subagent-marker`: the subagent's own PreCompact (with its
+        `agent_id`) resets ITS entry, not the main session's. `changed-sha`: the skill's checklist
+        edited and re-applied -> a new sha -> gated again, with the new text. `unreadable-marker`:
+        the session's marker holds `{` -> it counts as now -> gated again.
+        HEAD: no dispatcher command is generated."""
+        root, proj, hooks = _setup()
+        t = time.time()
+        before = len(_ledger(root))
+    
+>       r = _gate_call(root, proj, hooks, at=t - 100)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_instruction_dispatch.py:221: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_instruction_dispatch.py:195: in _gate_call
+    return iu.fire_dispatch(root, hooks, iu.bash_env(proj, S, "shipit --prod", **form),
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+root = PosixPath('/private/tmp/rmx-v_6v2sl7/r/20/.refmatrix')
+hooks = {'PostToolUse': [{'hooks': [{'command': 'export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; ex...YES; export TOKENIZERS_PARALLELISM=false; rmx focus context --top 15', 'type': 'command'}], 'matcher': 'resume'}], ...}
+env_in = {'cwd': '/private/tmp/rmx-v_6v2sl7/r/20', 'hook_event_name': 'PreToolUse', 'permission_mode': 'default', 'session_id': 'i1b3sess01', ...}
+env = None, cwd = None, timeout = 60
+extra = {'RMX_HANDOFF_NOW': '1795691783', 'RMX_INSTRUCTIONS_NOW': '1795691783'}
+event = 'PreToolUse', hits = []
+
+    def fire_dispatch(root: Path, hooks: dict, env_in: dict, *, env: "dict | None" = None,
+                      cwd: "Path | None" = None, timeout: float = 120, **extra
+                      ) -> subprocess.CompletedProcess:
+        """Run the one dispatcher command the envelope's event selects (stdout/stderr as bytes).
+        A tool call no dispatcher entry selects is a test failure (the dispatcher exists and its
+        matcher / `if` select the call, or the call is not one the dispatcher may skip)."""
+        event = env_in["hook_event_name"]
+        hits = dispatch_hooks_of(hooks, event, env_in)
+>       assert len(hits) == 1, (
+               ^^^^^^^^^^^^^^
+            f"D1: expected exactly one {event} dispatcher command selecting "
+            f"{env_in.get('tool_name') or env_in.get('source')}; got "
+            f"{[hk.get('command', '')[-120:] for _e, hk in hits]}")
+E       AssertionError: D1: expected exactly one PreToolUse dispatcher command selecting Bash; got []
+
+tests/instruction_units_support.py:579: AssertionError
+______________________ test_gate_once[unreadable-marker] _______________________
+
+case = 'unreadable-marker'
+
+    @pytest.mark.parametrize("case", _AC3)
+    def test_gate_once(case):
+        """AC-3 (D5, ADR-0007 #once). Key: (session, agent id or `main`, unit id, unit sha).
+        `repeat`: the first call is denied with the checklist and writes `gated`; the same call
+        again -> nothing and `suppressed_once`. `after-marker`: once entries written at T-100 (the
+        dispatcher's clock is `RMX_INSTRUCTIONS_NOW`), the generated PreCompact marker entry fired
+        at the wall clock, then the call at T+100 -> gated again (the entry is older than the
+        marker), and once more -> suppressed. `subagent-own`: after the main session's gate, a
+        subagent's and a teammate's first call in the same session -> each gated (a subagent never
+        inherits the lead's entries). `subagent-marker`: the subagent's own PreCompact (with its
+        `agent_id`) resets ITS entry, not the main session's. `changed-sha`: the skill's checklist
+        edited and re-applied -> a new sha -> gated again, with the new text. `unreadable-marker`:
+        the session's marker holds `{` -> it counts as now -> gated again.
+        HEAD: no dispatcher command is generated."""
+        root, proj, hooks = _setup()
+        t = time.time()
+        before = len(_ledger(root))
+    
+>       r = _gate_call(root, proj, hooks, at=t - 100)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_instruction_dispatch.py:221: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_instruction_dispatch.py:195: in _gate_call
+    return iu.fire_dispatch(root, hooks, iu.bash_env(proj, S, "shipit --prod", **form),
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+root = PosixPath('/private/tmp/rmx-v_6v2sl7/r/21/.refmatrix')
+hooks = {'PostToolUse': [{'hooks': [{'command': 'export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; ex...YES; export TOKENIZERS_PARALLELISM=false; rmx focus context --top 15', 'type': 'command'}], 'matcher': 'resume'}], ...}
+env_in = {'cwd': '/private/tmp/rmx-v_6v2sl7/r/21', 'hook_event_name': 'PreToolUse', 'permission_mode': 'default', 'session_id': 'i1b3sess01', ...}
+env = None, cwd = None, timeout = 60
+extra = {'RMX_HANDOFF_NOW': '1795691783', 'RMX_INSTRUCTIONS_NOW': '1795691783'}
+event = 'PreToolUse', hits = []
+
+    def fire_dispatch(root: Path, hooks: dict, env_in: dict, *, env: "dict | None" = None,
+                      cwd: "Path | None" = None, timeout: float = 120, **extra
+                      ) -> subprocess.CompletedProcess:
+        """Run the one dispatcher command the envelope's event selects (stdout/stderr as bytes).
+        A tool call no dispatcher entry selects is a test failure (the dispatcher exists and its
+        matcher / `if` select the call, or the call is not one the dispatcher may skip)."""
+        event = env_in["hook_event_name"]
+        hits = dispatch_hooks_of(hooks, event, env_in)
+>       assert len(hits) == 1, (
+               ^^^^^^^^^^^^^^
+            f"D1: expected exactly one {event} dispatcher command selecting "
+            f"{env_in.get('tool_name') or env_in.get('source')}; got "
+            f"{[hk.get('command', '')[-120:] for _e, hk in hits]}")
+E       AssertionError: D1: expected exactly one PreToolUse dispatcher command selecting Bash; got []
+
+tests/instruction_units_support.py:579: AssertionError
+_______________ test_gate_never_denies_twice[once-dir-read-only] _______________
+
+case = 'once-dir-read-only'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest2/pytest-229/test_gate_never_denies_twice_o0')
+
+    @pytest.mark.parametrize("case", _AC4)
+    def test_gate_never_denies_twice(case, tmp_path):
+        """AC-4. `once-dir-read-only`: `stm/<s>.emitted/instructions/` exists and is 0555;
+        `emitted-dir-read-only`: `stm/<s>.emitted/` is 0555 and the once directory cannot be made.
+        The gate's call is ALLOWED (exit 0, no deny), `<store>/hook_failures.jsonl` gains a row,
+        and the retry is allowed too: a gate whose entry cannot be written never denies, so it
+        cannot deny twice. `no-store`: a project with no `.refmatrix/` and no `REFMATRIX_ROOT` in
+        the hook's env; `dispatch-gate-any` (`where: any`) is denied once with its checklist, its
+        once entry lands under the hook's `$TMPDIR`, the retry passes, and no store is created.
+        HEAD: no dispatcher command is generated."""
+        if case == "no-store":
+            root, proj, hooks = _setup("dispatch-gate-any", samples=())
+            shutil.rmtree(root)
+            tmpd = tmp_path / "t"
+            tmpd.mkdir()
+            env = iu.hook_env(root, REFMATRIX_ROOT=None, TMPDIR=str(tmpd))
+            env_in = iu.bash_env(proj, S, "launchit --now")
+            r = iu.fire_dispatch(root, hooks, env_in, env=env, timeout=60)
+            iu.assert_denied(r, "DISPATCH-GATE-TEXT")
+            made = [p for p in tmpd.rglob("*") if p.is_file()]
+            assert made, f"D5: the once entry did not land under the hook's TMPDIR {tmpd}"
+            r2 = iu.fire_dispatch(root, hooks, iu.bash_env(proj, S, "launchit --now"), env=env,
+                                  timeout=60)
+            iu.assert_nothing(r2, "the retry with no store")
+            assert not root.exists(), "D5 / ADR-0007 #consequences: the dispatcher created a store"
+            return
+    
+        root, proj, hooks = _setup()
+        emitted = iu.emitted_dir(root, S)
+        locked = emitted / "instructions" if case == "once-dir-read-only" else emitted
+        iu.unwritable(locked)
+        before = len(iu.failure_rows(root))
+        try:
+>           r1 = _gate_call(root, proj, hooks)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_instruction_dispatch.py:327: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_instruction_dispatch.py:195: in _gate_call
+    return iu.fire_dispatch(root, hooks, iu.bash_env(proj, S, "shipit --prod", **form),
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+root = PosixPath('/private/tmp/rmx-v_6v2sl7/r/22/.refmatrix')
+hooks = {'PostToolUse': [{'hooks': [{'command': 'export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; ex...YES; export TOKENIZERS_PARALLELISM=false; rmx focus context --top 15', 'type': 'command'}], 'matcher': 'resume'}], ...}
+env_in = {'cwd': '/private/tmp/rmx-v_6v2sl7/r/22', 'hook_event_name': 'PreToolUse', 'permission_mode': 'default', 'session_id': 'i1b3sess01', ...}
+env = None, cwd = None, timeout = 60, extra = {}, event = 'PreToolUse'
+hits = []
+
+    def fire_dispatch(root: Path, hooks: dict, env_in: dict, *, env: "dict | None" = None,
+                      cwd: "Path | None" = None, timeout: float = 120, **extra
+                      ) -> subprocess.CompletedProcess:
+        """Run the one dispatcher command the envelope's event selects (stdout/stderr as bytes).
+        A tool call no dispatcher entry selects is a test failure (the dispatcher exists and its
+        matcher / `if` select the call, or the call is not one the dispatcher may skip)."""
+        event = env_in["hook_event_name"]
+        hits = dispatch_hooks_of(hooks, event, env_in)
+>       assert len(hits) == 1, (
+               ^^^^^^^^^^^^^^
+            f"D1: expected exactly one {event} dispatcher command selecting "
+            f"{env_in.get('tool_name') or env_in.get('source')}; got "
+            f"{[hk.get('command', '')[-120:] for _e, hk in hits]}")
+E       AssertionError: D1: expected exactly one PreToolUse dispatcher command selecting Bash; got []
+
+tests/instruction_units_support.py:579: AssertionError
+_____________ test_gate_never_denies_twice[emitted-dir-read-only] ______________
+
+case = 'emitted-dir-read-only'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest2/pytest-229/test_gate_never_denies_twice_e0')
+
+    @pytest.mark.parametrize("case", _AC4)
+    def test_gate_never_denies_twice(case, tmp_path):
+        """AC-4. `once-dir-read-only`: `stm/<s>.emitted/instructions/` exists and is 0555;
+        `emitted-dir-read-only`: `stm/<s>.emitted/` is 0555 and the once directory cannot be made.
+        The gate's call is ALLOWED (exit 0, no deny), `<store>/hook_failures.jsonl` gains a row,
+        and the retry is allowed too: a gate whose entry cannot be written never denies, so it
+        cannot deny twice. `no-store`: a project with no `.refmatrix/` and no `REFMATRIX_ROOT` in
+        the hook's env; `dispatch-gate-any` (`where: any`) is denied once with its checklist, its
+        once entry lands under the hook's `$TMPDIR`, the retry passes, and no store is created.
+        HEAD: no dispatcher command is generated."""
+        if case == "no-store":
+            root, proj, hooks = _setup("dispatch-gate-any", samples=())
+            shutil.rmtree(root)
+            tmpd = tmp_path / "t"
+            tmpd.mkdir()
+            env = iu.hook_env(root, REFMATRIX_ROOT=None, TMPDIR=str(tmpd))
+            env_in = iu.bash_env(proj, S, "launchit --now")
+            r = iu.fire_dispatch(root, hooks, env_in, env=env, timeout=60)
+            iu.assert_denied(r, "DISPATCH-GATE-TEXT")
+            made = [p for p in tmpd.rglob("*") if p.is_file()]
+            assert made, f"D5: the once entry did not land under the hook's TMPDIR {tmpd}"
+            r2 = iu.fire_dispatch(root, hooks, iu.bash_env(proj, S, "launchit --now"), env=env,
+                                  timeout=60)
+            iu.assert_nothing(r2, "the retry with no store")
+            assert not root.exists(), "D5 / ADR-0007 #consequences: the dispatcher created a store"
+            return
+    
+        root, proj, hooks = _setup()
+        emitted = iu.emitted_dir(root, S)
+        locked = emitted / "instructions" if case == "once-dir-read-only" else emitted
+        iu.unwritable(locked)
+        before = len(iu.failure_rows(root))
+        try:
+>           r1 = _gate_call(root, proj, hooks)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_instruction_dispatch.py:327: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_instruction_dispatch.py:195: in _gate_call
+    return iu.fire_dispatch(root, hooks, iu.bash_env(proj, S, "shipit --prod", **form),
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+root = PosixPath('/private/tmp/rmx-v_6v2sl7/r/23/.refmatrix')
+hooks = {'PostToolUse': [{'hooks': [{'command': 'export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; ex...YES; export TOKENIZERS_PARALLELISM=false; rmx focus context --top 15', 'type': 'command'}], 'matcher': 'resume'}], ...}
+env_in = {'cwd': '/private/tmp/rmx-v_6v2sl7/r/23', 'hook_event_name': 'PreToolUse', 'permission_mode': 'default', 'session_id': 'i1b3sess01', ...}
+env = None, cwd = None, timeout = 60, extra = {}, event = 'PreToolUse'
+hits = []
+
+    def fire_dispatch(root: Path, hooks: dict, env_in: dict, *, env: "dict | None" = None,
+                      cwd: "Path | None" = None, timeout: float = 120, **extra
+                      ) -> subprocess.CompletedProcess:
+        """Run the one dispatcher command the envelope's event selects (stdout/stderr as bytes).
+        A tool call no dispatcher entry selects is a test failure (the dispatcher exists and its
+        matcher / `if` select the call, or the call is not one the dispatcher may skip)."""
+        event = env_in["hook_event_name"]
+        hits = dispatch_hooks_of(hooks, event, env_in)
+>       assert len(hits) == 1, (
+               ^^^^^^^^^^^^^^
+            f"D1: expected exactly one {event} dispatcher command selecting "
+            f"{env_in.get('tool_name') or env_in.get('source')}; got "
+            f"{[hk.get('command', '')[-120:] for _e, hk in hits]}")
+E       AssertionError: D1: expected exactly one PreToolUse dispatcher command selecting Bash; got []
+
+tests/instruction_units_support.py:579: AssertionError
+____________________ test_gate_never_denies_twice[no-store] ____________________
+
+case = 'no-store'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest2/pytest-229/test_gate_never_denies_twice_n0')
+
+    @pytest.mark.parametrize("case", _AC4)
+    def test_gate_never_denies_twice(case, tmp_path):
+        """AC-4. `once-dir-read-only`: `stm/<s>.emitted/instructions/` exists and is 0555;
+        `emitted-dir-read-only`: `stm/<s>.emitted/` is 0555 and the once directory cannot be made.
+        The gate's call is ALLOWED (exit 0, no deny), `<store>/hook_failures.jsonl` gains a row,
+        and the retry is allowed too: a gate whose entry cannot be written never denies, so it
+        cannot deny twice. `no-store`: a project with no `.refmatrix/` and no `REFMATRIX_ROOT` in
+        the hook's env; `dispatch-gate-any` (`where: any`) is denied once with its checklist, its
+        once entry lands under the hook's `$TMPDIR`, the retry passes, and no store is created.
+        HEAD: no dispatcher command is generated."""
+        if case == "no-store":
+            root, proj, hooks = _setup("dispatch-gate-any", samples=())
+            shutil.rmtree(root)
+            tmpd = tmp_path / "t"
+            tmpd.mkdir()
+            env = iu.hook_env(root, REFMATRIX_ROOT=None, TMPDIR=str(tmpd))
+            env_in = iu.bash_env(proj, S, "launchit --now")
+>           r = iu.fire_dispatch(root, hooks, env_in, env=env, timeout=60)
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_instruction_dispatch.py:311: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+root = PosixPath('/private/tmp/rmx-v_6v2sl7/r/24/.refmatrix')
+hooks = {'PostToolUse': [{'hooks': [{'command': 'export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; ex...YES; export TOKENIZERS_PARALLELISM=false; rmx focus context --top 15', 'type': 'command'}], 'matcher': 'resume'}], ...}
+env_in = {'cwd': '/private/tmp/rmx-v_6v2sl7/r/24', 'hook_event_name': 'PreToolUse', 'permission_mode': 'default', 'session_id': 'i1b3sess01', ...}
+env = {'COLORTERM': 'truecolor', 'DISPLAY': '/private/tmp/com.apple.launchd.x5E1oSpNSW/org.xquartz:0', 'HF_HOME': '/Users/rmxtest2/.cache/huggingface', 'HF_HUB_OFFLINE': '1', ...}
+cwd = None, timeout = 60, extra = {}, event = 'PreToolUse', hits = []
+
+    def fire_dispatch(root: Path, hooks: dict, env_in: dict, *, env: "dict | None" = None,
+                      cwd: "Path | None" = None, timeout: float = 120, **extra
+                      ) -> subprocess.CompletedProcess:
+        """Run the one dispatcher command the envelope's event selects (stdout/stderr as bytes).
+        A tool call no dispatcher entry selects is a test failure (the dispatcher exists and its
+        matcher / `if` select the call, or the call is not one the dispatcher may skip)."""
+        event = env_in["hook_event_name"]
+        hits = dispatch_hooks_of(hooks, event, env_in)
+>       assert len(hits) == 1, (
+               ^^^^^^^^^^^^^^
+            f"D1: expected exactly one {event} dispatcher command selecting "
+            f"{env_in.get('tool_name') or env_in.get('source')}; got "
+            f"{[hk.get('command', '')[-120:] for _e, hk in hits]}")
+E       AssertionError: D1: expected exactly one PreToolUse dispatcher command selecting Bash; got []
+
+tests/instruction_units_support.py:579: AssertionError
+______________________________ test_never_allows _______________________________
+
+    def test_never_allows():
+        """AC-5 (D4, ADR-0007 #dispatcher-allow). Every sample envelope, firing or not, through
+        every dispatcher command its event selects (PreToolUse, and the same call as PostToolUse),
+        in the main session and as a subagent: exit 0, and the output never holds `allow` (no
+        `permissionDecision: allow`, no `"allow"` anywhere, no `decision: approve`).
+        HEAD: no dispatcher command is generated, so nothing is checked: the test asserts that
+        some envelope reached a dispatcher."""
+        root, proj, hooks = _setup("dispatch-deny-sub-store", "dispatch-gate-any")
+        ran = 0
+        for env_in in _sample_envelopes(proj):
+            for form in ({}, iu.SUBAGENT):
+                pre = {k: v for k, v in env_in.items() if k not in ("agent_id", "agent_type")}
+                pre.update(form)
+                for ev_in in (pre, iu.as_post(pre)):
+                    for _e, hk in iu.dispatch_hooks_of(hooks, ev_in["hook_event_name"], ev_in):
+                        r = iu.run_entry(hk["command"], root, ev_in, timeout=60)
+                        ran += 1
+                        assert r.returncode == 0, (ev_in, r.returncode, r.stderr.decode()[-600:])
+                        assert b'"allow"' not in r.stdout and b'"approve"' not in r.stdout, (
+                            f"D4: an allow in the output: {r.stdout[:600]!r} for {ev_in}")
+                        out = iu.hso(r)
+                        if out is not None:
+                            assert out.get("permissionDecision") in (None, "deny", "ask"), out
+>       assert ran, "no envelope reached a generated dispatcher command"
+E       AssertionError: no envelope reached a generated dispatcher command
+E       assert 0
+
+tests/test_instruction_dispatch.py:382: AssertionError
+____________________________ test_probe_gated_modes ____________________________
+
+    def test_probe_gated_modes():
+        """AC-5 (D4, ADR-0007 #t3-fallbacks), under the COMMITTED constants. `sample-context` is a
+        `context` inject with `fallback: post`. CONTEXT_VERIFIED on -> the PreToolUse dispatcher
+        returns `additionalContext` with its text and NO `permissionDecision`; off (P1b pending) ->
+        PreToolUse returns nothing and the PostToolUse dispatcher of the same call returns
+        `additionalContext` with its text (hookEventName PostToolUse) and writes `injected`.
+        ASK_VERIFIED on -> `sample-ask` compiles and its call returns `permissionDecision: ask`
+        with an `asked` row; off (P2 pending) -> `dropdb` reaches no unit (nothing), and the unit
+        is refused at `--apply` with the compiled file unchanged (b1's rule, through the CLI).
+        HEAD: no dispatcher command is generated."""
+        from refmatrix import instructions
+        root, proj, hooks = _setup()
+        edit = iu.tool_env(proj, S, "PreToolUse", "Edit",
+                           {"file_path": str(proj / "migrations" / "0007_add.sql"),
+                            "old_string": "a", "new_string": "b"})
+        before = len(_ledger(root))
+>       pre = iu.fire_dispatch(root, hooks, edit, timeout=60)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_instruction_dispatch.py:401: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+root = PosixPath('/private/tmp/rmx-v_6v2sl7/r/26/.refmatrix')
+hooks = {'PostToolUse': [{'hooks': [{'command': 'export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; ex...YES; export TOKENIZERS_PARALLELISM=false; rmx focus context --top 15', 'type': 'command'}], 'matcher': 'resume'}], ...}
+env_in = {'cwd': '/private/tmp/rmx-v_6v2sl7/r/26', 'hook_event_name': 'PreToolUse', 'permission_mode': 'default', 'session_id': 'i1b3sess01', ...}
+env = None, cwd = None, timeout = 60, extra = {}, event = 'PreToolUse'
+hits = []
+
+    def fire_dispatch(root: Path, hooks: dict, env_in: dict, *, env: "dict | None" = None,
+                      cwd: "Path | None" = None, timeout: float = 120, **extra
+                      ) -> subprocess.CompletedProcess:
+        """Run the one dispatcher command the envelope's event selects (stdout/stderr as bytes).
+        A tool call no dispatcher entry selects is a test failure (the dispatcher exists and its
+        matcher / `if` select the call, or the call is not one the dispatcher may skip)."""
+        event = env_in["hook_event_name"]
+        hits = dispatch_hooks_of(hooks, event, env_in)
+>       assert len(hits) == 1, (
+               ^^^^^^^^^^^^^^
+            f"D1: expected exactly one {event} dispatcher command selecting "
+            f"{env_in.get('tool_name') or env_in.get('source')}; got "
+            f"{[hk.get('command', '')[-120:] for _e, hk in hits]}")
+E       AssertionError: D1: expected exactly one PreToolUse dispatcher command selecting Edit; got []
+
+tests/instruction_units_support.py:579: AssertionError
+_______________________ test_overflow_becomes_a_pointer ________________________
+
+    def test_overflow_becomes_a_pointer():
+        """AC-6 (D6, ADR-0007 #cap). Three gate units match one call, 2,000 B of text each, at
+        priorities 90 (A), 80 (B), 70 (C): whole, with their labels and the JSON, they exceed the
+        6,000 B `instruction_pre` channel. The deny's stdout is within the channel; A (the highest
+        priority) is whole; C does not fit and is one pointer line naming its id and its file
+        (`cap-c.md`); a `dropped_bytes` ledger row names `cap-c`. `hook_budget` carries the two
+        channels at the spec's sizes (`instruction_pre` 6,000 B, `instruction_post` 4,000 B).
+        HEAD: no dispatcher command is generated."""
+        root, proj = iu.sandbox()
+        for letter, prio in (("A", 90), ("B", 80), ("C", 70)):
+            _cap_unit(proj, letter, prio)
+        r = iu.apply(root)
+        assert r.returncode == 0, f"fixture: --apply failed: {iu.out_of(r)[-1500:]}"
+        hooks = iu.dispatch_hooks(proj)
+        before = len(_ledger(root))
+>       r = iu.fire_dispatch(root, hooks, iu.bash_env(proj, S, "capcall now"), timeout=60)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_instruction_dispatch.py:482: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+root = PosixPath('/private/tmp/rmx-v_6v2sl7/r/27/.refmatrix')
+hooks = {'PostToolUse': [{'hooks': [{'command': 'export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; ex...YES; export TOKENIZERS_PARALLELISM=false; rmx focus context --top 15', 'type': 'command'}], 'matcher': 'resume'}], ...}
+env_in = {'cwd': '/private/tmp/rmx-v_6v2sl7/r/27', 'hook_event_name': 'PreToolUse', 'permission_mode': 'default', 'session_id': 'i1b3sess01', ...}
+env = None, cwd = None, timeout = 60, extra = {}, event = 'PreToolUse'
+hits = []
+
+    def fire_dispatch(root: Path, hooks: dict, env_in: dict, *, env: "dict | None" = None,
+                      cwd: "Path | None" = None, timeout: float = 120, **extra
+                      ) -> subprocess.CompletedProcess:
+        """Run the one dispatcher command the envelope's event selects (stdout/stderr as bytes).
+        A tool call no dispatcher entry selects is a test failure (the dispatcher exists and its
+        matcher / `if` select the call, or the call is not one the dispatcher may skip)."""
+        event = env_in["hook_event_name"]
+        hits = dispatch_hooks_of(hooks, event, env_in)
+>       assert len(hits) == 1, (
+               ^^^^^^^^^^^^^^
+            f"D1: expected exactly one {event} dispatcher command selecting "
+            f"{env_in.get('tool_name') or env_in.get('source')}; got "
+            f"{[hk.get('command', '')[-120:] for _e, hk in hits]}")
+E       AssertionError: D1: expected exactly one PreToolUse dispatcher command selecting Bash; got []
+
+tests/instruction_units_support.py:579: AssertionError
+________________ test_failures_allow_and_are_counted[no-table] _________________
+
+case = 'no-table'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest2/pytest-229/test_failures_allow_and_are_co0')
+
+    @pytest.mark.parametrize("case", _AC7)
+    def test_failures_allow_and_are_counted(case, tmp_path):
+        """AC-7 (D8, ADR-0007 #dispatcher-failure, bug-308). A call `sample-deny` would deny
+        (`rmfoo --all build/`) under one failure each: the compiled table removed; holding `{`;
+        mode 000; an `rmx` that is click's usage error at exit 2 (an older deploy). The command
+        exits 0 (never 2), prints no deny, and `<store>/hook_failures.jsonl` gains ONE row with
+        `hook`, `exit` and `stderr` (the old rmx: exit 2 and its last stderr line). The state is
+        then repaired and the dispatcher's SessionStart entry prints exactly one
+        `rmx rules: dispatcher failed 1 time(s) since <ts> (last: <cause>)` line; fired again with
+        no new failure it prints none. `no-rmx`: no `rmx` on PATH -> the call exits 0 unblocked,
+        and the SessionStart entry's shell preamble prints one line naming `rmx`.
+        HEAD: no dispatcher command is generated."""
+        root, proj, hooks = _setup()
+        table = proj / iu.COMPILED
+        saved = table.read_bytes()
+        env = None
+        if case == "no-table":
+            table.unlink()
+        elif case == "brace-table":
+            table.write_text("{")
+        elif case == "unreadable-table":
+            os.chmod(table, 0)
+        elif case == "old-rmx":
+            env = iu.hook_env(root, HOME=str(iu.shim_home(tmp_path, {"rmx": iu.OLD_RMX_SHIM})))
+        else:
+            bare = tmp_path / "barehome"
+            bare.mkdir()
+            env = iu.hook_env(root, HOME=str(bare), PATH="/usr/bin:/bin:/usr/sbin:/sbin")
+        before = len(iu.failure_rows(root))
+        try:
+>           r = iu.fire_dispatch(root, hooks, iu.bash_env(proj, S, "rmfoo --all build/"), env=env,
+                                 timeout=60)
+
+tests/test_instruction_dispatch.py:531: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+root = PosixPath('/private/tmp/rmx-v_6v2sl7/r/28/.refmatrix')
+hooks = {'PostToolUse': [{'hooks': [{'command': 'export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; ex...YES; export TOKENIZERS_PARALLELISM=false; rmx focus context --top 15', 'type': 'command'}], 'matcher': 'resume'}], ...}
+env_in = {'cwd': '/private/tmp/rmx-v_6v2sl7/r/28', 'hook_event_name': 'PreToolUse', 'permission_mode': 'default', 'session_id': 'i1b3sess01', ...}
+env = None, cwd = None, timeout = 60, extra = {}, event = 'PreToolUse'
+hits = []
+
+    def fire_dispatch(root: Path, hooks: dict, env_in: dict, *, env: "dict | None" = None,
+                      cwd: "Path | None" = None, timeout: float = 120, **extra
+                      ) -> subprocess.CompletedProcess:
+        """Run the one dispatcher command the envelope's event selects (stdout/stderr as bytes).
+        A tool call no dispatcher entry selects is a test failure (the dispatcher exists and its
+        matcher / `if` select the call, or the call is not one the dispatcher may skip)."""
+        event = env_in["hook_event_name"]
+        hits = dispatch_hooks_of(hooks, event, env_in)
+>       assert len(hits) == 1, (
+               ^^^^^^^^^^^^^^
+            f"D1: expected exactly one {event} dispatcher command selecting "
+            f"{env_in.get('tool_name') or env_in.get('source')}; got "
+            f"{[hk.get('command', '')[-120:] for _e, hk in hits]}")
+E       AssertionError: D1: expected exactly one PreToolUse dispatcher command selecting Bash; got []
+
+tests/instruction_units_support.py:579: AssertionError
+_______________ test_failures_allow_and_are_counted[brace-table] _______________
+
+case = 'brace-table'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest2/pytest-229/test_failures_allow_and_are_co1')
+
+    @pytest.mark.parametrize("case", _AC7)
+    def test_failures_allow_and_are_counted(case, tmp_path):
+        """AC-7 (D8, ADR-0007 #dispatcher-failure, bug-308). A call `sample-deny` would deny
+        (`rmfoo --all build/`) under one failure each: the compiled table removed; holding `{`;
+        mode 000; an `rmx` that is click's usage error at exit 2 (an older deploy). The command
+        exits 0 (never 2), prints no deny, and `<store>/hook_failures.jsonl` gains ONE row with
+        `hook`, `exit` and `stderr` (the old rmx: exit 2 and its last stderr line). The state is
+        then repaired and the dispatcher's SessionStart entry prints exactly one
+        `rmx rules: dispatcher failed 1 time(s) since <ts> (last: <cause>)` line; fired again with
+        no new failure it prints none. `no-rmx`: no `rmx` on PATH -> the call exits 0 unblocked,
+        and the SessionStart entry's shell preamble prints one line naming `rmx`.
+        HEAD: no dispatcher command is generated."""
+        root, proj, hooks = _setup()
+        table = proj / iu.COMPILED
+        saved = table.read_bytes()
+        env = None
+        if case == "no-table":
+            table.unlink()
+        elif case == "brace-table":
+            table.write_text("{")
+        elif case == "unreadable-table":
+            os.chmod(table, 0)
+        elif case == "old-rmx":
+            env = iu.hook_env(root, HOME=str(iu.shim_home(tmp_path, {"rmx": iu.OLD_RMX_SHIM})))
+        else:
+            bare = tmp_path / "barehome"
+            bare.mkdir()
+            env = iu.hook_env(root, HOME=str(bare), PATH="/usr/bin:/bin:/usr/sbin:/sbin")
+        before = len(iu.failure_rows(root))
+        try:
+>           r = iu.fire_dispatch(root, hooks, iu.bash_env(proj, S, "rmfoo --all build/"), env=env,
+                                 timeout=60)
+
+tests/test_instruction_dispatch.py:531: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+root = PosixPath('/private/tmp/rmx-v_6v2sl7/r/29/.refmatrix')
+hooks = {'PostToolUse': [{'hooks': [{'command': 'export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; ex...YES; export TOKENIZERS_PARALLELISM=false; rmx focus context --top 15', 'type': 'command'}], 'matcher': 'resume'}], ...}
+env_in = {'cwd': '/private/tmp/rmx-v_6v2sl7/r/29', 'hook_event_name': 'PreToolUse', 'permission_mode': 'default', 'session_id': 'i1b3sess01', ...}
+env = None, cwd = None, timeout = 60, extra = {}, event = 'PreToolUse'
+hits = []
+
+    def fire_dispatch(root: Path, hooks: dict, env_in: dict, *, env: "dict | None" = None,
+                      cwd: "Path | None" = None, timeout: float = 120, **extra
+                      ) -> subprocess.CompletedProcess:
+        """Run the one dispatcher command the envelope's event selects (stdout/stderr as bytes).
+        A tool call no dispatcher entry selects is a test failure (the dispatcher exists and its
+        matcher / `if` select the call, or the call is not one the dispatcher may skip)."""
+        event = env_in["hook_event_name"]
+        hits = dispatch_hooks_of(hooks, event, env_in)
+>       assert len(hits) == 1, (
+               ^^^^^^^^^^^^^^
+            f"D1: expected exactly one {event} dispatcher command selecting "
+            f"{env_in.get('tool_name') or env_in.get('source')}; got "
+            f"{[hk.get('command', '')[-120:] for _e, hk in hits]}")
+E       AssertionError: D1: expected exactly one PreToolUse dispatcher command selecting Bash; got []
+
+tests/instruction_units_support.py:579: AssertionError
+____________ test_failures_allow_and_are_counted[unreadable-table] _____________
+
+case = 'unreadable-table'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest2/pytest-229/test_failures_allow_and_are_co2')
+
+    @pytest.mark.parametrize("case", _AC7)
+    def test_failures_allow_and_are_counted(case, tmp_path):
+        """AC-7 (D8, ADR-0007 #dispatcher-failure, bug-308). A call `sample-deny` would deny
+        (`rmfoo --all build/`) under one failure each: the compiled table removed; holding `{`;
+        mode 000; an `rmx` that is click's usage error at exit 2 (an older deploy). The command
+        exits 0 (never 2), prints no deny, and `<store>/hook_failures.jsonl` gains ONE row with
+        `hook`, `exit` and `stderr` (the old rmx: exit 2 and its last stderr line). The state is
+        then repaired and the dispatcher's SessionStart entry prints exactly one
+        `rmx rules: dispatcher failed 1 time(s) since <ts> (last: <cause>)` line; fired again with
+        no new failure it prints none. `no-rmx`: no `rmx` on PATH -> the call exits 0 unblocked,
+        and the SessionStart entry's shell preamble prints one line naming `rmx`.
+        HEAD: no dispatcher command is generated."""
+        root, proj, hooks = _setup()
+        table = proj / iu.COMPILED
+        saved = table.read_bytes()
+        env = None
+        if case == "no-table":
+            table.unlink()
+        elif case == "brace-table":
+            table.write_text("{")
+        elif case == "unreadable-table":
+            os.chmod(table, 0)
+        elif case == "old-rmx":
+            env = iu.hook_env(root, HOME=str(iu.shim_home(tmp_path, {"rmx": iu.OLD_RMX_SHIM})))
+        else:
+            bare = tmp_path / "barehome"
+            bare.mkdir()
+            env = iu.hook_env(root, HOME=str(bare), PATH="/usr/bin:/bin:/usr/sbin:/sbin")
+        before = len(iu.failure_rows(root))
+        try:
+>           r = iu.fire_dispatch(root, hooks, iu.bash_env(proj, S, "rmfoo --all build/"), env=env,
+                                 timeout=60)
+
+tests/test_instruction_dispatch.py:531: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+root = PosixPath('/private/tmp/rmx-v_6v2sl7/r/30/.refmatrix')
+hooks = {'PostToolUse': [{'hooks': [{'command': 'export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; ex...YES; export TOKENIZERS_PARALLELISM=false; rmx focus context --top 15', 'type': 'command'}], 'matcher': 'resume'}], ...}
+env_in = {'cwd': '/private/tmp/rmx-v_6v2sl7/r/30', 'hook_event_name': 'PreToolUse', 'permission_mode': 'default', 'session_id': 'i1b3sess01', ...}
+env = None, cwd = None, timeout = 60, extra = {}, event = 'PreToolUse'
+hits = []
+
+    def fire_dispatch(root: Path, hooks: dict, env_in: dict, *, env: "dict | None" = None,
+                      cwd: "Path | None" = None, timeout: float = 120, **extra
+                      ) -> subprocess.CompletedProcess:
+        """Run the one dispatcher command the envelope's event selects (stdout/stderr as bytes).
+        A tool call no dispatcher entry selects is a test failure (the dispatcher exists and its
+        matcher / `if` select the call, or the call is not one the dispatcher may skip)."""
+        event = env_in["hook_event_name"]
+        hits = dispatch_hooks_of(hooks, event, env_in)
+>       assert len(hits) == 1, (
+               ^^^^^^^^^^^^^^
+            f"D1: expected exactly one {event} dispatcher command selecting "
+            f"{env_in.get('tool_name') or env_in.get('source')}; got "
+            f"{[hk.get('command', '')[-120:] for _e, hk in hits]}")
+E       AssertionError: D1: expected exactly one PreToolUse dispatcher command selecting Bash; got []
+
+tests/instruction_units_support.py:579: AssertionError
+_________________ test_failures_allow_and_are_counted[old-rmx] _________________
+
+case = 'old-rmx'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest2/pytest-229/test_failures_allow_and_are_co3')
+
+    @pytest.mark.parametrize("case", _AC7)
+    def test_failures_allow_and_are_counted(case, tmp_path):
+        """AC-7 (D8, ADR-0007 #dispatcher-failure, bug-308). A call `sample-deny` would deny
+        (`rmfoo --all build/`) under one failure each: the compiled table removed; holding `{`;
+        mode 000; an `rmx` that is click's usage error at exit 2 (an older deploy). The command
+        exits 0 (never 2), prints no deny, and `<store>/hook_failures.jsonl` gains ONE row with
+        `hook`, `exit` and `stderr` (the old rmx: exit 2 and its last stderr line). The state is
+        then repaired and the dispatcher's SessionStart entry prints exactly one
+        `rmx rules: dispatcher failed 1 time(s) since <ts> (last: <cause>)` line; fired again with
+        no new failure it prints none. `no-rmx`: no `rmx` on PATH -> the call exits 0 unblocked,
+        and the SessionStart entry's shell preamble prints one line naming `rmx`.
+        HEAD: no dispatcher command is generated."""
+        root, proj, hooks = _setup()
+        table = proj / iu.COMPILED
+        saved = table.read_bytes()
+        env = None
+        if case == "no-table":
+            table.unlink()
+        elif case == "brace-table":
+            table.write_text("{")
+        elif case == "unreadable-table":
+            os.chmod(table, 0)
+        elif case == "old-rmx":
+            env = iu.hook_env(root, HOME=str(iu.shim_home(tmp_path, {"rmx": iu.OLD_RMX_SHIM})))
+        else:
+            bare = tmp_path / "barehome"
+            bare.mkdir()
+            env = iu.hook_env(root, HOME=str(bare), PATH="/usr/bin:/bin:/usr/sbin:/sbin")
+        before = len(iu.failure_rows(root))
+        try:
+>           r = iu.fire_dispatch(root, hooks, iu.bash_env(proj, S, "rmfoo --all build/"), env=env,
+                                 timeout=60)
+
+tests/test_instruction_dispatch.py:531: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+root = PosixPath('/private/tmp/rmx-v_6v2sl7/r/31/.refmatrix')
+hooks = {'PostToolUse': [{'hooks': [{'command': 'export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; ex...YES; export TOKENIZERS_PARALLELISM=false; rmx focus context --top 15', 'type': 'command'}], 'matcher': 'resume'}], ...}
+env_in = {'cwd': '/private/tmp/rmx-v_6v2sl7/r/31', 'hook_event_name': 'PreToolUse', 'permission_mode': 'default', 'session_id': 'i1b3sess01', ...}
+env = {'COLORTERM': 'truecolor', 'DISPLAY': '/private/tmp/com.apple.launchd.x5E1oSpNSW/org.xquartz:0', 'HF_HOME': '/Users/rmxtest2/.cache/huggingface', 'HF_HUB_OFFLINE': '1', ...}
+cwd = None, timeout = 60, extra = {}, event = 'PreToolUse', hits = []
+
+    def fire_dispatch(root: Path, hooks: dict, env_in: dict, *, env: "dict | None" = None,
+                      cwd: "Path | None" = None, timeout: float = 120, **extra
+                      ) -> subprocess.CompletedProcess:
+        """Run the one dispatcher command the envelope's event selects (stdout/stderr as bytes).
+        A tool call no dispatcher entry selects is a test failure (the dispatcher exists and its
+        matcher / `if` select the call, or the call is not one the dispatcher may skip)."""
+        event = env_in["hook_event_name"]
+        hits = dispatch_hooks_of(hooks, event, env_in)
+>       assert len(hits) == 1, (
+               ^^^^^^^^^^^^^^
+            f"D1: expected exactly one {event} dispatcher command selecting "
+            f"{env_in.get('tool_name') or env_in.get('source')}; got "
+            f"{[hk.get('command', '')[-120:] for _e, hk in hits]}")
+E       AssertionError: D1: expected exactly one PreToolUse dispatcher command selecting Bash; got []
+
+tests/instruction_units_support.py:579: AssertionError
+_________________ test_failures_allow_and_are_counted[no-rmx] __________________
+
+case = 'no-rmx'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest2/pytest-229/test_failures_allow_and_are_co4')
+
+    @pytest.mark.parametrize("case", _AC7)
+    def test_failures_allow_and_are_counted(case, tmp_path):
+        """AC-7 (D8, ADR-0007 #dispatcher-failure, bug-308). A call `sample-deny` would deny
+        (`rmfoo --all build/`) under one failure each: the compiled table removed; holding `{`;
+        mode 000; an `rmx` that is click's usage error at exit 2 (an older deploy). The command
+        exits 0 (never 2), prints no deny, and `<store>/hook_failures.jsonl` gains ONE row with
+        `hook`, `exit` and `stderr` (the old rmx: exit 2 and its last stderr line). The state is
+        then repaired and the dispatcher's SessionStart entry prints exactly one
+        `rmx rules: dispatcher failed 1 time(s) since <ts> (last: <cause>)` line; fired again with
+        no new failure it prints none. `no-rmx`: no `rmx` on PATH -> the call exits 0 unblocked,
+        and the SessionStart entry's shell preamble prints one line naming `rmx`.
+        HEAD: no dispatcher command is generated."""
+        root, proj, hooks = _setup()
+        table = proj / iu.COMPILED
+        saved = table.read_bytes()
+        env = None
+        if case == "no-table":
+            table.unlink()
+        elif case == "brace-table":
+            table.write_text("{")
+        elif case == "unreadable-table":
+            os.chmod(table, 0)
+        elif case == "old-rmx":
+            env = iu.hook_env(root, HOME=str(iu.shim_home(tmp_path, {"rmx": iu.OLD_RMX_SHIM})))
+        else:
+            bare = tmp_path / "barehome"
+            bare.mkdir()
+            env = iu.hook_env(root, HOME=str(bare), PATH="/usr/bin:/bin:/usr/sbin:/sbin")
+        before = len(iu.failure_rows(root))
+        try:
+>           r = iu.fire_dispatch(root, hooks, iu.bash_env(proj, S, "rmfoo --all build/"), env=env,
+                                 timeout=60)
+
+tests/test_instruction_dispatch.py:531: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+root = PosixPath('/private/tmp/rmx-v_6v2sl7/r/32/.refmatrix')
+hooks = {'PostToolUse': [{'hooks': [{'command': 'export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; ex...YES; export TOKENIZERS_PARALLELISM=false; rmx focus context --top 15', 'type': 'command'}], 'matcher': 'resume'}], ...}
+env_in = {'cwd': '/private/tmp/rmx-v_6v2sl7/r/32', 'hook_event_name': 'PreToolUse', 'permission_mode': 'default', 'session_id': 'i1b3sess01', ...}
+env = {'COLORTERM': 'truecolor', 'DISPLAY': '/private/tmp/com.apple.launchd.x5E1oSpNSW/org.xquartz:0', 'HF_HOME': '/Users/rmxtest2/.cache/huggingface', 'HF_HUB_OFFLINE': '1', ...}
+cwd = None, timeout = 60, extra = {}, event = 'PreToolUse', hits = []
+
+    def fire_dispatch(root: Path, hooks: dict, env_in: dict, *, env: "dict | None" = None,
+                      cwd: "Path | None" = None, timeout: float = 120, **extra
+                      ) -> subprocess.CompletedProcess:
+        """Run the one dispatcher command the envelope's event selects (stdout/stderr as bytes).
+        A tool call no dispatcher entry selects is a test failure (the dispatcher exists and its
+        matcher / `if` select the call, or the call is not one the dispatcher may skip)."""
+        event = env_in["hook_event_name"]
+        hits = dispatch_hooks_of(hooks, event, env_in)
+>       assert len(hits) == 1, (
+               ^^^^^^^^^^^^^^
+            f"D1: expected exactly one {event} dispatcher command selecting "
+            f"{env_in.get('tool_name') or env_in.get('source')}; got "
+            f"{[hk.get('command', '')[-120:] for _e, hk in hits]}")
+E       AssertionError: D1: expected exactly one PreToolUse dispatcher command selecting Bash; got []
+
+tests/instruction_units_support.py:579: AssertionError
+________________________ test_dispatch_is_bounded[knob] ________________________
+
+budget = 'knob'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest2/pytest-229/test_dispatch_is_bounded_knob_0')
+
+    @pytest.mark.parametrize("budget", ["knob", "default"])
+    def test_dispatch_is_bounded(budget, tmp_path):
+        """AC-9 (D8's time budget, risk 4). `dispatch-deny-when` (deny `git commit` while src/ is
+        dirty) needs one `git` for its `when:` state; a `git` shim first on PATH sleeps 30 s. The
+        harness runs the command under its own entry's `timeout` (as Claude Code would kill it):
+        the dispatcher returns inside it, exit 0, the call allowed, and ONE failure counted in
+        `hook_failures.jsonl`. `knob`: `RMX_RULES_FIRE_BUDGET_S=0.5`, under the 2 s per-`git`
+        bound, so the dispatcher's own budget is what stops it: the row's cause names the budget.
+        `default`: no knob, the real defaults.
+        HEAD: no dispatcher command is generated."""
+        root, proj, hooks = _setup("dispatch-deny-when", samples=())
+>       _entry, hk = iu.the_dispatcher(hooks, "PreToolUse")
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_instruction_dispatch.py:579: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+hooks = {'PostToolUse': [{'hooks': [{'command': 'export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; ex...YES; export TOKENIZERS_PARALLELISM=false; rmx focus context --top 15', 'type': 'command'}], 'matcher': 'resume'}], ...}
+event = 'PreToolUse'
+
+    def the_dispatcher(hooks: dict, event: str) -> "tuple[dict, dict]":
+        """THE generated dispatcher entry and hook of `event` (D1: one per event)."""
+        hits = dispatch_hooks_of(hooks, event)
+>       assert len(hits) == 1, (
+               ^^^^^^^^^^^^^^
+            f"D1: expected exactly one generated {event} command containing {FIRE_NEEDLE!r}; got "
+            f"{[hk.get('command', '')[-120:] for _e, hk in hits]}")
+E       AssertionError: D1: expected exactly one generated PreToolUse command containing 'rules fire'; got []
+
+tests/instruction_units_support.py:565: AssertionError
+______________________ test_dispatch_is_bounded[default] _______________________
+
+budget = 'default'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest2/pytest-229/test_dispatch_is_bounded_defau0')
+
+    @pytest.mark.parametrize("budget", ["knob", "default"])
+    def test_dispatch_is_bounded(budget, tmp_path):
+        """AC-9 (D8's time budget, risk 4). `dispatch-deny-when` (deny `git commit` while src/ is
+        dirty) needs one `git` for its `when:` state; a `git` shim first on PATH sleeps 30 s. The
+        harness runs the command under its own entry's `timeout` (as Claude Code would kill it):
+        the dispatcher returns inside it, exit 0, the call allowed, and ONE failure counted in
+        `hook_failures.jsonl`. `knob`: `RMX_RULES_FIRE_BUDGET_S=0.5`, under the 2 s per-`git`
+        bound, so the dispatcher's own budget is what stops it: the row's cause names the budget.
+        `default`: no knob, the real defaults.
+        HEAD: no dispatcher command is generated."""
+        root, proj, hooks = _setup("dispatch-deny-when", samples=())
+>       _entry, hk = iu.the_dispatcher(hooks, "PreToolUse")
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_instruction_dispatch.py:579: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+hooks = {'PostToolUse': [{'hooks': [{'command': 'export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; ex...YES; export TOKENIZERS_PARALLELISM=false; rmx focus context --top 15', 'type': 'command'}], 'matcher': 'resume'}], ...}
+event = 'PreToolUse'
+
+    def the_dispatcher(hooks: dict, event: str) -> "tuple[dict, dict]":
+        """THE generated dispatcher entry and hook of `event` (D1: one per event)."""
+        hits = dispatch_hooks_of(hooks, event)
+>       assert len(hits) == 1, (
+               ^^^^^^^^^^^^^^
+            f"D1: expected exactly one generated {event} command containing {FIRE_NEEDLE!r}; got "
+            f"{[hk.get('command', '')[-120:] for _e, hk in hits]}")
+E       AssertionError: D1: expected exactly one generated PreToolUse command containing 'rules fire'; got []
+
+tests/instruction_units_support.py:565: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_instruction_dispatch.py::test_deny_who_where[subagent] - As...
+FAILED tests/test_instruction_dispatch.py::test_deny_who_where[teammate] - As...
+FAILED tests/test_instruction_dispatch.py::test_deny_who_where[main] - Assert...
+FAILED tests/test_instruction_dispatch.py::test_deny_who_where[cd-mkdtemp] - ...
+FAILED tests/test_instruction_dispatch.py::test_deny_who_where[git-C-no-store]
+FAILED tests/test_instruction_dispatch.py::test_deny_who_where[root-flag-no-store]
+FAILED tests/test_instruction_dispatch.py::test_deny_who_where[env-root-no-store]
+FAILED tests/test_instruction_dispatch.py::test_deny_who_where[cd-into-store]
+FAILED tests/test_instruction_dispatch.py::test_deny_who_where[subagent-beside-held-writer]
+FAILED tests/test_instruction_dispatch.py::test_prefilter_starts_no_process[bash-miss]
+FAILED tests/test_instruction_dispatch.py::test_prefilter_starts_no_process[edit-miss]
+FAILED tests/test_instruction_dispatch.py::test_prefilter_starts_no_process[subagent-miss]
+FAILED tests/test_instruction_dispatch.py::test_prefilter_starts_no_process[post-miss]
+FAILED tests/test_instruction_dispatch.py::test_prefilter_starts_no_process[hit]
+FAILED tests/test_instruction_dispatch.py::test_prefilter_starts_no_process[literal-only]
+FAILED tests/test_instruction_dispatch.py::test_gate_once[repeat] - Assertion...
+FAILED tests/test_instruction_dispatch.py::test_gate_once[after-marker] - Ass...
+FAILED tests/test_instruction_dispatch.py::test_gate_once[subagent-own] - Ass...
+FAILED tests/test_instruction_dispatch.py::test_gate_once[subagent-marker] - ...
+FAILED tests/test_instruction_dispatch.py::test_gate_once[changed-sha] - Asse...
+FAILED tests/test_instruction_dispatch.py::test_gate_once[unreadable-marker]
+FAILED tests/test_instruction_dispatch.py::test_gate_never_denies_twice[once-dir-read-only]
+FAILED tests/test_instruction_dispatch.py::test_gate_never_denies_twice[emitted-dir-read-only]
+FAILED tests/test_instruction_dispatch.py::test_gate_never_denies_twice[no-store]
+FAILED tests/test_instruction_dispatch.py::test_never_allows - AssertionError...
+FAILED tests/test_instruction_dispatch.py::test_probe_gated_modes - Assertion...
+FAILED tests/test_instruction_dispatch.py::test_overflow_becomes_a_pointer - ...
+FAILED tests/test_instruction_dispatch.py::test_failures_allow_and_are_counted[no-table]
+FAILED tests/test_instruction_dispatch.py::test_failures_allow_and_are_counted[brace-table]
+FAILED tests/test_instruction_dispatch.py::test_failures_allow_and_are_counted[unreadable-table]
+FAILED tests/test_instruction_dispatch.py::test_failures_allow_and_are_counted[old-rmx]
+FAILED tests/test_instruction_dispatch.py::test_failures_allow_and_are_counted[no-rmx]
+FAILED tests/test_instruction_dispatch.py::test_dispatch_is_bounded[knob] - A...
+FAILED tests/test_instruction_dispatch.py::test_dispatch_is_bounded[default]
+34 failed in 14.65s
+exit 1

@@ -114,12 +114,35 @@ def test_enforce_entries_follow_scripts_on_disk(tmp_path):
     assert not any(".claude/hooks/enforce-" in c for _, _, c in _cmds(forced_off))
 
 
-def test_no_memory_path_hook_is_silenced(tmp_path):
+# task-I1.b3 #d9 (C13's hook half, Q56 = a; L221: STM capture is a memory path): with the
+# recorded `instructions` option on, the four capture entries and every instruction entry
+# (the dispatcher, the loaded writer, the compaction marker) are memory paths too.
+_INSTRUCTION_MEMORY_MARKERS = (
+    "focus hook --event input", "focus hook --event tool", "focus hook --event say",
+    "rules fire", "rules loaded", "compact-marker")
+
+
+@pytest.mark.parametrize("option", ["base", "instructions"])
+def test_no_memory_path_hook_is_silenced(option, tmp_path):
     """Everything between a memory file and the store shouts. Non-memory
-    plumbing (sync flush, primer, focus events) may stay quiet."""
-    block = _claude_hook_block(tmp_path / ".refmatrix")
+    plumbing (sync flush, primer, focus events) may stay quiet. `instructions`
+    (task-I1.b3 AC-8): the block rendered with the option on; the capture entries
+    and the instruction entries join the markers, and at least the four capture
+    commands are there to check. HEAD: the option leaves the capture entries
+    masked (`2>/dev/null || true`)."""
+    if option == "base":
+        block = _claude_hook_block(tmp_path / ".refmatrix")
+        markers = MEMORY_PATH_MARKERS
+    else:
+        proj = _project(tmp_path)
+        block = hooks_mod.render_managed(proj, {"search": False, "primer": False,
+                                                "instructions": list(_iu2.DISPATCH_EVENTS)})
+        markers = MEMORY_PATH_MARKERS + _INSTRUCTION_MEMORY_MARKERS
+        capture = [c for _ev, _m, c in _cmds(block) if "focus hook --event " in c
+                   and "session-start" not in c and "compact-marker" not in c]
+        assert len(capture) == 4, capture
     for ev, _, c in _cmds(block):
-        if any(m in c for m in MEMORY_PATH_MARKERS):
+        if any(m in c for m in markers):
             assert "2>/dev/null" not in c, f"{ev}: silenced memory path: {c}"
             assert "|| true" not in c, f"{ev}: swallowed exit on memory path: {c}"
 

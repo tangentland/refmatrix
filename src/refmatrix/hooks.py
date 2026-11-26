@@ -239,32 +239,27 @@ def _claude_hook_block(refmatrix_root: Path, primer: bool = True,
         HOOK_ENV
         + f"( python3 -c \"{enqueue_py}\" 2>/dev/null || true ) & disown"
     )
+    # The four STM capture commands, from ONE rendering site (`_capture_cmd`; task-I1.b3 #d9):
+    # masked as before while the `instructions` option is off, counted when it is on.
+    counted = bool(parse_instruction_events(list(instructions) if instructions else None))
     # PostToolUse focus capture: record the tool + touched paths into the
-    # per-project short-term focus graph. Cheap (file append); best-effort.
-    focus_tool_cmd = (
-        HOOK_ENV + "rmx focus hook --event tool 2>/dev/null || true"
-    )
+    # per-project short-term focus graph. Cheap (file append).
+    focus_tool_cmd = _capture_cmd("tool", refmatrix_root, counted=counted)
     # PreToolUse focus capture: park the call BEFORE it runs. PostToolUse only
     # fires for calls that complete, so a tool that hangs, is denied, or takes
     # the session down leaves no trace — exactly the moment a post-mortem
     # wants. The parked entry is cleared by the matching PostToolUse; whatever
     # is still parked at the next prompt gets folded into the ring as an
     # `abandoned` event.
-    focus_tool_pre_cmd = (
-        HOOK_ENV + "rmx focus hook --event tool-pre 2>/dev/null || true"
-    )
+    focus_tool_pre_cmd = _capture_cmd("tool-pre", refmatrix_root, counted=counted)
     # UserPromptSubmit focus capture: record the prompt as an input event
     # (opens a new STM turn + admits prompt symbols).
-    focus_input_cmd = (
-        HOOK_ENV + "rmx focus hook --event input 2>/dev/null || true"
-    )
+    focus_input_cmd = _capture_cmd("input", refmatrix_root, counted=counted)
     # Stop focus capture: record my last assistant message (read from the
     # transcript the Stop envelope points at) so STM holds the full dialogue,
     # not just the user's half — a bare "yes" stays legible against what I
-    # had just proposed. Best-effort; never blocks the turn.
-    focus_say_cmd = (
-        HOOK_ENV + "rmx focus hook --event say 2>/dev/null || true"
-    )
+    # had just proposed. Never blocks the turn.
+    focus_say_cmd = _capture_cmd("say", refmatrix_root, counted=counted)
 
     # The queue flush: its OWN hook entry on Stop, SubagentStop and
     # SessionStart, in the FOREGROUND, stdout quieted, stderr and exit status
@@ -534,6 +529,56 @@ def _claude_hook_block(refmatrix_root: Path, primer: bool = True,
     return block
 
 
+def _capture_cmd(event: str, refmatrix_root: Path, *, counted: bool) -> str:
+    """THE rendering of the four STM capture commands (`rmx focus hook --event <event>`,
+    event `input`, `tool`, `tool-pre` or `say`; task-I1.b3 #d9, C13's hook half, Q56 = a).
+
+    Option off: `2>/dev/null || true`, byte for byte what every release before I1.b3
+    rendered, so a project that never enabled `instructions` sees no change. Option on (STM
+    capture is a memory path, L221): no mask; the command goes through `_counted`, so it still
+    exits 0 and never blocks the turn, but a failure is ONE `hook_failures.jsonl` row of kind
+    `capture`, said at the next SessionStart (`rmx focus hook: N capture failure(s) ...`)."""
+    if not counted:
+        return HOOK_ENV + f"rmx focus hook --event {event} 2>/dev/null || true"
+    return HOOK_ENV + _counted(f"rmx focus hook --event {event}", refmatrix_root,
+                               hook=f"capture {event}", kind="capture", event=event)
+
+
+def _counted(body: str, refmatrix_root: Path, *, hook: str, kind: str,
+             event: "str | None" = None) -> str:
+    """THE counted-failure wrapper (task-I1.b3 #d8; ADR 0007 #dispatcher-failure, bug-308).
+
+    Runs `body` with its stdout passed through untouched and its stderr captured (then
+    re-said on stderr). A non-zero exit appends ONE JSON row to `<store>/hook_failures.jsonl`:
+    `ts` (epoch seconds), `hook`, `kind` (`dispatcher` or `capture`), `event` for a capture,
+    `exit` and `stderr` (the last stderr line, JSON-escaped in bash). Then exit 0, ALWAYS:
+    Claude Code reads a PreToolUse exit 2 as a block, and click exits 2 for a usage error, so
+    an older deployed `rmx` must never block a call (bug-308); a failure is counted, not shown
+    (ADR 0007), and the SessionStart dispatcher says the count once. The command's stdout is
+    kept even on a failure: `rmx rules fire` prints its decision and THEN exits 1 to have a
+    problem counted, and Claude Code reads that JSON because the wrapper exits 0.
+
+    With no store at the baked root, nothing counts it: the wrapper says so on stderr. No
+    `2>/dev/null`, no `|| true`. bash 3.2 (`/bin/bash` on macOS): no `$EPOCHSECONDS`, so the
+    time is one `date`, on the failure path only."""
+    root = str(Path(refmatrix_root))
+    from refmatrix.instructions import HOOK_FAILURES_REL
+    ev = f', "event": "{event}"' if event else ""
+    row = (f'{{"ts": %s, "hook": "{hook}", "kind": "{kind}"{ev}, "exit": %s, '
+           f'"stderr": "%s"}}\\n')
+    return ("exec 3>&1; "
+            f"E=$( {{ {body} ; }} 2>&1 1>&3 3>&- ); s=$?; exec 3>&-; "
+            "if [ -n \"$E\" ]; then printf '%s\\n' \"$E\" >&2; fi; "
+            "if [ $s -ne 0 ]; then "
+            "L=${E##*$'\\n'}; B='\\'; Q='\"'; L=${L//\"$B\"/\"$B$B\"}; "
+            "L=${L//\"$Q\"/\"$B$Q\"}; L=${L//$'\\t'/ }; L=${L//[[:cntrl:]]/}; "
+            f"if [ -d '{root}' ]; then printf '{row}' \"$(/bin/date +%s)\" \"$s\" \"$L\" "
+            f">> '{root}/{HOOK_FAILURES_REL}'; "
+            f"else printf 'rmx {hook}: failed (exit %s); no store at {root} counts it\\n' "
+            "\"$s\" >&2; fi; "
+            "fi; exit 0")
+
+
 # The session id as the hook envelope spells it, for the shell fast path of the handoff hooks.
 # Its character class is `handoff.SESSION_SLUG_RE`'s, so the file the shell tests is the file
 # Python writes.
@@ -582,9 +627,10 @@ def _baked_rmx(refmatrix_root: Path, args: str) -> str:
 
 
 # The events the recorded `instructions` option may list (task-I1.b #c-flag), in render order.
-# task-I1.b2 fills PreCompact, SessionStart and InstructionsLoaded; task-I1.b3's dispatcher
-# adds its own events here when it lands.
-INSTRUCTION_EVENTS = ("PreCompact", "SessionStart", "InstructionsLoaded")
+# task-I1.b2 fills PreCompact, SessionStart and InstructionsLoaded; task-I1.b3's dispatcher adds
+# the tool events (D1) and its SessionStart report entry.
+INSTRUCTION_EVENTS = ("PreCompact", "SessionStart", "InstructionsLoaded", "PreToolUse",
+                      "PostToolUse")
 
 
 def parse_instruction_events(value: "str | list | tuple | None") -> "list[str] | None":
@@ -627,7 +673,18 @@ def _add_instruction_entries(block: dict, refmatrix_root: Path,
       `loaded` writer (D8). The event is asynchronous and cannot gate.
 
     Each command is `_baked_rmx`: the store is baked in (no store, no row, and never the
-    global store: RED's trap 9) and exit 2 is mapped to 1 (bug-308)."""
+    global store: RED's trap 9) and exit 2 is mapped to 1 (bug-308).
+
+    task-I1.b3 #d1, #d8 adds the dispatcher's entries, each its own entry, after b2's:
+
+    - SessionStart, no matcher: `rmx rules fire --event SessionStart`, the once-per-count
+      report of `hook_failures.jsonl` (D8, D9), rendered whenever SessionStart is listed. Its
+      shell preamble says, in one line, that `rmx` is not on PATH when it is not.
+    - PreToolUse and PostToolUse, NO matcher (the prefilter decides): `_dispatch_cmd`, each
+      rendered when its event is listed AND a compiled unit's outcome lands on it
+      (`instructions.delivery_events`, RED's trap 1; a `context` unit's `post` fallback lands
+      on PostToolUse). It carries a Claude Code `timeout`; the dispatcher stops one second
+      inside it."""
     events = parse_instruction_events(list(instructions) if instructions else None) or []
     hooks = block["hooks"]
     marker = HOOK_ENV + _baked_rmx(refmatrix_root, "focus hook --event compact-marker")
@@ -641,6 +698,57 @@ def _add_instruction_entries(block: dict, refmatrix_root: Path,
         hooks.setdefault("InstructionsLoaded", []).append(
             {"hooks": [{"type": "command",
                         "command": HOOK_ENV + _baked_rmx(refmatrix_root, "rules loaded")}]})
+    if "SessionStart" in events:
+        hooks.setdefault("SessionStart", []).append(
+            {"hooks": [{"type": "command", "command": _report_cmd(refmatrix_root)}]})
+    tool_events = [ev for ev in ("PreToolUse", "PostToolUse") if ev in events]
+    if tool_events:
+        from refmatrix import instructions as instructions_mod
+        landing = instructions_mod.delivery_events(Path(refmatrix_root).parent)
+        for ev in tool_events:
+            if landing is not None and ev not in landing:
+                continue
+            hooks.setdefault(ev, []).append(
+                {"hooks": [{"type": "command", "command": _dispatch_cmd(refmatrix_root, ev),
+                            "timeout": instructions_mod.DISPATCH_TIMEOUT_S}]})
+
+
+def _fire_rmx(refmatrix_root: Path, event: str) -> str:
+    """`rmx rules fire --event <event>` on THIS store (`REFMATRIX_ROOT` baked for that one
+    `rmx`, as `_baked_rmx` does; the exit is `_counted`'s to map)."""
+    return f"REFMATRIX_ROOT='{Path(refmatrix_root)}' rmx rules fire --event {event}"
+
+
+def _report_cmd(refmatrix_root: Path) -> str:
+    """The dispatcher's SessionStart entry (task-I1.b3 #d8, #d9): one line when `rmx` is not
+    on PATH (nothing else can say it: every rmx hook of the session fails the same way), else
+    the once-per-count failure report, itself counted."""
+    return (HOOK_ENV
+            + "if ! command -v rmx >/dev/null 2>&1; then echo \"rmx rules: rmx is not on PATH, "
+            "so the instruction dispatcher and every rmx hook cannot run "
+            "(PATH=$PATH)\"; exit 0; fi; "
+            + _counted(_fire_rmx(refmatrix_root, "SessionStart"), refmatrix_root,
+                       hook="rules fire SessionStart", kind="dispatcher"))
+
+
+def _dispatch_cmd(refmatrix_root: Path, event: str) -> str:
+    """The tool event's dispatcher command (task-I1.b3 #d2). bash reads the event's ERE from
+    the sidecar (`instructions.SIDECAR_REL`, beside the compiled table) with builtins only and
+    tests the raw envelope: on a definite no-match it exits 0 having started no process (the
+    `cat` that reads stdin aside: b0 measured this form). A missing or unreadable sidecar, an
+    event line with no pattern (a bind with no prefilter), or a match goes to Python, which
+    decides and counts a missing sidecar. `[[ =~ ]]` exits 2 on a bad pattern: that is not a
+    miss either. Through `_counted`: every failure ends at exit 0, counted."""
+    from refmatrix.instructions import SIDECAR_REL
+    side = Path(refmatrix_root).parent / SIDECAR_REL
+    return (HOOK_ENV
+            + f"J=$(cat); P=; G=0; F='{side}'; "
+            "if [ -r \"$F\" ]; then while IFS=$'\\t' read -r e p; do "
+            f"if [ \"$e\" = {event} ]; then P=$p; G=1; break; fi; done < \"$F\"; fi; "
+            "if [ $G = 1 ] && [ -n \"$P\" ]; then [[ $J =~ $P ]]; "
+            "if [ $? -eq 1 ]; then exit 0; fi; fi; "
+            + _counted(f"printf '%s' \"$J\" | {_fire_rmx(refmatrix_root, event)}",
+                       refmatrix_root, hook=f"rules fire {event}", kind="dispatcher"))
 
 
 def _optional_project_hook(script: str) -> str:
@@ -999,6 +1107,11 @@ def render_artifacts(project_root: Path) -> "dict[str, bytes]":
     layers = instructions.load_layers(project_root)
     out = {pf.installed: pf.data for pf in layers.packaged if pf.installs}
     out[instructions.COMPILED_REL] = instructions.compile_layers(layers)
+    # task-I1.b3 #d2: the dispatcher's prefilter sidecar, rendered from the same compile; only
+    # when some unit delivers on a tool event (no file in a project with nothing to dispatch).
+    side = instructions.render_sidecar(out[instructions.COMPILED_REL])
+    if side is not None:
+        out[instructions.SIDECAR_REL] = side
     return out
 
 
@@ -1011,6 +1124,7 @@ def _install_artifacts(project_root: Path, artifacts: "dict[str, bytes]", *, app
     repo that has no units); one it already holds is kept current."""
     from refmatrix import instructions
     out: list[str] = []
+    generated = (instructions.COMPILED_REL, instructions.SIDECAR_REL)
     for rel, data in sorted(artifacts.items()):
         target = Path(project_root) / rel
         current = target.read_bytes() if target.exists() else None
@@ -1021,7 +1135,7 @@ def _install_artifacts(project_root: Path, artifacts: "dict[str, bytes]", *, app
                 and not json.loads(data)["units"]):
             out.append(f"[dim]none[/] {target} (no instruction units; nothing to compile)")
             continue
-        if current is not None and rel != instructions.COMPILED_REL and not force:
+        if current is not None and rel not in generated and not force:
             out.append(f"[yellow]skip[/] {target} (differs from the packaged copy; pass "
                        "--force to overwrite)")
             continue
@@ -1029,6 +1143,13 @@ def _install_artifacts(project_root: Path, artifacts: "dict[str, bytes]", *, app
         if apply:
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(data)
+    # The sidecar is wholly generated: one the render no longer has (no unit delivers on a
+    # tool event any more) is removed, or the dispatcher would keep reading a stale pattern.
+    side = Path(project_root) / instructions.SIDECAR_REL
+    if instructions.SIDECAR_REL not in artifacts and side.exists():
+        out.append(f"[green]remove[/] {side} (no unit delivers on a tool event)")
+        if apply:
+            side.unlink()
     return out
 
 
@@ -1183,6 +1304,33 @@ def check_artifacts(project_root: Path) -> "tuple[bool, str]":
                     ok = False
                     lines.append(f"  drift     {crel} is out of sync with its units: run "
                                  "`rmx install-hooks --apply`")
+    # the dispatcher's prefilter sidecar (task-I1.b3 #d2): equal to its render, absent when
+    # the render has none
+    srel = instructions.SIDECAR_REL
+    spath = project_root / srel
+    if compiled is not None:
+        want_side = instructions.render_sidecar(compiled)
+        try:
+            have_side = spath.read_bytes() if spath.exists() else None
+        except OSError as e:
+            ok = False
+            lines.append(f"  unreadable {srel}: {e}")
+        else:
+            if want_side is None and have_side is None:
+                pass
+            elif want_side is None:
+                ok = False
+                lines.append(f"  drift     {srel}: no unit delivers on a tool event, so it is "
+                             "stale: run `rmx install-hooks --apply`")
+            elif have_side is None:
+                ok = False
+                lines.append(f"  missing   {srel}: run `rmx install-hooks --apply` to write it")
+            elif have_side == want_side:
+                lines.append(f"  generated {srel}")
+            else:
+                ok = False
+                lines.append(f"  drift     {srel} is out of sync with its units: run "
+                             "`rmx install-hooks --apply`")
     # packaged rules and skills (a local file at a packaged trigger's or check's path is a
     # refused unit, reported by the compile above: bsd-i1b1 r1 #s-3)
     for pf in layers.packaged:
