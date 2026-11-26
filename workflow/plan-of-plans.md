@@ -21,11 +21,13 @@ or from its ledger ([[#ledgers]]) in the same commit. `@ch-gap-master` keeps thi
 [[ledger-rulings]] (`workflow/ledgers/rulings.md`); plan decisions `plan-N D<n>` →
 [[ledger-decisions]] (`workflow/ledgers/decisions.md`); questions to the user `Q<n>` →
 [[ledger-questions]] (`workflow/ledgers/questions.md`). Finished rows: [[pop-finished]]. Open
-ch-bsd findings: [[bsd-open-findings]] (`workflow/bullshit/OPEN.md`). {#ledger-links}
+ch-bsd findings: [[bsd-open-findings]] (`workflow/bullshit/OPEN.md`). Releases:
+[[release-plan]] (`workflow/releases.md`). {#ledger-links}
 
 rel: depends-on -> [[ledger-rulings]]
 rel: depends-on -> [[ledger-decisions]]
 rel: depends-on -> [[ledger-questions]]
+rel: depends-on -> [[release-plan]]
 
 **How rows cite evidence.** A sha in code is a commit on `master`. `L<n>` up to L124 is a row of
 [[plan-review-2026-11-13#lead]]; L125 on is a row of [[ledger-rulings]]. `D-Q1` to `D-Q7` are the
@@ -129,32 +131,7 @@ section. {#queue-quiet-lead}
 
 ### Releases {#queue-releases}
 
-Adopted by L135 (lead, 2026-11-15) as the release plan; the kind of each release (major / minor) is restated in its release commit (L131).
-
-One test lane, and a major release (`0.N.0`) costs one full suite of about an hour on merged
-`master` (L118, L119, L131). Every task below changes a shared path, so each group is a major
-release. The grouping is the fewest gates the fixed points allow; the fixed points are in the
-last column. {#queue-releases-lead}
-
-31.5's capture fallback (AC-0.17) is a setting in R1, not a release (L140). {#queue-releases-contingent}
-
-| release | holds | fixed by |
-|---|---|---|
-| R0 (L201) — **deployed 2026-11-24** (`0a9896eb`) | **C1 compaction-as-handoff** and **the 0.85.0 README** (the user: "we need to update the readme.md"; readme-085 `9b4803c7` on `docs-readme-085`: compaction-handoff subsection, the hand-written settings row, the staggered indexers, `handoffs/` in the layout, Development on `scripts/ptest.sh` with a measured 5,536 tests, the stale `[watch,dense]` install extras; the "honest assessment" section waits for the post-0.85.0 external-review pass), with everything on `master` at its merge (T0.2-T0.6, S1, the Stop-hook bound, the storage caps, merged bug fixes: bug-293/294/296/298/301/303; the L206 indexer stagger, bug-311) | the user's go (L201); one hook install window; `/mcp` reconnect; **the session indexers re-render via `rmx hub relaunch-fleet`** with the deployed rmx (`check()` reports the old `StartInterval` plist as drift and `reinstall()` writes the calendar form; planned minutes refmatrix :01, cliquedb :02, viascope :03, cliquet :05, orderly :08, atldb :09, every 10 min; a store relaunch-fleet does not discover gets `rmx session launchctl install --force` from that store); verify with `rmx session launchctl install --check` per store |
-| **0.86.0** (L239, L246) — **deployed 2026-11-25** (`89e05d4c`; deploy at `ff9ad3ce`) | C2 hook writes queue + its fold, bug-318 parts 1-2, H1.a reconciled templates, B1 F4/F7, I1.a, T0.9 (a); **pushed** to GitHub `main` at `850400e7` (L247) | major (shared paths): full suite on merged `master` 5657 passed, 0 failed; deploy pre-approved by L239 |
-| **0.87.0 batch** (L270), in progress | on `master`: bug-325, bug-295, bug-318 part 3, bug-329; merged: I1.b2 (`dd48a761`), H1.b (`de9a610a`); next: I1.b3 (r1 DIRTY, fold running); RED wave (L277): U1, I1.c, I1.d, H1.c1 | major, one full suite on merged `master` (L270). **Baseline 2026-11-26 on `ef8d3bb0`** (lane-local, 3 shards; logs `gate-ef8d3bb0-s0..s2`): 5,781 passed, 14 failed. 1 is real, **bug-329** (M7's `recall_test.py` broke plain collection), fixed `0de4fea8`. The other 13 are **bug-297**'s slot environment (11 `test_bug179_anchor_parity`, 2 GMD-lint gates), and all pass as tholley on the single lane (`gate-0de4fea8-envrecheck`: 112 passed). The final gate runs after I1.b3 merges; it waits for the hook install window (L226) |
-| R1 | 29.4 stage 5 (T0.7 + 29.4d), with plan-31's early items 31.3, 31.4, 31.1 and 31.6. (29.4 stages 2-4, 31.5 step 0, the Stop-hook promote bound and the storage caps shipped in 0.85.0, R0) | 29.4 has one release point, after stage 5 ([[task-29.4-suite-health#r10]]); L201 shipped stages 2-4 early, in R0. 31.5's capture count started at the 0.85.0 deploy |
-| R2 | 29.5, alone | L105: released alone; its merge is a store event |
-| R3 | 29.3, 29.2 (deploy A, then deploy B), 29.4f; 29.6 is docs | L107, L109: one announced window, two deploys; the pass-file edits ship with 29.2 R7 |
-| R4 | plan-30 release A (30.5), with 31.2 | [[plan-30-materialisation#releases]]; 31.2's store write (plan-31 D14) runs after the deploy, on its own go |
-| R5 | plan-30 release B (30.1-30.3), with T2's code: 26.5, 27.0, 26.7, the 26.6 R3 residual | release B's fleet `pagerank` re-derive is one announced window; 26.8's rollout and plan-27's migrations follow as live steps |
-| R6 | plan-30 release C (30.4), with 25.2, 25.3 and 26.9 (10.3 moved into I1.b, L226) | bug-182's overruns are re-counted after C (L128) |
-| R7 | G22, with T4: bug-185, 23.2, 23.1b, 23.1a, 23.1c, 23.3, 23.5 | G22 is after release C (L128); its per-store re-derives and bug-185's index build each have their own go; 23.5's R9 needs R5's residual (L1) |
-| R8 | bug-218 R1-R7, with 31.5's cut (its prompt-recall-channel half after I1.h, L226), 21.2 and 21.4 R1-R3 (R4 moved into I1.h, L226) | bug-218 needs bug-185 merged; bug-218's re-orientation has its own go |
-
-Eight full-suite gates. 30.6 (with G30), 21.5 phase M and the plan-24 freshness revision ship no
-`src/` and need no release. A store-changing step runs one at a time, announced and backed up,
-after its release deploys ([[orchestration#release]]). {#queue-releases-body}
+In its own file since 2026-11-26: [[release-plan]] (`workflow/releases.md`), with the grouping, the gates and the state of each release, and the contingent setting ([[release-plan#queue-releases-contingent]]).
 
 ### Standing notes on the queue {#queue-notes}
 

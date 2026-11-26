@@ -988,7 +988,7 @@ Both releases change a hook's output or the store's logs, so each is a major rel
 gated by the full suite on merged `master` ([[orchestration#release]]). Neither is a release of
 its own: release A ships in R1 and release B in R8 of [[plan-of-plans#queue-releases]]. The
 fallback of [[#ac-0-17]] is a setting inside R1, not a release
-([[plan-of-plans#queue-releases-contingent]], ruling L140). Release A changes no hook command;
+([[release-plan#queue-releases-contingent]], ruling L140). Release A changes no hook command;
 `hooks.py` is edited only in release B. {#files-release}
 
 ## Risks {#risks}
