@@ -267,7 +267,8 @@ _GATE = ("SKILL-CHECKLIST-SENTINEL",)
 _AC3 = ["repeat", "after-marker", "subagent-own", "subagent-marker", "changed-sha",
         "unreadable-marker", "corrupt-entry",
         # fold 2 (bsd-i1b3 c1): G2 (mutant Y15) and M-c
-        "subagent-unreadable-marker", "unreadable-marker-is-counted"]
+        "subagent-unreadable-marker", "unreadable-marker-is-counted",
+        "unreadable-marker-deny-still-denies"]
 
 
 def _gate_call(root, proj, hooks, *, at=None, **form):
@@ -377,25 +378,38 @@ def test_gate_once(case):
                           "the subagent's retry after its unreadable marker")
         return
 
-    if case == "unreadable-marker-is-counted":
-        # bsd-i1b3 c1 M-c: an unreadable marker is a failure the dispatcher counts (one row in
-        # hook_failures.jsonl), and nothing says "read as a compaction now": the dispatcher
-        # resets on the file's mtime, so that message is false (CLAUDE.md #no-silent-failures:
-        # a stderr line at exit 0 is unsaid).
+    if case in ("unreadable-marker-is-counted", "unreadable-marker-deny-still-denies"):
+        # bsd-i1b3 c1 M-c: an unreadable marker is a failure the dispatcher counts (ONE row in
+        # hook_failures.jsonl per call, its cause naming the marker ONCE: the lead, 2026-11-26,
+        # after 7291cfe6 read the marker twice per call), the call says it in one stderr line,
+        # and nothing says "read as a compaction now": the dispatcher resets on the file's
+        # mtime, so that message is false (CLAUDE.md #no-silent-failures: a stderr line at exit
+        # 0 is unsaid). `...-deny-still-denies` (the lead): the marker problem never drops the
+        # decision (fail-open): sample-deny's fire envelope is still denied, counted once.
         marker = iu.marker_file(root, S)
         marker.parent.mkdir(parents=True, exist_ok=True)
         marker.write_text("{")
         before_f = len(iu.failure_rows(root))
-        r = _gate_call(root, proj, hooks, at=t + 100)
-        iu.assert_denied(r, *_GATE)
+        if case == "unreadable-marker-deny-still-denies":
+            r = iu.fire_dispatch(root, hooks, iu.bash_env(proj, S, "rmfoo --all build/"),
+                                 timeout=60, **iu.clock_env(t + 100))
+            iu.assert_denied(r, "SAMPLE-DENY-TEXT", "Instead:")
+        else:
+            r = _gate_call(root, proj, hooks, at=t + 100)
+            iu.assert_denied(r, *_GATE)
         rows = iu.failure_rows(root)[before_f:]
         assert len(rows) == 1, (
             f"M-c: an unreadable compaction marker wrote {len(rows)} counted failure rows, want "
             f"1: {rows}; stderr {r.stderr.decode()[-400:]!r}")
-        assert "marker" in str(rows[0].get("stderr")), rows[0]
+        cause = str(rows[0].get("stderr"))
+        assert cause.count("compaction marker") == 1, (
+            f"M-c: the counted cause names the marker {cause.count('compaction marker')} times, "
+            f"want once: {cause!r}")
         assert b"read as a compaction now" not in r.stderr, (
             f"M-c: the false 'read as a compaction now' line is still said: "
             f"{r.stderr.decode()[-400:]!r}")
+        said = [ln for ln in r.stderr.decode("utf-8", "replace").splitlines() if ln.strip()]
+        assert len(said) == 1, f"M-c: want ONE stderr line for the call, got {said}"
         return
 
     if case == "corrupt-entry":
