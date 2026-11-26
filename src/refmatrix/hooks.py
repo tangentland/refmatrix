@@ -572,8 +572,18 @@ def _counted(body: str, refmatrix_root: Path, *, hook: str, kind: str,
             "if [ -n \"$E\" ]; then printf '%s\\n' \"$E\" >&2; fi; "
             "if [ $s -ne 0 ]; then "
             "L=${E##*$'\\n'}; "
-            # cut BEFORE escaping, so the cut never splits an escaped pair
+            # Cut BEFORE escaping, so the cut never splits an escaped pair. The cut counts BYTES
+            # (LC_ALL=C, whatever the hook's locale), then drops a trailing partial UTF-8
+            # sequence: under LC_ALL=C the cut used to split a multibyte character, the row was
+            # invalid UTF-8, read as unreadable, and its count and cause were lost (bsd-i1b3
+            # confirm-lite M-b). Pure bash: no process on this path either.
+            "LC_ALL=C; "
             f"L=${{L:0:{CAUSE_MAX_CHARS}}}; "
+            "case $L in "
+            "*[$'\\xc0'-$'\\xf7']) L=${L%?};; "
+            "*[$'\\xe0'-$'\\xf7'][$'\\x80'-$'\\xbf']) L=${L%??};; "
+            "*[$'\\xf0'-$'\\xf7'][$'\\x80'-$'\\xbf'][$'\\x80'-$'\\xbf']) L=${L%???};; "
+            "esac; "
             "B='\\'; Q='\"'; L=${L//\"$B\"/\"$B$B\"}; "
             "L=${L//\"$Q\"/\"$B$Q\"}; L=${L//$'\\t'/ }; L=${L//[[:cntrl:]]/}; "
             f"if [ -d '{root}' ]; then printf '{row}' \"$(/bin/date +%s)\" \"$s\" \"$L\" "

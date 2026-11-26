@@ -1773,13 +1773,16 @@ def _once_path(d: Path, ctx: str, entry: dict) -> Path:
     return d / f"{stm._safe(ctx)}.{stm._safe(entry['id'])}.{str(entry['sha'])[:16]}.json"
 
 
-def once_suppresses(root: Path, session: str, env: dict, entry: dict, now: float) -> bool:
+def once_suppresses(root: Path, session: str, env: dict, entry: dict, now: float,
+                    problems: "list[str] | None" = None) -> bool:
     """Was `entry` already delivered in this context since its last compaction? An entry
     older than the context's marker (`stm.last_marker`: the subagent's own for an `agent_id`)
     suppresses nothing; an unreadable entry suppresses nothing (the inject is delivered again).
 
     An unreadable marker resets against the marker FILE's mtime, or, when even that cannot be
-    read, against nothing; never against `now` (bsd-i1b3 r1 B1, 2026-11-26). 10.3 f5's "read it
+    read, against nothing; never against `now` (bsd-i1b3 r1 B1, 2026-11-26). It is also a
+    problem for `problems` (once per message), so `fire` exits 1 and the wrapper counts ONE
+    row: a corrupt marker is said, not only printed at exit 0 (confirm-lite M-c). 10.3 f5's "read it
     as a compaction now" is safe for an inject but traps a gate: no once entry is ever newer
     than `now`, so every retry was denied again (probe p1: gated, gated, gated), breaking AC-4
     and D5. The mtime still re-delivers once after the corrupt marker appeared, and the retry
@@ -1796,15 +1799,15 @@ def once_suppresses(root: Path, session: str, env: dict, entry: dict, now: float
         agent = env.get("agent_id") or None
         m = stm.last_marker(root, session, agent_id=str(agent) if agent else None)
         if m is not None:
-            if m.source == "unreadable":
+            # `last_marker` gives an unreadable marker its file's mtime (0 when even that
+            # cannot be read: it resets nothing); bsd-i1b3 confirm-lite M-c.
+            if m.source == "unreadable" and problems is not None:
                 mp = stm.marker_path(root, session, str(agent) if agent else None)
-                try:
-                    marker_ts: "float | None" = mp.stat().st_mtime
-                except OSError:
-                    marker_ts = None
-            else:
-                marker_ts = m.ts
-            if marker_ts is not None and ts < marker_ts:
+                msg = (f"the compaction marker {mp} is unreadable; once entries reset on its "
+                       "mtime (rewrite it with the next compaction)")
+                if msg not in problems:
+                    problems.append(msg)
+            if ts < m.ts:
                 return False
     return True
 
@@ -1991,7 +1994,8 @@ def fire(root: Path, event: str, raw: str, *, started: float) -> FireResult:
         if oc in _ONCE_OUTCOMES:
             live = []
             for it in cand:
-                if session and once_suppresses(root, session, env, it.entry, now):
+                if session and once_suppresses(root, session, env, it.entry, now,
+                                               res.failures):
                     rows.append(_row(env, event, it.entry, "suppressed_once", cause="once"))
                     continue
                 try:
