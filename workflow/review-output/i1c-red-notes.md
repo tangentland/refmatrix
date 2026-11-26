@@ -15,7 +15,8 @@ rel: depends-on -> [[task-I1.c-first-denies]]
 rel: depends-on -> [[agent-brief-red-wave-1126]]
 rel: depends-on -> [[i1b3-red-notes]]
 
-RED tests at `5bedf8b0` (first commit `409842b8`) on branch `task-I1.c-first-denies` (clone
+RED tests at `4bcfb675` (first commit `409842b8`; L278 (8)'s relative cases added at
+`2dd54ca1`, lane `i1c-red-2dd54ca1.log`: 51 failed, 107 passed on the two RED files) on branch `task-I1.c-first-denies` (clone
 `/Volumes/littlebig/refmatrix-red-i1c`, base `610fd70b` = master `51dc7c86` + I1.b3 GREEN
 `7b6c8bef`). Tests only; nothing in `src/` changed. Lane logs (`scripts/lane-local.sh`):
 `workflow/review-output/i1c-red-5bedf8b0.log` (5 files: 49 failed, 180 passed, 1 skipped, the
@@ -25,7 +26,7 @@ files: 49 failed, 103 passed). Every pre-existing test passes at the RED sha. {#
 A scratch branch (`scratch-i1c-mutations`, never to merge) holds reference units for all sixteen
 and a D3 clause, written only to prove the tests can pass and to run the mutation pass. There
 every test passes but `test_replay_record_covers_first_denies[record]` (the lead's replay
-record): `workflow/review-output/i1c-scratch-1e3d70ce.log`, 1 failed, 232 passed. The
+record): `workflow/review-output/i1c-scratch-1e3d70ce.log`, 1 failed, 232 passed; after L278 (8), `i1c-scratch-4f9c745b.log` (two RED files): 1 failed, 168 passed. The
 reference units are not GREEN's; GREEN writes its own. {#scratch}
 
 ## Tests and E lines by AC {#e-lines}
@@ -44,6 +45,9 @@ All in `tests/test_instruction_units.py` unless named. The E lines are from
 | `tests/test_instruction_dispatch.py::test_deny_who_where[file-tool]` | AC-10, M1 | `AssertionError: no deny: stdout empty; stderr ''` | D3: an Edit with `cwd` in the store tree and the file in a no-store dir is denied |
 | `test_deny_who_where[file-tool-reverse]` | AC-10, M1 | `file-tool-reverse: expected nothing, got b'{… "permissionDecision": "deny" … dispatch-deny-edit-no-store …'` | the reverse passes |
 | `test_deny_who_where[file-tool-write-new-dir]` | AC-10 (trap 4) | `AssertionError: no deny: stdout empty; stderr ''` | a Write into a directory that does not exist yet is judged at its nearest existing ancestor |
+| `test_deny_who_where[relative-into-store]` | D3, L278 (8) | `AssertionError: no deny: stdout empty; stderr ''` (log `i1c-red-2dd54ca1.log`) | a relative `inner/pyproject.toml` from a no-store `cwd` whose `inner/` is a store tree is joined to `cwd` and denied |
+| `test_deny_who_where[relative-out-of-store]` | D3, L278 (8) | `relative-out-of-store: expected nothing, got b'{… "deny" … dispatch-deny-edit-store …'` | `../…/elsewhere/pyproject.toml` from the store tree is joined, NORMALISED, and passes |
+| `test_deny_who_where[relative-in-store]`, `[relative-no-store]` | D3, L278 (8) | pass at RED: with the file in `cwd`, joining and reading `cwd` agree. They are L278's named pair and kill O4 (`relative-no-store`) | stay green |
 
 AC-2's seen-failing list is the first row's E lines: at RED every fire case of every unit goes
 through the generated command and is not denied. AC-5's second half
@@ -95,6 +99,8 @@ of the kill lists. There are no survivors. {#mut-how}
 | O2 | `_when`: `git status` without the pathspecs | `test_packaged_unit_fixtures[commit-before-mutation/pass[1]]`, `test_first_denies_fire_and_pass[commit-before-mutation]` (only tests/ dirty) |
 | O3 | D3 without the nearest-existing-ancestor walk | `test_deny_who_where[file-tool-write-new-dir]` (dispatch), `test_first_denies_fire_and_pass[lead-writes-src]`, `test_this_checkouts_local_units[lead-writes-src]` |
 | O4 | D3 resolves a relative `file_path` against the process cwd | `test_packaged_unit_fixtures[dispatch-deny-edit-no-store/fire[0]]`, `[…/pass[0]]`, `test_this_checkouts_local_units[lead-writes-src]`, `[version-edit]` |
+| O4b | the same, rerun on the L278 (8) cases (`i1c-mut-O4b-d3-relative-to-process.log`) | `test_deny_who_where[relative-no-store]`; `test_packaged_unit_fixtures[dispatch-deny-edit-store/fire[0]]`, `[…/pass[0]]`, and the `dispatch-deny-edit-no-store` pair |
+| O9 | the `cwd` join left unnormalised (`<cwd>/../../x`): `store_tree` walks its `..` parents back into the store tree. The first scratch D3 had exactly this bug (`i1c-scratch-fc084a02.log`). | `test_deny_who_where[relative-out-of-store]` |
 | O5 | `_input_matches` ignores `unless` | 10 tests, among them `test_first_denies_fire_and_pass[deploy-from-master]`, `[test-output-to-file]`, `[commit-before-mutation]` |
 | O6 | the gate's once entry never suppresses | `test_lead_writes_src_gate_passes_on_the_retry`; I1.b3's `test_gate_once[*]` |
 | O7 | `--root X` not followed | `test_first_denies_fire_and_pass[dev-rmx-live-store]`; I1.b3's `test_deny_who_where[root-flag-no-store]` |
@@ -118,7 +124,10 @@ Contracts the tests fix where the spec leaves a choice. Each is RED's reading; t
    that THIS unit does not fire on a pass call (its text absent, no `denied` / `gated` /
    `asked` / `injected` row of its id). They do not require that nothing fires: the spec's own
    R001 pass, `.venv-eval/bin/python -m pytest`, is a fire of R047. {#t-per-unit}
-3. **D3 resolves a RELATIVE `file_path` against the envelope's `cwd`.** Claude Code always sends
+3. **Ruled L278 (8): D3 resolves a RELATIVE `file_path` against the envelope's `cwd`,** and
+   the joined path must be normalised (`os.path.normpath` or `resolve`), or a `../` path
+   walks back into the tree it left (O9). Cases `test_deny_who_where[relative-*]`, unit
+   `dispatch-deny-edit-store`. Claude Code always sends
    an absolute path, so this matters only for fixtures. Without it, a file tool's `where` /
    `when` state cannot be written as a fixture: the state directory is a temp dir, and a static
    absolute path cannot name it. `dispatch-deny-edit-no-store` uses relative paths. Mutant O4
