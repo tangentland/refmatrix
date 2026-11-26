@@ -294,7 +294,8 @@ def test_roster_and_choices(case, site):
 # ---- AC-3: detection, branch by branch -------------------------------------------------------
 
 _DETECT_CASES = ["manifest", "five-files", "four-files", "untracked-ignored", "vendored",
-                 "framework-with-dep", "framework-without-dep", "include",
+                 "framework-with-dep", "framework-without-dep", "framework-without-base",
+                 "include",
                  "exclude-over-detection", "unmatched", "no-tracked-file", "no-git"]
 
 
@@ -356,6 +357,24 @@ def test_detection(case, site):
         assert "fixlang" in det and "fixlang-web" not in det, (
             f"a framework was detected without its dependency in a manifest's list: {det}")
         assert not (proj / ".claude" / "rules" / "stack-fixlang-web.md").exists()
+    elif case == "framework-without-base":
+        # L281 (T11): `requires` means the base stack is SELECTED (detected or included). With
+        # the dependency in a manifest but fixlang neither detected nor chosen, fixlang-web is
+        # not selected, and the run says so; once fixlang is included, it is.
+        web_rule = proj / ".claude" / "rules" / "stack-fixlang-web.md"
+        repo(proj, {**fxl(2), **WITH_FIXWEB})
+        out = ok(apply(root, site, "--roster", "all"))
+        assert "fixlang" not in detected(proj), detected(proj)
+        assert not web_rule.exists() and not skill_file(proj, "fixrole-fixlang-web").exists(), (
+            f"a framework was selected without its base stack:\n{out}")
+        assert "fixrole-fixlang-web" not in (skills_of(agent(proj, "fixrole")) or [])
+        said = [ln for ln in out.splitlines() if "fixlang-web" in ln
+                and ("not selected" in ln or "requires" in ln)]
+        assert said, f"no line says fixlang-web is not selected for want of fixlang:\n{out}"
+        edit_flags(proj, lambda d: d["stacks"].__setitem__("include", ["fixlang"]))
+        out = ok(apply(root, site))
+        assert web_rule.is_file(), (
+            f"the framework is not selected once its base stack is included:\n{out}")
     elif case == "include":
         repo(proj, {"README.md": "nothing of fixlang here\n"})
         ok(apply(root, site, "--roster", "all"))
