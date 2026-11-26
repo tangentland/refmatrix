@@ -484,6 +484,116 @@ def test_planted_unit_fixture_fails(name, side, index, why):
         assert why in str(_result(unit, results, side, index).reason).lower(), results
 
 
+# ---- task-H1.b AC-4: every pack file proves its bind and its shape (#d4, #d6) ---------------
+#
+# A pack cell is `templates/skills/<role>-<stack>/SKILL.md`: at most 6,000 B, a skill unit bound
+# to `SubagentStart` for `agent:<role>`, `metadata.version: 1.0.0`. A rule half is
+# `templates/rules/stack-<stack>.md`, a rule unit with `paths:` and H1.c's `detect:` map. The
+# docker pack is complete here: its rule half and at least one cell. Pack files are found by
+# the test's own reading of #d6 (`u.pack_of`), not by `instructions.is_pack_file`.
+
+
+def test_pack_files_are_well_formed():
+    roles = u.packaged_agent_names()
+    tree = u.packaged_tree()
+    packs = u.pack_files(tree, roles)
+    assert "rules/stack-docker.md" in packs, (
+        f"the docker pack's rule half is not packaged; pack files: {sorted(packs)}")
+    cells = sorted(r for r, (role, _) in packs.items() if role and r.endswith("/SKILL.md"))
+    assert [c for c in cells if packs[c][1] == "docker"], (
+        f"no docker cell (`skills/<role>-docker/SKILL.md`) is packaged; cells: {cells}")
+    problems = u.pack_problems(tree, roles)
+    assert not problems, "pack files are not well formed:\n" + "\n".join(problems)
+    # each one is a parameter of test_packaged_unit_fixtures, fire and pass (AC-4)
+    cases = {(p.values[0], p.values[1]) for p in _fixture_cases()}
+    units = [r for r in packs if r.startswith("rules/") or r.endswith("/SKILL.md")]
+    absent = [f"{r} {side}" for r in units for side in ("fire", "pass")
+              if (u.TEMPLATES / r, side) not in cases]
+    assert not absent, f"pack files with no fixture case in test_packaged_unit_fixtures: {absent}"
+
+
+def _plant_pack(tree: dict, plant: str) -> dict:
+    """A copy of the real packaged tree with ONE planted defect."""
+    out = dict(tree)
+    roles = u.packaged_agent_names()
+    cells = [r for r in sorted(out) if r.startswith("skills/")
+             and r.endswith("-docker/SKILL.md") and u.pack_of(r, roles)]
+    if plant.startswith("cell-"):
+        assert cells, f"no packaged docker cell to plant in; packaged: {sorted(out)}"
+        cell = cells[0]
+    else:
+        assert "rules/stack-docker.md" in out, (
+            f"no packaged rules/stack-docker.md to plant in; packaged: {sorted(out)}")
+    if plant in ("cell-6001", "cell-6000"):
+        want = 6001 if plant == "cell-6001" else 6000
+        data = out[cell].rstrip(b"\n") + b"\n\n"
+        assert len(data) < want, f"{cell} is already {len(data)} B"
+        out[cell] = data + b"x" * (want - len(data) - 1) + b"\n"
+        assert len(out[cell]) == want
+    elif plant == "cell-no-role":
+        out["skills/ch-ghost-docker/SKILL.md"] = out[cell]
+    elif plant in ("rule-no-paths", "rule-no-detect"):
+        rel = "rules/stack-docker.md"
+        fm, body = u.frontmatter_of(out[rel].decode("utf-8"))
+        fm.pop("paths" if plant == "rule-no-paths" else "detect")
+        out[rel] = ("---\n" + yaml.safe_dump(fm, sort_keys=False) + "---\n" + body).encode()
+    else:
+        raise AssertionError(plant)
+    return out
+
+
+_PACK_PLANTS = {
+    "cell-6001": "6,001 B, over the 6,000 B cell limit",
+    "cell-no-role": "skills/ch-ghost-docker/SKILL.md: a cell named for no packaged role",
+    "rule-no-paths": "rules/stack-docker.md: no `paths:` list",
+    "rule-no-detect": "rules/stack-docker.md: no `detect:` map",
+    "cell-6000": None,              # at the limit is accepted
+}
+
+
+@pytest.mark.parametrize("plant", sorted(_PACK_PLANTS))
+def test_pack_files_guard_fails_on_a_planted_input(plant):
+    """AC-4's must-fail cases on the real packaged tree: a 6,001 B cell and a cell named for no
+    role (and a rule half without `paths:` or `detect:`) are each the one problem reported; a
+    cell of exactly 6,000 B is not one."""
+    roles = u.packaged_agent_names()
+    tree = u.packaged_tree()
+    assert u.pack_problems(tree, roles) == [], "the unplanted tree is not clean"
+    problems = u.pack_problems(_plant_pack(tree, plant), roles)
+    want = _PACK_PLANTS[plant]
+    if want is None:
+        assert problems == [], problems
+    else:
+        assert len(problems) == 1 and want in problems[0], problems
+
+
+# D6's rule, pinned on the function itself: `rel` is a path under `templates/` (the form
+# `instructions.PackagedFile.rel` has). `<role>` is a packaged agent name followed by `-`; a
+# directory that only starts with the name (`gmd-curatorial`) or equals it is not a cell.
+_PACK_FILE_CASES = [
+    ("rules/stack-docker.md", True), ("rules/stack-python.md", True),
+    ("rules/bug-registry.md", False), ("rules/stackdocker.md", False),
+    ("skills/gmd-curator-docker/SKILL.md", True), ("skills/gmd-curator-docker/notes.md", True),
+    ("skills/ch-test-engineer-docker/SKILL.md", True),
+    ("skills/ch-security-auditor-python/SKILL.md", True),
+    ("skills/sample-packaged-skill/SKILL.md", False), ("skills/self-audit/SKILL.md", False),
+    ("skills/gmd-curator/SKILL.md", False), ("skills/gmd-curatorial/SKILL.md", False),
+    ("agents/ch-bsd.md", False), ("commands/ch-bsd.md", False),
+    ("triggers/stack-docker.md", False),
+]
+
+
+@pytest.mark.parametrize("rel,want", _PACK_FILE_CASES, ids=[c[0] for c in _PACK_FILE_CASES])
+def test_is_pack_file(rel, want):
+    from refmatrix import instructions
+    roles = u.packaged_agent_names()
+    role = rel.split("/")[1].rsplit("-", 1)[0] if rel.startswith("skills/") else None
+    if role and want and role not in roles:
+        pytest.fail(f"{role} is not a packaged agent; packaged: {roles}")
+    assert bool(u.pack_of(rel, roles)) is want, "the test's own reading of #d6 disagrees"
+    assert bool(instructions.is_pack_file(rel)) is want, rel
+
+
 # ---- AC-7: replay ----------------------------------------------------------------------------
 
 _SECRET = "SECRET-7f3a"

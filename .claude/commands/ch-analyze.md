@@ -5,6 +5,8 @@ argument-hint: [optional focus]
 allowed-tools: [Read, Grep, Glob, Bash]
 model: inherit
 enabled: true
+metadata:
+  version: 1.0.0
 ---
 
 # /ch-analyze — Pre-implement consistency gate {#root}

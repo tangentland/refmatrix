@@ -88,31 +88,47 @@ def install_commands(project_root: Path, force: bool = False, *,
     return out
 
 
-def without_frontmatter_id(text: str) -> str:
-    """`text` with the `id:` line of its leading frontmatter block removed (nothing else).
+# Frontmatter keys an installed copy may set differently from its template: the project's GMD
+# `id:` (task-H1.a AC-2) and the agent's `skills:` preload list (task-H1.b D7).
+COPY_FREE_KEYS = ("id", "skills")
 
-    The ONE allowed difference between an installed agent or command and its template: an
-    installed GMD doc carries its project's id (`refmatrix/gmd-curator`), so a copy that
-    differs only there is the template (task-H1.a AC-2, bug-319). `install-hooks --check`
-    classes agents and commands through this (task-I1.b1 #agents-leg), so a project whose copy
-    names its own id prints no false drift line."""
+
+def without_free_keys(text: str) -> str:
+    """`text` with each COPY_FREE_KEYS key of its leading frontmatter block removed, together
+    with the key's continuation lines (an indented or `- ` block list); nothing else changes.
+
+    task-H1.b D7 (L271; ADR-0007 #composition-rules): task-I1.d #preloads writes each agent's
+    `skills:` list by hand in the installed file until H1.c generates it and compares the copy
+    with the render, so a copy that differs from its core only in that list is the core. Every
+    other frontmatter line (`tools:`, `model:`, ...) still counts: a changed `tools:` is drift."""
     lines = text.splitlines(keepends=True)
     if not lines or lines[0].rstrip("\n") != "---":
         return text
-    for i in range(1, len(lines)):
-        if lines[i].rstrip("\n") == "---":
-            break
-        if lines[i].startswith("id: "):
-            return "".join(lines[:i] + lines[i + 1:])
+    out = [lines[0]]
+    i = 1
+    while i < len(lines):
+        ln = lines[i]
+        if ln.rstrip("\n") == "---":
+            return "".join(out + lines[i:])
+        key = ln.split(":", 1)[0] if ":" in ln and not ln[:1].isspace() else None
+        if key in COPY_FREE_KEYS:
+            i += 1
+            while i < len(lines) and lines[i].rstrip("\n") != "---" and (
+                    lines[i][:1].isspace() or lines[i].startswith("- ")):
+                i += 1
+            continue
+        out.append(ln)
+        i += 1
     return text
 
 
 def template_copy_class(installed: str, template: str) -> str:
     """`generated` when an installed agent or command equals its template, the frontmatter
-    `id:` line excepted (`without_frontmatter_id`); else `drift`."""
+    `id:` and `skills:` keys excepted (`without_free_keys`; task-H1.a AC-2, task-H1.b D7);
+    else `drift`."""
     if installed == template:
         return "generated"
-    if without_frontmatter_id(installed) == without_frontmatter_id(template):
+    if without_free_keys(installed) == without_free_keys(template):
         return "generated"
     return "drift"
 

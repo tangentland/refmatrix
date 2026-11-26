@@ -5,18 +5,20 @@ argument-hint: [optional path to scope the audit]
 allowed-tools: [Task, Read, Grep, Glob, Bash]
 model: inherit
 enabled: true
+metadata:
+  version: 1.0.0
 ---
 
 # Security Audit
 
 Run a full security audit. Scope: the argument if given, else the whole project (prioritize
-auth flows, API surface, data access, secrets handling, and dependency/container config).
+auth flows, API surface, data access, secrets handling, and dependency/deployment config).
 
 ## Steps
 
 1. Dispatch `ch-security-auditor` against the scope. It covers: authentication & authorization,
    input validation / injection, secrets management, dependency / supply-chain, transport / TLS,
-   access control, container hardening, API protection (rate limiting, endpoint authz), and
+   access control, deployment hardening, API protection (rate limiting, endpoint authz), and
    logging/audit.
 2. The agent writes its full report to `workflow/review-output/<scope>-security-audit.md` and
    returns a pointer + finding counts by severity.

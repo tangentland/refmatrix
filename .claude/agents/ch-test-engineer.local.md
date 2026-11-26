@@ -31,6 +31,12 @@ from the clone's files.
 - Store fixtures: open a `Store` on a tmp root; daemon-up paths are exercised with a spawned
   test daemon (see `tests/test_daemon*.py` patterns), not by monkeypatching `daemon.ping`.
 
+## Mock mechanisms here
+
+The mechanism ids for this repo's mocks (Python; no stack pack is installed here, task-H1.b
+D8) are `monkeypatch` (the id `workflow/test_mock_registry.md` uses today) and
+`unittest-mock`, beside the core's `fake-impl` and `test-factory`.
+
 ## RED discipline
 
 - A test for a bridge / hook / verb must exercise the REAL path: write a file, run the function,
