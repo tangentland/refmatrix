@@ -31,7 +31,9 @@ unit:
   priority: 40
   census: [R134, "O#roles-lead"]
   fixtures:
-    # `file_path` is relative: a file of the fixture state, the envelope's `cwd`.
+    # `file_path` is relative: a file of the fixture state, the envelope's `cwd`. Each fire
+    # envelope has its own session: a gate's once entry is per session and unit, so a second
+    # fire in the same session would be the retry, which passes.
     fire:
       - envelope:
           hook_event_name: PreToolUse
@@ -41,7 +43,7 @@ unit:
         store: present
       - envelope:
           hook_event_name: PreToolUse
-          session_id: fixture-session
+          session_id: fixture-session-2
           tool_name: Write
           tool_input: {file_path: "tests/test_new.py", content: "x"}
         store: present
