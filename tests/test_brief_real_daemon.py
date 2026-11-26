@@ -347,3 +347,98 @@ def test_a_compiling_brief_gets_the_compile_budget_in_one_attempt(spawn, monkeyp
     assert verbs.MEMORY_READ_BUDGET_S < compiling["timeout"] <= verbs.MEMORY_COMPILE_TIMEOUT_S, \
         briefs
     assert plain["timeout"] <= verbs.MEMORY_READ_BUDGET_S, briefs
+
+
+# ── bug-295: the plan-derived classes read the brief's own corpus only ─────
+
+SAVED = ("brief-corroborated-saved-0", "brief-corroborated-saved-1")
+
+
+def _seed_with_saved_briefs(ids: dict):
+    """`seed_compilable` plus two saved `brief/corroborated` rows, the brief's OWN output, which
+    lie outside its corpus. No vectors: only a caller plan names them here."""
+    def seed(s, part):
+        ids.update(seed_compilable(s, part))
+        with s.with_partition(part):
+            for j, name in enumerate(SAVED):
+                ids[name] = s.add_memory(name, "converge on this subject",
+                                         mtype="brief/corroborated",
+                                         metadata={"created": f"2026-10-2{j}"})
+            s.flush_fragments()
+    return seed
+
+
+@pytest.mark.parametrize("min_members, want", [(None, 1), (5, 0)],
+                         ids=["default-knobs", "members-under-threshold-after-filter"])
+def test_a_caller_plans_subject_counts_only_the_briefs_corpus(spawn, min_members, want):
+    """bug-295 (1): a caller plan whose cluster mixes the four corpus SUBJECT rows with two
+    saved `brief/*` rows (what a dry-run `memory compile` at its default exclusions hands over),
+    through the `rmx_memory` brief verb on a REAL spawned daemon. The subject's finding,
+    `detail.members` and evidence speak for the corpus: four members, never six. With
+    `min_members=5` the four corpus members miss the threshold, so no corroborated brief at
+    all: the threshold is applied AFTER the corpus filter (mutation (c) emits a 4-member brief
+    here). At ec0f8f66 the default case named six members with both saved rows as evidence,
+    and the `min_members=5` case fired on six."""
+    from refmatrix import verbs
+    ids: dict = {}
+    ctx = spawn(_seed_with_saved_briefs(ids))
+    plan = {"scope": "memory", "unclustered": list(LONERS),
+            "clusters": [{"label": "daemon-writes",
+                          "members": [{"id": ids[n], "name": n, "mtype": "project"}
+                                      for n in SUBJECT + SAVED]}]}
+    kw = {} if min_members is None else {"min_members": min_members}
+    res = verbs.memory(ctx.root, "brief", plan=plan, classes=["corroborated"], **kw)
+    got = [b for b in res.get("briefs") or [] if b["class"] == "corroborated"]
+    assert len(got) == want, got
+    if want:
+        b = got[0]
+        assert sorted(b["evidence"]) == sorted(ids[n] for n in SUBJECT), b
+        assert b["detail"] == {"members": len(SUBJECT), "days": len(SUBJECT)}, b
+        assert b["finding"].startswith(f"{len(SUBJECT)} memories across"), b
+
+
+SAVED_EMBEDDED = "brief-singleton-saved-lone-0"
+
+
+def _seed_with_an_embedded_saved_brief(s, part):
+    """`seed_compilable` plus ONE saved `brief/singleton` row WITH a vector, parallel to
+    `lone-0`'s. Real store state, written the way the embedder writes it (`upsert_vector`): no
+    model worker is faked. One extra pair keeps the 95th-percentile auto threshold at 0.0
+    (7 non-zero pairs of 171), so the seeded subject still clusters as before."""
+    from tests.test_brief_detectors import SEED_DIM, _seed_vec
+    seed_compilable(s, part)
+    with s.with_partition(part):
+        e = s.add_memory(SAVED_EMBEDDED, "joined no subject; the corpus touched this once",
+                         mtype="brief/singleton", metadata={"created": "2026-10-20"})
+        s.upsert_vector([e], _seed_vec(0.0, 0.0, 1.0)[None, :], kind="memory", dim=SEED_DIM)
+        s.flush_fragments()
+
+
+def test_the_compiling_ops_own_plan_never_holds_an_embedded_saved_brief(spawn):
+    """bug-295 (2), GATE t05-c2-MB1d: the `memory_brief` op, compiling its own plan on a REAL
+    spawned daemon, plans over the brief's corpus only (`exclude_mtypes=brief.EXCLUDE_MTYPES`),
+    even when a saved `brief/*` row is EMBEDDED. The saved row is `lone-0`'s twin: in a plan
+    at consolidate's default exclusions the two pair into one cluster and `lone-0` stops being
+    a singleton. The op's brief must still name all fourteen loners as singletons. MB1d
+    survived the verify set because no sandbox row of the brief's own output had a vector.
+
+    The witness first proves the case can fail: a dry-run `memory compile` (default
+    exclusions) DOES cluster `lone-0` with the saved row on this store."""
+    from refmatrix import daemon as dm, verbs
+    ctx = spawn(_seed_with_an_embedded_saved_brief)
+    witness = verbs.memory_compile(ctx.root)["plan"]
+    paired = [sorted(m["name"] for m in c["members"]) for c in witness["clusters"]]
+    assert sorted(["lone-0", SAVED_EMBEDDED]) in paired, witness["clusters"]
+
+    resp = dm.call(ctx.root, "memory_brief",
+                   {"partition": ctx.part, "compile": True,
+                    "classes": ["corroborated", "singleton"]},
+                   timeout=120, retries=0)
+    assert resp.get("ok") is True, resp
+    briefs = resp["result"]["briefs"]
+    assert sorted(b["label"] for b in briefs if b["class"] == "singleton") == sorted(LONERS), \
+        briefs
+    names = resp["result"]["names"]
+    assert SAVED_EMBEDDED not in names.values(), names
+    assert [sorted(names[str(e)] for e in b["evidence"])
+            for b in briefs if b["class"] == "corroborated"] == [sorted(SUBJECT)], briefs
