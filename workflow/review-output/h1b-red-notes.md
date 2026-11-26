@@ -7,7 +7,7 @@ metadata:
   node_type: review-notes
   author: red-h1b (ch-test-engineer)
   created: 2026-11-26
-  red_sha: bbaa6a4d
+  red_sha: 5cfc9fa4
 ---
 
 # H1.b RED notes {#root}
@@ -16,7 +16,7 @@ The RED tests for [[task-H1.b-stack-neutral-cores]] are at `bbaa6a4d` on branch
 `task-H1.b-stack-neutral-cores` (clone `/Volumes/littlebig/refmatrix-h1b-red`), on master
 `71e343df`. Lane `rmxtest3`, log `workflow/review-output/h1b-red-r2.log`, files
 `tests/test_hooks.py`, `tests/test_hooks_reproducible.py`, `tests/test_repo_hooks_in_sync.py`
-and `tests/test_instruction_units.py`: **64 failed, 111 passed, 1 skipped**. The run used
+and `tests/test_instruction_units.py`: **64 failed, 111 passed, 1 skipped**. Re-run at `5cfc9fa4` (the node ruling, log `h1b-red-r3.log`, rmxtest3): **64 failed, 118 passed, 1 skipped**, the same 64 failures; the 7 new passes are `test_stack_term_guard_reads_a_pack_by_its_forms`. The run used
 `-rfE`, which prints no skip reason. The skip is most likely the clone-only
 `test_installed_hooks_match_generated`, the same as I1.b1's RED run, but this log does not show
 it. Nothing in `src/` was touched. {#lead}
