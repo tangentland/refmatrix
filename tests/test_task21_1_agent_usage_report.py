@@ -763,3 +763,41 @@ def test_t0_8_cli_log_counters_with_include_internal(R):
         "internal_excluded": 0}, out
     n, line = _cli_channel_lines(out).get("recall", (None, ""))
     assert n == 2 and "agent=1" in line and "internal=1" in line, out
+
+
+# ---- task U1 AC-8: `--agent-usage` does not move when held_out rows are in the file -------------
+
+def _u1_event(R: Path, *, stage: str, name: str, rank: int, arm: str, policy: str) -> dict:
+    row = {f: None for f in telemetry.RECALL_EVENT_FIELDS_V1}
+    row.update(v=1, ts=telemetry.event_ts(), session="u1-ac8", turn=3, query_id="a" * 32,
+               channel="scan_prompt", invocation="hook", name=name, entity_id=10 + rank,
+               kind="doc", scope="project", partition="p", cwd=str(R.parent), root=str(R),
+               rank=rank, stage=stage, arm=arm, policy=policy)
+    if stage == "delivered":
+        row.update(offset_bytes=0, bytes=len(name), payload_bytes=200)
+    return row
+
+
+def test_u1_agent_usage_prints_the_same_counts_with_held_out_rows(R):
+    """Task U1 AC-8 (`workflow/plans/task-U1-use-observations.md`): `rmx telemetry
+    --agent-usage` prints the same counts with and without `held_out` rows in
+    recall-events.jsonl: every line of the report without them is printed unchanged with them,
+    and any line it adds names the held-out rows. RED at HEAD: the fold counts every stage, so
+    `folded=` grows."""
+    base = [_u1_event(R, stage="retrieved", name=f"d{i}.md", rank=i, arm="fixed",
+                      policy="fixed-v0") for i in (1, 2, 3)]
+    base += [_u1_event(R, stage="delivered", name="d1.md", rank=1, arm="delivered",
+                       policy="holdout-v1@0.5")]
+    _write_jsonl(R / "recall-events.jsonl", base)
+    code_a, out_a = _report()
+    held = [_u1_event(R, stage="held_out", name=f"d{i}.md", rank=i, arm="held-out",
+                      policy="holdout-v1@0.5") for i in (2, 3)]
+    _write_jsonl(R / "recall-events.jsonl", base + held)
+    code_b, out_b = _report()
+    assert code_a == 0 and code_b == 0, (out_a[-800:], out_b[-800:])
+    assert "folded=4" in out_a, out_a                      # precheck: the fixture is folded
+    lines_b = out_b.splitlines()
+    moved = [ln for ln in out_a.splitlines() if ln not in lines_b]
+    assert not moved, f"AC-8: lines changed by held_out rows: {moved}\n--- with:\n{out_b}"
+    added = [ln for ln in lines_b if ln not in out_a.splitlines()]
+    assert all(re.search(r"held[_ -]?out", ln) for ln in added), added
