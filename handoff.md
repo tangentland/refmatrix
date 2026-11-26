@@ -20,33 +20,31 @@ rel: depends-on -> [[orchestration]]
 
 ## Active goal {#active-goal}
 
-**`/goal finish the development schedule to reach the beginning of the mod transition`** (set
-2026-11-25, L238): the POP queue through row 16 (the plan-24 freshness revision, approved); row 17
-(mod start) is the end. Done is checked against [[plan-of-plans#queue]]: every row before 17
-finished or ruled. Restore with that exact `/goal` text. {#active-goal-body}
+**`/goal finish the required work to get to the beginning o the mod work`** (set 2026-11-26,
+session 767af9df; same scope as L238's earlier goal): the POP queue through row 16 (the plan-24
+freshness revision, approved); row 17 (mod start) is the end. Done is checked against
+[[plan-of-plans#queue]]: every row before 17 finished or ruled. Restore with that exact `/goal`
+text. {#active-goal-body}
 
-**Position.** Head: I1.b (I1.b1 merged `bf29ded2`; I1.b2, I1.b3 approved, not built). Next rows:
-U1 (approved, after I1.b2), then I1.c, I1.d, I1.e, I1.g, I1.f (all approved, L248-L249).
-bug-325 (small fix) in flight. M-lane: M4-M6 done (L255-L258), M7 running, M8 after M7.
-Released-not-deployed code on master: I1.b1 (unreleased; a major release with a full suite when
-it ships; its hooks change nothing installed until I1.b3's install window, L234).
-**No user decision is pending** (Q67-Q93 all answered). {#position}
+**Position (2026-11-26).** Mac mini offline until ~12-01 (user away): every lane is
+`lane-local.sh`, one or two at a time. Head of the critical path: I1.b2 (RED running), then I1.b3,
+then I1.c-I1.g, U1, H1.c. Small fixes closing open findings: bug-325 c1 fold (verify running),
+impression class index (verify triage), bug-295 + MB1d GATE, bug-318 part 3. M-lane: M8 pilot.
+P-lane: H1.b + H1.c specs. After fix-325 and fix-impidx merge: write the impression class map,
+one minor release, deploy, live check. **No user decision is pending** (next id Q98).
+{#position}
 
-**Agents in flight at save** (each in its own clone, none edits the dev tree; read the report,
-then continue the pipeline):
+**Agents in flight** (each in its own clone; read the report, then continue the pipeline):
 
 | agent | type | work | clone / branch | base | artifact | brief |
 |---|---|---|---|---|---|---|
-| fix-325 | general-purpose | bug-325 small fix (superseded memories → successor; amended → pointer) | `/Volumes/littlebig/refmatrix-bug325` / `fix-bug325-supersede` | `ca59b2a3` | commits + `workflow/implementation_summaries/fix-bug325-supersede.md`; report text | `workflow/agents/fix-325.md` |
-| labeller-a | general-purpose | M7 labels (prior / reach / class per closed BULLSHIT-level and GATE row) | `/Volumes/littlebig/refmatrix-m7a` / `m7-labels-a` | `50f6bcc5` | `workflow/measurements/prior-knowledge-2026-11-25/labels-a.jsonl` | `workflow/agents/m7-prior-knowledge.md` |
-| labeller-b | general-purpose | same, independently | `/Volumes/littlebig/refmatrix-m7b` / `m7-labels-b` | `50f6bcc5` | `…/labels-b.jsonl` | same |
-| bsd-prior | general-purpose | forward `prior` / `reach` / `class` columns in OPEN/CLOSED, `bsd-tally.py`, ch-bsd format | `/Volumes/littlebig/refmatrix-bsd-prior` / `bsd-prior-reach` | `50f6bcc5` | commits; report text | `workflow/agents/bsd-prior-reach.md` (item 4 amended `4a26db50`) |
-
-{#agents}
-
-When labeller-a and labeller-b both report: run the reconciler (third step in
-[[agent-brief-m7-prior-knowledge#process]]: κ, class shares, the recall test on retrieval misses),
-then merge; M8 follows if κ is acceptable (L260).
+| fix-325 | general-purpose | bug-325 c1 fold | `/Volumes/littlebig/refmatrix-bug325` / `fix-bug325-supersede` | `a4370862` | `ddb26b2a`; verify `b325-verify-c1` | `workflow/agents/fix-325.md` |
+| fix-impidx | general-purpose | M9 R3 impression class index | `/Volumes/littlebig/refmatrix-impidx` / `impression-class-index` | master | `73bb85a3`; verify `impidx-verify-73bb85a3` (1 lint-env failure being diffed vs master) | `workflow/agents/fix-impression-index.md` |
+| red-i1b2 | ch-test-engineer | I1.b2 RED | `/Volumes/littlebig/refmatrix-i1b2-red` / `task-I1.b2-marker-and-ledger` | `ff16ad49` | RED commits + `workflow/review-output/i1b2-red-notes.md` | `workflow/agents/red-i1b2.md` |
+| spec-h1bc | ch-architect (fable) | H1.b, H1.c specs | dev tree, two new files only | `ec0f8f66` | `workflow/plans/plan-32-tasks/task-H1.{b,c}-*.md` | inline (Agent prompt) |
+| m8-label-a / m8-label-b | general-purpose | M8 15-row pilot | `/Volumes/littlebig/refmatrix-m8{a,b}` / `m8-pilot-{a,b}` | `ec0f8f66` | `workflow/measurements/registry-prior-2026-11-26/` | `workflow/agents/m8-registry-prior.md` |
+| fix-295 | general-purpose | bug-295 + MB1d killing test | `/Volumes/littlebig/refmatrix-bug295` / `fix-bug295-brief-corpus` | `ec0f8f66` | commits + summary | inline |
+| fix-318p3 | general-purpose | bug-318 part 3 (agents in flight) | `/Volumes/littlebig/refmatrix-bug318p3` / `fix-bug318-agents-in-flight` | `ec0f8f66` | commits + summary | inline; `workflow/agents/fix-handoff.md#fix-3` |
 
 ## This session {#did}
 

@@ -50,6 +50,72 @@ means before the commit that introduced the defect. {#rubric-lead}
   κ over all rows is reported beside it. **Why:** in M7, 10 of the 37 agreements came from
   this convention, not from independent judgement; they inflated κ from 0.54 to 0.62. {#r3}
 
+**Added after the pilot (2026-11-26).** The pilot passed: κ on `class` was 0.885, with 14
+of 15 rows agreeing (bug-286 the only split). These three rules write down the choices both
+labellers made independently where the rubric was silent; they do not change any pilot
+label. {#rubric-added}
+
+- **R4: a lead-authored row whose reach cannot be shown.** No transcript exists from before
+  2026-10-19, `recall-events.jsonl` starts on 2026-10-20, and no `MEMORY.md` snapshot survives
+  from before 2026-11-10. When the lead wrote the defect and the prior's reach cannot be
+  shown, label it `reach: unknown-transcript`, `class: check-gap`. M7's "or the author was
+  the lead" clause wins over R1. {#r4}
+- **R5: a subagent author whose transcript is gone.** Read the brief and the agent definition
+  that applied at that date. If neither carries the prior, label it
+  `reach: unknown-transcript`, `class: retrieval-miss`. If either does, label it
+  `reach: brief|definition`, `class: salience-miss`. {#r5}
+- **R6: who wrote it, when no transcript exists.** The author is a subagent when the commit
+  message, its branch name, or an `implementation_summaries/` file names an agent role,
+  brief or RED/GREEN step. Otherwise the author is the lead. {#r6}
+
+**Added after the full run's overlap (2026-11-26).** On the 20 overlap rows κ was 0.394, with
+6 of 20 rows disagreeing (048, 150, 171, 211, 292, 327). Every disagreement falls in a gap
+one of the labellers named. These rules close those gaps. Each labeller re-labels the rows in
+their own half that these rules change, then both label the 20 rows that come next in
+sha256 order after the first overlap. The reconciler reports both κs: the first overlap
+re-scored under R7-R11, and the second overlap. The lead runs no further amendment round:
+whatever band the second overlap lands in is reported as the result, and the class shares
+carry its interval. {#rubric-added-2}
+
+- **R7: a lead-authored row with a prior is `check-gap`, whatever reach is shown** (A's
+  convention; M7's "or the author was the lead"). The lead holds `CLAUDE.md`, the index and
+  the registry, so for the lead the gap is enforcement, not delivery. `reach` still records
+  what the evidence shows. {#r7}
+- **R8: what "covers" means.** A prior covers the defect when a reader applying it literally
+  to the defective change would have flagged that change. A rule that names the defect's
+  class covers it (for example, "no silent failure on a memory path" for an uncounted
+  `except` on a memory path). An analogy from another mechanism or domain does not cover it:
+  label that row `prior: none`. {#r8}
+- **R9: the task's own spec or brief as the prior.** When the defect breaks a requirement
+  written in the authoring task's own spec or brief, the prior is that anchor,
+  `reach: brief`, `class: salience-miss`, unless R7 makes it `check-gap`. {#r9}
+- **R10: which commit is the defect's.** It is the commit the row's root cause names. When
+  the root cause is a later fix that missed a sibling site, it is that fix commit (bug-048's
+  case); otherwise it is the original code. {#r10}
+- **R11: R3's scope, and bundled rows.** A rule counts as `generic` only when no item in it
+  names this defect's mechanism. A checklist item that names the mechanism (for example,
+  "GMD lint" for a dangling link) is a specific prior. When one row records several defects,
+  label the first one its root cause names. {#r11}
+
+## Full run {#full-run}
+
+The population is labeller A's `population.tsv` (`284df3c2`, 204 rows). Each labeller labels
+half of it: A takes the rows whose `sha256(id)` has an even last hex digit, B the odd. Both
+also label the 20 rows that come next after the pilot in sha256 order, as a drift check:
+κ is reported on those 20, and the pilot's 15 labels carry over unchanged. Files:
+`labels-full-<a|b>.jsonl`. When both are done, A reconciles:
+- the overlap κ;
+- the class shares with Wilson intervals over all labelled rows;
+- the family grouping of root causes;
+- the read-the-registry-first test (whether a later sibling row repeats an earlier row's
+  root cause);
+- the forward-column proposal for `workflow/bug_registry.md` and
+  `.claude/rules/bug-registry.md`.
+
+All of it goes in `docs/architecture/explorations/registry-prior.md` (GMD). The registry
+and the rules file are not edited by the labellers; the lead does that as one small fix.
+{#full-run-body}
+
 ## Population {#population}
 
 Every registry row with `Seen` ≥ 2, plus every row added on or after 2026-10-20. Get a row's
