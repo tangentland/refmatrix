@@ -185,9 +185,13 @@ def test_the_status_file_falls_back_to_an_existing_handoff_md(name):
 
 def _project_files(proj: Path) -> "dict[str, bytes]":
     """`.claude/**`, the briefing and the non-sample `.git/hooks/*`, each project's path (and
-    its slug form) replaced by `<PROJECT>`."""
+    its memory-dir slug, `cctree.slug_for`) replaced by `<PROJECT>`."""
+    from refmatrix import cctree
+
     real = str(proj.resolve())
-    subs = [(real.encode(), b"<PROJECT>"), (real.replace("/", "-").encode(), b"<PROJECT>")]
+    # bug-338: the slug is cctree.slug_for's (`/` and `_` both to `-`), the one rule the hook
+    # render uses; a copy that mapped only `/` left a path with `_` unsubstituted.
+    subs = [(real.encode(), b"<PROJECT>"), (cctree.slug_for(proj).encode(), b"<PROJECT>")]
     if str(proj) != real:
         subs.append((str(proj).encode(), b"<PROJECT>"))
     out = {}
@@ -203,7 +207,12 @@ def _project_files(proj: Path) -> "dict[str, bytes]":
     return out
 
 
-def test_init_and_install_hooks_render_the_same(tmp_path, monkeypatch):
+@pytest.mark.parametrize("where", ["sandbox", "underscore-root"])
+def test_init_and_install_hooks_render_the_same(where, tmp_path, monkeypatch):
+    """AC-10. `underscore-root` (bug-338): the projects sit under a directory whose name holds
+    `_`, so the memory-dir slug baked into the hook commands (`cctree.slug_for`: `/` and `_`
+    both to `-`) differs from the path with only `/` replaced. A sandbox root that held `_` by
+    chance (mkdtemp) made the comparison fail about 1 run in 5; this case makes it every run."""
     import json
     import os
     import subprocess
@@ -213,9 +222,27 @@ def test_init_and_install_hooks_render_the_same(tmp_path, monkeypatch):
     from tests import instruction_units_support as iu
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
     (tmp_path / "home").mkdir()
-    root1, proj1 = iu.sandbox()
-    root2 = rmx_sandbox.new_store_root(Path(os.environ["RMX_SANDBOX_ROOT"]))
-    root3 = rmx_sandbox.new_store_root(Path(os.environ["RMX_SANDBOX_ROOT"]))
+    base = Path(os.environ["RMX_SANDBOX_ROOT"])
+    made = []
+    if where == "sandbox":
+        root1, proj1 = iu.sandbox()
+    else:
+        base = base / "u_x"
+        root1 = rmx_sandbox.new_store_root(base)
+        proj1 = root1.parent
+        made.append(proj1)
+    root2 = rmx_sandbox.new_store_root(base)
+    root3 = rmx_sandbox.new_store_root(base)
+    made += [root2.parent, root3.parent]
+    try:
+        assert where == "sandbox" or "_" in str(proj1.resolve()), proj1
+        _render_the_same(iu, subprocess, json, proj1, root1, root2, root3)
+    finally:
+        for d in made:
+            rmx_sandbox.remove_tree(d)
+
+
+def _render_the_same(iu, subprocess, json, proj1, root1, root2, root3) -> None:
     for proj in (proj1, root2.parent, root3.parent):
         subprocess.run(["git", "init", "-q", str(proj)], check=True, capture_output=True)
     r = iu.rmx(root1, "init", timeout=180)
