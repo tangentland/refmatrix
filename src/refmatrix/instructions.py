@@ -1773,16 +1773,34 @@ def _once_path(d: Path, ctx: str, entry: dict) -> Path:
     return d / f"{stm._safe(ctx)}.{stm._safe(entry['id'])}.{str(entry['sha'])[:16]}.json"
 
 
-def once_suppresses(root: Path, session: str, env: dict, entry: dict, now: float,
-                    problems: "list[str] | None" = None) -> bool:
+def _marker_problem(root: Path, session: str, env: dict) -> "str | None":
+    """The one failure line for this call's context when its compaction marker exists and is
+    unreadable, else None (bsd-i1b3 confirm-lite M-c: `last_marker`'s stderr line at exit 0
+    left a corrupt marker unsaid). `fire` adds it to its failures, prints its decision as
+    usual and exits 1; the generated wrapper passes the decision through, exits 0 and counts
+    ONE row (the contract every caught failure of `fire` uses: D8, `hooks._counted`)."""
+    from refmatrix import stm
+    if not session or not Path(root).is_dir():
+        return None
+    agent = env.get("agent_id") or None
+    mp = stm.marker_path(root, session, str(agent) if agent else None)
+    if not mp.exists():
+        return None
+    m = stm.last_marker(root, session, agent_id=str(agent) if agent else None)
+    if m is None or m.source != "unreadable":
+        return None
+    return (f"the compaction marker {mp} is unreadable; once entries reset on its mtime "
+            "(the next compaction rewrites it)")
+
+
+def once_suppresses(root: Path, session: str, env: dict, entry: dict, now: float) -> bool:
     """Was `entry` already delivered in this context since its last compaction? An entry
     older than the context's marker (`stm.last_marker`: the subagent's own for an `agent_id`)
     suppresses nothing; an unreadable entry suppresses nothing (the inject is delivered again).
 
     An unreadable marker resets against the marker FILE's mtime, or, when even that cannot be
-    read, against nothing; never against `now` (bsd-i1b3 r1 B1, 2026-11-26). It is also a
-    problem for `problems` (once per message), so `fire` exits 1 and the wrapper counts ONE
-    row: a corrupt marker is said, not only printed at exit 0 (confirm-lite M-c). 10.3 f5's "read it
+    read, against nothing; never against `now` (bsd-i1b3 r1 B1, 2026-11-26). `fire` counts
+    the unreadable marker once per call (`_marker_problem`, confirm-lite M-c). 10.3 f5's "read it
     as a compaction now" is safe for an inject but traps a gate: no once entry is ever newer
     than `now`, so every retry was denied again (probe p1: gated, gated, gated), breaking AC-4
     and D5. The mtime still re-delivers once after the corrupt marker appeared, and the retry
@@ -1800,13 +1818,7 @@ def once_suppresses(root: Path, session: str, env: dict, entry: dict, now: float
         m = stm.last_marker(root, session, agent_id=str(agent) if agent else None)
         if m is not None:
             # `last_marker` gives an unreadable marker its file's mtime (0 when even that
-            # cannot be read: it resets nothing); bsd-i1b3 confirm-lite M-c.
-            if m.source == "unreadable" and problems is not None:
-                mp = stm.marker_path(root, session, str(agent) if agent else None)
-                msg = (f"the compaction marker {mp} is unreadable; once entries reset on its "
-                       "mtime (rewrite it with the next compaction)")
-                if msg not in problems:
-                    problems.append(msg)
+            # cannot be read: it resets nothing); bsd-i1b3 confirm-lite M-c. `fire` counts it.
             if ts < m.ts:
                 return False
     return True
@@ -1982,6 +1994,9 @@ def fire(root: Path, event: str, raw: str, *, started: float) -> FireResult:
     items.sort(key=lambda it: (PRECEDENCE[it.fired.outcome], -it.fired.priority, it.entry["id"]))
     rows: "list[dict]" = [_row(env, event, e, "error", cause=c) for e, c in errors]
     session = str(env.get("session_id") or "")
+    marker_problem = _marker_problem(root, session, env)
+    if marker_problem:
+        res.failures.append(marker_problem)
     outcome, chosen = None, []
     for oc in ("deny", "ask", "gate", "context", "post"):
         cand = [it for it in items if it.fired.outcome == oc]
@@ -1994,8 +2009,7 @@ def fire(root: Path, event: str, raw: str, *, started: float) -> FireResult:
         if oc in _ONCE_OUTCOMES:
             live = []
             for it in cand:
-                if session and once_suppresses(root, session, env, it.entry, now,
-                                               res.failures):
+                if session and once_suppresses(root, session, env, it.entry, now):
                     rows.append(_row(env, event, it.entry, "suppressed_once", cause="once"))
                     continue
                 try:
