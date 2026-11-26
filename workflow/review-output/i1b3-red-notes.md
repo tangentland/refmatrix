@@ -276,3 +276,23 @@ Contracts the tests fix that the spec leaves open. GREEN does not start until th
   - the teammate form is not observable (P3). {#gap-misc}
 - **b2's** `test_marker_by_event[precompact-beside-held-writer]` asserts `t1 - t0 < 20`. The
   wall-clock census passed in r1c at this base, so it is not flagged today. Noted only. {#gap-b2-bound}
+
+## Follow-up: the two budget channels in test_task25_1_recall_budget.py {#followup-m2}
+
+The lead's follow-up after green-i1b3's verify shard: D6's `instruction_pre` / `instruction_post`
+were pinned nowhere in `tests/test_task25_1_recall_budget.py`, which the spec's Files table
+missed. Commit `7a74f065`:
+- R1's `CHANNELS` gains both channels.
+- M2's `_PRODUCER_OF` gains the PreToolUse and PostToolUse `rules fire` rows. `h.hook_entries`
+  renders with no `instructions` option, so for those two rows only, `_generated_argv` reads
+  the render under the option. That render is of the per-test sandbox project, after a real
+  `install-hooks --apply` compiled `sample-context`, which delivers on both tool events.
+{#followup-m2-what}
+
+| run (whole file) | sha | result | E lines |
+|---|---|---|---|
+| `i1b3-m2-red` (RED base) | `7a74f065` | 3 failed, 138 passed, 1 xpassed | R1 `assert {…} == {…ion_pre, …}`; `test_r1_env_override_and_non_integer` `ValueError: hook_budget: unknown channel 'instruction_post'` (it iterates `CHANNELS`); M2 `no generated PreToolUse segment runs 'rmx rules fire --event PreToolUse'` |
+| `i1b3-m2-pre8ee` (RED + `fd87e50f`, green without `8ee625d0`) | `d64fc9ae` | 2 failed, 139 passed, 1 xpassed | M2 `('instruction_pre', {'budget': 6000, 'max_bytes': 0, 'n': 0, …}, [108])`: telemetry does not map `rules fire`; `test_ma_hook_budget_import_checks_fire_on_a_bad_table[no-event]` `fixture: the no-event edit's anchor is not unique in the source` (not RED's test; `8ee625d0`'s reorder fixes it) |
+| `i1b3-m2-green` (RED + `8ee625d0`) | `4c5200af` | **141 passed, 1 xpassed**, exit 0 | none |
+
+{#followup-m2-runs}
