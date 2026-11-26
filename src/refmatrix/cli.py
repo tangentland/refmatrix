@@ -14823,7 +14823,9 @@ def recall_state(session, memory_dir, as_json, max_bytes, handoff_file):
       • Recent memories — the most-recently-touched memory files
       • git state — branch, HEAD, commits-ahead-of-trunk, dirty tree
       • daemon health — running / pid for the active store
-      • Anomalies — dirty tree, unmerged/undeployed commits, a stale daemon
+      • Anomalies — dirty tree, unmerged/undeployed commits, a stale daemon,
+        and each line of the project's `.claude/recall-checks/` (L287; only in a
+        project listed in `~/.refmatrix/recall-checks.allow`)
 
     `--json` emits the raw payload (what the `rmx_recall_state` MCP tool
     returns). After this, decide the next action — recall-state does not start

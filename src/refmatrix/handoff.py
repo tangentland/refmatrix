@@ -27,6 +27,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import signal
 import subprocess
 import sys
 import time
@@ -898,13 +899,181 @@ def session_pointer_anomalies(root: Path, *, window_s: float = 86400.0) -> list[
     return out
 
 
+# ---- recall checks: a project's own lines in the recall-state anomalies (L287 (3)) --------------
+#
+# The user, 2026-11-26: "we need the pop current at compaction". The plan-of-plans fell behind the
+# agent clones twice that day, and nothing tied it to compaction: the instance after a compaction
+# reads the `compact` handoff file first, and that file is this report. So a project names its
+# own checks as executables in `<project>/.claude/recall-checks/` (this repo: `pop-drift`, which
+# runs `scripts/pop-drift.py`), and each stdout line becomes an anomaly. Not in save-state: its
+# document is a durable memory, where a drift line goes stale. Bounded (3 s a check, 5 s for the
+# set, 20 lines of 300 characters a check) because it runs inside the SessionStart hook, and a
+# clean check adds 0 B: hook text is paid in tokens. Every failure is one line, never a skip
+# (CLAUDE.md #no-silent-failures). When I1.e builds T4 checks, these fold into `checks/` units
+# bound to the compaction events (workflow/deferral_registry.md).
+#
+# The allow gate (lead follow-up, 2026-11-26): these are executables COMMITTED to a repo, and
+# recall-state (the CLI, the `rmx_recall_state` MCP verb, the compact hook) runs in any project
+# with a store. Unlike a Claude Code project hook there is no trust step, so a cloned repo could
+# run code through rmx. They run only when the resolved project root is a line of the user-level
+# `<user_home()>/recall-checks.allow` (one absolute path a line; blank and `#` lines ignored).
+# Not listed, or the file unreadable: no check runs and ONE anomaly line says so.
+RECALL_CHECKS_DIR = Path(".claude") / "recall-checks"
+RECALL_CHECKS_ALLOW = "recall-checks.allow"
+RECALL_CHECK_TIMEOUT_S = 3.0
+RECALL_CHECKS_BUDGET_S = 5.0
+RECALL_CHECK_MAX_LINES = 20
+RECALL_CHECK_MAX_CHARS = 300
+# Test knobs (CLAUDE.md #test-discipline rule 6: no real waits): seconds, read on every call.
+RECALL_CHECK_TIMEOUT_ENV = "RMX_RECALL_CHECK_TIMEOUT_S"
+RECALL_CHECKS_BUDGET_ENV = "RMX_RECALL_CHECKS_BUDGET_S"
+
+
+def _recall_check_seconds(env: str, default: float, said: "list[str]") -> float:
+    v = os.environ.get(env)
+    if not v:
+        return default
+    try:
+        f = float(v)
+    except ValueError:
+        f = -1.0
+    if f > 0:
+        return f
+    said.append(f"recall checks: {env}={v!r} is not a positive number of seconds; "
+                f"using {default:g} s")
+    return default
+
+
+def _recall_checks_gate(project: Path, n: int) -> "str | None":
+    """None when the user allow-listed `project` (resolved) in `<user_home()>/recall-checks.
+    allow`; else the ONE anomaly line saying why its `n` checks did not run. A missing allow
+    file lists nothing. A listed line that is not absolute, or does not resolve, matches
+    nothing."""
+    from refmatrix.taxonomy import user_home
+    allow = user_home() / RECALL_CHECKS_ALLOW
+    try:
+        root = project.resolve()
+        text = allow.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        text = ""
+    except (OSError, UnicodeDecodeError, RuntimeError) as e:
+        why = getattr(e, "strerror", None) or str(e)
+        return (f"recall checks: {n} present, not run: cannot read {allow}: "
+                f"{type(e).__name__}: {why}")
+    for line in text.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or not os.path.isabs(line):
+            continue
+        try:
+            if Path(line).resolve() == root:
+                return None
+        except (OSError, RuntimeError):
+            continue
+    return f"recall checks: {n} present, not run: {root} is not in {allow}"
+
+
+def _run_recall_check(path: Path, name: str, project: Path, limit: float, timeout: float,
+                      budget: float) -> "list[str]":
+    """One check's anomaly lines: its capped stdout lines, or ONE failure line. Its own
+    process group, so a timeout kills what it started too, and nothing outlives the call."""
+    if not os.access(path, os.X_OK):
+        return [f"recall check {name} failed: not executable"]
+    try:
+        p = subprocess.Popen([str(path)], cwd=str(project), stdin=subprocess.DEVNULL,
+                             stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                             start_new_session=True)
+    except OSError as e:
+        return [f"recall check {name} failed: {type(e).__name__}: {e}"]
+    try:
+        out, err = p.communicate(timeout=limit)
+    except subprocess.TimeoutExpired:
+        kill = ""
+        try:
+            os.killpg(p.pid, signal.SIGKILL)
+        except ProcessLookupError:     # the group exited between the timeout and the kill
+            pass
+        except OSError as e:
+            kill = f"; killing its process group failed: {type(e).__name__}: {e}"
+            p.kill()
+        for f in (p.stdout, p.stderr):
+            f.close()                  # a grandchild that left the group cannot hold the read
+        p.wait()
+        if limit < timeout:
+            return [f"recall check {name} failed: timed out: the {budget:g} s recall-check "
+                    f"budget ran out{kill}"]
+        return [f"recall check {name} failed: timed out after {timeout:g} s{kill}"]
+    lines = [ln.rstrip() for ln in out.decode("utf-8", "replace").splitlines()]
+    lines = [ln for ln in lines if ln.strip()]
+    if p.returncode != 0 and not lines:
+        why = (f"killed by signal {-p.returncode}" if p.returncode < 0
+               else f"exit {p.returncode}")
+        tail = [ln.strip() for ln in err.decode("utf-8", "replace").splitlines() if ln.strip()]
+        if tail:
+            why += f": {tail[-1][:RECALL_CHECK_MAX_CHARS]}"
+        return [f"recall check {name} failed: {why}"]
+    cap = RECALL_CHECK_MAX_CHARS
+    said = [f"{name}: {ln if len(ln) <= cap else ln[:cap - 1] + '…'}"
+            for ln in lines[:RECALL_CHECK_MAX_LINES]]
+    if len(lines) > RECALL_CHECK_MAX_LINES:
+        said.append(f"{name}: {len(lines) - RECALL_CHECK_MAX_LINES} more lines")
+    return said
+
+
+def recall_check_anomalies(project: Path) -> "list[str]":
+    """Run every file of `<project>/.claude/recall-checks/` in name order (L287 (3)), cwd at
+    the project root, stdin closed: each non-empty stdout line is `<name>: <line>`, each
+    failure (a non-zero exit with no stdout, a timeout, a file that is not executable, an
+    OSError) is `recall check <name> failed: <reason>`, and a check the 5 s budget leaves no
+    time for is `recall check <name> not run: ...`. No directory: no lines. A subdirectory is
+    not a check. Nothing runs unless the user allow-listed the project
+    (`_recall_checks_gate`: a repo's committed executables, no trust step)."""
+    project = Path(project)
+    d = project / RECALL_CHECKS_DIR
+    said: list[str] = []
+    timeout = _recall_check_seconds(RECALL_CHECK_TIMEOUT_ENV, RECALL_CHECK_TIMEOUT_S, said)
+    budget = _recall_check_seconds(RECALL_CHECKS_BUDGET_ENV, RECALL_CHECKS_BUDGET_S, said)
+    try:
+        with os.scandir(d) as it:
+            entries = sorted(it, key=lambda e: e.name)
+    except FileNotFoundError:
+        return said
+    except OSError as e:
+        return said + [f"recall checks: cannot read {d}: {type(e).__name__}: {e}"]
+    checks: "list[tuple[os.DirEntry, OSError | None]]" = []
+    for e in entries:
+        try:
+            if not e.is_dir():
+                checks.append((e, None))
+        except OSError as exc:
+            checks.append((e, exc))
+    if not checks:
+        return said
+    gate = _recall_checks_gate(project, len(checks))
+    if gate is not None:
+        return said + [gate]
+    start = time.monotonic()
+    for e, exc in checks:
+        if exc is not None:
+            said.append(f"recall check {e.name} failed: {type(exc).__name__}: {exc}")
+            continue
+        left = budget - (time.monotonic() - start)
+        if left <= 0:
+            said.append(f"recall check {e.name} not run: the {budget:g} s recall-check budget "
+                        f"was spent")
+            continue
+        said.extend(_run_recall_check(Path(e.path), e.name, project, min(timeout, left),
+                                      timeout, budget))
+    return said
+
+
 def compose_recall_state(s, root: Path, *, repo: Path, memdir: Path,
                          pointer_anomalies: "list[str] | None" = None) -> dict:
     """Pull everything needed to resume: the latest save-state handoff, the
     live STM focus digest, recent memories, git state, and daemon health.
 
     `s` is a live Stm for the active session. Returns a structured dict; the
-    caller renders the resume report. Read-only — writes nothing.
+    caller renders the resume report. Writes nothing itself; the last anomalies are the
+    lines of the project's recall checks (`recall_check_anomalies`, L287 (3)), which run.
     """
     from refmatrix import daemon as daemon_mod
 
@@ -948,6 +1117,7 @@ def compose_recall_state(s, root: Path, *, repo: Path, memdir: Path,
                              f"starting, rebuilding an index, or holding the store lock)")
         else:
             anomalies.append(f"daemon pid {pid} present but the process is gone (stale)")
+    anomalies.extend(recall_check_anomalies(repo))
 
     return {
         "session": s.session,
