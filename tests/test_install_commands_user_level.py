@@ -185,9 +185,13 @@ def test_the_status_file_falls_back_to_an_existing_handoff_md(name):
 
 def _project_files(proj: Path) -> "dict[str, bytes]":
     """`.claude/**`, the briefing and the non-sample `.git/hooks/*`, each project's path (and
-    its slug form) replaced by `<PROJECT>`."""
+    its memory-dir slug, `cctree.slug_for`) replaced by `<PROJECT>`."""
+    from refmatrix import cctree
+
     real = str(proj.resolve())
-    subs = [(real.encode(), b"<PROJECT>"), (real.replace("/", "-").encode(), b"<PROJECT>")]
+    # bug-338: the slug is cctree.slug_for's (`/` and `_` both to `-`), the one rule the hook
+    # render uses; a copy that mapped only `/` left a path with `_` unsubstituted.
+    subs = [(real.encode(), b"<PROJECT>"), (cctree.slug_for(proj).encode(), b"<PROJECT>")]
     if str(proj) != real:
         subs.append((str(proj).encode(), b"<PROJECT>"))
     out = {}
