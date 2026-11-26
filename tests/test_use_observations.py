@@ -68,20 +68,23 @@ UNKNOWN_TERMS = tuple(f"zqx_ghost_{i}" for i in range(5))
 CUE_PROMPT = " ".join(KNOWN_TERMS[:20] + UNKNOWN_TERMS + KNOWN_TERMS[20:])
 
 # The memories. Name prefix = mtype (the spec names them by prefix, D4 by type: both agree here).
-N_PROJECT_NOTES = 15
-N_FEEDBACK_TIPS = 15
+# The two kinds of note are worded alike, so the recall's top 12 mixes them (r1: notes worded
+# apart ranked every `project_` note above every `feedback_` one).
+N_PROJECT_NOTES = 8
+N_FEEDBACK_TIPS = 8
 MEMORIES = {
-    "project_wombat_plan": ("project", "The wombatize plan: ship the wombatize step in March."),
-    "feedback_wombat_rule": ("feedback", "Feedback: always run wombatize notes past review."),
-    "guardrail_wombat_gate": ("guardrail", "Guardrail: never wombatize without the plan notes."),
+    "project_wombat_plan": ("project", "The wombatize plan notes: ship the wombatize step soon."),
+    "feedback_wombat_rule": ("feedback", "The wombatize plan notes: run them past review."),
+    "guardrail_wombat_gate": ("guardrail",
+                              "The wombatize plan notes guardrail: never wombatize without them."),
     "project_cue_bank": ("project", "Cue bank: " + " ".join(KNOWN_TERMS)),
 }
 for _i in range(N_PROJECT_NOTES):
     MEMORIES[f"project_wombat_note_{_i:02d}"] = (
-        "project", f"Wombatize plan note {_i}: the wombatize notes for batch {_i}.")
+        "project", f"Wombatize plan notes {_i}: kept for the record.")
 for _i in range(N_FEEDBACK_TIPS):
     MEMORIES[f"feedback_wombat_tip_{_i:02d}"] = (
-        "feedback", f"Wombatize feedback tip {_i}: keep the wombatize plan notes short ({_i}).")
+        "feedback", f"Wombatize plan notes {_i}: kept as feedback.")
 
 MTYPE_OF_PREFIX = {"project_": "project", "feedback_": "feedback", "guardrail_": "guardrail"}
 
@@ -172,21 +175,20 @@ def _concept_ids(root: Path, terms) -> "set[int]":
 
 
 def _wait_recall_delivers(root: Path, *, deadline_s: float = 120.0) -> None:
-    """Setup, not an AC: the generated per-prompt recall delivers a `project_` and a
-    `feedback_` memory (the daemon's embed worker is warm and the snapshot is current). Fails
-    loudly on the deadline."""
+    """Setup, not an AC: the generated per-prompt recall delivers memories (the daemon's embed
+    worker is warm and the snapshot is current). Which memories is each AC's own precheck.
+    Fails loudly on the deadline."""
     seen = []
     deadline = time.monotonic() + deadline_s
     while True:
         r = _hook(root, "prompt_recall", RECALL_PROMPT, _sid("warm"))
         got = {p["name"] for p in h.pack_rows(r.stdout)}
         seen.append(sorted(got)[:6])
-        if any(n.startswith("project_") for n in got) and \
-                any(n.startswith("feedback_") for n in got):
+        if got:
             return
         if time.monotonic() >= deadline:
-            raise AssertionError(f"setup: prompt recall never delivered a project_ and a "
-                                 f"feedback_ memory: {seen[-5:]} {r.stderr[-600:]!r}")
+            raise AssertionError(f"setup: prompt recall never delivered a memory: "
+                                 f"{seen[-5:]} {r.stderr[-600:]!r}")
         time.sleep(1.0)
 
 
@@ -920,6 +922,18 @@ def _rows_of(rep: dict, c: Call, *, name_file: "str | None" = None, name: "str |
             continue
         out.append(r)
     return out
+
+
+def test_report_prints_per_channel_kind_and_arm(sess):
+    """D8: the text report prints, per channel, kind and arm, the counts (and the positive-rate
+    difference with its interval, whose numbers this RED does not pin): a `scan_prompt` `doc`
+    line for each arm."""
+    r = _report(sess["root"])
+    assert r.returncode == 0, r.stderr[-1500:]
+    lines = r.stdout.splitlines()
+    for arm in ("delivered", "held-out"):
+        assert [ln for ln in lines if "scan_prompt" in ln and "doc" in ln and arm in ln], (
+            f"D8: no scan_prompt / doc / {arm} line:\n{r.stdout[-2000:]}")
 
 
 @pytest.mark.parametrize("case", ["caused", "informed", "ignored", "already-held",
