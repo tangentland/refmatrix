@@ -278,3 +278,71 @@ index.
    the lead's main-session `sed -i` passes. {#ft-p9}
 
 {#fold-traps-body}
+
+## The fold, batch 2 (L290: bsd-i1c r1) {#fold2}
+
+rel: depends-on -> [[bsd-i1c-r1-6a2f837b]]
+
+Cases are at `b4d801e3`, on the same base as batch 1 (GREEN `6a2f837b` plus master `774fa534`).
+
+| lane log | files | result |
+|---|---|---|
+| `i1c-fold2-red-units.log` | `tests/test_instruction_units.py` | 13 failed, 192 passed |
+| `i1c-fold2-red-rest.log` | the other four files | 155 passed, 1 skipped (the pinned skip) |
+
+The 13 failures are `test_first_denies_fire_and_pass` for 12 units (deploy-venv-editable,
+push-from-deploy and find-from-root are new) plus `test_commit_before_mutation_git_state[no-repo]`.
+G1-G3 pass at the base, as they must: GREEN already expands `~`, returns None and reads the
+matched values. They are judged by the replayed bsd mutants (#fold2-x). {#fold2-runs}
+
+| case (unit, index at b4d801e3) | fails at 6a2f837b? | kills |
+|---|---|---|
+| B1 pass: `pull --ff-only origin master 2>&1 \| tail -3`, `pull -q --ff-only … && git log …`, the `/Users/tholley/refmatrix` spelling (dfm pass[14]-[16]) | yes | GREEN today; an `unless` anchored at the line's end |
+| M5 pass: `cd ~/refmatrix && git pull --ff-only … && cd ~/claude_tools/refmatrix && git push origin master:main` (push-from-deploy pass[8], dfm) | push yes | a `cd` judged across the whole line (GREEN today) |
+| M4 fire: `git -C "$HOME/refmatrix" push`, `git --git-dir=~/refmatrix/.git push` (pfd fire[6],[7]); `cd ~/refmatrix && .venv/bin/pip install -e ~/claude_tools/refmatrix` (dve fire[6]) | yes | GREEN today: a path spelling not matched |
+| S1 pass: the `git commit -F - <<'EOF'` body naming `git add -A` / `find / -name x` (aas pass[20], ffr pass[10]); `git commit -m "… -name … -la"` (aas pass[21]); `ps -axo … \| grep -E 'python.*(pytest\|-m pytest)'` (tof pass[20]) | yes | matching over the raw text, not per parsed call (GREEN today) |
+| M2 fire: `pytest -q 2>&1 \| tail -5; ls > out.txt` (tof fire[21]) | yes | an `unless` judged over the whole line, not the pytest call |
+| M3 fire: `pytest -m 'not slow' …` (nsg fire[13]) | yes | a deselect bind that misses `-m 'not …'` |
+| S3 fire: `rsync -a .refmatrix/ <clone>/.refmatrix/` (nse fire[5]) | yes | `rsync` left out of the bind |
+| S3 fire: `cp -R .refmatrix <clone>/`, `cp -r … <clone>/`, `ln -s … <clone>/.refmatrix` | no (guard) | a work-tree test that passes a clone |
+| S3 pass: `cp -a .refmatrix /Volumes/littlebig/backup/x`, `cp -a … <scratch>/backup`, `cp -Rp $L/vectors $R/.refmatrix/` (nse pass[6]-[8]) | yes | GREEN today; P4's temp-root rule in place of S3's work-tree rule |
+| S2 fire: a ch-bsd `src/` edit and Write while another `src/` file is dirty (cbm fire[4],[5]) | yes | `who` limited to ch-test-engineer |
+| S2 pass: a `src/` edit with only README.md dirty, a second edit of the only dirty `src/` file, the tester's own notes, a registry Write while the notes are dirty (cbm pass[6]-[9]) | yes | dirtiness read outside `src/`, or counting the edited file itself |
+| S2 pass: a ch-implementer `src/` edit while `src/` is dirty | no (guard) | `who: subagent` |
+| G1 `test_file_target_edges[home-expanded]` | no (guard) | X6 (`expanduser` dropped) |
+| G2 `test_file_target_edges[relative-no-cwd]` | no (guard) | X11 (joined to `os.getcwd()`) |
+| G3 `dispatch-deny-multiedit-unless` fixtures, in `test_packaged_unit_fixtures` | no (guard) | X2 (`unless` over every value of the key) |
+
+{#fold2-map}
+
+### The bsd mutants, replayed on RED {#fold2-x}
+
+Each of bsd's diffs was applied to `b4d801e3` on its own branch and run against the file that
+holds its killing case:
+
+| mutant | branch / sha | lane log | result |
+|---|---|---|---|
+| X6 | `mut-red-X6` `274c71e7` | `i1c-mut-bsd-X6.log` (dispatch) | killed: `test_file_target_edges[home-expanded]` (1 failed, 53 passed) |
+| X11 | `mut-red-X11` `dae9bfef` | `i1c-mut-bsd-X11.log` (dispatch) | killed: `test_file_target_edges[relative-no-cwd]` (1 failed, 53 passed) |
+| X2 | `mut-red-X2` `65f0aff9` | `i1c-mut-bsd-X2.log` (`test_packaged_unit_fixtures`) | killed: `test_packaged_unit_fixtures[dispatch-deny-multiedit-unless/fire[0]]` (1 failed, 92 passed) |
+
+{#fold2-x-body}
+
+### Batch 2 traps for the lead {#fold2-traps}
+
+1. **"Another `src/` file" excludes the file being edited.** A second edit of the one dirty
+   `src/` file passes (cbm pass[7]), so a mutant that edits the same file twice is not denied.
+   The ruling's "file by file" commit covers it. {#f2t-another}
+2. **GREEN's own `commit-before-mutation` fixtures live in `src/refmatrix/templates/`.** RED
+   writes no `src/`, so S2's reshape of the unit's fixtures is GREEN's. RED reshaped its table
+   and the inventory's AC-3 shape: the fire's dirty path is now under `src/`. {#f2t-fixtures}
+3. **S3 reads the filesystem.** "A destination inside a git work tree other than the source's"
+   is judged at dispatch time. A destination that does not exist yet (`/Volumes/littlebig/backup/x`
+   on the lane) passes. A clone that is not cloned yet is still unseen. {#f2t-s3-fs}
+4. **`cp -Rp $L/vectors $R/.refmatrix/`** has unresolved variables on both sides. RED pins it
+   as a pass, the ruling's "scratch store". An unresolved destination therefore passes here,
+   unlike P5's fail-closed `cd`. {#f2t-s3-vars}
+5. **G1 creates a directory under the hook's HOME** (the sandbox home) and removes it after the
+   call. {#f2t-g1-home}
+
+{#fold2-traps-body}
