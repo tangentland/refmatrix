@@ -76,7 +76,10 @@ several modules):
    implementer folds and the lead checks the diff; no new round. MEH → noted or folded in the
    same commit. The lead may raise a severity, never lower it, and records the consequence that
    decided (consequence package, L213).
-6. **Summary** (short, on the branch) with the [[self-audit]] answers; **merge** `--no-ff`.
+6. **Summary** (short, on the branch) with the [[self-audit]] answers. Before the merge, the
+   lead runs `scripts/ptest.sh --merge-gate` in the dev tree on the branch's sha. It runs the
+   `devtree` tier, which no lane can run (Q99 = a, 2026-11-26; 29.4 `#r7`). Then **merge**
+   `--no-ff`.
 
 **Verify set** (both sizes): the task's tests, plus every test file importing a changed module
 (listed by grep). Never a branch full suite. Failures compared by E line with the last
