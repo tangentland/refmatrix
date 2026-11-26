@@ -21,6 +21,22 @@ NAME=$(printf '%s' "$NAME" | tr '/ ' '--')
 [ $# -gt 0 ] || { echo "local-lane: no test files given" >&2; exit 2; }
 SHA=$(git -C "$REPO" rev-parse --verify "$REF^{commit}") || { echo "local-lane: bad ref $REF" >&2; exit 2; }
 ARGS=$(printf '%q ' "$@")
+# Per-clone cap (the user, 2026-11-26: "we seem to be having management issues with the subagents
+# like time management"): one review queued ~25 runs on the six shared slots and four tracks waited
+# behind it. A run beyond LANE_MAX_PER_REPO (default 3) for the same <repo-dir> is refused, loudly,
+# instead of queued. Each run holds one file named by its pid under a per-repo directory; dead
+# pids are pruned first. (pgrep was tried and over-counted: a `timeout` wrapper and this script's
+# own $(…) subshells carry the same command line.)
+MAX=${LANE_MAX_PER_REPO:-3}
+HOLD=/private/tmp/lane-local-holds/$(printf '%s' "$REPO" | shasum | cut -c1-12)
+mkdir -p "$HOLD"
+for f in "$HOLD"/*; do [ -e "$f" ] || continue; kill -0 "${f##*/}" 2>/dev/null || rm -f "$f"; done
+active=$(ls "$HOLD" | wc -l | tr -d ' ')
+if [ "$active" -ge "$MAX" ]; then
+  echo "local-lane: $active runs already active for $REPO (cap LANE_MAX_PER_REPO=$MAX) — DID NOT RUN; wait for one to finish" >&2
+  exit 5
+fi
+echo "$REPO $NAME" > "$HOLD/$$"; trap 'rm -f "$HOLD/$$"' EXIT
 WAIT=${LOCAL_LANE_WAIT_S:-3600}; waited=0
 while :; do
   for n in $(seq 1 "${LOCAL_LANE_SLOTS:-6}"); do

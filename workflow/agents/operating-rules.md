@@ -1,0 +1,78 @@
+---
+gmd: "0.1"
+id: agent-operating-rules
+title: "Operating rules for every dispatched agent: waiting, time boxes, lanes, workspace, reporting"
+tags: [agent-brief, operating-rules, lanes, reporting]
+metadata:
+  node_type: brief
+  created: 2026-11-26
+---
+
+# Operating rules for every dispatched agent {#root}
+
+Every RED, GREEN, ch-bsd and build agent follows these rules on top of its brief. Where a brief
+says less, these hold. Where it says more, the brief adds to them. The user raised the problem on
+2026-11-26: "we seem to be having management issues with the subagents like time management and
+reporting back". These are the failures seen that day:
+- three agents idled after their runs had finished;
+- one review queued about 25 lane runs;
+- a GREEN agent committed in RED's clone.
+
+{#why}
+
+## Waiting on a run {#waiting}
+
+- Never end your turn while a run you started is in flight. A background run's completion may
+  never reach you, so you would sit idle until the lead noticed.
+- Run `lane-local.sh` in the foreground with `timeout`, within the tool's 10-minute limit. For a
+  longer run, use a bounded poll on its log: a `timeout` on the loop, a stated end, and a check
+  every few minutes.
+- Once a run's expected time has passed, read its log yourself under
+  `<clone>/workflow/review-output/`.
+
+{#waiting-body}
+
+## Lanes {#lanes}
+
+- At most **3 lane runs in flight per clone**. `scripts/lane-local.sh` refuses the fourth, with
+  exit 5 and "DID NOT RUN".
+- Six slots are shared by every track. Shard a verify set into at most 3 runs.
+- Run a mutant batch as a queue you feed from, not all at once.
+- In a review, read the builder's mutant logs as evidence, and re-run only the ones you doubt.
+
+{#lanes-body}
+
+## Time boxes and check-ins {#time}
+
+- If your brief gives a phase a time budget, keep to it. Otherwise:
+  - a RED or GREEN phase gets 90 minutes;
+  - a confirm-lite gets 30;
+  - a full ch-bsd pass gets 90.
+- Send the lead a one-line status by `SendMessage` at least every 45 minutes: what is running,
+  what is done, and when you expect to finish. Send one at once if you are blocked.
+- At 150% of the budget, stop. Report what is done and what is not, and mark anything unrun as
+  "not run", never as passed.
+
+{#time-body}
+
+## Workspace {#workspace}
+
+- Work only in the clone your brief names. Never edit, commit or check out anything in another
+  agent's clone. Fetch from it instead.
+- Before your first edit, check that `git -C <clone> rev-parse --show-toplevel` and the branch
+  match your brief.
+
+{#workspace-body}
+
+## Reporting {#reporting}
+
+- Before you go idle, send your final report to the lead with `SendMessage`. Going idle without a
+  report counts as a failure.
+- The report carries:
+  - every sha you made;
+  - the lane log names with their pass and fail counts;
+  - the mutation table;
+  - what you could not do, and why.
+- Answer a lead's message that asks for status within one tool round.
+
+{#reporting-body}

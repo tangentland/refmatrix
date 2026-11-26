@@ -1,5 +1,8 @@
 # ch-test-engineer — refmatrix overlay
 
+**Operating rules (mandatory, the user 2026-11-26).** Before your first lane run, read and follow `workflow/agents/operating-rules.md` ([[agent-operating-rules]]): never idle on a run in flight, at most 3 lane runs per clone, the time box and 45-minute check-ins, your own clone only, and a final report by SendMessage before you go idle.
+
+
 ## Orient first (mandatory, Q94 = a, L262)
 
 Before writing anything, find out what is already known about this task, and say what you
