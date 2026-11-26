@@ -72,8 +72,9 @@ def kappa(pairs):
 def kci(pairs, n=2000):
     """Percentile bootstrap over rows, 2,000 resamples, random.Random('m8'); NaN resamples dropped."""
     rng = random.Random(SEED)
-    xs = sorted(kappa([pairs[rng.randrange(len(pairs))] for _ in pairs]) for _ in range(n))
-    xs = [x for x in xs if x == x]
+    # NaN (a resample with one class only) is dropped BEFORE sorting: NaN breaks sort order.
+    xs = [kappa([pairs[rng.randrange(len(pairs))] for _ in pairs]) for _ in range(n)]
+    xs = sorted(x for x in xs if x == x)
     return xs[int(0.025 * len(xs))], xs[int(0.975 * len(xs)) - 1], n - len(xs)
 
 
@@ -207,6 +208,18 @@ def main():
     report_agreement("OVERLAP 2 (rows 36-55 in sha256 order; the result, L-brief #rubric-added-2)",
                      fa, fb, overlap2)
 
+    # Pooled over the 55 double-labelled rows, and the binary question "did a prior exist".
+    pa_all = {**pa, **{i: fa[i] for i in overlap + overlap2 if i in fa}}
+    pb_all = {**pb, **{i: fb[i] for i in overlap + overlap2 if i in fb}}
+    report_agreement("POOLED (pilot + overlap 1 + overlap 2)", pa_all, pb_all, pilot + overlap + overlap2)
+    for title, ids in (("overlap 1", overlap), ("overlap 2", overlap2),
+                       ("pooled", pilot + overlap + overlap2)):
+        prs = [("prior" if pa_all[i]["class"] != "novel" else "none",
+                "prior" if pb_all[i]["class"] != "novel" else "none") for i in ids]
+        lo, hi, _ = kci(prs)
+        print(f"kappa(prior exists vs novel, {title}) = {kappa(prs):.3f} [{lo:.3f}, {hi:.3f}]")
+    print()
+
     # One label per row: the owner's label (A even digit, B odd), pilot and overlap included.
     final = {}
     for i in order:
@@ -296,7 +309,9 @@ def main():
     # FIXING. Count sibling rows whose defect commit (first sha in `why`) is itself a fix commit.
     fixy = 0
     for i, r in sorted(sib.items()):
-        m = re.search(r"\b([0-9a-f]{8})\b", r["why"])
+        # B records the defect commit in `defect_commit`; A's labels name it first in `why`.
+        m = re.match(r"([0-9a-f]{7,40})$", r.get("defect_commit", "")) or \
+            re.search(r"\b([0-9a-f]{8})\b", r["why"])
         subj = ""
         if m:
             out = subprocess.run(["git", "log", "-1", "--format=%s", m.group(1)],
