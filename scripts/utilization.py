@@ -188,6 +188,8 @@ def sample(state: dict) -> dict:
         cpu[k] = cpu.get(k, 0.0) + p["cpu"]
     ln = lanes(ps)
     hogs = [p for p in ps if p["cpu"] >= HOG_CPU and classify(p) not in ("tests", "claude")]
+    # Only our own work can raise a hog alert. A desktop app (a browser tab, an IDE) is listed in
+    # the report but is the user's, not the lead's, to act on.
     alerts = []
     if m["ncpu"] and m["load"] and m["load"][0] > LOAD_PER_CPU * m["ncpu"]:
         alerts.append(f"load {m['load'][0]:.1f} over {LOAD_PER_CPU}x{m['ncpu']} cores")
@@ -197,7 +199,10 @@ def sample(state: dict) -> dict:
         alerts.append(f"spotlight at {cpu['spotlight']:.0f}% CPU (tests {cpu.get('tests', 0):.0f}%)")
     seen = state.setdefault("hog_seen", {})
     now_hogs = {}
+    ours = re.compile(r"refmatrix|/rmx|grep|/Volumes/littlebig|/private/tmp/claude|lane-|scripts/")
     for p in hogs:
+        if not ours.search(p["cmd"]):
+            continue
         sig = re.sub(r"\s+", " ", p["cmd"])[:80]
         now_hogs[sig] = seen.get(sig, 0) + 1
         if now_hogs[sig] >= HOG_SAMPLES:
