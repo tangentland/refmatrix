@@ -21,7 +21,7 @@ reason. {#role}
 
 ## Where {#where}
 
-- **Clone:** `/Volumes/littlebig/refmatrix-red-u1` (RED's clone), branch
+- **Clone:** `/Volumes/littlebig/refmatrix-green-u1` (cloned from RED's; never write in `refmatrix-red-u1`), branch
   `task-U1-use-observations` at `edc3638d`. Work on top of it, and commit at natural points.
   Never push.
 - **Rules:** every live store is read-only to you; use `scripts/rmx-master` read verbs. Never
