@@ -549,6 +549,22 @@ def test_no_holdout_without_a_record(uo, channel, case, tmp_path):
         f"{said}; stderr tail: {one.stderr[-800:]}")
     assert not [ln for ln in base.stderr.splitlines() if _HOLD_LINE.search(ln)], (
         "AC-5: the rate-0 call spoke of a hold-out")
+    if case == "no-telemetry":
+        return                     # telemetry off writes no query.log row to carry the count
+    # Lead ruling T5 (green-u1 #rulings): the generated scan-prompt command discards stderr, so
+    # the skip is ALSO counted on the call's own query.log row (`holdout_skipped`, truthy), and
+    # the rate-0 call's row carries none.
+    qrows = h.jsonl(root / "query.log")
+
+    def _row(c: Call) -> dict:
+        mine = [q for q in qrows if q.get("session") == c.session and
+                (q.get("source") == "scan-prompt" or q.get("kind") == "recall")]
+        assert len(mine) == 1, f"fixture: {len(mine)} query.log rows for the {channel} call"
+        return mine[0]
+    assert _row(one).get("holdout_skipped"), (
+        f"T5 ({case}): the rate-1 call's query.log row does not count the skipped hold-out: "
+        f"{ {k: v for k, v in _row(one).items() if k not in ('body',)} }")
+    assert not _row(base).get("holdout_skipped"), _row(base)
 
 
 # ---- AC-6 -------------------------------------------------------------------------------------
@@ -707,9 +723,10 @@ def test_mode_is_textless_counts(uo, channel):
 
 
 def test_mode_counts_only_the_last_20_events(uo):
-    """D2b's window (M4b's first leg): a ring of 5 Edits followed by 20 Reads gives `mode`
-    read 20, edit 0, `mode_n` 20: the counts are the last 20 events before the call, not the
-    whole ring."""
+    """D2b's window (M4b's first leg): a ring of 5 Edits, 20 Reads, then one prompt (the
+    generated input hook) gives `mode_n` 20, read 19, edit 0: the counts are the last 20 ring
+    events before the call, not the whole ring, and an input event counts toward the window
+    (lead ruling T2: every ring event counts, inputs included)."""
     root = uo["root"]
     s = _sid("mode20")
     proj = root.parent
@@ -721,14 +738,15 @@ def test_mode_counts_only_the_last_20_events(uo):
     for i in range(20):
         n += 1
         tool_call(root, s, "Read", {"file_path": str(proj / f"notes/r_{i}.txt")}, n)
+    _input(root, s, "a prompt between the reads and the call")
     c = Call(root, "scan_prompt", SCAN_PROMPT, s)
     rows = c.stage("delivered")
     assert rows, "fixture: no delivered row"
     for e in rows:
-        assert e.get("mode_n") == 20 and (e.get("mode") or {}).get("read") == 20 and \
+        assert e.get("mode_n") == 20 and (e.get("mode") or {}).get("read") == 19 and \
             (e.get("mode") or {}).get("edit") == 0, (
-            f"D2b: mode over the last 20 events should be read 20, edit 0, mode_n 20; got "
-            f"mode={e.get('mode')} mode_n={e.get('mode_n')}")
+            f"D2b/T2: mode over the last 20 ring events (19 Reads + 1 input) should be read 19, "
+            f"edit 0, mode_n 20; got mode={e.get('mode')} mode_n={e.get('mode_n')}")
 
 
 # ---- AC-12 ------------------------------------------------------------------------------------
@@ -885,6 +903,18 @@ def sess():
         _input(root, S, "what about kestrelize after compaction")
         info["d2_after"] = Call(root, "scan_prompt", "what about kestrelize", S)
         assert _doc_rows(info["d2_after"], "kestrel_notes.md", "delivered"), "setup: no D2 again"
+        # A SessionStart recall: its rows carry `session: null` (lead ruling T14).
+        n0 = h.line_count(root / "recall-events.jsonl")
+        r = h.run_hook(h.generated_cmd(root, "SessionStart", "memory recall --session-start"),
+                       root=root, timeout=180, RMX_RERANK="0", envelope={
+                           "session_id": S, "source": "startup",
+                           "hook_event_name": "SessionStart", "cwd": str(proj),
+                           "transcript_path": ""})
+        assert r.returncode == 0, r.stderr[-600:]
+        ss = [e for e in h.jsonl(root / "recall-events.jsonl")[n0:]
+              if e.get("channel") == "session_start" and e.get("stage") == "delivered"]
+        assert ss, "setup: the SessionStart recall delivered nothing"
+        info["ss_qid"] = ss[0]["query_id"]
         # N: a delivered row whose session has no ring.
         info["n"] = Call(root, "scan_prompt", "what about kestrelize", N)
         assert info["n"].stage("delivered"), "setup: N delivered nothing"
@@ -1003,10 +1033,12 @@ def _changed(a: dict, b: dict) -> "set[str]":
     return {k for k in set(a) | set(b) if a.get(k) != b.get(k)}
 
 
-@pytest.mark.parametrize("case", ["unparseable", "no-ring", "term-concept", "read-only"])
+@pytest.mark.parametrize("case", ["unparseable", "no-ring", "term-concept", "no-session",
+                                  "read-only"])
 def test_report_edges(sess, case):
     """AC-10: an unparseable line is counted; a row whose session has no ring is
-    `unclassified: no ring`; a term concept is `unclassified: no evidence route`; the report
+    `unclassified: no ring`; a term concept is `unclassified: no evidence route`; a SessionStart
+    row (session null) is `unclassified: no session` (lead ruling T14); the report
     changes no file under the store (sizes and mtimes), the generic `cli.log` row every `rmx`
     command writes excepted (trap T9). Kills M14, M15."""
     root = sess["root"]
@@ -1032,6 +1064,14 @@ def test_report_edges(sess, case):
         assert rep.get("unparseable") == 1, f"AC-10: unparseable={rep.get('unparseable')!r}"
         t = _report(root)
         assert re.search(r"unparseable\D{0,3}1\b", t.stdout), t.stdout[-1500:]
+    elif case == "no-session":
+        # Lead ruling T14: a SessionStart row (session null) is counted, unclassed, never
+        # dropped and never given a guessed session.
+        rows = [r for r in rep.get("rows") or [] if r.get("query_id") == sess["ss_qid"]]
+        assert rows, "T14: the SessionStart rows were dropped from the report"
+        assert {_class(r) for r in rows} == {"unclassified: no session"}, \
+            {_class(r) for r in rows}
+        assert {r.get("session") for r in rows} == {None}, {r.get("session") for r in rows}
     elif case == "no-ring":
         rows = _rows_of(rep, sess["n"])
         assert rows, "AC-10: the ring-less session's rows are not in the report"
