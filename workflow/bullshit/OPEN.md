@@ -37,6 +37,8 @@ rel: specified-by -> [[agent-brief-m7-prior-knowledge#labels]]
 | b325-r1-B2 | [[bsd-bug325-r1-2e063d44]] | BULLSHIT | SA-3, SA-9 | none | n/a | novel | `X#section` of a superseded memory is still delivered (36 of 73 of scan_prompt's measured exposure) | about half the defect stays on its main channel | fix-325 fold | 2026-11-25 |
 | b325-r1-G1 | [[bsd-bug325-r1-2e063d44]] | GATE | - | none | n/a | novel | capture-only `_live` calls (`scan.py:1336`, `:1437`) unpinned | 31.5 capture can record superseded names | fix-325 fold: a killing test | 2026-11-25 |
 | b325-r1-S1 | [[bsd-bug325-r1-2e063d44]] | SKETCHY (handed off) | - | - | - | - | session_start folded into the fix; global rows, the composite and `--format json` not covered | global has 0 supersedes edges today; composite and json are not hook payloads | bug-325 registry row (known limits) | 2026-11-25 |
+| b325-c1-G2 | [[bsd-bug325-c1-a4370862]] | GATE | - | CLAUDE.md#before-commit | read | check-gap | `MIN_BUDGET_S` gate (`verbs.py:1380`) unpinned | the S2 fix can vanish silently | fix-325 fold: a killing test | 2026-11-25 |
+| b325-c1-S5 | [[bsd-bug325-c1-a4370862]] | SKETCHY (handed off) | - | - | - | - | delivered events carry no marker for pointer-kept superseded items | an M4 re-measure for bug-325 closure would read them as leaks | fix-325 fold (`superseded_by` field) | 2026-11-25 |
 
 {#open-table}
 
