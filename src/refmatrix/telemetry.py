@@ -1283,6 +1283,13 @@ RECALL_EVENT_FIELDS_V1 = (
     "phase", "restored_cluster_id",
     "block_id", "block_sha", "rev", "unchanged",
     "evidence", "ref_query_id", "lag_turns",
+    # bug-325 (additive, `v` stays 1): on a delivered row of a hook channel, the memory the call
+    # RETRIEVED when the payload carries its live successor in its place (the row's `name`).
+    "superseded",
+    # bsd-325 c1 S5 (additive): on a delivered row of a hook channel, the live heads of a
+    # superseded memory delivered ON PURPOSE (a typed edge, an anchor the prompt named) with a
+    # `superseded by:` pointer; absent on a substitution and on a leak.
+    "superseded_by",
 )
 
 # R5 class 0: an event lacking any of these is `malformed`.
@@ -1574,14 +1581,15 @@ def recall_item(row: dict, *, rank: int) -> dict:
     return {"name": row.get("name"), "entity_id": row.get("id") or row.get("entity_id"),
             "catalog_kind": row.get("kind") or "memory", "mtype": row.get("mtype"),
             "partition": row.get("partition"), "scope": row.get("scope") or "project",
-            "rank": rank}
+            "rank": rank, "superseded": row.get("superseded")}
 
 
 def _item_fields(it: dict) -> dict:
     return {"name": it.get("name"), "entity_id": it.get("entity_id"),
             "kind": event_kind(it.get("catalog_kind"), it.get("mtype")),
             "scope": it.get("scope") or "project", "partition": it.get("partition"),
-            "rank": it.get("rank")}
+            "rank": it.get("rank"), "superseded": it.get("superseded"),
+            "superseded_by": it.get("superseded_by")}
 
 
 def call_events(*, channel: str, invocation: str, session: "str | None",
@@ -2759,6 +2767,8 @@ def _iso_epoch(ts: str) -> float:
     """An ISO-8601 `ts` (with or without an offset) as epoch seconds; 0 when unreadable, so an
     unreadable `ts` sorts last instead of failing the view."""
     from refmatrix.instructions import ledger_row_epoch
+    # No catch of its own (lead ruling (b), 2026-11-26): `ledger_row_epoch` already returns None
+    # for any `ts` it cannot convert (ch-bsd i1b2 r1 #b-1), and it is the only call here.
     t = ledger_row_epoch({"ts": ts})
     return t if t is not None else 0.0
 

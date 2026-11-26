@@ -298,9 +298,150 @@ For the lead to enter in `workflow/deferral_registry.md` `#registry` at the merg
 
 | Item | Location | Classification | Graduation Trigger | Owner |
 |------|----------|----------------|--------------------|-------|
-| The instruction entries are off unless a repo's recorded `instructions` option lists their events (task-I1.b #c-flag): with the key absent, the generator renders the pre-I1.b2 block, so no compaction marker is written and no `loaded` row is recorded, and the session-start, input, tool and say focus entries keep their masked `2>/dev/null \|\| true` rendering | `src/refmatrix/hooks.py` `_add_instruction_entries` / `render_managed` (`flags.get("instructions")`); `.claude/rmx-hooks.json` of each repo | `live-unrouted` (the option-off path runs as before; the decided path, ADR 0007 #ledger and #once, waits on the install window) | H1.f has run `rmx install-hooks --apply --instructions …` in the last fleet repo and `install-hooks --check` is clean there; then the option-off rendering is removed or made the error it should be | lead (install window 1, task-I1.b #c-flag; H1.f) |
+| The instruction entries are off unless a repo's recorded `instructions` option lists their events (task-I1.b #c-flag): with the key absent, the generator renders the pre-I1.b2 block, so no compaction marker is written and no `loaded` row is recorded | `src/refmatrix/hooks.py` `_add_instruction_entries` / `render_managed` (`flags.get("instructions")`); `.claude/rmx-hooks.json` of each repo | `live-unrouted` (the option-off path runs as before; the decided path, ADR 0007 #ledger and #once, waits on the install window) | H1.f has run `rmx install-hooks --apply --instructions …` in the last fleet repo and `install-hooks --check` is clean there; then the option-off rendering is removed or made the error it should be | lead (install window 1, task-I1.b #c-flag; H1.f) |
 
 {#deferral-row}
+
+## Fold: ch-bsd r1 on `c3df67a2` {#fold-r1}
+
+
+ch-bsd r1 was DIRTY (1B/3G/3S/2M); its report is
+`workflow/bullshit/2026-11-26-0507-i1b2-r1-c3df67a2.md` on master `742eae71`. The lead split
+the fold: red-i1b2 wrote the killing tests (`f5c0f85d`, then `fb7e6291` and `bb2457e6`), GREEN
+folded `src/` (`ff7f8d18`, then ruling (b) at `13c98896`). The final sha is `aec4ccc1`, the merge
+of red's head `ccdfd263`. Both clones had written `review-output/i1b2-fold-red.log`: GREEN's
+run keeps the name, and red's run is kept as `i1b2-fold-red-f5c0f85d.log` (red's notes cite it
+as lane `i1b2-fold-red`).
+{#fold-lead}
+
+- **B1, a row whose time cannot be read broke every append.** `{"ts": "0001-01-01T00:00:00"}`
+  made `time.mktime` raise `OverflowError` out of the reap, which `append` did not catch: every
+  later `rules loaded` lost its row, the PreCompact save lost its instruction, the reap stamp
+  was never written, and `telemetry --context` died. After the lead's ruling (b)
+  ([[#fold-ruling-b]]), the reap in `jsonl_ledger` treats any exception from `row_epoch` as
+  "no readable time": the row is kept like an unreadable line and the stamp is still written.
+  `instructions.ledger_row_epoch` also catches `OverflowError` and `OSError`, for the view.
+  An append's reap leg returns an `OSError` as `reap_error`, and the row is still written.
+{#fold-b1}
+- **S1.** The helper writes with `ensure_ascii=True` again: a lone surrogate in a handoff row is
+  escaped, as before the helper, instead of raising `UnicodeEncodeError`. {#fold-s1}
+- **M2.** `known_files` adds a note (`imports of <name> not followed: <error>`) for an import
+  file it cannot read, instead of an uncounted `continue`. {#fold-m2}
+- **G1, G2, G3 and S3** needed only red's tests. **S2** (the deferral row and the H1.f clause) is
+  the lead's at the merge; the draft row in [[#deferral]] carries ch-bsd's correction below.
+  {#fold-tests}
+
+ch-bsd's S2 correction to the draft deferral row: the masked focus entries are masked with the
+option ON too, and unmasking them is I1.b3's job, so the row's clause "and the session-start,
+input, tool and say focus entries keep their masked rendering" is wrong and is struck. The
+trigger also needs a clause in the H1.f POP row. {#fold-s2}
+
+### Fold lanes {#fold-lanes}
+
+| log | sha | files | result |
+|---|---|---|---|
+| `i1b2-fold-red` | `a0d85e8c` | RED's five files (with red's fold tests) + `test_docs_generated.py` | 328 passed |
+| `i1b2-fold-verify-p1` | `a0d85e8c` | verify set, part 1 of 3 | 1149 passed, 1 skipped |
+| `i1b2-fold-verify-p2` | `a0d85e8c` | verify set, part 2 of 3 | 1381 passed |
+| `i1b2-fold-verify-p3` | `a0d85e8c` | verify set, part 3 of 3 | 12 failed, 1313 passed, 1 xpassed |
+| `i1b2-fold2-red` | `aec4ccc1` (final) | RED's five files (with every fold case) + `test_docs_generated.py` | 329 passed |
+| `i1b2-fold2-verify-p1` | `aec4ccc1` | verify set, part 1 of 3 | 1149 passed, 1 skipped |
+| `i1b2-fold2-verify-p2` | `aec4ccc1` | verify set, part 2 of 3 | 1382 passed |
+| `i1b2-fold2-verify-p3` | `aec4ccc1` | verify set, part 3 of 3 | 12 failed, 1313 passed, 1 xfailed |
+
+{#fold-lane-table}
+
+Both p3 runs fail the same 12 tests as `i1b2-verify-r1-p3`, and their normalised E lines equal
+master's (`i1b2-master-env-r1`): the slot's environment, as in [[#env-failures]]. Same 206-file
+verify set as before. The
+`a0d85e8c` rows are before ruling (b); the `aec4ccc1` rows are the final sha. p3's one
+non-strict xfail case (`test_task25_1_recall_budget.py` `replica-on`, bug-312, flaky) passed on one run and
+failed on the other. {#fold-lane-notes}
+
+### Fold mutations {#fold-mutations}
+
+Built as before (plumbing commits on the merge `a0d85e8c`). A, B and C are ch-bsd's surviving
+mutants, rebuilt on the fold; B1a-B1e are one per B1 catch site; S1 and M2 the other two folds.
+{#fold-mut-lead}
+
+| # | mutation (on `a0d85e8c`) | named test | result | E line |
+|---|---|---|---|---|
+| A | the marker's no-store guard deleted (ch-bsd mutant A) | `test_marker_failures[no-store]` | killed | `AssertionError: G1: the marker created a store: […/.refmatrix/cli.log, …/stm, …]` |
+| B | the ledger `flock` removed (ch-bsd mutant B) | `test_ledgers_share_one_helper[append-waits-for-the-lock]` | killed | `AssertionError: G2: the append did not wait for the held ledger lock (reached=False, exit=0, …)` |
+| C | the append-reap's `reap` row dropped (ch-bsd mutant C) | `test_ledgers_share_one_helper[handoff]` | killed | ``AssertionError: G3: want one `reap` row (rows >= 1) after the append-reap: []`` |
+| S1 | `ensure_ascii=False` again | `[handoff-lone-surrogate]` | killed | `UnicodeEncodeError: 'utf-8' codec can't encode character '\udc80' …` |
+| M2 | the unreadable-import note removed | `test_instructions_view[unreadable-import]` | killed | `AssertionError: M2: an unreadable imported file is skipped uncounted; notes=[]` |
+| B1a | the reap's any-exception catch around `row_epoch` removed | `[handoff-bad-ts]`, `[instructions-bad-ts]` | **survived** (2 passed) | - |
+| B1b | `handoff._row_epoch` catches only `TypeError`, `ValueError` | same | **survived** | - |
+| B1c | `instructions.ledger_row_epoch` catches only `ValueError` | same | **survived** | - |
+| B1d | `telemetry._iso_epoch`'s catch removed | same | **survived** | - |
+| B1e | an append's reap leg catches only `OSError` | same | **survived** | - |
+| B1all | B1a-B1e together (the `c3df67a2` state) | same | killed (2 failed) | `AssertionError: B1: the PreCompact save exits 1: …` |
+| B1ab | B1a + B1b | same | **survived** | - |
+| B1ac | B1a + B1c | same | killed (`instructions-bad-ts`) | ``AssertionError: B1: `rules loaded` failed on a planted row: 1 Error: rules loaded: the row was written; the reap of … failed`` |
+| B1cd | B1c + B1d | same | killed (`instructions-bad-ts`) | `AssertionError: B1: the text view died: 1 …` |
+
+{#fold-mut-table}
+
+**The five B1 catch sites were layers that covered each other, so none was pinned alone.**
+The handoff reap was guarded three times (B1b in `_row_epoch`, B1a in the reap, B1e in the
+append), the instruction reap three times (B1c, B1a, B1e) and the view twice (B1c, B1d).
+Removing every layer was killed, as were B1ac and B1cd; B1ab survived because B1e still caught
+the reap's `OverflowError`, which left the stamp unwritten so every handoff append re-reaped.
+{#fold-mut-notes}
+
+### Lead ruling (b) on the B1 layers {#fold-ruling-b}
+
+The lead chose option (b), which supersedes the earlier fold note to catch in all three epoch
+functions: one guard per path, each pinned. Applied at `13c98896`. {#ruling-b-lead}
+
+- **Kept B1a**, the helper's catch-all around `row_epoch` in the reap. It is the helper's
+  contract: never trust a caller's `row_epoch`, since a future ledger brings its own. Pinned by
+  red's `[helper-row-epoch-raises]` (`fb7e6291`), which calls `jsonl_ledger.append` with a
+  `row_epoch` that raises. {#ruling-b-b1a}
+- **Kept B1c**, `instructions.ledger_row_epoch`'s `OverflowError` / `OSError`: the view reaches
+  it directly through `telemetry._iso_epoch`. {#ruling-b-b1c}
+- **Dropped B1b**: `handoff._row_epoch` is only ever passed as `row_epoch` to the helper
+  (`handoff.py` `_record_event` and `reap_handoffs`), so B1a covers it. {#ruling-b-b1b}
+- **Dropped B1d**: `telemetry._iso_epoch`'s only call is `ledger_row_epoch`, which already
+  returns None for a `ts` it cannot convert. {#ruling-b-b1d}
+- **B1e back to `OSError`**: with B1a in place, any other exception from the reap is a bug in
+  this module and crashes loudly instead of being logged as a reap error. {#ruling-b-b1e}
+
+red-i1b2 also made both `*-bad-ts` cases assert that the stamp holds `now` and that stderr
+carries no `reap` (`bb2457e6`, head `ccdfd263`, which contains `fb7e6291`); merged at
+`aec4ccc1`. B1ab dies on `[handoff-bad-ts]` under it (red's lane log
+`i1b2-fold-b1-B1ab.log`). {#ruling-b-tests}
+
+### Mutations on the final sha `aec4ccc1` {#fold-mut-final}
+
+| # | mutation | named test(s) | result | E line |
+|---|---|---|---|---|
+| B1a | the reap's catch around `row_epoch` narrowed to `KeyboardInterrupt` | `[helper-row-epoch-raises]`, `[handoff-bad-ts]` | killed (2 failed) | `OverflowError: planted: mktime argument out of range`; `AssertionError: B1: the PreCompact save exits 1: …` |
+| B1c | `ledger_row_epoch` catches only `ValueError` | `[instructions-bad-ts]` | killed | `AssertionError: B1: the text view died: 1 …` |
+| A | the marker's no-store guard deleted | `test_marker_failures[no-store]` | killed | `AssertionError: G1: the marker created a store: […/.refmatrix/cli.log, …/stm, …]` |
+| B | the ledger `flock` removed | `[append-waits-for-the-lock]` | killed | `AssertionError: G2: the append did not wait for the held ledger lock (reached=False, …)` |
+| C | the append-reap's `reap` row dropped | `[handoff]` | killed | ``AssertionError: G3: want one `reap` row (rows >= 1) after the append-reap: []`` |
+| S1 | `ensure_ascii=False` again | `[handoff-lone-surrogate]` | killed | `UnicodeEncodeError: 'utf-8' codec can't encode character '\udc80' …` |
+| M2 | the unreadable-import note removed | `test_instructions_view[unreadable-import]` | killed | `AssertionError: M2: an unreadable imported file is skipped uncounted; notes=[]` |
+
+{#fold-mut-final-table}
+
+Logs: `workflow/review-output/i1b2-fold2-mut-<M>.log`. B1b, B1d and B1e have no mutant now: the
+code they named is gone or back to its pre-fold form. {#fold-mut-final-notes}
+
+### Confirm-lite fold: a too-deeply nested line {#fold-c1}
+
+The confirm-lite (`bsd-i1b2-c1-18c5c149`, GO, 0B/0G/1S/1M) found b2-c1-S1: `jsonl_ledger._parse`
+caught only `ValueError`, so a line nested past the recursion limit raised `RecursionError` out
+of the reap and `read`. `e4011c80` maps it to an unreadable line (kept by the reap, counted by
+`read`), as a `ValueError` line is; nothing else changed. red-i1b2's `[handoff-deep-nest]` and
+`[instructions-deep-nest]` cases (`4cc63a42`) are merged at `1c401dce`. On `1c401dce`:
+`i1b2-fold3-red` (RED's five files + `test_docs_generated.py`, which include
+`test_context_cost.py`, the only test file importing `jsonl_ledger`) 331 passed; the mutant
+with the `RecursionError` catch removed (`9f2d6f7a`) fails both cases, 2 failed,
+`AssertionError: S1(c1): the PreCompact save exits 1: … in _parse … json.loads(…)`
+(`i1b2-fold3-mut-DN.log`). {#fold-c1-body}
 
 ## For the lead {#for-the-lead}
 

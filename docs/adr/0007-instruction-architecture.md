@@ -268,7 +268,10 @@ which reaches every subagent. `rmx install-hooks --check` covers the git hooks t
   release), under the same directory names in `.claude/`, with the same schema and fixtures.
   `--check` puts every installed file in one of three classes: **generated** (equal to the
   render), **drift** (a template name whose content differs: an error), **local** (a name the
-  template does not have: listed, its fixtures run). A local file named like a stack pack is
+  template does not have: listed, its fixtures run). Drift is told apart by the file's own
+  version ([[#dist-version]]): **out of sync** (the source is the current version and a
+  generated part differs), **stale** (the source is an older released version) and **local
+  edit** (it is no released version); all three fail. A local file named like a stack pack is
   refused ([[#composition-rules]]); a local practice pack, or a local unit that amends or
   supersedes a practice unit, is allowed and printed ([[#practice-packs]]). What a second
   project would use is promoted to the template, not copied. {#layers}
@@ -337,17 +340,21 @@ Rules of composition: {#composition-rules}
   (Docker, pytest, JWT, npm, Postgres and the rest) and plants a must-fail case. Docker text
   leaves the cores for a `docker` pack, which removes C1 instead of editing around it.
 - **No "read your overlay first".** That sentence is a fetch the model must remember; it
-  leaves every core. The overlay arrives by preload, like the packs.
+  leaves every core. The overlay arrives by preload, like the packs. Until it does, the
+  sentence is the overlay's only delivery, so it leaves a core in the commit that installs
+  the overlay as its preloaded skill, not before ([[#removal-order]]).
 - **A cell exists only when it has content.** `<role>-<x>` is written when today's files hold
   stack text for that role (the extraction source) or an audit shows the need. The generator
   lists the cells that exist; it never installs an empty skill.
 - **A preload budget.** A pack skill is at most 6,000 B. The generator sums each agent's list
   at render and fails, naming the skills, if it passes the 25k-token window in which preloaded
-  bodies survive compaction.
+  bodies survive compaction. The window is counted in bytes: 50,000 B per agent, at 2.0 B
+  per token, the densest text measured here (bug-318's handoff file).
 - **Stack packs are template-only.** Cores, stack rules and role × stack skills live in
   `src/refmatrix/templates/` and nowhere else. A stack no pack covers is added to the
   template, never locally: `--check` refuses a local file named like a pack (`stack-*`,
-  `<role>-<stack>`). An installed agent file is the core plus its generated `skills:` list, so
+  `<role>-<stack>`). A pack file is rendered into a project only for a selected stack; with
+  no selection recorded, none is. An installed agent file is the core plus its generated `skills:` list, so
   the parity gate compares it with the render, not with the template's bytes.
 
 #### Stack detection {#stack-detection}
@@ -366,7 +373,9 @@ Rules of composition: {#composition-rules}
    what detected it) and printed. The project may pin `include` or `exclude` there; detection
    never overrides a pin.
 5. **`--check` re-runs detection.** A stack detected but not installed, or installed but no
-   longer detected, is out of sync, and the line names the command that fixes it.
+   longer detected, is out of sync, and the line names the command that fixes it. It compares
+   the stacks' names and what detected each, never the counts: a count changes with every
+   commit.
 6. **Nothing is silent.** A group of tracked files with no pack is printed with its count and
    counted. A repo with no tracked files (orderly today) installs cores only and says so.
    Outside a git repo detection reads manifests only, and says so.
@@ -415,6 +424,9 @@ modular enough to be replaced or amended. So the practice is one pack, `practice
 is seen failing first; tests go through the entry point; real states, faked boundaries only;
 never red. The generator renders it in two places: first in `CLAUDE.md`'s principles block,
 and in the preamble of every agent core. Both are generated copies under the parity gate.
+In `CLAUDE.md` the copy sits between a marker pair that the project places; where there is
+none the installer inserts the pair under the first heading, after a backup. In a core it
+sits at the one marker line the core carries.
 {#practice-stance}
 
 - **How it counts.** It sits inside `CLAUDE.md`'s 4,000 B: identity at most 400 B, the stance
@@ -445,7 +457,10 @@ changing the pack leaves nothing dangling. {#practice-slots}
   `test-paths`, `test-id`) and each stack pack supplies its value (python: `pytest`,
   `tests/**`, `def test_`). The compiled deny or rule is the practice unit over the detected
   stacks. A detected stack that supplies none is printed (`practice tdd: no test-runner for
-  stack shell`). Project facts (the lanes, the repo guards) stay in the local layer.
+  stack shell`). The unit lists what it needs (`needs:`), the pack's rule states what it
+  supplies (`supplies:`, beside `detect:`), and a unit that no selected stack supplies is
+  not compiled and is printed as inert. Project facts (the lanes, the repo guards) stay in
+  the local layer.
 - **The seen-failing check** is new and moves R057 from a reminder to enforcement
   ([[#principle]] 5). At merge, where the range is git's own, every test added in the range
   must be named in the task's summary with the E line it failed on at base (the summary file
@@ -462,9 +477,15 @@ changing the pack leaves nothing dangling. {#practice-slots}
   anchor for that unit (`practice-tdd#<unit>`). `supersedes`: the pack's unit is not rendered
   and the local unit takes its slot, with its own fixtures. `amends`: both are rendered; a
   text unit is appended, and a deny or check may only gain an exception or a condition, so
-  an amendment can narrow a rule and cannot quietly replace it. `--check` resolves the edge
+  an amendment can narrow a rule and cannot quietly replace it. For a deny that is `unless`,
+  more `match` pairs, `who`, `where` or `when`, never its event or tool, and the amended
+  deny must still fire on one of the pack unit's own `fire` envelopes, or it is refused as a
+  replacement. For a check it is an exception test: a command whose exit 0 skips the
+  packaged check, counted and printed. `--check` resolves the edge
   against the installed pack; a target that a pack upgrade removed or renamed is an error,
-  so no amendment outlives the unit it changed.
+  so no amendment outlives the unit it changed. Only a practice unit can be amended or
+  superseded: any other packaged unit is the same in every project
+  ([[#dist-generated]]).
 - **A project may hold a local practice pack** (`.claude/practices/<name>/`), unlike a stack
   pack. A stack is a fact about the repo: it is detected, it is the same for every repo
   that has it, and a private variant is drift. A practice is policy: no detection can choose
@@ -491,13 +512,18 @@ installed like any packaged unit, so the practice is simply on. {#practice-inter
 - **A project's roster** (which agents, skills and commands it installs) and its detected
   stacks are recorded in `.claude/rmx-hooks.json` with the other flags, so `--check`
   re-renders the same set. The template keeps every agent and every pack; refmatrix trims its
-  own install (L214). {#roster}
+  own install (L214). The roster is also what turns composition on: a project with no
+  recorded roster renders and checks as it did before H1.c, its agent and command drift
+  printed; with one, its agents, commands, packs and practice are rendered and their drift
+  fails. A consumer's roster is recorded at its H1.f window. {#roster}
 - **Installed copies are generated artifacts** (L219): cores, pack rules and pack skills are
   written by the installer from `src/refmatrix/templates/`, never by hand, and a hand edit is
   drift. A project changes its behaviour through its overlay, or the template changes for
   everyone. {#dist-generated}
 - **H1 is built once** because the template tree is already in plugin layout and
-  `--check` is the parity gate. An upgrade shows the diff, backs the file up, and replaces it.
+  `--check` is the parity gate. An upgrade shows the diff, backs the file up, and replaces it:
+  a stale copy is a released version and is replaced as it is; a local edit is replaced only
+  under `--force`, after its backup is written, and a failed backup replaces nothing.
   The backup is part of H1: today `--force` backs up only the two user-level commands
   (`init_agents._install_user_level`) and overwrites a project file without one
   (`_install_pkg_md`). It does **not** build the three-way merge of
@@ -527,8 +553,16 @@ installed like any packaged unit, so the practice is simply on. {#practice-inter
   the stance's two copies depend on the project's `practices` flag, so they stay with the
   installer (or the mod's per-project registration) even where the plugin ships the skills.
   {#dist-practice}
-- **Template version = rmx version.** A unit changes in a release and reaches a project at its
-  install window, which stays user-gated. {#dist-version}
+- **Each packaged file has its own version, released with rmx** (L241, Q78 = a; this replaces
+  "template version = rmx version"). A packaged agent, command, skill, rule or unit carries
+  `metadata.version`, a semver: major when a contract the text tells the agent to use changes
+  shape, minor for a new section or capability, patch for wording.
+  `templates/VERSIONS.json` keeps every `(version, sha)` of each file, and a guard test fails
+  a template whose content changes without a higher version. The installer stamps each copy
+  with `metadata.installed_from` (the rmx version and the template's sha). `--check` reads
+  the copy's class from those rows ([[#layers]]) and names a pending major. A file still
+  changes in a release and reaches a project at its install window, which stays user-gated.
+  {#dist-version}
 
 ### 6. Usage telemetry {#telemetry}
 
@@ -979,3 +1013,41 @@ read: {#amend-8}
 - **For a file tool, `where` and `when` are judged in the directory of `file_path`**
   ([[task-I1.c-first-denies#d3]]).
 
+**2026-11-26, the H1.b and H1.c specs** (L241; the lead's rulings on them, L271), for the
+lead's read: {#amend-9}
+
+rel: specified-by -> [[task-H1.b-stack-neutral-cores#d5]]
+rel: specified-by -> [[task-H1.b-stack-neutral-cores#d6]]
+rel: specified-by -> [[task-H1.c-composition-and-detection#d1]]
+rel: specified-by -> [[task-H1.c-composition-and-detection#d2]]
+rel: specified-by -> [[task-H1.c-composition-and-detection#d4]]
+rel: specified-by -> [[task-H1.c-composition-and-detection#d5]]
+rel: specified-by -> [[task-H1.c-composition-and-detection#d7]]
+rel: specified-by -> [[task-H1.c-composition-and-detection#d8]]
+rel: specified-by -> [[task-H1.c-composition-and-detection#d11]]
+rel: specified-by -> [[task-H1.c-composition-and-detection#d12]]
+rel: specified-by -> [[task-H1.c-composition-and-detection#d13]]
+
+- **Per-file versions** ([[#dist-version]], L241): "template version = rmx version" is
+  replaced by a semver on each packaged file, its released rows in
+  `templates/VERSIONS.json`, and the install stamp.
+- **Drift has three names** ([[#layers]]): out of sync, stale and local edit. A stale copy
+  is replaced as it is; a local edit only after a backup ([[#h1-once]]).
+- **Composition is a recorded option** ([[#roster]]), as an install window is
+  ([[#amend-7]]): agent and command drift fails where a roster is recorded, and a consumer's
+  is recorded at its H1.f window. Without it the release that carries H1.c would fail
+  `--check` in every consumer before its rollout.
+- **A pack file is rendered only for a selected stack** ([[#composition-rules]]). As built
+  in I1.b1 every packaged rule and skill was installed everywhere, so H1.b gates the pack
+  files when it adds the first ones.
+- **The overlay sentence leaves a core with its preload, in H1.c, not in H1.b**
+  ([[#composition-rules]], by [[#removal-order]]).
+- **The preload budget is 50,000 B per agent** ([[#composition-rules]]).
+- **`--check` compares detected stacks by name and by what detected them, not by count**
+  ([[#stack-detection]] 5).
+- **The stance's `CLAUDE.md` copy sits between a marker pair** ([[#practice-stance]]).
+- **What an amendment may hold, by kind, and that only practice units can be amended**
+  ([[#practice-select]]). A packaged check that needs a project's trunk name reads it from
+  git instead ([[task-H1.c-composition-and-detection#cross-task]]).
+- **The parameter mechanism** (`needs:`, `supplies:`) is stated in [[#practice-slots]] and
+  built in H1.c, so each pack after it is files and fixtures ([[#implementation]]).

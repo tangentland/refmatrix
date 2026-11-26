@@ -1,0 +1,61 @@
+# local-lane slot=rmxtest1 sha=4fd554d4f75651e5ed8c921882c74de83addbc10 start=2026-11-26 06:22:37 load={ 10.84 10.27 9.67 }
+pyc-guard: recompiled 26 timestamp pyc(s) under /Users/rmxtest1/lane/runs/i1b2-fold-mut-M2.HB3K/src/refmatrix as checked-hash (bug-037)
+F                                                                        [100%]
+=================================== FAILURES ===================================
+__________________ test_instructions_view[unreadable-import] ___________________
+
+fmt = 'unreadable-import'
+
+    @pytest.mark.parametrize("fmt", ["text", "json", "unreadable-import"])
+    def test_instructions_view(fmt):
+        """AC-8 (D9). After AC-5's two loads, `rmx telemetry --context` shows, per unit and agent
+        type, the count by outcome, the bytes and the last use, and the unreadable lines. JSON
+        (`--format json`): `instructions.units` has one entry per (unit, agent type) --
+        `{"unit", "name", "agent_type", "outcomes", "bytes", "last"}` -- and
+        `instructions.unreadable_lines`; the `CLAUDE.md` hash is shown by name (`name` holds
+        `CLAUDE.md`). Text: one line per entry carrying the name, the outcome, the bytes and the
+        last use (to the minute); the subagent's line carries its agent type.
+        HEAD: no `InstructionsLoaded` entry is generated, so nothing is recorded.
+        `unreadable-import`: bsd-i1b2 r1 M2 (`_unreadable_import_is_noted`)."""
+        if fmt == "unreadable-import":
+>           return _unreadable_import_is_noted()
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_context_cost.py:768: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    def _unreadable_import_is_noted() -> None:
+        """M2 (bsd-i1b2 r1): `instructions.known_files` skipped a CLAUDE.md `@import` it could not
+        read with an uncounted `continue`. The project's CLAUDE.md imports `docs/extra.md`, a real
+        file made unreadable (0000); after a CLAUDE.md load the JSON view's `instructions.notes`
+        has a note naming it, and the text view prints it. c3df67a2: no note."""
+        fx = _Loads()
+        extra = fx.proj / "docs" / "extra.md"
+        extra.parent.mkdir(parents=True, exist_ok=True)
+        extra.write_text("# Extra {#root}\n\n@docs/deeper.md\n", encoding="utf-8")
+        fx.claude_md.write_text(CLAUDE_MD_TEXT + "\n@docs/extra.md\n", encoding="utf-8")
+        fx.fire(fx.claude_md_env(reason="session_start"))
+        os.chmod(extra, 0)
+        try:
+            try:
+                extra.read_text()
+            except OSError:
+                pass
+            else:
+                raise AssertionError(f"{extra} is still readable after chmod 0 (running as root?)")
+            j = iu.telemetry_context(fx.root, json_format=True)
+            t = iu.telemetry_context(fx.root, json_format=False)
+        finally:
+            os.chmod(extra, 0o644)
+        assert j.returncode == 0 and t.returncode == 0, (j.stderr[-600:], t.stderr[-600:])
+        notes = json.loads(j.stdout)["instructions"].get("notes") or []
+>       assert [n for n in notes if "extra.md" in n], (
+            f"M2: an unreadable imported file is skipped uncounted; notes={notes}")
+E       AssertionError: M2: an unreadable imported file is skipped uncounted; notes=[]
+E       assert []
+
+tests/test_context_cost.py:750: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_context_cost.py::test_instructions_view[unreadable-import]
+1 failed in 1.11s
+exit 1

@@ -289,14 +289,15 @@ def _ss_updated_stamp(today: str) -> str:
 def _ss_render(*, mem_id: str, session: str, repo: Path, message: str | None,
                git: dict, focus: dict, tasks: list, recents: list,
                created: str, today: str, updated: str | None = None,
-               goal: "dict | None" = None) -> str:
+               goal: "dict | None" = None, agents: "dict | None" = None) -> str:
     """Render the handoff as a GMD memory doc (MEMORY-RULES shape). `updated`
     defaults to `_ss_updated_stamp(today)`; `created` stays a frozen date.
 
     `goal` (task-compaction-as-handoff R6, L198, 2026-11-24) is `read_active_goal`'s answer
     for the session's transcript; it is rendered as the `{#active-goal}` block, last before
     the `rel:` lines (recall-state renders it as its own block, so it never depends on the
-    24-line excerpt). None = no transcript was known: no block, never a guessed one."""
+    24-line excerpt). None = no transcript was known: no block, never a guessed one.
+    `agents` (bug-318 part 3) is the `{#agents-in-flight}` section, right after the goal."""
     head_sha = (git["head"].split() or ["?"])[0]
     headline = message or f"{repo.name} @ {head_sha}"
     L: list[str] = []
@@ -379,6 +380,9 @@ def _ss_render(*, mem_id: str, session: str, repo: Path, message: str | None,
 
     if goal is not None:
         L.extend(_goal_block_lines(goal))
+        L.append("")
+    if agents is not None:
+        L.extend(_agents_block_lines(agents))
         L.append("")
 
     L.append("rel: realizes -> [[feedback_save_state_means_handoff]]")
@@ -636,11 +640,20 @@ def compose_save_state(s, root: Path, *, repo: Path, memdir: Path, today: str,
     recents = _ss_recent_memories(memdir, exclude=mem_id)
     goal_src = transcript or session_transcript_path(repo, s.session)
     goal = read_active_goal(goal_src) if goal_src else None
+    agents = None
+    if goal and goal.get("state") == "unknown":
+        agents = {"state": "unknown", "note": goal.get("note")}
+    elif goal_src:
+        try:
+            agents = read_agents_in_flight(goal_src)
+        except Exception as e:  # noqa: BLE001 -- said in the section; the save still lands
+            agents = {"state": "unknown", "note": f"the transcript {goal_src} could not be read "
+                                                  f"for agents ({type(e).__name__}: {e})"}
 
     doc = _ss_render(mem_id=mem_id, session=s.session, repo=repo,
                      message=message, git=git, focus=focus, tasks=tasks,
                      recents=recents, created=created, today=today,
-                     updated=_ss_updated_stamp(today), goal=goal)
+                     updated=_ss_updated_stamp(today), goal=goal, agents=agents)
 
     head_sha = (git["head"].split() or ["?"])[0]
     result = {
@@ -656,7 +669,7 @@ def compose_save_state(s, root: Path, *, repo: Path, memdir: Path, today: str,
         # copy whose `created:` it kept, and a removal that failed (said).
         "removed_duplicate": None, "kept_copy": str(pair[0]) if pair else None,
         "remove_failed": None,
-        "active_goal": goal,
+        "active_goal": goal, "agents_in_flight": agents,
     }
     if dry_run:
         return result
@@ -826,8 +839,11 @@ def _latest_savestate(memdir: Path, *, head_chars: int = 1800) -> dict | None:
                 f"\n\n… [truncated — full handoff: `rmx memory get {p.stem}`]")
     # R6 (L198): the `{#active-goal}` block is read from the WHOLE file, not the capped body,
     # so a long handoff never hides the goal.
+    i = txt.find("## Agents in flight {#agents-in-flight}")
+    nxt = re.search(r"^(#{1,6} |rel: )", txt[i + 3:], re.M) if i >= 0 else None
+    agents = (txt[i:i + 3 + nxt.start()] if nxt else txt[i:]) if i >= 0 else None
     return {"id": p.stem, "path": str(p), "body": body, "truncated": truncated,
-            "active_goal": parse_active_goal_block(txt)}
+            "active_goal": parse_active_goal_block(txt), "agents_in_flight": agents}
 
 
 def session_pointer_anomalies(root: Path, *, window_s: float = 86400.0) -> list[str]:
@@ -975,6 +991,9 @@ def recall_state_blocks(rep: dict, *, handoff_lines: int = 24,
     if goal_text:
         # R6 (L198): second, right after the head, so a byte budget keeps it before the excerpt.
         blocks.append(goal_text + "\n")
+    if ss and ss.get("agents_in_flight"):
+        # bug-318 part 3: the save-state's section whole, after the goal, inside the byte fit.
+        blocks.append(re.sub(r"\n{2,}", "\n", ss["agents_in_flight"].strip()) + "\n")
     if ss and ss.get("body"):
         excerpt = "\n".join(str(ss["body"]).splitlines()[:handoff_lines])
         blocks.append(excerpt.rstrip("\n") + "\n")
@@ -1361,6 +1380,121 @@ def goal_pointer_lines(g: "dict | None", ss_id: str, *, max_bytes: int) -> "list
     return [_clip(line, max_bytes - 1)]
 
 
+# ---- bug-318 part 3: background agents in flight -------------------------------------------
+
+AGENTS_MAX = 12      # the newest 12 launches are listed; the rest are counted in a cut line
+_AGENT_MARKS = ('"Agent"', '"SendMessage"', "async_launched", "teammate_spawned",
+                "<task-notification>", "<teammate-message")
+_TASK_NOTE = re.compile(r"<task-notification>.*?<tool-use-id>([^<]*)</tool-use-id>", re.S)
+_TEAM_MSG = re.compile(r'(?m)^<teammate-message teammate_id="([^"]*)"([^>]*)>(.*?)'
+                       r"</teammate-message>", re.S)
+
+
+def read_agents_in_flight(transcript: "str | Path") -> dict:
+    """The background agents the session launched that are still owed (bug-318 part 3), read
+    from the transcript `read_active_goal` reads. Record shapes probed 2026-11-26: an `Agent`
+    tool_use, its tool_result's `toolUseResult.status` (`async_launched` = a plain background
+    agent, `teammate_spawned` = a named teammate) and agent id; a plain agent ends with a
+    `<task-notification>` naming its `<tool-use-id>` (a user string or a `queued_command`
+    attachment's prompt; a quote inside a tool result is not one). A teammate gets no such
+    notification, only messages and idle notices, and nothing tells a final report from a
+    partial one, so a teammate stays listed with its last state. Returns `{"state": "read",
+    "agents": [...], "cut", "skipped", "transcript"}`; an unreadable file raises (the caller
+    says it). `skipped` counts the lines holding an agent marker that are not JSON: said on the
+    section's `source:` line, never dropped silently (#no-silent-failures, lead fold)."""
+    raw = Path(transcript).read_bytes()
+    agents: dict = {}
+    names: dict = {}
+    done: set = set()
+    skipped = 0
+    for line in raw.decode("utf-8", "replace").splitlines():
+        if not any(m in line for m in _AGENT_MARKS):
+            continue
+        try:
+            rec = json.loads(line)
+        except ValueError:
+            skipped += 1
+            continue
+        if not isinstance(rec, dict) or rec.get("isSidechain"):
+            continue
+        ts, kind = _utc_second(rec.get("timestamp")), rec.get("type")
+        msg = rec.get("message") if isinstance(rec.get("message"), dict) else {}
+        content, texts = msg.get("content"), []
+        for c in content if kind in ("assistant", "user") and isinstance(content, list) else []:
+            if not isinstance(c, dict):
+                continue
+            inp = c.get("input") if isinstance(c.get("input"), dict) else {}
+            if kind == "assistant" and c.get("type") == "tool_use" and c.get("name") == "Agent":
+                agents[c.get("id")] = {"name": inp.get("name"), "desc": inp.get("description"),
+                                       "launched": ts, "id": None, "kind": None, "last": None,
+                                       "said": None}
+            elif kind == "assistant" and c.get("name") == "SendMessage":
+                tu = names.get(str(inp.get("to") or "").split(" [")[0])
+                if tu:
+                    agents[tu]["last"] = f"working: the lead messaged it at {ts}"
+            elif c.get("type") == "tool_result" and c.get("tool_use_id") in agents:
+                tur = rec.get("toolUseResult")
+                tur = tur if isinstance(tur, dict) else {}
+                a = agents[c["tool_use_id"]]
+                a["kind"], a["id"] = tur.get("status"), tur.get("agentId") or tur.get("agent_id")
+                if a["kind"] == "teammate_spawned" and a["name"]:
+                    names[a["name"]] = c["tool_use_id"]
+        if kind == "user" and isinstance(content, str):
+            texts.append(content)
+        att = rec.get("attachment") if kind == "attachment" else None
+        if isinstance(att, dict) and att.get("type") == "queued_command":
+            texts.append(str(att.get("prompt") or ""))
+        for t in texts:
+            done.update(m.group(1).strip() for m in _TASK_NOTE.finditer(t))
+            for m in _TEAM_MSG.finditer(t):
+                a = agents.get(names.get(m.group(1)))
+                if a is None:
+                    continue
+                try:
+                    j = json.loads(m.group(3).strip())
+                except ValueError:
+                    j = None
+                if isinstance(j, dict) and j.get("type") == "idle_notification":
+                    why = j.get("idleReason")
+                    at = _utc_second(j.get("timestamp") or rec.get("timestamp"))
+                    a["last"] = f"idle since {at}" + (f" ({why})" if why not in (None, "available")
+                                                      else "")
+                else:
+                    summ = re.search(r'summary="([^"]*)"', m.group(2))
+                    a["said"] = ts + (f' "{_clip(summ.group(1), 100)}"' if summ else "")
+                    a["last"] = f"sent a message at {ts}"
+    live = [a for tu, a in agents.items()
+            if a["kind"] in ("async_launched", "teammate_spawned") and tu not in done]
+    return {"state": "read", "transcript": str(transcript), "agents": live[-AGENTS_MAX:],
+            "cut": max(0, len(live) - AGENTS_MAX), "skipped": skipped}
+
+
+def _agents_block_lines(r: dict) -> "list[str]":
+    """The save-state's `{#agents-in-flight}` section for `read_agents_in_flight`'s answer, or
+    for an `unknown` one with its `note` (said in one line, never "none"). Recall-state carries
+    the section whole into the handoff file, after the active goal."""
+    L = ["## Agents in flight {#agents-in-flight}", ""]
+    if r.get("state") != "read":
+        return L + [f"- unknown: {r.get('note') or 'no reason recorded'}"]
+    for a in r["agents"]:
+        label = f"**{a['name']}**: {a['desc']}" if a.get("name") else str(a.get("desc") or "?")
+        if a["kind"] == "async_launched":
+            state = "running (no completion notification yet)"
+        else:
+            state = a["last"] or "running (no message or idle notice yet)"
+            state += (f"; last message {a['said']}" if a["said"]
+                      else "; no message sent: still owed work" if "idle" in state else "")
+        L.append(f"- {_clip(label, 160)} (`{a['id']}`) launched {a['launched']}: {state}")
+    if not r["agents"]:
+        L.append("- none: every background agent launched in this transcript has completed")
+    if r["cut"]:
+        L.append(f"- +{r['cut']} older in-flight agent(s) not listed (the newest {AGENTS_MAX} "
+                 f"are); all are in the transcript")
+    n = r.get("skipped") or 0
+    return L + [f"- source: `{r.get('transcript')}`"
+                + (f" ({n} unparsable line{'s' if n != 1 else ''} skipped)" if n else "")]
+
+
 # ---- R3: the per-session handoff file and its pointer ---------------------------------------
 
 
@@ -1412,6 +1546,9 @@ def _row_epoch(row: dict) -> "float | None":
     try:
         return time.mktime(time.strptime(str(row.get("ts"))[:19], "%Y-%m-%dT%H:%M:%S"))
     except (TypeError, ValueError):
+        # An OverflowError from `mktime` (year 1, ch-bsd i1b2 r1 #b-1) is not caught here: this
+        # function is only ever the ledger helper's `row_epoch`, whose reap treats any exception
+        # as "no readable time" (lead ruling (b), 2026-11-26: one guard per path, each pinned).
         return None
 
 

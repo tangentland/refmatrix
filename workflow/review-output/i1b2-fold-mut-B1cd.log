@@ -1,0 +1,72 @@
+# local-lane slot=rmxtest3 sha=18f6d44cd3055a773ac718059f745f3dd8113e22 start=2026-11-26 07:40:44 load={ 8.20 8.59 9.29 }
+pyc-guard: recompiled 26 timestamp pyc(s) under /Users/rmxtest3/lane/runs/i1b2-fold-mut-B1cd.HcMo/src/refmatrix as checked-hash (bug-037)
+.F                                                                       [100%]
+=================================== FAILURES ===================================
+______________ test_ledgers_share_one_helper[instructions-bad-ts] ______________
+
+ledger = 'instructions-bad-ts'
+
+    @pytest.mark.parametrize("ledger", _LEDGERS)
+    def test_ledgers_share_one_helper(ledger):
+        """AC-6 (D6, D7). One helper appends, reaps and counts for both ledgers. A row is written
+        by a real append at a clock 8 days (handoff: the PreCompact save's `precompact` row) or
+        100 days (instructions: a `loaded` row) in the past; a `{` line is planted; an append at
+        now reaps the old row (past the keep time: 7 days, 90 days) and keeps the `{` line; the
+        view (`rmx telemetry --context --format json`, `handoff` / `instructions`) reports one
+        unreadable line. `instructions-at-most-daily`: the reap runs at most once a day, on an
+        append (a row that crosses the 90 days an hour after a reap is kept until the append a
+        day later). `tests/test_compaction_handoff.py` passing unchanged is the rest of AC-6.
+        HEAD: an append that is not a handoff write reaps nothing (handoff); no `InstructionsLoaded`
+        entry is generated (instructions).
+    
+        The fold of bsd-i1b2 r1 (`workflow/bullshit/2026-11-26-0507-i1b2-r1-c3df67a2.md`):
+        `[handoff]` also asserts G3's `reap` row. `*-bad-ts` (B1): a valid JSON row whose `ts`
+        cannot be turned into a time (`0001-01-01T00:00:00`, `mktime` overflows) is planted in a
+        ledger with no reap stamp; an append at now still writes its row and keeps the planted one,
+        the generated PreCompact save still exits 0 and prints its summary instruction (handoff),
+        `rmx rules loaded` exits 0 (instructions), and `rmx telemetry --context` renders, text and
+        JSON. `append-waits-for-the-lock` (G2): while the test holds `LOCK_EX` on the ledger's lock
+        file, a generated `rmx rules loaded` that has opened it writes nothing; released, its row
+        lands. `handoff-lone-surrogate` (S1): a handoff row holding a lone surrogate is written (as
+        on master, `ensure_ascii`) and does not raise. c3df67a2: B1 and S1 fail; G2 and G3 pass
+        there and kill mutants B and C."""
+        now = int(time.time())
+        if ledger.endswith("-bad-ts"):
+>           return _planted_bad_ts(ledger.split("-")[0], now)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_context_cost.py:608: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_context_cost.py:520: in _planted_bad_ts
+    view = _views_render(fx.root, "instructions")
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+root = PosixPath('/private/tmp/rmx-399mbl1y/r/2/.refmatrix')
+key = 'instructions'
+
+    def _views_render(root: Path, key: str) -> dict:
+        """`rmx telemetry --context`, text and JSON, both exit 0; the JSON view `key`."""
+        t = iu.telemetry_context(root, json_format=False)
+>       assert t.returncode == 0 and "Traceback" not in t.stderr, (
+            f"B1: the text view died: {t.returncode} {t.stderr[-800:]}")
+E       AssertionError: B1: the text view died: 1                    g["agent_type"] or ""))
+E                                                  ^^^^^^^^^^^^^^^^^^^^^^^
+E           File "/Users/rmxtest3/lane/runs/i1b2-fold-mut-B1cd.HcMo/src/refmatrix/telemetry.py", line 2747, in <lambda>
+E             key=lambda g: (-_iso_epoch(g["last"] or ""), g["unit"],
+E                             ~~~~~~~~~~^^^^^^^^^^^^^^^^^
+E           File "/Users/rmxtest3/lane/runs/i1b2-fold-mut-B1cd.HcMo/src/refmatrix/telemetry.py", line 2757, in _iso_epoch
+E             t = ledger_row_epoch({"ts": ts})
+E           File "/Users/rmxtest3/lane/runs/i1b2-fold-mut-B1cd.HcMo/src/refmatrix/instructions.py", line 1231, in ledger_row_epoch
+E             return d.timestamp() if d.tzinfo else time.mktime(d.timetuple()) + d.microsecond / 1e6
+E                                                   ~~~~~~~~~~~^^^^^^^^^^^^^^^
+E         OverflowError: mktime argument out of range
+E         
+E       assert (1 == 0)
+E        +  where 1 = CompletedProcess(args=['/Users/rmxtest3/.venv-lane/bin/rmx', 'telemetry', '--context'], returncode=1, stdout='', stder...\n                                          ~~~~~~~~~~~^^^^^^^^^^^^^^^\nOverflowError: mktime argument out of range\n').returncode
+
+tests/test_context_cost.py:469: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_context_cost.py::test_ledgers_share_one_helper[instructions-bad-ts]
+1 failed, 1 passed in 1.82s
+exit 1

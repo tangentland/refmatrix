@@ -578,3 +578,184 @@ def reaped_pid() -> int:
     p = subprocess.Popen([sys.executable, "-c", "pass"], env=clean_env())
     p.wait(timeout=30)
     return p.pid
+
+
+# ---- bug-325: a store whose memories carry real `rel: supersedes` / `rel: amends` lines ---------
+#
+# Shared by the hook channels' files (tests/test_verbs_memory_recall.py for the recall hooks and
+# the pull calls, tests/test_scan_prompt_dedup.py for scan-prompt). Every case's ORIGINAL memory
+# says `vexil quorum <animal>`, the word its prompt names; every successor and amendment that is
+# meant to stay out of the retrieval is about something else (a kettle, a hose). Fourteen
+# `vexil quorum` fillers keep the unrelated successors out of the per-prompt recall's top 12.
+# Sized for the property, not for existence (bsd-325 r1, SA-10): the superseded memory has a
+# SECTION (`#ballot`, B2), a memory holds TYPED edges to superseded memories (`b325_typed_ref`,
+# B1), one memory has TWO successors (`b325_fork_*`, M2), and forty knob notes give the
+# scan-prompt hook named identifiers big enough to reach its token stop (G1). Every memory but
+# `B325_FRESH` is aged 30 days, so the SessionStart hook's 7-day window holds only those (S1).
+
+B325_PROMPTS = {
+    "plain": "what is the vexil quorum marmoset rule",
+    "chain": "what is the vexil quorum pangolin rule",
+    "dup": "what is the vexil quorum ocelot rule",
+    "amend": "what is the vexil quorum tapir rule",
+    "cycle": "what is the vexil quorum quokka rule",
+    "fork": "what is the vexil quorum lemming rule",
+    "section": "how does the vexil clerk count the marmoset ballot details",
+    # Two plain words of the superseded memory's `#ballot` section: the PPR walk then picks the
+    # section itself as a symbol the prompt never named.
+    "section_symbol": "clerk seals",
+    "typed": "check b325_typed_ref please",
+    "named_old": "show b325_plain_old and b325_amend_base",
+    "named_new": "show b325_plain_new",
+    # Four named knobs reach the token stop; the fifth named identifier's bundle (cut by the
+    # stop, built only for the capture) holds the superseded memory's `#ballot` section, and the
+    # content bundle (cut too) holds the superseded memory itself.
+    # Three named knobs reach a test-sized token stop (`--max-tokens 1500`); the walk puts the
+    # superseded memory's `#ballot` section in the other-symbol tier the stop cut (bsd-325 c1 S4).
+    "token_stop_rest": "tune qx_alpha_knob qx_beta_knob qx_gamma_knob seals",
+    "token_stop": ("tune qx_alpha_knob qx_beta_knob qx_gamma_knob qx_delta_knob "
+                   "vexil_ballot_box for the vexil quorum marmoset rule"),
+}
+
+# name -> (title, body, [(verb, target)], sections)
+B325_MEMORIES = {
+    "b325_plain_old": ("Vexil quorum marmoset rule",
+                       "The vexil quorum marmoset rule: a marmoset ballot needs five votes.", [],
+                       "## Marmoset ballot details {#ballot}\n\n"
+                       "The vexil clerk counts each marmoset ballot twice before the details are "
+                       "recorded, then seals the vexil_ballot_box.\n"),
+    "b325_plain_new": ("Kettle descaling",
+                       "Descale the office kettle every second Friday with citric acid.",
+                       [("supersedes", "b325_plain_old")], ""),
+    "b325_chain_1": ("Vexil quorum pangolin rule",
+                     "The vexil quorum pangolin rule: a pangolin ballot needs three votes.", [], ""),
+    "b325_chain_2": ("Garden hose storage",
+                     "Coil the garden hose on the north wall before the first frost.",
+                     [("supersedes", "b325_chain_1")], ""),
+    "b325_chain_3": ("Bicycle chain oiling",
+                     "Oil the bicycle chain after every rainy ride home.",
+                     [("supersedes", "b325_chain_2")], ""),
+    "b325_dup_old": ("Vexil quorum ocelot rule",
+                     "The vexil quorum ocelot rule: an ocelot ballot needs two votes.", [], ""),
+    "b325_dup_new": ("Vexil quorum ocelot rule revised",
+                     "The vexil quorum ocelot rule, revised: an ocelot ballot needs four votes.",
+                     [("supersedes", "b325_dup_old")], ""),
+    "b325_amend_base": ("Vexil quorum tapir rule",
+                        "The vexil quorum tapir rule: a tapir ballot needs six votes.", [], ""),
+    "b325_amend_note": ("Window cleaning",
+                        "Wash the street windows on the first Monday of every month.",
+                        [("amends", "b325_amend_base")], ""),
+    "b325_cycle_a": ("Vexil quorum quokka rule A",
+                     "The vexil quorum quokka rule A: a quokka ballot needs seven votes.",
+                     [("supersedes", "b325_cycle_b")], ""),
+    "b325_cycle_b": ("Vexil quorum quokka rule B",
+                     "The vexil quorum quokka rule B: a quokka ballot needs eight votes.",
+                     [("supersedes", "b325_cycle_a")], ""),
+    "b325_fork_old": ("Vexil quorum lemming rule",
+                      "The vexil quorum lemming rule: a lemming ballot needs nine votes.", [], ""),
+    "b325_fork_a": ("Mower blades",
+                    "Sharpen the lawn mower blades each spring before the first cut.",
+                    [("supersedes", "b325_fork_old")], ""),
+    "b325_fork_b": ("Winter tyres",
+                    "Fit the winter tyres in November and store the summer set dry.",
+                    [("supersedes", "b325_fork_old")], ""),
+    # A `supersedes` edge to a SECTION is not followed (it replaces a section, not the memory)
+    # and is counted as a skipped endpoint (bsd-325 r1 M3).
+    "b325_section_ref": ("Bathroom scales",
+                         "Calibrate the bathroom scales every quarter.",
+                         [("supersedes", "b325_plain_old#ballot")], ""),
+    "b325_typed_ref": ("Audit checklist",
+                       "The audit checklist leans on older ballot rules.",
+                       [("depends-on", "b325_plain_old"), ("contradicts", "b325_chain_1")], ""),
+}
+_B325_FILLER_WORDS = ("heron", "badger", "falcon", "otter", "lynx", "bison", "walrus", "gecko",
+                      "ibis", "jackal", "koala", "lemur", "moose", "newt")
+for _i, _w in enumerate(_B325_FILLER_WORDS):
+    B325_MEMORIES[f"b325_filler_{_i:02d}"] = (
+        f"Vexil quorum note {_i}",
+        f"Vexil quorum note {_i}: the {_w} clause of the vexil quorum applies to committee {_i}.",
+        [], "")
+_B325_KNOBS = ("qx_alpha_knob", "qx_beta_knob", "qx_gamma_knob", "qx_delta_knob")
+for _k in _B325_KNOBS:
+    for _i in range(10):
+        B325_MEMORIES[f"b325_{_k}_{_i}"] = (
+            f"{_k} setting {_i}",
+            f"Set {_k} to position {_i} on panel {_i}, then log {_k} in the plant book; the "
+            f"{_k} reading drifts after a power cut, so check {_k} again at noon.", [], "")
+# Plain wikilinks mint path-less concepts named after the memories, which is how a prompt that
+# names a memory reaches it in scan-prompt (the live store has such concepts for most memories).
+B325_MEMORIES["b325_index_note"] = (
+    "Index note", "See [[b325_plain_old]], [[b325_plain_new]], [[b325_amend_base]] and "
+    "[[b325_typed_ref]].", [], "")
+
+# The memories the SessionStart hook's 7-day window holds (every other memory is aged 30 days).
+B325_FRESH = ("b325_plain_old", "b325_chain_1", "b325_fork_old", "b325_amend_base")
+
+
+def b325_gmd(name: str) -> str:
+    title, body, rels, sections = B325_MEMORIES[name]
+    rel_lines = "".join(f"rel: {v} -> [[{t}]]\n" for v, t in rels)
+    return (f'---\ngmd: "0.1"\nid: {name}\ntitle: "{title}"\ntags: [test]\n'
+            f"metadata:\n  node_type: memory\n  type: feedback\n---\n\n"
+            f"# {title} {{#root}}\n\n{body}\n\n{rel_lines}"
+            + (f"\n{sections}" if sections else ""))
+
+
+def build_b325_store(*, embed: bool) -> "tuple[Path, SandboxDaemon]":
+    """A sandbox store holding `B325_MEMORIES`, written as GMD files in the project's memory dir
+    (`handoff.default_memory_dir`, under the sandbox HOME and OUTSIDE the project tree, as in
+    production: a grep floor over the tree never finds a memory file) and brought in by the real
+    bridge (`rmx ingest-gmd --as-memory`), then served by a real sandbox daemon that has (when
+    `embed`) embedded the memories and has snapshotted the catalog. Torn down by
+    `remove_b325_store`."""
+    import rmx_sandbox
+    from refmatrix import daemon as dm, verbs
+    from refmatrix.handoff import default_memory_dir
+    from refmatrix.store import Store
+
+    root = rmx_sandbox.new_store_root(Path(os.environ["RMX_SANDBOX_ROOT"]))
+    st = Store(root)
+    try:
+        st.init()
+    finally:
+        st.close()
+    mem = default_memory_dir(root.parent)
+    assert str(mem).startswith(os.environ["HOME"]), mem
+    mem.mkdir(parents=True)
+    for name in B325_MEMORIES:
+        (mem / f"{name}.md").write_text(b325_gmd(name), encoding="utf-8")
+    r = run_rmx(["ingest-gmd", "--as-memory", str(mem)], root=root, timeout=600)
+    assert r.returncode == 0, (r.stdout[-2000:], r.stderr[-2000:])
+    st = Store(root)
+    try:
+        aged = [n for n in B325_MEMORIES if n not in B325_FRESH]
+        st._connect().execute(
+            "UPDATE entities SET created_at = ? WHERE kind = 'memory' AND name IN "
+            f"({','.join('?' for _ in aged)})", [time.time() - 30 * 86400.0, *aged])
+    finally:
+        st.close()
+    extra = {"RMX_RERANK": "0"} if embed else {"RMX_NO_EMBED_WARMUP": "1"}
+    d = SandboxDaemon(root, **extra)
+    try:
+        if embed:
+            d.wait_models_warm()
+            part = verbs.memory_partition(root, timeout=30)
+            res = dm.call(root, "embed", {"kinds": ["memory"], "partition": part}, timeout=900)
+            assert res.get("ok"), res
+        res = dm.call(root, "snapshot", {"force": True}, timeout=300)
+        assert res.get("ok"), res
+    except BaseException:
+        d.stop()
+        raise
+    return root, d
+
+
+def remove_b325_store(root: Path, d: SandboxDaemon) -> None:
+    """Stop `build_b325_store`'s daemon and remove its project tree and memory dir."""
+    import shutil
+
+    import rmx_sandbox
+    from refmatrix.handoff import default_memory_dir
+    d.stop()
+    shutil.rmtree(default_memory_dir(root.parent))
+    rmx_sandbox.remove_tree(root.parent)

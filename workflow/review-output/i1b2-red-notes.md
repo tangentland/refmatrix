@@ -167,3 +167,63 @@ Contracts the tests fix that the spec leaves open. GREEN does not start until th
 - **D9's other known files** (a nested `CLAUDE.md`, the user-level files) are not exercised;
   only the project `CLAUDE.md` is shown by name. The reap's bound by the ledger's size is not
   measured. {#gap-d9}
+
+## Fold RED for bsd-i1b2 r1 (c3df67a2) {#fold-r1}
+
+rel: depends-on -> [[bsd-i1b2-r1-c3df67a2]]
+
+Tests at `f5c0f85d` (on GREEN's `c3df67a2`, merged fast-forward). Lane `i1b2-fold-red`
+(`test_hook_wiring.py`, `test_hooks_reproducible.py`, `test_context_cost.py`,
+`test_compaction_handoff.py`): **4 failed, 150 passed**. The bsd's mutants were re-applied on
+top of `f5c0f85d` (branches `fold-mut-A`/`B`/`C` in this clone) and run on the lane. {#fold-run}
+
+| finding | test | at c3df67a2 | E line / kill |
+|---|---|---|---|
+| B1 | `test_context_cost.py::test_ledgers_share_one_helper[handoff-bad-ts]` | fails | `B1: the PreCompact save exits 1: … OverflowError: mktime argument out of range` (`handoff._row_epoch`) |
+| B1 | `…[instructions-bad-ts]` | fails | ``B1: `rules loaded` failed on a planted row: 1 … OverflowError`` (`instructions.ledger_row_epoch`); the view half runs once the append survives |
+| B1 (helper) | `…[helper-row-epoch-raises]` (added at `fb7e6291`, lane `i1b2-fold-red-helper`) | fails | `OverflowError: planted: mktime argument out of range` escapes `jsonl_ledger.append`; passes when the reap keeps that row, still reaps the past-keep row, writes the append and the stamp at `now` |
+| G1 | `test_hook_wiring.py::test_marker_failures[no-store]` | passes | kills mutant A (lane `i1b2-fold-mutA`): `G1: the marker created a store: [… .refmatrix/stm/i1b2sess01.emitted …]` |
+| G2 | `test_context_cost.py::test_ledgers_share_one_helper[append-waits-for-the-lock]` | passes | kills mutant B (lane `i1b2-fold-mutB`): `G2: the append did not wait for the held ledger lock (reached=False, exit=None, rows=[…])` |
+| G3 | `…[handoff]` (the `reap` row assertion) | passes | kills mutant C (lane `i1b2-fold-mutC`): ``G3: want one `reap` row (rows >= 1) after the append-reap: []`` |
+| S1 | `…[handoff-lone-surrogate]` | fails | `UnicodeEncodeError: 'utf-8' codec can't encode character '\udc80' … surrogates not allowed` (`jsonl_ledger.py:160`) |
+| S3 | `test_hooks_reproducible.py::test_instruction_guards[check-recorded-unknown-event]`, `[apply-unknown-event]`, `[loaded-unreadable-file]` | pass | pin existing behaviour (no kill claimed) |
+| M2 | `test_context_cost.py::test_instructions_view[unreadable-import]` | fails | `M2: an unreadable imported file is skipped uncounted; notes=[]` |
+
+{#fold-table}
+
+Contracts these add, for GREEN: G2 reads the lock file from `jsonl_ledger.lock_path` and
+detects the child at the lock with `/usr/sbin/lsof -t`; M2 wants a note in
+`instructions.notes` naming `extra.md` (and a text `note:` line naming it); B1's handoff case
+wants the save's stdout to still hold "authoritative" and the planted row kept. {#fold-contracts}
+
+### The reap stamp after a reap over a bad row (lead, B1ab) {#fold-stamp}
+
+Test commit `bb2457e6`: both `*-bad-ts` cases now also assert that, after the append that
+reaps over the planted row, `jsonl_ledger.stamp_path` holds `now` (so the next append does not
+reap again) and the command's stderr says no reap error. Scratch commits in this clone, each
+run on the lane over the whole `test_ledgers_share_one_helper`: {#fold-stamp-lead}
+
+| scratch | what it is | result | E line |
+|---|---|---|---|
+| `2d8d86c6` (`fold-b1-base`) | `bb2457e6` + green's fix `ff7f8d18` | 8 passed | - |
+| `9694aedb` (`fold-b1-base` + B1a) | the helper's catch-all around `row_epoch` removed | 1 failed | `[helper-row-epoch-raises]`: `the reap stopped at the raising row: ['raises', 'old', 'new'] reaped=0` (the bad-ts cases pass: both epoch functions still catch) |
+| `e7133a0e` (`fold-b1ab`) | B1a + `handoff._row_epoch`'s `OverflowError` catch removed (green's B1ab) | 2 failed | `[handoff-bad-ts]`: `B1: the reap over the planted row left no stamp at 1795708795: absent`; `[helper-row-epoch-raises]` as above |
+
+Logs: `i1b2-fold-b1-base.log`, `i1b2-fold-b1-B1a.log`, `i1b2-fold-b1-B1ab.log`. On
+`c3df67a2` the bad-ts E lines are unchanged in reason (the handoff save exits 1; `rules
+loaded` now fails first on its `Traceback` check). {#fold-stamp-result}
+
+### Confirm-lite b2-c1-S1: a line nested past the recursion limit {#fold-deep-nest}
+
+Tests at `4cc63a42` (docstring `f15be289`), on `18c5c149`, whose `src/` equals `aec4ccc1`'s.
+`test_ledgers_share_one_helper[handoff-deep-nest]` and `[instructions-deep-nest]` plant one
+line of 200,000 `[` and 200,000 `]` in a ledger with no reap stamp. To pass: the line is kept
+in the file and counted as one unreadable line, by the ledger and by the view; the append
+writes its row; the stamp is written at `now`, and no reap error is said; the PreCompact save
+exits 0 and prints its instruction (handoff), `rules loaded` exits 0 (instructions); both views
+render. The tests' own reader (`iu.ledger_rows`) counts a `RecursionError` as unreadable. {#fold-deep-nest-lead}
+
+Lane `i1b2-fold-deep-nest` at `f15be289`, that test only: **2 failed, 8 passed**.
+- `[handoff-deep-nest]`: `S1(c1): the PreCompact save exits 1: … jsonl_ledger.py, line 107, in _parse … RecursionError: Stack overflow (used 16352 kB) while decoding a JSON array from a unicode string`.
+- `[instructions-deep-nest]`: ``S1(c1): `rules loaded` crashed on a planted line: … line 107, in _parse … RecursionError: …``.
+{#fold-deep-nest-result}

@@ -1,0 +1,81 @@
+# local-lane slot=rmxtest3 sha=16301302b0a09a12106bf3ee4ebf2455177d29d1 start=2026-11-26 01:26:15 load={ 7.70 6.63 6.00 }
+pyc-guard: recompiled 26 timestamp pyc(s) under /Users/rmxtest3/lane/runs/fix-bug318p3-mut-b.CycG/src/refmatrix as checked-hash (bug-037)
+FF...                                                                    [100%]
+=================================== FAILURES ===================================
+__ test_agents_in_flight_ride_the_save_state_and_the_handoff_file[save-state] __
+
+fx = <test_compaction_handoff.Fx object at 0x103eca3c0>, entry = 'save-state'
+
+    @pytest.mark.parametrize("entry", ["save-state", "precompact"])
+    def test_agents_in_flight_ride_the_save_state_and_the_handoff_file(fx, entry):
+        """bug-318 part 3 (mutations: completion ignored; a teammate's idle taken as done): the
+        save-state (`rmx save-state --transcript`, or the PreCompact hook) and the compact handoff
+        file carry `## Agents in flight` with the running agent (description, agent id, launch
+        time) and the idle teammate marked idle, and neither done agent. In the file the section
+        comes after the active goal and before git. HEAD: no section."""
+        tr = goal_transcript(fx, agents_transcript(), name="agents.jsonl")
+        if entry == "save-state":
+            r = h.run_rmx(["save-state", "-s", SESSION, "--transcript", str(tr), "--no-promote",
+                           "--no-sync", "--no-lint"], root=fx.root, RMX_HOME=str(fx.home))
+            assert r.returncode == 0, (r.stdout + r.stderr)[-800:]
+        else:
+            precompact_with(fx, SESSION, tr)
+        saves = savestates_of(fx, SESSION)
+        assert saves, f"no savestate_{SESSION}.md from {entry}"
+        p, _out = start_with(fx, "compact", SESSION, tr)
+        body = p.read_text(encoding="utf-8")
+        for where, text in (("save-state", saves[0].read_text(encoding="utf-8")),
+                            ("handoff file", body)):
+            sec = agents_section(text)
+            run = [ln for ln in sec.splitlines() if RUN_D in ln]
+            assert len(run) == 1 and "arun00001" in run[0] and "2026-11-25T08:10:00Z" in run[0], (
+                f"{where}: the running agent is not listed with its id and launch time: {sec!r}")
+            idle = [ln for ln in sec.splitlines() if "idle-mate" in ln]
+>           assert len(idle) == 1 and "aidle-mate-01" in idle[0] and "idle" in idle[0].replace(
+                "idle-mate", ""), f"{where}: the idle teammate is not listed as idle: {sec!r}"
+E           AssertionError: save-state: the idle teammate is not listed as idle: '## Agents in flight {#agents-in-flight}\n\n- probe the running lane (`arun00001`) launched 2026-11-25T08:10:00Z: running (no completion notification yet)\n- source: `/private/tmp/rmx-oaqlwuem/t/cah-zqo_kxup/agents.jsonl`\n\n'
+E           assert (0 == 1)
+E            +  where 0 = len([])
+
+tests/test_compaction_handoff.py:1533: AssertionError
+__ test_agents_in_flight_ride_the_save_state_and_the_handoff_file[precompact] __
+
+fx = <test_compaction_handoff.Fx object at 0x1036b8a50>, entry = 'precompact'
+
+    @pytest.mark.parametrize("entry", ["save-state", "precompact"])
+    def test_agents_in_flight_ride_the_save_state_and_the_handoff_file(fx, entry):
+        """bug-318 part 3 (mutations: completion ignored; a teammate's idle taken as done): the
+        save-state (`rmx save-state --transcript`, or the PreCompact hook) and the compact handoff
+        file carry `## Agents in flight` with the running agent (description, agent id, launch
+        time) and the idle teammate marked idle, and neither done agent. In the file the section
+        comes after the active goal and before git. HEAD: no section."""
+        tr = goal_transcript(fx, agents_transcript(), name="agents.jsonl")
+        if entry == "save-state":
+            r = h.run_rmx(["save-state", "-s", SESSION, "--transcript", str(tr), "--no-promote",
+                           "--no-sync", "--no-lint"], root=fx.root, RMX_HOME=str(fx.home))
+            assert r.returncode == 0, (r.stdout + r.stderr)[-800:]
+        else:
+            precompact_with(fx, SESSION, tr)
+        saves = savestates_of(fx, SESSION)
+        assert saves, f"no savestate_{SESSION}.md from {entry}"
+        p, _out = start_with(fx, "compact", SESSION, tr)
+        body = p.read_text(encoding="utf-8")
+        for where, text in (("save-state", saves[0].read_text(encoding="utf-8")),
+                            ("handoff file", body)):
+            sec = agents_section(text)
+            run = [ln for ln in sec.splitlines() if RUN_D in ln]
+            assert len(run) == 1 and "arun00001" in run[0] and "2026-11-25T08:10:00Z" in run[0], (
+                f"{where}: the running agent is not listed with its id and launch time: {sec!r}")
+            idle = [ln for ln in sec.splitlines() if "idle-mate" in ln]
+>           assert len(idle) == 1 and "aidle-mate-01" in idle[0] and "idle" in idle[0].replace(
+                "idle-mate", ""), f"{where}: the idle teammate is not listed as idle: {sec!r}"
+E           AssertionError: save-state: the idle teammate is not listed as idle: '## Agents in flight {#agents-in-flight}\n\n- probe the running lane (`arun00001`) launched 2026-11-25T08:10:00Z: running (no completion notification yet)\n- source: `/private/tmp/rmx-oaqlwuem/t/cah-w9070k23/agents.jsonl`\n\n'
+E           assert (0 == 1)
+E            +  where 0 = len([])
+
+tests/test_compaction_handoff.py:1533: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_compaction_handoff.py::test_agents_in_flight_ride_the_save_state_and_the_handoff_file[save-state]
+FAILED tests/test_compaction_handoff.py::test_agents_in_flight_ride_the_save_state_and_the_handoff_file[precompact]
+2 failed, 3 passed in 3.76s
+exit 1

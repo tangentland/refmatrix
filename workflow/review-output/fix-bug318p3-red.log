@@ -1,0 +1,221 @@
+# local-lane slot=rmxtest1 sha=24a96faa5eb041e09a3e8715251f2fe24b3b2873 start=2026-11-26 01:22:31 load={ 6.66 5.93 5.66 }
+pyc-guard: recompiled 26 timestamp pyc(s) under /Users/rmxtest1/lane/runs/fix-bug318p3-red.Ffa4/src/refmatrix as checked-hash (bug-037)
+FFFFF                                                                    [100%]
+=================================== FAILURES ===================================
+__ test_agents_in_flight_ride_the_save_state_and_the_handoff_file[save-state] __
+
+fx = <test_compaction_handoff.Fx object at 0x105dd2270>, entry = 'save-state'
+
+    @pytest.mark.parametrize("entry", ["save-state", "precompact"])
+    def test_agents_in_flight_ride_the_save_state_and_the_handoff_file(fx, entry):
+        """bug-318 part 3 (mutations: completion ignored; a teammate's idle taken as done): the
+        save-state (`rmx save-state --transcript`, or the PreCompact hook) and the compact handoff
+        file carry `## Agents in flight` with the running agent (description, agent id, launch
+        time) and the idle teammate marked idle, and neither done agent. In the file the section
+        comes after the active goal and before git. HEAD: no section."""
+        tr = goal_transcript(fx, agents_transcript(), name="agents.jsonl")
+        if entry == "save-state":
+            r = h.run_rmx(["save-state", "-s", SESSION, "--transcript", str(tr), "--no-promote",
+                           "--no-sync", "--no-lint"], root=fx.root, RMX_HOME=str(fx.home))
+            assert r.returncode == 0, (r.stdout + r.stderr)[-800:]
+        else:
+            precompact_with(fx, SESSION, tr)
+        saves = savestates_of(fx, SESSION)
+        assert saves, f"no savestate_{SESSION}.md from {entry}"
+        p, _out = start_with(fx, "compact", SESSION, tr)
+        body = p.read_text(encoding="utf-8")
+        for where, text in (("save-state", saves[0].read_text(encoding="utf-8")),
+                            ("handoff file", body)):
+>           sec = agents_section(text)
+                  ^^^^^^^^^^^^^^^^^^^^
+
+tests/test_compaction_handoff.py:1528: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+text = '---\ngmd: "0.1"\nid: savestate_cahsess01\ntitle: "Save-state 2026-11-26: p @ ?"\ntags: ["session:cahsess01"]\nmetadat...n\nrel: realizes -> [[feedback_save_state_means_handoff]]\nrel: related-to -> [[feedback_recall_state_means_resume]]\n'
+
+    def agents_section(text: str) -> str:
+        """From the `## Agents in flight` heading to the next heading (or `rel:` line). Fails (the
+        RED line) when there is no such section."""
+        i = text.find("## Agents in flight")
+>       assert i >= 0, f"bug-318 p3: no `## Agents in flight` section in {text[:200]!r}..."
+E       AssertionError: bug-318 p3: no `## Agents in flight` section in '---\ngmd: "0.1"\nid: savestate_cahsess01\ntitle: "Save-state 2026-11-26: p @ ?"\ntags: ["session:cahsess01"]\nmetadata:\n  node_type: memory\n  type: session/recall-state\n  originSessionId: cahsess01\n  creat'...
+E       assert -1 >= 0
+
+tests/test_compaction_handoff.py:1503: AssertionError
+__ test_agents_in_flight_ride_the_save_state_and_the_handoff_file[precompact] __
+
+fx = <test_compaction_handoff.Fx object at 0x106a64e10>, entry = 'precompact'
+
+    @pytest.mark.parametrize("entry", ["save-state", "precompact"])
+    def test_agents_in_flight_ride_the_save_state_and_the_handoff_file(fx, entry):
+        """bug-318 part 3 (mutations: completion ignored; a teammate's idle taken as done): the
+        save-state (`rmx save-state --transcript`, or the PreCompact hook) and the compact handoff
+        file carry `## Agents in flight` with the running agent (description, agent id, launch
+        time) and the idle teammate marked idle, and neither done agent. In the file the section
+        comes after the active goal and before git. HEAD: no section."""
+        tr = goal_transcript(fx, agents_transcript(), name="agents.jsonl")
+        if entry == "save-state":
+            r = h.run_rmx(["save-state", "-s", SESSION, "--transcript", str(tr), "--no-promote",
+                           "--no-sync", "--no-lint"], root=fx.root, RMX_HOME=str(fx.home))
+            assert r.returncode == 0, (r.stdout + r.stderr)[-800:]
+        else:
+            precompact_with(fx, SESSION, tr)
+        saves = savestates_of(fx, SESSION)
+        assert saves, f"no savestate_{SESSION}.md from {entry}"
+        p, _out = start_with(fx, "compact", SESSION, tr)
+        body = p.read_text(encoding="utf-8")
+        for where, text in (("save-state", saves[0].read_text(encoding="utf-8")),
+                            ("handoff file", body)):
+>           sec = agents_section(text)
+                  ^^^^^^^^^^^^^^^^^^^^
+
+tests/test_compaction_handoff.py:1528: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+text = '---\ngmd: "0.1"\nid: savestate_cahsess01\ntitle: "Save-state 2026-11-26: auto: pre-compact checkpoint"\ntags: ["sessi...n\nrel: realizes -> [[feedback_save_state_means_handoff]]\nrel: related-to -> [[feedback_recall_state_means_resume]]\n'
+
+    def agents_section(text: str) -> str:
+        """From the `## Agents in flight` heading to the next heading (or `rel:` line). Fails (the
+        RED line) when there is no such section."""
+        i = text.find("## Agents in flight")
+>       assert i >= 0, f"bug-318 p3: no `## Agents in flight` section in {text[:200]!r}..."
+E       AssertionError: bug-318 p3: no `## Agents in flight` section in '---\ngmd: "0.1"\nid: savestate_cahsess01\ntitle: "Save-state 2026-11-26: auto: pre-compact checkpoint"\ntags: ["session:cahsess01"]\nmetadata:\n  node_type: memory\n  type: session/recall-state\n  originSessi'...
+E       assert -1 >= 0
+
+tests/test_compaction_handoff.py:1503: AssertionError
+____ test_agents_in_flight_are_capped_newest_first_within_the_handoff_bound ____
+
+fx = <test_compaction_handoff.Fx object at 0x106a651d0>
+
+    def test_agents_in_flight_are_capped_newest_first_within_the_handoff_bound(fx):
+        """bug-318 part 3 (mutation: the section left out of the 40,000 B fit): 40 running agents,
+        200 milestones and recent memories long enough to push the report over the bound. The file
+        stays <= 40,000 B, the section is kept near the top (before git, under the head) and lists
+        the newest 12 with the cut stated. HEAD: no section."""
+        recs = [_rec("user", T_X, _goal_cmd(GOAL_Y))]
+        for i in range(40):
+            ts = f"2026-11-25T09:{i:02d}:00.000Z"
+            recs += [_launch(f"toolu_{i:02d}", ts, f"lane agent {i:02d} " + "quasar " * 30),
+                     _launched(f"toolu_{i:02d}", ts, f"alane{i:04d}")]
+        tr = goal_transcript(fx, recs, name="many.jsonl")
+        _seed_milestones(fx, SESSION)
+        for i in range(LONG_N):
+            f = fx.memdir / f"cah_long_{i}.md"
+            f.write_text(re.sub(r'(?m)^title: ".*"$', 'title: "' + "quasar ledger flux " * 400 + '"',
+                                f.read_text(encoding="utf-8")), encoding="utf-8")
+        precompact_with(fx, SESSION, tr)
+        p, _out = start_with(fx, "compact", SESSION, tr)
+        body = p.read_text(encoding="utf-8")
+        n = len(body.encode("utf-8"))
+        assert n <= HANDOFF_MAX, f"bug-318: the handoff file is {n} B > {HANDOFF_MAX}"
+        assert body.startswith(PRE_LINE), body[:200]
+>       sec = agents_section(body)
+              ^^^^^^^^^^^^^^^^^^^^
+
+tests/test_compaction_handoff.py:1563: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+text = 'recall-state · session cahsess01 (226 STM events)\nhandoff savestate_cahsess01 /private/tmp/rmx-jdcbp0b9/h/.claude/pr...h ? · HEAD ?\n     working tree: clean\ndaemon not running\n+7 block(s) omitted to fit 40000 B; full: rmx recall-state'
+
+    def agents_section(text: str) -> str:
+        """From the `## Agents in flight` heading to the next heading (or `rel:` line). Fails (the
+        RED line) when there is no such section."""
+        i = text.find("## Agents in flight")
+>       assert i >= 0, f"bug-318 p3: no `## Agents in flight` section in {text[:200]!r}..."
+E       AssertionError: bug-318 p3: no `## Agents in flight` section in 'recall-state · session cahsess01 (226 STM events)\nhandoff savestate_cahsess01 /private/tmp/rmx-jdcbp0b9/h/.claude/projects/-private-tmp-rmx-jdcbp0b9-t-cah-zn3n7s0w-p/memory/savestate_cahsess01.md\nacti'...
+E       assert -1 >= 0
+
+tests/test_compaction_handoff.py:1503: AssertionError
+_ test_unreadable_transcript_says_so_in_one_line_and_guesses_no_goal[garbage] __
+
+fx = <test_compaction_handoff.Fx object at 0x106a4cb00>, how = 'garbage'
+
+    @pytest.mark.parametrize("how", ["garbage", "missing"])
+    def test_unreadable_transcript_says_so_in_one_line_and_guesses_no_goal(fx, how):
+        """AC-6: a transcript that cannot be parsed (not JSON) or read (missing) is SAID in one line
+        of the save-state's `{#active-goal}` block naming the transcript, never a guessed or empty
+        goal; the save and the R2 instruction still happen, and the pointer has no goal line.
+        bug-318 part 3: the `## Agents in flight` section of the save-state and of the handoff file
+        says so in one line too, never "none". HEAD: no agents section."""
+        tr = fx.base / "broken.jsonl"
+        if how == "garbage":
+            tr.write_bytes(b"\x00\xff not json {\n" + _goal_cmd(GOAL_Y).encode() + b"\n")
+        pre = precompact_with(fx, SESSION, tr)
+        block = active_goal_block(fx, SESSION)
+        assert "authoritative" in stdout_of(pre).lower(), "R2: the instruction did not print"
+        said = [ln for ln in block.splitlines()
+                if "transcript" in ln.lower() and re.search(r"(?i)could not|cannot|unreadable|"
+                                                             r"not (be )?(read|pars)|missing", ln)]
+        assert len(said) == 1, f"R6: want one line saying the transcript was unreadable: {block!r}"
+        assert GOAL_Y not in block and not goal_lines(block), block
+        # bug-318 part 3: the agents section says the same, loudly, in one line, file included.
+        saved = savestates_of(fx, SESSION)[0].read_text(encoding="utf-8")
+        for text in (saved, start_with(fx, "compact", SESSION, tr)[0].read_text(encoding="utf-8")):
+>           sec = agents_section(text)
+                  ^^^^^^^^^^^^^^^^^^^^
+
+tests/test_compaction_handoff.py:815: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+text = '---\ngmd: "0.1"\nid: savestate_cahsess01\ntitle: "Save-state 2026-11-26: auto: pre-compact checkpoint"\ntags: ["sessi...n\nrel: realizes -> [[feedback_save_state_means_handoff]]\nrel: related-to -> [[feedback_recall_state_means_resume]]\n'
+
+    def agents_section(text: str) -> str:
+        """From the `## Agents in flight` heading to the next heading (or `rel:` line). Fails (the
+        RED line) when there is no such section."""
+        i = text.find("## Agents in flight")
+>       assert i >= 0, f"bug-318 p3: no `## Agents in flight` section in {text[:200]!r}..."
+E       AssertionError: bug-318 p3: no `## Agents in flight` section in '---\ngmd: "0.1"\nid: savestate_cahsess01\ntitle: "Save-state 2026-11-26: auto: pre-compact checkpoint"\ntags: ["session:cahsess01"]\nmetadata:\n  node_type: memory\n  type: session/recall-state\n  originSessi'...
+E       assert -1 >= 0
+
+tests/test_compaction_handoff.py:1503: AssertionError
+_ test_unreadable_transcript_says_so_in_one_line_and_guesses_no_goal[missing] __
+
+fx = <test_compaction_handoff.Fx object at 0x106a4c9d0>, how = 'missing'
+
+    @pytest.mark.parametrize("how", ["garbage", "missing"])
+    def test_unreadable_transcript_says_so_in_one_line_and_guesses_no_goal(fx, how):
+        """AC-6: a transcript that cannot be parsed (not JSON) or read (missing) is SAID in one line
+        of the save-state's `{#active-goal}` block naming the transcript, never a guessed or empty
+        goal; the save and the R2 instruction still happen, and the pointer has no goal line.
+        bug-318 part 3: the `## Agents in flight` section of the save-state and of the handoff file
+        says so in one line too, never "none". HEAD: no agents section."""
+        tr = fx.base / "broken.jsonl"
+        if how == "garbage":
+            tr.write_bytes(b"\x00\xff not json {\n" + _goal_cmd(GOAL_Y).encode() + b"\n")
+        pre = precompact_with(fx, SESSION, tr)
+        block = active_goal_block(fx, SESSION)
+        assert "authoritative" in stdout_of(pre).lower(), "R2: the instruction did not print"
+        said = [ln for ln in block.splitlines()
+                if "transcript" in ln.lower() and re.search(r"(?i)could not|cannot|unreadable|"
+                                                             r"not (be )?(read|pars)|missing", ln)]
+        assert len(said) == 1, f"R6: want one line saying the transcript was unreadable: {block!r}"
+        assert GOAL_Y not in block and not goal_lines(block), block
+        # bug-318 part 3: the agents section says the same, loudly, in one line, file included.
+        saved = savestates_of(fx, SESSION)[0].read_text(encoding="utf-8")
+        for text in (saved, start_with(fx, "compact", SESSION, tr)[0].read_text(encoding="utf-8")):
+>           sec = agents_section(text)
+                  ^^^^^^^^^^^^^^^^^^^^
+
+tests/test_compaction_handoff.py:815: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+text = '---\ngmd: "0.1"\nid: savestate_cahsess01\ntitle: "Save-state 2026-11-26: auto: pre-compact checkpoint"\ntags: ["sessi...n\nrel: realizes -> [[feedback_save_state_means_handoff]]\nrel: related-to -> [[feedback_recall_state_means_resume]]\n'
+
+    def agents_section(text: str) -> str:
+        """From the `## Agents in flight` heading to the next heading (or `rel:` line). Fails (the
+        RED line) when there is no such section."""
+        i = text.find("## Agents in flight")
+>       assert i >= 0, f"bug-318 p3: no `## Agents in flight` section in {text[:200]!r}..."
+E       AssertionError: bug-318 p3: no `## Agents in flight` section in '---\ngmd: "0.1"\nid: savestate_cahsess01\ntitle: "Save-state 2026-11-26: auto: pre-compact checkpoint"\ntags: ["session:cahsess01"]\nmetadata:\n  node_type: memory\n  type: session/recall-state\n  originSessi'...
+E       assert -1 >= 0
+
+tests/test_compaction_handoff.py:1503: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_compaction_handoff.py::test_agents_in_flight_ride_the_save_state_and_the_handoff_file[save-state]
+FAILED tests/test_compaction_handoff.py::test_agents_in_flight_ride_the_save_state_and_the_handoff_file[precompact]
+FAILED tests/test_compaction_handoff.py::test_agents_in_flight_are_capped_newest_first_within_the_handoff_bound
+FAILED tests/test_compaction_handoff.py::test_unreadable_transcript_says_so_in_one_line_and_guesses_no_goal[garbage]
+FAILED tests/test_compaction_handoff.py::test_unreadable_transcript_says_so_in_one_line_and_guesses_no_goal[missing]
+5 failed in 3.58s
+exit 1

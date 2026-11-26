@@ -231,3 +231,261 @@ def test_concentration_curve_shape():
     assert abs(_mention_concentration(2) - 0.5) < 0.01
     assert _mention_concentration(8) == 1.0
     assert _mention_concentration(24) == 1.0
+
+
+# --- 6. superseded memories: the live successor fills the slot (bug-325) -------------------
+# M4 (2026-11-25) measured superseded memories in 4.7% of memory deliveries on the logged product
+# path; no injection path read `supersedes`. Q88 = a (L254): on the scan-prompt hook a superseded
+# memory (its row, its `#root`, any section of it) in an untyped group is replaced by its live
+# successor(s) (chains to the heads), dropped when a successor is already in the payload; a typed
+# edge to it (depends-on, contradicts, supersedes, ...) keeps it and points at the successor; an
+# amended memory carries one `amended by:` line; a memory the prompt names gets the same pointer
+# on its anchor; a cycle delivers the original and is counted once (`supersede_cycles` on the
+# call's query.log row: the generated command sends stderr to /dev/null). GMD files with real
+# `rel:` lines through the real bridge, a real sandbox daemon, the GENERATED scan-prompt command.
+
+import json  # noqa: E402
+import re  # noqa: E402
+
+from tests import task21_1_support as h  # noqa: E402
+
+_SUP = h.B325_PROMPTS
+h.mark_token(*_SUP.values())                       # live-log guard (bug-134)
+_ENTRY = re.compile(r"^  (?P<name>\S+)  \[(?P<kind>memory|concept)\]")
+# A bundle's anchor names an item too: PPR expansion can pick a superseded memory's `#root` node
+# as a symbol the prompt never named, and its bundle then shows the superseded memory as current.
+_ANCHOR = re.compile(r"^anchor: (?P<name>\S+)  \[(?P<kind>memory|concept)\]")
+# The symbol tier's header lists every symbol it builds a bundle for, delivered or cut.
+_SYMBOLS = re.compile(r"^# refmatrix context for prompt-mentioned symbols: (?P<names>.+)$")
+_GROUP = re.compile(r"^[A-Z][A-Z -]+ \((?P<linkage>[^)]+)\):$")
+_POINTER = re.compile(r"^\s+superseded by: ")
+
+
+def _base(name: str) -> str:
+    return name.partition("#")[0]
+
+
+@pytest.fixture(scope="module")
+def supersede_store():
+    root, d = h.build_b325_store(embed=False)
+    try:
+        yield root
+    finally:
+        h.remove_b325_store(root, d)
+
+
+@pytest.fixture
+def _live_logs_untouched_here():
+    snap = h.live_snapshot()
+    yield
+    h.assert_live_logs_unchanged(snap)
+
+
+class _Scan:
+    """One generated scan-prompt call: its payload lines, its delivered events, its query.log
+    row and (when captured) its injection-capture record."""
+
+    def __init__(self, root, case: str, *, argv: str = "", **env):
+        cmd = h.generated_cmd(root, "UserPromptSubmit", "scan-prompt")
+        cmd = cmd[:cmd.find(" ; rmx curator status")]
+        if argv:
+            # A test-sized knob goes on the scan-prompt argv itself, before its redirect.
+            assert cmd.count(" 2>/dev/null") == 1, cmd
+            cmd = cmd.replace(" 2>/dev/null", f" {argv} 2>/dev/null")
+        before_ev = h.line_count(root / "recall-events.jsonl")
+        before_q = h.line_count(root / "query.log")
+        r = h.run_hook_bytes(cmd, root=root, envelope={
+            "session_id": "sess-b325", "prompt": _SUP[case],
+            "hook_event_name": "UserPromptSubmit", "cwd": "", "transcript_path": ""}, **env)
+        assert r.returncode == 0, r.stderr[-2000:]
+        self.lines = r.stdout.decode("utf-8").splitlines()
+        assert self.lines, f"{case}: scan-prompt delivered nothing"
+        self.evs = [e for e in h.events(root)[before_ev:]
+                    if e.get("channel") == "scan_prompt" and e.get("stage") == "delivered"]
+        rows = [q for q in h.query_rows(root)[before_q:] if q.get("kind") == "scan"]
+        assert len(rows) == 1, rows
+        self.row = rows[0]
+        self.root = root
+
+    def items(self) -> "list[tuple[int, str, str | None]]":
+        """(line index, rendered name, the group's linkage or None for an anchor), every item
+        the payload names."""
+        out, group = [], None
+        for i, ln in enumerate(self.lines):
+            if (g := _GROUP.match(ln)):
+                group = g.group("linkage")
+            elif (m := _ANCHOR.match(ln)):
+                group = None
+                out.append((i, m.group("name"), None))
+            elif (m := _ENTRY.match(ln)):
+                out.append((i, m.group("name"), group))
+        return out
+
+    def pointer(self, i: int) -> "str | None":
+        nxt = self.lines[i + 1] if i + 1 < len(self.lines) else ""
+        return nxt.strip() if _POINTER.match(nxt) else None
+
+    def current(self, *, entries_only: bool = False) -> "list[str]":
+        """Base names of the items delivered as current (no `superseded by:` pointer)."""
+        return [_base(n) for i, n, g in self.items() if self.pointer(i) is None
+                and not (entries_only and g is None)]
+
+    def symbols(self) -> "list[str]":
+        return [_base(n.strip()) for ln in self.lines if (m := _SYMBOLS.match(ln))
+                for n in m.group("names").split(",")]
+
+    def capture(self) -> dict:
+        recs = []
+        for f in sorted((self.root / "injection-capture").glob("capture-*.jsonl")):
+            recs += [json.loads(x) for x in f.read_text(encoding="utf-8").splitlines() if x]
+        mine = [c for c in recs if c.get("query_id") == self.row["query_id"]]
+        assert len(mine) == 1, [c.get("query_id") for c in recs]
+        return mine[0]
+
+
+# (case, the memory the bundles retrieve, its live heads, superseded memories not delivered)
+_SCAN_CASES = [
+    ("plain", "b325_plain_old", ["b325_plain_new"], ["b325_plain_old"]),
+    ("chain", "b325_chain_1", ["b325_chain_3"], ["b325_chain_1", "b325_chain_2"]),
+    ("dup", "b325_dup_old", ["b325_dup_new"], ["b325_dup_old"]),
+    ("fork", "b325_fork_old", ["b325_fork_a", "b325_fork_b"], ["b325_fork_old"]),
+    ("section", "b325_plain_old", ["b325_plain_new"], ["b325_plain_old"]),
+]
+
+
+@pytest.mark.parametrize("case,retrieved,heads,gone", _SCAN_CASES,
+                         ids=[c[0] for c in _SCAN_CASES])
+def test_scan_prompt_hook_delivers_the_live_successor_of_a_superseded_memory(
+        supersede_store, _live_logs_untouched_here, case, retrieved, heads, gone):
+    """No item names the superseded memory as current (its row, `#root`, or a section such as
+    `#ballot`: bsd-325 r1 B2), and no symbol header does; each live head is ONE item (a chain
+    is followed to C; two successors are both delivered; a head already in the payload is not
+    repeated); a substituted item's delivered event carries `superseded` = the memory retrieved
+    (`dup`: the head was there on its own, the superseded entry is only dropped)."""
+    sc = _Scan(supersede_store, case)
+    current, symbols = sc.current(), sc.symbols()
+    for g in gone:
+        assert g not in current, f"{case}: superseded {g} delivered: {current}"
+        assert g not in symbols, f"{case}: superseded {g} taken as a symbol: {symbols}"
+    entries = sc.current(entries_only=True)
+    for head in heads:
+        # Entries only: a symbol the PPR walk picked for the head's own node is scan-prompt's
+        # existing tier logic, not a substitution.
+        assert entries.count(head) == 1, f"{case}: {head} delivered {entries.count(head)}x"
+        sub = [e for e in sc.evs if _base(e.get("name") or "") == head]
+        assert sub, f"{case}: no delivered event for {head}"
+        marked = [e for e in sub if e.get("superseded") is not None]
+        if case == "dup":
+            assert not marked, marked
+        else:
+            assert [e.get("superseded") for e in marked] == [retrieved], sub
+
+
+def test_scan_prompt_hook_takes_the_successor_for_a_superseded_section_symbol(
+        supersede_store, _live_logs_untouched_here):
+    """bsd-325 r1 B2 on the symbol tier: the walk picks `b325_plain_old#ballot` for a prompt
+    about the clerk and the seals (without the mapping its bundle is delivered, anchored at the
+    section). The tier maps it to the successor, which the content section already shows, so
+    neither a header nor an anchor names the superseded memory."""
+    sc = _Scan(supersede_store, "section_symbol")
+    assert "b325_plain_old" not in sc.symbols(), sc.symbols()
+    assert "b325_plain_old" not in sc.current(), sc.current()
+
+
+def test_scan_prompt_hook_keeps_a_typed_edge_and_points_at_the_successor(
+        supersede_store, _live_logs_untouched_here):
+    """bsd-325 r1 B1: an edge the graph holds for the superseded memory (`b325_typed_ref`
+    depends-on `b325_plain_old`, contradicts `b325_chain_1`) is shown as it is, with a
+    `superseded by:` line; the successor is never put under that heading (it holds no such
+    edge)."""
+    sc = _Scan(supersede_store, "typed")
+    typed = {(n, g): sc.pointer(i) for i, n, g in sc.items() if g in ("depends-on", "contradicts")}
+    assert typed.get(("b325_plain_old", "depends-on")) == "superseded by: b325_plain_new", typed
+    assert typed.get(("b325_chain_1", "contradicts")) == "superseded by: b325_chain_3", typed
+    assert not {_base(n) for n, _g in typed} & {"b325_plain_new", "b325_chain_3"}, typed
+    # bsd-325 c1 S5: every delivered event for a kept superseded memory says it is pointed at
+    # its successor, so a re-measure of M4 tells these designed deliveries from a leak.
+    for old, heads in (("b325_plain_old", ["b325_plain_new"]), ("b325_chain_1", ["b325_chain_3"])):
+        evs = [e for e in sc.evs if _base(e.get("name") or "") == old]
+        assert evs and all(e.get("superseded_by") == heads for e in evs), evs
+    # The call's row counts the kept-with-pointer entries and the skipped endpoints: the
+    # fixture's `b325_section_ref` supersedes a section, through its `#root` edge and the
+    # root mirror (2), bsd-325 c1 MEH.
+    assert sc.row.get("supersede_marked", 0) >= 2, sc.row
+    assert sc.row.get("supersede_skipped_endpoints") == 2, sc.row
+
+
+def test_scan_prompt_hook_never_lists_a_bundle_inside_its_own_supersedes_group(
+        supersede_store, _live_logs_untouched_here):
+    """bsd-325 r1 B1: the bundle of the successor (`b325_plain_new`, named by the prompt) shows
+    the memory it supersedes under SUPERSEDES, never itself."""
+    sc = _Scan(supersede_store, "named_new")
+    sup = [_base(n) for _i, n, g in sc.items() if g == "supersedes"]
+    assert sup == ["b325_plain_old"], sup
+
+
+def test_scan_prompt_hook_points_a_named_memory_at_its_successor_and_amendment(
+        supersede_store, _live_logs_untouched_here):
+    """bsd-325 r1 S3: a prompt that names a superseded memory gets that memory, with the same
+    `superseded by:` line an entry gets; a named amended memory gets `amended by:`."""
+    sc = _Scan(supersede_store, "named_old")
+    anchors = {_base(n): i for i, n, g in sc.items() if g is None}
+    assert sc.lines[anchors["b325_plain_old"] + 1] == "  superseded by: b325_plain_new", \
+        sc.lines[anchors["b325_plain_old"]:anchors["b325_plain_old"] + 3]
+    assert sc.lines[anchors["b325_amend_base"] + 1] == "  amended by: b325_amend_note", \
+        sc.lines[anchors["b325_amend_base"]:anchors["b325_amend_base"] + 3]
+    evs = [e for e in sc.evs if _base(e.get("name") or "") == "b325_plain_old"]
+    assert evs and all(e.get("superseded_by") == ["b325_plain_new"] for e in evs), evs
+
+
+def test_scan_prompt_hook_names_an_amendment_on_one_line(supersede_store,
+                                                         _live_logs_untouched_here):
+    """bug-325 #fix 3: the amended memory's entry is followed by ONE line naming its amendment
+    by id."""
+    sc = _Scan(supersede_store, "amend")
+    at = [i for i, n, g in sc.items() if g is not None and _base(n) == "b325_amend_base"]
+    assert at, f"amended memory not delivered: {sc.current()}"
+    for i in at:
+        assert sc.lines[i + 1:i + 2] == ["    amended by: b325_amend_note"], sc.lines[i:i + 3]
+
+
+def test_scan_prompt_hook_cycle_is_counted_once_and_delivers_the_originals(
+        supersede_store, _live_logs_untouched_here):
+    """bug-325 #fix 1: A supersedes B supersedes A. Both originals are delivered, and the
+    call's query.log row counts ONE cycle (the hook's stderr goes to /dev/null)."""
+    sc = _Scan(supersede_store, "cycle")
+    assert {"b325_cycle_a", "b325_cycle_b"} <= set(sc.current()), sc.current()
+    assert sc.row.get("supersede_cycles") == 1, sc.row
+
+
+def test_scan_prompt_capture_past_the_token_stop_carries_the_successor(
+        supersede_store, _live_logs_untouched_here):
+    """bsd-325 r1 G1: past the token stop the capture builds the bundles the payload could not
+    carry (task 31.5). Four named knobs reach the stop; the cut fifth symbol's bundle holds the
+    superseded memory's `#ballot` section and the cut content bundle holds the memory itself.
+    Neither cut block names the superseded memory: the symbol block carries the successor
+    in its place, and the content block, built after it, drops it as already shown."""
+    sc = _Scan(supersede_store, "token_stop", RMX_INJECTION_CAPTURE="full")
+    cut = [b for b in sc.capture()["blocks"] if b.get("state") == "dropped_tokens"]
+    kinds = {b.get("kind") for b in cut}
+    assert {"symbol_named", "content"} <= kinds, f"the stop was not reached as built: {kinds}"
+    names = {_base(n) for b in cut for n in b.get("names") or []}
+    assert "b325_plain_old" not in names, sorted(names)
+    got = {_base(n) for b in cut if b.get("kind") == "symbol_named" for n in b.get("names") or []}
+    assert "b325_plain_new" in got, f"no successor in the cut symbol blocks: {sorted(got)}"
+
+
+def test_scan_prompt_capture_past_a_tier_one_stop_maps_the_other_symbols(
+        supersede_store, _live_logs_untouched_here):
+    """bsd-325 c1 S4: when the named tier reaches the token stop, the capture builds the
+    other-symbol tier the stop cut. The walk put `b325_plain_old#ballot` there; it is built as
+    the successor (or dropped as already shown), as the payload path maps it, never under the
+    superseded memory's name. Three named knobs reach a test-sized `--max-tokens 1500`."""
+    sc = _Scan(supersede_store, "token_stop_rest", argv="--max-tokens 1500",
+               RMX_INJECTION_CAPTURE="full")
+    blocks = sc.capture()["blocks"]
+    states = {(b.get("kind"), b.get("state")) for b in blocks}
+    assert ("symbol_named", "dropped_tokens") in states, f"no tier-one stop: {states}"
+    cut = {_base(n) for b in blocks if b.get("state") == "dropped_tokens"
+           for n in b.get("names") or []}
+    assert "b325_plain_old" not in cut, sorted(cut)

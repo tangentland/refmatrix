@@ -1064,6 +1064,37 @@ def scan_prompt(
         if cb.groups:
             cbundle = cb
 
+    # bug-325 (Q88 = a, L254): superseded memories are replaced by their live successor and
+    # amended ones carry a pointer, on every bundle this hook renders. One view per call, read
+    # lazily from the store the bundles came from; cycles are said once and counted in
+    # `trace["supersede"]` (the generated command sends stderr to /dev/null, so the call's
+    # query.log row carries the count).
+    from refmatrix import supersede as supersede_mod
+    sup_view: list = []
+    sup_stats = {"substituted": 0, "dropped": 0, "marked": 0, "cycles": 0,
+                 "skipped_endpoints": 0}
+
+    def _view():
+        if not sup_view:
+            sup_view.append(supersede_mod.SupersedeView(s))
+        return sup_view[0]
+
+    def _live(b) -> None:
+        """Successors in place of superseded entries (after `_retrieve`, so `retrieved` still
+        names what the bundle found)."""
+        st = supersede_mod.apply_to_bundle(_view(), s, b)
+        for k in ("substituted", "dropped", "marked"):
+            sup_stats[k] += st[k]
+
+    def _say_cycles() -> None:
+        if sup_view:
+            sup_stats["cycles"] = len(sup_view[0].cycles)
+            sup_stats["skipped_endpoints"] = sup_view[0].skipped_endpoints
+            for line in sup_view[0].cycle_lines():
+                print(f"rmx scan-prompt: {line}", file=sys.stderr)
+        if trace is not None:
+            trace["supersede"] = dict(sup_stats)
+
     retrieved: list[dict] = []
     marks: list[tuple[int, list[dict]]] = []
     # Task 31.5 S0: what the capture knows per `parts` entry (kind, names, dedup_rows), the
@@ -1159,6 +1190,7 @@ def scan_prompt(
         # "unchanged", so it was never delivered.
         if comp and _comp_commit and kept == len(blocks):
             _comp_commit[0]()
+        _say_cycles()
         if trace is None:
             return text
         trace["composite_error"] = _comp_error[0] if _comp_error else None
@@ -1287,7 +1319,8 @@ def scan_prompt(
         part_meta.append({"kind": kind, "names": _names_of(ritems), "dedup_rows": dedup_rows})
         marks.append((len(parts) - 1, items))
 
-    def _capture_cut(kind: str, names: "list[str]", header: str) -> str:
+    def _capture_cut(kind: str, names: "list[str]", header: str,
+                     was: "dict[str, str] | None" = None) -> str:
         """Past the token stop (capture only): the bundles the stop prevented, in render
         order. Mode `full` builds and renders each one as `dropped_tokens` (counted in
         `built`); mode `names` builds none and records each name as `not_built`. The
@@ -1300,9 +1333,12 @@ def scan_prompt(
                 continue
             b = build_context(s, name, max_tokens=per_concept_tokens, max_entities=10,
                               degree=degree)
+            if was and name in was:
+                b.anchor_superseded = was[name]
             cap["built"] += 1
             if b.anchor is None or not b.groups:
                 continue
+            _live(b)
             ok, removed = _drop_shown(b)
             if not ok:
                 continue
@@ -1322,18 +1358,61 @@ def scan_prompt(
     def _tier_header(names: "list[str]") -> str:
         return f"# refmatrix context for prompt-mentioned symbols: {', '.join(names)}"
 
+    def _live_names(names: "list[str]", kind: str) -> "tuple[list[str], dict[str, str]]":
+        """bug-325: a symbol the prompt did NOT name (a PPR expansion, a plain word's concept)
+        that is a superseded memory, its `#root` or a section `X#<anchor>` of it (bsd-325 r1
+        B2) is replaced by each live head (a bare name by the head's name, a node by the head's
+        `#root`), and a head already in the payload or in this list is not repeated; a symbol
+        the prompt named is what it asked for and stays (its anchor gets the pointer line).
+        Returns the names and `{head symbol: superseded}`."""
+        if kind == "symbol_named" or not names:
+            return names, {}
+        view = _view()
+        if not view:
+            return names, {}
+        listed = {_render_key(n) for n in names}
+        out: list[str] = []
+        was: dict[str, str] = {}
+        for n in names:
+            base, sep, _anchor = n.partition("#")
+            mid = view.by_name.get(base)
+            heads = view.heads_of(mid) if mid is not None else None
+            if heads is None:
+                out.append(n)
+                continue
+            new = []
+            for h in heads:
+                hn = view.name(h)
+                sym = f"{hn}#root" if sep and s.get_entity("concept", f"{hn}#root") else hn
+                if _render_key(sym) in shown or _render_key(sym) in listed or \
+                        _render_key(sym) in {_render_key(o) for o in out}:
+                    continue
+                new.append(sym)
+            if not new:
+                sup_stats["dropped"] += 1
+                continue
+            for sym in new:
+                out.append(sym)
+                was[sym] = base
+            sup_stats["substituted"] += 1
+        return out, was
+
     def _symbol_sections(names: "list[str]", kind: str) -> bool:
         """Render `names`' bundles under one header; False when `max_tokens` ran out."""
         nonlocal used
+        names, was = _live_names(names, kind)
         if not names:
             return True
         header = _tier_header(names)
         for idx, name in enumerate(names):
             b = build_context(s, name, max_tokens=per_concept_tokens, max_entities=10,
                               degree=degree)
+            if name in was:
+                b.anchor_superseded = was[name]
             if b.anchor is None or not b.groups:
                 continue
             _retrieve(b)
+            _live(b)
             ok, removed = _drop_shown(b)
             if not ok:
                 continue
@@ -1370,6 +1449,7 @@ def scan_prompt(
             def _after_tier1_stop() -> None:
                 from refmatrix.telemetry import capture_block
                 if cbundle is not None:
+                    _live(cbundle)
                     ok, removed = _drop_shown(cbundle)
                     if ok:
                         cbundle.helix_pending.clear()  # reached no output: no readership row
@@ -1379,13 +1459,17 @@ def scan_prompt(
                             text=_section_prefix(_content_header()) + rendered,
                             names=_names_of(ritems), dedup_rows=removed))
                         _mark_shown(cbundle)
-                if rest:
-                    _capture_cut("symbol_other", rest, _tier_header(rest))
+                # The other-symbol tier the stop cut, mapped as the payload path maps it
+                # (`_symbol_sections` -> `_live_names`), bsd-325 c1 S4.
+                cut_rest, cut_was = _live_names(rest, "symbol_other")
+                if cut_rest:
+                    _capture_cut("symbol_other", cut_rest, _tier_header(cut_rest), cut_was)
             _capture_guarded(_after_tier1_stop)
         return _finish()
     if cbundle is not None:
         header = _content_header()
         _retrieve(cbundle)
+        _live(cbundle)
         ok, removed = _drop_shown(cbundle)
         if ok:
             rendered, ritems = render_text_spans(cbundle)
