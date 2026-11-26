@@ -181,7 +181,11 @@ Guard mutations (test side; each guard has a plant that must fail): {#guard-muta
 the twelve cores always read as missing, even when they were packaged. build-h1b found it at
 its lane `h1b-green-r2` (`59ddf362`). It is parenthesised in this commit. The RED E line at base
 was the same text for the right reason (the cores were absent), which is why the run did not
-show it. The sibling set expressions in the four files were checked and are correct.
+show it. The sibling set expressions in the four files were checked and are correct. The
+lead asked for a must-fail case on the missing-file half:
+`test_missing_core_guard_fails_on_a_planted_omission[<one core or command>]` takes one name
+out of the real packaged set and expects exactly that one reported (RED at base: the
+unplanted package is incomplete).
 {#red-defect-body}
 
 ## Not tested here {#not-tested}
