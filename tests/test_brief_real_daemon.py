@@ -390,11 +390,33 @@ def test_a_caller_plans_subject_counts_only_the_briefs_corpus(spawn, min_members
     res = verbs.memory(ctx.root, "brief", plan=plan, classes=["corroborated"], **kw)
     got = [b for b in res.get("briefs") or [] if b["class"] == "corroborated"]
     assert len(got) == want, got
+    # L270 ruling 1: the filter is never silent; both saved rows are counted as dropped.
+    assert res["stats"].get("out_of_corpus_dropped") == len(SAVED), res["stats"]
     if want:
         b = got[0]
         assert sorted(b["evidence"]) == sorted(ids[n] for n in SUBJECT), b
         assert b["detail"] == {"members": len(SUBJECT), "days": len(SUBJECT)}, b
         assert b["finding"].startswith(f"{len(SUBJECT)} memories across"), b
+
+
+def test_a_corpus_row_left_alone_by_the_corpus_filter_is_a_singleton(spawn):
+    """bug-295, L270 ruling 1: a caller plan clusters `lone-0` with ONE saved `brief/*` row and
+    nothing else. Within the brief's corpus `lone-0` joined no subject, so it is a singleton:
+    every corpus row is placed or counted (rule 3), and the dropped saved row is counted on
+    `stats.out_of_corpus_dropped`. At 8b9df8f1 `lone-0` was neither a singleton nor a skip
+    (the plan "placed" it) and no count existed."""
+    from refmatrix import verbs
+    ids: dict = {}
+    ctx = spawn(_seed_with_saved_briefs(ids))
+    plan = {"scope": "memory", "unclustered": list(LONERS[1:]),
+            "clusters": [{"label": "lone-0-and-a-saved-brief",
+                          "members": [{"id": ids[n], "name": n, "mtype": "project"}
+                                      for n in (LONERS[0], SAVED[0])]}]}
+    res = verbs.memory(ctx.root, "brief", plan=plan, classes=["corroborated", "singleton"])
+    singles = sorted(b["label"] for b in res.get("briefs") or [] if b["class"] == "singleton")
+    assert singles == sorted(LONERS), res
+    assert res["stats"].get("out_of_corpus_dropped") == 1, res["stats"]
+    assert not [b for b in res["briefs"] if b["class"] == "corroborated"], res["briefs"]
 
 
 SAVED_EMBEDDED = "brief-singleton-saved-lone-0"
@@ -418,9 +440,12 @@ def test_the_compiling_ops_own_plan_never_holds_an_embedded_saved_brief(spawn):
     """bug-295 (2), GATE t05-c2-MB1d: the `memory_brief` op, compiling its own plan on a REAL
     spawned daemon, plans over the brief's corpus only (`exclude_mtypes=brief.EXCLUDE_MTYPES`),
     even when a saved `brief/*` row is EMBEDDED. The saved row is `lone-0`'s twin: in a plan
-    at consolidate's default exclusions the two pair into one cluster and `lone-0` stops being
-    a singleton. The op's brief must still name all fourteen loners as singletons. MB1d
-    survived the verify set because no sandbox row of the brief's own output had a vector.
+    at consolidate's default exclusions the two pair into one cluster. The op's result counts
+    `stats.out_of_corpus_dropped == 0` (L270 ruling 2): under MB1d the saved row enters the
+    plan and is dropped by the corpus filter, so the count is 1. Since the filter makes the
+    BRIEFS identical either way (`lone-0` is a singleton under both), the count is the
+    observable. MB1d survived the verify set because no sandbox row of the brief's own output
+    had a vector.
 
     The witness first proves the case can fail: a dry-run `memory compile` (default
     exclusions) DOES cluster `lone-0` with the saved row on this store."""
@@ -435,6 +460,9 @@ def test_the_compiling_ops_own_plan_never_holds_an_embedded_saved_brief(spawn):
                     "classes": ["corroborated", "singleton"]},
                    timeout=120, retries=0)
     assert resp.get("ok") is True, resp
+    # L270 ruling 2: the killing observable. The op's own plan holds no out-of-corpus row, so
+    # nothing is dropped; under MB1d the embedded saved row enters the plan and is counted.
+    assert resp["result"]["stats"].get("out_of_corpus_dropped") == 0, resp["result"]["stats"]
     briefs = resp["result"]["briefs"]
     assert sorted(b["label"] for b in briefs if b["class"] == "singleton") == sorted(LONERS), \
         briefs
