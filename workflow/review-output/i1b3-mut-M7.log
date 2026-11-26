@@ -1,0 +1,39 @@
+# local-lane slot=rmxtest1 sha=f8476289ea93962190b184ed99f4aa2408add96f start=2026-11-26 07:53:51 load={ 8.94 8.56 8.57 }
+pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest1/lane/runs/i1b3-mut-M7.TymN/src/refmatrix as checked-hash (bug-037)
+F                                                                        [100%]
+=================================== FAILURES ===================================
+_______________________ test_overflow_becomes_a_pointer ________________________
+
+    def test_overflow_becomes_a_pointer():
+        """AC-6 (D6, ADR-0007 #cap). Three gate units match one call, 2,000 B of text each, at
+        priorities 90 (A), 80 (B), 70 (C): whole, with their labels and the JSON, they exceed the
+        6,000 B `instruction_pre` channel. The deny's stdout is within the channel; A (the highest
+        priority) is whole; C does not fit and is one pointer line naming its id and its file
+        (`cap-c.md`); a `dropped_bytes` ledger row names `cap-c`. `hook_budget` carries the two
+        channels at the spec's sizes (`instruction_pre` 6,000 B, `instruction_post` 4,000 B).
+        HEAD: no dispatcher command is generated."""
+        root, proj = iu.sandbox()
+        for letter, prio in (("A", 90), ("B", 80), ("C", 70)):
+            _cap_unit(proj, letter, prio)
+        r = iu.apply(root)
+        assert r.returncode == 0, f"fixture: --apply failed: {iu.out_of(r)[-1500:]}"
+        hooks = iu.dispatch_hooks(proj)
+        before = len(_ledger(root))
+        r = iu.fire_dispatch(root, hooks, iu.bash_env(proj, S, "capcall now"), timeout=60)
+        out = iu.assert_denied(r, "CAP-A-HEAD", "CAP-A-TAIL")
+        from refmatrix.hook_budget import CHANNEL_BUDGET_BYTES
+        assert (CHANNEL_BUDGET_BYTES.get("instruction_pre"),
+                CHANNEL_BUDGET_BYTES.get("instruction_post")) == (6000, 4000), CHANNEL_BUDGET_BYTES
+>       assert len(r.stdout.strip()) <= CHANNEL_BUDGET_BYTES["instruction_pre"], len(r.stdout)
+E       AssertionError: 6198
+E       assert 6197 <= 6000
+E        +  where 6197 = len(b'{"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": "[r...pfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill ca CAP-C-TAIL"}}')
+E        +    where b'{"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": "[r...pfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill ca CAP-C-TAIL"}}' = <built-in method strip of bytes object at 0x104808200>()
+E        +      where <built-in method strip of bytes object at 0x104808200> = b'{"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": "[r...ill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill ca CAP-C-TAIL"}}\n'.strip
+E        +        where b'{"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": "[r...ill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill ca CAP-C-TAIL"}}\n' = CompletedProcess(args=['/bin/bash', '-c', 'export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; ...apfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill ca CAP-C-TAIL"}}\n', stderr=b'').stdout
+
+tests/test_instruction_dispatch.py:487: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_instruction_dispatch.py::test_overflow_becomes_a_pointer - ...
+1 failed in 0.61s
+exit 1

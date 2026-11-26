@@ -1,0 +1,204 @@
+# local-lane slot=rmxtest1 sha=f4412225f4c2e62beec0248aec939c7e09aa2bc8 start=2026-11-26 07:54:19 load={ 8.25 8.43 8.52 }
+pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest1/lane/runs/i1b3-mut-M17.5R4V/src/refmatrix as checked-hash (bug-037)
+FF                                                                       [100%]LEAKED PROCESS pid=12645 age=23s spawned in tests/test_instruction_dispatch.py::test_dispatch_is_bounded[knob] argv=/opt/local/Library/Frameworks/Python.framework/Versions/3.14/Resources/Python.app/Contents/MacOS/Python /Users/rmxtest1/.venv-lane/bin/rmx rules fire --event PreToolUse root=/private/tmp/rmx-zje8_bl4/r/1/.refmatrix
+  /private/tmp/rmx-zje8_bl4/r/1/.refmatrix's rmxd.pid names None, not pid=12645: not its daemon; signalled
+  SIGTERM sent to pid=12645
+LEAKED PROCESS pid=12864 age=13s spawned in tests/test_instruction_dispatch.py::test_dispatch_is_bounded[default] argv=/opt/local/Library/Frameworks/Python.framework/Versions/3.14/Resources/Python.app/Contents/MacOS/Python /Users/rmxtest1/.venv-lane/bin/rmx rules fire --event PreToolUse root=/private/tmp/rmx-zje8_bl4/r/2/.refmatrix
+  /private/tmp/rmx-zje8_bl4/r/2/.refmatrix's rmxd.pid names None, not pid=12864: not its daemon; signalled
+  SIGTERM sent to pid=12864
+rmx sandbox: 2 leak(s) outlived their tests; the session FAILS (bug-229; task-29.4 #r4); 0 exempt (stdlib resource tracker, L154). Logged in /Users/rmxtest1/lane/runs/i1b3-mut-M17.5R4V/workflow/review-output/leaked-processes.log
+
+=================================== FAILURES ===================================
+________________________ test_dispatch_is_bounded[knob] ________________________
+
+budget = 'knob'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest1/pytest-637/test_dispatch_is_bounded_knob_0')
+
+    @pytest.mark.parametrize("budget", ["knob", "default"])
+    def test_dispatch_is_bounded(budget, tmp_path):
+        """AC-9 (D8's time budget, risk 4). `dispatch-deny-when` (deny `git commit` while src/ is
+        dirty) needs one `git` for its `when:` state; a `git` shim first on PATH sleeps 30 s. The
+        harness runs the command under its own entry's `timeout` (as Claude Code would kill it):
+        the dispatcher returns inside it, exit 0, the call allowed, and ONE failure counted in
+        `hook_failures.jsonl`. `knob`: `RMX_RULES_FIRE_BUDGET_S=0.5`, under the 2 s per-`git`
+        bound, so the dispatcher's own budget is what stops it: the row's cause names the budget.
+        `default`: no knob, the real defaults.
+        HEAD: no dispatcher command is generated."""
+        root, proj, hooks = _setup("dispatch-deny-when", samples=())
+        _entry, hk = iu.the_dispatcher(hooks, "PreToolUse")
+        limit = hk.get("timeout")
+        assert isinstance(limit, int) and limit > 1, f"D8: the entry carries no `timeout`: {hk}"
+        home = iu.shim_home(tmp_path, {"git": iu.SLEEPING_GIT_SHIM})
+        extra = {iu.FIRE_BUDGET_ENV: "0.5"} if budget == "knob" else {}
+        env = iu.hook_env(root, HOME=str(home), **extra)
+        before = len(iu.failure_rows(root))
+        t0 = time.monotonic()
+        try:
+>           r = iu.fire_dispatch(root, hooks, iu.bash_env(proj, S, "git commit -m wip"), env=env,
+                                 timeout=limit)
+
+tests/test_instruction_dispatch.py:588: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/instruction_units_support.py:583: in fire_dispatch
+    return run_entry(hits[0][1]["command"], root, env_in, cwd=cwd, env=env,
+tests/instruction_units_support.py:283: in run_entry
+    return subprocess.run(["/bin/bash", "-c", cmd], input=json.dumps(env_in).encode(),
+/opt/local/Library/Frameworks/Python.framework/Versions/3.14/lib/python3.14/subprocess.py:557: in run
+    stdout, stderr = process.communicate(input, timeout=timeout)
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/opt/local/Library/Frameworks/Python.framework/Versions/3.14/lib/python3.14/subprocess.py:1221: in communicate
+    stdout, stderr = self._communicate(input, endtime, timeout)
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/opt/local/Library/Frameworks/Python.framework/Versions/3.14/lib/python3.14/subprocess.py:2154: in _communicate
+    self._check_timeout(endtime, orig_timeout, stdout, stderr)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <Popen: returncode: -9 args: ['/bin/bash', '-c', 'export RMX_INVOCATION_SOUR...>
+endtime = 1436088.98070925, orig_timeout = 10, stdout_seq = [], stderr_seq = []
+skip_check_and_raise = False
+
+    def _check_timeout(self, endtime, orig_timeout, stdout_seq, stderr_seq,
+                       skip_check_and_raise=False):
+        """Convenience for checking if a timeout has expired."""
+        if endtime is None:
+            return
+        if skip_check_and_raise or _time() > endtime:
+>           raise TimeoutExpired(
+                    self.args, orig_timeout,
+                    output=b''.join(stdout_seq) if stdout_seq else None,
+                    stderr=b''.join(stderr_seq) if stderr_seq else None)
+E           subprocess.TimeoutExpired: Command '['/bin/bash', '-c', 'export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; export OBJC_DISABLE_INITIALIZE_FORK_SAFETY=YES; export TOKENIZERS_PARALLELISM=false; J=$(cat); P=; G=0; F=\'/private/tmp/rmx-zje8_bl4/r/1/.claude/rmx-instructions.prefilter\'; if [ -r "$F" ]; then while IFS=$\'\\t\' read -r e p; do if [ "$e" = PreToolUse ]; then P=$p; G=1; break; fi; done < "$F"; fi; if [ $G = 1 ] && [ -n "$P" ]; then [[ $J =~ $P ]]; if [ $? -eq 1 ]; then exit 0; fi; fi; exec 3>&1; E=$( { printf \'%s\' "$J" | REFMATRIX_ROOT=\'/private/tmp/rmx-zje8_bl4/r/1/.refmatrix\' rmx rules fire --event PreToolUse ; } 2>&1 1>&3 3>&- ); s=$?; exec 3>&-; if [ -n "$E" ]; then printf \'%s\\n\' "$E" >&2; fi; if [ $s -ne 0 ]; then L=${E##*$\'\\n\'}; B=\'\\\'; Q=\'"\'; L=${L//"$B"/"$B$B"}; L=${L//"$Q"/"$B$Q"}; L=${L//$\'\\t\'/ }; L=${L//[[:cntrl:]]/}; if [ -d \'/private/tmp/rmx-zje8_bl4/r/1/.refmatrix\' ]; then printf \'{"ts": %s, "hook": "rules fire PreToolUse", "kind": "dispatcher", "exit": %s, "stderr": "%s"}\\n\' "$(/bin/date +%s)" "$s" "$L" >> \'/private/tmp/rmx-zje8_bl4/r/1/.refmatrix/hook_failures.jsonl\'; else printf \'rmx rules fire PreToolUse: failed (exit %s); no store at /private/tmp/rmx-zje8_bl4/r/1/.refmatrix counts it\\n\' "$s" >&2; fi; fi; exit 0']' timed out after 10 seconds
+
+/opt/local/Library/Frameworks/Python.framework/Versions/3.14/lib/python3.14/subprocess.py:1268: TimeoutExpired
+
+The above exception was the direct cause of the following exception:
+
+budget = 'knob'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest1/pytest-637/test_dispatch_is_bounded_knob_0')
+
+    @pytest.mark.parametrize("budget", ["knob", "default"])
+    def test_dispatch_is_bounded(budget, tmp_path):
+        """AC-9 (D8's time budget, risk 4). `dispatch-deny-when` (deny `git commit` while src/ is
+        dirty) needs one `git` for its `when:` state; a `git` shim first on PATH sleeps 30 s. The
+        harness runs the command under its own entry's `timeout` (as Claude Code would kill it):
+        the dispatcher returns inside it, exit 0, the call allowed, and ONE failure counted in
+        `hook_failures.jsonl`. `knob`: `RMX_RULES_FIRE_BUDGET_S=0.5`, under the 2 s per-`git`
+        bound, so the dispatcher's own budget is what stops it: the row's cause names the budget.
+        `default`: no knob, the real defaults.
+        HEAD: no dispatcher command is generated."""
+        root, proj, hooks = _setup("dispatch-deny-when", samples=())
+        _entry, hk = iu.the_dispatcher(hooks, "PreToolUse")
+        limit = hk.get("timeout")
+        assert isinstance(limit, int) and limit > 1, f"D8: the entry carries no `timeout`: {hk}"
+        home = iu.shim_home(tmp_path, {"git": iu.SLEEPING_GIT_SHIM})
+        extra = {iu.FIRE_BUDGET_ENV: "0.5"} if budget == "knob" else {}
+        env = iu.hook_env(root, HOME=str(home), **extra)
+        before = len(iu.failure_rows(root))
+        t0 = time.monotonic()
+        try:
+            r = iu.fire_dispatch(root, hooks, iu.bash_env(proj, S, "git commit -m wip"), env=env,
+                                 timeout=limit)
+        except subprocess.TimeoutExpired as e:
+>           raise AssertionError(f"risk 4: the dispatcher overran its entry's timeout ({limit} s)") from e
+E           AssertionError: risk 4: the dispatcher overran its entry's timeout (10 s)
+
+tests/test_instruction_dispatch.py:591: AssertionError
+______________________ test_dispatch_is_bounded[default] _______________________
+
+budget = 'default'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest1/pytest-637/test_dispatch_is_bounded_defau0')
+
+    @pytest.mark.parametrize("budget", ["knob", "default"])
+    def test_dispatch_is_bounded(budget, tmp_path):
+        """AC-9 (D8's time budget, risk 4). `dispatch-deny-when` (deny `git commit` while src/ is
+        dirty) needs one `git` for its `when:` state; a `git` shim first on PATH sleeps 30 s. The
+        harness runs the command under its own entry's `timeout` (as Claude Code would kill it):
+        the dispatcher returns inside it, exit 0, the call allowed, and ONE failure counted in
+        `hook_failures.jsonl`. `knob`: `RMX_RULES_FIRE_BUDGET_S=0.5`, under the 2 s per-`git`
+        bound, so the dispatcher's own budget is what stops it: the row's cause names the budget.
+        `default`: no knob, the real defaults.
+        HEAD: no dispatcher command is generated."""
+        root, proj, hooks = _setup("dispatch-deny-when", samples=())
+        _entry, hk = iu.the_dispatcher(hooks, "PreToolUse")
+        limit = hk.get("timeout")
+        assert isinstance(limit, int) and limit > 1, f"D8: the entry carries no `timeout`: {hk}"
+        home = iu.shim_home(tmp_path, {"git": iu.SLEEPING_GIT_SHIM})
+        extra = {iu.FIRE_BUDGET_ENV: "0.5"} if budget == "knob" else {}
+        env = iu.hook_env(root, HOME=str(home), **extra)
+        before = len(iu.failure_rows(root))
+        t0 = time.monotonic()
+        try:
+>           r = iu.fire_dispatch(root, hooks, iu.bash_env(proj, S, "git commit -m wip"), env=env,
+                                 timeout=limit)
+
+tests/test_instruction_dispatch.py:588: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/instruction_units_support.py:583: in fire_dispatch
+    return run_entry(hits[0][1]["command"], root, env_in, cwd=cwd, env=env,
+tests/instruction_units_support.py:283: in run_entry
+    return subprocess.run(["/bin/bash", "-c", cmd], input=json.dumps(env_in).encode(),
+/opt/local/Library/Frameworks/Python.framework/Versions/3.14/lib/python3.14/subprocess.py:557: in run
+    stdout, stderr = process.communicate(input, timeout=timeout)
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/opt/local/Library/Frameworks/Python.framework/Versions/3.14/lib/python3.14/subprocess.py:1221: in communicate
+    stdout, stderr = self._communicate(input, endtime, timeout)
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+/opt/local/Library/Frameworks/Python.framework/Versions/3.14/lib/python3.14/subprocess.py:2154: in _communicate
+    self._check_timeout(endtime, orig_timeout, stdout, stderr)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <Popen: returncode: -9 args: ['/bin/bash', '-c', 'export RMX_INVOCATION_SOUR...>
+endtime = 1436099.358042333, orig_timeout = 10, stdout_seq = [], stderr_seq = []
+skip_check_and_raise = False
+
+    def _check_timeout(self, endtime, orig_timeout, stdout_seq, stderr_seq,
+                       skip_check_and_raise=False):
+        """Convenience for checking if a timeout has expired."""
+        if endtime is None:
+            return
+        if skip_check_and_raise or _time() > endtime:
+>           raise TimeoutExpired(
+                    self.args, orig_timeout,
+                    output=b''.join(stdout_seq) if stdout_seq else None,
+                    stderr=b''.join(stderr_seq) if stderr_seq else None)
+E           subprocess.TimeoutExpired: Command '['/bin/bash', '-c', 'export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; export OBJC_DISABLE_INITIALIZE_FORK_SAFETY=YES; export TOKENIZERS_PARALLELISM=false; J=$(cat); P=; G=0; F=\'/private/tmp/rmx-zje8_bl4/r/2/.claude/rmx-instructions.prefilter\'; if [ -r "$F" ]; then while IFS=$\'\\t\' read -r e p; do if [ "$e" = PreToolUse ]; then P=$p; G=1; break; fi; done < "$F"; fi; if [ $G = 1 ] && [ -n "$P" ]; then [[ $J =~ $P ]]; if [ $? -eq 1 ]; then exit 0; fi; fi; exec 3>&1; E=$( { printf \'%s\' "$J" | REFMATRIX_ROOT=\'/private/tmp/rmx-zje8_bl4/r/2/.refmatrix\' rmx rules fire --event PreToolUse ; } 2>&1 1>&3 3>&- ); s=$?; exec 3>&-; if [ -n "$E" ]; then printf \'%s\\n\' "$E" >&2; fi; if [ $s -ne 0 ]; then L=${E##*$\'\\n\'}; B=\'\\\'; Q=\'"\'; L=${L//"$B"/"$B$B"}; L=${L//"$Q"/"$B$Q"}; L=${L//$\'\\t\'/ }; L=${L//[[:cntrl:]]/}; if [ -d \'/private/tmp/rmx-zje8_bl4/r/2/.refmatrix\' ]; then printf \'{"ts": %s, "hook": "rules fire PreToolUse", "kind": "dispatcher", "exit": %s, "stderr": "%s"}\\n\' "$(/bin/date +%s)" "$s" "$L" >> \'/private/tmp/rmx-zje8_bl4/r/2/.refmatrix/hook_failures.jsonl\'; else printf \'rmx rules fire PreToolUse: failed (exit %s); no store at /private/tmp/rmx-zje8_bl4/r/2/.refmatrix counts it\\n\' "$s" >&2; fi; fi; exit 0']' timed out after 10 seconds
+
+/opt/local/Library/Frameworks/Python.framework/Versions/3.14/lib/python3.14/subprocess.py:1268: TimeoutExpired
+
+The above exception was the direct cause of the following exception:
+
+budget = 'default'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest1/pytest-637/test_dispatch_is_bounded_defau0')
+
+    @pytest.mark.parametrize("budget", ["knob", "default"])
+    def test_dispatch_is_bounded(budget, tmp_path):
+        """AC-9 (D8's time budget, risk 4). `dispatch-deny-when` (deny `git commit` while src/ is
+        dirty) needs one `git` for its `when:` state; a `git` shim first on PATH sleeps 30 s. The
+        harness runs the command under its own entry's `timeout` (as Claude Code would kill it):
+        the dispatcher returns inside it, exit 0, the call allowed, and ONE failure counted in
+        `hook_failures.jsonl`. `knob`: `RMX_RULES_FIRE_BUDGET_S=0.5`, under the 2 s per-`git`
+        bound, so the dispatcher's own budget is what stops it: the row's cause names the budget.
+        `default`: no knob, the real defaults.
+        HEAD: no dispatcher command is generated."""
+        root, proj, hooks = _setup("dispatch-deny-when", samples=())
+        _entry, hk = iu.the_dispatcher(hooks, "PreToolUse")
+        limit = hk.get("timeout")
+        assert isinstance(limit, int) and limit > 1, f"D8: the entry carries no `timeout`: {hk}"
+        home = iu.shim_home(tmp_path, {"git": iu.SLEEPING_GIT_SHIM})
+        extra = {iu.FIRE_BUDGET_ENV: "0.5"} if budget == "knob" else {}
+        env = iu.hook_env(root, HOME=str(home), **extra)
+        before = len(iu.failure_rows(root))
+        t0 = time.monotonic()
+        try:
+            r = iu.fire_dispatch(root, hooks, iu.bash_env(proj, S, "git commit -m wip"), env=env,
+                                 timeout=limit)
+        except subprocess.TimeoutExpired as e:
+>           raise AssertionError(f"risk 4: the dispatcher overran its entry's timeout ({limit} s)") from e
+E           AssertionError: risk 4: the dispatcher overran its entry's timeout (10 s)
+
+tests/test_instruction_dispatch.py:591: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_instruction_dispatch.py::test_dispatch_is_bounded[knob] - A...
+FAILED tests/test_instruction_dispatch.py::test_dispatch_is_bounded[default]
+2 failed in 24.10s
+exit 1

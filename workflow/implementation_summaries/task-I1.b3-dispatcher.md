@@ -25,9 +25,12 @@ GREEN for [[task-I1.b3-dispatcher]] on branch `task-I1.b3-dispatcher` (clone
 GREEN `c3df67a2` merged). Commits: `fa673178` (the build), `771204aa` (both tool entries rendered,
 since reverted; the cost harness target), `ed5e0428` (CLI tree, `--instructions` help),
 `fd87e50f` (AC-12), `8ee625d0` (telemetry producer map; channel order), `502637cd` (per-event
-rendering, lead ruling [[#flag-trap1]]). `src/` plus the
+rendering, lead ruling [[#flag-trap1]]), `a1b3559c` (AC-12 on the final command); merges of
+red-i1b3's follow-ups `ecee7d42` (`19a7f486`), `34c293dc` (`674bb373`), `a5ad7a30` (`a0a9b7ff`,
+with `e958e960`). Final sha: the commit carrying this summary. `src/` plus the
 regenerated CLI tree, the measurement and its harness; no test was written or edited. RED's 56
-failing tests pass and RED's other 272 still pass. {#lead}
+failing tests pass and RED's other 272 still pass; with RED's follow-ups merged, its 5 files
+and `test_task25_1_recall_budget.py` are 471 passed, 1 xpassed at `a5ad7a30`. {#lead}
 
 ## What changed {#changes}
 
@@ -84,7 +87,8 @@ any unit delivered, with a `:none` sidecar line for the idle one; flagged to the
 ruling: D1 and trap 1 win, the helper is wrong** (a deny-only project saves one bash spawn per
 tool call). `502637cd` reverts to per-event rendering and drops the `:none` line (an entry now
 exists only for an event with a sidecar line). red-i1b3 changes the helper and pins that a
-deny-only project renders no PostToolUse entry; merged at @REDSHA@.
+deny-only project renders no PostToolUse entry; merged at `34c293dc` (`674bb373`) and
+`a5ad7a30` (`a0a9b7ff`: M2's fixture compiles a unit for each tool event).
 
 ## Lane logs {#logs}
 
@@ -94,7 +98,8 @@ deny-only project renders no PostToolUse entry; merged at @REDSHA@.
 | `i1b3-green-r1` | `fa673178` | RED's 5 files | 16 failed (AC-10, [[#flag-trap1]]), 312 passed |
 | `i1b3-green-r2` | `771204aa` | RED's 5 files | **328 passed** |
 | `i1b3-green-verify-0/1/2` | `ed5e0428` | 194 files: every test importing a changed module or running `rmx`, the nine guards | 1035 passed; 3 failed, 1245 passed, 1 xpassed; 1305 passed, 1 skipped |
-| `i1b3-green-final` | `34c293dc` | 67 files: [[#final-set]] | @FINAL@ |
+| `i1b3-green-final` | `34c293dc` | 67 files: [[#final-set]] | 1 failed, 1804 passed, 1 skipped, 1 xpassed: M2's fixture had only a Post-landing unit (red-i1b3 fixed it, `a0a9b7ff`) |
+| `i1b3-green-final-m2` | `a5ad7a30` | RED's 5 files + `test_task25_1_recall_budget.py` | **471 passed, 1 xpassed** |
 
 Step 0: at `5beefdd8` 55 of the 56 failed with `ValueError: instructions: unknown event
 'PreToolUse' (known: PreCompact, SessionStart, InstructionsLoaded)`, where RED's notes

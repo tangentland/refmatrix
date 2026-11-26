@@ -1,0 +1,199 @@
+# local-lane slot=rmxtest1 sha=8cfc9f5e203fe473a1790e6b7ce2b88acd584ff3 start=2026-11-26 07:53:54 load={ 8.94 8.56 8.57 }
+pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest1/lane/runs/i1b3-mut-M9.BB9c/src/refmatrix as checked-hash (bug-037)
+FFFF.F                                                                   [100%]
+=================================== FAILURES ===================================
+___________________ test_capture_failures_are_counted[input] ___________________
+
+event = 'input'
+
+    @pytest.mark.parametrize("event", iu.CAPTURE_EVENTS)
+    def test_capture_failures_are_counted(event):
+        """AC-8 (D9). Option absent: each of the four capture commands is exactly HEAD's
+        (`<HOOK_ENV>rmx focus hook --event <e> 2>/dev/null || true`). Option on: each is one
+        command holding no `2>/dev/null` and no `|| true`; fired with `<store>/stm` unwritable it
+        exits 0 and `hook_failures.jsonl` gains ONE row; the next SessionStart prints exactly one
+        `rmx focus hook: 1 capture failure(s) since <ts> (last: <event>: <cause>)` line (the event
+        named as the capture event or its hook event) and no dispatcher-failed line; fired again,
+        it prints none. `tool-pre` reaches `Stm._write_inflight`, which swallows an OSError today
+        (a trap for GREEN: C13 says a capture failure is counted).
+        HEAD: the option renders the capture commands unchanged (`2>/dev/null || true`)."""
+        from refmatrix.hooks import HOOK_ENV
+        root, proj = iu.sandbox()
+        iu.install_local(proj)
+        r = iu.apply(root)
+        assert r.returncode == 0, iu.out_of(r)[-1500:]
+        base = _capture_commands(iu.render_hooks(proj, instructions=None))
+        on_hooks = iu.dispatch_hooks(proj)
+        on = _capture_commands(on_hooks)
+        for e in iu.CAPTURE_EVENTS:
+            assert [c for _ev, c in base.get(e, [])] == [
+                HOOK_ENV + f"rmx focus hook --event {e} 2>/dev/null || true"], (e, base.get(e))
+            assert len(on.get(e, [])) == 1, (e, on.get(e))
+            _ev, cmd = on[e][0]
+>           assert "2>/dev/null" not in cmd and "|| true" not in cmd, (
+                f"D9: the {e} capture entry is still masked under the option: {cmd}")
+E           AssertionError: D9: the input capture entry is still masked under the option: export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; export OBJC_DISABLE_INITIALIZE_FORK_SAFETY=YES; export TOKENIZERS_PARALLELISM=false; rmx focus hook --event input 2>/dev/null || true
+E           assert ('2>/dev/null' not in 'export RMX_...null || true'
+E             
+E             '2>/dev/null' is contained here:
+E               ent input 2>/dev/null || true
+E             ?           +++++++++++)
+
+tests/test_hook_wiring.py:550: AssertionError
+___________________ test_capture_failures_are_counted[tool] ____________________
+
+event = 'tool'
+
+    @pytest.mark.parametrize("event", iu.CAPTURE_EVENTS)
+    def test_capture_failures_are_counted(event):
+        """AC-8 (D9). Option absent: each of the four capture commands is exactly HEAD's
+        (`<HOOK_ENV>rmx focus hook --event <e> 2>/dev/null || true`). Option on: each is one
+        command holding no `2>/dev/null` and no `|| true`; fired with `<store>/stm` unwritable it
+        exits 0 and `hook_failures.jsonl` gains ONE row; the next SessionStart prints exactly one
+        `rmx focus hook: 1 capture failure(s) since <ts> (last: <event>: <cause>)` line (the event
+        named as the capture event or its hook event) and no dispatcher-failed line; fired again,
+        it prints none. `tool-pre` reaches `Stm._write_inflight`, which swallows an OSError today
+        (a trap for GREEN: C13 says a capture failure is counted).
+        HEAD: the option renders the capture commands unchanged (`2>/dev/null || true`)."""
+        from refmatrix.hooks import HOOK_ENV
+        root, proj = iu.sandbox()
+        iu.install_local(proj)
+        r = iu.apply(root)
+        assert r.returncode == 0, iu.out_of(r)[-1500:]
+        base = _capture_commands(iu.render_hooks(proj, instructions=None))
+        on_hooks = iu.dispatch_hooks(proj)
+        on = _capture_commands(on_hooks)
+        for e in iu.CAPTURE_EVENTS:
+            assert [c for _ev, c in base.get(e, [])] == [
+                HOOK_ENV + f"rmx focus hook --event {e} 2>/dev/null || true"], (e, base.get(e))
+            assert len(on.get(e, [])) == 1, (e, on.get(e))
+            _ev, cmd = on[e][0]
+>           assert "2>/dev/null" not in cmd and "|| true" not in cmd, (
+                f"D9: the {e} capture entry is still masked under the option: {cmd}")
+E           AssertionError: D9: the input capture entry is still masked under the option: export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; export OBJC_DISABLE_INITIALIZE_FORK_SAFETY=YES; export TOKENIZERS_PARALLELISM=false; rmx focus hook --event input 2>/dev/null || true
+E           assert ('2>/dev/null' not in 'export RMX_...null || true'
+E             
+E             '2>/dev/null' is contained here:
+E               ent input 2>/dev/null || true
+E             ?           +++++++++++)
+
+tests/test_hook_wiring.py:550: AssertionError
+_________________ test_capture_failures_are_counted[tool-pre] __________________
+
+event = 'tool-pre'
+
+    @pytest.mark.parametrize("event", iu.CAPTURE_EVENTS)
+    def test_capture_failures_are_counted(event):
+        """AC-8 (D9). Option absent: each of the four capture commands is exactly HEAD's
+        (`<HOOK_ENV>rmx focus hook --event <e> 2>/dev/null || true`). Option on: each is one
+        command holding no `2>/dev/null` and no `|| true`; fired with `<store>/stm` unwritable it
+        exits 0 and `hook_failures.jsonl` gains ONE row; the next SessionStart prints exactly one
+        `rmx focus hook: 1 capture failure(s) since <ts> (last: <event>: <cause>)` line (the event
+        named as the capture event or its hook event) and no dispatcher-failed line; fired again,
+        it prints none. `tool-pre` reaches `Stm._write_inflight`, which swallows an OSError today
+        (a trap for GREEN: C13 says a capture failure is counted).
+        HEAD: the option renders the capture commands unchanged (`2>/dev/null || true`)."""
+        from refmatrix.hooks import HOOK_ENV
+        root, proj = iu.sandbox()
+        iu.install_local(proj)
+        r = iu.apply(root)
+        assert r.returncode == 0, iu.out_of(r)[-1500:]
+        base = _capture_commands(iu.render_hooks(proj, instructions=None))
+        on_hooks = iu.dispatch_hooks(proj)
+        on = _capture_commands(on_hooks)
+        for e in iu.CAPTURE_EVENTS:
+            assert [c for _ev, c in base.get(e, [])] == [
+                HOOK_ENV + f"rmx focus hook --event {e} 2>/dev/null || true"], (e, base.get(e))
+            assert len(on.get(e, [])) == 1, (e, on.get(e))
+            _ev, cmd = on[e][0]
+>           assert "2>/dev/null" not in cmd and "|| true" not in cmd, (
+                f"D9: the {e} capture entry is still masked under the option: {cmd}")
+E           AssertionError: D9: the input capture entry is still masked under the option: export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; export OBJC_DISABLE_INITIALIZE_FORK_SAFETY=YES; export TOKENIZERS_PARALLELISM=false; rmx focus hook --event input 2>/dev/null || true
+E           assert ('2>/dev/null' not in 'export RMX_...null || true'
+E             
+E             '2>/dev/null' is contained here:
+E               ent input 2>/dev/null || true
+E             ?           +++++++++++)
+
+tests/test_hook_wiring.py:550: AssertionError
+____________________ test_capture_failures_are_counted[say] ____________________
+
+event = 'say'
+
+    @pytest.mark.parametrize("event", iu.CAPTURE_EVENTS)
+    def test_capture_failures_are_counted(event):
+        """AC-8 (D9). Option absent: each of the four capture commands is exactly HEAD's
+        (`<HOOK_ENV>rmx focus hook --event <e> 2>/dev/null || true`). Option on: each is one
+        command holding no `2>/dev/null` and no `|| true`; fired with `<store>/stm` unwritable it
+        exits 0 and `hook_failures.jsonl` gains ONE row; the next SessionStart prints exactly one
+        `rmx focus hook: 1 capture failure(s) since <ts> (last: <event>: <cause>)` line (the event
+        named as the capture event or its hook event) and no dispatcher-failed line; fired again,
+        it prints none. `tool-pre` reaches `Stm._write_inflight`, which swallows an OSError today
+        (a trap for GREEN: C13 says a capture failure is counted).
+        HEAD: the option renders the capture commands unchanged (`2>/dev/null || true`)."""
+        from refmatrix.hooks import HOOK_ENV
+        root, proj = iu.sandbox()
+        iu.install_local(proj)
+        r = iu.apply(root)
+        assert r.returncode == 0, iu.out_of(r)[-1500:]
+        base = _capture_commands(iu.render_hooks(proj, instructions=None))
+        on_hooks = iu.dispatch_hooks(proj)
+        on = _capture_commands(on_hooks)
+        for e in iu.CAPTURE_EVENTS:
+            assert [c for _ev, c in base.get(e, [])] == [
+                HOOK_ENV + f"rmx focus hook --event {e} 2>/dev/null || true"], (e, base.get(e))
+            assert len(on.get(e, [])) == 1, (e, on.get(e))
+            _ev, cmd = on[e][0]
+>           assert "2>/dev/null" not in cmd and "|| true" not in cmd, (
+                f"D9: the {e} capture entry is still masked under the option: {cmd}")
+E           AssertionError: D9: the input capture entry is still masked under the option: export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; export OBJC_DISABLE_INITIALIZE_FORK_SAFETY=YES; export TOKENIZERS_PARALLELISM=false; rmx focus hook --event input 2>/dev/null || true
+E           assert ('2>/dev/null' not in 'export RMX_...null || true'
+E             
+E             '2>/dev/null' is contained here:
+E               ent input 2>/dev/null || true
+E             ?           +++++++++++)
+
+tests/test_hook_wiring.py:550: AssertionError
+______________ test_no_memory_path_hook_is_silenced[instructions] ______________
+
+option = 'instructions'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest1/pytest-633/test_no_memory_path_hook_is_si1')
+
+    @pytest.mark.parametrize("option", ["base", "instructions"])
+    def test_no_memory_path_hook_is_silenced(option, tmp_path):
+        """Everything between a memory file and the store shouts. Non-memory
+        plumbing (sync flush, primer, focus events) may stay quiet. `instructions`
+        (task-I1.b3 AC-8): the block rendered with the option on; the capture entries
+        and the instruction entries join the markers, and at least the four capture
+        commands are there to check. HEAD: the option leaves the capture entries
+        masked (`2>/dev/null || true`)."""
+        if option == "base":
+            block = _claude_hook_block(tmp_path / ".refmatrix")
+            markers = MEMORY_PATH_MARKERS
+        else:
+            proj = _project(tmp_path)
+            block = hooks_mod.render_managed(proj, {"search": False, "primer": False,
+                                                    "instructions": list(_iu2.DISPATCH_EVENTS)})
+            markers = MEMORY_PATH_MARKERS + _INSTRUCTION_MEMORY_MARKERS
+            capture = [c for _ev, _m, c in _cmds(block) if "focus hook --event " in c
+                       and "session-start" not in c and "compact-marker" not in c]
+            assert len(capture) == 4, capture
+        for ev, _, c in _cmds(block):
+            if any(m in c for m in markers):
+>               assert "2>/dev/null" not in c, f"{ev}: silenced memory path: {c}"
+E               AssertionError: PostToolUse: silenced memory path: export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; export OBJC_DISABLE_INITIALIZE_FORK_SAFETY=YES; export TOKENIZERS_PARALLELISM=false; rmx focus hook --event tool 2>/dev/null || true
+E               assert '2>/dev/null' not in 'export RMX_...null || true'
+E                 
+E                 '2>/dev/null' is contained here:
+E                   vent tool 2>/dev/null || true
+E                 ?           +++++++++++
+
+tests/test_hooks_reproducible.py:146: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_hook_wiring.py::test_capture_failures_are_counted[input] - ...
+FAILED tests/test_hook_wiring.py::test_capture_failures_are_counted[tool] - A...
+FAILED tests/test_hook_wiring.py::test_capture_failures_are_counted[tool-pre]
+FAILED tests/test_hook_wiring.py::test_capture_failures_are_counted[say] - As...
+FAILED tests/test_hooks_reproducible.py::test_no_memory_path_hook_is_silenced[instructions]
+5 failed, 1 passed in 2.06s
+exit 1
