@@ -212,3 +212,18 @@ run on the lane over the whole `test_ledgers_share_one_helper`: {#fold-stamp-lea
 Logs: `i1b2-fold-b1-base.log`, `i1b2-fold-b1-B1a.log`, `i1b2-fold-b1-B1ab.log`. On
 `c3df67a2` the bad-ts E lines are unchanged in reason (the handoff save exits 1; `rules
 loaded` now fails first on its `Traceback` check). {#fold-stamp-result}
+
+### Confirm-lite b2-c1-S1: a line nested past the recursion limit {#fold-deep-nest}
+
+Tests at `4cc63a42` (docstring `f15be289`), on `18c5c149`, whose `src/` equals `aec4ccc1`'s.
+`test_ledgers_share_one_helper[handoff-deep-nest]` and `[instructions-deep-nest]` plant one
+line of 200,000 `[` and 200,000 `]` in a ledger with no reap stamp. To pass: the line is kept
+in the file and counted as one unreadable line, by the ledger and by the view; the append
+writes its row; the stamp is written at `now`, and no reap error is said; the PreCompact save
+exits 0 and prints its instruction (handoff), `rules loaded` exits 0 (instructions); both views
+render. The tests' own reader (`iu.ledger_rows`) counts a `RecursionError` as unreadable. {#fold-deep-nest-lead}
+
+Lane `i1b2-fold-deep-nest` at `f15be289`, that test only: **2 failed, 8 passed**.
+- `[handoff-deep-nest]`: `S1(c1): the PreCompact save exits 1: … jsonl_ledger.py, line 107, in _parse … RecursionError: Stack overflow (used 16352 kB) while decoding a JSON array from a unicode string`.
+- `[instructions-deep-nest]`: ``S1(c1): `rules loaded` crashed on a planted line: … line 107, in _parse … RecursionError: …``.
+{#fold-deep-nest-result}
