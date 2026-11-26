@@ -139,14 +139,28 @@ def lanes(ps: list[dict]) -> dict:
 
 
 def clones() -> dict[str, str]:
-    out = {}
+    return {p: v["group"] for p, v in registrations().items()}
+
+
+def registrations() -> dict[str, dict]:
+    """lane-groups.conf lines: `<group> <repo> [<agent> <start ISO> <budget min>]`. The optional
+    three name the agent working in the clone, when it started, and its time box
+    (operating-rules #time). The watch alerts at 150% of the box (the rule's stop point)."""
+    out: dict[str, dict] = {}
     try:
         for line in GROUPS_CONF.read_text().splitlines():
             f = line.split()
-            if len(f) == 2 and not f[0].startswith("#"):
-                out[f[1]] = f[0]
+            if len(f) >= 2 and not f[0].startswith("#"):
+                r = {"group": f[0]}
+                if len(f) >= 5:
+                    try:
+                        r.update(agent=f[2], start=time.mktime(time.strptime(f[3], "%Y-%m-%dT%H:%M")),
+                                 budget_min=int(f[4]))
+                    except ValueError:
+                        r["bad_budget_line"] = line
+                out[f[1]] = r
     except OSError as e:
-        out["<groups conf unreadable>"] = str(e)
+        out["<groups conf unreadable>"] = {"group": "?", "error": str(e)}
     return out
 
 
@@ -196,6 +210,14 @@ def sample(state: dict) -> dict:
         if n > PER_REPO_MAX:
             alerts.append(f"{n} lane runs in flight for {repo} (cap {PER_REPO_MAX})")
     grp = clones()
+    for path, r in registrations().items():
+        if "start" in r:
+            used = (time.time() - r["start"]) / 60
+            if used > 1.5 * r["budget_min"]:
+                alerts.append(f"agent {r['agent']} at {used:.0f} min, past 150% of its "
+                              f"{r['budget_min']} min box ({Path(path).name})")
+        if "bad_budget_line" in r:
+            alerts.append(f"lane-groups.conf line unreadable: {r['bad_budget_line']}")
     agents = {}
     for path, g in grp.items():
         a = clone_activity(path)
@@ -203,6 +225,11 @@ def sample(state: dict) -> dict:
             continue
         a["group"] = g
         a["lane_runs"] = per_repo.get(path, 0)
+        reg = registrations().get(path, {})
+        if "start" in reg:
+            a["agent"] = reg["agent"]
+            a["used_min"] = round((time.time() - reg["start"]) / 60)
+            a["budget_min"] = reg["budget_min"]
         stale = [r["name"] for r in ln["runs"] if r["repo"] == path and a["head"]
                  and not a["head"].startswith(r["sha"][:7]) and re.fullmatch(r"[0-9a-f]{7,40}", r["sha"])
                  and subprocess.run(["git", "-C", path, "merge-base", "--is-ancestor", r["sha"], "HEAD"],
@@ -238,8 +265,10 @@ def render(s: dict) -> str:
             ca = f"{a['commit_age_s'] // 60}m" if a["commit_age_s"] is not None else "-"
             la = f"{a['log_age_s'] // 60}m" if a["log_age_s"] is not None else "-"
             extra = f"  OLD-SHA runs: {a['runs_on_old_sha']}" if a.get("runs_on_old_sha") else ""
+            box = (f", {a['agent']} {a['used_min']}/{a['budget_min']} min"
+                   if "agent" in a else "")
             out.append(f"  [{a['group']}] {Path(path).name}: runs {a['lane_runs']}, last commit {ca}, "
-                       f"last log {la}{extra}")
+                       f"last log {la}{box}{extra}")
     for h in s["hogs"]:
         out.append(f"  hog {h['cpu']:.0f}%: {h['cmd']}")
     out.append("ALERTS: " + ("; ".join(s["alerts"]) if s["alerts"] else "none"))

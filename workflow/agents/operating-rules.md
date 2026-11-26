@@ -50,10 +50,17 @@ reporting back". These are the failures seen that day:
 
 ## Time boxes and check-ins {#time}
 
-- If your brief gives a phase a time budget, keep to it. Otherwise:
-  - a RED or GREEN phase gets 90 minutes;
-  - a confirm-lite gets 30;
-  - a full ch-bsd pass gets 90.
+- If your brief gives a phase a time budget, keep to it. Otherwise use these defaults. They
+  were reset on 2026-11-26 once targeted mutants, the per-clone cap, the queue groups and
+  bug-336's Spotlight fix were in place (the user: "there is no reason why the new work should be
+  expected to have the same durations"):
+  - a RED phase, with its mutation pass, gets 45 minutes;
+  - a GREEN phase, from build through verify and mutants to the summary, gets 60;
+  - a fold round gets 30;
+  - a confirm-lite gets 20;
+  - a full ch-bsd pass gets 60.
+- The lead records your start and budget in `scripts/lane-groups.conf`, and
+  `scripts/utilization.py watch` alerts when you pass it.
 - Send the lead a one-line status by `SendMessage` at least every 45 minutes: what is running,
   what is done, and when you expect to finish. Send one at once if you are blocked.
 - At 150% of the budget, stop. Report what is done and what is not, and mark anything unrun as
