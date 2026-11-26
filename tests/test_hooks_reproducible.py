@@ -515,6 +515,35 @@ def _pack_not_selected(pythonpath: str) -> None:
     assert r.returncode == 0, f"--check failed in a project with no stack selected:\n{out}"
     assert not [ln for ln in out.splitlines() if "missing" in ln], (
         f"--check demands a file of an unselected pack:\n{out}")
+    # ch-bsd h1b-r1 G1 (mutant X1): the unselected pack files are not silent; --check says so
+    _assert_not_selected_line(out, len(packs), {"docker"})
+    # G2 (mutant X3): a LOCAL file at a pack path is the project's own unit. It is listed
+    # `local` and compiled; it never vanishes because a packaged file of an unselected stack
+    # sits at the same path (lead ruling on the fold; H1.c #d6 later refuses such a name).
+    local = proj / ".claude" / "skills" / "gmd-curator-docker" / "SKILL.md"
+    local.parent.mkdir(parents=True, exist_ok=True)
+    local.write_text(tree["skills/gmd-curator-docker/SKILL.md"].decode("utf-8")
+                     .replace("id: gmd-curator-docker\n", "id: local-at-a-pack-path\n", 1),
+                     encoding="utf-8")
+    r = _iu.apply(root, git=True, **pp)
+    assert r.returncode == 0, _iu.out_of(r)
+    ids = {e["id"] for e in json.loads(_iu.compiled_bytes(proj) or b'{"units": []}')["units"]}
+    assert "local-at-a-pack-path" in ids, (
+        f"a local unit at a pack path was dropped from the compile: {sorted(ids)}")
+    r = _iu.check(root, **pp)
+    out = _iu.out_of(r)
+    assert r.returncode == 0, out
+    assert _iu.lines_with(out, "local", ".claude/skills/gmd-curator-docker/SKILL.md"), (
+        f"a local unit at a pack path is not listed as local by --check:\n{out}")
+
+
+def _assert_not_selected_line(out: str, n: int, stacks: "set[str]") -> None:
+    """--check names the pack files it leaves out: `not selected <n> pack file(s) of stack(s)
+    <a>, <b>…` (build-h1b's line; G1)."""
+    hit = [ln for ln in out.splitlines() if f"not selected {n} pack file(s)" in ln]
+    assert len(hit) == 1, f"no `not selected {n} pack file(s)` line in --check:\n{out}"
+    named = {x.strip() for x in hit[0].split("stack(s)", 1)[-1].split(":", 1)[0].split(",")}
+    assert stacks <= named, f"the line does not name the stacks {sorted(stacks)}: {hit[0]}"
 
 
 # ---- task-H1.b AC-6: `rmx init` installs the cores and `--check` classes them --------------
@@ -558,6 +587,9 @@ def _init_then_check(tmp_path: Path, monkeypatch) -> None:
                    if p.is_file() and _iu.pack_of(
                        p.relative_to(proj / ".claude").as_posix(), roles))
     assert not stray, f"`rmx init` installed pack files: {stray}\n{ctx}"
+    packs = _iu.pack_files(_iu.packaged_tree(), roles)
+    stacks = {stack for _, stack in packs.values()}
+    _assert_not_selected_line(out, len(packs), stacks)
 
 
 _GIT_CASES = ["marked-body-rewritten", "unmarked-hook-listed", "marked-hook-unknown-name"]
