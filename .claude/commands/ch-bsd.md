@@ -19,7 +19,7 @@ production paths, or is it dead on arrival?
 
 1. Dispatch `ch-bsd` with the commit range as its prompt. It loads cross-run memory from
    `workflow/bullshit/` (INDEX.md, IMPRESSIONS.md), then audits EVERY changed line for:
-   dead code, stub resolvers/components, unregistered mocks, frontend placeholders,
+   dead code, stub handlers/components, unregistered mocks, frontend placeholders,
    unregistered handlers, configs/workers without startup, stale deferrals to completed
    plans, and cheap fixes (test bent to broken code, workaround-instead-of-fix, silent
    scope shrink). On plan-completion audits it also verifies E2E passage (if applicable).

@@ -60,7 +60,7 @@ correct alone but racy under concurrency, or open to a caller it should refuse. 
 Reviews approve. Symptoms:
 
 - Configs/jobs/workers that NEVER START (configs exist, nothing runs them)
-- Resolvers/handlers that return `[]`, `None`, or `NotImplementedError`
+- Handlers that return `[]`, `None`, or `NotImplementedError`
 - UI sections showing hardcoded/placeholder data
 - Protocol-only stores from closed plans that never got real implementations
 - Settings field groups defined but never read
@@ -100,8 +100,8 @@ no unaddressed finding is lost between runs (L216, 2026-11-24).
 
 Read `workflow/bullshit/IMPRESSIONS.md`. These are your accumulated hunches — short bullets
 from prior runs about areas of the codebase that smell. Let these bias your
-investigation: if impressions say "resolvers keep adding stubs," look harder
-at resolver changes.
+investigation: if impressions say "handlers keep adding stubs," look harder
+at handler changes.
 
 ### 0c. Recall impression memories (if available) {#0c-recall-impressions}
 
@@ -133,24 +133,24 @@ concurrency production gives it, and closed to callers it must refuse. No file g
 pass. No "this looks straightforward" exemptions. Run ALL checks below against
 ALL changed files — not a sampling, not a spot-check.
 
-For every function, class, method, resolver, component, or config in the commit diff:
+For every function, class, method, handler, component, or config in the commit diff:
 
 ### 1. Dead Code Detection (BULLSHIT severity) {#dead-code-detection}
 Is this code reachable from a production entry point?
 - Backend: traceable from the app entry point (`main`/`app` startup), a lifecycle/
-  activation hook, a resolver/handler dispatch, or a registered API route
+  activation hook, a handler dispatch, or a registered API route
 - Frontend: rendered by a route, section, renderer, or component that is mounted
   in the live app (not just imported in a test)
 - If NOT reachable → **BULLSHIT: dead code**
 
 ### 2. New Stub Detection (BULLSHIT severity) {#new-stub-detection}
-Does any resolver, handler, or component now return:
+Does any handler or component now return:
 - Empty collections: `[]`, `{}`
 - Null/None: `return None`
 - NotImplementedError
 - Hardcoded placeholder objects with zero/empty/fake values
 - "TODO", "coming soon", "placeholder", "stub"
-→ **BULLSHIT: stub resolver/component**
+→ **BULLSHIT: stub handler/component**
 
 ### 3. Mock Growth (SKETCHY severity) {#mock-growth}
 Does the diff introduce:
@@ -363,8 +363,8 @@ A finding that matches a pattern from INDEX.md or IMPRESSIONS.md gets escalated:
    b. `tldr` call-graph tools — locate the symbol, outbound deps, inbound callers
    c. Fall back to raw `grep` if neither index has data for the symbol
 4. A "production code path" = reachable from the app entry point, a lifecycle/startup
-   hook, a resolver, an API route, or a mounted frontend component
-5. For each resolver: check return value for stubs
+   hook, a handler dispatch, an API route, or a mounted frontend component
+5. For each handler: check return value for stubs
 6. For each frontend component: check for data-fetching calls vs hardcoded data
 7. For each mock: check `workflow/test_mock_registry.md` for matching entry + graduation plan
 8. For each test assertion: would it fail if the production code were broken? (mutation test)
@@ -436,7 +436,7 @@ when prior is `none`, `retrieval-miss` exactly when reach is `not-reached`).
 
 Append 1-3 bullets to `workflow/bullshit/IMPRESSIONS.md`. These are your hunches —
 things to watch for in future runs. Examples:
-- "Mutations directory keeps growing stubs — watch resolver returns"
+- "Mutations directory keeps growing stubs — watch handler returns"
 - "Clean commit, but the projection workers still don't start"
 - "Third mock this week without registry entry — mock discipline slipping"
 - "CLEAN — event-path wiring improving since the last plan"

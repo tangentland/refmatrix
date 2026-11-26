@@ -209,7 +209,7 @@ First-run sequence on a project.
 
 1. **Discover the doc layout.** Don't impose conventions.
    ```bash
-   fd -e md -e gmd -E node_modules -E .venv -E .tldr -E .git -E graphify-out
+   fd -e md -e gmd -E .tldr -E .git -E graphify-out   # fd skips gitignored dirs (vendored deps, envs)
    ls -d docs/ documentation/ wiki/ .gmd/ 2>/dev/null
    ```
    Pick the existing primary docs dir. If none, propose `docs/` and ask.

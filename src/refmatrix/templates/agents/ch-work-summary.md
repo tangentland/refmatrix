@@ -107,7 +107,7 @@ Every report (both modes) follows this structure:
 
 - **Code style**: How the implementation should feel (functional vs. OOP, dense vs. sparse)
 - **UI design language**: Visual patterns, component library conventions, layout approach
-- **API design**: REST vs. GraphQL patterns, naming conventions, error handling style
+- **API design**: the API style (resource, RPC or query-language patterns), naming conventions, error handling style
 - **Test style**: Unit vs. integration vs. E2E balance, mock governance compliance
 
 ### 5. UI Flow / Operations {#ui-flow-operations}

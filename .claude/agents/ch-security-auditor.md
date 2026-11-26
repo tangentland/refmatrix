@@ -80,7 +80,7 @@ Read these files at the start of every security audit. Do not skip.
 
 | Threat | Vector | Mitigation |
 |--------|--------|------------|
-| Auth bypass | Missing auth check on endpoint/resolver | Auth middleware on ALL routes, test with real auth fixture |
+| Auth bypass | Missing auth check on endpoint/handler | Auth middleware on ALL routes, test with real auth fixture |
 | Query complexity attack | Deeply nested queries exhaust server | Query depth limiting, complexity scoring |
 | Schema/spec leak | API schema exposed in production | Disable introspection/spec endpoints in production |
 | Batch abuse | Multiple mutations in single request | Rate limiting per operation type |
@@ -169,7 +169,7 @@ mechanism) come from that stack's cell.
 | Rule | Why |
 |------|-----|
 | Credentials in source code or logs | Direct service/account compromise |
-| Missing auth on API endpoint or resolver | Data exfiltration, unauthorized actions |
+| Missing auth on API endpoint or handler | Data exfiltration, unauthorized actions |
 | `eval()` or `exec()` with user input | Remote code execution |
 | Token accepted without signature verification | Authentication bypass |
 | Unsafe deserialization of user-controlled data | Arbitrary code execution |
