@@ -359,7 +359,7 @@ def ledger_rows(path: Path) -> "tuple[list[dict], int]":
             continue
         try:
             r = json.loads(ln)
-        except ValueError:
+        except (ValueError, RecursionError):   # a line nested past the recursion limit
             bad += 1
             continue
         if isinstance(r, dict):

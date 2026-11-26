@@ -458,7 +458,8 @@ def _rows_after(path: Path) -> "tuple[list[dict], int]":
 
 
 _LEDGERS += ["handoff-bad-ts", "instructions-bad-ts", "append-waits-for-the-lock",
-             "handoff-lone-surrogate", "helper-row-epoch-raises"]
+             "handoff-lone-surrogate", "helper-row-epoch-raises", "handoff-deep-nest",
+             "instructions-deep-nest"]
 
 
 def _helper_reap_survives_a_raising_row_epoch(now: int) -> None:
@@ -524,52 +525,70 @@ def _stamped_without_reap_error(path: Path, now: int, stderr: str) -> None:
     assert "reap" not in stderr.lower(), f"B1: the append said a reap error: {stderr[-600:]}"
 
 
-def _planted_bad_ts(which: str, now: int) -> None:
-    """B1 (bsd-i1b2 r1): a planted row whose `ts` cannot be converted, in a ledger with no reap
-    stamp (so the next append reaps): the append, the PreCompact save and the views survive."""
+# b2-c1-S1 (bsd-i1b2 confirm-lite 18c5c149): one ledger line nested deeper than the
+# interpreter's recursion limit. `json.loads` raises RecursionError (not a ValueError) on it.
+DEEP_NEST = "[" * 200_000 + "]" * 200_000
+
+
+def _planted_bad_ts(which: str, now: int, kind: str = "bad-ts") -> None:
+    """A planted line in a ledger with no reap stamp (so the next append reaps): the append,
+    the PreCompact save and the views survive. `bad-ts` (B1, bsd-i1b2 r1): a valid row whose
+    `ts` cannot be converted, kept as a row. `deep-nest` (b2-c1-S1): a line nested 200,000
+    deep, kept in the file and counted as ONE unreadable line by the ledger and by the view."""
+    tag = "B1" if kind == "bad-ts" else "S1(c1)"
     if which == "handoff":
         root, proj = iu.sandbox()
         hooks = iu.render_hooks(proj)
         path = iu.handoff_ledger_path(root)
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps({"ts": BAD_TS, "event": "pull", "session": "planted01",
-                                    "bytes": 1, "seconds": 1.0}) + "\n", encoding="utf-8")
+        planted_row = {"ts": BAD_TS, "event": "pull", "session": "planted01", "bytes": 1,
+                       "seconds": 1.0}
+    else:
+        fx = _Loads()
+        root, path = fx.root, iu.ledger_path(fx.root)
+        planted_row = {k: None for k in iu.LEDGER_KEYS}
+        planted_row.update(v=1, ts=BAD_TS, session="planted01", event="InstructionsLoaded",
+                           unit="planted-unit", outcome="loaded", bytes=1, type="Project",
+                           cause="session_start")
+    line = json.dumps(planted_row) if kind == "bad-ts" else DEEP_NEST
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(line + "\n", encoding="utf-8")
+
+    if which == "handoff":
         res = iu.fire(root, hooks, "PreCompact", "auto", iu.precompact_env(proj, LS),
                       **iu.clock_env(now))
-        save = iu.result_of(res, "save-state --precompact")
-        err = save.stderr.decode("utf-8", "replace")
-        assert save.returncode == 0, f"B1: the PreCompact save exits {save.returncode}: {err[-800:]}"
-        assert "authoritative" in save.stdout.decode("utf-8", "replace").lower(), (
-            f"B1: the summary instruction is gone: {save.stdout[:400]!r} {err[-400:]}")
-        rows, _ = iu.ledger_rows(path)
-        assert [r for r in rows if r.get("event") == "precompact" and r.get("session") == LS], (
-            f"B1: the append at now wrote no precompact row: {rows}")
-        assert [r for r in rows if r.get("ts") == BAD_TS], "B1: the planted row was dropped"
-        _stamped_without_reap_error(path, now, err)
-        _views_render(root, "handoff")
-        return
-    fx = _Loads()
-    path = iu.ledger_path(fx.root)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    planted = {k: None for k in iu.LEDGER_KEYS}
-    planted.update(v=1, ts=BAD_TS, session="planted01", event="InstructionsLoaded",
-                   unit="planted-unit", outcome="loaded", bytes=1, type="Project",
-                   cause="session_start")
-    path.write_text(json.dumps(planted) + "\n", encoding="utf-8")
-    env_in = fx.claude_md_env(reason="session_start")
-    res = iu.fire(fx.root, fx.hooks, "InstructionsLoaded", "session_start", env_in,
-                  **iu.clock_env(now))
-    r = iu.result_of(res, iu.LOADED_NEEDLE)
-    err = r.stderr.decode("utf-8", "replace")
-    assert "Traceback" not in err, f"B1: `rules loaded` crashed on a planted row: {err[-800:]}"
+        cmd = iu.result_of(res, "save-state --precompact")
+        err = cmd.stderr.decode("utf-8", "replace")
+        assert cmd.returncode == 0, (
+            f"{tag}: the PreCompact save exits {cmd.returncode}: {err[-800:]}")
+        assert "authoritative" in cmd.stdout.decode("utf-8", "replace").lower(), (
+            f"{tag}: the summary instruction is gone: {cmd.stdout[:400]!r} {err[-400:]}")
+    else:
+        res = iu.fire(root, fx.hooks, "InstructionsLoaded", "session_start",
+                      fx.claude_md_env(reason="session_start"), **iu.clock_env(now))
+        cmd = iu.result_of(res, iu.LOADED_NEEDLE)
+        err = cmd.stderr.decode("utf-8", "replace")
+        assert "Traceback" not in err, (
+            f"{tag}: `rules loaded` crashed on a planted line: {err[-800:]}")
     _stamped_without_reap_error(path, now, err)
-    assert r.returncode == 0, (
-        f"B1: `rules loaded` failed on a planted row: {r.returncode} {err[-800:]}")
-    rows, _ = iu.ledger_rows(path)
-    assert [x for x in rows if x.get("session") == LS], f"B1: the append wrote no row: {rows}"
-    assert [x for x in rows if x.get("ts") == BAD_TS], "B1: the planted row was dropped"
-    view = _views_render(fx.root, "instructions")
-    assert {u.get("unit") for u in view.get("units") or []} >= {"planted-unit"}, view
+    assert cmd.returncode == 0, (
+        f"{tag}: the command failed on a planted line: {cmd.returncode} {err[-800:]}")
+    rows, bad = iu.ledger_rows(path)
+    mine = ([r for r in rows if r.get("event") == "precompact" and r.get("session") == LS]
+            if which == "handoff" else [r for r in rows if r.get("session") == LS])
+    assert mine, f"{tag}: the append at now wrote no row: {rows}"
+    key = "handoff" if which == "handoff" else "instructions"
+    if kind == "bad-ts":
+        assert [r for r in rows if r.get("ts") == BAD_TS], f"{tag}: the planted row was dropped"
+        view = _views_render(root, key)
+        if which != "handoff":
+            assert {u.get("unit") for u in view.get("units") or []} >= {"planted-unit"}, view
+        return
+    raw = path.read_text(encoding="utf-8").splitlines()
+    assert raw.count(DEEP_NEST) == 1, f"{tag}: the deep-nested line was not kept in the file"
+    assert bad == 1, f"{tag}: want the deep-nested line counted as one unreadable line: {bad}"
+    view = _views_render(root, key)
+    assert view.get("unreadable_lines") == 1, (
+        f"{tag}: the {key} view must count the deep-nested line: {view.get('unreadable_lines')}")
 
 
 def _append_waits_for_the_lock() -> None:
@@ -657,6 +676,8 @@ def test_ledgers_share_one_helper(ledger):
     now = int(time.time())
     if ledger.endswith("-bad-ts"):
         return _planted_bad_ts(ledger.split("-")[0], now)
+    if ledger.endswith("-deep-nest"):
+        return _planted_bad_ts(ledger.split("-")[0], now, kind="deep-nest")
     if ledger == "append-waits-for-the-lock":
         return _append_waits_for_the_lock()
     if ledger == "helper-row-epoch-raises":
