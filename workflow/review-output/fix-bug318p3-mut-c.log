@@ -1,0 +1,163 @@
+# local-lane slot=rmxtest3 sha=8317f2cb3281bf034913007ba3fa13559233c29f start=2026-11-26 01:26:30 load={ 7.99 6.76 6.06 }
+pyc-guard: recompiled 26 timestamp pyc(s) under /Users/rmxtest3/lane/runs/fix-bug318p3-mut-c.1Lqs/src/refmatrix as checked-hash (bug-037)
+FFF..                                                                    [100%]
+=================================== FAILURES ===================================
+__ test_agents_in_flight_ride_the_save_state_and_the_handoff_file[save-state] __
+
+fx = <test_compaction_handoff.Fx object at 0x10a7d23c0>, entry = 'save-state'
+
+    @pytest.mark.parametrize("entry", ["save-state", "precompact"])
+    def test_agents_in_flight_ride_the_save_state_and_the_handoff_file(fx, entry):
+        """bug-318 part 3 (mutations: completion ignored; a teammate's idle taken as done): the
+        save-state (`rmx save-state --transcript`, or the PreCompact hook) and the compact handoff
+        file carry `## Agents in flight` with the running agent (description, agent id, launch
+        time) and the idle teammate marked idle, and neither done agent. In the file the section
+        comes after the active goal and before git. HEAD: no section."""
+        tr = goal_transcript(fx, agents_transcript(), name="agents.jsonl")
+        if entry == "save-state":
+            r = h.run_rmx(["save-state", "-s", SESSION, "--transcript", str(tr), "--no-promote",
+                           "--no-sync", "--no-lint"], root=fx.root, RMX_HOME=str(fx.home))
+            assert r.returncode == 0, (r.stdout + r.stderr)[-800:]
+        else:
+            precompact_with(fx, SESSION, tr)
+        saves = savestates_of(fx, SESSION)
+        assert saves, f"no savestate_{SESSION}.md from {entry}"
+        p, _out = start_with(fx, "compact", SESSION, tr)
+        body = p.read_text(encoding="utf-8")
+        for where, text in (("save-state", saves[0].read_text(encoding="utf-8")),
+                            ("handoff file", body)):
+            sec = agents_section(text)
+            run = [ln for ln in sec.splitlines() if RUN_D in ln]
+            assert len(run) == 1 and "arun00001" in run[0] and "2026-11-25T08:10:00Z" in run[0], (
+                f"{where}: the running agent is not listed with its id and launch time: {sec!r}")
+            idle = [ln for ln in sec.splitlines() if "idle-mate" in ln]
+            assert len(idle) == 1 and "aidle-mate-01" in idle[0] and "idle" in idle[0].replace(
+                "idle-mate", ""), f"{where}: the idle teammate is not listed as idle: {sec!r}"
+            assert DONE_A not in sec and DONE_Q not in sec and "adone000" not in sec, (
+                f"{where}: a completed agent is listed as in flight: {sec!r}")
+        g, a, git = body.find(GOAL_Y), body.find("## Agents in flight"), body.find("\ngit branch ")
+>       assert -1 < g < a < git, f"the section is not after the goal and before git: {(g, a, git)}"
+E       AssertionError: the section is not after the goal and before git: (214, 15581, 1191)
+E       assert 15581 < 1191
+
+tests/test_compaction_handoff.py:1538: AssertionError
+__ test_agents_in_flight_ride_the_save_state_and_the_handoff_file[precompact] __
+
+fx = <test_compaction_handoff.Fx object at 0x1051c0a50>, entry = 'precompact'
+
+    @pytest.mark.parametrize("entry", ["save-state", "precompact"])
+    def test_agents_in_flight_ride_the_save_state_and_the_handoff_file(fx, entry):
+        """bug-318 part 3 (mutations: completion ignored; a teammate's idle taken as done): the
+        save-state (`rmx save-state --transcript`, or the PreCompact hook) and the compact handoff
+        file carry `## Agents in flight` with the running agent (description, agent id, launch
+        time) and the idle teammate marked idle, and neither done agent. In the file the section
+        comes after the active goal and before git. HEAD: no section."""
+        tr = goal_transcript(fx, agents_transcript(), name="agents.jsonl")
+        if entry == "save-state":
+            r = h.run_rmx(["save-state", "-s", SESSION, "--transcript", str(tr), "--no-promote",
+                           "--no-sync", "--no-lint"], root=fx.root, RMX_HOME=str(fx.home))
+            assert r.returncode == 0, (r.stdout + r.stderr)[-800:]
+        else:
+            precompact_with(fx, SESSION, tr)
+        saves = savestates_of(fx, SESSION)
+        assert saves, f"no savestate_{SESSION}.md from {entry}"
+        p, _out = start_with(fx, "compact", SESSION, tr)
+        body = p.read_text(encoding="utf-8")
+        for where, text in (("save-state", saves[0].read_text(encoding="utf-8")),
+                            ("handoff file", body)):
+            sec = agents_section(text)
+            run = [ln for ln in sec.splitlines() if RUN_D in ln]
+            assert len(run) == 1 and "arun00001" in run[0] and "2026-11-25T08:10:00Z" in run[0], (
+                f"{where}: the running agent is not listed with its id and launch time: {sec!r}")
+            idle = [ln for ln in sec.splitlines() if "idle-mate" in ln]
+            assert len(idle) == 1 and "aidle-mate-01" in idle[0] and "idle" in idle[0].replace(
+                "idle-mate", ""), f"{where}: the idle teammate is not listed as idle: {sec!r}"
+            assert DONE_A not in sec and DONE_Q not in sec and "adone000" not in sec, (
+                f"{where}: a completed agent is listed as in flight: {sec!r}")
+        g, a, git = body.find(GOAL_Y), body.find("## Agents in flight"), body.find("\ngit branch ")
+>       assert -1 < g < a < git, f"the section is not after the goal and before git: {(g, a, git)}"
+E       AssertionError: the section is not after the goal and before git: (214, 15529, 1139)
+E       assert 15529 < 1139
+
+tests/test_compaction_handoff.py:1538: AssertionError
+____ test_agents_in_flight_are_capped_newest_first_within_the_handoff_bound ____
+
+fx = <test_compaction_handoff.Fx object at 0x1051c0f50>
+
+    def test_agents_in_flight_are_capped_newest_first_within_the_handoff_bound(fx):
+        """bug-318 part 3 (mutation: the section left out of the 40,000 B fit): 40 running agents,
+        200 milestones and recent memories long enough to push the report over the bound. The file
+        stays <= 40,000 B, the section is kept near the top (before git, under the head) and lists
+        the newest 12 with the cut stated. HEAD: no section."""
+        recs = [_rec("user", T_X, _goal_cmd(GOAL_Y))]
+        for i in range(40):
+            ts = f"2026-11-25T09:{i:02d}:00.000Z"
+            recs += [_launch(f"toolu_{i:02d}", ts, f"lane agent {i:02d} " + "quasar " * 30),
+                     _launched(f"toolu_{i:02d}", ts, f"alane{i:04d}")]
+        tr = goal_transcript(fx, recs, name="many.jsonl")
+        _seed_milestones(fx, SESSION)
+        for i in range(LONG_N):
+            f = fx.memdir / f"cah_long_{i}.md"
+            f.write_text(re.sub(r'(?m)^title: ".*"$', 'title: "' + "quasar ledger flux " * 400 + '"',
+                                f.read_text(encoding="utf-8")), encoding="utf-8")
+        precompact_with(fx, SESSION, tr)
+        p, _out = start_with(fx, "compact", SESSION, tr)
+        body = p.read_text(encoding="utf-8")
+        n = len(body.encode("utf-8"))
+        assert n <= HANDOFF_MAX, f"bug-318: the handoff file is {n} B > {HANDOFF_MAX}"
+        assert body.startswith(PRE_LINE), body[:200]
+        sec = agents_section(body)
+>       assert -1 < body.find("## Agents in flight") < body.find("\ngit branch "), body[:3000]
+E       AssertionError: recall-state · session cahsess01 (226 STM events)
+E         handoff savestate_cahsess01 /private/tmp/rmx-2n4peyz8/h/.claude/projects/-private-tmp-rmx-2n4peyz8-t-cah-6eda523i-p/memory/savestate_cahsess01.md
+E         active goal: /goal ship C1 — the "pulled" handoff, verify set green;  then T0.7 (twice-spaced)
+E              set 2026-11-23T09:01:02Z (from savestate_cahsess01)
+E         # Save-state 2026-11-26: auto: pre-compact checkpoint {#root}
+E         
+E         auto: pre-compact checkpoint
+E         
+E         ## Session {#session}
+E         
+E         - branch **?** · HEAD `?`
+E         - working tree: clean
+E         
+E         ## Focus {#focus}
+E         
+E         Top of the working-memory graph (226 events):
+E         
+E         - `corpus/quasar_design_1.md` [doc] ×4 (w=2.3)
+E         - `corpus/quasar_design_0.md` [doc] ×4 (w=2.15)
+E         - `reconcile_pass_function_0` [concept] ×2 (w=2.05)
+E         - `quasar_ledger_component_11` [concept] ×2 (w=1.65)
+E         - `zorbulate_shard_module_11` [concept] ×2 (w=1.65)
+E         - `quasar_ledger_component_10` [concept] ×2 (w=1.5)
+E         - `zorbulate_shard_module_10` [concept] ×2 (w=1.5)
+E         - `reconcile_pass_function_10` [concept] ×1 (w=1.375)
+E         - `quasar_ledger_component_9` [concept] ×2 (w=1.373)
+E         - `zorbulate_shard_module_9` [concept] ×2 (w=1.373)
+E         - `corpus/quasar_design_9.md` [doc] ×2 (w=1.373)
+E         git branch ? · HEAD ?
+E              working tree: clean
+E         daemon not running
+E         +7 block(s) omitted to fit 40000 B; full: rmx recall-state## Agents in flight {#agents-in-flight}
+E         
+E         - lane agent 28 quasar quasar quasar quasar quasar quasar quasar quasar quasar quasar quasar quasar quasar quasar quasar quasar quasar quasar quasar quasar quasar (`alane0028`) launched 2026-11-25T09:28:00Z: running (no completion notification yet)
+E         - lane agent 29 quasar quasar quasar quasar quasar quasar quasar quasar quasar quasar quasar quasar quasar quasar quasar quasar quasar quasar quasar quasar quasar (`alane0029`) launched 2026-11-25T09:29:00Z: running (no completion notification yet)
+E         - lane agent 30 quasar quasar quasar quasar quasar quasar quasar quasar quasar quasar quasar quasar quasar quasar quasar quasar quasar quasar quasar quasar quasar (`alane0030`) launched 2026-11-25T09:30:00Z: running (no completion notification yet)
+E         - lane agent 31 quasar quasar quasar quasar quasar quasar quasar quasar quasar quasar quasar quasar quasar quasar quasar quasar quasar quasar quasar quasar quasar (`alane0031`) launched 2026-11-25T09:31:00Z: running (no completion notification yet)
+E         - lane agent 32 quasar quasar quasar quasar quasar quasar quasar quasar quasar quasar quasar quasar quasar quasar quasar quasar quasar quasar quasar quasar quasar (`alane0032`) launched 2026-11-25T09:32:00Z: running (no completion notification yet)
+E         - lane agent 33 quasar quasar quasar quasar quasar quasar quasar quasar quasar quasar quasar quasar quasar quasar quasar quasar quasar quasar quasar quasar quasar (`alane0033`) launched 2026-11-25T09:33:00Z: running (no completion notification yet)
+E         - lane agent 34 quasar quasar quasar quasar quasar quasar quasar quasar quasar quasar quasar quasar quasar quasar quasar quasar quasar quasar quasar quasar quasar (`alane0034`) launched 2026-11-25T09
+E       assert 1266 < 1141
+E        +  where 1266 = <built-in method find of str object at 0x10a80da00>('## Agents in flight')
+E        +    where <built-in method find of str object at 0x10a80da00> = 'recall-state · session cahsess01 (226 STM events)\nhandoff savestate_cahsess01 /private/tmp/rmx-2n4peyz8/h/.claude/pr...ed (the newest 12 are); all are in the transcript\n- source: `/private/tmp/rmx-2n4peyz8/t/cah-6eda523i/many.jsonl`\n\n'.find
+E        +  and   1141 = <built-in method find of str object at 0x10a80da00>('\ngit branch ')
+E        +    where <built-in method find of str object at 0x10a80da00> = 'recall-state · session cahsess01 (226 STM events)\nhandoff savestate_cahsess01 /private/tmp/rmx-2n4peyz8/h/.claude/pr...ed (the newest 12 are); all are in the transcript\n- source: `/private/tmp/rmx-2n4peyz8/t/cah-6eda523i/many.jsonl`\n\n'.find
+
+tests/test_compaction_handoff.py:1564: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_compaction_handoff.py::test_agents_in_flight_ride_the_save_state_and_the_handoff_file[save-state]
+FAILED tests/test_compaction_handoff.py::test_agents_in_flight_ride_the_save_state_and_the_handoff_file[precompact]
+FAILED tests/test_compaction_handoff.py::test_agents_in_flight_are_capped_newest_first_within_the_handoff_bound
+3 failed, 2 passed in 3.97s
+exit 1
