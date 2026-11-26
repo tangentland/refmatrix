@@ -1573,3 +1573,89 @@ def test_agents_in_flight_are_capped_newest_first_within_the_handoff_bound(fx):
     listed = re.findall(r"alane(\d{4})", sec)
     assert listed == [f"{i:04d}" for i in range(28, 40)], f"want the newest 12: {listed}"
     assert re.search(r"28 older", sec), f"the cut is not stated: {sec[-400:]!r}"
+
+
+# ---- L287 (3): the project's recall checks ride the anomalies -----------------------------------
+#
+# The user, 2026-11-26: "we need the pop current at compaction". Every regular file of
+# `<project>/.claude/recall-checks/` is a check; `rmx recall-state` (so the verb and the compact
+# handoff file) adds each non-empty stdout line as `<name>: <line>`, and every failure as one
+# `recall check <name> ...` line, never a skip. Brief: workflow/agents/fix-recall-checks.md.
+
+RC_TIMEOUT_KNOB = "RMX_RECALL_CHECK_TIMEOUT_S"    # rule 6: test-sized knobs, never a real 3 s wait
+RC_BUDGET_KNOB = "RMX_RECALL_CHECKS_BUDGET_S"
+RC_SH = "#!/bin/sh\n"
+RC_SLOW = RC_SH + "sleep 5\necho late\n"          # a mutant that ignores the timeout says `late`
+RC_DRIFT = "POP behind red-x: /Volumes/littlebig/x task-x 1234abcd 5m \"x\""
+
+RECALL_CHECK_CASES = [
+    pytest.param({"drift": (RC_SH + f"echo '{RC_DRIFT}'\necho\n"
+                            "[ -f .claude/recall-checks/drift ] && echo 'ran at the project root'\n",
+                            0o755)},
+                 {}, [f"drift: {RC_DRIFT}", "drift: ran at the project root"], id="two-lines"),
+    pytest.param({"clean": (RC_SH + "touch .rc-clean-ran\n", 0o755)}, {}, [], id="clean"),
+    pytest.param({"failing": (RC_SH + "echo 'no POP here' >&2\nexit 3\n", 0o755)}, {},
+                 ["recall check failing failed: exit 3: no POP here"], id="failing"),
+    pytest.param({"slow": (RC_SLOW, 0o755)}, {RC_TIMEOUT_KNOB: "0.3"},
+                 ["recall check slow failed: timed out after 0.3 s"], id="timeout"),
+    pytest.param({"a-slow": (RC_SLOW, 0o755), "b-next": (RC_SH + "echo next\n", 0o755)},
+                 {RC_BUDGET_KNOB: "0.3"},
+                 ["recall check a-slow failed: timed out: the 0.3 s recall-check budget ran out",
+                  "recall check b-next not run: the 0.3 s recall-check budget was spent"],
+                 id="budget"),
+    pytest.param({"plain": ("echo never\n", 0o644)}, {},
+                 ["recall check plain failed: not executable"], id="not-executable"),
+    pytest.param({"long": (RC_SH + "printf '%0400d\\n' 0\n"
+                           "i=1; while [ $i -lt 25 ]; do echo \"line $i\"; i=$((i+1)); done\n",
+                           0o755)},
+                 {}, ["long: " + "0" * 299 + "…", *[f"long: line {i}" for i in range(1, 20)],
+                      "long: 5 more lines"], id="caps"),
+    pytest.param(None, {}, [], id="no-dir"),
+]
+
+
+def _check_lines(anomalies, names) -> "list[str]":
+    """The anomalies a recall check produced: `<name>: ...` for a check of the case, or a
+    `recall check ...` line."""
+    return [a for a in anomalies
+            if a.startswith("recall check") or any(a.startswith(f"{n}: ") for n in names)]
+
+
+def _text_anomalies(text: str) -> "list[str]":
+    m = re.search(r"(?m)^anomalies\n((?:  ! .*\n)+)", text)
+    return [ln[4:] for ln in m.group(1).splitlines()] if m else []
+
+
+@pytest.mark.parametrize("checks,knobs,want", RECALL_CHECK_CASES)
+def test_recall_checks_ride_the_anomalies_of_recall_state_the_verb_and_the_handoff(
+        fx, monkeypatch, checks, knobs, want):
+    """L287 (3). Through the entry points: `rmx recall-state` (a real child on the sandbox
+    store), the `recall_state` verb (what `rmx_recall_state` adapts) and, for the drift case,
+    the SessionStart(compact) handoff file the next instance reads first. Every case fails at
+    the base `f692f3f5` except `no-dir`, an absence: it is seen failing under the mutant that
+    reads a missing directory as an error. `clean` proves its check RAN and said nothing (a
+    clean check costs 0 B)."""
+    from refmatrix import verbs
+    names = sorted(checks or {})
+    if checks is not None:
+        d = fx.proj.joinpath(".claude", "recall-checks")
+        d.mkdir(parents=True)
+        for name, (body, mode) in checks.items():
+            (d / name).write_text(body, encoding="utf-8")
+            os.chmod(d / name, mode)
+    text = h.run_rmx(["recall-state", "--session", SESSION], root=fx.root,
+                     RMX_HOME=str(fx.home), **knobs)
+    assert text.returncode == 0, text.stderr[-800:]
+    got_cli = _check_lines(_text_anomalies(text.stdout), names)
+    assert got_cli == want, f"rmx recall-state anomalies: {got_cli!r}\n{text.stdout[:1500]}"
+    if checks is not None and "clean" in checks:
+        assert (fx.proj / ".rc-clean-ran").exists(), "the clean check never ran"
+    monkeypatch.setenv("RMX_HOME", str(fx.home))
+    for k, v in knobs.items():
+        monkeypatch.setenv(k, v)
+    rep = verbs.recall_state(fx.root, session=SESSION)
+    assert _check_lines(rep["anomalies"], names) == want, rep["anomalies"]
+    if checks is not None and "drift" in checks:
+        p, _out = written_handoff(fx, "compact", SESSION)
+        got_file = _check_lines(_text_anomalies(p.read_text(encoding="utf-8")), names)
+        assert got_file == want, f"the compact handoff file's anomalies: {got_file!r}"
