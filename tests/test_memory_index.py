@@ -260,3 +260,159 @@ def test_an_entry_whose_file_is_gone_is_dropped_and_counted(memdir, capsys):
     out = capsys.readouterr().err
     assert "dropped 1 entry" in out and "project_gone.md" in out
     assert "project_here.md" in (memdir / "MEMORY.md").read_text()
+
+
+
+# ---- the impression class map (M9 R3, L266) ------------------------------
+#
+# M9 measured the single folded `ch-bsd impressions (N)` line reaching none of
+# the 13 retrieval misses an author had; one line per self-audit class, naming
+# its top lessons, reached 8 of 13. The map is curated by the lead in the
+# memory dir from `classes-lessons.jsonl` rows ({class, rank, lesson,
+# citations, gist}); these fixtures build theirs from rows of that shape.
+
+CLASS_MAP_REL = "reference/reference_impression_classes.md"
+MAP_LINK = f"]({CLASS_MAP_REL}#"
+TODAY_IMPS = ("- [ch-bsd impressions ({n})](impressions/) — cross-run audit memories; "
+              "full ledger in `workflow/bullshit/IMPRESSIONS.md`")
+
+TITLES = {"SA-1": "SA-1 Ran it for real", "SA-6": "SA-6 The guard can fire",
+          "SA-10": "SA-10 The test can fail for the reason it names",
+          "other:test-power": "other: test power"}
+
+ROWS = [
+    {"class": "SA-1", "rank": 2, "lesson": "impression_bsd_ledger_2026_11_09#imp-carry-rule",
+     "citations": 3, "gist": "the carry rule eats its output"},
+    {"class": "SA-1", "rank": 1, "lesson": "impression_bsd_my_fix_needs_measuring",
+     "citations": 4, "gist": "measure your own fix..."},
+    {"class": "SA-6", "rank": 1, "lesson": "impression_bsd_guard_cannot_fire",
+     "citations": 20, "gist": "a guard on a value nobody sets…"},
+]
+
+
+def map_from_rows(rows, titles=TITLES, *, empty=("other:test-power",)) -> str:
+    """The map body from `classes-lessons.jsonl`-shaped rows: classes in first-seen order,
+    lessons by `rank`, `- [[lesson]] — gist`. `empty` adds classes with no lesson yet."""
+    order: list = []
+    for r in rows:
+        if r["class"] not in order:
+            order.append(r["class"])
+    parts = []
+    for c in [*order, *empty]:
+        parts.append(f"## {titles.get(c, c)} {{#{c.lower().replace(':', '-')}}}\n")
+        for r in sorted((r for r in rows if r["class"] == c), key=lambda r: r["rank"]):
+            parts.append(f"- [[{r['lesson']}]] — {r['gist']}")
+        parts.append("")
+    return "\n".join(parts)
+
+
+def write_class_map(d: Path, rows=ROWS, *, body: "str | None" = None, **kw) -> Path:
+    """The curated map as the lead writes it: GMD, type reference, one H2 per class."""
+    p = d / CLASS_MAP_REL
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(
+        '---\ngmd: "0.1"\nid: reference_impression_classes\n'
+        'title: "ch-bsd impression classes"\ntags: [reference, impressions]\n'
+        "metadata:\n  node_type: memory\n  type: reference\n  created: 2026-11-25\n"
+        "---\n\n# ch-bsd impression classes {#root}\n\nCurated by the lead.\n\n"
+        + (map_from_rows(rows, **kw) if body is None else body), encoding="utf-8")
+    return p
+
+
+def class_fixture(d: Path) -> None:
+    for name in ("impression_bsd_my_fix_needs_measuring", "impression_bsd_ledger_2026_11_09",
+                 "impression_bsd_guard_cannot_fire", "impression_bsd_unnamed"):
+        _mem(d / "impressions", name, title=name, mtype="impression")
+    _mem(d, "feedback_a", title="A", mtype="feedback")
+
+
+def test_the_class_map_renders_one_line_per_class_in_map_order(memdir, capsys):
+    """Gist first, then the short id; a source `...` / `…` is normalised away on read, so a
+    gist that fits carries no marker (the marker only ever means "cut by the renderer")."""
+    class_fixture(memdir)
+    write_class_map(memdir)
+    out = mi.render(memdir)
+    lines = out.splitlines()
+    cls = [l for l in lines if MAP_LINK in l]
+    assert cls == [
+        f"- [ch-bsd: SA-1 Ran it for real]({CLASS_MAP_REL}#sa-1) — measure your own fix "
+        "(my_fix_needs_measuring); the carry rule eats its output "
+        "(ledger_2026_11_09#imp-carry-rule)",
+        f"- [ch-bsd: SA-6 The guard can fire]({CLASS_MAP_REL}#sa-6) — a guard on a value "
+        "nobody sets (guard_cannot_fire)",
+        f"- [ch-bsd: other: test power]({CLASS_MAP_REL}#other-test-power)",
+    ], out
+    assert "…" not in out and "..." not in out, "a gist that fits is rendered whole, unmarked"
+    assert "ch-bsd impressions (" not in out, "the single line is replaced, not kept beside"
+    assert f"]({CLASS_MAP_REL})" not in out, "the map is reached through its class lines"
+    assert lines.index(cls[0]) > lines.index("- [A](feedback_a.md) — body")
+    assert capsys.readouterr().err == ""
+
+
+def test_a_class_lists_every_lesson_not_only_five(memdir):
+    """The map carries every lesson of a class; the renderer takes the first N in rank
+    order that the budget allows and counts the rest as `(+N more)`."""
+    class_fixture(memdir)
+    rows = [{"class": "SA-1", "rank": k, "lesson": f"impression_bsd_l{k}", "citations": 0,
+             "gist": "g"} for k in range(1, 9)]
+    write_class_map(memdir, rows, empty=())
+    line = next(l for l in mi.render(memdir).splitlines() if MAP_LINK in l)
+    assert line.endswith("— g (l1); g (l2); g (l3); g (l4); g (l5); g (l6); g (l7); g (l8)"), line
+
+
+def test_a_missing_class_map_renders_todays_line_byte_identically(memdir, capsys):
+    class_fixture(memdir)
+    assert mi.render(memdir) == "- [A](feedback_a.md) — body\n" + TODAY_IMPS.format(n=4) + "\n"
+    assert capsys.readouterr().err == ""
+
+
+BAD_MAPS = {
+    "not-a-lesson": ("## SA-1 ran it {#sa-1}\n\n- prose in a list, no wikilink\n",
+                     "line 18: not a lesson"),
+    "heading-without-slug": ("## SA-1 ran it\n", "line 16: a class heading is"),
+    "no-class": ("Just prose.\n", "no class sections"),
+    "duplicate-slug": ("## SA-1 a {#sa-1}\n\n## SA-1 b {#sa-1}\n", "duplicate class slug 'sa-1'"),
+    "lesson-before-class": ("- [[impression_bsd_x]] — g\n## SA-1 a {#sa-1}\n",
+                            "before the first class heading"),
+}
+
+
+@pytest.mark.parametrize("case", sorted(BAD_MAPS))
+def test_an_unparseable_class_map_renders_todays_line_and_says_why_once(memdir, capsys, case):
+    class_fixture(memdir)
+    body, reason = BAD_MAPS[case]
+    write_class_map(memdir, body=body)
+    out = mi.render(memdir)
+    assert TODAY_IMPS.format(n=4) in out.splitlines(), out
+    assert MAP_LINK not in out
+    # Not hidden: the map is an ordinary reference memory again, linked by its own line.
+    assert f"]({CLASS_MAP_REL})" in out
+    err = [l for l in capsys.readouterr().err.splitlines() if l.strip()]
+    assert len(err) == 1, err
+    assert CLASS_MAP_REL in err[0] and reason in err[0], err
+
+
+def test_a_lesson_id_that_names_no_memory_is_said_once_on_stderr(memdir, capsys):
+    """A stale id still renders (the curator's line is not rewritten behind their back),
+    but it is never silent: one stderr line names every id with no memory file."""
+    class_fixture(memdir)
+    # gone_two is ranked after enough real lessons that no line cap shows it.
+    filler = [{"class": "SA-1", "rank": k, "lesson": "impression_bsd_my_fix_needs_measuring",
+               "citations": 0, "gist": "a real lesson with a gist long enough to fill"}
+              for k in range(3, 3 + mi.CLASS_LINE_CHARS // 40)]
+    write_class_map(memdir, [*ROWS, *filler,
+                             {"class": "SA-6", "rank": 2, "lesson": "impression_bsd_gone_one",
+                              "citations": 0, "gist": "a lesson whose file was removed"},
+                             {"class": "SA-1", "rank": 999,
+                              "lesson": "impression_bsd_gone_two#imp-x", "citations": 0,
+                              "gist": "another"}])
+    out = mi.render(memdir)
+    assert "(gone_one)" in out, out
+    # gone_two is past SA-1's line budget (`(+N more)`): the check covers every lesson in
+    # the map, shown or not, because the curator is the one who must fix it.
+    assert "(gone_two#imp-x)" not in out and " more)" in out, out
+    err = [l for l in capsys.readouterr().err.splitlines() if l.strip()]
+    assert len(err) == 1, err
+    assert CLASS_MAP_REL in err[0] and "2 lesson id" in err[0], err
+    assert "impression_bsd_gone_one" in err[0] and "impression_bsd_gone_two" in err[0], err
+    assert "guard_cannot_fire" not in err[0] and "my_fix_needs_measuring" not in err[0], err
