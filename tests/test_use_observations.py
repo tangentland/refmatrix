@@ -314,7 +314,7 @@ def _is_file_of(path_value, root: Path, basename: str) -> bool:
 
 
 CORPUS_FILES = ("wombat_guide.md", "wombat_mod.py", "cue_bank.md", "kestrel_notes.md",
-                "osprey_notes.md")
+                "osprey_diary.md")
 
 
 def _corpus_file(name: str) -> "str | None":
@@ -807,14 +807,18 @@ def test_holdout_beside_a_held_writer(held, channel):
 def _session_corpus(proj: Path) -> Path:
     c = proj / "corpus"
     c.mkdir()
+    # L280 (1): the three docs share no word, title and file name included. scan-prompt's
+    # content match expands a hit doc's own words into prompt-mentioned symbols: with "how"
+    # in every doc, t2's hit on wombat_guide.md pulled the `how` concept and through it the
+    # other two docs, so their later deliveries were (by D8) already held.
     (c / "wombat_guide.md").write_text(
-        "# Wombatize guide\n\nwombatize: how the wombatize step turns burrows into maps.\n",
+        "# Wombatize guide\n\nwombatize: the wombatize step turns burrows into maps.\n",
         encoding="utf-8")
     (c / "kestrel_notes.md").write_text(
-        "# Kestrelize notes\n\nkestrelize: how the kestrelize pass hovers over fields.\n",
+        "# Kestrelize notes\n\nkestrelize: each kestrelize pass hovers over fields.\n",
         encoding="utf-8")
-    (c / "osprey_notes.md").write_text(
-        "# Ospreyize notes\n\nospreyize: how the ospreyize dive picks a fish.\n",
+    (c / "osprey_diary.md").write_text(
+        "# Ospreyize diary\n\nospreyize: one ospreyize dive picks a fish.\n",
         encoding="utf-8")
     return c
 
@@ -870,7 +874,7 @@ def sess():
             assert time.monotonic() < deadline, f"setup: recall never delivered {ALPHA}"
             time.sleep(1.0)
         # t2: scan delivers D1 (wombat_guide.md). L280 (1): the prompt names no word the other
-        # two docs share: "how" reached kestrel_notes.md and osprey_notes.md through the `how`
+        # two docs share: "how" reached kestrel_notes.md and osprey_diary.md through the `how`
         # concept's grep floor, so D2 and D3 were (correctly) already held at t3 and t6.
         _input(root, S, T2_PROMPT)
         info["d1_first"] = Call(root, "scan_prompt", T2_PROMPT, S)
@@ -893,13 +897,13 @@ def sess():
         _input(root, S, T5_PROMPT)
         info["d1_second"] = Call(root, "scan_prompt", T5_PROMPT, S)
         assert _doc_rows(info["d1_second"], "wombat_guide.md", "delivered"), "setup: no D1 again"
-        # t6: rate 1: D3 (osprey_notes.md) is withheld.
+        # t6: rate 1: D3 (osprey_diary.md) is withheld.
         _input(root, S, T6_PROMPT)
         with rate(root, "1"):
             info["d3"] = Call(root, "scan_prompt", T6_PROMPT, S)
         # t7: the agent Reads D3's file anyway.
         _input(root, S, "next step")
-        tool_call(root, S, "Read", {"file_path": str(proj / "corpus" / "osprey_notes.md")}, 2)
+        tool_call(root, S, "Read", {"file_path": str(proj / "corpus" / "osprey_diary.md")}, 2)
         # t8: a compaction (the generated PreCompact compact-marker entry, I1.b2), then D2
         # again: a new context, so the delivery is NOT already held (D8's "since the last
         # compaction marker").
@@ -915,17 +919,20 @@ def sess():
         # class is not `already-held` by an earlier delivery the case did not plan.
         order = ["d1_first", "d2", "d1_second", "d3", "d2_after"]
         first_seen: dict = {}
+        how: dict = {}
         for k in order:
             for st in ("delivered", "held_out"):
                 for e in info[k].stage(st):
                     f = _corpus_file(e["name"]) if e.get("kind") == "doc" else None
                     if f and f not in first_seen:
                         first_seen[f] = k
+                        how[f] = (k, st, e["name"], e.get("rank"),
+                                  info[k].stdout.decode("utf-8", "replace")[:1500])
         assert first_seen.get("wombat_guide.md") == "d1_first", first_seen
         assert first_seen.get("kestrel_notes.md") == "d2", (
-            f"setup (L280): kestrel_notes.md reached S before t3: {first_seen}")
-        assert first_seen.get("osprey_notes.md") == "d3", (
-            f"setup (L280): osprey_notes.md reached S before t6: {first_seen}")
+            f"setup (L280): kestrel_notes.md reached S before t3: {how.get('kestrel_notes.md')}")
+        assert first_seen.get("osprey_diary.md") == "d3", (
+            f"setup (L280): osprey_diary.md reached S before t6: {how.get('osprey_diary.md')}")
         # A SessionStart recall: its rows carry `session: null` (lead ruling T14).
         n0 = h.line_count(root / "recall-events.jsonl")
         r = h.run_hook(h.generated_cmd(root, "SessionStart", "memory recall --session-start"),
@@ -1036,7 +1043,7 @@ def test_report_classes(sess, case):
         _all(_rows_of(rep, sess["d2_after"], name_file="kestrel_notes.md", arm="delivered"),
              "ignored", evidence=False)
     else:
-        rows = _rows_of(rep, sess["d3"], name_file="osprey_notes.md")
+        rows = _rows_of(rep, sess["d3"], name_file="osprey_diary.md")
         assert rows and {r.get("arm") for r in rows} == {"held-out"}, (
             f"AC-9: the withheld doc's rows are not held-out rows (M12): "
             f"{[(r.get('name'), r.get('arm')) for r in rows]}")
