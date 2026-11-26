@@ -86,7 +86,17 @@ _AC1 = {
 }
 
 
-@pytest.mark.parametrize("case", list(_AC1))
+# task-I1.c AC-10 (D3): a file tool is judged where its FILE is. `dispatch-deny-edit-no-store`
+# is bound `where: no-store` on Edit / Write. case -> (tool, file in: "proj" | "elsewhere" |
+# "elsewhere-new-dir", cwd: "proj" | "elsewhere", denied?)
+_AC10 = {
+    "file-tool": ("Edit", "elsewhere", "proj", True),
+    "file-tool-reverse": ("Edit", "proj", "elsewhere", False),
+    "file-tool-write-new-dir": ("Write", "elsewhere-new-dir", "proj", True),
+}
+
+
+@pytest.mark.parametrize("case", list(_AC1) + list(_AC10))
 def test_deny_who_where(case, tmp_path):
     """AC-1. `dispatch-deny-sub-store` is bound `who: subagent`, `where: store`. A subagent's
     (or a teammate's) call in the store tree -> a JSON deny at exit 0 whose reason is the
@@ -97,15 +107,37 @@ def test_deny_who_where(case, tmp_path):
     `REFMATRIX_ROOT=<it>/.refmatrix` the call is in no store -> nothing; from a no-store cwd,
     `cd <store tree> &&` moves it INTO the store -> denied. Risk 5: beside a held writer it
     still denies (the dispatcher never calls the daemon).
-    HEAD: no dispatcher command is generated."""
-    form, cmd, where, denied = _AC1[case]
-    root, proj, hooks = _setup("dispatch-deny-sub-store")
+    task-I1.c AC-10 (D3, the `file-tool*` cases): a file tool's `where` is judged in the
+    directory of `file_path`, never the envelope's `cwd` (a subagent's envelope carries the
+    dev tree's `cwd` while it edits a clone). `file-tool`: cwd the store tree, the file in a
+    no-store directory -> denied; `file-tool-reverse`: cwd a no-store directory, the file in
+    the store tree -> nothing; `file-tool-write-new-dir`: a Write that creates a file in a
+    directory that does not exist yet is judged at its nearest existing ancestor (RED's trap).
+    Mutation M1 (the clause removed) fails all three.
+    HEAD: no dispatcher command is generated (I1.b3); with it, `where` reads `cwd` (I1.c)."""
+    root_unit = "dispatch-deny-edit-no-store" if case in _AC10 else "dispatch-deny-sub-store"
+    root, proj, hooks = _setup(root_unit)
     elsewhere = tmp_path / "elsewhere"
     elsewhere.mkdir()
     iu.no_store_above(elsewhere)
-    command = cmd.format(proj=proj, elsewhere=elsewhere)
-    cwd = proj if where == "proj" else elsewhere
-    env_in = iu.bash_env(proj, S, command, cwd=cwd, **form)
+    if case in _AC10:
+        tool, file_in, where, denied = _AC10[case]
+        form = {}
+        base = {"proj": proj, "elsewhere": elsewhere,
+                "elsewhere-new-dir": elsewhere / "newdir" / "deeper"}[file_in]
+        target = base / "zapfile.py"
+        assert not (file_in == "elsewhere-new-dir" and base.exists()), "fixture: dir exists"
+        ti = ({"file_path": str(target), "content": "x = 1\n"} if tool == "Write" else
+              {"file_path": str(target), "old_string": "a", "new_string": "b"})
+        cwd = proj if where == "proj" else elsewhere
+        env_in = iu.tool_env(proj, S, "PreToolUse", tool, ti, cwd=cwd)
+        text, deny_text = str(target), ("DISPATCH-EDIT-TEXT", "Instead:")
+    else:
+        form, cmd, where, denied = _AC1[case]
+        command = cmd.format(proj=proj, elsewhere=elsewhere)
+        cwd = proj if where == "proj" else elsewhere
+        env_in = iu.bash_env(proj, S, command, cwd=cwd, **form)
+        tool, text, deny_text = "Bash", "zapstore --all", _DENY_TEXT
     before = len(_ledger(root))
 
     held = iu.held_writer(root) if case == "subagent-beside-held-writer" else None
@@ -120,17 +152,18 @@ def test_deny_who_where(case, tmp_path):
         iu.assert_nothing(r, case)
         assert "denied" not in [x.get("outcome") for x in rows], rows
         return
-    iu.assert_denied(r, *_DENY_TEXT)
+    iu.assert_denied(r, *deny_text)
     got = [x for x in rows if x.get("outcome") == "denied"]
     assert len(got) == 1, f"D7: want one `denied` row; rows {rows}"
     row = got[0]
     assert set(row) == iu.LEDGER_KEYS, sorted(set(row) ^ iu.LEDGER_KEYS)
-    sha = iu.compiled_units(proj)["dispatch-deny-sub-store"]["sha"]
+    sha = iu.compiled_units(proj)[root_unit]["sha"]
     assert (row["unit"], row["unit_sha"], row["event"], row["tool"], row["session"]) == (
-        "dispatch-deny-sub-store", sha, "PreToolUse", "Bash", S), row
-    assert (row["agent_id"], row["agent_type"]) == (form["agent_id"], form["agent_type"]), row
+        root_unit, sha, "PreToolUse", tool, S), row
+    assert (row["agent_id"], row["agent_type"]) == (form.get("agent_id"),
+                                                    form.get("agent_type")), row
     raw = iu.ledger_path(root).read_text()
-    assert "zapstore --all" not in raw and str(elsewhere) not in raw and str(proj) not in raw, (
+    assert text not in raw and str(elsewhere) not in raw and str(proj) not in raw, (
         "D7: command or path text in the ledger")
 
 
