@@ -31,7 +31,7 @@ unit:
     - event: PreToolUse
       tool: Bash
       match:
-        command: '(^|[;&|(\n])\s*(\S*/)?(sed\s+(\S+\s+)*?(-[A-Za-z]*i|--in-place)|perl\s+(\S+\s+)*?-[A-Za-z]*i)'
+        command: '(^|[;&|(\n])\s*([^\s=;&|]*/)?(sed\s+([^\s;&|]+\s+)*?(-[A-Za-z]*i|--in-place)|perl\s+([^\s;&|]+\s+)*?-[A-Za-z]*i)'
       unless: '(^|[\s/''"])tests/'
       prefilter: 'test-engineer'
       who: 'agent:ch-test-engineer'

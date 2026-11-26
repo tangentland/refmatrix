@@ -822,6 +822,12 @@ def _input_matches(b: dict, tool_input: dict) -> bool:
     an `edits[*]` item, searched by its ERE) and `unless` (an ERE over the values that matched,
     or over every top-level string value when there is no `match`)."""
     match = b.get("match") or {}
+    if isinstance(tool_input.get("command"), str):
+        # L288 P1: a `command` is matched as the shell runs it (heredoc bodies and quoted text
+        # masked; `sh -c`, `eval` and shell-fed heredocs unmasked), built in ONE place,
+        # `shell_calls.command_view`, for every unit, the dispatcher and replay alike.
+        from refmatrix.shell_calls import command_view
+        tool_input = dict(tool_input, command=command_view(tool_input["command"]))
     vals = []
     for key, ere in match.items():
         hit = [v for v in _key_values(tool_input, key) if re.search(ere, v)]
@@ -870,6 +876,8 @@ def store_tree(cwd: "str | None") -> "Path | None":
 def _where(spec: str, cwd: "str | None") -> bool:
     if spec == "any":
         return True
+    if cwd == FRESH_DIR:
+        return spec == "no-store"
     if spec == "store":
         return store_tree(cwd) is not None
     if spec == "no-store":
@@ -883,6 +891,14 @@ def _git_env() -> dict:
     env = {k: v for k, v in os.environ.items() if k not in _GIT_ENV_DROP}
     env["GIT_TERMINAL_PROMPT"] = "0"
     return env
+
+
+class NotARepository(StateUnreadable):
+    """`git` said the directory is in no repository (exit 128, `not a git repository`). A
+    `when:` git state reads it as NOT APPLICABLE, not as a failure (GREEN's flag 1, L288 (2)):
+    outside any repository there is no tracked file and no HEAD, so `git-dirty` and `git-head`
+    are false. Before the fold a test engineer's scratch file counted a dispatcher failure on
+    every edit. Every other `git` failure stays a counted failure."""
 
 
 class BudgetExceeded(StateUnreadable):
@@ -910,21 +926,26 @@ def _git(cwd: Path, *args: str, deadline: "float | None" = None) -> str:
     cmd = ["git", "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgsign=false",
            "-c", "user.name=rmx-fixture", "-c", "user.email=rmx-fixture@localhost", *args]
     timeout, by_budget = _git_timeout(deadline)
+    # git's outcome FIRST, then the call and its directory (L289 (2)): the counted row keeps
+    # 200 characters of the cause, and the command and path used to fill them, so a row never
+    # said which git error it was.
+    call = f"`git {' '.join(args)}` in {cwd}"
     try:
         r = subprocess.run(cmd, cwd=str(cwd), env=_git_env(), capture_output=True, text=True,
                            timeout=timeout)
     except subprocess.TimeoutExpired as e:
         if by_budget:
-            raise BudgetExceeded(f"`git {' '.join(args)}` in {cwd} was stopped by the "
-                                 f"dispatcher's time budget after {timeout:.2f}s") from e
-        raise StateUnreadable(f"`git {' '.join(args)}` in {cwd} timed out after "
-                              f"{GIT_TIMEOUT_S}s") from e
+            raise BudgetExceeded(f"git stopped by the dispatcher's time budget after "
+                                 f"{timeout:.2f}s; {call}") from e
+        raise StateUnreadable(f"git timed out after {GIT_TIMEOUT_S}s; {call}") from e
     except OSError as e:
-        raise StateUnreadable(f"`git {' '.join(args)}` in {cwd} could not run: {e}") from e
+        raise StateUnreadable(f"git could not run: {e}; {call}") from e
     if r.returncode != 0:
-        err = " / ".join(ln.strip() for ln in (r.stderr or r.stdout).splitlines() if ln.strip())
-        raise StateUnreadable(f"`git {' '.join(args)}` in {cwd} exited {r.returncode}: "
-                              f"{err or '(no output)'}")
+        lines = [ln.strip() for ln in (r.stderr or r.stdout).splitlines() if ln.strip()]
+        last = lines[-1] if lines else "(no output)"
+        cls = (NotARepository if r.returncode == 128
+               and any("not a git repository" in ln.lower() for ln in lines) else StateUnreadable)
+        raise cls(f"git exit {r.returncode}: {last}; {call}")
     return r.stdout
 
 
@@ -936,15 +957,20 @@ def _when(when: dict, cwd: "str | None", deadline: "float | None" = None) -> boo
     if not cwd:
         raise StateUnreadable("the call has no known directory, so its `when:` state cannot "
                               "be read")
+    if cwd == FRESH_DIR:
+        return False        # a directory the call just made (P5): no repository, no state
     for state, arg in when.items():
         repo = Path(cwd) / arg.get("repo", ".")
         paths = list(arg.get("paths") or [])
-        if state == "git-dirty":
-            out = _git(repo, "status", "--porcelain", "--untracked-files=no", "--", *paths,
-                       deadline=deadline)
-        else:
-            out = _git(repo, "diff-tree", "--no-commit-id", "--name-only", "-r", "--root",
-                       "HEAD", "--", *paths, deadline=deadline)
+        try:
+            if state == "git-dirty":
+                out = _git(repo, "status", "--porcelain", "--untracked-files=no", "--", *paths,
+                           deadline=deadline)
+            else:
+                out = _git(repo, "diff-tree", "--no-commit-id", "--name-only", "-r", "--root",
+                           "HEAD", "--", *paths, deadline=deadline)
+        except NotARepository:
+            return False    # flag 1 (L288 (2)): no repository, so the state does not hold
         if not out.strip():
             return False
     return True
@@ -994,6 +1020,27 @@ def file_target(file_path: str, cwd: "str | None") -> "str | None":
     return d
 
 
+# L288 P5: the target of a `cd $B` whose `B` the same command assigned from `$(mktemp …)` or
+# `$(cat …)` (the sandbox shape briefs ask for): a directory the call made or was handed, with
+# no store. Never a real path, so nothing walks it.
+FRESH_DIR = "?fresh-dir"
+_FRESH_VAR_RE = re.compile(r"(?:^|[\s;&|(])([A-Za-z_]\w*)=[\"']?\$\(\s*(?:mktemp|cat)\b")
+_UNRESOLVED_CD_RE = re.compile(r"^\?cd \$\{?([A-Za-z_]\w*)")
+
+
+def _unresolved(t: str, cwd: "str | None", fresh: "set[str]") -> "str | None":
+    """An unfollowed `cd $X` target (`shell_calls`'s `?cd $X`), resolved for `where` / `when`
+    (L288 P5): `FRESH_DIR` when `X` was assigned in the same command from `$(mktemp …)` or
+    `$(cat …)`, else the envelope's `cwd`, which fails closed (`cd $DEV && …` from the dev tree
+    is judged in the dev tree). Before the fold it was None, which only `where: any` accepted,
+    so `cd $DEV && .venv-eval/bin/rmx sync` passed every store-bound unit. Accepted
+    under-match (L289 (5)): a variable assigned in an earlier command is not followed."""
+    m = _UNRESOLVED_CD_RE.match(t)
+    if m and m.group(1) in fresh:
+        return FRESH_DIR
+    return cwd
+
+
 def effective_targets(env: dict, command_ere: "str | None" = None) -> "list[str | None]":
     """The directories a tool call acts in (task-I1.b3 #d3): `where` and `when` are judged on
     these, never on the envelope's `cwd` alone. ch-bsd counted 360 of 551 live git events
@@ -1024,6 +1071,7 @@ def effective_targets(env: dict, command_ere: "str | None" = None) -> "list[str 
         return [cwd]
     from refmatrix import shell_calls
     calls = shell_calls.calls(cmd, cwd or "")
+    fresh = set(_FRESH_VAR_RE.findall(cmd))
     if command_ere:
         hit = [c for c in calls if re.search(command_ere, " ".join(
             [f"{k}={v}" for k, v in c.env.items()] + list(c.words)))]
@@ -1038,7 +1086,10 @@ def effective_targets(env: dict, command_ere: "str | None" = None) -> "list[str 
             t = shell_calls.resolve_dir(c.here, moved)
             if not t.startswith("?"):
                 t = _store_home(t)
-        tgt = None if (not t or t.startswith("?")) else t
+        if t and t.startswith("?cd "):
+            tgt = _unresolved(t, cwd, fresh)
+        else:
+            tgt = None if (not t or t.startswith("?")) else t
         if tgt not in out:
             out.append(tgt)
     return out or [cwd]
@@ -1051,7 +1102,8 @@ def _bind_fires(b: dict, env: dict, deadline: "float | None" = None) -> bool:
     if tool and not re.fullmatch(tool, str(env.get("tool_name") or "")):
         return False
     ti = env.get("tool_input")
-    if not _input_matches(b, ti if isinstance(ti, dict) else {}):
+    ti = ti if isinstance(ti, dict) else {}
+    if not _input_matches(b, ti):
         return False
     if not _who(b.get("who", "any"), env):
         return False
@@ -1949,7 +2001,7 @@ def _decide_each(entries: "list[dict]", env: dict, event: str, keep, deadline: f
             errors.append((e, "budget"))
             break
         except StateUnreadable as ex:
-            failures.append(f"unit {e['id']}: its `when:` state is unreadable: {ex}")
+            failures.append(f"{e['id']}: {ex}")     # `<unit>: git exit <n>: <err>; …`
             errors.append((e, "state-unreadable"))
             continue
         for f in got:

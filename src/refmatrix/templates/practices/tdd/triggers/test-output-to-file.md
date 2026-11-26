@@ -19,10 +19,15 @@ unit:
     # `unless`: the output reaches a file (`| tee <file>`, or stdout redirected to a file that
     # is not under /dev/), or the call only collects (`--collect-only`, `--co`). `2>&1` alone
     # is not a file, and `2> err.log` keeps stdout on the stream, so neither passes.
+    # `pytest --help` / `--version` pass (L288 P8); `T=…/pytest; echo $T` is an assignment
+    # (P6). The command is matched as the shell runs it (P1): a quoted `pytest` or a heredoc
+    # body fed to `cat` / `python3 -` is not a test run (accepted carve-out, L289 (5): such
+    # a script that shells out to pytest passes); `bash -c` / `eval` / a heredoc fed to a
+    # shell are read.
     - event: PreToolUse
       tool: Bash
       match:
-        command: '(^|[;&|(\n])\s*([A-Za-z_][A-Za-z0-9_]*=\S*\s+)*((\S*/)?(env|time|nice|timeout|caffeinate|lockf)\s+(\S+\s+)*?)?(\S*/)?(pytest|python[0-9.]*(\s+-\S+)*?\s+-m\s+pytest)(?=\s|$|[;&|)])'
+        command: '(^|[;&|(\n])\s*([A-Za-z_][A-Za-z0-9_]*=[^\s;&|]*\s+)*(([^\s=;&|]*/)?(env|time|nice|timeout|caffeinate|lockf)\s+([^\s;&|]+\s+)*?)?([^\s=;&|]*/)?(pytest|python[0-9.]*(\s+-\S+)*?\s+-m\s+pytest)(?!\s+(--help|-h|--version|-V)(?=\s*$|\s*[;&|)]|\s+[0-9&]?>))(?=\s|$|[;&|)])'
       unless: '\|\s*tee\s|(^|\s)(&|1)?>>?\s*(?!&|/dev/)[^\s;&|]|--collect-only|--co(\s|$)'
       prefilter: 'pytest'
   priority: 50

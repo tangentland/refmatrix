@@ -14,19 +14,19 @@ unit:
     - event: PreToolUse
       tool: Bash
       match:
-        command: '(^|[;&|(\n])\s*(sudo\s+)?(\S*/)?find\s+(-[HLP]\s+)*([^-\s;&|][^\s;&|]*\s+)*?/(?=\s|$|[;&|)])'
+        command: '(^|[;&|(\n])\s*(sudo\s+)?([^\s=;&|]*/)?find\s+(-[HLP]\s+)*([^-\s;&|][^\s;&|]*\s+)*?/(?=\s|$|[;&|)])'
       prefilter: 'find'
     - event: PreToolUse
       tool: Bash
       match:
-        command: '(^|[;&|(\n])\s*(sudo\s+)?(\S*/)?bfs\s+(-[HLP]\s+)*([^-\s;&|][^\s;&|]*\s+)*?/(?=\s|$|[;&|)])'
+        command: '(^|[;&|(\n])\s*(sudo\s+)?([^\s=;&|]*/)?bfs\s+(-[HLP]\s+)*([^-\s;&|][^\s;&|]*\s+)*?/(?=\s|$|[;&|)])'
       prefilter: 'bfs'
     # `fd [options] [pattern] [path...]` with `/` as a path argument. The prefilter carries
     # the space: `fd` alone is in the hex of every session and tool-use id.
     - event: PreToolUse
       tool: Bash
       match:
-        command: '(^|[;&|(\n])\s*(sudo\s+)?(\S*/)?fd\s+([^\s;&|]+\s+)*?/(?=\s|$|[;&|)])'
+        command: '(^|[;&|(\n])\s*(sudo\s+)?([^\s=;&|]*/)?fd\s+([^\s;&|]+\s+)*?/(?=\s|$|[;&|)])'
       prefilter: 'fd '
   priority: 50
   census: [R021, "f:never_search_from_root", "brief:census-rules"]

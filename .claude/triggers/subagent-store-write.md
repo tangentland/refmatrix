@@ -15,7 +15,7 @@ unit:
     - event: PreToolUse
       tool: Bash
       match:
-        command: '(^|[;&|(\n])\s*([A-Za-z_][A-Za-z0-9_]*=\S*\s+)*((\S*/)?(env|time|nice|timeout|caffeinate)\s+(\S+\s+)*?)?(\S*/)?rmx(\s+--?[A-Za-z][A-Za-z0-9_-]*(=\S+|\s+[^-\s;&|]\S*)?)*?\s+(sync|ingest|ingest-gmd|reingest|memory\s+(add|forget|organise)|memory\s+compile(\s+[^\s;&|]+)*?\s+--apply|protect|noise|forget|partition|daemon|hub)(?=\s|$|[;&|)])'
+        command: '(^|[;&|(\n])\s*([A-Za-z_][A-Za-z0-9_]*=[^\s;&|]*\s+)*(([^\s=;&|]*/)?(env|time|nice|timeout|caffeinate)\s+([^\s;&|]+\s+)*?)?([^\s=;&|]*/)?rmx(\s+--?[A-Za-z][A-Za-z0-9_-]*(=\S+|\s+[^-\s;&|]\S*)?)*?\s+(sync|ingest|ingest-gmd|reingest|memory\s+(add|forget|organise)|memory\s+compile(\s+[^\s;&|]+)*?\s+--apply|protect|noise|forget|partition|daemon|hub)(?=\s|$|[;&|)])'
       prefilter: 'rmx'
       who: subagent
       where: store

@@ -9,19 +9,21 @@ unit:
   kind: deny
   bind:
     # A ref- or tree-changing git verb in the deploy tree (`git -C <deploy>`, or `cd <deploy>`
-    # earlier in the line), other than exactly `pull --ff-only origin master` (trap 12): a
-    # `pull` followed by anything else (another branch, no `--ff-only`) fires. Read-only
+    # earlier in the line), other than `pull --ff-only origin master` (trap 12), with `-q` /
+    # `--quiet` anywhere among its flags and any redirect or pipe after `master` (L288 P2:
+    # ten of ten live hits were the lead's deploy). A `pull` without `--ff-only` or to
+    # another branch fires. Read-only
     # verbs (`status`, `log`, `diff`) pass. One bind per spelling of the home (see
     # push-from-deploy for why).
     - event: PreToolUse
       tool: Bash
       match:
-        command: '\bgit\s+([^\s;&|]+\s+)*?-C\s+~/refmatrix/?(?=\s)(\s+-[^\s;&|]*(\s+[^-\s;&|][^\s;&|]*)?)*?\s+(checkout|switch|merge|reset|rebase|cherry-pick|revert|commit|am|stash|restore|pull(?!\s+--ff-only\s+origin\s+master\s*($|[;&|)])))(?=\s|$|[;&|)])|(^|[;&|(\n])\s*cd\s+~/refmatrix/?(?=\s|$|[;&|)])[^\n]*?[;&|(]\s*git(\s+-[^\s;&|]*(\s+[^-\s;&|][^\s;&|]*)?)*?\s+(checkout|switch|merge|reset|rebase|cherry-pick|revert|commit|am|stash|restore|pull(?!\s+--ff-only\s+origin\s+master\s*($|[;&|)])))(?=\s|$|[;&|)])'
+        command: '\bgit\s+([^\s;&|]+\s+)*?-C\s+~/refmatrix/?(?=\s)(\s+-[^\s;&|]*(\s+[^-\s;&|][^\s;&|]*)?)*?\s+(checkout|switch|merge|reset|rebase|cherry-pick|revert|commit|am|stash|restore|pull(?!(\s+(-q|--quiet))*\s+--ff-only(\s+(-q|--quiet))*\s+origin\s+master(?=\s*$|\s*[;&|)]|\s+[0-9&]?>)))(?=\s|$|[;&|)])|(^|[;&|(\n])\s*cd\s+~/refmatrix/?(?=\s|$|[;&|)])[^\n]*?[;&|(]\s*git(\s+-[^\s;&|]*(\s+[^-\s;&|][^\s;&|]*)?)*?\s+(checkout|switch|merge|reset|rebase|cherry-pick|revert|commit|am|stash|restore|pull(?!(\s+(-q|--quiet))*\s+--ff-only(\s+(-q|--quiet))*\s+origin\s+master(?=\s*$|\s*[;&|)]|\s+[0-9&]?>)))(?=\s|$|[;&|)])'
       prefilter: '~/refmatrix'
     - event: PreToolUse
       tool: Bash
       match:
-        command: '\bgit\s+([^\s;&|]+\s+)*?-C\s+/Users/tholley/refmatrix/?(?=\s)(\s+-[^\s;&|]*(\s+[^-\s;&|][^\s;&|]*)?)*?\s+(checkout|switch|merge|reset|rebase|cherry-pick|revert|commit|am|stash|restore|pull(?!\s+--ff-only\s+origin\s+master\s*($|[;&|)])))(?=\s|$|[;&|)])|(^|[;&|(\n])\s*cd\s+/Users/tholley/refmatrix/?(?=\s|$|[;&|)])[^\n]*?[;&|(]\s*git(\s+-[^\s;&|]*(\s+[^-\s;&|][^\s;&|]*)?)*?\s+(checkout|switch|merge|reset|rebase|cherry-pick|revert|commit|am|stash|restore|pull(?!\s+--ff-only\s+origin\s+master\s*($|[;&|)])))(?=\s|$|[;&|)])'
+        command: '\bgit\s+([^\s;&|]+\s+)*?-C\s+/Users/tholley/refmatrix/?(?=\s)(\s+-[^\s;&|]*(\s+[^-\s;&|][^\s;&|]*)?)*?\s+(checkout|switch|merge|reset|rebase|cherry-pick|revert|commit|am|stash|restore|pull(?!(\s+(-q|--quiet))*\s+--ff-only(\s+(-q|--quiet))*\s+origin\s+master(?=\s*$|\s*[;&|)]|\s+[0-9&]?>)))(?=\s|$|[;&|)])|(^|[;&|(\n])\s*cd\s+/Users/tholley/refmatrix/?(?=\s|$|[;&|)])[^\n]*?[;&|(]\s*git(\s+-[^\s;&|]*(\s+[^-\s;&|][^\s;&|]*)?)*?\s+(checkout|switch|merge|reset|rebase|cherry-pick|revert|commit|am|stash|restore|pull(?!(\s+(-q|--quiet))*\s+--ff-only(\s+(-q|--quiet))*\s+origin\s+master(?=\s*$|\s*[;&|)]|\s+[0-9&]?>)))(?=\s|$|[;&|)])'
       prefilter: 'tholley/refmatrix'
   priority: 60
   census: [R011, "C#git-workflow", "P#commands", "O#release"]

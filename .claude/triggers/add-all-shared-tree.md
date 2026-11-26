@@ -8,13 +8,15 @@ metadata:
 unit:
   kind: deny
   bind:
-    # `git add -A` / `--all` / `.` and `git commit -a` (`-am`, `--all`), judged in the git
+    # A bare `git add -A` / `--all` / `.` / `-u` (only options beside it) and `git commit -a`
+    # (`-am`, `--all`), judged in the git
     # call's own tree (`cd X &&`, `git -C X`): a store tree is the shared dev tree, where other
-    # sessions and agents have files in flight. `git add ./src/x` and `--amend` pass.
+    # sessions and agents have files in flight. `git add ./src/x`, `--amend`, and `add -A`
+    # / `--all` / `.` FOLLOWED BY a pathspec (it stages only the paths named; L288 P3) pass.
     - event: PreToolUse
       tool: Bash
       match:
-        command: '\bgit(\s+-[^\s;&|]*(\s+[^-\s;&|][^\s;&|]*)?)*?\s+(add(\s+[^\s;&|]+)*?\s+(-A|--all|\.)(?=\s|$|[;&|)])|commit(\s+[^\s;&|]+)*?\s+(-[A-Za-z]*a[A-Za-z]*|--all)(?=\s|$|[;&|)]))'
+        command: '\bgit(\s+-[^\s;&|]*(\s+[^-\s;&|][^\s;&|]*)?)*?\s+(add(\s+-[^\s;&|]*)*?\s+(-A|--all|-u|--update|\.)(\s+-[^\s;&|]*)*(?=\s*$|\s*[;&|)]|\s+[0-9&]?>)|commit(\s+[^\s;&|]+)*?\s+(-[A-Za-z]*a[A-Za-z]*|--all)(?=\s|$|[;&|)]))'
       prefilter: 'git'
       where: store
   priority: 60

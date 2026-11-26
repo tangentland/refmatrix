@@ -42,6 +42,15 @@ unit:
         content: '(?m)^\s*(__version__|version)\s*='
       prefilter: 'version'
       where: no-store
+    # L288 P9, L289 (6): a subagent's Bash in-place edit (`sed -i`, `perl -i` / `-pi`) that
+    # names `version` and one of the two files, in any tree: a version bump is the lead's
+    # release step. The lead's own release-time `sed -i` (the main session) passes.
+    - event: PreToolUse
+      tool: Bash
+      match:
+        command: '(^|[;&|(\n])\s*([^\s=;&|]*/)?(sed\s+([^\s;&|]+\s+)*?(-[A-Za-z]*i|--in-place)|perl\s+([^\s;&|]+\s+)*?-[A-Za-z]*i)[^;&|\n]*version[^;&|\n]*\s([^\s;&|]*/)?(pyproject\.toml|src/refmatrix/__init__\.py)(?=\s*$|\s*[;&|)]|\s+[0-9&]?>)'
+      prefilter: 'version'
+      who: subagent
   priority: 60
   census: [C7, "a:ch-implementer.local", "O#release"]
   fixtures:

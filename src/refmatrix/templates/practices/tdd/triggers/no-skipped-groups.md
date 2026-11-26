@@ -17,7 +17,7 @@ unit:
     - event: PreToolUse
       tool: Bash
       match:
-        command: '(^|[;&|(\n])\s*([A-Za-z_][A-Za-z0-9_]*=\S*\s+)*((\S*/)?(env|time|nice|timeout|caffeinate|lockf)\s+(\S+\s+)*?)?(\S*/)?(pytest|python[0-9.]*(\s+-\S+)*?\s+-m\s+pytest)(?=\s|$)([^;&|\n]*?)\s(--ignore(-glob)?(=|\s)|--deselect(=|\s)|-k\s*("[^"]*|''[^'']*|\S*)\bnot\b)'
+        command: '(^|[;&|(\n])\s*([A-Za-z_][A-Za-z0-9_]*=[^\s;&|]*\s+)*(([^\s=;&|]*/)?(env|time|nice|timeout|caffeinate|lockf)\s+([^\s;&|]+\s+)*?)?([^\s=;&|]*/)?(pytest|python[0-9.]*(\s+-\S+)*?\s+-m\s+pytest)(?!\s+(--help|-h|--version|-V)(?=\s*$|\s*[;&|)]|\s+[0-9&]?>))(?=\s|$)([^;&|\n]*?)\s(--ignore(-glob)?(=|\s)|--deselect(=|\s)|-k\s*("[^"]*|''[^'']*|\S*)\bnot\b)'
       prefilter: 'pytest'
   priority: 50
   census: [R048, "C#system-dependent-tests", "C#test-discipline", "a:ch-implementer",
