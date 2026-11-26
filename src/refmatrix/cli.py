@@ -10271,7 +10271,10 @@ def projects_cmd(footprint, fmt):
 @click.option("--instructions", "instructions_opt", default=None, metavar="EVENTS",
               help="Comma-separated events whose instruction entries are rendered "
                    "(PreCompact, SessionStart, InstructionsLoaded: the compaction marker and "
-                   "the instruction ledger's `rules loaded` writer; task-I1.b2). Recorded in "
+                   "the instruction ledger's `rules loaded` writer, task-I1.b2; PreToolUse, "
+                   "PostToolUse: the dispatcher `rules fire`, whose SessionStart entry reports "
+                   "counted hook failures, task-I1.b3). Any listed event also counts the STM "
+                   "capture hooks' failures instead of masking them. Recorded in "
                    ".claude/rmx-hooks.json; a later --apply without it keeps the recorded "
                    "list. An empty value or `none` turns them off.")
 @click.option("--check", "check_only", is_flag=True,
