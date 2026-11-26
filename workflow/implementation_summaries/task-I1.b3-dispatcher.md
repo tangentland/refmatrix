@@ -27,7 +27,11 @@ since reverted; the cost harness target), `ed5e0428` (CLI tree, `--instructions`
 `fd87e50f` (AC-12), `8ee625d0` (telemetry producer map; channel order), `502637cd` (per-event
 rendering, lead ruling [[#flag-trap1]]), `a1b3559c` (AC-12 on the final command); merges of
 red-i1b3's follow-ups `ecee7d42` (`19a7f486`), `34c293dc` (`674bb373`), `a5ad7a30` (`a0a9b7ff`,
-with `e958e960`). Final sha: the commit carrying this summary. `src/` plus the
+with `e958e960`), `b90e9ca1` (`208e465d`, RED notes), `95a6e30a` (master `5f1a93ce`: I1.b2
+merged with its fold; one conflict, `tests/test_hook_wiring.py`'s import lines, resolved as
+both `import os` and `import re`; `instructions.py`, `telemetry.py`, `jsonl_ledger.py`
+auto-merged with the fold's changes and the dispatcher's intact). Final sha: the commit
+carrying this summary. `src/` plus the
 regenerated CLI tree, the measurement and its harness; no test was written or edited. RED's 56
 failing tests pass and RED's other 272 still pass; with RED's follow-ups merged, its 5 files
 and `test_task25_1_recall_budget.py` are 471 passed, 1 xpassed at `a5ad7a30`. {#lead}
@@ -100,6 +104,7 @@ deny-only project renders no PostToolUse entry; merged at `34c293dc` (`674bb373`
 | `i1b3-green-verify-0/1/2` | `ed5e0428` | 194 files: every test importing a changed module or running `rmx`, the nine guards | 1035 passed; 3 failed, 1245 passed, 1 xpassed; 1305 passed, 1 skipped |
 | `i1b3-green-final` | `34c293dc` | 67 files: [[#final-set]] | 1 failed, 1804 passed, 1 skipped, 1 xpassed: M2's fixture had only a Post-landing unit (red-i1b3 fixed it, `a0a9b7ff`) |
 | `i1b3-green-final-m2` | `a5ad7a30` | RED's 5 files + `test_task25_1_recall_budget.py` | **471 passed, 1 xpassed** |
+| `i1b3-green-postmaster` | `95a6e30a` (master `5f1a93ce` merged: I1.b2 with its fold) | RED's 5 files, `test_task25_1_recall_budget.py`, `test_context_cost.py`, `test_compaction_handoff.py`, the nine guards | **775 passed, 1 xpassed** |
 
 Step 0: at `5beefdd8` 55 of the 56 failed with `ValueError: instructions: unknown event
 'PreToolUse' (known: PreCompact, SessionStart, InstructionsLoaded)`, where RED's notes
