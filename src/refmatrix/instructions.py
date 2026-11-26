@@ -1228,9 +1228,11 @@ def ledger_row_epoch(row: dict) -> "float | None":
         return None
     try:
         d = datetime.fromisoformat(ts.replace("Z", "+00:00"))
-    except ValueError:
+        return d.timestamp() if d.tzinfo else time.mktime(d.timetuple()) + d.microsecond / 1e6
+    except (ValueError, OverflowError, OSError):
+        # OverflowError / OSError: a year `mktime` / `timestamp` cannot convert, e.g.
+        # `0001-01-01T00:00:00` (ch-bsd i1b2 r1 #b-1): no readable time, never a crash.
         return None
-    return d.timestamp() if d.tzinfo else time.mktime(d.timetuple()) + d.microsecond / 1e6
 
 
 def file_unit(path: str) -> str:
@@ -1418,8 +1420,11 @@ def known_files(project_root: Path) -> "tuple[dict[str, str], list[str]]":
         seen.add(r)
         try:
             text = r.read_text(encoding="utf-8")
-        except (OSError, ValueError):
-            continue                  # listed by name; its imports cannot be followed
+        except (OSError, ValueError) as e:
+            # Listed by name; its imports cannot be followed, and the view says so
+            # (ch-bsd i1b2 r1 #m-2: this was an uncounted `continue`).
+            notes.append(f"imports of {name_of(r)} not followed: {type(e).__name__}")
+            continue
         for m in _IMPORT_RE.finditer(text):
             ref = m.group(1)
             q = Path(ref).expanduser() if ref.startswith("~") else (r.parent / ref)

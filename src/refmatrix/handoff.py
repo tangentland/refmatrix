@@ -1411,7 +1411,8 @@ def _row_epoch(row: dict) -> "float | None":
         return float(t)
     try:
         return time.mktime(time.strptime(str(row.get("ts"))[:19], "%Y-%m-%dT%H:%M:%S"))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError, OSError):
+        # OverflowError / OSError: `mktime` on a year it cannot convert (ch-bsd i1b2 r1 #b-1).
         return None
 
 

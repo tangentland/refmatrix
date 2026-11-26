@@ -2753,7 +2753,10 @@ def _iso_epoch(ts: str) -> float:
     """An ISO-8601 `ts` (with or without an offset) as epoch seconds; 0 when unreadable, so an
     unreadable `ts` sorts last instead of failing the view."""
     from refmatrix.instructions import ledger_row_epoch
-    t = ledger_row_epoch({"ts": ts})
+    try:
+        t = ledger_row_epoch({"ts": ts})
+    except (TypeError, ValueError, OverflowError, OSError):
+        t = None                # ch-bsd i1b2 r1 #b-1: a bad `ts` sorts last, never fails the view
     return t if t is not None else 0.0
 
 

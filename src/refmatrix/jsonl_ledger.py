@@ -117,7 +117,16 @@ def _reap_unlocked(path: Path, *, now: float, keep_s: float, row_epoch: RowEpoch
         kept: "list[bytes]" = []
         for ln in path.read_bytes().splitlines():
             row = _parse(ln) if ln.strip() else None
-            t = row_epoch(row) if row is not None else None   # unreadable: kept, counted
+            t = None                    # unreadable: kept, counted by `read`
+            if row is not None:
+                try:
+                    t = row_epoch(row)
+                except Exception:       # noqa: BLE001 -- a row whose time cannot be read is kept
+                    # ch-bsd i1b2 r1 #b-1 (2026-11-26): `{"ts": "0001-01-01T00:00:00"}` made
+                    # `time.mktime` raise OverflowError out of the reap, so every append failed
+                    # and the stamp was never written. A time this function cannot read is "no
+                    # readable time": the row stays, like an unreadable line.
+                    t = None
             if t is not None and now - t > keep_s:
                 removed += 1
             else:
@@ -148,13 +157,16 @@ def append(path: Path, row: dict, *, now: float, keep_s: float,
     still written."""
     path = Path(path)
     out = AppendResult()
-    line = json.dumps(row, sort_keys=True, ensure_ascii=False) + "\n"
+    # ensure_ascii=True (ch-bsd i1b2 r1 #s-1): a lone surrogate in a row is escaped, as the
+    # handoff ledger wrote it before this helper, instead of raising UnicodeEncodeError.
+    line = json.dumps(row, sort_keys=True, ensure_ascii=True) + "\n"
     with _locked(path):
         if reap_due(path, now):
             out.reap_ran = True
             try:
                 out.reaped = _reap_unlocked(path, now=now, keep_s=keep_s, row_epoch=row_epoch)
-            except OSError as e:
+            except Exception as e:      # noqa: BLE001 -- said by the caller; the row is still written
+                # Any reap failure (ch-bsd i1b2 r1 #b-1): the append must not be lost to it.
                 out.reap_error = f"{type(e).__name__}: {e}"
         with open(path, "a", encoding="utf-8") as f:
             f.write(line)
