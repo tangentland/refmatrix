@@ -1089,8 +1089,16 @@ _DIFF_MAX_LINES = 80
 def render_artifacts(project_root: Path) -> "dict[str, bytes]":
     """{project-relative path: bytes} of every instruction artifact `--apply` writes: the
     packaged rules and skills, and `.claude/rmx-instructions.json` compiled from both layers.
-    Raises `instructions.CompileRefused` (nothing is rendered) on a bad unit."""
-    from refmatrix import instructions
+    Raises `instructions.CompileRefused` (nothing is rendered) on a bad unit.
+
+    task-H1.c D3: in a composed project (a recorded `roster`) it is `compose.render`'s files:
+    the rostered agents and commands, the selected packs and the rostered roles' cells, the
+    overlay skills and the compiled file (`install` calls `compose.render` itself, for the
+    orphans and the detection lines that go with them)."""
+    from refmatrix import compose, instructions
+    comp = compose.load(project_root)
+    if comp is not None:
+        return dict(compose.render(project_root, comp).files)
     layers = instructions.load_layers(project_root)
     out = {pf.installed: pf.data for pf in layers.packaged if pf.installs}
     out[instructions.COMPILED_REL] = instructions.compile_layers(layers)
