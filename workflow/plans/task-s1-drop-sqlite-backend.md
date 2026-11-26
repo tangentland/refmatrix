@@ -15,7 +15,7 @@ metadata:
 > hands, mutations on the `src/` change, one ch-bsd pass. [[#d1]] = (b) (user, 2026-11-19; L187).
 
 rel: part-of -> [[plan-of-plans#queue]]
-rel: derives-from -> [[pop-finished#q52]]
+rel: derives-from -> [[finished-questions#q52]]
 rel: depends-on -> [[task-t0-suite-trust-sweep#t0-4-files]]
 rel: related-to -> [[task-29.2-mypy-gate#r7-t0-docstrings]]
 

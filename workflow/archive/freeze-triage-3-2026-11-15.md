@@ -58,7 +58,7 @@ rel: evidence-for -> `pop-rewrite-draft` (applied to [[plan-of-plans]] 2026-11-1
    0.81.0 (`021f3af`).
 2. Plan-24 itself is not approved. It is `drafting`: six ch-bsd rounds on 2026-10-20, the last
    DIRTY (0B/1S/1M), a seventh fold never confirmed. The user's 2026-11-08 order reads "spec r7 →
-   approval → 24.0/24.1" ([[pop-finished#override-2026-11-08]]).
+   approval → 24.0/24.1" ([[finished-pop-rewrites#override-2026-11-08]]).
 3. Its specs need a freshness revision first, as T0 did. Nine of the ten date from 2026-10-20.
    Decision D1 was superseded by the user on 2026-11-13 (D-Q5) and the plan does not say so. The
    modules the specs name are split by plan-29 and extended by plan-30.
@@ -224,7 +224,7 @@ Read from [[plan-24-mod-transport]] (its `depends-on` edge, [[plan-24-mod-transp
 |---|---|---|
 | task 3.7 merged (the plan's `depends-on` edge; `#phase-build`; the 24.2a, 24.2 and 24.4 headers) | merged `91ddbe0`; 0.81.0 | **met** |
 | 23.0's sandbox and 21.1's events (task specs) | `d4bf001`; `535231e` | **met** |
-| "spec r7 → approval" ([[pop-finished#override-2026-11-08]]) | r6 DIRTY, r7 fold unconfirmed; status `drafting` | **neither** |
+| "spec r7 → approval" ([[finished-pop-rewrites#override-2026-11-08]]) | r6 DIRTY, r7 fold unconfirmed; status `drafting` | **neither** |
 | D1: hook-shaped work is held and retargets to the mod | superseded by D-Q5. Verb-side logic builds on hooks now: 25.1 shipped; 25.2, 25.3, 10.3, 21.2, 21.4 are admitted | **inside the freeze** (they become rows of 24.8 R5) |
 | D-Q5: plan-24 is re-planned after the charter decision | the charter decision (G18) follows plan-28, which is post-mod | decided by L128: the freshness revision is the freeze's last step |
 | the amends notes on `#decisions` and `#phasing`, and the 24.8 R5 rows (L38, G27) | unwritten ([[plan-review-fable-2026-11-14-queue#st-6]]) | **neither** |
