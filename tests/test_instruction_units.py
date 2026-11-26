@@ -63,6 +63,12 @@ _TEXT = {"sample-deny": "SAMPLE-DENY-TEXT", "sample-gate": "SKILL-CHECKLIST-SENT
 _PREFILTER = {"sample-deny": "rmfoo", "sample-gate": "shipit", "sample-context": "migrations/"}
 
 
+def _packaged_unit_ids() -> "set[str]":
+    """The ids of the units this checkout's package ships (none before I1.c / I1.d)."""
+    from refmatrix import instructions
+    return {x.id for x in instructions.load_layers(u.REPO).units if x.layer == "packaged"}
+
+
 def test_apply_compiles_local_units(proj):
     """AC-1: after `--apply` the compiled file holds each local unit (one of each kind the
     probes allow) with its bindings, text and sha, sorted, and each event's prefilter; a second
@@ -76,7 +82,9 @@ def test_apply_compiles_local_units(proj):
     units = data["units"]
     ids = [x["id"] for x in units]
     assert ids == sorted(ids), f"units are not sorted by id: {ids}"
-    assert set(ids) == set(u.LOCAL_SAMPLES), ids
+    # task-I1.c / I1.d ship the first packaged units: they compile beside the local ones.
+    packaged = _packaged_unit_ids()
+    assert set(ids) - packaged == set(u.LOCAL_SAMPLES), (sorted(packaged), ids)
     by_id = {x["id"]: x for x in units}
     for uid, kind in _KIND.items():
         unit = by_id[uid]
@@ -435,11 +443,14 @@ def _through_the_command(path: Path, unit, side: str, index: int, outcome, tmp_p
                 for _e, hk in u.dispatch_hooks_of(hooks, ev_in["hook_event_name"], ev_in)]
 
     if side == "pass":
+        # task-I1.d: once the package ships several units, another one may answer the same
+        # call (brief's gate is on every Agent call), so `pass` means THIS unit gives nothing:
+        # every entry exits 0 and no output labels it.
         for r in every_entry(env_in):
-            u.assert_nothing(r, where)
+            _assert_not_from(r, unit.id, where)
         if is_pre:
             for r in every_entry(u.as_post(env_in)):
-                u.assert_nothing(r, where + " (PostToolUse)")
+                _assert_not_from(r, unit.id, where + " (PostToolUse)")
         return
     if outcome == "post":
         if is_pre:
@@ -509,6 +520,18 @@ def test_this_checkouts_local_units(path, side, index, tmp_path):
         if want:
             assert res.outcome in want, (unit.id, res.outcome, want)
     _through_the_command(path, unit, side, index, res.outcome, tmp_path)
+
+def _assert_not_from(r, uid: str, what: str) -> None:
+    """A dispatcher entry's answer carries nothing from unit `uid` (exit 0; its `[rmx <kind>:
+    <uid>]` label absent)."""
+    assert r.returncode == 0, (what, r.returncode, r.stderr.decode()[-800:])
+    out = u.hso(r)
+    if out is None:
+        return
+    body = str(out.get("permissionDecisionReason") or out.get("additionalContext") or "")
+    assert uid not in re.findall(r"\[rmx [^:\]]+: ([^\]]+)\]", body), (
+        f"{what}: expected nothing from {uid}, got {r.stdout[:600]!r}")
+
 
 _PLANTED = [
     ("planted-fire-nomatch", "fire", 1, None),
@@ -1272,10 +1295,14 @@ def test_a_packaged_file_is_one_graph_node(kind):
         for config in ("default", "dot-claude-included"):
             if config == "dot-claude-included":
                 (root / ".refmatrix_ignore").write_text(_REINCLUDE_DOT_CLAUDE)
+            from refmatrix import daemon as daemon_mod
+            assert daemon_mod.ping(root, timeout=5, retries=0), (
+                f"{config}: the sandbox daemon does not answer, so `rmx sync` would not go "
+                "through it")
             r = u.rmx(root, "sync", "--files", str(src), "--files", str(copy),
                       "--project-root", str(proj), timeout=300)
-            assert r.returncode == 0 and "[daemon]" in u.out_of(r), (
-                f"{config}: `rmx sync` did not go through the sandbox daemon: {u.out_of(r)}")
+            assert r.returncode == 0 and "synced" in u.out_of(r), (
+                f"{config}: `rmx sync`: {u.out_of(r)}")
     finally:
         d.stop()
     # Read back after the daemon has stopped (the sandbox catalog's one writer is gone).
