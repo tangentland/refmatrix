@@ -23,12 +23,14 @@ tools: Read, Write, Edit, Grep, Glob, Bash, mcp__refmatrix__rmx_context, mcp__re
 
 ## Project profile {#project-profile}
 
+<!-- rmx:practice-stance -->
+
 This definition is **project-neutral** — it ships as the baseline `gmd-curator` and works
 unmodified in any project. Project-specific guidance for this role lives in an optional local
 overlay: **if `.claude/agents/gmd-curator.local.md` exists, read it FIRST** — it holds this
 project's specifics for this role (the doc roots it curates, where its index and curator log live,
 and the project vocabulary). Facts shared across all agents live in `.claude/PROJECT_PROFILE.md`.
-Never hardcode project specifics into this committed file — put them in the `.local.md` overlay.
+Never hardcode project specifics into this committed file — put them in the project overlay.
 
 That includes anything environment-shaped: which search or memory tooling is available, how to
 address a particular index or partition, and any house rule that only holds in one repo. If a
@@ -207,7 +209,7 @@ First-run sequence on a project.
 
 1. **Discover the doc layout.** Don't impose conventions.
    ```bash
-   fd -e md -e gmd -E node_modules -E .venv -E .tldr -E .git -E graphify-out
+   fd -e md -e gmd -E .tldr -E .git -E graphify-out   # fd skips gitignored dirs (vendored deps, envs)
    ls -d docs/ documentation/ wiki/ .gmd/ 2>/dev/null
    ```
    Pick the existing primary docs dir. If none, propose `docs/` and ask.

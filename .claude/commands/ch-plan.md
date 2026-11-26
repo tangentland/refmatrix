@@ -5,6 +5,8 @@ argument-hint: [optional stack/approach notes]
 allowed-tools: [Read, Write, Edit, Grep, Glob, Bash]
 model: inherit
 enabled: true
+metadata:
+  version: 1.0.0
 ---
 
 # /ch-plan — Technical plan {#root}

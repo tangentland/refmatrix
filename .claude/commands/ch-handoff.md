@@ -5,6 +5,8 @@ argument-hint: [optional one-line session theme]
 allowed-tools: [Read, Write, Edit, Bash, Glob, Grep]
 model: inherit
 enabled: true
+metadata:
+  version: 1.0.0
 ---
 
 # Session Handoff ("save state")
@@ -26,7 +28,7 @@ sessions are archived under `workflow/past_handoffs/`.
    - Add a row to the Past Sessions table.
 
 3. **Write the new `handoff.md`** using `workflow/templates/handoff-session.md`:
-   - Header: `refmatrix` + today's date + session theme (from the argument if given).
+   - Header: the project's name + today's date + session theme (from the argument if given).
    - Completed: what was implemented this session (files, tests).
    - Git State: branch + latest commit hash + message.
    - Next Steps: the concrete next task and its spec path; blockers.

@@ -185,31 +185,20 @@ def test_repo_instruction_artifacts_match_their_render():
 # that installed them, so each `.claude/` file with a packaged name equals what the installer
 # writes, byte for byte. At 8c4c9eb3 the template's gmd-curator.md lacked the GMD frontmatter,
 # the MCP tools, the overlay and the raw-`git` sections this repo's copy had, and cat-herder
-# shipped a third, pre-task-3.7 copy (bug-319, task-H1.a AC-2). The ONE allowed difference is the
-# frontmatter `id:` line: an installed GMD doc carries its project's id (`refmatrix/gmd-curator`).
+# shipped a third, pre-task-3.7 copy (bug-319, task-H1.a AC-2). The allowed differences are the
+# frontmatter `id:` line (an installed GMD doc carries its project's id, `refmatrix/gmd-curator`)
+# and, since task-H1.b #d7, the frontmatter `skills:` line (I1.d's hand-written preloads).
 # The comparison needs no hooks and no home, so it runs in any checkout (a clone included).
-
-def _without_frontmatter_id(text: str) -> str:
-    """`text` with the `id:` line of its leading frontmatter block removed (nothing else)."""
-    lines = text.splitlines(keepends=True)
-    if not lines or lines[0].rstrip("\n") != "---":
-        return text
-    for i in range(1, len(lines)):
-        if lines[i].rstrip("\n") == "---":
-            break
-        if lines[i].startswith("id: "):
-            return "".join(lines[:i] + lines[i + 1:])
-    return text
-
 
 def installed_template_drift(checkout: Path,
                              tmp_path: Path) -> "tuple[list[str], list[str]]":
     """(drift, written): one drift line per `<checkout>/.claude/{agents,commands}/<name>` that
-    differs from what `install_agents` + `install_commands` write for <name>, the frontmatter
-    `id:` line excepted.
+    differs from what `install_agents` + `install_commands` write for <name>, as
+    `init_agents.template_copy_class` classes it: the frontmatter `id:` line excepted (H1.a) and,
+    since task-H1.b #d7, the frontmatter `skills:` line (I1.d writes it by hand until H1.c).
     `written` names every file the installer wrote (`agents/x.md`, `commands/y.md`). It writes
     into a fresh tmp project and a tmp user dir; `checkout` is only read."""
-    from refmatrix.init_agents import install_agents, install_commands
+    from refmatrix.init_agents import install_agents, install_commands, template_copy_class
     proj = tmp_path / "fresh"
     user = tmp_path / "user-commands"
     install_agents(proj, force=True)
@@ -222,9 +211,9 @@ def installed_template_drift(checkout: Path,
         mine = checkout / ".claude" / rel
         if not mine.is_file():
             continue
-        want = _without_frontmatter_id(packaged.read_text(encoding="utf-8"))
-        have = _without_frontmatter_id(mine.read_text(encoding="utf-8"))
-        if have != want:
+        want = packaged.read_text(encoding="utf-8")
+        have = mine.read_text(encoding="utf-8")
+        if template_copy_class(have, want) != "generated":
             pairs = zip(have.splitlines() + [None], want.splitlines() + [None])
             first = next((i for i, (a, b) in enumerate(pairs, 1) if a != b),
                          "end (line endings)")
@@ -233,19 +222,75 @@ def installed_template_drift(checkout: Path,
 
 
 def test_installed_agents_and_commands_equal_the_packaged_templates(tmp_path):
+    from tests import instruction_units_support as iu
     drift, written = installed_template_drift(REPO, tmp_path)
-    # the installer really wrote the nine files H1.a reconciles; an empty install passes nothing
-    assert {"agents/gmd-curator.md", "commands/commit-state.md", "commands/save-state.md",
-            "commands/recall-state.md"} <= set(written), written
-    assert (REPO / ".claude" / "agents" / "gmd-curator.md").is_file()
+    # the installer really wrote the files H1.a reconciles and H1.b's twelve cores and thirteen
+    # SDD commands (#d8, #d9); an empty install passes nothing
+    required = ({"agents/gmd-curator.md", "commands/commit-state.md", "commands/save-state.md",
+                 "commands/recall-state.md"}
+                | {f"agents/{r}.md" for r in iu.CORE_ROLES}
+                | {f"commands/{c}.md" for c in iu.SDD_COMMANDS})
+    not_written = sorted(required - set(written))
+    # ... and this checkout holds each of them (the user-level pair lives in ~/.claude)
+    not_here = sorted(r for r in required - {"commands/save-state.md", "commands/recall-state.md"}
+                      if not (REPO / ".claude" / r).is_file())
+    assert not not_written and not not_here, (
+        f"the installer did not write {not_written}; this checkout lacks {not_here}")
     assert not drift, ("installed copies drifted from src/refmatrix/templates/ — edit the "
                        "template, then reinstall it here:\n" + "\n".join(drift))
 
 
-@pytest.mark.parametrize("rel", ["agents/gmd-curator.md", "commands/commit-state.md"])
-def test_installed_template_drift_fails_on_a_planted_one_line_edit(tmp_path, rel):
-    """AC-2's must-fail case: a checkout whose copy equals the package except ONE body line
-    is reported, and an `id:` line that differs is not (the one allowed difference)."""
+# (rel, plant, drift?) H1.a's one-line body edit for an agent and a command; task-H1.b #d7's two
+# inputs (a `skills:` line the template lacks is not drift, a `tools:` line that differs is:
+# mutations M3 and M4) and a `skills:` line in the BODY, which is not the frontmatter key.
+#
+# ch-bsd h1b-r1 G3 (mutant X4: `model` added to the free keys survived; only `tools:` was
+# pinned): every frontmatter key a core carries, other than the two free ones, is planted on
+# ch-bsd (the core that carries all of them) and must read as drift. G4 (X5): a column-0
+# `skills:` block list (`- a` items at column 0) is not drift either.
+CORE_KEYS = ("gmd", "title", "tags", "metadata", "name", "description", "tools", "model",
+             "effort", "enabled")
+FREE_KEYS = ("id", "skills")
+_KEY_CORE = "agents/ch-bsd.md"
+_DRIFT_PLANTS = ([("agents/gmd-curator.md", "body-line", True),
+                  ("commands/commit-state.md", "body-line", True),
+                  ("agents/gmd-curator.md", "skills-line", False),
+                  ("agents/gmd-curator.md", "tools-line", True),
+                  ("agents/gmd-curator.md", "skills-in-body", True),
+                  ("agents/gmd-curator.md", "skills-block-list", False),
+                  ("agents/gmd-curator.md", "skills-block-list-col0", False)]
+                 + [(_KEY_CORE, f"key:{k}", True) for k in CORE_KEYS])
+
+
+def _frontmatter_keys(lines: "list[str]") -> "dict[str, int]":
+    """{top-level frontmatter key: its line index} of `lines` (a file's lines, keepends)."""
+    close = lines.index("---\n", 1)
+    return {ln.split(":", 1)[0]: i for i, ln in enumerate(lines[1:close], 1)
+            if ln[:1].isalpha() and ":" in ln}
+
+
+def test_every_core_frontmatter_key_is_planted():
+    """G3's completeness half: a key a packaged agent carries that is neither free nor in
+    CORE_KEYS has no drift plant, so a mutant freeing it would survive."""
+    from importlib import resources
+    seen = set()
+    for p in resources.files("refmatrix.templates.agents").iterdir():
+        if p.is_file() and p.name.endswith(".md"):
+            seen |= set(_frontmatter_keys(p.read_text(encoding="utf-8")
+                                          .splitlines(keepends=True)))
+    assert seen - set(FREE_KEYS) <= set(CORE_KEYS), (
+        f"frontmatter keys with no drift plant: {sorted(seen - set(FREE_KEYS) - set(CORE_KEYS))}")
+    assert {"model", "tools", "effort"} <= seen, f"no packaged core carries them: {sorted(seen)}"
+
+
+@pytest.mark.parametrize("rel,plant,is_drift", _DRIFT_PLANTS,
+                         ids=[f"{r.split('/')[0]}-{p}" for r, p, _ in _DRIFT_PLANTS])
+def test_installed_template_drift_fails_on_a_planted_one_line_edit(tmp_path, rel, plant,
+                                                                   is_drift):
+    """AC-2's must-fail case (H1.a), and task-H1.b AC-7's two inputs: a checkout whose copy
+    equals the package except ONE line (or one `skills:` block) is reported exactly when that
+    line is not one of the two a project may differ in, the frontmatter `id:` (always tried
+    first: never drift) and `skills:`. Every other frontmatter key a core carries is drift."""
     from importlib import resources
     kind, name = rel.split("/")
     text = (resources.files(f"refmatrix.templates.{kind}") / name).read_text(encoding="utf-8")
@@ -253,14 +298,55 @@ def test_installed_template_drift_fails_on_a_planted_one_line_edit(tmp_path, rel
     (checkout / ".claude" / kind).mkdir(parents=True)
     target = checkout / ".claude" / rel
     lines = text.splitlines(keepends=True)
+    # a project's id never counts as drift. Only the FRONTMATTER `id:` is the project's: ch-bsd's
+    # body carries an `id: bsd-<plan>-…` template line, which is the core's text (G3's first run
+    # replaced it too and read the copy as drift).
     if lines[0] == "---\n" and not any(ln.startswith("id: ") for ln in lines[1:8]):
-        lines.insert(1, "id: some-project/x\n")      # a project's id never counts as drift
+        lines.insert(1, "id: some-project/x\n")
     else:
-        lines = [("id: some-project/x\n" if ln.startswith("id: ") else ln) for ln in lines]
+        close = lines.index("---\n", 1)
+        lines = [("id: some-project/x\n" if i < close and ln.startswith("id: ") else ln)
+                 for i, ln in enumerate(lines)]
     target.write_text("".join(lines), encoding="utf-8")
     assert installed_template_drift(checkout, tmp_path / "a")[0] == [], "the id line counted"
-    body = len(lines) - 3
-    lines[body] = lines[body].rstrip("\n") + " (edited)\n"
+    if plant == "body-line":
+        body = len(lines) - 3
+        lines[body] = lines[body].rstrip("\n") + " (edited)\n"
+    elif plant == "skills-line":
+        lines.insert(lines.index("---\n", 1), "skills: [self-audit, lane-verify]\n")
+    elif plant == "tools-line":
+        t = next(i for i, ln in enumerate(lines) if ln.startswith("tools:"))
+        lines[t] = lines[t].rstrip("\n") + ", WebFetch\n"
+    elif plant == "skills-in-body":
+        # before the body's last `## ` heading: a line that is neither indented nor `- `, so a
+        # block-list continuation rule cannot swallow real body lines with it (build-h1b's M8
+        # survivor: planted above two `- ` items, the mutant's continuation drop kept the drift)
+        close = lines.index("---\n", 1)
+        h = max(i for i, ln in enumerate(lines) if i > close and ln.startswith("## "))
+        lines.insert(h, "skills: [self-audit, lane-verify]\n")
+    elif plant == "skills-block-list":
+        # the other shape I1.d may write: a frontmatter block list, continuation lines included
+        lines[lines.index("---\n", 1):lines.index("---\n", 1)] = [
+            "skills:\n", "  - self-audit\n", "  - lane-verify\n"]
+    elif plant == "skills-block-list-col0":
+        # YAML's other block-list spelling: the `- ` items at column 0 (G4, mutant X5)
+        lines[lines.index("---\n", 1):lines.index("---\n", 1)] = [
+            "skills:\n", "- self-audit\n", "- lane-verify\n"]
+    elif plant.startswith("key:"):
+        key = plant[len("key:"):]
+        keys = _frontmatter_keys(lines)
+        assert key in keys, f"{rel} carries no `{key}:` key; it has {sorted(keys)}"
+        k = keys[key]
+        nxt = lines[k + 1]
+        # a block value (`description: >`, `metadata:` + indented lines) changes on its first
+        # continuation line; a one-line value on the key's own line
+        at = k + 1 if (nxt[:1].isspace() or nxt.startswith("- ")) else k
+        lines[at] = lines[at].rstrip("\n") + " (edited)\n"
+    else:
+        raise AssertionError(plant)
     target.write_text("".join(lines), encoding="utf-8")
     drift = installed_template_drift(checkout, tmp_path / "b")[0]
-    assert len(drift) == 1 and drift[0].startswith(f".claude/{rel} differs"), drift
+    if is_drift:
+        assert len(drift) == 1 and drift[0].startswith(f".claude/{rel} differs"), drift
+    else:
+        assert drift == [], f"a differing frontmatter `skills:` key was counted: {drift}"
