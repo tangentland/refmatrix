@@ -51,11 +51,19 @@ All in `workflow/measurements/registry-prior-2026-11-26/`:
 
 - `population.tsv` (`284df3c2`): 204 rows, every registry row with `Seen` ≥ 2 or added on or
   after 2026-10-20. Six rows were added inside merge commits and dated with `git log -m`.
-- Labeller A: `labels-pilot-a.jsonl` (15), `labels-full-a.jsonl` (110: the even-digit half,
-  both overlaps, and two rows re-scored under R9, at `12bf249b`).
-- Labeller B: `labels-pilot-b.jsonl` and `labels-full-b.jsonl` (131) and `relabel-b.tsv`,
-  copied unchanged from `m8-pilot-b` at `25bc60a5`. A read none of B's labels before B reported
-  each round done.
+- Labeller A: `labels-pilot-a.jsonl` (15; labels as first committed, `author` and
+  `author_role` added to match B's), `labels-full-a.jsonl` (110: the even-digit half, both
+  overlaps, and two rows re-scored under R9, at `12bf249b`).
+- Labeller B: `labels-pilot-b.jsonl`, `labels-full-b.jsonl` (131: B's odd half with the 11
+  odd pilot rows re-scored, both overlaps) and `relabel-b.tsv` (the 24 rows R7-R11 changed),
+  copied unchanged from `m8-pilot-b` at `72dac932` (`25bc60a5` plus the `author` /
+  `author_role` fields; no label changed). A read none of B's labels before B reported each
+  round done.
+- Scoring: the pilot κ uses the two pilot files as first labelled. Everything else uses a
+  re-scored row from a `labels-full-*` file where one exists (B's 11 pilot rows; A's bug-262),
+  else the pilot label. bug-141 is lead-authored in B's pilot file and subagent-authored in
+  B's full file (its R10 re-score dates the defect from bug-109's fix); the full file's label
+  is used.
 - `reconcile.py` was committed (`77fd1f57`) before B's labels were read and amended after for
   the second overlap and two fixes (a NaN sort in the bootstrap, B's `defect_commit` field);
   `run-output-reconcile.txt` is its output. {#inputs-list}
@@ -126,6 +134,32 @@ defect needs two commits: 2 rows. (4) R3: one labeller never applied it: 1 row. 
 R8 would need worked examples per family; we did not run another round to test one.
 {#disagreements-rules}
 
+### Open rubric points (no further amendment round) {#open-points}
+
+The brief ruled out another round, so these stay open. They are where the next labeller will
+split. B's six (from B's hand-off, 2026-11-26), then A's three, then two older gaps both
+labellers hit. {#open-points-lead}
+
+| # | from | rule | gap | rows |
+|---|---|---|---|---|
+| 1 | B | R8 | a prior naming the defect's class on a different code path or component: "names the class" covers, "an analogy from another mechanism" does not, and the line between them is not drawn | bug-186, 153, 306, 292, 297, 142, 250 |
+| 2 | B | R9 | a spec statement that describes an outcome but does not forbid what the defect did: is it a requirement the defect broke? | bug-184, 228 (B: salience-miss via the 21.1 spec; A: retrieval-miss) |
+| 3 | B | R9 vs R2 | "the prior is that anchor" against "the earliest artifact" when an earlier memory also covers the defect | bug-158 (B let R9's spec anchor win) |
+| 4 | B | R10 | the root cause names old code and a later change only triggered or exposed it, without being a fix that missed a sibling | bug-176, 013, 081, 174, 212 (B: old code); bug-141 (B: bug-109's fix) |
+| 5 | B | R6 | a commit message names an auditor's remedy round ("ch-bsd r1 remedy"): an agent role, but not the code's author | bug-130, 215, 293 (no class depends on it) |
+| 6 | B | R9 | the anchor's form when the brief exists only in an agent transcript, not as a repo file | bug-285 (B cited the registry row the brief invokes) |
+| 7 | A | R10 | the "later fix that missed a sibling" is named in the symptom cell, not the root-cause cell | bug-176 (A: the fix; B: old code) |
+| 8 | A | R10 | the root cause names a latent condition that a later caller first exposes | bug-235 |
+| 9 | A | R10 | the defect needs two mechanisms to interact: which commit is the defect's | bug-264, 204 |
+| 10 | both | none | the cause is unmeasured, or the defect has no commit (user config, an uncommitted draft, fleet repos) | bug-316, 229, 317, 219, 180, 183, 249, 214, 252, 328 |
+| 11 | B | R1/R5 | code or a docstring the author read that cites the prior: does that count as reach? | bug-199, 158 |
+
+{#open-points-table}
+
+Points 2 and 7 each explain an overlap disagreement or a pilot prior split directly; point 1
+is the R8 gap that drives most of the pooled disagreements ([[#disagreements-rules]]).
+{#open-points-note}
+
 ## Class shares {#shares}
 
 One label per row, the owner's (pilot rows: the R7-R11 re-score where one exists, else the
@@ -146,11 +180,20 @@ B on 0.27. Each labelled half the population, so the pooled share (0.32, [0.26, 
 midpoint; read the not-novel share as roughly 0.25-0.40, and every non-novel class share as
 carrying overlap 2's κ of 0.52. {#shares-caveat}
 
-**By author (R6).** Lead 148 rows: novel 112, check-gap 36. Subagents 53 rows: novel 25,
-salience-miss 15, retrieval-miss 11, check-gap 2. Three pilot rows carry no `author` field.
-Subagent rows are where delivery matters: 11 of 53 had a prior that never reached them (R5),
-the population agent-start context (I1.g) is meant to reach. For the lead, R7 makes every
-prior a `check-gap` by rule, so lead rows cannot show a delivery miss in this design.
+**By author (R6), Wilson 95%.**
+
+| author | rows | novel | check-gap | salience-miss | retrieval-miss |
+|---|---|---|---|---|---|
+| lead | 151 | 113, 0.75 [0.67, 0.81] | 38, 0.25 [0.19, 0.33] | 0 [0.00, 0.03] | 0 [0.00, 0.03] |
+| subagent | 53 | 25, 0.47 [0.34, 0.60] | 2, 0.04 [0.01, 0.13] | 15, 0.28 [0.18, 0.42] | 11, 0.21 [0.12, 0.34] |
+
+{#shares-author-table}
+
+Subagent rows are where delivery matters: about half had a prior, and 11 of 53 had one that
+never reached them (R5), the population agent-start context (I1.g) is meant to reach; 15 more
+had it in hand (brief, definition, attachment) and still made the defect. For the lead, R7
+makes every prior a `check-gap` by rule, so lead rows cannot show a delivery miss in this
+design: a quarter of the lead's defects were already known and unenforced.
 {#shares-author}
 
 **Prior kinds** for the 66 rows with a prior: memory 21, impression 19, spec 10, registry row 10,
@@ -246,10 +289,15 @@ Rule changes in `.claude/rules/bug-registry.md`: {#forward-rules}
 - **Four labelling passes for A.** A's 98-row half was labelled in four parallel passes from
   one context; their class conventions were harmonised by one rule before commit (`c84ba1b3`),
   which R7 later wrote down. {#limits-passes}
-- **A re-labelled two rows after reading B's hand-off note** (not B's labels): B named the
-  bug-216 spec's R13 as covering pilot bug-262. A checked the spec itself and applied R9 to
-  bug-262 and its overlap twin bug-260 (`12bf249b`). This raises overlap-1 agreement on bug-260
-  by one row. {#limits-r9}
+- **bug-262 judged under R9 after B's hand-off note** (not B's labels): B named the bug-216
+  spec's R13 as possibly covering pilot bug-262. A read the spec at the defect commit
+  `87b2ec3c`: R13 requires the clear and pending-ref events on BOTH replay paths, naming
+  `_apply_event_body`, and the commit removed them from that path on decision d9bu while the
+  spec still said both. Decision: R9 applies; prior
+  `task-bug216-rule-docs-in-graph#r13`, reach `brief`, `salience-miss` (author green-216 per
+  its GREEN step), for bug-262 and its overlap twin bug-260 (`12bf249b`). The pilot label
+  (novel) stays in `labels-pilot-a.jsonl`; the re-score is in `labels-full-a.jsonl`. This
+  raises overlap-1 agreement by one row (bug-260). {#limits-r9}
 - **Reach is mostly unknowable before 2026-10-20.** No transcript, no recall-events and no
   index snapshot exist; R4/R5 decide those rows by rule. {#limits-reach}
 - **Families are tag-derived**, so a row tagged loosely lands in `other` (13 rows) or in an

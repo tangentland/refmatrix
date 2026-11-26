@@ -13,10 +13,10 @@ confusion (rows A, cols B): retrieval-miss  salience-miss  check-gap  novel
   novel           [1, 0, 0, 8]
 prior exact = 10/15; same-artifact = 11/15; same-artifact where neither is none = 3/6
 reach agreement = 14/15; author agreement = 15/15
-  DIS bug-228: A retrieval-miss/unknown-transcript/impression_bsd_acceptance_in_the_quiet_window#observation/?  |  B retrieval-miss/unknown-transcript/bug_registry#bug-025/?
-  DIS bug-184: A retrieval-miss/unknown-transcript/bug_registry#bug-014/?  |  B retrieval-miss/unknown-transcript/project_hub_version_handshake#fix/?
-  DIS bug-065: A check-gap/unknown-transcript/project_memory_reembed_on_edit_fix#cause/?  |  B check-gap/unknown-transcript/project_memory_recall_gmd_and_kinds#root/?
-  DIS bug-286: A novel/n/a/none/?  |  B retrieval-miss/not-reached/impression_bsd_plist_set_is_the_unit#how/?
+  DIS bug-228: A retrieval-miss/unknown-transcript/impression_bsd_acceptance_in_the_quiet_window#observation/subagent  |  B retrieval-miss/unknown-transcript/bug_registry#bug-025/subagent
+  DIS bug-184: A retrieval-miss/unknown-transcript/bug_registry#bug-014/subagent  |  B retrieval-miss/unknown-transcript/project_hub_version_handshake#fix/subagent
+  DIS bug-065: A check-gap/unknown-transcript/project_memory_reembed_on_edit_fix#cause/lead  |  B check-gap/unknown-transcript/project_memory_recall_gmd_and_kinds#root/lead
+  DIS bug-286: A novel/n/a/none/subagent  |  B retrieval-miss/not-reached/impression_bsd_plist_set_is_the_unit#how/subagent
 
 ## OVERLAP 1 (re-scored under R7-R11): n=20
 kappa(class, all rows) = 0.320 [-0.065, 0.672] (bootstrap NaN dropped 0)
@@ -31,11 +31,11 @@ prior exact = 13/20; same-artifact = 13/20; same-artifact where neither is none 
 reach agreement = 14/20; author agreement = 18/20
   DIS bug-297: A check-gap/read/bug_registry#bug-155/lead  |  B novel/n/a/none/lead
   DIS bug-211: A salience-miss/injected/feedback_read_identifiers_at_write_time#root/subagent:bsd-266 (ch-bsd)  |  B check-gap/injected/claude#before-commit/lead
-  DIS bug-213: A novel/n/a/none/subagent:green (26.2 GREEN)  |  B salience-miss/brief/task-26.4-savestate-mtype-normalisation#requirements/subagent:green-26.4
+  DIS bug-213: A novel/n/a/none/subagent:green (26.2 GREEN)  |  B salience-miss/brief/task-26.4-savestate-mtype-normalisation#requirements/subagent
   DIS bug-150: A novel/n/a/none/lead  |  B check-gap/unknown-transcript/feedback_no_silent_failures#root/lead
   DIS bug-292: A check-gap/injected/feedback_family_list_misses_generated_checks#root/lead  |  B novel/n/a/none/lead
-  DIS bug-171: A salience-miss/injected/project_shared_worker_private_split#fact/subagent:ch-implementer (3.7 Batch A GREEN)  |  B novel/n/a/none/subagent:green-3.7
-  DIS bug-327: A check-gap/unknown-transcript/impression_bsd_resolve_is_not_an_identity#root/lead  |  B novel/n/a/none/subagent:test-engineer-3.6
+  DIS bug-171: A salience-miss/injected/project_shared_worker_private_split#fact/subagent:ch-implementer (3.7 Batch A GREEN)  |  B novel/n/a/none/subagent
+  DIS bug-327: A check-gap/unknown-transcript/impression_bsd_resolve_is_not_an_identity#root/lead  |  B novel/n/a/none/subagent
 
 ## OVERLAP 2 (rows 36-55 in sha256 order; the result, L-brief #rubric-added-2): n=20
 kappa(class, all rows) = 0.520 [0.000, 1.000] (bootstrap NaN dropped 10)
@@ -48,7 +48,7 @@ confusion (rows A, cols B): retrieval-miss  salience-miss  check-gap  novel
   novel           [0, 0, 0, 15]
 prior exact = 15/20; same-artifact = 16/20; same-artifact where neither is none = 1/2
 reach agreement = 17/20; author agreement = 17/20
-  DIS bug-189: A check-gap/definition/ch-test-engineer.local#red-discipline/subagent:ch-test-engineer (3.7 r6 RED)  |  B novel/n/a/none/subagent:3.7 r6 RED
+  DIS bug-189: A check-gap/definition/ch-test-engineer.local#red-discipline/subagent:ch-test-engineer (3.7 r6 RED)  |  B novel/n/a/none/subagent
   DIS bug-176: A check-gap/not-reached/impression_bsd_quoted_line_sibling#quoted-line-sibling-fact/lead  |  B novel/n/a/none/lead
   DIS bug-165: A check-gap/unknown-transcript/project_recall_hook_savestate_noise_fix#default-exclude/lead  |  B novel/n/a/none/lead
   DIS bug-303: A check-gap/unknown-transcript/impression_bsd_probe_timeout_leak#root/lead  |  B check-gap/unknown-transcript/feedback_measure_the_outcome_not_the_wall#rule/lead
@@ -64,18 +64,18 @@ confusion (rows A, cols B): retrieval-miss  salience-miss  check-gap  novel
   novel           [1, 1, 1, 33]
 prior exact = 38/55; same-artifact = 40/55; same-artifact where neither is none = 7/12
 reach agreement = 45/55; author agreement = 50/55
-  DIS bug-228: A retrieval-miss/unknown-transcript/impression_bsd_acceptance_in_the_quiet_window#observation/?  |  B retrieval-miss/unknown-transcript/bug_registry#bug-025/?
-  DIS bug-184: A retrieval-miss/unknown-transcript/bug_registry#bug-014/?  |  B retrieval-miss/unknown-transcript/project_hub_version_handshake#fix/?
-  DIS bug-065: A check-gap/unknown-transcript/project_memory_reembed_on_edit_fix#cause/?  |  B check-gap/unknown-transcript/project_memory_recall_gmd_and_kinds#root/?
-  DIS bug-286: A novel/n/a/none/?  |  B retrieval-miss/not-reached/impression_bsd_plist_set_is_the_unit#how/?
+  DIS bug-228: A retrieval-miss/unknown-transcript/impression_bsd_acceptance_in_the_quiet_window#observation/subagent  |  B retrieval-miss/unknown-transcript/bug_registry#bug-025/subagent
+  DIS bug-184: A retrieval-miss/unknown-transcript/bug_registry#bug-014/subagent  |  B retrieval-miss/unknown-transcript/project_hub_version_handshake#fix/subagent
+  DIS bug-065: A check-gap/unknown-transcript/project_memory_reembed_on_edit_fix#cause/lead  |  B check-gap/unknown-transcript/project_memory_recall_gmd_and_kinds#root/lead
+  DIS bug-286: A novel/n/a/none/subagent  |  B retrieval-miss/not-reached/impression_bsd_plist_set_is_the_unit#how/subagent
   DIS bug-297: A check-gap/read/bug_registry#bug-155/lead  |  B novel/n/a/none/lead
   DIS bug-211: A salience-miss/injected/feedback_read_identifiers_at_write_time#root/subagent:bsd-266 (ch-bsd)  |  B check-gap/injected/claude#before-commit/lead
-  DIS bug-213: A novel/n/a/none/subagent:green (26.2 GREEN)  |  B salience-miss/brief/task-26.4-savestate-mtype-normalisation#requirements/subagent:green-26.4
+  DIS bug-213: A novel/n/a/none/subagent:green (26.2 GREEN)  |  B salience-miss/brief/task-26.4-savestate-mtype-normalisation#requirements/subagent
   DIS bug-150: A novel/n/a/none/lead  |  B check-gap/unknown-transcript/feedback_no_silent_failures#root/lead
   DIS bug-292: A check-gap/injected/feedback_family_list_misses_generated_checks#root/lead  |  B novel/n/a/none/lead
-  DIS bug-171: A salience-miss/injected/project_shared_worker_private_split#fact/subagent:ch-implementer (3.7 Batch A GREEN)  |  B novel/n/a/none/subagent:green-3.7
-  DIS bug-327: A check-gap/unknown-transcript/impression_bsd_resolve_is_not_an_identity#root/lead  |  B novel/n/a/none/subagent:test-engineer-3.6
-  DIS bug-189: A check-gap/definition/ch-test-engineer.local#red-discipline/subagent:ch-test-engineer (3.7 r6 RED)  |  B novel/n/a/none/subagent:3.7 r6 RED
+  DIS bug-171: A salience-miss/injected/project_shared_worker_private_split#fact/subagent:ch-implementer (3.7 Batch A GREEN)  |  B novel/n/a/none/subagent
+  DIS bug-327: A check-gap/unknown-transcript/impression_bsd_resolve_is_not_an_identity#root/lead  |  B novel/n/a/none/subagent
+  DIS bug-189: A check-gap/definition/ch-test-engineer.local#red-discipline/subagent:ch-test-engineer (3.7 r6 RED)  |  B novel/n/a/none/subagent
   DIS bug-176: A check-gap/not-reached/impression_bsd_quoted_line_sibling#quoted-line-sibling-fact/lead  |  B novel/n/a/none/lead
   DIS bug-165: A check-gap/unknown-transcript/project_recall_hook_savestate_noise_fix#default-exclude/lead  |  B novel/n/a/none/lead
   DIS bug-303: A check-gap/unknown-transcript/impression_bsd_probe_timeout_leak#root/lead  |  B check-gap/unknown-transcript/feedback_measure_the_outcome_not_the_wall#rule/lead
@@ -92,9 +92,9 @@ kappa(prior exists vs novel, pooled) = 0.577 [0.328, 0.784]
   generic (R3) rows: 1
   reach: {'n/a': 138, 'brief': 11, 'unknown-transcript': 29, 'not-reached': 13, 'read': 4, 'injected': 8, 'definition': 1}
   prior_kind: {'none': 138, 'spec': 10, 'memory': 21, 'impression': 19, 'bug-row': 10, 'claude-md': 5, 'rule': 1}
-  author: {'lead': 148, 'subagent': 53, '?': 3}
-  class | author=lead (n=148): {'novel': 112, 'check-gap': 36}
-  class | author=subagent (n=53): {'salience-miss': 15, 'retrieval-miss': 11, 'novel': 25, 'check-gap': 2}
+  author: {'lead': 151, 'subagent': 53}
+  class | author=lead (n=151): retrieval-miss=0 0.000 [0.000, 0.025]  salience-miss=0 0.000 [0.000, 0.025]  check-gap=38 0.252 [0.189, 0.326]  novel=113 0.748 [0.674, 0.811]
+  class | author=subagent (n=53): retrieval-miss=11 0.208 [0.120, 0.335]  salience-miss=15 0.283 [0.180, 0.416]  check-gap=2 0.038 [0.010, 0.128]  novel=25 0.472 [0.344, 0.603]
   double-labelled rows agreeing on class: 44/55
   prior exists (not novel): 66/204 = 0.324 (0.263, 0.39)
 
