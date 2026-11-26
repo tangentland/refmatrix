@@ -1,0 +1,47 @@
+$ rmx install-hooks --no-briefing --no-agent-env --no-search --apply --force --instructions PreCompact,SessionStart,InstructionsLoaded,PreToolUse,PostToolUse
+  exit 0
+  generated PreToolUse dispatcher entries: 1
+  compiled units: 16: add-all-shared-tree, commit-before-mutation, deploy-from-master, deploy-tree-edit, deploy-venv-editable, dev-rmx-live-store, find-from-root, hub-start, lead-writes-src, no-skipped-groups, no-store-export, push-from-deploy, release-branch-commit, subagent-store-write, test-output-to-file, version-edit
+  sidecar: PreToolUse	\.refmatrix|REFMATRIX_ROOT|bfs|fd |find|git|hub|pytest|refmatrix\.cli|refmatrix/\.venv/|release|rmx|src/|test-engineer|tests/|tholley/refmatrix|tholley/refmatrix/|venv-eval/bin/rmx|version|
+
+### dev-rmx-live-store: main session, Bash `.venv-eval/bin/rmx sync` in the store tree
+  exit 0; stderr ''
+  stdout: {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": "[rmx rule: dev-rmx-live-store]\nThe dev-venv `rmx` never runs against a live store: a bumped version trips the hub\nhandshake and restarts the fleet, and dev code writing beside the daemon crashes DuckDB.\n\nInstead: verify dev code with pytest through `scripts/lane-local.sh`, or run the dev `rmx`\nwith `--root <a mkdtemp() store>`; the deployed `rmx` reads the live store."}}
+
+### version-edit (Edit): a subagent edits pyproject.toml's version line
+  exit 0; stderr ''
+  stdout: {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": "[rmx rule: version-edit]\nThe version line in `pyproject.toml` and `src/refmatrix/__init__.py` is bumped only by the\nlead's release commit on `master`, never on a task branch or by an agent.\n\nInstead: leave the version as it is and name the bump the release needs in your report; if\nthe edit only touches lines near it, keep the `version` line out of the edit."}}
+
+### version-edit (MultiEdit): a subagent, the version line in edits[0].new_string
+  exit 0; stderr ''
+  stdout: {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": "[rmx rule: version-edit]\nThe version line in `pyproject.toml` and `src/refmatrix/__init__.py` is bumped only by the\nlead's release commit on `master`, never on a task branch or by an agent.\n\nInstead: leave the version as it is and name the bump the release needs in your report; if\nthe edit only touches lines near it, keep the `version` line out of the edit."}}
+
+### test-output-to-file: a test run piped to tail, no file
+  exit 0; stderr ''
+  stdout: {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": "[rmx rule: test-output-to-file]\nA test run writes its whole output to a file: a streamed tally can be cut off, and the file is\nthe evidence the next reader checks.\n\nInstead: run the same command with `2>&1 | tee <log file>` on the end (the project's log\ndirectory is in its profile), then read the tally from the file."}}
+
+### lead-writes-src: the main session's Edit of src/ (first call)
+  exit 0; stderr ''
+  stdout: {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": "[rmx checklist: lead-writes-src]\nThe lead dispatches, decides and merges; it writes no `src/` or tests beyond a one-line\nliteral. This edit is held once: if it is that literal, retry it; otherwise hand it off.\n\nInstead: dispatch the change to an agent in its own littlebig clone (RED and GREEN in\nseparate hands), or retry this exact call if it is a one-line literal."}}
+
+### lead-writes-src: the same call again (the retry)
+  exit 0; stderr ''
+  stdout: (empty: the call is allowed)
+
+### forced failure (self-audit 7): ch-test-engineer edits src/ in a project with no git, so commit-before-mutation's `when: git-dirty` cannot be read
+  exit 0; stderr 'Error: rules fire PreToolUse: unit commit-before-mutation: its `when:` state is unreadable: `git status --porcelain --untracked-files=no -- :(top) :(top,exclude)tests/` in /private/tmp/rmx-kcm5uilm/r/1/src/refmatrix exited 128: fatal: not a git repository (or any of the parent directories): .git'
+  stdout: (empty: the call is allowed)
+
+### the next SessionStart's dispatcher entry
+  exit 0; stdout 'rmx rules: dispatcher failed 1 time since 2026-11-26T13:48:44-08:00 (last: Error: rules fire PreToolUse: unit commit-before-mutation: its `when:` state is unreadable: `git status --porcelain --untracked-files=no -- :(top) :(top,exclude)tests/` in /private/tmp/rmx-kcm5uilm/r/)'; stderr ''
+
+### ledger rows (/private/tmp/rmx-kcm5uilm/r/1/.refmatrix/instructions/ledger.jsonl)
+  {"agent_id": null, "agent_type": null, "bytes": 339, "cause": null, "event": "PreToolUse", "outcome": "denied", "session": "real-1", "tool": "Bash", "ts": "2026-11-26T13:48:42-08:00", "type": "deny", "unit": "dev-rmx-live-store", "unit_sha": "d3c1cd375425d6b204b6f0c435317ad340f87a5dead67ac60fd1b1ce2dfb6c7e", "v": 1}
+  {"agent_id": "a999", "agent_type": "ch-implementer", "bytes": 334, "cause": null, "event": "PreToolUse", "outcome": "denied", "session": "real-2", "tool": "Edit", "ts": "2026-11-26T13:48:43-08:00", "type": "deny", "unit": "version-edit", "unit_sha": "f43deacffe10091276d121b687536477d55fbce3a2c4f10ba3308725e76d6b4a", "v": 1}
+  {"agent_id": "a999", "agent_type": "ch-implementer", "bytes": 334, "cause": null, "event": "PreToolUse", "outcome": "denied", "session": "real-3", "tool": "MultiEdit", "ts": "2026-11-26T13:48:43-08:00", "type": "deny", "unit": "version-edit", "unit_sha": "f43deacffe10091276d121b687536477d55fbce3a2c4f10ba3308725e76d6b4a", "v": 1}
+  {"agent_id": null, "agent_type": null, "bytes": 286, "cause": null, "event": "PreToolUse", "outcome": "denied", "session": "real-4", "tool": "Bash", "ts": "2026-11-26T13:48:43-08:00", "type": "deny", "unit": "test-output-to-file", "unit_sha": "c2574179bb7de01b3fa31fc8ea7deb80d6312ae9d2a669a43a659ba3dd43ee8d", "v": 1}
+  {"agent_id": null, "agent_type": null, "bytes": 334, "cause": null, "event": "PreToolUse", "outcome": "gated", "session": "real-5", "tool": "Edit", "ts": "2026-11-26T13:48:43-08:00", "type": "inject", "unit": "lead-writes-src", "unit_sha": "d097ece5ac563d26818a2e304dac88faf6a332f3f0bc5dd5153e2ed85b04feb1", "v": 1}
+  {"agent_id": null, "agent_type": null, "bytes": null, "cause": "once", "event": "PreToolUse", "outcome": "suppressed_once", "session": "real-5", "tool": "Edit", "ts": "2026-11-26T13:48:43-08:00", "type": "inject", "unit": "lead-writes-src", "unit_sha": "d097ece5ac563d26818a2e304dac88faf6a332f3f0bc5dd5153e2ed85b04feb1", "v": 1}
+  {"agent_id": "a777", "agent_type": "ch-test-engineer", "bytes": null, "cause": "state-unreadable", "event": "PreToolUse", "outcome": "error", "session": "real-6", "tool": "Edit", "ts": "2026-11-26T13:48:43-08:00", "type": "deny", "unit": "commit-before-mutation", "unit_sha": "543c5dcdb6076380a87f422ccf0a11637aa849ce406593607a4d1b15c3cb7707", "v": 1}
+
+### hook_failures.jsonl: {"ts": 1795729724, "hook": "rules fire PreToolUse", "kind": "dispatcher", "exit": 1, "stderr": "Error: rules fire PreToolUse: unit commit-before-mutation: its `when:` state is unreadable: `git status --porcelain --untracked-files=no -- :(top) :(top,exclude)tests/` in /private/tmp/rmx-kcm5uilm/r/"}

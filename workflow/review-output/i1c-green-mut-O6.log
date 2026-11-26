@@ -1,0 +1,475 @@
+# local-lane slot=rmxtest1 sha=3fa7580b28e3f49bc056e482b5609d6494052087 start=2026-11-26 14:21:31 load={ 12.82 16.19 18.74 }
+pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest1/lane/runs.noindex/i1c-green-mut-O6.Bd0P/src/refmatrix as checked-hash (bug-037)
+........................................................................ [ 28%]
+........................................................................ [ 56%]
+....................................................FF.................. [ 85%]
+.........FFFF.F...F..................                                    [100%]
+=================================== FAILURES ===================================
+________________ test_lead_writes_src_gate_passes_on_the_retry _________________
+
+    def test_lead_writes_src_gate_passes_on_the_retry():
+        """task-I1.c AC-6 (L243: R134 is a gate). The main session's Edit of the store tree's
+        `src/` through the generated command: the first call is denied with the unit's text, the
+        same call again passes (nothing printed), and the ledger shows `gated` then
+        `suppressed_once` for the unit.
+        HEAD: no unit."""
+        root, proj, hooks, compiled = _first_deny_sandbox()
+        assert "lead-writes-src" in compiled, "lead-writes-src is not in the compiled table"
+        first = compiled["lead-writes-src"]["text"].strip().splitlines()[0][:40]
+        (proj / "src" / "refmatrix").mkdir(parents=True, exist_ok=True)
+        (proj / "src" / "refmatrix" / "cli.py").write_text("x = 1\n")
+        ti = {"file_path": str(proj / "src" / "refmatrix" / "cli.py"), "old_string": "x = 1",
+              "new_string": "x = 2"}
+        n0 = len(u.ledger_rows(u.ledger_path(root))[0])
+        r1 = u.fire_dispatch(root, hooks, u.tool_env(proj, "i1c-ac6", "PreToolUse", "Edit", ti),
+                             timeout=60)
+        u.assert_denied(r1, first)
+        r2 = u.fire_dispatch(root, hooks, u.tool_env(proj, "i1c-ac6", "PreToolUse", "Edit", ti),
+                             timeout=60)
+>       u.assert_nothing(r2, "AC-6: the retry")
+
+tests/test_instruction_units.py:1288: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+r = CompletedProcess(args=['/bin/bash', '-c', 'export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; ...big clone (RED and GREEN in\\nseparate hands), or retry this exact call if it is a one-line literal."}}\n', stderr=b'')
+what = 'AC-6: the retry'
+
+    def assert_nothing(r: subprocess.CompletedProcess, what: str = "") -> None:
+        """A call the dispatcher lets through untouched: exit 0, nothing on stdout."""
+        assert r.returncode == 0, (what, r.returncode, r.stderr.decode()[-800:])
+>       assert r.stdout.strip() == b"", f"{what}: expected nothing, got {r.stdout[:600]!r}"
+               ^^^^^^^^^^^^^^^^^^^^^^^
+E       AssertionError: AC-6: the retry: expected nothing, got b'{"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": "[rmx checklist: lead-writes-src]\\nThe lead dispatches, decides and merges; it writes no `src/` or tests beyond a one-line\\nliteral. This edit is held once: if it is that literal, retry it; otherwise hand it off.\\n\\nInstead: dispatch the change to an agent in its own littlebig clone (RED and GREEN in\\nseparate hands), or retry this exact call if it is a one-line literal."}}\n'
+
+tests/instruction_units_support.py:802: AssertionError
+________________ test_replay_record_covers_first_denies[record] ________________
+
+case = 'record'
+
+    @pytest.mark.parametrize("case", ["record", "planted-good", "planted-missing-unit",
+                                      "planted-hit-without-verdict"])
+    def test_replay_record_covers_first_denies(case):
+        """task-I1.c AC-7, AC-11: `workflow/measurements/instruction-replay.md` holds, per unit,
+        the events scanned and the hits; a hit has its hash and a verdict; `version-edit` names its
+        unmeasurable binds; every who-bound or stateful unit says its count is an upper bound. The
+        planted records prove the check fails (CLAUDE.md #test-discipline rule 5).
+        HEAD: no record."""
+        if case == "record":
+>           assert REPLAY_RECORD.is_file(), f"AC-7: no replay record at {REPLAY_RECORD}"
+E           AssertionError: AC-7: no replay record at /Users/rmxtest1/lane/runs.noindex/i1c-green-mut-O6.Bd0P/workflow/measurements/instruction-replay.md
+E           assert False
+E            +  where False = is_file()
+E            +    where is_file = PosixPath('/Users/rmxtest1/lane/runs.noindex/i1c-green-mut-O6.Bd0P/workflow/measurements/instruction-replay.md').is_file
+
+tests/test_instruction_units.py:1362: AssertionError
+____________________________ test_gate_once[repeat] ____________________________
+
+case = 'repeat'
+
+    @pytest.mark.parametrize("case", _AC3)
+    def test_gate_once(case):
+        """AC-3 (D5, ADR-0007 #once). Key: (session, agent id or `main`, unit id, unit sha).
+        `repeat`: the first call is denied with the checklist and writes `gated`; the same call
+        again -> nothing and `suppressed_once`. `after-marker`: once entries written at T-100 (the
+        dispatcher's clock is `RMX_INSTRUCTIONS_NOW`), the generated PreCompact marker entry fired
+        at the wall clock, then the call at T+100 -> gated again (the entry is older than the
+        marker), and once more -> suppressed. `subagent-own`: after the main session's gate, a
+        subagent's and a teammate's first call in the same session -> each gated (a subagent never
+        inherits the lead's entries). `subagent-marker`: the subagent's own PreCompact (with its
+        `agent_id`) resets ITS entry, not the main session's. `changed-sha`: the skill's checklist
+        edited and re-applied -> a new sha -> gated again, with the new text. `unreadable-marker`:
+        the session's marker holds `{` -> gated again, and the retry after it passes (it resets as
+        of the marker file's mtime; bsd-i1b3 r1 B1). `corrupt-entry`: the once entry holds `{`
+        -> gated again (bsd-i1b3 r1 G6).
+        HEAD: no dispatcher command is generated."""
+        root, proj, hooks = _setup()
+        t = time.time()
+        before = len(_ledger(root))
+    
+        r = _gate_call(root, proj, hooks, at=t - 100)
+        iu.assert_denied(r, *_GATE)
+        assert _new_outcomes(root, before) == ["gated"], _ledger(root)[before:]
+    
+        if case == "repeat":
+>           iu.assert_nothing(_gate_call(root, proj, hooks, at=t - 99), "repeat")
+
+tests/test_instruction_dispatch.py:301: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+r = CompletedProcess(args=['/bin/bash', '-c', 'export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; ...n1. SKILL-CHECKLIST-SENTINEL: run `shipit --dry-run` and read its plan.\\n2. Tag the release commit."}}\n', stderr=b'')
+what = 'repeat'
+
+    def assert_nothing(r: subprocess.CompletedProcess, what: str = "") -> None:
+        """A call the dispatcher lets through untouched: exit 0, nothing on stdout."""
+        assert r.returncode == 0, (what, r.returncode, r.stderr.decode()[-800:])
+>       assert r.stdout.strip() == b"", f"{what}: expected nothing, got {r.stdout[:600]!r}"
+               ^^^^^^^^^^^^^^^^^^^^^^^
+E       AssertionError: repeat: expected nothing, got b'{"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": "[rmx checklist: sample-gate]\\n1. SKILL-CHECKLIST-SENTINEL: run `shipit --dry-run` and read its plan.\\n2. Tag the release commit."}}\n'
+
+tests/instruction_units_support.py:802: AssertionError
+_________________________ test_gate_once[after-marker] _________________________
+
+case = 'after-marker'
+
+    @pytest.mark.parametrize("case", _AC3)
+    def test_gate_once(case):
+        """AC-3 (D5, ADR-0007 #once). Key: (session, agent id or `main`, unit id, unit sha).
+        `repeat`: the first call is denied with the checklist and writes `gated`; the same call
+        again -> nothing and `suppressed_once`. `after-marker`: once entries written at T-100 (the
+        dispatcher's clock is `RMX_INSTRUCTIONS_NOW`), the generated PreCompact marker entry fired
+        at the wall clock, then the call at T+100 -> gated again (the entry is older than the
+        marker), and once more -> suppressed. `subagent-own`: after the main session's gate, a
+        subagent's and a teammate's first call in the same session -> each gated (a subagent never
+        inherits the lead's entries). `subagent-marker`: the subagent's own PreCompact (with its
+        `agent_id`) resets ITS entry, not the main session's. `changed-sha`: the skill's checklist
+        edited and re-applied -> a new sha -> gated again, with the new text. `unreadable-marker`:
+        the session's marker holds `{` -> gated again, and the retry after it passes (it resets as
+        of the marker file's mtime; bsd-i1b3 r1 B1). `corrupt-entry`: the once entry holds `{`
+        -> gated again (bsd-i1b3 r1 G6).
+        HEAD: no dispatcher command is generated."""
+        root, proj, hooks = _setup()
+        t = time.time()
+        before = len(_ledger(root))
+    
+        r = _gate_call(root, proj, hooks, at=t - 100)
+        iu.assert_denied(r, *_GATE)
+        assert _new_outcomes(root, before) == ["gated"], _ledger(root)[before:]
+    
+        if case == "repeat":
+            iu.assert_nothing(_gate_call(root, proj, hooks, at=t - 99), "repeat")
+            assert _new_outcomes(root, before) == ["gated", "suppressed_once"], _ledger(root)[before:]
+            return
+    
+        if case == "after-marker":
+>           iu.assert_nothing(_gate_call(root, proj, hooks, at=t - 99), "before the marker")
+
+tests/test_instruction_dispatch.py:306: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+r = CompletedProcess(args=['/bin/bash', '-c', 'export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; ...n1. SKILL-CHECKLIST-SENTINEL: run `shipit --dry-run` and read its plan.\\n2. Tag the release commit."}}\n', stderr=b'')
+what = 'before the marker'
+
+    def assert_nothing(r: subprocess.CompletedProcess, what: str = "") -> None:
+        """A call the dispatcher lets through untouched: exit 0, nothing on stdout."""
+        assert r.returncode == 0, (what, r.returncode, r.stderr.decode()[-800:])
+>       assert r.stdout.strip() == b"", f"{what}: expected nothing, got {r.stdout[:600]!r}"
+               ^^^^^^^^^^^^^^^^^^^^^^^
+E       AssertionError: before the marker: expected nothing, got b'{"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": "[rmx checklist: sample-gate]\\n1. SKILL-CHECKLIST-SENTINEL: run `shipit --dry-run` and read its plan.\\n2. Tag the release commit."}}\n'
+
+tests/instruction_units_support.py:802: AssertionError
+_________________________ test_gate_once[subagent-own] _________________________
+
+case = 'subagent-own'
+
+    @pytest.mark.parametrize("case", _AC3)
+    def test_gate_once(case):
+        """AC-3 (D5, ADR-0007 #once). Key: (session, agent id or `main`, unit id, unit sha).
+        `repeat`: the first call is denied with the checklist and writes `gated`; the same call
+        again -> nothing and `suppressed_once`. `after-marker`: once entries written at T-100 (the
+        dispatcher's clock is `RMX_INSTRUCTIONS_NOW`), the generated PreCompact marker entry fired
+        at the wall clock, then the call at T+100 -> gated again (the entry is older than the
+        marker), and once more -> suppressed. `subagent-own`: after the main session's gate, a
+        subagent's and a teammate's first call in the same session -> each gated (a subagent never
+        inherits the lead's entries). `subagent-marker`: the subagent's own PreCompact (with its
+        `agent_id`) resets ITS entry, not the main session's. `changed-sha`: the skill's checklist
+        edited and re-applied -> a new sha -> gated again, with the new text. `unreadable-marker`:
+        the session's marker holds `{` -> gated again, and the retry after it passes (it resets as
+        of the marker file's mtime; bsd-i1b3 r1 B1). `corrupt-entry`: the once entry holds `{`
+        -> gated again (bsd-i1b3 r1 G6).
+        HEAD: no dispatcher command is generated."""
+        root, proj, hooks = _setup()
+        t = time.time()
+        before = len(_ledger(root))
+    
+        r = _gate_call(root, proj, hooks, at=t - 100)
+        iu.assert_denied(r, *_GATE)
+        assert _new_outcomes(root, before) == ["gated"], _ledger(root)[before:]
+    
+        if case == "repeat":
+            iu.assert_nothing(_gate_call(root, proj, hooks, at=t - 99), "repeat")
+            assert _new_outcomes(root, before) == ["gated", "suppressed_once"], _ledger(root)[before:]
+            return
+    
+        if case == "after-marker":
+            iu.assert_nothing(_gate_call(root, proj, hooks, at=t - 99), "before the marker")
+            mcmd = iu.the_command(hooks, "PreCompact", iu.MARKER_NEEDLE)
+            m = iu.run_entry(mcmd, root, iu.precompact_env(proj, S))
+            assert m.returncode == 0, m.stderr.decode()[-600:]
+            iu.assert_denied(_gate_call(root, proj, hooks, at=t + 100), *_GATE)
+            iu.assert_nothing(_gate_call(root, proj, hooks, at=t + 101), "after the re-delivery")
+            assert _new_outcomes(root, before) == ["gated", "suppressed_once", "gated",
+                                                   "suppressed_once"], _ledger(root)[before:]
+            return
+    
+        if case == "subagent-own":
+            iu.assert_denied(_gate_call(root, proj, hooks, at=t - 90, **iu.SUBAGENT), *_GATE)
+            iu.assert_denied(_gate_call(root, proj, hooks, at=t - 80, **iu.TEAMMATE), *_GATE)
+>           iu.assert_nothing(_gate_call(root, proj, hooks, at=t - 70, **iu.SUBAGENT), "subagent")
+
+tests/test_instruction_dispatch.py:319: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+r = CompletedProcess(args=['/bin/bash', '-c', 'export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; ...n1. SKILL-CHECKLIST-SENTINEL: run `shipit --dry-run` and read its plan.\\n2. Tag the release commit."}}\n', stderr=b'')
+what = 'subagent'
+
+    def assert_nothing(r: subprocess.CompletedProcess, what: str = "") -> None:
+        """A call the dispatcher lets through untouched: exit 0, nothing on stdout."""
+        assert r.returncode == 0, (what, r.returncode, r.stderr.decode()[-800:])
+>       assert r.stdout.strip() == b"", f"{what}: expected nothing, got {r.stdout[:600]!r}"
+               ^^^^^^^^^^^^^^^^^^^^^^^
+E       AssertionError: subagent: expected nothing, got b'{"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": "[rmx checklist: sample-gate]\\n1. SKILL-CHECKLIST-SENTINEL: run `shipit --dry-run` and read its plan.\\n2. Tag the release commit."}}\n'
+
+tests/instruction_units_support.py:802: AssertionError
+_______________________ test_gate_once[subagent-marker] ________________________
+
+case = 'subagent-marker'
+
+    @pytest.mark.parametrize("case", _AC3)
+    def test_gate_once(case):
+        """AC-3 (D5, ADR-0007 #once). Key: (session, agent id or `main`, unit id, unit sha).
+        `repeat`: the first call is denied with the checklist and writes `gated`; the same call
+        again -> nothing and `suppressed_once`. `after-marker`: once entries written at T-100 (the
+        dispatcher's clock is `RMX_INSTRUCTIONS_NOW`), the generated PreCompact marker entry fired
+        at the wall clock, then the call at T+100 -> gated again (the entry is older than the
+        marker), and once more -> suppressed. `subagent-own`: after the main session's gate, a
+        subagent's and a teammate's first call in the same session -> each gated (a subagent never
+        inherits the lead's entries). `subagent-marker`: the subagent's own PreCompact (with its
+        `agent_id`) resets ITS entry, not the main session's. `changed-sha`: the skill's checklist
+        edited and re-applied -> a new sha -> gated again, with the new text. `unreadable-marker`:
+        the session's marker holds `{` -> gated again, and the retry after it passes (it resets as
+        of the marker file's mtime; bsd-i1b3 r1 B1). `corrupt-entry`: the once entry holds `{`
+        -> gated again (bsd-i1b3 r1 G6).
+        HEAD: no dispatcher command is generated."""
+        root, proj, hooks = _setup()
+        t = time.time()
+        before = len(_ledger(root))
+    
+        r = _gate_call(root, proj, hooks, at=t - 100)
+        iu.assert_denied(r, *_GATE)
+        assert _new_outcomes(root, before) == ["gated"], _ledger(root)[before:]
+    
+        if case == "repeat":
+            iu.assert_nothing(_gate_call(root, proj, hooks, at=t - 99), "repeat")
+            assert _new_outcomes(root, before) == ["gated", "suppressed_once"], _ledger(root)[before:]
+            return
+    
+        if case == "after-marker":
+            iu.assert_nothing(_gate_call(root, proj, hooks, at=t - 99), "before the marker")
+            mcmd = iu.the_command(hooks, "PreCompact", iu.MARKER_NEEDLE)
+            m = iu.run_entry(mcmd, root, iu.precompact_env(proj, S))
+            assert m.returncode == 0, m.stderr.decode()[-600:]
+            iu.assert_denied(_gate_call(root, proj, hooks, at=t + 100), *_GATE)
+            iu.assert_nothing(_gate_call(root, proj, hooks, at=t + 101), "after the re-delivery")
+            assert _new_outcomes(root, before) == ["gated", "suppressed_once", "gated",
+                                                   "suppressed_once"], _ledger(root)[before:]
+            return
+    
+        if case == "subagent-own":
+            iu.assert_denied(_gate_call(root, proj, hooks, at=t - 90, **iu.SUBAGENT), *_GATE)
+            iu.assert_denied(_gate_call(root, proj, hooks, at=t - 80, **iu.TEAMMATE), *_GATE)
+            iu.assert_nothing(_gate_call(root, proj, hooks, at=t - 70, **iu.SUBAGENT), "subagent")
+            iu.assert_nothing(_gate_call(root, proj, hooks, at=t - 60), "main")
+            rows = [x for x in _ledger(root)[before:] if x.get("unit") == "sample-gate"]
+            assert [(x["outcome"], x["agent_id"]) for x in rows] == [
+                ("gated", None), ("gated", "a999"), ("gated", "a123"),
+                ("suppressed_once", "a999"), ("suppressed_once", None)], rows
+            return
+    
+        if case == "subagent-marker":
+            iu.assert_denied(_gate_call(root, proj, hooks, at=t - 90, **iu.SUBAGENT), *_GATE)
+            mcmd = iu.the_command(hooks, "PreCompact", iu.MARKER_NEEDLE)
+            m = iu.run_entry(mcmd, root, iu.precompact_env(proj, S, **iu.SUBAGENT))
+            assert m.returncode == 0, m.stderr.decode()[-600:]
+            iu.assert_denied(_gate_call(root, proj, hooks, at=t + 100, **iu.SUBAGENT), *_GATE)
+>           iu.assert_nothing(_gate_call(root, proj, hooks, at=t + 101), "main after a sub marker")
+
+tests/test_instruction_dispatch.py:333: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+r = CompletedProcess(args=['/bin/bash', '-c', 'export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; ...n1. SKILL-CHECKLIST-SENTINEL: run `shipit --dry-run` and read its plan.\\n2. Tag the release commit."}}\n', stderr=b'')
+what = 'main after a sub marker'
+
+    def assert_nothing(r: subprocess.CompletedProcess, what: str = "") -> None:
+        """A call the dispatcher lets through untouched: exit 0, nothing on stdout."""
+        assert r.returncode == 0, (what, r.returncode, r.stderr.decode()[-800:])
+>       assert r.stdout.strip() == b"", f"{what}: expected nothing, got {r.stdout[:600]!r}"
+               ^^^^^^^^^^^^^^^^^^^^^^^
+E       AssertionError: main after a sub marker: expected nothing, got b'{"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": "[rmx checklist: sample-gate]\\n1. SKILL-CHECKLIST-SENTINEL: run `shipit --dry-run` and read its plan.\\n2. Tag the release commit."}}\n'
+
+tests/instruction_units_support.py:802: AssertionError
+______________________ test_gate_once[unreadable-marker] _______________________
+
+case = 'unreadable-marker'
+
+    @pytest.mark.parametrize("case", _AC3)
+    def test_gate_once(case):
+        """AC-3 (D5, ADR-0007 #once). Key: (session, agent id or `main`, unit id, unit sha).
+        `repeat`: the first call is denied with the checklist and writes `gated`; the same call
+        again -> nothing and `suppressed_once`. `after-marker`: once entries written at T-100 (the
+        dispatcher's clock is `RMX_INSTRUCTIONS_NOW`), the generated PreCompact marker entry fired
+        at the wall clock, then the call at T+100 -> gated again (the entry is older than the
+        marker), and once more -> suppressed. `subagent-own`: after the main session's gate, a
+        subagent's and a teammate's first call in the same session -> each gated (a subagent never
+        inherits the lead's entries). `subagent-marker`: the subagent's own PreCompact (with its
+        `agent_id`) resets ITS entry, not the main session's. `changed-sha`: the skill's checklist
+        edited and re-applied -> a new sha -> gated again, with the new text. `unreadable-marker`:
+        the session's marker holds `{` -> gated again, and the retry after it passes (it resets as
+        of the marker file's mtime; bsd-i1b3 r1 B1). `corrupt-entry`: the once entry holds `{`
+        -> gated again (bsd-i1b3 r1 G6).
+        HEAD: no dispatcher command is generated."""
+        root, proj, hooks = _setup()
+        t = time.time()
+        before = len(_ledger(root))
+    
+        r = _gate_call(root, proj, hooks, at=t - 100)
+        iu.assert_denied(r, *_GATE)
+        assert _new_outcomes(root, before) == ["gated"], _ledger(root)[before:]
+    
+        if case == "repeat":
+            iu.assert_nothing(_gate_call(root, proj, hooks, at=t - 99), "repeat")
+            assert _new_outcomes(root, before) == ["gated", "suppressed_once"], _ledger(root)[before:]
+            return
+    
+        if case == "after-marker":
+            iu.assert_nothing(_gate_call(root, proj, hooks, at=t - 99), "before the marker")
+            mcmd = iu.the_command(hooks, "PreCompact", iu.MARKER_NEEDLE)
+            m = iu.run_entry(mcmd, root, iu.precompact_env(proj, S))
+            assert m.returncode == 0, m.stderr.decode()[-600:]
+            iu.assert_denied(_gate_call(root, proj, hooks, at=t + 100), *_GATE)
+            iu.assert_nothing(_gate_call(root, proj, hooks, at=t + 101), "after the re-delivery")
+            assert _new_outcomes(root, before) == ["gated", "suppressed_once", "gated",
+                                                   "suppressed_once"], _ledger(root)[before:]
+            return
+    
+        if case == "subagent-own":
+            iu.assert_denied(_gate_call(root, proj, hooks, at=t - 90, **iu.SUBAGENT), *_GATE)
+            iu.assert_denied(_gate_call(root, proj, hooks, at=t - 80, **iu.TEAMMATE), *_GATE)
+            iu.assert_nothing(_gate_call(root, proj, hooks, at=t - 70, **iu.SUBAGENT), "subagent")
+            iu.assert_nothing(_gate_call(root, proj, hooks, at=t - 60), "main")
+            rows = [x for x in _ledger(root)[before:] if x.get("unit") == "sample-gate"]
+            assert [(x["outcome"], x["agent_id"]) for x in rows] == [
+                ("gated", None), ("gated", "a999"), ("gated", "a123"),
+                ("suppressed_once", "a999"), ("suppressed_once", None)], rows
+            return
+    
+        if case == "subagent-marker":
+            iu.assert_denied(_gate_call(root, proj, hooks, at=t - 90, **iu.SUBAGENT), *_GATE)
+            mcmd = iu.the_command(hooks, "PreCompact", iu.MARKER_NEEDLE)
+            m = iu.run_entry(mcmd, root, iu.precompact_env(proj, S, **iu.SUBAGENT))
+            assert m.returncode == 0, m.stderr.decode()[-600:]
+            iu.assert_denied(_gate_call(root, proj, hooks, at=t + 100, **iu.SUBAGENT), *_GATE)
+            iu.assert_nothing(_gate_call(root, proj, hooks, at=t + 101), "main after a sub marker")
+            return
+    
+        if case == "changed-sha":
+            old = iu.compiled_units(proj)["sample-gate"]["sha"]
+            skill = proj / ".claude" / "skills" / "sample-skill" / "SKILL.md"
+            text = skill.read_text()
+            assert "2. Tag the release commit." in text, "fixture: sample-skill changed shape"
+            skill.write_text(text.replace("2. Tag the release commit.",
+                                          "2. Tag the release commit.\n"
+                                          "3. CHANGED-CHECKLIST-SENTINEL: announce it."))
+            r = iu.apply(root)
+            assert r.returncode == 0, iu.out_of(r)[-1500:]
+            new = iu.compiled_units(proj)["sample-gate"]["sha"]
+            assert new != old, "fixture: the edit did not change the unit's sha"
+            hooks = iu.dispatch_hooks(proj)
+            iu.assert_denied(_gate_call(root, proj, hooks, at=t - 50),
+                             "CHANGED-CHECKLIST-SENTINEL")
+            rows = [x for x in _ledger(root)[before:] if x.get("unit") == "sample-gate"]
+            assert [(x["outcome"], x["unit_sha"]) for x in rows] == [("gated", old),
+                                                                     ("gated", new)], rows
+            return
+    
+        if case == "corrupt-entry":
+            # bsd-i1b3 r1 G6 (mutant X11): an unreadable once entry suppresses nothing; the gate
+            # is delivered again (D5: when in doubt, deliver again), never silently swallowed.
+            d = iu.emitted_dir(root, S) / "instructions"
+            entries = [p for p in d.iterdir() if p.is_file() and not p.name.startswith(".")]
+            assert entries, f"fixture: no once entry under {d}"
+            for p in entries:
+                p.write_text("{")
+            iu.assert_denied(_gate_call(root, proj, hooks, at=t - 99), *_GATE)
+            assert _new_outcomes(root, before) == ["gated", "gated"], _ledger(root)[before:]
+            return
+    
+        assert case == "unreadable-marker"
+        marker = iu.marker_file(root, S)
+        marker.parent.mkdir(parents=True, exist_ok=True)
+        marker.write_text("{")
+        iu.assert_denied(_gate_call(root, proj, hooks, at=t + 100), *_GATE)
+        # bsd-i1b3 r1 B1 (probe p1): the retry passes. An unreadable marker resets the gate as of
+        # the marker FILE's mtime, not as of `now`: read as "now" on every call, no once entry is
+        # ever newer than it and the gate denies every retry (AC-4: a gate never traps).
+>       iu.assert_nothing(_gate_call(root, proj, hooks, at=t + 101),
+                          "the retry after an unreadable marker")
+
+tests/test_instruction_dispatch.py:376: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+r = CompletedProcess(args=['/bin/bash', '-c', 'export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; ...n1. SKILL-CHECKLIST-SENTINEL: run `shipit --dry-run` and read its plan.\\n2. Tag the release commit."}}\n', stderr=b'')
+what = 'the retry after an unreadable marker'
+
+    def assert_nothing(r: subprocess.CompletedProcess, what: str = "") -> None:
+        """A call the dispatcher lets through untouched: exit 0, nothing on stdout."""
+        assert r.returncode == 0, (what, r.returncode, r.stderr.decode()[-800:])
+>       assert r.stdout.strip() == b"", f"{what}: expected nothing, got {r.stdout[:600]!r}"
+               ^^^^^^^^^^^^^^^^^^^^^^^
+E       AssertionError: the retry after an unreadable marker: expected nothing, got b'{"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": "[rmx checklist: sample-gate]\\n1. SKILL-CHECKLIST-SENTINEL: run `shipit --dry-run` and read its plan.\\n2. Tag the release commit."}}\n'
+
+tests/instruction_units_support.py:802: AssertionError
+____________________ test_gate_never_denies_twice[no-store] ____________________
+
+case = 'no-store'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest1/pytest-746/test_gate_never_denies_twice_n0')
+
+    @pytest.mark.parametrize("case", _AC4)
+    def test_gate_never_denies_twice(case, tmp_path):
+        """AC-4. `once-dir-read-only`: `stm/<s>.emitted/instructions/` exists and is 0555;
+        `emitted-dir-read-only`: `stm/<s>.emitted/` is 0555 and the once directory cannot be made.
+        The gate's call is ALLOWED (exit 0, no deny), `<store>/hook_failures.jsonl` gains a row,
+        and the retry is allowed too: a gate whose entry cannot be written never denies, so it
+        cannot deny twice. `no-store`: a project with no `.refmatrix/` and no `REFMATRIX_ROOT` in
+        the hook's env; `dispatch-gate-any` (`where: any`) is denied once with its checklist, its
+        once entry lands under the hook's `$TMPDIR`, the retry passes, and no store is created.
+        HEAD: no dispatcher command is generated."""
+        if case == "no-store":
+            root, proj, hooks = _setup("dispatch-gate-any", samples=())
+            shutil.rmtree(root)
+            tmpd = tmp_path / "t"
+            tmpd.mkdir()
+            env = iu.hook_env(root, REFMATRIX_ROOT=None, TMPDIR=str(tmpd))
+            env_in = iu.bash_env(proj, S, "launchit --now")
+            r = iu.fire_dispatch(root, hooks, env_in, env=env, timeout=60)
+            iu.assert_denied(r, "DISPATCH-GATE-TEXT")
+            made = [p for p in tmpd.rglob("*") if p.is_file()]
+            assert made, f"D5: the once entry did not land under the hook's TMPDIR {tmpd}"
+            r2 = iu.fire_dispatch(root, hooks, iu.bash_env(proj, S, "launchit --now"), env=env,
+                                  timeout=60)
+>           iu.assert_nothing(r2, "the retry with no store")
+
+tests/test_instruction_dispatch.py:410: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+r = CompletedProcess(args=['/bin/bash', '-c', 'export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; ...ate-any]\\nDISPATCH-GATE-TEXT: before a launch, 1. read the launch plan, 2. tell the lead, 3. retry."}}\n', stderr=b'')
+what = 'the retry with no store'
+
+    def assert_nothing(r: subprocess.CompletedProcess, what: str = "") -> None:
+        """A call the dispatcher lets through untouched: exit 0, nothing on stdout."""
+        assert r.returncode == 0, (what, r.returncode, r.stderr.decode()[-800:])
+>       assert r.stdout.strip() == b"", f"{what}: expected nothing, got {r.stdout[:600]!r}"
+               ^^^^^^^^^^^^^^^^^^^^^^^
+E       AssertionError: the retry with no store: expected nothing, got b'{"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": "[rmx checklist: dispatch-gate-any]\\nDISPATCH-GATE-TEXT: before a launch, 1. read the launch plan, 2. tell the lead, 3. retry."}}\n'
+
+tests/instruction_units_support.py:802: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_instruction_units.py::test_lead_writes_src_gate_passes_on_the_retry
+FAILED tests/test_instruction_units.py::test_replay_record_covers_first_denies[record]
+FAILED tests/test_instruction_dispatch.py::test_gate_once[repeat] - Assertion...
+FAILED tests/test_instruction_dispatch.py::test_gate_once[after-marker] - Ass...
+FAILED tests/test_instruction_dispatch.py::test_gate_once[subagent-own] - Ass...
+FAILED tests/test_instruction_dispatch.py::test_gate_once[subagent-marker] - ...
+FAILED tests/test_instruction_dispatch.py::test_gate_once[unreadable-marker]
+FAILED tests/test_instruction_dispatch.py::test_gate_never_denies_twice[no-store]
+8 failed, 245 passed in 222.03s (0:03:42)
+exit 1

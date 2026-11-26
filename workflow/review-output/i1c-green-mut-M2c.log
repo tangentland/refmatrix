@@ -1,0 +1,104 @@
+# local-lane slot=rmxtest2 sha=c42213bd6aa57d70c5a69c1964fc38d3b79e06e0 start=2026-11-26 14:06:24 load={ 24.18 22.38 20.51 }
+pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest2/lane/runs/i1c-green-mut-M2c.13Aj/src/refmatrix as checked-hash (bug-037)
+........................................................................ [ 28%]
+........................................................................ [ 56%]
+.................F.......................F...........F.................. [ 85%]
+.....................................                                    [100%]
+=================================== FAILURES ===================================
+_____________ test_first_denies_fire_and_pass[add-all-shared-tree] _____________
+
+uid = 'add-all-shared-tree'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest2/pytest-306/test_first_denies_fire_and_pas9')
+
+    @pytest.mark.parametrize("uid", list(FIRST_DENIES))
+    def test_first_denies_fire_and_pass(uid, tmp_path):
+        """task-I1.c #units, AC-2, AC-4, AC-5 (the deny half), risks 3 and 6, mutation M2. Each
+        unit's spec row as calls through the GENERATED dispatcher (prefilter included), as Claude
+        Code fires it: every `fire` call is denied with the unit's text and one ledger row; every
+        `pass` call (the spec's "must pass" column, the sibling forms of the pattern, and for a
+        `who` / `where` / `when` unit a call that differs from a fire only in that state) is not
+        delivered by the unit. `where` and `when` follow the call's effective target: a leading
+        `cd <dir> &&`, `git -C`, `--root`, `REFMATRIX_ROOT=` (I1.b3 D3) and, for a file tool, the
+        directory of `file_path` (I1.c D3). `commit-before-mutation`'s state is real git: the
+        sandbox project and `dirty` have a modified README.md, `testsdirty` only a modified test.
+        HEAD (no unit written): every `fire` call goes through the generated command and is not
+        denied (AC-2's seen-failing list)."""
+        root, proj, hooks, compiled = _first_deny_sandbox()
+        dirs = _case_dirs(proj, tmp_path)
+        problems = []
+        first = None
+        if uid not in compiled:
+            problems.append(f"{uid}: not in the compiled table: no unit file at "
+                            f"{LAYER_PATH[FIRST_DENIES[uid][0]] / (uid + '.md')}")
+        else:
+            first = compiled[uid]["text"].strip().splitlines()[0][:40]
+        for n, case in enumerate(_FIRST_DENY_CASES[uid]):
+            problems += _run_case(root, proj, hooks, uid, first, n, case, dirs)
+>       assert not problems, f"{uid}: {len(problems)} case(s) do not hold:\n" + "\n".join(problems)
+E       AssertionError: add-all-shared-tree: 6 case(s) do not hold:
+E         pass[9] main@clone 'git add -A': the unit fired on a pass envelope: '{"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": "[rmx rule: add-all-shared-tree]\\nIn the shared tree, commit your own paths by pathspec: `git add -A`, `git add .` and\\n`git commit -a` also take files other sessions and agents have in f'
+E         pass[9] main@clone 'git add -A': the unit was delivered on a pass envelope: ['denied']
+E         pass[10] main@proj 'cd /private/tmp/pytest-of-rmxtest2/pytest-306/test_first_denies_fire_and_pas9/clone && git add -A': the unit fired on a pass envelope: '{"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": "[rmx rule: add-all-shared-tree]\\nIn the shared tree, commit your own paths by pathspec: `git add -A`, `git add .` and\\n`git commit -a` also take files other sessions and agents have in f'
+E         pass[10] main@proj 'cd /private/tmp/pytest-of-rmxtest2/pytest-306/test_first_denies_fire_and_pas9/clone && git add -A': the unit was delivered on a pass envelope: ['denied']
+E         pass[11] main@proj 'git -C /private/tmp/pytest-of-rmxtest2/pytest-306/test_first_denies_fire_and_pas9/clone commit -a -m wip': the unit fired on a pass envelope: '{"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": "[rmx rule: add-all-shared-tree]\\nIn the shared tree, commit your own paths by pathspec: `git add -A`, `git add .` and\\n`git commit -a` also take files other sessions and agents have in f'
+E         pass[11] main@proj 'git -C /private/tmp/pytest-of-rmxtest2/pytest-306/test_first_denies_fire_and_pas9/clone commit -a -m wip': the unit was delivered on a pass envelope: ['denied']
+E       assert not ['pass[9] main@clone \'git add -A\': the unit fired on a pass envelope: \'{"hookSpecificOutput": {"hookEventName": "Pr...st-306/test_first_denies_fire_and_pas9/clone commit -a -m wip': the unit was delivered on a pass envelope: ['denied']"]
+
+tests/test_instruction_units.py:1142: AssertionError
+_____________ test_this_checkouts_local_units[add-all-shared-tree] _____________
+
+uid = 'add-all-shared-tree'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest2/pytest-306/test_this_checkouts_local_unit0')
+
+    @pytest.mark.parametrize("uid", sorted(set(LOCAL_FIRST_DENIES)
+                                           | {u.frontmatter(p)[0].get("id")
+                                              for p in u.checkout_local_files()
+                                              if u._unit_bearing(p)}))
+    def test_this_checkouts_local_units(uid, tmp_path):
+        """task-I1.c AC-1 (local units): this checkout's `.claude/` layer compiles (every local unit
+        of it, with a real `--apply` in a sandbox project), and each of `uid`'s `fire` / `pass`
+        envelopes goes through the runner and then through the generated command, as
+        `test_packaged_unit_fixtures` does for packaged units. Parametrized over the eleven local
+        units the spec names plus any other local unit file of the checkout (it runs in a clone).
+        HEAD: no `.claude/triggers/`."""
+        from refmatrix import instructions
+        hits = [p for p in u.checkout_local_files()
+                if u._unit_bearing(p) and u.frontmatter(p)[0].get("id") == uid]
+        assert len(hits) == 1, (f"{uid}: want one local unit file in {u.CHECKOUT_LOCAL}; "
+                                f"found {hits}")
+        path = hits[0]
+        unit = instructions.load_unit(path)
+        results = instructions.run_fixtures(unit)
+        assert results, f"{uid}: no fixtures"
+        bad = [(x.side, x.index, x.reason) for x in results if not x.ok]
+>       assert not bad, f"{uid}: fixtures fail through the runner: {bad}"
+E       AssertionError: add-all-shared-tree: fixtures fail through the runner: [('pass', 0, 'a pass envelope fired (deny)'), ('pass', 1, 'a pass envelope fired (deny)')]
+E       assert not [('pass', 0, 'a pass envelope fired (deny)'), ('pass', 1, 'a pass envelope fired (deny)')]
+
+tests/test_instruction_units.py:1259: AssertionError
+________________ test_replay_record_covers_first_denies[record] ________________
+
+case = 'record'
+
+    @pytest.mark.parametrize("case", ["record", "planted-good", "planted-missing-unit",
+                                      "planted-hit-without-verdict"])
+    def test_replay_record_covers_first_denies(case):
+        """task-I1.c AC-7, AC-11: `workflow/measurements/instruction-replay.md` holds, per unit,
+        the events scanned and the hits; a hit has its hash and a verdict; `version-edit` names its
+        unmeasurable binds; every who-bound or stateful unit says its count is an upper bound. The
+        planted records prove the check fails (CLAUDE.md #test-discipline rule 5).
+        HEAD: no record."""
+        if case == "record":
+>           assert REPLAY_RECORD.is_file(), f"AC-7: no replay record at {REPLAY_RECORD}"
+E           AssertionError: AC-7: no replay record at /Users/rmxtest2/lane/runs/i1c-green-mut-M2c.13Aj/workflow/measurements/instruction-replay.md
+E           assert False
+E            +  where False = is_file()
+E            +    where is_file = PosixPath('/Users/rmxtest2/lane/runs/i1c-green-mut-M2c.13Aj/workflow/measurements/instruction-replay.md').is_file
+
+tests/test_instruction_units.py:1362: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_instruction_units.py::test_first_denies_fire_and_pass[add-all-shared-tree]
+FAILED tests/test_instruction_units.py::test_this_checkouts_local_units[add-all-shared-tree]
+FAILED tests/test_instruction_units.py::test_replay_record_covers_first_denies[record]
+3 failed, 250 passed in 193.31s (0:03:13)
+exit 1
