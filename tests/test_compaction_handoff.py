@@ -1511,8 +1511,13 @@ def test_agents_in_flight_ride_the_save_state_and_the_handoff_file(fx, entry):
     save-state (`rmx save-state --transcript`, or the PreCompact hook) and the compact handoff
     file carry `## Agents in flight` with the running agent (description, agent id, launch
     time) and the idle teammate marked idle, and neither done agent. In the file the section
-    comes after the active goal and before git. HEAD: no section."""
+    comes after the active goal and before git. Two planted agent lines that are not JSON are
+    counted on the `source:` line, never skipped silently (lead fold, mutation: the count
+    dropped). HEAD: no section."""
     tr = goal_transcript(fx, agents_transcript(), name="agents.jsonl")
+    with tr.open("a", encoding="utf-8") as f:     # cut-off writes holding an agent marker
+        f.write('{"type": "assistant", "message": {"content": [{"name": "Agent", "id": "tr\n')
+        f.write('{"type": "user", "toolUseResult": {"status": "async_launched"\n')
     if entry == "save-state":
         r = h.run_rmx(["save-state", "-s", SESSION, "--transcript", str(tr), "--no-promote",
                        "--no-sync", "--no-lint"], root=fx.root, RMX_HOME=str(fx.home))
@@ -1534,6 +1539,9 @@ def test_agents_in_flight_ride_the_save_state_and_the_handoff_file(fx, entry):
             "idle-mate", ""), f"{where}: the idle teammate is not listed as idle: {sec!r}"
         assert DONE_A not in sec and DONE_Q not in sec and "adone000" not in sec, (
             f"{where}: a completed agent is listed as in flight: {sec!r}")
+        src = [ln for ln in sec.splitlines() if ln.startswith("- source:")]
+        assert len(src) == 1 and "(2 unparsable lines skipped)" in src[0], (
+            f"{where}: the skipped transcript lines are not counted: {src!r}")
     g, a, git = body.find(GOAL_Y), body.find("## Agents in flight"), body.find("\ngit branch ")
     assert -1 < g < a < git, f"the section is not after the goal and before git: {(g, a, git)}"
 
