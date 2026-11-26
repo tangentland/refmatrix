@@ -16,6 +16,11 @@ newest local branch head that is neither. Each head the POP does not name is one
 A clone that cannot be read is a line too, never a skip (CLAUDE.md #no-silent-failures).
 Exit 0 when the check ran (lines or none), 1 when the conf or the POP cannot be read.
 
+`--min-age MIN` names only heads older than MIN minutes. The watch passes 20: an agent commits
+many times between reports, and the lead records the report, not each commit, so a fresh head
+is not drift yet; one left unrecorded for 20 minutes is a missed report. The compaction check
+passes nothing, so the handoff names every unrecorded head, however new.
+
 Callers: `scripts/utilization.py watch` (each sample, an alert on any line) and
 `.claude/recall-checks/pop-drift` (the compaction handoff's anomalies, once L287 (3) ships).
 """
@@ -85,7 +90,8 @@ def _age(epoch: int, now: float) -> str:
     return f"{m}m" if m < 120 else f"{m // 60}h"
 
 
-def drift_lines(conf_text: str, pop_text: str, now: "float | None" = None) -> "list[str]":
+def drift_lines(conf_text: str, pop_text: str, now: "float | None" = None,
+                min_age_s: float = 0.0) -> "list[str]":
     now = time.time() if now is None else now
     lines = []
     for clone, agent in agent_rows(conf_text):
@@ -94,20 +100,25 @@ def drift_lines(conf_text: str, pop_text: str, now: "float | None" = None) -> "l
         except (RuntimeError, OSError, subprocess.TimeoutExpired, ValueError) as exc:
             lines.append(f"POP drift: cannot read {agent}'s clone {clone}: {exc}")
             continue
-        if not named_in(sha, pop_text):
+        if not named_in(sha, pop_text) and now - ts >= min_age_s:
             lines.append(f'POP behind {agent}: {clone} {branch} {sha[:8]} {_age(ts, now)} '
                          f'"{subj[:90]}"')
     return lines
 
 
 def main() -> int:
+    import argparse
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--min-age", type=float, default=0.0, metavar="MIN",
+                    help="name only heads older than MIN minutes (the watch passes 20)")
+    a = ap.parse_args()
     try:
         conf_text = CONF.read_text(encoding="utf-8")
         pop_text = POP.read_text(encoding="utf-8")
     except OSError as exc:
         print(f"POP drift: cannot run: {exc}")
         return 1
-    for line in drift_lines(conf_text, pop_text):
+    for line in drift_lines(conf_text, pop_text, min_age_s=a.min_age * 60):
         print(line)
     return 0
 

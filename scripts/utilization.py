@@ -47,6 +47,7 @@ HOG_SAMPLES = 2             # ... in this many consecutive samples
 WAIT_MAX_S = 20 * 60        # a lane run waiting for a slot longer than this
 PER_REPO_MAX = 3            # lane runs in flight per repo (lane-local.sh's cap)
 AGENT_QUIET_S = 30 * 60     # a registered clone with no lane run and nothing new for this long
+POP_DRIFT_MIN_AGE_MIN = 20  # an agent clone head the POP has not named for this long (L287)
 
 
 def sh(*cmd: str, timeout: float = 20) -> str:
@@ -267,7 +268,8 @@ def sample(state: dict) -> dict:
 def pop_drift_lines() -> list[str]:
     """`scripts/pop-drift.py`'s lines (L287). A run that fails is itself a line, never a skip."""
     try:
-        out = subprocess.run([sys.executable, str(REPO / "scripts" / "pop-drift.py")],
+        out = subprocess.run([sys.executable, str(REPO / "scripts" / "pop-drift.py"),
+                              "--min-age", str(POP_DRIFT_MIN_AGE_MIN)],
                              capture_output=True, text=True, timeout=30)
     except (OSError, subprocess.TimeoutExpired) as exc:
         return [f"POP drift: check did not run: {exc}"]
