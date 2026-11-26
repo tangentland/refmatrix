@@ -143,13 +143,21 @@ def compiled_bytes(proj: Path) -> "bytes | None":
 # release that ships a rule. Nothing in `src/` is patched or redirected.
 
 def build_overlay_site(dest: Path,
-                       ships: "tuple[str, ...]" = ("rules/sample-packaged-rule.md",)) -> Path:
+                       ships: "tuple[str, ...]" = ("rules/sample-packaged-rule.md",), *,
+                       strip_packaged: bool = False) -> Path:
     """`dest/refmatrix`: a copy of this checkout's package whose `templates/` also ships each
     file of `ships` (paths under `tests/fixtures/instruction_units/packaged/`; default the one
-    packaged rule). Returns `dest` (the PYTHONPATH entry)."""
+    packaged rule). `strip_packaged` (task-I1.c): first remove every packaged unit file of the
+    copy (`templates/{triggers,checks,rules,skills,practices}/**/*.md`), so the copy is a
+    release that ships no unit, the state I1.b1's zero-unit rulings were made in. Returns
+    `dest` (the PYTHONPATH entry)."""
     pkg = Path(dest) / "refmatrix"
     shutil.copytree(SRC / "refmatrix", pkg,
                     ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+    if strip_packaged:
+        for d in PACKAGED_DIRS:
+            for f in sorted((pkg / "templates" / d).rglob("*.md")):
+                f.unlink()
     for rel in ships:
         target = pkg / "templates" / rel
         target.parent.mkdir(parents=True, exist_ok=True)

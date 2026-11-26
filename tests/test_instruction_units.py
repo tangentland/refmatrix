@@ -988,6 +988,9 @@ _FIRST_DENY_CASES = {
         _b("pass", ".venv-eval/bin/python -m pytest -q > workflow/review-output/x.log 2>&1"),
         _b("pass", "git log --oneline | grep pytest"),
         _b("pass", "grep -n pytest pyproject.toml"),
+        # pytest's own temp root holds the word: a command run THERE is not a test run
+        _b("pass", "ls /private/tmp/pytest-of-rmxtest1/pytest-12/"),
+        _b("pass", "cd /private/tmp/pytest-of-rmxtest1/pytest-12/test_a0 && git status"),
     ],
     "no-skipped-groups": [
         _b("fire", "pytest -q --ignore=tests/test_hooks.py " + _TEE),
@@ -999,6 +1002,7 @@ _FIRST_DENY_CASES = {
         _b("pass", "pytest -k test_notify_on_save " + _TEE),
         _b("pass", "pytest tests/test_a.py " + _TEE),
         _b("pass", "rg -n -- '--deselect' scripts/lane-local.sh"),
+        _b("pass", "ls --ignore='*.pyc' /private/tmp/pytest-of-rmxtest1/pytest-12/"),
     ],
     "commit-before-mutation": [
         _e("fire", _PY % "dirty", form="tester", cwd="dirty"),
