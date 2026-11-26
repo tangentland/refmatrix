@@ -298,10 +298,15 @@ def test_installed_template_drift_fails_on_a_planted_one_line_edit(tmp_path, rel
     (checkout / ".claude" / kind).mkdir(parents=True)
     target = checkout / ".claude" / rel
     lines = text.splitlines(keepends=True)
+    # a project's id never counts as drift. Only the FRONTMATTER `id:` is the project's: ch-bsd's
+    # body carries an `id: bsd-<plan>-…` template line, which is the core's text (G3's first run
+    # replaced it too and read the copy as drift).
     if lines[0] == "---\n" and not any(ln.startswith("id: ") for ln in lines[1:8]):
-        lines.insert(1, "id: some-project/x\n")      # a project's id never counts as drift
+        lines.insert(1, "id: some-project/x\n")
     else:
-        lines = [("id: some-project/x\n" if ln.startswith("id: ") else ln) for ln in lines]
+        close = lines.index("---\n", 1)
+        lines = [("id: some-project/x\n" if i < close and ln.startswith("id: ") else ln)
+                 for i, ln in enumerate(lines)]
     target.write_text("".join(lines), encoding="utf-8")
     assert installed_template_drift(checkout, tmp_path / "a")[0] == [], "the id line counted"
     if plant == "body-line":
