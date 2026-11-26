@@ -852,6 +852,8 @@ _FIRST_DENY_CASES = {
         _b("pass", "cat <<'EOF'\n.venv-eval/bin/rmx sync\nEOF"),
         _b("fire", 'bash -c ".venv-eval/bin/rmx sync"'),
         _b("fire", 'eval ".venv-eval/bin/rmx sync"'),
+        # a `$( … )` inside double quotes runs (kills V5, command_view skipping it)
+        _b("fire", 'X="$(.venv-eval/bin/rmx sync)"'),
         _b("fire", "bash <<'EOF'\n.venv-eval/bin/rmx sync\nEOF"),
     ],
     "subagent-store-write": [
@@ -1141,6 +1143,9 @@ _FIRST_DENY_CASES = {
         # no counted failure (`_run_case` fails a pass that counts one)
         _e("pass", "{scratch}/notes.py", form="tester", cwd="scratch"),
         _b("pass", "sed -i '' 's/a/b/' notes.py", form="tester", cwd="scratch"),
+        # P5's fresh mktemp dir: a `when:` state there is not applicable, no failure counted
+        # (kills W1, _when's fresh-dir branch removed); the cwd is a src-dirty store tree
+        _b("pass", "B=$(mktemp -d); cd $B && sed -i '' 's/a/b/' x.py", form="tester"),
     ],
 }
 assert set(_FIRST_DENY_CASES) == set(FIRST_DENIES)
@@ -1415,7 +1420,10 @@ def test_commit_before_mutation_git_state(case, tmp_path):
         assert fails == [], f"flag 1: a file outside any repo counted a failure: {fails}"
         return
     assert len(fails) == 1, f"flag 1: a corrupt repo must still be counted once: {fails}"
-    assert "commit-before-mutation" in json.dumps(fails[0]), fails[0]
+    # L289 (2), RED's fold trap 2: git's error comes first, inside the 200-char cap (kills C1,
+    # the cause back in the old command-first order)
+    want = "commit-before-mutation: git exit 128: fatal: bad config line"
+    assert want in str(fails[0].get("stderr")), fails[0]
 
 
 def test_lead_writes_src_gate_passes_on_the_retry():
