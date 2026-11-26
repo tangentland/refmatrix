@@ -340,3 +340,282 @@ def test_a_group_keeps_its_subcommand_but_drops_the_value(tmp_path):
     s = telemetry.summarize_context(root)
     assert sorted(s["by_command"]) == ["memory list", "memory recall"]
     assert s["by_command"]["memory recall"]["n"] == 2
+
+
+# ---- task-I1.b2: the instruction ledger, its `loaded` writer, and the `instructions` view ------
+#
+# Spec: workflow/plans/plan-32-tasks/task-I1.b2-marker-and-ledger.md (D6-D9, AC-5 to AC-8);
+# ADR-0007 #ledger #ledger-row #ledger-writers. Each load is fired the way Claude Code fires
+# `InstructionsLoaded` (probe P3's envelope fields): every generated command of the event whose
+# matcher matches the envelope's `load_reason`, by `/bin/bash -c` with the envelope on stdin,
+# in the per-test sandbox project, under the recorded `instructions` option. The rule is a real
+# local unit (`sample-rule`, compiled by a real `rmx install-hooks --apply`); `CLAUDE.md` is a
+# real file. The views are read through `rmx telemetry --context` (text and `--format json`).
+# No daemon is up; one AC-5 case runs beside a held writer lock (risk 5). Clocks move only by
+# the knobs (`RMX_HANDOFF_NOW`, `RMX_INSTRUCTIONS_NOW`), never by a wait.
+
+import os  # noqa: E402
+import time  # noqa: E402
+from pathlib import Path  # noqa: E402
+
+from tests import instruction_units_support as iu  # noqa: E402
+from tests import task21_1_support as h  # noqa: E402
+
+LS = "i1b2ledg01"
+CLAUDE_MD_TEXT = "# Project rules {#root}\n\nI1B2-CLAUDE-MD: keep the ledger free of paths.\n"
+
+
+class _Loads:
+    """A sandbox project with `sample-rule` installed and compiled, a `CLAUDE.md`, and the
+    instruction entries rendered (resolved paths: the spelling Claude Code hands a hook)."""
+
+    def __init__(self):
+        self.root, proj = iu.sandbox()
+        self.proj = Path(proj).resolve()
+        iu.install_local(self.proj, ids=("sample-rule",))
+        r = iu.apply(self.root)
+        assert r.returncode == 0, iu.out_of(r)
+        self.rule = self.proj / ".claude" / "rules" / "sample-rule.md"
+        self.claude_md = self.proj / "CLAUDE.md"
+        self.claude_md.write_text(CLAUDE_MD_TEXT, encoding="utf-8")
+        self.hooks = iu.render_hooks(self.proj)
+        compiled = json.loads((self.proj / iu.COMPILED).read_text(encoding="utf-8"))
+        self.rule_sha = {u["id"]: u["sha"] for u in compiled["units"]}["sample-rule"]
+
+    def rule_env(self, **kw):
+        return iu.rule_load_env(self.proj, LS, self.rule, **kw)
+
+    def claude_md_env(self, reason="compact", **kw):
+        return iu.file_load_env(self.proj, LS, self.claude_md, reason=reason, **kw)
+
+    def fire(self, env_in, **extra):
+        res = iu.fire(self.root, self.hooks, "InstructionsLoaded", env_in["load_reason"],
+                      env_in, **extra)
+        r = iu.result_of(res, iu.LOADED_NEEDLE)
+        assert r.returncode == 0, (r.returncode, r.stderr.decode()[-800:])
+        return r
+
+
+@pytest.mark.parametrize("state", ["no-daemon", "beside-held-writer"])
+def test_loaded_rows(state):
+    """AC-5 (D7, D8). Firing the `InstructionsLoaded` entry for a path rule in the main session
+    (`path_glob_match`) and for a `CLAUDE.md` reload in a subagent (`compact`, `agent_id` +
+    `agent_type`) appends exactly two rows to `<store>/instructions/ledger.jsonl`, each with
+    exactly D7's keys: `unit` the unit id (rule; `unit_sha` its compiled sha) or
+    `file:<sha256 of the path>` (CLAUDE.md, not a unit); `type` = `memory_type`; `cause` =
+    `load_reason`; `bytes` = the file's size; `outcome` `loaded`; `event`
+    `InstructionsLoaded`; `agent_id` / `agent_type` from the envelope (null in the main
+    session); `tool` null; `session` the envelope's; `ts` ISO-8601 inside the run. No path text
+    from either envelope (file, trigger, glob, cwd, transcript, the file name `CLAUDE.md`) is in
+    the ledger file. Risk 5: beside a held writer lock it does not wait.
+    HEAD: no `InstructionsLoaded` entry is generated."""
+    fx = _Loads()
+    held = iu.held_writer(fx.root) if state == "beside-held-writer" else None
+    try:
+        t0 = time.time()
+        fx.fire(fx.rule_env(), timeout=60)
+        fx.fire(fx.claude_md_env(**iu.SUBAGENT), timeout=60)
+        t1 = time.time()
+    finally:
+        if held is not None:
+            held.close()
+    if held is not None:
+        assert t1 - t0 < 30, f"risk 5: the loaded writer waited on the held writer ({t1 - t0:.1f}s)"
+    led = iu.ledger_path(fx.root)
+    rows, bad = iu.ledger_rows(led)
+    assert bad == 0 and len(rows) == 2, (bad, rows)
+    for r in rows:
+        assert set(r) == iu.LEDGER_KEYS, f"D7: row keys {sorted(r)}"
+        assert r["event"] == "InstructionsLoaded" and r["outcome"] == "loaded", r
+        assert r["session"] == LS and r["tool"] is None and r["type"] == "Project", r
+        assert isinstance(r["v"], int) and isinstance(r["ts"], str), r
+        assert int(t0) - 1 <= iu.epoch_of(r["ts"]) <= t1 + 1, r
+    rule = next(r for r in rows if r["cause"] == "path_glob_match")
+    md = next(r for r in rows if r["cause"] == "compact")
+    assert rule["unit"] == "sample-rule" and rule["unit_sha"] == fx.rule_sha, rule
+    assert rule["bytes"] == fx.rule.stat().st_size, rule
+    assert rule["agent_id"] is None and rule["agent_type"] is None, rule
+    assert md["unit"] == iu.path_hash_unit(fx.claude_md), md
+    assert md["bytes"] == fx.claude_md.stat().st_size, md
+    assert md["agent_id"] == iu.SUBAGENT["agent_id"], md
+    assert md["agent_type"] == iu.SUBAGENT["agent_type"], md
+    text = led.read_text(encoding="utf-8")
+    envs = (fx.rule_env(), fx.claude_md_env(**iu.SUBAGENT))
+    leaked = sorted({v for e in envs for k in ("file_path", "trigger_file_path", "cwd",
+                                               "transcript_path") for v in [e.get(k)]
+                     if v and v in text}
+                    | {g for e in envs for g in (e.get("globs") or []) if g in text}
+                    | {n for n in (str(fx.proj), str(fx.root.parent), "CLAUDE.md",
+                                   "sample-rule.md", "docs/adr") if n in text})
+    assert not leaked, f"D7: path text in the ledger: {leaked}"
+
+
+_LEDGERS = ["handoff", "instructions", "instructions-at-most-daily"]
+
+
+def _rows_after(path: Path) -> "tuple[list[dict], int]":
+    return iu.ledger_rows(path)
+
+
+@pytest.mark.parametrize("ledger", _LEDGERS)
+def test_ledgers_share_one_helper(ledger):
+    """AC-6 (D6, D7). One helper appends, reaps and counts for both ledgers. A row is written
+    by a real append at a clock 8 days (handoff: the PreCompact save's `precompact` row) or
+    100 days (instructions: a `loaded` row) in the past; a `{` line is planted; an append at
+    now reaps the old row (past the keep time: 7 days, 90 days) and keeps the `{` line; the
+    view (`rmx telemetry --context --format json`, `handoff` / `instructions`) reports one
+    unreadable line. `instructions-at-most-daily`: the reap runs at most once a day, on an
+    append (a row that crosses the 90 days an hour after a reap is kept until the append a
+    day later). `tests/test_compaction_handoff.py` passing unchanged is the rest of AC-6.
+    HEAD: an append that is not a handoff write reaps nothing (handoff); no `InstructionsLoaded`
+    entry is generated (instructions)."""
+    now = int(time.time())
+    if ledger == "handoff":
+        root, proj = iu.sandbox()
+        hooks = iu.render_hooks(proj)
+        path = iu.handoff_ledger_path(root)
+        env_in = iu.precompact_env(proj, LS)
+        iu.fire(root, hooks, "PreCompact", "auto", env_in, **iu.clock_env(now - 8 * iu.DAY))
+        rows, _ = _rows_after(path)
+        assert [r for r in rows if r.get("event") == "precompact"
+                and now - iu.row_epoch(r) > 7 * iu.DAY], (
+            f"precondition: no 8-day-old precompact row was appended: {rows}")
+        with path.open("a", encoding="utf-8") as f:
+            f.write("{\n")
+        iu.fire(root, hooks, "PreCompact", "auto", env_in, **iu.clock_env(now))
+        keep, view_key = 7 * iu.DAY, "handoff"
+    else:
+        fx = _Loads()
+        root, path = fx.root, iu.ledger_path(fx.root)
+        env_in = fx.claude_md_env(reason="session_start")
+        if ledger == "instructions":
+            fx.fire(env_in, **iu.clock_env(now - 100 * iu.DAY))
+            rows, _ = _rows_after(path)
+            assert len(rows) == 1 and now - iu.row_epoch(rows[0]) > 90 * iu.DAY, (
+                f"precondition: no 100-day-old row (ts from the clock knob): {rows}")
+            with path.open("a", encoding="utf-8") as f:
+                f.write("{\n")
+            fx.fire(env_in, **iu.clock_env(now))
+        else:
+            t1 = now - 120 * iu.DAY
+            tr = t1 + 90 * iu.DAY - 1800
+            fx.fire(env_in, **iu.clock_env(t1))                  # r1; first reap
+            fx.fire(env_in, **iu.clock_env(tr))                  # a reap; r1 is 89.98 d old
+            fx.fire(env_in, **iu.clock_env(tr + 3600))           # r1 now 90 d + 30 min old
+            rows, _ = _rows_after(path)
+            assert len(rows) == 3 and min(iu.row_epoch(r) for r in rows) <= t1 + 1, (
+                f"D7: a second reap ran within a day of the last one: {rows}")
+            with path.open("a", encoding="utf-8") as f:
+                f.write("{\n")
+            fx.fire(env_in, **iu.clock_env(tr + 25 * 3600))      # a day later: reaped
+            rows, bad = _rows_after(path)
+            assert len(rows) == 3 and min(iu.row_epoch(r) for r in rows) > t1 + 1, (
+                f"D7: the append a day after the last reap did not reap: {rows}")
+            assert bad == 1, f"the `{{` line was not kept for the count: {bad}"
+            return
+        keep, view_key = 90 * iu.DAY, "instructions"
+
+    rows, bad = _rows_after(path)
+    old = [r for r in rows if now - iu.row_epoch(r) > keep]
+    assert not old, f"D6/D7: an append at now did not reap rows past {keep // iu.DAY} days: {old}"
+    assert rows, "the append at now wrote no row"
+    assert bad == 1, f"the `{{` line must stay in the ledger (counted, never dropped): {bad}"
+    r = iu.telemetry_context(root, json_format=True)
+    assert r.returncode == 0, r.stderr[-800:]
+    view = json.loads(r.stdout).get(view_key)
+    assert isinstance(view, dict), f"D9: no `{view_key}` view in telemetry --context"
+    assert view.get("unreadable_lines") == 1, (
+        f"D6: the {view_key} view must count the unreadable line: {view.get('unreadable_lines')}")
+
+
+@pytest.mark.parametrize("case", ["unwritable-ledger-dir", "no-store"])
+def test_loaded_failures(case):
+    """AC-7 (D7; ADR-0007 #consequences). `unwritable-ledger-dir`: a real 0555
+    `<store>/instructions/` -> the generated `rmx rules loaded` exits 1 with exactly one stderr
+    line naming the ledger's directory, no traceback, no row anywhere. `no-store`: the project's
+    `.refmatrix/` is gone and no `REFMATRIX_ROOT` is set (a Claude Code hook's env, cwd = the
+    project) -> exit 0, no row in the project, no row in the global store, and no store is
+    created. HEAD: no `InstructionsLoaded` entry is generated."""
+    fx = _Loads()
+    cmd = iu.the_command(fx.hooks, "InstructionsLoaded", iu.LOADED_NEEDLE)
+    env_in = fx.rule_env()
+    glob_ledger = iu.ledger_path(h.global_root())
+    glob_before = iu.file_state(glob_ledger)
+    if case == "unwritable-ledger-dir":
+        d = iu.ledger_path(fx.root).parent
+        iu.unwritable(d)
+        try:
+            r = iu.run_entry(cmd, fx.root, env_in)
+        finally:
+            iu.restore(d)
+        err = r.stderr.decode("utf-8", "replace")
+        lines = [ln for ln in err.splitlines() if ln.strip()]
+        assert r.returncode == 1, f"AC-7: want exit 1, got {r.returncode}: {err}"
+        assert "Traceback" not in err, err
+        spellings = {str(d), str(Path(d).resolve())}
+        assert len(lines) == 1 and any(s in lines[0] for s in spellings), (
+            f"AC-7: want ONE stderr line naming {d}: {lines}")
+        assert not iu.ledger_path(fx.root).exists()
+    else:
+        moved = fx.root.parent / "store-moved-away"
+        os.rename(fx.root, moved)
+        env = h.clean_env(HOME=os.environ["HOME"], REFMATRIX_ROOT=None)
+        r = iu.run_entry(cmd, fx.root, env_in, cwd=fx.proj, env=env)
+        err = r.stderr.decode("utf-8", "replace")
+        assert r.returncode == 0, f"AC-7: no store must not be an error: {r.returncode} {err}"
+        assert "Traceback" not in err, err
+        assert not fx.root.exists(), "AC-7: the loaded writer created a store"
+        assert not iu.ledger_path(moved).exists(), "AC-7: a row was written with no store"
+    assert iu.file_state(glob_ledger) == glob_before, "AC-7: a row went to the global store"
+
+
+@pytest.mark.parametrize("fmt", ["text", "json"])
+def test_instructions_view(fmt):
+    """AC-8 (D9). After AC-5's two loads, `rmx telemetry --context` shows, per unit and agent
+    type, the count by outcome, the bytes and the last use, and the unreadable lines. JSON
+    (`--format json`): `instructions.units` has one entry per (unit, agent type) --
+    `{"unit", "name", "agent_type", "outcomes", "bytes", "last"}` -- and
+    `instructions.unreadable_lines`; the `CLAUDE.md` hash is shown by name (`name` holds
+    `CLAUDE.md`). Text: one line per entry carrying the name, the outcome, the bytes and the
+    last use (to the minute); the subagent's line carries its agent type.
+    HEAD: no `InstructionsLoaded` entry is generated, so nothing is recorded."""
+    fx = _Loads()
+    fx.fire(fx.rule_env())
+    fx.fire(fx.claude_md_env(**iu.SUBAGENT))
+    rows, _ = iu.ledger_rows(iu.ledger_path(fx.root))
+    assert len(rows) == 2, rows
+    by_cause = {r["cause"]: r for r in rows}
+    rule, md = by_cause["path_glob_match"], by_cause["compact"]
+    r = iu.telemetry_context(fx.root, json_format=(fmt == "json"))
+    assert r.returncode == 0, r.stderr[-800:]
+    if fmt == "json":
+        view = json.loads(r.stdout).get("instructions")
+        assert isinstance(view, dict), "D9: no `instructions` view"
+        assert view.get("unreadable_lines") == 0, view
+        units = view.get("units")
+        assert isinstance(units, list) and len(units) == 2, units
+        u_rule = next(u for u in units if u.get("unit") == "sample-rule")
+        u_md = next(u for u in units if u.get("unit") == iu.path_hash_unit(fx.claude_md))
+        assert u_rule["outcomes"] == {"loaded": 1} and u_rule["bytes"] == rule["bytes"], u_rule
+        assert u_rule["last"] == rule["ts"] and u_rule["agent_type"] in (None, "main"), u_rule
+        assert u_md["outcomes"] == {"loaded": 1} and u_md["bytes"] == md["bytes"], u_md
+        assert u_md["last"] == md["ts"], u_md
+        assert u_md["agent_type"] == iu.SUBAGENT["agent_type"], u_md
+        assert "CLAUDE.md" in str(u_md.get("name") or ""), (
+            f"D9: the CLAUDE.md hash is not shown by name: {u_md}")
+        return
+
+    out = r.stdout
+
+    def minute(ts: str) -> "tuple[str, str]":
+        return ts[:16], ts[:16].replace("T", " ")
+
+    def line_for(name, row, *extra):
+        hits = [ln for ln in out.splitlines()
+                if name in ln and "loaded" in ln and str(row["bytes"]) in ln
+                and any(m in ln for m in minute(row["ts"])) and all(x in ln for x in extra)]
+        assert len(hits) == 1, (
+            f"D9: want one text line with {name}, loaded, {row['bytes']} B, {row['ts'][:16]}, "
+            f"{extra}:\n{out[-3000:]}")
+    line_for("sample-rule", rule)
+    line_for("CLAUDE.md", md, iu.SUBAGENT["agent_type"])

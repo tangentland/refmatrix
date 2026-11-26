@@ -515,3 +515,63 @@ def test_apply_refuses_a_local_unit_at_a_packaged_path(layer, _overlay_with_trig
     assert "duplicate path with a packaged unit" in err, err
     assert layer in err, f"stderr does not name {layer}:\n{err}"
     assert _iu.compiled_bytes(proj) == before, "a refused --apply changed the compiled file"
+
+
+# ---- task-I1.b2 AC-1: the recorded `instructions` option through `rmx install-hooks` ----------
+#
+# task-I1.b #c-flag / task-I1.b2 #d10: `--apply --instructions <events>` records the list in
+# `.claude/rmx-hooks.json` and renders the instruction entries of those events; a later plain
+# `--apply` keeps the recorded value; a flags file without the key renders exactly as before.
+# `--check` is clean after `--apply` in both. Through the dev `rmx` in the sandbox project.
+
+from tests import instruction_units_support as _iu2  # noqa: E402
+
+
+def _installed_hooks(proj: Path) -> dict:
+    return json.loads((proj / ".claude" / "settings.json").read_text())["hooks"]
+
+
+def _instruction_cmds(hooks: dict) -> "list[tuple[str, str | None, str]]":
+    return [(ev, e.get("matcher"), hk["command"]) for ev, ents in hooks.items() for e in ents
+            for hk in e.get("hooks", [])
+            if _iu2.MARKER_NEEDLE in hk.get("command", "")
+            or _iu2.LOADED_NEEDLE in hk.get("command", "")]
+
+
+@pytest.mark.parametrize("option", ["on", "off"])
+def test_instructions_option_is_recorded_and_checked(option):
+    """AC-1 (CLI half). `on`: `rmx install-hooks --apply --instructions
+    PreCompact,SessionStart,InstructionsLoaded` exits 0, records `flags.instructions` (those
+    three events), installs exactly the three instruction commands (PreCompact marker,
+    SessionStart(compact|clear) marker, InstructionsLoaded `rules loaded`), and `--check` is
+    clean; a second `--apply` with no `--instructions` keeps the recorded list and `--check`
+    stays clean. `off`: no `--instructions` -> no `instructions` key is recorded, no instruction
+    command is installed, `--check` clean (HEAD's behaviour; the case guards the opt-in).
+    HEAD: `--instructions` is not an option (click usage error, exit 2)."""
+    root, proj = _iu.sandbox()
+    extra = ("--instructions", _iu2.INSTRUCTIONS_ARG) if option == "on" else ()
+    r = _iu.rmx(root, "install-hooks", "--no-git", "--no-briefing", "--no-agent-env",
+                "--no-search", "--apply", "--force", *extra)
+    assert r.returncode == 0, _iu.out_of(r)
+    rec = json.loads((proj / ".claude" / "rmx-hooks.json").read_text())["flags"]
+    got = _instruction_cmds(_installed_hooks(proj))
+    if option == "off":
+        assert "instructions" not in rec, rec
+        assert not got, got
+    else:
+        assert isinstance(rec.get("instructions"), list) and set(rec["instructions"]) == set(
+            _iu2.INSTRUCTION_EVENTS), f"#c-flag: the option is not recorded: {rec}"
+        assert len(got) == 3, got
+        assert sorted(ev for ev, _m, _c in got) == sorted(_iu2.INSTRUCTION_EVENTS), got
+        assert [m for ev, m, _c in got if ev == "SessionStart"] == ["compact|clear"], got
+    c = _iu.check(root)
+    assert c.returncode == 0, f"AC-1: --check is not clean after --apply:\n{_iu.out_of(c)}"
+    if option == "on":
+        r = _iu.apply(root)
+        assert r.returncode == 0, _iu.out_of(r)
+        rec = json.loads((proj / ".claude" / "rmx-hooks.json").read_text())["flags"]
+        assert set(rec.get("instructions") or ()) == set(_iu2.INSTRUCTION_EVENTS), (
+            f"#c-flag: a plain --apply dropped the recorded option: {rec}")
+        assert len(_instruction_cmds(_installed_hooks(proj))) == 3
+        c = _iu.check(root)
+        assert c.returncode == 0, _iu.out_of(c)
