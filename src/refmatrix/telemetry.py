@@ -2725,13 +2725,12 @@ def instructions_view(root: Path, *, since: "str | None" = None) -> dict:
     hash. `since` keeps rows whose `ts` is at or after the ISO prefix (the other views' rule).
 
     Shape (RED's trap 5): {"units": [{"unit", "name", "agent_type", "outcomes", "bytes",
-    "last"}], "unreadable_lines": N, "hook_failures": <rows in hook_failures.jsonl, None when
-    unreadable>, "hook_failures_detail": `hook_failures_view`} (bsd-i1b3 r1 S4), plus "error"
-    when the ledger cannot be read and "notes" when a known-file listing was incomplete."""
+    "last"}], "unreadable_lines": N, "hook_failures": `hook_failures_view` (bsd-i1b3 r1 S4; its
+    `rows` is the count)}, plus "error" when the ledger cannot be read and "notes" when a
+    known-file listing was incomplete."""
     from refmatrix import instructions, jsonl_ledger
-    hf = hook_failures_view(root)
     out: dict = {"units": [], "unreadable_lines": 0,
-                 "hook_failures": hf.get("rows"), "hook_failures_detail": hf}
+                 "hook_failures": hook_failures_view(root)}
     p = instructions.ledger_path(root)
     try:
         rows, out["unreadable_lines"] = jsonl_ledger.read(p)
@@ -2813,7 +2812,7 @@ def instructions_lines(view: dict) -> "list[str]":
         last = (g.get("last") or "")[:16].replace("T", " ") or "-"
         who = f"  agent {g['agent_type']}" if g.get("agent_type") else ""
         out.append(f"  {name}  {outcomes}  {g['bytes']} B  last {last}{who}")
-    hf = view.get("hook_failures_detail")
+    hf = view.get("hook_failures")
     if isinstance(hf, dict):
         if hf.get("error"):
             out.append(f"  hook_failures: unreadable: {hf['error']}")
