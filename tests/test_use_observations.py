@@ -560,6 +560,12 @@ def _pull(root: Path, route: str, session: str):
         r = h.run_rmx(["context", "wombatize"], root=root, CLAUDECODE="1", RMX_SESSION=session,
                       RMX_RERANK="0")
         assert r.returncode == 0, r.stderr[-800:]
+    elif route == "session-start":
+        cmd = h.generated_cmd(root, "SessionStart", "memory recall --session-start")
+        r = h.run_hook(cmd, root=root, timeout=180, RMX_RERANK="0", envelope={
+            "session_id": session, "source": "startup", "hook_event_name": "SessionStart",
+            "cwd": str(root.parent), "transcript_path": ""})
+        assert r.returncode == 0, r.stderr[-800:]
     else:
         with h.McpServer(root, RMX_SESSION=session, RMX_RERANK="0") as m:
             out = m.tool("rmx_memory_recall", {"query": RECALL_PROMPT, "k": 12})
@@ -568,11 +574,13 @@ def _pull(root: Path, route: str, session: str):
     return {(e["name"], e["kind"]) for e in rows if e["stage"] == "delivered"}, rows
 
 
-@pytest.mark.parametrize("route", ["cli-context", "mcp-recall"])
+@pytest.mark.parametrize("route", ["cli-context", "mcp-recall", "session-start"])
 def test_pull_calls_keep_everything(uo, route):
     """AC-6 / D4: a call the agent made (`rmx context`, the MCP recall) is never thinned: at
     rate 1 it delivers what it delivers at rate 0, writes no `held_out` row, and its rows keep
-    `arm: fixed`, `policy: fixed-v0`. A guard (passes at HEAD); kills M8 once GREEN exists."""
+    `arm: fixed`, `policy: fixed-v0`. The `session-start` route is D4's other exclusion (the
+    generated SessionStart recall is a hook, but not a prompt channel). A guard (passes at
+    HEAD); kills M8 and X6 (the arm on session_start) once GREEN exists."""
     root = uo["root"]
     d0, _r0 = _pull(root, route, _sid("pull0"))
     with rate(root, "1"):
@@ -854,6 +862,17 @@ def sess():
         # t7: the agent Reads D3's file anyway.
         _input(root, S, "next step")
         tool_call(root, S, "Read", {"file_path": str(proj / "corpus" / "osprey_notes.md")}, 2)
+        # t8: a compaction (the generated PreCompact compact-marker entry, I1.b2), then D2
+        # again: a new context, so the delivery is NOT already held (D8's "since the last
+        # compaction marker").
+        hooks = iu.render_hooks(proj)
+        marker = iu.the_command(hooks, "PreCompact", "compact-marker")
+        rm = iu.run_entry(marker, root, iu.precompact_env(proj, S))
+        assert rm.returncode == 0, rm.stderr[-600:]
+        assert iu.marker_file(root, S).exists(), "setup: no compaction marker written"
+        _input(root, S, "what about kestrelize after compaction")
+        info["d2_after"] = Call(root, "scan_prompt", "what about kestrelize", S)
+        assert _doc_rows(info["d2_after"], "kestrel_notes.md", "delivered"), "setup: no D2 again"
         # N: a delivered row whose session has no ring.
         info["n"] = Call(root, "scan_prompt", "what about kestrelize", N)
         assert info["n"].stage("delivered"), "setup: N delivered nothing"
@@ -904,13 +923,15 @@ def _rows_of(rep: dict, c: Call, *, name_file: "str | None" = None, name: "str |
 
 
 @pytest.mark.parametrize("case", ["caused", "informed", "ignored", "already-held",
-                                  "held-out-informed"])
+                                  "held-out-informed", "after-compaction"])
 def test_report_classes(sess, case):
     """AC-9: in one session written by the real hooks: a delivered memory then `rmx memory get`
     of it -> `caused` (evidence: that `used` event); a delivered doc then a Read of its path
     two turns later -> `informed`; a delivered doc never touched -> `ignored`; the second
     delivery of a doc in one context -> `already-held`; a held-out doc Read later -> `informed`
-    in the held-out arm. Each positive carries an evidence reference. Kills M12, M13."""
+    in the held-out arm. Each positive carries an evidence reference. Kills M12, M13.
+    `after-compaction` (D8's context boundary, X11): the same doc delivered again after a
+    compaction marker is a new context, so it is `ignored`, not `already-held`."""
     root = sess["root"]
     rep = _report_json(root)
     def _all(rows: list[dict], want: str, *, evidence: bool) -> None:
@@ -934,6 +955,9 @@ def test_report_classes(sess, case):
     elif case == "already-held":
         _all(_rows_of(rep, sess["d1_second"], name_file="wombat_guide.md", arm="delivered"),
              "already-held", evidence=False)
+    elif case == "after-compaction":
+        _all(_rows_of(rep, sess["d2_after"], name_file="kestrel_notes.md", arm="delivered"),
+             "ignored", evidence=False)
     else:
         rows = _rows_of(rep, sess["d3"], name_file="osprey_notes.md")
         assert rows and {r.get("arm") for r in rows} == {"held-out"}, (
