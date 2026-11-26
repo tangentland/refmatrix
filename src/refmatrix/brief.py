@@ -38,7 +38,7 @@ import re
 import time
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Container, Iterable
+from typing import TYPE_CHECKING, Iterable
 
 from refmatrix.consolidate import DEFAULT_EXCLUDE_MTYPES, DEFAULT_SCOPE, _OPERATIONAL_RE
 from refmatrix.store import _CONCEPT_SHIFT, _ENTITY_MASK
@@ -214,7 +214,6 @@ def _authored_ts(meta_json) -> "float | None":
 # ── detectors ──────────────────────────────────────────────────────────────
 
 def corroborated(plan: dict, *, dates: dict[int, float],
-                 corpus: "Container[int]",
                  min_members: int = MIN_MEMBERS,
                  min_dates: int = MIN_DATES) -> list[Brief]:
     """Subjects the corpus arrived at more than once, on more than one day.
@@ -224,19 +223,12 @@ def corroborated(plan: dict, *, dates: dict[int, float],
     agreement. Requiring distinct DAYS is what separates "this keeps coming
     back" from "this was on my mind that afternoon".
 
-    `corpus` is the brief's own corpus by id (`compile_briefs`' `rows`, the set
-    `_plan_unplaced` and `singleton` read). A cluster member outside it is
-    dropped BEFORE the thresholds, so the member count, the days and the
-    evidence all speak for the corpus `stats.memories` states. A caller plan (a
-    dry-run `memory compile` at its default exclusions) clusters the brief's
-    own saved `brief/*` rows too, and before this a subject's finding and
-    evidence counted them (bug-295, 2026-11-26). Required, not defaulted: a
-    detector that silently reads the whole plan is the bug.
+    `plan` is the brief's CORPUS view (`_corpus_plan`), never a caller's raw
+    plan: the thresholds count corpus members only (bug-295, 2026-11-26).
     """
     out: list[Brief] = []
     for cluster in plan.get("clusters") or []:
-        listed = [int(m["id"]) for m in cluster.get("members") or []]
-        members = [m for m in listed if m in corpus]
+        members = [int(m["id"]) for m in cluster.get("members") or []]
         if len(members) < min_members:
             continue
         days = {_day(dates[m]) for m in members if m in dates}
@@ -444,6 +436,42 @@ def orphan_concept(store: "Store", *, min_mentions: int = MIN_MENTIONS,
 
 # ── the run ────────────────────────────────────────────────────────────────
 
+def _corpus_plan(plan: dict, rows: "dict[int, dict]") -> "tuple[dict, int]":
+    """`(view, dropped)`: `plan` restricted to the brief's corpus `rows`.
+
+    A caller plan (a dry-run `memory compile` at its default exclusions) also
+    clusters the brief's own saved `brief/*` rows; `corroborated` counted them
+    in a subject's members, finding and evidence (bug-295, 2026-11-26). Every
+    cluster member outside the corpus is dropped here, ONCE, before any
+    detector reads the plan, and `dropped` counts them so the filter is never
+    silent (`stats.out_of_corpus_dropped`, L270).
+
+    A cluster left with fewer corpus members than the plan's own `min_size`
+    (default 2) is no subject WITHIN the corpus: its survivors join
+    `unclustered` and become singletons (L270 ruling 1). Otherwise a row
+    clustered only with saved briefs would be neither a singleton nor a skip,
+    and rule 3 says every corpus row is placed or counted. A cluster that keeps
+    `min_size` corpus members stays a subject; `corroborated` applies its own
+    thresholds to it. `unclustered` names outside the corpus are left to
+    `singleton`, which needs the store to tell an outside row from a missing one.
+    """
+    min_size = int((plan.get("params") or {}).get("min_size") or 2)
+    dropped = 0
+    clusters: list[dict] = []
+    demoted: list[str] = []
+    for c in plan.get("clusters") or []:
+        listed = c.get("members") or []
+        keep = [m for m in listed if int(m["id"]) in rows]
+        dropped += len(listed) - len(keep)
+        if len(keep) >= min_size:
+            clusters.append({**c, "members": keep, "size": len(keep)})
+        else:
+            demoted += [str(m["name"]) for m in keep]
+    view = {**plan, "clusters": clusters,
+            "unclustered": list(plan.get("unclustered") or []) + demoted}
+    return view, dropped
+
+
 def _plan_unplaced(plan: dict, rows: "dict[int, dict]") -> dict[str, int]:
     """`{reason: n}` for the brief's OWN corpus rows the plan placed nowhere.
 
@@ -528,6 +556,9 @@ def compile_briefs(store: "Store", *, plan: "dict | None" = None,
     # merges into it. It used to be declared after the plan-derived block and
     # assigned from `contradicted` alone (ch-bsd r4 #s-2-r4).
     skipped_by: dict = {}
+    # Plan entries outside the corpus that the detectors dropped (bug-295, L270): not a skip,
+    # since `skipped` balances corpus rows, but stated so the corpus filter is never silent.
+    out_of_corpus = 0
     ran: list[str] = []
     not_run: dict[str, str] = {}
 
@@ -541,20 +572,24 @@ def compile_briefs(store: "Store", *, plan: "dict | None" = None,
                     not_run[c] = ("needs a `memory compile` plan; pass compile=true "
                                   "(CLI `--compile`) or a caller-built plan=")
         else:
+            plan, out_of_corpus = _corpus_plan(plan, rows)
+            name_to_id = {r["name"]: r["id"] for r in rows.values()}
+            strays = [n for n in plan.get("unclustered") or [] if n not in name_to_id]
+            outside = _names_in_store(store, strays)
+            # An unclustered name outside the corpus is one more dropped plan entry, whichever
+            # classes run (`singleton` passes over it via `outside`).
+            out_of_corpus += sum(1 for n in strays if n in outside)
             for why_unplaced, n in _plan_unplaced(plan, rows).items():
                 skipped += n
                 skipped_by[why_unplaced] = skipped_by.get(why_unplaced, 0) + n
             if "corroborated" in wanted:
                 dates = memory_dates(store, rows)
-                briefs += corroborated(plan, dates=dates, corpus=rows,
+                briefs += corroborated(plan, dates=dates,
                                        min_members=min_members,
                                        min_dates=min_dates)
                 ran.append("corroborated")
             if "singleton" in wanted:
-                name_to_id = {r["name"]: r["id"] for r in rows.values()}
-                strays = [n for n in plan.get("unclustered") or [] if n not in name_to_id]
-                got, sk, why = singleton(plan, name_to_id=name_to_id,
-                                         outside=_names_in_store(store, strays),
+                got, sk, why = singleton(plan, name_to_id=name_to_id, outside=outside,
                                          count_skips=True)
                 briefs += got
                 skipped += sk
@@ -586,6 +621,7 @@ def compile_briefs(store: "Store", *, plan: "dict | None" = None,
             "skipped": skipped,
             "by_class": dict(Counter(b.cls for b in briefs)),
             "skipped_by": skipped_by,
+            "out_of_corpus_dropped": out_of_corpus,
             "classes_run": ran,
             "classes_not_run": not_run,
             "partition": store._partition_name,
