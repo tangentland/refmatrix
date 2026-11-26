@@ -181,6 +181,7 @@ top of `f5c0f85d` (branches `fold-mut-A`/`B`/`C` in this clone) and run on the l
 |---|---|---|---|
 | B1 | `test_context_cost.py::test_ledgers_share_one_helper[handoff-bad-ts]` | fails | `B1: the PreCompact save exits 1: … OverflowError: mktime argument out of range` (`handoff._row_epoch`) |
 | B1 | `…[instructions-bad-ts]` | fails | ``B1: `rules loaded` failed on a planted row: 1 … OverflowError`` (`instructions.ledger_row_epoch`); the view half runs once the append survives |
+| B1 (helper) | `…[helper-row-epoch-raises]` (added at `fb7e6291`, lane `i1b2-fold-red-helper`) | fails | `OverflowError: planted: mktime argument out of range` escapes `jsonl_ledger.append`; passes when the reap keeps that row, still reaps the past-keep row, writes the append and the stamp at `now` |
 | G1 | `test_hook_wiring.py::test_marker_failures[no-store]` | passes | kills mutant A (lane `i1b2-fold-mutA`): `G1: the marker created a store: [… .refmatrix/stm/i1b2sess01.emitted …]` |
 | G2 | `test_context_cost.py::test_ledgers_share_one_helper[append-waits-for-the-lock]` | passes | kills mutant B (lane `i1b2-fold-mutB`): `G2: the append did not wait for the held ledger lock (reached=False, exit=None, rows=[…])` |
 | G3 | `…[handoff]` (the `reap` row assertion) | passes | kills mutant C (lane `i1b2-fold-mutC`): ``G3: want one `reap` row (rows >= 1) after the append-reap: []`` |
