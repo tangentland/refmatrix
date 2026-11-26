@@ -1092,7 +1092,7 @@ The implementer re-takes this table at the branch base (R0.1). {#t0-4-lead}
 - Tests: `tests/test_deferrals_clean.py`, a new `tests/test_mock_registry_coverage.py`, and
   `tests/conftest.py` (only if R4.8 routes there).
 - Docs and registries: `workflow/test_mock_registry.md`,
-  `workflow/plans/plan-6-deferrals-docs-benchmark-tasks/task-6.1-plan-6-deferrals-docs-benchmark.md`
+  `workflow/finished/plans/plan-6-deferrals-docs-benchmark-tasks/task-6.1-plan-6-deferrals-docs-benchmark.md`
   (the superseded note), `docs/architecture/todo.md` (G7, G8), `docs/ARCHITECTURE.md` (if G8
   holds).
 - `workflow/implementation_summaries/task-t0.4-plan6-remedy.md`.

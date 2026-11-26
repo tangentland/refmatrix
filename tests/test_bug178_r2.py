@@ -1,7 +1,7 @@
 """bug-178 remedy r2: RED for three defects, killers for three surviving mutations (2026-11-09).
 
 Audit: workflow/bullshit/2026-11-09-0159-bug178-bulk-write-r1-d13c4d7.md (`bsd-bug178-r1-d13c4d7`).
-Spec:  workflow/plans/task-bug178-bulk-write-helper.md `#remedy-r2`.
+Spec:  workflow/finished/plans/task-bug178-bulk-write-helper.md `#remedy-r2`.
 
 RED (fail at the r1 tree on an assertion):
   * `_clear_gmd_content_hashes` skipped unparseable / non-dict meta with an uncounted `continue`

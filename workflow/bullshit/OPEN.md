@@ -44,6 +44,8 @@ rel: specified-by -> [[agent-brief-m7-prior-knowledge#labels]]
 | i1b3-r1-G6 | [[bsd-i1b3-r1-7b6c8bef]] | GATE | - | none | n/a | novel | X11: an unreadable once entry suppresses, 482 passed | a gate never delivered in that context | I1.b3 fold: test_gate_once[corrupt-entry] | 2026-11-26 |
 | i1b3-r1-G7 | [[bsd-i1b3-r1-7b6c8bef]] | GATE | - | none | n/a | novel | X14: the --root=X form not followed, 482 passed | a deny in the wrong tree | I1.b3 fold: an AC-1 root-eq-flag case | 2026-11-26 |
 | i1b3-r1-S3 | [[bsd-i1b3-r1-7b6c8bef]] | SKETCHY (handed off) | - | - | - | - | hook_failures.jsonl outside the jsonl_ledger helper: no reap, no lock, row-count report state | unbounded growth under a persistent failure | bug-333 (small fix after I1.b3 merges) | 2026-11-26 |
+| i1b3-c-G1 | [[bsd-i1b3-c-5e70b201]] | GATE | - | none | n/a | novel | Y7 (`hit or calls` → `hit`) and Y8 (assignment text dropped) on S1's hit text, 607 passed | a pattern spanning an operator is judged on cwd again (a deny in the wrong tree); an assignment pattern falls back to every command | I1.b3 fold 2: red-i1b3's spanning-pattern and assignment-pattern cases | 2026-11-26 |
+| i1b3-c-G2 | [[bsd-i1b3-c-5e70b201]] | GATE | - | none | n/a | novel | Y15: a subagent's unreadable marker stat'ed at the main session's path, 607 passed | after a subagent's compaction its once entries are not re-delivered | I1.b3 fold 2: test_gate_once[subagent-unreadable-marker] | 2026-11-26 |
 
 {#open-table}
 

@@ -1,4 +1,4 @@
-"""Task S1 (drop the SQLite catalog backend; spec `workflow/plans/task-s1-drop-sqlite-backend.md`,
+"""Task S1 (drop the SQLite catalog backend; spec `workflow/finished/plans/task-s1-drop-sqlite-backend.md`,
 L182, Q52 = a, D1 = b / L187): refmatrix reads ONE catalog backend, DuckDB.
 
 WHY each group exists:

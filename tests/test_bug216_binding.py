@@ -1,6 +1,6 @@
 """bug-216 rev 2/3 — AC-7 (R6), AC-8 rev 3 (R7 `denotes`) and AC-10 (R9).
 
-Spec: workflow/plans/task-bug216-rule-docs-in-graph.md (#rev-2, #r6, #ac-7, #rev-3,
+Spec: workflow/finished/plans/task-bug216-rule-docs-in-graph.md (#rev-2, #r6, #ac-7, #rev-3,
 #r7-denotes, #ac-8-rev3, #r9, #ac-10).
 
 WHY (bsd-215m1, 2026-11-13). Of 5,431 `rel:` evidence rows in refmatrix, 3,662 land on a target

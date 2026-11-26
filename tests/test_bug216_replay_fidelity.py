@@ -1,7 +1,7 @@
 """bug-216 R13 — every GMD-path write bug-216 adds is a facts.log event that the rebuild
 (`rebuild_index_from_log`, the ONE replay path) applies.
 
-Spec: workflow/plans/task-bug216-rule-docs-in-graph.md (#r13, #ac-14).
+Spec: workflow/finished/plans/task-bug216-rule-docs-in-graph.md (#r13, #ac-14).
 
 WHY (spec-t4, lead decision 2026-11-13). The GREEN (2fc5554) added GMD-path writes that facts.log
 never recorded:

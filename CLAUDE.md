@@ -260,7 +260,7 @@ Continuous Implementation Mode. **The procedure is `workflow/ORCHESTRATION.md`**
 
 ### Implementation Plans Must Be Pre-Written (CRITICAL) {#plans-pre-written}
 
-Plans live permanently in `workflow/plans/<name>.md`; stage = `metadata.status`
+Plans live permanently in `workflow/plans/<name>.md` (a finished plan, with its tasks, moves to `workflow/finished/plans/`); stage = `metadata.status`
 (`drafting → approved → in-progress → completed`). `approved`: the plan is approved and its next
 task has an approved one-page spec. No production code for a task before that task's spec is
 approved. The five queue items after the one in flight always hold such a spec (L232). The

@@ -7,7 +7,7 @@ On 2026-11-09 commit `efa5f33` packed 200 former-anchor ids onto 12 lines of
 It is the second time the two parsers disagreed (bug-036 was the first), and
 the one-file parity test bug-036 left behind never runs on a docs-only commit.
 
-Spec: workflow/plans/task-bug179-lint-ingest-anchor-parity.md (R1-R7, AC-1..11).
+Spec: workflow/finished/plans/task-bug179-lint-ingest-anchor-parity.md (R1-R7, AC-1..11).
 
 What this file pins:
   * R1  more than one block id on a line is a lint ERROR; only the first registers.

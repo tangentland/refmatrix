@@ -1,5 +1,5 @@
 """Task 4.6 (W1-a) — plan-4 round-5 remedy. RED tests; spec
-`workflow/plans/plan-4-daemon-resilience-tasks/task-4.6-r5-remedy.md`.
+`workflow/finished/plans/plan-4-daemon-resilience-tasks/task-4.6-r5-remedy.md`.
 
 r5 #b-1  `upgrade._default_restart` discards `stop_daemon`'s False, says "daemon stopped",
          returns True beside a live predecessor; its launchd branch is a bare `kickstart -k`

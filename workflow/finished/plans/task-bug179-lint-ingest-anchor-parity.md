@@ -23,7 +23,7 @@ rel: derives-from -> [[bug_registry]]
 rel: derives-from -> [[refmatrix/gmd-spec#block-ids]]
 rel: depends-on -> [[refmatrix/gmd-spec#typed-edges]]
 rel: motivates -> [[bsd-impression-anchors#former-anchors]]
-rel: part-of -> [[pop-finished#goal-2026-11-09]]
+rel: part-of -> [[finished-pop-rewrites#goal-2026-11-09]]
 rel: reinforces -> [[feedback_clean_corpus_hides_a_dead_gate]]
 
 ## Why {#why}
@@ -121,8 +121,8 @@ commit is lint, so that is where the check has to live. {#why-second}
   Enforcing SPEC's "at end" literally would break 114 lines for no graph gain. {#f-midline}
 - **Live anchor-set divergence today**: 2 of 483 docs, both caused by a `{#id}` on a `rel:` line.
   Lint registers the id and the ingester does not.
-  `workflow/plans/plan-14-grep-learning-measurement.md:50` (`{#not-evidence}`) and
-  `workflow/plans/plan-14-grep-learning-measurement-tasks/task-14.4-replay-measurement.md:86`
+  `workflow/finished/plans/plan-14-grep-learning-measurement.md:50` (`{#not-evidence}`) and
+  `workflow/finished/plans/plan-14-grep-learning-measurement-tasks/task-14.4-replay-measurement.md:86`
   (`{#drain-first}`). No wikilink anywhere in docs/, workflow/, CLAUDE.md or the memory dir targets
   either id. Measured with `lint.parse_doc(p).node_ids` vs `{n.id for n in parse_gmd(p).nodes}`,
   excluding `__root__` and auto `_hN` ids. Review r1 re-measured this at `c5f91e4` over 494 docs:
@@ -305,8 +305,8 @@ Upstream repo `~/claude_tools/gmd/`: `lint.py`, `slice.py`, `scripts/test-lint-g
 This repo: `tools/gmd/lint.py` and `tools/gmd/slice.py` (re-vendored from the pinned sha),
 `docs/gmd/SPEC.md`, `src/refmatrix/ingest_gmd.py` (heading branch, R3; `rel:` guard, R2; inline-code
 regex, R3b), `scripts/check-gmd-parity.py` (new, R5), `scripts/lint-gmd.sh` (calls it, R5),
-`workflow/plans/plan-14-grep-learning-measurement.md` and
-`workflow/plans/plan-14-grep-learning-measurement-tasks/task-14.4-replay-measurement.md` (R4).
+`workflow/finished/plans/plan-14-grep-learning-measurement.md` and
+`workflow/finished/plans/plan-14-grep-learning-measurement-tasks/task-14.4-replay-measurement.md` (R4).
 New tests: `tests/test_bug179_anchor_parity.py`, plus a fixture if AC-4 vendors the blob.
 Also `workflow/bug_registry.md` (the bug-179 row) and the implementation summary
 `workflow/implementation_summaries/bug-179-lint-ingest-anchor-parity.md`.
