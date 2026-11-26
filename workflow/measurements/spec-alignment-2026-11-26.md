@@ -79,3 +79,59 @@ belongs to the lead, and then writes the amendments into the specs. {#purpose}
 **For the user (Q ids at the end of the full record):** whether to keep D15's load band (≤ 8.0,
 drain both lane groups for about an hour for the three timing runs), and whether `ptest.sh
 --merge-gate` joins the merge procedure. {#row-4-questions}
+
+## Rows 9-10: 31.2 and plan-30 (align-r9-10, at `9e6204f9`) {#rows-9-10}
+
+**Verdicts: amend; no re-spec. Nothing in either row has been built, and every requirement is
+still needed.**
+
+| spec | verdict | main reason |
+|---|---|---|
+| 31.2 | amend | Q38 = a (L162) is not written in; bug-302 added purge callers; the test file name breaks `#test-discipline` rule 1 |
+| plan-30 | amend | `#order` and `#t6` lack G22 and G30; `#t6` orders a bsd round on the 30.6 spec |
+| 30.0 | aligned | every cited site holds |
+| 30.1 | amend (one line) | AC-7 orders a full suite on the branch |
+| 30.2 | amend | R1's SQLite leg is dead (S1); R5's warning line has no block kind in 31.5's capture |
+| 30.3 | aligned | |
+| 30.4 | amend | R6's warning line (block kind, repeated per prompt); three private read-store sites, not two; daemon fixtures against T0.9 (c); release C is a regime mark for 31.5 and U1 |
+| 30.5 | amend (minor) | S1 removed two of R0's `len()` sites and `tests/test_duckdb_migrate.py` |
+
+{#rows-9-10-verdict}
+
+Specific amendments:
+- **31.2:**
+  - Strike reading (b) and "Open with the user: Q38". R7, AC-7 and AC-9 stand for (a).
+  - Add bug-302's purge routes (`forget_memory` and `bulk_forget_memories` through
+    `_purge_memory_blocks`, and `purge_orphan_gmd_blocks`) to the callers table and AC-5.
+  - Name `_purge_paths` as vacuum step 2's site.
+  - The probe now lives on branch `spec-29-7-learned-rekey`; its clone is gone.
+  - AC-11 gains a planted must-fail case. AC-7 says how the delete is made to fail without
+    patching the function under test.
+  - The test file is named for the behaviour, extending `test_grep_learning_replay.py`,
+    `test_untrack.py` and `test_purge_path_batched_lance.py`.
+- **Line cites** throughout moved, and they re-read after 29.5. No amendment.
+- **G30's `#done`:** L244's edit (the lead's read replaces the bsd round, Q75) never landed.
+
+{#rows-9-10-findings}
+
+**The lead's rulings:**
+1. The specs' in-process spies and faults stand under `#test-discipline` rule 4. Each acts on a
+   collaborator, is in the mock registry, and none patches the function under test. They are
+   30.0 R3's `_adj_log_size`, 30.5 AC-2's `BitMap64` counter, 30.2 AC-5 and AC-6, and 30.4's
+   `os.replace` fault and connection counter.
+2. 30.4 does not wait on T0.9 (c). It adds its held-writer and full-pool fixtures to the kit's
+   file (`tests/daemons.py`), so T0.9 (c) adopts them.
+3. Release C is a regime mark for 31.5's capture and for U1. It changes the rerank path.
+
+{#rows-9-10-rulings}
+
+**For the user:**
+1. 31.2 R9: after deploy, any `rmx vacuum` runs D14's re-attach and delete. Recommended: keep it,
+   name I1.d's `live-surgery` unit as the guard, and check before deploy that no store schedules
+   `vacuum`.
+2. The 30.2 R5 / 30.4 R6 warning prints on every prompt. Recommended: once per context per reason,
+   through I1.b2's once ledger, and counted on every `query.log` row.
+3. The full-suite ACs in 30.1, 30.2 and 30.5. Recommended: as Q73 ruled, the verify set on the
+   branch, and the release gate's full suite on merged master as the AC's run.
+
+{#rows-9-10-questions}
