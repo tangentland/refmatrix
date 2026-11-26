@@ -181,9 +181,9 @@ top of `f5c0f85d` (branches `fold-mut-A`/`B`/`C` in this clone) and run on the l
 |---|---|---|---|
 | B1 | `test_context_cost.py::test_ledgers_share_one_helper[handoff-bad-ts]` | fails | `B1: the PreCompact save exits 1: … OverflowError: mktime argument out of range` (`handoff._row_epoch`) |
 | B1 | `…[instructions-bad-ts]` | fails | ``B1: `rules loaded` failed on a planted row: 1 … OverflowError`` (`instructions.ledger_row_epoch`); the view half runs once the append survives |
-| G1 | `test_hook_wiring.py::test_marker_failures[no-store]` | passes | kills mutant A: MUTA_LINE |
-| G2 | `test_context_cost.py::test_ledgers_share_one_helper[append-waits-for-the-lock]` | passes | kills mutant B: `G2: the append did not wait for the held ledger lock (reached=False, exit=None, rows=[…])` |
-| G3 | `…[handoff]` (the `reap` row assertion) | passes | kills mutant C: MUTC_LINE |
+| G1 | `test_hook_wiring.py::test_marker_failures[no-store]` | passes | kills mutant A (lane `i1b2-fold-mutA`): `G1: the marker created a store: [… .refmatrix/stm/i1b2sess01.emitted …]` |
+| G2 | `test_context_cost.py::test_ledgers_share_one_helper[append-waits-for-the-lock]` | passes | kills mutant B (lane `i1b2-fold-mutB`): `G2: the append did not wait for the held ledger lock (reached=False, exit=None, rows=[…])` |
+| G3 | `…[handoff]` (the `reap` row assertion) | passes | kills mutant C (lane `i1b2-fold-mutC`): ``G3: want one `reap` row (rows >= 1) after the append-reap: []`` |
 | S1 | `…[handoff-lone-surrogate]` | fails | `UnicodeEncodeError: 'utf-8' codec can't encode character '\udc80' … surrogates not allowed` (`jsonl_ledger.py:160`) |
 | S3 | `test_hooks_reproducible.py::test_instruction_guards[check-recorded-unknown-event]`, `[apply-unknown-event]`, `[loaded-unreadable-file]` | pass | pin existing behaviour (no kill claimed) |
 | M2 | `test_context_cost.py::test_instructions_view[unreadable-import]` | fails | `M2: an unreadable imported file is skipped uncounted; notes=[]` |
