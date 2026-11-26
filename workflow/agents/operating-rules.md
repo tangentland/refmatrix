@@ -38,6 +38,12 @@ reporting back". These are the failures seen that day:
   exit 5 and "DID NOT RUN".
 - Six slots are shared by every track. Shard a verify set into at most 3 runs.
 - Run a mutant batch as a queue you feed from, not all at once.
+- **A mutant runs only against the file that holds its named killing test** (seconds to a minute),
+  never the whole verify set. In bsd-i1b3's runs on 2026-11-26, one mutant took 43 s on its
+  targeted file and 6-7 minutes on the 607-test set, for the same answer. A mutant that survives
+  its targeted file is re-run once on the full verify set before you report it as a survivor.
+- Run the verify set once, on your final sha. A run on an earlier sha proves nothing about the
+  final one, so cancel it when the sha moves.
 - In a review, read the builder's mutant logs as evidence, and re-run only the ones you doubt.
 
 {#lanes-body}
