@@ -854,6 +854,7 @@ _FIRST_DENY_CASES = {
         _b("fire", 'eval ".venv-eval/bin/rmx sync"'),
         # a `$( … )` inside double quotes runs (kills V5, command_view skipping it)
         _b("fire", 'X="$(.venv-eval/bin/rmx sync)"'),
+        _b("fire", 'echo "synced: $(.venv-eval/bin/rmx sync)"'),
         _b("fire", "bash <<'EOF'\n.venv-eval/bin/rmx sync\nEOF"),
     ],
     "subagent-store-write": [
