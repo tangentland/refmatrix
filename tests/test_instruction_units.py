@@ -1068,6 +1068,23 @@ def test_version_edit_reaches_one_context(case, tmp_path):
         assert not [r for r in rows if r.get("unit") in ours and r.get("outcome") == "gated"], rows
 
 
+@pytest.mark.parametrize("subagent_type", ["ch-bsd", "refmatrix:ch-bsd", "ch-bsd-helper"])
+def test_bsd_pass_gates_both_spellings(subagent_type):
+    """task-I1.d #risks 3: an Agent call for ch-bsd, by its bare or its namespaced name (P10:
+    `<plugin>:<name>`), carries bsd-pass#checklist-lead among its gates; a near name does not.
+    Membership only: the order is test_first_skills_gate's."""
+    root, proj, hooks = _gate_sandbox()
+    env_in = u.agent_env(proj, f"i1d-{uuid.uuid4().hex[:12]}", subagent_type)
+    ours = _ours(proj)
+    out = u.delivered(u.fire_every_entry(root, hooks, env_in), subagent_type)
+    got = {ours[x] for x in _labels(out) if x in ours}
+    if subagent_type == "ch-bsd-helper":
+        assert "bsd-pass#checklist-lead" not in got, (subagent_type, got)
+    else:
+        assert "bsd-pass#checklist-lead" in got, (
+            f"{subagent_type}: bsd-pass#checklist-lead is not among the gates {sorted(got)}")
+
+
 def test_agent_gates_rank_brief_first():
     """task-I1.d AC-5 / #risks 4: the three Agent-tool gates rank brief, then
     dispatch-red-green#lead ("packed after brief"), then bsd-pass#checklist-lead, so the
