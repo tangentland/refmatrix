@@ -584,3 +584,324 @@ def unwritable(d: Path):
 def restore(d: Path) -> None:
     if d.exists():
         os.chmod(d, 0o755)
+
+
+# ---- task-I1.b3: the dispatcher, fired as Claude Code fires it -------------------------------
+#
+# task-I1.b3 (plan-32; ADR-0007 #dispatcher #once #cap #dispatcher-failure). The dispatcher is
+# `rmx rules fire --event <E>`, one generated command per enabled event (#d1), behind a bash
+# prefilter (#d2). These helpers render the managed block with the tool events enabled in the
+# recorded `instructions` option, find the dispatcher command(s) an event runs for a tool (the
+# entry's `matcher` against `tool_name`, and P4's `if` field when the entry carries one), and
+# run each by `/bin/bash -c` with the envelope on stdin, cwd = the project (Claude Code runs a
+# hook in the project dir; the envelope's `cwd` is where the agent is).
+#
+# Process boundaries only: a PATH shim `rmx`, `python3` or `git` in `$HOME/bin` (the generated
+# HOOK_ENV puts `$HOME/bin` first on PATH), with `HOME` set for that one child. Registered in
+# workflow/test_mock_registry.md. Nothing in `src/` is patched; the probe constants are read,
+# never set.
+
+import fnmatch  # noqa: E402
+import re  # noqa: E402
+import uuid  # noqa: E402
+
+DISPATCH = FIX / "dispatch"
+FIRE_NEEDLE = "rules fire"
+TOOL_EVENTS = ("PreToolUse", "PostToolUse")
+# Every event the option may list once b3 lands: b2's three plus the tool events.
+DISPATCH_EVENTS = INSTRUCTION_EVENTS + TOOL_EVENTS
+HOOK_FAILURES = "hook_failures.jsonl"
+# The four STM capture entries D9 renders through D8's helper (task-I1.b3 #d9).
+CAPTURE_EVENTS = ("input", "tool", "tool-pre", "say")
+CAPTURE_HOOK_EVENT = {"input": "UserPromptSubmit", "tool": "PostToolUse",
+                      "tool-pre": "PreToolUse", "say": "Stop"}
+# RED's names for contracts the spec leaves open (traps in workflow/review-output/
+# i1b3-red-notes.md): the dispatcher's test-sized budget knob (AC-9).
+FIRE_BUDGET_ENV = "RMX_RULES_FIRE_BUDGET_S"
+# The SessionStart report lines (task-I1.b3 #d8, #d9).
+DISPATCH_FAILED_RE = re.compile(
+    r"rmx rules: dispatcher failed (\d+) times? since (.+?) \(last: (.+)\)")
+CAPTURE_FAILED_RE = re.compile(
+    r"rmx focus hook: (\d+) capture failures? since (.+?) \(last: ([^:]+): (.+)\)")
+
+
+def install_dispatch(proj: Path, *names: str) -> "dict[str, Path]":
+    """Copy the named `dispatch/` units into the project's local layer."""
+    out = {}
+    for uid in names:
+        src = DISPATCH / "triggers" / f"{uid}.md"
+        assert src.is_file(), src
+        dst = Path(proj) / ".claude" / "triggers" / src.name
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(src, dst)
+        out[uid] = dst
+    return out
+
+
+def compiled_units(proj: Path) -> "dict[str, dict]":
+    """{unit id: compiled entry} of `.claude/rmx-instructions.json`."""
+    doc = json.loads((Path(proj) / COMPILED).read_text(encoding="utf-8"))
+    return {e["id"]: e for e in doc["units"]}
+
+
+def dispatch_hooks(proj: Path, **flags) -> dict:
+    """The managed block with every b3 event in the option (call after `apply`)."""
+    return render_hooks(proj, instructions=DISPATCH_EVENTS, **flags)
+
+
+def tool_env(proj: Path, session: str, event: str, tool: str, tool_input: dict, *,
+             cwd: "Path | str | None" = None, **kw) -> dict:
+    """A PreToolUse / PostToolUse envelope (Claude Code 2.1.331's fields; P3, P9)."""
+    env = envelope(proj, event, session, tool_name=tool, tool_input=dict(tool_input),
+                   tool_use_id="toolu_" + uuid.uuid4().hex[:16], permission_mode="default",
+                   **kw)
+    if cwd is not None:
+        env["cwd"] = str(cwd)
+    if event == "PostToolUse":
+        env["tool_response"] = ({"stdout": "", "stderr": "", "interrupted": False}
+                                if tool == "Bash" else {"success": True})
+    return env
+
+
+def bash_env(proj, session, command, *, event="PreToolUse", **kw) -> dict:
+    return tool_env(proj, session, event, "Bash", {"command": command}, **kw)
+
+
+def as_post(env_in: dict) -> dict:
+    """The PostToolUse envelope of the same tool call."""
+    out = dict(env_in, hook_event_name="PostToolUse")
+    out["tool_response"] = ({"stdout": "", "stderr": "", "interrupted": False}
+                            if out.get("tool_name") == "Bash" else {"success": True})
+    return out
+
+
+def if_matches(rule, env_in: dict) -> bool:
+    """P4's `if` field (permission-rule syntax, `Tool` or `Tool(spec)`), evaluated the way the
+    probe saw it filter: a Bash spec is a glob over each `&&` / `||` / `;` / `|` segment of
+    the command (`x:*` = prefix `x`); any other tool's spec is a glob over its `file_path`. A
+    rule this cannot read fails the test (trap: RED's harness reads only these forms)."""
+    if rule in (None, ""):
+        return True
+    m = re.fullmatch(r"\s*([A-Za-z_][\w:.-]*)\s*(?:\((.*)\))?\s*", str(rule), re.S)
+    assert m, f"trap (P4 `if`): the harness cannot read the entry's `if` {rule!r}"
+    tool, spec = m.groups()
+    if tool != env_in.get("tool_name"):
+        return False
+    if spec is None:
+        return True
+    ti = env_in.get("tool_input") or {}
+    if tool == "Bash":
+        pat = spec[:-2] + "*" if spec.endswith(":*") else spec
+        parts = re.split(r"&&|\|\||;|\|", str(ti.get("command") or ""))
+        return any(fnmatch.fnmatchcase(p.strip(), pat) for p in parts)
+    fp = str(ti.get("file_path") or "")
+    return fnmatch.fnmatchcase(fp, spec) or fnmatch.fnmatchcase(fp, "*/" + spec.lstrip("/"))
+
+
+def dispatch_hooks_of(hooks: dict, event: str, env_in: "dict | None" = None
+                      ) -> "list[tuple[dict, dict]]":
+    """[(entry, hook)] of every dispatcher command `event` runs for `env_in`: the entry's
+    matcher against `tool_name` (tool events) or `source` (SessionStart), and the hook's `if`."""
+    value = None
+    if env_in is not None:
+        value = env_in.get("tool_name") if event in TOOL_EVENTS else env_in.get("source")
+    out = []
+    for e in hooks.get(event, []):
+        if env_in is not None and not matches(e.get("matcher"), value):
+            continue
+        for hk in e.get("hooks", []):
+            if FIRE_NEEDLE not in hk.get("command", ""):
+                continue
+            if env_in is not None and event in TOOL_EVENTS and not if_matches(hk.get("if"), env_in):
+                continue
+            out.append((e, hk))
+    return out
+
+
+def the_dispatcher(hooks: dict, event: str) -> "tuple[dict, dict]":
+    """THE generated dispatcher entry and hook of `event` (D1: one per event)."""
+    hits = dispatch_hooks_of(hooks, event)
+    assert len(hits) == 1, (
+        f"D1: expected exactly one generated {event} command containing {FIRE_NEEDLE!r}; got "
+        f"{[hk.get('command', '')[-120:] for _e, hk in hits]}")
+    return hits[0]
+
+
+def fire_dispatch(root: Path, hooks: dict, env_in: dict, *, env: "dict | None" = None,
+                  cwd: "Path | None" = None, timeout: float = 120, **extra
+                  ) -> subprocess.CompletedProcess:
+    """Run the one dispatcher command the envelope's event selects (stdout/stderr as bytes).
+    A tool call no dispatcher entry selects is a test failure (the dispatcher exists and its
+    matcher / `if` select the call, or the call is not one the dispatcher may skip)."""
+    event = env_in["hook_event_name"]
+    hits = dispatch_hooks_of(hooks, event, env_in)
+    assert len(hits) == 1, (
+        f"D1: expected exactly one {event} dispatcher command selecting "
+        f"{env_in.get('tool_name') or env_in.get('source')}; got "
+        f"{[hk.get('command', '')[-120:] for _e, hk in hits]}")
+    return run_entry(hits[0][1]["command"], root, env_in, cwd=cwd, env=env,
+                     timeout=timeout, **extra)
+
+
+def session_report(root: Path, hooks: dict, proj: Path, session: str, *,
+                   source: str = "startup", env: "dict | None" = None, **extra
+                   ) -> "tuple[str, list]":
+    """Fire SessionStart(`source`): every command whose matcher matches and that is the
+    dispatcher or the session-start focus entry (the two that may print the D8 / D9 report
+    lines; the rest of the fan-out talks to the daemon or the hub). Returns (stdout of all,
+    results)."""
+    env_in = session_start_env(proj, session, source)
+    res = []
+    for e in hooks.get("SessionStart", []):
+        if not matches(e.get("matcher"), source):
+            continue
+        for hk in e.get("hooks", []):
+            c = hk.get("command", "")
+            if FIRE_NEEDLE in c or "focus hook --event session-start" in c:
+                res.append((c, run_entry(c, root, env_in, env=env, timeout=120, **extra)))
+    out = "".join(r.stdout.decode("utf-8", "replace") for _c, r in res)
+    return out, res
+
+
+def hso(r: subprocess.CompletedProcess) -> "dict | None":
+    """The `hookSpecificOutput` of a dispatcher's stdout; None when stdout is empty."""
+    raw = r.stdout.decode("utf-8", "replace").strip()
+    if not raw:
+        return None
+    try:
+        doc = json.loads(raw)
+    except ValueError as e:
+        raise AssertionError(f"the dispatcher printed non-JSON stdout: {raw[:400]!r}") from e
+    assert isinstance(doc, dict) and isinstance(doc.get("hookSpecificOutput"), dict), doc
+    return doc["hookSpecificOutput"]
+
+
+def assert_denied(r: subprocess.CompletedProcess, *sentinels: str) -> dict:
+    """D4: a deny is JSON at exit 0 with the unit's text as the reason."""
+    assert r.returncode == 0, (r.returncode, r.stderr.decode()[-800:])
+    out = hso(r)
+    assert out is not None, f"no deny: stdout empty; stderr {r.stderr.decode()[-800:]!r}"
+    assert out.get("permissionDecision") == "deny", out
+    reason = str(out.get("permissionDecisionReason") or "")
+    for s in sentinels:
+        assert s in reason, f"the reason does not carry {s!r}: {reason[:600]!r}"
+    return out
+
+
+def assert_nothing(r: subprocess.CompletedProcess, what: str = "") -> None:
+    """A call the dispatcher lets through untouched: exit 0, nothing on stdout."""
+    assert r.returncode == 0, (what, r.returncode, r.stderr.decode()[-800:])
+    assert r.stdout.strip() == b"", f"{what}: expected nothing, got {r.stdout[:600]!r}"
+
+
+def assert_not_blocked(r: subprocess.CompletedProcess, what: str = "") -> None:
+    """D8: exit 0 (never 2) and no deny / ask on stdout."""
+    assert r.returncode == 0, (what, r.returncode, r.stderr.decode()[-800:])
+    raw = r.stdout.decode("utf-8", "replace")
+    assert '"deny"' not in raw and '"ask"' not in raw, f"{what}: blocked: {raw[:600]!r}"
+
+
+def failure_rows(root: Path) -> "list[dict]":
+    """`<store>/hook_failures.jsonl` (task-I1.b3 #d8), read the plain way."""
+    rows, _bad = ledger_rows(Path(root) / HOOK_FAILURES)
+    return rows
+
+
+def ledger_outcomes(root: Path, unit: "str | None" = None) -> "list[str]":
+    rows, _bad = ledger_rows(ledger_path(root))
+    return [r.get("outcome") for r in rows if unit is None or r.get("unit") == unit]
+
+
+# ---- PATH shims (process boundaries; workflow/test_mock_registry.md) ------------------------
+
+def shim_home(base: Path, scripts: "dict[str, str]") -> Path:
+    """A `HOME` whose `bin/` holds each named script (mode 0755). HOOK_ENV puts `$HOME/bin`
+    first on PATH, so the generated command finds these before the venv's."""
+    home = Path(base) / "shimhome"
+    b = home / "bin"
+    b.mkdir(parents=True, exist_ok=True)
+    for name, body in scripts.items():
+        p = b / name
+        p.write_text(body)
+        os.chmod(p, 0o755)
+    return home
+
+
+def recording_shim(sentinel: Path, real: str, tag: str) -> str:
+    """Append one line to `sentinel`, then exec the real binary."""
+    return (f"#!/bin/sh\nprintf '%s %s\\n' '{tag}' \"$*\" >> '{sentinel}'\n"
+            f"exec '{real}' \"$@\"\n")
+
+
+OLD_RMX_SHIM = """#!/bin/sh
+# An older deployed rmx with no `rules` group (a rollback after install window 1): click's
+# usage error, exit 2 (bug-308).
+echo "Usage: rmx [OPTIONS] COMMAND [ARGS]..." >&2
+echo "Try 'rmx --help' for help." >&2
+echo "" >&2
+echo "Error: No such command 'rules'." >&2
+exit 2
+"""
+OLD_RMX_LAST_LINE = "Error: No such command 'rules'."
+
+# A git that hangs (a stuck mount, an fsmonitor hook); `exec` so a kill reaches the sleep.
+SLEEPING_GIT_SHIM = "#!/bin/sh\nexec sleep 30\n"
+
+
+# ---- AC-10: a fixture's repo / store state, built with real git -----------------------------
+
+_GIT_DROP = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY",
+             "GIT_COMMON_DIR", "GIT_PREFIX")
+
+
+def _git(cwd: Path, *args: str) -> None:
+    env = {k: v for k, v in os.environ.items() if k not in _GIT_DROP}
+    env["GIT_TERMINAL_PROMPT"] = "0"
+    r = subprocess.run(["git", "-c", "user.name=b3-red", "-c", "user.email=b3-red@localhost",
+                        "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", *args],
+                       cwd=str(cwd), env=env, capture_output=True, text=True, timeout=30)
+    assert r.returncode == 0, (args, r.stderr)
+
+
+def build_fixture_state(base: Path, fx: dict) -> Path:
+    """`base/state`: a unit fixture's `repo:` (files, commits, dirty paths, branch) and
+    `store:` (present / absent) built with real files and real git (task-I1.b1 #d1)."""
+    d = Path(base) / "state"
+    d.mkdir(parents=True)
+    repo = fx.get("repo")
+    if repo is not None:
+        files = repo.get("files") or {}
+        for rel, content in files.items():
+            p = d / str(rel)
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text(str(content))
+        _git(d, "init", "-q")
+        _git(d, "symbolic-ref", "HEAD", f"refs/heads/{repo.get('branch') or 'main'}")
+        for n in range(int(repo.get("commits") or 0)):
+            if n == 0:
+                _git(d, "add", "-A")
+            _git(d, "commit", "-q", "--allow-empty", "-m", f"fixture commit {n + 1}")
+        for rel in repo.get("dirty") or []:
+            with (d / str(rel)).open("a") as f:
+                f.write("dirty\n")
+    if fx.get("store") == "present":
+        (d / ".refmatrix").mkdir()
+    return d
+
+
+def no_store_above(d: Path) -> None:
+    """Fixture sanity: no project store at or above `d` (the sandbox home's excluded)."""
+    home = Path(os.environ.get("RMX_HOME") or Path(os.environ["HOME"]) / ".refmatrix")
+    for p in (Path(d), *Path(d).parents):
+        st = p / ".refmatrix"
+        assert not (st.is_dir() and st.resolve() != home.resolve()), (
+            f"fixture error: {d} sits under a store ({st}); the case would prove nothing")
+
+
+def hook_env(root: Path, **over) -> dict:
+    """`task21_1_support.rmx_env(root)` with any key replaced (`HOME` for a shim home,
+    `REFMATRIX_ROOT=None` to drop it, `PATH`, `TMPDIR`, a knob). `rmx_env` passes `HOME` and
+    `REFMATRIX_ROOT` itself, so they cannot be overridden through its `**extra`."""
+    base = {"HOME": os.environ["HOME"], "REFMATRIX_ROOT": str(root)}
+    base.update(over)
+    return h.clean_env(**base)

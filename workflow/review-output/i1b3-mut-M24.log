@@ -1,0 +1,148 @@
+# local-lane slot=rmxtest1 sha=5faeea75fbf2030c01d2e8628455b13af47c2ef5 start=2026-11-26 07:56:48 load={ 7.28 7.97 8.31 }
+pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest1/lane/runs/i1b3-mut-M24.jJbQ/src/refmatrix as checked-hash (bug-037)
+F.........F...............                                               [100%]
+=================================== FAILURES ===================================
+____________________________ test_probe_gated_modes ____________________________
+
+    def test_probe_gated_modes():
+        """AC-5 (D4, ADR-0007 #t3-fallbacks), under the COMMITTED constants. `sample-context` is a
+        `context` inject with `fallback: post`. CONTEXT_VERIFIED on -> the PreToolUse dispatcher
+        returns `additionalContext` with its text and NO `permissionDecision`; off (P1b pending) ->
+        PreToolUse returns nothing and the PostToolUse dispatcher of the same call returns
+        `additionalContext` with its text (hookEventName PostToolUse) and writes `injected`.
+        ASK_VERIFIED on -> `sample-ask` compiles and its call returns `permissionDecision: ask`
+        with an `asked` row; off (P2 pending) -> `dropdb` reaches no unit (nothing), and the unit
+        is refused at `--apply` with the compiled file unchanged (b1's rule, through the CLI).
+        HEAD: no dispatcher command is generated."""
+        from refmatrix import instructions
+        root, proj, hooks = _setup()
+        edit = iu.tool_env(proj, S, "PreToolUse", "Edit",
+                           {"file_path": str(proj / "migrations" / "0007_add.sql"),
+                            "old_string": "a", "new_string": "b"})
+        before = len(_ledger(root))
+        pre = iu.fire_dispatch(root, hooks, edit, timeout=60)
+        post = iu.fire_dispatch(root, hooks, iu.as_post(edit), timeout=60)
+        if instructions.CONTEXT_VERIFIED:
+            out = iu.hso(pre)
+            assert out and "SAMPLE-CONTEXT-TEXT" in str(out.get("additionalContext")), out
+            assert "permissionDecision" not in out, out
+            iu.assert_nothing(post, "context delivered at PreToolUse: no post")
+        else:
+            iu.assert_nothing(pre, "context unverified: nothing beside the call")
+            out = iu.hso(post)
+>           assert out is not None, f"fallback post: nothing at PostToolUse; {post.stderr[-600:]!r}"
+E           AssertionError: fallback post: nothing at PostToolUse; b''
+E           assert None is not None
+
+tests/test_instruction_dispatch.py:411: AssertionError
+_____________ test_packaged_unit_fixtures[sample-context/fire[0]] ______________
+
+path = PosixPath('/Users/rmxtest1/lane/runs/i1b3-mut-M24.jJbQ/tests/fixtures/instruction_units/sample/triggers/sample-context.md')
+side = 'fire', index = 0
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest1/pytest-655/test_packaged_unit_fixtures_sa9')
+
+    @pytest.mark.parametrize("path,side,index", _fixture_cases())
+    def test_packaged_unit_fixtures(path, side, index, tmp_path):
+        """AC-3: every packaged unit's envelopes and the sample directory's (one unit per kind, the
+        check and the gate stateful: a dirty repo, a store present or absent) go through the
+        runner: `fire` gives the unit's outcome and carries its prefilter, `pass` gives nothing.
+        task-I1.b3 AC-10 (and the b3 `dispatch/` units, one of them stateful): each envelope of a
+        dispatchable unit then goes through the GENERATED dispatcher command, prefilter included
+        (`_through_the_command`). HEAD (b1 merged, b3 not): the runner half passes; the command
+        half fails, no dispatcher command being generated."""
+        from refmatrix import instructions
+        unit = instructions.load_unit(path)
+        res = _result(unit, instructions.run_fixtures(unit), side, index)
+        assert res.ok, f"{unit.id} {side}[{index}]: {res.reason}"
+        if side == "pass":
+            assert not res.outcome, f"{unit.id} pass[{index}] fired: {res.outcome}"
+        else:
+            want = _OUTCOME_BY_ID.get(unit.id) or _OUTCOME.get(unit.kind)
+            assert res.outcome, f"{unit.id} fire[{index}] gave no outcome"
+            if want:
+                assert res.outcome in want, (unit.id, res.outcome, want)
+>       _through_the_command(path, unit, side, index, res.outcome, tmp_path)
+
+tests/test_instruction_units.py:378: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+path = PosixPath('/Users/rmxtest1/lane/runs/i1b3-mut-M24.jJbQ/tests/fixtures/instruction_units/sample/triggers/sample-context.md')
+unit = Unit(id='sample-context', kind='inject', spec={'kind': 'inject', 'bind': [{'event': 'PreToolUse', 'tool': 'Edit', 'mat...ut-M24.jJbQ/tests/fixtures/instruction_units/sample/triggers/sample-context.md', rel='sample-context.md', layer='file')
+side = 'fire', index = 0, outcome = 'post'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest1/pytest-655/test_packaged_unit_fixtures_sa9')
+
+    def _through_the_command(path: Path, unit, side: str, index: int, outcome, tmp_path: Path):
+        """task-I1.b3 AC-10. The unit compiled into a sandbox project by a real `--apply` (a
+        packaged unit is there already; a sample or dispatch unit is copied into the local layer,
+        with the skill its `from:` names), the block rendered with the b3 events in the option,
+        the fixture's `repo:` / `store:` state built with real git as the envelope's `cwd`, and the
+        envelope fired through the dispatcher command its event selects. `fire`: the outcome the
+        runner gave, as Claude Code receives it (deny / gate: a JSON deny whose reason holds the
+        text; ask: `permissionDecision: ask`; context: `additionalContext` beside the call; post,
+        or a context unit's `post` fallback: `additionalContext` from the PostToolUse dispatcher of
+        the same call). `pass`: nothing, at the call and after it, from every dispatcher entry the
+        render HAS: an event no unit's outcome lands on has no entry (D1, RED's trap 1, lead
+        ruling 2026-11-26), so a deny-only project's call is never sent to a PostToolUse entry and
+        a `post` delivery still requires exactly one. A prefilter that under-matches
+        (AC-11) turns a `fire` into nothing. Kinds b3 does not dispatch (check, rule, skill) and an
+        `ask` while ASK_VERIFIED is off (refused at compile) stop after the runner."""
+        from refmatrix import instructions
+        if unit.kind not in instructions.DISPATCHABLE:
+            return
+        if unit.kind == "ask" and not instructions.ASK_VERIFIED:
+            return
+        root, proj = u.sandbox()
+        fm, _ = u.frontmatter(path)
+        if u.SAMPLE in path.parents:
+            ids = [unit.id]
+            frm = fm["unit"].get("from")
+            if frm:
+                ids.append(str(frm).split("#", 1)[0])
+            u.install_local(proj, tuple(ids))
+        elif u.DISPATCH in path.parents:
+            u.install_dispatch(proj, unit.id)
+        r = u.apply(root)
+        assert r.returncode == 0, f"fixture: --apply failed: {u.out_of(r)[-1500:]}"
+        hooks = u.dispatch_hooks(proj)
+        fx = fm["unit"]["fixtures"][side][index]
+        cwd = proj
+        if "repo" in fx or "store" in fx:
+            u.no_store_above(tmp_path)
+            cwd = u.build_fixture_state(tmp_path, fx)
+        env_in = dict(fx["envelope"], cwd=str(cwd),
+                      transcript_path=str(proj / "transcript.jsonl"), tool_use_id="toolu_ac10")
+        first = u.compiled_units(proj)[unit.id]["text"].strip().splitlines()[0][:40]
+        where = f"{unit.id} {side}[{index}]"
+        is_pre = env_in["hook_event_name"] == "PreToolUse"
+    
+        def every_entry(ev_in: dict) -> list:
+            """Every dispatcher entry the event renders for the call, fired; an event the render
+            leaves out (no unit's outcome lands on it: D1, RED's trap 1, lead ruling 2026-11-26)
+            delivers nothing and contributes nothing."""
+            return [u.run_entry(hk["command"], root, ev_in, timeout=60)
+                    for _e, hk in u.dispatch_hooks_of(hooks, ev_in["hook_event_name"], ev_in)]
+    
+        if side == "pass":
+            for r in every_entry(env_in):
+                u.assert_nothing(r, where)
+            if is_pre:
+                for r in every_entry(u.as_post(env_in)):
+                    u.assert_nothing(r, where + " (PostToolUse)")
+            return
+        if outcome == "post":
+            if is_pre:
+                for r in every_entry(env_in):
+                    u.assert_nothing(r, where + " (a post delivery prints nothing beside the call)")
+            later = u.fire_dispatch(root, hooks, u.as_post(env_in) if is_pre else env_in,
+                                    timeout=60)
+            out = u.hso(later)
+>           assert out and out.get("hookEventName") == "PostToolUse", (where, out)
+E           AssertionError: ('sample-context fire[0]', None)
+E           assert (None)
+
+tests/test_instruction_units.py:446: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_instruction_dispatch.py::test_probe_gated_modes - Assertion...
+FAILED tests/test_instruction_units.py::test_packaged_unit_fixtures[sample-context/fire[0]]
+2 failed, 24 passed in 10.74s
+exit 1

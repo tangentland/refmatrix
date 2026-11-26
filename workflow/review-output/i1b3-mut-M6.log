@@ -1,0 +1,127 @@
+# local-lane slot=rmxtest1 sha=2a46b533b58f0235f72189118af679f6e62909e8 start=2026-11-26 07:55:36 load={ 7.41 8.06 8.37 }
+pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest1/lane/runs/i1b3-mut-M6.6F8g/src/refmatrix as checked-hash (bug-037)
+FF.                                                                      [100%]
+=================================== FAILURES ===================================
+_______________ test_gate_never_denies_twice[once-dir-read-only] _______________
+
+case = 'once-dir-read-only'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest1/pytest-646/test_gate_never_denies_twice_o0')
+
+    @pytest.mark.parametrize("case", _AC4)
+    def test_gate_never_denies_twice(case, tmp_path):
+        """AC-4. `once-dir-read-only`: `stm/<s>.emitted/instructions/` exists and is 0555;
+        `emitted-dir-read-only`: `stm/<s>.emitted/` is 0555 and the once directory cannot be made.
+        The gate's call is ALLOWED (exit 0, no deny), `<store>/hook_failures.jsonl` gains a row,
+        and the retry is allowed too: a gate whose entry cannot be written never denies, so it
+        cannot deny twice. `no-store`: a project with no `.refmatrix/` and no `REFMATRIX_ROOT` in
+        the hook's env; `dispatch-gate-any` (`where: any`) is denied once with its checklist, its
+        once entry lands under the hook's `$TMPDIR`, the retry passes, and no store is created.
+        HEAD: no dispatcher command is generated."""
+        if case == "no-store":
+            root, proj, hooks = _setup("dispatch-gate-any", samples=())
+            shutil.rmtree(root)
+            tmpd = tmp_path / "t"
+            tmpd.mkdir()
+            env = iu.hook_env(root, REFMATRIX_ROOT=None, TMPDIR=str(tmpd))
+            env_in = iu.bash_env(proj, S, "launchit --now")
+            r = iu.fire_dispatch(root, hooks, env_in, env=env, timeout=60)
+            iu.assert_denied(r, "DISPATCH-GATE-TEXT")
+            made = [p for p in tmpd.rglob("*") if p.is_file()]
+            assert made, f"D5: the once entry did not land under the hook's TMPDIR {tmpd}"
+            r2 = iu.fire_dispatch(root, hooks, iu.bash_env(proj, S, "launchit --now"), env=env,
+                                  timeout=60)
+            iu.assert_nothing(r2, "the retry with no store")
+            assert not root.exists(), "D5 / ADR-0007 #consequences: the dispatcher created a store"
+            return
+    
+        root, proj, hooks = _setup()
+        emitted = iu.emitted_dir(root, S)
+        locked = emitted / "instructions" if case == "once-dir-read-only" else emitted
+        iu.unwritable(locked)
+        before = len(iu.failure_rows(root))
+        try:
+            r1 = _gate_call(root, proj, hooks)
+            r2 = _gate_call(root, proj, hooks)
+        finally:
+            iu.restore(locked)
+>       iu.assert_not_blocked(r1, "first call, once entry unwritable")
+
+tests/test_instruction_dispatch.py:331: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+r = CompletedProcess(args=['/bin/bash', '-c', 'export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; ...matrix/stm/i1b3sess01.emitted/instructions/.main.sample-gate.fdee7ea54e52b4c2.json.15941.tmp'); the gate is allowed\n")
+what = 'first call, once entry unwritable'
+
+    def assert_not_blocked(r: subprocess.CompletedProcess, what: str = "") -> None:
+        """D8: exit 0 (never 2) and no deny / ask on stdout."""
+        assert r.returncode == 0, (what, r.returncode, r.stderr.decode()[-800:])
+        raw = r.stdout.decode("utf-8", "replace")
+>       assert '"deny"' not in raw and '"ask"' not in raw, f"{what}: blocked: {raw[:600]!r}"
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AssertionError: first call, once entry unwritable: blocked: '{"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": "[rmx checklist: sample-gate]\\n1. SKILL-CHECKLIST-SENTINEL: run `shipit --dry-run` and read its plan.\\n2. Tag the release commit."}}\n'
+
+tests/instruction_units_support.py:642: AssertionError
+_____________ test_gate_never_denies_twice[emitted-dir-read-only] ______________
+
+case = 'emitted-dir-read-only'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest1/pytest-646/test_gate_never_denies_twice_e0')
+
+    @pytest.mark.parametrize("case", _AC4)
+    def test_gate_never_denies_twice(case, tmp_path):
+        """AC-4. `once-dir-read-only`: `stm/<s>.emitted/instructions/` exists and is 0555;
+        `emitted-dir-read-only`: `stm/<s>.emitted/` is 0555 and the once directory cannot be made.
+        The gate's call is ALLOWED (exit 0, no deny), `<store>/hook_failures.jsonl` gains a row,
+        and the retry is allowed too: a gate whose entry cannot be written never denies, so it
+        cannot deny twice. `no-store`: a project with no `.refmatrix/` and no `REFMATRIX_ROOT` in
+        the hook's env; `dispatch-gate-any` (`where: any`) is denied once with its checklist, its
+        once entry lands under the hook's `$TMPDIR`, the retry passes, and no store is created.
+        HEAD: no dispatcher command is generated."""
+        if case == "no-store":
+            root, proj, hooks = _setup("dispatch-gate-any", samples=())
+            shutil.rmtree(root)
+            tmpd = tmp_path / "t"
+            tmpd.mkdir()
+            env = iu.hook_env(root, REFMATRIX_ROOT=None, TMPDIR=str(tmpd))
+            env_in = iu.bash_env(proj, S, "launchit --now")
+            r = iu.fire_dispatch(root, hooks, env_in, env=env, timeout=60)
+            iu.assert_denied(r, "DISPATCH-GATE-TEXT")
+            made = [p for p in tmpd.rglob("*") if p.is_file()]
+            assert made, f"D5: the once entry did not land under the hook's TMPDIR {tmpd}"
+            r2 = iu.fire_dispatch(root, hooks, iu.bash_env(proj, S, "launchit --now"), env=env,
+                                  timeout=60)
+            iu.assert_nothing(r2, "the retry with no store")
+            assert not root.exists(), "D5 / ADR-0007 #consequences: the dispatcher created a store"
+            return
+    
+        root, proj, hooks = _setup()
+        emitted = iu.emitted_dir(root, S)
+        locked = emitted / "instructions" if case == "once-dir-read-only" else emitted
+        iu.unwritable(locked)
+        before = len(iu.failure_rows(root))
+        try:
+            r1 = _gate_call(root, proj, hooks)
+            r2 = _gate_call(root, proj, hooks)
+        finally:
+            iu.restore(locked)
+>       iu.assert_not_blocked(r1, "first call, once entry unwritable")
+
+tests/test_instruction_dispatch.py:331: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+r = CompletedProcess(args=['/bin/bash', '-c', 'export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; ...ission denied: '/private/tmp/rmx-lxuhkwr8/r/2/.refmatrix/stm/i1b3sess01.emitted/instructions'); the gate is allowed\n")
+what = 'first call, once entry unwritable'
+
+    def assert_not_blocked(r: subprocess.CompletedProcess, what: str = "") -> None:
+        """D8: exit 0 (never 2) and no deny / ask on stdout."""
+        assert r.returncode == 0, (what, r.returncode, r.stderr.decode()[-800:])
+        raw = r.stdout.decode("utf-8", "replace")
+>       assert '"deny"' not in raw and '"ask"' not in raw, f"{what}: blocked: {raw[:600]!r}"
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AssertionError: first call, once entry unwritable: blocked: '{"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": "[rmx checklist: sample-gate]\\n1. SKILL-CHECKLIST-SENTINEL: run `shipit --dry-run` and read its plan.\\n2. Tag the release commit."}}\n'
+
+tests/instruction_units_support.py:642: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_instruction_dispatch.py::test_gate_never_denies_twice[once-dir-read-only]
+FAILED tests/test_instruction_dispatch.py::test_gate_never_denies_twice[emitted-dir-read-only]
+2 failed, 1 passed in 2.15s
+exit 1

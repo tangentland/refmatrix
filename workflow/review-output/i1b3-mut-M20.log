@@ -1,0 +1,64 @@
+# local-lane slot=rmxtest1 sha=815dec8f4b26fcd3a156e25e9c2353015f4e49bd start=2026-11-26 07:56:36 load={ 7.60 8.05 8.34 }
+pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest1/lane/runs/i1b3-mut-M20.osD5/src/refmatrix as checked-hash (bug-037)
+....F                                                                    [100%]
+=================================== FAILURES ===================================
+_________________ test_failures_allow_and_are_counted[no-rmx] __________________
+
+case = 'no-rmx'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest1/pytest-653/test_failures_allow_and_are_co4')
+
+    @pytest.mark.parametrize("case", _AC7)
+    def test_failures_allow_and_are_counted(case, tmp_path):
+        """AC-7 (D8, ADR-0007 #dispatcher-failure, bug-308). A call `sample-deny` would deny
+        (`rmfoo --all build/`) under one failure each: the compiled table removed; holding `{`;
+        mode 000; an `rmx` that is click's usage error at exit 2 (an older deploy). The command
+        exits 0 (never 2), prints no deny, and `<store>/hook_failures.jsonl` gains ONE row with
+        `hook`, `exit` and `stderr` (the old rmx: exit 2 and its last stderr line). The state is
+        then repaired and the dispatcher's SessionStart entry prints exactly one
+        `rmx rules: dispatcher failed 1 time(s) since <ts> (last: <cause>)` line; fired again with
+        no new failure it prints none. `no-rmx`: no `rmx` on PATH -> the call exits 0 unblocked,
+        and the SessionStart entry's shell preamble prints one line naming `rmx`.
+        HEAD: no dispatcher command is generated."""
+        root, proj, hooks = _setup()
+        table = proj / iu.COMPILED
+        saved = table.read_bytes()
+        env = None
+        if case == "no-table":
+            table.unlink()
+        elif case == "brace-table":
+            table.write_text("{")
+        elif case == "unreadable-table":
+            os.chmod(table, 0)
+        elif case == "old-rmx":
+            env = iu.hook_env(root, HOME=str(iu.shim_home(tmp_path, {"rmx": iu.OLD_RMX_SHIM})))
+        else:
+            bare = tmp_path / "barehome"
+            bare.mkdir()
+            env = iu.hook_env(root, HOME=str(bare), PATH="/usr/bin:/bin:/usr/sbin:/sbin")
+        before = len(iu.failure_rows(root))
+        try:
+            r = iu.fire_dispatch(root, hooks, iu.bash_env(proj, S, "rmfoo --all build/"), env=env,
+                                 timeout=60)
+        finally:
+            if table.exists():
+                os.chmod(table, 0o644)
+            table.write_bytes(saved)
+        iu.assert_not_blocked(r, case)
+    
+        if case == "no-rmx":
+            out, res = iu.session_report(root, hooks, proj, S, env=env)
+            mine = [(c, x) for c, x in res if iu.FIRE_NEEDLE in c]
+            assert mine and all(x.returncode == 0 for _c, x in mine), [
+                (c[-80:], x.returncode, x.stderr[-300:]) for c, x in res]
+            lines = [ln for ln in out.splitlines() if ln.strip()]
+>           assert len(lines) == 1 and "rmx" in lines[0], (
+                f"D8: want one SessionStart line saying rmx is not on PATH: {lines}")
+E           AssertionError: D8: want one SessionStart line saying rmx is not on PATH: []
+E           assert (0 == 1)
+E            +  where 0 = len([])
+
+tests/test_instruction_dispatch.py:545: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_instruction_dispatch.py::test_failures_allow_and_are_counted[no-rmx]
+1 failed, 4 passed in 5.32s
+exit 1

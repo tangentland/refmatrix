@@ -596,6 +596,9 @@ _INTERNAL_SEED = {
     # task-I1.b2 #d8 (plan-32): `rmx rules loaded`, the generated InstructionsLoaded entry's
     # ledger writer -- hook plumbing (`verbs.INTERNAL_CLI`, ADR-0007 #ledger-writers).
     ("rules", "loaded"),
+    # task-I1.b3 #d1 (plan-32): `rmx rules fire --event <E>`, the generated dispatcher entry of
+    # each enabled event -- hook plumbing (`verbs.INTERNAL_CLI`, ADR-0007 #dispatcher).
+    ("rules", "fire"),
 }
 _ACTIONS_SEED = {
     ("memory", "list"): ("rmx_memory", "list"),

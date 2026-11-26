@@ -1,0 +1,1001 @@
+# local-lane slot=rmxtest2 sha=aeb985140ce1178a5b4dec57ed8ab17b1bee2a05 start=2026-11-26 01:45:27 load={ 9.01 7.84 7.32 }
+pyc-guard: recompiled 26 timestamp pyc(s) under /Users/rmxtest2/lane/runs/i1b3-red-r1b.AKJv/src/refmatrix as checked-hash (bug-037)
+........................................FFFFFFFFFFFFFFFF..............F. [ 75%]
+......................F.                                                 [100%]
+=================================== FAILURES ===================================
+_____________ test_packaged_unit_fixtures[sample-context/fire[0]] ______________
+
+path = PosixPath('/Users/rmxtest2/lane/runs/i1b3-red-r1b.AKJv/tests/fixtures/instruction_units/sample/triggers/sample-context.md')
+side = 'fire', index = 0
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest2/pytest-221/test_packaged_unit_fixtures_sa9')
+
+    @pytest.mark.parametrize("path,side,index", _fixture_cases())
+    def test_packaged_unit_fixtures(path, side, index, tmp_path):
+        """AC-3: every packaged unit's envelopes and the sample directory's (one unit per kind, the
+        check and the gate stateful: a dirty repo, a store present or absent) go through the
+        runner: `fire` gives the unit's outcome and carries its prefilter, `pass` gives nothing.
+        task-I1.b3 AC-10 (and the b3 `dispatch/` units, one of them stateful): each envelope of a
+        dispatchable unit then goes through the GENERATED dispatcher command, prefilter included
+        (`_through_the_command`). HEAD (b1 merged, b3 not): the runner half passes; the command
+        half fails, no dispatcher command being generated."""
+        from refmatrix import instructions
+        unit = instructions.load_unit(path)
+        res = _result(unit, instructions.run_fixtures(unit), side, index)
+        assert res.ok, f"{unit.id} {side}[{index}]: {res.reason}"
+        if side == "pass":
+            assert not res.outcome, f"{unit.id} pass[{index}] fired: {res.outcome}"
+        else:
+            want = _OUTCOME_BY_ID.get(unit.id) or _OUTCOME.get(unit.kind)
+            assert res.outcome, f"{unit.id} fire[{index}] gave no outcome"
+            if want:
+                assert res.outcome in want, (unit.id, res.outcome, want)
+>       _through_the_command(path, unit, side, index, res.outcome, tmp_path)
+
+tests/test_instruction_units.py:378: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_instruction_units.py:419: in _through_the_command
+    got = u.fire_dispatch(root, hooks, env_in, timeout=60)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+root = PosixPath('/private/tmp/rmx-fabmnddi/r/41/.refmatrix')
+hooks = {'PostToolUse': [{'hooks': [{'command': 'export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; ex...YES; export TOKENIZERS_PARALLELISM=false; rmx focus context --top 15', 'type': 'command'}], 'matcher': 'resume'}], ...}
+env_in = {'cwd': '/private/tmp/rmx-fabmnddi/r/41', 'hook_event_name': 'PreToolUse', 'session_id': 'fixture-session', 'tool_input': {'file_path': '/w/app/migrations/0007_add.sql', 'new_string': 'b', 'old_string': 'a'}, ...}
+env = None, cwd = None, timeout = 60, extra = {}, event = 'PreToolUse'
+hits = []
+
+    def fire_dispatch(root: Path, hooks: dict, env_in: dict, *, env: "dict | None" = None,
+                      cwd: "Path | None" = None, timeout: float = 120, **extra
+                      ) -> subprocess.CompletedProcess:
+        """Run the one dispatcher command the envelope's event selects (stdout/stderr as bytes).
+        A tool call no dispatcher entry selects is a test failure (the dispatcher exists and its
+        matcher / `if` select the call, or the call is not one the dispatcher may skip)."""
+        event = env_in["hook_event_name"]
+        hits = dispatch_hooks_of(hooks, event, env_in)
+>       assert len(hits) == 1, (
+               ^^^^^^^^^^^^^^
+            f"D1: expected exactly one {event} dispatcher command selecting "
+            f"{env_in.get('tool_name') or env_in.get('source')}; got "
+            f"{[hk.get('command', '')[-120:] for _e, hk in hits]}")
+E       AssertionError: D1: expected exactly one PreToolUse dispatcher command selecting Edit; got []
+
+tests/instruction_units_support.py:579: AssertionError
+_____________ test_packaged_unit_fixtures[sample-context/pass[0]] ______________
+
+path = PosixPath('/Users/rmxtest2/lane/runs/i1b3-red-r1b.AKJv/tests/fixtures/instruction_units/sample/triggers/sample-context.md')
+side = 'pass', index = 0
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest2/pytest-221/test_packaged_unit_fixtures_sa10')
+
+    @pytest.mark.parametrize("path,side,index", _fixture_cases())
+    def test_packaged_unit_fixtures(path, side, index, tmp_path):
+        """AC-3: every packaged unit's envelopes and the sample directory's (one unit per kind, the
+        check and the gate stateful: a dirty repo, a store present or absent) go through the
+        runner: `fire` gives the unit's outcome and carries its prefilter, `pass` gives nothing.
+        task-I1.b3 AC-10 (and the b3 `dispatch/` units, one of them stateful): each envelope of a
+        dispatchable unit then goes through the GENERATED dispatcher command, prefilter included
+        (`_through_the_command`). HEAD (b1 merged, b3 not): the runner half passes; the command
+        half fails, no dispatcher command being generated."""
+        from refmatrix import instructions
+        unit = instructions.load_unit(path)
+        res = _result(unit, instructions.run_fixtures(unit), side, index)
+        assert res.ok, f"{unit.id} {side}[{index}]: {res.reason}"
+        if side == "pass":
+            assert not res.outcome, f"{unit.id} pass[{index}] fired: {res.outcome}"
+        else:
+            want = _OUTCOME_BY_ID.get(unit.id) or _OUTCOME.get(unit.kind)
+            assert res.outcome, f"{unit.id} fire[{index}] gave no outcome"
+            if want:
+                assert res.outcome in want, (unit.id, res.outcome, want)
+>       _through_the_command(path, unit, side, index, res.outcome, tmp_path)
+
+tests/test_instruction_units.py:378: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_instruction_units.py:419: in _through_the_command
+    got = u.fire_dispatch(root, hooks, env_in, timeout=60)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+root = PosixPath('/private/tmp/rmx-fabmnddi/r/42/.refmatrix')
+hooks = {'PostToolUse': [{'hooks': [{'command': 'export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; ex...YES; export TOKENIZERS_PARALLELISM=false; rmx focus context --top 15', 'type': 'command'}], 'matcher': 'resume'}], ...}
+env_in = {'cwd': '/private/tmp/rmx-fabmnddi/r/42', 'hook_event_name': 'PreToolUse', 'session_id': 'fixture-session', 'tool_input': {'file_path': '/w/app/migrations/README.md', 'new_string': 'b', 'old_string': 'a'}, ...}
+env = None, cwd = None, timeout = 60, extra = {}, event = 'PreToolUse'
+hits = []
+
+    def fire_dispatch(root: Path, hooks: dict, env_in: dict, *, env: "dict | None" = None,
+                      cwd: "Path | None" = None, timeout: float = 120, **extra
+                      ) -> subprocess.CompletedProcess:
+        """Run the one dispatcher command the envelope's event selects (stdout/stderr as bytes).
+        A tool call no dispatcher entry selects is a test failure (the dispatcher exists and its
+        matcher / `if` select the call, or the call is not one the dispatcher may skip)."""
+        event = env_in["hook_event_name"]
+        hits = dispatch_hooks_of(hooks, event, env_in)
+>       assert len(hits) == 1, (
+               ^^^^^^^^^^^^^^
+            f"D1: expected exactly one {event} dispatcher command selecting "
+            f"{env_in.get('tool_name') or env_in.get('source')}; got "
+            f"{[hk.get('command', '')[-120:] for _e, hk in hits]}")
+E       AssertionError: D1: expected exactly one PreToolUse dispatcher command selecting Edit; got []
+
+tests/instruction_units_support.py:579: AssertionError
+_______________ test_packaged_unit_fixtures[sample-deny/fire[0]] _______________
+
+path = PosixPath('/Users/rmxtest2/lane/runs/i1b3-red-r1b.AKJv/tests/fixtures/instruction_units/sample/triggers/sample-deny.md')
+side = 'fire', index = 0
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest2/pytest-221/test_packaged_unit_fixtures_sa11')
+
+    @pytest.mark.parametrize("path,side,index", _fixture_cases())
+    def test_packaged_unit_fixtures(path, side, index, tmp_path):
+        """AC-3: every packaged unit's envelopes and the sample directory's (one unit per kind, the
+        check and the gate stateful: a dirty repo, a store present or absent) go through the
+        runner: `fire` gives the unit's outcome and carries its prefilter, `pass` gives nothing.
+        task-I1.b3 AC-10 (and the b3 `dispatch/` units, one of them stateful): each envelope of a
+        dispatchable unit then goes through the GENERATED dispatcher command, prefilter included
+        (`_through_the_command`). HEAD (b1 merged, b3 not): the runner half passes; the command
+        half fails, no dispatcher command being generated."""
+        from refmatrix import instructions
+        unit = instructions.load_unit(path)
+        res = _result(unit, instructions.run_fixtures(unit), side, index)
+        assert res.ok, f"{unit.id} {side}[{index}]: {res.reason}"
+        if side == "pass":
+            assert not res.outcome, f"{unit.id} pass[{index}] fired: {res.outcome}"
+        else:
+            want = _OUTCOME_BY_ID.get(unit.id) or _OUTCOME.get(unit.kind)
+            assert res.outcome, f"{unit.id} fire[{index}] gave no outcome"
+            if want:
+                assert res.outcome in want, (unit.id, res.outcome, want)
+>       _through_the_command(path, unit, side, index, res.outcome, tmp_path)
+
+tests/test_instruction_units.py:378: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_instruction_units.py:419: in _through_the_command
+    got = u.fire_dispatch(root, hooks, env_in, timeout=60)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+root = PosixPath('/private/tmp/rmx-fabmnddi/r/43/.refmatrix')
+hooks = {'PostToolUse': [{'hooks': [{'command': 'export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; ex...YES; export TOKENIZERS_PARALLELISM=false; rmx focus context --top 15', 'type': 'command'}], 'matcher': 'resume'}], ...}
+env_in = {'cwd': '/private/tmp/rmx-fabmnddi/r/43', 'hook_event_name': 'PreToolUse', 'session_id': 'fixture-session', 'tool_input': {'command': 'rmfoo --all build/'}, ...}
+env = None, cwd = None, timeout = 60, extra = {}, event = 'PreToolUse'
+hits = []
+
+    def fire_dispatch(root: Path, hooks: dict, env_in: dict, *, env: "dict | None" = None,
+                      cwd: "Path | None" = None, timeout: float = 120, **extra
+                      ) -> subprocess.CompletedProcess:
+        """Run the one dispatcher command the envelope's event selects (stdout/stderr as bytes).
+        A tool call no dispatcher entry selects is a test failure (the dispatcher exists and its
+        matcher / `if` select the call, or the call is not one the dispatcher may skip)."""
+        event = env_in["hook_event_name"]
+        hits = dispatch_hooks_of(hooks, event, env_in)
+>       assert len(hits) == 1, (
+               ^^^^^^^^^^^^^^
+            f"D1: expected exactly one {event} dispatcher command selecting "
+            f"{env_in.get('tool_name') or env_in.get('source')}; got "
+            f"{[hk.get('command', '')[-120:] for _e, hk in hits]}")
+E       AssertionError: D1: expected exactly one PreToolUse dispatcher command selecting Bash; got []
+
+tests/instruction_units_support.py:579: AssertionError
+_______________ test_packaged_unit_fixtures[sample-deny/pass[0]] _______________
+
+path = PosixPath('/Users/rmxtest2/lane/runs/i1b3-red-r1b.AKJv/tests/fixtures/instruction_units/sample/triggers/sample-deny.md')
+side = 'pass', index = 0
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest2/pytest-221/test_packaged_unit_fixtures_sa12')
+
+    @pytest.mark.parametrize("path,side,index", _fixture_cases())
+    def test_packaged_unit_fixtures(path, side, index, tmp_path):
+        """AC-3: every packaged unit's envelopes and the sample directory's (one unit per kind, the
+        check and the gate stateful: a dirty repo, a store present or absent) go through the
+        runner: `fire` gives the unit's outcome and carries its prefilter, `pass` gives nothing.
+        task-I1.b3 AC-10 (and the b3 `dispatch/` units, one of them stateful): each envelope of a
+        dispatchable unit then goes through the GENERATED dispatcher command, prefilter included
+        (`_through_the_command`). HEAD (b1 merged, b3 not): the runner half passes; the command
+        half fails, no dispatcher command being generated."""
+        from refmatrix import instructions
+        unit = instructions.load_unit(path)
+        res = _result(unit, instructions.run_fixtures(unit), side, index)
+        assert res.ok, f"{unit.id} {side}[{index}]: {res.reason}"
+        if side == "pass":
+            assert not res.outcome, f"{unit.id} pass[{index}] fired: {res.outcome}"
+        else:
+            want = _OUTCOME_BY_ID.get(unit.id) or _OUTCOME.get(unit.kind)
+            assert res.outcome, f"{unit.id} fire[{index}] gave no outcome"
+            if want:
+                assert res.outcome in want, (unit.id, res.outcome, want)
+>       _through_the_command(path, unit, side, index, res.outcome, tmp_path)
+
+tests/test_instruction_units.py:378: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_instruction_units.py:419: in _through_the_command
+    got = u.fire_dispatch(root, hooks, env_in, timeout=60)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+root = PosixPath('/private/tmp/rmx-fabmnddi/r/44/.refmatrix')
+hooks = {'PostToolUse': [{'hooks': [{'command': 'export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; ex...YES; export TOKENIZERS_PARALLELISM=false; rmx focus context --top 15', 'type': 'command'}], 'matcher': 'resume'}], ...}
+env_in = {'cwd': '/private/tmp/rmx-fabmnddi/r/44', 'hook_event_name': 'PreToolUse', 'session_id': 'fixture-session', 'tool_input': {'command': 'rmfoo --all build/ --dry-run'}, ...}
+env = None, cwd = None, timeout = 60, extra = {}, event = 'PreToolUse'
+hits = []
+
+    def fire_dispatch(root: Path, hooks: dict, env_in: dict, *, env: "dict | None" = None,
+                      cwd: "Path | None" = None, timeout: float = 120, **extra
+                      ) -> subprocess.CompletedProcess:
+        """Run the one dispatcher command the envelope's event selects (stdout/stderr as bytes).
+        A tool call no dispatcher entry selects is a test failure (the dispatcher exists and its
+        matcher / `if` select the call, or the call is not one the dispatcher may skip)."""
+        event = env_in["hook_event_name"]
+        hits = dispatch_hooks_of(hooks, event, env_in)
+>       assert len(hits) == 1, (
+               ^^^^^^^^^^^^^^
+            f"D1: expected exactly one {event} dispatcher command selecting "
+            f"{env_in.get('tool_name') or env_in.get('source')}; got "
+            f"{[hk.get('command', '')[-120:] for _e, hk in hits]}")
+E       AssertionError: D1: expected exactly one PreToolUse dispatcher command selecting Bash; got []
+
+tests/instruction_units_support.py:579: AssertionError
+_______________ test_packaged_unit_fixtures[sample-deny/pass[1]] _______________
+
+path = PosixPath('/Users/rmxtest2/lane/runs/i1b3-red-r1b.AKJv/tests/fixtures/instruction_units/sample/triggers/sample-deny.md')
+side = 'pass', index = 1
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest2/pytest-221/test_packaged_unit_fixtures_sa13')
+
+    @pytest.mark.parametrize("path,side,index", _fixture_cases())
+    def test_packaged_unit_fixtures(path, side, index, tmp_path):
+        """AC-3: every packaged unit's envelopes and the sample directory's (one unit per kind, the
+        check and the gate stateful: a dirty repo, a store present or absent) go through the
+        runner: `fire` gives the unit's outcome and carries its prefilter, `pass` gives nothing.
+        task-I1.b3 AC-10 (and the b3 `dispatch/` units, one of them stateful): each envelope of a
+        dispatchable unit then goes through the GENERATED dispatcher command, prefilter included
+        (`_through_the_command`). HEAD (b1 merged, b3 not): the runner half passes; the command
+        half fails, no dispatcher command being generated."""
+        from refmatrix import instructions
+        unit = instructions.load_unit(path)
+        res = _result(unit, instructions.run_fixtures(unit), side, index)
+        assert res.ok, f"{unit.id} {side}[{index}]: {res.reason}"
+        if side == "pass":
+            assert not res.outcome, f"{unit.id} pass[{index}] fired: {res.outcome}"
+        else:
+            want = _OUTCOME_BY_ID.get(unit.id) or _OUTCOME.get(unit.kind)
+            assert res.outcome, f"{unit.id} fire[{index}] gave no outcome"
+            if want:
+                assert res.outcome in want, (unit.id, res.outcome, want)
+>       _through_the_command(path, unit, side, index, res.outcome, tmp_path)
+
+tests/test_instruction_units.py:378: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_instruction_units.py:419: in _through_the_command
+    got = u.fire_dispatch(root, hooks, env_in, timeout=60)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+root = PosixPath('/private/tmp/rmx-fabmnddi/r/45/.refmatrix')
+hooks = {'PostToolUse': [{'hooks': [{'command': 'export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; ex...YES; export TOKENIZERS_PARALLELISM=false; rmx focus context --top 15', 'type': 'command'}], 'matcher': 'resume'}], ...}
+env_in = {'cwd': '/private/tmp/rmx-fabmnddi/r/45', 'hook_event_name': 'PreToolUse', 'session_id': 'fixture-session', 'tool_input': {'command': 'ls build/'}, ...}
+env = None, cwd = None, timeout = 60, extra = {}, event = 'PreToolUse'
+hits = []
+
+    def fire_dispatch(root: Path, hooks: dict, env_in: dict, *, env: "dict | None" = None,
+                      cwd: "Path | None" = None, timeout: float = 120, **extra
+                      ) -> subprocess.CompletedProcess:
+        """Run the one dispatcher command the envelope's event selects (stdout/stderr as bytes).
+        A tool call no dispatcher entry selects is a test failure (the dispatcher exists and its
+        matcher / `if` select the call, or the call is not one the dispatcher may skip)."""
+        event = env_in["hook_event_name"]
+        hits = dispatch_hooks_of(hooks, event, env_in)
+>       assert len(hits) == 1, (
+               ^^^^^^^^^^^^^^
+            f"D1: expected exactly one {event} dispatcher command selecting "
+            f"{env_in.get('tool_name') or env_in.get('source')}; got "
+            f"{[hk.get('command', '')[-120:] for _e, hk in hits]}")
+E       AssertionError: D1: expected exactly one PreToolUse dispatcher command selecting Bash; got []
+
+tests/instruction_units_support.py:579: AssertionError
+_______________ test_packaged_unit_fixtures[sample-gate/fire[0]] _______________
+
+path = PosixPath('/Users/rmxtest2/lane/runs/i1b3-red-r1b.AKJv/tests/fixtures/instruction_units/sample/triggers/sample-gate.md')
+side = 'fire', index = 0
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest2/pytest-221/test_packaged_unit_fixtures_sa14')
+
+    @pytest.mark.parametrize("path,side,index", _fixture_cases())
+    def test_packaged_unit_fixtures(path, side, index, tmp_path):
+        """AC-3: every packaged unit's envelopes and the sample directory's (one unit per kind, the
+        check and the gate stateful: a dirty repo, a store present or absent) go through the
+        runner: `fire` gives the unit's outcome and carries its prefilter, `pass` gives nothing.
+        task-I1.b3 AC-10 (and the b3 `dispatch/` units, one of them stateful): each envelope of a
+        dispatchable unit then goes through the GENERATED dispatcher command, prefilter included
+        (`_through_the_command`). HEAD (b1 merged, b3 not): the runner half passes; the command
+        half fails, no dispatcher command being generated."""
+        from refmatrix import instructions
+        unit = instructions.load_unit(path)
+        res = _result(unit, instructions.run_fixtures(unit), side, index)
+        assert res.ok, f"{unit.id} {side}[{index}]: {res.reason}"
+        if side == "pass":
+            assert not res.outcome, f"{unit.id} pass[{index}] fired: {res.outcome}"
+        else:
+            want = _OUTCOME_BY_ID.get(unit.id) or _OUTCOME.get(unit.kind)
+            assert res.outcome, f"{unit.id} fire[{index}] gave no outcome"
+            if want:
+                assert res.outcome in want, (unit.id, res.outcome, want)
+>       _through_the_command(path, unit, side, index, res.outcome, tmp_path)
+
+tests/test_instruction_units.py:378: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_instruction_units.py:419: in _through_the_command
+    got = u.fire_dispatch(root, hooks, env_in, timeout=60)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+root = PosixPath('/private/tmp/rmx-fabmnddi/r/46/.refmatrix')
+hooks = {'PostToolUse': [{'hooks': [{'command': 'export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; ex...YES; export TOKENIZERS_PARALLELISM=false; rmx focus context --top 15', 'type': 'command'}], 'matcher': 'resume'}], ...}
+env_in = {'cwd': '/private/tmp/pytest-of-rmxtest2/pytest-221/test_packaged_unit_fixtures_sa14/state', 'hook_event_name': 'PreToolUse', 'session_id': 'fixture-session', 'tool_input': {'command': 'shipit --prod'}, ...}
+env = None, cwd = None, timeout = 60, extra = {}, event = 'PreToolUse'
+hits = []
+
+    def fire_dispatch(root: Path, hooks: dict, env_in: dict, *, env: "dict | None" = None,
+                      cwd: "Path | None" = None, timeout: float = 120, **extra
+                      ) -> subprocess.CompletedProcess:
+        """Run the one dispatcher command the envelope's event selects (stdout/stderr as bytes).
+        A tool call no dispatcher entry selects is a test failure (the dispatcher exists and its
+        matcher / `if` select the call, or the call is not one the dispatcher may skip)."""
+        event = env_in["hook_event_name"]
+        hits = dispatch_hooks_of(hooks, event, env_in)
+>       assert len(hits) == 1, (
+               ^^^^^^^^^^^^^^
+            f"D1: expected exactly one {event} dispatcher command selecting "
+            f"{env_in.get('tool_name') or env_in.get('source')}; got "
+            f"{[hk.get('command', '')[-120:] for _e, hk in hits]}")
+E       AssertionError: D1: expected exactly one PreToolUse dispatcher command selecting Bash; got []
+
+tests/instruction_units_support.py:579: AssertionError
+_______________ test_packaged_unit_fixtures[sample-gate/pass[0]] _______________
+
+path = PosixPath('/Users/rmxtest2/lane/runs/i1b3-red-r1b.AKJv/tests/fixtures/instruction_units/sample/triggers/sample-gate.md')
+side = 'pass', index = 0
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest2/pytest-221/test_packaged_unit_fixtures_sa15')
+
+    @pytest.mark.parametrize("path,side,index", _fixture_cases())
+    def test_packaged_unit_fixtures(path, side, index, tmp_path):
+        """AC-3: every packaged unit's envelopes and the sample directory's (one unit per kind, the
+        check and the gate stateful: a dirty repo, a store present or absent) go through the
+        runner: `fire` gives the unit's outcome and carries its prefilter, `pass` gives nothing.
+        task-I1.b3 AC-10 (and the b3 `dispatch/` units, one of them stateful): each envelope of a
+        dispatchable unit then goes through the GENERATED dispatcher command, prefilter included
+        (`_through_the_command`). HEAD (b1 merged, b3 not): the runner half passes; the command
+        half fails, no dispatcher command being generated."""
+        from refmatrix import instructions
+        unit = instructions.load_unit(path)
+        res = _result(unit, instructions.run_fixtures(unit), side, index)
+        assert res.ok, f"{unit.id} {side}[{index}]: {res.reason}"
+        if side == "pass":
+            assert not res.outcome, f"{unit.id} pass[{index}] fired: {res.outcome}"
+        else:
+            want = _OUTCOME_BY_ID.get(unit.id) or _OUTCOME.get(unit.kind)
+            assert res.outcome, f"{unit.id} fire[{index}] gave no outcome"
+            if want:
+                assert res.outcome in want, (unit.id, res.outcome, want)
+>       _through_the_command(path, unit, side, index, res.outcome, tmp_path)
+
+tests/test_instruction_units.py:378: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_instruction_units.py:419: in _through_the_command
+    got = u.fire_dispatch(root, hooks, env_in, timeout=60)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+root = PosixPath('/private/tmp/rmx-fabmnddi/r/47/.refmatrix')
+hooks = {'PostToolUse': [{'hooks': [{'command': 'export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; ex...YES; export TOKENIZERS_PARALLELISM=false; rmx focus context --top 15', 'type': 'command'}], 'matcher': 'resume'}], ...}
+env_in = {'cwd': '/private/tmp/pytest-of-rmxtest2/pytest-221/test_packaged_unit_fixtures_sa15/state', 'hook_event_name': 'PreToolUse', 'session_id': 'fixture-session', 'tool_input': {'command': 'shipit --prod'}, ...}
+env = None, cwd = None, timeout = 60, extra = {}, event = 'PreToolUse'
+hits = []
+
+    def fire_dispatch(root: Path, hooks: dict, env_in: dict, *, env: "dict | None" = None,
+                      cwd: "Path | None" = None, timeout: float = 120, **extra
+                      ) -> subprocess.CompletedProcess:
+        """Run the one dispatcher command the envelope's event selects (stdout/stderr as bytes).
+        A tool call no dispatcher entry selects is a test failure (the dispatcher exists and its
+        matcher / `if` select the call, or the call is not one the dispatcher may skip)."""
+        event = env_in["hook_event_name"]
+        hits = dispatch_hooks_of(hooks, event, env_in)
+>       assert len(hits) == 1, (
+               ^^^^^^^^^^^^^^
+            f"D1: expected exactly one {event} dispatcher command selecting "
+            f"{env_in.get('tool_name') or env_in.get('source')}; got "
+            f"{[hk.get('command', '')[-120:] for _e, hk in hits]}")
+E       AssertionError: D1: expected exactly one PreToolUse dispatcher command selecting Bash; got []
+
+tests/instruction_units_support.py:579: AssertionError
+_______________ test_packaged_unit_fixtures[sample-gate/pass[1]] _______________
+
+path = PosixPath('/Users/rmxtest2/lane/runs/i1b3-red-r1b.AKJv/tests/fixtures/instruction_units/sample/triggers/sample-gate.md')
+side = 'pass', index = 1
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest2/pytest-221/test_packaged_unit_fixtures_sa16')
+
+    @pytest.mark.parametrize("path,side,index", _fixture_cases())
+    def test_packaged_unit_fixtures(path, side, index, tmp_path):
+        """AC-3: every packaged unit's envelopes and the sample directory's (one unit per kind, the
+        check and the gate stateful: a dirty repo, a store present or absent) go through the
+        runner: `fire` gives the unit's outcome and carries its prefilter, `pass` gives nothing.
+        task-I1.b3 AC-10 (and the b3 `dispatch/` units, one of them stateful): each envelope of a
+        dispatchable unit then goes through the GENERATED dispatcher command, prefilter included
+        (`_through_the_command`). HEAD (b1 merged, b3 not): the runner half passes; the command
+        half fails, no dispatcher command being generated."""
+        from refmatrix import instructions
+        unit = instructions.load_unit(path)
+        res = _result(unit, instructions.run_fixtures(unit), side, index)
+        assert res.ok, f"{unit.id} {side}[{index}]: {res.reason}"
+        if side == "pass":
+            assert not res.outcome, f"{unit.id} pass[{index}] fired: {res.outcome}"
+        else:
+            want = _OUTCOME_BY_ID.get(unit.id) or _OUTCOME.get(unit.kind)
+            assert res.outcome, f"{unit.id} fire[{index}] gave no outcome"
+            if want:
+                assert res.outcome in want, (unit.id, res.outcome, want)
+>       _through_the_command(path, unit, side, index, res.outcome, tmp_path)
+
+tests/test_instruction_units.py:378: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_instruction_units.py:419: in _through_the_command
+    got = u.fire_dispatch(root, hooks, env_in, timeout=60)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+root = PosixPath('/private/tmp/rmx-fabmnddi/r/48/.refmatrix')
+hooks = {'PostToolUse': [{'hooks': [{'command': 'export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; ex...YES; export TOKENIZERS_PARALLELISM=false; rmx focus context --top 15', 'type': 'command'}], 'matcher': 'resume'}], ...}
+env_in = {'cwd': '/private/tmp/pytest-of-rmxtest2/pytest-221/test_packaged_unit_fixtures_sa16/state', 'hook_event_name': 'PreToolUse', 'session_id': 'fixture-session', 'tool_input': {'command': 'shipit --staging'}, ...}
+env = None, cwd = None, timeout = 60, extra = {}, event = 'PreToolUse'
+hits = []
+
+    def fire_dispatch(root: Path, hooks: dict, env_in: dict, *, env: "dict | None" = None,
+                      cwd: "Path | None" = None, timeout: float = 120, **extra
+                      ) -> subprocess.CompletedProcess:
+        """Run the one dispatcher command the envelope's event selects (stdout/stderr as bytes).
+        A tool call no dispatcher entry selects is a test failure (the dispatcher exists and its
+        matcher / `if` select the call, or the call is not one the dispatcher may skip)."""
+        event = env_in["hook_event_name"]
+        hits = dispatch_hooks_of(hooks, event, env_in)
+>       assert len(hits) == 1, (
+               ^^^^^^^^^^^^^^
+            f"D1: expected exactly one {event} dispatcher command selecting "
+            f"{env_in.get('tool_name') or env_in.get('source')}; got "
+            f"{[hk.get('command', '')[-120:] for _e, hk in hits]}")
+E       AssertionError: D1: expected exactly one PreToolUse dispatcher command selecting Bash; got []
+
+tests/instruction_units_support.py:579: AssertionError
+_________ test_packaged_unit_fixtures[dispatch-deny-sub-store/fire[0]] _________
+
+path = PosixPath('/Users/rmxtest2/lane/runs/i1b3-red-r1b.AKJv/tests/fixtures/instruction_units/dispatch/triggers/dispatch-deny-sub-store.md')
+side = 'fire', index = 0
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest2/pytest-221/test_packaged_unit_fixtures_di0')
+
+    @pytest.mark.parametrize("path,side,index", _fixture_cases())
+    def test_packaged_unit_fixtures(path, side, index, tmp_path):
+        """AC-3: every packaged unit's envelopes and the sample directory's (one unit per kind, the
+        check and the gate stateful: a dirty repo, a store present or absent) go through the
+        runner: `fire` gives the unit's outcome and carries its prefilter, `pass` gives nothing.
+        task-I1.b3 AC-10 (and the b3 `dispatch/` units, one of them stateful): each envelope of a
+        dispatchable unit then goes through the GENERATED dispatcher command, prefilter included
+        (`_through_the_command`). HEAD (b1 merged, b3 not): the runner half passes; the command
+        half fails, no dispatcher command being generated."""
+        from refmatrix import instructions
+        unit = instructions.load_unit(path)
+        res = _result(unit, instructions.run_fixtures(unit), side, index)
+        assert res.ok, f"{unit.id} {side}[{index}]: {res.reason}"
+        if side == "pass":
+            assert not res.outcome, f"{unit.id} pass[{index}] fired: {res.outcome}"
+        else:
+            want = _OUTCOME_BY_ID.get(unit.id) or _OUTCOME.get(unit.kind)
+            assert res.outcome, f"{unit.id} fire[{index}] gave no outcome"
+            if want:
+                assert res.outcome in want, (unit.id, res.outcome, want)
+>       _through_the_command(path, unit, side, index, res.outcome, tmp_path)
+
+tests/test_instruction_units.py:378: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_instruction_units.py:419: in _through_the_command
+    got = u.fire_dispatch(root, hooks, env_in, timeout=60)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+root = PosixPath('/private/tmp/rmx-fabmnddi/r/49/.refmatrix')
+hooks = {'PostToolUse': [{'hooks': [{'command': 'export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; ex...YES; export TOKENIZERS_PARALLELISM=false; rmx focus context --top 15', 'type': 'command'}], 'matcher': 'resume'}], ...}
+env_in = {'agent_id': 'a999', 'agent_type': 'ch-implementer', 'cwd': '/private/tmp/pytest-of-rmxtest2/pytest-221/test_packaged_unit_fixtures_di0/state', 'hook_event_name': 'PreToolUse', ...}
+env = None, cwd = None, timeout = 60, extra = {}, event = 'PreToolUse'
+hits = []
+
+    def fire_dispatch(root: Path, hooks: dict, env_in: dict, *, env: "dict | None" = None,
+                      cwd: "Path | None" = None, timeout: float = 120, **extra
+                      ) -> subprocess.CompletedProcess:
+        """Run the one dispatcher command the envelope's event selects (stdout/stderr as bytes).
+        A tool call no dispatcher entry selects is a test failure (the dispatcher exists and its
+        matcher / `if` select the call, or the call is not one the dispatcher may skip)."""
+        event = env_in["hook_event_name"]
+        hits = dispatch_hooks_of(hooks, event, env_in)
+>       assert len(hits) == 1, (
+               ^^^^^^^^^^^^^^
+            f"D1: expected exactly one {event} dispatcher command selecting "
+            f"{env_in.get('tool_name') or env_in.get('source')}; got "
+            f"{[hk.get('command', '')[-120:] for _e, hk in hits]}")
+E       AssertionError: D1: expected exactly one PreToolUse dispatcher command selecting Bash; got []
+
+tests/instruction_units_support.py:579: AssertionError
+_________ test_packaged_unit_fixtures[dispatch-deny-sub-store/pass[0]] _________
+
+path = PosixPath('/Users/rmxtest2/lane/runs/i1b3-red-r1b.AKJv/tests/fixtures/instruction_units/dispatch/triggers/dispatch-deny-sub-store.md')
+side = 'pass', index = 0
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest2/pytest-221/test_packaged_unit_fixtures_di1')
+
+    @pytest.mark.parametrize("path,side,index", _fixture_cases())
+    def test_packaged_unit_fixtures(path, side, index, tmp_path):
+        """AC-3: every packaged unit's envelopes and the sample directory's (one unit per kind, the
+        check and the gate stateful: a dirty repo, a store present or absent) go through the
+        runner: `fire` gives the unit's outcome and carries its prefilter, `pass` gives nothing.
+        task-I1.b3 AC-10 (and the b3 `dispatch/` units, one of them stateful): each envelope of a
+        dispatchable unit then goes through the GENERATED dispatcher command, prefilter included
+        (`_through_the_command`). HEAD (b1 merged, b3 not): the runner half passes; the command
+        half fails, no dispatcher command being generated."""
+        from refmatrix import instructions
+        unit = instructions.load_unit(path)
+        res = _result(unit, instructions.run_fixtures(unit), side, index)
+        assert res.ok, f"{unit.id} {side}[{index}]: {res.reason}"
+        if side == "pass":
+            assert not res.outcome, f"{unit.id} pass[{index}] fired: {res.outcome}"
+        else:
+            want = _OUTCOME_BY_ID.get(unit.id) or _OUTCOME.get(unit.kind)
+            assert res.outcome, f"{unit.id} fire[{index}] gave no outcome"
+            if want:
+                assert res.outcome in want, (unit.id, res.outcome, want)
+>       _through_the_command(path, unit, side, index, res.outcome, tmp_path)
+
+tests/test_instruction_units.py:378: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_instruction_units.py:419: in _through_the_command
+    got = u.fire_dispatch(root, hooks, env_in, timeout=60)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+root = PosixPath('/private/tmp/rmx-fabmnddi/r/50/.refmatrix')
+hooks = {'PostToolUse': [{'hooks': [{'command': 'export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; ex...YES; export TOKENIZERS_PARALLELISM=false; rmx focus context --top 15', 'type': 'command'}], 'matcher': 'resume'}], ...}
+env_in = {'cwd': '/private/tmp/pytest-of-rmxtest2/pytest-221/test_packaged_unit_fixtures_di1/state', 'hook_event_name': 'PreToolUse', 'session_id': 'fixture-session', 'tool_input': {'command': 'zapstore --all'}, ...}
+env = None, cwd = None, timeout = 60, extra = {}, event = 'PreToolUse'
+hits = []
+
+    def fire_dispatch(root: Path, hooks: dict, env_in: dict, *, env: "dict | None" = None,
+                      cwd: "Path | None" = None, timeout: float = 120, **extra
+                      ) -> subprocess.CompletedProcess:
+        """Run the one dispatcher command the envelope's event selects (stdout/stderr as bytes).
+        A tool call no dispatcher entry selects is a test failure (the dispatcher exists and its
+        matcher / `if` select the call, or the call is not one the dispatcher may skip)."""
+        event = env_in["hook_event_name"]
+        hits = dispatch_hooks_of(hooks, event, env_in)
+>       assert len(hits) == 1, (
+               ^^^^^^^^^^^^^^
+            f"D1: expected exactly one {event} dispatcher command selecting "
+            f"{env_in.get('tool_name') or env_in.get('source')}; got "
+            f"{[hk.get('command', '')[-120:] for _e, hk in hits]}")
+E       AssertionError: D1: expected exactly one PreToolUse dispatcher command selecting Bash; got []
+
+tests/instruction_units_support.py:579: AssertionError
+_________ test_packaged_unit_fixtures[dispatch-deny-sub-store/pass[1]] _________
+
+path = PosixPath('/Users/rmxtest2/lane/runs/i1b3-red-r1b.AKJv/tests/fixtures/instruction_units/dispatch/triggers/dispatch-deny-sub-store.md')
+side = 'pass', index = 1
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest2/pytest-221/test_packaged_unit_fixtures_di2')
+
+    @pytest.mark.parametrize("path,side,index", _fixture_cases())
+    def test_packaged_unit_fixtures(path, side, index, tmp_path):
+        """AC-3: every packaged unit's envelopes and the sample directory's (one unit per kind, the
+        check and the gate stateful: a dirty repo, a store present or absent) go through the
+        runner: `fire` gives the unit's outcome and carries its prefilter, `pass` gives nothing.
+        task-I1.b3 AC-10 (and the b3 `dispatch/` units, one of them stateful): each envelope of a
+        dispatchable unit then goes through the GENERATED dispatcher command, prefilter included
+        (`_through_the_command`). HEAD (b1 merged, b3 not): the runner half passes; the command
+        half fails, no dispatcher command being generated."""
+        from refmatrix import instructions
+        unit = instructions.load_unit(path)
+        res = _result(unit, instructions.run_fixtures(unit), side, index)
+        assert res.ok, f"{unit.id} {side}[{index}]: {res.reason}"
+        if side == "pass":
+            assert not res.outcome, f"{unit.id} pass[{index}] fired: {res.outcome}"
+        else:
+            want = _OUTCOME_BY_ID.get(unit.id) or _OUTCOME.get(unit.kind)
+            assert res.outcome, f"{unit.id} fire[{index}] gave no outcome"
+            if want:
+                assert res.outcome in want, (unit.id, res.outcome, want)
+>       _through_the_command(path, unit, side, index, res.outcome, tmp_path)
+
+tests/test_instruction_units.py:378: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_instruction_units.py:419: in _through_the_command
+    got = u.fire_dispatch(root, hooks, env_in, timeout=60)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+root = PosixPath('/private/tmp/rmx-fabmnddi/r/51/.refmatrix')
+hooks = {'PostToolUse': [{'hooks': [{'command': 'export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; ex...YES; export TOKENIZERS_PARALLELISM=false; rmx focus context --top 15', 'type': 'command'}], 'matcher': 'resume'}], ...}
+env_in = {'agent_id': 'a999', 'agent_type': 'ch-implementer', 'cwd': '/private/tmp/pytest-of-rmxtest2/pytest-221/test_packaged_unit_fixtures_di2/state', 'hook_event_name': 'PreToolUse', ...}
+env = None, cwd = None, timeout = 60, extra = {}, event = 'PreToolUse'
+hits = []
+
+    def fire_dispatch(root: Path, hooks: dict, env_in: dict, *, env: "dict | None" = None,
+                      cwd: "Path | None" = None, timeout: float = 120, **extra
+                      ) -> subprocess.CompletedProcess:
+        """Run the one dispatcher command the envelope's event selects (stdout/stderr as bytes).
+        A tool call no dispatcher entry selects is a test failure (the dispatcher exists and its
+        matcher / `if` select the call, or the call is not one the dispatcher may skip)."""
+        event = env_in["hook_event_name"]
+        hits = dispatch_hooks_of(hooks, event, env_in)
+>       assert len(hits) == 1, (
+               ^^^^^^^^^^^^^^
+            f"D1: expected exactly one {event} dispatcher command selecting "
+            f"{env_in.get('tool_name') or env_in.get('source')}; got "
+            f"{[hk.get('command', '')[-120:] for _e, hk in hits]}")
+E       AssertionError: D1: expected exactly one PreToolUse dispatcher command selecting Bash; got []
+
+tests/instruction_units_support.py:579: AssertionError
+___________ test_packaged_unit_fixtures[dispatch-deny-when/fire[0]] ____________
+
+path = PosixPath('/Users/rmxtest2/lane/runs/i1b3-red-r1b.AKJv/tests/fixtures/instruction_units/dispatch/triggers/dispatch-deny-when.md')
+side = 'fire', index = 0
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest2/pytest-221/test_packaged_unit_fixtures_di3')
+
+    @pytest.mark.parametrize("path,side,index", _fixture_cases())
+    def test_packaged_unit_fixtures(path, side, index, tmp_path):
+        """AC-3: every packaged unit's envelopes and the sample directory's (one unit per kind, the
+        check and the gate stateful: a dirty repo, a store present or absent) go through the
+        runner: `fire` gives the unit's outcome and carries its prefilter, `pass` gives nothing.
+        task-I1.b3 AC-10 (and the b3 `dispatch/` units, one of them stateful): each envelope of a
+        dispatchable unit then goes through the GENERATED dispatcher command, prefilter included
+        (`_through_the_command`). HEAD (b1 merged, b3 not): the runner half passes; the command
+        half fails, no dispatcher command being generated."""
+        from refmatrix import instructions
+        unit = instructions.load_unit(path)
+        res = _result(unit, instructions.run_fixtures(unit), side, index)
+        assert res.ok, f"{unit.id} {side}[{index}]: {res.reason}"
+        if side == "pass":
+            assert not res.outcome, f"{unit.id} pass[{index}] fired: {res.outcome}"
+        else:
+            want = _OUTCOME_BY_ID.get(unit.id) or _OUTCOME.get(unit.kind)
+            assert res.outcome, f"{unit.id} fire[{index}] gave no outcome"
+            if want:
+                assert res.outcome in want, (unit.id, res.outcome, want)
+>       _through_the_command(path, unit, side, index, res.outcome, tmp_path)
+
+tests/test_instruction_units.py:378: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_instruction_units.py:419: in _through_the_command
+    got = u.fire_dispatch(root, hooks, env_in, timeout=60)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+root = PosixPath('/private/tmp/rmx-fabmnddi/r/52/.refmatrix')
+hooks = {'PostToolUse': [{'hooks': [{'command': 'export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; ex...YES; export TOKENIZERS_PARALLELISM=false; rmx focus context --top 15', 'type': 'command'}], 'matcher': 'resume'}], ...}
+env_in = {'cwd': '/private/tmp/pytest-of-rmxtest2/pytest-221/test_packaged_unit_fixtures_di3/state', 'hook_event_name': 'PreToolUse', 'session_id': 'fixture-session', 'tool_input': {'command': 'git commit -m wip'}, ...}
+env = None, cwd = None, timeout = 60, extra = {}, event = 'PreToolUse'
+hits = []
+
+    def fire_dispatch(root: Path, hooks: dict, env_in: dict, *, env: "dict | None" = None,
+                      cwd: "Path | None" = None, timeout: float = 120, **extra
+                      ) -> subprocess.CompletedProcess:
+        """Run the one dispatcher command the envelope's event selects (stdout/stderr as bytes).
+        A tool call no dispatcher entry selects is a test failure (the dispatcher exists and its
+        matcher / `if` select the call, or the call is not one the dispatcher may skip)."""
+        event = env_in["hook_event_name"]
+        hits = dispatch_hooks_of(hooks, event, env_in)
+>       assert len(hits) == 1, (
+               ^^^^^^^^^^^^^^
+            f"D1: expected exactly one {event} dispatcher command selecting "
+            f"{env_in.get('tool_name') or env_in.get('source')}; got "
+            f"{[hk.get('command', '')[-120:] for _e, hk in hits]}")
+E       AssertionError: D1: expected exactly one PreToolUse dispatcher command selecting Bash; got []
+
+tests/instruction_units_support.py:579: AssertionError
+___________ test_packaged_unit_fixtures[dispatch-deny-when/pass[0]] ____________
+
+path = PosixPath('/Users/rmxtest2/lane/runs/i1b3-red-r1b.AKJv/tests/fixtures/instruction_units/dispatch/triggers/dispatch-deny-when.md')
+side = 'pass', index = 0
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest2/pytest-221/test_packaged_unit_fixtures_di4')
+
+    @pytest.mark.parametrize("path,side,index", _fixture_cases())
+    def test_packaged_unit_fixtures(path, side, index, tmp_path):
+        """AC-3: every packaged unit's envelopes and the sample directory's (one unit per kind, the
+        check and the gate stateful: a dirty repo, a store present or absent) go through the
+        runner: `fire` gives the unit's outcome and carries its prefilter, `pass` gives nothing.
+        task-I1.b3 AC-10 (and the b3 `dispatch/` units, one of them stateful): each envelope of a
+        dispatchable unit then goes through the GENERATED dispatcher command, prefilter included
+        (`_through_the_command`). HEAD (b1 merged, b3 not): the runner half passes; the command
+        half fails, no dispatcher command being generated."""
+        from refmatrix import instructions
+        unit = instructions.load_unit(path)
+        res = _result(unit, instructions.run_fixtures(unit), side, index)
+        assert res.ok, f"{unit.id} {side}[{index}]: {res.reason}"
+        if side == "pass":
+            assert not res.outcome, f"{unit.id} pass[{index}] fired: {res.outcome}"
+        else:
+            want = _OUTCOME_BY_ID.get(unit.id) or _OUTCOME.get(unit.kind)
+            assert res.outcome, f"{unit.id} fire[{index}] gave no outcome"
+            if want:
+                assert res.outcome in want, (unit.id, res.outcome, want)
+>       _through_the_command(path, unit, side, index, res.outcome, tmp_path)
+
+tests/test_instruction_units.py:378: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_instruction_units.py:419: in _through_the_command
+    got = u.fire_dispatch(root, hooks, env_in, timeout=60)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+root = PosixPath('/private/tmp/rmx-fabmnddi/r/53/.refmatrix')
+hooks = {'PostToolUse': [{'hooks': [{'command': 'export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; ex...YES; export TOKENIZERS_PARALLELISM=false; rmx focus context --top 15', 'type': 'command'}], 'matcher': 'resume'}], ...}
+env_in = {'cwd': '/private/tmp/pytest-of-rmxtest2/pytest-221/test_packaged_unit_fixtures_di4/state', 'hook_event_name': 'PreToolUse', 'session_id': 'fixture-session', 'tool_input': {'command': 'git commit -m wip'}, ...}
+env = None, cwd = None, timeout = 60, extra = {}, event = 'PreToolUse'
+hits = []
+
+    def fire_dispatch(root: Path, hooks: dict, env_in: dict, *, env: "dict | None" = None,
+                      cwd: "Path | None" = None, timeout: float = 120, **extra
+                      ) -> subprocess.CompletedProcess:
+        """Run the one dispatcher command the envelope's event selects (stdout/stderr as bytes).
+        A tool call no dispatcher entry selects is a test failure (the dispatcher exists and its
+        matcher / `if` select the call, or the call is not one the dispatcher may skip)."""
+        event = env_in["hook_event_name"]
+        hits = dispatch_hooks_of(hooks, event, env_in)
+>       assert len(hits) == 1, (
+               ^^^^^^^^^^^^^^
+            f"D1: expected exactly one {event} dispatcher command selecting "
+            f"{env_in.get('tool_name') or env_in.get('source')}; got "
+            f"{[hk.get('command', '')[-120:] for _e, hk in hits]}")
+E       AssertionError: D1: expected exactly one PreToolUse dispatcher command selecting Bash; got []
+
+tests/instruction_units_support.py:579: AssertionError
+___________ test_packaged_unit_fixtures[dispatch-deny-when/pass[1]] ____________
+
+path = PosixPath('/Users/rmxtest2/lane/runs/i1b3-red-r1b.AKJv/tests/fixtures/instruction_units/dispatch/triggers/dispatch-deny-when.md')
+side = 'pass', index = 1
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest2/pytest-221/test_packaged_unit_fixtures_di5')
+
+    @pytest.mark.parametrize("path,side,index", _fixture_cases())
+    def test_packaged_unit_fixtures(path, side, index, tmp_path):
+        """AC-3: every packaged unit's envelopes and the sample directory's (one unit per kind, the
+        check and the gate stateful: a dirty repo, a store present or absent) go through the
+        runner: `fire` gives the unit's outcome and carries its prefilter, `pass` gives nothing.
+        task-I1.b3 AC-10 (and the b3 `dispatch/` units, one of them stateful): each envelope of a
+        dispatchable unit then goes through the GENERATED dispatcher command, prefilter included
+        (`_through_the_command`). HEAD (b1 merged, b3 not): the runner half passes; the command
+        half fails, no dispatcher command being generated."""
+        from refmatrix import instructions
+        unit = instructions.load_unit(path)
+        res = _result(unit, instructions.run_fixtures(unit), side, index)
+        assert res.ok, f"{unit.id} {side}[{index}]: {res.reason}"
+        if side == "pass":
+            assert not res.outcome, f"{unit.id} pass[{index}] fired: {res.outcome}"
+        else:
+            want = _OUTCOME_BY_ID.get(unit.id) or _OUTCOME.get(unit.kind)
+            assert res.outcome, f"{unit.id} fire[{index}] gave no outcome"
+            if want:
+                assert res.outcome in want, (unit.id, res.outcome, want)
+>       _through_the_command(path, unit, side, index, res.outcome, tmp_path)
+
+tests/test_instruction_units.py:378: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_instruction_units.py:419: in _through_the_command
+    got = u.fire_dispatch(root, hooks, env_in, timeout=60)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+root = PosixPath('/private/tmp/rmx-fabmnddi/r/54/.refmatrix')
+hooks = {'PostToolUse': [{'hooks': [{'command': 'export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; ex...YES; export TOKENIZERS_PARALLELISM=false; rmx focus context --top 15', 'type': 'command'}], 'matcher': 'resume'}], ...}
+env_in = {'cwd': '/private/tmp/pytest-of-rmxtest2/pytest-221/test_packaged_unit_fixtures_di5/state', 'hook_event_name': 'PreToolUse', 'session_id': 'fixture-session', 'tool_input': {'command': 'git commit --dry-run -m wip'}, ...}
+env = None, cwd = None, timeout = 60, extra = {}, event = 'PreToolUse'
+hits = []
+
+    def fire_dispatch(root: Path, hooks: dict, env_in: dict, *, env: "dict | None" = None,
+                      cwd: "Path | None" = None, timeout: float = 120, **extra
+                      ) -> subprocess.CompletedProcess:
+        """Run the one dispatcher command the envelope's event selects (stdout/stderr as bytes).
+        A tool call no dispatcher entry selects is a test failure (the dispatcher exists and its
+        matcher / `if` select the call, or the call is not one the dispatcher may skip)."""
+        event = env_in["hook_event_name"]
+        hits = dispatch_hooks_of(hooks, event, env_in)
+>       assert len(hits) == 1, (
+               ^^^^^^^^^^^^^^
+            f"D1: expected exactly one {event} dispatcher command selecting "
+            f"{env_in.get('tool_name') or env_in.get('source')}; got "
+            f"{[hk.get('command', '')[-120:] for _e, hk in hits]}")
+E       AssertionError: D1: expected exactly one PreToolUse dispatcher command selecting Bash; got []
+
+tests/instruction_units_support.py:579: AssertionError
+____________ test_packaged_unit_fixtures[dispatch-gate-any/fire[0]] ____________
+
+path = PosixPath('/Users/rmxtest2/lane/runs/i1b3-red-r1b.AKJv/tests/fixtures/instruction_units/dispatch/triggers/dispatch-gate-any.md')
+side = 'fire', index = 0
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest2/pytest-221/test_packaged_unit_fixtures_di6')
+
+    @pytest.mark.parametrize("path,side,index", _fixture_cases())
+    def test_packaged_unit_fixtures(path, side, index, tmp_path):
+        """AC-3: every packaged unit's envelopes and the sample directory's (one unit per kind, the
+        check and the gate stateful: a dirty repo, a store present or absent) go through the
+        runner: `fire` gives the unit's outcome and carries its prefilter, `pass` gives nothing.
+        task-I1.b3 AC-10 (and the b3 `dispatch/` units, one of them stateful): each envelope of a
+        dispatchable unit then goes through the GENERATED dispatcher command, prefilter included
+        (`_through_the_command`). HEAD (b1 merged, b3 not): the runner half passes; the command
+        half fails, no dispatcher command being generated."""
+        from refmatrix import instructions
+        unit = instructions.load_unit(path)
+        res = _result(unit, instructions.run_fixtures(unit), side, index)
+        assert res.ok, f"{unit.id} {side}[{index}]: {res.reason}"
+        if side == "pass":
+            assert not res.outcome, f"{unit.id} pass[{index}] fired: {res.outcome}"
+        else:
+            want = _OUTCOME_BY_ID.get(unit.id) or _OUTCOME.get(unit.kind)
+            assert res.outcome, f"{unit.id} fire[{index}] gave no outcome"
+            if want:
+                assert res.outcome in want, (unit.id, res.outcome, want)
+>       _through_the_command(path, unit, side, index, res.outcome, tmp_path)
+
+tests/test_instruction_units.py:378: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_instruction_units.py:419: in _through_the_command
+    got = u.fire_dispatch(root, hooks, env_in, timeout=60)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+root = PosixPath('/private/tmp/rmx-fabmnddi/r/55/.refmatrix')
+hooks = {'PostToolUse': [{'hooks': [{'command': 'export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; ex...YES; export TOKENIZERS_PARALLELISM=false; rmx focus context --top 15', 'type': 'command'}], 'matcher': 'resume'}], ...}
+env_in = {'cwd': '/private/tmp/rmx-fabmnddi/r/55', 'hook_event_name': 'PreToolUse', 'session_id': 'fixture-session', 'tool_input': {'command': 'launchit --now'}, ...}
+env = None, cwd = None, timeout = 60, extra = {}, event = 'PreToolUse'
+hits = []
+
+    def fire_dispatch(root: Path, hooks: dict, env_in: dict, *, env: "dict | None" = None,
+                      cwd: "Path | None" = None, timeout: float = 120, **extra
+                      ) -> subprocess.CompletedProcess:
+        """Run the one dispatcher command the envelope's event selects (stdout/stderr as bytes).
+        A tool call no dispatcher entry selects is a test failure (the dispatcher exists and its
+        matcher / `if` select the call, or the call is not one the dispatcher may skip)."""
+        event = env_in["hook_event_name"]
+        hits = dispatch_hooks_of(hooks, event, env_in)
+>       assert len(hits) == 1, (
+               ^^^^^^^^^^^^^^
+            f"D1: expected exactly one {event} dispatcher command selecting "
+            f"{env_in.get('tool_name') or env_in.get('source')}; got "
+            f"{[hk.get('command', '')[-120:] for _e, hk in hits]}")
+E       AssertionError: D1: expected exactly one PreToolUse dispatcher command selecting Bash; got []
+
+tests/instruction_units_support.py:579: AssertionError
+____________ test_packaged_unit_fixtures[dispatch-gate-any/pass[0]] ____________
+
+path = PosixPath('/Users/rmxtest2/lane/runs/i1b3-red-r1b.AKJv/tests/fixtures/instruction_units/dispatch/triggers/dispatch-gate-any.md')
+side = 'pass', index = 0
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest2/pytest-221/test_packaged_unit_fixtures_di7')
+
+    @pytest.mark.parametrize("path,side,index", _fixture_cases())
+    def test_packaged_unit_fixtures(path, side, index, tmp_path):
+        """AC-3: every packaged unit's envelopes and the sample directory's (one unit per kind, the
+        check and the gate stateful: a dirty repo, a store present or absent) go through the
+        runner: `fire` gives the unit's outcome and carries its prefilter, `pass` gives nothing.
+        task-I1.b3 AC-10 (and the b3 `dispatch/` units, one of them stateful): each envelope of a
+        dispatchable unit then goes through the GENERATED dispatcher command, prefilter included
+        (`_through_the_command`). HEAD (b1 merged, b3 not): the runner half passes; the command
+        half fails, no dispatcher command being generated."""
+        from refmatrix import instructions
+        unit = instructions.load_unit(path)
+        res = _result(unit, instructions.run_fixtures(unit), side, index)
+        assert res.ok, f"{unit.id} {side}[{index}]: {res.reason}"
+        if side == "pass":
+            assert not res.outcome, f"{unit.id} pass[{index}] fired: {res.outcome}"
+        else:
+            want = _OUTCOME_BY_ID.get(unit.id) or _OUTCOME.get(unit.kind)
+            assert res.outcome, f"{unit.id} fire[{index}] gave no outcome"
+            if want:
+                assert res.outcome in want, (unit.id, res.outcome, want)
+>       _through_the_command(path, unit, side, index, res.outcome, tmp_path)
+
+tests/test_instruction_units.py:378: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_instruction_units.py:419: in _through_the_command
+    got = u.fire_dispatch(root, hooks, env_in, timeout=60)
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+root = PosixPath('/private/tmp/rmx-fabmnddi/r/56/.refmatrix')
+hooks = {'PostToolUse': [{'hooks': [{'command': 'export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; ex...YES; export TOKENIZERS_PARALLELISM=false; rmx focus context --top 15', 'type': 'command'}], 'matcher': 'resume'}], ...}
+env_in = {'cwd': '/private/tmp/rmx-fabmnddi/r/56', 'hook_event_name': 'PreToolUse', 'session_id': 'fixture-session', 'tool_input': {'command': 'launchit --later'}, ...}
+env = None, cwd = None, timeout = 60, extra = {}, event = 'PreToolUse'
+hits = []
+
+    def fire_dispatch(root: Path, hooks: dict, env_in: dict, *, env: "dict | None" = None,
+                      cwd: "Path | None" = None, timeout: float = 120, **extra
+                      ) -> subprocess.CompletedProcess:
+        """Run the one dispatcher command the envelope's event selects (stdout/stderr as bytes).
+        A tool call no dispatcher entry selects is a test failure (the dispatcher exists and its
+        matcher / `if` select the call, or the call is not one the dispatcher may skip)."""
+        event = env_in["hook_event_name"]
+        hits = dispatch_hooks_of(hooks, event, env_in)
+>       assert len(hits) == 1, (
+               ^^^^^^^^^^^^^^
+            f"D1: expected exactly one {event} dispatcher command selecting "
+            f"{env_in.get('tool_name') or env_in.get('source')}; got "
+            f"{[hk.get('command', '')[-120:] for _e, hk in hits]}")
+E       AssertionError: D1: expected exactly one PreToolUse dispatcher command selecting Bash; got []
+
+tests/instruction_units_support.py:579: AssertionError
+______________ test_no_memory_path_hook_is_silenced[instructions] ______________
+
+option = 'instructions'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest2/pytest-221/test_no_memory_path_hook_is_si1')
+
+    @pytest.mark.parametrize("option", ["base", "instructions"])
+    def test_no_memory_path_hook_is_silenced(option, tmp_path):
+        """Everything between a memory file and the store shouts. Non-memory
+        plumbing (sync flush, primer, focus events) may stay quiet. `instructions`
+        (task-I1.b3 AC-8): the block rendered with the option on; the capture entries
+        and the instruction entries join the markers, and at least the four capture
+        commands are there to check. HEAD: the option leaves the capture entries
+        masked (`2>/dev/null || true`)."""
+        if option == "base":
+            block = _claude_hook_block(tmp_path / ".refmatrix")
+            markers = MEMORY_PATH_MARKERS
+        else:
+            proj = _project(tmp_path)
+            block = hooks_mod.render_managed(proj, {"search": False, "primer": False,
+                                                    "instructions": list(_iu2.DISPATCH_EVENTS)})
+            markers = MEMORY_PATH_MARKERS + _INSTRUCTION_MEMORY_MARKERS
+            capture = [c for _ev, _m, c in _cmds(block) if "focus hook --event " in c
+                       and "session-start" not in c and "compact-marker" not in c]
+            assert len(capture) == 4, capture
+        for ev, _, c in _cmds(block):
+            if any(m in c for m in markers):
+>               assert "2>/dev/null" not in c, f"{ev}: silenced memory path: {c}"
+E               AssertionError: PostToolUse: silenced memory path: export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; export OBJC_DISABLE_INITIALIZE_FORK_SAFETY=YES; export TOKENIZERS_PARALLELISM=false; rmx focus hook --event tool 2>/dev/null || true
+E               assert '2>/dev/null' not in 'export RMX_...null || true'
+E                 
+E                 '2>/dev/null' is contained here:
+E                   vent tool 2>/dev/null || true
+E                 ?           +++++++++++
+
+tests/test_hooks_reproducible.py:146: AssertionError
+_____________ test_instructions_option_is_recorded_and_checked[on] _____________
+
+option = 'on'
+
+    @pytest.mark.parametrize("option", ["on", "off"])
+    def test_instructions_option_is_recorded_and_checked(option):
+        """AC-1 (CLI half). `on`: `rmx install-hooks --apply --instructions
+        PreCompact,SessionStart,InstructionsLoaded` exits 0, records `flags.instructions` (those
+        three events), installs exactly the three instruction commands (PreCompact marker,
+        SessionStart(compact|clear) marker, InstructionsLoaded `rules loaded`), and `--check` is
+        clean; a second `--apply` with no `--instructions` keeps the recorded list and `--check`
+        stays clean. `off`: no `--instructions` -> no `instructions` key is recorded, no instruction
+        command is installed, `--check` clean (HEAD's behaviour; the case guards the opt-in).
+        HEAD: `--instructions` is not an option (click usage error, exit 2)."""
+        root, proj = _iu.sandbox()
+        extra = ("--instructions", _iu2.INSTRUCTIONS_ARG) if option == "on" else ()
+        r = _iu.rmx(root, "install-hooks", "--no-git", "--no-briefing", "--no-agent-env",
+                    "--no-search", "--apply", "--force", *extra)
+>       assert r.returncode == 0, _iu.out_of(r)
+E       AssertionError: Usage: rmx install-hooks [OPTIONS]
+E         Try 'rmx install-hooks -h' for help.
+E         
+E         Error: No such option: --instructions
+E         
+E       assert 2 == 0
+E        +  where 2 = CompletedProcess(args=['/Users/rmxtest2/.venv-lane/bin/rmx', 'install-hooks', '--no-git', '--no-briefing', '--no-agent...="Usage: rmx install-hooks [OPTIONS]\nTry 'rmx install-hooks -h' for help.\n\nError: No such option: --instructions\n").returncode
+
+tests/test_hooks_reproducible.py:578: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_instruction_units.py::test_packaged_unit_fixtures[sample-context/fire[0]]
+FAILED tests/test_instruction_units.py::test_packaged_unit_fixtures[sample-context/pass[0]]
+FAILED tests/test_instruction_units.py::test_packaged_unit_fixtures[sample-deny/fire[0]]
+FAILED tests/test_instruction_units.py::test_packaged_unit_fixtures[sample-deny/pass[0]]
+FAILED tests/test_instruction_units.py::test_packaged_unit_fixtures[sample-deny/pass[1]]
+FAILED tests/test_instruction_units.py::test_packaged_unit_fixtures[sample-gate/fire[0]]
+FAILED tests/test_instruction_units.py::test_packaged_unit_fixtures[sample-gate/pass[0]]
+FAILED tests/test_instruction_units.py::test_packaged_unit_fixtures[sample-gate/pass[1]]
+FAILED tests/test_instruction_units.py::test_packaged_unit_fixtures[dispatch-deny-sub-store/fire[0]]
+FAILED tests/test_instruction_units.py::test_packaged_unit_fixtures[dispatch-deny-sub-store/pass[0]]
+FAILED tests/test_instruction_units.py::test_packaged_unit_fixtures[dispatch-deny-sub-store/pass[1]]
+FAILED tests/test_instruction_units.py::test_packaged_unit_fixtures[dispatch-deny-when/fire[0]]
+FAILED tests/test_instruction_units.py::test_packaged_unit_fixtures[dispatch-deny-when/pass[0]]
+FAILED tests/test_instruction_units.py::test_packaged_unit_fixtures[dispatch-deny-when/pass[1]]
+FAILED tests/test_instruction_units.py::test_packaged_unit_fixtures[dispatch-gate-any/fire[0]]
+FAILED tests/test_instruction_units.py::test_packaged_unit_fixtures[dispatch-gate-any/pass[0]]
+FAILED tests/test_hooks_reproducible.py::test_no_memory_path_hook_is_silenced[instructions]
+FAILED tests/test_hooks_reproducible.py::test_instructions_option_is_recorded_and_checked[on]
+18 failed, 78 passed in 43.78s
+exit 1

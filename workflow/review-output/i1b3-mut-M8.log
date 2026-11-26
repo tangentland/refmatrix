@@ -1,0 +1,433 @@
+# local-lane slot=rmxtest1 sha=fbfe302f2d2715db13e42499069195a43a741867 start=2026-11-26 07:55:41 load={ 7.46 8.06 8.36 }
+pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest1/lane/runs/i1b3-mut-M8.FEEv/src/refmatrix as checked-hash (bug-037)
+FFFF.FF.FF                                                               [100%]
+=================================== FAILURES ===================================
+________________ test_failures_allow_and_are_counted[no-table] _________________
+
+case = 'no-table'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest1/pytest-647/test_failures_allow_and_are_co0')
+
+    @pytest.mark.parametrize("case", _AC7)
+    def test_failures_allow_and_are_counted(case, tmp_path):
+        """AC-7 (D8, ADR-0007 #dispatcher-failure, bug-308). A call `sample-deny` would deny
+        (`rmfoo --all build/`) under one failure each: the compiled table removed; holding `{`;
+        mode 000; an `rmx` that is click's usage error at exit 2 (an older deploy). The command
+        exits 0 (never 2), prints no deny, and `<store>/hook_failures.jsonl` gains ONE row with
+        `hook`, `exit` and `stderr` (the old rmx: exit 2 and its last stderr line). The state is
+        then repaired and the dispatcher's SessionStart entry prints exactly one
+        `rmx rules: dispatcher failed 1 time(s) since <ts> (last: <cause>)` line; fired again with
+        no new failure it prints none. `no-rmx`: no `rmx` on PATH -> the call exits 0 unblocked,
+        and the SessionStart entry's shell preamble prints one line naming `rmx`.
+        HEAD: no dispatcher command is generated."""
+        root, proj, hooks = _setup()
+        table = proj / iu.COMPILED
+        saved = table.read_bytes()
+        env = None
+        if case == "no-table":
+            table.unlink()
+        elif case == "brace-table":
+            table.write_text("{")
+        elif case == "unreadable-table":
+            os.chmod(table, 0)
+        elif case == "old-rmx":
+            env = iu.hook_env(root, HOME=str(iu.shim_home(tmp_path, {"rmx": iu.OLD_RMX_SHIM})))
+        else:
+            bare = tmp_path / "barehome"
+            bare.mkdir()
+            env = iu.hook_env(root, HOME=str(bare), PATH="/usr/bin:/bin:/usr/sbin:/sbin")
+        before = len(iu.failure_rows(root))
+        try:
+            r = iu.fire_dispatch(root, hooks, iu.bash_env(proj, S, "rmfoo --all build/"), env=env,
+                                 timeout=60)
+        finally:
+            if table.exists():
+                os.chmod(table, 0o644)
+            table.write_bytes(saved)
+        iu.assert_not_blocked(r, case)
+    
+        if case == "no-rmx":
+            out, res = iu.session_report(root, hooks, proj, S, env=env)
+            mine = [(c, x) for c, x in res if iu.FIRE_NEEDLE in c]
+            assert mine and all(x.returncode == 0 for _c, x in mine), [
+                (c[-80:], x.returncode, x.stderr[-300:]) for c, x in res]
+            lines = [ln for ln in out.splitlines() if ln.strip()]
+            assert len(lines) == 1 and "rmx" in lines[0], (
+                f"D8: want one SessionStart line saying rmx is not on PATH: {lines}")
+            return
+    
+        rows = iu.failure_rows(root)[before:]
+>       assert len(rows) == 1, f"D8: want ONE counted failure; rows {rows}"
+E       AssertionError: D8: want ONE counted failure; rows []
+E       assert 0 == 1
+E        +  where 0 = len([])
+
+tests/test_instruction_dispatch.py:550: AssertionError
+_______________ test_failures_allow_and_are_counted[brace-table] _______________
+
+case = 'brace-table'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest1/pytest-647/test_failures_allow_and_are_co1')
+
+    @pytest.mark.parametrize("case", _AC7)
+    def test_failures_allow_and_are_counted(case, tmp_path):
+        """AC-7 (D8, ADR-0007 #dispatcher-failure, bug-308). A call `sample-deny` would deny
+        (`rmfoo --all build/`) under one failure each: the compiled table removed; holding `{`;
+        mode 000; an `rmx` that is click's usage error at exit 2 (an older deploy). The command
+        exits 0 (never 2), prints no deny, and `<store>/hook_failures.jsonl` gains ONE row with
+        `hook`, `exit` and `stderr` (the old rmx: exit 2 and its last stderr line). The state is
+        then repaired and the dispatcher's SessionStart entry prints exactly one
+        `rmx rules: dispatcher failed 1 time(s) since <ts> (last: <cause>)` line; fired again with
+        no new failure it prints none. `no-rmx`: no `rmx` on PATH -> the call exits 0 unblocked,
+        and the SessionStart entry's shell preamble prints one line naming `rmx`.
+        HEAD: no dispatcher command is generated."""
+        root, proj, hooks = _setup()
+        table = proj / iu.COMPILED
+        saved = table.read_bytes()
+        env = None
+        if case == "no-table":
+            table.unlink()
+        elif case == "brace-table":
+            table.write_text("{")
+        elif case == "unreadable-table":
+            os.chmod(table, 0)
+        elif case == "old-rmx":
+            env = iu.hook_env(root, HOME=str(iu.shim_home(tmp_path, {"rmx": iu.OLD_RMX_SHIM})))
+        else:
+            bare = tmp_path / "barehome"
+            bare.mkdir()
+            env = iu.hook_env(root, HOME=str(bare), PATH="/usr/bin:/bin:/usr/sbin:/sbin")
+        before = len(iu.failure_rows(root))
+        try:
+            r = iu.fire_dispatch(root, hooks, iu.bash_env(proj, S, "rmfoo --all build/"), env=env,
+                                 timeout=60)
+        finally:
+            if table.exists():
+                os.chmod(table, 0o644)
+            table.write_bytes(saved)
+        iu.assert_not_blocked(r, case)
+    
+        if case == "no-rmx":
+            out, res = iu.session_report(root, hooks, proj, S, env=env)
+            mine = [(c, x) for c, x in res if iu.FIRE_NEEDLE in c]
+            assert mine and all(x.returncode == 0 for _c, x in mine), [
+                (c[-80:], x.returncode, x.stderr[-300:]) for c, x in res]
+            lines = [ln for ln in out.splitlines() if ln.strip()]
+            assert len(lines) == 1 and "rmx" in lines[0], (
+                f"D8: want one SessionStart line saying rmx is not on PATH: {lines}")
+            return
+    
+        rows = iu.failure_rows(root)[before:]
+>       assert len(rows) == 1, f"D8: want ONE counted failure; rows {rows}"
+E       AssertionError: D8: want ONE counted failure; rows []
+E       assert 0 == 1
+E        +  where 0 = len([])
+
+tests/test_instruction_dispatch.py:550: AssertionError
+____________ test_failures_allow_and_are_counted[unreadable-table] _____________
+
+case = 'unreadable-table'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest1/pytest-647/test_failures_allow_and_are_co2')
+
+    @pytest.mark.parametrize("case", _AC7)
+    def test_failures_allow_and_are_counted(case, tmp_path):
+        """AC-7 (D8, ADR-0007 #dispatcher-failure, bug-308). A call `sample-deny` would deny
+        (`rmfoo --all build/`) under one failure each: the compiled table removed; holding `{`;
+        mode 000; an `rmx` that is click's usage error at exit 2 (an older deploy). The command
+        exits 0 (never 2), prints no deny, and `<store>/hook_failures.jsonl` gains ONE row with
+        `hook`, `exit` and `stderr` (the old rmx: exit 2 and its last stderr line). The state is
+        then repaired and the dispatcher's SessionStart entry prints exactly one
+        `rmx rules: dispatcher failed 1 time(s) since <ts> (last: <cause>)` line; fired again with
+        no new failure it prints none. `no-rmx`: no `rmx` on PATH -> the call exits 0 unblocked,
+        and the SessionStart entry's shell preamble prints one line naming `rmx`.
+        HEAD: no dispatcher command is generated."""
+        root, proj, hooks = _setup()
+        table = proj / iu.COMPILED
+        saved = table.read_bytes()
+        env = None
+        if case == "no-table":
+            table.unlink()
+        elif case == "brace-table":
+            table.write_text("{")
+        elif case == "unreadable-table":
+            os.chmod(table, 0)
+        elif case == "old-rmx":
+            env = iu.hook_env(root, HOME=str(iu.shim_home(tmp_path, {"rmx": iu.OLD_RMX_SHIM})))
+        else:
+            bare = tmp_path / "barehome"
+            bare.mkdir()
+            env = iu.hook_env(root, HOME=str(bare), PATH="/usr/bin:/bin:/usr/sbin:/sbin")
+        before = len(iu.failure_rows(root))
+        try:
+            r = iu.fire_dispatch(root, hooks, iu.bash_env(proj, S, "rmfoo --all build/"), env=env,
+                                 timeout=60)
+        finally:
+            if table.exists():
+                os.chmod(table, 0o644)
+            table.write_bytes(saved)
+        iu.assert_not_blocked(r, case)
+    
+        if case == "no-rmx":
+            out, res = iu.session_report(root, hooks, proj, S, env=env)
+            mine = [(c, x) for c, x in res if iu.FIRE_NEEDLE in c]
+            assert mine and all(x.returncode == 0 for _c, x in mine), [
+                (c[-80:], x.returncode, x.stderr[-300:]) for c, x in res]
+            lines = [ln for ln in out.splitlines() if ln.strip()]
+            assert len(lines) == 1 and "rmx" in lines[0], (
+                f"D8: want one SessionStart line saying rmx is not on PATH: {lines}")
+            return
+    
+        rows = iu.failure_rows(root)[before:]
+>       assert len(rows) == 1, f"D8: want ONE counted failure; rows {rows}"
+E       AssertionError: D8: want ONE counted failure; rows []
+E       assert 0 == 1
+E        +  where 0 = len([])
+
+tests/test_instruction_dispatch.py:550: AssertionError
+_________________ test_failures_allow_and_are_counted[old-rmx] _________________
+
+case = 'old-rmx'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest1/pytest-647/test_failures_allow_and_are_co3')
+
+    @pytest.mark.parametrize("case", _AC7)
+    def test_failures_allow_and_are_counted(case, tmp_path):
+        """AC-7 (D8, ADR-0007 #dispatcher-failure, bug-308). A call `sample-deny` would deny
+        (`rmfoo --all build/`) under one failure each: the compiled table removed; holding `{`;
+        mode 000; an `rmx` that is click's usage error at exit 2 (an older deploy). The command
+        exits 0 (never 2), prints no deny, and `<store>/hook_failures.jsonl` gains ONE row with
+        `hook`, `exit` and `stderr` (the old rmx: exit 2 and its last stderr line). The state is
+        then repaired and the dispatcher's SessionStart entry prints exactly one
+        `rmx rules: dispatcher failed 1 time(s) since <ts> (last: <cause>)` line; fired again with
+        no new failure it prints none. `no-rmx`: no `rmx` on PATH -> the call exits 0 unblocked,
+        and the SessionStart entry's shell preamble prints one line naming `rmx`.
+        HEAD: no dispatcher command is generated."""
+        root, proj, hooks = _setup()
+        table = proj / iu.COMPILED
+        saved = table.read_bytes()
+        env = None
+        if case == "no-table":
+            table.unlink()
+        elif case == "brace-table":
+            table.write_text("{")
+        elif case == "unreadable-table":
+            os.chmod(table, 0)
+        elif case == "old-rmx":
+            env = iu.hook_env(root, HOME=str(iu.shim_home(tmp_path, {"rmx": iu.OLD_RMX_SHIM})))
+        else:
+            bare = tmp_path / "barehome"
+            bare.mkdir()
+            env = iu.hook_env(root, HOME=str(bare), PATH="/usr/bin:/bin:/usr/sbin:/sbin")
+        before = len(iu.failure_rows(root))
+        try:
+            r = iu.fire_dispatch(root, hooks, iu.bash_env(proj, S, "rmfoo --all build/"), env=env,
+                                 timeout=60)
+        finally:
+            if table.exists():
+                os.chmod(table, 0o644)
+            table.write_bytes(saved)
+        iu.assert_not_blocked(r, case)
+    
+        if case == "no-rmx":
+            out, res = iu.session_report(root, hooks, proj, S, env=env)
+            mine = [(c, x) for c, x in res if iu.FIRE_NEEDLE in c]
+            assert mine and all(x.returncode == 0 for _c, x in mine), [
+                (c[-80:], x.returncode, x.stderr[-300:]) for c, x in res]
+            lines = [ln for ln in out.splitlines() if ln.strip()]
+            assert len(lines) == 1 and "rmx" in lines[0], (
+                f"D8: want one SessionStart line saying rmx is not on PATH: {lines}")
+            return
+    
+        rows = iu.failure_rows(root)[before:]
+>       assert len(rows) == 1, f"D8: want ONE counted failure; rows {rows}"
+E       AssertionError: D8: want ONE counted failure; rows []
+E       assert 0 == 1
+E        +  where 0 = len([])
+
+tests/test_instruction_dispatch.py:550: AssertionError
+_______________ test_gate_never_denies_twice[once-dir-read-only] _______________
+
+case = 'once-dir-read-only'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest1/pytest-647/test_gate_never_denies_twice_o0')
+
+    @pytest.mark.parametrize("case", _AC4)
+    def test_gate_never_denies_twice(case, tmp_path):
+        """AC-4. `once-dir-read-only`: `stm/<s>.emitted/instructions/` exists and is 0555;
+        `emitted-dir-read-only`: `stm/<s>.emitted/` is 0555 and the once directory cannot be made.
+        The gate's call is ALLOWED (exit 0, no deny), `<store>/hook_failures.jsonl` gains a row,
+        and the retry is allowed too: a gate whose entry cannot be written never denies, so it
+        cannot deny twice. `no-store`: a project with no `.refmatrix/` and no `REFMATRIX_ROOT` in
+        the hook's env; `dispatch-gate-any` (`where: any`) is denied once with its checklist, its
+        once entry lands under the hook's `$TMPDIR`, the retry passes, and no store is created.
+        HEAD: no dispatcher command is generated."""
+        if case == "no-store":
+            root, proj, hooks = _setup("dispatch-gate-any", samples=())
+            shutil.rmtree(root)
+            tmpd = tmp_path / "t"
+            tmpd.mkdir()
+            env = iu.hook_env(root, REFMATRIX_ROOT=None, TMPDIR=str(tmpd))
+            env_in = iu.bash_env(proj, S, "launchit --now")
+            r = iu.fire_dispatch(root, hooks, env_in, env=env, timeout=60)
+            iu.assert_denied(r, "DISPATCH-GATE-TEXT")
+            made = [p for p in tmpd.rglob("*") if p.is_file()]
+            assert made, f"D5: the once entry did not land under the hook's TMPDIR {tmpd}"
+            r2 = iu.fire_dispatch(root, hooks, iu.bash_env(proj, S, "launchit --now"), env=env,
+                                  timeout=60)
+            iu.assert_nothing(r2, "the retry with no store")
+            assert not root.exists(), "D5 / ADR-0007 #consequences: the dispatcher created a store"
+            return
+    
+        root, proj, hooks = _setup()
+        emitted = iu.emitted_dir(root, S)
+        locked = emitted / "instructions" if case == "once-dir-read-only" else emitted
+        iu.unwritable(locked)
+        before = len(iu.failure_rows(root))
+        try:
+            r1 = _gate_call(root, proj, hooks)
+            r2 = _gate_call(root, proj, hooks)
+        finally:
+            iu.restore(locked)
+        iu.assert_not_blocked(r1, "first call, once entry unwritable")
+        iu.assert_not_blocked(r2, "retry, once entry unwritable")
+        rows = iu.failure_rows(root)[before:]
+>       assert rows, (f"D5/D8: the unwritable once entry was not counted in "
+                      f"{iu.HOOK_FAILURES}; stderr {r1.stderr.decode()[-600:]!r}")
+E       AssertionError: D5/D8: the unwritable once entry was not counted in hook_failures.jsonl; stderr "Error: rules fire PreToolUse: unit sample-gate: its once entry was not written (PermissionError: [Errno 13] Permission denied: '/private/tmp/rmx-2_uss0vu/r/6/.refmatrix/stm/i1b3sess01.emitted/instructions/.main.sample-gate.fdee7ea54e52b4c2.json.16203.tmp'); the gate is allowed\n"
+E       assert []
+
+tests/test_instruction_dispatch.py:334: AssertionError
+_____________ test_gate_never_denies_twice[emitted-dir-read-only] ______________
+
+case = 'emitted-dir-read-only'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest1/pytest-647/test_gate_never_denies_twice_e0')
+
+    @pytest.mark.parametrize("case", _AC4)
+    def test_gate_never_denies_twice(case, tmp_path):
+        """AC-4. `once-dir-read-only`: `stm/<s>.emitted/instructions/` exists and is 0555;
+        `emitted-dir-read-only`: `stm/<s>.emitted/` is 0555 and the once directory cannot be made.
+        The gate's call is ALLOWED (exit 0, no deny), `<store>/hook_failures.jsonl` gains a row,
+        and the retry is allowed too: a gate whose entry cannot be written never denies, so it
+        cannot deny twice. `no-store`: a project with no `.refmatrix/` and no `REFMATRIX_ROOT` in
+        the hook's env; `dispatch-gate-any` (`where: any`) is denied once with its checklist, its
+        once entry lands under the hook's `$TMPDIR`, the retry passes, and no store is created.
+        HEAD: no dispatcher command is generated."""
+        if case == "no-store":
+            root, proj, hooks = _setup("dispatch-gate-any", samples=())
+            shutil.rmtree(root)
+            tmpd = tmp_path / "t"
+            tmpd.mkdir()
+            env = iu.hook_env(root, REFMATRIX_ROOT=None, TMPDIR=str(tmpd))
+            env_in = iu.bash_env(proj, S, "launchit --now")
+            r = iu.fire_dispatch(root, hooks, env_in, env=env, timeout=60)
+            iu.assert_denied(r, "DISPATCH-GATE-TEXT")
+            made = [p for p in tmpd.rglob("*") if p.is_file()]
+            assert made, f"D5: the once entry did not land under the hook's TMPDIR {tmpd}"
+            r2 = iu.fire_dispatch(root, hooks, iu.bash_env(proj, S, "launchit --now"), env=env,
+                                  timeout=60)
+            iu.assert_nothing(r2, "the retry with no store")
+            assert not root.exists(), "D5 / ADR-0007 #consequences: the dispatcher created a store"
+            return
+    
+        root, proj, hooks = _setup()
+        emitted = iu.emitted_dir(root, S)
+        locked = emitted / "instructions" if case == "once-dir-read-only" else emitted
+        iu.unwritable(locked)
+        before = len(iu.failure_rows(root))
+        try:
+            r1 = _gate_call(root, proj, hooks)
+            r2 = _gate_call(root, proj, hooks)
+        finally:
+            iu.restore(locked)
+        iu.assert_not_blocked(r1, "first call, once entry unwritable")
+        iu.assert_not_blocked(r2, "retry, once entry unwritable")
+        rows = iu.failure_rows(root)[before:]
+>       assert rows, (f"D5/D8: the unwritable once entry was not counted in "
+                      f"{iu.HOOK_FAILURES}; stderr {r1.stderr.decode()[-600:]!r}")
+E       AssertionError: D5/D8: the unwritable once entry was not counted in hook_failures.jsonl; stderr "Error: rules fire PreToolUse: unit sample-gate: its once entry was not written (PermissionError: [Errno 13] Permission denied: '/private/tmp/rmx-2_uss0vu/r/7/.refmatrix/stm/i1b3sess01.emitted/instructions'); the gate is allowed\n"
+E       assert []
+
+tests/test_instruction_dispatch.py:334: AssertionError
+________________________ test_dispatch_is_bounded[knob] ________________________
+
+budget = 'knob'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest1/pytest-647/test_dispatch_is_bounded_knob_0')
+
+    @pytest.mark.parametrize("budget", ["knob", "default"])
+    def test_dispatch_is_bounded(budget, tmp_path):
+        """AC-9 (D8's time budget, risk 4). `dispatch-deny-when` (deny `git commit` while src/ is
+        dirty) needs one `git` for its `when:` state; a `git` shim first on PATH sleeps 30 s. The
+        harness runs the command under its own entry's `timeout` (as Claude Code would kill it):
+        the dispatcher returns inside it, exit 0, the call allowed, and ONE failure counted in
+        `hook_failures.jsonl`. `knob`: `RMX_RULES_FIRE_BUDGET_S=0.5`, under the 2 s per-`git`
+        bound, so the dispatcher's own budget is what stops it: the row's cause names the budget.
+        `default`: no knob, the real defaults.
+        HEAD: no dispatcher command is generated."""
+        root, proj, hooks = _setup("dispatch-deny-when", samples=())
+        _entry, hk = iu.the_dispatcher(hooks, "PreToolUse")
+        limit = hk.get("timeout")
+        assert isinstance(limit, int) and limit > 1, f"D8: the entry carries no `timeout`: {hk}"
+        home = iu.shim_home(tmp_path, {"git": iu.SLEEPING_GIT_SHIM})
+        extra = {iu.FIRE_BUDGET_ENV: "0.5"} if budget == "knob" else {}
+        env = iu.hook_env(root, HOME=str(home), **extra)
+        before = len(iu.failure_rows(root))
+        t0 = time.monotonic()
+        try:
+            r = iu.fire_dispatch(root, hooks, iu.bash_env(proj, S, "git commit -m wip"), env=env,
+                                 timeout=limit)
+        except subprocess.TimeoutExpired as e:
+            raise AssertionError(f"risk 4: the dispatcher overran its entry's timeout ({limit} s)") from e
+        took = time.monotonic() - t0
+        iu.assert_not_blocked(r, f"{budget} (took {took:.2f} s)")
+        rows = iu.failure_rows(root)[before:]
+>       assert len(rows) == 1, f"D8: want one counted failure (took {took:.2f} s): {rows}"
+E       AssertionError: D8: want one counted failure (took 0.62 s): []
+E       assert 0 == 1
+E        +  where 0 = len([])
+
+tests/test_instruction_dispatch.py:595: AssertionError
+______________________ test_dispatch_is_bounded[default] _______________________
+
+budget = 'default'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest1/pytest-647/test_dispatch_is_bounded_defau0')
+
+    @pytest.mark.parametrize("budget", ["knob", "default"])
+    def test_dispatch_is_bounded(budget, tmp_path):
+        """AC-9 (D8's time budget, risk 4). `dispatch-deny-when` (deny `git commit` while src/ is
+        dirty) needs one `git` for its `when:` state; a `git` shim first on PATH sleeps 30 s. The
+        harness runs the command under its own entry's `timeout` (as Claude Code would kill it):
+        the dispatcher returns inside it, exit 0, the call allowed, and ONE failure counted in
+        `hook_failures.jsonl`. `knob`: `RMX_RULES_FIRE_BUDGET_S=0.5`, under the 2 s per-`git`
+        bound, so the dispatcher's own budget is what stops it: the row's cause names the budget.
+        `default`: no knob, the real defaults.
+        HEAD: no dispatcher command is generated."""
+        root, proj, hooks = _setup("dispatch-deny-when", samples=())
+        _entry, hk = iu.the_dispatcher(hooks, "PreToolUse")
+        limit = hk.get("timeout")
+        assert isinstance(limit, int) and limit > 1, f"D8: the entry carries no `timeout`: {hk}"
+        home = iu.shim_home(tmp_path, {"git": iu.SLEEPING_GIT_SHIM})
+        extra = {iu.FIRE_BUDGET_ENV: "0.5"} if budget == "knob" else {}
+        env = iu.hook_env(root, HOME=str(home), **extra)
+        before = len(iu.failure_rows(root))
+        t0 = time.monotonic()
+        try:
+            r = iu.fire_dispatch(root, hooks, iu.bash_env(proj, S, "git commit -m wip"), env=env,
+                                 timeout=limit)
+        except subprocess.TimeoutExpired as e:
+            raise AssertionError(f"risk 4: the dispatcher overran its entry's timeout ({limit} s)") from e
+        took = time.monotonic() - t0
+        iu.assert_not_blocked(r, f"{budget} (took {took:.2f} s)")
+        rows = iu.failure_rows(root)[before:]
+>       assert len(rows) == 1, f"D8: want one counted failure (took {took:.2f} s): {rows}"
+E       AssertionError: D8: want one counted failure (took 2.15 s): []
+E       assert 0 == 1
+E        +  where 0 = len([])
+
+tests/test_instruction_dispatch.py:595: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_instruction_dispatch.py::test_failures_allow_and_are_counted[no-table]
+FAILED tests/test_instruction_dispatch.py::test_failures_allow_and_are_counted[brace-table]
+FAILED tests/test_instruction_dispatch.py::test_failures_allow_and_are_counted[unreadable-table]
+FAILED tests/test_instruction_dispatch.py::test_failures_allow_and_are_counted[old-rmx]
+FAILED tests/test_instruction_dispatch.py::test_gate_never_denies_twice[once-dir-read-only]
+FAILED tests/test_instruction_dispatch.py::test_gate_never_denies_twice[emitted-dir-read-only]
+FAILED tests/test_instruction_dispatch.py::test_dispatch_is_bounded[knob] - A...
+FAILED tests/test_instruction_dispatch.py::test_dispatch_is_bounded[default]
+8 failed, 2 passed in 8.23s
+exit 1

@@ -114,12 +114,35 @@ def test_enforce_entries_follow_scripts_on_disk(tmp_path):
     assert not any(".claude/hooks/enforce-" in c for _, _, c in _cmds(forced_off))
 
 
-def test_no_memory_path_hook_is_silenced(tmp_path):
+# task-I1.b3 #d9 (C13's hook half, Q56 = a; L221: STM capture is a memory path): with the
+# recorded `instructions` option on, the four capture entries and every instruction entry
+# (the dispatcher, the loaded writer, the compaction marker) are memory paths too.
+_INSTRUCTION_MEMORY_MARKERS = (
+    "focus hook --event input", "focus hook --event tool", "focus hook --event say",
+    "rules fire", "rules loaded", "compact-marker")
+
+
+@pytest.mark.parametrize("option", ["base", "instructions"])
+def test_no_memory_path_hook_is_silenced(option, tmp_path):
     """Everything between a memory file and the store shouts. Non-memory
-    plumbing (sync flush, primer, focus events) may stay quiet."""
-    block = _claude_hook_block(tmp_path / ".refmatrix")
+    plumbing (sync flush, primer, focus events) may stay quiet. `instructions`
+    (task-I1.b3 AC-8): the block rendered with the option on; the capture entries
+    and the instruction entries join the markers, and at least the four capture
+    commands are there to check. HEAD: the option leaves the capture entries
+    masked (`2>/dev/null || true`)."""
+    if option == "base":
+        block = _claude_hook_block(tmp_path / ".refmatrix")
+        markers = MEMORY_PATH_MARKERS
+    else:
+        proj = _project(tmp_path)
+        block = hooks_mod.render_managed(proj, {"search": False, "primer": False,
+                                                "instructions": list(_iu2.DISPATCH_EVENTS)})
+        markers = MEMORY_PATH_MARKERS + _INSTRUCTION_MEMORY_MARKERS
+        capture = [c for _ev, _m, c in _cmds(block) if "focus hook --event " in c
+                   and "session-start" not in c and "compact-marker" not in c]
+        assert len(capture) == 4, capture
     for ev, _, c in _cmds(block):
-        if any(m in c for m in MEMORY_PATH_MARKERS):
+        if any(m in c for m in markers):
             assert "2>/dev/null" not in c, f"{ev}: silenced memory path: {c}"
             assert "|| true" not in c, f"{ev}: swallowed exit on memory path: {c}"
 
@@ -301,7 +324,11 @@ def _held_writer(root: Path):
 
 _CLASS_CASES = ["clean", "clean-beside-held-writer", "rule-drift", "local-edited",
                 "fire-broken", "agent-drift", "rule-edited-apply-without-force",
-                "agent-skills-line", "pack-not-selected", "init-then-check"]
+                "agent-skills-line", "pack-not-selected", "init-then-check",
+                # bsd-i1b3 r1 G3 (mutants X3, X4, X10): the prefilter sidecar is a generated
+                # artifact, removed when stale and checked like the compiled table.
+                "sidecar-stale-removed", "sidecar-drift", "sidecar-missing"]
+_SIDECAR = Path(".claude") / "rmx-instructions.prefilter"
 
 
 @pytest.mark.parametrize("case", _CLASS_CASES)
@@ -426,6 +453,31 @@ def test_check_classes(case, _overlay, request, tmp_path, monkeypatch):
         assert r.returncode == 0, f"agent drift failed --check before H1.c (#agents-leg):\n{out}"
         assert _iu.lines_with(out, "drift", "gmd-curator.md"), (
             f"an installed agent whose `tools:` line differs is not printed as drift:\n{out}")
+    elif case.startswith("sidecar-"):
+        side = proj / _SIDECAR
+        assert side.is_file(), f"fixture: --apply wrote no sidecar at {side}"
+        r = _iu.check(root, **pp)
+        assert r.returncode == 0, _iu.out_of(r)
+        if case == "sidecar-stale-removed":
+            # Every unit that delivers on a tool event removed: the sidecar is stale.
+            for uid in ("sample-deny", "sample-gate", "sample-context"):
+                (proj / ".claude" / "triggers" / f"{uid}.md").unlink()
+            r = _iu.apply(root, **pp)
+            assert r.returncode == 0, _iu.out_of(r)
+            assert not side.exists(), (
+                f"G3: --apply left a stale sidecar no unit delivers on:\n{side.read_text()}")
+            r = _iu.check(root, **pp)
+            assert r.returncode == 0, _iu.out_of(r)
+            return
+        if case == "sidecar-drift":
+            side.write_text(side.read_text() + "PreToolUse\thand-edited\n")
+        else:
+            side.unlink()
+        r = _iu.check(root, **pp)
+        out = _iu.out_of(r)
+        assert r.returncode != 0, f"G3: --check passed with the sidecar {case[8:]}:\n{out}"
+        assert _iu.lines_with(out, "rmx-instructions.prefilter"), (
+            f"no line names the sidecar:\n{out}")
     else:
         raise AssertionError(case)
 

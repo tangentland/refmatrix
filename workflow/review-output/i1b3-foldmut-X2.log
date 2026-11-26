@@ -1,0 +1,45 @@
+# local-lane slot=rmxtest2 sha=f63b0f1c6c03b3f048f16925efd0b26164068be8 start=2026-11-26 09:39:42 load={ 16.15 13.25 12.37 }
+pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest2/lane/runs/i1b3-foldmut-X2.qzjv/src/refmatrix as checked-hash (bug-037)
+F                                                                        [100%]
+=================================== FAILURES ===================================
+__________________ test_sidecar_faults_still_decide[missing] ___________________
+
+case = 'missing'
+
+    @pytest.mark.parametrize("case", ["bad-pattern", "missing"])
+    def test_sidecar_faults_still_decide(case):
+        """D2 (bsd-i1b3 r1 G1, G2). The shell prefilter is an optimisation; a fault in its sidecar
+        never turns a deny into a miss. `bad-pattern` (probe p4, mutant X1): the PreToolUse line's
+        pattern is an invalid ERE (`(zapstore`), so `[[ =~ ]]` exits 2; that is not a miss, the
+        call goes to Python, and the subagent's `zapstore --all` in the store tree is still
+        denied. `missing` (probe p5, mutant X2): the sidecar is gone; the call still goes to
+        Python and is denied, and ONE failure row is written whose cause names the sidecar (every
+        call now starts Python: that is said, not silent).
+        HEAD (`7b6c8bef`): passes; each case kills its reviewer mutant."""
+        root, proj, hooks = _setup("dispatch-deny-sub-store")
+        side = proj / _SIDECAR
+        assert side.is_file(), f"fixture: no sidecar at {side}"
+        if case == "bad-pattern":
+            lines = side.read_text().splitlines()
+            kept = [ln for ln in lines if not ln.startswith("PreToolUse\t")]
+            assert len(kept) < len(lines), f"fixture: no PreToolUse line in {lines}"
+            side.write_text("\n".join(kept + ["PreToolUse\t(zapstore"]) + "\n")
+        else:
+            side.unlink()
+        before = len(iu.failure_rows(root))
+        r = iu.fire_dispatch(root, hooks, iu.bash_env(proj, S, "zapstore --all", cwd=proj,
+                                                      **iu.SUBAGENT), timeout=60)
+        iu.assert_denied(r, *_DENY_TEXT)
+        rows = iu.failure_rows(root)[before:]
+        if case == "missing":
+>           assert len(rows) == 1 and "sidecar" in str(rows[0].get("stderr")), (
+                f"G2: a missing sidecar is not counted once, naming the sidecar: {rows}")
+E           AssertionError: G2: a missing sidecar is not counted once, naming the sidecar: []
+E           assert (0 == 1)
+E            +  where 0 = len([])
+
+tests/test_instruction_dispatch.py:719: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_instruction_dispatch.py::test_sidecar_faults_still_decide[missing]
+1 failed in 0.77s
+exit 1
