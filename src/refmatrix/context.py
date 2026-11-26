@@ -1773,12 +1773,21 @@ def bundle_items(b: ContextBundle) -> "list[dict]":
                             "attached": True})
         if b.anchor_superseded:
             out[0]["superseded"] = b.anchor_superseded
+        if b.anchor_superseded_by:
+            # A named anchor (S5), and the memory body attached under it, which is the same
+            # superseded memory delivered on purpose.
+            for it in out:
+                it["superseded_by"] = list(b.anchor_superseded_by)
     for entries in b.groups.values():
         for e in entries:
             it = {**_item(e.entity.name, e.entity.id, e.entity.kind),
                   "grep_floor": e.linkage == "grep"}
             if e.superseded:
                 it["superseded"] = e.superseded       # bug-325: what the bundle retrieved
+            if e.superseded_by:
+                # bsd-325 c1 S5: a superseded memory KEPT on purpose (a typed edge), with the
+                # heads its pointer names, so a re-measure tells it from a leak.
+                it["superseded_by"] = list(e.superseded_by)
             out.append(it)
     for rank, it in enumerate(out, 1):
         it["rank"] = rank

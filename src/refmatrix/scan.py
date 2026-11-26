@@ -1319,7 +1319,8 @@ def scan_prompt(
         part_meta.append({"kind": kind, "names": _names_of(ritems), "dedup_rows": dedup_rows})
         marks.append((len(parts) - 1, items))
 
-    def _capture_cut(kind: str, names: "list[str]", header: str) -> str:
+    def _capture_cut(kind: str, names: "list[str]", header: str,
+                     was: "dict[str, str] | None" = None) -> str:
         """Past the token stop (capture only): the bundles the stop prevented, in render
         order. Mode `full` builds and renders each one as `dropped_tokens` (counted in
         `built`); mode `names` builds none and records each name as `not_built`. The
@@ -1332,6 +1333,8 @@ def scan_prompt(
                 continue
             b = build_context(s, name, max_tokens=per_concept_tokens, max_entities=10,
                               degree=degree)
+            if was and name in was:
+                b.anchor_superseded = was[name]
             cap["built"] += 1
             if b.anchor is None or not b.groups:
                 continue
@@ -1456,8 +1459,11 @@ def scan_prompt(
                             text=_section_prefix(_content_header()) + rendered,
                             names=_names_of(ritems), dedup_rows=removed))
                         _mark_shown(cbundle)
-                if rest:
-                    _capture_cut("symbol_other", rest, _tier_header(rest))
+                # The other-symbol tier the stop cut, mapped as the payload path maps it
+                # (`_symbol_sections` -> `_live_names`), bsd-325 c1 S4.
+                cut_rest, cut_was = _live_names(rest, "symbol_other")
+                if cut_rest:
+                    _capture_cut("symbol_other", cut_rest, _tier_header(cut_rest), cut_was)
             _capture_guarded(_after_tier1_stop)
         return _finish()
     if cbundle is not None:

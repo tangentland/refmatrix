@@ -246,11 +246,17 @@ def apply_to_rows(view: SupersedeView, rows: "list[dict]",
 
 
 def live_rows(read: "Callable[[Callable], dict]", rows: "list[dict]",
-              warnings: "list[str]") -> "tuple[list[dict], dict]":
+              warnings: "list[str]", left_s: "float | None") -> "tuple[list[dict], dict]":
     """`apply_to_rows` on the store `read(fn)` hands `fn` (the verb's snapshot, the CLI's
-    replica). Any failure leaves the rows as retrieved and is SAID in `warnings` (stderr on the
-    hook) and COUNTED (`skipped: 1`, which the CLI writes on the call's query.log row):
-    CLAUDE.md #no-silent-failures, bsd-325 r1 S2."""
+    replica), inside the hook's `--timeout`: with less than `MIN_BUDGET_S` of it left
+    (`left_s`; None = no budget) the step is not run (bsd-325 r1 S2, c1 MEH: the replica path
+    had no check). A skip, for want of budget or because the read failed, leaves the rows as
+    retrieved and is SAID in `warnings` (stderr on the hook) and COUNTED (`skipped: 1`, which
+    the CLI writes on the call's query.log row): CLAUDE.md #no-silent-failures."""
+    if left_s is not None and left_s < MIN_BUDGET_S:
+        warnings.append(f"supersede check skipped ({left_s:.2f}s left of the recall budget, "
+                        f"needs {MIN_BUDGET_S:g}s); delivered rows as retrieved (bug-325)")
+        return rows, {"skipped": 1}
     try:
         res = read(lambda s: dict(zip(("rows", "stats"), apply_to_rows(
             SupersedeView(s), rows, s.get_memory, warnings))))

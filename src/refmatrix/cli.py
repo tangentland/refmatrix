@@ -13318,7 +13318,9 @@ def _memory_recall_impl(query, prompt_query, text, stdin_json, k, recent, since,
                 # bug-325 (bsd-325 r1 S1): the replica fall-through bypasses the verb, so the
                 # hook's live-successor step runs here, on the same replica, said and counted.
                 _sws: list[str] = []
-                rows, rec.supersede = _supersede.live_rows(lambda fn: fn(rs), rows, _sws)
+                rows, rec.supersede = _supersede.live_rows(
+                    lambda fn: fn(rs), rows, _sws,
+                    budget - (_time.monotonic() - _t_start))
                 for w in _sws:
                     _warn(w)
             if scope != "project":
