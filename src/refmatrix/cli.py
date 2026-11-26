@@ -1011,10 +1011,11 @@ def _refuse_legacy_root() -> None:
                    "PreCompact recent-recall. Templates documented at "
                    "docs/hooks/intuition-style-hooks.md.")
 @click.option("--agents/--no-agents", default=True,
-              help="Place packaged subagent descriptions (e.g. gmd-curator) into "
-                   ".claude/agents/ and slash commands into .claude/commands/ for "
-                   "project-local invocation; /save-state and /recall-state go to "
-                   "~/.claude/commands/ (user level, shared by every project).")
+              help="In a project with no .claude/rmx-hooks.json, record the roster `all` "
+                   "(--no-agents: `none`) and compose: the packaged agents into "
+                   ".claude/agents/, slash commands into .claude/commands/, /save-state and "
+                   "/recall-state into ~/.claude/commands/ (user level, shared by every "
+                   "project). A project that has the file keeps its recorded roster.")
 @click.option("--force", is_flag=True,
               help="Overwrite existing hook / agent / briefing / command files. A "
                    "user-level command (~/.claude/commands/save-state.md, recall-state.md) "
@@ -1066,30 +1067,33 @@ def init(path: Path | None, hooks: bool, memory_hooks: bool, agents: bool,
             raise click.ClickException(str(exc)) from exc
         console.print(f"[green]initialized[/] {store_root} (partition={out['partition']})")
 
-    if hooks:
-        from refmatrix import instructions
-        from refmatrix.hooks import install
-        try:
+    # task-H1.c D1/D3 (AC-10): `rmx init` and `install-hooks --apply --roster all` are one
+    # engine. In a project with no flags file init records the roster (`all`, or `none` under
+    # --no-agents) and the composition writes the agents and commands (the copy loop of
+    # init_agents is gone). A project that already has a flags file keeps what it recorded:
+    # one with no roster stays uncomposed (a consumer is composed in its H1.f window).
+    from refmatrix import compose, instructions, stacks
+    from refmatrix.hooks import install, install_composition
+    roster = compose.init_roster(project_root, agents=agents)
+    plan: list = []
+    try:
+        if hooks:
             plan = install(
                 project_root=project_root, refmatrix_root=store_root,
                 git=True, claude=True, briefing=True, scope="project",
-                apply=True, force=force, memory_hooks=memory_hooks,
+                apply=True, force=force, memory_hooks=memory_hooks, roster=roster,
             )
-        except instructions.CompileRefused as exc:
-            # task-I1.b1 #d3: a refused instruction unit stops the hook install, loudly.
-            raise click.ClickException(str(exc)) from exc
-        for line in plan:
-            console.print(line)
-
-    if agents:
-        from refmatrix.init_agents import install_agents, install_commands
-        for line in install_agents(project_root=project_root, force=force):
-            console.print(line)
-        # Slash commands — the standardized workflow rituals. /stash, /detour,
-        # /commit-state ... go to the project; /save-state and /recall-state go to
-        # ~/.claude/commands/ once for every project (2026-11-10, user).
-        for line in install_commands(project_root=project_root, force=force):
-            console.print(line)
+        elif agents:
+            plan = install_composition(project_root, roster=roster, apply=True, force=force)
+    except (instructions.CompileRefused, compose.ComposeRefused,
+            stacks.DetectionError) as exc:
+        # task-I1.b1 #d3: a refused instruction unit stops the hook install, loudly; so does a
+        # refused composition or a stack detection that could not run (task-H1.c).
+        raise click.ClickException(str(exc)) from exc
+    except ValueError as exc:
+        raise click.ClickException(" ".join(str(exc).split())) from exc
+    for line in plan:
+        console.print(line, soft_wrap=True)
 
 
 @main.command()
@@ -10393,6 +10397,11 @@ def projects_cmd(footprint, fmt):
                    "the instruction ledger's `rules loaded` writer; task-I1.b2). Recorded in "
                    ".claude/rmx-hooks.json; a later --apply without it keeps the recorded "
                    "list. An empty value or `none` turns them off.")
+@click.option("--roster", "roster_opt", default=None, metavar="all|none|NAMES",
+              help="Compose this project (task-H1.c): `all`, `none`, or comma-separated "
+                   "agent and command names. Recorded in .claude/rmx-hooks.json with the "
+                   "detected stacks; a later --apply without it keeps the recorded roster. "
+                   "A project with no roster is not composed.")
 @click.option("--check", "check_only", is_flag=True,
               help="Diff the installed .claude/settings.json against what this "
                    "version generates under the recorded flags "
@@ -10400,17 +10409,21 @@ def projects_cmd(footprint, fmt):
 def install_hooks(git, claude, briefing, agent_env, search, apply, force, scope,
                   memory_hooks, primer, scan_prompt, enforce, composite_every,
                   precompact_checkpoint, stop_promote, resume_focus, instructions_opt,
-                  check_only):
+                  roster_opt, check_only):
     """Install, preview, or verify the hooks that keep refmatrix in sync.
 
     The generated block is the ONLY source of a project's rmx hooks: `--apply`
     writes it (and records the flags), `--check` proves the installed file
     still equals it. Hand-edited hooks are drift, and drift is a failed check."""
+    from refmatrix import compose, stacks
     from refmatrix import hooks as hooks_mod
     from refmatrix import instructions
 
     root = _root()
     project_root = root.parent
+    if check_only and roster_opt is not None:
+        raise click.UsageError("--roster records a composition; --check writes nothing "
+                               "(run --apply --roster first)")
     if check_only:
         # The report is printed in both cases: a clean check still lists the local files
         # (task-I1.b1 #d5), and agent/command drift is printed without failing (#agents-leg).
@@ -10438,17 +10451,23 @@ def install_hooks(git, claude, briefing, agent_env, search, apply, force, scope,
             precompact_checkpoint=precompact_checkpoint, stop_promote=stop_promote,
             resume_focus=resume_focus or None, enforce=enforce,
             # task-I1.b #c-flag: None keeps the recorded list; an explicit value replaces it.
-            instructions=hooks_mod.parse_instruction_events(instructions_opt))
-    except instructions.CompileRefused as exc:
-        # task-I1.b1 #d3: a refused unit is loud (stderr names each file and rule, exit 1) and
-        # nothing was written.
+            instructions=hooks_mod.parse_instruction_events(instructions_opt),
+            # task-H1.c D1: None keeps the recorded roster; a value records it.
+            roster=roster_opt)
+    except (instructions.CompileRefused, compose.ComposeRefused,
+            stacks.DetectionError) as exc:
+        # task-I1.b1 #d3, task-H1.c D1/D2/D5/D6: a refused unit or composition, or a stack
+        # detection that could not run, is loud (stderr names each file and cause, exit 1)
+        # and nothing was written.
         raise click.ClickException(str(exc)) from exc
     except ValueError as exc:
         # An unknown --instructions event, or a flags file whose recorded list cannot be read
         # (task-I1.b2): exit 1 with the cause, nothing written.
         raise click.ClickException(" ".join(str(exc).split())) from exc
     for line in plan:
-        console.print(line)
+        # soft_wrap: a plan line is one line whatever the terminal width (a detection line's
+        # stack and cause stay together in a captured log)
+        console.print(line, soft_wrap=True)
 
 
 # ---- index repair ---------------------------------------------------------

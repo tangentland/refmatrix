@@ -716,8 +716,17 @@ def install(
     resume_focus: "int | None" = 15,
     enforce: "bool | None" = None,
     instructions: "list[str] | None" = None,
+    roster: "str | None" = None,
 ) -> list[str]:
     """Return a list of human-readable plan lines. Performs writes if apply=True.
+
+    `roster` (task-H1.c D1): `all`, `none` or comma-separated agent and command names, recorded
+    in `.claude/rmx-hooks.json`; None keeps the recorded one. A project with a roster is
+    COMPOSED (`compose.render`): its agents, commands, selected packs, overlay skills and
+    compiled file are one render, written here and recorded with the detected stacks. One with
+    none renders as I1.b1 left it. Every refusal (an unknown name, a failed stack detection, a
+    preload list over budget, a local pack-shaped name, a refused unit) is raised before any
+    file is written.
 
     `instructions` (task-I1.b #c-flag, task-I1.b2 #d10): the events whose instruction entries
     are rendered. None KEEPS the value recorded in `.claude/rmx-hooks.json` (a plain `--apply`
@@ -736,7 +745,15 @@ def install(
     if instructions is None and scope == "project":
         instructions = recorded_instructions(project_root)
     instructions = parse_instruction_events(instructions) or None
-    artifacts = render_artifacts(project_root) if scope == "project" else None
+    artifacts = None
+    composed = None
+    if scope == "project":
+        from refmatrix import compose
+        comp = compose.load(project_root, roster)
+        if comp is None:
+            artifacts = render_artifacts(project_root)
+        else:
+            composed = compose.render(project_root, comp)
 
     if git:
         out.extend(_install_git_hooks(project_root, apply=apply, force=force))
@@ -762,14 +779,19 @@ def install(
     if briefing:
         out.extend(_install_briefing(project_root, refmatrix_root,
                                      apply=apply, force=force))
-    if artifacts is not None:
+    if composed is not None:
+        out.extend(_install_composed(project_root, composed, apply=apply, force=force))
+    elif artifacts is not None:
+        out.append(f"roster: none recorded in {FLAGS_FILE}; agents and commands are not "
+                   "composed (`rmx install-hooks --apply --roster all` composes them)")
         out.extend(_install_artifacts(project_root, artifacts, apply=apply, force=force))
     if apply and scope == "project":
         record_flags(project_root, dict(claude=claude, memory_hooks=memory_hooks,
                                         primer=primer, scan_prompt=scan_prompt,
                                         search=search, **hook_opts,
                                         **({"instructions": list(instructions)}
-                                           if instructions else {})))
+                                           if instructions else {})),
+                     composition=composed.record() if composed is not None else None)
         out.append(f"[green]write[/] {project_root / '.claude' / 'rmx-hooks.json'} (flags)")
     if not apply:
         out.append("[dim]dry-run — pass --apply to write[/]")
@@ -779,13 +801,86 @@ def install(
 FLAGS_FILE = Path(".claude") / "rmx-hooks.json"
 
 
-def record_flags(project_root: Path, flags: dict) -> Path:
-    """Persist the generator flags so `--check` re-renders the same block."""
+def record_flags(project_root: Path, flags: "dict | None",
+                 composition: "dict | None" = None) -> Path:
+    """Persist the generator flags so `--check` re-renders the same block.
+
+    task-H1.c D1 (bug-measured `#m-flags`: the file was rewritten whole from the CLI options,
+    so a hand-set key did not survive an `--apply`). `composition` is the three D1 keys of a
+    composed project (`compose.record_keys`: the project's own lines as recorded, the detection
+    rewritten). Without one the project is not composed: no D1 key is added (RED's trap T9), and
+    the project's own lines already in the file (`practices`, `stacks.include`,
+    `stacks.exclude`) are kept. `flags` None keeps the recorded flags (`rmx init --no-hooks`
+    composes without installing hooks)."""
     from refmatrix import __version__
     p = Path(project_root) / FLAGS_FILE
+    old: dict = {}
+    if p.exists():
+        # compose.load / recorded_instructions refused an unreadable file before any write,
+        # so this read only fails on a race; it raises rather than drop the project's lines
+        old = json.loads(p.read_text(encoding="utf-8"))
+        if not isinstance(old, dict):
+            raise ValueError(f"{p}: not a JSON object")
+    doc: dict = {"version": __version__}
+    if flags is not None:
+        doc["flags"] = flags
+    elif "flags" in old:
+        doc["flags"] = old["flags"]
+    if composition is not None:
+        doc.update(composition)
+    else:
+        if "practices" in old:
+            doc["practices"] = old["practices"]
+        st = old.get("stacks")
+        own = {k: st[k] for k in ("include", "exclude") if k in st} if isinstance(st, dict) else {}
+        if own:
+            doc["stacks"] = own
     p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text(json.dumps({"version": __version__, "flags": flags}, indent=2) + "\n")
+    p.write_text(json.dumps(doc, indent=2) + "\n")
     return p
+
+
+def install_composition(project_root: Path, *, roster: "str | None", apply: bool = True,
+                        force: bool = False) -> list[str]:
+    """The composition alone, with no hook written: `rmx init --no-hooks` (agents on). The
+    same render and writer as `install`; the recorded flags are kept."""
+    from refmatrix import compose
+    project_root = Path(project_root).resolve()
+    comp = compose.load(project_root, roster)
+    if comp is None:
+        return [f"roster: none recorded in {FLAGS_FILE}; agents and commands are not composed "
+                "(`rmx install-hooks --apply --roster all` composes them)"]
+    composed = compose.render(project_root, comp)
+    out = _install_composed(project_root, composed, apply=apply, force=force)
+    if apply:
+        record_flags(project_root, None, composition=composed.record())
+        out.append(f"[green]write[/] {project_root / FLAGS_FILE} (composition)")
+    return out
+
+
+def _install_composed(project_root: Path, composed, *, apply: bool, force: bool) -> list[str]:
+    """Write a composed project's render (`compose.write_files`) and its rostered user-level
+    commands; the composition summary and every detection line first."""
+    from rich.markup import escape
+
+    from refmatrix import compose, init_agents
+    out = [f"composition: {escape(compose.summary(composed.comp))}"]
+    out += [escape(ln) for ln in composed.notes]
+    out += compose.write_files(project_root, composed.files, composed.kinds, apply=apply,
+                               force=force, orphans=composed.orphans)
+    for name in sorted(composed.user_commands):
+        target = init_agents.user_commands_dir() / name
+        if not apply:
+            out.append(f"[dim]user-level[/] {target} (written by --apply)")
+            continue
+        text = init_agents.packaged_md("commands")[name]
+        out.append(init_agents._install_user_level(target, text, force=force,
+                                                   backup_dir=init_agents.command_backup_dir()))
+        local = Path(project_root) / ".claude" / "commands" / name
+        if local.exists():
+            out.append(f"[yellow]warn[/] {local} is a project-local copy of the user-level "
+                       f"/{name[:-3]} ({target}); remove it so the command is defined once")
+    return out
 
 
 def recorded_instructions(project_root: Path) -> "list[str] | None":
@@ -1004,32 +1099,16 @@ def render_artifacts(project_root: Path) -> "dict[str, bytes]":
 
 def _install_artifacts(project_root: Path, artifacts: "dict[str, bytes]", *, apply: bool,
                        force: bool) -> list[str]:
-    """Write the rendered artifacts. The compiled file is wholly generated, so it is always
-    rewritten when its bytes differ; a packaged rule or skill that exists with other content is
-    replaced only under `--force`, like every other installed file. A project whose layers hold
-    no unit gets no compiled file (bsd-i1b1 r1 #s-1, lead ruling (a): no new file in a consumer
-    repo that has no units); one it already holds is kept current."""
-    from refmatrix import instructions
-    out: list[str] = []
-    for rel, data in sorted(artifacts.items()):
-        target = Path(project_root) / rel
-        current = target.read_bytes() if target.exists() else None
-        if current == data:
-            out.append(f"[green]ok[/] {target} (current)")
-            continue
-        if (rel == instructions.COMPILED_REL and current is None
-                and not json.loads(data)["units"]):
-            out.append(f"[dim]none[/] {target} (no instruction units; nothing to compile)")
-            continue
-        if current is not None and rel != instructions.COMPILED_REL and not force:
-            out.append(f"[yellow]skip[/] {target} (differs from the packaged copy; pass "
-                       "--force to overwrite)")
-            continue
-        out.append(f"[green]write[/] {target}")
-        if apply:
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_bytes(data)
-    return out
+    """Write the rendered artifacts of a project that is not composed, through the one writer
+    (`compose.write_files`, task-H1.c D3). The compiled file is wholly generated, so it is
+    always rewritten when its bytes differ; a packaged rule or skill that exists with other
+    content is replaced only under `--force`, like every other installed file. A project whose
+    layers hold no unit gets no compiled file (bsd-i1b1 r1 #s-1, lead ruling (a): no new file
+    in a consumer repo that has no units); one it already holds is kept current."""
+    from refmatrix import compose, instructions
+    kinds = {rel: ("compiled" if rel == instructions.COMPILED_REL else "packaged")
+             for rel in artifacts}
+    return compose.write_files(Path(project_root), artifacts, kinds, apply=apply, force=force)
 
 
 def _diff_lines(rel: str, want: str, have: str) -> list[str]:
@@ -1147,10 +1226,23 @@ def check_artifacts(project_root: Path) -> "tuple[bool, str]":
     differs from a fresh compile, on a failed fixture of a local unit, and on a refmatrix git
     hook whose body differs; agents and commands are classed and printed only (D6). Reads
     files and runs `git` in temp directories for stateful fixtures; never the daemon."""
-    from refmatrix import instructions
+    from refmatrix import compose, instructions
     project_root = Path(project_root)
+    try:
+        comp = compose.load(project_root)
+    except compose.ComposeRefused as e:
+        _, git_lines = _check_git_hooks(project_root)
+        return False, "\n".join(["instruction artifacts:"]
+                                + [f"  refused   {p}" for p in e.problems] + git_lines)
+    if comp is not None:
+        # task-H1.c D3: a composed project's legs (agents and commands fail here, D1)
+        ok_c, lines_c = compose.check(project_root, comp)
+        ok_git, git_lines = _check_git_hooks(project_root)
+        return ok_c and ok_git, "\n".join(["instruction artifacts:"] + lines_c + git_lines)
     ok = True
-    lines = ["instruction artifacts:"]
+    lines = ["instruction artifacts:",
+             f"  roster    none recorded in {FLAGS_FILE}: agents and commands are not composed "
+             "(`rmx install-hooks --apply --roster all` composes them)"]
     layers = instructions.load_layers(project_root)
     compiled: "bytes | None" = None
     try:
@@ -1212,7 +1304,8 @@ def check_artifacts(project_root: Path) -> "tuple[bool, str]":
     if layers.unselected:
         stacks = sorted({instructions.pack_stack(pf.rel) for pf in layers.unselected})
         lines.append(f"  not selected {len(layers.unselected)} pack file(s) of stack(s) "
-                     f"{', '.join(stacks)}: no stack is selected before H1.c records one")
+                     f"{', '.join(stacks)}: this project is not composed, so no stack is "
+                     "selected")
     # the local layer: listed; each unit's fixtures run
     for lf in sorted(layers.local, key=lambda f: f.where):
         if lf.error is not None:

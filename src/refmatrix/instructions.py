@@ -586,7 +586,8 @@ def _local_candidates(project_root: Path) -> "list[tuple[str, str, Path]]":
     return out
 
 
-def load_layers(project_root: "Path | str") -> Layers:
+def load_layers(project_root: "Path | str", *, keep=None,
+                skip_local: "set[str] | frozenset" = frozenset()) -> Layers:
     """Both layers of `project_root`. Never raises for a bad unit: each problem is an entry of
     `.errors` (the compile refuses on them; `--check` prints them). A local file at an
     installed packaged file's `.claude/` path (a rule or a skill) is that file's copy, compared
@@ -597,11 +598,27 @@ def load_layers(project_root: "Path | str") -> Layers:
     A pack file (`is_pack_file`) reaches a project only for a stack it selected, and no project
     selects one before H1.c records the selection (task-H1.b D6, L271; ADR-0007 #amend-9). So
     every pack file is left out of the project's render, compile and `--check`, and is listed
-    in `.unselected`. The package's own fixture run reads the template files directly."""
+    in `.unselected`. The package's own fixture run reads the template files directly.
+
+    task-H1.c1 (D3): a COMPOSED project passes `keep`, the selection (`compose.render`): a
+    packaged file is in the layer when `keep(pf)` is true (a pack file of a selected stack and,
+    for a cell, a rostered role; a file of an active practice; any other packaged file), and in
+    `.unselected` otherwise. A local file at ANY packaged installed path is then never read as
+    a local unit: the copy of a pack or practice file the selection left out is an orphan the
+    composition removes, not a project's own unit (without this, the stale copy compiled as a
+    local unit until `--apply` removed it). `skip_local` names the generated files (the overlay
+    skills) and the D6-refused files, which are not local units either. With no `keep` the
+    project is not composed and I1.b1's split above stands (H1.b's G2: a local file at a pack
+    path is local)."""
     project_root = Path(project_root)
     packaged = packaged_files()
-    layers = Layers(packaged=[pf for pf in packaged if not is_pack_file(pf.rel)],
-                    unselected=[pf for pf in packaged if is_pack_file(pf.rel)])
+    if keep is None:
+        layers = Layers(packaged=[pf for pf in packaged if not is_pack_file(pf.rel)],
+                        unselected=[pf for pf in packaged if is_pack_file(pf.rel)])
+    else:
+        layers = Layers(packaged=[pf for pf in packaged if keep(pf)],
+                        unselected=[pf for pf in packaged if not keep(pf)])
+    all_installed = {pf.installed for pf in packaged if pf.installs}
     for pf in layers.packaged:
         d = pf.installed.split("/")[1]
         inner = pf.installed.split("/", 2)[2]
@@ -619,8 +636,12 @@ def load_layers(project_root: "Path | str") -> Layers:
     packaged_at = {pf.installed: pf for pf in layers.packaged}
     for d, inner, path in _local_candidates(project_root):
         rel = f".claude/{d}/{inner}"
+        if rel in skip_local:
+            continue
         pf = packaged_at.get(rel)
         if pf is not None and pf.installs:
+            continue
+        if keep is not None and pf is None and rel in all_installed:
             continue
         try:
             if pf is not None:
