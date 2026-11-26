@@ -97,6 +97,8 @@ def classify(p: dict) -> str:
     c = p["cmd"]
     if re.search(r"mdworker|/mds\b|mds_stores", c):
         return "spotlight"
+    if re.fullmatch(r"rmxtest\d", p["user"]):
+        return "tests"   # everything a slot user runs is lane work (rmx CLIs and daemons the tests spawn)
     if re.search(r"-m py" + r"test", c):           # split so this file never trips the test hook
         return "tests"
     if "lane-local.sh" in c:
