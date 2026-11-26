@@ -19,6 +19,7 @@ rel: implements -> [[refmatrix/adr-0007-instruction-architecture#dispatcher-fail
 rel: derives-from -> [[i1b3-red-notes]]
 rel: evidence-for -> [[instruction-probes-2026-11-25#dispatcher-cost]]
 rel: derives-from -> [[bsd-i1b3-r1-7b6c8bef]]
+rel: derives-from -> [[bsd-i1b3-c-5e70b201]]
 
 GREEN for [[task-I1.b3-dispatcher]] on branch `task-I1.b3-dispatcher` (clone
 `/Volumes/littlebig/refmatrix-i1b3-green`), on top of `5beefdd8` (RED `5ce65437` with I1.b2's
@@ -246,6 +247,52 @@ for it.** Logs `i1b3-fmut-<id>`. {#fold-mut-lead}
 | S1m | every command's target counts | `bee58a2a` | 1 failed, 298 passed | `test_deny_who_where[subshell-cd-no-store-then-ls]` |
 
 {#fold-mutations}
+
+## Fold 2: the confirm-lite's M-b and M-c {#fold2}
+
+[[bsd-i1b3-c-5e70b201]] (0 BULLSHIT, 2 GATE, 3 MEH at `5e70b201`). The GATEs (c-G1: Y7/Y8 on
+S1's hit text; c-G2: Y15, a subagent's unreadable marker) are test gaps: red-i1b3's guards
+(`5bdb936d`, logs `cb50062c`) pass at `5e70b201` and kill Y7, Y8 and Y15. M-a (a quoted `$(...)`
+over-denies) is left for I1.c. src: `412edb52`, `7291cfe6`, `6ee931a8`; RED merged as
+`266acb22`. {#fold2-lead}
+
+- **M-b** `hooks._counted`: the cause is cut at 200 BYTES (`LC_ALL=C`, whatever the hook's
+  locale), then a trailing partial UTF-8 sequence is dropped by a bash `case` on the lead and
+  continuation byte ranges (no process), before the escaping. A 200-byte cut through `é`:
+  the row parses under both `C` and `en_US.UTF-8` (stderr 199 chars, exit 4). {#fold2-mb}
+- **M-c** `stm.last_marker`: an unreadable marker's ts is the file's mtime (0 when the stat
+  fails: it resets nothing), and its message says so ("read as a compaction at its mtime N");
+  `say=False` reads it without the line. `instructions.fire` reads the context's marker ONCE
+  per call (`context_marker`, quietly), passes it to every `once_suppresses`, and counts an
+  unreadable one as one failure (`_marker_problem`): it prints its decision, exits 1, and the
+  wrapper passes the decision through, exits 0 and writes ONE row (path (b), kept by the lead:
+  one writer for the failure ledger). The second read and its second stderr line are gone
+  (the lead: a duplicated line is paid in tokens in every SessionStart report). {#fold2-mc}
+
+Real run through the installed PreToolUse command, `marker.json` = `{`:
+
+| call | exit | decision | new rows | stderr lines | marker mentions in the row |
+|---|---|---|---|---|---|
+| `rmfoo --all build/` | 0 | deny | 1 | 1 | 1 |
+| `shipit --prod` | 0 | deny (gate) | 1 | 1 | 1 |
+| `shipit --prod` again | 0 | nothing (the retry passes) | 1 | 1 | 1 |
+
+The row: `Error: rules fire PreToolUse: the compaction marker <path>/marker.json is unreadable;
+once entries reset on its mtime (the next compaction rewrites it)`. A prefilter miss (`ls -la`)
+starts no Python and counts nothing. {#fold2-real}
+
+Runs at `266acb22`: `i1b3-f2-green-a` (`test_instruction_dispatch.py`,
+`test_task25_1_recall_budget.py`, `test_verb_parity.py`) **359 passed, 1 xpassed**;
+`i1b3-f2-green-b` (`test_instruction_units.py`, `test_hooks_reproducible.py`,
+`test_hook_wiring.py`) **192 passed**. Mutants, each reverting one fix, on
+`test_instruction_dispatch.py` only:
+
+| mutant | change | sha | result | killed by |
+|---|---|---|---|---|
+| Mb | the trailing-partial trim removed | `46172e5c` | 1 failed, 50 passed | `test_failures_allow_and_are_counted[multibyte-cut]` |
+| Mc | `_marker_problem` never reports | `f7e83d10` | 1 failed, 50 passed | `test_gate_once[unreadable-marker-is-counted]` |
+
+{#fold2-runs}
 
 ## AC-12 {#ac-12}
 
