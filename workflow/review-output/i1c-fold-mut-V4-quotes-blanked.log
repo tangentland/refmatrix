@@ -1,0 +1,218 @@
+# local-lane slot=rmxtest3 sha=2e4a969ca5aa1805a0248eac9079f3885cb1a19e start=2026-11-26 15:28:36 load={ 7.79 8.42 9.51 }
+pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest3/lane/runs.noindex/i1c-fold-mut-V4-quotes-blanked.hzs6/src/refmatrix as checked-hash (bug-037)
+........................................................................ [ 35%]
+.........F.............................................................. [ 70%]
+..........F.F.......F.F.....................F..............              [100%]
+=================================== FAILURES ===================================
+____________ test_packaged_unit_fixtures[no-skipped-groups/fire[2]] ____________
+
+path = PosixPath('/Users/rmxtest3/lane/runs.noindex/i1c-fold-mut-V4-quotes-blanked.hzs6/src/refmatrix/templates/practices/tdd/triggers/no-skipped-groups.md')
+side = 'fire', index = 2
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest3/pytest-246/test_packaged_unit_fixtures_no2')
+
+    @pytest.mark.parametrize("path,side,index", _fixture_cases())
+    def test_packaged_unit_fixtures(path, side, index, tmp_path):
+        """AC-3: every packaged unit's envelopes and the sample directory's (one unit per kind, the
+        check and the gate stateful: a dirty repo, a store present or absent) go through the
+        runner: `fire` gives the unit's outcome and carries its prefilter, `pass` gives nothing.
+        task-I1.b3 AC-10 (and the b3 `dispatch/` units, one of them stateful): each envelope of a
+        dispatchable unit then goes through the GENERATED dispatcher command, prefilter included
+        (`_through_the_command`). HEAD (b1 merged, b3 not): the runner half passes; the command
+        half fails, no dispatcher command being generated."""
+        from refmatrix import instructions
+        unit = instructions.load_unit(path)
+        res = _result(unit, instructions.run_fixtures(unit), side, index)
+>       assert res.ok, f"{unit.id} {side}[{index}]: {res.reason}"
+E       AssertionError: no-skipped-groups fire[2]: a fire envelope gave no outcome: no bind matched it
+E       assert False
+E        +  where False = FixtureResult(unit='no-skipped-groups', side='fire', index=2, ok=False, outcome=None, reason='a fire envelope gave no outcome: no bind matched it').ok
+
+tests/test_instruction_units.py:381: AssertionError
+_______________ test_first_denies_fire_and_pass[no-store-export] _______________
+
+uid = 'no-store-export'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest3/pytest-246/test_first_denies_fire_and_pas2')
+
+    @pytest.mark.parametrize("uid", list(FIRST_DENIES))
+    def test_first_denies_fire_and_pass(uid, tmp_path):
+        """task-I1.c #units, AC-2, AC-4, AC-5 (the deny half), risks 3 and 6, mutation M2. Each
+        unit's spec row as calls through the GENERATED dispatcher (prefilter included), as Claude
+        Code fires it: every `fire` call is denied with the unit's text and one ledger row; every
+        `pass` call (the spec's "must pass" column, the sibling forms of the pattern, and for a
+        `who` / `where` / `when` unit a call that differs from a fire only in that state) is not
+        delivered by the unit. `where` and `when` follow the call's effective target: a leading
+        `cd <dir> &&`, `git -C`, `--root`, `REFMATRIX_ROOT=` (I1.b3 D3) and, for a file tool, the
+        directory of `file_path` (I1.c D3). `commit-before-mutation`'s state is real git: the
+        sandbox project and `dirty` have a modified README.md, `testsdirty` only a modified test.
+        HEAD (no unit written): every `fire` call goes through the generated command and is not
+        denied (AC-2's seen-failing list)."""
+        root, proj, hooks, compiled = _first_deny_sandbox()
+        dirs = _case_dirs(proj, tmp_path)
+        problems = []
+        first = None
+        if uid not in compiled:
+            problems.append(f"{uid}: not in the compiled table: no unit file at "
+                            f"{LAYER_PATH[FIRST_DENIES[uid][0]] / (uid + '.md')}")
+        else:
+            first = compiled[uid]["text"].strip().splitlines()[0][:40]
+        for n, case in enumerate(_FIRST_DENY_CASES[uid]):
+            problems += _run_case(root, proj, hooks, uid, first, n, case, dirs)
+>       assert not problems, f"{uid}: {len(problems)} case(s) do not hold:\n" + "\n".join(problems)
+E       AssertionError: no-store-export: 2 case(s) do not hold:
+E         fire[16] main@proj 'export REFMATRIX_ROOT="/Users/tholley/claude_tools/refmatrix/.refmatrix"': not denied with the unit's text (stdout '')
+E         fire[16] main@proj 'export REFMATRIX_ROOT="/Users/tholley/claude_tools/refmatrix/.refmatrix"': want one `denied` row of no-store-export, got []
+E       assert not ['fire[16] main@proj \'export REFMATRIX_ROOT="/Users/tholley/claude_tools/refmatrix/.refmatrix"\': not denied with the...REFMATRIX_ROOT="/Users/tholley/claude_tools/refmatrix/.refmatrix"\': want one `denied` row of no-store-export, got []']
+
+tests/test_instruction_units.py:1216: AssertionError
+____________ test_first_denies_fire_and_pass[deploy-venv-editable] _____________
+
+uid = 'deploy-venv-editable'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest3/pytest-246/test_first_denies_fire_and_pas4')
+
+    @pytest.mark.parametrize("uid", list(FIRST_DENIES))
+    def test_first_denies_fire_and_pass(uid, tmp_path):
+        """task-I1.c #units, AC-2, AC-4, AC-5 (the deny half), risks 3 and 6, mutation M2. Each
+        unit's spec row as calls through the GENERATED dispatcher (prefilter included), as Claude
+        Code fires it: every `fire` call is denied with the unit's text and one ledger row; every
+        `pass` call (the spec's "must pass" column, the sibling forms of the pattern, and for a
+        `who` / `where` / `when` unit a call that differs from a fire only in that state) is not
+        delivered by the unit. `where` and `when` follow the call's effective target: a leading
+        `cd <dir> &&`, `git -C`, `--root`, `REFMATRIX_ROOT=` (I1.b3 D3) and, for a file tool, the
+        directory of `file_path` (I1.c D3). `commit-before-mutation`'s state is real git: the
+        sandbox project and `dirty` have a modified README.md, `testsdirty` only a modified test.
+        HEAD (no unit written): every `fire` call goes through the generated command and is not
+        denied (AC-2's seen-failing list)."""
+        root, proj, hooks, compiled = _first_deny_sandbox()
+        dirs = _case_dirs(proj, tmp_path)
+        problems = []
+        first = None
+        if uid not in compiled:
+            problems.append(f"{uid}: not in the compiled table: no unit file at "
+                            f"{LAYER_PATH[FIRST_DENIES[uid][0]] / (uid + '.md')}")
+        else:
+            first = compiled[uid]["text"].strip().splitlines()[0][:40]
+        for n, case in enumerate(_FIRST_DENY_CASES[uid]):
+            problems += _run_case(root, proj, hooks, uid, first, n, case, dirs)
+>       assert not problems, f"{uid}: {len(problems)} case(s) do not hold:\n" + "\n".join(problems)
+E       AssertionError: deploy-venv-editable: 2 case(s) do not hold:
+E         fire[2] main@proj '~/refmatrix/.venv/bin/python -m pip install -e "/Users/tholley/claude_tools/refmatrix[ui]"': not denied with the unit's text (stdout '')
+E         fire[2] main@proj '~/refmatrix/.venv/bin/python -m pip install -e "/Users/tholley/claude_tools/refmatrix[ui]"': want one `denied` row of deploy-venv-editable, got []
+E       assert not ['fire[2] main@proj \'~/refmatrix/.venv/bin/python -m pip install -e "/Users/tholley/claude_tools/refmatrix[ui]"\': no...m pip install -e "/Users/tholley/claude_tools/refmatrix[ui]"\': want one `denied` row of deploy-venv-editable, got []']
+
+tests/test_instruction_units.py:1216: AssertionError
+________________ test_first_denies_fire_and_pass[version-edit] _________________
+
+uid = 'version-edit'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest3/pytest-246/test_first_denies_fire_and_pas12')
+
+    @pytest.mark.parametrize("uid", list(FIRST_DENIES))
+    def test_first_denies_fire_and_pass(uid, tmp_path):
+        """task-I1.c #units, AC-2, AC-4, AC-5 (the deny half), risks 3 and 6, mutation M2. Each
+        unit's spec row as calls through the GENERATED dispatcher (prefilter included), as Claude
+        Code fires it: every `fire` call is denied with the unit's text and one ledger row; every
+        `pass` call (the spec's "must pass" column, the sibling forms of the pattern, and for a
+        `who` / `where` / `when` unit a call that differs from a fire only in that state) is not
+        delivered by the unit. `where` and `when` follow the call's effective target: a leading
+        `cd <dir> &&`, `git -C`, `--root`, `REFMATRIX_ROOT=` (I1.b3 D3) and, for a file tool, the
+        directory of `file_path` (I1.c D3). `commit-before-mutation`'s state is real git: the
+        sandbox project and `dirty` have a modified README.md, `testsdirty` only a modified test.
+        HEAD (no unit written): every `fire` call goes through the generated command and is not
+        denied (AC-2's seen-failing list)."""
+        root, proj, hooks, compiled = _first_deny_sandbox()
+        dirs = _case_dirs(proj, tmp_path)
+        problems = []
+        first = None
+        if uid not in compiled:
+            problems.append(f"{uid}: not in the compiled table: no unit file at "
+                            f"{LAYER_PATH[FIRST_DENIES[uid][0]] / (uid + '.md')}")
+        else:
+            first = compiled[uid]["text"].strip().splitlines()[0][:40]
+        for n, case in enumerate(_FIRST_DENY_CASES[uid]):
+            problems += _run_case(root, proj, hooks, uid, first, n, case, dirs)
+>       assert not problems, f"{uid}: {len(problems)} case(s) do not hold:\n" + "\n".join(problems)
+E       AssertionError: version-edit: 4 case(s) do not hold:
+E         fire[11] sub@proj 'sed -i \'\' \'s/^version = "0.85.0"/version = "0.86.0"/\' pyproject.toml': not denied with the unit's text (stdout '')
+E         fire[11] sub@proj 'sed -i \'\' \'s/^version = "0.85.0"/version = "0.86.0"/\' pyproject.toml': want one `denied` row of version-edit, got []
+E         fire[12] sub@clone 'perl -pi -e \'s/__version__ = "0.85.0"/__version__ = "0.86.0"/\' src/refmatrix/__init__.py': not denied with the unit's text (stdout '')
+E         fire[12] sub@clone 'perl -pi -e \'s/__version__ = "0.85.0"/__version__ = "0.86.0"/\' src/refmatrix/__init__.py': want one `denied` row of version-edit, got []
+E       assert not ['fire[11] sub@proj \'sed -i \\\'\\\' \\\'s/^version = "0.85.0"/version = "0.86.0"/\\\' pyproject.toml\': not denied w...n__ = "0.85.0"/__version__ = "0.86.0"/\\\' src/refmatrix/__init__.py\': want one `denied` row of version-edit, got []']
+
+tests/test_instruction_units.py:1216: AssertionError
+______________ test_first_denies_fire_and_pass[no-skipped-groups] ______________
+
+uid = 'no-skipped-groups'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest3/pytest-246/test_first_denies_fire_and_pas14')
+
+    @pytest.mark.parametrize("uid", list(FIRST_DENIES))
+    def test_first_denies_fire_and_pass(uid, tmp_path):
+        """task-I1.c #units, AC-2, AC-4, AC-5 (the deny half), risks 3 and 6, mutation M2. Each
+        unit's spec row as calls through the GENERATED dispatcher (prefilter included), as Claude
+        Code fires it: every `fire` call is denied with the unit's text and one ledger row; every
+        `pass` call (the spec's "must pass" column, the sibling forms of the pattern, and for a
+        `who` / `where` / `when` unit a call that differs from a fire only in that state) is not
+        delivered by the unit. `where` and `when` follow the call's effective target: a leading
+        `cd <dir> &&`, `git -C`, `--root`, `REFMATRIX_ROOT=` (I1.b3 D3) and, for a file tool, the
+        directory of `file_path` (I1.c D3). `commit-before-mutation`'s state is real git: the
+        sandbox project and `dirty` have a modified README.md, `testsdirty` only a modified test.
+        HEAD (no unit written): every `fire` call goes through the generated command and is not
+        denied (AC-2's seen-failing list)."""
+        root, proj, hooks, compiled = _first_deny_sandbox()
+        dirs = _case_dirs(proj, tmp_path)
+        problems = []
+        first = None
+        if uid not in compiled:
+            problems.append(f"{uid}: not in the compiled table: no unit file at "
+                            f"{LAYER_PATH[FIRST_DENIES[uid][0]] / (uid + '.md')}")
+        else:
+            first = compiled[uid]["text"].strip().splitlines()[0][:40]
+        for n, case in enumerate(_FIRST_DENY_CASES[uid]):
+            problems += _run_case(root, proj, hooks, uid, first, n, case, dirs)
+>       assert not problems, f"{uid}: {len(problems)} case(s) do not hold:\n" + "\n".join(problems)
+E       AssertionError: no-skipped-groups: 4 case(s) do not hold:
+E         fire[3] main@proj 'pytest -k "not slow" 2>&1 | tee workflow/review-output/x.log': not denied with the unit's text (stdout '')
+E         fire[3] main@proj 'pytest -k "not slow" 2>&1 | tee workflow/review-output/x.log': want one `denied` row of no-skipped-groups, got []
+E         fire[4] sub@proj "pytest -k 'test_a and not test_b' 2>&1 | tee workflow/review-output/x.log": not denied with the unit's text (stdout '')
+E         fire[4] sub@proj "pytest -k 'test_a and not test_b' 2>&1 | tee workflow/review-output/x.log": want one `denied` row of no-skipped-groups, got []
+E       assert not ['fire[3] main@proj \'pytest -k "not slow" 2>&1 | tee workflow/review-output/x.log\': not denied with the unit\'s text...'test_a and not test_b\' 2>&1 | tee workflow/review-output/x.log": want one `denied` row of no-skipped-groups, got []']
+
+tests/test_instruction_units.py:1216: AssertionError
+____________ test_this_checkouts_local_units[deploy-venv-editable] _____________
+
+uid = 'deploy-venv-editable'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest3/pytest-246/test_this_checkouts_local_unit3')
+
+    @pytest.mark.parametrize("uid", sorted(set(LOCAL_FIRST_DENIES)
+                                           | {u.frontmatter(p)[0].get("id")
+                                              for p in u.checkout_local_files()
+                                              if u._unit_bearing(p)}))
+    def test_this_checkouts_local_units(uid, tmp_path):
+        """task-I1.c AC-1 (local units): this checkout's `.claude/` layer compiles (every local unit
+        of it, with a real `--apply` in a sandbox project), and each of `uid`'s `fire` / `pass`
+        envelopes goes through the runner and then through the generated command, as
+        `test_packaged_unit_fixtures` does for packaged units. Parametrized over the eleven local
+        units the spec names plus any other local unit file of the checkout (it runs in a clone).
+        HEAD: no `.claude/triggers/`."""
+        from refmatrix import instructions
+        hits = [p for p in u.checkout_local_files()
+                if u._unit_bearing(p) and u.frontmatter(p)[0].get("id") == uid]
+        assert len(hits) == 1, (f"{uid}: want one local unit file in {u.CHECKOUT_LOCAL}; "
+                                f"found {hits}")
+        path = hits[0]
+        unit = instructions.load_unit(path)
+        results = instructions.run_fixtures(unit)
+        assert results, f"{uid}: no fixtures"
+        bad = [(x.side, x.index, x.reason) for x in results if not x.ok]
+>       assert not bad, f"{uid}: fixtures fail through the runner: {bad}"
+E       AssertionError: deploy-venv-editable: fixtures fail through the runner: [('fire', 1, 'a fire envelope gave no outcome: no bind matched it')]
+E       assert not [('fire', 1, 'a fire envelope gave no outcome: no bind matched it')]
+
+tests/test_instruction_units.py:1333: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_instruction_units.py::test_packaged_unit_fixtures[no-skipped-groups/fire[2]]
+FAILED tests/test_instruction_units.py::test_first_denies_fire_and_pass[no-store-export]
+FAILED tests/test_instruction_units.py::test_first_denies_fire_and_pass[deploy-venv-editable]
+FAILED tests/test_instruction_units.py::test_first_denies_fire_and_pass[version-edit]
+FAILED tests/test_instruction_units.py::test_first_denies_fire_and_pass[no-skipped-groups]
+FAILED tests/test_instruction_units.py::test_this_checkouts_local_units[deploy-venv-editable]
+6 failed, 197 passed in 156.96s (0:02:36)
+exit 1

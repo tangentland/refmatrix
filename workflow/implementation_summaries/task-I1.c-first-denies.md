@@ -257,3 +257,73 @@ test-output-to-file (Bash), `gated` lead-writes-src (Edit), `suppressed_once` le
    inside `bash -c "…"` or behind another wrapper (`uv run`, `sudo`). {#flag-head}
 
 {#flags-body}
+
+## The fold (L288 P1-P9, flag 1, L289) {#fold}
+
+rel: implements -> [[instruction-replay#pattern-bugs]]
+
+On RED's fold `28d202b8` (tests `7331d5b7`), merged by fast-forward. Build commit `0095d77e`.
+{#fold-lead}
+
+- **P1, `shell_calls.command_view`.** This is the one place that builds the text every
+  `command` bind is matched against. `instructions._input_matches` applies it, so the
+  dispatcher, the fixture runner and replay all read the same view.
+  - Heredoc bodies are dropped, except one fed to `sh|bash|zsh`, which is read as commands in
+    `( … )`.
+  - A quoted string becomes one opaque word: its quotes stay, and its spaces and shell
+    operators become `\x1f`. Argument patterns (`-k "not slow"`, a quoted pip target, a quoted
+    assignment value) still read it, but it can never open a command position or read as a
+    pipe.
+  - The argument of `sh|bash|zsh -c` or `eval`, and a `$( … )` inside double quotes, are read
+    as commands.
+  {#fold-p1}
+- **P5, `instructions._unresolved` / `FRESH_DIR`.** An unfollowed `cd $B`, where `B` was
+  assigned in the same command from `$(mktemp …)` or `$(cat …)`, is a fresh directory. `where`
+  reads it as no store, and `when` as not applicable. Any other unfollowed `cd` is judged at
+  the envelope's `cwd`. {#fold-p5}
+- **Flag 1, `NotARepository`.** `_git` raises it on exit 128 with `not a git repository`.
+  `_when` reads it as the state not holding, and counts nothing. Every other git failure is
+  still counted. {#fold-flag1}
+- **L289 (2), the cause order.** A `when:` failure now reads
+  `<unit>: git exit <n>: <last stderr line>; `git …` in <dir>`. The timeout, could-not-run and
+  budget forms also lead with git's outcome. {#fold-cause}
+- **Units:**
+  - P2 `deploy-from-master`: `-q` / `--quiet` anywhere among the pull's flags, then a
+    redirect or pipe.
+  - P3 `add-all-shared-tree`: a bare `-A` / `--all` / `.` / `-u` fires; one followed by a
+    pathspec passes.
+  - P4 `no-store-export`: the value rules and the last-word destination rule.
+  - P6: every head's assignment and path prefix exclude `;` and `=`.
+  - P7 / P8: help and version pass.
+  - P9: `version-edit`'s `who: subagent` Bash bind.
+  - The under-matches and carve-outs of L289 (4), (5) are stated in the units' comments.
+  {#fold-units}
+
+Real run, at `0095d77e` (`i1c-fold-green-real-run-0095d77e.log`):
+- `git -C ~/refmatrix pull -q --ff-only origin master 2>&1 | tail -3` is allowed;
+  `pull -q origin master` is denied.
+- `B=$(mktemp …); …; export REFMATRIX_ROOT=$B/p/.refmatrix` is allowed;
+  `export REFMATRIX_ROOT=$PWD/.refmatrix` is denied.
+- A heredoc naming pytest fed to `cat` is allowed; the same heredoc fed to `bash` is denied
+  (`test-output-to-file`).
+- `bash -c "rmx sync"` from a subagent is denied (`subagent-store-write`).
+- The earlier four denials and the gate's retry are unchanged.
+- The tester's Edit outside any repo now counts no failure, and the next SessionStart reports
+  nothing.
+{#fold-real-run}
+
+| fold mutant (alone, on `0095d77e`) | sha | `tests/test_instruction_units.py` |
+|---|---|---|
+| V1 no view (`_input_matches` reads the raw command) | `188e254d` | killed: `test_first_denies_fire_and_pass[dev-rmx-live-store]`, `[subagent-store-write]`, `[test-output-to-file]`, `[no-skipped-groups]` |
+| V2 no unmask of `-c` / `eval` | `e459232c` | killed: the same four |
+| V3 a shell-fed heredoc masked | `0156e3e3` | killed: `[dev-rmx-live-store]`, `[subagent-store-write]`, `[test-output-to-file]` |
+| V4 quotes blanked (content dropped) | `2e4a969c` | killed: `[no-store-export]`, `[deploy-venv-editable]`, `[version-edit]`, `[no-skipped-groups]`, `test_packaged_unit_fixtures[no-skipped-groups/fire[2]]`, `test_this_checkouts_local_units[deploy-venv-editable]` |
+| V5 no `$( … )` unmask inside double quotes | `0d55a19c` | **survived** (203 passed): no case |
+| P5a no fresh-dir resolution | `d132e770` | killed: `[dev-rmx-live-store]` |
+| P5b an unresolved `cd` read as no target | `7ae6119f` | killed: `[dev-rmx-live-store]` |
+| F1 `not a git repository` counted | `290ff51f` | killed: `[commit-before-mutation]`, `test_commit_before_mutation_git_state[no-repo]` |
+| F1b every git failure not applicable | `70b6324b` | killed: `test_commit_before_mutation_git_state[corrupt-config]` |
+| C1 the cause in the old order | `d889e102` | **survived** (203 passed): the corrupt-config case does not read the text |
+| W1 `_when`'s fresh-dir branch removed | `be796646` | **survived** (203 passed): no case |
+
+{#fold-mutations}
