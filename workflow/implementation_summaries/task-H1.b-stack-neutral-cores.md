@@ -29,7 +29,7 @@ Commits (first parent, base `71e343df`): `1db015c1` (cores, commands, cells, rul
 resolver/GraphQL, `.venv`, Postgres), then RED merged: `88d64e68` (RED `bbaa6a4d`), `59ddf362`
 (RED `5cfc9fa4`, the lead's `node` ruling), `7d8aee03` (RED `e7e7f3e1`, the AC-1 precedence fix
 and planted omission), `73a3304c` (RED `b9f83822`, the omission plant on a real deleted file),
-then this summary. {#commits}
+this summary (`1062917e`), `e5b2480d` (RED `402d9690`, M8 killed), then this update. {#commits}
 
 ## What changed {#changed}
 
@@ -254,6 +254,7 @@ and RED's runs saw the same one: the clone-only `test_installed_hooks_match_gene
 | `h1b-verify-b` | `59ddf362` | the other 20 files | 602 passed |
 | `h1b-green-r3` | `7d8aee03` | RED's four files (RED `e7e7f3e1`) | 219 passed, 1 skipped |
 | `h1b-green-r4` | `73a3304c` | RED's four files (RED `b9f83822`) | 219 passed, 1 skipped |
+| `h1b-green-r5` | `e5b2480d` | `test_repo_hooks_in_sync.py`, `test_hooks_reproducible.py` (RED `402d9690` changed only the former) | 44 passed, 1 skipped |
 
 The verify set (41 files): RED's four files; every importer of `instructions.py`,
 `init_agents.py` and `hooks.py` (`hooks.py` changed too: one `--check` line); H1.a's tests
@@ -286,7 +287,7 @@ files the pyc-guard recompiles. Files per mutant: `test_hooks_reproducible.py`,
 | M5 | role match without the `-` (`startswith(role)`) | `5bbca937` | 1 failed | `test_is_pack_file[skills/gmd-curatorial/SKILL.md]` |
 | M6 | only `SKILL.md` in a cell directory counts | `22452750` | 1 failed | `test_is_pack_file[skills/gmd-curator-docker/notes.md]` |
 | M7 | `stack-?` in any directory | `f878933a` | 2 failed | `test_is_pack_file[rules/stackdocker.md]`, `[triggers/stack-docker.md]` |
-| M8 | D7's exception on any `skills:` line, frontmatter or body | `458e96d7` | **survived** (147 passed) | none: see below |
+| M8 | D7's exception on any `skills:` line, frontmatter or body | `458e96d7`; again as `bdf044f3` on `e5b2480d` | survived RED `b9f83822` (147 passed); **killed** by RED `402d9690`: 1 failed | `…planted_one_line_edit[agents-skills-in-body]`, `E assert (0 == 1)` (no drift reported) |
 | M9 | D6 on render and `--check`, not on the compile (units parsed from every packaged file) | `96ee5d3c` | 4 failed | `[pack-not-selected]`, `[zero-units]`, `test_repo_instruction_artifacts_match_their_render`, `test_apply_compiles_local_units` |
 | M10 | `check_artifacts` walks the unselected pack files too | `9f5df970` | 13 failed | `[pack-not-selected]`, `[init-then-check]`, `[clean]`, every `test_check_covers_git_hooks` case, … |
 
@@ -301,7 +302,10 @@ probe with the M8 module on the real curator
 at RED's position `drift`; with the same line before a `## ` heading `generated` (the M8 failure
 the test should see). Sent to red-h1b (move the plant before a heading; optionally pin a
 block-list frontmatter `skills:`); until RED's sha lands, M8 is a GATE-shaped gap in the tests,
-not in `src/`. {#m8}
+not in `src/`. RED `402d9690` moved the plant before the body's last `## ` heading and added
+`[agents-skills-block-list]` (a frontmatter block-list `skills:` is not drift); merged as
+`e5b2480d`. The M8 mutant rebuilt on it (`bdf044f3`) fails `[agents-skills-in-body]`
+(`h1b-mut-M8b`: 1 failed, 10 passed, 1 skipped). All ten mutants are killed. {#m8}
 
 ## The real run {#real-run}
 
@@ -410,7 +414,7 @@ core is the lead's, after the merge.
 10 power:   RED's tests failed at base for the intended reasons (RED notes #e-lines: 64 failed
             at bbaa6a4d, e.g. "AttributeError: module 'refmatrix.instructions' has no attribute
             'is_pack_file'", "pack files reached a project that selected no stack"); each of
-            M1-M10 fails at least one of them (#mutations); the planted cases of AC-1 to AC-4
+            M1-M10 fails at least one of them (#mutations; M8 after RED 402d9690); the planted cases of AC-1 to AC-4
             and AC-7 pass.
 ```
 
