@@ -84,6 +84,15 @@ class ContextEntry:
     # (line_no, source_text) for each hit line — populated under `--hit-lines
     # text` so the renderer shows grep -n style content, not just numbers.
     hit_lines: list[tuple[int, str]] | None = None
+    # bug-325 (2026-11-25): on the scan-prompt hook a superseded memory's entry is replaced by
+    # its live successor (`supersede.apply_to_bundle`). `superseded` names the memory the
+    # bundle retrieved, for the delivered event; `amended_by` names the memories that amend
+    # this one, rendered as one `amended by:` line under the entry.
+    superseded: str | None = None
+    amended_by: list[str] | None = None
+    # bsd-325 r1 B1: an entry of a TYPED group (an edge the graph holds for THIS memory) is kept
+    # when the memory is superseded, and names its live head(s) on a `superseded by:` line.
+    superseded_by: list[str] | None = None
 
 
 # Helix neighbor sweep bounds: how many neighbor names to test against the
@@ -128,6 +137,13 @@ class ContextBundle:
     # score time used to reach only the process's stderr — the DAEMON's log
     # on the daemon path — while the answer looked fully ranked.
     warnings: "list[str]" = field(default_factory=list)
+    # bug-325: scan-prompt built this bundle for a superseded memory's live head in place of
+    # the memory (a symbol the prompt did not name); the anchor's delivered event carries it.
+    anchor_superseded: "str | None" = None
+    # bsd-325 r1 S3: an anchor the prompt NAMED that is superseded / amended keeps its place
+    # and carries the same pointer line an entry carries.
+    anchor_superseded_by: "list[str] | None" = None
+    anchor_amended_by: "list[str] | None" = None
 
     def total_entities(self) -> int:
         return sum(len(v) for v in self.groups.values())
@@ -1532,6 +1548,12 @@ def _render_entry(e: ContextEntry) -> str:
     line = f"  {e.entity.name}  [{e.entity.kind}]"
     if e.weight is not None:
         line += f"  (w={e.weight:g})"
+    # Pointer lines right under the naming line, so an inline body block still ends the entry
+    # (the span recorder finds it with `endswith`).
+    if e.superseded_by:
+        line += f"\n    superseded by: {', '.join(e.superseded_by)}"
+    if e.amended_by:
+        line += f"\n    amended by: {', '.join(e.amended_by)}"
     parts, show_snippet = _location_block(e)
     # text mode: location + hit lines are the whole payload.
     if e.hit_lines:
@@ -1599,6 +1621,10 @@ def render_text_spans(b: ContextBundle) -> "tuple[str, list[dict]]":
     if a is not None:
         lines.append(f"anchor: {a.name}  [{a.kind}]")
         anchor_line = len(lines) - 1
+        if b.anchor_superseded_by:
+            lines.append(f"  superseded by: {', '.join(b.anchor_superseded_by)}")
+        if b.anchor_amended_by:
+            lines.append(f"  amended by: {', '.join(b.anchor_amended_by)}")
         if a.tldr:
             lines.append(f"  {a.tldr}")
         if b.helix_note:
@@ -1745,10 +1771,24 @@ def bundle_items(b: ContextBundle) -> "list[dict]":
                 out.append({**_item(mem.get("name") or a.name, mem.get("id"), "memory",
                                     mtype=mem.get("mtype"), partition=mem.get("partition")),
                             "attached": True})
+        if b.anchor_superseded:
+            out[0]["superseded"] = b.anchor_superseded
+        if b.anchor_superseded_by:
+            # A named anchor (S5), and the memory body attached under it, which is the same
+            # superseded memory delivered on purpose.
+            for it in out:
+                it["superseded_by"] = list(b.anchor_superseded_by)
     for entries in b.groups.values():
         for e in entries:
-            out.append({**_item(e.entity.name, e.entity.id, e.entity.kind),
-                        "grep_floor": e.linkage == "grep"})
+            it = {**_item(e.entity.name, e.entity.id, e.entity.kind),
+                  "grep_floor": e.linkage == "grep"}
+            if e.superseded:
+                it["superseded"] = e.superseded       # bug-325: what the bundle retrieved
+            if e.superseded_by:
+                # bsd-325 c1 S5: a superseded memory KEPT on purpose (a typed edge), with the
+                # heads its pointer names, so a re-measure tells it from a leak.
+                it["superseded_by"] = list(e.superseded_by)
+            out.append(it)
     for rank, it in enumerate(out, 1):
         it["rank"] = rank
     return out

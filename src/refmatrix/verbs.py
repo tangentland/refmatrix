@@ -1367,6 +1367,16 @@ def memory_recall(root: Path, *, query: str | None = None, k: int = 10,
     return res
 
 
+def _live_successors(root: Path, rows: "list[dict]", partition: str, warnings: "list[str]",
+                     left_s: "float | None") -> "tuple[list[dict], dict]":
+    """bug-325 (Q88 = a, L254): a hook recall's final rows with each superseded memory replaced
+    by its live successor(s), read from the verb-layer snapshot (never the writer), inside the
+    call's budget; a skip is said and counted (`supersede.live_rows`)."""
+    from refmatrix import supersede as supersede_mod
+    return supersede_mod.live_rows(lambda fn: snapshot_read(root, fn, partition=partition),
+                                   rows, warnings, left_s)
+
+
 def _live_turn(root: Path, session: "str | None") -> "int | None":
     from refmatrix import stm as stm_mod
     return stm_mod.live_turn(root, session)
@@ -1674,6 +1684,12 @@ def _memory_recall_rows(root: Path, *, query: str | None = None, k: int = 10,
                 warnings.append(f"global rows omitted: {e}")
                 grows = []
         rows = merge_scope(project_rows, grows, k, scope)
+      from refmatrix import supersede as supersede_mod
+      supersede_stats = None
+      if channel in supersede_mod.HOOK_CHANNELS and want_project and rows:
+        rows, supersede_stats = _live_successors(
+            root, rows, partition, warnings,
+            None if deadline is None else deadline - _time.monotonic())
       rows = attach_context(root, rows, degree, partition, warnings,
                             timeout=_left(120.0) if degree > 0 else 120.0)
     except VerbBusyError as e:
@@ -1684,6 +1700,8 @@ def _memory_recall_rows(root: Path, *, query: str | None = None, k: int = 10,
         raise
     out = {"memories": rows, "mode": mode, "widened": widened,
            "since_seconds": since_seconds, "warnings": warnings}
+    if supersede_stats is not None:
+        out["supersede"] = supersede_stats
     if pack:
         out.update(pack_recall(root, rows, mode=mode, query=query, k=k, max_bytes=max_bytes,
                                channel=channel, since=since if not widened else None,
