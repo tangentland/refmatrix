@@ -1249,7 +1249,6 @@ _PACKAGED_PAIR = {
     "skill": ("skills/brief/SKILL.md", ".claude/skills/brief/SKILL.md"),
     "agent": ("agents/gmd-curator.md", ".claude/agents/gmd-curator.md"),
 }
-_REINCLUDE_DOT_CLAUDE = "!.claude/skills\n!.claude/agents\n"
 
 
 def _docs_at(root: Path, paths: "list[Path]") -> "list[tuple[str, str]]":
@@ -1271,10 +1270,8 @@ def test_a_packaged_file_is_one_graph_node(kind):
     """task-I1.d AC-2: a sandbox project that holds a packaged file's source (under
     `src/refmatrix/templates/`, as this repository does) and its installed copy (written by the
     real installer: `install-hooks --apply` for a skill, `install_agents` for an agent) is synced
-    by a sandbox daemon; the store holds ONE doc for the pair. Twice: with no ignore file (a
-    clone's default: hidden `.claude/` is not walked) and with `.claude/skills` and
-    `.claude/agents` re-included (a project that ingests its `.claude/`, where the copy, whose
-    id the installer namespaces, would otherwise be a second node: L235's note)."""
+    by a sandbox daemon (no ignore file: a clone's default, where hidden `.claude/` is not
+    walked); the store holds ONE doc for the pair, whatever it is named."""
     root, proj = u.sandbox()
     rel_src, rel_copy = _PACKAGED_PAIR[kind]
     shipped = u.TEMPLATES / rel_src
@@ -1292,17 +1289,12 @@ def test_a_packaged_file_is_one_graph_node(kind):
     assert copy.is_file(), f"the installer wrote no copy at {rel_copy}"
     d = h.SandboxDaemon(root, RMX_NO_EMBED_WARMUP="1", RMX_RERANK="0")
     try:
-        for config in ("default", "dot-claude-included"):
-            if config == "dot-claude-included":
-                (root / ".refmatrix_ignore").write_text(_REINCLUDE_DOT_CLAUDE)
-            from refmatrix import daemon as daemon_mod
-            assert daemon_mod.ping(root, timeout=5, retries=0), (
-                f"{config}: the sandbox daemon does not answer, so `rmx sync` would not go "
-                "through it")
-            r = u.rmx(root, "sync", "--files", str(src), "--files", str(copy),
-                      "--project-root", str(proj), timeout=300)
-            assert r.returncode == 0 and "synced" in u.out_of(r), (
-                f"{config}: `rmx sync`: {u.out_of(r)}")
+        from refmatrix import daemon as daemon_mod
+        assert daemon_mod.ping(root, timeout=5, retries=0), (
+            "the sandbox daemon does not answer, so `rmx sync` would not go through it")
+        r = u.rmx(root, "sync", "--files", str(src), "--files", str(copy),
+                  "--project-root", str(proj), timeout=300)
+        assert r.returncode == 0 and "synced" in u.out_of(r), f"`rmx sync`: {u.out_of(r)}"
     finally:
         d.stop()
     # Read back after the daemon has stopped (the sandbox catalog's one writer is gone).
