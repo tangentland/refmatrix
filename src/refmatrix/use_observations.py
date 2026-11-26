@@ -205,6 +205,14 @@ class Plan:
         return {"policy": self.policy, "cue_n": cue_n, "mode": mode, "mode_n": mode_n}
 
 
+def observed(channel: "str | None", invocation: "str | None") -> bool:
+    """THE rule for which calls U1 observes (D3, D4): a hook-invoked `scan_prompt` or
+    `prompt_recall` call. `plan` and the prompt recall's cue request both ask it, so the rule
+    has one copy (lead ruling with L283: the recall call site had its own `invocation` check,
+    which hid a mutant of this one)."""
+    return channel in OBSERVED_CHANNELS and invocation == "hook"
+
+
 def plan(root: Path, *, channel: str, invocation: str, session: "str | None") -> "Plan | None":
     """The call's hold-out plan, or None when the call is not observed: only a hook-invoked
     `scan_prompt` / `prompt_recall` call is (D3, D4; an agent's own call keeps everything).
@@ -213,7 +221,7 @@ def plan(root: Path, *, channel: str, invocation: str, session: "str | None") ->
     when the call has no session (D5's choice is per session, and D8 cannot class a row with
     none)."""
     from refmatrix import telemetry
-    if channel not in OBSERVED_CHANNELS or invocation != "hook":
+    if not observed(channel, invocation):
         return None
     rate, problem = read_rate(root)
     p = Plan(root=Path(root), channel=channel, session=session, rate=rate, store_rate=rate)

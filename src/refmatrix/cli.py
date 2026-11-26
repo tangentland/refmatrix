@@ -13551,7 +13551,7 @@ def _memory_recall_impl(query, prompt_query, text, stdin_json, k, recent, since,
     # Task U1 L280 (2): the hook's prompt recall asks the recall leg that serves it for its
     # prompt's concept ids (the cue), so no second snapshot is opened for them.
     from refmatrix import use_observations as _uo
-    if rec_channel in _uo.OBSERVED_CHANNELS and rec.invocation == "hook":
+    if _uo.observed(rec_channel, rec.invocation):
         rec.cue_req = {"terms": _uo.gate_terms(q)}
     try:
         res = _verbs.memory_recall(
@@ -13802,7 +13802,7 @@ class _RecallCall:
         channel = _tel.recall_channel(session_start=self.session_start,
                                       stdin_json=self.stdin_json, recent=self.recent,
                                       invocation=self.invocation)
-        if channel not in _uo.OBSERVED_CHANNELS or self.invocation != "hook" or self.json_mode:
+        if self.json_mode:
             return None
         if self.uo_plan is None:
             self.uo_plan = _uo.plan(_root(), channel=channel, invocation=self.invocation,
