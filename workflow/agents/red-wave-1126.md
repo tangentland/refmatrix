@@ -13,8 +13,9 @@ metadata:
 rel: implements -> [[task-U1-use-observations]]
 rel: implements -> [[task-I1.c-first-denies]]
 rel: implements -> [[task-I1.d-first-skills]]
+rel: implements -> [[task-H1.c-composition-and-detection]]
 
-Three RED test engineers start at once (L277). Each owns one task. You write tests only and
+Three RED test engineers start at once (L277); red-h1c1 joins once H1.b has merged master. Each owns one task. You write tests only and
 change nothing in `src/`. {#lead}
 
 | agent | task spec | clone | branch | base |
@@ -22,6 +23,7 @@ change nothing in `src/`. {#lead}
 | red-u1 | `workflow/plans/task-U1-use-observations.md` | `/Volumes/littlebig/refmatrix-red-u1` | `task-U1-use-observations` | master `51dc7c86` (I1.b2 merged) |
 | red-i1c | `workflow/plans/plan-32-tasks/task-I1.c-first-denies.md` | `/Volumes/littlebig/refmatrix-red-i1c` | `task-I1.c-first-denies` | master + I1.b3 `7b6c8bef` (in review, not merged) |
 | red-i1d | `workflow/plans/plan-32-tasks/task-I1.d-first-skills.md` | `/Volumes/littlebig/refmatrix-red-i1d` | `task-I1.d-first-skills` | master + I1.b3 `7b6c8bef` (in review, not merged) |
+| red-h1c1 | `workflow/plans/plan-32-tasks/task-H1.c-composition-and-detection.md`, **H1.c1 only (AC-1 to AC-10)** | `/Volumes/littlebig/refmatrix-red-h1c1` | `task-H1.c1-composition` | master + H1.b `8c6e77da` (in confirm-lite, not merged), `eb151bd7` |
 
 {#who}
 
