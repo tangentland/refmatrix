@@ -307,8 +307,8 @@ def stack_term_hits(name: str, text: str, terms) -> "list[str]":
 def test_packaged_agents_and_commands_hold_no_stack_term():
     files = _packaged_markdown()
     names = {n for n, _ in files}
-    missing = sorted({f"agents/{r}.md" for r in _iu.CORE_ROLES}
-                     | {f"commands/{c}.md" for c in _iu.SDD_COMMANDS} - names)
+    missing = sorted(({f"agents/{r}.md" for r in _iu.CORE_ROLES}
+                      | {f"commands/{c}.md" for c in _iu.SDD_COMMANDS}) - names)
     terms = stack_terms()
     hits = [h for n, t in files for h in stack_term_hits(n, t, terms)]
     assert not missing and not hits, (

@@ -174,6 +174,16 @@ Guard mutations (test side; each guard has a plant that must fail): {#guard-muta
     `metadata.version` (D10) has no test. Only the pack files' version is checked.
     {#t-open}
 
+## RED defect found by GREEN {#red-defect}
+
+`test_packaged_agents_and_commands_hold_no_stack_term` built its missing set as
+`{agents} | {commands} - names`, which Python parses as `agents | (commands - names)`, so
+the twelve cores always read as missing, even when they were packaged. build-h1b found it at
+its lane `h1b-green-r2` (`59ddf362`). It is parenthesised in this commit. The RED E line at base
+was the same text for the right reason (the cores were absent), which is why the run did not
+show it. The sibling set expressions in the four files were checked and are correct.
+{#red-defect-body}
+
 ## Not tested here {#not-tested}
 
 D3 (F2's recharter prose), AC-8's hunk and passage rows, D8's overlay content, AC-9's lint and
