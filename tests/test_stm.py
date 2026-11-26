@@ -317,13 +317,19 @@ def test_reason_event_recorded(tmp_path):
 def _spawn_input(tool: str, secret: str) -> dict:
     if tool == "Agent":
         return {"description": "survey", "prompt": secret, "subagent_type": "general-purpose"}
+    if tool.startswith("mcp__"):
+        return {"ref": secret, "expand": 3}
     return {"to": "peer-agent", "message": secret, "summary": "status"}
+
+
+# The D2b bucket each captured tool lands in.
+_SPAWN_BUCKET = {"Agent": "agent", "SendMessage": "agent", "mcp__refmatrix__rmx_context": "search"}
 
 
 import pytest  # noqa: E402
 
 
-@pytest.mark.parametrize("tool", ["Agent", "SendMessage"])
+@pytest.mark.parametrize("tool", ["Agent", "SendMessage", "mcp__refmatrix__rmx_context"])
 def test_capture_records_spawns_textless(tool):
     """Task U1 AC-7c (`workflow/plans/task-U1-use-observations.md` D2c, bug-326): through the
     GENERATED focus hooks (PreToolUse then PostToolUse, each entry whose matcher matches the
@@ -382,7 +388,8 @@ def test_capture_records_spawns_textless(tool):
         rows = [e for e in h.jsonl(ev_path)[e0:]
                 if e.get("session") == sess and e.get("stage") == "delivered"]
     assert rows, "fixture: the scan-prompt call delivered nothing"
+    bucket = _SPAWN_BUCKET[tool]       # L291 (5) G1: the MCP read is a `search`, textless (Y12)
     for e in rows:
-        assert isinstance(e.get("mode"), dict) and e["mode"].get("agent") == 1, (
-            f"D2b: the {tool} call is not in the next row's agent bucket: {e.get('mode')}")
+        assert isinstance(e.get("mode"), dict) and e["mode"].get(bucket) == 1, (
+            f"D2b: the {tool} call is not in the next row's {bucket} bucket: {e.get('mode')}")
     assert secret not in json.dumps(rows)

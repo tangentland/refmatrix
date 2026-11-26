@@ -801,3 +801,24 @@ def test_u1_agent_usage_prints_the_same_counts_with_held_out_rows(R):
     assert not moved, f"AC-8: lines changed by held_out rows: {moved}\n--- with:\n{out_b}"
     added = [ln for ln in lines_b if ln not in out_a.splitlines()]
     assert all(re.search(r"held[_ -]?out", ln) for ln in added), added
+
+
+def test_u1_agent_usage_folds_out_used_events_of_held_out_rows(R):
+    """Task U1 L291 (4) B4: a `used` event whose `ref_query_id` names a `held_out` row (the agent
+    fetched a withheld memory) is kept out of `--agent-usage`'s fold: every line of the report
+    without it is printed unchanged with it."""
+    held = _u1_event(R, stage="held_out", name="project_lark_plan", rank=1, arm="held-out",
+                     policy="holdout-v1@1")
+    held.update(kind="memory", channel="prompt_recall", query_id="b" * 32)
+    _write_jsonl(R / "recall-events.jsonl", [held])
+    code_a, out_a = _report()
+    used = {**held, "stage": "used", "query_id": "c" * 32, "ref_query_id": "b" * 32,
+            "evidence": "memory_get_by_name", "invocation": "agent", "arm": "fixed",
+            "policy": "fixed-v0"}
+    _write_jsonl(R / "recall-events.jsonl", [held, used])
+    code_b, out_b = _report()
+    assert code_a == 0 and code_b == 0, (out_a[-800:], out_b[-800:])
+    moved = [ln for ln in out_a.splitlines() if ln not in out_b.splitlines()]
+    added = [ln for ln in out_b.splitlines() if ln not in out_a.splitlines()]
+    assert not moved and all(re.search(r"held[_ -]?out", ln) for ln in added), (
+        f"B4: the used event of a held-out row moved the fold: moved={moved} added={added}")

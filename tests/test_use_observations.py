@@ -93,6 +93,8 @@ MEMORIES = {
     "guardrail_wombat_gate": ("guardrail",
                               "The wombatize plan notes guardrail: never wombatize without them."),
     "project_cue_bank": ("project", "Cue bank: " + " ".join(KNOWN_TERMS)),
+    # L291 (5) G5: a memory whose type is unknown could be a rule, so it is never withheld.
+    "untyped_wombat_note": ("", "The wombatize plan notes untyped: no type was ever given."),
 }
 for _i in range(N_PROJECT_NOTES):
     MEMORIES[f"project_wombat_note_{_i:02d}"] = (
@@ -101,7 +103,8 @@ for _i in range(N_FEEDBACK_TIPS):
     MEMORIES[f"feedback_wombat_tip_{_i:02d}"] = (
         "feedback", f"Wombatize plan notes {_i}: kept as feedback.")
 
-MTYPE_OF_PREFIX = {"project_": "project", "feedback_": "feedback", "guardrail_": "guardrail"}
+MTYPE_OF_PREFIX = {"project_": "project", "feedback_": "feedback", "guardrail_": "guardrail",
+                   "untyped_": ""}
 
 h.mark_token(SCAN_PROMPT, RECALL_PROMPT, CUE_PROMPT,
              CUE_WORDS_PROMPT)                                  # live-log guard (bug-134)
@@ -110,8 +113,8 @@ h.mark_token(SCAN_PROMPT, RECALL_PROMPT, CUE_PROMPT,
 # ---- the eligibility rule the tests apply (D4) ------------------------------------------------
 
 def _mtype(name: str) -> "str | None":
-    for p, t in MTYPE_OF_PREFIX.items():
-        if name.startswith(p):
+    for pfx, t in MTYPE_OF_PREFIX.items():
+        if name.startswith(pfx):
             return t
     return None
 
@@ -124,7 +127,7 @@ def eligible(name: str, kind: str) -> bool:
     if kind == "memory":
         t = _mtype(name)
         assert t is not None, f"fixture: memory {name!r} is not one of this file's memories"
-        return t not in ("feedback", "guardrail")
+        return bool(t) and t not in ("feedback", "guardrail")
     return False
 
 
@@ -433,20 +436,23 @@ def test_holdout_eligibility(uo, channel):
     assert not stray, f"AC-2: held_out rows for items the base call never delivered: {stray}"
 
 
-@pytest.mark.parametrize("channel", ["prompt_recall"])
-def test_holdout_never_withholds_a_guardrail_memory(uo, channel):
+@pytest.mark.parametrize("name,prompt", [
+    ("guardrail_wombat_gate", "wombatize guardrail plan notes"),
+    ("untyped_wombat_note", "wombatize plan notes untyped type")], ids=["guardrail", "untyped"])
+def test_holdout_never_withholds_a_guardrail_memory(uo, name, prompt):
     """D4 (AC-2's sibling exclusion): a `guardrail` memory is a rule's only delivery until I1.h
-    and is never withheld. The base call must deliver it (fixture), the rate-1 call too."""
+    and is never withheld; nor is a memory with no type (L291 (5) G5, kills Y14: it could be a
+    rule). The base call must deliver it (fixture), the rate-1 call too."""
     root = uo["root"]
-    prompt = "wombatize guardrail plan notes"
+    channel = "prompt_recall"
     base = Call(root, channel, prompt, _sid("gr-base"))
-    assert ("guardrail_wombat_gate", "memory") in base.keys("delivered"), (
-        f"fixture: the guardrail memory was not delivered: {sorted(base.keys('delivered'))}")
+    assert (name, "memory") in base.keys("delivered"), (
+        f"fixture: {name} was not delivered: {sorted(base.keys('delivered'))}")
     with rate(root, "1"):
         one = Call(root, channel, prompt, _sid("gr-one"))
     assert one.stage("held_out"), "AC-2: nothing was withheld at rate 1"
-    assert ("guardrail_wombat_gate", "memory") in one.keys("delivered")
-    assert ("guardrail_wombat_gate", "memory") not in one.keys("held_out")
+    assert (name, "memory") in one.keys("delivered"), f"D4: {name} was withheld"
+    assert (name, "memory") not in one.keys("held_out")
 
 
 # ---- AC-3 -------------------------------------------------------------------------------------
@@ -877,6 +883,10 @@ def _session_corpus(proj: Path) -> Path:
 
 ALPHA = "feedback_alpha_rule"
 ALPHA_PROMPT = "apply the alpha rule"
+KIWI = "project_kiwi_plan"
+KIWI_PROMPT = "project_kiwi_plan kiwi orchard"
+LARK = "project_lark_plan"
+LARK_PROMPT = "lark meadow mowing"
 # L280 (1): no session prompt may share a word with a doc it is not about (the corpus docs all
 # say "how the …"), or the grep floor delivers that doc early and its later delivery is, by D8,
 # already held.
@@ -892,6 +902,22 @@ def _input(root: Path, session: str, prompt: str) -> None:
                                          "cwd": str(root.parent), "transcript_path": ""})
 
 
+def _compact(root: Path, session: str) -> None:
+    """One compaction as Claude Code reports it: the generated PreCompact entries, then the
+    SessionStart entries matching source `compact` (the focus capture and the compact-marker
+    entry), each with its envelope on stdin."""
+    proj = root.parent
+    hooks = iu.render_hooks(proj)
+    for c, r in iu.fire(root, hooks, "PreCompact", "auto", iu.precompact_env(proj, session),
+                        only="compact-marker"):
+        assert r.returncode == 0, (c[-80:], r.stderr[-600:])
+    env_in = iu.session_start_env(proj, session, "compact")
+    ran = iu.fire(root, hooks, "SessionStart", "compact", env_in, only="focus hook")
+    assert ran, "setup: no generated SessionStart(compact) focus entry"
+    for c, r in ran:
+        assert r.returncode == 0, (c[-80:], r.stderr[-600:])
+
+
 def _doc_rows(c: Call, basename: str, stage: str) -> list[dict]:
     return [e for e in c.stage(stage) if e.get("kind") == "doc" and
             _corpus_file(e["name"]) == basename]
@@ -903,9 +929,20 @@ def sess():
     one unparseable line (AC-10). The daemon is stopped before any report runs, so nothing but
     the report can touch the store's files."""
     import rmx_sandbox
-    root = _build_store(memories={ALPHA: ("feedback",
-                                          "Always apply the alpha rule before merging parsers.")},
-                        corpus=_session_corpus)
+    root = _build_store(memories={
+        ALPHA: ("feedback", "Always apply the alpha rule before merging parsers."),
+        # L291 (3) B3: a memory the prompt names (a same-named concept is added below).
+        KIWI: ("project", "Kiwi plan: the kiwi orchard step comes before the harvest."),
+        # L291 (4) B4: a memory withheld at rate 1 and then fetched by name.
+        LARK: ("project", "Lark plan: the lark meadow step comes before the mowing.")},
+        corpus=_session_corpus)
+    from refmatrix.store import Store as _Store
+    _st = _Store(root)
+    try:
+        _st.add_concept(KIWI)
+        _st.flush_fragments()
+    finally:
+        _st.close()
     proj = root.parent
     S = _sid("S")
     N = _sid("N")
@@ -957,6 +994,23 @@ def sess():
         _input(root, S, "heronize stalk again")
         info["h2"] = Call(root, "scan_prompt", "heronize stalk again", S)
         assert _doc_rows(info["h2"], "heron_wade.md", "delivered"), "setup: no D4 again"
+        # t5c (L291 (3) B3): the prompt NAMES project_kiwi_plan (its concept is in the cue);
+        # the agent then fetches it. D8: an explicit use where the cue named the item is
+        # `informed`, never `caused`. Recorded only: the tests assert.
+        _input(root, S, KIWI_PROMPT)
+        info["kiwi"] = Call(root, "prompt_recall", KIWI_PROMPT, S)
+        info["kiwi_get"] = h.run_rmx(["memory", "get", KIWI], root=root, CLAUDECODE="1",
+                                     RMX_SESSION=S)
+        # t5d (L291 (4) B4): at rate 1 project_lark_plan is withheld; the agent fetches it by
+        # name anyway. The used event must name the held_out row.
+        _input(root, S, LARK_PROMPT)
+        with rate(root, "1"):
+            info["lark"] = Call(root, "prompt_recall", LARK_PROMPT, S)
+        n0 = h.line_count(root / "recall-events.jsonl")
+        info["lark_get"] = h.run_rmx(["memory", "get", LARK], root=root, CLAUDECODE="1",
+                                     RMX_SESSION=S)
+        info["lark_used"] = [e for e in h.jsonl(root / "recall-events.jsonl")[n0:]
+                             if e.get("stage") == "used" and e.get("session") == S]
         # t6: rate 1: D3 (osprey_diary.md) is withheld.
         _input(root, S, T6_PROMPT)
         with rate(root, "1"):
@@ -967,14 +1021,18 @@ def sess():
         # t8: a compaction (the generated PreCompact compact-marker entry, I1.b2), then D2
         # again: a new context, so the delivery is NOT already held (D8's "since the last
         # compaction marker").
-        hooks = iu.render_hooks(proj)
-        marker = iu.the_command(hooks, "PreCompact", "compact-marker")
-        rm = iu.run_entry(marker, root, iu.precompact_env(proj, S))
-        assert rm.returncode == 0, rm.stderr[-600:]
+        _compact(root, S)
         assert iu.marker_file(root, S).exists(), "setup: no compaction marker written"
         _input(root, S, "what about kestrelize after compaction")
         info["d2_after"] = Call(root, "scan_prompt", "what about kestrelize", S)
         assert _doc_rows(info["d2_after"], "kestrel_notes.md", "delivered"), "setup: no D2 again"
+        # t9 (L291 (7) S2): a SECOND compaction, then D2 a third time. Each context has its own
+        # start, from the ring's compaction events: d2_after (context 2) is not already held by
+        # t3 (context 1), and the third delivery (context 3) is not held by either.
+        _compact(root, S)
+        _input(root, S, "what about kestrelize after the second compaction")
+        info["d2_third"] = Call(root, "scan_prompt", "what about kestrelize", S)
+        assert _doc_rows(info["d2_third"], "kestrel_notes.md", "delivered"), "setup: no D2 x3"
         # L280 (1): each class case's item reaches S first where the case says it does, so its
         # class is not `already-held` by an earlier delivery the case did not plan.
         order = ["d1_first", "d2", "h1", "d1_second", "h2", "d3", "d2_after"]
@@ -1072,7 +1130,8 @@ def test_report_prints_per_channel_kind_and_arm(sess):
 
 @pytest.mark.parametrize("case", ["caused", "informed", "ignored", "already-held",
                                   "already-held-by-delivery", "held-out-informed",
-                                  "after-compaction"])
+                                  "after-compaction", "second-compaction",
+                                  "named-cue-informed", "held-out-caused"])
 def test_report_classes(sess, case):
     """AC-9: in one session written by the real hooks: a delivered memory then `rmx memory get`
     of it -> `caused` (evidence: that `used` event); a delivered doc then a Read of its path
@@ -1109,6 +1168,29 @@ def test_report_classes(sess, case):
         # delivery in this context (t3b) can class its t5b delivery already held.
         _all(_rows_of(rep, sess["h2"], name_file="heron_wade.md", arm="delivered"),
              "already-held", evidence=False)
+    elif case == "second-compaction":
+        # L291 (7) S2: context 3 starts at the second compaction (the ring's event).
+        _all(_rows_of(rep, sess["d2_third"], name_file="kestrel_notes.md", arm="delivered"),
+             "ignored", evidence=False)
+    elif case == "named-cue-informed":
+        # L291 (3) B3, kills Y1: the prompt named project_kiwi_plan (its concept id is in the
+        # row's cue), so the agent's fetch of it is `informed`, not `caused`.
+        assert sess["kiwi_get"].returncode == 0, sess["kiwi_get"].stderr[-600:]
+        rows = _rows_of(rep, sess["kiwi"], name=KIWI)
+        assert rows, f"fixture: the kiwi recall delivered {sorted(sess['kiwi'].keys('delivered'))}"
+        _all(rows, "informed", evidence=True)
+    elif case == "held-out-caused":
+        # L291 (4) B4: a held-out memory fetched by name gets ONE used event naming the
+        # held_out row (`ref_query_id`), so the held-out arm can be `caused` too.
+        assert (LARK, "memory") in sess["lark"].keys("held_out"), (
+            f"fixture: {LARK} was not withheld at rate 1: {sorted(sess['lark'].keys('held_out'))}")
+        assert sess["lark_get"].returncode == 0, sess["lark_get"].stderr[-600:]
+        used = [u for u in sess["lark_used"] if u.get("name") == LARK]
+        assert len(used) == 1 and used[0].get("ref_query_id") == sess["lark"].query_id, (
+            f"B4: memory get after a held-out recall wrote {len(used)} used event(s) for {LARK}: "
+            f"{[(u.get('name'), u.get('ref_query_id')) for u in sess['lark_used']]}")
+        rows = _rows_of(rep, sess["lark"], name=LARK, arm="held-out")
+        _all(rows, "caused", evidence=True)
     elif case == "after-compaction":
         _all(_rows_of(rep, sess["d2_after"], name_file="kestrel_notes.md", arm="delivered"),
              "ignored", evidence=False)
@@ -1240,3 +1322,205 @@ def test_report_units(case):
     else:
         assert not instructions.ledger_path(root).exists()
         assert "not measured" in out and re.search(r"\bI1\.[a-z]\b", out), out[-2000:]
+
+
+# ---- the U1 fold (L291, bsd-u1 r1 [[bsd-u1-r1-7d40e30c]]) --------------------------------------
+
+def _file_base(name: "str | None") -> str:
+    return Path(re.split(r"::|#", str(name or ""), maxsplit=1)[0]).name
+
+
+@contextlib.contextmanager
+def _scan_store(files: "dict[str, str]", *, concepts=(), memories=()):
+    """The per-test sandbox store holding `files` (ingested by the real CLI), `concepts` and
+    `memories` [(name, mtype, body)], served by a real daemon with no model warmup (scan-prompt
+    needs none)."""
+    from refmatrix import daemon as dm
+    from refmatrix.store import Store
+    root = Path(os.environ["REFMATRIX_ROOT"])
+    corpus = root.parent / "corpus"
+    corpus.mkdir()
+    for n, body in files.items():
+        (corpus / n).write_text(body, encoding="utf-8")
+    r = h.run_rmx(["ingest", str(corpus)], root=root, timeout=600)
+    assert r.returncode == 0, r.stderr[-800:]
+    if concepts or memories:
+        st = Store(root)
+        try:
+            for c in concepts:
+                st.add_concept(c)
+            for n, t, body in memories:
+                st.add_memory(n, body, mtype=t)
+            st.flush_fragments()
+        finally:
+            st.close()
+    with h.SandboxDaemon(root, RMX_NO_EMBED_WARMUP="1", RMX_RERANK="0"):
+        assert dm.call(root, "snapshot", {"force": True}, timeout=300).get("ok")
+        yield root
+
+
+PLOVER = {"plover_notes.md": "# Plover notes\n\nploverize: how the ploverize flock maps a shore.\n"}
+
+
+def test_held_out_file_leaves_no_sibling_in_the_payload():
+    """L291 (1) B1 (bsd-u1 probe P-D): at rate 1 a withheld file vanishes from the payload
+    entirely: no delivered row carries its path (its section-anchor concept included) and its
+    name is printed nowhere. A concept with a path is withheld with its file, and at rate 0 it
+    is classed by that path (a later Read makes it `informed`, never `no evidence route`)."""
+    with _scan_store(PLOVER) as root:
+        S0 = _sid("b1-r0")
+        _input(root, S0, "ploverize flock")
+        base = Call(root, "scan_prompt", "ploverize flock", S0)
+        with rate(root, "1"):
+            one = Call(root, "scan_prompt", "ploverize flock", _sid("b1-r1"))
+        tool_call(root, S0, "Read", {"file_path": str(root.parent / "corpus" /
+                                                       "plover_notes.md")}, 1)
+    concepts = [e for e in base.stage("delivered")
+                if e["kind"] == "concept" and _file_base(e.get("path")) == "plover_notes.md"]
+    assert concepts, f"fixture: no path-bearing concept delivered: {base.keys('delivered')}"
+    held_paths = {e.get("path") for e in one.stage("held_out")}
+    assert held_paths, "B1: nothing was withheld at rate 1"
+    leaked = [(e["name"], e["kind"]) for e in one.stage("delivered")
+              if e.get("path") in held_paths or _file_base(e.get("path")) == "plover_notes.md"]
+    assert not leaked, f"B1: a withheld file is still delivered through {leaked}"
+    text = one.stdout.decode("utf-8", "replace")
+    assert "plover_notes.md" not in text, f"B1: the withheld file is printed:\n{text[:1500]}"
+    rep = _report_json(root)
+    rows = [r for r in rep["rows"] if r.get("query_id") == base.query_id and
+            r.get("kind") == "concept" and _file_base(r.get("name")) == "plover_notes.md"]
+    assert rows and {_class(r) for r in rows} == {"informed"}, (
+        f"B1: a concept with a path is classed by that path: {[(r['name'], _class(r)) for r in rows]}")
+
+
+def test_held_out_arm_is_chosen_by_file():
+    """L291 (1) B1: the arm is chosen by path, so a file's keys (its doc rows and its
+    section-anchor concepts) never split across arms: at rate 0.1, over 12 files and 8
+    sessions, every file's rows in a call are all delivered or all held out."""
+    files = {f"pipit{i:02d}_notes.md": f"# Pipit{i:02d} notes\n\npipitize: the pipitize marsh "
+             f"call {i}.\n" for i in range(12)}
+    splits, seen = [], 0
+    with _scan_store(files) as root:
+        with rate(root, "0.1"):
+            for n in range(8):
+                c = Call(root, "scan_prompt", "pipitize marsh", _sid(f"b1s{n}"))
+                arms: dict = {}
+                for e in c.stage("delivered") + c.stage("held_out"):
+                    f = _file_base(e.get("path"))
+                    if f.startswith("pipit"):
+                        arms.setdefault(f, set()).add(e["stage"])
+                seen += len(arms)
+                splits += [(n, f, sorted(a)) for f, a in arms.items() if len(a) > 1]
+    assert seen >= 20, f"fixture: only {seen} file-calls observed"
+    assert not splits, f"B1: a file's keys split across arms: {splits}"
+
+
+def test_held_out_repeat_is_already_held():
+    """L291 (2) B2 (probe P-B): a file withheld twice in one context and Read after: the first
+    held-out row is `informed`, the second `already-held` -- exactly as a delivered file
+    retrieved twice is classed."""
+    files = {**PLOVER, "tern_notes.md": "# Tern notes\n\nternize: the ternize colony counts its "
+             "nests.\n"}
+    with _scan_store(files) as root:
+        S = _sid("b2")
+        calls = {}
+        with rate(root, "1"):
+            for k, pr in (("p1", "ploverize flock"), ("p2", "ploverize flock again")):
+                _input(root, S, pr)
+                calls[k] = Call(root, "scan_prompt", pr, S)
+        for k, pr in (("t1", "ternize colony"), ("t2", "ternize colony again")):
+            _input(root, S, pr)
+            calls[k] = Call(root, "scan_prompt", pr, S)
+        tool_call(root, S, "Read", {"file_path": str(root.parent / "corpus" /
+                                                      "plover_notes.md")}, 1)
+        tool_call(root, S, "Read", {"file_path": str(root.parent / "corpus" /
+                                                      "tern_notes.md")}, 2)
+    rep = _report_json(root)
+
+    def classes(c: Call, base: str) -> set:
+        return {_class(r) for r in rep["rows"] if r.get("query_id") == c.query_id
+                and r.get("kind") == "doc" and _file_base(r.get("name")) == base}
+    assert classes(calls["t1"], "tern_notes.md") == {"informed"}, "fixture: delivered arm"
+    assert classes(calls["t2"], "tern_notes.md") == {"already-held"}, "fixture: delivered arm"
+    assert classes(calls["p1"], "plover_notes.md") == {"informed"}, classes(calls["p1"], "plover_notes.md")
+    assert classes(calls["p2"], "plover_notes.md") == {"already-held"}, (
+        f"B2: the held-out repeat is {classes(calls['p2'], 'plover_notes.md')}, not already-held")
+
+
+def test_attached_memory_is_not_cut_out_of_its_anchor():
+    """L291 (5) G3, kills Y4 (`withhold`'s overlap guard): a concept anchor with a same-named
+    memory's body attached. The memory is eligible, but its bytes share the anchor's line, so
+    at rate 1 it is NOT withheld (no held_out row) and every delivered span still names its
+    item."""
+    name = "project_heron_rule"
+    with _scan_store({"heron_doc.md": "# Heron doc\n\nheronize marsh notes.\n"},
+                     concepts=[name],
+                     memories=[(name, "project", "The heron rule: wade before dawn.")]) as root:
+        base = Call(root, "scan_prompt", f"check {name}", _sid("g3-r0"))
+        with rate(root, "1"):
+            one = Call(root, "scan_prompt", f"check {name}", _sid("g3-r1"))
+    assert (name, "memory") in base.keys("delivered") and (name, "concept") in \
+        base.keys("delivered"), f"fixture: no anchor + attached memory: {base.keys('delivered')}"
+    assert (name, "memory") not in one.keys("held_out"), "G3: the attached memory was cut out"
+    assert (name, "memory") in one.keys("delivered")
+    for e in one.stage("delivered"):
+        span = one.stdout[e["offset_bytes"]:e["offset_bytes"] + e["bytes"]]
+        assert e["name"].encode() in span, (e["name"], span)
+
+
+def test_global_items_are_never_held_out(uo):
+    """L291 (6) S1: a scope=global memory is never withheld (D4: its rows go to the global
+    file, which no project report reads): at rate 1 the per-prompt recall delivers it, and
+    neither events file holds a held_out row for it."""
+    from refmatrix import hub
+    from refmatrix.store import Store
+    root = uo["root"]
+    g = h.global_root()
+    assert str(g).startswith(os.environ["RMX_SANDBOX_ROOT"]), g
+    name = "project_quokka_global"
+    prompt = "quokka ledger reconcile"
+    gs = Store(g)
+    try:
+        with gs.with_partition(hub.GLOBAL_PARTITION):
+            gs.add_memory(name, f"global note: {prompt} weekly", mtype="project")
+    finally:
+        gs.close()
+    with h.SandboxDaemon(g, RMX_PARTITION=hub.GLOBAL_PARTITION, RMX_NO_EMBED_WARMUP="1"):
+        n_g = h.line_count(g / "recall-events.jsonl")
+        base = Call(root, "prompt_recall", prompt, _sid("s1-r0"))
+        assert name in base.named(), f"fixture: no global hit: {base.named()} {base.stderr[-400:]}"
+        S = _sid("s1-r1")
+        with rate(root, "1"):
+            one = Call(root, "prompt_recall", prompt, S)
+        grows = [e for e in h.jsonl(g / "recall-events.jsonl")[n_g:] if e.get("session") == S]
+    assert name in one.named(), f"S1: the global memory was withheld: {one.named()}"
+    held = [e for e in one.rows + grows if e.get("stage") == "held_out" and e["name"] == name]
+    assert not held, f"S1: held_out rows for a global item: {held}"
+
+
+def test_cue_failure_is_counted_on_the_row():
+    """L291 (5) G4 (kills Y8) and (8) S3, the prompt recall's daemon leg: with the cue lookup's
+    wait cut to 0 by its test knob (`RMX_CUE_LOOKUP_TIMEOUT_S`, read where the wait is), the call still
+    prints its payload inside the generated `--timeout`, its rows carry an empty `cue`, and
+    its query.log row carries `cue_error` naming the timeout. No real 5 s wait is sat out."""
+    import rmx_sandbox
+    from refmatrix import daemon as dm
+    root = _build_store(memories={k: MEMORIES[k] for k in
+                                  ("project_wombat_plan", "feedback_wombat_rule")},
+                        corpus=_corpus)
+    d = h.SandboxDaemon(root, RMX_RERANK="0", RMX_CUE_LOOKUP_TIMEOUT_S="0")
+    try:
+        d.wait_models_warm()
+        assert dm.call(root, "snapshot", {"force": True}, timeout=300).get("ok")
+        _wait_recall_delivers(root)
+        c = Call(root, "prompt_recall", RECALL_PROMPT, _sid("g4"), RMX_CUE_LOOKUP_TIMEOUT_S="0")
+        q = [r for r in h.jsonl(root / "query.log") if r.get("session") == c.session]
+    finally:
+        d.stop()
+    assert c.stdout and c.stage("delivered"), f"fixture: the call delivered nothing {c.stderr[-400:]}"
+    assert c.elapsed < GENERATED_TIMEOUT_S + START_SLACK_S, c.elapsed
+    assert len(q) == 1, f"fixture: {len(q)} query.log rows for the call"
+    assert q[0].get("cue_error"), (
+        f"G4/S3: the query.log row does not count the cue failure: "
+        f"{ {k: v for k, v in q[0].items() if k != 'body'} }")
+    assert all(e.get("cue") == [] for e in c.stage("delivered")), [e.get("cue") for e in c.rows]
+    rmx_sandbox.remove_tree(root.parent)
