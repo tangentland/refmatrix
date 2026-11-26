@@ -220,6 +220,13 @@ A test defect found on the way: the first G3 run read every `key:` plant as drif
 planted copy replaced EVERY `id: ` line, and ch-bsd's body has an `id: bsd-<plan>-…` template
 line. The planted copy now replaces the frontmatter `id:` only. {#bsd-r1-body}
 
+**Lead ruling after the fold:** `ch-bsd.md`'s `(consequence package, L213, 2026-11-24)` stays,
+because it sits inside `#severity-levels`, which D1 and I1.d AC-3 hold byte-identical to base.
+The L/Q-row check skips that section of that file only (`_LQ_EXEMPT_SECTIONS`; the reason is
+named in the test). `test_lq_row_exemption_covers_only_ch_bsds_severity_table[before-the-section,
+inside-the-section, after-the-section]` plants an L-row just before the heading and just after
+the next heading (both reported) and inside the section (not reported). {#bsd-r1-exemption}
+
 ## Not tested here {#not-tested}
 
 D3 (F2's recharter prose), AC-8's hunk and passage rows, D8's overlay content, AC-9's lint and
