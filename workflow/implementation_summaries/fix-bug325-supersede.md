@@ -196,3 +196,45 @@ metrics, script `scratchpad/b325/probe.py`): {#fold-r1-probe}
 - B2, superseded-memory items delivered as current by scan_prompt, over 87 prompts (ch-bsd's 4
   plus one per section of a superseded memory, 83 sections): 66 before (all sections) and 0
   after.
+
+## Fold after the confirm-lite (c1) {#fold-c1}
+
+The confirm-lite came back GO and named four follow-ups: G2, S4, S5 and the replica-path MEH.
+The report is `bsd-bug325-c1-a4370862`, on master and not on this branch. The fold is
+`f389f656` (tests, RED) and `52da71b9` (src). {#fold-c1-body}
+
+| finding | what changed |
+|---|---|
+| G2 + MEH | `supersede.live_rows` owns the `MIN_BUDGET_S` check, so both callers skip when less than 1 s of the `--timeout` is left. The callers are the verb (`_live_successors`, passed `deadline - now`) and the CLI's replica fall-through (passed `budget - elapsed`). The skip is printed and counted (`supersede_skipped`). |
+| S4 | `_after_tier1_stop` maps the other-symbol tier through `_live_names` before `_capture_cut`, as the payload path does. |
+| S5 | A delivered event for a superseded item kept on purpose carries `superseded_by` (the heads it points at). That covers a typed entry, a named anchor, and the memory body attached under that anchor. It is a new field in `RECALL_EVENT_FIELDS_V1`, additive, and `v` stays 1. |
+| MEH | Tests assert `supersede_marked` and `supersede_skipped_endpoints` on the query.log rows. The fixture gains `b325_section_ref`, which supersedes a section; it is counted as 2 skipped endpoints, its `#root` edge and the root mirror. |
+| M3 residual | An `amended by:` line can name an amender that is itself superseded. The lead left this as a known limit, and it is noted in the registry row. |
+
+**E lines at `a4370862`** (`b325-c1-red.log`): {#fold-c1-red}
+
+- the budget-skip test [replica]: `assert 'b325_plain_old' in ['b325_plain_new', ...]`. The step ran and substituted.
+- the typed-edge test: `all(e.get("superseded_by") == heads ...)` is False.
+- the named-anchor test: the same `superseded_by` assertion fails.
+- the tier-one-stop capture test: `'b325_plain_old' not in {...}` fails, because the cut block is anchored at `b325_plain_old#ballot`.
+
+The budget-skip test [daemon] passes at `a4370862`, because the verb already had the check. It is
+a pin, and mutants C1a, C1b and C1c below show it can fail.
+
+**Mutations** (each applied alone, restored with `git checkout -- src/` in its own command,
+`__pycache__` cleared after the batch, all on `52da71b9`; logs `b325-mut-C*.log`):
+{#fold-c1-mutations}
+
+| mutant | killed by |
+|---|---|
+| C1a `MIN_BUDGET_S = 0` | budget-skip [daemon] and [replica] |
+| C1b the budget condition always false | budget-skip [daemon] and [replica] |
+| C1c the verb passes no budget | budget-skip [daemon] |
+| C1d the replica fall-through passes no budget | budget-skip [replica] |
+| C2 the raw `rest` goes to the capture | the tier-one-stop capture test |
+| C3a no `superseded_by` on an entry | typed-edge test, named-anchor test |
+| C3b no `superseded_by` on an anchor | named-anchor test |
+
+Verify of record: the lane log `b325-verify-c1` (the shared verify set, including
+`tests/test_plan4_remedy.py` and the repo guards). Its counts are in the report to the lead.
+{#fold-c1-verify}
