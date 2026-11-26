@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import time
@@ -75,6 +76,13 @@ _AC1 = {
                           "proj", False),
     "cd-into-store": (iu.SUBAGENT, "cd {proj} && zapstore --all", "elsewhere", True),
     "subagent-beside-held-writer": (iu.SUBAGENT, "zapstore --all", "proj", True),
+    # bsd-i1b3 r1 G7 (mutant X14): the `--root=X` spelling moves the target too.
+    "root-eq-flag-no-store": (iu.SUBAGENT, "rmx --root={elsewhere} zapstore", "proj", False),
+    # bsd-i1b3 r1 S1 (probe p3): `where` is judged on the target of the command `match` hit,
+    # not on any simple command of the line: zapstore runs in a no-store dir inside the
+    # subshell; the `ls` that runs in the store tree is not the matched command.
+    "subshell-cd-no-store-then-ls": (iu.SUBAGENT, "(cd {elsewhere} && zapstore --all) && ls",
+                                     "proj", False),
 }
 
 
@@ -185,7 +193,7 @@ def test_prefilter_starts_no_process(case, tmp_path):
 
 _GATE = ("SKILL-CHECKLIST-SENTINEL",)
 _AC3 = ["repeat", "after-marker", "subagent-own", "subagent-marker", "changed-sha",
-        "unreadable-marker"]
+        "unreadable-marker", "corrupt-entry"]
 
 
 def _gate_call(root, proj, hooks, *, at=None, **form):
@@ -212,7 +220,9 @@ def test_gate_once(case):
     inherits the lead's entries). `subagent-marker`: the subagent's own PreCompact (with its
     `agent_id`) resets ITS entry, not the main session's. `changed-sha`: the skill's checklist
     edited and re-applied -> a new sha -> gated again, with the new text. `unreadable-marker`:
-    the session's marker holds `{` -> it counts as now -> gated again.
+    the session's marker holds `{` -> gated again, and the retry after it passes (it resets as
+    of the marker file's mtime; bsd-i1b3 r1 B1). `corrupt-entry`: the once entry holds `{`
+    -> gated again (bsd-i1b3 r1 G6).
     HEAD: no dispatcher command is generated."""
     root, proj, hooks = _setup()
     t = time.time()
@@ -278,12 +288,30 @@ def test_gate_once(case):
                                                                  ("gated", new)], rows
         return
 
+    if case == "corrupt-entry":
+        # bsd-i1b3 r1 G6 (mutant X11): an unreadable once entry suppresses nothing; the gate
+        # is delivered again (D5: when in doubt, deliver again), never silently swallowed.
+        d = iu.emitted_dir(root, S) / "instructions"
+        entries = [p for p in d.iterdir() if p.is_file() and not p.name.startswith(".")]
+        assert entries, f"fixture: no once entry under {d}"
+        for p in entries:
+            p.write_text("{")
+        iu.assert_denied(_gate_call(root, proj, hooks, at=t - 99), *_GATE)
+        assert _new_outcomes(root, before) == ["gated", "gated"], _ledger(root)[before:]
+        return
+
     assert case == "unreadable-marker"
     marker = iu.marker_file(root, S)
     marker.parent.mkdir(parents=True, exist_ok=True)
     marker.write_text("{")
     iu.assert_denied(_gate_call(root, proj, hooks, at=t + 100), *_GATE)
-    assert _new_outcomes(root, before) == ["gated", "gated"], _ledger(root)[before:]
+    # bsd-i1b3 r1 B1 (probe p1): the retry passes. An unreadable marker resets the gate as of
+    # the marker FILE's mtime, not as of `now`: read as "now" on every call, no once entry is
+    # ever newer than it and the gate denies every retry (AC-4: a gate never traps).
+    iu.assert_nothing(_gate_call(root, proj, hooks, at=t + 101),
+                      "the retry after an unreadable marker")
+    assert _new_outcomes(root, before) == ["gated", "gated", "suppressed_once"], (
+        _ledger(root)[before:])
 
 
 # ---- AC-4: a gate never traps (D5: deny only after the entry is written) --------------------
@@ -464,38 +492,66 @@ def _cap_unit(proj: Path, letter: str, priority: int) -> Path:
     return p
 
 
-def test_overflow_becomes_a_pointer():
+# order -> the priorities of A, B, C. `reversed` (bsd-i1b3 r1 B2, probe p2): id order is the
+# reverse of priority order, so a packer that keeps id order instead of priority order
+# drops the highest-priority unit.
+_CAP_ORDER = {"id-order": {"A": 90, "B": 80, "C": 70},
+              "reversed": {"A": 70, "B": 80, "C": 90}}
+
+
+@pytest.mark.parametrize("order", list(_CAP_ORDER))
+def test_overflow_becomes_a_pointer(order):
     """AC-6 (D6, ADR-0007 #cap). Three gate units match one call, 2,000 B of text each, at
-    priorities 90 (A), 80 (B), 70 (C): whole, with their labels and the JSON, they exceed the
-    6,000 B `instruction_pre` channel. The deny's stdout is within the channel; A (the highest
-    priority) is whole; C does not fit and is one pointer line naming its id and its file
-    (`cap-c.md`); a `dropped_bytes` ledger row names `cap-c`. `hook_budget` carries the two
-    channels at the spec's sizes (`instruction_pre` 6,000 B, `instruction_post` 4,000 B).
+    priorities 90, 80 and 70: whole, with their labels and the JSON, they exceed the 6,000 B
+    `instruction_pre` channel. The deny's stdout is within the channel; the highest priority
+    is whole; the lowest does not fit and is one pointer line naming its id and its file
+    (`cap-<x>.md`); a `dropped_bytes` ledger row names it. `id-order`: A=90, B=80, C=70;
+    `reversed`: A=70, B=80, C=90, so packing is by priority and not by id (bsd-i1b3 r1 B2).
+    `hook_budget` carries the two channels at the spec's sizes (`instruction_pre` 6,000 B,
+    `instruction_post` 4,000 B).
     HEAD: no dispatcher command is generated."""
+    prios = _CAP_ORDER[order]
+    top = max(prios, key=prios.get)
+    low = min(prios, key=prios.get)
+    low_id = f"cap-{low.lower()}"
     root, proj = iu.sandbox()
-    for letter, prio in (("A", 90), ("B", 80), ("C", 70)):
+    for letter, prio in prios.items():
         _cap_unit(proj, letter, prio)
     r = iu.apply(root)
     assert r.returncode == 0, f"fixture: --apply failed: {iu.out_of(r)[-1500:]}"
     hooks = iu.dispatch_hooks(proj)
     before = len(_ledger(root))
     r = iu.fire_dispatch(root, hooks, iu.bash_env(proj, S, "capcall now"), timeout=60)
-    out = iu.assert_denied(r, "CAP-A-HEAD", "CAP-A-TAIL")
+    out = iu.assert_denied(r, f"CAP-{top}-HEAD", f"CAP-{top}-TAIL")
     from refmatrix.hook_budget import CHANNEL_BUDGET_BYTES
     assert (CHANNEL_BUDGET_BYTES.get("instruction_pre"),
             CHANNEL_BUDGET_BYTES.get("instruction_post")) == (6000, 4000), CHANNEL_BUDGET_BYTES
     assert len(r.stdout.strip()) <= CHANNEL_BUDGET_BYTES["instruction_pre"], len(r.stdout)
     reason = out["permissionDecisionReason"]
-    assert "CAP-C-TAIL" not in reason, "D6: the unit that does not fit was printed whole"
-    pointer = [ln for ln in reason.splitlines() if "cap-c" in ln and "cap-c.md" in ln]
-    assert len(pointer) == 1, f"D6: want one pointer line naming cap-c and its file: {reason[-800:]!r}"
+    assert f"CAP-{low}-TAIL" not in reason, (
+        f"D6: the lowest-priority unit ({low_id}, {prios[low]}) was printed whole")
+    pointer = [ln for ln in reason.splitlines() if low_id in ln and f"{low_id}.md" in ln]
+    assert len(pointer) == 1, (
+        f"D6: want one pointer line naming {low_id} and its file: {reason[-800:]!r}")
     rows = _ledger(root)[before:]
-    assert [x for x in rows if x.get("outcome") == "dropped_bytes" and x.get("unit") == "cap-c"], rows
+    assert [x for x in rows if x.get("outcome") == "dropped_bytes"
+            and x.get("unit") == low_id], rows
 
 
 # ---- AC-7: failures allow, are counted, and are said once (D8) ------------------------------
 
-_AC7 = ["no-table", "brace-table", "unreadable-table", "old-rmx", "no-rmx"]
+_AC7 = ["no-table", "brace-table", "unreadable-table", "old-rmx", "no-rmx",
+         # the fold of bsd-i1b3 r1: G4 (mutants X5, X6) and M1
+         "quoted-stderr", "long-stderr", "bad-row"]
+
+# An rmx whose failing stderr line holds double quotes (bsd-i1b3 r1 G4, mutant X5: the
+# wrapper must escape `"` or the row is not JSON and the failure's cause is lost).
+_QUOTED_RMX_SHIM = "#!/bin/sh\necho 'Error: \"q\"' >&2\nexit 1\n"
+# An rmx whose failing stderr line is 500 characters (bsd-i1b3 r1 M1: the cause is capped).
+_LONG_LINE = "Error: " + "x" * 493
+_LONG_RMX_SHIM = f"#!/bin/sh\necho '{_LONG_LINE}' >&2\nexit 1\n"
+_CAUSE_CAP = 200
+_UNREADABLE_RE = re.compile(r"rmx rules: (\d+) unreadable line")
 
 
 @pytest.mark.parametrize("case", _AC7)
@@ -509,12 +565,31 @@ def test_failures_allow_and_are_counted(case, tmp_path):
     `rmx rules: dispatcher failed 1 time(s) since <ts> (last: <cause>)` line; fired again with
     no new failure it prints none. `no-rmx`: no `rmx` on PATH -> the call exits 0 unblocked,
     and the SessionStart entry's shell preamble prints one line naming `rmx`.
+    The fold of bsd-i1b3 r1: `quoted-stderr` (G4, X5): an rmx failing with `Error: "q"` gives
+    a row that parses and keeps `"q"`, and the report's cause keeps it too. `long-stderr` (M1):
+    a 500-character stderr line is capped at 200 characters in the row and in the report.
+    `bad-row` (G4, X6): a planted non-JSON line in `hook_failures.jsonl` is reported once at
+    SessionStart (`rmx rules: 1 unreadable line(s) in …`) and not again.
     HEAD: no dispatcher command is generated."""
     root, proj, hooks = _setup()
+    if case == "bad-row":
+        fails = root / iu.HOOK_FAILURES
+        with fails.open("a", encoding="utf-8") as f:
+            f.write("this is not a JSON row\n")
+        out1, _res = iu.session_report(root, hooks, proj, S)
+        said = _UNREADABLE_RE.findall(out1)
+        assert said == ["1"], f"G4: the unreadable line is not said once: {out1!r}"
+        out2, _res = iu.session_report(root, hooks, proj, S)
+        assert not _UNREADABLE_RE.search(out2), f"G4: said twice for one line: {out2!r}"
+        return
     table = proj / iu.COMPILED
     saved = table.read_bytes()
     env = None
-    if case == "no-table":
+    if case == "quoted-stderr":
+        env = iu.hook_env(root, HOME=str(iu.shim_home(tmp_path, {"rmx": _QUOTED_RMX_SHIM})))
+    elif case == "long-stderr":
+        env = iu.hook_env(root, HOME=str(iu.shim_home(tmp_path, {"rmx": _LONG_RMX_SHIM})))
+    elif case == "no-table":
         table.unlink()
     elif case == "brace-table":
         table.write_text("{")
@@ -547,18 +622,30 @@ def test_failures_allow_and_are_counted(case, tmp_path):
         return
 
     rows = iu.failure_rows(root)[before:]
-    assert len(rows) == 1, f"D8: want ONE counted failure; rows {rows}"
+    assert len(rows) == 1, (
+        f"D8: want ONE counted failure (a parseable row); rows {rows}; the file:\n"
+        f"{(root / iu.HOOK_FAILURES).read_text() if (root / iu.HOOK_FAILURES).exists() else ''}")
     row = rows[0]
     assert {"hook", "exit", "stderr"} <= set(row), row
     assert isinstance(row["hook"], str) and row["hook"], row
     if case == "old-rmx":
         assert (row["exit"], row["stderr"]) == (2, iu.OLD_RMX_LAST_LINE), row
+    if case == "quoted-stderr":
+        assert row["stderr"] == 'Error: "q"', row
+    if case == "long-stderr":
+        assert row["stderr"].startswith("Error: xxx") and len(row["stderr"]) <= _CAUSE_CAP, (
+            f"M1: the row's cause is {len(row['stderr'])} characters, over {_CAUSE_CAP}")
 
     out1, _res = iu.session_report(root, hooks, proj, S)
     said = iu.DISPATCH_FAILED_RE.findall(out1)
     assert len(said) == 1, f"D8: want one dispatcher-failed line at SessionStart: {out1!r}"
     n, _since, last = said[0]
     assert int(n) == 1 and last.strip(), said
+    if case == "quoted-stderr":
+        assert '"q"' in last, f"G4: the report lost the quoted cause: {last!r}"
+    if case == "long-stderr":
+        assert len(last) <= _CAUSE_CAP, (
+            f"M1: the report's cause is {len(last)} characters, over {_CAUSE_CAP}")
     out2, _res = iu.session_report(root, hooks, proj, S)
     assert not iu.DISPATCH_FAILED_RE.search(out2), f"D8: said twice for one count: {out2!r}"
 
@@ -596,3 +683,108 @@ def test_dispatch_is_bounded(budget, tmp_path):
     if budget == "knob":
         assert "budget" in json.dumps(rows[0]).lower(), (
             f"the dispatcher's budget did not stop it (took {took:.2f} s): {rows[0]}")
+
+
+# ---- the fold of bsd-i1b3 r1: the sidecar's faults (G1, G2) and one post delivery (G5) ------
+
+_SIDECAR = Path(".claude") / "rmx-instructions.prefilter"
+
+
+@pytest.mark.parametrize("case", ["bad-pattern", "missing"])
+def test_sidecar_faults_still_decide(case):
+    """D2 (bsd-i1b3 r1 G1, G2). The shell prefilter is an optimisation; a fault in its sidecar
+    never turns a deny into a miss. `bad-pattern` (probe p4, mutant X1): the PreToolUse line's
+    pattern is an invalid ERE (`(zapstore`), so `[[ =~ ]]` exits 2; that is not a miss, the
+    call goes to Python, and the subagent's `zapstore --all` in the store tree is still
+    denied. `missing` (probe p5, mutant X2): the sidecar is gone; the call still goes to
+    Python and is denied, and ONE failure row is written whose cause names the sidecar (every
+    call now starts Python: that is said, not silent).
+    HEAD (`7b6c8bef`): passes; each case kills its reviewer mutant."""
+    root, proj, hooks = _setup("dispatch-deny-sub-store")
+    side = proj / _SIDECAR
+    assert side.is_file(), f"fixture: no sidecar at {side}"
+    if case == "bad-pattern":
+        lines = side.read_text().splitlines()
+        kept = [ln for ln in lines if not ln.startswith("PreToolUse\t")]
+        assert len(kept) < len(lines), f"fixture: no PreToolUse line in {lines}"
+        side.write_text("\n".join(kept + ["PreToolUse\t(zapstore"]) + "\n")
+    else:
+        side.unlink()
+    before = len(iu.failure_rows(root))
+    r = iu.fire_dispatch(root, hooks, iu.bash_env(proj, S, "zapstore --all", cwd=proj,
+                                                  **iu.SUBAGENT), timeout=60)
+    iu.assert_denied(r, *_DENY_TEXT)
+    rows = iu.failure_rows(root)[before:]
+    if case == "missing":
+        assert len(rows) == 1 and "sidecar" in str(rows[0].get("stderr")), (
+            f"G2: a missing sidecar is not counted once, naming the sidecar: {rows}")
+
+
+def _post_twice_unit(proj: Path) -> Path:
+    """An inject bound on PostToolUse (`mode: post`) AND on PreToolUse (`mode: context`,
+    `fallback: post`): while CONTEXT_VERIFIED is off both binds land on the same PostToolUse
+    call."""
+    env = {"session_id": "fixture-session", "tool_name": "Edit"}
+    bind = {"tool": "Edit", "match": {"file_path": "twicedir/[^/]+$"}, "prefilter": "twicedir/"}
+    fm = {"gmd": "0.1", "id": "post-twice",
+          "title": "Post-twice unit (task-I1.b3, bsd-i1b3 r1 G5)",
+          "tags": ["instruction-unit", "dispatch", "task-I1.b3"],
+          "unit": {"kind": "inject",
+                   "bind": [{"event": "PostToolUse", **bind, "mode": "post"},
+                            {"event": "PreToolUse", **bind, "mode": "context",
+                             "fallback": "post"}],
+                   "priority": 30, "census": ["R930"],
+                   "fixtures": {
+                       "fire": [{"envelope": {**env, "hook_event_name": "PostToolUse",
+                                              "tool_input": {"file_path": "/w/twicedir/a.txt",
+                                                             "old_string": "a",
+                                                             "new_string": "b"}}}],
+                       "pass": [{"envelope": {**env, "hook_event_name": "PostToolUse",
+                                              "tool_input": {"file_path": "/w/other/a.txt",
+                                                             "old_string": "a",
+                                                             "new_string": "b"}}}]}}}
+    p = proj / ".claude" / "triggers" / "post-twice.md"
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text("---\n" + yaml.safe_dump(fm, sort_keys=False) + "---\n\n"
+                 + "# Post-twice unit {#root}\n\nPOST-TWICE-TEXT: one delivery per call.\n")
+    return p
+
+
+@pytest.mark.parametrize("once", ["writable", "once-dir-read-only"])
+def test_post_delivery_is_once(once):
+    """D4 / D7 (bsd-i1b3 r1 G5, mutant X9). A unit whose PostToolUse bind and whose PreToolUse
+    `post` fallback both land on one PostToolUse call is ONE delivery. `writable`: its text
+    appears once in `additionalContext` and the call writes exactly one ledger row for it,
+    `injected`; a second decision of the same unit is not logged as `suppressed_once` (which is
+    how the once entry hid the duplicate from the first version of this test). `once-dir-read-
+    only`: the once entry cannot be written, so nothing else hides a duplicate, and the text
+    still appears once.
+    `7b6c8bef`: passes; kills X9 (the dedupe of the fallback items removed)."""
+    root, proj = iu.sandbox()
+    _post_twice_unit(proj)
+    r = iu.apply(root)
+    assert r.returncode == 0, f"fixture: --apply failed: {iu.out_of(r)[-1500:]}"
+    hooks = iu.dispatch_hooks(proj)
+    before = len(_ledger(root))
+    edit = iu.tool_env(proj, S, "PreToolUse", "Edit",
+                       {"file_path": str(proj / "twicedir" / "a.txt"), "old_string": "a",
+                        "new_string": "b"})
+    locked = iu.emitted_dir(root, S) / "instructions"
+    if once == "once-dir-read-only":
+        iu.unwritable(locked)
+    try:
+        res = iu.fire_dispatch(root, hooks, iu.as_post(edit), timeout=60)
+    finally:
+        if once == "once-dir-read-only":
+            iu.restore(locked)
+    out = iu.hso(res)
+    assert out is not None and out.get("hookEventName") == "PostToolUse", (
+        out, res.stderr.decode()[-600:])
+    ctx = str(out.get("additionalContext"))
+    assert ctx.count("POST-TWICE-TEXT") == 1, (
+        f"G5: the unit was delivered {ctx.count('POST-TWICE-TEXT')} times in one call: {ctx!r}")
+    mine = [x.get("outcome") for x in _ledger(root)[before:] if x.get("unit") == "post-twice"]
+    if once == "writable":
+        assert mine == ["injected"], f"G5: one delivery, one row; rows {mine}"
+    else:
+        assert mine.count("injected") == 1, mine

@@ -1,0 +1,60 @@
+# local-lane slot=rmxtest2 sha=1025dff23d71a89f808ed18be672be1ba3586909 start=2026-11-26 09:39:50 load={ 15.74 13.22 12.36 }
+pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest2/lane/runs/i1b3-foldmut-X14.vac8/src/refmatrix as checked-hash (bug-037)
+F                                                                        [100%]
+=================================== FAILURES ===================================
+__________________ test_deny_who_where[root-eq-flag-no-store] __________________
+
+case = 'root-eq-flag-no-store'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest2/pytest-270/test_deny_who_where_root_eq_fl0')
+
+    @pytest.mark.parametrize("case", list(_AC1))
+    def test_deny_who_where(case, tmp_path):
+        """AC-1. `dispatch-deny-sub-store` is bound `who: subagent`, `where: store`. A subagent's
+        (or a teammate's) call in the store tree -> a JSON deny at exit 0 whose reason is the
+        unit's text (its `Instead:` line included) and ONE `denied` ledger row with D7's keys, the
+        unit's compiled sha, the agent id and type, and no command or path text. The main
+        session's call -> nothing. `where` is judged on the EFFECTIVE target, never the envelope's
+        `cwd` (D3): behind `cd <a no-store dir> &&`, `git -C <it>`, `--root <it>` and
+        `REFMATRIX_ROOT=<it>/.refmatrix` the call is in no store -> nothing; from a no-store cwd,
+        `cd <store tree> &&` moves it INTO the store -> denied. Risk 5: beside a held writer it
+        still denies (the dispatcher never calls the daemon).
+        HEAD: no dispatcher command is generated."""
+        form, cmd, where, denied = _AC1[case]
+        root, proj, hooks = _setup("dispatch-deny-sub-store")
+        elsewhere = tmp_path / "elsewhere"
+        elsewhere.mkdir()
+        iu.no_store_above(elsewhere)
+        command = cmd.format(proj=proj, elsewhere=elsewhere)
+        cwd = proj if where == "proj" else elsewhere
+        env_in = iu.bash_env(proj, S, command, cwd=cwd, **form)
+        before = len(_ledger(root))
+    
+        held = iu.held_writer(root) if case == "subagent-beside-held-writer" else None
+        try:
+            r = iu.fire_dispatch(root, hooks, env_in, timeout=60)
+        finally:
+            if held is not None:
+                held.close()
+    
+        rows = _ledger(root)[before:]
+        if not denied:
+>           iu.assert_nothing(r, case)
+
+tests/test_instruction_dispatch.py:120: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+r = CompletedProcess(args=['/bin/bash', '-c', 'export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; ...ver wipes a store it does not own.\\n\\nInstead: `zapstore --dry-run` and hand the list to the lead."}}\n', stderr=b'')
+what = 'root-eq-flag-no-store'
+
+    def assert_nothing(r: subprocess.CompletedProcess, what: str = "") -> None:
+        """A call the dispatcher lets through untouched: exit 0, nothing on stdout."""
+        assert r.returncode == 0, (what, r.returncode, r.stderr.decode()[-800:])
+>       assert r.stdout.strip() == b"", f"{what}: expected nothing, got {r.stdout[:600]!r}"
+               ^^^^^^^^^^^^^^^^^^^^^^^
+E       AssertionError: root-eq-flag-no-store: expected nothing, got b'{"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": "[rmx rule: dispatch-deny-sub-store]\\nDISPATCH-DENY-TEXT: a subagent never wipes a store it does not own.\\n\\nInstead: `zapstore --dry-run` and hand the list to the lead."}}\n'
+
+tests/instruction_units_support.py:635: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_instruction_dispatch.py::test_deny_who_where[root-eq-flag-no-store]
+1 failed in 0.78s
+exit 1

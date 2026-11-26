@@ -1,0 +1,552 @@
+# local-lane slot=rmxtest6 sha=847250293fa0cd15c1e483f4a06266fb1461e8e4 start=2026-11-26 09:34:14 load={ 12.91 11.90 11.85 }
+pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest6/lane/runs/i1b3-fold-red.gwhz/src/refmatrix as checked-hash (bug-037)
+..........F...........F.......F......F.................................. [ 32%]
+......FF................................................................ [ 64%]
+FF...................................................................... [ 96%]
+......F                                                                  [100%]
+=================================== FAILURES ===================================
+______________ test_deny_who_where[subshell-cd-no-store-then-ls] _______________
+
+case = 'subshell-cd-no-store-then-ls'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest6/pytest-7/test_deny_who_where_subshell_c0')
+
+    @pytest.mark.parametrize("case", list(_AC1))
+    def test_deny_who_where(case, tmp_path):
+        """AC-1. `dispatch-deny-sub-store` is bound `who: subagent`, `where: store`. A subagent's
+        (or a teammate's) call in the store tree -> a JSON deny at exit 0 whose reason is the
+        unit's text (its `Instead:` line included) and ONE `denied` ledger row with D7's keys, the
+        unit's compiled sha, the agent id and type, and no command or path text. The main
+        session's call -> nothing. `where` is judged on the EFFECTIVE target, never the envelope's
+        `cwd` (D3): behind `cd <a no-store dir> &&`, `git -C <it>`, `--root <it>` and
+        `REFMATRIX_ROOT=<it>/.refmatrix` the call is in no store -> nothing; from a no-store cwd,
+        `cd <store tree> &&` moves it INTO the store -> denied. Risk 5: beside a held writer it
+        still denies (the dispatcher never calls the daemon).
+        HEAD: no dispatcher command is generated."""
+        form, cmd, where, denied = _AC1[case]
+        root, proj, hooks = _setup("dispatch-deny-sub-store")
+        elsewhere = tmp_path / "elsewhere"
+        elsewhere.mkdir()
+        iu.no_store_above(elsewhere)
+        command = cmd.format(proj=proj, elsewhere=elsewhere)
+        cwd = proj if where == "proj" else elsewhere
+        env_in = iu.bash_env(proj, S, command, cwd=cwd, **form)
+        before = len(_ledger(root))
+    
+        held = iu.held_writer(root) if case == "subagent-beside-held-writer" else None
+        try:
+            r = iu.fire_dispatch(root, hooks, env_in, timeout=60)
+        finally:
+            if held is not None:
+                held.close()
+    
+        rows = _ledger(root)[before:]
+        if not denied:
+>           iu.assert_nothing(r, case)
+
+tests/test_instruction_dispatch.py:120: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+r = CompletedProcess(args=['/bin/bash', '-c', 'export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; ...ver wipes a store it does not own.\\n\\nInstead: `zapstore --dry-run` and hand the list to the lead."}}\n', stderr=b'')
+what = 'subshell-cd-no-store-then-ls'
+
+    def assert_nothing(r: subprocess.CompletedProcess, what: str = "") -> None:
+        """A call the dispatcher lets through untouched: exit 0, nothing on stdout."""
+        assert r.returncode == 0, (what, r.returncode, r.stderr.decode()[-800:])
+>       assert r.stdout.strip() == b"", f"{what}: expected nothing, got {r.stdout[:600]!r}"
+               ^^^^^^^^^^^^^^^^^^^^^^^
+E       AssertionError: subshell-cd-no-store-then-ls: expected nothing, got b'{"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": "[rmx rule: dispatch-deny-sub-store]\\nDISPATCH-DENY-TEXT: a subagent never wipes a store it does not own.\\n\\nInstead: `zapstore --dry-run` and hand the list to the lead."}}\n'
+
+tests/instruction_units_support.py:635: AssertionError
+______________________ test_gate_once[unreadable-marker] _______________________
+
+case = 'unreadable-marker'
+
+    @pytest.mark.parametrize("case", _AC3)
+    def test_gate_once(case):
+        """AC-3 (D5, ADR-0007 #once). Key: (session, agent id or `main`, unit id, unit sha).
+        `repeat`: the first call is denied with the checklist and writes `gated`; the same call
+        again -> nothing and `suppressed_once`. `after-marker`: once entries written at T-100 (the
+        dispatcher's clock is `RMX_INSTRUCTIONS_NOW`), the generated PreCompact marker entry fired
+        at the wall clock, then the call at T+100 -> gated again (the entry is older than the
+        marker), and once more -> suppressed. `subagent-own`: after the main session's gate, a
+        subagent's and a teammate's first call in the same session -> each gated (a subagent never
+        inherits the lead's entries). `subagent-marker`: the subagent's own PreCompact (with its
+        `agent_id`) resets ITS entry, not the main session's. `changed-sha`: the skill's checklist
+        edited and re-applied -> a new sha -> gated again, with the new text. `unreadable-marker`:
+        the session's marker holds `{` -> gated again, and the retry after it passes (it resets as
+        of the marker file's mtime; bsd-i1b3 r1 B1). `corrupt-entry`: the once entry holds `{`
+        -> gated again (bsd-i1b3 r1 G6).
+        HEAD: no dispatcher command is generated."""
+        root, proj, hooks = _setup()
+        t = time.time()
+        before = len(_ledger(root))
+    
+        r = _gate_call(root, proj, hooks, at=t - 100)
+        iu.assert_denied(r, *_GATE)
+        assert _new_outcomes(root, before) == ["gated"], _ledger(root)[before:]
+    
+        if case == "repeat":
+            iu.assert_nothing(_gate_call(root, proj, hooks, at=t - 99), "repeat")
+            assert _new_outcomes(root, before) == ["gated", "suppressed_once"], _ledger(root)[before:]
+            return
+    
+        if case == "after-marker":
+            iu.assert_nothing(_gate_call(root, proj, hooks, at=t - 99), "before the marker")
+            mcmd = iu.the_command(hooks, "PreCompact", iu.MARKER_NEEDLE)
+            m = iu.run_entry(mcmd, root, iu.precompact_env(proj, S))
+            assert m.returncode == 0, m.stderr.decode()[-600:]
+            iu.assert_denied(_gate_call(root, proj, hooks, at=t + 100), *_GATE)
+            iu.assert_nothing(_gate_call(root, proj, hooks, at=t + 101), "after the re-delivery")
+            assert _new_outcomes(root, before) == ["gated", "suppressed_once", "gated",
+                                                   "suppressed_once"], _ledger(root)[before:]
+            return
+    
+        if case == "subagent-own":
+            iu.assert_denied(_gate_call(root, proj, hooks, at=t - 90, **iu.SUBAGENT), *_GATE)
+            iu.assert_denied(_gate_call(root, proj, hooks, at=t - 80, **iu.TEAMMATE), *_GATE)
+            iu.assert_nothing(_gate_call(root, proj, hooks, at=t - 70, **iu.SUBAGENT), "subagent")
+            iu.assert_nothing(_gate_call(root, proj, hooks, at=t - 60), "main")
+            rows = [x for x in _ledger(root)[before:] if x.get("unit") == "sample-gate"]
+            assert [(x["outcome"], x["agent_id"]) for x in rows] == [
+                ("gated", None), ("gated", "a999"), ("gated", "a123"),
+                ("suppressed_once", "a999"), ("suppressed_once", None)], rows
+            return
+    
+        if case == "subagent-marker":
+            iu.assert_denied(_gate_call(root, proj, hooks, at=t - 90, **iu.SUBAGENT), *_GATE)
+            mcmd = iu.the_command(hooks, "PreCompact", iu.MARKER_NEEDLE)
+            m = iu.run_entry(mcmd, root, iu.precompact_env(proj, S, **iu.SUBAGENT))
+            assert m.returncode == 0, m.stderr.decode()[-600:]
+            iu.assert_denied(_gate_call(root, proj, hooks, at=t + 100, **iu.SUBAGENT), *_GATE)
+            iu.assert_nothing(_gate_call(root, proj, hooks, at=t + 101), "main after a sub marker")
+            return
+    
+        if case == "changed-sha":
+            old = iu.compiled_units(proj)["sample-gate"]["sha"]
+            skill = proj / ".claude" / "skills" / "sample-skill" / "SKILL.md"
+            text = skill.read_text()
+            assert "2. Tag the release commit." in text, "fixture: sample-skill changed shape"
+            skill.write_text(text.replace("2. Tag the release commit.",
+                                          "2. Tag the release commit.\n"
+                                          "3. CHANGED-CHECKLIST-SENTINEL: announce it."))
+            r = iu.apply(root)
+            assert r.returncode == 0, iu.out_of(r)[-1500:]
+            new = iu.compiled_units(proj)["sample-gate"]["sha"]
+            assert new != old, "fixture: the edit did not change the unit's sha"
+            hooks = iu.dispatch_hooks(proj)
+            iu.assert_denied(_gate_call(root, proj, hooks, at=t - 50),
+                             "CHANGED-CHECKLIST-SENTINEL")
+            rows = [x for x in _ledger(root)[before:] if x.get("unit") == "sample-gate"]
+            assert [(x["outcome"], x["unit_sha"]) for x in rows] == [("gated", old),
+                                                                     ("gated", new)], rows
+            return
+    
+        if case == "corrupt-entry":
+            # bsd-i1b3 r1 G6 (mutant X11): an unreadable once entry suppresses nothing; the gate
+            # is delivered again (D5: when in doubt, deliver again), never silently swallowed.
+            d = iu.emitted_dir(root, S) / "instructions"
+            entries = [p for p in d.iterdir() if p.is_file() and not p.name.startswith(".")]
+            assert entries, f"fixture: no once entry under {d}"
+            for p in entries:
+                p.write_text("{")
+            iu.assert_denied(_gate_call(root, proj, hooks, at=t - 99), *_GATE)
+            assert _new_outcomes(root, before) == ["gated", "gated"], _ledger(root)[before:]
+            return
+    
+        assert case == "unreadable-marker"
+        marker = iu.marker_file(root, S)
+        marker.parent.mkdir(parents=True, exist_ok=True)
+        marker.write_text("{")
+        iu.assert_denied(_gate_call(root, proj, hooks, at=t + 100), *_GATE)
+        # bsd-i1b3 r1 B1 (probe p1): the retry passes. An unreadable marker resets the gate as of
+        # the marker FILE's mtime, not as of `now`: read as "now" on every call, no once entry is
+        # ever newer than it and the gate denies every retry (AC-4: a gate never traps).
+>       iu.assert_nothing(_gate_call(root, proj, hooks, at=t + 101),
+                          "the retry after an unreadable marker")
+
+tests/test_instruction_dispatch.py:311: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+r = CompletedProcess(args=['/bin/bash', '-c', 'export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; ...DecodeError: Expecting property name enclosed in double quotes: line 1 column 2 (char 1)); read as a compaction now\n')
+what = 'the retry after an unreadable marker'
+
+    def assert_nothing(r: subprocess.CompletedProcess, what: str = "") -> None:
+        """A call the dispatcher lets through untouched: exit 0, nothing on stdout."""
+        assert r.returncode == 0, (what, r.returncode, r.stderr.decode()[-800:])
+>       assert r.stdout.strip() == b"", f"{what}: expected nothing, got {r.stdout[:600]!r}"
+               ^^^^^^^^^^^^^^^^^^^^^^^
+E       AssertionError: the retry after an unreadable marker: expected nothing, got b'{"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": "[rmx checklist: sample-gate]\\n1. SKILL-CHECKLIST-SENTINEL: run `shipit --dry-run` and read its plan.\\n2. Tag the release commit."}}\n'
+
+tests/instruction_units_support.py:635: AssertionError
+__________________ test_overflow_becomes_a_pointer[reversed] ___________________
+
+order = 'reversed'
+
+    @pytest.mark.parametrize("order", list(_CAP_ORDER))
+    def test_overflow_becomes_a_pointer(order):
+        """AC-6 (D6, ADR-0007 #cap). Three gate units match one call, 2,000 B of text each, at
+        priorities 90, 80 and 70: whole, with their labels and the JSON, they exceed the 6,000 B
+        `instruction_pre` channel. The deny's stdout is within the channel; the highest priority
+        is whole; the lowest does not fit and is one pointer line naming its id and its file
+        (`cap-<x>.md`); a `dropped_bytes` ledger row names it. `id-order`: A=90, B=80, C=70;
+        `reversed`: A=70, B=80, C=90, so packing is by priority and not by id (bsd-i1b3 r1 B2).
+        `hook_budget` carries the two channels at the spec's sizes (`instruction_pre` 6,000 B,
+        `instruction_post` 4,000 B).
+        HEAD: no dispatcher command is generated."""
+        prios = _CAP_ORDER[order]
+        top = max(prios, key=prios.get)
+        low = min(prios, key=prios.get)
+        low_id = f"cap-{low.lower()}"
+        root, proj = iu.sandbox()
+        for letter, prio in prios.items():
+            _cap_unit(proj, letter, prio)
+        r = iu.apply(root)
+        assert r.returncode == 0, f"fixture: --apply failed: {iu.out_of(r)[-1500:]}"
+        hooks = iu.dispatch_hooks(proj)
+        before = len(_ledger(root))
+        r = iu.fire_dispatch(root, hooks, iu.bash_env(proj, S, "capcall now"), timeout=60)
+>       out = iu.assert_denied(r, f"CAP-{top}-HEAD", f"CAP-{top}-TAIL")
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_instruction_dispatch.py:525: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+r = CompletedProcess(args=['/bin/bash', '-c', 'export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; ...] 2,000 B not shown: over the instruction_pre hook channel (6,000 B); read .claude/triggers/cap-c.md"}}\n', stderr=b'')
+sentinels = ('CAP-C-HEAD', 'CAP-C-TAIL')
+out = {'hookEventName': 'PreToolUse', 'permissionDecision': 'deny', 'permissionDecisionReason': '[rmx checklist: cap-a]\nCAP... checklist: cap-c] 2,000 B not shown: over the instruction_pre hook channel (6,000 B); read .claude/triggers/cap-c.md'}
+reason = '[rmx checklist: cap-a]\nCAP-A-HEAD capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill ca...x checklist: cap-c] 2,000 B not shown: over the instruction_pre hook channel (6,000 B); read .claude/triggers/cap-c.md'
+s = 'CAP-C-HEAD'
+
+    def assert_denied(r: subprocess.CompletedProcess, *sentinels: str) -> dict:
+        """D4: a deny is JSON at exit 0 with the unit's text as the reason."""
+        assert r.returncode == 0, (r.returncode, r.stderr.decode()[-800:])
+        out = hso(r)
+        assert out is not None, f"no deny: stdout empty; stderr {r.stderr.decode()[-800:]!r}"
+        assert out.get("permissionDecision") == "deny", out
+        reason = str(out.get("permissionDecisionReason") or "")
+        for s in sentinels:
+>           assert s in reason, f"the reason does not carry {s!r}: {reason[:600]!r}"
+                   ^^^^^^^^^^^
+E           AssertionError: the reason does not carry 'CAP-C-HEAD': '[rmx checklist: cap-a]\nCAP-A-HEAD capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfil'
+
+tests/instruction_units_support.py:628: AssertionError
+_______________ test_failures_allow_and_are_counted[long-stderr] _______________
+
+case = 'long-stderr'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest6/pytest-7/test_failures_allow_and_are_co6')
+
+    @pytest.mark.parametrize("case", _AC7)
+    def test_failures_allow_and_are_counted(case, tmp_path):
+        """AC-7 (D8, ADR-0007 #dispatcher-failure, bug-308). A call `sample-deny` would deny
+        (`rmfoo --all build/`) under one failure each: the compiled table removed; holding `{`;
+        mode 000; an `rmx` that is click's usage error at exit 2 (an older deploy). The command
+        exits 0 (never 2), prints no deny, and `<store>/hook_failures.jsonl` gains ONE row with
+        `hook`, `exit` and `stderr` (the old rmx: exit 2 and its last stderr line). The state is
+        then repaired and the dispatcher's SessionStart entry prints exactly one
+        `rmx rules: dispatcher failed 1 time(s) since <ts> (last: <cause>)` line; fired again with
+        no new failure it prints none. `no-rmx`: no `rmx` on PATH -> the call exits 0 unblocked,
+        and the SessionStart entry's shell preamble prints one line naming `rmx`.
+        The fold of bsd-i1b3 r1: `quoted-stderr` (G4, X5): an rmx failing with `Error: "q"` gives
+        a row that parses and keeps `"q"`, and the report's cause keeps it too. `long-stderr` (M1):
+        a 500-character stderr line is capped at 200 characters in the row and in the report.
+        `bad-row` (G4, X6): a planted non-JSON line in `hook_failures.jsonl` is reported once at
+        SessionStart (`rmx rules: 1 unreadable line(s) in …`) and not again.
+        HEAD: no dispatcher command is generated."""
+        root, proj, hooks = _setup()
+        if case == "bad-row":
+            fails = root / iu.HOOK_FAILURES
+            with fails.open("a", encoding="utf-8") as f:
+                f.write("this is not a JSON row\n")
+            out1, _res = iu.session_report(root, hooks, proj, S)
+            said = _UNREADABLE_RE.findall(out1)
+            assert said == ["1"], f"G4: the unreadable line is not said once: {out1!r}"
+            out2, _res = iu.session_report(root, hooks, proj, S)
+            assert not _UNREADABLE_RE.search(out2), f"G4: said twice for one line: {out2!r}"
+            return
+        table = proj / iu.COMPILED
+        saved = table.read_bytes()
+        env = None
+        if case == "quoted-stderr":
+            env = iu.hook_env(root, HOME=str(iu.shim_home(tmp_path, {"rmx": _QUOTED_RMX_SHIM})))
+        elif case == "long-stderr":
+            env = iu.hook_env(root, HOME=str(iu.shim_home(tmp_path, {"rmx": _LONG_RMX_SHIM})))
+        elif case == "no-table":
+            table.unlink()
+        elif case == "brace-table":
+            table.write_text("{")
+        elif case == "unreadable-table":
+            os.chmod(table, 0)
+        elif case == "old-rmx":
+            env = iu.hook_env(root, HOME=str(iu.shim_home(tmp_path, {"rmx": iu.OLD_RMX_SHIM})))
+        else:
+            bare = tmp_path / "barehome"
+            bare.mkdir()
+            env = iu.hook_env(root, HOME=str(bare), PATH="/usr/bin:/bin:/usr/sbin:/sbin")
+        before = len(iu.failure_rows(root))
+        try:
+            r = iu.fire_dispatch(root, hooks, iu.bash_env(proj, S, "rmfoo --all build/"), env=env,
+                                 timeout=60)
+        finally:
+            if table.exists():
+                os.chmod(table, 0o644)
+            table.write_bytes(saved)
+        iu.assert_not_blocked(r, case)
+    
+        if case == "no-rmx":
+            out, res = iu.session_report(root, hooks, proj, S, env=env)
+            mine = [(c, x) for c, x in res if iu.FIRE_NEEDLE in c]
+            assert mine and all(x.returncode == 0 for _c, x in mine), [
+                (c[-80:], x.returncode, x.stderr[-300:]) for c, x in res]
+            lines = [ln for ln in out.splitlines() if ln.strip()]
+            assert len(lines) == 1 and "rmx" in lines[0], (
+                f"D8: want one SessionStart line saying rmx is not on PATH: {lines}")
+            return
+    
+        rows = iu.failure_rows(root)[before:]
+        assert len(rows) == 1, (
+            f"D8: want ONE counted failure (a parseable row); rows {rows}; the file:\n"
+            f"{(root / iu.HOOK_FAILURES).read_text() if (root / iu.HOOK_FAILURES).exists() else ''}")
+        row = rows[0]
+        assert {"hook", "exit", "stderr"} <= set(row), row
+        assert isinstance(row["hook"], str) and row["hook"], row
+        if case == "old-rmx":
+            assert (row["exit"], row["stderr"]) == (2, iu.OLD_RMX_LAST_LINE), row
+        if case == "quoted-stderr":
+            assert row["stderr"] == 'Error: "q"', row
+        if case == "long-stderr":
+>           assert row["stderr"].startswith("Error: xxx") and len(row["stderr"]) <= _CAUSE_CAP, (
+                f"M1: the row's cause is {len(row['stderr'])} characters, over {_CAUSE_CAP}")
+E           AssertionError: M1: the row's cause is 500 characters, over 200
+E           assert (True and 500 <= 200)
+E            +  where True = <built-in method startswith of str object at 0x1054b4e10>('Error: xxx')
+E            +    where <built-in method startswith of str object at 0x1054b4e10> = 'Error: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx...xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'.startswith
+E            +  and   500 = len('Error: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx...xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx')
+
+tests/test_instruction_dispatch.py:636: AssertionError
+___________ test_capture_failures_are_counted[input-PreToolUse-only] ___________
+
+event = 'input', option = 'PreToolUse-only'
+
+    @pytest.mark.parametrize("event,option", _CAPTURE_CASES,
+                             ids=[f"{e}-{o}" if o != "all" else e for e, o in _CAPTURE_CASES])
+    def test_capture_failures_are_counted(event, option):
+        """AC-8 (D9). Option absent: each of the four capture commands is exactly HEAD's
+        (`<HOOK_ENV>rmx focus hook --event <e> 2>/dev/null || true`). Option on: each is one
+        command holding no `2>/dev/null` and no `|| true`; fired with `<store>/stm` unwritable it
+        exits 0 and `hook_failures.jsonl` gains ONE row; the next SessionStart prints exactly one
+        `rmx focus hook: 1 capture failure(s) since <ts> (last: <event>: <cause>)` line (the event
+        named as the capture event or its hook event) and no dispatcher-failed line; fired again,
+        it prints none. `tool-pre` reaches `Stm._write_inflight`, which swallows an OSError today
+        (a trap for GREEN: C13 says a capture failure is counted).
+        `input-PreToolUse-only` (bsd-i1b3 r1 B3): `--instructions PreToolUse`, no SessionStart.
+        Counting is on, so the failure is still said at SessionStart: the report entry renders
+        whenever counting is on, not only when SessionStart is listed.
+        HEAD: the option renders the capture commands unchanged (`2>/dev/null || true`)."""
+        from refmatrix.hooks import HOOK_ENV
+        root, proj = iu.sandbox()
+        iu.install_local(proj)
+        r = iu.apply(root)
+        assert r.returncode == 0, iu.out_of(r)[-1500:]
+        base = _capture_commands(iu.render_hooks(proj, instructions=None))
+        on_hooks = (iu.render_hooks(proj, instructions=("PreToolUse",))
+                    if option == "PreToolUse-only" else iu.dispatch_hooks(proj))
+        on = _capture_commands(on_hooks)
+        if option == "PreToolUse-only":
+>           assert len(iu.dispatch_hooks_of(on_hooks, "SessionStart")) == 1, (
+                "B3: counting is on (`--instructions PreToolUse`) but no SessionStart report entry "
+                f"renders: {[hk['command'][-80:] for e in on_hooks.get('SessionStart', []) for hk in e['hooks']]}")
+E           AssertionError: B3: counting is on (`--instructions PreToolUse`) but no SessionStart report entry renders: ['FORK_SAFETY=YES; export TOKENIZERS_PARALLELISM=false; rmx curator status || true', '; export TOKENIZERS_PARALLELISM=false; rmx sync --flush-queue --async >/dev/null', 'Y=YES; export TOKENIZERS_PARALLELISM=false; rmx focus hook --event session-start', 'false; rmx memory recall --session-start --k 12 --scope both --pack --timeout 10', "ivate/tmp/rmx-mzx81qei/h/.claude/projects/-private-tmp-rmx-mzx81qei-r-79/memory'", 'export TOKENIZERS_PARALLELISM=false; rmx recall-state --handoff --max-bytes 9000', 'FORK_SAFETY=YES; export TOKENIZERS_PARALLELISM=false; rmx focus context --top 15']
+E           assert 0 == 1
+E            +  where 0 = len([])
+E            +    where [] = <function dispatch_hooks_of at 0x113a89590>({'PostToolUse': [{'hooks': [{'command': 'export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; ex...YES; export TOKENIZERS_PARALLELISM=false; rmx focus context --top 15', 'type': 'command'}], 'matcher': 'resume'}], ...}, 'SessionStart')
+E            +      where <function dispatch_hooks_of at 0x113a89590> = iu.dispatch_hooks_of
+
+tests/test_hook_wiring.py:588: AssertionError
+____________ test_parallel_tool_pre_captures_are_not_misattributed _____________
+
+    def test_parallel_tool_pre_captures_are_not_misattributed():
+        """bsd-i1b3 r1 S2 (probe p7). Claude Code runs parallel tool calls, so the generated
+        `tool-pre` capture command runs concurrently for one session. Under the option a failure is
+        counted (D9), so a failure that is not one must not be: with one fixed temp name
+        (`.inflight.json.tmp`) one process's `os.replace` takes another's temp file and the loser
+        is counted as a `FileNotFoundError` blamed on the wrong call. With a per-process temp name
+        no row is written. Three rounds of 24 parallel captures, one session, a writable store.
+        The lost-entry race under the read-modify-write is bug-332 and is NOT asserted here.
+        `7b6c8bef`: fixed temp name; a misattributed row is expected in at least one round."""
+        import subprocess
+        root, proj = iu.sandbox()
+        iu.install_local(proj)
+        r = iu.apply(root)
+        assert r.returncode == 0, iu.out_of(r)[-1500:]
+        on = _capture_commands(iu.dispatch_hooks(proj))
+        (_ev, cmd), = on["tool-pre"]
+        env = iu.hook_env(root)
+        errs = []
+        for rnd in range(3):
+            procs = []
+            for i in range(24):
+                p = subprocess.Popen(["/bin/bash", "-c", cmd], stdin=subprocess.PIPE,
+                                     stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env,
+                                     cwd=str(proj))
+                procs.append((p, json.dumps(iu.bash_env(proj, "i1b3par01", f"ls /tmp/r{rnd}x{i}"))))
+            for p, data in procs:
+                p.stdin.write(data.encode())
+                p.stdin.close()
+            for p, _data in procs:
+                p.wait(timeout=60)
+                err = p.stderr.read().decode("utf-8", "replace")
+                p.stdout.close()
+                p.stderr.close()
+                assert p.returncode == 0, (p.returncode, err[-400:])
+                if err.strip():
+                    errs.append(err.strip()[-200:])
+        rows = iu.failure_rows(root)
+>       assert rows == [], (
+            f"S2: {len(rows)} capture failure row(s) from parallel tool-pre captures that did not "
+            f"fail: {[x.get('stderr') for x in rows][:3]}; stderr {errs[:3]}")
+E       AssertionError: S2: 4 capture failure row(s) from parallel tool-pre captures that did not fail: ["Error: focus hook tool-pre: STM not written: FileNotFoundError: [Errno 2] No such file or directory: '/private/tmp/rmx-mzx81qei/r/80/.refmatrix/stm/i1b3par01.inflight.json.tmp' -> '/private/tmp/rmx-mzx81qei/r/80/.refmatrix/stm/i1b3par01.inflight.json'", "Error: focus hook tool-pre: STM not written: FileNotFoundError: [Errno 2] No such file or directory: '/private/tmp/rmx-mzx81qei/r/80/.refmatrix/stm/i1b3par01.inflight.json.tmp' -> '/private/tmp/rmx-mzx81qei/r/80/.refmatrix/stm/i1b3par01.inflight.json'", "Error: focus hook tool-pre: STM not written: FileNotFoundError: [Errno 2] No such file or directory: '/private/tmp/rmx-mzx81qei/r/80/.refmatrix/stm/i1b3par01.inflight.json.tmp' -> '/private/tmp/rmx-mzx81qei/r/80/.refmatrix/stm/i1b3par01.inflight.json'"]; stderr ["tFoundError: [Errno 2] No such file or directory: '/private/tmp/rmx-mzx81qei/r/80/.refmatrix/stm/i1b3par01.inflight.json.tmp' -> '/private/tmp/rmx-mzx81qei/r/80/.refmatrix/stm/i1b3par01.inflight.json'", "tFoundError: [Errno 2] No such file or directory: '/private/tmp/rmx-mzx81qei/r/80/.refmatrix/stm/i1b3par01.inflight.json.tmp' -> '/private/tmp/rmx-mzx81qei/r/80/.refmatrix/stm/i1b3par01.inflight.json'", "tFoundError: [Errno 2] No such file or directory: '/private/tmp/rmx-mzx81qei/r/80/.refmatrix/stm/i1b3par01.inflight.json.tmp' -> '/private/tmp/rmx-mzx81qei/r/80/.refmatrix/stm/i1b3par01.inflight.json'"]
+E       assert [{'event': 't...apture', ...}] == []
+E         
+E         Left contains 4 more items, first extra item: {'event': 'tool-pre', 'exit': 1, 'hook': 'capture tool-pre', 'kind': 'capture', ...}
+E         Use -v to get more diff
+
+tests/test_hook_wiring.py:663: AssertionError
+______________________ test_apply_refuses[prefilter-tab] _______________________
+
+case = 'prefilter-tab'
+proj = (PosixPath('/private/tmp/rmx-mzx81qei/r/145/.refmatrix'), PosixPath('/private/tmp/rmx-mzx81qei/r/145'))
+
+    @pytest.mark.parametrize("case", _REFUSALS)
+    def test_apply_refuses(case, proj):
+        """AC-2: one case per refusal in #d3. `--apply` exits non-zero, stderr names the file and
+        the rule, and the compiled file is unchanged.
+    
+        `ask-unverified` / `context-without-fallback` hold while `ASK_VERIFIED` /
+        `CONTEXT_VERIFIED` are off (probe P2 / P1 not yet committed, task-I1.b0 #verdicts): the
+        commit that flips a constant on its evidence turns its case into an acceptance case."""
+        root, p = proj
+        u.install_local(p)
+        r0 = u.apply(root)
+        assert r0.returncode == 0, u.out_of(r0)
+        before = u.compiled_bytes(p)
+        settings_before = (p / ".claude" / "settings.json").read_bytes()
+        files, groups = _bad(case, p)
+        try:
+            r = u.apply(root)
+        finally:
+            for f in files:
+                if f.exists():
+                    f.chmod(0o644)
+>       assert r.returncode != 0, (
+            f"--apply accepted a bad unit ({case}); exit {r.returncode}:\n{u.out_of(r)}")
+E       AssertionError: --apply accepted a bad unit (prefilter-tab); exit 0:
+E         write /private/tmp/rmx-mzx81qei/r/145/.claude/settings.json
+E         write /private/tmp/rmx-mzx81qei/r/145/.claude/rmx-instructions.json
+E         write /private/tmp/rmx-mzx81qei/r/145/.claude/rmx-instructions.prefilter
+E         write /private/tmp/rmx-mzx81qei/r/145/.claude/rmx-hooks.json (flags)
+E         
+E       assert 0 != 0
+E        +  where 0 = CompletedProcess(args=['/Users/rmxtest6/.venv-lane/bin/rmx', 'install-hooks', '--no-git', '--no-briefing', '--no-agent....claude/rmx-instructions.prefilter\nwrite /private/tmp/rmx-mzx81qei/r/145/.claude/rmx-hooks.json (flags)\n', stderr='').returncode
+
+tests/test_instruction_units.py:288: AssertionError
+____________________ test_apply_refuses[prefilter-control] _____________________
+
+case = 'prefilter-control'
+proj = (PosixPath('/private/tmp/rmx-mzx81qei/r/146/.refmatrix'), PosixPath('/private/tmp/rmx-mzx81qei/r/146'))
+
+    @pytest.mark.parametrize("case", _REFUSALS)
+    def test_apply_refuses(case, proj):
+        """AC-2: one case per refusal in #d3. `--apply` exits non-zero, stderr names the file and
+        the rule, and the compiled file is unchanged.
+    
+        `ask-unverified` / `context-without-fallback` hold while `ASK_VERIFIED` /
+        `CONTEXT_VERIFIED` are off (probe P2 / P1 not yet committed, task-I1.b0 #verdicts): the
+        commit that flips a constant on its evidence turns its case into an acceptance case."""
+        root, p = proj
+        u.install_local(p)
+        r0 = u.apply(root)
+        assert r0.returncode == 0, u.out_of(r0)
+        before = u.compiled_bytes(p)
+        settings_before = (p / ".claude" / "settings.json").read_bytes()
+        files, groups = _bad(case, p)
+        try:
+            r = u.apply(root)
+        finally:
+            for f in files:
+                if f.exists():
+                    f.chmod(0o644)
+>       assert r.returncode != 0, (
+            f"--apply accepted a bad unit ({case}); exit {r.returncode}:\n{u.out_of(r)}")
+E       AssertionError: --apply accepted a bad unit (prefilter-control); exit 0:
+E         write /private/tmp/rmx-mzx81qei/r/146/.claude/settings.json
+E         write /private/tmp/rmx-mzx81qei/r/146/.claude/rmx-instructions.json
+E         write /private/tmp/rmx-mzx81qei/r/146/.claude/rmx-instructions.prefilter
+E         write /private/tmp/rmx-mzx81qei/r/146/.claude/rmx-hooks.json (flags)
+E         
+E       assert 0 != 0
+E        +  where 0 = CompletedProcess(args=['/Users/rmxtest6/.venv-lane/bin/rmx', 'install-hooks', '--no-git', '--no-briefing', '--no-agent....claude/rmx-instructions.prefilter\nwrite /private/tmp/rmx-mzx81qei/r/146/.claude/rmx-hooks.json (flags)\n', stderr='').returncode
+
+tests/test_instruction_units.py:288: AssertionError
+____________________ test_instructions_view[hook-failures] _____________________
+
+fmt = 'hook-failures'
+
+    @pytest.mark.parametrize("fmt", ["text", "json", "unreadable-import", "hook-failures"])
+    def test_instructions_view(fmt):
+        """AC-8 (D9). After AC-5's two loads, `rmx telemetry --context` shows, per unit and agent
+        type, the count by outcome, the bytes and the last use, and the unreadable lines. JSON
+        (`--format json`): `instructions.units` has one entry per (unit, agent type) --
+        `{"unit", "name", "agent_type", "outcomes", "bytes", "last"}` -- and
+        `instructions.unreadable_lines`; the `CLAUDE.md` hash is shown by name (`name` holds
+        `CLAUDE.md`). Text: one line per entry carrying the name, the outcome, the bytes and the
+        last use (to the minute); the subagent's line carries its agent type.
+        HEAD: no `InstructionsLoaded` entry is generated, so nothing is recorded.
+        `unreadable-import`: bsd-i1b2 r1 M2 (`_unreadable_import_is_noted`)."""
+        if fmt == "unreadable-import":
+            return _unreadable_import_is_noted()
+        if fmt == "hook-failures":
+>           return _hook_failures_are_counted()
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_context_cost.py:871: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    def _hook_failures_are_counted() -> None:
+        """S4 (bsd-i1b3 r1): task-I1.b3 risk 7 names `rmx telemetry --context` as a loud point for
+        the dispatcher's failures, so the `instructions` view reports `<store>/hook_failures.jsonl`.
+        The file holds three rows in the wrapper's shape (two dispatcher, one capture). JSON:
+        `instructions.hook_failures == 3`. Text: one line naming `hook_failures` with the count.
+        `7b6c8bef`: the view does not read the file."""
+        root, _proj = iu.sandbox()
+        rows = [{"ts": 1764140000, "hook": "rules fire PreToolUse", "kind": "dispatcher", "exit": 1,
+                 "stderr": "Error: compiled table unreadable"},
+                {"ts": 1764140060, "hook": "rules fire PreToolUse", "kind": "dispatcher", "exit": 2,
+                 "stderr": "Error: No such command 'rules'."},
+                {"ts": 1764140120, "hook": "focus hook tool", "kind": "capture", "event": "tool",
+                 "exit": 1, "stderr": "PermissionError: stm"}]
+        (root / "hook_failures.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows),
+                                                  encoding="utf-8")
+        j = iu.telemetry_context(root, json_format=True)
+        t = iu.telemetry_context(root, json_format=False)
+        assert j.returncode == 0 and t.returncode == 0, (j.stderr[-600:], t.stderr[-600:])
+        view = json.loads(j.stdout).get("instructions") or {}
+>       assert view.get("hook_failures") == 3, (
+            f"S4: the instructions view does not report hook_failures' count: {view}")
+E       AssertionError: S4: the instructions view does not report hook_failures' count: {'units': [], 'unreadable_lines': 0}
+E       assert None == 3
+E        +  where None = <built-in method get of dict object at 0x1164a3540>('hook_failures')
+E        +    where <built-in method get of dict object at 0x1164a3540> = {'units': [], 'unreadable_lines': 0}.get
+
+tests/test_context_cost.py:851: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_instruction_dispatch.py::test_deny_who_where[subshell-cd-no-store-then-ls]
+FAILED tests/test_instruction_dispatch.py::test_gate_once[unreadable-marker]
+FAILED tests/test_instruction_dispatch.py::test_overflow_becomes_a_pointer[reversed]
+FAILED tests/test_instruction_dispatch.py::test_failures_allow_and_are_counted[long-stderr]
+FAILED tests/test_hook_wiring.py::test_capture_failures_are_counted[input-PreToolUse-only]
+FAILED tests/test_hook_wiring.py::test_parallel_tool_pre_captures_are_not_misattributed
+FAILED tests/test_instruction_units.py::test_apply_refuses[prefilter-tab] - A...
+FAILED tests/test_instruction_units.py::test_apply_refuses[prefilter-control]
+FAILED tests/test_context_cost.py::test_instructions_view[hook-failures] - As...
+9 failed, 214 passed in 132.13s (0:02:12)
+exit 1

@@ -1,0 +1,45 @@
+# local-lane slot=rmxtest2 sha=31396ddc018a0d2e736b4d39a2f8f11c94bc7d15 start=2026-11-26 09:40:02 load={ 14.87 13.17 12.36 }
+pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest2/lane/runs/i1b3-foldmut-X6.ekVn/src/refmatrix as checked-hash (bug-037)
+F                                                                        [100%]
+=================================== FAILURES ===================================
+_________________ test_failures_allow_and_are_counted[bad-row] _________________
+
+case = 'bad-row'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest2/pytest-272/test_failures_allow_and_are_co0')
+
+    @pytest.mark.parametrize("case", _AC7)
+    def test_failures_allow_and_are_counted(case, tmp_path):
+        """AC-7 (D8, ADR-0007 #dispatcher-failure, bug-308). A call `sample-deny` would deny
+        (`rmfoo --all build/`) under one failure each: the compiled table removed; holding `{`;
+        mode 000; an `rmx` that is click's usage error at exit 2 (an older deploy). The command
+        exits 0 (never 2), prints no deny, and `<store>/hook_failures.jsonl` gains ONE row with
+        `hook`, `exit` and `stderr` (the old rmx: exit 2 and its last stderr line). The state is
+        then repaired and the dispatcher's SessionStart entry prints exactly one
+        `rmx rules: dispatcher failed 1 time(s) since <ts> (last: <cause>)` line; fired again with
+        no new failure it prints none. `no-rmx`: no `rmx` on PATH -> the call exits 0 unblocked,
+        and the SessionStart entry's shell preamble prints one line naming `rmx`.
+        The fold of bsd-i1b3 r1: `quoted-stderr` (G4, X5): an rmx failing with `Error: "q"` gives
+        a row that parses and keeps `"q"`, and the report's cause keeps it too. `long-stderr` (M1):
+        a 500-character stderr line is capped at 200 characters in the row and in the report.
+        `bad-row` (G4, X6): a planted non-JSON line in `hook_failures.jsonl` is reported once at
+        SessionStart (`rmx rules: 1 unreadable line(s) in …`) and not again.
+        HEAD: no dispatcher command is generated."""
+        root, proj, hooks = _setup()
+        if case == "bad-row":
+            fails = root / iu.HOOK_FAILURES
+            with fails.open("a", encoding="utf-8") as f:
+                f.write("this is not a JSON row\n")
+            out1, _res = iu.session_report(root, hooks, proj, S)
+            said = _UNREADABLE_RE.findall(out1)
+>           assert said == ["1"], f"G4: the unreadable line is not said once: {out1!r}"
+E           AssertionError: G4: the unreadable line is not said once: 'unowned_in_root=1 (see rmx recall-state)\nrmx session-pointer: migrated=0 legacy_pointers_dropped=0 pruned=0\n'
+E           assert [] == ['1']
+E             
+E             Right contains one more item: '1'
+E             Use -v to get more diff
+
+tests/test_instruction_dispatch.py:581: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_instruction_dispatch.py::test_failures_allow_and_are_counted[bad-row]
+1 failed in 1.01s
+exit 1

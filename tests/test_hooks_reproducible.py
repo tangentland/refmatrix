@@ -324,7 +324,11 @@ def _held_writer(root: Path):
 
 _CLASS_CASES = ["clean", "clean-beside-held-writer", "rule-drift", "local-edited",
                 "fire-broken", "agent-drift", "rule-edited-apply-without-force",
-                "agent-skills-line", "pack-not-selected", "init-then-check"]
+                "agent-skills-line", "pack-not-selected", "init-then-check",
+                # bsd-i1b3 r1 G3 (mutants X3, X4, X10): the prefilter sidecar is a generated
+                # artifact, removed when stale and checked like the compiled table.
+                "sidecar-stale-removed", "sidecar-drift", "sidecar-missing"]
+_SIDECAR = Path(".claude") / "rmx-instructions.prefilter"
 
 
 @pytest.mark.parametrize("case", _CLASS_CASES)
@@ -449,6 +453,31 @@ def test_check_classes(case, _overlay, request, tmp_path, monkeypatch):
         assert r.returncode == 0, f"agent drift failed --check before H1.c (#agents-leg):\n{out}"
         assert _iu.lines_with(out, "drift", "gmd-curator.md"), (
             f"an installed agent whose `tools:` line differs is not printed as drift:\n{out}")
+    elif case.startswith("sidecar-"):
+        side = proj / _SIDECAR
+        assert side.is_file(), f"fixture: --apply wrote no sidecar at {side}"
+        r = _iu.check(root, **pp)
+        assert r.returncode == 0, _iu.out_of(r)
+        if case == "sidecar-stale-removed":
+            # Every unit that delivers on a tool event removed: the sidecar is stale.
+            for uid in ("sample-deny", "sample-gate", "sample-context"):
+                (proj / ".claude" / "triggers" / f"{uid}.md").unlink()
+            r = _iu.apply(root, **pp)
+            assert r.returncode == 0, _iu.out_of(r)
+            assert not side.exists(), (
+                f"G3: --apply left a stale sidecar no unit delivers on:\n{side.read_text()}")
+            r = _iu.check(root, **pp)
+            assert r.returncode == 0, _iu.out_of(r)
+            return
+        if case == "sidecar-drift":
+            side.write_text(side.read_text() + "PreToolUse\thand-edited\n")
+        else:
+            side.unlink()
+        r = _iu.check(root, **pp)
+        out = _iu.out_of(r)
+        assert r.returncode != 0, f"G3: --check passed with the sidecar {case[8:]}:\n{out}"
+        assert _iu.lines_with(out, "rmx-instructions.prefilter"), (
+            f"no line names the sidecar:\n{out}")
     else:
         raise AssertionError(case)
 

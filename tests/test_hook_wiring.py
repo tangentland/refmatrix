@@ -555,8 +555,14 @@ def _capture_envelope(proj: Path, event: str) -> dict:
     return dict(iu.envelope(proj, "Stop", S8, stop_hook_active=False), transcript_path=str(t))
 
 
-@pytest.mark.parametrize("event", iu.CAPTURE_EVENTS)
-def test_capture_failures_are_counted(event):
+# (capture event, the recorded option): every b3 event, and (bsd-i1b3 r1 B3) the option
+# listing PreToolUse alone -- counting is on, SessionStart is not listed.
+_CAPTURE_CASES = [(e, "all") for e in iu.CAPTURE_EVENTS] + [("input", "PreToolUse-only")]
+
+
+@pytest.mark.parametrize("event,option", _CAPTURE_CASES,
+                         ids=[f"{e}-{o}" if o != "all" else e for e, o in _CAPTURE_CASES])
+def test_capture_failures_are_counted(event, option):
     """AC-8 (D9). Option absent: each of the four capture commands is exactly HEAD's
     (`<HOOK_ENV>rmx focus hook --event <e> 2>/dev/null || true`). Option on: each is one
     command holding no `2>/dev/null` and no `|| true`; fired with `<store>/stm` unwritable it
@@ -565,6 +571,9 @@ def test_capture_failures_are_counted(event):
     named as the capture event or its hook event) and no dispatcher-failed line; fired again,
     it prints none. `tool-pre` reaches `Stm._write_inflight`, which swallows an OSError today
     (a trap for GREEN: C13 says a capture failure is counted).
+    `input-PreToolUse-only` (bsd-i1b3 r1 B3): `--instructions PreToolUse`, no SessionStart.
+    Counting is on, so the failure is still said at SessionStart: the report entry renders
+    whenever counting is on, not only when SessionStart is listed.
     HEAD: the option renders the capture commands unchanged (`2>/dev/null || true`)."""
     from refmatrix.hooks import HOOK_ENV
     root, proj = iu.sandbox()
@@ -572,8 +581,13 @@ def test_capture_failures_are_counted(event):
     r = iu.apply(root)
     assert r.returncode == 0, iu.out_of(r)[-1500:]
     base = _capture_commands(iu.render_hooks(proj, instructions=None))
-    on_hooks = iu.dispatch_hooks(proj)
+    on_hooks = (iu.render_hooks(proj, instructions=("PreToolUse",))
+                if option == "PreToolUse-only" else iu.dispatch_hooks(proj))
     on = _capture_commands(on_hooks)
+    if option == "PreToolUse-only":
+        assert len(iu.dispatch_hooks_of(on_hooks, "SessionStart")) == 1, (
+            "B3: counting is on (`--instructions PreToolUse`) but no SessionStart report entry "
+            f"renders: {[hk['command'][-80:] for e in on_hooks.get('SessionStart', []) for hk in e['hooks']]}")
     for e in iu.CAPTURE_EVENTS:
         assert [c for _ev, c in base.get(e, [])] == [
             HOOK_ENV + f"rmx focus hook --event {e} 2>/dev/null || true"], (e, base.get(e))
@@ -607,3 +621,45 @@ def test_capture_failures_are_counted(event):
         f"a capture failure was reported as a dispatcher failure: {out1!r}")
     out2, _res = iu.session_report(root, on_hooks, proj, S8)
     assert not iu.CAPTURE_FAILED_RE.search(out2), f"D9: said twice for one count: {out2!r}"
+
+
+def test_parallel_tool_pre_captures_are_not_misattributed():
+    """bsd-i1b3 r1 S2 (probe p7). Claude Code runs parallel tool calls, so the generated
+    `tool-pre` capture command runs concurrently for one session. Under the option a failure is
+    counted (D9), so a failure that is not one must not be: with one fixed temp name
+    (`.inflight.json.tmp`) one process's `os.replace` takes another's temp file and the loser
+    is counted as a `FileNotFoundError` blamed on the wrong call. With a per-process temp name
+    no row is written. Three rounds of 24 parallel captures, one session, a writable store.
+    The lost-entry race under the read-modify-write is bug-332 and is NOT asserted here.
+    `7b6c8bef`: fixed temp name; a misattributed row is expected in at least one round."""
+    import subprocess
+    root, proj = iu.sandbox()
+    iu.install_local(proj)
+    r = iu.apply(root)
+    assert r.returncode == 0, iu.out_of(r)[-1500:]
+    on = _capture_commands(iu.dispatch_hooks(proj))
+    (_ev, cmd), = on["tool-pre"]
+    env = iu.hook_env(root)
+    errs = []
+    for rnd in range(3):
+        procs = []
+        for i in range(24):
+            p = subprocess.Popen(["/bin/bash", "-c", cmd], stdin=subprocess.PIPE,
+                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env,
+                                 cwd=str(proj))
+            procs.append((p, json.dumps(iu.bash_env(proj, "i1b3par01", f"ls /tmp/r{rnd}x{i}"))))
+        for p, data in procs:
+            p.stdin.write(data.encode())
+            p.stdin.close()
+        for p, _data in procs:
+            p.wait(timeout=60)
+            err = p.stderr.read().decode("utf-8", "replace")
+            p.stdout.close()
+            p.stderr.close()
+            assert p.returncode == 0, (p.returncode, err[-400:])
+            if err.strip():
+                errs.append(err.strip()[-200:])
+    rows = iu.failure_rows(root)
+    assert rows == [], (
+        f"S2: {len(rows)} capture failure row(s) from parallel tool-pre captures that did not "
+        f"fail: {[x.get('stderr') for x in rows][:3]}; stderr {errs[:3]}")

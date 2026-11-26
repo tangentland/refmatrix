@@ -230,8 +230,11 @@ def _bad(case: str, proj_dir: Path) -> "tuple[list[Path], list[tuple[str, ...]]]
         # s-2 (bsd-i1b1 r1, lead ruling): the dispatcher (I1.b3) tests raw stdin bytes, the
         # fixture runner a json.dumps; a prefilter spanning JSON structure (`"`, `\`, `:`)
         # cannot be checked the same way in both, so it is refused at compile.
+        # bsd-i1b3 r1 M3: a character below 0x20 too. A tab splits the sidecar's
+        # `<event>\t<pattern>` line and a newline ends it, so the pattern under-matches.
         lit = {"prefilter-quote": 'zap"me', "prefilter-backslash": "zap\\me",
-               "prefilter-colon": "zap: me"}[case]
+               "prefilter-colon": "zap: me", "prefilter-tab": "zap\tme",
+               "prefilter-control": "zap\x07me"}[case]
         un = _unit("deny")
         un["bind"][0]["prefilter"] = lit
         return [_write(_place(proj_dir, "deny", "refused-case"),
@@ -256,7 +259,9 @@ _REFUSALS = ["unknown-key", "unknown-bind-key", "no-fire-fixture", "no-pass-fixt
              "kind-dir-deny-in-rules", "kind-dir-check-in-triggers",
              "not-a-unit-trigger", "not-a-unit-check", "units-misspelt",
              "prefilter-quote", "prefilter-backslash", "prefilter-colon",
-             "fixture-commits-over-cap"]
+             "fixture-commits-over-cap",
+             # the fold of bsd-i1b3 r1 (M3)
+             "prefilter-tab", "prefilter-control"]
 
 
 @pytest.mark.parametrize("case", _REFUSALS)
