@@ -1,0 +1,30 @@
+{
+ "target": "dispatcher",
+ "sidecar": [
+  "PreToolUse\tgit commit|launchit|rmfoo|shipit|zapstore",
+  "PostToolUse\tmigrations/"
+ ],
+ "n": 200,
+ "hook": {
+  "median_ms": 4.04,
+  "p95_ms": 4.65,
+  "min_ms": 3.65,
+  "max_ms": 5.63
+ },
+ "floor": {
+  "median_ms": 2.09,
+  "p95_ms": 2.65,
+  "min_ms": 1.9,
+  "max_ms": 3.02
+ },
+ "added_median_ms": 1.95,
+ "band": "median<=10ms: the form stands",
+ "load_avg": [
+  8.54,
+  8.57,
+  8.69
+ ],
+ "machine": "arm64",
+ "command_len": 1428,
+ "command_head": "export RMX_INVOCATION_SOURCE=hook PATH=\"$HOME/bin:$HOME/.local/bin:$PATH\"; export OBJC_DISABLE_INITIALIZE_FORK_SAFETY=YES; export TOKENIZERS_PARALLELISM=false; "
+}
