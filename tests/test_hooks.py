@@ -459,9 +459,8 @@ def test_stack_term_guard_reads_a_pack_by_its_forms(line, label):
 # ---- H1.b AC-3: one preamble per core (#d5) ------------------------------------------------
 #
 # Each core keeps `#project-profile` as its preamble: the marker line where H1.c renders the
-# practice stance, the profile pointer, and the ONE sentence that says to read the role's
-# overlay (its only delivery until H1.c preloads it; ADR-0007 #removal-order). Every other
-# `.local.md` mention became "the project overlay". `skills:` is generated (H1.c) and written by
+# practice stance and the profile pointer. Since task-H1.c D4 the overlay arrives by preload (the
+# `<role>-local` skill), so no core names `.local.md` at all (AC-7; ADR-0007 #removal-order). `skills:` is generated (H1.c) and written by
 # hand only in installed files (I1.d #preloads), never in a core.
 
 STANCE_MARKER = "<!-- rmx:practice-stance -->"
@@ -502,14 +501,13 @@ def preamble_problems(role: str, text: str) -> "list[str]":
                         f"`{STANCE_MARKER}`")
     elif marks[0] not in section:
         problems.append("the practice-stance marker is outside #project-profile")
-    local = [(i, ln.count(".local.md")) for i, ln in enumerate(lines) if ".local.md" in ln]
-    total = sum(n for _, n in local)
-    if total != 1:
-        problems.append(f"`.local.md` named {total} time(s); want once, in the overlay sentence")
-    elif local[0][0] not in section:
-        problems.append("`.local.md` named outside #project-profile")
-    elif f".claude/agents/{role}.local.md" not in lines[local[0][0]]:
-        problems.append(f"the overlay sentence does not name `.claude/agents/{role}.local.md`")
+    # task-H1.c D4 (ADR-0007 #composition-rules, #removal-order): the overlay arrives by preload
+    # as the `<role>-local` skill, so the one overlay sentence leaves every core in the commit
+    # that installs that preload; no core names `.local.md` anywhere.
+    total = sum(ln.count(".local.md") for ln in lines)
+    if total:
+        problems.append(f"`.local.md` named {total} time(s); want none: the overlay arrives as "
+                        f"the `{role}-local` skill (task-H1.c D4)")
     if start is not None and not any("PROJECT_PROFILE.md" in lines[i] for i in section):
         problems.append("#project-profile does not point at `.claude/PROJECT_PROFILE.md`")
     return problems
@@ -526,8 +524,13 @@ def test_core_preamble(role):
 
 def _plant_preamble(text: str, plant: str) -> str:
     lines = text.splitlines()
-    if plant == "second-local-md":
+    if plant == "local-md-at-end":
         lines.append("Project specifics go in the `.local.md` overlay.")
+    elif plant == "local-md-in-preamble":
+        at = next(i for i, ln in enumerate(lines) if ln.strip() == STANCE_MARKER)
+        lines.insert(at + 1, f"If `.claude/agents/{_PLANT_CORE[7:-3]}.local.md` exists, read it.")
+    elif plant == "local-md-in-frontmatter":
+        lines.insert(1, "overlay: .claude/agents/x.local.md")
     elif plant == "missing-marker":
         lines = [ln for ln in lines if ln.strip() != STANCE_MARKER]
     elif plant == "marker-outside":
@@ -541,7 +544,10 @@ def _plant_preamble(text: str, plant: str) -> str:
 
 
 _PREAMBLE_PLANTS = {
-    "second-local-md": "`.local.md` named 2 time(s)",
+    # task-H1.c AC-7: a `.local.md` line anywhere in a core fails the guard
+    "local-md-at-end": "`.local.md` named 1 time(s)",
+    "local-md-in-preamble": "`.local.md` named 1 time(s)",
+    "local-md-in-frontmatter": "`.local.md` named 1 time(s)",
     "missing-marker": "0 practice-stance marker line(s)",
     "marker-outside": "the practice-stance marker is outside #project-profile",
     "skills-line": "a `skills:` key in the frontmatter",
@@ -550,8 +556,9 @@ _PREAMBLE_PLANTS = {
 
 @pytest.mark.parametrize("plant", sorted(_PREAMBLE_PLANTS))
 def test_core_preamble_fails_on_a_planted_input(plant):
-    """AC-3's must-fail cases on a real core: a second `.local.md` line, a missing marker (and
-    one moved out of the preamble), a `skills:` line. Each is the one problem reported."""
+    """AC-3's must-fail cases on a real core: a `.local.md` line (at the end, in the preamble or
+    in the frontmatter: task-H1.c AC-7), a missing marker (and one moved out of the preamble), a
+    `skills:` line. Each is the one problem reported."""
     files = dict(_packaged_markdown())
     name = _PLANT_CORE
     assert name in files, f"{name} is not packaged"

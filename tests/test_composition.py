@@ -1,0 +1,688 @@
+"""task-H1.c1 (plan-32): composition. `rmx init` and `rmx install-hooks --apply` compose a
+project's agents from the recorded roster, the detected stacks and the overlays
+(task-H1.c #d1 to #d6; ADR-0007 #composition #stack-detection #roster #composition-rules).
+
+Everything enters through the dev `rmx` as a child process, in the sandbox project of the
+per-test store (`tests/instruction_units_support.py`), with real files and real `git`. The child
+runs an overlay copy of this checkout's package that also ships the composition fixtures under
+`tests/fixtures/instruction_units/packaged/` (`SHIPS`): a fixture role `fixrole`, a stack pack
+`fixlang` (a manifest, an extension and `supplies:`), a framework pack `fixlang-web` on it, a cell
+of each for `fixrole` and one for `ch-test-engineer`, a template skill bound to `fixrole` and a
+fixture practice with a skill bound to it. Nothing in `src/` is patched. The one fake is a `git`
+PATH shim that holds `ls-files` (AC-4), registered in `workflow/test_mock_registry.md`.
+
+Contracts these tests fix that the spec leaves open (RED's traps, for the lead's ruling) are in
+`workflow/review-output/task-H1.c1-red-notes.md` #traps: the two knob names, the `--roster
+<names>` form, the `vendor` segment and the wording needles.
+"""
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import subprocess
+import time
+from pathlib import Path
+
+import pytest
+import yaml
+
+from tests import instruction_units_support as iu
+
+FLAGS = Path(".claude") / "rmx-hooks.json"
+SHIPS = ("agents/fixrole.md", "rules/stack-fixlang.md", "rules/stack-fixlang-web.md",
+         "skills/fixrole-fixlang/SKILL.md", "skills/fixrole-fixlang-web/SKILL.md",
+         "skills/ch-test-engineer-fixlang/SKILL.md", "skills/guide-for-fixrole/SKILL.md",
+         "practices/fixture-practice/skills/practice-fixrole-skill/SKILL.md")
+# install-hooks with no user-level writes; never `--force` (a fresh sandbox has nothing to force)
+BASE = ("install-hooks", "--no-git", "--no-briefing", "--no-agent-env", "--no-search")
+# task-H1.c #d2 `LS_FILES_TIMEOUT_S` (10 s) and #d5 `PRELOAD_BUDGET_BYTES` (50,000): "a test knob"
+# names no variable. RED's names (trap T2), read by the child.
+LS_FILES_TIMEOUT_ENV = "RMX_LS_FILES_TIMEOUT_S"
+PRELOAD_BUDGET_ENV = "RMX_PRELOAD_BUDGET_BYTES"
+PRELOAD_BUDGET_BYTES = 50_000
+CELL_MAX_BYTES = 6_000
+GIT_ID = ("-c", "user.name=rmx-test", "-c", "user.email=rmx-test@example.invalid",
+          "-c", "commit.gpgsign=false", "-c", "init.defaultBranch=main")
+# D3's order for fixrole in AC-6's project: practice, template skill, cells (base stack first),
+# local skill, overlay
+FIXROLE_LIST = ["practice-fixrole-skill", "guide-for-fixrole", "fixrole-fixlang",
+                "fixrole-fixlang-web", "my-fixrole-notes", "fixrole-local"]
+
+
+# ---- the overlay package and the sandbox -----------------------------------------------------
+
+@pytest.fixture(scope="module")
+def site(tmp_path_factory) -> str:
+    """The child PYTHONPATH of a refmatrix that also ships `SHIPS`."""
+    return iu.overlay_pythonpath(
+        iu.build_overlay_site(tmp_path_factory.mktemp("compose-site"), ships=SHIPS))
+
+
+def site_templates(site: str) -> Path:
+    return Path(site.split(os.pathsep)[0]) / "refmatrix" / "templates"
+
+
+def run(root: Path, site: str, *args, timeout: float = 120, **extra):
+    return iu.rmx(root, *args, timeout=timeout, PYTHONPATH=site, **extra)
+
+
+def apply(root: Path, site: str, *more, **extra):
+    return run(root, site, *BASE, "--apply", *more, **extra)
+
+
+def check(root: Path, site: str, **extra):
+    return run(root, site, "install-hooks", "--check", **extra)
+
+
+def ok(r, what: str = "the command") -> str:
+    out = iu.out_of(r)
+    assert r.returncode == 0, f"{what} exited {r.returncode}:\n{out}"
+    return out
+
+
+def git(proj: Path, *args: str) -> str:
+    r = subprocess.run(["git", *GIT_ID, "-C", str(proj), *args], capture_output=True,
+                       text=True, timeout=20)
+    assert r.returncode == 0, f"git {' '.join(args)}: {r.stderr}"
+    return r.stdout
+
+
+def write(proj: Path, files: "dict[str, str]") -> None:
+    for rel, text in files.items():
+        p = proj / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(text, encoding="utf-8")
+
+
+def repo(proj: Path, files: "dict[str, str] | None" = None) -> None:
+    """`git init` the project; write, track and commit `files` (none: no tracked file)."""
+    git(proj, "init", "-q")
+    if files:
+        write(proj, files)
+        git(proj, "add", "--", *files)
+        git(proj, "commit", "-q", "-m", "fixture")
+
+
+def fxl(n: int, d: str = "src") -> "dict[str, str]":
+    return {f"{d}/m{i}.fxl": f"// fixlang file {i}\n" for i in range(n)}
+
+
+MANIFEST = {"fixlang.toml": "name = 'app'\n"}
+WITH_FIXWEB = {"package.json": json.dumps({"dependencies": {"fixweb": "^1.0.0"}}) + "\n"}
+
+
+def flags_of(proj: Path) -> dict:
+    return json.loads((proj / FLAGS).read_text(encoding="utf-8"))
+
+
+def edit_flags(proj: Path, fn) -> None:
+    d = flags_of(proj)
+    fn(d)
+    (proj / FLAGS).write_text(json.dumps(d, indent=2) + "\n", encoding="utf-8")
+
+
+def stacks_of(proj: Path) -> dict:
+    return flags_of(proj).get("stacks") or {}
+
+
+def detected(proj: Path) -> dict:
+    return stacks_of(proj).get("detected") or {}
+
+
+def tree(proj: Path) -> "dict[str, bytes]":
+    """Every file of the project outside `.git/` and `.refmatrix/`, by relative path."""
+    out = {}
+    for p in sorted(proj.rglob("*")):
+        rel = p.relative_to(proj)
+        if rel.parts[0] in (".git", ".refmatrix") or not p.is_file():
+            continue
+        out[rel.as_posix()] = p.read_bytes()
+    return out
+
+
+def tree_diff(before: dict, after: dict) -> "list[str]":
+    return sorted(f"{'+' if k not in before else '-' if k not in after else '~'} {k}"
+                  for k in set(before) | set(after) if before.get(k) != after.get(k))
+
+
+def has_line(out: str, *needles: str, ci: bool = False) -> bool:
+    for ln in out.splitlines():
+        hay = ln.lower() if ci else ln
+        if all((n.lower() if ci else n) in hay for n in needles):
+            return True
+    return False
+
+
+def skills_of(text: str) -> "list[str] | None":
+    """The `skills:` list of an agent file: ONE frontmatter line (D3 "one `skills:` line"), or
+    None when it has none."""
+    lines = text.splitlines()
+    assert lines and lines[0] == "---", "no frontmatter"
+    close = lines.index("---", 1)
+    hits = [ln for ln in lines[1:close] if ln.startswith("skills:")]
+    if not hits:
+        assert not any(ln.lstrip().startswith("skills:") for ln in lines[1:close]), text
+        return None
+    assert len(hits) == 1, f"{len(hits)} `skills:` lines: {hits}"
+    value = yaml.safe_load(hits[0].split(":", 1)[1])
+    assert isinstance(value, list), f"`skills:` is not a one-line list: {hits[0]!r}"
+    return [str(v) for v in value]
+
+
+def without_skills_line(text: str) -> str:
+    return "".join(ln for ln in text.splitlines(keepends=True) if not ln.startswith("skills:"))
+
+
+def agent(proj: Path, role: str) -> str:
+    return (proj / ".claude" / "agents" / f"{role}.md").read_text(encoding="utf-8")
+
+
+def skill_file(proj: Path, name: str) -> Path:
+    return proj / ".claude" / "skills" / name / "SKILL.md"
+
+
+def local_skill(role: str, sid: str, token: str) -> str:
+    """A LOCAL skill unit bound to `role` by SubagentStart (AC-6's fourth source)."""
+    return f'''---
+gmd: "0.1"
+id: {sid}
+title: "A project's own skill for {role}"
+tags: [skill, local]
+name: {sid}
+description: "This project's notes for {role}."
+unit:
+  kind: skill
+  bind:
+    - event: SubagentStart
+      who: agent:{role}
+  priority: 5
+  fixtures:
+    fire:
+      - envelope:
+          hook_event_name: SubagentStart
+          session_id: fixture-session
+          agent_id: fixture-agent
+          agent_type: {role}
+    pass:
+      - envelope:
+          hook_event_name: SubagentStart
+          session_id: fixture-session
+          agent_id: fixture-agent
+          agent_type: ch-bsd
+---
+
+# Local notes {{#root}}
+
+{token}: the project's own skill.
+'''
+
+
+# ---- AC-2: the roster and the project's lines are kept ---------------------------------------
+
+_ROSTER_CASES = ["keeps", "unknown-agent", "unknown-pin", "unknown-practice", "not-json"]
+
+
+@pytest.mark.parametrize("case", _ROSTER_CASES)
+def test_roster_and_choices(case, site):
+    """AC-2 (#d1). `--apply --roster all` writes `roster`, `stacks` and `practices` beside
+    `flags`; a second `--apply` writes identical bytes; the project's own lines (`roster`,
+    `include`, `exclude`, `practices`) survive a hand edit, `detected` is rewritten. An unknown
+    agent, an unknown pin, an unknown practice and a file that is not JSON each exit non-zero,
+    name the fault, and write nothing. (M2)"""
+    root, proj = iu.sandbox()
+    repo(proj, MANIFEST)
+    ok(apply(root, site, "--roster", "all"), "--apply --roster all")
+    first = flags_of(proj)
+    assert {"flags", "roster", "stacks", "practices"} <= set(first), (
+        f"the flags file lacks D1's keys: {sorted(first)}")
+    assert "fixlang" in detected(proj), f"the tracked manifest was not detected: {first}"
+    if case == "keeps":
+        before = (proj / FLAGS).read_bytes()
+        ok(apply(root, site), "a second --apply")
+        assert (proj / FLAGS).read_bytes() == before, (
+            "a second --apply changed the flags file:\n"
+            f"{before.decode()}\n---\n{(proj / FLAGS).read_text()}")
+
+        def hand(d):
+            d["roster"] = {"agents": ["fixrole", "ch-test-engineer"], "commands": ["ch-plan"]}
+            d["practices"] = ["fixture-practice"]
+            d["stacks"]["include"] = ["fixlang-web"]
+            d["stacks"]["exclude"] = ["docker"]
+            d["stacks"]["detected"]["bogus-stack"] = {"by": "hand", "files": 1}
+        edit_flags(proj, hand)
+        handset = flags_of(proj)
+        ok(apply(root, site), "--apply after a hand edit")
+        after = flags_of(proj)
+        for key in ("roster", "practices"):
+            assert after.get(key) == handset[key], (
+                f"the project's `{key}` line was not kept: {handset[key]} -> {after.get(key)}")
+        for key in ("include", "exclude"):
+            assert after["stacks"].get(key) == handset["stacks"][key], (
+                f"the project's `stacks.{key}` was not kept: {after['stacks']}")
+        assert "bogus-stack" not in detected(proj), (
+            f"`detected` was not rewritten by --apply: {detected(proj)}")
+        return
+    if case == "unknown-agent":
+        before = tree(proj)
+        r = apply(root, site, "--roster", "ch-no-such-agent")
+        fault = "ch-no-such-agent"
+    elif case == "unknown-pin":
+        edit_flags(proj, lambda d: d["stacks"].__setitem__("include", ["no-such-stack"]))
+        before = tree(proj)
+        r = apply(root, site)
+        fault = "no-such-stack"
+    elif case == "unknown-practice":
+        edit_flags(proj, lambda d: d.__setitem__("practices", ["no-such-practice"]))
+        before = tree(proj)
+        r = apply(root, site)
+        fault = "no-such-practice"
+    elif case == "not-json":
+        (proj / FLAGS).write_text('{"flags": {not json\n', encoding="utf-8")
+        before = tree(proj)
+        r = apply(root, site, "--roster", "all")
+        fault = "rmx-hooks.json"
+    else:
+        raise AssertionError(case)
+    out = iu.out_of(r)
+    assert r.returncode != 0, f"{case} was accepted:\n{out}"
+    assert fault in out, f"the refusal does not name {fault!r}:\n{out}"
+    changed = tree_diff(before, tree(proj))
+    assert not changed, f"a refused --apply wrote files: {changed}\n{out}"
+
+
+# ---- AC-3: detection, branch by branch -------------------------------------------------------
+
+_DETECT_CASES = ["manifest", "five-files", "four-files", "untracked-ignored", "vendored",
+                 "framework-with-dep", "framework-without-dep", "include",
+                 "exclude-over-detection", "unmatched", "no-tracked-file", "no-git"]
+
+
+@pytest.mark.parametrize("case", _DETECT_CASES)
+def test_detection(case, site):
+    """AC-3 (#d2; ADR-0007 #stack-detection). Each branch asserts the recorded `stacks` key and
+    the printed lines of `--apply --roster all`. (M3 MIN_FILES 5 -> 4, M4 untracked counted, M5
+    a detection overriding `exclude`)"""
+    root, proj = iu.sandbox()
+    rule = proj / ".claude" / "rules" / "stack-fixlang.md"
+    if case == "manifest":
+        repo(proj, {"sub/fixlang.toml": "name = 'app'\n"})
+        out = ok(apply(root, site, "--roster", "all"))
+        det = detected(proj)
+        assert "fixlang" in det and "fixlang.toml" in str(det["fixlang"].get("by")), det
+        assert has_line(out, "fixlang", "fixlang.toml"), out
+        assert rule.is_file(), f"a detected stack's rule was not installed:\n{out}"
+    elif case == "five-files":
+        repo(proj, fxl(5))
+        out = ok(apply(root, site, "--roster", "all"))
+        det = detected(proj)
+        assert "fixlang" in det, f"5 tracked .fxl files did not detect fixlang: {det}\n{out}"
+        assert ".fxl" in str(det["fixlang"].get("by")), det
+        assert det["fixlang"].get("files") == 5, det
+        assert has_line(out, "fixlang", ".fxl"), out
+    elif case == "four-files":
+        repo(proj, fxl(4))
+        out = ok(apply(root, site, "--roster", "all"))
+        assert "fixlang" not in detected(proj), f"4 files detected a stack:\n{out}"
+        assert not rule.exists()
+        assert "stacks" in flags_of(proj), "no `stacks` key recorded"
+    elif case == "untracked-ignored":
+        repo(proj, {**fxl(3), ".gitignore": "ignored/\n"})
+        write(proj, {**fxl(2, "loose"), **fxl(2, "ignored")})
+        out = ok(apply(root, site, "--roster", "all"))
+        assert "fixlang" not in detected(proj), (
+            f"untracked or ignored files were counted (3 tracked + 2 untracked + 2 ignored):\n"
+            f"{detected(proj)}\n{out}")
+        assert not rule.exists()
+    elif case == "vendored":
+        repo(proj, fxl(5, "vendor/lib"))
+        out = ok(apply(root, site, "--roster", "all"))
+        assert "fixlang" not in detected(proj), f"vendored files were counted:\n{out}"
+        assert has_line(out, "vendor", "5"), f"the dropped vendored files are not counted:\n{out}"
+    elif case == "framework-with-dep":
+        repo(proj, {**fxl(5), **WITH_FIXWEB})
+        out = ok(apply(root, site, "--roster", "all"))
+        det = detected(proj)
+        assert {"fixlang", "fixlang-web"} <= set(det), det
+        assert "fixweb" in str(det["fixlang-web"].get("by")), det
+        assert has_line(out, "fixlang-web", "fixweb"), out
+        assert (proj / ".claude" / "rules" / "stack-fixlang-web.md").is_file()
+    elif case == "framework-without-dep":
+        repo(proj, {**fxl(5),
+                    "package.json": json.dumps({"dependencies": {"other": "1"}}) + "\n",
+                    "README.md": "This app could use fixweb one day.\n"})
+        out = ok(apply(root, site, "--roster", "all"))
+        det = detected(proj)
+        assert "fixlang" in det and "fixlang-web" not in det, (
+            f"a framework was detected without its dependency in a manifest's list: {det}")
+        assert not (proj / ".claude" / "rules" / "stack-fixlang-web.md").exists()
+    elif case == "include":
+        repo(proj, {"README.md": "nothing of fixlang here\n"})
+        ok(apply(root, site, "--roster", "all"))
+        assert not rule.exists()
+        edit_flags(proj, lambda d: d["stacks"].__setitem__("include", ["fixlang"]))
+        out = ok(apply(root, site))
+        assert stacks_of(proj).get("include") == ["fixlang"]
+        assert "fixlang" not in detected(proj)
+        assert rule.is_file(), f"an included stack's rule was not installed:\n{out}"
+        assert has_line(out, "fixlang", "include"), out
+    elif case == "exclude-over-detection":
+        repo(proj, fxl(5))
+        ok(apply(root, site, "--roster", "all"))
+        assert rule.is_file()
+        edit_flags(proj, lambda d: d["stacks"].__setitem__("exclude", ["fixlang"]))
+        out = ok(apply(root, site))
+        assert "fixlang" in detected(proj), "an excluded stack is still detected and recorded"
+        assert stacks_of(proj).get("exclude") == ["fixlang"]
+        assert not rule.exists(), f"a detection overrode the project's exclude:\n{out}"
+        assert not skill_file(proj, "fixrole-fixlang").exists()
+        assert has_line(out, "fixlang", "exclude"), out
+    elif case == "unmatched":
+        repo(proj, {**{f"z/f{i}.zzq": "z\n" for i in range(6)},
+                    **{f"y/f{i}.yyq": "y\n" for i in range(4)}})
+        out = ok(apply(root, site, "--roster", "all"))
+        assert stacks_of(proj).get("unmatched") == {".zzq": 6}, stacks_of(proj)
+        assert has_line(out, ".zzq", "6"), f"the unmatched group is not printed:\n{out}"
+    elif case == "no-tracked-file":
+        repo(proj)
+        write(proj, fxl(6))                  # on disk, never tracked
+        out = ok(apply(root, site, "--roster", "all"))
+        assert detected(proj) == {}, detected(proj)
+        assert has_line(out, "no tracked file", ci=True), out
+    elif case == "no-git":
+        write(proj, {"sub/fixlang.toml": "name = 'x'\n", **fxl(6, ".")})
+        out = ok(apply(root, site, "--roster", "all"))
+        assert "fixlang" not in detected(proj), (
+            f"outside git, a nested manifest or extension files detected a stack:\n{out}")
+        assert has_line(out, "no .git", ci=True) or has_line(out, "not a git", ci=True), out
+        write(proj, MANIFEST)
+        out = ok(apply(root, site))
+        assert "fixlang.toml" in str(detected(proj).get("fixlang", {}).get("by")), (
+            f"a manifest at the root of a project with no .git was not read:\n{out}")
+    else:
+        raise AssertionError(case)
+
+
+# ---- AC-4: a detection that cannot run is loud -----------------------------------------------
+
+@pytest.fixture
+def slow_git(tmp_path) -> Path:
+    """A `git` PATH shim: `ls-files` is held (`exec sleep 30`); every other call is the real
+    git. Registered in workflow/test_mock_registry.md."""
+    real = shutil.which("git")
+    assert real
+    d = tmp_path / "shim"
+    d.mkdir()
+    g = d / "git"
+    g.write_text("#!/bin/bash\n"
+                 'for a in "$@"; do [ "$a" = ls-files ] && exec sleep 30; done\n'
+                 f'exec "{real}" "$@"\n')
+    g.chmod(0o755)
+    return d
+
+
+@pytest.mark.parametrize("case", ["index-unreadable", "git-held"])
+def test_detection_failures(case, site, request):
+    """AC-4 (#d2). An index `git` cannot read, and `ls-files` held past the knob: `--apply`
+    exits non-zero and writes nothing; `--check` exits 1 and names it. (M6: a failed git read
+    as "no stack")"""
+    root, proj = iu.sandbox()
+    repo(proj, fxl(5))
+    ok(apply(root, site, "--roster", "all"))
+    assert "fixlang" in detected(proj)
+    env: dict = {}
+    if case == "index-unreadable":
+        (proj / ".git" / "index").write_bytes(b"this is not a git index\n")
+        probe = subprocess.run(["git", "-C", str(proj), "ls-files"], capture_output=True)
+        assert probe.returncode != 0, "the broken index is still readable"
+    else:
+        shim = request.getfixturevalue("slow_git")
+        env = {"PATH": f"{shim}{os.pathsep}{os.environ['PATH']}", LS_FILES_TIMEOUT_ENV: "0.5"}
+    before = tree(proj)
+    t0 = time.monotonic()
+    r = apply(root, site, timeout=60, **env)
+    took = time.monotonic() - t0
+    out = iu.out_of(r)
+    assert r.returncode != 0, f"--apply went on after detection failed ({case}):\n{out}"
+    assert not tree_diff(before, tree(proj)), (
+        f"--apply wrote after detection failed: {tree_diff(before, tree(proj))}\n{out}")
+    named = has_line(out, "git", "ls-files") or has_line(out, "git", "detect", ci=True)
+    assert named, f"the failure does not name git's detection read:\n{out}"
+    if case == "git-held":
+        assert took < 8, f"--apply took {took:.1f} s: the {LS_FILES_TIMEOUT_ENV} knob is not read"
+    c = check(root, site, timeout=60, **env)
+    cout = iu.out_of(c)
+    assert c.returncode == 1, f"--check passed after detection failed ({case}):\n{cout}"
+    assert has_line(cout, "git", "ls-files") or has_line(cout, "git", "detect", ci=True), cout
+
+
+# ---- AC-5: packs follow the selection --------------------------------------------------------
+
+@pytest.mark.parametrize("case", ["manifest-removed", "one-more-file", "roster-limits-cells"])
+def test_packs_follow_selection(case, site):
+    """AC-5 (#d2 #d3). With the manifest tracked the pack's rule and the rostered roles' cells
+    are installed; the manifest removed and committed: `--check` exits 1 naming `--apply`, and
+    `--apply` removes them. One more file of the extension: `--check` exits 0 (names and what
+    detected each are compared, never counts). No daemon is up; one check runs beside a held
+    writer. (M7 counts compared, M8 an unselected pack left installed)"""
+    root, proj = iu.sandbox()
+    rule = proj / ".claude" / "rules" / "stack-fixlang.md"
+    cells = [skill_file(proj, "fixrole-fixlang"), skill_file(proj, "ch-test-engineer-fixlang")]
+    if case == "manifest-removed":
+        repo(proj, MANIFEST)
+        out = ok(apply(root, site, "--roster", "all"))
+        assert rule.is_file() and "STACK-FIXLANG-RULE-TEXT" in rule.read_text(), out
+        assert all(c.is_file() for c in cells), f"cells not installed:\n{out}"
+        ok(check(root, site), "--check after a composed --apply")
+        git(proj, "rm", "-q", "fixlang.toml")
+        git(proj, "commit", "-q", "-m", "drop the manifest")
+        c = check(root, site)
+        cout = iu.out_of(c)
+        assert c.returncode == 1, f"a pack of a stack no longer detected passed --check:\n{cout}"
+        assert has_line(cout, "fixlang", "--apply"), cout
+        out = ok(apply(root, site))
+        left = [p for p in [rule, *cells] if p.exists()]
+        assert not left, f"--apply left the unselected pack installed: {left}\n{out}"
+        assert "fixrole-fixlang" not in (skills_of(agent(proj, "fixrole")) or [])
+        ok(check(root, site), "--check after the pack was removed")
+    elif case == "one-more-file":
+        repo(proj, fxl(5))
+        ok(apply(root, site, "--roster", "all"))
+        assert rule.is_file()
+        ok(check(root, site))
+        repo_files = fxl(6)
+        write(proj, repo_files)
+        git(proj, "add", "--", *repo_files)
+        git(proj, "commit", "-q", "-m", "one more")
+        before = (proj / FLAGS).read_bytes()
+        held = iu.held_writer(root)
+        try:
+            c = check(root, site, timeout=60)
+        finally:
+            held.close()
+        assert c.returncode == 0, (
+            f"--check failed on a changed file count (counts compared):\n{iu.out_of(c)}")
+        assert (proj / FLAGS).read_bytes() == before, "--check wrote the flags file"
+    elif case == "roster-limits-cells":
+        repo(proj, MANIFEST)
+        out = ok(apply(root, site, "--roster", "fixrole"))
+        assert rule.is_file(), "the rule half binds every role; it was not installed"
+        assert cells[0].is_file(), f"the rostered role's cell is missing:\n{out}"
+        assert not cells[1].exists(), "a cell of a role not in the roster was installed"
+        assert not (proj / ".claude" / "agents" / "ch-test-engineer.md").exists()
+    else:
+        raise AssertionError(case)
+
+
+# ---- AC-6: the composed agent ----------------------------------------------------------------
+
+def _composed_project(root: Path, proj: Path, site: str) -> None:
+    """fixlang and fixlang-web detected, the fixture practice active, a local skill bound to
+    fixrole and fixrole's overlay: one skill of each D3 source."""
+    repo(proj, {**fxl(5), **WITH_FIXWEB})
+    write(proj, {".claude/skills/my-fixrole-notes/SKILL.md":
+                 local_skill("fixrole", "my-fixrole-notes", "MY-FIXROLE-NOTES-TEXT"),
+                 ".claude/agents/fixrole.local.md":
+                 "# fixrole overlay\n\nFIXROLE-OVERLAY-TEXT: this project's facts.\n"})
+    ok(apply(root, site, "--roster", "all"))
+    edit_flags(proj, lambda d: d.__setitem__("practices", ["fixture-practice"]))
+    ok(apply(root, site))
+
+
+@pytest.mark.parametrize("case", ["each-source", "no-skills", "hand-edited-list"])
+def test_agent_render(case, site):
+    """AC-6 (#d3). The installed agent is its core plus ONE `skills:` line in D3's order:
+    practice, template skills bound by SubagentStart, cells of selected stacks, local skills,
+    `<role>-local`. A role with none has no line. A hand-edited list is out of sync. (M9)
+
+    Not tested here: I1.d's `test_preload_lists_match_skill_binds` (I1.d has not merged)."""
+    root, proj = iu.sandbox()
+    _composed_project(root, proj, site)
+    core = (site_templates(site) / "agents" / "fixrole.md").read_text(encoding="utf-8")
+    if case == "each-source":
+        text = agent(proj, "fixrole")
+        assert skills_of(text) == FIXROLE_LIST, (
+            f"fixrole's list is {skills_of(text)}; D3's order is {FIXROLE_LIST}")
+        assert without_skills_line(text) == core, (
+            "the installed agent is not its core plus the one `skills:` line")
+        missing = [s for s in FIXROLE_LIST if not skill_file(proj, s).is_file()]
+        assert not missing, f"listed skills not installed: {missing}"
+        assert skills_of(agent(proj, "ch-test-engineer")) is not None
+        assert "ch-test-engineer-fixlang" in skills_of(agent(proj, "ch-test-engineer"))
+        assert not set(FIXROLE_LIST) & set(skills_of(agent(proj, "ch-test-engineer"))), (
+            "a skill bound to fixrole reached another role's list")
+        ok(check(root, site))
+    elif case == "no-skills":
+        text = agent(proj, "ch-alignment")
+        assert skills_of(text) is None, f"a role with no skill got a list: {skills_of(text)}"
+        want = (site_templates(site) / "agents" / "ch-alignment.md").read_text(encoding="utf-8")
+        assert text == want, "a role with no skill is not its core, byte for byte"
+    elif case == "hand-edited-list":
+        p = proj / ".claude" / "agents" / "fixrole.md"
+        text = p.read_text(encoding="utf-8")
+        swapped = FIXROLE_LIST[:]
+        swapped[1], swapped[2] = swapped[2], swapped[1]
+        edited = "".join(f"skills: [{', '.join(swapped)}]\n" if ln.startswith("skills:")
+                         else ln for ln in text.splitlines(keepends=True))
+        assert edited != text
+        p.write_text(edited, encoding="utf-8")
+        c = check(root, site)
+        cout = iu.out_of(c)
+        assert c.returncode == 1, f"a hand-edited `skills:` list passed --check:\n{cout}"
+        assert has_line(cout, "fixrole.md", "--apply"), cout
+        assert has_line(cout, "fixrole.md", "out of sync"), cout
+    else:
+        raise AssertionError(case)
+
+
+# ---- AC-7: the overlay by preload ------------------------------------------------------------
+
+OVERLAY = ".claude/agents/ch-test-engineer.local.md"
+OVERLAY_BODY = ("# ch-test-engineer: this project's overlay\n\n"
+                "OVERLAY-TOKEN-71: run the verify set on a lane slot.\n")
+
+
+@pytest.mark.parametrize("case", ["renders-last", "edited-without-apply", "deleted"])
+def test_overlay_skill(case, site):
+    """AC-7 (#d4). `.claude/agents/<role>.local.md` renders `.claude/skills/<role>-local/SKILL.md`
+    (generated frontmatter: a description of at most 120 characters and "edit the overlay, not
+    this file"; the overlay's body), last in the list. Edited without `--apply`: exit 1 naming
+    `--apply`. Deleted: `--apply` removes the skill and the entry. (M9)"""
+    root, proj = iu.sandbox()
+    repo(proj, fxl(5))
+    write(proj, {OVERLAY: OVERLAY_BODY})
+    ok(apply(root, site, "--roster", "all"))
+    sk = skill_file(proj, "ch-test-engineer-local")
+    if case == "renders-last":
+        assert sk.is_file(), "the overlay was not rendered as a skill"
+        text = sk.read_text(encoding="utf-8")
+        assert text.startswith("---\n"), text[:200]
+        head, _, body = text[4:].partition("\n---\n")
+        fm = yaml.safe_load(head) or {}
+        assert fm.get("name") == "ch-test-engineer-local", fm
+        desc = fm.get("description")
+        assert isinstance(desc, str) and 0 < len(desc) <= 120, f"description: {desc!r}"
+        assert "edit the overlay" in head.lower(), f"no 'edit the overlay' in:\n{head}"
+        assert OVERLAY_BODY.strip() in body, f"the overlay's body is not the skill's:\n{body}"
+        assert skills_of(agent(proj, "ch-test-engineer")) == [
+            "ch-test-engineer-fixlang", "ch-test-engineer-local"], (
+            skills_of(agent(proj, "ch-test-engineer")))
+        ok(check(root, site))
+    elif case == "edited-without-apply":
+        (proj / OVERLAY).write_text(OVERLAY_BODY + "OVERLAY-EDIT-2: one more fact.\n")
+        c = check(root, site)
+        cout = iu.out_of(c)
+        assert c.returncode == 1, f"an overlay edited without --apply passed --check:\n{cout}"
+        assert (has_line(cout, "ch-test-engineer-local", "--apply")
+                or has_line(cout, "ch-test-engineer.local.md", "--apply")), cout
+        ok(apply(root, site))
+        assert "OVERLAY-EDIT-2" in sk.read_text(encoding="utf-8")
+        ok(check(root, site))
+    elif case == "deleted":
+        (proj / OVERLAY).unlink()
+        out = ok(apply(root, site))
+        assert not sk.parent.exists(), f"--apply left the overlay skill of a deleted overlay:\n{out}"
+        assert skills_of(agent(proj, "ch-test-engineer")) == ["ch-test-engineer-fixlang"]
+        ok(check(root, site))
+    else:
+        raise AssertionError(case)
+
+
+# ---- AC-8: the preload budget ----------------------------------------------------------------
+
+def _sized(line_hits: "list[str]", n: int) -> bool:
+    return any(f"{n:,}" in ln or str(n) in ln for ln in line_hits)
+
+
+@pytest.mark.parametrize("case", ["over-budget", "cell-over-6000", "long-body-printed"])
+def test_preload_budget(case, site, tmp_path):
+    """AC-8 (#d5). Over a knob-sized budget `--apply` refuses, names each skill and its bytes,
+    and writes nothing; the same project applies at the real default. A 6,001 B cell is
+    refused, a 6,000 B one is not. A body over 10,000 B is printed. (M10)"""
+    root, proj = iu.sandbox()
+    repo(proj, MANIFEST)
+    if case == "over-budget":
+        sizes = {s: len((site_templates(site) / "skills" / s / "SKILL.md").read_bytes())
+                 for s in ("guide-for-fixrole", "fixrole-fixlang")}
+        budget = sum(sizes.values()) - 100
+        assert len((site_templates(site) / "skills" / "ch-test-engineer-fixlang" / "SKILL.md")
+                   .read_bytes()) < budget
+        before = tree(proj)
+        r = apply(root, site, "--roster", "all", **{PRELOAD_BUDGET_ENV: str(budget)})
+        out = iu.out_of(r)
+        assert r.returncode != 0, f"a list over the {budget} B budget was accepted:\n{out}"
+        for s, n in sizes.items():
+            hits = [ln for ln in out.splitlines() if s in ln]
+            assert hits and _sized(hits, n), f"the refusal does not name {s} with {n} B:\n{out}"
+        assert not tree_diff(before, tree(proj)), tree_diff(before, tree(proj))
+        ok(apply(root, site, "--roster", "all"), "the same project at the real default")
+    elif case == "cell-over-6000":
+        own = iu.overlay_pythonpath(iu.build_overlay_site(tmp_path / "site", ships=SHIPS))
+        cell = site_templates(own) / "skills" / "fixrole-fixlang" / "SKILL.md"
+        base = cell.read_text(encoding="utf-8").rstrip("\n") + "\n\n"
+
+        def pad(total: int) -> None:
+            cell.write_text(base + "x" * (total - len(base.encode()) - 1) + "\n",
+                            encoding="utf-8")
+            assert len(cell.read_bytes()) == total
+        pad(CELL_MAX_BYTES + 1)
+        before = tree(proj)
+        r = apply(root, own, "--roster", "all")
+        out = iu.out_of(r)
+        assert r.returncode != 0, f"a 6,001 B cell was accepted:\n{out}"
+        hits = [ln for ln in out.splitlines() if "fixrole-fixlang" in ln]
+        assert hits and _sized(hits, CELL_MAX_BYTES + 1), out
+        assert not tree_diff(before, tree(proj)), tree_diff(before, tree(proj))
+        pad(CELL_MAX_BYTES)
+        ok(apply(root, own, "--roster", "all"), "a 6,000 B cell")
+    elif case == "long-body-printed":
+        long_body = "# overlay\n\n" + "".join(f"LONG-OVERLAY line {i:05d}: a fact.\n"
+                                             for i in range(380))
+        assert len(long_body.encode()) > 10_000
+        write(proj, {OVERLAY: long_body})
+        out = ok(apply(root, site, "--roster", "all"))
+        hits = [ln for ln in out.splitlines() if "ch-test-engineer-local" in ln]
+        assert any("10,000" in ln or "10000" in ln or "compaction" in ln.lower()
+                   for ln in hits), f"a body over 10,000 B is not printed:\n{out}"
+    else:
+        raise AssertionError(case)

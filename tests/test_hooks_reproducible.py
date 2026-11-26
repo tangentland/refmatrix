@@ -301,7 +301,8 @@ def _held_writer(root: Path):
 
 _CLASS_CASES = ["clean", "clean-beside-held-writer", "rule-drift", "local-edited",
                 "fire-broken", "agent-drift", "rule-edited-apply-without-force",
-                "agent-skills-line", "pack-not-selected", "init-then-check"]
+                "agent-skills-line", "pack-not-selected", "init-then-check",
+                "no-roster", "local-pack-name"]
 
 
 @pytest.mark.parametrize("case", _CLASS_CASES)
@@ -323,6 +324,12 @@ def test_check_classes(case, _overlay, request, tmp_path, monkeypatch):
         return
     if case == "init-then-check":
         _init_then_check(tmp_path, monkeypatch)
+        return
+    if case == "no-roster":
+        _no_roster(_overlay)
+        return
+    if case == "local-pack-name":
+        _local_pack_name(_overlay)
         return
     root, proj = _iu.sandbox()
     pp = dict(PYTHONPATH=_overlay)
@@ -590,6 +597,125 @@ def _init_then_check(tmp_path: Path, monkeypatch) -> None:
     packs = _iu.pack_files(_iu.packaged_tree(), roles)
     stacks = {stack for _, stack in packs.values()}
     _assert_not_selected_line(out, len(packs), stacks)
+
+
+# ---- task-H1.c1 AC-1 and AC-9 (#d1, #d6) -----------------------------------------------------
+
+_GIT_ID = ("-c", "user.name=rmx-test", "-c", "user.email=rmx-test@example.invalid",
+           "-c", "commit.gpgsign=false")
+
+
+def _tree(proj: Path) -> "dict[str, bytes]":
+    """Every file of the project outside `.git/` and `.refmatrix/`."""
+    return {p.relative_to(proj).as_posix(): p.read_bytes() for p in sorted(proj.rglob("*"))
+            if p.is_file() and p.relative_to(proj).parts[0] not in (".git", ".refmatrix")}
+
+
+def _no_roster(pythonpath: str) -> None:
+    """AC-1 (#d1; M1). A project with no recorded roster renders and checks as I1.b1 left it:
+    a second `--apply` without `--roster` changes no file and no `--check` text; the project is
+    not composed (its tracked Dockerfile selects no pack, its overlay renders no skill, no other
+    agent is installed, the flags file gains no D1 key); `--check` says so in ONE line; an
+    edited agent is printed as drift and exit 0."""
+    root, proj = _iu.sandbox()
+    pp = dict(PYTHONPATH=pythonpath)
+    _git(proj, "init", "-q")
+    (proj / "Dockerfile").write_text("FROM scratch\n")
+    _git(proj, "add", "Dockerfile")
+    _git(proj, *_GIT_ID, "commit", "-q", "-m", "a docker project")
+    agent = proj / _AGENT
+    agent.parent.mkdir(parents=True, exist_ok=True)
+    agent.write_text(_resources.files("refmatrix.templates.agents")
+                     .joinpath("gmd-curator.md").read_text(encoding="utf-8"), encoding="utf-8")
+    (proj / ".claude" / "agents" / "gmd-curator.local.md").write_text(
+        "# gmd-curator overlay\n\nNO-ROSTER-OVERLAY-TEXT\n", encoding="utf-8")
+    r = _iu.apply(root, **pp)
+    assert r.returncode == 0, _iu.out_of(r)
+    first = _tree(proj)
+    c1 = _iu.check(root, **pp)
+    out1 = _iu.out_of(c1)
+    assert c1.returncode == 0, out1
+    rec = json.loads((proj / ".claude" / "rmx-hooks.json").read_text())
+    composed = sorted({"roster", "stacks", "practices"} & set(rec))
+    assert not composed, f"a project with no roster was recorded as composed: {composed}"
+    assert sorted(p.name for p in (proj / ".claude" / "agents").iterdir()) == [
+        "gmd-curator.local.md", "gmd-curator.md"], "--apply with no roster installed agents"
+    assert not (proj / ".claude" / "skills" / "gmd-curator-local").exists(), (
+        "--apply with no roster rendered the overlay as a skill")
+    assert not (proj / ".claude" / "rules" / "stack-docker.md").exists(), (
+        "--apply with no roster selected a pack")
+    assert agent.read_bytes() == _resources.files("refmatrix.templates.agents").joinpath(
+        "gmd-curator.md").read_bytes(), "--apply with no roster re-rendered the agent"
+    roster_lines = [ln for ln in out1.splitlines() if "roster" in ln.lower()]
+    assert len(roster_lines) == 1, (
+        f"--check does not say, in one line, that no roster is recorded:\n{out1}")
+    r = _iu.apply(root, **pp)
+    assert r.returncode == 0, _iu.out_of(r)
+    changed = sorted(k for k in set(first) | set(_tree(proj))
+                     if first.get(k) != _tree(proj).get(k))
+    assert not changed, f"a second --apply with no roster changed files: {changed}"
+    c2 = _iu.check(root, **pp)
+    assert (c2.returncode, _iu.out_of(c2)) == (0, out1), (
+        f"the --check text changed:\n{out1}\n---\n{_iu.out_of(c2)}")
+    agent.write_text(agent.read_text() + "\nHAND-EDIT-c1: a project-local line.\n")
+    c3 = _iu.check(root, **pp)
+    out3 = _iu.out_of(c3)
+    assert c3.returncode == 0, f"agent drift failed --check in a project with no roster:\n{out3}"
+    assert _iu.lines_with(out3, "drift", "gmd-curator.md"), out3
+
+
+_PACK_SHAPED = {
+    ".claude/rules/stack-x.md": ("---\npaths: [\"**/*.x\"]\n---\n\n# x stack\n\nLOCAL-STACK-X\n",
+                                 True),
+    ".claude/skills/ch-test-engineer-x/SKILL.md": (
+        "---\nname: ch-test-engineer-x\ndescription: \"A local cell.\"\n---\n\n# x\n\nLOCAL-CELL\n",
+        True),
+    ".claude/skills/ch-test-engineer-local/SKILL.md": (
+        "---\nname: ch-test-engineer-local\ndescription: \"Hand-written.\"\n---\n\n# l\n\nHAND\n",
+        False),
+}
+
+
+def _local_pack_name(pythonpath: str) -> None:
+    """AC-9 (#d6; M11). In a composed project a local `stack-x.md`, a local `<role>-x` skill and
+    a hand-written `<role>-local` with no overlay: `--apply` refuses (writes nothing) and
+    `--check` exits 1, naming the file; the two pack-shaped names say "add the stack to the
+    template". A local skill of another name is listed `local`."""
+    root, proj = _iu.sandbox()
+    pp = dict(PYTHONPATH=pythonpath)
+    args = [a for a in _iu.APPLY_ARGS if a != "--force"]
+    args.insert(1, "--no-git")
+    r = _iu.rmx(root, *args, "--roster", "all", **pp)
+    assert r.returncode == 0, _iu.out_of(r)
+    c = _iu.check(root, **pp)
+    assert c.returncode == 0, _iu.out_of(c)
+    for rel, (text, pack_shaped) in _PACK_SHAPED.items():
+        p = proj / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(text, encoding="utf-8")
+        name = p.name if p.name != "SKILL.md" else p.parent.name
+        before = _tree(proj)
+        r = _iu.rmx(root, *args, **pp)
+        out = _iu.out_of(r)
+        assert r.returncode != 0, f"--apply accepted a local {rel}:\n{out}"
+        assert _tree(proj) == before, f"--apply refused {rel} but wrote files"
+        assert [ln for ln in out.splitlines() if name in ln], f"no line names {name}:\n{out}"
+        if pack_shaped:
+            assert "add the stack to the template" in out, out
+        c = _iu.check(root, **pp)
+        cout = _iu.out_of(c)
+        assert c.returncode == 1, f"--check passed with a local {rel}:\n{cout}"
+        assert [ln for ln in cout.splitlines() if name in ln], cout
+        _shutil.rmtree(p.parent) if p.name == "SKILL.md" else p.unlink()
+    mine = proj / ".claude" / "skills" / "my-notes" / "SKILL.md"
+    mine.parent.mkdir(parents=True, exist_ok=True)
+    mine.write_text("---\nname: my-notes\ndescription: \"Notes.\"\n---\n\n# n\n\nMINE\n")
+    r = _iu.rmx(root, *args, **pp)
+    assert r.returncode == 0, _iu.out_of(r)
+    c = _iu.check(root, **pp)
+    cout = _iu.out_of(c)
+    assert c.returncode == 0, cout
+    assert _iu.lines_with(cout, "local", "my-notes"), f"my-notes is not listed local:\n{cout}"
 
 
 _GIT_CASES = ["marked-body-rewritten", "unmarked-hook-listed", "marked-hook-unknown-name"]
