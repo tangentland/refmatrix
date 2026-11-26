@@ -79,6 +79,12 @@ PRECOMPACT_SAVE_TIMEOUT_S = 10
 PRECOMPACT_HOOK_MARGIN_S = 30
 
 
+
+# The focus capture's tool matcher (PreToolUse + PostToolUse). Task U1 D2c (bug-326, L255):
+# `Agent|SendMessage|mcp__refmatrix__.*` added; their ring events carry the tool name only.
+FOCUS_CAPTURE_MATCHER = ("Edit|Write|MultiEdit|NotebookEdit|Read|Bash|Grep|Glob|"
+                         "Agent|SendMessage|mcp__refmatrix__.*")
+
 def _store_gate() -> str:
     """The shell lines every generated git hook gates on: exit 0 unless THIS checkout holds a
     store of its own that a sync may write -- a live daemon's socket, or a writer catalog git
@@ -379,13 +385,15 @@ def _claude_hook_block(refmatrix_root: Path, primer: bool = True,
 
     # PostToolUse focus capture on the read/edit/run tools so the focus graph
     # tracks what's being worked on right now (separate matcher so it composes
-    # with the enqueue hook above).
+    # with the enqueue hook above). Task U1 D2c (bug-326, L255): spawns, messages and the
+    # refmatrix MCP reads too, so the ring (and U1's `mode`) can see orchestration work;
+    # `focus hook` records those by tool name only, never their prompt or message text.
     block["hooks"]["PostToolUse"].append({
-        "matcher": "Edit|Write|MultiEdit|NotebookEdit|Read|Bash|Grep|Glob",
+        "matcher": FOCUS_CAPTURE_MATCHER,
         "hooks": [{"type": "command", "command": focus_tool_cmd}],
     })
     block["hooks"].setdefault("PreToolUse", []).append({
-        "matcher": "Edit|Write|MultiEdit|NotebookEdit|Read|Bash|Grep|Glob",
+        "matcher": FOCUS_CAPTURE_MATCHER,
         "hooks": [{"type": "command", "command": focus_tool_pre_cmd}],
     })
 

@@ -2367,6 +2367,9 @@ def _tool_call_key(d: dict) -> str:
     return "h:" + hashlib.sha1(raw.encode("utf-8", "replace")).hexdigest()[:16]
 
 
+_TEXTLESS_TOOLS = ("Agent", "Task", "SendMessage")
+
+
 def _tool_event_fields(d: dict) -> tuple[str, list[str], str | None]:
     """(terse, refs, detail) for one tool envelope — shared by the pre and post
     hooks so a parked call and its completion describe themselves identically.
@@ -2376,6 +2379,10 @@ def _tool_event_fields(d: dict) -> tuple[str, list[str], str | None]:
     verbatim action — the command string, the grep pattern — which `terse`
     drops as soon as any path ref is extractable."""
     tool = d.get("tool_name") or "tool"
+    if tool in _TEXTLESS_TOOLS or str(tool).startswith("mcp__"):
+        # Task U1 D2c (bug-326): a spawn's prompt, a message's text and an MCP call's input
+        # never reach the ring (nor the in-flight sidecar): the tool name only.
+        return str(tool), [], None
     ti = d.get("tool_input") or {}
     refs: list[str] = []
     fp = ti.get("file_path")
@@ -8267,14 +8274,31 @@ def stats(stale, via_replica):
 @click.option("--include-internal", is_flag=True,
               help="With --agent-usage: keep invocation=internal rows (eval harnesses), "
                    "excluded by default.")
+@click.option("--use", "use_report", is_flag=True,
+              help="Task U1: each delivered and held-out item of recall-events.jsonl classed "
+                   "already-held / caused / informed / ignored from the session's own events "
+                   "(used events, STM ring, compaction marker), with its evidence; counts per "
+                   "channel, kind and arm, the log's bytes and 7-day growth, and the instruction "
+                   "units' deliveries. Read-only: writes nothing.")
 @click.option("--format", "fmt", type=click.Choice(["text", "json"]), default="text")
 def telemetry(since, top_queried, zero_results, as_context, window, agent_usage, until,
-              by_session, include_internal, fmt):
+              by_session, include_internal, use_report, fmt):
     """Summarize the query telemetry log."""
     from refmatrix.telemetry import (
         summarize, summarize_context, top_queried_concepts,
         zero_result_queries,
     )
+
+    if use_report:
+        # Task U1 D8/D9: the report is `use_observations.report`; this command only prints.
+        from refmatrix import use_observations as _uo
+        rep = _uo.report(_root())
+        if fmt == "json":
+            click.echo(json.dumps(rep, indent=2, default=str))
+        else:
+            for line in _uo.report_lines(rep):
+                click.echo(line)
+        return
 
     if agent_usage:
         # Task 21.1 R7. The report lives in telemetry (it classifies every row through
@@ -10138,6 +10162,13 @@ def scan_prompt_cmd(query, text, max_tokens, per_concept_tokens, max_concepts,
     # per call. A JSON render is an answer, not a hook payload: never captured (R0.3).
     capture = _tel.capture_state(_root()) if fmt == "text" else None
     capture_mode = capture.mode if capture is not None else None
+    # Task U1 D3-D7: the hold-out plan, read ONCE when the call starts (None unless this is the
+    # hook's text payload). With the store's rate above 0 and no record possible, it already
+    # said so on stderr (which the generated command discards, so the row counts it too, T5).
+    from refmatrix import use_observations as _uo
+    uo_plan = (_uo.plan(_root(), channel="scan_prompt", invocation=_tel.invocation_source(),
+                        session=session) if fmt == "text" else None)
+    gate = _uo.gate_terms(prompt) if uo_plan is not None else []
 
     def _run(s):
         trace: dict = {}
@@ -10175,12 +10206,19 @@ def scan_prompt_cmd(query, text, max_tokens, per_concept_tokens, max_concepts,
             # (the generated command discards stderr, so a cycle is COUNTED here).
             sup = trace.get("supersede") or {}
             tlog.extra.update({f"supersede_{k}": int(v) for k, v in sup.items()})
-        # The item rows' partitions, read on the store that served them (R10).
-        annotate_items(s, trace.get("retrieved") or [])
-        annotate_items(s, trace.get("delivered") or [])
-        return result, trace, tlog.query_id
+            # The item rows' partitions, read on the store that served them (R10).
+            annotate_items(s, trace.get("retrieved") or [])
+            annotate_items(s, trace.get("delivered") or [])
+            held: list = []
+            if uo_plan is not None and result:
+                result, held = _scan_holdout(s, uo_plan, result, trace, gate)
+            if uo_plan is not None and uo_plan.skip:
+                tlog.extra["holdout_skipped"] = uo_plan.skip
+            if held:
+                tlog.extra["held_out"] = len(held)
+        return result, trace, tlog.query_id, held
 
-    out, trace, qid = _replica_read(_run)
+    out, trace, qid, held = _replica_read(_run)
     payload = None
     if out:
         click.echo(out)
@@ -10192,12 +10230,17 @@ def scan_prompt_cmd(query, text, max_tokens, per_concept_tokens, max_concepts,
     root = _root()
     phase, stm_error = stm_mod.phase_fields_checked(root, session, prompt, t0=_PROC_WALL_T0,
                                                     prompt_time=True)
+    obs = None
+    if uo_plan is not None:
+        # D2b: the activity mode over the ring as it stood before this prompt.
+        mode, mode_n = _uo.mode_counts(root, session, phase.get("stm_events_n"))
+        obs = uo_plan.obs(cue_n=len(gate), mode=mode, mode_n=mode_n)
     _tel.emit_call(root, channel="scan_prompt", invocation=_tel.invocation_source(),
                    session=session, query_id=qid,
                    retrieved=trace.get("retrieved") or [],
                    delivered=(trace.get("delivered") or []) if payload else [],
                    payload=payload, block_id=_tel.RECALL_BLOCK_IDS["scan_prompt"],
-                   phase=phase)
+                   phase=phase, held=held if payload else [], obs=obs)
     if capture_mode is not None:
         # Task 31.5 R0.2: ONE capture record per call, after the payload is printed. The
         # outcome lives on the record; the query.log row is already written (R0.2-outcome).
@@ -10211,6 +10254,26 @@ def scan_prompt_cmd(query, text, max_tokens, per_concept_tokens, max_concepts,
                            build_ms=float(cap_info.get("build_ms") or 0.0),
                            composite_error=trace.get("composite_error"),
                            stm_error=stm_error, t0=time.perf_counter())
+
+
+def _scan_holdout(s, plan, result: str, trace: dict, gate: "list[str]") -> "tuple[str, list]":
+    """Task U1 D2/D3 on scan-prompt's text payload: the cue and path of every delivered item
+    (ONE read on the snapshot `s` the call already holds), then the plan's chosen items cut out
+    of the payload, nothing in their place. `trace["delivered"]` becomes what stays (offsets
+    moved); returns (the payload text, the withheld items with their retrieved rank)."""
+    from refmatrix import use_observations as _uo
+    delivered = trace.get("delivered") or []
+    names = sorted({str(it["cue_of"]) for it in delivered if it.get("cue_of")})
+    term_ids, name_ids, paths = _uo.cue_and_paths(
+        s, gate, names, [i for it in delivered if (i := it.get("entity_id")) is not None])
+    _uo.annotate(delivered, term_ids=term_ids, name_ids=name_ids, paths=paths)
+    chosen = plan.select(delivered)
+    if not chosen:
+        return result, []
+    payload, kept, done = _uo.withhold(result.encode("utf-8"), delivered, chosen)
+    held = _uo.held_rows(delivered, done, trace.get("retrieved") or [])
+    trace["delivered"] = kept
+    return payload.decode("utf-8"), held
 
 
 @main.command("top")
@@ -13569,7 +13632,25 @@ def _echo_pack(rec: "_RecallCall", res: dict) -> None:
             f"the payload does not carry")
     rec.delivered = rows[:len(named)]
     rec.pack_res = res
-    rec.echo(res["text"], spans=list(res.get("spans") or []), nl=False)
+    text, spans = res["text"], list(res.get("spans") or [])
+    plan = rec.holdout_plan()
+    if plan is not None and text:
+        # Task U1 D3: the chosen hits' hook lines leave the pack; nothing takes their place.
+        from refmatrix import telemetry as _tel, use_observations as _uo
+        items = [{**_tel.recall_item(r, rank=i), **sp}
+                 for i, (r, sp) in enumerate(zip(rec.delivered, spans), 1)]
+        chosen = plan.select(items) if len(items) == len(rec.delivered) else []
+        if chosen:
+            payload, kept, done = _uo.withhold(text.encode("utf-8"), items, chosen)
+            text = payload.decode("utf-8")
+            keep = [i for i in range(len(items)) if i not in set(done)]
+            rec.held = [rec.delivered[i] for i in done]
+            rec.delivered = [rec.delivered[i] for i in keep]
+            rec.delivered_ranks = [i + 1 for i in keep]
+            spans = [{k: v for k, v in it.items()
+                      if k in ("offset_bytes", "bytes", "body_offset_bytes", "body_bytes")}
+                     for it in kept]
+    rec.echo(text, spans=spans, nl=False)
 
 
 def _one_line(text: str) -> str:
@@ -13686,6 +13767,35 @@ class _RecallCall:
         self.pack_res: "dict | None" = None
         # bug-325: the hook recall's successor substitutions / skips, for the query.log row.
         self.supersede: "dict | None" = None
+        # Task U1 D3: the hold-out plan of a hook prompt_recall call, the delivered rows' ranks
+        # in the base pack (a withheld hit does not move its neighbours' ranks) and the hits
+        # withheld.
+        self.uo_plan = None
+        self.delivered_ranks: "list[int] | None" = None
+        self.held: list = []
+        self._session_resolved = False
+
+    def event_session(self) -> "str | None":
+        """The call's session for its row and its events, resolved ONCE (one resolver miss per
+        call, not two): the hold-out needs it before the payload is written."""
+        from refmatrix import telemetry as _tel
+        if not self._session_resolved:
+            self.session = _tel.resolve_event_session(_root(), self.envelope)
+            self._session_resolved = True
+        return self.session
+
+    def holdout_plan(self):
+        """Task U1: the plan of this call when it is the hook's prompt recall, else None."""
+        from refmatrix import telemetry as _tel, use_observations as _uo
+        channel = _tel.recall_channel(session_start=self.session_start,
+                                      stdin_json=self.stdin_json, recent=self.recent,
+                                      invocation=self.invocation)
+        if channel not in _uo.OBSERVED_CHANNELS or self.invocation != "hook" or self.json_mode:
+            return None
+        if self.uo_plan is None:
+            self.uo_plan = _uo.plan(_root(), channel=channel, invocation=self.invocation,
+                                    session=self.event_session())
+        return self.uo_plan
 
     def set_query(self, q: str, envelope: "dict | None") -> None:
         self.query, self.envelope = q or "", envelope
@@ -13723,8 +13833,11 @@ class _RecallCall:
             # bsd-325 r1 S2: counted on the row, as scan-prompt's are (a skip is never silent).
             self.tlog.extra.update({f"supersede_{k}": int(v) for k, v in self.supersede.items()})
         # Resolved ONCE for the row and the events (one resolver miss per call, not two).
-        self.session = _tel.resolve_event_session(_root(), self.envelope)
-        self.tlog.session = self.session
+        self.tlog.session = self.event_session()
+        if self.uo_plan is not None and self.uo_plan.skip:
+            self.tlog.extra["holdout_skipped"] = self.uo_plan.skip    # T5: counted on the row
+        if self.held:
+            self.tlog.extra["held_out"] = len(self.held)
 
     def emit(self) -> None:
         """The call's recall events (21.1 R11), then its injection-capture record (task 31.5
@@ -13801,7 +13914,16 @@ class _RecallCall:
             phase, stm_error = stm_mod.phase_fields_checked(
                 root, self.session, None, t0=_PROC_WALL_T0, prompt_time=False)
         retrieved = [_tel.recall_item(r, rank=i) for i, r in enumerate(self.retrieved, 1)]
-        delivered = [_tel.recall_item(r, rank=i) for i, r in enumerate(self.delivered, 1)]
+        ranks = (self.delivered_ranks if self.delivered_ranks is not None
+                 and len(self.delivered_ranks) == len(self.delivered)
+                 else list(range(1, len(self.delivered) + 1)))
+        delivered = [_tel.recall_item(r, rank=rk) for r, rk in zip(self.delivered, ranks)]
+        held = [_tel.recall_item(r, rank=0) for r in self.held]
+        obs = None
+        if self.uo_plan is not None:
+            obs = self._observe(root, channel, retrieved, delivered, held, phase)
+            from refmatrix import use_observations as _uo
+            held = _uo.held_rows(held, list(range(len(held))), retrieved)
         if self.payload is not None and self.json_mode:
             from refmatrix.context import name_spans
             delivered = name_spans(self.payload, delivered)
@@ -13824,8 +13946,39 @@ class _RecallCall:
         _tel.emit_call(root, channel=channel, invocation=self.invocation,
                        session=self.session, query_id=self.tlog.query_id,
                        retrieved=retrieved, delivered=delivered, payload=self.payload,
-                       block_id=_tel.RECALL_BLOCK_IDS[channel], phase=phase)
+                       block_id=_tel.RECALL_BLOCK_IDS[channel], phase=phase,
+                       held=held, obs=obs)
         return stm_error
+
+    def _observe(self, root: Path, channel: str, retrieved: list, delivered: list, held: list,
+                 phase: "dict | None") -> dict:
+        """Task U1 D2/D2b for the hook prompt recall: each delivered and withheld hit's `cue`
+        (the prompt's gate-term concepts, one read on the lock-free snapshot) and `path`, and
+        the call's `mode` over the ring as it stood before the prompt. A snapshot that cannot
+        be read leaves `cue` empty and is said, never guessed."""
+        from refmatrix import use_observations as _uo
+        gate = _uo.gate_terms(self.query)
+        for it, row in list(zip(delivered, self.delivered)) + list(zip(held, self.held)):
+            it["metadata"] = row.get("metadata")
+            it["source_path"] = row.get("source_path") or row.get("path")
+        items = delivered + held
+        term_ids, paths = [], {}
+        rs = _reader_store()
+        if rs is None:
+            click.echo(f"rmx: {channel}: cue not recorded (no read snapshot to look the "
+                       f"prompt's concepts up in)", err=True)
+        else:
+            try:
+                term_ids, _names, paths = _uo.cue_and_paths(
+                    rs, gate, [], [i for it in items if (i := it.get("entity_id")) is not None])
+            except Exception as e:  # noqa: BLE001 -- said; the payload is already written
+                click.echo(f"rmx: {channel}: cue not recorded ({type(e).__name__}: {e})",
+                           err=True)
+            finally:
+                rs.close()
+        _uo.annotate(items, term_ids=term_ids, name_ids={}, paths=paths)
+        mode, mode_n = _uo.mode_counts(root, self.session, (phase or {}).get("stm_events_n"))
+        return self.uo_plan.obs(cue_n=len(gate), mode=mode, mode_n=mode_n)
 
 
 @memory_grp.command("link")

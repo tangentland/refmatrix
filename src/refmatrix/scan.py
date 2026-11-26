@@ -1304,13 +1304,16 @@ def scan_prompt(
         return list(dict.fromkeys(str(it["name"]) for it in ritems if it.get("name")))
 
     def _add_section(header: str, rendered: str, ritems: "list[dict]", *, kind: str,
-                     dedup_rows: int) -> None:
-        """One block: optional header + body. Item spans shift by the prefix's bytes."""
+                     dedup_rows: int, cue_of: "str | None" = None) -> None:
+        """One block: optional header + body. Item spans shift by the prefix's bytes. `cue_of`
+        (task U1 D2) is the concept a symbol section was built for; None for the content
+        bundle, which every prompt term retrieved."""
         prefix = _section_prefix(header)
         pb = len(prefix.encode("utf-8"))
         items = []
         for it in ritems:
             it = dict(it)
+            it["cue_of"] = cue_of
             it["offset_bytes"] += pb
             if it.get("body_offset_bytes") is not None:
                 it["body_offset_bytes"] += pb
@@ -1435,7 +1438,7 @@ def scan_prompt(
                 parts.append("# [truncated by --max-tokens]")
                 part_meta.append({"kind": "marker", "names": [], "dedup_rows": 0})
                 return False
-            _add_section(header, rendered, ritems, kind=kind, dedup_rows=removed)
+            _add_section(header, rendered, ritems, kind=kind, dedup_rows=removed, cue_of=name)
             header = ""                       # the header rides on the tier's first bundle
             used += cost
             _mark_shown(b)
