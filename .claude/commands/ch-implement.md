@@ -5,6 +5,8 @@ argument-hint: [optional task subset]
 allowed-tools: [Task, Read, Write, Edit, Grep, Glob, Bash]
 model: inherit
 enabled: true
+metadata:
+  version: 1.0.0
 ---
 
 # /ch-implement — Execute the plan {#root}

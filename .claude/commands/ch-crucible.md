@@ -5,6 +5,8 @@ argument-hint: [optional decision focus]
 allowed-tools: [Task, Read, Write, Edit, Grep, Glob, Bash]
 model: inherit
 enabled: true
+metadata:
+  version: 1.0.0
 ---
 
 # /ch-crucible — Architectural clarity gate {#root}

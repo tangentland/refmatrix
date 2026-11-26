@@ -36,6 +36,11 @@ Module docstrings ("Phase N", "deferred to v1", "for now"), `# TODO`, `_ = unuse
 facades (`RMX_*` read once, no caller), `except Exception: pass` on write paths, and `|| true` /
 `2>/dev/null` inside generated hook strings.
 
+The plan-completion sweep's roots and glob here: `src/ --include="*.py"`.
+Rule 3's mock forms in this repo (no stack pack is installed here, task-H1.b D8): `Mock()`,
+`MagicMock()`, `AsyncMock()`, `@patch`. A closing fix sha is reachable from `master`
+(`git merge-base --is-ancestor <sha> master`).
+
 ## Runtime evidence you may use (read-only)
 
 - `.refmatrix/cli.log`, `query.log`, `facts.log`, `rmxd.log`, `daemon.stderr.log`, `~/.refmatrix/hub.log`.
@@ -85,7 +90,8 @@ stayed green, fixed 2026-11-09):
 `none: <proposal>`), and the **Prior knowledge:** line (`prior`, `reach`, `class`) per BULLSHIT and GATE
 (ch-bsd.md `#prior-knowledge`); the lead copies them into the `question`, `prior`, `reach` and
 `class` columns of `OPEN.md` / `CLOSED.md`, and `python3 scripts/bsd-tally.py` tallies them (exit 1 on an
-empty cell).
+empty cell, an out-of-set cell or a contradiction). The value sets of the prior-knowledge line are
+[[agent-brief-m7-prior-knowledge#labels]], verbatim.
 
 ## One pass, and close the loop (L165, L166)
 

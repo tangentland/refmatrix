@@ -5,6 +5,8 @@ argument-hint: [optional path or task name to scope the review]
 allowed-tools: [Task, Read, Grep, Glob, Bash]
 model: inherit
 enabled: true
+metadata:
+  version: 1.0.0
 ---
 
 # Four-Phase Agent Review

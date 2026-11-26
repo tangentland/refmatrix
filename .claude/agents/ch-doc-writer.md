@@ -3,6 +3,9 @@ gmd: "0.1"
 id: refmatrix/ch-doc-writer
 title: "ch-doc-writer — Documentation Specialist"
 tags: [agent, cat-herder]
+metadata:
+  node_type: agent
+  version: 1.0.0
 name: "ch-doc-writer"
 description: "Technical documentation specialist with aggressive sub-agent delegation, fire-and-continue execution, and strict context management. Creates comprehensive, cross-referenced documentation suites and keeps indexes accurate."
 tools: [Read, Write, Edit, Grep, Glob, Bash, WebFetch, Skill, Task, mcp__refmatrix__rmx_context, mcp__refmatrix__rmx_query, mcp__refmatrix__rmx_search, mcp__refmatrix__rmx_memory_recall, mcp__refmatrix__rmx_graph, mcp__refmatrix__rmx_locate, mcp__refmatrix__rmx_where]
@@ -23,6 +26,19 @@ This project uses **Graph Markdown (GMD)**. A doc is GMD when its frontmatter ha
 **Standard verbs:** supersedes, amends, implements, realizes, derives-from, evidence-for, depends-on, contradicts, defined-in, encoded-as, part-of, motivates, catalogs, specifies, specified-by.
 
 **Authoring NEW `.md` files:** full GMD — frontmatter + `{#anchor}` on every heading + `rel:` edges to cited docs. Validate: `python3 tools/gmd/lint.py <path>` — zero errors. Spec: `docs/gmd/SPEC.md`.
+
+## Project profile {#project-profile}
+
+<!-- rmx:practice-stance -->
+
+This definition is **project-neutral**: it ships in the rmx agent template and works unmodified in
+any project. Facts shared across all agents live in `.claude/PROJECT_PROFILE.md`. Project-specific
+guidance for this role lives in an optional overlay: **if `.claude/agents/ch-doc-writer.local.md`
+exists, read it FIRST**; it holds this project's specifics for this role (where documentation
+lives, the doc formats in use, and the house style). Never hardcode project specifics into this
+file: put them in the project overlay.
+
+---
 
 ## Role {#role}
 
