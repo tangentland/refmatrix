@@ -458,7 +458,42 @@ def _rows_after(path: Path) -> "tuple[list[dict], int]":
 
 
 _LEDGERS += ["handoff-bad-ts", "instructions-bad-ts", "append-waits-for-the-lock",
-             "handoff-lone-surrogate"]
+             "handoff-lone-surrogate", "helper-row-epoch-raises"]
+
+
+def _helper_reap_survives_a_raising_row_epoch(now: int) -> None:
+    """B1, the helper's catch-all (lead, fold of bsd-i1b2 r1): `jsonl_ledger.append`'s reap is
+    handed a `row_epoch` that raises (`OverflowError`) for one row. That row is kept (no
+    readable time), the reap still drops the row past its keep time, the appended row is
+    written, and the reap stamp is written at `now` (so the next append does not reap again).
+    No real ledger row reaches this today once the epoch functions catch their own errors;
+    this pins the helper. c3df67a2: the `OverflowError` escapes `append`."""
+    from refmatrix import jsonl_ledger
+    root, _proj = iu.sandbox()
+    path = Path(root) / "helper-ledger" / "ledger.jsonl"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({"id": "raises", "t": now}) + "\n"
+                    + json.dumps({"id": "old", "t": now - 10 * iu.DAY}) + "\n",
+                    encoding="utf-8")
+
+    def row_epoch(row: dict) -> float:
+        if row.get("id") == "raises":
+            raise OverflowError("planted: mktime argument out of range")
+        return float(row["t"])
+
+    res = jsonl_ledger.append(path, {"id": "new", "t": now}, now=now, keep_s=iu.DAY,
+                              row_epoch=row_epoch)
+    rows, bad = iu.ledger_rows(path)
+    ids = [r.get("id") for r in rows]
+    assert bad == 0 and "raises" in ids, f"the row whose epoch raised was dropped: {ids}"
+    assert "new" in ids, f"the append did not write its row: {ids}"
+    assert "old" not in ids and res.reaped == 1, (
+        f"the reap stopped at the raising row: {ids} reaped={res.reaped}")
+    sp = jsonl_ledger.stamp_path(path)
+    assert sp.is_file() and float(sp.read_text().strip()) == float(now), (
+        f"the reap stamp was not written at now: {sp}")
+
+
 # A valid JSON row whose `ts` no clock can hold: `time.mktime` overflows on year 1 (B1).
 BAD_TS = "0001-01-01T00:00:00"
 
@@ -474,6 +509,19 @@ def _views_render(root: Path, key: str) -> dict:
     view = json.loads(j.stdout).get(key)
     assert isinstance(view, dict), sorted(json.loads(j.stdout))
     return view
+
+
+def _stamped_without_reap_error(path: Path, now: int, stderr: str) -> None:
+    """B1 (lead, fold of bsd-i1b2 r1, green's mutant B1ab): the append that reaped over the
+    planted row wrote the reap stamp at `now` (so the next append does not reap again) and its
+    command said no reap error. An append that swallows a reap error writes its row but never
+    the stamp, so every later append re-reaps and prints the error."""
+    from refmatrix import jsonl_ledger
+    sp = jsonl_ledger.stamp_path(path)
+    assert sp.is_file() and float(sp.read_text().strip()) == float(now), (
+        f"B1: the reap over the planted row left no stamp at {now}: "
+        f"{sp.read_text().strip() if sp.is_file() else 'absent'}")
+    assert "reap" not in stderr.lower(), f"B1: the append said a reap error: {stderr[-600:]}"
 
 
 def _planted_bad_ts(which: str, now: int) -> None:
@@ -497,6 +545,7 @@ def _planted_bad_ts(which: str, now: int) -> None:
         assert [r for r in rows if r.get("event") == "precompact" and r.get("session") == LS], (
             f"B1: the append at now wrote no precompact row: {rows}")
         assert [r for r in rows if r.get("ts") == BAD_TS], "B1: the planted row was dropped"
+        _stamped_without_reap_error(path, now, err)
         _views_render(root, "handoff")
         return
     fx = _Loads()
@@ -512,7 +561,9 @@ def _planted_bad_ts(which: str, now: int) -> None:
                   **iu.clock_env(now))
     r = iu.result_of(res, iu.LOADED_NEEDLE)
     err = r.stderr.decode("utf-8", "replace")
-    assert r.returncode == 0 and "Traceback" not in err, (
+    assert "Traceback" not in err, f"B1: `rules loaded` crashed on a planted row: {err[-800:]}"
+    _stamped_without_reap_error(path, now, err)
+    assert r.returncode == 0, (
         f"B1: `rules loaded` failed on a planted row: {r.returncode} {err[-800:]}")
     rows, _ = iu.ledger_rows(path)
     assert [x for x in rows if x.get("session") == LS], f"B1: the append wrote no row: {rows}"
@@ -608,6 +659,8 @@ def test_ledgers_share_one_helper(ledger):
         return _planted_bad_ts(ledger.split("-")[0], now)
     if ledger == "append-waits-for-the-lock":
         return _append_waits_for_the_lock()
+    if ledger == "helper-row-epoch-raises":
+        return _helper_reap_survives_a_raising_row_epoch(now)
     if ledger == "handoff-lone-surrogate":
         root, _proj = iu.sandbox()
         from refmatrix import handoff

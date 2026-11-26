@@ -1,0 +1,114 @@
+# local-lane slot=rmxtest1 sha=297b0a90cedd10c08990d19db359ee26dbe41def start=2026-11-26 07:34:28 load={ 7.08 9.40 9.92 }
+pyc-guard: recompiled 26 timestamp pyc(s) under /Users/rmxtest1/lane/runs/i1b2-fold-mutA.n24w/src/refmatrix as checked-hash (bug-037)
+.....F                                                                   [100%]
+=================================== FAILURES ===================================
+________________________ test_marker_failures[no-store] ________________________
+
+case = 'no-store'
+capfd = <_pytest.capture.CaptureFixture object at 0x10572e690>
+
+    @pytest.mark.parametrize("case", _AC3_CASES)
+    def test_marker_failures(case, capfd):
+        """AC-3 (10.3 R3, R4, f5; D2). `nothing-else-moves`: every file under `stm/` but the
+        `.emitted` directory (the ring, `focus.json` and its graph `turn`) is byte-identical around
+        the marker entries of PreCompact, SessionStart(compact) and SessionStart(clear).
+        `unreadable`: a marker file holding `{` reads as `source == "unreadable"` (ts now) with ONE
+        stderr line; the next generated write replaces it. `unwritable-*`: a real 0555
+        `.emitted` directory -> the marker entry exits 1 (never 2, bug-308) with exactly one stderr
+        line, `Error: compaction marker not written: ...`, no traceback, nothing on stdout.
+        `exit-2-never-passed`: an older `rmx` on the hook PATH that exits 2 for the unknown
+        `--event` choice -> the generated marker command exits 1, not 2 (the `_handoff_cmd` rule;
+        the stub is registered in workflow/test_mock_registry.md). `no-store` (bsd-i1b2 r1 G1):
+        with the project's `.refmatrix/` gone and no `REFMATRIX_ROOT`, the generated marker exits
+        0, prints nothing and creates no store, no `stm/` and no global marker (kills mutant A).
+        HEAD: no marker command is generated, and `stm.last_marker` does not exist."""
+        root, proj = iu.sandbox()
+        hooks = iu.render_hooks(proj)
+        from refmatrix import stm
+    
+        if case == "nothing-else-moves":
+            s = stm.Stm(root, S)
+            s.record("input", "work on build_context in context.py", refs=["build_context"])
+            s.record("tool", "Edit src/refmatrix/context.py", refs=["src/refmatrix/context.py"])
+            before = iu.stm_snapshot(root)
+            assert any(k.endswith(".focus.json") for k in before) and any(
+                k.endswith(".jsonl") for k in before), sorted(before)
+            t0 = time.time()
+            for event, value, env_in in (
+                    ("PreCompact", "auto", iu.precompact_env(proj, S)),
+                    ("SessionStart", "compact", iu.session_start_env(proj, S, "compact")),
+                    ("SessionStart", "clear", iu.session_start_env(proj, S, "clear"))):
+                res = _fire_marker_only(root, hooks, event, value, env_in)
+                assert len(res) == 1 and res[0][1].returncode == 0, (
+                    event, [(c[-60:], r.returncode, r.stderr[-300:]) for c, r in res])
+            assert iu.stm_snapshot(root) == before, "R3: the marker moved the ring or focus graph"
+            _assert_marker(root, S, "clear", t0, time.time())
+            return
+    
+        if case == "unreadable":
+            p = iu.marker_file(root, S)
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text("{")
+            capfd.readouterr()
+            t0 = time.time()
+            m = _last(root, S)
+            t1 = time.time()
+            err = capfd.readouterr().err
+            assert m is not None and m.source == "unreadable", m
+            assert int(t0) - 1 <= iu.epoch_of(m.ts) <= t1 + 1, m
+            assert len([ln for ln in err.splitlines() if ln.strip()]) == 1, (
+                f"f5: want ONE stderr line for an unreadable marker: {err!r}")
+            r = iu.run_entry(iu.the_command(hooks, "PreCompact", iu.MARKER_NEEDLE), root,
+                             iu.precompact_env(proj, S))
+            assert r.returncode == 0, r.stderr.decode()[-600:]
+            assert _last(root, S).source == "precompact"
+            return
+    
+        if case == "exit-2-never-passed":
+            cmd = iu.the_command(hooks, "PreCompact", iu.MARKER_NEEDLE)
+            home = Path(proj) / "oldhome"
+            (home / "bin").mkdir(parents=True)
+            stub = home / "bin" / "rmx"
+            stub.write_text(_OLD_RMX_NO_MARKER)
+            stub.chmod(0o755)
+            env = h.rmx_env(root)
+            env["HOME"] = str(home)                  # HOOK_ENV puts $HOME/bin first on PATH
+            r = iu.run_entry(cmd, root, iu.precompact_env(proj, S), env=env)
+            assert r.returncode != 2, "bug-308: the marker command passed click's exit 2 through"
+            assert r.returncode == 1, (r.returncode, r.stderr.decode()[-600:])
+            assert r.stdout == b"", r.stdout
+            return
+    
+        if case == "no-store":
+            # bsd-i1b2 r1 G1 (mutant A `534da0c6`: the no-store guard deleted, survived 145
+            # tests). The project's `.refmatrix/` is gone and the hook's env has no
+            # `REFMATRIX_ROOT` (Claude Code sets none): the generated marker writes nothing
+            # anywhere and creates no store, no `stm/` and no global marker.
+            g = h.global_root()
+            g_before = sorted(str(p.relative_to(g)) for p in (g / "stm").rglob("*")) if (
+                g / "stm").exists() else None
+            moved = Path(proj) / "store-moved-away"
+            os.rename(root, moved)
+            env = h.clean_env(HOME=os.environ["HOME"], REFMATRIX_ROOT=None)
+            for event, value, env_in in (
+                    ("PreCompact", "auto", iu.precompact_env(proj, S)),
+                    ("SessionStart", "compact", iu.session_start_env(proj, S, "compact"))):
+                cmds = [c for e, c in iu.entries_with(hooks, event, iu.MARKER_NEEDLE)
+                        if iu.matches(e.get("matcher"), value)]
+                assert len(cmds) == 1, (event, cmds)
+                for c in cmds:
+                    r = iu.run_entry(c, root, env_in, cwd=proj, env=env)
+                    err = r.stderr.decode("utf-8", "replace")
+                    assert r.returncode == 0, f"G1: no store must not be an error: {r.returncode} {err}"
+                    assert r.stdout == b"" and "Traceback" not in err, (r.stdout, err)
+>           assert not root.exists(), f"G1: the marker created a store: {sorted(root.rglob('*'))}"
+E           AssertionError: G1: the marker created a store: [PosixPath('/private/tmp/rmx-ilsq5ssn/r/6/.refmatrix/cli.log'), PosixPath('/private/tmp/rmx-ilsq5ssn/r/6/.refmatrix/stm'), PosixPath('/private/tmp/rmx-ilsq5ssn/r/6/.refmatrix/stm/i1b2sess01.emitted'), PosixPath('/private/tmp/rmx-ilsq5ssn/r/6/.refmatrix/stm/i1b2sess01.emitted/marker.json')]
+E           assert not True
+E            +  where True = exists()
+E            +    where exists = PosixPath('/private/tmp/rmx-ilsq5ssn/r/6/.refmatrix').exists
+
+tests/test_hook_wiring.py:387: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_hook_wiring.py::test_marker_failures[no-store] - AssertionE...
+1 failed, 5 passed in 2.25s
+exit 1
