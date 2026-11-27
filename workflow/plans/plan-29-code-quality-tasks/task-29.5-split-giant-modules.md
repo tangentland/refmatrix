@@ -8,7 +8,7 @@ metadata:
   status: pending
   plan: plan-29-code-quality
   created: 2026-11-14
-  updated: 2026-11-14
+  updated: 2026-11-26
 ---
 
 # Task 29.5: split the giant modules {#root}
@@ -46,6 +46,27 @@ rel: reinforces -> [[feedback_compare_failures_by_error_not_name]]
 rel: reinforces -> [[feedback_commit_before_mutation_revert]]
 rel: reinforces -> [[feedback_no_silent_failures]]
 rel: depends-on -> [[plan-of-plans#decisions]] {row: "plan-29 · 29.5 R0"}
+
+**Header note, 2026-11-26 (spec alignment): this spec is rewritten at entry, and is not amended
+here.** L244 (the proportionality review's row 7) ruled the rewrite; align-r6-8's verdict at
+`master` `f39f0742` is re-spec. Nothing below this note was changed on 2026-11-26. The rewrite
+works from:
+- **the checklist:** [[spec-alignment-2026-11-26-reports#rows-6-8]], its 29.5 table from `#r0` to
+  `#ac-14`, row by row. The design facts were re-measured and hold; the module maps, the
+  `legs_ms` prerequisite (L128), G5's route and the test regroup do not;
+- **L296 (8):** ADR 0006 (layout and layering) is written first. It takes ADR 0007 lines 876-878
+  as an input: `cli.py` gains only a thin registration, and 29.6 re-points the units' path globs;
+- **Q106 = a (G5):** four full suites on `rmxtest7` (at the base, after the rename commit, after
+  phase 1 and after phase 2), with `lane-local.sh` extended to keep `outcomes.jsonl`. Every other
+  move commit runs the verify set plus gates G1-G4 and G7-G12, and a boundary failure is found
+  by bisect;
+- **Q107 = a (the test regroup, L168):** it is not part of 29.5. It is its own small step after
+  29.5's last phase merges and before 29.4f: `git mv` only, with an old-to-new node-id map so
+  that E-line comparisons with the last release still work. The rewrite names it in its
+  out-of-scope list.
+{#amended-2026-11-26}
+
+rel: derives-from -> [[spec-alignment-2026-11-26#rows-6-8]]
 
 **How other documents are cited here.** As in [[task-29.4-suite-health#citing]]: **T0**, the
 **queue review**, the **store review** and the **memory review** are not on this spec's
