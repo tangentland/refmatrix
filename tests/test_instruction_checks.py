@@ -336,6 +336,8 @@ _AC7 = {
     "registry-row/known-bug": False,
     "fixed-is-reachable/sha-not-ancestor": True,
     "fixed-is-reachable/sha-ancestor": False,
+    # i1e-r1-G1 (L323): an ancestor sha, but the commit is made on a task branch, not master.
+    "fixed-is-reachable/sha-ancestor-on-task-branch": True,
     "open-findings/release-names-nothing": True,
     "open-findings/release-rules-the-row": False,
     # L314: self-audit-section binds build merges only (the range adds or changes a file under
@@ -477,6 +479,8 @@ def test_builtin(cs):
         iu.git_ok(proj, "add", "workflow/bug_registry.md", env=env)
         iu.git_ok(proj, "commit", "-q", "-m", "registry: bug-001 open", env=env)
         sha = off if state == "sha-not-ancestor" else iu.head(proj, env)
+        if state == "sha-ancestor-on-task-branch":
+            iu.git_ok(proj, "checkout", "-q", "-b", "task-x", env=env)
         argv = _commit(proj, env, {"workflow/bug_registry.md": _REGISTRY.format(
             status=f"fixed `{sha[:8]}`", fix=f"`{sha[:8]}`")}, "registry: bug-001 fixed")
     elif check_id == "open-findings":
@@ -685,3 +689,131 @@ def test_registry_rule_waits_for_window_two():
     live = bool(flags.get("instructions"))
     assert _rule_has_paths(rule) == live, (
         f"AC-13: bug-registry.md paths: {_rule_has_paths(rule)}, instructions option on: {live}")
+
+
+# ---- the I1.e fold (L323; bsd-i1e r1 a7e2bca5): B1, B2, B3, G1 ------------------------------
+
+_B1_TEXT = "I1E-B1-TEXT: the thing is missing. Add it."
+
+
+@pytest.mark.parametrize("case", ["commit", "merge"])
+def test_hook_stop_says_commit_again(case, no_check_pp):
+    """i1e-r1-B1 (L323 (1)). At trigger one the hook stops a commit that was never made, so its
+    report says the commit was not made (fix, stage, commit again) and never `amend`: amend
+    would rewrite the PREVIOUS commit. A merge stopped with MERGE_HEAD held says to run
+    `git commit` after the fix, never `merge again` / amend. a7e2bca5: the report says "amend"."""
+    root, proj = iu.sandbox()
+    iu.install_check(proj, "i1e-b1", case, "exit 1", _B1_TEXT)
+    env = iu.checks_repo(root, proj, {"a.txt": "a\n"}, PYTHONPATH=no_check_pp)
+    if case == "merge":
+        argv = _merge(proj, env, {"t.txt": "t\n"}, "merge topic", pop=False)
+    else:
+        argv = _commit(proj, env, {"a.txt": "a2\n"}, "i1e: b1")
+    rc, out, _ = iu.run_bounded(argv, cwd=proj, env=env, timeout=60)
+    assert rc not in (0, None), f"fixture: the check did not stop the {case}:\n{out[-1500:]}"
+    assert not re.search(r"(?i)\bamend", out), f"B1: a trigger-one stop says amend:\n{out}"
+    # rmx's own lines (git prints its own "Not committing merge; use 'git commit'…").
+    mine = "\n".join(ln for ln in out.splitlines() if "rmx" in ln)
+    if case == "merge":
+        assert (proj / ".git" / "MERGE_HEAD").exists(), "fixture: MERGE_HEAD is not held"
+        assert "git commit" in mine, (
+            f"B1: rmx's report does not name a held MERGE_HEAD's next step `git commit`:\n{out}")
+    else:
+        assert re.search(r"(?i)\bnot made\b", mine), (
+            f"B1: rmx's report does not say the commit was not made:\n{out}")
+
+
+def _unit_files_all() -> "list[Path]":
+    out = []
+    for base in (iu.TEMPLATES / "checks", iu.TEMPLATES / "practices", REPO / ".claude" / "checks"):
+        if base.is_dir():
+            out += [p for p in sorted(base.rglob("*.md"))
+                    if isinstance(iu.frontmatter(p)[0].get("unit"), dict)
+                    and iu.frontmatter(p)[0]["unit"].get("kind") == "check"]
+    return out
+
+
+@pytest.mark.parametrize("path", _unit_files_all(), ids=lambda p: p.stem)
+def test_check_units_are_trigger_neutral(path):
+    """i1e-r1-B1 (L323 (1)): the units' Fix lines are trigger-neutral: no unit tells the reader
+    to amend (wrong at trigger one, where the commit was never made). a7e2bca5: seven units
+    end in "…and amend"."""
+    _fm, body = iu.frontmatter(path)
+    hits = [ln for ln in body.splitlines() if re.search(r"(?i)\bamend", ln)]
+    assert not hits, f"B1: {path.relative_to(REPO)} tells the reader to amend: {hits}"
+
+
+_LINT_COPY = ("scripts/checks/gmd-lint.sh", "scripts/lint-gmd.sh", "scripts/check-gmd-parity.py",
+              "scripts/gmd_memdir.py")
+
+
+def _install_gmd_lint(proj: Path) -> None:
+    """This checkout's local `gmd-lint` unit and the files it runs (its wrapper, the lint
+    script, the parity script, `tools/gmd/`) into the sandbox project: a clone's layout, with no
+    `.venv-eval` of its own."""
+    _copy_local_check(proj, "gmd-lint")
+    for rel in _LINT_COPY:
+        src = REPO / rel
+        assert src.is_file(), f"fixture: {rel} is not in this checkout"
+        (proj / rel).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(src, proj / rel)
+        os.chmod(proj / rel, src.stat().st_mode)
+    shutil.copytree(REPO / "tools" / "gmd", proj / "tools" / "gmd",
+                    ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+
+
+_GOOD_DOC = '---\ngmd: "0.1"\nid: i1e-b2-doc\ntitle: "B2"\ntags: [t]\n---\n\n# B2 {#root}\n\nok\n'
+
+
+@pytest.mark.parametrize("case", ["no-interpreter", "origin-venv-eval"])
+def test_gmd_lint_in_a_clone(case, tmp_path, no_check_pp):
+    """i1e-r1-B2 (L323 (1)). A clone has no `.venv-eval`. `no-interpreter`: a lint-scope commit
+    gives gmd-lint `could not run` (the wrapper exits 127, interpreter not found), never `fail`.
+    `origin-venv-eval`: the clone's origin holds `.venv-eval/bin/python`, the wrapper resolves
+    it and the lint runs: a clean doc passes. a7e2bca5: `gmd-lint fail … exit 2` in both."""
+    root, proj = iu.sandbox()
+    _install_gmd_lint(proj)
+    extra = {}
+    env = iu.checks_repo(root, proj, {"a.txt": "a\n"}, PYTHONPATH=no_check_pp,
+                         RMX_DEV_PYTHON=None)
+    assert not (proj / ".venv-eval").exists(), "fixture: the clone has a .venv-eval"
+    if case == "origin-venv-eval":
+        origin = tmp_path / "origin"
+        (origin / ".venv-eval" / "bin").mkdir(parents=True)
+        os.symlink(iu.sys.executable, origin / ".venv-eval" / "bin" / "python")
+        iu.git_ok(origin, "init", "-q", env=env)
+        iu.git_ok(proj, "remote", "add", "origin", str(origin), env=env)
+    argv = _commit(proj, env, {"docs/i1e-b2.md": _GOOD_DOC}, "i1e: b2 doc")
+    rc, out, _ = iu.run_bounded(argv, cwd=proj, env=env, timeout=120)
+    assert rc is not None, out[-1500:]
+    lines = [ln for ln in out.splitlines() if "gmd-lint" in ln]
+    if case == "no-interpreter":
+        assert rc != 0, f"B2: the commit was made with no interpreter to lint:\n{out[-1500:]}"
+        assert [ln for ln in lines if "could not run" in ln], (
+            f"B2: a missing dev interpreter is not `could not run`:\n{out[-1500:]}")
+        assert not [ln for ln in lines if re.search(r"\bfail\b", ln)], (
+            f"B2: a missing dev interpreter reads as a lint failure:\n{out[-1500:]}")
+    else:
+        assert not _failed_lines(out, "gmd-lint"), (
+            f"B2: with the origin's .venv-eval the lint did not run clean:\n{out[-1500:]}")
+        assert rc == 0, out[-1500:]
+
+
+def test_save_state_commit_stopped_by_the_hook(no_check_pp):
+    """i1e-r1-B3 (L323 (1)). `rmx save-state --commit` in a repository whose generated hook
+    stops the commit exits non-zero, names the stopped check, and never says "committed
+    (nothing to commit)"; HEAD does not move. Through the real hook. a7e2bca5: the stop is
+    swallowed (`_ss_sh`), "committed (nothing to commit)", exit 0."""
+    root, proj = iu.sandbox()
+    iu.install_check(proj, "i1e-b3", "commit", "exit 1", "I1E-B3-TEXT: stopped.")
+    env = iu.checks_repo(root, proj, {"a.txt": "a\n"}, PYTHONPATH=no_check_pp)
+    iu.write_files(proj, {"a.txt": "a2\n"})
+    before = iu.head(proj, env)
+    env = dict(env, RMX_SESSION="i1e-b3-session")
+    rc, out, _ = iu.run_bounded([iu.h.rmx_bin(), "save-state", "--commit", "-m", "i1e b3"],
+                                cwd=proj, env=env, timeout=180)
+    assert rc is not None, out[-2000:]
+    assert "nothing to commit" not in out, f"B3: a stopped commit read as nothing:\n{out[-2000:]}"
+    assert rc != 0, f"B3: save-state --commit exited 0 after the hook stopped it:\n{out[-2000:]}"
+    assert "i1e-b3" in out, f"B3: the stopped check is not named:\n{out[-2000:]}"
+    assert iu.head(proj, env) == before, "HEAD moved"
