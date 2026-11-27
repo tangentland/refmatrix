@@ -1529,50 +1529,48 @@ def test_withheld_payload_shows_no_empty_section_or_stale_footer():
     assert not problems, "MEH-c1: " + "; ".join(problems) + shown
 
 
-NO_LINKAGES = "(no linkages found — try `rmx link` or `rmx ingest --semantic`)"
-
-
-def test_withheld_entries_leave_the_no_linkages_shape():
-    """L316 (4), bug-348's residue: at rate 1 a symbol section whose kept pathless anchor
-    (`ploverize`, a term concept) lost every entry renders as a section with no linkages
-    renders (`context.render_text_spans`): its anchor lines, a blank line, then the
-    `(no linkages found …)` line, and no `[~N tokens, M neighbors]` footer. The anchor stays
-    delivered and its span still names it."""
+def test_withheld_entries_cut_their_kept_anchor_section():
+    """L317 (bug-348's residue; L298 (2): a rate-1 payload looks like one rate 0 could
+    produce): at rate 1 a symbol section whose kept pathless anchor (`ploverize`, a term
+    concept, never eligible) lost every entry is cut whole, the way rate 0 drops a bundle whose
+    rows were all shown earlier (`scan._drop_shown`). No section shows an anchor with no entries
+    (under a footer or not); the anchor is retrieved but not delivered, and has no held_out row
+    (it was never chosen). Planted twin: at rate 0 the same anchor is delivered with its
+    entries."""
     with _scan_store(PLOVER) as root:
-        base = Call(root, "scan_prompt", "ploverize flock", _sid("nl-r0"))
+        base = Call(root, "scan_prompt", "ploverize flock", _sid("cs-r0"))
         with rate(root, "1"):
-            one = Call(root, "scan_prompt", "ploverize flock", _sid("nl-r1"))
+            one = Call(root, "scan_prompt", "ploverize flock", _sid("cs-r1"))
     shown = (f"\n--- rate 0 ---\n{base.stdout.decode('utf-8', 'replace')}"
              f"\n--- rate 1 ---\n{one.stdout.decode('utf-8', 'replace')}")
+    anchor = ("ploverize", "concept")
     head = b"=== context for `ploverize` ==="
     b_secs, o_secs = _scan_sections(base.stdout), _scan_sections(one.stdout)
-    assert head in b_secs and b_secs[head][1] is not None, f"fixture: no ploverize section{shown}"
+    # The planted twin: rate 0 delivers the anchor with its entries under a footer.
+    assert head in b_secs and b_secs[head][1] is not None, f"twin: no ploverize section{shown}"
+    assert any(_GROUP_LABEL.match(ln) for ln in
+               b_secs[head][0].decode("utf-8", "replace").splitlines()), (
+        f"twin: the rate-0 ploverize section has no entries{shown}")
+    assert anchor in base.keys("delivered"), f"twin: rate 0 does not deliver {anchor}"
     assert one.stage("held_out"), f"fixture: nothing withheld at rate 1{shown}"
-    assert ("ploverize", "concept") in one.keys("delivered"), (
-        f"fixture: the pathless anchor is not delivered at rate 1: {sorted(one.keys('delivered'))}")
     problems = []
     for h_line, (body, foot) in o_secs.items():
         lines = body.decode("utf-8", "replace").splitlines()
-        # A section with no footer runs to the next section: stop at the next tier header
-        # and drop the blank lines between sections.
-        lines = lines[:next((i for i, ln in enumerate(lines) if i and
-                             ln.startswith("# refmatrix")), len(lines))]
-        while lines and not lines[-1].strip():
-            lines.pop()
-        if not any(ln.startswith("anchor: ") for ln in lines) or \
-                any(_GROUP_LABEL.match(ln) for ln in lines):
-            continue
-        if foot is not None:
-            problems.append(f"{h_line.decode()!r} keeps a footer with no entries: "
-                            f"{foot.group(0).decode()!r}")
-        if lines[-2:] != ["", NO_LINKAGES]:
-            problems.append(f"{h_line.decode()!r} does not end in a blank line and the "
-                            f"no-linkages line: {lines[-3:]!r}")
-    assert head in o_secs, f"fixture: the ploverize section is gone at rate 1{shown}"
+        if any(ln.startswith("anchor: ") for ln in lines) and \
+                not any(_GROUP_LABEL.match(ln) for ln in lines):
+            problems.append(f"{h_line.decode()!r} shows an anchor with no entries (footer "
+                            f"{foot.group(0).decode() if foot else None!r})")
+    if anchor in one.keys("delivered"):
+        problems.append(f"{anchor} is delivered with no entries")
+    if anchor in one.keys("held_out"):
+        problems.append(f"{anchor} was never chosen but has a held_out row")
+    if anchor not in one.keys("retrieved"):
+        problems.append(f"{anchor} is not recorded as retrieved")
     for e in one.stage("delivered"):
         span = one.stdout[e["offset_bytes"]:e["offset_bytes"] + e["bytes"]]
-        assert e["name"].encode() in span, (e["name"], span)
-    assert not problems, "L316 (4): " + "; ".join(problems) + shown
+        if e["name"].encode() not in span:
+            problems.append(f"the span of {e['name']!r} names {span!r}")
+    assert not problems, "L317: " + "; ".join(problems) + shown
 
 
 def test_held_out_arm_is_chosen_by_file():
