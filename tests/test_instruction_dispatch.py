@@ -267,10 +267,14 @@ def _where_unit(proj: Path, uid: str, command_ere: str) -> Path:
 
 # case -> (match.command ERE, command (from proj, elsewhere), cwd, denied?)
 _WHERE_HIT = {
-    # Y7: the pattern spans `&&`, so no single simple command matches it; every command of the
-    # line then counts (never none): `cd {proj}` moves both into the store tree -> deny.
-    "span-operator-into-store": ("zapstore --all && ls", "cd {proj} && zapstore --all && ls",
+    # Y7, per call (L312; L290 (2): a command ERE is judged per parsed call, no text-only
+    # fallback): the ERE matches the `zapstore --all` call, whose target `cd {proj}` moved into
+    # the store tree, so `where` follows the matched call, never `cwd` (a no-store dir) -> deny.
+    "span-operator-into-store": ("zapstore --all", "cd {proj} && zapstore --all && ls",
                                  "elsewhere", True),
+    # its pass twin: an ERE spanning `&&` matches no single call, so nothing fires.
+    "span-operator-matches-no-call": ("zapstore --all && ls",
+                                      "cd {proj} && zapstore --all && ls", "elsewhere", False),
     # Y8: the pattern names the assignment (I1.c's `REFMATRIX_ROOT=` forms), so only the command
     # carrying it counts: its target is the no-store dir, and the later `ls` in the store tree is
     # not the matched command -> nothing. A per-command text without the assignment gets no
@@ -289,8 +293,10 @@ _WHERE_HIT = {
 def test_where_follows_the_matched_command(case, tmp_path):
     """D3, bsd-i1b3 r1 S1 as folded, and its untested halves (c1 G1, mutants Y7, Y8): `where` is
     judged on the targets of the simple commands `match.command` hits, a command's text
-    including its leading assignments; when the pattern spans an operator and no single
-    command matches, every command counts (never none, which would fall back to `cwd`).
+    including its leading assignments. L312 (L290 (2) governs): a pattern is judged per parsed
+    call, so one spanning an operator matches no call and nothing fires
+    [span-operator-matches-no-call]; Y7's intent stands per call: the matched call's target,
+    never `cwd`, decides `where` [span-operator-into-store].
     `5e70b201`: passes; Y7 fails [span-operator-into-store], Y8 fails
     [assignment-hits-its-command]."""
     ere, cmd, where, denied = _WHERE_HIT[case]
