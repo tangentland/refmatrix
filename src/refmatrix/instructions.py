@@ -1106,10 +1106,10 @@ def _call_target(c, cwd: "str | None", fresh: "set[str]") -> "str | None":
 
 
 def command_calls(cmd: str, cwd: "str | None") -> list:
-    """(call, text) for each simple command `cmd` runs, in the dispatcher's reading
+    """(call, text, context, bare) for each simple command `cmd` runs, in the dispatcher's reading
     (`shell_calls.calls(dispatch=True)`: heredoc bodies skipped, quotes grouped into one masked
-    word, `sh|bash|zsh -c` / `eval` arguments and shell-fed heredocs parsed as commands), as
-    (call, text, context). `context` is the text plus the redirects and pipeline of every
+    word, `sh|bash|zsh -c` / `eval` arguments and shell-fed heredocs parsed as commands).
+    `context` is the text plus the redirects and pipeline of every
     group the call runs inside (fold 3, bsd-i1c c-B1): what `unless` reads, so a test run in
     `( … ) 2>&1 | tee log` is captured by its subshell's tee.
 
@@ -1117,23 +1117,34 @@ def command_calls(cmd: str, cwd: "str | None") -> list:
     parsed simple command, never on the raw line, so a heredoc body, a commit message or a
     quoted regex is never a command, and the heads anchor at the call's start. A call's text
     is its view words joined by spaces, followed by the calls its `|` pipes into (`| tee
-    <file>` belongs to the test run it captures; `; ls > out.txt` does not: M2)."""
+    <file>` belongs to the test run it captures; `; ls > out.txt` does not: M2).
+
+    L312 (3) (I1.b3 fold 2's Y8 on the merged tree): a call's text includes its leading
+    `NAME=value` words, so `REFMATRIX_ROOT=[^ ]+ +zapstore` hits the command carrying the
+    assignment and only it. `bare` is the same text without them: a head anchored at the
+    command (`^git`, `^find`) still reads `GIT_SSH_COMMAND=x git push` from its command word,
+    as it did before the assignments joined the text."""
     from refmatrix import shell_calls
     calls = shell_calls.calls(cmd, cwd or "", dispatch=True)
-    texts = []
+
+    def own(c, lead: bool) -> str:
+        return " ".join((c.assign_view if lead else ()) + c.view)
+
+    texts, bares = [], []
     for i, c in enumerate(calls):
-        text, j = " ".join(c.view), i
+        tail, j = "", i
         while calls[j].piped and j + 1 < len(calls):
             j += 1
-            text += " | " + " ".join(calls[j].view)
-        texts.append(text)
+            tail += " | " + own(calls[j], True)
+        texts.append(own(c, True) + tail)
+        bares.append(own(c, False) + tail)
     # fold 3 (bsd-i1c c-B1): a group's redirects and pipeline are its closer's text
     # (`( pytest ) 2>&1 | tee log`, `{ …; pytest; } > log`, `for … done | tee log`)
     # A call that pipes into another command inside its group is captured by its own pipeline
     # only: `( pytest | tail -5 ) > x.log` files the filtered tail, not the run (RED fire[26]).
     tails = {c.closer_of: texts[i] for i, c in enumerate(calls) if c.closer_of is not None}
     return [(c, texts[i], texts[i] if c.piped else
-             " ".join([texts[i]] + [tails[g] for g in c.enclosing if g in tails]))
+             " ".join([texts[i]] + [tails[g] for g in c.enclosing if g in tails]), bares[i])
             for i, c in enumerate(calls)]
 
 
@@ -1141,8 +1152,9 @@ def _command_hits(b: dict, cmd: str, cwd: "str | None") -> list:
     """The calls of `cmd` that bind `b`'s `match.command` hits (on the call's own text) and
     its `unless` does not (on the call's text and its enclosing groups' redirects)."""
     ere, unless = (b.get("match") or {})["command"], b.get("unless")
-    return [c for c, text, context in command_calls(cmd, cwd)
-            if re.search(ere, text) and not (unless and re.search(unless, context))]
+    return [c for c, text, context, bare in command_calls(cmd, cwd)
+            if (re.search(ere, text) or (bare != text and re.search(ere, bare)))
+            and not (unless and re.search(unless, context))]
 
 
 def effective_targets(env: dict) -> "list[str | None]":
@@ -1173,7 +1185,7 @@ def effective_targets(env: dict) -> "list[str | None]":
             return [file_target(fp, cwd)]
         return [cwd]
     fresh = set(_FRESH_VAR_RE.findall(cmd))
-    calls = [c for c, _text, _context in command_calls(cmd, cwd)]
+    calls = [c for c, _text, _context, _bare in command_calls(cmd, cwd)]
     out: "list[str | None]" = []
     for c in calls:
         tgt = _call_target(c, cwd, fresh)
