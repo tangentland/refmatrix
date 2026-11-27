@@ -948,6 +948,9 @@ _FIRST_DENY_CASES = {
         # L290 (5), M4 spellings; M5 a push in the dev tree after a deploy-tree cd
         _b("fire", 'git -C "$HOME/refmatrix" push'),
         _b("fire", "git --git-dir=~/refmatrix/.git push"),
+        # L313: a head-anchored pattern still matches behind a leading assignment (the call's
+        # bare text); kills the bare leg dropped
+        _b("fire", "GIT_SSH_COMMAND=ssh git -C ~/refmatrix push"),
         _b("pass", "cd ~/refmatrix && git pull --ff-only origin master && "
            "cd ~/claude_tools/refmatrix && git push origin master:main"),
     ],
@@ -1025,6 +1028,8 @@ _FIRST_DENY_CASES = {
         _b("pass", "git add --all src/refmatrix/cli.py"),
         _b("pass", "git add . src/refmatrix/cli.py"),
         _b("fire", "git add -u"),
+        # L313: the bare leg, as for push-from-deploy
+        _b("fire", "GIT_AUTHOR_NAME=lead git add -A"),
         _b("fire", "git add -A && git commit -m wip"),
         # L290 (2), S1: per parsed call; a heredoc body and a message are not calls
         _b("pass", "git commit -q -F - <<'EOF'\nfold: never git add -A in the dev tree\nfind / -name x hangs on a stuck mount\nEOF"),
