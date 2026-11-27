@@ -301,4 +301,15 @@ The user answered one by one, on 2026-11-26:
 - **Q101 = b, against the lead's recommendation:** the 30.2 R5 / 30.4 R6 warning prints on every prompt while its condition lasts.
 - Q102 = a: the verify set on the branch, and the release gate's full suite as the AC's run.
 
+- Q103-Q110 = a, all as recommended (the user, 2026-11-26, one by one): D9's `supersedes` edge,
+  announced; `MEMORY-RULES.md:92` rewritten with D10's line; the memory hook unchanged, with I1.f's
+  `#write` clause; G5 as four full suites plus bisect; the test regroup as its own step after 29.5;
+  31.5's window counted in context segments; U1's rate set when 31.5's window closes; the transcript
+  archive started now.
+- **Transcript archive, announced and started 2026-11-26** (Q110, L53, 21.5 `#r14-archive`):
+  `/Volumes/littlebig/refmatrix-measurement-archive/transcripts/` (0700, never committed), filled by
+  `scripts/archive-transcripts.sh`. The first copy holds 405 refmatrix, 223 cliquedb and 60 rmxtest1-3
+  transcripts. A user-level PostCompact hook (`~/.claude/hooks/archive-transcripts-hook.sh`) re-runs
+  it after every compaction, silent on success.
+
 {#answers-body}
