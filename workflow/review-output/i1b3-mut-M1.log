@@ -1,0 +1,97 @@
+# local-lane slot=rmxtest1 sha=7d8cc0e69e09c3f792e0641b3352933afec16c0f start=2026-11-26 07:53:25 load={ 9.16 8.58 8.58 }
+pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest1/lane/runs/i1b3-mut-M1.fkRq/src/refmatrix as checked-hash (bug-037)
+.............................FF                                          [100%]
+=================================== FAILURES ===================================
+____________________ test_prefilter_starts_no_process[hit] _____________________
+
+case = 'hit'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest1/pytest-629/test_prefilter_starts_no_proce4')
+
+    @pytest.mark.parametrize("case", list(_AC2))
+    def test_prefilter_starts_no_process(case, tmp_path):
+        """AC-2 (D2). Shims for `rmx`, `python3` and `python` first on PATH each append a line to
+        a sentinel and exec the real binary. A call whose raw envelope holds no prefilter literal
+        of its event (`rmfoo`, `shipit`, `migrations/`) -> exit 0, nothing on stdout or stderr, and
+        NO sentinel line: no `rmx` and no Python was started. A call that holds a literal -> the
+        sentinel names `rules fire` (`literal-only`: the literal is there, the pattern is not, so
+        Python runs, decides nothing and prints nothing). The tool events' dispatcher entries carry
+        no `matcher` (D1: the prefilter decides).
+        HEAD: no dispatcher command is generated."""
+        form, event, tool, ti, starts = _AC2[case]
+        root, proj, hooks = _setup()
+        for ev in iu.TOOL_EVENTS:
+            entry, _hk = iu.the_dispatcher(hooks, ev)
+            assert entry.get("matcher") in (None, "", "*"), f"D1: {ev} dispatcher has a matcher: {entry}"
+        sentinel = tmp_path / "started.log"
+        py3 = shutil.which("python3")
+        assert py3, "fixture: no python3 on the test PATH"
+        home = iu.shim_home(tmp_path, {
+            "rmx": iu.recording_shim(sentinel, h.rmx_bin(), "rmx"),
+            "python3": iu.recording_shim(sentinel, py3, "python3"),
+            "python": iu.recording_shim(sentinel, py3, "python"),
+        })
+        env_in = iu.tool_env(proj, S, event, tool, ti(proj), **form)
+        for lit in ("rmfoo", "shipit", "migrations/"):
+            if not starts:
+                assert lit not in json.dumps(env_in), f"fixture: the miss envelope holds {lit!r}"
+        r = iu.fire_dispatch(root, hooks, env_in, env=iu.hook_env(root, HOME=str(home)), timeout=60)
+        started = sentinel.read_text() if sentinel.exists() else ""
+        assert r.returncode == 0, (r.returncode, r.stderr.decode()[-800:])
+        if not starts:
+            assert started == "", f"D2: a non-matching call started a process: {started!r}"
+            assert r.stdout == b"" and r.stderr == b"", (r.stdout[:300], r.stderr[:300])
+            return
+>       assert "rules fire" in started, f"a matching call never reached `rmx rules fire`: {started!r}"
+E       AssertionError: a matching call never reached `rmx rules fire`: ''
+E       assert 'rules fire' in ''
+
+tests/test_instruction_dispatch.py:179: AssertionError
+________________ test_prefilter_starts_no_process[literal-only] ________________
+
+case = 'literal-only'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest1/pytest-629/test_prefilter_starts_no_proce5')
+
+    @pytest.mark.parametrize("case", list(_AC2))
+    def test_prefilter_starts_no_process(case, tmp_path):
+        """AC-2 (D2). Shims for `rmx`, `python3` and `python` first on PATH each append a line to
+        a sentinel and exec the real binary. A call whose raw envelope holds no prefilter literal
+        of its event (`rmfoo`, `shipit`, `migrations/`) -> exit 0, nothing on stdout or stderr, and
+        NO sentinel line: no `rmx` and no Python was started. A call that holds a literal -> the
+        sentinel names `rules fire` (`literal-only`: the literal is there, the pattern is not, so
+        Python runs, decides nothing and prints nothing). The tool events' dispatcher entries carry
+        no `matcher` (D1: the prefilter decides).
+        HEAD: no dispatcher command is generated."""
+        form, event, tool, ti, starts = _AC2[case]
+        root, proj, hooks = _setup()
+        for ev in iu.TOOL_EVENTS:
+            entry, _hk = iu.the_dispatcher(hooks, ev)
+            assert entry.get("matcher") in (None, "", "*"), f"D1: {ev} dispatcher has a matcher: {entry}"
+        sentinel = tmp_path / "started.log"
+        py3 = shutil.which("python3")
+        assert py3, "fixture: no python3 on the test PATH"
+        home = iu.shim_home(tmp_path, {
+            "rmx": iu.recording_shim(sentinel, h.rmx_bin(), "rmx"),
+            "python3": iu.recording_shim(sentinel, py3, "python3"),
+            "python": iu.recording_shim(sentinel, py3, "python"),
+        })
+        env_in = iu.tool_env(proj, S, event, tool, ti(proj), **form)
+        for lit in ("rmfoo", "shipit", "migrations/"):
+            if not starts:
+                assert lit not in json.dumps(env_in), f"fixture: the miss envelope holds {lit!r}"
+        r = iu.fire_dispatch(root, hooks, env_in, env=iu.hook_env(root, HOME=str(home)), timeout=60)
+        started = sentinel.read_text() if sentinel.exists() else ""
+        assert r.returncode == 0, (r.returncode, r.stderr.decode()[-800:])
+        if not starts:
+            assert started == "", f"D2: a non-matching call started a process: {started!r}"
+            assert r.stdout == b"" and r.stderr == b"", (r.stdout[:300], r.stderr[:300])
+            return
+>       assert "rules fire" in started, f"a matching call never reached `rmx rules fire`: {started!r}"
+E       AssertionError: a matching call never reached `rmx rules fire`: ''
+E       assert 'rules fire' in ''
+
+tests/test_instruction_dispatch.py:179: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_instruction_dispatch.py::test_prefilter_starts_no_process[hit]
+FAILED tests/test_instruction_dispatch.py::test_prefilter_starts_no_process[literal-only]
+2 failed, 29 passed in 12.19s
+exit 1

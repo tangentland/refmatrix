@@ -2181,7 +2181,7 @@ def ingest_status(root: Path, *, job_id: str | None = None,
     return _call(root, "ingest_gmd_status", payload, timeout=15.0)
 
 
-@verb("rmx_recall_state", "Recall session state — pull the prior handoff and orient (read-only). Returns: the latest save-state handoff (prior git/focus/tasks/recent-memory links), the live session's STM focus digest (top symbols, topics, milestones, intent arc), recent memories, current git state, daemon health, and anomalies (dirty tree, unmerged/undeployed commits, stale daemon). Mirror of rmx_save_state.")
+@verb("rmx_recall_state", "Recall session state — pull the prior handoff and orient (read-only). Returns: the latest save-state handoff (prior git/focus/tasks/recent-memory links), the live session's STM focus digest (top symbols, topics, milestones, intent arc), recent memories, current git state, daemon health, and anomalies (dirty tree, unmerged/undeployed commits, stale daemon, and each stdout line or failure of the project's .claude/recall-checks/ executables, run only in a project listed in ~/.refmatrix/recall-checks.allow). Mirror of rmx_save_state.")
 def recall_state(root: Path, *, session: str | None = None,
                  memory_dir: str | None = None, max_bytes: int | None = None) -> dict:
     """The resume report. With `max_bytes` (task 25.1 R11: the SessionStart `compact|clear`
@@ -3784,6 +3784,12 @@ INTERNAL_CLI: dict[tuple[str, ...], str] = {
     ("rules", "loaded"): (f"hook plumbing, invoked only by the generated InstructionsLoaded "
                           f"entry: the instruction ledger's `loaded` row writer (task-I1.b2) "
                           f"— {_INTERNAL_DECISION}"),
+    # task-I1.b3 #d1 (plan-32): the generated PreToolUse / PostToolUse / SessionStart entries'
+    # dispatcher, hook plumbing (ADR 0007 #dispatcher); its logic is `instructions.fire` and
+    # `instructions.failure_report`.
+    ("rules", "fire"): (f"hook plumbing, invoked only by the generated dispatcher entries: "
+                        f"the instruction dispatcher and its SessionStart failure report "
+                        f"(task-I1.b3) — {_INTERNAL_DECISION}"),
 }
 
 # The six `_alias` copies: a HIDDEN command running the same callback as a

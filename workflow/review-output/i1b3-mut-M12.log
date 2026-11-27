@@ -1,0 +1,101 @@
+# local-lane slot=rmxtest1 sha=42457947e2e00dc72f591e830ad058f1b91b6090 start=2026-11-26 07:55:59 load={ 8.06 8.17 8.40 }
+pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest1/lane/runs/i1b3-mut-M12.7DMv/src/refmatrix as checked-hash (bug-037)
+....F.                                                                   [100%]
+=================================== FAILURES ===================================
+_________________________ test_gate_once[changed-sha] __________________________
+
+case = 'changed-sha'
+
+    @pytest.mark.parametrize("case", _AC3)
+    def test_gate_once(case):
+        """AC-3 (D5, ADR-0007 #once). Key: (session, agent id or `main`, unit id, unit sha).
+        `repeat`: the first call is denied with the checklist and writes `gated`; the same call
+        again -> nothing and `suppressed_once`. `after-marker`: once entries written at T-100 (the
+        dispatcher's clock is `RMX_INSTRUCTIONS_NOW`), the generated PreCompact marker entry fired
+        at the wall clock, then the call at T+100 -> gated again (the entry is older than the
+        marker), and once more -> suppressed. `subagent-own`: after the main session's gate, a
+        subagent's and a teammate's first call in the same session -> each gated (a subagent never
+        inherits the lead's entries). `subagent-marker`: the subagent's own PreCompact (with its
+        `agent_id`) resets ITS entry, not the main session's. `changed-sha`: the skill's checklist
+        edited and re-applied -> a new sha -> gated again, with the new text. `unreadable-marker`:
+        the session's marker holds `{` -> it counts as now -> gated again.
+        HEAD: no dispatcher command is generated."""
+        root, proj, hooks = _setup()
+        t = time.time()
+        before = len(_ledger(root))
+    
+        r = _gate_call(root, proj, hooks, at=t - 100)
+        iu.assert_denied(r, *_GATE)
+        assert _new_outcomes(root, before) == ["gated"], _ledger(root)[before:]
+    
+        if case == "repeat":
+            iu.assert_nothing(_gate_call(root, proj, hooks, at=t - 99), "repeat")
+            assert _new_outcomes(root, before) == ["gated", "suppressed_once"], _ledger(root)[before:]
+            return
+    
+        if case == "after-marker":
+            iu.assert_nothing(_gate_call(root, proj, hooks, at=t - 99), "before the marker")
+            mcmd = iu.the_command(hooks, "PreCompact", iu.MARKER_NEEDLE)
+            m = iu.run_entry(mcmd, root, iu.precompact_env(proj, S))
+            assert m.returncode == 0, m.stderr.decode()[-600:]
+            iu.assert_denied(_gate_call(root, proj, hooks, at=t + 100), *_GATE)
+            iu.assert_nothing(_gate_call(root, proj, hooks, at=t + 101), "after the re-delivery")
+            assert _new_outcomes(root, before) == ["gated", "suppressed_once", "gated",
+                                                   "suppressed_once"], _ledger(root)[before:]
+            return
+    
+        if case == "subagent-own":
+            iu.assert_denied(_gate_call(root, proj, hooks, at=t - 90, **iu.SUBAGENT), *_GATE)
+            iu.assert_denied(_gate_call(root, proj, hooks, at=t - 80, **iu.TEAMMATE), *_GATE)
+            iu.assert_nothing(_gate_call(root, proj, hooks, at=t - 70, **iu.SUBAGENT), "subagent")
+            iu.assert_nothing(_gate_call(root, proj, hooks, at=t - 60), "main")
+            rows = [x for x in _ledger(root)[before:] if x.get("unit") == "sample-gate"]
+            assert [(x["outcome"], x["agent_id"]) for x in rows] == [
+                ("gated", None), ("gated", "a999"), ("gated", "a123"),
+                ("suppressed_once", "a999"), ("suppressed_once", None)], rows
+            return
+    
+        if case == "subagent-marker":
+            iu.assert_denied(_gate_call(root, proj, hooks, at=t - 90, **iu.SUBAGENT), *_GATE)
+            mcmd = iu.the_command(hooks, "PreCompact", iu.MARKER_NEEDLE)
+            m = iu.run_entry(mcmd, root, iu.precompact_env(proj, S, **iu.SUBAGENT))
+            assert m.returncode == 0, m.stderr.decode()[-600:]
+            iu.assert_denied(_gate_call(root, proj, hooks, at=t + 100, **iu.SUBAGENT), *_GATE)
+            iu.assert_nothing(_gate_call(root, proj, hooks, at=t + 101), "main after a sub marker")
+            return
+    
+        if case == "changed-sha":
+            old = iu.compiled_units(proj)["sample-gate"]["sha"]
+            skill = proj / ".claude" / "skills" / "sample-skill" / "SKILL.md"
+            text = skill.read_text()
+            assert "2. Tag the release commit." in text, "fixture: sample-skill changed shape"
+            skill.write_text(text.replace("2. Tag the release commit.",
+                                          "2. Tag the release commit.\n"
+                                          "3. CHANGED-CHECKLIST-SENTINEL: announce it."))
+            r = iu.apply(root)
+            assert r.returncode == 0, iu.out_of(r)[-1500:]
+            new = iu.compiled_units(proj)["sample-gate"]["sha"]
+            assert new != old, "fixture: the edit did not change the unit's sha"
+            hooks = iu.dispatch_hooks(proj)
+>           iu.assert_denied(_gate_call(root, proj, hooks, at=t - 50),
+                             "CHANGED-CHECKLIST-SENTINEL")
+
+tests/test_instruction_dispatch.py:274: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+r = CompletedProcess(args=['/bin/bash', '-c', 'export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; ...rivate/tmp/rmx-nyiof7bd/r/5/.refmatrix counts it\\n\' "$s" >&2; fi; fi; exit 0'], returncode=0, stdout=b'', stderr=b'')
+sentinels = ('CHANGED-CHECKLIST-SENTINEL',), out = None
+
+    def assert_denied(r: subprocess.CompletedProcess, *sentinels: str) -> dict:
+        """D4: a deny is JSON at exit 0 with the unit's text as the reason."""
+        assert r.returncode == 0, (r.returncode, r.stderr.decode()[-800:])
+        out = hso(r)
+>       assert out is not None, f"no deny: stdout empty; stderr {r.stderr.decode()[-800:]!r}"
+               ^^^^^^^^^^^^^^^
+E       AssertionError: no deny: stdout empty; stderr ''
+
+tests/instruction_units_support.py:624: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_instruction_dispatch.py::test_gate_once[changed-sha] - Asse...
+1 failed, 5 passed in 5.98s
+exit 1

@@ -1,0 +1,292 @@
+# local-lane slot=rmxtest1 sha=44bd6411d314fe5c286f6d181b9d747414cc9ed7 start=2026-11-26 07:53:39 load={ 8.44 8.45 8.53 }
+pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest1/lane/runs/i1b3-mut-M3.ZOJV/src/refmatrix as checked-hash (bug-037)
+FFFFF                                                                    [100%]
+=================================== FAILURES ===================================
+________________ test_failures_allow_and_are_counted[no-table] _________________
+
+case = 'no-table'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest1/pytest-630/test_failures_allow_and_are_co0')
+
+    @pytest.mark.parametrize("case", _AC7)
+    def test_failures_allow_and_are_counted(case, tmp_path):
+        """AC-7 (D8, ADR-0007 #dispatcher-failure, bug-308). A call `sample-deny` would deny
+        (`rmfoo --all build/`) under one failure each: the compiled table removed; holding `{`;
+        mode 000; an `rmx` that is click's usage error at exit 2 (an older deploy). The command
+        exits 0 (never 2), prints no deny, and `<store>/hook_failures.jsonl` gains ONE row with
+        `hook`, `exit` and `stderr` (the old rmx: exit 2 and its last stderr line). The state is
+        then repaired and the dispatcher's SessionStart entry prints exactly one
+        `rmx rules: dispatcher failed 1 time(s) since <ts> (last: <cause>)` line; fired again with
+        no new failure it prints none. `no-rmx`: no `rmx` on PATH -> the call exits 0 unblocked,
+        and the SessionStart entry's shell preamble prints one line naming `rmx`.
+        HEAD: no dispatcher command is generated."""
+        root, proj, hooks = _setup()
+        table = proj / iu.COMPILED
+        saved = table.read_bytes()
+        env = None
+        if case == "no-table":
+            table.unlink()
+        elif case == "brace-table":
+            table.write_text("{")
+        elif case == "unreadable-table":
+            os.chmod(table, 0)
+        elif case == "old-rmx":
+            env = iu.hook_env(root, HOME=str(iu.shim_home(tmp_path, {"rmx": iu.OLD_RMX_SHIM})))
+        else:
+            bare = tmp_path / "barehome"
+            bare.mkdir()
+            env = iu.hook_env(root, HOME=str(bare), PATH="/usr/bin:/bin:/usr/sbin:/sbin")
+        before = len(iu.failure_rows(root))
+        try:
+            r = iu.fire_dispatch(root, hooks, iu.bash_env(proj, S, "rmfoo --all build/"), env=env,
+                                 timeout=60)
+        finally:
+            if table.exists():
+                os.chmod(table, 0o644)
+            table.write_bytes(saved)
+>       iu.assert_not_blocked(r, case)
+
+tests/test_instruction_dispatch.py:537: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+r = CompletedProcess(args=['/bin/bash', '-c', 'export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; ...iled table /private/tmp/rmx-q0ttb6qu/r/1/.claude/rmx-instructions.json is missing (run `rmx install-hooks --apply`)\n')
+what = 'no-table'
+
+    def assert_not_blocked(r: subprocess.CompletedProcess, what: str = "") -> None:
+        """D8: exit 0 (never 2) and no deny / ask on stdout."""
+>       assert r.returncode == 0, (what, r.returncode, r.stderr.decode()[-800:])
+               ^^^^^^^^^^^^^^^^^
+E       AssertionError: ('no-table', 1, 'Error: rules fire PreToolUse: the compiled table /private/tmp/rmx-q0ttb6qu/r/1/.claude/rmx-instructions.json is missing (run `rmx install-hooks --apply`)\n')
+
+tests/instruction_units_support.py:640: AssertionError
+_______________ test_failures_allow_and_are_counted[brace-table] _______________
+
+case = 'brace-table'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest1/pytest-630/test_failures_allow_and_are_co1')
+
+    @pytest.mark.parametrize("case", _AC7)
+    def test_failures_allow_and_are_counted(case, tmp_path):
+        """AC-7 (D8, ADR-0007 #dispatcher-failure, bug-308). A call `sample-deny` would deny
+        (`rmfoo --all build/`) under one failure each: the compiled table removed; holding `{`;
+        mode 000; an `rmx` that is click's usage error at exit 2 (an older deploy). The command
+        exits 0 (never 2), prints no deny, and `<store>/hook_failures.jsonl` gains ONE row with
+        `hook`, `exit` and `stderr` (the old rmx: exit 2 and its last stderr line). The state is
+        then repaired and the dispatcher's SessionStart entry prints exactly one
+        `rmx rules: dispatcher failed 1 time(s) since <ts> (last: <cause>)` line; fired again with
+        no new failure it prints none. `no-rmx`: no `rmx` on PATH -> the call exits 0 unblocked,
+        and the SessionStart entry's shell preamble prints one line naming `rmx`.
+        HEAD: no dispatcher command is generated."""
+        root, proj, hooks = _setup()
+        table = proj / iu.COMPILED
+        saved = table.read_bytes()
+        env = None
+        if case == "no-table":
+            table.unlink()
+        elif case == "brace-table":
+            table.write_text("{")
+        elif case == "unreadable-table":
+            os.chmod(table, 0)
+        elif case == "old-rmx":
+            env = iu.hook_env(root, HOME=str(iu.shim_home(tmp_path, {"rmx": iu.OLD_RMX_SHIM})))
+        else:
+            bare = tmp_path / "barehome"
+            bare.mkdir()
+            env = iu.hook_env(root, HOME=str(bare), PATH="/usr/bin:/bin:/usr/sbin:/sbin")
+        before = len(iu.failure_rows(root))
+        try:
+            r = iu.fire_dispatch(root, hooks, iu.bash_env(proj, S, "rmfoo --all build/"), env=env,
+                                 timeout=60)
+        finally:
+            if table.exists():
+                os.chmod(table, 0o644)
+            table.write_bytes(saved)
+>       iu.assert_not_blocked(r, case)
+
+tests/test_instruction_dispatch.py:537: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+r = CompletedProcess(args=['/bin/bash', '-c', 'export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; ...s.json is unreadable (JSONDecodeError: Expecting property name enclosed in double quotes: line 1 column 2 (char 1))\n')
+what = 'brace-table'
+
+    def assert_not_blocked(r: subprocess.CompletedProcess, what: str = "") -> None:
+        """D8: exit 0 (never 2) and no deny / ask on stdout."""
+>       assert r.returncode == 0, (what, r.returncode, r.stderr.decode()[-800:])
+               ^^^^^^^^^^^^^^^^^
+E       AssertionError: ('brace-table', 1, 'Error: rules fire PreToolUse: the compiled table /private/tmp/rmx-q0ttb6qu/r/2/.claude/rmx-instructions.json is unreadable (JSONDecodeError: Expecting property name enclosed in double quotes: line 1 column 2 (char 1))\n')
+
+tests/instruction_units_support.py:640: AssertionError
+____________ test_failures_allow_and_are_counted[unreadable-table] _____________
+
+case = 'unreadable-table'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest1/pytest-630/test_failures_allow_and_are_co2')
+
+    @pytest.mark.parametrize("case", _AC7)
+    def test_failures_allow_and_are_counted(case, tmp_path):
+        """AC-7 (D8, ADR-0007 #dispatcher-failure, bug-308). A call `sample-deny` would deny
+        (`rmfoo --all build/`) under one failure each: the compiled table removed; holding `{`;
+        mode 000; an `rmx` that is click's usage error at exit 2 (an older deploy). The command
+        exits 0 (never 2), prints no deny, and `<store>/hook_failures.jsonl` gains ONE row with
+        `hook`, `exit` and `stderr` (the old rmx: exit 2 and its last stderr line). The state is
+        then repaired and the dispatcher's SessionStart entry prints exactly one
+        `rmx rules: dispatcher failed 1 time(s) since <ts> (last: <cause>)` line; fired again with
+        no new failure it prints none. `no-rmx`: no `rmx` on PATH -> the call exits 0 unblocked,
+        and the SessionStart entry's shell preamble prints one line naming `rmx`.
+        HEAD: no dispatcher command is generated."""
+        root, proj, hooks = _setup()
+        table = proj / iu.COMPILED
+        saved = table.read_bytes()
+        env = None
+        if case == "no-table":
+            table.unlink()
+        elif case == "brace-table":
+            table.write_text("{")
+        elif case == "unreadable-table":
+            os.chmod(table, 0)
+        elif case == "old-rmx":
+            env = iu.hook_env(root, HOME=str(iu.shim_home(tmp_path, {"rmx": iu.OLD_RMX_SHIM})))
+        else:
+            bare = tmp_path / "barehome"
+            bare.mkdir()
+            env = iu.hook_env(root, HOME=str(bare), PATH="/usr/bin:/bin:/usr/sbin:/sbin")
+        before = len(iu.failure_rows(root))
+        try:
+            r = iu.fire_dispatch(root, hooks, iu.bash_env(proj, S, "rmfoo --all build/"), env=env,
+                                 timeout=60)
+        finally:
+            if table.exists():
+                os.chmod(table, 0o644)
+            table.write_bytes(saved)
+>       iu.assert_not_blocked(r, case)
+
+tests/test_instruction_dispatch.py:537: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+r = CompletedProcess(args=['/bin/bash', '-c', 'export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; ...able (PermissionError: [Errno 13] Permission denied: '/private/tmp/rmx-q0ttb6qu/r/3/.claude/rmx-instructions.json')\n")
+what = 'unreadable-table'
+
+    def assert_not_blocked(r: subprocess.CompletedProcess, what: str = "") -> None:
+        """D8: exit 0 (never 2) and no deny / ask on stdout."""
+>       assert r.returncode == 0, (what, r.returncode, r.stderr.decode()[-800:])
+               ^^^^^^^^^^^^^^^^^
+E       AssertionError: ('unreadable-table', 1, "Error: rules fire PreToolUse: the compiled table /private/tmp/rmx-q0ttb6qu/r/3/.claude/rmx-instructions.json is unreadable (PermissionError: [Errno 13] Permission denied: '/private/tmp/rmx-q0ttb6qu/r/3/.claude/rmx-instructions.json')\n")
+
+tests/instruction_units_support.py:640: AssertionError
+_________________ test_failures_allow_and_are_counted[old-rmx] _________________
+
+case = 'old-rmx'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest1/pytest-630/test_failures_allow_and_are_co3')
+
+    @pytest.mark.parametrize("case", _AC7)
+    def test_failures_allow_and_are_counted(case, tmp_path):
+        """AC-7 (D8, ADR-0007 #dispatcher-failure, bug-308). A call `sample-deny` would deny
+        (`rmfoo --all build/`) under one failure each: the compiled table removed; holding `{`;
+        mode 000; an `rmx` that is click's usage error at exit 2 (an older deploy). The command
+        exits 0 (never 2), prints no deny, and `<store>/hook_failures.jsonl` gains ONE row with
+        `hook`, `exit` and `stderr` (the old rmx: exit 2 and its last stderr line). The state is
+        then repaired and the dispatcher's SessionStart entry prints exactly one
+        `rmx rules: dispatcher failed 1 time(s) since <ts> (last: <cause>)` line; fired again with
+        no new failure it prints none. `no-rmx`: no `rmx` on PATH -> the call exits 0 unblocked,
+        and the SessionStart entry's shell preamble prints one line naming `rmx`.
+        HEAD: no dispatcher command is generated."""
+        root, proj, hooks = _setup()
+        table = proj / iu.COMPILED
+        saved = table.read_bytes()
+        env = None
+        if case == "no-table":
+            table.unlink()
+        elif case == "brace-table":
+            table.write_text("{")
+        elif case == "unreadable-table":
+            os.chmod(table, 0)
+        elif case == "old-rmx":
+            env = iu.hook_env(root, HOME=str(iu.shim_home(tmp_path, {"rmx": iu.OLD_RMX_SHIM})))
+        else:
+            bare = tmp_path / "barehome"
+            bare.mkdir()
+            env = iu.hook_env(root, HOME=str(bare), PATH="/usr/bin:/bin:/usr/sbin:/sbin")
+        before = len(iu.failure_rows(root))
+        try:
+            r = iu.fire_dispatch(root, hooks, iu.bash_env(proj, S, "rmfoo --all build/"), env=env,
+                                 timeout=60)
+        finally:
+            if table.exists():
+                os.chmod(table, 0o644)
+            table.write_bytes(saved)
+>       iu.assert_not_blocked(r, case)
+
+tests/test_instruction_dispatch.py:537: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+r = CompletedProcess(args=['/bin/bash', '-c', 'export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; ...b'', stderr=b"Usage: rmx [OPTIONS] COMMAND [ARGS]...\nTry 'rmx --help' for help.\n\nError: No such command 'rules'.\n")
+what = 'old-rmx'
+
+    def assert_not_blocked(r: subprocess.CompletedProcess, what: str = "") -> None:
+        """D8: exit 0 (never 2) and no deny / ask on stdout."""
+>       assert r.returncode == 0, (what, r.returncode, r.stderr.decode()[-800:])
+               ^^^^^^^^^^^^^^^^^
+E       AssertionError: ('old-rmx', 2, "Usage: rmx [OPTIONS] COMMAND [ARGS]...\nTry 'rmx --help' for help.\n\nError: No such command 'rules'.\n")
+
+tests/instruction_units_support.py:640: AssertionError
+_________________ test_failures_allow_and_are_counted[no-rmx] __________________
+
+case = 'no-rmx'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest1/pytest-630/test_failures_allow_and_are_co4')
+
+    @pytest.mark.parametrize("case", _AC7)
+    def test_failures_allow_and_are_counted(case, tmp_path):
+        """AC-7 (D8, ADR-0007 #dispatcher-failure, bug-308). A call `sample-deny` would deny
+        (`rmfoo --all build/`) under one failure each: the compiled table removed; holding `{`;
+        mode 000; an `rmx` that is click's usage error at exit 2 (an older deploy). The command
+        exits 0 (never 2), prints no deny, and `<store>/hook_failures.jsonl` gains ONE row with
+        `hook`, `exit` and `stderr` (the old rmx: exit 2 and its last stderr line). The state is
+        then repaired and the dispatcher's SessionStart entry prints exactly one
+        `rmx rules: dispatcher failed 1 time(s) since <ts> (last: <cause>)` line; fired again with
+        no new failure it prints none. `no-rmx`: no `rmx` on PATH -> the call exits 0 unblocked,
+        and the SessionStart entry's shell preamble prints one line naming `rmx`.
+        HEAD: no dispatcher command is generated."""
+        root, proj, hooks = _setup()
+        table = proj / iu.COMPILED
+        saved = table.read_bytes()
+        env = None
+        if case == "no-table":
+            table.unlink()
+        elif case == "brace-table":
+            table.write_text("{")
+        elif case == "unreadable-table":
+            os.chmod(table, 0)
+        elif case == "old-rmx":
+            env = iu.hook_env(root, HOME=str(iu.shim_home(tmp_path, {"rmx": iu.OLD_RMX_SHIM})))
+        else:
+            bare = tmp_path / "barehome"
+            bare.mkdir()
+            env = iu.hook_env(root, HOME=str(bare), PATH="/usr/bin:/bin:/usr/sbin:/sbin")
+        before = len(iu.failure_rows(root))
+        try:
+            r = iu.fire_dispatch(root, hooks, iu.bash_env(proj, S, "rmfoo --all build/"), env=env,
+                                 timeout=60)
+        finally:
+            if table.exists():
+                os.chmod(table, 0o644)
+            table.write_bytes(saved)
+>       iu.assert_not_blocked(r, case)
+
+tests/test_instruction_dispatch.py:537: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+r = CompletedProcess(args=['/bin/bash', '-c', 'export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; ... counts it\\n\' "$s" >&2; fi; fi; exit $s'], returncode=127, stdout=b'', stderr=b'/bin/bash: rmx: command not found\n')
+what = 'no-rmx'
+
+    def assert_not_blocked(r: subprocess.CompletedProcess, what: str = "") -> None:
+        """D8: exit 0 (never 2) and no deny / ask on stdout."""
+>       assert r.returncode == 0, (what, r.returncode, r.stderr.decode()[-800:])
+               ^^^^^^^^^^^^^^^^^
+E       AssertionError: ('no-rmx', 127, '/bin/bash: rmx: command not found\n')
+
+tests/instruction_units_support.py:640: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_instruction_dispatch.py::test_failures_allow_and_are_counted[no-table]
+FAILED tests/test_instruction_dispatch.py::test_failures_allow_and_are_counted[brace-table]
+FAILED tests/test_instruction_dispatch.py::test_failures_allow_and_are_counted[unreadable-table]
+FAILED tests/test_instruction_dispatch.py::test_failures_allow_and_are_counted[old-rmx]
+FAILED tests/test_instruction_dispatch.py::test_failures_allow_and_are_counted[no-rmx]
+5 failed in 2.84s
+exit 1

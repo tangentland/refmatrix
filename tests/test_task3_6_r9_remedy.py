@@ -763,7 +763,9 @@ VERB_IT_FAMILIES = {
                    ("refine", "reject"), ("curator", "drain")},
     "fam-taxonomy": {("taxonomy", "list"), ("taxonomy", "add"), ("taxonomy", "remove")},
 }
-_SPEC_37 = (_REPO / "workflow" / "plans" / "plan-3-verbs-parity-tasks"
+# Finished plans moved to workflow/finished/plans/ (bf4bee08, 2026-11-26); the 0.87.0 gate
+# (full-0870) failed both tests below on FileNotFoundError at the old path.
+_SPEC_37 = (_REPO / "workflow" / "finished" / "plans" / "plan-3-verbs-parity-tasks"
             / "task-3.7-verb-it-backlog.md")
 
 

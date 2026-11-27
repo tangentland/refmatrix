@@ -1,6 +1,6 @@
 """bug-216 AC-1 (R1) and R2's static half — `!path` re-include lines in `.refmatrix_ignore`.
 
-Spec: workflow/plans/task-bug216-rule-docs-in-graph.md (#r1, #r2, #ac-1).
+Spec: workflow/finished/plans/task-bug216-rule-docs-in-graph.md (#r1, #r2, #ac-1).
 
 WHY. 247 authored `rel:` lines target `[[claude#…]]` / `[[project-profile#…]]` and never land:
 `.refmatrix_ignore` lists `CLAUDE.md` and `.claude` (2026-09-04, "program data, not knowledge"),

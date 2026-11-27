@@ -1,0 +1,35 @@
+# local-lane slot=rmxtest1 sha=b6793e627507885555f6e03f75edb278c2f015dd start=2026-11-26 07:55:25 load={ 7.21 8.05 8.37 }
+pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest1/lane/runs/i1b3-mut-M2.pFPL/src/refmatrix as checked-hash (bug-037)
+F.                                                                       [100%]
+=================================== FAILURES ===================================
+______________________________ test_never_allows _______________________________
+
+    def test_never_allows():
+        """AC-5 (D4, ADR-0007 #dispatcher-allow). Every sample envelope, firing or not, through
+        every dispatcher command its event selects (PreToolUse, and the same call as PostToolUse),
+        in the main session and as a subagent: exit 0, and the output never holds `allow` (no
+        `permissionDecision: allow`, no `"allow"` anywhere, no `decision: approve`).
+        HEAD: no dispatcher command is generated, so nothing is checked: the test asserts that
+        some envelope reached a dispatcher."""
+        root, proj, hooks = _setup("dispatch-deny-sub-store", "dispatch-gate-any")
+        ran = 0
+        for env_in in _sample_envelopes(proj):
+            for form in ({}, iu.SUBAGENT):
+                pre = {k: v for k, v in env_in.items() if k not in ("agent_id", "agent_type")}
+                pre.update(form)
+                for ev_in in (pre, iu.as_post(pre)):
+                    for _e, hk in iu.dispatch_hooks_of(hooks, ev_in["hook_event_name"], ev_in):
+                        r = iu.run_entry(hk["command"], root, ev_in, timeout=60)
+                        ran += 1
+                        assert r.returncode == 0, (ev_in, r.returncode, r.stderr.decode()[-600:])
+>                       assert b'"allow"' not in r.stdout and b'"approve"' not in r.stdout, (
+                            f"D4: an allow in the output: {r.stdout[:600]!r} for {ev_in}")
+E                       AssertionError: D4: an allow in the output: b'{"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "allow"}}\n' for {'hook_event_name': 'PreToolUse', 'session_id': 'i1b3sess01', 'tool_name': 'Bash', 'tool_input': {'command': 'rmfoo --all build/ --dry-run'}, 'cwd': '/private/tmp/rmx-dlejgg1v/r/1', 'transcript_path': '/private/tmp/rmx-dlejgg1v/r/1/transcript.jsonl'}
+E                       assert (b'"allow"' not in b'{"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "allow"}}\n')
+E                        +  where b'{"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "allow"}}\n' = CompletedProcess(args=['/bin/bash', '-c', 'export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; ...code=0, stdout=b'{"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "allow"}}\n', stderr=b'').stdout
+
+tests/test_instruction_dispatch.py:377: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_instruction_dispatch.py::test_never_allows - AssertionError...
+1 failed, 1 passed in 1.97s
+exit 1

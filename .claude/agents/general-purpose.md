@@ -5,11 +5,25 @@ title: "general-purpose — Project-level general-purpose agent"
 tags: [agent, cat-herder]
 metadata:
   node_type: agent
+  version: 1.0.0
 name: "general-purpose"
 description: "General-purpose agent for researching complex questions, searching for code, and executing multi-step tasks. When you are searching for a keyword or file and are not confident you will find the right match in the first few tries, use this agent to perform the search for you."
 tools: ["*"]
 model: inherit
 enabled: true
+---
+
+## Project profile {#project-profile}
+
+<!-- rmx:practice-stance -->
+
+This definition is **project-neutral**: it ships in the rmx agent template and works unmodified in
+any project. Facts shared across all agents live in `.claude/PROJECT_PROFILE.md`. Project-specific
+guidance for this role lives in an optional overlay: **if `.claude/agents/general-purpose.local.md`
+exists, read it FIRST**; it holds this project's specifics for this role (the stack, the directory
+layout, and the exact commands for test/lint/build). Never hardcode project specifics into this
+file: put them in the project overlay.
+
 ---
 
 Project-level `general-purpose` agent. Behavior matches the harness default (full toolset,

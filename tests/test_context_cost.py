@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import io
 import json
+import re
 import sys
 
 import pytest
@@ -829,7 +830,40 @@ def _unreadable_import_is_noted() -> None:
         t.stdout[-1500:])
 
 
-@pytest.mark.parametrize("fmt", ["text", "json", "unreadable-import"])
+def _hook_failures_are_counted() -> None:
+    """S4 (bsd-i1b3 r1): task-I1.b3 risk 7 names `rmx telemetry --context` as a loud point for
+    the dispatcher's failures, so the `instructions` view reports `<store>/hook_failures.jsonl`.
+    The file holds three rows in the wrapper's shape (two dispatcher, one capture). JSON:
+    `instructions.hook_failures` is an object (lead ruling on RED's trap (a), 2026-11-26:
+    `{rows, dispatcher, capture, unreadable_lines, last, last_cause}`) with `rows == 3`,
+    `dispatcher == 2`, `capture == 1`. Text: one line naming hook failures (`hook failures:` or
+    `hook_failures`) followed by the count 3.
+    `7b6c8bef`: the view does not read the file."""
+    root, _proj = iu.sandbox()
+    rows = [{"ts": 1764140000, "hook": "rules fire PreToolUse", "kind": "dispatcher", "exit": 1,
+             "stderr": "Error: compiled table unreadable"},
+            {"ts": 1764140060, "hook": "rules fire PreToolUse", "kind": "dispatcher", "exit": 2,
+             "stderr": "Error: No such command 'rules'."},
+            {"ts": 1764140120, "hook": "focus hook tool", "kind": "capture", "event": "tool",
+             "exit": 1, "stderr": "PermissionError: stm"}]
+    (root / "hook_failures.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows),
+                                              encoding="utf-8")
+    j = iu.telemetry_context(root, json_format=True)
+    t = iu.telemetry_context(root, json_format=False)
+    assert j.returncode == 0 and t.returncode == 0, (j.stderr[-600:], t.stderr[-600:])
+    view = json.loads(j.stdout).get("instructions") or {}
+    hf = view.get("hook_failures")
+    assert isinstance(hf, dict), (
+        f"S4: the instructions view does not report hook_failures: {view}")
+    assert (hf.get("rows"), hf.get("dispatcher"), hf.get("capture")) == (3, 2, 1), (
+        f"S4: hook_failures' count or its split is wrong: {hf}")
+    lines = [ln for ln in t.stdout.splitlines() if re.search(r"hook[ _]failures:? 3\b", ln)]
+    assert len(lines) == 1, (
+        "S4: want one text line naming hook failures with the count 3; got "
+        f"{[ln for ln in t.stdout.splitlines() if 'failure' in ln]}")
+
+
+@pytest.mark.parametrize("fmt", ["text", "json", "unreadable-import", "hook-failures"])
 def test_instructions_view(fmt):
     """AC-8 (D9). After AC-5's two loads, `rmx telemetry --context` shows, per unit and agent
     type, the count by outcome, the bytes and the last use, and the unreadable lines. JSON
@@ -842,6 +876,8 @@ def test_instructions_view(fmt):
     `unreadable-import`: bsd-i1b2 r1 M2 (`_unreadable_import_is_noted`)."""
     if fmt == "unreadable-import":
         return _unreadable_import_is_noted()
+    if fmt == "hook-failures":
+        return _hook_failures_are_counted()
     fx = _Loads()
     fx.fire(fx.rule_env())
     fx.fire(fx.claude_md_env(**iu.SUBAGENT))

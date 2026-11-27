@@ -5,7 +5,7 @@ title: "Plan 32: deliver every rule by the event that makes it relevant, not by 
 tags: [plan, instructions, skills, agents, hooks, rules, injection, cat-herder]
 metadata:
   node_type: plan
-  status: approved
+  status: in-progress
   created: 2026-11-24
 ---
 

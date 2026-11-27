@@ -5,7 +5,7 @@ title: "Task U1: use observations, recorded only: the recall-event log gains the
 tags: [task, u1, used-signal, telemetry, recall-events, held-out, scan-prompt, prompt-recall]
 metadata:
   node_type: task
-  status: approved
+  status: in-progress
   created: 2026-11-25
   author: ch-architect (Fable 5.2)
 ---

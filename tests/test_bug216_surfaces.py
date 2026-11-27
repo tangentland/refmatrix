@@ -1,7 +1,7 @@
 """bug-216 rev 6 — R14 (the `denotes_link` derive is a verb with a CLI and an MCP twin) and R6b
 (prestage counts and names what its walk excluded, in the RESULT).
 
-Spec: workflow/plans/task-bug216-rule-docs-in-graph.md (#rev-6, #r14, #r6b, #ac-15, #ac-16).
+Spec: workflow/finished/plans/task-bug216-rule-docs-in-graph.md (#rev-6, #r14, #r6b, #ac-15, #ac-16).
 
 WHY.
 - R14 (green-216 flag 5, lead decision): "every capability an agent can call is a verb first;

@@ -1,7 +1,7 @@
 """bug-216 AC-2 (R1+R2), AC-3 (R2) and R2's behavioural walker table — end to end on a throwaway
 store.
 
-Spec: workflow/plans/task-bug216-rule-docs-in-graph.md (#ac-2, #ac-3, #r2).
+Spec: workflow/finished/plans/task-bug216-rule-docs-in-graph.md (#ac-2, #ac-3, #r2).
 
 Every route is the production one, on a REAL `Store` under a SHORT `/tmp` mkdtemp root (macOS
 `sun_path` is ~104 bytes; the in-process daemon opens no socket here, but the root shape is the

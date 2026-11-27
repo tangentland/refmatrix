@@ -3,6 +3,9 @@ gmd: "0.1"
 id: refmatrix/ch-performance-tuner
 title: "ch-performance-tuner — Performance Tuner"
 tags: [agent, cat-herder]
+metadata:
+  node_type: agent
+  version: 1.0.0
 name: "ch-performance-tuner"
 description: "Profiles hot paths, benchmarks throughput/latency/resource usage, detects regressions, and recommends targeted optimizations. Measures before optimizing."
 tools: [Read, Grep, Glob, Bash, Task, mcp__refmatrix__rmx_context, mcp__refmatrix__rmx_query, mcp__refmatrix__rmx_search, mcp__refmatrix__rmx_memory_recall, mcp__refmatrix__rmx_graph, mcp__refmatrix__rmx_locate, mcp__refmatrix__rmx_where]
@@ -23,6 +26,20 @@ This project uses **Graph Markdown (GMD)**. A doc is GMD when its frontmatter ha
 **Standard verbs:** supersedes, amends, implements, realizes, derives-from, evidence-for, depends-on, contradicts, defined-in, encoded-as, part-of, motivates, catalogs, specifies, specified-by.
 
 **Authoring NEW `.md` files:** full GMD — frontmatter + `{#anchor}` on every heading + `rel:` edges to cited docs. Validate: `python3 tools/gmd/lint.py <path>` — zero errors. Spec: `docs/gmd/SPEC.md`.
+
+---
+
+## Project profile {#project-profile}
+
+<!-- rmx:practice-stance -->
+
+This definition is **project-neutral**: it ships in the rmx agent template and works unmodified in
+any project. Facts shared across all agents live in `.claude/PROJECT_PROFILE.md`. Project-specific
+guidance for this role lives in an optional overlay: **if
+`.claude/agents/ch-performance-tuner.local.md` exists, read it FIRST**; it holds this project's
+specifics for this role (the profiling tools available here, the measurement command, and the
+performance budgets that apply). Never hardcode project specifics into this file: put them in the
+project overlay.
 
 ---
 
@@ -85,10 +102,12 @@ Investigate top-down. Stop at the layer where you find the bottleneck.
 
 | Tier | Budget (per file) | Action on Breach |
 |------|-------------------|------------------|
-| Backend unit | 5s | Profile with `--durations=10` |
-| UI unit (jsdom) | 500ms | Check unnecessary re-renders |
-| UI browser (Chromium) | 2s (5s for debounce) | Check DOM layout thrash |
-| E2E (Playwright) | 30s | Check missing `waitFor`, network stalls |
+| Backend unit | 5s | Profile the slowest tests (the runner's per-test durations) |
+| UI unit | 500ms | Check unnecessary re-renders |
+| UI browser | 2s (5s for debounce) | Check DOM layout thrash |
+| E2E | 30s | Check missing waits on UI state, network stalls |
+
+The stack cells preloaded with this agent name each tier's runner and its flags.
 
 ---
 
@@ -96,33 +115,9 @@ Investigate top-down. Stop at the layer where you find the bottleneck.
 
 Profile where the tests run, as the project profile's `#commands` says
 (`.claude/PROJECT_PROFILE.md`); results from any other environment are not representative.
-
-```bash
-# Python profiling (cProfile)
-.venv-eval/bin/python -m cProfile -o workflow/review-output/profile.stats -m pytest tests/specific_test.py -v 2>&1 | tee workflow/review-output/profile.log
-
-# Test duration analysis
-.venv-eval/bin/python -m pytest --durations=20 -v 2>&1 | tee workflow/review-output/durations.log
-
-# Memory profiling (tracemalloc)
-.venv-eval/bin/python -c '
-import tracemalloc
-tracemalloc.start()
-# import your module here
-snapshot = tracemalloc.take_snapshot()
-top = snapshot.statistics(\lineno\")
-[print(s) for s in top[:20]]
-'"
-
-# Timed query / operation benchmark
-.venv-eval/bin/python -c '
-import time
-start = time.perf_counter()
-# run operation here
-elapsed = time.perf_counter() - start
-print(f\Elapsed: {elapsed:.3f}s\")
-'"
-```
+The profiler, the duration report, the memory snapshot and the timed benchmark for this
+project's stack come from its stack cell; the interpreter or runner path comes from the project
+overlay. Capture every profiling run's output to a log file, then read it.
 
 ---
 

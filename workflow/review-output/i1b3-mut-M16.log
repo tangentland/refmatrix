@@ -1,0 +1,52 @@
+# local-lane slot=rmxtest1 sha=43c960859f1cb60b3ff144a75bca3de6c74e6afe start=2026-11-26 07:56:16 load={ 8.42 8.23 8.41 }
+pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest1/lane/runs/i1b3-mut-M16.25PL/src/refmatrix as checked-hash (bug-037)
+F.                                                                       [100%]
+=================================== FAILURES ===================================
+________________________ test_dispatch_is_bounded[knob] ________________________
+
+budget = 'knob'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest1/pytest-651/test_dispatch_is_bounded_knob_0')
+
+    @pytest.mark.parametrize("budget", ["knob", "default"])
+    def test_dispatch_is_bounded(budget, tmp_path):
+        """AC-9 (D8's time budget, risk 4). `dispatch-deny-when` (deny `git commit` while src/ is
+        dirty) needs one `git` for its `when:` state; a `git` shim first on PATH sleeps 30 s. The
+        harness runs the command under its own entry's `timeout` (as Claude Code would kill it):
+        the dispatcher returns inside it, exit 0, the call allowed, and ONE failure counted in
+        `hook_failures.jsonl`. `knob`: `RMX_RULES_FIRE_BUDGET_S=0.5`, under the 2 s per-`git`
+        bound, so the dispatcher's own budget is what stops it: the row's cause names the budget.
+        `default`: no knob, the real defaults.
+        HEAD: no dispatcher command is generated."""
+        root, proj, hooks = _setup("dispatch-deny-when", samples=())
+        _entry, hk = iu.the_dispatcher(hooks, "PreToolUse")
+        limit = hk.get("timeout")
+        assert isinstance(limit, int) and limit > 1, f"D8: the entry carries no `timeout`: {hk}"
+        home = iu.shim_home(tmp_path, {"git": iu.SLEEPING_GIT_SHIM})
+        extra = {iu.FIRE_BUDGET_ENV: "0.5"} if budget == "knob" else {}
+        env = iu.hook_env(root, HOME=str(home), **extra)
+        before = len(iu.failure_rows(root))
+        t0 = time.monotonic()
+        try:
+            r = iu.fire_dispatch(root, hooks, iu.bash_env(proj, S, "git commit -m wip"), env=env,
+                                 timeout=limit)
+        except subprocess.TimeoutExpired as e:
+            raise AssertionError(f"risk 4: the dispatcher overran its entry's timeout ({limit} s)") from e
+        took = time.monotonic() - t0
+        iu.assert_not_blocked(r, f"{budget} (took {took:.2f} s)")
+        rows = iu.failure_rows(root)[before:]
+        assert len(rows) == 1, f"D8: want one counted failure (took {took:.2f} s): {rows}"
+        if budget == "knob":
+>           assert "budget" in json.dumps(rows[0]).lower(), (
+                f"the dispatcher's budget did not stop it (took {took:.2f} s): {rows[0]}")
+E           AssertionError: the dispatcher's budget did not stop it (took 2.15 s): {'ts': 1795708580, 'hook': 'rules fire PreToolUse', 'kind': 'dispatcher', 'exit': 1, 'stderr': 'Error: rules fire PreToolUse: unit dispatch-deny-when: its `when:` state is unreadable: `git status --porcelain --untracked-files=no -- src/` in /private/tmp/rmx-sj7xyewx/r/1 timed out after 2.0s'}
+E           assert 'budget' in '{"ts": 1795708580, "hook": "rules fire pretooluse", "kind": "dispatcher", "exit": 1, "stderr": "error: rules fire pre...eadable: `git status --porcelain --untracked-files=no -- src/` in /private/tmp/rmx-sj7xyewx/r/1 timed out after 2.0s"}'
+E            +  where '{"ts": 1795708580, "hook": "rules fire pretooluse", "kind": "dispatcher", "exit": 1, "stderr": "error: rules fire pre...eadable: `git status --porcelain --untracked-files=no -- src/` in /private/tmp/rmx-sj7xyewx/r/1 timed out after 2.0s"}' = <built-in method lower of str object at 0x109d09890>()
+E            +    where <built-in method lower of str object at 0x109d09890> = '{"ts": 1795708580, "hook": "rules fire PreToolUse", "kind": "dispatcher", "exit": 1, "stderr": "Error: rules fire Pre...eadable: `git status --porcelain --untracked-files=no -- src/` in /private/tmp/rmx-sj7xyewx/r/1 timed out after 2.0s"}'.lower
+E            +      where '{"ts": 1795708580, "hook": "rules fire PreToolUse", "kind": "dispatcher", "exit": 1, "stderr": "Error: rules fire Pre...eadable: `git status --porcelain --untracked-files=no -- src/` in /private/tmp/rmx-sj7xyewx/r/1 timed out after 2.0s"}' = <function dumps at 0x1057b9170>({'exit': 1, 'hook': 'rules fire PreToolUse', 'kind': 'dispatcher', 'stderr': 'Error: rules fire PreToolUse: unit dispa...ble: `git status --porcelain --untracked-files=no -- src/` in /private/tmp/rmx-sj7xyewx/r/1 timed out after 2.0s', ...})
+E            +        where <function dumps at 0x1057b9170> = json.dumps
+
+tests/test_instruction_dispatch.py:597: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_instruction_dispatch.py::test_dispatch_is_bounded[knob] - A...
+1 failed, 1 passed in 5.08s
+exit 1

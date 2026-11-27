@@ -100,7 +100,7 @@ session scratchpad `r9/`. {#method-body}
 ### BULLSHIT: the 50 `verb-it` paths are an unanchored deferral — "owes a verb" with no task, plan or registry row {#b-1}
 
 **File:** `src/refmatrix/verbs.py:1612-1645` (the comment "Each owes a verb; MCP agents cannot
-reach them" and eight `verb-it` families); `workflow/plans/plan-3-verbs-parity-tasks/task-3.4-internal-cli-allowlist.md#r5-legacy`
+reach them" and eight `verb-it` families); `workflow/finished/plans/plan-3-verbs-parity-tasks/task-3.4-internal-cli-allowlist.md#r5-legacy`
 ("`verb-it` | agent-facing; owes a verb (the decision is \"verb it\")");
 `workflow/deferral_registry.md` (no row).
 

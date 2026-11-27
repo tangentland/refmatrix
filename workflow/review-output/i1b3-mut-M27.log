@@ -1,0 +1,40 @@
+# local-lane slot=rmxtest1 sha=9e563d15446fbeedac689e569df02383db92b2f8 start=2026-11-26 07:55:12 load={ 7.69 8.17 8.41 }
+pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest1/lane/runs/i1b3-mut-M27.PqL9/src/refmatrix as checked-hash (bug-037)
+F                                                                        [100%]
+=================================== FAILURES ===================================
+_______________________ test_overflow_becomes_a_pointer ________________________
+
+    def test_overflow_becomes_a_pointer():
+        """AC-6 (D6, ADR-0007 #cap). Three gate units match one call, 2,000 B of text each, at
+        priorities 90 (A), 80 (B), 70 (C): whole, with their labels and the JSON, they exceed the
+        6,000 B `instruction_pre` channel. The deny's stdout is within the channel; A (the highest
+        priority) is whole; C does not fit and is one pointer line naming its id and its file
+        (`cap-c.md`); a `dropped_bytes` ledger row names `cap-c`. `hook_budget` carries the two
+        channels at the spec's sizes (`instruction_pre` 6,000 B, `instruction_post` 4,000 B).
+        HEAD: no dispatcher command is generated."""
+        root, proj = iu.sandbox()
+        for letter, prio in (("A", 90), ("B", 80), ("C", 70)):
+            _cap_unit(proj, letter, prio)
+        r = iu.apply(root)
+        assert r.returncode == 0, f"fixture: --apply failed: {iu.out_of(r)[-1500:]}"
+        hooks = iu.dispatch_hooks(proj)
+        before = len(_ledger(root))
+        r = iu.fire_dispatch(root, hooks, iu.bash_env(proj, S, "capcall now"), timeout=60)
+        out = iu.assert_denied(r, "CAP-A-HEAD", "CAP-A-TAIL")
+        from refmatrix.hook_budget import CHANNEL_BUDGET_BYTES
+        assert (CHANNEL_BUDGET_BYTES.get("instruction_pre"),
+                CHANNEL_BUDGET_BYTES.get("instruction_post")) == (6000, 4000), CHANNEL_BUDGET_BYTES
+        assert len(r.stdout.strip()) <= CHANNEL_BUDGET_BYTES["instruction_pre"], len(r.stdout)
+        reason = out["permissionDecisionReason"]
+        assert "CAP-C-TAIL" not in reason, "D6: the unit that does not fit was printed whole"
+        pointer = [ln for ln in reason.splitlines() if "cap-c" in ln and "cap-c.md" in ln]
+>       assert len(pointer) == 1, f"D6: want one pointer line naming cap-c and its file: {reason[-800:]!r}"
+E       AssertionError: D6: want one pointer line naming cap-c and its file: 'capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill ca CAP-B-TAIL\n\n[rmx checklist: cap-c] 2,000 B not shown: over the instruction_pre hook channel (6,000 B)'
+E       assert 0 == 1
+E        +  where 0 = len([])
+
+tests/test_instruction_dispatch.py:491: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_instruction_dispatch.py::test_overflow_becomes_a_pointer - ...
+1 failed in 0.63s
+exit 1

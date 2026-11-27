@@ -26,8 +26,8 @@ as verified: **no `ARCH-DRIFT`** (see [[#drift-none]]). {#lead}
 | # | Version / mode | Observed (key paths; hashes in the evidence) | Control | Verdict → decision |
 |---|---|---|---|---|
 | P1 no-prompt half | 2.1.331 headless | PreToolUse hook returned `additionalContext`, no `permissionDecision`, on an allowed `Bash` call: the nonce is in the transcript as an `attachment` of type `hook_additional_context` and the model repeated it | a second hook's deny reason nonce was repeated (yes) | **context delivered without a decision** → `context` mode is buildable, **provisional** until P1b shows the permission prompt is unchanged |
-| P1b prompting half | interactive | not run | | `pending (lead, interactive)`: `run.sh P1b` builds the project and prints the steps |
-| P2 | interactive | not run | | `pending (lead, interactive)`: `run.sh P2` builds the project and prints the steps |
+| P1b prompting half | 2.1.332 interactive (tmux, `--setting-sources project`, default mode), lead 2026-11-26; evidence `P1b/evidence/2.1.332-interactive.jsonl` | a write (`touch p1bprompt.txt`) under a PreToolUse hook returning only `additionalContext` **still showed the permission prompt**, the same as the hookless control `touch plainfile.txt`; once approved, the nonce arrived as a `hook_additional_context` attachment and the model repeated it. On a call the user **refused** at the prompt the hook ran (5 logged calls) but **no** context attachment followed. A read-only `echo` is auto-allowed in default mode, so it cannot show a prompt either way | hookless `touch` prompted; the deny control was denied with no prompt and its reason was delivered | **context mode is built** (prompt unchanged, context delivered): `CONTEXT_VERIFIED` may turn on (L284). Context is not delivered on a refused call |
+| P2 | 2.1.332 interactive, default mode (A) and `--permission-mode auto` (B), lead 2026-11-26; evidence `P2/evidence/2.1.332-interactive.jsonl` | with an allow rule covering `echo p2ask*`, the hook's `permissionDecision: ask` **showed a prompt in both modes**, naming the hook and its reason ("Hook PreToolUse:Bash requires confirmation … p2 probe ask"); approving ran it (A), refusing interrupted it (B). Auto mode's classifier did not override the ask | `echo p2plain` (same allow rule, no hook output) ran with no prompt in both modes; the deny control was denied and its reason delivered in both | **the `ask` kind is built** and R006 is `ask` in both modes: `ASK_VERIFIED` may turn on (L284) |
 | P3 | 2.1.331 headless; main, foreground, background, fork | `InstructionsLoaded` envelope keys: `agent_id, agent_type, cwd, effort.level, file_path, globs, hook_event_name, load_reason, memory_type, parent_file_path, prompt_id, session_id, transcript_path, trigger_file_path`. A path rule loaded by a subagent's Read has `agent_id` + `agent_type` (`p3agent` / `fork`); the main session's loads have neither. `memory_type` is only `User` or `Project`: **a skill load produced no `InstructionsLoaded` row** (Skill tool called in the main session and in the subagent). A subagent gets no `session_start` rows of its own | main: PreToolUse deny nonce repeated (yes); rule nonce reached main, fg, bg and fork subagents (yes) | `agent_id` present for a subagent's load → **`loaded` rows are per context** (rules and CLAUDE.md-family files); skills have no `loaded` row, so a skill's `invoked` row comes from P8. Teammate form: `not observable` (headless: the model found no team tool, replied `TEAMS-UNAVAILABLE`; safe default: treat a teammate as a subagent, key by `agent_id`) |
 | P4 | 2.1.331 headless | a `Bash` hook entry with `"if": "Bash(echo p4hit*)"` ran its logger 1 time for 3 Bash calls; the unfiltered twin ran 3 times; the filtered deny entry ran once, on its match | the unfiltered entry (3/3) shows the logger runs; the filtered deny's nonce was repeated (yes) | **exists** (`if`, permission-rule syntax, on a hook entry; the logger process never ran for a non-match) → generated entries use `if` beside the shell prefilter. Source: experiment only; not checked against the docs by this agent |
 | P5 | 2.1.331 headless, `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE=20`, bound 30 min (took 104 s) | the subagent compacted 3 times: `PreCompact` ×3 (`trigger=auto`), `PostCompact` ×3 and `SessionStart` `source=compact` ×3, **every one with `agent_id` and `agent_type=p5agent`**; the main session had no compaction (0 boundary records); one `compact_boundary` in a subagent transcript | the `SubagentStart` record (same `agent_id` key) and the lead's `SessionStart source=startup` (no `agent_id`) in the same run | **fire inside a subagent with `agent_id`** → the per-agent marker resets a subagent's entries on `PreCompact` / `SessionStart compact`; the time bound of [[task-I1.b3-dispatcher#d5]] is not needed. Confirms bsd-cah r1's p5 (bug-307) |
@@ -76,6 +76,39 @@ Three earlier runs the same hour gave medians 3.55, 3.20 and 3.47 ms (floor 1.86
 **Band: median at most 10 ms → the form stands** ([[refmatrix/adr-0007-instruction-architecture#dispatcher-cost]]).
 The raw result is `instruction-probes/cost/baseline-2.1.331.json`. {#baseline-band}
 
+## The dispatcher's cost (I1.b3 AC-12) {#dispatcher-cost}
+
+rel: implements -> [[task-I1.b3-dispatcher#ac-12]]
+rel: evidence-for -> [[refmatrix/adr-0007-instruction-architecture#dispatcher-cost]]
+
+Command: `workflow/measurements/instruction-probes/run.sh cost dispatcher` (`cost/baseline.py
+dispatcher`, b0's timing code unchanged): renders the GENERATED PreToolUse dispatcher command
+(`hooks._dispatch_cmd`) for a `mkdtemp()` project whose local layer holds the test fixtures'
+dispatchable units (`sample-deny`, `sample-gate`, `sample-context`, the three `dispatch-*`),
+compiled by `hooks.render_artifacts` (the table and its prefilter sidecar, PreToolUse pattern
+`git commit|launchit|rmfoo|shipit|zapstore`), and times it 200 times on b0's non-matching
+envelope (`echo hi`), 10 warm-ups discarded. One probe run first asserts the miss path printed
+nothing on stdout or stderr (it did not reach `rmx`). No `if` field (lead ruling on RED's trap
+5). Machine: Mac15,8 (Apple M3 Max), arm64, 16 cores; the three lane slots were busy, so the load
+is high and recorded. Final command at clone sha `34c293dc` (per-event
+rendering, the lead's trap-1 ruling); `ed5e0428`'s command (one more shell test) gave 5.88 and
+4.04 ms. {#dispatcher-cost-cmd}
+
+| run (sha `34c293dc`) | median | p95 | min | max | floor median | added | load (1, 5, 15 min) |
+|---|---|---|---|---|---|---|---|
+| dispatcher, run 1 | 5.28 ms | 6.05 ms | 4.26 ms | 6.69 ms | 2.87 ms | 2.41 ms | 8.06, 8.48, 9.13 |
+| control: b0's gate hook, run 1's minute | 4.63 ms | 5.23 ms | 3.64 ms | 6.09 ms | 2.39 ms | 2.24 ms | 8.06, 8.48, 9.13 |
+| dispatcher, run 2 | **4.47 ms** | 5.59 ms | 3.87 ms | 6.13 ms | 2.61 ms | 1.86 ms | 7.98, 8.45, 9.12 |
+| control: b0's gate hook, run 2's minute | 4.57 ms | 5.31 ms | 3.64 ms | 5.71 ms | 2.34 ms | 2.23 ms | 7.98, 8.45, 9.12 |
+
+**Band: median at most 10 ms (every run) → the form stands, with no native filter**
+([[refmatrix/adr-0007-instruction-architecture#dispatcher-cost]]); nothing goes to the user
+under the spec's `#for-the-user`. The dispatcher's miss path costs what b0's prefiltered gate
+costs under the same load (added 1.86-2.41 ms against 2.23-2.24 ms). A false claim would read a
+median over 10 ms, or a miss that printed (the probe run's assertion). The raw result of run 2
+is `instruction-probes/cost/dispatcher-2.1.332.json` (the harness times bash only; the version
+is the Claude Code installed at the run). {#dispatcher-cost-band}
+
 ## Re-run {#rerun}
 
 `./workflow/measurements/instruction-probes/run.sh P4 --save` rebuilt P4's project in a fresh
@@ -104,9 +137,9 @@ resolved as above. No `ARCH-DRIFT`. {#ac5}
 
 ## Left for the lead {#lead-left}
 
-- **P1b** (does the permission prompt stay as it was, with a context-only hook) and **P2**
-  (`ask` in default and auto mode): `run.sh P1b`, `run.sh P2` print the steps; they need an
-  interactive session. P1's `context` verdict stays provisional until P1b.
+- **P1b** and **P2**: run by the lead on 2026-11-26 (see [[#verdicts]]); both hold. The step-1 `echo` of
+  P1b's script cannot show a prompt (a read-only command is auto-allowed), so the run used `touch`
+  with a hookless `touch` as the control.
 - The **teammate** form of P3, P9 and P11 (`Pteam/probe.sh`), interactive.
 - P6's listing change (the body is not loaded; whether the listing differs was not examined).
 - Whether to retest bare vs namespaced `skills:` against a name clash (P10). {#lead-items}

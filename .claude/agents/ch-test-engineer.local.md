@@ -1,5 +1,8 @@
 # ch-test-engineer — refmatrix overlay
 
+**Operating rules (mandatory, the user 2026-11-26).** Before your first lane run, read and follow `workflow/agents/operating-rules.md` ([[agent-operating-rules]]): never idle on a run in flight, at most 3 lane runs per clone, the time box and 45-minute check-ins, your own clone only, and a final report by SendMessage before you go idle.
+
+
 ## Orient first (mandatory, Q94 = a, L262)
 
 Before writing anything, find out what is already known about this task, and say what you
@@ -30,6 +33,12 @@ from the clone's files.
   a test at a real `.refmatrix/`.
 - Store fixtures: open a `Store` on a tmp root; daemon-up paths are exercised with a spawned
   test daemon (see `tests/test_daemon*.py` patterns), not by monkeypatching `daemon.ping`.
+
+## Mock mechanisms here
+
+The mechanism ids for this repo's mocks (Python; no stack pack is installed here, task-H1.b
+D8) are `monkeypatch` (the id `workflow/test_mock_registry.md` uses today) and
+`unittest-mock`, beside the core's `fake-impl` and `test-factory`.
 
 ## RED discipline
 

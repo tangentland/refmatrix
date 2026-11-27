@@ -1,5 +1,5 @@
 """Task 4.5 (W1-a) — plan-4 round-4 remedy. RED tests; spec
-`workflow/plans/plan-4-daemon-resilience-tasks/task-4.5-r4-remedy.md`.
+`workflow/finished/plans/plan-4-daemon-resilience-tasks/task-4.5-r4-remedy.md`.
 
 r4 #s-2  `binary_identity` answers `{"dev_tree": None}` for a binary it cannot read, and the
          three guards (`_refuse_dev_tree`, `check`, `check_hub`) read `if ident.get("dev_tree")`

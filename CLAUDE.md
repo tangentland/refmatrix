@@ -108,7 +108,9 @@ that writes or reviews a test follows them.
    the first free slot, and copies the log to `workflow/review-output/<log-name>.log`. Prefer
    the mini; it keeps load off this machine. The old single lane
    (`/usr/bin/lockf /private/tmp/claude-501/rmx-test-lane.lock`, output tee'd to a log) is only for
-   tests that need the dev tree's live `.refmatrix/` and for the release gate's full suite. Daemon
+   tests that need the dev tree's live `.refmatrix/` (the release gate's `devtree` leg among them).
+   The release gate's full suite runs on the isolated `rmxtest7` slot from one direct subagent
+   (L286; ORCHESTRATION `#full-suite`). Daemon
    tests use a SHORT `mkdtemp()` root (`sun_path` ~104 bytes). A branch runs the verify set (its
    tests plus every importer of a changed module), never the full suite.
 
@@ -260,7 +262,7 @@ Continuous Implementation Mode. **The procedure is `workflow/ORCHESTRATION.md`**
 
 ### Implementation Plans Must Be Pre-Written (CRITICAL) {#plans-pre-written}
 
-Plans live permanently in `workflow/plans/<name>.md`; stage = `metadata.status`
+Plans live permanently in `workflow/plans/<name>.md` (a finished plan, with its tasks, moves to `workflow/finished/plans/`); stage = `metadata.status`
 (`drafting → approved → in-progress → completed`). `approved`: the plan is approved and its next
 task has an approved one-page spec. No production code for a task before that task's spec is
 approved. The five queue items after the one in flight always hold such a spec (L232). The

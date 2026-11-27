@@ -1,6 +1,6 @@
 """Task 3.7 batch A — the shared verb-layer infrastructure (RED).
 
-Spec: workflow/plans/plan-3-verbs-parity-tasks/task-3.7-verb-it-backlog.md
+Spec: workflow/finished/plans/plan-3-verbs-parity-tasks/task-3.7-verb-it-backlog.md
   #c3   `verbs.snapshot_read(root, fn, *, partition)` — a per-call read-only open of
         `catalog.read.duckdb`, never cached, never the writer slot; daemon up with no
         snapshot is BUSY worded as a read; a truly ABSENT daemon opens the store
