@@ -1152,6 +1152,8 @@ _FIRST_DENY_CASES = {
         # P5's fresh mktemp dir: a `when:` state there is not applicable, no failure counted
         # (kills W1, _when's fresh-dir branch removed); the cwd is a src-dirty store tree
         _b("pass", "B=$(mktemp -d); cd $B && sed -i '' 's/a/b/' x.py", form="tester"),
+        # under S2 the Bash bind needs a `src/` path to reach `when` (kills W1 again)
+        _b("pass", "B=$(mktemp -d); cd $B && sed -i '' 's/a/b/' src/x.py", form="tester"),
     ],
 }
 assert set(_FIRST_DENY_CASES) == set(FIRST_DENIES)
