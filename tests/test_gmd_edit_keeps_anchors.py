@@ -203,9 +203,11 @@ def _links_at(root: Path, eid: int) -> int:
                  (eid, eid))[0][0]
 
 
-def _evidence_at(root: Path, eid: int) -> int:
-    return _rows(root, "SELECT count(*) FROM linkage_evidence WHERE entity_id = ? OR "
-                       "concept_id = ?", (eid, eid))[0][0]
+def _rel_evidence_at(root: Path, eid: int) -> int:
+    """`rel:` evidence rows with `eid` at either end. Only these are R6's to delete
+    (#r6-removed-inbound); other evidence a purge leaves behind is bug-219's class."""
+    return _rows(root, "SELECT count(*) FROM linkage_evidence WHERE (entity_id = ? OR "
+                       "concept_id = ?) AND detail LIKE 'rel:%'", (eid, eid))[0][0]
 
 
 def _relpath_links(root: Path, rel: str) -> list:
@@ -378,18 +380,20 @@ def test_ac11_a_removed_heading_takes_its_anchor_and_links_and_binds_again_when_
     sec_id = before["adoc#sec"]
     edges = _edges(root, "adoc#sec", "bdoc")
     evidence = _evidence(root, "adoc#sec", "bdoc")
-    assert edges and evidence, "fixture: b's edge to adoc#sec is not bound before the removal"
+    assert edges and evidence, \
+        f"via {route}: the plain edit before the removal lost b's edge to adoc#sec (bug-264)"
 
     _write(a, _a(keep=True, sec=False))
     out = run(proj, root, [a])
     assert not _ids(root, "adoc#sec"), \
         f"via {route}: adoc#sec still exists with {_links_at(root, sec_id)} links"
-    assert _links_at(root, sec_id) == 0 and _evidence_at(root, sec_id) == 0, \
-        f"via {route}: links or evidence at the removed anchor's old id {sec_id} remain"
+    assert _links_at(root, sec_id) == 0, \
+        f"via {route}: {_links_at(root, sec_id)} links at the removed anchor's old id remain"
+    assert _rel_evidence_at(root, sec_id) == 0, \
+        f"via {route}: b's `rel:` evidence rows at the removed anchor's old id {sec_id} remain"
     after = _ids(root, "adoc", "adoc#root", "adoc#keep")
     assert after == {k: before[k] for k in ("adoc", "adoc#root", "adoc#keep")}, \
         f"via {route}: a kept row has a new id (before {before}, after {after})"
-    assert _evidence(root, "adoc#sec", "bdoc") == []
     _assert_pending_from_evidence(root, "adoc#sec", evidence, edges, f"via {route}")
     assert _term(out, "anchors_removed") == 1 and "adoc#sec" in out, \
         f"via {route}: the report does not print anchors_removed: 1 naming adoc#sec:\n{out}"
@@ -425,6 +429,8 @@ def test_ac11_a_changed_id_takes_the_old_doc_row_and_its_citers_bind_again_when_
     assert stale == [], f"via {route}: rows under the old id remain: {stale}"
     for eid in old.values():
         assert _links_at(root, eid) == 0, f"via {route}: links at old id {eid} remain"
+        assert _rel_evidence_at(root, eid) == 0, \
+            f"via {route}: `rel:` evidence at old id {eid} remains"
     assert set(_ids(root, "adoc2", "adoc2#root", "adoc2#sec")) == {
         "adoc2", "adoc2#root", "adoc2#sec"}, f"via {route}: rows under the new id missing"
     _assert_pending_from_evidence(root, "adoc", evidence, edges, f"via {route}")
@@ -477,8 +483,8 @@ def test_ac11_bridge_a_heading_deleted_in_place_takes_the_memory_anchor(memdir):
     out = _bridge(d)
     assert not _ids(root, "m#sec"), \
         f"m#sec still exists after the second bridge with {_links_at(root, sec_id)} links"
-    assert _links_at(root, sec_id) == 0 and _evidence_at(root, sec_id) == 0, \
-        f"links or evidence at m#sec's old id {sec_id} remain"
+    assert _links_at(root, sec_id) == 0, f"links at m#sec's old id {sec_id} remain"
+    assert _rel_evidence_at(root, sec_id) == 0, f"n's `rel:` evidence at m#sec's old id remains"
     mem1 = _memory(root, "m")
     assert mem1 and mem1[0] == mem0[0], f"the memory row m changed id: {mem0[0]} -> {mem1}"
     assert "section prose of m" not in mem1[1] and "kept prose of m" in mem1[1], \
