@@ -19,6 +19,7 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 
 import pytest
@@ -464,6 +465,23 @@ def _cli_env(tmp_path, monkeypatch):
     return root
 
 
+def _rules_check_work_tree(root: Path, monkeypatch) -> None:
+    """task-I1.e (L306 (2)): `rmx rules check` checks the git work tree it runs in and files its
+    rows in that tree's store (`REFMATRIX_ROOT`, else `<work tree>/.refmatrix`; never the global
+    store, so it does not resolve through `cli._root()`). The twin runs in a real work tree whose
+    store is the fixture's, named by `REFMATRIX_ROOT` the way the generated hook's env names
+    it."""
+    import subprocess
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    subprocess.run(["git", "init", "-q", str(root.parent)], check=True, capture_output=True,
+                   timeout=10, env=env)
+    monkeypatch.setenv("REFMATRIX_ROOT", str(root))
+
+
+# Twins whose command needs a real state beyond `_cli_env` before it can reach its verb.
+_TWIN_SETUP = {"rules_check": _rules_check_work_tree}
+
+
 @pytest.mark.parametrize("vname", sorted(CLI_INVOKE))
 def test_cli_twin_calls_its_verb(vname, _cli_env, monkeypatch):
     """Three properties per twin: the verb is CALLED (with a root), the argv's
@@ -471,6 +489,8 @@ def test_cli_twin_calls_its_verb(vname, _cli_env, monkeypatch):
     signature), and the CLI RENDERS the verb's result (canary)."""
     import inspect
     argv, canned, expect, canary = CLI_INVOKE[vname]
+    if vname in _TWIN_SETUP:
+        _TWIN_SETUP[vname](_cli_env, monkeypatch)
     v = verbs.VERBS[vname]
     sig = inspect.signature(v.fn)
     seen = []
