@@ -1,0 +1,124 @@
+---
+gmd: "0.1"
+id: impl-task-U1-fold-l291
+title: "U1 fold GREEN (L291): the held-out arm by file, held-out used events, name_cid, ring compaction marks"
+tags: [implementation-summary, u1, held-out, telemetry, fold]
+metadata:
+  node_type: implementation-summary
+  status: green
+  created: 2026-11-26
+  author: green-u1
+---
+
+# U1 fold GREEN under L291 {#root}
+
+rel: amends -> [[impl-task-U1-use-observations]]
+rel: implements -> [[task-U1-use-observations]]
+rel: derives-from -> [[bsd-u1-r1-7d40e30c]]
+
+Branch `task-U1-use-observations` in `/Volumes/littlebig/refmatrix-green-u1`, on RED's fold tests
+`2168cec7`, with RED's `7159e89c` merged at `9671b167`. GREEN wrote no test and edited none.
+{#where}
+
+| sha | what |
+|---|---|
+| `50e9bdd9` | every L291 item except B1's payload headers |
+| `47c5d53a` | B1: a fully withheld scan section leaves whole; the tier header drops its name; footers in one edit pass |
+| `6a5ff9ce` | B1: the sibling pass in `Plan.select` removed (mutants fg03/fg04 showed it duplicated eligibility and could only add items D4/S1 protect) |
+| `9671b167` | merge of RED `7159e89c` (AC-2, AC-12 and term-concept follow L291 (1)) |
+
+{#commits}
+
+## Per ruling {#rulings}
+
+- **(1) B1.** `use_observations.arm_key` hashes `("path", file)` when the item has a path.
+  `eligible` admits a concept with a path, and `report._classify` classes it by that path. To
+  make that possible, `set_paths` runs before `Plan.select` in all three callers: the scan, the
+  pack and `_observe`.
+  - `scan._finish` gives each symbol section's items a `section_cut`, plus the tier header and
+    names it listed.
+  - `withhold(extra=, applied=)` removes a whole section only when none of its items stays.
+  - `header_edits` drops the removed section's name from the tier header.
+  - `apply_edits` moves the kept offsets.
+
+  {#r1}
+- **(2) B2.** In `report`, the lookup of earlier rows per session holds `held_out` rows too.
+  {#r2}
+- **(3) B3.** `name_cid` is a new additive event field (`telemetry.RECALL_EVENT_FIELDS_V1`; `v`
+  stays 1). It is the concept id of the item's own canonical name when a prompt term resolved to
+  it, recorded at write time by `annotate(names=name_map(...))`. On the scan it comes from
+  `match_concepts`'s resolution; on the recall, from the leg's new `cue_by_term`. `_classify`
+  sets `named = name_cid in cue`. {#r3}
+- **(4) B4.** `used_events` looks up `delivered_in_session(include_held=True)`, so a fetch of a
+  withheld item writes one `used` event whose `ref_query_id` is the held_out row's.
+  `agent_usage_report` keeps used events of held_out rows out of the fold and prints their count
+  on its own line. The default `delivered_in_session` is unchanged. {#r4}
+- **(6) S1.** `eligible` returns False for scope `global`. The global events file's
+  appendability check is gone, since no global row is ever held. {#r6}
+- **(7) S2.** `focus hook --event session-start` with source `compact` or `clear` (and no
+  `agent_id`) writes a ring event `kind=mark` with `compaction` and a sub-second `t`.
+  `_context_start` takes the latest of these at or before the row. A ring with none falls back
+  to the newest marker file. {#r7}
+- **(8) S3.** `use_observations.cue_lookup_timeout(left_s)` returns
+  `min(CUE_LOOKUP_TIMEOUT_S or RMX_CUE_LOOKUP_TIMEOUT_S, left_s)`. The daemon op reads it
+  in-process with the caller's `cue_timeout_s`, which `verbs._dense_legs` sends as
+  `left(CUE_LOOKUP_TIMEOUT_S)`. The replica leg reads it with `left(5.0)`. `CueLookup.reply`
+  bounds the lookup's own duration, so a knob of 0 errors every time. {#r8}
+- **(9) M1, M2.** `footer_edits` rewrites each scan section footer's token and neighbour counts
+  after a withhold. `_echo_pack` calls `plan._stop` when the spans and the named rows disagree:
+  one stderr line, counted in `holdout_skipped`, policy @0. {#r9}
+
+## Lanes {#lanes}
+
+| run | sha | files | result |
+|---|---|---|---|
+| r2 | `50e9bdd9` | RED's 3 fold files | 121 passed, 4 failed: B1's headers, plus 3 that conflicted with L291 (1) |
+| r3 | `47c5d53a` | `test_use_observations.py` | 48 passed, 3 failed (the same 3 conflicts) |
+| r4 | `6a5ff9ce` | RED's 3 fold files | 122 passed, 3 failed (the same 3; RED fixed them in `7159e89c`) |
+| verify s0-s2 | `9671b167` | the 325 files of the U1 verify (`#lanes` of the U1 summary) | see the final report |
+
+{#lanes-table}
+
+## Mutations {#mutations}
+
+Each mutant was a scratch commit on `47c5d53a` (`fg04b` on `6a5ff9ce`). Each ran alone, in a
+3-wide queue, against its killing test's file. Logs are `u1-mut-fg*.log`.
+
+| id | mutation | result |
+|---|---|---|
+| fg01 | globals eligible | killed: `test_global_items_are_never_held_out` |
+| fg02 | `arm_key` ignores the path | killed: `test_held_out_arm_is_chosen_by_file` |
+| fg03 | sibling pass off | survived, so the pass was removed in `6a5ff9ce` |
+| fg04 | path concepts ineligible (with the sibling pass) | survived (the sibling pass covered it) |
+| fg04b | path concepts ineligible, on `6a5ff9ce` | killed: B1 payload + `arm_is_chosen_by_file` |
+| fg05 | whole-section cut off | killed: B1 payload |
+| fg06 | tier header edit off | killed: B1 payload |
+| fg07 | B2 lookup delivered only | killed: `test_held_out_repeat_is_already_held` |
+| fg08 | `named = False` (Y1) | killed: `test_report_classes[named-cue-informed]` |
+| fg09 | `include_held=False` | killed: `[held-out-caused]` |
+| fg10 | the fold keeps held used events | killed: `test_u1_agent_usage_folds_out_used_events_of_held_out_rows` |
+| fg11 | ring compaction marks not read | killed: `[after-compaction]` |
+| fg12 | the ring mark not written | killed: `[after-compaction]` |
+| fg13 | knob not read | killed: `test_cue_failure_is_counted_on_the_row` |
+| fg14 | the lookup's own-duration bound off | killed: the same test |
+| fg15 | path concepts are `no evidence route` | killed: B1's report part |
+| fg16 | `name_cid` never set | killed: `[named-cue-informed]` |
+| fg17 | footer edits off (M1) | **survived**: no test pins M1 |
+| fg18 | the M2 count off | **survived**: no test pins M2 |
+| fg19 | no name map on the recall | killed: `[named-cue-informed]` |
+
+`test_mode_is_textless_counts[scan_prompt]` failed in fg14-fg18 with "fixture: no delivered row
+on scan_prompt", at load 13-14. It passed in every run at lower load, so it is not a kill. It is
+reported as a possible load flake. {#mutations-body}
+
+## For the review {#flags}
+
+- M1 and M2 have no test (fg17, fg18). They are MEH in the report.
+- A scan group whose every entry was withheld still prints its label (`GREP (...):` with no
+  rows). That names no file but shows a gap. Not built: no ruling covers it.
+- The tier header can still list a name whose section was never built (budget, no groups). That
+  was true before U1 too.
+- A subagent's SessionStart(compact) writes no ring mark (`agent_id`), so it does not bound the
+  lead's context.
+
+{#flags-body}
