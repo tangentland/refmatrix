@@ -239,6 +239,9 @@ class Call:
     # for a group's closer (`) …`, `} …`, `done …`), the group it closes
     enclosing: "tuple[int, ...]" = ()
     closer_of: "int | None" = None
+    # dispatch mode (L312 (3)): the `NAME=value` words the prefix strip dropped (the leading
+    # assignments and `env`'s), as written, quoted parts masked: a command's text includes them
+    assign_view: "tuple[str, ...]" = ()
 
 
 def calls(cmd: str, cwd: str = "", *, dispatch: bool = False) -> "list[Call]":
@@ -289,6 +292,7 @@ def calls(cmd: str, cwd: str = "", *, dispatch: bool = False) -> "list[Call]":
         assigns: "dict[str, str]" = {}
         w = strip_prefix(raw, assigns)
         view = tuple(v for _w, v in seg[len(raw) - len(w):])
+        assign_view = tuple(v for w0, v in seg[:len(raw) - len(w)] if _ASSIGN_RE.match(w0))
         if not w:
             continue
         if w[0] in ("cd", "pushd"):
@@ -307,5 +311,5 @@ def calls(cmd: str, cwd: str = "", *, dispatch: bool = False) -> "list[Call]":
                 k += 2 if w[k] in GIT_OPT_WITH_ARG else 1
             verb = w[k] if k < len(w) else None
         out.append(Call(tuple(w), here, assigns, verb, repo, view,
-                        enclosing=tuple(open_groups), closer_of=closes))
+                        enclosing=tuple(open_groups), closer_of=closes, assign_view=assign_view))
     return out
