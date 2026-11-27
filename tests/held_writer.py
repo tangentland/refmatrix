@@ -18,8 +18,8 @@ user runs is its own process too, so SIGKILL is a real daemon death), plus ONE t
 in that child that acquires and releases the real `d._store_lock` when a control file appears and
 disappears. Nothing below the socket is faked: the dispatcher, the ops, the flush tick, the
 snapshot tick and the Store are the shipped ones. The holder is the only seam, registered in
-`workflow/test_mock_registry.md`; 23.2's lock-hold fixture (`tests/lockhold.py`, not built yet)
-replaces it when it lands.
+`workflow/test_mock_registry.md`; T0.9 (c)'s test-daemon kit (`tests/daemons.py`, `hold_writer()`,
+not built yet) replaces it when it lands (re-pointed 2026-11-27, L301: 23.2 has no requirement for it).
 
 The child's argv carries `rmx-held-writer` so `discovery.pid_is_rmx` reads it as an rmx process,
 as it reads a real daemon's (`.../bin/rmx daemon start`).

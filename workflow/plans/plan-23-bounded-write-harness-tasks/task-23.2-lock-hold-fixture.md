@@ -7,7 +7,7 @@ metadata:
   node_type: task
   status: pending
   created: 2026-10-07
-  updated: 2026-11-13
+  updated: 2026-11-27
 ---
 
 # Task 23.2: the lock-hold and write-count fixture {#root}
@@ -39,6 +39,27 @@ rel: derives-from -> [[bsd-plan23-spec-review-3104a81#b-3]]
 rel: derives-from -> [[bsd-plan23-spec-review-3104a81#s-4]]
 rel: derives-from -> [[bsd-plan23-spec-review-3104a81#s-5]]
 rel: related-to -> [[feedback_mutation_must_fail_not_hang]]
+rel: depends-on -> [[task-29.4-suite-health#r3-rule]]
+rel: related-to -> [[task-t0.9-test-isolation]]
+
+**Amended 2026-11-27 (spec alignment).** align-r11-13 read this spec against `master` `34607998`;
+the lead ruled in L301. What changed, each at its own site:
+- no test asserts an upper bound on elapsed time (29.4 `#r3-rule`, built in `83c27110`;
+  `#test-discipline` rule 6). So `max_lock_hold(seconds)` is dropped, R2's default deadline is
+  the suite's hang guard, and AC-5 uses a test-sized deadline knob: [[#r2]], [[#r4]], [[#r5]],
+  [[#ac-4]], [[#ac-5]];
+- `recorded_daemon` registers the daemon it builds through `rmx_sandbox.register_spawn` (29.4 R4
+  item 7; OPEN row t02-r1-S4): [[#r4]];
+- R6 keeps its value rule and drops its name list; AC-6 is a Python census with a planted
+  must-fail case (`#test-discipline` rule 5): [[#r6]], [[#ac-6]];
+- `HeldWriterDaemon` does not graduate here. It graduates to T0.9 (c)'s `hold_writer()`
+  (L301). This task has no requirement for it.
+
+R1, R3, R5's counts and AC-1 to AC-3 hold as written and are unbuilt (there is no
+`tests/lockhold.py`). The revision rounds below are history and are not edited.
+{#amended-2026-11-27}
+
+rel: derives-from -> [[spec-alignment-2026-11-26#rows-11-13]]
 
 ## Why {#why}
 
@@ -76,7 +97,10 @@ The fixture lives in `tests/lockhold.py` and is registered from `tests/conftest.
    and raises `LockDeadlock` instead of blocking forever, so a mutation that re-nests the
    non-reentrant lock FAILS the test instead of hanging the suite
    (`feedback_mutation_must_fail_not_hang`). An optional `on_release(hold)` callback lets a test
-   assert a property at every release (23.3 uses it for "no open transaction"). {#r2}
+   assert a property at every release (23.3 uses it for "no open transaction"). **Amended
+   2026-11-27 (L301):** the default deadline is the suite's hang guard, `tests.timing.HANG_GUARD_S`,
+   not a second constant of 10 s. It is a guard on the acquire, never an assertion on elapsed
+   time. A test that needs the deadlock to fire passes a small deadline to its recorder. {#r2}
 3. **R3 Write counts per hold and per run** (23 #b-3). While installed on a `Store`, the recorder
    counts:
    - DuckDB statements (rewritten in round 2 against bug-178's `backend.py::bulk_write`, m3):
@@ -109,10 +133,17 @@ The fixture lives in `tests/lockhold.py` and is registered from `tests/conftest.
      recorder, or installed it after the code under test captured the bare lock reference
      (`ingest_path(lock=d._store_lock)`), is a failure, not a pass.
    - The fixture `recorded_daemon(root)` builds the in-process `Daemon` with the recorder installed
-     as `_store_lock` BEFORE any op runs, so no callee can capture the bare lock. {#r4}
+     as `_store_lock` BEFORE any op runs, so no callee can capture the bare lock.
+   - **Amended 2026-11-27 (L301).** `@pytest.mark.max_lock_hold(seconds)` is dropped: it is an
+     upper bound on elapsed time, which the wall-clock census refuses (29.4 `#r3-rule`). The
+     two count markers stay, with the zero-holds rule. `recorded_daemon` registers its daemon
+     with the reaper through `rmx_sandbox.register_spawn`, and has no kill logic of its own.
+     {#r4}
 5. **R5 Seconds are an alarm, counts are the bound.** The plan's per-hold time is an alarm (23.1's
    `hold_alarm_s` logs it); consumers assert `max_writes_per_hold` / `max_writes_per_run` at
-   fixture scale and use `max_lock_hold` only for model-call shapes. {#r5}
+   fixture scale and use `max_lock_hold` only for model-call shapes. Amended 2026-11-27: with
+   `max_lock_hold` gone ([[#r4]]), a model-call shape asserts an ordering outcome through
+   `lock_free_during` instead. {#r5}
 6. **R6 Adoption** (23 #m-2; extended to every fake-lock file in round 2, s3). These tests move
    onto the fixture, on a real `_FairLock` wrapped by the recorder, and their inline probe and
    counting-lock code is deleted:
@@ -162,6 +193,10 @@ The fixture lives in `tests/lockhold.py` and is registered from `tests/conftest.
    fake was reentrant is a finding, logged in the implementation summary with the nested
    acquire it hid (not "fixed" by making the fixture reentrant). The implementer re-runs the
    census at its own HEAD with the round-3 pattern; a file added since `77c9f04` joins this list.
+   **Amended 2026-11-27 (L301):** the census has moved. At `34607998` it finds 25 assignment
+   lines in 20 files, and `_RecordingLock`, `_SwapInLock` and C2's `_CountingLock` are new. So
+   the list above is history. The rule that binds is the value rule of AC-6, applied to
+   whatever the census finds at this task's own HEAD.
    {#r6}
 
 ## Acceptance criteria {#acceptance}
@@ -181,9 +216,12 @@ The fixture lives in `tests/lockhold.py` and is registered from `tests/conftest.
    {#ac-3}
 4. **No vacuous pass.** Through `pytester`: a test marked `max_lock_hold(1)` that never installs
    the recorder fails with "0 holds recorded"; a test that installs the recorder after a callee
-   captured the bare lock fails the same way. {#ac-4}
+   captured the bare lock fails the same way. Amended 2026-11-27: the marker in both cases is
+   `max_writes_per_hold`, since `max_lock_hold` is dropped ([[#r4]]). {#ac-4}
 5. **No hang.** A mutation that takes the recorded `_FairLock` twice on one thread raises
-   `LockDeadlock` within the deadline; the test fails in under 15 s. {#ac-5}
+   `LockDeadlock` within the deadline; the test fails in under 15 s. Amended 2026-11-27 (L301):
+   the test sets a small deadline on its recorder and asserts that `LockDeadlock` is raised. It
+   asserts no elapsed time; "under 15 s" is not a criterion. {#ac-5}
 6. **Every probe implementation is gone.** `rmx grep -rnE '(_store_lock|_use_lock)\s*='
    tests/ --include='*.py'` (round 3, m1: the census's own pattern; it matches the ASSIGNMENT,
    so `__import__('threading').Lock()`, a hand-rolled recorder, or any future spelling is
@@ -197,6 +235,11 @@ The fixture lives in `tests/lockhold.py` and is registered from `tests/conftest.
    (`class _CountingLock|threading\.R?Lock\(\)`) went green with the three `__import__` files
    and `_CtxRecorder` still in place. Mutation: leave `tests/test_derive_stamp.py:179`'s
    `__import__('threading').Lock()` in place: this AC FAILS (round 2's pattern passed it).
+   **Amended 2026-11-27 (L301; `#test-discipline` rule 5):** AC-6 is a Python census in the
+   suite (a syntax-tree walk over `tests/` for assignments to `_store_lock` / `_use_lock`), not
+   a set of `rmx grep` commands. It applies the value rule above to every hit, with no file or
+   class name list, and it plants a must-fail case (a fake lock assigned in a planted file) to
+   prove it can fail.
    {#ac-6}
 
 ## Test strategy {#test-strategy}
