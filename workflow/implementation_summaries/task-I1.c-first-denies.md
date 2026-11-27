@@ -415,3 +415,17 @@ Batch-2 mutants (lane, one file each, on `4760aeca`):
 | W1: `_when`'s fresh-dir branch removed | `8416b53c` | **survived**: under S2 the Bash bind needs a `src/` path, so RED's `… sed -i … x.py` case never reaches `when` |
 
 {#fold2-mutations}
+
+### The three survivors, killed (red-i1c `c3a099bb`, `2ca4544e`) {#fold2-survivors}
+
+Merged at `9a1a5fc8`, which adds tests only: `src/` and `.claude/` are unchanged since `4760aeca`.
+`tests/test_instruction_units.py` on `9a1a5fc8` passes: 208 passed
+(`i1c-fold5-green-9a1a5fc8-units.log`). Each survivor was re-applied on `9a1a5fc8`:
+
+| mutant | sha | result |
+|---|---|---|
+| B1: no end anchor | `961bedc6` | killed: `test_first_denies_fire_and_pass[deploy-from-master]`, the fire `pull --ff-only origin master task-x` |
+| S3b: a same-work-tree copy fires | `33facdf8` | killed: `test_first_denies_fire_and_pass[no-store-export]`, the pass `cp -R .refmatrix ./store-backup` |
+| W1: `_when`'s fresh-dir branch removed | `a225b18e` | killed: `test_first_denies_fire_and_pass[commit-before-mutation]`, the pass with a `src/` path |
+
+All 19 batch-2 mutants are now killed. {#fold2-survivors-body}
