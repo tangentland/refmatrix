@@ -53,8 +53,8 @@ Window: the 1,278 first-parent commits of `master` from `79d80c86` (2026-09-02) 
 | `impressions-cap` | commit | 1,278 | 76 | real miss: IMPRESSIONS.md over 50 lines; all 2026-09-16 to 2026-11-24, before the cap (L234, 2026-11-25) |
 | `question-cell` | commit | 26 commits carrying OPEN.md or CLOSED.md | 7 could not run | could not run: the 7 commits (2026-11-24, 11-25) predate `scripts/bsd-tally.py`; the script now says so (exit 127); 19 pass |
 | `open-findings` | release | 69 releases | 2 | real miss: 0.86.0 (`89e05d4c`) did not name GATE `t05-c2-MB1d`; 0.87.0 (`3d183f1b`) did not name the open i1c rows |
-| `self-audit-section` | merge | 216 merges | 213 | real miss ([[#self-audit]]) |
-| `seen-failing` | merge | 216 merges | 149 | real miss under the pinned form ([[#seen-failing]]) |
+| `self-audit-section` | merge | 216 merges, 119 of them build merges (L314 (a)) | 116 (was 213) | real miss ([[#self-audit]]) |
+| `seen-failing` | merge | 216 merges | 149 | real miss under the ruled forms ([[#seen-failing]]) |
 | `never-red` | merge | 216 merges | 0 (was 1) | the 1 was a check bug, fixed and re-run ([[#never-red]]) |
 
 {#results-table}
@@ -80,8 +80,9 @@ Window: the 1,278 first-parent commits of `master` from `79d80c86` (2026-09-02) 
 
 ## Reading the real misses {#reading}
 
-- **gmd-lint** ({#gmd-lint}): every failing commit's own wrapper exits non-zero in this
-  checkout. Of the error lines kept (six per commit), 928 commits show only `dangling-doc`
+- **gmd-lint** ({#gmd-lint}, L314 (c): the check stands as it is): the 956 are
+  `dangling-doc` errors against a memory directory the replay cannot rebuild for a past date.
+  Every failing commit's own wrapper exits non-zero in this checkout. Of the error lines kept (six per commit), 928 commits show only `dangling-doc`
   errors and 28 add a `dangling-anchor` into `bsd-impressions`, one `dangling-local`
   (`c4c2dff8`, `[[#b-1]]` in a plan-12 report) and one `duplicate-doc-id` (`0714a114`, doc id
   `handoff` in two past handoffs). Part of the `dangling-doc` set cites curated memory ids:
@@ -90,22 +91,43 @@ Window: the 1,278 first-parent commits of `master` from `79d80c86` (2026-09-02) 
   those failures say what each commit's lint reports here, not what it reported on the day.
   The window-2 reading is the present: `./scripts/lint-gmd.sh` at `7446afae` exits 0 (2.3 s),
   so the check is green on today's master.
-- **self-audit-section** ({#self-audit}): 130 merges before 2026-11-15 predate the form
-  (L166). Of the 83 since, 61 add no summary (spec, ledger and fix merges), 20 add a summary
-  that holds the older 8- or 9-line form (lines 9 `measure` and 10 `power` came later), and 2
-  change an existing summary. As specified, the check would stop 83 of the 85 merges since
-  2026-11-15. This is the lead's scope question, not a check bug: R144 asks it of build
-  merges, and the spec's rule has no build-only clause.
-- **seen-failing** ({#seen-failing}): RED notes name each test in a table row with its E line
-  in another cell (`| test_x.py::test_y | AC-1 | <error> |`), and often as `…::test_y`
-  without the file. The pinned form (RED's trap 6, L304) is `<file>::<test> E <error>` on one
-  line, so 32 merges since 2026-11-15 fail, every GREEN merge among them. Before window 2 the
-  notes adopt the form, or the lead rules the table row acceptable.
+- **self-audit-section** ({#self-audit}, L314 (a)): the check binds build merges only, a
+  merge whose range adds or changes a file under `workflow/implementation_summaries/`, and
+  reads those summaries with the merge message. Re-run over the 216 merges: 119 are build
+  merges and 116 fail (was 213 under the first form), 22 of them since 2026-11-15 (was 83 of
+  85). The 22 carry the older 8- or 9-line form; the form checked is `workflow/SELF_AUDIT.md`
+  `#form` as it stands (10 lines), so each is a real miss under today's form.
+- **seen-failing** ({#seen-failing}, L314 (b)): the check accepts the one-line
+  `<file>::<test> E <error>` and a notes table row with the full `<file>::<test>` node id and
+  its E line in another cell; a `…` shorthand fails. Re-run over the 216 merges: 149 fail, 32
+  since 2026-11-15, the same counts as before. The table form clears none of the 32: the RED
+  reports of that window name a test by its bare name (`| `test_t0_8_a_same_key_burst…` |`) or
+  by a `…` shorthand, never with its file, and summaries quote the E line on its own line
+  apart from the node. Each is a real miss under the ruled forms.
 - **registry-row**, **fixed-is-reachable**, **impressions-cap**: each failure predates the rule
   it checks (dates in the table); none since.
 - **open-findings**: the two releases since L216 each shipped with open rows not named.
 
 {#reading-body}
+
+## The PostToolUse entry: matcher and per-call cost (L314 (5)) {#post-cost}
+
+The generated PostToolUse dispatcher entry now carries a matcher, the tools its units bind:
+`Bash` for the packaged checks (`Bash|Edit` where a local unit binds Edit too). A call of any
+other tool no longer starts the entry at all; before, the entry had no matcher and every tool
+call ran its bash prefilter. Measured 2026-11-27 03:04 in a sandbox project (the packaged
+checks only), the entry's command run by `/bin/bash` with the envelope on stdin; load average
+7.4 / 10.8 / 12.7, with 4 lane runs active on the workstation (i1c integration x2, fix348,
+311r6 guards; ORCHESTRATION #timing-conditions):
+
+| Call | Median | Max | Runs |
+|---|---|---|---|
+| a Bash call the prefilter misses (`ls -la`) | 4.7 ms | 5.8 ms | 30 |
+| `git commit` in a repo with the generated commit-msg hook (the leg returns) | 168 ms | 181 ms | 10 |
+| `git commit` in a repo without it (the checks run on HEAD, all pass) | 440 ms | 453 ms | 10 |
+| any non-Bash tool call | not started (matcher) | | |
+
+{#post-cost-body}
 
 ## Cost {#cost}
 

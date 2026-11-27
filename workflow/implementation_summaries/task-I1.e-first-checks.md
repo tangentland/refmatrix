@@ -83,6 +83,13 @@ Rulings: L304. {#lead}
   opt-out is a practice selection recorded per project and read by `load_layers`, the way
   task-H1.b gates pack files (`unselected`); that is H1.c's selection record. RED's
   `seen-failing` / `never-red` cases need no extra step today.
+- **L314 (a), (b), (5) built at `93f2f492`.** self-audit-section binds build merges (the range
+  adds or changes a file under `workflow/implementation_summaries/`); seen-failing accepts a
+  notes table row with the full node id and its E line in another cell; the PostToolUse
+  dispatcher entry's matcher is the tools its units bind (`Bash` here). That matcher breaks
+  I1.b3's pinned `test_prefilter_starts_no_process` (it asserts no matcher on both tool
+  events): flagged to the lead. Replay counts and the per-call cost are in
+  [[instruction-check-replay#post-cost]].
 - **Checks run in parallel**, so risk 4's worst case is one `RMX_CHECK_TIMEOUT_S`, not that
   times the checks.
 
@@ -152,7 +159,9 @@ lane against its killing nodes only; logs `workflow/review-output/i1e-green-mut-
 | R4a | missing commit-msg not named | check_covers_git_hooks[commit-msg-removed] | killed |
 | R4b | edited commit-msg not compared | check_covers_git_hooks[commit-msg-edited] | killed |
 | X1 | a check bind lands on no event | post_commit_check[commit-am-breaks] | killed |
-| M10 x7 | each builtin's condition dropped | test_builtin[<check>/<failing state>] | killed by hand (see flags) |
+| M10 x7 | each builtin's condition dropped | test_builtin[<check>/<failing state>] | killed on the lane at `93f2f492` (logs `i1e-green-mut2-M10*`, E "was let through") |
+| M10build | self-audit-section checks every merge (L314 (a) scope dropped) | test_builtin[self-audit-section/non-build-merge-without-lines] | killed |
+| M10table | the notes-table form dropped (L314 (b)) | test_builtin[seen-failing/test-named-in-table-row] | SURVIVES: the case's E cell starts `E `, so the one-line form accepts it; RED's case needs an E cell without that prefix |
 
 {#mutants-body}
 
