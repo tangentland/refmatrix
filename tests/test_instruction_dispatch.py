@@ -32,6 +32,7 @@ import re
 import shutil
 import subprocess
 import time
+import uuid
 from pathlib import Path
 
 import pytest
@@ -86,7 +87,30 @@ _AC1 = {
 }
 
 
-@pytest.mark.parametrize("case", list(_AC1))
+# task-I1.c AC-10 (D3): a file tool is judged where its FILE is. `dispatch-deny-edit-no-store`
+# is bound `where: no-store` on Edit / Write. case -> (tool, file in: "proj" | "elsewhere" |
+# "elsewhere-new-dir", cwd: "proj" | "elsewhere", denied?)
+_AC10 = {
+    "file-tool": ("Edit", "elsewhere", "proj", True),
+    "file-tool-reverse": ("Edit", "proj", "elsewhere", False),
+    "file-tool-write-new-dir": ("Write", "elsewhere-new-dir", "proj", True),
+}
+
+# task-I1.c D3, lead ruling L278 (8): a RELATIVE `file_path` is resolved against the
+# envelope's `cwd` before its directory is judged. `dispatch-deny-edit-store` is bound
+# `where: store` on Edit. case -> (file_path, cwd: "proj" | "elsewhere", denied?);
+# `{inner}` is `elsewhere/inner`, a store tree inside the no-store dir; `{out}` is the path from
+# the project to `elsewhere`. The first two hold whether the path is resolved or `cwd` is read
+# (the file sits in `cwd`); the last two tell them apart.
+_D3_REL = {
+    "relative-in-store": ("pyproject.toml", "proj", True),
+    "relative-no-store": ("pyproject.toml", "elsewhere", False),
+    "relative-into-store": ("inner/pyproject.toml", "elsewhere", True),
+    "relative-out-of-store": ("{out}/pyproject.toml", "proj", False),
+}
+
+
+@pytest.mark.parametrize("case", list(_AC1) + list(_AC10) + list(_D3_REL))
 def test_deny_who_where(case, tmp_path):
     """AC-1. `dispatch-deny-sub-store` is bound `who: subagent`, `where: store`. A subagent's
     (or a teammate's) call in the store tree -> a JSON deny at exit 0 whose reason is the
@@ -97,15 +121,56 @@ def test_deny_who_where(case, tmp_path):
     `REFMATRIX_ROOT=<it>/.refmatrix` the call is in no store -> nothing; from a no-store cwd,
     `cd <store tree> &&` moves it INTO the store -> denied. Risk 5: beside a held writer it
     still denies (the dispatcher never calls the daemon).
-    HEAD: no dispatcher command is generated."""
-    form, cmd, where, denied = _AC1[case]
-    root, proj, hooks = _setup("dispatch-deny-sub-store")
+    task-I1.c AC-10 (D3, the `file-tool*` cases): a file tool's `where` is judged in the
+    directory of `file_path`, never the envelope's `cwd` (a subagent's envelope carries the
+    dev tree's `cwd` while it edits a clone). `file-tool`: cwd the store tree, the file in a
+    no-store directory -> denied; `file-tool-reverse`: cwd a no-store directory, the file in
+    the store tree -> nothing; `file-tool-write-new-dir`: a Write that creates a file in a
+    directory that does not exist yet is judged at its nearest existing ancestor (RED's trap).
+    Mutation M1 (the clause removed) fails all three.
+    The `relative-*` cases (L278 (8)): an Edit's relative `file_path` is joined to the
+    envelope's `cwd`, then judged: `pyproject.toml` from the store tree -> denied, from a
+    no-store dir -> nothing; `inner/pyproject.toml` from a no-store dir whose `inner/` is a
+    store tree -> denied; `../…/elsewhere/pyproject.toml` from the store tree -> nothing.
+    Mutant O4 (resolved against the dispatcher's process cwd, the project) fails
+    `relative-no-store`; a join left unnormalised (`<cwd>/../x` walked up through its `..`
+    parents back into the store tree) fails `relative-out-of-store`.
+    HEAD: no dispatcher command is generated (I1.b3); with it, `where` reads `cwd` (I1.c), so
+    `relative-into-store` and `relative-out-of-store` fail and the other two hold."""
+    root_unit = ("dispatch-deny-edit-no-store" if case in _AC10 else
+                 "dispatch-deny-edit-store" if case in _D3_REL else "dispatch-deny-sub-store")
+    root, proj, hooks = _setup(root_unit)
     elsewhere = tmp_path / "elsewhere"
     elsewhere.mkdir()
     iu.no_store_above(elsewhere)
-    command = cmd.format(proj=proj, elsewhere=elsewhere)
-    cwd = proj if where == "proj" else elsewhere
-    env_in = iu.bash_env(proj, S, command, cwd=cwd, **form)
+    if case in _D3_REL:
+        rel, where, denied = _D3_REL[case]
+        (elsewhere / "inner" / ".refmatrix").mkdir(parents=True)
+        rel = rel.replace("{out}", os.path.relpath(elsewhere, proj))
+        assert not os.path.isabs(rel), rel
+        form, tool = {}, "Edit"
+        ti = {"file_path": rel, "old_string": "a", "new_string": "b"}
+        cwd = proj if where == "proj" else elsewhere
+        env_in = iu.tool_env(proj, S, "PreToolUse", tool, ti, cwd=cwd)
+        text, deny_text = str(elsewhere), ("DISPATCH-STORE-EDIT-TEXT", "Instead:")
+    elif case in _AC10:
+        tool, file_in, where, denied = _AC10[case]
+        form = {}
+        base = {"proj": proj, "elsewhere": elsewhere,
+                "elsewhere-new-dir": elsewhere / "newdir" / "deeper"}[file_in]
+        target = base / "zapfile.py"
+        assert not (file_in == "elsewhere-new-dir" and base.exists()), "fixture: dir exists"
+        ti = ({"file_path": str(target), "content": "x = 1\n"} if tool == "Write" else
+              {"file_path": str(target), "old_string": "a", "new_string": "b"})
+        cwd = proj if where == "proj" else elsewhere
+        env_in = iu.tool_env(proj, S, "PreToolUse", tool, ti, cwd=cwd)
+        text, deny_text = str(target), ("DISPATCH-EDIT-TEXT", "Instead:")
+    else:
+        form, cmd, where, denied = _AC1[case]
+        command = cmd.format(proj=proj, elsewhere=elsewhere)
+        cwd = proj if where == "proj" else elsewhere
+        env_in = iu.bash_env(proj, S, command, cwd=cwd, **form)
+        tool, text, deny_text = "Bash", "zapstore --all", _DENY_TEXT
     before = len(_ledger(root))
 
     held = iu.held_writer(root) if case == "subagent-beside-held-writer" else None
@@ -120,18 +185,58 @@ def test_deny_who_where(case, tmp_path):
         iu.assert_nothing(r, case)
         assert "denied" not in [x.get("outcome") for x in rows], rows
         return
-    iu.assert_denied(r, *_DENY_TEXT)
+    iu.assert_denied(r, *deny_text)
     got = [x for x in rows if x.get("outcome") == "denied"]
     assert len(got) == 1, f"D7: want one `denied` row; rows {rows}"
     row = got[0]
     assert set(row) == iu.LEDGER_KEYS, sorted(set(row) ^ iu.LEDGER_KEYS)
-    sha = iu.compiled_units(proj)["dispatch-deny-sub-store"]["sha"]
+    sha = iu.compiled_units(proj)[root_unit]["sha"]
     assert (row["unit"], row["unit_sha"], row["event"], row["tool"], row["session"]) == (
-        "dispatch-deny-sub-store", sha, "PreToolUse", "Bash", S), row
-    assert (row["agent_id"], row["agent_type"]) == (form["agent_id"], form["agent_type"]), row
+        root_unit, sha, "PreToolUse", tool, S), row
+    assert (row["agent_id"], row["agent_type"]) == (form.get("agent_id"),
+                                                    form.get("agent_type")), row
     raw = iu.ledger_path(root).read_text()
-    assert "zapstore --all" not in raw and str(elsewhere) not in raw and str(proj) not in raw, (
+    assert text not in raw and str(elsewhere) not in raw and str(proj) not in raw, (
         "D7: command or path text in the ledger")
+
+
+@pytest.mark.parametrize("case", ["home-expanded", "relative-no-cwd"])
+def test_file_target_edges(case, tmp_path):
+    """L290 (4), bsd-i1c r1 G1 / G2, through the generated command with
+    `dispatch-deny-edit-store` (`where: store` on Edit). `home-expanded` (kills X6): an Edit of
+    `~/<dir>/pyproject.toml`, `<dir>` a store tree under the hook's HOME, from a no-store cwd,
+    is judged at the expanded path: denied. `relative-no-cwd` (kills X11): a relative
+    `pyproject.toml` from an envelope with no `cwd` has no known directory (None), never the
+    dispatcher's process cwd (the project, a store tree): nothing."""
+    root, proj, hooks = _setup("dispatch-deny-edit-store")
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    iu.no_store_above(elsewhere)
+    home = Path(os.environ["HOME"])
+    made = None
+    if case == "home-expanded":
+        name = "i1c-g1-" + uuid.uuid4().hex[:10]
+        made = home / name
+        (made / ".refmatrix").mkdir(parents=True)
+        fp, want = f"~/{name}/pyproject.toml", True
+        env_in = iu.tool_env(proj, S, "PreToolUse", "Edit",
+                             {"file_path": fp, "old_string": "a", "new_string": "b"},
+                             cwd=elsewhere)
+    else:
+        fp, want = "pyproject.toml", False
+        env_in = iu.tool_env(proj, S, "PreToolUse", "Edit",
+                             {"file_path": fp, "old_string": "a", "new_string": "b"})
+        env_in.pop("cwd", None)
+    try:
+        r = iu.fire_dispatch(root, hooks, env_in, env=iu.hook_env(root, HOME=str(home)),
+                             timeout=60)
+    finally:
+        if made is not None:
+            shutil.rmtree(made)
+    if want:
+        iu.assert_denied(r, "DISPATCH-STORE-EDIT-TEXT")
+    else:
+        iu.assert_nothing(r, case)
 
 
 # ---- D3 fold 2 (bsd-i1b3 c1 G1): `where` on the command the pattern hit --------------------
@@ -162,10 +267,14 @@ def _where_unit(proj: Path, uid: str, command_ere: str) -> Path:
 
 # case -> (match.command ERE, command (from proj, elsewhere), cwd, denied?)
 _WHERE_HIT = {
-    # Y7: the pattern spans `&&`, so no single simple command matches it; every command of the
-    # line then counts (never none): `cd {proj}` moves both into the store tree -> deny.
-    "span-operator-into-store": ("zapstore --all && ls", "cd {proj} && zapstore --all && ls",
+    # Y7, per call (L312; L290 (2): a command ERE is judged per parsed call, no text-only
+    # fallback): the ERE matches the `zapstore --all` call, whose target `cd {proj}` moved into
+    # the store tree, so `where` follows the matched call, never `cwd` (a no-store dir) -> deny.
+    "span-operator-into-store": ("zapstore --all", "cd {proj} && zapstore --all && ls",
                                  "elsewhere", True),
+    # its pass twin: an ERE spanning `&&` matches no single call, so nothing fires.
+    "span-operator-matches-no-call": ("zapstore --all && ls",
+                                      "cd {proj} && zapstore --all && ls", "elsewhere", False),
     # Y8: the pattern names the assignment (I1.c's `REFMATRIX_ROOT=` forms), so only the command
     # carrying it counts: its target is the no-store dir, and the later `ls` in the store tree is
     # not the matched command -> nothing. A per-command text without the assignment gets no
@@ -184,8 +293,10 @@ _WHERE_HIT = {
 def test_where_follows_the_matched_command(case, tmp_path):
     """D3, bsd-i1b3 r1 S1 as folded, and its untested halves (c1 G1, mutants Y7, Y8): `where` is
     judged on the targets of the simple commands `match.command` hits, a command's text
-    including its leading assignments; when the pattern spans an operator and no single
-    command matches, every command counts (never none, which would fall back to `cwd`).
+    including its leading assignments. L312 (L290 (2) governs): a pattern is judged per parsed
+    call, so one spanning an operator matches no call and nothing fires
+    [span-operator-matches-no-call]; Y7's intent stands per call: the matched call's target,
+    never `cwd`, decides `where` [span-operator-into-store].
     `5e70b201`: passes; Y7 fails [span-operator-into-store], Y8 fails
     [assignment-hits-its-command]."""
     ere, cmd, where, denied = _WHERE_HIT[case]

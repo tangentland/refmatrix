@@ -143,13 +143,21 @@ def compiled_bytes(proj: Path) -> "bytes | None":
 # release that ships a rule. Nothing in `src/` is patched or redirected.
 
 def build_overlay_site(dest: Path,
-                       ships: "tuple[str, ...]" = ("rules/sample-packaged-rule.md",)) -> Path:
+                       ships: "tuple[str, ...]" = ("rules/sample-packaged-rule.md",), *,
+                       strip_packaged: bool = False) -> Path:
     """`dest/refmatrix`: a copy of this checkout's package whose `templates/` also ships each
     file of `ships` (paths under `tests/fixtures/instruction_units/packaged/`; default the one
-    packaged rule). Returns `dest` (the PYTHONPATH entry)."""
+    packaged rule). `strip_packaged` (task-I1.c): first remove every packaged unit file of the
+    copy (`templates/{triggers,checks,rules,skills,practices}/**/*.md`), so the copy is a
+    release that ships no unit, the state I1.b1's zero-unit rulings were made in. Returns
+    `dest` (the PYTHONPATH entry)."""
     pkg = Path(dest) / "refmatrix"
     shutil.copytree(SRC / "refmatrix", pkg,
                     ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+    if strip_packaged:
+        for d in PACKAGED_DIRS:
+            for f in sorted((pkg / "templates" / d).rglob("*.md")):
+                f.unlink()
     for rel in ships:
         target = pkg / "templates" / rel
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -905,3 +913,90 @@ def hook_env(root: Path, **over) -> dict:
     base = {"HOME": os.environ["HOME"], "REFMATRIX_ROOT": str(root)}
     base.update(over)
     return h.clean_env(**base)
+
+
+# ---- task-I1.c: this checkout's local units, and real repos for the first denies ------------
+#
+# task-I1.c (plan-32; ADR-0007 #layers-l219, #practice-slots). The eleven refmatrix-only denies
+# are LOCAL units of this checkout (`.claude/triggers/`, Q58 = b, Q61 = a); the two template
+# denies and the three `practice/tdd` units are PACKAGED (`templates/triggers/`,
+# `templates/practices/tdd/triggers/`) and so compile into every sandbox project already.
+# `install_checkout_local` copies this checkout's local unit files into a sandbox project the
+# way `install_local` copies the sample units: the sandbox then compiles them with a real
+# `--apply`, as `test_this_checkouts_local_units` (AC-1) requires.
+
+CHECKOUT_LOCAL = REPO / ".claude"
+# Directories of the local layer that hold units only: every `.md` there is copied (a file the
+# compiler would refuse must reach the compiler). `rules/` and `skills/` also hold native files
+# (this checkout's `rules/bug-registry.md`, whose `globs: **/*` is not even YAML), so only their
+# unit-bearing files are copied.
+_UNIT_ONLY = ("triggers", "checks")
+_MIXED = ("rules", "skills")
+
+
+def _unit_bearing(p: Path) -> bool:
+    try:
+        fm, _ = frontmatter(p)
+    except (AssertionError, yaml.YAMLError):
+        return False
+    return isinstance(fm, dict) and isinstance(fm.get("unit"), dict)
+
+
+def checkout_local_files() -> "list[Path]":
+    """Every local unit file of THIS checkout (`.claude/{triggers,checks}/**/*.md`, and the
+    unit-bearing files of `.claude/{rules,skills}/`), sorted."""
+    out: "list[Path]" = []
+    for d in _UNIT_ONLY:
+        if (CHECKOUT_LOCAL / d).is_dir():
+            out.extend(sorted((CHECKOUT_LOCAL / d).rglob("*.md")))
+    for d in _MIXED:
+        if (CHECKOUT_LOCAL / d).is_dir():
+            out.extend(p for p in sorted((CHECKOUT_LOCAL / d).rglob("*.md")) if _unit_bearing(p))
+    return out
+
+
+def install_checkout_local(proj: Path) -> "list[Path]":
+    """Copy every local unit file of this checkout into `proj`'s `.claude/`, same relative
+    paths; the installed paths."""
+    out = []
+    for src in checkout_local_files():
+        dst = Path(proj) / ".claude" / src.relative_to(CHECKOUT_LOCAL)
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(src, dst)
+        out.append(dst)
+    return out
+
+
+# A small project tree, the shape of this repo where the first denies look (a `version` line in
+# `pyproject.toml` and `src/refmatrix/__init__.py`, `src/`, `tests/`, `workflow/`).
+PROJECT_FILES = {
+    "README.md": "readme\n",
+    "pyproject.toml": ('[project]\nname = "refmatrix"\nversion = "0.85.0"\n'
+                       'requires-python = ">=3.10"\n\n[tool.ruff]\ntarget-version = "py310"\n'),
+    "src/refmatrix/__init__.py": '__version__ = "0.85.0"\n',
+    "src/refmatrix/cli.py": "x = 1\n",
+    "src/refmatrix/store.py": "y = 1\n",
+    "tests/test_a.py": "def test_a():\n    assert True\n",
+    "workflow/plan.md": "# plan\n",
+}
+
+
+def make_repo(d: Path, *, dirty: "tuple[str, ...]" = (), files=PROJECT_FILES) -> Path:
+    """`d` as a real git repo holding `files` (written only where absent, so a sandbox project's
+    own files stay), the `files` committed, then each path of `dirty` modified: tracked and
+    differing from HEAD. Untracked files (`.claude/`, `.refmatrix/`) stay untracked."""
+    d = Path(d)
+    d.mkdir(parents=True, exist_ok=True)
+    for rel, content in files.items():
+        p = d / rel
+        if not p.exists():
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text(content)
+    _git(d, "init", "-q")
+    _git(d, "symbolic-ref", "HEAD", "refs/heads/master")
+    _git(d, "add", "--", *files)
+    _git(d, "commit", "-q", "-m", "fixture: the project files")
+    for rel in dirty:
+        with (d / rel).open("a") as f:
+            f.write("# modified, not committed\n")
+    return d

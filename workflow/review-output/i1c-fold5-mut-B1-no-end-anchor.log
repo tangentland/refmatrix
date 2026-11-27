@@ -1,0 +1,46 @@
+# local-lane slot=rmxtest3 sha=961bedc6664c1e618d8a99b79bbf8931e9c4739f start=2026-11-26 19:20:32 load={ 15.11 12.10 12.17 }
+pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest3/lane/runs.noindex/i1c-fold5-mut-B1-no-end-anchor.wUOU/src/refmatrix as checked-hash (bug-037)
+........................................................................ [ 34%]
+........................................................................ [ 69%]
+...................F............................................         [100%]
+=================================== FAILURES ===================================
+_____________ test_first_denies_fire_and_pass[deploy-from-master] ______________
+
+uid = 'deploy-from-master'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest3/pytest-260/test_first_denies_fire_and_pas6')
+
+    @pytest.mark.parametrize("uid", list(FIRST_DENIES))
+    def test_first_denies_fire_and_pass(uid, tmp_path):
+        """task-I1.c #units, AC-2, AC-4, AC-5 (the deny half), risks 3 and 6, mutation M2. Each
+        unit's spec row as calls through the GENERATED dispatcher (prefilter included), as Claude
+        Code fires it: every `fire` call is denied with the unit's text and one ledger row; every
+        `pass` call (the spec's "must pass" column, the sibling forms of the pattern, and for a
+        `who` / `where` / `when` unit a call that differs from a fire only in that state) is not
+        delivered by the unit. `where` and `when` follow the call's effective target: a leading
+        `cd <dir> &&`, `git -C`, `--root`, `REFMATRIX_ROOT=` (I1.b3 D3) and, for a file tool, the
+        directory of `file_path` (I1.c D3). `commit-before-mutation`'s state is real git: the
+        sandbox project and `dirty` have a modified README.md, `testsdirty` only a modified test.
+        HEAD (no unit written): every `fire` call goes through the generated command and is not
+        denied (AC-2's seen-failing list)."""
+        root, proj, hooks, compiled = _first_deny_sandbox()
+        dirs = _case_dirs(proj, tmp_path)
+        problems = []
+        first = None
+        if uid not in compiled:
+            problems.append(f"{uid}: not in the compiled table: no unit file at "
+                            f"{LAYER_PATH[FIRST_DENIES[uid][0]] / (uid + '.md')}")
+        else:
+            first = compiled[uid]["text"].strip().splitlines()[0][:40]
+        for n, case in enumerate(_FIRST_DENY_CASES[uid]):
+            problems += _run_case(root, proj, hooks, uid, first, n, case, dirs)
+>       assert not problems, f"{uid}: {len(problems)} case(s) do not hold:\n" + "\n".join(problems)
+E       AssertionError: deploy-from-master: 2 case(s) do not hold:
+E         fire[17] main@proj 'git -C ~/refmatrix pull --ff-only origin master task-x': not denied with the unit's text (stdout '')
+E         fire[17] main@proj 'git -C ~/refmatrix pull --ff-only origin master task-x': want one `denied` row of deploy-from-master, got []
+E       assert not ["fire[17] main@proj 'git -C ~/refmatrix pull --ff-only origin master task-x': not denied with the unit's text (stdout...in@proj 'git -C ~/refmatrix pull --ff-only origin master task-x': want one `denied` row of deploy-from-master, got []"]
+
+tests/test_instruction_units.py:1271: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_instruction_units.py::test_first_denies_fire_and_pass[deploy-from-master]
+1 failed, 207 passed in 404.36s (0:06:44)
+exit 1

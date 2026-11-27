@@ -1,0 +1,65 @@
+# local-lane slot=rmxtest3 sha=dae9bfeff1a3043b2e420ec10a1847374318ba6f start=2026-11-26 15:36:41 load={ 7.74 7.83 8.74 }
+pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest3/lane/runs.noindex/i1c-mut-bsd-X11.KE2l/src/refmatrix as checked-hash (bug-037)
+...................F..................................                   [100%]
+=================================== FAILURES ===================================
+___________________ test_file_target_edges[relative-no-cwd] ____________________
+
+case = 'relative-no-cwd'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest3/pytest-249/test_file_target_edges_relativ0')
+
+    @pytest.mark.parametrize("case", ["home-expanded", "relative-no-cwd"])
+    def test_file_target_edges(case, tmp_path):
+        """L290 (4), bsd-i1c r1 G1 / G2, through the generated command with
+        `dispatch-deny-edit-store` (`where: store` on Edit). `home-expanded` (kills X6): an Edit of
+        `~/<dir>/pyproject.toml`, `<dir>` a store tree under the hook's HOME, from a no-store cwd,
+        is judged at the expanded path: denied. `relative-no-cwd` (kills X11): a relative
+        `pyproject.toml` from an envelope with no `cwd` has no known directory (None), never the
+        dispatcher's process cwd (the project, a store tree): nothing."""
+        root, proj, hooks = _setup("dispatch-deny-edit-store")
+        elsewhere = tmp_path / "elsewhere"
+        elsewhere.mkdir()
+        iu.no_store_above(elsewhere)
+        home = Path(os.environ["HOME"])
+        made = None
+        if case == "home-expanded":
+            name = "i1c-g1-" + uuid.uuid4().hex[:10]
+            made = home / name
+            (made / ".refmatrix").mkdir(parents=True)
+            fp, want = f"~/{name}/pyproject.toml", True
+            env_in = iu.tool_env(proj, S, "PreToolUse", "Edit",
+                                 {"file_path": fp, "old_string": "a", "new_string": "b"},
+                                 cwd=elsewhere)
+        else:
+            fp, want = "pyproject.toml", False
+            env_in = iu.tool_env(proj, S, "PreToolUse", "Edit",
+                                 {"file_path": fp, "old_string": "a", "new_string": "b"})
+            env_in.pop("cwd", None)
+        try:
+            r = iu.fire_dispatch(root, hooks, env_in, env=iu.hook_env(root, HOME=str(home)),
+                                 timeout=60)
+        finally:
+            if made is not None:
+                shutil.rmtree(made)
+        if want:
+            iu.assert_denied(r, "DISPATCH-STORE-EDIT-TEXT")
+        else:
+>           iu.assert_nothing(r, case)
+
+tests/test_instruction_dispatch.py:239: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+r = CompletedProcess(args=['/bin/bash', '-c', 'export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; ...d by the lead\'s release commit.\\n\\nInstead: leave pyproject.toml to the release commit on master."}}\n', stderr=b'')
+what = 'relative-no-cwd'
+
+    def assert_nothing(r: subprocess.CompletedProcess, what: str = "") -> None:
+        """A call the dispatcher lets through untouched: exit 0, nothing on stdout."""
+        assert r.returncode == 0, (what, r.returncode, r.stderr.decode()[-800:])
+>       assert r.stdout.strip() == b"", f"{what}: expected nothing, got {r.stdout[:600]!r}"
+               ^^^^^^^^^^^^^^^^^^^^^^^
+E       AssertionError: relative-no-cwd: expected nothing, got b'{"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": "[rmx rule: dispatch-deny-edit-store]\\nDISPATCH-STORE-EDIT-TEXT: pyproject.toml in a store tree is edited by the lead\'s release commit.\\n\\nInstead: leave pyproject.toml to the release commit on master."}}\n'
+
+tests/instruction_units_support.py:802: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_instruction_dispatch.py::test_file_target_edges[relative-no-cwd]
+1 failed, 53 passed in 45.60s
+exit 1

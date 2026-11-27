@@ -1,0 +1,73 @@
+---
+gmd: "0.1"
+id: no-skipped-groups
+title: "practice/tdd, slot test-run: no test group is skipped or filtered away (R048)"
+tags: [instruction-unit, deny, practice-tdd, test-run]
+metadata:
+  node_type: unit
+  version: 1.0.0
+  practice: tdd
+  slot: test-run
+unit:
+  kind: deny
+  bind:
+    # A test run in command position (the same head as `test-output-to-file`), then, in the
+    # same simple command, `--ignore` / `--ignore-glob` / `--deselect`, or a `-k` expression
+    # holding the WORD `not` (`-k test_notify_on_save` selects one test and passes), or a
+    # `-m` marker expression holding it (L290 (5), M3: `-m 'not slow'` deselects too).
+    - event: PreToolUse
+      tool: Bash
+      match:
+        command: '^([A-Za-z_][A-Za-z0-9_]*=[^\s;&|]*\s+)*(([^\s=;&|]*/)?(env|time|nice|timeout|caffeinate|lockf)\s+([^\s;&|]+\s+)*?)?([^\s=;&|]*/)?(pytest|python[0-9.]*(\s+-\S+)*?\s+-m\s+pytest)(?!\s+(--help|-h|--version|-V)(?=\s*$|\s*[;&|)]|\s+[0-9&]?>))(?=\s|$)([^;&|\n]*?)\s(--ignore(-glob)?(=|\s)|--deselect(=|\s)|-[km]\s*("[^"]*|''[^'']*|\S*)\bnot\b)'
+      prefilter: 'pytest'
+  priority: 50
+  census: [R048, "C#system-dependent-tests", "C#test-discipline", "a:ch-implementer",
+           "a:ch-test-engineer"]
+  fixtures:
+    fire:
+      - envelope:
+          hook_event_name: PreToolUse
+          session_id: fixture-session
+          tool_name: Bash
+          tool_input:
+            command: "pytest -q --ignore=tests/test_b.py 2>&1 | tee logs/x.log"
+      - envelope:
+          hook_event_name: PreToolUse
+          session_id: fixture-session
+          tool_name: Bash
+          tool_input:
+            command: "python -m pytest --deselect tests/test_a.py::test_a 2>&1 | tee logs/x.log"
+      - envelope:
+          hook_event_name: PreToolUse
+          session_id: fixture-session
+          tool_name: Bash
+          tool_input:
+            command: "pytest -k 'slow and not flaky' 2>&1 | tee logs/x.log"
+    pass:
+      - envelope:
+          hook_event_name: PreToolUse
+          session_id: fixture-session
+          tool_name: Bash
+          tool_input:
+            command: "pytest -k test_notify_on_save 2>&1 | tee logs/x.log"
+      - envelope:
+          hook_event_name: PreToolUse
+          session_id: fixture-session
+          tool_name: Bash
+          tool_input:
+            command: "pytest tests/test_a.py 2>&1 | tee logs/x.log"
+      - envelope:
+          hook_event_name: PreToolUse
+          session_id: fixture-session
+          tool_name: Bash
+          tool_input:
+            command: "ls --ignore=x /private/tmp/pytest-of-u/pytest-3/"
+---
+
+# No test group is skipped away {#root}
+
+Every test runs: a failing group is never left out with `--ignore`, `--deselect` or a `-k`
+expression that holds `not`. A broken environment is fixed, not filtered.
+
+Instead: run the whole set, and fix what fails, or mark it `xfail(strict=True)` with its bug
+id and say so.

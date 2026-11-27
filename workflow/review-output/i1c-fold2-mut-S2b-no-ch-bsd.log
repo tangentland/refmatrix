@@ -1,0 +1,73 @@
+# local-lane slot=rmxtest1 sha=3e7a97f2bd8cc4f9ddfe5b2b33f5a45f70b6a158 start=2026-11-26 18:36:45 load={ 11.75 13.01 13.19 }
+pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest1/lane/runs.noindex/i1c-fold2-mut-S2b-no-ch-bsd.mHDe/src/refmatrix as checked-hash (bug-037)
+........................................................................ [ 34%]
+...F.................................................................... [ 69%]
+............................F...................................         [100%]
+=================================== FAILURES ===================================
+_________ test_packaged_unit_fixtures[commit-before-mutation/fire[2]] __________
+
+path = PosixPath('/Users/rmxtest1/lane/runs.noindex/i1c-fold2-mut-S2b-no-ch-bsd.mHDe/src/refmatrix/templates/practices/tdd/triggers/commit-before-mutation.md')
+side = 'fire', index = 2
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest1/pytest-776/test_packaged_unit_fixtures_co2')
+
+    @pytest.mark.parametrize("path,side,index", _fixture_cases())
+    def test_packaged_unit_fixtures(path, side, index, tmp_path):
+        """AC-3: every packaged unit's envelopes and the sample directory's (one unit per kind, the
+        check and the gate stateful: a dirty repo, a store present or absent) go through the
+        runner: `fire` gives the unit's outcome and carries its prefilter, `pass` gives nothing.
+        task-I1.b3 AC-10 (and the b3 `dispatch/` units, one of them stateful): each envelope of a
+        dispatchable unit then goes through the GENERATED dispatcher command, prefilter included
+        (`_through_the_command`). HEAD (b1 merged, b3 not): the runner half passes; the command
+        half fails, no dispatcher command being generated."""
+        from refmatrix import instructions
+        unit = instructions.load_unit(path)
+        res = _result(unit, instructions.run_fixtures(unit), side, index)
+>       assert res.ok, f"{unit.id} {side}[{index}]: {res.reason}"
+E       AssertionError: commit-before-mutation fire[2]: a fire envelope gave no outcome: no bind matched it
+E       assert False
+E        +  where False = FixtureResult(unit='commit-before-mutation', side='fire', index=2, ok=False, outcome=None, reason='a fire envelope gave no outcome: no bind matched it').ok
+
+tests/test_instruction_units.py:381: AssertionError
+___________ test_first_denies_fire_and_pass[commit-before-mutation] ____________
+
+uid = 'commit-before-mutation'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest1/pytest-776/test_first_denies_fire_and_pas15')
+
+    @pytest.mark.parametrize("uid", list(FIRST_DENIES))
+    def test_first_denies_fire_and_pass(uid, tmp_path):
+        """task-I1.c #units, AC-2, AC-4, AC-5 (the deny half), risks 3 and 6, mutation M2. Each
+        unit's spec row as calls through the GENERATED dispatcher (prefilter included), as Claude
+        Code fires it: every `fire` call is denied with the unit's text and one ledger row; every
+        `pass` call (the spec's "must pass" column, the sibling forms of the pattern, and for a
+        `who` / `where` / `when` unit a call that differs from a fire only in that state) is not
+        delivered by the unit. `where` and `when` follow the call's effective target: a leading
+        `cd <dir> &&`, `git -C`, `--root`, `REFMATRIX_ROOT=` (I1.b3 D3) and, for a file tool, the
+        directory of `file_path` (I1.c D3). `commit-before-mutation`'s state is real git: the
+        sandbox project and `dirty` have a modified README.md, `testsdirty` only a modified test.
+        HEAD (no unit written): every `fire` call goes through the generated command and is not
+        denied (AC-2's seen-failing list)."""
+        root, proj, hooks, compiled = _first_deny_sandbox()
+        dirs = _case_dirs(proj, tmp_path)
+        problems = []
+        first = None
+        if uid not in compiled:
+            problems.append(f"{uid}: not in the compiled table: no unit file at "
+                            f"{LAYER_PATH[FIRST_DENIES[uid][0]] / (uid + '.md')}")
+        else:
+            first = compiled[uid]["text"].strip().splitlines()[0][:40]
+        for n, case in enumerate(_FIRST_DENY_CASES[uid]):
+            problems += _run_case(root, proj, hooks, uid, first, n, case, dirs)
+>       assert not problems, f"{uid}: {len(problems)} case(s) do not hold:\n" + "\n".join(problems)
+E       AssertionError: commit-before-mutation: 4 case(s) do not hold:
+E         fire[4] bsd@srcdirty 'Edit /private/tmp/pytest-of-rmxtest1/pytest-776/test_first_denies_fire_and_pas15/srcdirty/src/refmatrix/cli.py': not denied with the unit's text (stdout '')
+E         fire[4] bsd@srcdirty 'Edit /private/tmp/pytest-of-rmxtest1/pytest-776/test_first_denies_fire_and_pas15/srcdirty/src/refmatrix/cli.py': want one `denied` row of commit-before-mutation, got []
+E         fire[5] bsd@proj 'Write /private/tmp/pytest-of-rmxtest1/pytest-776/test_first_denies_fire_and_pas15/srcdirty/src/refmatrix/newmo': not denied with the unit's text (stdout '')
+E         fire[5] bsd@proj 'Write /private/tmp/pytest-of-rmxtest1/pytest-776/test_first_denies_fire_and_pas15/srcdirty/src/refmatrix/newmo': want one `denied` row of commit-before-mutation, got []
+E       assert not ["fire[4] bsd@srcdirty 'Edit /private/tmp/pytest-of-rmxtest1/pytest-776/test_first_denies_fire_and_pas15/srcdirty/src/...st_first_denies_fire_and_pas15/srcdirty/src/refmatrix/newmo': want one `denied` row of commit-before-mutation, got []"]
+
+tests/test_instruction_units.py:1264: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_instruction_units.py::test_packaged_unit_fixtures[commit-before-mutation/fire[2]]
+FAILED tests/test_instruction_units.py::test_first_denies_fire_and_pass[commit-before-mutation]
+2 failed, 206 passed in 198.45s (0:03:18)
+exit 1

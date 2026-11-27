@@ -353,6 +353,11 @@ def test_check_classes(case, _overlay, request, tmp_path, monkeypatch):
         return
     root, proj = _iu.sandbox()
     pp = dict(PYTHONPATH=_overlay)
+    if case == "sidecar-stale-removed":
+        # task-I1.c: packaged denies deliver on PreToolUse in every project, so removing the
+        # local units leaves the sidecar live. The case runs on a release whose only packaged
+        # unit is the one rule (`_overlay` minus every other packaged unit).
+        pp = dict(PYTHONPATH=request.getfixturevalue("_overlay_rule_only"))
     _iu.install_local(proj)
     agent = proj / _AGENT
     agent.parent.mkdir(parents=True, exist_ok=True)
@@ -695,19 +700,40 @@ def test_check_covers_git_hooks(case):
 
 # ---- the fold of bsd-i1b1 r1: s-1 (no compiled file) and s-3 (a local unit at a packaged path)
 
+@pytest.fixture(scope="module")
+def _overlay_rule_only(tmp_path_factory):
+    """task-I1.c: `_overlay` with every other packaged unit removed first (the I1.c denies,
+    `practice/tdd`, H1.b's pack cells): a release that ships the one packaged rule only."""
+    site = _iu.build_overlay_site(tmp_path_factory.mktemp("site-ruleonly"), strip_packaged=True)
+    return _iu.overlay_pythonpath(site)
+
+
+@pytest.fixture(scope="module")
+def _overlay_no_units(tmp_path_factory):
+    """task-I1.c: a refmatrix that ships no packaged unit (the release before the first
+    denies). Since I1.c every release ships packaged denies, so a project whose layers compile
+    to zero units exists only on such a release."""
+    site = _iu.build_overlay_site(tmp_path_factory.mktemp("site-nounits"), ships=(),
+                                  strip_packaged=True)
+    return _iu.overlay_pythonpath(site)
+
+
 @pytest.mark.parametrize("units", ["zero-units", "one-unit"])
-def test_check_compiled_file_absent(units):
+def test_check_compiled_file_absent(units, _overlay_no_units):
     """s-1 (bsd-i1b1 r1, lead ruling (a)). In a git project whose layers compile to zero units,
     `--apply` writes no `.claude/rmx-instructions.json`, and the project is in sync without
     it: the absent file is `generated`, so release step 3 drops no new file into a consumer
     with no units (spec risk 3). With one local unit and no compiled file, `--check` exits 1
-    naming it `missing`."""
+    naming it `missing`. task-I1.c: both cases run on a release that ships no packaged unit
+    (`_overlay_no_units`); on this checkout's package every project compiles its packaged
+    denies."""
     root, proj = _iu.sandbox()
+    pp = dict(PYTHONPATH=_overlay_no_units)
     _subprocess.run(["git", "init", "-q", str(proj)], check=True, capture_output=True,
                     timeout=10)
     if units == "one-unit":
         _iu.install_local(proj, ids=("sample-deny",))
-    r = _iu.apply(root, git=True)
+    r = _iu.apply(root, git=True, **pp)
     assert r.returncode == 0, _iu.out_of(r)
     if units == "zero-units":
         # F11 (the fold's GREEN mutation): `--apply` itself writes no table where there is no
@@ -717,7 +743,7 @@ def test_check_compiled_file_absent(units):
             f"--apply wrote {_iu.COMPILED} in a project with no units:\n{_iu.out_of(r)}")
     else:
         (proj / _iu.COMPILED).unlink()
-    r = _iu.check(root)
+    r = _iu.check(root, **pp)
     out = _iu.out_of(r)
     if units == "zero-units":
         assert r.returncode == 0, f"a unit-less project without a compiled file fails:\n{out}"

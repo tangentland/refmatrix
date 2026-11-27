@@ -1,0 +1,2043 @@
+# local-lane slot=rmxtest2 sha=84a3747859ffb74c24db84a53f490d902b3face4 start=2026-11-26 12:51:51 load={ 8.64 12.97 16.92 }
+pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest2/lane/runs/i1c-red-84a37478.vOFO/src/refmatrix as checked-hash (bug-037)
+........................................................................ [ 22%]
+...............................................FFFFFFFFFFFFFFFFFFFFFFFFF [ 44%]
+FFFFFFFFFFFFFFFFFFFFF..............FFF..FF.............................. [ 67%]
+........................................................................ [ 89%]
+..........s.......................                                       [100%]
+=================================== FAILURES ===================================
+_____________ test_first_denies_fire_and_pass[dev-rmx-live-store] ______________
+
+uid = 'dev-rmx-live-store'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest2/pytest-287/test_first_denies_fire_and_pas0')
+
+    @pytest.mark.parametrize("uid", list(FIRST_DENIES))
+    def test_first_denies_fire_and_pass(uid, tmp_path):
+        """task-I1.c #units, AC-2, AC-4, AC-5 (the deny half), risks 3 and 6, mutation M2. Each
+        unit's spec row as calls through the GENERATED dispatcher (prefilter included), as Claude
+        Code fires it: every `fire` call is denied with the unit's text and one ledger row; every
+        `pass` call (the spec's "must pass" column, the sibling forms of the pattern, and for a
+        `who` / `where` / `when` unit a call that differs from a fire only in that state) is not
+        delivered by the unit. `where` and `when` follow the call's effective target: a leading
+        `cd <dir> &&`, `git -C`, `--root`, `REFMATRIX_ROOT=` (I1.b3 D3) and, for a file tool, the
+        directory of `file_path` (I1.c D3). `commit-before-mutation`'s state is real git: the
+        sandbox project and `dirty` have a modified README.md, `testsdirty` only a modified test.
+        HEAD (no unit written): every `fire` call goes through the generated command and is not
+        denied (AC-2's seen-failing list)."""
+        root, proj, hooks, compiled = _first_deny_sandbox()
+        dirs = _case_dirs(proj, tmp_path)
+        problems = []
+        first = None
+        if uid not in compiled:
+            problems.append(f"{uid}: not in the compiled table: no unit file at "
+                            f"{LAYER_PATH[FIRST_DENIES[uid][0]] / (uid + '.md')}")
+        else:
+            first = compiled[uid]["text"].strip().splitlines()[0][:40]
+        for n, case in enumerate(_FIRST_DENY_CASES[uid]):
+            problems += _run_case(root, proj, hooks, uid, first, n, case, dirs)
+>       assert not problems, f"{uid}: {len(problems)} case(s) do not hold:\n" + "\n".join(problems)
+E       AssertionError: dev-rmx-live-store: 11 case(s) do not hold:
+E         dev-rmx-live-store: not in the compiled table: no unit file at /Users/rmxtest2/lane/runs/i1c-red-84a37478.vOFO/.claude/triggers/dev-rmx-live-store.md
+E         fire[0] main@proj '.venv-eval/bin/rmx sync': not denied with the unit's text (stdout '')
+E         fire[0] main@proj '.venv-eval/bin/rmx sync': want one `denied` row of dev-rmx-live-store, got []
+E         fire[1] main@proj '.venv-eval/bin/python -m refmatrix.cli context store_lock': not denied with the unit's text (stdout '')
+E         fire[1] main@proj '.venv-eval/bin/python -m refmatrix.cli context store_lock': want one `denied` row of dev-rmx-live-store, got []
+E         fire[2] sub@proj '/private/tmp/rmx-9hld29sf/r/120/.venv-eval/bin/rmx memory recall daemon': not denied with the unit's text (stdout '')
+E         fire[2] sub@proj '/private/tmp/rmx-9hld29sf/r/120/.venv-eval/bin/rmx memory recall daemon': want one `denied` row of dev-rmx-live-store, got []
+E         fire[3] main@clone 'cd /private/tmp/rmx-9hld29sf/r/120 && .venv-eval/bin/rmx sync': not denied with the unit's text (stdout '')
+E         fire[3] main@clone 'cd /private/tmp/rmx-9hld29sf/r/120 && .venv-eval/bin/rmx sync': want one `denied` row of dev-rmx-live-store, got []
+E         fire[4] main@clone 'REFMATRIX_ROOT=/private/tmp/rmx-9hld29sf/r/120/.refmatrix .venv-eval/bin/rmx sync': not denied with the unit's text (stdout '')
+E         fire[4] main@clone 'REFMATRIX_ROOT=/private/tmp/rmx-9hld29sf/r/120/.refmatrix .venv-eval/bin/rmx sync': want one `denied` row of dev-rmx-live-store, got []
+E       assert not ['dev-rmx-live-store: not in the compiled table: no unit file at /Users/rmxtest2/lane/runs/i1c-red-84a37478.vOFO/.clau...ate/tmp/rmx-9hld29sf/r/120/.venv-eval/bin/rmx memory recall daemon': not denied with the unit's text (stdout '')", ...]
+
+tests/test_instruction_units.py:1142: AssertionError
+____________ test_first_denies_fire_and_pass[subagent-store-write] _____________
+
+uid = 'subagent-store-write'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest2/pytest-287/test_first_denies_fire_and_pas1')
+
+    @pytest.mark.parametrize("uid", list(FIRST_DENIES))
+    def test_first_denies_fire_and_pass(uid, tmp_path):
+        """task-I1.c #units, AC-2, AC-4, AC-5 (the deny half), risks 3 and 6, mutation M2. Each
+        unit's spec row as calls through the GENERATED dispatcher (prefilter included), as Claude
+        Code fires it: every `fire` call is denied with the unit's text and one ledger row; every
+        `pass` call (the spec's "must pass" column, the sibling forms of the pattern, and for a
+        `who` / `where` / `when` unit a call that differs from a fire only in that state) is not
+        delivered by the unit. `where` and `when` follow the call's effective target: a leading
+        `cd <dir> &&`, `git -C`, `--root`, `REFMATRIX_ROOT=` (I1.b3 D3) and, for a file tool, the
+        directory of `file_path` (I1.c D3). `commit-before-mutation`'s state is real git: the
+        sandbox project and `dirty` have a modified README.md, `testsdirty` only a modified test.
+        HEAD (no unit written): every `fire` call goes through the generated command and is not
+        denied (AC-2's seen-failing list)."""
+        root, proj, hooks, compiled = _first_deny_sandbox()
+        dirs = _case_dirs(proj, tmp_path)
+        problems = []
+        first = None
+        if uid not in compiled:
+            problems.append(f"{uid}: not in the compiled table: no unit file at "
+                            f"{LAYER_PATH[FIRST_DENIES[uid][0]] / (uid + '.md')}")
+        else:
+            first = compiled[uid]["text"].strip().splitlines()[0][:40]
+        for n, case in enumerate(_FIRST_DENY_CASES[uid]):
+            problems += _run_case(root, proj, hooks, uid, first, n, case, dirs)
+>       assert not problems, f"{uid}: {len(problems)} case(s) do not hold:\n" + "\n".join(problems)
+E       AssertionError: subagent-store-write: 35 case(s) do not hold:
+E         subagent-store-write: not in the compiled table: no unit file at /Users/rmxtest2/lane/runs/i1c-red-84a37478.vOFO/.claude/triggers/subagent-store-write.md
+E         fire[0] sub@proj 'rmx sync': not denied with the unit's text (stdout '')
+E         fire[0] sub@proj 'rmx sync': want one `denied` row of subagent-store-write, got []
+E         fire[1] sub@proj 'rmx ingest docs/': not denied with the unit's text (stdout '')
+E         fire[1] sub@proj 'rmx ingest docs/': want one `denied` row of subagent-store-write, got []
+E         fire[2] sub@proj 'rmx ingest-gmd ~/.claude/memory --as-memory': not denied with the unit's text (stdout '')
+E         fire[2] sub@proj 'rmx ingest-gmd ~/.claude/memory --as-memory': want one `denied` row of subagent-store-write, got []
+E         fire[3] sub@proj 'rmx reingest': not denied with the unit's text (stdout '')
+E         fire[3] sub@proj 'rmx reingest': want one `denied` row of subagent-store-write, got []
+E         fire[4] sub@proj 'rmx memory add "a note"': not denied with the unit's text (stdout '')
+E         fire[4] sub@proj 'rmx memory add "a note"': want one `denied` row of subagent-store-write, got []
+E         fire[5] sub@proj 'rmx memory forget m_1': not denied with the unit's text (stdout '')
+E         fire[5] sub@proj 'rmx memory forget m_1': want one `denied` row of subagent-store-write, got []
+E         fire[6] sub@proj 'rmx memory organise': not denied with the unit's text (stdout '')
+E         fire[6] sub@proj 'rmx memory organise': want one `denied` row of subagent-store-write, got []
+E         fire[7] sub@proj 'rmx memory compile --apply': not denied with the unit's text (stdout '')
+E         fire[7] sub@proj 'rmx memory compile --apply': want one `denied` row of subagent-store-write, got []
+E         fire[8] sub@proj 'rmx protect store_lock': not denied with the unit's text (stdout '')
+E         fire[8] sub@proj 'rmx protect store_lock': want one `denied` row of subagent-store-write, got []
+E         fire[9] sub@proj 'rmx noise s_1': not denied with the unit's text (stdout '')
+E         fire[9] sub@proj 'rmx noise s_1': want one `denied` row of subagent-store-write, got []
+E         fire[10] sub@proj 'rmx forget s_1': not denied with the unit's text (stdout '')
+E         fire[10] sub@proj 'rmx forget s_1': want one `denied` row of subagent-store-write, got []
+E         fire[11] sub@proj 'rmx partition add canon': not denied with the unit's text (stdout '')
+E         fire[11] sub@proj 'rmx partition add canon': want one `denied` row of subagent-store-write, got []
+E         fire[12] sub@proj 'rmx daemon restart --relaunch': not denied with the unit's text (stdout '')
+E         fire[12] sub@proj 'rmx daemon restart --relaunch': want one `denied` row of subagent-store-write, got []
+E         fire[13] sub@proj 'rmx hub stop': not denied with the unit's text (stdout '')
+E         fire[13] sub@proj 'rmx hub stop': want one `denied` row of subagent-store-write, got []
+E         fire[14] team@proj 'rmx sync': not denied with the unit's text (stdout '')
+E         fire[14] team@proj 'rmx sync': want one `denied` row of subagent-store-write, got []
+E         fire[15] sub@proj 'cd /private/tmp/rmx-9hld29sf/r/121/src && rmx sync': not denied with the unit's text (stdout '')
+E         fire[15] sub@proj 'cd /private/tmp/rmx-9hld29sf/r/121/src && rmx sync': want one `denied` row of subagent-store-write, got []
+E         fire[16] sub@clone 'cd /private/tmp/rmx-9hld29sf/r/121 && rmx sync': not denied with the unit's text (stdout '')
+E         fire[16] sub@clone 'cd /private/tmp/rmx-9hld29sf/r/121 && rmx sync': want one `denied` row of subagent-store-write, got []
+E       assert not ['subagent-store-write: not in the compiled table: no unit file at /Users/rmxtest2/lane/runs/i1c-red-84a37478.vOFO/.cl...]", "fire[2] sub@proj 'rmx ingest-gmd ~/.claude/memory --as-memory': not denied with the unit's text (stdout '')", ...]
+
+tests/test_instruction_units.py:1142: AssertionError
+_______________ test_first_denies_fire_and_pass[no-store-export] _______________
+
+uid = 'no-store-export'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest2/pytest-287/test_first_denies_fire_and_pas2')
+
+    @pytest.mark.parametrize("uid", list(FIRST_DENIES))
+    def test_first_denies_fire_and_pass(uid, tmp_path):
+        """task-I1.c #units, AC-2, AC-4, AC-5 (the deny half), risks 3 and 6, mutation M2. Each
+        unit's spec row as calls through the GENERATED dispatcher (prefilter included), as Claude
+        Code fires it: every `fire` call is denied with the unit's text and one ledger row; every
+        `pass` call (the spec's "must pass" column, the sibling forms of the pattern, and for a
+        `who` / `where` / `when` unit a call that differs from a fire only in that state) is not
+        delivered by the unit. `where` and `when` follow the call's effective target: a leading
+        `cd <dir> &&`, `git -C`, `--root`, `REFMATRIX_ROOT=` (I1.b3 D3) and, for a file tool, the
+        directory of `file_path` (I1.c D3). `commit-before-mutation`'s state is real git: the
+        sandbox project and `dirty` have a modified README.md, `testsdirty` only a modified test.
+        HEAD (no unit written): every `fire` call goes through the generated command and is not
+        denied (AC-2's seen-failing list)."""
+        root, proj, hooks, compiled = _first_deny_sandbox()
+        dirs = _case_dirs(proj, tmp_path)
+        problems = []
+        first = None
+        if uid not in compiled:
+            problems.append(f"{uid}: not in the compiled table: no unit file at "
+                            f"{LAYER_PATH[FIRST_DENIES[uid][0]] / (uid + '.md')}")
+        else:
+            first = compiled[uid]["text"].strip().splitlines()[0][:40]
+        for n, case in enumerate(_FIRST_DENY_CASES[uid]):
+            problems += _run_case(root, proj, hooks, uid, first, n, case, dirs)
+>       assert not problems, f"{uid}: {len(problems)} case(s) do not hold:\n" + "\n".join(problems)
+E       AssertionError: no-store-export: 11 case(s) do not hold:
+E         no-store-export: not in the compiled table: no unit file at /Users/rmxtest2/lane/runs/i1c-red-84a37478.vOFO/.claude/triggers/no-store-export.md
+E         fire[0] main@proj 'export REFMATRIX_ROOT=/private/tmp/rmx-9hld29sf/r/122/.refmatrix': not denied with the unit's text (stdout '')
+E         fire[0] main@proj 'export REFMATRIX_ROOT=/private/tmp/rmx-9hld29sf/r/122/.refmatrix': want one `denied` row of no-store-export, got []
+E         fire[1] sub@clone 'export REFMATRIX_ROOT=/Users/tholley/claude_tools/refmatrix/.refmatrix && .venv-eval/bin/python -m pytest -q 2': not denied with the unit's text (stdout '')
+E         fire[1] sub@clone 'export REFMATRIX_ROOT=/Users/tholley/claude_tools/refmatrix/.refmatrix && .venv-eval/bin/python -m pytest -q 2': want one `denied` row of no-store-export, got []
+E         fire[2] sub@clone 'ln -s /private/tmp/rmx-9hld29sf/r/122/.refmatrix .refmatrix': not denied with the unit's text (stdout '')
+E         fire[2] sub@clone 'ln -s /private/tmp/rmx-9hld29sf/r/122/.refmatrix .refmatrix': want one `denied` row of no-store-export, got []
+E         fire[3] sub@clone 'cp -r /private/tmp/rmx-9hld29sf/r/122/.refmatrix ./.refmatrix': not denied with the unit's text (stdout '')
+E         fire[3] sub@clone 'cp -r /private/tmp/rmx-9hld29sf/r/122/.refmatrix ./.refmatrix': want one `denied` row of no-store-export, got []
+E         fire[4] sub@clone 'cp -R /Users/tholley/claude_tools/refmatrix/.refmatrix /Volumes/littlebig/refmatrix-x/': not denied with the unit's text (stdout '')
+E         fire[4] sub@clone 'cp -R /Users/tholley/claude_tools/refmatrix/.refmatrix /Volumes/littlebig/refmatrix-x/': want one `denied` row of no-store-export, got []
+E       assert not ['no-store-export: not in the compiled table: no unit file at /Users/rmxtest2/lane/runs/i1c-red-84a37478.vOFO/.claude/...clone 'ln -s /private/tmp/rmx-9hld29sf/r/122/.refmatrix .refmatrix': not denied with the unit's text (stdout '')", ...]
+
+tests/test_instruction_units.py:1142: AssertionError
+______________ test_first_denies_fire_and_pass[deploy-tree-edit] _______________
+
+uid = 'deploy-tree-edit'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest2/pytest-287/test_first_denies_fire_and_pas3')
+
+    @pytest.mark.parametrize("uid", list(FIRST_DENIES))
+    def test_first_denies_fire_and_pass(uid, tmp_path):
+        """task-I1.c #units, AC-2, AC-4, AC-5 (the deny half), risks 3 and 6, mutation M2. Each
+        unit's spec row as calls through the GENERATED dispatcher (prefilter included), as Claude
+        Code fires it: every `fire` call is denied with the unit's text and one ledger row; every
+        `pass` call (the spec's "must pass" column, the sibling forms of the pattern, and for a
+        `who` / `where` / `when` unit a call that differs from a fire only in that state) is not
+        delivered by the unit. `where` and `when` follow the call's effective target: a leading
+        `cd <dir> &&`, `git -C`, `--root`, `REFMATRIX_ROOT=` (I1.b3 D3) and, for a file tool, the
+        directory of `file_path` (I1.c D3). `commit-before-mutation`'s state is real git: the
+        sandbox project and `dirty` have a modified README.md, `testsdirty` only a modified test.
+        HEAD (no unit written): every `fire` call goes through the generated command and is not
+        denied (AC-2's seen-failing list)."""
+        root, proj, hooks, compiled = _first_deny_sandbox()
+        dirs = _case_dirs(proj, tmp_path)
+        problems = []
+        first = None
+        if uid not in compiled:
+            problems.append(f"{uid}: not in the compiled table: no unit file at "
+                            f"{LAYER_PATH[FIRST_DENIES[uid][0]] / (uid + '.md')}")
+        else:
+            first = compiled[uid]["text"].strip().splitlines()[0][:40]
+        for n, case in enumerate(_FIRST_DENY_CASES[uid]):
+            problems += _run_case(root, proj, hooks, uid, first, n, case, dirs)
+>       assert not problems, f"{uid}: {len(problems)} case(s) do not hold:\n" + "\n".join(problems)
+E       AssertionError: deploy-tree-edit: 7 case(s) do not hold:
+E         deploy-tree-edit: not in the compiled table: no unit file at /Users/rmxtest2/lane/runs/i1c-red-84a37478.vOFO/.claude/triggers/deploy-tree-edit.md
+E         fire[0] main@proj 'Edit /Users/tholley/refmatrix/src/refmatrix/cli.py': not denied with the unit's text (stdout '')
+E         fire[0] main@proj 'Edit /Users/tholley/refmatrix/src/refmatrix/cli.py': want one `denied` row of deploy-tree-edit, got []
+E         fire[1] sub@clone 'Write /Users/tholley/refmatrix/pyproject.toml': not denied with the unit's text (stdout '')
+E         fire[1] sub@clone 'Write /Users/tholley/refmatrix/pyproject.toml': want one `denied` row of deploy-tree-edit, got []
+E         fire[2] main@proj 'MultiEdit /Users/tholley/refmatrix/src/refmatrix/hooks.py': not denied with the unit's text (stdout '')
+E         fire[2] main@proj 'MultiEdit /Users/tholley/refmatrix/src/refmatrix/hooks.py': want one `denied` row of deploy-tree-edit, got []
+E       assert not ['deploy-tree-edit: not in the compiled table: no unit file at /Users/rmxtest2/lane/runs/i1c-red-84a37478.vOFO/.claude...in@proj 'MultiEdit /Users/tholley/refmatrix/src/refmatrix/hooks.py': not denied with the unit's text (stdout '')", ...]
+
+tests/test_instruction_units.py:1142: AssertionError
+____________ test_first_denies_fire_and_pass[deploy-venv-editable] _____________
+
+uid = 'deploy-venv-editable'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest2/pytest-287/test_first_denies_fire_and_pas4')
+
+    @pytest.mark.parametrize("uid", list(FIRST_DENIES))
+    def test_first_denies_fire_and_pass(uid, tmp_path):
+        """task-I1.c #units, AC-2, AC-4, AC-5 (the deny half), risks 3 and 6, mutation M2. Each
+        unit's spec row as calls through the GENERATED dispatcher (prefilter included), as Claude
+        Code fires it: every `fire` call is denied with the unit's text and one ledger row; every
+        `pass` call (the spec's "must pass" column, the sibling forms of the pattern, and for a
+        `who` / `where` / `when` unit a call that differs from a fire only in that state) is not
+        delivered by the unit. `where` and `when` follow the call's effective target: a leading
+        `cd <dir> &&`, `git -C`, `--root`, `REFMATRIX_ROOT=` (I1.b3 D3) and, for a file tool, the
+        directory of `file_path` (I1.c D3). `commit-before-mutation`'s state is real git: the
+        sandbox project and `dirty` have a modified README.md, `testsdirty` only a modified test.
+        HEAD (no unit written): every `fire` call goes through the generated command and is not
+        denied (AC-2's seen-failing list)."""
+        root, proj, hooks, compiled = _first_deny_sandbox()
+        dirs = _case_dirs(proj, tmp_path)
+        problems = []
+        first = None
+        if uid not in compiled:
+            problems.append(f"{uid}: not in the compiled table: no unit file at "
+                            f"{LAYER_PATH[FIRST_DENIES[uid][0]] / (uid + '.md')}")
+        else:
+            first = compiled[uid]["text"].strip().splitlines()[0][:40]
+        for n, case in enumerate(_FIRST_DENY_CASES[uid]):
+            problems += _run_case(root, proj, hooks, uid, first, n, case, dirs)
+>       assert not problems, f"{uid}: {len(problems)} case(s) do not hold:\n" + "\n".join(problems)
+E       AssertionError: deploy-venv-editable: 7 case(s) do not hold:
+E         deploy-venv-editable: not in the compiled table: no unit file at /Users/rmxtest2/lane/runs/i1c-red-84a37478.vOFO/.claude/triggers/deploy-venv-editable.md
+E         fire[0] main@proj '~/refmatrix/.venv/bin/pip install -e ~/claude_tools/refmatrix': not denied with the unit's text (stdout '')
+E         fire[0] main@proj '~/refmatrix/.venv/bin/pip install -e ~/claude_tools/refmatrix': want one `denied` row of deploy-venv-editable, got []
+E         fire[1] main@proj '/Users/tholley/refmatrix/.venv/bin/pip install -e /Users/tholley/claude_tools/refmatrix': not denied with the unit's text (stdout '')
+E         fire[1] main@proj '/Users/tholley/refmatrix/.venv/bin/pip install -e /Users/tholley/claude_tools/refmatrix': want one `denied` row of deploy-venv-editable, got []
+E         fire[2] main@proj '~/refmatrix/.venv/bin/python -m pip install -e "/Users/tholley/claude_tools/refmatrix[ui]"': not denied with the unit's text (stdout '')
+E         fire[2] main@proj '~/refmatrix/.venv/bin/python -m pip install -e "/Users/tholley/claude_tools/refmatrix[ui]"': want one `denied` row of deploy-venv-editable, got []
+E       assert not ['deploy-venv-editable: not in the compiled table: no unit file at /Users/rmxtest2/lane/runs/i1c-red-84a37478.vOFO/.cl... -m pip install -e "/Users/tholley/claude_tools/refmatrix[ui]"\': not denied with the unit\'s text (stdout \'\')', ...]
+
+tests/test_instruction_units.py:1142: AssertionError
+______________ test_first_denies_fire_and_pass[push-from-deploy] _______________
+
+uid = 'push-from-deploy'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest2/pytest-287/test_first_denies_fire_and_pas5')
+
+    @pytest.mark.parametrize("uid", list(FIRST_DENIES))
+    def test_first_denies_fire_and_pass(uid, tmp_path):
+        """task-I1.c #units, AC-2, AC-4, AC-5 (the deny half), risks 3 and 6, mutation M2. Each
+        unit's spec row as calls through the GENERATED dispatcher (prefilter included), as Claude
+        Code fires it: every `fire` call is denied with the unit's text and one ledger row; every
+        `pass` call (the spec's "must pass" column, the sibling forms of the pattern, and for a
+        `who` / `where` / `when` unit a call that differs from a fire only in that state) is not
+        delivered by the unit. `where` and `when` follow the call's effective target: a leading
+        `cd <dir> &&`, `git -C`, `--root`, `REFMATRIX_ROOT=` (I1.b3 D3) and, for a file tool, the
+        directory of `file_path` (I1.c D3). `commit-before-mutation`'s state is real git: the
+        sandbox project and `dirty` have a modified README.md, `testsdirty` only a modified test.
+        HEAD (no unit written): every `fire` call goes through the generated command and is not
+        denied (AC-2's seen-failing list)."""
+        root, proj, hooks, compiled = _first_deny_sandbox()
+        dirs = _case_dirs(proj, tmp_path)
+        problems = []
+        first = None
+        if uid not in compiled:
+            problems.append(f"{uid}: not in the compiled table: no unit file at "
+                            f"{LAYER_PATH[FIRST_DENIES[uid][0]] / (uid + '.md')}")
+        else:
+            first = compiled[uid]["text"].strip().splitlines()[0][:40]
+        for n, case in enumerate(_FIRST_DENY_CASES[uid]):
+            problems += _run_case(root, proj, hooks, uid, first, n, case, dirs)
+>       assert not problems, f"{uid}: {len(problems)} case(s) do not hold:\n" + "\n".join(problems)
+E       AssertionError: push-from-deploy: 7 case(s) do not hold:
+E         push-from-deploy: not in the compiled table: no unit file at /Users/rmxtest2/lane/runs/i1c-red-84a37478.vOFO/.claude/triggers/push-from-deploy.md
+E         fire[0] main@proj 'git -C ~/refmatrix push origin master': not denied with the unit's text (stdout '')
+E         fire[0] main@proj 'git -C ~/refmatrix push origin master': want one `denied` row of push-from-deploy, got []
+E         fire[1] main@proj 'cd ~/refmatrix && git push origin master:main': not denied with the unit's text (stdout '')
+E         fire[1] main@proj 'cd ~/refmatrix && git push origin master:main': want one `denied` row of push-from-deploy, got []
+E         fire[2] main@proj 'git -C /Users/tholley/refmatrix push': not denied with the unit's text (stdout '')
+E         fire[2] main@proj 'git -C /Users/tholley/refmatrix push': want one `denied` row of push-from-deploy, got []
+E       assert not ['push-from-deploy: not in the compiled table: no unit file at /Users/rmxtest2/lane/runs/i1c-red-84a37478.vOFO/.claude... got []", "fire[2] main@proj 'git -C /Users/tholley/refmatrix push': not denied with the unit's text (stdout '')", ...]
+
+tests/test_instruction_units.py:1142: AssertionError
+_____________ test_first_denies_fire_and_pass[deploy-from-master] ______________
+
+uid = 'deploy-from-master'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest2/pytest-287/test_first_denies_fire_and_pas6')
+
+    @pytest.mark.parametrize("uid", list(FIRST_DENIES))
+    def test_first_denies_fire_and_pass(uid, tmp_path):
+        """task-I1.c #units, AC-2, AC-4, AC-5 (the deny half), risks 3 and 6, mutation M2. Each
+        unit's spec row as calls through the GENERATED dispatcher (prefilter included), as Claude
+        Code fires it: every `fire` call is denied with the unit's text and one ledger row; every
+        `pass` call (the spec's "must pass" column, the sibling forms of the pattern, and for a
+        `who` / `where` / `when` unit a call that differs from a fire only in that state) is not
+        delivered by the unit. `where` and `when` follow the call's effective target: a leading
+        `cd <dir> &&`, `git -C`, `--root`, `REFMATRIX_ROOT=` (I1.b3 D3) and, for a file tool, the
+        directory of `file_path` (I1.c D3). `commit-before-mutation`'s state is real git: the
+        sandbox project and `dirty` have a modified README.md, `testsdirty` only a modified test.
+        HEAD (no unit written): every `fire` call goes through the generated command and is not
+        denied (AC-2's seen-failing list)."""
+        root, proj, hooks, compiled = _first_deny_sandbox()
+        dirs = _case_dirs(proj, tmp_path)
+        problems = []
+        first = None
+        if uid not in compiled:
+            problems.append(f"{uid}: not in the compiled table: no unit file at "
+                            f"{LAYER_PATH[FIRST_DENIES[uid][0]] / (uid + '.md')}")
+        else:
+            first = compiled[uid]["text"].strip().splitlines()[0][:40]
+        for n, case in enumerate(_FIRST_DENY_CASES[uid]):
+            problems += _run_case(root, proj, hooks, uid, first, n, case, dirs)
+>       assert not problems, f"{uid}: {len(problems)} case(s) do not hold:\n" + "\n".join(problems)
+E       AssertionError: deploy-from-master: 11 case(s) do not hold:
+E         deploy-from-master: not in the compiled table: no unit file at /Users/rmxtest2/lane/runs/i1c-red-84a37478.vOFO/.claude/triggers/deploy-from-master.md
+E         fire[0] main@proj 'git -C ~/refmatrix checkout task-I1.c-first-denies': not denied with the unit's text (stdout '')
+E         fire[0] main@proj 'git -C ~/refmatrix checkout task-I1.c-first-denies': want one `denied` row of deploy-from-master, got []
+E         fire[1] main@proj 'git -C ~/refmatrix pull origin master': not denied with the unit's text (stdout '')
+E         fire[1] main@proj 'git -C ~/refmatrix pull origin master': want one `denied` row of deploy-from-master, got []
+E         fire[2] main@proj 'git -C ~/refmatrix pull --ff-only origin task-I1.c-first-denies': not denied with the unit's text (stdout '')
+E         fire[2] main@proj 'git -C ~/refmatrix pull --ff-only origin task-I1.c-first-denies': want one `denied` row of deploy-from-master, got []
+E         fire[3] main@proj 'cd ~/refmatrix && git merge task-I1.c-first-denies': not denied with the unit's text (stdout '')
+E         fire[3] main@proj 'cd ~/refmatrix && git merge task-I1.c-first-denies': want one `denied` row of deploy-from-master, got []
+E         fire[4] main@proj 'git -C /Users/tholley/refmatrix reset --hard HEAD~1': not denied with the unit's text (stdout '')
+E         fire[4] main@proj 'git -C /Users/tholley/refmatrix reset --hard HEAD~1': want one `denied` row of deploy-from-master, got []
+E       assert not ['deploy-from-master: not in the compiled table: no unit file at /Users/rmxtest2/lane/runs/i1c-red-84a37478.vOFO/.clau...j 'git -C ~/refmatrix pull --ff-only origin task-I1.c-first-denies': not denied with the unit's text (stdout '')", ...]
+
+tests/test_instruction_units.py:1142: AssertionError
+____________ test_first_denies_fire_and_pass[release-branch-commit] ____________
+
+uid = 'release-branch-commit'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest2/pytest-287/test_first_denies_fire_and_pas7')
+
+    @pytest.mark.parametrize("uid", list(FIRST_DENIES))
+    def test_first_denies_fire_and_pass(uid, tmp_path):
+        """task-I1.c #units, AC-2, AC-4, AC-5 (the deny half), risks 3 and 6, mutation M2. Each
+        unit's spec row as calls through the GENERATED dispatcher (prefilter included), as Claude
+        Code fires it: every `fire` call is denied with the unit's text and one ledger row; every
+        `pass` call (the spec's "must pass" column, the sibling forms of the pattern, and for a
+        `who` / `where` / `when` unit a call that differs from a fire only in that state) is not
+        delivered by the unit. `where` and `when` follow the call's effective target: a leading
+        `cd <dir> &&`, `git -C`, `--root`, `REFMATRIX_ROOT=` (I1.b3 D3) and, for a file tool, the
+        directory of `file_path` (I1.c D3). `commit-before-mutation`'s state is real git: the
+        sandbox project and `dirty` have a modified README.md, `testsdirty` only a modified test.
+        HEAD (no unit written): every `fire` call goes through the generated command and is not
+        denied (AC-2's seen-failing list)."""
+        root, proj, hooks, compiled = _first_deny_sandbox()
+        dirs = _case_dirs(proj, tmp_path)
+        problems = []
+        first = None
+        if uid not in compiled:
+            problems.append(f"{uid}: not in the compiled table: no unit file at "
+                            f"{LAYER_PATH[FIRST_DENIES[uid][0]] / (uid + '.md')}")
+        else:
+            first = compiled[uid]["text"].strip().splitlines()[0][:40]
+        for n, case in enumerate(_FIRST_DENY_CASES[uid]):
+            problems += _run_case(root, proj, hooks, uid, first, n, case, dirs)
+>       assert not problems, f"{uid}: {len(problems)} case(s) do not hold:\n" + "\n".join(problems)
+E       AssertionError: release-branch-commit: 11 case(s) do not hold:
+E         release-branch-commit: not in the compiled table: no unit file at /Users/rmxtest2/lane/runs/i1c-red-84a37478.vOFO/.claude/triggers/release-branch-commit.md
+E         fire[0] main@proj 'git checkout release': not denied with the unit's text (stdout '')
+E         fire[0] main@proj 'git checkout release': want one `denied` row of release-branch-commit, got []
+E         fire[1] main@proj 'git switch release': not denied with the unit's text (stdout '')
+E         fire[1] main@proj 'git switch release': want one `denied` row of release-branch-commit, got []
+E         fire[2] main@proj 'git push origin release': not denied with the unit's text (stdout '')
+E         fire[2] main@proj 'git push origin release': want one `denied` row of release-branch-commit, got []
+E         fire[3] main@proj 'git push origin master:release': not denied with the unit's text (stdout '')
+E         fire[3] main@proj 'git push origin master:release': want one `denied` row of release-branch-commit, got []
+E         fire[4] main@clone 'git -C /private/tmp/pytest-of-rmxtest2/pytest-287/test_first_denies_fire_and_pas7/clone checkout release': not denied with the unit's text (stdout '')
+E         fire[4] main@clone 'git -C /private/tmp/pytest-of-rmxtest2/pytest-287/test_first_denies_fire_and_pas7/clone checkout release': want one `denied` row of release-branch-commit, got []
+E       assert not ['release-branch-commit: not in the compiled table: no unit file at /Users/rmxtest2/lane/runs/i1c-red-84a37478.vOFO/.c...ranch-commit, got []", "fire[2] main@proj 'git push origin release': not denied with the unit's text (stdout '')", ...]
+
+tests/test_instruction_units.py:1142: AssertionError
+_______________ test_first_denies_fire_and_pass[find-from-root] ________________
+
+uid = 'find-from-root'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest2/pytest-287/test_first_denies_fire_and_pas8')
+
+    @pytest.mark.parametrize("uid", list(FIRST_DENIES))
+    def test_first_denies_fire_and_pass(uid, tmp_path):
+        """task-I1.c #units, AC-2, AC-4, AC-5 (the deny half), risks 3 and 6, mutation M2. Each
+        unit's spec row as calls through the GENERATED dispatcher (prefilter included), as Claude
+        Code fires it: every `fire` call is denied with the unit's text and one ledger row; every
+        `pass` call (the spec's "must pass" column, the sibling forms of the pattern, and for a
+        `who` / `where` / `when` unit a call that differs from a fire only in that state) is not
+        delivered by the unit. `where` and `when` follow the call's effective target: a leading
+        `cd <dir> &&`, `git -C`, `--root`, `REFMATRIX_ROOT=` (I1.b3 D3) and, for a file tool, the
+        directory of `file_path` (I1.c D3). `commit-before-mutation`'s state is real git: the
+        sandbox project and `dirty` have a modified README.md, `testsdirty` only a modified test.
+        HEAD (no unit written): every `fire` call goes through the generated command and is not
+        denied (AC-2's seen-failing list)."""
+        root, proj, hooks, compiled = _first_deny_sandbox()
+        dirs = _case_dirs(proj, tmp_path)
+        problems = []
+        first = None
+        if uid not in compiled:
+            problems.append(f"{uid}: not in the compiled table: no unit file at "
+                            f"{LAYER_PATH[FIRST_DENIES[uid][0]] / (uid + '.md')}")
+        else:
+            first = compiled[uid]["text"].strip().splitlines()[0][:40]
+        for n, case in enumerate(_FIRST_DENY_CASES[uid]):
+            problems += _run_case(root, proj, hooks, uid, first, n, case, dirs)
+>       assert not problems, f"{uid}: {len(problems)} case(s) do not hold:\n" + "\n".join(problems)
+E       AssertionError: find-from-root: 11 case(s) do not hold:
+E         find-from-root: not in the compiled table: no unit file at /Users/rmxtest2/lane/runs/i1c-red-84a37478.vOFO/src/refmatrix/templates/triggers/find-from-root.md
+E         fire[0] main@proj 'find / -name pyvenv.cfg': not denied with the unit's text (stdout '')
+E         fire[0] main@proj 'find / -name pyvenv.cfg': want one `denied` row of find-from-root, got []
+E         fire[1] sub@proj 'find / -type d -name .refmatrix 2>/dev/null | head': not denied with the unit's text (stdout '')
+E         fire[1] sub@proj 'find / -type d -name .refmatrix 2>/dev/null | head': want one `denied` row of find-from-root, got []
+E         fire[2] main@proj 'fd pyvenv.cfg /': not denied with the unit's text (stdout '')
+E         fire[2] main@proj 'fd pyvenv.cfg /': want one `denied` row of find-from-root, got []
+E         fire[3] main@proj 'bfs / -name pyvenv.cfg': not denied with the unit's text (stdout '')
+E         fire[3] main@proj 'bfs / -name pyvenv.cfg': want one `denied` row of find-from-root, got []
+E         fire[4] main@clone 'cd /private/tmp/pytest-of-rmxtest2/pytest-287/test_first_denies_fire_and_pas8/clone && find / -name x': not denied with the unit's text (stdout '')
+E         fire[4] main@clone 'cd /private/tmp/pytest-of-rmxtest2/pytest-287/test_first_denies_fire_and_pas8/clone && find / -name x': want one `denied` row of find-from-root, got []
+E       assert not ['find-from-root: not in the compiled table: no unit file at /Users/rmxtest2/lane/runs/i1c-red-84a37478.vOFO/src/refma...ow of find-from-root, got []", "fire[2] main@proj 'fd pyvenv.cfg /': not denied with the unit's text (stdout '')", ...]
+
+tests/test_instruction_units.py:1142: AssertionError
+_____________ test_first_denies_fire_and_pass[add-all-shared-tree] _____________
+
+uid = 'add-all-shared-tree'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest2/pytest-287/test_first_denies_fire_and_pas9')
+
+    @pytest.mark.parametrize("uid", list(FIRST_DENIES))
+    def test_first_denies_fire_and_pass(uid, tmp_path):
+        """task-I1.c #units, AC-2, AC-4, AC-5 (the deny half), risks 3 and 6, mutation M2. Each
+        unit's spec row as calls through the GENERATED dispatcher (prefilter included), as Claude
+        Code fires it: every `fire` call is denied with the unit's text and one ledger row; every
+        `pass` call (the spec's "must pass" column, the sibling forms of the pattern, and for a
+        `who` / `where` / `when` unit a call that differs from a fire only in that state) is not
+        delivered by the unit. `where` and `when` follow the call's effective target: a leading
+        `cd <dir> &&`, `git -C`, `--root`, `REFMATRIX_ROOT=` (I1.b3 D3) and, for a file tool, the
+        directory of `file_path` (I1.c D3). `commit-before-mutation`'s state is real git: the
+        sandbox project and `dirty` have a modified README.md, `testsdirty` only a modified test.
+        HEAD (no unit written): every `fire` call goes through the generated command and is not
+        denied (AC-2's seen-failing list)."""
+        root, proj, hooks, compiled = _first_deny_sandbox()
+        dirs = _case_dirs(proj, tmp_path)
+        problems = []
+        first = None
+        if uid not in compiled:
+            problems.append(f"{uid}: not in the compiled table: no unit file at "
+                            f"{LAYER_PATH[FIRST_DENIES[uid][0]] / (uid + '.md')}")
+        else:
+            first = compiled[uid]["text"].strip().splitlines()[0][:40]
+        for n, case in enumerate(_FIRST_DENY_CASES[uid]):
+            problems += _run_case(root, proj, hooks, uid, first, n, case, dirs)
+>       assert not problems, f"{uid}: {len(problems)} case(s) do not hold:\n" + "\n".join(problems)
+E       AssertionError: add-all-shared-tree: 19 case(s) do not hold:
+E         add-all-shared-tree: not in the compiled table: no unit file at /Users/rmxtest2/lane/runs/i1c-red-84a37478.vOFO/.claude/triggers/add-all-shared-tree.md
+E         fire[0] main@proj 'git add -A': not denied with the unit's text (stdout '')
+E         fire[0] main@proj 'git add -A': want one `denied` row of add-all-shared-tree, got []
+E         fire[1] main@proj 'git add --all': not denied with the unit's text (stdout '')
+E         fire[1] main@proj 'git add --all': want one `denied` row of add-all-shared-tree, got []
+E         fire[2] main@proj 'git add .': not denied with the unit's text (stdout '')
+E         fire[2] main@proj 'git add .': want one `denied` row of add-all-shared-tree, got []
+E         fire[3] main@proj 'git commit -a -m wip': not denied with the unit's text (stdout '')
+E         fire[3] main@proj 'git commit -a -m wip': want one `denied` row of add-all-shared-tree, got []
+E         fire[4] main@proj 'git commit -am wip': not denied with the unit's text (stdout '')
+E         fire[4] main@proj 'git commit -am wip': want one `denied` row of add-all-shared-tree, got []
+E         fire[5] main@proj 'git commit --all -m wip': not denied with the unit's text (stdout '')
+E         fire[5] main@proj 'git commit --all -m wip': want one `denied` row of add-all-shared-tree, got []
+E         fire[6] main@proj 'cd /private/tmp/rmx-9hld29sf/r/129/src && git add -A': not denied with the unit's text (stdout '')
+E         fire[6] main@proj 'cd /private/tmp/rmx-9hld29sf/r/129/src && git add -A': want one `denied` row of add-all-shared-tree, got []
+E         fire[7] main@clone 'cd /private/tmp/rmx-9hld29sf/r/129 && git add -A': not denied with the unit's text (stdout '')
+E         fire[7] main@clone 'cd /private/tmp/rmx-9hld29sf/r/129 && git add -A': want one `denied` row of add-all-shared-tree, got []
+E         fire[8] main@clone 'git -C /private/tmp/rmx-9hld29sf/r/129 add -A': not denied with the unit's text (stdout '')
+E         fire[8] main@clone 'git -C /private/tmp/rmx-9hld29sf/r/129 add -A': want one `denied` row of add-all-shared-tree, got []
+E       assert not ['add-all-shared-tree: not in the compiled table: no unit file at /Users/rmxtest2/lane/runs/i1c-red-84a37478.vOFO/.cla...row of add-all-shared-tree, got []", "fire[2] main@proj 'git add .': not denied with the unit's text (stdout '')", ...]
+
+tests/test_instruction_units.py:1142: AssertionError
+__________________ test_first_denies_fire_and_pass[hub-start] __________________
+
+uid = 'hub-start'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest2/pytest-287/test_first_denies_fire_and_pas10')
+
+    @pytest.mark.parametrize("uid", list(FIRST_DENIES))
+    def test_first_denies_fire_and_pass(uid, tmp_path):
+        """task-I1.c #units, AC-2, AC-4, AC-5 (the deny half), risks 3 and 6, mutation M2. Each
+        unit's spec row as calls through the GENERATED dispatcher (prefilter included), as Claude
+        Code fires it: every `fire` call is denied with the unit's text and one ledger row; every
+        `pass` call (the spec's "must pass" column, the sibling forms of the pattern, and for a
+        `who` / `where` / `when` unit a call that differs from a fire only in that state) is not
+        delivered by the unit. `where` and `when` follow the call's effective target: a leading
+        `cd <dir> &&`, `git -C`, `--root`, `REFMATRIX_ROOT=` (I1.b3 D3) and, for a file tool, the
+        directory of `file_path` (I1.c D3). `commit-before-mutation`'s state is real git: the
+        sandbox project and `dirty` have a modified README.md, `testsdirty` only a modified test.
+        HEAD (no unit written): every `fire` call goes through the generated command and is not
+        denied (AC-2's seen-failing list)."""
+        root, proj, hooks, compiled = _first_deny_sandbox()
+        dirs = _case_dirs(proj, tmp_path)
+        problems = []
+        first = None
+        if uid not in compiled:
+            problems.append(f"{uid}: not in the compiled table: no unit file at "
+                            f"{LAYER_PATH[FIRST_DENIES[uid][0]] / (uid + '.md')}")
+        else:
+            first = compiled[uid]["text"].strip().splitlines()[0][:40]
+        for n, case in enumerate(_FIRST_DENY_CASES[uid]):
+            problems += _run_case(root, proj, hooks, uid, first, n, case, dirs)
+>       assert not problems, f"{uid}: {len(problems)} case(s) do not hold:\n" + "\n".join(problems)
+E       AssertionError: hub-start: 5 case(s) do not hold:
+E         hub-start: not in the compiled table: no unit file at /Users/rmxtest2/lane/runs/i1c-red-84a37478.vOFO/src/refmatrix/templates/triggers/hub-start.md
+E         fire[0] main@proj 'rmx hub start': not denied with the unit's text (stdout '')
+E         fire[0] main@proj 'rmx hub start': want one `denied` row of hub-start, got []
+E         fire[1] main@proj '~/bin/rmx hub start': not denied with the unit's text (stdout '')
+E         fire[1] main@proj '~/bin/rmx hub start': want one `denied` row of hub-start, got []
+E       assert not ['hub-start: not in the compiled table: no unit file at /Users/rmxtest2/lane/runs/i1c-red-84a37478.vOFO/src/refmatrix/...th the unit's text (stdout '')", "fire[1] main@proj '~/bin/rmx hub start': want one `denied` row of hub-start, got []"]
+
+tests/test_instruction_units.py:1142: AssertionError
+_______________ test_first_denies_fire_and_pass[lead-writes-src] _______________
+
+uid = 'lead-writes-src'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest2/pytest-287/test_first_denies_fire_and_pas11')
+
+    @pytest.mark.parametrize("uid", list(FIRST_DENIES))
+    def test_first_denies_fire_and_pass(uid, tmp_path):
+        """task-I1.c #units, AC-2, AC-4, AC-5 (the deny half), risks 3 and 6, mutation M2. Each
+        unit's spec row as calls through the GENERATED dispatcher (prefilter included), as Claude
+        Code fires it: every `fire` call is denied with the unit's text and one ledger row; every
+        `pass` call (the spec's "must pass" column, the sibling forms of the pattern, and for a
+        `who` / `where` / `when` unit a call that differs from a fire only in that state) is not
+        delivered by the unit. `where` and `when` follow the call's effective target: a leading
+        `cd <dir> &&`, `git -C`, `--root`, `REFMATRIX_ROOT=` (I1.b3 D3) and, for a file tool, the
+        directory of `file_path` (I1.c D3). `commit-before-mutation`'s state is real git: the
+        sandbox project and `dirty` have a modified README.md, `testsdirty` only a modified test.
+        HEAD (no unit written): every `fire` call goes through the generated command and is not
+        denied (AC-2's seen-failing list)."""
+        root, proj, hooks, compiled = _first_deny_sandbox()
+        dirs = _case_dirs(proj, tmp_path)
+        problems = []
+        first = None
+        if uid not in compiled:
+            problems.append(f"{uid}: not in the compiled table: no unit file at "
+                            f"{LAYER_PATH[FIRST_DENIES[uid][0]] / (uid + '.md')}")
+        else:
+            first = compiled[uid]["text"].strip().splitlines()[0][:40]
+        for n, case in enumerate(_FIRST_DENY_CASES[uid]):
+            problems += _run_case(root, proj, hooks, uid, first, n, case, dirs)
+>       assert not problems, f"{uid}: {len(problems)} case(s) do not hold:\n" + "\n".join(problems)
+E       AssertionError: lead-writes-src: 11 case(s) do not hold:
+E         lead-writes-src: not in the compiled table: no unit file at /Users/rmxtest2/lane/runs/i1c-red-84a37478.vOFO/.claude/triggers/lead-writes-src.md
+E         fire[0] main@proj 'Edit /private/tmp/rmx-9hld29sf/r/131/src/refmatrix/cli.py': not denied with the unit's text (stdout '')
+E         fire[0] main@proj 'Edit /private/tmp/rmx-9hld29sf/r/131/src/refmatrix/cli.py': want one `gated` row of lead-writes-src, got []
+E         fire[1] main@proj 'Write /private/tmp/rmx-9hld29sf/r/131/tests/test_new.py': not denied with the unit's text (stdout '')
+E         fire[1] main@proj 'Write /private/tmp/rmx-9hld29sf/r/131/tests/test_new.py': want one `gated` row of lead-writes-src, got []
+E         fire[2] main@proj 'MultiEdit /private/tmp/rmx-9hld29sf/r/131/src/refmatrix/cli.py': not denied with the unit's text (stdout '')
+E         fire[2] main@proj 'MultiEdit /private/tmp/rmx-9hld29sf/r/131/src/refmatrix/cli.py': want one `gated` row of lead-writes-src, got []
+E         fire[3] main@clone 'Edit /private/tmp/rmx-9hld29sf/r/131/src/refmatrix/cli.py': not denied with the unit's text (stdout '')
+E         fire[3] main@clone 'Edit /private/tmp/rmx-9hld29sf/r/131/src/refmatrix/cli.py': want one `gated` row of lead-writes-src, got []
+E         fire[4] main@proj 'Write /private/tmp/rmx-9hld29sf/r/131/src/refmatrix/newpkg/mod.py': not denied with the unit's text (stdout '')
+E         fire[4] main@proj 'Write /private/tmp/rmx-9hld29sf/r/131/src/refmatrix/newpkg/mod.py': want one `gated` row of lead-writes-src, got []
+E       assert not ['lead-writes-src: not in the compiled table: no unit file at /Users/rmxtest2/lane/runs/i1c-red-84a37478.vOFO/.claude/...oj 'MultiEdit /private/tmp/rmx-9hld29sf/r/131/src/refmatrix/cli.py': not denied with the unit's text (stdout '')", ...]
+
+tests/test_instruction_units.py:1142: AssertionError
+________________ test_first_denies_fire_and_pass[version-edit] _________________
+
+uid = 'version-edit'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest2/pytest-287/test_first_denies_fire_and_pas12')
+
+    @pytest.mark.parametrize("uid", list(FIRST_DENIES))
+    def test_first_denies_fire_and_pass(uid, tmp_path):
+        """task-I1.c #units, AC-2, AC-4, AC-5 (the deny half), risks 3 and 6, mutation M2. Each
+        unit's spec row as calls through the GENERATED dispatcher (prefilter included), as Claude
+        Code fires it: every `fire` call is denied with the unit's text and one ledger row; every
+        `pass` call (the spec's "must pass" column, the sibling forms of the pattern, and for a
+        `who` / `where` / `when` unit a call that differs from a fire only in that state) is not
+        delivered by the unit. `where` and `when` follow the call's effective target: a leading
+        `cd <dir> &&`, `git -C`, `--root`, `REFMATRIX_ROOT=` (I1.b3 D3) and, for a file tool, the
+        directory of `file_path` (I1.c D3). `commit-before-mutation`'s state is real git: the
+        sandbox project and `dirty` have a modified README.md, `testsdirty` only a modified test.
+        HEAD (no unit written): every `fire` call goes through the generated command and is not
+        denied (AC-2's seen-failing list)."""
+        root, proj, hooks, compiled = _first_deny_sandbox()
+        dirs = _case_dirs(proj, tmp_path)
+        problems = []
+        first = None
+        if uid not in compiled:
+            problems.append(f"{uid}: not in the compiled table: no unit file at "
+                            f"{LAYER_PATH[FIRST_DENIES[uid][0]] / (uid + '.md')}")
+        else:
+            first = compiled[uid]["text"].strip().splitlines()[0][:40]
+        for n, case in enumerate(_FIRST_DENY_CASES[uid]):
+            problems += _run_case(root, proj, hooks, uid, first, n, case, dirs)
+>       assert not problems, f"{uid}: {len(problems)} case(s) do not hold:\n" + "\n".join(problems)
+E       AssertionError: version-edit: 11 case(s) do not hold:
+E         version-edit: not in the compiled table: no unit file at /Users/rmxtest2/lane/runs/i1c-red-84a37478.vOFO/.claude/triggers/version-edit.md
+E         fire[0] sub@proj 'Edit /private/tmp/rmx-9hld29sf/r/132/pyproject.toml': not denied with the unit's text (stdout '')
+E         fire[0] sub@proj 'Edit /private/tmp/rmx-9hld29sf/r/132/pyproject.toml': want one `denied` row of version-edit, got []
+E         fire[1] sub@clone 'Edit /private/tmp/pytest-of-rmxtest2/pytest-287/test_first_denies_fire_and_pas12/clone/src/refmatrix/__init__.': not denied with the unit's text (stdout '')
+E         fire[1] sub@clone 'Edit /private/tmp/pytest-of-rmxtest2/pytest-287/test_first_denies_fire_and_pas12/clone/src/refmatrix/__init__.': want one `denied` row of version-edit, got []
+E         fire[2] main@proj 'Edit /private/tmp/pytest-of-rmxtest2/pytest-287/test_first_denies_fire_and_pas12/clone/pyproject.toml': not denied with the unit's text (stdout '')
+E         fire[2] main@proj 'Edit /private/tmp/pytest-of-rmxtest2/pytest-287/test_first_denies_fire_and_pas12/clone/pyproject.toml': want one `denied` row of version-edit, got []
+E         fire[3] main@clone 'Write /private/tmp/pytest-of-rmxtest2/pytest-287/test_first_denies_fire_and_pas12/clone/pyproject.toml': not denied with the unit's text (stdout '')
+E         fire[3] main@clone 'Write /private/tmp/pytest-of-rmxtest2/pytest-287/test_first_denies_fire_and_pas12/clone/pyproject.toml': want one `denied` row of version-edit, got []
+E         fire[9] sub@proj 'MultiEdit /private/tmp/rmx-9hld29sf/r/132/pyproject.toml': not denied with the unit's text (stdout '')
+E         fire[9] sub@proj 'MultiEdit /private/tmp/rmx-9hld29sf/r/132/pyproject.toml': want one `denied` row of version-edit, got []
+E       assert not ['version-edit: not in the compiled table: no unit file at /Users/rmxtest2/lane/runs/i1c-red-84a37478.vOFO/.claude/tri...2/pytest-287/test_first_denies_fire_and_pas12/clone/pyproject.toml': not denied with the unit's text (stdout '')", ...]
+
+tests/test_instruction_units.py:1142: AssertionError
+_____________ test_first_denies_fire_and_pass[test-output-to-file] _____________
+
+uid = 'test-output-to-file'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest2/pytest-287/test_first_denies_fire_and_pas13')
+
+    @pytest.mark.parametrize("uid", list(FIRST_DENIES))
+    def test_first_denies_fire_and_pass(uid, tmp_path):
+        """task-I1.c #units, AC-2, AC-4, AC-5 (the deny half), risks 3 and 6, mutation M2. Each
+        unit's spec row as calls through the GENERATED dispatcher (prefilter included), as Claude
+        Code fires it: every `fire` call is denied with the unit's text and one ledger row; every
+        `pass` call (the spec's "must pass" column, the sibling forms of the pattern, and for a
+        `who` / `where` / `when` unit a call that differs from a fire only in that state) is not
+        delivered by the unit. `where` and `when` follow the call's effective target: a leading
+        `cd <dir> &&`, `git -C`, `--root`, `REFMATRIX_ROOT=` (I1.b3 D3) and, for a file tool, the
+        directory of `file_path` (I1.c D3). `commit-before-mutation`'s state is real git: the
+        sandbox project and `dirty` have a modified README.md, `testsdirty` only a modified test.
+        HEAD (no unit written): every `fire` call goes through the generated command and is not
+        denied (AC-2's seen-failing list)."""
+        root, proj, hooks, compiled = _first_deny_sandbox()
+        dirs = _case_dirs(proj, tmp_path)
+        problems = []
+        first = None
+        if uid not in compiled:
+            problems.append(f"{uid}: not in the compiled table: no unit file at "
+                            f"{LAYER_PATH[FIRST_DENIES[uid][0]] / (uid + '.md')}")
+        else:
+            first = compiled[uid]["text"].strip().splitlines()[0][:40]
+        for n, case in enumerate(_FIRST_DENY_CASES[uid]):
+            problems += _run_case(root, proj, hooks, uid, first, n, case, dirs)
+>       assert not problems, f"{uid}: {len(problems)} case(s) do not hold:\n" + "\n".join(problems)
+E       AssertionError: test-output-to-file: 9 case(s) do not hold:
+E         test-output-to-file: not in the compiled table: no unit file at /Users/rmxtest2/lane/runs/i1c-red-84a37478.vOFO/src/refmatrix/templates/practices/tdd/triggers/test-output-to-file.md
+E         fire[0] main@proj '.venv-eval/bin/python -m pytest tests/test_hooks.py -q': not denied with the unit's text (stdout '')
+E         fire[0] main@proj '.venv-eval/bin/python -m pytest tests/test_hooks.py -q': want one `denied` row of test-output-to-file, got []
+E         fire[1] main@proj '.venv-eval/bin/python -m pytest -q -p no:cacheprovider 2>&1 | tail -5': not denied with the unit's text (stdout '')
+E         fire[1] main@proj '.venv-eval/bin/python -m pytest -q -p no:cacheprovider 2>&1 | tail -5': want one `denied` row of test-output-to-file, got []
+E         fire[2] sub@proj 'pytest -x tests/ | head -40': not denied with the unit's text (stdout '')
+E         fire[2] sub@proj 'pytest -x tests/ | head -40': want one `denied` row of test-output-to-file, got []
+E         fire[3] main@clone 'cd /private/tmp/pytest-of-rmxtest2/pytest-287/test_first_denies_fire_and_pas13/clone && python -m pytest -q': not denied with the unit's text (stdout '')
+E         fire[3] main@clone 'cd /private/tmp/pytest-of-rmxtest2/pytest-287/test_first_denies_fire_and_pas13/clone && python -m pytest -q': want one `denied` row of test-output-to-file, got []
+E       assert not ['test-output-to-file: not in the compiled table: no unit file at /Users/rmxtest2/lane/runs/i1c-red-84a37478.vOFO/src/...t-to-file, got []", "fire[2] sub@proj 'pytest -x tests/ | head -40': not denied with the unit's text (stdout '')", ...]
+
+tests/test_instruction_units.py:1142: AssertionError
+______________ test_first_denies_fire_and_pass[no-skipped-groups] ______________
+
+uid = 'no-skipped-groups'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest2/pytest-287/test_first_denies_fire_and_pas14')
+
+    @pytest.mark.parametrize("uid", list(FIRST_DENIES))
+    def test_first_denies_fire_and_pass(uid, tmp_path):
+        """task-I1.c #units, AC-2, AC-4, AC-5 (the deny half), risks 3 and 6, mutation M2. Each
+        unit's spec row as calls through the GENERATED dispatcher (prefilter included), as Claude
+        Code fires it: every `fire` call is denied with the unit's text and one ledger row; every
+        `pass` call (the spec's "must pass" column, the sibling forms of the pattern, and for a
+        `who` / `where` / `when` unit a call that differs from a fire only in that state) is not
+        delivered by the unit. `where` and `when` follow the call's effective target: a leading
+        `cd <dir> &&`, `git -C`, `--root`, `REFMATRIX_ROOT=` (I1.b3 D3) and, for a file tool, the
+        directory of `file_path` (I1.c D3). `commit-before-mutation`'s state is real git: the
+        sandbox project and `dirty` have a modified README.md, `testsdirty` only a modified test.
+        HEAD (no unit written): every `fire` call goes through the generated command and is not
+        denied (AC-2's seen-failing list)."""
+        root, proj, hooks, compiled = _first_deny_sandbox()
+        dirs = _case_dirs(proj, tmp_path)
+        problems = []
+        first = None
+        if uid not in compiled:
+            problems.append(f"{uid}: not in the compiled table: no unit file at "
+                            f"{LAYER_PATH[FIRST_DENIES[uid][0]] / (uid + '.md')}")
+        else:
+            first = compiled[uid]["text"].strip().splitlines()[0][:40]
+        for n, case in enumerate(_FIRST_DENY_CASES[uid]):
+            problems += _run_case(root, proj, hooks, uid, first, n, case, dirs)
+>       assert not problems, f"{uid}: {len(problems)} case(s) do not hold:\n" + "\n".join(problems)
+E       AssertionError: no-skipped-groups: 11 case(s) do not hold:
+E         no-skipped-groups: not in the compiled table: no unit file at /Users/rmxtest2/lane/runs/i1c-red-84a37478.vOFO/src/refmatrix/templates/practices/tdd/triggers/no-skipped-groups.md
+E         fire[0] main@proj 'pytest -q --ignore=tests/test_hooks.py 2>&1 | tee workflow/review-output/x.log': not denied with the unit's text (stdout '')
+E         fire[0] main@proj 'pytest -q --ignore=tests/test_hooks.py 2>&1 | tee workflow/review-output/x.log': want one `denied` row of no-skipped-groups, got []
+E         fire[1] main@proj 'pytest -q --ignore tests/test_hooks.py 2>&1 | tee workflow/review-output/x.log': not denied with the unit's text (stdout '')
+E         fire[1] main@proj 'pytest -q --ignore tests/test_hooks.py 2>&1 | tee workflow/review-output/x.log': want one `denied` row of no-skipped-groups, got []
+E         fire[2] main@proj 'pytest --deselect tests/test_a.py::test_a 2>&1 | tee workflow/review-output/x.log': not denied with the unit's text (stdout '')
+E         fire[2] main@proj 'pytest --deselect tests/test_a.py::test_a 2>&1 | tee workflow/review-output/x.log': want one `denied` row of no-skipped-groups, got []
+E         fire[3] main@proj 'pytest -k "not slow" 2>&1 | tee workflow/review-output/x.log': not denied with the unit's text (stdout '')
+E         fire[3] main@proj 'pytest -k "not slow" 2>&1 | tee workflow/review-output/x.log': want one `denied` row of no-skipped-groups, got []
+E         fire[4] sub@proj "pytest -k 'test_a and not test_b' 2>&1 | tee workflow/review-output/x.log": not denied with the unit's text (stdout '')
+E         fire[4] sub@proj "pytest -k 'test_a and not test_b' 2>&1 | tee workflow/review-output/x.log": want one `denied` row of no-skipped-groups, got []
+E       assert not ['no-skipped-groups: not in the compiled table: no unit file at /Users/rmxtest2/lane/runs/i1c-red-84a37478.vOFO/src/re...ct tests/test_a.py::test_a 2>&1 | tee workflow/review-output/x.log': not denied with the unit's text (stdout '')", ...]
+
+tests/test_instruction_units.py:1142: AssertionError
+___________ test_first_denies_fire_and_pass[commit-before-mutation] ____________
+
+uid = 'commit-before-mutation'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest2/pytest-287/test_first_denies_fire_and_pas15')
+
+    @pytest.mark.parametrize("uid", list(FIRST_DENIES))
+    def test_first_denies_fire_and_pass(uid, tmp_path):
+        """task-I1.c #units, AC-2, AC-4, AC-5 (the deny half), risks 3 and 6, mutation M2. Each
+        unit's spec row as calls through the GENERATED dispatcher (prefilter included), as Claude
+        Code fires it: every `fire` call is denied with the unit's text and one ledger row; every
+        `pass` call (the spec's "must pass" column, the sibling forms of the pattern, and for a
+        `who` / `where` / `when` unit a call that differs from a fire only in that state) is not
+        delivered by the unit. `where` and `when` follow the call's effective target: a leading
+        `cd <dir> &&`, `git -C`, `--root`, `REFMATRIX_ROOT=` (I1.b3 D3) and, for a file tool, the
+        directory of `file_path` (I1.c D3). `commit-before-mutation`'s state is real git: the
+        sandbox project and `dirty` have a modified README.md, `testsdirty` only a modified test.
+        HEAD (no unit written): every `fire` call goes through the generated command and is not
+        denied (AC-2's seen-failing list)."""
+        root, proj, hooks, compiled = _first_deny_sandbox()
+        dirs = _case_dirs(proj, tmp_path)
+        problems = []
+        first = None
+        if uid not in compiled:
+            problems.append(f"{uid}: not in the compiled table: no unit file at "
+                            f"{LAYER_PATH[FIRST_DENIES[uid][0]] / (uid + '.md')}")
+        else:
+            first = compiled[uid]["text"].strip().splitlines()[0][:40]
+        for n, case in enumerate(_FIRST_DENY_CASES[uid]):
+            problems += _run_case(root, proj, hooks, uid, first, n, case, dirs)
+>       assert not problems, f"{uid}: {len(problems)} case(s) do not hold:\n" + "\n".join(problems)
+E       AssertionError: commit-before-mutation: 13 case(s) do not hold:
+E         commit-before-mutation: not in the compiled table: no unit file at /Users/rmxtest2/lane/runs/i1c-red-84a37478.vOFO/src/refmatrix/templates/practices/tdd/triggers/commit-before-mutation.md
+E         fire[0] tester@dirty 'Edit /private/tmp/pytest-of-rmxtest2/pytest-287/test_first_denies_fire_and_pas15/dirty/src/refmatrix/cli.py': not denied with the unit's text (stdout '')
+E         fire[0] tester@dirty 'Edit /private/tmp/pytest-of-rmxtest2/pytest-287/test_first_denies_fire_and_pas15/dirty/src/refmatrix/cli.py': want one `denied` row of commit-before-mutation, got []
+E         fire[1] tester@dirty "sed -i '' 's/x = 1/x = 2/' src/refmatrix/cli.py": not denied with the unit's text (stdout '')
+E         fire[1] tester@dirty "sed -i '' 's/x = 1/x = 2/' src/refmatrix/cli.py": want one `denied` row of commit-before-mutation, got []
+E         fire[2] tester@dirty "perl -pi -e 's/x/y/' src/refmatrix/cli.py": not denied with the unit's text (stdout '')
+E         fire[2] tester@dirty "perl -pi -e 's/x/y/' src/refmatrix/cli.py": want one `denied` row of commit-before-mutation, got []
+E         fire[3] tester@proj 'Edit /private/tmp/pytest-of-rmxtest2/pytest-287/test_first_denies_fire_and_pas15/dirty/src/refmatrix/cli.py': not denied with the unit's text (stdout '')
+E         fire[3] tester@proj 'Edit /private/tmp/pytest-of-rmxtest2/pytest-287/test_first_denies_fire_and_pas15/dirty/src/refmatrix/cli.py': want one `denied` row of commit-before-mutation, got []
+E         fire[4] tester@clone 'Edit /private/tmp/pytest-of-rmxtest2/pytest-287/test_first_denies_fire_and_pas15/dirty/src/refmatrix/cli.py': not denied with the unit's text (stdout '')
+E         fire[4] tester@clone 'Edit /private/tmp/pytest-of-rmxtest2/pytest-287/test_first_denies_fire_and_pas15/dirty/src/refmatrix/cli.py': want one `denied` row of commit-before-mutation, got []
+E         fire[5] tester@dirty 'Write /private/tmp/pytest-of-rmxtest2/pytest-287/test_first_denies_fire_and_pas15/dirty/src/refmatrix/store.py': not denied with the unit's text (stdout '')
+E         fire[5] tester@dirty 'Write /private/tmp/pytest-of-rmxtest2/pytest-287/test_first_denies_fire_and_pas15/dirty/src/refmatrix/store.py': want one `denied` row of commit-before-mutation, got []
+E       assert not ['commit-before-mutation: not in the compiled table: no unit file at /Users/rmxtest2/lane/runs/i1c-red-84a37478.vOFO/s...re[2] tester@dirty "perl -pi -e \'s/x/y/\' src/refmatrix/cli.py": not denied with the unit\'s text (stdout \'\')', ...]
+
+tests/test_instruction_units.py:1142: AssertionError
+_______________ test_first_denies_inventory[dev-rmx-live-store] ________________
+
+uid = 'dev-rmx-live-store'
+
+    @pytest.mark.parametrize("uid", list(FIRST_DENIES))
+    def test_first_denies_inventory(uid):
+        """task-I1.c AC-1 (in its layer), AC-8, D2, risk 3, risk 4, and the structural halves of
+        AC-3 and AC-4. The unit is at its layer's path and loads; it is a deny (the gate: an
+        `inject` whose every bind is `mode: gate`) on PreToolUse only; its `census` names its row;
+        a packaged unit carries `metadata.version: 1.0.0` (L241); every bind has a prefilter (one
+        bind without one makes EVERY PreToolUse call start Python, I1.b3 D2); compiled by a real
+        `--apply`, its text is at most 600 B and carries an `Instead:` line (AC-8: all sixteen,
+        the gate included). `commit-before-mutation` carries `repo:` fixtures: a fire with a
+        tracked non-test file modified, a pass with a clean tree, a pass with only a file under
+        `tests/` modified (AC-3). `subagent-store-write` and `add-all-shared-tree` carry a fire and
+        a pass whose command starts `cd ` (AC-4).
+        HEAD: no unit file."""
+        from refmatrix import instructions
+        layer, row, outcome = FIRST_DENIES[uid]
+        path = _unit_file(uid)
+>       assert path.is_file(), f"{uid}: no unit file at {path} (layer {layer})"
+E       AssertionError: dev-rmx-live-store: no unit file at /Users/rmxtest2/lane/runs/i1c-red-84a37478.vOFO/.claude/triggers/dev-rmx-live-store.md (layer L)
+E       assert False
+E        +  where False = is_file()
+E        +    where is_file = PosixPath('/Users/rmxtest2/lane/runs/i1c-red-84a37478.vOFO/.claude/triggers/dev-rmx-live-store.md').is_file
+
+tests/test_instruction_units.py:1169: AssertionError
+______________ test_first_denies_inventory[subagent-store-write] _______________
+
+uid = 'subagent-store-write'
+
+    @pytest.mark.parametrize("uid", list(FIRST_DENIES))
+    def test_first_denies_inventory(uid):
+        """task-I1.c AC-1 (in its layer), AC-8, D2, risk 3, risk 4, and the structural halves of
+        AC-3 and AC-4. The unit is at its layer's path and loads; it is a deny (the gate: an
+        `inject` whose every bind is `mode: gate`) on PreToolUse only; its `census` names its row;
+        a packaged unit carries `metadata.version: 1.0.0` (L241); every bind has a prefilter (one
+        bind without one makes EVERY PreToolUse call start Python, I1.b3 D2); compiled by a real
+        `--apply`, its text is at most 600 B and carries an `Instead:` line (AC-8: all sixteen,
+        the gate included). `commit-before-mutation` carries `repo:` fixtures: a fire with a
+        tracked non-test file modified, a pass with a clean tree, a pass with only a file under
+        `tests/` modified (AC-3). `subagent-store-write` and `add-all-shared-tree` carry a fire and
+        a pass whose command starts `cd ` (AC-4).
+        HEAD: no unit file."""
+        from refmatrix import instructions
+        layer, row, outcome = FIRST_DENIES[uid]
+        path = _unit_file(uid)
+>       assert path.is_file(), f"{uid}: no unit file at {path} (layer {layer})"
+E       AssertionError: subagent-store-write: no unit file at /Users/rmxtest2/lane/runs/i1c-red-84a37478.vOFO/.claude/triggers/subagent-store-write.md (layer L)
+E       assert False
+E        +  where False = is_file()
+E        +    where is_file = PosixPath('/Users/rmxtest2/lane/runs/i1c-red-84a37478.vOFO/.claude/triggers/subagent-store-write.md').is_file
+
+tests/test_instruction_units.py:1169: AssertionError
+_________________ test_first_denies_inventory[no-store-export] _________________
+
+uid = 'no-store-export'
+
+    @pytest.mark.parametrize("uid", list(FIRST_DENIES))
+    def test_first_denies_inventory(uid):
+        """task-I1.c AC-1 (in its layer), AC-8, D2, risk 3, risk 4, and the structural halves of
+        AC-3 and AC-4. The unit is at its layer's path and loads; it is a deny (the gate: an
+        `inject` whose every bind is `mode: gate`) on PreToolUse only; its `census` names its row;
+        a packaged unit carries `metadata.version: 1.0.0` (L241); every bind has a prefilter (one
+        bind without one makes EVERY PreToolUse call start Python, I1.b3 D2); compiled by a real
+        `--apply`, its text is at most 600 B and carries an `Instead:` line (AC-8: all sixteen,
+        the gate included). `commit-before-mutation` carries `repo:` fixtures: a fire with a
+        tracked non-test file modified, a pass with a clean tree, a pass with only a file under
+        `tests/` modified (AC-3). `subagent-store-write` and `add-all-shared-tree` carry a fire and
+        a pass whose command starts `cd ` (AC-4).
+        HEAD: no unit file."""
+        from refmatrix import instructions
+        layer, row, outcome = FIRST_DENIES[uid]
+        path = _unit_file(uid)
+>       assert path.is_file(), f"{uid}: no unit file at {path} (layer {layer})"
+E       AssertionError: no-store-export: no unit file at /Users/rmxtest2/lane/runs/i1c-red-84a37478.vOFO/.claude/triggers/no-store-export.md (layer L)
+E       assert False
+E        +  where False = is_file()
+E        +    where is_file = PosixPath('/Users/rmxtest2/lane/runs/i1c-red-84a37478.vOFO/.claude/triggers/no-store-export.md').is_file
+
+tests/test_instruction_units.py:1169: AssertionError
+________________ test_first_denies_inventory[deploy-tree-edit] _________________
+
+uid = 'deploy-tree-edit'
+
+    @pytest.mark.parametrize("uid", list(FIRST_DENIES))
+    def test_first_denies_inventory(uid):
+        """task-I1.c AC-1 (in its layer), AC-8, D2, risk 3, risk 4, and the structural halves of
+        AC-3 and AC-4. The unit is at its layer's path and loads; it is a deny (the gate: an
+        `inject` whose every bind is `mode: gate`) on PreToolUse only; its `census` names its row;
+        a packaged unit carries `metadata.version: 1.0.0` (L241); every bind has a prefilter (one
+        bind without one makes EVERY PreToolUse call start Python, I1.b3 D2); compiled by a real
+        `--apply`, its text is at most 600 B and carries an `Instead:` line (AC-8: all sixteen,
+        the gate included). `commit-before-mutation` carries `repo:` fixtures: a fire with a
+        tracked non-test file modified, a pass with a clean tree, a pass with only a file under
+        `tests/` modified (AC-3). `subagent-store-write` and `add-all-shared-tree` carry a fire and
+        a pass whose command starts `cd ` (AC-4).
+        HEAD: no unit file."""
+        from refmatrix import instructions
+        layer, row, outcome = FIRST_DENIES[uid]
+        path = _unit_file(uid)
+>       assert path.is_file(), f"{uid}: no unit file at {path} (layer {layer})"
+E       AssertionError: deploy-tree-edit: no unit file at /Users/rmxtest2/lane/runs/i1c-red-84a37478.vOFO/.claude/triggers/deploy-tree-edit.md (layer L)
+E       assert False
+E        +  where False = is_file()
+E        +    where is_file = PosixPath('/Users/rmxtest2/lane/runs/i1c-red-84a37478.vOFO/.claude/triggers/deploy-tree-edit.md').is_file
+
+tests/test_instruction_units.py:1169: AssertionError
+______________ test_first_denies_inventory[deploy-venv-editable] _______________
+
+uid = 'deploy-venv-editable'
+
+    @pytest.mark.parametrize("uid", list(FIRST_DENIES))
+    def test_first_denies_inventory(uid):
+        """task-I1.c AC-1 (in its layer), AC-8, D2, risk 3, risk 4, and the structural halves of
+        AC-3 and AC-4. The unit is at its layer's path and loads; it is a deny (the gate: an
+        `inject` whose every bind is `mode: gate`) on PreToolUse only; its `census` names its row;
+        a packaged unit carries `metadata.version: 1.0.0` (L241); every bind has a prefilter (one
+        bind without one makes EVERY PreToolUse call start Python, I1.b3 D2); compiled by a real
+        `--apply`, its text is at most 600 B and carries an `Instead:` line (AC-8: all sixteen,
+        the gate included). `commit-before-mutation` carries `repo:` fixtures: a fire with a
+        tracked non-test file modified, a pass with a clean tree, a pass with only a file under
+        `tests/` modified (AC-3). `subagent-store-write` and `add-all-shared-tree` carry a fire and
+        a pass whose command starts `cd ` (AC-4).
+        HEAD: no unit file."""
+        from refmatrix import instructions
+        layer, row, outcome = FIRST_DENIES[uid]
+        path = _unit_file(uid)
+>       assert path.is_file(), f"{uid}: no unit file at {path} (layer {layer})"
+E       AssertionError: deploy-venv-editable: no unit file at /Users/rmxtest2/lane/runs/i1c-red-84a37478.vOFO/.claude/triggers/deploy-venv-editable.md (layer L)
+E       assert False
+E        +  where False = is_file()
+E        +    where is_file = PosixPath('/Users/rmxtest2/lane/runs/i1c-red-84a37478.vOFO/.claude/triggers/deploy-venv-editable.md').is_file
+
+tests/test_instruction_units.py:1169: AssertionError
+________________ test_first_denies_inventory[push-from-deploy] _________________
+
+uid = 'push-from-deploy'
+
+    @pytest.mark.parametrize("uid", list(FIRST_DENIES))
+    def test_first_denies_inventory(uid):
+        """task-I1.c AC-1 (in its layer), AC-8, D2, risk 3, risk 4, and the structural halves of
+        AC-3 and AC-4. The unit is at its layer's path and loads; it is a deny (the gate: an
+        `inject` whose every bind is `mode: gate`) on PreToolUse only; its `census` names its row;
+        a packaged unit carries `metadata.version: 1.0.0` (L241); every bind has a prefilter (one
+        bind without one makes EVERY PreToolUse call start Python, I1.b3 D2); compiled by a real
+        `--apply`, its text is at most 600 B and carries an `Instead:` line (AC-8: all sixteen,
+        the gate included). `commit-before-mutation` carries `repo:` fixtures: a fire with a
+        tracked non-test file modified, a pass with a clean tree, a pass with only a file under
+        `tests/` modified (AC-3). `subagent-store-write` and `add-all-shared-tree` carry a fire and
+        a pass whose command starts `cd ` (AC-4).
+        HEAD: no unit file."""
+        from refmatrix import instructions
+        layer, row, outcome = FIRST_DENIES[uid]
+        path = _unit_file(uid)
+>       assert path.is_file(), f"{uid}: no unit file at {path} (layer {layer})"
+E       AssertionError: push-from-deploy: no unit file at /Users/rmxtest2/lane/runs/i1c-red-84a37478.vOFO/.claude/triggers/push-from-deploy.md (layer L)
+E       assert False
+E        +  where False = is_file()
+E        +    where is_file = PosixPath('/Users/rmxtest2/lane/runs/i1c-red-84a37478.vOFO/.claude/triggers/push-from-deploy.md').is_file
+
+tests/test_instruction_units.py:1169: AssertionError
+_______________ test_first_denies_inventory[deploy-from-master] ________________
+
+uid = 'deploy-from-master'
+
+    @pytest.mark.parametrize("uid", list(FIRST_DENIES))
+    def test_first_denies_inventory(uid):
+        """task-I1.c AC-1 (in its layer), AC-8, D2, risk 3, risk 4, and the structural halves of
+        AC-3 and AC-4. The unit is at its layer's path and loads; it is a deny (the gate: an
+        `inject` whose every bind is `mode: gate`) on PreToolUse only; its `census` names its row;
+        a packaged unit carries `metadata.version: 1.0.0` (L241); every bind has a prefilter (one
+        bind without one makes EVERY PreToolUse call start Python, I1.b3 D2); compiled by a real
+        `--apply`, its text is at most 600 B and carries an `Instead:` line (AC-8: all sixteen,
+        the gate included). `commit-before-mutation` carries `repo:` fixtures: a fire with a
+        tracked non-test file modified, a pass with a clean tree, a pass with only a file under
+        `tests/` modified (AC-3). `subagent-store-write` and `add-all-shared-tree` carry a fire and
+        a pass whose command starts `cd ` (AC-4).
+        HEAD: no unit file."""
+        from refmatrix import instructions
+        layer, row, outcome = FIRST_DENIES[uid]
+        path = _unit_file(uid)
+>       assert path.is_file(), f"{uid}: no unit file at {path} (layer {layer})"
+E       AssertionError: deploy-from-master: no unit file at /Users/rmxtest2/lane/runs/i1c-red-84a37478.vOFO/.claude/triggers/deploy-from-master.md (layer L)
+E       assert False
+E        +  where False = is_file()
+E        +    where is_file = PosixPath('/Users/rmxtest2/lane/runs/i1c-red-84a37478.vOFO/.claude/triggers/deploy-from-master.md').is_file
+
+tests/test_instruction_units.py:1169: AssertionError
+______________ test_first_denies_inventory[release-branch-commit] ______________
+
+uid = 'release-branch-commit'
+
+    @pytest.mark.parametrize("uid", list(FIRST_DENIES))
+    def test_first_denies_inventory(uid):
+        """task-I1.c AC-1 (in its layer), AC-8, D2, risk 3, risk 4, and the structural halves of
+        AC-3 and AC-4. The unit is at its layer's path and loads; it is a deny (the gate: an
+        `inject` whose every bind is `mode: gate`) on PreToolUse only; its `census` names its row;
+        a packaged unit carries `metadata.version: 1.0.0` (L241); every bind has a prefilter (one
+        bind without one makes EVERY PreToolUse call start Python, I1.b3 D2); compiled by a real
+        `--apply`, its text is at most 600 B and carries an `Instead:` line (AC-8: all sixteen,
+        the gate included). `commit-before-mutation` carries `repo:` fixtures: a fire with a
+        tracked non-test file modified, a pass with a clean tree, a pass with only a file under
+        `tests/` modified (AC-3). `subagent-store-write` and `add-all-shared-tree` carry a fire and
+        a pass whose command starts `cd ` (AC-4).
+        HEAD: no unit file."""
+        from refmatrix import instructions
+        layer, row, outcome = FIRST_DENIES[uid]
+        path = _unit_file(uid)
+>       assert path.is_file(), f"{uid}: no unit file at {path} (layer {layer})"
+E       AssertionError: release-branch-commit: no unit file at /Users/rmxtest2/lane/runs/i1c-red-84a37478.vOFO/.claude/triggers/release-branch-commit.md (layer L)
+E       assert False
+E        +  where False = is_file()
+E        +    where is_file = PosixPath('/Users/rmxtest2/lane/runs/i1c-red-84a37478.vOFO/.claude/triggers/release-branch-commit.md').is_file
+
+tests/test_instruction_units.py:1169: AssertionError
+_________________ test_first_denies_inventory[find-from-root] __________________
+
+uid = 'find-from-root'
+
+    @pytest.mark.parametrize("uid", list(FIRST_DENIES))
+    def test_first_denies_inventory(uid):
+        """task-I1.c AC-1 (in its layer), AC-8, D2, risk 3, risk 4, and the structural halves of
+        AC-3 and AC-4. The unit is at its layer's path and loads; it is a deny (the gate: an
+        `inject` whose every bind is `mode: gate`) on PreToolUse only; its `census` names its row;
+        a packaged unit carries `metadata.version: 1.0.0` (L241); every bind has a prefilter (one
+        bind without one makes EVERY PreToolUse call start Python, I1.b3 D2); compiled by a real
+        `--apply`, its text is at most 600 B and carries an `Instead:` line (AC-8: all sixteen,
+        the gate included). `commit-before-mutation` carries `repo:` fixtures: a fire with a
+        tracked non-test file modified, a pass with a clean tree, a pass with only a file under
+        `tests/` modified (AC-3). `subagent-store-write` and `add-all-shared-tree` carry a fire and
+        a pass whose command starts `cd ` (AC-4).
+        HEAD: no unit file."""
+        from refmatrix import instructions
+        layer, row, outcome = FIRST_DENIES[uid]
+        path = _unit_file(uid)
+>       assert path.is_file(), f"{uid}: no unit file at {path} (layer {layer})"
+E       AssertionError: find-from-root: no unit file at /Users/rmxtest2/lane/runs/i1c-red-84a37478.vOFO/src/refmatrix/templates/triggers/find-from-root.md (layer T)
+E       assert False
+E        +  where False = is_file()
+E        +    where is_file = PosixPath('/Users/rmxtest2/lane/runs/i1c-red-84a37478.vOFO/src/refmatrix/templates/triggers/find-from-root.md').is_file
+
+tests/test_instruction_units.py:1169: AssertionError
+_______________ test_first_denies_inventory[add-all-shared-tree] _______________
+
+uid = 'add-all-shared-tree'
+
+    @pytest.mark.parametrize("uid", list(FIRST_DENIES))
+    def test_first_denies_inventory(uid):
+        """task-I1.c AC-1 (in its layer), AC-8, D2, risk 3, risk 4, and the structural halves of
+        AC-3 and AC-4. The unit is at its layer's path and loads; it is a deny (the gate: an
+        `inject` whose every bind is `mode: gate`) on PreToolUse only; its `census` names its row;
+        a packaged unit carries `metadata.version: 1.0.0` (L241); every bind has a prefilter (one
+        bind without one makes EVERY PreToolUse call start Python, I1.b3 D2); compiled by a real
+        `--apply`, its text is at most 600 B and carries an `Instead:` line (AC-8: all sixteen,
+        the gate included). `commit-before-mutation` carries `repo:` fixtures: a fire with a
+        tracked non-test file modified, a pass with a clean tree, a pass with only a file under
+        `tests/` modified (AC-3). `subagent-store-write` and `add-all-shared-tree` carry a fire and
+        a pass whose command starts `cd ` (AC-4).
+        HEAD: no unit file."""
+        from refmatrix import instructions
+        layer, row, outcome = FIRST_DENIES[uid]
+        path = _unit_file(uid)
+>       assert path.is_file(), f"{uid}: no unit file at {path} (layer {layer})"
+E       AssertionError: add-all-shared-tree: no unit file at /Users/rmxtest2/lane/runs/i1c-red-84a37478.vOFO/.claude/triggers/add-all-shared-tree.md (layer L)
+E       assert False
+E        +  where False = is_file()
+E        +    where is_file = PosixPath('/Users/rmxtest2/lane/runs/i1c-red-84a37478.vOFO/.claude/triggers/add-all-shared-tree.md').is_file
+
+tests/test_instruction_units.py:1169: AssertionError
+____________________ test_first_denies_inventory[hub-start] ____________________
+
+uid = 'hub-start'
+
+    @pytest.mark.parametrize("uid", list(FIRST_DENIES))
+    def test_first_denies_inventory(uid):
+        """task-I1.c AC-1 (in its layer), AC-8, D2, risk 3, risk 4, and the structural halves of
+        AC-3 and AC-4. The unit is at its layer's path and loads; it is a deny (the gate: an
+        `inject` whose every bind is `mode: gate`) on PreToolUse only; its `census` names its row;
+        a packaged unit carries `metadata.version: 1.0.0` (L241); every bind has a prefilter (one
+        bind without one makes EVERY PreToolUse call start Python, I1.b3 D2); compiled by a real
+        `--apply`, its text is at most 600 B and carries an `Instead:` line (AC-8: all sixteen,
+        the gate included). `commit-before-mutation` carries `repo:` fixtures: a fire with a
+        tracked non-test file modified, a pass with a clean tree, a pass with only a file under
+        `tests/` modified (AC-3). `subagent-store-write` and `add-all-shared-tree` carry a fire and
+        a pass whose command starts `cd ` (AC-4).
+        HEAD: no unit file."""
+        from refmatrix import instructions
+        layer, row, outcome = FIRST_DENIES[uid]
+        path = _unit_file(uid)
+>       assert path.is_file(), f"{uid}: no unit file at {path} (layer {layer})"
+E       AssertionError: hub-start: no unit file at /Users/rmxtest2/lane/runs/i1c-red-84a37478.vOFO/src/refmatrix/templates/triggers/hub-start.md (layer T)
+E       assert False
+E        +  where False = is_file()
+E        +    where is_file = PosixPath('/Users/rmxtest2/lane/runs/i1c-red-84a37478.vOFO/src/refmatrix/templates/triggers/hub-start.md').is_file
+
+tests/test_instruction_units.py:1169: AssertionError
+_________________ test_first_denies_inventory[lead-writes-src] _________________
+
+uid = 'lead-writes-src'
+
+    @pytest.mark.parametrize("uid", list(FIRST_DENIES))
+    def test_first_denies_inventory(uid):
+        """task-I1.c AC-1 (in its layer), AC-8, D2, risk 3, risk 4, and the structural halves of
+        AC-3 and AC-4. The unit is at its layer's path and loads; it is a deny (the gate: an
+        `inject` whose every bind is `mode: gate`) on PreToolUse only; its `census` names its row;
+        a packaged unit carries `metadata.version: 1.0.0` (L241); every bind has a prefilter (one
+        bind without one makes EVERY PreToolUse call start Python, I1.b3 D2); compiled by a real
+        `--apply`, its text is at most 600 B and carries an `Instead:` line (AC-8: all sixteen,
+        the gate included). `commit-before-mutation` carries `repo:` fixtures: a fire with a
+        tracked non-test file modified, a pass with a clean tree, a pass with only a file under
+        `tests/` modified (AC-3). `subagent-store-write` and `add-all-shared-tree` carry a fire and
+        a pass whose command starts `cd ` (AC-4).
+        HEAD: no unit file."""
+        from refmatrix import instructions
+        layer, row, outcome = FIRST_DENIES[uid]
+        path = _unit_file(uid)
+>       assert path.is_file(), f"{uid}: no unit file at {path} (layer {layer})"
+E       AssertionError: lead-writes-src: no unit file at /Users/rmxtest2/lane/runs/i1c-red-84a37478.vOFO/.claude/triggers/lead-writes-src.md (layer L)
+E       assert False
+E        +  where False = is_file()
+E        +    where is_file = PosixPath('/Users/rmxtest2/lane/runs/i1c-red-84a37478.vOFO/.claude/triggers/lead-writes-src.md').is_file
+
+tests/test_instruction_units.py:1169: AssertionError
+__________________ test_first_denies_inventory[version-edit] ___________________
+
+uid = 'version-edit'
+
+    @pytest.mark.parametrize("uid", list(FIRST_DENIES))
+    def test_first_denies_inventory(uid):
+        """task-I1.c AC-1 (in its layer), AC-8, D2, risk 3, risk 4, and the structural halves of
+        AC-3 and AC-4. The unit is at its layer's path and loads; it is a deny (the gate: an
+        `inject` whose every bind is `mode: gate`) on PreToolUse only; its `census` names its row;
+        a packaged unit carries `metadata.version: 1.0.0` (L241); every bind has a prefilter (one
+        bind without one makes EVERY PreToolUse call start Python, I1.b3 D2); compiled by a real
+        `--apply`, its text is at most 600 B and carries an `Instead:` line (AC-8: all sixteen,
+        the gate included). `commit-before-mutation` carries `repo:` fixtures: a fire with a
+        tracked non-test file modified, a pass with a clean tree, a pass with only a file under
+        `tests/` modified (AC-3). `subagent-store-write` and `add-all-shared-tree` carry a fire and
+        a pass whose command starts `cd ` (AC-4).
+        HEAD: no unit file."""
+        from refmatrix import instructions
+        layer, row, outcome = FIRST_DENIES[uid]
+        path = _unit_file(uid)
+>       assert path.is_file(), f"{uid}: no unit file at {path} (layer {layer})"
+E       AssertionError: version-edit: no unit file at /Users/rmxtest2/lane/runs/i1c-red-84a37478.vOFO/.claude/triggers/version-edit.md (layer L)
+E       assert False
+E        +  where False = is_file()
+E        +    where is_file = PosixPath('/Users/rmxtest2/lane/runs/i1c-red-84a37478.vOFO/.claude/triggers/version-edit.md').is_file
+
+tests/test_instruction_units.py:1169: AssertionError
+_______________ test_first_denies_inventory[test-output-to-file] _______________
+
+uid = 'test-output-to-file'
+
+    @pytest.mark.parametrize("uid", list(FIRST_DENIES))
+    def test_first_denies_inventory(uid):
+        """task-I1.c AC-1 (in its layer), AC-8, D2, risk 3, risk 4, and the structural halves of
+        AC-3 and AC-4. The unit is at its layer's path and loads; it is a deny (the gate: an
+        `inject` whose every bind is `mode: gate`) on PreToolUse only; its `census` names its row;
+        a packaged unit carries `metadata.version: 1.0.0` (L241); every bind has a prefilter (one
+        bind without one makes EVERY PreToolUse call start Python, I1.b3 D2); compiled by a real
+        `--apply`, its text is at most 600 B and carries an `Instead:` line (AC-8: all sixteen,
+        the gate included). `commit-before-mutation` carries `repo:` fixtures: a fire with a
+        tracked non-test file modified, a pass with a clean tree, a pass with only a file under
+        `tests/` modified (AC-3). `subagent-store-write` and `add-all-shared-tree` carry a fire and
+        a pass whose command starts `cd ` (AC-4).
+        HEAD: no unit file."""
+        from refmatrix import instructions
+        layer, row, outcome = FIRST_DENIES[uid]
+        path = _unit_file(uid)
+>       assert path.is_file(), f"{uid}: no unit file at {path} (layer {layer})"
+E       AssertionError: test-output-to-file: no unit file at /Users/rmxtest2/lane/runs/i1c-red-84a37478.vOFO/src/refmatrix/templates/practices/tdd/triggers/test-output-to-file.md (layer P)
+E       assert False
+E        +  where False = is_file()
+E        +    where is_file = PosixPath('/Users/rmxtest2/lane/runs/i1c-red-84a37478.vOFO/src/refmatrix/templates/practices/tdd/triggers/test-output-to-file.md').is_file
+
+tests/test_instruction_units.py:1169: AssertionError
+________________ test_first_denies_inventory[no-skipped-groups] ________________
+
+uid = 'no-skipped-groups'
+
+    @pytest.mark.parametrize("uid", list(FIRST_DENIES))
+    def test_first_denies_inventory(uid):
+        """task-I1.c AC-1 (in its layer), AC-8, D2, risk 3, risk 4, and the structural halves of
+        AC-3 and AC-4. The unit is at its layer's path and loads; it is a deny (the gate: an
+        `inject` whose every bind is `mode: gate`) on PreToolUse only; its `census` names its row;
+        a packaged unit carries `metadata.version: 1.0.0` (L241); every bind has a prefilter (one
+        bind without one makes EVERY PreToolUse call start Python, I1.b3 D2); compiled by a real
+        `--apply`, its text is at most 600 B and carries an `Instead:` line (AC-8: all sixteen,
+        the gate included). `commit-before-mutation` carries `repo:` fixtures: a fire with a
+        tracked non-test file modified, a pass with a clean tree, a pass with only a file under
+        `tests/` modified (AC-3). `subagent-store-write` and `add-all-shared-tree` carry a fire and
+        a pass whose command starts `cd ` (AC-4).
+        HEAD: no unit file."""
+        from refmatrix import instructions
+        layer, row, outcome = FIRST_DENIES[uid]
+        path = _unit_file(uid)
+>       assert path.is_file(), f"{uid}: no unit file at {path} (layer {layer})"
+E       AssertionError: no-skipped-groups: no unit file at /Users/rmxtest2/lane/runs/i1c-red-84a37478.vOFO/src/refmatrix/templates/practices/tdd/triggers/no-skipped-groups.md (layer P)
+E       assert False
+E        +  where False = is_file()
+E        +    where is_file = PosixPath('/Users/rmxtest2/lane/runs/i1c-red-84a37478.vOFO/src/refmatrix/templates/practices/tdd/triggers/no-skipped-groups.md').is_file
+
+tests/test_instruction_units.py:1169: AssertionError
+_____________ test_first_denies_inventory[commit-before-mutation] ______________
+
+uid = 'commit-before-mutation'
+
+    @pytest.mark.parametrize("uid", list(FIRST_DENIES))
+    def test_first_denies_inventory(uid):
+        """task-I1.c AC-1 (in its layer), AC-8, D2, risk 3, risk 4, and the structural halves of
+        AC-3 and AC-4. The unit is at its layer's path and loads; it is a deny (the gate: an
+        `inject` whose every bind is `mode: gate`) on PreToolUse only; its `census` names its row;
+        a packaged unit carries `metadata.version: 1.0.0` (L241); every bind has a prefilter (one
+        bind without one makes EVERY PreToolUse call start Python, I1.b3 D2); compiled by a real
+        `--apply`, its text is at most 600 B and carries an `Instead:` line (AC-8: all sixteen,
+        the gate included). `commit-before-mutation` carries `repo:` fixtures: a fire with a
+        tracked non-test file modified, a pass with a clean tree, a pass with only a file under
+        `tests/` modified (AC-3). `subagent-store-write` and `add-all-shared-tree` carry a fire and
+        a pass whose command starts `cd ` (AC-4).
+        HEAD: no unit file."""
+        from refmatrix import instructions
+        layer, row, outcome = FIRST_DENIES[uid]
+        path = _unit_file(uid)
+>       assert path.is_file(), f"{uid}: no unit file at {path} (layer {layer})"
+E       AssertionError: commit-before-mutation: no unit file at /Users/rmxtest2/lane/runs/i1c-red-84a37478.vOFO/src/refmatrix/templates/practices/tdd/triggers/commit-before-mutation.md (layer P)
+E       assert False
+E        +  where False = is_file()
+E        +    where is_file = PosixPath('/Users/rmxtest2/lane/runs/i1c-red-84a37478.vOFO/src/refmatrix/templates/practices/tdd/triggers/commit-before-mutation.md').is_file
+
+tests/test_instruction_units.py:1169: AssertionError
+____________________________ test_practice_tdd_pack ____________________________
+
+    def test_practice_tdd_pack():
+        """task-I1.c D2: `practices/tdd/practice.md` is the pack's GMD index (id `practice-tdd`),
+        one anchor per unit, its two slots named (`test-run`, `proof`) and each unfilled slot
+        marked with the task that fills it (H1.d supplies the runner and the test paths); it lints
+        with zero errors.
+        HEAD: no file."""
+        import subprocess
+        import sys
+        p = u.TEMPLATES / "practices" / "tdd" / "practice.md"
+>       assert p.is_file(), f"D2: no {p}"
+E       AssertionError: D2: no /Users/rmxtest2/lane/runs/i1c-red-84a37478.vOFO/src/refmatrix/templates/practices/tdd/practice.md
+E       assert False
+E        +  where False = is_file()
+E        +    where is_file = PosixPath('/Users/rmxtest2/lane/runs/i1c-red-84a37478.vOFO/src/refmatrix/templates/practices/tdd/practice.md').is_file
+
+tests/test_instruction_units.py:1224: AssertionError
+_____________ test_this_checkouts_local_units[add-all-shared-tree] _____________
+
+uid = 'add-all-shared-tree'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest2/pytest-287/test_this_checkouts_local_unit0')
+
+    @pytest.mark.parametrize("uid", sorted(set(LOCAL_FIRST_DENIES)
+                                           | {u.frontmatter(p)[0].get("id")
+                                              for p in u.checkout_local_files()
+                                              if u._unit_bearing(p)}))
+    def test_this_checkouts_local_units(uid, tmp_path):
+        """task-I1.c AC-1 (local units): this checkout's `.claude/` layer compiles (every local unit
+        of it, with a real `--apply` in a sandbox project), and each of `uid`'s `fire` / `pass`
+        envelopes goes through the runner and then through the generated command, as
+        `test_packaged_unit_fixtures` does for packaged units. Parametrized over the eleven local
+        units the spec names plus any other local unit file of the checkout (it runs in a clone).
+        HEAD: no `.claude/triggers/`."""
+        from refmatrix import instructions
+        hits = [p for p in u.checkout_local_files()
+                if u._unit_bearing(p) and u.frontmatter(p)[0].get("id") == uid]
+>       assert len(hits) == 1, (f"{uid}: want one local unit file in {u.CHECKOUT_LOCAL}; "
+                                f"found {hits}")
+E       AssertionError: add-all-shared-tree: want one local unit file in /Users/rmxtest2/lane/runs/i1c-red-84a37478.vOFO/.claude; found []
+E       assert 0 == 1
+E        +  where 0 = len([])
+
+tests/test_instruction_units.py:1252: AssertionError
+_____________ test_this_checkouts_local_units[deploy-from-master] ______________
+
+uid = 'deploy-from-master'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest2/pytest-287/test_this_checkouts_local_unit1')
+
+    @pytest.mark.parametrize("uid", sorted(set(LOCAL_FIRST_DENIES)
+                                           | {u.frontmatter(p)[0].get("id")
+                                              for p in u.checkout_local_files()
+                                              if u._unit_bearing(p)}))
+    def test_this_checkouts_local_units(uid, tmp_path):
+        """task-I1.c AC-1 (local units): this checkout's `.claude/` layer compiles (every local unit
+        of it, with a real `--apply` in a sandbox project), and each of `uid`'s `fire` / `pass`
+        envelopes goes through the runner and then through the generated command, as
+        `test_packaged_unit_fixtures` does for packaged units. Parametrized over the eleven local
+        units the spec names plus any other local unit file of the checkout (it runs in a clone).
+        HEAD: no `.claude/triggers/`."""
+        from refmatrix import instructions
+        hits = [p for p in u.checkout_local_files()
+                if u._unit_bearing(p) and u.frontmatter(p)[0].get("id") == uid]
+>       assert len(hits) == 1, (f"{uid}: want one local unit file in {u.CHECKOUT_LOCAL}; "
+                                f"found {hits}")
+E       AssertionError: deploy-from-master: want one local unit file in /Users/rmxtest2/lane/runs/i1c-red-84a37478.vOFO/.claude; found []
+E       assert 0 == 1
+E        +  where 0 = len([])
+
+tests/test_instruction_units.py:1252: AssertionError
+______________ test_this_checkouts_local_units[deploy-tree-edit] _______________
+
+uid = 'deploy-tree-edit'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest2/pytest-287/test_this_checkouts_local_unit2')
+
+    @pytest.mark.parametrize("uid", sorted(set(LOCAL_FIRST_DENIES)
+                                           | {u.frontmatter(p)[0].get("id")
+                                              for p in u.checkout_local_files()
+                                              if u._unit_bearing(p)}))
+    def test_this_checkouts_local_units(uid, tmp_path):
+        """task-I1.c AC-1 (local units): this checkout's `.claude/` layer compiles (every local unit
+        of it, with a real `--apply` in a sandbox project), and each of `uid`'s `fire` / `pass`
+        envelopes goes through the runner and then through the generated command, as
+        `test_packaged_unit_fixtures` does for packaged units. Parametrized over the eleven local
+        units the spec names plus any other local unit file of the checkout (it runs in a clone).
+        HEAD: no `.claude/triggers/`."""
+        from refmatrix import instructions
+        hits = [p for p in u.checkout_local_files()
+                if u._unit_bearing(p) and u.frontmatter(p)[0].get("id") == uid]
+>       assert len(hits) == 1, (f"{uid}: want one local unit file in {u.CHECKOUT_LOCAL}; "
+                                f"found {hits}")
+E       AssertionError: deploy-tree-edit: want one local unit file in /Users/rmxtest2/lane/runs/i1c-red-84a37478.vOFO/.claude; found []
+E       assert 0 == 1
+E        +  where 0 = len([])
+
+tests/test_instruction_units.py:1252: AssertionError
+____________ test_this_checkouts_local_units[deploy-venv-editable] _____________
+
+uid = 'deploy-venv-editable'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest2/pytest-287/test_this_checkouts_local_unit3')
+
+    @pytest.mark.parametrize("uid", sorted(set(LOCAL_FIRST_DENIES)
+                                           | {u.frontmatter(p)[0].get("id")
+                                              for p in u.checkout_local_files()
+                                              if u._unit_bearing(p)}))
+    def test_this_checkouts_local_units(uid, tmp_path):
+        """task-I1.c AC-1 (local units): this checkout's `.claude/` layer compiles (every local unit
+        of it, with a real `--apply` in a sandbox project), and each of `uid`'s `fire` / `pass`
+        envelopes goes through the runner and then through the generated command, as
+        `test_packaged_unit_fixtures` does for packaged units. Parametrized over the eleven local
+        units the spec names plus any other local unit file of the checkout (it runs in a clone).
+        HEAD: no `.claude/triggers/`."""
+        from refmatrix import instructions
+        hits = [p for p in u.checkout_local_files()
+                if u._unit_bearing(p) and u.frontmatter(p)[0].get("id") == uid]
+>       assert len(hits) == 1, (f"{uid}: want one local unit file in {u.CHECKOUT_LOCAL}; "
+                                f"found {hits}")
+E       AssertionError: deploy-venv-editable: want one local unit file in /Users/rmxtest2/lane/runs/i1c-red-84a37478.vOFO/.claude; found []
+E       assert 0 == 1
+E        +  where 0 = len([])
+
+tests/test_instruction_units.py:1252: AssertionError
+_____________ test_this_checkouts_local_units[dev-rmx-live-store] ______________
+
+uid = 'dev-rmx-live-store'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest2/pytest-287/test_this_checkouts_local_unit4')
+
+    @pytest.mark.parametrize("uid", sorted(set(LOCAL_FIRST_DENIES)
+                                           | {u.frontmatter(p)[0].get("id")
+                                              for p in u.checkout_local_files()
+                                              if u._unit_bearing(p)}))
+    def test_this_checkouts_local_units(uid, tmp_path):
+        """task-I1.c AC-1 (local units): this checkout's `.claude/` layer compiles (every local unit
+        of it, with a real `--apply` in a sandbox project), and each of `uid`'s `fire` / `pass`
+        envelopes goes through the runner and then through the generated command, as
+        `test_packaged_unit_fixtures` does for packaged units. Parametrized over the eleven local
+        units the spec names plus any other local unit file of the checkout (it runs in a clone).
+        HEAD: no `.claude/triggers/`."""
+        from refmatrix import instructions
+        hits = [p for p in u.checkout_local_files()
+                if u._unit_bearing(p) and u.frontmatter(p)[0].get("id") == uid]
+>       assert len(hits) == 1, (f"{uid}: want one local unit file in {u.CHECKOUT_LOCAL}; "
+                                f"found {hits}")
+E       AssertionError: dev-rmx-live-store: want one local unit file in /Users/rmxtest2/lane/runs/i1c-red-84a37478.vOFO/.claude; found []
+E       assert 0 == 1
+E        +  where 0 = len([])
+
+tests/test_instruction_units.py:1252: AssertionError
+_______________ test_this_checkouts_local_units[lead-writes-src] _______________
+
+uid = 'lead-writes-src'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest2/pytest-287/test_this_checkouts_local_unit5')
+
+    @pytest.mark.parametrize("uid", sorted(set(LOCAL_FIRST_DENIES)
+                                           | {u.frontmatter(p)[0].get("id")
+                                              for p in u.checkout_local_files()
+                                              if u._unit_bearing(p)}))
+    def test_this_checkouts_local_units(uid, tmp_path):
+        """task-I1.c AC-1 (local units): this checkout's `.claude/` layer compiles (every local unit
+        of it, with a real `--apply` in a sandbox project), and each of `uid`'s `fire` / `pass`
+        envelopes goes through the runner and then through the generated command, as
+        `test_packaged_unit_fixtures` does for packaged units. Parametrized over the eleven local
+        units the spec names plus any other local unit file of the checkout (it runs in a clone).
+        HEAD: no `.claude/triggers/`."""
+        from refmatrix import instructions
+        hits = [p for p in u.checkout_local_files()
+                if u._unit_bearing(p) and u.frontmatter(p)[0].get("id") == uid]
+>       assert len(hits) == 1, (f"{uid}: want one local unit file in {u.CHECKOUT_LOCAL}; "
+                                f"found {hits}")
+E       AssertionError: lead-writes-src: want one local unit file in /Users/rmxtest2/lane/runs/i1c-red-84a37478.vOFO/.claude; found []
+E       assert 0 == 1
+E        +  where 0 = len([])
+
+tests/test_instruction_units.py:1252: AssertionError
+_______________ test_this_checkouts_local_units[no-store-export] _______________
+
+uid = 'no-store-export'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest2/pytest-287/test_this_checkouts_local_unit6')
+
+    @pytest.mark.parametrize("uid", sorted(set(LOCAL_FIRST_DENIES)
+                                           | {u.frontmatter(p)[0].get("id")
+                                              for p in u.checkout_local_files()
+                                              if u._unit_bearing(p)}))
+    def test_this_checkouts_local_units(uid, tmp_path):
+        """task-I1.c AC-1 (local units): this checkout's `.claude/` layer compiles (every local unit
+        of it, with a real `--apply` in a sandbox project), and each of `uid`'s `fire` / `pass`
+        envelopes goes through the runner and then through the generated command, as
+        `test_packaged_unit_fixtures` does for packaged units. Parametrized over the eleven local
+        units the spec names plus any other local unit file of the checkout (it runs in a clone).
+        HEAD: no `.claude/triggers/`."""
+        from refmatrix import instructions
+        hits = [p for p in u.checkout_local_files()
+                if u._unit_bearing(p) and u.frontmatter(p)[0].get("id") == uid]
+>       assert len(hits) == 1, (f"{uid}: want one local unit file in {u.CHECKOUT_LOCAL}; "
+                                f"found {hits}")
+E       AssertionError: no-store-export: want one local unit file in /Users/rmxtest2/lane/runs/i1c-red-84a37478.vOFO/.claude; found []
+E       assert 0 == 1
+E        +  where 0 = len([])
+
+tests/test_instruction_units.py:1252: AssertionError
+______________ test_this_checkouts_local_units[push-from-deploy] _______________
+
+uid = 'push-from-deploy'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest2/pytest-287/test_this_checkouts_local_unit7')
+
+    @pytest.mark.parametrize("uid", sorted(set(LOCAL_FIRST_DENIES)
+                                           | {u.frontmatter(p)[0].get("id")
+                                              for p in u.checkout_local_files()
+                                              if u._unit_bearing(p)}))
+    def test_this_checkouts_local_units(uid, tmp_path):
+        """task-I1.c AC-1 (local units): this checkout's `.claude/` layer compiles (every local unit
+        of it, with a real `--apply` in a sandbox project), and each of `uid`'s `fire` / `pass`
+        envelopes goes through the runner and then through the generated command, as
+        `test_packaged_unit_fixtures` does for packaged units. Parametrized over the eleven local
+        units the spec names plus any other local unit file of the checkout (it runs in a clone).
+        HEAD: no `.claude/triggers/`."""
+        from refmatrix import instructions
+        hits = [p for p in u.checkout_local_files()
+                if u._unit_bearing(p) and u.frontmatter(p)[0].get("id") == uid]
+>       assert len(hits) == 1, (f"{uid}: want one local unit file in {u.CHECKOUT_LOCAL}; "
+                                f"found {hits}")
+E       AssertionError: push-from-deploy: want one local unit file in /Users/rmxtest2/lane/runs/i1c-red-84a37478.vOFO/.claude; found []
+E       assert 0 == 1
+E        +  where 0 = len([])
+
+tests/test_instruction_units.py:1252: AssertionError
+____________ test_this_checkouts_local_units[release-branch-commit] ____________
+
+uid = 'release-branch-commit'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest2/pytest-287/test_this_checkouts_local_unit8')
+
+    @pytest.mark.parametrize("uid", sorted(set(LOCAL_FIRST_DENIES)
+                                           | {u.frontmatter(p)[0].get("id")
+                                              for p in u.checkout_local_files()
+                                              if u._unit_bearing(p)}))
+    def test_this_checkouts_local_units(uid, tmp_path):
+        """task-I1.c AC-1 (local units): this checkout's `.claude/` layer compiles (every local unit
+        of it, with a real `--apply` in a sandbox project), and each of `uid`'s `fire` / `pass`
+        envelopes goes through the runner and then through the generated command, as
+        `test_packaged_unit_fixtures` does for packaged units. Parametrized over the eleven local
+        units the spec names plus any other local unit file of the checkout (it runs in a clone).
+        HEAD: no `.claude/triggers/`."""
+        from refmatrix import instructions
+        hits = [p for p in u.checkout_local_files()
+                if u._unit_bearing(p) and u.frontmatter(p)[0].get("id") == uid]
+>       assert len(hits) == 1, (f"{uid}: want one local unit file in {u.CHECKOUT_LOCAL}; "
+                                f"found {hits}")
+E       AssertionError: release-branch-commit: want one local unit file in /Users/rmxtest2/lane/runs/i1c-red-84a37478.vOFO/.claude; found []
+E       assert 0 == 1
+E        +  where 0 = len([])
+
+tests/test_instruction_units.py:1252: AssertionError
+____________ test_this_checkouts_local_units[subagent-store-write] _____________
+
+uid = 'subagent-store-write'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest2/pytest-287/test_this_checkouts_local_unit9')
+
+    @pytest.mark.parametrize("uid", sorted(set(LOCAL_FIRST_DENIES)
+                                           | {u.frontmatter(p)[0].get("id")
+                                              for p in u.checkout_local_files()
+                                              if u._unit_bearing(p)}))
+    def test_this_checkouts_local_units(uid, tmp_path):
+        """task-I1.c AC-1 (local units): this checkout's `.claude/` layer compiles (every local unit
+        of it, with a real `--apply` in a sandbox project), and each of `uid`'s `fire` / `pass`
+        envelopes goes through the runner and then through the generated command, as
+        `test_packaged_unit_fixtures` does for packaged units. Parametrized over the eleven local
+        units the spec names plus any other local unit file of the checkout (it runs in a clone).
+        HEAD: no `.claude/triggers/`."""
+        from refmatrix import instructions
+        hits = [p for p in u.checkout_local_files()
+                if u._unit_bearing(p) and u.frontmatter(p)[0].get("id") == uid]
+>       assert len(hits) == 1, (f"{uid}: want one local unit file in {u.CHECKOUT_LOCAL}; "
+                                f"found {hits}")
+E       AssertionError: subagent-store-write: want one local unit file in /Users/rmxtest2/lane/runs/i1c-red-84a37478.vOFO/.claude; found []
+E       assert 0 == 1
+E        +  where 0 = len([])
+
+tests/test_instruction_units.py:1252: AssertionError
+________________ test_this_checkouts_local_units[version-edit] _________________
+
+uid = 'version-edit'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest2/pytest-287/test_this_checkouts_local_unit10')
+
+    @pytest.mark.parametrize("uid", sorted(set(LOCAL_FIRST_DENIES)
+                                           | {u.frontmatter(p)[0].get("id")
+                                              for p in u.checkout_local_files()
+                                              if u._unit_bearing(p)}))
+    def test_this_checkouts_local_units(uid, tmp_path):
+        """task-I1.c AC-1 (local units): this checkout's `.claude/` layer compiles (every local unit
+        of it, with a real `--apply` in a sandbox project), and each of `uid`'s `fire` / `pass`
+        envelopes goes through the runner and then through the generated command, as
+        `test_packaged_unit_fixtures` does for packaged units. Parametrized over the eleven local
+        units the spec names plus any other local unit file of the checkout (it runs in a clone).
+        HEAD: no `.claude/triggers/`."""
+        from refmatrix import instructions
+        hits = [p for p in u.checkout_local_files()
+                if u._unit_bearing(p) and u.frontmatter(p)[0].get("id") == uid]
+>       assert len(hits) == 1, (f"{uid}: want one local unit file in {u.CHECKOUT_LOCAL}; "
+                                f"found {hits}")
+E       AssertionError: version-edit: want one local unit file in /Users/rmxtest2/lane/runs/i1c-red-84a37478.vOFO/.claude; found []
+E       assert 0 == 1
+E        +  where 0 = len([])
+
+tests/test_instruction_units.py:1252: AssertionError
+________________ test_lead_writes_src_gate_passes_on_the_retry _________________
+
+    def test_lead_writes_src_gate_passes_on_the_retry():
+        """task-I1.c AC-6 (L243: R134 is a gate). The main session's Edit of the store tree's
+        `src/` through the generated command: the first call is denied with the unit's text, the
+        same call again passes (nothing printed), and the ledger shows `gated` then
+        `suppressed_once` for the unit.
+        HEAD: no unit."""
+        root, proj, hooks, compiled = _first_deny_sandbox()
+>       assert "lead-writes-src" in compiled, "lead-writes-src is not in the compiled table"
+E       AssertionError: lead-writes-src is not in the compiled table
+E       assert 'lead-writes-src' in {'sample-deny': {'bind': [{'event': 'PreToolUse', 'match': {'command': 'rmfoo +--all'}, 'prefilter': 'rmfoo', 'tool': 'Bash', ...}], 'census': ['R900'], 'id': 'sample-deny', 'kind': 'deny', ...}}
+
+tests/test_instruction_units.py:1276: AssertionError
+________________ test_replay_record_covers_first_denies[record] ________________
+
+case = 'record'
+
+    @pytest.mark.parametrize("case", ["record", "planted-good", "planted-missing-unit",
+                                      "planted-hit-without-verdict"])
+    def test_replay_record_covers_first_denies(case):
+        """task-I1.c AC-7, AC-11: `workflow/measurements/instruction-replay.md` holds, per unit,
+        the events scanned and the hits; a hit has its hash and a verdict; `version-edit` names its
+        unmeasurable binds; every who-bound or stateful unit says its count is an upper bound. The
+        planted records prove the check fails (CLAUDE.md #test-discipline rule 5).
+        HEAD: no record."""
+        if case == "record":
+>           assert REPLAY_RECORD.is_file(), f"AC-7: no replay record at {REPLAY_RECORD}"
+E           AssertionError: AC-7: no replay record at /Users/rmxtest2/lane/runs/i1c-red-84a37478.vOFO/workflow/measurements/instruction-replay.md
+E           assert False
+E            +  where False = is_file()
+E            +    where is_file = PosixPath('/Users/rmxtest2/lane/runs/i1c-red-84a37478.vOFO/workflow/measurements/instruction-replay.md').is_file
+
+tests/test_instruction_units.py:1362: AssertionError
+________________________ test_deny_who_where[file-tool] ________________________
+
+case = 'file-tool'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest2/pytest-287/test_deny_who_where_file_tool_0')
+
+    @pytest.mark.parametrize("case", list(_AC1) + list(_AC10) + list(_D3_REL))
+    def test_deny_who_where(case, tmp_path):
+        """AC-1. `dispatch-deny-sub-store` is bound `who: subagent`, `where: store`. A subagent's
+        (or a teammate's) call in the store tree -> a JSON deny at exit 0 whose reason is the
+        unit's text (its `Instead:` line included) and ONE `denied` ledger row with D7's keys, the
+        unit's compiled sha, the agent id and type, and no command or path text. The main
+        session's call -> nothing. `where` is judged on the EFFECTIVE target, never the envelope's
+        `cwd` (D3): behind `cd <a no-store dir> &&`, `git -C <it>`, `--root <it>` and
+        `REFMATRIX_ROOT=<it>/.refmatrix` the call is in no store -> nothing; from a no-store cwd,
+        `cd <store tree> &&` moves it INTO the store -> denied. Risk 5: beside a held writer it
+        still denies (the dispatcher never calls the daemon).
+        task-I1.c AC-10 (D3, the `file-tool*` cases): a file tool's `where` is judged in the
+        directory of `file_path`, never the envelope's `cwd` (a subagent's envelope carries the
+        dev tree's `cwd` while it edits a clone). `file-tool`: cwd the store tree, the file in a
+        no-store directory -> denied; `file-tool-reverse`: cwd a no-store directory, the file in
+        the store tree -> nothing; `file-tool-write-new-dir`: a Write that creates a file in a
+        directory that does not exist yet is judged at its nearest existing ancestor (RED's trap).
+        Mutation M1 (the clause removed) fails all three.
+        The `relative-*` cases (L278 (8)): an Edit's relative `file_path` is joined to the
+        envelope's `cwd`, then judged: `pyproject.toml` from the store tree -> denied, from a
+        no-store dir -> nothing; `inner/pyproject.toml` from a no-store dir whose `inner/` is a
+        store tree -> denied; `../…/elsewhere/pyproject.toml` from the store tree -> nothing.
+        Mutant O4 (resolved against the dispatcher's process cwd, the project) fails
+        `relative-no-store`; a join left unnormalised (`<cwd>/../x` walked up through its `..`
+        parents back into the store tree) fails `relative-out-of-store`.
+        HEAD: no dispatcher command is generated (I1.b3); with it, `where` reads `cwd` (I1.c), so
+        `relative-into-store` and `relative-out-of-store` fail and the other two hold."""
+        root_unit = ("dispatch-deny-edit-no-store" if case in _AC10 else
+                     "dispatch-deny-edit-store" if case in _D3_REL else "dispatch-deny-sub-store")
+        root, proj, hooks = _setup(root_unit)
+        elsewhere = tmp_path / "elsewhere"
+        elsewhere.mkdir()
+        iu.no_store_above(elsewhere)
+        if case in _D3_REL:
+            rel, where, denied = _D3_REL[case]
+            (elsewhere / "inner" / ".refmatrix").mkdir(parents=True)
+            rel = rel.replace("{out}", os.path.relpath(elsewhere, proj))
+            assert not os.path.isabs(rel), rel
+            form, tool = {}, "Edit"
+            ti = {"file_path": rel, "old_string": "a", "new_string": "b"}
+            cwd = proj if where == "proj" else elsewhere
+            env_in = iu.tool_env(proj, S, "PreToolUse", tool, ti, cwd=cwd)
+            text, deny_text = str(elsewhere), ("DISPATCH-STORE-EDIT-TEXT", "Instead:")
+        elif case in _AC10:
+            tool, file_in, where, denied = _AC10[case]
+            form = {}
+            base = {"proj": proj, "elsewhere": elsewhere,
+                    "elsewhere-new-dir": elsewhere / "newdir" / "deeper"}[file_in]
+            target = base / "zapfile.py"
+            assert not (file_in == "elsewhere-new-dir" and base.exists()), "fixture: dir exists"
+            ti = ({"file_path": str(target), "content": "x = 1\n"} if tool == "Write" else
+                  {"file_path": str(target), "old_string": "a", "new_string": "b"})
+            cwd = proj if where == "proj" else elsewhere
+            env_in = iu.tool_env(proj, S, "PreToolUse", tool, ti, cwd=cwd)
+            text, deny_text = str(target), ("DISPATCH-EDIT-TEXT", "Instead:")
+        else:
+            form, cmd, where, denied = _AC1[case]
+            command = cmd.format(proj=proj, elsewhere=elsewhere)
+            cwd = proj if where == "proj" else elsewhere
+            env_in = iu.bash_env(proj, S, command, cwd=cwd, **form)
+            tool, text, deny_text = "Bash", "zapstore --all", _DENY_TEXT
+        before = len(_ledger(root))
+    
+        held = iu.held_writer(root) if case == "subagent-beside-held-writer" else None
+        try:
+            r = iu.fire_dispatch(root, hooks, env_in, timeout=60)
+        finally:
+            if held is not None:
+                held.close()
+    
+        rows = _ledger(root)[before:]
+        if not denied:
+            iu.assert_nothing(r, case)
+            assert "denied" not in [x.get("outcome") for x in rows], rows
+            return
+>       iu.assert_denied(r, *deny_text)
+
+tests/test_instruction_dispatch.py:187: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+r = CompletedProcess(args=['/bin/bash', '-c', 'export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; ...vate/tmp/rmx-9hld29sf/r/180/.refmatrix counts it\\n\' "$s" >&2; fi; fi; exit 0'], returncode=0, stdout=b'', stderr=b'')
+sentinels = ('DISPATCH-EDIT-TEXT', 'Instead:'), out = None
+
+    def assert_denied(r: subprocess.CompletedProcess, *sentinels: str) -> dict:
+        """D4: a deny is JSON at exit 0 with the unit's text as the reason."""
+        assert r.returncode == 0, (r.returncode, r.stderr.decode()[-800:])
+        out = hso(r)
+>       assert out is not None, f"no deny: stdout empty; stderr {r.stderr.decode()[-800:]!r}"
+               ^^^^^^^^^^^^^^^
+E       AssertionError: no deny: stdout empty; stderr ''
+
+tests/instruction_units_support.py:791: AssertionError
+____________________ test_deny_who_where[file-tool-reverse] ____________________
+
+case = 'file-tool-reverse'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest2/pytest-287/test_deny_who_where_file_tool_1')
+
+    @pytest.mark.parametrize("case", list(_AC1) + list(_AC10) + list(_D3_REL))
+    def test_deny_who_where(case, tmp_path):
+        """AC-1. `dispatch-deny-sub-store` is bound `who: subagent`, `where: store`. A subagent's
+        (or a teammate's) call in the store tree -> a JSON deny at exit 0 whose reason is the
+        unit's text (its `Instead:` line included) and ONE `denied` ledger row with D7's keys, the
+        unit's compiled sha, the agent id and type, and no command or path text. The main
+        session's call -> nothing. `where` is judged on the EFFECTIVE target, never the envelope's
+        `cwd` (D3): behind `cd <a no-store dir> &&`, `git -C <it>`, `--root <it>` and
+        `REFMATRIX_ROOT=<it>/.refmatrix` the call is in no store -> nothing; from a no-store cwd,
+        `cd <store tree> &&` moves it INTO the store -> denied. Risk 5: beside a held writer it
+        still denies (the dispatcher never calls the daemon).
+        task-I1.c AC-10 (D3, the `file-tool*` cases): a file tool's `where` is judged in the
+        directory of `file_path`, never the envelope's `cwd` (a subagent's envelope carries the
+        dev tree's `cwd` while it edits a clone). `file-tool`: cwd the store tree, the file in a
+        no-store directory -> denied; `file-tool-reverse`: cwd a no-store directory, the file in
+        the store tree -> nothing; `file-tool-write-new-dir`: a Write that creates a file in a
+        directory that does not exist yet is judged at its nearest existing ancestor (RED's trap).
+        Mutation M1 (the clause removed) fails all three.
+        The `relative-*` cases (L278 (8)): an Edit's relative `file_path` is joined to the
+        envelope's `cwd`, then judged: `pyproject.toml` from the store tree -> denied, from a
+        no-store dir -> nothing; `inner/pyproject.toml` from a no-store dir whose `inner/` is a
+        store tree -> denied; `../…/elsewhere/pyproject.toml` from the store tree -> nothing.
+        Mutant O4 (resolved against the dispatcher's process cwd, the project) fails
+        `relative-no-store`; a join left unnormalised (`<cwd>/../x` walked up through its `..`
+        parents back into the store tree) fails `relative-out-of-store`.
+        HEAD: no dispatcher command is generated (I1.b3); with it, `where` reads `cwd` (I1.c), so
+        `relative-into-store` and `relative-out-of-store` fail and the other two hold."""
+        root_unit = ("dispatch-deny-edit-no-store" if case in _AC10 else
+                     "dispatch-deny-edit-store" if case in _D3_REL else "dispatch-deny-sub-store")
+        root, proj, hooks = _setup(root_unit)
+        elsewhere = tmp_path / "elsewhere"
+        elsewhere.mkdir()
+        iu.no_store_above(elsewhere)
+        if case in _D3_REL:
+            rel, where, denied = _D3_REL[case]
+            (elsewhere / "inner" / ".refmatrix").mkdir(parents=True)
+            rel = rel.replace("{out}", os.path.relpath(elsewhere, proj))
+            assert not os.path.isabs(rel), rel
+            form, tool = {}, "Edit"
+            ti = {"file_path": rel, "old_string": "a", "new_string": "b"}
+            cwd = proj if where == "proj" else elsewhere
+            env_in = iu.tool_env(proj, S, "PreToolUse", tool, ti, cwd=cwd)
+            text, deny_text = str(elsewhere), ("DISPATCH-STORE-EDIT-TEXT", "Instead:")
+        elif case in _AC10:
+            tool, file_in, where, denied = _AC10[case]
+            form = {}
+            base = {"proj": proj, "elsewhere": elsewhere,
+                    "elsewhere-new-dir": elsewhere / "newdir" / "deeper"}[file_in]
+            target = base / "zapfile.py"
+            assert not (file_in == "elsewhere-new-dir" and base.exists()), "fixture: dir exists"
+            ti = ({"file_path": str(target), "content": "x = 1\n"} if tool == "Write" else
+                  {"file_path": str(target), "old_string": "a", "new_string": "b"})
+            cwd = proj if where == "proj" else elsewhere
+            env_in = iu.tool_env(proj, S, "PreToolUse", tool, ti, cwd=cwd)
+            text, deny_text = str(target), ("DISPATCH-EDIT-TEXT", "Instead:")
+        else:
+            form, cmd, where, denied = _AC1[case]
+            command = cmd.format(proj=proj, elsewhere=elsewhere)
+            cwd = proj if where == "proj" else elsewhere
+            env_in = iu.bash_env(proj, S, command, cwd=cwd, **form)
+            tool, text, deny_text = "Bash", "zapstore --all", _DENY_TEXT
+        before = len(_ledger(root))
+    
+        held = iu.held_writer(root) if case == "subagent-beside-held-writer" else None
+        try:
+            r = iu.fire_dispatch(root, hooks, env_in, timeout=60)
+        finally:
+            if held is not None:
+                held.close()
+    
+        rows = _ledger(root)[before:]
+        if not denied:
+>           iu.assert_nothing(r, case)
+
+tests/test_instruction_dispatch.py:184: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+r = CompletedProcess(args=['/bin/bash', '-c', 'export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; ... project that has a store.\\n\\nInstead: open the project with its store and edit the zapfile there."}}\n', stderr=b'')
+what = 'file-tool-reverse'
+
+    def assert_nothing(r: subprocess.CompletedProcess, what: str = "") -> None:
+        """A call the dispatcher lets through untouched: exit 0, nothing on stdout."""
+        assert r.returncode == 0, (what, r.returncode, r.stderr.decode()[-800:])
+>       assert r.stdout.strip() == b"", f"{what}: expected nothing, got {r.stdout[:600]!r}"
+               ^^^^^^^^^^^^^^^^^^^^^^^
+E       AssertionError: file-tool-reverse: expected nothing, got b'{"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": "[rmx rule: dispatch-deny-edit-no-store]\\nDISPATCH-EDIT-TEXT: a zapfile is edited only inside a project that has a store.\\n\\nInstead: open the project with its store and edit the zapfile there."}}\n'
+
+tests/instruction_units_support.py:802: AssertionError
+_________________ test_deny_who_where[file-tool-write-new-dir] _________________
+
+case = 'file-tool-write-new-dir'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest2/pytest-287/test_deny_who_where_file_tool_2')
+
+    @pytest.mark.parametrize("case", list(_AC1) + list(_AC10) + list(_D3_REL))
+    def test_deny_who_where(case, tmp_path):
+        """AC-1. `dispatch-deny-sub-store` is bound `who: subagent`, `where: store`. A subagent's
+        (or a teammate's) call in the store tree -> a JSON deny at exit 0 whose reason is the
+        unit's text (its `Instead:` line included) and ONE `denied` ledger row with D7's keys, the
+        unit's compiled sha, the agent id and type, and no command or path text. The main
+        session's call -> nothing. `where` is judged on the EFFECTIVE target, never the envelope's
+        `cwd` (D3): behind `cd <a no-store dir> &&`, `git -C <it>`, `--root <it>` and
+        `REFMATRIX_ROOT=<it>/.refmatrix` the call is in no store -> nothing; from a no-store cwd,
+        `cd <store tree> &&` moves it INTO the store -> denied. Risk 5: beside a held writer it
+        still denies (the dispatcher never calls the daemon).
+        task-I1.c AC-10 (D3, the `file-tool*` cases): a file tool's `where` is judged in the
+        directory of `file_path`, never the envelope's `cwd` (a subagent's envelope carries the
+        dev tree's `cwd` while it edits a clone). `file-tool`: cwd the store tree, the file in a
+        no-store directory -> denied; `file-tool-reverse`: cwd a no-store directory, the file in
+        the store tree -> nothing; `file-tool-write-new-dir`: a Write that creates a file in a
+        directory that does not exist yet is judged at its nearest existing ancestor (RED's trap).
+        Mutation M1 (the clause removed) fails all three.
+        The `relative-*` cases (L278 (8)): an Edit's relative `file_path` is joined to the
+        envelope's `cwd`, then judged: `pyproject.toml` from the store tree -> denied, from a
+        no-store dir -> nothing; `inner/pyproject.toml` from a no-store dir whose `inner/` is a
+        store tree -> denied; `../…/elsewhere/pyproject.toml` from the store tree -> nothing.
+        Mutant O4 (resolved against the dispatcher's process cwd, the project) fails
+        `relative-no-store`; a join left unnormalised (`<cwd>/../x` walked up through its `..`
+        parents back into the store tree) fails `relative-out-of-store`.
+        HEAD: no dispatcher command is generated (I1.b3); with it, `where` reads `cwd` (I1.c), so
+        `relative-into-store` and `relative-out-of-store` fail and the other two hold."""
+        root_unit = ("dispatch-deny-edit-no-store" if case in _AC10 else
+                     "dispatch-deny-edit-store" if case in _D3_REL else "dispatch-deny-sub-store")
+        root, proj, hooks = _setup(root_unit)
+        elsewhere = tmp_path / "elsewhere"
+        elsewhere.mkdir()
+        iu.no_store_above(elsewhere)
+        if case in _D3_REL:
+            rel, where, denied = _D3_REL[case]
+            (elsewhere / "inner" / ".refmatrix").mkdir(parents=True)
+            rel = rel.replace("{out}", os.path.relpath(elsewhere, proj))
+            assert not os.path.isabs(rel), rel
+            form, tool = {}, "Edit"
+            ti = {"file_path": rel, "old_string": "a", "new_string": "b"}
+            cwd = proj if where == "proj" else elsewhere
+            env_in = iu.tool_env(proj, S, "PreToolUse", tool, ti, cwd=cwd)
+            text, deny_text = str(elsewhere), ("DISPATCH-STORE-EDIT-TEXT", "Instead:")
+        elif case in _AC10:
+            tool, file_in, where, denied = _AC10[case]
+            form = {}
+            base = {"proj": proj, "elsewhere": elsewhere,
+                    "elsewhere-new-dir": elsewhere / "newdir" / "deeper"}[file_in]
+            target = base / "zapfile.py"
+            assert not (file_in == "elsewhere-new-dir" and base.exists()), "fixture: dir exists"
+            ti = ({"file_path": str(target), "content": "x = 1\n"} if tool == "Write" else
+                  {"file_path": str(target), "old_string": "a", "new_string": "b"})
+            cwd = proj if where == "proj" else elsewhere
+            env_in = iu.tool_env(proj, S, "PreToolUse", tool, ti, cwd=cwd)
+            text, deny_text = str(target), ("DISPATCH-EDIT-TEXT", "Instead:")
+        else:
+            form, cmd, where, denied = _AC1[case]
+            command = cmd.format(proj=proj, elsewhere=elsewhere)
+            cwd = proj if where == "proj" else elsewhere
+            env_in = iu.bash_env(proj, S, command, cwd=cwd, **form)
+            tool, text, deny_text = "Bash", "zapstore --all", _DENY_TEXT
+        before = len(_ledger(root))
+    
+        held = iu.held_writer(root) if case == "subagent-beside-held-writer" else None
+        try:
+            r = iu.fire_dispatch(root, hooks, env_in, timeout=60)
+        finally:
+            if held is not None:
+                held.close()
+    
+        rows = _ledger(root)[before:]
+        if not denied:
+            iu.assert_nothing(r, case)
+            assert "denied" not in [x.get("outcome") for x in rows], rows
+            return
+>       iu.assert_denied(r, *deny_text)
+
+tests/test_instruction_dispatch.py:187: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+r = CompletedProcess(args=['/bin/bash', '-c', 'export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; ...vate/tmp/rmx-9hld29sf/r/182/.refmatrix counts it\\n\' "$s" >&2; fi; fi; exit 0'], returncode=0, stdout=b'', stderr=b'')
+sentinels = ('DISPATCH-EDIT-TEXT', 'Instead:'), out = None
+
+    def assert_denied(r: subprocess.CompletedProcess, *sentinels: str) -> dict:
+        """D4: a deny is JSON at exit 0 with the unit's text as the reason."""
+        assert r.returncode == 0, (r.returncode, r.stderr.decode()[-800:])
+        out = hso(r)
+>       assert out is not None, f"no deny: stdout empty; stderr {r.stderr.decode()[-800:]!r}"
+               ^^^^^^^^^^^^^^^
+E       AssertionError: no deny: stdout empty; stderr ''
+
+tests/instruction_units_support.py:791: AssertionError
+___________________ test_deny_who_where[relative-into-store] ___________________
+
+case = 'relative-into-store'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest2/pytest-287/test_deny_who_where_relative_i1')
+
+    @pytest.mark.parametrize("case", list(_AC1) + list(_AC10) + list(_D3_REL))
+    def test_deny_who_where(case, tmp_path):
+        """AC-1. `dispatch-deny-sub-store` is bound `who: subagent`, `where: store`. A subagent's
+        (or a teammate's) call in the store tree -> a JSON deny at exit 0 whose reason is the
+        unit's text (its `Instead:` line included) and ONE `denied` ledger row with D7's keys, the
+        unit's compiled sha, the agent id and type, and no command or path text. The main
+        session's call -> nothing. `where` is judged on the EFFECTIVE target, never the envelope's
+        `cwd` (D3): behind `cd <a no-store dir> &&`, `git -C <it>`, `--root <it>` and
+        `REFMATRIX_ROOT=<it>/.refmatrix` the call is in no store -> nothing; from a no-store cwd,
+        `cd <store tree> &&` moves it INTO the store -> denied. Risk 5: beside a held writer it
+        still denies (the dispatcher never calls the daemon).
+        task-I1.c AC-10 (D3, the `file-tool*` cases): a file tool's `where` is judged in the
+        directory of `file_path`, never the envelope's `cwd` (a subagent's envelope carries the
+        dev tree's `cwd` while it edits a clone). `file-tool`: cwd the store tree, the file in a
+        no-store directory -> denied; `file-tool-reverse`: cwd a no-store directory, the file in
+        the store tree -> nothing; `file-tool-write-new-dir`: a Write that creates a file in a
+        directory that does not exist yet is judged at its nearest existing ancestor (RED's trap).
+        Mutation M1 (the clause removed) fails all three.
+        The `relative-*` cases (L278 (8)): an Edit's relative `file_path` is joined to the
+        envelope's `cwd`, then judged: `pyproject.toml` from the store tree -> denied, from a
+        no-store dir -> nothing; `inner/pyproject.toml` from a no-store dir whose `inner/` is a
+        store tree -> denied; `../…/elsewhere/pyproject.toml` from the store tree -> nothing.
+        Mutant O4 (resolved against the dispatcher's process cwd, the project) fails
+        `relative-no-store`; a join left unnormalised (`<cwd>/../x` walked up through its `..`
+        parents back into the store tree) fails `relative-out-of-store`.
+        HEAD: no dispatcher command is generated (I1.b3); with it, `where` reads `cwd` (I1.c), so
+        `relative-into-store` and `relative-out-of-store` fail and the other two hold."""
+        root_unit = ("dispatch-deny-edit-no-store" if case in _AC10 else
+                     "dispatch-deny-edit-store" if case in _D3_REL else "dispatch-deny-sub-store")
+        root, proj, hooks = _setup(root_unit)
+        elsewhere = tmp_path / "elsewhere"
+        elsewhere.mkdir()
+        iu.no_store_above(elsewhere)
+        if case in _D3_REL:
+            rel, where, denied = _D3_REL[case]
+            (elsewhere / "inner" / ".refmatrix").mkdir(parents=True)
+            rel = rel.replace("{out}", os.path.relpath(elsewhere, proj))
+            assert not os.path.isabs(rel), rel
+            form, tool = {}, "Edit"
+            ti = {"file_path": rel, "old_string": "a", "new_string": "b"}
+            cwd = proj if where == "proj" else elsewhere
+            env_in = iu.tool_env(proj, S, "PreToolUse", tool, ti, cwd=cwd)
+            text, deny_text = str(elsewhere), ("DISPATCH-STORE-EDIT-TEXT", "Instead:")
+        elif case in _AC10:
+            tool, file_in, where, denied = _AC10[case]
+            form = {}
+            base = {"proj": proj, "elsewhere": elsewhere,
+                    "elsewhere-new-dir": elsewhere / "newdir" / "deeper"}[file_in]
+            target = base / "zapfile.py"
+            assert not (file_in == "elsewhere-new-dir" and base.exists()), "fixture: dir exists"
+            ti = ({"file_path": str(target), "content": "x = 1\n"} if tool == "Write" else
+                  {"file_path": str(target), "old_string": "a", "new_string": "b"})
+            cwd = proj if where == "proj" else elsewhere
+            env_in = iu.tool_env(proj, S, "PreToolUse", tool, ti, cwd=cwd)
+            text, deny_text = str(target), ("DISPATCH-EDIT-TEXT", "Instead:")
+        else:
+            form, cmd, where, denied = _AC1[case]
+            command = cmd.format(proj=proj, elsewhere=elsewhere)
+            cwd = proj if where == "proj" else elsewhere
+            env_in = iu.bash_env(proj, S, command, cwd=cwd, **form)
+            tool, text, deny_text = "Bash", "zapstore --all", _DENY_TEXT
+        before = len(_ledger(root))
+    
+        held = iu.held_writer(root) if case == "subagent-beside-held-writer" else None
+        try:
+            r = iu.fire_dispatch(root, hooks, env_in, timeout=60)
+        finally:
+            if held is not None:
+                held.close()
+    
+        rows = _ledger(root)[before:]
+        if not denied:
+            iu.assert_nothing(r, case)
+            assert "denied" not in [x.get("outcome") for x in rows], rows
+            return
+>       iu.assert_denied(r, *deny_text)
+
+tests/test_instruction_dispatch.py:187: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+r = CompletedProcess(args=['/bin/bash', '-c', 'export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; ...vate/tmp/rmx-9hld29sf/r/185/.refmatrix counts it\\n\' "$s" >&2; fi; fi; exit 0'], returncode=0, stdout=b'', stderr=b'')
+sentinels = ('DISPATCH-STORE-EDIT-TEXT', 'Instead:'), out = None
+
+    def assert_denied(r: subprocess.CompletedProcess, *sentinels: str) -> dict:
+        """D4: a deny is JSON at exit 0 with the unit's text as the reason."""
+        assert r.returncode == 0, (r.returncode, r.stderr.decode()[-800:])
+        out = hso(r)
+>       assert out is not None, f"no deny: stdout empty; stderr {r.stderr.decode()[-800:]!r}"
+               ^^^^^^^^^^^^^^^
+E       AssertionError: no deny: stdout empty; stderr ''
+
+tests/instruction_units_support.py:791: AssertionError
+__________________ test_deny_who_where[relative-out-of-store] __________________
+
+case = 'relative-out-of-store'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest2/pytest-287/test_deny_who_where_relative_o0')
+
+    @pytest.mark.parametrize("case", list(_AC1) + list(_AC10) + list(_D3_REL))
+    def test_deny_who_where(case, tmp_path):
+        """AC-1. `dispatch-deny-sub-store` is bound `who: subagent`, `where: store`. A subagent's
+        (or a teammate's) call in the store tree -> a JSON deny at exit 0 whose reason is the
+        unit's text (its `Instead:` line included) and ONE `denied` ledger row with D7's keys, the
+        unit's compiled sha, the agent id and type, and no command or path text. The main
+        session's call -> nothing. `where` is judged on the EFFECTIVE target, never the envelope's
+        `cwd` (D3): behind `cd <a no-store dir> &&`, `git -C <it>`, `--root <it>` and
+        `REFMATRIX_ROOT=<it>/.refmatrix` the call is in no store -> nothing; from a no-store cwd,
+        `cd <store tree> &&` moves it INTO the store -> denied. Risk 5: beside a held writer it
+        still denies (the dispatcher never calls the daemon).
+        task-I1.c AC-10 (D3, the `file-tool*` cases): a file tool's `where` is judged in the
+        directory of `file_path`, never the envelope's `cwd` (a subagent's envelope carries the
+        dev tree's `cwd` while it edits a clone). `file-tool`: cwd the store tree, the file in a
+        no-store directory -> denied; `file-tool-reverse`: cwd a no-store directory, the file in
+        the store tree -> nothing; `file-tool-write-new-dir`: a Write that creates a file in a
+        directory that does not exist yet is judged at its nearest existing ancestor (RED's trap).
+        Mutation M1 (the clause removed) fails all three.
+        The `relative-*` cases (L278 (8)): an Edit's relative `file_path` is joined to the
+        envelope's `cwd`, then judged: `pyproject.toml` from the store tree -> denied, from a
+        no-store dir -> nothing; `inner/pyproject.toml` from a no-store dir whose `inner/` is a
+        store tree -> denied; `../…/elsewhere/pyproject.toml` from the store tree -> nothing.
+        Mutant O4 (resolved against the dispatcher's process cwd, the project) fails
+        `relative-no-store`; a join left unnormalised (`<cwd>/../x` walked up through its `..`
+        parents back into the store tree) fails `relative-out-of-store`.
+        HEAD: no dispatcher command is generated (I1.b3); with it, `where` reads `cwd` (I1.c), so
+        `relative-into-store` and `relative-out-of-store` fail and the other two hold."""
+        root_unit = ("dispatch-deny-edit-no-store" if case in _AC10 else
+                     "dispatch-deny-edit-store" if case in _D3_REL else "dispatch-deny-sub-store")
+        root, proj, hooks = _setup(root_unit)
+        elsewhere = tmp_path / "elsewhere"
+        elsewhere.mkdir()
+        iu.no_store_above(elsewhere)
+        if case in _D3_REL:
+            rel, where, denied = _D3_REL[case]
+            (elsewhere / "inner" / ".refmatrix").mkdir(parents=True)
+            rel = rel.replace("{out}", os.path.relpath(elsewhere, proj))
+            assert not os.path.isabs(rel), rel
+            form, tool = {}, "Edit"
+            ti = {"file_path": rel, "old_string": "a", "new_string": "b"}
+            cwd = proj if where == "proj" else elsewhere
+            env_in = iu.tool_env(proj, S, "PreToolUse", tool, ti, cwd=cwd)
+            text, deny_text = str(elsewhere), ("DISPATCH-STORE-EDIT-TEXT", "Instead:")
+        elif case in _AC10:
+            tool, file_in, where, denied = _AC10[case]
+            form = {}
+            base = {"proj": proj, "elsewhere": elsewhere,
+                    "elsewhere-new-dir": elsewhere / "newdir" / "deeper"}[file_in]
+            target = base / "zapfile.py"
+            assert not (file_in == "elsewhere-new-dir" and base.exists()), "fixture: dir exists"
+            ti = ({"file_path": str(target), "content": "x = 1\n"} if tool == "Write" else
+                  {"file_path": str(target), "old_string": "a", "new_string": "b"})
+            cwd = proj if where == "proj" else elsewhere
+            env_in = iu.tool_env(proj, S, "PreToolUse", tool, ti, cwd=cwd)
+            text, deny_text = str(target), ("DISPATCH-EDIT-TEXT", "Instead:")
+        else:
+            form, cmd, where, denied = _AC1[case]
+            command = cmd.format(proj=proj, elsewhere=elsewhere)
+            cwd = proj if where == "proj" else elsewhere
+            env_in = iu.bash_env(proj, S, command, cwd=cwd, **form)
+            tool, text, deny_text = "Bash", "zapstore --all", _DENY_TEXT
+        before = len(_ledger(root))
+    
+        held = iu.held_writer(root) if case == "subagent-beside-held-writer" else None
+        try:
+            r = iu.fire_dispatch(root, hooks, env_in, timeout=60)
+        finally:
+            if held is not None:
+                held.close()
+    
+        rows = _ledger(root)[before:]
+        if not denied:
+>           iu.assert_nothing(r, case)
+
+tests/test_instruction_dispatch.py:184: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+r = CompletedProcess(args=['/bin/bash', '-c', 'export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; ...d by the lead\'s release commit.\\n\\nInstead: leave pyproject.toml to the release commit on master."}}\n', stderr=b'')
+what = 'relative-out-of-store'
+
+    def assert_nothing(r: subprocess.CompletedProcess, what: str = "") -> None:
+        """A call the dispatcher lets through untouched: exit 0, nothing on stdout."""
+        assert r.returncode == 0, (what, r.returncode, r.stderr.decode()[-800:])
+>       assert r.stdout.strip() == b"", f"{what}: expected nothing, got {r.stdout[:600]!r}"
+               ^^^^^^^^^^^^^^^^^^^^^^^
+E       AssertionError: relative-out-of-store: expected nothing, got b'{"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": "[rmx rule: dispatch-deny-edit-store]\\nDISPATCH-STORE-EDIT-TEXT: pyproject.toml in a store tree is edited by the lead\'s release commit.\\n\\nInstead: leave pyproject.toml to the release commit on master."}}\n'
+
+tests/instruction_units_support.py:802: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_instruction_units.py::test_first_denies_fire_and_pass[dev-rmx-live-store]
+FAILED tests/test_instruction_units.py::test_first_denies_fire_and_pass[subagent-store-write]
+FAILED tests/test_instruction_units.py::test_first_denies_fire_and_pass[no-store-export]
+FAILED tests/test_instruction_units.py::test_first_denies_fire_and_pass[deploy-tree-edit]
+FAILED tests/test_instruction_units.py::test_first_denies_fire_and_pass[deploy-venv-editable]
+FAILED tests/test_instruction_units.py::test_first_denies_fire_and_pass[push-from-deploy]
+FAILED tests/test_instruction_units.py::test_first_denies_fire_and_pass[deploy-from-master]
+FAILED tests/test_instruction_units.py::test_first_denies_fire_and_pass[release-branch-commit]
+FAILED tests/test_instruction_units.py::test_first_denies_fire_and_pass[find-from-root]
+FAILED tests/test_instruction_units.py::test_first_denies_fire_and_pass[add-all-shared-tree]
+FAILED tests/test_instruction_units.py::test_first_denies_fire_and_pass[hub-start]
+FAILED tests/test_instruction_units.py::test_first_denies_fire_and_pass[lead-writes-src]
+FAILED tests/test_instruction_units.py::test_first_denies_fire_and_pass[version-edit]
+FAILED tests/test_instruction_units.py::test_first_denies_fire_and_pass[test-output-to-file]
+FAILED tests/test_instruction_units.py::test_first_denies_fire_and_pass[no-skipped-groups]
+FAILED tests/test_instruction_units.py::test_first_denies_fire_and_pass[commit-before-mutation]
+FAILED tests/test_instruction_units.py::test_first_denies_inventory[dev-rmx-live-store]
+FAILED tests/test_instruction_units.py::test_first_denies_inventory[subagent-store-write]
+FAILED tests/test_instruction_units.py::test_first_denies_inventory[no-store-export]
+FAILED tests/test_instruction_units.py::test_first_denies_inventory[deploy-tree-edit]
+FAILED tests/test_instruction_units.py::test_first_denies_inventory[deploy-venv-editable]
+FAILED tests/test_instruction_units.py::test_first_denies_inventory[push-from-deploy]
+FAILED tests/test_instruction_units.py::test_first_denies_inventory[deploy-from-master]
+FAILED tests/test_instruction_units.py::test_first_denies_inventory[release-branch-commit]
+FAILED tests/test_instruction_units.py::test_first_denies_inventory[find-from-root]
+FAILED tests/test_instruction_units.py::test_first_denies_inventory[add-all-shared-tree]
+FAILED tests/test_instruction_units.py::test_first_denies_inventory[hub-start]
+FAILED tests/test_instruction_units.py::test_first_denies_inventory[lead-writes-src]
+FAILED tests/test_instruction_units.py::test_first_denies_inventory[version-edit]
+FAILED tests/test_instruction_units.py::test_first_denies_inventory[test-output-to-file]
+FAILED tests/test_instruction_units.py::test_first_denies_inventory[no-skipped-groups]
+FAILED tests/test_instruction_units.py::test_first_denies_inventory[commit-before-mutation]
+FAILED tests/test_instruction_units.py::test_practice_tdd_pack - AssertionErr...
+FAILED tests/test_instruction_units.py::test_this_checkouts_local_units[add-all-shared-tree]
+FAILED tests/test_instruction_units.py::test_this_checkouts_local_units[deploy-from-master]
+FAILED tests/test_instruction_units.py::test_this_checkouts_local_units[deploy-tree-edit]
+FAILED tests/test_instruction_units.py::test_this_checkouts_local_units[deploy-venv-editable]
+FAILED tests/test_instruction_units.py::test_this_checkouts_local_units[dev-rmx-live-store]
+FAILED tests/test_instruction_units.py::test_this_checkouts_local_units[lead-writes-src]
+FAILED tests/test_instruction_units.py::test_this_checkouts_local_units[no-store-export]
+FAILED tests/test_instruction_units.py::test_this_checkouts_local_units[push-from-deploy]
+FAILED tests/test_instruction_units.py::test_this_checkouts_local_units[release-branch-commit]
+FAILED tests/test_instruction_units.py::test_this_checkouts_local_units[subagent-store-write]
+FAILED tests/test_instruction_units.py::test_this_checkouts_local_units[version-edit]
+FAILED tests/test_instruction_units.py::test_lead_writes_src_gate_passes_on_the_retry
+FAILED tests/test_instruction_units.py::test_replay_record_covers_first_denies[record]
+FAILED tests/test_instruction_dispatch.py::test_deny_who_where[file-tool] - A...
+FAILED tests/test_instruction_dispatch.py::test_deny_who_where[file-tool-reverse]
+FAILED tests/test_instruction_dispatch.py::test_deny_who_where[file-tool-write-new-dir]
+FAILED tests/test_instruction_dispatch.py::test_deny_who_where[relative-into-store]
+FAILED tests/test_instruction_dispatch.py::test_deny_who_where[relative-out-of-store]
+51 failed, 270 passed, 1 skipped in 151.61s (0:02:31)
+exit 1

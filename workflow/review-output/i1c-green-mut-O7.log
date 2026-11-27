@@ -1,0 +1,325 @@
+# local-lane slot=rmxtest3 sha=cdbf5a6999686b08e0d4368d4cb37e7fe9b3f215 start=2026-11-26 14:22:32 load={ 13.43 15.71 18.38 }
+pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest3/lane/runs.noindex/i1c-green-mut-O7.syoR/src/refmatrix as checked-hash (bug-037)
+........................................................................ [ 28%]
+........................................................................ [ 56%]
+........FF...................................F.......F........F...F..... [ 85%]
+.....................................                                    [100%]
+=================================== FAILURES ===================================
+_____________ test_first_denies_fire_and_pass[dev-rmx-live-store] ______________
+
+uid = 'dev-rmx-live-store'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest3/pytest-236/test_first_denies_fire_and_pas0')
+
+    @pytest.mark.parametrize("uid", list(FIRST_DENIES))
+    def test_first_denies_fire_and_pass(uid, tmp_path):
+        """task-I1.c #units, AC-2, AC-4, AC-5 (the deny half), risks 3 and 6, mutation M2. Each
+        unit's spec row as calls through the GENERATED dispatcher (prefilter included), as Claude
+        Code fires it: every `fire` call is denied with the unit's text and one ledger row; every
+        `pass` call (the spec's "must pass" column, the sibling forms of the pattern, and for a
+        `who` / `where` / `when` unit a call that differs from a fire only in that state) is not
+        delivered by the unit. `where` and `when` follow the call's effective target: a leading
+        `cd <dir> &&`, `git -C`, `--root`, `REFMATRIX_ROOT=` (I1.b3 D3) and, for a file tool, the
+        directory of `file_path` (I1.c D3). `commit-before-mutation`'s state is real git: the
+        sandbox project and `dirty` have a modified README.md, `testsdirty` only a modified test.
+        HEAD (no unit written): every `fire` call goes through the generated command and is not
+        denied (AC-2's seen-failing list)."""
+        root, proj, hooks, compiled = _first_deny_sandbox()
+        dirs = _case_dirs(proj, tmp_path)
+        problems = []
+        first = None
+        if uid not in compiled:
+            problems.append(f"{uid}: not in the compiled table: no unit file at "
+                            f"{LAYER_PATH[FIRST_DENIES[uid][0]] / (uid + '.md')}")
+        else:
+            first = compiled[uid]["text"].strip().splitlines()[0][:40]
+        for n, case in enumerate(_FIRST_DENY_CASES[uid]):
+            problems += _run_case(root, proj, hooks, uid, first, n, case, dirs)
+>       assert not problems, f"{uid}: {len(problems)} case(s) do not hold:\n" + "\n".join(problems)
+E       AssertionError: dev-rmx-live-store: 2 case(s) do not hold:
+E         pass[5] main@proj '.venv-eval/bin/rmx --root /private/tmp/pytest-of-rmxtest3/pytest-236/test_first_denies_fire_and_pas0/scratch s': the unit fired on a pass envelope: '{"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": "[rmx rule: dev-rmx-live-store]\\nThe dev-venv `rmx` never runs against a live store: a bumped version trips the hub\\nhandshake and restarts the fleet, and dev code writing beside the daem'
+E         pass[5] main@proj '.venv-eval/bin/rmx --root /private/tmp/pytest-of-rmxtest3/pytest-236/test_first_denies_fire_and_pas0/scratch s': the unit was delivered on a pass envelope: ['denied']
+E       assert not ["pass[5] main@proj '.venv-eval/bin/rmx --root /private/tmp/pytest-of-rmxtest3/pytest-236/test_first_denies_fire_and_p...rmxtest3/pytest-236/test_first_denies_fire_and_pas0/scratch s': the unit was delivered on a pass envelope: ['denied']"]
+
+tests/test_instruction_units.py:1142: AssertionError
+____________ test_first_denies_fire_and_pass[subagent-store-write] _____________
+
+uid = 'subagent-store-write'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest3/pytest-236/test_first_denies_fire_and_pas1')
+
+    @pytest.mark.parametrize("uid", list(FIRST_DENIES))
+    def test_first_denies_fire_and_pass(uid, tmp_path):
+        """task-I1.c #units, AC-2, AC-4, AC-5 (the deny half), risks 3 and 6, mutation M2. Each
+        unit's spec row as calls through the GENERATED dispatcher (prefilter included), as Claude
+        Code fires it: every `fire` call is denied with the unit's text and one ledger row; every
+        `pass` call (the spec's "must pass" column, the sibling forms of the pattern, and for a
+        `who` / `where` / `when` unit a call that differs from a fire only in that state) is not
+        delivered by the unit. `where` and `when` follow the call's effective target: a leading
+        `cd <dir> &&`, `git -C`, `--root`, `REFMATRIX_ROOT=` (I1.b3 D3) and, for a file tool, the
+        directory of `file_path` (I1.c D3). `commit-before-mutation`'s state is real git: the
+        sandbox project and `dirty` have a modified README.md, `testsdirty` only a modified test.
+        HEAD (no unit written): every `fire` call goes through the generated command and is not
+        denied (AC-2's seen-failing list)."""
+        root, proj, hooks, compiled = _first_deny_sandbox()
+        dirs = _case_dirs(proj, tmp_path)
+        problems = []
+        first = None
+        if uid not in compiled:
+            problems.append(f"{uid}: not in the compiled table: no unit file at "
+                            f"{LAYER_PATH[FIRST_DENIES[uid][0]] / (uid + '.md')}")
+        else:
+            first = compiled[uid]["text"].strip().splitlines()[0][:40]
+        for n, case in enumerate(_FIRST_DENY_CASES[uid]):
+            problems += _run_case(root, proj, hooks, uid, first, n, case, dirs)
+>       assert not problems, f"{uid}: {len(problems)} case(s) do not hold:\n" + "\n".join(problems)
+E       AssertionError: subagent-store-write: 2 case(s) do not hold:
+E         pass[18] sub@proj 'rmx --root /private/tmp/pytest-of-rmxtest3/pytest-236/test_first_denies_fire_and_pas1/scratch sync': the unit fired on a pass envelope: '{"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": "[rmx rule: subagent-store-write]\\nSubagents are read-only on every live store: no `rmx` write or lifecycle verb (`sync`,\\n`ingest`, `memory add|forget|organise`, `memory compile --apply`'
+E         pass[18] sub@proj 'rmx --root /private/tmp/pytest-of-rmxtest3/pytest-236/test_first_denies_fire_and_pas1/scratch sync': the unit was delivered on a pass envelope: ['denied']
+E       assert not ["pass[18] sub@proj 'rmx --root /private/tmp/pytest-of-rmxtest3/pytest-236/test_first_denies_fire_and_pas1/scratch syn...test3/pytest-236/test_first_denies_fire_and_pas1/scratch sync': the unit was delivered on a pass envelope: ['denied']"]
+
+tests/test_instruction_units.py:1142: AssertionError
+_____________ test_this_checkouts_local_units[dev-rmx-live-store] ______________
+
+uid = 'dev-rmx-live-store'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest3/pytest-236/test_this_checkouts_local_unit4')
+
+    @pytest.mark.parametrize("uid", sorted(set(LOCAL_FIRST_DENIES)
+                                           | {u.frontmatter(p)[0].get("id")
+                                              for p in u.checkout_local_files()
+                                              if u._unit_bearing(p)}))
+    def test_this_checkouts_local_units(uid, tmp_path):
+        """task-I1.c AC-1 (local units): this checkout's `.claude/` layer compiles (every local unit
+        of it, with a real `--apply` in a sandbox project), and each of `uid`'s `fire` / `pass`
+        envelopes goes through the runner and then through the generated command, as
+        `test_packaged_unit_fixtures` does for packaged units. Parametrized over the eleven local
+        units the spec names plus any other local unit file of the checkout (it runs in a clone).
+        HEAD: no `.claude/triggers/`."""
+        from refmatrix import instructions
+        hits = [p for p in u.checkout_local_files()
+                if u._unit_bearing(p) and u.frontmatter(p)[0].get("id") == uid]
+        assert len(hits) == 1, (f"{uid}: want one local unit file in {u.CHECKOUT_LOCAL}; "
+                                f"found {hits}")
+        path = hits[0]
+        unit = instructions.load_unit(path)
+        results = instructions.run_fixtures(unit)
+        assert results, f"{uid}: no fixtures"
+        bad = [(x.side, x.index, x.reason) for x in results if not x.ok]
+>       assert not bad, f"{uid}: fixtures fail through the runner: {bad}"
+E       AssertionError: dev-rmx-live-store: fixtures fail through the runner: [('pass', 1, 'a pass envelope fired (deny)')]
+E       assert not [('pass', 1, 'a pass envelope fired (deny)')]
+
+tests/test_instruction_units.py:1259: AssertionError
+________________ test_replay_record_covers_first_denies[record] ________________
+
+case = 'record'
+
+    @pytest.mark.parametrize("case", ["record", "planted-good", "planted-missing-unit",
+                                      "planted-hit-without-verdict"])
+    def test_replay_record_covers_first_denies(case):
+        """task-I1.c AC-7, AC-11: `workflow/measurements/instruction-replay.md` holds, per unit,
+        the events scanned and the hits; a hit has its hash and a verdict; `version-edit` names its
+        unmeasurable binds; every who-bound or stateful unit says its count is an upper bound. The
+        planted records prove the check fails (CLAUDE.md #test-discipline rule 5).
+        HEAD: no record."""
+        if case == "record":
+>           assert REPLAY_RECORD.is_file(), f"AC-7: no replay record at {REPLAY_RECORD}"
+E           AssertionError: AC-7: no replay record at /Users/rmxtest3/lane/runs.noindex/i1c-green-mut-O7.syoR/workflow/measurements/instruction-replay.md
+E           assert False
+E            +  where False = is_file()
+E            +    where is_file = PosixPath('/Users/rmxtest3/lane/runs.noindex/i1c-green-mut-O7.syoR/workflow/measurements/instruction-replay.md').is_file
+
+tests/test_instruction_units.py:1362: AssertionError
+___________________ test_deny_who_where[root-flag-no-store] ____________________
+
+case = 'root-flag-no-store'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest3/pytest-236/test_deny_who_where_root_flag_0')
+
+    @pytest.mark.parametrize("case", list(_AC1) + list(_AC10) + list(_D3_REL))
+    def test_deny_who_where(case, tmp_path):
+        """AC-1. `dispatch-deny-sub-store` is bound `who: subagent`, `where: store`. A subagent's
+        (or a teammate's) call in the store tree -> a JSON deny at exit 0 whose reason is the
+        unit's text (its `Instead:` line included) and ONE `denied` ledger row with D7's keys, the
+        unit's compiled sha, the agent id and type, and no command or path text. The main
+        session's call -> nothing. `where` is judged on the EFFECTIVE target, never the envelope's
+        `cwd` (D3): behind `cd <a no-store dir> &&`, `git -C <it>`, `--root <it>` and
+        `REFMATRIX_ROOT=<it>/.refmatrix` the call is in no store -> nothing; from a no-store cwd,
+        `cd <store tree> &&` moves it INTO the store -> denied. Risk 5: beside a held writer it
+        still denies (the dispatcher never calls the daemon).
+        task-I1.c AC-10 (D3, the `file-tool*` cases): a file tool's `where` is judged in the
+        directory of `file_path`, never the envelope's `cwd` (a subagent's envelope carries the
+        dev tree's `cwd` while it edits a clone). `file-tool`: cwd the store tree, the file in a
+        no-store directory -> denied; `file-tool-reverse`: cwd a no-store directory, the file in
+        the store tree -> nothing; `file-tool-write-new-dir`: a Write that creates a file in a
+        directory that does not exist yet is judged at its nearest existing ancestor (RED's trap).
+        Mutation M1 (the clause removed) fails all three.
+        The `relative-*` cases (L278 (8)): an Edit's relative `file_path` is joined to the
+        envelope's `cwd`, then judged: `pyproject.toml` from the store tree -> denied, from a
+        no-store dir -> nothing; `inner/pyproject.toml` from a no-store dir whose `inner/` is a
+        store tree -> denied; `../…/elsewhere/pyproject.toml` from the store tree -> nothing.
+        Mutant O4 (resolved against the dispatcher's process cwd, the project) fails
+        `relative-no-store`; a join left unnormalised (`<cwd>/../x` walked up through its `..`
+        parents back into the store tree) fails `relative-out-of-store`.
+        HEAD: no dispatcher command is generated (I1.b3); with it, `where` reads `cwd` (I1.c), so
+        `relative-into-store` and `relative-out-of-store` fail and the other two hold."""
+        root_unit = ("dispatch-deny-edit-no-store" if case in _AC10 else
+                     "dispatch-deny-edit-store" if case in _D3_REL else "dispatch-deny-sub-store")
+        root, proj, hooks = _setup(root_unit)
+        elsewhere = tmp_path / "elsewhere"
+        elsewhere.mkdir()
+        iu.no_store_above(elsewhere)
+        if case in _D3_REL:
+            rel, where, denied = _D3_REL[case]
+            (elsewhere / "inner" / ".refmatrix").mkdir(parents=True)
+            rel = rel.replace("{out}", os.path.relpath(elsewhere, proj))
+            assert not os.path.isabs(rel), rel
+            form, tool = {}, "Edit"
+            ti = {"file_path": rel, "old_string": "a", "new_string": "b"}
+            cwd = proj if where == "proj" else elsewhere
+            env_in = iu.tool_env(proj, S, "PreToolUse", tool, ti, cwd=cwd)
+            text, deny_text = str(elsewhere), ("DISPATCH-STORE-EDIT-TEXT", "Instead:")
+        elif case in _AC10:
+            tool, file_in, where, denied = _AC10[case]
+            form = {}
+            base = {"proj": proj, "elsewhere": elsewhere,
+                    "elsewhere-new-dir": elsewhere / "newdir" / "deeper"}[file_in]
+            target = base / "zapfile.py"
+            assert not (file_in == "elsewhere-new-dir" and base.exists()), "fixture: dir exists"
+            ti = ({"file_path": str(target), "content": "x = 1\n"} if tool == "Write" else
+                  {"file_path": str(target), "old_string": "a", "new_string": "b"})
+            cwd = proj if where == "proj" else elsewhere
+            env_in = iu.tool_env(proj, S, "PreToolUse", tool, ti, cwd=cwd)
+            text, deny_text = str(target), ("DISPATCH-EDIT-TEXT", "Instead:")
+        else:
+            form, cmd, where, denied = _AC1[case]
+            command = cmd.format(proj=proj, elsewhere=elsewhere)
+            cwd = proj if where == "proj" else elsewhere
+            env_in = iu.bash_env(proj, S, command, cwd=cwd, **form)
+            tool, text, deny_text = "Bash", "zapstore --all", _DENY_TEXT
+        before = len(_ledger(root))
+    
+        held = iu.held_writer(root) if case == "subagent-beside-held-writer" else None
+        try:
+            r = iu.fire_dispatch(root, hooks, env_in, timeout=60)
+        finally:
+            if held is not None:
+                held.close()
+    
+        rows = _ledger(root)[before:]
+        if not denied:
+>           iu.assert_nothing(r, case)
+
+tests/test_instruction_dispatch.py:184: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+r = CompletedProcess(args=['/bin/bash', '-c', 'export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; ...ver wipes a store it does not own.\\n\\nInstead: `zapstore --dry-run` and hand the list to the lead."}}\n', stderr=b'')
+what = 'root-flag-no-store'
+
+    def assert_nothing(r: subprocess.CompletedProcess, what: str = "") -> None:
+        """A call the dispatcher lets through untouched: exit 0, nothing on stdout."""
+        assert r.returncode == 0, (what, r.returncode, r.stderr.decode()[-800:])
+>       assert r.stdout.strip() == b"", f"{what}: expected nothing, got {r.stdout[:600]!r}"
+               ^^^^^^^^^^^^^^^^^^^^^^^
+E       AssertionError: root-flag-no-store: expected nothing, got b'{"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": "[rmx rule: dispatch-deny-sub-store]\\nDISPATCH-DENY-TEXT: a subagent never wipes a store it does not own.\\n\\nInstead: `zapstore --dry-run` and hand the list to the lead."}}\n'
+
+tests/instruction_units_support.py:802: AssertionError
+__________________ test_deny_who_where[root-eq-flag-no-store] __________________
+
+case = 'root-eq-flag-no-store'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest3/pytest-236/test_deny_who_where_root_eq_fl0')
+
+    @pytest.mark.parametrize("case", list(_AC1) + list(_AC10) + list(_D3_REL))
+    def test_deny_who_where(case, tmp_path):
+        """AC-1. `dispatch-deny-sub-store` is bound `who: subagent`, `where: store`. A subagent's
+        (or a teammate's) call in the store tree -> a JSON deny at exit 0 whose reason is the
+        unit's text (its `Instead:` line included) and ONE `denied` ledger row with D7's keys, the
+        unit's compiled sha, the agent id and type, and no command or path text. The main
+        session's call -> nothing. `where` is judged on the EFFECTIVE target, never the envelope's
+        `cwd` (D3): behind `cd <a no-store dir> &&`, `git -C <it>`, `--root <it>` and
+        `REFMATRIX_ROOT=<it>/.refmatrix` the call is in no store -> nothing; from a no-store cwd,
+        `cd <store tree> &&` moves it INTO the store -> denied. Risk 5: beside a held writer it
+        still denies (the dispatcher never calls the daemon).
+        task-I1.c AC-10 (D3, the `file-tool*` cases): a file tool's `where` is judged in the
+        directory of `file_path`, never the envelope's `cwd` (a subagent's envelope carries the
+        dev tree's `cwd` while it edits a clone). `file-tool`: cwd the store tree, the file in a
+        no-store directory -> denied; `file-tool-reverse`: cwd a no-store directory, the file in
+        the store tree -> nothing; `file-tool-write-new-dir`: a Write that creates a file in a
+        directory that does not exist yet is judged at its nearest existing ancestor (RED's trap).
+        Mutation M1 (the clause removed) fails all three.
+        The `relative-*` cases (L278 (8)): an Edit's relative `file_path` is joined to the
+        envelope's `cwd`, then judged: `pyproject.toml` from the store tree -> denied, from a
+        no-store dir -> nothing; `inner/pyproject.toml` from a no-store dir whose `inner/` is a
+        store tree -> denied; `../…/elsewhere/pyproject.toml` from the store tree -> nothing.
+        Mutant O4 (resolved against the dispatcher's process cwd, the project) fails
+        `relative-no-store`; a join left unnormalised (`<cwd>/../x` walked up through its `..`
+        parents back into the store tree) fails `relative-out-of-store`.
+        HEAD: no dispatcher command is generated (I1.b3); with it, `where` reads `cwd` (I1.c), so
+        `relative-into-store` and `relative-out-of-store` fail and the other two hold."""
+        root_unit = ("dispatch-deny-edit-no-store" if case in _AC10 else
+                     "dispatch-deny-edit-store" if case in _D3_REL else "dispatch-deny-sub-store")
+        root, proj, hooks = _setup(root_unit)
+        elsewhere = tmp_path / "elsewhere"
+        elsewhere.mkdir()
+        iu.no_store_above(elsewhere)
+        if case in _D3_REL:
+            rel, where, denied = _D3_REL[case]
+            (elsewhere / "inner" / ".refmatrix").mkdir(parents=True)
+            rel = rel.replace("{out}", os.path.relpath(elsewhere, proj))
+            assert not os.path.isabs(rel), rel
+            form, tool = {}, "Edit"
+            ti = {"file_path": rel, "old_string": "a", "new_string": "b"}
+            cwd = proj if where == "proj" else elsewhere
+            env_in = iu.tool_env(proj, S, "PreToolUse", tool, ti, cwd=cwd)
+            text, deny_text = str(elsewhere), ("DISPATCH-STORE-EDIT-TEXT", "Instead:")
+        elif case in _AC10:
+            tool, file_in, where, denied = _AC10[case]
+            form = {}
+            base = {"proj": proj, "elsewhere": elsewhere,
+                    "elsewhere-new-dir": elsewhere / "newdir" / "deeper"}[file_in]
+            target = base / "zapfile.py"
+            assert not (file_in == "elsewhere-new-dir" and base.exists()), "fixture: dir exists"
+            ti = ({"file_path": str(target), "content": "x = 1\n"} if tool == "Write" else
+                  {"file_path": str(target), "old_string": "a", "new_string": "b"})
+            cwd = proj if where == "proj" else elsewhere
+            env_in = iu.tool_env(proj, S, "PreToolUse", tool, ti, cwd=cwd)
+            text, deny_text = str(target), ("DISPATCH-EDIT-TEXT", "Instead:")
+        else:
+            form, cmd, where, denied = _AC1[case]
+            command = cmd.format(proj=proj, elsewhere=elsewhere)
+            cwd = proj if where == "proj" else elsewhere
+            env_in = iu.bash_env(proj, S, command, cwd=cwd, **form)
+            tool, text, deny_text = "Bash", "zapstore --all", _DENY_TEXT
+        before = len(_ledger(root))
+    
+        held = iu.held_writer(root) if case == "subagent-beside-held-writer" else None
+        try:
+            r = iu.fire_dispatch(root, hooks, env_in, timeout=60)
+        finally:
+            if held is not None:
+                held.close()
+    
+        rows = _ledger(root)[before:]
+        if not denied:
+>           iu.assert_nothing(r, case)
+
+tests/test_instruction_dispatch.py:184: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+r = CompletedProcess(args=['/bin/bash', '-c', 'export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; ...ver wipes a store it does not own.\\n\\nInstead: `zapstore --dry-run` and hand the list to the lead."}}\n', stderr=b'')
+what = 'root-eq-flag-no-store'
+
+    def assert_nothing(r: subprocess.CompletedProcess, what: str = "") -> None:
+        """A call the dispatcher lets through untouched: exit 0, nothing on stdout."""
+        assert r.returncode == 0, (what, r.returncode, r.stderr.decode()[-800:])
+>       assert r.stdout.strip() == b"", f"{what}: expected nothing, got {r.stdout[:600]!r}"
+               ^^^^^^^^^^^^^^^^^^^^^^^
+E       AssertionError: root-eq-flag-no-store: expected nothing, got b'{"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": "[rmx rule: dispatch-deny-sub-store]\\nDISPATCH-DENY-TEXT: a subagent never wipes a store it does not own.\\n\\nInstead: `zapstore --dry-run` and hand the list to the lead."}}\n'
+
+tests/instruction_units_support.py:802: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_instruction_units.py::test_first_denies_fire_and_pass[dev-rmx-live-store]
+FAILED tests/test_instruction_units.py::test_first_denies_fire_and_pass[subagent-store-write]
+FAILED tests/test_instruction_units.py::test_this_checkouts_local_units[dev-rmx-live-store]
+FAILED tests/test_instruction_units.py::test_replay_record_covers_first_denies[record]
+FAILED tests/test_instruction_dispatch.py::test_deny_who_where[root-flag-no-store]
+FAILED tests/test_instruction_dispatch.py::test_deny_who_where[root-eq-flag-no-store]
+6 failed, 247 passed in 220.59s (0:03:40)
+exit 1

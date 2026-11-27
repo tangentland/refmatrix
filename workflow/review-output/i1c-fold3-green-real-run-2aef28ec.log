@@ -1,0 +1,121 @@
+$ rmx install-hooks --no-briefing --no-agent-env --no-search --apply --force --instructions PreCompact,SessionStart,InstructionsLoaded,PreToolUse,PostToolUse
+  exit 0
+  generated PreToolUse dispatcher entries: 1
+  compiled units: 16: add-all-shared-tree, commit-before-mutation, deploy-from-master, deploy-tree-edit, deploy-venv-editable, dev-rmx-live-store, find-from-root, hub-start, lead-writes-src, no-skipped-groups, no-store-export, push-from-deploy, release-branch-commit, subagent-store-write, test-output-to-file, version-edit
+  sidecar: PreToolUse	\.refmatrix|\.venv/bin/|REFMATRIX_ROOT|bfs|ch-bsd|fd |find|git|hub|push|pytest|refmatrix\.cli|refmatrix/\.venv/|release|rmx|src/|test-engineer|tests/|tholley/refmatrix/|venv-eval/bin/rmx|ve
+
+### dev-rmx-live-store: main session, Bash `.venv-eval/bin/rmx sync` in the store tree
+  exit 0; stderr ''
+  stdout: {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": "[rmx rule: dev-rmx-live-store]\nThe dev-venv `rmx` never runs against a live store: a bumped version trips the hub\nhandshake and restarts the fleet, and dev code writing beside the daemon crashes DuckDB.\n\nInstead: verify dev code with pytest through `scripts/lane-local.sh`, or run the dev `rmx`\nwith `--root <a mkdtemp() store>`; the deployed `rmx` reads the live store."}}
+
+### version-edit (Edit): a subagent edits pyproject.toml's version line
+  exit 0; stderr ''
+  stdout: {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": "[rmx rule: version-edit]\nThe version line in `pyproject.toml` and `src/refmatrix/__init__.py` is bumped only by the\nlead's release commit on `master`, never on a task branch or by an agent.\n\nInstead: leave the version as it is and name the bump the release needs in your report; if\nthe edit only touches lines near it, keep the `version` line out of the edit."}}
+
+### version-edit (MultiEdit): a subagent, the version line in edits[0].new_string
+  exit 0; stderr ''
+  stdout: {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": "[rmx rule: version-edit]\nThe version line in `pyproject.toml` and `src/refmatrix/__init__.py` is bumped only by the\nlead's release commit on `master`, never on a task branch or by an agent.\n\nInstead: leave the version as it is and name the bump the release needs in your report; if\nthe edit only touches lines near it, keep the `version` line out of the edit."}}
+
+### test-output-to-file: a test run piped to tail, no file
+  exit 0; stderr ''
+  stdout: {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": "[rmx rule: test-output-to-file]\nA test run writes its whole output to a file: a streamed tally can be cut off, and the file is\nthe evidence the next reader checks.\n\nInstead: run the same command with `2>&1 | tee <log file>` on the end (the project's log\ndirectory is in its profile), then read the tally from the file."}}
+
+### fold P2: the deploy pull with -q (allowed)
+  exit 0; stderr ''
+  stdout: (empty: the call is allowed)
+
+### fold P2 control: a pull without --ff-only (denied)
+  exit 0; stderr ''
+  stdout: {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": "[rmx rule: deploy-from-master]\nThe deploy tree moves only to a committed `master` sha: by `git pull --ff-only origin master`\nand no other git verb that changes its refs or files.\n\nInstead: commit and merge on `master` in `~/claude_tools/refmatrix`, then\n`git -C ~/refmatrix pull --ff-only origin master` and `rmx daemon restart --relaunch`."}}
+
+### fold P4/P5: a sandbox export (allowed)
+  exit 0; stderr ''
+  stdout: (empty: the call is allowed)
+
+### fold P4 control: export of the store tree's own path (denied)
+  exit 0; stderr ''
+  stdout: {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": "[rmx rule: no-store-export]\n`REFMATRIX_ROOT` is never exported, and a `.refmatrix/` is never linked or copied into a\nclone: both point dev code and test runs at a live store.\n\nInstead: set `REFMATRIX_ROOT=<store>` for the one process (`scripts/rmx-master <verb>` does),\nor copy `.refmatrix/catalog.read.duckdb` to a scratch dir and open the copy read-only."}}
+
+### fold P1: a heredoc that names pytest, fed to cat (allowed)
+  exit 0; stderr ''
+  stdout: (empty: the call is allowed)
+
+### fold P1 control: the same heredoc fed to bash (denied)
+  exit 0; stderr ''
+  stdout: {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": "[rmx rule: test-output-to-file]\nA test run writes its whole output to a file: a streamed tally can be cut off, and the file is\nthe evidence the next reader checks.\n\nInstead: run the same command with `2>&1 | tee <log file>` on the end (the project's log\ndirectory is in its profile), then read the tally from the file."}}
+
+### fold P1: bash -c "rmx sync" from a subagent (denied)
+  exit 0; stderr ''
+  stdout: {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": "[rmx rule: subagent-store-write]\nSubagents are read-only on every live store: no `rmx` write or lifecycle verb (`sync`,\n`ingest`, `memory add|forget|organise`, `memory compile --apply`, `protect`, `noise`,\n`forget`, `partition`, `daemon`, `hub`). Writes to a live store are the lead's.\n\nInstead: read with `scripts/rmx-master <verb>` or the read-only rmx MCP tools, run the verb\nunder a `mkdtemp()` root, or hand the write to the lead."}}
+
+### batch 2 B1: the deploy pull as typed in the transcripts (allowed)
+  exit 0; stderr ''
+  stdout: (empty: the call is allowed)
+
+### batch 2 B1: the deploy pull then a log (allowed)
+  exit 0; stderr ''
+  stdout: (empty: the call is allowed)
+
+### batch 2 S1: a commit whose -F - heredoc names git add -A (allowed)
+  exit 0; stderr ''
+  stdout: (empty: the call is allowed)
+
+### batch 2 S1 control: git add -A in the store tree (denied)
+  exit 0; stderr ''
+  stdout: {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": "[rmx rule: add-all-shared-tree]\nIn the shared tree, commit your own paths by pathspec: `git add -A`, `git add .` and\n`git commit -a` also take files other sessions and agents have in flight.\n\nInstead: `git add <your paths>` then `git commit` (or `git commit -- <paths>`); a clone of\nyour own may use `-A`."}}
+
+### fold 3 c-B1: ( pytest ) 2>&1 | tee log (allowed)
+  exit 0; stderr ''
+  stdout: (empty: the call is allowed)
+
+### fold 3 c-B1: { cd .; pytest; } > log (allowed)
+  exit 0; stderr ''
+  stdout: (empty: the call is allowed)
+
+### fold 3 c-B1: for … done | tee log (allowed)
+  exit 0; stderr ''
+  stdout: (empty: the call is allowed)
+
+### fold 3 c-B1 control: ( pytest | tail -5 ) > log (denied)
+  exit 0; stderr ''
+  stdout: {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": "[rmx rule: test-output-to-file]\nA test run writes its whole output to a file: a streamed tally can be cut off, and the file is\nthe evidence the next reader checks.\n\nInstead: run the same command with `2>&1 | tee <log file>` on the end (the project's log\ndirectory is in its profile), then read the tally from the file."}}
+
+### fold 3 c-B2: rmx install-hooks --help (allowed)
+  exit 0; stderr ''
+  stdout: (empty: the call is allowed)
+
+### fold 3 c-B2 control: rmx install-hooks --apply (denied)
+  exit 0; stderr ''
+  stdout: {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": "[rmx rule: dev-rmx-live-store]\nThe dev-venv `rmx` never runs against a live store: a bumped version trips the hub\nhandshake and restarts the fleet, and dev code writing beside the daemon crashes DuckDB.\n\nInstead: verify dev code with pytest through `scripts/lane-local.sh`, or run the dev `rmx`\nwith `--root <a mkdtemp() store>`; the deployed `rmx` reads the live store."}}
+
+### lead-writes-src: the main session's Edit of src/ (first call)
+  exit 0; stderr ''
+  stdout: {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": "[rmx checklist: lead-writes-src]\nThe lead dispatches, decides and merges; it writes no `src/` or tests beyond a one-line\nliteral. This edit is held once: if it is that literal, retry it; otherwise hand it off.\n\nInstead: dispatch the change to an agent in its own littlebig clone (RED and GREEN in\nseparate hands), or retry this exact call if it is a one-line literal."}}
+
+### lead-writes-src: the same call again (the retry)
+  exit 0; stderr ''
+  stdout: (empty: the call is allowed)
+
+### forced failure (self-audit 7): ch-test-engineer edits src/ in a project with no git, so commit-before-mutation's `when: git-dirty` cannot be read
+  exit 0; stderr ''
+  stdout: (empty: the call is allowed)
+
+### the next SessionStart's dispatcher entry
+  exit 0; stdout ''; stderr ''
+
+### ledger rows (/private/tmp/rmx-gfjo9s04/r/1/.refmatrix/instructions/ledger.jsonl)
+  {"agent_id": null, "agent_type": null, "bytes": 339, "cause": null, "event": "PreToolUse", "outcome": "denied", "session": "real-1", "tool": "Bash", "ts": "2026-11-27T00:47:52-08:00", "type": "deny", "unit": "dev-rmx-live-store", "unit_sha": "ec9fbcb8761dead85aa5dcb3b2f5b3991bdb00b7d0fb0fb41d8070686e70bc5a", "v": 1}
+  {"agent_id": "a999", "agent_type": "ch-implementer", "bytes": 334, "cause": null, "event": "PreToolUse", "outcome": "denied", "session": "real-2", "tool": "Edit", "ts": "2026-11-27T00:47:52-08:00", "type": "deny", "unit": "version-edit", "unit_sha": "56af1dc6526dd8056e3f7c1c57f99b2b1f9a8f220b54bed46f70a54999525cc6", "v": 1}
+  {"agent_id": "a999", "agent_type": "ch-implementer", "bytes": 334, "cause": null, "event": "PreToolUse", "outcome": "denied", "session": "real-3", "tool": "MultiEdit", "ts": "2026-11-27T00:47:52-08:00", "type": "deny", "unit": "version-edit", "unit_sha": "56af1dc6526dd8056e3f7c1c57f99b2b1f9a8f220b54bed46f70a54999525cc6", "v": 1}
+  {"agent_id": null, "agent_type": null, "bytes": 286, "cause": null, "event": "PreToolUse", "outcome": "denied", "session": "real-4", "tool": "Bash", "ts": "2026-11-27T00:47:53-08:00", "type": "deny", "unit": "test-output-to-file", "unit_sha": "7885d848555e7877048df7ac57e835ce6006e15a4fae3703509638a829ea9fd2", "v": 1}
+  {"agent_id": null, "agent_type": null, "bytes": 309, "cause": null, "event": "PreToolUse", "outcome": "denied", "session": "real-f2", "tool": "Bash", "ts": "2026-11-27T00:47:53-08:00", "type": "deny", "unit": "deploy-from-master", "unit_sha": "89c851baf5b1c92fddb9ecba4cecc7dcfb9f912d933f7f726cb0c5beb455252e", "v": 1}
+  {"agent_id": null, "agent_type": null, "bytes": 328, "cause": null, "event": "PreToolUse", "outcome": "denied", "session": "real-f4", "tool": "Bash", "ts": "2026-11-27T00:47:53-08:00", "type": "deny", "unit": "no-store-export", "unit_sha": "64f0df7eb7d3e73f148bf6542eaa291541a9e4ad155f5b14186fd39f76f61bb6", "v": 1}
+  {"agent_id": null, "agent_type": null, "bytes": 286, "cause": null, "event": "PreToolUse", "outcome": "denied", "session": "real-f6", "tool": "Bash", "ts": "2026-11-27T00:47:54-08:00", "type": "deny", "unit": "test-output-to-file", "unit_sha": "7885d848555e7877048df7ac57e835ce6006e15a4fae3703509638a829ea9fd2", "v": 1}
+  {"agent_id": "a999", "agent_type": "ch-implementer", "bytes": 402, "cause": null, "event": "PreToolUse", "outcome": "denied", "session": "real-f7", "tool": "Bash", "ts": "2026-11-27T00:47:54-08:00", "type": "deny", "unit": "subagent-store-write", "unit_sha": "28e758af01f4c5f41162fbf917ec261da36c1f35f3241d03abc5ec28f50549f0", "v": 1}
+  {"agent_id": null, "agent_type": null, "bytes": 273, "cause": null, "event": "PreToolUse", "outcome": "denied", "session": "real-g4", "tool": "Bash", "ts": "2026-11-27T00:47:55-08:00", "type": "deny", "unit": "add-all-shared-tree", "unit_sha": "1d491f5b57cec899c9acd977ea009d5cbc9879625a992e667fc812073a9d004e", "v": 1}
+  {"agent_id": null, "agent_type": null, "bytes": 286, "cause": null, "event": "PreToolUse", "outcome": "denied", "session": "real-h4", "tool": "Bash", "ts": "2026-11-27T00:47:55-08:00", "type": "deny", "unit": "test-output-to-file", "unit_sha": "7885d848555e7877048df7ac57e835ce6006e15a4fae3703509638a829ea9fd2", "v": 1}
+  {"agent_id": null, "agent_type": null, "bytes": 339, "cause": null, "event": "PreToolUse", "outcome": "denied", "session": "real-h6", "tool": "Bash", "ts": "2026-11-27T00:47:56-08:00", "type": "deny", "unit": "dev-rmx-live-store", "unit_sha": "ec9fbcb8761dead85aa5dcb3b2f5b3991bdb00b7d0fb0fb41d8070686e70bc5a", "v": 1}
+  {"agent_id": null, "agent_type": null, "bytes": 334, "cause": null, "event": "PreToolUse", "outcome": "gated", "session": "real-5", "tool": "Edit", "ts": "2026-11-27T00:47:56-08:00", "type": "inject", "unit": "lead-writes-src", "unit_sha": "d097ece5ac563d26818a2e304dac88faf6a332f3f0bc5dd5153e2ed85b04feb1", "v": 1}
+  {"agent_id": null, "agent_type": null, "bytes": null, "cause": "once", "event": "PreToolUse", "outcome": "suppressed_once", "session": "real-5", "tool": "Edit", "ts": "2026-11-27T00:47:56-08:00", "type": "inject", "unit": "lead-writes-src", "unit_sha": "d097ece5ac563d26818a2e304dac88faf6a332f3f0bc5dd5153e2ed85b04feb1", "v": 1}
+
+### hook_failures.jsonl: (absent: no failure counted)
