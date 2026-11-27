@@ -103,7 +103,10 @@ def _new_project(prefix: str):
 
 @pytest.fixture
 def proj_inproc(monkeypatch):
-    _pin_child_pythonpath(monkeypatch)
+    """Everything runs in this process, so no child `PYTHONPATH` is pinned. Pinning it (the
+    first draft did, L306 (4)) let the in-process bridge's vector drain start a private
+    `embed_worker` that nothing stopped: 3 leaks in `311r6-red-2`. Unpinned, this fixture is the
+    `inproc` route of `test_bridge_move_safety`'s in-process bridge tests."""
     base, proj, root = _new_project("r6-")
     monkeypatch.setenv("REFMATRIX_ROOT", str(root))
     monkeypatch.delenv("RMX_PARTITION", raising=False)
