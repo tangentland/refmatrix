@@ -7,7 +7,7 @@ metadata:
   node_type: plan
   status: approved
   created: 2026-11-08
-  updated: 2026-11-13
+  updated: 2026-11-15
 ---
 
 # Plan 27: memory fleet rollout {#root}
@@ -22,6 +22,9 @@ the r6-lite confirm closed r5 s1, m2 and m6 (MEH-only). Execution waits on plan-
 ([[plan-26-memory-organisation#overlap-26-9-plan-27]], L10). Revised 2026-11-13 ([[#rev-round-6]]).
 Plan 27 changes no behaviour of its own, apart from the merge mode in task 27.0. It applies the
 deployed `rmx memory organise` verb dir by dir.
+**Freshness, 2026-11-15 ([[#rev-note-fresh]]):** re-read against `master` `b2f74b0` (0.84.0) and
+the fleet as it is. It runs under the pre-mod freeze as part of item 5
+([[plan-of-plans#freeze]]), when its own preconditions hold (ruling L78).
 
 rel: depends-on -> [[plan-26-memory-organisation]]
 rel: depends-on -> [[constitution]]
@@ -49,6 +52,15 @@ column has been stale since the 0.82.0 fleet hook re-install. [[task-27.1-fleet-
 re-measures every column read-only and rewrites the table, with a dated note and each changed
 cell marked, before any other 27.x step reads it. {#survey-refresh}
 
+**Known to be stale on 2026-11-15, ahead of that refresh** (read-only; 27.1 AC-0 still measures
+everything): {#survey-stale-1115}
+- there are 30 `~/.claude/projects/*/memory` dirs, not the 21 listed;
+- refmatrix's dir holds 328 top-level memory files (47 save-states) and 83 impressions;
+- every one of the 8 roster repos has the SessionStart bridge since the 0.83.0 fleet step, so
+  each "**no**" and "to inventory" in the bridge column for them is out of date;
+- `~/enduris/thiquet` is no longer supervised (2026-11-14); bdep/thiquet and bdep/cat-herder
+  have a store, no daemon and no registry entry; atlftpd is supervised.
+
 Columns: memories, top-level, save-states, store and daemon, bridge hook. The store column says
 which `.refmatrix/` the project's `default_memory_dir(repo)` slug maps from. The bridge column
 says whether the project has the SessionStart `ingest-gmd --as-memory` hook.
@@ -73,15 +85,22 @@ Empty dirs (`-viascope-src-viascope`, `-viascope2-docs`) need nothing beyond bei
 
 - **A memory dir reaches a store only through the bridge.** The bridge runs inside
   `rmx save-state` (`finalize_save_state` → `_sync_memory_dir`) and from the SessionStart
-  `ingest-gmd --as-memory --detach '<memdir>'` hook (`hooks.py:289-306`). cliquedb and viascope
+  `ingest-gmd --as-memory --detach '<memdir>'` hook (`hooks.py:289-306` on 2026-11-08; `hooks.py:400-406`
+  at `b2f74b0`). cliquedb and viascope
   have neither the hook nor (in viascope's case) any save-state. viascope's 146 memories may
   never have been bridged in full. 27.1 measures this.
-  - **Stale since 0.82.0 (2026-11-13, L13; `contra-a.md` Ca-8).** The 2026-11-10 re-install put
+  - **Stale since 0.82.0 (2026-11-13, L13; [[pop-2026-11-13-contra-a]] Ca-8).** The 2026-11-10 re-install put
     the SessionStart bridge into viascope's, cliquedb's and cliquet's `.claude/settings.json` (one
     `ingest-gmd` line each, read 2026-11-13). The re-install was driven from `rmx hub status`, so it
     missed `bdep/thiquet` and `bdep/atlftpd`, which still run the pre-26.2 silent bodies
     ([[project_fleet_hooks_found_by_marker_not_hub]]). 27.1 AC-0 rewrites this bullet from its
     own measurement. {#facts-hooks-0820}
+  - **Superseded by the 0.83.0 fleet step (2026-11-15).** Ruling L77 re-installed the full hook
+    layer in all 8 roster repos, found from the known candidate list
+    ([[project_fleet_roster_1114#roster]]): refmatrix, cliquedb, viascope, orderly, cliquet,
+    atldb, atlftpd and bdep/thiquet. So "cliquedb and viascope have neither the hook" above is
+    history, and bdep/thiquet and atlftpd are no longer missed. What `install-hooks --check`
+    cannot see has not changed (bug-209). {#facts-hooks-0830}
 - **Future save-states land in `savestates/` automatically everywhere.** Every project runs the
   one deployed `~/bin/rmx`. A project with no rmx hooks only gets save-states from
   `rmx save-state` (deployed code) or from an agent writing a file by hand. The hand-written case
@@ -101,6 +120,8 @@ Empty dirs (`-viascope-src-viascope`, `-viascope2-docs`) need nothing beyond bei
    changes in this step.
 2. **Fix the two wrong mappings before migrating them.** viascope2 folds into viascope (27.2,
    using 27.0's merge mode). Supervision moves from `~/enduris/thiquet` to bdep/thiquet (27.3).
+   The first half happened on 2026-11-14: the enduris daemon was dropped at the user's word
+   ([[task-27.3-thiquet-store-repoint#half-done]]).
 3. **Quiet dirs one at a time (27.4).** Smallest first. Back up, apply, run a recall check where
    a store exists, then move to the next dir. The home dir (global store) goes last of these.
 4. **cliquedb last (27.5).** It has an active session. Stage the run, announce it on
@@ -212,6 +233,9 @@ Round 1 added these rules (see [[#rev-round-1]]):
   byte-compared. That window is the one queue item 1 opens for 0.83.0, and later ones are batched
   where install windows fall together. Each window is user-gated. A repo that 27.6 reports as
   drifted goes into the next window's list. Plan-27 runs no `install-hooks` itself. {#q3-rehost}
+  **2026-11-15:** that first window ran with 0.83.0 (ruling L77), over the known candidate
+  list. The marker is read over that list, never by a tree walk
+  ([[task-27.1-fleet-inventory#fresh-known-list]]).
 - **Q4: should the home dir (`-Users-tholley`) be bridged into the GLOBAL store's memory
   partition?** DECIDED (r4): organise its files, and do NOT change what it bridges into until 27.1
   shows which partition it lands in today. The global store is the hub's. **Also holds 26.5's
@@ -220,7 +244,9 @@ Round 1 added these rules (see [[#rev-round-1]]):
   ([[task-26.5-memory-organise-verb#r-220c]]).
 - **Q5: what happens to the empty `~/enduris/thiquet` store and its `.obsidian/` and
   `CLAUDE.md`?** DECIDED (r4): unsupervise it, back up `.refmatrix/`, leave a tombstone README, and
-  leave the directory in place for the user to decide.
+  leave the directory in place for the user to decide. **2026-11-15:** the unsupervise step is
+  done (2026-11-14, with the plist backed up); the store backup and the tombstone are still
+  27.3's.
 - **Q6: what about `-bdep-ble-sniffer-mqtt`, whose checkout is not at the expected path?**
   **ANSWERED (user, 2026-11-09):** the repo is `~/github/atollogy/bdep/ble_sniffer_mqtt`
   (origin `bitbucket.org:at0l/ble_sniffer_mqtt`; the memory-dir slug turns `_` into `-`). It has
@@ -236,14 +262,18 @@ The goal stops at every user step a spec names ([[plan-review-2026-11-13#goal-ho
 | 27.2a | the user's review and approval of the converted prose set, before anything leaves viascope's `MEMORY.md` (AC-3) |
 | 27.2 | reading the Q1 overlap diff before apply; the viascope2 archive go (AC-8; delete or move needs a further go) |
 | 27.3 | the explicit acknowledgement before the bdep/thiquet backup (S7) |
-| 27.4 | a failed check or an index refusal, which stops the sequence for a user decision (AC-1, AC-5, AC-6 B4); a dir whose project has a live session waits for its acknowledgement (AC-6 S8) |
+| 27.4 | a failed check or an index refusal, which stops the sequence for a user decision (AC-1, AC-5, AC-6 B4); a dir whose project has a live session waits for its acknowledgement (AC-6 S8); the announced start of a daemon in a project that has none (AC-0, added 2026-11-15) |
 | 27.5 | cliquedb's session acknowledgement on `proj:cliquedb:*`, or the user's confirmation that no session is live; bug-202's restore (AC-5) rides that same window, and a cross-store row stops it for a report |
 | 27.6 | none beyond the report; any hook regeneration waits for a user-gated install window ([[#q3-rehost]]) |
 
 ## Lines that change under plan-review Q8 b (2026-11-13) {#q8-b}
 
-Q8 is open ([[open-questions]]). This plan holds under Q8 a or c. Under Q8 b (save-states kept
-out at ingest), these lines change:
+**Closed 2026-11-13: Q8 = a, as amended by Q9 (D-Q1 is final,
+[[plan-review-2026-11-13#d-q1]]).** No line below changes; the list is kept as a record.
+{#q8-b-closed}
+
+As written while Q8 was open ([[open-questions]]): this plan holds under Q8 a or c. Under Q8 b
+(save-states kept out at ingest), these lines change:
 - the recall of a migrated save-state in [[task-27.5-cliquedb-at-session-boundary]] AC-3 (the
   `savestate_7c4e19d2a8f3` phrase) is replaced by `rmx recall-state`;
 - 27.1's mis-typed save-state counts, and the per-store `refresh_pending` / `moved` terms, lose
@@ -336,7 +366,7 @@ rel: derives-from -> [[bsd-plan26-27-spec-confirm-r6-lite-d396317]]
 ## Revision round 6 (2026-11-13): plan-review folds {#rev-round-6}
 
 Answers [[plan-review-2026-11-13#lead]] L10, L13 and L45, and user decision D-Q5
-([[plan-review-2026-11-13#d-q5]]); spec gap G19. Evidence: `workflow/review-output/pop-2026-11-13/contra-a.md`
+([[plan-review-2026-11-13#d-q5]]); spec gap G19. Evidence: [[pop-2026-11-13-contra-a]]
 Ca-7 and Ca-8. Status is unchanged (`approved`). The revised task specs go through the lead's
 ch-bsd round.
 
@@ -363,6 +393,96 @@ rel: derives-from -> [[bsd-spec-t2-b5fe2d3]]
 
 | decision | basis | status |
 |---|---|---|
-| The spec-wave revisions in this file are approved by the lead on the user's pattern (d9co) after ch-bsd bsd-spec-t2 r8 MEH-only (0B/0S/2M), folded at `8ea3230` per L66 with no further round | `workflow/bullshit/2026-11-14-0105-spec-t2-r8-e3cd4c7.md` (over `spec-wave-t2` up to `e3cd4c7`; r1-r7 in the same ledger) | `metadata.status` stays `approved` |
+| The spec-wave revisions in this file are approved by the lead on the user's pattern (d9co) after ch-bsd bsd-spec-t2 r8 MEH-only (0B/0S/2M), folded at `8ea3230` per L66 with no further round | [[bsd-spec-t2-r8-e3cd4c7]] (over `spec-wave-t2` up to `e3cd4c7`; r1-r7 in the same ledger) | `metadata.status` stays `approved` |
 
 rel: derives-from -> [[bsd-spec-t2-r8-e3cd4c7]]
+
+## Revision note (2026-11-15, freshness) {#rev-note-fresh}
+
+This revision makes the approved plan and its task specs ready to merge to `master`. They were
+approved on 2026-11-14 on branch `spec-wave-t2` (`0fd8a2f`) and never merged. Everything they
+cite was re-read at `master` `b2f74b0`, and the fleet facts were re-read on 2026-11-15 from the
+LaunchAgents directory, the registry file and the roster memories, all read-only. The T2
+findings of [[plan-review-fable-2026-11-14-memory]] are folded. No test was run, no `src/` or
+test file was edited, and no store was opened. Status is unchanged (`approved`).
+
+rel: derives-from -> [[plan-review-fable-2026-11-14-memory]]
+rel: derives-from -> [[plan-review-fable-2026-11-14-queue]]
+rel: depends-on -> [[plan-of-plans#freeze]]
+rel: depends-on -> [[orchestration#planning]]
+
+### What was folded {#rev-note-fresh-fold}
+
+| source | change | where |
+|---|---|---|
+| memory review b3 (blocker) | 27.1 AC-0 reads the hook marker over the known candidate list; no tree walk | [[task-27.1-fleet-inventory#fresh-known-list]], [[#q3-rehost]] |
+| memory review s30 | 27.1 AC-2 and 27.6 AC-3 compare the git hooks byte for byte, because `--check` cannot see them | [[task-27.1-fleet-inventory#fresh-hooks]], [[task-27.6-per-store-compile-and-landing#rev-note-fresh]] |
+| memory review s13 | 27.3: the enduris uninstall is done; AC-4 and AC-6 verify | [[task-27.3-thiquet-store-repoint#half-done]] |
+| memory review s8, s21 | 27.4 AC-0 starts a store's daemon before its preview; 27.1 records which roots are registered | [[task-27.4-quiet-dir-migrations#fresh-daemon-first]], [[task-27.1-fleet-inventory#fresh-registered]] |
+| memory review s7 | Every apply's bridge: a `deferred` report is re-run before any check | 27.0, 27.2, 27.4, 27.5 revision notes |
+| memory review s9 | 27.6 AC-1 asserts recall absence of stale subjects | [[task-27.6-per-store-compile-and-landing#rev-note-fresh]] |
+| memory review, row 27.5 | AC-3 names the hook command; AC-5 says what a surplus anchor is (bug-206) | [[task-27.5-cliquedb-at-session-boundary#rev-note-fresh]] |
+| memory review n1 | Q8 is closed: Q8 = a | [[#q8-b]] |
+| 0.83.0 fleet step (L77) | The hook facts and the survey's bridge column are marked stale with what replaced them | [[#facts-hooks-0830]], [[#survey-stale-1115]] |
+
+{#rev-note-fresh-fold-table}
+
+### What was re-read, and what moved {#rev-note-fresh-cites}
+
+Everything not listed holds as written: the shas, the open-question decisions Q1 to Q6, the
+user gates, and the task list.
+
+| cited | at `b2f74b0` / on 2026-11-15 |
+|---|---|
+| `hooks.py:289-306` (the SessionStart bridge) | `hooks.py:400-406` |
+| "cliquedb and viascope have neither the hook" | both have it since 0.82.0 |
+| "missed `bdep/thiquet` and `bdep/atlftpd`" | re-installed with 0.83.0 |
+| "supervised `~/enduris/thiquet` store" | unsupervised since 2026-11-14; store dir on disk |
+| survey: 21 dirs; refmatrix 357 / 290 / 40 | 30 dirs; refmatrix 328 top-level, 47 save-states, 83 impressions |
+| "atldb and orderly are supervised" | so are atlftpd, cliquedb, cliquet, viascope, refmatrix and the home store (8 labels) |
+| "That window is the one queue item 1 opens for 0.83.0" | it ran (L77) |
+| `rmx install-hooks --check` as the drift check | still blind to `.git/hooks/` (bug-209, `recurring`) |
+
+{#rev-note-fresh-cites-table}
+
+### plan-29 and plan-31 {#rev-note-fresh-plans}
+
+Only 27.0 and 27.2a have code or tests. The other six tasks are live steps run with the
+deployed `rmx`.
+
+- **29.5 and 29.6.** 27.0's command moves to `cli/memory_cmds.py`. No plan-27 spec cites a
+  `cli.py` or `store.py` line, so 29.6 has nothing to rewrite here.
+- **29.3.** 27.0 AC-7 and AC-8 make their git calls through `gitrun.run_git`.
+- **29.4.** 27.0's and 27.2a's tests take their roots from `rmx_sandbox.short_root`. 27.0's is
+  tier `daemon`; 27.2a's is tier `unit`, with its fixtures outside collection.
+- **31.6.** 27.0 AC-1 and AC-4, and 27.2 AC-1, find and rewrite references. They use the one
+  resolver 31.6 defines ([[task-27.0-organise-merge-from#rev-note-fresh-plans]]).
+- **31.2.** No plan-27 AC reads a purge's effect on learned rows.
+- **31.1.** A memory file with a non-string `id` shows up as `unplaceable` in a preview
+  instead of failing a batch; 27.4 AC-4 already leaves such a file in place and names it.
+- **The derive flip.** No plan-27 task edits a derive-pass module. But plan-27 runs after
+  26.5's release, which leaves every fleet store behind code for four passes until it is
+  re-derived ([[task-26.5-memory-organise-verb#fresh-derive]]). If the user's answer to that
+  is "re-derive each store in its plan-27 window", the forced reingest joins 27.3 AC-2, 27.4,
+  27.5 and 27.6 as a step, each with its own backup.
+
+### Proposals for the lead {#rev-note-fresh-proposals}
+
+None of these is decided. Each needs a ruling, or a decision entered in
+[[plan-of-plans#decisions]], before a spec states it as a rule. The plan-26 items are in
+[[plan-26-memory-organisation#rev-note-fresh-proposals]].
+
+- **P27-1: who fixes bug-209.** The byte compare in 27.1 and 27.6 is a procedure. The fix
+  (`--check` diffs each marked `.git/hooks/<name>`) has no owner task. Options: 27.0 carries
+  it, as this plan's only code task; or it is deferred with a review date. Recommended: 27.0
+  carries it, because plan-27's landing report is the first consumer and the change is a few
+  lines beside code 27.0 already touches in the CLI. It needs the freeze's admission, since it
+  is a bug that hides failures and not one that breaks something live. {#p27-1}
+- **P27-2: a twin count in the inventory.** A new 27.1 AC-6 column: per store, the `kind=doc`
+  rows under a memory dir, and how many carry inbound `rel:` edges
+  ([[task-27.1-fleet-inventory#fresh-twins]]). Recommended: yes. It is a read, and it is the
+  number that says whether a store's forced reingest after 26.5 does real work. {#p27-2}
+- **P27-3: cat-herder after 27.4.** 27.4 AC-0 starts cat-herder's daemon so the resolver and
+  the bridge work. Whether it is then supervised for good (`rmx daemon launchctl install`) is
+  not this plan's to decide. Recommended: ask the user once, at 27.4's announcement, as with
+  atlftpd on 2026-11-14. {#p27-3}

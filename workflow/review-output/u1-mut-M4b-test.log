@@ -1,0 +1,87 @@
+# local-lane slot=rmxtest5 sha=811a605f60147b04b1001421b51f40ef870c9a7a start=2026-11-26 14:09:30 load={ 7.84 17.04 18.79 }
+pyc-guard: recompiled 26 timestamp pyc(s) under /Users/rmxtest5/lane/runs/u1-mut-M4b-test.t7hu/src/refmatrix as checked-hash (bug-037)
+FF                                                                       [100%]
+=================================== FAILURES ===================================
+__________________ test_mode_is_textless_counts[scan_prompt] ___________________
+
+uo = {'cue_ids': {13, 14, 15, 18, 19, 20, ...}, 'daemon': <tests.task21_1_support.SandboxDaemon object at 0x107904050>, 'root': PosixPath('/private/tmp/rmx-dru0omgh/r/1/.refmatrix')}
+channel = 'scan_prompt'
+
+    @pytest.mark.parametrize("channel", CHANNELS)
+    def test_mode_is_textless_counts(uo, channel):
+        """AC-7b / D2b + D2c: a session whose ring tail holds 5 Reads, 3 Edits, 2 test runs and 1
+        Agent call, all written by the generated focus hooks: the next delivered AND held-out rows
+        carry `mode` = those counts in their buckets and `mode_n` 11; a session with an empty ring
+        has every bucket 0 and `mode_n` 0; no path or command text is in the call's rows. Kills
+        M4b's `test` leg (the 2 test runs are not `bash`)."""
+        root = uo["root"]
+        prompt = SCAN_PROMPT if channel == "scan_prompt" else RECALL_PROMPT
+        s = _sid("mode")
+        seed_7b_ring(root, s)
+        empty = _sid("mode-empty")
+        with rate(root, "1"):
+            c = Call(root, channel, prompt, s)
+            e0 = Call(root, channel, prompt, empty)
+        want = {"read": 5, "search": 0, "edit": 3, "bash": 0, "test": 2, "agent": 1, "other": 0}
+        assert c.stage("delivered"), f"fixture: no delivered row on {channel}"
+        for e in c.stage("delivered"):
+            assert isinstance(e.get("mode"), dict), "D2b: no `mode` dict on a delivered row"
+        assert c.stage("held_out"), f"AC-7b: no held_out row on {channel} at rate 1"
+        for e in c.stage("delivered") + c.stage("held_out"):
+            assert isinstance(e.get("mode"), dict), f"D2b: no `mode` dict on a {e['stage']} row"
+            assert set(e["mode"]) == set(BUCKETS), sorted(e["mode"])
+>           assert e["mode"] == want and e.get("mode_n") == 11, (e["mode"], e.get("mode_n"))
+E           AssertionError: ({'agent': 1, 'bash': 2, 'edit': 3, 'other': 0, ...}, 11)
+E           assert ({'agent': 1, ...ther': 0, ...} == {'agent': 1, ...ther': 0, ...}
+E             
+E             Omitting 5 identical items, use -vv to show
+E             Differing items:
+E             {'bash': 2} != {'bash': 0}
+E             {'test': 0} != {'test': 2}
+E             Use -v to get more diff)
+
+tests/test_use_observations.py:763: AssertionError
+_________________ test_mode_is_textless_counts[prompt_recall] __________________
+
+uo = {'cue_ids': {13, 14, 15, 18, 19, 20, ...}, 'daemon': <tests.task21_1_support.SandboxDaemon object at 0x107904050>, 'root': PosixPath('/private/tmp/rmx-dru0omgh/r/1/.refmatrix')}
+channel = 'prompt_recall'
+
+    @pytest.mark.parametrize("channel", CHANNELS)
+    def test_mode_is_textless_counts(uo, channel):
+        """AC-7b / D2b + D2c: a session whose ring tail holds 5 Reads, 3 Edits, 2 test runs and 1
+        Agent call, all written by the generated focus hooks: the next delivered AND held-out rows
+        carry `mode` = those counts in their buckets and `mode_n` 11; a session with an empty ring
+        has every bucket 0 and `mode_n` 0; no path or command text is in the call's rows. Kills
+        M4b's `test` leg (the 2 test runs are not `bash`)."""
+        root = uo["root"]
+        prompt = SCAN_PROMPT if channel == "scan_prompt" else RECALL_PROMPT
+        s = _sid("mode")
+        seed_7b_ring(root, s)
+        empty = _sid("mode-empty")
+        with rate(root, "1"):
+            c = Call(root, channel, prompt, s)
+            e0 = Call(root, channel, prompt, empty)
+        want = {"read": 5, "search": 0, "edit": 3, "bash": 0, "test": 2, "agent": 1, "other": 0}
+        assert c.stage("delivered"), f"fixture: no delivered row on {channel}"
+        for e in c.stage("delivered"):
+            assert isinstance(e.get("mode"), dict), "D2b: no `mode` dict on a delivered row"
+        assert c.stage("held_out"), f"AC-7b: no held_out row on {channel} at rate 1"
+        for e in c.stage("delivered") + c.stage("held_out"):
+            assert isinstance(e.get("mode"), dict), f"D2b: no `mode` dict on a {e['stage']} row"
+            assert set(e["mode"]) == set(BUCKETS), sorted(e["mode"])
+>           assert e["mode"] == want and e.get("mode_n") == 11, (e["mode"], e.get("mode_n"))
+E           AssertionError: ({'agent': 1, 'bash': 2, 'edit': 3, 'other': 0, ...}, 11)
+E           assert ({'agent': 1, ...ther': 0, ...} == {'agent': 1, ...ther': 0, ...}
+E             
+E             Omitting 5 identical items, use -vv to show
+E             Differing items:
+E             {'bash': 2} != {'bash': 0}
+E             {'test': 0} != {'test': 2}
+E             Use -v to get more diff)
+
+tests/test_use_observations.py:763: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_use_observations.py::test_mode_is_textless_counts[scan_prompt]
+FAILED tests/test_use_observations.py::test_mode_is_textless_counts[prompt_recall]
+2 failed in 20.32s
+exit 1

@@ -26,7 +26,25 @@ REPO=$(cd "${1:?repo dir}" && pwd); REF=${2:?ref}; NAME=${3:?log name}; shift 3
 NAME=$(printf '%s' "$NAME" | tr '/ ' '--')
 [ $# -gt 0 ] || { echo "local-lane: no test files given" >&2; exit 2; }
 SHA=$(git -C "$REPO" rev-parse --verify "$REF^{commit}") || { echo "local-lane: bad ref $REF" >&2; exit 2; }
-ARGS=$(printf '%q ' "$@")
+# The lane already passes `-q -p no:cacheprovider`. A caller's own `-q` made it `-qq`, which drops
+# the test runner's summary line, so reports were counted from progress dots (bug-341,
+# 2026-11-26). Those two are dropped from the caller's args; every other argument passes through.
+_kept=()
+_skip_next=0
+for _a in "$@"; do
+    if [ "$_skip_next" = 1 ]; then
+        _skip_next=0
+        [ "$_a" = "no:cacheprovider" ] && continue
+        _kept+=("-p")
+    fi
+    case "$_a" in
+        -q) continue ;;
+        -p) _skip_next=1; continue ;;
+    esac
+    _kept+=("$_a")
+done
+[ "$_skip_next" = 1 ] && _kept+=("-p")
+ARGS=$(printf '%q ' "${_kept[@]}")
 # Per-clone cap (the user, 2026-11-26: "we seem to be having management issues with the subagents
 # like time management"): one review queued ~25 runs on the six shared slots and four tracks waited
 # behind it. A run beyond LANE_MAX_PER_REPO (default 3) for the same <repo-dir> is refused, loudly,

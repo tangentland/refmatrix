@@ -76,7 +76,10 @@ several modules):
    implementer folds and the lead checks the diff; no new round. MEH → noted or folded in the
    same commit. The lead may raise a severity, never lower it, and records the consequence that
    decided (consequence package, L213).
-6. **Summary** (short, on the branch) with the [[self-audit]] answers; **merge** `--no-ff`.
+6. **Summary** (short, on the branch) with the [[self-audit]] answers. Before the merge, the
+   lead runs `scripts/ptest.sh --merge-gate` in the dev tree on the branch's sha. It runs the
+   `devtree` tier, which no lane can run (Q99 = a, 2026-11-26; 29.4 `#r7`). Then **merge**
+   `--no-ff`.
 
 **Verify set** (both sizes): the task's tests, plus every test file importing a changed module
 (listed by grep). Never a branch full suite. Failures compared by E line with the last
@@ -124,6 +127,18 @@ failing; never red; the lane). {#task-tests}
 - **Proportionate process.** Before running a band, a round or a table, say what it buys in
   this case; propose the lighter path first. {#proportionate}
 - **Measure before deciding**, read-only, on a copy of `catalog.read.duckdb`. {#measure}
+- **A timing states its conditions** (the user, 2026-11-26: "do the latest changes for the
+  utilization/command efficiency have any impact on measurements past or planned?"). Any latency
+  or CPU reading names:
+  - the machine load at the time, from `workflow/review-output/utilization.jsonl` or
+    `scripts/utilization.py snapshot`;
+  - whether lane runs were in flight;
+  - for a hook or scan-prompt timing, whether `rg` was on the PATH it ran with. Without `rg`, the
+    grep floor's fallback reads the whole tree (bug-337).
+
+  Take the reading under load and not only in a quiet window, as `feedback_measure_the_outcome_not_the_wall`
+  says. Readings taken on this machine before 14:14 on 2026-11-26, while lanes ran, carry
+  Spotlight's indexing of the lane worktrees (bug-336): they err high, never low. {#timing-conditions}
 - **Registry:** every defect found gets a `workflow/bug_registry.md` row. {#registry}
 - **Watch long runs, automatically** (the user, 2026-11-26: "we need a way to produce these
   utilization signals automatically. we should have seen all of this overhead sooner"). While any

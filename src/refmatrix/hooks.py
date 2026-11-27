@@ -79,6 +79,12 @@ PRECOMPACT_SAVE_TIMEOUT_S = 10
 PRECOMPACT_HOOK_MARGIN_S = 30
 
 
+
+# The focus capture's tool matcher (PreToolUse + PostToolUse). Task U1 D2c (bug-326, L255):
+# `Agent|SendMessage|mcp__refmatrix__.*` added; their ring events carry the tool name only.
+FOCUS_CAPTURE_MATCHER = ("Edit|Write|MultiEdit|NotebookEdit|Read|Bash|Grep|Glob|"
+                         "Agent|SendMessage|mcp__refmatrix__.*")
+
 def _store_gate() -> str:
     """The shell lines every generated git hook gates on: exit 0 unless THIS checkout holds a
     store of its own that a sync may write -- a live daemon's socket, or a writer catalog git
@@ -374,13 +380,15 @@ def _claude_hook_block(refmatrix_root: Path, primer: bool = True,
 
     # PostToolUse focus capture on the read/edit/run tools so the focus graph
     # tracks what's being worked on right now (separate matcher so it composes
-    # with the enqueue hook above).
+    # with the enqueue hook above). Task U1 D2c (bug-326, L255): spawns, messages and the
+    # refmatrix MCP reads too, so the ring (and U1's `mode`) can see orchestration work;
+    # `focus hook` records those by tool name only, never their prompt or message text.
     block["hooks"]["PostToolUse"].append({
-        "matcher": "Edit|Write|MultiEdit|NotebookEdit|Read|Bash|Grep|Glob",
+        "matcher": FOCUS_CAPTURE_MATCHER,
         "hooks": [{"type": "command", "command": focus_tool_cmd}],
     })
     block["hooks"].setdefault("PreToolUse", []).append({
-        "matcher": "Edit|Write|MultiEdit|NotebookEdit|Read|Bash|Grep|Glob",
+        "matcher": FOCUS_CAPTURE_MATCHER,
         "hooks": [{"type": "command", "command": focus_tool_pre_cmd}],
     })
 
@@ -572,8 +580,18 @@ def _counted(body: str, refmatrix_root: Path, *, hook: str, kind: str,
             "if [ -n \"$E\" ]; then printf '%s\\n' \"$E\" >&2; fi; "
             "if [ $s -ne 0 ]; then "
             "L=${E##*$'\\n'}; "
-            # cut BEFORE escaping, so the cut never splits an escaped pair
+            # Cut BEFORE escaping, so the cut never splits an escaped pair. The cut counts BYTES
+            # (LC_ALL=C, whatever the hook's locale), then drops a trailing partial UTF-8
+            # sequence: under LC_ALL=C the cut used to split a multibyte character, the row was
+            # invalid UTF-8, read as unreadable, and its count and cause were lost (bsd-i1b3
+            # confirm-lite M-b). Pure bash: no process on this path either.
+            "LC_ALL=C; "
             f"L=${{L:0:{CAUSE_MAX_CHARS}}}; "
+            "case $L in "
+            "*[$'\\xc0'-$'\\xf7']) L=${L%?};; "
+            "*[$'\\xe0'-$'\\xf7'][$'\\x80'-$'\\xbf']) L=${L%??};; "
+            "*[$'\\xf0'-$'\\xf7'][$'\\x80'-$'\\xbf'][$'\\x80'-$'\\xbf']) L=${L%???};; "
+            "esac; "
             "B='\\'; Q='\"'; L=${L//\"$B\"/\"$B$B\"}; "
             "L=${L//\"$Q\"/\"$B$Q\"}; L=${L//$'\\t'/ }; L=${L//[[:cntrl:]]/}; "
             f"if [ -d '{root}' ]; then printf '{row}' \"$(/bin/date +%s)\" \"$s\" \"$L\" "

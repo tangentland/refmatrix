@@ -1,0 +1,416 @@
+# local-lane slot=rmxtest1 sha=7875cec1ee9fb2ece6d85043209c1bb2e55e9157 start=2026-11-26 14:41:20 load={ 7.87 9.90 12.57 }
+pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest1/lane/runs.noindex/i1b3-f2-Y15.QFjc/src/refmatrix as checked-hash (bug-037)
+...........................FF...............F......                      [100%]
+=================================== FAILURES ===================================
+__________________ test_gate_once[subagent-unreadable-marker] __________________
+
+case = 'subagent-unreadable-marker'
+
+    @pytest.mark.parametrize("case", _AC3)
+    def test_gate_once(case):
+        """AC-3 (D5, ADR-0007 #once). Key: (session, agent id or `main`, unit id, unit sha).
+        `repeat`: the first call is denied with the checklist and writes `gated`; the same call
+        again -> nothing and `suppressed_once`. `after-marker`: once entries written at T-100 (the
+        dispatcher's clock is `RMX_INSTRUCTIONS_NOW`), the generated PreCompact marker entry fired
+        at the wall clock, then the call at T+100 -> gated again (the entry is older than the
+        marker), and once more -> suppressed. `subagent-own`: after the main session's gate, a
+        subagent's and a teammate's first call in the same session -> each gated (a subagent never
+        inherits the lead's entries). `subagent-marker`: the subagent's own PreCompact (with its
+        `agent_id`) resets ITS entry, not the main session's. `changed-sha`: the skill's checklist
+        edited and re-applied -> a new sha -> gated again, with the new text. `unreadable-marker`:
+        the session's marker holds `{` -> gated again, and the retry after it passes (it resets as
+        of the marker file's mtime; bsd-i1b3 r1 B1). `corrupt-entry`: the once entry holds `{`
+        -> gated again (bsd-i1b3 r1 G6).
+        HEAD: no dispatcher command is generated."""
+        root, proj, hooks = _setup()
+        t = time.time()
+        before = len(_ledger(root))
+    
+        r = _gate_call(root, proj, hooks, at=t - 100)
+        iu.assert_denied(r, *_GATE)
+        assert _new_outcomes(root, before) == ["gated"], _ledger(root)[before:]
+    
+        if case == "repeat":
+            iu.assert_nothing(_gate_call(root, proj, hooks, at=t - 99), "repeat")
+            assert _new_outcomes(root, before) == ["gated", "suppressed_once"], _ledger(root)[before:]
+            return
+    
+        if case == "after-marker":
+            iu.assert_nothing(_gate_call(root, proj, hooks, at=t - 99), "before the marker")
+            mcmd = iu.the_command(hooks, "PreCompact", iu.MARKER_NEEDLE)
+            m = iu.run_entry(mcmd, root, iu.precompact_env(proj, S))
+            assert m.returncode == 0, m.stderr.decode()[-600:]
+            iu.assert_denied(_gate_call(root, proj, hooks, at=t + 100), *_GATE)
+            iu.assert_nothing(_gate_call(root, proj, hooks, at=t + 101), "after the re-delivery")
+            assert _new_outcomes(root, before) == ["gated", "suppressed_once", "gated",
+                                                   "suppressed_once"], _ledger(root)[before:]
+            return
+    
+        if case == "subagent-own":
+            iu.assert_denied(_gate_call(root, proj, hooks, at=t - 90, **iu.SUBAGENT), *_GATE)
+            iu.assert_denied(_gate_call(root, proj, hooks, at=t - 80, **iu.TEAMMATE), *_GATE)
+            iu.assert_nothing(_gate_call(root, proj, hooks, at=t - 70, **iu.SUBAGENT), "subagent")
+            iu.assert_nothing(_gate_call(root, proj, hooks, at=t - 60), "main")
+            rows = [x for x in _ledger(root)[before:] if x.get("unit") == "sample-gate"]
+            assert [(x["outcome"], x["agent_id"]) for x in rows] == [
+                ("gated", None), ("gated", "a999"), ("gated", "a123"),
+                ("suppressed_once", "a999"), ("suppressed_once", None)], rows
+            return
+    
+        if case == "subagent-marker":
+            iu.assert_denied(_gate_call(root, proj, hooks, at=t - 90, **iu.SUBAGENT), *_GATE)
+            mcmd = iu.the_command(hooks, "PreCompact", iu.MARKER_NEEDLE)
+            m = iu.run_entry(mcmd, root, iu.precompact_env(proj, S, **iu.SUBAGENT))
+            assert m.returncode == 0, m.stderr.decode()[-600:]
+            iu.assert_denied(_gate_call(root, proj, hooks, at=t + 100, **iu.SUBAGENT), *_GATE)
+            iu.assert_nothing(_gate_call(root, proj, hooks, at=t + 101), "main after a sub marker")
+            return
+    
+        if case == "changed-sha":
+            old = iu.compiled_units(proj)["sample-gate"]["sha"]
+            skill = proj / ".claude" / "skills" / "sample-skill" / "SKILL.md"
+            text = skill.read_text()
+            assert "2. Tag the release commit." in text, "fixture: sample-skill changed shape"
+            skill.write_text(text.replace("2. Tag the release commit.",
+                                          "2. Tag the release commit.\n"
+                                          "3. CHANGED-CHECKLIST-SENTINEL: announce it."))
+            r = iu.apply(root)
+            assert r.returncode == 0, iu.out_of(r)[-1500:]
+            new = iu.compiled_units(proj)["sample-gate"]["sha"]
+            assert new != old, "fixture: the edit did not change the unit's sha"
+            hooks = iu.dispatch_hooks(proj)
+            iu.assert_denied(_gate_call(root, proj, hooks, at=t - 50),
+                             "CHANGED-CHECKLIST-SENTINEL")
+            rows = [x for x in _ledger(root)[before:] if x.get("unit") == "sample-gate"]
+            assert [(x["outcome"], x["unit_sha"]) for x in rows] == [("gated", old),
+                                                                     ("gated", new)], rows
+            return
+    
+        if case == "subagent-unreadable-marker":
+            # bsd-i1b3 c1 G2 (mutant Y15): B1's mtime reset on the SUBAGENT's own marker. The
+            # subagent's `marker.<agent_id>.json` holds `{`; the main session has no marker at all,
+            # so a reset dated by the main session's marker path finds nothing and keeps
+            # suppressing: the subagent's gate would never be re-delivered after its compaction.
+            iu.assert_denied(_gate_call(root, proj, hooks, at=t - 90, **iu.SUBAGENT), *_GATE)
+            assert not iu.marker_file(root, S).exists(), "fixture: the main session has a marker"
+            sub_marker = iu.marker_file(root, S, iu.SUBAGENT["agent_id"])
+            sub_marker.parent.mkdir(parents=True, exist_ok=True)
+            sub_marker.write_text("{")
+>           iu.assert_denied(_gate_call(root, proj, hooks, at=t + 100, **iu.SUBAGENT), *_GATE)
+
+tests/test_instruction_dispatch.py:375: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+r = CompletedProcess(args=['/bin/bash', '-c', 'export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; ...DecodeError: Expecting property name enclosed in double quotes: line 1 column 2 (char 1)); read as a compaction now\n')
+sentinels = ('SKILL-CHECKLIST-SENTINEL',), out = None
+
+    def assert_denied(r: subprocess.CompletedProcess, *sentinels: str) -> dict:
+        """D4: a deny is JSON at exit 0 with the unit's text as the reason."""
+        assert r.returncode == 0, (r.returncode, r.stderr.decode()[-800:])
+        out = hso(r)
+>       assert out is not None, f"no deny: stdout empty; stderr {r.stderr.decode()[-800:]!r}"
+               ^^^^^^^^^^^^^^^
+E       AssertionError: no deny: stdout empty; stderr 'rmx: compaction marker /private/tmp/rmx-nrawpuqk/r/28/.refmatrix/stm/i1b3sess01.emitted/marker.a999.json unreadable (JSONDecodeError: Expecting property name enclosed in double quotes: line 1 column 2 (char 1)); read as a compaction now\n'
+
+tests/instruction_units_support.py:783: AssertionError
+_________________ test_gate_once[unreadable-marker-is-counted] _________________
+
+case = 'unreadable-marker-is-counted'
+
+    @pytest.mark.parametrize("case", _AC3)
+    def test_gate_once(case):
+        """AC-3 (D5, ADR-0007 #once). Key: (session, agent id or `main`, unit id, unit sha).
+        `repeat`: the first call is denied with the checklist and writes `gated`; the same call
+        again -> nothing and `suppressed_once`. `after-marker`: once entries written at T-100 (the
+        dispatcher's clock is `RMX_INSTRUCTIONS_NOW`), the generated PreCompact marker entry fired
+        at the wall clock, then the call at T+100 -> gated again (the entry is older than the
+        marker), and once more -> suppressed. `subagent-own`: after the main session's gate, a
+        subagent's and a teammate's first call in the same session -> each gated (a subagent never
+        inherits the lead's entries). `subagent-marker`: the subagent's own PreCompact (with its
+        `agent_id`) resets ITS entry, not the main session's. `changed-sha`: the skill's checklist
+        edited and re-applied -> a new sha -> gated again, with the new text. `unreadable-marker`:
+        the session's marker holds `{` -> gated again, and the retry after it passes (it resets as
+        of the marker file's mtime; bsd-i1b3 r1 B1). `corrupt-entry`: the once entry holds `{`
+        -> gated again (bsd-i1b3 r1 G6).
+        HEAD: no dispatcher command is generated."""
+        root, proj, hooks = _setup()
+        t = time.time()
+        before = len(_ledger(root))
+    
+        r = _gate_call(root, proj, hooks, at=t - 100)
+        iu.assert_denied(r, *_GATE)
+        assert _new_outcomes(root, before) == ["gated"], _ledger(root)[before:]
+    
+        if case == "repeat":
+            iu.assert_nothing(_gate_call(root, proj, hooks, at=t - 99), "repeat")
+            assert _new_outcomes(root, before) == ["gated", "suppressed_once"], _ledger(root)[before:]
+            return
+    
+        if case == "after-marker":
+            iu.assert_nothing(_gate_call(root, proj, hooks, at=t - 99), "before the marker")
+            mcmd = iu.the_command(hooks, "PreCompact", iu.MARKER_NEEDLE)
+            m = iu.run_entry(mcmd, root, iu.precompact_env(proj, S))
+            assert m.returncode == 0, m.stderr.decode()[-600:]
+            iu.assert_denied(_gate_call(root, proj, hooks, at=t + 100), *_GATE)
+            iu.assert_nothing(_gate_call(root, proj, hooks, at=t + 101), "after the re-delivery")
+            assert _new_outcomes(root, before) == ["gated", "suppressed_once", "gated",
+                                                   "suppressed_once"], _ledger(root)[before:]
+            return
+    
+        if case == "subagent-own":
+            iu.assert_denied(_gate_call(root, proj, hooks, at=t - 90, **iu.SUBAGENT), *_GATE)
+            iu.assert_denied(_gate_call(root, proj, hooks, at=t - 80, **iu.TEAMMATE), *_GATE)
+            iu.assert_nothing(_gate_call(root, proj, hooks, at=t - 70, **iu.SUBAGENT), "subagent")
+            iu.assert_nothing(_gate_call(root, proj, hooks, at=t - 60), "main")
+            rows = [x for x in _ledger(root)[before:] if x.get("unit") == "sample-gate"]
+            assert [(x["outcome"], x["agent_id"]) for x in rows] == [
+                ("gated", None), ("gated", "a999"), ("gated", "a123"),
+                ("suppressed_once", "a999"), ("suppressed_once", None)], rows
+            return
+    
+        if case == "subagent-marker":
+            iu.assert_denied(_gate_call(root, proj, hooks, at=t - 90, **iu.SUBAGENT), *_GATE)
+            mcmd = iu.the_command(hooks, "PreCompact", iu.MARKER_NEEDLE)
+            m = iu.run_entry(mcmd, root, iu.precompact_env(proj, S, **iu.SUBAGENT))
+            assert m.returncode == 0, m.stderr.decode()[-600:]
+            iu.assert_denied(_gate_call(root, proj, hooks, at=t + 100, **iu.SUBAGENT), *_GATE)
+            iu.assert_nothing(_gate_call(root, proj, hooks, at=t + 101), "main after a sub marker")
+            return
+    
+        if case == "changed-sha":
+            old = iu.compiled_units(proj)["sample-gate"]["sha"]
+            skill = proj / ".claude" / "skills" / "sample-skill" / "SKILL.md"
+            text = skill.read_text()
+            assert "2. Tag the release commit." in text, "fixture: sample-skill changed shape"
+            skill.write_text(text.replace("2. Tag the release commit.",
+                                          "2. Tag the release commit.\n"
+                                          "3. CHANGED-CHECKLIST-SENTINEL: announce it."))
+            r = iu.apply(root)
+            assert r.returncode == 0, iu.out_of(r)[-1500:]
+            new = iu.compiled_units(proj)["sample-gate"]["sha"]
+            assert new != old, "fixture: the edit did not change the unit's sha"
+            hooks = iu.dispatch_hooks(proj)
+            iu.assert_denied(_gate_call(root, proj, hooks, at=t - 50),
+                             "CHANGED-CHECKLIST-SENTINEL")
+            rows = [x for x in _ledger(root)[before:] if x.get("unit") == "sample-gate"]
+            assert [(x["outcome"], x["unit_sha"]) for x in rows] == [("gated", old),
+                                                                     ("gated", new)], rows
+            return
+    
+        if case == "subagent-unreadable-marker":
+            # bsd-i1b3 c1 G2 (mutant Y15): B1's mtime reset on the SUBAGENT's own marker. The
+            # subagent's `marker.<agent_id>.json` holds `{`; the main session has no marker at all,
+            # so a reset dated by the main session's marker path finds nothing and keeps
+            # suppressing: the subagent's gate would never be re-delivered after its compaction.
+            iu.assert_denied(_gate_call(root, proj, hooks, at=t - 90, **iu.SUBAGENT), *_GATE)
+            assert not iu.marker_file(root, S).exists(), "fixture: the main session has a marker"
+            sub_marker = iu.marker_file(root, S, iu.SUBAGENT["agent_id"])
+            sub_marker.parent.mkdir(parents=True, exist_ok=True)
+            sub_marker.write_text("{")
+            iu.assert_denied(_gate_call(root, proj, hooks, at=t + 100, **iu.SUBAGENT), *_GATE)
+            iu.assert_nothing(_gate_call(root, proj, hooks, at=t + 101, **iu.SUBAGENT),
+                              "the subagent's retry after its unreadable marker")
+            return
+    
+        if case == "unreadable-marker-is-counted":
+            # bsd-i1b3 c1 M-c: an unreadable marker is a failure the dispatcher counts (one row in
+            # hook_failures.jsonl), and nothing says "read as a compaction now": the dispatcher
+            # resets on the file's mtime, so that message is false (CLAUDE.md #no-silent-failures:
+            # a stderr line at exit 0 is unsaid).
+            marker = iu.marker_file(root, S)
+            marker.parent.mkdir(parents=True, exist_ok=True)
+            marker.write_text("{")
+            before_f = len(iu.failure_rows(root))
+            r = _gate_call(root, proj, hooks, at=t + 100)
+            iu.assert_denied(r, *_GATE)
+            rows = iu.failure_rows(root)[before_f:]
+>           assert len(rows) == 1, (
+                f"M-c: an unreadable compaction marker wrote {len(rows)} counted failure rows, want "
+                f"1: {rows}; stderr {r.stderr.decode()[-400:]!r}")
+E           AssertionError: M-c: an unreadable compaction marker wrote 0 counted failure rows, want 1: []; stderr 'rmx: compaction marker /private/tmp/rmx-nrawpuqk/r/29/.refmatrix/stm/i1b3sess01.emitted/marker.json unreadable (JSONDecodeError: Expecting property name enclosed in double quotes: line 1 column 2 (char 1)); read as a compaction now\n'
+E           assert 0 == 1
+E            +  where 0 = len([])
+
+tests/test_instruction_dispatch.py:392: AssertionError
+______________ test_failures_allow_and_are_counted[multibyte-cut] ______________
+
+case = 'multibyte-cut'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest1/pytest-752/test_failures_allow_and_are_co8')
+
+    @pytest.mark.parametrize("case", _AC7)
+    def test_failures_allow_and_are_counted(case, tmp_path):
+        """AC-7 (D8, ADR-0007 #dispatcher-failure, bug-308). A call `sample-deny` would deny
+        (`rmfoo --all build/`) under one failure each: the compiled table removed; holding `{`;
+        mode 000; an `rmx` that is click's usage error at exit 2 (an older deploy). The command
+        exits 0 (never 2), prints no deny, and `<store>/hook_failures.jsonl` gains ONE row with
+        `hook`, `exit` and `stderr` (the old rmx: exit 2 and its last stderr line). The state is
+        then repaired and the dispatcher's SessionStart entry prints exactly one
+        `rmx rules: dispatcher failed 1 time(s) since <ts> (last: <cause>)` line; fired again with
+        no new failure it prints none. `no-rmx`: no `rmx` on PATH -> the call exits 0 unblocked,
+        and the SessionStart entry's shell preamble prints one line naming `rmx`.
+        The fold of bsd-i1b3 r1: `quoted-stderr` (G4, X5): an rmx failing with `Error: "q"` gives
+        a row that parses and keeps `"q"`, and the report's cause keeps it too. `long-stderr` (M1):
+        a 500-character stderr line is capped at 200 characters in the row and in the report.
+        `bad-row` (G4, X6): a planted non-JSON line in `hook_failures.jsonl` is reported once at
+        SessionStart (`rmx rules: 1 unreadable line(s) in …`) and not again.
+        Fold 2 (bsd-i1b3 c1 M-b): `multibyte-cut`: under LC_ALL=C a stderr line whose 200-character
+        cut falls inside a 2-byte character still gives a valid UTF-8, parseable row (cause and
+        count kept; a trailing partial sequence is dropped, or the cut is made in Python).
+        HEAD: no dispatcher command is generated."""
+        root, proj, hooks = _setup()
+        if case == "bad-row":
+            fails = root / iu.HOOK_FAILURES
+            with fails.open("a", encoding="utf-8") as f:
+                f.write("this is not a JSON row\n")
+            out1, _res = iu.session_report(root, hooks, proj, S)
+            said = _UNREADABLE_RE.findall(out1)
+            assert said == ["1"], f"G4: the unreadable line is not said once: {out1!r}"
+            out2, _res = iu.session_report(root, hooks, proj, S)
+            assert not _UNREADABLE_RE.search(out2), f"G4: said twice for one line: {out2!r}"
+            return
+        table = proj / iu.COMPILED
+        saved = table.read_bytes()
+        env = None
+        if case == "quoted-stderr":
+            env = iu.hook_env(root, HOME=str(iu.shim_home(tmp_path, {"rmx": _QUOTED_RMX_SHIM})))
+        elif case == "long-stderr":
+            env = iu.hook_env(root, HOME=str(iu.shim_home(tmp_path, {"rmx": _LONG_RMX_SHIM})))
+        elif case == "multibyte-cut":
+            env = iu.hook_env(root, HOME=str(iu.shim_home(tmp_path, {"rmx": _MULTIBYTE_RMX_SHIM})),
+                              LC_ALL="C", LANG="C")
+        elif case == "no-table":
+            table.unlink()
+        elif case == "brace-table":
+            table.write_text("{")
+        elif case == "unreadable-table":
+            os.chmod(table, 0)
+        elif case == "old-rmx":
+            env = iu.hook_env(root, HOME=str(iu.shim_home(tmp_path, {"rmx": iu.OLD_RMX_SHIM})))
+        else:
+            bare = tmp_path / "barehome"
+            bare.mkdir()
+            env = iu.hook_env(root, HOME=str(bare), PATH="/usr/bin:/bin:/usr/sbin:/sbin")
+        before = len(iu.failure_rows(root))
+        try:
+            r = iu.fire_dispatch(root, hooks, iu.bash_env(proj, S, "rmfoo --all build/"), env=env,
+                                 timeout=60)
+        finally:
+            if table.exists():
+                os.chmod(table, 0o644)
+            table.write_bytes(saved)
+        iu.assert_not_blocked(r, case)
+    
+        if case == "no-rmx":
+            out, res = iu.session_report(root, hooks, proj, S, env=env)
+            mine = [(c, x) for c, x in res if iu.FIRE_NEEDLE in c]
+            assert mine and all(x.returncode == 0 for _c, x in mine), [
+                (c[-80:], x.returncode, x.stderr[-300:]) for c, x in res]
+            lines = [ln for ln in out.splitlines() if ln.strip()]
+            assert len(lines) == 1 and "rmx" in lines[0], (
+                f"D8: want one SessionStart line saying rmx is not on PATH: {lines}")
+            return
+    
+        if case == "multibyte-cut":
+            raw = (root / iu.HOOK_FAILURES).read_bytes()
+            try:
+>               raw.decode("utf-8")
+E               UnicodeDecodeError: 'utf-8' codec can't decode byte 0xc3 in position 295: invalid continuation byte
+
+tests/test_instruction_dispatch.py:750: UnicodeDecodeError
+
+The above exception was the direct cause of the following exception:
+
+case = 'multibyte-cut'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest1/pytest-752/test_failures_allow_and_are_co8')
+
+    @pytest.mark.parametrize("case", _AC7)
+    def test_failures_allow_and_are_counted(case, tmp_path):
+        """AC-7 (D8, ADR-0007 #dispatcher-failure, bug-308). A call `sample-deny` would deny
+        (`rmfoo --all build/`) under one failure each: the compiled table removed; holding `{`;
+        mode 000; an `rmx` that is click's usage error at exit 2 (an older deploy). The command
+        exits 0 (never 2), prints no deny, and `<store>/hook_failures.jsonl` gains ONE row with
+        `hook`, `exit` and `stderr` (the old rmx: exit 2 and its last stderr line). The state is
+        then repaired and the dispatcher's SessionStart entry prints exactly one
+        `rmx rules: dispatcher failed 1 time(s) since <ts> (last: <cause>)` line; fired again with
+        no new failure it prints none. `no-rmx`: no `rmx` on PATH -> the call exits 0 unblocked,
+        and the SessionStart entry's shell preamble prints one line naming `rmx`.
+        The fold of bsd-i1b3 r1: `quoted-stderr` (G4, X5): an rmx failing with `Error: "q"` gives
+        a row that parses and keeps `"q"`, and the report's cause keeps it too. `long-stderr` (M1):
+        a 500-character stderr line is capped at 200 characters in the row and in the report.
+        `bad-row` (G4, X6): a planted non-JSON line in `hook_failures.jsonl` is reported once at
+        SessionStart (`rmx rules: 1 unreadable line(s) in …`) and not again.
+        Fold 2 (bsd-i1b3 c1 M-b): `multibyte-cut`: under LC_ALL=C a stderr line whose 200-character
+        cut falls inside a 2-byte character still gives a valid UTF-8, parseable row (cause and
+        count kept; a trailing partial sequence is dropped, or the cut is made in Python).
+        HEAD: no dispatcher command is generated."""
+        root, proj, hooks = _setup()
+        if case == "bad-row":
+            fails = root / iu.HOOK_FAILURES
+            with fails.open("a", encoding="utf-8") as f:
+                f.write("this is not a JSON row\n")
+            out1, _res = iu.session_report(root, hooks, proj, S)
+            said = _UNREADABLE_RE.findall(out1)
+            assert said == ["1"], f"G4: the unreadable line is not said once: {out1!r}"
+            out2, _res = iu.session_report(root, hooks, proj, S)
+            assert not _UNREADABLE_RE.search(out2), f"G4: said twice for one line: {out2!r}"
+            return
+        table = proj / iu.COMPILED
+        saved = table.read_bytes()
+        env = None
+        if case == "quoted-stderr":
+            env = iu.hook_env(root, HOME=str(iu.shim_home(tmp_path, {"rmx": _QUOTED_RMX_SHIM})))
+        elif case == "long-stderr":
+            env = iu.hook_env(root, HOME=str(iu.shim_home(tmp_path, {"rmx": _LONG_RMX_SHIM})))
+        elif case == "multibyte-cut":
+            env = iu.hook_env(root, HOME=str(iu.shim_home(tmp_path, {"rmx": _MULTIBYTE_RMX_SHIM})),
+                              LC_ALL="C", LANG="C")
+        elif case == "no-table":
+            table.unlink()
+        elif case == "brace-table":
+            table.write_text("{")
+        elif case == "unreadable-table":
+            os.chmod(table, 0)
+        elif case == "old-rmx":
+            env = iu.hook_env(root, HOME=str(iu.shim_home(tmp_path, {"rmx": iu.OLD_RMX_SHIM})))
+        else:
+            bare = tmp_path / "barehome"
+            bare.mkdir()
+            env = iu.hook_env(root, HOME=str(bare), PATH="/usr/bin:/bin:/usr/sbin:/sbin")
+        before = len(iu.failure_rows(root))
+        try:
+            r = iu.fire_dispatch(root, hooks, iu.bash_env(proj, S, "rmfoo --all build/"), env=env,
+                                 timeout=60)
+        finally:
+            if table.exists():
+                os.chmod(table, 0o644)
+            table.write_bytes(saved)
+        iu.assert_not_blocked(r, case)
+    
+        if case == "no-rmx":
+            out, res = iu.session_report(root, hooks, proj, S, env=env)
+            mine = [(c, x) for c, x in res if iu.FIRE_NEEDLE in c]
+            assert mine and all(x.returncode == 0 for _c, x in mine), [
+                (c[-80:], x.returncode, x.stderr[-300:]) for c, x in res]
+            lines = [ln for ln in out.splitlines() if ln.strip()]
+            assert len(lines) == 1 and "rmx" in lines[0], (
+                f"D8: want one SessionStart line saying rmx is not on PATH: {lines}")
+            return
+    
+        if case == "multibyte-cut":
+            raw = (root / iu.HOOK_FAILURES).read_bytes()
+            try:
+                raw.decode("utf-8")
+            except UnicodeDecodeError as e:
+>               raise AssertionError(
+                    f"M-b: the 200-character cut under LC_ALL=C split a multibyte character, so the "
+                    f"row is invalid UTF-8 and is counted as unreadable ({e}); bytes "
+                    f"{raw[-60:]!r}") from e
+E               AssertionError: M-b: the 200-character cut under LC_ALL=C split a multibyte character, so the row is invalid UTF-8 and is counted as unreadable ('utf-8' codec can't decode byte 0xc3 in position 295: invalid continuation byte); bytes b'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\xc3"}\n'
+
+tests/test_instruction_dispatch.py:752: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_instruction_dispatch.py::test_gate_once[subagent-unreadable-marker]
+FAILED tests/test_instruction_dispatch.py::test_gate_once[unreadable-marker-is-counted]
+FAILED tests/test_instruction_dispatch.py::test_failures_allow_and_are_counted[multibyte-cut]
+3 failed, 48 passed in 45.39s
+exit 1

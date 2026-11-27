@@ -1141,11 +1141,14 @@ def mark_compaction(root: Path, session: str, *, source: str,
     return doc
 
 
-def last_marker(root: Path, session: str, agent_id: "str | None" = None) -> "Marker | None":
+def last_marker(root: Path, session: str, agent_id: "str | None" = None, *,
+                say: bool = True) -> "Marker | None":
     """The context's marker (10.3 R2): None when it has none. A subagent's read is its own file
     only: it never falls back to the session's marker (task-I1.b2 #d3; ADR 0007 #once, "a
     subagent never inherits the lead's entries"). A file that exists and cannot be read or
-    parsed is `Marker(ts=now, source="unreadable")` plus ONE stderr line (10.3 f5). Every
+    parsed is `Marker(ts=<its mtime>, source="unreadable")` plus ONE stderr line (10.3 f5, as
+    amended by bsd-i1b3 confirm-lite M-c: the mtime, not now). `say=False` is for a caller that
+    says the problem itself, once (the dispatcher counts it as its failure line). Every
     reader calls this; nothing opens the file directly."""
     import sys
     p = marker_path(root, session, agent_id)
@@ -1164,9 +1167,19 @@ def last_marker(root: Path, session: str, agent_id: "str | None" = None) -> "Mar
         elif d.get("source") not in MARKER_SOURCES:
             problem = f"unknown source {d.get('source')!r}"
     if problem is not None:
-        print(f"rmx: compaction marker {p} unreadable ({problem}); read as a compaction now",
-              file=sys.stderr)
-        return Marker(ts=time.time(), source="unreadable")
+        # The ts of an unreadable marker is the FILE's mtime (bsd-i1b3 confirm-lite M-c,
+        # 2026-11-26): the dispatcher resets its once entries on it (r1 B1: "now" trapped a
+        # gate, every retry was newer than nothing), so the message says what is done. A file
+        # whose mtime cannot be read either resets nothing: ts 0.
+        try:
+            mtime = p.stat().st_mtime
+            said = f"read as a compaction at its mtime {mtime:.0f}"
+        except OSError as e:
+            mtime = 0.0
+            said = f"its mtime is unreadable too ({type(e).__name__}); it resets nothing"
+        if say:
+            print(f"rmx: compaction marker {p} unreadable ({problem}); {said}", file=sys.stderr)
+        return Marker(ts=mtime, source="unreadable")
     return Marker(ts=float(d["ts"]), source=str(d["source"]))
 
 

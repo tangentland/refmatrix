@@ -7,7 +7,7 @@ metadata:
   node_type: task
   status: pending
   plan: plan-27-memory-fleet-rollout
-  updated: 2026-11-13
+  updated: 2026-11-15
 ---
 
 # Task 27.1: fleet inventory {#root}
@@ -33,12 +33,17 @@ This task is read-only. Output: `workflow/plans/plan-27-memory-fleet-rollout-tas
      - read each repo's `.claude/settings*.json` for the SessionStart `ingest-gmd --as-memory`
        command;
      - find fleet repos by the installed hook marker (the `refmatrix: refresh` line in
-       `<repo>/.git/hooks/post-commit`), over `~/github`, `~/claude_tools` and `~/enduris`,
-       skipping `_frameworks_and_libraries` and never searching from `/`. `rmx hub status`
-       alone is not enough ([[project_fleet_hooks_found_by_marker_not_hub]]).
+       `<repo>/.git/hooks/post-commit`), checked over a KNOWN candidate list and never by a
+       tree walk (the user, 2026-11-14;
+       [[feedback_fleet_discovery_known_list_no_tree_walk#rule]]; restated 2026-11-15,
+       [[#fresh-known-list]]). The list is: the 8 repos of [[project_fleet_roster_1114#roster]],
+       the roots `discovery.discover_roots()` returns, and the direct children of
+       `~/claude_tools`. `~/github` and `~/enduris` are not walked. `rmx hub status` alone is
+       not enough ([[project_fleet_hooks_found_by_marker_not_hub]]).
    - A repo found by its marker that is missing from `#survey` gets a row.
-   - Known on 2026-11-13: viascope's, cliquedb's and cliquet's settings carry the bridge. bdep/thiquet
-     and atlftpd were missed by the 0.82.0 re-install.
+   - Known on 2026-11-15: the 0.83.0 fleet step re-installed the full hook layer in all 8 roster
+     repos (ruling L77), bdep/thiquet and atlftpd included. The 2026-11-13 line about the 0.82.0
+     miss is history.
    - Every command and its output goes to `workflow/review-output/27.1-survey-refresh.log`.
    - Read-only, like the rest of this task: no hook is regenerated here
      ([[plan-27-memory-fleet-rollout#q3-rehost]]).
@@ -58,14 +63,20 @@ This task is read-only. Output: `workflow/plans/plan-27-memory-fleet-rollout-tas
    - does a SessionStart bridge hook exist? (read the generated hook commands in
      `.claude/settings*.json`)
    - `rmx install-hooks --check` result, as read-only drift.
+   - the installed git hooks, compared byte for byte with the generated scripts. `--check`
+     cannot see them (bug-209, `recurring`); the method is in [[#fresh-hooks]].
+   - registered? Whether the root is launchd-supervised or in `~/.refmatrix/registry.json`,
+     which is what lets 26.5's resolver find it from another project ([[#fresh-registered]]).
 3. **AC-3: bridge coverage is measured.** In each store-backed project: the memory-row count of
    its memory partition (daemon op, e.g. `rmx memory list`/`memory_stats`) versus the GMD files
-   on disk. Also run `rmx memory recall` for one phrase unique to the newest file. viascope and
-   cliquedb are the expected gaps, because they have no SessionStart bridge.
+   on disk. Also run `rmx memory recall` for one phrase unique to the newest file. A gap is
+   measured, not expected: every roster repo has carried the SessionStart bridge since 0.83.0
+   (viascope, cliquedb and cliquet since 0.82.0).
 4. **AC-4: name the anomalies.**
    - viascope2: orphan, merged repo.
-   - thiquet: memdir `-bdep-thiquet` maps to the unsupervised bdep/thiquet store; the supervised
-     `~/enduris/thiquet` maps to no memdir.
+   - thiquet: memdir `-bdep-thiquet` maps to the unsupervised bdep/thiquet store.
+     `~/enduris/thiquet` maps to no memdir; its LaunchAgent was uninstalled on 2026-11-14
+     ([[project_fleet_roster_1114#enduris-thiquet]]) and its store dir is still on disk.
    - viascope: symlink, plus a stray `.memory.db`.
    - ble-sniffer-mqtt: the checkout is `~/github/atollogy/bdep/ble_sniffer_mqtt` (user,
      2026-11-09; the slug turns `_` into `-`). It has no `.refmatrix/`, so the row is
@@ -164,7 +175,7 @@ rel: derives-from -> [[bsd-plan26-27-spec-review-r5-3ded49e]]
 
 ## Revision round 6 (2026-11-13) {#rev-round-6}
 
-Answers [[plan-review-2026-11-13#lead]] L13 (`workflow/review-output/pop-2026-11-13/contra-a.md`
+Answers [[plan-review-2026-11-13#lead]] L13 ([[pop-2026-11-13-contra-a]]
 Ca-8; spec gap G19). Status is unchanged (`pending`).
 
 | finding | change | anchor |
@@ -176,6 +187,98 @@ Ca-8; spec gap G19). Status is unchanged (`pending`).
 
 | decision | basis | status |
 |---|---|---|
-| The spec-wave revisions in this file are approved by the lead on the user's pattern (d9co) after ch-bsd bsd-spec-t2 r8 MEH-only (0B/0S/2M), folded at `8ea3230` per L66 with no further round | `workflow/bullshit/2026-11-14-0105-spec-t2-r8-e3cd4c7.md` (over `spec-wave-t2` up to `e3cd4c7`; r1-r7 in the same ledger) | `metadata.status` stays `pending`, which means approved to build within the records above |
+| The spec-wave revisions in this file are approved by the lead on the user's pattern (d9co) after ch-bsd bsd-spec-t2 r8 MEH-only (0B/0S/2M), folded at `8ea3230` per L66 with no further round | [[bsd-spec-t2-r8-e3cd4c7]] (over `spec-wave-t2` up to `e3cd4c7`; r1-r7 in the same ledger) | `metadata.status` stays `pending`, which means approved to build within the records above |
 
 rel: derives-from -> [[bsd-spec-t2-r8-e3cd4c7]]
+
+## Freshness folds (2026-11-15) {#fresh-folds}
+
+What moved under this spec between its base (`1cf3b9f`) and `master` `b2f74b0` (0.84.0), and what
+[[plan-review-fable-2026-11-14-memory]] asked of it. An item marked **proposed** is listed for
+the lead in [[plan-27-memory-fleet-rollout#rev-note-fresh-proposals]] and is not decided
+([[plan-of-plans#decisions]]).
+
+rel: derives-from -> [[plan-review-fable-2026-11-14-memory]]
+rel: depends-on -> [[feedback_fleet_discovery_known_list_no_tree_walk]]
+rel: depends-on -> [[project_fleet_roster_1114]]
+
+### AC-0 uses the known list (memory review b3, a blocker) {#fresh-known-list}
+
+AC-0 ordered a marker search over `~/github`, `~/claude_tools` and `~/enduris`. The user forbade
+that walk on 2026-11-14: `~/github` holds 219 top-level entries, and the repos that matter are
+already named. AC-0 now reads the marker over the known candidate list only, which is the list
+ruling L77 used for the 0.83.0 fleet step. A repo outside the list that later turns out to carry
+the marker is reported to the lead, who adds it to the roster memory by name. The search is
+never widened.
+
+### The git hooks are read, not `--check`ed (memory review s30) {#fresh-hooks}
+
+`rmx install-hooks --check` compares the Claude settings block and the three search scripts
+(`hooks.py::check`, `:737`). It does not read `.git/hooks/` (bug-209, `recurring`). AC-2's
+drift column therefore needs a second read:
+
+- For each roster repo and each name in `hooks.GIT_HOOK_SCRIPTS` (`hooks.py:108`: `post-commit`,
+  `post-merge`, `post-checkout`, `post-rewrite`), print the generated script with the DEPLOYED
+  interpreter (`~/refmatrix/.venv/bin/python`, importing `refmatrix.hooks`) and `cmp` it with
+  `<repo>/.git/hooks/<name>`.
+- Record per file: identical, differs (with the diff), missing, or present without the
+  `refmatrix:` marker (a foreign hook, left alone).
+- This reads files and imports deployed code. It opens no store and writes nothing.
+- **Proposed: the owner of bug-209's fix.** The compare above is a procedure, not the fix. The
+  registry's row has no owner task. 27.0 is this plan's only code task and could carry it. The
+  alternative is a deferral with a review date, in 29.1's grammar.
+
+### Whether a store is registered (memory review s21) {#fresh-registered}
+
+26.5's resolver finds a store from another project only when it is launchd-supervised or in the
+registry ([[task-26.5-memory-organise-verb#fresh-candidates]]). On 2026-11-15, read-only:
+
+- supervised (8 labels): atldb, atlftpd, cliquedb, cliquet, orderly, refmatrix, viascope and the
+  home store;
+- the registry holds 3 roots: home, refmatrix and viascope;
+- a store on disk and in neither set: `bdep/cat-herder` and `bdep/thiquet`.
+
+AC-2 records this per root. AC-6's "store that 26.5 AC-1's resolver returns" will read
+`no store` for those two when the inventory runs from refmatrix. That is the anomaly AC-6
+already lists; the row now says why, and names the fix that 27.4 applies
+([[task-27.4-quiet-dir-migrations#fresh-daemon-first]]).
+
+### A twin count per store (proposed) {#fresh-twins}
+
+26.5's reroute purges `kind=doc` twins of memory files, and its release re-derives stores
+([[task-26.5-memory-organise-verb#fresh-derive]]). How many twins each store holds is not
+measured anywhere, and it decides whether a store's forced reingest does real work.
+
+- **Proposed column for AC-6.** Per store, through its daemon: the count of `kind=doc` rows
+  whose path lies under a memory dir, and how many of them carry inbound `rel:` edges.
+- It is a read. It needs a daemon read that returns rows by path prefix; if the deployed `rmx`
+  has none, the column is filled from a read-only copy of `catalog.read.duckdb`, by the lead.
+
+## Revision note (2026-11-15, freshness) {#rev-note-fresh}
+
+Re-read at `master` `b2f74b0`. The plan-wide tables and the proposals are in
+[[plan-27-memory-fleet-rollout#rev-note-fresh]]. Status is unchanged (`pending`).
+
+rel: derives-from -> [[plan-review-fable-2026-11-14-memory]]
+
+| source | change | where |
+|---|---|---|
+| memory review b3 | The marker search runs over the known candidate list; no tree walk | AC-0, [[#fresh-known-list]] |
+| memory review s30 | The git hooks are compared byte for byte; bug-209's owner is proposed | AC-2, [[#fresh-hooks]] |
+| memory review s21 | A "registered?" column; the two unregistered stores are named | AC-2, AC-6, [[#fresh-registered]] |
+| 0.83.0 fleet step (L77) | All 8 roster repos carry the full hook layer; the "missed" line is history | AC-0, AC-3 |
+| roster memory | `~/enduris/thiquet` is no longer supervised | AC-4 |
+| 26.5's derive flip | A twin count per store is proposed | [[#fresh-twins]] |
+
+{#rev-note-fresh-fold-table}
+
+| cited | at `b2f74b0` / on 2026-11-15 |
+|---|---|
+| `handoff.default_memory_dir(root)` | `handoff.py:45` |
+| "over `~/github`, `~/claude_tools` and `~/enduris`" | forbidden; the known list |
+| "bdep/thiquet and atlftpd were missed by the 0.82.0 re-install" | re-installed at 0.83.0 |
+| "viascope and cliquedb ... have no SessionStart bridge" | they have it since 0.82.0 |
+| "the supervised `~/enduris/thiquet`" | label uninstalled 2026-11-14 |
+| `~/.claude/projects/*/memory` (19 non-empty dirs in the survey) | 30 dirs exist; AC-1 already takes one row each |
+
+{#rev-note-fresh-cites-table}

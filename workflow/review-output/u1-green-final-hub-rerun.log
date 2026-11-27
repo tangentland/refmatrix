@@ -1,0 +1,5 @@
+# local-lane slot=rmxtest4 sha=16a9c370ba7aeb597966c8b8247c1bc116eac0ac start=2026-11-26 14:42:54 load={ 6.34 9.13 12.01 }
+pyc-guard: recompiled 26 timestamp pyc(s) under /Users/rmxtest4/lane/runs.noindex/u1-green-final-hub-rerun.kIYC/src/refmatrix as checked-hash (bug-037)
+............                                                             [100%]
+12 passed in 7.07s
+exit 0

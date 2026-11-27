@@ -47,7 +47,7 @@ HOG_SAMPLES = 2             # ... in this many consecutive samples
 WAIT_MAX_S = 20 * 60        # a lane run waiting for a slot longer than this
 PER_REPO_MAX = 3            # lane runs in flight per repo (lane-local.sh's cap)
 AGENT_QUIET_S = 30 * 60     # a registered clone with no lane run and nothing new for this long
-POP_DRIFT_MIN_AGE_MIN = 20  # an agent clone head the POP has not named for this long (L287)
+POP_DRIFT_MIN_AGE_MIN = 45  # an agent head the POP has not named past one check-in interval (L287)
 
 
 def sh(*cmd: str, timeout: float = 20) -> str:
@@ -69,16 +69,30 @@ def etime_s(et: str) -> int:
     return d * 86400 + h * 3600 + m * 60 + s
 
 
+def cputime_s(t: str) -> float:
+    """`ps time=` (`[[dd-]hh:]mm:ss.cc`) as seconds of CPU used since the process started."""
+    d = 0
+    if "-" in t:
+        dd, t = t.split("-", 1)
+        d = int(dd)
+    parts = [float(x) for x in t.split(":")]
+    while len(parts) < 3:
+        parts.insert(0, 0.0)
+    h, m, sec = parts
+    return d * 86400 + h * 3600 + m * 60 + sec
+
+
 def procs() -> list[dict]:
-    out = sh("ps", "-axo", "pid=,ppid=,user=,pcpu=,rss=,etime=,command=")
+    out = sh("ps", "-axo", "pid=,ppid=,user=,pcpu=,rss=,etime=,time=,command=")
     rows = []
     for line in out.splitlines():
-        f = line.split(None, 6)
-        if len(f) < 7:
+        f = line.split(None, 7)
+        if len(f) < 8:
             continue
         try:
             rows.append({"pid": int(f[0]), "ppid": int(f[1]), "user": f[2], "cpu": float(f[3]),
-                         "rss_mb": int(f[4]) // 1024, "age_s": etime_s(f[5]), "cmd": f[6]})
+                         "rss_mb": int(f[4]) // 1024, "age_s": etime_s(f[5]),
+                         "cpu_s": cputime_s(f[6]), "cmd": f[7]})
         except ValueError:
             continue
     return rows
@@ -196,15 +210,36 @@ def sample(state: dict) -> dict:
         alerts.append(f"load {m['load'][0]:.1f} over {LOAD_PER_CPU}x{m['ncpu']} cores")
     if m["mem_free_pct"] is not None and m["mem_free_pct"] < MEM_FREE_MIN:
         alerts.append(f"memory free {m['mem_free_pct']}% < {MEM_FREE_MIN}%")
+    # Two samples in a row, like a hog: root's mds and the lead's mdworker index the dev tree's own
+    # churn in short bursts (62% for one sample on 2026-11-26, slot users at 0% after bug-336).
     if cpu.get("spotlight", 0) > SPOTLIGHT_CPU_MAX:
-        alerts.append(f"spotlight at {cpu['spotlight']:.0f}% CPU (tests {cpu.get('tests', 0):.0f}%)")
+        state["spotlight_seen"] = state.get("spotlight_seen", 0) + 1
+        if state["spotlight_seen"] >= HOG_SAMPLES:
+            alerts.append(f"spotlight at {cpu['spotlight']:.0f}% CPU in {state['spotlight_seen']} "
+                          f"samples (tests {cpu.get('tests', 0):.0f}%)")
+    else:
+        state["spotlight_seen"] = 0
+    # A hog is CPU used BETWEEN samples (the `time` delta over the interval), not the instant
+    # %CPU: the live daemon bursts ~150% for ~5 s on every prompt hook (scan-prompt and
+    # memory-recall, query.log 2026-11-26) and two samples landing on bursts read as a hog.
     seen = state.setdefault("hog_seen", {})
+    prev_cpu = state.setdefault("cpu_s", {})
+    t_now = time.time()
+    dt = t_now - state.get("cpu_t", t_now)
+    state["cpu_t"] = t_now
+    cur_cpu = {p["pid"]: p["cpu_s"] for p in ps}
+    state["cpu_s"] = cur_cpu
     now_hogs = {}
     ours = re.compile(r"refmatrix|/rmx|grep|/Volumes/littlebig|/private/tmp/claude|lane-|scripts/")
     for p in hogs:
         if not ours.search(p["cmd"]):
             continue
         sig = re.sub(r"\s+", " ", p["cmd"])[:80]
+        if dt > 0 and p["pid"] in prev_cpu:
+            used = (p["cpu_s"] - prev_cpu[p["pid"]]) / dt * 100
+            if used < HOG_CPU:
+                continue
+            p = {**p, "cpu": used}
         now_hogs[sig] = seen.get(sig, 0) + 1
         if now_hogs[sig] >= HOG_SAMPLES:
             alerts.append(f"hog {p['cpu']:.0f}% CPU in {now_hogs[sig]} samples: {sig}")

@@ -8,7 +8,7 @@ metadata:
   status: pending
   plan: plan-29-code-quality
   created: 2026-11-14
-  updated: 2026-11-14
+  updated: 2026-11-26
 ---
 
 # Task 29.3: converge the repeated shapes {#root}
@@ -39,6 +39,27 @@ rel: derives-from -> [[bsd-pattern-control-point-claim-without-census]]
 rel: derives-from -> [[bsd-pattern-busy-is-not-absent]]
 rel: derives-from -> [[bsd-pattern-partial-bound]]
 rel: derives-from -> [[bsd-pattern-prereg-check-unrun-census]]
+
+**Amended 2026-11-26 (spec alignment).** align-r6-8 read this spec against `master` `f39f0742`;
+the lead ruled in L296. What changed, each at its own site:
+- a-R5 is reduced to `run_git` adoption at the six milestone spawns, because bug-318
+  (`4ae4ecef`) built the repository and label rules another way and its rule stands; AC-a7 is
+  run first at the start commit (L296 (2): [[#a-r5]]);
+- `scripts/ptest.py` and the lead tools are allow-listed with a reason, and the census requires
+  an explicit `timeout` on their git spawns (L296 (3): [[#a-r4]], [[#a-r6]], AC-a9);
+- AC-c7 and the test strategy's per-slice full suite become the verify set per group and one
+  full suite at the release gate (L244, Q73 = a; L296 (4): [[#c-ac]], [[#test-strategy]]);
+- slice f has three callers: `migrate-to-duckdb` went with S1 `72b07b6d` ([[#slice-f]]);
+- the two new test files that the round-name guard forbids are named for the behaviour
+  ([[#files]]);
+- notes at [[#measured]] (counts re-read at the start), [[#a-r4]] (the table is re-read;
+  `instructions.py` is on a shared path), [[#c-r3]] (three more memory-path modules),
+  [[#r0]] rule 4 (a check unit calls the census family) and [[#slice-k]] (the census file may be
+  renamed first).
+
+The revision rounds below are history and are not edited. {#amended-2026-11-26}
+
+rel: derives-from -> [[spec-alignment-2026-11-26#rows-6-8]]
 
 ## What this task delivers {#summary}
 
@@ -142,6 +163,12 @@ assign it; both of those 2 were read and put it in the result). So the measured 
 62, and the upper bound on a 95% interval for the misclassified share is about 5%. The census
 logs were produced by a previous agent's run and reproduce byte-for-byte. {#measured-precision}
 
+**Amended 2026-11-26 (L296).** Every number in this section is the `f3709d2` record. The task
+re-runs the scripts at its start commit, as the first paragraph says, and the counts quoted in
+the slices below (12 git sites, 401 handlers, 192 silent, 18 on memory paths, 4 refusal callers)
+are read from that run; [[spec-alignment-2026-11-26-reports#rows-6-8]] holds the `f39f0742`
+reading. {#measured-2026-11-26}
+
 ## R0: rules every helper in this task follows {#r0}
 
 These come from the ledger's record of how convergences fail.
@@ -161,6 +188,11 @@ These come from the ledger's record of how convergences fail.
      ([[bsd-impression-anchors#imp-census-the-resource]]).
 4. **One rule, one implementation.** The test and the report command import the same scanner
    from `tests/census/`. A count in a summary names the command and the commit.
+   **Amended 2026-11-26 (align-r6-8 `#r0`; L226):** P1 (c)'s lints (a `daemon.call` on default
+   retries, `except: pass` on a memory path, a direct `Store()` open) became I1.e check units,
+   which [[task-I1.e-first-checks#later]] defers. They are slice e's, slice c's and the bug-212
+   census's rules. A check unit for any of them calls the `tests/census/` family; it is not a
+   second scanner.
 5. **The predecessor is deleted** ([[bsd-impression-anchors#imp-rewrite-orphans-predecessor]]). After a
    slice, no replaced wrapper is left with a test as its only caller.
 6. **Where each caller calls the helper is checked**: which lock it holds, and whether it runs
@@ -176,6 +208,11 @@ These come from the ledger's record of how convergences fail.
 (`_store_aliases`, `_module_aliases`), a per-module scan that yields `module:qualname`, line and
 family (`_scan_source`), the tree walk (`_census`), caller lookup (`_functions_calling`,
 `_sites_calling`, `_calls_in`), the synthetic self-test, and "the allowlist names no dead site".
+
+**Amended 2026-11-26 (align-r6-8 `#slice-k`).** `tests/test_bug212_r4_red.py` is on T1's
+shrink-only list (`tests/round_named_allow.json`), so T1 may rename it before this task starts.
+Wherever this spec names that file, it means the file that holds the catalog-opener census at
+the start commit. {#slice-k-file}
 
 Slice K is test code only. `@ch-test-engineer` writes all of it; there is no GREEN step, and its
 proof is the mutations and planted bypasses below, each seen red.
@@ -297,7 +334,7 @@ repository only when no `.git` exists at or above the directory" (bug-212 r4) mo
 | `verbs._timeline_git_leg` | its own spawn | `run_git`; the `warnings` texts unchanged |
 | the STM capture: `_git_diff_summary`, `_git_commit_rationale`, `_git_added_comments` | `except Exception` returns empty; the repo is the hook's cwd | `run_git` in the resolved repository (a-R5) |
 | `scripts/check-bug-registry.py` (created by 29.1, its R4; not in the tree at `f3709d2`) | its own git spawn | `run_git`; it already runs under the dev interpreter, which imports `refmatrix` |
-| `scripts/ptest.py` (created by 29.4: `--family <base-rev>` diffs `base..HEAD`, `--merge-gate` reads `HEAD..MERGE_HEAD`, the summary records the sha) | its own git spawns | `run_git`, each call with its bound |
+| `scripts/ptest.py` (created by 29.4: `--family <base-rev>` diffs `base..HEAD`, `--merge-gate` reads `HEAD..MERGE_HEAD`, the summary records the sha) | its own git spawns | **amended 2026-11-26 (L296 (3)):** not adopted. Its built contract is "stdlib only, and it imports nothing from `refmatrix`" (29.4a `bfc34358`). It is allow-listed with that reason, and each git spawn passes an explicit `timeout` (a-R6) |
 | `scripts/derive-digest.py` (created by 29.5 at its R0: it records the commit the golden was taken at) | its own git spawn | `run_git` |
 
 `hooks.py` has no Python git call: the generated shell hooks reach git through
@@ -305,7 +342,31 @@ repository only when no `.git` exists at or above the directory" (bug-212 r4) mo
 Python git call there is caught. The generated bash is outside a Python scan and is said to be.
 {#a-r4-hooks}
 
+**Amended 2026-11-26 (align-r6-8 `#a-r4`).** The table is re-read at the start commit. At
+`f39f0742` the census counts 17 sites, not 12, and a fourth wrapper: `instructions._git` (7
+callers), with `instructions.known_files`. `instructions.py` is on the hook path and belongs to
+group A ([[plan-of-plans#groups]]), so adopting `run_git` there is a change on a shared path: it
+is its own commit, made when no group-A branch that edits the file is open. {#a-r4-2026-11-26}
+
 **a-R5: the git milestone belongs to the right commit (bug-233).** {#a-r5}
+
+**Amended 2026-11-26 (L296 (2)): reduced.** bug-318 (`4ae4ecef`, reachable from `master`) built
+the repository and label rules another way, and its rule stands:
+- the repository comes from each call in the command (`shell_calls.calls`, through
+  `_git_milestone_calls`);
+- the sha and the label are read from git in that repository (`_git_head_line`:
+  `git log -1 --format='%h %s'`), never from a command's output.
+
+So the bullets below that take the sha and the label from git's output line are superseded and
+are not built. What a-R5 does now:
+- `run_git` is adopted at the six milestone spawns (the two in `_git_ref_sig`, and
+  `_git_head_line`, `_git_diff_summary`, `_git_commit_rationale`, `_git_added_comments`), each
+  with a stated bound;
+- their failures are surfaced, as the last bullet below says;
+- bug-233 closes on `4ae4ecef` if AC-a7's cases pass at `master`.
+{#a-r5-2026-11-26}
+
+As written at `f3709d2`:
 
 - The repository comes from the command: `git -C <path> …` gives `<path>`; `cd <dir> && git …`
   gives `<dir>`; a command whose first segment is `git …` gives the hook's cwd. Anything else
@@ -335,6 +396,17 @@ script that spawns git and is not in the table is adopted by the same rule, not 
 No git command list reaches `subprocess` or any other callable outside `gitrun`. Families the scanner must find: a direct spawn; an aliased `subprocess` import; a list
 bound to a name first; a list handed to a helper; a `shell=True` string that starts with `git `.
 The allowlist is empty when the slice lands. {#a-r6}
+
+**Amended 2026-11-26 (L296 (3)): three scripts are allow-listed.** At `f39f0742`, `scripts/*.py`
+holds 6 git spawns in 5 scripts, 5 of them with no timeout. Adopting `run_git` in
+`scripts/ptest.py` would break its stdlib-only contract (a-R4's row), and the lead tools
+`scripts/pop-drift.py` and `scripts/utilization.py` run outside the dev interpreter. So:
+- those three are on the allowlist, each entry with its reason, and the allowlist holds nothing
+  else when the slice lands;
+- the census requires an explicit `timeout` on every git spawn in an allow-listed script, and a
+  spawn there without one fails it;
+- every other script that spawns git is still adopted, not allow-listed.
+{#a-r6-2026-11-26}
 
 ### Acceptance {#a-ac}
 
@@ -380,6 +452,12 @@ The allowlist is empty when the slice lands. {#a-r6}
   - `pytest …; git checkout -- f` with test output first → the event text has no test-output
     line and no stat.
   All three are RED at the start commit.
+  - **Amended 2026-11-26 (L296 (2)).** That last sentence was true at `f3709d2`. Since bug-318
+    the three are expected to pass at `master`, so they are run first, at the start commit. If
+    all three pass, bug-233 closes on `4ae4ecef` (AC-a10) and the tests stay as the
+    characterization of the `run_git` adoption. A case that fails is RED for this slice and
+    names what bug-318 left. The cases extend the file that holds bug-318's milestone tests
+    (`tests/test_stm_rationale_capture.py` at `f39f0742`).
 - **AC-a8 (characterization):** the bug-225 and bug-212 suites pass unchanged; their texts are
   the goldens for a-R2 and a-R3.
 - **AC-a9 (census):** the scanner finds all 12 sites on `f3709d2` (AC-K1), every family in the
@@ -387,6 +465,10 @@ The allowlist is empty when the slice lands. {#a-r6}
   and nothing under `src/refmatrix` or `scripts/` after the slice. A planted
   `subprocess.run(["git", "status"])` in a temp copy of any module fails the test and names the
   site.
+  - **Amended 2026-11-26 (L296 (3)).** "Nothing" excludes the three allow-listed scripts of
+    a-R6, and "all 12 sites" is the count re-read at the start commit. A git spawn with no
+    `timeout` planted in a temp copy of an allow-listed script fails the test and names the
+    site; the same spawn with a `timeout` passes.
 - **AC-a10:** bug-233 is `fixed` with a sha reachable from `master`.
 - **AC-a11 (lock placement):** in the sandbox, with a git shim that blocks until released, a
   `sync --since` through the daemon is in flight and a second op that needs `_store_lock`
@@ -406,6 +488,7 @@ The allowlist is empty when the slice lands. {#a-r6}
 | the stat uses the hook's cwd | AC-a7 (first two) |
 | the label takes the first output line | AC-a7 (third) |
 | the scanner matches only `subprocess.run` | AC-a9 (synthetic) |
+| the `timeout` requirement on an allow-listed script's spawn is dropped (added 2026-11-26, L296 (3)) | AC-a9 (the planted spawn) |
 | `changed_since` called inside the lock again | AC-a11 |
 
 ## Slice b: query term resolution and PQL argument types {#slice-b}
@@ -576,6 +659,11 @@ task id`. A silent handler on that list is allowed while its owner is open. {#c-
 cannot lose or hide a memory write or read. This is `CLAUDE.md#no-silent-failures` made
 checkable. {#c-r3}
 
+**Amended 2026-11-26 (align-r6-8 `#c-r3`).** The module list is re-derived at the start commit.
+It then also names `hook_writes` (C2 `6b27f219`), `supersede` (bug-325) and `instructions`:
+Q56 = a made the hook and STM capture paths memory paths, and `instructions.py` counts hook
+failures. {#c-r3-2026-11-26}
+
 **c-R4: the ratchet, then the absolute rule.** The slice lands module group by module group,
 memory-path modules first. {#c-r4}
 
@@ -745,7 +833,11 @@ and these items stay declared:
   the same function, still fails.
 - **AC-c9 (bug-096):** a `reingest` whose embed step fails (a stand-in step that raises) exits 1
   and names the step on stderr. RED at the start commit (exit 0).
-- **AC-c7 (no regression):** the full suite is equal by E line before and after each group.
+- **AC-c7 (no regression):** the verify set (the group's tests plus every importer of a changed
+  module) is equal by E line before and after each group, and one full suite, at the release
+  gate on merged `master`, is equal by E line with the last release's. (Amended 2026-11-26 by
+  L244, Q73 = a, applied by L296 (4). It read "the full suite is equal by E line before and
+  after each group"; a branch runs no full suite, `CLAUDE.md#test-discipline` rule 9.)
 - **AC-c10 (derive files):** after the commit group of c-R7, the four legs of
   [[task-29.2-mypy-gate#derive-digest]] equal the golden. For each derive file, the hash of every
   pass it feeds is EQUAL to the one before the group when the group's edits to it are all
@@ -846,6 +938,9 @@ and these items stay declared:
 - **f-R2.** Each of the 4 callers passes its own: `_store_rw` and `verbs.local_write` keep
   today's text; `compact` names untracking only (no daemon runs compact); `migrate-to-duckdb
   --out` says to choose an untracked `--out` path or untrack that file.
+  - **Amended 2026-11-26 (align-r6-8 `#slice-f`): three callers.** S1 (`72b07b6d`) deleted
+    `migrate-to-duckdb`, so its remedy is not written. AC-f1 is RED at the start commit for
+    `compact` only, and AC-f2 is three tests. The caller count is re-read at the start commit.
 - **f-R3.** The advice is a test case ([[bsd-impression-anchors#imp-test-the-advice-in-the-error]]):
   for each caller, a test follows the remedy literally and the command then succeeds.
 - **AC-f1:** each caller's refusal text is pinned; none contains another caller's remedy. RED
@@ -964,9 +1059,11 @@ Acceptance:
   recorded in `workflow/test_mock_registry.md`. bug-233's tests use real temp repositories.
 - Mutations run on a commit that holds the fix, each must fail and not hang, and `__pycache__`
   is cleared after the batch.
-- After every slice: the full suite equal by E line, the generated CLI tree and verb parity
+- After every slice: the verify set equal by E line, the generated CLI tree and verb parity
   unchanged, `./scripts/lint-gmd.sh` clean, and (once 29.2 has landed) `./scripts/check-types.sh`
-  exit 0.
+  exit 0. The full suite runs once, at the release gate on merged `master`
+  ([[orchestration#full-suite]]). (Amended 2026-11-26 by L244, Q73 = a, applied by L296 (4). It
+  read "the full suite equal by E line" after every slice.)
 
 ## Files {#files}
 
@@ -991,11 +1088,22 @@ Names after the 29.5 split are resolved by symbol ([[#split]]).
 | `scripts/broad-except-baseline.json` | create in slice c's first commit; lowered by `report.py --update`; deleted in its last |
 | the CLI modules of the ROUTE gates | slice d |
 | `src/refmatrix/deadline.py`; the modules of the 4 `_left` closures and the 35 calls | slice e |
-| the module that holds `refuse_tracked_catalog_open` and its 4 callers | slice f |
-| `tests/test_gitrun.py`, `tests/test_bug233_git_milestone_repo.py`, `tests/test_query_term_resolution.py`, `tests/test_pql_argument_kinds.py`, `tests/test_census_*.py`, `tests/test_deadline.py`, `tests/test_bug232_caller_remedy.py` | create |
+| the module that holds `refuse_tracked_catalog_open` and its callers (4 at `f3709d2`, 3 since S1) | slice f |
+| `tests/test_gitrun.py`, `tests/test_query_term_resolution.py`, `tests/test_pql_argument_kinds.py`, `tests/test_census_*.py`, `tests/test_deadline.py`, `tests/test_tracked_catalog_refusal_advice.py` | create |
+| the file that holds bug-318's milestone tests (`tests/test_stm_rationale_capture.py` at `f39f0742`) | AC-a7's cases are added to it |
 | `docs/SYSTEM.md` (the query section: `unresolved`, `--strict-terms`); the generated CLI tree | update |
 | `workflow/bug_registry.md`, `workflow/test_mock_registry.md` | the closed rows; the shim |
 | `workflow/implementation_summaries/task-29.3-converge-shapes.md` | one section per slice, with the before / after census tables |
+
+**Amended 2026-11-26 (align-r6-8 `#files`).** The table named two files that
+`tests/test_suite_discipline.py` (`12b534c4`) now fails, because a new test file may not start
+`test_bug<digits>` or contain `remedy`:
+- `tests/test_bug233_git_milestone_repo.py`: its cases go into the existing milestone test file
+  (`CLAUDE.md#test-discipline` rule 1);
+- `tests/test_bug232_caller_remedy.py`: it is `tests/test_tracked_catalog_refusal_advice.py`,
+  named for the behaviour. If a file already tests `refuse_tracked_catalog_open`'s text at the
+  start commit, the cases extend that file instead.
+{#files-2026-11-26}
 
 ## Key decisions {#decisions}
 

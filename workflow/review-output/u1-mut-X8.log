@@ -1,0 +1,51 @@
+# local-lane slot=rmxtest5 sha=40a05c86e0dd76f62a5b629ca488ce25ae9ef69a start=2026-11-26 14:12:14 load={ 30.19 23.40 21.13 }
+pyc-guard: recompiled 26 timestamp pyc(s) under /Users/rmxtest5/lane/runs/u1-mut-X8.TWEk/src/refmatrix as checked-hash (bug-037)
+F                                                                        [100%]
+=================================== FAILURES ===================================
+_________________ test_u1_held_out_rows_keep_the_event_schema __________________
+
+store = PosixPath('/private/tmp/rmx-y3hz9t7g/r/1/.refmatrix')
+
+    def test_u1_held_out_rows_keep_the_event_schema(store):
+        """Task U1 AC-8 (`workflow/plans/task-U1-use-observations.md`): `held_out` is an event stage
+        and the five additive fields (D2, D2b) are written fields; a rate-1 scan-prompt through the
+        generated hook writes `held_out` rows whose `v` is 1, that carry every field, that
+        `row_provenance` classes `attributed` for this store, and that the delivered-set lookup
+        behind `used` events (`delivered_in_session`) never reads as deliveries. Kills M11."""
+        from refmatrix import telemetry
+        root = store
+        assert "held_out" in telemetry.EVENT_STAGES, telemetry.EVENT_STAGES
+        missing = [f for f in U1_NEW_FIELDS if f not in telemetry.RECALL_EVENT_FIELDS_V1]
+        assert not missing, f"U1 D2: fields not in RECALL_EVENT_FIELDS_V1: {missing}"
+        sess = f"u1-ac8-{os.getpid()}-{time.monotonic_ns()}"
+        h.mark_token(sess)
+        rate = root / "use-holdout.rate"
+        before = h.line_count(_ev_path(root))
+        rate.write_text("1\n")
+        try:
+            cmd = h.generated_cmd(root, "UserPromptSubmit", "scan-prompt")
+            h.run_hook_bytes(cmd, root=root, envelope=_envelope(SCAN_PROMPT, session=sess))
+        finally:
+            rate.unlink(missing_ok=True)
+        evs = [e for e in _new_events(_ev_path(root), before) if e.get("session") == sess]
+        held = [e for e in evs if e.get("stage") == "held_out"]
+        assert held, (f"U1 D3: a rate-1 scan-prompt over doc/code items wrote no held_out row; "
+                      f"stages={sorted({e.get('stage') for e in evs})}")
+        for e in held:
+            assert e["v"] == 1, e["v"]
+            absent = [f for f in telemetry.RECALL_EVENT_FIELDS_V1 if f not in e]
+            assert not absent, f"a held_out row lacks {absent}"
+            assert telemetry.row_provenance(e, reader_root=root, source="events") == "attributed"
+        dset = telemetry.delivered_in_session(sess, root=root)
+        held_keys = {(e["name"], e["kind"], e["scope"]) for e in held}
+>       assert not (held_keys & set(dset)), (
+            f"a withheld item reads as delivered to the used-event lookup: {held_keys & set(dset)}")
+E       AssertionError: a withheld item reads as delivered to the used-event lookup: {('zorb_doc_1.md', 'doc', 'project'), ('zorb_doc_0.md', 'doc', 'project'), ('corpus/zorb_mod_0.py', 'code', 'project'), ('zorb_doc_2.md', 'doc', 'project'), ('corpus/zorb_doc_0.md', 'doc', 'project'), ('corpus/zorb_doc_1.md', 'doc', 'project'), ('corpus/zorb_doc_2.md', 'doc', 'project')}
+E       assert not ({('corpus/zorb_doc_0.md', 'doc', 'project'), ('corpus/zorb_doc_1.md', 'doc', 'project'), ('corpus/zorb_doc_2.md', 'doc...rpus/zorb_mod_0.py', 'code', 'project'), ('zorb_doc_0.md', 'doc', 'project'), ('zorb_doc_1.md', 'doc', 'project'), ...} & {('corpus/zorb_doc_0.md', 'doc', 'project'), ('corpus/zorb_doc_1.md', 'doc', 'project'), ('corpus/zorb_doc_2.md', 'doc...b_mod_0.py', 'code', 'project'), ('zorb_doc_0.md', 'doc', 'project'), ('zorb_doc_0.md#_h1', 'concept', 'project'), ...})
+E        +  where {('corpus/zorb_doc_0.md', 'doc', 'project'), ('corpus/zorb_doc_1.md', 'doc', 'project'), ('corpus/zorb_doc_2.md', 'doc...b_mod_0.py', 'code', 'project'), ('zorb_doc_0.md', 'doc', 'project'), ('zorb_doc_0.md#_h1', 'concept', 'project'), ...} = set({('zorb_doc_2.md', 'doc', 'project'): {'v': 1, 'ts': '2026-11-26T22:12:20.402Z', 'session': 'u1-ac8-76367-144891616813... 'path': None, 'mode': {'read': 0, 'search': 0, 'edit': 0, 'bash': 0, 'test': 0, 'agent': 0, 'other': 0}, 'mode_n': 0}})
+
+tests/test_task21_1_emitters.py:1087: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_task21_1_emitters.py::test_u1_held_out_rows_keep_the_event_schema
+1 failed in 6.91s
+exit 1

@@ -7,7 +7,7 @@ metadata:
   node_type: task
   status: pending
   plan: plan-26-memory-organisation
-  updated: 2026-11-13
+  updated: 2026-11-27
 ---
 
 # Task 26.7: build 19.3 {#root}
@@ -19,6 +19,11 @@ metadata:
 > [[#plan-19-delta]]. Since rev 3 (2026-11-13): task 25.1 rev 7 merged, which ships in 0.83.0
 > ahead of this task by user decision D-Q2 ([[plan-review-2026-11-13#d-q2]]); AC-E runs its pack.
 > The 26.6 R3 residual follows this task ([[task-26.6-compile-subject-hygiene#r3-residual]], L1).
+> Freshness, 2026-11-15 ([[#rev-note-fresh]]): 25.1 rev 7 is deployed (0.83.0), so AC-E runs
+> against shipped code. The live refmatrix memdir is still flat, so AC-0's organised copy is made
+> in the sandbox.
+> Amended 2026-11-27 ([[#amended-2026-11-27]]): ADR 0007's index rule changes four of 19.3's
+> rules ([[#adr-0007-delta]]); the cap stays 24,000 here and drops at I1.h (Q112 = a).
 
 rel: part-of -> [[plan-26-memory-organisation]]
 rel: realizes -> [[task-19.3-subject-tiered-index]]
@@ -26,6 +31,24 @@ rel: depends-on -> [[task-26.6-compile-subject-hygiene]]
 rel: depends-on -> [[task-26.1-layout-module-and-index-walk]]
 rel: depends-on -> [[task-25.1-recall-hook-byte-budget#r4]]
 rel: derives-from -> [[plan-review-2026-11-13#d-q2]]
+rel: implements -> [[refmatrix/adr-0007-instruction-architecture#memory-index]]
+
+**Amended 2026-11-27 (spec alignment).** align-r11-13 read this spec against `master` `34607998`.
+L226 gave it one amendment at RED: the render takes ADR 0007's `#memory-index` rule. The lead
+ruled in L301 and the user answered Q112. What changed, each at its own site:
+- 19.3's rules are no longer taken verbatim: four delta rows follow ADR 0007's rule (L226):
+  [[#adr-0007-delta]];
+- the cap is a parameter and stays at 24,000 in this task; I1.h lowers it once the units exist,
+  and the shrink guard's one-time allowance is specified here (Q112 = a): [[#cap]];
+- the impression class lines (M9 R3) are kept and counted against the budget: AC-A2;
+- AC-0 runs on a committed synthetic organised memdir, and the live copy is one recorded
+  measurement at RED (L301; `#test-discipline` rule 9, L275): AC-0;
+- `--check-reach`'s tests extend `tests/test_memory_index.py`; no second file is created
+  (`#test-discipline` rules 1 and 2): [[#files]].
+
+The revision rounds below are history and are not edited. {#amended-2026-11-27}
+
+rel: derives-from -> [[spec-alignment-2026-11-26#rows-11-13]]
 
 ## Requirements {#requirements}
 
@@ -41,7 +64,7 @@ index:
 - an atomic, locked write of the index triple.
 
 This task builds 19.3. Its R1-R8, ACs and mutations are this task's requirements verbatim, except
-for the delta below. The round-0 shape ("one `## label (N)` header per subject") is withdrawn,
+for the delta below and, since 2026-11-27, the four rows of [[#adr-0007-delta]]. The round-0 shape ("one `## label (N)` header per subject") is withdrawn,
 because plan Q6 defers to 19.3.
 
 ### What is built from 19.3, and what differs {#plan-19-delta}
@@ -62,11 +85,85 @@ because plan Q6 defers to 19.3.
 - 19.3 is realized by task-26.7;
 - the score source stays open pending 19.2.
 
+### ADR 0007's index rule: four more differences (amended 2026-11-27) {#adr-0007-delta}
+
+ADR 0007 `#memory-index` says: "A memory superseded by another, or encoded as a unit, has no index
+line", and the never-fold-feedback rule "inverts once the unit exists". That changes 19.3 in four
+places (L226). A **no-line memory** below is one with an inbound `supersedes` edge, or with its
+own `rel: encoded-as` edge.
+
+| 19.3 item | 19.3 as approved | here |
+|---|---|---|
+| R1, the entry set | every memory has a line, or is behind a fold | a no-line memory has no index line: not in a subject block, not on a type line, and not counted by a fold line |
+| R3 and AC-3, feedback folds last | "feedback still renders inline until the other two tiers are exhausted" | a no-line feedback memory leaves the feedback tier with its line. A feedback memory with neither edge keeps 19.3's rule unchanged |
+| R4, reach | every memory is named, or returned by a printed command | `rmx memory index --check-reach` exempts the no-line memories and names each one with its reason (`superseded by <id>`, `encoded as <unit>`). A no-line memory with neither edge is still a failure |
+| AC-1, named ≥ 1.5× inline | counted over every memory | counted over the memories that keep a line |
+
+{#adr-0007-delta-table}
+
+- **Where the edges are read.** From R5's source: the replica op outside the daemon, the writer
+  store inside it. The mapping from an edge to a memory (a source `X#<anchor>` is memory `X`; a
+  target `X#root` is memory `X`; a target section is not the memory) is `supersede.py`'s
+  (bug-325). The renderer does not read the edge shape a second time.
+- **Today's numbers (read 2026-11-26).** 24 superseded ids exist as files and 6 of them still
+  have a line. No file carries `encoded-as`: I1.h adds those edges, so until then the
+  `encoded-as` leg changes nothing in a live index.
+- **Tests, in `tests/test_memory_index.py`, each RED at HEAD.** A fixture with one superseded
+  memory, one feedback memory carrying `rel: encoded-as`, and one plain feedback memory: the
+  first two have no line and are named by `--check-reach` as exempt; the third renders by
+  19.3's rule; AC-1's ratio is computed without the first two.
+- **Mutations, each killed:**
+  - rendering a line for a superseded memory;
+  - keeping an `encoded-as` feedback memory in the feedback tier;
+  - `--check-reach` failing on, or silently skipping, a no-line memory;
+  - counting no-line memories in AC-1's ratio.
+
+rel: implements -> [[refmatrix/adr-0007-instruction-architecture#memory-index]]
+
+### The cap and the shrink guard (amended 2026-11-27; Q112 = a) {#cap}
+
+- **The cap is a parameter, and this task does not lower it.** `MAX_INDEX_CHARS` stays 24,000
+  (`RMX_MEMORY_INDEX_CHARS` still overrides it). The 19.3 render takes its budget as an
+  argument and holds no second constant. I1.h lowers the cap toward ADR 0007 `#always-on`'s
+  3,000 B row once the units exist. Lowering it here, with no unit installed, would remove a
+  feedback memory's only delivery, against ADR 0007 `#removal-order`.
+- **The one-time allowance.** The content-shrink guard (`MIN_CONTENT_KEPT`, ADR-0005 `#hooks`)
+  refuses a render that keeps under half the old index's content lines. A render that shrinks
+  on purpose needs an allowance, and this task builds it:
+  - an explicit flag on the index write (`rmx memory index`; RED names the flag), passed by a
+    person or by an announced rollout step: 26.8 AC-7 if its render needs it, and I1.h when it
+    lowers the cap;
+  - it applies to that one write. No environment variable, config key or default enables it,
+    and the save-state, bridge and compile renders never pass it;
+  - it prints the content-line and character counts before and after, and names every memory
+    that lost its line, with the reason;
+  - without it the guard refuses exactly as today.
+- **Test, RED at HEAD.** A fixture whose render would keep under half its lines: refused without
+  the flag, with the dir byte-identical; written with it, with the counts and names printed.
+  A later plain render is guarded again.
+- **Mutation.** An allowance that persists past its one write turns the last leg RED.
+
+rel: implements -> [[refmatrix/adr-0007-instruction-architecture#memory-index]]
+rel: depends-on -> [[refmatrix/adr-0005-memory-dir-layout#hooks]]
+
 ## Acceptance criteria {#acceptance}
 
 - **AC-0:** 19.3 AC-1 through AC-10 pass in task 23.0's sandbox, on copies of this project's
-  memory dir (organised layout) and catalog, with the virtual scores.
+  memory dir (organised layout) and catalog, with the virtual scores. The live dir has no
+  `.memory-layout` until 26.8, so the copy is organised in the sandbox by 26.5's `--apply`
+  (26.5 is built before this task). The catalog copy is the read snapshot
+  (`.refmatrix/catalog.read.duckdb`), opened read-only ([[#rev-note-fresh]]).
+  **Amended 2026-11-27 (L301; `#test-discipline` rule 9, L275):** a lane slot has its own HOME
+  and no live store, so the suite test runs on a committed synthetic organised memdir (hashed
+  or redacted content, [[feedback_no_raw_prompts_in_public_repo]]) with a catalog built in the
+  sandbox. The run on copies of the live dir and catalog is one recorded measurement at RED,
+  written under `workflow/measurements/`, not a suite test.
 - **AC-A:** a pattern-scope subject never renders in a project index.
+- **AC-A2 (amended 2026-11-27; M9 R3, `2c5f06fd`, `88c53635`):** the impression class lines
+  that `_render_entries` renders from `reference/reference_impression_classes.md` are kept by
+  the 19.3 render, in both layouts, and their characters count against the budget. Test: a
+  fixture with a class map renders the same class lines before and after the regroup.
+  Mutation: a 19.3 render that drops them, or leaves them out of the count.
 - **AC-B:** prose carried by 26.1 survives a 19.3 render byte-for-byte, and its characters count
   against the budget.
 - **AC-C:** after 26.5 moves a file, its curated hook appears on its subject or type line
@@ -87,8 +184,13 @@ because plan Q6 defers to 19.3.
 | `src/refmatrix/handoff.py` | `_ss_update_index` |
 | `src/refmatrix/cli.py` | `rmx memory index --check-reach` |
 | `tests/test_memory_index.py` | extend |
-| `tests/test_memory_index_reach.py` | create |
+| ~~`tests/test_memory_index_reach.py`~~ | not created (amended 2026-11-27, `#test-discipline` rules 1 and 2): `--check-reach`'s tests extend `tests/test_memory_index.py` |
 | `tests/test_memory_index.py`, plus one end-to-end case through `rmx memory recall --pack` | AC-E (rev 3) |
+
+Amended 2026-11-27: cites are read by symbol. `memory_index.load_hooks` and `save_hooks` moved
+(`:474`, `:626` at `34607998`), `_ss_update_index` is `handoff.py::_ss_update_index`, and the
+marker gate is in `memory_index.render`. The no-line rule and the allowance of
+[[#adr-0007-delta]] and [[#cap]] are in `memory_index.py`.
 
 ## Test Strategy {#test-strategy}
 
@@ -122,7 +224,7 @@ Answers [[bsd-plan26-27-spec-review-r2-8af766a]].
 ## Revision round 3 (2026-11-13): D-Q2 {#rev-round-3}
 
 Answers [[plan-review-2026-11-13#d-q2]] (spec gap G6, [[plan-review-2026-11-13#spec-gaps]]).
-Evidence: `workflow/review-output/pop-2026-11-13/contra-a.md` Ca-1. The user's D-Q2 ships 25.1
+Evidence: [[pop-2026-11-13-contra-a]] Ca-1. The user's D-Q2 ships 25.1
 rev 7 in 0.83.0, before this task. That waives, on the record, the order "26.7 (19.3) closes
 before 25.1 starts" ([[plan-26-memory-organisation#overlap-37]]). The price of the waiver is this
 AC: 25.1's pack reads curated hooks out of the index that this task regroups. Status is unchanged
@@ -174,13 +276,44 @@ that each of these is covered:
 
 ### Lines that change under Q8 b {#q8-b}
 
-None. The index and its hooks live on the file side. Save-state pointer lines are rendered from
+None, and Q8 is closed: Q8 = a (D-Q1 is final, [[plan-review-2026-11-13#d-q1]]). The index and
+its hooks live on the file side. Save-state pointer lines are rendered from
 files, whether or not save-states are bridged.
 
 ## Approval (2026-11-14, d9co) {#approval-2026-11-14}
 
 | decision | basis | status |
 |---|---|---|
-| The spec-wave revisions in this file are approved by the lead on the user's pattern (d9co) after ch-bsd bsd-spec-t2 r8 MEH-only (0B/0S/2M), folded at `8ea3230` per L66 with no further round | `workflow/bullshit/2026-11-14-0105-spec-t2-r8-e3cd4c7.md` (over `spec-wave-t2` up to `e3cd4c7`; r1-r7 in the same ledger) | `metadata.status` stays `pending`, which means approved to build within the records above |
+| The spec-wave revisions in this file are approved by the lead on the user's pattern (d9co) after ch-bsd bsd-spec-t2 r8 MEH-only (0B/0S/2M), folded at `8ea3230` per L66 with no further round | [[bsd-spec-t2-r8-e3cd4c7]] (over `spec-wave-t2` up to `e3cd4c7`; r1-r7 in the same ledger) | `metadata.status` stays `pending`, which means approved to build within the records above |
 
 rel: derives-from -> [[bsd-spec-t2-r8-e3cd4c7]]
+
+## Revision note (2026-11-15, freshness) {#rev-note-fresh}
+
+Re-read at `master` `b2f74b0`. The memory review found this spec ready, and nothing in it had to
+change in substance. The plan-wide tables and the proposals are in
+[[plan-26-memory-organisation#rev-note-fresh]]. Status is unchanged (`pending`).
+
+rel: derives-from -> [[plan-review-fable-2026-11-14-memory]]
+
+| source | change | where |
+|---|---|---|
+| re-read | AC-0 says how the organised copy comes to exist, and which catalog file is copied | AC-0 |
+| memory review n1 | Q8 is closed | [[#q8-b]] |
+| 0.83.0 | 25.1 rev 7 is deployed, so AC-E (c) and (d) run against shipped `rmx memory recall --pack` | header |
+
+{#rev-note-fresh-fold-table}
+
+| cited | at `b2f74b0` |
+|---|---|
+| `memory_index.load_hooks`, `save_hooks`, `rmx memory index --check` | exist (`memory_index.py:435`, `:587`, `:936`) |
+| `rmx memory index --check-reach`, `tests/test_memory_index_reach.py` | not built yet, as the spec says (create) |
+| [[task-25.1-recall-hook-byte-budget#r4]] | resolves; the pack is live since 0.83.0 |
+| `src/refmatrix/cli.py` in [[#files]] | `cli/memory_cmds.py` after 29.5 ([[task-29.5-split-giant-modules#r2]]) |
+
+{#rev-note-fresh-cites-table}
+
+**plan-29 and plan-31.** 29.5 moves the `memory index` command to `cli/memory_cmds.py`; 29.6
+rewrites the cite. 29.4 gives the tests their roots (`rmx_sandbox.short_root`) and their tier
+(`daemon`, derived). No AC here depends on 31.6 or 31.2. No file this task edits is a
+derive-pass module, so its release flips no verdict. {#rev-note-fresh-plans}

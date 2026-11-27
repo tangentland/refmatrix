@@ -3414,7 +3414,7 @@ class Store:
         return out
 
     def resolve_concept_ids_many(
-        self, names: "list[str]",
+        self, names: "list[str]", *, all_partitions: bool = False,
     ) -> "dict[str, list[int]]":
         """Batched `resolve_concept_ids(strict=False)` — one indexed SELECT for
         a whole bag of query terms instead of one per term.
@@ -3426,7 +3426,9 @@ class Store:
         16 round trips, not the lookup.
 
         Same contract as the singular form: exact-name match first, remaining
-        canonical matches in id order."""
+        canonical matches in id order. `all_partitions` (task U1 L280 (2), 2026-11-26) drops the
+        partition filter: a prompt recall runs bound to the MEMORY partition, while the concepts
+        its prompt names live in the project's, and its `cue` wants the latter."""
         from refmatrix.identifier import canonicalize_name
 
         names = [n for n in (names or []) if n]
@@ -3443,11 +3445,13 @@ class Store:
         for i in range(0, len(wanted), CHUNK):
             part = wanted[i:i + CHUNK]
             ph = ",".join("?" * len(part))
+            scope_sql, scope_args = (("", ()) if all_partitions
+                                     else ("partition_id=? AND ", (self._partition_id,)))
             for row in r.execute(
                 f"SELECT id, name, canonical_name FROM entities "
-                f"WHERE partition_id=? AND kind='concept' "
+                f"WHERE {scope_sql}kind='concept' "
                 f"AND canonical_name IN ({ph})",
-                (self._partition_id, *part),
+                (*scope_args, *part),
             ):
                 by_canon.setdefault(str(row[2]), []).append((int(row[0]), str(row[1])))
         out: dict[str, list[int]] = {}

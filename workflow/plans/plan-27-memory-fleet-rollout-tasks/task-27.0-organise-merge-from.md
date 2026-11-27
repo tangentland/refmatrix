@@ -7,7 +7,7 @@ metadata:
   node_type: task
   status: pending
   plan: plan-27-memory-fleet-rollout
-  updated: 2026-11-09
+  updated: 2026-11-15
 ---
 
 # Task 27.0: organise --merge-from {#root}
@@ -100,3 +100,29 @@ Answers [[bsd-plan26-27-spec-review-r2-8af766a]].
 | finding | change | anchor |
 |---|---|---|
 | m6 (wrong AC citation; `id` claim contradicts `import-as`) | Cites 26.5 AC-3; `id` byte-identical except under `import-as` | AC-2, AC-3 |
+
+## Revision note (2026-11-15, freshness) {#rev-note-fresh}
+
+Re-read at `master` `b2f74b0`. The memory review found this spec ready, to be re-pointed after
+29.5. No requirement changes. The plan-wide tables are in
+[[plan-27-memory-fleet-rollout#rev-note-fresh]]. Status is unchanged (`pending`).
+
+rel: derives-from -> [[plan-review-fable-2026-11-14-memory]]
+
+| what | at the build base (after plan-29) | where |
+|---|---|---|
+| "Modify `src/refmatrix/memory_organise.py`, `verbs.py` and `cli.py`" | `memory_organise.py` is created by 26.5 and does not exist yet; the command lives in `cli/memory_cmds.py` after 29.5 ([[task-29.5-split-giant-modules#r2]]); `verbs.py` is under 29.2's strict gate | [[#files]] |
+| AC-8's `git mv` and `git add`, and AC-7's reversal of staged ops | through `gitrun.run_git`; a raw spawn fails the census ([[task-29.3-converge-shapes#slice-a]]) | AC-7, AC-8 |
+| AC-6's store resolution | 26.5 AC-1's resolver with its stated candidate set: viascope is supervised and registered, so it resolves from a refmatrix session; viascope2 has no store ([[task-26.5-memory-organise-verb#fresh-candidates]]) | AC-6 |
+| AC-6's bridge | a `deferred` bridge has bridged nothing and is reported as such ([[task-26.5-memory-organise-verb#fresh-deferred]]) | AC-6 |
+| the test strategy's `mkdtemp()` HOME | `rmx_sandbox.short_root` ([[task-29.4-suite-health#r5]]); the tests start a daemon, so they are tier `daemon` | [[#test-strategy]] |
+
+{#rev-note-fresh-table}
+
+**plan-31.** AC-1 lists "every `[[id]]` or `rel:` target in src that resolves only inside src",
+and AC-4 rewrites "every `[[<old_id>]]` reference". Both must find a reference the way the graph
+does. 31.6 makes lint and ingest share one resolver and decides which written forms of an id are
+legal ([[plan-31-pre-mod-loose-ends#t6]]). AC-1's list and AC-4's rewrite use that resolver's
+matching, so a link the gate accepts is a link the rewrite sees. If this task is built before
+31.6, it matches the exact id only, which is what the ingester binds today (bug-251), and says
+so in its summary. This task edits no derive-pass module. {#rev-note-fresh-plans}

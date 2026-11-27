@@ -8,7 +8,7 @@ metadata:
   status: pending
   plan: plan-30-materialisation
   created: 2026-11-14
-  updated: 2026-11-15
+  updated: 2026-11-26
 ---
 
 # Task 30.4: the daemon keeps the adjacency; the hook asks for the ranking {#root}
@@ -48,6 +48,32 @@ rel: reinforces -> [[feedback_daemon_call_retries_multiply_timeouts]]
 rel: reinforces -> [[feedback_prefer_existing_infra]]
 rel: reinforces -> [[feedback_go_no_go_ranges_not_predrop]]
 rel: reinforces -> [[feedback_clean_corpus_hides_a_dead_gate]]
+rel: related-to -> [[task-t0.9-test-isolation#c-kit]]
+rel: related-to -> [[task-31.5-scan-prompt-block-measure#r0-1-kinds]]
+
+**Amended 2026-11-26 (spec alignment).** Checked against `master` at `9e6204f9`: nothing is
+built and every requirement is still needed. What changed: (1) [[#r6-line]]: the warning line
+prints on every prompt while its condition lasts (Q101 = b, the user, against the
+recommendation of once per context), and it gets a block kind in 31.5's capture and 30.2's
+position ahead of the bundle blocks; [[#ac-6]] checks all three, under the cap. (2) Three ops hand out a private read store, not two: `_op_memory_brief` joined
+`_op_context` and `_op_graph_recall` ([[#r7-list]], [[#census-table]]). (3) The held-writer
+and full-pool daemon fixtures go in the test-daemon kit's file, `tests/daemons.py`, and the
+task does not wait on T0.9 (c) (the record's ruling 2; [[#test-strategy-list]],
+[[#files-table]], [[#acceptance-labels]]). (4) Release C is a regime mark for 31.5's capture
+and for U1 (ruling 3; [[#release-c-regime]], [[#ac-16]]). (5) The in-process spies and faults stand under `CLAUDE.md`
+`#test-discipline` rule 4 (ruling 1; [[#test-strategy-list]]). Line cites that only moved are
+re-read after 29.5 and are not edited. {#amended-2026-11-26}
+
+rel: derives-from -> [[spec-alignment-2026-11-26#rows-9-10]]
+
+**Release C is a regime mark** (the record's ruling 3). It moves the per-prompt rerank from
+one in-process build to one daemon call, so the payload's rerank path changes at its deploy.
+31.5's capture and U1's use observations read the prompts before and after that deploy as two
+regimes, by `rmx_version` and the deploy instant, and pool a block kind across them only if
+the release left that kind's payload alone. The release changes the rerank path, and
+plan-30 D1's bounded wait may change its output, so the reranked kinds are not pooled across
+it unasked. The release note names the instant, and [[#ac-16]]'s reading starts at it.
+{#release-c-regime}
 
 ## Why {#why}
 
@@ -372,6 +398,20 @@ The reason is one of: `no-daemon`, `daemon-absent`, `daemon-busy`, `daemon-old`,
   | `unavailable:capacity` | row and counters only | a configured bound ([[#r3-list]]) |
   | `unavailable:disabled` | row and counters only | a switch somebody set |
   {#r6-table}
+- **How often the line prints, and its kind in the capture (amended 2026-11-26).** Q101 = b
+  (the user): a "said" reason prints its line on **every** prompt while the condition lasts. A
+  daemon not restarted after a deploy reads `daemon-old` on each prompt until it is restarted.
+  The line is not limited to once per context and does not go through I1.b2's once ledger.
+  Because it is paid in tokens on every such prompt, 31.5's capture records it as 30.2's line
+  is recorded ([[task-30.2-vectorised-adjacency-build#r5-line]]): a block of the existing kind
+  `marker`, state `delivered`, with its text. The `query.log` row carries the reason on every
+  prompt, said or not.
+  **Where the line goes (align-r9-10 `#r6`).** "Where the bundle warnings go" above is read
+  as 30.2's rule ([[task-30.2-vectorised-adjacency-build#r5-line]]): the line is its own
+  block, ahead of every bundle block in render order, so it is printed when there is no
+  content bundle and `--max-bytes` drops it last. [[#ac-6]]'s "said" assertions are made
+  under the installed hook's cap and under a cap that drops at least one later block.
+  {#r6-line}
 - **In a report.** The command that summarises `scan` rows of `query.log` (R0 names it) shows,
   for its window, the rerank paths: daemon, in-process by reason, did not run.
 - The installed hook discards stderr, so nothing here depends on stderr.
@@ -388,7 +428,10 @@ with a degree walk builds its own adjacency, about 0.5 s, inside the daemon.
 - `Store` gains the public attribute `adjacency_provider`, `None` by default.
 - **The daemon sets it on every read store it hands out whose sequence it knows:** the private
   stores of `_read_with_fallback(private=True)`, opened through `open_snapshot_store`, and the
-  mirror. A store whose sequence is unknown gets none.
+  mirror. A store whose sequence is unknown gets none. Three ops ask for a private store at
+  `master` `6fda7666`, not two (amended 2026-11-26): `_op_context`, `_op_graph_recall`, and
+  `_op_memory_brief` when it compiles (`private=compiling`, added 2026-11-19). All three go
+  through the one private branch, so all three get the provider; R0 re-reads the list.
 - **The provider reads; it registers no demand.** It returns the service's entry for the key
   only when one is live and its `valid_seq` equals the store's sequence. Otherwise it returns
   `None`, and the caller builds as it does after release B. A degree walk therefore gains only
@@ -439,7 +482,10 @@ Each AC says what it is at the base sha: **RED** (the test fails there, and the 
 recorded), **characterization** (green there, proven able to fail by the mutations named), or
 **gate** (a check on the final tree, with a planted input that fails it). Daemon tests use a
 short temp root inside 23.0's sandbox. The fixture store and seed sets are
-[[task-30.1-adjacency-mapping-adapter#fixture]]'s. {#acceptance-labels}
+[[task-30.1-adjacency-mapping-adapter#fixture]]'s. [[#ac-4]]'s held writer and [[#ac-5]]'s full
+pool are the kit fixtures in `tests/daemons.py` ([[#test-strategy-list]]; the record's ruling 2,
+amended 2026-11-26), and [[#ac-3]]'s daemon is started the way that file starts one.
+{#acceptance-labels}
 
 - **AC-1 (RED): the daemon path equals the in-process path.** On one published snapshot, for
   every seed set, `ppr_rank`'s `ranked` equals `rank_related_for_prompt(store, …)` on a
@@ -476,7 +522,10 @@ short temp root inside 23.0's sandbox. The fixture store and seed sets are
   `names-unavailable`; `partition-unknown`; `capacity`; `disabled`. For each: the ranking equals
   the in-process ranking; `trace["rerank"]` has the path and the reason; the row written by
   `scan_prompt_cmd` carries them; the output has the warning line if and only if the row's
-  second column says "said". The test reads the expected column from one table in the test
+  second column says "said"; for a "said" reason a second call prints the line again
+  (Q101 = b), and with the capture on each call's blocks hold it once, as a `marker` block
+  ([[#r6-line]]); a "said" line is asserted under the two caps [[#r6-line]] names. The test
+  reads the expected column from one table in the test
   module that has a row for every reason the client and the op can produce; a reason with no
   row fails. Test: `test_every_fallback_is_named` (parametrised). {#ac-6}
 - **AC-7 (RED): a failed build is loud.** With the read made to raise: `ping` carries a
@@ -538,7 +587,9 @@ short temp root inside 23.0's sandbox. The fixture store and seed sets are
 - **AC-16 (measurement): after release, on the live logs** (the lead's, read as text, counts
   only): over 7 days, the share of `scan` rows with `path: daemon`; the hook leg's median and
   p90; and `scan-prompt`'s total p50 and p90 beside the 2818 ms and 13,042 ms of the report.
-  Reported as measured. No cause is claimed for the total beyond the leg's own time. {#ac-16}
+  Reported as measured. No cause is claimed for the total beyond the leg's own time. The
+  window opens at release C's deploy instant, which is a regime mark for 31.5's capture and
+  for U1 ([[#release-c-regime]]; amended 2026-11-26). {#ac-16}
 - **AC-17 (RED): the graph comes from the published snapshot, never from the writer.** The test
   owns the publishes (the snapshot tick is off).
   1. Publish. Link a new edge E through a write op, and do not publish.
@@ -681,10 +732,17 @@ Each alone, seen RED (not hung) on the named AC, reverted in its own command.
 - **Daemon tests** run on short temp roots inside 23.0's sandbox, wait on outcomes (an entry's
   sequence, a counter, a reply) and never on a sleep, and leave no daemon behind (29.4's
   reaper fails the session otherwise).
+- **The held-writer and full-pool fixtures live in the kit's file** (the record's ruling 2,
+  2026-11-26). AC-4's daemon with `_store_lock` held and AC-5's daemon with a full cli pool
+  are written as fixtures in `tests/daemons.py`, the file of T0.9 (c)'s test-daemon kit
+  ([[task-t0.9-test-isolation#c-kit]]), which this task creates if T0.9 (c) has not. This task
+  does not wait on T0.9 (c); T0.9 (c) adopts the two fixtures when it is built.
 - **Mocks.** The blocked pass, the counting socket wrapper, the held lock, the failing
   `os.replace` and the counting wrapper on the writer's connection all act on collaborators;
   classified in `workflow/test_mock_registry.md`. The ranking function, the op, the service
-  and the digest are never patched.
+  and the digest are never patched. These stand under `CLAUDE.md` `#test-discipline` rule 4
+  (the record's ruling 1, 2026-11-26): each acts on a collaborator, and none patches the
+  function under test or a value a guard reads.
 - **Measurements** ([[#ac-10]]) are three runs at least 5 minutes apart, under two writer
   loops, each with its loads. A single quiet run is not accepted.
 - **All output to files** under `workflow/review-output/task-30.4/`.
@@ -703,7 +761,7 @@ At `6676f39`. R0 re-runs it.
 | `Daemon._snapshot_catalog` (the counters, the identity, the failure state, the wake) | the snapshot tick; `_op_snapshot`; R0 lists any other |
 | `_MemMirror.refresh` (sequence, provider) | daemon start; `_snapshot_catalog` |
 | `Daemon._open_read_store` (reached through the new `open_snapshot_store`; unchanged itself) | `_read_with_fallback` and the read ops that call it |
-| `_read_with_fallback` (the `writer` keyword; its private branch attaches the provider) | 16 call sites at `6676f39`; each keeps the default except the new op; `_op_context` is the one that passes `private=True` with a degree walk |
+| `_read_with_fallback` (the `writer` keyword; its private branch attaches the provider) | 16 call sites at `6676f39`; each keeps the default except the new op; `_op_context` is the one that passes `private=True` with a degree walk. Amended 2026-11-26: three callers pass `private` at `master` `6fda7666` (`_op_context`, `_op_graph_recall`, and `_op_memory_brief` as `private=compiling`); R0 re-counts the call sites |
 | the op table and `CLI_OPS` | `Daemon._handle`; tests that enumerate ops (R0 lists) |
 | `_op_ping`'s result (the service block) | the hub watchdog; `rmx daemon status`; tests of the ping shape (R0 lists) |
 | the `query.log` `scan` row (`rerank` object) | every reader of `scan` rows: the reports of plan-21 (`tests/test_task21_1_query_rows.py`), R0 lists the rest |
@@ -743,6 +801,7 @@ At `6676f39`. R0 re-runs it.
 | the module that holds `merge-verb-aliases` after 29.5 | only if [[#r0]] item 7 finds the gate unconverted |
 | the report command R0 names | [[#r6]] |
 | `tests/test_adjacency_service.py`, `tests/census/` (three families: writer access, writes that publish, publishers) | new |
+| `tests/daemons.py` | the held-writer and full-pool fixtures ([[#test-strategy-list]]; amended 2026-11-26) |
 | `workflow/measurements/plan-30-daemon-adjacency/` | the replay, the input-check timing, the socket measurement, their logs |
 | `docs/ARCHITECTURE.md`, `docs/PERFORMANCE.md`, `docs/INTEGRATION.md` | [[#r9]] |
 | `workflow/test_mock_registry.md` | the collaborators of [[#test-strategy]] |

@@ -5,15 +5,15 @@ title: "Task 21.4: measure and fix natural-language context ranking, then rewrit
 tags: [task, context, ranking, docs, agent, eval]
 metadata:
   node_type: task
-  status: pending
+  status: approved
   created: 2026-10-07
-  updated: 2026-11-14
+  updated: 2026-11-26
 ---
 
 # Task 21.4: NL ranking, then the surfaces {#root}
 
 > Plan: [plan-21-agent-context-usage](../plan-21-agent-context-usage.md)
-> Status: Pending (revision after the 2026-10-14 decision log)
+> Status: Approved, the POP's status (L297 (4), 2026-11-26); it read "Pending (revision after the 2026-10-14 decision log)"
 > Wave: 3 (history; 2026-11-13: queue item 6, after 21.2, [[#rev-2026-11-13]])
 > Depends on: 21.1 (the `internal` source, the shared pytest-temp predicate the draw filters
 > with), 21.2, 23.0 (sandbox). The docs change LAST, so they never promise what the tool cannot do.
@@ -25,6 +25,17 @@ rel: derives-from -> [[plan-review-2026-10-14]]
 rel: depends-on -> [[task-21.1-context-usage-telemetry]]
 rel: depends-on -> [[task-21.2-precise-identifier-context]]
 rel: related-to -> [[plan-13-cross-partition-sweep]]
+
+**Amended 2026-11-26 (spec alignment).** R4 and its criterion AC-4 move to I1.h (L226: "21.4 R4
+merges into I1.h"). Row 14 of [[plan-of-plans#queue]] builds R1 to R3 only (L297 (4)). R4's text
+under [[#requirements]] and in [[#rev-2026-11-13]] still places its install at "10.4's, else
+16.3's" window; both are post-mod (L128), and that placement no longer holds: I1.h writes the
+one rule on the surfaces and installs it at its own user-gated window. The text of R4 is left
+as written, for I1.h's spec to take as its input. The frontmatter status is set to the POP's
+`approved`, as it is in [[task-21.2-precise-identifier-context]] (L297 (4)).
+{#amended-2026-11-26}
+
+rel: derives-from -> [[spec-alignment-2026-11-26#rows-14-16]]
 
 ## Why {#why}
 

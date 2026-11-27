@@ -1,0 +1,154 @@
+# local-lane slot=rmxtest6 sha=73e9668c8bc3f7477a591118984e0138c89fe9d2 start=2026-11-26 09:56:15 load={ 16.24 13.58 12.55 }
+pyc-guard: recompiled 26 timestamp pyc(s) under /Users/rmxtest6/lane/runs/u1-mut-x3.lHqp/src/refmatrix as checked-hash (bug-037)
+FF...............................................F...................... [ 78%]
+...................F                                                     [100%]
+=================================== FAILURES ===================================
+_ test_ac8_scan_prompt_emits_retrieved_and_delivered_through_the_generated_hook _
+
+store = PosixPath('/private/tmp/rmx-u1isj5jf/r/1/.refmatrix')
+
+    def test_ac8_scan_prompt_emits_retrieved_and_delivered_through_the_generated_hook(store):
+        """AC-8 (scan_prompt leg): the generated UserPromptSubmit scan-prompt command appends one
+        `retrieved` per retrieved item and one `delivered` per emitted item, one query_id shared with
+        its query.log row, the envelope's session, byte spans that name each item in the stdout
+        BYTES, the project partition and R10a kinds, cwd/root, and the phase fields."""
+        root = store
+        before_ev = h.line_count(_ev_path(root))
+        before_rows = h.line_count(root / "query.log")
+        r = _run_scan(root)
+        evs = _require_events(_new_events(_ev_path(root), before_ev), "scan_prompt",
+                              "AC-8 scan-prompt")
+>       retrieved, delivered = _check_common(evs, root=root, stdout=r.stdout,
+                                             channel="scan_prompt", block_id="scan-prompt")
+
+tests/test_task21_1_emitters.py:249: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+evs = [{'arm': 'fixed', 'block_id': 'scan-prompt', 'block_sha': 'd5619a11e16137fe8bc878ffbe73b223ac3f5427e7bd6edd75d7154313b...rompt', 'block_sha': 'd5619a11e16137fe8bc878ffbe73b223ac3f5427e7bd6edd75d7154313b0eeba', 'body_bytes': None, ...}, ...]
+
+    def _check_common(evs: list[dict], *, root: Path, stdout: bytes, channel: str,
+                      block_id: str) -> tuple[list[dict], list[dict]]:
+        from refmatrix import telemetry
+        _one_call(evs)
+        retrieved = [e for e in evs if e.get("stage") == "retrieved"]
+        delivered = [e for e in evs if e.get("stage") == "delivered"]
+        assert retrieved and delivered, (len(retrieved), len(delivered))
+        assert hasattr(telemetry, "RECALL_EVENT_FIELDS_V1"), "R10: RECALL_EVENT_FIELDS_V1 not built"
+        for e in evs:
+            missing = [f for f in telemetry.RECALL_EVENT_FIELDS_V1 if f not in e]
+            assert not missing, f"R10: every field is written (null allowed): missing {missing}"
+>           assert e["v"] == 1 and e["channel"] == channel
+E           assert (2 == 1)
+
+tests/test_task21_1_emitters.py:205: AssertionError
+_________ test_ac8_prompt_recall_retrieves_10_delivers_3_in_intuition __________
+
+store = PosixPath('/private/tmp/rmx-u1isj5jf/r/1/.refmatrix')
+
+    def test_ac8_prompt_recall_retrieves_10_delivers_3_in_intuition(store):
+        """AC-8 (prompt_recall leg): `rmx memory recall --stdin-json` through the generated
+        UserPromptSubmit command: exactly 10 `retrieved` and 3 `delivered` (the payload carries 3 of
+        10; the 7 `session/digest` rows are retrieved but hook mode keeps them out of the payload),
+        every event in partition `intuition`, kind `memory`, the envelope's session, one query_id
+        equal to the kind=recall query.log row's."""
+        root = store
+        before_ev = h.line_count(_ev_path(root))
+        before_rows = h.line_count(root / "query.log")
+        r = _run_prompt_recall(root)
+        evs = _require_events(_new_events(_ev_path(root), before_ev), "prompt_recall",
+                              "AC-8 prompt recall")
+>       retrieved, delivered = _check_common(evs, root=root, stdout=r.stdout,
+                                             channel="prompt_recall", block_id="prompt-recall")
+
+tests/test_task21_1_emitters.py:278: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+evs = [{'arm': 'fixed', 'block_id': 'prompt-recall', 'block_sha': '08b19d8bba92dc2cd7cfd2d8ec7273493e3fe3c6b0d8496a42f5d7da5...ecall', 'block_sha': '08b19d8bba92dc2cd7cfd2d8ec7273493e3fe3c6b0d8496a42f5d7da528316f4', 'body_bytes': None, ...}, ...]
+
+    def _check_common(evs: list[dict], *, root: Path, stdout: bytes, channel: str,
+                      block_id: str) -> tuple[list[dict], list[dict]]:
+        from refmatrix import telemetry
+        _one_call(evs)
+        retrieved = [e for e in evs if e.get("stage") == "retrieved"]
+        delivered = [e for e in evs if e.get("stage") == "delivered"]
+        assert retrieved and delivered, (len(retrieved), len(delivered))
+        assert hasattr(telemetry, "RECALL_EVENT_FIELDS_V1"), "R10: RECALL_EVENT_FIELDS_V1 not built"
+        for e in evs:
+            missing = [f for f in telemetry.RECALL_EVENT_FIELDS_V1 if f not in e]
+            assert not missing, f"R10: every field is written (null allowed): missing {missing}"
+>           assert e["v"] == 1 and e["channel"] == channel
+E           assert (2 == 1)
+
+tests/test_task21_1_emitters.py:205: AssertionError
+_________________ test_u1_held_out_rows_keep_the_event_schema __________________
+
+store = PosixPath('/private/tmp/rmx-u1isj5jf/r/1/.refmatrix')
+
+    def test_u1_held_out_rows_keep_the_event_schema(store):
+        """Task U1 AC-8 (`workflow/plans/task-U1-use-observations.md`): `held_out` is an event stage
+        and the five additive fields (D2, D2b) are written fields; a rate-1 scan-prompt through the
+        generated hook writes `held_out` rows whose `v` is 1, that carry every field, that
+        `row_provenance` classes `attributed` for this store, and that the delivered-set lookup
+        behind `used` events (`delivered_in_session`) never reads as deliveries. Kills M11."""
+        from refmatrix import telemetry
+        root = store
+>       assert "held_out" in telemetry.EVENT_STAGES, telemetry.EVENT_STAGES
+E       AssertionError: ('retrieved', 'delivered', 'used')
+E       assert 'held_out' in ('retrieved', 'delivered', 'used')
+E        +  where ('retrieved', 'delivered', 'used') = <module 'refmatrix.telemetry' from '/Users/rmxtest6/lane/runs/u1-mut-x3.lHqp/src/refmatrix/telemetry.py'>.EVENT_STAGES
+
+tests/test_task21_1_emitters.py:1063: AssertionError
+________ test_u1_agent_usage_prints_the_same_counts_with_held_out_rows _________
+
+R = PosixPath('/private/tmp/rmx-u1isj5jf/r/95/.refmatrix')
+
+    def test_u1_agent_usage_prints_the_same_counts_with_held_out_rows(R):
+        """Task U1 AC-8 (`workflow/plans/task-U1-use-observations.md`): `rmx telemetry
+        --agent-usage` prints the same counts with and without `held_out` rows in
+        recall-events.jsonl: every line of the report without them is printed unchanged with them,
+        and any line it adds names the held-out rows. RED at HEAD: the fold counts every stage, so
+        `folded=` grows."""
+        base = [_u1_event(R, stage="retrieved", name=f"d{i}.md", rank=i, arm="fixed",
+                          policy="fixed-v0") for i in (1, 2, 3)]
+        base += [_u1_event(R, stage="delivered", name="d1.md", rank=1, arm="delivered",
+                           policy="holdout-v1@0.5")]
+        _write_jsonl(R / "recall-events.jsonl", base)
+        code_a, out_a = _report()
+        held = [_u1_event(R, stage="held_out", name=f"d{i}.md", rank=i, arm="held-out",
+                          policy="holdout-v1@0.5") for i in (2, 3)]
+        _write_jsonl(R / "recall-events.jsonl", base + held)
+        code_b, out_b = _report()
+        assert code_a == 0 and code_b == 0, (out_a[-800:], out_b[-800:])
+        assert "folded=4" in out_a, out_a                      # precheck: the fixture is folded
+        lines_b = out_b.splitlines()
+        moved = [ln for ln in out_a.splitlines() if ln not in lines_b]
+>       assert not moved, f"AC-8: lines changed by held_out rows: {moved}\n--- with:\n{out_b}"
+E       AssertionError: AC-8: lines changed by held_out rows: ['recall-events.jsonl: folded=4 malformed=0 unparseable=0 excluded_test_rows=0']
+E         --- with:
+E         agent usage · window - .. - (since inclusive, until exclusive)
+E         excluded_test_rows=0 legacy_fixture_rows=0 legacy_unattributed=0
+E         query.log: counted=0 unparseable=0 internal_excluded=0
+E         totals:
+E           memory_recall rows: 0
+E           recall_unflagged=0
+E         by invocation:
+E         outcomes:
+E         expired_reads: unavailable (daemon down)
+E         used_lookup_cap_hits=0 used_no_session=0
+E         cli.log: memory_recall end_rows=0 paired_with_query_log=0 counted=0 ts_unparseable=0 query_ts_unparseable=0 internal_excluded=0 excluded_test_rows=0 unparseable=0
+E         recall-events.jsonl: folded=6 malformed=0 unparseable=0 excluded_test_rows=0
+E           events scan_prompt delivered: 1
+E           events scan_prompt held_out: 2
+E           events scan_prompt retrieved: 3
+E         note: stm_events_n counts every ring line until 19.0 R2 stamps an origin on subagent events.
+E         
+E       assert not ['recall-events.jsonl: folded=4 malformed=0 unparseable=0 excluded_test_rows=0']
+
+tests/test_task21_1_agent_usage_report.py:801: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_task21_1_emitters.py::test_ac8_scan_prompt_emits_retrieved_and_delivered_through_the_generated_hook
+FAILED tests/test_task21_1_emitters.py::test_ac8_prompt_recall_retrieves_10_delivers_3_in_intuition
+FAILED tests/test_task21_1_emitters.py::test_u1_held_out_rows_keep_the_event_schema
+FAILED tests/test_task21_1_agent_usage_report.py::test_u1_agent_usage_prints_the_same_counts_with_held_out_rows
+4 failed, 88 passed in 54.62s
+exit 1

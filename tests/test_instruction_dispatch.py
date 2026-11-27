@@ -239,6 +239,78 @@ def test_file_target_edges(case, tmp_path):
         iu.assert_nothing(r, case)
 
 
+# ---- D3 fold 2 (bsd-i1b3 c1 G1): `where` on the command the pattern hit --------------------
+
+def _where_unit(proj: Path, uid: str, command_ere: str) -> Path:
+    """A deny bound `who: any`, `where: store`, on `match.command = command_ere`."""
+    env = {"hook_event_name": "PreToolUse", "session_id": "fixture-session", "tool_name": "Bash"}
+    fm = {"gmd": "0.1", "id": uid, "title": f"Where unit {uid} (task-I1.b3 fold 2)",
+          "tags": ["instruction-unit", "dispatch", "task-I1.b3"],
+          "unit": {"kind": "deny",
+                   "bind": [{"event": "PreToolUse", "tool": "Bash",
+                             "match": {"command": command_ere}, "prefilter": "zapstore",
+                             "who": "any", "where": "store"}],
+                   "priority": 50, "census": ["R931"],
+                   "fixtures": {"fire": [{"envelope": {**env, "tool_input": {
+                                    "command": "REFMATRIX_ROOT=.refmatrix zapstore --all && ls"}},
+                                          "store": "present"}],
+                                "pass": [{"envelope": {**env,
+                                                       "tool_input": {"command": "ls"}},
+                                          "store": "present"}]}}}
+    p = proj / ".claude" / "triggers" / f"{uid}.md"
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text("---\n" + yaml.safe_dump(fm, sort_keys=False) + "---\n\n"
+                 + f"# Where unit {uid} {{#root}}\n\nWHERE-UNIT-TEXT: {uid} denies here.\n\n"
+                 + "Instead: `zapstore --dry-run`.\n")
+    return p
+
+
+# case -> (match.command ERE, command (from proj, elsewhere), cwd, denied?)
+_WHERE_HIT = {
+    # Y7: the pattern spans `&&`, so no single simple command matches it; every command of the
+    # line then counts (never none): `cd {proj}` moves both into the store tree -> deny.
+    "span-operator-into-store": ("zapstore --all && ls", "cd {proj} && zapstore --all && ls",
+                                 "elsewhere", True),
+    # Y8: the pattern names the assignment (I1.c's `REFMATRIX_ROOT=` forms), so only the command
+    # carrying it counts: its target is the no-store dir, and the later `ls` in the store tree is
+    # not the matched command -> nothing. A per-command text without the assignment gets no
+    # hit and falls back to every command, so the `ls` in the store tree would deny.
+    "assignment-hits-its-command": (r"REFMATRIX_ROOT=[^ ]+ +zapstore",
+                                    "REFMATRIX_ROOT={elsewhere}/.refmatrix zapstore --all && "
+                                    "cd {proj} && ls", "elsewhere", False),
+    # the positive twin: the assignment names the store -> deny.
+    "assignment-into-store": (r"REFMATRIX_ROOT=[^ ]+ +zapstore",
+                              "REFMATRIX_ROOT={proj}/.refmatrix zapstore --all && "
+                              "cd {elsewhere} && ls", "elsewhere", True),
+}
+
+
+@pytest.mark.parametrize("case", list(_WHERE_HIT))
+def test_where_follows_the_matched_command(case, tmp_path):
+    """D3, bsd-i1b3 r1 S1 as folded, and its untested halves (c1 G1, mutants Y7, Y8): `where` is
+    judged on the targets of the simple commands `match.command` hits, a command's text
+    including its leading assignments; when the pattern spans an operator and no single
+    command matches, every command counts (never none, which would fall back to `cwd`).
+    `5e70b201`: passes; Y7 fails [span-operator-into-store], Y8 fails
+    [assignment-hits-its-command]."""
+    ere, cmd, where, denied = _WHERE_HIT[case]
+    root, proj = iu.sandbox()
+    _where_unit(proj, "where-unit", ere)
+    r = iu.apply(root)
+    assert r.returncode == 0, f"fixture: --apply failed: {iu.out_of(r)[-1500:]}"
+    hooks = iu.dispatch_hooks(proj)
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    iu.no_store_above(elsewhere)
+    command = cmd.format(proj=proj, elsewhere=elsewhere)
+    cwd = proj if where == "proj" else elsewhere
+    r = iu.fire_dispatch(root, hooks, iu.bash_env(proj, S, command, cwd=cwd), timeout=60)
+    if denied:
+        iu.assert_denied(r, "WHERE-UNIT-TEXT")
+    else:
+        iu.assert_nothing(r, case)
+
+
 # ---- AC-2: a non-matching call starts no `rmx` (D2) ----------------------------------------
 
 # case -> (form, event, tool, tool_input (from proj), python expected to start?)
@@ -298,7 +370,10 @@ def test_prefilter_starts_no_process(case, tmp_path):
 
 _GATE = ("SKILL-CHECKLIST-SENTINEL",)
 _AC3 = ["repeat", "after-marker", "subagent-own", "subagent-marker", "changed-sha",
-        "unreadable-marker", "corrupt-entry"]
+        "unreadable-marker", "corrupt-entry",
+        # fold 2 (bsd-i1b3 c1): G2 (mutant Y15) and M-c
+        "subagent-unreadable-marker", "unreadable-marker-is-counted",
+        "unreadable-marker-deny-still-denies"]
 
 
 def _gate_call(root, proj, hooks, *, at=None, **form):
@@ -391,6 +466,55 @@ def test_gate_once(case):
         rows = [x for x in _ledger(root)[before:] if x.get("unit") == "sample-gate"]
         assert [(x["outcome"], x["unit_sha"]) for x in rows] == [("gated", old),
                                                                  ("gated", new)], rows
+        return
+
+    if case == "subagent-unreadable-marker":
+        # bsd-i1b3 c1 G2 (mutant Y15): B1's mtime reset on the SUBAGENT's own marker. The
+        # subagent's `marker.<agent_id>.json` holds `{`; the main session has no marker at all,
+        # so a reset dated by the main session's marker path finds nothing and keeps
+        # suppressing: the subagent's gate would never be re-delivered after its compaction.
+        iu.assert_denied(_gate_call(root, proj, hooks, at=t - 90, **iu.SUBAGENT), *_GATE)
+        assert not iu.marker_file(root, S).exists(), "fixture: the main session has a marker"
+        sub_marker = iu.marker_file(root, S, iu.SUBAGENT["agent_id"])
+        sub_marker.parent.mkdir(parents=True, exist_ok=True)
+        sub_marker.write_text("{")
+        iu.assert_denied(_gate_call(root, proj, hooks, at=t + 100, **iu.SUBAGENT), *_GATE)
+        iu.assert_nothing(_gate_call(root, proj, hooks, at=t + 101, **iu.SUBAGENT),
+                          "the subagent's retry after its unreadable marker")
+        return
+
+    if case in ("unreadable-marker-is-counted", "unreadable-marker-deny-still-denies"):
+        # bsd-i1b3 c1 M-c: an unreadable marker is a failure the dispatcher counts (ONE row in
+        # hook_failures.jsonl per call, its cause naming the marker ONCE: the lead, 2026-11-26,
+        # after 7291cfe6 read the marker twice per call), the call says it in one stderr line,
+        # and nothing says "read as a compaction now": the dispatcher resets on the file's
+        # mtime, so that message is false (CLAUDE.md #no-silent-failures: a stderr line at exit
+        # 0 is unsaid). `...-deny-still-denies` (the lead): the marker problem never drops the
+        # decision (fail-open): sample-deny's fire envelope is still denied, counted once.
+        marker = iu.marker_file(root, S)
+        marker.parent.mkdir(parents=True, exist_ok=True)
+        marker.write_text("{")
+        before_f = len(iu.failure_rows(root))
+        if case == "unreadable-marker-deny-still-denies":
+            r = iu.fire_dispatch(root, hooks, iu.bash_env(proj, S, "rmfoo --all build/"),
+                                 timeout=60, **iu.clock_env(t + 100))
+            iu.assert_denied(r, "SAMPLE-DENY-TEXT", "Instead:")
+        else:
+            r = _gate_call(root, proj, hooks, at=t + 100)
+            iu.assert_denied(r, *_GATE)
+        rows = iu.failure_rows(root)[before_f:]
+        assert len(rows) == 1, (
+            f"M-c: an unreadable compaction marker wrote {len(rows)} counted failure rows, want "
+            f"1: {rows}; stderr {r.stderr.decode()[-400:]!r}")
+        cause = str(rows[0].get("stderr"))
+        assert cause.count("compaction marker") == 1, (
+            f"M-c: the counted cause names the marker {cause.count('compaction marker')} times, "
+            f"want once: {cause!r}")
+        assert b"read as a compaction now" not in r.stderr, (
+            f"M-c: the false 'read as a compaction now' line is still said: "
+            f"{r.stderr.decode()[-400:]!r}")
+        said = [ln for ln in r.stderr.decode("utf-8", "replace").splitlines() if ln.strip()]
+        assert len(said) == 1, f"M-c: want ONE stderr line for the call, got {said}"
         return
 
     if case == "corrupt-entry":
@@ -647,7 +771,9 @@ def test_overflow_becomes_a_pointer(order):
 
 _AC7 = ["no-table", "brace-table", "unreadable-table", "old-rmx", "no-rmx",
          # the fold of bsd-i1b3 r1: G4 (mutants X5, X6) and M1
-         "quoted-stderr", "long-stderr", "bad-row"]
+         "quoted-stderr", "long-stderr", "bad-row",
+         # fold 2 (bsd-i1b3 c1 M-b)
+         "multibyte-cut"]
 
 # An rmx whose failing stderr line holds double quotes (bsd-i1b3 r1 G4, mutant X5: the
 # wrapper must escape `"` or the row is not JSON and the failure's cause is lost).
@@ -657,6 +783,11 @@ _LONG_LINE = "Error: " + "x" * 493
 _LONG_RMX_SHIM = f"#!/bin/sh\necho '{_LONG_LINE}' >&2\nexit 1\n"
 _CAUSE_CAP = 200
 _UNREADABLE_RE = re.compile(r"rmx rules: (\d+) unreadable line")
+# bsd-i1b3 c1 M-b: 199 single-byte characters, then a 2-byte `é` across byte 200, then more.
+# Under LC_ALL=C bash's `${L:0:200}` cuts BYTES, leaving a lone lead byte in the row.
+_MULTIBYTE_LINE = "Error: " + "x" * 192 + "é" + " tail"
+assert len(_MULTIBYTE_LINE[:199].encode()) == 199 and len(_MULTIBYTE_LINE[:200].encode()) == 201
+_MULTIBYTE_RMX_SHIM = f"#!/bin/sh\necho '{_MULTIBYTE_LINE}' >&2\nexit 1\n"
 
 
 @pytest.mark.parametrize("case", _AC7)
@@ -675,6 +806,9 @@ def test_failures_allow_and_are_counted(case, tmp_path):
     a 500-character stderr line is capped at 200 characters in the row and in the report.
     `bad-row` (G4, X6): a planted non-JSON line in `hook_failures.jsonl` is reported once at
     SessionStart (`rmx rules: 1 unreadable line(s) in …`) and not again.
+    Fold 2 (bsd-i1b3 c1 M-b): `multibyte-cut`: under LC_ALL=C a stderr line whose 200-character
+    cut falls inside a 2-byte character still gives a valid UTF-8, parseable row (cause and
+    count kept; a trailing partial sequence is dropped, or the cut is made in Python).
     HEAD: no dispatcher command is generated."""
     root, proj, hooks = _setup()
     if case == "bad-row":
@@ -694,6 +828,9 @@ def test_failures_allow_and_are_counted(case, tmp_path):
         env = iu.hook_env(root, HOME=str(iu.shim_home(tmp_path, {"rmx": _QUOTED_RMX_SHIM})))
     elif case == "long-stderr":
         env = iu.hook_env(root, HOME=str(iu.shim_home(tmp_path, {"rmx": _LONG_RMX_SHIM})))
+    elif case == "multibyte-cut":
+        env = iu.hook_env(root, HOME=str(iu.shim_home(tmp_path, {"rmx": _MULTIBYTE_RMX_SHIM})),
+                          LC_ALL="C", LANG="C")
     elif case == "no-table":
         table.unlink()
     elif case == "brace-table":
@@ -726,6 +863,15 @@ def test_failures_allow_and_are_counted(case, tmp_path):
             f"D8: want one SessionStart line saying rmx is not on PATH: {lines}")
         return
 
+    if case == "multibyte-cut":
+        raw = (root / iu.HOOK_FAILURES).read_bytes()
+        try:
+            raw.decode("utf-8")
+        except UnicodeDecodeError as e:
+            raise AssertionError(
+                f"M-b: the 200-character cut under LC_ALL=C split a multibyte character, so the "
+                f"row is invalid UTF-8 and is counted as unreadable ({e}); bytes "
+                f"{raw[-60:]!r}") from e
     rows = iu.failure_rows(root)[before:]
     assert len(rows) == 1, (
         f"D8: want ONE counted failure (a parseable row); rows {rows}; the file:\n"
@@ -737,7 +883,7 @@ def test_failures_allow_and_are_counted(case, tmp_path):
         assert (row["exit"], row["stderr"]) == (2, iu.OLD_RMX_LAST_LINE), row
     if case == "quoted-stderr":
         assert row["stderr"] == 'Error: "q"', row
-    if case == "long-stderr":
+    if case in ("long-stderr", "multibyte-cut"):
         assert row["stderr"].startswith("Error: xxx") and len(row["stderr"]) <= _CAUSE_CAP, (
             f"M1: the row's cause is {len(row['stderr'])} characters, over {_CAUSE_CAP}")
 
@@ -751,6 +897,8 @@ def test_failures_allow_and_are_counted(case, tmp_path):
     if case == "long-stderr":
         assert len(last) <= _CAUSE_CAP, (
             f"M1: the report's cause is {len(last)} characters, over {_CAUSE_CAP}")
+    if case == "multibyte-cut":
+        assert last.startswith("Error: xxx"), f"M-b: the report lost the cause: {last!r}"
     out2, _res = iu.session_report(root, hooks, proj, S)
     assert not iu.DISPATCH_FAILED_RE.search(out2), f"D8: said twice for one count: {out2!r}"
 
