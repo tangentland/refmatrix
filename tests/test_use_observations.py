@@ -1523,3 +1523,126 @@ def test_cue_failure_is_counted_on_the_row():
         f"{ {k: v for k, v in q[0].items() if k != 'body'} }")
     assert all(e.get("cue") == [] for e in c.stage("delivered")), [e.get("cue") for e in c.rows]
     rmx_sandbox.remove_tree(root.parent)
+
+
+# ---- L298: the overlap guard's real render, the cue helper thread, an emptied group's label ----
+
+def test_attached_memory_keeps_its_withheld_anchor():
+    """L298 (1) G3, kills Y4 (`withhold`'s overlap guard off): a doc anchor (`notes.md`) with an
+    attached same-named memory (`context.build_context` attaches `find_memory_any_partition(e.
+    name)`, whose naming span is the anchor's own line). The memory is `feedback`, so it is
+    never withheld; withholding the doc would cut the memory's line, so at rate 1 BOTH stay
+    delivered, and every delivered span still names its item."""
+    name = "notes.md"
+    with _scan_store({name: "# Notes\n\nnotes on the gannetize dive and its depth.\n"},
+                     memories=[(name, "feedback", "Feedback: keep the notes short.")]) as root:
+        base = Call(root, "scan_prompt", f"check {name}", _sid("g3b-r0"))
+        with rate(root, "1"):
+            one = Call(root, "scan_prompt", f"check {name}", _sid("g3b-r1"))
+    want = {(name, "doc"), (name, "memory")}
+    assert want <= base.keys("delivered"), (
+        f"fixture: no doc anchor with its attached memory: {sorted(base.keys('delivered'))}")
+    assert want <= one.keys("delivered"), (
+        f"G3: the anchor or its attached memory was cut at rate 1: delivered "
+        f"{sorted(one.keys('delivered'))}, held {sorted(one.keys('held_out'))}")
+    for e in one.stage("delivered"):
+        span = one.stdout[e["offset_bytes"]:e["offset_bytes"] + e["bytes"]]
+        assert e["name"].encode() in span, (e["name"], span)
+
+
+_GROUP_LABEL = re.compile(r"^[A-Z][A-Z \-—()a-z_/]*\([a-z_\-]+\):\s*$")
+
+
+def test_withheld_group_drops_its_label(uo):
+    """L298 (2), the M1 class: a scan group whose every entry was withheld drops its label. At
+    rate 1 no group label (`GREP (unindexed — floor) (grep):`, `MENTIONED IN (mentions):` …) is
+    left with no entry line under it."""
+    root = uo["root"]
+    base = Call(root, "scan_prompt", SCAN_PROMPT, _sid("lbl-r0"))
+    with rate(root, "1"):
+        one = Call(root, "scan_prompt", SCAN_PROMPT, _sid("lbl-r1"))
+    assert one.stage("held_out"), "fixture: nothing withheld at rate 1"
+    for c, what in ((base, "fixture (rate 0)"), (one, "L298 (2)")):
+        lines = c.stdout.decode("utf-8", "replace").splitlines()
+        empty = [ln for i, ln in enumerate(lines) if _GROUP_LABEL.match(ln)
+                 and not (i + 1 < len(lines) and lines[i + 1].startswith("  "))]
+        assert not empty, f"{what}: group labels left with no entries: {empty}"
+
+
+def test_cue_helper_never_waits_on_the_writer():
+    """L298 (3): on a real held writer (C2's harness) and a store whose read snapshot lacks the
+    recall's partition (so a read falls through to the writer under `_store_lock`), the
+    `memory_recall` op's cue lookup gives `cue_error` within `RMX_CUE_LOOKUP_TIMEOUT_S`, and no
+    helper thread is left waiting on the writer lock: while the op itself is queued on the
+    lock, the daemon's thread dump (`kill -USR1`, bug-015's faulthandler) shows no frame of
+    `use_observations.py`."""
+    import signal
+    import threading
+    import rmx_sandbox
+    from refmatrix import daemon as dm
+    from refmatrix.store import Store
+    from tests.held_writer import HeldWriterDaemon
+    from tests.timing import wait_for
+    root = _build_store(memories={"project_wombat_plan": MEMORIES["project_wombat_plan"]},
+                        corpus=_corpus)
+    try:
+        with h.SandboxDaemon(root, RMX_NO_EMBED_WARMUP="1", RMX_RERANK="0"):
+            assert dm.call(root, "snapshot", {"force": True}, timeout=300).get("ok")
+        part = "u1fresh"
+        st = Store(root)
+        try:
+            with st.with_partition(part):
+                st.add_memory("project_fresh_note", "Wombatize plan notes, fresh.",
+                              mtype="project")
+        finally:
+            st.close()
+        d = HeldWriterDaemon(root, flush_s=3600, RMX_CUE_LOOKUP_TIMEOUT_S="0.5")
+        try:
+            d.hold()
+            snap = root / "catalog.read.duckdb"
+            if snap.exists():
+                import duckdb
+                cp = root.parent / "snap-copy.duckdb"
+                shutil.copy(snap, cp)
+                con = duckdb.connect(str(cp), read_only=True)
+                try:
+                    names = {r[0] for r in con.execute("SELECT name FROM partitions").fetchall()}
+                finally:
+                    con.close()
+                assert part not in names, f"fixture: the read snapshot already has {part}"
+            box: dict = {}
+
+            def _call():
+                box["res"] = dm.call(root, "memory_recall", {
+                    "query": "wombatize plan notes", "k": 5, "partition": part,
+                    "cue_terms": ["wombatize", "plan"], "cue_timeout_s": 30.0},
+                    timeout=180, retries=0)
+            t = threading.Thread(target=_call, daemon=True)
+            t.start()
+            log = root.parent / "held-writer.stderr.log"
+
+            def _op_queued() -> bool:
+                n0 = log.stat().st_size if log.exists() else 0
+                os.kill(d.pid, signal.SIGUSR1)
+                time.sleep(0.3)
+                text = log.read_text(errors="replace")[n0:]
+                box["dump"] = text
+                blocks = re.split(r"^(?=(?:Current thread|Thread) 0x)", text, flags=re.M)
+                return any("in _op_memory_recall" in b and "embed" not in b
+                           and "reply" not in b for b in blocks)
+            wait_for(_op_queued, timeout=90, interval=0.5,
+                     what="the memory_recall op to queue on the held writer lock")
+            stuck = [b for b in re.split(r"^(?=(?:Current thread|Thread) 0x)", box["dump"],
+                                         flags=re.M) if "use_observations.py" in b]
+            d.release()
+            t.join(120)
+        finally:
+            d.stop()
+        assert not stuck, (
+            "L298 (3): a cue helper thread is still waiting after its reply timed out:\n"
+            + "\n".join(b[:1200] for b in stuck))
+        res = box.get("res") or {}
+        body = res.get("result") if isinstance(res.get("result"), dict) else res
+        assert res.get("ok") and body.get("cue_error"), f"no cue_error in the reply: {res}"
+    finally:
+        rmx_sandbox.remove_tree(root.parent)
