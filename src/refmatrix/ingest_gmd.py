@@ -679,7 +679,9 @@ def _remove_stale_gmd_rows(store: Store, rows: "list[tuple[int, str, str]]",
     removing = {eid for eid, _k, _n in rows}
     for eid, _kind, name in rows:
         for ev in store.take_rel_evidence_at(eid):
-            if ev["entity_id"] != eid or ev["concept_id"] in removing:
+            # an outgoing row (the removed row is the citer) or a citer this
+            # step removes too: no pending row (its purge would drop it anyway)
+            if ev["concept_id"] in removing:
                 continue
             detail = ev["detail"] or ""
             ref = detail.split("-> ", 1)[1] if "-> " in detail else name
