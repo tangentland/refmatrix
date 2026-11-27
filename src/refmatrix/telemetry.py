@@ -1036,7 +1036,8 @@ def hook_producer(command: str, argv: "list") -> "str | None":
     recall-state` hook landed in `by_command` beside every interactive run of the same
     command, so nothing read the HOOK's bytes against its budget. The memory-recall producers
     follow `recall_channel`'s first-match order (`--session-start`, then `--stdin-json`).
-    `rmx handoff remind` (task-compaction-as-handoff R3b) is the `handoff_remind` producer."""
+    `rmx handoff remind` (task-compaction-as-handoff R3b) is the `handoff_remind` producer;
+    `rmx rules fire --event PreToolUse|PostToolUse` (task-I1.b3) `instruction_pre|_post`."""
     flags = {str(a) for a in argv}
     if command == "memory recall":
         if "--session-start" in flags:
@@ -1048,6 +1049,11 @@ def hook_producer(command: str, argv: "list") -> "str | None":
         return None
     if command == "focus hook":
         return "focus_input" if _flag_value(argv, "--event") == "input" else None
+    if command == "rules fire":
+        # task-I1.b3 #d6: the dispatcher's tool entries, one budgeted channel each; its
+        # SessionStart report has no channel of its own (at most three short lines).
+        return {"PreToolUse": "instruction_pre",
+                "PostToolUse": "instruction_post"}.get(_flag_value(argv, "--event") or "")
     return {"recall-state": "recall_state", "scan-prompt": "scan_prompt",
             "curator status": "curator_status",
             "focus context": "focus_context",
@@ -1260,7 +1266,10 @@ EVENTS_NAME = "recall-events.jsonl"
 RECALL_CHANNELS = ("session_start", "prompt_recall", "scan_prompt", "precompact",
                    "context", "recall", "nudge")
 
-EVENT_STAGES = ("retrieved", "delivered", "used")
+# Task U1 D3 (2026-11-26): `held_out` = retrieved, ranked and fitted into the payload's budget,
+# then left out of it by the hold-out arm (`use_observations`). Additive: `v` stays 1, and no
+# reader of `delivered` reads it (the agent-usage fold and `delivered_in_session` skip it).
+EVENT_STAGES = ("retrieved", "delivered", "used", "held_out")
 
 # R10: every emitter writes every field (null where the table allows null);
 # 19.2's fold imports this tuple.
@@ -1284,15 +1293,33 @@ RECALL_EVENT_FIELDS_V1 = (
     # superseded memory delivered ON PURPOSE (a typed edge, an anchor the prompt named) with a
     # `superseded by:` pointer; absent on a substitution and on a leak.
     "superseded_by",
+    # Task U1 D2/D2b (additive, `v` stays 1), on the delivered and held_out rows of the two
+    # prompt channels' hook calls (null elsewhere): `cue` = at most 16 concept ids of the prompt
+    # terms that retrieved the item, `cue_n` = how many gate terms the prompt had (a term with
+    # no concept is counted and dropped; no term text is ever stored), `path` = the item's file
+    # (doc / code; a memory's source file when it has one), `mode` = the counts of tool types
+    # over the session's last 20 ring events before the call, `mode_n` = the events read.
+    "cue", "cue_n", "path", "mode", "mode_n",
+    # L291 (3) B3 (additive): the concept id of the item's own name when the prompt spelled it,
+    # recorded at write time, so the report can tell "the cue named the item" (D8's `informed`)
+    # from a use the cue did not name (`caused`); the cue holds concept ids, not entity ids.
+    "name_cid",
+    # bug-348 (additive): true when a prompt token's canonical form is the item's name's, with
+    # or without a concept of that name (`name_cid` is null for those); a boolean, no text.
+    "cue_named",
 )
 
 # R5 class 0: an event lacking any of these is `malformed`.
 _EVENT_REQUIRED = ("v", "stage", "name", "channel", "cwd", "root", "ts")
 _EVENT_TS_RE = re.compile(r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$")
 
-# Until 19.6 chooses an arm per prompt (d5b), every emitter writes these.
+# Until 19.6 chooses an arm per prompt (d5b), every emitter writes these -- except the delivered
+# and held_out rows of a hook-invoked scan_prompt / prompt_recall call, which carry task U1's
+# hold-out arm (`DELIVERED_ARM` / `HELD_OUT_ARM`, policy `use_observations.policy(rate)`).
 FIXED_ARM = "fixed"
 FIXED_POLICY = "fixed-v0"
+DELIVERED_ARM = "delivered"
+HELD_OUT_ARM = "held-out"
 
 # R12's backward read of the delivered set.
 _DELIVERED_BLOCK = 64 * 1024
@@ -1489,7 +1516,8 @@ def _global_root_default() -> Path:
 
 
 def emit_recall_events(events: "list[dict]", *, root: Path,
-                       global_root: "Path | None" = None) -> int:
+                       global_root: "Path | None" = None,
+                       unwritten: "Counter | None" = None) -> int:
     """The ONLY writer of recall events (R8, R11). Each surface calls it
     EXACTLY ONCE per call, after its payload is written. Fills every field of
     `RECALL_EVENT_FIELDS_V1` (null where allowed), stamps one UTC `ts` and the
@@ -1499,17 +1527,27 @@ def emit_recall_events(events: "list[dict]", *, root: Path,
     `root`'s. Lock-free like query.log: one `write()` of one complete line per
     event, `O_APPEND`, never under the daemon's writer lock. A failed append is
     said on stderr and the command continues (telemetry never fails the command
-    it describes). Returns the number of events written."""
-    if _disabled() or not events:
+    it describes). Returns the number of events written. `unwritten`, when given,
+    counts by `stage` every event that was not written (task U1 D7: a withheld
+    item whose `held_out` row failed is said with its count by the producer)."""
+    def _miss(evs) -> None:
+        if unwritten is not None:
+            for ev in evs:
+                unwritten[ev.get("stage")] += 1
+    if not events:
+        return 0
+    if _disabled():
+        _miss(events)
         return 0
     ts = event_ts()
     try:
         cwd = os.getcwd()
     except OSError as e:
         print(f"rmx: recall-event append failed: cwd unreadable ({e})", file=sys.stderr)
+        _miss(events)
         return 0
     groot = Path(global_root) if global_root is not None else None
-    by_file: dict[Path, list[bytes]] = {}
+    by_file: "dict[Path, list[tuple[bytes, str | None]]]" = {}
     unmapped = no_partition = 0
     for ev in events:
         rec = {f: ev.get(f) for f in RECALL_EVENT_FIELDS_V1}
@@ -1519,12 +1557,15 @@ def emit_recall_events(events: "list[dict]", *, root: Path,
         rec["root"] = str(root)
         if rec["kind"] is None:
             unmapped += 1
+            _miss([rec])
             continue
         if not rec["name"]:
             no_partition += 1               # an item with no name cannot be keyed (19.2 R1)
+            _miss([rec])
             continue
         if not rec["partition"]:
             no_partition += 1
+            _miss([rec])
             continue
         if rec["scope"] == "global":
             if groot is None:
@@ -1534,7 +1575,7 @@ def emit_recall_events(events: "list[dict]", *, root: Path,
             rec["scope"] = rec["scope"] or "project"
             dest = Path(root) / EVENTS_NAME
         by_file.setdefault(dest, []).append(
-            (json.dumps(rec, default=str) + "\n").encode("utf-8"))
+            ((json.dumps(rec, default=str) + "\n").encode("utf-8"), rec["stage"]))
     if unmapped:
         print(f"rmx: recall events: unmapped_kind={unmapped} item(s) not logged",
               file=sys.stderr)
@@ -1546,20 +1587,25 @@ def emit_recall_events(events: "list[dict]", *, root: Path,
         if not dest.parent.is_dir():
             print(f"rmx: recall-event append failed: no store at {dest.parent}",
                   file=sys.stderr)
+            _miss({"stage": st} for _ln, st in lines)
             continue
         try:
             fd = os.open(str(dest), os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o644)
         except OSError as e:
             print(f"rmx: recall-event append failed: {e}", file=sys.stderr)
+            _miss({"stage": st} for _ln, st in lines)
             continue
+        done = 0
         try:
-            for line in lines:
+            for line, _st in lines:
                 os.write(fd, line)
-                written += 1
+                done += 1
         except OSError as e:
             print(f"rmx: recall-event append failed: {e}", file=sys.stderr)
+            _miss({"stage": st} for _ln, st in lines[done:])
         finally:
             os.close(fd)
+        written += done
     return written
 
 
@@ -1586,15 +1632,32 @@ def _item_fields(it: dict) -> dict:
             "superseded_by": it.get("superseded_by")}
 
 
+def _obs_fields(it: dict, obs: dict) -> dict:
+    """Task U1 D2/D2b's fields of one delivered / held_out row of an observed call: the item's
+    own `cue` and `path`, the call's `cue_n`, `mode` and `mode_n`."""
+    return {"cue": list(it.get("cue") or []), "cue_n": obs.get("cue_n"),
+            "path": it.get("path"), "mode": obs.get("mode"), "mode_n": obs.get("mode_n"),
+            "name_cid": it.get("name_cid"), "cue_named": it.get("cue_named")}
+
+
 def call_events(*, channel: str, invocation: str, session: "str | None",
                 query_id: str, retrieved: "list[dict]", delivered: "list[dict]",
                 payload: "bytes | None", block_id: "str | None",
-                phase: "dict | None" = None, turn: "int | None" = None) -> "list[dict]":
+                phase: "dict | None" = None, turn: "int | None" = None,
+                held: "list[dict] | None" = None,
+                obs: "dict | None" = None) -> "list[dict]":
     """One call's `retrieved` and `delivered` events, NOT yet written: `emit_call` writes
     them alone, `emit_context_call` together with its `used` events, so either way the call
     reaches the ONE writer once (R11; 21.1 r1 #s1). `phase` is `stm.phase_fields(...)` on the
     prompt-time channels (it carries `turn`); other channels pass `turn`. `block_sha` is the
-    sha256 of the exact payload bytes the command wrote."""
+    sha256 of the exact payload bytes the command wrote.
+
+    `obs` (task U1 D2-D3, 2026-11-26) is given only by a hook-invoked scan_prompt /
+    prompt_recall call (`use_observations.Plan.obs`): its delivered rows then carry
+    `arm: delivered` and `obs["policy"]` (`holdout-v1@<rate>`) plus the U1 fields, and each
+    item of `held` (withheld by the arm, no span) is ONE `held_out` row with its retrieved
+    `rank`, `arm: held-out`, the same policy and fields, and null offsets. Every other row --
+    the call's `retrieved` rows, and every row of any other call -- keeps `fixed`."""
     import hashlib
     common = {"session": session, "turn": turn, "query_id": query_id, "channel": channel,
               "invocation": invocation, "arm": FIXED_ARM, "policy": FIXED_POLICY,
@@ -1602,6 +1665,9 @@ def call_events(*, channel: str, invocation: str, session: "str | None",
               "block_sha": hashlib.sha256(payload).hexdigest() if payload is not None else None}
     if phase:
         common.update(phase)
+    if held and obs is None:
+        raise ValueError("call_events: held_out rows need the call's hold-out policy (obs)")
+    observed = ({"arm": DELIVERED_ARM, "policy": obs["policy"]} if obs is not None else {})
     events: list[dict] = []
     for it in retrieved:
         events.append({**common, **_item_fields(it), "stage": "retrieved"})
@@ -1618,7 +1684,17 @@ def call_events(*, channel: str, invocation: str, session: "str | None",
               "payload_bytes": len(payload) if payload is not None else None,
               "body_offset_bytes": it.get("body_offset_bytes"),
               "body_bytes": it.get("body_bytes")}
+        if obs is not None:
+            ev.update(observed, **_obs_fields(it, obs))
         events.append(ev)
+    for it in held or []:
+        # D3: a withheld item names no span. Its `rank` is the call's own retrieved rank.
+        events.append({**common, **_item_fields(it), "stage": "held_out",
+                       "arm": HELD_OUT_ARM, "policy": obs["policy"],
+                       "offset_bytes": None, "bytes": None,
+                       "payload_bytes": len(payload) if payload is not None else None,
+                       "body_offset_bytes": None, "body_bytes": None,
+                       **_obs_fields(it, obs)})
     return events
 
 
@@ -1626,12 +1702,23 @@ def emit_call(root: Path, *, channel: str, invocation: str, session: "str | None
               query_id: str, retrieved: "list[dict]", delivered: "list[dict]",
               payload: "bytes | None", block_id: "str | None",
               phase: "dict | None" = None, turn: "int | None" = None,
-              global_root: "Path | None" = None) -> int:
-    """`call_events` handed to the ONE writer in ONE `emit_recall_events` call (R11)."""
+              global_root: "Path | None" = None, held: "list[dict] | None" = None,
+              obs: "dict | None" = None) -> int:
+    """`call_events` handed to the ONE writer in ONE `emit_recall_events` call (R11).
+
+    Task U1 D7: when the call withheld items (`held`) and any of their `held_out` rows was not
+    written, ONE stderr line says how many: a withheld item is otherwise invisible."""
     events = call_events(channel=channel, invocation=invocation, session=session,
                          query_id=query_id, retrieved=retrieved, delivered=delivered,
-                         payload=payload, block_id=block_id, phase=phase, turn=turn)
-    return emit_recall_events(events, root=root, global_root=global_root)
+                         payload=payload, block_id=block_id, phase=phase, turn=turn,
+                         held=held, obs=obs)
+    missed: Counter = Counter()
+    n = emit_recall_events(events, root=root, global_root=global_root, unwritten=missed)
+    if held and missed.get("held_out"):
+        print(f"rmx: {channel}: hold-out: {missed['held_out']} of {len(held)} withheld "
+              f"item(s) have no held_out row (the event write failed); they were held out "
+              f"unrecorded", file=sys.stderr)
+    return n
 
 
 def emit_context_call(root: Path, *, ref: str, items: "list[dict]",
@@ -1718,8 +1805,11 @@ def used_events(root: Path, *, session: "str | None", invocation: str, evidence:
             _log_used_lookup(root, evidence=evidence, body=body, session=None,
                              used_no_session=True)
         return []
+    # Task U1 L291 (4) B4: the session's held_out rows are looked up too, so a withheld item the
+    # agent fetches anyway gets its used event (pointing at the held_out row); without it the
+    # held-out arm could never be `caused`, and the loss is unrecoverable after the fact.
     delivered = delivered_in_session(session, root=root, global_root=global_root,
-                                     exclude_query_id=exclude_query_id)
+                                     exclude_query_id=exclude_query_id, include_held=True)
     if delivered.cap_hits:
         _log_used_lookup(root, evidence=evidence, body=body, session=session,
                          cap_hits=delivered.cap_hits)
@@ -1792,9 +1882,16 @@ def _lines_backwards(path: Path, cap: int) -> "tuple[list[bytes], int, bool]":
     return out, read, capped
 
 
+def _held_ref_key(ev: dict, qid) -> tuple:
+    """A held_out row's identity as a `used` event names it: (its query id, name, kind,
+    scope)."""
+    return (qid, ev.get("name"), ev.get("kind"), ev.get("scope") or "project")
+
+
 def delivered_in_session(session: "str | None", *, root: Path,
                          global_root: "Path | None" = None,
-                         exclude_query_id: "str | None" = None) -> DeliveredSet:
+                         exclude_query_id: "str | None" = None,
+                         include_held: bool = False) -> DeliveredSet:
     """R12's lookup: the `delivered` events of `session`, newest per
     `(name, kind, scope)`, from `root`'s and the global root's
     `recall-events.jsonl`, read BACKWARDS from the end and capped at 4 MB per
@@ -1802,7 +1899,9 @@ def delivered_in_session(session: "str | None", *, root: Path,
     direction for a never-decaying counter — and the cut is counted
     (`cap_hits`). Events with a null session are in no set; `precompact`
     deliveries are excluded until 19.5 R1 decides whether PreCompact stdout
-    reaches the agent (d5d). Runs only on the explicit `used` calls."""
+    reaches the agent (d5d). Runs only on the explicit `used` calls.
+    `include_held` (task U1 L291 (4) B4) adds the session's `held_out` rows, newest per key
+    across both stages, for `used_events`; the default set stays deliveries only."""
     found = DeliveredSet()
     if not session:
         return found
@@ -1829,7 +1928,8 @@ def delivered_in_session(session: "str | None", *, root: Path,
                 ev = json.loads(ln)
             except ValueError:
                 continue                     # counted by the report, not here
-            if not isinstance(ev, dict) or ev.get("stage") != "delivered":
+            stages = ("delivered", "held_out") if include_held else ("delivered",)
+            if not isinstance(ev, dict) or ev.get("stage") not in stages:
                 continue
             if ev.get("session") != session or ev.get("channel") == "precompact":
                 continue
@@ -2133,16 +2233,37 @@ def agent_usage_report(root: Path, *, since: "str | None" = None,
     erows, e_bad = _read_jsonl_counted(root / EVENTS_NAME)
     ecount = Counter()
     folded = Counter()
+    held_out = 0
+    held_used = 0
+    # Task U1 L291 (4) B4: a `used` event pointing (`ref_query_id`) at a `held_out` row is the
+    # agent fetching a withheld item; like the held_out row it reached no payload's count, so it
+    # is kept out of the fold and said on its own line.
+    held_refs = {_held_ref_key(ev, ev.get("query_id")) for ev in erows
+                 if isinstance(ev, dict) and ev.get("stage") == "held_out"}
     for ev in erows:
         cls = row_provenance(ev, reader_root=root, source="events")
         ecount[cls] += 1
         if cls == "attributed" and _in_window(ev.get("ts"), since, until):
+            if ev.get("stage") == "held_out":
+                # Task U1 AC-8: a withheld item reached no payload. Its rows are counted on
+                # their own line, never folded into the counts this report printed before U1.
+                held_out += 1
+                continue
+            if (ev.get("stage") == "used"
+                    and _held_ref_key(ev, ev.get("ref_query_id")) in held_refs):
+                held_used += 1
+                continue
             folded[(ev.get("channel"), ev.get("stage"))] += 1
     out.append(f"recall-events.jsonl: folded={sum(folded.values())} "
                f"malformed={ecount['malformed']} unparseable={e_bad} "
                f"excluded_test_rows={ecount['test_artifact']}")
     for (ch, st), n in sorted(folded.items(), key=lambda kv: (str(kv[0][0]), str(kv[0][1]))):
         out.append(f"  events {ch} {st}: {n}")
+    if held_out:
+        out.append(f"  events held_out (task U1 hold-out arm, not folded): {held_out}")
+    if held_used:
+        out.append(f"  events used of held_out rows (task U1 hold-out arm, not folded): "
+                   f"{held_used}")
 
     if by_session:
         out.append("by session:")
@@ -2719,10 +2840,12 @@ def instructions_view(root: Path, *, since: "str | None" = None) -> dict:
     hash. `since` keeps rows whose `ts` is at or after the ISO prefix (the other views' rule).
 
     Shape (RED's trap 5): {"units": [{"unit", "name", "agent_type", "outcomes", "bytes",
-    "last"}], "unreadable_lines": N}, plus "error" when the ledger cannot be read and "notes"
-    when a known-file listing was incomplete."""
+    "last"}], "unreadable_lines": N, "hook_failures": `hook_failures_view` (bsd-i1b3 r1 S4; its
+    `rows` is the count)}, plus "error" when the ledger cannot be read and "notes" when a
+    known-file listing was incomplete."""
     from refmatrix import instructions, jsonl_ledger
-    out: dict = {"units": [], "unreadable_lines": 0}
+    out: dict = {"units": [], "unreadable_lines": 0,
+                 "hook_failures": hook_failures_view(root)}
     p = instructions.ledger_path(root)
     try:
         rows, out["unreadable_lines"] = jsonl_ledger.read(p)
@@ -2767,6 +2890,26 @@ def _iso_epoch(ts: str) -> float:
     return t if t is not None else 0.0
 
 
+def hook_failures_view(root: Path) -> dict:
+    """The counted hook failures (`<store>/hook_failures.jsonl`, task-I1.b3 #d8, #d9) for
+    `telemetry --context`: risk 7 names it a loud point beside the SessionStart line, and it did
+    not read the file (bsd-i1b3 r1 S4). {"rows", "dispatcher", "capture", "unreadable_lines",
+    "last" (the newest row's time, ISO), "last_cause"}, or {"error"} when the file exists and
+    cannot be read. Every row is counted; the report's once-per-count state is not consulted."""
+    from refmatrix import instructions, jsonl_ledger
+    p = Path(root) / instructions.HOOK_FAILURES_REL
+    try:
+        rows, bad = jsonl_ledger.read(p)
+    except OSError as e:
+        return {"error": f"{p}: {type(e).__name__}: {e}"}
+    cap = sum(1 for r in rows if r.get("kind") == "capture")
+    last = rows[-1] if rows else None
+    return {"rows": len(rows), "dispatcher": len(rows) - cap, "capture": cap,
+            "unreadable_lines": bad,
+            "last": instructions._row_ts(last) if last else None,
+            "last_cause": instructions._row_cause(last) if last else None}
+
+
 def instructions_lines(view: dict) -> "list[str]":
     """The `instructions` view as plain lines (RED's trap 6: `click.echo`, never a rich table
     that wraps): a head line with the entry and unreadable counts, then one line per entry:
@@ -2784,6 +2927,15 @@ def instructions_lines(view: dict) -> "list[str]":
         last = (g.get("last") or "")[:16].replace("T", " ") or "-"
         who = f"  agent {g['agent_type']}" if g.get("agent_type") else ""
         out.append(f"  {name}  {outcomes}  {g['bytes']} B  last {last}{who}")
+    hf = view.get("hook_failures")
+    if isinstance(hf, dict):
+        if hf.get("error"):
+            out.append(f"  hook_failures: unreadable: {hf['error']}")
+        else:
+            tail = (f", last {hf['last']}: {hf['last_cause']}" if hf.get("last") else "")
+            out.append(f"  hook_failures: {hf.get('rows', 0)} (dispatcher "
+                       f"{hf.get('dispatcher', 0)}, capture {hf.get('capture', 0)}), "
+                       f"{hf.get('unreadable_lines', 0)} unreadable line(s){tail}")
     for n in view.get("notes") or []:
         out.append(f"  note: {n}")
     return out

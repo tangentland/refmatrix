@@ -1,0 +1,99 @@
+# local-lane slot=rmxtest5 sha=7c53775e0875a4b6ec90c9d4b41a75215ff0f689 start=2026-11-26 14:10:39 load={ 26.89 20.82 20.07 }
+pyc-guard: recompiled 26 timestamp pyc(s) under /Users/rmxtest5/lane/runs/u1-mut-M12.fJpn/src/refmatrix as checked-hash (bug-037)
+.....F.F                                                                 [100%]
+=================================== FAILURES ===================================
+____________________ test_report_classes[held-out-informed] ____________________
+
+sess = {'N': 'uo-N-24b36d2dc8', 'S': 'uo-S-1d63db5fab', 'alpha': <test_use_observations.Call object at 0x106e08050>, 'd1_first': <test_use_observations.Call object at 0x106b5bc50>, ...}
+case = 'held-out-informed'
+
+    @pytest.mark.parametrize("case", ["caused", "informed", "ignored", "already-held",
+                                      "already-held-by-delivery", "held-out-informed",
+                                      "after-compaction"])
+    def test_report_classes(sess, case):
+        """AC-9: in one session written by the real hooks: a delivered memory then `rmx memory get`
+        of it -> `caused` (evidence: that `used` event); a delivered doc then a Read of its path
+        two turns later -> `informed`; a delivered doc never touched -> `ignored`; the second
+        delivery of a doc in one context -> `already-held`; a held-out doc Read later -> `informed`
+        in the held-out arm. Each positive carries an evidence reference. Kills M12, M13.
+        `after-compaction` (D8's context boundary, X11): the same doc delivered again after a
+        compaction marker is a new context, so it is `ignored`, not `already-held`."""
+        root = sess["root"]
+        rep = _report_json(root)
+        def _all(rows: list[dict], want: str, *, evidence: bool) -> None:
+            assert rows, f"AC-9 ({case}): the report has no row for the item"
+            assert {_class(r) for r in rows} == {want}, [(r.get("name"), _class(r)) for r in rows]
+            if evidence:
+                assert all(r.get("evidence") for r in rows), [r.get("evidence") for r in rows]
+    
+        if case == "caused":
+            rows = _rows_of(rep, sess["alpha"], name=ALPHA)
+            assert len(rows) == 1, rows
+            _all(rows, "caused", evidence=True)
+            assert sess["used"]["query_id"] in json.dumps(rows[0].get("evidence")), (
+                f"AC-9: caused without a reference to its `used` event: {rows[0].get('evidence')!r}")
+        elif case == "informed":
+            _all(_rows_of(rep, sess["d1_first"], name_file="wombat_guide.md", arm="delivered"),
+                 "informed", evidence=True)
+        elif case == "ignored":
+            _all(_rows_of(rep, sess["d2"], name_file="kestrel_notes.md", arm="delivered"),
+                 "ignored", evidence=False)
+        elif case == "already-held":
+            _all(_rows_of(rep, sess["d1_second"], name_file="wombat_guide.md", arm="delivered"),
+                 "already-held", evidence=False)
+        elif case == "already-held-by-delivery":
+            # L283 (2), M13's killing case: heron_wade.md is never Read, so only the earlier
+            # delivery in this context (t3b) can class its t5b delivery already held.
+            _all(_rows_of(rep, sess["h2"], name_file="heron_wade.md", arm="delivered"),
+                 "already-held", evidence=False)
+        elif case == "after-compaction":
+            _all(_rows_of(rep, sess["d2_after"], name_file="kestrel_notes.md", arm="delivered"),
+                 "ignored", evidence=False)
+        else:
+            rows = _rows_of(rep, sess["d3"], name_file="osprey_diary.md")
+>           assert rows and {r.get("arm") for r in rows} == {"held-out"}, (
+                f"AC-9: the withheld doc's rows are not held-out rows (M12): "
+                f"{[(r.get('name'), r.get('arm')) for r in rows]}")
+E           AssertionError: AC-9: the withheld doc's rows are not held-out rows (M12): [('osprey_diary.md', 'delivered'), ('corpus/osprey_diary.md', 'delivered')]
+E           assert ([{'arm': 'delivered', 'channel': 'scan_prompt', 'class': 'informed', 'evidence': {'line': 10, 'ring': 'uo-S-1d63db5fab...nformed', 'evidence': {'line': 10, 'ring': 'uo-S-1d63db5fab.jsonl', 'tool': 'Read', 'ts': '2026-11-26T14:10:56'}, ...}] and {'delivered'} == {'held-out'}
+E             
+E             Extra items in the left set:
+E             'delivered'
+E             Extra items in the right set:
+E             'held-out'
+E             Use -v to get more diff)
+
+tests/test_use_observations.py:1117: AssertionError
+_________________ test_report_prints_per_channel_kind_and_arm __________________
+
+sess = {'N': 'uo-N-24b36d2dc8', 'S': 'uo-S-1d63db5fab', 'alpha': <test_use_observations.Call object at 0x106e08050>, 'd1_first': <test_use_observations.Call object at 0x106b5bc50>, ...}
+
+    def test_report_prints_per_channel_kind_and_arm(sess):
+        """D8: the text report prints, per channel, kind and arm, the counts (and the positive-rate
+        difference with its interval, whose numbers this RED does not pin): a `scan_prompt` `doc`
+        line for each arm."""
+        r = _report(sess["root"])
+        assert r.returncode == 0, r.stderr[-1500:]
+        lines = r.stdout.splitlines()
+        for arm in ("delivered", "held-out"):
+>           assert [ln for ln in lines if "scan_prompt" in ln and "doc" in ln and arm in ln], (
+                f"D8: no scan_prompt / doc / {arm} line:\n{r.stdout[-2000:]}")
+E           AssertionError: D8: no scan_prompt / doc / held-out line:
+E             use observations · /private/tmp/rmx-9bxlapkc/r/1/.refmatrix/recall-events.jsonl
+E             log_bytes=106723 growth_7d_bytes=106677 rows=42 unparseable=1 malformed=0 excluded_test_rows=0
+E             classes by channel / kind / arm (positive = caused + informed, over caused + informed + ignored):
+E               prompt_recall memory delivered: n=1 already-held=0 caused=1 informed=0 ignored=0 unclassified=0 positive_rate=1.00
+E               scan_prompt concept delivered: n=24 already-held=0 caused=0 informed=0 ignored=0 unclassified=24 positive_rate=-
+E               scan_prompt doc delivered: n=16 already-held=4 caused=0 informed=4 ignored=6 unclassified=2 positive_rate=0.40
+E               session_start memory delivered: n=1 already-held=0 caused=0 informed=0 ignored=0 unclassified=1 positive_rate=-
+E             unclassified: no evidence route=21, no ring=5, no session=1
+E             units: not measured (no instruction ledger at /private/tmp/rmx-9bxlapkc/r/1/.refmatrix/instructions/ledger.jsonl); their outcome is owned by task I1.i's context review
+E             
+E           assert []
+
+tests/test_use_observations.py:1069: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_use_observations.py::test_report_classes[held-out-informed]
+FAILED tests/test_use_observations.py::test_report_prints_per_channel_kind_and_arm
+2 failed, 6 passed in 21.91s
+exit 1

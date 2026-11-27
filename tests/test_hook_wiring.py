@@ -86,6 +86,7 @@ def test_focus_hook_empty_envelope_noop(tmp_path, monkeypatch):
 # is up; one case of AC-2 runs beside a held writer lock (risk 5). Nothing in `src/` is patched.
 
 import os
+import re
 import time
 from pathlib import Path
 
@@ -98,20 +99,38 @@ S = "i1b2sess01"
 
 
 def _strip_instruction_entries(hooks: dict) -> dict:
-    """`hooks` minus every command carrying the marker or the loaded writer, empty entries and
-    events dropped: what the render must equal with the option absent."""
+    """`hooks` minus every command carrying the marker, the loaded writer or the dispatcher
+    (task-I1.b3 #d1: `rules fire`, incl. its SessionStart report entry), empty entries and
+    events dropped, with the four STM capture commands reduced to their event name (task-I1.b3
+    #d9 renders them through the counted-failure helper whenever the option is on; AC-8 pins
+    their text): what the render must equal with the option absent."""
     out: dict = {}
     for ev, entries in hooks.items():
         kept = []
         for e in entries:
-            hs = [hk for hk in e.get("hooks", [])
+            hs = [_capture_key(hk) for hk in e.get("hooks", [])
                   if iu.MARKER_NEEDLE not in hk.get("command", "")
-                  and iu.LOADED_NEEDLE not in hk.get("command", "")]
+                  and iu.LOADED_NEEDLE not in hk.get("command", "")
+                  and iu.FIRE_NEEDLE not in hk.get("command", "")]
             if hs:
                 kept.append({**e, "hooks": hs})
         if kept:
             out[ev] = kept
     return out
+
+
+_CAPTURE_RE = re.compile(r"focus hook --event (input|tool|tool-pre|say)(?![\w-])")
+
+
+def _capture_key(hk: dict) -> dict:
+    """A capture hook with its command replaced by `capture:<event>`; any other hook as is."""
+    m = _CAPTURE_RE.search(hk.get("command", ""))
+    return {**hk, "command": f"capture:{m.group(1)}"} if m else hk
+
+
+def _normalized_base(hooks: dict) -> dict:
+    return {ev: [{**e, "hooks": [_capture_key(hk) for hk in e.get("hooks", [])]}
+                 for e in entries] for ev, entries in hooks.items()}
 
 
 def _focus_session_start_entries(hooks: dict) -> list:
@@ -125,7 +144,51 @@ _AC1_OPTIONS = {
     "on-no-memory-hooks": dict(memory_hooks=False),
     "only-precompact": dict(),
     "off": dict(),
+    # task-I1.b3 D1 / RED's trap 1 (lead ruling 2026-11-26): a tool event's dispatcher entry
+    # renders only when a compiled unit's outcome lands on it.
+    "tool-units-deny-gate": dict(),
+    "tool-units-post-fallback": dict(),
 }
+
+# The local units of each tool-entry case: deny and gate land on PreToolUse only (the gate's
+# text comes from sample-skill, which is not dispatched); sample-context is a `context` inject
+# whose `fallback: post` lands on PostToolUse while CONTEXT_VERIFIED is off.
+_TOOL_UNITS = {"tool-units-deny-gate": ("sample-deny", "sample-gate", "sample-skill"),
+               "tool-units-post-fallback": ("sample-context",)}
+
+
+def _tool_entries_follow_the_units(option: str) -> None:
+    """task-I1.b3 D1 + RED's trap 1: with every b3 event in the option, after a real
+    `install-hooks --apply`, a project whose units deliver only at PreToolUse (deny, gate)
+    renders exactly one PreToolUse dispatcher entry and NO PostToolUse one; a project whose only
+    unit is a `context` inject falling back to `post` renders exactly one PostToolUse entry
+    (and a PreToolUse one only if CONTEXT_VERIFIED is on, since only then does the unit land
+    there)."""
+    from refmatrix import instructions
+    root, proj = iu.sandbox()
+    iu.install_local(proj, _TOOL_UNITS[option])
+    r = iu.apply(root)
+    assert r.returncode == 0, f"fixture: --apply failed: {iu.out_of(r)[-1500:]}"
+    on = iu.dispatch_hooks(proj)
+    pre = iu.dispatch_hooks_of(on, "PreToolUse")
+    post = iu.dispatch_hooks_of(on, "PostToolUse")
+    # task-I1.c: the packaged units (template denies, practice/tdd) compile into every project,
+    # so the events THEY land on render whatever the local units are. Read off a path with no
+    # local layer (nothing is created): the package's own delivery events.
+    packaged = instructions.delivery_events(proj / "no-local-layer") or set()
+    if option == "tool-units-deny-gate":
+        assert len(pre) == 1, f"D1: want one PreToolUse dispatcher entry; got {len(pre)}"
+        want_post = 1 if "PostToolUse" in packaged else 0
+        assert len(post) == want_post, (
+            f"D1/trap 1: no local unit's outcome lands on PostToolUse (packaged: "
+            f"{sorted(packaged)}), yet {len(post)} PostToolUse dispatcher entr(y/ies) "
+            f"rendered: {[hk['command'][-90:] for _e, hk in post]}")
+        return
+    assert len(post) == 1, f"D1: the post fallback lands on PostToolUse; got {len(post)} entries"
+    want_pre = 1 if (instructions.CONTEXT_VERIFIED or "PreToolUse" in packaged) else 0
+    assert len(pre) == want_pre, (
+        f"D1/trap 1: PreToolUse entries {len(pre)}, want {want_pre} "
+        f"(CONTEXT_VERIFIED={instructions.CONTEXT_VERIFIED})")
 
 
 @pytest.mark.parametrize("option", list(_AC1_OPTIONS))
@@ -141,7 +204,11 @@ def test_instruction_entries_follow_the_recorded_option(option):
     `only-precompact`: the option lists PreCompact alone, so only that entry renders (#c-flag:
     the list of events whose entries are rendered). `off`: no instruction entry anywhere (the
     behaviour HEAD already has; the case guards that the option stays opt-in).
-    HEAD: the option is not read, so no marker or loaded command is rendered."""
+    HEAD: the option is not read, so no marker or loaded command is rendered.
+    `tool-units-*` (task-I1.b3 D1, trap 1): see `_tool_entries_follow_the_units`."""
+    if option in _TOOL_UNITS:
+        _tool_entries_follow_the_units(option)
+        return
     _root, proj = iu.sandbox()
     flags = _AC1_OPTIONS[option]
     events = (("PreCompact",) if option == "only-precompact"
@@ -182,7 +249,7 @@ def test_instruction_entries_follow_the_recorded_option(option):
 
     assert _focus_session_start_entries(on) == _focus_session_start_entries(base), (
         "AC-1: the session-start focus entry changed under the option (D1)")
-    assert _strip_instruction_entries(on) == base, (
+    assert _strip_instruction_entries(on) == _normalized_base(base), (
         "AC-1: the option changed more than its own entries")
 
 
@@ -451,3 +518,159 @@ def test_marker_is_per_context(who, event):
         "D3: a subagent's compaction moved the session's marker")
     _assert_marker(root, S, want, t0, t1, agent_id=aid)
     assert _last(root, S).source == "precompact"
+
+
+# ---- task-I1.b3 AC-8: capture failures are counted (D9, C13's hook half, Q56 = a) -------------
+#
+# Spec: workflow/plans/plan-32-tasks/task-I1.b3-dispatcher.md #ac-8. With the recorded
+# `instructions` option on, the four STM capture entries (`input`, `tool`, `tool-pre`, `say`)
+# are rendered through D8's counted-failure helper: no `2>/dev/null`, no `|| true`, exit 0, a
+# non-zero exit appended to `<store>/hook_failures.jsonl`, and the next SessionStart prints
+# `rmx focus hook: N capture failures since <ts> (last: <event>: <cause>)` once per count.
+# With the option absent they are byte-identical to base. The failure is real: `<store>/stm`
+# is a 0555 directory.
+
+S8 = "i1b3cap01"
+
+
+def _capture_commands(hooks: dict) -> "dict[str, list[tuple[str, str]]]":
+    """{capture event: [(hook event, command)]} of every STM capture command in `hooks`."""
+    out: dict = {}
+    for ev, entries in hooks.items():
+        for e in entries:
+            for hk in e.get("hooks", []):
+                m = _CAPTURE_RE.search(hk.get("command", ""))
+                if m:
+                    out.setdefault(m.group(1), []).append((ev, hk["command"]))
+    return out
+
+
+def _capture_envelope(proj: Path, event: str) -> dict:
+    if event == "input":
+        return iu.envelope(proj, "UserPromptSubmit", S8,
+                           prompt="look at alpha_beta_gamma in the parser")
+    if event == "tool-pre":
+        return iu.bash_env(proj, S8, "ls -la")
+    if event == "tool":
+        return iu.bash_env(proj, S8, "ls -la", event="PostToolUse")
+    t = proj / "say-transcript.jsonl"
+    t.write_text(json.dumps({"type": "assistant", "message": {
+        "role": "assistant", "content": [{"type": "text",
+                                          "text": "I read the parser and found the bug."}]}})
+                 + "\n")
+    return dict(iu.envelope(proj, "Stop", S8, stop_hook_active=False), transcript_path=str(t))
+
+
+# (capture event, the recorded option): every b3 event, and (bsd-i1b3 r1 B3) the option
+# listing PreToolUse alone -- counting is on, SessionStart is not listed.
+_CAPTURE_CASES = [(e, "all") for e in iu.CAPTURE_EVENTS] + [("input", "PreToolUse-only")]
+
+
+@pytest.mark.parametrize("event,option", _CAPTURE_CASES,
+                         ids=[f"{e}-{o}" if o != "all" else e for e, o in _CAPTURE_CASES])
+def test_capture_failures_are_counted(event, option):
+    """AC-8 (D9). Option absent: each of the four capture commands is exactly HEAD's
+    (`<HOOK_ENV>rmx focus hook --event <e> 2>/dev/null || true`). Option on: each is one
+    command holding no `2>/dev/null` and no `|| true`; fired with `<store>/stm` unwritable it
+    exits 0 and `hook_failures.jsonl` gains ONE row; the next SessionStart prints exactly one
+    `rmx focus hook: 1 capture failure(s) since <ts> (last: <event>: <cause>)` line (the event
+    named as the capture event or its hook event) and no dispatcher-failed line; fired again,
+    it prints none. `tool-pre` reaches `Stm._write_inflight`, which swallows an OSError today
+    (a trap for GREEN: C13 says a capture failure is counted).
+    `input-PreToolUse-only` (bsd-i1b3 r1 B3): `--instructions PreToolUse`, no SessionStart.
+    Counting is on, so the failure is still said at SessionStart: the report entry renders
+    whenever counting is on, not only when SessionStart is listed.
+    HEAD: the option renders the capture commands unchanged (`2>/dev/null || true`)."""
+    from refmatrix.hooks import HOOK_ENV
+    root, proj = iu.sandbox()
+    iu.install_local(proj)
+    r = iu.apply(root)
+    assert r.returncode == 0, iu.out_of(r)[-1500:]
+    base = _capture_commands(iu.render_hooks(proj, instructions=None))
+    on_hooks = (iu.render_hooks(proj, instructions=("PreToolUse",))
+                if option == "PreToolUse-only" else iu.dispatch_hooks(proj))
+    on = _capture_commands(on_hooks)
+    if option == "PreToolUse-only":
+        assert len(iu.dispatch_hooks_of(on_hooks, "SessionStart")) == 1, (
+            "B3: counting is on (`--instructions PreToolUse`) but no SessionStart report entry "
+            f"renders: {[hk['command'][-80:] for e in on_hooks.get('SessionStart', []) for hk in e['hooks']]}")
+    for e in iu.CAPTURE_EVENTS:
+        assert [c for _ev, c in base.get(e, [])] == [
+            HOOK_ENV + f"rmx focus hook --event {e} 2>/dev/null || true"], (e, base.get(e))
+        assert len(on.get(e, [])) == 1, (e, on.get(e))
+        _ev, cmd = on[e][0]
+        assert "2>/dev/null" not in cmd and "|| true" not in cmd, (
+            f"D9: the {e} capture entry is still masked under the option: {cmd}")
+
+    hook_event, cmd = on[event][0]
+    assert hook_event == iu.CAPTURE_HOOK_EVENT[event], (event, hook_event)
+    env_in = _capture_envelope(proj, event)
+    stm = root / "stm"
+    before = len(iu.failure_rows(root))
+    iu.unwritable(stm)
+    try:
+        r = iu.run_entry(cmd, root, env_in, timeout=60)
+    finally:
+        iu.restore(stm)
+    assert r.returncode == 0, (r.returncode, r.stderr.decode()[-800:])
+    rows = iu.failure_rows(root)[before:]
+    assert len(rows) == 1, (f"D9: an unwritable stm/ was not counted once: {rows}; "
+                            f"stderr {r.stderr.decode()[-600:]!r}")
+
+    out1, _res = iu.session_report(root, on_hooks, proj, S8)
+    said = iu.CAPTURE_FAILED_RE.findall(out1)
+    assert len(said) == 1, f"D9: want one capture-failures line at SessionStart: {out1!r}"
+    n, _since, ev_named, cause = said[0]
+    assert int(n) == 1 and cause.strip(), said
+    assert ev_named.strip() in (event, iu.CAPTURE_HOOK_EVENT[event]), said
+    assert not iu.DISPATCH_FAILED_RE.search(out1), (
+        f"a capture failure was reported as a dispatcher failure: {out1!r}")
+    out2, _res = iu.session_report(root, on_hooks, proj, S8)
+    assert not iu.CAPTURE_FAILED_RE.search(out2), f"D9: said twice for one count: {out2!r}"
+
+
+def test_parallel_tool_pre_captures_are_not_misattributed():
+    """bsd-i1b3 r1 S2 (probe p7). Claude Code runs parallel tool calls, so the generated
+    `tool-pre` capture command runs concurrently for one session. Under the option a failure is
+    counted (D9), so a failure that is not one must not be: with one fixed temp name
+    (`.inflight.json.tmp`) one process's `os.replace` takes another's temp file and the loser
+    is counted as a `FileNotFoundError` blamed on the wrong call. With a per-process temp name
+    no row is written. Three rounds of 24 parallel captures, one session, a writable store.
+    The lost-entry race under the read-modify-write is bug-332 and is NOT asserted here.
+    `7b6c8bef`: fixed temp name; a misattributed row is expected in at least one round.
+
+    Determinism (lead ruling on RED's trap (e), 2026-11-26): the FAIL side is probabilistic
+    (it needs two processes to meet on the shared temp name; 3 x 24 makes a miss unlikely, and
+    the RED run at 84725029 saw 4 rows), but the PASS side is deterministic: with a per-process
+    temp name no `os.replace` can lose its source, so no row is ever written."""
+    import subprocess
+    root, proj = iu.sandbox()
+    iu.install_local(proj)
+    r = iu.apply(root)
+    assert r.returncode == 0, iu.out_of(r)[-1500:]
+    on = _capture_commands(iu.dispatch_hooks(proj))
+    (_ev, cmd), = on["tool-pre"]
+    env = iu.hook_env(root)
+    errs = []
+    for rnd in range(3):
+        procs = []
+        for i in range(24):
+            p = subprocess.Popen(["/bin/bash", "-c", cmd], stdin=subprocess.PIPE,
+                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env,
+                                 cwd=str(proj))
+            procs.append((p, json.dumps(iu.bash_env(proj, "i1b3par01", f"ls /tmp/r{rnd}x{i}"))))
+        for p, data in procs:
+            p.stdin.write(data.encode())
+            p.stdin.close()
+        for p, _data in procs:
+            p.wait(timeout=60)
+            err = p.stderr.read().decode("utf-8", "replace")
+            p.stdout.close()
+            p.stderr.close()
+            assert p.returncode == 0, (p.returncode, err[-400:])
+            if err.strip():
+                errs.append(err.strip()[-200:])
+    rows = iu.failure_rows(root)
+    assert rows == [], (
+        f"S2: {len(rows)} capture failure row(s) from parallel tool-pre captures that did not "
+        f"fail: {[x.get('stderr') for x in rows][:3]}; stderr {errs[:3]}")

@@ -27,7 +27,7 @@ specced. So for each admitted item check:
    cites, or the user's words in a ruling. `metadata.status` alone is NOT evidence: statuses lag
    decisions (triage from the latest consolidation and rulings, never from file status).
 3. **Next task:** which task is next (from `#queue` order and what has merged — check
-   `git log --oneline master` and `workflow/pop-finished.md`), and whether its spec exists and is
+   `git log --oneline master` and `workflow/finished/pop-finished.md`), and whether its spec exists and is
    approved, with the evidence.
 4. **Stale:** a spec older than code it depends on that has since changed (name the change), or a
    spec that cites superseded rulings (`rel: supersedes` / later L-rows). Report, do not fix.

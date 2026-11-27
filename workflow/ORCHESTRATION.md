@@ -76,7 +76,10 @@ several modules):
    implementer folds and the lead checks the diff; no new round. MEH → noted or folded in the
    same commit. The lead may raise a severity, never lower it, and records the consequence that
    decided (consequence package, L213).
-6. **Summary** (short, on the branch) with the [[self-audit]] answers; **merge** `--no-ff`.
+6. **Summary** (short, on the branch) with the [[self-audit]] answers. Before the merge, the
+   lead runs `scripts/ptest.sh --merge-gate` in the dev tree on the branch's sha. It runs the
+   `devtree` tier, which no lane can run (Q99 = a, 2026-11-26; 29.4 `#r7`). Then **merge**
+   `--no-ff`.
 
 **Verify set** (both sizes): the task's tests, plus every test file importing a changed module
 (listed by grep). Never a branch full suite. Failures compared by E line with the last
@@ -118,16 +121,48 @@ failing; never red; the lane). {#task-tests}
   [[pop-finished]]. {#pop-truth}
 - **Ledgers, minimal.** A `Q<n>`, or the plan's own D label, for every question to the user (open
   ids listed at the end of the reply); an `L<n>` only for a decision that changes scope, order or
-  what is built. No rows for relays, bookkeeping or "the agent did what was ruled". {#ledgers}
+  what is built. No rows for relays, bookkeeping or "the agent did what was ruled". Each ledger is its own
+  file (the user, 2026-11-26): [[ledger-rulings]], [[ledger-decisions]], [[ledger-questions]] in
+  `workflow/ledgers/`; a row is entered there before any plan is amended. {#ledgers}
 - **Proportionate process.** Before running a band, a round or a table, say what it buys in
   this case; propose the lighter path first. {#proportionate}
 - **Measure before deciding**, read-only, on a copy of `catalog.read.duckdb`. {#measure}
+- **A timing states its conditions** (the user, 2026-11-26: "do the latest changes for the
+  utilization/command efficiency have any impact on measurements past or planned?"). Any latency
+  or CPU reading names:
+  - the machine load at the time, from `workflow/review-output/utilization.jsonl` or
+    `scripts/utilization.py snapshot`;
+  - whether lane runs were in flight;
+  - for a hook or scan-prompt timing, whether `rg` was on the PATH it ran with. Without `rg`, the
+    grep floor's fallback reads the whole tree (bug-337).
+
+  Take the reading under load and not only in a quiet window, as `feedback_measure_the_outcome_not_the_wall`
+  says. Readings taken on this machine before 14:14 on 2026-11-26, while lanes ran, carry
+  Spotlight's indexing of the lane worktrees (bug-336): they err high, never low. {#timing-conditions}
 - **Registry:** every defect found gets a `workflow/bug_registry.md` row. {#registry}
-- **Watch long runs:** tail an agent's log after its expected duration. {#watch}
+- **Watch long runs, automatically** (the user, 2026-11-26: "we need a way to produce these
+  utilization signals automatically. we should have seen all of this overhead sooner"). While any
+  agent runs, the lead keeps `scripts/utilization.py watch --interval 300 --until <s>` running in
+  the background. It samples load, memory, CPU by kind (tests, Spotlight, rmx, claude, other), the
+  slots and per-group waiters, each registered clone's last commit, log and lane runs, runs on an
+  old sha, and hogs. It exits 3 with the alerts at the first one. The lead acts, then restarts it.
+  `snapshot` prints one sample on demand. Samples append to
+  `workflow/review-output/utilization.jsonl`. {#watch}
 - **Test runs go to isolated slots** (CLAUDE.md `#test-discipline` rule 9): `scripts/lane-mini.sh`
-  (3 users on the Mac mini) or `scripts/lane-local.sh` (3 local users), on a committed sha. The
-  single `lockf /private/tmp/claude-501/rmx-test-lane.lock` lane is left for dev-tree-only tests and
-  the release gate's full suite. Batch fixes waiting on a gate into one release. {#one-suite}
+  (3 users on the Mac mini) or `scripts/lane-local.sh` (6 local users), on a committed sha. The
+  local slots are split by queue group ([[plan-of-plans#groups]], the user 2026-11-26): group A
+  uses rmxtest1-3 and group B uses rmxtest4-6. A repo's group is its line in
+  `scripts/lane-groups.conf`, and an unlisted repo is refused. At most 3 runs are in flight per
+  clone, and the fourth is refused. Agents follow [[agent-operating-rules]]. {#one-suite}
+- **The full suite runs in one direct subagent, one run at a time** (the user, 2026-11-26: "you
+  can keep the full suite runs in a direct subagent not using the queue. one run one at a time").
+  The release gate's full suite never uses group A's or group B's slots. It runs on merged
+  `master` on its own isolated slot, `LANE_GROUP=FULL scripts/lane-local.sh <dev tree> <sha>
+  <log> tests/` (user `rmxtest7`, set up by `scripts/lane-slot-add.sh 7`). It is driven by one
+  subagent dispatched for that run alone, which polls the log with a deadline. The slot's lock
+  makes a second full suite wait for the first. The single `lockf
+  /private/tmp/claude-501/rmx-test-lane.lock` lane is left for dev-tree-only tests. Batch fixes
+  waiting on a gate into one release. {#full-suite}
 - **Commits:** own paths by pathspec; batch doc edits (each commit re-ingests the large GMD files
   and holds the store writer, bug-177); never commit to `release`. {#commits}
 

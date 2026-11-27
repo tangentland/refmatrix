@@ -1,0 +1,340 @@
+"""A Bash command line as its simple commands, each with the directory it runs in.
+
+Two readers need the same answer to "which command runs, and where": bug-318's git milestone
+capture (`cli._git_milestone_calls`: which ref-moving git verb ran, in which repo) and the
+instruction dispatcher (task-I1.b3 #d3: `where` and `when` are judged on the EFFECTIVE target
+of a call, not the envelope's `cwd`). ch-bsd counted 360 of 551 live git events running
+`cd <clone> && git ...` under the dev tree's `cwd` (bsd-impressions
+#imp-capture-cwd-is-not-the-repo), so the envelope's `cwd` is the wrong place for both.
+
+The tokenizer (`segments`, `strip_prefix`, `resolve_dir`) moved here from `cli.py` unchanged
+(task-I1.b3, 2026-11-26; lead ruling on RED's trap 21): one walk, `calls`, yields every simple
+command with the directory its `cd` / `pushd` moves left it in and, for a git call, the repo
+each `-C` moved it to. The milestone filter (only ref-moving verbs) stays on the milestone
+side, in `cli`; the dispatcher reads every call. Pure: no I/O, no subprocess.
+"""
+from __future__ import annotations
+
+import os
+import re
+from dataclasses import dataclass, field, replace
+
+GIT_OPT_WITH_ARG = ("-C", "-c", "--git-dir", "--work-tree", "--namespace")
+SEGMENT_SPLIT_RE = re.compile(r"&&|\|\||[;|&\n`]")
+OPEN, CLOSE = ["\0("], ["\0)"]       # subshell markers between the simple commands
+WRAPPERS = ("time", "command", "nohup", "exec", "{", "!", "builtin",
+            "do", "then", "else", "elif", "if", "while", "until")   # loop / if bodies
+_ASSIGN_RE = re.compile(r"^([A-Za-z_]\w*)=(.*)$", re.S)
+
+
+MASK = "\x07"                        # not whitespace: `\s` must not match it (U+001F is)
+SHELLS = ("sh", "bash", "zsh")
+PIPE = ["\0|"]                       # a `|` between two simple commands (dispatch mode only)
+# Inside a quoted word's VIEW these become MASK: the word stays ONE token to a pattern, its
+# content still readable as an argument (`-k "not slow"`), but it can never read as an
+# operator, a redirect or a second word (L288 P1, L290 S1).
+_QUOTE_HIDES = frozenset(" \t\n;&|()<>`")
+_SHELL_C_RE = re.compile(r"^-[A-Za-z]*c[A-Za-z]*$")
+_HEREDOC_RE = re.compile(r"<<-?\s*(['\"]?)([A-Za-z_][\w]*)\1")
+_FUNC_NAME_RE = re.compile(r"^[A-Za-z_][\w:.-]*$")
+_EMPTY_PARENS_RE = re.compile(r"\(\s*\)")
+
+
+def _mask(text: str) -> str:
+    return "".join(MASK if ch in _QUOTE_HIDES else ch for ch in text)
+
+
+def _runs_its_argument(words: "list[str]") -> bool:
+    """Does the next word of this simple command run as a command line: the argument of
+    `sh|bash|zsh -c` (any flag cluster holding `c`, e.g. `-lc`), or of `eval` (L289 (3))?"""
+    head = strip_prefix(list(words))
+    if not head:
+        return False
+    name = head[0].rsplit("/", 1)[-1]
+    if name == "eval":
+        return True
+    return name in SHELLS and len(head) >= 2 and bool(_SHELL_C_RE.match(head[-1]))
+
+
+def segments(cmd: str) -> "list[list[str]]":
+    """The simple commands of a shell line as word lists, with `(`/`)` as marker segments:
+    split on unquoted `&&`, `||`, `;`, `|`, `&`, newlines and backticks; quotes group a word and
+    hide operators; heredoc bodies are skipped; a `$(...)` inside double quotes is parsed as its
+    own commands. Not a full shell: enough to tell a command from text."""
+    return [s if s in (OPEN, CLOSE, PIPE) else [w for w, _v in s]
+            for s in _segments(cmd, dispatch=False)]
+
+
+def _segments(cmd: str, *, dispatch: bool) -> list:
+    """`segments`' walk. Each segment is a list of (word, view) pairs, or a marker. The VIEW of
+    a word is the word as written with its quoted parts masked (`_mask`), quotes kept.
+
+    `dispatch` (task-I1.c fold, L288 P1, L289 (3), L290 (2)) is the instruction dispatcher's
+    reading, the one place it is built: the quoted argument of `sh|bash|zsh -c` or `eval`, and
+    a heredoc body fed to `sh|bash|zsh`, are parsed as commands inside `( … )`; a single `|`
+    leaves a `PIPE` marker so a call's pipeline can be read with it (`| tee <file>`); and the
+    `&` of a redirect (`2>&1`, `&>`) does not split a command. Off, the walk is the one bug-318's
+    milestone capture has always read. Accepted carve-out (L289 (5)): a heredoc fed to
+    `python3 -` stays a body, even when the script shells out."""
+    segs: list = []
+    words: list = []
+    cur: "list[str]" = []
+    curv: "list[str]" = []
+    have = False
+    heredocs: "list[tuple[str, bool]]" = []
+    i, n = 0, len(cmd)
+
+    def end_word():
+        nonlocal cur, curv, have
+        if have:
+            words.append(("".join(cur), "".join(curv)))
+        cur, curv, have = [], [], False
+
+    def end_seg():
+        nonlocal words
+        end_word()
+        if words:
+            segs.append(words)
+        words = []
+
+    def defines_function() -> bool:
+        # the words so far are a function's head: `NAME` or `function NAME` (bsd-i1c c2-B1)
+        names = [w for w, _v in words] + (["".join(cur)] if have else [])
+        if names[:1] == ["function"]:
+            names = names[1:]
+        return len(names) == 1 and bool(_FUNC_NAME_RE.match(names[0]))
+
+    while i < n:
+        c = cmd[i]
+        if c == "\\" and i + 1 < n:
+            cur.append(cmd[i + 1]); curv.append(cmd[i:i + 2]); have = True; i += 2; continue
+        if c in "'\"":
+            j = i + 1
+            while j < n and cmd[j] != c:
+                j += 2 if (c == '"' and cmd[j] == "\\") else 1
+            body = cmd[i + 1:j]
+            if dispatch and not have and _runs_its_argument([w for w, _v in words]):
+                plain = body.replace('\\"', '"').replace("\\\\", "\\") if c == '"' else body
+                end_seg()
+                segs.append(OPEN)
+                segs.extend(_segments(plain, dispatch=True))
+                segs.append(CLOSE)
+                cur, curv, have = [")"], [")"], True       # the group's tail starts here
+                i = j + 1
+                continue
+            if c == '"':
+                k = body.find("$(")
+                while k >= 0:           # command substitutions inside double quotes
+                    depth, m = 1, k + 2
+                    while m < len(body) and depth:
+                        depth += {"(": 1, ")": -1}.get(body[m], 0)
+                        m += 1
+                    if not dispatch:
+                        end_seg()
+                    # dispatch (fold 4): the substitution's calls go ahead of this one and the
+                    # word stays whole, as for an unquoted `$( … )`: ending the segment here made
+                    # `REFMATRIX_ROOT="$(pwd)/.refmatrix" rmx sync` a call whose command word
+                    # is `$(pwd)/.refmatrix`, which no head anchors on
+                    segs.append(OPEN)
+                    segs.extend(_segments(body[k + 2:m - 1], dispatch=dispatch))
+                    segs.append(CLOSE)
+                    k = body.find("$(", m)
+            cur.append(body); curv.append(c + _mask(body) + c); have = True; i = j + 1
+            continue
+        if cmd.startswith("<<", i) and not cmd.startswith("<<<", i):
+            m = _HEREDOC_RE.match(cmd, i)
+            if m:
+                head = strip_prefix([w for w, _v in words] + (["".join(cur)] if have else []))
+                fed = dispatch and bool(head) and head[0].rsplit("/", 1)[-1] in SHELLS
+                heredocs.append((m.group(2), fed)); i = m.end(); continue
+        if c == "\n" and heredocs:
+            end_seg()
+            i += 1
+            for tag, fed in heredocs:
+                body_lines = []
+                while i < n:
+                    e = cmd.find("\n", i)
+                    line = cmd[i:n if e < 0 else e]
+                    i = n if e < 0 else e + 1
+                    if line.strip() == tag:
+                        break
+                    body_lines.append(line)
+                if fed:
+                    segs.append(OPEN)
+                    segs.extend(_segments("\n".join(body_lines), dispatch=True))
+                    segs.append(CLOSE)
+            heredocs = []
+            continue
+        if dispatch and cmd.startswith("$(", i):
+            # an unquoted `$( … )` stays part of its word (`X=$(pwd)/.refmatrix` is one value)
+            # and its commands are parsed too, ahead of the call they feed
+            depth, m = 1, i + 2
+            while m < n and depth:
+                depth += {"(": 1, ")": -1}.get(cmd[m], 0)
+                m += 1
+            segs.append(OPEN)
+            segs.extend(_segments(cmd[i + 2:m - 1], dispatch=True))
+            segs.append(CLOSE)
+            cur.append(cmd[i:m]); curv.append(cmd[i:m]); have = True; i = m; continue
+        if dispatch and c == "(" and defines_function():
+            m = _EMPTY_PARENS_RE.match(cmd, i)
+            if m:
+                # task-I1.c fold 4 (L320 (1), bsd-i1c c2-B1): `NAME()` / `function NAME()`
+                # defines a function, it opens no subshell: the head is dropped and its
+                # `{ … }` body is read as calls, a group like any other. Read as `(` + `)`,
+                # fold 3's closer put the body behind `)`, where no head anchors on it.
+                words.clear(); cur, curv, have = [], [], False; i = m.end(); continue
+        if c in "()":
+            end_seg(); segs.append(OPEN if c == "(" else CLOSE); i += 1
+            if dispatch and c == ")":
+                # task-I1.c fold 3 (bsd-i1c c-B1): the words after `)` up to the next operator
+                # are the subshell's redirects; they form its closer segment, `)` first
+                cur, curv, have = [")"], [")"], True
+            continue
+        if dispatch and c == "&" and ((i > 0 and cmd[i - 1] in "<>")
+                                      or cmd.startswith("&>", i)):
+            cur.append(c); curv.append(c); have = True; i += 1; continue
+        m = SEGMENT_SPLIT_RE.match(cmd, i)
+        if m:
+            end_seg()
+            if dispatch and m.group(0) == "|":
+                segs.append(PIPE)
+            i = m.end(); continue
+        if c.isspace():
+            end_word(); i += 1
+            if dispatch and len(words) == 2 and words[0][0] == "function" and defines_function():
+                words.clear()          # `function NAME { … }`: the body is the calls (c2-B1)
+            continue
+        cur.append(c); curv.append(c); have = True; i += 1
+    end_seg()
+    return segs
+
+
+def strip_prefix(w: "list[str]", assigns: "dict[str, str] | None" = None) -> "list[str]":
+    """The command words after env assignments and wrappers (env, sudo, time, command, `{`).
+    `assigns`, when given, collects the `NAME=value` words dropped on the way (the leading
+    assignments and `env`'s), last one winning."""
+    while w:
+        m = _ASSIGN_RE.match(w[0])
+        if m or w[0] in WRAPPERS:
+            if m and assigns is not None:
+                assigns[m.group(1)] = m.group(2)
+            w = w[1:]
+        elif w[0] == "env":
+            w = w[1:]
+            while w and (w[0].startswith("-") or "=" in w[0]):
+                m = _ASSIGN_RE.match(w[0])
+                if m and assigns is not None:
+                    assigns[m.group(1)] = m.group(2)
+                w = w[1:]
+        elif w[0] == "sudo":
+            w = w[1:]
+            while w and w[0].startswith("-"):
+                w = w[2:] if w[0] in ("-u", "-g") else w[1:]
+        else:
+            break
+    return w
+
+
+def resolve_dir(base: str, path: str) -> str:
+    """`path` against `base` (`~` expanded). A base that is not known (`?cd $X`) stays
+    unknown: nothing is guessed."""
+    if base.startswith("?"):       # a cd whose target is not known stays unknown
+        return base
+    return os.path.normpath(os.path.join(base, os.path.expanduser(path)))
+
+
+@dataclass(frozen=True)
+class Call:
+    """One simple command of a line. `words`: after env assignments and wrappers; `here`: the
+    directory the `cd` / `pushd` before it left (`?cd <arg>` when that `cd` was not followed);
+    `env`: its leading `NAME=value` assignments; `git_verb` / `repo`: for a git call, the verb
+    after git's global options and `here` moved by every `-C` (`here` for any other call)."""
+    words: "tuple[str, ...]"
+    here: str
+    env: "dict[str, str]" = field(default_factory=dict)
+    git_verb: "str | None" = None
+    repo: str = ""
+    # dispatch mode only (task-I1.c fold): the words as written, quoted parts masked, after the
+    # same prefix strip as `words`; and whether a `|` pipes this call into the next one
+    view: "tuple[str, ...]" = ()
+    piped: bool = False
+    # dispatch mode (fold 3, c-B1): the groups this call runs inside (`( … )`, an unwrapped
+    # `-c` / `eval` argument, `{ …; }`, a `for` / `while` / `until` loop), innermost last, and,
+    # for a group's closer (`) …`, `} …`, `done …`), the group it closes
+    enclosing: "tuple[int, ...]" = ()
+    closer_of: "int | None" = None
+    # dispatch mode (L312 (3)): the `NAME=value` words the prefix strip dropped (the leading
+    # assignments and `env`'s), as written, quoted parts masked: a command's text includes them
+    assign_view: "tuple[str, ...]" = ()
+
+
+def calls(cmd: str, cwd: str = "", *, dispatch: bool = False) -> "list[Call]":
+    """Every simple command `cmd` runs, in order, each with the directory it runs in: `cwd`,
+    moved by the `cd` / `pushd` before it in the same chain or subshell (a `( ... )` restores
+    it); for a git call, its repo moved by each `-C <path>` (`~` expanded, relative to the
+    directory so far). A `cd` itself is not a call. A `cd $X` is not followed: the calls after
+    it carry `?cd $X`, which no reader takes for a place."""
+    out: "list[Call]" = []
+    here, stack = cwd, []
+    kinds: "list[str]" = []          # group id -> kind: "(", "{", "loop"
+    open_groups: "list[int]" = []    # the groups open at this point, innermost last
+    pending: "int | None" = None     # a `( … )` group whose `)` closer segment may follow
+
+    def close(kind: str) -> "int | None":
+        for k in range(len(open_groups) - 1, -1, -1):
+            if kinds[open_groups[k]] == kind:
+                return open_groups.pop(k)
+        return None
+
+    for seg in _segments(cmd, dispatch=dispatch):
+        if seg == OPEN:
+            stack.append(here)
+            kinds.append("("); open_groups.append(len(kinds) - 1); pending = None
+            continue
+        if seg == CLOSE:
+            here = stack.pop() if stack else here
+            pending = close("(")
+            continue
+        if seg == PIPE:
+            if out:
+                out[-1] = replace(out[-1], piped=True)
+            continue
+        raw = [w for w, _v in seg]
+        closes = None
+        if dispatch:
+            if raw[0] == ")" and pending is not None:
+                closes = pending
+            elif raw[0] == "}":
+                closes = close("{")
+            elif raw[0] == "done":
+                closes = close("loop")
+            elif raw[0] == "{":
+                kinds.append("{"); open_groups.append(len(kinds) - 1)
+            elif raw[0] in ("for", "while", "until", "select"):
+                kinds.append("loop"); open_groups.append(len(kinds) - 1)
+        pending = None
+        assigns: "dict[str, str]" = {}
+        w = strip_prefix(raw, assigns)
+        view = tuple(v for _w, v in seg[len(raw) - len(w):])
+        assign_view = tuple(v for w0, v in seg[:len(raw) - len(w)] if _ASSIGN_RE.match(w0))
+        if not w:
+            continue
+        if w[0] in ("cd", "pushd"):
+            args = [a for a in w[1:] if not a.startswith("-")]
+            if args and "$" in args[0]:
+                here = f"?cd {args[0]}"      # not followed: said at the call, not guessed
+            elif args:
+                here = resolve_dir(here, args[0])
+            continue
+        verb, repo = None, here
+        if w[0].rsplit("/", 1)[-1] == "git":
+            k = 1
+            while k < len(w) and w[k].startswith("-"):
+                if w[k] == "-C" and k + 1 < len(w):
+                    repo = resolve_dir(repo, w[k + 1])
+                k += 2 if w[k] in GIT_OPT_WITH_ARG else 1
+            verb = w[k] if k < len(w) else None
+        out.append(Call(tuple(w), here, assigns, verb, repo, view,
+                        enclosing=tuple(open_groups), closer_of=closes, assign_view=assign_view))
+    return out

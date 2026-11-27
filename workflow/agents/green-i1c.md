@@ -15,7 +15,7 @@ rel: depends-on -> [[agent-brief-red-wave-1126]]
 rel: depends-on -> [[agent-brief-green-i1b3#rulings]]
 
 You are the GREEN implementer for [[task-I1.c-first-denies]]. Read the spec, then RED's tests
-at the rebased RED sha the lead gives you, and RED's notes
+at the rebased RED sha `84a37478` (on I1.b3's fold head `94c6c95e`; notes at `e05a0121`), and RED's notes
 `workflow/review-output/i1c-red-notes.md` (`#e-lines`, `#traps`, `#mutations`). Both are in
 the clone. Write the units, the practice pack and D3's `src/` clause so that RED's failing
 tests pass. Write no tests, and edit none of RED's. If a test looks wrong, stop and report it,
@@ -51,7 +51,12 @@ with the reason. {#role}
   - **T14:** `lead-writes-src` is held to 600 B and has an `Instead:` line.
   - **T18:** a counted failure is never a pass.
 - **T19, amended:** `version-edit` also covers MultiEdit, checking each `edits[*].new_string`.
-  RED adds the case.
+  Today `decide` reads a match key only at the top level of `tool_input`, so it must also look
+  inside `edits[*]` (RED's fire[9], mutants M3 and O10).
+- **The relative cases stay** (`relative-into-store`, `relative-out-of-store`): the joined
+  `cwd` + `file_path` is normalised before `store_tree` walks it (mutant O9).
+- **Six existing tests were changed by RED** for packaged units (notes `#changed`), and these
+  stand.
 - **D5:** `enforce-test-to-file.sh` is not deleted on this branch; it is deleted in the
   window-1 commit.
 

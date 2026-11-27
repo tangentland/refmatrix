@@ -625,6 +625,12 @@ def render(project_root: "Path | str", comp: Composition, *, strict: bool = True
         rend.compiled = instructions.compile_layers(layers)
         rend.files[instructions.COMPILED_REL] = rend.compiled
         rend.kinds[instructions.COMPILED_REL] = "compiled"
+        # task-I1.b3 #d2: the dispatcher's prefilter sidecar, from the same compile, only when
+        # some unit delivers on a tool event (merged with I1.c, 2026-11-27)
+        side = instructions.render_sidecar(rend.compiled)
+        if side is not None:
+            rend.files[instructions.SIDECAR_REL] = side
+            rend.kinds[instructions.SIDECAR_REL] = "generated"
     except instructions.CompileRefused as e:
         if strict and not refusals:
             raise
@@ -649,6 +655,8 @@ def write_files(project_root: Path, files: "dict[str, bytes]", kinds: "dict[str,
 
     - `compiled`: wholly generated, rewritten whenever it differs; a project with no unit gets
       no file (bsd-i1b1 r1 #s-1);
+    - `generated` (the prefilter sidecar, task-I1.b3 #d2): wholly generated, rewritten whenever
+      it differs;
     - `agent`, `command`: a copy whose core is current is rewritten when its generated
       `skills:` line is out of sync (its `id:` kept); an edited core only under `--force`;
     - `overlay`: a generated overlay skill is rewritten; a hand-written file at its path only
@@ -690,7 +698,7 @@ def write_files(project_root: Path, files: "dict[str, bytes]", kinds: "dict[str,
                            "--force to overwrite)")
                 continue
             note = " (out of sync with its overlay)"
-        elif current is not None and kind != "compiled" and not force:
+        elif current is not None and kind not in ("compiled", "generated") and not force:
             out.append(f"[yellow]skip[/] {target} (differs from the packaged copy; pass "
                        "--force to overwrite)")
             continue
@@ -785,10 +793,14 @@ def check(project_root: "Path | str", comp: Composition) -> "tuple[bool, list[st
             ok = False
             lines.append(f"  drift     {crel} is out of sync with its units: run "
                          "`rmx install-hooks --apply`")
-    from refmatrix.hooks import _diff_lines
+    from refmatrix.hooks import _diff_lines, check_sidecar
+    if rend.compiled is not None:
+        ok_side, side_lines = check_sidecar(project_root, rend.compiled)
+        ok = ok and ok_side
+        lines += side_lines
     for rel in sorted(rend.files):
         kind = rend.kinds.get(rel)
-        if kind == "compiled":
+        if kind in ("compiled", "generated"):
             continue
         data = rend.files[rel]
         target = project_root / rel

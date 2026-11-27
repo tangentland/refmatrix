@@ -1,0 +1,42 @@
+# local-lane slot=rmxtest6 sha=a1da02ea3230a02c661b7b88d0c3ec96e887bb42 start=2026-11-26 14:12:49 load={ 26.89 23.46 21.25 }
+pyc-guard: recompiled 26 timestamp pyc(s) under /Users/rmxtest6/lane/runs/u1-mut-L280-op.ZN0K/src/refmatrix as checked-hash (bug-037)
+.F                                                                       [100%]
+=================================== FAILURES ===================================
+_______________ test_cue_is_bounded_and_textless[prompt_recall] ________________
+
+uo = {'cue_ids': {13, 14, 15, 18, 19, 20, ...}, 'daemon': <tests.task21_1_support.SandboxDaemon object at 0x16850c050>, 'root': PosixPath('/private/tmp/rmx-8q_y7kkr/r/1/.refmatrix')}
+channel = 'prompt_recall'
+
+    @pytest.mark.parametrize("channel", CHANNELS)
+    def test_cue_is_bounded_and_textless(uo, channel):
+        """AC-7: a prompt of 40 gate terms, 5 unknown to the store (scan_prompt: plain words the
+        content leg renders, lead ruling T3 (a); prompt_recall: identifiers). Every delivered /
+        held-out row
+        has `cue` of at most 16 ids, each a concept id of a KNOWN term, and `cue_n` 40; no term of
+        the prompt appears in the call's rows outside an item's own identity (`name`: a concept the
+        prompt named IS that item), and no unknown term appears anywhere in the event file. Kills M9,
+        M10. (Run at rate 1 so held-out rows are covered too.)"""
+        root = uo["root"]
+        prompt, known_terms, unknown_terms = CUE_CASE[channel]
+        with rate(root, "1"):
+            c = Call(root, channel, prompt, _sid("cue"))
+        rows = c.stage("delivered") + c.stage("held_out")
+        assert rows, f"fixture: the 40-term prompt delivered nothing on {channel}: {c.stderr[-600:]}"
+        known = uo["cue_ids"]
+        for e in rows:
+            _check_new_fields(e, root)
+            assert e["cue_n"] == 40, f"AC-7: cue_n is {e['cue_n']} for {e['name']!r}, not 40"
+            assert set(e["cue"]) <= known, (
+                f"AC-7: cue ids {sorted(set(e['cue']) - known)} are not concepts of known terms")
+>       assert any(len(e["cue"]) == 16 for e in rows), (
+            "AC-7: no row reached the 16-id cap with 35 known terms (cue not filled, or not "
+            f"capped); cue sizes {sorted(len(e['cue']) for e in rows)}")
+E       AssertionError: AC-7: no row reached the 16-id cap with 35 known terms (cue not filled, or not capped); cue sizes [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+E       assert False
+E        +  where False = any(<generator object test_cue_is_bounded_and_textless.<locals>.<genexpr> at 0x1681b03c0>)
+
+tests/test_use_observations.py:684: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_use_observations.py::test_cue_is_bounded_and_textless[prompt_recall]
+1 failed, 1 passed in 12.40s
+exit 1

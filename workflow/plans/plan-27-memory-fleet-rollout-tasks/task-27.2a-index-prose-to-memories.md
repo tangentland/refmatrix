@@ -142,3 +142,22 @@ Answers [[bsd-plan26-27-spec-review-r4-f89e640]].
 | finding | change | anchor |
 |---|---|---|
 | m2 (substring match against any memory) | Whole-line multiset match against the block's mapped memory; RED case (e) | AC-2 |
+
+## Revision note (2026-11-15, freshness) {#rev-note-fresh}
+
+Re-read at `master` `b2f74b0`. The memory review found this spec ready. No requirement changes.
+The plan-wide tables are in [[plan-27-memory-fleet-rollout#rev-note-fresh]]. Status is unchanged.
+
+rel: derives-from -> [[plan-review-fable-2026-11-14-memory]]
+
+- **The checker and its test are still to create** (`tools/prose_conversion_check.py`,
+  `tests/test_prose_conversion.py`): neither exists at `b2f74b0`, as the spec says.
+- **29.4.** The test is plain file work with no daemon, so `tier_of` puts it in `unit`. Its
+  fixtures sit under `tests/fixtures/prose_conversion/`, which 29.4 keeps out of collection
+  (`norecursedirs`), so no fixture file there may be named `test_*.py`
+  ([[task-29.4-suite-health#r1]]).
+- **plan-31.** A converted memory carries `rel: derives-from -> [[<adr-id>]]`. Whether that edge
+  lands in viascope's graph depends on the resolver 31.6 defines and on the partition the memory
+  row is in (the open probe of ruling L106,
+  [[task-26.5-memory-organise-verb#fresh-rel]]). The checker's "lint-clean" is the lint's view;
+  the summary records the landed-edge count as well, once a daemon read can give it.

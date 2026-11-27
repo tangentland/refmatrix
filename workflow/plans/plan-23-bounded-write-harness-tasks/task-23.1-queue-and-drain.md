@@ -7,7 +7,7 @@ metadata:
   node_type: task
   status: pending
   created: 2026-10-07
-  updated: 2026-11-13
+  updated: 2026-11-27
 ---
 
 # Task 23.1: queue, tail, bounded steps, and the tick registry {#root}
@@ -55,7 +55,7 @@ its mutation synced to 23.5 R4's owner order (nm23-r10-5); see [[#rev-round-10]]
 > inside `batch_transaction`, where a bare commit splits the batch). Merge order:
 > [[#merge-order]].
 > Blocks: 23.3; 16.6's Wave 1 slice; 22.2 (and so 22.5, 22.3); 17.1; 19.2; **bug-177's close
-> (R11, AC-21; pulled into the pre-plan-24 queue by [[pop-finished#goal-2026-11-09]])**
+> (R11, AC-21; pulled into the pre-plan-24 queue by [[finished-pop-rewrites#goal-2026-11-09]])**
 > Not gated on 23.4: the `bind` seam serves either verdict (decision-log #s-2).
 > bug-113 is FIXED (0.79.0, merged `74f8f98`), so `replica_merge` runs live through
 > `_op_replica_merge`; R8 / AC-13 are UN-RETIRED narrowly in round 11 (s2): `merge_slots` carries
@@ -98,6 +98,77 @@ rel: derives-from -> [[bsd-plan23-17-spec-rereview-r7-331b414#nm23-r7-1]]
 rel: derives-from -> [[bsd-plan23-17-spec-rereview-r7-331b414#nm23-r7-2]]
 rel: derives-from -> [[bsd-plan23-17-spec-rereview-r7-331b414#nm23-r7-3]]
 rel: depends-on -> [[plan-of-plans#decisions]] {row: "plan-23 · 23.1 split"}
+
+## Amended 2026-11-27 (spec alignment): 23.1b and 23.1a in place; 23.1c is rewritten at entry {#amended-2026-11-27}
+
+rel: derives-from -> [[spec-alignment-2026-11-26#rows-11-13]]
+rel: depends-on -> [[task-hook-writes-queue]]
+
+align-r11-13 read this spec against `master` `34607998`. The lead ruled in L301, and the user
+answered Q118 to Q120. This file holds three tasks ([[plan-of-plans#decisions]], "plan-23 · 23.1
+split"), and they fare differently:
+- **23.1b** (R1.6, AC-20) and **23.1a** (R1.1 to R1.5, R2 to R10) are amended in place:
+  [[#amended-23-1ba]]. Where a row of that table and a line below differ, the table governs.
+- **23.1c** (R11, AC-21) is **rewritten at entry** (L244) and is not amended here:
+  [[#header-note-23-1c]].
+
+The revision rounds below are history and are not edited. {#amended-2026-11-27-lead}
+
+### 23.1b and 23.1a: what changed {#amended-23-1ba}
+
+| anchor | change | authority |
+|---|---|---|
+| 23.1b [[#r1]] item 6, [[#ac-20]] | Holds, unbuilt. Cites are read by symbol: `daemon._FairLock` has no owner yet, and four direct `self.store = Store(…)` sites remain. AC-20's two-run WARN census rides the release's one full suite on `rmxtest7`. AC-20's spies give way to 23.2's recorder: a busy or held state is a real one (`#test-discipline` rule 4) | L301; L286 |
+| 23.1a [[#r1]] item 3, "The harness refuses the SQLite backend" | Deleted. The SQLite backend went with S1 (`72b07b6d`), so there is nothing to refuse | L301 |
+| 23.1a [[#r8]] item 2, last sentence ("The SQLite backend gets no DDL for them") | Deleted, for the same reason | L301 |
+| 23.1a [[#r8]], "an explicit 10-table list" | It is 11 tables now (`pending_refs` joined), in three copies in `replica_merge.py`. Cite the tuple by symbol, never by count | L301 |
+| 23.1a [[#r6]] items 1 and 4 | The flush tick already runs `Daemon._drain_hook_writes()`, and a boot drain exists (C2). The tick registry replaces both: `hook_writes` becomes a registrant, and neither call survives beside the registry | L301; L212 |
+| 23.1a [[#r3]] | Three additions that 23.1c's re-base needs: a per-entry error policy (a rejected entry rolls back alone and goes to `bad/`, as C2's fold `d6dcbe44` does, L245); a durable-append option (one fsync'd file per entry); and a refusing overflow mode (a full queue refuses the append with an error, and never drops an acknowledged write, Q119 = a) | L301; L245; Q119 |
+| 23.1a [[#r6]], [[#r2]] | R6 gains a nudge (a fire-and-forget wake so an idle daemon drains at once, L183 (3)) and a pending count read from the queue files with no socket (L184) | L183, L184 |
+| 23.1a `queue_status` (R3 items 5 and 6) | One status lists every queue by name. `rmx queue status` is that listing; it sits in the existing dirty-queue group (`cli.queue_cmd`), and `rmx queue clear` stays dirty-only | L301; L183 (4) |
+| 23.1a [[#test-strategy]], [[#ac-15]] | Tests extend the feature's files (`tests/test_learn_queue.py`, and `tests/test_hook_writes.py` for 23.1c). No per-task log name or file. AC-15's source-text check plants a must-fail case. No spy on `discovery.daemon_status`. Waits become gates (`#test-discipline` rules 1, 4, 5, 6, 9) | L301 |
+| 23.1a [[#r1]] items 1 to 5, [[#r2]] to [[#r7]], [[#r9]], [[#r10-contract]], AC-1 to AC-19 | Hold, unbuilt: there is no `bounded.py`, and bugs 099 and 106 are open. 29.6 re-points the cites after 29.5 | L301 |
+
+{#amended-23-1ba-table}
+
+### Header note, 23.1c (R11, AC-21): rewritten at entry {#header-note-23-1c}
+
+**This part is rewritten at entry (L244) and is not amended here.** Nothing in [[#r11]],
+[[#ac-21]] or [[#non-goals]] was changed on 2026-11-27. C2 (`f76db480`, `d6dcbe44`) built most
+of R11 on an interim spool, L183 reverses R11.4 and R11.5, and L184 adds a read side. The
+rewrite works from:
+- **the checklist:** [[spec-alignment-2026-11-26-reports#rows-11-13]], the 23.1 table's rows from
+  "23.1c `#facts`" to "R11.8", row by row;
+- **L301:** 23.1c keeps C2's one-file-per-entry storage, under `BoundedQueue`. The re-base
+  is: the storage under `BoundedQueue`; the registrant under the shared budget;
+  `bind(create=False)` with `batch_transaction`; `bad/` as the dead-letter policy; and the
+  adoption of leftover spool files at the first boot. One `rmx queue status` covers every
+  queue, and `queue clear` stays dirty-only;
+- **L183 and L184:** every `memory_add` is enqueue-and-return, and reads consult the pending
+  queue. R11.4's dial-then-enqueue is gone, with its probe, `deadline=`, `ENQUEUE_RESERVE_S`,
+  `MIN_DIAL_S` and the "daemon busy:" wording. `queue=` and a receipt (name, queue file, `ts`)
+  stay. R11.5 and [[#non-goals]] bullet 3 ("the global store's promote legs") are rewritten.
+  R11.8 is new: `memory get` on a miss returns the newest pending entry marked `pending`, and
+  `memory recall` merges lexical matches after the applied hits. Both are file reads with no
+  socket. U1 merges first, because it edits the same recall legs;
+- **Q118 = a (L183's reach):** it covers the `memory_add` verb (CLI and MCP), the digests and
+  their global legs. The id-consuming internal writers stay dials, and the rewrite names
+  them: `_store(write)`'s `add_memory`, `bus._write_memory` and `memory promote`;
+- **Q119 = a (the absent daemon):** enqueue anyway, and say so on stderr. The boot drain
+  applies the entry and L184 makes it readable. This ends PreCompact's in-process store open
+  (`handoff._promote_digest`'s absent-daemon branch) and gives way on L212's "absent stays
+  loud". A full queue refuses the enqueue with an error, and never drops an acknowledged
+  write;
+- **Q120 = a (23.5's w1c rider):** the drain re-checks a queued write's partition on the
+  writer, and a mismatch is a failed entry, counted. "Fails loudly" stays for writes that are
+  not queued ([[task-23.5-read-path-and-holder-bounds#w1c-rider-req]]);
+- **the producers, restated:** Stop runs `focus summarize --promote --timeout 8`, and PreCompact
+  runs `rmx save-state --precompact --no-sync --timeout 10`. So [[#facts]] round 11's "no
+  generated hook reaches `_promote_digest`" is false today;
+- **tests:** extend `tests/test_hook_writes.py` on the real held-writer harness (T0.9 (c)'s
+  `hold_writer()`); no 70 s wait, no spy on `discovery.daemon_status`.
+
+rel: depends-on -> [[spec-alignment-2026-11-26-reports#rows-11-13]]
 
 ## Facts at HEAD `b1c4324` this spec builds on {#facts}
 
@@ -561,7 +632,8 @@ Added in revision round 13, read at HEAD `5c7d6bf` (`src/` unchanged since `77c9
        carries the batch's rolled-back bits (it must go). No earlier committed bit is lost, and
        no other binding's entry is un-dirtied by a flush that the rollback then un-writes
        (ns23-r3-1). An implementation that looks for dirty marks here is wrong by construction.
-     - The harness refuses the SQLite backend with an error naming it.
+     - ~~The harness refuses the SQLite backend with an error naming it.~~ Deleted 2026-11-27:
+       the SQLite backend went with S1 ([[#amended-23-1ba]]).
 4. **`prepare(batch)`** (optional) runs OFF the lock before each hold: re-stats, file reads, record
    building (16.6 R4's pre-step; 23.3's semantic records). It must not touch the writer
    connection.
@@ -946,8 +1018,8 @@ it:
    and `bounded_runs` there (`CREATE TABLE IF NOT EXISTS`, the file's existing form) is what
    makes them exist in every new slot, in every existing slot at its next `Store.init()` (the
    `IF NOT EXISTS` re-run), and in the merged target before the carry's `INSERT` runs. They are
-   created nowhere else: not lazily in `bounded.py`, not by the merge. The SQLite backend gets
-   no DDL for them (the harness refuses SQLite, R1.3).
+   created nowhere else: not lazily in `bounded.py`, not by the merge. ~~The SQLite backend gets
+   no DDL for them (the harness refuses SQLite, R1.3).~~ Deleted 2026-11-27 ([[#amended-23-1ba]]).
 3. AC: [[#ac-13]] (through `_op_replica_merge` on `Store.init()` slots).
 4. **bug-124's general fix supersedes this** when it lands (refuse a merge with an unlisted table,
    or copy every Store table); R8's explicit carry is then deleted in favour of it, and AC-13
@@ -1045,7 +1117,11 @@ Where an earlier spec says "`bind(batch)`", it means `bind(partition_name)` ente
 
 ### R11 The hook-write front-end: `hook_writes` closes bug-177 (round 11, b1) {#r11}
 
-**Why.** [[pop-finished#goal-2026-11-09]] pulls 23.1 forward on the premise that it closes
+**Header note, 2026-11-27: R11 and AC-21 are rewritten at entry (L244). Read
+[[#header-note-23-1c]] first.** The text below is the approved round-13 text, kept as the
+rewrite's starting point. C2, L183, L184 and Q118 to Q120 change it.
+
+**Why.** [[finished-pop-rewrites#goal-2026-11-09]] pulls 23.1 forward on the premise that it closes
 bug-177, and the registry row says "hook writes enqueue and return"; R1-R10 had no requirement
 that does it (the only registrant was `learn`). The defect, corrected by
 [[bsd-plan23-1-2-freshness-9bcf464#p-not-dropped]]: the digest write is NOT lost (the dispatcher
@@ -1974,7 +2050,7 @@ rel: derives-from -> [[task-23.5-read-path-and-holder-bounds#r4]] {sync: "owner 
 ## Revision round 11 (2026-11-09) {#rev-round-11}
 
 Source: [[bsd-plan23-1-2-freshness-9bcf464]], the pre-implementation freshness review at
-`9bcf464` (DIRTY 2B/3S/6M), run because [[pop-finished#goal-2026-11-09]] pulled 23.1 forward
+`9bcf464` (DIRTY 2B/3S/6M), run because [[finished-pop-rewrites#goal-2026-11-09]] pulled 23.1 forward
 to close bug-177. Code facts re-read at `9901589` (`src/` identical to `9bcf464`) and, read-only,
 in the 3.7 clone (`d093f65`) and the bug-178 clone (`d13c4d7`). No user decision remained: the
 report's decisions are adopted as the user would decide them (the registry already said "enqueue
@@ -2005,7 +2081,7 @@ rel: derives-from -> [[bsd-plan23-1-2-freshness-9bcf464#m6]]
 rel: depends-on -> [[task-3.7-verb-it-backlog]]
 rel: depends-on -> [[task-26.2-bridge-move-safety#impl-notes-r6]]
 rel: related-to -> [[task-bug178-bulk-write-helper]]
-rel: implements -> [[pop-finished#goal-2026-11-09]]
+rel: implements -> [[finished-pop-rewrites#goal-2026-11-09]]
 
 ## Revision round 12 (2026-11-09) {#rev-round-12}
 
@@ -2023,7 +2099,7 @@ finding is folded, so the status is BUILD-READY. The round-11 table above is unc
 | s-n2 (R8.2 forbade the one place the queue tables must be declared) | [[#facts]] round 12, [[#r8]] 1 (`writer_side`) and 2 (DDL in `init_catalog`; the false premise struck), [[#ac-13]] (A-writer and B-writer runs; two mutations), [[#files]] (`duckdb_catalog.py`) | `init_catalog` is both the Store schema and the merge target's; only `_op_replica_merge` knows the writer, so it says |
 | m1 (23.2's census and error text) | [[task-23.2-lock-hold-fixture#rev-round-3]] | 23.2's finding |
 | m2 (`_install_writer_store(st, None)` and the link refresh) | [[#facts]] round 12, [[#r1-6-proposed]] item 2 (`None` skips the refresh; decided), [[#ac-20]] (spy case; mutation), [[#files]] | at both `None` sites the writer is on the legacy file, so a refresh would point readers by a marker the writer is not on; the end-of-init refresh already covers both |
-| m3 (bug-182 not in the goal queue) | [[pop-finished#goal-2026-11-09]] (item 6 names bug-182 as part of bug-177's original scope) | the row's claim is made true, not dropped: bug-182 is the half of bug-177's scope R11 does not cover ([[#non-goals]]) |
+| m3 (bug-182 not in the goal queue) | [[finished-pop-rewrites#goal-2026-11-09]] (item 6 names bug-182 as part of bug-177's original scope) | the row's claim is made true, not dropped: bug-182 is the half of bug-177's scope R11 does not cover ([[#non-goals]]) |
 | m4 (the queued apply never requests a snapshot) | [[#facts]] round 12, [[#r6]] 1 (one call in `tick_registry.run()` after a committing turn), [[#r11]] 3, [[#ac-21]] step 3 (replica read), mutation | one place, so learn and `hook_writes` both get it and no future registrant can forget it |
 | m5 (the queued path's budget not derived) | [[#facts]] round 12, [[#r11]] 4 (`deadline=`; `ENQUEUE_RESERVE_S`, `MIN_DIAL_S`; one probe), [[#ac-21]] step 2 (`cli.log` `latency_ms < 5000`, wall < 5 s, one probe counted), mutations | the deadline `focus_summarize` already computes, moved before the probe, is the budget; `_write_or_local`'s probe is the only one |
 | m6 (producer details) | [[#facts]] round 12, [[#r11]] 2 (ONE resolver: `discovery.resolve_partition`), 4 (`local=None` for the hook, the existing closure for save-state; `QUEUED_WRITE_MSG` beside the classifier, not in it), 5 (save-state relabelled user-run and queued on its own grounds; `memory add` sync because its caller waits for an id), [[#r10-contract]], [[#ac-21]] steps 2 and 6, [[#files]] | `store_name` is the resolver's last fallback and splits the key on a marked store; `resolve_partition` is 3.7's one lock-free resolver |

@@ -1,0 +1,103 @@
+# local-lane slot=rmxtest1 sha=51e442936e79115b0f47259e408ea3ec5ccd0d43 start=2026-11-26 12:44:46 load={ 10.26 13.88 19.08 }
+pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest1/lane/runs/i1c-mut-O10-no-edits-lookup.t4l7/src/refmatrix as checked-hash (bug-037)
+F....................................................................... [ 31%]
+......................................................................F. [ 62%]
+...............................F........................................ [ 93%]
+...............                                                          [100%]
+=================================== FAILURES ===================================
+_______________________ test_apply_compiles_local_units ________________________
+
+proj = (PosixPath('/private/tmp/rmx-029xoj5o/r/1/.refmatrix'), PosixPath('/private/tmp/rmx-029xoj5o/r/1'))
+
+    def test_apply_compiles_local_units(proj):
+        """AC-1: after `--apply` the compiled file holds each local unit (one of each kind the
+        probes allow) with its bindings, text and sha, sorted, and each event's prefilter; a second
+        `--apply` writes identical bytes. The gate's text is the skill's `#checklist` section,
+        copied in at compile, and nothing beyond it."""
+        root, p = proj
+        u.install_local(p)
+        r = u.apply(root)
+        assert r.returncode == 0, u.out_of(r)
+        data = _compiled(p)
+        units = data["units"]
+        ids = [x["id"] for x in units]
+        assert ids == sorted(ids), f"units are not sorted by id: {ids}"
+        # task-I1.c: packaged units (the template denies and `practice/tdd`) compile into every
+        # project, so the table is the local samples plus exactly the packaged units.
+        packaged = {u.frontmatter(f)[0]["id"] for f in _packaged_unit_files()}
+>       assert set(ids) == set(u.LOCAL_SAMPLES) | packaged, sorted(set(ids) ^ (set(u.LOCAL_SAMPLES) | packaged))
+E       AssertionError: ['ch-bsd-node', 'ch-bsd-python', 'ch-code-reviewer-node', 'ch-code-reviewer-python', 'ch-performance-tuner-node', 'ch-performance-tuner-python', ...]
+E       assert {'commit-befo...context', ...} == {'ch-bsd-node...-python', ...}
+E         
+E         Extra items in the right set:
+E         'ch-test-engineer-node'
+E         'ch-test-engineer-docker'
+E         'ch-code-reviewer-node'
+E         'ch-performance-tuner-node'
+E         'ch-code-reviewer-python'...
+E         
+E         ...Full output truncated (9 lines hidden), use '-vv' to show
+
+tests/test_instruction_units.py:81: AssertionError
+________________ test_first_denies_fire_and_pass[version-edit] _________________
+
+uid = 'version-edit'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest1/pytest-711/test_first_denies_fire_and_pas12')
+
+    @pytest.mark.parametrize("uid", list(FIRST_DENIES))
+    def test_first_denies_fire_and_pass(uid, tmp_path):
+        """task-I1.c #units, AC-2, AC-4, AC-5 (the deny half), risks 3 and 6, mutation M2. Each
+        unit's spec row as calls through the GENERATED dispatcher (prefilter included), as Claude
+        Code fires it: every `fire` call is denied with the unit's text and one ledger row; every
+        `pass` call (the spec's "must pass" column, the sibling forms of the pattern, and for a
+        `who` / `where` / `when` unit a call that differs from a fire only in that state) is not
+        delivered by the unit. `where` and `when` follow the call's effective target: a leading
+        `cd <dir> &&`, `git -C`, `--root`, `REFMATRIX_ROOT=` (I1.b3 D3) and, for a file tool, the
+        directory of `file_path` (I1.c D3). `commit-before-mutation`'s state is real git: the
+        sandbox project and `dirty` have a modified README.md, `testsdirty` only a modified test.
+        HEAD (no unit written): every `fire` call goes through the generated command and is not
+        denied (AC-2's seen-failing list)."""
+        root, proj, hooks, compiled = _first_deny_sandbox()
+        dirs = _case_dirs(proj, tmp_path)
+        problems = []
+        first = None
+        if uid not in compiled:
+            problems.append(f"{uid}: not in the compiled table: no unit file at "
+                            f"{LAYER_PATH[FIRST_DENIES[uid][0]] / (uid + '.md')}")
+        else:
+            first = compiled[uid]["text"].strip().splitlines()[0][:40]
+        for n, case in enumerate(_FIRST_DENY_CASES[uid]):
+            problems += _run_case(root, proj, hooks, uid, first, n, case, dirs)
+>       assert not problems, f"{uid}: {len(problems)} case(s) do not hold:\n" + "\n".join(problems)
+E       AssertionError: version-edit: 2 case(s) do not hold:
+E         fire[9] sub@proj 'MultiEdit /private/tmp/rmx-029xoj5o/r/143/pyproject.toml': not denied with the unit's text (stdout '')
+E         fire[9] sub@proj 'MultiEdit /private/tmp/rmx-029xoj5o/r/143/pyproject.toml': want one `denied` row of version-edit, got []
+E       assert not ["fire[9] sub@proj 'MultiEdit /private/tmp/rmx-029xoj5o/r/143/pyproject.toml': not denied with the unit's text (stdout...9] sub@proj 'MultiEdit /private/tmp/rmx-029xoj5o/r/143/pyproject.toml': want one `denied` row of version-edit, got []"]
+
+tests/test_instruction_units.py:1139: AssertionError
+________________ test_replay_record_covers_first_denies[record] ________________
+
+case = 'record'
+
+    @pytest.mark.parametrize("case", ["record", "planted-good", "planted-missing-unit",
+                                      "planted-hit-without-verdict"])
+    def test_replay_record_covers_first_denies(case):
+        """task-I1.c AC-7, AC-11: `workflow/measurements/instruction-replay.md` holds, per unit,
+        the events scanned and the hits; a hit has its hash and a verdict; `version-edit` names its
+        unmeasurable binds; every who-bound or stateful unit says its count is an upper bound. The
+        planted records prove the check fails (CLAUDE.md #test-discipline rule 5).
+        HEAD: no record."""
+        if case == "record":
+>           assert REPLAY_RECORD.is_file(), f"AC-7: no replay record at {REPLAY_RECORD}"
+E           AssertionError: AC-7: no replay record at /Users/rmxtest1/lane/runs/i1c-mut-O10-no-edits-lookup.t4l7/workflow/measurements/instruction-replay.md
+E           assert False
+E            +  where False = is_file()
+E            +    where is_file = PosixPath('/Users/rmxtest1/lane/runs/i1c-mut-O10-no-edits-lookup.t4l7/workflow/measurements/instruction-replay.md').is_file
+
+tests/test_instruction_units.py:1359: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_instruction_units.py::test_apply_compiles_local_units - Ass...
+FAILED tests/test_instruction_units.py::test_first_denies_fire_and_pass[version-edit]
+FAILED tests/test_instruction_units.py::test_replay_record_covers_first_denies[record]
+3 failed, 228 passed in 153.07s (0:02:33)
+exit 1

@@ -8,7 +8,7 @@ metadata:
   status: approved
   plan: plan-31-pre-mod-loose-ends
   created: 2026-11-15
-  updated: 2026-11-15
+  updated: 2026-11-26
 ---
 
 # Task 31.1: frontmatter type refusal {#root}
@@ -40,6 +40,25 @@ rel: reinforces -> [[feedback_no_silent_failures]]
 rel: reinforces -> [[feedback_errors_fail_loudly_on_the_console]]
 rel: related-to -> [[task-31.6-one-wikilink-resolver]]
 rel: related-to -> [[project_fleet_roster_1114]]
+
+**Amended 2026-11-26 (spec alignment).** align-row5 checked this spec against `master`
+`6aae8a2a`; the lead adopted its amendments as written (L295 (5)). Nothing here is built yet,
+and every requirement and criterion stands. What changed:
+- **Size (L295 (1)):** large. RED and GREEN are in separate hands, with one ch-bsd pass and no
+  further spec round (L244, Q72 = b).
+- **Two merges (L295 (2)).** R6 is built first, as its own merge, before R1-R5
+  ([[#r6-first-merge]], new). bug-264 is live: it has dropped inbound edges on every edit of a
+  synced GMD doc since 2026-11-15.
+- [[#r4-where]]: the foreground daemon child is registered with the sandbox's spawn ledger and
+  rooted under `short_root`.
+- [[#r6-removed-how]]: the printed names of `anchors_removed` are capped.
+- [[#acceptance-intro]] and [[#files-list]]: the new test file is named for the behaviour
+  (`tests/test_gmd_frontmatter_refusal.py`); the old name fails
+  `tests/test_suite_discipline.py`.
+- [[#census-result]]: the cited `cli.py` and `daemon.py` lines moved; the caller set did not.
+{#amended-2026-11-26}
+
+rel: derives-from -> [[spec-alignment-2026-11-26#row-5]]
 
 ## Why {#why}
 
@@ -285,7 +304,9 @@ of `ingest_gmd_paths`". This spec takes the patch. {#r4-body}
 - Where it runs: on the daemon routes the test starts the daemon as that script in the
   foreground (`daemon start --no-watch --no-detach`) and drives it with the unpatched `rmx`;
   on the in-process route the CLI itself is that script. The socket, the op, the CLI and the
-  job record stay real. {#r4-where}
+  job record stay real. The foreground daemon child is registered with the sandbox's spawn
+  ledger (`rmx_sandbox.register_spawn`) and its store is rooted under
+  `rmx_sandbox.short_root` (amended 2026-11-26, L295 (5)). {#r4-where}
 - It is a patch of a dependency of the unit under test, never of the unit, and gets a row in
   `workflow/test_mock_registry.md` (the lead allocates the id). The tests' docstrings stop
   saying "No mocks". {#r4-registry}
@@ -326,6 +347,22 @@ fresh. {#r6-body}
 - **With [[#r2-sync-order]].** The refusal still comes first: a refused file's relpath row
   is not purged either, so its semantic links stay those of its last good version.
   {#r6-order}
+- **R6 is the first of this task's two merges (L295 (2), 2026-11-26).** It is built and
+  merged on its own, before R1-R5: this requirement with everything under
+  [[#r6-removed]], [[#ac-11]] and mutations 19 to 33. It needs neither 31.3's helper nor the
+  upstream linter, so it waits on neither 31.3 nor 31.4; when it is dispatched within row 5
+  is the lead's call. In that merge:
+  - there is no refusal yet, so [[#r6-order]] binds from the second merge (mutation 15 is the
+    second merge's);
+  - `anchors_removed` is printed by the report ([[#r6-removed-how]]); the two routes of
+    [[#r2]] gain it with R2;
+  - [[#ac-11]]'s tests are in a file named for this behaviour, or extend the existing file on
+    the same path if RED finds one (`CLAUDE.md` `#test-discipline` rule 1). They are not in
+    the refusal file, which the second merge adds.
+
+  The second merge is R1-R5 with AC-1 to AC-10 and mutations 1 to 18, in the order the header
+  gives (after 31.3 and 31.4). Each merge has its own RED, GREEN, mutation run and verify set;
+  bug-264 and bug-206 close on the first. {#r6-first-merge}
 
 **What the edit removed goes with it** (ch-bsd r2 S1, ruling L147). The whole-path purge was
 also the only thing that dropped an anchor an edit deleted; with the narrow purge alone a
@@ -350,8 +387,10 @@ names: {#r6-removed}
   owns is never selected. {#r6-removed-bridge}
 - **How.** One `purge_entity` per row, so every link at either end goes and each is logged.
   Counted on `IngestStats.anchors_removed`, with the names, and printed in the report and
-  on the routes of [[#r2]] when non-zero. The doc row and every anchor the new parse still
-  has are not touched and keep their ids. {#r6-removed-how}
+  on the routes of [[#r2]] when non-zero. The count is always exact; the printed names are
+  capped at 20 lines with the remainder counted, the cap the same `report()` puts on
+  `skipped_unparseable` (amended 2026-11-26, L295 (5)). The doc row and every anchor the new
+  parse still has are not touched and keep their ids. {#r6-removed-how}
 - **Inbound `rel:` edges from other docs go with the anchor, as stale; their lines become
   pending.** A citing doc's line to the removed anchor now points at nothing. Its edge is
   removed by the purge. For each such edge that has a `rel:` evidence row, that evidence row
@@ -393,8 +432,11 @@ names: {#r6-removed}
 
 ## Acceptance criteria {#acceptance}
 
-Each names its test and its kind. New tests live in `tests/test_bug244_frontmatter_refusal.py`
-unless said otherwise. {#acceptance-intro}
+Each names its test and its kind. New tests live in `tests/test_gmd_frontmatter_refusal.py`
+unless said otherwise. (Renamed 2026-11-26, L295 (5): the spec's first name,
+`test_bug244_…`, matches `^test_bug\d` and fails
+`tests/test_suite_discipline.py::test_no_new_round_named_test_files`.) [[#ac-11]]'s tests are
+the first merge's and live elsewhere ([[#r6-first-merge]]). {#acceptance-intro}
 
 - **AC-1: the parser refuses the two shapes and nothing else.** Parametrised over
   [[#baseline-raise-table]]'s rows and the eleven shapes of [[#fact-other-shapes]], for strict,
@@ -568,7 +610,15 @@ Committed first, restored one at a time; each must make a test **fail**, not han
 and `:10938`. The first three and the last two print the report; `ingest.py:1515` and
 `sync.py:372` are the two R2 changes. Readers of `memory_ownership_errors`: the five sites of
 [[#r2-sync]]. Tests that import the changed modules are listed by grep at the task's base and
-named in the summary ([[orchestration#task]] step 4). {#census-result}
+named in the summary ([[orchestration#task]] step 4).
+**Re-read 2026-11-26 at `6aae8a2a` (L295 (5)).** The caller set is identical, 21 sites at
+`f3a508f` and now; only lines in `cli.py` and `daemon.py` moved, here and in
+[[#baseline-report-table]] and [[#r2-sync]]: `cli.py:10927` / `:10938` are now `:11186` /
+`:11197`, `:11053` is `:11312`, `:14501` is `:15265`, and `daemon.py:3770` is `:3878`. The
+five readers of `memory_ownership_errors` are at `sync.py:209`, `:230`, `daemon.py:3319`,
+`:3634` and `cli.py:9258`. Cited lines in `ingest_gmd.py`, `sync.py` and `ingest.py` hold
+(those files have no commit since `f3a508f`). RED re-reads every site by symbol at its base.
+{#census-result}
 
 ## Files {#files}
 
@@ -583,7 +633,9 @@ named in the summary ([[orchestration#task]] step 4). {#census-result}
 - `src/refmatrix/cli.py` (`_ingest`'s in-process result; the sync refusal line). If 29.5 has
   split `cli.py`, these are the modules its map gives `_ingest` and `_sync_in_process`.
 - `tests/gmd_gate_tree.py` is used, not copied ([[#tests-helper]]).
-- New `tests/test_bug244_frontmatter_refusal.py`; new `tests/fixtures/rmx_gmd_pass_raises.py`;
+- New `tests/test_gmd_frontmatter_refusal.py` (renamed 2026-11-26, [[#acceptance-intro]]);
+  the first merge's test file for [[#ac-11]] ([[#r6-first-merge]]); new
+  `tests/fixtures/rmx_gmd_pass_raises.py`;
   `tests/test_bug241_r2_l112.py` and `tests/test_bug241_r3_l114.py` (R4).
 - `workflow/test_mock_registry.md` (the R4 row), `workflow/bug_registry.md` (bug-244), the
   implementation summary. Registry ids are the lead's.

@@ -1,0 +1,81 @@
+# local-lane slot=rmxtest2 sha=2f012cccc033d89e61a2bdaea58513c1cbb44490 start=2026-11-27 01:00:08 load={ 14.99 13.12 12.37 }
+pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest2/lane/runs.noindex/i1c-l313-mut-no-bare-leg.EUv8/src/refmatrix as checked-hash (bug-037)
+FF                                                                       [100%]
+=================================== FAILURES ===================================
+______________ test_first_denies_fire_and_pass[push-from-deploy] _______________
+
+uid = 'push-from-deploy'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest2/pytest-379/test_first_denies_fire_and_pas0')
+
+    @pytest.mark.parametrize("uid", list(FIRST_DENIES))
+    def test_first_denies_fire_and_pass(uid, tmp_path):
+        """task-I1.c #units, AC-2, AC-4, AC-5 (the deny half), risks 3 and 6, mutation M2. Each
+        unit's spec row as calls through the GENERATED dispatcher (prefilter included), as Claude
+        Code fires it: every `fire` call is denied with the unit's text and one ledger row; every
+        `pass` call (the spec's "must pass" column, the sibling forms of the pattern, and for a
+        `who` / `where` / `when` unit a call that differs from a fire only in that state) is not
+        delivered by the unit. `where` and `when` follow the call's effective target: a leading
+        `cd <dir> &&`, `git -C`, `--root`, `REFMATRIX_ROOT=` (I1.b3 D3) and, for a file tool, the
+        directory of `file_path` (I1.c D3). `commit-before-mutation`'s state is real git: the
+        sandbox project and `dirty` have a modified README.md, `testsdirty` only a modified test.
+        HEAD (no unit written): every `fire` call goes through the generated command and is not
+        denied (AC-2's seen-failing list)."""
+        root, proj, hooks, compiled = _first_deny_sandbox()
+        dirs = _case_dirs(proj, tmp_path)
+        problems = []
+        first = None
+        if uid not in compiled:
+            problems.append(f"{uid}: not in the compiled table: no unit file at "
+                            f"{LAYER_PATH[FIRST_DENIES[uid][0]] / (uid + '.md')}")
+        else:
+            first = compiled[uid]["text"].strip().splitlines()[0][:40]
+        for n, case in enumerate(_FIRST_DENY_CASES[uid]):
+            problems += _run_case(root, proj, hooks, uid, first, n, case, dirs)
+>       assert not problems, f"{uid}: {len(problems)} case(s) do not hold:\n" + "\n".join(problems)
+E       AssertionError: push-from-deploy: 2 case(s) do not hold:
+E         fire[8] main@proj 'GIT_SSH_COMMAND=ssh git -C ~/refmatrix push': not denied with the unit's text (stdout '')
+E         fire[8] main@proj 'GIT_SSH_COMMAND=ssh git -C ~/refmatrix push': want one `denied` row of push-from-deploy, got []
+E       assert not ["fire[8] main@proj 'GIT_SSH_COMMAND=ssh git -C ~/refmatrix push': not denied with the unit's text (stdout '')", "fire[8] main@proj 'GIT_SSH_COMMAND=ssh git -C ~/refmatrix push': want one `denied` row of push-from-deploy, got []"]
+
+tests/test_instruction_units.py:1291: AssertionError
+_____________ test_first_denies_fire_and_pass[add-all-shared-tree] _____________
+
+uid = 'add-all-shared-tree'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest2/pytest-379/test_first_denies_fire_and_pas1')
+
+    @pytest.mark.parametrize("uid", list(FIRST_DENIES))
+    def test_first_denies_fire_and_pass(uid, tmp_path):
+        """task-I1.c #units, AC-2, AC-4, AC-5 (the deny half), risks 3 and 6, mutation M2. Each
+        unit's spec row as calls through the GENERATED dispatcher (prefilter included), as Claude
+        Code fires it: every `fire` call is denied with the unit's text and one ledger row; every
+        `pass` call (the spec's "must pass" column, the sibling forms of the pattern, and for a
+        `who` / `where` / `when` unit a call that differs from a fire only in that state) is not
+        delivered by the unit. `where` and `when` follow the call's effective target: a leading
+        `cd <dir> &&`, `git -C`, `--root`, `REFMATRIX_ROOT=` (I1.b3 D3) and, for a file tool, the
+        directory of `file_path` (I1.c D3). `commit-before-mutation`'s state is real git: the
+        sandbox project and `dirty` have a modified README.md, `testsdirty` only a modified test.
+        HEAD (no unit written): every `fire` call goes through the generated command and is not
+        denied (AC-2's seen-failing list)."""
+        root, proj, hooks, compiled = _first_deny_sandbox()
+        dirs = _case_dirs(proj, tmp_path)
+        problems = []
+        first = None
+        if uid not in compiled:
+            problems.append(f"{uid}: not in the compiled table: no unit file at "
+                            f"{LAYER_PATH[FIRST_DENIES[uid][0]] / (uid + '.md')}")
+        else:
+            first = compiled[uid]["text"].strip().splitlines()[0][:40]
+        for n, case in enumerate(_FIRST_DENY_CASES[uid]):
+            problems += _run_case(root, proj, hooks, uid, first, n, case, dirs)
+>       assert not problems, f"{uid}: {len(problems)} case(s) do not hold:\n" + "\n".join(problems)
+E       AssertionError: add-all-shared-tree: 2 case(s) do not hold:
+E         fire[19] main@proj 'GIT_AUTHOR_NAME=lead git add -A': not denied with the unit's text (stdout '')
+E         fire[19] main@proj 'GIT_AUTHOR_NAME=lead git add -A': want one `denied` row of add-all-shared-tree, got []
+E       assert not ["fire[19] main@proj 'GIT_AUTHOR_NAME=lead git add -A': not denied with the unit's text (stdout '')", "fire[19] main@proj 'GIT_AUTHOR_NAME=lead git add -A': want one `denied` row of add-all-shared-tree, got []"]
+
+tests/test_instruction_units.py:1291: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_instruction_units.py::test_first_denies_fire_and_pass[push-from-deploy]
+FAILED tests/test_instruction_units.py::test_first_denies_fire_and_pass[add-all-shared-tree]
+2 failed in 8.87s
+exit 1

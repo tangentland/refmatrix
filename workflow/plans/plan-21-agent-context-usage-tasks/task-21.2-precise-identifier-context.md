@@ -5,15 +5,15 @@ title: "Task 21.2: rmx context answers an identifier as precisely as grep, plus 
 tags: [task, context, agent, identifier]
 metadata:
   node_type: task
-  status: pending
+  status: approved
   created: 2026-10-07
-  updated: 2026-11-14
+  updated: 2026-11-26
 ---
 
 # Task 21.2: precise identifier answers {#root}
 
 > Plan: [plan-21-agent-context-usage](../plan-21-agent-context-usage.md)
-> Status: Pending (revision after the 2026-10-14 decision log)
+> Status: Approved, the POP's status (L297 (4), 2026-11-26); it read "Pending (revision after the 2026-10-14 decision log)"
 > Wave: 3 (history; 2026-11-13: queue item 6, pull side, ahead of 21.4, [[#rev-2026-11-13]])
 > Depends on: 21.1 (the `internal` source and the rows that measure the change), 23.0 (sandbox)
 

@@ -4,6 +4,10 @@ from __future__ import annotations
 import atexit
 import contextlib
 import time
+# When this module began to load: `rmx rules fire` measures its time budget from here, so the
+# import of the CLI counts against the one second it keeps inside its hook's `timeout`
+# (task-I1.b3 #d8).
+_CLI_T0 = time.monotonic()
 from typing import Any, Callable, cast
 import json
 import os
@@ -2085,146 +2089,20 @@ import re as _re_mod
 # are not milestones.
 _GIT_MILESTONE_VERBS = ("commit", "push", "merge", "rebase", "checkout", "switch", "tag",
                         "reset", "revert", "cherry-pick", "pull")
-_GIT_OPT_WITH_ARG = ("-C", "-c", "--git-dir", "--work-tree", "--namespace")
-_GIT_SEGMENT_SPLIT_RE = _re_mod.compile(r"&&|\|\||[;|&\n`]")
-_OPEN, _CLOSE = ["\0("], ["\0)"]       # subshell markers between the simple commands
-_WRAPPERS = ("time", "command", "nohup", "exec", "{", "!", "builtin",
-             "do", "then", "else", "elif", "if", "while", "until")   # loop / if bodies
+# The tokenizer and the directory walk live in `shell_calls` (task-I1.b3, 2026-11-26; lead
+# ruling on RED's trap 21): the instruction dispatcher judges `where` on the same walk, so it is
+# one helper, and only the milestone filter below is this side's.
+from refmatrix import shell_calls as _shell_calls  # noqa: E402
 _CONTENT_VERBS = ("commit", "merge", "cherry-pick", "revert")
-
-
-def _shell_segments(cmd: str) -> "list[list[str]]":
-    """The simple commands of a shell line as word lists, with `(`/`)` as marker segments:
-    split on unquoted `&&`, `||`, `;`, `|`, `&`, newlines and backticks; quotes group a word and
-    hide operators; heredoc bodies are skipped; a `$(...)` inside double quotes is parsed as its
-    own commands. Not a full shell: enough to tell a command from text."""
-    segs: "list[list[str]]" = []
-    words: "list[str]" = []
-    cur: "list[str]" = []
-    have = False
-    heredocs: "list[str]" = []
-    i, n = 0, len(cmd)
-
-    def end_word():
-        nonlocal cur, have
-        if have:
-            words.append("".join(cur))
-        cur, have = [], False
-
-    def end_seg():
-        nonlocal words
-        end_word()
-        if words:
-            segs.append(words)
-        words = []
-
-    while i < n:
-        c = cmd[i]
-        if c == "\\" and i + 1 < n:
-            cur.append(cmd[i + 1]); have = True; i += 2; continue
-        if c in "'\"":
-            j = i + 1
-            while j < n and cmd[j] != c:
-                j += 2 if (c == '"' and cmd[j] == "\\") else 1
-            body = cmd[i + 1:j]
-            if c == '"':
-                k = body.find("$(")
-                while k >= 0:           # command substitutions inside double quotes
-                    depth, m = 1, k + 2
-                    while m < len(body) and depth:
-                        depth += {"(": 1, ")": -1}.get(body[m], 0)
-                        m += 1
-                    end_seg()
-                    segs.append(_OPEN)
-                    segs.extend(_shell_segments(body[k + 2:m - 1]))
-                    segs.append(_CLOSE)
-                    k = body.find("$(", m)
-            cur.append(body); have = True; i = j + 1; continue
-        if cmd.startswith("<<", i) and not cmd.startswith("<<<", i):
-            m = _re_mod.match(r"<<-?\s*(['\"]?)([A-Za-z_][\w]*)\1", cmd[i:])
-            if m:
-                heredocs.append(m.group(2)); i += m.end(); continue
-        if c == "\n" and heredocs:
-            end_seg()
-            i += 1
-            for tag in heredocs:
-                while i < n:
-                    e = cmd.find("\n", i)
-                    line = cmd[i:n if e < 0 else e]
-                    i = n if e < 0 else e + 1
-                    if line.strip() == tag:
-                        break
-            heredocs = []
-            continue
-        if c in "()":
-            end_seg(); segs.append(_OPEN if c == "(" else _CLOSE); i += 1; continue
-        m = _GIT_SEGMENT_SPLIT_RE.match(cmd, i)
-        if m:
-            end_seg(); i = m.end(); continue
-        if c.isspace():
-            end_word(); i += 1; continue
-        cur.append(c); have = True; i += 1
-    end_seg()
-    return segs
-
-
-def _strip_prefix(w: "list[str]") -> "list[str]":
-    """The command words after env assignments and wrappers (env, sudo, time, command, `{`)."""
-    while w:
-        if _re_mod.match(r"^[A-Za-z_]\w*=", w[0]) or w[0] in _WRAPPERS:
-            w = w[1:]
-        elif w[0] == "env":
-            w = w[1:]
-            while w and (w[0].startswith("-") or "=" in w[0]):
-                w = w[1:]
-        elif w[0] == "sudo":
-            w = w[1:]
-            while w and w[0].startswith("-"):
-                w = w[2:] if w[0] in ("-u", "-g") else w[1:]
-        else:
-            break
-    return w
-
-
-def _resolve_dir(base: str, path: str) -> str:
-    if base.startswith("?"):       # a cd whose target is not known stays unknown
-        return base
-    return os.path.normpath(os.path.join(base, os.path.expanduser(path)))
 
 
 def _git_milestone_calls(cmd: str, cwd: str = "") -> "list[tuple[str, str]]":
     """(verb, repo dir) for EVERY ref-moving git verb `cmd` runs as a command, in order. The
     repo is where that call runs: `cwd`, moved by the `cd`/`pushd` before it in the same chain
     or subshell (a `( ... )` restores it), then by each `-C <path>` of the call (`~` expanded,
-    relative to the directory so far)."""
-    out: "list[tuple[str, str]]" = []
-    here, stack = cwd, []
-    for w in _shell_segments(cmd):
-        if w == _OPEN:
-            stack.append(here); continue
-        if w == _CLOSE:
-            here = stack.pop() if stack else here
-            continue
-        w = _strip_prefix(w)
-        if not w:
-            continue
-        if w[0] in ("cd", "pushd"):
-            args = [a for a in w[1:] if not a.startswith("-")]
-            if args and "$" in args[0]:
-                here = f"?cd {args[0]}"      # not followed: said at the call, not guessed
-            elif args:
-                here = _resolve_dir(here, args[0])
-            continue
-        if w[0].rsplit("/", 1)[-1] != "git":
-            continue
-        k, repo = 1, here
-        while k < len(w) and w[k].startswith("-"):
-            if w[k] == "-C" and k + 1 < len(w):
-                repo = _resolve_dir(repo, w[k + 1])
-            k += 2 if w[k] in _GIT_OPT_WITH_ARG else 1
-        if k < len(w) and w[k] in _GIT_MILESTONE_VERBS:
-            out.append((w[k], repo))
-    return out
+    relative to the directory so far): `shell_calls.calls`, filtered to the milestone verbs."""
+    return [(c.git_verb, c.repo) for c in _shell_calls.calls(cmd, cwd)
+            if c.git_verb in _GIT_MILESTONE_VERBS]
 
 
 def _git_milestone_subcmd(cmd: str) -> str | None:
@@ -2381,6 +2259,9 @@ def _tool_call_key(d: dict) -> str:
     return "h:" + hashlib.sha1(raw.encode("utf-8", "replace")).hexdigest()[:16]
 
 
+_TEXTLESS_TOOLS = ("Agent", "Task", "SendMessage")
+
+
 def _tool_event_fields(d: dict) -> tuple[str, list[str], str | None]:
     """(terse, refs, detail) for one tool envelope — shared by the pre and post
     hooks so a parked call and its completion describe themselves identically.
@@ -2390,6 +2271,10 @@ def _tool_event_fields(d: dict) -> tuple[str, list[str], str | None]:
     verbatim action — the command string, the grep pattern — which `terse`
     drops as soon as any path ref is extractable."""
     tool = d.get("tool_name") or "tool"
+    if tool in _TEXTLESS_TOOLS or str(tool).startswith("mcp__"):
+        # Task U1 D2c (bug-326): a spawn's prompt, a message's text and an MCP call's input
+        # never reach the ring (nor the in-flight sidecar): the tool name only.
+        return str(tool), [], None
     ti = d.get("tool_input") or {}
     refs: list[str] = []
     fp = ti.get("file_path")
@@ -2540,142 +2425,158 @@ def focus_hook(event):
     if event == "session-start":
         owner = _hook_write_pointer(stm_mod, root, session,
                                     hook=f"session-start:{d.get('source') or 'unknown'}")
+        if d.get("source") in ("compact", "clear") and not d.get("agent_id"):
+            # Task U1 L291 (7) S2: the context boundary goes in the ring, one event per
+            # compaction, so `rmx telemetry --use` bounds EVERY context of the session (the
+            # marker file keeps only the newest). A subagent's compaction bounds its own
+            # context, not the lead's ring. `t` is the sub-second epoch (`ts` is cut to the
+            # second).
+            stm_mod.Stm(root, session).record(
+                "mark", f"compaction: {d['source']}", refs=[],
+                extra={"compaction": str(d["source"]), "t": time.time()})
         out, err = stm_mod.session_start_surfacing(root, owner)
         for line in out:
             click.echo(line)
         for line in err:
             click.echo(line, err=True)
         return
-    s = stm_mod.Stm(root, session)
-    if event == "tool-pre":
-        terse, refs, detail = _tool_event_fields(d)
-        cmd = (d.get("tool_input") or {}).get("command")
-        # bug-318: the ref state BEFORE a command that runs a ref-moving git verb, so the
-        # post hook can tell a milestone (something moved) from a failed or no-op verb.
-        sig = None
-        if isinstance(cmd, str):
-            sig = {}
-            for _verb, prepo in _git_milestone_calls(cmd, d.get("cwd") or str(_root().parent)):
-                if prepo.startswith("?"):
+    # task-I1.b3 #d9 (C13): a capture write that fails (an unwritable `stm/`) is ONE
+    # `Error:` line and exit 1, never a traceback and never swallowed: with the
+    # `instructions` option on, the generated entry counts it in `hook_failures.jsonl`.
+    try:
+        s = stm_mod.Stm(root, session)
+        if event == "tool-pre":
+            terse, refs, detail = _tool_event_fields(d)
+            cmd = (d.get("tool_input") or {}).get("command")
+            # bug-318: the ref state BEFORE a command that runs a ref-moving git verb, so the
+            # post hook can tell a milestone (something moved) from a failed or no-op verb.
+            sig = None
+            if isinstance(cmd, str):
+                sig = {}
+                for _verb, prepo in _git_milestone_calls(cmd, d.get("cwd") or str(_root().parent)):
+                    if prepo.startswith("?"):
+                        continue
+                    try:
+                        sig[prepo] = _git_ref_sig(prepo)
+                    except Exception as e:  # noqa: BLE001 -- the post hook records it, visibly
+                        sig[prepo] = f"!{type(e).__name__}"
+                sig = sig or None
+            s.inflight_begin(_tool_call_key(d), terse=terse, refs=refs,
+                             detail=detail, sig=sig)
+            return
+        if event == "input":
+            # Task 21.1 R9, in THIS order: (1) bug-109's pointer write, (2) the pre-prompt
+            # snapshot — the FIRST state change, for every non-empty prompt, ambient included,
+            # because the parallel recall / scan hooks read the ring and the graph this hook
+            # changes; (3) the sweep of parked calls; (4) the input record (non-ambient only).
+            _hook_write_pointer(stm_mod, root, session, hook="input")
+            prompt = env.prompt
+            if prompt:
+                s.snapshot_pre_prompt(prompt)
+            # Top of a turn: anything still parked from the previous one never
+            # completed. Fold it in before recording the new prompt so the
+            # abandoned call sits in front of it on the timeline. A failure is said and
+            # recorded (`sweep-failed`), never swallowed.
+            try:
+                s.inflight_sweep()
+            except Exception as e:  # noqa: BLE001 — reported and recorded below
+                click.echo(f"rmx focus hook: in-flight sweep failed: {type(e).__name__}: {e}",
+                           err=True)
+                owner, _ = stm_mod.owner_lookup()
+                if not stm_mod.record_pointer_error("sweep-failed", root=root, owner=owner,
+                                                    error=f"{type(e).__name__}: {e}",
+                                                    session=session):
+                    stm_mod.say_unrecorded("sweep-failed", who="rmx focus hook")
+            if prompt and not _is_ambient_prompt(prompt):
+                s.record("input", prompt[:300], extra={"prompt_sha": stm_mod.prompt_sha(prompt)})
+        elif event == "say":
+            # Stop hook: capture my reply from the transcript. refs=[] keeps it
+            # text-only (visible in the intent thread) without admitting prose
+            # tokens into the focus graph.
+            text = _last_assistant_text(d.get("transcript_path") or "")
+            if text:
+                s.record("say", text[:300], refs=[])
+        else:
+            parked = s.inflight_end(_tool_call_key(d)) or {}
+            terse, refs, detail = _tool_event_fields(d)
+            tool = d.get("tool_name") or "tool"
+            ti = d.get("tool_input") or {}
+            cmd = ti.get("command")
+            # Git milestones (bug-318): EVERY ref-moving git call the command ran, each judged in
+            # the repo it ran in; recorded as `<verb> <short-sha> <subject>` read from git, never
+            # from the output. Nothing is guessed (L221: STM capture is a memory path): a state that
+            # cannot be read, before or after, is recorded as such; only a read that shows no
+            # movement drops the event.
+            calls = (_git_milestone_calls(cmd, d.get("cwd") or str(_root().parent))
+                     if isinstance(cmd, str) else [])
+            per_repo: "dict[str, str]" = {}
+            for verb, repo in calls:       # one event per repo: the verb that carries content
+                if repo not in per_repo or (per_repo[repo] not in _CONTENT_VERBS
+                                            and verb in _CONTENT_VERBS):
+                    per_repo[repo] = verb
+            parked_sig = parked.get("sig")
+            if not isinstance(parked_sig, dict):   # parked by an older build: a str
+                parked_sig = {}
+            recorded = False
+            for repo, sub in per_repo.items():
+                if repo.startswith("?"):
+                    s.record("git", f"{sub} (repo unknown: {repo[1:]})"[:300], refs=[], detail=detail)
+                    recorded = True
+                    continue
+                before = parked_sig.get(repo)
+                try:
+                    after = _git_ref_sig(repo)
+                except Exception as e:  # noqa: BLE001
+                    s.record("git", f"{sub} (ref state unreadable: {type(e).__name__})"[:300],
+                             refs=[], detail=detail)
+                    recorded = True
+                    continue
+                if before is None:
+                    s.record("git", f"{sub} (ref state before unknown: no PreToolUse record)"[:300],
+                             refs=[], detail=detail)
+                    recorded = True
+                    continue
+                if before.startswith("!"):
+                    s.record("git", f"{sub} (ref state before unreadable: {before[1:]})"[:300],
+                             refs=[], detail=detail)
+                    recorded = True
+                    continue
+                if after == before:
                     continue
                 try:
-                    sig[prepo] = _git_ref_sig(prepo)
-                except Exception as e:  # noqa: BLE001 -- the post hook records it, visibly
-                    sig[prepo] = f"!{type(e).__name__}"
-            sig = sig or None
-        s.inflight_begin(_tool_call_key(d), terse=terse, refs=refs,
-                         detail=detail, sig=sig)
-        return
-    if event == "input":
-        # Task 21.1 R9, in THIS order: (1) bug-109's pointer write, (2) the pre-prompt
-        # snapshot — the FIRST state change, for every non-empty prompt, ambient included,
-        # because the parallel recall / scan hooks read the ring and the graph this hook
-        # changes; (3) the sweep of parked calls; (4) the input record (non-ambient only).
-        _hook_write_pointer(stm_mod, root, session, hook="input")
-        prompt = env.prompt
-        if prompt:
-            s.snapshot_pre_prompt(prompt)
-        # Top of a turn: anything still parked from the previous one never
-        # completed. Fold it in before recording the new prompt so the
-        # abandoned call sits in front of it on the timeline. A failure is said and
-        # recorded (`sweep-failed`), never swallowed.
-        try:
-            s.inflight_sweep()
-        except Exception as e:  # noqa: BLE001 — reported and recorded below
-            click.echo(f"rmx focus hook: in-flight sweep failed: {type(e).__name__}: {e}",
-                       err=True)
-            owner, _ = stm_mod.owner_lookup()
-            if not stm_mod.record_pointer_error("sweep-failed", root=root, owner=owner,
-                                                error=f"{type(e).__name__}: {e}",
-                                                session=session):
-                stm_mod.say_unrecorded("sweep-failed", who="rmx focus hook")
-        if prompt and not _is_ambient_prompt(prompt):
-            s.record("input", prompt[:300], extra={"prompt_sha": stm_mod.prompt_sha(prompt)})
-    elif event == "say":
-        # Stop hook: capture my reply from the transcript. refs=[] keeps it
-        # text-only (visible in the intent thread) without admitting prose
-        # tokens into the focus graph.
-        text = _last_assistant_text(d.get("transcript_path") or "")
-        if text:
-            s.record("say", text[:300], refs=[])
-    else:
-        parked = s.inflight_end(_tool_call_key(d)) or {}
-        terse, refs, detail = _tool_event_fields(d)
-        tool = d.get("tool_name") or "tool"
-        ti = d.get("tool_input") or {}
-        cmd = ti.get("command")
-        # Git milestones (bug-318): EVERY ref-moving git call the command ran, each judged in
-        # the repo it ran in; recorded as `<verb> <short-sha> <subject>` read from git, never
-        # from the output. Nothing is guessed (L221: STM capture is a memory path): a state that
-        # cannot be read, before or after, is recorded as such; only a read that shows no
-        # movement drops the event.
-        calls = (_git_milestone_calls(cmd, d.get("cwd") or str(_root().parent))
-                 if isinstance(cmd, str) else [])
-        per_repo: "dict[str, str]" = {}
-        for verb, repo in calls:       # one event per repo: the verb that carries content
-            if repo not in per_repo or (per_repo[repo] not in _CONTENT_VERBS
-                                        and verb in _CONTENT_VERBS):
-                per_repo[repo] = verb
-        parked_sig = parked.get("sig")
-        if not isinstance(parked_sig, dict):   # parked by an older build: a str
-            parked_sig = {}
-        recorded = False
-        for repo, sub in per_repo.items():
-            if repo.startswith("?"):
-                s.record("git", f"{sub} (repo unknown: {repo[1:]})"[:300], refs=[], detail=detail)
+                    terse = f"{sub} {_git_head_line(repo)}"
+                except Exception as e:  # noqa: BLE001
+                    terse = f"{sub} (head unreadable: {type(e).__name__})"
+                diff_refs: list[str] = []
+                if sub in ("commit", "merge", "cherry-pick", "revert"):
+                    diff_refs = _git_diff_summary(repo)[1]
+                s.record("git", terse[:300], refs=diff_refs, detail=detail)
                 recorded = True
-                continue
-            before = parked_sig.get(repo)
-            try:
-                after = _git_ref_sig(repo)
-            except Exception as e:  # noqa: BLE001
-                s.record("git", f"{sub} (ref state unreadable: {type(e).__name__})"[:300],
-                         refs=[], detail=detail)
-                recorded = True
-                continue
-            if before is None:
-                s.record("git", f"{sub} (ref state before unknown: no PreToolUse record)"[:300],
-                         refs=[], detail=detail)
-                recorded = True
-                continue
-            if before.startswith("!"):
-                s.record("git", f"{sub} (ref state before unreadable: {before[1:]})"[:300],
-                         refs=[], detail=detail)
-                recorded = True
-                continue
-            if after == before:
-                continue
-            try:
-                terse = f"{sub} {_git_head_line(repo)}"
-            except Exception as e:  # noqa: BLE001
-                terse = f"{sub} (head unreadable: {type(e).__name__})"
-            diff_refs: list[str] = []
-            if sub in ("commit", "merge", "cherry-pick", "revert"):
-                diff_refs = _git_diff_summary(repo)[1]
-            s.record("git", terse[:300], refs=diff_refs, detail=detail)
-            recorded = True
-            # Harvest the WHY from the two channels that are already mandatory,
-            # rather than asking the agent to volunteer it (a `focus note` the
-            # agent must remember to call is, empirically, not called). A merge
-            # is skipped: its body is generated, not authored.
-            if sub in ("commit", "cherry-pick", "revert"):
-                body = _git_commit_rationale(repo)
-                if body:
-                    head = body.splitlines()[0].strip()
-                    s.record("reason", f"why {sub}: {head}"[:300],
-                             refs=diff_refs, detail=body)
-                comments, cfiles = _git_added_comments(repo)
-                if comments:
-                    s.record(
-                        "reason",
-                        f"comments added ({len(comments)}): "
-                        f"{comments[0]}"[:300],
-                        refs=cfiles or diff_refs,
-                        detail="\n".join(comments),
-                    )
-        if recorded:
-            return
-        s.record("tool", terse, refs=refs, detail=detail)
+                # Harvest the WHY from the two channels that are already mandatory,
+                # rather than asking the agent to volunteer it (a `focus note` the
+                # agent must remember to call is, empirically, not called). A merge
+                # is skipped: its body is generated, not authored.
+                if sub in ("commit", "cherry-pick", "revert"):
+                    body = _git_commit_rationale(repo)
+                    if body:
+                        head = body.splitlines()[0].strip()
+                        s.record("reason", f"why {sub}: {head}"[:300],
+                                 refs=diff_refs, detail=body)
+                    comments, cfiles = _git_added_comments(repo)
+                    if comments:
+                        s.record(
+                            "reason",
+                            f"comments added ({len(comments)}): "
+                            f"{comments[0]}"[:300],
+                            refs=cfiles or diff_refs,
+                            detail="\n".join(comments),
+                        )
+            if recorded:
+                return
+            s.record("tool", terse, refs=refs, detail=detail)
+    except OSError as e:
+        raise click.ClickException(" ".join(f"focus hook {event}: STM not written: "
+                                            f"{type(e).__name__}: {e}".split())) from None
 
 
 @main.group()
@@ -8281,14 +8182,31 @@ def stats(stale, via_replica):
 @click.option("--include-internal", is_flag=True,
               help="With --agent-usage: keep invocation=internal rows (eval harnesses), "
                    "excluded by default.")
+@click.option("--use", "use_report", is_flag=True,
+              help="Task U1: each delivered and held-out item of recall-events.jsonl classed "
+                   "already-held / caused / informed / ignored from the session's own events "
+                   "(used events, STM ring, compaction marker), with its evidence; counts per "
+                   "channel, kind and arm, the log's bytes and 7-day growth, and the instruction "
+                   "units' deliveries. Read-only: writes nothing.")
 @click.option("--format", "fmt", type=click.Choice(["text", "json"]), default="text")
 def telemetry(since, top_queried, zero_results, as_context, window, agent_usage, until,
-              by_session, include_internal, fmt):
+              by_session, include_internal, use_report, fmt):
     """Summarize the query telemetry log."""
     from refmatrix.telemetry import (
         summarize, summarize_context, top_queried_concepts,
         zero_result_queries,
     )
+
+    if use_report:
+        # Task U1 D8/D9: the report is `use_observations.report`; this command only prints.
+        from refmatrix import use_observations as _uo
+        rep = _uo.report(_root())
+        if fmt == "json":
+            click.echo(json.dumps(rep, indent=2, default=str))
+        else:
+            for line in _uo.report_lines(rep):
+                click.echo(line)
+        return
 
     if agent_usage:
         # Task 21.1 R7. The report lives in telemetry (it classifies every row through
@@ -10152,6 +10070,13 @@ def scan_prompt_cmd(query, text, max_tokens, per_concept_tokens, max_concepts,
     # per call. A JSON render is an answer, not a hook payload: never captured (R0.3).
     capture = _tel.capture_state(_root()) if fmt == "text" else None
     capture_mode = capture.mode if capture is not None else None
+    # Task U1 D3-D7: the hold-out plan, read ONCE when the call starts (None unless this is the
+    # hook's text payload). With the store's rate above 0 and no record possible, it already
+    # said so on stderr (which the generated command discards, so the row counts it too, T5).
+    from refmatrix import use_observations as _uo
+    uo_plan = (_uo.plan(_root(), channel="scan_prompt", invocation=_tel.invocation_source(),
+                        session=session) if fmt == "text" else None)
+    gate = _uo.gate_terms(prompt) if uo_plan is not None else []
 
     def _run(s):
         trace: dict = {}
@@ -10189,12 +10114,19 @@ def scan_prompt_cmd(query, text, max_tokens, per_concept_tokens, max_concepts,
             # (the generated command discards stderr, so a cycle is COUNTED here).
             sup = trace.get("supersede") or {}
             tlog.extra.update({f"supersede_{k}": int(v) for k, v in sup.items()})
-        # The item rows' partitions, read on the store that served them (R10).
-        annotate_items(s, trace.get("retrieved") or [])
-        annotate_items(s, trace.get("delivered") or [])
-        return result, trace, tlog.query_id
+            # The item rows' partitions, read on the store that served them (R10).
+            annotate_items(s, trace.get("retrieved") or [])
+            annotate_items(s, trace.get("delivered") or [])
+            held: list = []
+            if uo_plan is not None and result:
+                result, held = _scan_holdout(s, uo_plan, result, trace, gate)
+            if uo_plan is not None and uo_plan.skip:
+                tlog.extra["holdout_skipped"] = uo_plan.skip
+            if held:
+                tlog.extra["held_out"] = len(held)
+        return result, trace, tlog.query_id, held
 
-    out, trace, qid = _replica_read(_run)
+    out, trace, qid, held = _replica_read(_run)
     payload = None
     if out:
         click.echo(out)
@@ -10206,12 +10138,20 @@ def scan_prompt_cmd(query, text, max_tokens, per_concept_tokens, max_concepts,
     root = _root()
     phase, stm_error = stm_mod.phase_fields_checked(root, session, prompt, t0=_PROC_WALL_T0,
                                                     prompt_time=True)
+    obs = None
+    if uo_plan is not None:
+        # D2b: the activity mode over the ring as it stood before this prompt.
+        mode, mode_n = _uo.mode_counts(root, session, phase.get("stm_events_n"))
+        obs = uo_plan.obs(cue_n=len(gate), mode=mode, mode_n=mode_n)
     _tel.emit_call(root, channel="scan_prompt", invocation=_tel.invocation_source(),
                    session=session, query_id=qid,
                    retrieved=trace.get("retrieved") or [],
                    delivered=(trace.get("delivered") or []) if payload else [],
                    payload=payload, block_id=_tel.RECALL_BLOCK_IDS["scan_prompt"],
-                   phase=phase)
+                   # bug-348: a hold-out that cut every section (the content bundle is cut
+                   # whole too now) prints nothing, and its held_out rows are still the
+                   # observation; `held` is empty whenever no hold-out ran.
+                   phase=phase, held=held, obs=obs)
     if capture_mode is not None:
         # Task 31.5 R0.2: ONE capture record per call, after the payload is printed. The
         # outcome lives on the record; the query.log row is already written (R0.2-outcome).
@@ -10225,6 +10165,54 @@ def scan_prompt_cmd(query, text, max_tokens, per_concept_tokens, max_concepts,
                            build_ms=float(cap_info.get("build_ms") or 0.0),
                            composite_error=trace.get("composite_error"),
                            stm_error=stm_error, t0=time.perf_counter())
+
+
+def _scan_holdout(s, plan, result: str, trace: dict, gate: "list[str]") -> "tuple[str, list]":
+    """Task U1 D2/D3 on scan-prompt's text payload: the cue and path of every delivered item
+    (ONE read on the snapshot `s` the call already holds), then the plan's chosen items cut out
+    of the payload, nothing in their place. `trace["delivered"]` becomes what stays (offsets
+    moved); returns (the payload text, the withheld items with their retrieved rank)."""
+    from refmatrix import use_observations as _uo
+    delivered = trace.get("delivered") or []
+    # The concepts the scan already resolved its candidates to (`match_concepts`), so the cue
+    # costs no second concept lookup; only the items' paths are read.
+    resolved = trace.get("concepts") or {}
+    term_ids, name_ids = _uo.cue_from_resolved(gate, resolved)
+    _t, _n, paths = _uo.cue_and_paths(
+        s, [], [], [i for it in delivered if (i := it.get("entity_id")) is not None])
+    _uo.set_paths(delivered, paths, Path(s.root).parent)
+    _uo.annotate(delivered, term_ids=term_ids, name_ids=name_ids,
+                 names=_uo.name_map((n, c) for n, (c, _tok) in resolved.items()), terms=gate)
+    chosen = plan.select(delivered)
+    if not chosen:
+        return result, []
+    base = result.encode("utf-8")
+    # L291 (1) B1: a symbol section whose every item is withheld goes whole (`section_cut`).
+    sections = [tuple(c) for it in delivered if (c := it.get("section_cut"))]
+    # L298 (2): a group whose every entry is withheld goes with its label.
+    sections += [(int(it["offset_bytes"]) + int(g[0]), int(it["offset_bytes"]) + int(g[0])
+                  + int(g[1])) for it in delivered
+                 if (g := it.get("group_cut")) and it.get("offset_bytes") is not None]
+    gone: list = []
+    payload, kept, done = _uo.withhold(base, delivered, chosen, extra=sections, applied=gone)
+    # L317 (bug-348): a kept pathless anchor whose every entry went is cut with its section, as
+    # rate 0 drops a bundle with nothing left to show: retrieved, not delivered, not held out.
+    drop = _uo.emptied_anchors(delivered, done)
+    held_idx = done
+    if drop:
+        gone = []
+        payload, kept, done = _uo.withhold(base, delivered, sorted(set(done) | set(drop)),
+                                           extra=sections, applied=gone)
+        held_idx = [i for i in done if i not in set(drop)]
+    held = _uo.held_rows(delivered, held_idx, trace.get("retrieved") or [])
+    if done:
+        # L291 (1) B1 the tier headers name no removed section; L291 (9) M1 the footers count
+        # what is left. Both edit the cut payload (the kept items' offsets move with them).
+        payload, kept = _uo.apply_edits(
+            payload, kept, _uo.header_edits(payload, delivered, gone)
+            + _uo.footer_edits(base, payload, delivered, done, gone))
+    trace["delivered"] = kept
+    return payload.decode("utf-8"), held
 
 
 @main.command("top")
@@ -10404,7 +10392,10 @@ def projects_cmd(footprint, fmt):
 @click.option("--instructions", "instructions_opt", default=None, metavar="EVENTS",
               help="Comma-separated events whose instruction entries are rendered "
                    "(PreCompact, SessionStart, InstructionsLoaded: the compaction marker and "
-                   "the instruction ledger's `rules loaded` writer; task-I1.b2). Recorded in "
+                   "the instruction ledger's `rules loaded` writer, task-I1.b2; PreToolUse, "
+                   "PostToolUse: the dispatcher `rules fire`, whose SessionStart entry reports "
+                   "counted hook failures, task-I1.b3). Any listed event also counts the STM "
+                   "capture hooks' failures instead of masking them. Recorded in "
                    ".claude/rmx-hooks.json; a later --apply without it keeps the recorded "
                    "list. An empty value or `none` turns them off.")
 @click.option("--roster", "roster_opt", default=None, metavar="all|none|NAMES",
@@ -13511,6 +13502,11 @@ def _memory_recall_impl(query, prompt_query, text, stdin_json, k, recent, since,
         _degrade_or_raise(e)
         return
     _trace: list = []
+    # Task U1 L280 (2): the hook's prompt recall asks the recall leg that serves it for its
+    # prompt's concept ids (the cue), so no second snapshot is opened for them.
+    from refmatrix import use_observations as _uo
+    if _uo.observed(rec_channel, rec.invocation):
+        rec.cue_req = {"terms": _uo.gate_terms(q)}
     try:
         res = _verbs.memory_recall(
             root, query=q, k=k, scope=scope, kinds=kinds_list, fuse=fuse, rerank=rerank,
@@ -13519,7 +13515,8 @@ def _memory_recall_impl(query, prompt_query, text, stdin_json, k, recent, since,
             pack=pack, max_bytes=pack_bytes, timeout=_left(budget), trace=_trace,
             # d10: a hook cannot spawn a private worker or load a model (6-33 s against
             # 5 s); an interactive call may, but only when no daemon answers.
-            embedder_policy="hub_only" if hook_mode else "shared", channel=rec_channel)
+            embedder_policy="hub_only" if hook_mode else "shared", channel=rec_channel,
+            cue=rec.cue_req)
     except (_verbs.VerbBusyError, _verbs.VerbAbsentError) as e:
         rec.retrieved = list(_trace)
         _degrade_or_raise(e)
@@ -13598,7 +13595,34 @@ def _echo_pack(rec: "_RecallCall", res: dict) -> None:
             f"the payload does not carry")
     rec.delivered = rows[:len(named)]
     rec.pack_res = res
-    rec.echo(res["text"], spans=list(res.get("spans") or []), nl=False)
+    text, spans = res["text"], list(res.get("spans") or [])
+    plan = rec.holdout_plan()
+    if plan is not None and text:
+        # Task U1 D3: the chosen hits' hook lines leave the pack; nothing takes their place.
+        from refmatrix import telemetry as _tel, use_observations as _uo
+        items = [{**_tel.recall_item(r, rank=i), **sp,
+                  "metadata": r.get("metadata"),
+                  "source_path": r.get("source_path") or r.get("path")}
+                 for i, (r, sp) in enumerate(zip(rec.delivered, spans), 1)]
+        # The arm is chosen by file (L291 (1)), so each hit's path is known before selection.
+        _uo.set_paths(items, {}, _root().parent)
+        if len(spans) != len(rec.delivered):
+            # L291 (9) M2: a pack whose spans and named rows disagree holds nothing out; said
+            # and counted, never silent.
+            plan._stop(f"the pack named {len(rec.delivered)} hit(s) but gave {len(spans)} "
+                       f"span(s)")
+        chosen = plan.select(items) if len(items) == len(rec.delivered) else []
+        if chosen:
+            payload, kept, done = _uo.withhold(text.encode("utf-8"), items, chosen)
+            text = payload.decode("utf-8")
+            keep = [i for i in range(len(items)) if i not in set(done)]
+            rec.held = [rec.delivered[i] for i in done]
+            rec.delivered = [rec.delivered[i] for i in keep]
+            rec.delivered_ranks = [i + 1 for i in keep]
+            spans = [{k: v for k, v in it.items()
+                      if k in ("offset_bytes", "bytes", "body_offset_bytes", "body_bytes")}
+                     for it in kept]
+    rec.echo(text, spans=spans, nl=False)
 
 
 def _one_line(text: str) -> str:
@@ -13715,6 +13739,38 @@ class _RecallCall:
         self.pack_res: "dict | None" = None
         # bug-325: the hook recall's successor substitutions / skips, for the query.log row.
         self.supersede: "dict | None" = None
+        # Task U1 D3: the hold-out plan of a hook prompt_recall call, the delivered rows' ranks
+        # in the base pack (a withheld hit does not move its neighbours' ranks) and the hits
+        # withheld.
+        self.uo_plan = None
+        self.delivered_ranks: "list[int] | None" = None
+        self.held: list = []
+        self._session_resolved = False
+        # L280 (2): `{"terms": [...]}` sent with the dense recall; the serving leg adds `ids` or
+        # `error`. None when the call is not an observed prompt recall.
+        self.cue_req: "dict | None" = None
+
+    def event_session(self) -> "str | None":
+        """The call's session for its row and its events, resolved ONCE (one resolver miss per
+        call, not two): the hold-out needs it before the payload is written."""
+        from refmatrix import telemetry as _tel
+        if not self._session_resolved:
+            self.session = _tel.resolve_event_session(_root(), self.envelope)
+            self._session_resolved = True
+        return self.session
+
+    def holdout_plan(self):
+        """Task U1: the plan of this call when it is the hook's prompt recall, else None."""
+        from refmatrix import telemetry as _tel, use_observations as _uo
+        channel = _tel.recall_channel(session_start=self.session_start,
+                                      stdin_json=self.stdin_json, recent=self.recent,
+                                      invocation=self.invocation)
+        if self.json_mode:
+            return None
+        if self.uo_plan is None:
+            self.uo_plan = _uo.plan(_root(), channel=channel, invocation=self.invocation,
+                                    session=self.event_session())
+        return self.uo_plan
 
     def set_query(self, q: str, envelope: "dict | None") -> None:
         self.query, self.envelope = q or "", envelope
@@ -13752,8 +13808,27 @@ class _RecallCall:
             # bsd-325 r1 S2: counted on the row, as scan-prompt's are (a skip is never silent).
             self.tlog.extra.update({f"supersede_{k}": int(v) for k, v in self.supersede.items()})
         # Resolved ONCE for the row and the events (one resolver miss per call, not two).
-        self.session = _tel.resolve_event_session(_root(), self.envelope)
-        self.tlog.session = self.session
+        self.tlog.session = self.event_session()
+        if self.uo_plan is not None and self.uo_plan.skip:
+            self.tlog.extra["holdout_skipped"] = self.uo_plan.skip    # T5: counted on the row
+        if self.held:
+            self.tlog.extra["held_out"] = len(self.held)
+        cue_err = self.cue_error()
+        if cue_err:
+            # L280 (2): a cue that could not be resolved is counted on the row and said once.
+            self.tlog.extra["cue_error"] = cue_err
+            click.echo(f"rmx: prompt_recall: cue not recorded ({cue_err})", err=True)
+
+    def cue_error(self) -> "str | None":
+        """Why an observed prompt recall that served rows has no cue ids, else None."""
+        req = self.cue_req
+        if req is None or not req.get("terms") or not (self.delivered or self.held):
+            return None
+        if req.get("error"):
+            return str(req["error"])
+        if "ids" not in req:
+            return "no recall leg returned cue ids"
+        return None
 
     def emit(self) -> None:
         """The call's recall events (21.1 R11), then its injection-capture record (task 31.5
@@ -13830,7 +13905,16 @@ class _RecallCall:
             phase, stm_error = stm_mod.phase_fields_checked(
                 root, self.session, None, t0=_PROC_WALL_T0, prompt_time=False)
         retrieved = [_tel.recall_item(r, rank=i) for i, r in enumerate(self.retrieved, 1)]
-        delivered = [_tel.recall_item(r, rank=i) for i, r in enumerate(self.delivered, 1)]
+        ranks = (self.delivered_ranks if self.delivered_ranks is not None
+                 and len(self.delivered_ranks) == len(self.delivered)
+                 else list(range(1, len(self.delivered) + 1)))
+        delivered = [_tel.recall_item(r, rank=rk) for r, rk in zip(self.delivered, ranks)]
+        held = [_tel.recall_item(r, rank=0) for r in self.held]
+        obs = None
+        if self.uo_plan is not None:
+            obs = self._observe(root, channel, retrieved, delivered, held, phase)
+            from refmatrix import use_observations as _uo
+            held = _uo.held_rows(held, list(range(len(held))), retrieved)
         if self.payload is not None and self.json_mode:
             from refmatrix.context import name_spans
             delivered = name_spans(self.payload, delivered)
@@ -13853,8 +13937,33 @@ class _RecallCall:
         _tel.emit_call(root, channel=channel, invocation=self.invocation,
                        session=self.session, query_id=self.tlog.query_id,
                        retrieved=retrieved, delivered=delivered, payload=self.payload,
-                       block_id=_tel.RECALL_BLOCK_IDS[channel], phase=phase)
+                       block_id=_tel.RECALL_BLOCK_IDS[channel], phase=phase,
+                       held=held, obs=obs)
         return stm_error
+
+    def _observe(self, root: Path, channel: str, retrieved: list, delivered: list, held: list,
+                 phase: "dict | None") -> dict:
+        """Task U1 D2/D2b for the hook prompt recall: each delivered and withheld hit's `cue`
+        (the prompt's gate-term concepts, one read on the lock-free snapshot) and `path`, and
+        the call's `mode` over the ring as it stood before the prompt. A snapshot that cannot
+        be read leaves `cue` empty and is said, never guessed."""
+        from refmatrix import use_observations as _uo
+        gate = _uo.gate_terms(self.query)
+        for it, row in list(zip(delivered, self.delivered)) + list(zip(held, self.held)):
+            it["metadata"] = row.get("metadata")
+            it["source_path"] = row.get("source_path") or row.get("path")
+        items = delivered + held
+        # L280 (2): the ids came back with the recall itself (`cue_req`); a failure was counted
+        # on the row (`close_row`). A memory's path is its own source file (`metadata`).
+        req = self.cue_req or {}
+        term_ids = list(req.get("ids") or [])
+        by_term = req.get("by_term") or {}
+        _uo.set_paths(items, {}, root.parent)
+        _uo.annotate(items, term_ids=term_ids, name_ids={},
+                     names=_uo.name_map((t, (ids or [None])[0]) for t, ids in by_term.items()),
+                     terms=gate)
+        mode, mode_n = _uo.mode_counts(root, self.session, (phase or {}).get("stm_events_n"))
+        return self.uo_plan.obs(cue_n=len(gate), mode=mode, mode_n=mode_n)
 
 
 @memory_grp.command("link")
@@ -14964,7 +15073,9 @@ def recall_state(session, memory_dir, as_json, max_bytes, handoff_file):
       • Recent memories — the most-recently-touched memory files
       • git state — branch, HEAD, commits-ahead-of-trunk, dirty tree
       • daemon health — running / pid for the active store
-      • Anomalies — dirty tree, unmerged/undeployed commits, a stale daemon
+      • Anomalies — dirty tree, unmerged/undeployed commits, a stale daemon,
+        and each line of the project's `.claude/recall-checks/` (L287; only in a
+        project listed in `~/.refmatrix/recall-checks.allow`)
 
     `--json` emits the raw payload (what the `rmx_recall_state` MCP tool
     returns). After this, decide the next action — recall-state does not start
@@ -15073,6 +15184,45 @@ def rules_loaded():
                         f"{res['reap_error']}")
     if problems:
         raise click.ClickException(" ".join(("rules loaded: " + "; ".join(problems)).split()))
+
+
+@rules_grp.command("fire")
+@click.option("--event", type=click.Choice(["PreToolUse", "PostToolUse", "SessionStart"]),
+              required=True, help="The hook event the generated entry fires on.")
+def rules_fire(event):
+    """The instruction dispatcher (hook plumbing; task-I1.b3, ADR 0007 #dispatcher).
+
+    The generated PreToolUse / PostToolUse entry runs this, with the envelope on stdin, only
+    after its bash prefilter matched (D2). It reads the compiled table, decides on the call's
+    effective targets (D3) and prints at most one JSON object: a deny, a gate (a deny once per
+    context, D5), or an inject; never `allow` (D4). On SessionStart it prints the
+    once-per-count failure report (D8, D9). Every problem is ONE stderr line and exit 1, AFTER
+    the decision is printed: the generated wrapper counts it in `<store>/hook_failures.jsonl`
+    and exits 0, so no failure of the dispatcher ever blocks a call (D8, bug-308). No daemon
+    call, no store open; its time budget is `RMX_RULES_FIRE_BUDGET_S` or one second inside the
+    entry's `timeout`."""
+    from refmatrix import instructions
+    root = _root()
+    raw = _hook_stdin_text(f"rules fire {event}")
+    if event == "SessionStart":
+        try:
+            lines, problems = instructions.failure_report(root)
+        except (OSError, ValueError) as e:
+            raise click.ClickException(" ".join(f"rules fire SessionStart: the failure report "
+                                                f"could not be read: {type(e).__name__}: "
+                                                f"{e}".split())) from None
+        for line in lines:
+            click.echo(line)
+        if problems:
+            raise click.ClickException(" ".join(("rules fire SessionStart: "
+                                                 + "; ".join(problems)).split()))
+        return
+    res = instructions.fire(root, event, raw, started=_CLI_T0)
+    if res.stdout:
+        click.echo(res.stdout)
+    if res.failures:
+        raise click.ClickException(" ".join((f"rules fire {event}: "
+                                             + "; ".join(res.failures)).split()))
 
 
 @main.group("handoff")

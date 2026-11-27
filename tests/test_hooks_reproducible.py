@@ -114,12 +114,35 @@ def test_enforce_entries_follow_scripts_on_disk(tmp_path):
     assert not any(".claude/hooks/enforce-" in c for _, _, c in _cmds(forced_off))
 
 
-def test_no_memory_path_hook_is_silenced(tmp_path):
+# task-I1.b3 #d9 (C13's hook half, Q56 = a; L221: STM capture is a memory path): with the
+# recorded `instructions` option on, the four capture entries and every instruction entry
+# (the dispatcher, the loaded writer, the compaction marker) are memory paths too.
+_INSTRUCTION_MEMORY_MARKERS = (
+    "focus hook --event input", "focus hook --event tool", "focus hook --event say",
+    "rules fire", "rules loaded", "compact-marker")
+
+
+@pytest.mark.parametrize("option", ["base", "instructions"])
+def test_no_memory_path_hook_is_silenced(option, tmp_path):
     """Everything between a memory file and the store shouts. Non-memory
-    plumbing (sync flush, primer, focus events) may stay quiet."""
-    block = _claude_hook_block(tmp_path / ".refmatrix")
+    plumbing (sync flush, primer, focus events) may stay quiet. `instructions`
+    (task-I1.b3 AC-8): the block rendered with the option on; the capture entries
+    and the instruction entries join the markers, and at least the four capture
+    commands are there to check. HEAD: the option leaves the capture entries
+    masked (`2>/dev/null || true`)."""
+    if option == "base":
+        block = _claude_hook_block(tmp_path / ".refmatrix")
+        markers = MEMORY_PATH_MARKERS
+    else:
+        proj = _project(tmp_path)
+        block = hooks_mod.render_managed(proj, {"search": False, "primer": False,
+                                                "instructions": list(_iu2.DISPATCH_EVENTS)})
+        markers = MEMORY_PATH_MARKERS + _INSTRUCTION_MEMORY_MARKERS
+        capture = [c for _ev, _m, c in _cmds(block) if "focus hook --event " in c
+                   and "session-start" not in c and "compact-marker" not in c]
+        assert len(capture) == 4, capture
     for ev, _, c in _cmds(block):
-        if any(m in c for m in MEMORY_PATH_MARKERS):
+        if any(m in c for m in markers):
             assert "2>/dev/null" not in c, f"{ev}: silenced memory path: {c}"
             assert "|| true" not in c, f"{ev}: swallowed exit on memory path: {c}"
 
@@ -302,7 +325,11 @@ def _held_writer(root: Path):
 _CLASS_CASES = ["clean", "clean-beside-held-writer", "rule-drift", "local-edited",
                 "fire-broken", "agent-drift", "rule-edited-apply-without-force",
                 "agent-skills-line", "pack-not-selected", "init-then-check",
-                "no-roster", "local-pack-name"]
+                "no-roster", "local-pack-name",
+                # bsd-i1b3 r1 G3 (mutants X3, X4, X10): the prefilter sidecar is a generated
+                # artifact, removed when stale and checked like the compiled table.
+                "sidecar-stale-removed", "sidecar-drift", "sidecar-missing"]
+_SIDECAR = Path(".claude") / "rmx-instructions.prefilter"
 
 
 @pytest.mark.parametrize("case", _CLASS_CASES)
@@ -333,6 +360,11 @@ def test_check_classes(case, _overlay, request, tmp_path, monkeypatch):
         return
     root, proj = _iu.sandbox()
     pp = dict(PYTHONPATH=_overlay)
+    if case == "sidecar-stale-removed":
+        # task-I1.c: packaged denies deliver on PreToolUse in every project, so removing the
+        # local units leaves the sidecar live. The case runs on a release whose only packaged
+        # unit is the one rule (`_overlay` minus every other packaged unit).
+        pp = dict(PYTHONPATH=request.getfixturevalue("_overlay_rule_only"))
     _iu.install_local(proj)
     agent = proj / _AGENT
     agent.parent.mkdir(parents=True, exist_ok=True)
@@ -433,6 +465,31 @@ def test_check_classes(case, _overlay, request, tmp_path, monkeypatch):
         assert r.returncode == 0, f"agent drift failed --check before H1.c (#agents-leg):\n{out}"
         assert _iu.lines_with(out, "drift", "gmd-curator.md"), (
             f"an installed agent whose `tools:` line differs is not printed as drift:\n{out}")
+    elif case.startswith("sidecar-"):
+        side = proj / _SIDECAR
+        assert side.is_file(), f"fixture: --apply wrote no sidecar at {side}"
+        r = _iu.check(root, **pp)
+        assert r.returncode == 0, _iu.out_of(r)
+        if case == "sidecar-stale-removed":
+            # Every unit that delivers on a tool event removed: the sidecar is stale.
+            for uid in ("sample-deny", "sample-gate", "sample-context"):
+                (proj / ".claude" / "triggers" / f"{uid}.md").unlink()
+            r = _iu.apply(root, **pp)
+            assert r.returncode == 0, _iu.out_of(r)
+            assert not side.exists(), (
+                f"G3: --apply left a stale sidecar no unit delivers on:\n{side.read_text()}")
+            r = _iu.check(root, **pp)
+            assert r.returncode == 0, _iu.out_of(r)
+            return
+        if case == "sidecar-drift":
+            side.write_text(side.read_text() + "PreToolUse\thand-edited\n")
+        else:
+            side.unlink()
+        r = _iu.check(root, **pp)
+        out = _iu.out_of(r)
+        assert r.returncode != 0, f"G3: --check passed with the sidecar {case[8:]}:\n{out}"
+        assert _iu.lines_with(out, "rmx-instructions.prefilter"), (
+            f"no line names the sidecar:\n{out}")
     else:
         raise AssertionError(case)
 
@@ -769,19 +826,40 @@ def test_check_covers_git_hooks(case):
 
 # ---- the fold of bsd-i1b1 r1: s-1 (no compiled file) and s-3 (a local unit at a packaged path)
 
+@pytest.fixture(scope="module")
+def _overlay_rule_only(tmp_path_factory):
+    """task-I1.c: `_overlay` with every other packaged unit removed first (the I1.c denies,
+    `practice/tdd`, H1.b's pack cells): a release that ships the one packaged rule only."""
+    site = _iu.build_overlay_site(tmp_path_factory.mktemp("site-ruleonly"), strip_packaged=True)
+    return _iu.overlay_pythonpath(site)
+
+
+@pytest.fixture(scope="module")
+def _overlay_no_units(tmp_path_factory):
+    """task-I1.c: a refmatrix that ships no packaged unit (the release before the first
+    denies). Since I1.c every release ships packaged denies, so a project whose layers compile
+    to zero units exists only on such a release."""
+    site = _iu.build_overlay_site(tmp_path_factory.mktemp("site-nounits"), ships=(),
+                                  strip_packaged=True)
+    return _iu.overlay_pythonpath(site)
+
+
 @pytest.mark.parametrize("units", ["zero-units", "one-unit"])
-def test_check_compiled_file_absent(units):
+def test_check_compiled_file_absent(units, _overlay_no_units):
     """s-1 (bsd-i1b1 r1, lead ruling (a)). In a git project whose layers compile to zero units,
     `--apply` writes no `.claude/rmx-instructions.json`, and the project is in sync without
     it: the absent file is `generated`, so release step 3 drops no new file into a consumer
     with no units (spec risk 3). With one local unit and no compiled file, `--check` exits 1
-    naming it `missing`."""
+    naming it `missing`. task-I1.c: both cases run on a release that ships no packaged unit
+    (`_overlay_no_units`); on this checkout's package every project compiles its packaged
+    denies."""
     root, proj = _iu.sandbox()
+    pp = dict(PYTHONPATH=_overlay_no_units)
     _subprocess.run(["git", "init", "-q", str(proj)], check=True, capture_output=True,
                     timeout=10)
     if units == "one-unit":
         _iu.install_local(proj, ids=("sample-deny",))
-    r = _iu.apply(root, git=True)
+    r = _iu.apply(root, git=True, **pp)
     assert r.returncode == 0, _iu.out_of(r)
     if units == "zero-units":
         # F11 (the fold's GREEN mutation): `--apply` itself writes no table where there is no
@@ -791,7 +869,7 @@ def test_check_compiled_file_absent(units):
             f"--apply wrote {_iu.COMPILED} in a project with no units:\n{_iu.out_of(r)}")
     else:
         (proj / _iu.COMPILED).unlink()
-    r = _iu.check(root)
+    r = _iu.check(root, **pp)
     out = _iu.out_of(r)
     if units == "zero-units":
         assert r.returncode == 0, f"a unit-less project without a compiled file fails:\n{out}"

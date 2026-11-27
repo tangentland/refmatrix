@@ -1,6 +1,6 @@
 """bug-216 AC-4 (R3) — the GMD gate fails when a lint-scope GMD doc is excluded from ingest.
 
-Spec: workflow/plans/task-bug216-rule-docs-in-graph.md (#r3, #ac-4).
+Spec: workflow/finished/plans/task-bug216-rule-docs-in-graph.md (#r3, #ac-4).
 
 WHY. `scripts/lint-gmd.sh` lints CLAUDE.md, docs/, workflow/, eval/ and the project profile, and
 resolves `[[claude#…]]` / `[[project-profile#…]]`; the ingest scope excluded both rule docs, and

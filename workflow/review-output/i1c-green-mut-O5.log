@@ -1,0 +1,360 @@
+# local-lane slot=rmxtest2 sha=03f5d6f266ffd94eee5c515968f97587a5b333ae start=2026-11-26 14:20:36 load={ 10.53 16.78 19.13 }
+pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest2/lane/runs.noindex/i1c-green-mut-O5.O33q/src/refmatrix as checked-hash (bug-037)
+........................................................................ [ 28%]
+.....F...........FFF..............F..............F....F................. [ 56%]
+....FF...............F.F.............................F.................. [ 85%]
+.....................................                                    [100%]
+=================================== FAILURES ===================================
+_________ test_packaged_unit_fixtures[commit-before-mutation/pass[2]] __________
+
+path = PosixPath('/Users/rmxtest2/lane/runs.noindex/i1c-green-mut-O5.O33q/src/refmatrix/templates/practices/tdd/triggers/commit-before-mutation.md')
+side = 'pass', index = 2
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest2/pytest-311/test_packaged_unit_fixtures_co4')
+
+    @pytest.mark.parametrize("path,side,index", _fixture_cases())
+    def test_packaged_unit_fixtures(path, side, index, tmp_path):
+        """AC-3: every packaged unit's envelopes and the sample directory's (one unit per kind, the
+        check and the gate stateful: a dirty repo, a store present or absent) go through the
+        runner: `fire` gives the unit's outcome and carries its prefilter, `pass` gives nothing.
+        task-I1.b3 AC-10 (and the b3 `dispatch/` units, one of them stateful): each envelope of a
+        dispatchable unit then goes through the GENERATED dispatcher command, prefilter included
+        (`_through_the_command`). HEAD (b1 merged, b3 not): the runner half passes; the command
+        half fails, no dispatcher command being generated."""
+        from refmatrix import instructions
+        unit = instructions.load_unit(path)
+        res = _result(unit, instructions.run_fixtures(unit), side, index)
+>       assert res.ok, f"{unit.id} {side}[{index}]: {res.reason}"
+E       AssertionError: commit-before-mutation pass[2]: a pass envelope fired (deny)
+E       assert False
+E        +  where False = FixtureResult(unit='commit-before-mutation', side='pass', index=2, ok=False, outcome='deny', reason='a pass envelope fired (deny)').ok
+
+tests/test_instruction_units.py:381: AssertionError
+___________ test_packaged_unit_fixtures[test-output-to-file/pass[0]] ___________
+
+path = PosixPath('/Users/rmxtest2/lane/runs.noindex/i1c-green-mut-O5.O33q/src/refmatrix/templates/practices/tdd/triggers/test-output-to-file.md')
+side = 'pass', index = 0
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest2/pytest-311/test_packaged_unit_fixtures_te4')
+
+    @pytest.mark.parametrize("path,side,index", _fixture_cases())
+    def test_packaged_unit_fixtures(path, side, index, tmp_path):
+        """AC-3: every packaged unit's envelopes and the sample directory's (one unit per kind, the
+        check and the gate stateful: a dirty repo, a store present or absent) go through the
+        runner: `fire` gives the unit's outcome and carries its prefilter, `pass` gives nothing.
+        task-I1.b3 AC-10 (and the b3 `dispatch/` units, one of them stateful): each envelope of a
+        dispatchable unit then goes through the GENERATED dispatcher command, prefilter included
+        (`_through_the_command`). HEAD (b1 merged, b3 not): the runner half passes; the command
+        half fails, no dispatcher command being generated."""
+        from refmatrix import instructions
+        unit = instructions.load_unit(path)
+        res = _result(unit, instructions.run_fixtures(unit), side, index)
+>       assert res.ok, f"{unit.id} {side}[{index}]: {res.reason}"
+E       AssertionError: test-output-to-file pass[0]: a pass envelope fired (deny)
+E       assert False
+E        +  where False = FixtureResult(unit='test-output-to-file', side='pass', index=0, ok=False, outcome='deny', reason='a pass envelope fired (deny)').ok
+
+tests/test_instruction_units.py:381: AssertionError
+___________ test_packaged_unit_fixtures[test-output-to-file/pass[1]] ___________
+
+path = PosixPath('/Users/rmxtest2/lane/runs.noindex/i1c-green-mut-O5.O33q/src/refmatrix/templates/practices/tdd/triggers/test-output-to-file.md')
+side = 'pass', index = 1
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest2/pytest-311/test_packaged_unit_fixtures_te5')
+
+    @pytest.mark.parametrize("path,side,index", _fixture_cases())
+    def test_packaged_unit_fixtures(path, side, index, tmp_path):
+        """AC-3: every packaged unit's envelopes and the sample directory's (one unit per kind, the
+        check and the gate stateful: a dirty repo, a store present or absent) go through the
+        runner: `fire` gives the unit's outcome and carries its prefilter, `pass` gives nothing.
+        task-I1.b3 AC-10 (and the b3 `dispatch/` units, one of them stateful): each envelope of a
+        dispatchable unit then goes through the GENERATED dispatcher command, prefilter included
+        (`_through_the_command`). HEAD (b1 merged, b3 not): the runner half passes; the command
+        half fails, no dispatcher command being generated."""
+        from refmatrix import instructions
+        unit = instructions.load_unit(path)
+        res = _result(unit, instructions.run_fixtures(unit), side, index)
+>       assert res.ok, f"{unit.id} {side}[{index}]: {res.reason}"
+E       AssertionError: test-output-to-file pass[1]: a pass envelope fired (deny)
+E       assert False
+E        +  where False = FixtureResult(unit='test-output-to-file', side='pass', index=1, ok=False, outcome='deny', reason='a pass envelope fired (deny)').ok
+
+tests/test_instruction_units.py:381: AssertionError
+___________ test_packaged_unit_fixtures[test-output-to-file/pass[2]] ___________
+
+path = PosixPath('/Users/rmxtest2/lane/runs.noindex/i1c-green-mut-O5.O33q/src/refmatrix/templates/practices/tdd/triggers/test-output-to-file.md')
+side = 'pass', index = 2
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest2/pytest-311/test_packaged_unit_fixtures_te6')
+
+    @pytest.mark.parametrize("path,side,index", _fixture_cases())
+    def test_packaged_unit_fixtures(path, side, index, tmp_path):
+        """AC-3: every packaged unit's envelopes and the sample directory's (one unit per kind, the
+        check and the gate stateful: a dirty repo, a store present or absent) go through the
+        runner: `fire` gives the unit's outcome and carries its prefilter, `pass` gives nothing.
+        task-I1.b3 AC-10 (and the b3 `dispatch/` units, one of them stateful): each envelope of a
+        dispatchable unit then goes through the GENERATED dispatcher command, prefilter included
+        (`_through_the_command`). HEAD (b1 merged, b3 not): the runner half passes; the command
+        half fails, no dispatcher command being generated."""
+        from refmatrix import instructions
+        unit = instructions.load_unit(path)
+        res = _result(unit, instructions.run_fixtures(unit), side, index)
+>       assert res.ok, f"{unit.id} {side}[{index}]: {res.reason}"
+E       AssertionError: test-output-to-file pass[2]: a pass envelope fired (deny)
+E       assert False
+E        +  where False = FixtureResult(unit='test-output-to-file', side='pass', index=2, ok=False, outcome='deny', reason='a pass envelope fired (deny)').ok
+
+tests/test_instruction_units.py:381: AssertionError
+_______________ test_packaged_unit_fixtures[sample-deny/pass[0]] _______________
+
+path = PosixPath('/Users/rmxtest2/lane/runs.noindex/i1c-green-mut-O5.O33q/tests/fixtures/instruction_units/sample/triggers/sample-deny.md')
+side = 'pass', index = 0
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest2/pytest-311/test_packaged_unit_fixtures_sa12')
+
+    @pytest.mark.parametrize("path,side,index", _fixture_cases())
+    def test_packaged_unit_fixtures(path, side, index, tmp_path):
+        """AC-3: every packaged unit's envelopes and the sample directory's (one unit per kind, the
+        check and the gate stateful: a dirty repo, a store present or absent) go through the
+        runner: `fire` gives the unit's outcome and carries its prefilter, `pass` gives nothing.
+        task-I1.b3 AC-10 (and the b3 `dispatch/` units, one of them stateful): each envelope of a
+        dispatchable unit then goes through the GENERATED dispatcher command, prefilter included
+        (`_through_the_command`). HEAD (b1 merged, b3 not): the runner half passes; the command
+        half fails, no dispatcher command being generated."""
+        from refmatrix import instructions
+        unit = instructions.load_unit(path)
+        res = _result(unit, instructions.run_fixtures(unit), side, index)
+>       assert res.ok, f"{unit.id} {side}[{index}]: {res.reason}"
+E       AssertionError: sample-deny pass[0]: a pass envelope fired (deny)
+E       assert False
+E        +  where False = FixtureResult(unit='sample-deny', side='pass', index=0, ok=False, outcome='deny', reason='a pass envelope fired (deny)').ok
+
+tests/test_instruction_units.py:381: AssertionError
+___________ test_packaged_unit_fixtures[dispatch-deny-when/pass[1]] ____________
+
+path = PosixPath('/Users/rmxtest2/lane/runs.noindex/i1c-green-mut-O5.O33q/tests/fixtures/instruction_units/dispatch/triggers/dispatch-deny-when.md')
+side = 'pass', index = 1
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest2/pytest-311/test_packaged_unit_fixtures_di10')
+
+    @pytest.mark.parametrize("path,side,index", _fixture_cases())
+    def test_packaged_unit_fixtures(path, side, index, tmp_path):
+        """AC-3: every packaged unit's envelopes and the sample directory's (one unit per kind, the
+        check and the gate stateful: a dirty repo, a store present or absent) go through the
+        runner: `fire` gives the unit's outcome and carries its prefilter, `pass` gives nothing.
+        task-I1.b3 AC-10 (and the b3 `dispatch/` units, one of them stateful): each envelope of a
+        dispatchable unit then goes through the GENERATED dispatcher command, prefilter included
+        (`_through_the_command`). HEAD (b1 merged, b3 not): the runner half passes; the command
+        half fails, no dispatcher command being generated."""
+        from refmatrix import instructions
+        unit = instructions.load_unit(path)
+        res = _result(unit, instructions.run_fixtures(unit), side, index)
+>       assert res.ok, f"{unit.id} {side}[{index}]: {res.reason}"
+E       AssertionError: dispatch-deny-when pass[1]: a pass envelope fired (deny)
+E       assert False
+E        +  where False = FixtureResult(unit='dispatch-deny-when', side='pass', index=1, ok=False, outcome='deny', reason='a pass envelope fired (deny)').ok
+
+tests/test_instruction_units.py:381: AssertionError
+_____________ test_planted_unit_fixture_fails[planted-pass-fires] ______________
+
+name = 'planted-pass-fires', side = 'pass', index = 1, why = None
+
+    @pytest.mark.parametrize("name,side,index,why", _PLANTED, ids=[c[0] for c in _PLANTED])
+    def test_planted_unit_fixture_fails(name, side, index, why):
+        """AC-3's three planted units: a `fire` envelope its pattern does not match, a `fire`
+        envelope that matches but lacks its own prefilter, a `pass` envelope that fires. Each
+        fails on exactly that envelope; every other envelope of the unit passes."""
+        from refmatrix import instructions
+        unit = instructions.load_unit(u.PLANTED / f"{name}.md")
+        results = instructions.run_fixtures(unit)
+        bad = [(x.side, x.index) for x in results if not x.ok]
+>       assert bad == [(side, index)], f"{name}: failing envelopes {bad}; results {results}"
+E       AssertionError: planted-pass-fires: failing envelopes [('pass', 0), ('pass', 1)]; results [FixtureResult(unit='planted-pass-fires', side='fire', index=0, ok=True, outcome='deny', reason=''), FixtureResult(unit='planted-pass-fires', side='pass', index=0, ok=False, outcome='deny', reason='a pass envelope fired (deny)'), FixtureResult(unit='planted-pass-fires', side='pass', index=1, ok=False, outcome='deny', reason='a pass envelope fired (deny)')]
+E       assert [('pass', 0), ('pass', 1)] == [('pass', 1)]
+E         
+E         At index 0 diff: ('pass', 0) != ('pass', 1)
+E         Left contains one more item: ('pass', 1)
+E         Use -v to get more diff
+
+tests/test_instruction_units.py:514: AssertionError
+___________________________ test_replay[hashes-only] ___________________________
+
+case = 'hashes-only'
+proj = (PosixPath('/private/tmp/rmx-vyddbj1t/r/149/.refmatrix'), PosixPath('/private/tmp/rmx-vyddbj1t/r/149'))
+
+    @pytest.mark.parametrize("case", ["hashes-only", "show"])
+    def test_replay(case, proj):
+        """AC-7: over a ring the generated focus entries wrote (four Bash events, one matching
+        sample-deny, one cancelled by its `unless`): scanned 4, hits 1, the hit's time and sha256 and no command text; `--show`
+        adds the text; the limits line names DETAIL_MAX, the `who` upper bound and the unevaluated
+        `when`."""
+        from refmatrix import stm
+        root, p = proj
+        u.install_local(p, ids=("sample-deny",))
+        session = f"replay-{uuid.uuid4().hex[:12]}"
+        h.mark_token(session)
+        tools = _ring_by_the_generated_focus_entries(root, session)
+        args = ["rules", "replay", "sample-deny"] + (["--show"] if case == "show" else [])
+        r = u.rmx(root, *args)
+        assert r.returncode == 0, f"rmx {' '.join(args)}: exit {r.returncode}\n{u.out_of(r)}"
+        out = u.out_of(r)
+        # s-5 (bsd-i1b1 r1): the counts are read, not matched loosely; a loose regex let a replay
+        # that counted every event as a hit pass (M27a).
+        assert _count("scanned", out) == 4, out
+>       assert _count("hits", out) == 1, out
+E       AssertionError: rules replay sample-deny (deny, .claude/triggers/sample-deny.md): the last 30 days of /private/tmp/rmx-vyddbj1t/r/149/.refmatrix/stm
+E         ring files read: 1
+E         scanned 4 tool events; hits 2
+E           2026-11-26T14:21:42  session 54e69fa43a3b  sha256 6248da9d8a30
+E           2026-11-26T14:21:42  session 54e69fa43a3b  sha256 c17fe9ae14ab
+E         limits: each event's detail is cut at stm.DETAIL_MAX = 600 characters, so text past it is not matched; ring events carry no agent id, so a `who`-bound unit's count is an upper bound; `when` (git state) and `where` (the call's directory) are not evaluated.
+E         
+E       assert 2 == 1
+E        +  where 2 = _count('hits', "rules replay sample-deny (deny, .claude/triggers/sample-deny.md): the last 30 days of /private/tmp/rmx-vyddbj1t/r/149...`who`-bound unit's count is an upper bound; `when` (git state) and `where` (the call's directory) are not evaluated.\n")
+
+tests/test_instruction_units.py:684: AssertionError
+______________________________ test_replay[show] _______________________________
+
+case = 'show'
+proj = (PosixPath('/private/tmp/rmx-vyddbj1t/r/150/.refmatrix'), PosixPath('/private/tmp/rmx-vyddbj1t/r/150'))
+
+    @pytest.mark.parametrize("case", ["hashes-only", "show"])
+    def test_replay(case, proj):
+        """AC-7: over a ring the generated focus entries wrote (four Bash events, one matching
+        sample-deny, one cancelled by its `unless`): scanned 4, hits 1, the hit's time and sha256 and no command text; `--show`
+        adds the text; the limits line names DETAIL_MAX, the `who` upper bound and the unevaluated
+        `when`."""
+        from refmatrix import stm
+        root, p = proj
+        u.install_local(p, ids=("sample-deny",))
+        session = f"replay-{uuid.uuid4().hex[:12]}"
+        h.mark_token(session)
+        tools = _ring_by_the_generated_focus_entries(root, session)
+        args = ["rules", "replay", "sample-deny"] + (["--show"] if case == "show" else [])
+        r = u.rmx(root, *args)
+        assert r.returncode == 0, f"rmx {' '.join(args)}: exit {r.returncode}\n{u.out_of(r)}"
+        out = u.out_of(r)
+        # s-5 (bsd-i1b1 r1): the counts are read, not matched loosely; a loose regex let a replay
+        # that counted every event as a hit pass (M27a).
+        assert _count("scanned", out) == 4, out
+>       assert _count("hits", out) == 1, out
+E       AssertionError: rules replay sample-deny (deny, .claude/triggers/sample-deny.md): the last 30 days of /private/tmp/rmx-vyddbj1t/r/150/.refmatrix/stm
+E         ring files read: 1
+E         scanned 4 tool events; hits 2
+E           2026-11-26T14:21:44  session 2b3720fd2bc6  sha256 6248da9d8a30
+E               rmfoo --all SECRET-7f3a/
+E           2026-11-26T14:21:44  session 2b3720fd2bc6  sha256 c17fe9ae14ab
+E               rmfoo --all x/ --dry-run
+E         limits: each event's detail is cut at stm.DETAIL_MAX = 600 characters, so text past it is not matched; ring events carry no agent id, so a `who`-bound unit's count is an upper bound; `when` (git state) and `where` (the call's directory) are not evaluated.
+E         
+E       assert 2 == 1
+E        +  where 2 = _count('hits', "rules replay sample-deny (deny, .claude/triggers/sample-deny.md): the last 30 days of /private/tmp/rmx-vyddbj1t/r/150...`who`-bound unit's count is an upper bound; `when` (git state) and `where` (the call's directory) are not evaluated.\n")
+
+tests/test_instruction_units.py:684: AssertionError
+_____________ test_first_denies_fire_and_pass[test-output-to-file] _____________
+
+uid = 'test-output-to-file'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest2/pytest-311/test_first_denies_fire_and_pas13')
+
+    @pytest.mark.parametrize("uid", list(FIRST_DENIES))
+    def test_first_denies_fire_and_pass(uid, tmp_path):
+        """task-I1.c #units, AC-2, AC-4, AC-5 (the deny half), risks 3 and 6, mutation M2. Each
+        unit's spec row as calls through the GENERATED dispatcher (prefilter included), as Claude
+        Code fires it: every `fire` call is denied with the unit's text and one ledger row; every
+        `pass` call (the spec's "must pass" column, the sibling forms of the pattern, and for a
+        `who` / `where` / `when` unit a call that differs from a fire only in that state) is not
+        delivered by the unit. `where` and `when` follow the call's effective target: a leading
+        `cd <dir> &&`, `git -C`, `--root`, `REFMATRIX_ROOT=` (I1.b3 D3) and, for a file tool, the
+        directory of `file_path` (I1.c D3). `commit-before-mutation`'s state is real git: the
+        sandbox project and `dirty` have a modified README.md, `testsdirty` only a modified test.
+        HEAD (no unit written): every `fire` call goes through the generated command and is not
+        denied (AC-2's seen-failing list)."""
+        root, proj, hooks, compiled = _first_deny_sandbox()
+        dirs = _case_dirs(proj, tmp_path)
+        problems = []
+        first = None
+        if uid not in compiled:
+            problems.append(f"{uid}: not in the compiled table: no unit file at "
+                            f"{LAYER_PATH[FIRST_DENIES[uid][0]] / (uid + '.md')}")
+        else:
+            first = compiled[uid]["text"].strip().splitlines()[0][:40]
+        for n, case in enumerate(_FIRST_DENY_CASES[uid]):
+            problems += _run_case(root, proj, hooks, uid, first, n, case, dirs)
+>       assert not problems, f"{uid}: {len(problems)} case(s) do not hold:\n" + "\n".join(problems)
+E       AssertionError: test-output-to-file: 6 case(s) do not hold:
+E         pass[4] main@proj '.venv-eval/bin/python -m pytest tests/test_hooks.py -q 2>&1 | tee workflow/review-output/x.log': the unit fired on a pass envelope: '{"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": "[rmx rule: test-output-to-file]\\nA test run writes its whole output to a file: a streamed tally can be cut off, and the file is\\nthe evidence the next reader checks.\\n\\nInstead: run the '
+E         pass[4] main@proj '.venv-eval/bin/python -m pytest tests/test_hooks.py -q 2>&1 | tee workflow/review-output/x.log': the unit was delivered on a pass envelope: ['denied']
+E         pass[5] main@proj '.venv-eval/bin/python -m pytest --collect-only -q -p no:cacheprovider 2>&1 | tail -1': the unit fired on a pass envelope: '{"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": "[rmx rule: test-output-to-file]\\nA test run writes its whole output to a file: a streamed tally can be cut off, and the file is\\nthe evidence the next reader checks.\\n\\nInstead: run the '
+E         pass[5] main@proj '.venv-eval/bin/python -m pytest --collect-only -q -p no:cacheprovider 2>&1 | tail -1': the unit was delivered on a pass envelope: ['denied']
+E         pass[6] main@proj '.venv-eval/bin/python -m pytest -q > workflow/review-output/x.log 2>&1': the unit fired on a pass envelope: '{"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": "[rmx rule: test-output-to-file]\\nA test run writes its whole output to a file: a streamed tally can be cut off, and the file is\\nthe evidence the next reader checks.\\n\\nInstead: run the '
+E         pass[6] main@proj '.venv-eval/bin/python -m pytest -q > workflow/review-output/x.log 2>&1': the unit was delivered on a pass envelope: ['denied']
+E       assert not ["pass[4] main@proj '.venv-eval/bin/python -m pytest tests/test_hooks.py -q 2>&1 | tee workflow/review-output/x.log': ...l/bin/python -m pytest -q > workflow/review-output/x.log 2>&1': the unit was delivered on a pass envelope: ['denied']"]
+
+tests/test_instruction_units.py:1142: AssertionError
+___________ test_first_denies_fire_and_pass[commit-before-mutation] ____________
+
+uid = 'commit-before-mutation'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest2/pytest-311/test_first_denies_fire_and_pas15')
+
+    @pytest.mark.parametrize("uid", list(FIRST_DENIES))
+    def test_first_denies_fire_and_pass(uid, tmp_path):
+        """task-I1.c #units, AC-2, AC-4, AC-5 (the deny half), risks 3 and 6, mutation M2. Each
+        unit's spec row as calls through the GENERATED dispatcher (prefilter included), as Claude
+        Code fires it: every `fire` call is denied with the unit's text and one ledger row; every
+        `pass` call (the spec's "must pass" column, the sibling forms of the pattern, and for a
+        `who` / `where` / `when` unit a call that differs from a fire only in that state) is not
+        delivered by the unit. `where` and `when` follow the call's effective target: a leading
+        `cd <dir> &&`, `git -C`, `--root`, `REFMATRIX_ROOT=` (I1.b3 D3) and, for a file tool, the
+        directory of `file_path` (I1.c D3). `commit-before-mutation`'s state is real git: the
+        sandbox project and `dirty` have a modified README.md, `testsdirty` only a modified test.
+        HEAD (no unit written): every `fire` call goes through the generated command and is not
+        denied (AC-2's seen-failing list)."""
+        root, proj, hooks, compiled = _first_deny_sandbox()
+        dirs = _case_dirs(proj, tmp_path)
+        problems = []
+        first = None
+        if uid not in compiled:
+            problems.append(f"{uid}: not in the compiled table: no unit file at "
+                            f"{LAYER_PATH[FIRST_DENIES[uid][0]] / (uid + '.md')}")
+        else:
+            first = compiled[uid]["text"].strip().splitlines()[0][:40]
+        for n, case in enumerate(_FIRST_DENY_CASES[uid]):
+            problems += _run_case(root, proj, hooks, uid, first, n, case, dirs)
+>       assert not problems, f"{uid}: {len(problems)} case(s) do not hold:\n" + "\n".join(problems)
+E       AssertionError: commit-before-mutation: 4 case(s) do not hold:
+E         pass[8] tester@dirty 'Edit /private/tmp/pytest-of-rmxtest2/pytest-311/test_first_denies_fire_and_pas15/dirty/tests/test_a.py': the unit fired on a pass envelope: '{"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": "[rmx rule: commit-before-mutation]\\nCommit before you mutate: a tracked file outside `tests/` already differs from HEAD, and the\\nmutation loop restores each mutant with `git checkout`, '
+E         pass[8] tester@dirty 'Edit /private/tmp/pytest-of-rmxtest2/pytest-311/test_first_denies_fire_and_pas15/dirty/tests/test_a.py': the unit was delivered on a pass envelope: ['denied']
+E         pass[9] tester@dirty "sed -i '' 's/True/False/' tests/test_a.py": the unit fired on a pass envelope: '{"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": "[rmx rule: commit-before-mutation]\\nCommit before you mutate: a tracked file outside `tests/` already differs from HEAD, and the\\nmutation loop restores each mutant with `git checkout`, '
+E         pass[9] tester@dirty "sed -i '' 's/True/False/' tests/test_a.py": the unit was delivered on a pass envelope: ['denied']
+E       assert not ["pass[8] tester@dirty 'Edit /private/tmp/pytest-of-rmxtest2/pytest-311/test_first_denies_fire_and_pas15/dirty/tests/t...tester@dirty "sed -i \'\' \'s/True/False/\' tests/test_a.py": the unit was delivered on a pass envelope: [\'denied\']']
+
+tests/test_instruction_units.py:1142: AssertionError
+________________ test_replay_record_covers_first_denies[record] ________________
+
+case = 'record'
+
+    @pytest.mark.parametrize("case", ["record", "planted-good", "planted-missing-unit",
+                                      "planted-hit-without-verdict"])
+    def test_replay_record_covers_first_denies(case):
+        """task-I1.c AC-7, AC-11: `workflow/measurements/instruction-replay.md` holds, per unit,
+        the events scanned and the hits; a hit has its hash and a verdict; `version-edit` names its
+        unmeasurable binds; every who-bound or stateful unit says its count is an upper bound. The
+        planted records prove the check fails (CLAUDE.md #test-discipline rule 5).
+        HEAD: no record."""
+        if case == "record":
+>           assert REPLAY_RECORD.is_file(), f"AC-7: no replay record at {REPLAY_RECORD}"
+E           AssertionError: AC-7: no replay record at /Users/rmxtest2/lane/runs.noindex/i1c-green-mut-O5.O33q/workflow/measurements/instruction-replay.md
+E           assert False
+E            +  where False = is_file()
+E            +    where is_file = PosixPath('/Users/rmxtest2/lane/runs.noindex/i1c-green-mut-O5.O33q/workflow/measurements/instruction-replay.md').is_file
+
+tests/test_instruction_units.py:1362: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_instruction_units.py::test_packaged_unit_fixtures[commit-before-mutation/pass[2]]
+FAILED tests/test_instruction_units.py::test_packaged_unit_fixtures[test-output-to-file/pass[0]]
+FAILED tests/test_instruction_units.py::test_packaged_unit_fixtures[test-output-to-file/pass[1]]
+FAILED tests/test_instruction_units.py::test_packaged_unit_fixtures[test-output-to-file/pass[2]]
+FAILED tests/test_instruction_units.py::test_packaged_unit_fixtures[sample-deny/pass[0]]
+FAILED tests/test_instruction_units.py::test_packaged_unit_fixtures[dispatch-deny-when/pass[1]]
+FAILED tests/test_instruction_units.py::test_planted_unit_fixture_fails[planted-pass-fires]
+FAILED tests/test_instruction_units.py::test_replay[hashes-only] - AssertionE...
+FAILED tests/test_instruction_units.py::test_replay[show] - AssertionError: r...
+FAILED tests/test_instruction_units.py::test_first_denies_fire_and_pass[test-output-to-file]
+FAILED tests/test_instruction_units.py::test_first_denies_fire_and_pass[commit-before-mutation]
+FAILED tests/test_instruction_units.py::test_replay_record_covers_first_denies[record]
+12 failed, 241 passed in 216.91s (0:03:36)
+exit 1

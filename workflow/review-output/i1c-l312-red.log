@@ -1,0 +1,53 @@
+# local-lane slot=rmxtest2 sha=77a9ee34c4c0434a52fa364d97ed88ad29d0cc93 start=2026-11-27 00:57:23 load={ 12.34 12.98 12.25 }
+pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest2/lane/runs.noindex/i1c-l312-red.VbVe/src/refmatrix as checked-hash (bug-037)
+...F                                                                     [100%]
+=================================== FAILURES ===================================
+________ test_where_follows_the_matched_command[assignment-into-store] _________
+
+case = 'assignment-into-store'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest2/pytest-377/test_where_follows_the_matched3')
+
+    @pytest.mark.parametrize("case", list(_WHERE_HIT))
+    def test_where_follows_the_matched_command(case, tmp_path):
+        """D3, bsd-i1b3 r1 S1 as folded, and its untested halves (c1 G1, mutants Y7, Y8): `where` is
+        judged on the targets of the simple commands `match.command` hits, a command's text
+        including its leading assignments. L312 (L290 (2) governs): a pattern is judged per parsed
+        call, so one spanning an operator matches no call and nothing fires
+        [span-operator-matches-no-call]; Y7's intent stands per call: the matched call's target,
+        never `cwd`, decides `where` [span-operator-into-store].
+        `5e70b201`: passes; Y7 fails [span-operator-into-store], Y8 fails
+        [assignment-hits-its-command]."""
+        ere, cmd, where, denied = _WHERE_HIT[case]
+        root, proj = iu.sandbox()
+        _where_unit(proj, "where-unit", ere)
+        r = iu.apply(root)
+        assert r.returncode == 0, f"fixture: --apply failed: {iu.out_of(r)[-1500:]}"
+        hooks = iu.dispatch_hooks(proj)
+        elsewhere = tmp_path / "elsewhere"
+        elsewhere.mkdir()
+        iu.no_store_above(elsewhere)
+        command = cmd.format(proj=proj, elsewhere=elsewhere)
+        cwd = proj if where == "proj" else elsewhere
+        r = iu.fire_dispatch(root, hooks, iu.bash_env(proj, S, command, cwd=cwd), timeout=60)
+        if denied:
+>           iu.assert_denied(r, "WHERE-UNIT-TEXT")
+
+tests/test_instruction_dispatch.py:315: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+r = CompletedProcess(args=['/bin/bash', '-c', 'export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; ...rivate/tmp/rmx-_hqvssrk/r/4/.refmatrix counts it\\n\' "$s" >&2; fi; fi; exit 0'], returncode=0, stdout=b'', stderr=b'')
+sentinels = ('WHERE-UNIT-TEXT',), out = None
+
+    def assert_denied(r: subprocess.CompletedProcess, *sentinels: str) -> dict:
+        """D4: a deny is JSON at exit 0 with the unit's text as the reason."""
+        assert r.returncode == 0, (r.returncode, r.stderr.decode()[-800:])
+        out = hso(r)
+>       assert out is not None, f"no deny: stdout empty; stderr {r.stderr.decode()[-800:]!r}"
+               ^^^^^^^^^^^^^^^
+E       AssertionError: no deny: stdout empty; stderr ''
+
+tests/instruction_units_support.py:791: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_instruction_dispatch.py::test_where_follows_the_matched_command[assignment-into-store]
+1 failed, 3 passed in 2.55s
+exit 1

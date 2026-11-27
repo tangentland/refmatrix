@@ -1,0 +1,1325 @@
+# local-lane slot=rmxtest2 sha=aeb985140ce1178a5b4dec57ed8ab17b1bee2a05 start=2026-11-26 01:46:14 load={ 5.78 7.19 7.10 }
+pyc-guard: recompiled 26 timestamp pyc(s) under /Users/rmxtest2/lane/runs/i1b3-red-r1c.RES4/src/refmatrix as checked-hash (bug-037)
+......FFFF.FFFFFFFFFFFFFFFFFFFF......................................... [ 23%]
+...........F............................................................ [ 47%]
+........................................................................ [ 71%]
+........................................................................ [ 95%]
+.............                                                            [100%]
+=================================== FAILURES ===================================
+___________ test_instruction_entries_follow_the_recorded_option[on] ____________
+
+option = 'on'
+
+    @pytest.mark.parametrize("option", list(_AC1_OPTIONS))
+    def test_instruction_entries_follow_the_recorded_option(option):
+        """AC-1 (render half; the CLI --apply/--check half is in test_hooks_reproducible.py). With
+        `instructions` on: PreCompact holds the save entry and exactly ONE marker command, in an
+        entry of its own (never chained into the save command, 10.3 R1); SessionStart holds exactly
+        one marker command, in its own entry with matcher `compact|clear` (D1); one
+        `InstructionsLoaded` entry runs `rmx rules loaded` (D8); the session-start focus entry is
+        byte-identical to the render without the option (D1: no dispatch built into it); and the
+        render minus those three commands IS the render without the option. The marker entries do
+        not depend on the memory hooks or the checkpoint (10.3 R1: "present whether or not ...").
+        `only-precompact`: the option lists PreCompact alone, so only that entry renders (#c-flag:
+        the list of events whose entries are rendered). `off`: no instruction entry anywhere (the
+        behaviour HEAD already has; the case guards that the option stays opt-in).
+        HEAD: the option is not read, so no marker or loaded command is rendered."""
+        _root, proj = iu.sandbox()
+        flags = _AC1_OPTIONS[option]
+        events = (("PreCompact",) if option == "only-precompact"
+                  else None if option == "off" else iu.INSTRUCTION_EVENTS)
+        base = iu.render_hooks(proj, instructions=None, **flags)
+        on = iu.render_hooks(proj, instructions=events, **flags)
+        if option == "off":
+            assert on == base
+            cmds = [hk["command"] for ents in on.values() for e in ents for hk in e["hooks"]]
+            assert not [c for c in cmds if iu.MARKER_NEEDLE in c or iu.LOADED_NEEDLE in c], cmds
+            assert "InstructionsLoaded" not in on
+            return
+    
+        pre = iu.entries_with(on, "PreCompact", iu.MARKER_NEEDLE)
+>       assert len(pre) == 1, f"AC-1: want exactly one PreCompact marker command; got {pre}"
+E       AssertionError: AC-1: want exactly one PreCompact marker command; got []
+E       assert 0 == 1
+E        +  where 0 = len([])
+
+tests/test_hook_wiring.py:177: AssertionError
+____ test_instruction_entries_follow_the_recorded_option[on-checkpoint-off] ____
+
+option = 'on-checkpoint-off'
+
+    @pytest.mark.parametrize("option", list(_AC1_OPTIONS))
+    def test_instruction_entries_follow_the_recorded_option(option):
+        """AC-1 (render half; the CLI --apply/--check half is in test_hooks_reproducible.py). With
+        `instructions` on: PreCompact holds the save entry and exactly ONE marker command, in an
+        entry of its own (never chained into the save command, 10.3 R1); SessionStart holds exactly
+        one marker command, in its own entry with matcher `compact|clear` (D1); one
+        `InstructionsLoaded` entry runs `rmx rules loaded` (D8); the session-start focus entry is
+        byte-identical to the render without the option (D1: no dispatch built into it); and the
+        render minus those three commands IS the render without the option. The marker entries do
+        not depend on the memory hooks or the checkpoint (10.3 R1: "present whether or not ...").
+        `only-precompact`: the option lists PreCompact alone, so only that entry renders (#c-flag:
+        the list of events whose entries are rendered). `off`: no instruction entry anywhere (the
+        behaviour HEAD already has; the case guards that the option stays opt-in).
+        HEAD: the option is not read, so no marker or loaded command is rendered."""
+        _root, proj = iu.sandbox()
+        flags = _AC1_OPTIONS[option]
+        events = (("PreCompact",) if option == "only-precompact"
+                  else None if option == "off" else iu.INSTRUCTION_EVENTS)
+        base = iu.render_hooks(proj, instructions=None, **flags)
+        on = iu.render_hooks(proj, instructions=events, **flags)
+        if option == "off":
+            assert on == base
+            cmds = [hk["command"] for ents in on.values() for e in ents for hk in e["hooks"]]
+            assert not [c for c in cmds if iu.MARKER_NEEDLE in c or iu.LOADED_NEEDLE in c], cmds
+            assert "InstructionsLoaded" not in on
+            return
+    
+        pre = iu.entries_with(on, "PreCompact", iu.MARKER_NEEDLE)
+>       assert len(pre) == 1, f"AC-1: want exactly one PreCompact marker command; got {pre}"
+E       AssertionError: AC-1: want exactly one PreCompact marker command; got []
+E       assert 0 == 1
+E        +  where 0 = len([])
+
+tests/test_hook_wiring.py:177: AssertionError
+___ test_instruction_entries_follow_the_recorded_option[on-no-memory-hooks] ____
+
+option = 'on-no-memory-hooks'
+
+    @pytest.mark.parametrize("option", list(_AC1_OPTIONS))
+    def test_instruction_entries_follow_the_recorded_option(option):
+        """AC-1 (render half; the CLI --apply/--check half is in test_hooks_reproducible.py). With
+        `instructions` on: PreCompact holds the save entry and exactly ONE marker command, in an
+        entry of its own (never chained into the save command, 10.3 R1); SessionStart holds exactly
+        one marker command, in its own entry with matcher `compact|clear` (D1); one
+        `InstructionsLoaded` entry runs `rmx rules loaded` (D8); the session-start focus entry is
+        byte-identical to the render without the option (D1: no dispatch built into it); and the
+        render minus those three commands IS the render without the option. The marker entries do
+        not depend on the memory hooks or the checkpoint (10.3 R1: "present whether or not ...").
+        `only-precompact`: the option lists PreCompact alone, so only that entry renders (#c-flag:
+        the list of events whose entries are rendered). `off`: no instruction entry anywhere (the
+        behaviour HEAD already has; the case guards that the option stays opt-in).
+        HEAD: the option is not read, so no marker or loaded command is rendered."""
+        _root, proj = iu.sandbox()
+        flags = _AC1_OPTIONS[option]
+        events = (("PreCompact",) if option == "only-precompact"
+                  else None if option == "off" else iu.INSTRUCTION_EVENTS)
+        base = iu.render_hooks(proj, instructions=None, **flags)
+        on = iu.render_hooks(proj, instructions=events, **flags)
+        if option == "off":
+            assert on == base
+            cmds = [hk["command"] for ents in on.values() for e in ents for hk in e["hooks"]]
+            assert not [c for c in cmds if iu.MARKER_NEEDLE in c or iu.LOADED_NEEDLE in c], cmds
+            assert "InstructionsLoaded" not in on
+            return
+    
+        pre = iu.entries_with(on, "PreCompact", iu.MARKER_NEEDLE)
+>       assert len(pre) == 1, f"AC-1: want exactly one PreCompact marker command; got {pre}"
+E       AssertionError: AC-1: want exactly one PreCompact marker command; got []
+E       assert 0 == 1
+E        +  where 0 = len([])
+
+tests/test_hook_wiring.py:177: AssertionError
+_____ test_instruction_entries_follow_the_recorded_option[only-precompact] _____
+
+option = 'only-precompact'
+
+    @pytest.mark.parametrize("option", list(_AC1_OPTIONS))
+    def test_instruction_entries_follow_the_recorded_option(option):
+        """AC-1 (render half; the CLI --apply/--check half is in test_hooks_reproducible.py). With
+        `instructions` on: PreCompact holds the save entry and exactly ONE marker command, in an
+        entry of its own (never chained into the save command, 10.3 R1); SessionStart holds exactly
+        one marker command, in its own entry with matcher `compact|clear` (D1); one
+        `InstructionsLoaded` entry runs `rmx rules loaded` (D8); the session-start focus entry is
+        byte-identical to the render without the option (D1: no dispatch built into it); and the
+        render minus those three commands IS the render without the option. The marker entries do
+        not depend on the memory hooks or the checkpoint (10.3 R1: "present whether or not ...").
+        `only-precompact`: the option lists PreCompact alone, so only that entry renders (#c-flag:
+        the list of events whose entries are rendered). `off`: no instruction entry anywhere (the
+        behaviour HEAD already has; the case guards that the option stays opt-in).
+        HEAD: the option is not read, so no marker or loaded command is rendered."""
+        _root, proj = iu.sandbox()
+        flags = _AC1_OPTIONS[option]
+        events = (("PreCompact",) if option == "only-precompact"
+                  else None if option == "off" else iu.INSTRUCTION_EVENTS)
+        base = iu.render_hooks(proj, instructions=None, **flags)
+        on = iu.render_hooks(proj, instructions=events, **flags)
+        if option == "off":
+            assert on == base
+            cmds = [hk["command"] for ents in on.values() for e in ents for hk in e["hooks"]]
+            assert not [c for c in cmds if iu.MARKER_NEEDLE in c or iu.LOADED_NEEDLE in c], cmds
+            assert "InstructionsLoaded" not in on
+            return
+    
+        pre = iu.entries_with(on, "PreCompact", iu.MARKER_NEEDLE)
+>       assert len(pre) == 1, f"AC-1: want exactly one PreCompact marker command; got {pre}"
+E       AssertionError: AC-1: want exactly one PreCompact marker command; got []
+E       assert 0 == 1
+E        +  where 0 = len([])
+
+tests/test_hook_wiring.py:177: AssertionError
+_______________________ test_marker_by_event[precompact] _______________________
+
+source = 'precompact'
+
+    @pytest.mark.parametrize("source", _AC2_CASES)
+    def test_marker_by_event(source):
+        """AC-2 (10.3 AC-2/AC-3 with D1/D2). The whole fan-out of the event fires. PreCompact ->
+        `last_marker(...).source == "precompact"` with a ts inside the run; SessionStart `compact`
+        and `clear` -> those; `resume` and `startup` -> the marker file is unchanged (bytes and
+        mtime), both through the fan-out and when the marker command itself is handed that
+        envelope (D1: it reads `source` and writes nothing for any other event). The marker
+        command's stdout is empty in every case (D2: every PreCompact stdout byte is a summary
+        instruction) and it exits 0. Risk 5: once beside a held writer lock, no daemon up: it does
+        not wait. `compact-option-off`: without the option the SessionStart(compact) fan-out writes
+        no marker (D1: no dispatch inside `--event session-start`).
+        HEAD: no marker command is generated."""
+        root, proj = iu.sandbox()
+        if source == "compact-option-off":
+            hooks = iu.render_hooks(proj, instructions=None)
+            iu.fire(root, hooks, "SessionStart", "compact", iu.session_start_env(proj, S, "compact"))
+            assert not iu.emitted_dir(root, S).exists(), (
+                f"D1: a marker was written with the option off: {list(iu.emitted_dir(root, S).iterdir())}")
+            assert _last(root, S) is None
+            return
+        hooks = iu.render_hooks(proj)
+        marker = iu.marker_file(root, S)
+    
+        if source in ("resume", "startup"):
+            mcmd = iu.the_command(hooks, "PreCompact", iu.MARKER_NEEDLE)
+            r = iu.run_entry(mcmd, root, iu.precompact_env(proj, S))
+            assert r.returncode == 0, r.stderr.decode()[-600:]
+            before = iu.file_state(marker)
+            assert before is not None, "the PreCompact marker entry wrote no marker.json"
+            env_in = iu.session_start_env(proj, S, source)
+            res = iu.fire(root, hooks, "SessionStart", source, env_in)
+            assert not [c for c, _r in res if iu.MARKER_NEEDLE in c], (
+                f"D1: the marker entry's matcher matched {source}")
+            sscmd = iu.the_command(hooks, "SessionStart", iu.MARKER_NEEDLE)
+            r = iu.run_entry(sscmd, root, env_in)
+            assert r.returncode == 0 and r.stdout == b"", (r.returncode, r.stdout, r.stderr)
+            assert iu.file_state(marker) == before, f"AC-2: SessionStart({source}) moved the marker"
+            assert _last(root, S).source == "precompact"
+            return
+    
+        held = iu.held_writer(root) if source == "precompact-beside-held-writer" else None
+        try:
+            t0 = time.time()
+            if source.startswith("precompact"):
+                event, value, want = "PreCompact", "auto", "precompact"
+                env_in = iu.precompact_env(proj, S)
+            else:
+                event, value, want = "SessionStart", source, source
+                env_in = iu.session_start_env(proj, S, source)
+            if held is not None:
+                res = _fire_marker_only(root, hooks, event, value, env_in, timeout=60)
+            else:
+                res = iu.fire(root, hooks, event, value, env_in)
+            t1 = time.time()
+        finally:
+            if held is not None:
+                held.close()
+>       r = iu.result_of(res, iu.MARKER_NEEDLE)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_hook_wiring.py:288: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+results = [('export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; export OBJC_DISABLE_INITIALIZE_FORK_SAFE...mx-to185m3t-r-12/memory/savestate_i1b2sess01.md (0 events, session i1b2sess01); promoted focus_summary_i1b2sess01\n'))]
+needle = 'focus hook --event compact-marker'
+
+    def result_of(results, needle: str) -> subprocess.CompletedProcess:
+        hits = [r for c, r in results if needle in c]
+>       assert len(hits) == 1, (f"the fan-out ran {len(hits)} commands containing {needle!r}: "
+               ^^^^^^^^^^^^^^
+                                f"{[c[-90:] for c, _r in results]}")
+E       AssertionError: the fan-out ran 0 commands containing 'focus hook --event compact-marker': ['alse; rmx save-state --precompact --no-sync --timeout 10 -m "auto: pre-compact checkpoint"']
+
+tests/instruction_units_support.py:307: AssertionError
+________________________ test_marker_by_event[compact] _________________________
+
+source = 'compact'
+
+    @pytest.mark.parametrize("source", _AC2_CASES)
+    def test_marker_by_event(source):
+        """AC-2 (10.3 AC-2/AC-3 with D1/D2). The whole fan-out of the event fires. PreCompact ->
+        `last_marker(...).source == "precompact"` with a ts inside the run; SessionStart `compact`
+        and `clear` -> those; `resume` and `startup` -> the marker file is unchanged (bytes and
+        mtime), both through the fan-out and when the marker command itself is handed that
+        envelope (D1: it reads `source` and writes nothing for any other event). The marker
+        command's stdout is empty in every case (D2: every PreCompact stdout byte is a summary
+        instruction) and it exits 0. Risk 5: once beside a held writer lock, no daemon up: it does
+        not wait. `compact-option-off`: without the option the SessionStart(compact) fan-out writes
+        no marker (D1: no dispatch inside `--event session-start`).
+        HEAD: no marker command is generated."""
+        root, proj = iu.sandbox()
+        if source == "compact-option-off":
+            hooks = iu.render_hooks(proj, instructions=None)
+            iu.fire(root, hooks, "SessionStart", "compact", iu.session_start_env(proj, S, "compact"))
+            assert not iu.emitted_dir(root, S).exists(), (
+                f"D1: a marker was written with the option off: {list(iu.emitted_dir(root, S).iterdir())}")
+            assert _last(root, S) is None
+            return
+        hooks = iu.render_hooks(proj)
+        marker = iu.marker_file(root, S)
+    
+        if source in ("resume", "startup"):
+            mcmd = iu.the_command(hooks, "PreCompact", iu.MARKER_NEEDLE)
+            r = iu.run_entry(mcmd, root, iu.precompact_env(proj, S))
+            assert r.returncode == 0, r.stderr.decode()[-600:]
+            before = iu.file_state(marker)
+            assert before is not None, "the PreCompact marker entry wrote no marker.json"
+            env_in = iu.session_start_env(proj, S, source)
+            res = iu.fire(root, hooks, "SessionStart", source, env_in)
+            assert not [c for c, _r in res if iu.MARKER_NEEDLE in c], (
+                f"D1: the marker entry's matcher matched {source}")
+            sscmd = iu.the_command(hooks, "SessionStart", iu.MARKER_NEEDLE)
+            r = iu.run_entry(sscmd, root, env_in)
+            assert r.returncode == 0 and r.stdout == b"", (r.returncode, r.stdout, r.stderr)
+            assert iu.file_state(marker) == before, f"AC-2: SessionStart({source}) moved the marker"
+            assert _last(root, S).source == "precompact"
+            return
+    
+        held = iu.held_writer(root) if source == "precompact-beside-held-writer" else None
+        try:
+            t0 = time.time()
+            if source.startswith("precompact"):
+                event, value, want = "PreCompact", "auto", "precompact"
+                env_in = iu.precompact_env(proj, S)
+            else:
+                event, value, want = "SessionStart", source, source
+                env_in = iu.session_start_env(proj, S, source)
+            if held is not None:
+                res = _fire_marker_only(root, hooks, event, value, env_in, timeout=60)
+            else:
+                res = iu.fire(root, hooks, event, value, env_in)
+            t1 = time.time()
+        finally:
+            if held is not None:
+                held.close()
+>       r = iu.result_of(res, iu.MARKER_NEEDLE)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_hook_wiring.py:288: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+results = [('export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; export OBJC_DISABLE_INITIALIZE_FORK_SAFE...re any other action: it is the authoritative state; every other tool call is denied until it is read.\n', stderr=b''))]
+needle = 'focus hook --event compact-marker'
+
+    def result_of(results, needle: str) -> subprocess.CompletedProcess:
+        hits = [r for c, r in results if needle in c]
+>       assert len(hits) == 1, (f"the fan-out ran {len(hits)} commands containing {needle!r}: "
+               ^^^^^^^^^^^^^^
+                                f"{[c[-90:] for c, _r in results]}")
+E       AssertionError: the fan-out ran 0 commands containing 'focus hook --event compact-marker': ['FORK_SAFETY=YES; export TOKENIZERS_PARALLELISM=false; rmx focus hook --event session-start', 'FETY=YES; export TOKENIZERS_PARALLELISM=false; rmx recall-state --handoff --max-bytes 9000']
+
+tests/instruction_units_support.py:307: AssertionError
+_________________________ test_marker_by_event[clear] __________________________
+
+source = 'clear'
+
+    @pytest.mark.parametrize("source", _AC2_CASES)
+    def test_marker_by_event(source):
+        """AC-2 (10.3 AC-2/AC-3 with D1/D2). The whole fan-out of the event fires. PreCompact ->
+        `last_marker(...).source == "precompact"` with a ts inside the run; SessionStart `compact`
+        and `clear` -> those; `resume` and `startup` -> the marker file is unchanged (bytes and
+        mtime), both through the fan-out and when the marker command itself is handed that
+        envelope (D1: it reads `source` and writes nothing for any other event). The marker
+        command's stdout is empty in every case (D2: every PreCompact stdout byte is a summary
+        instruction) and it exits 0. Risk 5: once beside a held writer lock, no daemon up: it does
+        not wait. `compact-option-off`: without the option the SessionStart(compact) fan-out writes
+        no marker (D1: no dispatch inside `--event session-start`).
+        HEAD: no marker command is generated."""
+        root, proj = iu.sandbox()
+        if source == "compact-option-off":
+            hooks = iu.render_hooks(proj, instructions=None)
+            iu.fire(root, hooks, "SessionStart", "compact", iu.session_start_env(proj, S, "compact"))
+            assert not iu.emitted_dir(root, S).exists(), (
+                f"D1: a marker was written with the option off: {list(iu.emitted_dir(root, S).iterdir())}")
+            assert _last(root, S) is None
+            return
+        hooks = iu.render_hooks(proj)
+        marker = iu.marker_file(root, S)
+    
+        if source in ("resume", "startup"):
+            mcmd = iu.the_command(hooks, "PreCompact", iu.MARKER_NEEDLE)
+            r = iu.run_entry(mcmd, root, iu.precompact_env(proj, S))
+            assert r.returncode == 0, r.stderr.decode()[-600:]
+            before = iu.file_state(marker)
+            assert before is not None, "the PreCompact marker entry wrote no marker.json"
+            env_in = iu.session_start_env(proj, S, source)
+            res = iu.fire(root, hooks, "SessionStart", source, env_in)
+            assert not [c for c, _r in res if iu.MARKER_NEEDLE in c], (
+                f"D1: the marker entry's matcher matched {source}")
+            sscmd = iu.the_command(hooks, "SessionStart", iu.MARKER_NEEDLE)
+            r = iu.run_entry(sscmd, root, env_in)
+            assert r.returncode == 0 and r.stdout == b"", (r.returncode, r.stdout, r.stderr)
+            assert iu.file_state(marker) == before, f"AC-2: SessionStart({source}) moved the marker"
+            assert _last(root, S).source == "precompact"
+            return
+    
+        held = iu.held_writer(root) if source == "precompact-beside-held-writer" else None
+        try:
+            t0 = time.time()
+            if source.startswith("precompact"):
+                event, value, want = "PreCompact", "auto", "precompact"
+                env_in = iu.precompact_env(proj, S)
+            else:
+                event, value, want = "SessionStart", source, source
+                env_in = iu.session_start_env(proj, S, source)
+            if held is not None:
+                res = _fire_marker_only(root, hooks, event, value, env_in, timeout=60)
+            else:
+                res = iu.fire(root, hooks, event, value, env_in)
+            t1 = time.time()
+        finally:
+            if held is not None:
+                held.close()
+>       r = iu.result_of(res, iu.MARKER_NEEDLE)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_hook_wiring.py:288: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+results = [('export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; export OBJC_DISABLE_INITIALIZE_FORK_SAFE...re any other action: it is the authoritative state; every other tool call is denied until it is read.\n', stderr=b''))]
+needle = 'focus hook --event compact-marker'
+
+    def result_of(results, needle: str) -> subprocess.CompletedProcess:
+        hits = [r for c, r in results if needle in c]
+>       assert len(hits) == 1, (f"the fan-out ran {len(hits)} commands containing {needle!r}: "
+               ^^^^^^^^^^^^^^
+                                f"{[c[-90:] for c, _r in results]}")
+E       AssertionError: the fan-out ran 0 commands containing 'focus hook --event compact-marker': ['FORK_SAFETY=YES; export TOKENIZERS_PARALLELISM=false; rmx focus hook --event session-start', 'RALLELISM=false; rmx memory recall --session-start --k 12 --scope both --pack --timeout 10', "etach '/private/tmp/rmx-to185m3t/h/.claude/projects/-private-tmp-rmx-to185m3t-r-14/memory'", 'FETY=YES; export TOKENIZERS_PARALLELISM=false; rmx recall-state --handoff --max-bytes 9000']
+
+tests/instruction_units_support.py:307: AssertionError
+_________________________ test_marker_by_event[resume] _________________________
+
+source = 'resume'
+
+    @pytest.mark.parametrize("source", _AC2_CASES)
+    def test_marker_by_event(source):
+        """AC-2 (10.3 AC-2/AC-3 with D1/D2). The whole fan-out of the event fires. PreCompact ->
+        `last_marker(...).source == "precompact"` with a ts inside the run; SessionStart `compact`
+        and `clear` -> those; `resume` and `startup` -> the marker file is unchanged (bytes and
+        mtime), both through the fan-out and when the marker command itself is handed that
+        envelope (D1: it reads `source` and writes nothing for any other event). The marker
+        command's stdout is empty in every case (D2: every PreCompact stdout byte is a summary
+        instruction) and it exits 0. Risk 5: once beside a held writer lock, no daemon up: it does
+        not wait. `compact-option-off`: without the option the SessionStart(compact) fan-out writes
+        no marker (D1: no dispatch inside `--event session-start`).
+        HEAD: no marker command is generated."""
+        root, proj = iu.sandbox()
+        if source == "compact-option-off":
+            hooks = iu.render_hooks(proj, instructions=None)
+            iu.fire(root, hooks, "SessionStart", "compact", iu.session_start_env(proj, S, "compact"))
+            assert not iu.emitted_dir(root, S).exists(), (
+                f"D1: a marker was written with the option off: {list(iu.emitted_dir(root, S).iterdir())}")
+            assert _last(root, S) is None
+            return
+        hooks = iu.render_hooks(proj)
+        marker = iu.marker_file(root, S)
+    
+        if source in ("resume", "startup"):
+>           mcmd = iu.the_command(hooks, "PreCompact", iu.MARKER_NEEDLE)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_hook_wiring.py:255: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+hooks = {'PostToolUse': [{'hooks': [{'command': 'export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; ex...YES; export TOKENIZERS_PARALLELISM=false; rmx focus context --top 15', 'type': 'command'}], 'matcher': 'resume'}], ...}
+event = 'PreCompact', needle = 'focus hook --event compact-marker'
+
+    def the_command(hooks: dict, event: str, needle: str) -> str:
+        hits = [c for _e, c in entries_with(hooks, event, needle)]
+>       assert len(hits) == 1, (
+               ^^^^^^^^^^^^^^
+            f"expected exactly one generated {event} command containing {needle!r}; got {hits}")
+E       AssertionError: expected exactly one generated PreCompact command containing 'focus hook --event compact-marker'; got []
+
+tests/instruction_units_support.py:243: AssertionError
+________________________ test_marker_by_event[startup] _________________________
+
+source = 'startup'
+
+    @pytest.mark.parametrize("source", _AC2_CASES)
+    def test_marker_by_event(source):
+        """AC-2 (10.3 AC-2/AC-3 with D1/D2). The whole fan-out of the event fires. PreCompact ->
+        `last_marker(...).source == "precompact"` with a ts inside the run; SessionStart `compact`
+        and `clear` -> those; `resume` and `startup` -> the marker file is unchanged (bytes and
+        mtime), both through the fan-out and when the marker command itself is handed that
+        envelope (D1: it reads `source` and writes nothing for any other event). The marker
+        command's stdout is empty in every case (D2: every PreCompact stdout byte is a summary
+        instruction) and it exits 0. Risk 5: once beside a held writer lock, no daemon up: it does
+        not wait. `compact-option-off`: without the option the SessionStart(compact) fan-out writes
+        no marker (D1: no dispatch inside `--event session-start`).
+        HEAD: no marker command is generated."""
+        root, proj = iu.sandbox()
+        if source == "compact-option-off":
+            hooks = iu.render_hooks(proj, instructions=None)
+            iu.fire(root, hooks, "SessionStart", "compact", iu.session_start_env(proj, S, "compact"))
+            assert not iu.emitted_dir(root, S).exists(), (
+                f"D1: a marker was written with the option off: {list(iu.emitted_dir(root, S).iterdir())}")
+            assert _last(root, S) is None
+            return
+        hooks = iu.render_hooks(proj)
+        marker = iu.marker_file(root, S)
+    
+        if source in ("resume", "startup"):
+>           mcmd = iu.the_command(hooks, "PreCompact", iu.MARKER_NEEDLE)
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_hook_wiring.py:255: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+hooks = {'PostToolUse': [{'hooks': [{'command': 'export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; ex...YES; export TOKENIZERS_PARALLELISM=false; rmx focus context --top 15', 'type': 'command'}], 'matcher': 'resume'}], ...}
+event = 'PreCompact', needle = 'focus hook --event compact-marker'
+
+    def the_command(hooks: dict, event: str, needle: str) -> str:
+        hits = [c for _e, c in entries_with(hooks, event, needle)]
+>       assert len(hits) == 1, (
+               ^^^^^^^^^^^^^^
+            f"expected exactly one generated {event} command containing {needle!r}; got {hits}")
+E       AssertionError: expected exactly one generated PreCompact command containing 'focus hook --event compact-marker'; got []
+
+tests/instruction_units_support.py:243: AssertionError
+_____________ test_marker_by_event[precompact-beside-held-writer] ______________
+
+source = 'precompact-beside-held-writer'
+
+    @pytest.mark.parametrize("source", _AC2_CASES)
+    def test_marker_by_event(source):
+        """AC-2 (10.3 AC-2/AC-3 with D1/D2). The whole fan-out of the event fires. PreCompact ->
+        `last_marker(...).source == "precompact"` with a ts inside the run; SessionStart `compact`
+        and `clear` -> those; `resume` and `startup` -> the marker file is unchanged (bytes and
+        mtime), both through the fan-out and when the marker command itself is handed that
+        envelope (D1: it reads `source` and writes nothing for any other event). The marker
+        command's stdout is empty in every case (D2: every PreCompact stdout byte is a summary
+        instruction) and it exits 0. Risk 5: once beside a held writer lock, no daemon up: it does
+        not wait. `compact-option-off`: without the option the SessionStart(compact) fan-out writes
+        no marker (D1: no dispatch inside `--event session-start`).
+        HEAD: no marker command is generated."""
+        root, proj = iu.sandbox()
+        if source == "compact-option-off":
+            hooks = iu.render_hooks(proj, instructions=None)
+            iu.fire(root, hooks, "SessionStart", "compact", iu.session_start_env(proj, S, "compact"))
+            assert not iu.emitted_dir(root, S).exists(), (
+                f"D1: a marker was written with the option off: {list(iu.emitted_dir(root, S).iterdir())}")
+            assert _last(root, S) is None
+            return
+        hooks = iu.render_hooks(proj)
+        marker = iu.marker_file(root, S)
+    
+        if source in ("resume", "startup"):
+            mcmd = iu.the_command(hooks, "PreCompact", iu.MARKER_NEEDLE)
+            r = iu.run_entry(mcmd, root, iu.precompact_env(proj, S))
+            assert r.returncode == 0, r.stderr.decode()[-600:]
+            before = iu.file_state(marker)
+            assert before is not None, "the PreCompact marker entry wrote no marker.json"
+            env_in = iu.session_start_env(proj, S, source)
+            res = iu.fire(root, hooks, "SessionStart", source, env_in)
+            assert not [c for c, _r in res if iu.MARKER_NEEDLE in c], (
+                f"D1: the marker entry's matcher matched {source}")
+            sscmd = iu.the_command(hooks, "SessionStart", iu.MARKER_NEEDLE)
+            r = iu.run_entry(sscmd, root, env_in)
+            assert r.returncode == 0 and r.stdout == b"", (r.returncode, r.stdout, r.stderr)
+            assert iu.file_state(marker) == before, f"AC-2: SessionStart({source}) moved the marker"
+            assert _last(root, S).source == "precompact"
+            return
+    
+        held = iu.held_writer(root) if source == "precompact-beside-held-writer" else None
+        try:
+            t0 = time.time()
+            if source.startswith("precompact"):
+                event, value, want = "PreCompact", "auto", "precompact"
+                env_in = iu.precompact_env(proj, S)
+            else:
+                event, value, want = "SessionStart", source, source
+                env_in = iu.session_start_env(proj, S, source)
+            if held is not None:
+                res = _fire_marker_only(root, hooks, event, value, env_in, timeout=60)
+            else:
+                res = iu.fire(root, hooks, event, value, env_in)
+            t1 = time.time()
+        finally:
+            if held is not None:
+                held.close()
+>       r = iu.result_of(res, iu.MARKER_NEEDLE)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_hook_wiring.py:288: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+results = [], needle = 'focus hook --event compact-marker'
+
+    def result_of(results, needle: str) -> subprocess.CompletedProcess:
+        hits = [r for c, r in results if needle in c]
+>       assert len(hits) == 1, (f"the fan-out ran {len(hits)} commands containing {needle!r}: "
+               ^^^^^^^^^^^^^^
+                                f"{[c[-90:] for c, _r in results]}")
+E       AssertionError: the fan-out ran 0 commands containing 'focus hook --event compact-marker': []
+
+tests/instruction_units_support.py:307: AssertionError
+___________________ test_marker_by_event[compact-option-off] ___________________
+
+source = 'compact-option-off'
+
+    @pytest.mark.parametrize("source", _AC2_CASES)
+    def test_marker_by_event(source):
+        """AC-2 (10.3 AC-2/AC-3 with D1/D2). The whole fan-out of the event fires. PreCompact ->
+        `last_marker(...).source == "precompact"` with a ts inside the run; SessionStart `compact`
+        and `clear` -> those; `resume` and `startup` -> the marker file is unchanged (bytes and
+        mtime), both through the fan-out and when the marker command itself is handed that
+        envelope (D1: it reads `source` and writes nothing for any other event). The marker
+        command's stdout is empty in every case (D2: every PreCompact stdout byte is a summary
+        instruction) and it exits 0. Risk 5: once beside a held writer lock, no daemon up: it does
+        not wait. `compact-option-off`: without the option the SessionStart(compact) fan-out writes
+        no marker (D1: no dispatch inside `--event session-start`).
+        HEAD: no marker command is generated."""
+        root, proj = iu.sandbox()
+        if source == "compact-option-off":
+            hooks = iu.render_hooks(proj, instructions=None)
+            iu.fire(root, hooks, "SessionStart", "compact", iu.session_start_env(proj, S, "compact"))
+            assert not iu.emitted_dir(root, S).exists(), (
+                f"D1: a marker was written with the option off: {list(iu.emitted_dir(root, S).iterdir())}")
+>           assert _last(root, S) is None
+                   ^^^^^^^^^^^^^^
+
+tests/test_hook_wiring.py:249: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+root = PosixPath('/private/tmp/rmx-to185m3t/r/18/.refmatrix')
+session = 'i1b2sess01', agent_id = None
+
+    def _last(root, session, agent_id=None):
+        from refmatrix import stm
+        if agent_id is None:
+>           return stm.last_marker(root, session)
+                   ^^^^^^^^^^^^^^^
+E           AttributeError: module 'refmatrix.stm' has no attribute 'last_marker'
+
+tests/test_hook_wiring.py:215: AttributeError
+___________________ test_marker_failures[nothing-else-moves] ___________________
+
+case = 'nothing-else-moves'
+capfd = <_pytest.capture.CaptureFixture object at 0x107a767b0>
+
+    @pytest.mark.parametrize("case", _AC3_CASES)
+    def test_marker_failures(case, capfd):
+        """AC-3 (10.3 R3, R4, f5; D2). `nothing-else-moves`: every file under `stm/` but the
+        `.emitted` directory (the ring, `focus.json` and its graph `turn`) is byte-identical around
+        the marker entries of PreCompact, SessionStart(compact) and SessionStart(clear).
+        `unreadable`: a marker file holding `{` reads as `source == "unreadable"` (ts now) with ONE
+        stderr line; the next generated write replaces it. `unwritable-*`: a real 0555
+        `.emitted` directory -> the marker entry exits 1 (never 2, bug-308) with exactly one stderr
+        line, `Error: compaction marker not written: ...`, no traceback, nothing on stdout.
+        `exit-2-never-passed`: an older `rmx` on the hook PATH that exits 2 for the unknown
+        `--event` choice -> the generated marker command exits 1, not 2 (the `_handoff_cmd` rule;
+        the stub is registered in workflow/test_mock_registry.md).
+        HEAD: no marker command is generated, and `stm.last_marker` does not exist."""
+        root, proj = iu.sandbox()
+        hooks = iu.render_hooks(proj)
+        from refmatrix import stm
+    
+        if case == "nothing-else-moves":
+            s = stm.Stm(root, S)
+            s.record("input", "work on build_context in context.py", refs=["build_context"])
+            s.record("tool", "Edit src/refmatrix/context.py", refs=["src/refmatrix/context.py"])
+            before = iu.stm_snapshot(root)
+            assert any(k.endswith(".focus.json") for k in before) and any(
+                k.endswith(".jsonl") for k in before), sorted(before)
+            t0 = time.time()
+            for event, value, env_in in (
+                    ("PreCompact", "auto", iu.precompact_env(proj, S)),
+                    ("SessionStart", "compact", iu.session_start_env(proj, S, "compact")),
+                    ("SessionStart", "clear", iu.session_start_env(proj, S, "clear"))):
+                res = _fire_marker_only(root, hooks, event, value, env_in)
+>               assert len(res) == 1 and res[0][1].returncode == 0, (
+                    event, [(c[-60:], r.returncode, r.stderr[-300:]) for c, r in res])
+E               AssertionError: ('PreCompact', [])
+E               assert (0 == 1)
+E                +  where 0 = len([])
+
+tests/test_hook_wiring.py:341: AssertionError
+_______________________ test_marker_failures[unreadable] _______________________
+
+case = 'unreadable'
+capfd = <_pytest.capture.CaptureFixture object at 0x106f94910>
+
+    @pytest.mark.parametrize("case", _AC3_CASES)
+    def test_marker_failures(case, capfd):
+        """AC-3 (10.3 R3, R4, f5; D2). `nothing-else-moves`: every file under `stm/` but the
+        `.emitted` directory (the ring, `focus.json` and its graph `turn`) is byte-identical around
+        the marker entries of PreCompact, SessionStart(compact) and SessionStart(clear).
+        `unreadable`: a marker file holding `{` reads as `source == "unreadable"` (ts now) with ONE
+        stderr line; the next generated write replaces it. `unwritable-*`: a real 0555
+        `.emitted` directory -> the marker entry exits 1 (never 2, bug-308) with exactly one stderr
+        line, `Error: compaction marker not written: ...`, no traceback, nothing on stdout.
+        `exit-2-never-passed`: an older `rmx` on the hook PATH that exits 2 for the unknown
+        `--event` choice -> the generated marker command exits 1, not 2 (the `_handoff_cmd` rule;
+        the stub is registered in workflow/test_mock_registry.md).
+        HEAD: no marker command is generated, and `stm.last_marker` does not exist."""
+        root, proj = iu.sandbox()
+        hooks = iu.render_hooks(proj)
+        from refmatrix import stm
+    
+        if case == "nothing-else-moves":
+            s = stm.Stm(root, S)
+            s.record("input", "work on build_context in context.py", refs=["build_context"])
+            s.record("tool", "Edit src/refmatrix/context.py", refs=["src/refmatrix/context.py"])
+            before = iu.stm_snapshot(root)
+            assert any(k.endswith(".focus.json") for k in before) and any(
+                k.endswith(".jsonl") for k in before), sorted(before)
+            t0 = time.time()
+            for event, value, env_in in (
+                    ("PreCompact", "auto", iu.precompact_env(proj, S)),
+                    ("SessionStart", "compact", iu.session_start_env(proj, S, "compact")),
+                    ("SessionStart", "clear", iu.session_start_env(proj, S, "clear"))):
+                res = _fire_marker_only(root, hooks, event, value, env_in)
+                assert len(res) == 1 and res[0][1].returncode == 0, (
+                    event, [(c[-60:], r.returncode, r.stderr[-300:]) for c, r in res])
+            assert iu.stm_snapshot(root) == before, "R3: the marker moved the ring or focus graph"
+            _assert_marker(root, S, "clear", t0, time.time())
+            return
+    
+        if case == "unreadable":
+            p = iu.marker_file(root, S)
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text("{")
+            capfd.readouterr()
+            t0 = time.time()
+>           m = _last(root, S)
+                ^^^^^^^^^^^^^^
+
+tests/test_hook_wiring.py:353: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+root = PosixPath('/private/tmp/rmx-to185m3t/r/20/.refmatrix')
+session = 'i1b2sess01', agent_id = None
+
+    def _last(root, session, agent_id=None):
+        from refmatrix import stm
+        if agent_id is None:
+>           return stm.last_marker(root, session)
+                   ^^^^^^^^^^^^^^^
+E           AttributeError: module 'refmatrix.stm' has no attribute 'last_marker'
+
+tests/test_hook_wiring.py:215: AttributeError
+_________________ test_marker_failures[unwritable-precompact] __________________
+
+case = 'unwritable-precompact'
+capfd = <_pytest.capture.CaptureFixture object at 0x106f95090>
+
+    @pytest.mark.parametrize("case", _AC3_CASES)
+    def test_marker_failures(case, capfd):
+        """AC-3 (10.3 R3, R4, f5; D2). `nothing-else-moves`: every file under `stm/` but the
+        `.emitted` directory (the ring, `focus.json` and its graph `turn`) is byte-identical around
+        the marker entries of PreCompact, SessionStart(compact) and SessionStart(clear).
+        `unreadable`: a marker file holding `{` reads as `source == "unreadable"` (ts now) with ONE
+        stderr line; the next generated write replaces it. `unwritable-*`: a real 0555
+        `.emitted` directory -> the marker entry exits 1 (never 2, bug-308) with exactly one stderr
+        line, `Error: compaction marker not written: ...`, no traceback, nothing on stdout.
+        `exit-2-never-passed`: an older `rmx` on the hook PATH that exits 2 for the unknown
+        `--event` choice -> the generated marker command exits 1, not 2 (the `_handoff_cmd` rule;
+        the stub is registered in workflow/test_mock_registry.md).
+        HEAD: no marker command is generated, and `stm.last_marker` does not exist."""
+        root, proj = iu.sandbox()
+        hooks = iu.render_hooks(proj)
+        from refmatrix import stm
+    
+        if case == "nothing-else-moves":
+            s = stm.Stm(root, S)
+            s.record("input", "work on build_context in context.py", refs=["build_context"])
+            s.record("tool", "Edit src/refmatrix/context.py", refs=["src/refmatrix/context.py"])
+            before = iu.stm_snapshot(root)
+            assert any(k.endswith(".focus.json") for k in before) and any(
+                k.endswith(".jsonl") for k in before), sorted(before)
+            t0 = time.time()
+            for event, value, env_in in (
+                    ("PreCompact", "auto", iu.precompact_env(proj, S)),
+                    ("SessionStart", "compact", iu.session_start_env(proj, S, "compact")),
+                    ("SessionStart", "clear", iu.session_start_env(proj, S, "clear"))):
+                res = _fire_marker_only(root, hooks, event, value, env_in)
+                assert len(res) == 1 and res[0][1].returncode == 0, (
+                    event, [(c[-60:], r.returncode, r.stderr[-300:]) for c, r in res])
+            assert iu.stm_snapshot(root) == before, "R3: the marker moved the ring or focus graph"
+            _assert_marker(root, S, "clear", t0, time.time())
+            return
+    
+        if case == "unreadable":
+            p = iu.marker_file(root, S)
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text("{")
+            capfd.readouterr()
+            t0 = time.time()
+            m = _last(root, S)
+            t1 = time.time()
+            err = capfd.readouterr().err
+            assert m is not None and m.source == "unreadable", m
+            assert int(t0) - 1 <= iu.epoch_of(m.ts) <= t1 + 1, m
+            assert len([ln for ln in err.splitlines() if ln.strip()]) == 1, (
+                f"f5: want ONE stderr line for an unreadable marker: {err!r}")
+            r = iu.run_entry(iu.the_command(hooks, "PreCompact", iu.MARKER_NEEDLE), root,
+                             iu.precompact_env(proj, S))
+            assert r.returncode == 0, r.stderr.decode()[-600:]
+            assert _last(root, S).source == "precompact"
+            return
+    
+        if case == "exit-2-never-passed":
+            cmd = iu.the_command(hooks, "PreCompact", iu.MARKER_NEEDLE)
+            home = Path(proj) / "oldhome"
+            (home / "bin").mkdir(parents=True)
+            stub = home / "bin" / "rmx"
+            stub.write_text(_OLD_RMX_NO_MARKER)
+            stub.chmod(0o755)
+            env = h.rmx_env(root)
+            env["HOME"] = str(home)                  # HOOK_ENV puts $HOME/bin first on PATH
+            r = iu.run_entry(cmd, root, iu.precompact_env(proj, S), env=env)
+            assert r.returncode != 2, "bug-308: the marker command passed click's exit 2 through"
+            assert r.returncode == 1, (r.returncode, r.stderr.decode()[-600:])
+            assert r.stdout == b"", r.stdout
+            return
+    
+        d = iu.emitted_dir(root, S)
+        iu.unwritable(d)
+        try:
+            if case == "unwritable-precompact":
+                res = iu.fire(root, hooks, "PreCompact", "auto", iu.precompact_env(proj, S))
+            else:
+                res = iu.fire(root, hooks, "SessionStart", "compact",
+                              iu.session_start_env(proj, S, "compact"))
+        finally:
+            iu.restore(d)
+>       r = iu.result_of(res, iu.MARKER_NEEDLE)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_hook_wiring.py:391: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+results = [('export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; export OBJC_DISABLE_INITIALIZE_FORK_SAFE...mx-to185m3t-r-21/memory/savestate_i1b2sess01.md (0 events, session i1b2sess01); promoted focus_summary_i1b2sess01\n'))]
+needle = 'focus hook --event compact-marker'
+
+    def result_of(results, needle: str) -> subprocess.CompletedProcess:
+        hits = [r for c, r in results if needle in c]
+>       assert len(hits) == 1, (f"the fan-out ran {len(hits)} commands containing {needle!r}: "
+               ^^^^^^^^^^^^^^
+                                f"{[c[-90:] for c, _r in results]}")
+E       AssertionError: the fan-out ran 0 commands containing 'focus hook --event compact-marker': ['alse; rmx save-state --precompact --no-sync --timeout 10 -m "auto: pre-compact checkpoint"']
+
+tests/instruction_units_support.py:307: AssertionError
+___________________ test_marker_failures[unwritable-compact] ___________________
+
+case = 'unwritable-compact'
+capfd = <_pytest.capture.CaptureFixture object at 0x1057af490>
+
+    @pytest.mark.parametrize("case", _AC3_CASES)
+    def test_marker_failures(case, capfd):
+        """AC-3 (10.3 R3, R4, f5; D2). `nothing-else-moves`: every file under `stm/` but the
+        `.emitted` directory (the ring, `focus.json` and its graph `turn`) is byte-identical around
+        the marker entries of PreCompact, SessionStart(compact) and SessionStart(clear).
+        `unreadable`: a marker file holding `{` reads as `source == "unreadable"` (ts now) with ONE
+        stderr line; the next generated write replaces it. `unwritable-*`: a real 0555
+        `.emitted` directory -> the marker entry exits 1 (never 2, bug-308) with exactly one stderr
+        line, `Error: compaction marker not written: ...`, no traceback, nothing on stdout.
+        `exit-2-never-passed`: an older `rmx` on the hook PATH that exits 2 for the unknown
+        `--event` choice -> the generated marker command exits 1, not 2 (the `_handoff_cmd` rule;
+        the stub is registered in workflow/test_mock_registry.md).
+        HEAD: no marker command is generated, and `stm.last_marker` does not exist."""
+        root, proj = iu.sandbox()
+        hooks = iu.render_hooks(proj)
+        from refmatrix import stm
+    
+        if case == "nothing-else-moves":
+            s = stm.Stm(root, S)
+            s.record("input", "work on build_context in context.py", refs=["build_context"])
+            s.record("tool", "Edit src/refmatrix/context.py", refs=["src/refmatrix/context.py"])
+            before = iu.stm_snapshot(root)
+            assert any(k.endswith(".focus.json") for k in before) and any(
+                k.endswith(".jsonl") for k in before), sorted(before)
+            t0 = time.time()
+            for event, value, env_in in (
+                    ("PreCompact", "auto", iu.precompact_env(proj, S)),
+                    ("SessionStart", "compact", iu.session_start_env(proj, S, "compact")),
+                    ("SessionStart", "clear", iu.session_start_env(proj, S, "clear"))):
+                res = _fire_marker_only(root, hooks, event, value, env_in)
+                assert len(res) == 1 and res[0][1].returncode == 0, (
+                    event, [(c[-60:], r.returncode, r.stderr[-300:]) for c, r in res])
+            assert iu.stm_snapshot(root) == before, "R3: the marker moved the ring or focus graph"
+            _assert_marker(root, S, "clear", t0, time.time())
+            return
+    
+        if case == "unreadable":
+            p = iu.marker_file(root, S)
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text("{")
+            capfd.readouterr()
+            t0 = time.time()
+            m = _last(root, S)
+            t1 = time.time()
+            err = capfd.readouterr().err
+            assert m is not None and m.source == "unreadable", m
+            assert int(t0) - 1 <= iu.epoch_of(m.ts) <= t1 + 1, m
+            assert len([ln for ln in err.splitlines() if ln.strip()]) == 1, (
+                f"f5: want ONE stderr line for an unreadable marker: {err!r}")
+            r = iu.run_entry(iu.the_command(hooks, "PreCompact", iu.MARKER_NEEDLE), root,
+                             iu.precompact_env(proj, S))
+            assert r.returncode == 0, r.stderr.decode()[-600:]
+            assert _last(root, S).source == "precompact"
+            return
+    
+        if case == "exit-2-never-passed":
+            cmd = iu.the_command(hooks, "PreCompact", iu.MARKER_NEEDLE)
+            home = Path(proj) / "oldhome"
+            (home / "bin").mkdir(parents=True)
+            stub = home / "bin" / "rmx"
+            stub.write_text(_OLD_RMX_NO_MARKER)
+            stub.chmod(0o755)
+            env = h.rmx_env(root)
+            env["HOME"] = str(home)                  # HOOK_ENV puts $HOME/bin first on PATH
+            r = iu.run_entry(cmd, root, iu.precompact_env(proj, S), env=env)
+            assert r.returncode != 2, "bug-308: the marker command passed click's exit 2 through"
+            assert r.returncode == 1, (r.returncode, r.stderr.decode()[-600:])
+            assert r.stdout == b"", r.stdout
+            return
+    
+        d = iu.emitted_dir(root, S)
+        iu.unwritable(d)
+        try:
+            if case == "unwritable-precompact":
+                res = iu.fire(root, hooks, "PreCompact", "auto", iu.precompact_env(proj, S))
+            else:
+                res = iu.fire(root, hooks, "SessionStart", "compact",
+                              iu.session_start_env(proj, S, "compact"))
+        finally:
+            iu.restore(d)
+>       r = iu.result_of(res, iu.MARKER_NEEDLE)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_hook_wiring.py:391: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+results = [('export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; export OBJC_DISABLE_INITIALIZE_FORK_SAFE...re any other action: it is the authoritative state; every other tool call is denied until it is read.\n', stderr=b''))]
+needle = 'focus hook --event compact-marker'
+
+    def result_of(results, needle: str) -> subprocess.CompletedProcess:
+        hits = [r for c, r in results if needle in c]
+>       assert len(hits) == 1, (f"the fan-out ran {len(hits)} commands containing {needle!r}: "
+               ^^^^^^^^^^^^^^
+                                f"{[c[-90:] for c, _r in results]}")
+E       AssertionError: the fan-out ran 0 commands containing 'focus hook --event compact-marker': ['FORK_SAFETY=YES; export TOKENIZERS_PARALLELISM=false; rmx focus hook --event session-start', 'FETY=YES; export TOKENIZERS_PARALLELISM=false; rmx recall-state --handoff --max-bytes 9000']
+
+tests/instruction_units_support.py:307: AssertionError
+__________________ test_marker_failures[exit-2-never-passed] ___________________
+
+case = 'exit-2-never-passed'
+capfd = <_pytest.capture.CaptureFixture object at 0x106fe1480>
+
+    @pytest.mark.parametrize("case", _AC3_CASES)
+    def test_marker_failures(case, capfd):
+        """AC-3 (10.3 R3, R4, f5; D2). `nothing-else-moves`: every file under `stm/` but the
+        `.emitted` directory (the ring, `focus.json` and its graph `turn`) is byte-identical around
+        the marker entries of PreCompact, SessionStart(compact) and SessionStart(clear).
+        `unreadable`: a marker file holding `{` reads as `source == "unreadable"` (ts now) with ONE
+        stderr line; the next generated write replaces it. `unwritable-*`: a real 0555
+        `.emitted` directory -> the marker entry exits 1 (never 2, bug-308) with exactly one stderr
+        line, `Error: compaction marker not written: ...`, no traceback, nothing on stdout.
+        `exit-2-never-passed`: an older `rmx` on the hook PATH that exits 2 for the unknown
+        `--event` choice -> the generated marker command exits 1, not 2 (the `_handoff_cmd` rule;
+        the stub is registered in workflow/test_mock_registry.md).
+        HEAD: no marker command is generated, and `stm.last_marker` does not exist."""
+        root, proj = iu.sandbox()
+        hooks = iu.render_hooks(proj)
+        from refmatrix import stm
+    
+        if case == "nothing-else-moves":
+            s = stm.Stm(root, S)
+            s.record("input", "work on build_context in context.py", refs=["build_context"])
+            s.record("tool", "Edit src/refmatrix/context.py", refs=["src/refmatrix/context.py"])
+            before = iu.stm_snapshot(root)
+            assert any(k.endswith(".focus.json") for k in before) and any(
+                k.endswith(".jsonl") for k in before), sorted(before)
+            t0 = time.time()
+            for event, value, env_in in (
+                    ("PreCompact", "auto", iu.precompact_env(proj, S)),
+                    ("SessionStart", "compact", iu.session_start_env(proj, S, "compact")),
+                    ("SessionStart", "clear", iu.session_start_env(proj, S, "clear"))):
+                res = _fire_marker_only(root, hooks, event, value, env_in)
+                assert len(res) == 1 and res[0][1].returncode == 0, (
+                    event, [(c[-60:], r.returncode, r.stderr[-300:]) for c, r in res])
+            assert iu.stm_snapshot(root) == before, "R3: the marker moved the ring or focus graph"
+            _assert_marker(root, S, "clear", t0, time.time())
+            return
+    
+        if case == "unreadable":
+            p = iu.marker_file(root, S)
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text("{")
+            capfd.readouterr()
+            t0 = time.time()
+            m = _last(root, S)
+            t1 = time.time()
+            err = capfd.readouterr().err
+            assert m is not None and m.source == "unreadable", m
+            assert int(t0) - 1 <= iu.epoch_of(m.ts) <= t1 + 1, m
+            assert len([ln for ln in err.splitlines() if ln.strip()]) == 1, (
+                f"f5: want ONE stderr line for an unreadable marker: {err!r}")
+            r = iu.run_entry(iu.the_command(hooks, "PreCompact", iu.MARKER_NEEDLE), root,
+                             iu.precompact_env(proj, S))
+            assert r.returncode == 0, r.stderr.decode()[-600:]
+            assert _last(root, S).source == "precompact"
+            return
+    
+        if case == "exit-2-never-passed":
+>           cmd = iu.the_command(hooks, "PreCompact", iu.MARKER_NEEDLE)
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_hook_wiring.py:367: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+hooks = {'PostToolUse': [{'hooks': [{'command': 'export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; ex...YES; export TOKENIZERS_PARALLELISM=false; rmx focus context --top 15', 'type': 'command'}], 'matcher': 'resume'}], ...}
+event = 'PreCompact', needle = 'focus hook --event compact-marker'
+
+    def the_command(hooks: dict, event: str, needle: str) -> str:
+        hits = [c for _e, c in entries_with(hooks, event, needle)]
+>       assert len(hits) == 1, (
+               ^^^^^^^^^^^^^^
+            f"expected exactly one generated {event} command containing {needle!r}; got {hits}")
+E       AssertionError: expected exactly one generated PreCompact command containing 'focus hook --event compact-marker'; got []
+
+tests/instruction_units_support.py:243: AssertionError
+_______________ test_marker_is_per_context[subagent-PreCompact] ________________
+
+who = 'subagent', event = 'PreCompact'
+
+    @pytest.mark.parametrize("who,event", [("subagent", "PreCompact"), ("subagent", "compact"),
+                                           ("teammate", "PreCompact"), ("teammate", "compact")])
+    def test_marker_is_per_context(who, event):
+        """AC-4 (D3, bug-307; P5: a subagent's PreCompact and SessionStart(compact) both carry its
+        `agent_id`). The lead's marker is written first; then the other context's compaction (the
+        lead's `session_id` + its own `agent_id` / `agent_type`) fires the whole fan-out. It writes
+        `marker.<agent_id>.json`, leaves the session's `marker.json` unchanged (bytes and mtime),
+        and `last_marker(root, session, agent_id=...)` reads it, while the lead's read is still
+        the lead's. Before it, that context has no marker of its own (never inherited).
+        HEAD: no marker command is generated."""
+        root, proj = iu.sandbox()
+        hooks = iu.render_hooks(proj)
+        ctx = iu.SUBAGENT if who == "subagent" else iu.TEAMMATE
+        aid = ctx["agent_id"]
+>       r = iu.run_entry(iu.the_command(hooks, "PreCompact", iu.MARKER_NEEDLE), root,
+                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                         iu.precompact_env(proj, S))
+
+tests/test_hook_wiring.py:415: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+hooks = {'PostToolUse': [{'hooks': [{'command': 'export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; ex...YES; export TOKENIZERS_PARALLELISM=false; rmx focus context --top 15', 'type': 'command'}], 'matcher': 'resume'}], ...}
+event = 'PreCompact', needle = 'focus hook --event compact-marker'
+
+    def the_command(hooks: dict, event: str, needle: str) -> str:
+        hits = [c for _e, c in entries_with(hooks, event, needle)]
+>       assert len(hits) == 1, (
+               ^^^^^^^^^^^^^^
+            f"expected exactly one generated {event} command containing {needle!r}; got {hits}")
+E       AssertionError: expected exactly one generated PreCompact command containing 'focus hook --event compact-marker'; got []
+
+tests/instruction_units_support.py:243: AssertionError
+_________________ test_marker_is_per_context[subagent-compact] _________________
+
+who = 'subagent', event = 'compact'
+
+    @pytest.mark.parametrize("who,event", [("subagent", "PreCompact"), ("subagent", "compact"),
+                                           ("teammate", "PreCompact"), ("teammate", "compact")])
+    def test_marker_is_per_context(who, event):
+        """AC-4 (D3, bug-307; P5: a subagent's PreCompact and SessionStart(compact) both carry its
+        `agent_id`). The lead's marker is written first; then the other context's compaction (the
+        lead's `session_id` + its own `agent_id` / `agent_type`) fires the whole fan-out. It writes
+        `marker.<agent_id>.json`, leaves the session's `marker.json` unchanged (bytes and mtime),
+        and `last_marker(root, session, agent_id=...)` reads it, while the lead's read is still
+        the lead's. Before it, that context has no marker of its own (never inherited).
+        HEAD: no marker command is generated."""
+        root, proj = iu.sandbox()
+        hooks = iu.render_hooks(proj)
+        ctx = iu.SUBAGENT if who == "subagent" else iu.TEAMMATE
+        aid = ctx["agent_id"]
+>       r = iu.run_entry(iu.the_command(hooks, "PreCompact", iu.MARKER_NEEDLE), root,
+                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                         iu.precompact_env(proj, S))
+
+tests/test_hook_wiring.py:415: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+hooks = {'PostToolUse': [{'hooks': [{'command': 'export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; ex...YES; export TOKENIZERS_PARALLELISM=false; rmx focus context --top 15', 'type': 'command'}], 'matcher': 'resume'}], ...}
+event = 'PreCompact', needle = 'focus hook --event compact-marker'
+
+    def the_command(hooks: dict, event: str, needle: str) -> str:
+        hits = [c for _e, c in entries_with(hooks, event, needle)]
+>       assert len(hits) == 1, (
+               ^^^^^^^^^^^^^^
+            f"expected exactly one generated {event} command containing {needle!r}; got {hits}")
+E       AssertionError: expected exactly one generated PreCompact command containing 'focus hook --event compact-marker'; got []
+
+tests/instruction_units_support.py:243: AssertionError
+_______________ test_marker_is_per_context[teammate-PreCompact] ________________
+
+who = 'teammate', event = 'PreCompact'
+
+    @pytest.mark.parametrize("who,event", [("subagent", "PreCompact"), ("subagent", "compact"),
+                                           ("teammate", "PreCompact"), ("teammate", "compact")])
+    def test_marker_is_per_context(who, event):
+        """AC-4 (D3, bug-307; P5: a subagent's PreCompact and SessionStart(compact) both carry its
+        `agent_id`). The lead's marker is written first; then the other context's compaction (the
+        lead's `session_id` + its own `agent_id` / `agent_type`) fires the whole fan-out. It writes
+        `marker.<agent_id>.json`, leaves the session's `marker.json` unchanged (bytes and mtime),
+        and `last_marker(root, session, agent_id=...)` reads it, while the lead's read is still
+        the lead's. Before it, that context has no marker of its own (never inherited).
+        HEAD: no marker command is generated."""
+        root, proj = iu.sandbox()
+        hooks = iu.render_hooks(proj)
+        ctx = iu.SUBAGENT if who == "subagent" else iu.TEAMMATE
+        aid = ctx["agent_id"]
+>       r = iu.run_entry(iu.the_command(hooks, "PreCompact", iu.MARKER_NEEDLE), root,
+                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                         iu.precompact_env(proj, S))
+
+tests/test_hook_wiring.py:415: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+hooks = {'PostToolUse': [{'hooks': [{'command': 'export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; ex...YES; export TOKENIZERS_PARALLELISM=false; rmx focus context --top 15', 'type': 'command'}], 'matcher': 'resume'}], ...}
+event = 'PreCompact', needle = 'focus hook --event compact-marker'
+
+    def the_command(hooks: dict, event: str, needle: str) -> str:
+        hits = [c for _e, c in entries_with(hooks, event, needle)]
+>       assert len(hits) == 1, (
+               ^^^^^^^^^^^^^^
+            f"expected exactly one generated {event} command containing {needle!r}; got {hits}")
+E       AssertionError: expected exactly one generated PreCompact command containing 'focus hook --event compact-marker'; got []
+
+tests/instruction_units_support.py:243: AssertionError
+_________________ test_marker_is_per_context[teammate-compact] _________________
+
+who = 'teammate', event = 'compact'
+
+    @pytest.mark.parametrize("who,event", [("subagent", "PreCompact"), ("subagent", "compact"),
+                                           ("teammate", "PreCompact"), ("teammate", "compact")])
+    def test_marker_is_per_context(who, event):
+        """AC-4 (D3, bug-307; P5: a subagent's PreCompact and SessionStart(compact) both carry its
+        `agent_id`). The lead's marker is written first; then the other context's compaction (the
+        lead's `session_id` + its own `agent_id` / `agent_type`) fires the whole fan-out. It writes
+        `marker.<agent_id>.json`, leaves the session's `marker.json` unchanged (bytes and mtime),
+        and `last_marker(root, session, agent_id=...)` reads it, while the lead's read is still
+        the lead's. Before it, that context has no marker of its own (never inherited).
+        HEAD: no marker command is generated."""
+        root, proj = iu.sandbox()
+        hooks = iu.render_hooks(proj)
+        ctx = iu.SUBAGENT if who == "subagent" else iu.TEAMMATE
+        aid = ctx["agent_id"]
+>       r = iu.run_entry(iu.the_command(hooks, "PreCompact", iu.MARKER_NEEDLE), root,
+                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                         iu.precompact_env(proj, S))
+
+tests/test_hook_wiring.py:415: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+hooks = {'PostToolUse': [{'hooks': [{'command': 'export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; ex...YES; export TOKENIZERS_PARALLELISM=false; rmx focus context --top 15', 'type': 'command'}], 'matcher': 'resume'}], ...}
+event = 'PreCompact', needle = 'focus hook --event compact-marker'
+
+    def the_command(hooks: dict, event: str, needle: str) -> str:
+        hits = [c for _e, c in entries_with(hooks, event, needle)]
+>       assert len(hits) == 1, (
+               ^^^^^^^^^^^^^^
+            f"expected exactly one generated {event} command containing {needle!r}; got {hits}")
+E       AssertionError: expected exactly one generated PreCompact command containing 'focus hook --event compact-marker'; got []
+
+tests/instruction_units_support.py:243: AssertionError
+___________________ test_capture_failures_are_counted[input] ___________________
+
+event = 'input'
+
+    @pytest.mark.parametrize("event", iu.CAPTURE_EVENTS)
+    def test_capture_failures_are_counted(event):
+        """AC-8 (D9). Option absent: each of the four capture commands is exactly HEAD's
+        (`<HOOK_ENV>rmx focus hook --event <e> 2>/dev/null || true`). Option on: each is one
+        command holding no `2>/dev/null` and no `|| true`; fired with `<store>/stm` unwritable it
+        exits 0 and `hook_failures.jsonl` gains ONE row; the next SessionStart prints exactly one
+        `rmx focus hook: 1 capture failure(s) since <ts> (last: <event>: <cause>)` line (the event
+        named as the capture event or its hook event) and no dispatcher-failed line; fired again,
+        it prints none. `tool-pre` reaches `Stm._write_inflight`, which swallows an OSError today
+        (a trap for GREEN: C13 says a capture failure is counted).
+        HEAD: the option renders the capture commands unchanged (`2>/dev/null || true`)."""
+        from refmatrix.hooks import HOOK_ENV
+        root, proj = iu.sandbox()
+        iu.install_local(proj)
+        r = iu.apply(root)
+        assert r.returncode == 0, iu.out_of(r)[-1500:]
+        base = _capture_commands(iu.render_hooks(proj, instructions=None))
+        on_hooks = iu.dispatch_hooks(proj)
+        on = _capture_commands(on_hooks)
+        for e in iu.CAPTURE_EVENTS:
+            assert [c for _ev, c in base.get(e, [])] == [
+                HOOK_ENV + f"rmx focus hook --event {e} 2>/dev/null || true"], (e, base.get(e))
+            assert len(on.get(e, [])) == 1, (e, on.get(e))
+            _ev, cmd = on[e][0]
+>           assert "2>/dev/null" not in cmd and "|| true" not in cmd, (
+                f"D9: the {e} capture entry is still masked under the option: {cmd}")
+E           AssertionError: D9: the input capture entry is still masked under the option: export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; export OBJC_DISABLE_INITIALIZE_FORK_SAFETY=YES; export TOKENIZERS_PARALLELISM=false; rmx focus hook --event input 2>/dev/null || true
+E           assert ('2>/dev/null' not in 'export RMX_...null || true'
+E             
+E             '2>/dev/null' is contained here:
+E               ent input 2>/dev/null || true
+E             ?           +++++++++++)
+
+tests/test_hook_wiring.py:508: AssertionError
+___________________ test_capture_failures_are_counted[tool] ____________________
+
+event = 'tool'
+
+    @pytest.mark.parametrize("event", iu.CAPTURE_EVENTS)
+    def test_capture_failures_are_counted(event):
+        """AC-8 (D9). Option absent: each of the four capture commands is exactly HEAD's
+        (`<HOOK_ENV>rmx focus hook --event <e> 2>/dev/null || true`). Option on: each is one
+        command holding no `2>/dev/null` and no `|| true`; fired with `<store>/stm` unwritable it
+        exits 0 and `hook_failures.jsonl` gains ONE row; the next SessionStart prints exactly one
+        `rmx focus hook: 1 capture failure(s) since <ts> (last: <event>: <cause>)` line (the event
+        named as the capture event or its hook event) and no dispatcher-failed line; fired again,
+        it prints none. `tool-pre` reaches `Stm._write_inflight`, which swallows an OSError today
+        (a trap for GREEN: C13 says a capture failure is counted).
+        HEAD: the option renders the capture commands unchanged (`2>/dev/null || true`)."""
+        from refmatrix.hooks import HOOK_ENV
+        root, proj = iu.sandbox()
+        iu.install_local(proj)
+        r = iu.apply(root)
+        assert r.returncode == 0, iu.out_of(r)[-1500:]
+        base = _capture_commands(iu.render_hooks(proj, instructions=None))
+        on_hooks = iu.dispatch_hooks(proj)
+        on = _capture_commands(on_hooks)
+        for e in iu.CAPTURE_EVENTS:
+            assert [c for _ev, c in base.get(e, [])] == [
+                HOOK_ENV + f"rmx focus hook --event {e} 2>/dev/null || true"], (e, base.get(e))
+            assert len(on.get(e, [])) == 1, (e, on.get(e))
+            _ev, cmd = on[e][0]
+>           assert "2>/dev/null" not in cmd and "|| true" not in cmd, (
+                f"D9: the {e} capture entry is still masked under the option: {cmd}")
+E           AssertionError: D9: the input capture entry is still masked under the option: export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; export OBJC_DISABLE_INITIALIZE_FORK_SAFETY=YES; export TOKENIZERS_PARALLELISM=false; rmx focus hook --event input 2>/dev/null || true
+E           assert ('2>/dev/null' not in 'export RMX_...null || true'
+E             
+E             '2>/dev/null' is contained here:
+E               ent input 2>/dev/null || true
+E             ?           +++++++++++)
+
+tests/test_hook_wiring.py:508: AssertionError
+_________________ test_capture_failures_are_counted[tool-pre] __________________
+
+event = 'tool-pre'
+
+    @pytest.mark.parametrize("event", iu.CAPTURE_EVENTS)
+    def test_capture_failures_are_counted(event):
+        """AC-8 (D9). Option absent: each of the four capture commands is exactly HEAD's
+        (`<HOOK_ENV>rmx focus hook --event <e> 2>/dev/null || true`). Option on: each is one
+        command holding no `2>/dev/null` and no `|| true`; fired with `<store>/stm` unwritable it
+        exits 0 and `hook_failures.jsonl` gains ONE row; the next SessionStart prints exactly one
+        `rmx focus hook: 1 capture failure(s) since <ts> (last: <event>: <cause>)` line (the event
+        named as the capture event or its hook event) and no dispatcher-failed line; fired again,
+        it prints none. `tool-pre` reaches `Stm._write_inflight`, which swallows an OSError today
+        (a trap for GREEN: C13 says a capture failure is counted).
+        HEAD: the option renders the capture commands unchanged (`2>/dev/null || true`)."""
+        from refmatrix.hooks import HOOK_ENV
+        root, proj = iu.sandbox()
+        iu.install_local(proj)
+        r = iu.apply(root)
+        assert r.returncode == 0, iu.out_of(r)[-1500:]
+        base = _capture_commands(iu.render_hooks(proj, instructions=None))
+        on_hooks = iu.dispatch_hooks(proj)
+        on = _capture_commands(on_hooks)
+        for e in iu.CAPTURE_EVENTS:
+            assert [c for _ev, c in base.get(e, [])] == [
+                HOOK_ENV + f"rmx focus hook --event {e} 2>/dev/null || true"], (e, base.get(e))
+            assert len(on.get(e, [])) == 1, (e, on.get(e))
+            _ev, cmd = on[e][0]
+>           assert "2>/dev/null" not in cmd and "|| true" not in cmd, (
+                f"D9: the {e} capture entry is still masked under the option: {cmd}")
+E           AssertionError: D9: the input capture entry is still masked under the option: export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; export OBJC_DISABLE_INITIALIZE_FORK_SAFETY=YES; export TOKENIZERS_PARALLELISM=false; rmx focus hook --event input 2>/dev/null || true
+E           assert ('2>/dev/null' not in 'export RMX_...null || true'
+E             
+E             '2>/dev/null' is contained here:
+E               ent input 2>/dev/null || true
+E             ?           +++++++++++)
+
+tests/test_hook_wiring.py:508: AssertionError
+____________________ test_capture_failures_are_counted[say] ____________________
+
+event = 'say'
+
+    @pytest.mark.parametrize("event", iu.CAPTURE_EVENTS)
+    def test_capture_failures_are_counted(event):
+        """AC-8 (D9). Option absent: each of the four capture commands is exactly HEAD's
+        (`<HOOK_ENV>rmx focus hook --event <e> 2>/dev/null || true`). Option on: each is one
+        command holding no `2>/dev/null` and no `|| true`; fired with `<store>/stm` unwritable it
+        exits 0 and `hook_failures.jsonl` gains ONE row; the next SessionStart prints exactly one
+        `rmx focus hook: 1 capture failure(s) since <ts> (last: <event>: <cause>)` line (the event
+        named as the capture event or its hook event) and no dispatcher-failed line; fired again,
+        it prints none. `tool-pre` reaches `Stm._write_inflight`, which swallows an OSError today
+        (a trap for GREEN: C13 says a capture failure is counted).
+        HEAD: the option renders the capture commands unchanged (`2>/dev/null || true`)."""
+        from refmatrix.hooks import HOOK_ENV
+        root, proj = iu.sandbox()
+        iu.install_local(proj)
+        r = iu.apply(root)
+        assert r.returncode == 0, iu.out_of(r)[-1500:]
+        base = _capture_commands(iu.render_hooks(proj, instructions=None))
+        on_hooks = iu.dispatch_hooks(proj)
+        on = _capture_commands(on_hooks)
+        for e in iu.CAPTURE_EVENTS:
+            assert [c for _ev, c in base.get(e, [])] == [
+                HOOK_ENV + f"rmx focus hook --event {e} 2>/dev/null || true"], (e, base.get(e))
+            assert len(on.get(e, [])) == 1, (e, on.get(e))
+            _ev, cmd = on[e][0]
+>           assert "2>/dev/null" not in cmd and "|| true" not in cmd, (
+                f"D9: the {e} capture entry is still masked under the option: {cmd}")
+E           AssertionError: D9: the input capture entry is still masked under the option: export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; export OBJC_DISABLE_INITIALIZE_FORK_SAFETY=YES; export TOKENIZERS_PARALLELISM=false; rmx focus hook --event input 2>/dev/null || true
+E           assert ('2>/dev/null' not in 'export RMX_...null || true'
+E             
+E             '2>/dev/null' is contained here:
+E               ent input 2>/dev/null || true
+E             ?           +++++++++++)
+
+tests/test_hook_wiring.py:508: AssertionError
+_____ test_internal_cli_is_exactly_the_seeded_set_and_quotes_the_decision ______
+
+    def test_internal_cli_is_exactly_the_seeded_set_and_quotes_the_decision():
+>       assert set(verbs.INTERNAL_CLI) == _INTERNAL_SEED, sorted(set(verbs.INTERNAL_CLI) ^ _INTERNAL_SEED)
+E       AssertionError: [('rules', 'fire'), ('rules', 'loaded')]
+E       assert {('derive', '...ompact'), ...} == {('derive', '...ompact'), ...}
+E         
+E         Extra items in the right set:
+E         ('rules', 'fire')
+E         ('rules', 'loaded')
+E         Use -v to get more diff
+
+tests/test_verb_parity.py:844: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_hook_wiring.py::test_instruction_entries_follow_the_recorded_option[on]
+FAILED tests/test_hook_wiring.py::test_instruction_entries_follow_the_recorded_option[on-checkpoint-off]
+FAILED tests/test_hook_wiring.py::test_instruction_entries_follow_the_recorded_option[on-no-memory-hooks]
+FAILED tests/test_hook_wiring.py::test_instruction_entries_follow_the_recorded_option[only-precompact]
+FAILED tests/test_hook_wiring.py::test_marker_by_event[precompact] - Assertio...
+FAILED tests/test_hook_wiring.py::test_marker_by_event[compact] - AssertionEr...
+FAILED tests/test_hook_wiring.py::test_marker_by_event[clear] - AssertionErro...
+FAILED tests/test_hook_wiring.py::test_marker_by_event[resume] - AssertionErr...
+FAILED tests/test_hook_wiring.py::test_marker_by_event[startup] - AssertionEr...
+FAILED tests/test_hook_wiring.py::test_marker_by_event[precompact-beside-held-writer]
+FAILED tests/test_hook_wiring.py::test_marker_by_event[compact-option-off] - ...
+FAILED tests/test_hook_wiring.py::test_marker_failures[nothing-else-moves] - ...
+FAILED tests/test_hook_wiring.py::test_marker_failures[unreadable] - Attribut...
+FAILED tests/test_hook_wiring.py::test_marker_failures[unwritable-precompact]
+FAILED tests/test_hook_wiring.py::test_marker_failures[unwritable-compact] - ...
+FAILED tests/test_hook_wiring.py::test_marker_failures[exit-2-never-passed]
+FAILED tests/test_hook_wiring.py::test_marker_is_per_context[subagent-PreCompact]
+FAILED tests/test_hook_wiring.py::test_marker_is_per_context[subagent-compact]
+FAILED tests/test_hook_wiring.py::test_marker_is_per_context[teammate-PreCompact]
+FAILED tests/test_hook_wiring.py::test_marker_is_per_context[teammate-compact]
+FAILED tests/test_hook_wiring.py::test_capture_failures_are_counted[input] - ...
+FAILED tests/test_hook_wiring.py::test_capture_failures_are_counted[tool] - A...
+FAILED tests/test_hook_wiring.py::test_capture_failures_are_counted[tool-pre]
+FAILED tests/test_hook_wiring.py::test_capture_failures_are_counted[say] - As...
+FAILED tests/test_verb_parity.py::test_internal_cli_is_exactly_the_seeded_set_and_quotes_the_decision
+25 failed, 276 passed in 25.70s
+exit 1

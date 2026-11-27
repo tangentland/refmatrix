@@ -1,0 +1,64 @@
+# local-lane slot=rmxtest5 sha=fde93af6b10bf6e1e7f97e652c861f88318b93f5 start=2026-11-26 12:01:34 load={ 17.33 23.70 22.57 }
+pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest5/lane/runs/i1b3-fmut-B2m.lOnp/src/refmatrix as checked-hash (bug-037)
+..............................F......................................... [ 24%]
+........................................................................ [ 48%]
+........................................................................ [ 72%]
+.....................s.................................................. [ 96%]
+............                                                             [100%]
+=================================== FAILURES ===================================
+__________________ test_overflow_becomes_a_pointer[reversed] ___________________
+
+order = 'reversed'
+
+    @pytest.mark.parametrize("order", list(_CAP_ORDER))
+    def test_overflow_becomes_a_pointer(order):
+        """AC-6 (D6, ADR-0007 #cap). Three gate units match one call, 2,000 B of text each, at
+        priorities 90, 80 and 70: whole, with their labels and the JSON, they exceed the 6,000 B
+        `instruction_pre` channel. The deny's stdout is within the channel; the highest priority
+        is whole; the lowest does not fit and is one pointer line naming its id and its file
+        (`cap-<x>.md`); a `dropped_bytes` ledger row names it. `id-order`: A=90, B=80, C=70;
+        `reversed`: A=70, B=80, C=90, so packing is by priority and not by id (bsd-i1b3 r1 B2).
+        `hook_budget` carries the two channels at the spec's sizes (`instruction_pre` 6,000 B,
+        `instruction_post` 4,000 B).
+        HEAD: no dispatcher command is generated."""
+        prios = _CAP_ORDER[order]
+        top = max(prios, key=prios.get)
+        low = min(prios, key=prios.get)
+        low_id = f"cap-{low.lower()}"
+        root, proj = iu.sandbox()
+        for letter, prio in prios.items():
+            _cap_unit(proj, letter, prio)
+        r = iu.apply(root)
+        assert r.returncode == 0, f"fixture: --apply failed: {iu.out_of(r)[-1500:]}"
+        hooks = iu.dispatch_hooks(proj)
+        before = len(_ledger(root))
+        r = iu.fire_dispatch(root, hooks, iu.bash_env(proj, S, "capcall now"), timeout=60)
+>       out = iu.assert_denied(r, f"CAP-{top}-HEAD", f"CAP-{top}-TAIL")
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_instruction_dispatch.py:525: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+r = CompletedProcess(args=['/bin/bash', '-c', 'export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; ...] 2,000 B not shown: over the instruction_pre hook channel (6,000 B); read .claude/triggers/cap-c.md"}}\n', stderr=b'')
+sentinels = ('CAP-C-HEAD', 'CAP-C-TAIL')
+out = {'hookEventName': 'PreToolUse', 'permissionDecision': 'deny', 'permissionDecisionReason': '[rmx checklist: cap-a]\nCAP... checklist: cap-c] 2,000 B not shown: over the instruction_pre hook channel (6,000 B); read .claude/triggers/cap-c.md'}
+reason = '[rmx checklist: cap-a]\nCAP-A-HEAD capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill ca...x checklist: cap-c] 2,000 B not shown: over the instruction_pre hook channel (6,000 B); read .claude/triggers/cap-c.md'
+s = 'CAP-C-HEAD'
+
+    def assert_denied(r: subprocess.CompletedProcess, *sentinels: str) -> dict:
+        """D4: a deny is JSON at exit 0 with the unit's text as the reason."""
+        assert r.returncode == 0, (r.returncode, r.stderr.decode()[-800:])
+        out = hso(r)
+        assert out is not None, f"no deny: stdout empty; stderr {r.stderr.decode()[-800:]!r}"
+        assert out.get("permissionDecision") == "deny", out
+        reason = str(out.get("permissionDecisionReason") or "")
+        for s in sentinels:
+>           assert s in reason, f"the reason does not carry {s!r}: {reason[:600]!r}"
+                   ^^^^^^^^^^^
+E           AssertionError: the reason does not carry 'CAP-C-HEAD': '[rmx checklist: cap-a]\nCAP-A-HEAD capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfill capfil'
+
+tests/instruction_units_support.py:787: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_instruction_dispatch.py::test_overflow_becomes_a_pointer[reversed]
+1 failed, 298 passed, 1 skipped in 188.24s (0:03:08)
+exit 1

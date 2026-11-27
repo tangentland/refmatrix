@@ -8,7 +8,7 @@ metadata:
   status: approved
   plan: plan-31-pre-mod-loose-ends
   created: 2026-11-15
-  updated: 2026-11-15
+  updated: 2026-11-26
   revision: 3
 ---
 
@@ -28,8 +28,9 @@ metadata:
 > ablation, conditional ([[#s3]]).
 > Two releases: **release A** carries S0, one composite fix ([[#r2-0]]) and bug-256
 > ([[#r0-7]]); **release B** carries S2. The measurement window runs between them. In the
-> POP's release plan ([[plan-of-plans#queue-releases]], ruling L135) release A is part of
-> **R1** and release B is part of **R8**; the capture's count starts at R1's deploy.
+> POP's release plan ([[plan-of-plans#queue-releases]], ruling L135) release A shipped in
+> **R0** (0.85.0, `0a9896eb`, deployed 2026-11-24; it was planned for R1) and release B is part
+> of **R8**; the capture's count started at the 0.85.0 deploy (L297 (2)).
 > Queue: S0 is row 5 of [[plan-of-plans#queue]]; S0b to S3 are row 14. Plan-10's dedupe (10.5,
 > 10.6, 10.4, 10.2) is post-mod (ruling L128); 10.3 stays pre-mod. Nothing here waits on either.
 > Feeds 21.5 phase M and plan-30's 30.6 ([[#handoff]]).
@@ -62,6 +63,35 @@ rel: reinforces -> [[feedback_causal_story_before_evidence]]
 rel: reinforces -> [[feedback_reuse_shared_stoplist]]
 rel: reinforces -> [[feedback_clean_corpus_hides_a_dead_gate]]
 rel: recalls -> [[project_1113_used_signal_injection_arc]]
+
+**Amended 2026-11-26 (spec alignment).** S0b to S3 were checked against `master` by
+align-r14-16; the lead's rulings L297 (1)-(3) and the user's answers Q108, Q109 and Q110 (all a)
+are written into the sections below. S0 is built (release A) and its text is untouched. What
+changed, each at its anchor with its authority:
+- the header and [[#files-release]]: release A shipped in R0 (0.85.0), not R1;
+- [[#ac-0-17]]: the live reading is recorded (L297 (2));
+- [[#s0b-intro]]: the scorer is built ahead of row 14, as its own small task (L297 (1));
+- [[#r0b-1-body]]: the PRIMER file and the transcript archive are inputs (L297 (3), Q110);
+- [[#r0b-2-rules]]: Bash targets come from `shell_calls.calls`; `out_of_project` (L297 (3));
+- [[#r0b-3]]: `compact_boundary` is the boundary's source, `uncovered` splits into
+  `primer_only` and `nowhere`, and a `held_out` class is added (L297 (3), Q109), with their
+  fixture cases in [[#ac-0b-1]];
+- [[#r0b-5-body]]: labelled sets are committed as hashed fixtures (L255);
+- [[#r0b-6-body]]: regimes by `rmx_version` plus each install-window and rate instant;
+- [[#r1-0-body]], [[#ac-1-0]], [[#d2]]: the window counts context segments, not sessions (Q108),
+  and recall's band is read on a window that opens at I1.h's install (L226);
+- [[#r1-2]]: `nx` counts dropped-with-text and `avoidable_unverified` is printed beside `A`,
+  with its case in [[#ac-1-2]]; an `insufficient` kind is re-read by I1.i's review, also in
+  [[#handoff-list]];
+- [[#actions-table]] (recall), [[#r2-1-body]], [[#ac-2-3]]: S2 re-reads its bands from the
+  latest 400 prompts before release B, and each knob is a recorded flag;
+- [[#ac-2-0]]: done (`655fad9f`); [[#ac-2-5]]: U1's rate and the `held_out` class (Q109);
+- [[#s3-list]], [[#ac-3-1]]: the lead's read replaces the ch-bsd review (L165, L231 (2));
+- [[#limits-cannot]] item 5 and [[#out-of-scope-list]]: tool-keyed rules are I1.c's and
+  subagent context is I1.g's (L214, L226).
+{#amended-2026-11-26}
+
+rel: derives-from -> [[spec-alignment-2026-11-26#rows-14-16]]
 
 ## Why {#why}
 
@@ -181,7 +211,9 @@ Written before any number, so the result cannot be argued into a story afterward
    the tool legs cannot see it ([[task-21.7-behavioural-use#why]]). This under-credits the
    recall block most, which is why this task never cuts recall below a shrink
    ([[#actions]]).
-5. **Delegated discovery.** No injection reaches a subagent, and this project's main loop is an
+5. **Delegated discovery.** No injection reaches a subagent until I1.g's agent-start context
+   installs at I1's window 2 (L226; that install is a regime mark for the dispatch stratum,
+   [[#r0b-6-body]]), and this project's main loop is an
    orchestrating lead that dispatches agents (0.13 to 0.47 dispatches per prompt by regime). A
    search an agent ran is not a main-loop discovery call. Dispatches per prompt are reported
    beside every rate, and prompts whose turn dispatches an agent are a stratum.
@@ -514,7 +546,9 @@ unless the test says so.
   first 100 captured hook prompts in this store, the p95 of `capture_ms` is read against
   [[#r0-5-live]], and the row that applied, the settings changed and their instants are
   recorded in the measurement doc. On a miss the lead's first act is the off marker. No row of
-  that table needs a release. {#ac-0-17}
+  that table needs a release. **Read and recorded 2026-11-26 (L297 (2)):** scan `capture_ms`
+  p95 was 0.6 ms over the first 100 hook prompts, mode `names`; the window start stays at the
+  0.85.0 deploy ([[spec-alignment-2026-11-26#rows-14-16-rulings]]). {#ac-0-17}
 - **AC-0.18 (RED): the capture switch turns off the capture only, and the mode is a setting.**
   `test_the_capture_switch_leaves_telemetry_on`, parametrised over `RMX_INJECTION_CAPTURE=0`
   and the marker file: no capture directory is created, and the call's `query.log` row and
@@ -527,13 +561,22 @@ unless the test says so.
 
 The primary score ([[plan-31-pre-mod-loose-ends#t5]] step 0b; the user, 2026-11-15: "one way
 for us to score context relevance is if it reduces your usage of grep & other similar
-commands"). {#s0b-intro}
+commands"). **Built ahead of row 14 (L297 (1)):** the scorer (`scripts/score-injection-blocks.py`
+and its tests, no `src/`) is its own small group-B task, dispatched before the rest of row 14,
+because ADR 0007 `#primer` and I1.h's PRIMER read both need it. That task's spec is the script
+and test requirements of this section and of [[#ac-1-1]] and [[#ac-1-2]], which test the same
+script; the labelling, the window's reading and S2 to S3 stay row 14's. {#s0b-intro}
 
 ### R0b.1: the scorer and its inputs {#r0b-1}
 
-One script, `scripts/score-injection-blocks.py`, standard library only. Inputs are paths given
-on the command line, never discovered by a walk: capture day files, transcript files, and an
-output directory. It joins a capture record to its transcript `hook_success` record by session,
+One script, `scripts/score-injection-blocks.py`, standard library only apart from
+`refmatrix.shell_calls` ([[#r0b-2-rules]]). Inputs are paths given
+on the command line, never discovered by a walk: capture day files, transcript files, the
+PRIMER file (`.refmatrix/PRIMER.md`, for [[#r0b-3]]'s `primer_only` class; L297 (3)), and an
+output directory. Transcripts that Claude Code has pruned (it keeps 30 days) are given from the
+archive at `/Volumes/littlebig/refmatrix-measurement-archive/transcripts/`, which
+`scripts/archive-transcripts.sh` fills and which is never committed (Q110 = a, announced and
+started 2026-11-26). It joins a capture record to its transcript `hook_success` record by session,
 then by time, then confirms by text (`stdout` starts with the record's delivered text). Every
 unjoined record is counted, in both directions. {#r0b-1-body}
 
@@ -561,6 +604,10 @@ Target rules, from the pilot's matcher corrections
   `unscorable`.
 - Heredoc and commit-message bodies are not tokenised. A path held in a shell variable is
   unknown.
+- **A Bash command is segmented by `refmatrix.shell_calls.calls(cmd, cwd)`** (pure, merged
+  `58649a55`), the one command segmenter; the scorer writes no second one (L297 (3)).
+- **A path outside the project root is `out_of_project`:** counted, in no rate (21.5 D15's
+  rule; L297 (3)). The lead reads clone paths, and no injection covers them.
 - Calls are ordered by their own start, not by a ring timestamp.
 - **Required reads are excluded:** a `Read` of a file that the same turn then edits or writes.
 - **Prompt-named targets are flagged:** a target that appears in the prompt's own text (read
@@ -570,7 +617,8 @@ Target rules, from the pilot's matcher corrections
 ### R0b.3: the classes {#r0b-3}
 
 Each scorable call gets one class, against the session's injections since the last compaction
-boundary. Precedence is top to bottom. `lag` is the number of prompts since the block that
+boundary. The boundary is the transcript's `compact_boundary` record: recall events carry no
+`source` key (L297 (3)). Precedence is top to bottom. `lag` is the number of prompts since the block that
 matched (0 is this prompt's own injection).
 
 | Class | Rule | Scored against |
@@ -578,9 +626,10 @@ matched (0 is this prompt's own injection).
 | `self_found` | a **fetch** whose path appeared in the output of an earlier main-loop call in the same turn (a grep listed it, then the agent read it) | nothing: counted, in no rate. The agent found it; the injection did not give it |
 | `followed` | a **fetch** whose path is in a delivered block; or a **search** that matches a delivered block only through its path argument (a grep inside a file the injection delivered). Not `prompt_named`, and not touched by the agent earlier in the session before that delivery | a **candidate** credit to the block. It counts only once labelled CAUSED or INFORMED ([[#r0b-5]]) |
 | `ignored` | a **search** whose searched name or pattern itself is in a delivered block | **the agent**, never the injection ([[#r0b-4]]) |
+| `held_out` | the target is an item U1 withheld on a prompt of the segment: a `held_out` row joined by `query_id` ([[task-U1-use-observations]] D3; Q109 = a) | nothing: counted, in no rate. Without the class a withheld item's target would score `uncovered` |
 | `avoidable` | the target is only in a dropped block (`dropped_bytes`, `dropped_tokens`) | the cut: the cap's cost |
 | `avoidable_unverified` | the target matches only a `not_built` name | the cut, unverified |
-| `uncovered` | in no block | retrieval: a relevance or coverage gap |
+| `uncovered` | in no block. Printed as two parts whose sum it is (L297 (3)): `primer_only`, the target is in the PRIMER file; `nowhere`, it is not | retrieval: a relevance or coverage gap. `primer_only` is the share only the PRIMER could have served, and `nowhere` lists the missed targets, locally (ADR 0007 `#primer`) |
 | `unscorable` / `required` / `prompt_named` fetch | counted, in no rate | — |
 {#r0b-3-table}
 
@@ -629,8 +678,10 @@ nothing for it (`plan-31 D4`, [[#d4]]). {#r0b-4-remedy}
 - Labellers are agent forks under one rubric. ch-bsd blind-labels at least 60 pairs. The gate
   is on the Wilson 95% lower bound of the agreement, which must be at least 80% (55 of 60
   agreeing reaches it; 25 pairs at 80% agreement would have a lower bound of 61%).
-- Pair ids, labels and one-line paraphrases stay in the output directory; the repository gets
-  the pair list's sha256 and the counts.
+- Pair ids and one-line paraphrases stay in the output directory. The repository gets the
+  labelled set as a hashed fixture: one row per pair with the pair's hash and its label, no
+  paraphrase, beside the pair list's sha256 and the counts (L255: the pilot's labels, kept only
+  on disk, were lost; L297 (3)).
 {#r0b-5-body}
 
 ### R0b.6: the before/after split {#r0b-6}
@@ -646,7 +697,17 @@ delivered output. For A and B the rest cannot be split into `avoidable` and `unc
 for the part the harness previewed away (`stdout` minus `content`), which is reported as
 `previewed`. The table is descriptive ([[#limits-cannot]] item 2). An on/off alternation is
 considered only if this table is the only thing standing between two bands, and then it is
-S3's question, not this step's. {#r0b-6-body}
+S3's question, not this step's.
+
+**Regimes after release A (L297 (3)).** D is not one regime. The capture already spans three
+versions (0.85.0, 0.85.1, 0.86.0); bug-325 (0.87.0) changes the memory items in both payloads;
+I1's install windows 1 and 2 and U1's rate follow (L226, L252). Regimes are therefore listed by
+the capture's `rmx_version` plus each install-window instant and each rate instant (a write of
+`use-holdout.rate`), and every rate is printed per regime. A kind pools only across regimes
+that left its payload alone, which is the reason C and D pool above. For A and B the transcripts
+come from the archive ([[#r0b-1-body]]); where a transcript was pruned before the archive
+started, that regime's columns are `sizing.py`'s committed counts only (Q110).
+{#r0b-6-body}
 
 ### S0b acceptance criteria {#s0b-acceptance}
 
@@ -657,7 +718,9 @@ Tests are in `tests/test_score_injection_blocks.py`, on a synthetic fixture unde
   `test_each_class_is_assigned_by_its_rule`: the fixture holds one call per row of
   [[#r0b-3-table]] and per exclusion of [[#r0b-2-rules]], among them a grep-then-read chain
   (`self_found`), a grep inside a delivered file (`followed`) and a grep for a delivered name
-  (`ignored`); each gets exactly its class. At base the script does not exist. {#ac-0b-1}
+  (`ignored`); each gets exactly its class. At base the script does not exist. The fixture
+  also holds one `primer_only`, one `nowhere`, one `held_out` and one `out_of_project` call
+  (L297 (3), Q109). {#ac-0b-1}
 - **AC-0b.2 (RED): precedence, lag and overlap.**
   `test_delivered_outranks_dropped_and_lag_is_counted` (a target dropped at lag 0 and delivered
   at lag 2 is `ignored` or `followed` with `lag 2`, not `avoidable`);
@@ -689,7 +752,10 @@ release A's deploy in this store, or at the instant the mode was changed if [[#r
 changed it, and closes when all three hold:
 
 1. at least **400** hook-fired main-loop prompts with a joined capture record;
-2. in at least **6** sessions of 20 or more such prompts each;
+2. in at least **6** context segments of 20 or more such prompts each. A context segment runs
+   from a session start or a compaction to the next compaction, read from the transcript's
+   `compact_boundary` records (Q108 = a; this was 6 sessions, but sessions now run for days:
+   the capture held 2 sessions, of 153 and 70 prompts, in its first 3 days);
 3. every block kind was **delivered** on at least **80** prompts. The band's `insufficient`
    row reads delivered prompts, so the window closes on the same count.
 
@@ -699,7 +765,12 @@ minimums come from [[#sized-week]] and from the bands: with 80 prompts and no us
 is the kind most likely to hold the window open: it was delivered on 3 of the first 22 regime-C
 prompts (ch-bsd r1), a rate at which 80 deliveries take about 590 prompts. Capture coverage
 must be at least 95% of hook calls in the window, and the join rate at least 95%, or the window
-does not count ([[#r0-6]]). {#r1-0-body}
+does not count ([[#r0-6]]). The 400 prompts, the 80 delivered per kind and the 800 are unchanged
+by Q108; no number had been scored when the unit changed, so the change is blind.
+
+**Recall's window (L226, L297 (3)).** The recall cut waits for I1.h, so recall's band is read
+on a window that opens at I1.h's install, with the same three minimums. The first window
+reports recall's rows of [[#r1-1-table]] with no band. {#r1-0-body}
 
 ### R1.1: what is measured per block kind {#r1-1}
 
@@ -725,12 +796,16 @@ Every rate carries its Wilson 95% interval on prompts and its per-session range.
 
 Written here before the window opens ([[feedback_go_no_go_ranges_not_predrop]]). A band is
 read from intervals, not point estimates. `U` is the Wilson 95% interval of `u`, `A` that of
-`a`, `nd` the prompts on which the kind was delivered and `nx` those on which it was dropped.
+`a`, `nd` the prompts on which the kind was delivered and `nx` those on which it was dropped
+with its text in the capture (`dropped_bytes`, `dropped_tokens`). Under the `names` default
+(L158) a `not_built` block carries no text: it counts in neither `nx` nor `A`, and its calls
+are printed as `avoidable_unverified` beside `A`. If adding those calls to `a` would move a
+kind out of row 2, the kind is `ambiguous`, as row 4 (L297 (3)).
 The rows are tried top to bottom and cover every case.
 
 | # | Condition | Band | What S2 does |
 |---|---|---|---|
-| 1 | `nd` under 80 | `insufficient` | nothing; 21.5 phase M reads it again |
+| 1 | `nd` under 80 | `insufficient` | nothing; I1.i's review reads it again (L297 (3); this was 21.5 phase M, whose R14 reads no band of the capture) |
 | 2 | `U` upper under 5%, and (`nx` under 40, or `A` upper under 5%) | `cut` | the kind's cut action ([[#actions]]) |
 | 3 | `U` upper under 5%, `nx` at least 40, and `A` lower at or over 5% | `cut-was-the-cap` | not cut: the useful part was the part being dropped. Its budget share or order changes so that part is delivered |
 | 4 | `U` upper under 5%, `nx` at least 40, and `A` crosses 5% | `ambiguous` (on `a`) | the window runs on to 800 prompts; still ambiguous: `shrink` by default ([[#d5]]) |
@@ -766,7 +841,7 @@ The table is confirmed before the numbers (`plan-31 D3`, [[#d3]]). `keep` means 
 | `content` | the generated hook passes `--no-content` (knob exists) | `--content-tokens 300` (exists) |
 | `symbol_other` | `--max-other-concepts 0` (new knob) | `--max-other-concepts 2` |
 | `composite` | the generated hook passes `--no-composite` (exists); the focus graph, `rmx focus` and the MCP composite verb are unchanged. The user is asked again with the number in hand before release B ([[#d3]]) | `--composite-k 1` (exists) |
-| `recall` | **no cut in this task**: its use is the kind the tool legs cannot see ([[#limits-cannot]] item 4). The floor is the shrink | `--k` 12 → 6 on the per-prompt hook (exists) |
+| `recall` | **no cut in this task**: its use is the kind the tool legs cannot see ([[#limits-cannot]] item 4). The floor is the shrink. Its band is read on the window that opens at I1.h's install ([[#r1-0-body]]; L226) | `--k` 12 → 6 on the per-prompt hook (exists) |
 {#actions-table}
 
 No action removes the scan-prompt hook or the recall hook. {#actions-floor}
@@ -788,7 +863,8 @@ The composite's shrink no longer drops the external bridges, for which no knob e
 ### S1 acceptance criteria {#s1-acceptance}
 
 - **AC-1.0 (gate): the window is valid.** The measurement doc opens with the window's counts
-  against [[#r1-0]]: prompts, sessions, per-kind delivered counts, capture coverage, join rate.
+  against [[#r1-0]]: prompts, context segments (Q108 = a), per-kind delivered counts, capture
+  coverage, join rate.
   A window that misses a minimum is extended or reported as invalid; no band is read from it.
   {#ac-1-0}
 - **AC-1.1 (RED at base): the rates are computed as defined.**
@@ -798,7 +874,9 @@ The composite's shrink no longer drops the external bridges, for which no knob e
 - **AC-1.2 (RED): the band table is total and read from intervals.**
   `test_band_assignment_follows_the_intervals`: one fixture kind per row of [[#r1-2-table]]
   (seven), among them a kind whose point estimate is under 5% while `U` crosses it (row 7) and
-  a kind with `U` upper under 5% whose `A` crosses 5% on 40 or more drops (row 4).
+  a kind with `U` upper under 5% whose `A` crosses 5% on 40 or more drops (row 4), and a kind
+  that meets row 2 until its `avoidable_unverified` calls are added to `a`, which reads
+  `ambiguous` (L297 (3)).
   `test_every_count_gets_exactly_one_band`: for `nd` in 80, 160 and 400, every pair of use and
   avoidable counts maps to exactly one row. {#ac-1-2}
 - **AC-1.3 (measurement): the result.** `workflow/measurements/task-31.5-block-use-<date>.md`
@@ -848,7 +926,16 @@ What each action needs, and so what kind of test proves it:
 | `cut-was-the-cap` | the order or budget share of the kind, by the two knobs above or `--max-tokens` | RED when a new knob is needed; else characterization | RED |
 {#r2-1-table}
 
-A new knob is built only if its action is selected. {#r2-1-body}
+A new knob is built only if its action is selected.
+
+**Amended 2026-11-26 (L297 (3)).** S2 acts on bands re-read from the capture's latest 400
+prompts before release B, not on the first window's reading alone. The first window fills at
+about 2026-11-29, and release B (R8) comes after I1.h moves about 50 KB out of always-on context
+and I1.g adds agent-start context; the capture stays on ([[#d6]]). The re-read uses the same
+scorer, minimums and band table, and the measurement doc prints both readings. Recall's action
+is selected only from the window that opens at I1.h's install ([[#r1-0-body]]). Each selected
+knob is a recorded flag in `.claude/rmx-hooks.json`, which the generator reads. Install windows
+are user-gated (L226), and a fleet repo takes the flag at its H1.f window. {#r2-1-body}
 
 ### R2.2: what stays out of S2 {#r2-2}
 
@@ -863,7 +950,8 @@ order are post-mod as well ([[plan-of-plans#post-mod]]). {#r2-2-body}
   `scan-prompt`, `store.py`, `the`, `buigger`, `question` prints `scan-prompt, store.py` and
   `question` only when the store holds that concept);
   `test_a_topic_with_no_printable_member_is_not_emitted`;
-  `test_the_focus_graph_is_unchanged_by_the_filter` (characterization). {#ac-2-0}
+  `test_the_focus_graph_is_unchanged_by_the_filter` (characterization). **Done:** the member
+  filter shipped in release A (`655fad9f`, an ancestor of `master`; L297 (3)). {#ac-2-0}
 - **AC-2.1 (per selected action, kind of test per [[#r2-1-table]]).**
   `tests/test_scan_block_cuts.py`, named `test_<kind>_<action>`: with the action's knob, the
   real command's payload on a throwaway store has the block absent or within its new budget,
@@ -877,14 +965,19 @@ order are post-mod as well ([[plan-of-plans#post-mod]]). {#r2-2-body}
   generated `scan_cmd` (and the per-prompt recall command, if recall shrinks) contains the
   flag. This is the RED test of every action whose knob already exists. {#ac-2-2}
 - **AC-2.3 (gate): installed equals generated.** `rmx install-hooks --check` is clean after the
-  lead's re-install, here and in every fleet repo, each behind a backup. {#ac-2-3}
+  lead's re-install, here and in every fleet repo, each behind a backup. The check covers each
+  selected knob's flag in `.claude/rmx-hooks.json`; this repo installs at a user-gated window
+  (L226) and each fleet repo at its H1.f window (L297 (3)). {#ac-2-3}
 - **AC-2.4 (guard): the 0.84.0 order holds.** `tests/test_scan_prompt_block_order.py`,
   `tests/test_stm_composite_injection.py` and `tests/test_scanorder_r2_l120.py` stay green;
   an expectation changed on purpose is named in the summary with its reason. {#ac-2-4}
 - **AC-2.5 (measurement, live): the cut is visible.** Over the first 100 captured prompts after
   release B, delivered bytes per prompt by kind are below the window's, by the amount the
-  actions predict; discovery calls per prompt are reported beside them, descriptively.
-  {#ac-2-5}
+  actions predict; discovery calls per prompt are reported beside them, descriptively. U1's
+  held-out rate is set when this task's window closes (Q109 = a; L252 had set it at 400
+  prompts), so the first window holds no withheld item, while the re-read of [[#r2-1-body]]
+  and this reading do: there a withheld item's target is `held_out` ([[#r0b-3-table]]), in no
+  rate. {#ac-2-5}
 
 ## S3: ablation, only for an ambiguous band {#s3}
 
@@ -900,12 +993,14 @@ Runs only for a kind still `ambiguous` at 800 prompts, and only on the user's go
   calls with the kind (interval excluding zero): `keep`. No difference: `shrink`. The result
   never yields `cut`: 30 pairs cannot show the absence of an effect.
 - **The protocol's remaining detail** (the replay harness, the judge for "same first file") is
-  written as an amendment to this spec and reviewed by ch-bsd before any replay runs. 21.7's
+  written as an amendment to this spec and read by the lead before any replay runs (L165 and
+  L231 (2): no ch-bsd round on a spec; L297 (3)). 21.7's
   judge ([[task-21.7-behavioural-use#scope]]) is the method it reuses.
 - **Without it:** an ambiguous kind takes `shrink`, the reversible middle action.
 {#s3-list}
 
-- **AC-3.1 (gate, conditional).** No replay runs before the amendment is approved; the
+- **AC-3.1 (gate, conditional).** No replay runs before the amendment is approved on the
+  lead's read (L297 (3)); the
   measurement doc records either the ablation's result or "not run: `shrink` by default".
   {#ac-3-1}
 
@@ -986,9 +1081,10 @@ base.
 
 Both releases change a hook's output or the store's logs, so each is a major release (`0.N.0`)
 gated by the full suite on merged `master` ([[orchestration#release]]). Neither is a release of
-its own: release A ships in R1 and release B in R8 of [[plan-of-plans#queue-releases]]. The
+its own: release A shipped in R0 (0.85.0, `0a9896eb`; it was planned for R1) and release B
+ships in R8 of [[plan-of-plans#queue-releases]]. The
 fallback of [[#ac-0-17]] is a setting inside R1, not a release
-([[plan-of-plans#queue-releases-contingent]], ruling L140). Release A changes no hook command;
+([[release-plan#queue-releases-contingent]], ruling L140). Release A changes no hook command;
 `hooks.py` is edited only in release B. {#files-release}
 
 ## Risks {#risks}
@@ -1036,8 +1132,10 @@ fallback of [[#ac-0-17]] is a setting inside R1, not a release
 
 ## What this task hands on {#handoff}
 
-- **21.5 phase M:** per-leg label precision for `followed`, the capture itself as its delivered
-  set by block, and any kind left `insufficient`.
+- **21.5 phase M:** per-leg label precision for `followed`, and the capture itself as its
+  delivered set by block (phase M splits its units by the capture's block kind, report-only,
+  joined by `query_id`). A kind left `insufficient` is re-read by I1.i's review, which reads
+  this capture (ADR 0007 `#context-review`), not by phase M (L297 (3)).
 - **Plan-30's 30.6** ([[plan-30-materialisation#t6]]): the `uncovered` counts by target kind,
   and a local, uncommitted list of the uncovered targets for its evaluation grid.
 - **Plan-10's dedupe, post-mod** (ruling L128): repetition per kind ([[#r1-1-table]]) and the
@@ -1050,10 +1148,12 @@ fallback of [[#ac-0-17]] is a setting inside R1, not a release
 
 - Item-level dedup, labels by kind, curator status on change: plan-10, post-mod.
 - Any presentation change beyond block order, including pointer-line renders and per-item-kind
-  filters ([[#actions-removed]]), and tool-keyed rules: post-mod ([[plan-of-plans#post-mod]]).
+  filters ([[#actions-removed]]): post-mod ([[plan-of-plans#post-mod]]). Tool-keyed rules
+  are I1.c's, pre-mod (L214, L226).
 - Retrieval quality (what `uncovered` needs): plan-30 and 30.6.
 - STM admission (bug-166): 25.3.
-- Subagent context: no injection reaches a subagent today, and none is added.
+- Subagent context: no injection reaches a subagent today, and none is added here. I1.g adds
+  it at I1's window 2 (L226), which is a regime mark for this task's dispatch stratum.
 - bug-182's latency, beyond not making it worse than [[#r0-5-bands]] allows.
 - The `.refmatrix/` ignore lines of fleet repositories (bug-261).
 {#out-of-scope-list}
@@ -1074,7 +1174,8 @@ spec. {#decisions-status}
 - **plan-31 D2: "a week" is counted,** as at least 400 prompts in at least 6 sessions of 20 or
   more, at least 80 per block kind, closing at 800. Revision 2 states the per-kind count as
   delivered prompts, the count the bands read (ch-bsd r1 S6). Amended into [[#r1-0]],
-  [[#ac-1-0]]. {#d2}
+  [[#ac-1-0]]. **Amended 2026-11-26 (Q108 = a):** the 6 are context segments of 20 or more
+  prompts, not sessions; the 400, the 80 and the 800 are unchanged. {#d2}
 - **plan-31 D3: the band action table is confirmed before the numbers,** and the composite's
   cut (`--no-composite` in the generated hook) is put to the user again with the number in
   hand before release B. Revision 2 narrowed the table to actions with a knob and a test

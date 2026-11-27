@@ -71,3 +71,52 @@ reason. {#role}
    and counts to the lead as text.
 
 {#verify-body}
+
+## The U1 fold (L291, L293) {#fold}
+
+Added 2026-11-26 15:44. ch-bsd's r1 ([[bsd-u1-r1-7d40e30c]]) found 4 BULLSHIT, 5 GATE and 3
+SKETCHY. L291 folds them all into one RED-then-GREEN fold before the rate is set. red-u1's
+RED is `red-u1-fold` at `2168cec7`, cut from your `7d40e30c`: 8 failing for their named reasons,
+89 passing (lane log `u1-fold-final`). Fetch it from `/Volumes/littlebig/refmatrix-red-u1` and
+build on top of it. Time box: 60 minutes from 15:44. {#fold-what}
+
+**What to build (L291):**
+1. B1: choose the arm by file, hashed on `path` when the item has one. A held-out path withholds
+   every span carrying it, a path-bearing concept included. A concept with a path is classed by
+   its path.
+2. B2: an earlier `held_out` row of the same key in the same context counts as `already-held`.
+3. B3: compare the cue with the concept id of the item's name, recorded at write time.
+4. B4: the used-lookup also matches the session's `held_out` rows (`ref_query_id` names the
+   held_out row). The agent-usage fold keeps them out.
+5. S1: scope=global items are never held out.
+6. S2: every context boundary in a session comes from the ring's compaction events (SessionStart
+   `compact`). The newest marker is only the fallback.
+7. S3 + G4: the cue wait takes `min(RMX_CUE_LOOKUP_TIMEOUT_S, left())` on both legs. A failed or
+   timed-out lookup is counted as `cue_error` on the `query.log` row.
+8. M1: scan footers are recomputed after a withhold. M2: `_echo_pack`'s length mismatch is
+   counted and said.
+
+{#fold-build}
+
+**L293, the rulings on red-u1's traps (binding):**
+1. The knob is `RMX_CUE_LOOKUP_TIMEOUT_S`.
+2. B3's and B4's own sessions, K and L, stand.
+3. G2: under S1 the global events-file appendability check can never be reached. Delete it along
+   with S1. S1's case stands for G2.
+4. G3: name the render whose withheld cut overlaps an item that stays, and send it to the lead.
+   If there is one, red-u1 writes its case. If none exists, the overlap guard cannot fire:
+   delete it (CLAUDE.md `#no-mocks`) and say so in your summary.
+5. S3's replica leg is built like the daemon leg, `reply(min(RMX_CUE_LOOKUP_TIMEOUT_S, left()))`.
+   Only the daemon leg has a test, because no real state routes a slow lookup to the replica.
+6. M1 and M2 have no RED case. Fold them yourself, and the lead checks the diff.
+
+{#fold-rulings}
+
+**Done when:**
+- the 8 RED cases pass on your final sha;
+- mutants on the fold's `src/` change each fail a test (B1-B4, S1, S2, the cue knob), with logs;
+- the U1 verify set (the 4 U1 files plus every importer of a changed module) passes on the final
+  sha, with bug-297's E lines compared against master;
+- you return a summary as text, holding the sha, the logs, the mutant table and the G3 answer.
+
+A confirm-lite follows. {#fold-done}

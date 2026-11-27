@@ -7,7 +7,7 @@ metadata:
   node_type: plan
   status: approved
   created: 2026-11-14
-  updated: 2026-11-15
+  updated: 2026-11-26
 ---
 
 # Plan 30: adjacency and bitmap materialisation {#root}
@@ -41,6 +41,22 @@ rel: related-to -> [[feedback_measure_the_outcome_not_the_wall]]
 rel: related-to -> [[feedback_measure_the_path_users_run]]
 rel: related-to -> [[feedback_prefer_existing_infra]]
 rel: related-to -> [[feedback_no_silent_failures]]
+rel: related-to -> [[task-dq1-operational-content-out-of-graph]]
+rel: related-to -> [[task-bug216-denotes-fold-evaluation]]
+
+**Amended 2026-11-26 (spec alignment).** The plan and its tasks were checked against `master`
+at `9e6204f9`: nothing is built and every requirement is still needed. What changed here:
+(1) [[#order-list]] and [[#t6-summary]] gain G22 and G30, as POP row 10 orders them: G22
+(operational content out of the derivations) runs after 30.4 and release C, and G30 (the
+`denotes` fold evaluation) is folded into 30.6. (2) [[#t6-summary]] no longer orders a ch-bsd
+round on the 30.6 spec (L165: no ch-bsd on specs), and 30.6 is specced when it enters the L232
+window, and [[#order-list]] says one ch-bsd pass
+per task. (3) [[#releases-notes]] records release C as a regime mark for 31.5's capture and
+for U1 (the record's ruling 3), and Q102 = a for the tasks' full-suite criteria. The task
+amendments are in 30.1, 30.2, 30.4 and 30.5; 30.0 and 30.3 are aligned and unedited.
+{#amended-2026-11-26}
+
+rel: derives-from -> [[spec-alignment-2026-11-26#rows-9-10]]
 
 ## Why {#why}
 
@@ -168,13 +184,21 @@ Admitted under the pre-mod freeze ([[plan-of-plans#freeze]]; the user, 2026-11-1
 using ADR-0004's per-type evaluation grid ([[adr-0004-unified-location-space-index#q-expansion]])
 on the production path? Types that do not earn their bytes stop being produced or injected; types
 that do get their weight from the measurement. Go/no-go bands are written before the run. **Spec
-pending** (ch-architect on Fable, then ch-bsd), written when plan-30 starts; it does not gate
-30.0-30.5, and it runs after 30.4 so it measures the daemon-held adjacency path. {#t6-summary}
+pending** (ch-architect on Fable, one page and just in time; no ch-bsd round on the spec, L165),
+written when 30.6 enters the L232 window, the five queue items after the one in flight (it read
+"written when plan-30 starts"); it does not gate
+30.0-30.5, and it runs after 30.4 so it measures the daemon-held adjacency path. **G22 and G30
+(POP row 10; amended 2026-11-26).** G22 ([[task-dq1-operational-content-out-of-graph]]) edits
+the adjacency this plan rebuilds, so it runs after 30.4 and release C and before 30.6; each
+fleet store's re-derive is its own store event. G30 ([[task-bug216-denotes-fold-evaluation]],
+the `denotes` fold evaluation) is folded into 30.6: `denotes` is one of the edge types 30.6
+measures, on the same grid and the same production path. {#t6-summary}
 
 ## Order {#order}
 
-30.0 ∥ 30.5 (independent; tests only, and one method) → 30.1 → 30.2 → 30.3 → 30.4 → 30.6. Each task
-runs RED → GREEN → mutation → ch-bsd. {#order-list}
+30.0 ∥ 30.5 (independent; tests only, and one method) → 30.1 → 30.2 → 30.3 → 30.4 → **G22**
+(after release C) → 30.6, with **G30** folded in ([[#t6-summary]]; POP row 10). Each task
+runs RED → GREEN → mutation → ch-bsd (one pass, L165). {#order-list}
 
 ## Releases {#releases}
 
@@ -191,6 +215,12 @@ runs RED → GREEN → mutation → ch-bsd. {#order-list}
   latency is 30.4's acceptance).
 - 30.1 is not released alone: it changes no caller.
 - Version numbers are the lead's, at each release.
+- **Release C is a regime mark** (amended 2026-11-26, the record's ruling 3): it changes the
+  rerank path, so 31.5's capture and U1 read the prompts before and after it as two regimes
+  ([[task-30.4-daemon-adjacency-ppr-op#amended-2026-11-26]]).
+- **Each task's full-suite criterion is the release gate's run** (Q102 = a): a branch runs the
+  verify set, and the gate's full suite on merged `master` is the criterion's run (30.1 AC-7,
+  30.2 AC-10, 30.5 AC-8).
 {#releases-notes}
 
 ## Not doing {#not-doing}

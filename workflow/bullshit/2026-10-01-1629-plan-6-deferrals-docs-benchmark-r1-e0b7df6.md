@@ -16,7 +16,7 @@ tags: [bsd, audit, plan-6, deferrals, docs, benchmark]
 until the third full-suite attempt returned at 12:57 — see [[#suite]]. Per ch-bsd r4 #m-1-r4, one value, no
 override on the commit date.)
 **Round:** r1 — FIRST PASS. plan-6 has never been through this gate.
-**Plan:** `workflow/plans/plan-6-deferrals-docs-benchmark.md` (`metadata.status: in-progress`; all five task specs read `status: complete`)
+**Plan:** `workflow/finished/plans/plan-6-deferrals-docs-benchmark.md` (`metadata.status: in-progress`; all five task specs read `status: complete`)
 **Authors in range:** Todd Holley / Fable 5.1 (tasks 6.2, 6.3) and Todd Holley / Opus 5 (1M) (tasks 6.1, 6.4, 6.5) / orchestrator
 **Commits examined:** `2e65d98`, `1aedb41` (6.2) · `6e5d534`, `098774a` (6.3) · `33bdda4`, `f926768` (6.5) · `1f65b0d`, `8efef73` (6.1) · `89b179a`, `9a3b5d8` (6.4 / bug-034) · `8469632` (6.5 anchor)
 
@@ -51,8 +51,8 @@ live verification below was taken on the deployed build, not on `[UNVERIFIED]` c
 ### BULLSHIT: plan-6 resolved Q1 as "delete `duckdb_view.py`", then un-resolved it on a re-check whose three stated facts are all false {#b-1}
 
 **File:** `src/refmatrix/duckdb_view.py:1-7`, `src/refmatrix/store.py:713-717` and `:1753-1769`,
-`workflow/plans/plan-6-deferrals-docs-benchmark.md#q1` / `#decisions-log`,
-`workflow/plans/plan-6-deferrals-docs-benchmark-tasks/task-6.1-plan-6-deferrals-docs-benchmark.md` (the
+`workflow/finished/plans/plan-6-deferrals-docs-benchmark.md#q1` / `#decisions-log`,
+`workflow/finished/plans/plan-6-deferrals-docs-benchmark-tasks/task-6.1-plan-6-deferrals-docs-benchmark.md` (the
 "Correction to this spec" paragraph)
 
 **What:** The originating finding this whole plan exists to close said of `duckdb_view.py`: *"the facade is
@@ -126,7 +126,7 @@ rel: contradicts -> [[claude#no-mocks]]
 ### BULLSHIT: task 6.4's only measurable requirement — "registry lists **every** file that monkeypatches an external boundary" — is disproved by one grep, and four of the six offenders predate the task's own close {#b-2}
 
 **File:** `workflow/test_mock_registry.md`,
-`workflow/plans/plan-6-deferrals-docs-benchmark-tasks/task-6.4-plan-6-deferrals-docs-benchmark.md#requirements`
+`workflow/finished/plans/plan-6-deferrals-docs-benchmark-tasks/task-6.4-plan-6-deferrals-docs-benchmark.md#requirements`
 and `#closing`
 
 **What:** Task 6.4's `## Requirements` is two clauses; the second is *"registry lists every file that
@@ -211,7 +211,7 @@ rel: contradicts -> [[claude#development-guidelines]]
 ### SKETCHY: task 6.4 is marked `complete` with no implementation summary, which its own Definition of done and CLAUDE.md both call mandatory {#s-2}
 
 **File:** `workflow/implementation_summaries/` (51 files; none for 6.4),
-`workflow/plans/plan-6-deferrals-docs-benchmark-tasks/task-6.4-plan-6-deferrals-docs-benchmark.md#done`
+`workflow/finished/plans/plan-6-deferrals-docs-benchmark-tasks/task-6.4-plan-6-deferrals-docs-benchmark.md#done`
 
 **What:** 6.1, 6.2, 6.3 and 6.5 each have `workflow/implementation_summaries/task-6.N-plan-6-deferrals-docs-benchmark.md`.
 6.4 does not, while its `## Definition of done` requires *"Implementation summary at

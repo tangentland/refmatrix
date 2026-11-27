@@ -76,7 +76,7 @@ rel: contradicts -> [[bsd-pattern-tests-prove-existence-not-wiring]]
 
 ### MEH: `workflow/plan-of-plans.md` still lists plan 1 as `in-progress` while the plan file says `completed` {#m-3-r4}
 
-**File:** `workflow/plan-of-plans.md:21`, `workflow/plans/plan-1-deploy-runtime.md:8`
+**File:** `workflow/plan-of-plans.md:21`, `workflow/finished/plans/plan-1-deploy-runtime.md:8`
 **What:** the status flip in 851ff17 touched the plan file only. `plan-of-plans.md` is the first hop of the source-of-truth order in CLAUDE.md and disagrees with the second.
 **Fix:** flip both in the same commit — after [[#b-1-r4]] is closed, not before.
 

@@ -1,7 +1,7 @@
 """bug-178 AC-3 timing harness: `pagerank.store_scores` on 50,000 entities, DuckDB backend.
 
 Not a pass/fail test. Run once at HEAD (before GREEN) and once after, on the same machine, and
-record both in workflow/plans/task-bug178-bulk-write-helper.md (#measured-head / AC-3). The
+record both in workflow/finished/plans/task-bug178-bulk-write-helper.md (#measured-head / AC-3). The
 pre-registered bar is the new path >= 5x faster; less than that is reported, not lowered.
 
     PYTHONPATH=<checkout>/src <dev venv python> workflow/measurements/bug178-store-scores.py \

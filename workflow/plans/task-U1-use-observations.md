@@ -5,7 +5,7 @@ title: "Task U1: use observations, recorded only: the recall-event log gains the
 tags: [task, u1, used-signal, telemetry, recall-events, held-out, scan-prompt, prompt-recall]
 metadata:
   node_type: task
-  status: approved
+  status: in-progress
   created: 2026-11-25
   author: ch-architect (Fable 5.2)
 ---
@@ -124,6 +124,7 @@ new feature, one new file, `tests/test_use_observations.py`. {#acceptance-lead}
 - **AC-4 Nothing takes the place.** At rate 1 the payload is the base payload minus the
   withheld spans: no item appears that the base call did not deliver.
   `…::test_no_backfill[channel]`. {#ac-4}
+- **Amended 2026-11-27 (L317, L320; bug-348):** AC-2's "the other two are delivered" and AC-4's "base payload minus the withheld spans" exempt exactly one item: a kept pathless anchor whose every entry was withheld. It is cut with its section (as rate 0 drops a bundle with nothing to show), is in `retrieved`, is not delivered and has no `held_out` row. Every other ineligible item is delivered. {#ac-2-4-amended-2026-11-27}
 - **AC-5 Not recorded, not withheld.** With `REFMATRIX_NO_TELEMETRY` set, and with the event
   file's directory read-only, a rate-1 call delivers everything, prints one stderr line and
   exits as the base call does. `…::test_no_holdout_without_a_record[case]`. {#ac-5}

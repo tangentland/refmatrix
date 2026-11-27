@@ -1,0 +1,78 @@
+# local-lane slot=rmxtest6 sha=0db0d3417590770f603fb2839d64d129ebaabcb0 start=2026-11-26 14:10:07 load={ 21.91 19.39 19.56 }
+pyc-guard: recompiled 26 timestamp pyc(s) under /Users/rmxtest6/lane/runs/u1-mut-M8.hHgs/src/refmatrix as checked-hash (bug-037)
+...FF                                                                    [100%]
+=================================== FAILURES ===================================
+_________________ test_pull_calls_keep_everything[agent-scan] __________________
+
+uo = {'cue_ids': {13, 14, 15, 18, 19, 20, ...}, 'daemon': <tests.task21_1_support.SandboxDaemon object at 0x113908050>, 'root': PosixPath('/private/tmp/rmx-ri9flhcz/r/1/.refmatrix')}
+route = 'agent-scan'
+
+    @pytest.mark.parametrize("route", ["cli-context", "mcp-recall", "session-start",
+                                       "agent-scan", "agent-prompt-recall"])
+    def test_pull_calls_keep_everything(uo, route):
+        """AC-6 / D4: a call the agent made (`rmx context`, the MCP recall) is never thinned: at
+        rate 1 it delivers what it delivers at rate 0, writes no `held_out` row, and its rows keep
+        `arm: fixed`, `policy: fixed-v0`. The `session-start` route is D4's other exclusion (the
+        generated SessionStart recall is a hook, but not a prompt channel). The `agent-scan` and
+        `agent-prompt-recall` routes (L283 (2)) run the two prompt channels as the agent's own CLI
+        calls (invocation `agent`): only the arm's invocation test keeps them whole, so they kill
+        M8. A guard (passes at base src, where nothing is ever withheld); kills M8 and X6 (the arm
+        on session_start)."""
+        root = uo["root"]
+        d0, _r0 = _pull(root, route, _sid("pull0"))
+        with rate(root, "1"):
+            d1, r1 = _pull(root, route, _sid("pull1"))
+        assert d0, f"fixture: the {route} call delivered nothing"
+        assert any(eligible(n, k) for n, k in d0), f"fixture: nothing eligible in {sorted(d0)}"
+>       assert d1 == d0, f"AC-6: the {route} call was thinned at rate 1: {sorted(d0 - d1)}"
+E       AssertionError: AC-6: the agent-scan call was thinned at rate 1: [('corpus/wombat_guide.md', 'doc'), ('corpus/wombat_mod.py', 'code'), ('wombat_guide.md', 'doc')]
+E       assert {('wombat_gui...', 'concept')} == {('corpus/wom...', 'concept')}
+E         
+E         Extra items in the right set:
+E         ('corpus/wombat_mod.py', 'code')
+E         ('corpus/wombat_guide.md', 'doc')
+E         ('wombat_guide.md', 'doc')
+E         Use -v to get more diff
+
+tests/test_use_observations.py:653: AssertionError
+_____________ test_pull_calls_keep_everything[agent-prompt-recall] _____________
+
+uo = {'cue_ids': {13, 14, 15, 18, 19, 20, ...}, 'daemon': <tests.task21_1_support.SandboxDaemon object at 0x113908050>, 'root': PosixPath('/private/tmp/rmx-ri9flhcz/r/1/.refmatrix')}
+route = 'agent-prompt-recall'
+
+    @pytest.mark.parametrize("route", ["cli-context", "mcp-recall", "session-start",
+                                       "agent-scan", "agent-prompt-recall"])
+    def test_pull_calls_keep_everything(uo, route):
+        """AC-6 / D4: a call the agent made (`rmx context`, the MCP recall) is never thinned: at
+        rate 1 it delivers what it delivers at rate 0, writes no `held_out` row, and its rows keep
+        `arm: fixed`, `policy: fixed-v0`. The `session-start` route is D4's other exclusion (the
+        generated SessionStart recall is a hook, but not a prompt channel). The `agent-scan` and
+        `agent-prompt-recall` routes (L283 (2)) run the two prompt channels as the agent's own CLI
+        calls (invocation `agent`): only the arm's invocation test keeps them whole, so they kill
+        M8. A guard (passes at base src, where nothing is ever withheld); kills M8 and X6 (the arm
+        on session_start)."""
+        root = uo["root"]
+        d0, _r0 = _pull(root, route, _sid("pull0"))
+        with rate(root, "1"):
+            d1, r1 = _pull(root, route, _sid("pull1"))
+        assert d0, f"fixture: the {route} call delivered nothing"
+        assert any(eligible(n, k) for n, k in d0), f"fixture: nothing eligible in {sorted(d0)}"
+>       assert d1 == d0, f"AC-6: the {route} call was thinned at rate 1: {sorted(d0 - d1)}"
+E       AssertionError: AC-6: the agent-prompt-recall call was thinned at rate 1: [('project_wombat_note_01', 'memory'), ('project_wombat_note_02', 'memory'), ('project_wombat_note_03', 'memory'), ('project_wombat_note_05', 'memory'), ('project_wombat_note_06', 'memory'), ('project_wombat_note_07', 'memory')]
+E       assert {('feedback_w...7', 'memory')} == {('feedback_w...memory'), ...}
+E         
+E         Extra items in the right set:
+E         ('project_wombat_note_05', 'memory')
+E         ('project_wombat_note_03', 'memory')
+E         ('project_wombat_note_02', 'memory')
+E         ('project_wombat_note_06', 'memory')
+E         ('project_wombat_note_01', 'memory')
+E         ('project_wombat_note_07', 'memory')
+E         Use -v to get more diff
+
+tests/test_use_observations.py:653: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_use_observations.py::test_pull_calls_keep_everything[agent-scan]
+FAILED tests/test_use_observations.py::test_pull_calls_keep_everything[agent-prompt-recall]
+2 failed, 3 passed in 16.39s
+exit 1

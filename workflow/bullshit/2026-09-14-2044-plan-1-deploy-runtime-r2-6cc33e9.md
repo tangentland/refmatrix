@@ -75,7 +75,7 @@ rel: contradicts -> [[bsd-plan1-deploy-runtime-cabce24#s-8]]
 
 ### MEH: `identity: unknown` rows stay off the alert; task 4.4 still lacks the code-path criterion {#m-4-r2}
 
-**File:** `src/refmatrix/hub.py:940-950` (`_queue_row_is_hot` ignores `identity == "unknown"`), `workflow/plans/plan-4-daemon-resilience-tasks/task-4.4-plan-4-daemon-resilience.md`
+**File:** `src/refmatrix/hub.py:940-950` (`_queue_row_is_hot` ignores `identity == "unknown"`), `workflow/finished/plans/plan-4-daemon-resilience-tasks/task-4.4-plan-4-daemon-resilience.md`
 **What:** orderly is still served by the unsupervised pid 39128 at 0.65.0 (direct ping in this audit); its launchd service is in `spawn scheduled / last exit code = 1`. `hub status` now says `[UNVERIFIED v0.65.0]` (good), but the queue row is not hot, so the alert channel is silent about a daemon the fleet cannot identify. First round asked for "orderly reports `code_path` under `~/refmatrix/src`" as a 4.4 acceptance criterion; the spec is unchanged. Carry-over, not re-escalated: nothing in the summary claims otherwise.
 **Fix:** `or q.get("identity") == "unknown"` in `_queue_row_is_hot`; add the criterion to task 4.4.
 

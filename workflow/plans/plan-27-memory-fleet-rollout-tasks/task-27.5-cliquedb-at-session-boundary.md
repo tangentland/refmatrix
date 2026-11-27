@@ -7,7 +7,7 @@ metadata:
   node_type: task
   status: pending
   plan: plan-27-memory-fleet-rollout
-  updated: 2026-11-13
+  updated: 2026-11-15
 ---
 
 # Task 27.5: cliquedb, staged {#root}
@@ -38,13 +38,18 @@ itself.
    - There is NO idle-timer fallback. A resumed session edits the paths it loaded from the old
      `MEMORY.md`, and a Write that recreates a top-level file with an existing id would trip
      26.2's duplicate refusal.
-   - Back up first, with `--store-from-memdir` (B2). Then `--apply`.
+   - Back up first, with `--store-from-memdir` (B2). Then `--apply`. A bridge that reports
+     `deferred` is re-run after the named job ends, before AC-3
+     ([[task-26.5-memory-organise-verb#fresh-deferred]]).
    - cliquedb's 29 prose lines are carried (B4).
 3. **AC-3: verify.**
    - `--check` is clean.
    - In cliquedb's root, `rmx memory recall "<phrase unique to savestate_7c4e19d2a8f3>"` returns
      it with `--include-session` and NOT in hook mode. This shows the type rewrite reached the
-     store, which matters to bug-164.
+     store, which matters to bug-164. "Hook mode" is the generated SessionStart command as
+     deployed (`rmx memory recall --session-start --k 12 --scope both --pack --timeout 10`,
+     `hooks.py:396-397` at `b2f74b0`): run by hand in cliquedb's root, its output does not name
+     the save-state (named 2026-11-15, [[#rev-note-fresh]]).
    - `rmx recall-state` resumes.
 4. **AC-4: report back on the bus** with the counts and the tarball path.
 
@@ -67,6 +72,10 @@ itself.
    - **Check, by name and count.** Read through the row's store's daemon: the memory's `x#…`
      anchor concepts equal the file's `{#anchor}` set, by name and count. Before the restore the
      set is empty. Record both reads.
+   - **A surplus is bug-206, not a failure of this AC (2026-11-15).** bug-206 is open: a heading
+     deleted in place leaves its `x#…` concept behind. If the store holds an anchor the file no
+     longer has, the restore still passes when every anchor of the file is present by name; the
+     surplus names are recorded against bug-206. A missing anchor fails, as before.
    - The bug-202 row's restore note is closed with the result and the log path.
 
 ## Files to Create / Modify {#files}
@@ -89,8 +98,11 @@ Answers [[bsd-plan26-27-spec-review-r1-96feccd]].
 
 ## Lines that change under plan-review Q8 b (2026-11-13) {#q8-b}
 
-Q8 is open ([[open-questions]]). This spec holds under Q8 a or c. Under Q8 b (save-states kept
-out at ingest), AC-3's `rmx memory recall` of `savestate_7c4e19d2a8f3` cannot pass, and with it
+**Closed 2026-11-13: Q8 = a, as amended by Q9 (D-Q1 is final,
+[[plan-review-2026-11-13#d-q1]]).** AC-3 stands as written. {#q8-b-closed}
+
+As written while Q8 was open ([[open-questions]]): this spec holds under Q8 a or c. Under Q8 b
+(save-states kept out at ingest), AC-3's `rmx memory recall` of `savestate_7c4e19d2a8f3` cannot pass, and with it
 goes its point that "the type rewrite reached the store". It is replaced by `rmx recall-state`
 alone, plus a check that the file's `metadata.type` was rewritten. AC-1's 4 type rewrites (file
 edits) stay.
@@ -118,6 +130,36 @@ rel: derives-from -> [[bsd-spec-t2-r2-091dec9]]
 
 | decision | basis | status |
 |---|---|---|
-| The spec-wave revisions in this file are approved by the lead on the user's pattern (d9co) after ch-bsd bsd-spec-t2 r8 MEH-only (0B/0S/2M), folded at `8ea3230` per L66 with no further round | `workflow/bullshit/2026-11-14-0105-spec-t2-r8-e3cd4c7.md` (over `spec-wave-t2` up to `e3cd4c7`; r1-r7 in the same ledger) | `metadata.status` stays `pending`, which means approved to build within the records above |
+| The spec-wave revisions in this file are approved by the lead on the user's pattern (d9co) after ch-bsd bsd-spec-t2 r8 MEH-only (0B/0S/2M), folded at `8ea3230` per L66 with no further round | [[bsd-spec-t2-r8-e3cd4c7]] (over `spec-wave-t2` up to `e3cd4c7`; r1-r7 in the same ledger) | `metadata.status` stays `pending`, which means approved to build within the records above |
 
 rel: derives-from -> [[bsd-spec-t2-r8-e3cd4c7]]
+
+## Revision note (2026-11-15, freshness) {#rev-note-fresh}
+
+Re-read at `master` `b2f74b0`. The memory review found this spec ready with edits. The plan-wide
+tables are in [[plan-27-memory-fleet-rollout#rev-note-fresh]]. Status is unchanged (`pending`).
+
+rel: derives-from -> [[plan-review-fable-2026-11-14-memory]]
+
+| source | change | where |
+|---|---|---|
+| memory review, readiness row 27.5 | AC-3 names the hook command it means | AC-3 |
+| the same | AC-5 says what a surplus anchor is (bug-206) and that it does not fail the restore | AC-5 |
+| memory review s7 | A deferred bridge is re-run before AC-3 | AC-2 |
+| memory review n1 | Q8 is closed | [[#q8-b]] |
+
+{#rev-note-fresh-fold-table}
+
+| cited | at `b2f74b0` / on 2026-11-15 |
+|---|---|
+| "hook mode" | `hooks.py:396-397` (SessionStart), `:453` (per prompt), `:482` (PreCompact) |
+| `rmx ingest-gmd --as-memory --force-rebridge <file>` | not built; 26.5 R-202b builds it only if R-202a finds the files |
+| cliquedb: supervised, hooks installed | label `com.refmatrix.daemon.cliquedb-cdb249698cb7` present; in the 0.83.0 roster |
+| 248 memories, 63 save-states, 6 non-GMD | not re-read; 27.1 AC-0 re-measures |
+
+{#rev-note-fresh-cites-table}
+
+**plan-29 and plan-31.** No code and no test. AC-5's anchor read is by name through the daemon
+and does not depend on 31.6. If 31.2 lands first, the single-file bridge's purge of stale anchor
+concepts follows 31.2's rule for protected rows, and AC-5 records what it kept.
+{#rev-note-fresh-plans}

@@ -1,0 +1,38 @@
+# local-lane slot=rmxtest1 sha=79e5233e3051b6283f39943270436e297633b2a7 start=2026-11-26 07:54:15 load={ 8.25 8.43 8.52 }
+pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest1/lane/runs/i1b3-mut-M15.VyJk/src/refmatrix as checked-hash (bug-037)
+..F                                                                      [100%]
+=================================== FAILURES ===================================
+____________________ test_gate_never_denies_twice[no-store] ____________________
+
+case = 'no-store'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest1/pytest-636/test_gate_never_denies_twice_n0')
+
+    @pytest.mark.parametrize("case", _AC4)
+    def test_gate_never_denies_twice(case, tmp_path):
+        """AC-4. `once-dir-read-only`: `stm/<s>.emitted/instructions/` exists and is 0555;
+        `emitted-dir-read-only`: `stm/<s>.emitted/` is 0555 and the once directory cannot be made.
+        The gate's call is ALLOWED (exit 0, no deny), `<store>/hook_failures.jsonl` gains a row,
+        and the retry is allowed too: a gate whose entry cannot be written never denies, so it
+        cannot deny twice. `no-store`: a project with no `.refmatrix/` and no `REFMATRIX_ROOT` in
+        the hook's env; `dispatch-gate-any` (`where: any`) is denied once with its checklist, its
+        once entry lands under the hook's `$TMPDIR`, the retry passes, and no store is created.
+        HEAD: no dispatcher command is generated."""
+        if case == "no-store":
+            root, proj, hooks = _setup("dispatch-gate-any", samples=())
+            shutil.rmtree(root)
+            tmpd = tmp_path / "t"
+            tmpd.mkdir()
+            env = iu.hook_env(root, REFMATRIX_ROOT=None, TMPDIR=str(tmpd))
+            env_in = iu.bash_env(proj, S, "launchit --now")
+            r = iu.fire_dispatch(root, hooks, env_in, env=env, timeout=60)
+            iu.assert_denied(r, "DISPATCH-GATE-TEXT")
+            made = [p for p in tmpd.rglob("*") if p.is_file()]
+>           assert made, f"D5: the once entry did not land under the hook's TMPDIR {tmpd}"
+E           AssertionError: D5: the once entry did not land under the hook's TMPDIR /private/tmp/pytest-of-rmxtest1/pytest-636/test_gate_never_denies_twice_n0/t
+E           assert []
+
+tests/test_instruction_dispatch.py:314: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_instruction_dispatch.py::test_gate_never_denies_twice[no-store]
+1 failed, 2 passed in 2.02s
+exit 1

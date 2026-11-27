@@ -1,6 +1,6 @@
 """bug-216 AC-5 (R5) — `scripts/check-rel-landing.py` reproduces hand-computed categories.
 
-Spec: workflow/plans/task-bug216-rule-docs-in-graph.md (#r5, #ac-5).
+Spec: workflow/finished/plans/task-bug216-rule-docs-in-graph.md (#r5, #ac-5).
 
 WHY. bug-216 was first diagnosed from a probe that read `entity_links` source->target and
 reported "66.9% of rel: lines missing"; the real figure, recounted against the ingester's own

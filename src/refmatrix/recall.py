@@ -1002,7 +1002,8 @@ def replica_memory_recall(root, *, partition: str, query: str, k: int,
                           kinds: "Sequence[str] | None", fuse: bool,
                           rerank: "bool | None", left=None,
                           warnings: "list[str] | None" = None,
-                          embedder_policy: str = "hub_only") -> "dict | None":
+                          embedder_policy: str = "hub_only",
+                          cue_terms: "list[str] | None" = None) -> "dict | None":
     """Writer-independent recall: the store's replica slot + lock-free Lance + an embedder that
     never waits on the writer. Returns `{"hits": [...], "fetch": fn, "embedder": str}` -- hits
     in the daemon RPC's shape plus the catalog metadata of each (`Store.item_meta`, so a
@@ -1065,8 +1066,27 @@ def replica_memory_recall(root, *, partition: str, query: str, k: int,
         want_rerank = _reranker.rerank_enabled() if rerank is None else bool(rerank)
         retrieve_k = (min(max(k, k * _reranker.DEFAULT_POOL_MULT), _reranker.MAX_POOL)
                       if want_rerank else k)
+        # Task U1 L280 (2): the prompt's concept ids, on the replica this leg holds, looked up
+        # WHILE the query is embedded (the lookup takes the replica lock; the model call needs
+        # none), so they add about nothing to the leg's latency.
+        cue_job = None
+        if cue_terms:
+            from refmatrix.use_observations import CueLookup, cue_ids
+            _terms = list(cue_terms)
+
+            def _cue_lookup():
+                with lock:
+                    return cue_ids(s, _terms)
+            cue_job = CueLookup(_cue_lookup)
         # The query vector BEFORE the replica lock (the model call never runs under a lock).
         qvec_emb = PrecomputedQuery(emb, query, emb.embed_texts([query])) if query else emb
+        if cue_job:
+            # L291 (8) S3: min(the cap or its knob, the call's remaining budget).
+            from refmatrix.use_observations import cue_lookup_timeout
+            cue_reply: dict = cue_job.reply(cue_lookup_timeout(
+                left(5.0) if left is not None else None))
+        else:
+            cue_reply = {}
         out_hits: "list[dict] | None" = None
         with lock, s.with_partition(partition):
             # bug-300 R3: the empty-symbolic-leg warning joins `ws` only when this leg
@@ -1123,7 +1143,7 @@ def replica_memory_recall(root, *, partition: str, query: str, k: int,
             with lock, s.with_partition(partition):
                 return entity_row(s, int(eid), kinds)
         ws.extend(fuse_ws)
-        return {"hits": out_hits, "fetch": fetch, "embedder": kind}
+        return {"hits": out_hits, "fetch": fetch, "embedder": kind, **cue_reply}
     except _verbs.VerbBusyError:
         raise                       # the deadline itself: the caller degrades
     except _verbs.VerbError:
