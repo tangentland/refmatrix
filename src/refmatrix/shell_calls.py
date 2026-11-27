@@ -110,6 +110,7 @@ def _segments(cmd: str, *, dispatch: bool) -> list:
                 segs.append(OPEN)
                 segs.extend(_segments(plain, dispatch=True))
                 segs.append(CLOSE)
+                cur, curv, have = [")"], [")"], True       # the group's tail starts here
                 i = j + 1
                 continue
             if c == '"':
@@ -162,7 +163,12 @@ def _segments(cmd: str, *, dispatch: bool) -> list:
             segs.append(CLOSE)
             cur.append(cmd[i:m]); curv.append(cmd[i:m]); have = True; i = m; continue
         if c in "()":
-            end_seg(); segs.append(OPEN if c == "(" else CLOSE); i += 1; continue
+            end_seg(); segs.append(OPEN if c == "(" else CLOSE); i += 1
+            if dispatch and c == ")":
+                # task-I1.c fold 3 (bsd-i1c c-B1): the words after `)` up to the next operator
+                # are the subshell's redirects; they form its closer segment, `)` first
+                cur, curv, have = [")"], [")"], True
+            continue
         if dispatch and c == "&" and ((i > 0 and cmd[i - 1] in "<>")
                                       or cmd.startswith("&>", i)):
             cur.append(c); curv.append(c); have = True; i += 1; continue
@@ -228,6 +234,11 @@ class Call:
     # same prefix strip as `words`; and whether a `|` pipes this call into the next one
     view: "tuple[str, ...]" = ()
     piped: bool = False
+    # dispatch mode (fold 3, c-B1): the groups this call runs inside (`( … )`, an unwrapped
+    # `-c` / `eval` argument, `{ …; }`, a `for` / `while` / `until` loop), innermost last, and,
+    # for a group's closer (`) …`, `} …`, `done …`), the group it closes
+    enclosing: "tuple[int, ...]" = ()
+    closer_of: "int | None" = None
 
 
 def calls(cmd: str, cwd: str = "", *, dispatch: bool = False) -> "list[Call]":
@@ -238,17 +249,43 @@ def calls(cmd: str, cwd: str = "", *, dispatch: bool = False) -> "list[Call]":
     it carry `?cd $X`, which no reader takes for a place."""
     out: "list[Call]" = []
     here, stack = cwd, []
+    kinds: "list[str]" = []          # group id -> kind: "(", "{", "loop"
+    open_groups: "list[int]" = []    # the groups open at this point, innermost last
+    pending: "int | None" = None     # a `( … )` group whose `)` closer segment may follow
+
+    def close(kind: str) -> "int | None":
+        for k in range(len(open_groups) - 1, -1, -1):
+            if kinds[open_groups[k]] == kind:
+                return open_groups.pop(k)
+        return None
+
     for seg in _segments(cmd, dispatch=dispatch):
         if seg == OPEN:
-            stack.append(here); continue
+            stack.append(here)
+            kinds.append("("); open_groups.append(len(kinds) - 1); pending = None
+            continue
         if seg == CLOSE:
             here = stack.pop() if stack else here
+            pending = close("(")
             continue
         if seg == PIPE:
             if out:
                 out[-1] = replace(out[-1], piped=True)
             continue
         raw = [w for w, _v in seg]
+        closes = None
+        if dispatch:
+            if raw[0] == ")" and pending is not None:
+                closes = pending
+            elif raw[0] == "}":
+                closes = close("{")
+            elif raw[0] == "done":
+                closes = close("loop")
+            elif raw[0] == "{":
+                kinds.append("{"); open_groups.append(len(kinds) - 1)
+            elif raw[0] in ("for", "while", "until", "select"):
+                kinds.append("loop"); open_groups.append(len(kinds) - 1)
+        pending = None
         assigns: "dict[str, str]" = {}
         w = strip_prefix(raw, assigns)
         view = tuple(v for _w, v in seg[len(raw) - len(w):])
@@ -269,5 +306,6 @@ def calls(cmd: str, cwd: str = "", *, dispatch: bool = False) -> "list[Call]":
                     repo = resolve_dir(repo, w[k + 1])
                 k += 2 if w[k] in GIT_OPT_WITH_ARG else 1
             verb = w[k] if k < len(w) else None
-        out.append(Call(tuple(w), here, assigns, verb, repo, view))
+        out.append(Call(tuple(w), here, assigns, verb, repo, view,
+                        enclosing=tuple(open_groups), closer_of=closes))
     return out

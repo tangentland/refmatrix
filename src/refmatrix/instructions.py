@@ -1108,7 +1108,10 @@ def _call_target(c, cwd: "str | None", fresh: "set[str]") -> "str | None":
 def command_calls(cmd: str, cwd: "str | None") -> list:
     """(call, text) for each simple command `cmd` runs, in the dispatcher's reading
     (`shell_calls.calls(dispatch=True)`: heredoc bodies skipped, quotes grouped into one masked
-    word, `sh|bash|zsh -c` / `eval` arguments and shell-fed heredocs parsed as commands).
+    word, `sh|bash|zsh -c` / `eval` arguments and shell-fed heredocs parsed as commands), as
+    (call, text, context). `context` is the text plus the redirects and pipeline of every
+    group the call runs inside (fold 3, bsd-i1c c-B1): what `unless` reads, so a test run in
+    `( … ) 2>&1 | tee log` is captured by its subshell's tee.
 
     task-I1.c fold, L290 (2) (bsd-i1c S1, the replay's P1): a `command` ERE is judged per
     parsed simple command, never on the raw line, so a heredoc body, a commit message or a
@@ -1117,22 +1120,26 @@ def command_calls(cmd: str, cwd: "str | None") -> list:
     <file>` belongs to the test run it captures; `; ls > out.txt` does not: M2)."""
     from refmatrix import shell_calls
     calls = shell_calls.calls(cmd, cwd or "", dispatch=True)
-    out = []
+    texts = []
     for i, c in enumerate(calls):
         text, j = " ".join(c.view), i
         while calls[j].piped and j + 1 < len(calls):
             j += 1
             text += " | " + " ".join(calls[j].view)
-        out.append((c, text))
-    return out
+        texts.append(text)
+    # fold 3 (bsd-i1c c-B1): a group's redirects and pipeline are its closer's text
+    # (`( pytest ) 2>&1 | tee log`, `{ …; pytest; } > log`, `for … done | tee log`)
+    tails = {c.closer_of: texts[i] for i, c in enumerate(calls) if c.closer_of is not None}
+    return [(c, texts[i], " ".join([texts[i]] + [tails[g] for g in c.enclosing if g in tails]))
+            for i, c in enumerate(calls)]
 
 
 def _command_hits(b: dict, cmd: str, cwd: "str | None") -> list:
-    """The calls of `cmd` that bind `b`'s `match.command` hits and its `unless` does not
-    (each judged on that call's own text)."""
+    """The calls of `cmd` that bind `b`'s `match.command` hits (on the call's own text) and
+    its `unless` does not (on the call's text and its enclosing groups' redirects)."""
     ere, unless = (b.get("match") or {})["command"], b.get("unless")
-    return [c for c, text in command_calls(cmd, cwd)
-            if re.search(ere, text) and not (unless and re.search(unless, text))]
+    return [c for c, text, context in command_calls(cmd, cwd)
+            if re.search(ere, text) and not (unless and re.search(unless, context))]
 
 
 def effective_targets(env: dict) -> "list[str | None]":
@@ -1163,7 +1170,7 @@ def effective_targets(env: dict) -> "list[str | None]":
             return [file_target(fp, cwd)]
         return [cwd]
     fresh = set(_FRESH_VAR_RE.findall(cmd))
-    calls = [c for c, _text in command_calls(cmd, cwd)]
+    calls = [c for c, _text, _context in command_calls(cmd, cwd)]
     out: "list[str | None]" = []
     for c in calls:
         tgt = _call_target(c, cwd, fresh)

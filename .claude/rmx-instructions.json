@@ -239,7 +239,7 @@
         {
           "event": "PreToolUse",
           "match": {
-            "command": "^([A-Za-z_][A-Za-z0-9_]*=[^\\s;&|]*\\s+)*(([^\\s=;&|]*/)?(env|time|nice|timeout|caffeinate)\\s+([^\\s;&|]+\\s+)*?)?([^\\s=;&|]*/)?\\.venv-eval/bin/rmx(?!\\s+(--help|-h|version|--version|-V)(?=\\s*$|\\s*[;&|)]|\\s+[0-9&]?>))(?=\\s|$|[;&|)])"
+            "command": "^([A-Za-z_][A-Za-z0-9_]*=[^\\s;&|]*\\s+)*(([^\\s=;&|]*/)?(env|time|nice|timeout|caffeinate)\\s+([^\\s;&|]+\\s+)*?)?([^\\s=;&|]*/)?\\.venv-eval/bin/rmx(?!(\\s+[^\\s;&|]+)*?\\s+(--help|-h|--version|-V)(?=\\s|$)|(\\s+[a-z][a-z0-9-]*)*?\\s+version(?=\\s|$|[;&|)]))(?=\\s|$|[;&|)])"
           },
           "prefilter": "venv-eval/bin/rmx",
           "tool": "Bash",
@@ -248,7 +248,7 @@
         {
           "event": "PreToolUse",
           "match": {
-            "command": "^([A-Za-z_][A-Za-z0-9_]*=[^\\s;&|]*\\s+)*(([^\\s=;&|]*/)?(env|time|nice|timeout|caffeinate)\\s+([^\\s;&|]+\\s+)*?)?([^\\s=;&|]*/)?python[0-9.]*(\\s+-\\S+)*?\\s+-m\\s+refmatrix\\.cli(?!\\s+(--help|-h|version|--version|-V)(?=\\s*$|\\s*[;&|)]|\\s+[0-9&]?>))(?=\\s|$|[;&|)])"
+            "command": "^([A-Za-z_][A-Za-z0-9_]*=[^\\s;&|]*\\s+)*(([^\\s=;&|]*/)?(env|time|nice|timeout|caffeinate)\\s+([^\\s;&|]+\\s+)*?)?([^\\s=;&|]*/)?python[0-9.]*(\\s+-\\S+)*?\\s+-m\\s+refmatrix\\.cli(?!(\\s+[^\\s;&|]+)*?\\s+(--help|-h|--version|-V)(?=\\s|$)|(\\s+[a-z][a-z0-9-]*)*?\\s+version(?=\\s|$|[;&|)]))(?=\\s|$|[;&|)])"
           },
           "prefilter": "refmatrix.cli",
           "tool": "Bash",
@@ -266,7 +266,7 @@
       "id": "dev-rmx-live-store",
       "kind": "deny",
       "priority": 60,
-      "sha": "b4a43db6d337bcc4a3ebe8eb48aaec95537e39e80a8341840cb08932611fdab6",
+      "sha": "ec9fbcb8761dead85aa5dcb3b2f5b3991bdb00b7d0fb0fb41d8070686e70bc5a",
       "source": ".claude/triggers/dev-rmx-live-store.md",
       "text": "The dev-venv `rmx` never runs against a live store: a bumped version trips the hub\nhandshake and restarts the fleet, and dev code writing beside the daemon crashes DuckDB.\n\nInstead: verify dev code with pytest through `scripts/lane-local.sh`, or run the dev `rmx`\nwith `--root <a mkdtemp() store>`; the deployed `rmx` reads the live store."
     },
