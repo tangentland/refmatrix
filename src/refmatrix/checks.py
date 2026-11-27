@@ -685,10 +685,33 @@ def _holds_self_audit(text: str) -> bool:
                for n, label in enumerate(SELF_AUDIT_LABELS, start=1))
 
 
+SUMMARIES_DIR = "workflow/implementation_summaries/"
+
+
+def _range_summaries(env: _Env) -> "list[str]":
+    """The files under `workflow/implementation_summaries/` the range adds or changes."""
+    ends = env.ends()
+    if not ends:
+        return []
+    a, b = ends
+    out = _git(env.repo, "diff", "--name-only", "-z", "--no-renames", "--diff-filter=AM",
+               f"{a}...{b}", "--", SUMMARIES_DIR).stdout
+    return _names(out)
+
+
 def builtin_self_audit_section(env: _Env) -> "list[str]":
-    """R144: the merge message, or a summary file the range adds, holds the self-audit lines
-    of `workflow/SELF_AUDIT.md` #form (`1 real:` … `10 power:`)."""
-    if _holds_self_audit(env.sources()):
+    """R144: a build merge (its range adds or changes a file under
+    `workflow/implementation_summaries/`, L314 (a)) carries the self-audit lines of
+    `workflow/SELF_AUDIT.md` #form (`1 real:` … `10 power:`) in its message, in a summary it
+    adds or changes, or in another `.md` file it adds. A merge with no summary (specs, ledgers,
+    fixes) is not a build merge and is not checked: as first specified the check stopped 83 of
+    the 85 merges since 2026-11-15 (AC-9 replay)."""
+    summaries = _range_summaries(env)
+    if not summaries:
+        return []
+    b = env.ends()[1]
+    texts = [env.sources()] + [_show(env.repo, f"{b}:{p}") or "" for p in summaries]
+    if _holds_self_audit("\n".join(texts)):
         return []
     return ["neither the merge message nor a file the range adds holds the self-audit lines "
             f"({', '.join(f'{n} {lb}:' for n, lb in enumerate(SELF_AUDIT_LABELS, 1))}; "
@@ -728,11 +751,27 @@ def _tip(env: _Env, path: str) -> "str | None":
     return _show(env.repo, f"{ends[1]}:{path}") if ends else None
 
 
+def _table_row_with_e_line(line: str, node: "re.Pattern") -> bool:
+    """L314 (b): a notes table row naming the test by its full `<file>::<test>` node id (the
+    `node` pattern requires the file; a `…::test` shorthand never matches it) with its E line in
+    another non-empty cell of the same row (RED notes: `| test_x.py::test_y | AC-1 | <E> |`)."""
+    if not line.lstrip().startswith("|"):
+        return False
+    cells = [c.strip(" `") for c in _cells(line)]
+    return any(node.search(c) for c in cells) and any(
+        c and not node.search(c) and not re.fullmatch(r":?-{2,}:?", c) for c in cells)
+
+
 def builtin_seen_failing(env: _Env) -> "list[str]":
     """R057, L229, L230: every test the range adds is named in the merge message or a summary
-    the range adds, as `<file>::<test>` with its E line on the same line (`E <error>`); a
-    renamed or strict-xfail test with its reason (`renamed`, `xfail`)."""
-    sources = env.sources().splitlines()
+    the range adds or changes, as `<file>::<test>` with its E line on the same line
+    (`E <error>`), or in a notes table row with the full node id and its E line in another cell
+    (L314 (b)); a renamed or strict-xfail test with its reason (`renamed`, `xfail`)."""
+    extra = []
+    ends = env.ends()
+    if ends:
+        extra = [_show(env.repo, f"{ends[1]}:{p}") or "" for p in _range_summaries(env)]
+    sources = "\n".join([env.sources(), *extra]).splitlines()
     problems = []
     for path, lines in sorted(_added(env).items()):
         if not _is_test_file(path):
@@ -748,7 +787,8 @@ def builtin_seen_failing(env: _Env) -> "list[str]":
                 continue
             node = re.compile(rf"{re.escape(base)}::{re.escape(m.group(1))}(?![A-Za-z0-9_])")
             named = [ln for ln in sources if node.search(ln)
-                     and re.search(r"(?:^|\s)E\s+\S|\b(?:renamed|xfail)\b", ln)]
+                     and (re.search(r"(?:^|\s)E\s+\S|\b(?:renamed|xfail)\b", ln)
+                          or _table_row_with_e_line(ln, node))]
             if not named:
                 problems.append(f"{path}::{m.group(1)} is added in this merge and is not named "
                                 "with its E line (`<file>::<test> E <error>`) in the merge "
