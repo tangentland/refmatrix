@@ -532,6 +532,30 @@ def _say_memory_anchors_kept(result) -> None:
                       f"files, owned by the bridge; forgetting the memory releases them)")
 
 
+@contextlib.contextmanager
+def _inproc_daemon(root: Path, store):
+    """A bare `Daemon(root)` for running one `_op_*` handler in THIS process when
+    no daemon answers, with its model workers closed on the way out.
+
+    WHY (bug-316 root fix, ruling L308, 2026-11-27): an op that reaches a model
+    (`_op_embed` and the drains built on it) caches a private `WorkerClient` on
+    `d._embed_worker` / `d._rerank_worker`. Nothing closed it, so every
+    daemon-down `rmx ingest-gmd --as-memory` (and `rmx embed`) left an
+    `embed_worker` child running after the command returned -- the leak the
+    sandbox reaper names in the bridge tests. The close is in `finally`, so an
+    op that raises closes its workers too. EVERY in-process `Daemon(root)` in
+    this module goes through here: the same shape at six sites is one helper
+    (CLAUDE.md #development-guidelines). `store` becomes `d.store`; closing the
+    store stays the caller's (some sites hand it on)."""
+    from refmatrix.daemon import Daemon
+    d = Daemon(root)
+    d.store = store
+    try:
+        yield d
+    finally:
+        d._close_workers()
+
+
 def _say_anchors_removed(result) -> None:
     """Put the rows a GMD re-derive removed on the caller's terminal (task 31.1
     R6, #r6-removed-how; ruling L305: the count and the names on every route,
@@ -7869,10 +7893,9 @@ def derive_unstamp_cmd(pass_name):
         result = resp.get("result") if resp.get("ok") else {
             "ok": False, "error": resp.get("error", "daemon error")}
     else:
-        from refmatrix.daemon import Daemon, _op_derive_unstamp
-        d = Daemon(root)
-        d.store = _store(write=True)
-        result = _op_derive_unstamp(d, args)
+        from refmatrix.daemon import _op_derive_unstamp
+        with _inproc_daemon(root, _store(write=True)) as d:
+            result = _op_derive_unstamp(d, args)
     if not result or result.get("ok") is False:
         raise click.ClickException((result or {}).get("error", "unstamp failed"))
     if not result.get("removed"):
@@ -11344,13 +11367,13 @@ def _ingest_gmd_in_process(s: Store, root: Path, resolved: list[Path], *, as_mem
         # The daemon-down twin of the drain `_run_ingest_gmd_body` does
         # (bug-065). Same function, same bound, same line — a rule that holds
         # only when a daemon happens to be up is not a rule.
-        from refmatrix.daemon import Daemon, _op_embed
+        from refmatrix.daemon import _op_embed
         from refmatrix.ingest_gmd import (drain_memory_vectors,
                                           render_memory_embed_line)
-        d = Daemon(root)
-        d.store = s
-        emb = drain_memory_vectors(lambda a: _op_embed(d, a),
-                                   partition=partition)
+        with _inproc_daemon(root, s) as d:
+            emb = drain_memory_vectors(lambda a: _op_embed(d, a),
+                                       partition=partition)
+            memory_only = d.memory_only
         line = render_memory_embed_line(emb)
         if line:
             rep = f"{rep}\n{line}"
@@ -11358,7 +11381,7 @@ def _ingest_gmd_in_process(s: Store, root: Path, resolved: list[Path], *, as_mem
         from refmatrix.ingest_gmd import (regenerate_memory_index_reported,
                                           render_memory_index_line)
         index = regenerate_memory_index_reported(root, files,
-                                                 memory_only=d.memory_only)
+                                                 memory_only=memory_only)
         line = render_memory_index_line(index)
         if line:
             rep = f"{rep}\n{line}"
@@ -11649,10 +11672,9 @@ def _run_pagerank(root: Path, partition: str, *, damping: float = 0.85,
         if not resp.get("ok"):
             raise click.ClickException(resp.get("error", "daemon error"))
         return resp["result"]
-    from refmatrix.daemon import _op_pagerank, Daemon
-    d = Daemon(root)
-    d.store = _store()
-    return _op_pagerank(d, args)
+    from refmatrix.daemon import _op_pagerank
+    with _inproc_daemon(root, _store()) as d:
+        return _op_pagerank(d, args)
 
 
 # Consecutive all-changed batches `rmx embed` retries before it calls the pass
@@ -11713,16 +11735,15 @@ def _stamp_derive_pass(root: Path, partition: str, pass_name: str, *,
             if not resp.get("ok"):
                 raise RuntimeError(resp.get("error", "daemon error"))
             return
-        from refmatrix.daemon import Daemon, _op_derive_stamp
-        d = Daemon(root)
-        d.store = _store(write=True)
-        try:
-            result = _op_derive_stamp(d, args)
-        finally:
-            # Released now (task 3.7), not at exit: see `init` — a held in-process
-            # writer breaks every later read-only open of this catalog in the process.
-            if isinstance(d.store, Store):
-                d.store.close()
+        from refmatrix.daemon import _op_derive_stamp
+        with _inproc_daemon(root, _store(write=True)) as d:
+            try:
+                result = _op_derive_stamp(d, args)
+            finally:
+                # Released now (task 3.7), not at exit: see `init` — a held in-process
+                # writer breaks every later read-only open of this catalog in the process.
+                if isinstance(d.store, Store):
+                    d.store.close()
         if result.get("ok") is False:
             raise RuntimeError(result.get("error", "stamp failed"))
     except Exception as exc:        # noqa: BLE001 — said, never mute
@@ -11835,10 +11856,9 @@ def embed_cmd(kinds, batch, rebuild, max_batches, gc_mode, dry_run):
                 raise click.ClickException(resp.get("error", "daemon error"))
             result = resp["result"]
         else:
-            from refmatrix.daemon import _op_embed_gc, Daemon
-            d = Daemon(root)
-            d.store = _store()
-            result = _op_embed_gc(d, args)
+            from refmatrix.daemon import _op_embed_gc
+            with _inproc_daemon(root, _store()) as d:
+                result = _op_embed_gc(d, args)
             if result.get("ok") is False:
                 raise click.ClickException(result.get("error", "gc failed"))
         by_kind = result.get("by_kind", {})
@@ -11937,10 +11957,9 @@ def embed_cmd(kinds, batch, rebuild, max_batches, gc_mode, dry_run):
                 # Direct path: open the Store ourselves and run the same
                 # logic the op handler runs. Worse latency (cold model
                 # each call), but works without a daemon.
-                from refmatrix.daemon import _op_embed, Daemon
-                d = Daemon(root)
-                d.store = _store()
-                result = _op_embed(d, args)
+                from refmatrix.daemon import _op_embed
+                with _inproc_daemon(root, _store()) as d:
+                    result = _op_embed(d, args)
             if result.get("ok") is False:
                 raise click.ClickException(result.get("error", "embed failed"))
             embedded = int(result.get("embedded", 0))
