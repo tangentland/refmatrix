@@ -110,3 +110,31 @@ the rubric cannot see a detour a delivery prevented. The CONSISTENT ↔ UNRELATE
 than [[#caveat]] says: 5 of 26 blind pairs (19%), all subagent touches; no CAUSED/INFORMED label
 is affected ([[bsd-215m1-measurements-r1#s5]]). Blind agreement on CAUSED+INFORMED vs not: 25/26,
 with no original positive in the blind set.
+
+## Recovered 2026-11-27 {#recovered}
+
+L255 recorded these labels as lost, because the working files lived only in the 2026-11-13 session
+scratchpad, which is now empty. They are not lost. The five labellers wrote `labels_A.tsv` to
+`labels_E.tsv` through Bash heredocs, so each file's full text is in that labeller's own
+transcript. The transcripts were archived under Q110 = a
+([[reference_transcript_archive]]). {#recovered-why}
+
+- **Rebuilt:** 201 pairs (206 lines with headers), from the writes made before `lbl-215` counted
+  them (19:30-19:33 UTC). Files A and D are byte-identical to `lbl-215`'s own printout of them (86
+  rows). The tally is 5 CAUSED, 8 INFORMED, 116 CONSISTENT and 72 UNRELATED. {#recovered-counts}
+- **Where:** the full files, rationale column included, are in
+  `/Volumes/littlebig/refmatrix-measurement-archive/task-21.5-r12-pilot-labels/` (0700, never
+  committed). {#recovered-where}
+- **Committed,** under L255's rule (pair hash and label, no paraphrase):
+  - `eval/spikes/task-21.5-r12-pilot/labels.tsv`, with the columns `pid`, `set`, `origin`, `label`
+    and `flags`;
+  - `archive-manifest.sha256`, with one sha256 per archived file.
+
+  {#recovered-committed}
+- **Also found:** part of tc-215's term/clique label set (`scratchpad/tc/labels`, files A and D,
+  44 rows), in `task-21.5-tc-labels/` beside it. It is partial, and it is in the manifest.
+- **Not recovered:** `pairs.jsonl`, which maps each pair id to its item and touch. It came from
+  `draw.py` (seed 21513) over store clones that were deleted afterwards. A join on the labels
+  needs the pairs rebuilt from the ring with that seed.
+
+{#recovered-partial}
