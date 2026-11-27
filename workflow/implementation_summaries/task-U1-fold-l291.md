@@ -75,7 +75,9 @@ Branch `task-U1-use-observations` in `/Volumes/littlebig/refmatrix-green-u1`, on
 | r2 | `50e9bdd9` | RED's 3 fold files | 121 passed, 4 failed: B1's headers, plus 3 that conflicted with L291 (1) |
 | r3 | `47c5d53a` | `test_use_observations.py` | 48 passed, 3 failed (the same 3 conflicts) |
 | r4 | `6a5ff9ce` | RED's 3 fold files | 122 passed, 3 failed (the same 3; RED fixed them in `7159e89c`) |
-| verify s0-s2 | `9671b167` | the 325 files of the U1 verify (`#lanes` of the U1 summary) | see the final report |
+| verify s0 | `9671b167` | shard 0 of the 325-file U1 verify (`u1-fold-verify-s0`) | **1,588 passed** |
+| verify s2 | `9671b167` | shard 2 (`u1-fold-verify-s2`) | **1,676 passed, 1 skipped, 1 xpassed** |
+| verify s1 | `9671b167` | shard 1 (`u1-fold-verify-s1`) | cancelled at 20% to keep to the 2-run cap; rerun on this summary's sha as `u1-fold-verify-s1a`/`-s1b` |
 
 {#lanes-table}
 
@@ -111,9 +113,35 @@ Each mutant was a scratch commit on `47c5d53a` (`fg04b` on `6a5ff9ce`). Each ran
 on scan_prompt", at load 13-14. It passed in every run at lower load, so it is not a kill. It is
 reported as a possible load flake. {#mutations-body}
 
+## G3: where a withheld cut overlaps an item that stays (L293 (4)) {#g3}
+
+The overlap guard in `withhold` is KEPT, because a render exists where it fires:
+- The render is a doc, code or section-anchor-concept anchor (eligible) with a same-named
+  memory attached (`context.build_context` attaches `find_memory_any_partition(e.name)` to any
+  non-memory anchor).
+- In `context._spans` the attached memory's naming span is the anchor's own line. Its cut is
+  only the body block.
+- When the anchor is withheld and the memory stays, the anchor's cut covers a kept span, and
+  the guard keeps both delivered. The memory stays when it is feedback, guardrail, untyped or
+  global, or when, at a rate below 1, its own file's arm says deliver.
+
+On a read-only copy of the live catalog (2026-11-26) the render has no instance:
+- every path-bearing concept is a `file#anchor` section (0 without `#`);
+- the 753 non-memory entities that share a memory's name are all path-less term concepts,
+  which are never eligible;
+- no doc or code entity (named by its path) shares a memory's name.
+
+It needs a memory named like a doc path or a section anchor (`rmx memory add notes.md` beside a
+root `notes.md`). That case is red-u1's to write if the lead wants it.
+
+The same overlap test is also live for B1's whole-section cut (`withhold(extra=)`): a section
+that keeps any item is not removed. {#g3-body}
+
 ## For the review {#flags}
 
 - M1 and M2 have no test (fg17, fg18). They are MEH in the report.
+- bug-345 (`tests/test_task3_6_r9_remedy.py`, the task-3.7 spec path) is fixed on master
+  `d4680cb3` and not merged here; a failure of it in s1 is compared by E line.
 - A scan group whose every entry was withheld still prints its label (`GREP (...):` with no
   rows). That names no file but shows a gap. Not built: no ruling covers it.
 - The tier header can still list a name whose section was never built (budget, no groups). That
