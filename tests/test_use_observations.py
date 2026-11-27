@@ -759,8 +759,8 @@ def seed_7b_ring(root: Path, session: str) -> None:
 @pytest.mark.parametrize("channel", CHANNELS)
 def test_mode_is_textless_counts(uo, channel):
     """AC-7b / D2b + D2c: a session whose ring tail holds 5 Reads, 3 Edits, 2 test runs and 1
-    Agent call, all written by the generated focus hooks: the next delivered AND held-out rows
-    carry `mode` = those counts in their buckets and `mode_n` 11; a session with an empty ring
+    Agent call, all written by the generated focus hooks: the next delivered (rate 0) AND
+    held-out (rate 1) rows carry `mode` = those counts in their buckets and `mode_n` 11; a session with an empty ring
     has every bucket 0 and `mode_n` 0; no path or command text is in the call's rows. Kills
     M4b's `test` leg (the 2 test runs are not `bash`)."""
     root = uo["root"]
@@ -768,22 +768,29 @@ def test_mode_is_textless_counts(uo, channel):
     s = _sid("mode")
     seed_7b_ring(root, s)
     empty = _sid("mode-empty")
+    # The delivered rows come from a rate-0 call and the held-out rows from a rate-1 call, both
+    # in the same session with no ring event between them (a hook call writes none), so both
+    # read the same ring tail. Since L291 (1) a path-bearing concept goes with its file, and on
+    # the shared store a rate-1 scan can deliver nothing at all (green-u1's probe, 2026-11-27:
+    # once the store has learned the `_h1` section, it is the only anchor and it is withheld).
+    d0 = Call(root, channel, prompt, s)
     with rate(root, "1"):
         c = Call(root, channel, prompt, s)
-        e0 = Call(root, channel, prompt, empty)
+    e0 = Call(root, channel, prompt, empty)
     want = {"read": 5, "search": 0, "edit": 3, "bash": 0, "test": 2, "agent": 1, "other": 0}
-    assert c.stage("delivered"), f"fixture: no delivered row on {channel}"
-    for e in c.stage("delivered"):
+    assert d0.stage("delivered"), f"fixture: the rate-0 call delivered nothing on {channel}"
+    assert e0.stage("delivered"), f"fixture: the empty-ring call delivered nothing on {channel}"
+    for e in d0.stage("delivered"):
         assert isinstance(e.get("mode"), dict), "D2b: no `mode` dict on a delivered row"
     assert c.stage("held_out"), f"AC-7b: no held_out row on {channel} at rate 1"
-    for e in c.stage("delivered") + c.stage("held_out"):
+    for e in d0.stage("delivered") + c.stage("delivered") + c.stage("held_out"):
         assert isinstance(e.get("mode"), dict), f"D2b: no `mode` dict on a {e['stage']} row"
         assert set(e["mode"]) == set(BUCKETS), sorted(e["mode"])
         assert e["mode"] == want and e.get("mode_n") == 11, (e["mode"], e.get("mode_n"))
-    for e in e0.stage("delivered") + e0.stage("held_out"):
+    for e in e0.stage("delivered"):
         assert e.get("mode") == dict.fromkeys(BUCKETS, 0) and e.get("mode_n") == 0, (
             e.get("mode"), e.get("mode_n"))
-    blob = json.dumps(c.rows)
+    blob = json.dumps(d0.rows + c.rows)
     for needle in READ_TARGETS + EDIT_TARGETS + TEST_CMDS + [AGENT_PROMPT, "pytest", "notes/"]:
         assert needle not in blob, f"AC-7b: {needle!r} written into the event rows"
 
