@@ -1655,6 +1655,36 @@ def delivery_prefilter(entries: "list[dict]") -> "dict[str, list[str] | None]":
     return {ev: (sorted(v) if v is not None else None) for ev, v in sorted(lits.items())}
 
 
+def delivery_matcher(entries: "list[dict]", event: str) -> "str | None":
+    """The Claude Code `matcher` of `event`'s dispatcher entry: the tool patterns of every
+    bind delivering on it, joined (`Bash|Edit|Write`), so a call of any other tool never starts
+    the entry's bash at all; None (no matcher, every tool) when some delivering bind names no
+    `tool`. L314 (5): the packaged checks put a Bash-only bind on PostToolUse in every project,
+    and an entry with no matcher ran the prefilter's bash for every tool call."""
+    tools: "set[str]" = set()
+    for e in entries:
+        if e.get("kind") not in (*DISPATCHABLE, "check"):
+            continue
+        for b in e.get("bind") or []:
+            if delivery_event(e["kind"], b) != event:
+                continue
+            if not b.get("tool"):
+                return None
+            tools.add(str(b["tool"]))
+    return "|".join(sorted(tools)) if tools else None
+
+
+def delivery_matchers(project_root: "Path | str") -> "dict[str, str | None] | None":
+    """`delivery_matcher` of each tool event for `project_root`'s layers; None when they do not
+    compile (the render then keeps no matcher, as `delivery_events` keeps every event)."""
+    try:
+        compiled = compile_layers(load_layers(project_root))
+    except CompileRefused:
+        return None
+    units = json.loads(compiled).get("units") or []
+    return {ev: delivery_matcher(units, ev) for ev in TOOL_EVENTS}
+
+
 def prefilter_ere(literals: "list[str] | None") -> str:
     """The literals as one POSIX ERE for bash's `[[ $J =~ $P ]]` (each ERE metacharacter
     escaped; a prefilter holds no quote, backslash or colon, `PREFILTER_FORBIDDEN`); "" when

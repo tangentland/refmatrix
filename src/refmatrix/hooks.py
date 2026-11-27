@@ -732,7 +732,8 @@ def _add_instruction_entries(block: dict, refmatrix_root: Path,
       report of `hook_failures.jsonl` (D8, D9), rendered whenever the option lists any event
       (counting is on then; bsd-i1b3 r1 B3). Its
       shell preamble says, in one line, that `rmx` is not on PATH when it is not.
-    - PreToolUse and PostToolUse, NO matcher (the prefilter decides): `_dispatch_cmd`, each
+    - PreToolUse (no matcher: the prefilter decides) and PostToolUse (matcher: the tools its
+      units bind, L314 (5)): `_dispatch_cmd`, each
       rendered when its event is listed AND a compiled unit's outcome lands on it
       (`instructions.delivery_events`, RED's trap 1; a `context` unit's `post` fallback lands
       on PostToolUse). It carries a Claude Code `timeout`; the dispatcher stops one second
@@ -760,12 +761,19 @@ def _add_instruction_entries(block: dict, refmatrix_root: Path,
     if tool_events:
         from refmatrix import instructions as instructions_mod
         landing = instructions_mod.delivery_events(Path(refmatrix_root).parent)
+        # L314 (5): the PostToolUse entry is narrowed to the tools its units bind (the
+        # packaged checks bind Bash), so other tool calls never start its bash. PreToolUse
+        # keeps no matcher (task-I1.b3 D1: the prefilter decides).
+        matchers = instructions_mod.delivery_matchers(Path(refmatrix_root).parent) or {}
         for ev in tool_events:
             if landing is not None and ev not in landing:
                 continue
-            hooks.setdefault(ev, []).append(
-                {"hooks": [{"type": "command", "command": _dispatch_cmd(refmatrix_root, ev),
-                            "timeout": instructions_mod.DISPATCH_TIMEOUT_S}]})
+            entry: dict = {"hooks": [{"type": "command",
+                                      "command": _dispatch_cmd(refmatrix_root, ev),
+                                      "timeout": instructions_mod.DISPATCH_TIMEOUT_S}]}
+            if ev == "PostToolUse" and matchers.get(ev):
+                entry = {"matcher": matchers[ev], **entry}
+            hooks.setdefault(ev, []).append(entry)
 
 
 def _fire_rmx(refmatrix_root: Path, event: str) -> str:
