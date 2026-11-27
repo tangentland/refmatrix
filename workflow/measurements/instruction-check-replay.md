@@ -46,7 +46,7 @@ Window: the 1,278 first-parent commits of `master` from `79d80c86` (2026-09-02) 
 | Check | On | Scanned | Failed | Verdict |
 |---|---|---|---|---|
 | `gmd-lint` | commit | 1,107 commits with a `.md` in the lint scope | 956 + 8 could not run | real miss (see [[#gmd-lint]]); 8 could not run: the commit predates `scripts/lint-gmd.sh` |
-| `pop-in-commit` | commit | 1,278 (216 merges, 69 releases) | 228 (was 271) | 43 were a check bug, fixed and re-run; 228 real misses ([[#pop]]) |
+| `pop-in-commit` | commit | 1,278 (216 merges, 69 releases) | 228 (was 271) | 43 cleared by the two fixes (38 commits from before the POP existed, 5 merges that carry the POP in the merge commit); 228 real misses ([[#pop]]) |
 | `registry-row` | commit | 1,278 | 21 | real miss: each names a bug whose row the registry at that commit did not hold; all before 2026-11-15 |
 | `fixed-is-reachable` | commit | 1,278 | 27 | real miss: 26 rows read `fixed` with no sha (the registry form before R162), 1 names `8a65aa2`, no commit here; all 2026-09-14 to 2026-10-07 |
 | `no-local-mcp` | commit | 1,278 | 0 | none |
@@ -62,9 +62,16 @@ Window: the 1,278 first-parent commits of `master` from `79d80c86` (2026-09-02) 
 ## Check bugs found and fixed {#fixed}
 
 - **pop-in-commit** ({#pop}): the first version counted the POP "in" a merge only when the
-  merged branch changed it. The lead stages the POP row in the merge commit itself (58649a55
-  and 42 others), so the check now also counts a change of `workflow/plan-of-plans.md` between
-  the commit and its first parent. Re-run: 271 -> 228. The 228 left are real misses: 77 merges
+  merged branch changed it, and checked projects that keep no POP. The check now also counts
+  a change of `workflow/plan-of-plans.md` between the commit and its first parent, and skips a
+  commit at which no POP exists. Re-run: 271 -> 228. Corrected (bsd-i1e r1 S3, L323 (7)): the
+  43 cleared are 38 commits from before the POP existed (2026-09-02 to 09-14; the no-POP skip)
+  and 5 merges of 2026-11-15 that carry the POP in the merge commit itself (606c0c83,
+  662abfa8, 88c29005, a0c75608, e997154d). An earlier text cited 58649a55 as such a merge: it
+  is not; neither the merge nor its branch changes the POP, and it still fails. Over the 32
+  first-parent merges on master since 2026-11-25 the check fails 31: the lead commits the POP
+  after the merge. From window 2 nearly every dev-tree merge stops until the POP row rides in
+  the merge commit (L323: merges carry their POP row). The 228 left are real misses: 77 merges
   since 2026-11-15 (the POP is the source of truth from that day) and 110 before it whose
   branch and merge commit leave the POP unchanged, 28 releases (27 before 2026-11-15) and 13
   commits that change a plan's `metadata.status` (12 before 2026-11-15).
@@ -95,8 +102,10 @@ Window: the 1,278 first-parent commits of `master` from `79d80c86` (2026-09-02) 
   merge whose range adds or changes a file under `workflow/implementation_summaries/`, and
   reads those summaries with the merge message. Re-run over the 216 merges: 119 are build
   merges and 116 fail (was 213 under the first form), 22 of them since 2026-11-15 (was 83 of
-  85). The 22 carry the older 8- or 9-line form; the form checked is `workflow/SELF_AUDIT.md`
-  `#form` as it stands (10 lines), so each is a real miss under today's form.
+  85). Corrected (bsd-i1e r1 S3): the 10-line form landed on 2026-11-25 (`9da4a391`, L267), so
+  15 of the 22 predate the form they are judged against; since 2026-11-25 the check fails 7
+  build merges, each a real miss under the form in force. seen-failing fails 13 merges since
+  2026-11-25.
 - **seen-failing** ({#seen-failing}, L314 (b)): the check accepts the one-line
   `<file>::<test> E <error>` and a notes table row with the full `<file>::<test>` node id and
   its E line in another cell; a `…` shorthand fails. Re-run over the 216 merges: 149 fail, 32

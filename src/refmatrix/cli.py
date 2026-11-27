@@ -14622,14 +14622,66 @@ def save_state(message, commit, session, memory_dir, dry_run, no_lint, promote,
     # still rides back on the result for MCP callers; the human line comes
     # from the report, once, from the renderer the bridge itself used.
 
+    commit_error = None
     if commit:
-        _ss_sh(["git", "add", "-A"], repo)
         msg = f"chore(save-state): {today} {message or 'session handoff'}"
-        out = _ss_sh(["git", "commit", "-m", msg], repo)
-        console.print(f"[green]committed[/] {out.splitlines()[0] if out else '(nothing to commit)'}")
+        commit_error = _save_state_commit(repo, msg)
 
-    if incomplete is not None:
-        raise click.ClickException(str(incomplete))
+    if incomplete is not None or commit_error is not None:
+        raise click.ClickException("; ".join(str(x) for x in (incomplete, commit_error)
+                                             if x is not None))
+
+
+def _save_state_commit(repo: Path, msg: str) -> "str | None":
+    """`git add -A` then `git commit` for `save-state --commit`; None when the commit was made
+    or there was nothing to commit, else the one-line error the caller raises.
+
+    i1e-r1-B3 (L323 (3), 2026-11-27): this ran through `_ss_sh`, which is best-effort (stdout
+    only, exit code ignored, 20 s): when the generated commit-msg hook stopped the commit, its
+    report went to the discarded stderr and the CLI printed "committed (nothing to commit)" and
+    exited 0, with `git add -A`'s staging left behind (CLAUDE.md #no-silent-failures names
+    save-state). Each step now reads its exit code and stderr; the hook's report is passed to
+    stderr and the stopped checks are named. The commit's bound is the check timeout plus a
+    margin (the hook runs its checks side by side, so its worst case is one timeout)."""
+    import re
+    import subprocess
+    from refmatrix import checks as _checks
+    try:
+        bound = _checks.check_timeout_s() + 60.0
+    except _checks.CheckError as e:
+        return f"save-state --commit: {e}"
+    steps = ((["git", "add", "-A"], 60.0), (["git", "commit", "-m", msg], bound))
+    for argv, limit in steps:
+        try:
+            r = subprocess.run(argv, cwd=str(repo), capture_output=True, text=True,
+                               timeout=limit)
+        except subprocess.TimeoutExpired:
+            return (f"save-state --commit: `{' '.join(argv[:2])}` did not finish within "
+                    f"{limit:.0f}s; nothing was committed (the changes stay staged)")
+        except OSError as e:
+            return f"save-state --commit: `{' '.join(argv[:2])}` could not run: {e}"
+        if r.returncode == 0:
+            if argv[1] == "commit":
+                first = r.stdout.strip().splitlines()[0] if r.stdout.strip() else ""
+                from rich.markup import escape
+                console.print(f"[green]committed[/] {escape(first)}")
+            continue
+        both = (r.stdout or "") + (r.stderr or "")
+        if argv[1] == "commit" and "nothing to commit" in both:
+            console.print("[green]committed[/] (nothing to commit)")
+            return None
+        if r.stderr.strip():
+            click.echo(r.stderr.rstrip(), err=True)
+        stopped = sorted({m.group(1) for m in re.finditer(
+            r"(?m)^rmx rules check: (\S+) (?:fail|could not run) \(", both)})
+        if stopped:
+            return (f"save-state --commit: the commit was stopped by the commit-msg hook's "
+                    f"check(s) {', '.join(stopped)}; nothing was committed and the changes stay "
+                    "staged (the report is above)")
+        tail = " / ".join(ln.strip() for ln in both.splitlines() if ln.strip())[-300:]
+        return (f"save-state --commit: `{' '.join(argv[:2])}` exited {r.returncode}: "
+                f"{tail or '(no output)'}")
+    return None
 
 
 def _hook_envelope(root: Path, hook: str) -> "dict | None":
@@ -15016,7 +15068,7 @@ def rules_check(on, message, as_json):
             checks.Result(id=f["id"], sha=None, on=f["on"], text=f["text"],
                           outcome=f["outcome"], why=f["why"], stderr=f["stderr"])
             for f in failed] + [checks.Result(id=i, sha=None, on="", text="", outcome="pass")
-                                for i in res["passed"]])
+                                for i in res["passed"]], next=res.get("next"))
         for line in checks.format_report(rep):
             click.echo(line, err=bool(failed))
     if res.get("unrecorded"):

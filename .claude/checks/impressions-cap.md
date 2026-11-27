@@ -12,12 +12,13 @@ unit:
   bind:
     - event: PostToolUse
       tool: Bash
-      match: {command: 'git +commit'}
-      prefilter: git commit
+      match: {command: 'git +(-C +\S+ +)?commit( |$)'}
+      prefilter: ' commit'
     - event: PostToolUse
       tool: Bash
-      match: {command: 'git +merge'}
-      prefilter: git merge
+      match: {command: 'git +(-C +\S+ +)?merge( |$)'}
+      unless: 'git +(-C +\S+ +)?merge +--(abort|quit)'
+      prefilter: ' merge'
   priority: 20
   census: [L234, F7]
   fixtures:
@@ -26,7 +27,7 @@ unit:
           hook_event_name: PostToolUse
           session_id: fixture-session
           tool_name: Bash
-          tool_input: {command: "git commit -m 'wip'"}
+          tool_input: {command: "git -C /w/clone commit -m 'wip'"}
       - envelope:
           hook_event_name: PostToolUse
           session_id: fixture-session
@@ -38,10 +39,20 @@ unit:
           session_id: fixture-session
           tool_name: Bash
           tool_input: {command: "git status"}
+      - envelope:
+          hook_event_name: PostToolUse
+          session_id: fixture-session
+          tool_name: Bash
+          tool_input: {command: "git merge-base HEAD master"}
+      - envelope:
+          hook_event_name: PostToolUse
+          session_id: fixture-session
+          tool_name: Bash
+          tool_input: {command: "git merge --abort"}
 ---
 
 # IMPRESSIONS.md stays within 50 lines {#root}
 
 A commit that carries `workflow/bullshit/IMPRESSIONS.md` keeps it at 50 lines or fewer: it is injected, and every line over the cap is paid on every load.
 
-Fix: fold or retire impressions until the file is at most 50 lines, and amend.
+Fix: fold or retire impressions until the file is at most 50 lines, and stage it.

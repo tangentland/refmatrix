@@ -1983,8 +1983,18 @@ def _row(env: dict, event: str, entry: "dict | None", outcome: str, *,
             "bytes": nbytes, "cause": cause}
 
 
-def _post_checks(entries: "list[dict]", env: dict, deadline: float, failures: "list[str]",
-                 errors: "list[tuple[dict, str]]", rows: "list[dict]") -> "str | None":
+def _check_once_path(root: Path, session: str, repo: Path, head: str) -> Path:
+    """The once marker of one judged (repo, HEAD) in `session` (i1e-r1-S2, L323 (5)): a second
+    matching call on an unchanged HEAD (a failed `git commit`, `git log --grep 'git merge'`)
+    re-judged it and returned the same block, about 0.5 s and a repeated text each time."""
+    from refmatrix import stm
+    key = hashlib.sha256(str(repo).encode("utf-8")).hexdigest()[:16]
+    return once_dir(root, session) / f"check.{key}.{stm._safe(head)}.json"
+
+
+def _post_checks(root: Path, entries: "list[dict]", env: dict, deadline: float,
+                 failures: "list[str]", errors: "list[tuple[dict, str]]",
+                 rows: "list[dict]") -> "str | None":
     """task-I1.e #d4 (ADR-0007 #amend-8): trigger two, for a clone. Git hooks are not cloned,
     so when a Bash call matches a check's bind (`git commit`, `git merge`) in a repository with
     no generated `commit-msg` hook, the checks run on the commit the call made, HEAD: the
@@ -2020,11 +2030,24 @@ def _post_checks(entries: "list[dict]", env: dict, deadline: float, failures: "l
             continue
         seen.add(str(repo))
         ctx = None
+        session = str(env.get("session_id") or "")
         try:
             if checks.generated_hook_installed(repo):
                 continue
+            head = checks._rev(repo, "HEAD")
+            once = _check_once_path(root, session, repo, head) if (session and head) else None
+            if once is not None and once.exists():
+                continue                 # this HEAD was judged in this session already
             ctx = checks.head_context(repo)
+            if ctx.event == "merge" and not checks.on_trunk(repo):
+                # i1e-r1-S1 (L323 (4)): a merge inside a clone (RED into GREEN, master into a
+                # branch) is not a merge into the trunk; the merge-scoped checks judged it over
+                # the wrong range and told GREEN to edit the POP. The lead's merge into the
+                # trunk is judged by trigger one.
+                _mark_check_once(once, failures)
+                continue
             rep = checks.run_checks(cand, ctx, deadline=deadline)
+            _mark_check_once(once, failures)
         except checks.CheckError as e:
             failures.append(f"the checks of {repo} could not run: {e}")
             continue
@@ -2037,10 +2060,25 @@ def _post_checks(entries: "list[dict]", env: dict, deadline: float, failures: "l
                                        tool=env.get("tool_name")))
         if rep.failed:
             short = (ctx.commit or "")[:7]
+            # The closing line (checks.NEXT_MADE) says "amend before the lead merges"; the
+            # header does not repeat it (a duplicated line is paid in tokens).
             texts.append(f"[rmx check] commit {short} in {repo} breaks "
-                         f"{len(rep.failed)} check(s); amend before the lead merges:\n"
+                         f"{len(rep.failed)} check(s):\n"
                          + "\n".join(checks.format_report(rep, where=f" {short}")))
     return "\n\n".join(texts) if texts else None
+
+
+def _mark_check_once(path: "Path | None", failures: "list[str]") -> None:
+    """Write the (repo, HEAD) once marker; one that cannot be written is said (the next call
+    re-judges, which costs time and repeats the text, never a missed check)."""
+    if path is None:
+        return
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps({"ts": ledger_now()}) + "\n", encoding="utf-8")
+    except OSError as e:
+        failures.append(f"the check once marker {path} was not written "
+                        f"({type(e).__name__}: {e}); the next matching call re-judges HEAD")
 
 
 def _with_check_text(stdout: "str | None", event: str, text: str) -> str:
@@ -2163,7 +2201,7 @@ def fire(root: Path, event: str, raw: str, *, started: float) -> FireResult:
 
     check_text = None
     if event == "PostToolUse":
-        check_text = _post_checks(entries, env, deadline, res.failures, errors, rows)
+        check_text = _post_checks(root, entries, env, deadline, res.failures, errors, rows)
     if chosen:
         from refmatrix.hook_budget import budget
         cap = budget(CHANNEL_OF[event])

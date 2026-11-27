@@ -13,12 +13,13 @@ unit:
   bind:
     - event: PostToolUse
       tool: Bash
-      match: {command: 'git +commit'}
-      prefilter: git commit
+      match: {command: 'git +(-C +\S+ +)?commit( |$)'}
+      prefilter: ' commit'
     - event: PostToolUse
       tool: Bash
-      match: {command: 'git +merge'}
-      prefilter: git merge
+      match: {command: 'git +(-C +\S+ +)?merge( |$)'}
+      unless: 'git +(-C +\S+ +)?merge +--(abort|quit)'
+      prefilter: ' merge'
   priority: 20
   census: [R113]
   fixtures:
@@ -27,7 +28,7 @@ unit:
           hook_event_name: PostToolUse
           session_id: fixture-session
           tool_name: Bash
-          tool_input: {command: "git commit -m 'wip'"}
+          tool_input: {command: "git -C /w/clone commit -m 'wip'"}
       - envelope:
           hook_event_name: PostToolUse
           session_id: fixture-session
@@ -39,10 +40,20 @@ unit:
           session_id: fixture-session
           tool_name: Bash
           tool_input: {command: "git status"}
+      - envelope:
+          hook_event_name: PostToolUse
+          session_id: fixture-session
+          tool_name: Bash
+          tool_input: {command: "git merge-base HEAD master"}
+      - envelope:
+          hook_event_name: PostToolUse
+          session_id: fixture-session
+          tool_name: Bash
+          tool_input: {command: "git merge --abort"}
 ---
 
 # The plan-of-plans changes with every state change {#root}
 
 A merge, a release, or a commit that changes the version line or a plan's `metadata.status` carries `workflow/plan-of-plans.md` in the same commit (for a merge: the merged branch changes it). The plan-of-plans is the source of truth; a state change it does not record is lost.
 
-Fix: update the plan-of-plans row, stage it, and amend (`git add workflow/plan-of-plans.md && git commit --amend --no-edit`).
+Fix: update the plan-of-plans row and stage `workflow/plan-of-plans.md` with this change; the check's last line says how to land it.

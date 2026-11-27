@@ -13,12 +13,13 @@ unit:
   bind:
     - event: PostToolUse
       tool: Bash
-      match: {command: 'git +commit'}
-      prefilter: git commit
+      match: {command: 'git +(-C +\S+ +)?commit( |$)'}
+      prefilter: ' commit'
     - event: PostToolUse
       tool: Bash
-      match: {command: 'git +merge'}
-      prefilter: git merge
+      match: {command: 'git +(-C +\S+ +)?merge( |$)'}
+      unless: 'git +(-C +\S+ +)?merge +--(abort|quit)'
+      prefilter: ' merge'
   priority: 20
   census: [R057, L229, L230]
   fixtures:
@@ -27,7 +28,7 @@ unit:
           hook_event_name: PostToolUse
           session_id: fixture-session
           tool_name: Bash
-          tool_input: {command: "git commit -m 'wip'"}
+          tool_input: {command: "git -C /w/clone commit -m 'wip'"}
       - envelope:
           hook_event_name: PostToolUse
           session_id: fixture-session
@@ -39,10 +40,20 @@ unit:
           session_id: fixture-session
           tool_name: Bash
           tool_input: {command: "git status"}
+      - envelope:
+          hook_event_name: PostToolUse
+          session_id: fixture-session
+          tool_name: Bash
+          tool_input: {command: "git merge-base HEAD master"}
+      - envelope:
+          hook_event_name: PostToolUse
+          session_id: fixture-session
+          tool_name: Bash
+          tool_input: {command: "git merge --abort"}
 ---
 
 # Every new test was seen failing {#root}
 
 Each test the merged branch adds is named, with its E line, in the merge message or a summary the branch adds: `<file>::<test> E <error>` on one line (a renamed or strict-xfail test: with its reason). A test never seen failing may not be able to fail.
 
-Fix: run the new test at the base, copy its E line into the summary, and merge again.
+Fix: run the new test at the base and copy its E line into the summary (one line, or a notes table row with its full node id).

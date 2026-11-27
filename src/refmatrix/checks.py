@@ -122,6 +122,12 @@ def _parents(repo: Path, commit: str) -> "list[str]":
     return line[1:]
 
 
+def on_trunk(repo: Path) -> bool:
+    """Is HEAD's branch the trunk (`TRUNK`)? A detached HEAD is not."""
+    r = _git(repo, "symbolic-ref", "-q", "--short", "HEAD", ok=(0, 1))
+    return r.stdout.strip() == TRUNK
+
+
 def version_line_changed(old: "str | None", new: "str | None") -> bool:
     """Do two texts of `pyproject.toml` differ in a `version = …` line? A file that appears or
     goes counts when the side that has it carries one."""
@@ -296,13 +302,15 @@ class Result:
 class Report:
     event: str
     results: "list[Result]" = field(default_factory=list)
+    # What to do after a failure, said once at the end (`next_step`): it depends on the trigger.
+    next: "str | None" = None
 
     @property
     def failed(self) -> "list[Result]":
         return [r for r in self.results if r.outcome != "pass"]
 
     def as_dict(self) -> dict:
-        return {"event": self.event, "ran": len(self.results),
+        return {"event": self.event, "ran": len(self.results), "next": self.next,
                 "passed": [r.id for r in self.results if r.outcome == "pass"],
                 "failed": [{"id": r.id, "on": r.on, "outcome": r.outcome, "why": r.why,
                             "text": r.text, "stderr": r.stderr,
@@ -338,6 +346,7 @@ def run_checks(entries: "list[dict]", ctx: Context, *,
     rep = Report(event=ctx.event)
     if not wanted:
         return rep
+    rep.next = next_step(ctx)
     limit = check_timeout_s()
     env = dict(os.environ, **ctx.env())
     t0 = time.monotonic()
@@ -408,7 +417,31 @@ def format_report(rep: Report, *, where: str = "") -> "list[str]":
             out += [f"  | {ln}" for ln in r.stderr.splitlines()]
     out.append(f"rmx rules check: {len(rep.failed)} of {len(rep.results)} check(s) for "
                f"{rep.event}{where} did not pass")
+    if rep.next:
+        out.append(f"rmx rules check: {rep.next}")
     return out
+
+
+# i1e-r1-B1 (L323 (1)): the next step depends on the trigger. The units' own Fix lines say only
+# what to change; this line says how to land it. Amending after trigger one rewrote the PREVIOUS
+# commit (a stopped release folded its bump into the last merge), so the text never says
+# "amend" where the commit was not made.
+NEXT_NOT_MADE = ("the commit was not made: fix, stage the fix, and commit again (`git commit`; "
+                 "do not amend: HEAD is the previous commit)")
+NEXT_MERGE_HELD = ("the merge commit was not made and MERGE_HEAD is kept: fix, stage the fix, "
+                   "then `git commit` to conclude the merge (do not amend, do not merge again)")
+NEXT_MADE = "commit {short} is made: fix, then amend it before the lead merges"
+
+
+def next_step(ctx: Context) -> str:
+    """The closing instruction for `ctx`'s trigger: a commit being made (trigger one, the
+    commit-msg hook: not made, MERGE_HEAD kept for a merge) or one already made (trigger two,
+    the PostToolUse leg on HEAD: amend)."""
+    if ctx.commit:
+        return NEXT_MADE.format(short=ctx.commit[:7])
+    if ctx.event == "merge" and _rev(ctx.repo, "MERGE_HEAD") is not None:
+        return NEXT_MERGE_HELD
+    return NEXT_NOT_MADE
 
 
 def ledger_rows(rep: Report, *, session=None, agent_id=None, agent_type=None,
@@ -649,12 +682,11 @@ def builtin_fixed_is_reachable(env: _Env) -> "list[str]":
                             "commit: record `fixed` once the fix is reachable (R162)")
     if env.commit:
         trunk = _rev(env.repo, TRUNK)
-        on_trunk = trunk is not None and _git(env.repo, "merge-base", "--is-ancestor",
+        trunk_ok = trunk is not None and _git(env.repo, "merge-base", "--is-ancestor",
                                               env.commit, trunk, ok=(0, 1)).returncode == 0
     else:
-        r = _git(env.repo, "symbolic-ref", "-q", "--short", "HEAD", ok=(0, 1))
-        on_trunk = r.stdout.strip() == TRUNK
-    if not on_trunk:
+        trunk_ok = on_trunk(env.repo)
+    if not trunk_ok:
         problems.append(f"{', '.join(b for b, _ in newly)} newly read fixed in a commit that is "
                         f"not on {TRUNK}: a fix is recorded on the trunk (R162)")
     return problems

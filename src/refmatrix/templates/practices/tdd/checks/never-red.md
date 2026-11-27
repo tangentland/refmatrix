@@ -13,12 +13,13 @@ unit:
   bind:
     - event: PostToolUse
       tool: Bash
-      match: {command: 'git +commit'}
-      prefilter: git commit
+      match: {command: 'git +(-C +\S+ +)?commit( |$)'}
+      prefilter: ' commit'
     - event: PostToolUse
       tool: Bash
-      match: {command: 'git +merge'}
-      prefilter: git merge
+      match: {command: 'git +(-C +\S+ +)?merge( |$)'}
+      unless: 'git +(-C +\S+ +)?merge +--(abort|quit)'
+      prefilter: ' merge'
   priority: 20
   census: [R058]
   fixtures:
@@ -27,7 +28,7 @@ unit:
           hook_event_name: PostToolUse
           session_id: fixture-session
           tool_name: Bash
-          tool_input: {command: "git commit -m 'wip'"}
+          tool_input: {command: "git -C /w/clone commit -m 'wip'"}
       - envelope:
           hook_event_name: PostToolUse
           session_id: fixture-session
@@ -39,10 +40,20 @@ unit:
           session_id: fixture-session
           tool_name: Bash
           tool_input: {command: "git status"}
+      - envelope:
+          hook_event_name: PostToolUse
+          session_id: fixture-session
+          tool_name: Bash
+          tool_input: {command: "git merge-base HEAD master"}
+      - envelope:
+          hook_event_name: PostToolUse
+          session_id: fixture-session
+          tool_name: Bash
+          tool_input: {command: "git merge --abort"}
 ---
 
 # No test stays red: an xfail is strict and names its bug {#root}
 
 Every `xfail` the merged branch adds carries `strict=True` and a `reason` naming a `bug-NNN` that has a row in `workflow/bug_registry.md`. A failing test is fixed or marked so; nothing stays red across releases.
 
-Fix: `@pytest.mark.xfail(strict=True, reason="bug-NNN: ...")` with the registry row, then merge again.
+Fix: `@pytest.mark.xfail(strict=True, reason="bug-NNN: ...")` with the registry row.

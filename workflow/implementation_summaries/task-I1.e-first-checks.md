@@ -165,6 +165,40 @@ lane against its killing nodes only; logs `workflow/review-output/i1e-green-mut-
 
 {#mutants-body}
 
+## The L323 fold (bsd-i1e r1) {#fold-l323}
+
+- **B1**: the report's last line depends on the trigger (`checks.next_step`): at trigger one
+  "the commit was not made: fix, stage the fix, and commit again (`git commit`; do not
+  amend…)", with MERGE_HEAD held "the merge commit was not made and MERGE_HEAD is kept: …
+  then `git commit`", at trigger two "commit <short> is made: fix, then amend it before the
+  lead merges". The eleven units' Fix lines say what to change, never "amend" or "merge again".
+- **B2**: `scripts/checks/gmd-lint.sh` resolves the dev interpreter: RMX_DEV_PYTHON, the
+  checkout's `.venv-eval`, then the origin's `.venv-eval` (a clone's origin is the dev tree);
+  none, or no wrapper: exit 127, `could not run`. Probed: a clone of a clone (no venv anywhere)
+  exits 127 naming it; a clone whose origin is the dev tree lints (0 errors).
+- **B3**: `save-state --commit` runs `git add -A` and `git commit` through `_save_state_commit`
+  (exit code and stderr read, the commit bounded by the check timeout + 60 s): a stopped commit
+  passes the hook's report to stderr and fails naming the checks ("the commit was stopped by
+  the commit-msg hook's check(s) pop-in-commit; nothing was committed and the changes stay
+  staged"); "nothing to commit" stays a success. Probed with a stopping hook, a clean commit and
+  an empty tree. `_ss_sh` is no longer on this path.
+- **S1**: trigger two skips a merge whose HEAD's branch is not `master` (`checks.on_trunk`);
+  fixed-is-reachable's hook-mode trunk test uses the same function.
+- **S2 / M2**: each unit binds `git +(-C +\S+ +)?commit( |$)` (prefilter ` commit`) and
+  `git +(-C +\S+ +)?merge( |$)` (prefilter ` merge`, `unless` `merge --abort|--quit`), the
+  ruled ERE split in two so each bind's prefilter is in its own envelopes; `git merge-base`,
+  `merge --abort` and `commit-tree` do not fire (pass fixtures for the first two). A (repo, HEAD)
+  is judged at most once per session (a once marker beside the session's once entries).
+- **M1 (under-match, stated)**: gmd-lint lints the working tree, not the commit: a partial
+  stage can pass or fail on content outside the commit.
+- **M3 (under-match, stated)**: at trigger one `--amend` is judged on the index against HEAD,
+  the commit being amended, so an amended release whose bump is already in HEAD runs as a
+  `commit`, not a `release`.
+- **S3**: the AC-9 record is corrected ([[instruction-check-replay#pop]],
+  [[instruction-check-replay#self-audit]]).
+
+{#fold-l323-body}
+
 ## Final state {#final}
 
 Final sha `11d11cf0` (RED's folds `7c2ac0bb`, `68eb30f2` (L319 D1 narrowed), `ec75c8c6`

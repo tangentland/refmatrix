@@ -13,12 +13,13 @@ unit:
   bind:
     - event: PostToolUse
       tool: Bash
-      match: {command: 'git +commit'}
-      prefilter: git commit
+      match: {command: 'git +(-C +\S+ +)?commit( |$)'}
+      prefilter: ' commit'
     - event: PostToolUse
       tool: Bash
-      match: {command: 'git +merge'}
-      prefilter: git merge
+      match: {command: 'git +(-C +\S+ +)?merge( |$)'}
+      unless: 'git +(-C +\S+ +)?merge +--(abort|quit)'
+      prefilter: ' merge'
   priority: 20
   census: [R144]
   fixtures:
@@ -27,7 +28,7 @@ unit:
           hook_event_name: PostToolUse
           session_id: fixture-session
           tool_name: Bash
-          tool_input: {command: "git commit -m 'wip'"}
+          tool_input: {command: "git -C /w/clone commit -m 'wip'"}
       - envelope:
           hook_event_name: PostToolUse
           session_id: fixture-session
@@ -39,10 +40,20 @@ unit:
           session_id: fixture-session
           tool_name: Bash
           tool_input: {command: "git status"}
+      - envelope:
+          hook_event_name: PostToolUse
+          session_id: fixture-session
+          tool_name: Bash
+          tool_input: {command: "git merge-base HEAD master"}
+      - envelope:
+          hook_event_name: PostToolUse
+          session_id: fixture-session
+          tool_name: Bash
+          tool_input: {command: "git merge --abort"}
 ---
 
 # A merge carries the self-audit {#root}
 
 A merge's message, or a summary file the merged branch adds, holds the self-audit lines of `workflow/SELF_AUDIT.md` #form: `1 real:` through `10 power:`, each answered with evidence. An unanswered question blocks the merge.
 
-Fix: answer the ten questions in the branch's summary (or the merge message) and merge again.
+Fix: answer the ten questions in the branch's summary, or in the merge message.
