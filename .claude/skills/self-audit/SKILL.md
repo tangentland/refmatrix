@@ -1,6 +1,6 @@
 ---
 gmd: "0.1"
-id: self-audit
+id: skill-self-audit
 title: "self-audit: the ten questions every builder answers, with evidence, before saying done"
 tags: [instruction-unit, skill, self-audit, review]
 metadata:
