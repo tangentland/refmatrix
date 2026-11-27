@@ -383,3 +383,4 @@ Run 29 (2026-09-16, plans 7-10 r1) — 8 BULLSHIT, the highest first-round count
 | 6a2f837b | 2026-11-26 | Todd Holley / Opus 5.5 / ch-bsd (bsd-i1c) | DIRTY | 12 (1B/3G/3S/5M) | [[bsd-i1c-r1-6a2f837b]]: DIRTY (1B/3G/3S/5M); the deploy pull is denied as typed; patterns read heredoc and quoted text |
 | 7d40e30c | 2026-11-26 | Todd Holley / Opus 5.5 / ch-bsd (bsd-u1) | DIRTY | 14 (4B/5G/3S/2M) | [[bsd-u1-r1-7d40e30c]]: DIRTY (4B/5G/3S/2M); the held-out arm leaks through siblings and loses its used events |
 | 22c1a652 | 2026-11-27 | Todd Holley / Opus 5.5 / ch-bsd (bsd-i1c) | DIRTY | 4 (2B/0G/0S/2M) | [[bsd-i1c-c-22c1a652]]: DIRTY 2B/0G/0S/2M; enclosing-group redirects denied, P7 half built; all five r1 rows close |
+| de8f9798 | 2026-11-27 | Todd Holley / Opus 5.5 / ch-bsd (bsd-u1) | GO | 2 (0B/0G/1S/1M) | [[bsd-u1-c-de8f9798]]: GO (0B/0G/1S/1M); every r1 row closes; named-cue informed needs a same-named concept (S-c1) |
