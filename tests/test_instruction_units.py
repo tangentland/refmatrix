@@ -855,6 +855,11 @@ _FIRST_DENY_CASES = {
         # a `$( … )` inside double quotes runs (kills V5, command_view skipping it)
         _b("fire", 'X="$(.venv-eval/bin/rmx sync)"'),
         _b("fire", 'echo "synced: $(.venv-eval/bin/rmx sync)"'),
+        # L302 c-B2: subcommand help touches no store; the subcommand itself still fires
+        _b("pass", "rmx install-hooks --help"),
+        _b("pass", ".venv-eval/bin/rmx install-hooks --help 2>&1 | sed -n 1,40p"),
+        _b("pass", ".venv-eval/bin/python -m refmatrix.cli install-hooks --help"),
+        _b("fire", ".venv-eval/bin/rmx install-hooks --apply"),
         _b("fire", "bash <<'EOF'\n.venv-eval/bin/rmx sync\nEOF"),
     ],
     "subagent-store-write": [
@@ -1100,6 +1105,14 @@ _FIRST_DENY_CASES = {
         # L290 (2), S1: a quoted regex; M2: `unless` judged on the pytest call only
         _b("pass", "ps -axo pid,command | grep -E 'python.*(pytest|-m pytest)'"),
         _b("fire", "pytest -q 2>&1 | tail -5; ls > out.txt"),
+        # L302 c-B1: an enclosing group, subshell or loop that sends all output to a file
+        _b("pass", "( pytest -q tests/test_a.py ) 2>&1 | tee x.log"),
+        _b("pass", "{ echo sha; pytest -q; } > x.log 2>&1"),
+        _b("pass", "for f in a b; do pytest -q tests/test_$f.py; done 2>&1 | tee x.log"),
+        _b("pass", "(time pytest -q) 2>&1 | tee x.log | tail -15"),
+        _b("fire", "( pytest -q | tail -5 ) > x.log"),
+        # L302 M-2: a `$( )` inside double quotes on the `_segments` walk
+        _b("fire", 'echo "result: $(pytest -q tests/test_a.py)"'),
     ],
     "no-skipped-groups": [
         _b("fire", "pytest -q --ignore=tests/test_hooks.py " + _TEE),
