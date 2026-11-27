@@ -8,7 +8,7 @@ metadata:
   status: approved
   plan: plan-21-agent-context-usage
   created: 2026-11-11
-  updated: 2026-11-14
+  updated: 2026-11-26
   revision: 4
 ---
 
@@ -28,7 +28,7 @@ metadata:
 > matcher ([[#r14]]). **Decision: no build until the handhold experiment reports**
 > ([[#decision-no-build]]). The task now has two phases: phase M (the re-measure, queue item 7,
 > before the experiment starts) and phase B (the build, frozen per D-Q3).
-> Wave: phase M in queue item 7 after the m1 confirm (L36); phase B after the charter decision.
+> Wave: phase M is row 15 of [[plan-of-plans#queue]] (it was queue item 7; L297 (5)), after the m1 confirm (L36); phase B after the charter decision.
 > The user prioritised it on 2026-11-11, after reading `rmx telemetry --agent-usage`.
 > Depends on: 21.1 (completed: the ONE recall-event schema, `emit_recall_events`,
 > `delivered_in_session`, R12's three explicit evidences, the `--agent-usage` report), and 23.0
@@ -59,6 +59,29 @@ rel: derives-from -> [[plan-review-2026-11-13#d-q4]]
 rel: derives-from -> [[plan-review-2026-11-13#lead]]
 rel: depends-on -> [[task-19.0-stm-cluster-hygiene#requirements]]
 rel: related-to -> [[plan-28-handhold-outcome-experiment]]
+
+**Amended 2026-11-26 (spec alignment).** Phase M (R14) was checked against `master` by
+align-r14-16; the lead's ruling L297 (5), the user's answer Q110 = a and L244 (Q72 = b,
+Q75 = a) are written in below. Phase B's text is frozen and untouched. What changed, each at
+its anchor with its authority:
+- [[#d7]]: phase M's segment boundary is the transcript's `compact_boundary` record,
+  cross-checked with the handoff ledger (L297 (5));
+- [[#r14-order]], [[#r14-labels]], [[#done-m]] and the header's Wave line: "queue item 7" is
+  row 15 of the POP's queue;
+- [[#r14-instrument]]: the prototype segments with `refmatrix.shell_calls`; its test file is
+  named for the behaviour and runs through `scripts/lane-local.sh` (also in
+  [[#files-to-modify]]);
+- [[#r14-source]]: only `stage=delivered` rows are counted, the row's `path` is used when
+  present, and U1's `held_out` rows are a second control; transcripts come from the archive;
+- [[#r14-archive]]: the archive is announced and started (Q110 = a);
+- [[#r14-labels]]: labels are committed as a hashed fixture (L255);
+- [[#r14-bands]]: the path stratum's precision is reported as the precision of U1's
+  `informed` class, with a note for phase B (one join, not three);
+- [[#r14-output]]: a block-kind split joined by `query_id`, report-only; one ch-bsd pass;
+- [[#done-m]]: one ch-bsd pass, no repeat (L244).
+{#amended-2026-11-26}
+
+rel: derives-from -> [[spec-alignment-2026-11-26#rows-14-16]]
 
 ## Why {#why}
 
@@ -331,8 +354,11 @@ rel: derives-from -> [[plan-review-2026-11-13#d-q3]]
      file)` for items with a path, and `(session, segment, channel, key)` for items without one
      (`key` = `name`, `kind`, `scope`). A segment runs from the session's start, or from a
      compaction, to the next compaction. Phase B reads compaction from 10.3's marker
-     (`stm.last_marker`); legacy data and phase M read it from a SessionStart recall row whose
-     source is `compact` or `clear`. Every delivered anchor of the file in that first delivering
+     (`stm.last_marker`); legacy data and phase M read it from the transcript's
+     `compact_boundary` record, cross-checked from 0.85.0 on with the handoff ledger
+     (`<store>/handoffs/ledger.jsonl`) (L297 (5); this was a SessionStart recall row whose
+     source is `compact` or `clear`, but recall rows carry no `source` key, and since C1 a
+     compaction writes no recall row). Every delivered anchor of the file in that first delivering
      prompt belongs to the unit (`anchors_in_units`).
    - **Re-deliveries are not units (rev 4).** A later delivery of the same file (or key) on the
      same channel in the same segment is counted `redelivered`. It forms no unit, so it is never
@@ -925,20 +951,26 @@ rel: derives-from -> [[plan-review-2026-11-13#d-q3]]
       and before plan-28's user-gated start. It is read-only. Nothing under `src/` changes and no
       live store is opened. It reads read-only APFS clones (`cp -c`, `chmod a-w`) under a short
       `mkdtemp()` root, deleted after. Counts, ids, labels and hashes are committed; prompt,
-      command, reply and memory text never are (d8f). {#r14-order}
+      command, reply and memory text never are (d8f). In the queue it is row 15 of
+      [[plan-of-plans#queue]], after row 14 (it was queue item 7; L297 (5)). {#r14-order}
     - **The instrument.** A prototype committed at `eval/spikes/task-21.5-r12-remeasure/`
       (`remeasure.py`, plus a GMD `PREREG.md`). Its matcher functions carry the names and
       signatures phase B ships: `bash_segments`, `tool_touches`, `tool_used_weight`,
-      `prompt_clock`, `tool_after_delivery`. They implement rev 4's rules: the unit ([[#d7]]),
+      `prompt_clock`, `tool_after_delivery`. `bash_segments` segments a command with
+      `refmatrix.shell_calls.calls`, the one command segmenter (merged `58649a55`), and writes
+      no second one (L297 (5)). They implement rev 4's rules: the unit ([[#d7]]),
       origin and delivering-call origin ([[#d13]]), bodies, variables and worktrees ([[#d15]]),
       no `bash_name` and the excluded kinds ([[#r3]]), and ordering by `t_start` ([[#r4]]).
       Phase B moves them into `src/refmatrix/telemetry.py`, and [[#ac-20]] holds the two equal.
       **The prototype is tested before any band is read (lead ruling on r1 #s3).**
-      `tests/test_task21_5_phase_m_prototype.py` runs AC-19's case table, cases (a) to (h), plus
+      `tests/test_tool_used_matcher_prototype.py` (named for the behaviour, `CLAUDE.md`
+      `#test-discipline` rule 1; it was `test_task21_5_phase_m_prototype.py`) runs AC-19's case
+      table, cases (a) to (h), plus
       AC-6 (b)'s re-delivery case and AC-14's origin cases, against `remeasure.py`'s functions.
       The table is a held-out fixture: written from this spec, before the prototype, and never
-      from the pilot's pairs. It must pass before the draw. The run's log
-      (`workflow/review-output/pytest-task21-5-phase-m.log`) and its sha are recorded in
+      from the pilot's pairs. It must pass before the draw. It runs on a committed sha through
+      `scripts/lane-local.sh` (rule 9; L297 (5)), and the run's log
+      (`workflow/review-output/phase-m-prototype.log`) and its sha are recorded in
       `PREREG.md`. **Mutation:** `bash_name` left in `tool_touches`; case (g) fails, and the draw
       does not run. {#r14-instrument}
     - **Where the tool calls come from.** Phase B reads the ring ([[#d2]]). The legacy ring has
@@ -955,7 +987,15 @@ rel: derives-from -> [[plan-review-2026-11-13#d-q3]]
       Deliveries, the prompt clock and the control come from the store's own logs, as in R4-R7
       (clones of `recall-events.jsonl`, `query.log`, the global events file and the read
       snapshots). A session with deliveries and no transcript is counted `no_transcript` and
-      forms no unit. {#r14-source}
+      forms no unit.
+
+      **Amended 2026-11-26 (L297 (5), Q110 = a).** Transcripts are read from the archive
+      ([[#r14-archive]]), so a session older than Claude Code's 30-day prune is still in the
+      frame. Only rows with `stage=delivered` form units, and the row's `path` is used when it
+      is present: U1 ([[task-U1-use-observations]]) adds `held_out` rows and the fields `path`,
+      `cue` and `mode`, with `v` still 1. `held_out` rows are printed as a second control
+      beside R7's ([[#r7]]): a withheld item's file touched later, with nothing delivered.
+      {#r14-source}
     - **The transcript archive (lead ruling 2026-11-13, on the report's contradiction 7).**
       Claude Code prunes old transcripts, so AC-20 would have nothing to replay. Phase M
       therefore copies every transcript file it reads (the parent file and every subagent file)
@@ -970,7 +1010,17 @@ rel: derives-from -> [[plan-review-2026-11-13#d-q3]]
       **The archive's creation is announced to the user before the first copy.** The lead makes
       the announcement, and its date is recorded in the measurement file. If the volume is not
       mounted, phase M refuses to run; there is no fallback path. The archive is deleted only
-      on the user's word, after phase B's AC-20 has run. {#r14-archive}
+      on the user's word, after phase B's AC-20 has run.
+
+      **Announced and started 2026-11-26 (Q110 = a).** The transcript copy no longer waits for
+      phase M, because row 15 waits on rows 14, 12 and 8 and the frame starts 2026-11-13.
+      `scripts/archive-transcripts.sh` fills
+      `/Volumes/littlebig/refmatrix-measurement-archive/transcripts/` (0700, never committed)
+      for refmatrix and cliquedb, and a user-level PostCompact hook re-runs it after every
+      compaction. The first copy held 405 refmatrix, 223 cliquedb and 60 rmxtest1-3
+      transcripts. Phase M reads its transcripts from there and still writes its own
+      `calls.jsonl`, manifest and call-hash list as above. The announcement this item requires
+      was made on that date, which the measurement file records. {#r14-archive}
     - **Corpora and window (lead ruling on r1 #s3).** R14 runs on refmatrix and cliquedb, the
       pilot's two corpora. **The sample frame excludes every pair the R12 pilot labelled**,
       because the seven changes were fitted to those pairs. It does this by construction: only
@@ -1004,8 +1054,10 @@ rel: derives-from -> [[plan-review-2026-11-13#d-q3]]
       arise, because subagent calls are not credited. The labeller never reads the matcher
       code ([[#od-2]]). A blind second rater labels 20% of the pairs, as in the m1 practice, and
       agreement on CAUSED+INFORMED vs not is reported. The user spot-checks 10 pairs
-      ([[#od-2]]). That is a user step inside queue item 7, covered by the goal horizon's
-      catch-all for user steps (L45; r1 #m10). {#r14-labels}
+      ([[#od-2]]). That is a user step inside row 15 (it was queue item 7), covered by the goal
+      horizon's catch-all for user steps (L45; r1 #m10). The labelled set is committed as a
+      hashed fixture: one row per pair with the pair's hash and its label, no paraphrase
+      (L255: the pilot's labels, kept only on disk, were lost; L297 (5)). {#r14-labels}
     - **Bands: R12's own (L35).** The bands are read on the pooled kernel-weighted `p_w` over
       main-loop pairs (Kish `n_eff`), on CAUSED+INFORMED ([[#o-2]]), with the CAUSED-only `p_w`
       printed beside it:
@@ -1019,11 +1071,20 @@ rel: derives-from -> [[plan-review-2026-11-13#d-q3]]
 
       R12's per-band Wilson intervals, the `indistinguishable from control` line, the
       per-stratum drop rule and the 20-pair minimum all apply. A stratum dropped here is
-      dropped from phase B's matcher by a revision row. {#r14-bands}
+      dropped from phase B's matcher by a revision row.
+
+      **Amended 2026-11-26 (L297 (5)).** The Read / Edit / Write `path` stratum is the same
+      leg as U1's `informed` class ([[task-U1-use-observations]]), so its precision is also
+      reported as the precision of U1's `informed` class. **Note for phase B: one join, not
+      three.** U1's `use_observations.py` carries its own `_touches` and `_after_delivery`
+      (unmerged on 2026-11-26), and ADR 0007 `#ledger-used` and I1.i name this task's join as
+      their method; phase B's revision converges them. {#r14-bands}
     - **Output.** `workflow/measurements/task-21.5-r12-remeasure-<date>.md` (GMD,
-      `node_type: measurement`, provisional until a ch-bsd round). It gives the counts by
+      `node_type: measurement`, provisional until its one ch-bsd pass, [[#done-m]]). It gives the counts by
       corpus, band, `match_on`, kind, channel and origin, every [[#r9]] count the prototype
-      computes, the band reading, and a band-by-band comparison with the pilot. If the measuring
+      computes, the band reading, and a band-by-band comparison with the pilot. The units are
+      also split by the block kind of 31.5's capture, joined by `query_id`; the split is
+      report-only and no band reads it (L297 (5)). If the measuring
       agent returns text, the lead persists it. {#r14-output}
 
 ## Acceptance criteria {#acceptance}
@@ -1430,7 +1491,7 @@ Each mutation must make at least one AC FAIL, not hang. Each restore runs as its
 |---|---|
 | `eval/spikes/task-21.5-r12-remeasure/remeasure.py` (new) | the prototype: rev 4's matcher functions under phase B's names, the transcript-sourced tool calls, the draw, the R9 counts it can compute ([[#r14]]) |
 | `eval/spikes/task-21.5-r12-remeasure/PREREG.md` (new, GMD) | seed, sort key, the post-pilot frame, draw, rubric, banded label, band table, and the prototype test run's log sha; committed and its sha recorded before the draw |
-| `tests/test_task21_5_phase_m_prototype.py` (new) | the held-out case table against `remeasure.py`, run before the draw ([[#r14-instrument]]) |
+| `tests/test_tool_used_matcher_prototype.py` (new; renamed for the behaviour 2026-11-26) | the held-out case table against `remeasure.py`, run before the draw ([[#r14-instrument]]) |
 | `eval/spikes/task-21.5-r12-remeasure/pairs.sha256`, `calls.sha256`, `labels.csv` (new) | the frozen pair-list hash, the call-hash list for AC-20, labels by pair id (no text) |
 | `workflow/measurements/task-21.5-r12-remeasure-<date>.md` (new, GMD) | the counts, the band reading and the comparison with the pilot ([[#r14-output]]) |
 | `/Volumes/littlebig/refmatrix-measurement-archive/task-21.5-r12-remeasure/` (LOCAL, `0700`, never committed; creation announced to the user) | the archived transcripts and `calls.jsonl` that AC-20 replays ([[#r14-archive]]) |
@@ -1561,10 +1622,13 @@ read ([[#kernel-for-user]]).
 
 ## Definition of done {#done}
 
-- **Phase M (queue item 7, before plan-28 starts):** the prototype's held-out test passes and
+- **Phase M (row 15 of the POP's queue, which was queue item 7; before plan-28 starts):** the
+  prototype's held-out test passes and
   its log is recorded; `PREREG.md` is committed and its sha recorded before the draw; the pair
-  list is frozen; labels are committed by pair id; the measurement file is
-  written with the band reading ([[#r14-output]]); a ch-bsd round over it CLEAN or MEH-only; the
+  list is frozen; labels are committed as a hashed fixture, by pair hash ([[#r14-labels]]); the
+  measurement file is
+  written with the band reading ([[#r14-output]]); one ch-bsd pass over it, with no repeat
+  (L244: Q72 = b, Q75 = a; this was "a ch-bsd round over it CLEAN or MEH-only"); the
   band reading recorded in plan-28's pre-registration as an input to the charter decision, never
   as one of plan-28's outcomes. {#done-m}
 - **Phase B (after the charter decision, only if it keeps the `tool` leg):** RED run recorded

@@ -7,7 +7,7 @@ metadata:
   node_type: plan
   status: drafting
   created: 2026-10-20
-  updated: 2026-10-20
+  updated: 2026-11-26
 ---
 
 # Plan 24: mod transport {#root}
@@ -25,6 +25,16 @@ rel: depends-on -> [[task-3.7-verb-it-backlog]]
 rel: related-to -> [[plan-16-invisible-grep-shim]]
 rel: related-to -> [[plan-21-agent-context-usage]]
 rel: related-to -> [[plan-19-adaptive-memory-budget]]
+
+**Note for the revision (2026-11-26, L297 (6)).** This plan is not amended by the 2026-11-26
+spec alignment: row 16 of [[plan-of-plans#queue]] is its revision task. That revision takes two
+lists from [[spec-alignment-2026-11-26-reports#rows-14-16]] as required inputs: the stale-point
+list for the plan file and for 24.0 to 24.8 (24.6, 24.7, 24.8 and 24.2a re-spec; 24.0 and 24.2
+to 24.5 amend; 24.1 aligned), and the re-probe list on Claude Code 2.1.332. The revision puts
+its own design choices to the user when it is written. align-r14-16's four leanings are
+recorded in that report and are not asked now. {#alignment-2026-11-26}
+
+rel: derives-from -> [[spec-alignment-2026-11-26#rows-14-16]]
 
 ## Why: tighter integration {#why}
 
