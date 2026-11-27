@@ -1,0 +1,204 @@
+---
+gmd: "0.1"
+id: impl-task-31-1-r6-anchor-keep
+title: "31.1 R6 GREEN: an edit of a GMD doc keeps its anchors and inbound edges, and removes only what the new text no longer names (bug-264, bug-206)"
+tags: [implementation-summary, plan-31, task-31.1, bug-264, bug-206, gmd, anchors]
+metadata:
+  node_type: implementation-summary
+  status: green
+  created: 2026-11-27
+---
+
+# 31.1 R6 GREEN: anchors and their inbound edges survive an edit {#root}
+
+rel: implements -> [[task-31.1-frontmatter-type-refusal#r6]]
+rel: implements -> [[task-31.1-frontmatter-type-refusal#r6-removed]]
+rel: implements -> [[task-31.1-frontmatter-type-refusal#ac-11]]
+rel: depends-on -> [[agent-brief-green-311r6]]
+
+green-311r6, clone `/Volumes/littlebig/refmatrix-green-311r6`, branch `task-31.1-r6-anchor-keep`,
+cut from master `7446afae`, RED `4abf9c0f` merged (`94b3cee7`). RED's notes are
+`workflow/review-output/311r6-red-notes.md` in red-311r6's clone; they are not committed. GREEN wrote no test and edited
+none of RED's. Rulings: L305 (RED's seven traps), L303 (5) (the overlap with I1.d's AC-2).
+{#lead}
+
+## What changed {#changes}
+
+- **The narrow purge** (`#r6-body`). `Store.purge_legacy_relpath_doc(rel: str, abs_path: str)
+  -> int` (`store.py`) removes only the `doc` row named by the file's relpath, with one
+  `purge_entity`, and only when that row's `path` is this file (literal or resolved), as the old
+  `purge_path(abs)` selected it. It deletes no `tracked_files` row and logs no `untrack`. Both GMD
+  dispatches call it, `sync._sync_one` and `ingest._ingest_markdown_gmd`. That is one helper, so
+  I1.d's AC-2 rebase is one site (L303 (5)). {#c-narrow}
+- **What the edit removed** (`#r6-removed`). After the whole of pass 1 and before pass 2,
+  `ingest_gmd_paths` calls two helpers for every file it (re)wrote:
+  - `_stale_gmd_rows(store, path, resolved, doc, *, as_memory) -> list[(id, kind, name)]` selects
+    the rows to remove (`#r6-removed-rows`, `#r6-removed-bridge`):
+    - every `gmd_node` concept at the path whose name the new parse does not produce. On the
+      bridge, only `<id>#…` anchors of the file's own id count, and the memory keep is not
+      consulted. On other routes, an anchor a bridged memory owns is excluded
+      (`Store._memory_owned_anchor_ids`);
+    - on non-memory routes, any GMD `doc` row (its meta has `gmd_version`) whose name is not
+      the new id;
+    - never a `memory` row.
+  - `_remove_stale_gmd_rows(store, rows, stats) -> None` then removes them. For each row:
+    1. `Store.take_rel_evidence_at(entity_id) -> list[dict]` deletes every `rel:` evidence row at
+       either end and returns them, each with the edge weight read before the delete. Each
+       delete is logged as `rel_evidence_delete`.
+    2. Each inbound row whose citer is not also being removed becomes one `add_pending_ref` with
+       the `#r6-removed-fields` fields:
+       - `target_name` is the removed row's own name;
+       - `ref` is the link as written, with ` (root-mirror)` stripped;
+       - `detail` is the evidence row's own, so a root-level line gets two rows.
+    3. Then one `purge_entity` per row, with one batched Lance delete.
+  {#c-removed}
+- **Counted and printed on every route** (`#r6-removed-how`, L305). `IngestStats` gains
+  `anchors_removed: int` and `anchors_removed_names: list[str]`, in `as_dict()` and `report()`.
+  `anchors_removed_lines(n, names)` is the one wording, with names capped at 20 and the rest
+  counted. The routes that print it:
+  - `ingest-gmd` and the bridge print it through `report()`;
+  - `rmx sync` prints it on both the daemon and in-process legs through `_say_anchors_removed`,
+    from the `_sync_paths` report, which also adds it to the sync-log line;
+  - `rmx ingest` prints it through `_ingest`. The list rides on the store
+    (`s.gmd_anchors_removed`), as `gmd_pass_failures` does, and is reset per ingest. The daemon's
+    `ingest_path` op returns it.
+  {#c-report}
+- **Replay.** `rebuild_index_from_log` drops the matching `evidence` events at a
+  `rel_evidence_delete`, in log order. Without that, a replay would re-add an evidence row the
+  removal deleted. {#c-replay}
+
+## Tests and mutants {#tests}
+
+| log | sha | result |
+|---|---|---|
+| `311r6-green-1` | `8d089cef` | 9 passed; the session exits 1 on an embed-worker leak from RED's two bridge tests (in RED's own logs too: [[#flags]] F1) |
+| `311r6-green-mut-<n>` | `mut-311r6g-<n>`, off `bd047816` | table below |
+
+{#tests-runs}
+
+| # | mutation | result (killing tests) |
+|---|---|---|
+| 19 | sync site calls `purge_path` | killed: `edit_keeps[sync]`, watch leg, `removed_heading[sync]`, `changed_id[sync]` (4 failed) |
+| 20 | ingest site calls `purge_path` | killed: the three `[ingest]` legs (3 failed) |
+| 21 | narrow purge also purges rows at the path | killed (7 failed) |
+| 22 | narrow purge leaves the relpath row | killed: `edit_keeps[sync,ingest]` (2 failed) |
+| 23 | not a case (L305) | not run |
+| 24 | removal step skipped | killed (5 failed), the bridge leg included |
+| 25 | the step removes kept anchors too | killed (8 failed) |
+| 26 | no pending row for an inbound edge | killed (5 failed) |
+| 27 | stale `doc` row of a changed `id:` kept | killed: `changed_id[sync,ingest]` |
+| 28 | step skipped on the bridge | killed: `bridge_a_heading…` |
+| 29 | bridge step filtered through the memory keep | killed: `bridge_a_heading…` |
+| 30 | bridge removes the memory row of a left id | killed: `bridge_a_changed_id…` |
+| 31 | moved to 31.6 (L305) | not run |
+| 32 | a removed `doc` row's citers get no pending row | killed: `changed_id[sync,ingest]` |
+| 33 | root-mirror row gets no pending row | killed (5 failed) |
+| g1 | `take_rel_evidence_at` deletes nothing | killed (5 failed) |
+| g2 | the pending row's weight is always `None` | **survived** (F2) |
+| g3 | `rmx sync` in-process does not print `anchors_removed` | killed: `removed_heading[sync]` |
+| g4 | `rmx ingest` does not print it | killed: `removed_heading[ingest]` |
+| g5 | bridge judges anchors of any id at the path | **survived** (F3) |
+| g6 | `ref` keeps the ` (root-mirror)` marker | killed (5 failed) |
+| g7 | non-`gmd_node` concepts at the path judged too | **survived** (F4) |
+
+{#tests-mutants}
+
+## Flags for the lead and the review lenses {#flags}
+
+- **F1, RED fixture leak.** `test_ac11_bridge_*` leak one embed worker each, spawned by the
+  in-process `ingest-gmd --as-memory` vector drain. The sandbox reaper fails the session (exit 1)
+  even though all 9 pass. The leak is in RED's `311r6-red-2` and `311r6-sim-1` too. That makes it
+  a fixture fold for RED, not `src/`. {#f1}
+- **F2, the weight is not pinned.** In every fixture the edge weight equals what `None` produces,
+  so the weight field of `#r6-removed-fields` is unchecked. A RED add: a citer whose authority
+  weight is not 1.0. {#f2}
+- **F3, a bridge memory whose `id:` changed.** Only `<new-id>#…` anchors are judged. The old id's
+  anchors stay with the old memory row, which is never removed here (`#r6-removed-bridge`).
+  Nothing pins that, either way. {#f3}
+- **F4, the `gmd_node` filter is defensive.** No non-GMD concept carries a GMD file's path today,
+  so dropping the filter is not observable. {#f4}
+- **F5, unpinned additions; no mutant was run, because no test reaches them:**
+  - the `rel_evidence_delete` replay handler;
+  - the `ingest_path` daemon op's `anchors_removed` fields (there is no daemon `rmx ingest` leg);
+  - the path guard in `purge_legacy_relpath_doc`;
+  - on non-memory routes, the exclusion of a memory-owned anchor.
+
+  Each needs a RED case if it is to be held. {#f5}
+- **F6, `purge_entity`'s `tracked_files` delete is dead code.** It runs after the `entities`
+  row is deleted, so its sub-select finds no path. That is why mutation 23 (L305) cannot be
+  seen, and why `#r6-tracked` holds today. A fix to that clause would make every narrow purge and
+  every removal delete the file's tracked row. Candidate bug row. {#f6}
+- **F7, a batch-wide refusal.** On non-memory routes the removal step can raise
+  `MemoryOwnershipError`, when a memory owning a candidate anchor has unreadable metadata. In
+  `_sync_paths` that fails the whole batch, not just the path, which is not 26.2 r2 #s2-1's
+  per-path refusal. It is rare (no live case is known), and loud. {#f7}
+- **F8, plain markdown on `rmx ingest`.** A lenient doc's id is its relpath, so the narrow purge
+  still removes that doc row on every re-ingest, and its inbound edges go with it. That is
+  strictly less than today's whole-path purge. It is the same purge I1.d's AC-2 re-keys (bug-334).
+  {#f8}
+
+{#flags-body}
+
+## Verify set {#verify}
+
+Importers of `sync`, `ingest`, `ingest_gmd`, `store`, `cli` and `daemon` (304 files, the nine
+repo guards and the R6 file included), on `bd047816`, as two shards: `311r6-green-verify-1` and
+`311r6-green-verify-2`. The baseline is master's full suite, `full-0870-85b53d9d` (15 failed: 11 in
+`test_bug179_anchor_parity`, plus `test_gmd_lint_requires_version`, `test_lint_gmd_memdir_fallback`
+and 2 in `test_task3_6_r9_remedy`, which `d4680cb3` fixes). {#verify-body}
+
+| shard | result | new against the baseline |
+|---|---|---|
+| `311r6-green-verify-1` | 2 failed, 2084 passed, 1 xpassed (26 min) | **2**: [[#f9]] |
+| `311r6-green-verify-2` | not finished at the report (machine load 16) | to be read from the log |
+
+{#verify-results}
+
+- **F9, R6 against a pinned test (BLOCKING; a ruling was asked of the lead).** The failing pair
+  is `tests/test_bug216_remedy_r1.py::test_s1_on_an_old_code_store_the_r4_edit_then_ingest_dot_binds_the_citers[ingest]`
+  and `[sync]`, with E `citers did not bind after rmx ingest .: {'claude#no-silent-failures': 0,
+  'project-profile#constraints': 0}`.
+  - **The pin.** It holds that `rmx ingest .`'s whole-path purge of a citer's relpath row also
+    takes the doc-id row that carries the content hash, so the citer is re-derived and binds.
+  - **What R6 does.** R6 never touches the doc-id row (`#r6-not-touched`). The unchanged citer is
+    skipped, and an old build left no pending rows, so nothing binds. On `rmx ingest`, the resume
+    skip now works for an unchanged GMD doc.
+  - **Options.** (a) RED rewrites the pin to that behaviour: L86's live procedure is already
+    `reingest --force`, pinned in `test_bug216_remedy_l86.py`. (b) GREEN clears the doc-id row's
+    content hash in the narrow purge, against `#r6-not-touched`.
+
+  GREEN recommends (a) and changed nothing pending the ruling.
+  {#f9}
+
+## Self-audit {#self-audit}
+
+```
+1 real:     the R6 legs run the real CLI (`rmx sync -f … --semantic`, `rmx ingest <tree>`,
+            `rmx ingest-gmd --as-memory`) through CliRunner on a throwaway sandbox store, plus a
+            real watching daemon's flush → 311r6-green-1: 9 passed; the output carries
+            "anchors_removed: 1 …" and "  adoc#sec". There was no host run: a dev-tree rmx on this
+            machine would reach the hub, so the lane is the real run.
+2 wiring:   test_ac11_a_removed_heading…[sync] enters via `rmx sync` (cli → _sync_in_process →
+            _sync_paths → _sync_one → ingest_gmd_paths); [ingest] via `rmx ingest` (cli._ingest →
+            ingest_path → _ingest_markdown_gmd); the bridge via `rmx ingest-gmd --as-memory`; the
+            watch leg via the daemon watcher's sync_files.
+3 census:   rg "ingest_gmd_paths(" src → 5 callers (sync, ingest, cli ingest-gmd, cli sessions
+            index, daemon ingest_gmd job); all get the removal step, because it is inside
+            ingest_gmd_paths. rg "purge_path(" src → 7; the 2 GMD-dispatch guards changed. The rest
+            (ignored path, missing/unsupported file, non-GMD re-add, `-i`) are left as they were:
+            for those, removing the whole path is what they mean.
+4 bound:    no timeout or budget changed; the step is O(rows at the path) SQL plus one batched
+            Lance delete per file.
+5 busy:     N/A. No daemon/worker call was added; the daemon op only returns one more field.
+6 guard:    purge_legacy_relpath_doc's row check fires on every edit of a synced GMD doc
+            (edit_keeps[sync]); _stale_gmd_rows' keep fires on every kept anchor (mutant 25);
+            the doc-row branch fires on a changed id (mutant 27); the bridge-prefix guard (g5)
+            and the gmd_node guard (g7) have no reaching test: F3, F4.
+7 loud:     MemoryOwnershipError from the non-memory owned-anchor check propagates (F7); the
+            removed rows are printed on every route (g3, g4 killed).
+8 handoff:  mutation 31 → task-31.6#ac-4 (L305); F1 → RED fold; F2/F3/F5 → RED adds, the lead's
+            call; F6 → candidate bug row; F8 → I1.d AC-2 / bug-334.
+9 measure:  N/A. No number is claimed beyond the test counts in the logs.
+10 power:   RED at base 8 failed (311r6-red-2), e.g. "edit 1 via sync: the doc row or an anchor
+            has a new id"; 17 of 20 mutants failed the file (table above).
+```
