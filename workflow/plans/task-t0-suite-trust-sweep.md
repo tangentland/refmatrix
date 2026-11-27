@@ -7,7 +7,7 @@ metadata:
   node_type: task
   status: in-progress
   created: 2026-11-13
-  updated: 2026-11-15
+  updated: 2026-11-26
 ---
 
 # Task T0: suite-trust sweep {#root}
@@ -270,9 +270,13 @@ harness is several pytest processes by design; while it is up it is that one run
 - **R0.7 No install window.** No T0 change may make `rmx install-hooks --check` report drift on an
   existing install. If one would, it stops and is raised as a G31 batching item. It is never
   shipped as a silent drift. {#r0-7}
-- **R0.8 One ch-bsd round per sub-task range**, remedied and re-reviewed until CLEAN or MEH-only.
-  This is the plans' own contract for T0.4 to T0.7 (CLEAN is required wherever a plan's
-  `#execution` says CLEAN). {#r0-8}
+- **R0.8 One ch-bsd pass per sub-task range** (amended 2026-11-26 by L244, Q72 = b). The
+  approved text read "one ch-bsd round per sub-task range, remedied and re-reviewed until CLEAN or
+  MEH-only", the plans' own contract for T0.4 to T0.7. Under
+  [[proportionality-review-2026-11-25#ruling-text]] that is replaced by [[orchestration#task]]:
+  one pass on a large change, a confirm-lite only for a BULLSHIT, and a GATE needs a killing test
+  or a ruling. No round is repeated until CLEAN, and a plan's `#execution` "CLEAN" is read the
+  same way. {#r0-8}
 - **R0.1 to R0.8 also bind what 29.4 adds** ([[#amend-10]]; [[task-29.4-suite-health#r10]]).
   {#r0-also-29-4}
 - **The operating procedure binds every sub-task** ([[orchestration]], adopted 2026-11-15, after
@@ -1285,50 +1289,107 @@ branch with 29.4d, and its two runs go through 29.4's runner ([[#amend-7]]).
 
 {#t0-7-lead}
 
+**Amended 2026-11-26 (spec alignment).** align-row4 checked T0.7 against `master` at `6aae8a2a`;
+the lead ruled and the user answered Q98 and Q99 ([[spec-alignment-2026-11-26#row-4-rulings]]).
+What changed in this section, each at its own anchor:
+- **R7.1, R7.2, R7.3 were built before this spec was written**, by `536e8240` (2026-10-07), an
+  ancestor of both shas the R0 above read at. What is left is the L6/L1 mutation record and one
+  wording test for R7.2 ([[#r7-1]], [[#r7-2]], [[#r7-3]], [[#ac-7-1]]).
+- **T0.7 changes no `src/`** (row-4 ruling 3): R7.2 gets its wording test and no `daemon.py`
+  edit ([[#r7-2]], [[#t0-7-files]]).
+- **R7.4 is two legs at one sha** (L286, [[orchestration#full-suite]]; row-4 rulings 1, 2, 4):
+  leg S on the full-suite slot `rmxtest7`, and leg D in the main tree. The preconditions are
+  re-bound per leg, the hook-generator list gains `instructions.py`, and the sha is the first
+  `master` sha after a deploy and install window with no generator diff ([[#r7-4]]). Where
+  [[#amend-7]] and [[#merge-order]] say "in the main tree" and "the sha after its merge", they
+  are read with [[#r7-4]] as amended.
+- **R7.5's runner half is leg S's run** (row-4 ruling 2); its eight-file run stands ([[#r7-5]]).
+- **R7.7 and the definition of done** follow L244 (Q72 = b): one review pass, not a round
+  repeated until CLEAN. Plan-6 is already closed (`9848fb4a`), so the closures left are plans 7,
+  8 and 15 (row-4 ruling 5) ([[#r7-7]], [[#done]], [[#r0-8]]).
+{#t0-7-amended-2026-11-26}
+
+rel: derives-from -> [[spec-alignment-2026-11-26#row-4]]
+
 ### Requirements {#t0-7-requirements}
 
 1. **R7.1 r13 #s-1: pin the route, not the helper.** A test drives `_start_embedder_warmup` on a
    `Daemon` with a stub-argv private worker (rerank enabled, `RMX_NO_EMBED_WARMUP` unset,
    `_embedder` stubbed). It asserts that the "reranker warm" log fires only once
    `wc.info(nowait=True)` is populated. A second test pins the refill bound: its stub's `info`
-   sleeps longer than a patched `REFILL_TIMEOUT_S` and shorter than the op timeout. {#r7-1}
+   sleeps longer than a patched `REFILL_TIMEOUT_S` and shorter than the op timeout.
+   **Done before this spec was written** ([[#t0-7-amended-2026-11-26]]): `536e8240` added both,
+   `test_the_daemon_startup_warmup_loads_the_private_reranker` and
+   `test_the_header_refill_has_its_own_bound` in `tests/test_rerank_budget_real_clients.py`. R0
+   records them as `closed` (R0.1); what is left is AC-7.1's mutation record. {#r7-1}
 2. **R7.2 r13 #m-1.** R0 finds the writer-branch warning's current text and the branches that
    reach it: newer partition, no snapshot at boot, or snapshot open failed. Each cause is worded
    as itself, or `_read_with_fallback` passes the reason out. If the branch no longer exists, it
-   is closed with the commit that removed it. {#r7-2}
+   is closed with the commit that removed it. **Amended 2026-11-26 (row-4 ruling 3):** `536e8240`
+   already reworded the warning to name both causes (the `rerank skipped: no read snapshot had
+   this partition …` text in `daemon.py`), and no test pins it. T0.7 adds one wording test for
+   that text as it stands and makes **no `daemon.py` edit**, so T0.7 changes no `src/`. {#r7-2}
 3. **R7.3 r13 #m-2.** R0 checks the registries.
    - **Bug registry:** a row for the unbudgeted adoption leak, fixed in `4fb5000`, if none exists.
    - **Mock registry:** the `_FakePrivate` row graduates, or says why not. The
-     `rerank_available` fake is registered for its file. {#r7-3}
-4. **R7.4 The clean full suite (plan-15's gate).** This is one run of the full suite, in the
-   **main tree** (`~/claude_tools/refmatrix`) at a committed `master` sha that holds T0.1 to T0.6,
-   T0.8 and T0.7's own merge, and with them every stage of 29.4 up to stage 5
-   ([[task-29.4-suite-health#ac-7]]). Preconditions:
+     `rerank_available` fake is registered for its file.
+
+   **Done before this spec was written** ([[#t0-7-amended-2026-11-26]]): bug-095 names `4fb5000`
+   and the `_FakePrivate` row reads graduated, both by `536e8240`. R0 records them as `closed`.
+   {#r7-3}
+4. **R7.4 The clean full suite (plan-15's gate).** This is the full suite at one committed
+   `master` sha that holds T0.1 to T0.6, T0.8 and T0.7's own merge, and with them every stage of
+   29.4 up to stage 5 ([[task-29.4-suite-health#ac-7]]).
+
+   **Amended 2026-11-26 (L286, [[orchestration#full-suite]]; row-4 rulings 1, 2 and 4): it is two
+   legs at that sha**, not one run in the main tree. A full suite runs on the isolated slot, and a
+   slot run checks out the exact sha in a fresh worktree as another user, which is plan-15's own
+   guard (plan-15 reopened because the suite rewrote the checkout).
+   - **Leg S**, on the full-suite slot `rmxtest7`: `scripts/ptest.sh --tier all`, which there
+     runs the unit, daemon and timing tiers and prints `tier devtree: NOT RUN here`. It goes
+     through `LANE_GROUP=FULL scripts/lane-local.sh` in the runner mode that 29.4d builds
+     ([[task-29.4-suite-health#r9]]). One run of leg S also serves R7.5's runner half and the first
+     timing run of [[task-29.4-suite-health#ac-7]].
+   - **Leg D**, in the **main tree** (`~/claude_tools/refmatrix`) under the single `lockf` lane:
+     `scripts/ptest.sh --tier devtree`, then `tests/test_search_hooks.py` and
+     `tests/test_brief_real_daemon.py`.
+   - **The sha** is the first `master` sha after a deploy and install window with no hook-generator
+     diff between the deployed build and `master` (at `6aae8a2a` they differed by 47 files,
+     `hooks.py` and `instructions.py` among them, so leg D's hooks precondition could not hold).
+
+   Preconditions (each names the leg it binds):
    - **GMD gate green.** `./scripts/lint-gmd.sh` exits 0 at the run sha, in the main tree, before
      the run. If it does not, the failing E lines are reported to the lead as **gate drift** (a
      file that is not T0's, such as a report forward-linking an unmerged anchor), and R7.4 does not
      start until the gate is green. It is never filed as bug-155;
-   - **Hooks in sync.** `rmx install-hooks --check` (the deployed build) reads clean before the
+   - **Hooks in sync (leg D).** `rmx install-hooks --check` (the deployed build) reads clean before the
      run. A mismatch means the installed hooks drifted from the deployed render (a deploy or
      install window not yet done, G31). It is reported to the lead as **hook drift**, not as
      bug-170, and R7.4 does not start until it is resolved. If `--check` is clean but
      `test_installed_hooks_match_generated` still fails on a script or settings diff, the summary
      first lists the hook-generator changes (`src/refmatrix/hooks.py`, `search_hooks.py`,
-     `templates/`, `.claude/settings.json`) between the deployed sha and the run's sha. A diff
+     `instructions.py`, `templates/`, `.claude/settings.json`) between the deployed sha and the
+     run's sha. A diff
      explained by those changes is hook drift too (the deploy lags master), not bug-170;
-   - `git status --porcelain` lists nothing under `src/ tests/ docs/ workflow/ eval/ CLAUDE.md
+   - **(leg D)** `git status --porcelain` lists nothing under `src/ tests/ docs/ workflow/ eval/ CLAUDE.md
      .claude/PROJECT_PROFILE.md`, both at start and at end. If the end check fails, or HEAD moved,
      the run is **void**: its log is kept as void, and the run is repeated;
-   - HEAD is unchanged across the run;
-   - the lead is told before the run starts that the main tree is under a suite run, and for
+   - **(leg S)** the slot worktree's `git status --porcelain` is recorded at the end of the run,
+     before the worktree is removed, and it lists nothing. A leg S run with no such record, or
+     with a dirty one, is **void**;
+   - **(leg D)** HEAD is unchanged across the run;
+   - **(leg D)** the lead is told before the run starts that the main tree is under a suite run, and for
      how long, so no one writes those paths during it. The length is the runner's: 17.3 min is
      projected for run tiers (a), (b) and (d) at 8 shards ([[task-29.4-r0-durations#bands]]),
      run tier (c) comes on top, and stage 4's first sharded run gives the measured number;
-   - no branch switch: the main tree is shared ([[feedback_shared_tree_no_branch_switch]]).
+   - **(leg D)** no branch switch: the main tree is shared ([[feedback_shared_tree_no_branch_switch]]).
 
    **Command ([[#amend-7]]).** `scripts/ptest.sh --tier all --name t0-clean-suite-<sha>`,
-   29.4's runner ([[task-29.4-suite-health#r2]]), with no flag it does not already have. In the
-   main tree it runs run tier (c) as well. The run is the directory
+   29.4's runner ([[task-29.4-suite-health#r2]]), with no flag it does not already have. This is
+   leg S's command; leg D's is `scripts/ptest.sh --tier devtree --name t0-clean-devtree-<sha>`
+   (run tier (c), now named `devtree`), followed by the two files above. Leg S's run directory is
+   written inside the slot worktree, so `lane-local.sh` copies it back before it removes the
+   worktree ([[task-29.4-suite-health#r9]]). Each leg's run is a directory, leg S's being
    `workflow/review-output/t0-clean-suite-<sha>/`: one log per shard, `failures.jsonl`,
    `outcomes.jsonl`, and `summary.txt` with each shard's command, exit code and counts, the sha
    and the load average. `outcomes.jsonl` holds one record per test node and phase
@@ -1342,12 +1403,14 @@ branch with 29.4d, and its two runs go through 29.4's runner ([[#amend-7]]).
    - no SkipGate line;
    - collected = passed + pinned skips (0 in the main tree).
 
+   Each leg is clean by these four lines, and R7.4 is clean when both are. Leg S's skips are the
+   pinned set of R7.5, each reported as pinned.
    Through the runner, "exit code 0" is every shard's and the runner's own, and the counts are
    the totals in `summary.txt`. 29.4 adds one line to the list for its own acceptance: no reaper
    line ([[task-29.4-suite-health#ac-7]]).
 
-   The run directory is committed (`workflow/review-output/` is git-ignored, so it is added
-   with `git add -f`). [[#ruling-o7]] is the only exception to "exit 0" ([[#r7-6]]). {#r7-4}
+   Both legs' run directories are committed (`workflow/review-output/` is git-ignored, so each
+   is added with `git add -f`). [[#ruling-o7]] is the only exception to "exit 0" ([[#r7-6]]). {#r7-4}
 5. **R7.5 The clone twin (T0's trust proof; [[#amend-7]]).** The same sha runs the same
    command in a littlebig clone, as `--name t0-clean-twin-<sha>`. It exits 0 (or meets
    [[#ruling-o7]]), and its only skips are the pinned clone-only set, each reported as pinned.
@@ -1368,6 +1431,10 @@ branch with 29.4d, and its two runs go through 29.4's runner ([[#amend-7]]).
      test passes in it, and its fallback line is in the log.
    - The runner has no `--files` form at this stage and gets none for this; the second run is
      plain pytest. It starts after the runner run has ended ([[orchestration#one-suite]]).
+   - **Amended 2026-11-26 (row-4 ruling 2):** the twin's runner half is **leg S's run** of
+     [[#r7-4]], the same sha and command in a fresh worktree on `rmxtest7`. It is not run a second
+     time in a littlebig clone, and `t0-clean-twin-<sha>` names only the directory that holds the
+     eight-file run's log. The eight-file run and the lint error-count comparison stand as written.
 
    {#r7-5}
 6. **R7.6 A failure in R7.4 or R7.5 does not get explained away.** Every failing E line is matched
@@ -1391,7 +1458,11 @@ branch with 29.4d, and its two runs go through 29.4's runner ([[#amend-7]]).
 7. **R7.7 Plan closures.** Plan-15 flips to `completed` when R7.4 is clean and the T0.7 ch-bsd round
    is CLEAN or MEH-only. Plans 6, 7 and 8 flip per [[#ac-4-close]], [[#ac-6-3]] and
    [[#ac-5-close]]. Each flip edits the plan's frontmatter and its body status line, which must
-   agree (Cc-9, CD-9). {#r7-7}
+   agree (Cc-9, CD-9). **Amended 2026-11-26:** "R7.4 is clean" means both legs. "The T0.7 ch-bsd
+   round is CLEAN or MEH-only" is replaced by [[#r0-8]] as amended (L244, Q72 = b): T0.7's review
+   under [[orchestration#task]] leaves no unaddressed BULLSHIT or GATE. Plan-6 is already
+   `completed` (`9848fb4a`, T0.4's merge), so T0.7 flips plans 7, 8 and 15 only (row-4 ruling 5).
+   {#r7-7}
 8. **R7.8 T0.7 owns the deferral-registry edits the flips need.** T0.7 edits
    `workflow/deferral_registry.md` itself, identifying rows by their title, not line number:
    - owner "plan 7" → "no host plan; backlog (L33)" ([[#amend-8]]: plan-20's three tasks hold
@@ -1411,30 +1482,38 @@ branch with 29.4d, and its two runs go through 29.4's runner ([[#amend-7]]).
 
 - **AC-7.1.** Mutations L6 (`_start_embedder_warmup` calls `self._reranker()` without
   `load=True`) and L1 (the refill bound is dropped) each go **red**. At base both survive, and
-  r13's table is the RED record. {#ac-7-1}
+  r13's table is the RED record. **Amended 2026-11-26:** R7.1's tests have been on `master` since
+  `536e8240`, so "at base both survive" no longer holds. The record T0.7 owes is each mutation's
+  failing run against those tests, quoted with its exit code (R0.3, R0.4). {#ac-7-1}
 - **AC-7.2.** The R7.2 wording test covers every cause branch R0 found. The R7.3 registry rows
   exist. Mutation M7.2: revert one cause's wording to the old single message, and the test goes
-  red. {#ac-7-2}
+  red. **Amended 2026-11-26 (row-4 ruling 3):** the wording test is new and pins the text
+  `536e8240` wrote; the registry rows already exist ([[#r7-3]]). {#ac-7-2}
 - **AC-7.3.** The committed R7.4 run (its `summary.txt`) shows exit 0 for every shard, with the
   collected count equal to passed. The committed R7.5 run shows exit 0 for every shard, with
   only pinned skips, and its eight-file run shows exit 0 with only pinned skips. The summary
-  quotes all three exit codes and counts. {#ac-7-3}
+  quotes all three exit codes and counts. **Amended 2026-11-26:** the R7.4 run is leg S's and
+  leg D's directories, and R7.5's runner half is leg S's ([[#r7-4]], [[#r7-5]]). The three runs
+  quoted are leg S, leg D (with its two files) and the eight-file run. {#ac-7-3}
 - **AC-7.4.** At least one previously failing test from each of bug-170, 168 and 127 has a
   `call` record with outcome `passed` in the R7.4 run's `outcomes.jsonl`
   ([[task-29.4-suite-health#r2-outcomes]]; ch-bsd r1 S2, ruling L122: one source, and no `-rA`
   or junit flag on the runner). The summary quotes the three records. This is T0.2's main-tree
-  proof. {#ac-7-4}
+  proof. **Amended 2026-11-26:** a `devtree`-tier test's record is read from leg D's
+  `outcomes.jsonl`, any other from leg S's. {#ac-7-4}
 - **AC-7.5.** After R7.8, none of the six deferral rows names "plan 7" or "plan 8" as its owner.
   {#ac-7-5}
 
 ### Files {#t0-7-files}
 
-`tests/test_rerank_budget_real_clients.py`, `src/refmatrix/daemon.py` (only R7.2's wording),
+`tests/test_rerank_budget_real_clients.py` (R7.2's wording test; **no `src/` file**, amended
+2026-11-26 by row-4 ruling 3: the approved list named `src/refmatrix/daemon.py` for R7.2's wording),
 `workflow/bug_registry.md`, `workflow/test_mock_registry.md`, `workflow/deferral_registry.md`
-(R7.8), the run directories `workflow/review-output/t0-clean-suite-<sha>/` and
+(R7.8), the run directories `workflow/review-output/t0-clean-suite-<sha>/` (leg S),
+`workflow/review-output/t0-clean-devtree-<sha>/` (leg D) and
 `workflow/review-output/t0-clean-twin-<sha>/` (the twin's holds the eight-file run's log), and
 the plan
-frontmatter and body status lines for plans 6, 7, 8 and 15. The summaries are
+frontmatter and body status lines for plans 7, 8 and 15 (plan-6's were flipped by `9848fb4a`). The summaries are
 `workflow/implementation_summaries/task-t0.7-plan15-close-clean-suite.md` and
 `workflow/implementation_summaries/task-t0-suite-trust-sweep.md` (the T0 roll-up: each sub-task,
 its rows, its exit codes).
@@ -1887,12 +1966,14 @@ store, so live `brief` counts would shift. No T0 acceptance criterion asserts a 
 - Rows 215, 170, 168, 155, 127, 130, 190, 091 and 196 read `fixed <sha>` with evidence, or (T0.3
   only) `deferred: diagnosed-loud, <trial counts>; review <date>` ([[#amend-6]]). Row 155's
   `fixed` covers its residual ([[#amend-1]]).
-- R7.4 and R7.5 are committed and meet the gate: exit 0, or the [[#ruling-o7]] flake clause
-  with each re-run recorded.
-- Plans 6, 7, 8 and 15 are `completed` in frontmatter and body, or still `in-progress` with the
-  named reason that holds each (a ch-bsd round not yet CLEAN, an unmet deferral owner, or an O5
-  stop).
-- Every sub-task's ch-bsd round is CLEAN, or MEH-only where its plan allows.
+- R7.4 (both legs, [[#r7-4]]) and R7.5 are committed and meet the gate: exit 0, or the
+  [[#ruling-o7]] flake clause with each re-run recorded.
+- Plans 7, 8 and 15 are `completed` in frontmatter and body, or still `in-progress` with the
+  named reason that holds each (an unaddressed BULLSHIT or GATE, an unmet deferral owner, or an O5
+  stop). Plan-6 is already `completed` (`9848fb4a`; amended 2026-11-26, row-4 ruling 5).
+- Every sub-task's ch-bsd pass leaves no unaddressed BULLSHIT or GATE (amended 2026-11-26 by
+  L244, Q72 = b, [[#r0-8]]; the approved line read "round is CLEAN, or MEH-only where its plan
+  allows").
 - GMD lint shows 0 errors on every touched `.md`.
 - Each branch is merged `--no-ff` to `master`.
 - This spec's frontmatter flips to `completed` in stage 5's closing commit, with 29.4's
