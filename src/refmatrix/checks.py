@@ -576,7 +576,10 @@ def builtin_pop_in_commit(env: _Env) -> "list[str]":
                 before, after = _plan_status(env.old(f)), _plan_status(env.new(f))
                 if before != after:
                     why.append(f"{f} changes metadata.status ({before} -> {after})")
-    if not why or POP_REL in env.files:
+    # "In it": the files of the commit (a merge's: the branch's range), or the commit's own
+    # change against its first parent: the lead often stages the POP row in the merge commit
+    # itself (AC-9 replay: 58649a55 and others carried the POP only there).
+    if not why or POP_REL in env.files or env.old(POP_REL) != env.new(POP_REL):
         return []
     return [f"{POP_REL} is not in this {env.on}, and " + "; ".join(why)
             + ": the plan-of-plans changes in the same commit (R113)"]
@@ -777,7 +780,9 @@ def builtin_never_red(env: _Env) -> "list[str]":
     ids = _registry_ids(env.new(REGISTRY_REL))
     problems = []
     for path, lines in sorted(_added(env).items()):
-        if not lines:
+        # Only files pytest collects as tests: a fixture module that holds xfails as data
+        # (tests/fixtures/suite_health/case_outcomes.py, AC-9 replay of bfc34358) is not red.
+        if not lines or not (_is_test_file(path) or path.endswith("/conftest.py")):
             continue
         text = _tip(env, path)
         if text is None or "xfail" not in text:

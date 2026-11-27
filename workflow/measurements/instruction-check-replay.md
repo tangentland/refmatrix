@@ -1,0 +1,118 @@
+---
+gmd: "0.1"
+id: instruction-check-replay
+title: "I1.e AC-9: the eleven first checks replayed over 90 days of master"
+tags: [measurement, plan-32, i1e, checks, replay]
+metadata:
+  node_type: measurement
+  created: 2026-11-27
+  author: green-i1e
+---
+
+# I1.e AC-9: the first checks replayed over 90 days of master {#root}
+
+rel: implements -> [[task-I1.e-first-checks#ac-9]]
+rel: evidence-for -> [[task-I1.e-first-checks#d6]]
+
+D6: before window 2, each commit check runs over the commits of the last 90 days on `master`
+and each merge check over its merges. Every failure is read as a real miss or a check bug.
+Window: the 1,278 first-parent commits of `master` from `79d80c86` (2026-09-02) to `7446afae`
+(2026-11-27): 993 commits, 216 merges, 69 releases (commits that change the version line).
+{#window}
+
+## Method {#method}
+
+- Each commit C is judged by `checks.head_context(repo, C)`: the same function the PostToolUse
+  leg uses on HEAD (merge when C has two parents, its files the branch's `P1...P2`; release when
+  it changes the version line; else commit, its own files). A merge also runs the commit checks
+  over the range, a release the commit checks too (D1).
+- Builtins (`pop-in-commit`, `registry-row`, `fixed-is-reachable`, `open-findings`,
+  `self-audit-section`, `seen-failing`, `never-red`) run in-process through `checks.run_builtin`
+  with the `RMX_CHECK_*` variables the runner sets (`RMX_CHECK_COMMIT` = C, so every file is
+  read from C's tree).
+- The local scripts run from this branch's `scripts/checks/`. `gmd-lint` and `question-cell`
+  run in a worktree checked out at C, so `gmd-lint` ran each commit's own
+  `scripts/lint-gmd.sh` (and its own `tools/gmd/lint.py`), with `.venv-eval` linked into the
+  worktree because older wrappers require it at the checkout root.
+- The first pass shared four worktrees as `index % 4`, which let two workers check out one
+  worktree at once; its working-tree results were discarded and both working-tree checks were
+  re-run with one worktree per worker (`relint2.py`). Scripts:
+  `workflow/measurements/instruction-check-replay/`.
+
+{#method-body}
+
+## Results {#results}
+
+| Check | On | Scanned | Failed | Verdict |
+|---|---|---|---|---|
+| `gmd-lint` | commit | 1,107 commits with a `.md` in the lint scope | 956 + 8 could not run | real miss (see [[#gmd-lint]]); 8 could not run: the commit predates `scripts/lint-gmd.sh` |
+| `pop-in-commit` | commit | 1,278 (216 merges, 69 releases) | 228 (was 271) | 43 were a check bug, fixed and re-run; 228 real misses ([[#pop]]) |
+| `registry-row` | commit | 1,278 | 21 | real miss: each names a bug whose row the registry at that commit did not hold; all before 2026-11-15 |
+| `fixed-is-reachable` | commit | 1,278 | 27 | real miss: 26 rows read `fixed` with no sha (the registry form before R162), 1 names `8a65aa2`, no commit here; all 2026-09-14 to 2026-10-07 |
+| `no-local-mcp` | commit | 1,278 | 0 | none |
+| `impressions-cap` | commit | 1,278 | 76 | real miss: IMPRESSIONS.md over 50 lines; all 2026-09-16 to 2026-11-24, before the cap (L234, 2026-11-25) |
+| `question-cell` | commit | 26 commits carrying OPEN.md or CLOSED.md | 7 could not run | could not run: the 7 commits (2026-11-24, 11-25) predate `scripts/bsd-tally.py`; the script now says so (exit 127); 19 pass |
+| `open-findings` | release | 69 releases | 2 | real miss: 0.86.0 (`89e05d4c`) did not name GATE `t05-c2-MB1d`; 0.87.0 (`3d183f1b`) did not name the open i1c rows |
+| `self-audit-section` | merge | 216 merges | 213 | real miss ([[#self-audit]]) |
+| `seen-failing` | merge | 216 merges | 149 | real miss under the pinned form ([[#seen-failing]]) |
+| `never-red` | merge | 216 merges | 0 (was 1) | the 1 was a check bug, fixed and re-run ([[#never-red]]) |
+
+{#results-table}
+
+## Check bugs found and fixed {#fixed}
+
+- **pop-in-commit** ({#pop}): the first version counted the POP "in" a merge only when the
+  merged branch changed it. The lead stages the POP row in the merge commit itself (58649a55
+  and 42 others), so the check now also counts a change of `workflow/plan-of-plans.md` between
+  the commit and its first parent. Re-run: 271 -> 228. The 228 left are real misses: 77 merges
+  since 2026-11-15 (the POP is the source of truth from that day) and 110 before it whose
+  branch and merge commit leave the POP unchanged, 28 releases (27 before 2026-11-15) and 13
+  commits that change a plan's `metadata.status` (12 before 2026-11-15).
+- **never-red** ({#never-red}): `bfc34358` (29.4a) added `tests/fixtures/suite_health/
+  case_outcomes.py`, a fixture module whose non-strict xfails are data for the suite-health
+  tool. The check now reads only files pytest collects (`test_*.py`, `*_test.py`,
+  `conftest.py`). Re-run: 1 -> 0.
+- **question-cell**: a commit with no `scripts/bsd-tally.py` exited 2 (python's "can't open
+  file"), which the runner would have shown as `fail`; it now exits 127, `could not run`,
+  named.
+
+{#fixed-body}
+
+## Reading the real misses {#reading}
+
+- **gmd-lint** ({#gmd-lint}): every failing commit's own wrapper exits non-zero in this
+  checkout. Of the error lines kept (six per commit), 928 commits show only `dangling-doc`
+  errors and 28 add a `dangling-anchor` into `bsd-impressions`, one `dangling-local`
+  (`c4c2dff8`, `[[#b-1]]` in a plan-12 report) and one `duplicate-doc-id` (`0714a114`, doc id
+  `handoff` in two past handoffs). Part of the `dangling-doc` set cites curated memory ids:
+  the replay reads today's memory directory (memories have since been renamed and folded,
+  and older linters do not fold `-` and `_`), which cannot be rebuilt for a past date, so
+  those failures say what each commit's lint reports here, not what it reported on the day.
+  The window-2 reading is the present: `./scripts/lint-gmd.sh` at `7446afae` exits 0 (2.3 s),
+  so the check is green on today's master.
+- **self-audit-section** ({#self-audit}): 130 merges before 2026-11-15 predate the form
+  (L166). Of the 83 since, 61 add no summary (spec, ledger and fix merges), 20 add a summary
+  that holds the older 8- or 9-line form (lines 9 `measure` and 10 `power` came later), and 2
+  change an existing summary. As specified, the check would stop 83 of the 85 merges since
+  2026-11-15. This is the lead's scope question, not a check bug: R144 asks it of build
+  merges, and the spec's rule has no build-only clause.
+- **seen-failing** ({#seen-failing}): RED notes name each test in a table row with its E line
+  in another cell (`| test_x.py::test_y | AC-1 | <error> |`), and often as `…::test_y`
+  without the file. The pinned form (RED's trap 6, L304) is `<file>::<test> E <error>` on one
+  line, so 32 merges since 2026-11-15 fail, every GREEN merge among them. Before window 2 the
+  notes adopt the form, or the lead rules the table row acceptable.
+- **registry-row**, **fixed-is-reachable**, **impressions-cap**: each failure predates the rule
+  it checks (dates in the table); none since.
+- **open-findings**: the two releases since L216 each shipped with open rows not named.
+
+{#reading-body}
+
+## Cost {#cost}
+
+Per commit in the first pass (wall seconds, the slowest seen): `gmd-lint` 5.2 (the lint and
+the anchor-parity step), each builtin 2.0 to 3.5 in-process under four parallel workers (one
+to five git calls), each local script under 0.1 when its file is not in the commit. The
+runner starts every check of an event side by side, so a commit waits for the slowest one,
+not for their sum. A real merge through the generated hook in a throwaway clone ran ten
+checks in 0.75 s (`git merge --no-ff`, the POP left out: `pop-in-commit` and
+`self-audit-section` stopped it). {#cost-body}

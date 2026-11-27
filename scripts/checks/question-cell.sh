@@ -5,4 +5,6 @@
 # prior / reach / class cell is empty, out of set or contradictory.
 printf '%s\n' "$RMX_CHECK_FILES" \
   | grep -Eqx 'workflow/bullshit/(OPEN|CLOSED)\.md' || exit 0
+# A commit from before the tally existed cannot be judged: say so as `could not run` (127).
+[ -f scripts/bsd-tally.py ] || { echo "question-cell: scripts/bsd-tally.py is not in this checkout" >&2; exit 127; }
 exec python3 scripts/bsd-tally.py
