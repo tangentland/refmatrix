@@ -14975,6 +14975,84 @@ def rules_fire(event):
                                              + "; ".join(res.failures)).split()))
 
 
+@rules_grp.command("check")
+@click.option("--on", "on", type=click.Choice(["commit", "merge", "release", "auto"]),
+              required=True,
+              help="The git event whose checks run; `auto` reads it from the repository "
+                   "(MERGE_HEAD: merge; a staged change to pyproject.toml's version line: "
+                   "release; else commit), the generated commit-msg hook's form.")
+@click.option("--message", default=None,
+              help="The commit message file the checks read (RMX_CHECK_MESSAGE); the hook "
+                   "passes git's.")
+@click.option("--json", "as_json", is_flag=True, help="Print the verb's result as JSON.")
+def rules_check(on, message, as_json):
+    """Run this repository's compiled check units for a git event (task-I1.e #d1).
+
+    Every `check` unit of the event runs as `sh -c <run>` from the repository root, side by
+    side, with RMX_CHECK_ON, RMX_CHECK_FILES (one per line), RMX_CHECK_RANGE,
+    RMX_CHECK_MESSAGE and RMX_CHECK_COMMIT set. A merge also runs the commit checks over the
+    branch's files; a release runs the commit checks too. Exit 0 when every check passed or
+    there is none; exit 1 naming each check that failed or could not run (a command that
+    cannot start, or that outlives RMX_CHECK_TIMEOUT_S, 60 s), or naming the compiled table
+    when it cannot be read. The generated `commit-msg` hook runs `--on auto`; its non-zero
+    exit stops the commit. Rows go to `<work tree>/.refmatrix` (or REFMATRIX_ROOT) only when
+    that store exists. No daemon call."""
+    from refmatrix import checks
+    env_root = os.environ.get("REFMATRIX_ROOT")
+    try:
+        top = checks.toplevel(_cwd())
+    except checks.CheckError as e:
+        raise click.ClickException(" ".join(f"rules check: {e}".split())) from None
+    root = Path(env_root) if env_root else top / ".refmatrix"
+    try:
+        res = _rules_verbs().rules_check(root, on, message=message, repo=str(top))
+    except _rules_verbs().VerbError as e:
+        raise click.ClickException(" ".join(str(e).split())) from None
+    failed = res["failed"]
+    if as_json:
+        click.echo(json.dumps(res, indent=2, sort_keys=True))
+    else:
+        rep = checks.Report(event=res["event"], results=[
+            checks.Result(id=f["id"], sha=None, on=f["on"], text=f["text"],
+                          outcome=f["outcome"], why=f["why"], stderr=f["stderr"])
+            for f in failed] + [checks.Result(id=i, sha=None, on="", text="", outcome="pass")
+                                for i in res["passed"]])
+        for line in checks.format_report(rep):
+            click.echo(line, err=bool(failed))
+    if res["problems"]:
+        click.echo(" ".join(("rmx rules check: " + "; ".join(res["problems"])).split()),
+                   err=True)
+    if failed or res["problems"]:
+        raise SystemExit(1)
+
+
+def _rules_verbs():
+    from refmatrix import verbs as _verbs
+    return _verbs
+
+
+@rules_grp.command("builtin")
+@click.argument("name")
+def rules_builtin(name):
+    """One packaged check's logic over git state and files (hook plumbing; task-I1.e #d5).
+
+    A check unit's `run:` calls this (`rmx rules builtin pop-in-commit`); it reads the state
+    the runner describes in RMX_CHECK_ON / _FILES / _RANGE / _MESSAGE / _COMMIT, from the
+    current repository. Each problem is one stderr line and the exit is 1; a state it cannot
+    read is one stderr line and exit 1 too. No daemon call, no store. Names: pop-in-commit,
+    registry-row, fixed-is-reachable, open-findings, self-audit-section, seen-failing,
+    never-red."""
+    from refmatrix import checks
+    try:
+        problems = checks.run_builtin(name, _cwd())
+    except checks.CheckError as e:
+        raise click.ClickException(" ".join(f"rules builtin {name}: {e}".split())) from None
+    for p in problems:
+        click.echo(f"{name}: {p}", err=True)
+    if problems:
+        raise SystemExit(1)
+
+
 @main.group("handoff")
 def handoff_grp():
     """Compaction and /clear as a handoff: the generated hooks behind the pulled handoff file.

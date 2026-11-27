@@ -2,5 +2,353 @@
   "generated_by": "rmx install-hooks --apply (task-I1.b1; do not edit)",
   "prefilter": {},
   "schema": 1,
-  "units": []
+  "units": [
+    {
+      "bind": [
+        {
+          "event": "PostToolUse",
+          "match": {
+            "command": "git +commit"
+          },
+          "prefilter": "git commit",
+          "tool": "Bash"
+        },
+        {
+          "event": "PostToolUse",
+          "match": {
+            "command": "git +merge"
+          },
+          "prefilter": "git merge",
+          "tool": "Bash"
+        }
+      ],
+      "census": [
+        "R162"
+      ],
+      "id": "fixed-is-reachable",
+      "kind": "check",
+      "on": "commit",
+      "priority": 20,
+      "run": "rmx rules builtin fixed-is-reachable",
+      "sha": "05d9989290c4fbcac09a0cff30b02aad0a8aa8ae39e4bce6f3d8a602ff16b9ac",
+      "source": ".claude/checks/fixed-is-reachable.md",
+      "text": "A `workflow/bug_registry.md` row that newly reads `fixed` names a sha (Status `fixed <sha>` or the Fix cell) that is an ancestor of this commit, and the commit is on master. A fix recorded from a branch is a fix that may never ship.\n\nFix: record `fixed` on master after the merge, with a sha `git merge-base --is-ancestor <sha> master` accepts."
+    },
+    {
+      "bind": [
+        {
+          "event": "PostToolUse",
+          "match": {
+            "command": "git +commit"
+          },
+          "prefilter": "git commit",
+          "tool": "Bash"
+        },
+        {
+          "event": "PostToolUse",
+          "match": {
+            "command": "git +merge"
+          },
+          "prefilter": "git merge",
+          "tool": "Bash"
+        }
+      ],
+      "census": [
+        "R097",
+        "R098"
+      ],
+      "id": "gmd-lint",
+      "kind": "check",
+      "on": "commit",
+      "priority": 20,
+      "run": "./scripts/checks/gmd-lint.sh",
+      "sha": "98042b5c6ea82c2361f6902b2122356414a1574bdfa81d795f174e80f3dffc3e",
+      "source": ".claude/checks/gmd-lint.md",
+      "text": "A commit that changes a `.md` file in the lint scope passes `./scripts/lint-gmd.sh` (CLAUDE.md and docs/; memory files lint on write). A lint error that lands is a broken anchor or edge every later reader trips on.\n\nFix: run `./scripts/lint-gmd.sh`, fix each error it names, and amend."
+    },
+    {
+      "bind": [
+        {
+          "event": "PostToolUse",
+          "match": {
+            "command": "git +commit"
+          },
+          "prefilter": "git commit",
+          "tool": "Bash"
+        },
+        {
+          "event": "PostToolUse",
+          "match": {
+            "command": "git +merge"
+          },
+          "prefilter": "git merge",
+          "tool": "Bash"
+        }
+      ],
+      "census": [
+        "L234",
+        "F7"
+      ],
+      "id": "impressions-cap",
+      "kind": "check",
+      "on": "commit",
+      "priority": 20,
+      "run": "./scripts/checks/impressions-cap.sh",
+      "sha": "bf64e19ee4caed3a9ecb9d03c23a34632e6a2f6a4991aca589d2fb7f1a4eca8c",
+      "source": ".claude/checks/impressions-cap.md",
+      "text": "A commit that carries `workflow/bullshit/IMPRESSIONS.md` keeps it at 50 lines or fewer: it is injected, and every line over the cap is paid on every load.\n\nFix: fold or retire impressions until the file is at most 50 lines, and amend."
+    },
+    {
+      "bind": [
+        {
+          "event": "PostToolUse",
+          "match": {
+            "command": "git +commit"
+          },
+          "prefilter": "git commit",
+          "tool": "Bash"
+        },
+        {
+          "event": "PostToolUse",
+          "match": {
+            "command": "git +merge"
+          },
+          "prefilter": "git merge",
+          "tool": "Bash"
+        }
+      ],
+      "census": [
+        "R058"
+      ],
+      "id": "never-red",
+      "kind": "check",
+      "on": "merge",
+      "priority": 20,
+      "run": "rmx rules builtin never-red",
+      "sha": "a205ddba5d150bb56fe6fd8de929f077d8680357843d885ff35e44752f43b674",
+      "source": "refmatrix/templates/practices/tdd/checks/never-red.md",
+      "text": "Every `xfail` the merged branch adds carries `strict=True` and a `reason` naming a `bug-NNN` that has a row in `workflow/bug_registry.md`. A failing test is fixed or marked so; nothing stays red across releases.\n\nFix: `@pytest.mark.xfail(strict=True, reason=\"bug-NNN: ...\")` with the registry row, then merge again."
+    },
+    {
+      "bind": [
+        {
+          "event": "PostToolUse",
+          "match": {
+            "command": "git +commit"
+          },
+          "prefilter": "git commit",
+          "tool": "Bash"
+        },
+        {
+          "event": "PostToolUse",
+          "match": {
+            "command": "git +merge"
+          },
+          "prefilter": "git merge",
+          "tool": "Bash"
+        }
+      ],
+      "census": [
+        "R033"
+      ],
+      "id": "no-local-mcp",
+      "kind": "check",
+      "on": "commit",
+      "priority": 20,
+      "run": "./scripts/checks/no-local-mcp.sh",
+      "sha": "77aa43d8a739b96cdd339669f023beb4aa40fa6bb81b8160c7cd26206f93539a",
+      "source": ".claude/checks/no-local-mcp.md",
+      "text": "A commit that carries `.mcp.json` does not point the refmatrix server at `.venv-eval`: that file is this workstation's dev wiring and stays uncommitted.\n\nFix: `git restore --staged .mcp.json` and amend."
+    },
+    {
+      "bind": [
+        {
+          "event": "PostToolUse",
+          "match": {
+            "command": "git +commit"
+          },
+          "prefilter": "git commit",
+          "tool": "Bash"
+        },
+        {
+          "event": "PostToolUse",
+          "match": {
+            "command": "git +merge"
+          },
+          "prefilter": "git merge",
+          "tool": "Bash"
+        }
+      ],
+      "census": [
+        "L216",
+        "L217"
+      ],
+      "id": "open-findings",
+      "kind": "check",
+      "on": "release",
+      "priority": 20,
+      "run": "rmx rules builtin open-findings",
+      "sha": "c8bbc0f9c024d3d991992cdb54622bc39e3805b8afa3f50d7c1b600890a4dce4",
+      "source": "refmatrix/templates/checks/open-findings.md",
+      "text": "A release commit (it changes the version line) names each open BULLSHIT or GATE row of `workflow/bullshit/OPEN.md` in its message, with `ruled L<n>` (a ruling lets it ship) or `not shipped` (the release leaves its code out). An open finding shipped unnamed ships unseen.\n\nFix: add one line per row to the release message (`<row id> ruled L<n>` or `<row id> not shipped`) and amend."
+    },
+    {
+      "bind": [
+        {
+          "event": "PostToolUse",
+          "match": {
+            "command": "git +commit"
+          },
+          "prefilter": "git commit",
+          "tool": "Bash"
+        },
+        {
+          "event": "PostToolUse",
+          "match": {
+            "command": "git +merge"
+          },
+          "prefilter": "git merge",
+          "tool": "Bash"
+        }
+      ],
+      "census": [
+        "R113"
+      ],
+      "id": "pop-in-commit",
+      "kind": "check",
+      "on": "commit",
+      "priority": 20,
+      "run": "rmx rules builtin pop-in-commit",
+      "sha": "32d9066f9600ab2ad201f7b3e540e28a4aca25bc771e6c32088ed4a69c72b3d8",
+      "source": "refmatrix/templates/checks/pop-in-commit.md",
+      "text": "A merge, a release, or a commit that changes the version line or a plan's `metadata.status` carries `workflow/plan-of-plans.md` in the same commit (for a merge: the merged branch changes it). The plan-of-plans is the source of truth; a state change it does not record is lost.\n\nFix: update the plan-of-plans row, stage it, and amend (`git add workflow/plan-of-plans.md && git commit --amend --no-edit`)."
+    },
+    {
+      "bind": [
+        {
+          "event": "PostToolUse",
+          "match": {
+            "command": "git +commit"
+          },
+          "prefilter": "git commit",
+          "tool": "Bash"
+        },
+        {
+          "event": "PostToolUse",
+          "match": {
+            "command": "git +merge"
+          },
+          "prefilter": "git merge",
+          "tool": "Bash"
+        }
+      ],
+      "census": [
+        "L234",
+        "F4"
+      ],
+      "id": "question-cell",
+      "kind": "check",
+      "on": "commit",
+      "priority": 20,
+      "run": "./scripts/checks/question-cell.sh",
+      "sha": "3ac84b7bf69fba97780f9fe3c57d9a917c44d589c6e5648d2a9dc2dc5d97e039",
+      "source": ".claude/checks/question-cell.md",
+      "text": "A commit that carries `workflow/bullshit/OPEN.md` or `CLOSED.md` passes `python3 scripts/bsd-tally.py`: every BULLSHIT-level row names its self-audit question, and every BULLSHIT and GATE row its prior, reach and class.\n\nFix: run `python3 scripts/bsd-tally.py`, fill each cell it names, and amend."
+    },
+    {
+      "bind": [
+        {
+          "event": "PostToolUse",
+          "match": {
+            "command": "git +commit"
+          },
+          "prefilter": "git commit",
+          "tool": "Bash"
+        },
+        {
+          "event": "PostToolUse",
+          "match": {
+            "command": "git +merge"
+          },
+          "prefilter": "git merge",
+          "tool": "Bash"
+        }
+      ],
+      "census": [
+        "R158"
+      ],
+      "id": "registry-row",
+      "kind": "check",
+      "on": "commit",
+      "priority": 20,
+      "run": "rmx rules builtin registry-row",
+      "sha": "853204b6b30de3315477708ca841abdcfc481d8bef9f07bd0ff270b4d6a0df31",
+      "source": "refmatrix/templates/checks/registry-row.md",
+      "text": "Every `bug-NNN` the commit message names has a row in `workflow/bug_registry.md` at this commit. A bug fixed or cited without its row is a fix nobody can find again.\n\nFix: add the row (symptom, files, root cause, fix, tags, status, seen, Family, Prior, Guard) and amend, or correct the bug id in the message."
+    },
+    {
+      "bind": [
+        {
+          "event": "PostToolUse",
+          "match": {
+            "command": "git +commit"
+          },
+          "prefilter": "git commit",
+          "tool": "Bash"
+        },
+        {
+          "event": "PostToolUse",
+          "match": {
+            "command": "git +merge"
+          },
+          "prefilter": "git merge",
+          "tool": "Bash"
+        }
+      ],
+      "census": [
+        "R057",
+        "L229",
+        "L230"
+      ],
+      "id": "seen-failing",
+      "kind": "check",
+      "on": "merge",
+      "priority": 20,
+      "run": "rmx rules builtin seen-failing",
+      "sha": "c9fafd1db18a689d72e8c638f5488fc06e95e3ce8f4332147ee7b6781ce6b94e",
+      "source": "refmatrix/templates/practices/tdd/checks/seen-failing.md",
+      "text": "Each test the merged branch adds is named, with its E line, in the merge message or a summary the branch adds: `<file>::<test> E <error>` on one line (a renamed or strict-xfail test: with its reason). A test never seen failing may not be able to fail.\n\nFix: run the new test at the base, copy its E line into the summary, and merge again."
+    },
+    {
+      "bind": [
+        {
+          "event": "PostToolUse",
+          "match": {
+            "command": "git +commit"
+          },
+          "prefilter": "git commit",
+          "tool": "Bash"
+        },
+        {
+          "event": "PostToolUse",
+          "match": {
+            "command": "git +merge"
+          },
+          "prefilter": "git merge",
+          "tool": "Bash"
+        }
+      ],
+      "census": [
+        "R144"
+      ],
+      "id": "self-audit-section",
+      "kind": "check",
+      "on": "merge",
+      "priority": 20,
+      "run": "rmx rules builtin self-audit-section",
+      "sha": "6119c4f7ec32979ad3ffe410fbb2f8f650a51f8336df90c4f965889035e48f68",
+      "source": "refmatrix/templates/checks/self-audit-section.md",
+      "text": "A merge's message, or a summary file the merged branch adds, holds the self-audit lines of `workflow/SELF_AUDIT.md` #form: `1 real:` through `10 power:`, each answered with evidence. An unanswered question blocks the merge.\n\nFix: answer the ten questions in the branch's summary (or the merge message) and merge again."
+    }
+  ]
 }

@@ -1,0 +1,821 @@
+"""The check runner, its event detection and the packaged checks' builtins (task-I1.e, plan-32;
+ADR-0007 #contract, #t4-two-triggers, #amend-8).
+
+Why: an obligation that falls due at a commit, a merge or a release was a line of prose an
+agent had to remember (R097 lint the GMD, R113 the POP in the commit, R158 a registry row for a
+named bug, R162 a `fixed` sha reachable from master, L216 the open findings at a release). A
+`check` unit names the command that proves it, and this module runs those commands at the event:
+
+- `run_checks` runs every compiled `check` unit of an event (`commit`; `merge` = merge + commit
+  over the range's files; `release` = release + commit), each `run:` as `sh -c` from the
+  repository root with `RMX_CHECK_ON`, `RMX_CHECK_FILES`, `RMX_CHECK_RANGE`,
+  `RMX_CHECK_MESSAGE` and `RMX_CHECK_COMMIT` (empty while the commit is being made: read the
+  index; else the sha judged). Exit 0 passes; any other exit fails with the unit's text and the
+  last lines of the command's stderr. A command that cannot start (sh's 126 / 127, or no shell)
+  or that outlives `RMX_CHECK_TIMEOUT_S` (60 s by default) fails as `could not run`, named
+  (D2: a check never passes by not running). The commands run side by side, so the event's
+  worst case is ONE timeout, not the timeout times the checks (risk 4).
+- `hook_context` reads the event from the repository for the generated `commit-msg` hook (D3):
+  `merge` when MERGE_HEAD exists, `release` when the staged diff changes the version line of
+  `pyproject.toml`, else `commit`. `head_context` judges a commit already made, for the
+  PostToolUse leg in a clone that has no generated hook (D4, `instructions.fire`).
+- `BUILTINS` are the packaged checks' logic over git state and files (D5), each reached as
+  `rmx rules builtin <name>` from a unit's `run:`. None calls the daemon or opens a store.
+
+Every git call here inherits the caller's environment on purpose: inside a `git commit -a`
+hook git points `GIT_INDEX_FILE` at the commit's own temporary index, and a check that dropped
+it would read the wrong index (the fixture runner's `instructions._git` drops it, because a
+fixture must never touch the caller's repository; this module reads the caller's repository).
+"""
+from __future__ import annotations
+
+import ast
+import json
+import os
+import re
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+from dataclasses import dataclass, field
+from pathlib import Path
+
+CHECK_TIMEOUT_S = 60.0
+# D2's test knob (RED's trap 2, L304): seconds, a positive number.
+CHECK_TIMEOUT_ENV = "RMX_CHECK_TIMEOUT_S"
+EVENTS = ("commit", "merge", "release")
+# The units each event runs, in order: a merge also runs the commit checks over the range's
+# files (M3), a release the commit checks over its own (D1).
+RUNS = {"commit": ("commit",), "merge": ("merge", "commit"), "release": ("release", "commit")}
+# sh's exits for a command it could not find (127) or not execute (126): the check did not run.
+_CANNOT_START = (126, 127)
+STDERR_TAIL_LINES = 5
+GIT_CALL_TIMEOUT_S = 20.0
+POP_REL = "workflow/plan-of-plans.md"
+REGISTRY_REL = "workflow/bug_registry.md"
+OPEN_REL = "workflow/bullshit/OPEN.md"
+PYPROJECT_REL = "pyproject.toml"
+TRUNK = "master"
+# workflow/SELF_AUDIT.md #form, the ten lines a summary carries (L304, RED's trap 6).
+SELF_AUDIT_LABELS = ("real", "wiring", "census", "bound", "busy", "guard", "loud", "handoff",
+                     "measure", "power")
+_VERSION_LINE_RE = re.compile(r"(?m)^\s*version\s*=.*$")
+_VERSION_DIFF_RE = re.compile(r"(?m)^[+-][ \t]*version[ \t]*=")
+_PLAN_RE = re.compile(r"workflow/plans/[^/]+\.md")
+_BUG_RE = re.compile(r"\bbug-(\d+)\b")
+_SHA_RE = re.compile(r"`([0-9a-f]{7,40})`")
+
+
+class CheckError(Exception):
+    """The runner cannot run at all (not a git work tree, an unreadable compiled table, a git
+    call that failed). Its text names the file or the call; the CLI says it and exits 1."""
+
+
+# ---- git ---------------------------------------------------------------------------------------
+
+def _git(repo: Path, *args: str, ok=(0,)) -> "subprocess.CompletedProcess[str]":
+    """One bounded git call in `repo`, with the caller's environment (see the module
+    docstring: never drop GIT_INDEX_FILE here). Raises CheckError naming the call on a
+    timeout, a missing git or an exit outside `ok`."""
+    env = dict(os.environ, GIT_TERMINAL_PROMPT="0")
+    try:
+        r = subprocess.run(["git", *args], cwd=str(repo), env=env, capture_output=True,
+                           text=True, timeout=GIT_CALL_TIMEOUT_S)
+    except subprocess.TimeoutExpired as e:
+        raise CheckError(f"`git {' '.join(args)}` in {repo} timed out after "
+                         f"{GIT_CALL_TIMEOUT_S:.0f}s") from e
+    except OSError as e:
+        raise CheckError(f"`git {' '.join(args)}` in {repo} could not run: {e}") from e
+    if r.returncode not in ok:
+        err = " / ".join(ln.strip() for ln in (r.stderr or r.stdout).splitlines() if ln.strip())
+        raise CheckError(f"`git {' '.join(args)}` in {repo} exited {r.returncode}: "
+                         f"{err or '(no output)'}")
+    return r
+
+
+def _rev(repo: Path, spec: str) -> "str | None":
+    """The commit `spec` names, or None when it names none."""
+    r = _git(repo, "rev-parse", "-q", "--verify", f"{spec}^{{commit}}", ok=(0, 1, 128))
+    return r.stdout.strip() if r.returncode == 0 and r.stdout.strip() else None
+
+
+def toplevel(cwd: "Path | str") -> Path:
+    """The work tree root of `cwd`; CheckError when it is not in one."""
+    r = _git(Path(cwd), "rev-parse", "--show-toplevel", ok=(0, 128))
+    if r.returncode != 0 or not r.stdout.strip():
+        raise CheckError(f"{cwd} is not inside a git work tree, so no check can run")
+    return Path(r.stdout.strip())
+
+
+def _names(out: str) -> "list[str]":
+    """`--name-only -z` output as paths, in order, without duplicates."""
+    seen: "list[str]" = []
+    for p in out.split("\0"):
+        if p and p not in seen:
+            seen.append(p)
+    return seen
+
+
+def _parents(repo: Path, commit: str) -> "list[str]":
+    line = _git(repo, "rev-list", "--parents", "-n", "1", commit).stdout.split()
+    return line[1:]
+
+
+def version_line_changed(old: "str | None", new: "str | None") -> bool:
+    """Do two texts of `pyproject.toml` differ in a `version = …` line? A file that appears or
+    goes counts when the side that has it carries one."""
+    return (_VERSION_LINE_RE.findall(old or "") != _VERSION_LINE_RE.findall(new or ""))
+
+
+# ---- the context of one run --------------------------------------------------------------------
+
+@dataclass
+class Context:
+    """What a check sees (D1). `commit` is "" while the commit is being made (the commit-msg
+    hook: read the index, the parent is HEAD) and the judged sha otherwise (D4)."""
+    repo: Path
+    event: str
+    files: "list[str]"
+    range: str = ""
+    message: "str | None" = None
+    commit: str = ""
+    cleanup: "list[Path]" = field(default_factory=list)
+
+    def env(self) -> "dict[str, str]":
+        return {"RMX_CHECK_ON": self.event, "RMX_CHECK_FILES": "\n".join(self.files),
+                "RMX_CHECK_RANGE": self.range, "RMX_CHECK_MESSAGE": self.message or "",
+                "RMX_CHECK_COMMIT": self.commit}
+
+    def close(self) -> None:
+        for p in self.cleanup:
+            try:
+                p.unlink(missing_ok=True)
+            except OSError as e:
+                print(f"rmx rules check: the temp message file {p} was not removed: {e}",
+                      file=sys.stderr)
+
+
+def detect_event(repo: Path) -> str:
+    """D3: the event of the commit being made in `repo`, read from the repository: `merge`
+    when MERGE_HEAD exists, `release` when the staged diff changes the version line of
+    `pyproject.toml`, else `commit`."""
+    if _rev(repo, "MERGE_HEAD") is not None:
+        return "merge"
+    head = _rev(repo, "HEAD")
+    diff = _git(repo, "diff", "--cached", "-U0", *([head] if head else []), "--",
+                PYPROJECT_REL).stdout
+    return "release" if _VERSION_DIFF_RE.search(diff) else "commit"
+
+
+def _merge_range(repo: Path, base: str, tips: "list[str]") -> "tuple[str, list[str]]":
+    """(range, files) of a merge of `tips` into `base`: the branch's commits (`base..tip`) and
+    the files the branch changed since it left the trunk (`base...tip`), never the trunk's own."""
+    files: "list[str]" = []
+    for tip in tips:
+        out = _git(repo, "diff", "--name-only", "-z", "--no-renames", f"{base}...{tip}").stdout
+        files += [p for p in _names(out) if p not in files]
+    return f"{base}..{tips[0]}", files
+
+
+def hook_context(repo: Path, on: str, message: "str | None") -> Context:
+    """The context of the commit being made (the commit-msg hook, or `rmx rules check` by
+    hand). `on` is `auto` (read it from the repository, D3) or an event. A merge's files and
+    range are MERGE_HEAD's branch; a commit's files are the staged ones (the index git points
+    the hook at, `commit -a` included)."""
+    event = detect_event(repo) if on == "auto" else on
+    if event not in EVENTS:
+        raise CheckError(f"unknown event {on!r}; one of {', '.join(EVENTS)} or auto")
+    head = _rev(repo, "HEAD")
+    mh_path = _git(repo, "rev-parse", "--git-path", "MERGE_HEAD").stdout.strip()
+    mh_file = Path(mh_path) if os.path.isabs(mh_path) else repo / mh_path
+    tips: "list[str]" = []
+    if mh_file.is_file():
+        tips = [t for t in (_rev(repo, s) for s in mh_file.read_text().split()) if t]
+    if event == "merge" and head and tips:
+        rng, files = _merge_range(repo, head, tips)
+    else:
+        args = ["diff", "--cached", "--name-only", "-z", "--no-renames"]
+        files = _names(_git(repo, *args, *([head] if head else [])).stdout)
+        rng = ""
+    msg = str(Path(message).resolve()) if message else None
+    return Context(repo=repo, event=event, files=files, range=rng, message=msg, commit="")
+
+
+def head_context(repo: Path) -> Context:
+    """D4: the context of the commit HEAD names, already made: `merge` when it has two or more
+    parents (the range is its second parent's branch), `release` when it changed the version
+    line of `pyproject.toml`, else `commit` (its own files). The message is HEAD's, in a temp
+    file removed by `Context.close`."""
+    head = _rev(repo, "HEAD")
+    if head is None:
+        raise CheckError(f"{repo} has no HEAD commit to judge")
+    parents = _parents(repo, head)
+    if len(parents) >= 2:
+        rng, files = _merge_range(repo, parents[0], parents[1:])
+        event = "merge"
+    else:
+        out = _git(repo, "diff-tree", "-r", "--no-commit-id", "--name-only", "-z",
+                   "--no-renames", "--root", head).stdout
+        files = _names(out)
+        rng = f"{parents[0]}..{head}" if parents else head
+        old = _show(repo, f"{parents[0]}:{PYPROJECT_REL}") if parents else None
+        new = _show(repo, f"{head}:{PYPROJECT_REL}")
+        event = "release" if (PYPROJECT_REL in files and version_line_changed(old, new)) \
+            else "commit"
+    body = _git(repo, "log", "-1", "--format=%B", head).stdout
+    fd, path = tempfile.mkstemp(prefix="rmx-check-msg-", suffix=".txt")
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        f.write(body)
+    return Context(repo=repo, event=event, files=files, range=rng, message=path, commit=head,
+                   cleanup=[Path(path)])
+
+
+# ---- the compiled checks -----------------------------------------------------------------------
+
+def load_checks(project: Path) -> "list[dict]":
+    """The `check` entries of `project`'s compiled table. A table that does not exist holds
+    no check (a project with no unit has no table, bsd-i1b1 r1 #s-1); one that exists and
+    cannot be read raises CheckError naming it (M11: unreadable is never "no checks")."""
+    from refmatrix.instructions import COMPILED_REL
+    cp = Path(project) / COMPILED_REL
+    try:
+        doc = json.loads(cp.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return []
+    except (OSError, ValueError) as e:
+        raise CheckError(f"the compiled table {cp} cannot be read ({type(e).__name__}: {e}); "
+                         "no check ran (`rmx install-hooks --apply` rewrites it)") from None
+    units = doc.get("units") if isinstance(doc, dict) else None
+    if not isinstance(units, list) or not all(isinstance(u, dict) for u in units):
+        raise CheckError(f"the compiled table {cp} is not a compiled unit table; no check ran")
+    out = []
+    for u in units:
+        if u.get("kind") != "check":
+            continue
+        if not (isinstance(u.get("id"), str) and u.get("on") in (*EVENTS, "stop", "subagent-stop")
+                and isinstance(u.get("run"), str)):
+            raise CheckError(f"the compiled table {cp} holds a malformed check entry "
+                             f"({u.get('id')!r}); no check ran")
+        out.append(u)
+    return out
+
+
+def check_timeout_s() -> float:
+    """`RMX_CHECK_TIMEOUT_S` when set (a positive number), else CHECK_TIMEOUT_S."""
+    raw = os.environ.get(CHECK_TIMEOUT_ENV)
+    if raw is None or not raw.strip():
+        return CHECK_TIMEOUT_S
+    try:
+        v = float(raw)
+    except ValueError:
+        raise CheckError(f"{CHECK_TIMEOUT_ENV}={raw!r} is not seconds") from None
+    if not v > 0:
+        raise CheckError(f"{CHECK_TIMEOUT_ENV}={raw!r} must be a positive number of seconds")
+    return v
+
+
+# ---- running them ------------------------------------------------------------------------------
+
+@dataclass
+class Result:
+    """One check's verdict: `outcome` is `pass`, `fail` or `could not run`; `why` says what
+    happened (an exit code, a timeout, a start failure); `stderr` is the command's last lines."""
+    id: str
+    sha: "str | None"
+    on: str
+    text: str
+    outcome: str
+    why: str = ""
+    stderr: str = ""
+    seconds: float = 0.0
+
+
+@dataclass
+class Report:
+    event: str
+    results: "list[Result]" = field(default_factory=list)
+
+    @property
+    def failed(self) -> "list[Result]":
+        return [r for r in self.results if r.outcome != "pass"]
+
+    def as_dict(self) -> dict:
+        return {"event": self.event, "ran": len(self.results),
+                "passed": [r.id for r in self.results if r.outcome == "pass"],
+                "failed": [{"id": r.id, "on": r.on, "outcome": r.outcome, "why": r.why,
+                            "text": r.text, "stderr": r.stderr,
+                            "seconds": round(r.seconds, 3)} for r in self.failed]}
+
+
+def _tail(path: Path) -> str:
+    try:
+        lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError as e:
+        return f"(its stderr could not be read: {e})"
+    return "\n".join([ln for ln in lines if ln.strip()][-STDERR_TAIL_LINES:])
+
+
+def _kill(p: subprocess.Popen) -> None:
+    try:
+        os.killpg(p.pid, signal.SIGKILL)
+    except ProcessLookupError:
+        pass
+    except OSError as e:
+        print(f"rmx rules check: could not kill the check process group {p.pid}: {e}",
+              file=sys.stderr)
+    p.wait()
+
+
+def run_checks(entries: "list[dict]", ctx: Context, *,
+               deadline: "float | None" = None) -> Report:
+    """Run every entry of `ctx.event`'s units (`RUNS`) side by side from `ctx.repo`, each
+    bounded by `check_timeout_s()` and by `deadline` (a `time.monotonic()` value: the
+    PostToolUse leg's budget) when that comes first. A command killed at either bound, or one
+    that could not start, is `could not run`."""
+    wanted = [e for e in entries if e.get("on") in RUNS[ctx.event]]
+    rep = Report(event=ctx.event)
+    if not wanted:
+        return rep
+    limit = check_timeout_s()
+    env = dict(os.environ, **ctx.env())
+    t0 = time.monotonic()
+    end = t0 + limit
+    by_budget = deadline is not None and deadline < end
+    if by_budget:
+        end = deadline
+    running = []
+    with tempfile.TemporaryDirectory(prefix="rmx-checks-") as tmp:
+        for i, e in enumerate(wanted):
+            err = Path(tmp) / f"{i}.err"
+            res = Result(id=e["id"], sha=e.get("sha"), on=e["on"], text=str(e.get("text") or ""),
+                         outcome="pass")
+            try:
+                with err.open("wb") as ef:
+                    # stdout joins stderr: a check that says why on stdout (bsd-tally.py)
+                    # still shows its last lines.
+                    p = subprocess.Popen(["/bin/sh", "-c", e["run"]], cwd=str(ctx.repo), env=env,
+                                         stdin=subprocess.DEVNULL, stdout=ef,
+                                         stderr=subprocess.STDOUT, start_new_session=True)
+            except OSError as ex:
+                res.outcome, res.why = "could not run", f"the shell could not start: {ex}"
+                rep.results.append(res)
+                continue
+            running.append((res, p, err))
+            rep.results.append(res)
+        for res, p, err in running:
+            left = end - time.monotonic()
+            try:
+                rc = p.wait(timeout=max(left, 0.0))
+            except subprocess.TimeoutExpired:
+                _kill(p)
+                res.outcome = "could not run"
+                res.why = (f"stopped by the dispatcher's time budget after "
+                           f"{time.monotonic() - t0:.1f}s" if by_budget else
+                           f"timed out after {limit:g}s ({CHECK_TIMEOUT_ENV})")
+                res.seconds = time.monotonic() - t0
+                res.stderr = _tail(err)
+                continue
+            res.seconds = time.monotonic() - t0
+            res.stderr = _tail(err)
+            if rc == 0:
+                continue
+            if rc in _CANNOT_START:
+                res.outcome = "could not run"
+                res.why = (f"its command could not start (exit {rc}: "
+                           f"{'not found' if rc == 127 else 'not executable'})")
+            else:
+                res.outcome = "fail"
+                res.why = f"exit {rc}"
+    return rep
+
+
+def format_report(rep: Report, *, where: str = "") -> "list[str]":
+    """The text a terminal (the hook) or an agent (the PostToolUse leg) reads: one line per
+    failed check naming its id with `fail` or `could not run`, its text, and its stderr's last
+    lines; a one-line pass summary when nothing failed."""
+    if not rep.results:
+        return [f"rmx rules check: no checks for {rep.event}{where}"]
+    if not rep.failed:
+        return [f"rmx rules check: {len(rep.results)} check(s) for {rep.event}{where} passed"]
+    out = []
+    for r in rep.failed:
+        out.append(f"rmx rules check: {r.id} {r.outcome} ({r.on} check, {rep.event}{where}): "
+                   f"{r.why}")
+        out += [f"  {ln}" for ln in r.text.splitlines()]
+        if r.stderr:
+            out += [f"  | {ln}" for ln in r.stderr.splitlines()]
+    out.append(f"rmx rules check: {len(rep.failed)} of {len(rep.results)} check(s) for "
+               f"{rep.event}{where} did not pass")
+    return out
+
+
+def ledger_rows(rep: Report, *, session=None, agent_id=None, agent_type=None,
+                tool=None) -> "list[dict]":
+    """D1's rows: one `check_run` per run, one `check_failed` per check that did not pass. A
+    row holds the unit id, the event and the outcome: no file name, message or command text
+    (AC-12)."""
+    if not rep.results:
+        return []
+    base = {"session": session, "agent_id": agent_id, "agent_type": agent_type,
+            "event": rep.event, "tool": tool, "type": "check"}
+    rows = [dict(base, unit=r.id, unit_sha=r.sha, outcome="check_failed",
+                 cause=r.outcome) for r in rep.failed]
+    rows.append(dict(base, unit=None, unit_sha=None, outcome="check_run",
+                     cause=f"{len(rep.results)} ran, {len(rep.failed)} did not pass"))
+    return rows
+
+
+def generated_hook_installed(repo: Path) -> bool:
+    """Is the generated `commit-msg` hook installed where git runs `repo`'s hooks (D4: then
+    trigger one already judged the commit, M7)?"""
+    from refmatrix.hooks import GIT_HOOK_MARKER_RE
+    path = _git(repo, "rev-parse", "--git-path", "hooks/commit-msg").stdout.strip()
+    p = Path(path) if os.path.isabs(path) else repo / path
+    try:
+        return bool(GIT_HOOK_MARKER_RE.search(p.read_text(encoding="utf-8", errors="replace")))
+    except FileNotFoundError:
+        return False
+    except OSError as e:
+        raise CheckError(f"{p} exists and cannot be read ({e}), so it is unknown whether the "
+                         "generated commit-msg hook judged the commit") from e
+
+
+# ---- the builtins (D5): `rmx rules builtin <name>` ---------------------------------------------
+
+@dataclass
+class _Env:
+    """A builtin's view, read from the RMX_CHECK_* variables the runner set."""
+    repo: Path
+    on: str
+    files: "list[str]"
+    range: str
+    message: str
+    commit: str
+
+    @classmethod
+    def from_environ(cls, cwd: "Path | str") -> "_Env":
+        repo = toplevel(cwd)
+        msg_path = os.environ.get("RMX_CHECK_MESSAGE") or ""
+        message = ""
+        if msg_path:
+            try:
+                message = Path(msg_path).read_text(encoding="utf-8", errors="replace")
+            except OSError as e:
+                raise CheckError(f"the commit message {msg_path} cannot be read: {e}") from e
+        on = os.environ.get("RMX_CHECK_ON") or "commit"
+        files = [f for f in (os.environ.get("RMX_CHECK_FILES") or "").splitlines() if f]
+        return cls(repo=repo, on=on, files=files, range=os.environ.get("RMX_CHECK_RANGE") or "",
+                   message=message, commit=os.environ.get("RMX_CHECK_COMMIT") or "")
+
+    def new(self, path: str) -> "str | None":
+        """`path` in the commit judged: the index while it is being made, else its tree."""
+        return _show(self.repo, f"{self.commit}:{path}" if self.commit else f":{path}")
+
+    def old(self, path: str) -> "str | None":
+        """`path` in the commit's first parent (HEAD while it is being made)."""
+        parent = f"{self.commit}^1" if self.commit else "HEAD"
+        if _rev(self.repo, parent) is None:
+            return None
+        return _show(self.repo, f"{parent}:{path}")
+
+    def ends(self) -> "tuple[str, str] | None":
+        """(base, tip) of the range, or None when there is none (a commit being made)."""
+        if ".." not in self.range:
+            return None
+        a, b = self.range.split("..", 1)
+        return a, b
+
+    def sources(self) -> str:
+        """The merge message and every `.md` file the range adds, at the branch's tip: where
+        a summary's lines may stand."""
+        texts = [self.message]
+        ends = self.ends()
+        if ends:
+            a, b = ends
+            out = _git(self.repo, "diff", "--name-only", "-z", "--no-renames",
+                       "--diff-filter=A", f"{a}...{b}").stdout
+            for p in _names(out):
+                if p.endswith(".md"):
+                    texts.append(_show(self.repo, f"{b}:{p}") or "")
+        return "\n".join(texts)
+
+
+def _show(repo: Path, spec: str) -> "str | None":
+    """The blob `spec` (`<rev>:<path>` or `:<path>`) as text, None when it does not exist."""
+    r = _git(repo, "cat-file", "-e", spec, ok=(0, 1, 128))
+    if r.returncode != 0:
+        return None
+    return _git(repo, "show", spec).stdout
+
+
+def _cells(line: str) -> "list[str]":
+    """The cells of one markdown table row (a `\\|` inside a cell is not a separator)."""
+    s = line.strip()
+    if s.startswith("|"):
+        s = s[1:]
+    if s.endswith("|") and not s.endswith("\\|"):
+        s = s[:-1]
+    return [c.strip() for c in re.split(r"(?<!\\)\|", s)]
+
+
+def _table_rows(text: str, key: str) -> "list[dict[str, str]]":
+    """Every row of every table in `text` whose header has a `key` column (compared
+    case-insensitively), as {lower-case header: cell}."""
+    rows: "list[dict[str, str]]" = []
+    header: "list[str] | None" = None
+    for ln in text.splitlines():
+        if not ln.lstrip().startswith("|"):
+            header = None
+            continue
+        cells = _cells(ln)
+        low = [c.lower() for c in cells]
+        if key in low:
+            header = low
+            continue
+        if header is None or all(re.fullmatch(r":?-{2,}:?", c) for c in cells if c):
+            continue
+        rows.append({h: (cells[i] if i < len(cells) else "") for i, h in enumerate(header)})
+    return rows
+
+
+def _registry_ids(text: "str | None") -> "set[int]":
+    return {int(m) for m in re.findall(r"(?m)^\|\s*bug-(\d+)\s*\|", text or "")}
+
+
+def _plan_status(text: "str | None") -> "str | None":
+    """A plan file's `metadata.status`, or None (no file, no frontmatter, no status)."""
+    if not text or not text.startswith("---\n"):
+        return None
+    head = text[4:].partition("\n---")[0]
+    m = re.search(r"(?m)^metadata:\s*\n((?:[ \t]+.*\n?)*)", head + "\n")
+    if not m:
+        return None
+    s = re.search(r"(?m)^[ \t]+status:[ \t]*(.*?)[ \t]*$", m.group(1))
+    return s.group(1).strip("'\"") if s else None
+
+
+def builtin_pop_in_commit(env: _Env) -> "list[str]":
+    """R113: a merge, a release, a commit that changes the version line or a plan's
+    `metadata.status` carries `workflow/plan-of-plans.md` (for a merge: the range changes it)."""
+    why = []
+    if env.on in ("merge", "release"):
+        why.append(f"it is a {env.on}")
+    elif PYPROJECT_REL in env.files and version_line_changed(env.old(PYPROJECT_REL),
+                                                              env.new(PYPROJECT_REL)):
+        why.append("it changes the version line of pyproject.toml")
+    if env.on != "merge":
+        for f in env.files:
+            if _PLAN_RE.fullmatch(f):
+                before, after = _plan_status(env.old(f)), _plan_status(env.new(f))
+                if before != after:
+                    why.append(f"{f} changes metadata.status ({before} -> {after})")
+    if not why or POP_REL in env.files:
+        return []
+    return [f"{POP_REL} is not in this {env.on}, and " + "; ".join(why)
+            + ": the plan-of-plans changes in the same commit (R113)"]
+
+
+def builtin_registry_row(env: _Env) -> "list[str]":
+    """R158: every `bug-NNN` the message names has a row in the registry at this commit. A
+    project with no registry at this commit keeps none, and is not checked."""
+    named = {int(n) for n in _BUG_RE.findall(env.message)}
+    if not named:
+        return []
+    reg = env.new(REGISTRY_REL)
+    if reg is None:
+        return []
+    missing = sorted(named - _registry_ids(reg))
+    return [f"the message names bug-{n:03d}, and {REGISTRY_REL} at this commit has no row for "
+            "it (add the row in the same commit, R158)" for n in missing]
+
+
+def _fixed_sha(row: "dict[str, str]") -> "str | None":
+    """The sha a `fixed` row names: its Status cell's (`fixed `<sha>``), else its Fix cell's."""
+    for key in ("status", "fix"):
+        m = _SHA_RE.search(row.get(key, ""))
+        if m:
+            return m.group(1)
+    return None
+
+
+def _is_fixed(status: str) -> bool:
+    return re.match(r"[`*_ ]*fixed\b", status or "", re.I) is not None
+
+
+def builtin_fixed_is_reachable(env: _Env) -> "list[str]":
+    """R162: a registry row that newly reads `fixed` names a sha that is an ancestor of the
+    commit being made (or judged), and that commit is on master (the fix is recorded once it is
+    reachable from the trunk, never from a branch)."""
+    new_rows = {r.get("id", ""): r for r in _table_rows(env.new(REGISTRY_REL) or "", "id")
+                if re.fullmatch(r"bug-\d+", r.get("id", ""))}
+    old_rows = {r.get("id", ""): r for r in _table_rows(env.old(REGISTRY_REL) or "", "id")
+                if re.fullmatch(r"bug-\d+", r.get("id", ""))}
+    newly = [(bid, r) for bid, r in sorted(new_rows.items())
+             if _is_fixed(r.get("status", ""))
+             and (bid not in old_rows
+                  or (old_rows[bid].get("status"), _fixed_sha(old_rows[bid]))
+                  != (r.get("status"), _fixed_sha(r)))]
+    if not newly:
+        return []
+    problems = []
+    if env.commit:
+        tips = [env.commit]
+    else:
+        tips = [t for t in (_rev(env.repo, "HEAD"), _rev(env.repo, "MERGE_HEAD")) if t]
+    for bid, r in newly:
+        sha = _fixed_sha(r)
+        if sha is None:
+            problems.append(f"{bid} reads fixed and names no sha (Status `fixed `<sha>`` or the "
+                            "Fix cell)")
+            continue
+        full = _rev(env.repo, sha)
+        if full is None:
+            problems.append(f"{bid} reads fixed with {sha}, which names no commit here")
+            continue
+        reach = any(_git(env.repo, "merge-base", "--is-ancestor", full, t, ok=(0, 1)).returncode
+                    == 0 for t in tips)
+        if not reach:
+            problems.append(f"{bid} reads fixed with {sha}, which is not an ancestor of this "
+                            "commit: record `fixed` once the fix is reachable (R162)")
+    if env.commit:
+        trunk = _rev(env.repo, TRUNK)
+        on_trunk = trunk is not None and _git(env.repo, "merge-base", "--is-ancestor",
+                                              env.commit, trunk, ok=(0, 1)).returncode == 0
+    else:
+        r = _git(env.repo, "symbolic-ref", "-q", "--short", "HEAD", ok=(0, 1))
+        on_trunk = r.stdout.strip() == TRUNK
+    if not on_trunk:
+        problems.append(f"{', '.join(b for b, _ in newly)} newly read fixed in a commit that is "
+                        f"not on {TRUNK}: a fix is recorded on the trunk (R162)")
+    return problems
+
+
+def builtin_open_findings(env: _Env) -> "list[str]":
+    """L216, L217: at a release, each open BULLSHIT or GATE row of OPEN.md is named in the
+    release message with `ruled L<n>` or `not shipped`. No OPEN.md: nothing open."""
+    text = env.new(OPEN_REL)
+    if text is None:
+        return []
+    lines = env.message.splitlines()
+    problems = []
+    for row in _table_rows(text, "level"):
+        rid, level = row.get("id", ""), row.get("level", "")
+        if not rid or not re.match(r"(BULLSHIT|GATE)\b", level):
+            continue
+        named = [ln for ln in lines if re.search(rf"(?<![\w-]){re.escape(rid)}(?![\w-])", ln)
+                 and re.search(r"ruled L\d+|not shipped", ln, re.I)]
+        if not named:
+            problems.append(f"open {level.split()[0]} row {rid} ({OPEN_REL}) is not named in "
+                            "the release message with `ruled L<n>` or `not shipped`")
+    return problems
+
+
+def _holds_self_audit(text: str) -> bool:
+    return all(re.search(rf"(?m)^[ \t]*[-*]?[ \t]*{n}[ \t]+{label}:", text)
+               for n, label in enumerate(SELF_AUDIT_LABELS, start=1))
+
+
+def builtin_self_audit_section(env: _Env) -> "list[str]":
+    """R144: the merge message, or a summary file the range adds, holds the self-audit lines
+    of `workflow/SELF_AUDIT.md` #form (`1 real:` … `10 power:`)."""
+    if _holds_self_audit(env.sources()):
+        return []
+    return ["neither the merge message nor a file the range adds holds the self-audit lines "
+            f"({', '.join(f'{n} {lb}:' for n, lb in enumerate(SELF_AUDIT_LABELS, 1))}; "
+            "workflow/SELF_AUDIT.md #form)"]
+
+
+def _is_test_file(path: str) -> bool:
+    name = path.rsplit("/", 1)[-1]
+    return name.endswith(".py") and (name.startswith("test_") or name.endswith("_test.py"))
+
+
+def _added(env: _Env) -> "dict[str, set[int]]":
+    """{path: added line numbers at the tip} of every `.py` file the range changes."""
+    ends = env.ends()
+    if not ends:
+        return {}
+    a, b = ends
+    out = _git(env.repo, "diff", "-U0", "--no-renames", "--no-color", f"{a}...{b}", "--",
+               "*.py").stdout
+    added: "dict[str, set[int]]" = {}
+    path = None
+    for ln in out.splitlines():
+        if ln.startswith("+++ "):
+            path = ln[6:] if ln.startswith("+++ b/") else None
+            if path is not None:
+                added.setdefault(path, set())
+            continue
+        m = re.match(r"@@ -\S+ \+(\d+)(?:,(\d+))? @@", ln)
+        if m and path is not None:
+            start, n = int(m.group(1)), int(m.group(2) if m.group(2) is not None else 1)
+            added[path].update(range(start, start + n))
+    return added
+
+
+def _tip(env: _Env, path: str) -> "str | None":
+    ends = env.ends()
+    return _show(env.repo, f"{ends[1]}:{path}") if ends else None
+
+
+def builtin_seen_failing(env: _Env) -> "list[str]":
+    """R057, L229, L230: every test the range adds is named in the merge message or a summary
+    the range adds, as `<file>::<test>` with its E line on the same line (`E <error>`); a
+    renamed or strict-xfail test with its reason (`renamed`, `xfail`)."""
+    sources = env.sources().splitlines()
+    problems = []
+    for path, lines in sorted(_added(env).items()):
+        if not _is_test_file(path):
+            continue
+        text = _tip(env, path) or ""
+        src = text.splitlines()
+        base = path.rsplit("/", 1)[-1]
+        for no in sorted(lines):
+            if no - 1 >= len(src):
+                continue
+            m = re.match(r"\s*(?:async\s+)?def\s+(test\w*)\s*\(", src[no - 1])
+            if not m:
+                continue
+            node = re.compile(rf"{re.escape(base)}::{re.escape(m.group(1))}(?![A-Za-z0-9_])")
+            named = [ln for ln in sources if node.search(ln)
+                     and re.search(r"(?:^|\s)E\s+\S|\b(?:renamed|xfail)\b", ln)]
+            if not named:
+                problems.append(f"{path}::{m.group(1)} is added in this merge and is not named "
+                                "with its E line (`<file>::<test> E <error>`) in the merge "
+                                "message or a summary it adds (R057)")
+    return problems
+
+
+def _xfail_nodes(tree: ast.AST) -> "list[ast.AST]":
+    """Every `….mark.xfail` reference: a call (`@pytest.mark.xfail(...)`, `marks=…xfail(…)`)
+    or a bare attribute (`@pytest.mark.xfail`)."""
+    calls, bare = [], []
+    called = set()
+    for n in ast.walk(tree):
+        if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) \
+                and n.func.attr == "xfail" and isinstance(n.func.value, ast.Attribute) \
+                and n.func.value.attr == "mark":
+            calls.append(n)
+            called.add(id(n.func))
+    for n in ast.walk(tree):
+        if isinstance(n, ast.Attribute) and n.attr == "xfail" and id(n) not in called \
+                and isinstance(n.value, ast.Attribute) and n.value.attr == "mark":
+            bare.append(n)
+    return calls + bare
+
+
+def builtin_never_red(env: _Env) -> "list[str]":
+    """R058: every `xfail` the range adds carries `strict=True` and a `reason` naming a
+    `bug-NNN` that has a registry row at this commit."""
+    ids = _registry_ids(env.new(REGISTRY_REL))
+    problems = []
+    for path, lines in sorted(_added(env).items()):
+        if not lines:
+            continue
+        text = _tip(env, path)
+        if text is None or "xfail" not in text:
+            continue
+        try:
+            tree = ast.parse(text, filename=path)
+        except SyntaxError as e:
+            problems.append(f"{path} does not parse ({e.msg}, line {e.lineno}), so its xfail "
+                            "marks cannot be read")
+            continue
+        for n in _xfail_nodes(tree):
+            span = set(range(n.lineno, (getattr(n, "end_lineno", None) or n.lineno) + 1))
+            if not span & lines:
+                continue
+            kw = {k.arg: k.value for k in getattr(n, "keywords", []) if k.arg}
+            strict = isinstance(kw.get("strict"), ast.Constant) and kw["strict"].value is True
+            reason = kw.get("reason")
+            rtext = reason.value if isinstance(reason, ast.Constant) and \
+                isinstance(reason.value, str) else ""
+            bugs = {int(b) for b in _BUG_RE.findall(rtext)}
+            if not strict or not (bugs & ids):
+                lacks = [w for w, bad in (("strict=True", not strict),
+                                          ("a reason naming a registry row",
+                                           not (bugs & ids))) if bad]
+                problems.append(f"{path}:{n.lineno}: an xfail added here lacks "
+                                f"{' and '.join(lacks)} (R058: never red)")
+    return problems
+
+
+BUILTINS = {
+    "pop-in-commit": builtin_pop_in_commit,
+    "registry-row": builtin_registry_row,
+    "fixed-is-reachable": builtin_fixed_is_reachable,
+    "open-findings": builtin_open_findings,
+    "self-audit-section": builtin_self_audit_section,
+    "seen-failing": builtin_seen_failing,
+    "never-red": builtin_never_red,
+}
+
+
+def run_builtin(name: str, cwd: "Path | str") -> "list[str]":
+    """The problems builtin `name` finds in the state the RMX_CHECK_* variables describe (an
+    empty list passes). Raises CheckError when the state cannot be read."""
+    fn = BUILTINS.get(name)
+    if fn is None:
+        raise CheckError(f"no builtin check {name!r}; one of {', '.join(sorted(BUILTINS))}")
+    return fn(_Env.from_environ(cwd))

@@ -1623,6 +1623,10 @@ def delivery_event(kind: str, b: dict) -> "str | None":
     inject's `mode: post`, or a `context` inject's `fallback: post` while CONTEXT_VERIFIED is
     off) rides the PostToolUse entry of the same call (RED's trap 2); every other outcome is
     delivered on the bind's own event. None when nothing is delivered."""
+    if kind == "check":
+        # task-I1.e #d4: a check's bind is its PostToolUse trigger in a clone (the call made a
+        # commit; it is judged on HEAD), the only tool event a check delivers on.
+        return "PostToolUse" if b.get("event") == "PostToolUse" else None
     oc = _outcome(kind, b)
     if not oc:
         return None
@@ -1638,7 +1642,7 @@ def delivery_prefilter(entries: "list[dict]") -> "dict[str, list[str] | None]":
     its literals on PostToolUse, so the sidecar is built from this view."""
     lits: "dict[str, set | None]" = {}
     for e in entries:
-        if e.get("kind") not in DISPATCHABLE:
+        if e.get("kind") not in (*DISPATCHABLE, "check"):
             continue
         for b in e.get("bind") or []:
             ev = delivery_event(e["kind"], b)
@@ -1949,6 +1953,90 @@ def _row(env: dict, event: str, entry: "dict | None", outcome: str, *,
             "bytes": nbytes, "cause": cause}
 
 
+def _post_checks(entries: "list[dict]", env: dict, deadline: float, failures: "list[str]",
+                 errors: "list[tuple[dict, str]]", rows: "list[dict]") -> "str | None":
+    """task-I1.e #d4 (ADR-0007 #amend-8): trigger two, for a clone. Git hooks are not cloned,
+    so when a Bash call matches a check's bind (`git commit`, `git merge`) in a repository with
+    no generated `commit-msg` hook, the checks run on the commit the call made, HEAD: the
+    index after the call is not the commit (`git add … && git commit` and `commit -a` stage
+    inside the call), so this is PostToolUse and reads HEAD (M8). Where the generated hook is
+    installed it already judged the commit: nothing runs, nothing is written (M7).
+
+    Appends the `check_run` / `check_failed` rows to `rows` and returns the text for
+    `additionalContext` (None when every check passed or none ran). The commands share the
+    dispatcher's budget (`deadline`): one killed by it is `could not run`, named (risk 4)."""
+    from refmatrix import checks
+    cand = [e for e in entries if e.get("kind") == "check"]
+    if not cand:
+        return None
+    errs: "list[tuple[dict, str]]" = []
+    fired = _decide_each(cand, env, "PostToolUse", lambda oc: oc == "check", deadline,
+                         failures, errs)
+    errors.extend(errs)
+    rows.extend(_row(env, "PostToolUse", e, "error", cause=c) for e, c in errs)
+    if not fired:
+        return None
+    ere = (fired[0].entry["bind"][fired[0].fired.bind].get("match") or {}).get("command")
+    texts: "list[str]" = []
+    seen: "set[str]" = set()
+    for target in effective_targets(env, ere):
+        if not target or not Path(target).is_dir():
+            continue
+        try:
+            repo = checks.toplevel(target)
+        except checks.CheckError:
+            continue                     # the call ran outside a work tree: no commit to judge
+        if str(repo) in seen:
+            continue
+        seen.add(str(repo))
+        ctx = None
+        try:
+            if checks.generated_hook_installed(repo):
+                continue
+            ctx = checks.head_context(repo)
+            rep = checks.run_checks(cand, ctx, deadline=deadline)
+        except checks.CheckError as e:
+            failures.append(f"the checks of {repo} could not run: {e}")
+            continue
+        finally:
+            if ctx is not None:
+                ctx.close()
+        rows.extend(checks.ledger_rows(rep, session=env.get("session_id"),
+                                       agent_id=env.get("agent_id") or None,
+                                       agent_type=env.get("agent_type") or None,
+                                       tool=env.get("tool_name")))
+        if rep.failed:
+            short = (ctx.commit or "")[:7]
+            texts.append(f"[rmx check] commit {short} in {repo} breaks "
+                         f"{len(rep.failed)} check(s); amend before the lead merges:\n"
+                         + "\n".join(checks.format_report(rep, where=f" {short}")))
+    return "\n\n".join(texts) if texts else None
+
+
+def _with_check_text(stdout: "str | None", event: str, text: str) -> str:
+    """The check report joined to whatever `fire` already prints for the call (one JSON object
+    per hook), under the event's channel cap: a report that does not fit is cut, and the cut
+    says how to read the rest."""
+    from refmatrix.hook_budget import budget
+    cap = budget(CHANNEL_OF[event])
+    prior = ""
+    if stdout:
+        prior = str(json.loads(stdout)["hookSpecificOutput"].get("additionalContext") or "")
+    body = f"{prior}\n\n{text}" if prior else text
+    if len(json.dumps(_payload(event, "post", body))) > cap:
+        note = "\n… cut at the hook channel's cap; run `rmx rules check --on <event>` for all"
+        lo, hi = 0, len(text)
+        while lo < hi:                   # the longest prefix whose escaped JSON fits
+            mid = (lo + hi + 1) // 2
+            if len(json.dumps(_payload(event, "post", (prior + "\n\n" if prior else "")
+                                         + text[:mid] + note))) <= cap:
+                lo = mid
+            else:
+                hi = mid - 1
+        body = (prior + "\n\n" if prior else "") + text[:lo] + note
+    return json.dumps(_payload(event, "post", body))
+
+
 def fire(root: Path, event: str, raw: str, *, started: float) -> FireResult:
     """One tool call through the compiled table (task-I1.b3 D3-D7): what the generated
     `rmx rules fire --event <event>` prints and the failures it must count. `root` is the
@@ -2043,6 +2131,9 @@ def fire(root: Path, event: str, raw: str, *, started: float) -> FireResult:
             outcome, chosen = oc, cand
             break
 
+    check_text = None
+    if event == "PostToolUse":
+        check_text = _post_checks(entries, env, deadline, res.failures, errors, rows)
     if chosen:
         from refmatrix.hook_budget import budget
         cap = budget(CHANNEL_OF[event])
@@ -2056,6 +2147,8 @@ def fire(root: Path, event: str, raw: str, *, started: float) -> FireResult:
                              nbytes=len(it.entry["text"].encode("utf-8")),
                              cause=f"cap {CHANNEL_OF[event]}"
                              + ("" if it in pointed else "; pointer not shown")))
+    if check_text:
+        res.stdout = _with_check_text(res.stdout, event, check_text)
     if store:
         for r in rows:
             try:
