@@ -52,6 +52,10 @@ change nothing in `src/`. {#lead}
   test-sized knobs.
 - **Seen failing** at your RED commit, on the lane: every new test fails for the reason it names,
   never because of a fixture error.
+- **E lines are read from the log, never written from the expected reason** (bug-347). In the
+  notes, name each test by its full node id with its E line, either on one line as
+  `<file>::<test> E <error>` or as a table row carrying both. A `…::test` shorthand fails I1.e's
+  seen-failing check (L314 (3)).
 
 {#tests-body}
 
