@@ -445,3 +445,51 @@ All three failures are known on master:
   change `instructions.py` and `shell_calls.py`, so that merge is the lead's.
 
 {#final-verify-body}
+
+## Fold 3 (L302: bsd-i1c c-B1, c-B2, M-2) {#fold3}
+
+On red-i1c's fold-3 cases `751a0e66` (notes `4d266461`), merged at `e87ade0c`. Build commits
+`16ca603f` and `2aef28ec`. {#fold3-lead}
+
+- **c-B1.** In dispatch mode the walk gives each group its closer segment: a `)` (and the end
+  of an unwrapped `-c` / `eval` argument), `}`, or `done`, together with the group's
+  redirects. `shell_calls.calls` records the groups each call runs inside, and which group a
+  closer closes.
+  - `instructions.command_calls` returns (call, text, context). The context adds every
+    enclosing group's redirects and pipeline. `unless` reads the context; the command ERE
+    reads only the call's own text.
+  - A call that pipes into another command inside its group reads only its own pipeline. So
+    `( pytest | tail -5 ) > x.log` (the tail is filed, not the run) still fires (RED fire[26]).
+  {#fold3-b1}
+- **c-B2.** In `dev-rmx-live-store`, `--help`, `-h`, `--version` and `-V` anywhere in the
+  call's own words pass, and so does `version` after any subcommand path. A `-h` in a later
+  command of the pipe (`| sort -h`) does not count. Accepted under-match: `version` as a plain
+  argument passes. {#fold3-b2}
+- **M-2.** Mutated as M2 below. {#fold3-m2}
+
+| fold-3 mutant (alone, on `2aef28ec`, `tests/test_instruction_units.py`) | sha | result |
+|---|---|---|
+| G1: no group context | `6a67aae9` | killed: `[test-output-to-file]` |
+| G2: no `)` closer segment | `8562a23a` | killed: `[test-output-to-file]` |
+| G3: `}` not a closer | `714149a3` | killed: `[test-output-to-file]` |
+| G4: `done` not a closer | `e4408cd8` | killed: `[test-output-to-file]` |
+| G5: `unless` reads the text, not the context | `2768f88a` | killed: `[test-output-to-file]` |
+| G6: a piped call reads its group too | `afbeaa1a` | killed: `[test-output-to-file]` (fire[26]) |
+| H1: help passes only right after `rmx` | `14460fda` | killed: `[dev-rmx-live-store]` |
+| H2: help read anywhere in the line | `217b6c37` | **survived**: no case pipes a dev `rmx` into `-h` (killing case sent to red-i1c) |
+| M2: no `$( )` inside double quotes | `1ef0724a` | killed: `[dev-rmx-live-store]`, `[test-output-to-file]` |
+
+Verify on `2aef28ec`:
+- `i1c-fold3-final-2aef28ec-vAB.log`: 529 passed, 1 skipped.
+- `i1c-fold3-final-2aef28ec-vC.log`: 3 failed, 813 passed, 1 xpassed. The failures are
+  bug-297 (its E lines are identical to master `29b877fb`) and bug-345 (`test_task3_6_r9_remedy`
+  x2, the same `FileNotFoundError` as master's row).
+
+Real run (`i1c-fold3-green-real-run-2aef28ec.log`), through the generated PreToolUse command:
+- Allowed: `( … pytest -q ) 2>&1 | tee x.log`, `{ cd .; pytest -q; } > x.log 2>&1`,
+  `for … do pytest -q $f; done 2>&1 | tee x.log`, and
+  `.venv-eval/bin/rmx install-hooks --help 2>&1 | sed -n 1,40p`.
+- Denied: `( pytest -q | tail -5 ) > x.log` and `.venv-eval/bin/rmx install-hooks --apply`.
+- No failure was counted.
+
+{#fold3-body}

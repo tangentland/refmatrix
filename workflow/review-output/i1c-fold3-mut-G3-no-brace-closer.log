@@ -1,0 +1,46 @@
+# local-lane slot=rmxtest1 sha=714149a345c0f30588cbdc3e5d1bee374221eafa start=2026-11-27 00:24:46 load={ 6.81 5.72 5.56 }
+pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest1/lane/runs.noindex/i1c-fold3-mut-G3-no-brace-closer.PeZN/src/refmatrix as checked-hash (bug-037)
+........................................................................ [ 34%]
+........................................................................ [ 69%]
+..........................F.....................................         [100%]
+=================================== FAILURES ===================================
+_____________ test_first_denies_fire_and_pass[test-output-to-file] _____________
+
+uid = 'test-output-to-file'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest1/pytest-796/test_first_denies_fire_and_pas13')
+
+    @pytest.mark.parametrize("uid", list(FIRST_DENIES))
+    def test_first_denies_fire_and_pass(uid, tmp_path):
+        """task-I1.c #units, AC-2, AC-4, AC-5 (the deny half), risks 3 and 6, mutation M2. Each
+        unit's spec row as calls through the GENERATED dispatcher (prefilter included), as Claude
+        Code fires it: every `fire` call is denied with the unit's text and one ledger row; every
+        `pass` call (the spec's "must pass" column, the sibling forms of the pattern, and for a
+        `who` / `where` / `when` unit a call that differs from a fire only in that state) is not
+        delivered by the unit. `where` and `when` follow the call's effective target: a leading
+        `cd <dir> &&`, `git -C`, `--root`, `REFMATRIX_ROOT=` (I1.b3 D3) and, for a file tool, the
+        directory of `file_path` (I1.c D3). `commit-before-mutation`'s state is real git: the
+        sandbox project and `dirty` have a modified README.md, `testsdirty` only a modified test.
+        HEAD (no unit written): every `fire` call goes through the generated command and is not
+        denied (AC-2's seen-failing list)."""
+        root, proj, hooks, compiled = _first_deny_sandbox()
+        dirs = _case_dirs(proj, tmp_path)
+        problems = []
+        first = None
+        if uid not in compiled:
+            problems.append(f"{uid}: not in the compiled table: no unit file at "
+                            f"{LAYER_PATH[FIRST_DENIES[uid][0]] / (uid + '.md')}")
+        else:
+            first = compiled[uid]["text"].strip().splitlines()[0][:40]
+        for n, case in enumerate(_FIRST_DENY_CASES[uid]):
+            problems += _run_case(root, proj, hooks, uid, first, n, case, dirs)
+>       assert not problems, f"{uid}: {len(problems)} case(s) do not hold:\n" + "\n".join(problems)
+E       AssertionError: test-output-to-file: 2 case(s) do not hold:
+E         pass[23] main@proj '{ echo sha; pytest -q; } > x.log 2>&1': the unit fired on a pass envelope: '{"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": "[rmx rule: test-output-to-file]\\nA test run writes its whole output to a file: a streamed tally can be cut off, and the file is\\nthe evidence the next reader checks.\\n\\nInstead: run the '
+E         pass[23] main@proj '{ echo sha; pytest -q; } > x.log 2>&1': the unit was delivered on a pass envelope: ['denied']
+E       assert not ['pass[23] main@proj \'{ echo sha; pytest -q; } > x.log 2>&1\': the unit fired on a pass envelope: \'{"hookSpecificOut...', "pass[23] main@proj '{ echo sha; pytest -q; } > x.log 2>&1': the unit was delivered on a pass envelope: ['denied']"]
+
+tests/test_instruction_units.py:1284: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_instruction_units.py::test_first_denies_fire_and_pass[test-output-to-file]
+1 failed, 207 passed in 170.67s (0:02:50)
+exit 1
