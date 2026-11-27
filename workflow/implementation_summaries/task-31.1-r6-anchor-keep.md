@@ -166,7 +166,9 @@ none of RED's. Rulings: L305 (RED's seven traps), L303 (5) (the overlap with I1.
 
   The twins are red-311r6's `ea46531c` (`test_s21_removal_step_*`). Mutant r1, which re-raises
   for the batch, fails both twins (`311r6-green-mut-r1`): "docs/y.md was not synced: x's
-  refusal took the batch". {#f7}
+  refusal took the batch". The error's text names the step that raised it ("the GMD removal step
+  for '<path>'"), not `purge_path(...)`, which never ran (lead's ruling on red's nit). It goes
+  through `Store._memory_owned_anchor_ids(..., caller=)`; `purge_path` keeps its old text. {#f7}
 - **F8, plain markdown on `rmx ingest`.** A lenient doc's id is its relpath, so the narrow purge
   still removes that doc row on every re-ingest, and its inbound edges go with it. That is
   strictly less than today's whole-path purge. It is the same purge I1.d's AC-2 re-keys (bug-334).
@@ -189,6 +191,7 @@ and 2 in `test_task3_6_r9_remedy`, which `d4680cb3` fixes). {#verify-body}
 
 | `311r6-green-focused` | **483 passed, exit 0, no leak line** on `814b0bb7` (the final src); the L318 focused set: `test_gmd_edit_keeps_anchors`, `test_bug216_remedy_r1` (L315 rewrite), `test_bug216_remedy_l86`, `test_memory_bridge` (bug-316's test included), bug-316's three files, `test_sync_gmd_routing` and the nine guards | none |
 | `311r6-green-focused-2` | **506 passed, exit 0, no leak line** on `6bda9a57` (the final src, L322 included): the set above plus `test_sync_fails_loudly_r1` (F10's moved trigger) and `test_sync_fails_loudly_r2` (the L322 twins) | none |
+| `311r6-green-wording` | **19 passed, exit 0, no leak line** on `b3cd4f45` (the wording-only change on top of `6bda9a57`): `test_sync_fails_loudly_r1` and `_r2` | none |
 
 Ruling L318 put R6 into the 0.88.0 batch. The batch's full suite on merged master is the
 importer gate, so the two shards above ran on `bd047816` only, to find conflicts like F9 and
