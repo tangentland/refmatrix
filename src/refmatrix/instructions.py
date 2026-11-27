@@ -1648,6 +1648,13 @@ def delivery_prefilter(entries: "list[dict]") -> "dict[str, list[str] | None]":
             ev = delivery_event(e["kind"], b)
             if ev is None:
                 continue
+            if e["kind"] == "check":
+                # The clone leg's own literals (checks.LEG_PREFILTER), whatever the unit's bind
+                # names: the leg decides on its own trigger (i1e-r1-S2 / M2, L323 (5)).
+                from refmatrix.checks import LEG_PREFILTER
+                if ev not in lits or lits[ev] is not None:
+                    lits.setdefault(ev, set()).update(LEG_PREFILTER)
+                continue
             if "prefilter" not in b:
                 lits[ev] = None
             elif ev not in lits or lits[ev] is not None:
@@ -2009,17 +2016,19 @@ def _post_checks(root: Path, entries: "list[dict]", env: dict, deadline: float,
     cand = [e for e in entries if e.get("kind") == "check"]
     if not cand:
         return None
-    errs: "list[tuple[dict, str]]" = []
-    fired = _decide_each(cand, env, "PostToolUse", lambda oc: oc == "check", deadline,
-                         failures, errs)
-    errors.extend(errs)
-    rows.extend(_row(env, "PostToolUse", e, "error", cause=c) for e, c in errs)
-    if not fired:
+    if env.get("tool_name") != "Bash":
         return None
-    ere = (fired[0].entry["bind"][fired[0].fired.bind].get("match") or {}).get("command")
+    ti = env.get("tool_input")
+    cmd = ti.get("command") if isinstance(ti, dict) else None
+    if not isinstance(cmd, str) or not cmd.strip():
+        return None
+    # i1e-r1-S2 / M2 (L323 (5)): the leg's own trigger (checks.LEG_CALL_RE) decides, not each
+    # unit's bind: `git +merge` matched `git merge-base` (17% of matching calls in 3 days) and
+    # missed `git -C <dir> commit`.
+    targets = checks.leg_calls(cmd, str(env.get("cwd") or ""))
     texts: "list[str]" = []
     seen: "set[str]" = set()
-    for target in effective_targets(env, ere):
+    for target in targets:
         if not target or not Path(target).is_dir():
             continue
         try:

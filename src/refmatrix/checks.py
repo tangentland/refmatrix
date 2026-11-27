@@ -426,11 +426,39 @@ def format_report(rep: Report, *, where: str = "") -> "list[str]":
 # what to change; this line says how to land it. Amending after trigger one rewrote the PREVIOUS
 # commit (a stopped release folded its bump into the last merge), so the text never says
 # "amend" where the commit was not made.
-NEXT_NOT_MADE = ("the commit was not made: fix, stage the fix, and commit again (`git commit`; "
-                 "do not amend: HEAD is the previous commit)")
+NEXT_NOT_MADE = ("the commit was not made: fix, stage the fix, and run `git commit` again "
+                 "(HEAD is still the previous commit)")
 NEXT_MERGE_HELD = ("the merge commit was not made and MERGE_HEAD is kept: fix, stage the fix, "
-                   "then `git commit` to conclude the merge (do not amend, do not merge again)")
-NEXT_MADE = "commit {short} is made: fix, then amend it before the lead merges"
+                   "then run `git commit` to conclude the merge")
+NEXT_MADE = "commit {short} is made: fix it and amend before the lead merges"
+
+# i1e-r1-S2 with M2 (L323 (5)): the clone leg's own trigger, one simple command that makes a
+# commit: `git [-C <dir>] commit` or `git [-C <dir>] merge`, never `merge-base`, `commit-tree`,
+# `merge --abort` / `--quit`, nor `git merge` quoted inside another command's argument (a
+# `git log --grep 'git merge'`). It is matched against each simple command's words from their
+# start, so a quoted argument never reaches it. The prefilter literals of the leg are the
+# words with their leading space (` commit`, ` merge`), which `git -C <dir> commit` holds and
+# `git commit` too; a unit's own bind decides only that the leg exists (delivery_event).
+LEG_CALL_RE = re.compile(r"^git +(-C +\S+ +)?(commit|merge)( |$)")
+LEG_SKIP_RE = re.compile(r"^git +(-C +\S+ +)?merge +--(abort|quit)( |$)")
+LEG_PREFILTER = (" commit", " merge")
+
+
+def leg_calls(command: str, cwd: str) -> "list[str | None]":
+    """The directories of the simple commands of `command` that make a commit (LEG_CALL_RE,
+    not LEG_SKIP_RE): `cwd` moved by a leading `cd X &&` and by `git -C X` (shell_calls, the
+    walk the dispatcher's `effective_targets` shares). None for a target that cannot be known
+    (`cd $X`). Empty when no simple command makes a commit."""
+    from refmatrix import shell_calls
+    out: "list[str | None]" = []
+    for c in shell_calls.calls(command, cwd or ""):
+        text = " ".join(c.words)
+        if not LEG_CALL_RE.search(text) or LEG_SKIP_RE.search(text):
+            continue
+        t = None if (not c.repo or c.repo.startswith("?")) else c.repo
+        if t not in out:
+            out.append(t)
+    return out
 
 
 def next_step(ctx: Context) -> str:
