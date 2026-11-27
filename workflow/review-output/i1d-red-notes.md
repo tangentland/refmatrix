@@ -152,6 +152,29 @@ commit on its own branch, run on the lane; restored by `git checkout` of the scr
   `file_path` against the envelope's `cwd` before judging its directory (option a); I1.c GREEN
   owns it, red-i1c adds the case; no I1.d test change. {#trap-d3}
 
+## L303 additions {#l303}
+
+On the RED branch merged with green-i1d's `7b57401d`; tests at `bfc63e94`. Lane
+`i1d-red-l303.log` (three files): 4 failed, 297 passed. The 4 are the two `version-edit` cases
+(I1.c's, L278) and the two `skill-self-audit` pins below; the three premise tests pass. {#l303-lead}
+
+- **G3/G4 (green's survivors):** `test_a_removed_gmd_anchor_leaves_no_entity[sync|reingest]`, through
+  `rmx sync --files` / `rmx ingest <project>` on a sandbox daemon. Green at `bfc63e94`; on a
+  combined G3+G4 mutant (`6ea7c6cf`, `i1d-mut-green-G3G4.log`) both fail: "the removed anchor
+  `xdoc#beta` survives". `[sync]` reaches only `sync._sync_one` (G3), `[reingest]` only
+  `ingest._ingest_markdown_gmd` (G4). {#l303-g3g4}
+- **No-unit premise:** `build_no_unit_site` (the package minus every packaged unit file, plus
+  `ships`) for `test_check_compiled_file_absent[zero-units]`,
+  `test_check_classes[sidecar-stale-removed]` (keeps the one packaged rule) and
+  `test_instruction_entries_follow_the_recorded_option[tool-units-post-fallback]` (rendered by the
+  child's `--apply --instructions`, read from `settings.json`). {#l303-no-unit}
+- **self-audit id:** a skill's unit id IS its GMD `id:` (`instructions._parse`), so both become
+  `skill-self-audit`; the skill keeps its name `self-audit` (directory, `name:`, the agents'
+  `skills:` lines). `test_first_skills_are_units[self-audit]` pins the id and the name; AC-11 keys
+  skills by name; `test_packaged_skill_ids_do_not_collide` (plus a planted case) guards every
+  packaged skill id against the repo's GMD ids. E line at `bfc63e94`: "unit/GMD id
+  'self-audit' … want 'skill-self-audit'". {#l303-self-audit}
+
 ## Not tested by RED {#not-tested}
 
 AC-8 (a real spawned agent quoting its preloads, P11's script; the lead's or GREEN's run), AC-9

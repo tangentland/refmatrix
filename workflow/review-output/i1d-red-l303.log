@@ -1,0 +1,136 @@
+# local-lane slot=rmxtest3 sha=bfc63e94a9efec1974fe7e4195bb894faa511ec6 start=2026-11-27 00:24:42 load={ 6.79 5.70 5.55 }
+pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest3/lane/runs.noindex/i1d-red-l303.qI9l/src/refmatrix as checked-hash (bug-037)
+........................................................................ [ 23%]
+........................................................................ [ 47%]
+.......................F.F........................F.F................... [ 71%]
+........................................................................ [ 95%]
+.............                                                            [100%]
+=================================== FAILURES ===================================
+___________________ test_first_skills_are_units[self-audit] ____________________
+
+sid = 'self-audit'
+
+    @pytest.mark.parametrize("sid", sorted(_SKILLS))
+    def test_first_skills_are_units(sid):
+        """task-I1.d AC-1 / #skill-units / #preloads: each of the seven skills is a skill unit in
+        its layer, within its byte limit, carrying one `SubagentStart` bind `who: agent:<type>` per
+        agent that preloads it and none for any other agent; each gate is ONE trigger unit of the
+        same layer whose `from:` names the skill's checklist anchor, bound to the tool, `who` and
+        `where` of the spec's table, in its mode (brief and lane-verify: `context` with
+        `fallback: gate`, L243). Every packaged file carries `metadata.version: 1.0.0` (L241), and
+        a packaged skill has its generated copy under this checkout's `.claude/skills/`."""
+        from refmatrix import instructions
+        layer, preloaded, limit, gates = _SKILLS[sid]
+        path = _skill_file(sid)
+        assert path.is_file(), f"skill `{sid}` ({layer}) is not at {path.relative_to(u.REPO)}"
+        unit = instructions.load_unit(path)
+        want_id = _UNIT_ID.get(sid, sid)
+>       assert unit.id == want_id and unit.kind == "skill", (
+            f"skill `{sid}`: unit/GMD id {unit.id!r}, kind {unit.kind!r}; want {want_id!r}, skill")
+E       AssertionError: skill `self-audit`: unit/GMD id 'self-audit', kind 'skill'; want 'skill-self-audit', skill
+E       assert ('self-audit' == 'skill-self-audit'
+E         
+E         - skill-self-audit
+E         ? ------
+E         + self-audit)
+
+tests/test_instruction_units.py:858: AssertionError
+___________ test_packaged_skill_ids_do_not_collide[packaged-skills] ____________
+
+planted = False
+
+    @pytest.mark.parametrize("planted", [False, True], ids=["packaged-skills", "planted-collision"])
+    def test_packaged_skill_ids_do_not_collide(planted):
+        """L303 (3): no packaged skill's GMD id is the id of another GMD doc of this repository
+        (the packaged self-audit skill and `workflow/SELF_AUDIT.md` were both `self-audit`): a tree
+        that ingests both would merge them on one doc node. The planted case adds a skill whose id
+        is SELF_AUDIT.md's and must be reported."""
+        from refmatrix import instructions
+        repo_ids = _repo_gmd_ids()
+        assert "self-audit" in repo_ids, f"fixture: workflow/SELF_AUDIT.md's id not found"
+        ids = {x.id: x.where for x in instructions.load_layers(u.REPO).units
+               if x.kind == "skill" and x.layer == "packaged"}
+        if planted:
+            ids = {"self-audit": "planted/skills/self-audit/SKILL.md"}
+        hits = sorted(f"{sid} ({where}) = {repo_ids[sid]}" for sid, where in ids.items()
+                      if sid in repo_ids)
+        if planted:
+            assert hits and hits[0].startswith("self-audit "), "the guard cannot fail"
+            return
+        assert ids, "the package ships no skill"
+>       assert not hits, f"a packaged skill's GMD id collides with a repo doc: {hits}"
+E       AssertionError: a packaged skill's GMD id collides with a repo doc: ["self-audit (refmatrix/templates/skills/self-audit/SKILL.md) = ['workflow/SELF_AUDIT.md']"]
+E       assert not ["self-audit (refmatrix/templates/skills/self-audit/SKILL.md) = ['workflow/SELF_AUDIT.md']"]
+
+tests/test_instruction_units.py:953: AssertionError
+_____________ test_version_edit_reaches_one_context[main-nostore] ______________
+
+case = 'main-nostore'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest3/pytest-267/test_version_edit_reaches_one_0')
+
+    @pytest.mark.parametrize("case", sorted(_VERSION_CASES))
+    def test_version_edit_reaches_one_context(case, tmp_path):
+        """task-I1.d AC-5's first clause: the version edit from the main session in the store tree
+        → gated with release-deploy#checklist-release; from a subagent (or in a tree with no
+        store) → I1.c's `version-edit` deny, never both. The gate's once entry is not spent on a
+        call the deny answers (no `gated` row)."""
+        root, proj, hooks = _gate_sandbox()
+        session = f"i1d-{uuid.uuid4().hex[:12]}"
+        ver = ('version = "26.3.0"', 'version = "26.4.0"')
+        if case == "main-store":
+            env_in = u.edit_env(proj, session, proj / "pyproject.toml", *ver)
+        elif case == "subagent-store":
+            env_in = u.edit_env(proj, session, proj / "pyproject.toml", *ver, **u.SUBAGENT)
+        else:
+            d = tmp_path / "nostore"
+            d.mkdir()
+            u.no_store_above(d)
+            env_in = u.edit_env(proj, session, d / "pyproject.toml", *ver, cwd=d)
+        gate, deny = _VERSION_CASES[case]
+        ours = _ours(proj)
+        out = u.delivered(u.fire_every_entry(root, hooks, env_in), case)
+>       assert out is not None and out.get("permissionDecision") == "deny", (
+            f"{case}: no deny at all (want {gate or deny}): {out}")
+E       AssertionError: main-nostore: no deny at all (want version-edit): None
+E       assert (None is not None)
+
+tests/test_instruction_units.py:1226: AssertionError
+____________ test_version_edit_reaches_one_context[subagent-store] _____________
+
+case = 'subagent-store'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest3/pytest-267/test_version_edit_reaches_one_2')
+
+    @pytest.mark.parametrize("case", sorted(_VERSION_CASES))
+    def test_version_edit_reaches_one_context(case, tmp_path):
+        """task-I1.d AC-5's first clause: the version edit from the main session in the store tree
+        → gated with release-deploy#checklist-release; from a subagent (or in a tree with no
+        store) → I1.c's `version-edit` deny, never both. The gate's once entry is not spent on a
+        call the deny answers (no `gated` row)."""
+        root, proj, hooks = _gate_sandbox()
+        session = f"i1d-{uuid.uuid4().hex[:12]}"
+        ver = ('version = "26.3.0"', 'version = "26.4.0"')
+        if case == "main-store":
+            env_in = u.edit_env(proj, session, proj / "pyproject.toml", *ver)
+        elif case == "subagent-store":
+            env_in = u.edit_env(proj, session, proj / "pyproject.toml", *ver, **u.SUBAGENT)
+        else:
+            d = tmp_path / "nostore"
+            d.mkdir()
+            u.no_store_above(d)
+            env_in = u.edit_env(proj, session, d / "pyproject.toml", *ver, cwd=d)
+        gate, deny = _VERSION_CASES[case]
+        ours = _ours(proj)
+        out = u.delivered(u.fire_every_entry(root, hooks, env_in), case)
+>       assert out is not None and out.get("permissionDecision") == "deny", (
+            f"{case}: no deny at all (want {gate or deny}): {out}")
+E       AssertionError: subagent-store: no deny at all (want version-edit): None
+E       assert (None is not None)
+
+tests/test_instruction_units.py:1226: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_instruction_units.py::test_first_skills_are_units[self-audit]
+FAILED tests/test_instruction_units.py::test_packaged_skill_ids_do_not_collide[packaged-skills]
+FAILED tests/test_instruction_units.py::test_version_edit_reaches_one_context[main-nostore]
+FAILED tests/test_instruction_units.py::test_version_edit_reaches_one_context[subagent-store]
+4 failed, 297 passed in 128.05s (0:02:08)
+exit 1

@@ -1,0 +1,99 @@
+# local-lane slot=rmxtest3 sha=6ea7c6cfa7214b66fbbfee21d6f7d768aa5dbcd5 start=2026-11-27 00:27:28 load={ 6.19 6.29 5.85 }
+pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest3/lane/runs.noindex/i1d-mut-green-G3G4.y6Gk/src/refmatrix as checked-hash (bug-037)
+FF                                                                       [100%]
+=================================== FAILURES ===================================
+_______________ test_a_removed_gmd_anchor_leaves_no_entity[sync] _______________
+
+route = 'sync'
+
+    @pytest.mark.parametrize("route", ["sync", "reingest"])
+    def test_a_removed_gmd_anchor_leaves_no_entity(route):
+        """L303 (1) (green-i1d's G3 / G4 survived): a GMD file is ingested, then edited so a
+        heading (`{#beta}`) is gone and another (`{#gamma}`) is new, then brought in again: by
+        `rmx sync --files` (`sync._sync_one`'s purge before the GMD pass) or by a full `rmx ingest`
+        of the project (`ingest._ingest_markdown_gmd`'s purge). Both through a sandbox daemon.
+        After it, no entity for the removed anchor remains, and the new one exists. AC-2 re-keyed
+        both purges to the file's path; keyed on the path-named doc (which bug-334 removed) they
+        never fire and the old anchor stays. Holds before and after 31.1 R6 (any rewrite of the
+        purge must still drop a removed anchor)."""
+        root, proj = u.sandbox()
+        doc = proj / "docs" / "xdoc.md"
+        doc.parent.mkdir(parents=True, exist_ok=True)
+        doc.write_text(_XDOC_BEFORE, encoding="utf-8")
+        if route == "sync":
+            args = ("sync", "--files", str(doc), "--project-root", str(proj))
+        else:
+            args = ("ingest", str(proj))
+        d = h.SandboxDaemon(root, RMX_NO_EMBED_WARMUP="1", RMX_RERANK="0")
+        try:
+            from refmatrix import daemon as daemon_mod
+            assert daemon_mod.ping(root, timeout=5, retries=0), "the sandbox daemon does not answer"
+            r = u.rmx(root, *args, timeout=300)
+            assert r.returncode == 0, f"first `rmx {' '.join(args[:1])}`: {u.out_of(r)}"
+            doc.write_text(_XDOC_AFTER, encoding="utf-8")
+            st = doc.stat()
+            os.utime(doc, (st.st_atime, st.st_mtime + 5))   # a newer mtime than the first pass saw
+            r = u.rmx(root, *args, timeout=300)
+            assert r.returncode == 0, f"second `rmx {' '.join(args[:1])}`: {u.out_of(r)}"
+        finally:
+            d.stop()
+        assert _anchor_entities(root, "alpha"), "fixture: the kept anchor `xdoc#alpha` is not in "\
+            "the store, so the file was never ingested"
+        assert _anchor_entities(root, "gamma"), (
+            f"{route}: the new anchor `xdoc#gamma` is not in the store; the second pass did not run")
+        stale = _anchor_entities(root, "beta")
+>       assert not stale, f"{route}: the removed anchor `xdoc#beta` survives: {stale}"
+E       AssertionError: sync: the removed anchor `xdoc#beta` survives: [<refmatrix.backend._DuckRow object at 0x1124a1bc0>]
+E       assert not [<refmatrix.backend._DuckRow object at 0x1124a1bc0>]
+
+tests/test_instruction_units.py:1568: AssertionError
+_____________ test_a_removed_gmd_anchor_leaves_no_entity[reingest] _____________
+
+route = 'reingest'
+
+    @pytest.mark.parametrize("route", ["sync", "reingest"])
+    def test_a_removed_gmd_anchor_leaves_no_entity(route):
+        """L303 (1) (green-i1d's G3 / G4 survived): a GMD file is ingested, then edited so a
+        heading (`{#beta}`) is gone and another (`{#gamma}`) is new, then brought in again: by
+        `rmx sync --files` (`sync._sync_one`'s purge before the GMD pass) or by a full `rmx ingest`
+        of the project (`ingest._ingest_markdown_gmd`'s purge). Both through a sandbox daemon.
+        After it, no entity for the removed anchor remains, and the new one exists. AC-2 re-keyed
+        both purges to the file's path; keyed on the path-named doc (which bug-334 removed) they
+        never fire and the old anchor stays. Holds before and after 31.1 R6 (any rewrite of the
+        purge must still drop a removed anchor)."""
+        root, proj = u.sandbox()
+        doc = proj / "docs" / "xdoc.md"
+        doc.parent.mkdir(parents=True, exist_ok=True)
+        doc.write_text(_XDOC_BEFORE, encoding="utf-8")
+        if route == "sync":
+            args = ("sync", "--files", str(doc), "--project-root", str(proj))
+        else:
+            args = ("ingest", str(proj))
+        d = h.SandboxDaemon(root, RMX_NO_EMBED_WARMUP="1", RMX_RERANK="0")
+        try:
+            from refmatrix import daemon as daemon_mod
+            assert daemon_mod.ping(root, timeout=5, retries=0), "the sandbox daemon does not answer"
+            r = u.rmx(root, *args, timeout=300)
+            assert r.returncode == 0, f"first `rmx {' '.join(args[:1])}`: {u.out_of(r)}"
+            doc.write_text(_XDOC_AFTER, encoding="utf-8")
+            st = doc.stat()
+            os.utime(doc, (st.st_atime, st.st_mtime + 5))   # a newer mtime than the first pass saw
+            r = u.rmx(root, *args, timeout=300)
+            assert r.returncode == 0, f"second `rmx {' '.join(args[:1])}`: {u.out_of(r)}"
+        finally:
+            d.stop()
+        assert _anchor_entities(root, "alpha"), "fixture: the kept anchor `xdoc#alpha` is not in "\
+            "the store, so the file was never ingested"
+        assert _anchor_entities(root, "gamma"), (
+            f"{route}: the new anchor `xdoc#gamma` is not in the store; the second pass did not run")
+        stale = _anchor_entities(root, "beta")
+>       assert not stale, f"{route}: the removed anchor `xdoc#beta` survives: {stale}"
+E       AssertionError: reingest: the removed anchor `xdoc#beta` survives: [<refmatrix.backend._DuckRow object at 0x11244da80>]
+E       assert not [<refmatrix.backend._DuckRow object at 0x11244da80>]
+
+tests/test_instruction_units.py:1568: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_instruction_units.py::test_a_removed_gmd_anchor_leaves_no_entity[sync]
+FAILED tests/test_instruction_units.py::test_a_removed_gmd_anchor_leaves_no_entity[reingest]
+2 failed in 5.00s
+exit 1
