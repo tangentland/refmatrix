@@ -117,6 +117,35 @@ confirm-lite runs them. {#mutations-lead}
 
 {#fold-body}
 
+## The L314 and L318 fold {#fold-l314}
+
+This round is at `7c2ac0bb` (fold) and `e41bed52` (its test_builtin and wall-clock changes), on
+green's `2f49e3b0`. Lane logs: `i1e-l314-a`, `i1e-l314-b2`, `i1e-l314-mut`.
+
+- **Item 1:** the `tool-units-deny-gate` wiring case reads the block a no-check child installed.
+  An in-process render recompiles the layers (`delivery_events`), so it sees this checkout's
+  packaged checks. At the I1.d rebase the case uses `build_no_unit_site`.
+- **Item 2:** no wall-clock assert is left.
+  - The held-writer case asserts the stop is the check's own.
+  - The times-out case asserts that the `could not run` line names the 2 s knob.
+  - `test_wallclock_census.py` passes.
+- **Rulings:** `self-audit-section` binds build merges only (four states). `seen-failing`
+  accepts a table row (`test-named-in-table-row`).
+  - The `non-build-merge-without-lines` case fails on `2f49e3b0`. This is expected: GREEN builds
+    the binding under L314 (2).
+- **Survivor kills:** five drops on scratch `af0e2011`, one run of `test_builtin` (6 failed, 18
+  passed). Each drop failed its own case; the sixth failure is the expected self-audit case.
+
+| Drop | Killing case | Result |
+|---|---|---|
+| MUT-1 never-red collected-files filter | `never-red/xfail-in-fixture-module` | killed |
+| MUT-2 pop-in-commit POP-in-the-merge-commit clause | `pop-in-commit/pop-in-merge-commit-itself` | killed |
+| MUT-3 pop-in-commit no-POP skip | `pop-in-commit/no-pop-in-project` | killed |
+| MUT-4 registry-row no-registry skip | `registry-row/no-registry-in-project` | killed |
+| MUT-5 open-findings no-OPEN.md skip | `open-findings/no-open-md-in-project` | killed |
+
+{#fold-l314-body}
+
 ## Not tested {#gaps}
 
 - The `gmd-lint`, `no-local-mcp`, `impressions-cap` and `question-cell` behaviours: only their

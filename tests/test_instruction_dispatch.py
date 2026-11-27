@@ -222,6 +222,10 @@ _AC2 = {
 }
 
 
+# L319 (L314 (5)): the PostToolUse dispatcher's matcher in `_setup()`'s project, pinned exactly.
+_POST_MATCHER = "Bash|Edit"
+
+
 @pytest.mark.parametrize("case", list(_AC2))
 def test_prefilter_starts_no_process(case, tmp_path):
     """AC-2 (D2). Shims for `rmx`, `python3` and `python` first on PATH each append a line to
@@ -229,14 +233,20 @@ def test_prefilter_starts_no_process(case, tmp_path):
     of its event (`rmfoo`, `shipit`, `migrations/`) -> exit 0, nothing on stdout or stderr, and
     NO sentinel line: no `rmx` and no Python was started. A call that holds a literal -> the
     sentinel names `rules fire` (`literal-only`: the literal is there, the pattern is not, so
-    Python runs, decides nothing and prints nothing). The tool events' dispatcher entries carry
-    no `matcher` (D1: the prefilter decides).
+    Python runs, decides nothing and prints nothing). The PreToolUse dispatcher entry carries
+    no `matcher` (D1: the prefilter decides); the PostToolUse entry's `matcher` is exactly the
+    tools its units bind (L319, amending D1 for PostToolUse only; L314 (5)): `Bash|Edit` in this
+    project, the packaged checks binding Bash and `sample-context`'s `post` fallback Edit.
     HEAD: no dispatcher command is generated."""
     form, event, tool, ti, starts = _AC2[case]
     root, proj, hooks = _setup()
-    for ev in iu.TOOL_EVENTS:
-        entry, _hk = iu.the_dispatcher(hooks, ev)
-        assert entry.get("matcher") in (None, "", "*"), f"D1: {ev} dispatcher has a matcher: {entry}"
+    pre_entry, _hk = iu.the_dispatcher(hooks, "PreToolUse")
+    assert pre_entry.get("matcher") in (None, "", "*"), (
+        f"D1: the PreToolUse dispatcher has a matcher: {pre_entry}")
+    post_entry, _hk = iu.the_dispatcher(hooks, "PostToolUse")
+    assert post_entry.get("matcher") == _POST_MATCHER, (
+        f"L319: the PostToolUse dispatcher's matcher is {post_entry.get('matcher')!r}, want "
+        f"{_POST_MATCHER!r} (the tools its units bind)")
     sentinel = tmp_path / "started.log"
     py3 = shutil.which("python3")
     assert py3, "fixture: no python3 on the test PATH"
