@@ -989,6 +989,10 @@ def _worktree(path: str, deadline: "float | None") -> "str | None":
         if parent == d:
             return None
         d = parent
+    if not os.access(d, os.R_OK | os.X_OK):
+        # a directory this user cannot enter is no work tree it can copy into (found on the
+        # lane: a slot user cannot enter /private/tmp/claude-501)
+        return None
     try:
         return _git(Path(d), "rev-parse", "--show-toplevel", deadline=deadline).strip() or None
     except NotARepository:
@@ -1131,7 +1135,7 @@ def _command_hits(b: dict, cmd: str, cwd: "str | None") -> list:
             if re.search(ere, text) and not (unless and re.search(unless, text))]
 
 
-def effective_targets(env: dict, command_ere: "str | None" = None) -> "list[str | None]":
+def effective_targets(env: dict) -> "list[str | None]":
     """The directories a tool call acts in (task-I1.b3 #d3): `where` and `when` are judged on
     these, never on the envelope's `cwd` alone. ch-bsd counted 360 of 551 live git events
     running `cd <clone> && git ...` under the dev tree's `cwd`
@@ -1146,11 +1150,10 @@ def effective_targets(env: dict, command_ere: "str | None" = None) -> "list[str 
     target, the directory of that file (`file_target`, task-I1.c D3). Any other call has one
     target, `cwd`. Distinct targets, in order.
 
-    `command_ere` (the bind's `match.command`): only the simple commands whose text it hits
-    count (`command_calls`), so `where` judges the command the rule is about (bsd-i1b3 r1 S1).
-    task-I1.c fold, L290 (2): when no call matches, there is NO target; the old fallback to
-    every call let a pattern spanning an operator be judged on `cwd`. A bind that matches
-    `command` is decided per call in `_bind_fires`, not through here."""
+    task-I1.c fold, L290 (2): a bind that matches `command` is decided per parsed call in
+    `_bind_fires` (`_command_hits`), the call being its own target, so the old `command_ere`
+    filter and its fallback to every call (a pattern spanning an operator judged on `cwd`) are
+    gone. This serves binds with no `command` pattern: every call of the line counts."""
     cwd = env.get("cwd") or None
     ti = env.get("tool_input")
     cmd = ti.get("command") if isinstance(ti, dict) else None
@@ -1160,12 +1163,7 @@ def effective_targets(env: dict, command_ere: "str | None" = None) -> "list[str 
             return [file_target(fp, cwd)]
         return [cwd]
     fresh = set(_FRESH_VAR_RE.findall(cmd))
-    if command_ere:
-        calls = [c for c, text in command_calls(cmd, cwd) if re.search(command_ere, text)]
-        if not calls:
-            return []           # L290 (2): no call is the one the rule is about: no target
-    else:
-        calls = [c for c, _text in command_calls(cmd, cwd)]
+    calls = [c for c, _text in command_calls(cmd, cwd)]
     out: "list[str | None]" = []
     for c in calls:
         tgt = _call_target(c, cwd, fresh)
