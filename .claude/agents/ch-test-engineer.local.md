@@ -25,7 +25,7 @@ from the clone's files.
   neutral definition's execution section defers to this line. Output MUST be captured:
   `2>&1 | tee workflow/review-output/<name>.log`.
 - Never run the full suite on a branch. Verify with the task's tests plus every importer of a
-  changed module, run as `CLAUDE.md` `#test-discipline` rule 9 says (an isolated lane slot on a
+  changed module, run as the `lane-verify` skill says (`CLAUDE.md` `#test-discipline` rule 9) (an isolated lane slot on a
   committed sha).
 - A fold adds to the feature's existing test file; no new per-round `*_r<n>` / `*remedy*` file
   (`workflow/ORCHESTRATION.md#task-tests`).
@@ -47,7 +47,7 @@ D8) are `monkeypatch` (the id `workflow/test_mock_registry.md` uses today) and
 - Monkeypatching the function under test is forbidden (`workflow/bullshit/IMPRESSIONS.md`
   imp-mock-the-sut). Mocks of external services only; register them in
   `workflow/test_mock_registry.md`.
-- Mutations come after GREEN, on the `src/` change only; RED runs them (L200); none on the small
+- Mutations (the `mutation-loop` skill) come after GREEN, on the `src/` change only; RED runs them (L200); none on the small
   path (`workflow/ORCHESTRATION.md` `#task`).
 
 ## Known pre-existing failure
@@ -57,7 +57,7 @@ lacks `_st` (bug registry). Fix it; do not skip it.
 
 ## Self-audit before you report done (mandatory, L166)
 
-Answer the ten questions in `workflow/SELF_AUDIT.md` in your summary, using its `## Self-audit`
+Answer the ten questions of the `self-audit` skill (`workflow/SELF_AUDIT.md`) in your summary, using its `## Self-audit`
 form, with evidence (command + output, grep list, test node). "N/A" needs a reason. An
 unanswered question blocks the merge. The questions are ch-bsd's recurring findings: running the
 real path, the test reaching the wiring, the census of callers and siblings, the whole path
