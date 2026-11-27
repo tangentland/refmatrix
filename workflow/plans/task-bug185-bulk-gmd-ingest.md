@@ -7,7 +7,7 @@ metadata:
   node_type: task
   status: approved
   created: 2026-11-09
-  updated: 2026-11-13
+  updated: 2026-11-27
 ---
 
 # Task bug-185: bulk GMD ingest {#root}
@@ -61,6 +61,44 @@ rel: reinforces -> [[feedback_converge_repeated_shapes]]
 rel: related-to -> [[feedback_go_no_go_ranges_not_predrop]]
 rel: implements -> [[bug_registry]] {bug: "bug-186"}
 rel: implements -> [[bug_registry]] {bug: "bug-221"}
+rel: depends-on -> [[task-31.1-frontmatter-type-refusal]]
+rel: depends-on -> [[task-31.6-one-wikilink-resolver]]
+
+**Header note, 2026-11-27 (spec alignment): this spec is rewritten at entry, and is not amended
+here.** L244 ruled that a pre-L165 spec is rewritten when its row is reached; align-r11-13's
+verdict at `master` `34607998` is re-spec. Nothing below this note was changed on 2026-11-27.
+The rewrite works from:
+- **the checklist:** [[spec-alignment-2026-11-26-reports#rows-11-13]], the bug-185 table, row by
+  row. R1 to R4, R6 to R8 and AC-1 to AC-3, AC-8 to AC-10, AC-12 and AC-13 hold and are
+  unbuilt; their lines are re-stamped;
+- **L301, with L136 and L145:** the SQLite legs are gone (S1 `72b07b6d`): [[#r5]], "both DDLs"
+  in [[#r9]], the SQLite legs of [[#ac-5]] and [[#ac-6]], and [[#compose-26-2]]. AC-6's DuckDB
+  spy leg stays. [[#r10]], [[#ac-11]], [[#ac-14]] and [[#ac-15]] are 31.6's and are built there
+  on the per-row unlink. R10 here becomes: swap 31.6's per-row unlink for one `bulk_unlink` per
+  document, with 31.6's legs staying green. AC-11's sync leg and AC-15's "exactly one entry"
+  are false at RED (L145);
+- **Q116 = a (AC-4's bar):** re-run the HEAD baseline before RED and re-register the bands,
+  with the conditions of the timing stated. On 2026-11-24 a full-size copy took 2.0 to 2.1 s
+  for `plan-of-plans.md` where the 2026-11-09 clone took 36.40 s, while the live daemon's
+  syncs on this path took 25 to 37 s (bug-309). If the clone no longer shows the cost, the
+  gate is a daemon over a full-size copy under load;
+- **Q117 = a (its place in the queue):** this task is built right after 31.6 and before row
+  11's reingest window ([[plan-of-plans#queue]], row 5b). Any `ingest_gmd.py` edit flips `gmd`
+  and `sessions` to `behind_code` fleet-wide, so its edit and any R9 index build ride Q40's
+  one forced reingest per store. It depends on 31.1 and 31.6 released;
+- **the release:** R9's index branch (`idx_evidence_file`) makes the release store-changing:
+  a user go and a per-store backup ([[orchestration#release]] step 4);
+- **tests:** behaviour-named cases in the feature's existing files, never three new
+  `test_bug*` files (`#test-discipline` rule 1; the guard is `tests/test_suite_discipline.py`).
+  AC-7's full suite is the verify set plus the release's one full suite (L286);
+- **the silent fallback** ([[plan-of-plans#queue-stale]]) is half done: `1a34a30c` built the
+  dispatch half. The hash-stamp failure still prints only under `verbose`, so R2 step 9
+  counts and prints a failed stamp.
+
+{#header-note-2026-11-27}
+
+rel: derives-from -> [[spec-alignment-2026-11-26#rows-11-13]]
+rel: depends-on -> [[spec-alignment-2026-11-26-reports#rows-11-13]]
 
 ## Why {#why}
 

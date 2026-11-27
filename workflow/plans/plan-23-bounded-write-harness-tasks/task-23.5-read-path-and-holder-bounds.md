@@ -83,6 +83,30 @@ rel: depends-on -> [[bug_registry]] {bug: "bug-112", gate: "fixed and reachable 
 rel: related-to -> [[feedback_causal_story_before_evidence]]
 rel: related-to -> [[project_store_decays_behind_green_health]]
 
+**Amended 2026-11-27 (spec alignment).** align-r11-13 read this spec against `master` `34607998`.
+The lead ruled in L301 and the user answered Q120. R9 and its wait on the 26.6 R3 residual hold.
+Where a row below and the text further down differ, the row governs:
+
+| anchor | change | authority |
+|---|---|---|
+| [[#r9-compile-apply]], [[#ac-9]] | Two wordings. The hold wraps the plan as well as the apply (`_op_memory_compile` holds `_store_lock` around `consolidate.run_compile`). AC-9's "one unrelated `memory_add` op" becomes any background write op, because `memory_add` no longer dials the writer | L183, L301 |
+| the time clauses of [[#ac-1]], [[#ac-1b]], [[#ac-2]], AC-4 to AC-7 and [[#ac-9]] | Each "within N s" becomes "answers while the test still holds the lock": an ordering outcome, with a hang guard on the wait and no assertion on elapsed time. `RMX_CLI_WRITER_WAIT_S` is the one feature bound and stays, set small in tests, with one test at the real default. The anchors keep their names (the wall-clock census resolves them) | 29.4 `#r3-rule`; `#test-discipline` rule 6; L301 |
+| [[#r8]], "One full-suite run with 23.2's recorder installed" | The census rides the release's one full suite on `rmxtest7`, or the verify set. No full suite is run for it alone | L286, L301; [[orchestration#task-verify]] |
+| [[#w1c-rider-req]], "fails loudly" | For a write that is queued (L183), the drain re-checks its partition on the writer, and a mismatch is a failed entry, counted. This is written into 23.1c. "Fails loudly" stays for writes that are not queued | Q120 = a |
+| [[#r1-sites]] | `CLI_OPS` has 31 entries (`graph_recall` and `memory_compile_status` joined). U1 adds a twelfth bare `_read_with_fallback`, on a helper thread in `_op_memory_recall`. Rule: a cli-op read made off the worker thread passes the op's context explicitly. That helper thread never waits on `_store_lock` (L298 (3)) | L298 (3), L301 |
+| [[#r4]], the tick names | Add `_drain_hook_writes` and `_op_denotes_link` | L301 |
+| [[#ac-2]], `rmx_memory_search` | No such tool exists. The route is the `rmx_memory` tool with action `search` | L301 |
+| [[#files]], the new test file | Not created. `tests/test_read_path_partition_and_budget.py` is the feature's file and is extended (`#test-discipline` rule 1) | L301 |
+| (new) [[#adopted-194-207]] | Two adopted riders with an owning requirement each: R-194 (bug-194, a reply frame read whole) and R-207 (bug-207, the in-process `rmx sync` closes its store) | L301 |
+| the rest of R1 to R7, [[#bug136-rider]], AC-3, AC-8 | Hold, unbuilt: none of `_cli_read`, `WriterBusy` or `MIRROR_OPS` exists. Cites are read by symbol. AC-5 names `pending_refs` ([[plan-of-plans#queue-stale]]) | L301 |
+
+{#amended-2026-11-27-table}
+
+The revision rounds below are history and are not edited. {#amended-2026-11-27}
+
+rel: derives-from -> [[spec-alignment-2026-11-26#rows-11-13]]
+rel: depends-on -> [[task-23.1-queue-and-drain#header-note-23-1c]]
+
 ## Why {#why}
 
 Two incidents on 2026-10-15 went through the same coupling
@@ -1099,6 +1123,10 @@ rel: derives-from -> [[bsd-plan2-hooks-reproducible-r9-ffed3df#s-3]]
 - **R-rider.** A write-intent partition resolution reads the writer (daemon op), never the
   replica; the replica stays the read-path source. A write that cannot reach the writer within
   its bound fails loudly (the existing busy/unreachable error), never falls back to the replica.
+  **Amended 2026-11-27 (Q120 = a):** this holds for a write that is not queued. A queued write
+  (L183) is re-checked by the drain on the writer: a partition mismatch is a failed entry,
+  counted, never applied to the wrong partition
+  ([[task-23.1-queue-and-drain#header-note-23-1c]]).
   {#w1c-rider-req}
 - **AC-rider.** With a replica whose partition binding lags the writer's (planted in a tmp
   store), `memory add` lands in the writer's partition; a mutation that restores the
@@ -1117,6 +1145,36 @@ enabler stays. This task owns it because it owns the read path.
   replica yet". {#bug136-req}
 - **AC-bug136.** In one process: a read-only read of a snapshot-less store, then an in-process
   write, succeeds; a mutation that caches the read-only attach fails the test. {#bug136-ac}
+
+## Adopted riders: bug-194 and bug-207 (2026-11-27, L301) {#adopted-194-207}
+
+POP row 13 says plan-23 adopts bug-194 and bug-207, but no plan-23 spec named either, so no
+requirement owned the adoption (align-r11-13). L301 has the row name an owner. Both are owned
+here, as riders, because each is a read path or a lock holder outside the harness. Both rows are
+open and their code is unchanged at `34607998`.
+
+rel: derives-from -> [[spec-alignment-2026-11-26#rows-11-13]]
+rel: implements -> [[bug_registry]] {bug: "bug-194"}
+rel: implements -> [[bug_registry]] {bug: "bug-207"}
+
+- **R-194 (bug-194): a reply frame is read whole, or the call fails as a transport timeout.**
+  `daemon.call`'s read loop never parses a partial frame. It reads until the frame is complete,
+  or raises a timeout that `verbs.classify_transport_error` classifies. A short read is not the
+  end of a frame. {#r-194}
+- **AC-194.** A real test daemon serves a status reply of about 60 KB in slow chunks: the call
+  returns the whole reply. With the chunks stalled past the call's timeout, the call raises the
+  transport timeout, never `JSONDecodeError`. Mutation: treating a short `recv` as the end of
+  the frame. {#ac-194}
+- **R-207 (bug-207): the in-process `rmx sync` branch closes its store on every exit.** The
+  branch opens a writer `Store` and today returns without closing it, so the process keeps the
+  catalog's writer lock. It closes the store in a `finally`, as bug-205's `_ingest_gmd_sync`
+  does. {#r-207}
+- **AC-207.** In one process: run `rmx sync -f <path>` on a root with no daemon, then start a
+  daemon on the same root. The daemon starts. Mutation: the close removed from the error path
+  (the case syncs a path that raises). {#ac-207}
+- Both tests extend the feature's existing files and run on real daemons (`#test-discipline`
+  rules 1 and 4). If 23.3's rewrite of the sync callers reaches the in-process branch first,
+  R-207 moves there with its AC; the POP row names whichever spec holds it.
 
 ## Revision round 14 (2026-11-13) {#rev-round-14}
 

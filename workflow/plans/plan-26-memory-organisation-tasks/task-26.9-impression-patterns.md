@@ -7,7 +7,7 @@ metadata:
   node_type: task
   status: pending
   plan: plan-26-memory-organisation
-  updated: 2026-11-13
+  updated: 2026-11-15
 ---
 
 # Task 26.9: impression patterns {#root}
@@ -20,6 +20,10 @@ metadata:
 > - Live AC-5 runs after 26.8. AC-5 does NOT gate plan-26's close (ch-bsd r1 #m9).
 > - Runs in parallel with [[plan-27-memory-fleet-rollout]] after 26.8; neither waits on the other
 >   ([[#rev-round-4]], L10).
+> - Freshness, 2026-11-15 ([[#rev-note-fresh]]): AC-1's scope half shipped with 26.6 and is no
+>   longer RED ([[#fresh-ac1]]). The ledger has been folded since, by a different and lossless
+>   route that R3 and R4 do not know ([[#fresh-ledger]]). R3 is not ready for RED until the lead
+>   rules on that.
 
 rel: part-of -> [[plan-26-memory-organisation]]
 rel: depends-on -> [[task-26.6-compile-subject-hygiene]]
@@ -31,7 +35,8 @@ rel: reinforces -> [[feedback_prefer_existing_infra]]
 ## Why {#why}
 
 On 2026-11-08 the user asked whether the impressions need another layer, then said "yes add the
-impression work". The state measured at `2f4a1df` follows. {#why-state}
+impression work". The state measured at `2f4a1df` follows. It was read again on 2026-11-15
+at `b2f74b0`, and it has changed in kind, not only in size: see [[#fresh-ledger]]. {#why-state}
 
 - **The ledger has outgrown its cap.**
   - `workflow/bullshit/IMPRESSIONS.md` holds 295 lines (113 KB).
@@ -56,7 +61,9 @@ multi-membership), in its own compile scope.
 1. **R1: Derive candidates.** {#r1}
    - The `memory_compile` verb runs with `scope=pattern`, using 26.6 R-A's single compile path.
      There is no second clusterer.
-   - The pattern scope's corpus is mtype `impression`, minus docs tagged `pattern`.
+   - The pattern scope's corpus is mtype `impression`, minus docs tagged `pattern`. (16
+     ledger-archive memories are in that corpus today; excluding them is proposed,
+     [[#fresh-ledger]].)
    - The default `memory` scope excludes both: impressions and pattern docs.
    - Candidate subjects are slugged `pattern_<label>` and stamped `compiled_scope: pattern`.
    - A pattern compile never prunes, marks stale, or un-marks a `memory`-scope subject, and the
@@ -77,6 +84,9 @@ multi-membership), in its own compile scope.
    - **The user approves each pattern doc before step 0b reads it.** An unapproved doc is tagged
      `pattern-draft`, and step 0b skips it.
 3. **R3: Ledger window, lossless.** {#r3}
+   - **Read with [[#fresh-ledger]] (2026-11-15).** The live ledger already folds older bullets
+     into ledger-archive memories and keeps every id addressable. Two rules below conflict with
+     that: pointer bullets leaving the ledger, and the list of homes.
    - **Three kinds of bullet (r2 s7).** The real ledger at `045ed4e` has 227 bullets:
 
      | kind | count | how it is recognised |
@@ -118,6 +128,8 @@ multi-membership), in its own compile scope.
      A baseline change, if one is wanted, is a cat-herder change outside this plan. Note that
      `src/refmatrix/templates/agents/` holds only `gmd-curator.md`, so round 0's "shipped
      template" did not exist (S9).
+   - The overlay already holds a size-cap and fold rule, since 2026-11-09. R4 amends that
+     paragraph and does not add a second rule ([[#fresh-ledger]]).
    - The overlay says three things:
      - step 0b reads APPROVED pattern docs first, then the ledger window;
      - the escalation rule cites a pattern id; the count moves only when the checker re-derives it;
@@ -147,7 +159,8 @@ multi-membership), in its own compile scope.
      - The pattern candidates match the planted families. Precision and recall are reported
        against thresholds pre-registered in the test before the first run.
    - RED at HEAD: a scoped `--apply` (`--exclude-mtype '[!i]*'`) unlinks every project subject's
-     leaves.
+     leaves. **Not RED since 26.6 merged (restated 2026-11-15, [[#fresh-ac1]]):** the scope half
+     is a guard, and the planted-family measurement is this task's part.
    - Parity: the `scope` parameter is reachable through the `memory_compile` verb (CLI and MCP),
      not only through the LEGACY `memory compile` command (ch-bsd r1 #m4).
 2. **AC-2: pattern docs lint and recall.** {#ac-2}
@@ -187,7 +200,7 @@ multi-membership), in its own compile scope.
 | `.claude/agents/ch-bsd.local.md` | step 0b, escalation and fold procedure (R4) |
 | `workflow/bullshit/IMPRESSIONS.md` | the one-time fold (AC-5) |
 | `memory/impressions/pattern_bsd_*.md` | curated pattern docs (live dir, after 26.8) |
-| `tests/test_bsd_fold.py`, `tests/test_memory_compile_scope.py` | AC-1, AC-3, AC-4 |
+| `tests/test_bsd_fold.py` (create), `tests/test_memory_compile_scope.py` (exists since 26.6; extend) | AC-1, AC-3, AC-4 |
 
 ## Test strategy {#test-strategy}
 
@@ -235,7 +248,7 @@ Answers [[bsd-plan26-27-spec-review-r3-696c3cb]].
 
 ## Revision round 4 (2026-11-13): L10 {#rev-round-4}
 
-Answers [[plan-review-2026-11-13#lead]] L10 (`workflow/review-output/pop-2026-11-13/contra-a.md`
+Answers [[plan-review-2026-11-13#lead]] L10 ([[pop-2026-11-13-contra-a]]
 Ca-7; spec gap G19). The draft queue had put 26.9 ahead of plan-27, but this task never gated
 plan-27. So 26.9 runs in parallel with plan-27 after 26.8. They share no `src/` file: this task
 adds `bsd_fold.py` and nothing to `verbs.py` beyond 26.6's `scope`, and 27.0 modifies
@@ -256,6 +269,147 @@ rel: derives-from -> [[plan-review-2026-11-13#lead]]
 
 | decision | basis | status |
 |---|---|---|
-| The spec-wave revisions in this file are approved by the lead on the user's pattern (d9co) after ch-bsd bsd-spec-t2 r8 MEH-only (0B/0S/2M), folded at `8ea3230` per L66 with no further round | `workflow/bullshit/2026-11-14-0105-spec-t2-r8-e3cd4c7.md` (over `spec-wave-t2` up to `e3cd4c7`; r1-r7 in the same ledger) | `metadata.status` stays `pending`, which means approved to build within the records above |
+| The spec-wave revisions in this file are approved by the lead on the user's pattern (d9co) after ch-bsd bsd-spec-t2 r8 MEH-only (0B/0S/2M), folded at `8ea3230` per L66 with no further round | [[bsd-spec-t2-r8-e3cd4c7]] (over `spec-wave-t2` up to `e3cd4c7`; r1-r7 in the same ledger) | `metadata.status` stays `pending`, which means approved to build within the records above |
 
 rel: derives-from -> [[bsd-spec-t2-r8-e3cd4c7]]
+
+## Freshness folds (2026-11-15) {#fresh-folds}
+
+What moved under this spec between its base (`1cf3b9f`) and `master` `b2f74b0` (0.84.0). An
+item marked **proposed** is listed for the lead in
+[[plan-26-memory-organisation#rev-note-fresh-proposals]] and is not decided
+([[plan-of-plans#decisions]]).
+
+rel: derives-from -> [[plan-review-fable-2026-11-14-memory]]
+rel: depends-on -> [[plan-31-pre-mod-loose-ends#t3]]
+
+### AC-1 is a guard plus a measurement (memory review s22) {#fresh-ac1}
+
+- 26.6 merged at `8a867bc` and shipped in 0.82.0. It built the scoped compile: `compiled_scope`,
+  scope-local prune and stale marks, the `pattern_` slug prefix, one corpus predicate
+  (`consolidate.py:74-136`), a stamp per scope. `tests/test_memory_compile_scope.py` holds its
+  tests. So AC-1's "RED at HEAD" is false: a scoped apply no longer unlinks the other scope's
+  leaves.
+- **AC-1, restated.** It has two parts:
+  - **The guard (characterization, green at base).** The three-step order (memory, pattern,
+    memory) leaves each scope's subjects, leaves and `stale` flags byte-identical across the
+    other scope's run. The mutation is 26.6's "prune across scopes", re-run on this fixture.
+  - **The measurement (this task's).** On the planted families (at least 12 impression
+    fixtures, at least 3 families, multi-membership in one), the pattern candidates' precision
+    and recall are reported against thresholds pre-registered in the test file before the first
+    run. A result under a threshold is reported as it is, not tuned away.
+- The parity bullet holds: `scope` is a parameter of the `memory_compile` verb, reached by
+  `rmx memory compile --scope pattern` and by the MCP tool.
+
+### The ledger already folds, losslessly, by another route (part proposed) {#fresh-ledger}
+
+**What is true at `b2f74b0`** (read-only counts, 2026-11-15):
+
+- `workflow/bullshit/IMPRESSIONS.md` is 376 lines and 62 KB. It has 86 top-level bullets: 44
+  dated run bullets above `## Former anchors, restored`, and pointer lines below it. It carries
+  327 `{#imp-…}` anchors.
+- Its header states the fold in use: older bullets go VERBATIM, ids unchanged, into dated
+  `impression_bsd_ledger_*` memories under `memory/impressions/`; every folded id stays
+  addressable in the former-anchors section, one id per line; "Never delete an id".
+- 16 such memories exist (`type: impression`, tag `ledger-archive`). The last three were
+  written by `e7f1c8e` on 2026-11-14, which folded 60 run bullets and took the window from 82
+  bullets to 22.
+- The overlay already holds the rule. `.claude/agents/ch-bsd.local.md` has an
+  "IMPRESSIONS.md size cap" paragraph since `4c1e2a06` (2026-11-09): the 50-line cap counts the
+  run bullets above the former-anchors section, and that section holds one `{#id}` per line.
+- 176 `[[bsd-impressions#imp-…]]` citations in 49 files name 71 of those ids.
+- `memory/impressions/` holds 83 files: the 16 archives and 67 lessons. `workflow/bullshit/`
+  holds 288 `.md` files.
+
+**Where R1, R3 and R4 disagree with that:**
+
+1. **Pointer bullets.** R3 moves them out of the ledger, into a pattern's list or into one
+   "legacy pointers" link-list bullet. The pointer lines are the anchors. Removing them
+   un-anchors the ids and dangles the 176 citations, each a repo lint error. Packing them on
+   one line is what `4c1e2a06` undid: the ingester registers only the first anchor on a line.
+2. **Homes.** R3 names two homes for an older run bullet: a pattern doc's sightings section, or
+   a consolidated bullet. The home that exists is the ledger-archive memory. R3's checker would
+   read the archived bullets as homeless, or copy them a second time.
+3. **The pattern corpus.** R1 takes mtype `impression` minus tag `pattern`. The 16 archives are
+   mtype `impression`, and each holds between 2 and 66 unrelated lessons (counted 2026-11-15). The shipped predicate
+   (`consolidate.in_corpus`, `consolidate.py:112-136`) excludes only the `pattern` tag, so the
+   archives cluster as large mixed documents.
+4. **The overlay.** R4 has it say that the cap "is enforced by the R3 fold". It already defines
+   a cap and a fold. A second rule beside the first is the "two ways to do X" this project
+   collapses.
+5. **31.3.** plan-31 adds a lint: every dated ledger bullet ends in exactly one `{#id}`
+   ([[plan-31-pre-mod-loose-ends#t3]]). The fold's output must pass it, and "verbatim" includes
+   the id.
+
+**Proposed reconciliation.** R3 as approved cannot be built without breaking the live rule, so
+the lead rules before RED. The recommendation keeps R2 (curated pattern docs, derived counts,
+user approval) and R5 whole, and changes R1, R3 and R4 like this:
+
+- **(a) One fold.** The fold is the live one. The oldest dated group goes verbatim into a new
+  `impression_bsd_ledger_<date>` memory, and each folded id gets one pointer line in the
+  former-anchors section. `bsd_fold.py` performs and checks it. No pointer line leaves the
+  ledger. The "legacy pointers" bullet and the consolidated "pointer-free" bullet are dropped,
+  and with them the character cap that applied only to those.
+- **(b) Homes.** A ledger-archive memory is a home. A pattern doc's generated "sightings"
+  section links its bullets by id (`[[bsd-impressions#imp-x]]`) and copies no text. Sighting
+  counts stay derived from the report files, as R2 says.
+- **(c) One window rule.** R3's window (the run bullets of the newest 20 report files, plus the
+  unassigned ones) replaces the overlay's 50-line count, in the overlay's own paragraph. The
+  alternative keeps 50 lines and drops R3's run-based window.
+- **(d) The corpus.** Scope `pattern` also excludes tag `ledger-archive`. That is one more tag
+  in `consolidate.in_corpus`, so [[#files-to-modify]]'s "nothing beyond 26.6's `scope`" becomes
+  "one tag in the corpus predicate". RED: on a store that holds an archive, no pattern cluster
+  has the archive as a member. Editing `consolidate.py` makes the two `memory-compile` status
+  lines print until the next compile; they are outside the partition verdict (26.6 R-C).
+- **(e) AC-3, restated on (a) and (b).** After the fold on a COPY of the real ledger:
+  - every id that the copy held before still resolves in the ledger (the checker enumerates
+    the anchors before and after, and fails naming any that is gone);
+  - every folded bullet's text is found verbatim in exactly one ledger-archive memory;
+  - the window holds exactly the bullets (c) defines;
+  - the output passes 31.3's lint;
+  - `./scripts/lint-gmd.sh` reports no new dangling `bsd-impressions#` citation.
+- **(f) AC-4.** The test asserts the overlay's one paragraph names the pattern location, the
+  approval rule and the fold. It fails if the file holds two cap rules.
+
+**Not proposed, and unchanged:** R2, R5, AC-2, AC-5, the independent review of R4 and R3, and
+the user's approval of each pattern doc.
+
+### What plan-29 and plan-31 change for this task {#fresh-plans}
+
+- **29.4.** Throwaway roots come from `rmx_sandbox.short_root`, not `mkdtemp()`
+  ([[task-29.4-suite-health#r5]]). The compile tests start a daemon, so they are tier `daemon`
+  by derivation.
+- **29.5 and 29.2.** `bsd_fold.py` is a new module with no CLI import. The `memory compile`
+  command lives in `cli/memory_cmds.py` after the split.
+- **31.3.** Named above: the fold's output is one of its first real inputs. If 31.3 lands
+  first, AC-3 runs its lint. If this task lands first, 31.3's RED fixture can be a bullet this
+  fold would have cut.
+
+## Revision note (2026-11-15, freshness) {#rev-note-fresh}
+
+Re-read at `master` `b2f74b0`. The plan-wide tables and the proposals are in
+[[plan-26-memory-organisation#rev-note-fresh]]. Status is unchanged (`pending`).
+
+rel: derives-from -> [[plan-review-fable-2026-11-14-memory]]
+
+| source | change | where |
+|---|---|---|
+| memory review s22 | AC-1 is a guard (green at base) plus the planted-family measurement | AC-1, [[#fresh-ac1]] |
+| re-read of the ledger and the overlay | Five conflicts between R1 / R3 / R4 and the live fold are named; a reconciliation is proposed; R3 waits for the ruling | R1, R3, R4, AC-3, AC-4, [[#fresh-ledger]] |
+| plan-31 31.3 | The fold's output must pass the ledger-bullet lint | [[#fresh-ledger]], [[#fresh-plans]] |
+| memory review n1 | Q8 touches nothing here (unchanged; Q8 is closed, Q8 = a) | [[#rev-round-4]] |
+
+{#rev-note-fresh-fold-table}
+
+| cited | at `b2f74b0` |
+|---|---|
+| `IMPRESSIONS.md` 295 lines / 113 KB (`2f4a1df`); 307 lines / 56 KB (2026-11-13) | 376 lines / 62 KB |
+| "227 bullets: 182 dated, 45 pointer" (`045ed4e`) | 86 top-level bullets: 44 dated in the window, the rest pointer lines; the others are folded into archives |
+| "That cap has been applied only sporadically" | applied on 2026-11-14 by `e7f1c8e`, under the overlay's rule |
+| `memory/impressions/` holds 67 (then 80) | 83: 16 ledger archives and 67 lessons |
+| 149 run reports | 288 `.md` files under `workflow/bullshit/` |
+| AC-1 "RED at HEAD" | green: 26.6 shipped the scope (`8a867bc`) |
+| `src/refmatrix/templates/agents/` holds only `gmd-curator.md` | holds |
+| `tests/test_memory_compile_scope.py` (to create) | exists since 26.6 |
+
+{#rev-note-fresh-cites-table}

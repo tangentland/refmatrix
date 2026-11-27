@@ -7,7 +7,7 @@ metadata:
   node_type: task
   status: pending
   plan: plan-27-memory-fleet-rollout
-  updated: 2026-11-13
+  updated: 2026-11-15
 ---
 
 # Task 27.6: per-store compile, index and landing {#root}
@@ -30,7 +30,10 @@ rel: depends-on -> [[task-26.7-memory-index-by-subject]]
    Record:
    - the subjects marked `stale` (19.4 R5), with their `stale_new`/`stale_total`;
    - that `rmx daemon status` shows no stale `memory-compile` line;
-   - the label grade band, or "not graded" with a reason.
+   - the label grade band, or "not graded" with a reason;
+   - recall absence of the stale subjects, with and without `--include-subjects`, and the
+     control, as [[task-26.8-refmatrix-live-rollout#fresh-recall]] runs it (2026-11-15: 25.1
+     AC-6 shipped in 0.83.0).
 2. **AC-2: regenerate `MEMORY.md` per 19.3, as built by 26.7,** in each store-backed dir:
    - live-subject blocks;
    - `rmx memory index --check-reach` passes;
@@ -45,7 +48,9 @@ rel: depends-on -> [[task-26.7-memory-index-by-subject]]
      `rmx save-state --dry-run` in one organised and one un-organised project: the target is
      `savestates/` in the first and the top level in the second.
    - Does a SessionStart bridge hook exist?
-   - `rmx install-hooks --check` drift.
+   - `rmx install-hooks --check` drift, AND the git hooks compared byte for byte with the
+     generated scripts, because `--check` does not read `.git/hooks/` (bug-209, `recurring`).
+     The method is [[task-27.1-fleet-inventory#fresh-hooks]]; the repos are the roster's.
    - Recommended action, per plan Q3 as re-hosted on 2026-11-13
      ([[plan-27-memory-fleet-rollout#q3-rehost]]): report only. Each drifted repo is listed as
      input to the next marker-found `install-hooks` window, which is user-gated. Plan-24 no
@@ -102,6 +107,33 @@ rel: derives-from -> [[plan-review-2026-11-13#d-q5]]
 
 | decision | basis | status |
 |---|---|---|
-| The spec-wave revisions in this file are approved by the lead on the user's pattern (d9co) after ch-bsd bsd-spec-t2 r8 MEH-only (0B/0S/2M), folded at `8ea3230` per L66 with no further round | `workflow/bullshit/2026-11-14-0105-spec-t2-r8-e3cd4c7.md` (over `spec-wave-t2` up to `e3cd4c7`; r1-r7 in the same ledger) | `metadata.status` stays `pending`, which means approved to build within the records above |
+| The spec-wave revisions in this file are approved by the lead on the user's pattern (d9co) after ch-bsd bsd-spec-t2 r8 MEH-only (0B/0S/2M), folded at `8ea3230` per L66 with no further round | [[bsd-spec-t2-r8-e3cd4c7]] (over `spec-wave-t2` up to `e3cd4c7`; r1-r7 in the same ledger) | `metadata.status` stays `pending`, which means approved to build within the records above |
 
 rel: derives-from -> [[bsd-spec-t2-r8-e3cd4c7]]
+
+## Revision note (2026-11-15, freshness) {#rev-note-fresh}
+
+Re-read at `master` `b2f74b0`. The plan-wide tables are in
+[[plan-27-memory-fleet-rollout#rev-note-fresh]]. Status is unchanged (`pending`).
+
+rel: derives-from -> [[plan-review-fable-2026-11-14-memory]]
+
+| source | change | where |
+|---|---|---|
+| memory review s9 | AC-1 asserts recall absence of stale subjects per store, with the control | AC-1 |
+| memory review s30 | AC-3's drift column also compares the git hooks byte for byte | AC-3 |
+
+{#rev-note-fresh-fold-table}
+
+| cited | at `b2f74b0` |
+|---|---|
+| the `memory_compile` verb with `--apply`, scope `memory` | `rmx memory compile --apply` (`cli.py:13638`); built by 26.6, live since 0.82.0 |
+| `stale_new` / `stale_total` | `consolidate.py:802-824` |
+| `rmx save-state --dry-run` | exists |
+| `rmx memory index --check-reach` | built by 26.7, not yet on `master` |
+| the store list in AC-1 | bdep/thiquet is unsupervised until 27.3; cat-herder's daemon is started by 27.4 AC-0 |
+
+{#rev-note-fresh-cites-table}
+
+**plan-29 and plan-31.** No code and no test. AC-4's close-out follows [[orchestration#pop-truth]]:
+the plan-of-plans row changes in the same commit as the state it records. {#rev-note-fresh-plans}

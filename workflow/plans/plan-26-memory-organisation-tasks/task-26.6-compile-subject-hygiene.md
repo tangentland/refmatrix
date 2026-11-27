@@ -7,13 +7,14 @@ metadata:
   node_type: task
   status: in-progress
   plan: plan-26-memory-organisation
-  updated: 2026-11-09
+  updated: 2026-11-15
 ---
 
 # Task 26.6: build 19.4, scope-aware compile, label hygiene {#root}
 
 > Plan: [[plan-26-memory-organisation]]
-> Status: In progress — GREEN `d77dd68`; r1 remedy and the R3 residual open ([[#remedy-r1]], [[#r3-residual]])
+> Status: In progress — merged `8a867bc` with its r1 remedy and released in 0.82.0; only the R3
+> residual is open ([[#r3-residual]]; freshness 2026-11-15, [[#rev-note-fresh]])
 > Depends on: task 23.0 (sandbox; done in 0.79.1). R3 and AC-3 of 19.4 also need
 > [[task-26.7-memory-index-by-subject]]. The 19.4 R1 tick registration depends on task 17.2 and
 > is NOT built here.
@@ -46,7 +47,7 @@ delta in [[#plan-19-delta]]. The new scope is R-A to R-D below.
 | R2 index on bridge write | built | Marker-gated (r2 s2): the bridge regenerates the index only in a memdir with `.memory-layout`. Un-organised dirs keep HEAD behaviour. |
 | R3 compile regenerates the index | built once 26.7 exists | Marker-gated like R2 (r3 m3). Compile regenerates `MEMORY.md` only for a memory root with `.memory-layout`. HEAD's compile writes no index, so in an un-organised dir the compile writes none either. |
 | R4 never loses | built | none |
-| R5 `stale` + `stale_since`, never reaped | built | This replaces round 0's `retired_at` (B1), so plan-22's `stale-subject` audit sees these subjects. **NOT built: 19.4 AC-4's recall leg** (absent from `rmx memory recall`, with and without `--include-subjects`). It needs 19.1 R2, which 25.1 R2/AC-6 builds after plan-26. Recall excludes only `session/*` today (`verbs.py:983`), and `--include-subjects` does not exist. The leg is deferred to 25.1 AC-6 (r2 s1). |
+| R5 `stale` + `stale_since`, never reaped | built | This replaces round 0's `retired_at` (B1), so plan-22's `stale-subject` audit sees these subjects. **NOT built: 19.4 AC-4's recall leg** (absent from `rmx memory recall`, with and without `--include-subjects`). It needs 19.1 R2, which 25.1 R2/AC-6 builds after plan-26. Recall excludes only `session/*` today (`verbs.py:983`), and `--include-subjects` does not exist. The leg is deferred to 25.1 AC-6 (r2 s1). **Since 0.83.0 that leg exists** (25.1 AC-6: `verbs.is_stale_subject`, `--include-subjects`); 26.8 AC-6 asserts it live ([[#rev-note-fresh]]). |
 | R6 `unlabeled-<cluster_cid>` | built: `stm.cluster_cid`, unless 19.6 merges first | ALSO for duplicate-label suffixes (r2 m7). `consolidate.py:586-588` appends `-2`, `-3` by cluster ORDER, and R-B's case-folding can only add duplicates. Every duplicated label is suffixed `-<cluster_cid>` instead, so the name does not depend on order. Test: two clusters share a label; reorder the clusters; both slugs stay the same. |
 | R7 loud | built | none |
 | ACs 1, 3, 4, 4b, 5, 6, 7, 8 | built | AC-8 drops the "step not registered" and `requires_arming` mutations (they belong to R1's tick half) |
@@ -252,3 +253,44 @@ built right after 26.7 merges and 26.6 is `completed` only then (r1 #b-1). Not h
 - **Mutations:** compile writes no index (marker-ON) — killed; compile index ungated — killed by
   the marker-OFF twin. {#r3-mutations}
 
+**Re-cited 2026-11-27 (spec alignment): aligned, nothing changes.** align-r11-13 read this
+residual against `master` `34607998`. It holds and is unbuilt. The cites, by symbol:
+`daemon.py::_op_memory_compile` and its `_store_lock` hold around `consolidate.run_compile`;
+`ingest_gmd.regenerate_memory_index_reported`, called today only by the bridge, which is why R3
+is unbuilt; `memory_layout.is_organised`. The residual adds a call, not a renderer, so it takes
+26.7's amended render ([[task-26.7-memory-index-by-subject#adr-0007-delta]]) with no change
+here. {#r3-recite-2026-11-27}
+
+rel: derives-from -> [[spec-alignment-2026-11-26#rows-11-13]]
+
+
+## Revision note (2026-11-15, freshness) {#rev-note-fresh}
+
+Only the R3 residual of this task is still to build; it follows 26.7. The rest merged at
+`8a867bc` and shipped in 0.82.0, so its requirement text and its cites describe code as it was
+before the build and are left as written. Re-read at `master` `b2f74b0`. The plan-wide tables
+are in [[plan-26-memory-organisation#rev-note-fresh]].
+
+rel: derives-from -> [[plan-review-fable-2026-11-14-memory]]
+
+| source | change | where |
+|---|---|---|
+| re-read | The header says what is merged and what is open | header |
+| memory review s9 | 19.4 AC-4's recall leg shipped with 25.1 in 0.83.0; this task still does not build it, and 26.8 AC-6 asserts it | [[#plan-19-delta]], [[task-26.8-refmatrix-live-rollout#fresh-recall]] |
+
+{#rev-note-fresh-fold-table}
+
+| cited by the R3 residual | at `b2f74b0` |
+|---|---|
+| `_op_memory_compile` | `daemon.py:5542` |
+| `ingest_gmd.regenerate_memory_index_reported` | `ingest_gmd.py:2286`; the bridge calls it at `daemon.py:3813-3817` |
+| `memory_layout.is_organised` | `memory_layout.py:448` |
+| task 23.5 R9 / AC-9 reads R3's index write inside the compile hold | unchanged; 23.5 is after this residual (L1) |
+
+{#rev-note-fresh-cites-table}
+
+**plan-29 and plan-31.** The residual edits `daemon.py` only, which 29.5 does not split, and it
+edits no derive-pass module: `consolidate.py` is untouched, so no compile stamp moves. Its
+marker-ON and marker-OFF tests take their roots from `rmx_sandbox.short_root` after 29.4. It
+adds no write method that a command reaches through `_store(write=True)`, so 29.2's writer
+Protocol is unchanged. Nothing here depends on plan-31. {#rev-note-fresh-plans}
