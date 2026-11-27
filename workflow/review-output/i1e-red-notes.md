@@ -25,7 +25,7 @@ Tests only; nothing in `src/` was changed. Lane logs: `i1e-red-1`, `i1e-red-2` (
 | `…::test_hook_event[commit, pyproject-other-line, version-line, merge-no-ff]` | AC-2 | `<case>: ran [], want [...]` | the hook reads MERGE_HEAD and the staged version line; a merge also runs the commit checks |
 | `…::test_unrunnable_check_fails[not-found, not-executable, times-out]` | AC-3 | `M4: an unrunnable check let the commit through` | D2: `could not run` on the line naming the unit; `RMX_CHECK_TIMEOUT_S` |
 | `…::test_check_environment[commit, merge]` | AC-6 | `the commit check did not run` / `dump-commit did not run on the merge` | `RMX_CHECK_FILES` / `_RANGE` / `_MESSAGE`, cwd = repo root |
-| `…::test_builtin[15 states]` | AC-7 | `fixed-is-reachable` states: `AC-7: this checkout has no local check .claude/checks/fixed-is-reachable.md`; the rest (after the 1fdb3acf fix): `D3: no generated commit-msg hook` | the builtins and their units |
+| `…::test_builtin[15 states]` | AC-7 | **Corrected (L307 (A)).** At 52599542 and 1fdb3acf all 15 failed in the test, before any src ran: `KeyError: '#root'` from `_base_files` (`_REGISTRY` and `_POP` went through `str.format` with an unescaped `{#root}`). The earlier claim here was wrong. Fixed in 0ce531d2. On the RED base plus that fix (scratch 9aa69af7, lane `i1e-builtin-red-base`): the two `fixed-is-reachable` states fail with `AC-7: this checkout has no local check .claude/checks/fixed-is-reachable.md`; the other 13 fail with `D3: no generated commit-msg hook (the packaged checks are compiled)`. With no hook there is no builtin path to reach; that is the feature's own absence, not a fixture error. On green's head (0ce531d2, `i1e-red-on-green`) all 15 pass. | the builtins and their units |
 | `…::test_first_checks_table[11]` | #checks, AC-8 | `#checks: <path> does not exist` | the eleven units at their layer paths, `metadata.version: 1.0.0` on packaged ones |
 | `…::test_runner_edges[no-check, garbage-table, unreadable-table]` | AC-11 | `(2, "Usage: rmx rules [OPTIONS] COMMAND …")` | `rmx rules check` |
 | `…::test_check_rows` | AC-12 | `the failing check did not stop the commit` | rows with `outcome` `check_failed` / `check_run`, no content |
@@ -102,6 +102,20 @@ confirm-lite runs them. {#mutations-lead}
     current rule has `globs: **/*`, not `paths:`.
 
 {#traps-body}
+
+## The L307 fold {#fold-l307}
+
+- (A) `{#root}` escaped in `_REGISTRY` and `_POP` (see #e-table).
+- (B) `test_instruction_units.py::test_apply_compiles_local_units` runs on `build_no_check_site`.
+  Under L304 (5) every packaged check compiles into every project.
+- The same root cause failed two I1.b tests on green's head (`i1e-red-on-green`), so both run on
+  the no-check package too:
+  - `test_hooks_reproducible.py::test_check_classes[sidecar-stale-removed]`. The packaged
+    checks' PostToolUse binds kept the sidecar.
+  - `test_check_compiled_file_absent[zero-units]`. A packaged check made the table.
+- (C) The `rules_check` rows in `PAIRING` and `CLI_INVOKE` (L306 (2), 337affd5).
+
+{#fold-body}
 
 ## Not tested {#gaps}
 
