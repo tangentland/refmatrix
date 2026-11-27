@@ -393,14 +393,21 @@ def header_edits(payload: bytes, items: "list[dict]", gone: "list[tuple[int, int
                  ) -> "list[tuple[int, int, bytes]]":
     """L291 (1) B1: a scan tier header (`# refmatrix context for prompt-mentioned symbols:
     a, b, c`) no longer lists a section `withhold` removed whole (`gone`), as edits of
-    `payload`: the agent is told of no symbol whose section is not there."""
-    gone_set = {tuple(g) for g in gone}
+    `payload`: the agent is told of no symbol whose section is not there.
+
+    L317 (bug-348): a tier whose every section went loses its header too, with the blank
+    line before it (or, at the head of the payload, the newlines after it): rate 0 prints a
+    tier header only above a section (it rides on the tier's first bundle)."""
+    gone_set = {tuple(int(x) for x in g) for g in gone}
     tiers: "dict[str, tuple[list[str], set]]" = {}
+    sections: "dict[str, set]" = {}
     for it in items:
         hdr, names, cut = it.get("tier_header"), it.get("tier_names"), it.get("section_cut")
         if not hdr or not names:
             continue
         t = tiers.setdefault(hdr, (list(names), set()))
+        if cut:
+            sections.setdefault(hdr, set()).add(tuple(int(x) for x in cut))
         if cut and tuple(int(x) for x in cut) in gone_set and it.get("cue_of"):
             t[1].add(it["cue_of"])
     edits = []
@@ -411,6 +418,16 @@ def header_edits(payload: bytes, items: "list[dict]", gone: "list[tuple[int, int
         if at < 0:
             continue
         pos = at + len(hb)
+        secs = sections.get(hdr) or set()
+        if secs and secs <= gone_set:
+            a, b = at, at + len(hb)
+            if payload[:a].endswith(b"\n\n"):
+                a -= 2
+            elif a == 0:
+                while b < len(payload) and payload[b:b + 1] == b"\n":
+                    b += 1
+            edits.append((a, b, b""))
+            continue
         if not drop:
             continue
         head = hdr[:len(hdr) - len(", ".join(names))]
