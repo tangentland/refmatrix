@@ -1,0 +1,68 @@
+# local-lane slot=rmxtest1 sha=6634c16d1f1bb47cbe5a2e296ce8cdc66f5a7447 start=2026-11-26 21:59:35 load={ 27.39 15.53 10.77 }
+pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest1/lane/runs.noindex/i1d-green-mut-G7.0oRx/src/refmatrix as checked-hash (bug-037)
+FF                                                                       [100%]
+=================================== FAILURES ===================================
+___________________ test_first_skills_gate[sed-i-test-path] ____________________
+
+case = 'sed-i-test-path'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest1/pytest-791/test_first_skills_gate_sed_i_t0')
+
+    @pytest.mark.parametrize("case", _GATE_CASES)
+    def test_first_skills_gate(case, tmp_path):
+        """task-I1.d AC-1 (each `fire` envelope shown not gated before its skill exists), AC-5 (the
+        right text reaches the right context, once: an Agent call → brief, then
+        dispatch-red-green#lead, in that order, inside `instruction_pre`; with `subagent_type`
+        ch-bsd, bare or namespaced → bsd-pass#checklist-lead as well; the same call again →
+        nothing) and AC-10 (with CONTEXT_VERIFIED as committed, brief and lane-verify gate). Each
+        expected gate is a JSON deny at exit 0 whose reason labels exactly the expected units, in
+        order, each carrying its skill section whole (bsd-pass may be the one pointer line, #risks
+        4), with a `gated` row; the retry prints nothing and writes `suppressed_once`. A case that
+        expects no gate gets none of the seven skills' gates and no `gated` row for them."""
+        from refmatrix import instructions
+        from refmatrix.hook_budget import budget
+        root, proj, hooks = _gate_sandbox()
+        session = f"i1d-{uuid.uuid4().hex[:12]}"
+        env_in, want = _gate_case(case, proj, session, tmp_path)
+        ours = _ours(proj)
+        res = u.fire_every_entry(root, hooks, env_in)
+        out = u.delivered(res, case)
+        labels = _labels(out)
+        got = [ours[x] for x in labels if x in ours]
+        if not want:
+>           assert got == [], f"{case}: gated by {got}; this call is not one of theirs"
+E           AssertionError: sed-i-test-path: gated by ['mutation-loop#checklist']; this call is not one of theirs
+E           assert ['mutation-loop#checklist'] == []
+E             
+E             Left contains one more item: 'mutation-loop#checklist'
+E             Use -v to get more diff
+
+tests/test_instruction_units.py:1076: AssertionError
+___________ test_packaged_unit_fixtures[mutation-loop-gate/pass[0]] ____________
+
+path = PosixPath('/Users/rmxtest1/lane/runs.noindex/i1d-green-mut-G7.0oRx/src/refmatrix/templates/practices/tdd/triggers/mutation-loop-gate.md')
+side = 'pass', index = 0
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest1/pytest-791/test_packaged_unit_fixtures_mu0')
+
+    @pytest.mark.parametrize("path,side,index", _fixture_cases())
+    def test_packaged_unit_fixtures(path, side, index, tmp_path):
+        """AC-3: every packaged unit's envelopes and the sample directory's (one unit per kind, the
+        check and the gate stateful: a dirty repo, a store present or absent) go through the
+        runner: `fire` gives the unit's outcome and carries its prefilter, `pass` gives nothing.
+        task-I1.b3 AC-10 (and the b3 `dispatch/` units, one of them stateful): each envelope of a
+        dispatchable unit then goes through the GENERATED dispatcher command, prefilter included
+        (`_through_the_command`). HEAD (b1 merged, b3 not): the runner half passes; the command
+        half fails, no dispatcher command being generated."""
+        from refmatrix import instructions
+        unit = instructions.load_unit(path)
+        res = _result(unit, instructions.run_fixtures(unit), side, index)
+>       assert res.ok, f"{unit.id} {side}[{index}]: {res.reason}"
+E       AssertionError: mutation-loop-gate pass[0]: a pass envelope fired (gate)
+E       assert False
+E        +  where False = FixtureResult(unit='mutation-loop-gate', side='pass', index=0, ok=False, outcome='gate', reason='a pass envelope fired (gate)').ok
+
+tests/test_instruction_units.py:384: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_instruction_units.py::test_first_skills_gate[sed-i-test-path]
+FAILED tests/test_instruction_units.py::test_packaged_unit_fixtures[mutation-loop-gate/pass[0]]
+2 failed in 1.01s
+exit 1

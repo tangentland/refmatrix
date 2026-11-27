@@ -1,0 +1,33 @@
+# local-lane slot=rmxtest3 sha=2b95f61fd95bae17b366ad685264f50a189e5d69 start=2026-11-26 21:38:34 load={ 5.87 6.91 7.20 }
+pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest3/lane/runs.noindex/i1d-green-mut-G1.nyVW/src/refmatrix as checked-hash (bug-037)
+F                                                                        [100%]
+=================================== FAILURES ===================================
+____________________ test_briefing_names_the_mcp_tool_first ____________________
+
+    def test_briefing_names_the_mcp_tool_first():
+        """task-I1.d AC-6 (C12): after `rmx install-hooks --apply` in a sandbox project, the
+        generated `.refmatrix/CLAUDE.md` names the MCP tool `rmx_focus_note` first, and the Bash
+        form `rmx focus note` only after it, as the fallback when no refmatrix MCP server is
+        connected (feedback_mcp_first_agent_stm: the model as caller uses the MCP tool). At base the
+        briefing holds only the Bash form."""
+        from tests import instruction_units_support as u
+        root, proj = u.sandbox()
+        args = [a for a in u.APPLY_ARGS if a != "--no-briefing"]
+        args.insert(1, "--no-git")
+        r = u.rmx(root, *args)
+        assert r.returncode == 0, u.out_of(r)
+        briefing = root / "CLAUDE.md"
+        assert briefing.is_file(), f"--apply wrote no briefing at {briefing}"
+        text = briefing.read_text(encoding="utf-8")
+        assert "rmx_focus_note" in text, "the briefing does not name the MCP tool `rmx_focus_note`"
+        mcp_at, bash_at = text.index("rmx_focus_note"), text.find("rmx focus note")
+        assert bash_at != -1, "the briefing dropped the Bash form; it stays as the fallback"
+>       assert mcp_at < bash_at, "the briefing names the Bash form before the MCP tool"
+E       AssertionError: the briefing names the Bash form before the MCP tool
+E       assert 8560 < 8439
+
+tests/test_hooks.py:582: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_hooks.py::test_briefing_names_the_mcp_tool_first - Assertio...
+1 failed in 0.47s
+exit 1
