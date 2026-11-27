@@ -860,6 +860,8 @@ _FIRST_DENY_CASES = {
         _b("pass", ".venv-eval/bin/rmx install-hooks --help 2>&1 | sed -n 1,40p"),
         _b("pass", ".venv-eval/bin/python -m refmatrix.cli install-hooks --help"),
         _b("fire", ".venv-eval/bin/rmx install-hooks --apply"),
+        # help is read in the call's own words only: `-h` here is sort's (kills H2)
+        _b("fire", ".venv-eval/bin/rmx sync 2>&1 | sort -h"),
         _b("fire", "bash <<'EOF'\n.venv-eval/bin/rmx sync\nEOF"),
     ],
     "subagent-store-write": [
