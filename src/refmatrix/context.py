@@ -51,6 +51,10 @@ LINKAGE_LABELS = {
     "walk": "REACHED VIA WALK (seeded PPR)",
 }
 
+# The last line of a bundle with an anchor and no groups. Task U1's hold-out writes the same
+# line where a kept anchor lost every entry (bug-348, L316 (4)), so it is one constant.
+NO_LINKAGES_LINE = "(no linkages found — try `rmx link` or `rmx ingest --semantic`)"
+
 
 def estimate_tokens(text: str) -> int:
     """~chars/4. Good enough to bound output, not for billing."""
@@ -1663,7 +1667,7 @@ def render_text_spans(b: ContextBundle) -> "tuple[str, list[dict]]":
             lines.append(_n)
     if not b.groups:
         lines.append("")
-        lines.append("(no linkages found — try `rmx link` or `rmx ingest --semantic`)")
+        lines.append(NO_LINKAGES_LINE)
         return _spans(b, lines, locs)
     # Task U1 L298 (2): each group's lines (the blank line before its label through its last
     # entry or note), so a hold-out that withholds every entry removes the label too.

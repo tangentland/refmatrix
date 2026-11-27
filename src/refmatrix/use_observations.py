@@ -378,8 +378,29 @@ def footer_edits(base: bytes, payload: bytes, items: "list[dict]", done: "list[i
             continue
         if "grep_floor" in it and not it.get("attached"):
             lost_n[k] += 1
+    # L316 (4): a section whose anchor stays and whose every group entry (an item with a
+    # `group_cut`) was withheld renders as a bundle with no groups renders: no footer, the
+    # no-linkages line in its place (a `[truncated by budget]` line before it goes too).
+    done_set = set(done)
+    entries = [0] * len(old)
+    emptied = [0] * len(old)
+    for j, it in enumerate(items):
+        if not it.get("group_cut") or it.get("offset_bytes") is None:
+            continue
+        a = int(it["offset_bytes"])
+        k = next((k for k, e in enumerate(ends) if a < e), None)
+        if k is None or _inside(a, whole):
+            continue
+        entries[k] += 1
+        emptied[k] += j in done_set
+    from refmatrix.context import NO_LINKAGES_LINE
+    trunc = b"[truncated by budget]\n\n"
     edits = []
     for k, m in enumerate(new):
+        if entries[k] and emptied[k] == entries[k]:
+            a = m.start() - len(trunc) if payload[:m.start()].endswith(trunc) else m.start()
+            edits.append((a, m.end(), NO_LINKAGES_LINE.encode("utf-8")))
+            continue
         if lost_b[k] <= 0 and not lost_n[k]:
             continue
         tok, nb, deg = (int(x) for x in m.groups())
