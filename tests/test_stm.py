@@ -310,3 +310,86 @@ def test_reason_event_recorded(tmp_path):
     assert ev["kind"] == "reason"
     assert "vector_search" in ev["refs"]
     assert any(e["kind"] == "reason" for e in s.all_events())
+
+
+# ---- task U1 AC-7c (D2c, bug-326): the ring sees spawns and messages, textless ------------------
+
+def _spawn_input(tool: str, secret: str) -> dict:
+    if tool == "Agent":
+        return {"description": "survey", "prompt": secret, "subagent_type": "general-purpose"}
+    if tool.startswith("mcp__"):
+        return {"ref": secret, "expand": 3}
+    return {"to": "peer-agent", "message": secret, "summary": "status"}
+
+
+# The D2b bucket each captured tool lands in.
+_SPAWN_BUCKET = {"Agent": "agent", "SendMessage": "agent", "mcp__refmatrix__rmx_context": "search"}
+
+
+import pytest  # noqa: E402
+
+
+@pytest.mark.parametrize("tool", ["Agent", "SendMessage", "mcp__refmatrix__rmx_context"])
+def test_capture_records_spawns_textless(tool):
+    """Task U1 AC-7c (`workflow/plans/task-U1-use-observations.md` D2c, bug-326): through the
+    GENERATED focus hooks (PreToolUse then PostToolUse, each entry whose matcher matches the
+    tool, the envelope on stdin), an `Agent` / `SendMessage` call adds ONE ring event that
+    carries the tool name; the spawn prompt / message text appears in no file under the store's
+    `stm/`; and the next scan-prompt row's `agent` bucket counts it. RED at HEAD: the capture
+    matcher (`Edit|Write|MultiEdit|NotebookEdit|Read|Bash|Grep|Glob`) matches neither tool."""
+    import json
+    import os
+    import uuid
+    from pathlib import Path
+
+    from tests import instruction_units_support as iu
+    from tests import task21_1_support as h
+    root = Path(os.environ["REFMATRIX_ROOT"])
+    proj = root.parent
+    sess = f"u1-7c-{tool}-{uuid.uuid4().hex[:8]}"
+    secret = f"SECRET-{tool}-TEXT-{uuid.uuid4().hex[:8]}"
+    h.mark_token(sess, secret)
+    hooks = h.hook_block(root)["hooks"]
+    ring = root / "stm" / f"{sess}.jsonl"
+    n0 = h.line_count(ring)
+    base = {"session_id": sess, "cwd": str(proj), "transcript_path": "", "tool_name": tool,
+            "tool_input": _spawn_input(tool, secret), "tool_use_id": f"toolu_{sess}"}
+    pre = iu.fire(root, hooks, "PreToolUse", tool, {**base, "hook_event_name": "PreToolUse"},
+                  only="focus hook --event tool-pre")
+    post = iu.fire(root, hooks, "PostToolUse", tool,
+                   {**base, "hook_event_name": "PostToolUse", "tool_response": {"ok": True}},
+                   only="focus hook --event tool 2")
+    assert pre and post, (f"D2c: no generated focus capture entry matches {tool} "
+                          f"(pre={len(pre)}, post={len(post)})")
+    added = h.jsonl(ring)[n0:]
+    assert len(added) == 1, f"D2c: {tool} added {len(added)} ring events: {added}"
+    ev = added[0]
+    assert ev.get("tool") == tool or str(ev.get("terse") or "").split()[:1] == [tool], ev
+    for p in (root / "stm").rglob("*"):
+        if p.is_file():
+            assert secret not in p.read_text(encoding="utf-8", errors="replace"), (
+                f"D2c: the {tool} text was written into {p.name}")
+    # The next scan-prompt row of the session counts the call in its `agent` bucket (D2b).
+    corpus = proj / "corpus"
+    corpus.mkdir()
+    (corpus / "burrow_notes.md").write_text(
+        "# Burrow notes\n\nburrowize: how the burrowize survey maps a warren.\n")
+    r = h.run_rmx(["ingest", str(corpus)], root=root, timeout=600)
+    assert r.returncode == 0, r.stderr[-800:]
+    from refmatrix import daemon as dm
+    with h.SandboxDaemon(root, RMX_NO_EMBED_WARMUP="1", RMX_RERANK="0"):
+        assert dm.call(root, "snapshot", {"force": True}, timeout=300).get("ok")
+        ev_path = root / "recall-events.jsonl"
+        e0 = h.line_count(ev_path)
+        cmd = h.generated_cmd(root, "UserPromptSubmit", "scan-prompt")
+        h.run_hook_bytes(cmd, root=root, RMX_RERANK="0", envelope={
+            "session_id": sess, "prompt": "how does burrowize work",
+            "hook_event_name": "UserPromptSubmit", "cwd": str(proj), "transcript_path": ""})
+        rows = [e for e in h.jsonl(ev_path)[e0:]
+                if e.get("session") == sess and e.get("stage") == "delivered"]
+    assert rows, "fixture: the scan-prompt call delivered nothing"
+    bucket = _SPAWN_BUCKET[tool]       # L291 (5) G1: the MCP read is a `search`, textless (Y12)
+    for e in rows:
+        assert isinstance(e.get("mode"), dict) and e["mode"].get(bucket) == 1, (
+            f"D2b: the {tool} call is not in the next row's {bucket} bucket: {e.get('mode')}")
+    assert secret not in json.dumps(rows)

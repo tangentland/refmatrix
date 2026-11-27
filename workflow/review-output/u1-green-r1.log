@@ -1,0 +1,345 @@
+# local-lane slot=rmxtest1 sha=0443ad0c2dd1b23a093d336b9ac2d01a76b32dd2 start=2026-11-26 12:02:42 load={ 21.28 23.88 22.74 }
+pyc-guard: recompiled 26 timestamp pyc(s) under /Users/rmxtest1/lane/runs/u1-green-r1.R6SZ/src/refmatrix as checked-hash (bug-037)
+F.F..............F........FF.F.......................................... [ 44%]
+........................................................................ [ 89%]
+.................                                                        [100%]
+=================================== FAILURES ===================================
+_________________________ test_rate_zero[scan_prompt] __________________________
+
+uo = {'cue_ids': {11, 12, 13, 16, 17, 18, ...}, 'daemon': <tests.task21_1_support.SandboxDaemon object at 0x123908ad0>, 'root': PosixPath('/private/tmp/rmx-utfoz3lw/r/1/.refmatrix')}
+channel = 'scan_prompt'
+
+    @pytest.mark.parametrize("channel", CHANNELS)
+    def test_rate_zero(uo, channel):
+        """AC-1: with no rate file the payload equals the base payload byte for byte (the base is
+        the call with telemetry off, which D7 never thins, and the call with the file at `0`), no
+        `held_out` row is written, and every delivered row carries `cue`, `cue_n`, `path` (where
+        the item has one), `arm: delivered`, `policy: holdout-v1@0`. Kills M1."""
+        root = uo["root"]
+        prompt = SCAN_PROMPT if channel == "scan_prompt" else RECALL_PROMPT
+        assert not (root / RATE_FILE).exists()
+        none = Call(root, channel, prompt, _sid("r0-none"))
+        off = Call(root, channel, prompt, _sid("r0-off"), REFMATRIX_NO_TELEMETRY="1")
+        with rate(root, "0"):
+            zero = Call(root, channel, prompt, _sid("r0-zero"))
+        assert none.stdout and none.stage("delivered"), (
+            f"fixture: the {channel} call delivered nothing: {none.stderr[-600:]}")
+        assert none.stdout == off.stdout, "AC-1: no rate file thinned the payload"
+        assert zero.stdout == off.stdout, "AC-1: a rate file of 0 thinned the payload"
+        assert off.rows == [], "fixture: REFMATRIX_NO_TELEMETRY wrote rows"
+        for c in (none, zero):
+            assert c.stage("held_out") == [], f"AC-1: a held_out row at rate 0: {c.stage('held_out')}"
+            for e in c.stage("delivered"):
+                assert (e.get("arm"), e.get("policy")) == ("delivered", _policy(0)), (
+                    f"D3: a delivered {channel} row carries arm/policy "
+                    f"{(e.get('arm'), e.get('policy'))}, not ('delivered', 'holdout-v1@0')")
+>               _check_new_fields(e, root)
+
+tests/test_use_observations.py:368: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+e = {'arm': 'delivered', 'block_id': 'scan-prompt', 'block_sha': '3526cc1e2a9cb8c37a65d55115f79c133fd79398cc0d0d43634f15b4df6df480', 'body_bytes': None, ...}
+root = PosixPath('/private/tmp/rmx-utfoz3lw/r/1/.refmatrix')
+
+    def _check_new_fields(e: dict, root: Path) -> None:
+        """D2 on one delivered / held-out row: `cue` a list of at most 16 int ids, `cue_n` an int,
+        `path` present (null only for an item with no file)."""
+        for k in ("cue", "cue_n", "path"):
+            assert k in e, f"D2: a {e.get('stage')} row has no `{k}` field: {sorted(e)}"
+        assert isinstance(e["cue"], list) and len(e["cue"]) <= 16, e["cue"]
+        assert all(isinstance(x, int) and not isinstance(x, bool) for x in e["cue"]), e["cue"]
+        assert isinstance(e["cue_n"], int) and e["cue_n"] >= len(e["cue"]), (e["cue"], e["cue_n"])
+        if e["kind"] in ("doc", "code"):
+            f = _corpus_file(e["name"]) or Path(str(e["path"] or "")).name
+>           assert _is_file_of(e["path"], root, f), (
+                f"D2: the {e['kind']} row {e['name']!r} carries path {e['path']!r}, not its file")
+E           AssertionError: D2: the doc row 'corpus/wombat_guide.md' carries path None, not its file
+E           assert False
+E            +  where False = _is_file_of(None, PosixPath('/private/tmp/rmx-utfoz3lw/r/1/.refmatrix'), 'wombat_guide.md')
+
+tests/test_use_observations.py:338: AssertionError
+____________________ test_holdout_eligibility[scan_prompt] _____________________
+
+uo = {'cue_ids': {11, 12, 13, 16, 17, 18, ...}, 'daemon': <tests.task21_1_support.SandboxDaemon object at 0x123908ad0>, 'root': PosixPath('/private/tmp/rmx-utfoz3lw/r/1/.refmatrix')}
+channel = 'scan_prompt'
+
+    @pytest.mark.parametrize("channel", CHANNELS)
+    def test_holdout_eligibility(uo, channel):
+        """AC-2: at rate 1, every item the base call delivers that D4 lets be withheld (doc, code,
+        a `project_` memory) is gone from the payload and has ONE `held_out` row with its rank (the
+        call's own retrieved rank), cue and path and no offset; a `feedback_` / `guardrail_` memory
+        and a term concept are delivered. Kills M2, M3, M4."""
+        root = uo["root"]
+        prompt = SCAN_PROMPT if channel == "scan_prompt" else RECALL_PROMPT
+        base = Call(root, channel, prompt, _sid("el-base"))
+        with rate(root, "1"):
+            one = Call(root, channel, prompt, _sid("el-one"))
+        bk = base.keys("delivered")
+        kinds = {k for _n, k in bk}
+        if channel == "scan_prompt":
+            assert {"doc", "code", "concept"} <= kinds, f"fixture: scan base delivered {sorted(bk)}"
+        else:
+            names = {n for n, _k in bk}
+            assert any(n.startswith("project_") for n in names) and \
+                any(n.startswith("feedback_") for n in names), f"fixture: recall base {sorted(names)}"
+        ret_rank = {(e["name"], e["kind"]): e["rank"] for e in one.stage("retrieved")}
+        held = {}
+        for e in one.stage("held_out"):
+            held.setdefault((e["name"], e["kind"]), []).append(e)
+        dlv = one.keys("delivered")
+        for key in sorted(bk):
+            name, kind = key
+            if eligible(name, kind):
+                assert key not in dlv, f"AC-2: eligible {key} still has a delivered span at rate 1"
+                assert name not in one.named(), f"AC-2: eligible {key} still named in the payload"
+                rows = held.get(key, [])
+                assert len(rows) == 1, f"AC-2: eligible {key} has {len(rows)} held_out rows (M4)"
+                e = rows[0]
+                assert e["offset_bytes"] is None and e["bytes"] is None, e
+                assert e["rank"] == ret_rank.get(key), (e["rank"], ret_rank.get(key))
+                assert (e["arm"], e["policy"]) == ("held-out", _policy(1)), e
+                assert e["v"] == 1, e
+>               _check_new_fields(e, root)
+
+tests/test_use_observations.py:409: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+e = {'arm': 'held-out', 'block_id': 'scan-prompt', 'block_sha': 'e29bc37e6092a86f5707231262733d45e684c3fac390a22cb0dc9bfb3735a7d4', 'body_bytes': None, ...}
+root = PosixPath('/private/tmp/rmx-utfoz3lw/r/1/.refmatrix')
+
+    def _check_new_fields(e: dict, root: Path) -> None:
+        """D2 on one delivered / held-out row: `cue` a list of at most 16 int ids, `cue_n` an int,
+        `path` present (null only for an item with no file)."""
+        for k in ("cue", "cue_n", "path"):
+            assert k in e, f"D2: a {e.get('stage')} row has no `{k}` field: {sorted(e)}"
+        assert isinstance(e["cue"], list) and len(e["cue"]) <= 16, e["cue"]
+        assert all(isinstance(x, int) and not isinstance(x, bool) for x in e["cue"]), e["cue"]
+        assert isinstance(e["cue_n"], int) and e["cue_n"] >= len(e["cue"]), (e["cue"], e["cue_n"])
+        if e["kind"] in ("doc", "code"):
+            f = _corpus_file(e["name"]) or Path(str(e["path"] or "")).name
+>           assert _is_file_of(e["path"], root, f), (
+                f"D2: the {e['kind']} row {e['name']!r} carries path {e['path']!r}, not its file")
+E           AssertionError: D2: the doc row 'corpus/wombat_guide.md' carries path None, not its file
+E           assert False
+E            +  where False = _is_file_of(None, PosixPath('/private/tmp/rmx-utfoz3lw/r/1/.refmatrix'), 'wombat_guide.md')
+
+tests/test_use_observations.py:338: AssertionError
+________________ test_cue_is_bounded_and_textless[scan_prompt] _________________
+
+uo = {'cue_ids': {11, 12, 13, 16, 17, 18, ...}, 'daemon': <tests.task21_1_support.SandboxDaemon object at 0x123908ad0>, 'root': PosixPath('/private/tmp/rmx-utfoz3lw/r/1/.refmatrix')}
+channel = 'scan_prompt'
+
+    @pytest.mark.parametrize("channel", CHANNELS)
+    def test_cue_is_bounded_and_textless(uo, channel):
+        """AC-7: a prompt of 40 gate terms, 5 unknown to the store. Every delivered / held-out row
+        has `cue` of at most 16 ids, each a concept id of a KNOWN term, and `cue_n` 40; no term of
+        the prompt appears in the call's rows outside an item's own identity (`name`: a concept the
+        prompt named IS that item), and no unknown term appears anywhere in the event file. Kills M9,
+        M10. (Run at rate 1 so held-out rows are covered too.)"""
+        root = uo["root"]
+        with rate(root, "1"):
+            c = Call(root, channel, CUE_PROMPT, _sid("cue"))
+        rows = c.stage("delivered") + c.stage("held_out")
+        assert rows, f"fixture: the 40-term prompt delivered nothing on {channel}: {c.stderr[-600:]}"
+        known = uo["cue_ids"]
+        for e in rows:
+>           _check_new_fields(e, root)
+
+tests/test_use_observations.py:634: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+e = {'arm': 'held-out', 'block_id': 'scan-prompt', 'block_sha': 'c5c676f6f7b6aefe1831587292e976a76d2f764f5dd2f788655dd77a1557a124', 'body_bytes': None, ...}
+root = PosixPath('/private/tmp/rmx-utfoz3lw/r/1/.refmatrix')
+
+    def _check_new_fields(e: dict, root: Path) -> None:
+        """D2 on one delivered / held-out row: `cue` a list of at most 16 int ids, `cue_n` an int,
+        `path` present (null only for an item with no file)."""
+        for k in ("cue", "cue_n", "path"):
+            assert k in e, f"D2: a {e.get('stage')} row has no `{k}` field: {sorted(e)}"
+        assert isinstance(e["cue"], list) and len(e["cue"]) <= 16, e["cue"]
+        assert all(isinstance(x, int) and not isinstance(x, bool) for x in e["cue"]), e["cue"]
+        assert isinstance(e["cue_n"], int) and e["cue_n"] >= len(e["cue"]), (e["cue"], e["cue_n"])
+        if e["kind"] in ("doc", "code"):
+            f = _corpus_file(e["name"]) or Path(str(e["path"] or "")).name
+>           assert _is_file_of(e["path"], root, f), (
+                f"D2: the {e['kind']} row {e['name']!r} carries path {e['path']!r}, not its file")
+E           AssertionError: D2: the doc row 'corpus/cue_bank.md' carries path None, not its file
+E           assert False
+E            +  where False = _is_file_of(None, PosixPath('/private/tmp/rmx-utfoz3lw/r/1/.refmatrix'), 'cue_bank.md')
+
+tests/test_use_observations.py:338: AssertionError
+________________________ test_report_classes[informed] _________________________
+
+sess = {'N': 'uo-N-41b2a8ad88', 'S': 'uo-S-8365573df8', 'alpha': <test_use_observations.Call object at 0x1225079b0>, 'd1_first': <test_use_observations.Call object at 0x122196d50>, ...}
+case = 'informed'
+
+    @pytest.mark.parametrize("case", ["caused", "informed", "ignored", "already-held",
+                                      "held-out-informed", "after-compaction"])
+    def test_report_classes(sess, case):
+        """AC-9: in one session written by the real hooks: a delivered memory then `rmx memory get`
+        of it -> `caused` (evidence: that `used` event); a delivered doc then a Read of its path
+        two turns later -> `informed`; a delivered doc never touched -> `ignored`; the second
+        delivery of a doc in one context -> `already-held`; a held-out doc Read later -> `informed`
+        in the held-out arm. Each positive carries an evidence reference. Kills M12, M13.
+        `after-compaction` (D8's context boundary, X11): the same doc delivered again after a
+        compaction marker is a new context, so it is `ignored`, not `already-held`."""
+        root = sess["root"]
+        rep = _report_json(root)
+        def _all(rows: list[dict], want: str, *, evidence: bool) -> None:
+            assert rows, f"AC-9 ({case}): the report has no row for the item"
+            assert {_class(r) for r in rows} == {want}, [(r.get("name"), _class(r)) for r in rows]
+            if evidence:
+                assert all(r.get("evidence") for r in rows), [r.get("evidence") for r in rows]
+    
+        if case == "caused":
+            rows = _rows_of(rep, sess["alpha"], name=ALPHA)
+            assert len(rows) == 1, rows
+            _all(rows, "caused", evidence=True)
+            assert sess["used"]["query_id"] in json.dumps(rows[0].get("evidence")), (
+                f"AC-9: caused without a reference to its `used` event: {rows[0].get('evidence')!r}")
+        elif case == "informed":
+>           _all(_rows_of(rep, sess["d1_first"], name_file="wombat_guide.md", arm="delivered"),
+
+tests/test_use_observations.py:1004: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+rows = [{'arm': 'delivered', 'channel': 'scan_prompt', 'class': 'informed', 'evidence': {'line': 4, 'ring': 'uo-S-8365573df8....2026-11-26T12:04:25'}, ...}, {'arm': 'delivered', 'channel': 'scan_prompt', 'class': 'ignored', 'evidence': None, ...}]
+want = 'informed'
+
+    def _all(rows: list[dict], want: str, *, evidence: bool) -> None:
+        assert rows, f"AC-9 ({case}): the report has no row for the item"
+>       assert {_class(r) for r in rows} == {want}, [(r.get("name"), _class(r)) for r in rows]
+E       AssertionError: [('wombat_guide.md', 'informed'), ('corpus/wombat_guide.md', 'ignored')]
+E       assert {'ignored', 'informed'} == {'informed'}
+E         
+E         Extra items in the left set:
+E         'ignored'
+E         Use -v to get more diff
+
+tests/test_use_observations.py:993: AssertionError
+_________________________ test_report_classes[ignored] _________________________
+
+sess = {'N': 'uo-N-41b2a8ad88', 'S': 'uo-S-8365573df8', 'alpha': <test_use_observations.Call object at 0x1225079b0>, 'd1_first': <test_use_observations.Call object at 0x122196d50>, ...}
+case = 'ignored'
+
+    @pytest.mark.parametrize("case", ["caused", "informed", "ignored", "already-held",
+                                      "held-out-informed", "after-compaction"])
+    def test_report_classes(sess, case):
+        """AC-9: in one session written by the real hooks: a delivered memory then `rmx memory get`
+        of it -> `caused` (evidence: that `used` event); a delivered doc then a Read of its path
+        two turns later -> `informed`; a delivered doc never touched -> `ignored`; the second
+        delivery of a doc in one context -> `already-held`; a held-out doc Read later -> `informed`
+        in the held-out arm. Each positive carries an evidence reference. Kills M12, M13.
+        `after-compaction` (D8's context boundary, X11): the same doc delivered again after a
+        compaction marker is a new context, so it is `ignored`, not `already-held`."""
+        root = sess["root"]
+        rep = _report_json(root)
+        def _all(rows: list[dict], want: str, *, evidence: bool) -> None:
+            assert rows, f"AC-9 ({case}): the report has no row for the item"
+            assert {_class(r) for r in rows} == {want}, [(r.get("name"), _class(r)) for r in rows]
+            if evidence:
+                assert all(r.get("evidence") for r in rows), [r.get("evidence") for r in rows]
+    
+        if case == "caused":
+            rows = _rows_of(rep, sess["alpha"], name=ALPHA)
+            assert len(rows) == 1, rows
+            _all(rows, "caused", evidence=True)
+            assert sess["used"]["query_id"] in json.dumps(rows[0].get("evidence")), (
+                f"AC-9: caused without a reference to its `used` event: {rows[0].get('evidence')!r}")
+        elif case == "informed":
+            _all(_rows_of(rep, sess["d1_first"], name_file="wombat_guide.md", arm="delivered"),
+                 "informed", evidence=True)
+        elif case == "ignored":
+>           _all(_rows_of(rep, sess["d2"], name_file="kestrel_notes.md", arm="delivered"),
+
+tests/test_use_observations.py:1007: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+rows = [{'arm': 'delivered', 'channel': 'scan_prompt', 'class': 'ignored', 'evidence': None, ...}, {'arm': 'delivered', 'chan...dy-held', 'evidence': {'earlier_query_id': '847b66f14d2e4bcda7add85e973a38f2', 'ts': '2026-11-26T20:04:21.077Z'}, ...}]
+want = 'ignored'
+
+    def _all(rows: list[dict], want: str, *, evidence: bool) -> None:
+        assert rows, f"AC-9 ({case}): the report has no row for the item"
+>       assert {_class(r) for r in rows} == {want}, [(r.get("name"), _class(r)) for r in rows]
+E       AssertionError: [('kestrel_notes.md', 'ignored'), ('corpus/kestrel_notes.md', 'already-held')]
+E       assert {'already-held', 'ignored'} == {'ignored'}
+E         
+E         Extra items in the left set:
+E         'already-held'
+E         Use -v to get more diff
+
+tests/test_use_observations.py:993: AssertionError
+____________________ test_report_classes[held-out-informed] ____________________
+
+sess = {'N': 'uo-N-41b2a8ad88', 'S': 'uo-S-8365573df8', 'alpha': <test_use_observations.Call object at 0x1225079b0>, 'd1_first': <test_use_observations.Call object at 0x122196d50>, ...}
+case = 'held-out-informed'
+
+    @pytest.mark.parametrize("case", ["caused", "informed", "ignored", "already-held",
+                                      "held-out-informed", "after-compaction"])
+    def test_report_classes(sess, case):
+        """AC-9: in one session written by the real hooks: a delivered memory then `rmx memory get`
+        of it -> `caused` (evidence: that `used` event); a delivered doc then a Read of its path
+        two turns later -> `informed`; a delivered doc never touched -> `ignored`; the second
+        delivery of a doc in one context -> `already-held`; a held-out doc Read later -> `informed`
+        in the held-out arm. Each positive carries an evidence reference. Kills M12, M13.
+        `after-compaction` (D8's context boundary, X11): the same doc delivered again after a
+        compaction marker is a new context, so it is `ignored`, not `already-held`."""
+        root = sess["root"]
+        rep = _report_json(root)
+        def _all(rows: list[dict], want: str, *, evidence: bool) -> None:
+            assert rows, f"AC-9 ({case}): the report has no row for the item"
+            assert {_class(r) for r in rows} == {want}, [(r.get("name"), _class(r)) for r in rows]
+            if evidence:
+                assert all(r.get("evidence") for r in rows), [r.get("evidence") for r in rows]
+    
+        if case == "caused":
+            rows = _rows_of(rep, sess["alpha"], name=ALPHA)
+            assert len(rows) == 1, rows
+            _all(rows, "caused", evidence=True)
+            assert sess["used"]["query_id"] in json.dumps(rows[0].get("evidence")), (
+                f"AC-9: caused without a reference to its `used` event: {rows[0].get('evidence')!r}")
+        elif case == "informed":
+            _all(_rows_of(rep, sess["d1_first"], name_file="wombat_guide.md", arm="delivered"),
+                 "informed", evidence=True)
+        elif case == "ignored":
+            _all(_rows_of(rep, sess["d2"], name_file="kestrel_notes.md", arm="delivered"),
+                 "ignored", evidence=False)
+        elif case == "already-held":
+            _all(_rows_of(rep, sess["d1_second"], name_file="wombat_guide.md", arm="delivered"),
+                 "already-held", evidence=False)
+        elif case == "after-compaction":
+            _all(_rows_of(rep, sess["d2_after"], name_file="kestrel_notes.md", arm="delivered"),
+                 "ignored", evidence=False)
+        else:
+            rows = _rows_of(rep, sess["d3"], name_file="osprey_notes.md")
+            assert rows and {r.get("arm") for r in rows} == {"held-out"}, (
+                f"AC-9: the withheld doc's rows are not held-out rows (M12): "
+                f"{[(r.get('name'), r.get('arm')) for r in rows]}")
+>           _all(rows, "informed", evidence=True)
+
+tests/test_use_observations.py:1020: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+rows = [{'arm': 'held-out', 'channel': 'scan_prompt', 'class': 'informed', 'evidence': {'line': 8, 'ring': 'uo-S-8365573df8.j...dy-held', 'evidence': {'earlier_query_id': '847b66f14d2e4bcda7add85e973a38f2', 'ts': '2026-11-26T20:04:21.077Z'}, ...}]
+want = 'informed'
+
+    def _all(rows: list[dict], want: str, *, evidence: bool) -> None:
+        assert rows, f"AC-9 ({case}): the report has no row for the item"
+>       assert {_class(r) for r in rows} == {want}, [(r.get("name"), _class(r)) for r in rows]
+E       AssertionError: [('osprey_notes.md', 'informed'), ('corpus/osprey_notes.md', 'already-held')]
+E       assert {'already-held', 'informed'} == {'informed'}
+E         
+E         Extra items in the left set:
+E         'already-held'
+E         Use -v to get more diff
+
+tests/test_use_observations.py:993: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_use_observations.py::test_rate_zero[scan_prompt] - Assertio...
+FAILED tests/test_use_observations.py::test_holdout_eligibility[scan_prompt]
+FAILED tests/test_use_observations.py::test_cue_is_bounded_and_textless[scan_prompt]
+FAILED tests/test_use_observations.py::test_report_classes[informed] - Assert...
+FAILED tests/test_use_observations.py::test_report_classes[ignored] - Asserti...
+FAILED tests/test_use_observations.py::test_report_classes[held-out-informed]
+6 failed, 155 passed in 214.91s (0:03:34)
+exit 1
