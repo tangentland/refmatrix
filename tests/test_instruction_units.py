@@ -894,6 +894,9 @@ _FIRST_DENY_CASES = {
         _b("pass", "cp -a .refmatrix /Volumes/littlebig/backup/x"),
         _b("pass", "cp -a .refmatrix {scratch}/backup"),
         _b("pass", "cp -Rp $L/vectors $R/.refmatrix/"),
+        # S3: a destination in the SOURCE's own work tree passes (kills S3b, same tree read as
+        # a fire); the sandbox project is a git work tree
+        _b("pass", "cp -R .refmatrix ./store-backup"),
         _b("pass", "cp .refmatrix/catalog.read.duckdb {scratch}/catalog.read.duckdb"),
         _b("pass", "REFMATRIX_ROOT={proj}/.refmatrix rmx context store_lock"),
         _b("pass", "unset REFMATRIX_ROOT"),
@@ -962,6 +965,8 @@ _FIRST_DENY_CASES = {
         _b("pass", "git -C ~/refmatrix pull -q --ff-only origin master && "
            "git -C ~/refmatrix log --oneline -1"),
         _b("pass", "git -C " + DEPLOY + " pull --ff-only origin master 2>&1 | tail -3"),
+        # the exception ends at `master`: a second ref merges it (kills B1, end anchor dropped)
+        _b("fire", "git -C ~/refmatrix pull --ff-only origin master task-x"),
         # M5: each call judged on its own target
         _b("pass", "cd ~/refmatrix && git pull --ff-only origin master && "
            "cd ~/claude_tools/refmatrix && git push origin master:main"),
@@ -1147,6 +1152,8 @@ _FIRST_DENY_CASES = {
         # P5's fresh mktemp dir: a `when:` state there is not applicable, no failure counted
         # (kills W1, _when's fresh-dir branch removed); the cwd is a src-dirty store tree
         _b("pass", "B=$(mktemp -d); cd $B && sed -i '' 's/a/b/' x.py", form="tester"),
+        # under S2 the Bash bind needs a `src/` path to reach `when` (kills W1 again)
+        _b("pass", "B=$(mktemp -d); cd $B && sed -i '' 's/a/b/' src/x.py", form="tester"),
     ],
 }
 assert set(_FIRST_DENY_CASES) == set(FIRST_DENIES)

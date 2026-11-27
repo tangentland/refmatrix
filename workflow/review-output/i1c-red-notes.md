@@ -363,3 +363,15 @@ On GREEN's head `0095d77e`, `i1c-fold3-on-green-0095d77e.log` shows 7 failed, 19
 failure is a batch-2 (L290) case: S2, S3, M2, M3, M4, M5, and S1's `-name … -la` message.
 GREEN had not built batch 2 at that sha. The new cases pass there:
 `i1c-fold3-green-devrmx.log` (1 passed), and pass[20] is not among the failures. {#fold3-body}
+
+## GREEN's batch-2 survivors (4760aeca) {#fold4}
+
+These cases are at `c3a099bb`. Each was checked on a check branch that merges RED with
+green-i1c's `f2mut-*` branch:
+
+| survivor | case | lane log | result |
+|---|---|---|---|
+| B1 (the pull exception's end anchor dropped) | deploy-from-master fire: `git -C ~/refmatrix pull --ff-only origin master task-x` (a second ref merges task-x) | `i1c-fold4-mut-B1.log` | killed (1 failed) |
+| S3b (a destination in the same work tree read as a fire) | no-store-export pass: `cp -R .refmatrix ./store-backup` from the store tree, a git work tree | `i1c-fold4-mut-S3b.log` | killed (1 failed) |
+
+On green's head, `i1c-fold4-on-green.log` shows both unit tests passing (2 passed). {#fold4-body}
