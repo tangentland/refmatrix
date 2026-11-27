@@ -1022,3 +1022,56 @@ def agent_files() -> "dict[str, Path]":
         fm, _ = frontmatter(p)
         out[str(fm.get("name") or p.stem)] = p
     return out
+
+
+# ---- L303 (2): a refmatrix that ships no packaged unit --------------------------------------
+#
+# Three tests (`test_check_compiled_file_absent[zero-units]`, `test_check_classes[sidecar-stale-
+# removed]`, `test_instruction_entries_follow_the_recorded_option[tool-units-post-fallback]`)
+# need a project whose layers hold no dispatchable unit. Once I1.c and I1.d ship packaged gates
+# and denies, the checkout's own package is never that, so they run a copy of it with every
+# packaged unit removed, the way `build_no_check_site` (red-i1e) removes the checks.
+
+def build_no_unit_site(dest: Path, ships: "tuple[str, ...]" = ()) -> Path:
+    """`dest/refmatrix`: a copy of this checkout's package with every packaged unit file removed
+    (`templates/{triggers,checks,rules,skills}/` and the same under `templates/practices/*/`;
+    the `__init__.py` files stay), then each file of `ships` added (paths under
+    `tests/fixtures/instruction_units/packaged/`). Returns `dest` (the PYTHONPATH entry)."""
+    pkg = Path(dest) / "refmatrix"
+    shutil.copytree(SRC / "refmatrix", pkg,
+                    ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+    t = pkg / "templates"
+    bases = [t] + [p for p in (t / "practices").glob("*") if p.is_dir()]
+    removed = 0
+    for base in bases:
+        for d in ("triggers", "checks", "rules", "skills"):
+            for p in sorted((base / d).glob("**/*")) if (base / d).is_dir() else []:
+                if p.is_file() and p.name != "__init__.py":
+                    p.unlink()
+                    removed += 1
+    for rel in ships:
+        target = t / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        init = target.parent / "__init__.py"
+        if not init.exists():
+            init.write_text("")
+        shutil.copyfile(PACKAGED_SAMPLE / rel, target)
+    pp = overlay_pythonpath(dest)
+    r = subprocess.run([sys.executable, "-c",
+                        "import refmatrix, refmatrix.instructions as i; "
+                        "print(refmatrix.__file__); "
+                        "print(sum(1 for f in i.packaged_files() if f.rel.endswith('.md')))"],
+                       env=h.clean_env(PYTHONPATH=pp), capture_output=True, text=True,
+                       timeout=30)
+    lines = r.stdout.split()
+    assert r.returncode == 0 and lines and lines[0].startswith(str(pkg)), (
+        f"the no-unit package is not what a child imports: {r.stdout!r} {r.stderr!r}")
+    assert int(lines[1]) == len(ships), (
+        f"the no-unit package still ships {lines[1]} unit files (want {len(ships)})")
+    return Path(dest)
+
+
+def settings_hooks(proj: Path) -> dict:
+    """The managed hook block an `--apply` wrote into `proj/.claude/settings.json` (rendered by
+    the child's package, so by a no-unit site when one is on its PYTHONPATH)."""
+    return json.loads((Path(proj) / ".claude" / "settings.json").read_text())["hooks"]

@@ -352,7 +352,10 @@ def test_check_classes(case, _overlay, request, tmp_path, monkeypatch):
         _init_then_check(tmp_path, monkeypatch)
         return
     root, proj = _iu.sandbox()
-    pp = dict(PYTHONPATH=_overlay)
+    # L303 (2): a stale sidecar needs a project where no unit delivers on a tool event once the
+    # local ones are gone, so that case runs a refmatrix that ships no other packaged unit.
+    pp = dict(PYTHONPATH=request.getfixturevalue("_overlay_no_units")
+              if case == "sidecar-stale-removed" else _overlay)
     _iu.install_local(proj)
     agent = proj / _AGENT
     agent.parent.mkdir(parents=True, exist_ok=True)
@@ -695,8 +698,24 @@ def test_check_covers_git_hooks(case):
 
 # ---- the fold of bsd-i1b1 r1: s-1 (no compiled file) and s-3 (a local unit at a packaged path)
 
+@pytest.fixture(scope="module")
+def _no_unit_site(tmp_path_factory):
+    """L303 (2): a refmatrix that ships no packaged unit (`build_no_unit_site`): the child
+    PYTHONPATH. The checkout's own package ships I1.c's and I1.d's units, so a project of it
+    never compiles to zero units."""
+    return _iu.overlay_pythonpath(_iu.build_no_unit_site(tmp_path_factory.mktemp("nounit")))
+
+
+@pytest.fixture(scope="module")
+def _overlay_no_units(tmp_path_factory):
+    """L303 (2): `_overlay` (one packaged rule) with every other packaged unit removed."""
+    site = _iu.build_no_unit_site(tmp_path_factory.mktemp("site-nounit"),
+                                  ships=("rules/sample-packaged-rule.md",))
+    return _iu.overlay_pythonpath(site)
+
+
 @pytest.mark.parametrize("units", ["zero-units", "one-unit"])
-def test_check_compiled_file_absent(units):
+def test_check_compiled_file_absent(units, request):
     """s-1 (bsd-i1b1 r1, lead ruling (a)). In a git project whose layers compile to zero units,
     `--apply` writes no `.claude/rmx-instructions.json`, and the project is in sync without
     it: the absent file is `generated`, so release step 3 drops no new file into a consumer
@@ -705,9 +724,13 @@ def test_check_compiled_file_absent(units):
     root, proj = _iu.sandbox()
     _subprocess.run(["git", "init", "-q", str(proj)], check=True, capture_output=True,
                     timeout=10)
+    # L303 (2): zero units means no packaged unit either, so that case runs a refmatrix that
+    # ships none (the checkout's package ships I1.c's and I1.d's units).
+    pp = (dict(PYTHONPATH=request.getfixturevalue("_no_unit_site"))
+          if units == "zero-units" else {})
     if units == "one-unit":
         _iu.install_local(proj, ids=("sample-deny",))
-    r = _iu.apply(root, git=True)
+    r = _iu.apply(root, git=True, **pp)
     assert r.returncode == 0, _iu.out_of(r)
     if units == "zero-units":
         # F11 (the fold's GREEN mutation): `--apply` itself writes no table where there is no
@@ -717,7 +740,7 @@ def test_check_compiled_file_absent(units):
             f"--apply wrote {_iu.COMPILED} in a project with no units:\n{_iu.out_of(r)}")
     else:
         (proj / _iu.COMPILED).unlink()
-    r = _iu.check(root)
+    r = _iu.check(root, **pp)
     out = _iu.out_of(r)
     if units == "zero-units":
         assert r.returncode == 0, f"a unit-less project without a compiled file fails:\n{out}"

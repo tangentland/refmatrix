@@ -816,6 +816,11 @@ _SKILLS = {
     "dispatch-red-green": ("P", (_TE, _IM), 6_000, (("lead", "Agent", "main", None, "gate", None),)),
     "mutation-loop": ("P", (_TE,), 6_000, (("checklist", "Bash", "any", None, "gate", None),)),
 }
+# L303 (3): a skill's unit id IS its GMD `id:` (`instructions._parse`), and the packaged
+# self-audit skill's `self-audit` is `workflow/SELF_AUDIT.md`'s id, so a tree that ingests both
+# merges them on one doc. The skill keeps its NAME (`name:`, its directory, the agents'
+# `skills:` lines); its id, and so its unit id, is `skill-self-audit`.
+_UNIT_ID = {"self-audit": "skill-self-audit"}
 _PRACTICE_SKILLS = ("dispatch-red-green", "mutation-loop")
 _PRACTICE_SLOT = {"dispatch-red-green": "dispatch", "mutation-loop": "proof"}
 _GATES = [(sid, g[0]) for sid, spec in _SKILLS.items() for g in spec[3]]
@@ -849,10 +854,13 @@ def test_first_skills_are_units(sid):
     path = _skill_file(sid)
     assert path.is_file(), f"skill `{sid}` ({layer}) is not at {path.relative_to(u.REPO)}"
     unit = instructions.load_unit(path)
-    assert unit.id == sid and unit.kind == "skill", (sid, unit.id, unit.kind)
+    want_id = _UNIT_ID.get(sid, sid)
+    assert unit.id == want_id and unit.kind == "skill", (
+        f"skill `{sid}`: unit/GMD id {unit.id!r}, kind {unit.kind!r}; want {want_id!r}, skill")
     size = path.stat().st_size
     assert size <= limit, f"{sid}: SKILL.md is {size:,} B; the limit is {limit:,} B (#preloads)"
     fm, _ = u.frontmatter(path)
+    assert fm.get("name") == sid, f"skill `{sid}`: its `name:` is {fm.get('name')!r}"
     agents = {str(b.get("who"))[len("agent:"):] for b in unit.bind
               if b.get("event") == "SubagentStart" and str(b.get("who", "")).startswith("agent:")}
     assert agents == set(preloaded), (
@@ -901,6 +909,50 @@ def test_practice_tdd_names_its_slots():
         assert lines, f"practice.md does not put `{sid}` in its `{slot}` slot on one line"
 
 
+_GMD_ID_RE = re.compile(r"^id:\s*['\"]?([^'\"\s]+)", re.M)
+
+
+def _repo_gmd_ids() -> "dict[str, list[str]]":
+    """{GMD id: [file]} of this repository's GMD docs outside the package (`docs/`,
+    `workflow/`, the top-level and `.claude/` markdown), read from each frontmatter."""
+    out: "dict[str, list[str]]" = {}
+    files = [*u.REPO.glob("*.md"), *(u.REPO / ".claude").glob("*.md"),
+             *(u.REPO / "docs").rglob("*.md"), *(u.REPO / "workflow").rglob("*.md")]
+    for p in files:
+        try:
+            head = p.read_text(encoding="utf-8", errors="replace")[:2000]
+        except OSError:
+            continue
+        if not head.startswith("---\n") or 'gmd: "0.1"' not in head.split("\n---", 1)[0]:
+            continue
+        m = _GMD_ID_RE.search(head.split("\n---", 1)[0])
+        if m:
+            out.setdefault(m.group(1), []).append(str(p.relative_to(u.REPO)))
+    return out
+
+
+@pytest.mark.parametrize("planted", [False, True], ids=["packaged-skills", "planted-collision"])
+def test_packaged_skill_ids_do_not_collide(planted):
+    """L303 (3): no packaged skill's GMD id is the id of another GMD doc of this repository
+    (the packaged self-audit skill and `workflow/SELF_AUDIT.md` were both `self-audit`): a tree
+    that ingests both would merge them on one doc node. The planted case adds a skill whose id
+    is SELF_AUDIT.md's and must be reported."""
+    from refmatrix import instructions
+    repo_ids = _repo_gmd_ids()
+    assert "self-audit" in repo_ids, f"fixture: workflow/SELF_AUDIT.md's id not found"
+    ids = {x.id: x.where for x in instructions.load_layers(u.REPO).units
+           if x.kind == "skill" and x.layer == "packaged"}
+    if planted:
+        ids = {"self-audit": "planted/skills/self-audit/SKILL.md"}
+    hits = sorted(f"{sid} ({where}) = {repo_ids[sid]}" for sid, where in ids.items()
+                  if sid in repo_ids)
+    if planted:
+        assert hits and hits[0].startswith("self-audit "), "the guard cannot fail"
+        return
+    assert ids, "the package ships no skill"
+    assert not hits, f"a packaged skill's GMD id collides with a repo doc: {hits}"
+
+
 # ---- AC-11: the preload lists and the skills agree -------------------------------------------
 
 def test_preload_lists_match_skill_binds():
@@ -911,7 +963,9 @@ def test_preload_lists_match_skill_binds():
     from refmatrix import instructions
     layers = instructions.load_layers(u.REPO)
     assert not layers.errors, [str(e) for e in layers.errors]
-    skills = {x.id: x for x in layers.units if x.kind == "skill"}
+    # Keyed by the skill's NAME (its directory): an agent's `skills:` line names that, and the
+    # unit id may differ from it (L303 (3): `skill-self-audit`).
+    skills = {Path(x.where).parent.name: x for x in layers.units if x.kind == "skill"}
     binds = {sid: {str(b["who"])[len("agent:"):] for b in x.bind
                    if b.get("event") == "SubagentStart"
                    and str(b.get("who", "")).startswith("agent:")}
@@ -1450,3 +1504,65 @@ def test_a_packaged_file_is_one_graph_node(kind):
     assert len(docs) == 1, (
         f"{kind}: the store holds {len(docs)} docs for one packaged file (source "
         f"{rel_src}, copy {rel_copy}): {docs}")
+
+
+# ---- L303 (1): a removed GMD anchor leaves no entity (green's G3 / G4) -----------------------
+
+_XDOC = ('---\ngmd: "0.1"\nid: xdoc\ntitle: "L303 anchor fixture"\ntags: [l303]\n---\n\n'
+         "# L303 anchor fixture {{#root}}\n\nIntro.\n\n{sections}")
+_XDOC_BEFORE = _XDOC.format(sections="## Alpha {#alpha}\n\nAlpha text.\n\n"
+                                      "## Beta {#beta}\n\nBeta text.\n")
+_XDOC_AFTER = _XDOC.format(sections="## Alpha {#alpha}\n\nAlpha text, edited.\n\n"
+                                     "## Gamma {#gamma}\n\nGamma text.\n")
+
+
+def _anchor_entities(root: Path, anchor: str) -> "list[tuple[str, str]]":
+    """(kind, name) of every entity named for `xdoc#<anchor>` (any project prefix)."""
+    from refmatrix.store import Store
+    s = Store(root)
+    s.init()
+    try:
+        return sorted(s._connect().execute(
+            "SELECT kind, name FROM entities WHERE name LIKE ?",
+            (f"%xdoc#{anchor}",)).fetchall())
+    finally:
+        s.close()
+
+
+@pytest.mark.parametrize("route", ["sync", "reingest"])
+def test_a_removed_gmd_anchor_leaves_no_entity(route):
+    """L303 (1) (green-i1d's G3 / G4 survived): a GMD file is ingested, then edited so a
+    heading (`{#beta}`) is gone and another (`{#gamma}`) is new, then brought in again: by
+    `rmx sync --files` (`sync._sync_one`'s purge before the GMD pass) or by a full `rmx ingest`
+    of the project (`ingest._ingest_markdown_gmd`'s purge). Both through a sandbox daemon.
+    After it, no entity for the removed anchor remains, and the new one exists. AC-2 re-keyed
+    both purges to the file's path; keyed on the path-named doc (which bug-334 removed) they
+    never fire and the old anchor stays. Holds before and after 31.1 R6 (any rewrite of the
+    purge must still drop a removed anchor)."""
+    root, proj = u.sandbox()
+    doc = proj / "docs" / "xdoc.md"
+    doc.parent.mkdir(parents=True, exist_ok=True)
+    doc.write_text(_XDOC_BEFORE, encoding="utf-8")
+    if route == "sync":
+        args = ("sync", "--files", str(doc), "--project-root", str(proj))
+    else:
+        args = ("ingest", str(proj))
+    d = h.SandboxDaemon(root, RMX_NO_EMBED_WARMUP="1", RMX_RERANK="0")
+    try:
+        from refmatrix import daemon as daemon_mod
+        assert daemon_mod.ping(root, timeout=5, retries=0), "the sandbox daemon does not answer"
+        r = u.rmx(root, *args, timeout=300)
+        assert r.returncode == 0, f"first `rmx {' '.join(args[:1])}`: {u.out_of(r)}"
+        doc.write_text(_XDOC_AFTER, encoding="utf-8")
+        st = doc.stat()
+        os.utime(doc, (st.st_atime, st.st_mtime + 5))   # a newer mtime than the first pass saw
+        r = u.rmx(root, *args, timeout=300)
+        assert r.returncode == 0, f"second `rmx {' '.join(args[:1])}`: {u.out_of(r)}"
+    finally:
+        d.stop()
+    assert _anchor_entities(root, "alpha"), "fixture: the kept anchor `xdoc#alpha` is not in "\
+        "the store, so the file was never ingested"
+    assert _anchor_entities(root, "gamma"), (
+        f"{route}: the new anchor `xdoc#gamma` is not in the store; the second pass did not run")
+    stale = _anchor_entities(root, "beta")
+    assert not stale, f"{route}: the removed anchor `xdoc#beta` survives: {stale}"
