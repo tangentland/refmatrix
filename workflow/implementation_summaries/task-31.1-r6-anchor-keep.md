@@ -150,7 +150,7 @@ and 2 in `test_task3_6_r9_remedy`, which `d4680cb3` fixes). {#verify-body}
 | shard | result | new against the baseline |
 |---|---|---|
 | `311r6-green-verify-1` | 2 failed, 2084 passed, 1 xpassed (26 min) | **2**: [[#f9]] |
-| `311r6-green-verify-2` | not finished at the report (machine load 16) | to be read from the log |
+| `311r6-green-verify-2` | 12 failed, 2634 passed (47 min, load 16) | **1**: [[#f10]]; the other 11 are bug-297's `test_bug179_anchor_parity` cases |
 
 {#verify-results}
 
@@ -169,6 +169,19 @@ and 2 in `test_task3_6_r9_remedy`, which `d4680cb3` fixes). {#verify-body}
 
   GREEN recommends (a) and changed nothing pending the ruling.
   {#f9}
+- **F10, R6 removes a test's trigger (BLOCKING; reported to the lead).** The failing test is
+  `tests/test_sync_fails_loudly_r1.py::test_failed_watch_flush_is_printed_by_daemon_status_until_a_good_flush`,
+  with E `no matching rmxd.log line in 120.0s (39 touches)`: every watch flush succeeded.
+  - **The old trigger.** The test triggers a failed flush through the GMD dispatch's
+    `purge_path`: doc `docs/x.md` reuses memory `x`'s id, x's metadata is made unreadable, and an
+    edit made the guard raise `MemoryOwnershipError`. R6 removed that `purge_path`.
+  - **The new trigger.** An edit that keeps `x`'s anchors now writes in place and raises nothing.
+    The removal step still raises on an edit that *deletes* an anchor x owns, through
+    `_memory_owned_anchor_ids` (F7).
+  - **What it needs.** The test needs a trigger that still reaches a failure (for example, an
+    edit of `docs/x.md` that drops a heading), or a ruling. It is a test-side change, so it is
+    RED's.
+  {#f10}
 
 ## Self-audit {#self-audit}
 
@@ -196,7 +209,7 @@ and 2 in `test_task3_6_r9_remedy`, which `d4680cb3` fixes). {#verify-body}
             and the gmd_node guard (g7) have no reaching test: F3, F4.
 7 loud:     MemoryOwnershipError from the non-memory owned-anchor check propagates (F7); the
             removed rows are printed on every route (g3, g4 killed).
-8 handoff:  mutation 31 → task-31.6#ac-4 (L305); F1 → RED fold; F2/F3/F5 → RED adds, the lead's
+8 handoff:  mutation 31 → task-31.6#ac-4 (L305); F9, F10 → the lead's ruling; F1 → RED fold; F2/F3/F5 → RED adds, the lead's
             call; F6 → candidate bug row; F8 → I1.d AC-2 / bug-334.
 9 measure:  N/A. No number is claimed beyond the test counts in the logs.
 10 power:   RED at base 8 failed (311r6-red-2), e.g. "edit 1 via sync: the doc row or an anchor
