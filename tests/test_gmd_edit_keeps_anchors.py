@@ -658,7 +658,6 @@ def test_f5_the_daemon_ingest_path_op_returns_this_ops_removed_anchors(proj_daem
     assert removed.get("anchors_removed") == 1 and \
         removed.get("anchors_removed_names") == ["adoc#sec"], \
         f"the op's result does not carry this op's removed anchor: {removed}"
-    _write(a, _a(keep=True, sec=False, body="unused"))
     _write(a, _a(keep=True, sec=False).replace("Root prose.", "Root prose, edited."))
     after = op()
     assert after.get("anchors_removed") == 0 and after.get("anchors_removed_names") == [], \
