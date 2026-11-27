@@ -27,7 +27,7 @@ from pathlib import Path
 from typing import Callable, Iterable
 
 from refmatrix.memory_layout import SAVESTATE_MTYPE
-from refmatrix.store import Store
+from refmatrix.store import MemoryOwnershipError, Store
 
 
 def _doc_content_hash(path: Path) -> str:
@@ -760,6 +760,12 @@ class IngestStats:
     # removed with their links. The count is exact; the names, in removal order.
     anchors_removed: int = 0
     anchors_removed_names: list[str] = field(default_factory=list)
+    # Ruling L322 (26.2 r2 #s2-1's rule, kept under R6): a file whose removal
+    # step cannot decide memory ownership (`MemoryOwnershipError`) is refused
+    # PER PATH -- nothing removed, no pass 2, no content hash, so the next run
+    # retries it -- and the rest of the batch commits. `[path, message]`, the
+    # shape `sync`'s `memory_ownership_errors` carries.
+    memory_ownership_refused: list[list[str]] = field(default_factory=list)
 
     @property
     def refresh_pending(self) -> int:
@@ -788,7 +794,8 @@ class IngestStats:
                 "pending_dropped": self.pending_dropped,
                 "denotes_added": self.denotes_added,
                 "anchors_removed": self.anchors_removed,
-                "anchors_removed_names": list(self.anchors_removed_names)}
+                "anchors_removed_names": list(self.anchors_removed_names),
+                "memory_ownership_refused": [list(r) for r in self.memory_ownership_refused]}
 
     def refresh_lines(self, *, always: bool = False) -> list[str]:
         """`<term>: N` for the four refresh terms (AC-3). The bridge report
@@ -863,6 +870,11 @@ class IngestStats:
         if self.denotes_added:
             lines.append(f"denotes links added: {self.denotes_added}")
         lines.extend(anchors_removed_lines(self.anchors_removed, self.anchors_removed_names))
+        if self.memory_ownership_refused:
+            lines.append(f"memory_ownership_refused: {len(self.memory_ownership_refused)} "
+                         f"(file(s) not re-derived; their entities kept)")
+            for path, msg in self.memory_ownership_refused:
+                lines.append(f"  {path}: {msg}")
         if self.unresolved:
             lines.append(f"unresolved refs: {len(self.unresolved)}"
                          + (f" ({self.pending_recorded} rel: line(s) recorded as pending: "
@@ -1785,9 +1797,21 @@ def ingest_gmd_paths(
     # already moved to that file's path and is not selected; BEFORE pass 2, so
     # a re-derived citer's own lines are re-derived against the final rows
     # (31.6's unlink rule runs after the doc's pass-2 writes, #r6-removed-r5).
+    #
+    # A file whose stale rows include an anchor whose ownership cannot be read
+    # (`MemoryOwnershipError`) is refused PER PATH (ruling L322; 26.2 r2 #s2-1):
+    # nothing of it is removed, pass 2 skips it and stamps no content hash (so
+    # the next run retries it), and it is named in `memory_ownership_refused`.
+    # Raised here it would roll back every healthy file of the batch.
+    refused_docs: set[int] = set()
     for _path, _resolved, _doc in rederived:
-        _remove_stale_gmd_rows(
-            store, _stale_gmd_rows(store, _path, _resolved, _doc, as_memory=as_memory), stats)
+        try:
+            _stale = _stale_gmd_rows(store, _path, _resolved, _doc, as_memory=as_memory)
+        except MemoryOwnershipError as exc:
+            stats.memory_ownership_refused.append([str(_path), str(exc)])
+            refused_docs.add(id(_doc))
+            continue
+        _remove_stale_gmd_rows(store, _stale, stats)
 
     # Every name this batch registers -- doc ids, anchor nodes, ADR slash
     # aliases, skipped (unchanged) docs included: a pending `rel:` line whose
@@ -1826,6 +1850,10 @@ def ingest_gmd_paths(
 
     pass2_processed = 0
     for doc in docs:
+        if id(doc) in refused_docs:
+            # refused per path above (L322): not re-derived, no hash stamped
+            pass2_processed += 1
+            continue
         doc_eid = eid_by_name[doc.doc_id]
         # Resume skip: pass1 found a matching gmd_content_hash. The
         # file's rels were persisted in the prior ingest's pass2 (hash

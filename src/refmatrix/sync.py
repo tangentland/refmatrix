@@ -380,7 +380,12 @@ def _sync_paths(
             added += gmd_stats.docs
             anchors_removed += gmd_stats.anchors_removed
             anchors_removed_names.extend(gmd_stats.anchors_removed_names)
-            touched_existing.extend(gmd_paths)
+            # A file the GMD pass refused (L322) is refused like `_sync_one`'s
+            # refusals: named in the report, not touched (no semantic pass, no
+            # mtime stamp), so the flush re-queues it and the next sync retries.
+            refused.extend([list(r) for r in gmd_stats.memory_ownership_refused])
+            refused_gmd = {r[0] for r in gmd_stats.memory_ownership_refused}
+            touched_existing.extend(ap for ap in gmd_paths if str(ap) not in refused_gmd)
         elif gmd_paths:
             cancelled = True
 
