@@ -8,7 +8,7 @@ metadata:
   status: approved
   plan: plan-31-pre-mod-loose-ends
   created: 2026-11-15
-  updated: 2026-11-15
+  updated: 2026-11-26
 ---
 
 # Task 31.6: one wikilink resolver {#root}
@@ -43,6 +43,24 @@ rel: depends-on -> [[plan-31b-spec-census]]
 rel: reinforces -> [[feedback_clean_corpus_hides_a_dead_gate]]
 rel: reinforces -> [[feedback_converge_repeated_shapes]]
 rel: related-to -> [[task-31.1-frontmatter-type-refusal]]
+
+**Amended 2026-11-26 (spec alignment).** align-row5 checked this spec against `master`
+`6aae8a2a`; the lead adopted its amendments as written (L295 (5)). Nothing here is built yet,
+and every requirement stands. What changed:
+- **Size (L295 (1)):** large. RED and GREEN are in separate hands, with one ch-bsd pass and no
+  further spec round (L244, Q72 = b).
+- [[#r5-two-entries]]: `Store.link_part_of` has a fourth caller (`hook_writes.py`); the entry
+  count is still two.
+- [[#census-other]]: bug-325's `SupersedeView` is named as a reader of bound edges.
+- [[#r9-reingest]]: Q40 is answered (L162). [[#ac-9]], [[#ac-13]] and R10's apply are window
+  items after the code merge, and bug-251 and bug-221 close at that window, not at the merge.
+- [[#r10-op]] and [[#ac-12]]: the dry run also prints the `supersedes` / `amends` count.
+- [[#acceptance]] and [[#files-list]]: the new test file is named for the behaviour
+  (`tests/test_gmd_link_resolver.py`); the old name fails `tests/test_suite_discipline.py`.
+- Depends on both of 31.1's merges (its R6 merges first and on its own, L295 (2)).
+{#amended-2026-11-26}
+
+rel: derives-from -> [[spec-alignment-2026-11-26#row-5]]
 
 ## Why {#why}
 
@@ -334,6 +352,12 @@ Ruling L132 keeps this requirement. {#r5-body}
   evidence on the copy. This task's assertion is that the shipped list **equals the census
   record's unowned rows**, two today; bug-185's AC-15 is amended by its owner to read the
   same. A third producer the walk finds is classed the same way and added before RED.
+  **Re-read 2026-11-26 at `6aae8a2a` (L295 (5)):** `Store.link_part_of` has a fourth caller,
+  `hook_writes.py` (C2), beside the three in `cli.py`, `consolidate.py` and `daemon.py`. It
+  has the same signature and writes the same shape, so the list still has two entries. The
+  lines in the table moved (`link_part_of` is at `store.py:2694`; its callers at
+  `cli.py:1960`, `consolidate.py:798`, `daemon.py:5663`, `hook_writes.py:325`); R0's walk
+  reads them by symbol. bug-218 is still `suspected` and bug-265 `open`.
   {#r5-two-entries}
 - **What each entry costs.** A stale key that matches an entry is skipped and counted, not
   unlinked. R10 states that cost for the `memory_link` entry (a node → memory key). The
@@ -436,7 +460,14 @@ links stay bound as they are. {#r9-body}
   release: backups first, announced, its own user go ([[orchestration#release]] step 4).
   When it runs is Q40's ([[plan-of-plans#questions]], open: one reingest window for 31.1,
   31.6 and 26.5, or one each); this spec needs only that [[#r10]] and [[#ac-9]] follow it in
-  the same window. {#r9-reingest}
+  the same window.
+  **Answered (L162, Q40 = a; written in 2026-11-26, L295 (5)):** one forced reingest per
+  store, after 31.1, 31.6 and 26.5 have all landed; refmatrix's is at 26.8, the other stores'
+  in their plan-27 windows. This task's re-bind and the 114-edge cleanup ride that window. So
+  [[#ac-9]], [[#ac-13]] and [[#r10]]'s apply are window items that follow the code merge, and
+  the merge does not wait for them. bug-251 and bug-221 close at the window, on the recount;
+  until then their registry rows say the fix is merged and the store is not yet re-bound.
+  {#r9-reingest}
 - **The recount is the proof**, on the dev store after that run ([[#ac-9]]). {#r9-recount}
 - **Every other store is a separate user go**, per store. Until a store is re-derived its
   stem, project and folded links stay as they are today; nothing gets worse. The fleet's
@@ -499,7 +530,9 @@ manifest, in the same user-gated window as the reingest. {#r10-body}
 - **The op.** `rmx repair-index --rel-residue` (a verb, a daemon op and the CLI flag, beside
   `--entities` and `--fragments`). With `--dry-run` it prints the count of the class, the
   count that has the right twin, the `reinforces` count, and the other evidence-less edges
-  by shape, and writes nothing. Without it: the manifest first, then one `Store.unlink` per
+  by shape, and writes nothing. It also prints the class's `supersedes` / `amends` count
+  (added 2026-11-26, L295 (5)): since bug-325 those are the edges the push channels act on
+  ([[#census-other]]). Without it: the manifest first, then one `Store.unlink` per
   edge (logged, so a replay agrees), then the `commit` record. {#r10-op}
 - **The manifest** is `.refmatrix/removal/<id>.cleanup.jsonl`, one record per edge in 22.2
   R4's link form ([[task-22.2-repair-then-remove#r4]]): the linkage, both ends by partition,
@@ -515,7 +548,9 @@ manifest, in the same user-gated window as the reingest. {#r10-body}
 
 ## Acceptance criteria {#acceptance}
 
-New tests live in `tests/test_bug251_one_resolver.py` unless said otherwise.
+New tests live in `tests/test_gmd_link_resolver.py` unless said otherwise. (Renamed
+2026-11-26, L295 (5): the spec's first name, `test_bug251_…`, matches `^test_bug\d` and fails
+`tests/test_suite_discipline.py::test_no_new_round_named_test_files`.)
 
 - **AC-1: the three real shapes bind the doc.** On a throwaway store, three docs shaped like
   the live ones: file `CLAUDE.md` with `id: claude`; a doc with `id: proj/system_design_review`
@@ -615,7 +650,8 @@ New tests live in `tests/test_bug251_one_resolver.py` unless said otherwise.
   `target_unresolved` 355). The loss of inbound edges on every doc edit (bug-264) is fixed by
   31.1 before this task ([[task-31.1-frontmatter-type-refusal#r6]]), so it no longer undoes
   what the reingest binds. **Measurement**,
-  on the live store's copy, after the user's go. {#ac-9}
+  on the live store's copy, after the user's go. A window item, after the code merge
+  (L162; [[#r9-reingest]]). {#ac-9}
 - **AC-10: the repo is clean under the new lint.** `./scripts/lint-gmd.sh` exits 0 after
   [[#r6]]'s docs commit. Its precondition is the lead's edit of the 35 folded links in the
   memory dir, which the gate scans; the summary names the commit or the date of that edit.
@@ -634,12 +670,15 @@ New tests live in `tests/test_bug251_one_resolver.py` unless said otherwise.
   stamp) it still refuses; after `rmx reingest --force` on the throwaway store it applies; a
   marker row whose code hash is not the running code's refuses. The marker row's `code_hash`
   equals `derive_code_hash("gmd")`, its `counts` holds the two stated keys, and no
-  `derive_stamps` row is named `reingest-force`. **RED** at base (the flag does not exist). {#ac-12}
+  `derive_stamps` row is named `reingest-force`. The dry-run leg also asserts the
+  `supersedes` / `amends` count line of [[#r10-op]] (added 2026-11-26, L295 (5)). **RED** at
+  base (the flag does not exist). {#ac-12}
 - **AC-13: the dev store's residue.** In the reingest window, after the reingest:
   the dry run's class count equals `rel_residue_census.py`'s on a copy taken just before
   (114 on the copy of 2026-11-15 02:34, 18 of them `reinforces`; the count is taken again
   then); after the apply the class count is 0, the manifest holds one record per edge, and
-  the other shapes' counts are unchanged. **Measurement**, on the lead's run. {#ac-13}
+  the other shapes' counts are unchanged. **Measurement**, on the lead's run. A window item,
+  after the code merge (L162; [[#r9-reingest]]). {#ac-13}
 - **AC-11: no extra read when ids resolve.** A batch whose links all resolve by `id` runs no
   index query (asserted by counting the statement, or by a store double that fails on it).
   **RED** only if the index is built eagerly; written as a guard. {#ac-11}
@@ -700,7 +739,14 @@ New tests live in `tests/test_bug251_one_resolver.py` unless said otherwise.
 Other readers of a link's doc part, checked and unchanged: `rmx context` / `resolve_entity`
 (names, not links), `brief.py`'s own `parse_gmd` (a different function), `tools/gmd/slice.py`
 and `audit.py` (they do not resolve cross-doc targets against a corpus; R0 confirms by grep
-and says so). {#census-other}
+and says so).
+**Added 2026-11-26 (L295 (5)): a reader of bound edges.** bug-325's `SupersedeView`
+(`supersede.py`, on `master` since `8c92b682`) reads `supersedes` and `amends` rows from
+`entity_links` with no evidence check, for the three push channels. It does not resolve
+links, so this task changes no code there. What this task binds or leaves is what it acts on:
+a stale edge (bug-221) hides or annotates a memory on those channels until [[#r5]] removes
+it, and an edge misbound to a path-less concept is dropped there as `skipped_endpoints` until
+the reingest re-binds it ([[#r9-reingest]]). {#census-other}
 
 ## Files {#files}
 
@@ -717,7 +763,7 @@ the `repair-index --rel-residue` verb, daemon op and CLI flag (R10; `verbs.py`, 
 the `cli` module that holds `repair_index`, and the removal module for the selection);
 `tests/test_bug179_anchor_parity.py` (the blob test's parametrize); each in-reach producer
 site the census names (an evidence write; none is known before the walk); `docs/gmd/SPEC.md`; the docs commit
-of [[#r6]]; new `tests/test_bug251_one_resolver.py`; `workflow/bug_registry.md` (bug-251, bug-221); the implementation summary. {#files-list}
+of [[#r6]]; new `tests/test_gmd_link_resolver.py` (renamed 2026-11-26, [[#acceptance]]); `workflow/bug_registry.md` (bug-251, bug-221); the implementation summary. {#files-list}
 
 ## Risks {#risks}
 

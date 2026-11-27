@@ -8,7 +8,7 @@ metadata:
   status: approved
   plan: plan-31-pre-mod-loose-ends
   created: 2026-11-15
-  updated: 2026-11-15
+  updated: 2026-11-26
   revision: 3
 ---
 
@@ -36,6 +36,26 @@ rel: related-to -> [[task-31.3-ledger-anchor-guard]]
 rel: related-to -> [[bug_registry#registry]]
 rel: related-to -> [[orchestration#planning]]
 rel: reinforces -> [[feedback_clean_corpus_hides_a_dead_gate]]
+
+**Amended 2026-11-26 (spec alignment).** align-row5 checked this spec against `master`
+`6aae8a2a`; the lead adopted its amendments as written (L295 (5)) and the user answered
+Q103-Q105. Nothing here is built yet and no disposition changes. What changed:
+- **Size (L295 (1)):** small. The task touches no `src/`, so one agent writes the test and the
+  fix. The mutation rows stand (L244, Q74 = a). No further spec round (L244, Q72 = b).
+- [[#r4-rel]]: bucket 3 is expected empty at base (both of its docs are on `master` now).
+- [[#r5-list]] and [[#r5-added]] (new): the rule is named (census R097, R098), the ORCHESTRATION site is re-cited, and
+  three statements are added; `~/.claude/MEMORY-RULES.md:92` is rewritten in the same edit as
+  D10's line (Q104 = a).
+- [[#ac-1]]: the real-gate test extends the `devtree` file; the new file keeps the synthetic
+  criteria.
+- [[#census-table]]: the `src/refmatrix/` row is corrected (bug-343 named).
+- [[#files-table]] and [[#files-instruction-note]]: follow the three items above.
+- [[#risks-list]] item 1: corrected; nothing shows the finding at write time (Q105 = a).
+- [[#d9]]: the forward edge is `rel: supersedes`, and it changes retrieval (Q103 = a).
+- [[#d10]]: the second `MEMORY-RULES.md` line (Q104 = a).
+{#amended-2026-11-26}
+
+rel: derives-from -> [[spec-alignment-2026-11-26#row-5]]
 
 ## Why {#why}
 
@@ -134,7 +154,7 @@ accepts rmx-side types MEMORY-RULES does not list (its own comment: `curated`, `
 |---|---|---|
 | the target doc and anchor exist on `master` | 7 | the code span becomes the wikilink it stood for. This is the conversion [[orchestration#planning]] step 7 asks for at merge, which did not happen |
 | the doc exists, the anchor does not (`task-bug185-bulk-gmd-ingest` `#r10` and `#open-finish-stop`, `plan-26-memory-organisation` `#user-gates`, `bug_registry` `#bug-212` and `#bug-214`) | 8 | a wikilink to the doc, or to its nearest existing anchor (`#registry` for a registry row); the cited name is kept in the line's attributes |
-| the doc is not on `master` (`task-dq1-operational-content-out-of-graph`, `task-25.1b-hook-output-ladder-and-spill`) | 7 | the `rel:` line becomes a prose sentence with the id as a code span. It is not an edge until the doc exists |
+| the doc is not on `master` (`task-dq1-operational-content-out-of-graph`, `task-25.1b-hook-output-ladder-and-spill`) | 7 | the `rel:` line becomes a prose sentence with the id as a code span. It is not an edge until the doc exists. **Amended 2026-11-26 (L295 (5)):** both docs are on `master` now, so this bucket is expected empty at base and their 7 lines (5 + 2) land in the first or second bucket. A line lands here only if its doc is still not on `master` |
 | the target is not a GMD doc (`.claude/agents/ch-bsd.md#…` 5, `docs/` 1) | 6 | prose |
 {#r4-rel}
 
@@ -151,10 +171,28 @@ summary lists the nine with the doc chosen. {#r4-stem}
 
 - `CLAUDE.md` `#graph-markdown` and `#before-commit`: "zero errors" becomes "exit 0: zero errors
   and zero warnings".
-- [[orchestration#reports]] step 4: "0 errors" becomes "exit 0".
+- [[orchestration#reports]]: "0 errors" becomes "exit 0". The site is the sentence "Lint
+  (`./scripts/lint-gmd.sh`, 0 errors) before the commit"; the paragraph has no numbered steps
+  now.
 - `.gmd/config.yml`: the `extra_verbs` comment says a custom verb is declared there or fails
   the gate.
 {#r5-list}
+
+**Amended 2026-11-26 (L295 (5), Q104 = a).** The rule these statements carry is census rows
+R097 and R098 (`workflow/measurements/instruction-census-2026-11-24.md`). R5 edits every
+statement of it that is present at the task's base, and three were missing from the list:
+- `.claude/PROJECT_PROFILE.md` `#constraints`: "Zero lint errors before commit" gets the same
+  wording as `CLAUDE.md`.
+- `docs/gmd/PRIMER.md` `#rel`: "Custom verbs are legal (lint warns, doesn't fail)" says the
+  opposite of D8. It becomes: a custom verb is declared in `.gmd/config.yml` `extra_verbs`, and
+  an undeclared verb fails this repository's gate.
+- `~/.claude/MEMORY-RULES.md` `#validation`: "Custom-verb warnings OK" says the opposite too.
+  The line is rewritten to say an undeclared verb fails refmatrix's repo gate and is declared
+  in `.gmd/config.yml` `extra_verbs`. The file is the user's: this is the lead's edit, made in
+  the same edit as D10's line ([[#d10]]; Q104 = a).
+
+If I1.e or I1.f has merged by the task's base, the statement that moved into its `gmd-lint`
+check or its `gmd-docs` rule is edited there instead, in that unit's text. {#r5-added}
 
 ### Overlap with 31.6 {#overlap-31-6}
 
@@ -199,7 +237,13 @@ Tests are in `tests/test_gmd_zero_warnings.py` unless named.
   `tests/test_gmd_lint_requires_version.py::test_the_repo_scope_is_clean_under_the_stricter_gate`
   does (a decoy home holding a copy of the memory dir the gate's resolver finds) and asserts
   exit 0 and a summary line of `0 errors, 0 warnings`. Where the resolver finds no memory dir
-  the same test runs on the 37 in the repository. {#ac-1}
+  the same test runs on the 37 in the repository.
+  **Amended 2026-11-26 (L295 (5)):** this test is added to
+  `tests/test_gmd_lint_requires_version.py`, not to the new file. The harness it uses reads
+  `RMX_SANDBOX_REAL_HOME`, which makes its whole file `devtree` tier (`tests/tiering.py`), and
+  that file is already `devtree` and in `ALWAYS_FILES`. `tests/test_gmd_zero_warnings.py` keeps
+  the synthetic criteria (AC-2 to AC-5 and AC-7), so they still run on the lanes. AC-1 is
+  proven in the dev tree. {#ac-1}
 - **AC-2 (RED at base: exit 0): each class fails the real gate.**
   `test_each_warning_class_fails_the_gate[<class>]`, parametrised over every warn class the
   linter has (four today): a gate tree built by `tests/gmd_gate_tree.py`
@@ -245,7 +289,7 @@ Tests are in `tests/test_gmd_zero_warnings.py` unless named.
 | `tools/gmd/lint.py` through `scripts/lint-gmd.sh` | `CLAUDE.md` `#before-commit`, [[orchestration#reports]], `tests/test_gmd_lint_requires_version.py`, `tests/test_lint_gmd_memdir_fallback.py`, and every test that builds a gate tree through `tests/gmd_gate_tree.py` (after 31.3: `test_bug179_anchor_parity`, `test_bug216_rev4`, `test_bug216_scope_parity`, `test_bug230_repo_scope_gate`, `test_ledger_anchor_guard`, `test_gmd_gate_tree`) | strict. A fixture tree that holds a warning today would start failing: step 0 runs those files against the new wrapper and lists any that do |
 | `tools/gmd/lint.py` called directly by tests | `tests/test_gmd_lint_requires_version.py` and the bug-179 tests | unchanged: no `--strict` |
 | the upstream copy, `~/claude_tools/gmd/lint.py` | the user-level memory hook (one file, counts `error:` lines); `tools/gmd/lint-memory.sh`; the `gmd-curator` agent template; other projects | unchanged without the flag. The enum line removes a warning for every project whose save-states rmx writes |
-| `src/refmatrix/` | comments only (`ingest_gmd.py`, `cli.py`); nothing runs the linter | none |
+| `src/refmatrix/` | **corrected 2026-11-26 (L295 (5)):** two sites run the upstream linter on one file, without `--strict`: save-state's lint leg in `handoff.py`, and `gmd_curator.py`. (The row said "comments only; nothing runs the linter") | unchanged without the flag; the enum line removes one warning from every save-state's lint leg. That leg hands the agent every standing warning of the file it lints; that is bug-343 (L295 (3)), outside this task |
 {#census-table}
 
 ## Files {#files}
@@ -255,24 +299,35 @@ Tests are in `tests/test_gmd_zero_warnings.py` unless named.
 | upstream GMD repository: `lint.py`, its gate test | `--strict`; `session/recall-state`. Landed by the lead (D10, decided) |
 | `tools/gmd/lint.py` | re-vendored from the committed upstream blob |
 | `scripts/lint-gmd.sh` | passes `--strict` |
-| `tests/test_gmd_zero_warnings.py` | new |
+| `tests/test_gmd_zero_warnings.py` | new: AC-2 to AC-5 and AC-7 |
+| `tests/test_gmd_lint_requires_version.py` | gains [[#ac-1]]'s test (amended 2026-11-26) |
 | 19 files (18 `workflow/bullshit/` reports, `docs/gmd-migration-guide.md`) | 28 `rel:` lines ([[#r4-rel]]) |
 | `docs/INDEX.md`, `docs/adr-format.md`, `docs/agent-doc-primer.md`, `docs/architecture/ARCHITECTURE_INDEX.md`, `docs/architecture/README.md` | 9 links ([[#r4-stem]]) |
 | 5 memory files, and 1 more for the missing forward edge, outside the repository | the lead's edit (D9, decided) |
-| `~/.claude/MEMORY-RULES.md`, the user's global file | one line naming `session/recall-state` as the type rmx writes on save-states; the lead's edit (D10) |
-| `CLAUDE.md`, `workflow/ORCHESTRATION.md`, `.gmd/config.yml` | [[#r5]] |
+| `~/.claude/MEMORY-RULES.md`, the user's global file | one line naming `session/recall-state` as the type rmx writes on save-states; the lead's edit (D10). In the same edit, its "Custom-verb warnings OK" line is rewritten ([[#r5-added]]; Q104 = a) |
+| `CLAUDE.md`, `workflow/ORCHESTRATION.md`, `.gmd/config.yml`, and (amended 2026-11-26) `.claude/PROJECT_PROFILE.md`, `docs/gmd/PRIMER.md` | [[#r5]] |
 | `workflow/implementation_summaries/task-31.4-retire-standing-warnings.md` | new |
 {#files-table}
 
 `CLAUDE.md` is an instruction file. Its two edits are part of what the user approves with this
-plan; the implementer makes exactly those and quotes the diff in the summary.
+plan; the implementer makes exactly those and quotes the diff in the summary. The one-line
+edit to `.claude/PROJECT_PROFILE.md` ([[#r5-added]], amended 2026-11-26) is held to the same
+rule.
 {#files-instruction-note}
 
 ## Risks {#risks}
 
 1. **A memory written by any session can now turn the repository gate red** (an undeclared
    verb, a mistyped type). That is the intent: the memory dir is already in the gate's scope
-   for errors. The memory hook shows the finding at write time, as a warning.
+   for errors. **Corrected 2026-11-26 (L295 (5), Q105 = a):** nothing shows the finding at
+   write time; the next docs commit's gate does. The user-level memory hook
+   (`lint-memory-gmd.sh`) exits 0 with no message when the linter reports no error, so a
+   warn-only memory file is silent there. (This item said the hook shows it "at write time, as
+   a warning"; that was already false at approval.) The hook stays as it is: in single-file
+   mode nearly every memory carries `dangling-doc` warnings, so printing warn lines would cost
+   tokens on every write. The write-time statement is one clause added to I1.f's
+   `memory-files` skill, in its `#write` text (`task-I1.f-rules-and-nested`): an undeclared
+   verb or an unknown type fails the repository gate.
 2. **The gate differs by machine.** With no memory dir, 52 of today's instances are out of
    scope, and so are the memory-dir fixes. AC-1 passes there on the repository's 37.
 3. **Two repositories.** The upstream commit must exist before the vendored copy can pass
@@ -313,11 +368,21 @@ row is the record; this section says where each decision lives in the spec.
   on the newer memory; `project_daemon_ingest_hard_death_open` gets its forward edge added on
   `project_daemon_ingest_jetsam_diagnosed` first. The edit is the lead's, applied at the merge.
   Not taken: admitting the two verbs to the vocabulary. Amended into the `unknown-verb` row of
-  [[#r2-table]], step 2 of [[#r4-steps]], [[#files-table]]. {#d9}
+  [[#r2-table]], step 2 of [[#r4-steps]], [[#files-table]].
+  **Amended 2026-11-26 (Q103 = a):** the forward edge added is `rel: supersedes`. The newer
+  memory carries `amends` toward its predecessor today, and the predecessor's own line says
+  `superseded-by`. Since bug-325 (`8c92b682`) the three push channels read `supersedes` and
+  `amends` edges (`supersede.py`), so this edge is a retrieval change: those channels then
+  deliver `project_daemon_ingest_jetsam_diagnosed` in place of
+  `project_daemon_ingest_hard_death_open`. The lead announces it as one when the edit is made.
+  Dropping the five inverse lines changes nothing those channels read. {#d9}
 - **plan-31 D10: the upstream GMD linter is changed.** `--strict` and the
   `session/recall-state` enum line land in the GMD repository (public; the user pushes), and
   one line in `~/.claude/MEMORY-RULES.md` names the save-state type. Amended into [[#r1]],
-  [[#r3]], step 1 of [[#r4-steps]], [[#ac-4]], [[#ac-5]], [[#ac-6]], [[#files-table]]. {#d10}
+  [[#r3]], step 1 of [[#r4-steps]], [[#ac-4]], [[#ac-5]], [[#ac-6]], [[#files-table]].
+  **Amended 2026-11-26 (Q104 = a):** D10's consent covered one line of that file. The user
+  agreed to a second: its "Custom-verb warnings OK" line is rewritten in the same edit
+  ([[#r5-added]]). {#d10}
 
 ## Design choices in this draft {#spec-decisions}
 

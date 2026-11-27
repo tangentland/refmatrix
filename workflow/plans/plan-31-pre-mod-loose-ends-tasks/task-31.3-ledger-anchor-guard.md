@@ -8,7 +8,7 @@ metadata:
   status: approved
   plan: plan-31-pre-mod-loose-ends
   created: 2026-11-15
-  updated: 2026-11-15
+  updated: 2026-11-26
   revision: 3
 ---
 
@@ -38,13 +38,40 @@ rel: related-to -> [[orchestration#reports]]
 rel: reinforces -> [[feedback_clean_corpus_hides_a_dead_gate]]
 rel: reinforces -> [[feedback_converge_repeated_shapes]]
 
+**Amended 2026-11-26 (spec alignment).** align-row5 checked this spec against `master`
+`6aae8a2a`; the lead adopted its amendments as written (L295 (5)). Nothing here is built yet and
+the rule is unchanged. What changed:
+- **Size (L295 (1)):** small. The task touches no `src/`, so one agent writes the test and the
+  fix. The mutation rows stand (L244, Q74 = a: a gate script outside `src/` counts as `src/`).
+  No further spec round (L244, Q72 = b).
+- [[#why-body]]: the claim is narrowed to the window bullets and the two other shapes; bug-344.
+- [[#baseline-recount]] (new) and [[#baseline-undated]]: the recount, and the former-anchors
+  list's new home.
+- [[#r4-body]]: the sentence R4 adds, for the procedure text as it now stands.
+- [[#r5-done]] (new): steps 1 and 2 of [[#r5-steps]] are done; the census is re-recorded at the task's base; step 3's
+  test is `devtree` tier.
+- [[#r6-list]]: the helper's root and its dev interpreter.
+- [[#r6-bypass]] and [[#ac-10]]: a literal stub wrapper is exempt, with a planted stub case.
+- [[#ac-7]], [[#ac-8]], [[#ac-9]]: the doc count, where each run happens, and what "script or
+  tool path" means.
+- [[#census-table]]: two more callers of the real wrapper.
+{#amended-2026-11-26}
+
+rel: derives-from -> [[spec-alignment-2026-11-26#row-5]]
+
 ## Why {#why}
 
 On 2026-11-13 three ch-bsd ledger bullets were committed cut to their first line, with no body
 and no `{#id}`. Each was a lesson another run was meant to recall, and none was addressable.
 The lint passed, because a bullet without an anchor is legal GMD (bug-242). The bullets were
-restored; nothing stops the next cut. [[orchestration#reports]] step 3 now tells the lead to
-copy whole blocks "each ending in exactly one `{#id}`", and nothing checks that either.
+restored; nothing in the repo stops a cut in the window. [[orchestration#reports]] tells the
+lead to copy any new IMPRESSIONS bullet whole, and nothing checks that either.
+**Narrowed 2026-11-26 (L295 (5)):** 287 of the 302 archive bullets have a `[[ledger#id]]`
+pointer in the register (`workflow/bullshit/IMPRESSION_ANCHORS.md`), so a cut that drops such an
+anchor already fails lint as `dangling-anchor`. Unguarded are the 30 dated bullets of the
+`IMPRESSIONS.md` window (bug-242's own shape), the multi-anchor and not-last shapes, and the 15
+bullets with no pointer, which are exactly D7's 15 ([[#d7-ids]]). The lead adds those 15 ids to
+the register (bug-344, L295 (3)).
 {#why-body}
 
 ## Measured (2026-11-15) {#baseline}
@@ -62,6 +89,12 @@ re-counted the 15 with its own parser in r1 and got the same split.
 | **total** | 17 | 312 | 297 | **15** |
 {#baseline-table}
 
+**Recount 2026-11-26, at `6aae8a2a` (align-row5, same script).** 18 ledger docs
+(`IMPRESSIONS.md` plus 17 archives, all tagged `ledger-archive`), 332 dated bullets, 332 ending
+in exactly one `{#id}`, none without. `IMPRESSIONS.md` is 50 lines with 30 dated bullets and no
+undated one. The table above is the 2026-11-15 reading and stays as history; the task recounts
+at its base and works from that count. {#baseline-recount}
+
 No bullet has two anchors, and none has its anchor anywhere but the end. {#baseline-none}
 
 **The 15 are whole bullets, not cut ones.** Each ends in a full sentence; it was written before
@@ -70,9 +103,11 @@ ids were routine and never got one. They are in six folded ledgers, listed with 
 
 Two more facts the rule has to respect:
 
-- The ledgers also hold 19 undated top-level bullets (in `…_2026_10_07` and `…_2026_10_14`),
-  and `IMPRESSIONS.md` holds 42 (its former-anchors list). The plan's rule is about dated
-  bullets; these are counted and printed, not checked. {#baseline-undated}
+- The ledgers also hold undated top-level bullets (19 on 2026-11-15, in `…_2026_10_07` and
+  `…_2026_10_14`). The plan's rule is about dated bullets; these are counted and printed, not
+  checked. `IMPRESSIONS.md` holds none now: its former-anchors list moved to
+  `workflow/bullshit/IMPRESSION_ANCHORS.md` (id `bsd-impression-anchors`, `0cb5a33c`), which is
+  not a ledger doc and is correctly not selected. {#baseline-undated}
 - The ledgers live in the memory dir, outside the repository. `scripts/lint-gmd.sh` adds that
   dir to its scope when its resolver (`scripts/gmd_memdir.py`, T0.1') finds one. Where it finds
   none, only `IMPRESSIONS.md` is checked, and the summary line shows one ledger doc.
@@ -135,8 +170,11 @@ parity for bug-216). {#r2-why}
 
 ### R4: the procedure says what checks it {#r4}
 
-[[orchestration#reports]] step 3 gains: "checked by step 4's gate". No other process text
-changes. {#r4-body}
+[[orchestration#reports]] is now one paragraph with no numbered steps, and it no longer says
+"each ending in exactly one `{#id}`". R4 adds, after "copy any new IMPRESSIONS bullet whole":
+"(each ends in exactly one `{#id}`; the lint gate below checks it)". No other process text
+changes (amended 2026-11-26, L295 (5); it was "step 3 gains: checked by step 4's gate").
+{#r4-body}
 
 ### R5: the ledger edit comes before GREEN {#r5}
 
@@ -152,6 +190,11 @@ commit. The order is the guarantee:
    runs the new step against a copy of the memory dir, and it fails on any of the 15 still
    without an id.
 {#r5-steps}
+
+Steps 1 and 2 are done: D7 was applied on 2026-11-15, and all 15 ids are present at `6aae8a2a`
+(3 + 2 + 3 + 2 + 2 + 3). The census is re-recorded at the task's base, and that output is the
+one [[#ac-11]] quotes. Step 3's test file is `devtree` tier (`tests/tiering.py`, L192, L197):
+it runs in the dev tree, not on a lane (amended 2026-11-26, L295 (5)). {#r5-done}
 
 RED may be written before step 1: its fixtures are synthetic. {#r5-red}
 
@@ -170,8 +213,11 @@ across the same three places; this task makes it once (ruling L133, B2).
   imports: itself, `scripts/gmd_memdir.py`, `scripts/check-gmd-parity.py`,
   `scripts/check-ledger-anchors.py`, `tools/gmd/lint.py`.
 - **One helper places it.** `tests/gmd_gate_tree.py` exposes one function that makes a root
-  under a short `mkdtemp()`, copies exactly the declared files from the checkout, and adds the
-  `.git` marker, the `src` symlink and, on request, the `.venv-eval` symlink. It takes
+  under `rmx_sandbox.short_root` (as the three helpers do since T0.2, `78489af0`;
+  `tests/test_tmp_root_census.py` fails a `/tmp` `mkdtemp`), copies exactly the declared files
+  from the checkout, and adds the `.git` marker, the `src` symlink and, on request, the dev
+  interpreter: the `.venv-eval` symlink, or `RMX_DEV_PYTHON` as the wrapper reads it (amended
+  2026-11-26, L295 (5)). It takes
   per-file text overrides (the bug-179 tests plant a mutated linter) and returns the root.
   Fixture docs stay each caller's business.
 - **The three helpers become thin callers** of it, keeping their names and signatures, so no
@@ -184,7 +230,12 @@ across the same three places; this task makes it once (ruling L133, B2).
 outside `tests/gmd_gate_tree.py` that copies or writes `lint-gmd.sh` into a tree, or that
 `copytree`s `scripts/` or `tools/gmd/` (which would carry the gate along unseen). It fails
 naming the file and line. Its own "sees" guard: the scan must find the helper's copy, or the
-scan itself is broken. {#r6-bypass}
+scan itself is broken.
+**Amended 2026-11-26 (L295 (5)):** what the scan flags is a copy of the checkout's real wrapper,
+or a `copytree` of `scripts/` or `tools/gmd/`. A stub `lint-gmd.sh` written from a literal is
+exempt: it is not the gate, and two later sites write one (`tests/suite_health_tree.py` and
+`tests/test_ptest_runner.py`, 29.4a). A planted stub case proves the exemption ([[#ac-10]]).
+{#r6-bypass}
 
 **Imports are declared too.** The wrapper names the scripts it runs, not what they import.
 31.6's `tools/gmd/resolve.py` is imported by `lint.py` and named nowhere in the wrapper, so a
@@ -221,8 +272,11 @@ tests into a tmp tree; their text is synthetic.
 - **AC-6 (RED): no input is not clean.** `test_no_ledger_doc_exits_2` and
   `test_impressions_md_that_is_not_selected_exits_2`. {#ac-6}
 - **AC-7 (gate): the real corpus is clean.** `./scripts/lint-gmd.sh` exits 0 on merged
-  `master` with the memory dir in scope, and its ledger line reads 17 docs and 0 findings (the
-  bullet count is whatever the ledgers then hold).
+  `master` with the memory dir in scope, and its ledger line reads 1 plus the
+  `impression_bsd_ledger_*` files then present (18 docs on 2026-11-26) and 0 findings (the
+  bullet count is whatever the ledgers then hold). The test file is `devtree` tier, and a lane
+  slot or a clone sees 1 ledger doc, so this is proven on the merged dev tree (amended
+  2026-11-26, L295 (5)).
   `tests/test_gmd_lint_requires_version.py::test_the_repo_scope_is_clean_under_the_stricter_gate`
   already runs the real wrapper against a copy of the memory dir, so it carries this
   criterion. It would be red by 15 findings without [[#r5]]; with [[#r5]] done first it is
@@ -231,13 +285,18 @@ tests into a tmp tree; their text is synthetic.
   the three helpers (`test_bug179_anchor_parity`, `test_bug216_rev4`,
   `test_bug216_scope_parity`, `test_bug230_repo_scope_gate`) and
   `tests/test_lint_gmd_memdir_fallback.py` pass with the same collected count and the same
-  outcomes as at base; the summary quotes both runs' counts. {#ac-8}
+  outcomes as at base; the summary quotes both runs' counts. The five files are in two tiers,
+  so "both runs" is two runs at base and two after: `test_bug216_rev4` and
+  `test_bug216_scope_parity` (`daemon` tier) on a lane, and the other three (`devtree` tier) in
+  the dev tree (amended 2026-11-26, L295 (5)). {#ac-8}
 - **AC-9 (RED at base): the helper places what the wrapper declares, and the wrapper declares
   what it runs.** `tests/test_gmd_gate_tree.py`:
   `test_the_helper_places_exactly_the_declared_files` (given a copy of the wrapper with one
   more `gate-file` line, the helper places that file too);
   `test_every_file_the_gate_runs_is_declared` (every `"$ROOT/…"` script or tool path the
-  wrapper assigns is in the declared list, and every declared file exists);
+  wrapper assigns is in the declared list, and every declared file exists; a "script or tool
+  path" is a path under `scripts/` or `tools/`, so the `DEVPY` interpreter path is not one:
+  clarified 2026-11-26, L295 (5));
   `test_every_sibling_import_of_a_declared_file_is_declared` ([[#r6-imports]]: for each
   declared Python file, each module it imports that exists beside it must be declared; proven
   on a copy of the tree where a declared file gains `import sibling_fixture` with no
@@ -249,7 +308,9 @@ tests into a tmp tree; their text is synthetic.
   `tests/test_gmd_gate_tree.py::test_no_test_builds_a_gate_tree_by_hand` ([[#r6-bypass]]). At
   base it names the three helpers. Its fixture cases, on planted files in a tmp `tests/`
   tree: a copy of `lint-gmd.sh` in `tests/sub/test_x.py`, and a `copytree` of `scripts/` and
-  of `tools/gmd/`; each is named. {#ac-10}
+  of `tools/gmd/`; each is named. One more planted case passes: a file that writes a stub
+  `lint-gmd.sh` from a literal is not named (amended 2026-11-26, L295 (5); [[#r6-bypass]]).
+  {#ac-10}
 - **AC-11 (gate, before GREEN): the precondition is recorded.** The implementation summary
   quotes the census output of [[#r5-steps]] step 2, with the date of the lead's edit, ahead of
   GREEN's first commit. {#ac-11}
@@ -284,6 +345,8 @@ Re-checked at `c96a0b1`.
 | What | Callers | Effect |
 |---|---|---|
 | `scripts/lint-gmd.sh`, run on the real tree | `CLAUDE.md` `#before-commit`; [[orchestration#reports]] step 4; `tests/test_gmd_lint_requires_version.py`; `tests/test_lint_gmd_memdir_fallback.py` | gains a step and the `gate-file` block |
+| the same, from the merge gate (added 2026-11-26, L295 (5)) | `scripts/ptest.py`'s `--merge-gate` leg, which runs `lint-gmd.sh` in the dev tree (29.4a) | runs the new step with no edit |
+| the same, at commit (added 2026-11-26, L295 (5)) | I1.e's `gmd-lint` check (approved, not built), which runs `./scripts/lint-gmd.sh` | delivers this task's step at commit once I1.e is built; no I1.e check reads a bullet's anchor, so nothing overlaps |
 | `scripts/lint-gmd.sh`, copied into a fixture tree | three helpers: `_gate_root` in `tests/test_bug179_anchor_parity.py` (also imported by `tests/test_bug230_repo_scope_gate.py`), `_gate_root` in `tests/test_bug216_rev4.py`, `_root` in `tests/test_bug216_scope_parity.py`. Found by `grep -n "lint-gmd.sh" tests/*.py` | all three become callers of `tests/gmd_gate_tree.py` ([[#r6]]); [[#ac-10]] keeps it that way |
 | `tools/gmd/lint.py` | unchanged; `ID_RE` and `strip_inline_code` are imported, not edited | none; the vendored-blob test is unaffected. After 31.6 the linter imports `resolve.py`, which that task declares as a `gate-file` |
 | the user-level memory hook (`lint-memory-gmd.sh`) | lints one memory file with the upstream linter | does **not** run this check ([[#risks]]) |
