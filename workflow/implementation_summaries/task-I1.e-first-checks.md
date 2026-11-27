@@ -184,11 +184,15 @@ lane against its killing nodes only; logs `workflow/review-output/i1e-green-mut-
   an empty tree. `_ss_sh` is no longer on this path.
 - **S1**: trigger two skips a merge whose HEAD's branch is not `master` (`checks.on_trunk`);
   fixed-is-reachable's hook-mode trunk test uses the same function.
-- **S2 / M2**: each unit binds `git +(-C +\S+ +)?commit( |$)` (prefilter ` commit`) and
-  `git +(-C +\S+ +)?merge( |$)` (prefilter ` merge`, `unless` `merge --abort|--quit`), the
-  ruled ERE split in two so each bind's prefilter is in its own envelopes; `git merge-base`,
-  `merge --abort` and `commit-tree` do not fire (pass fixtures for the first two). A (repo, HEAD)
-  is judged at most once per session (a once marker beside the session's once entries).
+- **S2 / M2**: the clone leg decides on its own trigger, `checks.LEG_CALL_RE`
+  (`^git +(-C +\S+ +)?(commit|merge)( |$)` against each simple command's words from their
+  start; `LEG_SKIP_RE` drops `merge --abort|--quit`), not on each unit's bind: a quoted
+  `git merge` (`git log --grep 'git merge'`), `merge-base` and `commit-tree` never trigger it,
+  and `git -C <dir> commit` is judged in `<dir>`. The sidecar's PostToolUse literals are the
+  leg's (` commit`, ` merge`). The packaged and local units bind the same two forms (split in
+  two binds so each bind's prefilter is in its fire envelopes; pass fixtures for `merge-base`
+  and `merge --abort`). A (repo, HEAD) is judged at most once per session (a once marker beside
+  the session's once entries).
 - **M1 (under-match, stated)**: gmd-lint lints the working tree, not the commit: a partial
   stage can pass or fail on content outside the commit.
 - **M3 (under-match, stated)**: at trigger one `--amend` is judged on the index against HEAD,
