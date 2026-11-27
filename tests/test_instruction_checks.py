@@ -712,11 +712,15 @@ def test_hook_stop_says_commit_again(case, no_check_pp):
     rc, out, _ = iu.run_bounded(argv, cwd=proj, env=env, timeout=60)
     assert rc not in (0, None), f"fixture: the check did not stop the {case}:\n{out[-1500:]}"
     assert not re.search(r"(?i)\bamend", out), f"B1: a trigger-one stop says amend:\n{out}"
-    assert re.search(r"(?i)\bnot made\b|\bwas not committed\b", out), (
-        f"B1: the report does not say the {case} was not made:\n{out}")
+    # rmx's own lines (git prints its own "Not committing merge; use 'git commit'…").
+    mine = "\n".join(ln for ln in out.splitlines() if "rmx" in ln)
     if case == "merge":
         assert (proj / ".git" / "MERGE_HEAD").exists(), "fixture: MERGE_HEAD is not held"
-        assert "git commit" in out, f"B1: a held MERGE_HEAD's next step `git commit` is not named:\n{out}"
+        assert "git commit" in mine, (
+            f"B1: rmx's report does not name a held MERGE_HEAD's next step `git commit`:\n{out}")
+    else:
+        assert re.search(r"(?i)\bnot made\b", mine), (
+            f"B1: rmx's report does not say the commit was not made:\n{out}")
 
 
 def _unit_files_all() -> "list[Path]":
@@ -739,7 +743,8 @@ def test_check_units_are_trigger_neutral(path):
     assert not hits, f"B1: {path.relative_to(REPO)} tells the reader to amend: {hits}"
 
 
-_LINT_COPY = ("scripts/checks/gmd-lint.sh", "scripts/lint-gmd.sh", "scripts/check-gmd-parity.py")
+_LINT_COPY = ("scripts/checks/gmd-lint.sh", "scripts/lint-gmd.sh", "scripts/check-gmd-parity.py",
+              "scripts/gmd_memdir.py")
 
 
 def _install_gmd_lint(proj: Path) -> None:
@@ -804,6 +809,7 @@ def test_save_state_commit_stopped_by_the_hook(no_check_pp):
     env = iu.checks_repo(root, proj, {"a.txt": "a\n"}, PYTHONPATH=no_check_pp)
     iu.write_files(proj, {"a.txt": "a2\n"})
     before = iu.head(proj, env)
+    env = dict(env, RMX_SESSION="i1e-b3-session")
     rc, out, _ = iu.run_bounded([iu.h.rmx_bin(), "save-state", "--commit", "-m", "i1e b3"],
                                 cwd=proj, env=env, timeout=180)
     assert rc is not None, out[-2000:]

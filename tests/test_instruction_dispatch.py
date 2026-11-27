@@ -1121,7 +1121,9 @@ def test_post_leg_report_is_cut_at_the_cap(no_check_pp_dispatch):
     env_in = iu.as_post(iu.bash_env(proj, "g3sess", "git commit -am 'x'", cwd=proj))
     ctx, r = _leg(env_in, root, hooks, PYTHONPATH=no_check_pp_dispatch)
     assert r is not None and ctx, "fixture: the leg reported nothing"
-    assert len(r.stdout) <= 4000, f"G3: the leg's report is {len(r.stdout)} B, over the cap"
+    # Claude Code reads the trimmed stdout; the cap is on the JSON object.
+    assert len(r.stdout.strip()) <= 4000, (
+        f"G3: the leg's report is {len(r.stdout.strip())} B, over the cap")
     assert "rmx rules check" in ctx, f"G3: the cut lost the pointer: ...{ctx[-300:]!r}"
 
 
