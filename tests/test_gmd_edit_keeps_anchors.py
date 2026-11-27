@@ -277,6 +277,12 @@ def test_ac11_an_edit_keeps_the_anchor_ids_and_their_inbound_edges(proj_inproc, 
     a = _write(docs / "a.md", _a())
     b = _write(docs / "b.md", B_MD)
     run(proj, root, [p1, p2, p3, a, b])
+    # A concept at a's path that no GMD pass wrote (no `meta.gmd_node`): a manual
+    # `rmx add entity`. It is not a GMD row, so no edit removes it (#r6-removed-rows; L313,
+    # green's mutant g7).
+    _invoke(["add", "entity", "--kind", "concept", "note-on-a", "--path", a.resolve()])
+    note = _ids(root, "note-on-a")
+    assert note, "fixture: `rmx add entity` wrote no row"
     first = _ids(root, "adoc", "adoc#sec", "adoc#root")
     assert set(first) == {"adoc", "adoc#sec", "adoc#root"}, f"fixture: first {route}: {first}"
     edges0 = _edges(root, "adoc#sec", "bdoc")
@@ -306,6 +312,8 @@ def test_ac11_an_edit_keeps_the_anchor_ids_and_their_inbound_edges(proj_inproc, 
         assert not any(c.endswith(stale) for c in names), \
             f"edit {n} via {route}: the relpath row still links the last version's {stale}: {links}"
         assert len(links) == len(set(links)), f"edit {n} via {route}: doubled links {links}"
+        assert _ids(root, "note-on-a") == note, \
+            f"edit {n} via {route}: the manual concept at a's path was removed or re-made"
         assert len(_untracks(root, a.resolve())) == untracks0, \
             f"edit {n} via {route}: an `untrack` event for {a.name} is in facts.log"
 
@@ -363,15 +371,19 @@ def test_ac11_a_watch_flush_of_an_edit_keeps_the_anchor_ids_and_their_inbound_ed
 # AC-11 removed-heading leg: what the edit removed goes, with its links; b's line goes pending
 # =============================================================================================
 
+@pytest.mark.parametrize("b_tag", ["t", "adr"])
 @pytest.mark.parametrize("route", sorted(ROUTES))
 def test_ac11_a_removed_heading_takes_its_anchor_and_links_and_binds_again_when_put_back(
-        proj_inproc, route):
+        proj_inproc, route, b_tag):
+    """`b_tag=adr`: an ADR's `rel:` edges carry the authority weight (3.0,
+    `ingest_gmd._doc_authority`), so the pending row's `weight` and the re-bound edge's weight
+    are told apart from None (#r6-removed-fields; L313, green's mutant g2)."""
     base, proj, root = proj_inproc
     run = ROUTES[route]
     docs = proj / "docs"
     p1 = _write(docs / "p1.md", PLAIN.format(n=1))
     a = _write(docs / "a.md", _a(keep=True))
-    b = _write(docs / "b.md", B_MD)
+    b = _write(docs / "b.md", B_MD.replace("tags: [t]", f"tags: [{b_tag}]"))
     run(proj, root, [p1, a, b])
     _write(a, _a(keep=True, body="Body one, edited once."))
     run(proj, root, [a])
@@ -382,6 +394,8 @@ def test_ac11_a_removed_heading_takes_its_anchor_and_links_and_binds_again_when_
     evidence = _evidence(root, "adoc#sec", "bdoc")
     assert edges and evidence, \
         f"via {route}: the plain edit before the removal lost b's edge to adoc#sec (bug-264)"
+    if b_tag == "adr":
+        assert {w for _c, w in edges} == {3.0}, f"fixture: b's ADR edges are not weighted: {edges}"
 
     _write(a, _a(keep=True, sec=False))
     out = run(proj, root, [a])
@@ -403,8 +417,9 @@ def test_ac11_a_removed_heading_takes_its_anchor_and_links_and_binds_again_when_
     run(proj, root, [a])
     assert b.stat().st_mtime == b_mtime, "fixture: b was touched"
     back = _edges(root, "adoc#sec", "bdoc")
-    assert [c for c, _w in back] == [c for c, _w in edges], \
-        f"via {route}: after the put-back b's edges to adoc#sec are {back}, not {edges}"
+    assert back == edges, \
+        f"via {route}: after the put-back b's edges to adoc#sec (name, weight) are {back}, " \
+        f"not {edges}"
     assert _pending(root, "adoc#sec") == [], f"via {route}: b's pending rows were not consumed"
 
 
@@ -515,9 +530,15 @@ def test_ac11_bridge_a_changed_id_never_removes_the_memory_row(memdir):
     base, root, d = memdir
     _bridge(d)
     mem0 = _memory(root, "m")
-    assert mem0, "fixture: no memory row m"
+    anchors0 = _ids(root, "m#root", "m#sec", "m#keep")
+    assert mem0 and len(anchors0) == 3, f"fixture: {mem0} {anchors0}"
     _write(d / "m.md", _m(doc_id="m2"))
     _bridge(d)
     mem1 = _memory(root, "m")
     assert mem1 and mem1[0] == mem0[0], \
         f"the memory row m was removed or re-made when m.md's id changed: {mem0[0]} -> {mem1}"
+    # On the bridge only the file's OWN id's anchors are judged (#r6-removed-bridge): m's
+    # anchors belong to the memory row m, which stays, so they stay too (L313, green's g5).
+    anchors1 = _ids(root, "m#root", "m#sec", "m#keep")
+    assert anchors1 == anchors0, \
+        f"m's anchors were judged under m.md's new id m2: before {anchors0}, after {anchors1}"
