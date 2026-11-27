@@ -7,7 +7,7 @@ metadata:
   node_type: task
   status: pending
   plan: plan-26-memory-organisation
-  updated: 2026-11-13
+  updated: 2026-11-15
 ---
 
 # Task 26.5: the organise verb {#root}
@@ -20,6 +20,10 @@ metadata:
 > [[task-bug216-rule-docs-in-graph]] merged (bug-220's reroute sits on its walker,
 > [[#bug220-route]]); bug-208 is fixed inside this task before the marker writer
 > ([[#pre-bug208]]).
+> Freshness, 2026-11-15 ([[#rev-note-fresh]]): task 3.7 is merged (`91ddbe0`, 0.81.0) and bug-216
+> is merged and deployed (`7aed8df`, 0.83.0), so neither is a rebase any more. 0.84.0 moved the
+> markdown routing that the reroute sits on ([[#fresh-routing]]). This task is built after plan-29
+> ([[plan-of-plans#freeze]]); what that changes is in [[#fresh-plan29]].
 
 rel: part-of -> [[plan-26-memory-organisation]]
 rel: reinforces -> [[feedback_dry_run_match_real_cost]]
@@ -39,7 +43,8 @@ verb-parity test covers both. No file is ever moved by hand, here or in plan-27.
    - **Memdir to store.** A non-absolute memdir argument is REJECTED first, before any
      normalisation, with exit 2 (r3 m10). `.absolute()` of a relative `memory`, run from the slug
      dir, would land under `projects/` and slip through. The accepted absolute path is passed
-     unchanged to `_root_from_projects_slug` (`cli.py:113`). It is never `.resolve()`d, because
+     unchanged to `cli.py::_root_from_projects_slug` (`:161` at `b2f74b0`; 29.5 moves it to a
+     library module, [[#fresh-plan29]]). It is never `.resolve()`d, because
      resolving a symlinked memdir leaves `projects/` and the lookup returns `None`. The partition
      comes from the resolved root's own default.
    - **Bad input is a hard error.** A memdir path that does not lie under
@@ -52,10 +57,16 @@ verb-parity test covers both. No file is ever moved by hand, here or in plan-27.
      both roots, when the cwd's store (`_root()`) differs.
    - **No store.** `no store` (file-only, bridge not run, said in the output) happens ONLY when a
      well-formed projects slug matches no root.
+   - **Which roots can match (freshness 2026-11-15, [[#fresh-candidates]]).** The slug is matched
+     against `discovery.discover_roots()`: the supervised roots, the registry, the global store
+     and the caller's own root. So "never from the cwd" means that the cwd never overrides a slug
+     match. A store that is neither supervised nor registered still resolves only from inside it.
    - **One bridge parameter.** Every store write goes through `_sync_memory_dir(memdir, root=)`,
      a new parameter that is passed to that root's daemon. The MCP save-state bridge gets the same
      fix: `verbs.save_state(root=…)` → `finalize_save_state` passes its `root` to
-     `_sync_memory_dir` (`handoff.py:435`) instead of resolving through `_root()` (r2 m8).
+     `_sync_memory_dir` (`handoff.py::finalize_save_state`, the call at `:670` at `b2f74b0`)
+     instead of resolving through `_root()` (r2 m8). After 29.3 slice h the root travels in the
+     write context ([[#fresh-plan29]]).
    - **Tests.** Each starts RED at HEAD:
      - (a) default mode, run from root A on root B's memdir: the rows land in B and none in A;
      - (b) `--require-cwd-match` in the same setup: refused, and no rows anywhere;
@@ -63,6 +74,8 @@ verb-parity test covers both. No file is ever moved by hand, here or in plan-27.
      - (d) a relative path: exit 2;
      - (e) MCP `rmx_save_state` with `root=B`, called from a process whose cwd store is A: the
        bridge writes B.
+     - (f) MCP `rmx_memory_organise` with an explicit `project` (or `root`) that names A, on B's
+       memdir: `VerbArgsError` naming both roots, and nothing changes ([[#fresh-project]]).
    - **Mutations.** "Resolve before lookup" turns (c) into a silent `no store` and goes RED.
      "`_root()` in the bridge" turns (a) and (e) RED.
 2. **AC-2: preview by default.** With no flag, the verb moves nothing. It returns and prints a
@@ -124,7 +137,7 @@ verb-parity test covers both. No file is ever moved by hand, here or in plan-27.
    - **Hooks.** No sidecar key rewrite is needed, because 26.1 keys hooks by id.
    - **Marker.** After the moves, `<memdir>/.memory-layout` is written (r2 s2). It records the
      ADR-0005 version, the date and the backup path. From then on, the new on-disk behaviours
-     apply to this dir (26.1 `#marker-gate`).
+     apply to this dir ([[task-26.1-layout-module-and-index-walk#marker-gate]]).
    - **Index.** `MEMORY.md` is regenerated through `memory_index.write` (now marker-on), which
      carries prose (26.1 AC-5). It cannot refuse at this point, because AC-3 already ran the same
      checks on the same render. A refusal here is a bug: the verb reports it loudly and the
@@ -136,6 +149,9 @@ verb-parity test covers both. No file is ever moved by hand, here or in plan-27.
      reaches unchanged mis-typed save-states too. `mtype_normalised` must list them. The result
      reports re-ingested rows split into `moved` / `stale_before` / `forced` (26.2 AC-3; r4 s3),
      plus `moved_legacy` (26.2 AC-1b; r5 s1), which must equal the preview's projected count.
+   - **A deferred bridge is not a bridge (freshness 2026-11-15, [[#fresh-deferred]]).** When
+     `_sync_memory_dir` returns `deferred` (bug-212 r6), the result says so and carries no
+     refresh counts, and `--check` stays non-zero until a bridge has run.
 6. **AC-6: recall proves it.** In the throwaway end-to-end test, after `--apply`:
    - `rmx memory recall "<phrase unique to a moved save-state>"`, run in the resolved root,
      returns it;
@@ -190,7 +206,8 @@ verb-parity test covers both. No file is ever moved by hand, here or in plan-27.
      `moved_legacy: 1`. After one bridge it exits 0. At HEAD there is no such term and the
      legacy row is invisible (RED).
    - `rmx save-state` prints a one-line `organise --check` summary but never moves a file (plan
-     Q2, ch-bsd r1 verdict: report-only).
+     Q2, ch-bsd r1 verdict: report-only). The line also prints when save-state ends in
+     `SaveStateIncompleteError` (bug-212 r5; [[#fresh-project]]).
 9. **AC-9: fail closed on a live store.** The verb never opens `Store()` itself.
 
 ## Files to Create / Modify {#files}
@@ -199,17 +216,22 @@ verb-parity test covers both. No file is ever moved by hand, here or in plan-27.
 - Modify `src/refmatrix/verbs.py`: the verb and its parity-map entry.
 - Modify `src/refmatrix/cli.py`: the `memory organise` command; a `_sync_memory_dir(memdir,
   root=)` parameter.
-- Modify `src/refmatrix/handoff.py` (`finalize_save_state`, `:435`) and `verbs.save_state`: pass
+- Modify `src/refmatrix/handoff.py` (`finalize_save_state`, `:636`; the bridge call at `:670`)
+  and `verbs.save_state`: pass
   `root` through to the bridge (r2 m8).
-- Modify `src/refmatrix/mcp.py`, if its tool table is not generated from verbs.
-- Regenerate the generated CLI-tree doc, if there is one
+- `src/refmatrix/mcp.py` needs no edit: its tool table is generated from `verbs.VERBS`
+  (`mcp.py::_verb_tool`). The command's twin joins the two CLI-twin tables in `verbs.py`
+  (`:3395`, `:3440` at `b2f74b0`).
+- Regenerate the CLI tree in `docs/ARCHITECTURE.md` with `scripts/gen-cli-tree.py`;
+  `tests/test_docs_generated.py` fails on drift
   ([[feedback_family_list_misses_generated_checks]]).
 - Create `tests/test_memory_organise.py`.
 - Rev 6 (2026-11-13):
-  - Modify `src/refmatrix/handoff.py` (`compose_save_state`, ~:428-483): bug-208's atomic write,
+  - Modify `src/refmatrix/handoff.py` (`compose_save_state`, `:539-633` at `b2f74b0`): bug-208's
+    atomic write,
     its error text and the `created:` source ([[#pre-bug208]]). Extend
     `tests/test_savestate_subfolder.py`; register the part-way-failure monkeypatch in
-    `workflow/test_mock_registry.md`.
+    [[test_mock_registry]].
   - Modify `src/refmatrix/memory_layout.py`: `memdir_of(path)`, the one memdir resolver shared by
     R-264a and bug-220 ([[#bug220-route]]).
   - Modify `src/refmatrix/ingest_gmd.py` (`collect_gmd_files`, `ingest_gmd_paths`: collect the
@@ -243,9 +265,10 @@ verb-parity test covers both. No file is ever moved by hand, here or in plan-27.
   - Modify `src/refmatrix/watch.py` (rev 14, M1, L66): `run_watcher`'s flush opens and drains
     its own invocation on every flush. `Debouncer._safe_fire` re-raises `NoInvocationError`.
   - Modify `src/refmatrix/ingest.py`: `_ingest_path_inner` needs no dispatch code, because
-    `ingest_gmd_paths` queues (rev 10). Its `ingest_gmd_paths` fallback (`ingest.py:1356-1368`
-    at `4b4b96e`) skips memdir files through `memdir_of` and counts and names its own per-file
-    failures, with no bare `except: pass` (rev 9, u2). Modify `src/refmatrix/sync.py` only to pass
+    `ingest_gmd_paths` queues (rev 10). The `ingest_gmd_paths` fallback was `ingest.py:1356-1368`
+    at `4b4b96e`. At `b2f74b0` it is `_ingest_markdown_gmd`'s handler (`ingest.py:1518-1540`),
+    which already prints and counts its failures (L112, 0.84.0). This task makes it skip memdir
+    files through `memdir_of` and re-raise `NoInvocationError` ([[#fresh-routing]]; rev 9, u2). Modify `src/refmatrix/sync.py` only to pass
     the `rerouted` result up.
   - Only if R-202a finds bug-202's files: `ingest-gmd --as-memory --force-rebridge <file>` on the
     single-file bridge ([[#r-202b]]); the live restore is 27.5's.
@@ -253,7 +276,8 @@ verb-parity test covers both. No file is ever moved by hand, here or in plan-27.
   - **Wrap only, no assertion change (rev 13, z1, L64).** Each direct call site below gains one
     `with memory_reroute.invocation():` and nothing else. The list was enumerated with `git grep`
     at the bug-216 head `b556bf3` (`task-bug216-rule-docs-in-graph`). Re-run the grep at 26.5's
-    RED, because bug-216 may move again before it merges; any new direct caller joins the list.
+    RED; any new direct caller joins the list. Re-run on 2026-11-15 at `b2f74b0`, after bug-216
+    and bug-241 merged: five more files ([[#fresh-callers]]).
     - Flagless `ingest_gmd_paths(` calls:
       - `tests/test_bug216_binding.py`, `test_bug216_rel_landing.py`,
         `test_bug216_replay_fidelity.py`, `test_bug216_rev4.py`, `test_bug216_surfaces.py`;
@@ -436,9 +460,9 @@ rel: derives-from -> [[bsd-task-26.4-r1-savestate-mtype-1caf3df]]
 ## Revision round 6 (2026-11-13): plan-review folds {#rev-round-6}
 
 Answers [[plan-review-2026-11-13#lead]] rows L9 and L37, spec gaps G4 and G15
-([[plan-review-2026-11-13#spec-gaps]]). Evidence: `workflow/review-output/pop-2026-11-13/contra-a.md`
+([[plan-review-2026-11-13#spec-gaps]]). Evidence: [[pop-2026-11-13-contra-a]]
 Ca-5 and Ca-6, [[bsd-pop-r1-c56782f#m4]], and the bug-202, bug-208 and bug-220 rows of
-`workflow/bug_registry.md`. Status is unchanged (`pending`); the lead sets `approved` after a clean
+[[bug_registry#registry]]. Status is unchanged (`pending`); the lead sets `approved` after a clean
 ch-bsd round.
 
 rel: derives-from -> [[plan-review-2026-11-13#lead]]
@@ -457,7 +481,7 @@ rel: derives-from -> [[bsd-pop-r1-c56782f]]
 rel: derives-from -> [[bsd-task-26.3-r2-remedy-39bfc4a]]
 
 bug-208 ([[bsd-task-26.3-r2-remedy-39bfc4a#s-1]]): `handoff.compose_save_state` writes
-`savestates/<id>.md` with `Path.write_text` (`handoff.py:471` at `1cf3b9f`), which truncates
+`savestates/<id>.md` with `Path.write_text` (`handoff.py:471` at `1cf3b9f`; `:608` at `b2f74b0`), which truncates
 first. A write that fails part-way (ENOSPC, EIO) leaves a truncated folder copy with a fresh
 mtime. The walk ranks that copy newest and skips the intact top-level copy that the error message
 says was kept. The row's status reads "fix before 26.5 ships the marker writer": no live dir
@@ -478,7 +502,7 @@ RED and GREEN before AC-4's marker write is recorded GREEN, and the commit order
   `VerbError`. {#r-208b}
 - **R-208c (m-1) `created:` from the kept copy.** In a flat dir that holds `savestates/`, the
   writer takes `created:` from the copy the walk keeps: the `savestate_pair` lookup is no longer
-  guarded by the marker (`handoff.py:432`). {#r-208c}
+  guarded by the marker (`handoff.py:432` at `1cf3b9f`; `:567` at `b2f74b0`). {#r-208c}
 - **R-208d (m-3) killing tests** for the three remedy behaviours that are unpinned at HEAD. Each
   message branch of the newer-copy removal gets its own test. The `SaveStateWriteError` →
   `VerbError` conversion is tested through the MCP verb, not only through the CLI. The
@@ -567,7 +591,7 @@ m3, m6 and m7. {#bug220-why}
   found by the first of these that matches: {#r-220a}
   - the `~/.claude/projects/<slug>/memory` shape on the as-given path;
   - the nearest ancestor that holds a `.memory-layout` marker, on either form, read through
-    `is_organised` (so a malformed marker is still a hard error, ADR-0005 `#marker-encoding`);
+    `is_organised` (so a malformed marker is still a hard error, [[refmatrix/adr-0005-memory-dir-layout#marker-encoding]]);
   - the resolved path matched back to a `~/.claude/projects/*/memory` symlink whose target is that
     memdir (one listing of `~/.claude/projects` per walk). This is how a walk that only sees
     resolved paths (sync, the watcher, `ingest-gmd`'s `resolved = [Path(t).resolve() …]`) still
@@ -577,8 +601,8 @@ m3, m6 and m7. {#bug220-why}
   Whichever branch matched, the marker branch included, the memdir's UNRESOLVED form comes from
   the as-given path when there is one, else from the symlink map (rev 8, bsd-spec-t2-r2 n1). The
   CLI keeps each target's as-given form beside its resolved form and passes it in. The
-  unresolved form is the only one ever given to the store resolver (ADR-0005
-  `#store-resolution`: never `.resolve()`). A memdir with no unresolved form (no as-given
+  unresolved form is the only one ever given to the store resolver ([[refmatrix/adr-0005-memory-dir-layout#store-resolution]]:
+  never `.resolve()`). A memdir with no unresolved form (no as-given
   projects path, no symlink to it) has no slug, so it is no-store (R-220c). R-264a's resolver IS this function plus its loud
   refusal on `None`. There is no second copy.
 - **R-220b: classification follows location; collect, never ingest in place.** In
@@ -610,7 +634,8 @@ m3, m6 and m7. {#bug220-why}
       (`as_memory=False`) checks for an open invocation on EVERY call, with or without memdir
       files, and raises `memory_reroute.NoInvocationError` naming the caller. So an unwrapped
       route fails on its first walk, not only once a memdir appears. `_ingest_path_inner`'s
-      fallback `except Exception:` (`ingest.py:1356` at `4b4b96e`) re-raises
+      fallback `except Exception:` (`ingest.py:1356` at `4b4b96e`; `_ingest_markdown_gmd`'s,
+      `ingest.py:1518`, at `b2f74b0`) re-raises
       `NoInvocationError` and never degrades it to doc registration.
     - **Migration of direct callers (rev 13, z1, L64).** A direct library caller (a test, an eval
       harness, a script) opens the invocation itself, with one explicit
@@ -637,17 +662,19 @@ m3, m6 and m7. {#bug220-why}
         through it, `ingest_path_start` included (its runner IS `_run_detached_job(…, lambda:
         _op_ingest_path(d, args))`). The `ingest_gmd_start` runner, which submits its own
         `_runner` to `bg_pool`, opens the same wrap. The wrap is one helper, named once;
-      - the `flush_queue_async` runner thread (`rmxd-async-flush`, `daemon.py:3536`);
+      - the `flush_queue_async` runner thread (`rmxd-async-flush`, `daemon.py:3542`);
       - each flush iteration of the daemon's watcher loop (`Daemon._start_watcher`,
         `daemon.py:3095`).
 
       The drain NEVER runs at a lock yield or release. `d._store_lock` is a `_FairLock` with no
       depth or owner, and `ingest_gmd_paths` yields it between files
-      (`_partition_keeping_yield`, `RMX_INGEST_YIELD_EVERY`). The drain result goes on that op's
+      (`_partition_keeping_yield`, `RMX_INGEST_YIELD_EVERY`). Since 0.84.0 the markdown pass of
+      `ingest_path` yields it too, per doc (`ingest.py::_CommitWindow.boundary`; the cadence is
+      `ingest.gmd_doc_yield_every`, default 1; L112, L114). The drain result goes on that op's
       reply, that job's record and the daemon log. Because the drain sits in `finally`, an op
       that raises after its enqueue still dispatches and counts its groups, and the error stays
       loud.
-    - **CLI boundary (x2).** The root click group (`main`, `cli.py:859`) opens the invocation in
+    - **CLI boundary (x2).** The root click group (`main`, `cli.py:953`) opens the invocation in
       its callback and registers the drain with `ctx.call_on_close`. Click runs that on every
       exit: normal return, `ClickException`, `ctx.exit(n)`, `sys.exit(n)`, and under `CliRunner`.
       The drain prints the R-220d counts on stderr, and on `rerouted_failed` /
@@ -656,10 +683,10 @@ m3, m6 and m7. {#bug220-why}
       branches), `rmx ingest`, `tldr-warm` / `graphify-warm` (`cli._ingest`) and
       `rmx ingest-gmd`.
     - **The standalone `rmx watch` flush is its own boundary (rev 14, M1, L66).** Its flush runs on
-      the Debouncer thread (`watch.py:155-158`), not in the click context's thread, so the root
+      the Debouncer thread (`watch.py::run_watcher`'s `flush`, `:161-164`), not in the click context's thread, so the root
       invocation never reaches it. `run_watcher`'s flush callback opens and drains its own
       `memory_reroute.invocation()` UNCONDITIONALLY on every flush, like the daemon watcher.
-      `Debouncer._safe_fire` (`watch.py:127-131`) catches and prints sync errors today. It now
+      `Debouncer._safe_fire` (`watch.py:133-137`) catches and prints sync errors today. It now
       RE-RAISES `NoInvocationError`: a missing boundary is a code defect, and it fails loudly
       instead of turning into a printed line and a loop that keeps running. Every other sync
       error keeps today's handling.
@@ -670,9 +697,11 @@ m3, m6 and m7. {#bug220-why}
         does not close it (whoever closes it today still does).
       - If it is already closed, the drain opens its own Store with `_store_rw()` and closes it
         in the drain callback's `finally`. This is the `ingest-gmd` no-daemon route, where 26.2's
-        finally-close (`cli.py:10729`) has released DuckDB's lock, and that close stays. A
+        finally-close (`cli.py::_ingest_gmd_sync`, `:11013-11023`) has released DuckDB's lock, and that close stays. A
         sequential reopen is legitimate.
       - The drain never opens a Store while another is open on the same root.
+      - `_store_rw()` can refuse (a git-tracked catalog, bug-212). In the drain that is
+        `rerouted_failed` for the group, never a second error ([[#fresh-refusal]]).
 
       A CLI route that only talked to a daemon opened no Store and enqueued nothing, so its queue
       is empty by construction.
@@ -681,7 +710,7 @@ m3, m6 and m7. {#bug220-why}
       drain is synchronous and never waits on another store, so this stays bounded. A
       `--detach` / `--progress` client, or `ingest-status`, that sees `done` also sees the
       reroute result.
-    - **Informative only.** The routes that reach `ingest_gmd_paths` at `4b4b96e` are tabled in
+    - **Informative only.** The routes that reach `ingest_gmd_paths` are tabled in
       [[#reroute-routes]]. The table is not a dispatcher list. AC-220 (n) runs every row.
   - **The library module.** `src/refmatrix/memory_reroute.py` holds `invocation()`, `enqueue`,
     `drain(*, same_store) -> counts`, the store resolution (below), the held/no-store branches
@@ -690,16 +719,17 @@ m3, m6 and m7. {#bug220-why}
     `_ingest_gmd_in_process(<the invocation's open Store>, …, as_memory=True)`. The library never
     imports `cli.py`.
   - **The `ingest_path` fallback (rev 9, u2).** When `ingest_gmd_paths` raises inside
-    `_ingest_path_inner`, the existing fallback (`ingest.py:1356-1368` at `4b4b96e`) upserts every
-    GMD path as `kind=doc`. It now skips every file for which `memdir_of` is not `None` (no twin is
-    minted), and it keeps the `rerouted` groups collected before the raise. Its per-file failures
-    are counted and named on the result, and its bare `except: pass` goes
-    ([[CLAUDE#no-silent-failures]]).
+    `_ingest_path_inner`, the existing fallback (`ingest.py:1356-1368` at `4b4b96e`; `_ingest_markdown_gmd`'s handler,
+    `ingest.py:1518-1540`, at `b2f74b0`) upserts every GMD path as `kind=doc`. It now skips every
+    file for which `memdir_of` is not `None` (no twin is minted), and it keeps the `rerouted`
+    groups collected before the raise. Its per-file failures are printed and counted since 0.84.0
+    (L112, `gmd_pass_failed`), and its bare `except: pass` is already gone
+    ([[claude#no-silent-failures]]; [[#fresh-routing]]).
   - **The store is the memdir's own** (lead ruling T2-O1). It is resolved from the memdir's
     unresolved form (R-220a) by a NON-raising variant of AC-1's resolver, which returns
     `store | no_store | held`. AC-1's raising resolver stays the organise verb's.
   - **Cross-store (memdir → store B, the walk wrote A).** One detached job per memdir: the
-    `ingest_gmd_start` op on B's daemon (`daemon.py:3858`), with `as_memory=True` and
+    `ingest_gmd_start` op on B's daemon (`daemon.py::_op_ingest_gmd_start`, `:3889`), with `as_memory=True` and
     `partition` = B's memory partition, taken from B's resolved root's own default (AC-1; rev 9,
     v3: without it the rows land in B's bound code partition). It uses `daemon.call(…,
     retries=0)` with a short timeout (a named constant, at most 2 s). B's `job_id` goes on A's
@@ -708,7 +738,9 @@ m3, m6 and m7. {#bug220-why}
       was SENT and the reply did not arrive in time. Connect and send failures keep their existing
       exceptions. `ReplyTimeout` subclasses the exception `daemon.call` raises for a timeout
       today, so every existing `except` clause behaves as before. The helper maps `ReplyTimeout`
-      to `rerouted_unconfirmed` and everything else to `rerouted_failed`.
+      to `rerouted_unconfirmed` and everything else to `rerouted_failed`. It reads the type
+      through `verbs.classify_transport_error` and keeps no classifier of its own
+      ([[#fresh-classifier]]).
     - A failure BEFORE the request is sent (no socket, refused, connect timeout) is
       `rerouted_failed`.
     - A timeout AFTER the request is sent, waiting for the start reply, is `rerouted_unconfirmed`:
@@ -724,7 +756,7 @@ m3, m6 and m7. {#bug220-why}
   - **Same store (memdir → A).** The group goes through A's FULL `--as-memory` path as its own
     job: at the parent's boundary, so after the parent's doc ingest has returned, and before the
     parent job flips to `done` (rev 10 w3; rev 11 x1). That includes the memory-vector drain and the index regeneration,
-    which `daemon.py:3790`/`:3805` gate on `args.get("as_memory")` (bug-065: without the drain,
+    which `daemon.py:3798`/`:3813` gate on `args.get("as_memory")` (bug-065: without the drain,
     rows are durable but invisible to recall). On the CLI's no-daemon route it is
     `_ingest_gmd_in_process(…, as_memory=True)`, the CLI's own store, as today.
   - **The daemon's same-store start is internal (rev 10, w2; lead ruling).** In the daemon, the
@@ -739,7 +771,7 @@ m3, m6 and m7. {#bug220-why}
       parent or exempt key and applies the guard as today.
     - A drain with no parent job (an op that runs no job) has no exemption. If another job is
       active, the group is `rerouted_failed` with the reason.
-  - **B absent, busy or refusing.** This is never a silent drop ([[CLAUDE#no-silent-failures]]):
+  - **B absent, busy or refusing.** This is never a silent drop ([[claude#no-silent-failures]]):
     - A's ingest still completes and its result stands;
     - each such memdir is counted under `rerouted_failed` and named with B's root and the reason:
       `ingest already active` (busy), the refusal text, or "no daemon for <B root>: start B's
@@ -754,7 +786,8 @@ m3, m6 and m7. {#bug220-why}
     - A same-store job that cannot start because A already has an active ingest is counted the
       same way, with the reason.
   - **No store.** A well-formed slug that matches no root, or a marker dir with no slug form, is
-    file-only (ADR-0005 `#store-resolution`, amended 2026-11-13 for this walk only). Its files are
+    file-only ([[refmatrix/adr-0005-memory-dir-layout#store-resolution-walk]], amended 2026-11-13 for
+    this walk only). Its files are
     taken out of the doc set, ingested nowhere, and counted and named as `rerouted_no_store` with
     the fix text. The walk continues.
   - **The home memdir is held (rev 7, m7).** A memdir whose slug maps to HOME's `~/.refmatrix`
@@ -762,8 +795,10 @@ m3, m6 and m7. {#bug220-why}
     `rerouted_held` with the reason "plan-27 Q4: what the home dir bridges into is unchanged until
     27.1 reports" ([[plan-27-memory-fleet-rollout#open-questions]]). 27.1's answer lifts the hold.
   - **The calling store's own twin.** A `kind=doc` row in the WALKING store at a rerouted path
-    (left by an earlier doc walk) is purged by the walking store's ingest with the existing purge
-    (`ingest_gmd.py:1376`), on every branch: same-store, cross-store, no-store, held and failed.
+    (left by an earlier doc walk) is purged by the walking store's ingest through `purge_entity`, as the `--as-memory` doc drop
+    does (`ingest_gmd.py:1468-1496` at `b2f74b0`), on every branch: same-store, cross-store,
+    no-store, held and failed. The twin is keyed on the PATH, in both forms, whatever its name,
+    and no `rel:` edge is lost with it ([[#fresh-rel]]).
 - **R-220d: counted and named.** The result carries `rerouted_to_memory`, `rerouted_no_store`,
   `rerouted_held`, `rerouted_failed` and `rerouted_unconfirmed` (rev 9), each listing its files or memdirs (the first 20, plus
   the count). The CLI prints them. A daemon walk records them on its op record. {#r-220d}
@@ -775,7 +810,7 @@ m3, m6 and m7. {#bug220-why}
   - a memdir under `.claude` still lands as `kind=memory` through the bridge.
 - **Every dir (rev 7, s2).** The reroute is store-side and is not marker-gated. The only file
   write it can cause is the memory path's `MEMORY.md` regeneration in an organised dir, and that
-  write is already marker-gated. ADR-0005 `#marker` lists the reroute among the every-dir
+  write is already marker-gated. [[refmatrix/adr-0005-memory-dir-layout#marker]] lists the reroute among the every-dir
   behaviours, scoped to walks without `--as-memory`. An explicit `--as-memory` call keeps its
   current store behaviour and its refusals (R-264a). {#r-220-every-dir}
 - **AC-220.** Each case starts RED at HEAD, in task 23.0's sandbox, with the real CLI, re-read
@@ -792,7 +827,8 @@ m3, m6 and m7. {#bug220-why}
       deadlock;
     - before any bounded call, the fixture pre-warms the embedding model, or uses the sandbox's
       cached model worker, so the bounds measure the dispatch and not a cold model load (rev 10,
-      w5).
+      w5);
+    - built after 29.4, none of these is an assertion on elapsed time ([[#fresh-bounds]]).
   - (a) `rmx ingest-gmd <memdir>` without `--as-memory`, over a fixture memdir under
     `HOME/.claude/projects/<slug>/memory`. The fixture holds 2 feedback memories, 1 save-state,
     `MEMORY.md` and a dot-dir file. Expected:
@@ -814,7 +850,8 @@ m3, m6 and m7. {#bug220-why}
   - (d) A doc walk over a root that holds `docs/x.md` and a memdir: `docs/x.md` stays `kind=doc`,
     and only the memdir's files reroute.
   - (e) A store that holds a `kind=doc` twin from a HEAD-built doc walk: after the next walk there
-    are 0 twins and one `kind=memory` row per file.
+    are 0 twins and one `kind=memory` row per file. The seed holds both twin shapes and a `rel:`
+    edge bound to the twin ([[#fresh-rel]]).
   - (f) The bug-216 family, the X1 pins included, re-runs green with only the invocation wrap
     added (rev 13, z1, L64). The diff to those files adds `with memory_reroute.invocation():`
     lines and nothing else, and no assertion changes.
@@ -846,12 +883,13 @@ m3, m6 and m7. {#bug220-why}
     `rmx ingest <project root>` (`_op_ingest_path`). On both, the files reroute as in (a) and the
     counts land on the op record. An `ingest_path` leg with `ingest_gmd_paths` made to raise (a
     registered test-side fault) mints no `kind=doc` twin for the memdir files, keeps the
-    `rerouted` groups and counts the fallback's failures. An audit hook on `d._store_lock` and on the dispatcher records each dispatch
+    `rerouted` groups and counts the fallback's failures (the shipped `gmd_pass_failed` count,
+    which rerouted files are not part of; [[#fresh-routing]]). An audit hook on `d._store_lock` and on the dispatcher records each dispatch
     and the lock state at that moment. It asserts at least one dispatch was observed per run and
     that the lock was not held at any of them.
   - (k) In-daemon cross-store (rev 8, t1; rev 9, u1). A sync-op walk in A reaches the (i)
     fixture mapped to B. B is served IN THE TEST PROCESS (a threaded `serve_forever`), so its gate
-    is a test-side monkeypatch of B's job body, registered in `workflow/test_mock_registry.md`,
+    is a test-side monkeypatch of B's job body, registered in [[test_mock_registry]],
     never a `src/` flag. A is a real daemon.
     - B up: B's job is held at its start by the gate. A's op returns within the 10 s call bound,
       with B's `job_id` on its record, while B's job is still gated. After the gate opens, the
@@ -896,7 +934,8 @@ m3, m6 and m7. {#bug220-why}
     - a connect that times out does not.
   - (p) Interleaving (rev 11 x1; rev 12 y2, L63). The setup forces Y to run inside X's yield
     window:
-    - X is an `ingest_gmd` op walking its own rerouted files, with `RMX_INGEST_YIELD_EVERY=1`.
+    - X is an `ingest_gmd` op walking its own rerouted files, with `RMX_INGEST_YIELD_EVERY=1` (the
+      default since 0.84.0).
     - X's gate sits IN its yield window: a registered test-side patch of
       `_partition_keeping_yield`'s sleep for X's thread, between the `release()` and the
       re-`acquire()` (`daemon.py:3575-3579`). It never sits in per-file processing, which runs
@@ -916,12 +955,14 @@ m3, m6 and m7. {#bug220-why}
     - CLI: a command whose walk enqueued a group, then raises `ClickException` (and, as a second
       run, calls `ctx.exit(2)`), run under `CliRunner`. The group is still dispatched and its
       count printed on stderr, the original error is printed, and the exit is non-zero.
+    - CLI, refused opener: the case in [[#fresh-refusal]].
     - Daemon: a synchronous op and a detached job that each raise after the enqueue. The
       boundary's `finally` dispatches the group, and the reply / job record carries both the
       error and the reroute result.
       - **The synchronous carrier (rev 13, z3, L64).** On an error, the `run` wrap attaches the
         drain result to the raised exception (an attribute, e.g. `exc.reroute`) before
-        re-raising. `Daemon._handle`'s `except` (`daemon.py:3394-3395` at `4b4b96e`) copies it
+        re-raising. `Daemon._handle`'s `except` (`daemon.py:3394-3395` at `4b4b96e`; `:3394-3396` at
+        `b2f74b0`) copies it
         into the `{"ok": False, …}` reply as `reroute`. The leg asserts that the error reply
         carries `reroute` with the group's counts.
       - The detached job writes it onto the job record, next to the error.
@@ -1023,8 +1064,13 @@ m3, m6 and m7. {#bug220-why}
 
 ## Lines that change under Q8 b (2026-11-13) {#q8-b}
 
-Q8 is open ([[open-questions]]). This spec holds under Q8 a or c, where save-states stay bridged
-as `session/recall-state` rows. Under Q8 b (save-states and digests kept out at ingest), these
+**Closed 2026-11-13: Q8 = a, as amended by Q9 (D-Q1 is final,
+[[plan-review-2026-11-13#d-q1]]).** Save-states and digests stay in the store and in memory
+recall. No line below changes. The list is kept as the record of what Q8 b would have changed.
+{#q8-b-closed}
+
+As written while Q8 was open ([[open-questions]]): this spec holds under Q8 a or c, where
+save-states stay bridged as `session/recall-state` rows. Under Q8 b (save-states and digests kept out at ingest), these
 lines change:
 
 - AC-5's one-time forced re-bridge of save-states, and its `forced` stat, are no longer a
@@ -1103,25 +1149,36 @@ rel: derives-from -> [[bsd-spec-t2-r3-abbe45f]]
 | v2 (a slow reply read as a failure) | A post-send timeout is `rerouted_unconfirmed` (named, with the job id when known, exit non-zero); a pre-send failure stays `rerouted_failed`. (k) slow-reply leg | [[#r-220c]], [[#ac-220]] |
 | v3 (B's memory partition not passed) | The cross-store start passes B's memory partition; (g) asserts the rows land there | [[#r-220c]], [[#ac-220]] |
 
-## Routes that reach `ingest_gmd_paths` (informative, at `4b4b96e`) {#reroute-routes}
+## Routes that reach `ingest_gmd_paths` (informative; cites re-read at `b2f74b0`) {#reroute-routes}
 
 This table is not a dispatcher list. Every route below is covered by the queue and its drain
 ([[#r-220c]]), and AC-220 (n) runs each one. Source: [[bsd-spec-t2-r4-15b2f25#w1]].
 
 | context | route | reaches `ingest_gmd_paths` via | drained at |
 |---|---|---|---|
-| daemon | `sync_files`, `sync_since` | `sync._sync_paths` (`sync.py:308`) | the pool-submitted `run` wrap's `finally` |
+| daemon | `sync_files`, `sync_since` | `sync._sync_paths` (`sync.py:287`; its `ingest_gmd_paths` call at `:372`) | the pool-submitted `run` wrap's `finally` |
 | daemon | the daemon's own watcher (`Daemon._start_watcher` → `sync_files`, `daemon.py:3095`) | `_sync_paths` | each flush iteration's `finally` |
 | daemon | `flush_queue` | `syncmod.flush_queue` → `_sync_paths` | the pool-submitted `run` wrap's `finally` |
-| daemon | `flush_queue_async` (the Stop/SubagentStop hook route; runner thread `rmxd-async-flush`, `daemon.py:3536`) | `syncmod.flush_queue` → `_sync_paths` | the runner thread's `finally` |
-| daemon | `ingest_path` | `_ingest_path_inner` (`ingest.py:1354`) | the pool-submitted `run` wrap's `finally` |
-| daemon | `ingest_path_start` (its runner IS `_op_ingest_path` under `_run_detached_job`, `daemon.py:3950`) | `_ingest_path_inner` | `_run_detached_job`'s `finally` |
+| daemon | `flush_queue_async` (the Stop/SubagentStop hook route; runner thread `rmxd-async-flush`, `daemon.py:3542`) | `syncmod.flush_queue` → `_sync_paths` | the runner thread's `finally` |
+| daemon | `ingest_path` | `_ingest_path_inner` or `_ingest_tree` → `_ingest_markdown_gmd` (`ingest.py:1457`; the call at `:1515`) | the pool-submitted `run` wrap's `finally` |
+| daemon | `ingest_path_start` (its runner IS `_op_ingest_path` under `_run_detached_job`, `daemon.py:3976`) | `_ingest_markdown_gmd` | `_run_detached_job`'s `finally` |
 | daemon | `ingest_gmd` | `_run_ingest_gmd_body` | the pool-submitted `run` wrap's `finally` |
 | daemon | `ingest_gmd_start` | `_run_ingest_gmd_body` on `bg_pool` | the runner's `finally`, through the same wrap `_run_detached_job` uses |
-| CLI in-process | `_sync_in_process`: the `sync_since`, `flush_queue` and `sync_files` branches (`cli.py:8763-8808`) | `_sync_paths` | root `ctx.call_on_close` |
+| CLI in-process | `_sync_in_process`: the `sync_since`, `flush_queue` and `sync_files` branches (`cli.py::_sync_in_process`, `:9000-9062`) | `_sync_paths` | root `ctx.call_on_close` |
 | CLI in-process | standalone `rmx watch` (`watch.run_watcher` → `sync_files`, on the Debouncer thread) | `_sync_paths` | each flush's own invocation, opened unconditionally in `run_watcher`'s flush (rev 14) |
-| CLI in-process | `rmx ingest`, `tldr-warm`, `graphify-warm` (shared `cli._ingest`, `cli.py:510-525`) | `ingest_path` | root `ctx.call_on_close` |
+| CLI in-process | `rmx ingest`, `tldr-warm`, `graphify-warm` (shared `cli._ingest`, `cli.py:587-619`) | `ingest_path` | root `ctx.call_on_close` |
 | CLI in-process | `rmx ingest-gmd` (no daemon) | `_ingest_gmd_in_process` | root `ctx.call_on_close` |
+
+**Re-read 2026-11-15 at `b2f74b0`.** The table was drawn at `4b4b96e`; its cites are re-pointed
+above. Three things changed under it ([[#fresh-routing]]): {#reroute-routes-reread}
+- every `ingest_path` over a tree that holds markdown now reaches `ingest_gmd_paths`, on the
+  cached routes too (bug-241). At `4b4b96e` only the tree pass did;
+- `rmx reingest` runs `ingest`, `ingest-gmd --as-memory` and `session ingest` by `ctx.invoke`
+  inside ONE root invocation (`cli.py:8470`), so its walks share one CLI drain;
+- `rmx ingest <FILE>` no longer reaches anything: a file target is refused before a store opens
+  (bug-240, `ingest.refuse_file_target`). AC-220 (b)'s file leg is `ingest-gmd`'s, as written.
+
+AC-220 (n)'s scan is what keeps this list honest; the three lines above are what it should find.
 
 ## Revision round 10 (2026-11-13): bsd-spec-t2 r4 {#rev-round-10}
 
@@ -1208,6 +1265,390 @@ rel: derives-from -> [[plan-review-2026-11-13#lead]]
 
 | decision | basis | status |
 |---|---|---|
-| The spec-wave revisions in this file are approved by the lead on the user's pattern (d9co) after ch-bsd bsd-spec-t2 r8 MEH-only (0B/0S/2M), folded at `8ea3230` per L66 with no further round | `workflow/bullshit/2026-11-14-0105-spec-t2-r8-e3cd4c7.md` (over `spec-wave-t2` up to `e3cd4c7`; r1-r7 in the same ledger) | `metadata.status` stays `pending`, which means approved to build within the records above |
+| The spec-wave revisions in this file are approved by the lead on the user's pattern (d9co) after ch-bsd bsd-spec-t2 r8 MEH-only (0B/0S/2M), folded at `8ea3230` per L66 with no further round | [[bsd-spec-t2-r8-e3cd4c7]] (over `spec-wave-t2` up to `e3cd4c7`; r1-r7 in the same ledger) | `metadata.status` stays `pending`, which means approved to build within the records above |
 
 rel: derives-from -> [[bsd-spec-t2-r8-e3cd4c7]]
+
+## Freshness folds (2026-11-15) {#fresh-folds}
+
+What moved under this spec between its base (`1cf3b9f`) and `master` `b2f74b0` (0.84.0), and what
+[[plan-review-fable-2026-11-14-memory]] asked of it. Each item names the AC that receives it. An
+item marked **proposed** states a rule that no ruling or decision records yet. Those are listed
+for the lead in [[plan-26-memory-organisation#rev-note-fresh-proposals]] and are not decided
+([[plan-of-plans#decisions]]). No test was run for this section, and no `src/` or test file was
+edited.
+
+rel: derives-from -> [[plan-review-fable-2026-11-14-memory]]
+rel: derives-from -> [[plan-review-fable-2026-11-14-queue]]
+rel: depends-on -> [[plan-of-plans#freeze]]
+rel: depends-on -> [[orchestration#pop-truth]]
+
+### Markdown is GMD-routed on every ingest (bug-241, 0.84.0) {#fresh-routing}
+
+At the spec's base, `ingest_path` reached `ingest_gmd_paths` only through `_ingest_tree`, which
+runs only when no tldr cache answers. Since `b11e5e5`, `ingest.py::_ingest_markdown_gmd`
+(`:1457`) is the one routing, and both `_ingest_tree` (`:1426`) and `_ingest_path_inner`
+(`:528`) call it. Three consequences for this task:
+
+- **The every-call check reaches more callers.** `rmx ingest`, `tldr-warm`, `graphify-warm`,
+  `rmx reingest` and the `ingest_path` / `ingest_path_start` ops now reach `ingest_gmd_paths`
+  on any tree that holds markdown, the live refmatrix tree included. The wrap-only list grows
+  ([[#fresh-callers]]).
+- **The fallback is already loud.** It is `_ingest_markdown_gmd`'s `except Exception`
+  (`ingest.py:1518-1540`). Since L112 it prints, adds the files it covered to
+  `s.gmd_pass_failures`, and the op returns `gmd_pass_failed` / `gmd_pass_error`. The CLI then
+  prints one `Error:` line and exits 1, and an `ingest_path_start` job ends `error`
+  (`ingest.gmd_pass_failure_message`, L114). What rev 9 (u2) still changes in it:
+  - memdir files are skipped through `memdir_of` and are not registered as plain docs;
+  - they are not counted in `gmd_pass_failed`: they were rerouted, not failed;
+  - the groups collected before the raise are kept;
+  - `NoInvocationError` is re-raised before the fallback runs.
+
+  AC-220 (i)'s fallback leg and (r)'s second leg are read against this function.
+- **A twin has two shapes.** Before 0.84.0 a tree with a tldr cache registered markdown as a plain
+  doc row named by its relative path. A GMD doc walk names the row by the doc id. The
+  `--as-memory` doc drop that R-220c cites matches the id AND the path
+  (`ingest_gmd.py:1468-1496`), so it misses the first shape. R-220c's own words are "a `kind=doc`
+  row at a rerouted path", so the twin purge is keyed on the path alone, in both its forms. AC-220
+  (e)'s seed plants both shapes.
+
+### A deferred bridge has bridged nothing (memory review s7) {#fresh-deferred}
+
+Since bug-212 r6 (ruling L98, merged `cc061f4`), `_sync_memory_dir` returns
+`deferred = {job, reason}` with `error` unset and no stats when another ingest job still holds
+the single-active slot after `RMX_BRIDGE_WAIT_S` (120 s) (`cli.py::_bridge_wait_for_active_job`,
+`:11186`). The word appeared in no T2 spec.
+
+- **AC-5 receives it.** An `--apply` whose bridge is deferred prints
+  `bridge: DEFERRED behind ingest job <id>` with the reason. Its result carries `deferred` and no
+  refresh counts, never zeros. The moves, the index and the marker stand.
+- **AC-8 keeps it visible.** `--check` then exits non-zero through `refresh_pending` until a
+  bridge has run.
+- **Test (RED at base: there is no verb).** An apply while a held ingest job runs on the resolved
+  store, with `RMX_BRIDGE_WAIT_S` set low: the deferred line, no counts, `--check` non-zero.
+  After the job ends, one `rmx ingest-gmd --as-memory <memdir>`: `--check` exits 0 and the
+  counts equal the preview's.
+- **Mutation.** Reading `deferred` as success (zero counts printed) turns the test RED.
+- **Proposed: the exit status.** L98 ruled that a deferral is not a failure. By that precedent
+  the apply's exit follows its other rules (0, or 3 in a tracked dir), and the DEFERRED line and
+  the non-zero `--check` carry the news. The alternative is an exit code of its own.
+
+26.8 and plan-27 read a deferred bridge as "not proven" and re-run it
+([[task-26.8-refmatrix-live-rollout#fresh-deferred]]).
+
+### The checked opener can refuse (memory review s8) {#fresh-refusal}
+
+`_store_rw()` (`cli.py:245`) refuses a git-tracked catalog with a `ClickException` since
+bug-212 (`store.refuse_tracked_catalog_open`; rulings L72 and L82). R-220c's CLI drain calls it
+in the close callback when the invocation's Store is already closed.
+
+- A refusal there is `rerouted_failed` for that group, with the refusal text as the reason. The
+  drain goes on to the next group and sets the exit as for any `rerouted_failed`. It never
+  leaves the close callback as a second error.
+- **AC-220 (q), CLI leg, gains the case.** The CLI's own store has a git-tracked catalog and no
+  daemon, and a walk enqueued a same-store group. Expected: `rerouted_failed: 1` naming the
+  refusal, the group's files in no store, and the catalog file's mtime unchanged.
+- **Mutation.** Letting the `ClickException` out of the callback loses the count and turns the
+  case RED.
+- The reason printed is whatever `refuse_tracked_catalog_open` says at the build base. Its
+  per-caller remedy is bug-232's, which 29.3 slice f owns ([[task-29.3-converge-shapes#slice-f]]).
+- The organise verb's own bridge meets the same refusal through `_sync_memory_dir`, as `error`.
+  AC-9 holds unchanged.
+
+### The twin purge must not lose `rel:` edges (memory review s10; proposed) {#fresh-rel}
+
+- **What is true at `b2f74b0`.** bug-216 R6 binds a bare `[[id]]` target doc-first
+  (`ingest_gmd.py::_resolve_target_eid`, `:490-523`: `doc`, then `memory`, then `concept`). In
+  a store that holds a twin, a `rel:` edge written to a memory id points at the twin.
+  `purge_entity` removes the twin's links on both sides, and nothing re-pends them
+  (`store.py:6860` clears pending rows by source only). The citing docs are unchanged, so the
+  hash gate skips them. The edge is not written again until a forced reingest clears the hashes.
+- **R-220f (proposed).** The twin purge loses no `rel:` edge. After the walk and the rerouted
+  group's bridge, each edge that pointed at the twin is one of two things:
+  - an edge to the `kind=memory` row, when that row is in the walking partition;
+  - a `pending_refs` row with the same source, linkage and target name, when it is not, or not
+    yet.
+
+  The result counts both (`rerouted_rel_rebound`, `rerouted_rel_pending`). The mechanism is the
+  implementer's: re-pend from the edge's evidence before the purge, or clear the citers' content
+  hash so the walk re-processes them. {#r-220f}
+- **AC-220 (e), (g) and (c) gain a leg.** The seeded store holds a project doc with
+  `rel: related-to -> [[<memory id>]]` bound to the twin.
+  - (e), same store: after the walk and the memory job, the edge's target is the memory row.
+  - (g) and (c), cross-store and no-store: one pending row, and no edge to a dead id.
+- **Mutation.** A purge with no re-pend drops the edge count, and the leg goes RED.
+- **Open, and why it is proposed.** L106 ordered one probe first: does a project doc's `rel:` to
+  a memory id bind across partitions (memory D3,
+  [[plan-review-fable-2026-11-14-memory#memory-d3]])? No record of the probe exists on
+  `master`. refmatrix's own store keeps memory in the project partition
+  ([[plan-review-2026-11-13#d-q1]], Q9), so the same-partition leg is the live case here. "Stays
+  pending" for the other leg is the conservative reading, and the probe confirms or changes it.
+  This task's RED waits for the probe's report.
+
+### `rmx_memory_organise` and the MCP `project` argument (memory review s11) {#fresh-project}
+
+25.1 R10 shipped in 0.83.0 (bug-181). On an MCP call `root` wins, `project` resolves a registered
+store or raises `VerbUnknownProjectError`, and neither falls back to the cwd
+(`mcp.py::_resolve_root`, `:63`). AC-1 says the organise verb's store is the memdir's.
+
+- **Rule.** On `rmx_memory_organise`, an explicit `root` or `project` is the caller's statement
+  of the target store. When it names a store other than the one the memdir resolves to, the
+  tool returns a `VerbArgsError` that names both, and nothing runs. With neither given, the
+  transport's cwd fallback is ignored, as on the CLI.
+- **AC-1 test (f), RED at base.** `project=A` with B's memdir: `isError`, both roots named, no
+  row and no file change anywhere. `project=B`: the same result as (a).
+- **Mutation.** Ignoring an explicit `project` turns (f) RED.
+- **AC-8, the save-state line.** Since bug-212 r5 (ruling L95) a save-state whose promote or
+  bridge failed raises `SaveStateIncompleteError` after the handoff is written. The CLI renders
+  what was written, prints the error and exits 1 (`cli.py:14124-14132`). The one-line
+  `organise --check` summary prints on that path too: it reports files on disk, which the failed
+  bridge did not change. Test: a save-state whose bridge fails still prints the line. Mutation:
+  printing it only on the success path.
+
+### The resolver's candidate set (memory review s21; part proposed) {#fresh-candidates}
+
+- **What is true at `b2f74b0`.** `_root_from_projects_slug` matches the slug against
+  `discovery.discover_roots()` (`discovery.py:115`): the launchd-supervised roots, the registry
+  cache, the global store, and the caller's own root (`_cwd_root`: `REFMATRIX_ROOT`, else the
+  nearest `.refmatrix/` above the cwd). So AC-1's "never from the cwd" was false as written. A
+  store that is neither supervised nor registered resolves only when the caller stands in it.
+- **It is live.** On 2026-11-15 there are 8 supervised labels and 3 registry roots. Two fleet
+  stores are in neither set: `bdep/cat-herder` and `bdep/thiquet`. From a refmatrix session
+  their memdirs resolve to `no store`, and the bridge is skipped with no error.
+- **Stated now, in AC-1.** The candidate set, and that the cwd never overrides a slug match.
+- **Proposed rule.** The cwd's own root is not a candidate. When the slug matches no supervised
+  or registered root and the cwd's root would match it, the verb exits 2 and names the root and
+  the fix: `rmx daemon start` in that root, which registers it.
+  - Test (g), RED at base: an unregistered store with the verb run from inside it exits 2 with
+    the fix. Run from outside, it reports `no store`.
+  - Mutation: counting the cwd root as a candidate turns the inside run into a silent success.
+- **Who catches the outside case.** plan-27 does, before any apply. 27.1 AC-6 lists a
+  disagreement between this resolver and the computed mapping as an anomaly, and 27.4 starts the
+  store's daemon before that dir's preview ([[task-27.4-quiet-dir-migrations#fresh-daemon-first]]).
+- R-220c's non-raising variant uses the same set. An unregistered store B is
+  `rerouted_no_store` there: counted, named, ingested nowhere.
+
+### One transport classifier (memory review s5; part proposed) {#fresh-classifier}
+
+`verbs.classify_transport_error` (`verbs.py:239`) is documented as the one place a `daemon.call`
+exception becomes words and a type. 29.3 slice d makes the typed classifier the only route gate,
+and slice e puts an explicit `timeout` and `retries` on every daemon call
+([[task-29.3-converge-shapes#slice-d]], [[task-29.3-converge-shapes#slice-e]]).
+
+- `daemon.call` raises `ReplyTimeout` (rev 10, w4). That is a transport fact: `call` already
+  tracks whether the request was sent (`daemon.py:634-683`, `sent`).
+- R-220c's cross-store helper classifies nothing itself. It calls
+  `classify_transport_error(..., write=True)` and maps the result: absent to `rerouted_failed`
+  with the `rmx daemon start` remedy, "not confirmed" to `rerouted_unconfirmed`, anything else
+  to `rerouted_failed`.
+- **Proposed detail.** The classifier says "not confirmed" only for a `ReplyTimeout`. Today it
+  says it for every timeout under `write=True`, a connect timeout included, where nothing was
+  sent. The change makes its words true for its existing write callers as well.
+- AC-220 (o) is unchanged. (k)'s legs assert the counter and the classifier's words.
+
+### A detached job with failed groups (proposed) {#fresh-job-error}
+
+L114 made `_run_detached_job` end a job `error` when its body returned but did not do what was
+asked (`daemon.py:3929`, the `failure=` hook), with one wording on the CLI and on the job. Rev 9
+(v1) says a job reads `done` after its drain, whatever the drain found.
+
+- **Proposed.** A job whose drain holds `rerouted_failed` or `rerouted_unconfirmed` groups ends
+  `error`, with the sentence the CLI prints, and keeps its result and reroute counts beside it.
+  A drain with only `rerouted_to_memory`, `rerouted_no_store` or `rerouted_held` ends `done`.
+  That is the CLI's rule (non-zero exit on those two counts) applied to the job.
+- AC-220 (a)'s `--detach` leg is unaffected. (g2)'s daemon-up route would read `error`.
+
+### This task's release flips four derive verdicts (proposed user gate) {#fresh-derive}
+
+- **Fact.** This task edits `ingest.py` and `ingest_gmd.py`. `_DERIVE_PASS_MODULES`
+  (`store.py:889`) hashes those two files, as raw bytes, for the passes `ingest`, `semantic`,
+  `gmd` and `sessions`. Once the release that carries this task is deployed, every store in the
+  fleet reads `behind_code` for those passes, in `rmx daemon status` and in the hub, until it is
+  re-derived with `rmx reingest --force`.
+- **Cost.** refmatrix's forced reingest took 63 minutes on 0.84.0 (bug-252).
+- **Why it is partly real work.** For a store that holds twins, the forced reingest is also what
+  purges them and re-processes their citers. For a store that holds none it changes nothing in
+  the graph.
+- **What does not avoid it.** 29.2's normalised-AST hash (plan-29 D4, option c): these are code
+  changes.
+- **The procedure.** [[orchestration#release]] step 4 gives a release that flips a derive its
+  own user go. No T2 spec named this one.
+- **Proposed.** The lead puts to the user how the fleet is brought current, as a decision that
+  changes stores on disk. The options are in
+  [[plan-26-memory-organisation#rev-note-fresh-proposals]]. Until it is decided, 26.8 AC-0
+  records each store's derive status before the deploy and 26.8 AC-1 names the flip
+  ([[task-26.8-refmatrix-live-rollout#fresh-derive]]).
+
+No other T2 task edits a derive-pass module: 26.6's R3 residual and 26.7 touch `daemon.py`,
+`memory_index.py`, `handoff.py` and the CLI; 26.9 adds `bsd_fold.py`; 27.0 touches
+`memory_organise.py`, `verbs.py` and the CLI.
+
+### The wrap-only list, re-run (2026-11-15) {#fresh-callers}
+
+- **Method.** A syntax-tree walk over `tests/`, `eval/` and `scripts/` for calls named
+  `ingest_gmd_paths` with no literal `as_memory=True`, and for calls named `_op_ingest_gmd`,
+  `_op_ingest_gmd_start`, `_op_ingest_path`, `_op_ingest_path_start`, `_op_sync_files`,
+  `_op_sync_since`, `_op_flush_queue`, `_op_flush_queue_async`, `ingest_path`, `_ingest_tree`,
+  `_ingest_markdown_gmd`, `_sync_paths`, `sync_files`, `sync_since` and `flush_queue`.
+- **Check of the method.** Run at `b556bf3` it gives every file in [[#files]], and two more
+  that the list rightly leaves out, because their trees hold no markdown and so never reach
+  `ingest_gmd_paths`: `tests/test_ingest_pseudo.py` and `tests/test_ingest_sql.py`.
+- **New at `b2f74b0`, five files.** Each joins the list as wrap only:
+  - `tests/test_bug216_remedy_r1.py` (flagless `ingest_gmd_paths`, a direct `_op_*` call,
+    `ingest_path`, and the sync functions);
+  - `tests/test_bug216_remedy_r2.py` (`ingest_path` and a sync function);
+  - `tests/test_bug216_remedy_r3.py` (flagless `ingest_gmd_paths`);
+  - `tests/test_bug241_r2_l112.py` and `tests/test_bug241_r3_l114.py` (`ingest_path`).
+- **What the walk cannot see.** `tests/test_bug212_r1_remedy.py` calls `sync.sync_since` and
+  `sync.sync_files` from a child script held in a string (`:424`, `:426`). It is checked by
+  hand at RED.
+- **`scripts/` and `eval/`.** No new direct caller. `scripts/check-gmd-parity.py` names
+  `ingest_gmd_paths` only with `as_memory=True`.
+- The rule of [[#files]] stands: the walk is re-run at this task's RED, and a new direct caller
+  joins the list.
+
+### A non-GMD file in a memdir, on the sync route (proposed) {#fresh-sync-plain}
+
+Found while re-reading `sync.py`; it is a gap in the spec as approved, not something that moved.
+
+- R-220b classifies inside `collect_gmd_files` and `ingest_gmd_paths`. `sync.py::_sync_one`
+  (`:235-284`) sends a file there only when it is `.gmd`, or `.md` with `gmd:` frontmatter
+  (`:269-273`). Any other `.md` takes the plain branch and is upserted as `kind=doc`
+  (`:275-284`), without ever reaching the classifier.
+- So a memory-dir file with no GMD frontmatter, reached by a sync walk, still lands as a doc
+  row. Memdirs hold such files (27.5 counts 6 in cliquedb's). The walk reaches a memdir only
+  when it sits outside every dot-dir, which is AC-220 (i)'s fixture shape and is rare live.
+- **Proposed.** `_sync_one` asks `memdir_of` before its GMD test. A memdir file never takes the
+  plain branch: it joins the rerouted group, and the bridge then skips and names it as non-GMD,
+  as it does today. AC-220 (i) gains one non-GMD file and asserts 0 `kind=doc` rows for it.
+
+### AC-220's bounds after 29.4 {#fresh-bounds}
+
+29.4 R3 ([[task-29.4-suite-health#r3]]) is built before this task. Under it a test asserts no
+upper bound on elapsed time, and a wall-clock census fails a new one. AC-220's bounds are read
+this way:
+
+- **Call timeouts and job deadlines are hang guards (class A).** They are arguments passed to
+  the call or the wait, and the test asserts the outcome. They are not `elapsed < N`
+  assertions. The spec's 10 s, 30 s and 20 s are upper limits on those guards.
+- **"A returns while B is gated" is an ordering check (class C).** (k)'s B-up leg and (p)
+  already assert that the reply arrived while the gate was closed. No clock is read.
+- **The "waits on B" mutation fails on the ordering check.** If A waits, the gate's own deadline
+  frees B, A then returns, and "A's reply arrived while the gate was closed" is false. It does
+  not have to time out, and it never deadlocks.
+- **(k)'s slow-reply leg controls its side of the budget.** The test holds B's reply until A's
+  dispatch has given up, so the 2 s budget decides nothing by chance.
+- **Daemons the tests own are registered with the reaper.** A fixture that owns a daemon,
+  (k)'s in-process B included, registers it (`rmx_sandbox.register_spawn`) and has no kill
+  logic of its own. A daemon still serving at session end fails the run
+  ([[task-29.4-suite-health#r4]]).
+- **Roots.** Throwaway roots come from `rmx_sandbox.short_root`
+  ([[task-29.4-suite-health#r5]]). A new `mkdtemp(dir="/tmp")` fails the tmp-root census.
+- **Tier.** Both new test files spawn daemons, and (t) uses `pytester`, so `tier_of` puts them
+  in `daemon` with no edit to `tests/tiering.py` ([[task-29.4-suite-health#r1]]).
+
+### What plan-29 changes for this task {#fresh-plan29}
+
+plan-29 runs first (ruling L104; [[plan-of-plans#freeze]]), so this task's base holds 29.4,
+29.5, 29.2, 29.3 and 29.6. What moves:
+
+| plan-29 | what it changes here | where |
+|---|---|---|
+| 29.5 split ([[task-29.5-split-giant-modules#r2]]) | "Modify `cli.py`" in [[#files]] becomes four files: `cli/memory_cmds.py` (the `memory organise` command), `cli/ingest_cmds.py` (`ingest-gmd`, prestage, the sync and warm routes), `cli/session_cmds.py` (the save-state check line) and `cli/__init__.py` (the root `main`, `_store`, `_store_rw`). `daemon.py` and `ingest.py` are not split | [[#files]] |
+| 29.5 phase 0b ([[task-29.5-split-giant-modules#r2b]]) | `_root_from_projects_slug` moves to a library module and stays bound in `cli`. `memory_organise.py` and `memory_reroute.py` import it from there | AC-1, R-220c |
+| 29.5 and 29.3 slice h ([[task-29.3-converge-shapes#slice-h]]) | `_sync_memory_dir` leaves the CLI for the engine and takes its root from a write context. AC-1's "`_sync_memory_dir(memdir, root=)`" becomes "the context carries the memdir's resolved root", and its mutation becomes "the context built from the cwd's root". The layering census then has an empty allow list, so neither new module may import `refmatrix.cli`. The CLI hands in the same-store leg, as R-220c already says | AC-1, R-220c |
+| 29.2 ([[task-29.2-mypy-gate#r5]]) | A write method that a command or a verb reaches through `_store(write=True)` joins the writer Protocol, with its proxy method and its daemon op. The gate holds `verbs.py` and `handoff.py` at zero errors | [[#files]] |
+| 29.3 slice a ([[task-29.3-converge-shapes#slice-a]]) | AC-4's and AC-7's git calls (`ls-files`, `mv`, `restore`) go through `gitrun.run_git`. A raw spawn fails the census | AC-4, AC-7 |
+| 29.3 slice c ([[task-29.3-converge-shapes#slice-c]]) | Every new broad handler in the two new modules is surfaced, or justified in the gate's form | R-220c |
+| 29.3 slices d, e, f, g | [[#fresh-classifier]]; explicit `timeout` and `retries` on the cross-store call (rev 8 already has `retries=0`); [[#fresh-refusal]]; a new op takes its partition default from the one function | R-220c |
+| 29.4 | [[#fresh-bounds]]; the verify set runs through `scripts/ptest.sh` | AC-220, test strategy |
+| 29.6 ([[task-29.6-citation-and-pin-repoint#r3]]) | Every `file.py:N` here is rewritten to `file.py::symbol`. "Wrap `run` at `daemon.py:3376`" is a named location-bound requirement there: it holds at `b2f74b0`, and its owner re-reads it after 29.2 and 29.3 | [[#files]], R-220c |
+
+{#fresh-plan29-table}
+
+### What plan-31 changes for this task {#fresh-plan31}
+
+plan-31's task specs are in flight on other branches. This is read from the plan
+([[plan-31-pre-mod-loose-ends]]) only.
+
+- **31.6, one wikilink resolver ([[plan-31-pre-mod-loose-ends#t6]]).** [[#fresh-rel]]'s rebind
+  leg depends on how a bare id binds. AC-220 (e) names the resolver by role, not by line, and
+  is re-read once 31.6 says which forms are legal. 31.6 also edits `ingest_gmd.py`, so it flips
+  the `gmd` verdict as this task does ([[#fresh-derive]]).
+- **31.2, purge and learned evidence ([[plan-31-pre-mod-loose-ends#t2]]).** It changes what
+  `purge_path` and `purge_entity` do with protected learned rows, in `store_removal.py` after
+  29.5. A twin can be protected or carry learned rows. AC-220 (c), (e) and (g) say "0 twins":
+  that holds only if 31.2's rule lets the twin go, with its learned rows moved to the memory row
+  or removed through the audited path with a manifest (plan-31 D14's shape,
+  [[plan-of-plans#decisions]]). Whichever of the two tasks is built second states the case.
+- **31.1, a non-string frontmatter id ([[plan-31-pre-mod-loose-ends#t1]]).** After it, a
+  list-valued `id:` no longer makes `ingest_gmd_paths` raise. AC-220 (i)'s fault is a registered
+  test-side patch, so it is unaffected, provided RED does not pick that input as its real one.
+  AC-2's `unplaceable` list then also names a file whose frontmatter is refused at parse time.
+
+## Revision note (2026-11-15, freshness) {#rev-note-fresh}
+
+This revision makes the approved spec ready to merge to `master`. It was approved on 2026-11-14
+on branch `spec-wave-t2` (`0fd8a2f`) and never merged. Every file, function, line, test name and
+sha it cites was re-read at `master` `b2f74b0` (the code under the merge of `spec-wave-t2` with
+`master`). The T2 findings of the two 2026-11-14 reviews are folded. The plan-wide tables, the
+plan-29 and plan-31 summary and the proposals are in
+[[plan-26-memory-organisation#rev-note-fresh]]. Status is unchanged (`pending`).
+
+rel: derives-from -> [[plan-review-fable-2026-11-14-memory]]
+rel: derives-from -> [[plan-review-fable-2026-11-14-queue]]
+rel: depends-on -> [[orchestration#planning]]
+
+### What was folded {#rev-note-fresh-fold}
+
+| source | change | where |
+|---|---|---|
+| memory review s7 | A deferred bridge is reported, carries no counts and keeps `--check` non-zero; the exit status is proposed | AC-5, AC-8, [[#fresh-deferred]] |
+| memory review s8 | A refusal of `_store_rw()` in the drain is `rerouted_failed`; a (q) case | R-220c, AC-220 (q), [[#fresh-refusal]] |
+| memory review s10, memory D3 | The twin is keyed on the path; R-220f and its AC legs are proposed and wait for L106's probe | R-220c, AC-220 (e), [[#fresh-rel]] |
+| memory review s11 | An explicit MCP `project` or `root` that disagrees with the memdir's store is a `VerbArgsError`; the save-state check line prints on the incomplete path | AC-1 (f), AC-8, [[#fresh-project]] |
+| memory review s21 | AC-1 states the candidate set; excluding the cwd's root is proposed | AC-1, [[#fresh-candidates]] |
+| memory review s5, p29-3 | One classifier; `run_git` | R-220c, [[#fresh-classifier]], [[#fresh-plan29]] |
+| memory review p29-5, p29-4 | The library home of the two private calls; the reaper and the bounds | [[#fresh-plan29]], [[#fresh-bounds]] |
+| memory review gap (bug-240) | A file target of `rmx ingest` is refused since 0.84.0; no route to add | [[#reroute-routes-reread]] |
+| memory review n1 | Q8 is closed: Q8 = a | [[#q8-b]] |
+| queue review p29-3 | Each re-pointed cite carries its symbol, and 29.6 rewrites them once | [[#fresh-plan29]] |
+| 0.84.0 (bug-241, L112, L114) | The fallback's new home and what is left to change in it; two twin shapes; the job `error` precedent (proposed) | [[#fresh-routing]], [[#fresh-job-error]] |
+| [[orchestration#release]] step 4 | The derive flip is named; its user gate is proposed | [[#fresh-derive]] |
+
+{#rev-note-fresh-fold-table}
+
+### What was re-read, and what moved {#rev-note-fresh-cites}
+
+Everything not listed was re-read and holds: every sha (33 checked, all reachable from
+`b2f74b0`), `daemon.py:3376`, `daemon.py:3095`, `daemon.py:3575-3579`, every test file named in
+[[#files]], the three eval harnesses, and the `memory_layout` and `memory_index` names. The
+revision tables of rounds 1 to 14 are history and keep their cites.
+
+| cited | at `b2f74b0` |
+|---|---|
+| `cli.py:113` (`_root_from_projects_slug`) | `cli.py:161` |
+| `cli.py:859` (`main`) | `cli.py:953` |
+| `cli.py:10729` (26.2's finally-close) | `cli.py::_ingest_gmd_sync`, `:11013-11023` |
+| `cli.py:8763-8808` (`_sync_in_process`) | `cli.py:9000-9062` |
+| `cli.py:510-525` (`cli._ingest`) | `cli.py:587-619` |
+| `handoff.py:435` (the bridge call) | `handoff.py:670`, in `finalize_save_state` (`:636`) |
+| `handoff.py` ~`:428-483` (`compose_save_state`) | `:539-633`; the `write_text` at `:608`, the marker guard at `:567` |
+| `ingest.py:1356-1368` and `:1354` (the fallback, in `_ingest_tree`) | `ingest.py::_ingest_markdown_gmd`, `:1457`; the call at `:1515`, the handler at `:1518-1540` |
+| `ingest_gmd.py:1376` (the doc drop) | `ingest_gmd.py:1468-1496`; it now matches the id and the path |
+| `daemon.py:3536` (`rmxd-async-flush`) | `daemon.py:3542` |
+| `daemon.py:3790` / `:3805` (the `as_memory` gates) | `daemon.py:3798` / `:3813` |
+| `daemon.py:3858` (`ingest_gmd_start`) | `daemon.py::_op_ingest_gmd_start`, `:3889` (`:3858` is `_op_ingest_gmd`) |
+| `daemon.py:3950` (the `ingest_path_start` submit) | `daemon.py:3976` |
+| `daemon.py:3394-3395` (`_handle`'s `except`) | `daemon.py:3394-3396` |
+| `sync.py:308` (`_sync_paths`) | `sync.py:287`; its `ingest_gmd_paths` call at `:372` |
+| `watch.py:155-158`, `:127-131` | `watch.py:161-164`, `:133-137` |
+| "rebase on task 3.7"; "bug-216 may move again before it merges" | both merged: `91ddbe0`, `7aed8df` |
+| "`mcp.py`, if its tool table is not generated" | it is generated from `verbs.VERBS`; no edit |
+| "the generated CLI-tree doc, if there is one" | `docs/ARCHITECTURE.md`, by `scripts/gen-cli-tree.py`, gated by `tests/test_docs_generated.py` |
+| `RMX_INGEST_YIELD_EVERY=1` in AC-220 (p) | the default since 0.84.0 (`ingest.gmd_doc_yield_every`) |
+| the wrap-only list "at `b556bf3`" | five more files at `b2f74b0` ([[#fresh-callers]]) |
+| `[[CLAUDE#no-silent-failures]]` | `[[claude#no-silent-failures]]`: the ingester binds the exact id (bug-251) |
+| code spans of the mock registry, the contra-a report, the bug registry, ADR-0005's anchors and the r8 report | links |
+
+{#rev-note-fresh-cites-table}

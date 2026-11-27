@@ -7,7 +7,7 @@ metadata:
   node_type: task
   status: pending
   plan: plan-26-memory-organisation
-  updated: 2026-11-13
+  updated: 2026-11-15
 ---
 
 # Task 26.7: build 19.3 {#root}
@@ -19,6 +19,9 @@ metadata:
 > [[#plan-19-delta]]. Since rev 3 (2026-11-13): task 25.1 rev 7 merged, which ships in 0.83.0
 > ahead of this task by user decision D-Q2 ([[plan-review-2026-11-13#d-q2]]); AC-E runs its pack.
 > The 26.6 R3 residual follows this task ([[task-26.6-compile-subject-hygiene#r3-residual]], L1).
+> Freshness, 2026-11-15 ([[#rev-note-fresh]]): 25.1 rev 7 is deployed (0.83.0), so AC-E runs
+> against shipped code. The live refmatrix memdir is still flat, so AC-0's organised copy is made
+> in the sandbox.
 
 rel: part-of -> [[plan-26-memory-organisation]]
 rel: realizes -> [[task-19.3-subject-tiered-index]]
@@ -65,7 +68,10 @@ because plan Q6 defers to 19.3.
 ## Acceptance criteria {#acceptance}
 
 - **AC-0:** 19.3 AC-1 through AC-10 pass in task 23.0's sandbox, on copies of this project's
-  memory dir (organised layout) and catalog, with the virtual scores.
+  memory dir (organised layout) and catalog, with the virtual scores. The live dir has no
+  `.memory-layout` until 26.8, so the copy is organised in the sandbox by 26.5's `--apply`
+  (26.5 is built before this task). The catalog copy is the read snapshot
+  (`.refmatrix/catalog.read.duckdb`), opened read-only ([[#rev-note-fresh]]).
 - **AC-A:** a pattern-scope subject never renders in a project index.
 - **AC-B:** prose carried by 26.1 survives a 19.3 render byte-for-byte, and its characters count
   against the budget.
@@ -122,7 +128,7 @@ Answers [[bsd-plan26-27-spec-review-r2-8af766a]].
 ## Revision round 3 (2026-11-13): D-Q2 {#rev-round-3}
 
 Answers [[plan-review-2026-11-13#d-q2]] (spec gap G6, [[plan-review-2026-11-13#spec-gaps]]).
-Evidence: `workflow/review-output/pop-2026-11-13/contra-a.md` Ca-1. The user's D-Q2 ships 25.1
+Evidence: [[pop-2026-11-13-contra-a]] Ca-1. The user's D-Q2 ships 25.1
 rev 7 in 0.83.0, before this task. That waives, on the record, the order "26.7 (19.3) closes
 before 25.1 starts" ([[plan-26-memory-organisation#overlap-37]]). The price of the waiver is this
 AC: 25.1's pack reads curated hooks out of the index that this task regroups. Status is unchanged
@@ -174,13 +180,44 @@ that each of these is covered:
 
 ### Lines that change under Q8 b {#q8-b}
 
-None. The index and its hooks live on the file side. Save-state pointer lines are rendered from
+None, and Q8 is closed: Q8 = a (D-Q1 is final, [[plan-review-2026-11-13#d-q1]]). The index and
+its hooks live on the file side. Save-state pointer lines are rendered from
 files, whether or not save-states are bridged.
 
 ## Approval (2026-11-14, d9co) {#approval-2026-11-14}
 
 | decision | basis | status |
 |---|---|---|
-| The spec-wave revisions in this file are approved by the lead on the user's pattern (d9co) after ch-bsd bsd-spec-t2 r8 MEH-only (0B/0S/2M), folded at `8ea3230` per L66 with no further round | `workflow/bullshit/2026-11-14-0105-spec-t2-r8-e3cd4c7.md` (over `spec-wave-t2` up to `e3cd4c7`; r1-r7 in the same ledger) | `metadata.status` stays `pending`, which means approved to build within the records above |
+| The spec-wave revisions in this file are approved by the lead on the user's pattern (d9co) after ch-bsd bsd-spec-t2 r8 MEH-only (0B/0S/2M), folded at `8ea3230` per L66 with no further round | [[bsd-spec-t2-r8-e3cd4c7]] (over `spec-wave-t2` up to `e3cd4c7`; r1-r7 in the same ledger) | `metadata.status` stays `pending`, which means approved to build within the records above |
 
 rel: derives-from -> [[bsd-spec-t2-r8-e3cd4c7]]
+
+## Revision note (2026-11-15, freshness) {#rev-note-fresh}
+
+Re-read at `master` `b2f74b0`. The memory review found this spec ready, and nothing in it had to
+change in substance. The plan-wide tables and the proposals are in
+[[plan-26-memory-organisation#rev-note-fresh]]. Status is unchanged (`pending`).
+
+rel: derives-from -> [[plan-review-fable-2026-11-14-memory]]
+
+| source | change | where |
+|---|---|---|
+| re-read | AC-0 says how the organised copy comes to exist, and which catalog file is copied | AC-0 |
+| memory review n1 | Q8 is closed | [[#q8-b]] |
+| 0.83.0 | 25.1 rev 7 is deployed, so AC-E (c) and (d) run against shipped `rmx memory recall --pack` | header |
+
+{#rev-note-fresh-fold-table}
+
+| cited | at `b2f74b0` |
+|---|---|
+| `memory_index.load_hooks`, `save_hooks`, `rmx memory index --check` | exist (`memory_index.py:435`, `:587`, `:936`) |
+| `rmx memory index --check-reach`, `tests/test_memory_index_reach.py` | not built yet, as the spec says (create) |
+| [[task-25.1-recall-hook-byte-budget#r4]] | resolves; the pack is live since 0.83.0 |
+| `src/refmatrix/cli.py` in [[#files]] | `cli/memory_cmds.py` after 29.5 ([[task-29.5-split-giant-modules#r2]]) |
+
+{#rev-note-fresh-cites-table}
+
+**plan-29 and plan-31.** 29.5 moves the `memory index` command to `cli/memory_cmds.py`; 29.6
+rewrites the cite. 29.4 gives the tests their roots (`rmx_sandbox.short_root`) and their tier
+(`daemon`, derived). No AC here depends on 31.6 or 31.2. No file this task edits is a
+derive-pass module, so its release flips no verdict. {#rev-note-fresh-plans}
