@@ -1,0 +1,89 @@
+# local-lane slot=rmxtest2 sha=751a0e660bf5cbc3189300880d3cdf71b85e045b start=2026-11-27 00:18:30 load={ 3.55 4.53 5.38 }
+pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest2/lane/runs.noindex/i1c-fold6-red-on-4760aeca.fGAy/src/refmatrix as checked-hash (bug-037)
+FF                                                                       [100%]
+=================================== FAILURES ===================================
+_____________ test_first_denies_fire_and_pass[dev-rmx-live-store] ______________
+
+uid = 'dev-rmx-live-store'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest2/pytest-358/test_first_denies_fire_and_pas0')
+
+    @pytest.mark.parametrize("uid", list(FIRST_DENIES))
+    def test_first_denies_fire_and_pass(uid, tmp_path):
+        """task-I1.c #units, AC-2, AC-4, AC-5 (the deny half), risks 3 and 6, mutation M2. Each
+        unit's spec row as calls through the GENERATED dispatcher (prefilter included), as Claude
+        Code fires it: every `fire` call is denied with the unit's text and one ledger row; every
+        `pass` call (the spec's "must pass" column, the sibling forms of the pattern, and for a
+        `who` / `where` / `when` unit a call that differs from a fire only in that state) is not
+        delivered by the unit. `where` and `when` follow the call's effective target: a leading
+        `cd <dir> &&`, `git -C`, `--root`, `REFMATRIX_ROOT=` (I1.b3 D3) and, for a file tool, the
+        directory of `file_path` (I1.c D3). `commit-before-mutation`'s state is real git: the
+        sandbox project and `dirty` have a modified README.md, `testsdirty` only a modified test.
+        HEAD (no unit written): every `fire` call goes through the generated command and is not
+        denied (AC-2's seen-failing list)."""
+        root, proj, hooks, compiled = _first_deny_sandbox()
+        dirs = _case_dirs(proj, tmp_path)
+        problems = []
+        first = None
+        if uid not in compiled:
+            problems.append(f"{uid}: not in the compiled table: no unit file at "
+                            f"{LAYER_PATH[FIRST_DENIES[uid][0]] / (uid + '.md')}")
+        else:
+            first = compiled[uid]["text"].strip().splitlines()[0][:40]
+        for n, case in enumerate(_FIRST_DENY_CASES[uid]):
+            problems += _run_case(root, proj, hooks, uid, first, n, case, dirs)
+>       assert not problems, f"{uid}: {len(problems)} case(s) do not hold:\n" + "\n".join(problems)
+E       AssertionError: dev-rmx-live-store: 4 case(s) do not hold:
+E         pass[25] main@proj '.venv-eval/bin/rmx install-hooks --help 2>&1 | sed -n 1,40p': the unit fired on a pass envelope: '{"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": "[rmx rule: dev-rmx-live-store]\\nThe dev-venv `rmx` never runs against a live store: a bumped version trips the hub\\nhandshake and restarts the fleet, and dev code writing beside the daem'
+E         pass[25] main@proj '.venv-eval/bin/rmx install-hooks --help 2>&1 | sed -n 1,40p': the unit was delivered on a pass envelope: ['denied']
+E         pass[26] main@proj '.venv-eval/bin/python -m refmatrix.cli install-hooks --help': the unit fired on a pass envelope: '{"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": "[rmx rule: dev-rmx-live-store]\\nThe dev-venv `rmx` never runs against a live store: a bumped version trips the hub\\nhandshake and restarts the fleet, and dev code writing beside the daem'
+E         pass[26] main@proj '.venv-eval/bin/python -m refmatrix.cli install-hooks --help': the unit was delivered on a pass envelope: ['denied']
+E       assert not ["pass[25] main@proj '.venv-eval/bin/rmx install-hooks --help 2>&1 | sed -n 1,40p': the unit fired on a pass envelope:... '.venv-eval/bin/python -m refmatrix.cli install-hooks --help': the unit was delivered on a pass envelope: ['denied']"]
+
+tests/test_instruction_units.py:1284: AssertionError
+_____________ test_first_denies_fire_and_pass[test-output-to-file] _____________
+
+uid = 'test-output-to-file'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest2/pytest-358/test_first_denies_fire_and_pas1')
+
+    @pytest.mark.parametrize("uid", list(FIRST_DENIES))
+    def test_first_denies_fire_and_pass(uid, tmp_path):
+        """task-I1.c #units, AC-2, AC-4, AC-5 (the deny half), risks 3 and 6, mutation M2. Each
+        unit's spec row as calls through the GENERATED dispatcher (prefilter included), as Claude
+        Code fires it: every `fire` call is denied with the unit's text and one ledger row; every
+        `pass` call (the spec's "must pass" column, the sibling forms of the pattern, and for a
+        `who` / `where` / `when` unit a call that differs from a fire only in that state) is not
+        delivered by the unit. `where` and `when` follow the call's effective target: a leading
+        `cd <dir> &&`, `git -C`, `--root`, `REFMATRIX_ROOT=` (I1.b3 D3) and, for a file tool, the
+        directory of `file_path` (I1.c D3). `commit-before-mutation`'s state is real git: the
+        sandbox project and `dirty` have a modified README.md, `testsdirty` only a modified test.
+        HEAD (no unit written): every `fire` call goes through the generated command and is not
+        denied (AC-2's seen-failing list)."""
+        root, proj, hooks, compiled = _first_deny_sandbox()
+        dirs = _case_dirs(proj, tmp_path)
+        problems = []
+        first = None
+        if uid not in compiled:
+            problems.append(f"{uid}: not in the compiled table: no unit file at "
+                            f"{LAYER_PATH[FIRST_DENIES[uid][0]] / (uid + '.md')}")
+        else:
+            first = compiled[uid]["text"].strip().splitlines()[0][:40]
+        for n, case in enumerate(_FIRST_DENY_CASES[uid]):
+            problems += _run_case(root, proj, hooks, uid, first, n, case, dirs)
+>       assert not problems, f"{uid}: {len(problems)} case(s) do not hold:\n" + "\n".join(problems)
+E       AssertionError: test-output-to-file: 8 case(s) do not hold:
+E         pass[22] main@proj '( pytest -q tests/test_a.py ) 2>&1 | tee x.log': the unit fired on a pass envelope: '{"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": "[rmx rule: test-output-to-file]\\nA test run writes its whole output to a file: a streamed tally can be cut off, and the file is\\nthe evidence the next reader checks.\\n\\nInstead: run the '
+E         pass[22] main@proj '( pytest -q tests/test_a.py ) 2>&1 | tee x.log': the unit was delivered on a pass envelope: ['denied']
+E         pass[23] main@proj '{ echo sha; pytest -q; } > x.log 2>&1': the unit fired on a pass envelope: '{"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": "[rmx rule: test-output-to-file]\\nA test run writes its whole output to a file: a streamed tally can be cut off, and the file is\\nthe evidence the next reader checks.\\n\\nInstead: run the '
+E         pass[23] main@proj '{ echo sha; pytest -q; } > x.log 2>&1': the unit was delivered on a pass envelope: ['denied']
+E         pass[24] main@proj 'for f in a b; do pytest -q tests/test_$f.py; done 2>&1 | tee x.log': the unit fired on a pass envelope: '{"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": "[rmx rule: test-output-to-file]\\nA test run writes its whole output to a file: a streamed tally can be cut off, and the file is\\nthe evidence the next reader checks.\\n\\nInstead: run the '
+E         pass[24] main@proj 'for f in a b; do pytest -q tests/test_$f.py; done 2>&1 | tee x.log': the unit was delivered on a pass envelope: ['denied']
+E         pass[25] main@proj '(time pytest -q) 2>&1 | tee x.log | tail -15': the unit fired on a pass envelope: '{"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": "[rmx rule: test-output-to-file]\\nA test run writes its whole output to a file: a streamed tally can be cut off, and the file is\\nthe evidence the next reader checks.\\n\\nInstead: run the '
+E         pass[25] main@proj '(time pytest -q) 2>&1 | tee x.log | tail -15': the unit was delivered on a pass envelope: ['denied']
+E       assert not ['pass[22] main@proj \'( pytest -q tests/test_a.py ) 2>&1 | tee x.log\': the unit fired on a pass envelope: \'{"hookSp... b; do pytest -q tests/test_$f.py; done 2>&1 | tee x.log': the unit was delivered on a pass envelope: ['denied']", ...]
+
+tests/test_instruction_units.py:1284: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_instruction_units.py::test_first_denies_fire_and_pass[dev-rmx-live-store]
+FAILED tests/test_instruction_units.py::test_first_denies_fire_and_pass[test-output-to-file]
+2 failed in 10.90s
+exit 1

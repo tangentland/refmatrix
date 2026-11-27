@@ -359,6 +359,18 @@ These cases are at `2779c591`, written against green-i1c's three survivors on
 | V5 (`$( … )` in double quotes not read) | dev-rmx-live-store fire[23], `echo "synced: $(.venv-eval/bin/rmx sync)"`. GREEN's suggested `X="$(…)"` (fire[22]) does NOT kill it, because an assignment value is read by its own path. | `i1c-fold3-mut-V5b.log` (`i1c-fold3-mut-V5.log` shows fire[22] alone surviving) | killed (1 failed) |
 | W1 (`_when`'s fresh-dir branch removed) | commit-before-mutation pass[20], `B=$(mktemp -d); cd $B && sed -i '' 's/a/b/' x.py` from a src-dirty store tree, with no failure counted | `i1c-fold3-mut-W1.log` | killed (pass[20] counted a failure) |
 
+**Fold 3 (L302, bsd-i1c confirm-lite on `22c1a652`).** These cases are at `751a0e66`, merged
+with green's `22c1a652`. Its `src/` is byte-identical to `4760aeca`, so the run on `751a0e66` is
+the run on `4760aeca`.
+
+| item | case | at `4760aeca` (`i1c-fold6-red-on-4760aeca.log`) | kills |
+|---|---|---|---|
+| c-B1 | test-output-to-file pass[22]-[25]: `( pytest … ) 2>&1 \| tee x.log`; `{ echo sha; pytest …; } > x.log 2>&1`; `for … do pytest …; done 2>&1 \| tee x.log`; `(time pytest …) 2>&1 \| tee x.log \| tail -15` | fails (the unit fired) | a redirect read on the pytest call only, never on its enclosing group |
+| c-B1 | test-output-to-file fire[26]: `( pytest … \| tail -5 ) > x.log` | holds (guard) | a group redirect that excuses a filter inside it |
+| c-B2 | dev-rmx-live-store pass[25], pass[26]: `.venv-eval/bin/rmx install-hooks --help 2>&1 \| sed -n 1,40p`, `.venv-eval/bin/python -m refmatrix.cli install-hooks --help` | fails (the unit fired) | help read only right after the head |
+| c-B2 | pass[24] `rmx install-hooks --help`; fire[27] `.venv-eval/bin/rmx install-hooks --apply` | holds (guard) | help excusing the subcommand itself |
+| M-2 | dev-rmx-live-store fire[22], fire[23]; test-output-to-file fire[27] `echo "result: $(pytest -q …)"` | holds | mutant **M2s** (`_segments`' `$( )`-inside-double-quotes walk disabled, `mut-M2s-no-dq-segments` `6865e41c`): killed, all three not denied (`i1c-fold6-mut-M2s.log`) |
+
 On GREEN's head `0095d77e`, `i1c-fold3-on-green-0095d77e.log` shows 7 failed, 198 passed. Every
 failure is a batch-2 (L290) case: S2, S3, M2, M3, M4, M5, and S1's `-name … -la` message.
 GREEN had not built batch 2 at that sha. The new cases pass there:
