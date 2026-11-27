@@ -718,9 +718,14 @@ def test_hook_stop_says_commit_again(case, no_check_pp):
         assert (proj / ".git" / "MERGE_HEAD").exists(), "fixture: MERGE_HEAD is not held"
         assert "git commit" in mine, (
             f"B1: rmx's report does not name a held MERGE_HEAD's next step `git commit`:\n{out}")
+        # The merge's own next step (L323 (1)), not the commit text that also names `git commit`
+        # (green-i1e's L1m: the MERGE_HEAD branch of the next step dropped).
+        assert "MERGE_HEAD" in mine, (
+            f"B1: rmx's report does not say MERGE_HEAD is kept (the merge text):\n{out}")
     else:
         assert re.search(r"(?i)\bnot made\b", mine), (
             f"B1: rmx's report does not say the commit was not made:\n{out}")
+        assert "MERGE_HEAD" not in mine, f"B1: a plain commit's stop gets the merge text:\n{out}"
 
 
 def _unit_files_all() -> "list[Path]":
