@@ -722,3 +722,30 @@ def test_replay_names_unmeasurable_binds(case, proj):
     assert f"unmeasurable: bind[0].match.{key} is not stored in the ring" in out, (
         f"replay does not name the bind it cannot measure:\n{out}")
     assert _count("hits", out) == 0, out
+
+
+# ---- task-I1.e AC-8: this checkout's local checks compile and prove their binds -------------
+
+_LOCAL_CHECKS = ("gmd-lint", "fixed-is-reachable", "no-local-mcp", "impressions-cap",
+                 "question-cell")
+
+
+@pytest.mark.parametrize("uid", _LOCAL_CHECKS)
+def test_this_checkouts_local_units(uid):
+    """task-I1.e AC-8. Each of refmatrix's own checks (layer L, `.claude/checks/<id>.md`) loads,
+    and its `fire` and `pass` envelopes go through the fixture runner: `fire` gives `check`,
+    `pass` nothing. (Its `run:` file is checked in `tests/test_instruction_checks.py::
+    test_first_checks_table`.) HEAD: the file does not exist."""
+    from refmatrix import instructions
+    p = u.REPO / ".claude" / "checks" / f"{uid}.md"
+    assert p.is_file(), f"AC-8: {p.relative_to(u.REPO)} does not exist"
+    unit = instructions.load_unit(p)
+    assert unit.kind == "check", unit.kind
+    results = instructions.run_fixtures(unit)
+    assert {x.side for x in results} == {"fire", "pass"}, results
+    for x in results:
+        assert x.ok, f"{uid} {x.side}[{x.index}]: {x.reason}"
+        if x.side == "pass":
+            assert not x.outcome, (uid, x)
+        else:
+            assert x.outcome == "check", (uid, x)

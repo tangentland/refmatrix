@@ -1,0 +1,618 @@
+"""task-I1.e (plan-32; ADR-0007 #contract #t4-two-triggers #amend-8): the check runner, its two
+triggers, and the first eleven T4 checks (spec `workflow/plans/plan-32-tasks/
+task-I1.e-first-checks.md`, AC-1 to AC-13; AC-4 is in `tests/test_hooks_reproducible.py`, AC-5
+in `tests/test_instruction_dispatch.py`, AC-8's fixture half in `tests/test_instruction_units.py`,
+AC-10 in `tests/test_verb_parity.py`).
+
+Every case drives real `git` in a sandbox project (`tests/instruction_units_support.py`,
+section "task-I1.e"): `rmx install-hooks --apply --instructions …` compiles the project's check
+units and installs the generated `commit-msg` hook, then a real `git commit` or
+`git merge --no-ff` runs it, the way a user's commit does. The runner is also called directly as
+`rmx rules check --on <event>`. No daemon is up (risk 5); AC-1 has one case beside a held
+writer lock. The local checks here are shell lines the test writes; where the packaged checks
+would add their own verdicts, the test runs a copy of the package that ships no check
+(`build_no_check_site`), the real state of a refmatrix release with none.
+
+Contracts these tests pin where the spec leaves a choice (RED's traps, `workflow/review-output/
+i1e-red-notes.md` #traps): a check's `run:` is a shell command line run from the repository
+root; D2's knob is `RMX_CHECK_TIMEOUT_S`; a failure prints a line naming the unit id; a
+`could not run` failure prints `could not run` on the line naming the unit; the ledger rows are
+`outcome: check_failed` / `check_run` with `event` = the `--on` event; the self-audit lines are
+`workflow/SELF_AUDIT.md`'s summary form; a test "named with its E line" is
+`<file>::<test>` and `E <error>` on one line.
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import shutil
+import stat
+from pathlib import Path
+
+import pytest
+
+from tests import instruction_units_support as iu
+
+REPO = iu.REPO
+
+
+@pytest.fixture(scope="module")
+def no_check_pp(tmp_path_factory) -> str:
+    """The child PYTHONPATH of a refmatrix that ships no check (`build_no_check_site`)."""
+    site = iu.build_no_check_site(tmp_path_factory.mktemp("nocheck"))
+    return iu.overlay_pythonpath(site)
+
+
+def _failed_lines(out: str, uid: str) -> "list[str]":
+    """Output lines that name `uid` as failed (a line with the id and `fail` or `could not
+    run`)."""
+    return [ln for ln in out.splitlines()
+            if uid in ln and re.search(r"fail|could not run", ln, re.I)]
+
+
+# ---- AC-1: the hook stops a bad commit ------------------------------------------------------
+
+_STOP_ID = "i1e-stop-blocked"
+_STOP_TEXT = "I1E-STOP-TEXT: BLOCKED.txt is in this commit. Run `git restore --staged BLOCKED.txt`."
+_STOP_RUN = "! git diff --cached --name-only | grep -qx BLOCKED.txt"
+_AC1 = ["staged", "commit-a", "add-and-commit", "amend", "without", "beside-held-writer",
+        "no-rmx-on-path"]
+
+
+@pytest.mark.parametrize("case", _AC1)
+def test_commit_msg_hook(case, no_check_pp):
+    """AC-1. After `--apply` with a local check that fails when BLOCKED.txt is staged, every
+    way of committing it (`git commit`, `commit -a`, `git add … && git commit` in one bash line,
+    `--amend`) exits non-zero, prints the unit's text, and leaves HEAD where it was; a commit
+    without it is made. No daemon is up; one case holds the store's writer lock (risk 5: the
+    commit is neither slowed nor stopped by it). Risk 7: with no `rmx` on PATH the commit is
+    stopped with a line naming `rmx`. HEAD: no `commit-msg` hook is generated, so every commit
+    is made."""
+    root, proj = iu.sandbox()
+    iu.install_check(proj, _STOP_ID, "commit", _STOP_RUN, _STOP_TEXT)
+    env = iu.checks_repo(root, proj, {"BLOCKED.txt": "v1\n", "ok.txt": "v1\n"},
+                         PYTHONPATH=no_check_pp)
+    hook = iu.commit_msg_hook(proj)
+    assert hook.is_file() and os.access(hook, os.X_OK), (
+        f"D3: no executable generated commit-msg hook after --apply: {sorted(os.listdir(hook.parent))}")
+    before = iu.head(proj, env)
+    held = None
+    if case == "no-rmx-on-path":
+        env = dict(env, PATH="/usr/bin:/bin")
+    blocked = case != "without"
+    if case in ("staged", "beside-held-writer", "no-rmx-on-path"):
+        iu.write_files(proj, {"BLOCKED.txt": "v2\n"})
+        iu.git_ok(proj, "add", "BLOCKED.txt", env=env)
+        argv = ["git", "commit", "-m", "i1e: change BLOCKED"]
+    elif case == "commit-a":
+        iu.write_files(proj, {"BLOCKED.txt": "v2\n"})
+        argv = ["git", "commit", "-a", "-m", "i1e: commit -a"]
+    elif case == "add-and-commit":
+        iu.write_files(proj, {"BLOCKED.txt": "v2\n"})
+        argv = ["/bin/bash", "-c", "git add BLOCKED.txt && git commit -m 'i1e: add and commit'"]
+    elif case == "amend":
+        iu.write_files(proj, {"BLOCKED.txt": "v2\n"})
+        iu.git_ok(proj, "add", "BLOCKED.txt", env=env)
+        argv = ["git", "commit", "--amend", "-m", "i1e: amend"]
+    else:
+        iu.write_files(proj, {"ok.txt": "v2\n"})
+        iu.git_ok(proj, "add", "ok.txt", env=env)
+        argv = ["git", "commit", "-m", "i1e: change ok"]
+    if case == "beside-held-writer":
+        held = iu.held_writer(root)
+    try:
+        rc, out, secs = iu.run_bounded(argv, cwd=proj, env=env, timeout=60)
+    finally:
+        if held is not None:
+            held.close()
+    assert rc is not None, f"the commit hung (killed after {secs:.0f}s):\n{out[-1500:]}"
+    after = iu.head(proj, env)
+    if not blocked:
+        assert rc == 0 and after != before, f"a clean commit was not made ({rc}):\n{out[-1500:]}"
+        return
+    assert rc != 0, f"M1: a commit holding BLOCKED.txt was made (exit 0):\n{out[-1500:]}"
+    assert after == before, "the commit was stopped but HEAD moved"
+    if case == "no-rmx-on-path":
+        named = [ln for ln in out.splitlines() if re.search(r"\brmx\b", ln)]
+        assert named, f"risk 7: the stop does not name the missing rmx:\n{out[-1500:]}"
+        return
+    assert "I1E-STOP-TEXT" in out, f"the unit's text is not printed:\n{out[-1500:]}"
+    assert _failed_lines(out, _STOP_ID), f"the failed check is not named:\n{out[-1500:]}"
+    if case == "beside-held-writer":
+        assert secs < 30, f"risk 5: the commit took {secs:.1f}s beside a held writer"
+
+
+# ---- AC-2: the event comes from the repository ----------------------------------------------
+
+_EV_RUN = "printf '%s ON=%s\\n' {uid} \"$RMX_CHECK_ON\" >> {log}"
+_AC2 = {"commit": {"ev-commit"},
+        "pyproject-other-line": {"ev-commit"},
+        "version-line": {"ev-commit", "ev-release"},
+        "merge-no-ff": {"ev-commit", "ev-merge"}}
+
+
+@pytest.mark.parametrize("case", list(_AC2))
+def test_hook_event(case, tmp_path, no_check_pp):
+    """AC-2. Three local checks, one per event, each appending its id to a log. A `--no-ff`
+    merge runs the merge check AND the commit check (M2: MERGE_HEAD not read; M3: a merge
+    skips the commit checks); a commit that changes the version line of `pyproject.toml` runs
+    the release and commit checks; a commit that changes another line of it, or any other
+    file, runs the commit check only. HEAD: no hook, nothing runs."""
+    root, proj = iu.sandbox()
+    log = tmp_path / "events.log"
+    for uid, on in (("ev-commit", "commit"), ("ev-merge", "merge"), ("ev-release", "release")):
+        iu.install_check(proj, uid, on, _EV_RUN.format(uid=uid, log=log), f"{uid} ran.")
+    pyproject = '[project]\nname = "x"\nversion = "0.1.0"\ndescription = "d1"\n'
+    env = iu.checks_repo(root, proj, {"pyproject.toml": pyproject, "a.txt": "a\n"},
+                         PYTHONPATH=no_check_pp)
+    if case == "merge-no-ff":
+        iu.git_ok(proj, "checkout", "-q", "-b", "topic", env=env)
+        iu.write_files(proj, {"t.txt": "t\n"})
+        iu.git_ok(proj, "add", "t.txt", env=env)
+        iu.git_ok(proj, "commit", "-q", "-m", "topic work", env=env)
+        iu.git_ok(proj, "checkout", "-q", "master", env=env)
+        iu.write_files(proj, {"m.txt": "m\n"})
+        iu.git_ok(proj, "add", "m.txt", env=env)
+        iu.git_ok(proj, "commit", "-q", "-m", "master work", env=env)
+        log.unlink(missing_ok=True)
+        argv = ["git", "merge", "--no-ff", "-m", "merge topic", "topic"]
+    else:
+        if case == "commit":
+            iu.write_files(proj, {"a.txt": "a2\n"})
+            path = "a.txt"
+        else:
+            new = pyproject.replace('"d1"', '"d2"') if case == "pyproject-other-line" \
+                else pyproject.replace('"0.1.0"', '"0.1.1"')
+            iu.write_files(proj, {"pyproject.toml": new})
+            path = "pyproject.toml"
+        iu.git_ok(proj, "add", path, env=env)
+        argv = ["git", "commit", "-m", f"i1e: {case}"]
+    rc, out, _ = iu.run_bounded(argv, cwd=proj, env=env, timeout=60)
+    assert rc == 0, f"the {case} did not complete ({rc}):\n{out[-1500:]}"
+    ran = {ln.split()[0] for ln in log.read_text().splitlines()} if log.exists() else set()
+    assert ran == _AC2[case], f"{case}: ran {sorted(ran)}, want {sorted(_AC2[case])}\n{out[-800:]}"
+
+
+# ---- AC-3: not running is failing -----------------------------------------------------------
+
+_AC3 = {"not-found": "i1e-no-such-command-zz --flag",
+        "not-executable": "./scripts/i1e-noexec.sh",
+        "times-out": "sleep 45"}
+
+
+@pytest.mark.parametrize("case", list(_AC3))
+def test_unrunnable_check_fails(case, no_check_pp):
+    """AC-3 (D2). A check whose command does not exist, one that is not executable, and one
+    that outlives the test-sized timeout (`RMX_CHECK_TIMEOUT_S=2`) each fail as `could not run`,
+    named, and the commit is stopped (M4: cannot-start counts as passed; M5: no timeout). The
+    timed-out commit returns well inside the 45 s the command asks for. HEAD: no hook, the
+    commit is made."""
+    root, proj = iu.sandbox()
+    uid = f"i1e-unrunnable-{case}"
+    iu.install_check(proj, uid, "commit", _AC3[case], f"I1E-UNRUNNABLE {case}.")
+    env = iu.checks_repo(root, proj, {"a.txt": "a\n",
+                                       "scripts/i1e-noexec.sh": "#!/bin/sh\nexit 0\n"},
+                         PYTHONPATH=no_check_pp, **{iu.CHECK_TIMEOUT_ENV: "2"})
+    os.chmod(proj / "scripts" / "i1e-noexec.sh", 0o644)
+    before = iu.head(proj, env)
+    iu.write_files(proj, {"a.txt": "a2\n"})
+    iu.git_ok(proj, "add", "a.txt", env=env)
+    rc, out, secs = iu.run_bounded(["git", "commit", "-m", "i1e: unrunnable"], cwd=proj,
+                                   env=env, timeout=40)
+    assert rc is not None, f"M5: the commit waited out the check's sleep ({secs:.0f}s)"
+    assert rc != 0, f"M4: an unrunnable check let the commit through:\n{out[-1500:]}"
+    assert iu.head(proj, env) == before, "stopped, but HEAD moved"
+    named = [ln for ln in out.splitlines() if uid in ln and "could not run" in ln]
+    assert named, f"D2: no line names {uid} as `could not run`:\n{out[-1500:]}"
+    if case == "times-out":
+        assert secs < 20, f"the 2 s knob did not bound the check: {secs:.1f}s"
+
+
+# ---- AC-6: the command sees the right files -------------------------------------------------
+
+_DUMP_SH = r"""#!/bin/sh
+# I1.e RED: write what a check sees to $1.
+{
+  printf 'ON=%s\n' "$RMX_CHECK_ON"
+  printf 'RANGE=%s\n' "$RMX_CHECK_RANGE"
+  printf 'PWD=%s\n' "$(pwd -P)"
+  printf 'FILES<<\n%s\n>>\n' "$RMX_CHECK_FILES"
+  printf 'MSG<<\n'; [ -n "$RMX_CHECK_MESSAGE" ] && cat "$RMX_CHECK_MESSAGE"; printf '\n>>\n'
+  printf 'REVS<<\n'; [ -n "$RMX_CHECK_RANGE" ] && git rev-list "$RMX_CHECK_RANGE"; printf '>>\n'
+} > "$1"
+"""
+
+
+def _dump(path: Path) -> dict:
+    text = path.read_text()
+    out = {}
+    for k in ("ON", "RANGE", "PWD"):
+        m = re.search(rf"(?m)^{k}=(.*)$", text)
+        out[k] = m.group(1) if m else None
+    for k in ("FILES", "MSG", "REVS"):
+        m = re.search(rf"(?ms)^{k}<<\n(.*?)\n?>>$", text)
+        out[k] = m.group(1) if m else ""
+    return out
+
+
+@pytest.mark.parametrize("event", ["commit", "merge"])
+def test_check_environment(event, tmp_path, no_check_pp):
+    """AC-6 (D1). A commit check and a merge check that dump their environment. `commit`: the
+    commit check sees exactly the commit's files, the message file's text, and runs from the
+    repository root. `merge`: both checks see exactly the files the branch changed (not the
+    trunk's own commit), a range whose `git rev-list` is the branch's commits, and the merge
+    message (M9: RMX_CHECK_FILES empty on a merge). HEAD: no hook, no dump."""
+    root, proj = iu.sandbox()
+    for uid, on in (("dump-commit", "commit"), ("dump-merge", "merge")):
+        iu.install_check(proj, uid, on, f"sh scripts/i1e-dump.sh {tmp_path / uid}.txt",
+                         f"{uid} dumps.")
+    env = iu.checks_repo(root, proj, {"scripts/i1e-dump.sh": _DUMP_SH, "base.txt": "b\n"},
+                         PYTHONPATH=no_check_pp)
+    real_root = str(Path(proj).resolve())
+    if event == "commit":
+        iu.write_files(proj, {"a.txt": "a\n", "sub/c.txt": "c\n"})
+        iu.git_ok(proj, "add", "a.txt", "sub/c.txt", env=env)
+        rc, out, _ = iu.run_bounded(["git", "commit", "-m", "I1E-MSG-commit"], cwd=proj,
+                                    env=env, timeout=60)
+        assert rc == 0, out[-1500:]
+        d = tmp_path / "dump-commit.txt"
+        assert d.exists(), f"the commit check did not run:\n{out[-800:]}"
+        got = _dump(d)
+        assert set(got["FILES"].split()) == {"a.txt", "sub/c.txt"}, got
+        assert "I1E-MSG-commit" in got["MSG"], got
+        assert got["PWD"] == real_root, got
+        assert not (tmp_path / "dump-merge.txt").exists(), "a merge check ran on a commit"
+        return
+    iu.git_ok(proj, "checkout", "-q", "-b", "topic", env=env)
+    branch_shas = []
+    for name in ("m1.txt", "m2.txt"):
+        iu.write_files(proj, {name: name})
+        iu.git_ok(proj, "add", name, env=env)
+        iu.git_ok(proj, "commit", "-q", "-m", f"topic {name}", env=env)
+        branch_shas.append(iu.head(proj, env))
+    iu.git_ok(proj, "checkout", "-q", "master", env=env)
+    iu.write_files(proj, {"trunk.txt": "t\n"})
+    iu.git_ok(proj, "add", "trunk.txt", env=env)
+    iu.git_ok(proj, "commit", "-q", "-m", "trunk work", env=env)
+    rc, out, _ = iu.run_bounded(["git", "merge", "--no-ff", "-m", "I1E-MSG-merge", "topic"],
+                                cwd=proj, env=env, timeout=60)
+    assert rc == 0, out[-1500:]
+    for uid in ("dump-commit", "dump-merge"):
+        d = tmp_path / f"{uid}.txt"
+        assert d.exists(), f"{uid} did not run on the merge:\n{out[-800:]}"
+        got = _dump(d)
+        assert set(got["FILES"].split()) == {"m1.txt", "m2.txt"}, (uid, got)
+        assert got["RANGE"], (uid, got)
+        assert set(got["REVS"].split()) == set(branch_shas), (uid, got, branch_shas)
+        assert "I1E-MSG-merge" in got["MSG"], (uid, got)
+        assert got["PWD"] == real_root, (uid, got)
+
+
+# ---- AC-7: each builtin fails on its state and passes without it ----------------------------
+
+_REGISTRY = """# Bug registry {#root}
+
+| ID | Symptom / error | File(s) | Root cause | Fix | Tags | Status | Seen | Family | Prior | Guard |
+|----|-----------------|---------|------------|-----|------|--------|------|--------|-------|-------|
+| bug-001 | a symptom | `a.py` | a cause | {fix} | t | {status} | 1 | other | `none` / n/a / novel | prose-only |
+"""
+_OPEN = """# Open ch-bsd findings {#root}
+
+| id | report | level | question | prior | reach | class | finding (one line) | consequence | owner / next | opened |
+|---|---|---|---|---|---|---|---|---|---|---|
+| x1-r1-B1 | [[bsd-x1]] | BULLSHIT | SA-1 | none | n/a | novel | a defect | a consequence | X1 fold | 2026-11-26 |
+"""
+_PLAN = "---\ngmd: \"0.1\"\nid: plan-x\ntitle: \"X\"\ntags: [plan]\nmetadata:\n  status: {s}\n---\n\n# X {{#root}}\n"
+_POP = "# POP {#root}\n\nrow {n}\n"
+_PYPROJECT = '[project]\nname = "x"\nversion = "{v}"\n'
+_SELF_AUDIT = """## Self-audit
+1 real:     rmx x -> ok
+2 wiring:   tests/test_x.py::test_x enters via rmx x
+3 census:   rmx grep x -> 1 site; covered: all
+4 bound:    one call, 2 s; worst case 2 s
+5 busy:     busy -> no daemon call; down -> same
+6 guard:    the guard fires on state s; test tests/test_x.py::test_x
+7 loud:     forced f -> exit 1, stderr "x"
+8 handoff:  none
+9 measure:  none: no number
+10 power:   tests/test_x.py::test_x fails at base: E "AssertionError"
+"""
+_TEST_FILE = "def test_alpha_one():\n    assert True\n"
+_XFAIL_FILE = ("import pytest\n\n\n@pytest.mark.xfail({args})\ndef test_alpha_one():\n"
+               "    assert False\n")
+_NAMED = "- tests/test_alpha.py::test_alpha_one E AssertionError: alpha missing (bug-001)\n"
+
+# check/state -> fails?
+_AC7 = {
+    "pop-in-commit/plan-status-without-pop": True,
+    "pop-in-commit/plan-status-with-pop": False,
+    "pop-in-commit/merge-without-pop": True,
+    "registry-row/unknown-bug": True,
+    "registry-row/known-bug": False,
+    "fixed-is-reachable/sha-not-ancestor": True,
+    "fixed-is-reachable/sha-ancestor": False,
+    "open-findings/release-names-nothing": True,
+    "open-findings/release-rules-the-row": False,
+    "self-audit-section/merge-without-lines": True,
+    "self-audit-section/merge-with-lines": False,
+    "seen-failing/test-not-named": True,
+    "seen-failing/test-named": False,
+    "never-red/xfail-not-strict": True,
+    "never-red/xfail-strict-with-row": False,
+}
+
+
+def _copy_local_check(proj: Path, uid: str) -> None:
+    """This checkout's local check `uid` into the sandbox project, with every file of this
+    checkout its `run:` names (a project script it calls)."""
+    src = REPO / ".claude" / "checks" / f"{uid}.md"
+    assert src.is_file(), f"AC-7: this checkout has no local check {src.relative_to(REPO)}"
+    dst = proj / ".claude" / "checks" / src.name
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(src, dst)
+    fm, _ = iu.frontmatter(src)
+    for tok in re.split(r"[\s'\"]+", str(fm["unit"].get("run") or "")):
+        f = REPO / tok
+        if tok and "/" in tok and f.is_file():
+            (proj / tok).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(f, proj / tok)
+            os.chmod(proj / tok, f.stat().st_mode)
+
+
+def _base_files(status: str = "fixed", fix: str = "`aaaaaaa`") -> dict:
+    return {"pyproject.toml": _PYPROJECT.format(v="0.1.0"),
+            "workflow/plan-of-plans.md": _POP.format(n=0),
+            "workflow/bug_registry.md": _REGISTRY.format(status=status, fix=fix),
+            "workflow/bullshit/OPEN.md": _OPEN,
+            "workflow/plans/plan-x.md": _PLAN.format(s="drafting")}
+
+
+def _merge(proj, env, files: dict, message: str, *, pop: bool = True):
+    iu.git_ok(proj, "checkout", "-q", "-b", "topic", env=env)
+    if pop:
+        files = {**files, "workflow/plan-of-plans.md": _POP.format(n=9)}
+    iu.write_files(proj, files)
+    iu.git_ok(proj, "add", *files, env=env)
+    iu.git_ok(proj, "commit", "-q", "-m", "topic work", env=env)
+    iu.git_ok(proj, "checkout", "-q", "master", env=env)
+    iu.write_files(proj, {"trunk.txt": "t\n"})
+    iu.git_ok(proj, "add", "trunk.txt", env=env)
+    iu.git_ok(proj, "commit", "-q", "-m", "trunk work", env=env)
+    return ["git", "merge", "--no-ff", "-m", message, "topic"]
+
+
+def _commit(proj, env, files: dict, message: str):
+    iu.write_files(proj, files)
+    iu.git_ok(proj, "add", *files, env=env)
+    return ["git", "commit", "-m", message]
+
+
+@pytest.mark.parametrize("cs", list(_AC7))
+def test_builtin(cs):
+    """AC-7 (D5). Through the generated hook, so through `rmx rules check`, in a sandbox
+    repository built with real git, with the real package (its packaged checks) and, for its
+    own states, this checkout's local `fixed-is-reachable`: each builtin's failing state stops the commit or
+    merge naming the check; its passing state does not name it (M10, each condition dropped in
+    turn). States: a plan's `metadata.status` changed, or a merge, without the POP; a message
+    naming a `bug-NNN` the registry has no row for; a row newly reading `fixed` with a sha off
+    the trunk's history; a release commit (the version line) that names no open BULLSHIT row
+    with `ruled L<n>` / `not shipped`; a merge whose message has no self-audit lines; a merge
+    adding a test the message does not name with its E line; an `xfail` without `strict=True`
+    and a registry row. HEAD: no hook, nothing is checked."""
+    check_id, state = cs.split("/")
+    fails = _AC7[cs]
+    root, proj = iu.sandbox()
+    if check_id == "fixed-is-reachable":
+        _copy_local_check(proj, "fixed-is-reachable")
+    env = iu.checks_repo(root, proj, _base_files())
+    hook = iu.commit_msg_hook(proj)
+    assert hook.is_file(), "D3: no generated commit-msg hook (the packaged checks are compiled)"
+    if check_id == "pop-in-commit":
+        plan = {"workflow/plans/plan-x.md": _PLAN.format(s="approved")}
+        if state == "plan-status-without-pop":
+            argv = _commit(proj, env, plan, "i1e: approve plan-x")
+        elif state == "plan-status-with-pop":
+            argv = _commit(proj, env, {**plan, "workflow/plan-of-plans.md": _POP.format(n=1)},
+                           "i1e: approve plan-x")
+        else:
+            argv = _merge(proj, env, {"t.txt": "t\n"}, "merge topic\n\n" + _SELF_AUDIT,
+                          pop=False)
+    elif check_id == "registry-row":
+        bug = "bug-777" if state == "unknown-bug" else "bug-001"
+        argv = _commit(proj, env, {"a.txt": "a\n"}, f"i1e: fix {bug}")
+    elif check_id == "fixed-is-reachable":
+        iu.git_ok(proj, "checkout", "-q", "-b", "elsewhere", env=env)
+        iu.write_files(proj, {"e.txt": "e\n"})
+        iu.git_ok(proj, "add", "e.txt", env=env)
+        iu.git_ok(proj, "commit", "-q", "-m", "unmerged work", env=env)
+        off = iu.head(proj, env)
+        iu.git_ok(proj, "checkout", "-q", "master", env=env)
+        iu.write_files(proj, {"workflow/bug_registry.md": _REGISTRY.format(
+            status="open", fix="none yet")})
+        iu.git_ok(proj, "add", "workflow/bug_registry.md", env=env)
+        iu.git_ok(proj, "commit", "-q", "-m", "registry: bug-001 open", env=env)
+        sha = off if state == "sha-not-ancestor" else iu.head(proj, env)
+        argv = _commit(proj, env, {"workflow/bug_registry.md": _REGISTRY.format(
+            status=f"fixed `{sha[:8]}`", fix=f"`{sha[:8]}`")}, "registry: bug-001 fixed")
+    elif check_id == "open-findings":
+        msg = "release 0.2.0" + ("" if state == "release-names-nothing"
+                                 else "\n\nx1-r1-B1 ruled L12")
+        argv = _commit(proj, env, {"pyproject.toml": _PYPROJECT.format(v="0.2.0"),
+                                   "workflow/plan-of-plans.md": _POP.format(n=2)}, msg)
+    elif check_id == "self-audit-section":
+        lines = "" if state == "merge-without-lines" else "\n\n" + _SELF_AUDIT
+        argv = _merge(proj, env, {"t.txt": "t\n"}, "merge topic" + lines)
+    elif check_id == "seen-failing":
+        named = "" if state == "test-not-named" else _NAMED
+        argv = _merge(proj, env, {"tests/test_alpha.py": _TEST_FILE},
+                      "merge topic\n\n" + named + "\n" + _SELF_AUDIT)
+    else:
+        args = 'reason="flaky"' if state == "xfail-not-strict" \
+            else 'strict=True, reason="bug-001"'
+        argv = _merge(proj, env, {"tests/test_alpha.py": _XFAIL_FILE.format(args=args)},
+                      "merge topic\n\n" + _NAMED + "\n" + _SELF_AUDIT)
+    before = iu.head(proj, env)
+    rc, out, secs = iu.run_bounded(argv, cwd=proj, env=env, timeout=120)
+    assert rc is not None, f"the hook hung ({secs:.0f}s):\n{out[-1500:]}"
+    hit = _failed_lines(out, check_id)
+    if fails:
+        assert rc != 0, f"M10: {cs} was let through (exit 0):\n{out[-2000:]}"
+        assert iu.head(proj, env) == before, "stopped, but HEAD moved"
+        assert hit, f"{cs}: the stop does not name {check_id}:\n{out[-2000:]}"
+    else:
+        assert not hit, f"{cs}: {check_id} failed on its passing state:\n{out[-2000:]}"
+
+
+# ---- AC-8 / the table: the eleven checks exist where the spec puts them ---------------------
+
+_TABLE = {
+    # id: (layer dir under the repo, on)
+    "gmd-lint": (".claude/checks", "commit"),
+    "pop-in-commit": ("src/refmatrix/templates/checks", "commit"),
+    "registry-row": ("src/refmatrix/templates/checks", "commit"),
+    "fixed-is-reachable": (".claude/checks", "commit"),
+    "no-local-mcp": (".claude/checks", "commit"),
+    "impressions-cap": (".claude/checks", "commit"),
+    "question-cell": (".claude/checks", "commit"),
+    "open-findings": ("src/refmatrix/templates/checks", "release"),
+    "self-audit-section": ("src/refmatrix/templates/checks", "merge"),
+    "seen-failing": ("src/refmatrix/templates/practices/tdd/checks", "merge"),
+    "never-red": ("src/refmatrix/templates/practices/tdd/checks", "merge"),
+}
+
+
+@pytest.mark.parametrize("uid", list(_TABLE))
+def test_first_checks_table(uid):
+    """#checks. Each of the eleven checks is one unit file in its layer (T `templates/checks/`,
+    P `templates/practices/tdd/checks/`, L this checkout's `.claude/checks/`), a `check` with the
+    table's `on`, loading clean; every packaged one carries `metadata.version: 1.0.0` (L241);
+    a local one's `run:` names a file that exists in this checkout (AC-8), unless it calls a
+    builtin (`rmx rules builtin <name>`). HEAD: no such file."""
+    d, on = _TABLE[uid]
+    p = REPO / d / f"{uid}.md"
+    assert p.is_file(), f"#checks: {p.relative_to(REPO)} does not exist"
+    from refmatrix import instructions
+    unit = instructions.load_unit(p)
+    assert unit.id == uid and unit.kind == "check", (unit.id, unit.kind)
+    assert unit.spec.get("on") == on, (uid, unit.spec.get("on"))
+    fm, _ = iu.frontmatter(p)
+    if d.startswith("src/"):
+        assert (fm.get("metadata") or {}).get("version") == "1.0.0", (uid, fm.get("metadata"))
+    else:
+        run = str(unit.spec["run"])
+        paths = [t for t in re.split(r"[\s'\"]+", run) if "/" in t and not t.startswith("-")]
+        if not re.match(r"\s*rmx rules builtin \S+", run):
+            assert paths, f"AC-8: {uid}'s run names no project file: {run!r}"
+        for t in paths:
+            assert (REPO / t).is_file(), f"AC-8: {uid}'s run names {t}, not in this checkout"
+
+
+# ---- AC-11: nothing to check, and a broken table --------------------------------------------
+
+@pytest.mark.parametrize("case", ["no-check", "garbage-table", "unreadable-table"])
+def test_runner_edges(case, no_check_pp):
+    """AC-11. `rmx rules check --on commit` with no check unit exits 0 and says so; with a
+    compiled file it cannot read (not JSON; mode 000) it exits non-zero and names the file
+    (M11: an unreadable table read as "no checks"). HEAD: no `rules check` command (usage
+    error, exit 2)."""
+    root, proj = iu.sandbox()
+    if case != "no-check":
+        iu.install_check(proj, "i1e-edge", "commit", "true", "I1E-EDGE.")
+    iu.checks_repo(root, proj, {"a.txt": "a\n"}, PYTHONPATH=no_check_pp)
+    table = proj / iu.COMPILED
+    if case == "garbage-table":
+        table.write_text("{ not json")
+    elif case == "unreadable-table":
+        assert table.is_file(), "fixture: no compiled file to make unreadable"
+        os.chmod(table, 0)
+    try:
+        r = iu.rmx(root, "rules", "check", "--on", "commit", PYTHONPATH=no_check_pp)
+    finally:
+        if table.exists():
+            os.chmod(table, stat.S_IRUSR | stat.S_IWUSR)
+    out = iu.out_of(r)
+    assert "Traceback" not in out, out[-1500:]
+    if case == "no-check":
+        assert r.returncode == 0, (r.returncode, out[-1500:])
+        assert re.search(r"no checks?\b", out, re.I), f"AC-11: does not say so:\n{out}"
+    else:
+        assert r.returncode not in (0, 2), (r.returncode, out[-1500:])
+        assert "rmx-instructions.json" in out, f"AC-11: the file is not named:\n{out}"
+
+
+# ---- AC-12: the rows carry no content -------------------------------------------------------
+
+def test_check_rows(no_check_pp):
+    """AC-12 (D1). One commit through the hook with a failing and a passing local check, the
+    staged file and the message each carrying a sentinel: the ledger gains exactly one
+    `check_run` row and one `check_failed` row; the failed row holds the unit id, the event
+    (`commit`) and the outcome, with the ledger's keys only; no row holds the file name, the
+    message text or the unit's text (M12). HEAD: no hook, no row."""
+    root, proj = iu.sandbox()
+    secret_file = "I1E-SECRET-FILE.txt"
+    iu.install_check(proj, "i1e-row-fail", "commit", "exit 1", "I1E-ROW-TEXT fails always.")
+    iu.install_check(proj, "i1e-row-pass", "commit", "true", "I1E-ROW-PASS.")
+    env = iu.checks_repo(root, proj, {"a.txt": "a\n"}, PYTHONPATH=no_check_pp)
+    before = len(iu.ledger_rows(iu.ledger_path(root))[0])
+    iu.write_files(proj, {secret_file: "x\n"})
+    iu.git_ok(proj, "add", secret_file, env=env)
+    rc, out, _ = iu.run_bounded(["git", "commit", "-m", "I1E-SECRET-MSG"], cwd=proj, env=env,
+                                timeout=60)
+    assert rc not in (0, None), f"the failing check did not stop the commit:\n{out[-1500:]}"
+    rows, bad = iu.ledger_rows(iu.ledger_path(root))
+    rows = rows[before:]
+    assert bad == 0, bad
+    runs = [r for r in rows if r.get("outcome") == "check_run"]
+    failed = [r for r in rows if r.get("outcome") == "check_failed"]
+    assert len(runs) == 1, f"want one check_run row: {rows}"
+    assert len(failed) == 1, f"want one check_failed row (the failing unit only): {rows}"
+    f = failed[0]
+    assert set(f) == set(iu.LEDGER_KEYS), sorted(set(f) ^ set(iu.LEDGER_KEYS))
+    assert f["unit"] == "i1e-row-fail" and f["event"] == "commit", f
+    blob = json.dumps(rows)
+    for s in (secret_file, "I1E-SECRET", "I1E-ROW-TEXT"):
+        assert s not in blob, f"M12: a row carries {s!r}: {rows}"
+
+
+# ---- AC-9: measured before window 2 ---------------------------------------------------------
+
+def test_replay_record():
+    """AC-9 (D6, L295 (4)). `workflow/measurements/instruction-check-replay.md` is GMD and
+    names each of the eleven checks with the commits or merges scanned, the failures and a
+    verdict for each failure (`real miss` or `check bug`); no failure is left unexplained, and
+    `gmd-lint`'s replay ran each commit's own `scripts/lint-gmd.sh`. HEAD: no such file."""
+    p = REPO / "workflow" / "measurements" / "instruction-check-replay.md"
+    assert p.is_file(), f"AC-9: {p.relative_to(REPO)} does not exist"
+    fm, body = iu.frontmatter(p)
+    assert fm.get("gmd") == "0.1" and fm.get("id"), fm
+    for uid in _TABLE:
+        rows = [ln for ln in body.splitlines() if ln.startswith("|") and f"`{uid}`" in ln]
+        assert rows, f"AC-9: no table row names `{uid}`"
+    assert not re.search(r"(?i)\bunexplained\b|\bTBD\b|\btodo\b", body), "an open verdict"
+    assert re.search(r"(?i)own .*lint-gmd\.sh|lint-gmd\.sh.* own", body), (
+        "L295 (4): the record does not say gmd-lint ran each commit's own wrapper")
+
+
+# ---- AC-13: the registry rule changes with its check ----------------------------------------
+
+def _rule_has_paths(text: str) -> bool:
+    """A top-level `paths:` key in the rule's frontmatter, read by line (the file's frontmatter
+    need not be YAML a plain loader accepts)."""
+    if not text.startswith("---\n"):
+        return False
+    head = text[4:].partition("\n---\n")[0]
+    return re.search(r"(?m)^paths:\s*\S", head) is not None
+
+
+def test_registry_rule_waits_for_window_two():
+    """AC-13 (ADR-0007 #removal-order, L234). `.claude/rules/bug-registry.md` takes `paths:`
+    only in the window-2 commit, which also turns the instructions option on in this
+    checkout's `.claude/rmx-hooks.json`. Until then it has none; after, it must. A planted
+    `paths:` text proves the reader can fail."""
+    assert _rule_has_paths("---\npaths: workflow/bug_registry.md\n---\n\nx\n"), "dead reader"
+    rule = (REPO / ".claude" / "rules" / "bug-registry.md").read_text()
+    flags = json.loads((REPO / ".claude" / "rmx-hooks.json").read_text()).get("flags") or {}
+    live = bool(flags.get("instructions"))
+    assert _rule_has_paths(rule) == live, (
+        f"AC-13: bug-registry.md paths: {_rule_has_paths(rule)}, instructions option on: {live}")

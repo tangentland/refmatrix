@@ -936,3 +936,88 @@ def test_post_delivery_is_once(once):
         assert mine == ["injected"], f"G5: one delivery, one row; rows {mine}"
     else:
         assert mine.count("injected") == 1, mine
+
+
+# ---- task-I1.e AC-5: a clone's commit is judged after it is made (D4, ADR-0007 #amend-8) ----
+
+_POST_ID = "i1e-post-blocked"
+_POST_TEXT = "I1E-POST-TEXT: BLOCKED.txt is in the commit."
+# Reads the files the runner hands it, so M8 (the leg reads the index, which after the call
+# equals HEAD and so names no file) passes the check and the case fails.
+_POST_RUN = "! printf '%s\\n' \"$RMX_CHECK_FILES\" | grep -qx BLOCKED.txt"
+_AC5 = {
+    # case: (envelope command, HEAD breaks the check?, generated hook installed?, reported?)
+    "commit-am-breaks": ("git commit -am 'x'", True, False, True),
+    "add-and-commit-breaks": ("git add BLOCKED.txt && git commit -m 'x'", True, False, True),
+    "merge-breaks": ("git merge --no-ff topic -m 'merge topic'", True, False, True),
+    "commit-clean": ("git commit -am 'x'", False, False, False),
+    "hook-installed": ("git commit -am 'x'", True, True, False),
+}
+
+
+@pytest.fixture(scope="module")
+def _no_check_pp(tmp_path_factory) -> str:
+    return iu.overlay_pythonpath(iu.build_no_check_site(tmp_path_factory.mktemp("nocheck")))
+
+
+@pytest.mark.parametrize("case", list(_AC5))
+def test_post_commit_check(case, _no_check_pp):
+    """AC-5 (D4). In a repository with no generated `commit-msg` hook whose HEAD (made by the
+    call, through real git) breaks a local check, the generated PostToolUse dispatcher given
+    the call's envelope returns `additionalContext` naming the check, HEAD's short sha and
+    "amend before the lead merges", and the ledger gains `check_failed` and `check_run`.
+    `git commit -am`, `git add … && git commit` and `git merge --no-ff` are judged on HEAD (M8:
+    the index). A clean HEAD: nothing, one `check_run`. With the generated hook installed the
+    leg returns nothing and runs nothing (M7). HEAD: no PostToolUse dispatcher entry (no
+    dispatchable unit lands there)."""
+    command, breaks, hook, reported = _AC5[case]
+    root, proj = iu.sandbox()
+    iu.install_check(proj, _POST_ID, "commit", _POST_RUN, _POST_TEXT)
+    env = iu.checks_repo(root, proj, {"BLOCKED.txt": "v1\n", "ok.txt": "v1\n"},
+                         git_hooks=hook, PYTHONPATH=_no_check_pp)
+    assert iu.commit_msg_hook(proj).exists() == hook, (
+        f"D3: generated commit-msg hook present={not hook}, the case needs {hook}")
+    changed = "BLOCKED.txt" if breaks else "ok.txt"
+    if case == "merge-breaks":
+        iu.git_ok(proj, "checkout", "-q", "-b", "topic", env=env)
+        iu.write_files(proj, {"BLOCKED.txt": "v2\n"})
+        iu.git_ok(proj, "commit", "-q", "-am", "topic", env=env)
+        iu.git_ok(proj, "checkout", "-q", "master", env=env)
+        iu.write_files(proj, {"ok.txt": "v2\n"})
+        iu.git_ok(proj, "commit", "-q", "-am", "trunk", env=env)
+        iu.git_ok(proj, "merge", "--no-ff", "-q", "-m", "merge topic", "topic", env=env)
+    else:
+        iu.write_files(proj, {changed: "v2\n"})
+        # The call itself, as the agent ran it; hooks off, so a bad HEAD exists even where the
+        # generated hook would have stopped it (the `hook-installed` case).
+        iu.git_ok(proj, "commit", "-q", "-am", "x", env=env)
+    short = iu.head(proj, env)[:7]
+    hooks = iu.dispatch_hooks(proj)
+    env_in = iu.as_post(iu.bash_env(proj, S, command, cwd=proj, **iu.SUBAGENT))
+    before = len(_ledger(root))
+    if not hook and not reported and not iu.dispatch_hooks_of(hooks, "PostToolUse", env_in):
+        pytest.fail("D4: no generated PostToolUse dispatcher selects a `git commit` call")
+    hits = iu.dispatch_hooks_of(hooks, "PostToolUse", env_in)
+    if hook and not hits:
+        rows = _ledger(root)[before:]
+        assert not [r for r in rows if str(r.get("outcome", "")).startswith("check")], rows
+        return
+    r = iu.fire_dispatch(root, hooks, env_in, timeout=60, PYTHONPATH=_no_check_pp)
+    rows = _ledger(root)[before:]
+    outcomes = [x.get("outcome") for x in rows]
+    if hook:
+        iu.assert_nothing(r, "M7: the leg ran although the generated hook is installed")
+        assert not [o for o in outcomes if str(o).startswith("check")], rows
+        return
+    if not reported:
+        iu.assert_nothing(r, case)
+        assert outcomes.count("check_run") == 1 and "check_failed" not in outcomes, rows
+        return
+    assert r.returncode == 0, (r.returncode, r.stderr.decode()[-800:])
+    out = iu.hso(r)
+    assert out is not None, f"D4: nothing reported; stderr {r.stderr.decode()[-800:]!r}"
+    ctx = str(out.get("additionalContext") or "")
+    assert _POST_ID in ctx and short in ctx, f"the check and HEAD's sha are not named: {ctx!r}"
+    assert "amend before the lead merges" in ctx, ctx
+    assert "check_failed" in outcomes and outcomes.count("check_run") == 1, rows
+    assert [x for x in rows if x.get("outcome") == "check_failed"][0]["unit"] == _POST_ID, rows
