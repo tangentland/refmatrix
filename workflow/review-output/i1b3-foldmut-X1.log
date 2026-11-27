@@ -1,0 +1,52 @@
+# local-lane slot=rmxtest2 sha=b6ac029954a588fd1ed71f765c9a7e6d196a396f start=2026-11-26 09:34:58 load={ 16.46 13.13 12.31 }
+pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest2/lane/runs/i1b3-foldmut-X1.Llr1/src/refmatrix as checked-hash (bug-037)
+F                                                                        [100%]
+=================================== FAILURES ===================================
+________________ test_sidecar_faults_still_decide[bad-pattern] _________________
+
+case = 'bad-pattern'
+
+    @pytest.mark.parametrize("case", ["bad-pattern", "missing"])
+    def test_sidecar_faults_still_decide(case):
+        """D2 (bsd-i1b3 r1 G1, G2). The shell prefilter is an optimisation; a fault in its sidecar
+        never turns a deny into a miss. `bad-pattern` (probe p4, mutant X1): the PreToolUse line's
+        pattern is an invalid ERE (`(zapstore`), so `[[ =~ ]]` exits 2; that is not a miss, the
+        call goes to Python, and the subagent's `zapstore --all` in the store tree is still
+        denied. `missing` (probe p5, mutant X2): the sidecar is gone; the call still goes to
+        Python and is denied, and ONE failure row is written whose cause names the sidecar (every
+        call now starts Python: that is said, not silent).
+        HEAD (`7b6c8bef`): passes; each case kills its reviewer mutant."""
+        root, proj, hooks = _setup("dispatch-deny-sub-store")
+        side = proj / _SIDECAR
+        assert side.is_file(), f"fixture: no sidecar at {side}"
+        if case == "bad-pattern":
+            lines = side.read_text().splitlines()
+            kept = [ln for ln in lines if not ln.startswith("PreToolUse\t")]
+            assert len(kept) < len(lines), f"fixture: no PreToolUse line in {lines}"
+            side.write_text("\n".join(kept + ["PreToolUse\t(zapstore"]) + "\n")
+        else:
+            side.unlink()
+        before = len(iu.failure_rows(root))
+        r = iu.fire_dispatch(root, hooks, iu.bash_env(proj, S, "zapstore --all", cwd=proj,
+                                                      **iu.SUBAGENT), timeout=60)
+>       iu.assert_denied(r, *_DENY_TEXT)
+
+tests/test_instruction_dispatch.py:716: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+r = CompletedProcess(args=['/bin/bash', '-c', 'export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; ...rivate/tmp/rmx-hpulcxui/r/1/.refmatrix counts it\\n\' "$s" >&2; fi; fi; exit 0'], returncode=0, stdout=b'', stderr=b'')
+sentinels = ('DISPATCH-DENY-TEXT', 'Instead:'), out = None
+
+    def assert_denied(r: subprocess.CompletedProcess, *sentinels: str) -> dict:
+        """D4: a deny is JSON at exit 0 with the unit's text as the reason."""
+        assert r.returncode == 0, (r.returncode, r.stderr.decode()[-800:])
+        out = hso(r)
+>       assert out is not None, f"no deny: stdout empty; stderr {r.stderr.decode()[-800:]!r}"
+               ^^^^^^^^^^^^^^^
+E       AssertionError: no deny: stdout empty; stderr ''
+
+tests/instruction_units_support.py:624: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_instruction_dispatch.py::test_sidecar_faults_still_decide[bad-pattern]
+1 failed in 0.64s
+exit 1

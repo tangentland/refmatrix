@@ -1,0 +1,104 @@
+# local-lane slot=rmxtest1 sha=d0ea36ab6e74a5c6e2cf873df2721f7b9fbf3b8c start=2026-11-26 12:38:39 load={ 20.58 24.06 24.27 }
+pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest1/lane/runs/i1b3-fmut-X9.CD9g/src/refmatrix as checked-hash (bug-037)
+...........................................FF........................... [ 24%]
+........................................................................ [ 48%]
+........................................................................ [ 72%]
+.....................s.................................................. [ 96%]
+............                                                             [100%]
+=================================== FAILURES ===================================
+_____________________ test_post_delivery_is_once[writable] _____________________
+
+once = 'writable'
+
+    @pytest.mark.parametrize("once", ["writable", "once-dir-read-only"])
+    def test_post_delivery_is_once(once):
+        """D4 / D7 (bsd-i1b3 r1 G5, mutant X9). A unit whose PostToolUse bind and whose PreToolUse
+        `post` fallback both land on one PostToolUse call is ONE delivery. `writable`: its text
+        appears once in `additionalContext` and the call writes exactly one ledger row for it,
+        `injected`; a second decision of the same unit is not logged as `suppressed_once` (which is
+        how the once entry hid the duplicate from the first version of this test). `once-dir-read-
+        only`: the once entry cannot be written, so nothing else hides a duplicate, and the text
+        still appears once.
+        `7b6c8bef`: passes; kills X9 (the dedupe of the fallback items removed)."""
+        root, proj = iu.sandbox()
+        _post_twice_unit(proj)
+        r = iu.apply(root)
+        assert r.returncode == 0, f"fixture: --apply failed: {iu.out_of(r)[-1500:]}"
+        hooks = iu.dispatch_hooks(proj)
+        before = len(_ledger(root))
+        edit = iu.tool_env(proj, S, "PreToolUse", "Edit",
+                           {"file_path": str(proj / "twicedir" / "a.txt"), "old_string": "a",
+                            "new_string": "b"})
+        locked = iu.emitted_dir(root, S) / "instructions"
+        if once == "once-dir-read-only":
+            iu.unwritable(locked)
+        try:
+            res = iu.fire_dispatch(root, hooks, iu.as_post(edit), timeout=60)
+        finally:
+            if once == "once-dir-read-only":
+                iu.restore(locked)
+        out = iu.hso(res)
+        assert out is not None and out.get("hookEventName") == "PostToolUse", (
+            out, res.stderr.decode()[-600:])
+        ctx = str(out.get("additionalContext"))
+        assert ctx.count("POST-TWICE-TEXT") == 1, (
+            f"G5: the unit was delivered {ctx.count('POST-TWICE-TEXT')} times in one call: {ctx!r}")
+        mine = [x.get("outcome") for x in _ledger(root)[before:] if x.get("unit") == "post-twice"]
+        if once == "writable":
+>           assert mine == ["injected"], f"G5: one delivery, one row; rows {mine}"
+E           AssertionError: G5: one delivery, one row; rows ['suppressed_once', 'injected']
+E           assert ['suppressed_...', 'injected'] == ['injected']
+E             
+E             At index 0 diff: 'suppressed_once' != 'injected'
+E             Left contains one more item: 'injected'
+E             Use -v to get more diff
+
+tests/test_instruction_dispatch.py:788: AssertionError
+________________ test_post_delivery_is_once[once-dir-read-only] ________________
+
+once = 'once-dir-read-only'
+
+    @pytest.mark.parametrize("once", ["writable", "once-dir-read-only"])
+    def test_post_delivery_is_once(once):
+        """D4 / D7 (bsd-i1b3 r1 G5, mutant X9). A unit whose PostToolUse bind and whose PreToolUse
+        `post` fallback both land on one PostToolUse call is ONE delivery. `writable`: its text
+        appears once in `additionalContext` and the call writes exactly one ledger row for it,
+        `injected`; a second decision of the same unit is not logged as `suppressed_once` (which is
+        how the once entry hid the duplicate from the first version of this test). `once-dir-read-
+        only`: the once entry cannot be written, so nothing else hides a duplicate, and the text
+        still appears once.
+        `7b6c8bef`: passes; kills X9 (the dedupe of the fallback items removed)."""
+        root, proj = iu.sandbox()
+        _post_twice_unit(proj)
+        r = iu.apply(root)
+        assert r.returncode == 0, f"fixture: --apply failed: {iu.out_of(r)[-1500:]}"
+        hooks = iu.dispatch_hooks(proj)
+        before = len(_ledger(root))
+        edit = iu.tool_env(proj, S, "PreToolUse", "Edit",
+                           {"file_path": str(proj / "twicedir" / "a.txt"), "old_string": "a",
+                            "new_string": "b"})
+        locked = iu.emitted_dir(root, S) / "instructions"
+        if once == "once-dir-read-only":
+            iu.unwritable(locked)
+        try:
+            res = iu.fire_dispatch(root, hooks, iu.as_post(edit), timeout=60)
+        finally:
+            if once == "once-dir-read-only":
+                iu.restore(locked)
+        out = iu.hso(res)
+        assert out is not None and out.get("hookEventName") == "PostToolUse", (
+            out, res.stderr.decode()[-600:])
+        ctx = str(out.get("additionalContext"))
+>       assert ctx.count("POST-TWICE-TEXT") == 1, (
+            f"G5: the unit was delivered {ctx.count('POST-TWICE-TEXT')} times in one call: {ctx!r}")
+E       AssertionError: G5: the unit was delivered 2 times in one call: '[rmx context: post-twice]\nPOST-TWICE-TEXT: one delivery per call.\n\n[rmx context: post-twice]\nPOST-TWICE-TEXT: one delivery per call.'
+E       assert 2 == 1
+E        +  where 2 = <built-in method count of str object at 0x11af51bd0>('POST-TWICE-TEXT')
+E        +    where <built-in method count of str object at 0x11af51bd0> = '[rmx context: post-twice]\nPOST-TWICE-TEXT: one delivery per call.\n\n[rmx context: post-twice]\nPOST-TWICE-TEXT: one delivery per call.'.count
+
+tests/test_instruction_dispatch.py:784: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_instruction_dispatch.py::test_post_delivery_is_once[writable]
+FAILED tests/test_instruction_dispatch.py::test_post_delivery_is_once[once-dir-read-only]
+2 failed, 297 passed, 1 skipped in 142.68s (0:02:22)
+exit 1

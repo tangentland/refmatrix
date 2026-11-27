@@ -1,7 +1,7 @@
 """bug-216 rev 4 — AC-11 (R10 pending refs), AC-12 (R11 built-in include), AC-13 (R12 one ignore
 list), and `ingest-gmd <subdir>` finding the project root (#rev-4-accepted).
 
-Spec: workflow/plans/task-bug216-rule-docs-in-graph.md (#rev-4, #r10, #r11, #r12, #ac-11,
+Spec: workflow/finished/plans/task-bug216-rule-docs-in-graph.md (#rev-4, #r10, #r11, #r12, #ac-11,
 #ac-12, #ac-13).
 
 WHY.

@@ -106,6 +106,10 @@ FIXTURE_MAX_COMMITS = 10
 # `json.dumps` and the dispatcher's raw stdin bytes (I1.b3 D2) could disagree on a match
 # (bsd-i1b1 r1 #s-2, lead ruling).
 PREFILTER_FORBIDDEN = ('"', "\\", ":")
+# ... and every control character (bsd-i1b3 r1 M3): JSON escapes them (a tab as backslash-t),
+# so a raw literal holding one can never match the envelope's bytes, and a tab or newline would
+# also break the sidecar's `<event><TAB><ERE>` line.
+PREFILTER_FORBIDDEN_BELOW = 0x20
 # What the STM ring keeps of a tool call (`cli._tool_event_fields`): a Bash call's `command`;
 # every other tool's input minus these bulk keys. A bind on a key the ring drops can never be
 # hit by replay (bsd-i1b1 r1 #b-1).
@@ -216,6 +220,8 @@ class Layers:
     units: "list[Unit]" = field(default_factory=list)
     local: "list[LocalFile]" = field(default_factory=list)
     errors: "list[UnitError]" = field(default_factory=list)
+    # pack files of stacks the project did not select: not rendered, compiled or demanded
+    unselected: "list[PackagedFile]" = field(default_factory=list)
 
 
 def _split_frontmatter(text: str, where: str) -> "tuple[str | None, str]":
@@ -400,6 +406,12 @@ def _validate_bind(b, kind: str, where: str, i: int) -> None:
         _regex(where, b["unless"], f"{what}.unless")
     if "prefilter" in b and (not isinstance(b["prefilter"], str) or not b["prefilter"]):
         raise UnitError(where, "bad binding", f"{what}.prefilter must be a non-empty literal")
+    pre = b.get("prefilter", "")
+    if isinstance(pre, str) and any(ord(c) < PREFILTER_FORBIDDEN_BELOW for c in pre):
+        raise UnitError(where, "bad prefilter",
+                        f"{what}.prefilter {pre!r} contains a control character: JSON escapes "
+                        "it, so the raw envelope never holds it, and it would break the "
+                        "sidecar line (bsd-i1b3 r1 M3)")
     for ch in PREFILTER_FORBIDDEN:
         if ch in b.get("prefilter", ""):
             raise UnitError(where, "bad prefilter",
@@ -531,6 +543,42 @@ def packaged_files() -> "list[PackagedFile]":
     return out
 
 
+AGENTS_PKG = "refmatrix.templates.agents"
+
+
+def _packaged_roles() -> "list[str]":
+    """The packaged agent names (`ch-bsd`, `ch-test-engineer`, ...), longest first."""
+    pkg = resources.files(AGENTS_PKG)
+    names = [p.name[:-3] for p in pkg.iterdir() if p.is_file() and p.name.endswith(".md")]
+    return sorted(names, key=lambda n: (-len(n), n))
+
+
+def pack_stack(rel: str) -> "str | None":
+    """The stack a packaged file belongs to, or None when it is not a pack file. `rel` is its
+    path under `templates/`. A pack file is a stack pack's rule half, `rules/stack-<x>.md`, or
+    one of its role cells, `skills/<role>-<x>/…`, where `<role>` is the LONGEST packaged agent
+    name the directory starts with (so `ch-security-auditor-docker` is the auditor's cell).
+    Any other skill, hyphenated or not, is not a pack file.
+
+    task-H1.b D6 (L271; ADR-0007 #composition-rules, #amend-9): as built in I1.b1 every packaged
+    rule and skill was installed into, and demanded of, every project. H1.b adds the first pack
+    files (the `docker` pack), so they are told apart here and gated by `load_layers`."""
+    parts = rel.split("/")
+    if len(parts) == 2 and parts[0] == "rules":
+        m = re.fullmatch(r"stack-([A-Za-z0-9][A-Za-z0-9_.-]*)\.md", parts[1])
+        return m.group(1) if m else None
+    if len(parts) >= 3 and parts[0] == "skills":
+        for role in _packaged_roles():
+            if parts[1].startswith(role + "-") and len(parts[1]) > len(role) + 1:
+                return parts[1][len(role) + 1:]
+    return None
+
+
+def is_pack_file(rel: str) -> bool:
+    """Is the packaged file at `templates/<rel>` part of a stack pack (`pack_stack`)?"""
+    return pack_stack(rel) is not None
+
+
 def _local_candidates(project_root: Path) -> "list[tuple[str, str, Path]]":
     """(dir, path under `.claude/<dir>/`, file) of every local unit candidate, sorted."""
     out = []
@@ -554,9 +602,16 @@ def load_layers(project_root: "Path | str") -> Layers:
     installed packaged file's `.claude/` path (a rule or a skill) is that file's copy, compared
     by `--check`. A local file at a packaged trigger's or check's path is refused: those are
     never installed, so it can only be a local unit the loader would otherwise drop
-    (bsd-i1b1 r1 #s-3)."""
+    (bsd-i1b1 r1 #s-3).
+
+    A pack file (`is_pack_file`) reaches a project only for a stack it selected, and no project
+    selects one before H1.c records the selection (task-H1.b D6, L271; ADR-0007 #amend-9). So
+    every pack file is left out of the project's render, compile and `--check`, and is listed
+    in `.unselected`. The package's own fixture run reads the template files directly."""
     project_root = Path(project_root)
-    layers = Layers(packaged=packaged_files())
+    packaged = packaged_files()
+    layers = Layers(packaged=[pf for pf in packaged if not is_pack_file(pf.rel)],
+                    unselected=[pf for pf in packaged if is_pack_file(pf.rel)])
     for pf in layers.packaged:
         d = pf.installed.split("/")[1]
         inner = pf.installed.split("/", 2)[2]
@@ -895,7 +950,7 @@ def _root_flag(words: "tuple[str, ...]") -> "str | None":
     return None
 
 
-def effective_targets(env: dict) -> "list[str | None]":
+def effective_targets(env: dict, command_ere: "str | None" = None) -> "list[str | None]":
     """The directories a tool call acts in (task-I1.b3 #d3): `where` and `when` are judged on
     these, never on the envelope's `cwd` alone. ch-bsd counted 360 of 551 live git events
     running `cd <clone> && git ...` under the dev tree's `cwd`
@@ -907,15 +962,26 @@ def effective_targets(env: dict) -> "list[str | None]":
     a leading `cd X &&` / `pushd X`, then by `git -C X`, `--root X` or `REFMATRIX_ROOT=X` (a
     store root counts as the tree it serves). A `cd $X` is not followed: that target is None
     (unknown), which no `where` but `any` accepts. Any other call has one target, `cwd`.
-    Distinct targets, in order; never empty."""
+    Distinct targets, in order; never empty.
+
+    `command_ere` (the bind's `match.command`): only the simple commands it hits count, so
+    `where` judges the command the rule is about, not any command of the line (bsd-i1b3 r1
+    S1: `(cd <no-store> && zapstore --all) && ls` from the store tree was denied). A command's
+    text is its leading assignments and its words joined by spaces (quoting is gone); when no
+    single command matches (the pattern spans an operator), every command counts, as before."""
     cwd = env.get("cwd") or None
     ti = env.get("tool_input")
     cmd = ti.get("command") if isinstance(ti, dict) else None
     if not isinstance(cmd, str) or not cmd.strip():
         return [cwd]
     from refmatrix import shell_calls
+    calls = shell_calls.calls(cmd, cwd or "")
+    if command_ere:
+        hit = [c for c in calls if re.search(command_ere, " ".join(
+            [f"{k}={v}" for k, v in c.env.items()] + list(c.words)))]
+        calls = hit or calls
     out: "list[str | None]" = []
-    for c in shell_calls.calls(cmd, cwd or ""):
+    for c in calls:
         t = c.repo
         moved = c.env.get("REFMATRIX_ROOT")
         if moved is None:
@@ -942,7 +1008,7 @@ def _bind_fires(b: dict, env: dict, deadline: "float | None" = None) -> bool:
     if not _who(b.get("who", "any"), env):
         return False
     spec = b.get("where", "any")
-    for target in effective_targets(env):
+    for target in effective_targets(env, (b.get("match") or {}).get("command")):
         if not _where(spec, target):
             continue
         if b.get("when") and not _when(b["when"], target, deadline):
@@ -1707,11 +1773,52 @@ def _once_path(d: Path, ctx: str, entry: dict) -> Path:
     return d / f"{stm._safe(ctx)}.{stm._safe(entry['id'])}.{str(entry['sha'])[:16]}.json"
 
 
-def once_suppresses(root: Path, session: str, env: dict, entry: dict, now: float) -> bool:
+_UNREAD = object()       # `once_suppresses`: the caller did not read the marker for it
+
+
+def context_marker(root: Path, session: str, env: dict):
+    """This call's context's compaction marker (`stm.last_marker`: the subagent's own for an
+    `agent_id`), read ONCE per `fire` call and handed to every `once_suppresses` of the call
+    (bsd-i1b3 confirm-lite M-c: two reads printed the unreadable line twice, and the stderr
+    lines reach the failure row and the SessionStart report). Read with `say=False`:
+    `_marker_problem`'s failure line is the one line said. None with no store, no session or
+    no marker."""
+    from refmatrix import stm
+    if not session or not Path(root).is_dir():
+        return None
+    agent = env.get("agent_id") or None
+    return stm.last_marker(root, session, agent_id=str(agent) if agent else None, say=False)
+
+
+def _marker_problem(root: Path, session: str, env: dict, marker) -> "str | None":
+    """The one failure line when the context's marker is unreadable, else None (confirm-lite
+    M-c: `last_marker`'s stderr line at exit 0 left a corrupt marker unsaid). `fire` adds it to
+    its failures, prints its decision as usual and exits 1; the generated wrapper passes the
+    decision through, exits 0 and counts ONE row (the contract every caught failure of `fire`
+    uses: D8, `hooks._counted`)."""
+    from refmatrix import stm
+    if marker is None or marker.source != "unreadable":
+        return None
+    agent = env.get("agent_id") or None
+    mp = stm.marker_path(root, session, str(agent) if agent else None)
+    return (f"the compaction marker {mp} is unreadable; once entries reset on its mtime "
+            "(the next compaction rewrites it)")
+
+
+def once_suppresses(root: Path, session: str, env: dict, entry: dict, now: float,
+                    marker=_UNREAD) -> bool:
     """Was `entry` already delivered in this context since its last compaction? An entry
     older than the context's marker (`stm.last_marker`: the subagent's own for an `agent_id`)
-    suppresses nothing; an unreadable marker counts as now (10.3 f5); an unreadable entry
-    suppresses nothing (the inject is delivered again)."""
+    suppresses nothing; an unreadable entry suppresses nothing (the inject is delivered again).
+
+    An unreadable marker resets against the marker FILE's mtime, or, when even that cannot be
+    read, against nothing; never against `now` (bsd-i1b3 r1 B1, 2026-11-26). `fire` counts
+    the unreadable marker once per call (`_marker_problem`, confirm-lite M-c) and passes
+    `marker`, read once per call (`context_marker`). 10.3 f5's "read it
+    as a compaction now" is safe for an inject but traps a gate: no once entry is ever newer
+    than `now`, so every retry was denied again (probe p1: gated, gated, gated), breaking AC-4
+    and D5. The mtime still re-delivers once after the corrupt marker appeared, and the retry
+    then passes."""
     from refmatrix import stm
     p = _once_path(once_dir(root, session), _ctx(env), entry)
     try:
@@ -1721,11 +1828,11 @@ def once_suppresses(root: Path, session: str, env: dict, entry: dict, now: float
     except (OSError, ValueError, KeyError, TypeError):
         return False
     if Path(root).is_dir():
-        agent = env.get("agent_id") or None
-        m = stm.last_marker(root, session, agent_id=str(agent) if agent else None)
+        m = context_marker(root, session, env) if marker is _UNREAD else marker
         if m is not None:
-            marker_ts = now if m.source == "unreadable" else m.ts
-            if ts < marker_ts:
+            # `last_marker` gives an unreadable marker its file's mtime (0 when even that
+            # cannot be read: it resets nothing); bsd-i1b3 confirm-lite M-c. `fire` counts it.
+            if ts < m.ts:
                 return False
     return True
 
@@ -1893,8 +2000,17 @@ def fire(root: Path, event: str, raw: str, *, started: float) -> FireResult:
         res.failures.append(f"`rules fire --event {event}` decides tool events only")
         return res
 
+    # `_decide_each` calls `decide` one entry at a time, so `decide`'s own sort never ran
+    # across entries: over the cap units were packed by id, not priority (bsd-i1b3 r1 B2; probe
+    # p2: at priorities 70/80/90 the 90 became the pointer). Most decisive, then priority, then
+    # id, as `decide` orders them.
+    items.sort(key=lambda it: (PRECEDENCE[it.fired.outcome], -it.fired.priority, it.entry["id"]))
     rows: "list[dict]" = [_row(env, event, e, "error", cause=c) for e, c in errors]
     session = str(env.get("session_id") or "")
+    marker = context_marker(root, session, env)
+    marker_problem = _marker_problem(root, session, env, marker)
+    if marker_problem:
+        res.failures.append(marker_problem)
     outcome, chosen = None, []
     for oc in ("deny", "ask", "gate", "context", "post"):
         cand = [it for it in items if it.fired.outcome == oc]
@@ -1907,7 +2023,7 @@ def fire(root: Path, event: str, raw: str, *, started: float) -> FireResult:
         if oc in _ONCE_OUTCOMES:
             live = []
             for it in cand:
-                if session and once_suppresses(root, session, env, it.entry, now):
+                if session and once_suppresses(root, session, env, it.entry, now, marker):
                     rows.append(_row(env, event, it.entry, "suppressed_once", cause="once"))
                     continue
                 try:
@@ -1961,8 +2077,13 @@ def _row_ts(r: dict) -> str:
     return str(t) if t else "?"
 
 
+# The longest cause a failure row or a report line carries (bsd-i1b3 r1 M1); the wrapper cuts
+# the row's `stderr` at the same length (`hooks._counted`).
+CAUSE_MAX_CHARS = 200
+
+
 def _row_cause(r: dict) -> str:
-    s = " ".join(str(r.get("stderr") or "").split())
+    s = " ".join(str(r.get("stderr") or "").split())[:CAUSE_MAX_CHARS]
     return s or f"exit {r.get('exit')}"
 
 

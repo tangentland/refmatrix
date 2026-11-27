@@ -1,5 +1,8 @@
 # ch-bsd — refmatrix overlay
 
+**Operating rules (mandatory, the user 2026-11-26).** Before your first lane run, read and follow `workflow/agents/operating-rules.md` ([[agent-operating-rules]]): never idle on a run in flight, at most 3 lane runs per clone, the time box and 45-minute check-ins, your own clone only, and a final report by SendMessage before you go idle.
+
+
 ## Orient first (mandatory, Q94 = a, L262)
 
 Before writing anything, find out what is already known about this task, and say what you
@@ -35,6 +38,12 @@ Read with the neutral `.claude/agents/ch-bsd.md`. Facts the auditor needs for TH
 Module docstrings ("Phase N", "deferred to v1", "for now"), `# TODO`, `_ = unused`, env-flag-only
 facades (`RMX_*` read once, no caller), `except Exception: pass` on write paths, and `|| true` /
 `2>/dev/null` inside generated hook strings.
+
+The plan-completion sweep's roots and glob here: `src/ --include="*.py"` (no `ui/src/`, no
+migrations).
+Rule 3's mock forms in this repo (no stack pack is installed here, task-H1.b D8): `Mock()`,
+`MagicMock()`, `AsyncMock()`, `@patch`. A closing fix sha is reachable from `master`
+(`git merge-base --is-ancestor <sha> master`).
 
 ## Runtime evidence you may use (read-only)
 
@@ -85,15 +94,14 @@ stayed green, fixed 2026-11-09):
 `none: <proposal>`), and the **Prior knowledge:** line (`prior`, `reach`, `class`) per BULLSHIT and GATE
 (ch-bsd.md `#prior-knowledge`); the lead copies them into the `question`, `prior`, `reach` and
 `class` columns of `OPEN.md` / `CLOSED.md`, and `python3 scripts/bsd-tally.py` tallies them (exit 1 on an
-empty cell).
+empty cell, an out-of-set cell or a contradiction). The value sets of the prior-knowledge line are
+[[agent-brief-m7-prior-knowledge#labels]], verbatim.
 
 ## One pass, and close the loop (L165, L166)
 
-You review a large change once. Authors now answer `workflow/SELF_AUDIT.md` in their summary:
-check their answers against reality first (re-run their "ran it for real" command, re-grep their
-census). For every BULLSHIT, name the self-audit question that should have caught it, or say
-"none would have" and propose a new question or a lint (name the mechanical rule). Only BULLSHIT
-earns a second round.
+The one-pass rules, the severity table and the self-audit question you name per BULLSHIT live in
+the `bsd-pass` skill (`.claude/skills/bsd-pass/SKILL.md` `#one-pass`), preloaded; the questions
+themselves are the `self-audit` skill.
 
 ## Check the test discipline (CLAUDE.md #test-discipline)
 
@@ -103,3 +111,11 @@ behaviour, any test that waits out a real timeout, and any new source-text test 
 must-fail case. Each is at least SKETCHY. A test or guard that cannot fail for its stated
 property, a patched guard input, or a waited-out timeout that hides a defect is BULLSHIT (P1
 clause 4 or 6).
+
+## Provenance of the definition's ledger rules (moved from the neutral core, task-H1.b fold)
+
+- `#0a-open-findings` (re-check `OPEN.md` every run): L216, 2026-11-24.
+- `#update-last-run-log` (append, never overwrite): F1, L213, 2026-11-24; the "overwrite, one
+  line" contract was never followed and the history is worth keeping.
+- `#update-leaderboard-in-index-md`: the by-author Leaderboard in `INDEX.md` is frozen at run 54.
+- `#prior-knowledge`: Q92 = a, L259.

@@ -184,8 +184,8 @@ rel: contradicts -> [[claude#no-mocks]]
 
 ### SKETCHY: task 3.4's spec is not accurate against today's CLI surface, and plan-3 does not list the task {#s-4}
 
-**File:** `workflow/plans/plan-3-verbs-parity-tasks/task-3.4-internal-cli-allowlist.md`
-(`#requirements`, `#acceptance`); `workflow/plans/plan-3-verbs-parity.md:93-99` (the Task
+**File:** `workflow/finished/plans/plan-3-verbs-parity-tasks/task-3.4-internal-cli-allowlist.md`
+(`#requirements`, `#acceptance`); `workflow/finished/plans/plan-3-verbs-parity.md:93-99` (the Task
 Breakdown lists 3.1-3.3, and there is no `rel: specifies` for 3.4);
 `workflow/plan-of-plans.md:23` ("yes (3)").
 

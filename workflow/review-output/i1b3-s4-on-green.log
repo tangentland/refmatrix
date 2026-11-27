@@ -1,0 +1,92 @@
+# local-lane slot=rmxtest4 sha=8bcbf3d959acede08108fde21a8ff2ca861f828c start=2026-11-26 10:20:30 load={ 32.20 20.59 15.69 }
+pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest4/lane/runs/i1b3-s4-on-green.IczP/src/refmatrix as checked-hash (bug-037)
+......................................F                                  [100%]
+=================================== FAILURES ===================================
+____________________ test_instructions_view[hook-failures] _____________________
+
+fmt = 'hook-failures'
+
+    @pytest.mark.parametrize("fmt", ["text", "json", "unreadable-import", "hook-failures"])
+    def test_instructions_view(fmt):
+        """AC-8 (D9). After AC-5's two loads, `rmx telemetry --context` shows, per unit and agent
+        type, the count by outcome, the bytes and the last use, and the unreadable lines. JSON
+        (`--format json`): `instructions.units` has one entry per (unit, agent type) --
+        `{"unit", "name", "agent_type", "outcomes", "bytes", "last"}` -- and
+        `instructions.unreadable_lines`; the `CLAUDE.md` hash is shown by name (`name` holds
+        `CLAUDE.md`). Text: one line per entry carrying the name, the outcome, the bytes and the
+        last use (to the minute); the subagent's line carries its agent type.
+        HEAD: no `InstructionsLoaded` entry is generated, so nothing is recorded.
+        `unreadable-import`: bsd-i1b2 r1 M2 (`_unreadable_import_is_noted`)."""
+        if fmt == "unreadable-import":
+            return _unreadable_import_is_noted()
+        if fmt == "hook-failures":
+>           return _hook_failures_are_counted()
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_context_cost.py:876: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    def _hook_failures_are_counted() -> None:
+        """S4 (bsd-i1b3 r1): task-I1.b3 risk 7 names `rmx telemetry --context` as a loud point for
+        the dispatcher's failures, so the `instructions` view reports `<store>/hook_failures.jsonl`.
+        The file holds three rows in the wrapper's shape (two dispatcher, one capture). JSON:
+        `instructions.hook_failures` is an object (lead ruling on RED's trap (a), 2026-11-26:
+        `{rows, dispatcher, capture, unreadable_lines, last, last_cause}`) with `rows == 3`,
+        `dispatcher == 2`, `capture == 1`. Text: one line naming `hook_failures` with the count.
+        `7b6c8bef`: the view does not read the file."""
+        root, _proj = iu.sandbox()
+        rows = [{"ts": 1764140000, "hook": "rules fire PreToolUse", "kind": "dispatcher", "exit": 1,
+                 "stderr": "Error: compiled table unreadable"},
+                {"ts": 1764140060, "hook": "rules fire PreToolUse", "kind": "dispatcher", "exit": 2,
+                 "stderr": "Error: No such command 'rules'."},
+                {"ts": 1764140120, "hook": "focus hook tool", "kind": "capture", "event": "tool",
+                 "exit": 1, "stderr": "PermissionError: stm"}]
+        (root / "hook_failures.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows),
+                                                  encoding="utf-8")
+        j = iu.telemetry_context(root, json_format=True)
+        t = iu.telemetry_context(root, json_format=False)
+        assert j.returncode == 0 and t.returncode == 0, (j.stderr[-600:], t.stderr[-600:])
+        view = json.loads(j.stdout).get("instructions") or {}
+        hf = view.get("hook_failures")
+        assert isinstance(hf, dict), (
+            f"S4: the instructions view does not report hook_failures: {view}")
+        assert (hf.get("rows"), hf.get("dispatcher"), hf.get("capture")) == (3, 2, 1), (
+            f"S4: hook_failures' count or its split is wrong: {hf}")
+        lines = [ln for ln in t.stdout.splitlines() if "hook_failures" in ln and "3" in ln]
+>       assert lines, f"S4: no text line names hook_failures with its count:\n{t.stdout[-2000:]}"
+E       AssertionError: S4: no text line names hook_failures with its count:
+E         2,935 bytes (~733 tokens est) over 1 counted invocation(s)
+E         ┏━━━━━━━━━━━┳━━━┳━━━━━━━┳━━━━━━━┳━━━━━━━┳━━━━━━━┳━━━━━━━┓
+E         ┃ command   ┃ n ┃ total ┃ mean  ┃ p50   ┃ p95   ┃ max   ┃
+E         ┡━━━━━━━━━━━╇━━━╇━━━━━━━╇━━━━━━━╇━━━━━━━╇━━━━━━━╇━━━━━━━┩
+E         │ telemetry │ 1 │ 2,935 │ 2,935 │ 2,935 │ 2,935 │ 2,935 │
+E         └───────────┴───┴───────┴───────┴───────┴───────┴───────┘
+E         ┏━━━━━━━━━━━━━━━━━━━━━━┳━━━┳━━━━━━━┳━━━━━┳━━━━━━━━┳━━━━━━┓
+E         ┃ producer (hook runs) ┃ n ┃ total ┃ max ┃ budget ┃ over ┃
+E         ┡━━━━━━━━━━━━━━━━━━━━━━╇━━━╇━━━━━━━╇━━━━━╇━━━━━━━━╇━━━━━━┩
+E         │ prompt_recall        │ 0 │ 0     │ 0   │ 4,000  │ 0    │
+E         │ scan_prompt          │ 0 │ 0     │ 0   │ 9,000  │ 0    │
+E         │ curator_status       │ 0 │ 0     │ 0   │ 500    │ 0    │
+E         │ focus_input          │ 0 │ 0     │ 0   │ 256    │ 0    │
+E         │ session_start        │ 0 │ 0     │ 0   │ 9,000  │ 0    │
+E         │ focus_context        │ 0 │ 0     │ 0   │ 1,500  │ 0    │
+E         │ handoff_remind       │ 0 │ 0     │ 0   │ 512    │ 0    │
+E         │ instruction_pre      │ 0 │ 0     │ 0   │ 6,000  │ 0    │
+E         │ instruction_post     │ 0 │ 0     │ 0   │ 4,000  │ 0    │
+E         │ recall_state         │ 0 │ 0     │ 0   │ 9,000  │ 0    │
+E         └──────────────────────┴───┴───────┴─────┴────────┴──────┘
+E         
+E         per-prompt hook budget over 0 window(s): p50 0 B (~0 tok), p95 0 B, max 0 B
+E         grouping: hook-sourced rows within a 5s window ANCHORED on a scan-prompt row are one prompt's hook fan-out; windows with no prompt command are excluded
+E         handoff: 0 written, 0 pulled, 0 stood down; PreCompact saves 0 (0 failed), store commits deferred 0 (0 by the bound)
+E         capture: on (mode names) · 0 day file(s), 0 B, newest none · 0 captured of 0 hook calls (0 record(s)) · errors none · composite_errors=0 · stm_errors=0 · malformed=0
+E         instructions: 0 unit/agent entries, 0 unreadable line(s)
+E           hook failures: 3 (dispatcher 2, capture 1), 0 unreadable line(s), last 2025-11-25T22:55:20-08:00: PermissionError: stm
+E         
+E       assert []
+
+tests/test_context_cost.py:859: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_context_cost.py::test_instructions_view[hook-failures] - As...
+1 failed, 38 passed in 16.59s
+exit 1

@@ -1,4 +1,4 @@
-## /Volumes/littlebig/refmatrix-p1b/workflow/plans/task-hook-writes-queue.md
+## /Volumes/littlebig/refmatrix-p1b/workflow/finished/plans/task-hook-writes-queue.md
 R  > on the `src/` change, one ch-bsd pass (L165).
 
 ## /Volumes/littlebig/refmatrix-p1b/workflow/plans/task-b1-f4-f7.md

@@ -61,7 +61,7 @@ Repo state when I read it: master = origin/main = `0d2a270`. Everything was read
 
 ### Ce-8 [K4] The closure conditions for plan-3 and plan-9 are already met; they are not "riders on unstarted tasks"
 - side A: `plan-review-2026-11-13.md:65-67` "Plans 2, 3, 6, 7, 8, 9 and 15 carry MEH/SKETCHY remnants that were placed as riders on Wave 1-3 tasks that have not started." `:109` T3 holds "plan-9 remnants".
-- side B, plan-3: `workflow/plans/plan-3-verbs-parity-tasks/task-3.7-verb-it-backlog.md:448` "AC-G4. Plan-3 closes when this task is `completed`." 3.7 was merged in `91ddbe0` (`plan-of-plans.md:60` "task 3.7 merged `91ddbe0` (ch-bsd r7 GO), released + deployed 0.81.0"), yet `task-3.7…md:8` still says `status: in-progress`, and so does plan-3 frontmatter.
+- side B, plan-3: `workflow/finished/plans/plan-3-verbs-parity-tasks/task-3.7-verb-it-backlog.md:448` "AC-G4. Plan-3 closes when this task is `completed`." 3.7 was merged in `91ddbe0` (`plan-of-plans.md:60` "task 3.7 merged `91ddbe0` (ch-bsd r7 GO), released + deployed 0.81.0"), yet `task-3.7…md:8` still says `status: in-progress`, and so does plan-3 frontmatter.
 - side B, plan-9: `plan-review-2026-10-14.md:493-494` "plan-9 r5 #m-11 … and #s-5 … ride 21.1's close-out. Closes plan-2 and plan-9 when their hosts land." `workflow/implementation_summaries/task-21.1-context-usage-telemetry.md:58` records "plan-9 r5 #m-11 | … now prints the interpreter's one BrokenPipe line" and `:59` "plan-9 r5 #s-5 | The Q2 proxy-overhead table is recorded in [[plan-9-context-cost-telemetry#q2-measured]]". `plan-of-plans.md:32` still says "r5 #m-11 and #s-5 ride 21.1's close-out = W1-c".
 - proposed resolution: plan-3 (with 3.7) and plan-9 flip to `completed` now, as bookkeeping, after the ledger check. They need no deferral rows. Drop "plan-9 remnants" from T3. The open plan-3-adjacent rows bug-188 and bug-189 are already in the bug registry.
 
@@ -97,7 +97,7 @@ Repo state when I read it: master = origin/main = `0d2a270`. Everything was read
 
 ### Ce-13 [K4] Status drift that the draft's F1 misses
 These all quote frontmatter or POP against `git log --merges master`:
-- `workflow/plans/task-bug178-bulk-write-helper.md:8`, `task-bug179-lint-ingest-anchor-parity.md:8` and `task-bug195-cut-hook-repair.md:8` say `status: approved`, but they were merged in `76ec748`, `aea4098` and `102524d`.
+- `workflow/finished/plans/task-bug178-bulk-write-helper.md:8`, `task-bug179-lint-ingest-anchor-parity.md:8` and `task-bug195-cut-hook-repair.md:8` say `status: approved`, but they were merged in `76ec748`, `aea4098` and `102524d`.
 - `task-3.7-verb-it-backlog.md:8` says `status: in-progress`, but it was merged in `91ddbe0` (see Ce-8).
 - plan-25 and plan-26 frontmatter say `status: approved`, with 26.0-26.4 and 26.6 merged and 25.1 GREEN. By POP `:109` ("in-progress — implementation underway") they should be `in-progress`.
 - plan-21 frontmatter says `status: approved`, but POP `:44` says "in-progress".

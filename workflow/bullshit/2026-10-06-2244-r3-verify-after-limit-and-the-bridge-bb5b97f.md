@@ -285,7 +285,7 @@ rel: contradicts -> [[claude#task-completion-workflow]]
 
 `docs/measurements/grep-learning-replay.md` (last touched `753acd4`, before this range) still
 reports index share 18.5% → 31.7% with no scope line; `docs/INDEX.md:85` and
-`workflow/plans/plan-14-grep-learning-measurement.md:16` repeat it as the result. bug-074 changes
+`workflow/finished/plans/plan-14-grep-learning-measurement.md:16` repeat it as the result. bug-074 changes
 what "answered from the index" means — on the live copy `ERROR` alone goes 737 → 0 rows — and
 [[#b-3]] removes five bridge answers that bug-067's "29 → 43" relied on. The staleness is recorded
 only in `handoff.md#next` item 5 and in bug-074's row ("needs a re-run and a scope line"). No task

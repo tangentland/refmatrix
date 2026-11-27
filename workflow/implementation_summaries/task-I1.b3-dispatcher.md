@@ -18,6 +18,8 @@ rel: implements -> [[refmatrix/adr-0007-instruction-architecture#cap]]
 rel: implements -> [[refmatrix/adr-0007-instruction-architecture#dispatcher-failure]]
 rel: derives-from -> [[i1b3-red-notes]]
 rel: evidence-for -> [[instruction-probes-2026-11-25#dispatcher-cost]]
+rel: derives-from -> [[bsd-i1b3-r1-7b6c8bef]]
+rel: derives-from -> [[bsd-i1b3-c-5e70b201]]
 
 GREEN for [[task-I1.b3-dispatcher]] on branch `task-I1.b3-dispatcher` (clone
 `/Volumes/littlebig/refmatrix-i1b3-green`), on top of `5beefdd8` (RED `5ce65437` with I1.b2's
@@ -30,7 +32,7 @@ red-i1b3's follow-ups `ecee7d42` (`19a7f486`), `34c293dc` (`674bb373`), `a5ad7a3
 with `e958e960`), `b90e9ca1` (`208e465d`, RED notes), `95a6e30a` (master `5f1a93ce`: I1.b2
 merged with its fold; one conflict, `tests/test_hook_wiring.py`'s import lines, resolved as
 both `import os` and `import re`; `instructions.py`, `telemetry.py`, `jsonl_ledger.py`
-auto-merged with the fold's changes and the dispatcher's intact). Final sha: the commit
+auto-merged with the fold's changes and the dispatcher's intact). The r1 fold: [[#fold]]. Final sha: the commit
 carrying this summary. `src/` plus the
 regenerated CLI tree, the measurement and its harness; no test was written or edited. RED's 56
 failing tests pass and RED's other 272 still pass; with RED's follow-ups merged, its 5 files
@@ -104,6 +106,7 @@ deny-only project renders no PostToolUse entry; merged at `34c293dc` (`674bb373`
 | `i1b3-green-verify-0/1/2` | `ed5e0428` | 194 files: every test importing a changed module or running `rmx`, the nine guards | 1035 passed; 3 failed, 1245 passed, 1 xpassed; 1305 passed, 1 skipped |
 | `i1b3-green-final` | `34c293dc` | 67 files: [[#final-set]] | 1 failed, 1804 passed, 1 skipped, 1 xpassed: M2's fixture had only a Post-landing unit (red-i1b3 fixed it, `a0a9b7ff`) |
 | `i1b3-green-final-m2` | `a5ad7a30` | RED's 5 files + `test_task25_1_recall_budget.py` | **471 passed, 1 xpassed** |
+| `i1b3-fold-verify-0` / `-1` | `94c6c95e` (the r1 fold, H1.b merged) | 90 files ([[#fold-verify]]) | **1224 passed, 1 skipped** / **1140 passed, 1 xpassed** |
 | `i1b3-green-postmaster` | `95a6e30a` (master `5f1a93ce` merged: I1.b2 with its fold) | RED's 5 files, `test_task25_1_recall_budget.py`, `test_context_cost.py`, `test_compaction_handoff.py`, the nine guards | **775 passed, 1 xpassed** |
 
 Step 0: at `5beefdd8` 55 of the 56 failed with `ValueError: instructions: unknown event
@@ -177,6 +180,124 @@ renamed the key instead of deleting it (a quoting slip in the mutant script); th
 | M29 | the dispatcher opens the store (`Store(root).init()`) | `b28a271a` | 1 failed, 8 passed | `test_deny_who_where[subagent-beside-held-writer]`: AssertionError: no deny: stdout empty; stderr 'bpkF/src/refmatrix/backend.py", l |
 | M1b | prefilter literals JSON-quoted (`"rmfoo"`) | `ad11cb78` | 8 failed, 23 passed | `test_packaged_unit_fixtures[sample-context/fire[0]]` +7: all six AC-10 `fire[0]` cases, `[hit]`, `[literal-only]` |
 
+
+## The ch-bsd r1 fold {#fold}
+
+[[bsd-i1b3-r1-7b6c8bef]] (DIRTY, 3B/7G/4S/5M at `7b6c8bef`). red-i1b3 wrote the killing tests
+(`84725029`, `9e9ef883`, `fdbf3a37`, `39a84b84`; seen failing at `84725029`); the src fold is
+`7512cb94` + `3dbf6742` (wrap), `c699ae8f` + `a25ff952` (S4's shape: the lead ruled the object
+shape final). Merged in: master `68b3ad76` (H1.b) as `d084848c`, with no conflict in `src/`
+(H1.b's pack gate, `not selected` line and D7 path are all present; the only master lines
+dropped are those I1.b3 replaces: the four capture definitions, the events tuple, `rel !=
+COMPILED_REL`); RED's fold as `c16003f0`, one test conflict in `tests/test_hooks_reproducible.py`
+(H1.b's and RED's `test_check_classes` cases, both kept); `39a84b84` as `94c6c95e`, the sha
+every fold run below used; RED's logs `36b21633` after them. Each docstring names its finding.
+{#fold-lead}
+
+- **B1** `instructions.once_suppresses`: an unreadable marker resets against the marker
+  FILE's mtime, or against nothing when that cannot be read; never `now`, so a gate's retry
+  passes. Real run with `marker.json` = `{`: call 1 gated, calls 2 and 3 nothing. {#fold-b1}
+- **B2** `instructions.fire`: items sorted by (precedence, -priority, id) across entries before
+  the outcome is chosen and packed. {#fold-b2}
+- **B3** `hooks._add_instruction_entries`: the SessionStart report entry renders whenever the
+  option lists any event (counting is on then), not only with SessionStart. {#fold-b3}
+- **S1** `instructions.effective_targets(env, command_ere)`: only the simple commands the
+  bind's `match.command` hits count (their assignments and words joined); none hit → all, as
+  before. `(cd /n && zapstore --all) && ls` from `/s`: `['/n']`, was `['/n', '/s']`. {#fold-s1}
+- **S2** `stm.Stm._write_inflight`: temp `.<name>.<pid>.tmp`; the read-modify-write race is
+  bug-332. {#fold-s2}
+- **S4** `telemetry.instructions_view`: `hook_failures` = `hook_failures_view` {rows,
+  dispatcher, capture, unreadable_lines, last, last_cause}; the text gains `hook_failures: N
+  (dispatcher D, capture C), U unreadable line(s), last <ts>: <cause>`. {#fold-s4}
+- **M1** `instructions.CAUSE_MAX_CHARS` = 200 in `_row_cause` and in `hooks._counted`; the
+  wrapper cuts BEFORE escaping, so a cut never splits an escaped pair (a 300-char line with `"`
+  and `\` gave valid JSON, 200 chars). {#fold-m1}
+- **M3** `instructions._validate_bind`: a prefilter holding any character below 0x20 is
+  refused, the refusal names `prefilter`. {#fold-m3}
+- **G1-G7**: no src change; RED's tests kill each reviewer mutant (table below). S3 is bug-333
+  and M2, M4, M5 are noted in the report; none is folded here. {#fold-g}
+
+Verify at `94c6c95e` (logs `i1b3-fold-verify-0`, `-1`): 90 files, every test importing
+`hooks`, `instructions`, `telemetry`, `hook_budget`, `stm` or `shell_calls`, the subprocess
+callers, the nine guards, RED's files, `test_task25_1_recall_budget`, `test_context_cost`,
+`test_compaction_handoff`, `test_repo_hooks_in_sync`: **1224 passed, 1 skipped** and **1140
+passed, 1 xpassed**, 0 failed. {#fold-verify}
+
+Fold mutants, each alone on `mutf-<id>` off `94c6c95e` (checked: every mutant's parent is
+`94c6c95e`), run on six files (`test_instruction_dispatch`, `test_instruction_units`,
+`test_hook_wiring`, `test_hooks_reproducible`, `test_repo_hooks_in_sync`, `test_context_cost`); the task branch's `src/`
+checked clean and `__pycache__` cleared after. **14 of 14 killed, each only by the test named
+for it.** Logs `i1b3-fmut-<id>`. {#fold-mut-lead}
+
+| mutant | change | sha | result | killed by |
+|---|---|---|---|---|
+| X1 | a `[[ =~ ]]` exit 2 read as a miss | `cd9d9057` | 1 failed, 298 passed | `test_sidecar_faults_still_decide[bad-pattern]` |
+| X2 | a missing sidecar not counted | `38a63e94` | 1 failed, 298 passed | `test_sidecar_faults_still_decide[missing]` |
+| X3 | a stale sidecar not removed at `--apply` | `05579c30` | 1 failed, 298 passed | `test_check_classes[sidecar-stale-removed]` |
+| X4 | sidecar drift read as generated | `e319c67a` | 1 failed, 298 passed | `test_check_classes[sidecar-drift]` |
+| X5 | `"` not escaped in the failure row | `91f37593` | 1 failed, 298 passed | `test_failures_allow_and_are_counted[quoted-stderr]` |
+| X6 | unreadable lines never reported | `c6f9d610` | 1 failed, 298 passed | `test_failures_allow_and_are_counted[bad-row]` |
+| X9 | the PostToolUse dedupe removed | `d0ea36ab` | 2 failed, 297 passed | `test_post_delivery_is_once[writable]`, `[once-dir-read-only]` |
+| X10 | a missing sidecar passes `--check` | `e28414b3` | 1 failed, 298 passed | `test_check_classes[sidecar-missing]` |
+| X11 | an unreadable once entry suppresses | `83350651` | 1 failed, 298 passed | `test_gate_once[corrupt-entry]` |
+| X14 | `--root=X` not followed | `223a697b` | 1 failed, 298 passed | `test_deny_who_where[root-eq-flag-no-store]` |
+| B1n | unreadable marker = `now` (the bug) | `ca89a2f6` | 1 failed, 298 passed | `test_gate_once[unreadable-marker]` |
+| B2m | no cross-entry sort | `fde93af6` | 1 failed, 298 passed | `test_overflow_becomes_a_pointer[reversed]` |
+| B3m | report only when SessionStart is listed | `7efd6591` | 1 failed, 298 passed | `test_capture_failures_are_counted[input-PreToolUse-only]` |
+| S1m | every command's target counts | `bee58a2a` | 1 failed, 298 passed | `test_deny_who_where[subshell-cd-no-store-then-ls]` |
+
+{#fold-mutations}
+
+## Fold 2: the confirm-lite's M-b and M-c {#fold2}
+
+[[bsd-i1b3-c-5e70b201]] (0 BULLSHIT, 2 GATE, 3 MEH at `5e70b201`). The GATEs (c-G1: Y7/Y8 on
+S1's hit text; c-G2: Y15, a subagent's unreadable marker) are test gaps: red-i1b3's guards
+(`5bdb936d`, logs `cb50062c`) pass at `5e70b201` and kill Y7, Y8 and Y15. M-a (a quoted `$(...)`
+over-denies) is left for I1.c. src: `412edb52`, `7291cfe6`, `6ee931a8`; RED merged as
+`266acb22`. {#fold2-lead}
+
+- **M-b** `hooks._counted`: the cause is cut at 200 BYTES (`LC_ALL=C`, whatever the hook's
+  locale), then a trailing partial UTF-8 sequence is dropped by a bash `case` on the lead and
+  continuation byte ranges (no process), before the escaping. A 200-byte cut through `é`:
+  the row parses under both `C` and `en_US.UTF-8` (stderr 199 chars, exit 4). {#fold2-mb}
+- **M-c** `stm.last_marker`: an unreadable marker's ts is the file's mtime (0 when the stat
+  fails: it resets nothing), and its message says so ("read as a compaction at its mtime N");
+  `say=False` reads it without the line. `instructions.fire` reads the context's marker ONCE
+  per call (`context_marker`, quietly), passes it to every `once_suppresses`, and counts an
+  unreadable one as one failure (`_marker_problem`): it prints its decision, exits 1, and the
+  wrapper passes the decision through, exits 0 and writes ONE row (path (b), kept by the lead:
+  one writer for the failure ledger). The second read and its second stderr line are gone
+  (the lead: a duplicated line is paid in tokens in every SessionStart report). {#fold2-mc}
+
+Real run through the installed PreToolUse command, `marker.json` = `{`:
+
+| call | exit | decision | new rows | stderr lines | marker mentions in the row |
+|---|---|---|---|---|---|
+| `rmfoo --all build/` | 0 | deny | 1 | 1 | 1 |
+| `shipit --prod` | 0 | deny (gate) | 1 | 1 | 1 |
+| `shipit --prod` again | 0 | nothing (the retry passes) | 1 | 1 | 1 |
+
+The row: `Error: rules fire PreToolUse: the compaction marker <path>/marker.json is unreadable;
+once entries reset on its mtime (the next compaction rewrites it)`. A prefilter miss (`ls -la`)
+starts no Python and counts nothing. {#fold2-real}
+
+Runs at `266acb22`: `i1b3-f2-green-a` (`test_instruction_dispatch.py`,
+`test_task25_1_recall_budget.py`, `test_verb_parity.py`) **359 passed, 1 xpassed**;
+`i1b3-f2-green-b` (`test_instruction_units.py`, `test_hooks_reproducible.py`,
+`test_hook_wiring.py`) **192 passed**. Mutants, each reverting one fix, on
+`test_instruction_dispatch.py` only:
+
+| mutant | change | sha | result | killed by |
+|---|---|---|---|---|
+| Mb | the trailing-partial trim removed | `46172e5c` | 1 failed, 50 passed | `test_failures_allow_and_are_counted[multibyte-cut]` |
+| Mc | `_marker_problem` never reports | `f7e83d10` | 1 failed, 50 passed | `test_gate_once[unreadable-marker-is-counted]` |
+
+{#fold2-runs}
+
+RED's M-c additions (`5977c27e`, logs `ec0aaf49`, merged as `ba340a23`): both M-c cases assert
+the cause names the marker once and stderr has one line, plus
+`test_gate_once[unreadable-marker-deny-still-denies]`; they fail on `7291cfe6` (2 stderr lines).
+`i1b3-f2-green-c` (`test_instruction_dispatch.py` at `ba340a23`): **52 passed**. {#fold2-red2}
 
 ## AC-12 {#ac-12}
 

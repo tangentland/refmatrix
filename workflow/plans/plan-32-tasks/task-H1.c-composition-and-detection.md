@@ -5,7 +5,7 @@ title: "Task H1.c: composition and detection, in three parts: stacks and the com
 tags: [task, plan-32, h1, composition, stack-detection, packs, practice-tdd, install-hooks, parity, versions]
 metadata:
   node_type: task
-  status: approved
+  status: in-progress
   plan: plan-32-instruction-architecture
   created: 2026-11-26
   author: ch-architect (Fable 5.2)

@@ -1,7 +1,7 @@
 """bug-216 — a project whose ROOT sits below a dot-dir or a dir named like an ignore dir must still
 sync; the segment rules apply only BELOW the project root.
 
-Spec: workflow/plans/task-bug216-rule-docs-in-graph.md (#r2-base, #ac-17).
+Spec: workflow/finished/plans/task-bug216-rule-docs-in-graph.md (#r2-base, #ac-17).
 
 WHY (spec-t56, reading the branch, 2026-11-13). `watch.is_relevant` calls `should_ignore(p, root)`
 on ABSOLUTE paths with no `base`, and so does `sync._sync_one`. The hidden-directory rule and the

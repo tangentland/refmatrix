@@ -1,0 +1,60 @@
+---
+gmd: "0.1"
+id: lane-verify-gate
+title: "Gate: the main session's first test run or lane script gets the lane-verify checklist"
+tags: [instruction-unit, trigger, gate, lane, verify, local]
+unit:
+  kind: inject
+  bind:
+    - event: PreToolUse
+      tool: Bash
+      match:
+        command: '(-m +pytest|(^|[;&|(] *)([^ ]*/)?pytest)( |$)'
+      prefilter: 'pytest'
+      who: main
+      mode: context
+      fallback: gate
+    - event: PreToolUse
+      tool: Bash
+      match:
+        command: '(^|[;&|( /])lane-[a-z]+[.]sh( |$)'
+      prefilter: 'lane-'
+      who: main
+      mode: context
+      fallback: gate
+  from: 'lane-verify#checklist'
+  priority: 45
+  census: [R059, R060, R061, R062, R194]
+  fixtures:
+    fire:
+      - envelope:
+          hook_event_name: PreToolUse
+          session_id: fixture-session
+          tool_name: Bash
+          tool_input: {command: ".venv/bin/python -m pytest tests/test_core.py -q 2>&1 | tee out.log"}
+      - envelope:
+          hook_event_name: PreToolUse
+          session_id: fixture-session
+          tool_name: Bash
+          tool_input: {command: "scripts/lane-local.sh /w/clone 0123abcd x tests/test_core.py"}
+    pass:
+      - envelope:
+          hook_event_name: PreToolUse
+          session_id: fixture-session
+          agent_id: a999
+          agent_type: ch-implementer
+          tool_name: Bash
+          tool_input: {command: ".venv/bin/python -m pytest tests/test_core.py -q 2>&1 | tee out.log"}
+      - envelope:
+          hook_event_name: PreToolUse
+          session_id: fixture-session
+          tool_name: Bash
+          tool_input: {command: "ls tests/ | head -5"}
+      - envelope:
+          hook_event_name: PreToolUse
+          session_id: fixture-session
+          tool_name: Bash
+          tool_input: {command: "cat scripts/lane-groups.conf"}
+---
+
+# lane-verify gate {#root}

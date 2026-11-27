@@ -1,0 +1,324 @@
+# local-lane slot=rmxtest2 sha=dc2afd62fa1c79c5a472deed94e45affd4e0e113 start=2026-11-26 21:10:50 load={ 9.68 9.01 7.84 }
+pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest2/lane/runs.noindex/i1d-green-r1.CNsI/src/refmatrix as checked-hash (bug-037)
+........................................................................ [ 32%]
+........................................................................ [ 65%]
+................................................F.F...............FFFFFF [ 98%]
+FFF.                                                                     [100%]
+=================================== FAILURES ===================================
+_____________ test_version_edit_reaches_one_context[main-nostore] ______________
+
+case = 'main-nostore'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest2/pytest-355/test_version_edit_reaches_one_0')
+
+    @pytest.mark.parametrize("case", sorted(_VERSION_CASES))
+    def test_version_edit_reaches_one_context(case, tmp_path):
+        """task-I1.d AC-5's first clause: the version edit from the main session in the store tree
+        → gated with release-deploy#checklist-release; from a subagent (or in a tree with no
+        store) → I1.c's `version-edit` deny, never both. The gate's once entry is not spent on a
+        call the deny answers (no `gated` row)."""
+        root, proj, hooks = _gate_sandbox()
+        session = f"i1d-{uuid.uuid4().hex[:12]}"
+        ver = ('version = "26.3.0"', 'version = "26.4.0"')
+        if case == "main-store":
+            env_in = u.edit_env(proj, session, proj / "pyproject.toml", *ver)
+        elif case == "subagent-store":
+            env_in = u.edit_env(proj, session, proj / "pyproject.toml", *ver, **u.SUBAGENT)
+        else:
+            d = tmp_path / "nostore"
+            d.mkdir()
+            u.no_store_above(d)
+            env_in = u.edit_env(proj, session, d / "pyproject.toml", *ver, cwd=d)
+        gate, deny = _VERSION_CASES[case]
+        ours = _ours(proj)
+        out = u.delivered(u.fire_every_entry(root, hooks, env_in), case)
+>       assert out is not None and out.get("permissionDecision") == "deny", (
+            f"{case}: no deny at all (want {gate or deny}): {out}")
+E       AssertionError: main-nostore: no deny at all (want version-edit): None
+E       assert (None is not None)
+
+tests/test_instruction_units.py:1172: AssertionError
+____________ test_version_edit_reaches_one_context[subagent-store] _____________
+
+case = 'subagent-store'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest2/pytest-355/test_version_edit_reaches_one_2')
+
+    @pytest.mark.parametrize("case", sorted(_VERSION_CASES))
+    def test_version_edit_reaches_one_context(case, tmp_path):
+        """task-I1.d AC-5's first clause: the version edit from the main session in the store tree
+        → gated with release-deploy#checklist-release; from a subagent (or in a tree with no
+        store) → I1.c's `version-edit` deny, never both. The gate's once entry is not spent on a
+        call the deny answers (no `gated` row)."""
+        root, proj, hooks = _gate_sandbox()
+        session = f"i1d-{uuid.uuid4().hex[:12]}"
+        ver = ('version = "26.3.0"', 'version = "26.4.0"')
+        if case == "main-store":
+            env_in = u.edit_env(proj, session, proj / "pyproject.toml", *ver)
+        elif case == "subagent-store":
+            env_in = u.edit_env(proj, session, proj / "pyproject.toml", *ver, **u.SUBAGENT)
+        else:
+            d = tmp_path / "nostore"
+            d.mkdir()
+            u.no_store_above(d)
+            env_in = u.edit_env(proj, session, d / "pyproject.toml", *ver, cwd=d)
+        gate, deny = _VERSION_CASES[case]
+        ours = _ours(proj)
+        out = u.delivered(u.fire_every_entry(root, hooks, env_in), case)
+>       assert out is not None and out.get("permissionDecision") == "deny", (
+            f"{case}: no deny at all (want {gate or deny}): {out}")
+E       AssertionError: subagent-store: no deny at all (want version-edit): None
+E       assert (None is not None)
+
+tests/test_instruction_units.py:1172: AssertionError
+________ test_rule_sources_point_at_their_skill[ch-bsd#severity-levels] ________
+
+site = 'ch-bsd#severity-levels'
+
+    @pytest.mark.parametrize("site", sorted(_POINTERS))
+    def test_rule_sources_point_at_their_skill(site):
+        """task-I1.d AC-7 (#sources): after AC-1 to AC-5, each place the procedure was stated keeps
+        its anchor and names its skill; ch-bsd.md's severity section no longer holds the table, so
+        bsd-pass is the one home (AC-3). CLAUDE.md is I1.h's, not touched here."""
+        rel, how, sid = _POINTERS[site]
+        text = (u.REPO / rel).read_text(encoding="utf-8")
+        sec = _pointer_section(text, how)
+        assert sec is not None, f"{rel}: the pointer site {how} is gone (its anchor must stay)"
+>       assert re.search(rf"(?<![\w-]){re.escape(sid)}(?![\w-])", sec), (
+            f"{rel} {how} does not name the skill `{sid}`")
+E       AssertionError: .claude/agents/ch-bsd.md #severity-levels does not name the skill `bsd-pass`
+E       assert None
+E        +  where None = <function search at 0x100daeb90>('(?<![\\w-])bsd\\-pass(?![\\w-])', 'Severity follows CONSEQUENCE, never category. Rate by what the code at HEAD does.\n\n| Level | The code at HEAD … | A...ng is\nraised to BULLSHIT whenever its consequence matches a BULLSHIT clause (consequence package,\nL213, 2026-11-24).')
+E        +    where <function search at 0x100daeb90> = re.search
+
+tests/test_instruction_units.py:1386: AssertionError
+________ test_rule_sources_point_at_their_skill[ch-bsd.local#one-pass] _________
+
+site = 'ch-bsd.local#one-pass'
+
+    @pytest.mark.parametrize("site", sorted(_POINTERS))
+    def test_rule_sources_point_at_their_skill(site):
+        """task-I1.d AC-7 (#sources): after AC-1 to AC-5, each place the procedure was stated keeps
+        its anchor and names its skill; ch-bsd.md's severity section no longer holds the table, so
+        bsd-pass is the one home (AC-3). CLAUDE.md is I1.h's, not touched here."""
+        rel, how, sid = _POINTERS[site]
+        text = (u.REPO / rel).read_text(encoding="utf-8")
+        sec = _pointer_section(text, how)
+        assert sec is not None, f"{rel}: the pointer site {how} is gone (its anchor must stay)"
+>       assert re.search(rf"(?<![\w-]){re.escape(sid)}(?![\w-])", sec), (
+            f"{rel} {how} does not name the skill `{sid}`")
+E       AssertionError: .claude/agents/ch-bsd.local.md title:One pass does not name the skill `bsd-pass`
+E       assert None
+E        +  where None = <function search at 0x100daeb90>('(?<![\\w-])bsd\\-pass(?![\\w-])', '\nYou review a large change once. Authors now answer `workflow/SELF_AUDIT.md` in their summary:\ncheck their answers ...ne would have" and propose a new question or a lint (name the mechanical rule). Only BULLSHIT\nearns a second round.\n')
+E        +    where <function search at 0x100daeb90> = re.search
+
+tests/test_instruction_units.py:1386: AssertionError
+________ test_rule_sources_point_at_their_skill[orchestration#release] _________
+
+site = 'orchestration#release'
+
+    @pytest.mark.parametrize("site", sorted(_POINTERS))
+    def test_rule_sources_point_at_their_skill(site):
+        """task-I1.d AC-7 (#sources): after AC-1 to AC-5, each place the procedure was stated keeps
+        its anchor and names its skill; ch-bsd.md's severity section no longer holds the table, so
+        bsd-pass is the one home (AC-3). CLAUDE.md is I1.h's, not touched here."""
+        rel, how, sid = _POINTERS[site]
+        text = (u.REPO / rel).read_text(encoding="utf-8")
+        sec = _pointer_section(text, how)
+        assert sec is not None, f"{rel}: the pointer site {how} is gone (its anchor must stay)"
+>       assert re.search(rf"(?<![\w-]){re.escape(sid)}(?![\w-])", sec), (
+            f"{rel} {how} does not name the skill `{sid}`")
+E       AssertionError: workflow/ORCHESTRATION.md #release does not name the skill `release-deploy`
+E       assert None
+E        +  where None = <function search at 0x100daeb90>('(?<![\\w-])release\\-deploy(?![\\w-])', '1. **Release commit** on `master` bumps `pyproject.toml` and `src/refmatrix/__init__.py`. A\n   change to a shared pa... after backing up `catalog.read.duckdb`, `facts.log`\n   and `active`. A store-changing release needs its own user go.')
+E        +    where <function search at 0x100daeb90> = re.search
+
+tests/test_instruction_units.py:1386: AssertionError
+______ test_rule_sources_point_at_their_skill[orchestration#roles-briefs] ______
+
+site = 'orchestration#roles-briefs'
+
+    @pytest.mark.parametrize("site", sorted(_POINTERS))
+    def test_rule_sources_point_at_their_skill(site):
+        """task-I1.d AC-7 (#sources): after AC-1 to AC-5, each place the procedure was stated keeps
+        its anchor and names its skill; ch-bsd.md's severity section no longer holds the table, so
+        bsd-pass is the one home (AC-3). CLAUDE.md is I1.h's, not touched here."""
+        rel, how, sid = _POINTERS[site]
+        text = (u.REPO / rel).read_text(encoding="utf-8")
+        sec = _pointer_section(text, how)
+        assert sec is not None, f"{rel}: the pointer site {how} is gone (its anchor must stay)"
+>       assert re.search(rf"(?<![\w-]){re.escape(sid)}(?![\w-])", sec), (
+            f"{rel} {how} does not name the skill `{sid}`")
+E       AssertionError: workflow/ORCHESTRATION.md #roles-briefs does not name the skill `brief`
+E       assert None
+E        +  where None = <function search at 0x100daeb90>('(?<![\\w-])brief(?![\\w-])', '#roles-models}\n- **Briefs** name the clone, branch, base sha, what to read, the expected artifact, and the\n  hard r...a save-state are\n  listed in the handoff. Every ruling an agent needs is sent to it, not only written to the POP.\n  ')
+E        +    where <function search at 0x100daeb90> = re.search
+
+tests/test_instruction_units.py:1386: AssertionError
+__________ test_rule_sources_point_at_their_skill[orchestration#task] __________
+
+site = 'orchestration#task'
+
+    @pytest.mark.parametrize("site", sorted(_POINTERS))
+    def test_rule_sources_point_at_their_skill(site):
+        """task-I1.d AC-7 (#sources): after AC-1 to AC-5, each place the procedure was stated keeps
+        its anchor and names its skill; ch-bsd.md's severity section no longer holds the table, so
+        bsd-pass is the one home (AC-3). CLAUDE.md is I1.h's, not touched here."""
+        rel, how, sid = _POINTERS[site]
+        text = (u.REPO / rel).read_text(encoding="utf-8")
+        sec = _pointer_section(text, how)
+        assert sec is not None, f"{rel}: the pointer site {how} is gone (its anchor must stay)"
+>       assert re.search(rf"(?<![\w-]){re.escape(sid)}(?![\w-])", sec), (
+            f"{rel} {how} does not name the skill `{sid}`")
+E       AssertionError: workflow/ORCHESTRATION.md #task does not name the skill `bsd-pass`
+E       assert None
+E        +  where None = <function search at 0x100daeb90>('(?<![\\w-])bsd\\-pass(?![\\w-])', '**Small** (one module, a test-side fix, or under ~100 `src` lines, no change to a shared path):\none **isolated** age...nts; entry point; real states; behaviour not source; no real waits; seen\nfailing; never red; the lane). {#task-tests}')
+E        +    where <function search at 0x100daeb90> = re.search
+
+tests/test_instruction_units.py:1386: AssertionError
+______ test_rule_sources_point_at_their_skill[orchestration#task-verify] _______
+
+site = 'orchestration#task-verify'
+
+    @pytest.mark.parametrize("site", sorted(_POINTERS))
+    def test_rule_sources_point_at_their_skill(site):
+        """task-I1.d AC-7 (#sources): after AC-1 to AC-5, each place the procedure was stated keeps
+        its anchor and names its skill; ch-bsd.md's severity section no longer holds the table, so
+        bsd-pass is the one home (AC-3). CLAUDE.md is I1.h's, not touched here."""
+        rel, how, sid = _POINTERS[site]
+        text = (u.REPO / rel).read_text(encoding="utf-8")
+        sec = _pointer_section(text, how)
+        assert sec is not None, f"{rel}: the pointer site {how} is gone (its anchor must stay)"
+>       assert re.search(rf"(?<![\w-]){re.escape(sid)}(?![\w-])", sec), (
+            f"{rel} {how} does not name the skill `{sid}`")
+E       AssertionError: workflow/ORCHESTRATION.md #task-verify does not name the skill `lane-verify`
+E       assert None
+E        +  where None = <function search at 0x100daeb90>('(?<![\\w-])lane\\-verify(?![\\w-])', "#task-small}\n\n**Large** (a shared path: ingest, the store, daemon ops, hook output, the CLI contract; or\nseveral m...le\n(listed by grep). Never a branch full suite. Failures compared by E line with the last\nrelease's full-suite log. ")
+E        +    where <function search at 0x100daeb90> = re.search
+
+tests/test_instruction_units.py:1386: AssertionError
+_________ test_rule_sources_point_at_their_skill[self-audit#questions] _________
+
+site = 'self-audit#questions'
+
+    @pytest.mark.parametrize("site", sorted(_POINTERS))
+    def test_rule_sources_point_at_their_skill(site):
+        """task-I1.d AC-7 (#sources): after AC-1 to AC-5, each place the procedure was stated keeps
+        its anchor and names its skill; ch-bsd.md's severity section no longer holds the table, so
+        bsd-pass is the one home (AC-3). CLAUDE.md is I1.h's, not touched here."""
+        rel, how, sid = _POINTERS[site]
+        text = (u.REPO / rel).read_text(encoding="utf-8")
+        sec = _pointer_section(text, how)
+        assert sec is not None, f"{rel}: the pointer site {how} is gone (its anchor must stay)"
+>       assert re.search(rf"(?<![\w-]){re.escape(sid)}(?![\w-])", sec), (
+            f"{rel} {how} does not name the skill `{sid}`")
+E       AssertionError: workflow/SELF_AUDIT.md #questions does not name the skill `self-audit`
+E       assert None
+E        +  where None = <function search at 0x100daeb90>('(?<![\\w-])self\\-audit(?![\\w-])', '1. **Ran it for real.** Run the changed command or path once, the way a user or hook runs it\n   (the `rmx` entry poi...nt cannot see an order; a\n   list checked by length survives a substitution). (Q97 = a, L267: test power.) {#q-power}')
+E        +    where <function search at 0x100daeb90> = re.search
+
+tests/test_instruction_units.py:1386: AssertionError
+________________ test_a_packaged_file_is_one_graph_node[agent] _________________
+
+kind = 'agent'
+
+    @pytest.mark.parametrize("kind", sorted(_PACKAGED_PAIR))
+    def test_a_packaged_file_is_one_graph_node(kind):
+        """task-I1.d AC-2: a sandbox project that holds a packaged file's source (under
+        `src/refmatrix/templates/`, as this repository does) and its installed copy (written by the
+        real installer: `install-hooks --apply` for a skill, `install_agents` for an agent) is synced
+        by a sandbox daemon (no ignore file: a clone's default, where hidden `.claude/` is not
+        walked); the store holds ONE doc for the pair, whatever it is named."""
+        root, proj = u.sandbox()
+        rel_src, rel_copy = _PACKAGED_PAIR[kind]
+        shipped = u.TEMPLATES / rel_src
+        assert shipped.is_file(), f"packaged {kind} not shipped: no {shipped.relative_to(u.REPO)}"
+        src = proj / "src" / "refmatrix" / "templates" / rel_src
+        src.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(shipped, src)
+        if kind == "skill":
+            r = u.apply(root)
+            assert r.returncode == 0, u.out_of(r)
+        else:
+            from refmatrix.init_agents import install_agents
+            install_agents(proj)
+        copy = proj / rel_copy
+        assert copy.is_file(), f"the installer wrote no copy at {rel_copy}"
+        d = h.SandboxDaemon(root, RMX_NO_EMBED_WARMUP="1", RMX_RERANK="0")
+        try:
+            from refmatrix import daemon as daemon_mod
+            assert daemon_mod.ping(root, timeout=5, retries=0), (
+                "the sandbox daemon does not answer, so `rmx sync` would not go through it")
+            r = u.rmx(root, "sync", "--files", str(src), "--files", str(copy),
+                      "--project-root", str(proj), timeout=300)
+            assert r.returncode == 0 and "synced" in u.out_of(r), f"`rmx sync`: {u.out_of(r)}"
+        finally:
+            d.stop()
+        # Read back after the daemon has stopped (the sandbox catalog's one writer is gone).
+        docs = _docs_at(root, [src, copy])
+>       assert len(docs) == 1, (
+            f"{kind}: the store holds {len(docs)} docs for one packaged file (source "
+            f"{rel_src}, copy {rel_copy}): {docs}")
+E       AssertionError: agent: the store holds 2 docs for one packaged file (source agents/gmd-curator.md, copy .claude/agents/gmd-curator.md): [('gmd-curator', '/private/tmp/rmx-m8zeably/r/218/src/refmatrix/templates/agents/gmd-curator.md'), ('src/refmatrix/templates/agents/gmd-curator.md', '/private/tmp/rmx-m8zeably/r/218/src/refmatrix/templates/agents/gmd-curator.md')]
+E       assert 2 == 1
+E        +  where 2 = len([('gmd-curator', '/private/tmp/rmx-m8zeably/r/218/src/refmatrix/templates/agents/gmd-curator.md'), ('src/refmatrix/templates/agents/gmd-curator.md', '/private/tmp/rmx-m8zeably/r/218/src/refmatrix/templates/agents/gmd-curator.md')])
+
+tests/test_instruction_units.py:1450: AssertionError
+________________ test_a_packaged_file_is_one_graph_node[skill] _________________
+
+kind = 'skill'
+
+    @pytest.mark.parametrize("kind", sorted(_PACKAGED_PAIR))
+    def test_a_packaged_file_is_one_graph_node(kind):
+        """task-I1.d AC-2: a sandbox project that holds a packaged file's source (under
+        `src/refmatrix/templates/`, as this repository does) and its installed copy (written by the
+        real installer: `install-hooks --apply` for a skill, `install_agents` for an agent) is synced
+        by a sandbox daemon (no ignore file: a clone's default, where hidden `.claude/` is not
+        walked); the store holds ONE doc for the pair, whatever it is named."""
+        root, proj = u.sandbox()
+        rel_src, rel_copy = _PACKAGED_PAIR[kind]
+        shipped = u.TEMPLATES / rel_src
+        assert shipped.is_file(), f"packaged {kind} not shipped: no {shipped.relative_to(u.REPO)}"
+        src = proj / "src" / "refmatrix" / "templates" / rel_src
+        src.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(shipped, src)
+        if kind == "skill":
+            r = u.apply(root)
+            assert r.returncode == 0, u.out_of(r)
+        else:
+            from refmatrix.init_agents import install_agents
+            install_agents(proj)
+        copy = proj / rel_copy
+        assert copy.is_file(), f"the installer wrote no copy at {rel_copy}"
+        d = h.SandboxDaemon(root, RMX_NO_EMBED_WARMUP="1", RMX_RERANK="0")
+        try:
+            from refmatrix import daemon as daemon_mod
+            assert daemon_mod.ping(root, timeout=5, retries=0), (
+                "the sandbox daemon does not answer, so `rmx sync` would not go through it")
+            r = u.rmx(root, "sync", "--files", str(src), "--files", str(copy),
+                      "--project-root", str(proj), timeout=300)
+            assert r.returncode == 0 and "synced" in u.out_of(r), f"`rmx sync`: {u.out_of(r)}"
+        finally:
+            d.stop()
+        # Read back after the daemon has stopped (the sandbox catalog's one writer is gone).
+        docs = _docs_at(root, [src, copy])
+>       assert len(docs) == 1, (
+            f"{kind}: the store holds {len(docs)} docs for one packaged file (source "
+            f"{rel_src}, copy {rel_copy}): {docs}")
+E       AssertionError: skill: the store holds 2 docs for one packaged file (source skills/brief/SKILL.md, copy .claude/skills/brief/SKILL.md): [('brief', '/private/tmp/rmx-m8zeably/r/219/src/refmatrix/templates/skills/brief/SKILL.md'), ('src/refmatrix/templates/skills/brief/SKILL.md', '/private/tmp/rmx-m8zeably/r/219/src/refmatrix/templates/skills/brief/SKILL.md')]
+E       assert 2 == 1
+E        +  where 2 = len([('brief', '/private/tmp/rmx-m8zeably/r/219/src/refmatrix/templates/skills/brief/SKILL.md'), ('src/refmatrix/templates/skills/brief/SKILL.md', '/private/tmp/rmx-m8zeably/r/219/src/refmatrix/templates/skills/brief/SKILL.md')])
+
+tests/test_instruction_units.py:1450: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_instruction_units.py::test_version_edit_reaches_one_context[main-nostore]
+FAILED tests/test_instruction_units.py::test_version_edit_reaches_one_context[subagent-store]
+FAILED tests/test_instruction_units.py::test_rule_sources_point_at_their_skill[ch-bsd#severity-levels]
+FAILED tests/test_instruction_units.py::test_rule_sources_point_at_their_skill[ch-bsd.local#one-pass]
+FAILED tests/test_instruction_units.py::test_rule_sources_point_at_their_skill[orchestration#release]
+FAILED tests/test_instruction_units.py::test_rule_sources_point_at_their_skill[orchestration#roles-briefs]
+FAILED tests/test_instruction_units.py::test_rule_sources_point_at_their_skill[orchestration#task]
+FAILED tests/test_instruction_units.py::test_rule_sources_point_at_their_skill[orchestration#task-verify]
+FAILED tests/test_instruction_units.py::test_rule_sources_point_at_their_skill[self-audit#questions]
+FAILED tests/test_instruction_units.py::test_a_packaged_file_is_one_graph_node[agent]
+FAILED tests/test_instruction_units.py::test_a_packaged_file_is_one_graph_node[skill]
+11 failed, 209 passed in 76.12s (0:01:16)
+exit 1

@@ -551,7 +551,8 @@ def _counted(body: str, refmatrix_root: Path, *, hook: str, kind: str,
     Runs `body` with its stdout passed through untouched and its stderr captured (then
     re-said on stderr). A non-zero exit appends ONE JSON row to `<store>/hook_failures.jsonl`:
     `ts` (epoch seconds), `hook`, `kind` (`dispatcher` or `capture`), `event` for a capture,
-    `exit` and `stderr` (the last stderr line, JSON-escaped in bash). Then exit 0, ALWAYS:
+    `exit` and `stderr` (the last stderr line, JSON-escaped in bash, cut at
+    `instructions.CAUSE_MAX_CHARS`: bsd-i1b3 r1 M1). Then exit 0, ALWAYS:
     Claude Code reads a PreToolUse exit 2 as a block, and click exits 2 for a usage error, so
     an older deployed `rmx` must never block a call (bug-308); a failure is counted, not shown
     (ADR 0007), and the SessionStart dispatcher says the count once. The command's stdout is
@@ -562,7 +563,7 @@ def _counted(body: str, refmatrix_root: Path, *, hook: str, kind: str,
     `2>/dev/null`, no `|| true`. bash 3.2 (`/bin/bash` on macOS): no `$EPOCHSECONDS`, so the
     time is one `date`, on the failure path only."""
     root = str(Path(refmatrix_root))
-    from refmatrix.instructions import HOOK_FAILURES_REL
+    from refmatrix.instructions import CAUSE_MAX_CHARS, HOOK_FAILURES_REL
     ev = f', "event": "{event}"' if event else ""
     row = (f'{{"ts": %s, "hook": "{hook}", "kind": "{kind}"{ev}, "exit": %s, '
            f'"stderr": "%s"}}\\n')
@@ -570,7 +571,20 @@ def _counted(body: str, refmatrix_root: Path, *, hook: str, kind: str,
             f"E=$( {{ {body} ; }} 2>&1 1>&3 3>&- ); s=$?; exec 3>&-; "
             "if [ -n \"$E\" ]; then printf '%s\\n' \"$E\" >&2; fi; "
             "if [ $s -ne 0 ]; then "
-            "L=${E##*$'\\n'}; B='\\'; Q='\"'; L=${L//\"$B\"/\"$B$B\"}; "
+            "L=${E##*$'\\n'}; "
+            # Cut BEFORE escaping, so the cut never splits an escaped pair. The cut counts BYTES
+            # (LC_ALL=C, whatever the hook's locale), then drops a trailing partial UTF-8
+            # sequence: under LC_ALL=C the cut used to split a multibyte character, the row was
+            # invalid UTF-8, read as unreadable, and its count and cause were lost (bsd-i1b3
+            # confirm-lite M-b). Pure bash: no process on this path either.
+            "LC_ALL=C; "
+            f"L=${{L:0:{CAUSE_MAX_CHARS}}}; "
+            "case $L in "
+            "*[$'\\xc0'-$'\\xf7']) L=${L%?};; "
+            "*[$'\\xe0'-$'\\xf7'][$'\\x80'-$'\\xbf']) L=${L%??};; "
+            "*[$'\\xf0'-$'\\xf7'][$'\\x80'-$'\\xbf'][$'\\x80'-$'\\xbf']) L=${L%???};; "
+            "esac; "
+            "B='\\'; Q='\"'; L=${L//\"$B\"/\"$B$B\"}; "
             "L=${L//\"$Q\"/\"$B$Q\"}; L=${L//$'\\t'/ }; L=${L//[[:cntrl:]]/}; "
             f"if [ -d '{root}' ]; then printf '{row}' \"$(/bin/date +%s)\" \"$s\" \"$L\" "
             f">> '{root}/{HOOK_FAILURES_REL}'; "
@@ -678,7 +692,8 @@ def _add_instruction_entries(block: dict, refmatrix_root: Path,
     task-I1.b3 #d1, #d8 adds the dispatcher's entries, each its own entry, after b2's:
 
     - SessionStart, no matcher: `rmx rules fire --event SessionStart`, the once-per-count
-      report of `hook_failures.jsonl` (D8, D9), rendered whenever SessionStart is listed. Its
+      report of `hook_failures.jsonl` (D8, D9), rendered whenever the option lists any event
+      (counting is on then; bsd-i1b3 r1 B3). Its
       shell preamble says, in one line, that `rmx` is not on PATH when it is not.
     - PreToolUse and PostToolUse, NO matcher (the prefilter decides): `_dispatch_cmd`, each
       rendered when its event is listed AND a compiled unit's outcome lands on it
@@ -698,7 +713,10 @@ def _add_instruction_entries(block: dict, refmatrix_root: Path,
         hooks.setdefault("InstructionsLoaded", []).append(
             {"hooks": [{"type": "command",
                         "command": HOOK_ENV + _baked_rmx(refmatrix_root, "rules loaded")}]})
-    if "SessionStart" in events:
+    if events:
+        # Whenever counting is on (any listed event turns `_counted` on for the four capture
+        # commands), not only when SessionStart is listed (bsd-i1b3 r1 B3): with
+        # `--instructions PreToolUse` the capture failures were counted and never said.
         hooks.setdefault("SessionStart", []).append(
             {"hooks": [{"type": "command", "command": _report_cmd(refmatrix_root)}]})
     tool_events = [ev for ev in ("PreToolUse", "PostToolUse") if ev in events]
@@ -1212,7 +1230,7 @@ def _check_git_hooks(project_root: Path) -> "tuple[bool, list[str]]":
 def _check_agents_and_commands(project_root: Path) -> list[str]:
     """Agents, project commands and the two user-level commands, classed and printed. Never a
     failure before H1.c (task-I1.b1 #agents-leg). A copy that differs from its template only by
-    its frontmatter `id:` is generated (task-H1.a AC-2)."""
+    its frontmatter `id:` or `skills:` is generated (task-H1.a AC-2, task-H1.b D7)."""
     from refmatrix import init_agents
     lines: list[str] = []
     for kind in ("agents", "commands"):
@@ -1356,6 +1374,11 @@ def check_artifacts(project_root: Path) -> "tuple[bool, str]":
                          "(`rmx install-hooks --apply --force`; a project's own change goes "
                          "in a unit of its own):")
             lines += _diff_lines(pf.installed, want, text)
+    # pack files of an unselected stack: neither rendered nor demanded (task-H1.b D6, L271)
+    if layers.unselected:
+        stacks = sorted({instructions.pack_stack(pf.rel) for pf in layers.unselected})
+        lines.append(f"  not selected {len(layers.unselected)} pack file(s) of stack(s) "
+                     f"{', '.join(stacks)}: no stack is selected before H1.c records one")
     # the local layer: listed; each unit's fixtures run
     for lf in sorted(layers.local, key=lambda f: f.where):
         if lf.error is not None:
@@ -1422,6 +1445,9 @@ def _install_git_hooks(project_root: Path, apply: bool, force: bool) -> list[str
     return out
 
 
+# task-I1.d C12 (feedback_mcp_first_agent_stm): the model as caller records a reasoning note with
+# the MCP tool `rmx_focus_note`; the Bash form is the fallback when no refmatrix MCP server is
+# connected. Until 2026-11-26 the briefing named only the Bash form.
 CLAUDE_BRIEFING = """\
 # refmatrix briefing for Claude
 
@@ -1608,7 +1634,13 @@ STM auto-captures your prompts, tool calls, replies, and git milestones — but
 your extended-thinking blocks are redacted from the transcript, so the WHY
 behind your decisions is lost unless you record it. When you make a non-obvious
 decision, form a hypothesis, choose between approaches, or hit a gotcha, leave
-a terse reasoning note:
+a terse reasoning note. With a refmatrix MCP server connected, call its tool:
+
+```
+rmx_focus_note(text="chose X over Y because Z; risk is W")
+```
+
+When no refmatrix MCP server is connected, fall back to the Bash form:
 
 ```
 rmx focus note "chose X over Y because Z; risk is W"

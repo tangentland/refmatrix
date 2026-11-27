@@ -5,6 +5,8 @@ argument-hint: [optional focus area]
 allowed-tools: [Read, Write, Edit, Grep, Glob, Bash]
 model: inherit
 enabled: true
+metadata:
+  version: 1.0.0
 ---
 
 # /ch-clarify — De-risk the spec {#root}

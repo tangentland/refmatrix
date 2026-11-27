@@ -110,7 +110,7 @@ rel: contradicts -> [[bsd-impression-anchors#imp-mock-the-sut]]
 
 ### MEH: plan marked `completed` before the ch-bsd gate ran {#m-9}
 
-**File:** `workflow/plans/plan-1-deploy-runtime.md:8` (`status: completed`, set in cabce24), `workflow/plan-of-plans.md:21`
+**File:** `workflow/finished/plans/plan-1-deploy-runtime.md:8` (`status: completed`, set in cabce24), `workflow/plan-of-plans.md:21`
 **What:** The plan's own execution contract says "`@ch-bsd` over the plan's commit range — remedy and re-review until the verdict is CLEAN; then the plan's `metadata.status` → `completed`." `INDEX.md` shows no ch-bsd run on cf4da79..cabce24 before this one; the status flip and the audit request came in that order. Also minor: the three task specs still carry `status: pending` while the plan says completed.
 **Fix:** revert the plan to `approved` (or `in-review`) until #b-1/#b-2 are closed and a CLEAN verdict is on file; set task statuses.
 

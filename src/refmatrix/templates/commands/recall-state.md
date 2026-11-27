@@ -52,8 +52,8 @@ step, then WAIT for direction — the orient pass is the whole job.
    - **In flight?** if the worktree path still exists, `git -C <worktree> status --porcelain` and
      `git -C <worktree> log --oneline -3` — uncommitted work is evidence, not garbage.
    - **Artifact?** does the expected ledger/report file exist (`ls -l <path>`)?
-   - **Leftovers?** if the row records a DB/role prefix: DBs or roles under it (e.g. Postgres `pg_database` /
-     `pg_roles` LIKE `<prefix>%`) — report only.
+   - **Leftovers?** if the row records a DB/role prefix: DBs or roles under it (the database server's catalog of
+     databases and roles, names LIKE `<prefix>%`) — report only.
    - **Classify** each: DONE (artifact landed) · PARTIAL (commits or dirty worktree, no final artifact) ·
      NOT-STARTED (nothing moved) · LIVE.
    - **Pick-up plan** (propose; do not dispatch until the user says go): DONE → read the artifact and continue

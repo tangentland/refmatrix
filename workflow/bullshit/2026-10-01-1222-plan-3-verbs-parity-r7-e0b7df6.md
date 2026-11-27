@@ -358,7 +358,7 @@ tightened to the budget to hold it.
 
 ### MEH: round 7 left no row in the plan's decisions log, and Q17 — the row [[#b-1]] contradicts — was not amended {#m-6}
 
-**File:** `workflow/plans/plan-3-verbs-parity.md:87-90` (the log ends at Q18, dated 2026-09-15)
+**File:** `workflow/finished/plans/plan-3-verbs-parity.md:87-90` (the log ends at Q18, dated 2026-09-15)
 **What:** Rounds 5 and 6 each recorded their contract as a Q row; round 7 recorded nothing, so
 `MEMORY_CONTEXT_TAIL_S`, the `budgeted = is_read or promote` rule, the "no replica fallthrough on
 promote" decision and the `canon find` render exist only in the commit body and the

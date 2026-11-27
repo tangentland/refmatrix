@@ -5,11 +5,13 @@ and stay out when `--no-memory-hooks` is passed."""
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 import pytest
 
 from refmatrix.hooks import _claude_hook_block, install
+from tests import instruction_units_support as _iu
 
 
 def test_memory_hooks_default_on(tmp_path):
@@ -165,46 +167,398 @@ _PROJECT_SPECIFIC = ("~/claude_tools", "~/refmatrix", ".venv-eval", "/Users/", "
                      "tholley", "Todd Holley")
 
 
-def _packaged_markdown() -> "list[tuple[str, str]]":
-    """(package-relative name, text) for every agent and command `rmx init` installs."""
+def _packaged_markdown(templates: "Path | None" = None) -> "list[tuple[str, str]]":
+    """(package-relative name, text) for every agent and command `rmx init` installs, read
+    through `importlib.resources`; or, given `templates`, from that copy of the templates dir
+    (a must-fail case's sandboxed package)."""
     from importlib import resources
     from refmatrix.init_agents import COMMANDS_PKG, TEMPLATE_PKG
     out = []
     for pkg in (TEMPLATE_PKG, COMMANDS_PKG):
-        for p in sorted(resources.files(pkg).iterdir(), key=lambda q: q.name):
+        kind = pkg.rsplit(".", 1)[1]
+        root = resources.files(pkg) if templates is None else Path(templates) / kind
+        for p in sorted(root.iterdir(), key=lambda q: q.name):
             if p.is_file() and p.name.endswith(".md"):
-                out.append((f"{pkg.rsplit('.', 1)[1]}/{p.name}", p.read_text(encoding="utf-8")))
+                out.append((f"{kind}/{p.name}", p.read_text(encoding="utf-8")))
+    return out
+
+
+# task-H1.b AC-2's one new pattern: a role line ("You are ...") that names a project. At ff16ad49
+# `ch-security-auditor.md:29` read "You are a security auditor for refmatrix"; a core that says
+# so is wrong in every other project. Only the ROLE line is read for the name: the read-only
+# refmatrix MCP tools a core lists are the package's own, never a project fact.
+_PROJECT_NAMES = ("refmatrix", "cat-herder")
+_ROLE_LINE = re.compile(r"^[\s>*_-]*You are\b")
+_NAMES_A_PROJECT = re.compile(r"(?i)\b(" + "|".join(map(re.escape, _PROJECT_NAMES)) + r")\b")
+ROLE_NAMES_A_PROJECT = "a role line that names a project"
+# ch-bsd h1b-r1 S-2: a ruling or question id of THIS repo's ledger (`L216`, `Q92`) is a
+# dangling citation in every other project. Two to four digits, standing alone.
+_LQ_ID = re.compile(r"(?<![\w-])[LQ]\d{2,4}(?![\w-])")
+LQ_ID = "a ruling or question id (L-row / Q-row)"
+# The ONE exemption (lead ruling on the r1 fold): ch-bsd's `#severity-levels` section is held
+# byte-identical to base by task-H1.b #d1 and I1.d AC-3 (`bsd-pass` diffs its table against
+# it), so the `L213` inside it stays until I1.d moves the table. Only that section of that file.
+_LQ_EXEMPT_SECTIONS = {"agents/ch-bsd.md": "severity-levels"}
+
+
+def section_line_numbers(text: str, anchor: str) -> "set[int]":
+    """1-based line numbers of the section whose heading carries `{#anchor}`: the heading and
+    every line up to the next heading of the same or a higher level (fenced code skipped)."""
+    lines = text.splitlines()
+    out: "set[int]" = set()
+    level = None
+    fence = False
+    for i, ln in enumerate(lines, 1):
+        if ln.lstrip().startswith("```"):
+            fence = not fence
+        m = None if fence else re.match(r"^(#{1,6})[ \t]", ln)
+        if level is None:
+            if m and ln.rstrip().endswith("{#" + anchor + "}"):
+                level = len(m.group(1))
+                out.add(i)
+            continue
+        if m and len(m.group(1)) <= level:
+            break
+        out.add(i)
     return out
 
 
 def project_specifics(name: str, text: str) -> "list[str]":
-    """`name:line: pattern` for every line of `text` that carries a project-specific form."""
-    return [f"{name}:{i}: {pat}" for i, line in enumerate(text.splitlines(), 1)
-            for pat in _PROJECT_SPECIFIC if pat in line]
+    """`name:line: pattern` for every line of `text` that carries a project-specific form, and
+    `name:line: a role line that names a project` for a `You are ...` line naming one."""
+    out = []
+    exempt = (section_line_numbers(text, _LQ_EXEMPT_SECTIONS[name])
+              if name in _LQ_EXEMPT_SECTIONS else set())
+    for i, line in enumerate(text.splitlines(), 1):
+        out += [f"{name}:{i}: {pat}" for pat in _PROJECT_SPECIFIC if pat in line]
+        if _ROLE_LINE.match(line) and _NAMES_A_PROJECT.search(line):
+            out.append(f"{name}:{i}: {ROLE_NAMES_A_PROJECT}")
+        if _LQ_ID.search(line) and i not in exempt:
+            out.append(f"{name}:{i}: {LQ_ID}")
+    return out
+
+
+def _required_packaged() -> "set[str]":
+    """Every agent and command `rmx init` must ship after H1.b (H1.a's nine; H1.b's 12 + 13)."""
+    return ({"agents/gmd-curator.md"} | {f"agents/{r}.md" for r in _iu.CORE_ROLES}
+            | {f"commands/{c}.md" for c in _iu.SDD_COMMANDS + _iu.SESSION_COMMANDS
+               + _iu.USER_COMMANDS})
 
 
 def test_packaged_templates_hold_no_project_specifics():
     files = _packaged_markdown()
     names = {n for n, _ in files}
-    # the nine files both installers ship (H1.a); an empty package would pass vacuously
-    assert {"agents/gmd-curator.md", "commands/save-state.md", "commands/recall-state.md",
-            "commands/commit-state.md", "commands/detour.md", "commands/return.md",
-            "commands/stash.md", "commands/stash-list.md", "commands/stash-pop.md"} <= names
+    # the nine files both installers ship (H1.a), the twelve cores and thirteen SDD commands
+    # (H1.b AC-2); an empty package would pass vacuously
+    missing = sorted(_required_packaged() - names)
     hits = [h for n, t in files for h in project_specifics(n, t)]
-    assert not hits, ("packaged agent/command text names one workstation; write it neutrally "
-                      "or move it to the project's overlay:\n" + "\n".join(hits))
+    assert not missing and not hits, (
+        f"packaged files missing: {missing}\n"
+        "packaged agent/command text names one workstation or project; write it neutrally or "
+        "move it to the project's overlay:\n" + "\n".join(hits))
 
 
-@pytest.mark.parametrize("pattern", _PROJECT_SPECIFIC)
-def test_project_specifics_guard_fails_on_a_planted_line(pattern):
-    """AC-1's must-fail case: one planted line in a packaged file's real text is reported, for
-    every form the guard claims to check."""
+_PLANTED_SPECIFICS = (
+    [pytest.param(f"Deploy: see {p}/somewhere.", p, id=p) for p in _PROJECT_SPECIFIC]
+    # H1.b AC-2: the role line, in the three shapes the repo's files had at ff16ad49, and the
+    # two lines that must NOT be reported (a neutral role line; the package's own MCP tools)
+    + [pytest.param("You are a security auditor for refmatrix — assessing the full surface.",
+                    ROLE_NAMES_A_PROJECT, id="role-for-project"),
+       pytest.param("You are a test engineer for the **refmatrix** project.",
+                    ROLE_NAMES_A_PROJECT, id="role-bold-project"),
+       pytest.param("You are the gap-master — enforcer of completeness for `refmatrix`.",
+                    ROLE_NAMES_A_PROJECT, id="role-code-project"),
+       pytest.param("You are a test engineer for the project.", None, id="role-neutral"),
+       pytest.param("Use the read-only refmatrix MCP tools (`rmx_context`, `rmx_query`).", None,
+                    id="mcp-tools-line"),
+       # S-2: the L-row / Q-row id, and what must not read as one
+       pytest.param("no unaddressed finding is lost between runs (L216, 2026-11-24).", LQ_ID,
+                    id="l-row"),
+       pytest.param("write a Prior knowledge line (Q92 = a; the value sets).", LQ_ID,
+                    id="q-row"),
+       pytest.param("A warm L2 cache and a Q1 review; HL216 is a part number.", None,
+                    id="lq-lookalikes")])
+
+
+@pytest.mark.parametrize("line,pattern", _PLANTED_SPECIFICS)
+def test_project_specifics_guard_fails_on_a_planted_line(line, pattern):
+    """AC-1's must-fail case (H1.a; H1.b AC-2 adds the role line): one planted line in a packaged
+    file's real text is reported, for every form the guard claims to check; the two lines a
+    neutral core may carry are not."""
     name, text = _packaged_markdown()[0]
-    planted = text + f"\nDeploy: see {pattern}/somewhere.\n"
+    planted = text + f"\n{line}\n"
     n = len(planted.splitlines())
     on_planted_line = [h for h in project_specifics(name, planted)
                        if h.startswith(f"{name}:{n}: ")]
-    assert on_planted_line == [f"{name}:{n}: {pattern}"]
+    assert on_planted_line == ([f"{name}:{n}: {pattern}"] if pattern else [])
+
+
+@pytest.mark.parametrize("where,reported", [("before-the-section", True),
+                                             ("inside-the-section", False),
+                                             ("after-the-section", True)])
+def test_lq_row_exemption_covers_only_ch_bsds_severity_table(where, reported):
+    """S-2's one exemption is the byte-identical `#severity-levels` section of ch-bsd, nothing
+    else: an L-row planted on the line before its heading, or on the first line of the next
+    section, is reported; one planted inside it is not."""
+    files = dict(_packaged_markdown())
+    name = "agents/ch-bsd.md"
+    assert name in files, f"{name} is not packaged"
+    text = files[name]
+    sec = section_line_numbers(text, "severity-levels")
+    assert sec, f"{name} has no {{#severity-levels}} section"
+    lines = text.splitlines()
+    at = {"before-the-section": min(sec) - 1,          # 0-based index of the heading line
+          "inside-the-section": min(sec) + 1,          # after the heading and one more line
+          "after-the-section": max(sec) + 1}[where]    # just after the next section's heading
+    lines.insert(at, "Planted: decided in L999, 2026-11-26.")
+    planted = "\n".join(lines) + "\n"
+    hits = [h for h in project_specifics(name, planted) if h == f"{name}:{at + 1}: {LQ_ID}"]
+    assert bool(hits) is reported, (where, project_specifics(name, planted))
+
+
+# ---- H1.b AC-1: no packaged agent or command names a stack (ADR-0007 #composition-rules) ----
+#
+# A core holds the role's method, its rubric and its outputs; a passage that names a stack goes
+# to a pack cell (task-H1.b #d2, #d4). The seed list is the spec's 19-pattern measurement
+# (#m-stack): over this repo's unedited agent files and SDD commands at 71e343df it reads 86
+# lines (65 in 10 agent files, 21 in 3 commands; AC-1's RED). Each entry: (pattern, a word it
+# matches, planted by the must-fail case). Every packaged pack name joins the list
+# (`pack:<name>`, a whole word in any case): a stack with a pack is a stack word by definition.
+
+STACK_TERM_SEED = (
+    (r"[Dd]ocker", "Docker"), (r"[Cc]ontainer", "container"), (r"pytest", "pytest"),
+    (r"[Vv]itest", "Vitest"), (r"[Pp]laywright", "Playwright"), (r"jsdom", "jsdom"),
+    (r"FastAPI|fastapi", "FastAPI"), (r"JWT|jwt_", "JWT"), (r"\bnpm\b", "npm"),
+    (r"pip-audit", "pip-audit"), (r"\bPython\b", "Python"), (r"[Pp]ostgres", "Postgres"),
+    (r"\.tsx", "App.tsx"), (r"monkeypatch", "monkeypatch"), (r"unittest", "unittest"),
+    (r"cProfile", "cProfile"), (r"\.venv", ".venv"), (r"useQuery", "useQuery"),
+    (r"GraphQL|resolver", "GraphQL"),
+    # ch-bsd h1b-r1 S-1: the mock forms moved out of ch-bsd into the python and node cells
+    (r"@patch", "@patch"), (r"MagicMock", "MagicMock"),
+    (r"dependency_overrides", "dependency_overrides"), (r"vi\.mock", "vi.mock"),
+)
+
+
+def packaged_pack_names() -> "list[str]":
+    """The stack of every packaged pack file (`rules/stack-<x>.md`, `skills/<role>-<x>/`)."""
+    roles = _iu.packaged_agent_names()
+    return sorted({stack for _, stack in _iu.pack_files(_iu.packaged_tree(), roles).values()})
+
+
+# Lead ruling (2026-11-26, on build-h1b's report): a pack name that is also ordinary vocabulary
+# is not itself a term. Each pack has a term list: its name by default, or the forms it
+# declares here. `node` is GMD's word for a graph node ("Node ID", "a new GMD node",
+# "pseudocode/ node"), so the node pack is read by its stack forms. H1.d owns the pack names
+# and may move a pack's forms into its rule half's frontmatter.
+PACK_TERM_FORMS = {"node": ("Node.js", "node_modules", "package.json", "npm")}
+
+
+def pack_terms(name: str) -> "tuple[str, ...]":
+    """The forms that name pack `name`'s stack in text: its declared forms, else its name."""
+    return PACK_TERM_FORMS.get(name, (name,))
+
+
+def stack_terms(pack_names: "list[str] | None" = None) -> "list[tuple[str, re.Pattern]]":
+    """(label, regex): the seed list, then `pack:<name>` for each form of every packaged pack
+    (`pack_names` replaces the packaged set: the ruling's own must-fail case). A form is a whole
+    word in any case."""
+    names = packaged_pack_names() if pack_names is None else pack_names
+    terms = [(pat, re.compile(pat)) for pat, _ in STACK_TERM_SEED]
+    terms += [(f"pack:{n}", re.compile(r"(?i)(?<![\w-])" + re.escape(form) + r"(?![\w-])"))
+              for n in names for form in pack_terms(n)]
+    return terms
+
+
+def stack_term_hits(name: str, text: str, terms) -> "list[str]":
+    """`name:line: label` for every line of `text` and every term it matches."""
+    return [f"{name}:{i}: {label}" for i, line in enumerate(text.splitlines(), 1)
+            for label, rx in terms if rx.search(line)]
+
+
+def missing_cores_and_commands(names) -> "list[str]":
+    """The twelve cores and thirteen SDD commands (H1.b) absent from the packaged `names`."""
+    return sorted(({f"agents/{r}.md" for r in _iu.CORE_ROLES}
+                   | {f"commands/{c}.md" for c in _iu.SDD_COMMANDS}) - set(names))
+
+
+def test_packaged_agents_and_commands_hold_no_stack_term():
+    files = _packaged_markdown()
+    names = {n for n, _ in files}
+    missing = missing_cores_and_commands(names)
+    terms = stack_terms()
+    hits = [h for n, t in files for h in stack_term_hits(n, t, terms)]
+    assert not missing and not hits, (
+        f"packaged cores/commands missing: {missing}\n"
+        f"{len(hits)} stack-term line(s) in packaged agents and commands; move each passage to "
+        "a pack cell (templates/skills/<role>-<stack>/) or the project's overlay "
+        "(task-H1.b #d2):\n" + "\n".join(hits))
+
+
+@pytest.mark.parametrize("absent", ["agents/ch-test-engineer.md", "agents/general-purpose.md",
+                                    "commands/ch-test-gen.md"])
+def test_missing_core_guard_fails_on_a_planted_omission(absent, tmp_path):
+    """The missing-file half of AC-1, shown to fail (bug-330: the `|`/`-` precedence bug
+    reported every core missing, so the check had only ever failed by that bug). A sandboxed
+    copy of the real templates dir reads complete; with ONE core or command file deleted from
+    it, the guard names exactly that file."""
+    import shutil
+    templates = tmp_path / "templates"
+    shutil.copytree(_iu.TEMPLATES, templates,
+                    ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+    names = {n for n, _ in _packaged_markdown(templates)}
+    assert missing_cores_and_commands(names) == [], "the unplanted package is incomplete"
+    (templates / absent).unlink()
+    names = {n for n, _ in _packaged_markdown(templates)}
+    assert absent not in names, f"{absent} is still read after its file was deleted"
+    assert missing_cores_and_commands(names) == [absent]
+
+
+_PLANT_CORE = "agents/ch-test-engineer.md"
+_TERM_PLANTS = ([pytest.param(pat, sample, id=pat) for pat, sample in STACK_TERM_SEED]
+                + [pytest.param(f"pack:{n}", form, id=f"pack:{n}={form}")
+                   for n in packaged_pack_names() for form in pack_terms(n)])
+
+
+@pytest.mark.parametrize("label,sample", _TERM_PLANTS)
+def test_stack_term_guard_fails_on_a_planted_line(label, sample):
+    """AC-1's must-fail case: each term, planted on one line in the middle of a real core, is
+    reported on that line; the core is otherwise clean, so nothing else is."""
+    files = dict(_packaged_markdown())
+    assert _PLANT_CORE in files, f"{_PLANT_CORE} is not packaged; it has {sorted(files)}"
+    lines = files[_PLANT_CORE].splitlines()
+    at = len(lines) // 2
+    lines.insert(at, f"Planted: the {sample} step runs first.")
+    hits = stack_term_hits(_PLANT_CORE, "\n".join(lines) + "\n", stack_terms())
+    on_line = [h for h in hits if h.startswith(f"{_PLANT_CORE}:{at + 1}: ")]
+    assert f"{_PLANT_CORE}:{at + 1}: {label}" in on_line, (label, hits)
+    assert set(hits) == set(on_line), f"the core carries stack terms off the planted line: {hits}"
+
+
+_PACK_FORM_PLANTS = [
+    ("Run `rm -rf node_modules` first.", "pack:node"),
+    ("The service is a Node.js app.", "pack:node"),
+    ("Read package.json for its scripts.", "pack:node"),
+    ("Build the docker image.", "pack:docker"),
+    ("Node ID. Stable address. Don't rename casually.", None),
+    ("File a new GMD node for the synthesis.", None),
+    ("Read the pseudocode/ node for the ADR.", None),
+]
+
+
+@pytest.mark.parametrize("line,label", _PACK_FORM_PLANTS,
+                         ids=[c[0][:28] for c in _PACK_FORM_PLANTS])
+def test_stack_term_guard_reads_a_pack_by_its_forms(line, label):
+    """The lead's ruling on `node`: with the node and docker packs shipped, a real node stack
+    form is reported as `pack:node`, a bare pack name with no declared forms is its own term,
+    and GMD's "node" is not a stack word. Independent of what is packaged today."""
+    labels = {lab for lab, rx in stack_terms(pack_names=["docker", "node"]) if rx.search(line)
+              and lab.startswith("pack:")}
+    assert labels == ({label} if label else set()), (line, labels)
+
+
+# ---- H1.b AC-3: one preamble per core (#d5) ------------------------------------------------
+#
+# Each core keeps `#project-profile` as its preamble: the marker line where H1.c renders the
+# practice stance, the profile pointer, and the ONE sentence that says to read the role's
+# overlay (its only delivery until H1.c preloads it; ADR-0007 #removal-order). Every other
+# `.local.md` mention became "the project overlay". `skills:` is generated (H1.c) and written by
+# hand only in installed files (I1.d #preloads), never in a core.
+
+STANCE_MARKER = "<!-- rmx:practice-stance -->"
+_HEADING = re.compile(r"^(#{1,6})[ \t]")
+_PREAMBLE_AGENTS = ("gmd-curator",) + _iu.CORE_ROLES
+
+
+def preamble_problems(role: str, text: str) -> "list[str]":
+    """What is wrong with `text`'s preamble as the core of `role` (empty when it is right)."""
+    lines = text.splitlines()
+    fm_end = 0
+    if lines and lines[0] == "---":
+        fm_end = next((i for i in range(1, len(lines)) if lines[i] == "---"), 0)
+    problems = []
+    if any(re.match(r"skills\s*:", ln) for ln in lines[1:fm_end]):
+        problems.append("a `skills:` key in the frontmatter")
+    start = level = None
+    in_fence = False
+    end = len(lines)
+    for i in range(fm_end + 1 if fm_end else 0, len(lines)):
+        if lines[i].lstrip().startswith("```"):
+            in_fence = not in_fence
+            continue
+        m = None if in_fence else _HEADING.match(lines[i])
+        if not m:
+            continue
+        if start is None and lines[i].rstrip().endswith("{#project-profile}"):
+            start, level = i, len(m.group(1))
+        elif start is not None and len(m.group(1)) <= level:
+            end = i
+            break
+    section = range(start + 1, end) if start is not None else range(0)
+    if start is None:
+        problems.append("no `{#project-profile}` section")
+    marks = [i for i, ln in enumerate(lines) if "rmx:practice-stance" in ln]
+    if len(marks) != 1 or lines[marks[0]].strip() != STANCE_MARKER:
+        problems.append(f"{len(marks)} practice-stance marker line(s); want exactly one "
+                        f"`{STANCE_MARKER}`")
+    elif marks[0] not in section:
+        problems.append("the practice-stance marker is outside #project-profile")
+    local = [(i, ln.count(".local.md")) for i, ln in enumerate(lines) if ".local.md" in ln]
+    total = sum(n for _, n in local)
+    if total != 1:
+        problems.append(f"`.local.md` named {total} time(s); want once, in the overlay sentence")
+    elif local[0][0] not in section:
+        problems.append("`.local.md` named outside #project-profile")
+    elif f".claude/agents/{role}.local.md" not in lines[local[0][0]]:
+        problems.append(f"the overlay sentence does not name `.claude/agents/{role}.local.md`")
+    if start is not None and not any("PROJECT_PROFILE.md" in lines[i] for i in section):
+        problems.append("#project-profile does not point at `.claude/PROJECT_PROFILE.md`")
+    return problems
+
+
+@pytest.mark.parametrize("role", _PREAMBLE_AGENTS)
+def test_core_preamble(role):
+    files = dict(_packaged_markdown())
+    name = f"agents/{role}.md"
+    assert name in files, f"{name} is not packaged"
+    problems = preamble_problems(role, files[name])
+    assert not problems, f"{name}: " + "; ".join(problems)
+
+
+def _plant_preamble(text: str, plant: str) -> str:
+    lines = text.splitlines()
+    if plant == "second-local-md":
+        lines.append("Project specifics go in the `.local.md` overlay.")
+    elif plant == "missing-marker":
+        lines = [ln for ln in lines if ln.strip() != STANCE_MARKER]
+    elif plant == "marker-outside":
+        lines = [ln for ln in lines if ln.strip() != STANCE_MARKER] + ["", STANCE_MARKER]
+    elif plant == "skills-line":
+        close = lines.index("---", 1)
+        lines.insert(close, "skills: [self-audit, lane-verify]")
+    else:
+        raise AssertionError(plant)
+    return "\n".join(lines) + "\n"
+
+
+_PREAMBLE_PLANTS = {
+    "second-local-md": "`.local.md` named 2 time(s)",
+    "missing-marker": "0 practice-stance marker line(s)",
+    "marker-outside": "the practice-stance marker is outside #project-profile",
+    "skills-line": "a `skills:` key in the frontmatter",
+}
+
+
+@pytest.mark.parametrize("plant", sorted(_PREAMBLE_PLANTS))
+def test_core_preamble_fails_on_a_planted_input(plant):
+    """AC-3's must-fail cases on a real core: a second `.local.md` line, a missing marker (and
+    one moved out of the preamble), a `skills:` line. Each is the one problem reported."""
+    files = dict(_packaged_markdown())
+    name = _PLANT_CORE
+    assert name in files, f"{name} is not packaged"
+    role = name.split("/")[1][:-3]
+    assert preamble_problems(role, files[name]) == [], "the unplanted core is not clean"
+    problems = preamble_problems(role, _plant_preamble(files[name], plant))
+    assert len(problems) == 1 and _PREAMBLE_PLANTS[plant] in problems[0], problems
 
 
 def test_briefing_names_the_mcp_tool_first():
