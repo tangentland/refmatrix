@@ -205,22 +205,16 @@ class Plan:
     def select(self, items: "list[dict]") -> "list[int]":
         """Indices of `items` (the call's delivered items, in payload order) to withhold: the
         eligible items whose arm (`arm_key`: the file when the item has a path) falls under the
-        rate. Every span of a held file is withheld, so the payload names it nowhere (L291 (1)).
+        rate. Every eligible span of a held file (its doc and code rows, its section-anchor
+        concepts) hashes the same `arm_key`, so they are held together and the payload names the
+        file nowhere (L291 (1)). An ineligible item sharing the path (a feedback, guardrail or
+        untyped memory, a global item) stays: D4 and S1 protect it, and a mutant run on
+        2026-11-26 (fg03/fg04) showed a separate "sibling" pass only duplicated this one.
         Items must carry their `path` (`set_paths`) before this runs."""
         if self.rate <= 0.0:
             return []
-        held_files = set()
-        out = []
-        for i, it in enumerate(items):
-            if eligible(it) and held_out(self.root, self.session, arm_key(it), self.rate):
-                out.append(i)
-                if it.get("path"):
-                    held_files.add(arm_key(it))
-        # A span carrying a held file's path is withheld with it even when its own kind would
-        # not be chosen alone (an attached or sibling span of the same file).
-        out += [i for i, it in enumerate(items) if i not in set(out) and it.get("path")
-                and (it.get("scope") or "project") != "global" and arm_key(it) in held_files]
-        return sorted(out)
+        return [i for i, it in enumerate(items)
+                if eligible(it) and held_out(self.root, self.session, arm_key(it), self.rate)]
 
     def obs(self, *, cue_n: "int | None", mode: "dict | None",
             mode_n: "int | None") -> dict:
