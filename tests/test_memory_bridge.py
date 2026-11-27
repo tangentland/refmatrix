@@ -585,3 +585,42 @@ def test_fu_skips_a_bridge_that_waited_on_a_covering_job_carries_its_skips(ac2_d
     _assert_bridge_carries_skips(out, "waited bridge")
     flat = _flat(out["report"] or "")
     assert re.search(r"skipped 5\b", flat), f"waited bridge report has no skip line: {flat}"
+
+
+# =============================================================================================
+# bug-316 (L308, 2026-11-27): the in-process bridge stops the embed worker it started
+# =============================================================================================
+
+def _embed_workers_spawned_since(t0: float) -> list:
+    """Every `refmatrix.embed_worker` child the sandbox spawn ledger recorded since `t0`, with
+    its live state read from the process table (`proc_info`; a pid whose start time differs is
+    a reused pid, not ours)."""
+    out = []
+    for rec in rmx_sandbox.read_ledger(rmx_sandbox.sandbox_root() / rmx_sandbox.LEDGER, print):
+        argv = " ".join(map(str, rec.get("argv") or []))
+        if "refmatrix.embed_worker" not in argv or float(rec.get("t") or 0) < t0:
+            continue
+        info = rmx_sandbox.proc_info(int(rec["pid"]))
+        alive = (info is not None and info["state"] != "zombie"
+                 and (rec.get("start") is None or abs(info["start"] - rec["start"]) < 1e-3))
+        out.append({"pid": int(rec["pid"]), "alive": alive})
+    return out
+
+
+def test_in_process_bridge_leaves_no_embed_worker_running(ac2_inproc):
+    """`rmx ingest-gmd --as-memory` with no daemon drains the memory vectors through a
+    throwaway `Daemon(root)` (`cli.py`, the daemon-down twin of the drain). Its private embed
+    worker was never closed: the CLI returned with a live `embed_worker` child, which in a
+    long-lived process (a test session, an in-process verb caller) outlives the call. Seen in
+    four test files before the root cause was named (bug-316, Seen 4; red-311r6's L306 (4)
+    diagnosis). The call must stop every worker it started before it returns."""
+    base, root = ac2_inproc
+    memdir = _ac2_memdir(base)
+    assert not dm.ping(root, retries=0), "the in-process leg must run with NO daemon"
+    t0 = time.time()
+    _invoke(["ingest-gmd", "--as-memory", str(memdir)])
+    workers = _embed_workers_spawned_since(t0)
+    assert workers, "fixture: the in-process bridge spawned no embed worker (nothing to test)"
+    alive = [w["pid"] for w in workers if w["alive"]]
+    assert alive == [], (f"the in-process bridge returned with {len(alive)} embed_worker "
+                         f"child(ren) still running: pids {alive} (of {len(workers)} spawned)")
