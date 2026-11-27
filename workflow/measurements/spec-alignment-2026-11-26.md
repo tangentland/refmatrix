@@ -355,4 +355,10 @@ The user answered one by one, on 2026-11-26:
   transcripts. A user-level PostCompact hook (`~/.claude/hooks/archive-transcripts-hook.sh`) re-runs
   it after every compaction, silent on success.
 
+- Q111-Q120 = a, all as recommended (the user, 2026-11-26/27, one by one). Q111 carries the
+  user's note "depending on the result, we may still re-label a new set". Its premise changed on
+  2026-11-27: the pilot's labels were recovered
+  ([[measurement-task-21.5-r12-pilot-2026-11-13#recovered]]), so R0's original first set exists
+  again beside U1's classes.
+
 {#answers-body}
