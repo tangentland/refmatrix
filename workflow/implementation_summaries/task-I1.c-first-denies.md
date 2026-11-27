@@ -496,3 +496,64 @@ Real run (`i1c-fold3-green-real-run-2aef28ec.log`), through the generated PreToo
 
 After merging red-i1c's `8ed09594` at `702760fd` (tests only), `tests/test_instruction_units.py` passes:
 208 passed (`i1c-fold7-green-702760fd-units.log`). Fold 3 is 9 of 9 killed. {#fold3-h2}
+
+## Integration with master `d14c2be7` (L312, L313) {#integration}
+
+rel: implements -> [[ledger-rulings]] {rows: "L312, L313"}
+
+- Merge `360e7b2f`: `tests/test_instruction_dispatch.py`'s one conflict was resolved
+  mechanically. Both sides' new tests are kept whole, each closed by the shared else-tail.
+- The marker/once paths from I1.b3 fold 2 were auto-merged. Only `lead-writes-src` uses them;
+  its gate-then-suppressed-retry is unchanged.
+- Y8, L312 (3), at `67bd8bc0`: a call's text keeps its leading `NAME=value` words
+  (`Call.assign_view`).
+  - Seen failing at `360e7b2f` (`i1c-integ-seen-360e7b2f.log`): `[assignment-into-store]`
+    "AssertionError: no deny: stdout empty; stderr ''".
+  - Mutant Y8i `ce2b6e0c` (`i1c-integ-mut-Y8i.log`): killed by `[assignment-into-store]`.
+  - `[assignment-hits-its-command]` cannot kill it: it expects nothing, and without the
+    retired fallback nothing fires either way.
+- L313: `_command_hits` also reads the bare command text, so a head anchored at the command
+  still reads an assignment-led call. red-i1c's mutant `2f012ccc` is killed by push-from-deploy
+  fire[8] and add-all-shared-tree fire[19].
+- Verify:
+  - On `0d9ec4b1`: vAB 636 passed, 1 skipped, 1 xpassed; vC 1 failed (bug-297), 768 passed.
+  - On `9a5de452`: the same counts (`i1c-integ-9a5de452-v{AB,C}.log`).
+  - bug-297's E lines are identical to `full-0870-85b53d9d`. bug-345 is gone.
+
+{#integration-body}
+
+## Fold 4 (L320: bsd-i1c c2-B1, c2-S1, c2-M1, c2-M2) {#fold4}
+
+rel: implements -> [[ledger-rulings]] {rows: "L320"}
+
+Build `72aeda24`. red-i1c's cases are at `36763d9c` and `1a75b2a2`, merged as `0eb7a12b` and
+`a3dc8eca`.
+- **c2-B1:** in dispatch mode, `NAME()` / `function NAME` is a function definition, not a
+  subshell. The head is dropped and its `{ … }` body is read as calls.
+- **c2-S1:** in dev-rmx-live-store, `--help` / `--version` count anywhere in the call's own
+  words; `-h` / `-V` count only as its last own word. The unit states the under-match
+  `rmx grep … -h`.
+- **c2-M1:** test-output-to-file's `unless` reads the run's first stage only: `| tee` as the
+  first pipe, or a redirect before any pipe, the group's included. Non-group
+  `pytest | tail -5 | tee x.log` fires as well (same class; red-i1c fire[28]).
+- **c2-M2:** a `REFMATRIX_ROOT` / `--root` holding a `$` goes to P5's `_unresolved`, so it is
+  judged at the envelope's cwd. A direct `$(mktemp …)` / `$(cat …)` root is fresh.
+- **Found while probing c2-M2:** in dispatch mode, a double-quoted `$( … )` ended the call
+  mid-word. So `REFMATRIX_ROOT="$(pwd)/.refmatrix" .venv-eval/bin/rmx sync` had a command word
+  no head matched. It now stays one word, and red-i1c pins it with fire[34].
+
+The red-i1c cases failed at `9a5de452`'s src for their named reason (`i1c-fold8-red.log`,
+`i1c-fold9-red.log`).
+
+| mutant (alone, `tests/test_instruction_units.py`) | sha | result (log) |
+|---|---|---|
+| B1: no function definition read | `a8cb5e92` | killed, 3 failed: find-from-root fire[10], add-all-shared-tree fire[20]/[21], dev-rmx-live-store fire[29] (`i1c-l320-mut-B1.log`) |
+| S1: `-h` anywhere again | `e3b3e5b4` | killed: dev-rmx-live-store fire[30] `rmx grep -h store_lock src/` (`i1c-l320-mut-S1.log`) |
+| M1: `unless` reads any stage | `466de428` | killed: test-output-to-file fire[27] `{ pytest -q; } 2>&1 \| tail -5 \| tee x.log` (`i1c-l320-mut-M1.log`) |
+| M2: unresolved root not failed closed | `7620388f` | killed: dev-rmx-live-store fire[33] `REFMATRIX_ROOT=$X … rmx sync` (`i1c-l320-mut-M2.log`) |
+
+Each E line reads "not denied with the unit's text (stdout '')".
+
+Focused verify (L318) on `a3dc8eca` (`i1c-l320-verify-a3dc8eca.log`): the five I1.c files plus
+the ten guards. Result: 1 failed (bug-297), 749 passed, 1 skipped. bug-297's 22 E lines are
+identical to `full-0870-85b53d9d`. {#fold4-body}
