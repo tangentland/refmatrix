@@ -131,6 +131,9 @@ PAIRING = {
     # bug-216 R14: the `denotes_link` derive as a verb. `partition` rides on the `rmx` group
     # (`-p`), as for `memory compile`; `timeout` is a verb duty with no CLI option.
     "rmx_derive_denotes": (("derive", "denotes"), {}, {"partition", "timeout"}),
+    # task-I1.e #d1 (AC-10): the check runner. `repo` is a verb duty with no CLI option (the
+    # CLI checks the work tree it runs in); `--json` is the CLI's rendering switch.
+    "rules_check": (("rules", "check"), {}, {"repo"}),
 }
 # A no_twin param that DOES have a same-named click option must be one of
 # these declared shape differences (a click `multiple=True` option defaults
@@ -414,6 +417,12 @@ CLI_INVOKE = {
                            {"added": 7, "concepts": 5, "targets": 3, "multi_target": 2,
                             "partition": "proj"},
                            {}, "added=7"),
+    # task-I1.e #d1 (AC-10): `rmx rules check` CALLS the verb (CLI_WIRING `calls`) and, with
+    # `--json`, prints its result.
+    "rules_check": (["rules", "check", "--on", "commit", "--message", "msg.txt", "--json"],
+                    {"event": "commit", "ran": ["CANARY-check"], "passed": ["CANARY-check"],
+                     "failed": [], "rows": 0, "problems": [], "repo": "/r"},
+                    {"on": "commit", "message": "msg.txt"}, "CANARY-check"),
 }
 # payload-class twins: argv + the daemon op the click command must issue with
 # a payload built by the verb's helper (recorded by wrapping the helper).
