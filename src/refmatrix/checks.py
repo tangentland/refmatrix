@@ -558,7 +558,12 @@ def _plan_status(text: "str | None") -> "str | None":
 
 def builtin_pop_in_commit(env: _Env) -> "list[str]":
     """R113: a merge, a release, a commit that changes the version line or a plan's
-    `metadata.status` carries `workflow/plan-of-plans.md` (for a merge: the range changes it)."""
+    `metadata.status` carries `workflow/plan-of-plans.md` (for a merge: the range changes it).
+    A project with no plan-of-plans on either side keeps none, and is not checked (packaged
+    checks compile into every project, L304 (5); without this every merge of a project that
+    has no POP would be stopped)."""
+    if env.new(POP_REL) is None and env.old(POP_REL) is None:
+        return []
     why = []
     if env.on in ("merge", "release"):
         why.append(f"it is a {env.on}")
