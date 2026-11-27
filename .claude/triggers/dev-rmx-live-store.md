@@ -11,10 +11,13 @@ unit:
     # `.venv-eval/bin/rmx` (or `python -m refmatrix.cli`) in command position, judged where the
     # call acts: `cd X &&`, `--root X` and `REFMATRIX_ROOT=X` move it (task-I1.b3 D3). Bumped
     # or not (L243): the version handshake is not readable from the call. Who: anyone.
-    # `--help`, `-h`, `--version`, `-V` anywhere in the call's own words, and `version` after
-    # any subcommand path (`rmx install-hooks --help`, `rmx version`), pass: they touch no
-    # store (L288 P7; fold 3, bsd-i1c c-B2: built only after `rmx` at first). Accepted
-    # under-match: `version` as a plain argument (`rmx context version`) passes too.
+    # `--help` / `--version` anywhere in the call's own words, `-h` / `-V` only as its last
+    # own word, and `version` after any subcommand path (`rmx install-hooks --help`,
+    # `rmx memory -h`, `rmx version`), pass: they touch no store (L288 P7; fold 3, bsd-i1c
+    # c-B2; fold 4, L320 (2), c2-S1: a `-h` mid-call is an option, not help). Accepted
+    # under-matches: `version` as a plain argument (`rmx context version`), and a trailing
+    # `-h` that is not help (`rmx grep store_lock src/ -h`: grep's `-h` is no-filename,
+    # its help is `--help` only), pass too.
     # A `NAME=value;` is an assignment, not a prefix, and the path before the command holds
     # no `=` (L288 P6). Accepted under-match (L289 (4)): `R=…/.venv-eval/bin/rmx; $R init`
     # runs the dev rmx unseen. The command is matched as the shell runs it (L288 P1,
@@ -25,13 +28,13 @@ unit:
     - event: PreToolUse
       tool: Bash
       match:
-        command: '^([A-Za-z_][A-Za-z0-9_]*=[^\s;&|]*\s+)*(([^\s=;&|]*/)?(env|time|nice|timeout|caffeinate)\s+([^\s;&|]+\s+)*?)?([^\s=;&|]*/)?\.venv-eval/bin/rmx(?!(\s+[^\s;&|]+)*?\s+(--help|-h|--version|-V)(?=\s|$)|(\s+[a-z][a-z0-9-]*)*?\s+version(?=\s|$|[;&|)]))(?=\s|$|[;&|)])'
+        command: '^([A-Za-z_][A-Za-z0-9_]*=[^\s;&|]*\s+)*(([^\s=;&|]*/)?(env|time|nice|timeout|caffeinate)\s+([^\s;&|]+\s+)*?)?([^\s=;&|]*/)?\.venv-eval/bin/rmx(?!(\s+[^\s;&|]+)*?\s+(--help|--version)(?=\s|$)|(\s+[^\s;&|]+)*?\s+(-h|-V)(?=\s*$|\s+\|)|(\s+[a-z][a-z0-9-]*)*?\s+version(?=\s|$|[;&|)]))(?=\s|$|[;&|)])'
       prefilter: 'venv-eval/bin/rmx'
       where: store
     - event: PreToolUse
       tool: Bash
       match:
-        command: '^([A-Za-z_][A-Za-z0-9_]*=[^\s;&|]*\s+)*(([^\s=;&|]*/)?(env|time|nice|timeout|caffeinate)\s+([^\s;&|]+\s+)*?)?([^\s=;&|]*/)?python[0-9.]*(\s+-\S+)*?\s+-m\s+refmatrix\.cli(?!(\s+[^\s;&|]+)*?\s+(--help|-h|--version|-V)(?=\s|$)|(\s+[a-z][a-z0-9-]*)*?\s+version(?=\s|$|[;&|)]))(?=\s|$|[;&|)])'
+        command: '^([A-Za-z_][A-Za-z0-9_]*=[^\s;&|]*\s+)*(([^\s=;&|]*/)?(env|time|nice|timeout|caffeinate)\s+([^\s;&|]+\s+)*?)?([^\s=;&|]*/)?python[0-9.]*(\s+-\S+)*?\s+-m\s+refmatrix\.cli(?!(\s+[^\s;&|]+)*?\s+(--help|--version)(?=\s|$)|(\s+[^\s;&|]+)*?\s+(-h|-V)(?=\s*$|\s+\|)|(\s+[a-z][a-z0-9-]*)*?\s+version(?=\s|$|[;&|)]))(?=\s|$|[;&|)])'
       prefilter: 'refmatrix.cli'
       where: store
   priority: 60

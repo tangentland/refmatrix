@@ -239,7 +239,7 @@
         {
           "event": "PreToolUse",
           "match": {
-            "command": "^([A-Za-z_][A-Za-z0-9_]*=[^\\s;&|]*\\s+)*(([^\\s=;&|]*/)?(env|time|nice|timeout|caffeinate)\\s+([^\\s;&|]+\\s+)*?)?([^\\s=;&|]*/)?\\.venv-eval/bin/rmx(?!(\\s+[^\\s;&|]+)*?\\s+(--help|-h|--version|-V)(?=\\s|$)|(\\s+[a-z][a-z0-9-]*)*?\\s+version(?=\\s|$|[;&|)]))(?=\\s|$|[;&|)])"
+            "command": "^([A-Za-z_][A-Za-z0-9_]*=[^\\s;&|]*\\s+)*(([^\\s=;&|]*/)?(env|time|nice|timeout|caffeinate)\\s+([^\\s;&|]+\\s+)*?)?([^\\s=;&|]*/)?\\.venv-eval/bin/rmx(?!(\\s+[^\\s;&|]+)*?\\s+(--help|--version)(?=\\s|$)|(\\s+[^\\s;&|]+)*?\\s+(-h|-V)(?=\\s*$|\\s+\\|)|(\\s+[a-z][a-z0-9-]*)*?\\s+version(?=\\s|$|[;&|)]))(?=\\s|$|[;&|)])"
           },
           "prefilter": "venv-eval/bin/rmx",
           "tool": "Bash",
@@ -248,7 +248,7 @@
         {
           "event": "PreToolUse",
           "match": {
-            "command": "^([A-Za-z_][A-Za-z0-9_]*=[^\\s;&|]*\\s+)*(([^\\s=;&|]*/)?(env|time|nice|timeout|caffeinate)\\s+([^\\s;&|]+\\s+)*?)?([^\\s=;&|]*/)?python[0-9.]*(\\s+-\\S+)*?\\s+-m\\s+refmatrix\\.cli(?!(\\s+[^\\s;&|]+)*?\\s+(--help|-h|--version|-V)(?=\\s|$)|(\\s+[a-z][a-z0-9-]*)*?\\s+version(?=\\s|$|[;&|)]))(?=\\s|$|[;&|)])"
+            "command": "^([A-Za-z_][A-Za-z0-9_]*=[^\\s;&|]*\\s+)*(([^\\s=;&|]*/)?(env|time|nice|timeout|caffeinate)\\s+([^\\s;&|]+\\s+)*?)?([^\\s=;&|]*/)?python[0-9.]*(\\s+-\\S+)*?\\s+-m\\s+refmatrix\\.cli(?!(\\s+[^\\s;&|]+)*?\\s+(--help|--version)(?=\\s|$)|(\\s+[^\\s;&|]+)*?\\s+(-h|-V)(?=\\s*$|\\s+\\|)|(\\s+[a-z][a-z0-9-]*)*?\\s+version(?=\\s|$|[;&|)]))(?=\\s|$|[;&|)])"
           },
           "prefilter": "refmatrix.cli",
           "tool": "Bash",
@@ -266,7 +266,7 @@
       "id": "dev-rmx-live-store",
       "kind": "deny",
       "priority": 60,
-      "sha": "ec9fbcb8761dead85aa5dcb3b2f5b3991bdb00b7d0fb0fb41d8070686e70bc5a",
+      "sha": "3f6f04be87a8c1cc27b5b6bb2724b724e8cff0ec6982f8318ce3c30c7fec483e",
       "source": ".claude/triggers/dev-rmx-live-store.md",
       "text": "The dev-venv `rmx` never runs against a live store: a bumped version trips the hub\nhandshake and restarts the fleet, and dev code writing beside the daemon crashes DuckDB.\n\nInstead: verify dev code with pytest through `scripts/lane-local.sh`, or run the dev `rmx`\nwith `--root <a mkdtemp() store>`; the deployed `rmx` reads the live store."
     },
@@ -536,7 +536,7 @@
           },
           "prefilter": "pytest",
           "tool": "Bash",
-          "unless": "\\|\\s*tee\\s|(^|\\s)(&|1)?>>?\\s*(?!&|/dev/)[^\\s;&|]|--collect-only|--co(\\s|$)"
+          "unless": "^[^|]*(\\|\\s*tee\\s|(^|\\s)(&|1)?>>?\\s*(?!&|/dev/)[^\\s;&|])|--collect-only|--co(\\s|$)"
         }
       ],
       "census": [
@@ -552,7 +552,7 @@
       "id": "test-output-to-file",
       "kind": "deny",
       "priority": 50,
-      "sha": "7885d848555e7877048df7ac57e835ce6006e15a4fae3703509638a829ea9fd2",
+      "sha": "6e5af0925ed836a7c94634d6c36b10af06550c8c66c781867cd649286b8e5b95",
       "source": "refmatrix/templates/practices/tdd/triggers/test-output-to-file.md",
       "text": "A test run writes its whole output to a file: a streamed tally can be cut off, and the file is\nthe evidence the next reader checks.\n\nInstead: run the same command with `2>&1 | tee <log file>` on the end (the project's log\ndirectory is in its profile), then read the tally from the file."
     },

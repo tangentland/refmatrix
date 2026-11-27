@@ -1072,6 +1072,7 @@ def file_target(file_path: str, cwd: "str | None") -> "str | None":
 FRESH_DIR = "?fresh-dir"
 _FRESH_VAR_RE = re.compile(r"(?:^|[\s;&|(])([A-Za-z_]\w*)=[\"']?\$\(\s*(?:mktemp|cat)\b")
 _UNRESOLVED_CD_RE = re.compile(r"^\?cd \$\{?([A-Za-z_]\w*)")
+_FRESH_SUBST_RE = re.compile(r"^[\"']?\$\(\s*(?:mktemp|cat)\b")
 
 
 def _unresolved(t: str, cwd: "str | None", fresh: "set[str]") -> "str | None":
@@ -1089,13 +1090,24 @@ def _unresolved(t: str, cwd: "str | None", fresh: "set[str]") -> "str | None":
 
 def _call_target(c, cwd: "str | None", fresh: "set[str]") -> "str | None":
     """The directory one simple command acts in: its `cd`-moved directory, its git `-C` repo,
-    or the store tree `REFMATRIX_ROOT=X` / `--root X` names; an unfollowed `cd $X` as P5 rules
-    (`_unresolved`)."""
+    or the store tree `REFMATRIX_ROOT=X` / `--root X` names; an unfollowed `cd $X`, and a
+    `REFMATRIX_ROOT` / `--root` holding a `$`, as P5 rules (`_unresolved`)."""
     from refmatrix import shell_calls
     t = c.repo
     moved = c.env.get("REFMATRIX_ROOT")
     if moved is None:
         moved = _root_flag(c.words)
+    if moved and "$" in moved:
+        # fold 4 (L320 (4), bsd-i1c c2-M2): a store tree named through a variable or a
+        # substitution (`REFMATRIX_ROOT=$X`, `--root "$(cat f)"`) is not followed; it fails
+        # closed as an unfollowed `cd $X` does (P5): fresh when `X` came from `$(mktemp …)` /
+        # `$(cat …)` in the same command, else judged at the envelope's cwd. Before, it gave
+        # the call no target, so `REFMATRIX_ROOT=$X .venv-eval/bin/rmx sync` passed in the
+        # store tree. A root that is itself `$(mktemp …)` / `$(cat …)` is fresh, as P5 rules
+        # for a variable taken from one.
+        if _FRESH_SUBST_RE.match(moved):
+            return FRESH_DIR
+        return _unresolved(f"?cd {moved}", cwd, fresh)
     if moved:
         t = shell_calls.resolve_dir(c.here, moved)
         if not t.startswith("?"):

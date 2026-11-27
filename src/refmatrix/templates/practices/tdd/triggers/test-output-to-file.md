@@ -18,7 +18,11 @@ unit:
     # `pytest` until a stack pack supplies `test-runner` (H1.d).
     # `unless`: the output reaches a file (`| tee <file>`, or stdout redirected to a file that
     # is not under /dev/), or the call only collects (`--collect-only`, `--co`). `2>&1` alone
-    # is not a file, and `2> err.log` keeps stdout on the stream, so neither passes.
+    # is not a file, and `2> err.log` keeps stdout on the stream, so neither passes. The file
+    # is read in the run's first stage only, before any filter: `| tee` as the first pipe, or
+    # a redirect before it, its group's included (`{ pytest; } > log`). Output that passes a
+    # filter first files the filtered part, not the run: `{ pytest; } 2>&1 | tail -5 | tee
+    # x.log` is not captured (fold 4, L320 (3), bsd-i1c c2-M1; the fire[26] class).
     # `pytest --help` / `--version` pass (L288 P8); `T=…/pytest; echo $T` is an assignment
     # (P6). The command is matched as the shell runs it (P1): a quoted `pytest` or a heredoc
     # body fed to `cat` / `python3 -` is not a test run (accepted carve-out, L289 (5): such
@@ -28,7 +32,7 @@ unit:
       tool: Bash
       match:
         command: '^([A-Za-z_][A-Za-z0-9_]*=[^\s;&|]*\s+)*(([^\s=;&|]*/)?(env|time|nice|timeout|caffeinate|lockf)\s+([^\s;&|]+\s+)*?)?([^\s=;&|]*/)?(pytest|python[0-9.]*(\s+-\S+)*?\s+-m\s+pytest)(?!\s+(--help|-h|--version|-V)(?=\s*$|\s*[;&|)]|\s+[0-9&]?>))(?=\s|$|[;&|)])'
-      unless: '\|\s*tee\s|(^|\s)(&|1)?>>?\s*(?!&|/dev/)[^\s;&|]|--collect-only|--co(\s|$)'
+      unless: '^[^|]*(\|\s*tee\s|(^|\s)(&|1)?>>?\s*(?!&|/dev/)[^\s;&|])|--collect-only|--co(\s|$)'
       prefilter: 'pytest'
   priority: 50
   census: [R047, "C#development-commands", "P#commands", "a:ch-test-engineer.local",

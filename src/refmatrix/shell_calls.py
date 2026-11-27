@@ -36,6 +36,8 @@ PIPE = ["\0|"]                       # a `|` between two simple commands (dispat
 _QUOTE_HIDES = frozenset(" \t\n;&|()<>`")
 _SHELL_C_RE = re.compile(r"^-[A-Za-z]*c[A-Za-z]*$")
 _HEREDOC_RE = re.compile(r"<<-?\s*(['\"]?)([A-Za-z_][\w]*)\1")
+_FUNC_NAME_RE = re.compile(r"^[A-Za-z_][\w:.-]*$")
+_EMPTY_PARENS_RE = re.compile(r"\(\s*\)")
 
 
 def _mask(text: str) -> str:
@@ -95,6 +97,13 @@ def _segments(cmd: str, *, dispatch: bool) -> list:
             segs.append(words)
         words = []
 
+    def defines_function() -> bool:
+        # the words so far are a function's head: `NAME` or `function NAME` (bsd-i1c c2-B1)
+        names = [w for w, _v in words] + (["".join(cur)] if have else [])
+        if names[:1] == ["function"]:
+            names = names[1:]
+        return len(names) == 1 and bool(_FUNC_NAME_RE.match(names[0]))
+
     while i < n:
         c = cmd[i]
         if c == "\\" and i + 1 < n:
@@ -120,7 +129,12 @@ def _segments(cmd: str, *, dispatch: bool) -> list:
                     while m < len(body) and depth:
                         depth += {"(": 1, ")": -1}.get(body[m], 0)
                         m += 1
-                    end_seg()
+                    if not dispatch:
+                        end_seg()
+                    # dispatch (fold 4): the substitution's calls go ahead of this one and the
+                    # word stays whole, as for an unquoted `$( … )`: ending the segment here made
+                    # `REFMATRIX_ROOT="$(pwd)/.refmatrix" rmx sync` a call whose command word
+                    # is `$(pwd)/.refmatrix`, which no head anchors on
                     segs.append(OPEN)
                     segs.extend(_segments(body[k + 2:m - 1], dispatch=dispatch))
                     segs.append(CLOSE)
@@ -162,6 +176,14 @@ def _segments(cmd: str, *, dispatch: bool) -> list:
             segs.extend(_segments(cmd[i + 2:m - 1], dispatch=True))
             segs.append(CLOSE)
             cur.append(cmd[i:m]); curv.append(cmd[i:m]); have = True; i = m; continue
+        if dispatch and c == "(" and defines_function():
+            m = _EMPTY_PARENS_RE.match(cmd, i)
+            if m:
+                # task-I1.c fold 4 (L320 (1), bsd-i1c c2-B1): `NAME()` / `function NAME()`
+                # defines a function, it opens no subshell: the head is dropped and its
+                # `{ … }` body is read as calls, a group like any other. Read as `(` + `)`,
+                # fold 3's closer put the body behind `)`, where no head anchors on it.
+                words.clear(); cur, curv, have = [], [], False; i = m.end(); continue
         if c in "()":
             end_seg(); segs.append(OPEN if c == "(" else CLOSE); i += 1
             if dispatch and c == ")":
@@ -179,7 +201,10 @@ def _segments(cmd: str, *, dispatch: bool) -> list:
                 segs.append(PIPE)
             i = m.end(); continue
         if c.isspace():
-            end_word(); i += 1; continue
+            end_word(); i += 1
+            if dispatch and len(words) == 2 and words[0][0] == "function" and defines_function():
+                words.clear()          # `function NAME { … }`: the body is the calls (c2-B1)
+            continue
         cur.append(c); curv.append(c); have = True; i += 1
     end_seg()
     return segs
