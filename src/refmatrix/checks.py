@@ -202,14 +202,15 @@ def hook_context(repo: Path, on: str, message: "str | None") -> Context:
     return Context(repo=repo, event=event, files=files, range=rng, message=msg, commit="")
 
 
-def head_context(repo: Path) -> Context:
-    """D4: the context of the commit HEAD names, already made: `merge` when it has two or more
-    parents (the range is its second parent's branch), `release` when it changed the version
-    line of `pyproject.toml`, else `commit` (its own files). The message is HEAD's, in a temp
-    file removed by `Context.close`."""
-    head = _rev(repo, "HEAD")
+def head_context(repo: Path, rev: str = "HEAD") -> Context:
+    """D4: the context of the commit `rev` (HEAD) names, already made: `merge` when it has two
+    or more parents (the range is its second parent's branch), `release` when it changed the
+    version line of `pyproject.toml`, else `commit` (its own files). The message is the
+    commit's, in a temp file removed by `Context.close`. AC-9's replay judges each commit of
+    the trunk's history through this same function."""
+    head = _rev(repo, rev)
     if head is None:
-        raise CheckError(f"{repo} has no HEAD commit to judge")
+        raise CheckError(f"{repo} has no commit {rev} to judge")
     parents = _parents(repo, head)
     if len(parents) >= 2:
         rng, files = _merge_range(repo, parents[0], parents[1:])
