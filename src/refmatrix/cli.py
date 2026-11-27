@@ -15019,6 +15019,8 @@ def rules_check(on, message, as_json):
                                 for i in res["passed"]])
         for line in checks.format_report(rep):
             click.echo(line, err=bool(failed))
+    if res.get("unrecorded"):
+        click.echo(f"rmx rules check: {res['unrecorded']}", err=True)
     if res["problems"]:
         click.echo(" ".join(("rmx rules check: " + "; ".join(res["problems"])).split()),
                    err=True)

@@ -2616,8 +2616,9 @@ def derive_denotes(root: Path, *, partition: str | None = None,
       "commit checks over the merging branch's range (MERGE_HEAD); release runs the release "
       "and commit checks; auto reads the event from the repository (MERGE_HEAD, then the "
       "staged version line of pyproject.toml). Returns {event, ran, passed, failed: [{id, "
-      "outcome: fail|could not run, why, text, stderr}], rows, problems}. Each run writes a "
-      "check_run ledger row and one check_failed row per failure. No daemon call.",
+      "outcome: fail|could not run, why, text, stderr}], rows, problems, unrecorded}. Each run writes a "
+      "check_run ledger row and one check_failed row per failure to the project store; with "
+      "no store, `unrecorded` says the rows were not written. No daemon call.",
       descriptions={
           "on": "commit, merge, release, or auto (read from the repository)",
           "message": "path of the commit message file the checks read (RMX_CHECK_MESSAGE)",
@@ -2653,8 +2654,16 @@ def rules_check(root: Path, on: typing.Literal["commit", "merge", "release", "au
     out["repo"] = str(top)
     out["rows"] = 0
     out["problems"] = []
+    out["unrecorded"] = None
+    rows = checks.ledger_rows(rep)
+    if rows and not Path(root).is_dir():
+        # A clone with no store: no row, never the global store, and never silently (the rows
+        # are ledger evidence, no-silent-failures; lead, L306 follow-up). Said, not failed: a
+        # commit in a storeless checkout is not stopped for want of a ledger.
+        out["unrecorded"] = (f"no store at {root}: {len(rows)} ledger row(s) (check_run, "
+                             "check_failed) not written")
     if Path(root).is_dir():
-        for row in checks.ledger_rows(rep):
+        for row in rows:
             try:
                 wrote = instructions.append_ledger_row(Path(root), row)
             except (instructions.LedgerWriteError, ValueError) as e:

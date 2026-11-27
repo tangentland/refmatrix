@@ -59,10 +59,19 @@ Rulings: L304. {#lead}
 
 ## Decisions GREEN made {#decisions}
 
-- **Not in GIT_HOOK_SCRIPTS.** Four existing test files walk `GIT_HOOK_SCRIPTS` as the sync
-  hooks (each needs an `rmx sync` line, each installed unconditionally). The commit-msg hook
-  is in `GENERATED_GIT_HOOKS`, which the bug-209 parity leg compares; the spec's reason
-  ("so bug-209's parity leg covers it") holds. Flagged to the lead.
+- **Spec D3 "joins hooks.GIT_HOOK_SCRIPTS": built as `GENERATED_GIT_HOOKS` (L306 (2)).**
+  `GIT_HOOK_SCRIPTS` stays the sync hooks (four existing test files walk it as such: each needs
+  an `rmx sync` line and is installed unconditionally). `GENERATED_GIT_HOOKS` = the sync hooks
+  + `commit-msg`, the set the bug-209 parity leg (`_check_git_hooks`) compares, so the spec's
+  reason holds. The spec gets a one-line note at the merge.
+- **A repository with no `.refmatrix` (L306 follow-up).** `rmx rules check` resolves its store
+  from `REFMATRIX_ROOT`, else `<work tree>/.refmatrix`, never `cli._root()`'s global fallback.
+  With no store there it writes no `check_run` / `check_failed` row and says so on stderr,
+  without changing the exit (a commit in a storeless checkout is not stopped for want of a
+  ledger): `rmx rules check: no store at <tree>/.refmatrix: 1 ledger row(s) (check_run,
+  check_failed) not written` (real run, exit 0, three checks passed). The verb returns the same
+  line as `unrecorded`, so the MCP tool says it too. The PostToolUse leg writes its rows to the
+  store its entry was generated for, which exists wherever the option was applied.
 - **No registry / OPEN.md / POP: not checked.** `registry-row`, `open-findings` and
   `pop-in-commit` pass in a project that keeps no such file: packaged checks compile into every
   project (L304 (5)), and without this every merge of a project with no POP would stop.
