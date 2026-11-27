@@ -388,5 +388,30 @@ Real run on `4760aeca` (`i1c-fold2-green-real-run-4760aeca.log`):
 Batch-2 mutants (lane, one file each, on `4760aeca`):
 - Killed: S1a (ERE on the raw line), S1b (`unless` on the raw line), S1c (no pipeline join),
   S1d (no `-c` / `eval` unwrap).
-- The rest are queued under slot load; the report to the lead carries their state.
+- 19 mutants were run: 16 killed, 3 survived. S3a was dropped because it is the same change
+  as S3b.
 {#fold2-verify}
+
+| batch-2 mutant (alone, on `4760aeca`) | sha | result (`test_instruction_units.py`; X6 and X11 on `test_instruction_dispatch.py`) |
+|---|---|---|
+| S1a: the ERE matched on the raw line | `4f17b1a5` | killed, 19 failing tests across 9 units |
+| S1b: `unless` read on the raw line | `d1342a52` | killed: `[test-output-to-file]` (M2) |
+| S1c: no pipeline join | `16cdadb9` | killed: `test-output-to-file/pass[0]`, `[test-output-to-file]` |
+| S1d: no `-c` / `eval` unwrap | `58afb04d` | killed: `[dev-rmx-live-store]`, `[subagent-store-write]`, `[test-output-to-file]`, `[no-skipped-groups]` |
+| S1e: a shell-fed heredoc not parsed | `f9ab5c4a` | killed: `[dev-rmx-live-store]`, `[subagent-store-write]`, `[test-output-to-file]` |
+| S1f: a redirect's `&` splits the command | `9c765b91` | killed: `test-output-to-file/pass[0]`, `[test-output-to-file]` |
+| S1g: an unquoted `$( )` splits its word | `2d92ef0d` | killed: `[no-store-export]` |
+| S1h: the mask is `\x1f` | `e7987391` | killed: `[add-all-shared-tree]` |
+| B1: no end anchor after `master` | `dd035717` | **survived**: no case has a suffix after `master` |
+| S3b: a same-work-tree copy fires | `cfabf67b` | **survived**: no same-tree pass case |
+| S3c: no nearest-ancestor walk | `182eabd6` | killed: `[no-store-export]`, `test_this_checkouts_local_units[no-store-export]` |
+| S2a: `others` ignored | `6541d462` | killed: `commit-before-mutation/pass[3]`, `[commit-before-mutation]` |
+| S2b: no `ch-bsd` binds | `3e7a97f2` | killed: `commit-before-mutation/fire[2]`, `[commit-before-mutation]` |
+| M4: `~` not expanded in `path:` | `68d7b7a2` | killed: `[deploy-venv-editable]`, `[push-from-deploy]`, `[deploy-from-master]` (and 2 local) |
+| X2 (bsd): `unless` reads every value | `4b3f7d02` | killed: `dispatch-deny-multiedit-unless/fire[0]` |
+| X6 (bsd): no `expanduser` | `b6618103` | killed: `test_file_target_edges[home-expanded]` |
+| X11 (bsd): joined to the process cwd | `8418e94d` | killed: `test_file_target_edges[relative-no-cwd]` |
+| C1: the cause in the old order | `4e221fe5` | killed: `test_commit_before_mutation_git_state[corrupt-config]` |
+| W1: `_when`'s fresh-dir branch removed | `8416b53c` | **survived**: under S2 the Bash bind needs a `src/` path, so RED's `… sed -i … x.py` case never reaches `when` |
+
+{#fold2-mutations}

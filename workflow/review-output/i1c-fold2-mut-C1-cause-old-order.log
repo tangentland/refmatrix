@@ -1,0 +1,59 @@
+# local-lane slot=rmxtest2 sha=4e221fe5afe7ff7278a2022ec5b6a89bb4d15b1f start=2026-11-26 19:14:37 load={ 10.19 11.30 12.28 }
+pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest2/lane/runs.noindex/i1c-fold2-mut-C1-cause-old-order.DwH2/src/refmatrix as checked-hash (bug-037)
+........................................................................ [ 34%]
+........................................................................ [ 69%]
+..........................................................F.....         [100%]
+=================================== FAILURES ===================================
+____________ test_commit_before_mutation_git_state[corrupt-config] _____________
+
+case = 'corrupt-config'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest2/pytest-351/test_commit_before_mutation_gi1')
+
+    @pytest.mark.parametrize("case", ["no-repo", "corrupt-config"])
+    def test_commit_before_mutation_git_state(case, tmp_path):
+        """GREEN's flag 1 (L288). `commit-before-mutation`'s `git-dirty` state, read by the
+        generated dispatcher for a ch-test-engineer Edit: outside any git repo (`git` says `not a
+        git repository`) the rule does not apply, so nothing is printed and no failure is counted;
+        in a repo whose `.git/config` is not parseable (`git` exits 128 with `bad config line`)
+        the call is allowed and ONE failure is counted. (The row's 200-char cause cap cuts the git
+        message after the command and path, so the row cannot be read for which error it was: a
+        trap for the lead.)
+        6a2f837b: `no-repo` counts a failure."""
+        root, proj, hooks, compiled = _first_deny_sandbox()
+        d = tmp_path / case
+        if case == "no-repo":
+            d.mkdir()
+            u.no_store_above(d)
+        else:
+            u.make_repo(d)
+            (d / ".git" / "config").write_text("[core\n\tbroken = = =\n")
+        target = d / "src" / "refmatrix" / "cli.py"
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text("x = 1\n")
+        ti = {"file_path": str(target), "old_string": "x = 1", "new_string": "x = 2"}
+        env_in = u.tool_env(proj, "i1c-flag1-" + case, "PreToolUse", "Edit", ti, cwd=d,
+                            **_FORMS["tester"])
+        f0 = len(u.failure_rows(root))
+        r = u.fire_dispatch(root, hooks, env_in, timeout=60)
+        fails = u.failure_rows(root)[f0:]
+        u.assert_not_blocked(r, case)
+        if case == "no-repo":
+            assert r.stdout.strip() == b"", r.stdout[:300]
+            assert fails == [], f"flag 1: a file outside any repo counted a failure: {fails}"
+            return
+        assert len(fails) == 1, f"flag 1: a corrupt repo must still be counted once: {fails}"
+        # L289 (2), RED's fold trap 2: git's error comes first, inside the 200-char cap (kills C1,
+        # the cause back in the old command-first order)
+        want = "commit-before-mutation: git exit 128: fatal: bad config line"
+>       assert want in str(fails[0].get("stderr")), fails[0]
+E       AssertionError: {'exit': 1, 'hook': 'rules fire PreToolUse', 'kind': 'dispatcher', 'stderr': 'Error: rules fire PreToolUse: commit-bef...d-files=no -- :(top)src/ :(exclude)/private/tmp/pytest-of-rmxtest2/pytest-351/test_commit_before_mutation_gi1/co', ...}
+E       assert 'commit-before-mutation: git exit 128: fatal: bad config line' in 'Error: rules fire PreToolUse: commit-before-mutation: `git status --porcelain --untracked-files=no -- :(top)src/ :(exclude)/private/tmp/pytest-of-rmxtest2/pytest-351/test_commit_before_mutation_gi1/co'
+E        +  where 'Error: rules fire PreToolUse: commit-before-mutation: `git status --porcelain --untracked-files=no -- :(top)src/ :(exclude)/private/tmp/pytest-of-rmxtest2/pytest-351/test_commit_before_mutation_gi1/co' = str('Error: rules fire PreToolUse: commit-before-mutation: `git status --porcelain --untracked-files=no -- :(top)src/ :(exclude)/private/tmp/pytest-of-rmxtest2/pytest-351/test_commit_before_mutation_gi1/co')
+E        +    where 'Error: rules fire PreToolUse: commit-before-mutation: `git status --porcelain --untracked-files=no -- :(top)src/ :(exclude)/private/tmp/pytest-of-rmxtest2/pytest-351/test_commit_before_mutation_gi1/co' = <built-in method get of dict object at 0x11ca22a80>('stderr')
+E        +      where <built-in method get of dict object at 0x11ca22a80> = {'exit': 1, 'hook': 'rules fire PreToolUse', 'kind': 'dispatcher', 'stderr': 'Error: rules fire PreToolUse: commit-bef...d-files=no -- :(top)src/ :(exclude)/private/tmp/pytest-of-rmxtest2/pytest-351/test_commit_before_mutation_gi1/co', ...}.get
+
+tests/test_instruction_units.py:1427: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_instruction_units.py::test_commit_before_mutation_git_state[corrupt-config]
+1 failed, 207 passed in 166.89s (0:02:46)
+exit 1
