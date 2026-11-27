@@ -8,7 +8,7 @@ metadata:
   status: pending
   plan: plan-25-cliquedb-field-report
   created: 2026-11-08
-  updated: 2026-11-14
+  updated: 2026-11-27
 ---
 
 # Task 25.2: ack-only prompt gate {#root}
@@ -23,6 +23,8 @@ metadata:
 > the packed payload); task 3.7 merged; [[#r0]]'s replay PASSED (L34). R0 itself needs no code.
 > It runs on the labels as confirmed by the m1 confirm (plan review G32), which the queue orders
 > before this task's build (L54 S10).
+> Amended 2026-11-27 ([[#amended-2026-11-27]]): R0's first input set is re-specified (Q111 = a,
+> [[#r0-sets]]).
 
 rel: part-of -> [[plan-25-cliquedb-field-report]]
 rel: depends-on -> [[task-25.1-recall-hook-byte-budget]]
@@ -34,6 +36,28 @@ rel: derives-from -> [[bsd-plan25-spec-r3-2f64edb]]
 rel: depends-on -> [[feedback_reuse_shared_stoplist]]
 rel: related-to -> [[task-24.2a-hook-verbs-explicit-session]]
 rel: related-to -> [[task-21.1-context-usage-telemetry]]
+rel: depends-on -> [[task-U1-use-observations]]
+
+**Amended 2026-11-27 (spec alignment).** align-r11-13 read this spec against `master` `34607998`.
+The lead ruled in L301 and the user answered Q111. What changed, each at its own site:
+- **R0's first set is re-specified** (Q111 = a). L255 recorded the pilot's labels as lost, so
+  the first set became U1's `caused` / `informed` classes plus explicit `used` rows. The labels
+  were then recovered on 2026-11-27, so they are read beside U1's classes: [[#r0-sets]];
+- R0 reports guardrail-memory uses apart from the rest, and L34's band reads the non-guardrail
+  count (L226, L301): [[#r0-sets]];
+- R0's and R5's gate rates are split into human and machine prompts by L268 A1's rule (L301):
+  [[#r0-sets]], [[#r5]];
+- a gated scan-prompt call's capture record carries the gated reason: [[#r4]];
+- AC-6 plants a second ack set and a bypassing call site and is seen failing; AC-8 lists both
+  (`#test-discipline` rule 5): AC-6, AC-8;
+- the tests extend `tests/test_scan_stopwords.py` and the scan-prompt and recall files; no new
+  per-task file (`#test-discipline` rules 1 and 2): [[#files-to-modify]].
+
+g1 to g6, R1 to R3 and AC-0 to AC-5, AC-7 and AC-7b hold as written. Nothing is built, and M10
+built no answer cue (L269), so nothing conflicts. The revision rounds below are history and are
+not edited. {#amended-2026-11-27}
+
+rel: derives-from -> [[spec-alignment-2026-11-26#rows-11-13]]
 
 ## Why {#why}
 
@@ -93,7 +117,9 @@ goes in a separate, documented set applied IN ADDITION ([[feedback_reuse_shared_
    The decision row is written in the measurement file and in [[#rev-round-4]] before any `src/`
    commit. R0 runs AFTER the m1 confirm (plan review G32), on the labels as confirmed there. The
    queue orders G32 before this task's build (L54 S10), so a built 25.2 can never rest on labels
-   that change afterwards. {#r0}
+   that change afterwards. **Amended 2026-11-27: the sets, the report and the rates are
+   re-specified in [[#r0-sets]]** (Q111 = a; L226, L268 A1, L301). The band (0 and 0), the FAIL
+   branch and the "counts only" rule above are unchanged. {#r0}
 1. **R1 The gate.** `terms.prompt_gate(prompt: str) -> PromptGate`, a frozen dataclass
    `(passed: bool, tokens: tuple[str, ...], reason: str)`. Tokens are the whitespace-split prompt
    with leading/trailing `.,;:!?"'()[]` stripped and lower-cased. `passed` is False iff g4 holds:
@@ -120,7 +146,9 @@ goes in a separate, documented set applied IN ADDITION ([[feedback_reuse_shared_
 4. **R4 Counted, never silent.** Every gated invocation writes the call's existing telemetry row
    with `gated: "ack-only"`, `gate_tokens: <n>` and `retrieved: 0`: scan-prompt's `query.log` row
    and the recall channel's 21.1 row (`prompt_recall`). The hook-cost report shows a gated count
-   per channel. {#r4}
+   per channel. Amended 2026-11-27: 31.5 release A writes one capture record per scan-prompt
+   call, after `scan_prompt` returns (`cli.scan_prompt_cmd`). A gated call's record carries the
+   same gated reason, so the capture does not read a gated prompt as an empty payload. {#r4}
 5. **R5 Gate rate and noise, measured.** Before GREEN, re-run the gate over every input event in
    the local STM rings of refmatrix and cliquedb (counts only: gated / total, and a count of gated
    prompts with a token outside `STOPWORDS ∪ ACK_WORDS ∪ list-marker shapes` (g4's full union: a
@@ -131,7 +159,56 @@ goes in a separate, documented set applied IN ADDITION ([[feedback_reuse_shared_
    Record the rate beside the first draft's 8.6% / 7.6%. After deploy, record bytes
    per UserPromptSubmit event (scan-prompt + recall summed) for ack prompts and real prompts, and
    whether rerank ran. If real prompts still carry save-state «NEXT» content hits with rerank live,
-   log a new bug row (not fixed here). {#r5}
+   log a new bug row (not fixed here). Amended 2026-11-27 (L301; L268 A1): every gate rate here
+   is reported twice, for human prompts and for machine prompts, by the rule in [[#r0-sets]]. {#r5}
+
+### R0's sets, report and rates (amended 2026-11-27; Q111 = a) {#r0-sets}
+
+rel: amends -> [[#r0]]
+rel: depends-on -> [[task-U1-use-observations#d8-rules]]
+rel: depends-on -> [[measurement-task-21.5-r12-pilot-2026-11-13#recovered]]
+
+**Why.** R0's first set was the 21.5 pilot's labelled CAUSED and INFORMED pairs. L255 recorded
+those labels as no longer on disk, and Q111 = a replaced them. On 2026-11-27 the labels were
+recovered from the labellers' transcripts, so the original set exists again beside its
+replacement. R0 reads both. {#r0-sets-why}
+
+**The sets R0 replays the gate on.** The rule, the standalone script and the delivering-prompt
+join are R0's, unchanged. {#r0-sets-list}
+
+| set | what it is | source |
+|---|---|---|
+| 1a | U1's `caused` and `informed` classes on the two prompt channels (scan-prompt, prompt recall), over U1's first window | U1's report-time classes ([[task-U1-use-observations#d8-rules]]); held-out rows are not uses |
+| 1b | the recovered pilot labels: 5 CAUSED and 8 INFORMED of 201 pairs | `eval/spikes/task-21.5-r12-pilot/labels.tsv` (pair hash and label only) |
+| 2 | every explicit `used` row on a prompt channel, in U1's window and in the 21.5 addendum's 16 | the recall events' `used` rows; [[measurement-injection-already-held-2026-11-13#gate-comparison]] |
+
+- **Pre-registered before any count is read.** The measurement file's first commit holds the
+  sets, the window's bounds, the join, the band and the script's sha256, and holds no count.
+  The counts come in a second commit. This is the change Q111 = a asked to be pre-registered.
+- **Set 1b needs its join rebuilt.** The labels are committed, but `pairs.jsonl`, which maps a
+  pair id to its item and touch, was not recovered. The pairs are rebuilt from the ring with
+  the pilot's draw (seed 21513) and checked against the committed pair hashes. A pair whose
+  hash does not match is counted as not joinable and is reported; it is never guessed. If no
+  pair joins, set 1b is reported as unusable and R0 rests on sets 1a and 2.
+- **G32.** R0 still runs after the m1 confirm (M3). The confirm reads the recovered labels of
+  set 1b; set 1a's classes are U1's own and need no confirm.
+- **The user's note stays open** (Q111, verbatim: "depending on the result, we may still
+  re-label a new set"). If the result is close, or set 1a is small, the lead puts a new
+  labelled set to the user before the band is read as final. A new set is committed as a
+  hashed fixture (L255).
+
+**The report.** {#r0-sets-report}
+- Every count is given twice: for uses of guardrail memories, and for the rest (L226). ADR 0007
+  `#pointers` moves a memory encoded as a unit out of the per-prompt pack, so a gate cannot
+  cost it its delivery.
+- **L34's band reads the non-guardrail count** (L301): PASS iff 0 `caused` / `informed` uses
+  (sets 1a and 1b) and 0 explicit uses (set 2) of non-guardrail memories ride a gated prompt.
+  The guardrail count is reported beside it and does not decide the band.
+- **Gate rates are split human / machine** (L301; L268 A1). A human prompt is a turn that does
+  not start with "Another Claude session sent", "<bash-", "[Request interrupted" or "This
+  session is being continued", and is not a `stm.is_ambient_text` shape. 438 of 627 held-out
+  turns were machine turns in M10's split, so one pooled rate would mostly describe relayed
+  messages. Machine prompts are counted, not dropped.
 
 ## Acceptance criteria {#acceptance}
 
@@ -177,7 +254,9 @@ fixture is changed until AC-1 is RED, and the route is recorded. {#acceptance-le
 6. **AC-6 One gate.** A structural test parses `src/refmatrix/` and fails if any module other than
    `terms.py` defines an ack-word set, or if scan-prompt or the recall verb decides "thin prompt"
    without calling `terms.prompt_gate` (the bypass check [[feedback_converge_repeated_shapes]]
-   asks for).
+   asks for). Amended 2026-11-27 (`#test-discipline` rule 5): the test proves it can fail. It
+   plants a module with a second ack-word set, and a call site that decides "thin prompt"
+   without the gate, and asserts that each plant is reported.
 7. **AC-7 Verb parity.** `verbs.memory_recall(query="yes next", gate_thin_prompt=True, pack=True)`
    returns empty text and the gated reason; the parity test lists `gate_thin_prompt` with the CLI's
    `--stdin-json` as its twin.
@@ -192,7 +271,8 @@ fixture is changed until AC-1 is RED, and the route is recorded. {#acceptance-le
    `next.` passes); list-marker shape not recognised (AC-3: `a - next` passes); adding `push` to
    `ACK_WORDS` (AC-3); dropping the "at least one ack word or marker" clause (AC-3: `where are
    we` gated); the recall call site skipping the gate (AC-2); the gated branch not writing
-   its row (AC-4); gating the composite (AC-5).
+   its row (AC-4); gating the composite (AC-5). Amended 2026-11-27: AC-6's census with its
+   module walk emptied, so it reports nothing (AC-6's two plants go unreported).
 
 ## Measurement {#measurement}
 
@@ -209,9 +289,12 @@ local rings (counts only) beside the first draft's; R5's live counts after deplo
 | `src/refmatrix/verbs.py` (`memory_recall`) | `gate_thin_prompt` |
 | `src/refmatrix/cli.py` (`_memory_recall_impl`) | `--stdin-json` passes `gate_thin_prompt=True` to the verb; gated row through `_RecallCall` |
 | `src/refmatrix/telemetry.py` | `gated` / `gate_tokens` fields; per-channel gated count in the hook-cost report |
-| `tests/test_task25_2_prompt_gate.py` (new) | AC-1..AC-8 |
+| ~~`tests/test_task25_2_prompt_gate.py` (new)~~ | not created (amended 2026-11-27, `#test-discipline` rules 1 and 2). The gate's table and AC-6 extend `tests/test_scan_stopwords.py`; the scan-prompt cases extend the scan-prompt hook tests and the recall cases the prompt-recall tests (`tests/test_verbs_memory_recall.py`, the recall hook file), named at RED |
 | `tests/test_verb_parity.py` | `gate_thin_prompt` twin |
 | `workflow/bug_registry.md` | bug-165 → fixed at merge |
+
+Amended 2026-11-27: cites are read by symbol. The content leg's condition is in
+`scan.scan_prompt` (it was `scan.py:948`).
 
 ## Test strategy {#test-strategy}
 
