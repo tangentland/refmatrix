@@ -161,9 +161,23 @@ lane against its killing nodes only; logs `workflow/review-output/i1e-green-mut-
 | X1 | a check bind lands on no event | post_commit_check[commit-am-breaks] | killed |
 | M10 x7 | each builtin's condition dropped | test_builtin[<check>/<failing state>] | killed on the lane at `93f2f492` (logs `i1e-green-mut2-M10*`, E "was let through") |
 | M10build | self-audit-section checks every merge (L314 (a) scope dropped) | test_builtin[self-audit-section/non-build-merge-without-lines] | killed |
-| M10table | the notes-table form dropped (L314 (b)) | test_builtin[seen-failing/test-named-in-table-row] | SURVIVES: the case's E cell starts `E `, so the one-line form accepts it; RED's case needs an E cell without that prefix |
+| M10table | the notes-table form dropped (L314 (b)) | test_builtin[seen-failing/test-named-in-table-row-plain-error-cell] (RED `ec75c8c6`) | killed at `11d11cf0` (`i1e-green-mut3-M10table`: E "…failed on its passing state"); it survived at `93f2f492`, whose case had an `E ` cell |
 
 {#mutants-body}
+
+## Final state {#final}
+
+Final sha `11d11cf0` (RED's folds `7c2ac0bb`, `68eb30f2` (L319 D1 narrowed), `ec75c8c6`
+(M10table kill) merged on GREEN's `fbb5998b`). The focused final set (L318: the I1.e files,
+the files RED touched, `test_repo_hooks_in_sync` and the repo guards; the 0.88.0 full suite is
+the importer gate):
+
+- `i1e-green-final-a` (rmxtest2, sha `11d11cf0`): 187 passed, exit 0;
+- `i1e-green-final-b` (rmxtest3, sha `11d11cf0`): 544 passed, 1 skipped, exit 0.
+
+The flags below are history: each one is folded or ruled (L306, L307, L314, L319).
+
+{#final-body}
 
 ## Flags {#flags}
 
