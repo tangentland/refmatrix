@@ -58,7 +58,7 @@ for (a). (2) bug-302's purge routes, which are later than the base, join
 [[#baseline-callers-table]] and [[#ac-5]]: `forget_memory`, `bulk_forget_memories` and
 `forget_by_selector` through `_purge_memory_blocks`, and `purge_orphan_gmd_blocks`.
 (3) `vacuum` step 2's site is named by symbol, `_purge_paths` ([[#baseline-callers-table]],
-[[#r5-steps]]). (4) The order probe is read from branch `spec-29-7-learned-rekey`; its clone
+[[#r4-body]], [[#r5-steps]]); mutation 8 names bug-302's legs. (4) The order probe is read from branch `spec-29-7-learned-rekey`; its clone
 is gone ([[#baseline-probe-body]]). (5) [[#ac-7]] says how the delete is made to fail without
 patching the function under test, and [[#ac-11]] gains a planted must-fail case (`CLAUDE.md`
 `#test-discipline` rules 4 and 5; the record's ruling 1). (6) The tests extend the existing
@@ -358,7 +358,11 @@ changing this one. {#r3-source}
 `purge_path(abs_path)` (the default, `keep_learned=False`) for a missing or ignored path
 (`sync.py:249`, the missing half of `:253`, `vacuum` step 2, a missing `--invalidate` path):
 when the path holds learned rows, a cleanup manifest is written and synced to disk **before**
-anything is deleted; then the purge runs as today, with [[#r2]]. {#r4-body}
+anything is deleted; then the purge runs as today, with [[#r2]].
+**Amended 2026-11-26 (align-r9-10 `#r4-body`):** `vacuum` step 2 and `untrack_by_path` never
+call `purge_path`. They call `Store._purge_paths`, which goes to `_bulk_purge_ids` (this was
+so at `f3a508f` too). For step 2, `_purge_paths` is therefore the site that opens the manifest
+scope, with the same write-and-sync-first rule. {#r4-body}
 
 - **One manifest per batch, not per path** (ch-bsd r1 B2). `_sync_paths`, `vacuum`, a
   `sync -i` call and the code+docs markdown pass each open one manifest scope; every purge
@@ -585,7 +589,9 @@ the replay cases (AC-8, AC-12) go in `tests/test_grep_learning_replay.py`, `untr
 What has no such home lives in a new file named for the behaviour,
 `tests/test_learned_evidence_agreement.py`; the name first written here,
 `test_bug107_learned_evidence.py`, fails `tests/test_suite_discipline.py`'s `^test_bug\d`
-guard. Stores are
+guard. This task builds after 29.5 and after the test regroup that follows it (Q107 = a), so
+each file is read at the path the regroup left it under `tests/<module>/` (rule 2), and the
+new file goes in the directory that holds the removal and replay tests. Stores are
 throwaway, under a short `mkdtemp` root. "The fixture" is the order probe's: a file deleted
 and split in two, a file changed in place, one learned pattern on each. {#acceptance-intro}
 
@@ -742,7 +748,7 @@ and split in two, a file changed in place, one learned pattern on each. {#accept
 | 5 | the GMD site's guard fires on the `tracked_files` row alone | AC-2 (a doc with no semantic links is purged and its events logged on every sync; asserted by an unchanged tombstone count) |
 | 6 | the manifest is written after the delete | AC-3 with a write that fails: AC-4 |
 | 7 | drop the evidence `DELETE` from `purge_entity` | AC-5 (the `purge_entity` callers), AC-8 |
-| 8 | drop it from `_bulk_purge_ids` | AC-5 (`untrack`, `forget`, `vacuum`) |
+| 8 | drop it from `_bulk_purge_ids` | AC-5 (`untrack`, `forget`, `vacuum`; and, amended 2026-11-26, bug-302's `forget_memory`, `bulk_forget_memories` and `purge_orphan_gmd_blocks` legs, which go through the same function) |
 | 9 | step 3 looks at the entity side only | AC-6's concept-side leg |
 | 10 | `vacuum` logs no `vacuum_evidence_drop` | AC-6 |
 | 11 | `dry_run` deletes | AC-6 |
@@ -885,7 +891,9 @@ The review read `a4d245a`; D14, the manifest form and bug-260's leg had already 
 {#rev-r3-table}
 
 Approved with one point still open in the text: `plan-31 D14`'s reading of "resolved" stays
-conditional on Q38 ([[#r7-line]]); the task builds after 29.5. {#rev-r3-open}
+conditional on Q38 ([[#r7-line]]); the task builds after 29.5. (Since answered: Q38 = a,
+ruling L162; [[#q38]]. Noted 2026-11-26; the sentence above is the record of revision 3.)
+{#rev-r3-open}
 
 ## Decisions {#decisions}
 
@@ -908,7 +916,8 @@ cites them and records none of its own. {#decisions-rule}
 - **Ruling L136 (2):** Q39 is withdrawn. This task routes `rmx sync -i` to the writer
   (bug-203), unconditionally ([[#r3-invalidate]], [[#ac-14]], mutation 21). {#l136}
 - **Ruling L149:** approved on ch-bsd r3's MEH-only GO; its MEH here is folded
-  ([[#rev-r3]]). D14's reading stays conditional on Q38. {#l149}
+  ([[#rev-r3]]). D14's reading stays conditional on Q38. (L162 answered it since: Q38 = a,
+  [[#q38]]; noted 2026-11-26.) {#l149}
 - **Ruling L147:** ch-bsd r2's finding here folds ([[#rev-r2]]). {#l147}
 - **Ruling L144:** bug-264 is fixed in 31.1; this task keeps the learned-row halves of R3;
   bug-262 is fixed here; bug-263 is post-mod. {#l144}

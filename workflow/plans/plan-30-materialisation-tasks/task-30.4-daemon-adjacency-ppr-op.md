@@ -54,13 +54,13 @@ rel: related-to -> [[task-31.5-scan-prompt-block-measure#r0-1-kinds]]
 **Amended 2026-11-26 (spec alignment).** Checked against `master` at `9e6204f9`: nothing is
 built and every requirement is still needed. What changed: (1) [[#r6-line]]: the warning line
 prints on every prompt while its condition lasts (Q101 = b, the user, against the
-recommendation of once per context), and it gets a block kind in 31.5's capture; [[#ac-6]]
-checks both. (2) Three ops hand out a private read store, not two: `_op_memory_brief` joined
+recommendation of once per context), and it gets a block kind in 31.5's capture and 30.2's
+position ahead of the bundle blocks; [[#ac-6]] checks all three, under the cap. (2) Three ops hand out a private read store, not two: `_op_memory_brief` joined
 `_op_context` and `_op_graph_recall` ([[#r7-list]], [[#census-table]]). (3) The held-writer
 and full-pool daemon fixtures go in the test-daemon kit's file, `tests/daemons.py`, and the
 task does not wait on T0.9 (c) (the record's ruling 2; [[#test-strategy-list]],
-[[#files-table]]). (4) Release C is a regime mark for 31.5's capture and for U1 (ruling 3;
-[[#release-c-regime]]). (5) The in-process spies and faults stand under `CLAUDE.md`
+[[#files-table]], [[#acceptance-labels]]). (4) Release C is a regime mark for 31.5's capture
+and for U1 (ruling 3; [[#release-c-regime]], [[#ac-16]]). (5) The in-process spies and faults stand under `CLAUDE.md`
 `#test-discipline` rule 4 (ruling 1; [[#test-strategy-list]]). Line cites that only moved are
 re-read after 29.5 and are not edited. {#amended-2026-11-26}
 
@@ -70,7 +70,9 @@ rel: derives-from -> [[spec-alignment-2026-11-26#rows-9-10]]
 one in-process build to one daemon call, so the payload's rerank path changes at its deploy.
 31.5's capture and U1's use observations read the prompts before and after that deploy as two
 regimes, by `rmx_version` and the deploy instant, and pool a block kind across them only if
-the release left that kind's payload alone. The release note names the instant.
+the release left that kind's payload alone. The release changes the rerank path, and
+plan-30 D1's bounded wait may change its output, so the reranked kinds are not pooled across
+it unasked. The release note names the instant, and [[#ac-16]]'s reading starts at it.
 {#release-c-regime}
 
 ## Why {#why}
@@ -403,7 +405,13 @@ The reason is one of: `no-daemon`, `daemon-absent`, `daemon-busy`, `daemon-old`,
   Because it is paid in tokens on every such prompt, 31.5's capture records it as 30.2's line
   is recorded ([[task-30.2-vectorised-adjacency-build#r5-line]]): a block of the existing kind
   `marker`, state `delivered`, with its text. The `query.log` row carries the reason on every
-  prompt, said or not. {#r6-line}
+  prompt, said or not.
+  **Where the line goes (align-r9-10 `#r6`).** "Where the bundle warnings go" above is read
+  as 30.2's rule ([[task-30.2-vectorised-adjacency-build#r5-line]]): the line is its own
+  block, ahead of every bundle block in render order, so it is printed when there is no
+  content bundle and `--max-bytes` drops it last. [[#ac-6]]'s "said" assertions are made
+  under the installed hook's cap and under a cap that drops at least one later block.
+  {#r6-line}
 - **In a report.** The command that summarises `scan` rows of `query.log` (R0 names it) shows,
   for its window, the rerank paths: daemon, in-process by reason, did not run.
 - The installed hook discards stderr, so nothing here depends on stderr.
@@ -474,7 +482,10 @@ Each AC says what it is at the base sha: **RED** (the test fails there, and the 
 recorded), **characterization** (green there, proven able to fail by the mutations named), or
 **gate** (a check on the final tree, with a planted input that fails it). Daemon tests use a
 short temp root inside 23.0's sandbox. The fixture store and seed sets are
-[[task-30.1-adjacency-mapping-adapter#fixture]]'s. {#acceptance-labels}
+[[task-30.1-adjacency-mapping-adapter#fixture]]'s. [[#ac-4]]'s held writer and [[#ac-5]]'s full
+pool are the kit fixtures in `tests/daemons.py` ([[#test-strategy-list]]; the record's ruling 2,
+amended 2026-11-26), and [[#ac-3]]'s daemon is started the way that file starts one.
+{#acceptance-labels}
 
 - **AC-1 (RED): the daemon path equals the in-process path.** On one published snapshot, for
   every seed set, `ppr_rank`'s `ranked` equals `rank_related_for_prompt(store, …)` on a
@@ -513,7 +524,8 @@ short temp root inside 23.0's sandbox. The fixture store and seed sets are
   `scan_prompt_cmd` carries them; the output has the warning line if and only if the row's
   second column says "said"; for a "said" reason a second call prints the line again
   (Q101 = b), and with the capture on each call's blocks hold it once, as a `marker` block
-  ([[#r6-line]]). The test reads the expected column from one table in the test
+  ([[#r6-line]]); a "said" line is asserted under the two caps [[#r6-line]] names. The test
+  reads the expected column from one table in the test
   module that has a row for every reason the client and the op can produce; a reason with no
   row fails. Test: `test_every_fallback_is_named` (parametrised). {#ac-6}
 - **AC-7 (RED): a failed build is loud.** With the read made to raise: `ping` carries a
@@ -575,7 +587,9 @@ short temp root inside 23.0's sandbox. The fixture store and seed sets are
 - **AC-16 (measurement): after release, on the live logs** (the lead's, read as text, counts
   only): over 7 days, the share of `scan` rows with `path: daemon`; the hook leg's median and
   p90; and `scan-prompt`'s total p50 and p90 beside the 2818 ms and 13,042 ms of the report.
-  Reported as measured. No cause is claimed for the total beyond the leg's own time. {#ac-16}
+  Reported as measured. No cause is claimed for the total beyond the leg's own time. The
+  window opens at release C's deploy instant, which is a regime mark for 31.5's capture and
+  for U1 ([[#release-c-regime]]; amended 2026-11-26). {#ac-16}
 - **AC-17 (RED): the graph comes from the published snapshot, never from the writer.** The test
   owns the publishes (the snapshot tick is off).
   1. Publish. Link a new edge E through a write op, and do not publish.

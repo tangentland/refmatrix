@@ -49,7 +49,8 @@ at `9e6204f9`: nothing is built and every requirement is still needed. What chan
 (1) [[#order-list]] and [[#t6-summary]] gain G22 and G30, as POP row 10 orders them: G22
 (operational content out of the derivations) runs after 30.4 and release C, and G30 (the
 `denotes` fold evaluation) is folded into 30.6. (2) [[#t6-summary]] no longer orders a ch-bsd
-round on the 30.6 spec (L165: no ch-bsd on specs), and [[#order-list]] says one ch-bsd pass
+round on the 30.6 spec (L165: no ch-bsd on specs), and 30.6 is specced when it enters the L232
+window, and [[#order-list]] says one ch-bsd pass
 per task. (3) [[#releases-notes]] records release C as a regime mark for 31.5's capture and
 for U1 (the record's ruling 3), and Q102 = a for the tasks' full-suite criteria. The task
 amendments are in 30.1, 30.2, 30.4 and 30.5; 30.0 and 30.3 are aligned and unedited.
@@ -184,7 +185,8 @@ using ADR-0004's per-type evaluation grid ([[adr-0004-unified-location-space-ind
 on the production path? Types that do not earn their bytes stop being produced or injected; types
 that do get their weight from the measurement. Go/no-go bands are written before the run. **Spec
 pending** (ch-architect on Fable, one page and just in time; no ch-bsd round on the spec, L165),
-written when plan-30 starts; it does not gate
+written when 30.6 enters the L232 window, the five queue items after the one in flight (it read
+"written when plan-30 starts"); it does not gate
 30.0-30.5, and it runs after 30.4 so it measures the daemon-held adjacency path. **G22 and G30
 (POP row 10; amended 2026-11-26).** G22 ([[task-dq1-operational-content-out-of-graph]]) edits
 the adjacency this plan rebuilds, so it runs after 30.4 and release C and before 30.6; each

@@ -40,7 +40,9 @@ rel: reinforces -> [[feedback_go_no_go_ranges_not_predrop]]
 built and every requirement is still needed. What changed: (1) [[#r1-body]]'s SQLite leg is
 struck; S1 (`72b07b6d`) removed that backend. (2) [[#r5-line]]: the warning line prints on
 every prompt while its condition lasts (Q101 = b, the user, against the recommendation of once
-per context), and it gets a block kind in 31.5's capture; [[#ac-5]] checks the block.
+per context), and it gets a block kind in 31.5's capture; it is its own block ahead of the
+bundle blocks, so `--max-bytes` drops it last, and [[#ac-5]] and [[#ac-9]] assert it under the
+cap. [[#r1-body]] also says whose the `sqlite` lines kept in `pagerank.py` are.
 (3) [[#ac-10]]: the verify set on the branch, and the release gate's full suite as the
 criterion's run (Q102 = a). (4) The in-process faults and spies of [[#ac-5]] and [[#ac-6]]
 stand under `CLAUDE.md` `#test-discipline` rule 4 (the record's ruling 1). Line cites that
@@ -125,7 +127,10 @@ ascending id. Today the order follows `entity_links`, which is read without `ORD
 one sort, one reduction of parallel edges. All three values of `RMX_ADJ_MENTIONS` are
 implemented. The rows are fetched as arrays from DuckDB, the one catalog backend: the SQLite
 leg first written here is struck, because S1 (`72b07b6d`) removed that backend (amended
-2026-11-26). An empty partition gives an empty `CSRAdjacency`. {#r1-body}
+2026-11-26). An empty partition gives an empty `CSRAdjacency`. The `sqlite` lines S1 kept in
+`pagerank.py` (the `sqlite_sql` keyword of the score write and its comments) are not this
+task's: they are held for 29.2 R7 deploy B (`tests/test_single_backend.py`'s held list). If
+that deploy leaves any, release B is the only other place they may go. {#r1-body}
 
 `pagerank._ADJ_SHAPE` changes, because the row order is part of the shape: a cached adjacency
 in the old order must not be served as the new one. {#r1-shape}
@@ -210,7 +215,18 @@ ledger. Because it is then paid in tokens on every such prompt, it must be measu
 `marker` (the kind [[task-31.5-scan-prompt-block-measure#r0-1-kinds]] gives trailers and the
 truncation marker), state `delivered`, with its text, so the capture's byte totals count it. No
 kind is added to `telemetry.CAPTURE_KINDS`. The `query.log` row carries `trace["rerank"]` on
-every prompt, as above. {#r5-line}
+every prompt, as above.
+
+**Where the line goes (amended 2026-11-26, align-r9-10 `#r5-body`).** "The place the bundle
+warnings go" no longer names a place that always exists. Since the base, the scan text is a
+list of blocks fitted to `--max-bytes` (`scan_prompt`'s `_finish`, `hook_budget.fit_blocks`),
+and bundle warnings are printed inside the content bundle, which is absent when the prompt has
+no content match. So the line is **its own block, ahead of every bundle block in render
+order**. `fit_blocks` keeps the longest prefix of blocks, so the cap drops this block last:
+only a cap too small for the line and the trailer together omits it, and then the fit's
+trailer counts it. The "is said" assertions of [[#ac-5]] and [[#ac-9]] are made under a cap:
+once at the installed hook's `--max-bytes`, and once at a cap small enough to drop at least
+one later block. {#r5-line}
 
 rel: related-to -> [[task-31.5-scan-prompt-block-measure#r0-1-kinds]]
 
@@ -255,7 +271,8 @@ mutations named in [[#mutations]]), or **gate** (a check on the final tree). The
   `scan_prompt(rank="ppr")` still returns its bundles, in salience order, with the line of
   [[#r5]] and `trace["rerank"]["ran"]` false; called twice, the line is in both outputs
   (Q101 = b), and with the capture on each call's blocks hold it once, as a `marker` block
-  ([[#r5-line]]). With no `denotes` type in the store nothing
+  ([[#r5-line]]). The line is asserted with `max_bytes` set, at the two caps [[#r5-line]]
+  names, and on a prompt with no content match. With no `denotes` type in the store nothing
   raises. Tests: `test_failed_read_raises`, `test_rerank_failure_is_named`. {#ac-5}
 - **AC-6 (RED): the callers read the cache; the pass does not.** With `build_adjacency` counted by a
   wrapper: two `rank_related_for_prompt` calls on one store with no write between cost 1 build;
@@ -280,7 +297,9 @@ mutations named in [[#mutations]]), or **gate** (a check on the final tree). The
   `query.log` row of each invocation carries `rerank` with `ran: true` ([[#r5]]), where the
   base row has no such object; and with `--rank net`, on a prompt whose net comes back empty so
   that `_net_rerank` falls back to `_ppr_rerank`, the invocation costs one build, where the
-  base costs two (mutation 14 makes it two again). Test: `test_scan_prompt_output_unchanged_one_build`. {#ac-9}
+  base costs two (mutation 14 makes it two again). Test: `test_scan_prompt_output_unchanged_one_build`. **Amended 2026-11-26:** one more RED leg. On an
+  invocation whose rerank does not run, with the installed hook's `--max-bytes`, the output
+  holds the line of [[#r5]] as its first block ([[#r5-line]]). {#ac-9}
 - **AC-10 (gate): the suite.** On the branch, the verify set (this task's tests and every importer
   of a changed module) passes. The full suite is not run on the branch: this criterion's run is
   the release gate's, on merged `master` (Q102 = a; L286), equal by E line to the last
