@@ -1,0 +1,87 @@
+---
+gmd: "0.1"
+id: release-deploy
+title: "release-deploy: this repo's release commit and its deploy to the live tree"
+tags: [instruction-unit, skill, release, deploy, local]
+metadata:
+  node_type: skill
+name: release-deploy
+description: "Cut a refmatrix release (the version bump, step 1b's findings-ledger walk, the gate by E line) and deploy it to ~/refmatrix (status first, fast-forward, relaunch, version, fleet, hooks, /mcp, the stderr read, the live check)."
+unit:
+  kind: skill
+  bind:
+    - event: PreToolUse
+      tool: Bash
+      match:
+        command: 'git +-C +~/refmatrix +pull'
+      prefilter: '~/refmatrix pull'
+      who: main
+  priority: 10
+  census: [R163, R036, R037, R038, R039, R045, R196]
+  fixtures:
+    fire:
+      - envelope:
+          hook_event_name: PreToolUse
+          session_id: fixture-session
+          tool_name: Bash
+          tool_input: {command: "git -C ~/refmatrix pull --ff-only origin master"}
+    pass:
+      - envelope:
+          hook_event_name: PreToolUse
+          session_id: fixture-session
+          tool_name: Bash
+          tool_input: {command: "git -C ~/refmatrix status --short"}
+---
+
+# release-deploy {#root}
+
+The one home of this repo's release and deploy procedure (census R163, R036 to R039, R045,
+R196; L217; Q57 = b). Two gates deliver it: `release-version-gate` gives `#checklist-release`
+at the main session's first Edit of the `version` line of `pyproject.toml` in a store tree, and
+`release-deploy-gate` gives `#checklist-deploy` at the first `git -C ~/refmatrix pull`. Never
+shipped: it names this workstation's deploy tree. {#lead}
+
+## Release checklist {#checklist-release}
+
+1. **Bump both files** in the release commit on `master`: `pyproject.toml` and
+   `src/refmatrix/__init__.py`. A shared path is **major** (`0.N.0`); a fix in a few modules is
+   **minor** (`0.N.x`); when unsure, major. Never bump on a task branch.
+2. **Step 1b, the findings ledger** (L217), in the same commit: walk every row of
+   `workflow/bullshit/OPEN.md`. A row whose fix sha is reachable from `master`
+   (`git merge-base --is-ancestor <sha> master`), or that an L-row ruled, moves to
+   `CLOSED.md` with that evidence and its outcome (upheld / overruled). An open BULLSHIT or GATE
+   row on code this release ships holds the release unless an L-row rules it.
+3. **The commit body** states the counts (closed this release, still open) and the lines of
+   `python3 scripts/bsd-tally.py` (it exits 1 on an unfilled or contradictory cell).
+4. **The gate on merged `master`:** major -> the full suite (the `rmxtest7` slot); minor -> the
+   verify set. Compare failures by E line with the previous release's log.
+
+Then retry the edit.
+
+## Deploy checklist {#checklist-deploy}
+
+1. **First** `git -C ~/refmatrix status --short`: name every file that differs; the deploy tree
+   is never edited in place (Q57 = b).
+2. `git -C ~/refmatrix pull --ff-only origin master` (a committed `master` sha only).
+3. `rmx daemon restart --relaunch` (it checks the new pid and version); a stop-path fix needs a
+   SECOND restart to be observed.
+4. `rmx version -v`: no `[DEV TREE]`; the import path is `~/refmatrix` (the dist-info version
+   may lag an editable install).
+5. `rmx hub relaunch-fleet`. A stale hub: `launchctl list` first, then `rmx hub stop` and ONE
+   `launchctl kickstart`; never `rmx hub start`.
+6. `rmx install-hooks --check` per fleet repo; a repo out of sync gets
+   `rmx install-hooks --apply --force`, after backing up every `.claude/settings*.json` and
+   `.git/hooks/post-*` it touches.
+7. `mcp.py` changed: `/mcp` reconnect in each client.
+8. Read `FatalException` lines in `.refmatrix/daemon.stderr.log` (status cannot see them).
+9. **Live check** of the release's claim, after backing up `catalog.read.duckdb`, `facts.log`
+   and `active`.
+
+Then retry the pull.
+
+## Why {#why}
+
+Each line was re-derived at a release and missed at least once: a deploy that overwrote a
+hand-edited file in the deploy tree (Q57), a hub restarted outside launchd that wedged port
+7777, a daemon serving the code it imported before the pull, an MCP server still running the
+old `mcp.py`, a crash loop that `rmx daemon status` reported as healthy.
