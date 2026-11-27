@@ -237,10 +237,10 @@ def old_store(base, request):
     `sync_files` both leave a plain relpath `doc` row (`docs/finding.md`) beside the GMD doc
     (`finding`, content hash stamped); its `ingest_gmd_paths` (the `rmx ingest-gmd <dir>` route,
     the old code honouring no ignore spec there, so the rule docs are left out by the caller)
-    leaves the GMD doc only. The new `_ingest_tree` purges a legacy relpath row by PATH before
-    the GMD pass, which takes the GMD doc with it and defeats the content-hash resume skip — so
-    `rmx ingest .` re-processes the citer only where the relpath row exists. Without it the citer
-    is skipped as unchanged, records no pending rows, and binds nothing."""
+    leaves the GMD doc only. Since 31.1 R6 the legacy relpath row's guard removes that row
+    alone (`Store.purge_legacy_relpath_doc`), never the GMD doc or its content hash, so on every
+    build the unchanged citer is skipped as unchanged, records no pending rows, and binds
+    nothing until the forced reingest (L86, L315)."""
     proj = base / "proj"
     _write(proj, "CLAUDE.md", CLAUDE_MD)
     _write(proj, ".claude/PROJECT_PROFILE.md", PROFILE_MD)
