@@ -157,7 +157,7 @@ _TOOL_UNITS = {"tool-units-deny-gate": ("sample-deny", "sample-gate", "sample-sk
                "tool-units-post-fallback": ("sample-context",)}
 
 
-def _tool_entries_follow_the_units(option: str) -> None:
+def _tool_entries_follow_the_units(option: str, request) -> None:
     """task-I1.b3 D1 + RED's trap 1: with every b3 event in the option, after a real
     `install-hooks --apply`, a project whose units deliver only at PreToolUse (deny, gate)
     renders exactly one PreToolUse dispatcher entry and NO PostToolUse one; a project whose only
@@ -167,7 +167,12 @@ def _tool_entries_follow_the_units(option: str) -> None:
     from refmatrix import instructions
     root, proj = iu.sandbox()
     iu.install_local(proj, _TOOL_UNITS[option])
-    r = iu.apply(root)
+    # task-I1.e (L304 (5), L314 item 1): every packaged check compiles into every project and its
+    # PostToolUse binds render a PostToolUse entry, so "units that deliver only at PreToolUse"
+    # needs a refmatrix that ships no check. At the I1.d rebase: build_no_unit_site (L311 (6)).
+    extra = ({"PYTHONPATH": request.getfixturevalue("_no_check_pp")}
+             if option == "tool-units-deny-gate" else {})
+    r = iu.apply(root, **extra)
     assert r.returncode == 0, f"fixture: --apply failed: {iu.out_of(r)[-1500:]}"
     on = iu.dispatch_hooks(proj)
     pre = iu.dispatch_hooks_of(on, "PreToolUse")
@@ -185,8 +190,14 @@ def _tool_entries_follow_the_units(option: str) -> None:
         f"(CONTEXT_VERIFIED={instructions.CONTEXT_VERIFIED})")
 
 
+@pytest.fixture(scope="module")
+def _no_check_pp(tmp_path_factory) -> str:
+    """The child PYTHONPATH of a refmatrix that ships no packaged check (`build_no_check_site`)."""
+    return iu.overlay_pythonpath(iu.build_no_check_site(tmp_path_factory.mktemp("nocheck")))
+
+
 @pytest.mark.parametrize("option", list(_AC1_OPTIONS))
-def test_instruction_entries_follow_the_recorded_option(option):
+def test_instruction_entries_follow_the_recorded_option(option, request):
     """AC-1 (render half; the CLI --apply/--check half is in test_hooks_reproducible.py). With
     `instructions` on: PreCompact holds the save entry and exactly ONE marker command, in an
     entry of its own (never chained into the save command, 10.3 R1); SessionStart holds exactly
@@ -201,7 +212,7 @@ def test_instruction_entries_follow_the_recorded_option(option):
     HEAD: the option is not read, so no marker or loaded command is rendered.
     `tool-units-*` (task-I1.b3 D1, trap 1): see `_tool_entries_follow_the_units`."""
     if option in _TOOL_UNITS:
-        _tool_entries_follow_the_units(option)
+        _tool_entries_follow_the_units(option, request)
         return
     _root, proj = iu.sandbox()
     flags = _AC1_OPTIONS[option]

@@ -119,8 +119,8 @@ def test_commit_msg_hook(case, no_check_pp):
         return
     assert "I1E-STOP-TEXT" in out, f"the unit's text is not printed:\n{out[-1500:]}"
     assert _failed_lines(out, _STOP_ID), f"the failed check is not named:\n{out[-1500:]}"
-    if case == "beside-held-writer":
-        assert secs < 30, f"risk 5: the commit took {secs:.1f}s beside a held writer"
+    # risk 5 (beside a held writer): the stop is the check's own (its text and id above), not a
+    # lock error; `run_bounded`'s kill is the hang guard. No wall-clock bound (29.4 #r3-rule).
 
 
 # ---- AC-2: the event comes from the repository ----------------------------------------------
@@ -206,7 +206,11 @@ def test_unrunnable_check_fails(case, no_check_pp):
     named = [ln for ln in out.splitlines() if uid in ln and "could not run" in ln]
     assert named, f"D2: no line names {uid} as `could not run`:\n{out[-1500:]}"
     if case == "times-out":
-        assert secs < 20, f"the 2 s knob did not bound the check: {secs:.1f}s"
+        # The knob, not a clock: the line says the check timed out after the 2 s it was given
+        # (M5 is killed by `rc is not None`: with no timeout the 45 s sleep outlives the guard).
+        assert [ln for ln in named if re.search(r"after 2(\.0)?\s*s", ln)
+                and iu.CHECK_TIMEOUT_ENV in ln], (
+            f"the timeout line does not name the 2 s knob:\n{out[-1500:]}")
 
 
 # ---- AC-6: the command sees the right files -------------------------------------------------
@@ -334,13 +338,31 @@ _AC7 = {
     "fixed-is-reachable/sha-ancestor": False,
     "open-findings/release-names-nothing": True,
     "open-findings/release-rules-the-row": False,
-    "self-audit-section/merge-without-lines": True,
-    "self-audit-section/merge-with-lines": False,
+    # L314: self-audit-section binds build merges only (the range adds or changes a file under
+    # workflow/implementation_summaries/).
+    "self-audit-section/build-merge-without-lines": True,
+    "self-audit-section/build-merge-lines-in-message": False,
+    "self-audit-section/build-merge-lines-in-summary": False,
+    "self-audit-section/non-build-merge-without-lines": False,
     "seen-failing/test-not-named": True,
     "seen-failing/test-named": False,
+    # L314: a table row with the full `<file>::<test>` node id and its E line also names it.
+    "seen-failing/test-named-in-table-row": False,
     "never-red/xfail-not-strict": True,
     "never-red/xfail-strict-with-row": False,
+    # GREEN's survivors (L314 item 3).
+    "never-red/xfail-in-fixture-module": False,       # the collected-files filter
+    "never-red/xfail-in-conftest": True,              # conftest.py is collected
+    "pop-in-commit/pop-in-merge-commit-itself": False,  # the POP staged in the merge commit
+    "pop-in-commit/no-pop-in-project": False,         # the no-POP skip
+    "registry-row/no-registry-in-project": False,     # the no-file skip
+    "open-findings/no-open-md-in-project": False,     # the no-file skip
 }
+# States whose project keeps no such file (the builtin's no-file skip, GREEN's decision).
+_NO_FILE = {"pop-in-commit/no-pop-in-project": "workflow/plan-of-plans.md",
+            "registry-row/no-registry-in-project": "workflow/bug_registry.md",
+            "open-findings/no-open-md-in-project": "workflow/bullshit/OPEN.md"}
+_SUMMARY = "workflow/implementation_summaries/task-x.md"
 
 
 def _copy_local_check(proj: Path, uid: str) -> None:
@@ -360,12 +382,15 @@ def _copy_local_check(proj: Path, uid: str) -> None:
             os.chmod(proj / tok, f.stat().st_mode)
 
 
-def _base_files(status: str = "fixed", fix: str = "`aaaaaaa`") -> dict:
-    return {"pyproject.toml": _PYPROJECT.format(v="0.1.0"),
+def _base_files(status: str = "fixed", fix: str = "`aaaaaaa`", *,
+                without: "str | None" = None) -> dict:
+    files = {"pyproject.toml": _PYPROJECT.format(v="0.1.0"),
             "workflow/plan-of-plans.md": _POP.format(n=0),
             "workflow/bug_registry.md": _REGISTRY.format(status=status, fix=fix),
             "workflow/bullshit/OPEN.md": _OPEN,
             "workflow/plans/plan-x.md": _PLAN.format(s="drafting")}
+    files.pop(without, None)
+    return files
 
 
 def _merge(proj, env, files: dict, message: str, *, pop: bool = True):
@@ -397,15 +422,20 @@ def test_builtin(cs):
     turn). States: a plan's `metadata.status` changed, or a merge, without the POP; a message
     naming a `bug-NNN` the registry has no row for; a row newly reading `fixed` with a sha off
     the trunk's history; a release commit (the version line) that names no open BULLSHIT row
-    with `ruled L<n>` / `not shipped`; a merge whose message has no self-audit lines; a merge
+    with `ruled L<n>` / `not shipped`; a build merge (the range adds a summary under
+    `workflow/implementation_summaries/`, L314) whose message and summary hold no self-audit
+    lines; a merge
     adding a test the message does not name with its E line; an `xfail` without `strict=True`
-    and a registry row. HEAD: no hook, nothing is checked."""
+    and a registry row. L314 item 3, GREEN's own branches: an xfail in a module pytest does not
+    collect passes, one in `conftest.py` fails; a POP staged in the merge commit itself passes;
+    a project with no POP, no registry or no OPEN.md passes the check that reads it. HEAD: no
+    hook, nothing is checked."""
     check_id, state = cs.split("/")
     fails = _AC7[cs]
     root, proj = iu.sandbox()
     if check_id == "fixed-is-reachable":
         _copy_local_check(proj, "fixed-is-reachable")
-    env = iu.checks_repo(root, proj, _base_files())
+    env = iu.checks_repo(root, proj, _base_files(without=_NO_FILE.get(cs)))
     hook = iu.commit_msg_hook(proj)
     assert hook.is_file(), "D3: no generated commit-msg hook (the packaged checks are compiled)"
     if check_id == "pop-in-commit":
@@ -415,11 +445,20 @@ def test_builtin(cs):
         elif state == "plan-status-with-pop":
             argv = _commit(proj, env, {**plan, "workflow/plan-of-plans.md": _POP.format(n=1)},
                            "i1e: approve plan-x")
-        else:
+        elif state == "pop-in-merge-commit-itself":
+            # The lead's form: the branch leaves the POP alone; the POP row is staged in the
+            # merge commit itself (`merge --no-commit`, edit, `commit`), so the range's files do
+            # not hold it but the merge commit changes it against its first parent.
+            _merge(proj, env, {"t.txt": "t\n"}, "unused", pop=False)
+            iu.git_ok(proj, "merge", "--no-ff", "--no-commit", "topic", env=env)
+            iu.write_files(proj, {"workflow/plan-of-plans.md": _POP.format(n=7)})
+            iu.git_ok(proj, "add", "workflow/plan-of-plans.md", env=env)
+            argv = ["git", "commit", "-m", "merge topic\n\n" + _SELF_AUDIT]
+        else:   # merge-without-pop, no-pop-in-project
             argv = _merge(proj, env, {"t.txt": "t\n"}, "merge topic\n\n" + _SELF_AUDIT,
                           pop=False)
     elif check_id == "registry-row":
-        bug = "bug-777" if state == "unknown-bug" else "bug-001"
+        bug = "bug-001" if state == "known-bug" else "bug-777"
         argv = _commit(proj, env, {"a.txt": "a\n"}, f"i1e: fix {bug}")
     elif check_id == "fixed-is-reachable":
         iu.git_ok(proj, "checkout", "-q", "-b", "elsewhere", env=env)
@@ -436,22 +475,41 @@ def test_builtin(cs):
         argv = _commit(proj, env, {"workflow/bug_registry.md": _REGISTRY.format(
             status=f"fixed `{sha[:8]}`", fix=f"`{sha[:8]}`")}, "registry: bug-001 fixed")
     elif check_id == "open-findings":
-        msg = "release 0.2.0" + ("" if state == "release-names-nothing"
-                                 else "\n\nx1-r1-B1 ruled L12")
+        msg = "release 0.2.0" + ("\n\nx1-r1-B1 ruled L12" if state == "release-rules-the-row"
+                                 else "")
         argv = _commit(proj, env, {"pyproject.toml": _PYPROJECT.format(v="0.2.0"),
                                    "workflow/plan-of-plans.md": _POP.format(n=2)}, msg)
     elif check_id == "self-audit-section":
-        lines = "" if state == "merge-without-lines" else "\n\n" + _SELF_AUDIT
-        argv = _merge(proj, env, {"t.txt": "t\n"}, "merge topic" + lines)
+        build = state.startswith("build-merge")
+        summary = "# Summary {{#root}}\n\nwork done\n".format()
+        if state == "build-merge-lines-in-summary":
+            summary += "\n" + _SELF_AUDIT
+        files = {"t.txt": "t\n", **({_SUMMARY: summary} if build else {})}
+        lines = "\n\n" + _SELF_AUDIT if state == "build-merge-lines-in-message" else ""
+        argv = _merge(proj, env, files, "merge topic" + lines)
     elif check_id == "seen-failing":
-        named = "" if state == "test-not-named" else _NAMED
+        named = {"test-not-named": "",
+                 "test-named": _NAMED,
+                 "test-named-in-table-row": (
+                     "| test | E line |\n|---|---|\n"
+                     "| tests/test_alpha.py::test_alpha_one | E AssertionError: alpha missing |\n"),
+                 }[state]
         argv = _merge(proj, env, {"tests/test_alpha.py": _TEST_FILE},
                       "merge topic\n\n" + named + "\n" + _SELF_AUDIT)
     else:
-        args = 'reason="flaky"' if state == "xfail-not-strict" \
-            else 'strict=True, reason="bug-001"'
-        argv = _merge(proj, env, {"tests/test_alpha.py": _XFAIL_FILE.format(args=args)},
-                      "merge topic\n\n" + _NAMED + "\n" + _SELF_AUDIT)
+        if state == "xfail-in-fixture-module":
+            # A fixture module that holds an xfail as data: pytest does not collect it, so it is
+            # not red (GREEN's filter; AC-9 replay of bfc34358).
+            files = {"tests/fixtures/i1e_cases.py": _XFAIL_FILE.format(args='reason="data"')
+                     .replace("def test_alpha_one", "def case_alpha_one")}
+        elif state == "xfail-in-conftest":
+            files = {"tests/conftest.py": ("import pytest\n\nXF = pytest.param(1, marks="
+                                           "pytest.mark.xfail(reason=\"flaky\"))\n")}
+        else:
+            args = 'reason="flaky"' if state == "xfail-not-strict" \
+                else 'strict=True, reason="bug-001"'
+            files = {"tests/test_alpha.py": _XFAIL_FILE.format(args=args)}
+        argv = _merge(proj, env, files, "merge topic\n\n" + _NAMED + "\n" + _SELF_AUDIT)
     before = iu.head(proj, env)
     rc, out, secs = iu.run_bounded(argv, cwd=proj, env=env, timeout=120)
     assert rc is not None, f"the hook hung ({secs:.0f}s):\n{out[-1500:]}"
