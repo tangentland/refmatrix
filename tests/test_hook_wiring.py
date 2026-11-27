@@ -170,11 +170,18 @@ def _tool_entries_follow_the_units(option: str, request) -> None:
     # task-I1.e (L304 (5), L314 item 1): every packaged check compiles into every project and its
     # PostToolUse binds render a PostToolUse entry, so "units that deliver only at PreToolUse"
     # needs a refmatrix that ships no check. At the I1.d rebase: build_no_unit_site (L311 (6)).
-    extra = ({"PYTHONPATH": request.getfixturevalue("_no_check_pp")}
-             if option == "tool-units-deny-gate" else {})
-    r = iu.apply(root, **extra)
-    assert r.returncode == 0, f"fixture: --apply failed: {iu.out_of(r)[-1500:]}"
-    on = iu.dispatch_hooks(proj)
+    # The render recompiles the layers in the process that renders (`delivery_events`), so the
+    # deny-gate case reads the block the no-check child INSTALLED (`--apply --instructions`
+    # with every b3 event), not an in-process render that would see this checkout's checks.
+    if option == "tool-units-deny-gate":
+        r = iu.apply_checks(root, git_hooks=False,
+                            PYTHONPATH=request.getfixturevalue("_no_check_pp"))
+        assert r.returncode == 0, f"fixture: --apply failed: {iu.out_of(r)[-1500:]}"
+        on = json.loads((proj / ".claude" / "settings.json").read_text())["hooks"]
+    else:
+        r = iu.apply(root)
+        assert r.returncode == 0, f"fixture: --apply failed: {iu.out_of(r)[-1500:]}"
+        on = iu.dispatch_hooks(proj)
     pre = iu.dispatch_hooks_of(on, "PreToolUse")
     post = iu.dispatch_hooks_of(on, "PostToolUse")
     if option == "tool-units-deny-gate":
