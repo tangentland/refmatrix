@@ -158,3 +158,7 @@
 2026-11-26T17:28:46Z commit=7b6c8bef verdict=DIRTY findings=19 (3B/7G/4S/5M) report=2026-11-26-0930-i1b3-r1-7b6c8bef.md
 2026-11-26T17:30:04Z commit=8c6e77da verdict=GO findings=2 (0B/0G/0S/2M) report=2026-11-26-0935-h1b-c1-8c6e77da.md
 2026-11-26T22:21:35Z commit=5e70b201 verdict=DIRTY findings=5 (0B/2G/0S/3M) report=2026-11-26-1420-i1b3-c1-5e70b201.md
+2026-11-25T19:20:00Z commit=9afff800 verdict=DIRTY findings=7 (0B/1G/2S/4M) report=2026-11-25-1120-c2-hook-writes-r1-9afff800.md
+2026-11-26T23:20:00Z commit=6a2f837b verdict=DIRTY findings=12 (1B/3G/3S/5M) report=2026-11-26-1520-i1c-r1-6a2f837b.md
+2026-11-26T23:25:00Z commit=7d40e30c verdict=DIRTY findings=14 (4B/5G/3S/2M) report=2026-11-26-1525-u1-r1-7d40e30c.md
+2026-11-27T08:20:00Z commit=22c1a652 verdict=DIRTY findings=4 (2B/0G/0S/2M) report=2026-11-27-0820-i1c-c-22c1a652.md
