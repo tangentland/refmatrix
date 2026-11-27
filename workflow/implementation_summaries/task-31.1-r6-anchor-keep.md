@@ -188,6 +188,7 @@ and 2 in `test_task3_6_r9_remedy`, which `d4680cb3` fixes). {#verify-body}
 | `311r6-green-verify-2` | 12 failed, 2634 passed (47 min, load 16) | **1**: [[#f10]]; the other 11 are bug-297's `test_bug179_anchor_parity` cases |
 
 | `311r6-green-focused` | **483 passed, exit 0, no leak line** on `814b0bb7` (the final src); the L318 focused set: `test_gmd_edit_keeps_anchors`, `test_bug216_remedy_r1` (L315 rewrite), `test_bug216_remedy_l86`, `test_memory_bridge` (bug-316's test included), bug-316's three files, `test_sync_gmd_routing` and the nine guards | none |
+| `311r6-green-focused-2` | **506 passed, exit 0, no leak line** on `6bda9a57` (the final src, L322 included): the set above plus `test_sync_fails_loudly_r1` (F10's moved trigger) and `test_sync_fails_loudly_r2` (the L322 twins) | none |
 
 Ruling L318 put R6 into the 0.88.0 batch. The batch's full suite on merged master is the
 importer gate, so the two shards above ran on `bd047816` only, to find conflicts like F9 and
