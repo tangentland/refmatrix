@@ -348,6 +348,11 @@ _AC7 = {
     "seen-failing/test-named": False,
     # L314: a table row with the full `<file>::<test>` node id and its E line also names it.
     "seen-failing/test-named-in-table-row": False,
+    # L314 (b) as RED notes write it: the node id in one cell, the error in its own cell with no
+    # `E ` prefix, so only the table form accepts it (kills green's M10table).
+    "seen-failing/test-named-in-table-row-plain-error-cell": False,
+    # Its must-fail twin: a `…::test` shorthand is not the full node id (ruled to fail).
+    "seen-failing/test-named-in-table-row-shorthand": True,
     "never-red/xfail-not-strict": True,
     "never-red/xfail-strict-with-row": False,
     # GREEN's survivors (L314 item 3).
@@ -493,6 +498,12 @@ def test_builtin(cs):
                  "test-named-in-table-row": (
                      "| test | E line |\n|---|---|\n"
                      "| tests/test_alpha.py::test_alpha_one | E AssertionError: alpha missing |\n"),
+                 "test-named-in-table-row-plain-error-cell": (
+                     "| test | AC | E line |\n|---|---|---|\n"
+                     "| tests/test_alpha.py::test_alpha_one | AC-1 | AssertionError: alpha missing |\n"),
+                 "test-named-in-table-row-shorthand": (
+                     "| test | AC | E line |\n|---|---|---|\n"
+                     "| \u2026::test_alpha_one | AC-1 | AssertionError: alpha missing |\n"),
                  }[state]
         argv = _merge(proj, env, {"tests/test_alpha.py": _TEST_FILE},
                       "merge topic\n\n" + named + "\n" + _SELF_AUDIT)
