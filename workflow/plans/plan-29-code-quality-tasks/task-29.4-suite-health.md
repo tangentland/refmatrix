@@ -8,7 +8,7 @@ metadata:
   status: in-progress
   plan: plan-29-code-quality
   created: 2026-11-14
-  updated: 2026-11-15
+  updated: 2026-11-26
 ---
 
 # Task 29.4: heal the test suite {#root}
@@ -27,6 +27,10 @@ metadata:
 > families ([[#r6]]), is built after 29.5.
 > Closes, by this spec's text: bug-228, bug-229, bug-231. By T0's text: bug-215, bug-155's
 > residual, bug-170, 168, 127, 130, 190, 091, 196, and the closure gates of plans 6, 7, 8, 15.
+> Plan-6 closed at T0.4's merge (`9848fb4a`); stage 5 closes plans 7, 8 and 15.
+> **Amended 2026-11-26** after the spec alignment check ([[spec-alignment-2026-11-26#row-4]]):
+> stage 5's clean run is two legs at one sha, 29.4d builds the `FULL` runner mode, and this
+> task has no release point of its own ([[#ac-7]], [[#r9]], [[#r10]]).
 > **Decided by the user on 2026-11-14 (ruling L106), and built to here** ([[#user-decisions]]):
 > `plan-review-fable D3` = (a), sharding only after any live touch fails the session, which is
 > stage 4's gate; `plan-review-fable-store D5`, duckdb 1.5.3 before baselines;
@@ -36,6 +40,7 @@ metadata:
 
 rel: part-of -> [[plan-29-code-quality]]
 rel: implements -> [[plan-29-code-quality#t4]]
+rel: amends -> [[spec-alignment-2026-11-26#row-4]]
 rel: depends-on -> [[task-29.1-registry-triage]]
 rel: depends-on -> [[tdd-governance]]
 rel: depends-on -> [[task-23.0-test-sandbox]]
@@ -189,7 +194,7 @@ files 29.5 needs quiet. So they are one task, in stages. {#fold-why}
 | lane | T0.6 (the plan-7 dense re-run) | nothing | long-running, builds no `src/`; any time after stage 1 |
 | 3 | **T0.4 → T0.5** | nothing | they delete `duckdb_view.py`, the `_read_via_duckdb` state in `store.py` and `brief.parse_gmd`, and edit `cli.py`, `verbs.py`, `mcp.py`: dead code is deleted before 29.5 moves it |
 | 4 | none | run tiers and the runner ([[#r1]], [[#r2]]) | its first AC is the live-touch proof ([[#ac-12]]; `plan-review-fable D3` = (a)); needs stage 2's reaper, because shards multiply daemons |
-| 5 | **T0.7** | its clean runs ([[task-t0-suite-trust-sweep#r7-4]], [[task-t0-suite-trust-sweep#r7-5]]) go through the runner; [[#ac-7]] | T0.7's clean run on the sharded runner **is 29.5's baseline** |
+| 5 | **T0.7** | its clean run is two legs at one sha ([[task-t0-suite-trust-sweep#r7-4]], [[task-t0-suite-trust-sweep#r7-5]]; amended 2026-11-26): leg S through the runner on the `rmxtest7` slot, in the `FULL` runner mode that 29.4d builds ([[#r9]]), and leg D in the dev tree; [[#ac-7]] | T0.7's clean run on the sharded runner **is 29.5's baseline**; it closes plans 7, 8 and 15 |
 | after 29.5 | none | derived families ([[#r6]]) | measured useless before the split, precise after (queue review `#p29-4`) |
 {#fold-stages}
 
@@ -208,7 +213,7 @@ requirements, ACs and mutations are otherwise built as written.
 | 4 | T0.3 covers bug-130, 190, 091 | plus bug-228 and bug-231, on the same harness, with the same bands ([[task-t0-suite-trust-sweep#t0-3-bands]]) | queue review `#b3` |
 | 5 | T0.2 covers bug-170, 168, 127 | plus bug-229: [[#r4]] and [[#r5]] | queue review `#b3` |
 | 6 | status `open / diagnosed-loud` ([[task-t0-suite-trust-sweep#t0-3-attempts]], [[task-t0-suite-trust-sweep#t0-3-band-none]], [[task-t0-suite-trust-sweep#r3-1]]) | `deferred: diagnosed-loud, <trial counts>; review <date>` | [[task-29.1-registry-triage#r1-other-writers]] |
-| 7 | [[task-t0-suite-trust-sweep#r7-4]], [[task-t0-suite-trust-sweep#r7-5]]: one `pytest -rA --junitxml` process, about 45 min, in the main tree | `scripts/ptest.sh --tier all` in the main tree (tier (c) included) and in the clone twin; per-node results are read from `outcomes.jsonl` ([[#r2-outcomes]]), and the runner gains no `-rA` or junit flag (ruling L122; this row first asked for both); the twin also runs T0's eight tier-(c) files with plain `pytest -rA`; "clean" keeps T0's definition word for word | queue review `#b3` |
+| 7 | [[task-t0-suite-trust-sweep#r7-4]], [[task-t0-suite-trust-sweep#r7-5]]: one `pytest -rA --junitxml` process, about 45 min, in the main tree | `scripts/ptest.sh --tier all` in the main tree (tier (c) included) and in the clone twin; per-node results are read from `outcomes.jsonl` ([[#r2-outcomes]]), and the runner gains no `-rA` or junit flag (ruling L122; this row first asked for both); the twin also runs T0's eight tier-(c) files with plain `pytest -rA`; "clean" keeps T0's definition word for word. **Amended 2026-11-26:** the main-tree run is two legs at one sha, and the twin's runner run is the slot leg ([[task-t0-suite-trust-sweep#r7-4]]) | queue review `#b3` |
 | 8 | [[task-t0-suite-trust-sweep#r7-8]]: four plan-7 deferral rows re-owned to "plan-20 evals" | "no host plan; backlog (L33)". Plan-20's three tasks hold none of them | queue review `#dup-2` |
 | 9 | Ruling O7's "immediate isolated re-run" | unchanged, and it is the **only** re-run this task allows ([[#decisions]] plan-29 D14) | this spec |
 | 10 | R0.1 to R0.8 apply to T0's sub-tasks | they apply to everything in this spec too ([[#r10]]) | queue review `#ord-6` |
@@ -699,7 +704,11 @@ before the merge commit:
    finding, and any non-zero exit of the lint gate;
 4. writes `workflow/review-output/merge-gate-<merge head sha>/`, as [[#r2]] does.
 
-`CLAUDE.md`'s git workflow and `#before-commit` list name this command. The gate compares by
+**Adopted (Q99 = a, 2026-11-26):** the gate is a dev-tree step in [[orchestration#task]]
+step 6, before each merge commit. The lanes cannot run the `devtree` tier, so this step is
+where those files run for a merge. The ORCHESTRATION edit is the lead's commit. At approval
+`CLAUDE.md`'s git workflow and `#before-commit` list were to name this command; `CLAUDE.md`
+is not edited for it ([[#r8]]). The gate compares by
 E line against the previous gate's `failures.jsonl`: a row that is still open is recorded as
 seen, and a new node id or a new E line fails the gate. After stage 5 the previous gate's file
 is empty, and so any failure fails it. {#r7-list}
@@ -713,18 +722,26 @@ touched files) blocks every merge until it is fixed or marked `xfail(strict=True
 
 ### R8: the docs say what is true {#r8}
 
-- `CLAUDE.md#development-commands` and `.claude/PROJECT_PROFILE.md#commands`: the run-tier
-  commands and the merge gate, beside the plain full command. Suite size and time are quoted
-  from stage 5's `summary.txt`, with its date. (29.1 has already replaced the stale "~13 min"
-  and "~1380 tests" with the measured 4,883 and 58:37; this is the second, final update.)
+- **`CLAUDE.md` and `.claude/PROJECT_PROFILE.md` are not edited by this task** (amended
+  2026-11-26). At approval this bullet put the run-tier commands and the merge gate into
+  `CLAUDE.md` `#development-commands` and the profile's `#commands`. Commands go into skills
+  ([[refmatrix/adr-0007-instruction-architecture#always-on]]), so that text is I1.d's
+  `lane-verify` ([[task-I1.d-first-skills]]; census rows R059 to R062,
+  [[instruction-census-2026-11-24]]).
+- **Stage 5 supplies the dated numbers** that skill quotes: the suite size and time from leg
+  S's `summary.txt`, with its date and its load ([[#ac-7]]), in this task's summary.
+- **One stale clause is named for the lead.** `CLAUDE.md` `#test-discipline` rule 9 keeps the
+  old single lane "and for the release gate's full suite". Since L286 that suite runs on the
+  `rmxtest7` slot ([[orchestration#full-suite]]). The rule-9 fix is the lead's commit, not
+  this task's. Census row R059, which `lane-verify` carries, holds the same clause.
 - `workflow/TDD_GOVERNANCE.md`: one paragraph: what a review round runs and what the merge gate
   runs.
 - `workflow/test_mock_registry.md`: any new double.
 {#r8-list}
 
-`CLAUDE.md` and `.claude/PROJECT_PROFILE.md` are instruction files. Their edits are part of
-what the user approves with this plan; the implementer makes exactly the edits named here and
-quotes the diff in the summary. {#r8-instruction-note}
+`CLAUDE.md` and `.claude/PROJECT_PROFILE.md` are instruction files. At approval their edits
+were part of what the user approved with this plan. This task now makes none: the rule-9 fix
+is the lead's commit, and the lead quotes its diff. {#r8-instruction-note}
 
 ### R9: 23.0's open ends {#r9}
 
@@ -735,14 +752,45 @@ to rework the sandbox, so it settles them:
 1. **23.0 `#r3` is amended.** It forbids "any `open` (write OR read)" under a live `.refmatrix/`.
    bug-230 added one read-only allow, for the checkout's own `.refmatrix/.refmatrix_ignore`
    (`rmx_sandbox.read_allow`). One amends line in 23.0 says so and names bug-230.
-2. **23.0 AC-7 and AC-8 (the user lane and the VM lane) are deferred, with rows.** Neither has
-   run: 23.0's summary says so, and there is no deferral row. Both need one-time operator setup
-   that only the user can do (the `rmxtest` account and its sudoers entry; the Tart VM, which
-   the user placed on the M1 Mac mini). Each gets a row in `workflow/deferral_registry.md` with
-   that reason, 23.0 as its origin and a review date, and 23.0's status line says "completed,
-   AC-7 and AC-8 deferred (rows …)". ([[#decisions]] plan-29 D20.)
-3. **The lanes run the plain command**, which stays valid ([[#r1-also]]). When a lane is set up
-   it can run `scripts/ptest.sh` too; nothing here prevents it and nothing here builds it.
+2. **23.0 AC-7 and AC-8 (the user lane and the VM lane) get rows that say what became of
+   them.** *Amended 2026-11-26. At approval both were deferred for one-time operator setup that
+   only the user could do (the `rmxtest` account and its sudoers entry; the Tart VM). That
+   premise is stale: the slot lanes exist (`rmxtest1..3` on the mini, `rmxtest1..6` and
+   `rmxtest7` on this workstation; L275, L286).* Neither AC has run as 23.0 wrote it, and there
+   is no deferral row. Each gets a row in `workflow/deferral_registry.md`, with 23.0 as its
+   origin and a review date:
+   - **AC-7, the user lane: superseded by the slot lanes; owner T0.9 (d)**
+     ([[task-t0.9-test-isolation#d-mini]], [[task-t0.9-test-isolation#lanes]]);
+   - **AC-8, the VM lane: not now** (T0.9 D3: the mini holds no store, so a VM adds little;
+     [[task-t0.9-test-isolation#decisions]]).
+
+   23.0's status line says "completed, AC-7 superseded and AC-8 not now (rows …)".
+   ([[#decisions]] plan-29 D20.)
+3. **The slot lanes run the plain command**, which stays valid ([[#r1-also]]). **29.4d builds
+   one runner mode, for the full-suite slot** (amended 2026-11-26,
+   [[spec-alignment-2026-11-26#row-4-rulings]] ruling 1; at approval: "nothing here builds
+   it"). Today `lane-local.sh` runs plain pytest and copies back one log, and the runner's
+   run directory is written inside the slot's worktree and removed with it, so L286's command
+   cannot produce [[#ac-7]]'s run. In the **`FULL` runner mode** (`LANE_RUNNER=ptest`, accepted
+   only with `LANE_GROUP=FULL`), `scripts/lane-local.sh`:
+   - runs `scripts/ptest.sh --name <log-name>` with the caller's runner arguments in the
+     slot's worktree, in place of plain pytest;
+   - copies the whole run directory back to `<repo-dir>/workflow/review-output/<log-name>/`;
+   - records the worktree's `git status --porcelain`, over the paths
+     [[task-t0-suite-trust-sweep#r7-4]] names, after the runner exits and before the worktree
+     is removed, as `worktree-status.txt` in the copied directory; its first line names the
+     sha and says the status was taken, so an empty status is not read as a missing one;
+   - exits with the runner's exit code. A copy that fails or a status that cannot be taken is
+     a non-zero exit with `DID NOT COMPLETE` and the reason on stderr.
+
+   Without `LANE_RUNNER`, `LANE_GROUP=FULL` runs plain pytest as today
+   ([[orchestration#full-suite]]), and groups A and B are unchanged; `LANE_RUNNER` with group A
+   or B is refused. **Proved by** `tests/test_test_lanes.py` (extended), the script run as a
+   subprocess with a fake `sudo` on `PATH` (an external binary, registered in
+   `workflow/test_mock_registry.md` as the fake `tart` is): the runner command reaches the
+   slot; the directory and the status record come back; a failed copy exits non-zero; a group
+   A call's slot command is unchanged. The real run is leg S. `lane-local.sh` is a gate
+   script, so its change is mutated as `src/` is (Q74 = a, L244).
 {#r9-list}
 
 ### R10: rules for every stage {#r10}
@@ -750,15 +798,25 @@ to rework the sandbox, so it settles them:
 - **T0's R0.1 to R0.8 apply to this spec's additions as they do to T0's sub-tasks**
   ([[task-t0-suite-trust-sweep#rules]]): re-verify every cited site at the branch base; compare failures by E line; every
   run is a log that states its exit code; RED first, and a mutation fails and does not hang; no
-  skip is added and no test is weakened; sandbox discipline; one ch-bsd round per sub-task
-  range.
+  skip is added and no test is weakened; sandbox discipline; and review as R0.8 now reads
+  (L244, Q72 = b): [[orchestration#task]]'s one ch-bsd pass on a large change, a confirm-lite
+  only after a BULLSHIT fold, the verify set, and mutations on the `src/` change, a gate script
+  counting as `src/` (Q74). No round is repeated until CLEAN. At approval the last item was
+  "one ch-bsd round per sub-task range".
 - **No install window (R0.7).** Nothing in this task may make `rmx install-hooks --check` report
   drift on an existing install. The queue review asks for this rule on all five plan-29 tasks.
-- **One release point, after stage 5.** What ships is test, script and doc changes, T0.4's and
-  T0.5's `src/` deletions and remedies, and any clock parameter [[#files-src-note]] allows.
-  T0.5 changes an MCP tool, so the release carries a `/mcp` reconnect note. It changes neither
-  hooks nor the store on disk, so it ships under the user's standing go (`plan-review-fable
-  D4`, decided, L106): the suite equals the baseline by E line, and the user is told first.
+- **No release point of this task's own.** *Superseded 2026-11-26 by L270 and L292; L201 had
+  already amended it. At approval: one release point after stage 5, under the user's standing
+  go (`plan-review-fable D4`, L106).* L201 released what had merged by 0.85.0, and L270 and
+  L292 batch what follows. **Stage 5 joins the release batch in flight**
+  ([[release-plan#queue-releases]]). It ships test, script and doc changes only: no `src/`, no
+  hook output, no change to the store on disk.
+- **Leg S plus leg D can be that batch's gate** ([[#ac-7]]) when their sha is the batch's
+  final `master`. The two legs are then the one full suite on merged `master` that
+  [[orchestration#release]] step 2 asks for, compared by E line with the previous release's
+  log. By [[task-t0-suite-trust-sweep#r7-4]]'s sha rule, that is a batch with no
+  hook-generator change against the deployed sha. If `master` moves after the legs, the batch
+  runs its own gate.
 - **Branches.** One branch per sub-task from the `master` that holds the stage before, merged
   `--no-ff`. T0's sub-tasks keep T0's branch names. Work happens in littlebig clones.
 {#r10-list}
@@ -836,22 +894,38 @@ to rework the sandbox, so it settles them:
   - Each row's status is written in 29.1's grammar with the fixing sha, after
     `git merge-base --is-ancestor <sha> master` succeeds.
   {#ac-6}
-- **AC-7: T0.7's clean run, through the runner, in at most 20 minutes.**
-  - **Clean, by T0's definition** ([[task-t0-suite-trust-sweep#r7-4]]): in the main tree, `scripts/ptest.sh --tier all`
-    (tier (c) included) at a committed `master` sha that holds every stage: every shard exits 0;
-    0 failed and 0 errors; no SkipGate line; no reaper line; collected = passed + pinned skips.
-    T0's preconditions hold as written (GMD gate green, hooks in sync, a clean and unmoved tree,
-    the lead told first). Ruling O7 is the only exception to "exit 0".
-  - **The clone twin** ([[task-t0-suite-trust-sweep#r7-5]]): the same sha, the same command, in a littlebig clone; tier (c)
-    is reported as not run there; its only skips are the pinned clone-only set.
-  - **The time:** three consecutive clone runs of tiers (a) + (b) + (d), each started at a
-    1-minute load average ≤ 8.0 on the 16-core dev machine, each ≤ 20:00 by the runner's own
-    measurement, each clean. A run that started above 8.0 is labelled and does not count; it is
-    not discarded from the summary. Tier (c)'s wall time is reported beside them.
+- **AC-7: T0.7's clean run, through the runner, in at most 20 minutes.** *Amended 2026-11-26
+  ([[spec-alignment-2026-11-26#row-4]]; Q98 = a).*
+  - **Clean, by T0's definition, in two legs at one sha**
+    ([[task-t0-suite-trust-sweep#r7-4]]). Leg S: on the `rmxtest7` slot,
+    `scripts/ptest.sh --tier all` in the `FULL` runner mode ([[#r9]]), with tier (c)
+    reported as not run there. Leg D: in the main tree under the `lockf` lane,
+    `--tier devtree`, then the two files T0 names. The sha is a committed `master` sha that
+    holds every stage, and the first one after a deploy and install window with no
+    hook-generator diff against the deployed sha. In each leg: every shard exits 0; 0 failed
+    and 0 errors; no SkipGate line; no reaper line; collected = passed + pinned skips. T0's
+    preconditions bind as T0 now writes them: the GMD gate green; for leg D, hooks in sync, a
+    clean and unmoved tree and the lead told first; for leg S, a worktree status recorded at
+    the end that lists nothing. Ruling O7 is the only exception to "exit 0".
+  - **The clone twin** ([[task-t0-suite-trust-sweep#r7-5]]): its runner half is leg S, one
+    run for both, and its only skips are the pinned clone-only set. T0's eight-file run and
+    the lint-count equality stay, as `tholley` in a littlebig clone under the `lockf` lane.
+  - **The time (plan-29 D15 stands; Q98 = a):** three consecutive runs of tiers (a) + (b) + (d)
+    on the `rmxtest7` slot, leg S being the first, each started at a 1-minute load average
+    ≤ 8.0 on the 16-core dev machine, each ≤ 20:00 by the runner's own measurement, each clean.
+    The lead drains both lane groups for about an hour for the three. A run that started above
+    8.0 is labelled and does not count; it is not discarded from the summary.
+    **One further run is a labelled reading with lanes in flight:** the summary gives its load
+    and what was running ([[orchestration#timing-conditions]]), it does not count towards the
+    three, and the 20:00 bound does not bind it. A failure in it is a registry row, not a gate
+    failure. Tier (c)'s wall time, from leg D, is reported beside them. The four readings feed
+    29.5's G5 choice (Q73, L244).
   - **Every failure of the R0 digest is accounted for:** each maps to a row this task or T0
     closed, with the closing sha, or to a `diagnosed-loud` row.
-  - **The main-tree run's directory is 29.5's baseline.** Its sha, its `summary.txt` and its
-    `failures.jsonl` are committed, and [[task-29.5-split-giant-modules#r4]] names them.
+  - **Both legs' run directories are 29.5's baseline** (at approval: the main-tree run's
+    directory). Their sha and their `summary.txt` and `failures.jsonl` files are committed,
+    and [[task-29.5-split-giant-modules#r4]] names them.
+  - **The `FULL` runner mode** is proved by [[#r9]] item 3's tests and by leg S itself.
   {#ac-7}
 - **AC-8 (sub-task 29.4f, after 29.5): the family is computed and back-tested.** `--family`
   prints a reason for every file. For a synthetic change to one module, a test that imports it
@@ -972,7 +1046,7 @@ holds the stage before, with RED → GREEN → ch-bsd.
 | lane | T0.6 | [[task-t0-suite-trust-sweep#t0-6]] | anything after stage 1 |
 | 3 | T0.4, then T0.5 | [[task-t0-suite-trust-sweep#t0-4]], [[task-t0-suite-trust-sweep#t0-5]] | — |
 | 4 | 29.4a | [[#ac-12]] first, then [[#r1]], [[#r2]], [[#r7]] | — |
-| 5 | T0.7 + 29.4d | [[task-t0-suite-trust-sweep#t0-7]] through the runner; [[#r8]], [[#r9]]; [[#ac-7]] | — |
+| 5 | T0.7 + 29.4d | [[task-t0-suite-trust-sweep#t0-7]] (no `src/` change); the `FULL` runner mode and 23.0's rows ([[#r9]]); [[#r8]]; [[#ac-7]]: leg S on `rmxtest7` and leg D in the dev tree, at the first `master` sha after a deploy and install window with no generator diff; closes plans 7, 8 and 15 | — |
 | after 29.5 | 29.4f | [[#r6]] | 29.2, 29.3 |
 {#order-table}
 
@@ -999,7 +1073,8 @@ table is what this spec adds.
 | `tests/test_plan4_remedy.py`, `tests/test_task21_1_recall_skip.py` | bug-231, bug-228 |
 | the 28 files that call `spawn_daemon_subprocess`; the files R0's band selects for [[#r3-scope]] | roots; bound replacements |
 | `pyproject.toml` | `pytest-timeout` in `dev`; `[tool.pytest.ini_options]` (`timeout`, `timeout_method`, `norecursedirs`) |
-| `CLAUDE.md`, `.claude/PROJECT_PROFILE.md`, `workflow/TDD_GOVERNANCE.md` | [[#r8]] |
+| `workflow/TDD_GOVERNANCE.md` | [[#r8]]. `CLAUDE.md` and `.claude/PROJECT_PROFILE.md`, listed here at approval, are not edited |
+| `scripts/lane-local.sh`, `tests/test_test_lanes.py` | the `FULL` runner mode and its tests ([[#r9]] item 3), in 29.4d |
 | `workflow/plans/plan-23-bounded-write-harness-tasks/task-23.0-test-sandbox.md`, `workflow/deferral_registry.md` | [[#r9]] |
 | `workflow/plans/task-t0-suite-trust-sweep.md` | the amends lines of [[#fold-deltas]], if the lead has not already made them |
 | `workflow/bug_registry.md` | rows 228, 229, 231 (and T0's rows, by T0's sub-tasks); two new rows for the product observations of [[#r3-bug231]] and [[#r3-bug228]] |

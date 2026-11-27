@@ -384,3 +384,286 @@ Nothing in plan-24 is built (no `mod/`, `modgen.py`, `httpsock.py`, `_entry.py`,
 Files: `/Users/tholley/claude_tools/refmatrix/workflow/plans/plan-31-pre-mod-loose-ends-tasks/task-31.5-scan-prompt-block-measure.md`, `/Users/tholley/claude_tools/refmatrix/workflow/plans/plan-21-agent-context-usage-tasks/task-21.5-tool-used-signal.md`, `/Users/tholley/claude_tools/refmatrix/workflow/plans/plan-24-mod-transport.md` and `/Users/tholley/claude_tools/refmatrix/workflow/plans/plan-24-mod-transport-tasks/`.
 
 {#rows-14-16-end}
+
+## Rows 9-10: align-r9-10 (31.2, plan-30), at `9e6204f9` {#rows-9-10}
+
+align-r9-10 report: rows 9 and 10 need amendments only, no re-spec; nothing in either row has been built since approval, and every requirement is still needed.
+
+Read at master `9e6204f9`, read-only. Nothing was run, changed or committed.
+
+**Verdicts**
+
+| Spec | Verdict | Main reason |
+|---|---|---|
+| `task-31.2-learned-evidence-agreement` | **amend** | Q38 = a (L162) is not written in; bug-302 added purge callers; the test file name breaks `#test-discipline` rule 1 |
+| `plan-30-materialisation` | **amend** | `#order` and `#t6` lack G22 and G30; `#t6` still orders a ch-bsd round on the 30.6 spec |
+| `task-30.0-disk-tier-probe` | **aligned** | every cited site holds |
+| `task-30.1-adjacency-mapping-adapter` | **amend** (one line) | AC-7 orders a full suite on the branch |
+| `task-30.2-vectorised-adjacency-build` | **amend** | R1's SQLite leg is dead (S1); R5's warning line has no block kind in 31.5's capture |
+| `task-30.3-disk-tier-fate` | **aligned** | every cited site holds |
+| `task-30.4-daemon-adjacency-ppr-op` | **amend** | R6's warning line (same block issue, and repeated per prompt); the private read-store count; the daemon fixtures against T0.9 (c) |
+| `task-30.5-load-bitmap-row-read` | **amend** (minor) | S1 removed two of R0's `len()` sites and one cited test file |
+
+Process text in all of them (spec rounds, a bsd round per task, confirm-lites) is already replaced by L244's ruling (`proportionality-review-2026-11-25#ruling-text`, rows 102-112), so I list none of it.
+
+**Row 9: task-31.2**
+
+The base code is unchanged where the spec reads it:
+- `purge_entity` (`store.py:6456-6557`) and `_bulk_purge_ids` (`:6972-7029`) still delete no `linkage_evidence`.
+- `vacuum` step 3 (`:8020`) still looks at the entity side only and logs nothing.
+- `_apply_event_body` (`:8528-8636`) still has no case for `rel_evidence_clear` or `pending_refs_clear`.
+- bug-107, 247, 259, 260, 262 and 203 are all still open in the registry.
+
+| Anchor | Status | Evidence | Amendment |
+|---|---|---|---|
+| header, `#r7-line`, `#r7-line-table`, `#r7-line-default`, `#q38`, `#rev-r3-open`, `#l149` | superseded | L162: Q38 = a; the spec was last touched at `59915414` (2026-11-15) | strike reading (b) and "Open with the user: Q38"; R7, AC-7 and AC-9 stand as written for (a) |
+| `#baseline-code-table`, `#baseline-callers-table` (line cites) | moved | pinned to `f3a508f`; today `purge_entity` 6456, `_bulk_purge_ids` 6972, `vacuum` 7971, `dump_catalog_to_log` 8238, `rebuild_index_from_log` 8638, `cli.py:9014` → 9210; the `sync.py` and `ingest.py` lines are unchanged | none; R0 re-reads after 29.5 |
+| `#baseline-callers-table`, `#ac-5`, mutation 8 | amend | bug-302 (`9edfdbf1`, `21125243`, on master) added three purge routes: `_purge_memory_blocks` via `forget_memory` (`store.py:2826-2828`) and `bulk_forget_memories` (`:3117-3119`), and `purge_orphan_gmd_blocks` (`:6675`, `rmx memory dedup --orphan-blocks`) | add the two rows to the table and the two callers to AC-5's parametrised list; R2 already covers them, since they go through `_bulk_purge_ids` |
+| `#r4-body`, `#r5-steps` (vacuum step 2 "goes through R4") | holds, imprecise | step 2 and `untrack_by_path` call `_purge_paths` → `_bulk_purge_ids` (`store.py:7950-7969`, `:8016`), never `purge_path`; this was true at `f3a508f:8287` too | name `_purge_paths` as the site that opens the manifest scope for step 2 |
+| `#baseline-probe` | moved | the clone `/Volumes/littlebig/refmatrix-spec-29-7` is gone; branch `spec-29-7-learned-rekey` and `a63d120` still exist, and the probe file is readable from the branch | cite the branch path, not the clone |
+| `#r0`, `#baseline-*` scripts | holds | `workflow/measurements/plan-31b-spec-census/{orphan_census,resolvable_split,sync_refusal_probe}.py` and their logs are in the tree | none |
+| `#r1`, `#r1-kind`, `#ac-11` | holds, cites moved | the literal is at `daemon.py:4698` and `:4727`, the suffix set at `:4715-4718` (spec: 4581, 4610, 4598) | AC-11's static leg needs a planted must-fail case (`#test-discipline` rule 5) |
+| `#r2`, `#i1` | holds | see above; `linkage_evidence` is still indexed on `entity_id` and `(linkage_id, concept_id, entity_id)` (`duckdb_catalog.py:199-201`) | none |
+| `#r3`, `#r3-sites`, `#r3-gmd`, `#r3-invalidate`, `#r3-invalidate-gmd`, `#ac-1`, `#ac-2`, `#ac-14` | holds | `purge_path` has no `keep_learned` (`store.py:6713`); `purge_legacy_relpath_doc` does not exist yet (31.1, row 5, unbuilt; its `#r6`, `#r6-removed` and `#ac-11` anchors resolve); `-i` still purges in-process (`cli.py:9207-9210`) | none |
+| `#r3-memory`, `#ac-13` | holds | `_memory_owned_anchor_ids` and `MemoryOwnershipError` at `store.py:6759-6818` | none |
+| `#r4` to `#r4-restore`, `#ac-3`, `#ac-4`, `#ac-15` | holds | no `.refmatrix/removal` writer in `src/`; 22.2 and 22.6 spec anchors resolve | none |
+| `#r5`, `#r5-report`, `#r5-dry-run`, `#ac-6` | holds | `vacuum()` takes no `dry_run` and returns three keys (`store.py:7971-8030`) | none |
+| `#r6`, `#r6-replica-clears`, `#ac-8`, `#ac-12` | holds | the only replay change since approval is `b1b8df4d`, which orders `memory_content` by authoring time (`store.py:8795-8807`) and touches no evidence rule | none |
+| `#r7-rule`, `#r7-reattach`, `#r7-delete`, `#ac-7`, `#ac-9` | holds | D14 in `ledgers/decisions.md:28` | AC-7's "the delete made to fail after the write" should say how, without patching the function under test (rule 4) |
+| `#r8`, `#ac-10` | holds | — | none |
+| `#r9`, `#ac-16` | holds; overlaps I1.d | `rmx rebuild --from-log --yes` has no `--force` (`cli.py:10748-10772`); `_op_rebuild_index` at `daemon.py:6862`; ORCHESTRATION `#release` step 4 still says a store-changing release needs its own go. I1.d's `live-surgery` unit (R006) already lists `vacuum` in its trigger (`instruction-census-2026-11-24.md:37`), so it owns the "announced, backed up" enforcement in agent sessions | see user question 1 |
+| `#acceptance-intro`, `#files` (`tests/test_bug107_learned_evidence.py`) | superseded | `#test-discipline` rules 1 and 2 (the 2026-11-15 audit, after L149): no `test_bug<N>*` file; one file per feature under `tests/<module>/` after 29.5 | name the file for the behaviour, in the removal and replay test dirs 29.5 leaves; extend `test_grep_learning_replay.py`, `test_untrack.py` and `test_purge_path_batched_lance.py` where the path is already tested |
+| `#layout` | holds | 29.5 `#map-store-table` still places the methods in `store_removal.py`, `store_replay.py` and `store_links.py` (task-29.5 lines 249-252); whether bug-302's new methods are in that map is align-r6-8's | none |
+| `#mutations` (34), `#census` | holds | covered by L244 as the `src/` mutation table; `_op_vacuum` still holds `_store_lock` for the whole call (`daemon.py:4373-4377`) | none |
+| plan-32 overlap | none | `retriage-2026-11-24.md:69`: row 9 "keep" | none |
+
+**Row 10: plan-30**
+
+`pagerank.py`, `ppr.py`, `enrich.py`, `net.py`, `query.py` and `assoc.py` have no commits since the plan's base `6676f39`, so every source cite in 30.1, 30.2 and 30.3 holds word for word. `load_bitmap` (`store.py:4545-4562`) is unchanged. bug-243 is still open. The plan-29 deliverables it waits on (`tests/census/`, `tests/oracles/`, `tools/split_maps/symbol_map.json`, `scripts/derive-digest.py`) do not exist yet; their anchors in 29.2, 29.3 and 29.5 all resolve.
+
+| Anchor | Status | Evidence | Amendment |
+|---|---|---|---|
+| plan `#order`, `#t6-summary` | amend | POP row 10 puts G22 after release C and folds G30 into 30.6, and cites `plan-30-materialisation#order` for it; the plan's `#order` names neither, and `#t6` says "ch-architect on Fable, then ch-bsd" (no bsd on specs: L165, L244) | write the POP's order into `#order`; drop the bsd round from `#t6`; 30.6 is specced when it enters the L232 window |
+| plan `#depends`, `#releases`, `#decisions` D1-D13 | holds | `_DERIVE_PASS_MODULES` at `store.py:695`; `pagerank.py` is still a pass module | none |
+| 30.0 `#known`, `#r0`-`#r4`, `#ac-1`-`#ac-8` | holds | all nine listed store methods, `merge_slots`, `compact-log` and the `_log_event` docstring are present; the tier code is as quoted (`pagerank.py:156-230`) | none. Note for R0: 31.2 lands first and makes `vacuum` log, and bug-302 added `purge_orphan_gmd_blocks`; the census family picks both up |
+| 30.1 `#r1`-`#r4`, `#ac-1`-`#ac-6` | holds | the four cited test files exist | none |
+| 30.1 `#ac-7`, 30.2 `#ac-10`, 30.5 `#ac-8` ("the suite equal by E line") | superseded | ORCHESTRATION `#task-verify` (never a branch full suite); L286 (a full suite only on merged master, on `rmxtest7`) | see user question 3 |
+| 30.2 `#r1-body` ("both backends … SQLite") | gone | S1 deleted the SQLite backend (`56a7ee04`, `0d0655a0`, on master; L182) | strike the SQLite sentence. The seven kept `sqlite` lines in `pagerank.py` (`:505-525`) belong to 29.2 R7 deploy B (`tests/test_single_backend.py:427-449`); if that deploy leaves any, release B is the only other place they may go |
+| 30.2 `#r5-body`, `#ac-5`, `#ac-9`; 30.4 `#r6` ("one line where the bundle warnings go"), `#ac-6` | amend | since the base, scan text is a list of blocks fitted to a byte cap and captured by kind (`scan.py:1142-1183`; `5b38d71c`, `c3e04d39`). `telemetry.CAPTURE_KINDS` (`telemetry.py:2195`) has six kinds and an unknown kind raises (`:2287`). Bundle warnings today live inside the content bundle (`scan.py:1063`), which is absent when there is no content match | say where the line goes: inside the content bundle, or a new block with its own capture kind and a fit position the cap cannot drop. The "is said" assertions must run under the cap |
+| 30.2 `#r2`-`#r4`, `#ac-1`-`#ac-8` | holds | five `build_adjacency` callers (`net.py:139`, `enrich.py:126`, `ppr.py:211`, `:269`, `daemon.py:6885`) and one `cached_adjacency` caller (`context.py:674`); `has_dirty_fragments` at `store.py:1221` | none |
+| 30.3 (all) | holds | — | none |
+| 30.4 `#r2`, `#r3`, `#r4`, `#r5`, `#ac-1`-`#ac-3`, `#ac-7`-`#ac-21` | holds | `_snapshot_lock` `daemon.py:872`, `_snapshot_catalog` 2913 (the replace at 2959), `_MemMirror.refresh` 401, `_open_read_store` 2743, `_read_with_fallback` 5290 with 16 call sites, `CLI_OPS` 7017; `_ppr_rerank` (`scan.py:825-891`) unchanged; the op set is identical to the base (89 ops) | none |
+| 30.4 `#r7-list`, `#census-table` (`_read_with_fallback` row) | amend | three private read-store sites now, not two: `_op_context` 5205, the brief compile 5850 (T0.5), `graph_recall` 6682 | correct the count; the provider registers no demand, so the rule is unchanged |
+| 30.4 `#r8`, `#ac-14`, `#r0` item 7 | holds | `merge-verb-aliases` is still a bare `ping` gate that copies over the snapshot (`cli.py:4377-4413`); it remains the only publisher outside the daemon; the new hook-writes drain requests a snapshot (`daemon.py:2373-2374`) | none |
+| 30.4 `#acceptance-labels`, `#test-strategy-list`, `#ac-3`, `#ac-4`, `#ac-5` | amend | 23.0's sandbox is built; T0.9 (c), the kit with `hold_writer()` and `saturate()`, is "shared by every daemon test from T1 on" (L171), is unbuilt, and row 10 does not wait on it | take the held-writer and full-pool fixtures from `tests/daemons.py`; add T0.9 (c) to row 10's waits for 30.4, or have 30.4 add them to the kit's file. The lead's call |
+| 30.4 `#ac-16`, release C | amend | L226 marks a regime in 31.5's capture at each I1 install window; U1 does the same (`task-U1` line 215) | release C is a regime mark for 31.5 and U1: it changes the rerank path, and D1 may change its output |
+| 30.4 `#r1` (the ADR) | holds | `docs/adr/` holds 0001-0005 and 0007; 0006 is 29.5's | none |
+| 30.5 `#r0` item 4, `#r2`, `#ac-3` | amend | after S1, `_migrate_legacy_bitmaps_if_needed` is gone and `_flush_current_binding` has no `len()`. Per-call sites today: `load_bitmap` `store.py:4552`, `link_many` 4913 and 4922, `_flush_fragments_duckdb` 4328, so four calls in three functions (spec: five in four). Cold: `_write_all_fragment_rows` 4383 | correct the list and AC-3's RED count; R2's "two flush functions" is one |
+| 30.5 `#census-table` | amend | `tests/test_duckdb_migrate.py` is gone (S1); the other nine files exist | drop it |
+| 30.5 `#r1`, `#r3`-`#r5`, `#ac-1`, `#ac-2`, `#ac-4`-`#ac-7` | holds | pyroaring is 1.1.0 in both venvs; `link_many` has one caller (`cli.py:8585`) | none |
+| G22, G30 (outside plan-30's files) | noted | G22's coupling to the rewritten build is already in POP `#flags` (lines 215-216). G30's `#done` still orders "a ch-bsd round over the measurement"; L244 Q75 made it the lead's read, and the file was last touched 2026-11-13 | L244's edit to G30 `#done` has not landed |
+| plan-32 overlap | none | `retriage-2026-11-24.md:70`: row 10 "keep" | R006's trigger has no re-derive command, so release B's fleet `pagerank` re-derive stays a lead-run window, not a unit |
+
+**Questions for the user**
+
+1. **31.2 `#r9`: after it deploys, any `rmx vacuum` on any store runs D14's re-attach and delete, not only the lead's announced run.**
+   - R9 says every store other than dev is "a separate user go, with its own census first", and no code enforces that.
+   - The routes are a typed `rmx vacuum` and the hub scheduler (`rmx schedule add … vacuum`, `scheduler.py:22`, `cli.py:2984`). No `~/.refmatrix/schedule.json` exists on this machine today.
+   - Recommendation: (a) keep the spec. Write into R9 that I1.d's `live-surgery` unit is the guard in agent sessions, and add a pre-deploy check that no store has a scheduled `vacuum` job. The manifest and fail-closed rules already make the run auditable.
+   - Alternative: (b) put the learned-orphan step behind an explicit flag, so a routine vacuum only counts them. That changes R5, R7 and AC-6, AC-7, AC-9.
+
+2. **30.2 `#r5` and 30.4 `#r6`: the warning line prints on every prompt while the condition lasts** (an unrestarted daemon after a deploy is `daemon-old` on each prompt).
+   - Your 2026-11-26 rule is that hook text is paid in tokens and a repeated warning is a defect.
+   - Recommendation: (a) say it once per context per reason, through I1.b2's once ledger, and count it in the `query.log` row every time.
+   - Alternative: (b) every prompt, as specced.
+
+3. **The full-suite ACs in 30.1, 30.2 and 30.5.**
+   - Recommendation: (a) as Q73 did for 29.3 and 29.2: the verify set on the branch, and the release gate's full suite on merged master (releases A and B are both major) is the AC's run.
+   - Alternative: (b) keep a per-task full suite on `rmxtest7`, one at a time.
+
+One thing for you to rule, not the user: whether the specs' in-process spies and faults stand under `#test-discipline` rule 4, which postdates them. They are 30.0 R3's `_adj_log_size` patch, 30.5 AC-2's `BitMap64` counter, 30.2 AC-5 and AC-6, and 30.4's `os.replace` fault and connection counter. I recommend they stand: each acts on a collaborator, is in the mock registry, and none patches the function under test.
+
+{#rows-9-10-end}
+
+## Rows 11-13: align-r11-13 (26.5-26.8, 25.2, 25.3, bug-185, 23.1, 23.2, 23.5), at `34607998` {#rows-11-13}
+
+align-r11-13 report: rows 11-13 are all still needed and nothing in them is built, but none dispatches as written: 25.2's R0, bug-185 and 23.1c need a re-spec, the 26.6 R3 residual is aligned, the rest amend.
+
+**Alignment Report: POP rows 11-13**
+
+Read-only; nothing changed or committed. Code pinned at `34607998` (`git diff 34607998 ad5ed210 -- src tests` is empty). U1 read in `/Volumes/littlebig/refmatrix-green-u1` at `7d40e30c` (before its L291/L293 fold). 26.5, 23.1 and bug-185 / 23.2 / 23.5 were read by three read-only sub-agents; I spot-checked 14 of their claims (all held) and mark rows I did not re-verify with †. I list only what POP `#queue-stale` and the L244 proportionality rows (`proportionality-review-2026-11-25.md:114-136`) do not already say.
+
+**Verdicts**
+
+| Spec | Verdict |
+|---|---|
+| task-26.5 (verb, bug-208, bug-213, bug-220, bug-202) | **amend**; master's text is pre-freshness, the held revision `spec-t2-fresh` `3a4d4309` merges first and is itself behind |
+| task-26.7 | **amend**: L226's "one amendment" changes four of 19.3's rules |
+| task-26.6 R3 residual | **aligned** (lines moved) |
+| task-26.8 | **amend** |
+| task-25.3 STM half (R1-R5) | **amend** (small) |
+| task-25.3 helix half (R6-R9) | **amend** |
+| task-25.2 | **amend**; **R0 re-spec** (its first input set no longer exists) |
+| task-bug185 | **re-spec** † |
+| task-23.2 | **amend** † |
+| task-23.1b / 23.1a | **amend** † |
+| task-23.1c (R11) | **re-spec** |
+| task-23.5 | **amend**; R9 and its wait on the 26.6 R3 residual hold † |
+
+**Row 11**
+
+Fact for all four: ADR-0005 is still `Proposed` (`docs/adr/0005-memory-dir-layout.md:10`); the held revision's P8 makes it Accepted at its merge. Live memdir today: 354 top-level `.md` (50 save-states, 100 feedback, 185 project, 18 reference), `impressions/` 84, `reference/` 1 (the M9 class map), no `.memory-layout`, `MEMORY.md` 22,251 B; `~/.claude` tracks the same 2 files.
+
+*task-26.5-memory-organise-verb* †
+
+| Anchor | Status | Evidence | Amendment |
+|---|---|---|---|
+| held `#rev-note-fresh-proposals`, `#fresh-derive`, `#fresh-candidates`, `#fresh-deferred`, `#fresh-classifier` | superseded | L138: P2-P6, P8, P10 "decided at the recommendations"; L162 Q40 = a; the held text still says none is decided | state them as rules |
+| held `#ac-8`, `#fresh-project` (the check line prints on save-state) | contradicted by C1 | `hooks.py:516-519`: PreCompact runs `rmx save-state --precompact --no-sync --timeout 10`, and every PreCompact stdout byte becomes summary text (L195, L200) | no check line on `--precompact`; stderr elsewhere; absent under `--no-sync` |
+| `#pre-bug208`, `#ac-208` | holds, incomplete | `handoff.py:688` still `target.write_text(doc)`; `_precompact_hook` catches the error and exits 0 (L200) | AC-208 gains a PreCompact leg (prior save-state byte-identical, FAILED on stderr) |
+| `#bug202-why`, `#r-202c` | gone | both files exist at the rows' `source_path` in cliquedb's in-repo memdir; the cited missing dir is not where they live | R-202a still runs and is logged; expect R-202b; Q5 |
+| `#r-220c`, `#r-220d` on the watcher and `flush_queue_async` routes | gap, sharpened by Q56 = a | no reply on those routes; the route in is PostToolUse enqueue `2>/dev/null \|\| true` (`hooks.py:240`) then Stop's flush | failures go through `Daemon.record_sync_error` (`daemon.py:905`); AC-220 asserts the next flush exits 1; the `:240` mask gets `_counted` or a ruling |
+| held `#fresh-rel`, R-220f | still needed, stronger | `src/refmatrix/supersede.py` (bug-325) now reads `supersedes` / `amends` edges on the push channels; M2's probe is still unrun | AC-220 (e) gains a `supersedes` edge bound to a twin |
+| AC-2 / AC-3 `index: refuse` | overlaps 26.7, I1.h | ADR 0007 `#memory-index`; guard `memory_index.py:1077-1084` | AC-3 calls `memory_index`'s checks, never copies them |
+| held AC-220 (k), AC-208 (a) | conflict with `#test-discipline` rules 4, 6 | "B is served in the test process … monkeypatch"; "held past the 2 s budget" | real held daemon (`tests/held_writer.py`); the cross-store timeout is a knob |
+| held `#fresh-plan29` (`scripts/ptest.sh`; "approved after a clean ch-bsd round") | superseded | rule 9, L275, L285, L286; L165 | lanes, group B; drop the bsd-round lines |
+| `#test-strategy` fixture | stale | the live dir is not flat (above) | fixture has a pre-existing `reference/` class map and an `impressions/` file |
+| everything else (AC-1 to AC-9, R-208a..d, R-264a..d, R-220a..e, the 12 routes of `#reroute-routes`) | holds, lines moved | `ingest.py`, `ingest_gmd.py`, `sync.py`, `watch.py`, `memory_layout.py`, `discovery.py` unchanged since `b2f74b0`; `cli.py`, `handoff.py`, `daemon.py`, `verbs.py`, `store.py` cites moved | cite by symbol; bug-342: call `cctree.slug_for`, no fourth slug copy |
+
+*task-26.7-memory-index-by-subject*
+
+| Anchor | Status | Evidence | Amendment |
+|---|---|---|---|
+| `#requirements` ("19.3's R1-R8, ACs and mutations … verbatim") | superseded in four places | ADR 0007 `#memory-index` (`0007:680-688`): "A memory superseded by another, or encoded as a unit, has no index line"; the never-fold-feedback rule "inverts once the unit exists". Against 19.3 R3 (feedback folds last), 19.3 AC-3 ("feedback still renders inline until the other two tiers are exhausted"), 19.3 AC-1 (named ≥ 1.5× inline), 19.3 R4 (reach = named or returned by a printed command) | four delta rows: no line for a memory with an inbound `supersedes` or its own `rel: encoded-as`; such a feedback memory leaves the feedback tier; `--check-reach` exempts no-line memories and names them; AC-1's 1.5× is counted on memories that keep a line. Today: 24 superseded ids exist as files and 6 still have a line; 0 files carry `encoded-as` |
+| the cap and the shrink guard | missing | `MAX_INDEX_CHARS = 24000` (`memory_index.py:80`); `MIN_CONTENT_KEPT = 0.5` (`:138`), guard `:1077-1084`; ADR: "lowers `MAX_INDEX_CHARS` on purpose, and is announced because ADR-0005's shrink guard refuses"; `#always-on` row `MEMORY.md ≤ 3,000`; `#removal-order` and "this is the last I1 task" | the cap is a parameter; the announced one-time allowance is specified (who passes it, what it prints); when the cap drops is Q2 |
+| M9 R3 class lines | missing; newer than the held revision | `2c5f06fd`, `88c53635` (ancestors): `_render_entries` renders impression class lines from `reference/reference_impression_classes.md` (`:113`, `CLASS_LINE_CHARS = 300` `:120`), shared by both layouts | the 19.3 render keeps them and counts them against the budget; AC-A says so |
+| AC-0 (held: "copies of this project's memory dir … `catalog.read.duckdb`") | conflicts with rule 9 | a lane slot has its own HOME and no live store (L275) | the suite test runs on a committed synthetic organised memdir; the live-copy run is one recorded measurement at RED |
+| `#files` | moved | `load_hooks` `:474`, `save_hooks` `:626` (held: `:435`, `:587`); `_ss_update_index` `handoff.py:395`; `test_memory_index_reach.py (create)` against rule 2 | extend `tests/test_memory_index.py` |
+| R2, R5-R8 deltas, AC-A to AC-E, the marker gate (`render` `:983-995`) | holds | `--check-reach` not built | none |
+
+*task-26.6 `#r3-residual`*: aligned. `_op_memory_compile` `daemon.py:5671`, hold `:5727-5730`; `regenerate_memory_index_reported` `ingest_gmd.py:2286`, called only by the bridge (`daemon.py:3924`, `cli.py:11336`), so R3 is unbuilt; `is_organised` `memory_layout.py:448`. It takes 26.7's amended render for free.
+
+*task-26.8-refmatrix-live-rollout*
+
+| Anchor | Status | Evidence | Amendment |
+|---|---|---|---|
+| held `#fresh-derive` ("Proposed … Until then this task re-derives nothing") | superseded | Q40 = a (L162); POP `#queue-stale` "Reingest window" | a new AC after AC-5: refmatrix's one forced reingest (announced, backed up, 31.6's re-bind and rel-residue cleanup in it, derive lines back to current). Header depends on 31.1 and 31.6 released |
+| held `#fresh-plan29` ("release gate runs through `scripts/ptest.sh --tier all` in the dev tree") | superseded | L286, `orchestration#full-suite`: one sub-agent on `rmxtest7` | cite it |
+| held AC-1 "MINOR release … full suite"; `#fresh-baseline` "deployed 0.84.x" | wording | ORCHESTRATION `#release`: a shared path is major, full suite; master is 0.86.0 with 0.87.0 gating (L292) | "major"; "the deployed release at run time" |
+| AC-8 | overlaps I1.f and I1.h (L222, L226) | P7: a user-level rule does not load outside the project (`instruction-probes.md:35`), so I1.f D4 makes a `memory-files` skill whose `#write` holds "the frontmatter shape, typed edges, the amend tree, the index rule" and whose `#forget` fires on `rm` (`task-I1.f-rules-and-nested.md:53-58`); D6 keeps the `MEMORY-RULES.md` import until I1.h | one approval covers Appendix A's paragraph, A.2's forget step and ADR 0007's index text; applied to `~/.claude/MEMORY-RULES.md` and, if I1.f has merged, to the skill's `#write` / `#forget` source in the same commit, byte-equality checked on both |
+| AC-7 | amend | ADR 0007 `#memory-index` | the render under 26.7's amended rule; bytes before and after recorded against the 3,000 B row; a guard allowance is announced here |
+| AC-3 survey | small | `reference/` already holds one file | files already in a type folder count as in place |
+| AC-0 (held text), AC-2, AC-4, AC-5, AC-6 (held), AC-9, `#counts-reread` | holds | counts re-read above; `--dry-run` / `--store-snapshot` exist | none |
+
+**Row 12**
+
+10.3's helper is on master: I1.b2 `2565b5d3` (ancestor); `stm.emitted_dir` `stm.py:1101`, `mark_compaction`, `last_marker` `:1144`. Row 12's "waits on … I1.b" is satisfied for the helix half.
+
+*task-25.3-stm-ref-admission-and-helix-repeat*
+
+| Anchor | Status | Evidence | Amendment |
+|---|---|---|---|
+| `#r2`, `#r1` existence check | overlaps I1.b3 and the I1.c fold | `shell_calls.segments` (`shell_calls.py:30`, `fa673178`) already skips heredoc bodies and groups quotes; `calls(cmd, cwd)` gives each simple command's effective directory (its docstring: 360 of 551 git events ran `cd <clone> && …` under the dev tree's `cwd`). L290 (2) and L289 (3) make it the one judge of text the shell runs, `sh -c` / `eval` / heredoc-to-shell included | `command_refs` reads candidates from `shell_calls.calls`; no second heredoc or quote parser; the existence check also tries each call's effective directory. sed / perl and `-c` body rules stay 25.3's. Build after the I1.c fold merges |
+| `#r7` "An unreadable marker counts as 'marker now'"; AC-12b's `{` case | superseded | `stm.last_marker` (`stm.py:1144-1186`) returns `Marker(ts=<file mtime>, source="unreadable")` (bsd-i1b3 confirm-lite M-c; i1b3-r1-B1: "now" made every later entry older than the marker) | R7: it resets keys marked before its mtime. AC-12b: prompt 2 prints, prompt 3 does not; mutation "read as now" added |
+| `#r6`, `#r7` key and home; AC-11 | superseded | ADR 0007 `#once`: key = (`session_id`, `agent_id` or `main`, …), "A subagent never inherits the lead's entries"; the marker is per context (`marker_path(root, session, agent_id)`, I1.b2 `#d3`, bug-307). `scan_prompt_cmd` reads no `agent_id` (`cli.py:10021`) | R6 passes the envelope's `agent_id`; the sidecar is `helix.json` / `helix.<agent_id>.json`; the reset reads that context's marker; AC-11 gains a same-session, other-agent case. RED first checks whether a UserPromptSubmit envelope ever carries `agent_id`; if never, the case stays as a guard |
+| AC-12b ("generated SessionStart focus entry" on compact / clear) | moved | the marker has its own entries: `rmx focus hook --event compact-marker` on PreCompact and on SessionStart `compact\|clear` (`hooks.py:705-711`), generated only when the `instructions` option lists those events (ADR `#amend-7`, L234) | generate the block with `instructions=["PreCompact","SessionStart"]` and run those entries |
+| `#r7` "marked at `flush` only"; AC-8 | holds, incomplete | the flush is inside `render_text_spans` (`context.py:1615`), before the `--max-tokens` stop (`scan.py:1419-1436`) and before U1's hold-out cut (`use_observations.withhold`; L291 (1) withholds by file) | a key is marked only when its line is in the printed payload; AC-8 gains a token-stop row and, after U1, a held-out row |
+| `#r2` site | note | U1 D2c adds an early return in the same `_tool_event_fields` (tool name only for `Agent\|SendMessage\|mcp__*`). U1's `_touches` reads file-tool refs only, so the STM half does not move U1's instrument | merge-order note; AC-4 gains an `Agent` envelope row |
+| `#acceptance-lead` (AC-1, AC-2) | holds, two renderings | `hooks._focus_capture_cmd` (`hooks.py:532-545`): masked with the option off, `_counted` with it on (I1.b3 D9) | run both |
+| `#files-to-modify` `tests/test_task25_3_stm_refs_helix.py (new)` | superseded | `#test-discipline` rules 1-2 | `tests/test_stm_tool_detail.py`, `tests/test_stm.py`, `tests/test_helix.py` |
+| `#r3`, `#r4`, `#r5`, `#r8` method, `#r9`, AC-1b to AC-7, AC-9, AC-10 | holds, lines moved | `cli.py:1992/2012` → `:2248/:2268`; `stm.py:1180` → `:1304`, `:2006` → `:2269`, `:1430` → `:1585`, `:1815` → `:1985`; `_PATH_RE` users are still exactly `stm.py:2271` and `cli.py:2268`; `hooks.py:249` → `:361` (scan-prompt still masked); `context.py:1008` → `:1039`, `:1547` → `:1584`, `:91-92` → `:100-101`; `cli.py:9424` → `:10021` | cite by symbol; R8's `denotes` question stays as `#queue-stale` has it |
+
+*task-25.2-thin-prompt-gate*
+
+| Anchor | Status | Evidence | Amendment |
+|---|---|---|---|
+| `#r0` set 1 (the labelled CAUSED / INFORMED pairs) | gone | L255: "The 2026-11-13 pilot's labels are no longer on disk"; `meta-associations.md:464`; `task-21.5-r12-pilot-2026-11-13.md:100-101` (working files "stay in the session scratchpad and are not committed"); M3 "admitted; never run" | Q1 |
+| `#r0` report | superseded (L226; retriage `:90`) | "R0 reports guardrail-memory uses apart from the rest"; ADR `#pointers`: a memory encoded as a unit leaves the per-prompt pack | both counts reported; the lead says which the band reads |
+| `#r0`, `#r5` gate rates | amend | L268 A1: 438 of 627 held-out turns were machine turns | rates split human / machine by A1's rule |
+| `#r4` | holds, one more record | 31.5 release A writes one capture record per call after `scan_prompt` returns (`cli.py:10087-10098`) | a gated call's record carries the gated reason |
+| AC-6 | amend | rule 5; AC-8 lists no mutation for it | AC-6 plants a second ack set and a bypassing call site and is seen failing |
+| `#files-to-modify` new test file | superseded | rules 1-2 | extend `tests/test_scan_stopwords.py` and the scan-prompt / recall hook files |
+| g1-g6, R1-R3, AC-0 to AC-5, AC-7, AC-7b, AC-8 | holds, moved | `scan.py:948` → `:1039`; nothing built; M10 built no answer cue (L269), so no conflict | none |
+
+**Row 13**
+
+Corrections to the POP row: no plan-23 spec names bug-194 or bug-207 (both open, code unchanged), so no requirement owns the adoption †; the gate column lacks 23.1a's three new catalog tables and bug-185's index as a store-changing release †; mock-registry row 265 and `tests/held_writer.py:20-22` send `HeldWriterDaemon` to 23.2, which has no requirement for it, while T0.9 `#c-kit` owns `hold_writer()` †.
+
+*task-bug185-bulk-gmd-ingest* † (re-spec)
+
+| Anchor | Status | Evidence | Amendment |
+|---|---|---|---|
+| `#r5`, `#r9` "BOTH DDLs", `#ac-5`, `#ac-6` SQLite legs, `#compose-26-2` | gone | S1 `72b07b6d` (ancestor) deleted the SQLite backend | drop them; AC-6's DuckDB spy leg stays |
+| `#r10`, `#ac-11`, `#ac-14`, `#ac-15`, `UNOWNED_REL_PRODUCERS` | superseded; 31.6 owns it, unbuilt | L136: "31.6 builds the stale-edge unlink rule, as bug-185 R10's rule taken whole … bug-185 later only swaps the write to `bulk_unlink`"; L145: AC-11's sync leg and AC-15's "exactly one entry" are false at RED. The spec carries no note | R10 = swap 31.6's per-row unlink for one `bulk_unlink` per document; AC-11/14/15 = 31.6's legs stay green; depends on 31.1 and 31.6 |
+| `#ac-4` bands, `#why` (41 ms, 36.40 s) | baseline moved | `workflow/review-output/bug309-sync-measure.log:11-29,50-72` (2026-11-24): `ingest_gmd_paths` 2.0-2.1 s for `plan-of-plans.md` on a full-size copy, while the live daemon's syncs took 25-37 s on this path (bug-309) | re-run the HEAD baseline before RED and re-register the bands, with `#timing-conditions`; Q6 |
+| `#r9` index build | holds; gate text short | no `idx_evidence_file` at the pin; ORCHESTRATION `#release` step 4 | the index branch makes the release store-changing: a user go and a per-store backup |
+| derive flip | missing | any `ingest_gmd.py` edit flips `gmd` and `sessions` to `behind_code` fleet-wide; Q40's window is at 26.8 (row 11) | state it; Q7 |
+| `#files` (three new `test_bug*` files), `#ac-7` (full suite) | superseded | rule 1; `tests/test_suite_discipline.py` (`f5e3b23a`); L286 | behaviour-named cases in the feature's files; verify set plus the release's one full suite |
+| `#queue-stale` "silent fallback" | half done | `1a34a30c` (ancestor) built the dispatch half; the hash-stamp failure still prints only `if verbose` (`ingest_gmd.py:1954-1961`) | R2 step 9 counts and prints a failed stamp |
+| `#r1`-`#r4`, `#r6`-`#r8`, `#ac-1`-`#ac-3`, `#ac-8`-`#ac-10`, `#ac-12`, `#ac-13` | holds, unbuilt | no `gmd_pass2_document`, `gmd_finish`, `bulk_add_pending_refs` (my check); `ingest_gmd.py` has no commit since 2026-11-14 (my check) | re-stamp lines |
+
+*task-23.2-lock-hold-fixture* †
+
+| Anchor | Status | Evidence | Amendment |
+|---|---|---|---|
+| `#r2` 10 s deadline, `#r4` `max_lock_hold(seconds)`, `#ac-4`, `#ac-5` | superseded in form | 29.4 `#r3-rule`, built in `83c27110` (`tests/wallclock_census.py`): no upper bound on elapsed time; `task-29.4-suite-health.md:487-488` counts "23.2: 3" such clauses; rule 6 | AC-5 uses a test-sized deadline knob and asserts `LockDeadlock`; the default is `HANG_GUARD_S`; drop `max_lock_hold` (lead) |
+| `#r4` `recorded_daemon` | amended elsewhere, not written in | 29.4 R4 item 7; `task-t0.9-test-isolation.md:25` `rel: amends`; OPEN `t02-r1-S4` | R4 names `rmx_sandbox.register_spawn` |
+| `#r6`, `#ac-6` census | moved | 25 assignment lines in 20 files (spec: 23 in 18); `_RecordingLock`, `_SwapInLock`, C2's `_CountingLock` are new | keep the value rule, drop the name list; AC-6 is a Python census with a planted must-fail (rule 5) |
+| `#r1`, `#r3`, `#r5`, `#ac-1`-`#ac-3` | holds, unbuilt | no `tests/lockhold.py` (my check) | none |
+
+*task-23.1-queue-and-drain*
+
+| Anchor | Status | Evidence | Amendment |
+|---|---|---|---|
+| 23.1b `#r1` item 6, `#ac-20` † | holds, moved | `_FairLock` `daemon.py:258`, no owner; four direct `self.store = Store(…)` sites remain | cite by symbol; the two-run WARN census runs on `rmxtest7` (L286); AC-20's spies give way to 23.2's recorder (rule 4) |
+| 23.1a `#r1` item 3 "refuses the SQLite backend", `#r8` item 2 last sentence † | not needed | S1 `72b07b6d` | delete |
+| 23.1a `#r6` items 1, 4 † | moved | the flush tick already runs `_drain_hook_writes()` (`daemon.py:2337-2341`) plus a boot drain (`:1999`) | the tick registry replaces both |
+| 23.1a `#r2`, `#r3`, `#r6` † | superseded in part | C2 fold `d6dcbe44` (L245): a rejected entry rolls back alone and goes to `bad/`; L183 (3) wants a nudge; L184 reads pending writes with no socket | R3 gains a per-entry error policy, a durable-append option and a refusing overflow mode; R6 gains a nudge and a file-read pending count |
+| 23.1a `#r8` "explicit 10-table list" † | moved | 11 tables (`pending_refs`), three copies in `replica_merge.py` | cite by symbol |
+| 23.1c `#facts` rounds 11-12, `#r11` why | gone | Stop runs `focus summarize --promote --timeout 8` (`hooks.py:322`); PreCompact runs `rmx save-state --precompact --no-sync --timeout 10` (`hooks.py:516-519`), so "No generated hook reaches `_promote_digest`" is false, and its absent-daemon branch opens the store in-process from a hook (`handoff.py:566-573`) | restate the producers; Q9 |
+| `#r11` items 1, 2, 3, 7; `#ac-21` steps 1-4, 6, 8 | done by C2, differently | `f76db480`, `d6dcbe44` (ancestors): `hook_writes.spool/`, one fsync'd file per entry; `add_memory(updated_at=)` (`store.py:2297`), replay paths `:8614`, `:8803`, `:8971`; boot drain. Not on `BoundedQueue`: no cap, no offsets, no `queue_status` (`deferral_registry.md:67`) | the re-base: storage under `BoundedQueue`, the registrant under the shared budget, `bind(create=False)` + `batch_transaction`, `bad/` as the dead-letter policy, adoption of leftover spool files at the first boot |
+| `#r11` item 4 | done, then superseded | built at `verbs.py:644-713`; L183: "The dial-then-enqueue fallback of R11 is dropped" | gone: the probe, `deadline=`, `ENQUEUE_RESERVE_S`, `MIN_DIAL_S`, "daemon busy:" in `QUEUED_WRITE_MSG`. Kept: `queue=` and a receipt (name, queue file, `ts`) |
+| `#r11` item 5, `#non-goals` bullet 3 | superseded | "Why `verbs.py::_memory_add_write` stays synchronous" and "The `--global` legs … are out of R11's scope" against L183: "Every `memory_add` is enqueue-and-return; no caller dials the writer … and the global scope". It still dials: `verbs.py:1160-1162` | rewrite both; other dialers `verbs.py:2447`, `cli.py:401`, `:1584`, `bus.py:529`, `:539` †; Q8 |
+| R11.8 (L184) | missing | `deferral_registry.md:67`: "`memory get` and `memory recall` do not read the spool" | `memory get` on a miss returns the newest pending entry marked `pending`; `memory recall` merges lexical matches after applied hits and drops any the store holds at `updated_at >= ts`; file reads, no socket. U1 merges first: it edits the same recall legs † |
+| `#r11` item 6 | part done | `hook_writes_pending` / `_bad` on the health surface; L183 (4)'s `rmx queue status` collides with the existing dirty-queue group (`cli.py:9262`) | one status listing every queue by name; `rmx queue clear` stays dirty-only (lead) |
+| `#test-strategy`, AC-15, AC-21 steps 1-5a † | conflict with rules 1, 4, 5, 6, 9 | per-task logs and files; a spy on `discovery.daemon_status`; a source-text grep with no planted failure; a 70 s wait | extend `test_hook_writes.py`, `test_learn_queue.py`; gates in place of waits |
+| 23.1a `#r1` items 1-5, `#r2`-`#r7`, `#r9`, `#r10-contract`, `#ac-1`-`#ac-19` † | holds, unbuilt | no `bounded.py` (my check); bugs 099, 106 open | 29.6 re-points the cites after 29.5 |
+
+*task-23.5-read-path-and-holder-bounds* †
+
+| Anchor | Status | Evidence | Amendment |
+|---|---|---|---|
+| `#r9-compile-apply`, `#ac-9` | holds | hold `daemon.py:5727-5730` around `consolidate.run_compile`; the residual is unbuilt (above) | two wordings: the hold wraps the plan as well as the apply; AC-9's "one unrelated `memory_add` op" becomes any bg write op (L183) |
+| time clauses in `#ac-1`, `#ac-1b`, `#ac-2`, `#ac-4`-`#ac-7`, `#ac-9` | superseded in form | `task-29.4-suite-health.md:487`: "23.5: 14" wall-clock clauses; only `RMX_CLI_WRITER_WAIT_S` is a feature bound | each "within N s" becomes "answers while the test still holds the lock"; keep the `#ac-1`, `#ac-2` anchors (the census resolves them) |
+| `#r8` "One full-suite run with 23.2's recorder installed" | superseded | ORCHESTRATION `#task-verify`; L286 | the census rides the release's one full suite, or the verify set |
+| `#w1c-rider-req` "fails loudly" | contradicted in part | L183: "a held writer only delays the apply, never the caller"; a queued entry carries a partition resolved in the client | Q10 |
+| `#r1-sites` | grew | `CLI_OPS` has 31 entries (+`graph_recall`, +`memory_compile_status`); U1 adds a 12th bare `_read_with_fallback` on a helper thread in `_op_memory_recall` (my check of the diff) | a cli-op read made off the worker thread passes the op's context explicitly |
+| `#r4` tick names | grew | `_drain_hook_writes` (`daemon.py:2354`), `_op_denotes_link` | add both |
+| `#ac-2` `rmx_memory_search` | moved | no such tool; the route is `rmx_memory` action `search` | name it |
+| `#files` new test file | rule 1 | `tests/test_read_path_partition_and_budget.py` is the feature's file | extend it |
+| the rest of `#r1`-`#r7`, `#bug136-rider`, `#ac-3`, `#ac-8` | holds, unbuilt | none of `_cli_read`, `WriterBusy`, `MIRROR_OPS` exists | re-stamp lines |
+
+**For the lead, not the user**
+
+- U1: its cue lookup is a read on a helper thread with no `writer_wait_s`; on a store whose snapshot lacks the partition it can wait on `_store_lock` while `CUE_LOOKUP_TIMEOUT_S` bounds only the reply †. It is not among L291's folds.
+- 26.5's P7 and P9 are undecided: L138 sent them to a confirm-lite that L231 (2) removed, and `decisions.md` still reads "open … no ruling".
+- 26.7 and 25.3 both wait on group A work (I1.h's edges; the I1.c fold's `shell_calls`): two more meet points for `#groups`.
+
+**Questions only the user can decide** (recommendation first)
+
+1. **25.2 R0's first set.** Replace the lost pilot labels with U1's `caused` / `informed` classes on prompt channels over U1's first window, plus every explicit `used` row; pre-register the change before any count is read; L34's band (0 and 0) is unchanged. The alternatives: re-label a new pilot as a hashed fixture, or decide on explicit uses alone.
+2. **When `MEMORY.md`'s cap drops.** 26.7 builds the rule's mechanics and keeps today's 24,000; I1.h lowers it once the units exist, and the shrink-guard allowance is announced then. ADR 0007 says the lowering "lands … with 26.7's render", but with no unit installed that would remove a feedback memory's only delivery, against its own `#removal-order`. It needs a one-line ADR amendment either way.
+3. **Split 26.5 (P9, amends L37).** Split: the verb with bug-208 and bug-213 first; the bug-220 reroute second, in Q40's window †.
+4. **bug-202's two rows.** Decide at 27.5 which store owns them before `--force-rebridge` is built for them: they sit in refmatrix's store and their files in cliquedb's memdir †.
+5. **26.8 AC-8's approval.** One approval, three texts (Appendix A, the forget step, the index rule), applied to `MEMORY-RULES.md` and to I1.f's `memory-files` skill together. This widens L226's "one approval"; confirm.
+6. **bug-185 AC-4's bar** ("≥ 10×, not lowered"; "< 5×: STOP"). Re-baseline first; if the clone no longer shows the cost, gate on a daemon over a full-size copy under load †.
+7. **bug-185's place in the queue.** Build it right after 31.6 and before row 11's window, so its `ingest_gmd.py` edit and any R9 index build ride Q40's one reingest; left at row 13 it flips two derive verdicts fleet-wide after that window †.
+8. **L183's reach.** It covers the `memory_add` verb (CLI, MCP), the digests and their global legs; the id-consuming internal writers (`_store(write)`'s `add_memory`, `bus._write_memory`, `memory promote`) stay dials, named in the spec †.
+9. **Absent daemon under L183.** Enqueue anyway and say so on stderr; the boot drain applies it and L184 makes it readable. That ends PreCompact's in-process store open and gives way on L212's "absent stays loud" †. With it: a full queue refuses the enqueue with an error, never drops an acknowledged write.
+10. **23.5's w1c rider against L183.** The drain re-checks a queued write's partition on the writer and counts a mismatch as a failed entry; "fails loudly" stays for writes that are not queued. Written into 23.1c †.
+
+**Not checked:** revision-round tables line by line; 26.9, plan-27, 23.3 and bug-218 (outside the scope you gave); the two bug-202 files' existence and the bug-309 log beyond the sub-agent's read; whether a UserPromptSubmit envelope carries `agent_id`; U1 after its fold; no test was run and no store opened.
+
+Files: `/Users/tholley/claude_tools/refmatrix/workflow/plans/plan-26-memory-organisation-tasks/` (26.5, 26.6, 26.7, 26.8), `/Users/tholley/claude_tools/refmatrix/workflow/plans/plan-25-cliquedb-field-report-tasks/` (25.2, 25.3), `/Users/tholley/claude_tools/refmatrix/workflow/plans/plan-23-bounded-write-harness-tasks/` (23.1, 23.2, 23.5), `/Users/tholley/claude_tools/refmatrix/workflow/plans/task-bug185-bulk-gmd-ingest.md`; held revision: branch `spec-t2-fresh` `3a4d4309`.
+
+{#rows-11-13-end}
