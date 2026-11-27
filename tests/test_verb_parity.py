@@ -599,6 +599,9 @@ _INTERNAL_SEED = {
     # task-I1.b3 #d1 (plan-32): `rmx rules fire --event <E>`, the generated dispatcher entry of
     # each enabled event -- hook plumbing (`verbs.INTERNAL_CLI`, ADR-0007 #dispatcher).
     ("rules", "fire"),
+    # task-I1.e #d5 (plan-32): `rmx rules builtin <name>`, the packaged checks' logic over git
+    # state and files, called only by a check unit's `run:` -- hook plumbing (AC-10).
+    ("rules", "builtin"),
 }
 _ACTIONS_SEED = {
     ("memory", "list"): ("rmx_memory", "list"),
@@ -1347,3 +1350,13 @@ def test_legacy_shrinks_by_exactly_the_batched_paths():
     task S1 R2: - 1 (`migrate-to-duckdb`, deleted) = 90, nothing else moved."""
     assert set(verbs.LEGACY_UNPAIRED) == set(LEGACY_BASELINE), sorted(
         set(verbs.LEGACY_UNPAIRED) ^ set(LEGACY_BASELINE))
+
+
+def test_rules_check_is_one_verb_two_adapters():
+    """task-I1.e AC-10 (D1). `rules_check` is a verb with its CLI twin `rmx rules check` in
+    `verbs.CLI_MAP` and its MCP tool; `rmx rules builtin` is hook plumbing in INTERNAL_CLI.
+    HEAD: no such verb."""
+    assert "rules_check" in verbs.VERBS, "AC-10: no rules_check verb"
+    assert verbs.CLI_MAP.get("rules_check") == ("rules", "check"), verbs.CLI_MAP.get("rules_check")
+    assert "rules_check" in mcp.TOOLS, "AC-10: no rules_check MCP tool"
+    assert ("rules", "builtin") in verbs.INTERNAL_CLI

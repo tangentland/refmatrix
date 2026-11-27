@@ -645,13 +645,63 @@ def _init_then_check(tmp_path: Path, monkeypatch) -> None:
 
 
 _GIT_CASES = ["marked-body-rewritten", "unmarked-hook-listed", "marked-hook-unknown-name"]
+# task-I1.e AC-4 (D3): the generated commit-msg hook exists only where a check does.
+_COMMIT_MSG_CASES = ["no-check-no-commit-msg", "check-off-no-commit-msg",
+                     "check-renders-commit-msg", "commit-msg-edited", "commit-msg-removed"]
 
 
-@pytest.mark.parametrize("case", _GIT_CASES)
-def test_check_covers_git_hooks(case):
+@pytest.fixture(scope="module")
+def _no_check_site(tmp_path_factory):
+    """A refmatrix that ships no packaged check (`build_no_check_site`): the child PYTHONPATH."""
+    return _iu.overlay_pythonpath(_iu.build_no_check_site(tmp_path_factory.mktemp("nocheck")))
+
+
+def _commit_msg_case(case: str, pp: str) -> None:
+    """task-I1.e AC-4 (D3; M6). With the instructions option on: a project with no check unit
+    (a refmatrix that ships none, and no local one) gets no `commit-msg` hook and `--check` is
+    clean; with one local check the hook is rendered with the refmatrix marker and `--check`
+    is clean; an edited hook body is drift naming `commit-msg`; a removed one is named too.
+    With the option off, a check unit renders no hook. HEAD: no `commit-msg` is ever rendered,
+    so the three `renders` cases fail."""
+    root, proj = _iu.sandbox()
+    _subprocess.run(["git", "init", "-q", str(proj)], check=True, capture_output=True,
+                    timeout=10)
+    if case != "no-check-no-commit-msg":
+        _iu.install_check(proj, "i1e-ac4", "commit", "true", "I1E-AC4 check.")
+    if case == "check-off-no-commit-msg":
+        r = _iu.apply(root, git=True, PYTHONPATH=pp)
+    else:
+        r = _iu.apply_checks(root, PYTHONPATH=pp)
+    assert r.returncode == 0, _iu.out_of(r)
+    hook = _iu.commit_msg_hook(proj)
+    if case in ("no-check-no-commit-msg", "check-off-no-commit-msg"):
+        assert not hook.exists(), f"M6: a commit-msg hook was rendered for {case}"
+        c = _iu.check(root, PYTHONPATH=pp)
+        assert c.returncode == 0, _iu.out_of(c)
+        return
+    assert hook.is_file() and "# refmatrix" in hook.read_text(), (
+        f"D3: no generated commit-msg hook carrying the refmatrix marker: {hook}")
+    c = _iu.check(root, PYTHONPATH=pp)
+    assert c.returncode == 0, f"--check is not clean after --apply:\n{_iu.out_of(c)}"
+    if case == "check-renders-commit-msg":
+        return
+    if case == "commit-msg-edited":
+        hook.write_text(hook.read_text() + "exit 0\n")
+    else:
+        hook.unlink()
+    c = _iu.check(root, PYTHONPATH=pp)
+    out = _iu.out_of(c)
+    assert c.returncode == 1, f"{case}: --check passed:\n{out}"
+    assert _iu.lines_with(out, "commit-msg"), f"{case}: commit-msg is not named:\n{out}"
+
+
+@pytest.mark.parametrize("case", _GIT_CASES + _COMMIT_MSG_CASES)
+def test_check_covers_git_hooks(case, request):
     """AC-5 (bug-209). Installed git hooks compare clean; a hook that keeps the refmatrix marker
     but runs another body (the pre-26.2 silent one) fails `--check`, named; a hook without the
-    marker is listed, not failed."""
+    marker is listed, not failed. task-I1.e AC-4: the `commit-msg` cases (`_commit_msg_case`)."""
+    if case in _COMMIT_MSG_CASES:
+        return _commit_msg_case(case, request.getfixturevalue("_no_check_site"))
     root, proj = _iu.sandbox()
     _subprocess.run(["git", "init", "-q", str(proj)], check=True, capture_output=True,
                     timeout=10)

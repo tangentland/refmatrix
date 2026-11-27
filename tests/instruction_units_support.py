@@ -905,3 +905,173 @@ def hook_env(root: Path, **over) -> dict:
     base = {"HOME": os.environ["HOME"], "REFMATRIX_ROOT": str(root)}
     base.update(over)
     return h.clean_env(**base)
+
+
+# ---- task-I1.e: checks, the commit-msg hook and the PostToolUse leg on HEAD -----------------
+#
+# task-I1.e (plan-32; ADR-0007 #t4-two-triggers #amend-8). The runner is `rmx rules check --on
+# <commit|merge|release>`; trigger one is a generated `.git/hooks/commit-msg`, trigger two the
+# PostToolUse dispatcher on `HEAD` in a repository without that hook. These helpers build a real
+# git repository in the sandbox project and drive real `git commit` / `git merge --no-ff`, so
+# the hook runs the way it runs for a user. No `src/` is patched; the only extra state is a copy
+# of the package with its packaged checks removed (`build_no_check_site`), the way
+# `build_overlay_site` builds a refmatrix that ships a rule.
+
+import signal  # noqa: E402
+
+CHECK_EVENTS_ARG = ",".join(DISPATCH_EVENTS)
+# RED's name for D2's test knob (`CHECK_TIMEOUT_S`, 60 by default): a trap for the lead's ruling.
+CHECK_TIMEOUT_ENV = "RMX_CHECK_TIMEOUT_S"
+GIT_ID = {"GIT_AUTHOR_NAME": "i1e-red", "GIT_AUTHOR_EMAIL": "i1e-red@localhost",
+          "GIT_COMMITTER_NAME": "i1e-red", "GIT_COMMITTER_EMAIL": "i1e-red@localhost",
+          "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": "/dev/null",
+          "GIT_TERMINAL_PROMPT": "0"}
+# The refmatrix git hooks beside commit-msg: each starts a background `rmx sync` that would
+# outlive the test, and none is under test here, so `checks_repo` removes them after `--apply`.
+SYNC_GIT_HOOKS = ("post-commit", "post-merge", "post-checkout", "post-rewrite")
+
+
+def build_no_check_site(dest: Path) -> Path:
+    """`dest/refmatrix`: a copy of this checkout's package with every packaged check unit
+    (`templates/checks/*.md`, `templates/practices/*/checks/*.md`) removed: a refmatrix that ships
+    no check, so a test's local checks are the only ones. Returns `dest` (the PYTHONPATH entry)."""
+    pkg = Path(dest) / "refmatrix"
+    shutil.copytree(SRC / "refmatrix", pkg,
+                    ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+    t = pkg / "templates"
+    for p in list((t / "checks").glob("**/*.md")) + list(t.glob("practices/*/checks/**/*.md")):
+        p.unlink()
+    pp = overlay_pythonpath(dest)
+    r = subprocess.run([sys.executable, "-c", "import refmatrix; print(refmatrix.__file__)"],
+                       env=h.clean_env(PYTHONPATH=pp), capture_output=True, text=True,
+                       timeout=30)
+    assert r.returncode == 0 and r.stdout.strip().startswith(str(pkg)), (
+        f"the no-check package is not what a child imports: {r.stdout!r} {r.stderr!r}")
+    return Path(dest)
+
+
+def git_env(root: Path, **over) -> dict:
+    """The env of a real `git` (and so of the hooks it runs, and of the `rmx` they call): the
+    sandbox rmx env, a fixed identity, no system or global git config, no GIT_DIR-style
+    variable inherited from the runner."""
+    env = h.rmx_env(root, **GIT_ID)
+    for k in _GIT_DROP:
+        env.pop(k, None)
+    for k, v in over.items():
+        if v is None:
+            env.pop(k, None)
+        else:
+            env[k] = str(v)
+    return env
+
+
+def run_bounded(argv, *, cwd: Path, env: dict, timeout: float = 60,
+                input: "str | None" = None) -> "tuple[int | None, str, float]":
+    """(exit code or None on timeout, stdout+stderr, seconds). The child runs in its own
+    session and the whole group is killed on timeout, so a hung check's `sleep` never outlives
+    the test."""
+    t0 = time.monotonic()
+    p = subprocess.Popen(argv, cwd=str(cwd), env=env, stdin=subprocess.PIPE,
+                         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                         start_new_session=True)
+    try:
+        out, _ = p.communicate(input=input, timeout=timeout)
+        return p.returncode, out, time.monotonic() - t0
+    except subprocess.TimeoutExpired:
+        os.killpg(p.pid, signal.SIGKILL)
+        out, _ = p.communicate()
+        return None, out, time.monotonic() - t0
+
+
+def git(repo: Path, *args: str, env: dict, timeout: float = 60, hooks: bool = True
+        ) -> "tuple[int | None, str, float]":
+    """A real git call in `repo`; `hooks=False` sets `core.hooksPath=/dev/null` (fixture
+    commits that must not run the check)."""
+    pre = ["git", "-c", "commit.gpgsign=false"]
+    if not hooks:
+        pre += ["-c", "core.hooksPath=/dev/null"]
+    return run_bounded(pre + list(args), cwd=repo, env=env, timeout=timeout)
+
+
+def git_ok(repo: Path, *args: str, env: dict, hooks: bool = False) -> str:
+    rc, out, _ = git(repo, *args, env=env, hooks=hooks)
+    assert rc == 0, f"fixture git {args} failed ({rc}): {out[-1500:]}"
+    return out
+
+
+def head(repo: Path, env: dict) -> str:
+    return git_ok(repo, "rev-parse", "HEAD", env=env).strip()
+
+
+def write_files(repo: Path, files: "dict[str, str]") -> None:
+    for rel, content in files.items():
+        p = Path(repo) / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(content)
+
+
+def check_unit_md(uid: str, on: str, run: str, text: str, *, binds=None,
+                  version: "str | None" = None) -> str:
+    """A check unit file (task-I1.b1 #d1 plus I1.e's D4 bind): `on`, `run`, a PostToolUse bind
+    on `git commit` and one on `git merge`, and fire / pass envelopes."""
+    if binds is None:
+        binds = [{"event": "PostToolUse", "tool": "Bash", "match": {"command": "git +commit"},
+                  "prefilter": "git commit"},
+                 {"event": "PostToolUse", "tool": "Bash", "match": {"command": "git +merge"},
+                  "prefilter": "git merge"}]
+
+    def env_of(cmd):
+        return {"envelope": {"hook_event_name": "PostToolUse", "session_id": "fixture-session",
+                             "tool_name": "Bash", "tool_input": {"command": cmd}}}
+
+    unit = {"kind": "check", "on": on, "run": run, "bind": binds, "priority": 20,
+            "census": ["R999"],
+            "fixtures": {"fire": [env_of("git commit -m wip")],
+                         "pass": [env_of("git status")]}}
+    fm = {"gmd": "0.1", "id": uid, "title": f"I1.e RED check {uid}",
+          "tags": ["instruction-unit", "i1e-red"], "unit": unit}
+    if version:
+        fm["metadata"] = {"version": version}
+    return ("---\n" + yaml.safe_dump(fm, sort_keys=False, allow_unicode=True) + "---\n\n"
+            f"# {uid} {{#root}}\n\n{text}\n")
+
+
+def install_check(proj: Path, uid: str, on: str, run: str, text: str, **kw) -> Path:
+    p = Path(proj) / ".claude" / "checks" / f"{uid}.md"
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(check_unit_md(uid, on, run, text, **kw))
+    return p
+
+
+def apply_checks(root: Path, *, git_hooks: bool = True, **extra) -> subprocess.CompletedProcess:
+    """`rmx install-hooks --apply --force` with the instructions option on (every b3 event),
+    git hooks installed unless `git_hooks=False`."""
+    args = ["install-hooks", "--no-briefing", "--no-agent-env", "--no-search", "--apply",
+            "--force", "--instructions", CHECK_EVENTS_ARG]
+    if not git_hooks:
+        args.insert(1, "--no-git")
+    return rmx(root, *args, **extra)
+
+
+def checks_repo(root: Path, proj: Path, files: "dict[str, str] | None" = None, *,
+                git_hooks: bool = True, **extra) -> dict:
+    """A real git repository in the sandbox project: `.gitignore` (the store), `files`, one
+    initial commit on `master` made with hooks off, then the instructions option applied
+    (compiling the project's units; the commit-msg hook installed when `git_hooks`). The
+    background-sync git hooks are removed (SYNC_GIT_HOOKS). Returns the git env."""
+    env = git_env(root, **extra)
+    write_files(proj, {".gitignore": ".refmatrix/\n", "README.md": "readme\n", **(files or {})})
+    git_ok(proj, "init", "-q", "-b", "master", env=env)
+    git_ok(proj, "add", "-A", env=env)
+    git_ok(proj, "commit", "-q", "-m", "fixture: initial", env=env)
+    r = apply_checks(root, git_hooks=git_hooks, **extra)
+    assert r.returncode == 0, f"fixture: --apply failed: {out_of(r)[-1500:]}"
+    for name in SYNC_GIT_HOOKS:
+        p = Path(proj) / ".git" / "hooks" / name
+        if p.exists():
+            p.unlink()
+    return env
+
+
+def commit_msg_hook(proj: Path) -> Path:
+    return Path(proj) / ".git" / "hooks" / "commit-msg"
