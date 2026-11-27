@@ -155,5 +155,21 @@ lane against its killing nodes only; logs `workflow/review-output/i1e-green-mut-
 - RED's tests to extend: `test_instruction_units.py::test_apply_compiles_local_units`
   (packaged checks now compile into the sample project); `test_verb_parity.py` PAIRING and
   CLI_INVOKE rows for `rules_check`.
+- Verify set on `7e353d16` (logs `i1e-green-verify-a`: 19 failed / 839 passed;
+  `i1e-green-verify-b`: 3 failed / 690 passed, 1 skipped, 1 xpassed). Beyond the above, three
+  existing tests assume a project whose layers hold no unit, which L304 (5) ends (the packaged
+  checks are in every project, and their PostToolUse binds render the PostToolUse entry and the
+  sidecar): `test_hook_wiring.py::test_instruction_entries_follow_the_recorded_option
+  [tool-units-deny-gate]`, `test_hooks_reproducible.py::test_check_classes
+  [sidecar-stale-removed]`, `::test_check_compiled_file_absent[zero-units]`. Each needs
+  `build_no_check_site`. The cost the lead may weigh: every project with PostToolUse in the
+  option now pays one bash per tool call for the prefilter (I1.b3 trap 1's saving is gone).
+- `test_wallclock_census.py::test_the_tree_passes_the_wallclock_census`: RED's
+  `secs < 30` (test_commit_msg_hook) and `secs < 20` (test_unrunnable_check_fails) are
+  unlisted wall-clock bounds (29.4 #r3-rule).
+- GREEN-added branches no test kills (for RED): never-red's collected-files filter,
+  pop-in-commit's POP-changed-in-the-merge-commit clause and its no-POP skip, registry-row's
+  and open-findings' no-file skips. Dropping the never-red filter was tried by hand: RED's
+  cases still pass.
 
 {#flags-body}
