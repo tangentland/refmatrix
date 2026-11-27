@@ -542,3 +542,168 @@ def test_ac11_bridge_a_changed_id_never_removes_the_memory_row(memdir):
     anchors1 = _ids(root, "m#root", "m#sec", "m#keep")
     assert anchors1 == anchors0, \
         f"m's anchors were judged under m.md's new id m2: before {anchors0}, after {anchors1}"
+
+
+# =============================================================================================
+# L321 F5: four R6 contracts no test pinned (green-311r6's survivors), one case each
+# =============================================================================================
+
+def _rel_snapshot(root: Path) -> dict:
+    """The `rel:` evidence rows and the pending rows, by NAME (so a rebuilt catalog, whose ids
+    differ, compares): the parts of the catalog R6's removal step writes."""
+    def _read(s):
+        con = s._connect()
+        from collections import Counter
+        ev = Counter(tuple(r) for r in con.execute(
+            "SELECT lt.name, c.kind, c.name, e.kind, e.name, ev.file, ev.line, ev.detail "
+            "FROM linkage_evidence ev JOIN linkage_types lt ON lt.id = ev.linkage_id "
+            "JOIN entities c ON c.id = ev.concept_id JOIN entities e ON e.id = ev.entity_id "
+            "WHERE ev.detail LIKE 'rel: %'").fetchall())
+        orphans = con.execute(
+            "SELECT count(*) FROM linkage_evidence ev WHERE ev.detail LIKE 'rel: %' AND ("
+            "NOT EXISTS (SELECT 1 FROM entities e WHERE e.id = ev.entity_id) OR "
+            "NOT EXISTS (SELECT 1 FROM entities c WHERE c.id = ev.concept_id))").fetchone()[0]
+        pending = Counter(tuple(r) for r in con.execute(
+            "SELECT s.name, p.linkage, p.target_name, p.ref, p.file, p.line, p.weight, p.detail "
+            "FROM pending_refs p JOIN entities s ON s.id = p.source_id").fetchall())
+        return {"rel_evidence": ev, "rel_evidence_orphans": orphans, "pending": pending}
+    return _with_store(root, _read)
+
+
+def _rebuilt_from_log(base: Path, root: Path, monkeypatch, n: int) -> dict:
+    """`rmx rebuild --from-log --yes` on a FRESH store holding a byte copy of `root`'s
+    facts.log. Its project dir is named `proj` like the source's, so the default partition's
+    name matches."""
+    fresh = base / f"rb{n}" / "proj" / ".refmatrix"
+    fresh.mkdir(parents=True)
+    s = Store(fresh)
+    s.init()
+    s.close()
+    (fresh / "facts.log").write_bytes((root / "facts.log").read_bytes())
+    monkeypatch.setenv("REFMATRIX_ROOT", str(fresh))
+    try:
+        _invoke(["rebuild", "--from-log", "--yes"])
+    finally:
+        monkeypatch.setenv("REFMATRIX_ROOT", str(root))
+    return _rel_snapshot(fresh)
+
+
+def test_f5_a_rebuild_from_the_log_drops_the_rel_evidence_the_removal_dropped(
+        proj_inproc, monkeypatch):
+    """A removed anchor's inbound `rel:` evidence is deleted and logged as
+    `rel_evidence_delete` (`Store.take_rel_evidence_at`); the facts.log replay drops the same
+    rows. Checked after the removal and after the put-back re-binds the line: in both states
+    the rebuilt catalog's `rel:` evidence and pending rows equal the live catalog's.
+    Mutant: the replay ignores `rel_evidence_delete` (`rebuild_index_from_log`'s branch)."""
+    base, proj, root = proj_inproc
+    docs = proj / "docs"
+    p1 = _write(docs / "p1.md", PLAIN.format(n=1))
+    a = _write(docs / "a.md", _a(keep=True))
+    b = _write(docs / "b.md", B_MD)
+    _route_sync(proj, root, [p1, a, b])
+    _write(a, _a(keep=True, sec=False))
+    _route_sync(proj, root, [a])
+    live = _rel_snapshot(root)
+    assert live["pending"] and live["rel_evidence_orphans"] == 0, f"fixture: {live}"
+    got = _rebuilt_from_log(base, root, monkeypatch, 1)
+    assert got == live, f"after the removal, the rebuild differs from the catalog:\n" \
+                        f" live {live}\n rebuilt {got}"
+    _write(a, _a(keep=True))
+    _route_sync(proj, root, [a])
+    live = _rel_snapshot(root)
+    assert any(k[4] == "adoc#sec" for k in live["rel_evidence"]), f"fixture: no re-bind {live}"
+    got = _rebuilt_from_log(base, root, monkeypatch, 2)
+    assert got == live, f"after the put-back, the rebuild differs from the catalog:\n" \
+                        f" live {live}\n rebuilt {got}"
+
+
+@pytest.fixture
+def proj_daemon(monkeypatch):
+    _pin_child_pythonpath(monkeypatch)
+    base, proj, root = _new_project("r6d-")
+    monkeypatch.setenv("REFMATRIX_ROOT", str(root))
+    monkeypatch.delenv("RMX_PARTITION", raising=False)
+    pid = dm.spawn_daemon_subprocess(root, watch_root=[])
+    assert pid and dm.ping(root), "fixture: the daemon did not come up"
+    rmx_sandbox.register_spawn(pid, root, "31.1 R6 F5 ingest_path op leg")
+    yield base, proj, root
+    if dm.ping(root):
+        dm.stop_daemon(root)
+    shutil.rmtree(base, ignore_errors=True)
+
+
+def test_f5_the_daemon_ingest_path_op_returns_this_ops_removed_anchors(proj_daemon):
+    """The daemon's `ingest_path` op (what `rmx ingest <tree>` calls with a daemon up) returns
+    `anchors_removed` and `anchors_removed_names` for THIS op: 1 and `adoc#sec` on the edit
+    that removes the heading, 0 and [] on the next op. Read off the op result itself, because
+    the CLI falls back to the names' length when the count is missing.
+    Mutants: the op drops the count; the op drops the names; the op stops resetting the list
+    per op (`d._st().gmd_anchors_removed = []`)."""
+    from refmatrix.verbs import payload_ingest
+    base, proj, root = proj_daemon
+    docs = proj / "docs"
+    _write(docs / "p1.md", PLAIN.format(n=1))
+    a = _write(docs / "a.md", _a(keep=True))
+    _write(docs / "b.md", B_MD)
+
+    def op() -> dict:
+        r = dm.call(root, "ingest_path", payload_ingest(str(proj)), timeout=120)
+        assert r.get("ok"), f"ingest_path op failed: {r}"
+        return r["result"]
+
+    first = op()
+    assert first.get("anchors_removed") == 0, f"first ingest removed rows: {first}"
+    _write(a, _a(keep=True, sec=False))
+    removed = op()
+    assert removed.get("anchors_removed") == 1 and \
+        removed.get("anchors_removed_names") == ["adoc#sec"], \
+        f"the op's result does not carry this op's removed anchor: {removed}"
+    _write(a, _a(keep=True, sec=False, body="unused"))
+    _write(a, _a(keep=True, sec=False).replace("Root prose.", "Root prose, edited."))
+    after = op()
+    assert after.get("anchors_removed") == 0 and after.get("anchors_removed_names") == [], \
+        f"an op that removed nothing reports another op's rows: {after}"
+
+
+def test_f5_the_narrow_purge_never_takes_a_relpath_row_another_file_owns(proj_inproc):
+    """`Store.purge_legacy_relpath_doc` purges the relpath-named `doc` row only when its path is
+    THIS file's. Two project roots share one store (repeated `--watch-root`): A's plain
+    `docs/a.md` holds the row `docs/a.md`; syncing B's GMD `docs/a.md` (same relpath) must not
+    purge A's row, which keeps its id.
+    Mutant: the path check in `purge_legacy_relpath_doc` dropped."""
+    base, proj, root = proj_inproc
+    proj_b = base / "projb"
+    a_plain = _write(proj / "docs" / "a.md", PLAIN.format(n="A"))
+    _route_sync(proj, root, [a_plain])
+    row = _rows(root, "SELECT id, path FROM entities WHERE kind = 'doc' AND name = 'docs/a.md'")
+    assert row and row[0][1] == str(a_plain.resolve()), f"fixture: A's relpath row: {row}"
+    b_gmd = _write(proj_b / "docs" / "a.md", _a())
+    _route_sync(proj_b, root, [b_gmd])
+    assert _ids(root, "adoc"), "fixture: B's GMD doc was not ingested"
+    after = _rows(root, "SELECT id FROM entities WHERE kind = 'doc' AND name = 'docs/a.md'")
+    assert after and after[0][0] == row[0][0], \
+        f"B's sync purged the relpath row A's file owns: id {row[0][0]} -> {after}"
+
+
+def test_f5_a_non_memory_route_never_removes_an_anchor_a_memory_owns(proj_inproc):
+    """#r6-removed-bridge: on a non-memory route an anchor that a memory owns (a memory row
+    named x whose `source_path` is this file) is never selected for removal; only the memory's
+    own re-derive decides. Memory x is bridged from `<proj>/mem/a/x.md`; its `## Second {#two}`
+    heading is deleted and the file is ingested as a plain GMD doc (`rmx ingest-gmd <file>`):
+    `x#two` keeps its id. The next bridge then removes it.
+    Mutant: `_stale_gmd_rows` drops the `_memory_owned_anchor_ids` filter."""
+    from tests.test_bridge_move_safety import X_MD, _memdir
+    base, proj, root = proj_inproc
+    memdir = _memdir(proj, marker=False, name="mem")
+    x = memdir / "a" / "x.md"
+    _bridge(memdir)
+    before = _ids(root, "x#two")
+    assert before, "fixture: the bridge made no x#two"
+    _write(x, X_MD.format(id="x", body="body of x").replace(
+        "\n\n## Second {#two}\n\nbeta\n", "\n"))
+    out = _invoke(["ingest-gmd", x.resolve()])
+    assert _ids(root, "x#two") == before, \
+        f"a non-memory ingest removed x#two, which memory x owns:\n{out}"
+    out = _bridge(memdir)
+    assert not _ids(root, "x#two") and "x#two" in out, \
+        f"fixture: the bridge did not remove x#two after all:\n{out}"

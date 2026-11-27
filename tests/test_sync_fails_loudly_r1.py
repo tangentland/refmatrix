@@ -202,11 +202,24 @@ def _status() -> str:
     return f"{r.output}"
 
 
+# X_MD with its `## Second {#two}` section deleted: the edit that makes the removal step judge
+# `x#two` (L321, F10).
+_X_WITHOUT_TWO = X_MD.replace("\n\n## Second {{#two}}\n\nbeta\n", "\n")
+assert _X_WITHOUT_TWO != X_MD and "{{#one}}" in _X_WITHOUT_TWO
+
+
 @pytest.mark.timeout(300)
 def test_failed_watch_flush_is_printed_by_daemon_status_until_a_good_flush(gitproj):
     """The narrowest real trigger the watcher can reach (it drops hidden segments, so not the
     memdir): a project doc `docs/x.md` with GMD id `x` holds the `x#...` concepts while memory
-    x's metadata is unreadable. Re-syncing the doc purges its path first, and the guard raises.
+    x's metadata is unreadable. The re-sync edit DELETES the doc's `## Second {#two}` heading,
+    so the GMD pass's removal step (task 31.1 R6, #r6-removed-bridge) must decide whether
+    memory x owns `x#two` before removing it; x's metadata cannot be read, so
+    `Store._memory_owned_anchor_ids` raises `MemoryOwnershipError` naming x.
+
+    The trigger moved with R6 (L321, F10): it used to be the GMD dispatch's whole-path
+    `purge_path`, which raised on ANY re-sync of the doc; R6 removed that purge, so a plain edit
+    no longer reaches the ownership check, and only an edit that removes an anchor does.
 
     Setup goes through the fixture's NON-watching daemon: an in-process `rmx sync` leaves this
     process holding the catalog (the command never closes its store), and the watching daemon
@@ -225,7 +238,8 @@ def test_failed_watch_flush_is_printed_by_daemon_status_until_a_good_flush(gitpr
     try:
         failed = _poll_log(
             root, lambda ln: "watch flush failed" in ln,
-            lambda n: doc.write_text(X_MD.format(id="x", body=f"doc rev {n}"), encoding="utf-8"))
+            lambda n: doc.write_text(_X_WITHOUT_TWO.format(id="x", body=f"doc rev {n}"),
+                                     encoding="utf-8"))
         assert MEMORY_X.search(failed[-1]), f"fixture: the flush failed for another reason: {failed}"
         out = _status()
         assert re.search(r"watch|flush", out, re.I) and MEMORY_X.search(out), \
