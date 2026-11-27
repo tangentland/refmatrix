@@ -8,7 +8,7 @@ metadata:
   status: pending
   plan: plan-30-materialisation
   created: 2026-11-14
-  updated: 2026-11-14
+  updated: 2026-11-26
 ---
 
 # Task 30.1: a mapping adapter over the CSR adjacency {#root}
@@ -29,6 +29,13 @@ rel: derives-from -> [[perf-bitmap-materialisation-2026-11-14#q2]]
 rel: related-to -> [[task-30.4-daemon-adjacency-ppr-op]]
 rel: reinforces -> [[feedback_measure_the_outcome_not_the_wall]]
 rel: reinforces -> [[feedback_check_the_sibling_condition]]
+
+**Amended 2026-11-26 (spec alignment).** Checked against `master` at `9e6204f9`: nothing is
+built and every cited site holds. One line changed: [[#ac-7]]'s full suite is no longer run on
+the branch (Q102 = a; [[orchestration#task-verify]], L286). Line cites that only moved are
+re-read after 29.5 and are not edited. {#amended-2026-11-26}
+
+rel: derives-from -> [[spec-alignment-2026-11-26#rows-9-10]]
 
 ## Why {#why}
 
@@ -142,8 +149,10 @@ Each is RED at the base sha unless marked.
   (characterization). Test: `test_overlay_holds_the_base_by_reference`. {#ac-5}
 - **AC-6: `adj=None` is today's behaviour.** For every seed set, each function of [[#r3]] called
   without `adj` returns what it returned at the base sha (R0's golden). (Characterization.) {#ac-6}
-- **AC-7: nothing else moved.** `scripts/derive-digest.py check` exits 0. The full suite is equal
-  by E line to the base run. {#ac-7}
+- **AC-7: nothing else moved.** `scripts/derive-digest.py check` exits 0. The verify set (this
+  task's tests and every importer of a changed module) passes on the branch. The full suite is
+  not run on the branch: this criterion's full-suite run is the release gate's, on merged
+  `master`, equal by E line to the last release's (Q102 = a; L286). {#ac-7}
 
 ## Mutations that must fail {#mutations}
 

@@ -8,7 +8,7 @@ metadata:
   status: approved
   plan: plan-31-pre-mod-loose-ends
   created: 2026-11-15
-  updated: 2026-11-15
+  updated: 2026-11-26
 ---
 
 # Task 31.2: learned evidence agreement {#root}
@@ -28,8 +28,8 @@ metadata:
 > Decision: `plan-31 D14`, decided by the user in [[plan-of-plans#decisions]] ([[#r7]]).
 > Takes bug-203 (ruling L136 (2): this task routes `rmx sync -i` to the writer; Q39 is
 > withdrawn).
-> Open with the user: Q38 (what "resolved" means in D14, [[#r7-line]]), in
-> [[plan-of-plans#questions]]. The text that depends on it is marked conditional.
+> Q38 is answered (a) by ruling L162: "resolved" in D14 means matched to the current entity
+> ([[#r7-line]]). No text is conditional any more ([[#amended-2026-11-26]]).
 > Grep learning stays off (`~/.refmatrix/learn.off`) until this is deployed; turning it on is
 > not this task.
 > Base for every measurement here: `f3a508f`, and a copy of the dev store's read snapshot
@@ -50,6 +50,24 @@ rel: related-to -> [[task-22.2-repair-then-remove#r4]]
 rel: depends-on -> [[plan-31b-spec-census]]
 rel: reinforces -> [[feedback_decay_never_loses_knowledge]]
 rel: reinforces -> [[feedback_no_silent_failures]]
+
+**Amended 2026-11-26 (spec alignment).** The spec was checked against `master` at `9e6204f9`;
+nothing in it is built and every requirement stands. What changed: (1) Q38 = a (ruling L162):
+reading (b) is struck from [[#r7-line]] and [[#r7-line-table]], and R7, AC-7 and AC-9 stand
+for (a). (2) bug-302's purge routes, which are later than the base, join
+[[#baseline-callers-table]] and [[#ac-5]]: `forget_memory`, `bulk_forget_memories` and
+`forget_by_selector` through `_purge_memory_blocks`, and `purge_orphan_gmd_blocks`.
+(3) `vacuum` step 2's site is named by symbol, `_purge_paths` ([[#baseline-callers-table]],
+[[#r5-steps]]). (4) The order probe is read from branch `spec-29-7-learned-rekey`; its clone
+is gone ([[#baseline-probe-body]]). (5) [[#ac-7]] says how the delete is made to fail without
+patching the function under test, and [[#ac-11]] gains a planted must-fail case (`CLAUDE.md`
+`#test-discipline` rules 4 and 5; the record's ruling 1). (6) The tests extend the existing
+files of the same paths and the new file is named for the behaviour (rule 1;
+[[#acceptance-intro]], [[#files-list]]). (7) Q100 = a: [[#r9]] is kept, with I1.d's
+`live-surgery` unit as the guard and a pre-deploy check that no store schedules `vacuum`.
+Line cites that only moved are not edited: they are re-read at R0, after 29.5. {#amended-2026-11-26}
+
+rel: derives-from -> [[spec-alignment-2026-11-26#rows-9-10]]
 
 ## Why {#why}
 
@@ -90,8 +108,9 @@ The callers that purge, counted at `f3a508f`:
 | `sync.py:271`, twin `ingest.py:1509` | GMD file with a relpath-named `doc` row: `purge_path` of the whole path | yes, and the doc-id row, its anchors and the inbound `rel:` edges from other docs |
 | `sync.py:281` | a non-GMD file that already has its row: purge before re-add (**every edit**) | yes |
 | `cli.py:9014` (`rmx sync --invalidate`, in `_sync_in_process`; no daemon op named `purge_path` exists at base, and R0 lists how `-i` is routed when a daemon answers) | re-ingest on request | yes |
-| `store.py:8287` (`vacuum` step 2) | tracked paths no longer on disk | yes |
+| `store.py:8287` (`vacuum` step 2; by symbol, the call of `Store._purge_paths`, which `untrack_by_path` also calls) | tracked paths no longer on disk | yes |
 | `store.py:8197` (`untrack_by_path`), `:7183` (`forget_by_selector`), `:3256` / `:3486` (memory forget), `:8361` (`prune-noise --drop`), `:6970` (`fold_concept_dups`), `ingest_gmd.py:1486` (doc → memory), `:8836` (replica merge applying a `tombstone`) | removal on request, a merge, or a replay | not edit paths; they follow [[#r2]] only |
+| later than the base (bug-302; amended 2026-11-26): `Store._purge_memory_blocks`, called by `forget_memory`, `bulk_forget_memories` and `forget_by_selector`, purges a forgotten memory's GMD block rows through `_bulk_purge_ids`; `Store.purge_orphan_gmd_blocks` (`rmx memory dedup` and its daemon op) purges block rows whose memory is gone, the same way | removal on request | not edit paths; they follow [[#r2]] only |
 {#baseline-callers-table}
 
 ### What a learned row is {#baseline-learned}
@@ -165,8 +184,8 @@ tree as it stands when the script runs (output
 ### What the order probe showed {#baseline-probe}
 
 The probe on the unmerged branch `spec-29-7-learned-rekey` (`a63d120`,
-`workflow/measurements/task-29.7-order-probe/order_probe.py`, read in
-`/Volumes/littlebig/refmatrix-spec-29-7`) ran a sync over one deleted file and one file changed
+`workflow/measurements/task-29.7-order-probe/order_probe.py`; the clone it was first read in,
+`/Volumes/littlebig/refmatrix-spec-29-7`, is gone, so RED reads it from the branch) ran a sync over one deleted file and one file changed
 in place, each with a learned row: learned evidence 2 → 0, both `mentions` links and both
 `protected` flags gone, the two `query/` concepts left behind. A rebuild from `facts.log`
 then brought the changed file's purged row back (3 rows where the live store had 2):
@@ -404,8 +423,8 @@ After [[#r2]] no new orphan is made, so this step only ever meets rows the old c
   so that op keeps its meaning for the day it is built. {#r5-report}
 - **`rmx vacuum --dry-run`** (and the op's `dry_run`) runs every step's selection and prints
   the same counts, writing nothing. It is the audited path's first half. {#r5-dry-run}
-- **Step 2** (dead tracked paths) goes through [[#r4]]. Step 1 (empty concepts) follows
-  [[#r2]]. {#r5-steps}
+- **Step 2** (dead tracked paths; its site is `vacuum`'s call of `Store._purge_paths`) goes
+  through [[#r4]]. Step 1 (empty concepts) follows [[#r2]]. {#r5-steps}
 
 ### R6: the replay agrees (I2) {#r6}
 
@@ -456,21 +475,22 @@ entity either; with E first the dry run would say E where the census script, whi
 catalog copy and the disk, says F. With F first both give the same reason, and [[#ac-9]]
 compares the counts by reason, not only the totals. {#r7-reason}
 
-**Conditional on Q38** ([[plan-of-plans#questions]], open with the user): whether the line
-is part of "resolved". Both readings are written; the answer selects one and the other is
-struck. {#r7-line}
+**Q38 = a (ruling L162; the user, 2026-11-15):** the line is not part of "resolved". A row
+is resolved when it is matched to the current entity by C, F and E. Reading (b), under which
+the recorded line had also to hold the pattern, is struck; its measured split stays on record
+at [[#q38]]. {#r7-line}
 
-| | Q38 (a): matched to the current entity (the lead's recommendation) | Q38 (b): the line still holds the pattern |
-|---|---|---|
-| The rule | C, F, E | C, F, E and **L**: the recorded line of the current file holds the row's pattern, by the read path's own test (`store.verify_evidence_rows`) |
-| Is it testable as written | yes: three conditions on catalog rows and the disk | **not yet** (ch-bsd r1 M11). `verify_evidence_rows` takes `regex`, `ignore_case`, `word` and `variants` per call, and a learned row stores only its pattern, so L's flags are undefined. If (b) is chosen, the spec must first name the exact call and flags for a stored learned row, and `resolvable_split.py` must import that function; its count today (a literal match, else a regex match) is an estimate of L, not L |
-| A resolvable row whose line moved | re-attached, and left for the read path, which serves a learned row only where the line still matches, as it treats a row an edit kept ([[#r3]]) | not resolvable, reason L: to the manifest, then deleted |
-| Split on the second run | 29,824 re-attached, 307 deleted | 12,647 re-attached, 17,484 deleted |
-| `(concept, entity)` pairs restored | 2,697 | counted at R0 (not split here) |
-| What else changes | nothing | [[#r7-rule]] gains row L; AC-7 gains a row of class L; mutation "condition L dropped" is added; [[#r3]] is unchanged (an edit still keeps a learned row whose line moved, and the two rules then differ on purpose) |
+| | Q38 (a): matched to the current entity (decided) |
+|---|---|
+| The rule | C, F, E |
+| Is it testable as written | yes: three conditions on catalog rows and the disk |
+| A resolvable row whose line moved | re-attached, and left for the read path, which serves a learned row only where the line still matches, as it treats a row an edit kept ([[#r3]]) |
+| Split on the second run | 29,824 re-attached, 307 deleted |
+| `(concept, entity)` pairs restored | 2,697 |
+| What else changes | nothing |
 {#r7-line-table}
 
-Until Q38 is answered, [[#r7-reattach]], [[#ac-7]] and [[#ac-9]] below are written for (a).
+[[#r7-reattach]], [[#ac-7]] and [[#ac-9]] below are written for (a), and stand.
 {#r7-line-default}
 
 **What `vacuum` step 3 does with them**, after step 2 has purged the entities of files that
@@ -520,6 +540,16 @@ for the dev store's orphans. Every other store is a separate user go, with its o
 ([[orchestration#release]] step 4). Until a store is vacuumed its orphans stay as they are.
 {#r9-body}
 
+**Q100 = a (the user, 2026-11-26): R9 is kept as written.** No code enforces the per-store go:
+once this is deployed, any `rmx vacuum` on any store, typed or hub-scheduled, runs D14's
+re-attach and delete. Two guards stand in for it. In an agent session, I1.d's `live-surgery`
+unit ([[task-I1.d-first-skills]]) binds a `vacuum` on a live store. Before the deploy, the
+lead checks that no store schedules `vacuum` (the hub's schedule and each store's), and the
+release notes record the check. The alternative, the learned-orphan step behind an explicit
+flag, was not chosen. {#r9-q100}
+
+rel: related-to -> [[task-I1.d-first-skills]]
+
 ## What this takes from 22.6, and what it leaves {#scope-22-6}
 
 | 22.6 | Here | Left for 22.6, post-mod |
@@ -549,7 +579,13 @@ does not. {#layout-body}
 
 ## Acceptance criteria {#acceptance}
 
-New tests live in `tests/test_bug107_learned_evidence.py` unless said otherwise. Stores are
+New cases extend the existing file of their path (`CLAUDE.md` `#test-discipline` rule 1):
+the replay cases (AC-8, AC-12) go in `tests/test_grep_learning_replay.py`, `untrack`'s in
+`tests/test_untrack.py`, and the purge-path cases in `tests/test_purge_path_batched_lance.py`.
+What has no such home lives in a new file named for the behaviour,
+`tests/test_learned_evidence_agreement.py`; the name first written here,
+`test_bug107_learned_evidence.py`, fails `tests/test_suite_discipline.py`'s `^test_bug\d`
+guard. Stores are
 throwaway, under a short `mkdtemp` root. "The fixture" is the order probe's: a file deleted
 and split in two, a file changed in place, one learned pattern on each. {#acceptance-intro}
 
@@ -588,7 +624,8 @@ and split in two, a file changed in place, one learned pattern on each. {#accept
 - **AC-5: no purge leaves an orphan.** After each caller of [[#baseline-callers-table]] is
   driven once on a store with ingest evidence and learned evidence (sync edit, sync delete,
   `untrack`, `forget`, `prune-noise --drop`, `vacuum` steps 1 and 2, the doc → memory
-  conversion), the count of evidence rows with either end gone is 0. Parametrised by caller.
+  conversion, and bug-302's routes: `forget_memory` and `bulk_forget_memories` on a memory
+  with GMD block rows, and `purge_orphan_gmd_blocks`), the count of evidence rows with either end gone is 0. Parametrised by caller.
   Every fixture carries evidence whose **`concept_id`** is the purged entity (a `rel:` row's
   concept is the citing doc, so purging the citer makes one): at base `vacuum`'s own step 3
   deletes entity-side orphans in the same call, and a `vacuum` leg with entity-side evidence
@@ -612,7 +649,12 @@ and split in two, a file changed in place, one learned pattern on each. {#accept
     count equals `learned_deleted`; its `commit` record is last;
   - the manifest is on disk **before** the delete: with the delete made to fail after the
     write, the manifest holds the three records and no `commit`, and the rows are still in
-    the catalog;
+    the catalog. The delete is made to fail by a fault on a collaborator, never by patching
+    `vacuum` or the cleanup function it calls (`CLAUDE.md` `#test-discipline` rule 4): a
+    wrapper over the connection `Store._connect` returns passes every statement through and
+    raises on the first `DELETE` on `linkage_evidence` issued once the manifest file exists.
+    It gets a row in `workflow/test_mock_registry.md` as fault injection (the precedent is
+    bug-212 r2's wrapper over `Store._connect`);
   - with `.refmatrix/removal` unwritable, no learned orphan is deleted or re-attached and the
     failure is reported;
   - `vacuum(dry_run=True)` returns the same `learned_reattached` and `learned_deleted` and
@@ -639,7 +681,10 @@ and split in two, a file changed in place, one learned pattern on each. {#accept
   and so does the learner's code-suffix set ([[#r1-kind]]).
   A unit test: for patterns holding quotes, spaces and a `/`, the detail and the concept
   name the writer's helpers build satisfy `is_learned_evidence` and `is_learned_concept`.
-  The `query/` prefix also appears in help text and is not counted. **RED** at base
+  The `query/` prefix also appears in help text and is not counted. The static test plants
+  a must-fail case (`CLAUDE.md` `#test-discipline` rule 5): run over a throwaway source tree
+  with the literal in a second module, the same scan reports that module, so a scan that has
+  stopped scanning cannot pass. **RED** at base
   (`daemon.py:4581` and `:4610` hold the literal). {#ac-11}
 - **AC-12: the incremental consumer.** A replica that applies the log delta of AC-1's and
   AC-3's scenarios through `apply_log_delta` holds the same evidence as the writer. **RED**
@@ -751,8 +796,9 @@ By 29.5's map ([[#layout]]): `src/refmatrix/store_removal.py` (R2, R3, R4, R5, R
 `src/refmatrix/store_replay.py` (R6), `src/refmatrix/edge_records.py` (R1; the manifest
 writer), `src/refmatrix/sync.py` and `src/refmatrix/ingest.py` (R3's sites, R8),
 `src/refmatrix/daemon.py` (`_learn_grep_hits`, `_op_vacuum`),
-the `cli` module that holds `vacuum` and `_sync_in_process`. New
-`tests/test_bug107_learned_evidence.py`. `docs/SYSTEM.md` (the evidence lifecycle, the
+the `cli` module that holds `vacuum` and `_sync_in_process`. Tests: the three extended files
+and the new `tests/test_learned_evidence_agreement.py` ([[#acceptance-intro]]);
+`workflow/test_mock_registry.md` (AC-7's fault). `docs/SYSTEM.md` (the evidence lifecycle, the
 manifest format) and `docs/INTEGRATION.md` (`rmx vacuum --dry-run`). `workflow/bug_registry.md`
 (bug-107, bug-247, bug-203, bug-259, bug-260, bug-262), the implementation summary.
 22.6's own note that its R4 is built here, and its R3 and R5 in part, is written by 22.6's
@@ -850,12 +896,15 @@ cites them and records none of its own. {#decisions-rule}
   if not, delete them". Amended into [[#r7]], [[#r5-learned]], [[#ac-7]] and [[#ac-9]]. The
   spec adds the match rule the decision needs ([[#r7-rule]]) and its measured split
   ([[#baseline-split-table]]). {#d14}
-- **Q38, open with the user** ([[plan-of-plans#questions]]): what "resolved" means. (a)
+- **Q38, answered (a) by ruling L162** (2026-11-15; reading (b) is struck, [[#r7-line]]):
+  what "resolved" means. (a)
   matched to the current entity: 29,824 re-attached and 307 deleted on the second run
   (30,078 and 53 on the first, the numbers the question quotes). (b) the line must still hold
   the pattern: 12,647 re-attached and 17,484 deleted (the question quotes 13,067 and 17,064,
-  taken before the line count was split by resolvable row). Both are written at
+  taken before the line count was split by resolvable row). Reading (a) is written at
   [[#r7-line-table]]. {#q38}
+- **Q100 = a (the user, 2026-11-26):** R9 is kept; I1.d's `live-surgery` unit and a
+  pre-deploy check for a scheduled `vacuum` are its guards ([[#r9-q100]]). {#q100}
 - **Ruling L136 (2):** Q39 is withdrawn. This task routes `rmx sync -i` to the writer
   (bug-203), unconditionally ([[#r3-invalidate]], [[#ac-14]], mutation 21). {#l136}
 - **Ruling L149:** approved on ch-bsd r3's MEH-only GO; its MEH here is folded
