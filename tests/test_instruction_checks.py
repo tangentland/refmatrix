@@ -779,8 +779,13 @@ def test_gmd_lint_in_a_clone(case, tmp_path, no_check_pp):
     assert not (proj / ".venv-eval").exists(), "fixture: the clone has a .venv-eval"
     if case == "origin-venv-eval":
         origin = tmp_path / "origin"
-        (origin / ".venv-eval" / "bin").mkdir(parents=True)
-        os.symlink(iu.sys.executable, origin / ".venv-eval" / "bin" / "python")
+        origin.mkdir()
+        # The whole venv, not its python alone: a venv interpreter reached through a symlink in
+        # another directory finds no `pyvenv.cfg` beside it and runs without the venv's
+        # site-packages (tests/devbin.py; green-i1e, lane i1e-green-l323-new).
+        os.symlink(Path(iu.sys.executable).parent.parent, origin / ".venv-eval")
+        assert (origin / ".venv-eval" / "pyvenv.cfg").is_file(), (
+            f"fixture: {iu.sys.executable} is not a venv interpreter")
         iu.git_ok(origin, "init", "-q", env=env)
         iu.git_ok(proj, "remote", "add", "origin", str(origin), env=env)
     argv = _commit(proj, env, {"docs/i1e-b2.md": _GOOD_DOC}, "i1e: b2 doc")
