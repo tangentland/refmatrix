@@ -862,6 +862,14 @@ _FIRST_DENY_CASES = {
         _b("fire", ".venv-eval/bin/rmx install-hooks --apply"),
         # help is read in the call's own words only: `-h` here is sort's (kills H2)
         _b("fire", ".venv-eval/bin/rmx sync 2>&1 | sort -h"),
+        # L320 c2-B1: a one-line function body
+        _b("fire", "RX() { .venv-eval/bin/rmx sync; }; RX"),
+        # L320 c2-S1: `-h` is help only as the call's last word; `--help` anywhere is help
+        _b("fire", ".venv-eval/bin/rmx grep -h store_lock src/"),
+        _b("pass", ".venv-eval/bin/rmx memory recall -h"),
+        _b("pass", ".venv-eval/bin/rmx grep store_lock src/ --help"),
+        # L320 c2-M2: an unresolved assignment fails closed (judged at cwd), as P5 does for `cd`
+        _b("fire", "REFMATRIX_ROOT=$X .venv-eval/bin/rmx sync"),
         _b("fire", "bash <<'EOF'\n.venv-eval/bin/rmx sync\nEOF"),
     ],
     "subagent-store-write": [
@@ -1004,6 +1012,10 @@ _FIRST_DENY_CASES = {
         _b("pass", "find src/ -name '*.py'"),
         _b("pass", "find " + DEV + " -maxdepth 2 -name pyproject.toml"),
         _b("pass", "fd -e py . src/"),
+        # L320 c2-B1: a one-line function body runs when the function is called; the
+        # multi-line form is the control
+        _b("fire", "f() { find / -name x; }; f"),
+        _b("fire", "f() {\n  find / -name x\n}\nf"),
         # L290 (2), S1
         _b("pass", "git commit -q -F - <<'EOF'\nfold: never git add -A in the dev tree\nfind / -name x hangs on a stuck mount\nEOF"),
     ],
@@ -1030,6 +1042,9 @@ _FIRST_DENY_CASES = {
         _b("fire", "git add -u"),
         # L313: the bare leg, as for push-from-deploy
         _b("fire", "GIT_AUTHOR_NAME=lead git add -A"),
+        # L320 c2-B1: one-line function forms (`NAME()` and `function NAME`)
+        _b("fire", "g() { git add -A; }; g"),
+        _b("fire", "function g { git add -A; }; g"),
         _b("fire", "git add -A && git commit -m wip"),
         # L290 (2), S1: per parsed call; a heredoc body and a message are not calls
         _b("pass", "git commit -q -F - <<'EOF'\nfold: never git add -A in the dev tree\nfind / -name x hangs on a stuck mount\nEOF"),
@@ -1118,6 +1133,8 @@ _FIRST_DENY_CASES = {
         _b("pass", "for f in a b; do pytest -q tests/test_$f.py; done 2>&1 | tee x.log"),
         _b("pass", "(time pytest -q) 2>&1 | tee x.log | tail -15"),
         _b("fire", "( pytest -q | tail -5 ) > x.log"),
+        # L320 c2-M1: the group's own filter comes before the file
+        _b("fire", "{ pytest -q; } 2>&1 | tail -5 | tee x.log"),
         # L302 M-2: a `$( )` inside double quotes on the `_segments` walk
         _b("fire", 'echo "result: $(pytest -q tests/test_a.py)"'),
     ],
