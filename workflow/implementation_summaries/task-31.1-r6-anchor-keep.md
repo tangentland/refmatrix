@@ -114,6 +114,7 @@ none of RED's. Rulings: L305 (RED's seven traps), L303 (5) (the overlap with I1.
 | g5 | bridge judges anchors of any id at the path | survived on `bd047816`; killed by RED's L313 add (`311r6-l313-g5`: `bridge_a_changed_id…`) |
 | g6 | `ref` keeps the ` (root-mirror)` marker | killed (5 failed) |
 | g7 | non-`gmd_node` concepts at the path judged too | survived on `bd047816`; killed by RED's L313 add (`311r6-l313-g7`: `edit_keeps[sync,ingest]`) |
+| r1 | the removal step re-raises `MemoryOwnershipError` for the batch (L322) | killed: both `test_sync_fails_loudly_r2.py::test_s21_removal_step_*` (`311r6-green-mut-r1`) |
 | w1 | `_inproc_daemon` closes no workers (bug-316) | killed: `test_memory_bridge.py::test_in_process_bridge_leaves_no_embed_worker_running` (`311r6-green-mut-w1`) |
 
 {#tests-mutants}
@@ -138,15 +139,34 @@ none of RED's. Rulings: L305 (RED's seven traps), L303 (5) (the overlap with I1.
   - the path guard in `purge_legacy_relpath_doc`;
   - on non-memory routes, the exclusion of a memory-owned anchor.
 
-  Each needs a RED case if it is to be held. {#f5}
+  Each needs a RED case if it is to be held. **Closed by L321:** red-311r6's `048d5260` pins
+  all four. Its mutants were killed on red's lanes, read from the logs and not re-run:
+  - a (`6e6fb928`, `311r6-l321-mut-a`): the log rebuild differs from the catalog;
+  - b1, b2, b3 (`313e9035`, `5e443b7f`, `14711c9b`): the `ingest_path` op result's count, its
+    names, and its per-op reset;
+  - c (`1a50d677`): "B's sync purged the relpath row A's file owns";
+  - d (`8ed5b4e7`): "a non-memory ingest removed x#two, which memory x owns".
+  {#f5}
 - **F6, `purge_entity`'s `tracked_files` delete is dead code.** It runs after the `entities`
   row is deleted, so its sub-select finds no path. That is why mutation 23 (L305) cannot be
   seen, and why `#r6-tracked` holds today. A fix to that clause would make every narrow purge and
-  every removal delete the file's tracked row. Candidate bug row. {#f6}
+  every removal delete the file's tracked row. Registered as bug-350 (L321); it is not this
+  task's. {#f6}
 - **F7, a batch-wide refusal.** On non-memory routes the removal step can raise
   `MemoryOwnershipError`, when a memory owning a candidate anchor has unreadable metadata. In
   `_sync_paths` that fails the whole batch, not just the path, which is not 26.2 r2 #s2-1's
-  per-path refusal. It is rare (no live case is known), and loud. {#f7}
+  per-path refusal. It is rare (no live case is known), and loud. **Fixed under L322**
+  (`6bda9a57`). `ingest_gmd_paths` catches the error per file, so that file's removal is
+  skipped, its anchors are kept, and pass 2 and the content hash skip it. The file is named in
+  `IngestStats.memory_ownership_refused` (`[path, message]`) and printed in `report()`.
+  - `_sync_paths` adds it to `memory_ownership_errors` and does not touch it. `raise_if_refused`,
+    the daemon's recorded error and the flush's requeue therefore treat it exactly as
+    `_sync_one`'s refusals.
+  - `_ingest_markdown_gmd` raises it through `raise_if_refused` after the batch.
+
+  The twins are red-311r6's `ea46531c` (`test_s21_removal_step_*`). Mutant r1, which re-raises
+  for the batch, fails both twins (`311r6-green-mut-r1`): "docs/y.md was not synced: x's
+  refusal took the batch". {#f7}
 - **F8, plain markdown on `rmx ingest`.** A lenient doc's id is its relpath, so the narrow purge
   still removes that doc row on every re-ingest, and its inbound edges go with it. That is
   strictly less than today's whole-path purge. It is the same purge I1.d's AC-2 re-keys (bug-334).
@@ -202,6 +222,10 @@ F10. {#verify-results}
   - **What it needs.** The test needs a trigger that still reaches a failure (for example, an
     edit of `docs/x.md` that drops a heading), or a ruling. It is a test-side change, so it is
     RED's.
+  - **Closed by L321.** red-311r6's `048d5260` moved the trigger to an edit that deletes
+    `docs/x.md`'s `#two` heading. Its mutant f10 (`bd3e058a`: `_stale_gmd_rows` swallows the
+    error) fails the test (`311r6-l321-mut-f10`). Under L322 the failure reaches the watch flush
+    as a per-path refusal.
   {#f10}
 
 ## Self-audit {#self-audit}
@@ -228,7 +252,9 @@ F10. {#verify-results}
             (edit_keeps[sync]); _stale_gmd_rows' keep fires on every kept anchor (mutant 25);
             the doc-row branch fires on a changed id (mutant 27); the bridge-prefix guard (g5)
             and the gmd_node guard (g7) have no reaching test: F3, F4.
-7 loud:     MemoryOwnershipError from the non-memory owned-anchor check propagates (F7); the
+7 loud:     a MemoryOwnershipError in the removal step is refused per path (L322) and named:
+            `rmx sync` exits non-zero with an `Error:` line naming memory x, and the async
+            flush records it and re-queues the path (test_s21_removal_step_*; r1 killed); the
             removed rows are printed on every route (g3, g4 killed).
 8 handoff:  mutation 31 → task-31.6#ac-4 (L305); F9, F10 → the lead's ruling; F1 → RED fold; F2/F3/F5 → RED adds, the lead's
             call; F6 → candidate bug row; F8 → I1.d AC-2 / bug-334.
