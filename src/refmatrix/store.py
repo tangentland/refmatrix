@@ -6840,7 +6840,8 @@ class Store:
         return len(ids)
 
     def _memory_owned_anchor_ids(
-        self, abs_path: str, found: "list[tuple[int, str, str]]"
+        self, abs_path: str, found: "list[tuple[int, str, str]]", *,
+        caller: "str | None" = None,
     ) -> "set[int]":
         """The ids in `found` (`(id, kind, name)` rows at `abs_path`) that are
         anchors the memory bridge owns: a `kind=concept` row named
@@ -6866,7 +6867,11 @@ class Store:
         form. A memory row whose metadata does not parse RAISES
         `MemoryOwnershipError`: ownership
         cannot be decided, and neither deleting nor keeping silently is
-        acceptable on a memory path (CLAUDE.md #no-silent-failures)."""
+        acceptable on a memory path (CLAUDE.md #no-silent-failures).
+
+        `caller` names the step that asked, for that error's text (default
+        `purge_path(<path>)`). The GMD removal step (task 31.1 R6, ruling L322)
+        passes its own name, so a refusal never names a purge that never ran."""
         by_doc: dict[str, list[int]] = {}
         for eid, kind, name in found:
             if kind == "concept" and "#" in (name or ""):
@@ -6874,6 +6879,7 @@ class Store:
         if not by_doc:
             return set()
         target = os.path.realpath(abs_path)
+        who = caller or f"purge_path({abs_path!r})"
         con = self._connect()
         owned: set[int] = set()
         for doc_id, eids in by_doc.items():
@@ -6886,12 +6892,12 @@ class Store:
                     meta = json.loads(meta_json) if meta_json else {}
                 except (TypeError, ValueError) as exc:
                     raise MemoryOwnershipError(
-                        f"purge_path({abs_path!r}): memory {name!r} has unreadable "
+                        f"{who}: memory {name!r} has unreadable "
                         f"metadata JSON ({exc}); cannot tell whether it owns the "
                         f"anchors at this path") from exc
                 if not isinstance(meta, dict):
                     raise MemoryOwnershipError(
-                        f"purge_path({abs_path!r}): memory {name!r} metadata is a "
+                        f"{who}: memory {name!r} metadata is a "
                         f"{type(meta).__name__}, not an object; cannot tell whether it "
                         f"owns the anchors at this path")
                 sp = meta.get("source_path")

@@ -652,7 +652,8 @@ def _stale_gmd_rows(store: Store, path: Path, resolved: str, doc: "GmdDoc", *,
         elif not as_memory and "gmd_version" in meta:
             out.append((eid, kind, name))
     if not as_memory:
-        owned = store._memory_owned_anchor_ids(str(path), out)
+        owned = store._memory_owned_anchor_ids(
+            str(path), out, caller=f"the GMD removal step for {str(path)!r}")
         out = [r for r in out if r[0] not in owned]
     return out
 
