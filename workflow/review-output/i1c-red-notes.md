@@ -371,6 +371,13 @@ the run on `4760aeca`.
 | c-B2 | pass[24] `rmx install-hooks --help`; fire[27] `.venv-eval/bin/rmx install-hooks --apply` | holds (guard) | help excusing the subcommand itself |
 | M-2 | dev-rmx-live-store fire[22], fire[23]; test-output-to-file fire[27] `echo "result: $(pytest -q …)"` | holds | mutant **M2s** (`_segments`' `$( )`-inside-double-quotes walk disabled, `mut-M2s-no-dq-segments` `6865e41c`): killed, all three not denied (`i1c-fold6-mut-M2s.log`) |
 
+**Fold 3 survivor H2 (green `2aef28ec`).** H2 reads the help exception (`-h` / `--help`) anywhere
+in the call's text, pipeline included. The killing case is dev-rmx-live-store fire[28],
+`.venv-eval/bin/rmx sync 2>&1 | sort -h` from the store tree, at `8ed09594`.
+- On RED merged with `f3mut-H2-help-anywhere-in-line`: 1 failed, fire[28] not denied, so H2 is
+  killed (`i1c-fold7-mut-H2.log`).
+- On green's head: 1 passed (`i1c-fold7-on-green.log`).
+
 On GREEN's head `0095d77e`, `i1c-fold3-on-green-0095d77e.log` shows 7 failed, 198 passed. Every
 failure is a batch-2 (L290) case: S2, S3, M2, M3, M4, M5, and S1's `-name … -la` message.
 GREEN had not built batch 2 at that sha. The new cases pass there:
