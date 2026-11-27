@@ -8,7 +8,7 @@ metadata:
   status: pending
   plan: plan-30-materialisation
   created: 2026-11-14
-  updated: 2026-11-15
+  updated: 2026-11-26
 ---
 
 # Task 30.5: `load_bitmap` reads the row, statelessly {#root}
@@ -31,6 +31,17 @@ rel: evidence-for -> [[plan-30-materialisation#deferred]]
 rel: reinforces -> [[feedback_check_the_sibling_condition]]
 rel: reinforces -> [[feedback_measure_the_outcome_not_the_wall]]
 rel: reinforces -> [[feedback_causal_story_before_evidence]]
+
+**Amended 2026-11-26 (spec alignment).** Checked against `master` at `9e6204f9`: nothing is
+built. What changed: (1) S1 (`72b07b6d`) removed three of R0 item 4's eight `len()` calls, in
+two functions that no longer hold one and one that holds one fewer; [[#r0]] item 4, [[#r2]],
+[[#ac-3]] and [[#census-table]] say what is left. (2) S1 deleted `tests/test_duckdb_migrate.py`;
+it leaves [[#census-table]]. (3) [[#ac-8]]: the verify set on the branch, and the release
+gate's full suite as the criterion's run (Q102 = a). (4) AC-2's counting `BitMap64` wrapper
+stands under `CLAUDE.md` `#test-discipline` rule 4 (the record's ruling 1). Line cites that
+only moved are re-read after 29.5 and are not edited. {#amended-2026-11-26}
+
+rel: derives-from -> [[spec-alignment-2026-11-26#rows-9-10]]
 
 ## Why {#why}
 
@@ -84,7 +95,12 @@ bits in 239,239 containers), clone at `6676f39`, two runs minutes apart at 1-min
    `Store.load_bitmap`; `Store.link_many` (two); `Store._flush_current_binding`;
    `Store._flush_fragments_duckdb`; `Store._migrate_legacy_bitmaps_if_needed`;
    `Store._write_all_fragment_rows` (two). The summary classifies each as per-call on a read
-   path, per-call on a write path, or cold.
+   path, per-call on a write path, or cold. **Amended 2026-11-26:** S1 (`72b07b6d`) removed
+   three of those eight calls. `Store._migrate_legacy_bitmaps_if_needed` is gone;
+   `Store._flush_current_binding` now only delegates to `_flush_fragments_duckdb` and holds no
+   `len()`; `Store._write_all_fragment_rows` holds one. Left at `master` `6fda7666`:
+   `Store.load_bitmap`; `Store.link_many` (two); `Store._flush_fragments_duckdb`;
+   `Store._write_all_fragment_rows` (one). The census at the base sha is what binds.
 5. Confirm `link_many`'s callers (one at `6676f39`: the `import` command). If ingest reaches
    it at the base sha, count its calls in one production ingest of the fixture corpus.
 
@@ -105,7 +121,9 @@ the next row's start, and return a new `BitMap` of their low 32 bits.
 
 - `Store.link_many` returns `len(newly_added)`, the list it already builds, and calls `len()`
   on the fragment nowhere.
-- The two flush functions test emptiness by truth (`not frag`), not by `len(frag) == 0`.
+- The flush function tests emptiness by truth (`not frag`), not by `len(frag) == 0`. Since S1
+  that is `_flush_fragments_duckdb` alone; `_flush_current_binding` holds no `len()` (amended
+  2026-11-26).
 - The cold sites of R0 item 4 are left, and listed.
 
 ### R3: the old read becomes the oracle {#r3}
@@ -158,7 +176,9 @@ returns. {#acceptance-labels}
   `test_no_bitmap64_is_constructed_per_call`. {#ac-2}
 - **AC-3 (RED): no `len()` of a fragment on a per-call path.** R0 item 4's family passes with exactly
   the cold sites allow-listed, each with its reason; a planted `len(frag)` in a copy of
-  `load_bitmap` fails it by name. RED at the base: five calls in four per-call functions. {#ac-3}
+  `load_bitmap` fails it by name. RED at the base: five calls in four per-call functions at
+  `6676f39`; four calls in three per-call functions since S1 ([[#r0]] item 4, amended
+  2026-11-26). {#ac-3}
 - **AC-4 (characterization): `link_many`'s count is unchanged.** For a batch of all-new ids, all-existing ids, a
   mix, a batch with a repeated id, and an empty batch, the return value and the store's state
   equal the base's. Mutation 9 fails it. Test: `test_link_many_counts`. {#ac-4}
@@ -172,8 +192,11 @@ returns. {#acceptance-labels}
   one twentieth of the base's median from the same session (the plan's probe: one two-hundredth);
   the 20 × 34 mix likewise. {#ac-6}
 - **AC-7 (measurement): the closing measurement is recorded** ([[#r5]]), and the deferral row carries it. {#ac-7}
-- **AC-8 (gate): nothing derived moved.** `scripts/derive-digest.py check` exits 0. The suite is equal
-  by E line to the base run. No file named in `_DERIVE_PASS_MODULES` is edited. {#ac-8}
+- **AC-8 (gate): nothing derived moved.** `scripts/derive-digest.py check` exits 0. The verify set
+  (this task's tests and every importer of a changed module) passes on the branch; the full
+  suite is not run there. This criterion's full-suite run is the release gate's, on merged
+  `master`, equal by E line to the last release's (Q102 = a; L286). No file named in
+  `_DERIVE_PASS_MODULES` is edited. {#ac-8}
 
 ## Mutations that must fail {#mutations}
 
@@ -207,7 +230,8 @@ Each alone, seen RED on the named AC, reverted in its own command.
   tree runs them before the merge commit.
 - **The oracle is test code** ([[#r3]]).
 - **Mocks.** AC-2's counting `BitMap64` wrapper, bound to the module's name; classified in
-  `workflow/test_mock_registry.md`. `load_bitmap` itself is never patched.
+  `workflow/test_mock_registry.md`. `load_bitmap` itself is never patched. The wrapper stands
+  under `CLAUDE.md` `#test-discipline` rule 4 (the record's ruling 1, 2026-11-26).
 - **Measurements** ([[#ac-6]], [[#r5]]) are two runs minutes apart with loads printed.
 - **All output to files** under `workflow/review-output/task-30.5/`.
 {#test-strategy-list}
@@ -218,10 +242,14 @@ At `6676f39`. R0 re-runs it. No caller is edited; every one is covered by AC-5 o
 
 | Changed | Callers in `src/` | Tests that name it |
 |---|---|---|
-| `Store.load_bitmap` | `scan.py::_concept_signal` (per prompt); `assoc.py` (two); `context.py` (three bundle sites); `query.py::QueryEngine` (six: row terms, `neighbors`, `topn`, `co_occurrence`); `recall.py` (one); the export command in `cli/` (one) | `tests/test_duckdb_fragments.py`, `tests/test_duckdb_migrate.py`, `tests/test_flag_crud.py`, `tests/test_partitions.py`, `tests/test_refmatrix.py`, `tests/test_sync_and_extras.py`, `tests/test_verb_alias.py`, `tests/test_v2_features.py`, `tests/test_bug216_remedy_r2.py`, `tests/test_bug216_remedy_r3.py` |
+| `Store.load_bitmap` | `scan.py::_concept_signal` (per prompt); `assoc.py` (two); `context.py` (three bundle sites); `query.py::QueryEngine` (six: row terms, `neighbors`, `topn`, `co_occurrence`); `recall.py` (one); the export command in `cli/` (one) | `tests/test_duckdb_fragments.py`, `tests/test_flag_crud.py`, `tests/test_partitions.py`, `tests/test_refmatrix.py`, `tests/test_sync_and_extras.py`, `tests/test_verb_alias.py`, `tests/test_v2_features.py`, `tests/test_bug216_remedy_r2.py`, `tests/test_bug216_remedy_r3.py` |
 | `Store.link_many` | the `import` command in `cli/` (one site) | R0 lists |
 | `Store._flush_current_binding`, `Store._flush_fragments_duckdb` | `Store.flush_fragments` | the fragment and flush suites |
 {#census-table}
+
+Amended 2026-11-26: `tests/test_duckdb_migrate.py` left the `load_bitmap` row, deleted by S1
+(`72b07b6d`); and of the two flush functions only `_flush_fragments_duckdb` is changed by
+[[#r2]] now. {#census-amended}
 
 ## Invalidation {#invalidation}
 
