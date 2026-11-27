@@ -101,6 +101,21 @@ Branch `task-U1-use-observations` in `/Volumes/littlebig/refmatrix-green-u1`, on
 
 {#lanes-table}
 
+**Final verify, `6cf6e4a0` (src = `99fdba2c`):**
+- `u1-final-vA`: 2,363 passed, 1 failed. The failure is bug-297, and none of its E lines is
+  new against master's `full-0870-85b53d9d`.
+- `u1-final-vB`: 2,746 passed, 1 skipped, 1 xpassed, 1 failed. The failure is
+  `test_mode_is_textless_counts[scan_prompt]`.
+
+The cause was the fixture's premise, not src. The shared `uo` store drifts as earlier scans
+teach it: the `_h1` section comes first and no `wombatize` section is built. The rate-0 base
+then delivers only eligible items, so at rate 1 nothing stays delivered, which is correct under
+L291 (1). The probe branch `u1-probe-mode` (never merged) has the logs `u1-probe-mode-order`
+and `-base`.
+
+RED fixed it in `6ac10481`, merged at `20145d4d`. `test_use_observations.py` on `20145d4d`
+gave 54 passed in each of two runs (`u1-final-uo-r1`, `-r2`). {#final-verify}
+
 ## Mutations {#mutations}
 
 Each mutant was a scratch commit on `47c5d53a` (`fg04b` on `6a5ff9ce`). Each ran alone, in a
@@ -130,7 +145,7 @@ Each mutant was a scratch commit on `47c5d53a` (`fg04b` on `6a5ff9ce`). Each ran
 | fg19 | no name map on the recall | killed: `[named-cue-informed]` |
 | fh01 | the cue read with the writer (L298 (3)) | killed: `test_cue_helper_never_waits_on_the_writer` |
 | fh02 | group cuts not passed (L298 (2)) | killed: `test_withheld_group_drops_its_label` |
-| fh03 | missing-partition raise off | see the final report |
+| fh03 | missing-partition raise off | killed: `test_cue_helper_never_waits_on_the_writer` |
 
 `test_mode_is_textless_counts[scan_prompt]` failed in fg14-fg18 with "fixture: no delivered row
 on scan_prompt", at load 13-14. It passed in every run at lower load, so it is not a kill. It is
