@@ -346,28 +346,41 @@ def footer_edits(base: bytes, payload: bytes, items: "list[dict]", done: "list[i
     its attached memory are not neighbours), N less the withheld bytes / 4
     (`context.estimate_tokens`'s rate), never below 1. A footer inside a removed whole section
     (`gone`) has no counterpart. When the footers left do not line up, nothing is edited
-    (nothing is guessed)."""
-    old = [m for m in _FOOTER_RE.finditer(base) if not _inside(m.start(), list(gone))]
+    (nothing is guessed).
+
+    bug-348 MEH-c1 (L298 (2)): the bytes a section lost are measured, not summed from its
+    items: its bytes in `base` (from the footer before it) less the whole sections removed
+    there (`gone` ranges that are a `section_cut`), against its bytes in `payload`. So every
+    cut counts, an emptied group's label and blank line included, and a removed whole section
+    is never charged to the footer after it."""
+    gone = [(int(a), int(b)) for a, b in gone]
+    old = [m for m in _FOOTER_RE.finditer(base) if not _inside(m.start(), gone)]
     new = list(_FOOTER_RE.finditer(payload))
     if not old or len(old) != len(new) or not done:
         return []
-    ends = [m.start() for m in old]
+    sections = {tuple(int(x) for x in c) for it in items if (c := it.get("section_cut"))}
+    whole = [g for g in gone if g in sections]
     lost_n = [0] * len(old)
     lost_b = [0] * len(old)
+    for k, (mo, mn) in enumerate(zip(old, new)):
+        b0 = old[k - 1].end() if k else 0
+        p0 = new[k - 1].end() if k else 0
+        w = sum(min(b, mo.start()) - max(a, b0) for a, b in whole if a < mo.start() and b > b0)
+        lost_b[k] = (mo.start() - b0 - w) - (mn.start() - p0)
+    ends = [m.start() for m in old]
     for i in done:
         it = items[i]
         if it.get("offset_bytes") is None:
             continue
-        a, b = _cut_range(it)
+        a, _b = _cut_range(it)
         k = next((k for k, e in enumerate(ends) if a < e), None)
-        if k is None:
+        if k is None or _inside(a, whole):
             continue
-        lost_b[k] += b - a
         if "grep_floor" in it and not it.get("attached"):
             lost_n[k] += 1
     edits = []
     for k, m in enumerate(new):
-        if not lost_b[k]:
+        if lost_b[k] <= 0 and not lost_n[k]:
             continue
         tok, nb, deg = (int(x) for x in m.groups())
         edits.append((m.start(), m.end(),
@@ -673,23 +686,30 @@ def set_paths(items: "list[dict]", paths: "dict[int, str | None]",
 
 
 def annotate(items: "list[dict]", *, term_ids: "list[int]", name_ids: "dict[str, int]",
-             names: "dict[str, int] | None" = None) -> None:
-    """Set each item's `cue` and `name_cid` in place. An item a symbol section rendered
-    (`cue_of` = the section's concept, scan) is cued by that concept when a prompt term spelled
-    it; a content-leg item, a prompt recall hit, or an expansion the prompt's terms seeded, by
-    the prompt's term concepts (at most `CUE_CAP`). `name_cid` (L291 (3) B3, recorded at write
-    time) is the concept id of the item's own name when the prompt spelled it (`names`, a
-    `name_map`), else None: the report compares it with the cue, since the cue holds concept
-    ids and the item's entity id is not one."""
+             names: "dict[str, int] | None" = None, terms: "list[str]" = ()) -> None:
+    """Set each item's `cue`, `name_cid` and `cue_named` in place. An item a symbol section
+    rendered (`cue_of` = the section's concept, scan) is cued by that concept when a prompt
+    term spelled it; a content-leg item, a prompt recall hit, or an expansion the prompt's
+    terms seeded, by the prompt's term concepts (at most `CUE_CAP`). `name_cid` (L291 (3) B3,
+    recorded at write time) is the concept id of the item's own name when the prompt spelled
+    it (`names`, a `name_map`), else None: the report compares it with the cue, since the cue
+    holds concept ids and the item's entity id is not one.
+
+    `cue_named` (bug-348, L309 (2)) is True when one of the prompt's gate `terms` has the
+    item's name's canonical form (`canon`), whether or not a concept has that name: about 36%
+    of the live memory names had none (bsd-u1-c S-c1, 2026-11-27), so `name_cid` could never
+    fire for them. A boolean only: no term text reaches the row."""
     allc = term_ids[:CUE_CAP]
     known = set(term_ids)
     names = names or {}
+    spelled = {canon(t) for t in terms}
     for it in items:
         src = it.get("cue_of")
         cid = name_ids.get(src) if src else None
         it["cue"] = [cid] if cid is not None and cid in known else list(allc)
         nc = names.get(canon(it.get("name")))
         it["name_cid"] = nc if nc is not None and nc in known else None
+        it["cue_named"] = bool(it.get("name")) and canon(it.get("name")) in spelled
 
 
 # ---- the activity mode (D2b) ----------------------------------------------------------------
@@ -945,7 +965,8 @@ def report(root: Path, *, now: "float | None" = None) -> dict:
     - `already-held`: the same key was delivered or held out earlier in this context (since
       the ring's last compaction event before it), or its file was touched before the delivery;
     - `caused`: an explicit `used` event references this delivery (or this held_out row) and
-      the cue did not name the item (its `name_cid` is not in `cue`);
+      the cue did not name the item (its `name_cid` is not in `cue` and `cue_named` is not
+      true);
     - `informed`: a later main-loop Read / Edit / Write of the item's `path`, or an explicit
       use where the cue named the item;
     - `ignored`: none of these before the session ends.
@@ -1079,10 +1100,12 @@ def _classify(root: Path, i: int, ev: dict, t: "float | None", *, rings: dict, m
                 return "already-held", None, {"ring": ring.name, "line": idx,
                                               "tool": _tool_of(rev), "ts": rev.get("ts")}
     # L291 (3) B3: the cue holds concept ids; the item's own name's concept id (`name_cid`,
-    # recorded at write time) is what the cue is compared with, never its entity id.
+    # recorded at write time) is what the cue is compared with, never its entity id. bug-348:
+    # or a prompt token spelled the item's name (`cue_named`, recorded at write time); a row
+    # written before that field existed is classed by the concept rule alone.
     cue = ev.get("cue") or []
     ncid = ev.get("name_cid")
-    named = ncid is not None and ncid in cue
+    named = (ncid is not None and ncid in cue) or ev.get("cue_named") is True
     for u in used.get((sess, ev.get("query_id"), k)) or []:
         evidence = {"used_query_id": u.get("query_id"), "used_evidence": u.get("evidence"),
                     "ts": u.get("ts")}
