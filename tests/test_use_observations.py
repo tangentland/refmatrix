@@ -1529,6 +1529,52 @@ def test_withheld_payload_shows_no_empty_section_or_stale_footer():
     assert not problems, "MEH-c1: " + "; ".join(problems) + shown
 
 
+NO_LINKAGES = "(no linkages found — try `rmx link` or `rmx ingest --semantic`)"
+
+
+def test_withheld_entries_leave_the_no_linkages_shape():
+    """L316 (4), bug-348's residue: at rate 1 a symbol section whose kept pathless anchor
+    (`ploverize`, a term concept) lost every entry renders as a section with no linkages
+    renders (`context.render_text_spans`): its anchor lines, a blank line, then the
+    `(no linkages found …)` line, and no `[~N tokens, M neighbors]` footer. The anchor stays
+    delivered and its span still names it."""
+    with _scan_store(PLOVER) as root:
+        base = Call(root, "scan_prompt", "ploverize flock", _sid("nl-r0"))
+        with rate(root, "1"):
+            one = Call(root, "scan_prompt", "ploverize flock", _sid("nl-r1"))
+    shown = (f"\n--- rate 0 ---\n{base.stdout.decode('utf-8', 'replace')}"
+             f"\n--- rate 1 ---\n{one.stdout.decode('utf-8', 'replace')}")
+    head = b"=== context for `ploverize` ==="
+    b_secs, o_secs = _scan_sections(base.stdout), _scan_sections(one.stdout)
+    assert head in b_secs and b_secs[head][1] is not None, f"fixture: no ploverize section{shown}"
+    assert one.stage("held_out"), f"fixture: nothing withheld at rate 1{shown}"
+    assert ("ploverize", "concept") in one.keys("delivered"), (
+        f"fixture: the pathless anchor is not delivered at rate 1: {sorted(one.keys('delivered'))}")
+    problems = []
+    for h_line, (body, foot) in o_secs.items():
+        lines = body.decode("utf-8", "replace").splitlines()
+        # A section with no footer runs to the next section: stop at the next tier header
+        # and drop the blank lines between sections.
+        lines = lines[:next((i for i, ln in enumerate(lines) if i and
+                             ln.startswith("# refmatrix")), len(lines))]
+        while lines and not lines[-1].strip():
+            lines.pop()
+        if not any(ln.startswith("anchor: ") for ln in lines) or \
+                any(_GROUP_LABEL.match(ln) for ln in lines):
+            continue
+        if foot is not None:
+            problems.append(f"{h_line.decode()!r} keeps a footer with no entries: "
+                            f"{foot.group(0).decode()!r}")
+        if lines[-2:] != ["", NO_LINKAGES]:
+            problems.append(f"{h_line.decode()!r} does not end in a blank line and the "
+                            f"no-linkages line: {lines[-3:]!r}")
+    assert head in o_secs, f"fixture: the ploverize section is gone at rate 1{shown}"
+    for e in one.stage("delivered"):
+        span = one.stdout[e["offset_bytes"]:e["offset_bytes"] + e["bytes"]]
+        assert e["name"].encode() in span, (e["name"], span)
+    assert not problems, "L316 (4): " + "; ".join(problems) + shown
+
+
 def test_held_out_arm_is_chosen_by_file():
     """L291 (1) B1: the arm is chosen by path, so a file's keys (its doc rows and its
     section-anchor concepts) never split across arms: at rate 0.1, over 12 files and 8
