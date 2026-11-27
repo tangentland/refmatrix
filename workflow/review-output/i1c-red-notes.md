@@ -423,3 +423,18 @@ governs. In `tests/test_instruction_dispatch.py::test_where_follows_the_matched_
 | on mutant `b268a006` (branch `mut-L312-where-on-cwd`, never merged), a matched call's `where` judged on `cwd` (`i1c-l312-mut-where-on-cwd.log`) | 2 failed, 2 passed. `[span-operator-into-store]` fails (no deny), so it kills the mutant; the second failure is the same Y8 case. |
 
 {#l312-body}
+
+## L313: the bare-command leg pinned {#l313}
+
+These cases are at `728d424d`, on green's Y8 fix `67bd8bc0`. A call's text is its assignment
+words plus its command words; the bare leg matches the command words alone, so a head-anchored
+ERE still matches behind a leading assignment. Two fire cases pin it:
+- push-from-deploy fire[8]: `GIT_SSH_COMMAND=ssh git -C ~/refmatrix push`;
+- add-all-shared-tree fire[19]: `GIT_AUTHOR_NAME=lead git add -A`.
+
+| run | result |
+|---|---|
+| on green's `67bd8bc0` (`i1c-l313-red.log`) | 2 passed |
+| on mutant `2f012ccc` (branch `mut-L313-no-bare-leg`, never merged), `_command_hits` matching the full text only (`i1c-l313-mut-no-bare-leg.log`) | 2 failed: both cases not denied, so the mutant is killed |
+
+{#l313-body}
