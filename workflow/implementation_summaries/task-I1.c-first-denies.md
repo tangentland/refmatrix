@@ -476,7 +476,7 @@ On red-i1c's fold-3 cases `751a0e66` (notes `4d266461`), merged at `e87ade0c`. B
 | G5: `unless` reads the text, not the context | `2768f88a` | killed: `[test-output-to-file]` |
 | G6: a piped call reads its group too | `afbeaa1a` | killed: `[test-output-to-file]` (fire[26]) |
 | H1: help passes only right after `rmx` | `14460fda` | killed: `[dev-rmx-live-store]` |
-| H2: help read anywhere in the line | `217b6c37` | **survived**: no case pipes a dev `rmx` into `-h` (killing case sent to red-i1c) |
+| H2: help read anywhere in the line | `217b6c37`; re-applied on `702760fd` as `8a9aa572` | survived on `2aef28ec`; then killed by red-i1c `8ed09594`, fire[28] `.venv-eval/bin/rmx sync 2>&1 \| sort -h` (`i1c-fold7-mut-H2-green.log`) |
 | M2: no `$( )` inside double quotes | `1ef0724a` | killed: `[dev-rmx-live-store]`, `[test-output-to-file]` |
 
 Verify on `2aef28ec`:
@@ -493,3 +493,6 @@ Real run (`i1c-fold3-green-real-run-2aef28ec.log`), through the generated PreToo
 - No failure was counted.
 
 {#fold3-body}
+
+After merging red-i1c's `8ed09594` at `702760fd` (tests only), `tests/test_instruction_units.py` passes:
+208 passed (`i1c-fold7-green-702760fd-units.log`). Fold 3 is 9 of 9 killed. {#fold3-h2}
