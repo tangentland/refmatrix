@@ -10172,6 +10172,10 @@ def _scan_holdout(s, plan, result: str, trace: dict, gate: "list[str]") -> "tupl
     base = result.encode("utf-8")
     # L291 (1) B1: a symbol section whose every item is withheld goes whole (`section_cut`).
     sections = [tuple(c) for it in delivered if (c := it.get("section_cut"))]
+    # L298 (2): a group whose every entry is withheld goes with its label.
+    sections += [(int(it["offset_bytes"]) + int(g[0]), int(it["offset_bytes"]) + int(g[0])
+                  + int(g[1])) for it in delivered
+                 if (g := it.get("group_cut")) and it.get("offset_bytes") is not None]
     gone: list = []
     payload, kept, done = _uo.withhold(base, delivered, chosen, extra=sections, applied=gone)
     held = _uo.held_rows(delivered, done, trace.get("retrieved") or [])

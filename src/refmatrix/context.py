@@ -1665,8 +1665,12 @@ def render_text_spans(b: ContextBundle) -> "tuple[str, list[dict]]":
         lines.append("")
         lines.append("(no linkages found — try `rmx link` or `rmx ingest --semantic`)")
         return _spans(b, lines, locs)
+    # Task U1 L298 (2): each group's lines (the blank line before its label through its last
+    # entry or note), so a hold-out that withholds every entry removes the label too.
+    groups: "list[tuple[int, int, int, int]]" = []   # (first loc, end loc, first line, last line)
     for ln, entries in b.groups.items():
         lines.append("")
+        g_first, g_loc = len(lines) - 1, len(locs)
         lines.append(f"{LINKAGE_LABELS.get(ln, ln.upper())} ({ln}):")
         for e in entries:
             lines.append(_render_entry(e))
@@ -1676,6 +1680,7 @@ def render_text_spans(b: ContextBundle) -> "tuple[str, list[dict]]":
         note = _completeness_note(b, ln)
         if note:
             lines.append(f"  {note}")
+        groups.append((g_loc, len(locs), g_first, len(lines) - 1))
     if b.truncated:
         lines.append("")
         lines.append("[truncated by budget]")
@@ -1684,11 +1689,13 @@ def render_text_spans(b: ContextBundle) -> "tuple[str, list[dict]]":
         f"[~{b.estimated_tokens} tokens, "
         f"{b.total_entities()} neighbors, degree={b.degree}]"
     )
-    return _spans(b, lines, locs)
+    return _spans(b, lines, locs, groups)
 
 
-def _spans(b: ContextBundle, lines: "list[str]", locs) -> "tuple[str, list[dict]]":
-    """Join `lines` and pair `bundle_items(b)` with `locs` in order (21.1 r1 #s5)."""
+def _spans(b: ContextBundle, lines: "list[str]", locs, groups=()) -> "tuple[str, list[dict]]":
+    """Join `lines` and pair `bundle_items(b)` with `locs` in order (21.1 r1 #s5). Each group
+    entry also gets `group_cut` (start relative to its `offset_bytes`, length): its group's
+    bytes, label and blank line included (task U1 L298 (2))."""
     text = "\n".join(lines)
     named = bundle_items(b)
     if len(named) != len(locs):
@@ -1711,6 +1718,11 @@ def _spans(b: ContextBundle, lines: "list[str]", locs) -> "tuple[str, list[dict]
         end = offs[last] + len(lines[last].encode("utf-8")) + 1
         it["cut"] = (offs[first] - offs[li], end - offs[first])
         it["body_offset_bytes"] = it["body_bytes"] = None
+        for g_loc, g_end, g_first, g_last in groups:
+            if g_loc <= len(items) < g_end:
+                g_stop = offs[g_last] + len(lines[g_last].encode("utf-8")) + 1
+                it["group_cut"] = (offs[g_first] - offs[li], g_stop - offs[g_first])
+                break
         if body_li is not None:
             it["body_offset_bytes"] = offs[body_li]
             it["body_bytes"] = len(lines[body_li].encode("utf-8"))

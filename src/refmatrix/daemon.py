@@ -5289,7 +5289,7 @@ def _op_memory_add(d: Daemon, args: dict) -> dict:
 
 def _read_with_fallback(d: Daemon, partition: str, fn, *, private: bool = False,
                         missing: str = "empty",
-                        writer_wait_s: "float | None" = None):
+                        writer_wait_s: "float | None" = None, writer: bool = True):
     """Run `fn(store)` against the fastest available read path, bound to
     `partition` for the whole of `fn`.
 
@@ -5322,6 +5322,12 @@ def _read_with_fallback(d: Daemon, partition: str, fn, *, private: bool = False,
     check runs on every hub watchdog tick (bug-098) — pass 0: the writer is
     read only if its lock is free NOW, else `LookupError`. Never without the
     lock: binding the writer's partition unlocked is the bug-098 race.
+
+    `writer=False` (task U1 L298 (3), 2026-11-26): the read never touches the writer or
+    `_store_lock`, not even to ask whether the partition exists there. A partition the read
+    stores lack, or no read store at all, is `LookupError`. The cue lookup's helper thread
+    runs this way: it waited on the lock behind a held writer with only its reply bounded, one
+    stuck thread per prompt (align-r11-13).
     """
     mirror = None if private else getattr(d, "_mem_mirror", None)
     ms = mirror.borrow() if mirror is not None else None
@@ -5347,6 +5353,9 @@ def _read_with_fallback(d: Daemon, partition: str, fn, *, private: bool = False,
         try:
             if partition is None or _has_partition(rs, partition):
                 return fn(rs)
+            if not writer:
+                raise LookupError(f"partition {partition!r} is not in the read snapshot yet; "
+                                  f"this read does not wait on the writer")
             # Checked under the writer lock below; if the writer lacks it too,
             # this already-open read store answers the empty case.
             with _writer_lock(d, writer_wait_s):
@@ -5365,6 +5374,8 @@ def _read_with_fallback(d: Daemon, partition: str, fn, *, private: bool = False,
                 rs.close()
             except Exception:
                 pass
+    if not writer:
+        raise LookupError("no read snapshot is open; this read does not wait on the writer")
     # Fallback: serialize under the write lock so the swap can't close
     # the connection mid-cursor.
     with _writer_lock(d, writer_wait_s):
@@ -6731,8 +6742,12 @@ def _op_memory_recall(d: Daemon, args: dict) -> dict:
     if args.get("cue_terms"):
         from refmatrix.use_observations import CueLookup, cue_ids
         terms = list(args["cue_terms"])
+        # L298 (3): the helper thread reads the mirror / snapshot only, never `_store_lock`;
+        # a snapshot without the partition is a `cue_error` within the budget, and the
+        # thread ends.
         cue_job = CueLookup(lambda: _read_with_fallback(d, partition,
-                                                        lambda rs: cue_ids(rs, terms)))
+                                                        lambda rs: cue_ids(rs, terms),
+                                                        writer=False))
 
     # The model call happens HERE, outside the lock (ch-bsd r9 #s-1).
     q_emb = _PrecomputedQuery(emb, query, emb.embed_texts([query]))
