@@ -1528,18 +1528,22 @@ def test_cue_failure_is_counted_on_the_row():
 # ---- L298: the overlap guard's real render, the cue helper thread, an emptied group's label ----
 
 def test_attached_memory_keeps_its_withheld_anchor():
-    """L298 (1) G3, kills Y4 (`withhold`'s overlap guard off): a doc anchor (`notes.md`) with an
-    attached same-named memory (`context.build_context` attaches `find_memory_any_partition(e.
+    """L298 (1) G3, kills Y4 (`withhold`'s overlap guard off): a section-anchor concept
+    (`notes.md#_h1`, which has a path) with an attached same-named memory (`context.build_context` attaches `find_memory_any_partition(e.
     name)`, whose naming span is the anchor's own line). The memory is `feedback`, so it is
     never withheld; withholding the doc would cut the memory's line, so at rate 1 BOTH stay
     delivered, and every delivered span still names its item."""
-    name = "notes.md"
-    with _scan_store({name: "# Notes\n\nnotes on the gannetize dive and its depth.\n"},
+    # The content match on the prompt's words anchors on the file's section concept
+    # (`notes.md#_h1`), a path-bearing concept that goes with its file (L291 (1)); the memory
+    # of the same name is attached to it.
+    name = "notes.md#_h1"
+    prompt = "gannetize dive depth"
+    with _scan_store({"notes.md": "# Notes\n\ngannetize: the gannetize dive and its depth.\n"},
                      memories=[(name, "feedback", "Feedback: keep the notes short.")]) as root:
-        base = Call(root, "scan_prompt", f"check {name}", _sid("g3b-r0"))
+        base = Call(root, "scan_prompt", prompt, _sid("g3b-r0"))
         with rate(root, "1"):
-            one = Call(root, "scan_prompt", f"check {name}", _sid("g3b-r1"))
-    want = {(name, "doc"), (name, "memory")}
+            one = Call(root, "scan_prompt", prompt, _sid("g3b-r1"))
+    want = {(name, "concept"), (name, "memory")}
     assert want <= base.keys("delivered"), (
         f"fixture: no doc anchor with its attached memory: {sorted(base.keys('delivered'))}")
     assert want <= one.keys("delivered"), (
@@ -1586,18 +1590,18 @@ def test_cue_helper_never_waits_on_the_writer():
     root = _build_store(memories={"project_wombat_plan": MEMORIES["project_wombat_plan"]},
                         corpus=_corpus)
     try:
-        with h.SandboxDaemon(root, RMX_NO_EMBED_WARMUP="1", RMX_RERANK="0"):
-            assert dm.call(root, "snapshot", {"force": True}, timeout=300).get("ok")
         part = "u1fresh"
-        st = Store(root)
+        # The daemon snapshots at boot; with the debounced refresh off
+        # (`RMX_SNAPSHOT_DEBOUNCE_MS=0`), a partition its write op creates after boot exists in
+        # the writer only, so every read of it falls through to the writer under _store_lock.
+        d = HeldWriterDaemon(root, flush_s=3600, RMX_CUE_LOOKUP_TIMEOUT_S="0.5",
+                             RMX_SNAPSHOT_DEBOUNCE_MS="0")
         try:
-            with st.with_partition(part):
-                st.add_memory("project_fresh_note", "Wombatize plan notes, fresh.",
-                              mtype="project")
-        finally:
-            st.close()
-        d = HeldWriterDaemon(root, flush_s=3600, RMX_CUE_LOOKUP_TIMEOUT_S="0.5")
-        try:
+            r = dm.call(root, "memory_add", {"name": "project_fresh_note",
+                                             "content": "Wombatize plan notes, fresh.",
+                                             "mtype": "project", "partition": part},
+                        timeout=120, retries=0)
+            assert r.get("ok"), f"fixture: memory_add into {part} failed: {r}"
             d.hold()
             snap = root / "catalog.read.duckdb"
             if snap.exists():
