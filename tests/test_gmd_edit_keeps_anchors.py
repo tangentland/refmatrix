@@ -457,7 +457,13 @@ def memdir(proj_inproc):
     d = base / "memory"
     _write(d / "m.md", _m())
     _write(d / "n.md", N_MD)
-    return base, root, d
+    yield base, root, d
+    # The in-process bridge embeds through this process's ONE private embed client
+    # (`recall._process_embed_client`), whose worker only the atexit closer stops: after the
+    # sandbox reaper has already counted it a leak (L306 (4), lane `311r6-leakfix-1`). Close it
+    # here with that same closer; the next bridge's client respawns its own worker.
+    from refmatrix import recall as recall_mod
+    recall_mod._close_process_embed_client()
 
 
 def _bridge(d: Path) -> str:
