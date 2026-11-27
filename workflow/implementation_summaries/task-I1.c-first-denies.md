@@ -330,9 +330,8 @@ Real run, at `0095d77e` (`i1c-fold-green-real-run-0095d77e.log`):
 
 ## The fold, batch 2 (L290, L294) {#fold2}
 
-rel: implements -> [[bsd-i1c-r1-6a2f837b]]
-
-These are built on RED's batch-2 cases `b4d801e3` and survivor kills `2779c591`, merged at
+bsd-i1c's r1 (`workflow/bullshit/2026-11-26-1520-i1c-r1-6a2f837b.md` in the dev tree) as
+ruled by L290. These are built on RED's batch-2 cases `b4d801e3` and survivor kills `2779c591`, merged at
 `fbfa481b`. Build commit `364734f5`, plus `4760aeca`: on the lane, a slot user cannot enter
 `/private/tmp/claude-501`, so an unenterable destination now counts as no work tree;
 `effective_targets`' dead `command_ere` path is also removed. Batch 1's masked text view
