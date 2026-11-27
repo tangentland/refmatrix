@@ -1,0 +1,517 @@
+"""Task 31.1 R6 (bug-264, bug-206; rulings L144, L147, L148, L295 (2)): an edit of a GMD doc keeps
+its anchors and their inbound edges, and removes only what the new text no longer names.
+
+WHY. Since 2026-11-15 every edit of a synced GMD doc dropped the anchors' inbound `rel:` edges.
+The semantic pass re-creates the relpath-named `doc` row on every sync, so the guard in
+`sync._sync_one` and in the code+docs markdown pass (`ingest._ingest_markdown_gmd`) fired on every
+edit and called `purge_path`, which takes the doc-id row and every anchor with their inbound edges.
+The citing doc is unchanged, so nothing wrote the edges back until a forced reingest
+(`spec31b-sync-refusal-probe.log`, arm A/B against arm C). On the bridge the whole-path purge never
+ran, so a heading deleted in place left its anchor for as long as the memory lived (bug-206).
+
+Spec: `workflow/plans/plan-31-pre-mod-loose-ends-tasks/task-31.1-frontmatter-type-refusal.md`
+`#r6`, `#ac-11`, `#mutations` rows 19-33. The spec names `tests/test_bug244_frontmatter_refusal.py`;
+`test_suite_discipline` refuses a `test_bug<N>` name (L295), so this file is named for the
+behaviour.
+
+Every store is a throwaway under `rmx_sandbox.short_root`; no live `.refmatrix/` is opened. The
+daemon leg spawns a real watching daemon, registered on the sandbox spawn ledger. Nothing is
+mocked.
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import shutil
+import time
+from pathlib import Path
+
+import pytest
+from click.testing import CliRunner
+
+import rmx_sandbox  # task-29.4 #r5: test roots live under the sandbox root (short_root)
+from refmatrix import cli as cli_mod
+from refmatrix import daemon as dm
+from refmatrix.store import Store
+from tests.test_bridge_move_safety import _with_store
+from tests.test_bridge_move_safety_r1 import _pin_child_pythonpath
+from tests.test_sync_fails_loudly_r1 import _log_lines
+
+
+# ---- fixture text -------------------------------------------------------------------------
+
+def _a(*, body: str = "Body one names zanzibar.", sec: bool = True, keep: bool = False,
+       doc_id: str = "adoc", related: str = "p1.md") -> str:
+    """Doc `a`. The `**Related:**` label is what the markdown semantic pass links from the
+    relpath row (`ingest._emit_bold_metadata_refs`), so the row's links say which version made
+    them."""
+    t = (f'---\ngmd: "0.1"\nid: {doc_id}\ntitle: "A"\ntags: [t]\n---\n\n# A {{#root}}\n\n'
+         f"**Related:** {related}\n\nRoot prose.\n")
+    if sec:
+        t += f"\n## Sec {{#sec}}\n\n{body}\n"
+    if keep:
+        t += "\n## Keep {#keep}\n\nKept prose.\n"
+    return t
+
+
+B_MD = ('---\ngmd: "0.1"\nid: bdoc\ntitle: "B"\ntags: [t]\n---\n\n# B {#root}\n\n'
+        "rel: depends-on -> [[adoc#sec]]\n\nBody of b.\n")
+C_MD = ('---\ngmd: "0.1"\nid: cdoc\ntitle: "C"\ntags: [t]\n---\n\n# C {#root}\n\n'
+        "rel: depends-on -> [[adoc]]\n\nBody of c.\n")
+PLAIN = "# Plain {n}\n\nA plain markdown file the label of a points at.\n"
+
+
+def _m(*, sec: bool = True, doc_id: str = "m") -> str:
+    t = (f'---\ngmd: "0.1"\nid: {doc_id}\ntitle: "m"\ntags: [project]\nmetadata:\n'
+         f"  type: feedback\n---\n# m {{#root}}\n\nBody of m.\n")
+    if sec:
+        t += "\n## Sec {#sec}\n\nsection prose of m.\n"
+    t += "\n## Keep {#keep}\n\nkept prose of m.\n"
+    return t
+
+
+N_MD = ('---\ngmd: "0.1"\nid: n\ntitle: "n"\ntags: [project]\nmetadata:\n  type: feedback\n'
+        "---\n# n {#root}\n\nn cites a section of m.\n\nrel: depends-on -> [[m#sec]]\n")
+
+_MTIME = [1_700_000_000.0]
+
+
+def _write(p: Path, text: str) -> Path:
+    """Write and stamp a strictly later mtime, so the sync's mtime gate sees every edit with no
+    real wait."""
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(text, encoding="utf-8")
+    _MTIME[0] += 10.0
+    os.utime(p, (_MTIME[0], _MTIME[0]))
+    return p
+
+
+# ---- fixtures ------------------------------------------------------------------------------
+
+def _new_project(prefix: str):
+    base = Path(rmx_sandbox.short_root(prefix)).resolve()
+    proj = base / "proj"
+    proj.mkdir()
+    root = proj / ".refmatrix"
+    s = Store(root)
+    s.init()
+    s.close()
+    assert len(str(dm.socket_path(root))) < 100, f"socket path too long: {dm.socket_path(root)}"
+    return base, proj, root
+
+
+@pytest.fixture
+def proj_inproc(monkeypatch):
+    _pin_child_pythonpath(monkeypatch)
+    base, proj, root = _new_project("r6-")
+    monkeypatch.setenv("REFMATRIX_ROOT", str(root))
+    monkeypatch.delenv("RMX_PARTITION", raising=False)
+    yield base, proj, root
+    shutil.rmtree(base, ignore_errors=True)
+
+
+@pytest.fixture
+def proj_watched(monkeypatch):
+    _pin_child_pythonpath(monkeypatch)
+    base, proj, root = _new_project("r6w-")
+    monkeypatch.setenv("REFMATRIX_ROOT", str(root))
+    monkeypatch.delenv("RMX_PARTITION", raising=False)
+    yield base, proj, root
+    if dm.ping(root):
+        dm.stop_daemon(root)
+    shutil.rmtree(base, ignore_errors=True)
+
+
+def _spawn_watching(root: Path, proj: Path) -> None:
+    pid = dm.spawn_daemon_subprocess(root, watch_root=[proj])
+    assert pid and dm.ping(root), "fixture: the watching daemon did not come up"
+    rmx_sandbox.register_spawn(pid, root, "31.1 R6 watch-flush leg")
+
+
+def _invoke(args, *, ok: bool = True) -> str:
+    r = CliRunner().invoke(cli_mod.main, [str(a) for a in args])
+    if ok:
+        assert r.exit_code == 0, (f"rmx {' '.join(map(str, args))}: exit {r.exit_code}\n"
+                                  f"{r.output}\n{r.exception!r}")
+    return r.output
+
+
+# ---- the two doc routes, as a user runs them -------------------------------------------------
+
+def _route_sync(proj: Path, root: Path, paths: "list[Path]") -> str:
+    """`rmx sync -f … --semantic` (daemon down: the CLI's in-process `_sync_paths`)."""
+    args = ["sync", "--project-root", proj, "--semantic"]
+    for p in paths:
+        args += ["-f", p.resolve()]
+    return _invoke(args)
+
+
+def _route_ingest(proj: Path, root: Path, paths: "list[Path]") -> str:
+    """`rmx ingest <tree>` (the twin; daemon down: the in-process code+docs pass)."""
+    return _invoke(["ingest", proj])
+
+
+ROUTES = {"sync": _route_sync, "ingest": _route_ingest}
+
+
+# ---- readers on the throwaway store ----------------------------------------------------------
+
+def _rows(root: Path, sql: str, args=()) -> list:
+    return _with_store(root, lambda s: [tuple(r) for r in s._connect().execute(sql, args)
+                                        .fetchall()])
+
+
+def _ids(root: Path, *names: str) -> dict:
+    got: dict = {}
+    for i, n in _rows(root, f"SELECT id, name FROM entities WHERE name IN "
+                            f"({','.join('?' * len(names))})", names):
+        assert n not in got, f"two entities named {n!r}"
+        got[n] = i
+    return got
+
+
+def _edges(root: Path, target: str, citer: str, verb: str = "depends-on") -> list:
+    """(citing name, weight) of every live `verb` edge from `citer`'s rows to `target`."""
+    return sorted(_rows(root, (
+        "SELECT c.name, el.weight FROM entity_links el JOIN entities t ON t.id = el.entity_id "
+        "JOIN entities c ON c.id = el.concept_id JOIN linkage_types lt ON lt.id = el.linkage_id "
+        "WHERE t.name = ? AND (c.name = ? OR c.name LIKE ?) AND lt.name = ?"),
+        (target, citer, f"{citer}#%", verb)))
+
+
+def _evidence(root: Path, target: str, citer: str, verb: str = "depends-on") -> list:
+    """(citing id, citing name, file, line, detail) of every evidence row of those edges."""
+    return sorted(_rows(root, (
+        "SELECT c.id, c.name, ev.file, ev.line, ev.detail FROM linkage_evidence ev "
+        "JOIN entities t ON t.id = ev.entity_id JOIN entities c ON c.id = ev.concept_id "
+        "JOIN linkage_types lt ON lt.id = ev.linkage_id "
+        "WHERE t.name = ? AND (c.name = ? OR c.name LIKE ?) AND lt.name = ?"),
+        (target, citer, f"{citer}#%", verb)))
+
+
+def _pending(root: Path, target_name: str) -> list:
+    """(source name, linkage, target_name, ref, file, line, weight, detail) per pending row."""
+    return sorted(_rows(root, (
+        "SELECT e.name, p.linkage, p.target_name, p.ref, p.file, p.line, p.weight, p.detail "
+        "FROM pending_refs p JOIN entities e ON e.id = p.source_id WHERE p.target_name = ?"),
+        (target_name,)))
+
+
+def _links_at(root: Path, eid: int) -> int:
+    return _rows(root, "SELECT count(*) FROM entity_links WHERE entity_id = ? OR concept_id = ?",
+                 (eid, eid))[0][0]
+
+
+def _evidence_at(root: Path, eid: int) -> int:
+    return _rows(root, "SELECT count(*) FROM linkage_evidence WHERE entity_id = ? OR "
+                       "concept_id = ?", (eid, eid))[0][0]
+
+
+def _relpath_links(root: Path, rel: str) -> list:
+    """(linkage, concept name) of every link FROM the relpath-named `doc` row."""
+    return sorted(_rows(root, (
+        "SELECT lt.name, c.name FROM entities d JOIN entity_links el ON el.entity_id = d.id "
+        "JOIN entities c ON c.id = el.concept_id JOIN linkage_types lt ON lt.id = el.linkage_id "
+        "WHERE d.kind = 'doc' AND d.name = ?"), (rel,)))
+
+
+def _mentions_term(root: Path, owner: str, term: str) -> bool:
+    return _rows(root, (
+        "SELECT count(*) FROM entity_links el JOIN entities o ON o.id = el.entity_id "
+        "JOIN entities c ON c.id = el.concept_id "
+        "WHERE (o.name = ? OR o.name LIKE ?) AND c.kind = 'concept' AND lower(c.name) LIKE ?"),
+        (owner, f"{owner}#%", f"%{term}%"))[0][0] > 0
+
+
+def _untracks(root: Path, path: Path) -> list:
+    p = root / "facts.log"
+    if not p.exists():
+        return []
+    out = []
+    for ln in p.read_text(encoding="utf-8").splitlines():
+        try:
+            rec = json.loads(ln)
+        except ValueError:
+            continue
+        if rec.get("op") == "untrack" and rec.get("path") == str(path):
+            out.append(rec)
+    return out
+
+
+def _term(text: str, term: str) -> "int | None":
+    m = re.search(rf"{re.escape(term)}\W{{0,3}}(\d+)\b", text)
+    return int(m.group(1)) if m else None
+
+
+def _assert_pending_from_evidence(root: Path, target: str, evidence: list,
+                                  edges: list, what: str) -> None:
+    """#r6-removed-fields: one pending row per removed evidence row, keyed by the removed row's
+    own entity name, `ref` the link as written, `detail` the evidence row's own."""
+    weight = {name: w for name, w in edges}
+    want = sorted(
+        (cname, "depends-on", target,
+         detail.split("-> ", 1)[1].removesuffix(" (root-mirror)"), file, line,
+         weight.get(cname), detail)
+        for _cid, cname, file, line, detail in evidence)
+    got = _pending(root, target)
+    assert got == want, (f"{what}: pending rows for {target!r} are not one per removed "
+                         f"evidence row:\n got  {got}\n want {want}")
+
+
+# =============================================================================================
+# AC-11 main leg: an edit keeps the ids of the doc row and its anchor, and b's inbound edges
+# =============================================================================================
+
+@pytest.mark.parametrize("route", sorted(ROUTES))
+def test_ac11_an_edit_keeps_the_anchor_ids_and_their_inbound_edges(proj_inproc, route):
+    """#baseline-bug264-table, arm C, through the route a user runs. Two edits: the first proves
+    the guard no longer purges the path; the second proves the re-made relpath row carries only
+    the newest version's links (mutation 22: the old row kept, its links stale)."""
+    base, proj, root = proj_inproc
+    run = ROUTES[route]
+    docs = proj / "docs"
+    p1, p2, p3 = (_write(docs / f"p{n}.md", PLAIN.format(n=n)) for n in (1, 2, 3))
+    a = _write(docs / "a.md", _a())
+    b = _write(docs / "b.md", B_MD)
+    run(proj, root, [p1, p2, p3, a, b])
+    first = _ids(root, "adoc", "adoc#sec", "adoc#root")
+    assert set(first) == {"adoc", "adoc#sec", "adoc#root"}, f"fixture: first {route}: {first}"
+    edges0 = _edges(root, "adoc#sec", "bdoc")
+    ev0 = _evidence(root, "adoc#sec", "bdoc")
+    assert edges0 and ev0, f"fixture: b's edge to adoc#sec not bound by the first {route}"
+    assert _rows(root, "SELECT count(*) FROM entities WHERE kind='doc' AND name='docs/a.md'"
+                 )[0][0] == 1, "fixture: the semantic pass made no relpath row for a"
+    untracks0 = len(_untracks(root, a.resolve()))
+
+    for n, (term, related, stale) in enumerate(
+            [("quokka", "p2.md", "p1.md"), ("pangolin", "p3.md", "p2.md")], start=1):
+        _write(a, _a(body=f"Body edited {n} names {term}.", related=related))
+        run(proj, root, [a])
+        now = _ids(root, "adoc", "adoc#sec", "adoc#root")
+        assert now == first, (f"edit {n} via {route}: the doc row or an anchor has a new id "
+                              f"(first {first}, now {now})")
+        assert _edges(root, "adoc#sec", "bdoc") == edges0, \
+            f"edit {n} via {route}: b's edges to adoc#sec: {_edges(root, 'adoc#sec', 'bdoc')}"
+        assert _evidence(root, "adoc#sec", "bdoc") == ev0, \
+            f"edit {n} via {route}: b's evidence rows changed"
+        assert _mentions_term(root, "adoc", term), \
+            f"edit {n} via {route}: a's new body term {term!r} is not indexed"
+        links = _relpath_links(root, "docs/a.md")
+        names = [c for _lt, c in links]
+        assert any(c.endswith(related) for c in names), \
+            f"edit {n} via {route}: the relpath row is missing this version's link: {links}"
+        assert not any(c.endswith(stale) for c in names), \
+            f"edit {n} via {route}: the relpath row still links the last version's {stale}: {links}"
+        assert len(links) == len(set(links)), f"edit {n} via {route}: doubled links {links}"
+        assert len(_untracks(root, a.resolve())) == untracks0, \
+            f"edit {n} via {route}: an `untrack` event for {a.name} is in facts.log"
+
+
+@pytest.mark.timeout(300)
+def test_ac11_a_watch_flush_of_an_edit_keeps_the_anchor_ids_and_their_inbound_edges(
+        proj_watched):
+    """The same, through a real daemon's watch flush. Setup goes through the watching daemon
+    (`rmx sync -f` is handed to it when it answers a ping); the store is read with the daemon
+    stopped, and the edit is flushed by a restarted watcher. The poll re-writes the edit (each
+    write is a fresh fs event): the first can land before the observer is scheduled."""
+    base, proj, root = proj_watched
+    docs = proj / "docs"
+    p1, p2 = (_write(docs / f"p{n}.md", PLAIN.format(n=n)) for n in (1, 2))
+    a = _write(docs / "a.md", _a())
+    b = _write(docs / "b.md", B_MD)
+    _spawn_watching(root, proj)
+    _invoke(["sync", "--project-root", proj] + sum((["-f", p.resolve()]
+                                                     for p in (p1, p2, a, b)), []))
+    dm.stop_daemon(root)
+    first = _ids(root, "adoc", "adoc#sec", "adoc#root")
+    edges0 = _edges(root, "adoc#sec", "bdoc")
+    assert set(first) == {"adoc", "adoc#sec", "adoc#root"} and edges0, \
+        f"fixture: the setup sync did not bind b's edge: {first} {edges0}"
+    assert _rows(root, "SELECT count(*) FROM entities WHERE kind='doc' AND name='docs/a.md'"
+                 )[0][0] == 1, "fixture: the semantic pass made no relpath row for a"
+
+    _spawn_watching(root, proj)
+    seen = len(_log_lines(root))
+    deadline = time.monotonic() + 120.0
+    n = 0
+    while time.monotonic() < deadline:
+        flushed = [ln for ln in _log_lines(root)[seen:] if "watch flush" in ln]
+        if flushed:
+            break
+        n += 1
+        _write(a, _a(body=f"Body edited by the watcher {n} names quokka.", related="p2.md"))
+        for _ in range(15):
+            time.sleep(0.2)
+            if any("watch flush" in ln for ln in _log_lines(root)[seen:]):
+                break
+    else:
+        raise AssertionError("no `watch flush` line in 120 s:\n" + "\n".join(_log_lines(root)[-20:]))
+    assert not any("watch flush failed" in ln for ln in flushed), f"the flush failed: {flushed}"
+    dm.stop_daemon(root)
+    now = _ids(root, "adoc", "adoc#sec", "adoc#root")
+    assert now == first, f"after the watch flush: new ids (first {first}, now {now})"
+    assert _edges(root, "adoc#sec", "bdoc") == edges0, \
+        f"after the watch flush: b's edges to adoc#sec: {_edges(root, 'adoc#sec', 'bdoc')}"
+    assert _mentions_term(root, "adoc", "quokka"), "the watched edit's body term is not indexed"
+    assert not _untracks(root, a.resolve()), "an `untrack` event for a.md is in facts.log"
+
+
+# =============================================================================================
+# AC-11 removed-heading leg: what the edit removed goes, with its links; b's line goes pending
+# =============================================================================================
+
+@pytest.mark.parametrize("route", sorted(ROUTES))
+def test_ac11_a_removed_heading_takes_its_anchor_and_links_and_binds_again_when_put_back(
+        proj_inproc, route):
+    base, proj, root = proj_inproc
+    run = ROUTES[route]
+    docs = proj / "docs"
+    p1 = _write(docs / "p1.md", PLAIN.format(n=1))
+    a = _write(docs / "a.md", _a(keep=True))
+    b = _write(docs / "b.md", B_MD)
+    run(proj, root, [p1, a, b])
+    _write(a, _a(keep=True, body="Body one, edited once."))
+    run(proj, root, [a])
+    before = _ids(root, "adoc", "adoc#root", "adoc#sec", "adoc#keep")
+    assert len(before) == 4, f"fixture: {before}"
+    sec_id = before["adoc#sec"]
+    edges = _edges(root, "adoc#sec", "bdoc")
+    evidence = _evidence(root, "adoc#sec", "bdoc")
+    assert edges and evidence, "fixture: b's edge to adoc#sec is not bound before the removal"
+
+    _write(a, _a(keep=True, sec=False))
+    out = run(proj, root, [a])
+    assert not _ids(root, "adoc#sec"), \
+        f"via {route}: adoc#sec still exists with {_links_at(root, sec_id)} links"
+    assert _links_at(root, sec_id) == 0 and _evidence_at(root, sec_id) == 0, \
+        f"via {route}: links or evidence at the removed anchor's old id {sec_id} remain"
+    after = _ids(root, "adoc", "adoc#root", "adoc#keep")
+    assert after == {k: before[k] for k in ("adoc", "adoc#root", "adoc#keep")}, \
+        f"via {route}: a kept row has a new id (before {before}, after {after})"
+    assert _evidence(root, "adoc#sec", "bdoc") == []
+    _assert_pending_from_evidence(root, "adoc#sec", evidence, edges, f"via {route}")
+    assert _term(out, "anchors_removed") == 1 and "adoc#sec" in out, \
+        f"via {route}: the report does not print anchors_removed: 1 naming adoc#sec:\n{out}"
+
+    b_mtime = b.stat().st_mtime
+    _write(a, _a(keep=True))
+    run(proj, root, [a])
+    assert b.stat().st_mtime == b_mtime, "fixture: b was touched"
+    back = _edges(root, "adoc#sec", "bdoc")
+    assert [c for c, _w in back] == [c for c, _w in edges], \
+        f"via {route}: after the put-back b's edges to adoc#sec are {back}, not {edges}"
+    assert _pending(root, "adoc#sec") == [], f"via {route}: b's pending rows were not consumed"
+
+
+@pytest.mark.parametrize("route", sorted(ROUTES))
+def test_ac11_a_changed_id_takes_the_old_doc_row_and_its_citers_bind_again_when_changed_back(
+        proj_inproc, route):
+    base, proj, root = proj_inproc
+    run = ROUTES[route]
+    docs = proj / "docs"
+    p1 = _write(docs / "p1.md", PLAIN.format(n=1))
+    a = _write(docs / "a.md", _a())
+    c = _write(docs / "c.md", C_MD)
+    run(proj, root, [p1, a, c])
+    edges = _edges(root, "adoc", "cdoc")
+    evidence = _evidence(root, "adoc", "cdoc")
+    assert edges and evidence, "fixture: c's edge to adoc is not bound"
+    old = _ids(root, "adoc", "adoc#root", "adoc#sec")
+
+    _write(a, _a(doc_id="adoc2"))
+    run(proj, root, [a])
+    stale = _rows(root, "SELECT kind, name FROM entities WHERE name = 'adoc' OR name LIKE 'adoc#%'")
+    assert stale == [], f"via {route}: rows under the old id remain: {stale}"
+    for eid in old.values():
+        assert _links_at(root, eid) == 0, f"via {route}: links at old id {eid} remain"
+    assert set(_ids(root, "adoc2", "adoc2#root", "adoc2#sec")) == {
+        "adoc2", "adoc2#root", "adoc2#sec"}, f"via {route}: rows under the new id missing"
+    _assert_pending_from_evidence(root, "adoc", evidence, edges, f"via {route}")
+
+    c_mtime = c.stat().st_mtime
+    _write(a, _a())
+    run(proj, root, [a])
+    assert c.stat().st_mtime == c_mtime, "fixture: c was touched"
+    back = _edges(root, "adoc", "cdoc")
+    assert [n for n, _w in back] == [n for n, _w in edges], \
+        f"via {route}: after the id came back c's edges to adoc are {back}, not {edges}"
+
+
+# =============================================================================================
+# AC-11 bridge leg (bug-206, L148): a heading deleted in place takes the memory's anchor
+# =============================================================================================
+
+@pytest.fixture
+def memdir(proj_inproc):
+    base, proj, root = proj_inproc
+    d = base / "memory"
+    _write(d / "m.md", _m())
+    _write(d / "n.md", N_MD)
+    return base, root, d
+
+
+def _bridge(d: Path) -> str:
+    return _invoke(["ingest-gmd", "--as-memory", d])
+
+
+def _memory(root: Path, name: str) -> "tuple[int, str] | None":
+    r = _rows(root, "SELECT e.id, mc.content FROM entities e JOIN memory_content mc "
+                    "ON mc.entity_id = e.id WHERE e.kind = 'memory' AND e.name = ?", (name,))
+    assert len(r) <= 1, f"{len(r)} memory rows named {name!r}"
+    return r[0] if r else None
+
+
+def test_ac11_bridge_a_heading_deleted_in_place_takes_the_memory_anchor(memdir):
+    base, root, d = memdir
+    _bridge(d)
+    before = _ids(root, "m#sec", "m#keep", "m#root")
+    mem0 = _memory(root, "m")
+    assert len(before) == 3 and mem0, f"fixture: first bridge: {before} {mem0}"
+    sec_id = before["m#sec"]
+    edges = _edges(root, "m#sec", "n")
+    evidence = _evidence(root, "m#sec", "n")
+    assert edges and evidence, "fixture: n's edge to m#sec is not bound"
+
+    _write(d / "m.md", _m(sec=False))
+    out = _bridge(d)
+    assert not _ids(root, "m#sec"), \
+        f"m#sec still exists after the second bridge with {_links_at(root, sec_id)} links"
+    assert _links_at(root, sec_id) == 0 and _evidence_at(root, sec_id) == 0, \
+        f"links or evidence at m#sec's old id {sec_id} remain"
+    mem1 = _memory(root, "m")
+    assert mem1 and mem1[0] == mem0[0], f"the memory row m changed id: {mem0[0]} -> {mem1}"
+    assert "section prose of m" not in mem1[1] and "kept prose of m" in mem1[1], \
+        "m's content is not the new text"
+    assert _ids(root, "m#keep") == {"m#keep": before["m#keep"]}, "m#keep has a new id"
+    _assert_pending_from_evidence(root, "m#sec", evidence, edges, "bridge")
+    assert _term(out, "anchors_removed") == 1 and "m#sec" in out, \
+        f"the bridge's report does not print anchors_removed: 1 naming m#sec:\n{out}"
+
+    # 26.2's keep is unchanged: a purge of m's path still declines m#keep.
+    path = str((d / "m.md").resolve())
+    _with_store(root, lambda s: s.purge_path(path))
+    assert _ids(root, "m#keep") == {"m#keep": before["m#keep"]}, \
+        "a purge_path of m's file removed m#keep (26.2's memory-anchor keep broken)"
+
+    n_mtime = (d / "n.md").stat().st_mtime
+    _write(d / "m.md", _m())
+    _bridge(d)
+    assert (d / "n.md").stat().st_mtime == n_mtime, "fixture: n was touched"
+    back = _edges(root, "m#sec", "n")
+    assert [c for c, _w in back] == [c for c, _w in edges], \
+        f"after the put-back n's edges to m#sec are {back}, not {edges}"
+
+
+def test_ac11_bridge_a_changed_id_never_removes_the_memory_row(memdir):
+    """#r6-removed-bridge: on the bridge the `memory` row itself is never removed, whatever the
+    file's `id:` now says (forgetting a memory is `forget_memory`'s). Mutation 30."""
+    base, root, d = memdir
+    _bridge(d)
+    mem0 = _memory(root, "m")
+    assert mem0, "fixture: no memory row m"
+    _write(d / "m.md", _m(doc_id="m2"))
+    _bridge(d)
+    mem1 = _memory(root, "m")
+    assert mem1 and mem1[0] == mem0[0], \
+        f"the memory row m was removed or re-made when m.md's id changed: {mem0[0]} -> {mem1}"
