@@ -429,3 +429,19 @@ Merged at `9a1a5fc8`, which adds tests only: `src/` and `.claude/` are unchanged
 | W1: `_when`'s fresh-dir branch removed | `a225b18e` | killed: `test_first_denies_fire_and_pass[commit-before-mutation]`, the pass with a `src/` path |
 
 All 19 batch-2 mutants are now killed. {#fold2-survivors-body}
+
+### Final verify, on `22c1a652` {#final-verify}
+
+| run | files | result |
+|---|---|---|
+| `i1c-final-22c1a652-vAB.log` | the I1.c test files and the importers of `instructions.py` and `shell_calls.py` | 529 passed, 1 skipped |
+| `i1c-final-22c1a652-vC.log` | the hook-rendering files and the repo guards | 3 failed, 813 passed, 1 xpassed |
+
+All three failures are known on master:
+- `test_gmd_lint_requires_version` is bug-297. Its E lines are identical to master `29b877fb`.
+- `test_task3_6_r9_remedy` (two tests) is bug-345. The E line is the same `FileNotFoundError`
+  on `workflow/plans/plan-3-verbs-parity-tasks/task-3.7-verb-it-backlog.md`. Master fixes it at
+  `d4680cb3`. This branch did not merge master: master's 92 commits since the merge base also
+  change `instructions.py` and `shell_calls.py`, so that merge is the lead's.
+
+{#final-verify-body}
