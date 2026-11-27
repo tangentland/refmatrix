@@ -327,3 +327,67 @@ Real run, at `0095d77e` (`i1c-fold-green-real-run-0095d77e.log`):
 | W1 `_when`'s fresh-dir branch removed | `be796646` | **survived** (203 passed): no case |
 
 {#fold-mutations}
+
+## The fold, batch 2 (L290, L294) {#fold2}
+
+rel: implements -> [[bsd-i1c-r1-6a2f837b]]
+
+These are built on RED's batch-2 cases `b4d801e3` and survivor kills `2779c591`, merged at
+`fbfa481b`. Build commit `364734f5`, plus `4760aeca`: on the lane, a slot user cannot enter
+`/private/tmp/claude-501`, so an unenterable destination now counts as no work tree;
+`effective_targets`' dead `command_ere` path is also removed. Batch 1's masked text view
+(`command_view`) is gone, converted as L290 (2) asks. {#fold2-lead}
+
+- **S1, one walk (`shell_calls._segments`, dispatch mode).** It does all of the following:
+  - the quoted argument of `sh|bash|zsh -c` or `eval`, and a heredoc fed to a shell, are
+    parsed as commands;
+  - a `PIPE` marker lets a call's text carry the rest of its pipeline (`| tee <file>`);
+  - a redirect's `&` (`2>&1`, `&>`) does not split a command;
+  - an unquoted `$( … )` stays in its word, and its commands are parsed too;
+  - each word has a VIEW that masks its quoted part. The mask is `\x07`, because `\x1f` is
+    whitespace to `\s`.
+
+  The milestone capture's non-dispatch walk reads what it always read. In `instructions`,
+  `command_calls`, `_command_hits` and `_call_target` judge a `command` ERE and its `unless`
+  per parsed call, and the call is its own target. Replay reads per call too. The heads anchor
+  at the call's start. {#fold2-s1}
+- **S2:** a `when` state option, `others`, leaves the edited file out of the dirty set as an
+  absolute `:(exclude)` pathspec (L294 (1)). `commit-before-mutation` binds `src/` edits for
+  `ch-test-engineer` and `ch-bsd`, and its fixtures are reshaped (L294 (2)). {#fold2-s2}
+- **S3:** a new `when` state, `copy-into-worktree`. The destination is the call's last word,
+  judged at its nearest existing ancestor (L294 (3)). The state holds when that work tree
+  differs from the `.refmatrix` source's. A variable destination passes (L294 (4)). `rsync` is
+  added to the bind. {#fold2-s3}
+- **M4, M5:** `path:` globs expand `~` with the dispatcher's HOME. `push-from-deploy`,
+  `deploy-from-master` and `deploy-venv-editable` judge each call's own directory, one bind per
+  home spelling. The `$HOME` and `--git-dir=` spellings are matched in the call's text. The
+  deploy tree's subdirectories are not covered. {#fold2-m}
+- **B1:** the pull exception ends at end of text, an operator, a pipe or a redirect. **M3:**
+  `-m 'not …'`. **G1-G3:** unchanged and kept (`expanduser`, None with no `cwd`, `unless` on
+  the matched values). {#fold2-rest}
+
+{#fold2-body}
+
+Verify on `4760aeca` (`i1c-fold2-green-4760aeca-v{A,B,C}.log`):
+
+| shard | result |
+|---|---|
+| vA: units, hooks | 290 passed |
+| vB: dispatch, hook rendering, the `shell_calls` and `instructions` importers | 239 passed, 1 skipped |
+| vC: the other hook-rendering files, the guards | 3 failed, 813 passed, 1 xpassed |
+
+The three vC failures are not this branch's:
+- bug-297. Its E lines are identical to master `29b877fb`.
+- `test_task3_6_r9_remedy` twice. Master's `bf4bee08` moved the plan file this test reads;
+  the file is absent on master too.
+
+Real run on `4760aeca` (`i1c-fold2-green-real-run-4760aeca.log`):
+- Allowed: the transcript deploy pulls, and a `-F -` heredoc commit whose body names
+  `git add -A`.
+- Denied: `git add -A` in the store tree.
+
+Batch-2 mutants (lane, one file each, on `4760aeca`):
+- Killed: S1a (ERE on the raw line), S1b (`unless` on the raw line), S1c (no pipeline join),
+  S1d (no `-c` / `eval` unwrap).
+- The rest are queued under slot load; the report to the lead carries their state.
+{#fold2-verify}
