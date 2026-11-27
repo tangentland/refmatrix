@@ -406,3 +406,20 @@ tree, must count no failure. It is at `2ca4544e`.
 - On green's head: `i1c-fold5-on-green.log` shows 1 passed.
 
 {#fold5-body}
+
+## L312: Y7 rewritten per call {#l312}
+
+This case is at `77a9ee34`, on green's integration merge `360e7b2f` (master `d14c2be7`). L290 (2)
+governs. In `tests/test_instruction_dispatch.py::test_where_follows_the_matched_command`:
+- `[span-operator-into-store]` is now the ERE `zapstore --all` on
+  `cd {proj} && zapstore --all && ls`, fired from the no-store dir: deny.
+- A new pass twin, `[span-operator-matches-no-call]`: the ERE `zapstore --all && ls`, same line,
+  matches no call, so nothing fires.
+- The comment and the docstring cite L312. The Y8 cases are unchanged.
+
+| run | result |
+|---|---|
+| on green's merged code (`i1c-l312-red.log`) | 1 failed, 3 passed. Both span cases pass; the one failure is the Y8 case `[assignment-into-store]`, which green is fixing in `src/`. |
+| on mutant `b268a006` (branch `mut-L312-where-on-cwd`, never merged), a matched call's `where` judged on `cwd` (`i1c-l312-mut-where-on-cwd.log`) | 2 failed, 2 passed. `[span-operator-into-store]` fails (no deny), so it kills the mutant; the second failure is the same Y8 case. |
+
+{#l312-body}
