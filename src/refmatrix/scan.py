@@ -1233,6 +1233,20 @@ def scan_prompt(
                 # line after it; else it takes the joiner newline before it.
                 a = offs[idx] + meta["pb"] - 2 if meta["header"] else offs[idx] - 1
                 cut = [max(0, a), offs[idx] + len(parts[idx].encode("utf-8"))]
+            elif meta.get("kind") == "content":
+                # bug-348 MEH-c1 (L298 (2)): the content bundle's section is cut the same way,
+                # its own `# refmatrix content matches` header included, so a bundle whose
+                # every entry is withheld leaves no empty `=== context for` section. After a
+                # section it takes the joiner newline before it; as the first part, the
+                # newlines after it, so what follows starts the payload as a first section.
+                end = offs[idx] + len(parts[idx].encode("utf-8"))
+                if idx:
+                    cut = [offs[idx] - 1, end]
+                else:
+                    tb = text.encode("utf-8")
+                    while end < len(tb) and tb[end:end + 1] == b"\n":
+                        end += 1
+                    cut = [0, end]
             for it in items:
                 it = dict(it)
                 if cut is not None:

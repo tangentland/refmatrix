@@ -346,28 +346,41 @@ def footer_edits(base: bytes, payload: bytes, items: "list[dict]", done: "list[i
     its attached memory are not neighbours), N less the withheld bytes / 4
     (`context.estimate_tokens`'s rate), never below 1. A footer inside a removed whole section
     (`gone`) has no counterpart. When the footers left do not line up, nothing is edited
-    (nothing is guessed)."""
-    old = [m for m in _FOOTER_RE.finditer(base) if not _inside(m.start(), list(gone))]
+    (nothing is guessed).
+
+    bug-348 MEH-c1 (L298 (2)): the bytes a section lost are measured, not summed from its
+    items: its bytes in `base` (from the footer before it) less the whole sections removed
+    there (`gone` ranges that are a `section_cut`), against its bytes in `payload`. So every
+    cut counts, an emptied group's label and blank line included, and a removed whole section
+    is never charged to the footer after it."""
+    gone = [(int(a), int(b)) for a, b in gone]
+    old = [m for m in _FOOTER_RE.finditer(base) if not _inside(m.start(), gone)]
     new = list(_FOOTER_RE.finditer(payload))
     if not old or len(old) != len(new) or not done:
         return []
-    ends = [m.start() for m in old]
+    sections = {tuple(int(x) for x in c) for it in items if (c := it.get("section_cut"))}
+    whole = [g for g in gone if g in sections]
     lost_n = [0] * len(old)
     lost_b = [0] * len(old)
+    for k, (mo, mn) in enumerate(zip(old, new)):
+        b0 = old[k - 1].end() if k else 0
+        p0 = new[k - 1].end() if k else 0
+        w = sum(min(b, mo.start()) - max(a, b0) for a, b in whole if a < mo.start() and b > b0)
+        lost_b[k] = (mo.start() - b0 - w) - (mn.start() - p0)
+    ends = [m.start() for m in old]
     for i in done:
         it = items[i]
         if it.get("offset_bytes") is None:
             continue
-        a, b = _cut_range(it)
+        a, _b = _cut_range(it)
         k = next((k for k, e in enumerate(ends) if a < e), None)
-        if k is None:
+        if k is None or _inside(a, whole):
             continue
-        lost_b[k] += b - a
         if "grep_floor" in it and not it.get("attached"):
             lost_n[k] += 1
     edits = []
     for k, m in enumerate(new):
-        if not lost_b[k]:
+        if lost_b[k] <= 0 and not lost_n[k]:
             continue
         tok, nb, deg = (int(x) for x in m.groups())
         edits.append((m.start(), m.end(),
@@ -380,14 +393,21 @@ def header_edits(payload: bytes, items: "list[dict]", gone: "list[tuple[int, int
                  ) -> "list[tuple[int, int, bytes]]":
     """L291 (1) B1: a scan tier header (`# refmatrix context for prompt-mentioned symbols:
     a, b, c`) no longer lists a section `withhold` removed whole (`gone`), as edits of
-    `payload`: the agent is told of no symbol whose section is not there."""
-    gone_set = {tuple(g) for g in gone}
+    `payload`: the agent is told of no symbol whose section is not there.
+
+    L317 (bug-348): a tier whose every section went loses its header too, with the blank
+    line before it (or, at the head of the payload, the newlines after it): rate 0 prints a
+    tier header only above a section (it rides on the tier's first bundle)."""
+    gone_set = {tuple(int(x) for x in g) for g in gone}
     tiers: "dict[str, tuple[list[str], set]]" = {}
+    sections: "dict[str, set]" = {}
     for it in items:
         hdr, names, cut = it.get("tier_header"), it.get("tier_names"), it.get("section_cut")
         if not hdr or not names:
             continue
         t = tiers.setdefault(hdr, (list(names), set()))
+        if cut:
+            sections.setdefault(hdr, set()).add(tuple(int(x) for x in cut))
         if cut and tuple(int(x) for x in cut) in gone_set and it.get("cue_of"):
             t[1].add(it["cue_of"])
     edits = []
@@ -398,6 +418,16 @@ def header_edits(payload: bytes, items: "list[dict]", gone: "list[tuple[int, int
         if at < 0:
             continue
         pos = at + len(hb)
+        secs = sections.get(hdr) or set()
+        if secs and secs <= gone_set:
+            a, b = at, at + len(hb)
+            if payload[:a].endswith(b"\n\n"):
+                a -= 2
+            elif a == 0:
+                while b < len(payload) and payload[b:b + 1] == b"\n":
+                    b += 1
+            edits.append((a, b, b""))
+            continue
         if not drop:
             continue
         head = hdr[:len(hdr) - len(", ".join(names))]
@@ -431,6 +461,36 @@ def apply_edits(payload: bytes, kept: "list[dict]", edits: "list[tuple[int, int,
         it["body_offset_bytes"] = shift(it.get("body_offset_bytes"))
         moved.append(it)
     return bytes(out), moved
+
+
+def emptied_anchors(items: "list[dict]", done: "list[int]") -> "list[int]":
+    """L317 (bug-348's residue; L298 (2): a rate-1 payload looks like one rate 0 could
+    produce): the indices of kept anchors that go with their section. A symbol section
+    (`section_cut`) qualifies when every group entry in it (`group_cut`) was withheld and its
+    only other item is its anchor, a concept no arm can choose (pathless: `eligible` is
+    false). Rate 0 never prints an anchor with no entries: scan-prompt drops a bundle whose
+    rows were all shown earlier (`scan._drop_shown`), its anchor retrieved and not delivered,
+    so the caller cuts the section whole and the anchor gets no row but `retrieved` (it was
+    never chosen, so no `held_out` row either). A section that keeps another item (an attached
+    memory, L298 (1) G3) is left as it is."""
+    done_set = set(done)
+    by_section: "dict[tuple, list[int]]" = {}
+    for i, it in enumerate(items):
+        c = it.get("section_cut")
+        if c and it.get("offset_bytes") is not None:
+            by_section.setdefault(tuple(int(x) for x in c), []).append(i)
+    out: "list[int]" = []
+    for idx in by_section.values():
+        entries = [i for i in idx if items[i].get("group_cut")]
+        others = [i for i in idx if not items[i].get("group_cut")]
+        if not entries or not all(i in done_set for i in entries):
+            continue
+        if len(others) != 1 or others[0] in done_set:
+            continue
+        anchor = items[others[0]]
+        if _event_kind(anchor) == "concept" and not eligible(anchor):
+            out.append(others[0])
+    return out
 
 
 def held_rows(items: "list[dict]", idx: "list[int]", retrieved: "list[dict]") -> "list[dict]":
@@ -673,23 +733,30 @@ def set_paths(items: "list[dict]", paths: "dict[int, str | None]",
 
 
 def annotate(items: "list[dict]", *, term_ids: "list[int]", name_ids: "dict[str, int]",
-             names: "dict[str, int] | None" = None) -> None:
-    """Set each item's `cue` and `name_cid` in place. An item a symbol section rendered
-    (`cue_of` = the section's concept, scan) is cued by that concept when a prompt term spelled
-    it; a content-leg item, a prompt recall hit, or an expansion the prompt's terms seeded, by
-    the prompt's term concepts (at most `CUE_CAP`). `name_cid` (L291 (3) B3, recorded at write
-    time) is the concept id of the item's own name when the prompt spelled it (`names`, a
-    `name_map`), else None: the report compares it with the cue, since the cue holds concept
-    ids and the item's entity id is not one."""
+             names: "dict[str, int] | None" = None, terms: "list[str]" = ()) -> None:
+    """Set each item's `cue`, `name_cid` and `cue_named` in place. An item a symbol section
+    rendered (`cue_of` = the section's concept, scan) is cued by that concept when a prompt
+    term spelled it; a content-leg item, a prompt recall hit, or an expansion the prompt's
+    terms seeded, by the prompt's term concepts (at most `CUE_CAP`). `name_cid` (L291 (3) B3,
+    recorded at write time) is the concept id of the item's own name when the prompt spelled
+    it (`names`, a `name_map`), else None: the report compares it with the cue, since the cue
+    holds concept ids and the item's entity id is not one.
+
+    `cue_named` (bug-348, L309 (2)) is True when one of the prompt's gate `terms` has the
+    item's name's canonical form (`canon`), whether or not a concept has that name: about 36%
+    of the live memory names had none (bsd-u1-c S-c1, 2026-11-27), so `name_cid` could never
+    fire for them. A boolean only: no term text reaches the row."""
     allc = term_ids[:CUE_CAP]
     known = set(term_ids)
     names = names or {}
+    spelled = {canon(t) for t in terms}
     for it in items:
         src = it.get("cue_of")
         cid = name_ids.get(src) if src else None
         it["cue"] = [cid] if cid is not None and cid in known else list(allc)
         nc = names.get(canon(it.get("name")))
         it["name_cid"] = nc if nc is not None and nc in known else None
+        it["cue_named"] = bool(it.get("name")) and canon(it.get("name")) in spelled
 
 
 # ---- the activity mode (D2b) ----------------------------------------------------------------
@@ -945,7 +1012,8 @@ def report(root: Path, *, now: "float | None" = None) -> dict:
     - `already-held`: the same key was delivered or held out earlier in this context (since
       the ring's last compaction event before it), or its file was touched before the delivery;
     - `caused`: an explicit `used` event references this delivery (or this held_out row) and
-      the cue did not name the item (its `name_cid` is not in `cue`);
+      the cue did not name the item (its `name_cid` is not in `cue` and `cue_named` is not
+      true);
     - `informed`: a later main-loop Read / Edit / Write of the item's `path`, or an explicit
       use where the cue named the item;
     - `ignored`: none of these before the session ends.
@@ -1079,10 +1147,12 @@ def _classify(root: Path, i: int, ev: dict, t: "float | None", *, rings: dict, m
                 return "already-held", None, {"ring": ring.name, "line": idx,
                                               "tool": _tool_of(rev), "ts": rev.get("ts")}
     # L291 (3) B3: the cue holds concept ids; the item's own name's concept id (`name_cid`,
-    # recorded at write time) is what the cue is compared with, never its entity id.
+    # recorded at write time) is what the cue is compared with, never its entity id. bug-348:
+    # or a prompt token spelled the item's name (`cue_named`, recorded at write time); a row
+    # written before that field existed is classed by the concept rule alone.
     cue = ev.get("cue") or []
     ncid = ev.get("name_cid")
-    named = ncid is not None and ncid in cue
+    named = (ncid is not None and ncid in cue) or ev.get("cue_named") is True
     for u in used.get((sess, ev.get("query_id"), k)) or []:
         evidence = {"used_query_id": u.get("query_id"), "used_evidence": u.get("evidence"),
                     "ts": u.get("ts")}

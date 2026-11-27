@@ -363,6 +363,10 @@ def _check_new_fields(e: dict, root: Path) -> None:
     `path` present (null only for an item with no file)."""
     for k in ("cue", "cue_n", "path"):
         assert k in e, f"D2: a {e.get('stage')} row has no `{k}` field: {sorted(e)}"
+    # bug-348 (L309 (2), L310): every observed row records whether a prompt token named the
+    # item (a text-free boolean), so no U1 row is written without it.
+    assert isinstance(e.get("cue_named"), bool), (
+        f"bug-348: a {e.get('stage')} row has no boolean `cue_named`: {e.get('cue_named')!r}")
     assert isinstance(e["cue"], list) and len(e["cue"]) <= 16, e["cue"]
     assert all(isinstance(x, int) and not isinstance(x, bool) for x in e["cue"]), e["cue"]
     assert isinstance(e["cue_n"], int) and e["cue_n"] >= len(e["cue"]), (e["cue"], e["cue_n"])
@@ -370,6 +374,23 @@ def _check_new_fields(e: dict, root: Path) -> None:
         f = _corpus_file(e["name"]) or Path(str(e["path"] or "")).name
         assert _is_file_of(e["path"], root, f), (
             f"D2: the {e['kind']} row {e['name']!r} carries path {e['path']!r}, not its file")
+
+
+def _emptied_anchor(base: "Call", one: "Call", key: tuple) -> bool:
+    """L317: `key` is a scan concept anchor whose base section listed entries, every one of
+    them withheld by `one` (so its section goes whole and the anchor is not delivered)."""
+    name, kind = key
+    if base.channel != "scan_prompt" or kind != "concept":
+        return False
+    heads = list(re.finditer(rb"^=== context for .* ===$", base.stdout, re.M))
+    for i, m in enumerate(heads):
+        chunk = base.stdout[m.start():heads[i + 1].start() if i + 1 < len(heads)
+                            else len(base.stdout)].decode("utf-8", "replace")
+        if f"\nanchor: {name}  [" not in chunk:
+            continue
+        entries = set(re.findall(r"^  (\S+)  \[(code|doc|concept|memory)\]", chunk, re.M))
+        return bool(entries) and entries <= one.keys("held_out")
+    return False
 
 
 # ---- AC-1 -------------------------------------------------------------------------------------
@@ -441,8 +462,13 @@ def test_holdout_eligibility(uo, channel):
             assert e["v"] == 1, e
             _check_new_fields(e, root)
         else:
-            assert key in dlv, f"AC-2: ineligible {key} was withheld at rate 1 (M2/M3)"
             assert key not in held, f"AC-2: ineligible {key} has a held_out row"
+            if key not in dlv and _emptied_anchor(base, one, key):
+                # L317: a pathless anchor whose every entry was withheld goes with its section,
+                # retrieved and not delivered, as rate 0 drops a bundle with nothing to show.
+                assert key in one.keys("retrieved"), f"L317: cut anchor {key} not retrieved"
+                continue
+            assert key in dlv, f"AC-2: ineligible {key} was withheld at rate 1 (M2/M3)"
     stray = set(held) - bk
     assert not stray, f"AC-2: held_out rows for items the base call never delivered: {stray}"
 
@@ -519,7 +545,11 @@ def test_no_backfill(uo, channel):
     assert dlv <= base.keys("delivered"), (
         f"AC-4: items the base call did not deliver entered the payload: "
         f"{sorted(dlv - base.keys('delivered'))}")
-    assert dlv | held == base.keys("delivered"), sorted(base.keys("delivered") ^ (dlv | held))
+    # L317: an anchor cut with its emptied section is retrieved, neither delivered nor held.
+    cut_anchors = {k for k in base.keys("delivered") - dlv - held if _emptied_anchor(base, one, k)}
+    assert cut_anchors <= one.keys("retrieved"), sorted(cut_anchors - one.keys("retrieved"))
+    assert dlv | held | cut_anchors == base.keys("delivered"), sorted(
+        base.keys("delivered") ^ (dlv | held | cut_anchors))
     assert one.named() <= base.named(), sorted(one.named() - base.named())
     assert len(one.stdout) < len(base.stdout), (len(one.stdout), len(base.stdout))
 
@@ -907,6 +937,13 @@ KIWI = "project_kiwi_plan"
 KIWI_PROMPT = "project_kiwi_plan kiwi orchard"
 LARK = "project_lark_plan"
 LARK_PROMPT = "lark meadow mowing"
+# bug-348 S-c1 (bsd-u1-c's P-C): a memory with NO same-named concept. The first prompt names it
+# (a token whose canonical form is its name's); the second only shares words with it. The
+# sentinel word is the prompt text no row may carry.
+PELICAN = "project_pelican_plan"
+PELICAN_SENTINEL = "quillwortish"
+PELICAN_PROMPT = f"check project_pelican_plan pelican nesting {PELICAN_SENTINEL}"
+PELICAN_UNNAMED_PROMPT = "pelican nesting fledging"
 # L280 (1): no session prompt may share a word with a doc it is not about (the corpus docs all
 # say "how the …"), or the grep floor delivers that doc early and its later delivery is, by D8,
 # already held.
@@ -954,7 +991,9 @@ def sess():
         # L291 (3) B3: a memory the prompt names (a same-named concept is added below).
         KIWI: ("project", "Kiwi plan: the kiwi orchard step comes before the harvest."),
         # L291 (4) B4: a memory withheld at rate 1 and then fetched by name.
-        LARK: ("project", "Lark plan: the lark meadow step comes before the mowing.")},
+        LARK: ("project", "Lark plan: the lark meadow step comes before the mowing."),
+        # bug-348 S-c1: named by a prompt, with no same-named concept (none is added).
+        PELICAN: ("project", "Pelican plan: the pelican nesting step comes before fledging.")},
         corpus=_session_corpus)
     from refmatrix.store import Store as _Store
     _st = _Store(root)
@@ -1035,6 +1074,18 @@ def sess():
                                      RMX_SESSION=L)
         info["lark_used"] = [e for e in h.jsonl(root / "recall-events.jsonl")[n0:]
                              if e.get("stage") == "used" and e.get("session") == L]
+        # bug-348 S-c1 (P-C), sessions P, Q, R, each its own ring: P (rate 0) and Q (rate 1,
+        # withheld) prompt with PELICAN's name, R only with words of its body; each then
+        # fetches it by name. Recorded only: the tests assert.
+        for tag, prompt, rv in (("pelican", PELICAN_PROMPT, None),
+                                ("pelican_held", PELICAN_PROMPT, "1"),
+                                ("pelican_unnamed", PELICAN_UNNAMED_PROMPT, None)):
+            sid = _sid(tag)
+            _input(root, sid, prompt)
+            with rate(root, rv):
+                info[tag] = Call(root, "prompt_recall", prompt, sid)
+            info[f"{tag}_get"] = h.run_rmx(["memory", "get", PELICAN], root=root,
+                                           CLAUDECODE="1", RMX_SESSION=sid)
         # t6: rate 1: D3 (osprey_diary.md) is withheld.
         _input(root, S, T6_PROMPT)
         with rate(root, "1"):
@@ -1155,7 +1206,9 @@ def test_report_prints_per_channel_kind_and_arm(sess):
 @pytest.mark.parametrize("case", ["caused", "informed", "ignored", "already-held",
                                   "already-held-by-delivery", "held-out-informed",
                                   "after-compaction", "second-compaction",
-                                  "named-cue-informed", "held-out-caused"])
+                                  "named-cue-informed", "held-out-caused",
+                                  "named-no-concept-informed", "named-no-concept-held-out",
+                                  "unnamed-stays-caused"])
 def test_report_classes(sess, case):
     """AC-9: in one session written by the real hooks: a delivered memory then `rmx memory get`
     of it -> `caused` (evidence: that `used` event); a delivered doc then a Read of its path
@@ -1215,6 +1268,33 @@ def test_report_classes(sess, case):
             f"{[(u.get('name'), u.get('ref_query_id')) for u in sess['lark_used']]}")
         rows = _rows_of(rep, sess["lark"], name=LARK, arm="held-out")
         _all(rows, "caused", evidence=True)
+    elif case in ("named-no-concept-informed", "named-no-concept-held-out",
+                  "unnamed-stays-caused"):
+        # bug-348 S-c1 (bsd-u1-c P-C): PELICAN has no same-named concept, so L291 (3)'s concept
+        # rule cannot fire (`name_cid` is null). A prompt token that spells its name sets the
+        # row's text-free `cue_named`, and the fetch is `informed` in either arm. The planted
+        # must-fail: a prompt sharing only words with it (`pelican`, `nesting`) does not name
+        # it, so `cue_named` is false and the fetch stays `caused`.
+        tag, stage, arm, want, named = {
+            "named-no-concept-informed": ("pelican", "delivered", "delivered", "informed", True),
+            "named-no-concept-held-out": ("pelican_held", "held_out", "held-out", "informed",
+                                          True),
+            "unnamed-stays-caused": ("pelican_unnamed", "delivered", "delivered", "caused",
+                                     False)}[case]
+        c = sess[tag]
+        assert sess[f"{tag}_get"].returncode == 0, sess[f"{tag}_get"].stderr[-600:]
+        ev = [e for e in c.stage(stage) if e["name"] == PELICAN]
+        assert ev, (f"fixture: {PELICAN} has no {stage} row: delivered "
+                    f"{sorted(c.keys('delivered'))}, held {sorted(c.keys('held_out'))}")
+        assert all(e.get("name_cid") is None for e in ev), (
+            f"fixture: {PELICAN} has a same-named concept: {[e.get('name_cid') for e in ev]}")
+        rows = _rows_of(rep, c, name=PELICAN, arm=arm)
+        assert not any(PELICAN_SENTINEL in json.dumps(e) for e in c.rows), (
+            "bug-348: a recall-event row carries prompt text")
+        assert [e.get("cue_named") for e in ev] == [named] * len(ev), (
+            f"bug-348 S-c1: the {stage} row's cue_named is {[e.get('cue_named') for e in ev]}, "
+            f"not {named} (classed {[_class(r) for r in rows]})")
+        _all(rows, want, evidence=True)
     elif case == "after-compaction":
         _all(_rows_of(rep, sess["d2_after"], name_file="kestrel_notes.md", arm="delivered"),
              "ignored", evidence=False)
@@ -1358,10 +1438,10 @@ def _file_base(name: "str | None") -> str:
 
 
 @contextlib.contextmanager
-def _scan_store(files: "dict[str, str]", *, concepts=(), memories=()):
-    """The per-test sandbox store holding `files` (ingested by the real CLI), `concepts` and
-    `memories` [(name, mtype, body)], served by a real daemon with no model warmup (scan-prompt
-    needs none)."""
+def _scan_store(files: "dict[str, str]", *, concepts=(), memories=(), links=()):
+    """The per-test sandbox store holding `files` (ingested by the real CLI), `concepts`,
+    `memories` [(name, mtype, body)] and `links` [(linkage, concept, memory name)], served by a
+    real daemon with no model warmup (scan-prompt needs none)."""
     from refmatrix import daemon as dm
     from refmatrix.store import Store
     root = Path(os.environ["REFMATRIX_ROOT"])
@@ -1376,8 +1456,9 @@ def _scan_store(files: "dict[str, str]", *, concepts=(), memories=()):
         try:
             for c in concepts:
                 st.add_concept(c)
-            for n, t, body in memories:
-                st.add_memory(n, body, mtype=t)
+            mids = {n: st.add_memory(n, body, mtype=t) for n, t, body in memories}
+            for lk, c, n in links:
+                st.link(lk, st.add_concept(c), mids[n])
             st.flush_fragments()
         finally:
             st.close()
@@ -1417,6 +1498,159 @@ def test_held_out_file_leaves_no_sibling_in_the_payload():
             r.get("kind") == "concept" and _file_base(r.get("name")) == "plover_notes.md"]
     assert rows and {_class(r) for r in rows} == {"informed"}, (
         f"B1: a concept with a path is classed by that path: {[(r['name'], _class(r)) for r in rows]}")
+
+
+_SECTION_HEAD = re.compile(rb"^=== context for .* ===$", re.M)
+_FOOTER = re.compile(rb"\[~(\d+) tokens, (\d+) neighbors, degree=(\d+)\]")
+
+
+def _scan_sections(payload: bytes) -> "dict[bytes, tuple[bytes, re.Match | None]]":
+    """Each `=== context for … ===` section of a scan text payload: {its header line: (its
+    bytes from that line up to its footer, or to the next section when it has none; its footer
+    match)}."""
+    heads = list(_SECTION_HEAD.finditer(payload))
+    out: dict = {}
+    for i, m in enumerate(heads):
+        chunk = payload[m.start():heads[i + 1].start() if i + 1 < len(heads) else len(payload)]
+        f = _FOOTER.search(chunk)
+        out[m.group(0)] = (chunk[:f.start()] if f else chunk, f)
+    return out
+
+
+def test_withheld_payload_shows_no_empty_section_or_stale_footer():
+    """bug-348 MEH-c1 (L298 (2), bsd-u1-c's P-D at rate 1): the payload shows no withhold.
+    (1) A content-bundle section whose every entry was withheld is cut like a symbol section:
+    no `=== context for` section is left with nothing between its header and its footer, and no
+    `# refmatrix content matches` header is left with no section under it. (2) A footer that
+    lost bytes counts only what is left after every cut, group labels included: against the
+    same section of the rate-0 payload of the same prompt, its tokens are the base count less
+    the removed bytes / 4 (`context.estimate_tokens`'s rate), never below 1."""
+    with _scan_store(PLOVER) as root:
+        base = Call(root, "scan_prompt", "ploverize flock", _sid("mc1-r0"))
+        with rate(root, "1"):
+            one = Call(root, "scan_prompt", "ploverize flock", _sid("mc1-r1"))
+    shown = (f"\n--- rate 0 ---\n{base.stdout.decode('utf-8', 'replace')}"
+             f"\n--- rate 1 ---\n{one.stdout.decode('utf-8', 'replace')}")
+    assert b"# refmatrix content matches" in base.stdout, f"fixture: no content section{shown}"
+    assert one.stage("held_out"), f"fixture: nothing withheld at rate 1{shown}"
+    b_secs, o_secs = _scan_sections(base.stdout), _scan_sections(one.stdout)
+    problems = []
+    for head, (body, foot) in o_secs.items():
+        if not [ln for ln in body.splitlines()[1:] if ln.strip()]:
+            problems.append(f"(1) an empty section is left: {head.decode()!r}")
+        if foot is None or head not in b_secs or b_secs[head][1] is None:
+            continue
+        b_body, b_foot = b_secs[head]
+        removed = len(b_body) - len(body)
+        want = max(1, int(b_foot.group(1)) - removed // 4) if removed else int(b_foot.group(1))
+        if int(foot.group(1)) != want:
+            problems.append(f"(2) {head.decode()!r}: footer {foot.group(0).decode()!r} with "
+                            f"{removed} bytes removed, want ~{want} tokens (base "
+                            f"{b_foot.group(0).decode()!r})")
+    lines = one.stdout.decode("utf-8", "replace").splitlines()
+    for i, ln in enumerate(lines):
+        if ln.startswith("# refmatrix content matches"):
+            nxt = next((x for x in lines[i + 1:] if x.strip()), "")
+            if not nxt.startswith("=== context for"):
+                problems.append(f"(1) the content header has no section under it: {ln!r}")
+    assert not problems, "MEH-c1: " + "; ".join(problems) + shown
+
+
+def test_withheld_entries_cut_their_kept_anchor_section():
+    """L317 (bug-348's residue; L298 (2): a rate-1 payload looks like one rate 0 could
+    produce): at rate 1 a symbol section whose kept pathless anchor (`ploverize`, a term
+    concept, never eligible) lost every entry is cut whole, the way rate 0 drops a bundle whose
+    rows were all shown earlier (`scan._drop_shown`). No section shows an anchor with no entries
+    (under a footer or not); the anchor is retrieved but not delivered, and has no held_out row
+    (it was never chosen). Planted twin: at rate 0 the same anchor is delivered with its
+    entries."""
+    with _scan_store(PLOVER) as root:
+        base = Call(root, "scan_prompt", "ploverize flock", _sid("cs-r0"))
+        with rate(root, "1"):
+            one = Call(root, "scan_prompt", "ploverize flock", _sid("cs-r1"))
+    shown = (f"\n--- rate 0 ---\n{base.stdout.decode('utf-8', 'replace')}"
+             f"\n--- rate 1 ---\n{one.stdout.decode('utf-8', 'replace')}")
+    anchor = ("ploverize", "concept")
+    head = b"=== context for `ploverize` ==="
+    b_secs, o_secs = _scan_sections(base.stdout), _scan_sections(one.stdout)
+    # The planted twin: rate 0 delivers the anchor with its entries under a footer.
+    assert head in b_secs and b_secs[head][1] is not None, f"twin: no ploverize section{shown}"
+    assert any(_GROUP_LABEL.match(ln) for ln in
+               b_secs[head][0].decode("utf-8", "replace").splitlines()), (
+        f"twin: the rate-0 ploverize section has no entries{shown}")
+    assert anchor in base.keys("delivered"), f"twin: rate 0 does not deliver {anchor}"
+    assert one.stage("held_out"), f"fixture: nothing withheld at rate 1{shown}"
+    problems = []
+    for h_line, (body, foot) in o_secs.items():
+        lines = body.decode("utf-8", "replace").splitlines()
+        if any(ln.startswith("anchor: ") for ln in lines) and \
+                not any(_GROUP_LABEL.match(ln) for ln in lines):
+            problems.append(f"{h_line.decode()!r} shows an anchor with no entries (footer "
+                            f"{foot.group(0).decode() if foot else None!r})")
+    if anchor in one.keys("delivered"):
+        problems.append(f"{anchor} is delivered with no entries")
+    if anchor in one.keys("held_out"):
+        problems.append(f"{anchor} was never chosen but has a held_out row")
+    if anchor not in one.keys("retrieved"):
+        problems.append(f"{anchor} is not recorded as retrieved")
+    # Rate 0 prints a tier header only above a section (it rides on the tier's first bundle),
+    # so a header whose every section went goes too.
+    lines = one.stdout.decode("utf-8", "replace").splitlines()
+    for i, ln in enumerate(lines):
+        if ln.startswith("# refmatrix context for prompt-mentioned symbols"):
+            nxt = next((x for x in lines[i + 1:] if x.strip()), "")
+            if not nxt.startswith("=== context for"):
+                problems.append(f"a tier header has no section under it: {ln!r}")
+    for e in one.stage("delivered"):
+        span = one.stdout[e["offset_bytes"]:e["offset_bytes"] + e["bytes"]]
+        if e["name"].encode() not in span:
+            problems.append(f"the span of {e['name']!r} names {span!r}")
+    assert not problems, "L317: " + "; ".join(problems) + shown
+
+
+def _anchor_section(payload: bytes, name: str) -> "tuple[bytes, re.Match | None]":
+    """The symbol section of `payload` whose anchor is `name` (a content section can carry the
+    same `=== context for` line): its bytes up to its footer, and the footer match."""
+    heads = list(_SECTION_HEAD.finditer(payload))
+    for i, m in enumerate(heads):
+        chunk = payload[m.start():heads[i + 1].start() if i + 1 < len(heads) else len(payload)]
+        if f"\nanchor: {name}  [".encode() in chunk:
+            f = _FOOTER.search(chunk)
+            return (chunk[:f.start()] if f else chunk), f
+    return b"", None
+
+
+PLOVER_RULE = "feedback_plover_rule"
+
+
+def test_withheld_group_beside_a_kept_group_recounts_the_footer():
+    """bug-348 MEH-c1 (L316, m3a's killing case): a section where one group empties and another
+    keeps its entry. The `ploverize` anchor's RECALLS and REINFORCES groups hold a feedback
+    memory (never withheld) and its GREP group the file's doc (withheld at rate 1, its label
+    with it). The section keeps its footer, and that footer counts what is left: the rate-0
+    count less every removed byte / 4, the GREP label and blank line included, and one
+    neighbour less."""
+    with _scan_store(PLOVER, memories=[(PLOVER_RULE, "feedback",
+                                        "Feedback: keep plover notes short.")],
+                     links=[("recalls", "ploverize", PLOVER_RULE),
+                            ("reinforces", "ploverize", PLOVER_RULE)]) as root:
+        base = Call(root, "scan_prompt", "ploverize", _sid("tg-r0"))
+        with rate(root, "1"):
+            one = Call(root, "scan_prompt", "ploverize", _sid("tg-r1"))
+    shown = (f"\n--- rate 0 ---\n{base.stdout.decode('utf-8', 'replace')}"
+             f"\n--- rate 1 ---\n{one.stdout.decode('utf-8', 'replace')}")
+    (b_body, b_foot), (o_body, o_foot) = (_anchor_section(base.stdout, "ploverize"),
+                                          _anchor_section(one.stdout, "ploverize"))
+    assert b_foot and b"GREP (" in b_body and b"RECALLS (" in b_body, (
+        f"fixture: no two-group ploverize section at rate 0{shown}")
+    assert o_foot and b"GREP (" not in o_body and b"RECALLS (" in o_body, (
+        f"fixture: the GREP group did not empty beside a kept group at rate 1{shown}")
+    removed = len(b_body) - len(o_body)
+    want = (max(1, int(b_foot.group(1)) - removed // 4), int(b_foot.group(2)) - 1)
+    got = (int(o_foot.group(1)), int(o_foot.group(2)))
+    assert got == want, (
+        f"MEH-c1: footer {o_foot.group(0).decode()!r} with {removed} bytes removed, want "
+        f"~{want[0]} tokens and {want[1]} neighbors (base {b_foot.group(0).decode()!r}){shown}")
 
 
 def test_held_out_arm_is_chosen_by_file():

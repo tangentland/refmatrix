@@ -1304,6 +1304,9 @@ RECALL_EVENT_FIELDS_V1 = (
     # recorded at write time, so the report can tell "the cue named the item" (D8's `informed`)
     # from a use the cue did not name (`caused`); the cue holds concept ids, not entity ids.
     "name_cid",
+    # bug-348 (additive): true when a prompt token's canonical form is the item's name's, with
+    # or without a concept of that name (`name_cid` is null for those); a boolean, no text.
+    "cue_named",
 )
 
 # R5 class 0: an event lacking any of these is `malformed`.
@@ -1634,7 +1637,7 @@ def _obs_fields(it: dict, obs: dict) -> dict:
     own `cue` and `path`, the call's `cue_n`, `mode` and `mode_n`."""
     return {"cue": list(it.get("cue") or []), "cue_n": obs.get("cue_n"),
             "path": it.get("path"), "mode": obs.get("mode"), "mode_n": obs.get("mode_n"),
-            "name_cid": it.get("name_cid")}
+            "name_cid": it.get("name_cid"), "cue_named": it.get("cue_named")}
 
 
 def call_events(*, channel: str, invocation: str, session: "str | None",

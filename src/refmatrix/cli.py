@@ -10134,7 +10134,10 @@ def scan_prompt_cmd(query, text, max_tokens, per_concept_tokens, max_concepts,
                    retrieved=trace.get("retrieved") or [],
                    delivered=(trace.get("delivered") or []) if payload else [],
                    payload=payload, block_id=_tel.RECALL_BLOCK_IDS["scan_prompt"],
-                   phase=phase, held=held if payload else [], obs=obs)
+                   # bug-348: a hold-out that cut every section (the content bundle is cut
+                   # whole too now) prints nothing, and its held_out rows are still the
+                   # observation; `held` is empty whenever no hold-out ran.
+                   phase=phase, held=held, obs=obs)
     if capture_mode is not None:
         # Task 31.5 R0.2: ONE capture record per call, after the payload is printed. The
         # outcome lives on the record; the query.log row is already written (R0.2-outcome).
@@ -10165,7 +10168,7 @@ def _scan_holdout(s, plan, result: str, trace: dict, gate: "list[str]") -> "tupl
         s, [], [], [i for it in delivered if (i := it.get("entity_id")) is not None])
     _uo.set_paths(delivered, paths, Path(s.root).parent)
     _uo.annotate(delivered, term_ids=term_ids, name_ids=name_ids,
-                 names=_uo.name_map((n, c) for n, (c, _tok) in resolved.items()))
+                 names=_uo.name_map((n, c) for n, (c, _tok) in resolved.items()), terms=gate)
     chosen = plan.select(delivered)
     if not chosen:
         return result, []
@@ -10178,7 +10181,16 @@ def _scan_holdout(s, plan, result: str, trace: dict, gate: "list[str]") -> "tupl
                  if (g := it.get("group_cut")) and it.get("offset_bytes") is not None]
     gone: list = []
     payload, kept, done = _uo.withhold(base, delivered, chosen, extra=sections, applied=gone)
-    held = _uo.held_rows(delivered, done, trace.get("retrieved") or [])
+    # L317 (bug-348): a kept pathless anchor whose every entry went is cut with its section, as
+    # rate 0 drops a bundle with nothing left to show: retrieved, not delivered, not held out.
+    drop = _uo.emptied_anchors(delivered, done)
+    held_idx = done
+    if drop:
+        gone = []
+        payload, kept, done = _uo.withhold(base, delivered, sorted(set(done) | set(drop)),
+                                           extra=sections, applied=gone)
+        held_idx = [i for i in done if i not in set(drop)]
+    held = _uo.held_rows(delivered, held_idx, trace.get("retrieved") or [])
     if done:
         # L291 (1) B1 the tier headers name no removed section; L291 (9) M1 the footers count
         # what is left. Both edit the cut payload (the kept items' offsets move with them).
@@ -13919,7 +13931,8 @@ class _RecallCall:
         by_term = req.get("by_term") or {}
         _uo.set_paths(items, {}, root.parent)
         _uo.annotate(items, term_ids=term_ids, name_ids={},
-                     names=_uo.name_map((t, (ids or [None])[0]) for t, ids in by_term.items()))
+                     names=_uo.name_map((t, (ids or [None])[0]) for t, ids in by_term.items()),
+                     terms=gate)
         mode, mode_n = _uo.mode_counts(root, self.session, (phase or {}).get("stm_events_n"))
         return self.uo_plan.obs(cue_n=len(gate), mode=mode, mode_n=mode_n)
 
