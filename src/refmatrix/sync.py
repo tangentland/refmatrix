@@ -267,7 +267,11 @@ def _sync_one(s: Store, ap: Path, project_root: Path, gmd_paths: list) -> str:
 
     # GMD dispatch: .gmd extension, or .md with gmd: frontmatter
     if ext == ".gmd" or (ext == ".md" and _is_gmd_file(ap)):
-        if s.get_entity("doc", _relpath(ap, project_root)) is not None:
+        # The GMD pass keeps no stale nodes of its own: a changed file is purged first, by
+        # whatever its entities are named. Until bug-334 (2026-11-26) this asked for the
+        # path-named doc, which every synced GMD file had only as the markdown pass's twin;
+        # with the twin gone (`ingest.markdown_doc_name`) the purge is keyed on the path.
+        if s._entities_for_paths([str(ap)]):
             s.purge_path(str(ap))
         gmd_paths.append(ap)
         return "gmd"
