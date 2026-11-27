@@ -27,6 +27,10 @@ Branch `task-U1-use-observations` in `/Volumes/littlebig/refmatrix-green-u1`, on
 | `6a5ff9ce` | B1: the sibling pass in `Plan.select` removed (mutants fg03/fg04 showed it duplicated eligibility and could only add items D4/S1 protect) |
 | `9671b167` | merge of RED `7159e89c` (AC-2, AC-12 and term-concept follow L291 (1)) |
 
+| `38eda1eb` | merge of RED `0f351ad4` (L298 cases) |
+| `ecbc2bca` | merge of master `d80ef465` (bug-345's fix `d4680cb3`) |
+| `99fdba2c` | L298 (2) a fully withheld scan group drops its label; L298 (3) the cue helper never touches `_store_lock` |
+
 {#commits}
 
 ## Per ruling {#rulings}
@@ -68,6 +72,22 @@ Branch `task-U1-use-observations` in `/Volumes/littlebig/refmatrix-green-u1`, on
   after a withhold. `_echo_pack` calls `plan._stop` when the spans and the named rows disagree:
   one stderr line, counted in `holdout_skipped`, policy @0. {#r9}
 
+## L298 {#l298}
+
+- **(1) G3:** the guard stays (`#g3`). red-u1's `test_attached_memory_keeps_its_withheld_anchor`
+  pins it: Y4 fails it.
+- **(2):** `context.render_text_spans` gives each group entry a `group_cut`: the blank line,
+  the label, its entries and its completeness note. `_scan_holdout` passes these to
+  `withhold(extra=)` with the section cuts, so a group goes only when none of its entries stays.
+- **(3):** `daemon._read_with_fallback(writer=False)` reads the mirror or the snapshot only. A
+  partition the snapshot lacks, or no read store, raises `LookupError`, which `CueLookup` returns
+  as `cue_error`. The `memory_recall` op's cue thread uses it, so the thread never waits on
+  `_store_lock`.
+  - The replica leg's thread takes the replica's own lock, never `_store_lock`.
+- **(4):** no change.
+
+{#l298-body}
+
 ## Lanes {#lanes}
 
 | run | sha | files | result |
@@ -108,6 +128,9 @@ Each mutant was a scratch commit on `47c5d53a` (`fg04b` on `6a5ff9ce`). Each ran
 | fg17 | footer edits off (M1) | **survived**: no test pins M1 |
 | fg18 | the M2 count off | **survived**: no test pins M2 |
 | fg19 | no name map on the recall | killed: `[named-cue-informed]` |
+| fh01 | the cue read with the writer (L298 (3)) | killed: `test_cue_helper_never_waits_on_the_writer` |
+| fh02 | group cuts not passed (L298 (2)) | killed: `test_withheld_group_drops_its_label` |
+| fh03 | missing-partition raise off | see the final report |
 
 `test_mode_is_textless_counts[scan_prompt]` failed in fg14-fg18 with "fixture: no delivered row
 on scan_prompt", at load 13-14. It passed in every run at lower load, so it is not a kill. It is
@@ -140,10 +163,7 @@ that keeps any item is not removed. {#g3-body}
 ## For the review {#flags}
 
 - M1 and M2 have no test (fg17, fg18). They are MEH in the report.
-- bug-345 (`tests/test_task3_6_r9_remedy.py`, the task-3.7 spec path) is fixed on master
-  `d4680cb3` and not merged here; a failure of it in s1 is compared by E line.
-- A scan group whose every entry was withheld still prints its label (`GREP (...):` with no
-  rows). That names no file but shows a gap. Not built: no ruling covers it.
+- bug-345: master merged at `ecbc2bca` (`d4680cb3` included).
 - The tier header can still list a name whose section was never built (budget, no groups). That
   was true before U1 too.
 - A subagent's SessionStart(compact) writes no ring mark (`agent_id`), so it does not bound the
