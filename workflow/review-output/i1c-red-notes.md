@@ -456,3 +456,17 @@ tests). Each fire case below fails there with "not denied with the unit's text":
 | c2-M2 | dev-rmx-live-store fire[33] `REFMATRIX_ROOT=$X .venv-eval/bin/rmx sync` (store tree, X unset) | not denied |
 
 {#fold4-l320-body}
+
+Green's three notes on its fold-4 build `72aeda24` are pinned at `1a75b2a2`:
+- dev-rmx-live-store fire[34] `REFMATRIX_ROOT="$(pwd)/.refmatrix" .venv-eval/bin/rmx sync`: a
+  quoted `$( )` keeps the assignment word whole.
+- pass[35] `REFMATRIX_ROOT=$(mktemp -d) …` and pass[36] `--root $(mktemp -d)`: a direct mktemp
+  root is fresh.
+- test-output-to-file fire[28] `pytest -q | tail -5 | tee x.log` and pass[29]
+  `pytest -q 2>&1 | tee x.log | tail -1`: only the first stage counts.
+
+Runs:
+- On `9a5de452`'s `src/` (`i1c-fold9-red.log`, 2 failed): the new fires fire[34] and fire[28]
+  are not denied, beside the fold-4 fires above. The two passes hold there already (guards).
+- On RED merged with green's head (`4a0c982f`, which holds `72aeda24`; `i1c-fold9-on-green.log`):
+  4 passed across dev-rmx-live-store, test-output-to-file, find-from-root and add-all-shared-tree.
