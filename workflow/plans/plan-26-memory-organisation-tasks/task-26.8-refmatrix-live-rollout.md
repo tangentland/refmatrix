@@ -7,7 +7,7 @@ metadata:
   node_type: task
   status: pending
   plan: plan-26-memory-organisation
-  updated: 2026-11-15
+  updated: 2026-11-27
 ---
 
 # Task 26.8: refmatrix live rollout {#root}
@@ -22,6 +22,8 @@ metadata:
 > "the deploy" here is the release that carries 26.5, 26.7 and 26.6's R3 residual, and the
 > baseline is the deployed 0.84.x ([[#fresh-baseline]]). That deploy flips four derive verdicts
 > fleet-wide ([[#fresh-derive]]).
+> Amended 2026-11-27 ([[#amended-2026-11-27]]): also depends on 31.1, 31.6 and both parts of 26.5
+> released; refmatrix's one forced reingest is AC-5b (Q40 = a).
 
 rel: part-of -> [[plan-26-memory-organisation]]
 rel: reinforces -> [[feedback_deploy_tree_is_the_runtime]]
@@ -32,6 +34,28 @@ rel: depends-on -> [[refmatrix/adr-0005-memory-dir-layout#appendix-memory-rules]
 rel: depends-on -> [[refmatrix/adr-0005-memory-dir-layout#appendix-forget-step]]
 rel: derives-from -> [[plan-review-2026-11-13#lead]]
 rel: depends-on -> [[plan-of-plans#decisions]] {row: "plan-26 · L11, plan-26 · L12 (AC-8)"}
+rel: depends-on -> [[task-31.1-frontmatter-type-refusal]]
+rel: depends-on -> [[task-31.6-one-wikilink-resolver#r9-reingest]]
+rel: depends-on -> [[task-26.5-memory-organise-verb#parts]]
+rel: depends-on -> [[refmatrix/adr-0007-instruction-architecture#memory-index]]
+
+**Amended 2026-11-27 (spec alignment).** align-r11-13 read this spec against `master` `34607998`.
+The lead ruled in L301 and the user answered Q115. What changed, each at its own site:
+- a new criterion, AC-5b: refmatrix's one forced reingest (Q40 = a, L162; L301), so this task
+  now waits on 31.1, 31.6 and both parts of 26.5 being released: [[#ac-5b]], [[#fresh-derive]];
+- the release gate is one full suite in one sub-agent on `rmxtest7`
+  ([[orchestration#full-suite]], L286; L301): [[#fresh-plan29]];
+- AC-1's release is major, and the baseline is the deployed release at run time: AC-1,
+  [[#fresh-baseline]];
+- AC-8 is one approval for three texts, applied to `MEMORY-RULES.md` and to I1.f's
+  `memory-files` skill together (Q115 = a; it widens L226's "one approval"): [[#ac-8-three]];
+- AC-7 is the render under 26.7's amended rule, with the bytes recorded against ADR 0007's
+  3,000 B row: AC-7;
+- AC-3's survey counts a file already in a type folder as in place: AC-3.
+
+The revision rounds below are history and are not edited. {#amended-2026-11-27}
+
+rel: derives-from -> [[spec-alignment-2026-11-26#rows-11-13]]
 
 ## Requirements {#requirements}
 
@@ -87,7 +111,9 @@ first.
    - Restart the hub with `rmx hub stop`, then ONE `launchctl kickstart`.
    - **Procedure (2026-11-15).** The steps are [[orchestration#release]]'s. This is a MINOR
      release: 26.5 changes ingest, daemon ops and the CLI's contract. Its gate is the full
-     suite on merged `master`, compared by E line. After the daemon restart come
+     suite on merged `master`, compared by E line. **Amended 2026-11-27 (L301):** read "major"
+     for "MINOR". A change to a shared path is a major release, and its one full suite runs in
+     one sub-agent on `rmxtest7` ([[orchestration#full-suite]], L286). After the daemon restart come
      `rmx hub relaunch-fleet` and `rmx install-hooks --check`. The hub stop and the one
      kickstart are for a hub that reads STALE.
    - **The derive flip.** This deploy turns four derive verdicts to `behind_code` on every
@@ -122,6 +148,8 @@ first.
    - The counts must match a fresh read-only survey of the dir, taken just before the preview
      and recorded in the log: every save-state to `savestates/`, and every typed file to
      `feedback/`, `project/` and `reference/`, per plan Q1, exact per folder ([[#counts-reread]]).
+     Amended 2026-11-27: a file already in its type folder counts as in place and is not a
+     move. `reference/` holds one today (the class map), and `impressions/` holds 84.
      `unplaceable` must be 0, or every unplaceable file is named.
    - The preview must report `index: ok` (26.5 AC-2, r2 s5).
    - The preview's `moved_legacy` must equal AC-0's re-probe (26.5 AC-2; r5 s1).
@@ -146,6 +174,24 @@ first.
    - For 3 of the legacy rows AC-0 counted, a daemon read by name (`rmx memory get <name>`, e.g.
      `refmatrix-daemon-architecture`) shows `source_path` under the new folder, and its content
      is unchanged from before the apply (r5 s1).
+   - **AC-5b: refmatrix's one forced reingest (amended 2026-11-27; Q40 = a, L162; L301).**
+     {#ac-5b}
+     - **When.** After AC-5 passes, and only when 31.1, 31.6 and both parts of 26.5 are
+       released ([[task-26.5-memory-organise-verb#parts]]). bug-185, if built by then (Q117 = a),
+       rides the same run.
+     - **Announced and backed up.** It changes the store on disk, so it has its own user go
+       ([[orchestration#release]] step 4). `catalog.read.duckdb`, `facts.log` and `active` are
+       backed up first, and the backup path is named in the summary.
+     - **The run.** `rmx reingest --force` on refmatrix's store, through the daemon. Its wall
+       time is recorded as context (63 minutes on 0.84.0, bug-252).
+     - **What rides it.** 31.6's re-bind and its rel-residue cleanup, the 114 evidence-less
+       edges with their manifest ([[task-31.6-one-wikilink-resolver#r9-reingest]], L136 (3)),
+       and 26.5 part 2's twin purge.
+     - **Proof.** `rmx daemon status` shows every derive line current, compared with AC-0's
+       `26.8-derive-before.log`. `rmx memory organise --check` is still clean. AC-5's recall
+       checks are re-run and pass. A deferred or failed step is not a pass: it is re-run or
+       reported.
+     - The other stores get theirs in their plan-27 windows.
 6. **AC-6: re-compile (26.6 builds 19.4).**
    - Run `memory_compile --apply` (scope `memory`) through the daemon.
    - The pre-0.34 subject rows (re-listed at this step with `rmx memory list --type subject`;
@@ -163,6 +209,12 @@ first.
    - `--check` reads in sync.
    - Curated hooks survive (spot-check 5).
    - Hand-written prose is carried.
+   - **Amended 2026-11-27 (ADR 0007 `#memory-index`; Q112 = a).** The render is 26.7's amended
+     one ([[task-26.7-memory-index-by-subject#adr-0007-delta]]): a memory superseded by another
+     or encoded as a unit has no line. Record `MEMORY.md`'s bytes before and after, against
+     ADR 0007 `#always-on`'s 3,000 B row. The cap is not lowered here (I1.h lowers it). If this
+     render trips the shrink guard, the one-time allowance is announced to the user first and
+     its printed counts are recorded ([[task-26.7-memory-index-by-subject#cap]]).
 8. **AC-8: MEMORY-RULES (plan Q8, recorded: the user authorises it here).**
    - Show the user the ADR-0005 appendix paragraph, and apply it to `~/.claude/MEMORY-RULES.md`
      with their authorisation. **Rev 6 (L11):** the paragraph is the amended
@@ -184,6 +236,19 @@ first.
      file whose id already lives in a type folder, that also trips 26.2's duplicate-id refusal:
      the row freezes until a human resolves it.
    - After the edit, the next `rmx save-state` reports zero strays.
+   - **Amended 2026-11-27: one approval, three texts, two places (Q115 = a).** {#ac-8-three}
+     - The user is shown three texts in one window and gives one approval: Appendix A's
+       paragraph, A.2's forget step, and ADR 0007's index text
+       ([[refmatrix/adr-0007-instruction-architecture#memory-index]]). This widens L226's "one
+       approval". A.2 can still be withdrawn by its re-check, and the user can still change
+       or decline any one of the three; each answer is recorded verbatim.
+     - The approved text is applied to `~/.claude/MEMORY-RULES.md`. If I1.f has merged by then,
+       it is applied in the same commit to the `memory-files` skill's `#write` and `#forget`
+       source as well ([[task-I1.f-rules-and-nested]] D4; D6 keeps the `MEMORY-RULES.md` import
+       until I1.h).
+     - Byte equality with the approved block is checked on both, and both diffs go into the
+       implementation summary. If I1.f has not merged, the summary says so, and I1.f takes
+       the approved text as its source.
 9. **AC-9: rollback rehearsal (dry).**
    - Name the backup path in the implementation summary.
    - Do NOT run `--rollback` live unless AC-5 fails.
@@ -358,6 +423,9 @@ rel: depends-on -> [[orchestration#release]]
   (`cli.py:10683`). This also removes a dev-venv `rmx` from a task whose test strategy forbids
   one.
 - The spot-check's expected diff is empty for every un-organised dir ([[#requirements]] AC-0).
+- **Amended 2026-11-27.** Read "the deployed release at run time" wherever this spec says
+  "0.84.x". `master` is at 0.86.0 with 0.87.0 gating (L292), and more releases come before this
+  task runs.
 
 ### A deferred bridge is not a proof (memory review s7) {#fresh-deferred}
 
@@ -398,11 +466,17 @@ and a stale subject never comes back either way (`verbs.py:1108-1124`, `:1474`).
 - **Proposed.** How and when each store is re-derived is a decision for the user, because it
   changes stores on disk. It joins [[plan-26-memory-organisation#user-gates]] when it is
   entered in [[plan-of-plans#decisions]]. Until then this task re-derives nothing.
+- **Decided (amended 2026-11-27; Q40 = a, L162).** One forced reingest per store after 31.1,
+  31.6 and 26.5 have all landed. Refmatrix's is this task's [[#ac-5b]]. AC-1's "exactly those
+  four passes" is read against AC-0's record, since 31.1, 31.6 and bug-185 have already left
+  the fleet behind code.
 
 ### What plan-29 and plan-31 change for this task {#fresh-plan29}
 
 - **29.4.** The release gate runs through `scripts/ptest.sh --tier all` in the dev tree
-  ([[task-29.4-suite-health#r2]]). This task adds no test.
+  ([[task-29.4-suite-health#r2]]). This task adds no test. **Amended 2026-11-27 (L286, L301):**
+  the gate is [[orchestration#full-suite]]'s: one sub-agent, one run, on the isolated `rmxtest7`
+  slot. It is not `ptest.sh --tier all` in the dev tree.
 - **29.5.** No cite here names `cli.py` or `store.py` except the two flags in
   [[#fresh-baseline]], which 29.6 rewrites.
 - **31.6 and 31.1** edit `ingest_gmd.py` as 26.5 does. If their releases come first, the fleet

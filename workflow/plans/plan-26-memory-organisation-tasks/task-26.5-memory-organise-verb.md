@@ -7,7 +7,7 @@ metadata:
   node_type: task
   status: pending
   plan: plan-26-memory-organisation
-  updated: 2026-11-15
+  updated: 2026-11-27
 ---
 
 # Task 26.5: the organise verb {#root}
@@ -24,6 +24,7 @@ metadata:
 > is merged and deployed (`7aed8df`, 0.83.0), so neither is a rebase any more. 0.84.0 moved the
 > markdown routing that the reroute sits on ([[#fresh-routing]]). This task is built after plan-29
 > ([[plan-of-plans#freeze]]); what that changes is in [[#fresh-plan29]].
+> Amended 2026-11-27 ([[#amended-2026-11-27]]): built in two parts, [[#parts]] (Q113 = a).
 
 rel: part-of -> [[plan-26-memory-organisation]]
 rel: reinforces -> [[feedback_dry_run_match_real_cost]]
@@ -32,6 +33,70 @@ rel: reinforces -> [[feedback_store_calls_via_daemon]]
 rel: depends-on -> [[task-26.2-bridge-move-safety]]
 rel: depends-on -> [[task-bug216-rule-docs-in-graph]]
 rel: derives-from -> [[plan-review-2026-11-13#lead]]
+
+**Amended 2026-11-27 (spec alignment).** align-r11-13 read this spec against `master` `34607998`:
+master's text plus the held freshness revision `3a4d4309`, which merged first (L138, L301). The lead
+ruled in L301 and the user answered Q113 and Q114. What changed, each at its own site:
+- the task is built in two parts, the verb with bug-208 and bug-213 first and the bug-220 reroute
+  second (Q113 = a; it amends L37): [[#parts]];
+- the freshness proposals are decided, so every "proposed" below reads as a rule: P2 to P6 and
+  P10 by L138, P1 by Q40 = a (L162), P9 by Q113: [[#fresh-folds]], [[#fresh-derive]];
+- the save-state check line is never printed on `--precompact`, goes to stderr elsewhere, and is
+  absent under `--no-sync` (L301; L195, L200): AC-8;
+- AC-208 gains a PreCompact leg; its part-way write is a registered OS-call fault and its unlink
+  leg runs on a real read-only directory (L301): [[#ac-208]];
+- bug-202's premise is false today (both files exist); R-202a still runs, and nothing is built
+  here for the two rows (Q114 = a): [[#bug202-amended]];
+- R-220d's failures on the hook-driven routes go through `Daemon.record_sync_error`, and the
+  PostToolUse enqueue mask becomes `_counted` (L301; Q56 = a): [[#r-220d]];
+- AC-220 (e) gains a `supersedes` edge bound to a twin (bug-325's reader): [[#ac-220]];
+- AC-220 (k) runs against a real held daemon, and the cross-store budget is a knob
+  (`#test-discipline` rules 4 and 6): [[#ac-220]];
+- AC-3 calls `memory_index`'s refusal checks and never copies them (ADR 0007 `#memory-index`);
+- the verify set runs on the lane slots, group B (rule 9, L275, L285, L286): [[#fresh-plan29]];
+- the fixture memdir is not flat: [[#test-strategy]];
+- cites are read by symbol, and the slug comes from `cctree.slug_for` (bug-342): [[#files]].
+
+The lines in rounds 6 and 14 that say the lead sets `approved` "after a clean ch-bsd round" are
+history: no ch-bsd round runs on a spec (L165, L231 (2)). The revision rounds below are not
+edited. Still open for the entry rewrite: P7 (26.9's ledger fold) is ruled at this task's entry
+(L301). {#amended-2026-11-27}
+
+rel: derives-from -> [[spec-alignment-2026-11-26#rows-11-13]]
+
+## Two parts (amended 2026-11-27; Q113 = a) {#parts}
+
+This task is built and released as two parts of the one spec (the user, 2026-11-27; plan-26 P9).
+It amends L37, which folded the reroute into 26.5 as one build. Each part is a large change of
+its own: RED and GREEN in separate hands, `src/` mutations, one ch-bsd pass. Nothing here is a
+new requirement. The table divides the R and AC lists that the sections below already hold.
+{#parts-why}
+
+| | part 1: the verb, bug-208, bug-213 | part 2: the bug-220 reroute |
+|---|---|---|
+| requirements | AC-1 to AC-9 (the verb), with [[#fresh-deferred]], [[#fresh-project]] and [[#fresh-candidates]]; R-208a to R-208d; R-264a to R-264d; R-220a (`memdir_of`, the resolver R-264a uses); R-202a (the read-only check, logged) | R-220b to R-220e, R-220f ([[#fresh-rel]]), [[#r-220-every-dir]]; the rules in [[#fresh-routing]], [[#fresh-refusal]], [[#fresh-classifier]], [[#fresh-job-error]] and [[#fresh-sync-plain]] |
+| acceptance | AC-1 tests (a) to (g); AC-2 to AC-9; AC-208 (a) to (e); AC-264 (a) to (e); AC-202 as amended | AC-220, every case, under [[#fresh-bounds]]; the wrap-only edits of [[#files]] and [[#fresh-callers]] |
+| files | `memory_organise.py`, `verbs.py`, the `memory organise` command, `handoff.py`, `memory_layout.py`, `tests/test_memory_organise.py`, `tests/test_savestate_subfolder.py` | `memory_reroute.py`, `ingest_gmd.py`, `ingest.py`, `sync.py`, `daemon.py`, `watch.py`, the CLI drain, `tests/test_ingest_gmd_memdir_route.py` |
+| waits on | row 8 (plan-29 released) | part 1 merged; M2's probe ([[#fresh-rel]]); 31.2's twin rule ([[#fresh-plan31]]) |
+| release | changes no store. 26.7, the 26.6 R3 residual and 26.8's `--apply` need only this part | lands before 26.8's forced reingest (Q40 = a, L162), the run that purges the twins and re-processes their citers |
+
+{#parts-table}
+
+Rules for the split: {#parts-rules}
+- **Inside part 1,** AC-208 is RED and GREEN before AC-4's marker write ([[#pre-bug208-why]]).
+- **R-220a sits in part 1** because R-264a and the reroute share the one memdir resolver. Part 2
+  adds no second one.
+- **The two parts do not overlap on a walk.** Part 1 changes only explicit `--as-memory` targets
+  (R-264a). A walk without `--as-memory` behaves as at HEAD until part 2.
+- **Derive-pass edits.** Part 2 holds every reroute edit to `ingest.py` and `ingest_gmd.py`.
+  Part 1 may still edit `ingest_gmd.py` where R-264a's target resolution lives (P9's open
+  check). That opens no second window: 31.1, 31.6 and bug-185 (Q117 = a) have by then left
+  every store `behind_code` for `gmd` and `sessions`, and Q40's one reingest per store brings
+  them current after both parts. No store is re-derived between the parts.
+- **The wrap-only test edits ride part 2,** since `memory_reroute.invocation()` does not exist
+  before it. AC-220 is not owed by part 1.
+- **26.8** runs its forced-reingest criterion only after part 2 is released
+  ([[task-26.8-refmatrix-live-rollout#ac-5b]]).
 
 ## Requirements {#requirements}
 
@@ -105,6 +170,11 @@ verb-parity test covers both. No file is ever moved by hand, here or in plan-27.
    - **`--apply` refuses BEFORE the backup and before the first move** when the AC-2 render
      would refuse. It exits 4, names the reason (for example `prose 94% of budget`), and changes
      nothing. Fixing the cause (27.2a for viascope) comes first.
+   - **The checks are `memory_index`'s own (amended 2026-11-27, L301).** AC-2's render and this
+     refusal call the renderer's refusal checks in `memory_index` (the prose budget share and
+     the content-shrink guard in `render`). They never copy them. 26.7's amended rule and the
+     cap that I1.h lowers (ADR 0007 `#memory-index`, Q112 = a) then reach this verb with no edit
+     here.
    - Test: a fixture whose prose is 94% of the budget. `--apply` exits 4 and the dir is
      byte-identical. Mutation: apply-then-render leaves an index of dead links, and the test goes
      RED.
@@ -208,6 +278,12 @@ verb-parity test covers both. No file is ever moved by hand, here or in plan-27.
    - `rmx save-state` prints a one-line `organise --check` summary but never moves a file (plan
      Q2, ch-bsd r1 verdict: report-only). The line also prints when save-state ends in
      `SaveStateIncompleteError` (bug-212 r5; [[#fresh-project]]).
+   - **Amended 2026-11-27 (L301; C1's rulings L195 and L200).** The line is never printed on
+     `rmx save-state --precompact`: the generated PreCompact entry runs
+     `rmx save-state --precompact --no-sync`, and every PreCompact stdout byte becomes summary
+     text. On every other save-state it goes to stderr, never stdout. Under `--no-sync` it is
+     absent, because no bridge ran. Test: a `--precompact` save prints no check line on either
+     stream, and a plain save prints it on stderr. Mutation: printing it on `--precompact`.
 9. **AC-9: fail closed on a live store.** The verb never opens `Store()` itself.
 
 ## Files to Create / Modify {#files}
@@ -216,6 +292,11 @@ verb-parity test covers both. No file is ever moved by hand, here or in plan-27.
 - Modify `src/refmatrix/verbs.py`: the verb and its parity-map entry.
 - Modify `src/refmatrix/cli.py`: the `memory organise` command; a `_sync_memory_dir(memdir,
   root=)` parameter.
+- **Amended 2026-11-27 (L301; bug-342).** A projects slug is derived only through
+  `cctree.slug_for`; this task adds no further copy of the slug rule. The line cites in this
+  spec are read by symbol: `cli.py`, `handoff.py`, `daemon.py`, `verbs.py` and `store.py` moved
+  after `b2f74b0`, while `ingest.py`, `ingest_gmd.py`, `sync.py`, `watch.py`, `memory_layout.py`
+  and `discovery.py` are unchanged since. Which part edits which file is in [[#parts-table]].
 - Modify `src/refmatrix/handoff.py` (`finalize_save_state`, `:636`; the bridge call at `:670`)
   and `verbs.save_state`: pass
   `root` through to the bridge (r2 m8).
@@ -271,7 +352,8 @@ verb-parity test covers both. No file is ever moved by hand, here or in plan-27.
     files through `memdir_of` and re-raise `NoInvocationError` ([[#fresh-routing]]; rev 9, u2). Modify `src/refmatrix/sync.py` only to pass
     the `rerouted` result up.
   - Only if R-202a finds bug-202's files: `ingest-gmd --as-memory --force-rebridge <file>` on the
-    single-file bridge ([[#r-202b]]); the live restore is 27.5's.
+    single-file bridge ([[#r-202b]]); the live restore is 27.5's. Amended 2026-11-27 (Q114 = a):
+    not built in this task ([[#bug202-amended]]).
   - Create `workflow/review-output/26.5-bug202-existence.log` ([[#bug202-restore]]).
   - **Wrap only, no assertion change (rev 13, z1, L64).** Each direct call site below gains one
     `with memory_reroute.invocation():` and nothing else. The list was enumerated with `git grep`
@@ -315,7 +397,10 @@ verb-parity test covers both. No file is ever moved by hand, here or in plan-27.
 
 The end-to-end harness runs in task 23.0's sandbox. A short `mkdtemp()` root holds:
 - `HOME/.claude/projects/<slug-A>/memory` and `<slug-B>/memory`, each a refmatrix-shaped flat dir
-  with 2 feedback, 2 project and 3 savestate memories, plus 1 non-GMD file;
+  with 2 feedback, 2 project and 3 savestate memories, plus 1 non-GMD file. Amended 2026-11-27
+  (L301): the live dir is no longer flat, so each fixture also holds one file already in
+  `reference/` (the class map's shape, `reference/reference_impression_classes.md`) and one in
+  `impressions/`. The plan counts both as in place;
 - two throwaway projects, each with its own daemon;
 - the real CLI and the MCP verb.
 
@@ -517,6 +602,15 @@ RED and GREEN before AC-4's marker write is recorded GREEN, and the commit order
     verb.
   - (c) A flat fresh-folder pair: the next save's `created:` equals the kept copy's (R-208c).
   - (d) The three R-208d tests.
+  - (e) **PreCompact leg (amended 2026-11-27, L301; L200).** `_precompact_hook` catches a failed
+    save and exits 0. So the part-way failure also runs through
+    `rmx save-state --precompact --no-sync`: the prior save-state is byte-identical afterwards,
+    `FAILED` and the reason are on stderr, stdout is empty, and the exit is 0.
+  - **How the faults are made (amended 2026-11-27, L301; `#test-discipline` rule 4).** (a)'s
+    part-way write is a fault on the OS write call, registered in [[test_mock_registry]] as an
+    OS-call fault. It is a process-boundary-style fault, never a patch of `compose_save_state` or
+    of the write helper under test. (d)'s unlink leg runs on a real read-only directory, with no
+    patch.
   - Mutations, each killed:
     - an in-place `write_text` kills (a);
     - dropping the move clause kills (b);
@@ -526,6 +620,7 @@ RED and GREEN before AC-4's marker write is recorded GREEN, and the commit order
       tests (rev 7, m3);
     - deleting the `remove_failed` catch, so the failed unlink raises, kills (d)'s unlink test
       (rev 7, m3).
+    - swallowing the failed write on `--precompact` with no `FAILED` line kills (e).
 - Rows R-208b and R-208c are MEH findings that the bug-208 row names in its symptom but not in its
   fix column. They ride here because they touch the same function (kept by lead ruling
   2026-11-13, T2-O3; [[#lead-rulings-2026-11-13]]).
@@ -542,6 +637,17 @@ and `guardrail-two-writers-one-logical-db`. It says restoring them "needs a forc
 memdir's `MEMORY-process.md` still links both ids at
 `~/enduris/cliquedb/.claude/projects/-Users-tholley-enduris-cliquedb/memory/guardrails/<id>.md`, a
 path that no longer exists (read 2026-11-13). {#bug202-why}
+
+**Amended 2026-11-27 (spec alignment; Q114 = a).** The premise above is false today. Both files
+exist at their rows' `source_path`, inside cliquedb's in-repo memdir, and the missing directory
+cited above is not where they live. So R-202a still runs first and is logged, and its expected
+branch is R-202b, not R-202c. What changes is the build: this task builds no `--force-rebridge`
+for them. The two rows sit in refmatrix's store while their files sit in cliquedb's memdir, so
+27.5 decides first which store owns them
+([[task-27.5-cliquedb-at-session-boundary#r-202b-live]]). If they belong, 27.5 builds and runs
+the single-file force that R-202b describes. If they do not, the act is the audited forget.
+AC-202's R-202b line then reads: the log names the branch and hands the decision to 27.5; no
+sandbox test is owed here. {#bug202-amended}
 
 - **R-202a: existence check, read-only, run first.** At the start of this task, for each id: {#r-202a}
   - read the row through refmatrix's daemon (`rmx memory get <id>`) and record its
@@ -801,7 +907,12 @@ m3, m6 and m7. {#bug220-why}
     and no `rel:` edge is lost with it ([[#fresh-rel]]).
 - **R-220d: counted and named.** The result carries `rerouted_to_memory`, `rerouted_no_store`,
   `rerouted_held`, `rerouted_failed` and `rerouted_unconfirmed` (rev 9), each listing its files or memdirs (the first 20, plus
-  the count). The CLI prints them. A daemon walk records them on its op record. {#r-220d}
+  the count). The CLI prints them. A daemon walk records them on its op record. **Amended 2026-11-27
+  (L301; Q56 = a):** the watcher flush and `flush_queue_async` have no caller to reply to. The way
+  in is the PostToolUse enqueue, then Stop's flush. On those routes a `rerouted_failed` or
+  `rerouted_unconfirmed` group is recorded through `Daemon.record_sync_error`, and AC-220 asserts
+  that the next `flush_queue` exits 1 and names it. The PostToolUse enqueue entry in `hooks.py`
+  loses its `2>/dev/null || true` mask and is generated through `_counted`. {#r-220d}
 - **R-220e: after bug-216's prune, never before.** The reroute runs AFTER `should_ignore`
   ([[task-bug216-rule-docs-in-graph#r2]]). A path the doc walk prunes, such as a dot-dir, is never
   reached and so is never rerouted. bug-216's X1 pins stay green: {#r-220e}
@@ -851,7 +962,10 @@ m3, m6 and m7. {#bug220-why}
     and only the memdir's files reroute.
   - (e) A store that holds a `kind=doc` twin from a HEAD-built doc walk: after the next walk there
     are 0 twins and one `kind=memory` row per file. The seed holds both twin shapes and a `rel:`
-    edge bound to the twin ([[#fresh-rel]]).
+    edge bound to the twin ([[#fresh-rel]]). Amended 2026-11-27 (L301): the seed also holds a
+    `supersedes` edge bound to a twin. After the walk and the memory job that edge points at the
+    `kind=memory` row, so `supersede.py`'s reader (bug-325) finds the successor on the push
+    channels.
   - (f) The bug-216 family, the X1 pins included, re-runs green with only the invocation wrap
     added (rev 13, z1, L64). The diff to those files adds `with memory_reroute.invocation():`
     lines and nothing else, and no assertion changes.
@@ -891,6 +1005,12 @@ m3, m6 and m7. {#bug220-why}
     fixture mapped to B. B is served IN THE TEST PROCESS (a threaded `serve_forever`), so its gate
     is a test-side monkeypatch of B's job body, registered in [[test_mock_registry]],
     never a `src/` flag. A is a real daemon.
+    **Amended 2026-11-27 (L301; `#test-discipline` rules 4 and 6):** B is a real daemon in its
+    own process too. Its held and busy states come from the real held-writer harness
+    (`tests/held_writer.py` today, T0.9 (c)'s `hold_writer()` once that kit lands), never from a
+    patched job body or a B served in the test process. RED names the real state that delays
+    B's start reply for the slow-reply leg. The cross-store dispatch budget (2 s by default) is
+    a knob the test sets small, and one test keeps the real default.
     - B up: B's job is held at its start by the gate. A's op returns within the 10 s call bound,
       with B's `job_id` on its record, while B's job is still gated. After the gate opens, the
       rows appear in B within the 30 s job deadline.
@@ -1275,7 +1395,10 @@ What moved under this spec between its base (`1cf3b9f`) and `master` `b2f74b0` (
 [[plan-review-fable-2026-11-14-memory]] asked of it. Each item names the AC that receives it. An
 item marked **proposed** states a rule that no ruling or decision records yet. Those are listed
 for the lead in [[plan-26-memory-organisation#rev-note-fresh-proposals]] and are not decided
-([[plan-of-plans#decisions]]). No test was run for this section, and no `src/` or test file was
+([[plan-of-plans#decisions]]). **Amended 2026-11-27: they are decided.** P2 (R-220f), P3, P4, P5,
+P6 and P10 are rules, at the recommendations (L138). P1 is Q40 = a (L162). P9 is Q113 = a
+([[#parts]]). Every "proposed" below reads as a rule. M2's probe is still unrun, so part 2's RED
+still waits on it ([[#fresh-rel]]). No test was run for this section, and no `src/` or test file was
 edited.
 
 rel: derives-from -> [[plan-review-fable-2026-11-14-memory]]
@@ -1478,6 +1601,10 @@ asked (`daemon.py:3929`, the `failure=` hook), with one wording on the CLI and o
   [[plan-26-memory-organisation#rev-note-fresh-proposals]]. Until it is decided, 26.8 AC-0
   records each store's derive status before the deploy and 26.8 AC-1 names the flip
   ([[task-26.8-refmatrix-live-rollout#fresh-derive]]).
+- **Decided (amended 2026-11-27; Q40 = a, L162).** One forced reingest per store, after 31.1,
+  31.6 and this task have all landed: refmatrix's at 26.8
+  ([[task-26.8-refmatrix-live-rollout#ac-5b]]), each other store's in its plan-27 window. Part 2
+  ([[#parts]]) carries the reroute's derive-pass edits and lands before that reingest.
 
 No other T2 task edits a derive-pass module: 26.6's R3 residual and 26.7 touch `daemon.py`,
 `memory_index.py`, `handoff.py` and the CLI; 26.9 adds `bsd_fold.py`; 27.0 touches
@@ -1561,7 +1688,7 @@ plan-29 runs first (ruling L104; [[plan-of-plans#freeze]]), so this task's base 
 | 29.3 slice a ([[task-29.3-converge-shapes#slice-a]]) | AC-4's and AC-7's git calls (`ls-files`, `mv`, `restore`) go through `gitrun.run_git`. A raw spawn fails the census | AC-4, AC-7 |
 | 29.3 slice c ([[task-29.3-converge-shapes#slice-c]]) | Every new broad handler in the two new modules is surfaced, or justified in the gate's form | R-220c |
 | 29.3 slices d, e, f, g | [[#fresh-classifier]]; explicit `timeout` and `retries` on the cross-store call (rev 8 already has `retries=0`); [[#fresh-refusal]]; a new op takes its partition default from the one function | R-220c |
-| 29.4 | [[#fresh-bounds]]; the verify set runs through `scripts/ptest.sh` | AC-220, test strategy |
+| 29.4 | [[#fresh-bounds]]; the verify set runs on the lane slots, group B (`scripts/lane-local.sh` or `lane-mini.sh`; `#test-discipline` rule 9, L275, L285), and a release's one full suite on `rmxtest7` (L286). Amended 2026-11-27 (L301); it read "through `scripts/ptest.sh`" | AC-220, test strategy |
 | 29.6 ([[task-29.6-citation-and-pin-repoint#r3]]) | Every `file.py:N` here is rewritten to `file.py::symbol`. "Wrap `run` at `daemon.py:3376`" is a named location-bound requirement there: it holds at `b2f74b0`, and its owner re-reads it after 29.2 and 29.3 | [[#files]], R-220c |
 
 {#fresh-plan29-table}

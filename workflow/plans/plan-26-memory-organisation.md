@@ -7,7 +7,7 @@ metadata:
   node_type: plan
   status: in-progress
   created: 2026-11-08
-  updated: 2026-11-15
+  updated: 2026-11-27
 ---
 
 # Plan 26: memory-layer organisation {#root}
@@ -20,12 +20,14 @@ implementation, starting with 26.0.
 **Location:** `workflow/plans/plan-26-memory-organisation.md`. This file stays here; its stage is
 `metadata.status`.
 **Sequencing:** task 3.7 → plan-26 (this plan) → plan-25 (the cliquedb bugs) → plan-24 (the mod).
-Set by the user on 2026-11-08 ([[plan-of-plans#override-2026-11-08b]]). Amended 2026-11-13 by
+Set by the user on 2026-11-08 (plan-of-plans `#override-2026-11-08b`). Amended 2026-11-13 by
 D-Q2 (25.1 rev 7 ships ahead of 26.7) and the queue in [[plan-review-2026-11-13#queue]]; see
 [[#rev-round-6]]. **As of 2026-11-15** the order is the pre-mod freeze's
 ([[plan-of-plans#freeze]]): plan-29, plan-30 and plan-31 come first, and the rest of this plan
 (26.5 → 26.7 → 26.6 R3 → 26.8 → 26.9 ∥ plan-27) is item 5. 26.0-26.4 and 26.6 shipped in 0.82.0.
 See [[#rev-note-fresh]].
+**Amended 2026-11-27 (spec alignment):** the freshness revision is merged, its proposals are
+decided, and 26.5 is built in two parts. See [[#amended-2026-11-27]].
 **Successor:** [[plan-27-memory-fleet-rollout]] applies the deployed result to every other
 project's memory dir.
 **Builds approved work:** tasks 26.6 and 26.7 BUILD the approved plan-19 tasks 19.4 and 19.3.
@@ -60,6 +62,33 @@ rel: specifies -> [[task-26.6-compile-subject-hygiene]]
 rel: specifies -> [[task-26.7-memory-index-by-subject]]
 rel: specifies -> [[task-26.8-refmatrix-live-rollout]]
 rel: specifies -> [[task-26.9-impression-patterns]]
+
+**Amended 2026-11-27 (spec alignment).** The held freshness revision (`spec-t2-fresh`
+`3a4d4309`) is merged (L138, L301), and align-r11-13 read the row-11 specs against `master`
+`34607998`. The lead ruled in L301 and the user answered Q112 to Q115. For this plan:
+- **The proposals of [[#rev-note-fresh-proposals]] are decided.** P2, P3, P4, P5, P6, P8 and P10
+  at the recommendations (L138). P1 is Q40 = a (L162): one forced reingest per store after 31.1,
+  31.6 and 26.5, refmatrix's at 26.8. P9 is Q113 = a. P7 (26.9's ledger fold) is ruled at
+  26.9's entry rewrite (L301). "None of these is decided" there is history.
+- **26.5 is built in two parts** (Q113 = a; it amends L37): the verb with bug-208 and bug-213
+  first, the bug-220 reroute second, landing before 26.8's forced reingest
+  ([[task-26.5-memory-organise-verb#parts]]). The order is 26.5 part 1 → 26.7 → the 26.6 R3
+  residual → 26.8, with 26.5 part 2 released before 26.8's AC-5b.
+- **ADR-0005 is Accepted** (P8; [[refmatrix/adr-0005-memory-dir-layout#amend-2026-11-27]]).
+- **26.7** takes ADR 0007's index rule as four delta rows and keeps the cap at 24,000; I1.h
+  lowers it (Q112 = a; [[task-26.7-memory-index-by-subject#adr-0007-delta]]).
+- **26.8** gains the forced-reingest criterion and one approval for three texts (Q40, Q115 = a;
+  [[task-26.8-refmatrix-live-rollout#ac-5b]], [[task-26.8-refmatrix-live-rollout#ac-8-three]]).
+- **bug-202's two rows** are decided at 27.5, which store owns them first (Q114 = a;
+  [[task-26.5-memory-organise-verb#bug202-amended]]).
+- **The runner** for a verify set is a lane slot, group B, and a release's full suite runs on
+  `rmxtest7` (`#test-discipline` rule 9, L275, L285, L286). [[#rev-note-fresh-plan29]]'s
+  "`scripts/ptest.sh`" row reads so.
+
+The gate on the fleet re-derive in [[#user-gates]] is entered: it is Q40's window. The revision
+rounds below are history and are not edited. {#amended-2026-11-27}
+
+rel: derives-from -> [[spec-alignment-2026-11-26#rows-11-13]]
 
 ## Context {#context}
 
@@ -408,7 +437,7 @@ Further ordering rules:
 | [[task-26.2-bridge-move-safety]] | moved file refreshed via the existing `source_path`; duplicate id refused and counted | 26.1 |
 | [[task-26.3-savestate-subfolder]] | writer → `savestates/`; reader, recents and index with legacy fallback | 26.1 |
 | [[task-26.4-savestate-mtype-normalisation]] | a save-state's type comes from its folder/prefix; the rewrite preserves mtime and `updated:` | 26.1, 26.2 |
-| [[task-26.5-memory-organise-verb]] | `rmx memory organise`: memdir-resolved store, backup, `git mv` in tracked dirs, id-aware rollback, check | 26.1-26.4 |
+| [[task-26.5-memory-organise-verb]] | `rmx memory organise`: memdir-resolved store, backup, `git mv` in tracked dirs, id-aware rollback, check. Two parts since 2026-11-27 (Q113 = a): the verb with bug-208 and bug-213, then the bug-220 reroute | 26.1-26.4 |
 | [[task-26.6-compile-subject-hygiene]] | BUILDS 19.4, plus compile scope, casefold, label grade, code-hash staleness | 23.0 (done); 19.6's `cluster_cid` if it merges first |
 | [[task-26.7-memory-index-by-subject]] | BUILDS 19.3 on virtual scores until 19.2 | 26.1, 26.6 |
 | [[task-26.8-refmatrix-live-rollout]] | deploy; measure the one-time re-ingest; back up; organise; re-compile; verify | 26.0-26.7 |
@@ -469,7 +498,9 @@ The consolidated plan runs as a goal that stops at every user step a spec names
 
 Proposed on 2026-11-15, and not a gate until it is entered in [[plan-of-plans#decisions]]: the
 user's go for the fleet re-derive that 26.5's release makes necessary
-([[#rev-note-fresh-proposals]], P1).
+([[#rev-note-fresh-proposals]], P1). **Entered (Q40 = a, L162; amended 2026-11-27):** one forced
+reingest per store, each with its own go and backup. Refmatrix's is
+[[task-26.8-refmatrix-live-rollout#ac-5b]]. 26.8 AC-8's approval covers three texts (Q115 = a).
 
 ## Revision round 1 (2026-11-09) {#rev-round-1}
 

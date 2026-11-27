@@ -7,7 +7,7 @@ tags: [adr, memory, memory-dir, layout, save-state, subjects, bridge, memory-ind
 
 # ADR-0005: Curated memory dir layout {#root}
 
-**Status:** Proposed · **Date:** 2026-11-09 · **Implementation:** plan-26 tasks 26.1-26.8
+**Status:** Accepted (2026-11-27; L138 P8, L301) · **Date:** 2026-11-09 · **Implementation:** plan-26 tasks 26.1-26.8
 (`src/refmatrix/memory_layout.py` first, 26.1); the fleet follows in plan-27
 
 The curated memory dir (`~/.claude/projects/<slug>/memory/`) is organised into folders by
@@ -392,6 +392,7 @@ linted exactly like a top-level one. `MEMORY.md` stays excluded.
 
 rel: derives-from -> [[plan-review-2026-11-13#lead]]
 rel: derives-from -> [[bsd-spec-t2-b5fe2d3]]
+rel: derives-from -> [[spec-alignment-2026-11-26#rows-11-13]]
 
 - **2026-11-13 (plan-review L11, L12, L37; spec gaps G4 and G19).** The status stays Proposed. {#amend-2026-11-13}
   - Appendix A's MEMORY-RULES text carries the marker condition (L11; [[pop-2026-11-13-contra-a]] Ca-4).
@@ -427,6 +428,23 @@ rel: derives-from -> [[bsd-spec-t2-b5fe2d3]]
   - **Appendix A.2's premise was re-read and holds:** no path in `ingest_gmd.py` removes a
     memory row for a vanished file. 26.8 AC-8 still re-checks it at the deployed sha.
   - **Q8 is closed** ([[#q8-b-closed]]).
+  - No folder, identity, marker or gating rule changes.
+- **2026-11-27 (the freshness revision merged; the rows 11-13 spec alignment).** **The status is
+  Accepted** (P8, decided by L138 and carried out by L301). The decision has been deployed since
+  0.82.0 (26.1-26.4, 26.6). Appendix A and A.2 stay proposed text until the user approves them
+  at 26.8 AC-8, and what plan-26 has not built yet stays marked so. {#amend-2026-11-27}
+  - **P3 is part of this ADR (L138).** [[#store-resolution]]'s candidates are the supervised
+    roots, the registry and the global store. The caller's own root is not one. When a slug
+    matches none of the three and the caller's root would match it, the organise verb exits 2
+    and names that root and its fix (`rmx daemon start` there, which registers it). 26.5
+    builds it ([[task-26.5-memory-organise-verb#fresh-candidates]]).
+  - **One approval at 26.8 AC-8 covers three texts (Q115 = a):** Appendix A's paragraph, A.2's
+    forget step and ADR 0007's index text. The approved text is applied to
+    `~/.claude/MEMORY-RULES.md` and to I1.f's `memory-files` skill together, byte-equality
+    checked on both ([[task-26.8-refmatrix-live-rollout#ac-8-three]]).
+  - **The shrink guard gains an announced one-time allowance** ([[#hooks]]), built by 26.7
+    ([[task-26.7-memory-index-by-subject#cap]]). The guard itself is unchanged: without the
+    allowance it refuses as before. I1.h uses it when it lowers the index cap (Q112 = a).
   - No folder, identity, marker or gating rule changes.
 
 ## Lines that change under plan-review Q8 b {#q8-b}

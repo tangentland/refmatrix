@@ -253,6 +253,16 @@ built right after 26.7 merges and 26.6 is `completed` only then (r1 #b-1). Not h
 - **Mutations:** compile writes no index (marker-ON) — killed; compile index ungated — killed by
   the marker-OFF twin. {#r3-mutations}
 
+**Re-cited 2026-11-27 (spec alignment): aligned, nothing changes.** align-r11-13 read this
+residual against `master` `34607998`. It holds and is unbuilt. The cites, by symbol:
+`daemon.py::_op_memory_compile` and its `_store_lock` hold around `consolidate.run_compile`;
+`ingest_gmd.regenerate_memory_index_reported`, called today only by the bridge, which is why R3
+is unbuilt; `memory_layout.is_organised`. The residual adds a call, not a renderer, so it takes
+26.7's amended render ([[task-26.7-memory-index-by-subject#adr-0007-delta]]) with no change
+here. {#r3-recite-2026-11-27}
+
+rel: derives-from -> [[spec-alignment-2026-11-26#rows-11-13]]
+
 
 ## Revision note (2026-11-15, freshness) {#rev-note-fresh}
 
