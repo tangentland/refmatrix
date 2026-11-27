@@ -165,3 +165,5 @@
 2026-11-27T08:46:00Z commit=de8f9798 verdict=GO findings=2 (0B/0G/1S/1M) report=2026-11-27-0846-u1-c-de8f9798.md
 2026-11-27T11:08:00Z commit=9a5de452 verdict=DIRTY findings=4 (1B/0G/1S/2M) report=2026-11-27-1108-i1c-c2-9a5de452.md
 2026-11-27T13:37:00Z commit=a7e2bca5 verdict=DIRTY findings=12 (3B/3G/3S/3M) report=2026-11-27-1337-i1e-r1-a7e2bca5.md
+2026-11-27T14:10:00Z commit=5e557913 verdict=DIRTY findings=8 (2B/2G/0S/4M) report=2026-11-27-1410-311r6-r1-5e557913.md
+2026-11-27T14:15:00Z commit=a3dc8eca verdict=DIRTY findings=3 (1B/0G/1S/1M) report=2026-11-27-1415-i1c-r4-a3dc8eca.md
