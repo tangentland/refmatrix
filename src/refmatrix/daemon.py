@@ -3748,6 +3748,9 @@ def _op_ingest_path(d: Daemon, args: dict) -> dict:
     # The GMD pass's failure count rides back in the result (ch-bsd r1 #s2, ruling L112): its
     # stderr line lands in daemon.stderr.log, which the caller never reads.
     gmd_failed0 = getattr(d._st(), "gmd_pass_failures", 0)
+    # The rows the markdown GMD pass removed (task 31.1 R6) ride back the same way;
+    # the list is THIS op's (reset under the lock), so it never grows across ops.
+    d._st().gmd_anchors_removed = []
     try:
         if part:
             with d._st().with_partition(part):
@@ -3766,7 +3769,9 @@ def _op_ingest_path(d: Daemon, args: dict) -> dict:
         d._store_lock.release()
     d._request_snapshot()
     gmd_failed = getattr(d._st(), "gmd_pass_failures", 0) - gmd_failed0
-    out = {"entities": n, "path": str(path), "gmd_pass_failed": gmd_failed}
+    removed = list(getattr(d._st(), "gmd_anchors_removed", []))
+    out = {"entities": n, "path": str(path), "gmd_pass_failed": gmd_failed,
+           "anchors_removed": len(removed), "anchors_removed_names": removed}
     if gmd_failed:
         out["gmd_pass_error"] = getattr(d._st(), "gmd_pass_last_error", None)
     return out

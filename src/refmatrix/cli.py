@@ -532,6 +532,23 @@ def _say_memory_anchors_kept(result) -> None:
                       f"files, owned by the bridge; forgetting the memory releases them)")
 
 
+def _say_anchors_removed(result) -> None:
+    """Put the rows a GMD re-derive removed on the caller's terminal (task 31.1
+    R6, #r6-removed-how; ruling L305: the count and the names on every route,
+    2026-11-27): the anchors an edit deleted and the rows a changed `id:` left
+    behind, with their links. Their inbound `rel:` lines are pending now, so a
+    reader who cites one learns it here, not from a lookup that finds nothing.
+    `anchors_removed_names` rides back in the sync result and in the
+    `ingest_path` result, from the daemon or the in-process leg."""
+    if not isinstance(result, dict):
+        return
+    from refmatrix.ingest_gmd import anchors_removed_lines
+    names = list(result.get("anchors_removed_names") or [])
+    n = int(result.get("anchors_removed") or len(names))
+    for line in anchors_removed_lines(n, names):
+        console.print(line, markup=False, highlight=False)
+
+
 def _store(write: bool = True) -> "Store":
     """THE catalog accessor. The `write` flag signals intent at the call site.
 
@@ -624,10 +641,15 @@ def _ingest(writer: "Store | _DaemonWriter", path, *,
     else:
         from refmatrix.ingest import ingest_path as _ip
         failed0 = getattr(writer, "gmd_pass_failures", 0)
+        writer.gmd_anchors_removed = []      # this ingest's (task 31.1 R6)
         n = _ip(writer, Path(path), source=source, semantic=semantic)
         failed = getattr(writer, "gmd_pass_failures", 0) - failed0
+        removed = list(getattr(writer, "gmd_anchors_removed", []))
         res = {"entities": n, "gmd_pass_failed": failed,
-               "gmd_pass_error": getattr(writer, "gmd_pass_last_error", None)}
+               "gmd_pass_error": getattr(writer, "gmd_pass_last_error", None),
+               "anchors_removed": len(removed), "anchors_removed_names": removed}
+    # Before a failure verdict: what the GMD pass removed is said either way.
+    _say_anchors_removed(res)
     from refmatrix.ingest import gmd_pass_failure_message
     why = gmd_pass_failure_message(res, path)
     if why:
@@ -9128,6 +9150,7 @@ def sync(files, since, flush_queue, invalidate, project_root, semantic,
                     f"-{r['purged']} (touched={r['touched']}) [daemon]"
                 )
                 _say_memory_anchors_kept(r)
+                _say_anchors_removed(r)
                 _say_vector_delete_failures(r, "sync")
             return
         # Daemon-managed store but the daemon isn't reachable (down or
@@ -9252,6 +9275,7 @@ def _sync_in_process(s, proot: Path, *, files, since, flush_queue, invalidate,
         f"-{report['purged']} (touched={report['touched']})"
     )
     _say_memory_anchors_kept(report)
+    _say_anchors_removed(report)
     # After the batch: the healthy paths are synced, and every refused one is
     # named on stderr with exit 1 (the `sync` command's boundary turns this
     # into `Error: sync failed: ...`; 26.2 r2 #s2-1).

@@ -582,6 +582,126 @@ def resolve_pending_refs(store: Store, names: "set[str]", eid_by_name: dict,
         stats.rels += 1
 
 
+# ---- what an edit removed (task 31.1 R6) -----------------------------------
+
+# How many removed names one report spells out; the rest are counted. The cap
+# `report()` puts on `skipped_unparseable` (amended 2026-11-26, L295 (5)).
+ANCHORS_REMOVED_NAMES_SHOWN = 20
+
+
+def anchors_removed_lines(n: int, names: "list[str]") -> "list[str]":
+    """`anchors_removed: N` and one line per removed name, capped at 20 with the
+    remainder counted; nothing when N is 0. ONE wording for every route that
+    re-derives a GMD file: the bridge / `ingest-gmd` report, `rmx sync` and
+    `rmx ingest` (#r6-removed-how; ruling L305: the count and the name on
+    every route)."""
+    if not n:
+        return []
+    lines = [f"anchors_removed: {n} (rows the edited GMD text no longer names, "
+             f"removed with their links; inbound rel: lines left pending)"]
+    for name in names[:ANCHORS_REMOVED_NAMES_SHOWN]:
+        lines.append(f"  {name}")
+    if len(names) > ANCHORS_REMOVED_NAMES_SHOWN:
+        lines.append(f"  ... and {len(names) - ANCHORS_REMOVED_NAMES_SHOWN} more")
+    return lines
+
+
+def _stale_gmd_rows(store: Store, path: Path, resolved: str, doc: "GmdDoc", *,
+                    as_memory: bool, project_root: "Path | None") -> "list[tuple[int, str, str]]":
+    """`(id, kind, name)` of every GMD row at `path` (literal or resolved) that
+    the new parse `doc` did not produce (#r6-removed-rows). Called after pass 1
+    wrote the new parse, so every row the parse names already carries this path.
+
+    - an anchor concept (`meta.gmd_node`) whose name is not one of the parse's
+      node names. On the bridge (`as_memory`) only this memory's own
+      `<id>#...` anchors are judged (#r6-removed-bridge): the memory's own
+      re-derive decides from its new text, NOT through `purge_path`'s memory
+      keep, which is why a heading deleted in place used to stay (bug-206). On
+      a non-memory route an anchor a bridged memory owns is never selected
+      (`Store._memory_owned_anchor_ids`, 26.2's ownership rule);
+    - on a non-memory route, a GMD `doc` row (one this pass wrote: `meta`
+      carries `gmd_version`) whose name is neither the new doc id nor the
+      file's relpath: the row a changed `id:` leaves behind. A `memory` row is
+      never selected, whatever the file's `id:` now says (forgetting a memory
+      is `forget_memory`'s)."""
+    keep = {doc.doc_id} | {_entity_name(doc.doc_id, nd.id) for nd in doc.nodes}
+    paths = sorted({str(path), resolved})
+    con = store._connect()
+    found = [(int(r[0]), str(r[1]), str(r[2]), r[3]) for r in con.execute(
+        "SELECT id, kind, name, meta FROM entities WHERE partition_id = ? "
+        f"AND path IN ({', '.join('?' for _ in paths)}) AND kind IN ('concept', 'doc') "
+        "ORDER BY id", (store._partition_id, *paths)).fetchall()]
+    relpath = None
+    if project_root is not None:
+        try:
+            relpath = Path(resolved).relative_to(Path(project_root).resolve()).as_posix()
+        except ValueError:
+            relpath = None
+    out: list[tuple[int, str, str]] = []
+    for eid, kind, name, meta_json in found:
+        if name in keep:
+            continue
+        try:
+            meta = json.loads(meta_json) if meta_json else {}
+        except (TypeError, ValueError):
+            meta = {}
+        if not isinstance(meta, dict):
+            meta = {}
+        if kind == "concept":
+            if not meta.get("gmd_node"):
+                continue
+            if as_memory and not name.startswith(f"{doc.doc_id}#"):
+                continue
+            out.append((eid, kind, name))
+        elif not as_memory and "gmd_version" in meta and name != relpath:
+            out.append((eid, kind, name))
+    if not as_memory:
+        owned = store._memory_owned_anchor_ids(str(path), out)
+        out = [r for r in out if r[0] not in owned]
+    return out
+
+
+def _remove_stale_gmd_rows(store: Store, rows: "list[tuple[int, str, str]]",
+                           stats: "IngestStats") -> None:
+    """Remove `rows` (`_stale_gmd_rows`) with their links (#r6-removed-how) and
+    turn each inbound `rel:` line into a pending row (#r6-removed-inbound).
+
+    Per row, BEFORE its purge: its `rel:` evidence at either end is taken
+    (`Store.take_rel_evidence_at`, the edge weight read with it); every
+    inbound row whose citer is not itself being removed becomes one
+    `add_pending_ref` with the fields of #r6-removed-fields -- `target_name`
+    the removed row's own entity name (never the link as written: once 31.6
+    binds `[[A#sec]]` to `adoc#sec` the two differ, and `resolve_pending_refs`
+    retries only names a batch registers), `ref` the link as written (from the
+    evidence detail, a ` (root-mirror)` marker stripped), and `detail` the
+    evidence row's own, so a root-level line gets two rows. The line then
+    counts as unresolved, and binds with no edit to the citer when the row
+    comes back (bug-216 R10's rule). Then one `purge_entity` per row, every
+    vector in ONE batched Lance delete (bug-085)."""
+    if not rows:
+        return
+    removing = {eid for eid, _k, _n in rows}
+    for eid, _kind, name in rows:
+        for ev in store.take_rel_evidence_at(eid):
+            if ev["entity_id"] != eid or ev["concept_id"] in removing:
+                continue
+            detail = ev["detail"] or ""
+            ref = detail.split("-> ", 1)[1] if "-> " in detail else name
+            ref = ref.removesuffix(" (root-mirror)")
+            if store.add_pending_ref(ev["concept_id"], ev["linkage"], name, ref=ref,
+                                     file=ev["file"], line=ev["line"],
+                                     weight=ev["weight"], detail=ev["detail"]):
+                stats.pending_recorded += 1
+    ids_by_kind: dict[str, list[int]] = {}
+    for eid, kind, _name in rows:
+        ids_by_kind.setdefault(kind, []).append(eid)
+    store._drop_lance_for_purge_batch(ids_by_kind)
+    for eid, _kind, name in rows:
+        store.purge_entity(eid, _skip_lance=True)
+        stats.anchors_removed += 1
+        stats.anchors_removed_names.append(name)
+
+
 # ---- ingest ---------------------------------------------------------------
 
 @dataclass
@@ -636,6 +756,12 @@ class IngestStats:
     pending_resolved: int = 0
     pending_dropped: int = 0
     denotes_added: int = 0
+    # Task 31.1 R6 (#r6-removed-how, bug-206 / bug-264, 2026-11-27): the rows a
+    # re-derived file's new text no longer names -- the anchors an edit deleted
+    # and the `doc` row (with its anchors) a changed `id:` left behind --
+    # removed with their links. The count is exact; the names, in removal order.
+    anchors_removed: int = 0
+    anchors_removed_names: list[str] = field(default_factory=list)
 
     @property
     def refresh_pending(self) -> int:
@@ -662,7 +788,9 @@ class IngestStats:
                 "pending_recorded": self.pending_recorded,
                 "pending_resolved": self.pending_resolved,
                 "pending_dropped": self.pending_dropped,
-                "denotes_added": self.denotes_added}
+                "denotes_added": self.denotes_added,
+                "anchors_removed": self.anchors_removed,
+                "anchors_removed_names": list(self.anchors_removed_names)}
 
     def refresh_lines(self, *, always: bool = False) -> list[str]:
         """`<term>: N` for the four refresh terms (AC-3). The bridge report
@@ -736,6 +864,7 @@ class IngestStats:
                          f"(their source entity is gone)")
         if self.denotes_added:
             lines.append(f"denotes links added: {self.denotes_added}")
+        lines.extend(anchors_removed_lines(self.anchors_removed, self.anchors_removed_names))
         if self.unresolved:
             lines.append(f"unresolved refs: {len(self.unresolved)}"
                          + (f" ({self.pending_recorded} rel: line(s) recorded as pending: "
@@ -1364,6 +1493,8 @@ def ingest_gmd_paths(
     # passes skip work for these. Just register the entity id in
     # `eid_by_name` so cross-doc wikilink resolution still finds them.
     skip_docs: set[str] = set()
+    # The files pass 1 (re)wrote, for the removal step after it (task 31.1 R6).
+    rederived: list[tuple[Path, str, GmdDoc]] = []
 
     # Parse first, write second (task 26.2 AC-4): a contested id must be known
     # before EITHER claimant is written, or the last file walked silently wins.
@@ -1639,6 +1770,7 @@ def ingest_gmd_paths(
             stats.nodes += 1
             _node_tick()
 
+        rederived.append((path, resolved_path, doc))
         pass1_processed += 1
         if progress_cb is not None:
             progress_cb("pass1", pass1_processed, len(paths), path)
@@ -1648,6 +1780,17 @@ def ingest_gmd_paths(
             yield_lock()
 
     stats.marker_errors.extend(organised.errors)
+
+    # What each re-derived file's new text no longer names goes, with its links
+    # (task 31.1 R6 #r6-removed, ruling L147/L148; bug-206 on the bridge). AFTER
+    # the whole of pass 1, so a name another file of this batch now claims has
+    # already moved to that file's path and is not selected; BEFORE pass 2, so
+    # a re-derived citer's own lines are re-derived against the final rows
+    # (31.6's unlink rule runs after the doc's pass-2 writes, #r6-removed-r5).
+    for _path, _resolved, _doc in rederived:
+        _remove_stale_gmd_rows(
+            store, _stale_gmd_rows(store, _path, _resolved, _doc, as_memory=as_memory,
+                                   project_root=project_root), stats)
 
     # Every name this batch registers -- doc ids, anchor nodes, ADR slash
     # aliases, skipped (unchanged) docs included: a pending `rel:` line whose
