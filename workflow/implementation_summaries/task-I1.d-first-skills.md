@@ -175,3 +175,17 @@ removes an anchor; the anchor's concept is gone) is RED's to write. {#mutants-bo
             ~0 doubled.
 10 power:   RED's E lines at base matched r6; every mutant but G3/G4 fails a named test.
 ```
+
+## L303 round {#l303}
+
+RED's L303 additions (`bfc63e94`, notes `4533d032`) fast-forwarded in. `7063fc0d` renames the
+packaged skill's GMD and unit id to `skill-self-audit` (the collision with
+`workflow/SELF_AUDIT.md`); `name: self-audit`, the directory and the agents' `skills:` lines are
+unchanged, and the compiled table is regenerated. `i1d-green-l303` on `7063fc0d`
+(test_instruction_units, test_hooks_reproducible, test_hook_wiring, test_hooks,
+test_repo_hooks_in_sync): 2 failed (the two `version-edit` cases, I1.c), 405 passed, 1
+skipped. RED's `test_a_removed_gmd_anchor_leaves_no_entity[sync|reingest]` now kill G3 and G4
+(RED's `i1d-mut-green-G3G4.log`). `i1d-green-verify-gmd1` on `a4419f5d` finished: 11 failed,
+789 passed, 1 xpassed; all 11 are `test_bug179_anchor_parity.py` with "upstream GMD repo not
+found at /Users/rmxtest3/claude_tools/gmd" or no memory dir on the slot (bug-297,
+environmental). {#l303-body}

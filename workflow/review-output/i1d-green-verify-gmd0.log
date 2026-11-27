@@ -1,0 +1,17 @@
+# local-lane slot=rmxtest2 sha=a4419f5d714b7926ee0dca4b1bb26522e3c7b97a start=2026-11-26 21:46:29 load={ 10.23 8.17 7.64 }
+pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest2/lane/runs.noindex/i1d-green-verify-gmd0.A4nE/src/refmatrix as checked-hash (bug-037)
+........................................................................ [ 11%]
+........................................................................ [ 23%]
+........................................................................ [ 34%]
+........................................................................ [ 46%]
+........................................................................ [ 57%]
+........................................................................ [ 69%]
+........................................................................ [ 80%]
+........................................................................ [ 92%]
+...............................................                          [100%]LEAKED PROCESS pid=65683 age=19s spawned in tests/test_bug216_remedy_l86.py::test_l86_r4_edit_then_reingest_force_binds_both_citers argv=/opt/local/Library/Frameworks/Python.framework/Versions/3.14/Resources/Python.app/Contents/MacOS/Python -m refmatrix.embed_worker --role embed root=/private/tmp/rmx-9gtcpk18/t/b216rxthbj_uo/proj/.refmatrix
+  /private/tmp/rmx-9gtcpk18/t/b216rxthbj_uo/proj/.refmatrix's rmxd.pid names None, not pid=65683: not its daemon; signalled
+  SIGTERM sent to pid=65683
+rmx sandbox: 1 leak(s) outlived their tests; the session FAILS (bug-229; task-29.4 #r4); 0 exempt (stdlib resource tracker, L154). Logged in /Users/rmxtest2/lane/runs.noindex/i1d-green-verify-gmd0.A4nE/workflow/review-output/leaked-processes.log
+
+623 passed in 420.55s (0:07:00)
+exit 1
