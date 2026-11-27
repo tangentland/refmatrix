@@ -607,7 +607,7 @@ def anchors_removed_lines(n: int, names: "list[str]") -> "list[str]":
 
 
 def _stale_gmd_rows(store: Store, path: Path, resolved: str, doc: "GmdDoc", *,
-                    as_memory: bool, project_root: "Path | None") -> "list[tuple[int, str, str]]":
+                    as_memory: bool) -> "list[tuple[int, str, str]]":
     """`(id, kind, name)` of every GMD row at `path` (literal or resolved) that
     the new parse `doc` did not produce (#r6-removed-rows). Called after pass 1
     wrote the new parse, so every row the parse names already carries this path.
@@ -619,11 +619,13 @@ def _stale_gmd_rows(store: Store, path: Path, resolved: str, doc: "GmdDoc", *,
       keep, which is why a heading deleted in place used to stay (bug-206). On
       a non-memory route an anchor a bridged memory owns is never selected
       (`Store._memory_owned_anchor_ids`, 26.2's ownership rule);
-    - on a non-memory route, a GMD `doc` row (one this pass wrote: `meta`
-      carries `gmd_version`) whose name is neither the new doc id nor the
-      file's relpath: the row a changed `id:` leaves behind. A `memory` row is
-      never selected, whatever the file's `id:` now says (forgetting a memory
-      is `forget_memory`'s)."""
+    - on a non-memory route, a GMD `doc` row (one this pass wrote: its `meta`
+      carries `gmd_version`) whose name is not the new doc id: the row a
+      changed `id:` leaves behind. The file's relpath row is never one: the
+      semantic pass writes it with no `gmd_version` (and where a lenient doc's
+      id IS its relpath, it is the new doc id). A `memory` row is never
+      selected, whatever the file's `id:` now says (forgetting a memory is
+      `forget_memory`'s)."""
     keep = {doc.doc_id} | {_entity_name(doc.doc_id, nd.id) for nd in doc.nodes}
     paths = sorted({str(path), resolved})
     con = store._connect()
@@ -631,12 +633,6 @@ def _stale_gmd_rows(store: Store, path: Path, resolved: str, doc: "GmdDoc", *,
         "SELECT id, kind, name, meta FROM entities WHERE partition_id = ? "
         f"AND path IN ({', '.join('?' for _ in paths)}) AND kind IN ('concept', 'doc') "
         "ORDER BY id", (store._partition_id, *paths)).fetchall()]
-    relpath = None
-    if project_root is not None:
-        try:
-            relpath = Path(resolved).relative_to(Path(project_root).resolve()).as_posix()
-        except ValueError:
-            relpath = None
     out: list[tuple[int, str, str]] = []
     for eid, kind, name, meta_json in found:
         if name in keep:
@@ -653,7 +649,7 @@ def _stale_gmd_rows(store: Store, path: Path, resolved: str, doc: "GmdDoc", *,
             if as_memory and not name.startswith(f"{doc.doc_id}#"):
                 continue
             out.append((eid, kind, name))
-        elif not as_memory and "gmd_version" in meta and name != relpath:
+        elif not as_memory and "gmd_version" in meta:
             out.append((eid, kind, name))
     if not as_memory:
         owned = store._memory_owned_anchor_ids(str(path), out)
@@ -1789,8 +1785,7 @@ def ingest_gmd_paths(
     # (31.6's unlink rule runs after the doc's pass-2 writes, #r6-removed-r5).
     for _path, _resolved, _doc in rederived:
         _remove_stale_gmd_rows(
-            store, _stale_gmd_rows(store, _path, _resolved, _doc, as_memory=as_memory,
-                                   project_root=project_root), stats)
+            store, _stale_gmd_rows(store, _path, _resolved, _doc, as_memory=as_memory), stats)
 
     # Every name this batch registers -- doc ids, anchor nodes, ADR slash
     # aliases, skipped (unchanged) docs included: a pending `rel:` line whose
