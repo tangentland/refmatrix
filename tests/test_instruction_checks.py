@@ -291,7 +291,7 @@ def test_check_environment(event, tmp_path, no_check_pp):
 
 # ---- AC-7: each builtin fails on its state and passes without it ----------------------------
 
-_REGISTRY = """# Bug registry {#root}
+_REGISTRY = """# Bug registry {{#root}}
 
 | ID | Symptom / error | File(s) | Root cause | Fix | Tags | Status | Seen | Family | Prior | Guard |
 |----|-----------------|---------|------------|-----|------|--------|------|--------|-------|-------|
@@ -304,7 +304,7 @@ _OPEN = """# Open ch-bsd findings {#root}
 | x1-r1-B1 | [[bsd-x1]] | BULLSHIT | SA-1 | none | n/a | novel | a defect | a consequence | X1 fold | 2026-11-26 |
 """
 _PLAN = "---\ngmd: \"0.1\"\nid: plan-x\ntitle: \"X\"\ntags: [plan]\nmetadata:\n  status: {s}\n---\n\n# X {{#root}}\n"
-_POP = "# POP {#root}\n\nrow {n}\n"
+_POP = "# POP {{#root}}\n\nrow {n}\n"
 _PYPROJECT = '[project]\nname = "x"\nversion = "{v}"\n'
 _SELF_AUDIT = """## Self-audit
 1 real:     rmx x -> ok

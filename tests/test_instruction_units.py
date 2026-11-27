@@ -62,14 +62,22 @@ _TEXT = {"sample-deny": "SAMPLE-DENY-TEXT", "sample-gate": "SKILL-CHECKLIST-SENT
 _PREFILTER = {"sample-deny": "rmfoo", "sample-gate": "shipit", "sample-context": "migrations/"}
 
 
-def test_apply_compiles_local_units(proj):
+@pytest.fixture(scope="module")
+def _no_check_pp(tmp_path_factory) -> str:
+    """The child PYTHONPATH of a refmatrix that ships no packaged check (`build_no_check_site`):
+    under L304 (5) every packaged check compiles into every project."""
+    return u.overlay_pythonpath(u.build_no_check_site(tmp_path_factory.mktemp("nocheck")))
+
+
+def test_apply_compiles_local_units(proj, _no_check_pp):
     """AC-1: after `--apply` the compiled file holds each local unit (one of each kind the
     probes allow) with its bindings, text and sha, sorted, and each event's prefilter; a second
     `--apply` writes identical bytes. The gate's text is the skill's `#checklist` section,
-    copied in at compile, and nothing beyond it."""
+    copied in at compile, and nothing beyond it. Run on a refmatrix that ships no packaged
+    check (task-I1.e, L304 (5), L307 (B)), so the table holds the local units and only them."""
     root, p = proj
     u.install_local(p)
-    r = u.apply(root)
+    r = u.apply(root, PYTHONPATH=_no_check_pp)
     assert r.returncode == 0, u.out_of(r)
     data = _compiled(p)
     units = data["units"]
@@ -95,7 +103,7 @@ def test_apply_compiles_local_units(proj):
     for uid, lit in _PREFILTER.items():
         assert lit in pre, (uid, lit, data["prefilter"])
     first = u.compiled_bytes(p)
-    r2 = u.apply(root)
+    r2 = u.apply(root, PYTHONPATH=_no_check_pp)
     assert r2.returncode == 0, u.out_of(r2)
     assert u.compiled_bytes(p) == first, "a second --apply wrote different bytes"
 
