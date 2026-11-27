@@ -975,7 +975,8 @@ def test_post_commit_check(case, _no_check_pp):
     iu.install_check(proj, _POST_ID, "commit", _POST_RUN, _POST_TEXT)
     env = iu.checks_repo(root, proj, {"BLOCKED.txt": "v1\n", "ok.txt": "v1\n"},
                          git_hooks=hook, PYTHONPATH=_no_check_pp)
-    assert iu.commit_msg_hook(proj).exists() == hook, "fixture: the hook state is not the case's"
+    assert iu.commit_msg_hook(proj).exists() == hook, (
+        f"D3: generated commit-msg hook present={not hook}, the case needs {hook}")
     changed = "BLOCKED.txt" if breaks else "ok.txt"
     if case == "merge-breaks":
         iu.git_ok(proj, "checkout", "-q", "-b", "topic", env=env)

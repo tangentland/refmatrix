@@ -31,7 +31,6 @@ import stat
 from pathlib import Path
 
 import pytest
-import yaml
 
 from tests import instruction_units_support as iu
 
@@ -392,8 +391,8 @@ def _commit(proj, env, files: dict, message: str):
 @pytest.mark.parametrize("cs", list(_AC7))
 def test_builtin(cs):
     """AC-7 (D5). Through the generated hook, so through `rmx rules check`, in a sandbox
-    repository built with real git, with the real package (its packaged checks) and this
-    checkout's local `fixed-is-reachable`: each builtin's failing state stops the commit or
+    repository built with real git, with the real package (its packaged checks) and, for its
+    own states, this checkout's local `fixed-is-reachable`: each builtin's failing state stops the commit or
     merge naming the check; its passing state does not name it (M10, each condition dropped in
     turn). States: a plan's `metadata.status` changed, or a merge, without the POP; a message
     naming a `bug-NNN` the registry has no row for; a row newly reading `fixed` with a sha off
@@ -404,7 +403,8 @@ def test_builtin(cs):
     check_id, state = cs.split("/")
     fails = _AC7[cs]
     root, proj = iu.sandbox()
-    _copy_local_check(proj, "fixed-is-reachable")
+    if check_id == "fixed-is-reachable":
+        _copy_local_check(proj, "fixed-is-reachable")
     env = iu.checks_repo(root, proj, _base_files())
     hook = iu.commit_msg_hook(proj)
     assert hook.is_file(), "D3: no generated commit-msg hook (the packaged checks are compiled)"
@@ -597,10 +597,12 @@ def test_replay_record():
 # ---- AC-13: the registry rule changes with its check ----------------------------------------
 
 def _rule_has_paths(text: str) -> bool:
+    """A top-level `paths:` key in the rule's frontmatter, read by line (the file's frontmatter
+    need not be YAML a plain loader accepts)."""
     if not text.startswith("---\n"):
         return False
-    fm = yaml.safe_load(text[4:].partition("\n---\n")[0]) or {}
-    return bool(fm.get("paths"))
+    head = text[4:].partition("\n---\n")[0]
+    return re.search(r"(?m)^paths:\s*\S", head) is not None
 
 
 def test_registry_rule_waits_for_window_two():
