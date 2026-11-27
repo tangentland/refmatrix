@@ -1129,8 +1129,11 @@ def command_calls(cmd: str, cwd: "str | None") -> list:
         texts.append(text)
     # fold 3 (bsd-i1c c-B1): a group's redirects and pipeline are its closer's text
     # (`( pytest ) 2>&1 | tee log`, `{ …; pytest; } > log`, `for … done | tee log`)
+    # A call that pipes into another command inside its group is captured by its own pipeline
+    # only: `( pytest | tail -5 ) > x.log` files the filtered tail, not the run (RED fire[26]).
     tails = {c.closer_of: texts[i] for i, c in enumerate(calls) if c.closer_of is not None}
-    return [(c, texts[i], " ".join([texts[i]] + [tails[g] for g in c.enclosing if g in tails]))
+    return [(c, texts[i], texts[i] if c.piped else
+             " ".join([texts[i]] + [tails[g] for g in c.enclosing if g in tails]))
             for i, c in enumerate(calls)]
 
 
