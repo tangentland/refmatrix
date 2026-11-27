@@ -375,3 +375,15 @@ green-i1c's `f2mut-*` branch:
 | S3b (a destination in the same work tree read as a fire) | no-store-export pass: `cp -R .refmatrix ./store-backup` from the store tree, a git work tree | `i1c-fold4-mut-S3b.log` | killed (1 failed) |
 
 On green's head, `i1c-fold4-on-green.log` shows both unit tests passing (2 passed). {#fold4-body}
+
+## W1 again, under S2 (4760aeca) {#fold5}
+
+Under S2, commit-before-mutation's Bash bind needs a `src/` path, so pass[20]
+(`… sed -i … x.py`) no longer reaches `when`. The new pass[21],
+`B=$(mktemp -d); cd $B && sed -i '' 's/a/b/' src/x.py`, run by a tester from the src-dirty store
+tree, must count no failure. It is at `2ca4544e`.
+- On RED merged with `f2mut-W1-fresh-when`: `i1c-fold5-mut-W1.log` shows 1 failed. pass[21]
+  counted a failure, so W1 is killed.
+- On green's head: `i1c-fold5-on-green.log` shows 1 passed.
+
+{#fold5-body}
