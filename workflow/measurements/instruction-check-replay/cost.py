@@ -29,10 +29,10 @@ post = [e for e in hooks["PostToolUse"] if "rules fire --event PostToolUse" in j
 assert len(post) == 1, post
 entry = post[0]
 cmd = entry["hooks"][0]["command"]
-def env_of(c):
+def env_of(c, stdout=""):
     return json.dumps({"hook_event_name": "PostToolUse", "session_id": "cost", "cwd": str(proj),
                        "tool_name": "Bash", "tool_input": {"command": c},
-                       "tool_response": {"stdout": "", "stderr": "", "interrupted": False}})
+                       "tool_response": {"stdout": stdout, "stderr": "", "interrupted": False}})
 def time_it(payload, n):
     ts = []
     for _ in range(n):
@@ -43,6 +43,9 @@ def time_it(payload, n):
     return statistics.median(ts), max(ts), p
 out = {"matcher": entry.get("matcher")}
 out["bash-miss"] = time_it(env_of("ls -la"), 30)[:2]
+# the literal is in the tool output, so the prefilter passes it to Python, which
+# reads the table and finds no bind matching `ls`: the bare cost of reaching Python.
+out["reaches-python-decides-nothing"] = time_it(env_of("ls", "git commit"), 20)[:2]
 out["commit-hook-installed"] = time_it(env_of("git commit -m x"), 10)[:2]
 (proj / ".git/hooks/commit-msg").unlink()
 med, mx, p = time_it(env_of("git commit -m x"), 10)

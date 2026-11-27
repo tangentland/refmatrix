@@ -115,17 +115,23 @@ Window: the 1,278 first-parent commits of `master` from `79d80c86` (2026-09-02) 
 The generated PostToolUse dispatcher entry now carries a matcher, the tools its units bind:
 `Bash` for the packaged checks (`Bash|Edit` where a local unit binds Edit too). A call of any
 other tool no longer starts the entry at all; before, the entry had no matcher and every tool
-call ran its bash prefilter. Measured 2026-11-27 03:04 in a sandbox project (the packaged
-checks only), the entry's command run by `/bin/bash` with the envelope on stdin; load average
-7.4 / 10.8 / 12.7, with 4 lane runs active on the workstation (i1c integration x2, fix348,
-311r6 guards; ORCHESTRATION #timing-conditions):
+call ran its bash prefilter (L319: kept for PostToolUse; PreToolUse keeps no matcher in I1.e).
+The entry's command was run by `/bin/bash` with the envelope on stdin, in a sandbox project
+(the packaged checks only), twice, minutes apart (ORCHESTRATION #timing-conditions):
 
-| Call | Median | Max | Runs |
+| Call | Run 1 median / max | Run 2 median / max | Runs each |
 |---|---|---|---|
-| a Bash call the prefilter misses (`ls -la`) | 4.7 ms | 5.8 ms | 30 |
-| `git commit` in a repo with the generated commit-msg hook (the leg returns) | 168 ms | 181 ms | 10 |
-| `git commit` in a repo without it (the checks run on HEAD, all pass) | 440 ms | 453 ms | 10 |
-| any non-Bash tool call | not started (matcher) | | |
+| a Bash call the prefilter rejects (`ls -la`): the bash spawn only | 4.7 / 5.8 ms | 5.9 / 7.6 ms | 30 |
+| a Bash call that reaches Python and decides nothing (the literal only in the tool's output) | not measured | 193 / 250 ms | 20 |
+| `git commit` in a repo with the generated commit-msg hook (Python, then the leg returns) | 168 / 181 ms | 226 / 260 ms | 10 |
+| `git commit` in a repo without it (the checks run on HEAD, all pass) | 440 / 453 ms | 559 / 807 ms | 10 |
+| any non-Bash tool call | not started (matcher) | not started | |
+
+Conditions: run 1 at 03:02, load average 7.4 / 10.8 / 12.7, 4 lane runs active (i1c
+integration x2, fix348, 311r6 guards); run 2 at 03:04, load 7.0 / 9.5 / 11.9, 4 lane runs
+active (i1c integration x2, fix348 final x2). For PreToolUse (the I1.d follow-up's decision):
+a call the prefilter rejects costs the bash spawn (5 to 6 ms); one that reaches Python costs
+about 0.2 s.
 
 {#post-cost-body}
 
