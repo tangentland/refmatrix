@@ -146,6 +146,26 @@ green's `2f49e3b0`. Lane logs: `i1e-l314-a`, `i1e-l314-b2`, `i1e-l314-mut`.
 
 {#fold-l314-body}
 
+## The L323 fold (bsd-i1e r1) {#fold-l323}
+
+The cases are at `0c5a8904`, on green's `a7e2bca5`. Lane logs: `i1e-l323-a`, `i1e-l323-b`,
+`i1e-l323-a2`, `i1e-l323-mut-G1`, `i1e-l323-mut-G2` and `i1e-l323-mut-G3`.
+
+| Finding | Case | E line on a7e2bca5, or the mutant result |
+|---|---|---|
+| B1 | `test_hook_stop_says_commit_again[commit, merge]` | the report never says the commit was not made; for a merge it never names `git commit` |
+| B1 | `test_check_units_are_trigger_neutral[7 units]` | each unit "tells the reader to amend" |
+| B2 | `test_gmd_lint_in_a_clone[no-interpreter, origin-venv-eval]` | `gmd-lint fail (commit check, commit): exit 2`, in both cases |
+| B3 | `test_save_state_commit_stopped_by_the_hook` | "a stopped commit read as nothing" |
+| G1 | `test_builtin[fixed-is-reachable/sha-ancestor-on-task-branch]`, `test_post_leg_fixed_on_task_branch` | pass on green's code; the clause dropped makes both fail |
+| G2 | `test_post_leg_budget_reports_what_did_not_run` | passes on green's code; with no deadline the case hits its 30 s guard and fails (`TimeoutExpired`) |
+| G3 | `test_post_leg_report_is_cut_at_the_cap` | passes on green's code; with no cut the report is 6045 B |
+| S1 | `test_post_leg_merge_scope[task-branch]` (`master` passes) | a task-branch merge ran a merge check and pop-in-commit |
+| S2 | `test_post_leg_bind_and_once[merge-base, log-grep, merge-abort, repeat-same-head]` | the leg reported on each call, and on the repeat |
+| M2 | `test_post_leg_bind_and_once[git-C-commit]` | `git -C <repo> commit` was not judged (None) |
+
+{#fold-l323-body}
+
 ## Not tested {#gaps}
 
 - The `gmd-lint`, `no-local-mcp`, `impressions-cap` and `question-cell` behaviours: only their
