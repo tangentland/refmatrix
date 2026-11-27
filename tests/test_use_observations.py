@@ -376,6 +376,23 @@ def _check_new_fields(e: dict, root: Path) -> None:
             f"D2: the {e['kind']} row {e['name']!r} carries path {e['path']!r}, not its file")
 
 
+def _emptied_anchor(base: "Call", one: "Call", key: tuple) -> bool:
+    """L317: `key` is a scan concept anchor whose base section listed entries, every one of
+    them withheld by `one` (so its section goes whole and the anchor is not delivered)."""
+    name, kind = key
+    if base.channel != "scan_prompt" or kind != "concept":
+        return False
+    heads = list(re.finditer(rb"^=== context for .* ===$", base.stdout, re.M))
+    for i, m in enumerate(heads):
+        chunk = base.stdout[m.start():heads[i + 1].start() if i + 1 < len(heads)
+                            else len(base.stdout)].decode("utf-8", "replace")
+        if f"\nanchor: {name}  [" not in chunk:
+            continue
+        entries = set(re.findall(r"^  (\S+)  \[(code|doc|concept|memory)\]", chunk, re.M))
+        return bool(entries) and entries <= one.keys("held_out")
+    return False
+
+
 # ---- AC-1 -------------------------------------------------------------------------------------
 
 @pytest.mark.parametrize("channel", CHANNELS)
@@ -445,8 +462,13 @@ def test_holdout_eligibility(uo, channel):
             assert e["v"] == 1, e
             _check_new_fields(e, root)
         else:
-            assert key in dlv, f"AC-2: ineligible {key} was withheld at rate 1 (M2/M3)"
             assert key not in held, f"AC-2: ineligible {key} has a held_out row"
+            if key not in dlv and _emptied_anchor(base, one, key):
+                # L317: a pathless anchor whose every entry was withheld goes with its section,
+                # retrieved and not delivered, as rate 0 drops a bundle with nothing to show.
+                assert key in one.keys("retrieved"), f"L317: cut anchor {key} not retrieved"
+                continue
+            assert key in dlv, f"AC-2: ineligible {key} was withheld at rate 1 (M2/M3)"
     stray = set(held) - bk
     assert not stray, f"AC-2: held_out rows for items the base call never delivered: {stray}"
 
@@ -523,7 +545,11 @@ def test_no_backfill(uo, channel):
     assert dlv <= base.keys("delivered"), (
         f"AC-4: items the base call did not deliver entered the payload: "
         f"{sorted(dlv - base.keys('delivered'))}")
-    assert dlv | held == base.keys("delivered"), sorted(base.keys("delivered") ^ (dlv | held))
+    # L317: an anchor cut with its emptied section is retrieved, neither delivered nor held.
+    cut_anchors = {k for k in base.keys("delivered") - dlv - held if _emptied_anchor(base, one, k)}
+    assert cut_anchors <= one.keys("retrieved"), sorted(cut_anchors - one.keys("retrieved"))
+    assert dlv | held | cut_anchors == base.keys("delivered"), sorted(
+        base.keys("delivered") ^ (dlv | held | cut_anchors))
     assert one.named() <= base.named(), sorted(one.named() - base.named())
     assert len(one.stdout) < len(base.stdout), (len(one.stdout), len(base.stdout))
 
