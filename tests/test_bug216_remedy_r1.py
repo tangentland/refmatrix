@@ -30,6 +30,7 @@ Every store is a throwaway under a short `/tmp` mkdtemp root; no live `.refmatri
 from __future__ import annotations
 
 import rmx_sandbox  # task-29.4 #r5: test roots live under the sandbox root (short_root)
+import json
 import os
 import shutil
 import subprocess
@@ -284,43 +285,72 @@ def _r4(o) -> None:
     os.utime(f, (t + 5, t + 5))
 
 
-def test_s1_on_an_old_code_store_the_r4_edit_and_a_sync_of_the_docs_bind_nothing(old_store):
-    """Documents WHY R4's procedure has an ingest step: the edit makes no file event, and a sync
-    of the two rule docs lands them but binds none of the old-code citers (no pending rows; the
-    citer is mtime-skipped)."""
-    from refmatrix.sync import sync_files
-    _r4(old_store)
-    s = _open(old_store["root"])
+def _citer_row(root: Path, eid: "int | None" = None) -> "tuple | None":
+    """The citer's GMD doc-id row: `(id, name, gmd_content_hash)`. Located by name once (no
+    `eid`), then always re-read by that ID, so a purge-and-recreate under the same name shows
+    as a missing row instead of passing."""
+    s = _open(root)
     try:
-        sync_files(s, [str(old_store["proj"] / "CLAUDE.md"),
-                       str(old_store["proj"] / ".claude/PROJECT_PROFILE.md")],
-                   project_root=old_store["proj"])
+        con = s._connect()
+        if eid is None:
+            r = con.execute("SELECT id, name, meta FROM entities WHERE kind = 'doc' "
+                            "AND name = 'finding'").fetchone()
+        else:
+            r = con.execute("SELECT id, name, meta FROM entities WHERE id = ?",
+                            (eid,)).fetchone()
+        if r is None:
+            return None
+        meta = json.loads(r[2]) if r[2] else {}
+        return (int(r[0]), r[1], meta.get("gmd_content_hash"))
+    finally:
+        s.close()
+
+
+def _sync_rule_docs(o) -> None:
+    from refmatrix.sync import sync_files
+    s = _open(o["root"])
+    try:
+        sync_files(s, [str(o["proj"] / "CLAUDE.md"), str(o["proj"] / ".claude/PROJECT_PROFILE.md")],
+                   project_root=o["proj"])
         assert s.get_entity("concept", "claude#no-silent-failures") is not None
         assert s.get_entity("concept", "project-profile#constraints") is not None
     finally:
         s.close()
-    assert _bound(old_store["root"]) == {"claude#no-silent-failures": 0,
-                                         "project-profile#constraints": 0}
 
 
-@pytest.mark.parametrize("old_store", ["ingest", "sync"], indirect=True)
-def test_s1_on_an_old_code_store_the_r4_edit_then_ingest_dot_binds_the_citers(old_store):
-    """The legacy-row path (L86: kept as a pin): on a store whose citers still carry the plain
-    relpath row old `ingest_path` / `sync_files` wrote, the ignore edit THEN `rmx ingest .`
-    (`ingest_path(proj)`) binds both citing lines — the purge of that row is what defeats the
-    content-hash resume skip. The ingest-gmd-built store has no such row and `rmx ingest .`
-    binds nothing there; L86 made R4's live procedure `rmx reingest --force --no-sessions`,
-    pinned in tests/test_bug216_remedy_l86.py, so that build is not parametrized here (no
-    skip: the suite's skip gate names every skip)."""
+def _ingest_dot(o) -> None:
     from refmatrix.ingest import ingest_path
-    _r4(old_store)
-    s = _open(old_store["root"])
+    s = _open(o["root"])
     try:
-        ingest_path(s, old_store["proj"])
+        ingest_path(s, o["proj"])
     finally:
         s.close()
-    got = _bound(old_store["root"])
-    assert all(v > 0 for v in got.values()), f"citers did not bind after `rmx ingest .`: {got}"
+
+
+@pytest.mark.parametrize("after_edit", ["sync-rule-docs", "ingest-dot"])
+def test_s1_on_an_old_code_store_the_r4_edit_then_a_sync_or_ingest_leaves_the_citer_unbound(
+        old_store, after_edit):
+    """Why R4's live procedure is the forced reingest (L86: `rmx reingest --force
+    --no-sessions`, pinned in tests/test_bug216_remedy_l86.py), on every old-code build.
+    After the ignore edit, neither a sync of the two rule docs nor `rmx ingest .`
+    (`ingest_path(proj)`) re-derives the unchanged citer: its doc-id row keeps its id and its
+    `gmd_content_hash`, so the content-hash resume skip holds, no pending row is recorded, and
+    its `contradicts` lines bind nothing. The edit makes no file event.
+
+    Before 31.1 R6 `rmx ingest .` did bind them on the `ingest` and `sync` builds, by accident:
+    the legacy relpath row's guard ran `purge_path`, which also took the doc-id row and its
+    hash (bug-264's mechanism). R6 never touches that row (#r6-not-touched), so the pin moved
+    to this behaviour (L315); binding is the forced reingest's job."""
+    before = _citer_row(old_store["root"])
+    assert before is not None and before[2], f"fixture: no hashed citer doc row: {before}"
+    _r4(old_store)
+    {"sync-rule-docs": _sync_rule_docs, "ingest-dot": _ingest_dot}[after_edit](old_store)
+    after = _citer_row(old_store["root"], before[0])
+    assert after == before, (f"{after_edit}: the citer's doc-id row was re-made or re-hashed "
+                             f"(before {before}, after {after})")
+    assert _bound(old_store["root"]) == {"claude#no-silent-failures": 0,
+                                         "project-profile#constraints": 0}, \
+        f"{after_edit}: citers bound without the forced reingest: {_bound(old_store['root'])}"
 
 
 # ================================================================ S2
