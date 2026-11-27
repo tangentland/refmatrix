@@ -438,3 +438,21 @@ ERE still matches behind a leading assignment. Two fire cases pin it:
 | on mutant `2f012ccc` (branch `mut-L313-no-bare-leg`, never merged), `_command_hits` matching the full text only (`i1c-l313-mut-no-bare-leg.log`) | 2 failed: both cases not denied, so the mutant is killed |
 
 {#l313-body}
+
+## Fold 4 (L320, bsd-i1c c2 on `9a5de452`) {#fold4-l320}
+
+These cases are at `36763d9c`, run on `9a5de452`'s `src/` in `i1c-fold8-red.log` (the four unit
+tests). Each fire case below fails there with "not denied with the unit's text":
+
+| item | case | E line at `36763d9c` |
+|---|---|---|
+| c2-B1 | find-from-root fire[10] `f() { find / -name x; }; f` | not denied |
+| c2-B1 | add-all-shared-tree fire[20] `g() { git add -A; }; g`; fire[21] `function g { git add -A; }; g` | not denied (both) |
+| c2-B1 | dev-rmx-live-store fire[29] `RX() { .venv-eval/bin/rmx sync; }; RX` | not denied |
+| c2-B1 control | find-from-root fire[11], the multi-line function | holds |
+| c2-S1 | dev-rmx-live-store fire[30] `.venv-eval/bin/rmx grep -h store_lock src/` | not denied |
+| c2-S1 | pass[31] `.venv-eval/bin/rmx memory recall -h`; pass[32] `… grep store_lock src/ --help` | hold (guards) |
+| c2-M1 | test-output-to-file fire[27] `{ pytest -q; } 2>&1 \| tail -5 \| tee x.log` | not denied |
+| c2-M2 | dev-rmx-live-store fire[33] `REFMATRIX_ROOT=$X .venv-eval/bin/rmx sync` (store tree, X unset) | not denied |
+
+{#fold4-l320-body}
