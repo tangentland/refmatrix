@@ -63,6 +63,20 @@ none of RED's. Rulings: L305 (RED's seven traps), L303 (5) (the overlap with I1.
     (`s.gmd_anchors_removed`), as `gmd_pass_failures` does, and is reset per ingest. The daemon's
     `ingest_path` op returns it.
   {#c-report}
+- **bug-316 root fix (ruling L308).** `cli._inproc_daemon(root, store)` is a context manager
+  that yields a bare `Daemon(root)` with `store` and calls `_close_workers()` in `finally`.
+  Before it, the daemon-down `ingest-gmd --as-memory` drain cached a private embed
+  `WorkerClient` on `d._embed_worker`, and nothing closed it, which left an `embed_worker` child
+  running (F1). Every in-process `Daemon(root)` in `cli.py` now goes through the helper. The
+  census is `rg "Daemon\(root\)" src/refmatrix/cli.py`, which finds 6 sites and nothing outside
+  `cli.py` but the real daemon:
+  - `derive_unstamp_cmd` (`_op_derive_unstamp`);
+  - the `ingest-gmd` in-process drain (`_op_embed` via `drain_memory_vectors`);
+  - `_run_pagerank` (`_op_pagerank`);
+  - `_stamp_derive_pass` (`_op_derive_stamp`, its store close kept inside);
+  - `embed --gc` (`_op_embed_gc`);
+  - the `embed` batch loop (`_op_embed`).
+  {#c-bug316}
 - **Replay.** `rebuild_index_from_log` drops the matching `evidence` events at a
   `rel_evidence_delete`, in log order. Without that, a replay would re-add an evidence row the
   removal deleted. {#c-replay}
@@ -94,12 +108,13 @@ none of RED's. Rulings: L305 (RED's seven traps), L303 (5) (the overlap with I1.
 | 32 | a removed `doc` row's citers get no pending row | killed: `changed_id[sync,ingest]` |
 | 33 | root-mirror row gets no pending row | killed (5 failed) |
 | g1 | `take_rel_evidence_at` deletes nothing | killed (5 failed) |
-| g2 | the pending row's weight is always `None` | **survived** (F2) |
+| g2 | the pending row's weight is always `None` | survived on `bd047816`; killed by RED's L313 add (`66c5d6ae`, lane `311r6-l313-g2`: `removed_heading[sync-adr,ingest-adr]`) |
 | g3 | `rmx sync` in-process does not print `anchors_removed` | killed: `removed_heading[sync]` |
 | g4 | `rmx ingest` does not print it | killed: `removed_heading[ingest]` |
-| g5 | bridge judges anchors of any id at the path | **survived** (F3) |
+| g5 | bridge judges anchors of any id at the path | survived on `bd047816`; killed by RED's L313 add (`311r6-l313-g5`: `bridge_a_changed_id…`) |
 | g6 | `ref` keeps the ` (root-mirror)` marker | killed (5 failed) |
-| g7 | non-`gmd_node` concepts at the path judged too | **survived** (F4) |
+| g7 | non-`gmd_node` concepts at the path judged too | survived on `bd047816`; killed by RED's L313 add (`311r6-l313-g7`: `edit_keeps[sync,ingest]`) |
+| w1 | `_inproc_daemon` closes no workers (bug-316) | killed: `test_memory_bridge.py::test_in_process_bridge_leaves_no_embed_worker_running` (`311r6-green-mut-w1`) |
 
 {#tests-mutants}
 
@@ -152,7 +167,11 @@ and 2 in `test_task3_6_r9_remedy`, which `d4680cb3` fixes). {#verify-body}
 | `311r6-green-verify-1` | 2 failed, 2084 passed, 1 xpassed (26 min) | **2**: [[#f9]] |
 | `311r6-green-verify-2` | 12 failed, 2634 passed (47 min, load 16) | **1**: [[#f10]]; the other 11 are bug-297's `test_bug179_anchor_parity` cases |
 
-{#verify-results}
+| `311r6-green-focused` | **483 passed, exit 0, no leak line** on `814b0bb7` (the final src); the L318 focused set: `test_gmd_edit_keeps_anchors`, `test_bug216_remedy_r1` (L315 rewrite), `test_bug216_remedy_l86`, `test_memory_bridge` (bug-316's test included), bug-316's three files, `test_sync_gmd_routing` and the nine guards | none |
+
+Ruling L318 put R6 into the 0.88.0 batch. The batch's full suite on merged master is the
+importer gate, so the two shards above ran on `bd047816` only, to find conflicts like F9 and
+F10. {#verify-results}
 
 - **F9, R6 against a pinned test (BLOCKING; a ruling was asked of the lead).** The failing pair
   is `tests/test_bug216_remedy_r1.py::test_s1_on_an_old_code_store_the_r4_edit_then_ingest_dot_binds_the_citers[ingest]`
@@ -167,7 +186,9 @@ and 2 in `test_task3_6_r9_remedy`, which `d4680cb3` fixes). {#verify-body}
     `reingest --force`, pinned in `test_bug216_remedy_l86.py`. (b) GREEN clears the doc-id row's
     content hash in the narrow purge, against `#r6-not-touched`.
 
-  GREEN recommends (a) and changed nothing pending the ruling.
+  **Ruled L315 = (a)**: the src keeps `#r6-not-touched`; red-311r6 rewrote the S1 cases (`933a5fd0`,
+  `0be1cd64`). The side effect, stated: **`rmx ingest` now resume-skips an unchanged GMD doc**;
+  before R6 the guard fired on every one and every GMD doc was re-derived on every ingest.
   {#f9}
 - **F10, R6 removes a test's trigger (BLOCKING; reported to the lead).** The failing test is
   `tests/test_sync_fails_loudly_r1.py::test_failed_watch_flush_is_printed_by_daemon_status_until_a_good_flush`,
