@@ -446,6 +446,36 @@ def apply_edits(payload: bytes, kept: "list[dict]", edits: "list[tuple[int, int,
     return bytes(out), moved
 
 
+def emptied_anchors(items: "list[dict]", done: "list[int]") -> "list[int]":
+    """L317 (bug-348's residue; L298 (2): a rate-1 payload looks like one rate 0 could
+    produce): the indices of kept anchors that go with their section. A symbol section
+    (`section_cut`) qualifies when every group entry in it (`group_cut`) was withheld and its
+    only other item is its anchor, a concept no arm can choose (pathless: `eligible` is
+    false). Rate 0 never prints an anchor with no entries: scan-prompt drops a bundle whose
+    rows were all shown earlier (`scan._drop_shown`), its anchor retrieved and not delivered,
+    so the caller cuts the section whole and the anchor gets no row but `retrieved` (it was
+    never chosen, so no `held_out` row either). A section that keeps another item (an attached
+    memory, L298 (1) G3) is left as it is."""
+    done_set = set(done)
+    by_section: "dict[tuple, list[int]]" = {}
+    for i, it in enumerate(items):
+        c = it.get("section_cut")
+        if c and it.get("offset_bytes") is not None:
+            by_section.setdefault(tuple(int(x) for x in c), []).append(i)
+    out: "list[int]" = []
+    for idx in by_section.values():
+        entries = [i for i in idx if items[i].get("group_cut")]
+        others = [i for i in idx if not items[i].get("group_cut")]
+        if not entries or not all(i in done_set for i in entries):
+            continue
+        if len(others) != 1 or others[0] in done_set:
+            continue
+        anchor = items[others[0]]
+        if _event_kind(anchor) == "concept" and not eligible(anchor):
+            out.append(others[0])
+    return out
+
+
 def held_rows(items: "list[dict]", idx: "list[int]", retrieved: "list[dict]") -> "list[dict]":
     """ONE `held_out` item per withheld key (a key withheld at several spans is one row), with
     the call's own retrieved rank (AC-2) and no span."""

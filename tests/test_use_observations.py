@@ -1412,10 +1412,10 @@ def _file_base(name: "str | None") -> str:
 
 
 @contextlib.contextmanager
-def _scan_store(files: "dict[str, str]", *, concepts=(), memories=()):
-    """The per-test sandbox store holding `files` (ingested by the real CLI), `concepts` and
-    `memories` [(name, mtype, body)], served by a real daemon with no model warmup (scan-prompt
-    needs none)."""
+def _scan_store(files: "dict[str, str]", *, concepts=(), memories=(), links=()):
+    """The per-test sandbox store holding `files` (ingested by the real CLI), `concepts`,
+    `memories` [(name, mtype, body)] and `links` [(linkage, concept, memory name)], served by a
+    real daemon with no model warmup (scan-prompt needs none)."""
     from refmatrix import daemon as dm
     from refmatrix.store import Store
     root = Path(os.environ["REFMATRIX_ROOT"])
@@ -1430,8 +1430,9 @@ def _scan_store(files: "dict[str, str]", *, concepts=(), memories=()):
         try:
             for c in concepts:
                 st.add_concept(c)
-            for n, t, body in memories:
-                st.add_memory(n, body, mtype=t)
+            mids = {n: st.add_memory(n, body, mtype=t) for n, t, body in memories}
+            for lk, c, n in links:
+                st.link(lk, st.add_concept(c), mids[n])
             st.flush_fragments()
         finally:
             st.close()
@@ -1566,11 +1567,64 @@ def test_withheld_entries_cut_their_kept_anchor_section():
         problems.append(f"{anchor} was never chosen but has a held_out row")
     if anchor not in one.keys("retrieved"):
         problems.append(f"{anchor} is not recorded as retrieved")
+    # Rate 0 prints a tier header only above a section (it rides on the tier's first bundle),
+    # so a header whose every section went goes too.
+    lines = one.stdout.decode("utf-8", "replace").splitlines()
+    for i, ln in enumerate(lines):
+        if ln.startswith("# refmatrix context for prompt-mentioned symbols"):
+            nxt = next((x for x in lines[i + 1:] if x.strip()), "")
+            if not nxt.startswith("=== context for"):
+                problems.append(f"a tier header has no section under it: {ln!r}")
     for e in one.stage("delivered"):
         span = one.stdout[e["offset_bytes"]:e["offset_bytes"] + e["bytes"]]
         if e["name"].encode() not in span:
             problems.append(f"the span of {e['name']!r} names {span!r}")
     assert not problems, "L317: " + "; ".join(problems) + shown
+
+
+def _anchor_section(payload: bytes, name: str) -> "tuple[bytes, re.Match | None]":
+    """The symbol section of `payload` whose anchor is `name` (a content section can carry the
+    same `=== context for` line): its bytes up to its footer, and the footer match."""
+    heads = list(_SECTION_HEAD.finditer(payload))
+    for i, m in enumerate(heads):
+        chunk = payload[m.start():heads[i + 1].start() if i + 1 < len(heads) else len(payload)]
+        if f"\nanchor: {name}  [".encode() in chunk:
+            f = _FOOTER.search(chunk)
+            return (chunk[:f.start()] if f else chunk), f
+    return b"", None
+
+
+PLOVER_RULE = "feedback_plover_rule"
+
+
+def test_withheld_group_beside_a_kept_group_recounts_the_footer():
+    """bug-348 MEH-c1 (L316, m3a's killing case): a section where one group empties and another
+    keeps its entry. The `ploverize` anchor's RECALLS and REINFORCES groups hold a feedback
+    memory (never withheld) and its GREP group the file's doc (withheld at rate 1, its label
+    with it). The section keeps its footer, and that footer counts what is left: the rate-0
+    count less every removed byte / 4, the GREP label and blank line included, and one
+    neighbour less."""
+    with _scan_store(PLOVER, memories=[(PLOVER_RULE, "feedback",
+                                        "Feedback: keep plover notes short.")],
+                     links=[("recalls", "ploverize", PLOVER_RULE),
+                            ("reinforces", "ploverize", PLOVER_RULE)]) as root:
+        base = Call(root, "scan_prompt", "ploverize", _sid("tg-r0"))
+        with rate(root, "1"):
+            one = Call(root, "scan_prompt", "ploverize", _sid("tg-r1"))
+    shown = (f"\n--- rate 0 ---\n{base.stdout.decode('utf-8', 'replace')}"
+             f"\n--- rate 1 ---\n{one.stdout.decode('utf-8', 'replace')}")
+    (b_body, b_foot), (o_body, o_foot) = (_anchor_section(base.stdout, "ploverize"),
+                                          _anchor_section(one.stdout, "ploverize"))
+    assert b_foot and b"GREP (" in b_body and b"RECALLS (" in b_body, (
+        f"fixture: no two-group ploverize section at rate 0{shown}")
+    assert o_foot and b"GREP (" not in o_body and b"RECALLS (" in o_body, (
+        f"fixture: the GREP group did not empty beside a kept group at rate 1{shown}")
+    removed = len(b_body) - len(o_body)
+    want = (max(1, int(b_foot.group(1)) - removed // 4), int(b_foot.group(2)) - 1)
+    got = (int(o_foot.group(1)), int(o_foot.group(2)))
+    assert got == want, (
+        f"MEH-c1: footer {o_foot.group(0).decode()!r} with {removed} bytes removed, want "
+        f"~{want[0]} tokens and {want[1]} neighbors (base {b_foot.group(0).decode()!r}){shown}")
 
 
 def test_held_out_arm_is_chosen_by_file():

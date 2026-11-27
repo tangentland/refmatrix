@@ -10181,7 +10181,16 @@ def _scan_holdout(s, plan, result: str, trace: dict, gate: "list[str]") -> "tupl
                  if (g := it.get("group_cut")) and it.get("offset_bytes") is not None]
     gone: list = []
     payload, kept, done = _uo.withhold(base, delivered, chosen, extra=sections, applied=gone)
-    held = _uo.held_rows(delivered, done, trace.get("retrieved") or [])
+    # L317 (bug-348): a kept pathless anchor whose every entry went is cut with its section, as
+    # rate 0 drops a bundle with nothing left to show: retrieved, not delivered, not held out.
+    drop = _uo.emptied_anchors(delivered, done)
+    held_idx = done
+    if drop:
+        gone = []
+        payload, kept, done = _uo.withhold(base, delivered, sorted(set(done) | set(drop)),
+                                           extra=sections, applied=gone)
+        held_idx = [i for i in done if i not in set(drop)]
+    held = _uo.held_rows(delivered, held_idx, trace.get("retrieved") or [])
     if done:
         # L291 (1) B1 the tier headers name no removed section; L291 (9) M1 the footers count
         # what is left. Both edit the cut payload (the kept items' offsets move with them).
