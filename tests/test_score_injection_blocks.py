@@ -439,11 +439,20 @@ def test_unjoined_records_are_counted_in_both_directions(tmp_path):
     f = Fx()
     f.prompt("before the capture", scan=[blk("content", "delivered", ["docs/z.md"])],
              record=False)
+    f.call("Read", {"file_path": f"{PROJECT}/docs/z.md"}, cid="c_pre")
+    f.call("Grep", {"pattern": "nowhere_fn"}, cid="c_pre2")
     f.prompt("joined", scan=[blk("content", "delivered", ["docs/a.md"])])
     f.prompt("no hook", scan=[blk("content", "delivered", ["docs/b.md"])], hook=False)
     f.prompt("no record", scan=[blk("content", "delivered", ["docs/c.md"])], record=False)
     f.prompt("no record either", recall=[hit("note_z")], record=False)
-    s, _, out = run(tmp_path, write_inputs(tmp_path / "in", f))
+    s, calls, out = run(tmp_path, write_inputs(tmp_path / "in", f))
+    # a call on a prompt with no capture record is in no rate and not `uncovered`: its
+    # injection is unknown (R0b.6: regimes before the capture are descriptive only)
+    assert calls["c_pre"]["class"] == "no_capture" and calls["c_pre2"]["class"] == "no_capture"
+    assert s["primer"]["classified"] == 0 and s["primer"]["uncovered"] == 0
+    pre = s["regimes"]["no-capture"]
+    assert (pre["prompts"], pre["discovery"]) == (2, 2)
+    assert pre["delivered_share"] == pytest.approx(0.5)   # docs/z.md was in the hook stdout
     j = s["join"]
     assert (j["records"], j["joined"], j["records_unjoined"]) == (2, 1, 1)
     assert (j["hooks"], j["hooks_unjoined"]) == (4, 3)
