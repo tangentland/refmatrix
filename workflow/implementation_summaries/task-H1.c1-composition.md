@@ -253,6 +253,39 @@ Lanes:
 
 {#fold-r1-lanes}
 
+## Small fix (L334, bsd-h1c1 probe-only confirm GO 0B/0G/1S/2M) {#fix-l334}
+
+The confirm report is `workflow/bullshit/2026-11-29-0057-h1c1-c-613cedd9.md` on dev master. It
+closes h1c1-r1-B1, G1 and G2 at the merge. This fix is code `1991a404`, on RED `2d40d798`
+(red-h1c1-fold2, merged as `cf063821`).
+
+- **c-S1:** `rmx init`'s uncomposed branch preflights the agent and project-command cores
+  (`compose.core_files`) before `install()`. `install()` preflights its own rules, skills and
+  compiled artifacts before the git hooks and settings.json, so "nothing was written" is
+  true.
+- **c-M1:** `compose._decide` is the one per-file decision. `write_files` acts on it and
+  `preflight` checks it, so writability is required only where the writer writes (missing, out
+  of sync, generated, or `--force`).
+- **c-M2:** a composition at the user's home raises `compose.ComposeAtHome`. `rmx init` names
+  itself and `rmx install-hooks --scope user`, never `--roster`.
+
+| # | mutant | killing test | E line |
+|---|---|---|---|
+| cS1 | init's core preflight dropped | `test_agent_render[unreadable-target-uncomposed-init]` | rmx init wrote settings.json and post-commit before refusing |
+| cM1 | writability checked for any differing copy | `test_agent_render[read-only-edited-composed]` | a read-only edited agent the writer skips refused --apply |
+| cM2 | init re-raises the --roster wording | `test_roster_and_choices[init-at-home]` | the refusal does not name `rmx init` and `--scope user` |
+
+Lanes:
+
+- `h1c1-334-cf063821` (`test_composition.py`): 44 passed.
+- `h1c1-334mut-<id>-<sha>`: 3/3 failed for the intended reason.
+- `h1c1-334-focused-cf063821` (the other H1.c1 files, the install callers, the guards): 598
+  passed, 1 skipped.
+- The bsd-pass sentence is still for the rebase onto I1.d ([[#fold-r1]]).
+
+{#fix-l334-body}
+
+
 
 
 ## Lane runs (lane-local) {#lanes}
