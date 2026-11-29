@@ -1522,6 +1522,15 @@ def _ingest_markdown_gmd(s: Store, root: Path, *, ignore_root: "Path | None" = N
         # R6, ruling L305).
         s.gmd_anchors_removed = (list(getattr(s, "gmd_anchors_removed", []))
                                  + list(st.anchors_removed_names))
+        # Files the pass refused per path (L322) ride back the same way and
+        # are NOT raised here: a raise inside `ingest_path`'s transaction rolls
+        # back the healthy docs and aborts the passes after this one (graphify,
+        # the semantic pass; bsd-311r6 r1 M2, G1). The CLI's `_ingest` raises
+        # them as an `Error:` line after the whole ingest committed, from the
+        # daemon op's result or this attribute (L325 (3)).
+        s.gmd_memory_ownership_refused = (
+            list(getattr(s, "gmd_memory_ownership_refused", []))
+            + [list(r) for r in st.memory_ownership_refused])
     except Exception as exc:  # noqa: BLE001 — printed, counted, and the files kept
         print(f"rmx ingest: GMD pass failed ({type(exc).__name__}: {exc}); "
               f"registering {len(gmd_paths)} markdown file(s) as plain docs",
@@ -1544,11 +1553,6 @@ def _ingest_markdown_gmd(s: Store, root: Path, *, ignore_root: "Path | None" = N
             print(f"rmx ingest: {failed} markdown file(s) not registered at all",
                   file=_sys.stderr)
         return n
-    # A file the pass refused per path (L322: memory ownership unreadable) is
-    # named and fails the ingest AFTER the rest committed, as `sync` does.
-    if st.memory_ownership_refused:
-        from refmatrix.sync import raise_if_refused
-        raise_if_refused({"memory_ownership_errors": st.memory_ownership_refused})
     return st.docs
 
 

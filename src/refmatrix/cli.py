@@ -666,18 +666,28 @@ def _ingest(writer: "Store | _DaemonWriter", path, *,
         from refmatrix.ingest import ingest_path as _ip
         failed0 = getattr(writer, "gmd_pass_failures", 0)
         writer.gmd_anchors_removed = []      # this ingest's (task 31.1 R6)
+        writer.gmd_memory_ownership_refused = []
         n = _ip(writer, Path(path), source=source, semantic=semantic)
         failed = getattr(writer, "gmd_pass_failures", 0) - failed0
         removed = list(getattr(writer, "gmd_anchors_removed", []))
         res = {"entities": n, "gmd_pass_failed": failed,
                "gmd_pass_error": getattr(writer, "gmd_pass_last_error", None),
-               "anchors_removed": len(removed), "anchors_removed_names": removed}
+               "anchors_removed": len(removed), "anchors_removed_names": removed,
+               "memory_ownership_errors":
+                   list(getattr(writer, "gmd_memory_ownership_refused", []))}
     # Before a failure verdict: what the GMD pass removed is said either way.
     _say_anchors_removed(res)
     from refmatrix.ingest import gmd_pass_failure_message
     why = gmd_pass_failure_message(res, path)
     if why:
         raise click.ClickException(why)
+    # A GMD doc the removal step refused per path (ruling L322; L325 (3) G1):
+    # the rest of the ingest committed; the refusal is one `Error:` line and
+    # exit 1 on both routes, as `rmx sync` says it (26.2 r2 #s2-1).
+    refused = list((res or {}).get("memory_ownership_errors") or [])
+    if refused:
+        from refmatrix.sync import refusal_summary
+        raise click.ClickException(f"ingest failed: {refusal_summary(refused)}")
     return n
 
 
@@ -10237,6 +10247,7 @@ def watch(path, semantic, debounce):
             f"+{report['added']} ~{report['updated']} -{report['purged']}"
         )
         _say_memory_anchors_kept(report)
+        _say_anchors_removed(report)        # L305 / L325 (3): every route
 
     try:
         run_watcher(s, project_root, semantic=semantic,
@@ -11171,10 +11182,18 @@ def ingest_gmd(targets: tuple[Path, ...], verbose: bool,
     # immediately if another ingest is already active. The report quotes
     # unresolved `[[wikilinks]]` verbatim — Rich would eat them as markup
     # (`[[foo]]` rendered as `[]`), so it goes out via click.echo.
-    click.echo(_ingest_gmd_sync(
+    rep, st = _ingest_gmd_sync(
         resolved, as_memory=as_memory, memory_mtype=memory_mtype,
-        verbose=verbose, partition=ingest_partition,
-    ))
+        verbose=verbose, partition=ingest_partition, with_stats=True,
+    )
+    click.echo(rep)
+    # A non-memory file the removal step refused per path (ruling L322; L325
+    # (4) M3): named on an `Error:` line with exit 1, as `rmx sync` does, after
+    # the rest of the batch committed (the report above names it too).
+    refused = list(st.get("memory_ownership_refused") or [])
+    if refused:
+        from refmatrix.sync import refusal_summary
+        raise click.ClickException(f"ingest-gmd failed: {refusal_summary(refused)}")
 
 
 def _ingest_gmd_dry_run(resolved: list[Path], *, as_memory: bool, dry_run: bool,

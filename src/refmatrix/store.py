@@ -4755,6 +4755,56 @@ class Store:
             )
         return present
 
+    def unlink_many(self, rows: "Iterable[tuple[str, int, int]]") -> int:
+        """Clear many `(linkage, concept_id, entity_id)` links at once: the bits
+        in the bound partition's fragments, the `entity_links` rows in ONE
+        set-based delete, and one `unlink` event per removed link in one log
+        write. Returns the links that were present.
+
+        Task 31.1 R6 fold (bug-352, ruling L325 (1), 2026-11-27): the GMD
+        re-derive clears the previous version's links on the rows it keeps,
+        hundreds per document (one per body term), so per-row `unlink()` --
+        a DELETE, a commit and a log open each -- is the wrong shape."""
+        items = list(dict.fromkeys(
+            (_canonical_verb(ln), int(c), int(e)) for ln, c, e in rows))
+        if not items:
+            return 0
+        lids: dict[str, int] = {}
+        for ln, _c, _e in items:
+            if ln not in lids:
+                lids[ln] = self.get_linkage_id(ln)
+        present = []
+        for ln, c, e in items:
+            frag = self._load_fragment(ln)
+            bit = self._pack(c, e)
+            if bit in frag:
+                frag.discard(bit)
+                self._dirty_fragments.add(ln)
+            present.append((ln, c, e))
+        log_on = _log_enabled() and not self._replay_mode
+        names = self._names_of([c for _l, c, _e in present] + [e for _l, _c, e in present]) \
+            if log_on else {}
+        con = self._connect()
+        bulk_write(
+            con,
+            "DELETE FROM entity_links USING {view} v WHERE entity_links.entity_id = v.entity_id "
+            "AND entity_links.linkage_id = v.linkage_id "
+            "AND entity_links.concept_id = v.concept_id",
+            ["entity_id", "linkage_id", "concept_id"],
+            [(e, lids[ln], c) for ln, c, e in present],
+            types={"entity_id": "int64", "linkage_id": "int64", "concept_id": "int64"},
+            view="_rmx_bulk_unlinks",
+        )
+        self._maybe_commit(con)
+        if log_on:
+            events = []
+            for ln, c, e in present:
+                cn, en = names.get(c), names.get(e)
+                if cn and en:
+                    events.append({"op": "unlink", **edge_fields(ln, cn[0], cn[1], en[0], en[1])})
+            self._log_events(events)
+        return len(present)
+
     def derive_called_by(self) -> int:
         """Materialize `called_by` edges as the inverse of `calls`.
 
@@ -6786,6 +6836,13 @@ class Store:
         this purge, and the second task to merge rebases onto one helper)."""
         e = self.get_entity("doc", rel)
         if e is None:
+            return 0
+        if "gmd_version" in (e.meta or {}):
+            # The GMD pass owns this row: a lenient (plain-markdown) doc's id IS
+            # its relpath, so this row is its doc-id row and the GMD pass
+            # updates it in place like any GMD doc (bug-353, ruling L325 (2)).
+            # Purged here, its inbound `rel:` edges went with it on every
+            # `rmx ingest`, and the resume-skipped citers never re-bound.
             return 0
         if e.path and e.path != abs_path and \
                 os.path.realpath(e.path) != os.path.realpath(abs_path):

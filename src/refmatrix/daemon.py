@@ -3751,6 +3751,7 @@ def _op_ingest_path(d: Daemon, args: dict) -> dict:
     # The rows the markdown GMD pass removed (task 31.1 R6) ride back the same way;
     # the list is THIS op's (reset under the lock), so it never grows across ops.
     d._st().gmd_anchors_removed = []
+    d._st().gmd_memory_ownership_refused = []
     try:
         if part:
             with d._st().with_partition(part):
@@ -3771,7 +3772,11 @@ def _op_ingest_path(d: Daemon, args: dict) -> dict:
     gmd_failed = getattr(d._st(), "gmd_pass_failures", 0) - gmd_failed0
     removed = list(getattr(d._st(), "gmd_anchors_removed", []))
     out = {"entities": n, "path": str(path), "gmd_pass_failed": gmd_failed,
-           "anchors_removed": len(removed), "anchors_removed_names": removed}
+           "anchors_removed": len(removed), "anchors_removed_names": removed,
+           # GMD docs refused per path (L322): the CLI turns them into its
+           # `Error:` line and exit 1 (L325 (3) G1)
+           "memory_ownership_errors":
+               list(getattr(d._st(), "gmd_memory_ownership_refused", []))}
     if gmd_failed:
         out["gmd_pass_error"] = getattr(d._st(), "gmd_pass_last_error", None)
     return out
