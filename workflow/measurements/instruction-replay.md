@@ -7,6 +7,8 @@ metadata:
   node_type: measurement
   created: 2026-11-26
   commit: 6a2f837b
+  second_pass_commit: 213746e0
+  updated: 2026-11-29
 ---
 
 # I1.c replay, first pass {#root}
@@ -18,7 +20,8 @@ rel: depends-on -> [[task-I1.b1-units-and-check]]
 The lead's replay of I1.c's sixteen units ([[task-I1.c-first-denies]] AC-7, AC-11) on GREEN's
 `6a2f837b`, before window 1. **Verdict: not ready to ship.** Nine pattern bugs (P1-P9) go back to
 I1.c's fold. The replay runs again on the fold's head, and this record is updated with it. No hit
-is unexplained. {#verdict}
+is unexplained. The second pass (2026-11-29, master `213746e0`) is
+[[#second-pass]]: P1-P7 and P9 at 0, P8 and new P10-P13 open, not ready. {#verdict}
 
 ## Method {#method}
 
@@ -270,3 +273,153 @@ Verdict by hit class:
 3. This record is updated with that run, and window 1 follows.
 
 {#next-body}
+
+## Second pass {#second-pass}
+
+rel: derives-from -> [[#method]]
+rel: evidence-for -> [[task-I1.c-first-denies#ac-7]]
+rel: depends-on -> [[agent-brief-replay-i1c2]]
+
+replay-i1c2's replay on master `213746e0` (0.88.0: the I1.c merge `8485195d` with folds 1-4,
+bug-351's merge `92386eaf`, I1.d and I1.e), 2026-11-29. **Verdict: not ready for window 1.**
+P1-P7 and P9 are at 0 and flag 1 is closed, but P8 keeps its one hit, and the run finds four new
+pattern bugs, P10-P13. Every one of them over-denies a harmless call. None lets an unsafe call
+pass. {#second-verdict}
+
+### Method, second pass {#second-method}
+
+- **Ring.** A copy of the dev tree's `.refmatrix/stm/*.jsonl` under a throwaway root: 75 files,
+  40,363 tool events in the 30 days to 2026-11-29 05:05. The window covers every first-pass hit
+  (the earliest is 2026-11-08) plus 2.6 days after the first pass. No store was opened.
+- **Hits.** `rmx rules replay <unit> --days 30` through `python -m refmatrix.cli`, with
+  `REFMATRIX_ROOT` set on that one process only, gave 6,863 hits. The units came from the
+  clone's layers. The classifier calls `instructions.replay` in-process, and its hit set equals
+  the CLI's, hash for hash.
+- **Classes.** These follow the first pass's method: `decide` runs twice per hit, as a main
+  envelope and as a subagent envelope (with each `agent:` type the unit binds), both with the dev
+  tree as `cwd`.
+  - `when: git-dirty` is left out, as before.
+  - `copy-into-worktree` (L290 (3)) is a path state, so it is judged on paths as they exist now,
+    as `where` is.
+  - A first-pass hit is matched to this pass by unit, time, session hash and text hash, so each
+    first-pass class can be followed to its class now.
+- **Units.** The sixteen first-pass units, plus the seven `gate` units I1.d added (the 
+  first-pass method's treatment of `lead-writes-src`). No `deny` or `ask` unit has been added
+  since the first pass. I1.e's units are PostToolUse checks, which neither deny nor ask, so they
+  are not replayed.
+- **File.** `instruction-replay-hits.jsonl` now holds this pass's 6,863 hits, with the same
+  keys and hashes only.
+
+{#second-method-body}
+
+### P1-P9 and flag 1, now {#second-closed}
+
+| class | first pass | now | closed by |
+|---|---|---|---|
+| P1 heredoc / quoted text | 63 | 0 | `0095d77e` (command view), `364734f5` (per-call match, L290 (2)). 58 of the 63 are no longer hits; 1 is not live; 4 are now `cut at 600` (their own call is a test run cut before its `tee`) |
+| P2 deploy pull | 10 | 0 | `0095d77e`, `364734f5` (L290 (1) forms) |
+| P3 `add -A <pathspec>` | 3 | 0 | `0095d77e`. Hit `5f5733fe3049` also runs a bare `git add -u`, which now fires as **real** |
+| P4 sandbox export / copy | 18 | 0 | `0095d77e` (export rule), `364734f5` (S3, `copy-into-worktree`). 17 are no longer hits and 1 is not live |
+| P5 fresh-variable `cd` | (in `decide`) | 0 for `$(mktemp …)` and `$(cat …)` roots | `0095d77e`. The rest is P10 |
+| P6 assignment as head | 6 | 0 | `0095d77e` |
+| P7 `rmx --help` / `version` | 3 | 0 | `0095d77e`, `72aeda24` (c2-S1, L320 (2)), `4b45b47c` (redirect after help, bug-351) |
+| **P8 `pytest --help`** | 1 | **1** | not closed: `9dfff273fd26` is `pytest --help` followed by more arguments. test-output-to-file exempts help only when it is followed by the end, an operator or a redirect, so it does not have c2-S1's "anywhere in the call's words" |
+| P9 subagent version bump | gap | bound | `0095d77e`, L289 (6). 12 upper-bound hits; all are the lead's release `sed -i` bumps (2 of them in a sandbox), which pass the lead live |
+| flag 1 `not a git repository` | stated | closed | `0095d77e` with its RED case (L289 (2)). The replay leaves `when` out, so the ring cannot measure it |
+
+{#second-closed-body}
+
+### New pattern bugs {#second-new}
+
+- **P10 (targets: a sandbox root held in a variable).** `decide` cannot resolve a `cd $S/…` or a
+  `REFMATRIX_ROOT=$P/…` when the variable holds a literal temp path (`S=/private/tmp/…`) or is
+  derived from a fresh one (`P=$S/p` after `S=$(mktemp -d …)`, or the body of an `RX() { … }`
+  helper). The call is then judged at the envelope's `cwd` and fails closed, as P5 and L324 (2)
+  rule ("a `$S` root stays fail-closed").
+  - 17 hits: 8 in `add-all-shared-tree` (a `git init` + `git add -A` sandbox) and 9 in
+    `dev-rmx-live-store` (the dev rmx on a sandbox store, the method `CLAUDE.md` prescribes).
+  - 7 of the 9 are the lead's own real-run sandboxes on 2026-11-26 and 2026-11-29.
+  - This is the ruled behaviour, now measured. It needs a ruling: accept the cost as stated, or
+    have P5 resolve a literal or derived assignment made earlier in the same command.
+- **P11 (`where: store` on a scratch store).** A throwaway store under a temp root
+  (`/private/tmp/…/p/.refmatrix`, made by `mkdir`) counts as a store tree, so `git add -A` in a
+  fresh `git init` sandbox fires `add-all-shared-tree`. 1 hit, `ed3ec7cbd09d`. Needs a ruling on
+  whether a store under a temp root is a shared tree.
+- **P12 `no-store-export`: `$PWD` is not expanded.** The export bind matches `$PWD` as text, so
+  `cd /private/tmp/… && env -i bash -c '…; export REFMATRIX_ROOT=$PWD/.refmatrix; rmx …'` fires.
+  That command exports into a child shell of one process, at a temp root. bug-351 expanded
+  `$PWD` to the call's `here` for assignment targets (r4-S1), but not in this bind. 6 hits, all
+  one agent's sandbox on 2026-11-28/29. Small fix: the same expansion, and a temp-root `here`
+  passes.
+- **P13 `lane-verify-gate`: heads not anchored.** The lane bind's `(^|[;&|( /])lane-…[.]sh`
+  matches a lane script named as an argument (`cat scripts/lane-local.sh`, `sed -n … `,
+  `grep … scripts/lane-local.sh`). The `-m +pytest` alternative matches anywhere in a call's
+  words. 143 text hits in 4 sessions. It is a gate that fires once per main session, so the cost
+  is a checklist on a read, and that read uses up the session's one delivery before the real
+  lane run. Small fix: anchor both at the call's head, as L290 (2) anchors the deny heads.
+
+{#second-new-body}
+
+### Per unit, first pass and now {#second-per-unit}
+
+| unit | first pass | now |
+|---|---|---|
+| add-all-shared-tree | 125: 104 not live, 14 real, 4 P1, 3 P3 | 174: 148 not live, **17 real**, 8 P10, 1 P11 |
+| deploy-from-master | 12: 10 P2, 2 P1 | 2,873: all not live. The bind now covers every state-changing `git` verb, and none ran in the deploy tree |
+| deploy-tree-edit | 0 | 0 |
+| deploy-venv-editable | 0 | 0 |
+| dev-rmx-live-store | 38: 21 not live, 6 P6, 5 real, 3 P7, 3 P1 | 24: 11 not live, **4 real**, 9 P10 |
+| lead-writes-src (gate) | 468: 459 not live, 9 real | 544: 529 not live, **15 real** |
+| no-store-export | 21: 18 P4, 3 P1 | 12: 6 not live, 6 P12 |
+| push-from-deploy | 0 | 17: all not live (the wider `push` bind, all outside the deploy tree) |
+| release-branch-commit | 0 | 0 |
+| subagent-store-write | 140: 117 upper bound, 9 not live, 14 P1 | 146: 138 upper bound, 8 not live |
+| version-edit | 0 (gap P9) | 12: all upper bound (see P9) |
+| find-from-root | 2 real | **2 real** |
+| hub-start | 0 | 0 |
+| commit-before-mutation | 1,831: 1,706 upper bound, 125 cut at 600 | 320: all upper bound. S2 (L290 (6)) binds only the `src/` edits of ch-test-engineer and ch-bsd |
+| no-skipped-groups | 4 real | **4 real** |
+| test-output-to-file | 151: 114 cut, 28 P1, 8 real, 1 P8 | 199: 158 cut, **40 real**, 1 P8 |
+| brief-gate (I1.d) | not built | 16 real, 2 sessions |
+| bsd-pass-gate (I1.d) | not built | 0 |
+| dispatch-red-green-gate (I1.d) | not built | 16 real, 2 sessions |
+| mutation-loop-gate (I1.d) | not built | 464: 281 real, 183 cut, in 11 sessions. Every `sed -i` or `perl -i` outside `tests/` fires it; that is its stated scope |
+| lane-verify-gate (I1.d) | not built | 2,011: 1,868 real, 143 P13, in 11 sessions |
+| release-deploy-gate (I1.d) | not built | 17: 12 real (8 sessions), 5 not live |
+| release-version-gate (I1.d) | not built | 12: 9 real (6 sessions), 3 not live |
+
+A gate fires once per session, so its live cost is its session count, not its hit count. The
+`who: main` units remain upper bounds, because the ring holds no agent id. {#second-per-unit-body}
+
+### Real classes, kept or explained {#second-real}
+
+- **add-all-shared-tree 14 → 17.** All 14 are kept. The 3 added are bare `git add -u` calls in
+  the dev tree:
+  - one in the line the first pass labelled P3 (`5f5733fe3049`);
+  - two from 2026-11-26 that the first pass's text match did not hit.
+- **dev-rmx-live-store 5 → 4.** Four are kept. The fifth (`5912323b1b37`) is a `rmx … --help`
+  piped to `head`, which the first pass counted as real. It was a P7 shape, and it now passes.
+- **lead-writes-src 9 → 15.** All 9 are kept. The 6 added are the lead's edits of `src/` and
+  `tests/` in the dev tree on 2026-11-29, after the first pass.
+- **test-output-to-file 8 → 40.** All 8 are kept. The 32 added are test runs piped through
+  `tail`, `grep` or `cut` before their `tee` or `>>` file, from 2026-11-09 to 11-24.
+  - Fold 3 (L302; c2-M1, L320 (3)) counts a filter before the file as filtering.
+  - The first pass's `unless` read any `| tee` on the line as captured.
+  - These are the first pass's "8 test runs piped to a filter" class, now counted in full.
+- **find-from-root 2, no-skipped-groups 4:** kept.
+
+{#second-real-body}
+
+### Before window 1 {#second-next}
+
+1. **One small fix (one agent, test then fix):**
+   - P8: test-output-to-file and no-skipped-groups take c2-S1's help rule;
+   - P12: `$PWD` is expanded to the call's `here` in `no-store-export`;
+   - P13: `lane-verify-gate`'s heads are anchored at the call's start.
+2. **A ruling on P10 and P11:** accept the sandbox fail-closed as stated, or resolve literal and
+   derived sandbox roots and exempt temp-root stores.
+3. A re-replay of the five affected units (add-all-shared-tree, dev-rmx-live-store,
+   no-store-export, test-output-to-file, lane-verify-gate) on the fix's sha. When P8 and P10-P13
+   are at 0 or ruled, window 1 can go.
+
+{#second-next-body}
