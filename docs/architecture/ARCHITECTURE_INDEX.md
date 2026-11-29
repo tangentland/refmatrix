@@ -8,7 +8,7 @@ tags: [architecture, index, refmatrix]
 # Architecture Index {#root}
 
 Navigation hub. Follow the wikilinks; do not grep prose. The curated catalog of every GMD doc
-under `docs/` is [[INDEX]].
+under `docs/` is [[refmatrix/INDEX]].
 
 ## Entry Points {#entry-points}
 
@@ -59,4 +59,4 @@ Earlier design research lives in the `docs/PERFORMANCE.md` negatives and in memo
 See `workflow/TECH_STACK_DECISIONS.md`.
 
 rel: part-of -> [[architecture-readme]]
-rel: related-to -> [[INDEX]]
+rel: related-to -> [[refmatrix/INDEX]]

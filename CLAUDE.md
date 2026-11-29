@@ -183,7 +183,8 @@ search: `docs/INDEX.md`, `docs/architecture/ARCHITECTURE_INDEX.md`, `workflow/pl
 
 Persistent prose is GMD: frontmatter (`gmd: "0.1"` + unique `id` + `title` + `tags`), a `{#anchor}`
 on every heading, `rel:` edges for citations. Primer `docs/gmd/PRIMER.md`, spec `docs/gmd/SPEC.md`,
-tooling `tools/gmd/`. Validate before commit: `./scripts/lint-gmd.sh` — zero errors.
+tooling `tools/gmd/`. Validate before commit: `./scripts/lint-gmd.sh` — exit 0: zero errors and
+zero warnings.
 
 ## Context Management (CRITICAL) {#context-management}
 
@@ -281,7 +282,8 @@ After each plan: triage `docs/architecture/todo.md`, graduate mocks in
 - [ ] Verify set passes (log captured); a new test was seen failing before its fix
 - [ ] Large changes only: mutations on the `src/` change each fail a test; one ch-bsd pass with
       no unaddressed BULLSHIT or GATE
-- [ ] GMD lint zero errors (`./scripts/lint-gmd.sh`, memory files via `tools/gmd/lint.py`)
+- [ ] GMD lint exit 0: zero errors and zero warnings (`./scripts/lint-gmd.sh`, memory files via
+      `tools/gmd/lint.py`)
 - [ ] `rmx install-hooks --check` clean; verb parity test green
 - [ ] POP row current for a merge, release or scope change
 

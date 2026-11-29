@@ -55,4 +55,4 @@ unit:
 
 A commit that changes a `.md` file in the lint scope passes `./scripts/lint-gmd.sh` (CLAUDE.md and docs/; memory files lint on write). A lint error that lands is a broken anchor or edge every later reader trips on.
 
-Fix: run `./scripts/lint-gmd.sh`, fix each error it names, and stage the fixes.
+Fix: run `./scripts/lint-gmd.sh`, fix each error and warning it names, and stage the fixes.

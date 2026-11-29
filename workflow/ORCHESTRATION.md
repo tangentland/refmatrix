@@ -173,4 +173,4 @@ carries the `question` column: the self-audit question ch-bsd named (`SA-1`..`SA
 `reach` and `class` from the finding's **Prior knowledge:** line (Q92 = a, L259;
 [[bsd-open-findings#question-column]]); `python3 scripts/bsd-tally.py` fails on an empty cell. `IMPRESSIONS.md` is capped at 50 lines (`wc -l`); its pointer register is
 `IMPRESSION_ANCHORS.md`, and the fold is in `.claude/agents/ch-bsd.local.md`. Lint
-(`./scripts/lint-gmd.sh`, 0 errors) before the commit.
+(`./scripts/lint-gmd.sh`, exit 0) before the commit.

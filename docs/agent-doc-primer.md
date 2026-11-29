@@ -146,7 +146,7 @@ Zone (base)
 6. To retire an ADR: set `Status: Superseded`. rmx zeros all its
    linkages on the next ingest — no need to delete the file.
 
-**Template:** [[adr-template]].
+**Template:** [[refmatrix/adr-template]].
 
 ## Form 2 — Concept doc {#form-2-concept-doc}
 
@@ -658,7 +658,7 @@ fast.
 
 1. Read the form-specific reference ([[adr-format]],
    `pseudo-format.pseudo`).
-2. Copy from a template ([[adr-template]], [[concept-doc-template]],
+2. Copy from a template ([[refmatrix/adr-template]], [[concept-doc-template]],
    [[design-doc-template]]).
 3. Inspect a known-good example with `rmx explain <entity-id>` to
    see what linkages it produced.

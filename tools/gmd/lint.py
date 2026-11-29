@@ -26,12 +26,23 @@ Phase selection:
     in the repo/memory corpus pass; only genuinely-missing targets error. Use
     it to validate one file's cross-doc links without enumerating every --scope.
 
+Strictness:
+  - default: warnings are reported and the exit stays 0.
+  - --strict : any warning also exits 1, and the summary line ends
+    `(strict: warnings fail)`. For a repository's commit gate: a warning tier
+    that never fails is read by nobody, so a new warning there would not be
+    read either (refmatrix task 31.4, 2026-11-29: its gate stood at 93
+    warnings). Opt-in, so the single-file lint a memory hook runs, and every
+    project that does not ask for it, keeps today's behaviour. It covers every
+    warn class, including one added later: nothing has to remember to promote it.
+
 Usage:
   gmd lint <file-or-dir> [...] [--phase1|--phase2] [--reconcile] [--scope P]
+           [--strict]
 
 Exit codes:
-  0 = no errors (warnings allowed)
-  1 = errors found
+  0 = no errors (warnings allowed, unless --strict)
+  1 = errors found, or (--strict) warnings found
   2 = invocation error
 """
 
@@ -59,13 +70,18 @@ RECOMMENDED_VERBS = {
 # Canonical memory `metadata.type` enum (mirrors ~/.claude/MEMORY-RULES.md
 # #frontmatter). Files carrying `metadata.node_type: memory` should declare a
 # `metadata.type` drawn from this set. `guardrail` = enforceable action-policy
-# rule compiled into auto-mode (p20-0). This is a WARN-only gate: an unknown
-# type never fails lint (exit stays 0), so it can't regress other projects — it
-# only flags drift. `curated`/`observation`/`note`/`decision` are the
-# rmx-side sync-disk defaults and are accepted alongside the authored types.
+# rule compiled into auto-mode (p20-0). This is a WARN-level check: an unknown
+# type fails lint only under --strict (a repository gate that asks for it), so
+# it can't regress other projects — elsewhere it only flags drift.
+# `curated`/`observation`/`note`/`decision` are the rmx-side sync-disk defaults
+# and are accepted alongside the authored types. `session/recall-state` is the
+# type rmx writes on every save-state (`savestate_*.md`, refmatrix handoff.py):
+# without it every save-state warned, 50 of refmatrix's 93 standing warnings
+# (task 31.4 R3).
 KNOWN_MEMORY_TYPES = {
     "user", "feedback", "project", "reference", "impression", "guardrail",
     "curated", "observation", "note", "decision",
+    "session/recall-state",
 }
 
 ID_RE = re.compile(r"\{#([a-z0-9][a-z0-9._/-]*)([^}]*)\}")
@@ -606,8 +622,8 @@ def _is_ignored(f: Path, patterns: list[str]) -> bool:
     return False
 
 
-def _parse_args(argv: list[str]) -> tuple[list[str], list[str], int | None, bool]:
-    """Split argv into (targets, scope_paths, force_phase).
+def _parse_args(argv: list[str]) -> tuple[list[str], list[str], int | None, bool, bool]:
+    """Split argv into (targets, scope_paths, force_phase, reconcile, strict).
 
     `--scope <path>` (repeatable): files scanned for doc-id resolution
     only — refs from `targets` can resolve to anchors / doc-ids in
@@ -621,11 +637,14 @@ def _parse_args(argv: list[str]) -> tuple[list[str], list[str], int | None, bool
 
     `--phase1` / `--phase2` override phase auto-detection (returned as
     `force_phase`; None = auto = phase 2 iff a target is a directory).
+
+    `--strict`: any warning also exits 1 (see the module docstring).
     """
     targets: list[str] = []
     scopes: list[str] = []
     force_phase: int | None = None
     reconcile = False
+    strict = False
     i = 1
     while i < len(argv):
         a = argv[i]
@@ -655,16 +674,20 @@ def _parse_args(argv: list[str]) -> tuple[list[str], list[str], int | None, bool
             reconcile = True
             i += 1
             continue
+        if a == "--strict":
+            strict = True
+            i += 1
+            continue
         targets.append(a)
         i += 1
-    return targets, scopes, force_phase, reconcile
+    return targets, scopes, force_phase, reconcile, strict
 
 
 def main(argv: list[str]) -> int:
     if len(argv) < 2:
         print(__doc__, file=sys.stderr)
         return 2
-    targets, scope_paths, force_phase, reconcile = _parse_args(argv)
+    targets, scope_paths, force_phase, reconcile, strict = _parse_args(argv)
     if not targets:
         print(
             "gmd lint: at least one target file or directory required",
@@ -789,10 +812,11 @@ def main(argv: list[str]) -> int:
         + (
             f" (scope: +{len(scope_files)} doc(s) used for resolution only)"
             if scope_files else ""
-        ),
+        )
+        + (" (strict: warnings fail)" if strict else ""),
         file=sys.stderr,
     )
-    return 1 if errors else 0
+    return 1 if errors or (strict and warns) else 0
 
 
 if __name__ == "__main__":

@@ -68,13 +68,13 @@ rel: catalogs -> [[intuition-style-hooks]]
 
 ## Doc templates {#templates}
 
-rel: catalogs -> [[adr-template]]
+rel: catalogs -> [[refmatrix/adr-template]]
 rel: catalogs -> [[concept-doc-template]]
 rel: catalogs -> [[design-doc-template]]
 
 | Doc | Hook |
 |-----|------|
-| [[adr-template]] | Copy-paste ADR starter exercising every linkage type the extractor knows |
+| [[refmatrix/adr-template]] | Copy-paste ADR starter exercising every linkage type the extractor knows |
 | [[concept-doc-template]] | Concept-doc starter: H1 primary concept + H3 sub-concepts + `subclasses` prose |
 | [[design-doc-template]] | Design-doc starter: bold-labeled metadata header carrying the indexing signal |
 
