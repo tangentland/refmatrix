@@ -8,7 +8,7 @@ tags: [adr, format, extraction]
 # ADR Format Reference {#root}
 
 rel: related-to -> [[agent-doc-primer#root]]
-rel: related-to -> [[adr-template]]
+rel: related-to -> [[refmatrix/adr-template]]
 
 Architecture Decision Records (ADRs) are markdown files that record
 *why* a system is shaped the way it is. rmx treats ADRs as
@@ -242,5 +242,5 @@ rmx neighbors <adr-path>      # non-zero edge count
 
 ## Worked example {#worked-example}
 
-See [[adr-template]] for a minimal copy-paste starter that
+See [[refmatrix/adr-template]] for a minimal copy-paste starter that
 exercises every linkage type.
