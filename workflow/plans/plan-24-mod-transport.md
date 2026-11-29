@@ -147,7 +147,7 @@ Queue item 5 (row 16, L355), on the inputs that exist: ADR 0007 and what shipped
    per-project `skills:` lists unless the user chooses otherwise ([[#questions]] 4);
    `skill.prompt` fires on 2.1.332 ([[#reprobe]] row 8).
 5. **The re-probe:** [[#reprobe]].
-6. **Size.** The ten specs are 1,733 lines, from 2,526 (100 to 272 each). The text cut is at
+6. **Size.** The ten specs are 1,743 lines, from 2,526 (100 to 272 each). The text cut is at
    master `0044a4e3`; each spec's "Cut" or "Revision 2026-11-29" section names what left and
    why.
 
