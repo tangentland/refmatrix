@@ -733,6 +733,12 @@ def stamp_of(text: str) -> "str | None":
     return None
 
 
+class VersionsUnreadable(ValueError):
+    """The package's `templates/VERSIONS.json` is missing or is not a table (task-H1.c D7). A
+    ValueError, so `install-hooks --apply` and `rmx init` exit 1 naming it; `--check` reports it
+    as a refused line (`hooks.check_artifacts`)."""
+
+
 def versions_table() -> dict:
     """`templates/VERSIONS.json` of the package this process imports: `{"files": {path under
     templates/: [{"version", "sha"}, ...]}}`, oldest row first. A package without it, or with
@@ -742,11 +748,12 @@ def versions_table() -> dict:
     try:
         doc = json.loads(node.read_text(encoding="utf-8"))
     except (OSError, ValueError) as e:
-        raise ValueError(f"refmatrix/templates/{VERSIONS_REL}: cannot read it "
-                         f"({type(e).__name__}: {e}); the package is broken") from e
+        raise VersionsUnreadable(f"refmatrix/templates/{VERSIONS_REL}: cannot read it "
+                                 f"({type(e).__name__}: {e}); the package is broken") from e
     files = doc.get("files") if isinstance(doc, dict) else None
     if not isinstance(files, dict):
-        raise ValueError(f"refmatrix/templates/{VERSIONS_REL}: no `files` map")
+        raise VersionsUnreadable(f"refmatrix/templates/{VERSIONS_REL}: no `files` map; the "
+                                 "package is broken")
     return files
 
 

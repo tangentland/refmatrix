@@ -1469,6 +1469,17 @@ def _check_agents_and_commands(project_root: Path) -> list[str]:
 
 
 def check_artifacts(project_root: Path) -> "tuple[bool, str]":
+    """`_check_artifacts`, with a package whose release rows cannot be read (task-H1.c D7:
+    `instructions.VersionsUnreadable`) reported as a refused line, exit 1, not a traceback."""
+    from refmatrix import instructions
+    try:
+        return _check_artifacts(project_root)
+    except instructions.VersionsUnreadable as e:
+        _, git_lines = _check_git_hooks(project_root)
+        return False, "\n".join(["instruction artifacts:", f"  refused   {e}"] + git_lines)
+
+
+def _check_artifacts(project_root: Path) -> "tuple[bool, str]":
     """The artifact legs of `--check` (task-I1.b1 #d5): (ok, report). Fails on a refused
     unit, on drift in a packaged rule or skill (or one missing), on a compiled file that
     differs from a fresh compile, on a failed fixture of a local unit, and on a refmatrix git
