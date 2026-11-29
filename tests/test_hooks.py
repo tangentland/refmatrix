@@ -559,3 +559,28 @@ def test_core_preamble_fails_on_a_planted_input(plant):
     assert preamble_problems(role, files[name]) == [], "the unplanted core is not clean"
     problems = preamble_problems(role, _plant_preamble(files[name], plant))
     assert len(problems) == 1 and _PREAMBLE_PLANTS[plant] in problems[0], problems
+
+
+def test_briefing_names_the_mcp_tool_first():
+    """task-I1.d AC-6 (C12): after `rmx install-hooks --apply` in a sandbox project, the
+    generated `.refmatrix/CLAUDE.md` names the MCP tool `rmx_focus_note` first, and the Bash
+    form `rmx focus note` only after it, as the fallback when no refmatrix MCP server is
+    connected (feedback_mcp_first_agent_stm: the model as caller uses the MCP tool). At base the
+    briefing holds only the Bash form."""
+    from tests import instruction_units_support as u
+    root, proj = u.sandbox()
+    args = [a for a in u.APPLY_ARGS if a != "--no-briefing"]
+    args.insert(1, "--no-git")
+    r = u.rmx(root, *args)
+    assert r.returncode == 0, u.out_of(r)
+    briefing = root / "CLAUDE.md"
+    assert briefing.is_file(), f"--apply wrote no briefing at {briefing}"
+    text = briefing.read_text(encoding="utf-8")
+    assert "rmx_focus_note" in text, "the briefing does not name the MCP tool `rmx_focus_note`"
+    mcp_at, bash_at = text.index("rmx_focus_note"), text.find("rmx focus note")
+    assert bash_at != -1, "the briefing dropped the Bash form; it stays as the fallback"
+    assert mcp_at < bash_at, "the briefing names the Bash form before the MCP tool"
+    between = text[mcp_at:bash_at].lower()
+    assert any(w in between for w in ("connected", "fallback", "fall back")), (
+        "the Bash form is not introduced as the fallback when no MCP server is connected:\n"
+        + text[mcp_at:bash_at + 40])

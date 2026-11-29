@@ -271,6 +271,9 @@ def _sync_one(s: Store, ap: Path, project_root: Path, gmd_paths: list) -> str:
     # what the new text no longer names (task 31.1 R6, bug-264: `purge_path`
     # here took the anchors' inbound `rel:` edges on every edit).
     if ext == ".gmd" or (ext == ".md" and _is_gmd_file(ap)):
+        # Only the legacy relpath-named row (task 31.1 R6, bug-264; the helper both GMD
+        # dispatches share). Since bug-334 the markdown pass names a GMD file's doc by its id
+        # (`ingest.markdown_doc_name`), so that row is a twin left by an older sync.
         s.purge_legacy_relpath_doc(_relpath(ap, project_root), str(ap))
         gmd_paths.append(ap)
         return "gmd"

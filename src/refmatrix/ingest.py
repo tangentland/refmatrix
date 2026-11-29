@@ -1506,8 +1506,11 @@ def _ingest_markdown_gmd(s: Store, root: Path, *, ignore_root: "Path | None" = N
         for p in sorted(root.rglob(f"*{ext}")):
             if not p.is_file() or should_ignore(p, judge):
                 continue
-            # Only the relpath-named row the semantic pass re-makes (task 31.1
-            # R6, bug-264); the same helper as `sync._sync_one`'s guard.
+            # Only the legacy relpath-named row (task 31.1 R6, bug-264): the GMD pass updates
+            # the doc-id row and its anchors in place and removes what the edit dropped. Since
+            # bug-334 (`markdown_doc_name`) the semantic pass writes onto the doc-id row, so the
+            # relpath row exists only in a store synced before that fix. Same helper as
+            # `sync._sync_one`.
             s.purge_legacy_relpath_doc(p.relative_to(root).as_posix(), str(p))
             gmd_paths.append(p)
     if not gmd_paths:
@@ -2870,6 +2873,27 @@ def _resolve_ref_target(
     return None
 
 
+def markdown_doc_name(lines: "list[str]", rel: str) -> str:
+    """The name of a markdown file's ONE doc entity: its GMD `id:` when the file carries
+    `gmd:` frontmatter with a string id, else its project-relative path (the rule
+    `ingest_gmd._lenient_doc_id` states: an authored doc is named by its id, everything else by
+    its path).
+
+    bug-334 (task-I1.d AC-2, 2026-11-26): the GMD pass names an authored file's doc by its id,
+    and this markdown pass named the same file's doc by its path, so every GMD file in a synced
+    or ingested tree was TWO doc entities (on a copy of the live catalog, 964 of 1,040 GMD
+    files), the GMD graph on one and the markdown links on the other. The markdown record now
+    writes onto the GMD pass's doc. A GMD file with no `id:` keeps its path name (the GMD pass
+    names it by its stem in a sync and by its path in a full ingest), so it can still pair."""
+    from refmatrix.ingest_gmd import _parse_frontmatter
+    fm, _body = _parse_frontmatter(lines)
+    if "gmd" in fm:
+        doc_id = fm.get("id")
+        if isinstance(doc_id, str) and doc_id:
+            return doc_id                       # as `parse_gmd` reads it
+    return rel
+
+
 def _build_markdown_record(
     file_path: Path,
     project_root: Path,
@@ -2900,10 +2924,15 @@ def _build_markdown_record(
     except OSError:
         mtime = None
 
+    doc_name = markdown_doc_name(lines, rel)   # bug-334: the GMD pass's doc, not a twin
     rb = RecordingStore(
-        rel=rel, file_path=str(file_path), mtime=mtime, doc_kind="doc",
+        rel=doc_name, file_path=str(file_path), mtime=mtime, doc_kind="doc",
     )
-    doc_eid = rb.upsert_entity(kind="doc", name=rel, path=str(file_path))
+    if doc_name != rel:
+        # the helpers key this record's evidence by the relpath (`file=rel`), so R6's
+        # `clear_record_output` finds the previous version's output by that key
+        rb.record.evidence_file = rel
+    doc_eid = rb.upsert_entity(kind="doc", name=doc_name, path=str(file_path))
 
     concept_cache: dict[str, str] = {}
 

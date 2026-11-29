@@ -53,6 +53,11 @@ class IngestRecord:
     # `tldr` argument on the floor -- so a file could only ever be described
     # by its own path.
     doc_tldr: str | None = None
+    # The `file` the record's evidence rows carry: the file's relpath. None means `rel`, which
+    # is the relpath too, except for a GMD file, whose doc row is named by its `id:` (bug-334,
+    # `ingest.markdown_doc_name`): there the doc name and the evidence key differ, and
+    # `clear_record_output` must find the previous output by the evidence key.
+    evidence_file: str | None = None
     # Order matters within each list — apply phase preserves it.
     sub_entities: list[dict] = field(default_factory=list)
     concepts: list[dict] = field(default_factory=list)
@@ -246,13 +251,14 @@ def clear_record_output(s, record: IngestRecord, doc_eid: int,
     # The record's evidence-keyed links on these rows, and the evidence-less
     # `mentions` it writes onto its sub-entities; a learned row's key is never
     # the record's (L333 (1)).
+    ev_file = record.evidence_file or record.rel
     ev_keys = {(r[0], int(r[1]), int(r[2])) for r in con.execute(
         f"SELECT lt.name, ev.concept_id, ev.entity_id FROM linkage_evidence ev "
         f"JOIN linkage_types lt ON lt.id = ev.linkage_id "
         f"WHERE ev.file = ? AND ev.entity_id IN ({marks}) "
         f"AND COALESCE(ev.detail, '') NOT LIKE 'rel: %' "
         f"AND COALESCE(ev.detail, '') NOT LIKE 'learned from grep%'",
-        (record.rel, *rows)).fetchall()}
+        (ev_file, *rows)).fetchall()}
     learned = {(r[0], int(r[1]), int(r[2])) for r in con.execute(
         f"SELECT lt.name, ev.concept_id, ev.entity_id FROM linkage_evidence ev "
         f"JOIN linkage_types lt ON lt.id = ev.linkage_id "
@@ -274,7 +280,7 @@ def clear_record_output(s, record: IngestRecord, doc_eid: int,
         f"SELECT c.id FROM entities c WHERE c.id IN ({cm}) "
         f"AND {kept_other_end_sql('c', len(rows))}", (*concept_ids, *rows)).fetchall()}
     # The evidence of a kept link stays with it (L333 (1)); the rest goes.
-    s.take_file_evidence(record.rel, rows, keep_concepts=kept)
+    s.take_file_evidence(ev_file, rows, keep_concepts=kept)
     return s.unlink_many([k for k in keys if k[1] not in kept and k not in learned])
 
 

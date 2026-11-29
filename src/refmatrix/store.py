@@ -3195,7 +3195,35 @@ class Store:
             e = self.get_entity(kind, ref)
             if e:
                 return e
-        return None
+        return self._doc_at_path_ref(ref)
+
+    def _doc_at_path_ref(self, ref: str) -> "Entity | None":
+        """The file-level doc whose path is `ref` (absolute, or relative to the project this
+        store serves), when no entity is NAMED `ref`; None otherwise.
+
+        bug-334 (task-I1.d AC-2, L329 (3), i1d-r1-S1): an authored GMD doc is now one entity,
+        named by its `id:`, so the path ref a user or an agent types (`rmx context docs/x.md`,
+        `rmx link a#b docs/x.md`) stopped reaching it; before, the markdown pass's path-named
+        twin answered. `ingest_gmd._lenient_doc_id` promises that reference keeps working. Only
+        a ref that looks like a path is looked up, and a file's section docs (`<rel>::<name>`)
+        are not the file's doc."""
+        if not ref or ("/" not in ref and Path(ref).suffix.lower() not in (".md", ".gmd")):
+            return None
+        p = Path(ref)
+        if not p.is_absolute():
+            p = self.root.parent / p
+        cands = []
+        for c in (str(p), str(p.resolve())):
+            if c not in cands:
+                cands.append(c)
+        self._connect()
+        row = self._read().execute(
+            "SELECT id, kind, name, path, tldr, meta, protected, noise FROM entities "
+            f"WHERE partition_id=? AND kind='doc' AND path IN ({', '.join('?' for _ in cands)}) "
+            "AND name NOT LIKE '%::%' ORDER BY id LIMIT 1",
+            (self._partition_id, *cands),
+        ).fetchone()
+        return self._row_to_entity(row) if row else None
 
     def resolve_concept_ids(self, name: str, strict: bool = False) -> list[int]:
         """Resolve a name to all matching concept entity ids.

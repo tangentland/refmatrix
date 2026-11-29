@@ -1,0 +1,61 @@
+# local-lane slot=rmxtest3 sha=338f1f855fbcf714df006a23b336c74006cbbef2 start=2026-11-28 23:52:38 load={ 6.46 8.50 16.92 }
+pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest3/lane/runs.noindex/i1d-rebase-power-lvg.zJTK/src/refmatrix as checked-hash (bug-037)
+F                                                                        [100%]
+=================================== FAILURES ===================================
+______________ test_this_checkouts_local_units[lane-verify-gate] _______________
+
+uid = 'lane-verify-gate'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest3/pytest-309/test_this_checkouts_local_unit0')
+
+    @pytest.mark.parametrize("uid", sorted(set(LOCAL_FIRST_DENIES)
+                                           | {u.frontmatter(p)[0].get("id")
+                                              for p in u.checkout_local_files()
+                                              if u._unit_bearing(p)}))
+    def test_this_checkouts_local_units(uid, tmp_path):
+        """task-I1.c AC-1 (local units): this checkout's `.claude/` layer compiles (every local unit
+        of it, with a real `--apply` in a sandbox project), and each of `uid`'s `fire` / `pass`
+        envelopes goes through the runner and then through the generated command, as
+        `test_packaged_unit_fixtures` does for packaged units. Parametrized over the eleven local
+        units the spec names plus any other local unit file of the checkout (it runs in a clone).
+        HEAD: no `.claude/triggers/`."""
+        from refmatrix import instructions
+        hits = [p for p in u.checkout_local_files()
+                if u._unit_bearing(p) and u.frontmatter(p)[0].get("id") == uid]
+        assert len(hits) == 1, (f"{uid}: want one local unit file in {u.CHECKOUT_LOCAL}; "
+                                f"found {hits}")
+        path = hits[0]
+        unit = instructions.load_unit(path)
+        results = instructions.run_fixtures(unit)
+        assert results, f"{uid}: no fixtures"
+        bad = [(x.side, x.index, x.reason) for x in results if not x.ok]
+        assert not bad, f"{uid}: fixtures fail through the runner: {bad}"
+        for res in results:
+            if res.side == "fire":
+                want = "gate" if FIRST_DENIES.get(uid, ("", "", "deny"))[2] == "gate" else None
+                if want:
+                    assert res.outcome == want, (uid, res)
+>           _through_the_command(path, unit, res.side, res.index, res.outcome,
+                                 tmp_path / f"{res.side}{res.index}")
+
+tests/test_instruction_units.py:2240: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_instruction_units.py:487: in _through_the_command
+    u.assert_denied(got, first)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+r = CompletedProcess(args=['/bin/bash', '-c', 'export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; ...rivate/tmp/rmx-rj0zs_6j/r/1/.refmatrix counts it\\n\' "$s" >&2; fi; fi; exit 0'], returncode=0, stdout=b'', stderr=b'')
+sentinels = ('1. **An isolated lane, on a committed sh',), out = None
+
+    def assert_denied(r: subprocess.CompletedProcess, *sentinels: str) -> dict:
+        """D4: a deny is JSON at exit 0 with the unit's text as the reason."""
+        assert r.returncode == 0, (r.returncode, r.stderr.decode()[-800:])
+        out = hso(r)
+>       assert out is not None, f"no deny: stdout empty; stderr {r.stderr.decode()[-800:]!r}"
+               ^^^^^^^^^^^^^^^
+E       AssertionError: no deny: stdout empty; stderr ''
+
+tests/instruction_units_support.py:791: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_instruction_units.py::test_this_checkouts_local_units[lane-verify-gate]
+1 failed in 1.99s
+exit 1

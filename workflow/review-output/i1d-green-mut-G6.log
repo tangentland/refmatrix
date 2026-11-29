@@ -1,0 +1,71 @@
+# local-lane slot=rmxtest1 sha=11e1313d108362dc26576266486e10f236463672 start=2026-11-26 21:59:24 load={ 30.24 15.67 10.76 }
+pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest1/lane/runs.noindex/i1d-green-mut-G6.tLLR/src/refmatrix as checked-hash (bug-037)
+FF                                                                       [100%]
+=================================== FAILURES ===================================
+______________________ test_first_skills_are_units[brief] ______________________
+
+sid = 'brief'
+
+    @pytest.mark.parametrize("sid", sorted(_SKILLS))
+    def test_first_skills_are_units(sid):
+        """task-I1.d AC-1 / #skill-units / #preloads: each of the seven skills is a skill unit in
+        its layer, within its byte limit, carrying one `SubagentStart` bind `who: agent:<type>` per
+        agent that preloads it and none for any other agent; each gate is ONE trigger unit of the
+        same layer whose `from:` names the skill's checklist anchor, bound to the tool, `who` and
+        `where` of the spec's table, in its mode (brief and lane-verify: `context` with
+        `fallback: gate`, L243). Every packaged file carries `metadata.version: 1.0.0` (L241), and
+        a packaged skill has its generated copy under this checkout's `.claude/skills/`."""
+        from refmatrix import instructions
+        layer, preloaded, limit, gates = _SKILLS[sid]
+        path = _skill_file(sid)
+        assert path.is_file(), f"skill `{sid}` ({layer}) is not at {path.relative_to(u.REPO)}"
+        unit = instructions.load_unit(path)
+        assert unit.id == sid and unit.kind == "skill", (sid, unit.id, unit.kind)
+        size = path.stat().st_size
+        assert size <= limit, f"{sid}: SKILL.md is {size:,} B; the limit is {limit:,} B (#preloads)"
+        fm, _ = u.frontmatter(path)
+        agents = {str(b.get("who"))[len("agent:"):] for b in unit.bind
+                  if b.get("event") == "SubagentStart" and str(b.get("who", "")).startswith("agent:")}
+        assert agents == set(preloaded), (
+            f"{sid}: SubagentStart binds name {sorted(agents)}; the preload list is "
+            f"{sorted(preloaded)} (#skill-units)")
+        if layer in ("T", "P"):
+            assert str((fm.get("metadata") or {}).get("version")) == "1.0.0", (
+                f"{sid}: a packaged skill carries metadata.version: 1.0.0 (L241): {fm.get('metadata')}")
+            copy = u.CHECKOUT_CLAUDE / "skills" / sid / "SKILL.md"
+            assert copy.is_file(), f"{sid}: no generated copy at {copy.relative_to(u.REPO)}"
+        for anchor, tool, who, where, mode, fallback in gates:
+            files = _gate_files(sid, anchor)
+>           assert len(files) == 1, (
+                f"{sid}#{anchor}: expected one gate unit in {u.LAYER_TRIGGERS[layer]} whose `from:` "
+                f"is `{sid}#{anchor}`; found {[str(f) for f in files]}")
+E           AssertionError: brief#checklist: expected one gate unit in /Users/rmxtest1/lane/runs.noindex/i1d-green-mut-G6.tLLR/src/refmatrix/templates/triggers whose `from:` is `brief#checklist`; found []
+E           assert 0 == 1
+E            +  where 0 = len([])
+
+tests/test_instruction_units.py:868: AssertionError
+________________ test_context_skills_take_their_fallback[brief] ________________
+
+sid = 'brief'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest1/pytest-790/test_context_skills_take_their0')
+
+    @pytest.mark.parametrize("sid", ["brief", "lane-verify"])
+    def test_context_skills_take_their_fallback(sid, tmp_path):
+        """task-I1.d AC-10 / L243: brief and lane-verify compile as `mode: context` with
+        `fallback: gate`. The fixture names the mode it expects from the committed constant: while
+        CONTEXT_VERIFIED is off the first envelope is denied with the checklist and the retry
+        passes; the commit that turns the constant on changes this expectation in the same diff."""
+        from refmatrix import instructions
+        root, proj, hooks = _gate_sandbox()
+        hits = [e for e in _compiled_units(proj).values() if e.get("from") == f"{sid}#checklist"]
+>       assert len(hits) == 1, f"no compiled gate from `{sid}#checklist`: {sorted(_ours(proj).values())}"
+E       AssertionError: no compiled gate from `brief#checklist`: ['brief#root', 'bsd-pass#checklist-lead', 'dispatch-red-green#lead', 'lane-verify#checklist', 'mutation-loop#checklist', 'release-deploy#checklist-deploy', 'release-deploy#checklist-release']
+E       assert 0 == 1
+E        +  where 0 = len([])
+
+tests/test_instruction_units.py:1126: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_instruction_units.py::test_first_skills_are_units[brief] - ...
+FAILED tests/test_instruction_units.py::test_context_skills_take_their_fallback[brief]
+2 failed in 0.86s
+exit 1

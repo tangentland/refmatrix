@@ -99,11 +99,9 @@ empty cell, an out-of-set cell or a contradiction). The value sets of the prior-
 
 ## One pass, and close the loop (L165, L166)
 
-You review a large change once. Authors now answer `workflow/SELF_AUDIT.md` in their summary:
-check their answers against reality first (re-run their "ran it for real" command, re-grep their
-census). For every BULLSHIT, name the self-audit question that should have caught it, or say
-"none would have" and propose a new question or a lint (name the mechanical rule). Only BULLSHIT
-earns a second round.
+The one-pass rules, the severity table and the self-audit question you name per BULLSHIT live in
+the `bsd-pass` skill (`.claude/skills/bsd-pass/SKILL.md` `#one-pass`), preloaded; the questions
+themselves are the `self-audit` skill.
 
 ## Check the test discipline (CLAUDE.md #test-discipline)
 
