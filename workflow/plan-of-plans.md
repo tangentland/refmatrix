@@ -90,7 +90,7 @@ on the other except at the points named here. The `group` column gives each row'
 
 | # | item | state | refs |
 |---|---|---|---|
-| 1 | **Window 1, ask mode** (I1.c's 15 denies as `ask`) | flip merged `85adc685`; release 0.89.0 cut `0e02f931`, gate in flight: full-0890 (rmxtest7) ∥ bsd-0890 (`/Volumes/littlebig/refmatrix-bsd-0890`); then deploy, install with backups | L351, L355, L356 |
+| 1 | **Window 1, ask mode** (I1.c's 15 denies as `ask`) | flip merged `85adc685`; 0.89.0 cut `0e02f931`; held by bsd-0890's B1 (bug-388): fix-0890-b1 in flight (`/Volumes/littlebig/refmatrix-fix-0890-b1`); full-0890 running; then the confirm by probe, deploy, install with backups | L351, L355, L356 |
 | 2 | **H1.c2, then H1.c3** (composition) | H1.c2 in flight: build-h1c2 (`/Volumes/littlebig/refmatrix-h1c2`; one ch-bsd pass before merge, deploy path); H1.c3 next | L352, L355 |
 | 3 | **I1.g's GREEN, then window 2** (ask) | RED done `d1d33de8` (red-i1g); GREEN after 2; one ch-bsd pass (critical path) | L343, L344, L357 |
 | 4 | **29.5, lean:** the `cli.py` package move | spec approved (`46e58b2a`); build starts after 0.89.0 is cut, beside 2-3 (none of them edits `cli.py`) | L355 (b) |
