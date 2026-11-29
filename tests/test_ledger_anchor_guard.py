@@ -238,9 +238,9 @@ def test_the_lint_gate_fails_on_a_cut_bullet():
         out = _out(r)
         assert r.returncode == 1, out
         assert "workflow/bullshit/archive.md" in out and "[ledger-no-anchor]" in out, out
-        lint = [l for l in r.stderr.splitlines() if l.startswith("gmd lint:")]
+        lint = [l for l in out.splitlines() if l.startswith("gmd lint:")]
         assert lint and " 0 errors" in lint[0], f"lint did not run clean beside the step:\n{out}"
-        assert "gmd parity: 0 divergent doc(s)" in r.stderr, f"parity did not run:\n{out}"
+        assert "gmd parity: 0 divergent doc(s)" in out, f"parity did not run:\n{out}"
     finally:
         shutil.rmtree(root)
 
@@ -263,11 +263,10 @@ def test_the_ledger_step_does_not_need_the_dev_interpreter():
     try:
         assert not (root / ".venv-eval").exists()
         wrapper = (root / "scripts" / "lint-gmd.sh").read_text().splitlines()
-        runs = [l.strip() for l in wrapper
-                if not l.lstrip().startswith("#") and re.search(r'"\$LEDGER"\s', l)
-                and not re.match(r"\s*\w+=", l)]
-        assert len(runs) == 1, f"expected one line that runs \"$LEDGER\": {runs!r}"
-        assert runs[0].split()[0] == "python3", f"the ledger step must run under python3: {runs!r}"
+        # The line that RUNS it: an interpreter, then "$LEDGER" (not its `-f` test).
+        runs = [m.group(1) for m in (re.match(r'\s*(\S+)\s+"\$LEDGER"\s', l) for l in wrapper)
+                if m]
+        assert runs == ["python3"], f"the ledger step must run once, under python3: {runs!r}"
         path = _path_without_dev_interpreter()
         py = shutil.which("python3", path=path)
         assert py, f"no python3 on PATH outside {sys.prefix}"

@@ -125,8 +125,9 @@ def test_a_helper_tree_runs_every_step():
         r = subprocess.run(["bash", str(root / "scripts" / "lint-gmd.sh")], capture_output=True,
                            text=True, cwd=root, env=gt.gate_env(), timeout=300)
         assert_gate_ran_clean(r)
+        out = r.stdout + r.stderr
         for line in ("gmd lint:", "gmd parity:", "ledger anchors: 1 ledger doc(s)"):
-            assert line in r.stderr, f"{line!r} missing: a step did not run\n{r.stderr}"
+            assert line in out, f"{line!r} missing: a step did not run\n{out}"
     finally:
         shutil.rmtree(root)
 
