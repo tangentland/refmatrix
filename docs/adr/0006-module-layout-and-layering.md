@@ -11,8 +11,11 @@ metadata:
 # ADR-0006: Module layout and import layering {#root}
 
 **Status:** Accepted 2026-11-29 (Q124 = a, L348) · **Date:** 2026-11-29 ·
-**Implementation:** plan-29 task 29.5 (POP row 7), which is re-specced from this ADR at entry;
-the two layering exceptions close in 29.3 slice h; path citations and unit globs follow in 29.6
+**Implementation:** plan-29 task 29.5 (POP row 7) builds the `cli` package, the import census, one
+copy under `-m` and the ceiling for `cli/` members (the user, L355 (b)). Decided here and **not
+built before the mod:** `Store` as mixins, the private-name census, and the ceiling with its
+exception rows for every other module; they are re-evaluated after it. The two layering
+exceptions close in 29.3 slice h; path citations and unit globs follow in 29.6
 
 `cli.py` and `store.py` are split into several files each, and nothing else about them changes.
 Each stays **one namespace**: the name tests patch, the name callers import, and the name moved
