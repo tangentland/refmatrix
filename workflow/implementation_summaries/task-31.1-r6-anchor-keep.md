@@ -250,9 +250,15 @@ Focused set on `4e290ca0` (`311r6-fold-focused`): **567 passed, exit 0, no leak 
 Each mutant was run on its killing test; the logs are `311r6-fold-mut-<n>`. RED's two files on
 `4e290ca0` (`311r6-fold-green-2`) gave 35 passed, exit 0, no leak line.
 
-What is not pinned:
-- `unlink_many`'s fragment-bit discard: the tests read `entity_links`;
-- the `coref` clear was on this list, until RED pinned it ([[#fold-l326-l328]]).
+Nothing on the fold's delete path is unpinned now:
+- **The `coref` clear** is pinned by RED's
+  `test_b1_bridge_coref_links_of_the_old_version_go_and_another_memorys_stay`
+  (`RMX_INGEST_COREF=1`; `a429d85e` / `4a3cda81`).
+- **`unlink_many`'s fragment-bit discard** is pinned by RED's `b780f4a4`,
+  `test_b1_query_path_drops_the_old_body_term_after_an_edit[in-process|daemon]`. Through
+  `rmx query --explain`, `mentions:zanzibar` no longer returns `adoc#sec` after the edit, and
+  `mentions:quokka` does. RED's discard-off mutant `38903037` fails both legs
+  (`311r6-query-mut`).
 
 {#fold-unpinned}
 
@@ -276,7 +282,9 @@ provenance, never on the row's `protected` flag.
   `RMX_INGEST_COREF=1`).
 
 RED's two files on the merged head `7fb2924c` (`311r6-l328-green`, source unchanged from
-`4e290ca0`): **37 passed, exit 0, no leak line**. {#fold-l326-l328}
+`4e290ca0`): **37 passed, exit 0, no leak line**. On the merged head `d1e0928d` (RED's
+`b780f4a4` merged; source still `4e290ca0`), the same two files (`311r6-b780-green`): **39 passed,
+exit 0, no leak line**. {#fold-l326-l328}
 
 ## Verify set {#verify}
 
