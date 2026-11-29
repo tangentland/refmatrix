@@ -195,10 +195,9 @@ ROLE_NAMES_A_PROJECT = "a role line that names a project"
 # dangling citation in every other project. Two to four digits, standing alone.
 _LQ_ID = re.compile(r"(?<![\w-])[LQ]\d{2,4}(?![\w-])")
 LQ_ID = "a ruling or question id (L-row / Q-row)"
-# The ONE exemption (lead ruling on the r1 fold): ch-bsd's `#severity-levels` section is held
-# byte-identical to base by task-H1.b #d1 and I1.d AC-3 (`bsd-pass` diffs its table against
-# it), so the `L213` inside it stays until I1.d moves the table. Only that section of that file.
-_LQ_EXEMPT_SECTIONS = {"agents/ch-bsd.md": "severity-levels"}
+# No exemption since bsd-pass r4 (2026-11-29): the one the r1 fold ruled (ch-bsd's
+# `#severity-levels`, held byte-identical to base for its `L213`) went when I1.d moved the table
+# to `bsd-pass` and r4 made that section a pointer with no L/Q id.
 
 
 def section_line_numbers(text: str, anchor: str) -> "set[int]":
@@ -227,13 +226,11 @@ def project_specifics(name: str, text: str) -> "list[str]":
     """`name:line: pattern` for every line of `text` that carries a project-specific form, and
     `name:line: a role line that names a project` for a `You are ...` line naming one."""
     out = []
-    exempt = (section_line_numbers(text, _LQ_EXEMPT_SECTIONS[name])
-              if name in _LQ_EXEMPT_SECTIONS else set())
     for i, line in enumerate(text.splitlines(), 1):
         out += [f"{name}:{i}: {pat}" for pat in _PROJECT_SPECIFIC if pat in line]
         if _ROLE_LINE.match(line) and _NAMES_A_PROJECT.search(line):
             out.append(f"{name}:{i}: {ROLE_NAMES_A_PROJECT}")
-        if _LQ_ID.search(line) and i not in exempt:
+        if _LQ_ID.search(line):
             out.append(f"{name}:{i}: {LQ_ID}")
     return out
 
@@ -294,12 +291,12 @@ def test_project_specifics_guard_fails_on_a_planted_line(line, pattern):
 
 
 @pytest.mark.parametrize("where,reported", [("before-the-section", True),
-                                             ("inside-the-section", False),
+                                             ("inside-the-section", True),
                                              ("after-the-section", True)])
-def test_lq_row_exemption_covers_only_ch_bsds_severity_table(where, reported):
-    """S-2's one exemption is the byte-identical `#severity-levels` section of ch-bsd, nothing
-    else: an L-row planted on the line before its heading, or on the first line of the next
-    section, is reported; one planted inside it is not."""
+def test_lq_row_is_reported_in_and_around_ch_bsds_severity_section(where, reported):
+    """S-2 with no exemption (bsd-pass r4): ch-bsd's `#severity-levels` section is a pointer,
+    so an L-row planted inside it is reported like one on the line before its heading or on
+    the first line of the next section (the r1 fold's exemption is gone)."""
     files = dict(_packaged_markdown())
     name = "agents/ch-bsd.md"
     assert name in files, f"{name} is not packaged"

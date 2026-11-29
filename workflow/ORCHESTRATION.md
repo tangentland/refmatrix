@@ -54,7 +54,7 @@ rel: depends-on -> [[plan-of-plans#ledgers]]
 
 ## 3. Task and bug path {#task}
 
-**One path (L355, the user, 2026-11-29). It governs where the text below differs.** One agent writes the test and the change, with the test seen failing first by its E line; the lead reads the diff; the changed area's tests pass on a lane; merge. ch-bsd runs once per release, over the release's range, beside its full suite (L356), and once on a task that touches a critical path (L357: `src/` code that runs inside a hook, code that writes the store, the release / deploy path), before it merges. A BULLSHIT on shipped behaviour holds the merge or release; every other finding is a bug row. No RED/GREEN split, no mutation loop, no confirm pass, no replay gate, no measurement row before mod start. Rulings record only the user's decisions; the lead's go in commit messages. The POP gets one line per row, at merge. Progress is task merges and installed features per day. {#task-one-path}
+**One path (L355, the user, 2026-11-29). It governs where the text below differs.** One agent writes the test and the change, with the test seen failing first by its E line; the lead reads the diff; the changed area's tests pass on a lane; merge. ch-bsd runs once per release, over the release's range, beside its full suite (L356), and once on a task that touches a critical path (L357: `src/` code that runs inside a hook, code that writes the store, the release / deploy path), before it merges. What each finding earns, and what holds the merge or release, is the `bsd-pass` skill (`#severity`, `#repeats`, `#patterns`, `#docs`). No RED/GREEN split, no mutation loop, no confirm pass, no replay gate, no measurement row before mod start. Rulings record only the user's decisions; the lead's go in commit messages. The POP gets one line per row, at merge. Progress is task merges and installed features per day. {#task-one-path}
 
 **Small** (one module, a test-side fix, or under ~100 `src` lines, no change to a shared path):
 one **isolated** agent (`scripts/agent-isolated.sh`, a headless Claude as a local `rmxtestN` user, L174)
@@ -71,10 +71,8 @@ several modules):
 4. **Verify** (below).
 5. **Review: one ch-bsd pass** over the range. The pass, the severity levels and what each
    earns are the `bsd-pass` skill (`.claude/skills/bsd-pass/SKILL.md`, gated at the ch-bsd
-   dispatch; consequence package, L213). **Only BULLSHIT and GATE hold the merge (L337):** a
-   SKETCHY or MEH becomes a bug row with an owner, and is folded only when it is a one-line fix
-   in the same commit. After a fold there is no confirm pass unless the pass had a BULLSHIT; the
-   lead reads the fold diff and GREEN's mutant logs.
+   dispatch; consequence package, L213): what holds the merge and what becomes a bug row are its
+   `#severity`, `#repeats`, `#patterns` and `#docs`.
 6. **Summary** (short, on the branch) with the [[self-audit]] answers. Before the merge, the
    lead runs `scripts/ptest.sh --merge-gate` in the dev tree on the branch's sha. It runs the
    `devtree` tier, which no lane can run (Q99 = a, 2026-11-26; 29.4 `#r7`). Then **merge**

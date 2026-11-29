@@ -1597,10 +1597,13 @@ _SEVERITY_TABLE = (u.FIX / "i1d" / "ch-bsd-severity-table.txt").read_text(
     encoding="utf-8").splitlines()[1:]
 _F4_SENTENCE = ("for each BULLSHIT name the self-audit question that should have caught it; the "
                 "lead copies it into the row's `question` cell")
-# L337 (1)(2) (POP row V1): what rule 3 of #checklist-lead must say.
-_L337_ITEM3 = ("only BULLSHIT and GATE hold the merge",
-               "SKETCHY and MEH -> a bug row with an owner",
-               "no confirm pass after a fold unless the pass had a BULLSHIT")
+# What rule 3 of #checklist-lead must say: L337 (1)(2) (POP row V1) as bsd-pass r4 restates it
+# (bsd-pass-r4-text #file-a, approved by the user 2026-11-29: GATE gone, misleading docs fixed
+# before the merge).
+_L337_ITEM3 = ("only BULLSHIT holds the merge or release",
+               "misleading documentation",
+               "a bug row with an owner",
+               "no further round")
 
 
 def _holds_table(text: str, rows: "list[str]") -> "list[str]":
@@ -1611,15 +1614,16 @@ def _holds_table(text: str, rows: "list[str]") -> "list[str]":
 
 @pytest.mark.parametrize("planted", [False, True], ids=["bsd-pass", "planted-changed-cell"])
 def test_bsd_pass_is_the_one_home(planted):
-    """task-I1.d AC-3: bsd-pass holds ch-bsd.md's severity table (as it stood at the base sha,
-    pinned in `tests/fixtures/instruction_units/i1d/`, its SKETCHY and MEH Action cells as L337
-    (1) changed them) unchanged, line for line, F4's sentence ([[task-b1-f4-f7#d3]]) and L337's
-    rule 3. The planted case changes one cell and must not be found."""
+    """task-I1.d AC-3: bsd-pass holds the severity table (pinned in
+    `tests/fixtures/instruction_units/i1d/`, as bsd-pass r4 states it: BULLSHIT, SKETCHY, MEH;
+    GATE gone) line for line, F4's sentence ([[task-b1-f4-f7#d3]]) and rule 3 (L337 as r4
+    restates it). The planted case changes one cell and must not be found."""
     rows = list(_SEVERITY_TABLE)
-    assert len(rows) == 6 and rows[2].startswith("| **BULLSHIT**"), rows
+    assert len(rows) == 5 and rows[2].startswith("| **BULLSHIT**"), rows
     if planted:
         # the guard over a text that holds the table with one cell changed
-        text = "\n".join(rows).replace("survives every test", "survives most tests")
+        text = "\n".join(rows).replace("a first breach of a project instruction",
+                                       "a breach of a project instruction")
         assert _holds_table(text, rows) == [rows[3]], "the guard cannot fail"
         return
     path = _skill_file("bsd-pass")
@@ -1634,8 +1638,9 @@ def test_bsd_pass_is_the_one_home(planted):
     assert item5, f"bsd-pass #checklist-lead has no item 5:\n{lead}"
     gone = [c for c in ("question", "prior", "reach", "class") if f"`{c}`" not in item5.group(0)]
     assert not gone, f"bsd-pass #checklist-lead item 5 does not name the cells {gone}"
-    # L337 (1)(2), POP row V1: only BULLSHIT and GATE hold the merge; no confirm pass after a
-    # fold unless the pass had a BULLSHIT.
+    # L337 (1)(2), POP row V1, as bsd-pass r4 restates it: only BULLSHIT holds the merge or
+    # release; misleading documentation is fixed before it; the rest is a bug row; no further
+    # round after the one confirm.
     item3 = re.search(r"(?ms)^3\.\s.*?(?=^\d+\.\s|^\S|\Z)", lead)
     assert item3, f"bsd-pass #checklist-lead has no item 3:\n{lead}"
     said = " ".join(item3.group(0).split()).lower()
