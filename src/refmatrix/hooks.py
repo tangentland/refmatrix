@@ -176,6 +176,43 @@ disown
 }
 
 
+# task-I1.e #d3 (plan-32; ADR-0007 #t4-two-triggers): trigger one, the hard stop. Rendered only
+# where a check is compiled and the `instructions` option is on (`wants_commit_msg`), so it is
+# not in GIT_HOOK_SCRIPTS, which every `--apply` installs and which the bug-212 tests walk as
+# sync hooks; `GENERATED_GIT_HOOKS` holds both, and bug-209's parity leg compares every one.
+# It calls `rmx` through the PATH every generated hook exports (L304 (10)), never an absolute
+# path: a missing `rmx` stops the commit with one line naming it, never passes. The event, the
+# files and the range are read by `rmx rules check --on auto` (`checks.hook_context`): `merge`
+# when MERGE_HEAD exists, `release` when the staged diff changes the version line of
+# pyproject.toml, else `commit`. `$1` is git's message file.
+COMMIT_MSG_HOOK = r"""#!/usr/bin/env bash
+# refmatrix: run this repository's instruction checks on the commit being made (task-I1.e D3)
+export PATH="$HOME/bin:$HOME/.local/bin:$PATH"
+ROOT="$(git rev-parse --show-toplevel)" || { echo "refmatrix: commit-msg: not in a git work tree; the commit is stopped" >&2; exit 1; }
+if ! command -v rmx >/dev/null 2>&1; then
+  echo "refmatrix: commit-msg: rmx is not on PATH ($PATH), so this repository's checks cannot run; the commit is stopped" >&2
+  exit 1
+fi
+cd "$ROOT" || exit 1
+exec rmx rules check --on auto --message "$1"
+"""
+
+GENERATED_GIT_HOOKS: dict[str, str] = {**GIT_HOOK_SCRIPTS, "commit-msg": COMMIT_MSG_HOOK}
+
+
+def wants_commit_msg(project_root: Path, instructions: "list[str] | None",
+                     compiled: "bytes | None") -> bool:
+    """D3's render rule: the `commit-msg` hook exists only where the `instructions` option is
+    on and the compiled table holds a check (M6: never in a project with no check)."""
+    if not instructions or compiled is None:
+        return False
+    try:
+        units = json.loads(compiled).get("units") or []
+    except ValueError:
+        return False
+    return any(isinstance(u, dict) and u.get("kind") == "check" for u in units)
+
+
 def _claude_hook_block(refmatrix_root: Path, primer: bool = True,
                        scan_prompt: bool = True,
                        memory_hooks: bool = True, *,
@@ -703,7 +740,8 @@ def _add_instruction_entries(block: dict, refmatrix_root: Path,
       report of `hook_failures.jsonl` (D8, D9), rendered whenever the option lists any event
       (counting is on then; bsd-i1b3 r1 B3). Its
       shell preamble says, in one line, that `rmx` is not on PATH when it is not.
-    - PreToolUse and PostToolUse, NO matcher (the prefilter decides): `_dispatch_cmd`, each
+    - PreToolUse (no matcher: the prefilter decides) and PostToolUse (matcher: the tools its
+      units bind, L314 (5)): `_dispatch_cmd`, each
       rendered when its event is listed AND a compiled unit's outcome lands on it
       (`instructions.delivery_events`, RED's trap 1; a `context` unit's `post` fallback lands
       on PostToolUse). It carries a Claude Code `timeout`; the dispatcher stops one second
@@ -731,12 +769,19 @@ def _add_instruction_entries(block: dict, refmatrix_root: Path,
     if tool_events:
         from refmatrix import instructions as instructions_mod
         landing = instructions_mod.delivery_events(Path(refmatrix_root).parent)
+        # L314 (5): the PostToolUse entry is narrowed to the tools its units bind (the
+        # packaged checks bind Bash), so other tool calls never start its bash. PreToolUse
+        # keeps no matcher (task-I1.b3 D1: the prefilter decides).
+        matchers = instructions_mod.delivery_matchers(Path(refmatrix_root).parent) or {}
         for ev in tool_events:
             if landing is not None and ev not in landing:
                 continue
-            hooks.setdefault(ev, []).append(
-                {"hooks": [{"type": "command", "command": _dispatch_cmd(refmatrix_root, ev),
-                            "timeout": instructions_mod.DISPATCH_TIMEOUT_S}]})
+            entry: dict = {"hooks": [{"type": "command",
+                                      "command": _dispatch_cmd(refmatrix_root, ev),
+                                      "timeout": instructions_mod.DISPATCH_TIMEOUT_S}]}
+            if ev == "PostToolUse" and matchers.get(ev):
+                entry = {"matcher": matchers[ev], **entry}
+            hooks.setdefault(ev, []).append(entry)
 
 
 def _fire_rmx(refmatrix_root: Path, event: str) -> str:
@@ -898,7 +943,11 @@ def install(
                                   orphans=composed.orphans)
 
     if git:
-        out.extend(_install_git_hooks(project_root, apply=apply, force=force))
+        want_msg = wants_commit_msg(
+            project_root, instructions,
+            artifacts.get(_compiled_rel()) if artifacts is not None else None)
+        out.extend(_install_git_hooks(project_root, apply=apply, force=force,
+                                      commit_msg=want_msg))
     if claude:
         out.extend(_install_claude_hooks(project_root, refmatrix_root,
                                          scope=scope, apply=apply, force=force,
@@ -1310,9 +1359,13 @@ def _read_text(path: Path) -> "tuple[str | None, str | None]":
         return None, f"{type(e).__name__}: {e.strerror or e}"
 
 
-def _check_git_hooks(project_root: Path) -> "tuple[bool, list[str]]":
+def _check_git_hooks(project_root: Path,
+                     commit_msg: bool = False) -> "tuple[bool, list[str]]":
     """bug-209: each `.git/hooks/<name>` that carries the refmatrix marker equals this
-    version's `GIT_HOOK_SCRIPTS[name]`; a hook without the marker is listed, never failed."""
+    version's `GENERATED_GIT_HOOKS[name]`; a hook without the marker is listed, never failed.
+    task-I1.e D3: with `commit_msg` (the render has the hook) a missing `commit-msg` is drift
+    (RED's trap 9, L304); without it a marked `commit-msg` is drift too (rendered for no
+    check)."""
     hooks_dir = Path(project_root) / ".git" / "hooks"
     if not (Path(project_root) / ".git").is_dir():
         return True, ["  git hooks: no .git directory here, none compared"]
@@ -1331,8 +1384,13 @@ def _check_git_hooks(project_root: Path) -> "tuple[bool, list[str]]":
         if not GIT_HOOK_MARKER_RE.search(text):
             lines.append(f"  local     {rel} (no refmatrix marker; not compared)")
             continue
-        want = GIT_HOOK_SCRIPTS.get(p.name)
-        if want is None:
+        want = GENERATED_GIT_HOOKS.get(p.name)
+        if p.name == "commit-msg" and not commit_msg:
+            ok = False
+            lines.append(f"  drift     {rel}: a generated commit-msg hook, and this project "
+                         "compiles no check or has the instructions option off (`rmx "
+                         "install-hooks --apply` removes it)")
+        elif want is None:
             ok = False
             lines.append(f"  drift     {rel}: carries the refmatrix marker, but this version "
                          "renders no such hook (remove it, or `rmx install-hooks --apply "
@@ -1344,6 +1402,10 @@ def _check_git_hooks(project_root: Path) -> "tuple[bool, list[str]]":
             lines += _diff_lines(rel, want, text)
         else:
             lines.append(f"  generated {rel}")
+    if commit_msg and not (hooks_dir / "commit-msg").is_file():
+        ok = False
+        lines.append("  missing   .git/hooks/commit-msg: a check is compiled and the "
+                     "instructions option is on; run `rmx install-hooks --apply --force`")
     return ok, lines
 
 
@@ -1511,7 +1573,13 @@ def check_artifacts(project_root: Path) -> "tuple[bool, str]":
             lines.append(f"  fixture FAILED {lf.unit.id} {r.side}[{r.index}] ({lf.where}): "
                          f"{r.reason}")
     lines += _check_agents_and_commands(project_root)
-    ok_git, git_lines = _check_git_hooks(project_root)
+    try:
+        recorded = recorded_instructions(project_root)
+    except ValueError:
+        recorded = None                 # `check` (the settings leg) names the unreadable file
+    ok_git, git_lines = _check_git_hooks(project_root,
+                                         commit_msg=wants_commit_msg(project_root, recorded,
+                                                                     compiled))
     ok = ok and ok_git
     lines += git_lines
     return ok, "\n".join(lines)
@@ -1565,7 +1633,17 @@ def check_all(project_root: Path) -> CheckReport:
     return CheckReport(ok_s, ok_a, "\n".join(t for t in (text_s, text_a) if t))
 
 
-def _install_git_hooks(project_root: Path, apply: bool, force: bool) -> list[str]:
+def _compiled_rel() -> str:
+    from refmatrix.instructions import COMPILED_REL
+    return COMPILED_REL
+
+
+def _install_git_hooks(project_root: Path, apply: bool, force: bool,
+                       commit_msg: bool = False) -> list[str]:
+    """Write the sync hooks (`GIT_HOOK_SCRIPTS`) and, when `commit_msg` (D3's render rule,
+    `wants_commit_msg`), the generated `commit-msg` hook. A generated `commit-msg` the render no
+    longer has (the last check removed, the option turned off) is removed, or it would keep
+    judging commits against a table it no longer matches."""
     out: list[str] = []
     git_dir = project_root / ".git"
     if not git_dir.is_dir():
@@ -1573,7 +1651,18 @@ def _install_git_hooks(project_root: Path, apply: bool, force: bool) -> list[str
         return out
     hooks_dir = git_dir / "hooks"
     hooks_dir.mkdir(exist_ok=True)
-    for name, script in GIT_HOOK_SCRIPTS.items():
+    scripts = dict(GIT_HOOK_SCRIPTS)
+    if commit_msg:
+        scripts["commit-msg"] = COMMIT_MSG_HOOK
+    else:
+        stale = hooks_dir / "commit-msg"
+        text, _err = _read_text(stale) if stale.is_file() else (None, None)
+        if text is not None and GIT_HOOK_MARKER_RE.search(text):
+            out.append(f"[green]remove[/] {stale} (no check is compiled, or the instructions "
+                       "option is off)")
+            if apply:
+                stale.unlink()
+    for name, script in scripts.items():
         target = hooks_dir / name
         if target.exists() and not force:
             out.append(f"[yellow]skip[/] {target} (exists; pass --force to overwrite)")

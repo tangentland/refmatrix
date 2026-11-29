@@ -1,0 +1,37 @@
+# local-lane slot=rmxtest3 sha=ace024a8cc4933b0b86f4275c07ae5a6bcb1a586 start=2026-11-27 00:38:57 load={ 11.65 9.19 7.75 }
+pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest3/lane/runs.noindex/i1e-green-mut-M5.CF8J/src/refmatrix as checked-hash (bug-037)
+F                                                                        [100%]
+=================================== FAILURES ===================================
+____________________ test_unrunnable_check_fails[times-out] ____________________
+
+case = 'times-out'
+no_check_pp = '/private/tmp/pytest-of-rmxtest3/pytest-278/nocheck0:/Users/rmxtest3/lane/runs.noindex/i1e-green-mut-M5.CF8J/tests/sandbox_site'
+
+    @pytest.mark.parametrize("case", list(_AC3))
+    def test_unrunnable_check_fails(case, no_check_pp):
+        """AC-3 (D2). A check whose command does not exist, one that is not executable, and one
+        that outlives the test-sized timeout (`RMX_CHECK_TIMEOUT_S=2`) each fail as `could not run`,
+        named, and the commit is stopped (M4: cannot-start counts as passed; M5: no timeout). The
+        timed-out commit returns well inside the 45 s the command asks for. HEAD: no hook, the
+        commit is made."""
+        root, proj = iu.sandbox()
+        uid = f"i1e-unrunnable-{case}"
+        iu.install_check(proj, uid, "commit", _AC3[case], f"I1E-UNRUNNABLE {case}.")
+        env = iu.checks_repo(root, proj, {"a.txt": "a\n",
+                                           "scripts/i1e-noexec.sh": "#!/bin/sh\nexit 0\n"},
+                             PYTHONPATH=no_check_pp, **{iu.CHECK_TIMEOUT_ENV: "2"})
+        os.chmod(proj / "scripts" / "i1e-noexec.sh", 0o644)
+        before = iu.head(proj, env)
+        iu.write_files(proj, {"a.txt": "a2\n"})
+        iu.git_ok(proj, "add", "a.txt", env=env)
+        rc, out, secs = iu.run_bounded(["git", "commit", "-m", "i1e: unrunnable"], cwd=proj,
+                                       env=env, timeout=40)
+>       assert rc is not None, f"M5: the commit waited out the check's sleep ({secs:.0f}s)"
+E       AssertionError: M5: the commit waited out the check's sleep (40s)
+E       assert None is not None
+
+tests/test_instruction_checks.py:203: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_instruction_checks.py::test_unrunnable_check_fails[times-out]
+1 failed in 41.28s
+exit 1

@@ -1,0 +1,54 @@
+# local-lane slot=rmxtest2 sha=f0eb74f04dc3749afb25c385b47c7cbac771028c start=2026-11-27 00:39:11 load={ 11.76 9.35 7.83 }
+pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest2/lane/runs.noindex/i1e-green-mut-M6.Xjq0/src/refmatrix as checked-hash (bug-037)
+F.                                                                       [100%]
+=================================== FAILURES ===================================
+_____________ test_check_covers_git_hooks[no-check-no-commit-msg] ______________
+
+case = 'no-check-no-commit-msg'
+request = <FixtureRequest for <Function test_check_covers_git_hooks[no-check-no-commit-msg]>>
+
+    @pytest.mark.parametrize("case", _GIT_CASES + _COMMIT_MSG_CASES)
+    def test_check_covers_git_hooks(case, request):
+        """AC-5 (bug-209). Installed git hooks compare clean; a hook that keeps the refmatrix marker
+        but runs another body (the pre-26.2 silent one) fails `--check`, named; a hook without the
+        marker is listed, not failed. task-I1.e AC-4: the `commit-msg` cases (`_commit_msg_case`)."""
+        if case in _COMMIT_MSG_CASES:
+>           return _commit_msg_case(case, request.getfixturevalue("_no_check_site"))
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_hooks_reproducible.py:704: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+case = 'no-check-no-commit-msg'
+pp = '/private/tmp/pytest-of-rmxtest2/pytest-364/nocheck0:/Users/rmxtest2/lane/runs.noindex/i1e-green-mut-M6.Xjq0/tests/sandbox_site'
+
+    def _commit_msg_case(case: str, pp: str) -> None:
+        """task-I1.e AC-4 (D3; M6). With the instructions option on: a project with no check unit
+        (a refmatrix that ships none, and no local one) gets no `commit-msg` hook and `--check` is
+        clean; with one local check the hook is rendered with the refmatrix marker and `--check`
+        is clean; an edited hook body is drift naming `commit-msg`; a removed one is named too.
+        With the option off, a check unit renders no hook. HEAD: no `commit-msg` is ever rendered,
+        so the three `renders` cases fail."""
+        root, proj = _iu.sandbox()
+        _subprocess.run(["git", "init", "-q", str(proj)], check=True, capture_output=True,
+                        timeout=10)
+        if case != "no-check-no-commit-msg":
+            _iu.install_check(proj, "i1e-ac4", "commit", "true", "I1E-AC4 check.")
+        if case == "check-off-no-commit-msg":
+            r = _iu.apply(root, git=True, PYTHONPATH=pp)
+        else:
+            r = _iu.apply_checks(root, PYTHONPATH=pp)
+        assert r.returncode == 0, _iu.out_of(r)
+        hook = _iu.commit_msg_hook(proj)
+        if case in ("no-check-no-commit-msg", "check-off-no-commit-msg"):
+>           assert not hook.exists(), f"M6: a commit-msg hook was rendered for {case}"
+E           AssertionError: M6: a commit-msg hook was rendered for no-check-no-commit-msg
+E           assert not True
+E            +  where True = exists()
+E            +    where exists = PosixPath('/private/tmp/rmx-5lr8binn/r/1/.git/hooks/commit-msg').exists
+
+tests/test_hooks_reproducible.py:678: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_hooks_reproducible.py::test_check_covers_git_hooks[no-check-no-commit-msg]
+1 failed, 1 passed in 1.71s
+exit 1

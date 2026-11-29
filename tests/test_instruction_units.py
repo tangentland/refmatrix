@@ -2411,6 +2411,12 @@ def test_this_checkouts_local_units(uid, tmp_path):
             want = "gate" if FIRST_DENIES.get(uid, ("", "", "deny"))[2] == "gate" else None
             if want:
                 assert res.outcome == want, (uid, res)
+            # task-I1.e AC-8 (kept at the I1.d rebase; its own test of this name merged into
+            # this one): a local check's `fire` envelope gives `check`.
+            if unit.kind == "check":
+                assert res.outcome == "check", (uid, res)
+        elif unit.kind == "check":
+            assert not res.outcome, (uid, res)
         _through_the_command(path, unit, res.side, res.index, res.outcome,
                              tmp_path / f"{res.side}{res.index}")
 

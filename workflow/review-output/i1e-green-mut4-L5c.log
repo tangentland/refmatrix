@@ -1,0 +1,45 @@
+# local-lane slot=rmxtest1 sha=e80fe3a478bc6e75d7c0fb4a12e071c4725ef164 start=2026-11-27 06:29:48 load={ 5.86 8.91 9.33 }
+pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest1/lane/runs.noindex/i1e-green-mut4-L5c.YTNZ/src/refmatrix as checked-hash (bug-037)
+F                                                                        [100%]
+=================================== FAILURES ===================================
+__________________ test_post_leg_bind_and_once[git-C-commit] ___________________
+
+case = 'git-C-commit'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest1/pytest-821/test_post_leg_bind_and_once_gi0')
+no_check_pp_dispatch = '/private/tmp/pytest-of-rmxtest1/pytest-821/nocheck20:/Users/rmxtest1/lane/runs.noindex/i1e-green-mut4-L5c.YTNZ/tests/sandbox_site'
+
+    @pytest.mark.parametrize("case", list(_S2_SILENT) + ["git-C-commit", "repeat-same-head"])
+    def test_post_leg_bind_and_once(case, tmp_path, no_check_pp_dispatch):
+        """i1e-r1-S2 with M2 (L323 (1)). HEAD breaks a local check. `git merge-base`, `git log
+        --grep 'git merge'` and `git merge --abort` make no commit: the leg prints nothing.
+        `git -C <repo> commit` from another directory is judged (M2). The same unchanged HEAD
+        judged twice in one session (a second, failed `git commit`) is reported once.
+        a7e2bca5: the first three re-report HEAD, `-C` misses, the repeat re-reports."""
+        root, proj = iu.sandbox()
+        iu.install_check(proj, "i1e-s2", "commit", "exit 1", "I1E-S2 always fails.")
+        env = iu.checks_repo(root, proj, {"a.txt": "a\n"}, git_hooks=False,
+                             PYTHONPATH=no_check_pp_dispatch)
+        hooks = json.loads((proj / ".claude" / "settings.json").read_text())["hooks"]
+        iu.write_files(proj, {"a.txt": "a2\n"})
+        iu.git_ok(proj, "commit", "-q", "-am", "x", env=env)
+        pp = {"PYTHONPATH": no_check_pp_dispatch}
+        sess = f"s2{case}"
+        if case in _S2_SILENT:
+            ctx, _r = _leg(iu.as_post(iu.bash_env(proj, sess, _S2_SILENT[case], cwd=proj)),
+                           root, hooks, **pp)
+            assert not ctx, f"S2: `{_S2_SILENT[case]}` made no commit, yet the leg reported: {ctx!r}"
+            return
+        if case == "git-C-commit":
+            elsewhere = tmp_path / "elsewhere"
+            elsewhere.mkdir()
+            ctx, r = _leg(iu.as_post(iu.bash_env(proj, sess, f"git -C {proj} commit -am 'x'",
+                                                 cwd=elsewhere)), root, hooks, **pp)
+>           assert ctx and "i1e-s2" in ctx, f"M2: `git -C <repo> commit` was not judged: {ctx!r}"
+E           AssertionError: M2: `git -C <repo> commit` was not judged: None
+E           assert (None)
+
+tests/test_instruction_dispatch.py:1193: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_instruction_dispatch.py::test_post_leg_bind_and_once[git-C-commit]
+1 failed in 1.21s
+exit 1

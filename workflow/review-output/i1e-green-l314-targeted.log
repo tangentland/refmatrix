@@ -1,0 +1,170 @@
+# local-lane slot=rmxtest2 sha=93f2f492570c97e037f47ef16e55ed68d8d01992 start=2026-11-27 02:49:53 load={ 10.49 14.10 14.20 }
+pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest2/lane/runs.noindex/i1e-green-l314-targeted.Swhd/src/refmatrix as checked-hash (bug-037)
+.........................................................FFFFFF......... [ 69%]
+................................                                         [100%]
+=================================== FAILURES ===================================
+_________________ test_prefilter_starts_no_process[bash-miss] __________________
+
+case = 'bash-miss'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest2/pytest-386/test_prefilter_starts_no_proce0')
+
+    @pytest.mark.parametrize("case", list(_AC2))
+    def test_prefilter_starts_no_process(case, tmp_path):
+        """AC-2 (D2). Shims for `rmx`, `python3` and `python` first on PATH each append a line to
+        a sentinel and exec the real binary. A call whose raw envelope holds no prefilter literal
+        of its event (`rmfoo`, `shipit`, `migrations/`) -> exit 0, nothing on stdout or stderr, and
+        NO sentinel line: no `rmx` and no Python was started. A call that holds a literal -> the
+        sentinel names `rules fire` (`literal-only`: the literal is there, the pattern is not, so
+        Python runs, decides nothing and prints nothing). The tool events' dispatcher entries carry
+        no `matcher` (D1: the prefilter decides).
+        HEAD: no dispatcher command is generated."""
+        form, event, tool, ti, starts = _AC2[case]
+        root, proj, hooks = _setup()
+        for ev in iu.TOOL_EVENTS:
+            entry, _hk = iu.the_dispatcher(hooks, ev)
+>           assert entry.get("matcher") in (None, "", "*"), f"D1: {ev} dispatcher has a matcher: {entry}"
+E           AssertionError: D1: PostToolUse dispatcher has a matcher: {'matcher': 'Bash|Edit', 'hooks': [{'type': 'command', 'command': 'export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; export OBJC_DISABLE_INITIALIZE_FORK_SAFETY=YES; export TOKENIZERS_PARALLELISM=false; J=$(cat); P=; G=0; F=\'/private/tmp/rmx-jl173l_f/r/58/.claude/rmx-instructions.prefilter\'; if [ -r "$F" ]; then while IFS=$\'\\t\' read -r e p; do if [ "$e" = PostToolUse ]; then P=$p; G=1; break; fi; done < "$F"; fi; if [ $G = 1 ] && [ -n "$P" ]; then [[ $J =~ $P ]]; if [ $? -eq 1 ]; then exit 0; fi; fi; exec 3>&1; E=$( { printf \'%s\' "$J" | REFMATRIX_ROOT=\'/private/tmp/rmx-jl173l_f/r/58/.refmatrix\' rmx rules fire --event PostToolUse ; } 2>&1 1>&3 3>&- ); s=$?; exec 3>&-; if [ -n "$E" ]; then printf \'%s\\n\' "$E" >&2; fi; if [ $s -ne 0 ]; then L=${E##*$\'\\n\'}; LC_ALL=C; L=${L:0:200}; case $L in *[$\'\\xc0\'-$\'\\xf7\']) L=${L%?};; *[$\'\\xe0\'-$\'\\xf7\'][$\'\\x80\'-$\'\\xbf\']) L=${L%??};; *[$\'\\xf0\'-$\'\\xf7\'][$\'\\x80\'-$\'\\xbf\'][$\'\\x80\'-$\'\\xbf\']) L=${L%???};; esac; B=\'\\\'; Q=\'"\'; L=${L//"$B"/"$B$B"}; L=${L//"$Q"/"$B$Q"}; L=${L//$\'\\t\'/ }; L=${L//[[:cntrl:]]/}; if [ -d \'/private/tmp/rmx-jl173l_f/r/58/.refmatrix\' ]; then printf \'{"ts": %s, "hook": "rules fire PostToolUse", "kind": "dispatcher", "exit": %s, "stderr": "%s"}\\n\' "$(/bin/date +%s)" "$s" "$L" >> \'/private/tmp/rmx-jl173l_f/r/58/.refmatrix/hook_failures.jsonl\'; else printf \'rmx rules fire PostToolUse: failed (exit %s); no store at /private/tmp/rmx-jl173l_f/r/58/.refmatrix counts it\\n\' "$s" >&2; fi; fi; exit 0', 'timeout': 10}]}
+E           assert 'Bash|Edit' in (None, '', '*')
+E            +  where 'Bash|Edit' = <built-in method get of dict object at 0x10b51cd40>('matcher')
+E            +    where <built-in method get of dict object at 0x10b51cd40> = {'hooks': [{'command': 'export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; export OBJC_DISABLE...f/r/58/.refmatrix counts it\\n\' "$s" >&2; fi; fi; exit 0', 'timeout': 10, 'type': 'command'}], 'matcher': 'Bash|Edit'}.get
+
+tests/test_instruction_dispatch.py:239: AssertionError
+_________________ test_prefilter_starts_no_process[edit-miss] __________________
+
+case = 'edit-miss'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest2/pytest-386/test_prefilter_starts_no_proce1')
+
+    @pytest.mark.parametrize("case", list(_AC2))
+    def test_prefilter_starts_no_process(case, tmp_path):
+        """AC-2 (D2). Shims for `rmx`, `python3` and `python` first on PATH each append a line to
+        a sentinel and exec the real binary. A call whose raw envelope holds no prefilter literal
+        of its event (`rmfoo`, `shipit`, `migrations/`) -> exit 0, nothing on stdout or stderr, and
+        NO sentinel line: no `rmx` and no Python was started. A call that holds a literal -> the
+        sentinel names `rules fire` (`literal-only`: the literal is there, the pattern is not, so
+        Python runs, decides nothing and prints nothing). The tool events' dispatcher entries carry
+        no `matcher` (D1: the prefilter decides).
+        HEAD: no dispatcher command is generated."""
+        form, event, tool, ti, starts = _AC2[case]
+        root, proj, hooks = _setup()
+        for ev in iu.TOOL_EVENTS:
+            entry, _hk = iu.the_dispatcher(hooks, ev)
+>           assert entry.get("matcher") in (None, "", "*"), f"D1: {ev} dispatcher has a matcher: {entry}"
+E           AssertionError: D1: PostToolUse dispatcher has a matcher: {'matcher': 'Bash|Edit', 'hooks': [{'type': 'command', 'command': 'export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; export OBJC_DISABLE_INITIALIZE_FORK_SAFETY=YES; export TOKENIZERS_PARALLELISM=false; J=$(cat); P=; G=0; F=\'/private/tmp/rmx-jl173l_f/r/59/.claude/rmx-instructions.prefilter\'; if [ -r "$F" ]; then while IFS=$\'\\t\' read -r e p; do if [ "$e" = PostToolUse ]; then P=$p; G=1; break; fi; done < "$F"; fi; if [ $G = 1 ] && [ -n "$P" ]; then [[ $J =~ $P ]]; if [ $? -eq 1 ]; then exit 0; fi; fi; exec 3>&1; E=$( { printf \'%s\' "$J" | REFMATRIX_ROOT=\'/private/tmp/rmx-jl173l_f/r/59/.refmatrix\' rmx rules fire --event PostToolUse ; } 2>&1 1>&3 3>&- ); s=$?; exec 3>&-; if [ -n "$E" ]; then printf \'%s\\n\' "$E" >&2; fi; if [ $s -ne 0 ]; then L=${E##*$\'\\n\'}; LC_ALL=C; L=${L:0:200}; case $L in *[$\'\\xc0\'-$\'\\xf7\']) L=${L%?};; *[$\'\\xe0\'-$\'\\xf7\'][$\'\\x80\'-$\'\\xbf\']) L=${L%??};; *[$\'\\xf0\'-$\'\\xf7\'][$\'\\x80\'-$\'\\xbf\'][$\'\\x80\'-$\'\\xbf\']) L=${L%???};; esac; B=\'\\\'; Q=\'"\'; L=${L//"$B"/"$B$B"}; L=${L//"$Q"/"$B$Q"}; L=${L//$\'\\t\'/ }; L=${L//[[:cntrl:]]/}; if [ -d \'/private/tmp/rmx-jl173l_f/r/59/.refmatrix\' ]; then printf \'{"ts": %s, "hook": "rules fire PostToolUse", "kind": "dispatcher", "exit": %s, "stderr": "%s"}\\n\' "$(/bin/date +%s)" "$s" "$L" >> \'/private/tmp/rmx-jl173l_f/r/59/.refmatrix/hook_failures.jsonl\'; else printf \'rmx rules fire PostToolUse: failed (exit %s); no store at /private/tmp/rmx-jl173l_f/r/59/.refmatrix counts it\\n\' "$s" >&2; fi; fi; exit 0', 'timeout': 10}]}
+E           assert 'Bash|Edit' in (None, '', '*')
+E            +  where 'Bash|Edit' = <built-in method get of dict object at 0x10b434140>('matcher')
+E            +    where <built-in method get of dict object at 0x10b434140> = {'hooks': [{'command': 'export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; export OBJC_DISABLE...f/r/59/.refmatrix counts it\\n\' "$s" >&2; fi; fi; exit 0', 'timeout': 10, 'type': 'command'}], 'matcher': 'Bash|Edit'}.get
+
+tests/test_instruction_dispatch.py:239: AssertionError
+_______________ test_prefilter_starts_no_process[subagent-miss] ________________
+
+case = 'subagent-miss'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest2/pytest-386/test_prefilter_starts_no_proce2')
+
+    @pytest.mark.parametrize("case", list(_AC2))
+    def test_prefilter_starts_no_process(case, tmp_path):
+        """AC-2 (D2). Shims for `rmx`, `python3` and `python` first on PATH each append a line to
+        a sentinel and exec the real binary. A call whose raw envelope holds no prefilter literal
+        of its event (`rmfoo`, `shipit`, `migrations/`) -> exit 0, nothing on stdout or stderr, and
+        NO sentinel line: no `rmx` and no Python was started. A call that holds a literal -> the
+        sentinel names `rules fire` (`literal-only`: the literal is there, the pattern is not, so
+        Python runs, decides nothing and prints nothing). The tool events' dispatcher entries carry
+        no `matcher` (D1: the prefilter decides).
+        HEAD: no dispatcher command is generated."""
+        form, event, tool, ti, starts = _AC2[case]
+        root, proj, hooks = _setup()
+        for ev in iu.TOOL_EVENTS:
+            entry, _hk = iu.the_dispatcher(hooks, ev)
+>           assert entry.get("matcher") in (None, "", "*"), f"D1: {ev} dispatcher has a matcher: {entry}"
+E           AssertionError: D1: PostToolUse dispatcher has a matcher: {'matcher': 'Bash|Edit', 'hooks': [{'type': 'command', 'command': 'export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; export OBJC_DISABLE_INITIALIZE_FORK_SAFETY=YES; export TOKENIZERS_PARALLELISM=false; J=$(cat); P=; G=0; F=\'/private/tmp/rmx-jl173l_f/r/60/.claude/rmx-instructions.prefilter\'; if [ -r "$F" ]; then while IFS=$\'\\t\' read -r e p; do if [ "$e" = PostToolUse ]; then P=$p; G=1; break; fi; done < "$F"; fi; if [ $G = 1 ] && [ -n "$P" ]; then [[ $J =~ $P ]]; if [ $? -eq 1 ]; then exit 0; fi; fi; exec 3>&1; E=$( { printf \'%s\' "$J" | REFMATRIX_ROOT=\'/private/tmp/rmx-jl173l_f/r/60/.refmatrix\' rmx rules fire --event PostToolUse ; } 2>&1 1>&3 3>&- ); s=$?; exec 3>&-; if [ -n "$E" ]; then printf \'%s\\n\' "$E" >&2; fi; if [ $s -ne 0 ]; then L=${E##*$\'\\n\'}; LC_ALL=C; L=${L:0:200}; case $L in *[$\'\\xc0\'-$\'\\xf7\']) L=${L%?};; *[$\'\\xe0\'-$\'\\xf7\'][$\'\\x80\'-$\'\\xbf\']) L=${L%??};; *[$\'\\xf0\'-$\'\\xf7\'][$\'\\x80\'-$\'\\xbf\'][$\'\\x80\'-$\'\\xbf\']) L=${L%???};; esac; B=\'\\\'; Q=\'"\'; L=${L//"$B"/"$B$B"}; L=${L//"$Q"/"$B$Q"}; L=${L//$\'\\t\'/ }; L=${L//[[:cntrl:]]/}; if [ -d \'/private/tmp/rmx-jl173l_f/r/60/.refmatrix\' ]; then printf \'{"ts": %s, "hook": "rules fire PostToolUse", "kind": "dispatcher", "exit": %s, "stderr": "%s"}\\n\' "$(/bin/date +%s)" "$s" "$L" >> \'/private/tmp/rmx-jl173l_f/r/60/.refmatrix/hook_failures.jsonl\'; else printf \'rmx rules fire PostToolUse: failed (exit %s); no store at /private/tmp/rmx-jl173l_f/r/60/.refmatrix counts it\\n\' "$s" >&2; fi; fi; exit 0', 'timeout': 10}]}
+E           assert 'Bash|Edit' in (None, '', '*')
+E            +  where 'Bash|Edit' = <built-in method get of dict object at 0x10b4585c0>('matcher')
+E            +    where <built-in method get of dict object at 0x10b4585c0> = {'hooks': [{'command': 'export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; export OBJC_DISABLE...f/r/60/.refmatrix counts it\\n\' "$s" >&2; fi; fi; exit 0', 'timeout': 10, 'type': 'command'}], 'matcher': 'Bash|Edit'}.get
+
+tests/test_instruction_dispatch.py:239: AssertionError
+_________________ test_prefilter_starts_no_process[post-miss] __________________
+
+case = 'post-miss'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest2/pytest-386/test_prefilter_starts_no_proce3')
+
+    @pytest.mark.parametrize("case", list(_AC2))
+    def test_prefilter_starts_no_process(case, tmp_path):
+        """AC-2 (D2). Shims for `rmx`, `python3` and `python` first on PATH each append a line to
+        a sentinel and exec the real binary. A call whose raw envelope holds no prefilter literal
+        of its event (`rmfoo`, `shipit`, `migrations/`) -> exit 0, nothing on stdout or stderr, and
+        NO sentinel line: no `rmx` and no Python was started. A call that holds a literal -> the
+        sentinel names `rules fire` (`literal-only`: the literal is there, the pattern is not, so
+        Python runs, decides nothing and prints nothing). The tool events' dispatcher entries carry
+        no `matcher` (D1: the prefilter decides).
+        HEAD: no dispatcher command is generated."""
+        form, event, tool, ti, starts = _AC2[case]
+        root, proj, hooks = _setup()
+        for ev in iu.TOOL_EVENTS:
+            entry, _hk = iu.the_dispatcher(hooks, ev)
+>           assert entry.get("matcher") in (None, "", "*"), f"D1: {ev} dispatcher has a matcher: {entry}"
+E           AssertionError: D1: PostToolUse dispatcher has a matcher: {'matcher': 'Bash|Edit', 'hooks': [{'type': 'command', 'command': 'export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; export OBJC_DISABLE_INITIALIZE_FORK_SAFETY=YES; export TOKENIZERS_PARALLELISM=false; J=$(cat); P=; G=0; F=\'/private/tmp/rmx-jl173l_f/r/61/.claude/rmx-instructions.prefilter\'; if [ -r "$F" ]; then while IFS=$\'\\t\' read -r e p; do if [ "$e" = PostToolUse ]; then P=$p; G=1; break; fi; done < "$F"; fi; if [ $G = 1 ] && [ -n "$P" ]; then [[ $J =~ $P ]]; if [ $? -eq 1 ]; then exit 0; fi; fi; exec 3>&1; E=$( { printf \'%s\' "$J" | REFMATRIX_ROOT=\'/private/tmp/rmx-jl173l_f/r/61/.refmatrix\' rmx rules fire --event PostToolUse ; } 2>&1 1>&3 3>&- ); s=$?; exec 3>&-; if [ -n "$E" ]; then printf \'%s\\n\' "$E" >&2; fi; if [ $s -ne 0 ]; then L=${E##*$\'\\n\'}; LC_ALL=C; L=${L:0:200}; case $L in *[$\'\\xc0\'-$\'\\xf7\']) L=${L%?};; *[$\'\\xe0\'-$\'\\xf7\'][$\'\\x80\'-$\'\\xbf\']) L=${L%??};; *[$\'\\xf0\'-$\'\\xf7\'][$\'\\x80\'-$\'\\xbf\'][$\'\\x80\'-$\'\\xbf\']) L=${L%???};; esac; B=\'\\\'; Q=\'"\'; L=${L//"$B"/"$B$B"}; L=${L//"$Q"/"$B$Q"}; L=${L//$\'\\t\'/ }; L=${L//[[:cntrl:]]/}; if [ -d \'/private/tmp/rmx-jl173l_f/r/61/.refmatrix\' ]; then printf \'{"ts": %s, "hook": "rules fire PostToolUse", "kind": "dispatcher", "exit": %s, "stderr": "%s"}\\n\' "$(/bin/date +%s)" "$s" "$L" >> \'/private/tmp/rmx-jl173l_f/r/61/.refmatrix/hook_failures.jsonl\'; else printf \'rmx rules fire PostToolUse: failed (exit %s); no store at /private/tmp/rmx-jl173l_f/r/61/.refmatrix counts it\\n\' "$s" >&2; fi; fi; exit 0', 'timeout': 10}]}
+E           assert 'Bash|Edit' in (None, '', '*')
+E            +  where 'Bash|Edit' = <built-in method get of dict object at 0x10c3417c0>('matcher')
+E            +    where <built-in method get of dict object at 0x10c3417c0> = {'hooks': [{'command': 'export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; export OBJC_DISABLE...f/r/61/.refmatrix counts it\\n\' "$s" >&2; fi; fi; exit 0', 'timeout': 10, 'type': 'command'}], 'matcher': 'Bash|Edit'}.get
+
+tests/test_instruction_dispatch.py:239: AssertionError
+____________________ test_prefilter_starts_no_process[hit] _____________________
+
+case = 'hit'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest2/pytest-386/test_prefilter_starts_no_proce4')
+
+    @pytest.mark.parametrize("case", list(_AC2))
+    def test_prefilter_starts_no_process(case, tmp_path):
+        """AC-2 (D2). Shims for `rmx`, `python3` and `python` first on PATH each append a line to
+        a sentinel and exec the real binary. A call whose raw envelope holds no prefilter literal
+        of its event (`rmfoo`, `shipit`, `migrations/`) -> exit 0, nothing on stdout or stderr, and
+        NO sentinel line: no `rmx` and no Python was started. A call that holds a literal -> the
+        sentinel names `rules fire` (`literal-only`: the literal is there, the pattern is not, so
+        Python runs, decides nothing and prints nothing). The tool events' dispatcher entries carry
+        no `matcher` (D1: the prefilter decides).
+        HEAD: no dispatcher command is generated."""
+        form, event, tool, ti, starts = _AC2[case]
+        root, proj, hooks = _setup()
+        for ev in iu.TOOL_EVENTS:
+            entry, _hk = iu.the_dispatcher(hooks, ev)
+>           assert entry.get("matcher") in (None, "", "*"), f"D1: {ev} dispatcher has a matcher: {entry}"
+E           AssertionError: D1: PostToolUse dispatcher has a matcher: {'matcher': 'Bash|Edit', 'hooks': [{'type': 'command', 'command': 'export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; export OBJC_DISABLE_INITIALIZE_FORK_SAFETY=YES; export TOKENIZERS_PARALLELISM=false; J=$(cat); P=; G=0; F=\'/private/tmp/rmx-jl173l_f/r/62/.claude/rmx-instructions.prefilter\'; if [ -r "$F" ]; then while IFS=$\'\\t\' read -r e p; do if [ "$e" = PostToolUse ]; then P=$p; G=1; break; fi; done < "$F"; fi; if [ $G = 1 ] && [ -n "$P" ]; then [[ $J =~ $P ]]; if [ $? -eq 1 ]; then exit 0; fi; fi; exec 3>&1; E=$( { printf \'%s\' "$J" | REFMATRIX_ROOT=\'/private/tmp/rmx-jl173l_f/r/62/.refmatrix\' rmx rules fire --event PostToolUse ; } 2>&1 1>&3 3>&- ); s=$?; exec 3>&-; if [ -n "$E" ]; then printf \'%s\\n\' "$E" >&2; fi; if [ $s -ne 0 ]; then L=${E##*$\'\\n\'}; LC_ALL=C; L=${L:0:200}; case $L in *[$\'\\xc0\'-$\'\\xf7\']) L=${L%?};; *[$\'\\xe0\'-$\'\\xf7\'][$\'\\x80\'-$\'\\xbf\']) L=${L%??};; *[$\'\\xf0\'-$\'\\xf7\'][$\'\\x80\'-$\'\\xbf\'][$\'\\x80\'-$\'\\xbf\']) L=${L%???};; esac; B=\'\\\'; Q=\'"\'; L=${L//"$B"/"$B$B"}; L=${L//"$Q"/"$B$Q"}; L=${L//$\'\\t\'/ }; L=${L//[[:cntrl:]]/}; if [ -d \'/private/tmp/rmx-jl173l_f/r/62/.refmatrix\' ]; then printf \'{"ts": %s, "hook": "rules fire PostToolUse", "kind": "dispatcher", "exit": %s, "stderr": "%s"}\\n\' "$(/bin/date +%s)" "$s" "$L" >> \'/private/tmp/rmx-jl173l_f/r/62/.refmatrix/hook_failures.jsonl\'; else printf \'rmx rules fire PostToolUse: failed (exit %s); no store at /private/tmp/rmx-jl173l_f/r/62/.refmatrix counts it\\n\' "$s" >&2; fi; fi; exit 0', 'timeout': 10}]}
+E           assert 'Bash|Edit' in (None, '', '*')
+E            +  where 'Bash|Edit' = <built-in method get of dict object at 0x10b510600>('matcher')
+E            +    where <built-in method get of dict object at 0x10b510600> = {'hooks': [{'command': 'export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; export OBJC_DISABLE...f/r/62/.refmatrix counts it\\n\' "$s" >&2; fi; fi; exit 0', 'timeout': 10, 'type': 'command'}], 'matcher': 'Bash|Edit'}.get
+
+tests/test_instruction_dispatch.py:239: AssertionError
+________________ test_prefilter_starts_no_process[literal-only] ________________
+
+case = 'literal-only'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest2/pytest-386/test_prefilter_starts_no_proce5')
+
+    @pytest.mark.parametrize("case", list(_AC2))
+    def test_prefilter_starts_no_process(case, tmp_path):
+        """AC-2 (D2). Shims for `rmx`, `python3` and `python` first on PATH each append a line to
+        a sentinel and exec the real binary. A call whose raw envelope holds no prefilter literal
+        of its event (`rmfoo`, `shipit`, `migrations/`) -> exit 0, nothing on stdout or stderr, and
+        NO sentinel line: no `rmx` and no Python was started. A call that holds a literal -> the
+        sentinel names `rules fire` (`literal-only`: the literal is there, the pattern is not, so
+        Python runs, decides nothing and prints nothing). The tool events' dispatcher entries carry
+        no `matcher` (D1: the prefilter decides).
+        HEAD: no dispatcher command is generated."""
+        form, event, tool, ti, starts = _AC2[case]
+        root, proj, hooks = _setup()
+        for ev in iu.TOOL_EVENTS:
+            entry, _hk = iu.the_dispatcher(hooks, ev)
+>           assert entry.get("matcher") in (None, "", "*"), f"D1: {ev} dispatcher has a matcher: {entry}"
+E           AssertionError: D1: PostToolUse dispatcher has a matcher: {'matcher': 'Bash|Edit', 'hooks': [{'type': 'command', 'command': 'export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; export OBJC_DISABLE_INITIALIZE_FORK_SAFETY=YES; export TOKENIZERS_PARALLELISM=false; J=$(cat); P=; G=0; F=\'/private/tmp/rmx-jl173l_f/r/63/.claude/rmx-instructions.prefilter\'; if [ -r "$F" ]; then while IFS=$\'\\t\' read -r e p; do if [ "$e" = PostToolUse ]; then P=$p; G=1; break; fi; done < "$F"; fi; if [ $G = 1 ] && [ -n "$P" ]; then [[ $J =~ $P ]]; if [ $? -eq 1 ]; then exit 0; fi; fi; exec 3>&1; E=$( { printf \'%s\' "$J" | REFMATRIX_ROOT=\'/private/tmp/rmx-jl173l_f/r/63/.refmatrix\' rmx rules fire --event PostToolUse ; } 2>&1 1>&3 3>&- ); s=$?; exec 3>&-; if [ -n "$E" ]; then printf \'%s\\n\' "$E" >&2; fi; if [ $s -ne 0 ]; then L=${E##*$\'\\n\'}; LC_ALL=C; L=${L:0:200}; case $L in *[$\'\\xc0\'-$\'\\xf7\']) L=${L%?};; *[$\'\\xe0\'-$\'\\xf7\'][$\'\\x80\'-$\'\\xbf\']) L=${L%??};; *[$\'\\xf0\'-$\'\\xf7\'][$\'\\x80\'-$\'\\xbf\'][$\'\\x80\'-$\'\\xbf\']) L=${L%???};; esac; B=\'\\\'; Q=\'"\'; L=${L//"$B"/"$B$B"}; L=${L//"$Q"/"$B$Q"}; L=${L//$\'\\t\'/ }; L=${L//[[:cntrl:]]/}; if [ -d \'/private/tmp/rmx-jl173l_f/r/63/.refmatrix\' ]; then printf \'{"ts": %s, "hook": "rules fire PostToolUse", "kind": "dispatcher", "exit": %s, "stderr": "%s"}\\n\' "$(/bin/date +%s)" "$s" "$L" >> \'/private/tmp/rmx-jl173l_f/r/63/.refmatrix/hook_failures.jsonl\'; else printf \'rmx rules fire PostToolUse: failed (exit %s); no store at /private/tmp/rmx-jl173l_f/r/63/.refmatrix counts it\\n\' "$s" >&2; fi; fi; exit 0', 'timeout': 10}]}
+E           assert 'Bash|Edit' in (None, '', '*')
+E            +  where 'Bash|Edit' = <built-in method get of dict object at 0x10c322380>('matcher')
+E            +    where <built-in method get of dict object at 0x10c322380> = {'hooks': [{'command': 'export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; export OBJC_DISABLE...f/r/63/.refmatrix counts it\\n\' "$s" >&2; fi; fi; exit 0', 'timeout': 10, 'type': 'command'}], 'matcher': 'Bash|Edit'}.get
+
+tests/test_instruction_dispatch.py:239: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_instruction_dispatch.py::test_prefilter_starts_no_process[bash-miss]
+FAILED tests/test_instruction_dispatch.py::test_prefilter_starts_no_process[edit-miss]
+FAILED tests/test_instruction_dispatch.py::test_prefilter_starts_no_process[subagent-miss]
+FAILED tests/test_instruction_dispatch.py::test_prefilter_starts_no_process[post-miss]
+FAILED tests/test_instruction_dispatch.py::test_prefilter_starts_no_process[hit]
+FAILED tests/test_instruction_dispatch.py::test_prefilter_starts_no_process[literal-only]
+6 failed, 98 passed in 120.60s (0:02:00)
+exit 1

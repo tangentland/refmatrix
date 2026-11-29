@@ -1,0 +1,77 @@
+# local-lane slot=rmxtest3 sha=a368049bf977fe917fdecd4c1d9dd62aa6cace79 start=2026-11-27 00:38:51 load={ 10.84 9.00 7.67 }
+pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest3/lane/runs.noindex/i1e-green-mut-M4.ssEz/src/refmatrix as checked-hash (bug-037)
+FF                                                                       [100%]
+=================================== FAILURES ===================================
+____________________ test_unrunnable_check_fails[not-found] ____________________
+
+case = 'not-found'
+no_check_pp = '/private/tmp/pytest-of-rmxtest3/pytest-277/nocheck0:/Users/rmxtest3/lane/runs.noindex/i1e-green-mut-M4.ssEz/tests/sandbox_site'
+
+    @pytest.mark.parametrize("case", list(_AC3))
+    def test_unrunnable_check_fails(case, no_check_pp):
+        """AC-3 (D2). A check whose command does not exist, one that is not executable, and one
+        that outlives the test-sized timeout (`RMX_CHECK_TIMEOUT_S=2`) each fail as `could not run`,
+        named, and the commit is stopped (M4: cannot-start counts as passed; M5: no timeout). The
+        timed-out commit returns well inside the 45 s the command asks for. HEAD: no hook, the
+        commit is made."""
+        root, proj = iu.sandbox()
+        uid = f"i1e-unrunnable-{case}"
+        iu.install_check(proj, uid, "commit", _AC3[case], f"I1E-UNRUNNABLE {case}.")
+        env = iu.checks_repo(root, proj, {"a.txt": "a\n",
+                                           "scripts/i1e-noexec.sh": "#!/bin/sh\nexit 0\n"},
+                             PYTHONPATH=no_check_pp, **{iu.CHECK_TIMEOUT_ENV: "2"})
+        os.chmod(proj / "scripts" / "i1e-noexec.sh", 0o644)
+        before = iu.head(proj, env)
+        iu.write_files(proj, {"a.txt": "a2\n"})
+        iu.git_ok(proj, "add", "a.txt", env=env)
+        rc, out, secs = iu.run_bounded(["git", "commit", "-m", "i1e: unrunnable"], cwd=proj,
+                                       env=env, timeout=40)
+        assert rc is not None, f"M5: the commit waited out the check's sleep ({secs:.0f}s)"
+>       assert rc != 0, f"M4: an unrunnable check let the commit through:\n{out[-1500:]}"
+E       AssertionError: M4: an unrunnable check let the commit through:
+E         rmx rules check: 1 check(s) for commit passed
+E         [master 83d4e1f] i1e: unrunnable
+E          1 file changed, 1 insertion(+), 1 deletion(-)
+E         
+E       assert 0 != 0
+
+tests/test_instruction_checks.py:204: AssertionError
+_________________ test_unrunnable_check_fails[not-executable] __________________
+
+case = 'not-executable'
+no_check_pp = '/private/tmp/pytest-of-rmxtest3/pytest-277/nocheck0:/Users/rmxtest3/lane/runs.noindex/i1e-green-mut-M4.ssEz/tests/sandbox_site'
+
+    @pytest.mark.parametrize("case", list(_AC3))
+    def test_unrunnable_check_fails(case, no_check_pp):
+        """AC-3 (D2). A check whose command does not exist, one that is not executable, and one
+        that outlives the test-sized timeout (`RMX_CHECK_TIMEOUT_S=2`) each fail as `could not run`,
+        named, and the commit is stopped (M4: cannot-start counts as passed; M5: no timeout). The
+        timed-out commit returns well inside the 45 s the command asks for. HEAD: no hook, the
+        commit is made."""
+        root, proj = iu.sandbox()
+        uid = f"i1e-unrunnable-{case}"
+        iu.install_check(proj, uid, "commit", _AC3[case], f"I1E-UNRUNNABLE {case}.")
+        env = iu.checks_repo(root, proj, {"a.txt": "a\n",
+                                           "scripts/i1e-noexec.sh": "#!/bin/sh\nexit 0\n"},
+                             PYTHONPATH=no_check_pp, **{iu.CHECK_TIMEOUT_ENV: "2"})
+        os.chmod(proj / "scripts" / "i1e-noexec.sh", 0o644)
+        before = iu.head(proj, env)
+        iu.write_files(proj, {"a.txt": "a2\n"})
+        iu.git_ok(proj, "add", "a.txt", env=env)
+        rc, out, secs = iu.run_bounded(["git", "commit", "-m", "i1e: unrunnable"], cwd=proj,
+                                       env=env, timeout=40)
+        assert rc is not None, f"M5: the commit waited out the check's sleep ({secs:.0f}s)"
+>       assert rc != 0, f"M4: an unrunnable check let the commit through:\n{out[-1500:]}"
+E       AssertionError: M4: an unrunnable check let the commit through:
+E         rmx rules check: 1 check(s) for commit passed
+E         [master 9f5fd00] i1e: unrunnable
+E          1 file changed, 1 insertion(+), 1 deletion(-)
+E         
+E       assert 0 != 0
+
+tests/test_instruction_checks.py:204: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_instruction_checks.py::test_unrunnable_check_fails[not-found]
+FAILED tests/test_instruction_checks.py::test_unrunnable_check_fails[not-executable]
+2 failed in 2.79s
+exit 1

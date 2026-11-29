@@ -1,0 +1,49 @@
+# local-lane slot=rmxtest1 sha=115541fc723b781abf5ab398531a934ce3ebe59e start=2026-11-27 06:30:09 load={ 5.23 8.57 9.20 }
+pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest1/lane/runs.noindex/i1e-green-mut5-L1m.q4Ol/src/refmatrix as checked-hash (bug-037)
+.F                                                                       [100%]
+=================================== FAILURES ===================================
+___________________ test_hook_stop_says_commit_again[merge] ____________________
+
+case = 'merge'
+no_check_pp = '/private/tmp/pytest-of-rmxtest1/pytest-823/nocheck0:/Users/rmxtest1/lane/runs.noindex/i1e-green-mut5-L1m.q4Ol/tests/sandbox_site'
+
+    @pytest.mark.parametrize("case", ["commit", "merge"])
+    def test_hook_stop_says_commit_again(case, no_check_pp):
+        """i1e-r1-B1 (L323 (1)). At trigger one the hook stops a commit that was never made, so its
+        report says the commit was not made (fix, stage, commit again) and never `amend`: amend
+        would rewrite the PREVIOUS commit. A merge stopped with MERGE_HEAD held says to run
+        `git commit` after the fix, never `merge again` / amend. a7e2bca5: the report says "amend"."""
+        root, proj = iu.sandbox()
+        iu.install_check(proj, "i1e-b1", case, "exit 1", _B1_TEXT)
+        env = iu.checks_repo(root, proj, {"a.txt": "a\n"}, PYTHONPATH=no_check_pp)
+        if case == "merge":
+            argv = _merge(proj, env, {"t.txt": "t\n"}, "merge topic", pop=False)
+        else:
+            argv = _commit(proj, env, {"a.txt": "a2\n"}, "i1e: b1")
+        rc, out, _ = iu.run_bounded(argv, cwd=proj, env=env, timeout=60)
+        assert rc not in (0, None), f"fixture: the check did not stop the {case}:\n{out[-1500:]}"
+        assert not re.search(r"(?i)\bamend", out), f"B1: a trigger-one stop says amend:\n{out}"
+        # rmx's own lines (git prints its own "Not committing merge; use 'git commit'…").
+        mine = "\n".join(ln for ln in out.splitlines() if "rmx" in ln)
+        if case == "merge":
+            assert (proj / ".git" / "MERGE_HEAD").exists(), "fixture: MERGE_HEAD is not held"
+            assert "git commit" in mine, (
+                f"B1: rmx's report does not name a held MERGE_HEAD's next step `git commit`:\n{out}")
+            # The merge's own next step (L323 (1)), not the commit text that also names `git commit`
+            # (green-i1e's L1m: the MERGE_HEAD branch of the next step dropped).
+>           assert "MERGE_HEAD" in mine, (
+                f"B1: rmx's report does not say MERGE_HEAD is kept (the merge text):\n{out}")
+E           AssertionError: B1: rmx's report does not say MERGE_HEAD is kept (the merge text):
+E             rmx rules check: i1e-b1 fail (merge check, merge): exit 1
+E               I1E-B1-TEXT: the thing is missing. Add it.
+E             rmx rules check: 1 of 1 check(s) for merge did not pass
+E             rmx rules check: the commit was not made: fix, stage the fix, and run `git commit` again (HEAD is still the previous commit)
+E             Not committing merge; use 'git commit' to complete the merge.
+E             
+E           assert 'MERGE_HEAD' in 'rmx rules check: i1e-b1 fail (merge check, merge): exit 1\nrmx rules check: 1 of 1 check(s) for merge did not pass\nr...les check: the commit was not made: fix, stage the fix, and run `git commit` again (HEAD is still the previous commit)'
+
+tests/test_instruction_checks.py:723: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_instruction_checks.py::test_hook_stop_says_commit_again[merge]
+1 failed, 1 passed in 2.17s
+exit 1
