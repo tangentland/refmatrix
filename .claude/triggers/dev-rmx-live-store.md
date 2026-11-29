@@ -14,7 +14,10 @@ unit:
     # `--help` / `--version` anywhere in the call's own words, `-h` / `-V` only as its last
     # own word, and `version` after any subcommand path (`rmx install-hooks --help`,
     # `rmx memory -h`, `rmx version`), pass: they touch no store (L288 P7; fold 3, bsd-i1c
-    # c-B2; fold 4, L320 (2), c2-S1: a `-h` mid-call is an option, not help). Accepted
+    # c-B2; fold 4, L320 (2), c2-S1: a `-h` mid-call is an option, not help). Redirects
+    # after `-h` / `-V` (`2>&1`, `> x`, `>> x`, `< x`) are not words (L324 (2), r4-M1:
+    # `rmx memory -h 2>&1 | head -5` is help). `$PWD` / `${PWD}` in a root is the call's
+    # own directory (r4-S1); any other `$` root fails closed at cwd (c2-M2). Accepted
     # under-matches: `version` as a plain argument (`rmx context version`), and a trailing
     # `-h` that is not help (`rmx grep store_lock src/ -h`: grep's `-h` is no-filename,
     # its help is `--help` only), pass too.
@@ -28,13 +31,13 @@ unit:
     - event: PreToolUse
       tool: Bash
       match:
-        command: '^([A-Za-z_][A-Za-z0-9_]*=[^\s;&|]*\s+)*(([^\s=;&|]*/)?(env|time|nice|timeout|caffeinate)\s+([^\s;&|]+\s+)*?)?([^\s=;&|]*/)?\.venv-eval/bin/rmx(?!(\s+[^\s;&|]+)*?\s+(--help|--version)(?=\s|$)|(\s+[^\s;&|]+)*?\s+(-h|-V)(?=\s*$|\s+\|)|(\s+[a-z][a-z0-9-]*)*?\s+version(?=\s|$|[;&|)]))(?=\s|$|[;&|)])'
+        command: '^([A-Za-z_][A-Za-z0-9_]*=[^\s;&|]*\s+)*(([^\s=;&|]*/)?(env|time|nice|timeout|caffeinate)\s+([^\s;&|]+\s+)*?)?([^\s=;&|]*/)?\.venv-eval/bin/rmx(?!(\s+[^\s;&|]+)*?\s+(--help|--version)(?=\s|$)|(\s+[^\s;&|]+)*?\s+(-h|-V)(?=(\s+[0-9]*(&>>?|>>?|<)(&[0-9]+|&-|\s*[^\s;&|<>]+))*(\s*$|\s+\|))|(\s+[a-z][a-z0-9-]*)*?\s+version(?=\s|$|[;&|)]))(?=\s|$|[;&|)])'
       prefilter: 'venv-eval/bin/rmx'
       where: store
     - event: PreToolUse
       tool: Bash
       match:
-        command: '^([A-Za-z_][A-Za-z0-9_]*=[^\s;&|]*\s+)*(([^\s=;&|]*/)?(env|time|nice|timeout|caffeinate)\s+([^\s;&|]+\s+)*?)?([^\s=;&|]*/)?python[0-9.]*(\s+-\S+)*?\s+-m\s+refmatrix\.cli(?!(\s+[^\s;&|]+)*?\s+(--help|--version)(?=\s|$)|(\s+[^\s;&|]+)*?\s+(-h|-V)(?=\s*$|\s+\|)|(\s+[a-z][a-z0-9-]*)*?\s+version(?=\s|$|[;&|)]))(?=\s|$|[;&|)])'
+        command: '^([A-Za-z_][A-Za-z0-9_]*=[^\s;&|]*\s+)*(([^\s=;&|]*/)?(env|time|nice|timeout|caffeinate)\s+([^\s;&|]+\s+)*?)?([^\s=;&|]*/)?python[0-9.]*(\s+-\S+)*?\s+-m\s+refmatrix\.cli(?!(\s+[^\s;&|]+)*?\s+(--help|--version)(?=\s|$)|(\s+[^\s;&|]+)*?\s+(-h|-V)(?=(\s+[0-9]*(&>>?|>>?|<)(&[0-9]+|&-|\s*[^\s;&|<>]+))*(\s*$|\s+\|))|(\s+[a-z][a-z0-9-]*)*?\s+version(?=\s|$|[;&|)]))(?=\s|$|[;&|)])'
       prefilter: 'refmatrix.cli'
       where: store
   priority: 60

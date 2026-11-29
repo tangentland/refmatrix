@@ -22,7 +22,10 @@ unit:
     # is read in the run's first stage only, before any filter: `| tee` as the first pipe, or
     # a redirect before it, its group's included (`{ pytest; } > log`). Output that passes a
     # filter first files the filtered part, not the run: `{ pytest; } 2>&1 | tail -5 | tee
-    # x.log` is not captured (fold 4, L320 (3), bsd-i1c c2-M1; the fire[26] class).
+    # x.log` is not captured (fold 4, L320 (3), bsd-i1c c2-M1; the fire[26] class). The
+    # first stage is the parsed one: an operator inside an unquoted `$( … )` is masked in the
+    # call's text, so the substitution's `|` ends no stage and its `>` files nothing of the run
+    # (L324 (2), bsd-i1c r4-B1: `pytest $(ls t | grep a) 2>&1 | tee x.log` is captured).
     # `pytest --help` / `--version` pass (L288 P8); `T=…/pytest; echo $T` is an assignment
     # (P6). The command is matched as the shell runs it (P1): a quoted `pytest` or a heredoc
     # body fed to `cat` / `python3 -` is not a test run (accepted carve-out, L289 (5): such
@@ -95,6 +98,12 @@ unit:
           tool_name: Bash
           tool_input:
             command: "ls /private/tmp/pytest-of-u/pytest-3/"
+      - envelope:
+          hook_event_name: PreToolUse
+          session_id: fixture-session
+          tool_name: Bash
+          tool_input:
+            command: "pytest -q $(ls tests/test_a*.py | grep -v b) 2>&1 | tee logs/pytest.log"
 ---
 
 # Test output goes to a file {#root}

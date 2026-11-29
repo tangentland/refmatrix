@@ -34,14 +34,20 @@ PIPE = ["\0|"]                       # a `|` between two simple commands (dispat
 # content still readable as an argument (`-k "not slow"`), but it can never read as an
 # operator, a redirect or a second word (L288 P1, L290 S1).
 _QUOTE_HIDES = frozenset(" \t\n;&|()<>`")
+# Inside an unquoted `$( … )` word's VIEW only the operators become MASK (L324 (2), bsd-i1c
+# r4-B1): the substitution's calls are parsed on their own, so its `|`, `;` or `>` is never the
+# outer call's pipe, separator or redirect. Before, `pytest -q $(ls t | grep a) 2>&1 | tee x`
+# read the substitution's `|` as the end of the run's first stage. Spaces and parens stay, so
+# the words inside still read as written (`REFMATRIX_ROOT=$( pwd )/x`).
+_SUBST_HIDES = frozenset("\n;&|<>`")
 _SHELL_C_RE = re.compile(r"^-[A-Za-z]*c[A-Za-z]*$")
 _HEREDOC_RE = re.compile(r"<<-?\s*(['\"]?)([A-Za-z_][\w]*)\1")
 _FUNC_NAME_RE = re.compile(r"^[A-Za-z_][\w:.-]*$")
 _EMPTY_PARENS_RE = re.compile(r"\(\s*\)")
 
 
-def _mask(text: str) -> str:
-    return "".join(MASK if ch in _QUOTE_HIDES else ch for ch in text)
+def _mask(text: str, hides: "frozenset[str]" = _QUOTE_HIDES) -> str:
+    return "".join(MASK if ch in hides else ch for ch in text)
 
 
 def _runs_its_argument(words: "list[str]") -> bool:
@@ -67,7 +73,8 @@ def segments(cmd: str) -> "list[list[str]]":
 
 def _segments(cmd: str, *, dispatch: bool) -> list:
     """`segments`' walk. Each segment is a list of (word, view) pairs, or a marker. The VIEW of
-    a word is the word as written with its quoted parts masked (`_mask`), quotes kept.
+    a word is the word as written with its quoted parts masked (`_mask`), quotes kept, and, in
+    dispatch mode, the operators of an unquoted `$( … )` masked (`_SUBST_HIDES`).
 
     `dispatch` (task-I1.c fold, L288 P1, L289 (3), L290 (2)) is the instruction dispatcher's
     reading, the one place it is built: the quoted argument of `sh|bash|zsh -c` or `eval`, and
@@ -175,7 +182,10 @@ def _segments(cmd: str, *, dispatch: bool) -> list:
             segs.append(OPEN)
             segs.extend(_segments(cmd[i + 2:m - 1], dispatch=True))
             segs.append(CLOSE)
-            cur.append(cmd[i:m]); curv.append(cmd[i:m]); have = True; i = m; continue
+            end = m - 1 if depth == 0 else m          # an unclosed `$(` runs to the end
+            cur.append(cmd[i:m])
+            curv.append(cmd[i:i + 2] + _mask(cmd[i + 2:end], _SUBST_HIDES) + cmd[end:m])
+            have = True; i = m; continue
         if dispatch and c == "(" and defines_function():
             m = _EMPTY_PARENS_RE.match(cmd, i)
             if m:
