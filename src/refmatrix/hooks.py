@@ -887,13 +887,15 @@ def install(
         if comp is None:
             artifacts = render_artifacts(project_root)
             if apply:
-                compose.preflight(project_root, artifacts)
+                compose.preflight(project_root, artifacts, artifact_kinds(artifacts),
+                                  force=force)
         else:
             composed = compose.render(project_root, comp)
             if apply:
                 # bsd-h1c1 r1 M2: refuse an unreadable or unwritable target before the git
                 # hooks and settings.json are written, not after
-                compose.preflight(project_root, composed.files, composed.orphans)
+                compose.preflight(project_root, composed.files, composed.kinds, force=force,
+                                  orphans=composed.orphans)
 
     if git:
         out.extend(_install_git_hooks(project_root, apply=apply, force=force))
@@ -1260,12 +1262,19 @@ def _install_artifacts(project_root: Path, artifacts: "dict[str, bytes]", *, app
     installed file. A project whose layers hold no unit gets no compiled file (bsd-i1b1 r1
     #s-1, lead ruling (a): no new file in a consumer repo that has no units); one it already
     holds is kept current. A sidecar the render no longer has is removed (task-I1.b3 #d2)."""
-    from refmatrix import compose, instructions
-    kinds = {rel: ("compiled" if rel == instructions.COMPILED_REL
-                   else "generated" if rel == instructions.SIDECAR_REL else "packaged")
-             for rel in artifacts}
-    out = compose.write_files(Path(project_root), artifacts, kinds, apply=apply, force=force)
+    from refmatrix import compose
+    out = compose.write_files(Path(project_root), artifacts, artifact_kinds(artifacts),
+                              apply=apply, force=force)
     return out + _remove_stale_sidecar(project_root, artifacts, apply=apply)
+
+
+def artifact_kinds(artifacts: "dict[str, bytes]") -> "dict[str, str]":
+    """The writer's kind of each uncomposed artifact: the compiled table, the generated
+    sidecar, else a packaged rule or skill."""
+    from refmatrix import instructions
+    return {rel: ("compiled" if rel == instructions.COMPILED_REL
+                  else "generated" if rel == instructions.SIDECAR_REL else "packaged")
+            for rel in artifacts}
 
 
 def _remove_stale_sidecar(project_root: Path, artifacts: "dict[str, bytes]", *,
@@ -1401,6 +1410,8 @@ def check_artifacts(project_root: Path) -> "tuple[bool, str]":
     project_root = Path(project_root)
     try:
         comp = compose.load(project_root)
+    except compose.ComposeAtHome as e:
+        return False, "\n".join(["instruction artifacts:", f"  refused   {e}"])
     except compose.ComposeRefused as e:
         _, git_lines = _check_git_hooks(project_root)
         return False, "\n".join(["instruction artifacts:"]

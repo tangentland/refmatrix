@@ -60,6 +60,19 @@ D6_FIX = "add the stack to the template"
 DESC_MAX = 120
 
 
+class ComposeAtHome(Exception):
+    """A composition asked for in the user's home directory (the global-root fallback), refused
+    (bsd-h1c1 r1 M4, L332). Its own class so `rmx init` can name itself rather than the
+    `--roster` the user never typed (c-M2, L334); `install-hooks` reports it as a refusal."""
+
+    def __init__(self, where: Path):
+        self.where = where
+        super().__init__(f"--roster: {where} is not a project (no project .refmatrix/ here; the "
+                         "global store's directory is the user's home). Run it in a project "
+                         "after `rmx init`; a composition never writes ~/.claude/agents or "
+                         "~/.claude/commands")
+
+
 class ComposeRefused(Exception):
     """The composition was refused; nothing was written. `problems` are one-line causes, each
     naming the file or the name at fault."""
@@ -249,10 +262,7 @@ def refuse_user_level(project_root: Path) -> None:
     here = Path(project_root).resolve()
     homes = {Path.home().resolve(), taxonomy.user_home().resolve().parent}
     if here in homes:
-        raise ComposeRefused([f"--roster: {here} is not a project (no project .refmatrix/ here; "
-                              "the global store's directory is the user's home). Run it in a "
-                              "project after `rmx init`; a composition never writes "
-                              "~/.claude/agents or ~/.claude/commands"])
+        raise ComposeAtHome(here)
 
 
 def init_roster(project_root: Path, *, agents: bool) -> "str | None":
@@ -671,16 +681,51 @@ def summary(comp: Composition) -> str:
 
 # ---- the one writer ---------------------------------------------------------------------------
 
+def _decide(kind: str, current: "bytes | None", data: bytes, force: bool
+            ) -> "tuple[str, bytes, str]":
+    """What the writer does with one target: (action, bytes to write, note). `action` is
+    `ok` (current), `ok-id` (only a project's own `id:` differs), `none` (a compiled file with
+    no unit and no copy), `write`, or `skip-core` / `skip-overlay` / `skip-packaged` (a
+    differing copy kept without `--force`). The ONE decision `write_files` acts on and
+    `preflight` checks (bsd-h1c1 c-M1, L334: writability is required only where it writes)."""
+    if current == data:
+        return "ok", data, ""
+    if kind == "compiled" and current is None and not json.loads(data)["units"]:
+        return "none", data, ""
+    if current is None:
+        return "write", data, ""
+    if kind in ("agent", "command"):
+        cls = copy_class(current.decode("utf-8", errors="replace"), data.decode("utf-8"))
+        if cls == "generated":
+            return "ok-id", data, ""
+        if cls == "out of sync":
+            kept = keep_id(data.decode("utf-8"), current.decode("utf-8", errors="replace"))
+            return "write", kept.encode("utf-8"), " (out of sync: generated `skills:` line rewritten)"
+        return ("write", data, "") if force else ("skip-core", data, "")
+    if kind == "overlay":
+        if not is_generated_overlay(current) and not force:
+            return "skip-overlay", data, ""
+        return "write", data, " (out of sync with its overlay)"
+    if kind in ("compiled", "generated") or force:
+        return "write", data, ""
+    return "skip-packaged", data, ""
+
+
 def preflight(project_root: Path, files: "dict[str, bytes]",
+              kinds: "dict[str, str] | None" = None, *, force: bool = False,
               orphans: "list[Orphan] | None" = None) -> None:
-    """bsd-h1c1 r1 M2 (L332): every target the writer will read, write or remove must be
-    readable and writable, checked BEFORE any write. A chmod-000 agent used to raise a
-    traceback from `write_files` after the git hooks and settings.json were already written;
-    now each such target is named in one ComposeRefused (exit 1), as `--check` names it."""
+    """bsd-h1c1 r1 M2 (L332): every target the writer will read must be readable, and every
+    one it will WRITE or remove must be writable, checked BEFORE any write. A chmod-000 agent
+    used to raise a traceback from `write_files` after the git hooks and settings.json were
+    already written; now each such target is named in one ComposeRefused (exit 1), as
+    `--check` names it. c-M1 (L334): a read-only copy the writer would skip (an edited target
+    without `--force`) is not refused; writability is checked where `_decide` says `write`."""
     import os
+    kinds = kinds or {}
     problems: "list[str]" = []
     for rel in sorted(files):
         target = Path(project_root) / rel
+        current = None
         if target.exists():
             try:
                 current = target.read_bytes()
@@ -688,7 +733,11 @@ def preflight(project_root: Path, files: "dict[str, bytes]",
                 problems.append(f"{rel}: cannot read it ({type(e).__name__}: {e.strerror or e}); "
                                 "fix its permissions")
                 continue
-            if current != files[rel] and not os.access(target, os.W_OK):
+        action, _, _ = _decide(kinds.get(rel, "packaged"), current, files[rel], force)
+        if action != "write":
+            continue
+        if current is not None:
+            if not os.access(target, os.W_OK):
                 problems.append(f"{rel}: cannot write it (not writable); fix its permissions")
             continue
         d = target.parent
@@ -698,6 +747,8 @@ def preflight(project_root: Path, files: "dict[str, bytes]",
             problems.append(f"{rel}: cannot create it ({d} is not writable); fix its "
                             "permissions")
     for o in orphans or []:
+        if not o.stale and not force:
+            continue
         parent = (Path(project_root) / o.rel).parent
         if not os.access(parent, os.W_OK | os.X_OK):
             problems.append(f"{o.rel}: cannot remove it ({parent} is not writable)")
@@ -724,43 +775,27 @@ def write_files(project_root: Path, files: "dict[str, bytes]", kinds: "dict[str,
     `--force`. Every target is checked first (`preflight`): an unreadable or unwritable one
     refuses the whole write, named."""
     if apply:
-        preflight(project_root, files, orphans)
+        preflight(project_root, files, kinds, force=force, orphans=orphans)
     out: "list[str]" = []
+    skip_why = {"skip-core": "its core differs from the packaged one; pass --force to "
+                             "overwrite",
+                "skip-overlay": "not the generated overlay skill; pass --force to overwrite",
+                "skip-packaged": "differs from the packaged copy; pass --force to overwrite"}
     for rel, data in sorted(files.items()):
-        kind = kinds.get(rel, "packaged")
         target = Path(project_root) / rel
         current = target.read_bytes() if target.exists() else None
-        if current == data:
+        action, data, note = _decide(kinds.get(rel, "packaged"), current, data, force)
+        if action == "ok":
             out.append(f"[green]ok[/] {target} (current)")
             continue
-        if (kind == "compiled" and current is None
-                and not json.loads(data)["units"]):
+        if action == "ok-id":
+            out.append(f"[green]ok[/] {target} (current; its own `id:` kept)")
+            continue
+        if action == "none":
             out.append(f"[dim]none[/] {target} (no instruction units; nothing to compile)")
             continue
-        note = ""
-        if current is not None and kind in ("agent", "command"):
-            cls = copy_class(current.decode("utf-8", errors="replace"),
-                             data.decode("utf-8"))
-            if cls == "generated":
-                out.append(f"[green]ok[/] {target} (current; its own `id:` kept)")
-                continue
-            if cls == "out of sync":
-                data = keep_id(data.decode("utf-8"),
-                               current.decode("utf-8", errors="replace")).encode("utf-8")
-                note = " (out of sync: generated `skills:` line rewritten)"
-            elif not force:
-                out.append(f"[yellow]skip[/] {target} (its core differs from the packaged "
-                           "one; pass --force to overwrite)")
-                continue
-        elif current is not None and kind == "overlay":
-            if not is_generated_overlay(current) and not force:
-                out.append(f"[yellow]skip[/] {target} (not the generated overlay skill; pass "
-                           "--force to overwrite)")
-                continue
-            note = " (out of sync with its overlay)"
-        elif current is not None and kind not in ("compiled", "generated") and not force:
-            out.append(f"[yellow]skip[/] {target} (differs from the packaged copy; pass "
-                       "--force to overwrite)")
+        if action in skip_why:
+            out.append(f"[yellow]skip[/] {target} ({skip_why[action]})")
             continue
         out.append(f"[green]write[/] {target}{note}")
         if apply:
@@ -786,6 +821,16 @@ def install_cores(project_root: Path, kind: str, *, force: bool) -> "list[str]":
     `kind` (`agents`, or the project-level `commands`) written through `write_files`. A core
     is rendered with no `skills:` line: these callers compose nothing else. `rmx init` calls
     them in an uncomposed project only (a composed one gets the full render)."""
+    files, kinds = core_files(kind)
+    if not files:
+        return [f"[yellow]no packaged {kind} found[/]"]
+    return write_files(Path(project_root), files, kinds, apply=True, force=force)
+
+
+def core_files(kind: str) -> "tuple[dict[str, bytes], dict[str, str]]":
+    """({project path: bytes}, {project path: kind}) of every packaged core of `kind` that
+    `install_cores` writes: what `rmx init`'s uncomposed branch preflights before it installs
+    anything (bsd-h1c1 c-S1, L334)."""
     from refmatrix import init_agents
     files, kinds = {}, {}
     for name, text in init_agents.packaged_md(kind).items():
@@ -798,9 +843,7 @@ def install_cores(project_root: Path, kind: str, *, force: bool) -> "list[str]":
         # carry a hand-written `skills:` line (I1.d #preloads) that an `agent`-kind rewrite
         # would drop.
         kinds[rel] = "packaged"
-    if not files:
-        return [f"[yellow]no packaged {kind} found[/]"]
-    return write_files(Path(project_root), files, kinds, apply=True, force=force)
+    return files, kinds
 
 
 # ---- --check ----------------------------------------------------------------------------------

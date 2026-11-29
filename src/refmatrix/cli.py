@@ -1081,6 +1081,14 @@ def init(path: Path | None, hooks: bool, memory_hooks: bool, agents: bool,
     roster = compose.init_roster(project_root, agents=agents)
     plan: list = []
     try:
+        uncomposed = bool(agents and roster is None and compose.load(project_root) is None)
+        if uncomposed:
+            # bsd-h1c1 c-S1 (L334): the cores this branch writes are preflighted BEFORE
+            # install() writes the git hooks and settings.json, so a refusal is true to its
+            # "nothing was written" (install() preflights its own artifacts the same way)
+            for kind in ("agents", "commands"):
+                files, kinds = compose.core_files(kind)
+                compose.preflight(project_root, files, kinds, force=force)
         if hooks:
             plan = install(
                 project_root=project_root, refmatrix_root=store_root,
@@ -1089,7 +1097,7 @@ def init(path: Path | None, hooks: bool, memory_hooks: bool, agents: bool,
             )
         elif agents:
             plan = install_composition(project_root, roster=roster, apply=True, force=force)
-        if agents and roster is None and compose.load(project_root) is None:
+        if uncomposed:
             # An UNCOMPOSED project (a flags file, no roster: every fleet repo until its H1.f
             # window) keeps what `rmx init` always gave it: the packaged agents and commands,
             # missing files written, a differing copy kept unless --force. Without this the
@@ -1099,6 +1107,13 @@ def init(path: Path | None, hooks: bool, memory_hooks: bool, agents: bool,
                         "commands are installed as before (missing files; --force overwrites)")
             plan += install_agents(project_root=project_root, force=force)
             plan += install_commands(project_root=project_root, force=force)
+    except compose.ComposeAtHome as exc:
+        # bsd-h1c1 c-M2 (L334): name `rmx init`, which the user typed, not `--roster`
+        raise click.ClickException(
+            f"rmx init: {exc.where} is the user's home directory, not a project: rmx init "
+            "composes a project's agents and commands and never writes them into "
+            "~/.claude/agents or ~/.claude/commands. Run rmx init in a project directory; "
+            "`rmx install-hooks --scope user` installs the user-level hooks") from exc
     except (instructions.CompileRefused, compose.ComposeRefused,
             stacks.DetectionError) as exc:
         # task-I1.b1 #d3: a refused instruction unit stops the hook install, loudly; so does a
@@ -10460,7 +10475,7 @@ def install_hooks(git, claude, briefing, agent_env, search, apply, force, scope,
             instructions=hooks_mod.parse_instruction_events(instructions_opt),
             # task-H1.c D1: None keeps the recorded roster; a value records it.
             roster=roster_opt)
-    except (instructions.CompileRefused, compose.ComposeRefused,
+    except (instructions.CompileRefused, compose.ComposeRefused, compose.ComposeAtHome,
             stacks.DetectionError) as exc:
         # task-I1.b1 #d3, task-H1.c D1/D2/D5/D6: a refused unit or composition, or a stack
         # detection that could not run, is loud (stderr names each file and cause, exit 1)
