@@ -167,11 +167,12 @@ lane against its killing nodes only; logs `workflow/review-output/i1e-green-mut-
 
 ## The L323 fold (bsd-i1e r1) {#fold-l323}
 
-- **B1**: the report's last line depends on the trigger (`checks.next_step`): at trigger one
-  "the commit was not made: fix, stage the fix, and commit again (`git commit`; do not
-  amend…)", with MERGE_HEAD held "the merge commit was not made and MERGE_HEAD is kept: …
-  then `git commit`", at trigger two "commit <short> is made: fix, then amend it before the
-  lead merges". The eleven units' Fix lines say what to change, never "amend" or "merge again".
+- **B1**: the report's last line depends on the trigger (`checks.next_step`), quoted from
+  the code: at trigger one "the commit was not made: fix, stage the fix, and run `git commit`
+  again (HEAD is still the previous commit)"; with MERGE_HEAD held "the merge commit was not
+  made and MERGE_HEAD is kept: fix, stage the fix, then run `git commit` to conclude the merge";
+  at trigger two "commit <short> is made: fix it and amend before the lead merges" (i1e-c-M3,
+  L327). The eleven units' Fix lines say what to change, never "amend" or "merge again".
 - **B2**: `scripts/checks/gmd-lint.sh` resolves the dev interpreter: RMX_DEV_PYTHON, the
   checkout's `.venv-eval`, then the origin's `.venv-eval` (a clone's origin is the dev tree);
   none, or no wrapper: exit 127, `could not run`. Probed: a clone of a clone (no venv anywhere)
@@ -182,7 +183,7 @@ lane against its killing nodes only; logs `workflow/review-output/i1e-green-mut-
   the commit-msg hook's check(s) pop-in-commit; nothing was committed and the changes stay
   staged"); "nothing to commit" stays a success. Probed with a stopping hook, a clean commit and
   an empty tree. `_ss_sh` is no longer on this path.
-- **S1**: trigger two skips a merge whose HEAD's branch is not `master` (`checks.on_trunk`);
+- **S1**: trigger two judges a merge whose HEAD's branch is not `master` (`checks.on_trunk`) as a `commit` over its range, never with the merge checks (L323 (1); built as written in the L327 fold);
   fixed-is-reachable's hook-mode trunk test uses the same function.
 - **S2 / M2**: the clone leg decides on its own trigger, `checks.LEG_CALL_RE`
   (`^git +(-C +\S+ +)?(commit|merge)( |$)` against each simple command's words from their
@@ -228,6 +229,27 @@ Final set on `d97ae2a8` (the I1.e files, the files RED touched, `test_save_state
 - `i1e-green-final2-b` (rmxtest1, sha `d97ae2a8`): 587 passed, 1 skipped.
 
 {#fold-l323-body}
+
+## The L327 fold (bsd-i1e confirm-lite) {#fold-l327}
+
+Small fold, test first (L165): the cases were committed at `4975002e`/`e331e4c0` and seen
+failing on 94e4d9ca's code (tag `l327/base-check`), then the fix `aa2a7531`.
+
+- **c-S1**: `scripts/checks/gmd-lint.sh` walks `origin` hop by hop for a `.venv-eval` (local
+  paths only, at most 5 hops, a cycle stops it), as `scripts/gmd_memdir.py` walks it; a GREEN
+  clone made from a RED clone, two hops from the dev tree, now lints. Case
+  `test_gmd_lint_in_a_clone[two-hop-origin]`.
+- **c-S2**: a merge into a task branch in a clone runs the commit checks over its range (it ran
+  nothing). Case `test_post_leg_merge_scope[task-branch-commit-check]`: a `bug-777` in the merge
+  message with no registry row is reported by registry-row; no merge check runs.
+- **c-M1**: a `could not run` line carries the command's own last stderr line (gmd-lint: "no dev
+  interpreter …"); sh's generic class is the fallback. Asserted in
+  `test_gmd_lint_in_a_clone[no-interpreter]`.
+- **c-M2 (under-match, stated)**: `git -c k=v commit` does not match `LEG_CALL_RE` (only `-C`
+  is allowed between `git` and the verb); 0 of 10,944 distinct Bash commands in 3 days.
+- **c-M3**: the B1 text above is quoted from the code.
+
+{#fold-l327-body}
 
 ## Final state {#final}
 
