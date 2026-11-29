@@ -12,6 +12,8 @@
 #   ~/.cache/huggingface  the template's read-only model cache (HF_HUB_OFFLINE=1 in the lane)
 #   ~/lane/refmatrix   a clone of the dev tree that lane-local.sh fetches shas into
 #   dotfiles           PATH with MacPorts; git safe.directory for the dev tree
+#   ~/claude_tools/gmd the upstream GMD repo, cloned by scripts/lane-gmd-sync.sh (2026-11-29: the
+#                      bug-179 tests read the upstream linter's history from it)
 # The script refuses if the user already exists. It ends by proving that the new user can write no
 # live store or socket (~tholley/.refmatrix, the dev tree's .refmatrix): if it can, it exits 3.
 set -euo pipefail
@@ -50,4 +52,6 @@ for sock in /Users/tholley/.refmatrix/*.sock "$DEV"/.refmatrix/*.sock; do
   if sudo -n -u "$U" test -w "$sock"; then echo "lane-slot-add: SOCKET WRITABLE by $U: $sock" >&2; bad=1; fi
 done
 [ "$bad" -eq 0 ] || exit 3
+LOCAL_LANE_SLOTS=$(( N > 7 ? N - 1 : 6 )) "$(cd "$(dirname "$0")" && pwd)/lane-gmd-sync.sh" local \
+  || { echo "lane-slot-add: the gmd checkout failed for $U" >&2; exit 4; }
 echo "lane-slot-add: $U ready (template $TU); no live store or socket is writable by it"

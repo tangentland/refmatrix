@@ -69,11 +69,25 @@ several modules):
 4. **Verify** (below).
 5. **Review: one ch-bsd pass** over the range. The pass, the severity levels and what each
    earns are the `bsd-pass` skill (`.claude/skills/bsd-pass/SKILL.md`, gated at the ch-bsd
-   dispatch; consequence package, L213).
+   dispatch; consequence package, L213). **Only BULLSHIT and GATE hold the merge (L337):** a
+   SKETCHY or MEH becomes a bug row with an owner, and is folded only when it is a one-line fix
+   in the same commit. After a fold there is no confirm pass unless the pass had a BULLSHIT; the
+   lead reads the fold diff and GREEN's mutant logs.
 6. **Summary** (short, on the branch) with the [[self-audit]] answers. Before the merge, the
    lead runs `scripts/ptest.sh --merge-gate` in the dev tree on the branch's sha. It runs the
    `devtree` tier, which no lane can run (Q99 = a, 2026-11-26; 29.4 `#r7`). Then **merge**
    `--no-ff`.
+
+**Merge on GO, one task per shared file set (L337).** A task merges the moment its verify set is
+clean and nothing holds it; no task waits for a batch (a release still batches merged tasks).
+Two tasks that edit the same files (the compiled instruction artifacts, `test_instruction_units.py`,
+`hooks.py`) never run at once: an instruction-chain task is paired with an unrelated row.
+Generated artifacts (`.claude/rmx-instructions.json`, the prefilter) are regenerated at a merge,
+never hand-merged (tooling: POP row V1). {#task-merge-on-go}
+
+**Standing authority (L337).** RED updates an expectation a rebase made stale without a ruling,
+quoting the E line before and after. Any agent logs a flake or an incidental defect as a bug row
+under the id range its brief gives. Rulings are for scope and design. {#task-authority}
 
 **Verify set** (both sizes): how it is built, run and read is the `lane-verify` skill
 (`.claude/skills/lane-verify/SKILL.md`, gated at the first test run). {#task-verify}
@@ -91,9 +105,10 @@ store-changing release needs its own user go.
 
 ## 5. Lead discipline {#discipline}
 
-- **The POP is the source of truth** for order, scope and status: a merge, release, admission
-  or scope change updates [[plan-of-plans]] in the same commit. Finished items move to
-  [[pop-finished]]. {#pop-truth}
+- **The POP is the source of truth** for order, scope and status: a dispatch, merge, release,
+  admission or scope change updates [[plan-of-plans]] in the same commit; the steps in between do
+  not (L337). `scripts/lane-groups.conf` edits ride those commits, never one of their own. Finished
+  items move to [[pop-finished]]. {#pop-truth}
 - **Ledgers, minimal.** A `Q<n>`, or the plan's own D label, for every question to the user (open
   ids listed at the end of the reply); an `L<n>` only for a decision that changes scope, order or
   what is built. No rows for relays, bookkeeping or "the agent did what was ruled". Each ledger is its own
@@ -127,7 +142,9 @@ store-changing release needs its own user go.
   (3 users on the Mac mini) or `scripts/lane-local.sh` (6 local users), on a committed sha. The
   local slots are split by queue group ([[plan-of-plans#groups]], the user 2026-11-26): group A
   uses rmxtest1-3 and group B uses rmxtest4-6. A repo's group is its line in
-  `scripts/lane-groups.conf`, and an unlisted repo is refused. At most 3 runs are in flight per
+  `scripts/lane-groups.conf`; an unlisted `/Volumes/littlebig/refmatrix-*` clone takes its group
+  from its name (an `i1`, `h1` or `b1` token is A, else B; L337), and any other unlisted repo is
+  refused. At most 3 runs are in flight per
   clone, and the fourth is refused. Agents follow [[agent-operating-rules]]. {#one-suite}
 - **The full suite runs in one direct subagent, one run at a time** (the user, 2026-11-26: "you
   can keep the full suite runs in a direct subagent not using the queue. one run one at a time").

@@ -333,6 +333,10 @@ _AC2 = {
 }
 
 
+# L319 (L314 (5)): the PostToolUse dispatcher's matcher in `_setup()`'s project, pinned exactly.
+_POST_MATCHER = "Bash|Edit"
+
+
 @pytest.mark.parametrize("case", list(_AC2))
 def test_prefilter_starts_no_process(case, tmp_path):
     """AC-2 (D2). Shims for `rmx`, `python3` and `python` first on PATH each append a line to
@@ -340,14 +344,20 @@ def test_prefilter_starts_no_process(case, tmp_path):
     of its event (`rmfoo`, `shipit`, `migrations/`) -> exit 0, nothing on stdout or stderr, and
     NO sentinel line: no `rmx` and no Python was started. A call that holds a literal -> the
     sentinel names `rules fire` (`literal-only`: the literal is there, the pattern is not, so
-    Python runs, decides nothing and prints nothing). The tool events' dispatcher entries carry
-    no `matcher` (D1: the prefilter decides).
+    Python runs, decides nothing and prints nothing). The PreToolUse dispatcher entry carries
+    no `matcher` (D1: the prefilter decides); the PostToolUse entry's `matcher` is exactly the
+    tools its units bind (L319, amending D1 for PostToolUse only; L314 (5)): `Bash|Edit` in this
+    project, the packaged checks binding Bash and `sample-context`'s `post` fallback Edit.
     HEAD: no dispatcher command is generated."""
     form, event, tool, ti, starts = _AC2[case]
     root, proj, hooks = _setup()
-    for ev in iu.TOOL_EVENTS:
-        entry, _hk = iu.the_dispatcher(hooks, ev)
-        assert entry.get("matcher") in (None, "", "*"), f"D1: {ev} dispatcher has a matcher: {entry}"
+    pre_entry, _hk = iu.the_dispatcher(hooks, "PreToolUse")
+    assert pre_entry.get("matcher") in (None, "", "*"), (
+        f"D1: the PreToolUse dispatcher has a matcher: {pre_entry}")
+    post_entry, _hk = iu.the_dispatcher(hooks, "PostToolUse")
+    assert post_entry.get("matcher") == _POST_MATCHER, (
+        f"L319: the PostToolUse dispatcher's matcher is {post_entry.get('matcher')!r}, want "
+        f"{_POST_MATCHER!r} (the tools its units bind)")
     sentinel = tmp_path / "started.log"
     py3 = shutil.which("python3")
     assert py3, "fixture: no python3 on the test PATH"
@@ -1047,3 +1057,264 @@ def test_post_delivery_is_once(once):
         assert mine == ["injected"], f"G5: one delivery, one row; rows {mine}"
     else:
         assert mine.count("injected") == 1, mine
+
+
+# ---- task-I1.e AC-5: a clone's commit is judged after it is made (D4, ADR-0007 #amend-8) ----
+
+_POST_ID = "i1e-post-blocked"
+_POST_TEXT = "I1E-POST-TEXT: BLOCKED.txt is in the commit."
+# Reads the files the runner hands it, so M8 (the leg reads the index, which after the call
+# equals HEAD and so names no file) passes the check and the case fails.
+_POST_RUN = "! printf '%s\\n' \"$RMX_CHECK_FILES\" | grep -qx BLOCKED.txt"
+_AC5 = {
+    # case: (envelope command, HEAD breaks the check?, generated hook installed?, reported?)
+    "commit-am-breaks": ("git commit -am 'x'", True, False, True),
+    "add-and-commit-breaks": ("git add BLOCKED.txt && git commit -m 'x'", True, False, True),
+    "merge-breaks": ("git merge --no-ff topic -m 'merge topic'", True, False, True),
+    "commit-clean": ("git commit -am 'x'", False, False, False),
+    "hook-installed": ("git commit -am 'x'", True, True, False),
+}
+
+
+@pytest.fixture(scope="module")
+def _no_check_pp(tmp_path_factory) -> str:
+    return iu.overlay_pythonpath(iu.build_no_check_site(tmp_path_factory.mktemp("nocheck")))
+
+
+@pytest.mark.parametrize("case", list(_AC5))
+def test_post_commit_check(case, _no_check_pp):
+    """AC-5 (D4). In a repository with no generated `commit-msg` hook whose HEAD (made by the
+    call, through real git) breaks a local check, the generated PostToolUse dispatcher given
+    the call's envelope returns `additionalContext` naming the check, HEAD's short sha and
+    "amend before the lead merges", and the ledger gains `check_failed` and `check_run`.
+    `git commit -am`, `git add … && git commit` and `git merge --no-ff` are judged on HEAD (M8:
+    the index). A clean HEAD: nothing, one `check_run`. With the generated hook installed the
+    leg returns nothing and runs nothing (M7). HEAD: no PostToolUse dispatcher entry (no
+    dispatchable unit lands there)."""
+    command, breaks, hook, reported = _AC5[case]
+    root, proj = iu.sandbox()
+    iu.install_check(proj, _POST_ID, "commit", _POST_RUN, _POST_TEXT)
+    env = iu.checks_repo(root, proj, {"BLOCKED.txt": "v1\n", "ok.txt": "v1\n"},
+                         git_hooks=hook, PYTHONPATH=_no_check_pp)
+    assert iu.commit_msg_hook(proj).exists() == hook, (
+        f"D3: generated commit-msg hook present={not hook}, the case needs {hook}")
+    changed = "BLOCKED.txt" if breaks else "ok.txt"
+    if case == "merge-breaks":
+        iu.git_ok(proj, "checkout", "-q", "-b", "topic", env=env)
+        iu.write_files(proj, {"BLOCKED.txt": "v2\n"})
+        iu.git_ok(proj, "commit", "-q", "-am", "topic", env=env)
+        iu.git_ok(proj, "checkout", "-q", "master", env=env)
+        iu.write_files(proj, {"ok.txt": "v2\n"})
+        iu.git_ok(proj, "commit", "-q", "-am", "trunk", env=env)
+        iu.git_ok(proj, "merge", "--no-ff", "-q", "-m", "merge topic", "topic", env=env)
+    else:
+        iu.write_files(proj, {changed: "v2\n"})
+        # The call itself, as the agent ran it; hooks off, so a bad HEAD exists even where the
+        # generated hook would have stopped it (the `hook-installed` case).
+        iu.git_ok(proj, "commit", "-q", "-am", "x", env=env)
+    short = iu.head(proj, env)[:7]
+    hooks = iu.dispatch_hooks(proj)
+    env_in = iu.as_post(iu.bash_env(proj, S, command, cwd=proj, **iu.SUBAGENT))
+    before = len(_ledger(root))
+    if not hook and not reported and not iu.dispatch_hooks_of(hooks, "PostToolUse", env_in):
+        pytest.fail("D4: no generated PostToolUse dispatcher selects a `git commit` call")
+    hits = iu.dispatch_hooks_of(hooks, "PostToolUse", env_in)
+    if hook and not hits:
+        rows = _ledger(root)[before:]
+        assert not [r for r in rows if str(r.get("outcome", "")).startswith("check")], rows
+        return
+    r = iu.fire_dispatch(root, hooks, env_in, timeout=60, PYTHONPATH=_no_check_pp)
+    rows = _ledger(root)[before:]
+    outcomes = [x.get("outcome") for x in rows]
+    if hook:
+        iu.assert_nothing(r, "M7: the leg ran although the generated hook is installed")
+        assert not [o for o in outcomes if str(o).startswith("check")], rows
+        return
+    if not reported:
+        iu.assert_nothing(r, case)
+        assert outcomes.count("check_run") == 1 and "check_failed" not in outcomes, rows
+        return
+    assert r.returncode == 0, (r.returncode, r.stderr.decode()[-800:])
+    out = iu.hso(r)
+    assert out is not None, f"D4: nothing reported; stderr {r.stderr.decode()[-800:]!r}"
+    ctx = str(out.get("additionalContext") or "")
+    assert _POST_ID in ctx and short in ctx, f"the check and HEAD's sha are not named: {ctx!r}"
+    assert "amend before the lead merges" in ctx, ctx
+    assert "check_failed" in outcomes and outcomes.count("check_run") == 1, rows
+    assert [x for x in rows if x.get("outcome") == "check_failed"][0]["unit"] == _POST_ID, rows
+
+
+# ---- the I1.e fold (L323; bsd-i1e r1 a7e2bca5): the clone leg's G1, G2, G3, S1, S2 ----------
+
+def _leg(env_in: dict, root: Path, hooks: dict, **extra):
+    """Fire the PostToolUse dispatcher for `env_in`; (stdout context or None, result)."""
+    hits = iu.dispatch_hooks_of(hooks, "PostToolUse", env_in)
+    if not hits:
+        return None, None
+    r = iu.run_entry(hits[0][1]["command"], root, env_in, timeout=60, **extra)
+    out = iu.hso(r) if r.returncode == 0 else None
+    return (str(out.get("additionalContext") or "") if out else None), r
+
+
+def _clone_repo(pp: "str | None", files=None, **extra):
+    """(root, proj, git env, hooks): a sandbox repository with NO generated commit-msg hook (a
+    clone), its units compiled with the b3 events in the option."""
+    root, proj = iu.sandbox()
+    kw = {"PYTHONPATH": pp} if pp else {}
+    env = iu.checks_repo(root, proj, {"a.txt": "a\n", **(files or {})}, git_hooks=False,
+                         **kw, **extra)
+    return root, proj, env, json.loads((proj / ".claude" / "settings.json").read_text())["hooks"]
+
+
+def test_post_leg_fixed_on_task_branch():
+    """i1e-r1-G1 (L323). The clone leg judges HEAD (`env.commit`): a registry row newly reading
+    `fixed <sha>`, the sha an ancestor, committed on a task branch, breaks fixed-is-reachable
+    ("the commit is not on master"). a7e2bca5: the clause can be dropped unseen."""
+    from tests.test_instruction_checks import _REGISTRY, _base_files, _copy_local_check
+    root, proj = iu.sandbox()
+    _copy_local_check(proj, "fixed-is-reachable")
+    env = iu.checks_repo(root, proj, _base_files(status="open", fix="none yet"), git_hooks=False)
+    hooks = json.loads((proj / ".claude" / "settings.json").read_text())["hooks"]
+    sha = iu.head(proj, env)
+    iu.git_ok(proj, "checkout", "-q", "-b", "task-x", env=env)
+    iu.write_files(proj, {"workflow/bug_registry.md": _REGISTRY.format(
+        status=f"fixed `{sha[:8]}`", fix=f"`{sha[:8]}`")})
+    iu.git_ok(proj, "commit", "-q", "-am", "registry: bug-001 fixed", env=env)
+    ctx, r = _leg(iu.as_post(iu.bash_env(proj, "g1sess", "git commit -am 'x'", cwd=proj)),
+                  root, hooks)
+    assert r is not None, "D4: no PostToolUse dispatcher selects the commit"
+    assert ctx and "fixed-is-reachable" in ctx, (
+        f"G1: a fixed row committed on a task branch passed the leg: {ctx!r}")
+
+
+def test_post_leg_budget_reports_what_did_not_run(no_check_pp_dispatch):
+    """i1e-r1-G2 (L323). A slow local check under a test-sized `RMX_RULES_FIRE_BUDGET_S`: the leg
+    returns inside its budget and names the check it did not finish as `could not run` (the
+    hook is never killed by Claude Code's entry timeout, losing text and rows). a7e2bca5: the
+    budget can be dropped unseen. The kill guard is run_entry's timeout, no wall-clock assert."""
+    root, proj = iu.sandbox()
+    iu.install_check(proj, "i1e-g2-slow", "commit", "sleep 40", "I1E-G2 slow.")
+    env = iu.checks_repo(root, proj, {"a.txt": "a\n"}, git_hooks=False,
+                         PYTHONPATH=no_check_pp_dispatch)
+    hooks = json.loads((proj / ".claude" / "settings.json").read_text())["hooks"]
+    iu.write_files(proj, {"a.txt": "a2\n"})
+    iu.git_ok(proj, "commit", "-q", "-am", "x", env=env)
+    env_in = iu.as_post(iu.bash_env(proj, "g2sess", "git commit -am 'x'", cwd=proj))
+    hits = iu.dispatch_hooks_of(hooks, "PostToolUse", env_in)
+    assert hits, "D4: no PostToolUse dispatcher"
+    r = iu.run_entry(hits[0][1]["command"], root, env_in, timeout=30,
+                     PYTHONPATH=no_check_pp_dispatch, **{iu.FIRE_BUDGET_ENV: "3"})
+    out = iu.hso(r)
+    ctx = str((out or {}).get("additionalContext") or "")
+    assert [ln for ln in ctx.splitlines() if "i1e-g2-slow" in ln and "could not run" in ln], (
+        f"G2: the check the budget stopped is not named `could not run`: {ctx!r} "
+        f"stderr {r.stderr.decode()[-500:]!r}")
+
+
+@pytest.fixture(scope="module")
+def no_check_pp_dispatch(tmp_path_factory) -> str:
+    return iu.overlay_pythonpath(iu.build_no_check_site(tmp_path_factory.mktemp("nocheck2")))
+
+
+def test_post_leg_report_is_cut_at_the_cap(no_check_pp_dispatch):
+    """i1e-r1-G3 (L323). Six failing local checks whose texts total well over the 4,000 B
+    `instruction_post` cap: the leg's stdout fits the cap, and the cut keeps the pointer
+    `run \\`rmx rules check` for the rest. a7e2bca5: the cut can be dropped unseen."""
+    root, proj = iu.sandbox()
+    for n in range(6):
+        iu.install_check(proj, f"i1e-g3-{n}", "commit", "exit 1",
+                         f"I1E-G3-{n}: " + ("x" * 880))
+    env = iu.checks_repo(root, proj, {"a.txt": "a\n"}, git_hooks=False,
+                         PYTHONPATH=no_check_pp_dispatch)
+    hooks = json.loads((proj / ".claude" / "settings.json").read_text())["hooks"]
+    iu.write_files(proj, {"a.txt": "a2\n"})
+    iu.git_ok(proj, "commit", "-q", "-am", "x", env=env)
+    env_in = iu.as_post(iu.bash_env(proj, "g3sess", "git commit -am 'x'", cwd=proj))
+    ctx, r = _leg(env_in, root, hooks, PYTHONPATH=no_check_pp_dispatch)
+    assert r is not None and ctx, "fixture: the leg reported nothing"
+    # Claude Code reads the trimmed stdout; the cap is on the JSON object.
+    assert len(r.stdout.strip()) <= 4000, (
+        f"G3: the leg's report is {len(r.stdout.strip())} B, over the cap")
+    assert "rmx rules check" in ctx, f"G3: the cut lost the pointer: ...{ctx[-300:]!r}"
+
+
+@pytest.mark.parametrize("into", ["task-branch", "master", "task-branch-commit-check"])
+def test_post_leg_merge_scope(into):
+    """i1e-r1-S1 (L323 (1)). In a clone, a `--no-ff` merge INTO a task branch runs the commit
+    checks only: a local merge check and pop-in-commit's merge clause do not fire there. The
+    same merge into master runs them. a7e2bca5: the task-branch merge is judged as a trunk merge.
+    `task-branch-commit-check` (i1e-c-S2, L327): the commit checks DO run on that merge, over
+    its range: a merge message naming a `bug-NNN` the registry has no row for is reported by
+    registry-row. 94e4d9ca: the task-branch merge runs nothing."""
+    from tests.test_instruction_checks import _base_files, _POP
+    root, proj = iu.sandbox()
+    iu.install_check(proj, "i1e-s1-merge", "merge", "exit 1", "I1E-S1 merge check.")
+    env = iu.checks_repo(root, proj, _base_files(), git_hooks=False)
+    hooks = json.loads((proj / ".claude" / "settings.json").read_text())["hooks"]
+    target = "master"
+    if into.startswith("task-branch"):
+        iu.git_ok(proj, "checkout", "-q", "-b", "task-x", env=env)
+        target = "task-x"
+    iu.git_ok(proj, "checkout", "-q", "-b", "topic", env=env)
+    iu.write_files(proj, {"t.txt": "t\n"})
+    iu.git_ok(proj, "add", "t.txt", env=env)
+    iu.git_ok(proj, "commit", "-q", "-m", "topic", env=env)
+    iu.git_ok(proj, "checkout", "-q", target, env=env)
+    msg = "merge topic (bug-777)" if into == "task-branch-commit-check" else "merge topic"
+    iu.git_ok(proj, "merge", "--no-ff", "-q", "-m", msg, "topic", env=env)
+    env_in = iu.as_post(iu.bash_env(proj, f"s1{into}", "git merge --no-ff topic", cwd=proj))
+    ctx, r = _leg(env_in, root, hooks)
+    ctx = ctx or ""
+    if into == "task-branch-commit-check":
+        assert "registry-row" in ctx, (
+            f"c-S2: a task-branch merge naming an unknown bug ran no commit check: {ctx!r}")
+        assert "i1e-s1-merge" not in ctx, f"S1: a task-branch merge ran a merge check: {ctx!r}"
+        return
+    if into == "master":
+        assert "i1e-s1-merge" in ctx and "pop-in-commit" in ctx, (
+            f"S1: a merge into master did not run the merge checks: {ctx!r}")
+    else:
+        assert "i1e-s1-merge" not in ctx, f"S1: a task-branch merge ran a merge check: {ctx!r}"
+        assert "pop-in-commit" not in ctx, (
+            f"S1: pop-in-commit's merge clause fired on a task-branch merge: {ctx!r}")
+
+
+_S2_SILENT = {"merge-base": "git merge-base HEAD topic",
+              "log-grep": "git log --grep 'git merge' --oneline",
+              "merge-abort": "git merge --abort"}
+
+
+@pytest.mark.parametrize("case", list(_S2_SILENT) + ["git-C-commit", "repeat-same-head"])
+def test_post_leg_bind_and_once(case, tmp_path, no_check_pp_dispatch):
+    """i1e-r1-S2 with M2 (L323 (1)). HEAD breaks a local check. `git merge-base`, `git log
+    --grep 'git merge'` and `git merge --abort` make no commit: the leg prints nothing.
+    `git -C <repo> commit` from another directory is judged (M2). The same unchanged HEAD
+    judged twice in one session (a second, failed `git commit`) is reported once.
+    a7e2bca5: the first three re-report HEAD, `-C` misses, the repeat re-reports."""
+    root, proj = iu.sandbox()
+    iu.install_check(proj, "i1e-s2", "commit", "exit 1", "I1E-S2 always fails.")
+    env = iu.checks_repo(root, proj, {"a.txt": "a\n"}, git_hooks=False,
+                         PYTHONPATH=no_check_pp_dispatch)
+    hooks = json.loads((proj / ".claude" / "settings.json").read_text())["hooks"]
+    iu.write_files(proj, {"a.txt": "a2\n"})
+    iu.git_ok(proj, "commit", "-q", "-am", "x", env=env)
+    pp = {"PYTHONPATH": no_check_pp_dispatch}
+    sess = f"s2{case}"
+    if case in _S2_SILENT:
+        ctx, _r = _leg(iu.as_post(iu.bash_env(proj, sess, _S2_SILENT[case], cwd=proj)),
+                       root, hooks, **pp)
+        assert not ctx, f"S2: `{_S2_SILENT[case]}` made no commit, yet the leg reported: {ctx!r}"
+        return
+    if case == "git-C-commit":
+        elsewhere = tmp_path / "elsewhere"
+        elsewhere.mkdir()
+        ctx, r = _leg(iu.as_post(iu.bash_env(proj, sess, f"git -C {proj} commit -am 'x'",
+                                             cwd=elsewhere)), root, hooks, **pp)
+        assert ctx and "i1e-s2" in ctx, f"M2: `git -C <repo> commit` was not judged: {ctx!r}"
+        return
+    first, _r = _leg(iu.as_post(iu.bash_env(proj, sess, "git commit -am 'x'", cwd=proj)),
+                     root, hooks, **pp)
+    assert first and "i1e-s2" in first, f"fixture: the first call was not reported: {first!r}"
+    again, _r = _leg(iu.as_post(iu.bash_env(proj, sess, "git commit -m 'again'", cwd=proj)),
+                     root, hooks, **pp)
+    assert not again, f"S2: the same HEAD was reported twice in one session: {again!r}"

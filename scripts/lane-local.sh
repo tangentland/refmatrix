@@ -53,6 +53,11 @@ ARGS=$(printf '%q ' "${_kept[@]}")
 # own $(…) subshells carry the same command line.)
 CONF="$(cd "$(dirname "$0")" && pwd)/lane-groups.conf"
 GROUP=${LANE_GROUP:-$(awk -v r="$REPO" '$1 !~ /^#/ && $2 == r {print $1; exit}' "$CONF" 2>/dev/null)}
+# An unlisted /Volumes/littlebig/refmatrix-* clone takes its group from its name (L337, 2026-11-29:
+# lane-groups.conf edits were a commit of their own per dispatch): an i1/h1/b1 token is A, else B.
+if [ -z "$GROUP" ] && [[ "$REPO" == /Volumes/littlebig/refmatrix-* ]]; then
+  if [[ "${REPO##*/}" =~ (^|-)(i1|h1|b1)[a-z0-9.]*($|-) ]]; then GROUP=A; else GROUP=B; fi
+fi
 case "$GROUP" in
   A) SLOTS="1 2 3";; B) SLOTS="4 5 6";;
   FULL) SLOTS="7";;   # the full-suite slot (L286): one direct subagent, one run at a time
@@ -68,11 +73,16 @@ if [ "$active" -ge "$MAX" ]; then
   exit 5
 fi
 echo "$REPO $NAME" > "$HOLD/$$"; trap 'rm -f "$HOLD/$$"' EXIT
+# The run's PATH: MacPorts first and no Homebrew (the user, 2026-11-29: "I would prefer to not
+# use homebrews python3"). A slot inherited the caller's PATH, where ~/.bash_profile's `brew
+# shellenv` puts /opt/homebrew/bin first, so a test's bare `python3` was Homebrew's 3.14.5.
+# Now it is MacPorts' python3.14, as on the mini (lane-mini.sh). The rest of the PATH is kept.
+LANE_PATH="/opt/local/bin:/opt/local/sbin:$(printf '%s' "$PATH" | tr ':' '\n' | awk '$0 !~ /^\/opt\/(homebrew|local)\// && $0 != "" ' | paste -sd: -)"
 WAIT=${LOCAL_LANE_WAIT_S:-3600}; waited=0
 while :; do
   for n in $SLOTS; do
     U=rmxtest$n
-    sudo -n -H -u "$U" bash -c "
+    sudo -n -H -u "$U" env PATH="$LANE_PATH" bash -c "
       set -u
       mkdir -p ~/lane/runs.noindex ~/lane/logs
       exec /usr/bin/lockf -t 0 ~/lane/slot.lock bash -c '

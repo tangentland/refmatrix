@@ -1,0 +1,52 @@
+# local-lane slot=rmxtest3 sha=23ae0337e2c9ebba200ebf26041de27672028fbe start=2026-11-26 13:19:06 load={ 16.60 18.92 18.87 }
+pyc-guard: recompiled 26 timestamp pyc(s) under /Users/rmxtest3/lane/runs/h1c1-fix-O9-23ae0337.JQwE/src/refmatrix as checked-hash (bug-037)
+.F                                                                       [100%]
+=================================== FAILURES ===================================
+______________________ test_detection_failures[git-held] _______________________
+
+case = 'git-held'
+site = '/private/tmp/pytest-of-rmxtest3/pytest-222/compose-site0:/Users/rmxtest3/lane/runs/h1c1-fix-O9-23ae0337.JQwE/tests/sandbox_site'
+request = <FixtureRequest for <Function test_detection_failures[git-held]>>
+
+    @pytest.mark.parametrize("case", ["index-unreadable", "git-held"])
+    def test_detection_failures(case, site, request):
+        """AC-4 (#d2). An index `git` cannot read, and `ls-files` held past the knob: `--apply`
+        exits non-zero and writes nothing; `--check` exits 1 and names it. (M6: a failed git read
+        as "no stack")"""
+        root, proj = iu.sandbox()
+        repo(proj, fxl(5))
+        ok(apply(root, site, "--roster", "all"))
+        assert "fixlang" in detected(proj)
+        env: dict = {}
+        if case == "index-unreadable":
+            (proj / ".git" / "index").write_bytes(b"this is not a git index\n")
+            probe = subprocess.run(["git", "-C", str(proj), "ls-files"], capture_output=True)
+            assert probe.returncode != 0, "the broken index is still readable"
+        else:
+            shim = request.getfixturevalue("slow_git")
+            env = {"PATH": f"{shim}{os.pathsep}{os.environ['PATH']}", LS_FILES_TIMEOUT_ENV: "0.5"}
+        before = tree(proj)
+        r = apply(root, site, timeout=60, **env)
+        out = iu.out_of(r)
+        assert r.returncode != 0, f"--apply went on after detection failed ({case}):\n{out}"
+        assert not tree_diff(before, tree(proj)), (
+            f"--apply wrote after detection failed: {tree_diff(before, tree(proj))}\n{out}")
+        named = has_line(out, "git", "ls-files") or has_line(out, "git", "detect", ci=True)
+        assert named, f"the failure does not name git's detection read:\n{out}"
+        if case == "git-held":
+            # The budget is honoured by its mechanism, not by a wall clock (29.4 #r3-rule; CLAUDE.md
+            # test discipline rule 6): the refusal names the knob and the test-sized value it read.
+            # A child that ignored the knob would name the 10 s default (O9).
+>           assert has_line(out, LS_FILES_TIMEOUT_ENV, "0.5 s"), (
+                f"the refusal does not name {LS_FILES_TIMEOUT_ENV} and its 0.5 s value:\n{out}")
+E           AssertionError: the refusal does not name RMX_LS_FILES_TIMEOUT_S and its 0.5 s value:
+E             Error: stack detection: `git ls-files` in /private/tmp/rmx-3mtsa3r9/r/2 did not finish within 10 s (RMX_LS_FILES_TIMEOUT_S); no stack can be detected
+E             
+E           assert False
+E            +  where False = has_line('Error: stack detection: `git ls-files` in /private/tmp/rmx-3mtsa3r9/r/2 did not finish within 10 s (RMX_LS_FILES_TIMEOUT_S); no stack can be detected\n', 'RMX_LS_FILES_TIMEOUT_S', '0.5 s')
+
+tests/test_composition.py:471: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_composition.py::test_detection_failures[git-held] - Asserti...
+1 failed, 1 passed in 12.78s
+exit 1

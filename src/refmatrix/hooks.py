@@ -176,6 +176,43 @@ disown
 }
 
 
+# task-I1.e #d3 (plan-32; ADR-0007 #t4-two-triggers): trigger one, the hard stop. Rendered only
+# where a check is compiled and the `instructions` option is on (`wants_commit_msg`), so it is
+# not in GIT_HOOK_SCRIPTS, which every `--apply` installs and which the bug-212 tests walk as
+# sync hooks; `GENERATED_GIT_HOOKS` holds both, and bug-209's parity leg compares every one.
+# It calls `rmx` through the PATH every generated hook exports (L304 (10)), never an absolute
+# path: a missing `rmx` stops the commit with one line naming it, never passes. The event, the
+# files and the range are read by `rmx rules check --on auto` (`checks.hook_context`): `merge`
+# when MERGE_HEAD exists, `release` when the staged diff changes the version line of
+# pyproject.toml, else `commit`. `$1` is git's message file.
+COMMIT_MSG_HOOK = r"""#!/usr/bin/env bash
+# refmatrix: run this repository's instruction checks on the commit being made (task-I1.e D3)
+export PATH="$HOME/bin:$HOME/.local/bin:$PATH"
+ROOT="$(git rev-parse --show-toplevel)" || { echo "refmatrix: commit-msg: not in a git work tree; the commit is stopped" >&2; exit 1; }
+if ! command -v rmx >/dev/null 2>&1; then
+  echo "refmatrix: commit-msg: rmx is not on PATH ($PATH), so this repository's checks cannot run; the commit is stopped" >&2
+  exit 1
+fi
+cd "$ROOT" || exit 1
+exec rmx rules check --on auto --message "$1"
+"""
+
+GENERATED_GIT_HOOKS: dict[str, str] = {**GIT_HOOK_SCRIPTS, "commit-msg": COMMIT_MSG_HOOK}
+
+
+def wants_commit_msg(project_root: Path, instructions: "list[str] | None",
+                     compiled: "bytes | None") -> bool:
+    """D3's render rule: the `commit-msg` hook exists only where the `instructions` option is
+    on and the compiled table holds a check (M6: never in a project with no check)."""
+    if not instructions or compiled is None:
+        return False
+    try:
+        units = json.loads(compiled).get("units") or []
+    except ValueError:
+        return False
+    return any(isinstance(u, dict) and u.get("kind") == "check" for u in units)
+
+
 def _claude_hook_block(refmatrix_root: Path, primer: bool = True,
                        scan_prompt: bool = True,
                        memory_hooks: bool = True, *,
@@ -703,7 +740,8 @@ def _add_instruction_entries(block: dict, refmatrix_root: Path,
       report of `hook_failures.jsonl` (D8, D9), rendered whenever the option lists any event
       (counting is on then; bsd-i1b3 r1 B3). Its
       shell preamble says, in one line, that `rmx` is not on PATH when it is not.
-    - PreToolUse and PostToolUse, NO matcher (the prefilter decides): `_dispatch_cmd`, each
+    - PreToolUse (no matcher: the prefilter decides) and PostToolUse (matcher: the tools its
+      units bind, L314 (5)): `_dispatch_cmd`, each
       rendered when its event is listed AND a compiled unit's outcome lands on it
       (`instructions.delivery_events`, RED's trap 1; a `context` unit's `post` fallback lands
       on PostToolUse). It carries a Claude Code `timeout`; the dispatcher stops one second
@@ -731,12 +769,19 @@ def _add_instruction_entries(block: dict, refmatrix_root: Path,
     if tool_events:
         from refmatrix import instructions as instructions_mod
         landing = instructions_mod.delivery_events(Path(refmatrix_root).parent)
+        # L314 (5): the PostToolUse entry is narrowed to the tools its units bind (the
+        # packaged checks bind Bash), so other tool calls never start its bash. PreToolUse
+        # keeps no matcher (task-I1.b3 D1: the prefilter decides).
+        matchers = instructions_mod.delivery_matchers(Path(refmatrix_root).parent) or {}
         for ev in tool_events:
             if landing is not None and ev not in landing:
                 continue
-            hooks.setdefault(ev, []).append(
-                {"hooks": [{"type": "command", "command": _dispatch_cmd(refmatrix_root, ev),
-                            "timeout": instructions_mod.DISPATCH_TIMEOUT_S}]})
+            entry: dict = {"hooks": [{"type": "command",
+                                      "command": _dispatch_cmd(refmatrix_root, ev),
+                                      "timeout": instructions_mod.DISPATCH_TIMEOUT_S}]}
+            if ev == "PostToolUse" and matchers.get(ev):
+                entry = {"matcher": matchers[ev], **entry}
+            hooks.setdefault(ev, []).append(entry)
 
 
 def _fire_rmx(refmatrix_root: Path, event: str) -> str:
@@ -850,8 +895,17 @@ def install(
     resume_focus: "int | None" = 15,
     enforce: "bool | None" = None,
     instructions: "list[str] | None" = None,
+    roster: "str | None" = None,
 ) -> list[str]:
     """Return a list of human-readable plan lines. Performs writes if apply=True.
+
+    `roster` (task-H1.c D1): `all`, `none` or comma-separated agent and command names, recorded
+    in `.claude/rmx-hooks.json`; None keeps the recorded one. A project with a roster is
+    COMPOSED (`compose.render`): its agents, commands, selected packs, overlay skills and
+    compiled file are one render, written here and recorded with the detected stacks. One with
+    none renders as I1.b1 left it. Every refusal (an unknown name, a failed stack detection, a
+    preload list over budget, a local pack-shaped name, a refused unit) is raised before any
+    file is written.
 
     `instructions` (task-I1.b #c-flag, task-I1.b2 #d10): the events whose instruction entries
     are rendered. None KEEPS the value recorded in `.claude/rmx-hooks.json` (a plain `--apply`
@@ -870,10 +924,30 @@ def install(
     if instructions is None and scope == "project":
         instructions = recorded_instructions(project_root)
     instructions = parse_instruction_events(instructions) or None
-    artifacts = render_artifacts(project_root) if scope == "project" else None
+    artifacts = None
+    composed = None
+    if scope == "project":
+        from refmatrix import compose
+        comp = compose.load(project_root, roster)
+        if comp is None:
+            artifacts = render_artifacts(project_root)
+            if apply:
+                compose.preflight(project_root, artifacts, artifact_kinds(artifacts),
+                                  force=force)
+        else:
+            composed = compose.render(project_root, comp)
+            if apply:
+                # bsd-h1c1 r1 M2: refuse an unreadable or unwritable target before the git
+                # hooks and settings.json are written, not after
+                compose.preflight(project_root, composed.files, composed.kinds, force=force,
+                                  orphans=composed.orphans)
 
     if git:
-        out.extend(_install_git_hooks(project_root, apply=apply, force=force))
+        want_msg = wants_commit_msg(
+            project_root, instructions,
+            artifacts.get(_compiled_rel()) if artifacts is not None else None)
+        out.extend(_install_git_hooks(project_root, apply=apply, force=force,
+                                      commit_msg=want_msg))
     if claude:
         out.extend(_install_claude_hooks(project_root, refmatrix_root,
                                          scope=scope, apply=apply, force=force,
@@ -896,14 +970,19 @@ def install(
     if briefing:
         out.extend(_install_briefing(project_root, refmatrix_root,
                                      apply=apply, force=force))
-    if artifacts is not None:
+    if composed is not None:
+        out.extend(_install_composed(project_root, composed, apply=apply, force=force))
+    elif artifacts is not None:
+        out.append(f"roster: none recorded in {FLAGS_FILE}; agents and commands are not "
+                   "composed (`rmx install-hooks --apply --roster all` composes them)")
         out.extend(_install_artifacts(project_root, artifacts, apply=apply, force=force))
     if apply and scope == "project":
         record_flags(project_root, dict(claude=claude, memory_hooks=memory_hooks,
                                         primer=primer, scan_prompt=scan_prompt,
                                         search=search, **hook_opts,
                                         **({"instructions": list(instructions)}
-                                           if instructions else {})))
+                                           if instructions else {})),
+                     composition=composed.record() if composed is not None else None)
         out.append(f"[green]write[/] {project_root / '.claude' / 'rmx-hooks.json'} (flags)")
     if not apply:
         out.append("[dim]dry-run — pass --apply to write[/]")
@@ -913,13 +992,87 @@ def install(
 FLAGS_FILE = Path(".claude") / "rmx-hooks.json"
 
 
-def record_flags(project_root: Path, flags: dict) -> Path:
-    """Persist the generator flags so `--check` re-renders the same block."""
+def record_flags(project_root: Path, flags: "dict | None",
+                 composition: "dict | None" = None) -> Path:
+    """Persist the generator flags so `--check` re-renders the same block.
+
+    task-H1.c D1 (bug-measured `#m-flags`: the file was rewritten whole from the CLI options,
+    so a hand-set key did not survive an `--apply`). `composition` is the three D1 keys of a
+    composed project (`compose.record_keys`: the project's own lines as recorded, the detection
+    rewritten). Without one the project is not composed: no D1 key is added (RED's trap T9), and
+    the project's own lines already in the file (`practices`, `stacks.include`,
+    `stacks.exclude`) are kept. `flags` None keeps the recorded flags (`rmx init --no-hooks`
+    composes without installing hooks)."""
     from refmatrix import __version__
     p = Path(project_root) / FLAGS_FILE
+    old: dict = {}
+    if p.exists():
+        # compose.load / recorded_instructions refused an unreadable file before any write,
+        # so this read only fails on a race; it raises rather than drop the project's lines
+        old = json.loads(p.read_text(encoding="utf-8"))
+        if not isinstance(old, dict):
+            raise ValueError(f"{p}: not a JSON object")
+    doc: dict = {"version": __version__}
+    if flags is not None:
+        doc["flags"] = flags
+    elif "flags" in old:
+        doc["flags"] = old["flags"]
+    if composition is not None:
+        doc.update(composition)
+    else:
+        if "practices" in old:
+            doc["practices"] = old["practices"]
+        st = old.get("stacks")
+        own = {k: st[k] for k in ("include", "exclude") if k in st} if isinstance(st, dict) else {}
+        if own:
+            doc["stacks"] = own
     p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text(json.dumps({"version": __version__, "flags": flags}, indent=2) + "\n")
+    p.write_text(json.dumps(doc, indent=2) + "\n")
     return p
+
+
+def install_composition(project_root: Path, *, roster: "str | None", apply: bool = True,
+                        force: bool = False) -> list[str]:
+    """The composition alone, with no hook written: `rmx init --no-hooks` (agents on). The
+    same render and writer as `install`; the recorded flags are kept."""
+    from refmatrix import compose
+    project_root = Path(project_root).resolve()
+    comp = compose.load(project_root, roster)
+    if comp is None:
+        return [f"roster: none recorded in {FLAGS_FILE}; agents and commands are not composed "
+                "(`rmx install-hooks --apply --roster all` composes them)"]
+    composed = compose.render(project_root, comp)
+    out = _install_composed(project_root, composed, apply=apply, force=force)
+    if apply:
+        record_flags(project_root, None, composition=composed.record())
+        out.append(f"[green]write[/] {project_root / FLAGS_FILE} (composition)")
+    return out
+
+
+def _install_composed(project_root: Path, composed, *, apply: bool, force: bool) -> list[str]:
+    """Write a composed project's render (`compose.write_files`) and its rostered user-level
+    commands; the composition summary and every detection line first."""
+    from rich.markup import escape
+
+    from refmatrix import compose, init_agents
+    out = [f"composition: {escape(compose.summary(composed.comp))}"]
+    out += [escape(ln) for ln in composed.notes]
+    out += compose.write_files(project_root, composed.files, composed.kinds, apply=apply,
+                               force=force, orphans=composed.orphans)
+    out += _remove_stale_sidecar(project_root, composed.files, apply=apply)
+    for name in sorted(composed.user_commands):
+        target = init_agents.user_commands_dir() / name
+        if not apply:
+            out.append(f"[dim]user-level[/] {target} (written by --apply)")
+            continue
+        text = init_agents.packaged_md("commands")[name]
+        out.append(init_agents._install_user_level(target, text, force=force,
+                                                   backup_dir=init_agents.command_backup_dir()))
+        local = Path(project_root) / ".claude" / "commands" / name
+        if local.exists():
+            out.append(f"[yellow]warn[/] {local} is a project-local copy of the user-level "
+                       f"/{name[:-3]} ({target}); remove it so the command is defined once")
+    return out
 
 
 def recorded_instructions(project_root: Path) -> "list[str] | None":
@@ -1128,8 +1281,16 @@ _DIFF_MAX_LINES = 80
 def render_artifacts(project_root: Path) -> "dict[str, bytes]":
     """{project-relative path: bytes} of every instruction artifact `--apply` writes: the
     packaged rules and skills, and `.claude/rmx-instructions.json` compiled from both layers.
-    Raises `instructions.CompileRefused` (nothing is rendered) on a bad unit."""
-    from refmatrix import instructions
+    Raises `instructions.CompileRefused` (nothing is rendered) on a bad unit.
+
+    task-H1.c D3: in a composed project (a recorded `roster`) it is `compose.render`'s files:
+    the rostered agents and commands, the selected packs and the rostered roles' cells, the
+    overlay skills and the compiled file (`install` calls `compose.render` itself, for the
+    orphans and the detection lines that go with them)."""
+    from refmatrix import compose, instructions
+    comp = compose.load(project_root)
+    if comp is not None:
+        return dict(compose.render(project_root, comp).files)
     layers = instructions.load_layers(project_root)
     out = {pf.installed: pf.data for pf in layers.packaged if pf.installs}
     out[instructions.COMPILED_REL] = instructions.compile_layers(layers)
@@ -1143,40 +1304,40 @@ def render_artifacts(project_root: Path) -> "dict[str, bytes]":
 
 def _install_artifacts(project_root: Path, artifacts: "dict[str, bytes]", *, apply: bool,
                        force: bool) -> list[str]:
-    """Write the rendered artifacts. The compiled file is wholly generated, so it is always
-    rewritten when its bytes differ; a packaged rule or skill that exists with other content is
-    replaced only under `--force`, like every other installed file. A project whose layers hold
-    no unit gets no compiled file (bsd-i1b1 r1 #s-1, lead ruling (a): no new file in a consumer
-    repo that has no units); one it already holds is kept current."""
+    """Write the rendered artifacts of a project that is not composed, through the one writer
+    (`compose.write_files`, task-H1.c D3). The compiled file and the prefilter sidecar are
+    wholly generated, so they are always rewritten when their bytes differ; a packaged rule or
+    skill that exists with other content is replaced only under `--force`, like every other
+    installed file. A project whose layers hold no unit gets no compiled file (bsd-i1b1 r1
+    #s-1, lead ruling (a): no new file in a consumer repo that has no units); one it already
+    holds is kept current. A sidecar the render no longer has is removed (task-I1.b3 #d2)."""
+    from refmatrix import compose
+    out = compose.write_files(Path(project_root), artifacts, artifact_kinds(artifacts),
+                              apply=apply, force=force)
+    return out + _remove_stale_sidecar(project_root, artifacts, apply=apply)
+
+
+def artifact_kinds(artifacts: "dict[str, bytes]") -> "dict[str, str]":
+    """The writer's kind of each uncomposed artifact: the compiled table, the generated
+    sidecar, else a packaged rule or skill."""
     from refmatrix import instructions
-    out: list[str] = []
-    generated = (instructions.COMPILED_REL, instructions.SIDECAR_REL)
-    for rel, data in sorted(artifacts.items()):
-        target = Path(project_root) / rel
-        current = target.read_bytes() if target.exists() else None
-        if current == data:
-            out.append(f"[green]ok[/] {target} (current)")
-            continue
-        if (rel == instructions.COMPILED_REL and current is None
-                and not json.loads(data)["units"]):
-            out.append(f"[dim]none[/] {target} (no instruction units; nothing to compile)")
-            continue
-        if current is not None and rel not in generated and not force:
-            out.append(f"[yellow]skip[/] {target} (differs from the packaged copy; pass "
-                       "--force to overwrite)")
-            continue
-        out.append(f"[green]write[/] {target}")
-        if apply:
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_bytes(data)
-    # The sidecar is wholly generated: one the render no longer has (no unit delivers on a
-    # tool event any more) is removed, or the dispatcher would keep reading a stale pattern.
+    return {rel: ("compiled" if rel == instructions.COMPILED_REL
+                  else "generated" if rel == instructions.SIDECAR_REL else "packaged")
+            for rel in artifacts}
+
+
+def _remove_stale_sidecar(project_root: Path, artifacts: "dict[str, bytes]", *,
+                          apply: bool) -> list[str]:
+    """The sidecar is wholly generated: one the render no longer has (no unit delivers on a
+    tool event any more) is removed, or the dispatcher would keep reading a stale pattern
+    (task-I1.b3 #d2). Both install paths (composed and not) call this."""
+    from refmatrix import instructions
     side = Path(project_root) / instructions.SIDECAR_REL
-    if instructions.SIDECAR_REL not in artifacts and side.exists():
-        out.append(f"[green]remove[/] {side} (no unit delivers on a tool event)")
-        if apply:
-            side.unlink()
-    return out
+    if instructions.SIDECAR_REL in artifacts or not side.exists():
+        return []
+    if apply:
+        side.unlink()
+    return [f"[green]remove[/] {side} (no unit delivers on a tool event)"]
 
 
 def _diff_lines(rel: str, want: str, have: str) -> list[str]:
@@ -1198,9 +1359,13 @@ def _read_text(path: Path) -> "tuple[str | None, str | None]":
         return None, f"{type(e).__name__}: {e.strerror or e}"
 
 
-def _check_git_hooks(project_root: Path) -> "tuple[bool, list[str]]":
+def _check_git_hooks(project_root: Path,
+                     commit_msg: bool = False) -> "tuple[bool, list[str]]":
     """bug-209: each `.git/hooks/<name>` that carries the refmatrix marker equals this
-    version's `GIT_HOOK_SCRIPTS[name]`; a hook without the marker is listed, never failed."""
+    version's `GENERATED_GIT_HOOKS[name]`; a hook without the marker is listed, never failed.
+    task-I1.e D3: with `commit_msg` (the render has the hook) a missing `commit-msg` is drift
+    (RED's trap 9, L304); without it a marked `commit-msg` is drift too (rendered for no
+    check)."""
     hooks_dir = Path(project_root) / ".git" / "hooks"
     if not (Path(project_root) / ".git").is_dir():
         return True, ["  git hooks: no .git directory here, none compared"]
@@ -1219,8 +1384,13 @@ def _check_git_hooks(project_root: Path) -> "tuple[bool, list[str]]":
         if not GIT_HOOK_MARKER_RE.search(text):
             lines.append(f"  local     {rel} (no refmatrix marker; not compared)")
             continue
-        want = GIT_HOOK_SCRIPTS.get(p.name)
-        if want is None:
+        want = GENERATED_GIT_HOOKS.get(p.name)
+        if p.name == "commit-msg" and not commit_msg:
+            ok = False
+            lines.append(f"  drift     {rel}: a generated commit-msg hook, and this project "
+                         "compiles no check or has the instructions option off (`rmx "
+                         "install-hooks --apply` removes it)")
+        elif want is None:
             ok = False
             lines.append(f"  drift     {rel}: carries the refmatrix marker, but this version "
                          "renders no such hook (remove it, or `rmx install-hooks --apply "
@@ -1232,6 +1402,10 @@ def _check_git_hooks(project_root: Path) -> "tuple[bool, list[str]]":
             lines += _diff_lines(rel, want, text)
         else:
             lines.append(f"  generated {rel}")
+    if commit_msg and not (hooks_dir / "commit-msg").is_file():
+        ok = False
+        lines.append("  missing   .git/hooks/commit-msg: a check is compiled and the "
+                     "instructions option is on; run `rmx install-hooks --apply --force`")
     return ok, lines
 
 
@@ -1294,10 +1468,25 @@ def check_artifacts(project_root: Path) -> "tuple[bool, str]":
     differs from a fresh compile, on a failed fixture of a local unit, and on a refmatrix git
     hook whose body differs; agents and commands are classed and printed only (D6). Reads
     files and runs `git` in temp directories for stateful fixtures; never the daemon."""
-    from refmatrix import instructions
+    from refmatrix import compose, instructions
     project_root = Path(project_root)
+    try:
+        comp = compose.load(project_root)
+    except compose.ComposeAtHome as e:
+        return False, "\n".join(["instruction artifacts:", f"  refused   {e}"])
+    except compose.ComposeRefused as e:
+        _, git_lines = _check_git_hooks(project_root)
+        return False, "\n".join(["instruction artifacts:"]
+                                + [f"  refused   {p}" for p in e.problems] + git_lines)
+    if comp is not None:
+        # task-H1.c D3: a composed project's legs (agents and commands fail here, D1)
+        ok_c, lines_c = compose.check(project_root, comp)
+        ok_git, git_lines = _check_git_hooks(project_root)
+        return ok_c and ok_git, "\n".join(["instruction artifacts:"] + lines_c + git_lines)
     ok = True
-    lines = ["instruction artifacts:"]
+    lines = ["instruction artifacts:",
+             f"  roster    none recorded in {FLAGS_FILE}: agents and commands are not composed "
+             "(`rmx install-hooks --apply --roster all` composes them)"]
     layers = instructions.load_layers(project_root)
     compiled: "bytes | None" = None
     try:
@@ -1332,31 +1521,10 @@ def check_artifacts(project_root: Path) -> "tuple[bool, str]":
                                  "`rmx install-hooks --apply`")
     # the dispatcher's prefilter sidecar (task-I1.b3 #d2): equal to its render, absent when
     # the render has none
-    srel = instructions.SIDECAR_REL
-    spath = project_root / srel
     if compiled is not None:
-        want_side = instructions.render_sidecar(compiled)
-        try:
-            have_side = spath.read_bytes() if spath.exists() else None
-        except OSError as e:
-            ok = False
-            lines.append(f"  unreadable {srel}: {e}")
-        else:
-            if want_side is None and have_side is None:
-                pass
-            elif want_side is None:
-                ok = False
-                lines.append(f"  drift     {srel}: no unit delivers on a tool event, so it is "
-                             "stale: run `rmx install-hooks --apply`")
-            elif have_side is None:
-                ok = False
-                lines.append(f"  missing   {srel}: run `rmx install-hooks --apply` to write it")
-            elif have_side == want_side:
-                lines.append(f"  generated {srel}")
-            else:
-                ok = False
-                lines.append(f"  drift     {srel} is out of sync with its units: run "
-                             "`rmx install-hooks --apply`")
+        ok_side, side_lines = check_sidecar(project_root, compiled)
+        ok = ok and ok_side
+        lines += side_lines
     # packaged rules and skills (a local file at a packaged trigger's or check's path is a
     # refused unit, reported by the compile above: bsd-i1b1 r1 #s-3)
     for pf in layers.packaged:
@@ -1386,7 +1554,8 @@ def check_artifacts(project_root: Path) -> "tuple[bool, str]":
     if layers.unselected:
         stacks = sorted({instructions.pack_stack(pf.rel) for pf in layers.unselected})
         lines.append(f"  not selected {len(layers.unselected)} pack file(s) of stack(s) "
-                     f"{', '.join(stacks)}: no stack is selected before H1.c records one")
+                     f"{', '.join(stacks)}: this project is not composed, so no stack is "
+                     "selected")
     # the local layer: listed; each unit's fixtures run
     for lf in sorted(layers.local, key=lambda f: f.where):
         if lf.error is not None:
@@ -1404,10 +1573,41 @@ def check_artifacts(project_root: Path) -> "tuple[bool, str]":
             lines.append(f"  fixture FAILED {lf.unit.id} {r.side}[{r.index}] ({lf.where}): "
                          f"{r.reason}")
     lines += _check_agents_and_commands(project_root)
-    ok_git, git_lines = _check_git_hooks(project_root)
+    try:
+        recorded = recorded_instructions(project_root)
+    except ValueError:
+        recorded = None                 # `check` (the settings leg) names the unreadable file
+    ok_git, git_lines = _check_git_hooks(project_root,
+                                         commit_msg=wants_commit_msg(project_root, recorded,
+                                                                     compiled))
     ok = ok and ok_git
     lines += git_lines
     return ok, "\n".join(lines)
+
+
+def check_sidecar(project_root: Path, compiled: bytes) -> "tuple[bool, list[str]]":
+    """The dispatcher's prefilter sidecar (task-I1.b3 #d2) against its render from `compiled`:
+    equal, or absent when the render has none. Both `--check` paths call it (the composed one
+    since the H1.c1 merge of I1.c)."""
+    from refmatrix import instructions
+    srel = instructions.SIDECAR_REL
+    spath = Path(project_root) / srel
+    want_side = instructions.render_sidecar(compiled)
+    try:
+        have_side = spath.read_bytes() if spath.exists() else None
+    except OSError as e:
+        return False, [f"  unreadable {srel}: {e}"]
+    if want_side is None and have_side is None:
+        return True, []
+    if want_side is None:
+        return False, [f"  drift     {srel}: no unit delivers on a tool event, so it is "
+                       "stale: run `rmx install-hooks --apply`"]
+    if have_side is None:
+        return False, [f"  missing   {srel}: run `rmx install-hooks --apply` to write it"]
+    if have_side == want_side:
+        return True, [f"  generated {srel}"]
+    return False, [f"  drift     {srel} is out of sync with its units: run "
+                   "`rmx install-hooks --apply`"]
 
 
 class CheckReport(NamedTuple):
@@ -1433,7 +1633,17 @@ def check_all(project_root: Path) -> CheckReport:
     return CheckReport(ok_s, ok_a, "\n".join(t for t in (text_s, text_a) if t))
 
 
-def _install_git_hooks(project_root: Path, apply: bool, force: bool) -> list[str]:
+def _compiled_rel() -> str:
+    from refmatrix.instructions import COMPILED_REL
+    return COMPILED_REL
+
+
+def _install_git_hooks(project_root: Path, apply: bool, force: bool,
+                       commit_msg: bool = False) -> list[str]:
+    """Write the sync hooks (`GIT_HOOK_SCRIPTS`) and, when `commit_msg` (D3's render rule,
+    `wants_commit_msg`), the generated `commit-msg` hook. A generated `commit-msg` the render no
+    longer has (the last check removed, the option turned off) is removed, or it would keep
+    judging commits against a table it no longer matches."""
     out: list[str] = []
     git_dir = project_root / ".git"
     if not git_dir.is_dir():
@@ -1441,7 +1651,18 @@ def _install_git_hooks(project_root: Path, apply: bool, force: bool) -> list[str
         return out
     hooks_dir = git_dir / "hooks"
     hooks_dir.mkdir(exist_ok=True)
-    for name, script in GIT_HOOK_SCRIPTS.items():
+    scripts = dict(GIT_HOOK_SCRIPTS)
+    if commit_msg:
+        scripts["commit-msg"] = COMMIT_MSG_HOOK
+    else:
+        stale = hooks_dir / "commit-msg"
+        text, _err = _read_text(stale) if stale.is_file() else (None, None)
+        if text is not None and GIT_HOOK_MARKER_RE.search(text):
+            out.append(f"[green]remove[/] {stale} (no check is compiled, or the instructions "
+                       "option is off)")
+            if apply:
+                stale.unlink()
+    for name, script in scripts.items():
         target = hooks_dir / name
         if target.exists() and not force:
             out.append(f"[yellow]skip[/] {target} (exists; pass --force to overwrite)")

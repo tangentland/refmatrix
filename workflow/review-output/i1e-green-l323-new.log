@@ -1,0 +1,479 @@
+# local-lane slot=rmxtest1 sha=0a80f943ec0f11c777bd6f60475a95fd17075d11 start=2026-11-27 06:09:34 load={ 21.84 11.85 10.17 }
+pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest1/lane/runs.noindex/i1e-green-l323-new.PeHE/src/refmatrix as checked-hash (bug-037)
+FF............F.................................FFFF.FFF..               [100%]
+=================================== FAILURES ===================================
+___________________ test_hook_stop_says_commit_again[commit] ___________________
+
+case = 'commit'
+no_check_pp = '/private/tmp/pytest-of-rmxtest1/pytest-816/nocheck0:/Users/rmxtest1/lane/runs.noindex/i1e-green-l323-new.PeHE/tests/sandbox_site'
+
+    @pytest.mark.parametrize("case", ["commit", "merge"])
+    def test_hook_stop_says_commit_again(case, no_check_pp):
+        """i1e-r1-B1 (L323 (1)). At trigger one the hook stops a commit that was never made, so its
+        report says the commit was not made (fix, stage, commit again) and never `amend`: amend
+        would rewrite the PREVIOUS commit. A merge stopped with MERGE_HEAD held says to run
+        `git commit` after the fix, never `merge again` / amend. a7e2bca5: the report says "amend"."""
+        root, proj = iu.sandbox()
+        iu.install_check(proj, "i1e-b1", case, "exit 1", _B1_TEXT)
+        env = iu.checks_repo(root, proj, {"a.txt": "a\n"}, PYTHONPATH=no_check_pp)
+        if case == "merge":
+            argv = _merge(proj, env, {"t.txt": "t\n"}, "merge topic", pop=False)
+        else:
+            argv = _commit(proj, env, {"a.txt": "a2\n"}, "i1e: b1")
+        rc, out, _ = iu.run_bounded(argv, cwd=proj, env=env, timeout=60)
+        assert rc not in (0, None), f"fixture: the check did not stop the {case}:\n{out[-1500:]}"
+>       assert not re.search(r"(?i)\bamend", out), f"B1: a trigger-one stop says amend:\n{out}"
+E       AssertionError: B1: a trigger-one stop says amend:
+E         rmx rules check: i1e-b1 fail (commit check, commit): exit 1
+E           I1E-B1-TEXT: the thing is missing. Add it.
+E         rmx rules check: 1 of 1 check(s) for commit did not pass
+E         rmx rules check: the commit was not made: fix, stage the fix, and commit again (`git commit`; do not amend: HEAD is the previous commit)
+E         
+E       assert not <re.Match object; span=(263, 268), match='amend'>
+E        +  where <re.Match object; span=(263, 268), match='amend'> = <function search at 0x10535ab90>('(?i)\\bamend', 'rmx rules check: i1e-b1 fail (commit check, commit): exit 1\n  I1E-B1-TEXT: the thing is missing. Add it.\nrmx rules ... commit was not made: fix, stage the fix, and commit again (`git commit`; do not amend: HEAD is the previous commit)\n')
+E        +    where <function search at 0x10535ab90> = re.search
+
+tests/test_instruction_checks.py:714: AssertionError
+___________________ test_hook_stop_says_commit_again[merge] ____________________
+
+case = 'merge'
+no_check_pp = '/private/tmp/pytest-of-rmxtest1/pytest-816/nocheck0:/Users/rmxtest1/lane/runs.noindex/i1e-green-l323-new.PeHE/tests/sandbox_site'
+
+    @pytest.mark.parametrize("case", ["commit", "merge"])
+    def test_hook_stop_says_commit_again(case, no_check_pp):
+        """i1e-r1-B1 (L323 (1)). At trigger one the hook stops a commit that was never made, so its
+        report says the commit was not made (fix, stage, commit again) and never `amend`: amend
+        would rewrite the PREVIOUS commit. A merge stopped with MERGE_HEAD held says to run
+        `git commit` after the fix, never `merge again` / amend. a7e2bca5: the report says "amend"."""
+        root, proj = iu.sandbox()
+        iu.install_check(proj, "i1e-b1", case, "exit 1", _B1_TEXT)
+        env = iu.checks_repo(root, proj, {"a.txt": "a\n"}, PYTHONPATH=no_check_pp)
+        if case == "merge":
+            argv = _merge(proj, env, {"t.txt": "t\n"}, "merge topic", pop=False)
+        else:
+            argv = _commit(proj, env, {"a.txt": "a2\n"}, "i1e: b1")
+        rc, out, _ = iu.run_bounded(argv, cwd=proj, env=env, timeout=60)
+        assert rc not in (0, None), f"fixture: the check did not stop the {case}:\n{out[-1500:]}"
+>       assert not re.search(r"(?i)\bamend", out), f"B1: a trigger-one stop says amend:\n{out}"
+E       AssertionError: B1: a trigger-one stop says amend:
+E         rmx rules check: i1e-b1 fail (merge check, merge): exit 1
+E           I1E-B1-TEXT: the thing is missing. Add it.
+E         rmx rules check: 1 of 1 check(s) for merge did not pass
+E         rmx rules check: the merge commit was not made and MERGE_HEAD is kept: fix, stage the fix, then `git commit` to conclude the merge (do not amend, do not merge again)
+E         Not committing merge; use 'git commit' to complete the merge.
+E         
+E       assert not <re.Match object; span=(298, 303), match='amend'>
+E        +  where <re.Match object; span=(298, 303), match='amend'> = <function search at 0x10535ab90>('(?i)\\bamend', "rmx rules check: i1e-b1 fail (merge check, merge): exit 1\n  I1E-B1-TEXT: the thing is missing. Add it.\nrmx rules ch...conclude the merge (do not amend, do not merge again)\nNot committing merge; use 'git commit' to complete the merge.\n")
+E        +    where <function search at 0x10535ab90> = re.search
+
+tests/test_instruction_checks.py:714: AssertionError
+__________________ test_gmd_lint_in_a_clone[origin-venv-eval] __________________
+
+case = 'origin-venv-eval'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest1/pytest-816/test_gmd_lint_in_a_clone_origi0')
+no_check_pp = '/private/tmp/pytest-of-rmxtest1/pytest-816/nocheck0:/Users/rmxtest1/lane/runs.noindex/i1e-green-l323-new.PeHE/tests/sandbox_site'
+
+    @pytest.mark.parametrize("case", ["no-interpreter", "origin-venv-eval"])
+    def test_gmd_lint_in_a_clone(case, tmp_path, no_check_pp):
+        """i1e-r1-B2 (L323 (1)). A clone has no `.venv-eval`. `no-interpreter`: a lint-scope commit
+        gives gmd-lint `could not run` (the wrapper exits 127, interpreter not found), never `fail`.
+        `origin-venv-eval`: the clone's origin holds `.venv-eval/bin/python`, the wrapper resolves
+        it and the lint runs: a clean doc passes. a7e2bca5: `gmd-lint fail … exit 2` in both."""
+        root, proj = iu.sandbox()
+        _install_gmd_lint(proj)
+        extra = {}
+        env = iu.checks_repo(root, proj, {"a.txt": "a\n"}, PYTHONPATH=no_check_pp,
+                             RMX_DEV_PYTHON=None)
+        assert not (proj / ".venv-eval").exists(), "fixture: the clone has a .venv-eval"
+        if case == "origin-venv-eval":
+            origin = tmp_path / "origin"
+            (origin / ".venv-eval" / "bin").mkdir(parents=True)
+            os.symlink(iu.sys.executable, origin / ".venv-eval" / "bin" / "python")
+            iu.git_ok(origin, "init", "-q", env=env)
+            iu.git_ok(proj, "remote", "add", "origin", str(origin), env=env)
+        argv = _commit(proj, env, {"docs/i1e-b2.md": _GOOD_DOC}, "i1e: b2 doc")
+        rc, out, _ = iu.run_bounded(argv, cwd=proj, env=env, timeout=120)
+        assert rc is not None, out[-1500:]
+        lines = [ln for ln in out.splitlines() if "gmd-lint" in ln]
+        if case == "no-interpreter":
+            assert rc != 0, f"B2: the commit was made with no interpreter to lint:\n{out[-1500:]}"
+            assert [ln for ln in lines if "could not run" in ln], (
+                f"B2: a missing dev interpreter is not `could not run`:\n{out[-1500:]}")
+            assert not [ln for ln in lines if re.search(r"\bfail\b", ln)], (
+                f"B2: a missing dev interpreter reads as a lint failure:\n{out[-1500:]}")
+        else:
+>           assert not _failed_lines(out, "gmd-lint"), (
+                f"B2: with the origin's .venv-eval the lint did not run clean:\n{out[-1500:]}")
+E           AssertionError: B2: with the origin's .venv-eval the lint did not run clean:
+E             rmx rules check: gmd-lint fail (commit check, commit): exit 1
+E               A commit that changes a `.md` file in the lint scope passes `./scripts/lint-gmd.sh` (CLAUDE.md and docs/; memory files lint on write). A lint error that lands is a broken anchor or edge every later reader trips on.
+E               
+E               Fix: run `./scripts/lint-gmd.sh`, fix each error it names, and stage the fixes.
+E               |     from refmatrix.store import Store
+E               |   File "/private/tmp/pytest-of-rmxtest1/pytest-816/nocheck0/refmatrix/store.py", line 35, in <module>
+E               |     from pyroaring import BitMap, BitMap64
+E               | ModuleNotFoundError: No module named 'pyroaring'
+E               | lint-gmd: lint exit 0, anchor parity exit 1
+E             rmx rules check: 1 of 1 check(s) for commit did not pass
+E             rmx rules check: the commit was not made: fix, stage the fix, and commit again (`git commit`; do not amend: HEAD is the previous commit)
+E             
+E           assert not ['rmx rules check: gmd-lint fail (commit check, commit): exit 1']
+E            +  where ['rmx rules check: gmd-lint fail (commit check, commit): exit 1'] = _failed_lines('rmx rules check: gmd-lint fail (commit check, commit): exit 1\n  A commit that changes a `.md` file in the lint scope... commit was not made: fix, stage the fix, and commit again (`git commit`; do not amend: HEAD is the previous commit)\n', 'gmd-lint')
+
+tests/test_instruction_checks.py:797: AssertionError
+___________________ test_post_leg_bind_and_once[merge-base] ____________________
+
+case = 'merge-base'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest1/pytest-816/test_post_leg_bind_and_once_me0')
+no_check_pp_dispatch = '/private/tmp/pytest-of-rmxtest1/pytest-816/nocheck20:/Users/rmxtest1/lane/runs.noindex/i1e-green-l323-new.PeHE/tests/sandbox_site'
+
+    @pytest.mark.parametrize("case", list(_S2_SILENT) + ["git-C-commit", "repeat-same-head"])
+    def test_post_leg_bind_and_once(case, tmp_path, no_check_pp_dispatch):
+        """i1e-r1-S2 with M2 (L323 (1)). HEAD breaks a local check. `git merge-base`, `git log
+        --grep 'git merge'` and `git merge --abort` make no commit: the leg prints nothing.
+        `git -C <repo> commit` from another directory is judged (M2). The same unchanged HEAD
+        judged twice in one session (a second, failed `git commit`) is reported once.
+        a7e2bca5: the first three re-report HEAD, `-C` misses, the repeat re-reports."""
+        root, proj = iu.sandbox()
+        iu.install_check(proj, "i1e-s2", "commit", "exit 1", "I1E-S2 always fails.")
+        env = iu.checks_repo(root, proj, {"a.txt": "a\n"}, git_hooks=False,
+                             PYTHONPATH=no_check_pp_dispatch)
+        hooks = json.loads((proj / ".claude" / "settings.json").read_text())["hooks"]
+        iu.write_files(proj, {"a.txt": "a2\n"})
+        iu.git_ok(proj, "commit", "-q", "-am", "x", env=env)
+        pp = {"PYTHONPATH": no_check_pp_dispatch}
+        sess = f"s2{case}"
+        if case in _S2_SILENT:
+            ctx, _r = _leg(iu.as_post(iu.bash_env(proj, sess, _S2_SILENT[case], cwd=proj)),
+                           root, hooks, **pp)
+>           assert not ctx, f"S2: `{_S2_SILENT[case]}` made no commit, yet the leg reported: {ctx!r}"
+E           AssertionError: S2: `git merge-base HEAD topic` made no commit, yet the leg reported: '[rmx check] commit fc7114e in /private/tmp/rmx-9j8sg31n/r/49 breaks 1 check(s):\nrmx rules check: i1e-s2 fail (commit check, commit fc7114e): exit 1\n  I1E-S2 always fails.\nrmx rules check: 1 of 1 check(s) for commit fc7114e did not pass\nrmx rules check: commit fc7114e is made: fix, then amend it before the lead merges'
+E           assert not '[rmx check] commit fc7114e in /private/tmp/rmx-9j8sg31n/r/49 breaks 1 check(s):\nrmx rules check: i1e-s2 fail (commit...s) for commit fc7114e did not pass\nrmx rules check: commit fc7114e is made: fix, then amend it before the lead merges'
+
+tests/test_instruction_dispatch.py:1186: AssertionError
+____________________ test_post_leg_bind_and_once[log-grep] _____________________
+
+case = 'log-grep'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest1/pytest-816/test_post_leg_bind_and_once_lo0')
+no_check_pp_dispatch = '/private/tmp/pytest-of-rmxtest1/pytest-816/nocheck20:/Users/rmxtest1/lane/runs.noindex/i1e-green-l323-new.PeHE/tests/sandbox_site'
+
+    @pytest.mark.parametrize("case", list(_S2_SILENT) + ["git-C-commit", "repeat-same-head"])
+    def test_post_leg_bind_and_once(case, tmp_path, no_check_pp_dispatch):
+        """i1e-r1-S2 with M2 (L323 (1)). HEAD breaks a local check. `git merge-base`, `git log
+        --grep 'git merge'` and `git merge --abort` make no commit: the leg prints nothing.
+        `git -C <repo> commit` from another directory is judged (M2). The same unchanged HEAD
+        judged twice in one session (a second, failed `git commit`) is reported once.
+        a7e2bca5: the first three re-report HEAD, `-C` misses, the repeat re-reports."""
+        root, proj = iu.sandbox()
+        iu.install_check(proj, "i1e-s2", "commit", "exit 1", "I1E-S2 always fails.")
+        env = iu.checks_repo(root, proj, {"a.txt": "a\n"}, git_hooks=False,
+                             PYTHONPATH=no_check_pp_dispatch)
+        hooks = json.loads((proj / ".claude" / "settings.json").read_text())["hooks"]
+        iu.write_files(proj, {"a.txt": "a2\n"})
+        iu.git_ok(proj, "commit", "-q", "-am", "x", env=env)
+        pp = {"PYTHONPATH": no_check_pp_dispatch}
+        sess = f"s2{case}"
+        if case in _S2_SILENT:
+            ctx, _r = _leg(iu.as_post(iu.bash_env(proj, sess, _S2_SILENT[case], cwd=proj)),
+                           root, hooks, **pp)
+>           assert not ctx, f"S2: `{_S2_SILENT[case]}` made no commit, yet the leg reported: {ctx!r}"
+E           AssertionError: S2: `git log --grep 'git merge' --oneline` made no commit, yet the leg reported: '[rmx check] commit 023eb25 in /private/tmp/rmx-9j8sg31n/r/50 breaks 1 check(s):\nrmx rules check: i1e-s2 fail (commit check, commit 023eb25): exit 1\n  I1E-S2 always fails.\nrmx rules check: 1 of 1 check(s) for commit 023eb25 did not pass\nrmx rules check: commit 023eb25 is made: fix, then amend it before the lead merges'
+E           assert not '[rmx check] commit 023eb25 in /private/tmp/rmx-9j8sg31n/r/50 breaks 1 check(s):\nrmx rules check: i1e-s2 fail (commit...s) for commit 023eb25 did not pass\nrmx rules check: commit 023eb25 is made: fix, then amend it before the lead merges'
+
+tests/test_instruction_dispatch.py:1186: AssertionError
+___________________ test_post_leg_bind_and_once[merge-abort] ___________________
+
+case = 'merge-abort'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest1/pytest-816/test_post_leg_bind_and_once_me1')
+no_check_pp_dispatch = '/private/tmp/pytest-of-rmxtest1/pytest-816/nocheck20:/Users/rmxtest1/lane/runs.noindex/i1e-green-l323-new.PeHE/tests/sandbox_site'
+
+    @pytest.mark.parametrize("case", list(_S2_SILENT) + ["git-C-commit", "repeat-same-head"])
+    def test_post_leg_bind_and_once(case, tmp_path, no_check_pp_dispatch):
+        """i1e-r1-S2 with M2 (L323 (1)). HEAD breaks a local check. `git merge-base`, `git log
+        --grep 'git merge'` and `git merge --abort` make no commit: the leg prints nothing.
+        `git -C <repo> commit` from another directory is judged (M2). The same unchanged HEAD
+        judged twice in one session (a second, failed `git commit`) is reported once.
+        a7e2bca5: the first three re-report HEAD, `-C` misses, the repeat re-reports."""
+        root, proj = iu.sandbox()
+        iu.install_check(proj, "i1e-s2", "commit", "exit 1", "I1E-S2 always fails.")
+        env = iu.checks_repo(root, proj, {"a.txt": "a\n"}, git_hooks=False,
+                             PYTHONPATH=no_check_pp_dispatch)
+        hooks = json.loads((proj / ".claude" / "settings.json").read_text())["hooks"]
+        iu.write_files(proj, {"a.txt": "a2\n"})
+        iu.git_ok(proj, "commit", "-q", "-am", "x", env=env)
+        pp = {"PYTHONPATH": no_check_pp_dispatch}
+        sess = f"s2{case}"
+        if case in _S2_SILENT:
+            ctx, _r = _leg(iu.as_post(iu.bash_env(proj, sess, _S2_SILENT[case], cwd=proj)),
+                           root, hooks, **pp)
+>           assert not ctx, f"S2: `{_S2_SILENT[case]}` made no commit, yet the leg reported: {ctx!r}"
+E           AssertionError: S2: `git merge --abort` made no commit, yet the leg reported: '[rmx check] commit b66169c in /private/tmp/rmx-9j8sg31n/r/51 breaks 1 check(s):\nrmx rules check: i1e-s2 fail (commit check, commit b66169c): exit 1\n  I1E-S2 always fails.\nrmx rules check: 1 of 1 check(s) for commit b66169c did not pass\nrmx rules check: commit b66169c is made: fix, then amend it before the lead merges'
+E           assert not '[rmx check] commit b66169c in /private/tmp/rmx-9j8sg31n/r/51 breaks 1 check(s):\nrmx rules check: i1e-s2 fail (commit...s) for commit b66169c did not pass\nrmx rules check: commit b66169c is made: fix, then amend it before the lead merges'
+
+tests/test_instruction_dispatch.py:1186: AssertionError
+__________________ test_post_leg_bind_and_once[git-C-commit] ___________________
+
+case = 'git-C-commit'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest1/pytest-816/test_post_leg_bind_and_once_gi0')
+no_check_pp_dispatch = '/private/tmp/pytest-of-rmxtest1/pytest-816/nocheck20:/Users/rmxtest1/lane/runs.noindex/i1e-green-l323-new.PeHE/tests/sandbox_site'
+
+    @pytest.mark.parametrize("case", list(_S2_SILENT) + ["git-C-commit", "repeat-same-head"])
+    def test_post_leg_bind_and_once(case, tmp_path, no_check_pp_dispatch):
+        """i1e-r1-S2 with M2 (L323 (1)). HEAD breaks a local check. `git merge-base`, `git log
+        --grep 'git merge'` and `git merge --abort` make no commit: the leg prints nothing.
+        `git -C <repo> commit` from another directory is judged (M2). The same unchanged HEAD
+        judged twice in one session (a second, failed `git commit`) is reported once.
+        a7e2bca5: the first three re-report HEAD, `-C` misses, the repeat re-reports."""
+        root, proj = iu.sandbox()
+        iu.install_check(proj, "i1e-s2", "commit", "exit 1", "I1E-S2 always fails.")
+        env = iu.checks_repo(root, proj, {"a.txt": "a\n"}, git_hooks=False,
+                             PYTHONPATH=no_check_pp_dispatch)
+        hooks = json.loads((proj / ".claude" / "settings.json").read_text())["hooks"]
+        iu.write_files(proj, {"a.txt": "a2\n"})
+        iu.git_ok(proj, "commit", "-q", "-am", "x", env=env)
+        pp = {"PYTHONPATH": no_check_pp_dispatch}
+        sess = f"s2{case}"
+        if case in _S2_SILENT:
+            ctx, _r = _leg(iu.as_post(iu.bash_env(proj, sess, _S2_SILENT[case], cwd=proj)),
+                           root, hooks, **pp)
+            assert not ctx, f"S2: `{_S2_SILENT[case]}` made no commit, yet the leg reported: {ctx!r}"
+            return
+        if case == "git-C-commit":
+            elsewhere = tmp_path / "elsewhere"
+            elsewhere.mkdir()
+            ctx, r = _leg(iu.as_post(iu.bash_env(proj, sess, f"git -C {proj} commit -am 'x'",
+                                                 cwd=elsewhere)), root, hooks, **pp)
+>           assert ctx and "i1e-s2" in ctx, f"M2: `git -C <repo> commit` was not judged: {ctx!r}"
+E           AssertionError: M2: `git -C <repo> commit` was not judged: None
+E           assert (None)
+
+tests/test_instruction_dispatch.py:1193: AssertionError
+___________________ test_post_commit_check[commit-am-breaks] ___________________
+
+case = 'commit-am-breaks'
+_no_check_pp = '/private/tmp/pytest-of-rmxtest1/pytest-816/nocheck21:/Users/rmxtest1/lane/runs.noindex/i1e-green-l323-new.PeHE/tests/sandbox_site'
+
+    @pytest.mark.parametrize("case", list(_AC5))
+    def test_post_commit_check(case, _no_check_pp):
+        """AC-5 (D4). In a repository with no generated `commit-msg` hook whose HEAD (made by the
+        call, through real git) breaks a local check, the generated PostToolUse dispatcher given
+        the call's envelope returns `additionalContext` naming the check, HEAD's short sha and
+        "amend before the lead merges", and the ledger gains `check_failed` and `check_run`.
+        `git commit -am`, `git add … && git commit` and `git merge --no-ff` are judged on HEAD (M8:
+        the index). A clean HEAD: nothing, one `check_run`. With the generated hook installed the
+        leg returns nothing and runs nothing (M7). HEAD: no PostToolUse dispatcher entry (no
+        dispatchable unit lands there)."""
+        command, breaks, hook, reported = _AC5[case]
+        root, proj = iu.sandbox()
+        iu.install_check(proj, _POST_ID, "commit", _POST_RUN, _POST_TEXT)
+        env = iu.checks_repo(root, proj, {"BLOCKED.txt": "v1\n", "ok.txt": "v1\n"},
+                             git_hooks=hook, PYTHONPATH=_no_check_pp)
+        assert iu.commit_msg_hook(proj).exists() == hook, (
+            f"D3: generated commit-msg hook present={not hook}, the case needs {hook}")
+        changed = "BLOCKED.txt" if breaks else "ok.txt"
+        if case == "merge-breaks":
+            iu.git_ok(proj, "checkout", "-q", "-b", "topic", env=env)
+            iu.write_files(proj, {"BLOCKED.txt": "v2\n"})
+            iu.git_ok(proj, "commit", "-q", "-am", "topic", env=env)
+            iu.git_ok(proj, "checkout", "-q", "master", env=env)
+            iu.write_files(proj, {"ok.txt": "v2\n"})
+            iu.git_ok(proj, "commit", "-q", "-am", "trunk", env=env)
+            iu.git_ok(proj, "merge", "--no-ff", "-q", "-m", "merge topic", "topic", env=env)
+        else:
+            iu.write_files(proj, {changed: "v2\n"})
+            # The call itself, as the agent ran it; hooks off, so a bad HEAD exists even where the
+            # generated hook would have stopped it (the `hook-installed` case).
+            iu.git_ok(proj, "commit", "-q", "-am", "x", env=env)
+        short = iu.head(proj, env)[:7]
+        hooks = iu.dispatch_hooks(proj)
+        env_in = iu.as_post(iu.bash_env(proj, S, command, cwd=proj, **iu.SUBAGENT))
+        before = len(_ledger(root))
+        if not hook and not reported and not iu.dispatch_hooks_of(hooks, "PostToolUse", env_in):
+            pytest.fail("D4: no generated PostToolUse dispatcher selects a `git commit` call")
+        hits = iu.dispatch_hooks_of(hooks, "PostToolUse", env_in)
+        if hook and not hits:
+            rows = _ledger(root)[before:]
+            assert not [r for r in rows if str(r.get("outcome", "")).startswith("check")], rows
+            return
+        r = iu.fire_dispatch(root, hooks, env_in, timeout=60, PYTHONPATH=_no_check_pp)
+        rows = _ledger(root)[before:]
+        outcomes = [x.get("outcome") for x in rows]
+        if hook:
+            iu.assert_nothing(r, "M7: the leg ran although the generated hook is installed")
+            assert not [o for o in outcomes if str(o).startswith("check")], rows
+            return
+        if not reported:
+            iu.assert_nothing(r, case)
+            assert outcomes.count("check_run") == 1 and "check_failed" not in outcomes, rows
+            return
+        assert r.returncode == 0, (r.returncode, r.stderr.decode()[-800:])
+        out = iu.hso(r)
+        assert out is not None, f"D4: nothing reported; stderr {r.stderr.decode()[-800:]!r}"
+        ctx = str(out.get("additionalContext") or "")
+        assert _POST_ID in ctx and short in ctx, f"the check and HEAD's sha are not named: {ctx!r}"
+>       assert "amend before the lead merges" in ctx, ctx
+E       AssertionError: [rmx check] commit fada280 in /private/tmp/rmx-9j8sg31n/r/54 breaks 1 check(s):
+E         rmx rules check: i1e-post-blocked fail (commit check, commit fada280): exit 1
+E           I1E-POST-TEXT: BLOCKED.txt is in the commit.
+E         rmx rules check: 1 of 1 check(s) for commit fada280 did not pass
+E         rmx rules check: commit fada280 is made: fix, then amend it before the lead merges
+E       assert 'amend before the lead merges' in '[rmx check] commit fada280 in /private/tmp/rmx-9j8sg31n/r/54 breaks 1 check(s):\nrmx rules check: i1e-post-blocked fa...s) for commit fada280 did not pass\nrmx rules check: commit fada280 is made: fix, then amend it before the lead merges'
+
+tests/test_instruction_dispatch.py:1031: AssertionError
+________________ test_post_commit_check[add-and-commit-breaks] _________________
+
+case = 'add-and-commit-breaks'
+_no_check_pp = '/private/tmp/pytest-of-rmxtest1/pytest-816/nocheck21:/Users/rmxtest1/lane/runs.noindex/i1e-green-l323-new.PeHE/tests/sandbox_site'
+
+    @pytest.mark.parametrize("case", list(_AC5))
+    def test_post_commit_check(case, _no_check_pp):
+        """AC-5 (D4). In a repository with no generated `commit-msg` hook whose HEAD (made by the
+        call, through real git) breaks a local check, the generated PostToolUse dispatcher given
+        the call's envelope returns `additionalContext` naming the check, HEAD's short sha and
+        "amend before the lead merges", and the ledger gains `check_failed` and `check_run`.
+        `git commit -am`, `git add … && git commit` and `git merge --no-ff` are judged on HEAD (M8:
+        the index). A clean HEAD: nothing, one `check_run`. With the generated hook installed the
+        leg returns nothing and runs nothing (M7). HEAD: no PostToolUse dispatcher entry (no
+        dispatchable unit lands there)."""
+        command, breaks, hook, reported = _AC5[case]
+        root, proj = iu.sandbox()
+        iu.install_check(proj, _POST_ID, "commit", _POST_RUN, _POST_TEXT)
+        env = iu.checks_repo(root, proj, {"BLOCKED.txt": "v1\n", "ok.txt": "v1\n"},
+                             git_hooks=hook, PYTHONPATH=_no_check_pp)
+        assert iu.commit_msg_hook(proj).exists() == hook, (
+            f"D3: generated commit-msg hook present={not hook}, the case needs {hook}")
+        changed = "BLOCKED.txt" if breaks else "ok.txt"
+        if case == "merge-breaks":
+            iu.git_ok(proj, "checkout", "-q", "-b", "topic", env=env)
+            iu.write_files(proj, {"BLOCKED.txt": "v2\n"})
+            iu.git_ok(proj, "commit", "-q", "-am", "topic", env=env)
+            iu.git_ok(proj, "checkout", "-q", "master", env=env)
+            iu.write_files(proj, {"ok.txt": "v2\n"})
+            iu.git_ok(proj, "commit", "-q", "-am", "trunk", env=env)
+            iu.git_ok(proj, "merge", "--no-ff", "-q", "-m", "merge topic", "topic", env=env)
+        else:
+            iu.write_files(proj, {changed: "v2\n"})
+            # The call itself, as the agent ran it; hooks off, so a bad HEAD exists even where the
+            # generated hook would have stopped it (the `hook-installed` case).
+            iu.git_ok(proj, "commit", "-q", "-am", "x", env=env)
+        short = iu.head(proj, env)[:7]
+        hooks = iu.dispatch_hooks(proj)
+        env_in = iu.as_post(iu.bash_env(proj, S, command, cwd=proj, **iu.SUBAGENT))
+        before = len(_ledger(root))
+        if not hook and not reported and not iu.dispatch_hooks_of(hooks, "PostToolUse", env_in):
+            pytest.fail("D4: no generated PostToolUse dispatcher selects a `git commit` call")
+        hits = iu.dispatch_hooks_of(hooks, "PostToolUse", env_in)
+        if hook and not hits:
+            rows = _ledger(root)[before:]
+            assert not [r for r in rows if str(r.get("outcome", "")).startswith("check")], rows
+            return
+        r = iu.fire_dispatch(root, hooks, env_in, timeout=60, PYTHONPATH=_no_check_pp)
+        rows = _ledger(root)[before:]
+        outcomes = [x.get("outcome") for x in rows]
+        if hook:
+            iu.assert_nothing(r, "M7: the leg ran although the generated hook is installed")
+            assert not [o for o in outcomes if str(o).startswith("check")], rows
+            return
+        if not reported:
+            iu.assert_nothing(r, case)
+            assert outcomes.count("check_run") == 1 and "check_failed" not in outcomes, rows
+            return
+        assert r.returncode == 0, (r.returncode, r.stderr.decode()[-800:])
+        out = iu.hso(r)
+        assert out is not None, f"D4: nothing reported; stderr {r.stderr.decode()[-800:]!r}"
+        ctx = str(out.get("additionalContext") or "")
+        assert _POST_ID in ctx and short in ctx, f"the check and HEAD's sha are not named: {ctx!r}"
+>       assert "amend before the lead merges" in ctx, ctx
+E       AssertionError: [rmx check] commit 5358456 in /private/tmp/rmx-9j8sg31n/r/55 breaks 1 check(s):
+E         rmx rules check: i1e-post-blocked fail (commit check, commit 5358456): exit 1
+E           I1E-POST-TEXT: BLOCKED.txt is in the commit.
+E         rmx rules check: 1 of 1 check(s) for commit 5358456 did not pass
+E         rmx rules check: commit 5358456 is made: fix, then amend it before the lead merges
+E       assert 'amend before the lead merges' in '[rmx check] commit 5358456 in /private/tmp/rmx-9j8sg31n/r/55 breaks 1 check(s):\nrmx rules check: i1e-post-blocked fa...s) for commit 5358456 did not pass\nrmx rules check: commit 5358456 is made: fix, then amend it before the lead merges'
+
+tests/test_instruction_dispatch.py:1031: AssertionError
+_____________________ test_post_commit_check[merge-breaks] _____________________
+
+case = 'merge-breaks'
+_no_check_pp = '/private/tmp/pytest-of-rmxtest1/pytest-816/nocheck21:/Users/rmxtest1/lane/runs.noindex/i1e-green-l323-new.PeHE/tests/sandbox_site'
+
+    @pytest.mark.parametrize("case", list(_AC5))
+    def test_post_commit_check(case, _no_check_pp):
+        """AC-5 (D4). In a repository with no generated `commit-msg` hook whose HEAD (made by the
+        call, through real git) breaks a local check, the generated PostToolUse dispatcher given
+        the call's envelope returns `additionalContext` naming the check, HEAD's short sha and
+        "amend before the lead merges", and the ledger gains `check_failed` and `check_run`.
+        `git commit -am`, `git add … && git commit` and `git merge --no-ff` are judged on HEAD (M8:
+        the index). A clean HEAD: nothing, one `check_run`. With the generated hook installed the
+        leg returns nothing and runs nothing (M7). HEAD: no PostToolUse dispatcher entry (no
+        dispatchable unit lands there)."""
+        command, breaks, hook, reported = _AC5[case]
+        root, proj = iu.sandbox()
+        iu.install_check(proj, _POST_ID, "commit", _POST_RUN, _POST_TEXT)
+        env = iu.checks_repo(root, proj, {"BLOCKED.txt": "v1\n", "ok.txt": "v1\n"},
+                             git_hooks=hook, PYTHONPATH=_no_check_pp)
+        assert iu.commit_msg_hook(proj).exists() == hook, (
+            f"D3: generated commit-msg hook present={not hook}, the case needs {hook}")
+        changed = "BLOCKED.txt" if breaks else "ok.txt"
+        if case == "merge-breaks":
+            iu.git_ok(proj, "checkout", "-q", "-b", "topic", env=env)
+            iu.write_files(proj, {"BLOCKED.txt": "v2\n"})
+            iu.git_ok(proj, "commit", "-q", "-am", "topic", env=env)
+            iu.git_ok(proj, "checkout", "-q", "master", env=env)
+            iu.write_files(proj, {"ok.txt": "v2\n"})
+            iu.git_ok(proj, "commit", "-q", "-am", "trunk", env=env)
+            iu.git_ok(proj, "merge", "--no-ff", "-q", "-m", "merge topic", "topic", env=env)
+        else:
+            iu.write_files(proj, {changed: "v2\n"})
+            # The call itself, as the agent ran it; hooks off, so a bad HEAD exists even where the
+            # generated hook would have stopped it (the `hook-installed` case).
+            iu.git_ok(proj, "commit", "-q", "-am", "x", env=env)
+        short = iu.head(proj, env)[:7]
+        hooks = iu.dispatch_hooks(proj)
+        env_in = iu.as_post(iu.bash_env(proj, S, command, cwd=proj, **iu.SUBAGENT))
+        before = len(_ledger(root))
+        if not hook and not reported and not iu.dispatch_hooks_of(hooks, "PostToolUse", env_in):
+            pytest.fail("D4: no generated PostToolUse dispatcher selects a `git commit` call")
+        hits = iu.dispatch_hooks_of(hooks, "PostToolUse", env_in)
+        if hook and not hits:
+            rows = _ledger(root)[before:]
+            assert not [r for r in rows if str(r.get("outcome", "")).startswith("check")], rows
+            return
+        r = iu.fire_dispatch(root, hooks, env_in, timeout=60, PYTHONPATH=_no_check_pp)
+        rows = _ledger(root)[before:]
+        outcomes = [x.get("outcome") for x in rows]
+        if hook:
+            iu.assert_nothing(r, "M7: the leg ran although the generated hook is installed")
+            assert not [o for o in outcomes if str(o).startswith("check")], rows
+            return
+        if not reported:
+            iu.assert_nothing(r, case)
+            assert outcomes.count("check_run") == 1 and "check_failed" not in outcomes, rows
+            return
+        assert r.returncode == 0, (r.returncode, r.stderr.decode()[-800:])
+        out = iu.hso(r)
+        assert out is not None, f"D4: nothing reported; stderr {r.stderr.decode()[-800:]!r}"
+        ctx = str(out.get("additionalContext") or "")
+        assert _POST_ID in ctx and short in ctx, f"the check and HEAD's sha are not named: {ctx!r}"
+>       assert "amend before the lead merges" in ctx, ctx
+E       AssertionError: [rmx check] commit eab8d32 in /private/tmp/rmx-9j8sg31n/r/56 breaks 1 check(s):
+E         rmx rules check: i1e-post-blocked fail (commit check, merge eab8d32): exit 1
+E           I1E-POST-TEXT: BLOCKED.txt is in the commit.
+E         rmx rules check: 1 of 1 check(s) for merge eab8d32 did not pass
+E         rmx rules check: commit eab8d32 is made: fix, then amend it before the lead merges
+E       assert 'amend before the lead merges' in '[rmx check] commit eab8d32 in /private/tmp/rmx-9j8sg31n/r/56 breaks 1 check(s):\nrmx rules check: i1e-post-blocked fa...(s) for merge eab8d32 did not pass\nrmx rules check: commit eab8d32 is made: fix, then amend it before the lead merges'
+
+tests/test_instruction_dispatch.py:1031: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_instruction_checks.py::test_hook_stop_says_commit_again[commit]
+FAILED tests/test_instruction_checks.py::test_hook_stop_says_commit_again[merge]
+FAILED tests/test_instruction_checks.py::test_gmd_lint_in_a_clone[origin-venv-eval]
+FAILED tests/test_instruction_dispatch.py::test_post_leg_bind_and_once[merge-base]
+FAILED tests/test_instruction_dispatch.py::test_post_leg_bind_and_once[log-grep]
+FAILED tests/test_instruction_dispatch.py::test_post_leg_bind_and_once[merge-abort]
+FAILED tests/test_instruction_dispatch.py::test_post_leg_bind_and_once[git-C-commit]
+FAILED tests/test_instruction_dispatch.py::test_post_commit_check[commit-am-breaks]
+FAILED tests/test_instruction_dispatch.py::test_post_commit_check[add-and-commit-breaks]
+FAILED tests/test_instruction_dispatch.py::test_post_commit_check[merge-breaks]
+10 failed, 48 passed in 54.02s
+exit 1

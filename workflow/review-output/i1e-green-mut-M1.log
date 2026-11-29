@@ -1,0 +1,75 @@
+# local-lane slot=rmxtest3 sha=9699599ba7a2dac11cfc05eb2d0d44da09f6dc08 start=2026-11-27 00:38:31 load={ 10.29 8.79 7.57 }
+pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest3/lane/runs.noindex/i1e-green-mut-M1.rxYC/src/refmatrix as checked-hash (bug-037)
+F                                                                        [100%]
+=================================== FAILURES ===================================
+_________________________ test_commit_msg_hook[staged] _________________________
+
+case = 'staged'
+no_check_pp = '/private/tmp/pytest-of-rmxtest3/pytest-275/nocheck0:/Users/rmxtest3/lane/runs.noindex/i1e-green-mut-M1.rxYC/tests/sandbox_site'
+
+    @pytest.mark.parametrize("case", _AC1)
+    def test_commit_msg_hook(case, no_check_pp):
+        """AC-1. After `--apply` with a local check that fails when BLOCKED.txt is staged, every
+        way of committing it (`git commit`, `commit -a`, `git add … && git commit` in one bash line,
+        `--amend`) exits non-zero, prints the unit's text, and leaves HEAD where it was; a commit
+        without it is made. No daemon is up; one case holds the store's writer lock (risk 5: the
+        commit is neither slowed nor stopped by it). Risk 7: with no `rmx` on PATH the commit is
+        stopped with a line naming `rmx`. HEAD: no `commit-msg` hook is generated, so every commit
+        is made."""
+        root, proj = iu.sandbox()
+        iu.install_check(proj, _STOP_ID, "commit", _STOP_RUN, _STOP_TEXT)
+        env = iu.checks_repo(root, proj, {"BLOCKED.txt": "v1\n", "ok.txt": "v1\n"},
+                             PYTHONPATH=no_check_pp)
+        hook = iu.commit_msg_hook(proj)
+        assert hook.is_file() and os.access(hook, os.X_OK), (
+            f"D3: no executable generated commit-msg hook after --apply: {sorted(os.listdir(hook.parent))}")
+        before = iu.head(proj, env)
+        held = None
+        if case == "no-rmx-on-path":
+            env = dict(env, PATH="/usr/bin:/bin")
+        blocked = case != "without"
+        if case in ("staged", "beside-held-writer", "no-rmx-on-path"):
+            iu.write_files(proj, {"BLOCKED.txt": "v2\n"})
+            iu.git_ok(proj, "add", "BLOCKED.txt", env=env)
+            argv = ["git", "commit", "-m", "i1e: change BLOCKED"]
+        elif case == "commit-a":
+            iu.write_files(proj, {"BLOCKED.txt": "v2\n"})
+            argv = ["git", "commit", "-a", "-m", "i1e: commit -a"]
+        elif case == "add-and-commit":
+            iu.write_files(proj, {"BLOCKED.txt": "v2\n"})
+            argv = ["/bin/bash", "-c", "git add BLOCKED.txt && git commit -m 'i1e: add and commit'"]
+        elif case == "amend":
+            iu.write_files(proj, {"BLOCKED.txt": "v2\n"})
+            iu.git_ok(proj, "add", "BLOCKED.txt", env=env)
+            argv = ["git", "commit", "--amend", "-m", "i1e: amend"]
+        else:
+            iu.write_files(proj, {"ok.txt": "v2\n"})
+            iu.git_ok(proj, "add", "ok.txt", env=env)
+            argv = ["git", "commit", "-m", "i1e: change ok"]
+        if case == "beside-held-writer":
+            held = iu.held_writer(root)
+        try:
+            rc, out, secs = iu.run_bounded(argv, cwd=proj, env=env, timeout=60)
+        finally:
+            if held is not None:
+                held.close()
+        assert rc is not None, f"the commit hung (killed after {secs:.0f}s):\n{out[-1500:]}"
+        after = iu.head(proj, env)
+        if not blocked:
+            assert rc == 0 and after != before, f"a clean commit was not made ({rc}):\n{out[-1500:]}"
+            return
+>       assert rc != 0, f"M1: a commit holding BLOCKED.txt was made (exit 0):\n{out[-1500:]}"
+E       AssertionError: M1: a commit holding BLOCKED.txt was made (exit 0):
+E         rmx rules check: i1e-stop-blocked fail (commit check, commit): exit 1
+E           I1E-STOP-TEXT: BLOCKED.txt is in this commit. Run `git restore --staged BLOCKED.txt`.
+E         rmx rules check: 1 of 1 check(s) for commit did not pass
+E         [master 8019789] i1e: change BLOCKED
+E          1 file changed, 1 insertion(+), 1 deletion(-)
+E         
+E       assert 0 != 0
+
+tests/test_instruction_checks.py:114: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_instruction_checks.py::test_commit_msg_hook[staged] - Asser...
+1 failed in 1.65s
+exit 1
