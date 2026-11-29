@@ -254,9 +254,11 @@ Continuous Implementation Mode. **The procedure is `workflow/ORCHESTRATION.md`**
 3. **One path (L355):** one agent writes the test and the change, the test shown failing first;
    the lead reads the diff; the changed area's tests pass; merge.
 4. **ch-bsd once per release** (L356) and **once on a critical-path task** (L357: code that runs
-   inside a hook, writes the store, or releases / deploys); a BULLSHIT on shipped behaviour holds
-   the merge or release, the rest become bug rows. No confirm passes, no replays, no measurement
-   rows before mod start.
+   inside a hook, writes the store, or releases / deploys), or whenever the user asks. What holds
+   the merge or release is the `bsd-pass` skill (`#severity`, `#repeats`, `#patterns`, `#docs`):
+   BULLSHIT is fixed before it and gets one confirm by probe; misleading documentation has its
+   text fixed before it; the rest become bug rows. No other confirm passes, no replays, no
+   measurement rows before mod start.
 5. **Verify:** the task's tests + every importer of a changed module; E lines vs the last release.
 6. **Merge `--no-ff`; release** (major → full suite on merged `master`; minor → verify set),
    deploy, live check with backups first.
@@ -281,8 +283,8 @@ After each plan: triage `docs/architecture/todo.md`, graduate mocks in
 
 - [ ] `src/` fully concrete; no new silent failure on a memory path
 - [ ] Verify set passes (log captured); a new test was seen failing before its fix
-- [ ] A release, or a critical-path task (L357): its one ch-bsd run has no open BULLSHIT on shipped
-      behaviour
+- [ ] A release, or a critical-path task (L357): its one ch-bsd run has no open BULLSHIT and no
+      unfixed misleading-documentation finding (`bsd-pass` `#docs`)
 - [ ] GMD lint exit 0: zero errors and zero warnings (`./scripts/lint-gmd.sh`, memory files via
       `tools/gmd/lint.py`)
 - [ ] `rmx install-hooks --check` clean; verb parity test green
