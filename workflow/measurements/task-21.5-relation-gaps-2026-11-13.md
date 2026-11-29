@@ -11,8 +11,8 @@ metadata:
 
 # Relation gaps for relevance matching, 2026-11-13 {#root}
 
-Phase 2 of `tc-215` (brief `#amendment-1`), at the user's question "are there missing relations
-or relation combos that would increase relevancy matching". Persisted by the lead from the
+Phase 2 of `tc-215` (brief `#amendment-1`), at the user's question (paraphrased) whether
+missing relations or combinations of relations would improve relevance matching. Persisted by the lead from the
 agent's text. Counts only. **Provisional** until ch-bsd. Everything here measures RELEVANCE (what
 the main loop touches next), not USE: labelled positives (refmatrix 7, cliquedb 10) are too few
 to rank relations for use.
