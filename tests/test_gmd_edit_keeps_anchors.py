@@ -777,12 +777,20 @@ def _b1_measure(root: Path, d: str, citer: str, target: str) -> dict:
 
 
 def _b1_plant(d: str) -> None:
-    """One manual (protected) link and one learned-shaped link onto `d#sec`, through the CLI.
-    A real `learn_from_grep` targets the relpath-named row, never an anchor (trap: see notes)."""
+    """One manual link from a protected concept and one learned-shaped link (a protected
+    `query/…` concept, as `learn_from_grep` writes) onto `d#sec`, through the CLI. The links are
+    `--no-protect`, so `d#sec` itself stays unpinned: the edit must still clean its GMD links.
+    A real `learn_from_grep` targets the relpath-named row, never an anchor (trap: see report)."""
     _invoke(["add", "concept", "note-manual"])
-    _invoke(["link", "note-manual", f"{d}#sec"])
+    _invoke(["link", "--no-protect", "note-manual", f"{d}#sec"])
     _invoke(["add", "concept", "query/zanzibar"])
-    _invoke(["link", "query/zanzibar", f"{d}#sec"])
+    _invoke(["link", "--no-protect", "query/zanzibar", f"{d}#sec"])
+    pinned = _rows(_root_of_env(), "SELECT protected FROM entities WHERE name = ?", (f"{d}#sec",))
+    assert pinned and not pinned[0][0], f"fixture: {d}#sec was pinned by the plant: {pinned}"
+
+
+def _root_of_env() -> Path:
+    return Path(os.environ["REFMATRIX_ROOT"])
 
 
 def _b1_assert(before: dict, after: dict, d: str, target: str, what: str) -> None:
