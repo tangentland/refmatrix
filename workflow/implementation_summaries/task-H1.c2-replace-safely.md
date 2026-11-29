@@ -1,0 +1,284 @@
+---
+gmd: "0.1"
+id: impl-task-H1.c2-replace-safely
+title: "H1.c2: replace safely. Per-file versions and VERSIONS.json, the four classes, one helper that backs up before it replaces"
+tags: [implementation-summary, plan-32, h1, versions, install-hooks, backup, templates]
+metadata:
+  node_type: implementation-summary
+  status: built
+  created: 2026-11-29
+  author: build-h1c2
+---
+
+# H1.c2: replace safely {#root}
+
+rel: implements -> [[task-H1.c-composition-and-detection#c2]]
+rel: implements -> [[task-H1.c-composition-and-detection#ac-c2]]
+rel: depends-on -> [[agent-brief-build-h1c2]]
+rel: depends-on -> [[impl-task-H1.c1-composition]]
+rel: depends-on -> [[self-audit]]
+
+D7 and D8 of [[task-H1.c-composition-and-detection]], AC-11 to AC-15, in the littlebig clone
+`refmatrix-h1c2`, branch `task-H1.c2-replace-safely`, base master `1aca423b`. One path (L355):
+the tests and the change by one agent, the tests seen failing first on the lane at the RED
+commit. Commits: RED `81361acf` (the AC-11 to AC-15 tests and the c1 needles the change moves), GREEN `16650ab5`, `cddfb8fb` (two c1 cases read the stamped copy), the merge of dev master `75aeb606` as `e208a700` (docs only), RED `245fe819` and its fix `9536c4cf` (an unreadable VERSIONS.json in `--check`). bsd-h1c1 r1 S2 (OPEN `h1c1-r1-S2`) is folded here. {#lead}
+
+## What changed {#changed}
+
+- **`instructions.py` (D7).** `strip_generated(text)` removes a file's generated parts: the
+  frontmatter `id:` and `skills:` keys (with their continuation lines), every `installed_from:`
+  line, and the stance between `<!-- rmx:practice-stance:begin/end -->`, reduced to the core's
+  one marker (c3 renders it). `source_sha(text)` is its sha256. `stamp(text)` writes
+  `metadata.installed_from: "<rmx version>+<source_sha, 12 hex>"` on the line after
+  `metadata.version`, replacing any stamp; a file with no version is left as it is (only a test
+  fixture lacks one). `file_version`, `version_key`, `stamp_of`, `stamp_bytes` and
+  `versions_table()` (the package's `templates/VERSIONS.json`; a package without it raises,
+  naming the file) go with them. `init_agents.without_free_keys` now calls `strip_generated`,
+  so the copy class and the release rows agree on what a generated part is.
+- **`templates/VERSIONS.json` (new)** and **`scripts/template-versions.py` (new).** The table
+  maps each of the 68 packaged instruction files to its rows, oldest first. The script is the
+  guard and the one writer: with no option it exits 1 naming each file whose version and
+  source_sha do not equal its last row (a body edit with no bump, a bump with no row, a
+  lowered version); `--append` appends the bumped rows and refuses the other two, writing
+  nothing. `--templates DIR` reads another tree (an older release's, a planted copy);
+  `--unversioned-as` seeds a body released before the file carried a version. Seeded rows:
+  - one row per file at its current version and source_sha;
+  - the 0.88.0 release's 1.0.0 bodies of `agents/ch-bsd.md`, `commands/ch-bsd.md`,
+    `skills/bsd-pass/SKILL.md` (bsd-pass r4, `f874e9a5`) and of `skills/ch-bsd-node` and
+    `skills/ch-bsd-python` (1.0.0 -> 1.1.0), so an installed 1.0.0 copy reads `stale`;
+  - `0.0.0` rows for the 0.89.0 bodies of the nine files that carried no version
+    (`agents/gmd-curator.md` and eight session commands): this change gives them
+    `metadata.version: 1.0.0`, and without the rows every installed copy of them, this
+    checkout's included, read as a local edit.
+  `pyproject.toml` ships `templates/VERSIONS.json` as package data.
+- **`compose.py` (D8).**
+  - `standing(installed, want, rows)` is the one classifier: `current`, `out of sync` (the
+    source is current, a generated part differs; the `skills:` entries a rewrite drops are
+    listed), `stale` (equals an older row: `have -> want`, `pending major` when `want` is a
+    higher major of a 1.x-or-later copy) or `local edit` (equals no row).
+  - `adopt(render, installed)` is the render of THIS copy: the project's own `id:` kept
+    (bug-387) and the copy's stamp kept when it names the same source, so a release that does
+    not change a file does not rewrite it in any project.
+  - `decide(kind, current, data, force)` is the one decision: missing, out of sync and stale
+    are written with no backup; a local edit is skipped unless `--force`, and backed up first
+    under it. Kinds with no release rows (an uncomposed project's agent or command `core`, a
+    `githook`, the `briefing`) read any differing copy as a local edit. A generated overlay
+    skill, the compiled file and the sidecar are rewritten as before.
+  - `place(...)` writes one target through `decide`; `write_files` (agents, commands, rules,
+    skills, overlay skills, the compiled file, orphans) and the git hook and briefing writers
+    all call it. `preflight_targets` checks every target and then backs up every copy the run
+    will replace, before any write: a failed backup raises `BackupFailed` (a `ComposeRefused`,
+    so `rmx init` and `install-hooks` exit 1 with it on stderr) and nothing is replaced.
+    Backups go to `<user home>/backups/instructions/<project>-<stamp>/<path>`, one directory
+    per run (`backup_session`). An edited orphan removed under `--force` is backed up too.
+  - The render stamps every agent, command, rule and skill it installs. `--check` prints each
+    versioned copy as `generated ... (<version>, current)`, `out of sync`, `stale A -> B
+    [(pending major)]` or `local edit` with its diff; all but current fail. The two user-level
+    commands are classed the same way and printed, never failed (AC-14).
+  - `copy_class` is gone; `_decide` became `decide`.
+- **`hooks.py`.** The uncomposed render stamps its rules and skills, and the uncomposed
+  `--check` classes them with `compose.class_lines`. `_install_git_hooks` and
+  `_install_briefing` write through `compose.place`; `install()` preflights and backs up the
+  git hooks and the briefing with the artifacts, before any write. An uncomposed project's
+  agents and commands are still printed, never failed (D8 classes them in a composed project
+  only).
+- **Templates.** `metadata.version: 1.0.0` on `agents/gmd-curator.md` and the eight session
+  commands. This checkout's `.claude/` re-applied with the dev code (`install_composition` in
+  the clone, a throwaway HOME): every copy stamped, the nine newly versioned files replaced as
+  `stale 0.0.0 -> 1.0.0`, each project `id:` kept.
+
+{#changed-body}
+
+## Choices for the lead {#choices}
+
+- **The stamp keeps its release** (`adopt`). D7 says the render stamps `<rmx version>+<sha>`;
+  read literally, every release would make every installed copy out of sync, rewrite ~70
+  files in each consumer at release step 3, and fail this tree's `test_repo_hooks_in_sync` at
+  every version bump until it was re-applied. A copy whose stamp names the current source is
+  current, whichever release wrote it: the stamp says which release installed the copy.
+- **User-level commands are printed, not failed.** They are shared by every project and only
+  `rmx init` or `--force` writes them; a failing `--check` that no plain `--apply` can fix
+  would be the one class without an `--apply` route. The live `~/.claude/commands/
+  recall-state.md` on this workstation is a pre-H1.b body (`d3194211`), which reads `local
+  edit` (no release row covers it).
+- **A git hook that differs is a local edit, marked or not.** There are no release rows for
+  git hooks, so a marked hook with another body cannot be told from a hand-edited one; it is
+  kept unless `--force` and backed up first, as before plus the backup.
+- **The briefing** (`.refmatrix/CLAUDE.md`, the one CLAUDE.md `install` writes today) goes
+  through the helper; c3's stance region calls the same helper.
+- **An out-of-sync agent whose rewrite drops a hand-written preload is backed up** (S2, L332
+  (3)): the line names each dropped entry and how to bind it.
+- **0.0.0 rows** for bodies released before versions, as above; `pending major` is not printed
+  for a 0.x copy.
+
+{#choices-body}
+
+## Lanes {#lanes}
+
+All on the mini lane (group A), `--timeout=900` unless noted.
+
+| log | sha | files | result |
+|---|---|---|---|
+| `h1c2-scratch-existing` | `c7b615c5` (scratch: GREEN's `src/`, the old tests) | the six H1.c files | 620 passed, 1 skipped, 6 failed: the c1 cases the stamp moves (`each-source`, `no-skills`, `composed-core-line`, `over-budget`, `rule-drift`, `pack-not-selected`), each updated in RED or `cddfb8fb` |
+| `h1c2-red-81361acf` | RED `81361acf` (base `src/`) | the new tests and the two c1 agent cases | 47 failed, 32 passed; E lines in [[#red]] |
+| `h1c2-verify-cddfb8fb-1` | `cddfb8fb` | the six H1.c files | **678 passed**, 1 skipped (`test_installed_hooks_match_generated`: its hooks belong to the dev tree) |
+| `h1c2-verify-cddfb8fb-2` | `cddfb8fb` | the other 46: every importer of `compose`, `hooks`, `init_agents`, `instructions` and of the test support, and the nine repo guards | 1450 passed, 1 xpassed, 2 failed: bug-282 (`test_mcp_session_pointer` owner walk, mini lane only), the E line its row records (`assert 0 == 2`) |
+| `h1c2-red-unreadable-245fe819` | RED `245fe819` | `test_template_versions[unreadable-table]` | 1 failed: `an unreadable VERSIONS.json is a traceback` |
+| `h1c2-verify-9536c4cf-1` | head `9536c4cf` | the six H1.c files | **679 passed**, 1 skipped (the same skip) |
+| `h1c2-verify-9536c4cf-2` | head `9536c4cf` | the other 46 | 1450 passed, 1 xpassed, 2 failed: the same two bug-282 cases, the same E lines (`assert 0 == 2`) |
+
+`./scripts/lint-gmd.sh` with `RMX_DEV_PYTHON` (bug-253): 1488 files, **0 errors, 0 warnings** (after the master merge brought the brief).
+
+{#lanes-body}
+
+## Seen failing at RED {#red}
+
+At `81361acf` (`h1c2-red-81361acf`), by its first E line:
+
+- `test_template_versions[repo]`: "the version guard fails on this checkout" (no script).
+  `[stamp-keeps-sha]` and the three plants: `module 'refmatrix.instructions' has no attribute
+  'stamp'` / `'file_version'` (no D7 at base). Their stated reasons are shown by M12 and V1-V3
+  below.
+- `test_check_classes[current-*]`: "the {kind} is not classed current"; `[out-of-sync-*]`: "D7:
+  the installed ... carries no stamp"; `[local-edit-*]`: "no `local edit` line";
+  `[stale-*]`, `[pending-major-*]`: "the template carries no `  version:` line to bump" (the
+  later release cannot be built at base: recall-state has no version); the stated reason is
+  shown by M13a below. `[missing-*]` pass at base: `missing` is unchanged by D8.
+- `test_replace_with_backup[*-force-backup]` (agent, command, rule, skill, githook): "M15: the
+  backup does not hold the old bytes ... []"; `[*-backup-unwritable]`: "M15: --force went on
+  after its backup failed"; `[agent-dropped-preload]`: "S2: the dropped preload is not named";
+  `[core-force-backup]`: "`rmx init --force` replaced an edited core with no backup: []";
+  `[*-stale-replaced]`: the fixture line above. `[*-local-skipped]` pass at base (a differing
+  copy was already kept without `--force`); M14 pins them.
+- `test_a_stale_user_level_copy_is_stale_in_check`: the fixture line above (M13a shows its
+  reason). `test_this_checkout_is_composed_and_current`: `no attribute 'stamp_of'`.
+- `test_agent_render[each-source]`: "task-H1.c D7: the installed agent carries no stamp";
+  `[no-skills]`: "a role with no skill is not its core, byte for byte, plus its stamp".
+
+{#red-body}
+
+## Mutations {#mutations}
+
+Each mutant is one commit `mut-h1c2-<id>` on `cddfb8fb` (never merged), run on the lane with
+its killing tests only (`h1c2-mut-<id>-<sha>`), `--timeout=300`. **9 of 9 fail; none hangs.**
+The working tree was never mutated (each mutant was made on its own branch and the task branch
+checked out again; the fix's lines grepped after), and `__pycache__` was cleared.
+
+| # | mutant | killing test | E line |
+|---|---|---|---|
+| M12 | `strip_generated` keeps the stamp line (`source_sha` hashes it) | `test_template_versions[stamp-keeps-sha]` | agents/ch-alignment.md: stamping changed its source_sha |
+| M13a | `standing` reads no release row (a stale copy is a local edit) | `test_check_classes[stale-skill]`, `[stale-agent]`, `test_a_stale_user_level_copy_is_stale_in_check` | no `stale 1.0.0 -> 1.1.0` line for .claude/skills/self-audit/SKILL.md (3 failed) |
+| M13b | no row matched is `stale` (a local edit is stale) | `test_check_classes[local-edit-skill]` | no `local edit` line |
+| M14 | a local edit written without `--force` | `test_replace_with_backup[skill-local-skipped]` | M14: a local edit was replaced without --force |
+| M15a | a failed backup ignored (`save` returns) | `[skill-backup-unwritable]` | M15: --force went on after its backup failed |
+| M15b | the replace made before the backup (no preflight save; `place` writes, then saves) | `[skill-force-backup]` | M15: the backup does not hold the old bytes at <stamp dir>/.claude/skills/self-audit/SKILL.md |
+| V1 | the script's no-bump check dropped | `test_template_versions[body-edit-no-bump]` | the guard passed a planted body-edit-no-bump |
+| V2 | the script's check mode appends instead of failing a row-less bump | `[bump-no-row]` | the guard passed a planted bump-no-row |
+| V3 | the script's lowered-version check dropped | `[lowered-version]` | the guard does not name skills/self-audit/SKILL.md and `lower than its last row` |
+
+{#mutations-body}
+
+## Self-audit {#self-audit}
+
+Real runs: the dev code (`.venv-eval/bin/rmx`, `PYTHONPATH=<clone>/src`) in a throwaway git
+project `<P>` under `/private/tmp/claude-501/`, `HOME` and `RMX_HOME` a throwaway `<H>`,
+`RMX_HUB_MODELS=0`, `REFMATRIX_ROOT` unset; no daemon, no live store. `rmx init` (exit 0), then
+planted: the 0.88.0 bodies of `ch-bsd.md` and `bsd-pass`, a hand edit of `self-audit`, the
+stamp removed from `ch-plan.md`, and a project's own `.git/hooks/post-commit`.
+
+```text
+$ rmx install-hooks --check                                   exit 1
+  stale     .claude/agents/ch-bsd.md 1.0.0 -> 2.0.0 (pending major): an older release's copy; `rmx install-hooks --apply` replaces it
+  stale     .claude/skills/bsd-pass/SKILL.md 1.0.0 -> 2.0.0 (pending major): ...
+  local edit .claude/skills/self-audit/SKILL.md: it equals no released version of its template (1.0.0); `rmx install-hooks --apply --force` backs it up, then replaces it ...:
+  out of sync .claude/commands/ch-plan.md: its stamp `installed_from` is None, the render's '0.89.0+2b485eca8eb6': run `rmx install-hooks --apply`
+  local     .git/hooks/post-commit (no refmatrix marker; not compared)
+$ rmx install-hooks --apply                                   exit 0
+skip  <P>/.git/hooks/post-commit (differs from the generated hook; `--force` backs it up, then replaces it)
+write <P>/.claude/agents/ch-bsd.md (stale 1.0.0 -> 2.0.0 (pending major): replaced)
+write <P>/.claude/commands/ch-plan.md (out of sync: generated stamp rewritten)
+write <P>/.claude/skills/bsd-pass/SKILL.md (stale 1.0.0 -> 2.0.0 (pending major): replaced)
+skip  <P>/.claude/skills/self-audit/SKILL.md (local edit: it equals no released version; `--force` backs it up, then replaces it)
+$ (<H>/.refmatrix/backups/instructions is a file) rmx install-hooks --apply --force    exit 1
+Error: rmx install-hooks: a backup failed, so nothing was replaced:
+  .claude/skills/self-audit/SKILL.md: cannot back it up to <H>/.refmatrix/backups/instructions/h1c2p.Tgkg-20261129T140457774144 (NotADirectoryError: Not a directory); nothing was replaced
+  (self-audit and post-commit byte-equal to before: cmp)
+$ rmx install-hooks --apply --force                           exit 0
+write <P>/.git/hooks/post-commit (replaced under --force); the previous copy is backed up to <H>/.refmatrix/backups/instructions/h1c2p.Tgkg-20261129T140458112137/.git/hooks/post-commit
+write <P>/.claude/skills/self-audit/SKILL.md (local edit, replaced under --force); the previous copy is backed up to <H>/.../.claude/skills/self-audit/SKILL.md
+  (both backups cmp-equal to the planted bytes)
+$ rmx install-hooks --check                                   exit 0
+$ (a copy of src/ whose VERSIONS.json is not JSON) rmx install-hooks --check   exit 1
+  refused   refmatrix/templates/VERSIONS.json: cannot read it (JSONDecodeError: ...); the package is broken
+  (before 9536c4cf: a traceback; --apply: "Error: refmatrix/templates/VERSIONS.json: cannot read it ...", exit 1)
+```
+
+This checkout, re-applied in the clone (`hooks.install_composition`, throwaway HOME): 12 agents,
+13 SDD commands and 5 skills `out of sync: generated stamp rewritten`; `gmd-curator.md` and six
+session commands `stale 0.0.0 -> 1.0.0: replaced` (each `id:` kept, `refmatrix/ch-bsd`
+included); then `check_artifacts` ok=True.
+
+```text
+1 real:     the runs above (throwaway project and home; this checkout in its clone).
+2 wiring:   every AC test enters through the dev `rmx` child: install-hooks --apply / --check
+            (test_check_classes[class-kind], test_replace_with_backup[kind-case],
+            test_a_stale_user_level_copy_is_stale_in_check), rmx init --force
+            ([core-force-backup]), scripts/template-versions.py as a child
+            (test_template_versions); AC-15 calls hooks.check_artifacts on a git clone. Nothing
+            patches src/; the "later release" is a real package copy whose rows the script wrote.
+3 census:   writers: compose.write_files (install_cores <- init_agents.install_agents /
+            install_commands; hooks._install_artifacts; hooks._install_composed <- install,
+            install_composition), hooks._install_git_hooks, hooks._install_briefing: all via
+            compose.place -> decide. Preflight+backup callers: hooks.install (artifacts,
+            composed, git hooks + briefing), cli init's uncomposed core preflight, write_files.
+            --check outputs: compose.check (composed), hooks._check_artifacts (uncomposed rules
+            and skills), compose.user_level_lines (both). without_free_keys ->
+            strip_generated (template_copy_class, the AC-2 drift test). Left, and why:
+            init_agents._install_user_level keeps its own backups/commands/ backup (AC-14: its
+            test file passes unchanged); the marked commit-msg and the stale sidecar are removed
+            with no backup (wholly generated, as before); settings.json, agent-bashrc and the
+            search-hook scripts are not D8 artifacts.
+4 bound:    no daemon, socket or network call; file reads and writes; VERSIONS.json read once
+            per write_files / --check (Versions); c1's one `git ls-files` (10 s) unchanged.
+            The script reads files only. Worst case = c1's.
+5 busy:     nothing here calls the daemon: every case runs with none up; c1's
+            clean-beside-held-writer case passes on cddfb8fb.
+6 guard:    BackupFailed fires when <user home>/backups/instructions cannot be created (a file
+            in its place), reached by install-hooks --apply --force / rmx init --force:
+            [*-backup-unwritable]; the local-edit skip on a hand-edited copy:
+            [*-local-skipped]; stale on a copy equal to an older row of a real later release:
+            [stale-*]; the three guard plants on a copied templates tree. Each pinned by a
+            mutant (#mutations).
+7 loud:     forced: an unwritable backup dir -> exit 1, "a backup failed, so nothing was
+            replaced" naming the file and the errno; outside the class: a VERSIONS.json that is
+            not JSON -> --check exit 1 with a refused line (was a traceback, fixed 9536c4cf,
+            pinned by [unreadable-table]), --apply exit 1 naming it.
+8 handoff:  #open.
+9 measure:  N/A: no number is claimed beyond the lane counts and the row counts (68 files,
+            82 rows, read from the table).
+10 power:   #red: each new test fails at 81361acf; the fixture-level ones (stale,
+            pending-major, AC-14) and the AttributeError ones have their stated reason shown by
+            a mutant (M12, M13a, V1-V3); each guard has a planted must-fail case (AC-11's three
+            plants, AC-15's unstamped ch-bsd, the unwritable backup dir).
+```
+
+{#self-audit-body}
+
+## Open items {#open}
+
+- **The lead's dev tree.** After the merge the dev tree's `.claude/` is the one committed here
+  (stamped). The live `~/.claude/commands/recall-state.md` is a pre-H1.b body: `--check` prints
+  it `local edit` (printed, not failed); `rmx init --force` backs it up and replaces it.
+- **Consumers at release step 3.** Their rules and skills from 0.89.0 read `out of sync` (no
+  stamp) and a plain `--apply` stamps them; a 1.0.0 body from before 0.89.0 that was edited at
+  1.0.0 with no bump reads `local edit` (no row covers same-version history, as the brief
+  scoped the seeding): deploy step 6's `--apply --force` backs each up first.
+- **c3 (D11) reuses** `compose.place` for `CLAUDE.md`'s stance region and the stance markers in
+  `strip_generated`; the single core marker maps to the begin/end pair there.
+- **OPEN `h1c1-r1-S2`** closes with this branch's merge sha (the lead moves it).
+- **The spec's ADR amendment `#dist-version`** does not say that a stamp keeps its release; the
+  lead decides whether the ADR line needs it ([[#choices]]).
+- **Clone housekeeping:** `scratch-h1c2-src` and `mut-h1c2-*` exist in the clone only; never
+  merged.
+
+{#open-body}
