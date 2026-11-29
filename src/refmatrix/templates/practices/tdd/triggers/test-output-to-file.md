@@ -26,7 +26,10 @@ unit:
     # first stage is the parsed one: an operator inside an unquoted `$( … )` is masked in the
     # call's text, so the substitution's `|` ends no stage and its `>` files nothing of the run
     # (L324 (2), bsd-i1c r4-B1: `pytest $(ls t | grep a) 2>&1 | tee x.log` is captured).
-    # `pytest --help` / `--version` pass (L288 P8); `T=…/pytest; echo $T` is an assignment
+    # `--help` / `--version` anywhere in the run's own words, and `-h` / `-V` as its last
+    # own word (redirects after it are not words), pass (L288 P8; bug-380 P8 takes
+    # dev-rmx-live-store's c2-S1 rule, L320 (2): `pytest --help -p no:cacheprovider` is
+    # help; a mid-call `-h` is read as an option and fires). `T=…/pytest; echo $T` is an assignment
     # (P6). The command is matched as the shell runs it (P1): a quoted `pytest` or a heredoc
     # body fed to `cat` / `python3 -` is not a test run (accepted carve-out, L289 (5): such
     # a script that shells out to pytest passes); `bash -c` / `eval` / a heredoc fed to a
@@ -34,7 +37,7 @@ unit:
     - event: PreToolUse
       tool: Bash
       match:
-        command: '^([A-Za-z_][A-Za-z0-9_]*=[^\s;&|]*\s+)*(([^\s=;&|]*/)?(env|time|nice|timeout|caffeinate|lockf)\s+([^\s;&|]+\s+)*?)?([^\s=;&|]*/)?(pytest|python[0-9.]*(\s+-\S+)*?\s+-m\s+pytest)(?!\s+(--help|-h|--version|-V)(?=\s*$|\s*[;&|)]|\s+[0-9&]?>))(?=\s|$|[;&|)])'
+        command: '^([A-Za-z_][A-Za-z0-9_]*=[^\s;&|]*\s+)*(([^\s=;&|]*/)?(env|time|nice|timeout|caffeinate|lockf)\s+([^\s;&|]+\s+)*?)?([^\s=;&|]*/)?(pytest|python[0-9.]*(\s+-\S+)*?\s+-m\s+pytest)(?!(\s+[^\s;&|]+)*?\s+(--help|--version)(?=\s|$)|(\s+[^\s;&|]+)*?\s+(-h|-V)(?=(\s+[0-9]*(&>>?|>>?|<)(&[0-9]+|&-|\s*[^\s;&|<>]+))*(\s*$|\s+\|)))(?=\s|$|[;&|)])'
       unless: '^[^|]*(\|\s*tee\s|(^|\s)(&|1)?>>?\s*(?!&|/dev/)[^\s;&|])|--collect-only|--co(\s|$)'
       prefilter: 'pytest'
   priority: 50
@@ -68,6 +71,12 @@ unit:
           tool_input:
             command: "pytest -q > /dev/null 2>&1"
     pass:
+      - envelope:
+          hook_event_name: PreToolUse
+          session_id: fixture-session
+          tool_name: Bash
+          tool_input:
+            command: "pytest --help -p no:cacheprovider 2>&1 | grep -c -- --timeout"
       - envelope:
           hook_event_name: PreToolUse
           session_id: fixture-session

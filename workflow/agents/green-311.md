@@ -11,7 +11,7 @@ metadata:
 # GREEN: 31.1 R1-R5, a list `id:` or `title:` is refused, named and skipped {#root}
 
 rel: implements -> [[task-31.1-frontmatter-type-refusal#acceptance]]
-rel: depends-on -> [[311-red-notes]]
+rel: depends-on -> [[agent-brief-red-311]]
 rel: depends-on -> [[agent-brief-green-311r6]]
 
 You are green-311. RED is red-311's `7e0eeb11` (tests `ab64c57e`) on branch
@@ -22,7 +22,7 @@ Build R1-R5 of the spec until they pass. Write no tests and edit none of RED's. 
 ## Where {#where}
 
 - **Clone:** `/Volumes/littlebig/refmatrix-green-311`, branch `task-31.1-type-refusal`, cut from
-  master `<BASE>`. Merge RED's branch first (fetch it from the red clone); then build.
+  master `6e48f83f`. Merge RED's branch first (fetch it from the red clone); then build.
 - **Merging master in:** `scripts/merge-master.sh <clone>`.
 - **Lanes:** group B; the mini first, then local; at most 2 runs; never slot 7; committed shas.
 

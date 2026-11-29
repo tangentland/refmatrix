@@ -13,6 +13,9 @@ unit:
     # call's own tree (`cd X &&`, `git -C X`): a store tree is the shared dev tree, where other
     # sessions and agents have files in flight. `git add ./src/x`, `--amend`, and `add -A`
     # / `--all` / `.` FOLLOWED BY a pathspec (it stages only the paths named; L288 P3) pass.
+    # L341: a `cd $S` / `git -C $S` whose `S` the same command assigned earlier resolves (P10),
+    # and a store tree whose resolved path is under a temp root is a scratch store, no store
+    # (P11: a `git init` + `git add -A` sandbox under `/private/tmp` passes).
     - event: PreToolUse
       tool: Bash
       match:

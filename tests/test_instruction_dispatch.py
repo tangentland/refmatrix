@@ -93,6 +93,14 @@ _AC1 = {
     "env-root-pwd-after-cd-into-store": (iu.SUBAGENT, "cd {proj} && "
                                          "REFMATRIX_ROOT=$PWD/.refmatrix zapstore --all",
                                          "elsewhere", True),
+    # L341 (3), bug-380 P10: a variable assigned earlier in the same command from a literal
+    # path resolves, and the resolved path is judged as itself; bug-381: an unresolved
+    # `git -C $X` is judged at cwd, never at the directory `<cwd>/$X` that does not exist
+    "var-cd-no-store": (iu.SUBAGENT, "S={elsewhere}; cd $S && zapstore --all", "proj", False),
+    "var-git-C-no-store": (iu.SUBAGENT, "S={elsewhere}; git -C $S zapstore", "proj", False),
+    "var-cd-into-store": (iu.SUBAGENT, "S={proj}; cd $S && zapstore --all", "elsewhere", True),
+    "var-git-C-into-store": (iu.SUBAGENT, "S={proj}; git -C $S zapstore", "elsewhere", True),
+    "unresolved-git-C": (iu.SUBAGENT, "git -C $X zapstore", "proj", True),
 }
 
 

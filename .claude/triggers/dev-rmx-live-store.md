@@ -27,7 +27,11 @@ unit:
     # L290 (2), per parsed call: `instructions.command_calls`): `bash -c`, `eval` and a heredoc fed to a shell are read;
     # a heredoc fed to `python3 -` is not, even when it shells out (L289 (5)). A `cd $B`
     # whose `B` the same command took from `$(mktemp …)` / `$(cat …)` is no store; any other
-    # unresolved `cd` is judged at the envelope's cwd (L288 P5).
+    # unresolved `cd` is judged at the envelope's cwd (L288 P5). L341 (3), bug-380 P10: a
+    # variable the same command assigned EARLIER, unconditionally, from a literal absolute path,
+    # `$(mktemp …)` or a resolved variable plus a literal suffix (`P=$S/p`) resolves in `cd`,
+    # `git -C`, `--root` and `REFMATRIX_ROOT=`, and is judged as itself (`shell_calls.calls`).
+    # L341 (2), P11: a store tree whose resolved path is under a temp root is a scratch store.
     - event: PreToolUse
       tool: Bash
       match:

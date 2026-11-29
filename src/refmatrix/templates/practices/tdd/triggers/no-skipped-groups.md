@@ -15,10 +15,12 @@ unit:
     # same simple command, `--ignore` / `--ignore-glob` / `--deselect`, or a `-k` expression
     # holding the WORD `not` (`-k test_notify_on_save` selects one test and passes), or a
     # `-m` marker expression holding it (L290 (5), M3: `-m 'not slow'` deselects too).
+    # Help reads no group: `--help` / `--version` anywhere in the run's own words, `-h` /
+    # `-V` as its last own word, pass (bug-380 P8, test-output-to-file's head).
     - event: PreToolUse
       tool: Bash
       match:
-        command: '^([A-Za-z_][A-Za-z0-9_]*=[^\s;&|]*\s+)*(([^\s=;&|]*/)?(env|time|nice|timeout|caffeinate|lockf)\s+([^\s;&|]+\s+)*?)?([^\s=;&|]*/)?(pytest|python[0-9.]*(\s+-\S+)*?\s+-m\s+pytest)(?!\s+(--help|-h|--version|-V)(?=\s*$|\s*[;&|)]|\s+[0-9&]?>))(?=\s|$)([^;&|\n]*?)\s(--ignore(-glob)?(=|\s)|--deselect(=|\s)|-[km]\s*("[^"]*|''[^'']*|\S*)\bnot\b)'
+        command: '^([A-Za-z_][A-Za-z0-9_]*=[^\s;&|]*\s+)*(([^\s=;&|]*/)?(env|time|nice|timeout|caffeinate|lockf)\s+([^\s;&|]+\s+)*?)?([^\s=;&|]*/)?(pytest|python[0-9.]*(\s+-\S+)*?\s+-m\s+pytest)(?!(\s+[^\s;&|]+)*?\s+(--help|--version)(?=\s|$)|(\s+[^\s;&|]+)*?\s+(-h|-V)(?=(\s+[0-9]*(&>>?|>>?|<)(&[0-9]+|&-|\s*[^\s;&|<>]+))*(\s*$|\s+\|)))(?=\s|$)([^;&|\n]*?)\s(--ignore(-glob)?(=|\s)|--deselect(=|\s)|-[km]\s*("[^"]*|''[^'']*|\S*)\bnot\b)'
       prefilter: 'pytest'
   priority: 50
   census: [R048, "C#system-dependent-tests", "C#test-discipline", "a:ch-implementer",
@@ -44,6 +46,12 @@ unit:
           tool_input:
             command: "pytest -k 'slow and not flaky' 2>&1 | tee logs/x.log"
     pass:
+      - envelope:
+          hook_event_name: PreToolUse
+          session_id: fixture-session
+          tool_name: Bash
+          tool_input:
+            command: "pytest --help --ignore=tests/test_b.py"
       - envelope:
           hook_event_name: PreToolUse
           session_id: fixture-session
