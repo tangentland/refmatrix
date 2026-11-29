@@ -47,7 +47,23 @@ _NAME_RE = re.compile(r"[A-Za-z_]\w*")
 # was handed, with no store. `FRESH` is that value; a path inside it (no `..`) is FRESH too.
 _FRESH_VALUE_RE = re.compile(r"^\$\(\s*(?:mktemp|cat)\b.*\)$", re.S)
 FRESH = "?fresh"
-_REBINDS = ("source", ".", "eval")      # can bind any variable: no resolution in their line
+_REBINDS = ("source", ".", "eval")      # can bind any variable
+_DECLARES = ("export", "local", "declare", "typeset", "readonly", "let")
+
+
+def _bindings(raw: "list[str]", w: "list[str]") -> "list[str]":
+    """The names one simple command binds (bug-384): its leading `NAME=value` words (`w` is
+    `raw` after `strip_prefix`), a `NAME+=` in command position, and the `NAME=` arguments of a
+    declaration builtin (`export`, `local`, `declare` …). `NAME=` text in another command's
+    arguments (`echo "T=$T"`) binds nothing."""
+    out = [m.group(1) for m in map(_BIND_RE.match, raw[:len(raw) - len(w)]) if m]
+    if w:
+        m = _BIND_RE.match(w[0])
+        if m:
+            out.append(m.group(1))
+        elif w[0] in _DECLARES:
+            out += [m.group(1) for m in map(_BIND_RE.match, w[1:]) if m]
+    return out
 # Inside a quoted word's VIEW these become MASK: the word stays ONE token to a pattern, its
 # content still readable as an argument (`-k "not slow"`), but it can never read as an
 # operator, a redirect or a second word (L288 P1, L290 S1).
@@ -276,11 +292,13 @@ def expand(text: str, known: "dict[str, str]") -> str:
 
 def _never_resolved(segs: list) -> "set[str] | None":
     """The names a line never resolves (bug-380 P10, bug-384 (a)), or None when the line runs
-    `source`, `.` or `eval` outside a child shell, which can bind anything. A name is never
-    resolved when a bare word `NAME` appears (`for`, `read`, `unset`, `export NAME`,
-    `printf -v` …), or when a `NAME=` / `NAME+=` word sits inside a `{ … }` group or function
-    body or a loop: that binding runs when the function is called or the loop comes round,
-    out of the line's text order, which the ordered walk in `calls` cannot follow."""
+    `source`, `.` or `eval` inside a `{ … }` group / function body or a loop (outside a child
+    shell): it can bind anything, whenever the body runs. A name is never resolved when a bare
+    word `NAME` appears (`for`, `read`, `unset`, `export NAME`, `printf -v` …), or when the
+    name is bound (`_bindings`) inside a `{ … }` group or function body or a loop: that binding
+    runs when the function is called or the loop comes round, out of the line's text order,
+    which the ordered walk in `calls` cannot follow. A `source` anywhere else is followed in
+    order by `calls`: it unresolves what was resolved before it."""
     never: "set[str]" = set()
     groups: "list[bool]" = []                 # open `( … )`: is each a child shell
     blocks: "list[str]" = []                  # open `{ … }` groups and loops
@@ -296,18 +314,15 @@ def _never_resolved(segs: list) -> "set[str] | None":
             continue
         raw = [w for w, _v in s]
         head = strip_prefix(list(raw))
-        if head and head[0] in _REBINDS and not any(groups):
-            return None
         if raw[0] == "{":
             blocks.append("{")
         elif raw[0] in ("for", "while", "until", "select"):
             blocks.append("loop")
-        for w in raw:
-            m = _BIND_RE.match(w)
-            if m and blocks:
-                never.add(m.group(1))
-            elif not m and _NAME_RE.fullmatch(w):
-                never.add(w)
+        if head and head[0] in _REBINDS and blocks and not any(groups):
+            return None
+        if blocks:
+            never.update(_bindings(raw, head))
+        never.update(x for x in raw if not _BIND_RE.match(x) and _NAME_RE.fullmatch(x))
         for kind, closer in (("{", "}"), ("loop", "done")):
             if raw[0] == closer and kind in blocks:
                 del blocks[len(blocks) - 1 - blocks[::-1].index(kind)]
@@ -518,15 +533,15 @@ def calls(cmd: str, cwd: str = "", *, dispatch: bool = False) -> "list[Call]":
             uncond = (not w and not saved and not open_groups and not cond and not piped_in
                       and nxt not in (PIPE, BG) and (lead or all_and)
                       and all(_ASSIGN_RE.match(x) for x in raw))
-            for x in raw:
-                m = _BIND_RE.match(x)
-                if not m:
-                    continue
-                name = m.group(1)
+            if w and w[0] in _REBINDS and not any(child):
+                # a `source` / `eval` may rebind anything resolved so far (bug-384)
+                known.clear(); scoped.clear(); in_list.clear()
+            pairs = ([_ASSIGN_RE.match(x).groups() for x in raw] if uncond
+                     else [(name, None) for name in _bindings(raw, w)])
+            for name, value in pairs:           # in order: `S=/a T=$S/x` reads `/a`
                 r = None
                 if uncond and name not in never:
-                    am = _ASSIGN_RE.match(x)
-                    r = _resolve_value(am.group(2), {**known, **scoped}) if am else None
+                    r = _resolve_value(value, {**known, **scoped})
                 known.pop(name, None); scoped.pop(name, None)
                 if r is None:
                     continue
