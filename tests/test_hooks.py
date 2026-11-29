@@ -640,3 +640,113 @@ def test_briefing_names_the_mcp_tool_first():
     assert any(w in between for w in ("connected", "fallback", "fall back")), (
         "the Bash form is not introduced as the fallback when no MCP server is connected:\n"
         + text[mcp_at:bash_at + 40])
+
+
+# ---- task-H1.c2 AC-11: the version guard (D7, L241) -----------------------------------------
+#
+# Every packaged agent, command, skill, rule and unit carries `metadata.version`, and
+# `templates/VERSIONS.json` keeps every released (version, source_sha) per file. `--check`
+# classes an installed copy by the row its source_sha equals, so the guard is: each template's
+# version and source_sha equal its LAST row, and stamping a copy never changes its source_sha.
+# The guard is `scripts/template-versions.py` (the one writer of the rows), run as a child on
+# this checkout's templates and on planted copies of them, each of which it must fail.
+
+_VERSION_PLANTS = ["body-edit-no-bump", "bump-no-row", "lowered-version"]
+
+
+def _packaged_texts() -> "dict[str, str]":
+    from importlib import resources
+    root = resources.files("refmatrix.templates")
+    out = {}
+    for top in ("agents", "commands", "triggers", "checks", "rules", "skills", "practices"):
+        def walk(node, prefix):
+            for c in sorted(node.iterdir(), key=lambda q: q.name):
+                if c.name in ("__init__.py", "__pycache__"):
+                    continue
+                if c.is_dir():
+                    walk(c, f"{prefix}/{c.name}")
+                elif c.name.endswith(".md"):
+                    out[f"{prefix}/{c.name}"] = c.read_text(encoding="utf-8")
+        if (root / top).is_dir():
+            walk(root / top, top)
+    return out
+
+
+@pytest.mark.parametrize("case", ["repo", "stamp-keeps-sha"] + _VERSION_PLANTS)
+def test_template_versions(case, tmp_path):
+    """AC-11 (M12). `repo`: the script passes on this checkout, and, a second hand, every
+    packaged file's (version, source_sha) is its last row, read here; the table ships as package
+    data. `stamp-keeps-sha`: the stamp is `<rmx version>+<source_sha, 12 hex>` after the version
+    line, and the stamped text has the template's source_sha. The plants, each on a copy of the
+    templates: a body edited with no bump, a bump with no row, a lowered version; the script
+    exits 1 naming the file, and `--append` refuses the first and the last, writing nothing."""
+    import json as _json
+    import shutil
+    import tomllib
+
+    from refmatrix import __version__, instructions
+    texts = _packaged_texts()
+    assert len(texts) >= 60, f"only {len(texts)} packaged files were read"
+    if case == "repo":
+        r = _iu.versions_script()
+        assert r.returncode == 0, f"the version guard fails on this checkout:\n{r.stderr}"
+        table = _json.loads((_iu.TEMPLATES / "VERSIONS.json").read_text())["files"]
+        bad = []
+        for rel, text in texts.items():
+            last = (table.get(rel) or [None])[-1]
+            want = {"version": instructions.file_version(text),
+                    "sha": instructions.source_sha(text)}
+            if last != want:
+                bad.append(f"{rel}: last row {last}, the template {want}")
+        assert not bad, "templates that disagree with their last row:\n" + "\n".join(bad)
+        data = tomllib.loads((_iu.REPO / "pyproject.toml").read_text())
+        assert "templates/VERSIONS.json" in data["tool"]["setuptools"]["package-data"][
+            "refmatrix"], "VERSIONS.json is not package data: a wheel would ship no rows"
+        return
+    if case == "stamp-keeps-sha":
+        bad = []
+        for rel, text in texts.items():
+            stamped = instructions.stamp(text)
+            sha = instructions.source_sha(text)
+            if stamped == text:
+                bad.append(f"{rel}: not stamped")
+            elif instructions.stamp_of(stamped) != f"{__version__}+{sha[:12]}":
+                bad.append(f"{rel}: stamp {instructions.stamp_of(stamped)!r}")
+            elif instructions.source_sha(stamped) != sha:
+                bad.append(f"{rel}: stamping changed its source_sha")
+            elif instructions.stamp(stamped) != stamped:
+                bad.append(f"{rel}: a second stamp changed the text")
+        assert not bad, "\n".join(bad)
+        return
+    copy = tmp_path / "templates"
+    shutil.copytree(_iu.TEMPLATES, copy, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+    rel = "skills/self-audit/SKILL.md"
+    f = copy / rel
+    text = f.read_text(encoding="utf-8")
+    v = instructions.file_version(text)
+    assert v == "1.0.0", f"the plant expects {rel} at 1.0.0, not {v}"
+    if case == "body-edit-no-bump":
+        f.write_text(text + "\nPLANTED: a body edit with no version bump.\n", encoding="utf-8")
+        need = "no version bump"
+    elif case == "bump-no-row":
+        f.write_text(text.replace("  version: 1.0.0", "  version: 1.0.1", 1), encoding="utf-8")
+        need = "has no row"
+    else:
+        rows = _json.loads((copy / "VERSIONS.json").read_text())
+        rows["files"][rel].append({"version": "1.1.0", "sha": "0" * 64})
+        (copy / "VERSIONS.json").write_text(_json.dumps(rows, indent=2))
+        need = "lower than its last row"
+    table_before = (copy / "VERSIONS.json").read_bytes()
+    r = _iu.versions_script("--templates", copy)
+    assert r.returncode == 1, f"the guard passed a planted {case}:\n{r.stdout}{r.stderr}"
+    hit = [ln for ln in r.stderr.splitlines() if rel in ln]
+    assert hit and need in hit[0], f"the guard does not name {rel} and `{need}`:\n{r.stderr}"
+    r = _iu.versions_script("--templates", copy, "--append")
+    if case == "bump-no-row":
+        assert r.returncode == 0, r.stderr
+        assert _iu.versions_script("--templates", copy).returncode == 0, (
+            "--append wrote the bump's row and the guard still fails")
+    else:
+        assert r.returncode == 1, f"--append accepted a planted {case}:\n{r.stdout}"
+        assert (copy / "VERSIONS.json").read_bytes() == table_before, (
+            "--append refused but rewrote VERSIONS.json")

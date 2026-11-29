@@ -267,3 +267,35 @@ def _render_the_same(iu, subprocess, json, proj1, root1, root2, root3) -> None:
     assert roster is not None and flat == [], f"--no-agents recorded {roster!r}, not empty"
     agents = sorted((root3.parent / ".claude" / "agents").glob("*.md"))
     assert not agents, f"`rmx init --no-agents` installed agents: {[p.name for p in agents]}"
+
+
+# ---- task-H1.c2 AC-14: a stale user-level copy is `stale` in --check -------------------------
+#
+# The user-level pair installs exactly as above (this file passes unchanged), and `--check`
+# classes a copy by the release rows (task-H1.c D8): one this checkout wrote, read by a release
+# that ships recall-state 1.1.0, is `stale 1.0.0 -> 1.1.0`. It is printed, not failed: the copy
+# is shared by every project and only `rmx init` or `--force` writes it.
+
+def test_a_stale_user_level_copy_is_stale_in_check(tmp_path_factory, tmp_path, monkeypatch):
+    from tests import instruction_units_support as iu
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    newer = iu.build_newer_site(tmp_path_factory.mktemp("newer-user"), "1.1.0",
+                                rels=(iu.USER_LEVEL_FILE,))
+    root, proj = iu.sandbox()
+    r = iu.rmx(root, "install-hooks", "--no-git", "--no-briefing", "--no-agent-env",
+               "--no-search", "--apply", "--roster", "recall-state")
+    assert r.returncode == 0, iu.out_of(r)
+    copy = home / ".claude" / "commands" / "recall-state.md"
+    assert copy.read_text(encoding="utf-8") == _template("recall-state.md"), (
+        "the user-level copy is not the packaged command, byte for byte")
+    c = iu.check(root)
+    assert c.returncode == 0, iu.out_of(c)
+    assert iu.lines_with(iu.out_of(c), "generated", "~/.claude/commands/recall-state.md"), (
+        iu.out_of(c))
+    c = iu.check(root, PYTHONPATH=newer)
+    out = iu.out_of(c)
+    hit = iu.lines_with(out, "stale", "~/.claude/commands/recall-state.md", "1.0.0 -> 1.1.0")
+    assert hit, f"a stale user-level copy is not `stale 1.0.0 -> 1.1.0`:\n{out}"
+    assert c.returncode == 0, f"a stale user-level copy failed --check (printed only):\n{out}"

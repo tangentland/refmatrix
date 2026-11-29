@@ -177,6 +177,12 @@ def unmatched_exts(value) -> "list[str] | None":
     return None
 
 
+def without_stamp(text: str) -> str:
+    """`text` without its `metadata.installed_from` stamp line (task-H1.c D7)."""
+    return "".join(ln for ln in text.splitlines(keepends=True)
+                   if not ln.lstrip().startswith("installed_from:"))
+
+
 def without_skills_line(text: str) -> str:
     return "".join(ln for ln in text.splitlines(keepends=True) if not ln.startswith("skills:"))
 
@@ -711,8 +717,9 @@ def test_agent_render(case, site, tmp_path, monkeypatch):
         text = agent(proj, "fixrole")
         assert skills_of(text) == FIXROLE_LIST, (
             f"fixrole's list is {skills_of(text)}; D3's order is {FIXROLE_LIST}")
-        assert without_skills_line(text) == core, (
-            "the installed agent is not its core plus the one `skills:` line")
+        assert without_skills_line(without_stamp(text)) == core, (
+            "the installed agent is not its core plus the one `skills:` line and the stamp")
+        assert "installed_from:" in text, "task-H1.c D7: the installed agent carries no stamp"
         missing = [s for s in FIXROLE_LIST if not skill_file(proj, s).is_file()]
         assert not missing, f"listed skills not installed: {missing}"
         assert skills_of(agent(proj, "ch-test-engineer")) is not None
@@ -724,7 +731,8 @@ def test_agent_render(case, site, tmp_path, monkeypatch):
         text = agent(proj, "ch-alignment")
         assert skills_of(text) is None, f"a role with no skill got a list: {skills_of(text)}"
         want = (site_templates(site) / "agents" / "ch-alignment.md").read_text(encoding="utf-8")
-        assert text == want, "a role with no skill is not its core, byte for byte"
+        assert without_stamp(text) == want and "installed_from:" in text, (
+            "a role with no skill is not its core, byte for byte, plus its stamp (H1.c D7)")
     elif case == "hand-edited-list":
         p = proj / ".claude" / "agents" / "fixrole.md"
         text = p.read_text(encoding="utf-8")

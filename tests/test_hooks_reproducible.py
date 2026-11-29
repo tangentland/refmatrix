@@ -333,6 +333,10 @@ _CLASS_CASES = ["clean", "clean-beside-held-writer", "rule-drift", "local-edited
                 # in a composed project, whose --apply and --check run compose's sidecar legs
                 "sidecar-stale-removed@composed", "sidecar-drift@composed",
                 "sidecar-missing@composed"]
+# task-H1.c2 AC-12 (D8; M13): each class on each versioned kind, in a composed project
+_C2_CLASSES = ["current", "out-of-sync", "stale", "pending-major", "local-edit", "missing"]
+_C2_KINDS = ["agent", "command", "rule", "skill"]
+_CLASS_CASES += [f"{c}-{k}" for c in _C2_CLASSES for k in _C2_KINDS]
 _SIDECAR = Path(".claude") / "rmx-instructions.prefilter"
 
 
@@ -361,6 +365,10 @@ def test_check_classes(case, _overlay, request, tmp_path, monkeypatch):
         return
     if case == "local-pack-name":
         _local_pack_name(_overlay)
+        return
+    cls_kind = case.rsplit("-", 1)
+    if len(cls_kind) == 2 and cls_kind[0] in _C2_CLASSES and cls_kind[1] in _C2_KINDS:
+        _class_case(cls_kind[0], cls_kind[1], request)
         return
     composed = case.endswith("@composed")
     case = case.removesuffix("@composed")
@@ -411,10 +419,12 @@ def test_check_classes(case, _overlay, request, tmp_path, monkeypatch):
         r = _iu.check(root, **pp)
         out = _iu.out_of(r)
         assert r.returncode == 1, f"an edited generated rule did not fail --check:\n{out}"
-        assert _iu.lines_with(out, "drift", "sample-packaged-rule.md"), out
-        assert not _iu.lines_with(out, "local", "sample-packaged-rule.md"), (
+        # task-H1.c2 D8: drift is two classes; a hand edit equals no release row
+        assert _iu.lines_with(out, "local edit", "sample-packaged-rule.md"), out
+        assert not [ln for ln in _iu.lines_with(out, "sample-packaged-rule.md")
+                    if ln.split()[:1] == ["local"] and ln.split()[1:2] != ["edit"]], (
             f"a template-named rule was classed local:\n{out}")
-        assert "HAND-EDIT-7c1" in out, f"the drift's diff is not shown:\n{out}"
+        assert "HAND-EDIT-7c1" in out, f"the local edit's diff is not shown:\n{out}"
     elif case == "local-edited":
         f = proj / ".claude" / "triggers" / "sample-deny.md"
         f.write_text(f.read_text().replace("SAMPLE-DENY-TEXT:", "SAMPLE-DENY-TEXT (edited):"))
@@ -577,7 +587,9 @@ def _pack_not_selected(pythonpath: str) -> None:
         f"{_iu.out_of(r)}")
     assert not (proj / ".claude" / "rules" / "stack-docker.md").exists()
     other = proj / ".claude" / "skills" / "sample-packaged-skill" / "SKILL.md"
-    want = tree["skills/sample-packaged-skill/SKILL.md"]
+    # task-H1.c D7: the installed copy is the packaged one plus the stamp of this release
+    from refmatrix import instructions as _instructions
+    want = _instructions.stamp(tree["skills/sample-packaged-skill/SKILL.md"].decode()).encode()
     assert other.is_file() and other.read_bytes() == want, (
         f"a packaged skill that is not a pack file was not installed:\n{_iu.out_of(r)}")
     compiled = json.loads(_iu.compiled_bytes(proj) or b'{"units": []}')
@@ -1096,3 +1108,245 @@ def test_instruction_guards(path):
         rows, bad = _iu2.ledger_rows(_iu2.ledger_path(root))
         assert bad == 0 and len(rows) == 1, (bad, rows)
         assert rows[0]["bytes"] is None and rows[0]["unit"] == _iu2.path_hash_unit(md), rows
+
+
+# ---- task-H1.c2 AC-12, AC-13: the four classes and the one way to replace (D7, D8) ----------
+#
+# A composed project (`--roster ch-alignment,ch-analyze`, a tracked Dockerfile so the docker
+# pack's rule half is selected) holds one versioned file of each kind (`_iu.CLASS_FILES`). This
+# checkout installs them; a later release of the package (`_iu.build_newer_site`: each of them
+# bumped, the rows appended by the real script) classes this checkout's copies as `stale`.
+
+_C2_ROSTER = "ch-alignment,ch-analyze"
+
+
+@pytest.fixture(scope="module")
+def _newer_minor(tmp_path_factory):
+    """A refmatrix whose `CLASS_FILES` and recall-state are at 1.1.0: the child PYTHONPATH."""
+    return _iu.build_newer_site(tmp_path_factory.mktemp("newer-minor"), "1.1.0")
+
+
+@pytest.fixture(scope="module")
+def _newer_major(tmp_path_factory):
+    """The same at 2.0.0: a pending major."""
+    return _iu.build_newer_site(tmp_path_factory.mktemp("newer-major"), "2.0.0")
+
+
+def _c2_args(*more: str, force: bool = False, git: bool = False) -> "list[str]":
+    args = [a for a in _iu.APPLY_ARGS if a != "--force"]
+    if not git:
+        args.insert(1, "--no-git")
+    return args + (["--force"] if force else []) + list(more)
+
+
+def _c2_project(**extra) -> "tuple[Path, Path]":
+    """A composed sandbox project installed by THIS checkout; (store root, project)."""
+    root, proj = _iu.sandbox()
+    _git(proj, "init", "-q")
+    (proj / "Dockerfile").write_text("FROM scratch\n")
+    _git(proj, "add", "Dockerfile")
+    _git(proj, *_GIT_ID, "commit", "-q", "-m", "a docker project")
+    r = _iu.rmx(root, *_c2_args("--roster", _C2_ROSTER), **extra)
+    assert r.returncode == 0, _iu.out_of(r)
+    for kind, (rel, _) in _iu.CLASS_FILES.items():
+        assert (proj / rel).is_file(), f"fixture: the {kind} {rel} was not installed"
+    return root, proj
+
+
+def _without_stamp(text: str) -> str:
+    return "".join(ln for ln in text.splitlines(keepends=True)
+                   if not ln.lstrip().startswith("installed_from:"))
+
+
+def _class_case(cls: str, kind: str, request) -> None:
+    """AC-12 (D8; M13). On an agent, a command, a rule and a skill of a composed project:
+    `current` (exit 0); `out of sync`: the stamp removed, as a copy written before H1.c2
+    (exit 1; `--apply` restores it); `stale`: classed by a release that ships 1.1.0 (`stale
+    1.0.0 -> 1.1.0`, exit 1); `pending-major`: the same at 2.0.0 prints `pending major`;
+    `local edit`: a hand edit (the diff, exit 1); `missing` (exit 1)."""
+    root, proj = _c2_project()
+    rel, _ = _iu.CLASS_FILES[kind]
+    f = proj / rel
+    pp: dict = {}
+    if cls == "out-of-sync":
+        text = f.read_text(encoding="utf-8")
+        assert "installed_from:" in text, f"D7: the installed {rel} carries no stamp:\n{text}"
+        f.write_text(_without_stamp(text), encoding="utf-8")
+    elif cls == "stale":
+        pp = dict(PYTHONPATH=request.getfixturevalue("_newer_minor"))
+    elif cls == "pending-major":
+        pp = dict(PYTHONPATH=request.getfixturevalue("_newer_major"))
+    elif cls == "local-edit":
+        f.write_text(f.read_text(encoding="utf-8") + "\nHAND-EDIT-C2: a project's own line.\n",
+                     encoding="utf-8")
+    elif cls == "missing":
+        f.unlink()
+    c = _iu.check(root, **pp)
+    out = _iu.out_of(c)
+    mine = _iu.lines_with(out, rel)
+    if cls == "current":
+        assert c.returncode == 0, out
+        assert any(ln.strip().startswith("generated") and "current" in ln for ln in mine), (
+            f"the {kind} is not classed current:\n{out}")
+        return
+    assert c.returncode == 1, f"--check passed with a {cls} {kind}:\n{out}"
+    if cls == "out-of-sync":
+        assert [ln for ln in mine if "out of sync" in ln], f"no `out of sync` line:\n{out}"
+        r = _iu.rmx(root, *_c2_args())
+        assert r.returncode == 0, _iu.out_of(r)
+        assert "installed_from:" in f.read_text(encoding="utf-8"), "--apply did not re-stamp it"
+        assert _iu.check(root).returncode == 0, "--check fails after --apply re-stamped it"
+    elif cls in ("stale", "pending-major"):
+        want = "1.0.0 -> 1.1.0" if cls == "stale" else "1.0.0 -> 2.0.0"
+        hit = [ln for ln in mine if "stale" in ln and want in ln]
+        assert hit, f"no `stale {want}` line for {rel}:\n{out}"
+        assert ("pending major" in hit[0]) == (cls == "pending-major"), (
+            f"`pending major` is {'missing from' if cls == 'pending-major' else 'on'} a "
+            f"{cls} line: {hit[0]}")
+        assert not [ln for ln in mine if "local edit" in ln], (
+            f"M13: a stale copy was classed as a local edit:\n{out}")
+    elif cls == "local-edit":
+        assert [ln for ln in mine if "local edit" in ln], f"no `local edit` line:\n{out}"
+        assert not [ln for ln in mine if "stale" in ln], (
+            f"M13: a local edit was classed as stale:\n{out}")
+        assert "HAND-EDIT-C2" in out, f"the local edit's diff is not shown:\n{out}"
+    else:
+        assert [ln for ln in mine if "missing" in ln], f"no `missing` line:\n{out}"
+
+
+_REPLACE_CASES = ([f"{k}-{c}" for k in _C2_KINDS
+                   for c in ("stale-replaced", "local-skipped", "force-backup",
+                             "backup-unwritable")]
+                  + [f"githook-{c}" for c in ("local-skipped", "force-backup",
+                                              "backup-unwritable")]
+                  + ["agent-dropped-preload", "core-force-backup"])
+_OWN_HOOK = "#!/bin/sh\n# a project's own post-commit hook\necho mine\n"
+
+
+def _backups(rmx_home: Path) -> "list[Path]":
+    d = rmx_home / "backups" / "instructions"
+    return sorted(p for p in d.rglob("*") if p.is_file()) if d.is_dir() else []
+
+
+@pytest.mark.parametrize("case", _REPLACE_CASES)
+def test_replace_with_backup(case, request, tmp_path):
+    """AC-13 (D8; M14, M15). For an agent, a command, a rule, a skill and a git hook with no
+    marker. `--apply` replaces a stale copy (a release that ships 1.1.0 over this checkout's
+    1.0.0) and the line names both versions, with no backup; a local edit is skipped, unchanged,
+    with the `--force` line. `--apply --force` backs the old bytes up to
+    `<user home>/backups/instructions/<project>-<stamp>/<path>`, then replaces the file. An
+    unwritable backup directory: exit non-zero, the file and the rest of the project unchanged.
+    `agent-dropped-preload` (bsd-h1c1 r1 S2, L332 (3)): a plain `--apply` that rewrites a
+    hand-written `skills:` list names the entry it drops and how to bind it, and backs the copy
+    up first."""
+    kind, _, sub = case.partition("-")
+    home = tmp_path / "rmxhome"
+    env = dict(RMX_HOME=str(home))
+    if kind == "core":
+        return _core_force_backup(home, env, tmp_path)
+    root, proj = _c2_project(**env)
+    if kind == "githook":
+        rel = ".git/hooks/post-commit"
+        f = proj / rel
+        f.write_text(_OWN_HOOK)
+        f.chmod(0o755)
+    else:
+        rel, _ = _iu.CLASS_FILES[kind]
+        f = proj / rel
+    git = kind == "githook"
+    if sub == "stale-replaced":
+        newer = request.getfixturevalue("_newer_minor")
+        r = _iu.rmx(root, *_c2_args(), PYTHONPATH=newer, **env)
+        out = _iu.out_of(r)
+        assert r.returncode == 0, out
+        assert _iu.NEWER_MARK in f.read_text(encoding="utf-8"), (
+            f"a plain --apply did not replace the stale {kind}:\n{out}")
+        assert _iu.lines_with(out, rel.rsplit("/", 1)[-1], "1.0.0 -> 1.1.0"), (
+            f"the line does not name both versions:\n{out}")
+        assert not _backups(home), f"a stale copy was backed up: {_backups(home)}"
+        assert _iu.check(root, PYTHONPATH=newer).returncode == 0
+        return
+    if sub == "dropped-preload":
+        mine = proj / ".claude" / "skills" / "my-skill" / "SKILL.md"
+        mine.parent.mkdir(parents=True)
+        mine.write_text("---\nname: my-skill\ndescription: \"Mine.\"\n---\n\n# m\n\nMINE\n")
+        text = f.read_text(encoding="utf-8")
+        assert "\nskills:" not in text, "fixture: ch-alignment has a generated list"
+        lines = text.splitlines(keepends=True)
+        lines.insert(lines.index("---\n", 1), "skills: [my-skill]\n")
+        f.write_text("".join(lines), encoding="utf-8")
+        edited = f.read_bytes()
+        r = _iu.rmx(root, *_c2_args(), **env)
+        out = _iu.out_of(r)
+        assert r.returncode == 0, out
+        hit = _iu.lines_with(out, "ch-alignment.md", "my-skill")
+        assert hit and "bind" in hit[0], f"S2: the dropped preload is not named:\n{out}"
+        saved = _backups(home)
+        assert [p for p in saved if p.read_bytes() == edited], (
+            f"S2: the hand-written list was rewritten with no backup: {saved}")
+        return
+    if kind != "githook":
+        f.write_text(f.read_text(encoding="utf-8") + "\nHAND-EDIT-C2B: kept until --force.\n",
+                     encoding="utf-8")
+    edited = f.read_bytes()
+    if sub == "local-skipped":
+        r = _iu.rmx(root, *_c2_args(git=git), **env)
+        out = _iu.out_of(r)
+        assert r.returncode == 0, out
+        assert f.read_bytes() == edited, f"M14: a local edit was replaced without --force:\n{out}"
+        hit = _iu.lines_with(out, "skip", rel.rsplit("/", 1)[-1])
+        assert hit and "--force" in hit[0], f"no skip line naming --force:\n{out}"
+        assert not _backups(home)
+        return
+    if sub == "force-backup":
+        r = _iu.rmx(root, *_c2_args(force=True, git=git), **env)
+        out = _iu.out_of(r)
+        assert r.returncode == 0, out
+        saved = _backups(home)
+        hit = [p for p in saved if p.as_posix().endswith("/" + rel)]
+        assert len(hit) == 1 and hit[0].read_bytes() == edited, (
+            f"M15: the backup does not hold the old bytes at <stamp dir>/{rel}: {saved}")
+        assert hit[0].parent.relative_to(home / "backups" / "instructions").parts[0].startswith(
+            proj.name + "-"), f"the backup dir is not <project>-<stamp>: {hit[0]}"
+        assert f.read_bytes() != edited, f"--force did not replace the {kind}"
+        assert str(hit[0]) in out, f"the line does not name the backup:\n{out}"
+        return
+    # backup-unwritable: the backup directory's place is taken by a file
+    (home / "backups").mkdir(parents=True, exist_ok=True)
+    (home / "backups" / "instructions").write_text("not a directory\n")
+    before = _tree(proj)
+    hooks_before = {p.name: p.read_bytes() for p in (proj / ".git" / "hooks").iterdir()
+                    if p.is_file()}
+    r = _iu.rmx(root, *_c2_args(force=True, git=git), **env)
+    out = _iu.out_of(r)
+    assert r.returncode != 0, f"M15: --force went on after its backup failed:\n{out}"
+    assert f.read_bytes() == edited, f"M15: the {kind} was replaced though its backup failed"
+    assert "nothing was replaced" in out and rel.rsplit("/", 1)[-1] in out, out
+    assert _tree(proj) == before, "a failed backup left other files written"
+    assert {p.name: p.read_bytes() for p in (proj / ".git" / "hooks").iterdir()
+            if p.is_file()} == hooks_before, "a failed backup left git hooks written"
+
+
+def _core_force_backup(home: Path, env: dict, tmp_path: Path) -> None:
+    """`core-force-backup` (H1.c1's hand-off to D8, #answer-2): in an UNCOMPOSED project (a
+    flags file with no roster) `rmx init --force` still refreshes the packaged cores, and now
+    backs up an edited one first instead of overwriting it with no way back."""
+    root, proj = _iu.sandbox()
+    _git(proj, "init", "-q")
+    (proj / ".claude").mkdir(parents=True, exist_ok=True)
+    (proj / ".claude" / "rmx-hooks.json").write_text('{"flags": {}}\n')
+    agent = proj / ".claude" / "agents" / "gmd-curator.md"
+    agent.parent.mkdir(parents=True)
+    agent.write_text(_resources.files("refmatrix.templates.agents").joinpath("gmd-curator.md")
+                     .read_text(encoding="utf-8") + "\nHAND-EDIT-CORE: a consumer's line.\n",
+                     encoding="utf-8")
+    edited = agent.read_bytes()
+    r = _iu.rmx(root, "init", "--force", timeout=180, **env)
+    out = _iu.out_of(r)
+    assert r.returncode == 0, out
+    assert "roster" not in json.loads((proj / ".claude" / "rmx-hooks.json").read_text()), (
+        "fixture: rmx init composed a project that has a flags file")
+    hit = [p for p in _backups(home) if p.as_posix().endswith("/.claude/agents/gmd-curator.md")]
+    assert len(hit) == 1 and hit[0].read_bytes() == edited, (
+        f"`rmx init --force` replaced an edited core with no backup: {_backups(home)}\n{out}")
+    assert agent.read_bytes() != edited, "`rmx init --force` did not refresh the core"
