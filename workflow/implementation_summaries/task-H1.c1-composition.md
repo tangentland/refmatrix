@@ -323,6 +323,14 @@ Lanes:
       a re-run at `aaf5f7b6` (60 passed) and at master (60 passed), and this branch does not
       touch that file.
 
+- **After the rebase:** red-h1c1-bsdpass `3d0bb1bd` (adds `c9a4c98c`, the
+  `bsd-pass-fallback-reworded` plant) merged, then red-h1c1-l336 `549d57d7`. L336 is option (a):
+  the preload/bind guard exempts generated overlay skills by `compose.OVERLAY_KEY` and pins
+  each to its own agent. No `src/` change since `aaf5f7b6`. Head `ad0ef6bc`. Lane
+  `h1c1-l336-ad0ef6bc` (`test_instruction_units.py` + `test_hooks.py`, `--timeout=900`): **416
+  passed**, 0 failed; this includes `test_preload_lists_match_skill_binds` and the three
+  bsd-pass plants.
+
 {#rebase-i1d-body}
 
 
