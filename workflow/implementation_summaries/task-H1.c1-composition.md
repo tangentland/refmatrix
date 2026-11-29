@@ -285,6 +285,47 @@ Lanes:
 
 {#fix-l334-body}
 
+## Rebase onto I1.d (master `8af36fb0`) {#rebase-i1d}
+
+- **The merge:** master `8af36fb0` (I1.c, R6 and I1.d) merged as `3e6a7340`, with no
+  conflicts.
+- **The bsd-pass fallback** (`f65e2922`) is folded into I1.d's sentence. ch-bsd's
+  `#severity-levels` pointer now reads "… live in the `bsd-pass` skill (`#severity`,
+  `#one-pass`), which you preload; if it is not preloaded, Read
+  `.claude/skills/bsd-pass/SKILL.md` first. This section is its pointer." It is one
+  sentence, naming `bsd-pass/SKILL.md` once, in the template and in this checkout's copy.
+- **RED's one-occurrence case:** red-h1c1-bsdpass `4cda6eaf` merged as `aaf5f7b6` (head).
+- **cM1u** (`cfdac370`: the uncomposed install preflight checks writability as if `--force`)
+  fails `test_agent_render[read-only-edited-uncomposed]` ("cannot write it (not writable)").
+  `read-only-edited-composed` passes under it, so the two preflight calls are separately pinned.
+- **L331:**
+  - `rmx init` in a fresh project installs ch-bsd with `skills: [bsd-pass, self-audit]`.
+  - This checkout, composed with `--roster all`, gives
+    `[bsd-pass, self-audit, lane-verify, ch-bsd-local]`.
+  - Running `test_preload_lists_match_skill_binds`'s own logic on those generated lists: I1.d's
+    7 spec lists match, practice skills come first, and every unit-backed skill matches its
+    binds.
+  - The only mismatches are the 7 generated `<role>-local` overlay skills, which carry no
+    `unit:` map by D4 and so bind nothing. That test passes on this checkout's hand-written
+    lists but will fail once the dev tree is composed. Raised to the lead for a ruling.
+- **Verify on `aaf5f7b6`:** 45 files (H1.c1's, importers of compose/hooks/init_agents/
+  instructions, `test_instruction_units`, the nine guards), `--timeout=900`.
+  - `h1c1-i1d-verify-aaf5f7b6-1`: 664 passed, 3 failed.
+  - `h1c1-i1d-verify-aaf5f7b6-2`: 986 passed, 1 skipped, 1 failed (bug-297; its E lines equal
+    master `8af36fb0`'s).
+  - Of shard 1's three failures:
+    - `test_overlay_skill[renders-last]` and `[deleted]` hard-code ch-test-engineer's pre-I1.d
+      list `[cell, local]`. With I1.d the render is
+      `[dispatch-red-green, mutation-loop, self-audit, ch-test-engineer-fixlang,
+      ch-test-engineer-local]`, which is D3's order (practice, template, cell, overlay). These
+      are RED's expectations to update; no `src/` fault.
+    - `test_use_observations::test_holdout_is_sticky_and_proportional` is a flake: it passes on
+      a re-run at `aaf5f7b6` (60 passed) and at master (60 passed), and this branch does not
+      touch that file.
+
+{#rebase-i1d-body}
+
+
 
 
 
