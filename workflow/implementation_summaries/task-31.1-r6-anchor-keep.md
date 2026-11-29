@@ -251,10 +251,32 @@ Each mutant was run on its killing test; the logs are `311r6-fold-mut-<n>`. RED'
 `4e290ca0` (`311r6-fold-green-2`) gave 35 passed, exit 0, no leak line.
 
 What is not pinned:
-- the `coref` clear: `RMX_INGEST_COREF` is off by default, and no test bridges with it on;
-- `unlink_many`'s fragment-bit discard: the tests read `entity_links`.
+- `unlink_many`'s fragment-bit discard: the tests read `entity_links`;
+- the `coref` clear was on this list, until RED pinned it ([[#fold-l326-l328]]).
 
 {#fold-unpinned}
+
+**L326 and L328 (the delete's key).** L326 asked for the delete to be keyed on a link's
+provenance, never on the row's `protected` flag.
+- **Rows keep their pin.** The clear never reads the kept row's own pin. A pinned anchor keeps its
+  pin and its row and loses its stale GMD links. That is RED's `b8f32cf1` case `[sync-True]`
+  (`rmx protect adoc#sec` before the edit).
+- **What the catalog records.** For the body-link types (`mentions`, `titles`, `aliases`, `lead`,
+  `coref`, `part-of`, `imports`) it keeps no provenance: `rmx link` writes no evidence row, and
+  the GMD pass writes none for these either. Only `rel:` edges carry evidence (`rel: …` detail
+  rows), so those are the only ones keyed on evidence.
+- **The ruling.** L328 (amending L326) rules that for those types the pin is the provenance, per
+  the documented `rmx link` / `--no-protect` contract:
+  - a default `rmx link` pins its ends and survives;
+  - a `--no-protect` link is indistinguishable from a GMD one and is cleared;
+  - a learned `query/…` concept's link survives.
+  RED's `4bfd50ea` pins that contract.
+- **The coref clear** is pinned by RED's `a429d85e` / `4a3cda81`
+  (`test_b1_bridge_coref_links_of_the_old_version_go_and_another_memorys_stay`,
+  `RMX_INGEST_COREF=1`).
+
+RED's two files on the merged head `7fb2924c` (`311r6-l328-green`, source unchanged from
+`4e290ca0`): **37 passed, exit 0, no leak line**. {#fold-l326-l328}
 
 ## Verify set {#verify}
 
