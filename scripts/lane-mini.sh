@@ -15,11 +15,54 @@
 # Fails loud: unreachable mini → exit 3 "DID NOT RUN"; all slots busy → waits, polling every 15 s,
 # up to MINI_LANE_WAIT_S (default 3600) then exit 4. Never falls back to a local run.
 # ssh dropped (255) → the exit is read from the copied log's `exit N` line, else exit 5 "RUN STATE UNKNOWN".
+# Parity with lane-local.sh (the mini was away 2026-11-24 to 11-29; the local lane gained three rules
+# in that time, ported here 2026-11-29): bug-341's `-q` / `-p no:cacheprovider` strip, the
+# per-clone run cap, and the lane-groups.conf registration. The cap's hold directory is the local
+# lane's, so the cap counts a clone's runs on both lanes together. bug-336's `runs.noindex` is not
+# needed: Spotlight indexing is off on the mini's /Users volume (`mdutil -s /Users`, 2026-11-29).
 set -u
-REPO=${1:?repo dir}; REF=${2:?ref}; NAME=${3:?log name}; shift 3
+REPO=$(cd "${1:?repo dir}" && pwd); REF=${2:?ref}; NAME=${3:?log name}; shift 3
 # a log name is one path component: "/" would make mktemp and `git worktree add` fail (bug-273)
 NAME=$(printf '%s' "$NAME" | tr '/ ' '--')
 [ $# -gt 0 ] || { echo "mini-lane: no test files given" >&2; exit 2; }
+# The lane already passes `-q -p no:cacheprovider`; a caller's own `-q` made it `-qq`, which drops
+# pytest's summary line (bug-341, seen on the local lane 2026-11-26, and on the mini's first run
+# after its return, 2026-11-29). Those two are dropped from the caller's args.
+_kept=()
+_skip_next=0
+for _a in "$@"; do
+    if [ "$_skip_next" = 1 ]; then
+        _skip_next=0
+        [ "$_a" = "no:cacheprovider" ] && continue
+        _kept+=("-p")
+    fi
+    case "$_a" in
+        -q) continue ;;
+        -p) _skip_next=1; continue ;;
+    esac
+    _kept+=("$_a")
+done
+[ "$_skip_next" = 1 ] && _kept+=("-p")
+[ ${#_kept[@]} -gt 0 ] || { echo "mini-lane: no test files given" >&2; exit 2; }
+# A repo must be registered in lane-groups.conf (either group; the mini's two slots are shared by A
+# and B), as on the local lane: the lead registers each clone when it dispatches the agent.
+CONF="$(cd "$(dirname "$0")" && pwd)/lane-groups.conf"
+GROUP=${LANE_GROUP:-$(awk -v r="$REPO" '$1 !~ /^#/ && $2 == r {print $1; exit}' "$CONF" 2>/dev/null)}
+case "$GROUP" in
+  A|B) ;;
+  *) echo "mini-lane: no lane group for $REPO — add it to $CONF (A or B), or set LANE_GROUP — DID NOT RUN" >&2; exit 2;;
+esac
+# Per-clone cap (LANE_MAX_PER_REPO, default 3), counted with the local lane's runs of the same clone.
+MAX=${LANE_MAX_PER_REPO:-3}
+HOLD=/private/tmp/lane-local-holds/$(printf '%s' "$REPO" | shasum | cut -c1-12)
+mkdir -p "$HOLD"
+for f in "$HOLD"/*; do [ -e "$f" ] || continue; kill -0 "${f##*/}" 2>/dev/null || rm -f "$f"; done
+active=$(ls "$HOLD" | wc -l | tr -d ' ')
+if [ "$active" -ge "$MAX" ]; then
+  echo "mini-lane: $active runs already active for $REPO (cap LANE_MAX_PER_REPO=$MAX, both lanes) — DID NOT RUN; wait for one to finish" >&2
+  exit 5
+fi
+echo "$REPO $NAME mini" > "$HOLD/$$"; trap 'rm -f "$HOLD/$$"' EXIT
 # Keepalives (bug-280, 2026-11-15): four lane clients sat ESTABLISHED for hours on half-open
 # TCP connections after the mini's sshd sessions were gone (remote runs finished, logs
 # complete); without ServerAlive the client never notices a dead peer. ~60 s to give up.
@@ -32,7 +75,7 @@ SHA=$(git -C "$REPO" rev-parse --verify "$REF^{commit}") || { echo "mini-lane: b
 GIT_SSH_COMMAND="ssh -o BatchMode=yes -o ForwardX11=no" \
   git -C "$REPO" push -q -f rmxtest@mini:/Users/Shared/rmx-lane/refmatrix.git "$SHA:refs/lane/$NAME" </dev/null 2>&1 \
   | grep -v 'X11\|cargo' >&2
-ARGS=$(printf '%q ' "$@")
+ARGS=$(printf '%q ' "${_kept[@]}")
 WAIT=${MINI_LANE_WAIT_S:-3600}; waited=0
 while :; do
   for n in 1 2; do   # rmxtest3 is the latest-versions canary (L172), never a verify slot
