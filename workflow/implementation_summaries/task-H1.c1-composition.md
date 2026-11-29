@@ -195,6 +195,61 @@ does the same, last row above), and c2's D8 adds the backup for both.
 
 {#answer-2}
 
+## Fold r1 (L332, bsd-h1c1 r1 DIRTY 1B/2G/2S/5M) {#fold-r1}
+
+rel: implements -> [[bsd-h1c1-r1-6299c231]]
+
+Built on RED `0a6c0819` and `4be1a434` (red-h1c1-fold), head `613cedd9`.
+
+- **B1** (`c1e1062a`): all 13 cores and this checkout's 13 installed copies carry the canonical
+  line "If your preloaded skills do not include `<role>-local` and
+  `.claude/agents/<role>.local.md` exists, read it first." in `#project-profile`. Compose does
+  not strip it. The ch-bsd bsd-pass fallback is not on this branch: the bsd-pass sentence and
+  skill are I1.d's, and RED moved that case to the I1.d rebase (`4be1a434`). The interim
+  sentence added in `2e87c932` was removed in `f5849dcb`.
+- **G1, G2:** no `src/` change. RED's `sidecar-*@composed` cases pin both.
+- **M1** (`2e87c932`): `stacks.unmatched` is the sorted extension list, with no counts. A group
+  whose stack ships cells only (python) says so, through `stacks.CELLS_ONLY_HINTS`; that table
+  is used for the line only, and H1.d's rule halves make it moot.
+- **M2-M5** (`96af9ff5`):
+  - M2: `compose.preflight` refuses an unreadable or unwritable target, named, exit 1, before
+    any write.
+  - M3: `--roster --scope user` is a usage error.
+  - M4: no composition runs in the user's home (the global-root fallback).
+  - M5: `with_skills` refuses a core that already has `skills:`.
+- **S1** is the lead's; **S2** goes to H1.c2.
+
+| # | mutant | killing test | E line |
+|---|---|---|---|
+| B1 | canonical line removed from ch-bsd | `test_overlay_skill[uncomposed-init-force]` | the refreshed ch-bsd core does not point at its overlay |
+| G1 | composed `_remove_stale_sidecar` dropped | `test_check_classes[sidecar-stale-removed@composed]` | --apply left a stale sidecar |
+| G2 | composed `check_sidecar` leg dropped | `test_check_classes[sidecar-drift@composed]` | --check passed with the sidecar drift |
+| M1 | `unmatched` recorded with counts | `test_detection[unmatched]` | `'unmatched': {'.zzq': 6}` |
+| M1b | the cells-only line dropped | `test_detection[unmatched-python]` | no line says the python pack has cells only |
+| M2 | preflight dropped | `test_agent_render[unreadable-target]` | an unreadable target is a traceback |
+| M3 | the scope check dropped | `test_roster_and_choices[scope-user]` | --roster with --scope user was accepted |
+| M4 | `refuse_user_level` dropped | `test_roster_and_choices[no-project-root]` | --roster with no project root was accepted |
+| M5 | the `skills:` check dropped | `test_agent_render[core-with-skills]` | a core that already has `skills:` was rendered |
+
+Each mutant was committed alone on `e9f0512d` and run against its killing test only (logs
+`h1c1-foldmut-<id>-<sha>`). 9/9 failed; none hung. The tree was restored by `git checkout` in
+its own command, and `__pycache__` was cleared afterwards. {#fold-r1-mutants}
+
+Lanes:
+
+- `h1c1-fold-e9f0512d` (RED's 4 files): 198 passed, 1 skipped, 1 failed. The failure was RED's
+  `unmatched` case crossing MIN_FILES, fixed in `4be1a434`.
+- Focused verify on the final sha `613cedd9`, 42 files (H1.c1's, the importers of `compose`,
+  `hooks` and `init_agents`, the nine guards), `--timeout=900`:
+  - `h1c1-foldverify-613cedd9-1`: 663 passed;
+  - `h1c1-foldverify-613cedd9-2`: 535 passed, 1 skipped, 1 failed. The failure is bug-297,
+    whose 22 E lines equal master `8485195d`'s.
+  - No timeout hit.
+- GMD lint: 0 errors.
+
+{#fold-r1-lanes}
+
+
 
 ## Lane runs (lane-local) {#lanes}
 
