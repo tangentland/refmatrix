@@ -1,7 +1,7 @@
 ---
 gmd: "0.1"
 id: dev-rmx-live-store
-title: "refmatrix local deny: the dev-venv rmx never runs against a live store (R001)"
+title: "refmatrix local ask (window 1, L351): the dev-venv rmx never runs against a live store (R001)"
 tags: [instruction-unit, deny, local, store-safety]
 metadata:
   node_type: unit
@@ -18,7 +18,8 @@ unit:
     # c-B2; fold 4, L320 (2), c2-S1: a `-h` mid-call is an option, not help). Redirects
     # after `-h` / `-V` (`2>&1`, `> x`, `>> x`, `< x`) are not words (L324 (2), r4-M1:
     # `rmx memory -h 2>&1 | head -5` is help). `$PWD` / `${PWD}` in a root is the call's
-    # own directory (r4-S1); any other `$` root fails closed at cwd (c2-M2). Accepted
+    # own directory (r4-S1); any other `$` root is judged at cwd (c2-M2), closed only at a
+    # store cwd. Accepted
     # under-matches: `version` as a plain argument (`rmx context version`), and a trailing
     # `-h` that is not help (`rmx grep store_lock src/ -h`: grep's `-h` is no-filename,
     # its help is `--help` only), pass too.

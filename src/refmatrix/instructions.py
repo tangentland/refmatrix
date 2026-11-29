@@ -1032,13 +1032,15 @@ def _when(when: dict, cwd: "str | None", deadline: "float | None" = None, *,
     if not cwd:
         raise StateUnreadable("the call has no known directory, so its `when:` state cannot "
                               "be read")
-    if cwd == FRESH_DIR:
-        return False        # a directory the call just made (P5): no repository, no state
     for state, arg in when.items():
         if state == "copy-into-worktree":
+            # reads the call's own source and destination, not `cwd`, so it is judged in a
+            # fresh directory too (bug-388: `cd $S && cp -r <store> <clone>/` passed there)
             if not _copy_into_worktree(call, deadline):
                 return False
             continue
+        if cwd == FRESH_DIR:
+            return False    # a directory the call just made (P5): no repository, no state
         repo = Path(cwd) / arg.get("repo", ".")
         paths = list(arg.get("paths") or [])
         if arg.get("others") and own_file:
@@ -1083,9 +1085,11 @@ def _copy_into_worktree(call, deadline: "float | None") -> bool:
     whose destination (its last word) lies inside a git work tree other than the one its
     `.refmatrix` source is in: a store copied or linked into a clone. A destination that is not
     in a work tree (a backup, a scratch store) passes. Accepted under-match (L294 (4)): a
-    destination that is a variable (`$R/.refmatrix/`) or sits after an unfollowed `cd` is not
-    resolved, and passes."""
-    if call is None or len(call.words) < 3 or call.here.startswith("?"):
+    destination that is a variable (`$R/.refmatrix/`), or a relative path after an unfollowed
+    `cd`, is not resolved, and passes. An absolute (or `~`) source and destination are judged
+    as themselves after any `cd` (`shell_calls.resolve_dir`, bug-388: before, any unknown or
+    fresh `here` passed the call)."""
+    if call is None or len(call.words) < 3:
         return False
     from refmatrix import shell_calls
     args = [w for w in call.words[1:] if not w.startswith("-")]
@@ -1094,10 +1098,14 @@ def _copy_into_worktree(call, deadline: "float | None") -> bool:
     dest, srcs = args[-1], [a for a in args[:-1] if ".refmatrix" in a]
     if "$" in dest or "`" in dest or not srcs or "$" in srcs[0]:
         return False
-    dest_top = _worktree(shell_calls.resolve_dir(call.here, dest), deadline)
+    dest_dir = shell_calls.resolve_dir(call.here, dest)
+    src_dir = shell_calls.resolve_dir(call.here, srcs[0])
+    if dest_dir.startswith("?") or src_dir.startswith("?"):
+        return False            # a relative path from a base not known: not resolved
+    dest_top = _worktree(dest_dir, deadline)
     if dest_top is None:
         return False
-    src_top = _worktree(shell_calls.resolve_dir(call.here, srcs[0]), deadline)
+    src_top = _worktree(src_dir, deadline)
     return dest_top != src_top
 
 
@@ -1177,8 +1185,13 @@ def _call_target(c, cwd: "str | None") -> "str | None":
     `FRESH_DIR`, no store). Before, P5 was a regex over the whole command that ignored order,
     so `S=$(mktemp -d); S=<dev tree>; cd $S && git add -A` was judged fresh.
 
-    A target the walk could not resolve (`?cd $X`) fails closed at the envelope's `cwd` (P5,
-    L320 (4), L324 (2)), except an EXPORTED root (bug-384 (b)): `export REFMATRIX_ROOT=$PWD/…`
+    An absolute or `~` root leaves any base (`shell_calls.resolve_dir`, bug-388): after an
+    unfollowed `cd $X`, `--root <store tree>` is judged at that tree. A target the walk could
+    not resolve (`?cd $X`, a root through a `$` it did not resolve) is judged at the
+    envelope's `cwd` (P5, L320 (4), L324 (2)). That is closed only at a store cwd: from a
+    no-store cwd (a clone, where subagents work) a `where: store` unit passes it, a residual
+    the user rules on (Q130; PATTERN unresolved-target-judged-at-cwd #class-fix). The
+    exception is an EXPORTED root (bug-384 (b)): `export REFMATRIX_ROOT=$PWD/…`
     after an unfollowed `cd $X` is `UNKNOWN_ROOT`, which every `where:` accepts, so
     `no-store-export` fires from any cwd; at cwd it passed from a no-store one (bug-380 P12
     moved the `$PWD` form onto `where:`). bug-380 P12: an exported root names its store tree as
@@ -1275,8 +1288,10 @@ def effective_targets(env: dict) -> "list[str | None]":
     A call whose `tool_input` has a `command` (Bash) yields one target per simple command of
     the line (`shell_calls.calls`, the walk bug-318's milestone capture shares): `cwd` moved by
     a leading `cd X &&` / `pushd X`, then by `git -C X`, `--root X` or `REFMATRIX_ROOT=X` (a
-    store root counts as the tree it serves). An unfollowed `cd $X` is resolved as L288 P5
-    rules (`_call_target`: fail-closed at cwd). A file tool's call (a `file_path` in its `tool_input`) has one
+    store root counts as the tree it serves); an absolute or `~` move leaves any base, an
+    unfollowed `cd $X` included (bug-388). A target still unresolved is judged at cwd as L288
+    P5 rules (`_call_target`): closed only at a store cwd, open from a no-store one. A file
+    tool's call (a `file_path` in its `tool_input`) has one
     target, the directory of that file (`file_target`, task-I1.c D3). Any other call has one
     target, `cwd`. Distinct targets, in order.
 

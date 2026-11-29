@@ -1,7 +1,7 @@
 ---
 gmd: "0.1"
 id: subagent-store-write
-title: "refmatrix local deny: a subagent runs no rmx write or lifecycle verb on a live store (R003)"
+title: "refmatrix local ask (window 1, L351): a subagent runs no rmx write or lifecycle verb on a live store (R003)"
 tags: [instruction-unit, deny, local, store-safety, subagent]
 metadata:
   node_type: unit
@@ -20,6 +20,31 @@ unit:
       prefilter: 'rmx'
       who: subagent
       where: store
+    # bug-389 (bsd-0890 r1 S2): the user-level stores, which `where: store` leaves out
+    # (`store_tree` skips the home store). The same verbs with `--global` (`memory add
+    # --global` writes `~/.refmatrix/global`) from any cwd; a call that acts at the home
+    # (`cd ~ &&`, `--root ~/.refmatrix`, `REFMATRIX_ROOT=~/.refmatrix`: a store root is the
+    # tree it serves) or inside `~/.refmatrix`. A `$HOME/…` spelling is not resolved (Q130).
+    - event: PreToolUse
+      tool: Bash
+      match:
+        command: '^([A-Za-z_][A-Za-z0-9_]*=[^\s;&|]*\s+)*(([^\s=;&|]*/)?(env|time|nice|timeout|caffeinate)\s+([^\s;&|]+\s+)*?)?([^\s=;&|]*/)?rmx(\s+--?[A-Za-z][A-Za-z0-9_-]*(=\S+|\s+[^-\s;&|]\S*)?)*?\s+(sync|ingest|ingest-gmd|reingest|memory\s+(add|forget|organise)|memory\s+compile(\s+[^\s;&|]+)*?\s+--apply|protect|noise|forget|partition|daemon|hub)(?=\s|$|[;&|)])[^;&|]*?\s--global(?=\s|$|[;&|)])'
+      prefilter: 'rmx'
+      who: subagent
+    - event: PreToolUse
+      tool: Bash
+      match:
+        command: '^([A-Za-z_][A-Za-z0-9_]*=[^\s;&|]*\s+)*(([^\s=;&|]*/)?(env|time|nice|timeout|caffeinate)\s+([^\s;&|]+\s+)*?)?([^\s=;&|]*/)?rmx(\s+--?[A-Za-z][A-Za-z0-9_-]*(=\S+|\s+[^-\s;&|]\S*)?)*?\s+(sync|ingest|ingest-gmd|reingest|memory\s+(add|forget|organise)|memory\s+compile(\s+[^\s;&|]+)*?\s+--apply|protect|noise|forget|partition|daemon|hub)(?=\s|$|[;&|)])'
+      prefilter: 'rmx'
+      who: subagent
+      where: 'path:~'
+    - event: PreToolUse
+      tool: Bash
+      match:
+        command: '^([A-Za-z_][A-Za-z0-9_]*=[^\s;&|]*\s+)*(([^\s=;&|]*/)?(env|time|nice|timeout|caffeinate)\s+([^\s;&|]+\s+)*?)?([^\s=;&|]*/)?rmx(\s+--?[A-Za-z][A-Za-z0-9_-]*(=\S+|\s+[^-\s;&|]\S*)?)*?\s+(sync|ingest|ingest-gmd|reingest|memory\s+(add|forget|organise)|memory\s+compile(\s+[^\s;&|]+)*?\s+--apply|protect|noise|forget|partition|daemon|hub)(?=\s|$|[;&|)])'
+      prefilter: 'rmx'
+      who: subagent
+      where: 'path:~/.refmatrix*'
   priority: 60
   census: [R003, "P#corpus", "O#roles-agents", "f:subagents_read_only_on_live_stores"]
   fixtures:
@@ -48,6 +73,39 @@ unit:
           tool_name: Bash
           tool_input: {command: "rmx hub stop"}
         store: present
+      # bug-389: the user-level stores, from a no-store cwd (a clone)
+      - envelope:
+          hook_event_name: PreToolUse
+          session_id: fixture-session
+          agent_id: a999
+          agent_type: ch-implementer
+          tool_name: Bash
+          tool_input: {command: "rmx memory add --global x"}
+        store: absent
+      - envelope:
+          hook_event_name: PreToolUse
+          session_id: fixture-session
+          agent_id: a999
+          agent_type: ch-implementer
+          tool_name: Bash
+          tool_input: {command: "rmx --root ~/.refmatrix sync"}
+        store: absent
+      - envelope:
+          hook_event_name: PreToolUse
+          session_id: fixture-session
+          agent_id: a999
+          agent_type: ch-implementer
+          tool_name: Bash
+          tool_input: {command: "cd ~ && rmx memory add x"}
+        store: absent
+      - envelope:
+          hook_event_name: PreToolUse
+          session_id: fixture-session
+          agent_id: a999
+          agent_type: ch-implementer
+          tool_name: Bash
+          tool_input: {command: "rmx --root ~/.refmatrix/global memory add x"}
+        store: absent
     pass:
       - envelope:
           hook_event_name: PreToolUse

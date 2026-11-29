@@ -1,7 +1,7 @@
 ---
 gmd: "0.1"
 id: deploy-from-master
-title: "refmatrix local deny: the deploy tree moves only by pull --ff-only origin master (R011)"
+title: "refmatrix local ask (window 1, L351): the deploy tree moves only by pull --ff-only origin master (R011)"
 tags: [instruction-unit, deny, local, deploy, git]
 metadata:
   node_type: unit

@@ -2908,6 +2908,13 @@ def test_first_denies_inventory(uid):
                    for f in passes), f"AC-3: no `pass` with a clean committed tree: {passes}"
         assert any(dirty_of(f) and all(p.startswith("tests/") for p in dirty_of(f))
                    for f in passes), f"AC-3: no `pass` with only tests/ modified: {passes}"
+    if uid == "subagent-store-write":
+        # bug-389: the user-level-store binds repeat bind 0's command and verb list; a verb
+        # added to one list only would leave the global stores open for it
+        head = unit.bind[0]["match"]["command"]
+        drift = [i for i, b in enumerate(unit.bind)
+                 if not (b.get("match") or {}).get("command", "").startswith(head)]
+        assert not drift, f"{uid}: bind(s) {drift} do not start with bind 0's command"
     if uid in ("subagent-store-write", "add-all-shared-tree"):
         for side in ("fire", "pass"):
             assert any(_env_cmd(f).lstrip().startswith("cd ") for f in fx[side]), (

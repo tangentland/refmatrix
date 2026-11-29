@@ -368,27 +368,35 @@ def _resolve_value(value: str, known: "dict[str, str]") -> "str | None":
 def move(base: str, path: str) -> str:
     """`path` (expanded) against `base`, as a `cd`, a `git -C` or a store root moves it: a
     path holding an unresolved `$` is `?cd <path>`; a fresh path (`_fresh_path`) is `FRESH`;
-    any other mention of `FRESH`, or a `..` out of a fresh base, is `?cd <path>` (not known);
-    else `resolve_dir`."""
+    any other mention of `FRESH` is `?cd <path>` (not known); else `resolve_dir`, which
+    decides the rest (an absolute path leaves any base)."""
     if "$" in path or (FRESH in path and not _fresh_path(path)):
         return f"?cd {path}"
     if _fresh_path(path):
         return FRESH
-    if base == FRESH:
-        p = os.path.expanduser(path)
-        if os.path.isabs(p):
-            return os.path.normpath(p)            # an absolute `cd` leaves the fresh dir
-        if ".." in p.split("/"):
-            return f"?cd {path}"
     return resolve_dir(base, path)
 
 
 def resolve_dir(base: str, path: str) -> str:
-    """`path` against `base` (`~` expanded). A base that is not known (`?cd $X`) stays
-    unknown: nothing is guessed."""
-    if base.startswith("?"):       # a cd whose target is not known stays unknown
+    """`path` against `base` (`~` expanded): the ONE place a target is decided.
+
+    An absolute (or `~`) path names its directory whatever `base` is: a known directory, an
+    unknown one (`?cd $X`) or the fresh one (`FRESH`). bug-388 (bsd-0890 r1 B1, 2026-11-29;
+    PATTERN unresolved-target-judged-at-cwd, the third sighting after bug-381 and bug-384 (b)):
+    bug-384 let an absolute path leave the fresh base inside `move` but sent an unknown base
+    here, which kept it unknown, so `cd $FOO; cd <store tree> && rmx sync` (and `pushd`,
+    `git -C`, `--root`, `REFMATRIX_ROOT=` after it) was judged at the envelope's cwd and passed
+    every `where: store` unit from a clone. A relative path from an unknown base stays unknown
+    (nothing is guessed); from the fresh base it stays fresh, and a `..` out of it is
+    `?cd <path>`."""
+    p = os.path.expanduser(path)
+    if os.path.isabs(p):
+        return os.path.normpath(p)
+    if base == FRESH and ".." in p.split("/"):
+        return f"?cd {path}"
+    if base.startswith("?"):       # a relative move from a base not known stays unknown
         return base
-    return os.path.normpath(os.path.join(base, os.path.expanduser(path)))
+    return os.path.normpath(os.path.join(base, p))
 
 
 @dataclass(frozen=True)
@@ -441,7 +449,9 @@ def calls(cmd: str, cwd: str = "", *, dispatch: bool = False) -> "list[Call]":
     `unset` …), and every name of a `source` / `.` / `eval` line, never resolves
     (`_never_resolved`). Anything else stays `?cd $X` (or, for `git -C $X`, `?cd $X` too,
     bug-381: it was `<cwd>/$X`, a directory that does not exist, so a store unit passed in the
-    store tree), and the dispatcher fails it closed at cwd (P5, L324 (2))."""
+    store tree) until an absolute or `~` move leaves it (`resolve_dir`, bug-388). The
+    dispatcher judges a `?cd` target at the envelope's cwd (P5, L324 (2)): closed only at a
+    store cwd; from a no-store cwd (a clone) a `where: store` unit passes it."""
     out: "list[Call]" = []
     here, stack = cwd, []
     kinds: "list[str]" = []          # group id -> kind: "(", "{", "loop"

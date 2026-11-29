@@ -1,7 +1,7 @@
 ---
 gmd: "0.1"
 id: push-from-deploy
-title: "refmatrix local deny: never git push from the deploy tree (R010)"
+title: "refmatrix local ask (window 1, L351): never git push from the deploy tree (R010)"
 tags: [instruction-unit, deny, local, deploy, git]
 metadata:
   node_type: unit

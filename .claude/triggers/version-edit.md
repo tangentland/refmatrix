@@ -1,7 +1,7 @@
 ---
 gmd: "0.1"
 id: version-edit
-title: "refmatrix local deny: the version line is edited only by the lead's release commit (C7)"
+title: "refmatrix local ask (window 1, L351): the version line is edited only by the lead's release commit (C7)"
 tags: [instruction-unit, deny, local, release]
 metadata:
   node_type: unit

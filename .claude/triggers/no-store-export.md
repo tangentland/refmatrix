@@ -1,7 +1,7 @@
 ---
 gmd: "0.1"
 id: no-store-export
-title: "refmatrix local deny: no exported REFMATRIX_ROOT, no linked or copied .refmatrix/ (R004)"
+title: "refmatrix local ask (window 1, L351): no exported REFMATRIX_ROOT, no linked or copied .refmatrix/ (R004)"
 tags: [instruction-unit, deny, local, store-safety]
 metadata:
   node_type: unit
