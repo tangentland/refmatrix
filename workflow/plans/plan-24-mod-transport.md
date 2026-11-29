@@ -7,14 +7,15 @@ metadata:
   node_type: plan
   status: drafting
   created: 2026-10-20
-  updated: 2026-11-26
+  updated: 2026-11-29
 ---
 
 # Plan 24: mod transport {#root}
 
-**Date:** 2026-10-20.
-**Status:** Drafting. The transition is DECIDED (user, 2026-10-20); task 24.0 (a baseline, not a
-gate) is specified, and 24.1-24.8 (with 24.2a) are specified ([[#tasks]]).
+**Date:** 2026-10-20; revised 2026-11-29 ([[#revision]]).
+**Status:** Drafting, ready for the user's approval. The transition is DECIDED (user,
+2026-10-20). The ten task specs are revised to master `0044a4e3` (rmx 0.89.0, Claude Code
+2.1.332) and stay `drafting` until the user approves the plan and answers [[#questions]].
 **Origin:** [[exploration-claude-code-mod-transport]]; the wave change is
 [[plan-review-2026-10-14#t13-mod-gate]].
 
@@ -22,19 +23,13 @@ rel: derives-from -> [[exploration-claude-code-mod-transport]]
 rel: implements -> [[exploration-claude-code-mod-transport#reason]]
 rel: amends -> [[plan-review-2026-10-14#t13-mod-gate]]
 rel: depends-on -> [[task-3.7-verb-it-backlog]]
+rel: depends-on -> [[refmatrix/adr-0007-instruction-architecture#split]]
+rel: depends-on -> [[refmatrix/adr-0006-module-layout-and-layering]]
+rel: derives-from -> [[spec-alignment-2026-11-26#rows-14-16]]
+rel: derives-from -> [[design-note-tool-keyed-context-2026-11-15]]
 rel: related-to -> [[plan-16-invisible-grep-shim]]
 rel: related-to -> [[plan-21-agent-context-usage]]
 rel: related-to -> [[plan-19-adaptive-memory-budget]]
-
-**Note for the revision (2026-11-26, L297 (6)).** This plan is not amended by the 2026-11-26
-spec alignment: row 16 of [[plan-of-plans#queue]] is its revision task. That revision takes two
-lists from [[spec-alignment-2026-11-26-reports#rows-14-16]] as required inputs: the stale-point
-list for the plan file and for 24.0 to 24.8 (24.6, 24.7, 24.8 and 24.2a re-spec; 24.0 and 24.2
-to 24.5 amend; 24.1 aligned), and the re-probe list on Claude Code 2.1.332. The revision puts
-its own design choices to the user when it is written. align-r14-16's four leanings are
-recorded in that report and are not asked now. {#alignment-2026-11-26}
-
-rel: derives-from -> [[spec-alignment-2026-11-26#rows-14-16]]
 
 ## Why: tighter integration {#why}
 
@@ -48,60 +43,176 @@ what Claude Code sees and acts where it acts. {#why-lead}
 
 - **G1 Real session identity.** Every event carries the session; the pointer / pid resolver
   ladder (bug-109, 21.1's resolver, bug-139's wrong ring) retires on the Claude Code path.
-- **G2 Context where the model reads it.** `prompt.compose` adds a system-prompt section and
-  `prompt.submit` shapes the prompt: no hook-output cap
-  ([[reference_hook_output_10k_cap]]), no transcript noise, the primer as a cached section.
+- **G2 Context where the model reads it.** `prompt.submit` carries the per-prompt context beside
+  the prompt, outside the transcript. Sizes stay those of `hook_budget.CHANNEL_BUDGET_BYTES`
+  on both transports: one budget table, so the mod cannot become the larger channel by
+  accident. The PRIMER stays `CLAUDE.md`'s import at its size (L224); a cache-stable section
+  is a later candidate ([[refmatrix/adr-0007-instruction-architecture#primer]]), not this
+  plan's.
 - **G3 Tool calls observed, not intercepted by shell.** `tool.call` sees every call AND its
-  result (`await next(e)`): grep learning, exact `used` detection (21.x), the indexed-symbol
-  nudge, STM refs from real results instead of re-parsed stdin.
+  result (`await next(e)`): STM refs from real results instead of a re-parsed stdin envelope,
+  for every tool and every loop.
 - **G4 Tools in the engine.** `$.tool.register`, generated from `VERBS`; no `rmx mcp` process,
   no reconnect after a deploy, no orphans ([[feedback_mcp_server_reload_and_orphans]]).
 - **G5 Live surfaces.** Status line (store / hub health, version skew, focus subject, queue
-  depth), toasts (fast-exit, crash loop, version mismatch), a pane (focus graph, recall-state,
-  bus); bus messages wake an idle session with `$.prompt.submit`.
+  depth) and toasts (fast-exit, crash loop, version mismatch). The pane and the bus wake are
+  [[#questions]] 7.
 - **G6 Failures visible.** A failing hook is a transcript line and a debug-log line, never a
   `2>/dev/null || true`.
 
 Spawn cost is a secondary benefit, measured as a before/after baseline (24.0), not a gate.
 {#goals-tail}
 
-## Decisions (user, 2026-10-20) {#decisions}
+## Decisions {#decisions}
+
+D0 to D6 are the user's of 2026-10-20. D1 is superseded; D7 and D8 come from ADR 0007 (Accepted,
+L226). {#decisions-lead}
 
 | # | decision | where |
 |---|----------|-------|
 | D0 | The transition is made for tighter integration; spawn cost is secondary and does not gate it | [[exploration-claude-code-mod-transport#reason]] |
-| D1 | The hook-shaped work (plan-16's build, 19.5 R1, 19.6's injection design, 21.2-21.4) retargets to the mod instead of being built on hooks | [[plan-review-2026-10-14#t13-mod-gate]] |
-| D2 | Two HTTP tiers: per-store (each daemon) and hub (global, federated, bus, discovery) | [[exploration-claude-code-mod-transport#http-tiers]] |
+| D1 | **Superseded by the user, 2026-11-13 (D-Q5).** It read: the hook-shaped work (plan-16's build, 19.5 R1, 19.6's injection design, 21.2-21.4) retargets to the mod instead of being built on hooks. What happened instead is [[#d1-superseded]] | [[plan-review-2026-10-14#t13-mod-gate]]; [[ledger-decisions#decisions]] row `plan-24 · D1` |
+| D2 | Two HTTP tiers: per-store (each daemon) and hub (global, federated, discovery) | [[exploration-claude-code-mod-transport#http-tiers]] |
 | D3 | The per-store surface serves VERBS ONLY, run server-side; raw ops stay on `rmxd.sock` | [[exploration-claude-code-mod-transport#http-verbs-only]] |
 | D4 | No daemon ⇒ the mod spawns the PROJECT's `rmx` (never PATH's); busy never spawns | [[exploration-claude-code-mod-transport#verb-host-absent]] |
 | D5 | Distribution: marketplace AND deploy-tree `--plugin-dir`; version + schema handshake; the deploy copy wins | [[exploration-claude-code-mod-transport#distribution]] |
 | D6 | Measurements run on refmatrix alone (the only active project) | [[exploration-claude-code-mod-transport#gate-instrument]] |
+| D7 | The mod is a second TRANSPORT for the units, verbs and budgets that exist, never a second design: `tool.check` reads the compiled table through the dispatcher's own `decide`; agent-start context is I1.g's block; the once-ledger is `.emitted/` | [[refmatrix/adr-0007-instruction-architecture#split]] |
+| D8 | The plugin never carries path-scoped rules or a `CLAUDE.md`; `rmx install-hooks` stays the installer of those, of the units and of every per-project file, under `--check` | [[refmatrix/adr-0007-instruction-architecture#dist-rules-stay]] |
+
+**D1 superseded: where the held items went.** Verb-side logic was built on the hook transport
+(D-Q5): 25.1 shipped; compaction-as-handoff shipped as C1 (0.85.0); 10.3's marker and the
+tool-keyed rules are merged as I1.b to I1.e (in 0.89.0, installed at window 1); agent-start
+context is I1.g (queue item 3). What was not built is post-mod (L128, L355) and is re-evaluated
+against the mod as built at row 18 (L127, L129): plan-16, 19.5 / 19.6's frozen parts, 21.2 to
+21.4, 21.5 phase B, plan-10's dedupe, 25.1b, 25.2 / 25.3. Nothing retargets inside plan-24. 24.8
+writes one row per item naming the mod surface it would use, as row 18's input
+([[task-24.8-retire-mcp-and-retarget#r5]]; [[#questions]] 1). {#d1-superseded}
 
 ## Tasks {#tasks}
 
-| task | what | goal | status |
+Every spec is `drafting`. "Change" is what this revision did to it ([[#revision]]). {#tasks-lead}
+
+| task | what | goal | change 2026-11-29 |
 |------|------|------|--------|
-| [[task-24.0-hook-cost-baseline]] | spawn + import cost per hook process, before AND after the mod; a baseline, not a gate | secondary | spec written |
-| [[task-24.1-store-runtime-identity]] | the store records its runtime identity (rmx binary, version, verb-schema hash per verb, sockets) in `.refmatrix/identity.json` on daemon start — D4 / D5's hub-down source | G4, D4, D5 | spec written |
-| [[task-24.2a-hook-verbs-explicit-session]] | the hook paths the mod takes over become verbs; every session-dependent verb takes an explicit `session`; a caller context replaces the pid ladder in-host (ch-bsd b1) | G1, G3 | spec written |
-| [[task-24.2-daemon-verb-host-http]] | in-daemon verb host + the per-store HTTP socket (`rmxd-http.sock`), verbs only (D3) | G4 | spec written |
-| [[task-24.3-hub-http-discovery]] | hub HTTP on `hub-http.sock`: discovery (cwd → store socket + identity), global, federated, bus + long-poll wake (D2) | G4, G5 | spec written |
-| [[task-24.4-generated-mod-surface]] | verb-schema export; the mod's tools and routes GENERATED from `VERBS`; a TS transport-error classifier twin with cross-language parity | G4 | spec written |
-| [[task-24.5-mod-core]] | the mod: `session.start` handshake, real session identity end to end, tool registration, status line + toasts, pane, bus wake, outbox, `userConfig` | G1, G4, G5, G6 | spec written |
-| [[task-24.6-context-and-observation]] | context and observation move in: `prompt.compose` / `prompt.section` / `prompt.context` / `prompt.submit`, `tool.call`, `session.append` (observe only), `session.compact`, `turn.complete`; shell hooks stay as a fallback that stands down while the mod is live | G1, G2, G3, G6 | spec written |
-| [[task-24.7-distribution]] | distribution: marketplace file, deploy `CLAUDE_CODE_PLUGIN_DIRS`, the double-load stand-down (D5), one version | — | spec written |
-| [[task-24.8-retire-mcp-and-retarget]] | retire `rmx mcp` on the Claude Code path; the held items re-specified against the mod (D1); follow-up candidates listed | G4 | spec written |
+| [[task-24.0-hook-cost-baseline]] | the cost of each generated hook command, before and after the mod, timed around the process; a baseline, not a gate | secondary | re-spec: one instrument (I1.b0's), no entry-point change, no week window ([[#questions]] 5) |
+| [[task-24.1-store-runtime-identity]] | the store records what it runs (rmx binary, version, verb-schema hash per verb, sockets) in `.refmatrix/identity.json` on daemon start | G4, D4, D5 | aligned; one naming note |
+| [[task-24.2a-hook-verbs-explicit-session]] | the hook paths the mod takes over become verbs; every session-dependent verb takes an explicit `session`; a caller context replaces the pid ladder in-host | G1, G3 | re-spec: the census now names the hook plumbing that stays shell; `rmx_rules_fire` added |
+| [[task-24.2-daemon-verb-host-http]] | in-daemon verb host + the per-store HTTP socket (`rmxd-http.sock`), verbs only (D3) | G4 | amend: ADR number, no SQLite mirror, the catalog key ledger waits on a census ([[#questions]] 6) |
+| [[task-24.3-hub-http-discovery]] | hub HTTP on `hub-http.sock`: discovery (cwd → store socket + identity), global memory, federated verbs (D2) | G4 | amend: bus wait moves with the wake ([[#questions]] 7); A1 (b) and its socket access are row 18's |
+| [[task-24.4-generated-mod-surface]] | verb-schema export; the mod's tools and routes GENERATED from `VERBS`; the instruction prefilter generated for TS; a transport-error classifier twin with cross-language parity | G4 | amend: the loader's form rules, the prefilter, where the TS gates run |
+| [[task-24.5-mod-core]] | the mod: `session.start` handshake, real session identity end to end, tool registration, status line + toasts, outbox, `userConfig` | G1, G4, G5, G6 | amend: pane and bus wake out; the agent map; one knob source |
+| [[task-24.6-context-and-observation]] | context and observation move in: `prompt.submit`, `tool.call`, `turn.complete`; `tool.check` as a transport of the compiled table; the tool-event builder; shell entries stand down per class while the mod is live | G1, G2, G3, G6 | re-spec |
+| [[task-24.7-distribution]] | distribution: marketplace file, deploy `CLAUDE_CODE_PLUGIN_DIRS`, what the plugin carries, the double-load rule (D5) | — | re-spec |
+| [[task-24.8-retire-mcp-and-retarget]] | retire `rmx mcp` on the Claude Code path; one row per held item for row 18 | G4 | re-spec |
 
 ## Phasing {#phasing}
 
-- **24.0 and 24.1** start now, in parallel with Wave 1's engine work: 24.0 needs a week of
-  pre-mod data, so its "before" window has to open before the mod exists. {#phase-now}
-- **24.2a → 24.2 → 24.3 → 24.4 → 24.5 → 24.6 → 24.7 → 24.8** follow; 24.2a, 24.2 and 24.4 need
-  3.7 merged. {#phase-build}
-- **The held items** (D1) are re-specified once 24.5 and 24.6 define the mod's events and
-  surfaces they build on; their current hook-based specs are kept as records, not built. {#phase-held}
+- **Mod start (queue row 17): 24.0 ∥ 24.1,** when the user approves this plan. 24.0's first
+  run is taken after window 2 (I1.g installed), so the hook set it times is the one the mod
+  replaces. Nothing waits on a week of data. {#phase-now}
+- **24.2a → 24.2 → 24.3 → 24.4 → 24.5 → 24.6 → 24.7 → 24.8** follow. Task 3.7, the one
+  dependency on built work, is met (`91ddbe0`, 0.81.0). Each spec names modules and symbols,
+  not lines: `cli.py` is the package `refmatrix/cli/` after the lean 29.5 (L355 (b)), which
+  merges before 24.2a edits it. {#phase-build}
+- **The held items** are not re-specified in this plan ([[#d1-superseded]]). {#phase-held}
+
+**Process (L355 (c), L356, L357).** One agent writes a task's tests and its change, each test
+seen failing first; the lead reads the diff; the task's tests and every importer's pass in a
+lane slot. A critical-path task gets its one ch-bsd pass before it merges: 24.2a, 24.2, 24.3,
+24.5, 24.6 and 24.7 are critical-path; 24.0 (no `src/`), 24.1, 24.4 and 24.8 are not. Tests are
+named for the behaviour, in the feature's file (CLAUDE.md `#test-discipline`); no spec here
+names a `test_task24_*` file any more. Each spec is read once more against master when it is
+next (L165), and an ADR for the two-tier verb host is authored by ch-architect before 24.2 is
+built. {#process}
+
+## The 2026-11-29 revision {#revision}
+
+Queue item 5 (row 16, L355), on the inputs that exist: ADR 0007 and what shipped of it through
+0.89.0, ADR 0006 and the lean 29.5, the stale-point list of
+[[spec-alignment-2026-11-26-reports#rows-14-16]] (L297 (6)), the Claude Code facts of
+[[reference_claude_code_mod_probe_facts]], and a re-probe on 2.1.332 ([[#reprobe]]). 31.5,
+21.5 phase M and 30.6 are post-mod (L355) and are not inputs. No ch-bsd round (L165, L226).
+{#revision-lead}
+
+1. **D1** is recorded as superseded ([[#d1-superseded]]).
+2. **The tool-event builder** is 24.6's ([[task-24.6-context-and-observation#r4]]; L128, Q34):
+   `cli._tool_event_fields` becomes `stm.tool_event_fields`, called by the shell hook and by
+   `rmx_focus_observe`.
+3. **24.8 R5** holds the rows for plan-16, plan-19, plan-21, plan-10 and 25.1 to 25.3
+   ([[task-24.8-retire-mcp-and-retarget#r5]]). Agent-start context is not in it: I1.g owns it.
+4. **ADR 0007:** `tool.check` is a transport for the compiled table (24.6 R6); the design
+   note's four questions are answered ([[#design-note]]); the plugin never carries rules or a
+   `CLAUDE.md`, and what else it carries is [[#questions]] 3; agents stay installed with their
+   per-project `skills:` lists unless the user chooses otherwise ([[#questions]] 4);
+   `skill.prompt` fires on 2.1.332 ([[#reprobe]] row 8).
+5. **The re-probe:** [[#reprobe]].
+6. **Size.** The ten specs are 1,733 lines, from 2,526 (100 to 272 each). The text cut is at
+   master `0044a4e3`; each spec's "Cut" or "Revision 2026-11-29" section names what left and
+   why.
+
+{#revision-list}
+
+### The design note's four questions {#design-note}
+
+[[design-note-tool-keyed-context-2026-11-15#open]] asked four things of this plan. ADR 0007
+answered them before the mod, and the mod inherits the answers (D7):
+
+| question | answer | where |
+|---|---|---|
+| the binding syntax | the unit's `bind:` (tool, pattern, who, where) | [[refmatrix/adr-0007-instruction-architecture#generation]] |
+| where the rule store lives | repo files, one unit per rule, compiled to `.claude/rmx-instructions.json`; never guardrail memories | [[refmatrix/adr-0007-instruction-architecture#alternatives]] |
+| how a rule is proven to fire | the unit's `fire` and `pass` fixtures, run by `rmx install-hooks --check` | [[refmatrix/adr-0007-instruction-architecture#generation]] |
+| the per-session dedupe key | (`session_id`, `agent_id` or `main`, unit id, unit sha) in `stm/<session>.emitted/instructions/`, reset by the context's marker | [[refmatrix/adr-0007-instruction-architecture#once]] |
+
+### The re-probe on Claude Code 2.1.332 {#reprobe}
+
+rel: evidence-for -> [[#tasks]]
+
+Each fact a spec relies on, the probe that shows it, and its state. "Batch 3" rows were run
+on 2026-11-29 by this revision, headless, in an empty scratch directory with no store and no
+settings change ([[mod-probe-batch3-results]]). The command for every headless row is
+`claude -p --model haiku --setting-sources project --strict-mcp-config --plugin-dir <probe mod>`
+with the prompt in `eval/mod_probe/batch3/`; the expected output is the named row in the mod's
+`probe.log`. A `to probe` row is the lead's: it needs an interactive session, a forced
+compaction, an install, or the mod types. {#reprobe-lead}
+
+| # | fact relied on | by | probe | result |
+|---|---|---|---|---|
+| 1 | the hooks module loads from `--plugin-dir`, under `-p` | all | batch 3 run 2 | **yes** (2.1.332) |
+| 2 | the loader accepts the module's form | 24.4, 24.5 | batch 3 run 1, and `claude plugin validate` on both forms | **new rule:** only literal `on("<event>", hook)` and `$.noun.event(...)` at the call site load; `claude plugin validate` exits 1 on the refused form and 0 on the loaded one, so it is the gate (24.4 R7) |
+| 3 | `tool.check` fires for the main loop and for a foreground subagent, with `agentId` | 24.6 R6 | batch 3 runs 2, 3 | **yes** |
+| 4 | a `tool.check` deny blocks and its reason reaches the model, in a subagent too | 24.6 R6 | batch 3 run 3 | **yes** |
+| 5 | `tool.check` fires for background, fork and teammate loops, and interactively | 24.6 R6's stand-down | `rp2` with a background Agent call, a fork, a team; the same in a `tmux` session; expect `tool.check … agentId=` rows for each | **to probe** |
+| 6 | `tool.check` can answer `ask`, and auto mode honours it | 24.6 R6 (window 1 runs in ask mode, L351) | `rp2` returning `{decision: "ask", reason}` interactively in default and auto mode; expect the prompt P2 saw | **to probe** |
+| 7 | context beside an allowed call, with no decision | 24.6 R6 (`context` units) | batch 3 run 3 tried a `context` key on the verdict and on the result | **not delivered in either form**; the right form needs the types: **to probe** |
+| 8 | `skill.prompt` fires for a packaged skill and its rewrite reaches the model | 24.8 R5 | batch 3 run 2 | **yes** (it never fired on 2.1.304) |
+| 9 | a plugin's command is `/<plugin>:<name>`; `command.run` and `skill.prompt` fire for it | 24.7 d2 | batch 3 run 4 | **yes, namespaced** |
+| 10 | a plugin's agents and skills are `<plugin>:<name>`; a project agent's `skills:` may name a plugin skill | 24.7 d2, d3 | P10 (2.1.331); batch 3 run 3 | **yes** |
+| 11 | the agent type is on tool events | 24.6 R6 (`who: agent:<type>`) | batch 3 run 3 | **no**: `agentId` only; `agent.spawn` gives the type and its `next` the `agentId`, so the mod keeps the map (24.5 R2) |
+| 12 | `agent.spawn` can add I1.g's block to a subagent's task | 24.6 event map | batch 3 run 3 (foreground); batch 2 (background) | **yes**; the parent does not see the text |
+| 13 | `turn.start` / `turn.complete` carry `agentId` for a subagent | 24.6 R5 | batch 3 run 3 | **yes for both** (2.1.304: not `turn.start`) |
+| 14 | `prompt.submit`, `turn.complete`, `classic.SessionStart` fire under `-p` | 24.6 event map | batch 3 runs 2 to 4 | **yes** |
+| 15 | `session.measure` gives context fill per turn | row 18 (plan-19) | batch 3 run 3 | **yes** |
+| 16 | `tool.describe` fires per tool, the mod's own included | row 18 (21.3) | batch 3 run 3 | **yes** |
+| 17 | a mod tool registered `isDeferred: false` is offered without ToolSearch | 24.5 R2 | batch 3 run 2: the main loop called ToolSearch first; `rp2` asking only for the tool list settles it | **unclear: to probe** |
+| 18 | `turn.complete` can hold a stop for a failed check | row 18 (I1.e's Stop check on the mod) | needs the types: return forms of `turn.complete` | **to probe** |
+| 19 | `session.compact` fires for a subagent's compaction, with `agentId` | 24.6 (compaction stays shell until it does) | `rp2` under `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE=20`, P5's method; expect `session.compact agentId=` | **to probe** |
+| 20 | `$.env.set` at `session.start` reaches the settings hooks 24.6 guards | 24.6 R7 | batch 3 run 5 (`rp5` plus settings hooks logging the variable) | **yes for PreToolUse and SubagentStart**, main loop and subagent; **no for SessionStart**, which 24.6 does not move. Interactive, and UserPromptSubmit and Stop: **to probe** with the same mod in `tmux` |
+| 21 | the engine aborts any `$.http.fetch` at 30 s; rejection shapes | 24.2 R7, 24.4 R3 | batch 2 #p5's servers (`eval/mod_probe/batch2/mods/servers.py`) with `rpnet`; expect the same strings | **to probe** on 2.1.332 |
+| 22 | an installed copy against a `--plugin-dir` copy of one name: which loads | 24.7 R4 | install from a scratch marketplace (changes this machine's plugin list: the lead's, announced) | **to probe** |
+| 23 | subagents are offered and call mod tools in an interactive session | 24.8 R1 | `rp2` in `tmux`; expect `rp2_ping SERVED agentId=` | **to probe** (headless: yes, batch 3 run 3) |
+| 24 | teammates see mod events and tools at all | 24.5, 24.6 | `Pteam`'s method, interactive | **to probe** (not observable headless: [[instruction-probes-2026-11-25#verdicts]]) |
+| 25 | the mod's `agentId` and `tool_use_id` are the hook envelope's `agent_id` and `tool_use_id` | 24.6 d6, R6 (one once-ledger key and one dedupe key on both transports) | batch 3 run 5 | **yes for both**, main loop and a foreground subagent |
+| 26 | `claude plugin validate` and `claude plugin test` exist and run with no store | 24.4 R7 | run by hand on the probe mods | **yes** (2.1.332); whether they run as an `rmxtest*` user with no login: **to probe** |
+
+{#reprobe-table}
 
 ## Probe results (2026-10-20) {#probes}
+
+Records of Claude Code 2.1.304, kept as written. Where [[#reprobe]] differs (`skill.prompt`
+fires, row 8; `turn.start` carries `agentId`, row 13; the loader's form rule, row 2), the
+re-probe governs. {#probes-record-note}
 
 The user, 2026-10-20: "we need to know quickly if subagents can call/use mod facilities". Run with
 a throwaway mod (`probe`: registers `probe_ping` with `isDeferred: false`, logs `session.start`,
@@ -148,8 +259,77 @@ and logs: [[mod-probe-batch2-results]] (`eval/mod_probe/batch2/batch2-results.md
 | interactive `/clear` | `session.end` reason `clear`, no `session.start`, a new `$.session.id()`, `$.clock.every` survives, **`$.state` wiped**; `prompt.context` re-fires at the next prompt; `prompt.section` re-runs every prompt interactively | #p8: `session.end reason=clear …`, `tick 24 sid=62d27609-…`, `rp_get value=undefined ver=0` |
 | not tested | an installed plugin vs a `--plugin-dir` copy of one name; a socket path of exactly 101 or 104 bytes | #p5, #p6 |
 
+## Questions for the user {#questions}
+
+Each has options with the recommendation first. The specs are written on the recommendation;
+"otherwise" names what changes. The lead allocates the ids. {#questions-lead}
+
+1. **The held items (D1, 24.8 R5).** (a) *Recommended:* 24.8 writes one row per held item
+   naming the mod surface it would use, and row 18 decides keep / re-spec / merge / drop
+   against the mod as built (L129) and re-specifies just in time (L165). (b) 24.8 rewrites every
+   held spec onto the mod, as it read before. Otherwise: 24.8 grows by eleven spec rewrites that
+   row 18 then re-reads. {#q-held}
+2. **`tool.check` and the shell dispatcher.** (a) *Recommended:* 24.6 builds `tool.check` as a
+   transport of the compiled table, and the shell PreToolUse dispatcher stands down only when
+   rows 5, 6 and 7 of [[#reprobe]] all read yes; until then the mod leg is built and off, and
+   enforcement stays where it is verified. (b) Stand down on rows 3 and 4 alone (main loop and
+   foreground subagents), leaving background, fork and teammate calls to a second rule.
+   Otherwise: two enforcement paths live at once, and a deny that depends on which loop made
+   the call. {#q-check}
+3. **What the plugin carries.** Never rules or a `CLAUDE.md` in any option (D8). (a)
+   *Recommended:* the hooks module and its tools only; skills, commands and agents stay
+   installer-generated under their bare names. Plugin skills and commands are namespaced
+   `refmatrix:<name>` ([[#reprobe]] rows 9, 10), so carrying them renames what agents and
+   people type, and adds a second carrier that `--check` must reconcile. Plugin-carried skills
+   become a row-18 item with its two probes (a bare-name Skill call; a name clash). (b) Hooks
+   and skills (the alignment report's lean): generated agent files name `refmatrix:<skill>`
+   while the plugin is live. (c) Hooks, skills and commands, as
+   [[refmatrix/adr-0007-instruction-architecture#dist-post-mod]] reads: every command becomes
+   `/refmatrix:<name>`. Otherwise: 24.7 gains the per-component stand-down of the installer
+   ([[task-24.7-distribution#r6]]), and under (a) the ADR gets a dated note that the plugin's
+   carrier role waits for row 18. {#q-carrier}
+4. **Agents.** (a) *Recommended:* agent files stay installed, generated per project with their
+   stack-derived `skills:` lists (H1.c), under bare names; `$.agent.register` is a row-18
+   candidate that first needs a probe (does a registered agent take a per-project `skills:`
+   list and a bare name?). (b) The mod registers each agent per project at `session.start`
+   from the recorded roster and stacks. Otherwise: 24.5 gains the registration, 24.7 the
+   stand-down of installed agent files, and both wait on that probe. {#q-agents}
+5. **24.0's form.** (a) *Recommended:* time each generated hook command around its process
+   with I1.b0's harness (the instrument ADR 0007 `#dispatcher-cost` already calls 24.0's),
+   once after window 2 and once after 24.6 deploys, and multiply by the hook counts `cli.log`
+   already holds. No `src/` change, no week window. (b) As it read: a new entry module stamps
+   every `rmx` process, and a 7-day window on each side. Otherwise: the console-script entry
+   point and the fork-safety re-exec move (the lean 29.5 has just pinned both), prefiltered
+   entries still need the harness, and 24.6's deploy waits on the window. {#q-240}
+6. **Confirming a write the mod replays.** (a) *Recommended:* 24.2a R14's census classes every
+   write action as natural (safe to run twice), keyed by a field it stores, or not confirmable
+   (never replayed, reported). The catalog key table (`idempotency_keys`, in the write's own
+   transaction and in `facts.log`) is built only if the census finds an action none of the
+   three fits, as its own task before 24.5's outbox replays that action. (b) Build the table
+   in 24.2 as it read. Otherwise: a DDL change, a `facts.log` event kind and rebuild, dump and
+   replica-merge rules ship before anything is known to need them. {#q-keys}
+7. **G5's pane and bus wake.** (a) *Recommended:* plan-24 ships the status line and toasts;
+   the pane, `rmx_bus_wait` and the `$.prompt.submit` wake move to row 18 with A1 (c), which
+   L226 already tied to them. (b) Keep them in 24.3 and 24.5. Otherwise: a long-poll pool on
+   the hub and a wake loop in the mod are built before the agent-messaging design they serve.
+   {#q-g5}
+8. **Agent, SendMessage and MCP calls on the STM ring.** (a) *Recommended:* textless on both
+   transports (the tool name only), as U1 D2c ruled (L255), until 21.5 phase B is unfrozen. The
+   mod observes every tool, so those calls appear; their prompts and arguments do not. (b) The
+   mod stores a capped prompt and string arguments, as 24.6 r6 read. Otherwise: the two
+   transports write different rings and a spawn's prompt is stored. {#q-ring}
+9. **The handoff on the mod path.** (a) *Recommended:* C1's pointer, read gate, pull marker and
+   reminder, the PreCompact save and 10.3's marker stay shell entries with no stand-down:
+   they are verified for the main loop and for subagents (P5), and `session.compact` in a
+   subagent is unprobed
+   ([[#reprobe]] row 19). The `prompt.context` and `session.compact` forms of
+   [[refmatrix/adr-0007-instruction-architecture#split]] are row-18 candidates. (b) Move them
+   in 24.6. Otherwise: 24.6 gains a compaction path whose subagent half cannot be shown yet.
+   {#q-handoff}
+
 ## Out of scope {#out-of-scope}
 
 - Making `scan-prompt` or `memory recall` faster: their cost is daemon work
   ([[exploration-claude-code-mod-transport#measured-work]]).
 - Rewriting the engine, CLI, launchd services or evals out of Python.
+- Every post-mod item ([[plan-of-plans#post-mod]]): row 18 re-evaluates them (L129).

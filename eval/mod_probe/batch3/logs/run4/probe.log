@@ -1,0 +1,11 @@
+2026-11-29T21:56:20.214Z session.start interactive=false ekeys=cwd,surface,isInteractive
+2026-11-29T21:56:20.225Z prompt.context agentId=MAIN ekeys=blocks,instructionFiles
+2026-11-29T21:56:20.232Z prompt.section name=memory agentId=MAIN
+2026-11-29T21:56:20.236Z prompt.compose agentId=MAIN
+2026-11-29T21:56:20.245Z command.run ekeys=command,args,origin,presentation e={"command":"rp2:rp2cmd","args":"","origin":{"kind":"sdk"},"presentation":{"isFullscreen":false,"columns":N}}
+2026-11-29T21:56:20.247Z prompt.submit ekeys=text,wait,origin,command
+2026-11-29T21:56:20.251Z skill.prompt skill=rp2:rp2cmd agentId=MAIN source=plugin ekeys=skill,text,frontmatter,source,pluginName,path
+2026-11-29T21:56:20.267Z turn.start agentId=MAIN ekeys=text,turnId
+2026-11-29T21:56:21.802Z turn.complete agentId=MAIN reason=answer ekeys=answer,durationMs,isAborted,turnId,reason,usage nextkeys=text,usage,by
+2026-11-29T21:56:21.809Z session.end reason=other
+# filtered: 0 core prompt.section rows dropped; 0 tool.describe rows cut to tool and keys; tool.check input JSON and session.measure values dropped

@@ -1,0 +1,39 @@
+2026-11-29T21:56:20.224Z session.start interactive=false ekeys=cwd,surface,isInteractive
+2026-11-29T21:56:20.237Z prompt.context agentId=MAIN ekeys=blocks,instructionFiles
+2026-11-29T21:56:20.242Z prompt.section name=memory agentId=MAIN
+2026-11-29T21:56:20.246Z prompt.compose agentId=MAIN
+2026-11-29T21:56:20.262Z prompt.submit ekeys=text,wait,origin
+2026-11-29T21:56:20.271Z turn.start agentId=MAIN ekeys=text,turnId
+2026-11-29T21:56:22.090Z tool.call tool=Bash agentId=MAIN ekeys=command,description,tool,tool_use_id
+2026-11-29T21:56:22.095Z tool.check tool=Bash agentId=MAIN ekeys=tool,input,tool_use_id,isReadOnly cmd="echo rp2-ctx"
+2026-11-29T21:56:22.105Z tool.check next={"decision":"allow","rule":"Bash(echo:*)"} agentId=MAIN
+2026-11-29T21:56:22.105Z tool.check CONTEXT attempt agentId=MAIN
+2026-11-29T21:56:22.447Z tool.call result keys=ref,result,text,isReadOnly tool=Bash agentId=MAIN
+2026-11-29T21:56:23.203Z tool.call tool=Bash agentId=MAIN ekeys=command,description,tool,tool_use_id
+2026-11-29T21:56:23.204Z tool.check tool=Bash agentId=MAIN ekeys=tool,input,tool_use_id,isReadOnly cmd="echo rp2-callctx"
+2026-11-29T21:56:23.206Z tool.check next={"decision":"allow","rule":"Bash(echo:*)"} agentId=MAIN
+2026-11-29T21:56:23.227Z tool.call result keys=ref,result,text,isReadOnly tool=Bash agentId=MAIN
+2026-11-29T21:56:23.990Z tool.call tool=Bash agentId=MAIN ekeys=command,description,tool,tool_use_id
+2026-11-29T21:56:23.993Z tool.check tool=Bash agentId=MAIN ekeys=tool,input,tool_use_id,isReadOnly cmd="echo rp2-denyme"
+2026-11-29T21:56:23.993Z tool.check DENY agentId=MAIN
+2026-11-29T21:56:23.995Z tool.call result keys=ref,result,text,isError tool=Bash agentId=MAIN
+2026-11-29T21:56:25.460Z tool.call tool=Agent agentId=MAIN ekeys=subagent_type,description,run_in_background,prompt,tool,tool_use_id
+2026-11-29T21:56:25.461Z tool.check tool=Agent agentId=MAIN ekeys=tool,input,tool_use_id,isReadOnly cmd=""
+2026-11-29T21:56:25.462Z tool.check next={"decision":"allow","rule":"Agent"} agentId=MAIN
+2026-11-29T21:56:25.466Z agent.spawn type=rp2:rp2agent bg=false ekeys=tool_use_id,prompt,description,subagentType,provider,model,parentModel,permissionMode,background,fork,name,cwd
+2026-11-29T21:56:25.471Z turn.start agentId=a611c05b95f2e82e5 ekeys=text,turnId,agentId
+2026-11-29T21:56:25.472Z agent.spawn next keys=model,agentId
+2026-11-29T21:56:26.344Z tool.call tool=Bash agentId=a611c05b95f2e82e5 ekeys=command,description,tool,tool_use_id,agentId
+2026-11-29T21:56:26.346Z tool.check tool=Bash agentId=a611c05b95f2e82e5 ekeys=tool,input,tool_use_id,agentId,isReadOnly cmd="echo rp2-sub"
+2026-11-29T21:56:26.347Z tool.check next={"decision":"allow","rule":"Bash(echo:*)"} agentId=a611c05b95f2e82e5
+2026-11-29T21:56:26.369Z tool.call result keys=ref,result,text,isReadOnly tool=Bash agentId=a611c05b95f2e82e5
+2026-11-29T21:56:26.428Z rp2_ping SERVED agentId=a611c05b95f2e82e5 ekeys=n,tool,tool_use_id,agentId
+2026-11-29T21:56:27.221Z tool.call tool=Bash agentId=a611c05b95f2e82e5 ekeys=command,description,tool,tool_use_id,agentId
+2026-11-29T21:56:27.223Z tool.check tool=Bash agentId=a611c05b95f2e82e5 ekeys=tool,input,tool_use_id,agentId,isReadOnly cmd="echo rp2-denyme"
+2026-11-29T21:56:27.223Z tool.check DENY agentId=a611c05b95f2e82e5
+2026-11-29T21:56:27.224Z tool.call result keys=ref,result,text,isError tool=Bash agentId=a611c05b95f2e82e5
+2026-11-29T21:56:30.096Z tool.call result keys=ref,result,text,isReadOnly tool=Agent agentId=MAIN
+2026-11-29T21:56:30.097Z turn.complete agentId=a611c05b95f2e82e5 reason=answer ekeys=answer,durationMs,isAborted,turnId,agentId,reason,usage nextkeys=text,usage,by
+2026-11-29T21:56:33.743Z turn.complete agentId=MAIN reason=answer ekeys=answer,durationMs,isAborted,turnId,reason,usage nextkeys=text,usage,by
+2026-11-29T21:56:33.751Z session.end reason=other
+# filtered: 0 core prompt.section rows dropped; 0 tool.describe rows cut to tool and keys; tool.check input JSON and session.measure values dropped

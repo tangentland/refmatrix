@@ -1,23 +1,24 @@
 ---
 gmd: "0.1"
 id: task-24.3-hub-http-discovery
-title: "Task 24.3: the hub serves the mod's global tier on hub-http.sock — discovery (cwd or project → store, sockets, identity, state), global memory, federated where/search/locate/canon, the bus, and a long-poll that lets the mod wake an idle session"
+title: "Task 24.3: the hub serves the mod's global tier on hub-http.sock — discovery (cwd or project → store, sockets, identity, state), global memory, federated where/search/locate/canon and the bus verbs"
 tags: [task, plan-24, hub, http, discovery, bus, federated, mod]
 metadata:
   node_type: task
-  status: pending
+  status: drafting
   created: 2026-10-20
-  updated: 2026-10-20
+  updated: 2026-11-29
 ---
 
 # Task 24.3: hub HTTP — discovery, global, federated, bus {#root}
 
 > Plan: [plan-24-mod-transport](../plan-24-mod-transport.md)
-> Status: Pending (spec written 2026-10-20).
+> Status: Drafting until the user approves plan-24 (spec written 2026-10-20; amended 2026-11-29,
+> [[#rev-2026-11-29]]). Critical path (L357): yes (global memory writes).
 > Depends on: [[task-24.2-daemon-verb-host-http]] (`httpsock`, `run_request`, the error map),
 > [[task-24.1-store-runtime-identity]] (the record discovery answers),
 > [[task-24.2a-hook-verbs-explicit-session]] (`tier`, `Caller`).
-> Feeds: 24.5 (handshake, status line, pane, bus wake).
+> Feeds: 24.5 (handshake, status line).
 
 rel: part-of -> [[plan-24-mod-transport]]
 rel: depends-on -> [[task-24.2-daemon-verb-host-http]]
@@ -46,11 +47,10 @@ installed. Neither is the mod's surface as it stands. {#why-lead}
 | d2 | Not :7777: the browser UI stays as it is and is not the mod's transport | a second consumer would freeze the UI's ad-hoc JSON shapes into an API; the mod's surface is verbs (D3's rule applied to the hub tier too) |
 | d3 | Not `hub.sock`: changing its protocol breaks `rpc`, `subscribe_stream`, the watchdog and every deployed `rmx` mid-upgrade | a version handshake already restarts the fleet on skew; a protocol change would add a window where old clients cannot speak to the new hub |
 | d4 | The hub tier serves verbs only: `tier in ("hub", "both")`, routes `POST /v1/verbs/<name>`, the same request / response / error map as 24.2 | one transport contract for the mod, one generator (24.4) |
-| d5 | Discovery and bus wait are verbs: `rmx_discover` and `rmx_bus_wait` (engine surface, hub tier) | D3 consistency; both get CLI twins (`rmx discover`, `rmx bus wait`) and the parity gate |
+| d5 | Discovery is a verb, `rmx_discover` (engine surface, hub tier), with a CLI twin `rmx discover` | D3 consistency and the parity gate |
 | d6 | `tier="both"` verbs (global memory) run on the hub with `root = hub.global_store_root()` | the global memory store is the hub's to front; the hub never hosts a project store's verbs (404 "use the store socket") |
 | d7 | Hub-tier verbs run in-process in the hub with a `Caller(hub=self)`: `_hub_rpc` dispatches to `Hub.OPS` directly, never dialing `hub.sock` | the 24.2 self-dial problem, one level up |
-| d8 | `rmx_bus_wait` is a long-poll (≤ 25 s, cursor-based on the existing bus read cursors) on a dedicated `hub-wait` pool (default 16) | `$.http.fetch` has no streaming read; a long-poll fits it, and waits must not starve the verb pool |
-| d9 | A wake is a bus message of `type` `request` or `wake` on `proj:<project>:*`, or any message on `proj:<project>:session:<session_id>`; others only count as unread | waking a session on every `global:*` announcement would start turns nobody asked for |
+| d8 | (moved) The bus long-poll `rmx_bus_wait`, its wait pool and the wake rule leave plan-24 with the mod's wake loop | [[plan-24-mod-transport#q-g5]]; [[#rev-2026-11-29]] |
 | d10 | Discovery's cwd rule is ONE Python function, `discovery.store_for_cwd(cwd)`: `$REFMATRIX_ROOT` → the `~/.claude/projects/<slug>` rule (`cli._root_from_projects_slug`) → nearest ancestor holding `.refmatrix/` that is NOT the global store (`discovery.is_global_root`) → none; 24.5's hub-down TS walk is parity-tested against a fixture table this function generates | the only discovery logic the mod keeps is the 10-line fallback walk, and it cannot drift silently |
 | d11 | Discovery answers the 24.1 record VERBATIM plus live state (up / busy / absent by `discovery.daemon_status`) and never spawns anything | busy ≠ absent; spawning is the mod's D4 decision with the project's rmx, not the hub's |
 | d12 | Discovery of a store with no daemon and no identity file answers `state: "absent", identity: null` and names `rmx_bin` from the hub's own registry row when one exists, else null | the mod must refuse visibly rather than guess a binary |
@@ -84,17 +84,9 @@ installed. Neither is the mod's surface as it stands. {#why-lead}
    `rmx_queues`, 3.7's `rmx_canon` and `rmx_refine`, and every `rmx_bus_*` verb are
    `tier="hub"` (served here, 404 on a store socket). Their bodies are unchanged; inside the hub
    `_hub_rpc` dispatches in-process (d7). {#r5}
-6. **R6 — `rmx_bus_wait(channels: list[str], agent: str, timeout_s: float = 25.0)`** (engine,
-   hub, READ: it never advances `agent`'s read cursor). Returns as soon as at least one message
-   unread by `agent` matches `channels` (with every such message), or `{"messages": []}` at
-   `timeout_s` (max 25). The caller acknowledges what it has acted on with the existing
-   `rmx_bus_mark_read(channel, agent, up_to=<id>)`; until then the same messages are returned
-   again, so a mod that dies between receiving and acting loses nothing. Implemented on
-   `Bus.subscribe` (the `_stream_bus_sub` mechanism) after a check of the unread backlog,
-   unsubscribed in `finally`. Each message carries `wake: bool` per d9. {#r6}
-7. **R7 — pools.** Hub verbs on `hub-verb` (default 8, `RMX_HUB_VERB_WORKERS`); `rmx_bus_wait`
-   on `hub-wait` (default 16, `RMX_HUB_WAIT_WORKERS`); a full wait pool answers 503 immediately
-   (the mod backs off), never queues a long-poll behind long-polls. {#r7}
+6. **R6 — (moved to row 18 with the bus wake.)** {#r6}
+7. **R7 — the pool.** Hub verbs run on `hub-verb` (default 8, `RMX_HUB_VERB_WORKERS`), separate
+   from the hub's line-JSON workers. {#r7}
 8. **R8 — telemetry.** One row per request, 24.2 R9's shape, into the hub home's `cli.log`
    (global store root). {#r8}
 9. **R9 — global writes within 25 s (d14).** On the hub, a `tier="both"` verb gets `timeout =
@@ -120,10 +112,7 @@ installed. Neither is the mod's surface as it stands. {#why-lead}
 4. **AC-4 (R5, d7).** `rmx_bus_pub` + `rmx_bus_history` over the hub socket round-trip, and a
    spy on `hub.rpc` records zero calls (in-process dispatch). `rmx_context` on the hub answers 404.
    {#ac-4}
-5. **AC-5 (R6, R7).** A `rmx_bus_wait` on `proj:p:*` returns within 1 s of a `request` message
-   published from another thread, with `wake: true`; an `announce` on `global:x` returns with
-   `wake: false`; with no message it returns empty at its `timeout_s` (set to 1 s in the test);
-   17 concurrent waits leave the 17th answered 503. {#ac-5}
+5. **AC-5 — (moved with R6.)** {#ac-5}
 6. **AC-6 (d13).** The global store's daemon has no `rmxd-http.sock`. {#ac-6}
 7. **AC-7 (R9, d14).** On the hub: `rmx_memory(action="promote", scope="global")` with a held
    global daemon answers 503 "not confirmed within 25s" at ~25 s; `rmx_memory(action="dedup",
@@ -132,11 +121,11 @@ installed. Neither is the mod's surface as it stands. {#why-lead}
 
 ## Test strategy {#test-strategy}
 
-New `tests/test_task24_3_hub_http.py`, the hub run in-process under a short hub home (the
-`test_hub_watchdog.py` fixtures), with 24.2's `tests/http_unix_support.py` client. Never the live
-hub: the suite's isolation from live sockets ([[project_suite_reaches_live_sockets]]) is asserted by
-23.0's sandbox, and these tests set `RMX_HOME` before importing the hub. RED run logged to
-`workflow/review-output/task24_3-red.log`. {#test-strategy-body}
+New `tests/test_hub_http.py`, the hub run in-process under a short hub home (the
+`test_hub_watchdog.py` fixtures), with 24.2's `tests/http_unix_support.py` client. Never the
+live hub: these tests set `RMX_HOME` before importing the hub, and the suite's isolation from
+live sockets is asserted by 23.0's sandbox ([[project_suite_reaches_live_sockets]]). Each test
+is seen failing first (L355 (c)). {#test-strategy-body}
 
 ## Files to modify {#files}
 
@@ -144,20 +133,23 @@ hub: the suite's isolation from live sockets ([[project_suite_reaches_live_socke
 |---|---|
 | `src/refmatrix/hub.py` | `hub_http_sock_path`, bind/stop, pools, in-process `Caller(hub=)`, `hub_info` fields (R1, R7, d7) |
 | `src/refmatrix/discovery.py` | `store_for_cwd`, `root_for_project` (R2, R3) |
-| `src/refmatrix/verbs.py` | `rmx_discover`, `rmx_bus_wait`; `tier` on memory / federated / bus verbs; `_hub_rpc` in-process branch (R2-R6) |
-| `src/refmatrix/mcp.py`, `src/refmatrix/cli.py` | call the one cwd / project resolver; `rmx discover`, `rmx bus wait` twins |
+| `src/refmatrix/verbs.py` | `rmx_discover`; `tier` on memory / federated / bus verbs; `_hub_rpc` in-process branch (R2-R5) |
+| `src/refmatrix/mcp.py`, `refmatrix.cli` | call the one cwd / project resolver; the `rmx discover` twin |
 | `src/refmatrix/daemon.py` | skip the HTTP bind for the global store (d13) |
-| `tests/test_task24_3_hub_http.py` | AC-1..AC-6 |
+| `tests/test_hub_http.py` | AC-1..AC-4, AC-6, AC-7 |
 
-## Revision r2 (2026-10-20, ch-bsd r2 03c2d1f) {#rev-r2}
+## Revision 2026-11-29 (the plan-24 freshness revision) {#rev-2026-11-29}
 
-| finding | change |
-|---|---|
-| m5 the cursor / ack wording contradicted itself | R6: the wait is a pure read that never advances the cursor; acknowledgement is `rmx_bus_mark_read` after acting; unacknowledged messages are returned again |
+rel: derives-from -> [[spec-alignment-2026-11-26-reports#rows-14-16]]
 
-## Revision r4 (2026-10-20, ch-bsd r3 6d3575b) {#rev-r4}
+Revision r4's rule (d14, R9: no hub job lane; a global write runs within 25 s or is refused
+`HubJobUnsupported`) stands. r2's wording fix went with R6. The earlier tables are at master
+`0044a4e3`. {#rev-earlier}
 
-| finding | change |
-|---|---|
-| s4 the hub had no job lane for `scope=global` long writes | d14 / R9: synchronous within 25 s through `global_write`'s budget, longer actions refused with `HubJobUnsupported`; hub job lane listed as a 24.8 candidate; AC-7 |
-
+| point | state at `0044a4e3` | change |
+|---|---|---|
+| the bus wait and the wake (d5, d8, d9, R6, R7's wait pool, AC-5) | A1 (c), the lead→agent subscribe, is post-mod and L226 tied it to the wake; the operating model now messages through the engine's own team tools | moved to row 18 ([[plan-24-mod-transport#q-g5]]); if the user keeps them, the r4 text returns as it was |
+| A1 (b) as this socket's first route, and group access for the `rmxtest*` users against d1's `0600` | A1 is post-mod (L355) | not built here; d1's `0600` stands; A1 (b) brings its own access rule to row 18 |
+| d14's synchronous global write | L183 makes every `memory_add` an enqueue, in 23.1, which is post-mod | d14 stands; when 23.1 lands, a global `memory_add` returns a receipt and the clamp no longer bounds it |
+| `discovery.store_for_cwd` | `discovery.py` exists and has no such function | R3 builds it, as specified |
+| `cli.py`; `test_task24_3_*` | the lean 29.5; CLAUDE.md `#test-discipline` | [[#files]], [[#test-strategy]] |

@@ -1,0 +1,31 @@
+2026-11-29T21:54:52.851Z session.start interactive=false ekeys=cwd,surface,isInteractive
+2026-11-29T21:54:52.862Z prompt.context agentId=MAIN ekeys=blocks,instructionFiles
+2026-11-29T21:54:52.869Z prompt.section name=memory agentId=MAIN
+2026-11-29T21:54:52.880Z prompt.compose agentId=MAIN ekeys=model,promptModel,tools,outputStyle,traits,surfaces
+2026-11-29T21:54:52.894Z prompt.submit ekeys=text,wait,origin
+2026-11-29T21:54:52.901Z turn.start agentId=MAIN ekeys=text,turnId
+2026-11-29T21:54:54.661Z tool.call tool=Bash agentId=MAIN ekeys=command,description,tool,tool_use_id
+2026-11-29T21:54:54.664Z tool.check tool=Bash agentId=MAIN ekeys=tool,input,tool_use_id,isReadOnly
+2026-11-29T21:54:54.667Z tool.check next={"decision":"allow","rule":"Bash(echo:*)"}
+2026-11-29T21:54:55.003Z tool.call result keys=ref,result,text,isReadOnly tool=Bash
+2026-11-29T21:54:55.784Z tool.call tool=ToolSearch agentId=MAIN ekeys=query,tool,tool_use_id
+2026-11-29T21:54:55.785Z tool.check tool=ToolSearch agentId=MAIN ekeys=tool,input,tool_use_id,isReadOnly
+2026-11-29T21:54:55.786Z tool.check next={"decision":"allow"}
+2026-11-29T21:54:55.789Z tool.call result keys=ref,result,text,isReadOnly tool=ToolSearch
+2026-11-29T21:54:56.606Z rp2_ping SERVED agentId=MAIN ekeys=n,tool,tool_use_id
+2026-11-29T21:54:57.382Z tool.call tool=Skill agentId=MAIN ekeys=skill,tool,tool_use_id
+2026-11-29T21:54:57.386Z tool.check tool=Skill agentId=MAIN ekeys=tool,input,tool_use_id
+2026-11-29T21:54:57.388Z tool.check next={"decision":"allow","rule":"Skill"}
+2026-11-29T21:54:57.392Z skill.prompt skill=rp2:rp2skill agentId=MAIN ekeys=skill,text,frontmatter,source,pluginName,path
+2026-11-29T21:54:57.405Z tool.call result keys=ref,result,text tool=Skill
+2026-11-29T21:54:59.022Z tool.call tool=Bash agentId=MAIN ekeys=command,description,tool,tool_use_id
+2026-11-29T21:54:59.025Z tool.check tool=Bash agentId=MAIN ekeys=tool,input,tool_use_id,isReadOnly
+2026-11-29T21:54:59.025Z tool.check RETURNING deny guess for agentId=MAIN
+2026-11-29T21:54:59.027Z tool.call result keys=ref,result,text,isError tool=Bash
+2026-11-29T21:55:00.695Z tool.call tool=Agent agentId=MAIN ekeys=subagent_type,description,prompt,run_in_background,tool,tool_use_id
+2026-11-29T21:55:00.698Z tool.check tool=Agent agentId=MAIN ekeys=tool,input,tool_use_id,isReadOnly
+2026-11-29T21:55:00.698Z tool.check RETURNING deny guess for agentId=MAIN
+2026-11-29T21:55:00.699Z tool.call result keys=ref,result,text,isError tool=Agent
+2026-11-29T21:55:03.445Z turn.complete agentId=MAIN reason=answer ekeys=answer,durationMs,isAborted,turnId,reason,usage nextkeys=text,usage,by
+2026-11-29T21:55:03.452Z session.end reason=other
+# filtered: 28 core prompt.section rows dropped; 0 tool.describe rows cut to tool and keys; tool.check input JSON and session.measure values dropped

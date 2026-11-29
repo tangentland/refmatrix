@@ -5,15 +5,16 @@ title: "Task 24.4: the verb-schema export becomes one committed artifact, and th
 tags: [task, plan-24, mod, codegen, verbs, parity, transport, typescript]
 metadata:
   node_type: task
-  status: pending
+  status: drafting
   created: 2026-10-20
-  updated: 2026-10-20
+  updated: 2026-11-29
 ---
 
 # Task 24.4: the generated mod surface {#root}
 
 > Plan: [plan-24-mod-transport](../plan-24-mod-transport.md)
-> Status: Pending (spec written 2026-10-20).
+> Status: Drafting until the user approves plan-24 (spec written 2026-10-20; amended 2026-11-29,
+> [[#rev-2026-11-29]]). Critical path (L357): no.
 > Depends on: [[task-3.7-verb-it-backlog]] merged (its 8 verbs — `rmx_curate`, `rmx_taxonomy`,
 > `rmx_curator`, `rmx_graph`, `rmx_canon`, `rmx_matrix`, `rmx_session`, `rmx_refine` — are part
 > of the generated surface, read in the 3.7 clone for this spec), [[task-24.2a-hook-verbs-explicit-session]]
@@ -53,44 +54,45 @@ the busy / absent rule (busy never spawns, D4) needs a twin held to the original
 | d6 | The classifier twin is HAND-WRITTEN (`mod/src/transport.ts`) and held by a case table generated from `tests/fixtures/transport_errors.json`, which pytest runs against Python and `claude plugin test` runs against TypeScript | the twin classifies TS-side rejections no Python can raise; what can be shared is the cases and the expected class and words |
 | d7 | No client-side race timer: the engine aborts EVERY `$.http.fetch` at 30 s (`aborted: no complete answer within 30000ms`) and a raced-away fetch is not cancelled ([[plan-24-mod-transport#probes-batch2]]); the bound is the server's `deadline_s ≤ 25` (24.5 R3) under the engine's 30 s, and the engine abort is classified BUSY ("not confirmed" for a write) | a race frees nothing and the hook budget pauses during `$` calls, so the engine's abort is the only client bound there is (r3) |
 | d8 | The case table's TypeScript inputs come from a recorded probe, not from guesses | the types declare `$.http.fetch`'s resolution, not its rejection shapes; the twin may only match what the engine actually throws |
-| d9 | `claude plugin validate` and `claude plugin test` are build gates run from pytest; a missing `claude` binary is a FAILURE naming the gap, never a skip | "ALL tests run"; the cross-language half of the parity gate cannot be optional |
+| d9 | `claude plugin validate` and `claude plugin test` are build gates; a missing `claude` binary is a FAILURE naming the gap, never a skip. They run where `claude` is installed: the release gate's dev-tree leg and the lead's verify, not a lane slot (the `rmxtest*` users and the mini have no `claude`; putting it there is a system change the user approves) | "ALL tests run"; on 2.1.332 `validate` exits 1 on a hooks module the loader would refuse and 0 on one it loads ([[plan-24-mod-transport#reprobe]] row 2) |
 | d10 | The mod's directory is `mod/` at the repo root (D5), its plugin name `refmatrix` | D5's one source; the name makes the `mcp__refmatrix__` prefix (d4) |
 
 ## Requirements {#requirements}
 
 1. **R1 — layout (the generated part).** `modgen --write` renders: {#r1}
-   - `mod/src/generated/verb-schema.json` — the export, byte-equal to `verb_schema()`;
-   - `mod/src/generated/verbs.ts` — `SCHEMA_HASH`, `VERB_HASHES: Record<string, string>`,
-     `TOOLS: readonly ToolSpec[]` (`name`, `description`, `inputSchema` = the verb's schema,
-     `isDeferred` = `deferred`), `ROUTES: Record<string, { tier: "store" | "hub" | "both";
-     surface: "model" | "engine"; writes: boolean | readonly string[]; hash: string; timeouts:
-     Record<string, number | null>; modes: Record<string, "sync" | "submit"> }>`. `timeouts` is
-     the verb's declared `@verb(timeouts=…)` (24.2a R13); `modes` is computed from it per action
-     (`"*"` for a verb without actions): `submit` when the timeout is over 25 or null, else
-     `sync` — the one place 24.5 d16's rule is evaluated;
-   - `mod/src/generated/client.ts` — `callVerb($, target, name, args, opts)` where `target` is
-     `{ socketPath }`, `opts` = `{ session, caller?, deadlineS?, idempotencyKey? }` (`deadlineS` capped at 25);
-     POSTs 24.2 R5's body to `http://rmx/v1/verbs/<name>` with `X-Rmx-Schema`, awaits the fetch
-     (no race, d7), parses 24.2 R6's body, and returns `{ ok: true, result }` or throws
-     a typed error from `errors.ts`. For a `submit` (verb, action) it sends `mode: "submit"` (with
-     `idempotencyKey`, REQUIRED for a write: the client generates one when the caller gave none),
-     expects `202 { job_id }`, then polls `rmx_job(job_id, wait_s: 20)` until `done` / `error`
-     (each fetch under 25 s), up to the action's timeout; on `UnknownJob` it re-submits a keyed
-     write ONCE with the same key (24.2 R13) and reports a read as lost; a 425 `InFlight` waits
-     `Retry-After` and retries;
-   - `mod/src/generated/errors.ts` — `VerbArgsError`, `SessionRequired`, `SessionUnresolved`,
-     `SchemaMismatch` (409, with both hashes), `InFlight` (425), `NotConfirmed` (503, the "may still
-     complete / may have completed" wording), `UnknownJob` (410), `HubJobUnsupported` (422, 24.3
-     d14), `VerbBusyError`, `VerbAbsentError` (a dependency, with `subject`), `VerbError`,
-     `HostError` (500), and `TransportAbsent` / `TransportBusy` /
-     `TransportUndialable` (from the twin), each with `status`, `type`, `message`. The client picks
-     the class by the body's `error.type`, NEVER by the HTTP status (24.2 R6: 503 carries three
-     types); an unknown `type` is `HostError` naming it;
-   - `mod/src/generated/transport_cases.ts` and `discovery_cases.ts` — the case tables (R4, and
-     24.3 R3's cwd table).
-   Each starts with `// GENERATED by python -m refmatrix.modgen from verb-schema.json <hash> — do
-   not edit`. A generated `ToolSpec.description` over 2,048 characters (the engine's cap on what the
-   model reads) fails generation naming the verb. {#r1-list}
+   - `mod/src/generated/verb-schema.json`: the export, byte-equal to `verb_schema()`;
+   - `mod/src/generated/verbs.ts`: `SCHEMA_HASH`, `VERB_HASHES`, `TOOLS` (`name`,
+     `description`, `inputSchema`, `isDeferred` = `deferred`), and `ROUTES`: per verb its
+     `tier`, `surface`, `writes`, `hash`, `timeouts`, `idempotentBy` (24.2a R14) and `modes`,
+     computed per action from the declared timeout: `submit` when it is over 25 or null, else
+     `sync` (the one place 24.5 d16's rule is evaluated);
+   - `mod/src/generated/client.ts`: `callVerb($, target, name, args, opts)` with `opts = {
+     session, caller?, deadlineS? }` (`deadlineS` capped at 25). It POSTs 24.2 R5's body with
+     `X-Rmx-Schema`, awaits the fetch (no race, d7), parses 24.2 R6's body and returns the
+     result or throws a typed error. For a `submit` action it sends `mode: "submit"`, expects
+     `202 { job_id }` and polls `rmx_job(job_id, wait_s: 20)` until `done` or `error`. On
+     `UnknownJob` it re-submits ONCE when the action's `idempotentBy` is `natural` or a field,
+     reports `NotConfirmed` when it is null, and reports a read as lost;
+   - `mod/src/generated/errors.ts`: `VerbArgsError`, `SessionRequired`, `SessionUnresolved`,
+     `SchemaMismatch`, `NotConfirmed`, `UnknownJob`, `HubJobUnsupported`, `VerbBusyError`,
+     `VerbAbsentError`, `VerbError`, `HostError`, and the twin's `TransportAbsent` /
+     `TransportBusy` / `TransportUndialable`. The class is picked by the body's `error.type`,
+     NEVER by the HTTP status; an unknown `type` is `HostError` naming it;
+   - `mod/src/generated/hookargs.ts`: the arguments and recorded flags `hooks.py` renders into
+     the moved shell entries (k, scope, pack, token and timeout values; `scan_prompt`,
+     `memory_hooks`, `composite_every`, `stop_promote`), from the ONE table both read (24.6
+     d2);
+   - `mod/src/generated/prefilter.ts`: `instructions.prefilter_table` for the PreToolUse and
+     PostToolUse events, with the parity cases built from every unit's `fire` and `pass`
+     fixture (24.6 R6);
+   - `mod/src/generated/transport_cases.ts` and `discovery_cases.ts`: the case tables (R4,
+     and 24.3 R3's cwd table).
+
+   Each starts with `// GENERATED by python -m refmatrix.modgen from verb-schema.json <hash> —
+   do not edit`. A `ToolSpec.description` over 2,048 characters fails generation naming the
+   verb. Every module, generated or hand-written, calls `on("<event>", hook)` with a literal
+   event and `$.noun.event(...)` at the call site: the loader refuses any other form
+   ([[plan-24-mod-transport#reprobe]] row 2). {#r1-list}
 2. **R2 — `--check`.** Exit 0 when every generated file equals a fresh render, else exit 1 with a
    unified diff per file; `scripts/lint-gmd.sh`'s neighbour `scripts/check-generated.sh` runs it
    with `rmx install-hooks --check`. {#r2}
@@ -121,8 +123,9 @@ the busy / absent rule (busy never spawns, D4) needs a twin held to the original
    assertions. {#r4}
 5. **R5 — the probe (P-fetch).** ANSWERED for missing, refused, a 124-byte path and the 30 s
    abort by batch 2 ([[plan-24-mod-transport#probes-batch2]]); the record is copied into
-   `eval/mod_probe/fetch_rejections.json`. Still to run: a regular file, a reset, and paths of
-   exactly 101 and 104 bytes. The original method: a scratch mod under `claude --plugin-dir
+   `eval/mod_probe/fetch_rejections.json`. Still to run: a regular file, a reset, paths of
+   exactly 101 and 104 bytes, and the whole table again on 2.1.332
+   ([[plan-24-mod-transport#reprobe]] row 21). The original method: a scratch mod under `claude --plugin-dir
    <scratch>` in a scratch project (never this repo's settings) calls `$.http.fetch(url, {
    socketPath })` against: a path with no file; a regular file; a socket bound but not listening;
    a path of 101, 104 and 110 bytes; a server that accepts and never answers (stopped by the
@@ -135,11 +138,10 @@ the busy / absent rule (busy never spawns, D4) needs a twin held to the original
    `surface == "model"` verb has a `TOOLS` entry with an equal `inputSchema`; every verb has a
    `ROUTES` entry with its `tier` / `surface` / `writes` / hash; `modgen --check` exits 0. A verb
    added to `verbs.py` without a regenerate fails the build here. {#r6}
-7. **R7 — the TS gates.** `tests/test_task24_4_mod_gates.py` runs `claude plugin validate mod`
-   and `claude plugin test mod` as subprocesses, output captured to
-   `workflow/review-output/mod-validate.log` / `mod-test.log`, and fails on a nonzero exit or a
-   missing `claude` (the message names `workflow/development_resources.md`, where the dev
-   dependency is recorded). {#r7}
+7. **R7 — the TS gates (d9).** `tests/test_mod_gates.py` runs `claude plugin validate mod` and
+   `claude plugin test mod` as subprocesses and fails on a nonzero exit or a missing `claude`
+   (the message names `workflow/development_resources.md`, where the dependency and where it
+   is installed are recorded). {#r7}
 
 ## Acceptance criteria {#acceptance}
 
@@ -150,14 +152,13 @@ the busy / absent rule (busy never spawns, D4) needs a twin held to the original
 2. **AC-2 (R1).** `TOOLS` holds exactly the model verbs; every description ≤ 2,048; `ROUTES` has
    every verb, `rmx_focus_observe` as engine / store / writes, `rmx_where` as model / hub;
    `ROUTES.rmx_graph.modes.recall == "submit"` and `.describe == "sync"`, `rmx_save_state` is
-   `submit` (null timeout), matching 24.5 R3's table. `client.ts` under `claude plugin test`, with
-   `http.fetch` answered beneath: a `submit` call sends `mode: "submit"` and a generated key, gets
-   202, polls `rmx_job` until `done` and returns the result; a 410 `UnknownJob` on a write leads to
-   exactly one re-submit with the SAME key; a 425 is retried after `Retry-After`; each status of
-   24.2 R6 maps to its `errors.ts` class by `error.type`: three 503 bodies typed `VerbBusyError`,
-   `NotConfirmed` and the full wait lane's `VerbBusyError` map to `VerbBusyError` / `NotConfirmed`
-   by type alone, and a body whose status and type disagree (a 409 typed `InFlight`) maps by the
-   type. {#ac-2}
+   `submit` (null timeout), matching 24.5 R3's table. `client.ts` under `claude plugin test`,
+   with `http.fetch` answered beneath: a `submit` call sends `mode: "submit"`, gets 202, polls
+   `rmx_job` until `done` and returns the result; a 410 `UnknownJob` leads to exactly one
+   re-submit for a `natural` action and to `NotConfirmed` for a null one; each error of 24.2
+   R6 maps to its class by `error.type` (two 503 bodies typed `VerbBusyError` and
+   `NotConfirmed` map by type alone). `prefilter.ts` agrees with the bash prefilter on every
+   unit fixture, and `hookargs.ts` equals what `hooks.py` renders. {#ac-2}
 3. **AC-3 (R3, R4, R5).** pytest's Python half and `claude plugin test`'s TS half both pass over
    the same case table; `eval/mod_probe/fetch_rejections.json` exists with the engine version, and
    every `ts.rejection` in the table equals a probe record. A table row whose TS class differs from
@@ -175,11 +176,11 @@ the busy / absent rule (busy never spawns, D4) needs a twin held to the original
 
 ## Test strategy {#test-strategy}
 
-`tests/test_task24_4_modgen.py` (AC-1, AC-2, AC-4, the Python half of AC-3),
-`tests/test_task24_4_mod_gates.py` (AC-5, the TS half, and AC-3's mutation run over copies of `transport.ts`), `mod/tests/transport.test.ts` (the twin
-over `transport_cases.ts`, using `test` / `expect` from `claude-code/testing`). The registry copy in
-AC-1 / AC-4 is a fixture, listed in `workflow/test_mock_registry.md`. RED first, logged to
-`workflow/review-output/task24_4-red.log`. {#test-strategy-body}
+`tests/test_modgen.py` (AC-1, AC-2, AC-4, the Python half of AC-3), `tests/test_mod_gates.py`
+(AC-5, the TS half, and AC-3's mutation run over copies of `transport.ts`),
+`mod/tests/transport.test.ts`. The registry copy in AC-1 / AC-4 is a fixture, listed in
+`workflow/test_mock_registry.md`. Each test is seen failing first (L355 (c)).
+{#test-strategy-body}
 
 ## Files to modify {#files}
 
@@ -187,37 +188,25 @@ AC-1 / AC-4 is a fixture, listed in `workflow/test_mock_registry.md`. RED first,
 |---|---|
 | `src/refmatrix/modgen.py` | new: render / write / check (R1, R2) |
 | `mod/.claude-plugin/plugin.json`, `mod/hooks/hooks.json`, `mod/src/index.ts` | the minimal loadable plugin (AC-5); 24.5 fills `index.ts` |
-| `mod/src/generated/*` | generated, committed (R1) |
+| `mod/src/generated/*` | generated, committed (R1); `hooks.py` and `instructions.py` expose the two tables `modgen` reads |
 | `mod/src/transport.ts`, `mod/tests/transport.test.ts` | the twin and its test (R3) |
 | `tests/fixtures/transport_errors.json`, `eval/mod_probe/` | the case table and the probe (R4, R5) |
 | `scripts/check-generated.sh` | runs `modgen --check` and `install-hooks --check` (R2) |
-| `tests/test_verb_parity.py`, `tests/test_task24_4_modgen.py`, `tests/test_task24_4_mod_gates.py` | R6, R7, AC-1..AC-5 |
+| `tests/test_verb_parity.py`, `tests/test_modgen.py`, `tests/test_mod_gates.py` | R6, R7, AC-1..AC-5 |
 | `workflow/development_resources.md`, `workflow/test_mock_registry.md` | the `claude` dev dependency; the registry-copy fixture |
 
-## Revision r2 (2026-10-20, ch-bsd r2 03c2d1f) {#rev-r2}
+## Revision 2026-11-29 (the plan-24 freshness revision) {#rev-2026-11-29}
 
-| finding | change |
+rel: derives-from -> [[spec-alignment-2026-11-26-reports#rows-14-16]]
+
+Revisions r2 to r5 (the copied-cells mutation run, the message-parsed rejections, `modes`, the
+classes chosen by `error.type`) are folded into the text above; their tables are at master
+`0044a4e3`. {#rev-earlier}
+
+| point | change |
 |---|---|
-| m3 AC-3 passed by construction (cells copied from the probe) | AC-3: `expect` written before the probe values; a three-mutation run over `transport.ts` must fail the TS half |
-
-## Revision r3 (2026-10-20, probe batch 2) {#rev-r3}
-
-| finding | change |
-|---|---|
-| fetch failures are a `HooksError` with the errno only in the message | R3 parses the message; R4 uses the probe's exact strings |
-| the engine aborts any fetch at 30 s; a race does not cancel it | d7: no race; the abort is a fifth shape, busy / not confirmed; client `deadlineS` capped at 25 |
-| P-fetch answered in part | R5: answered cases recorded; regular file, reset, 101 / 104 bytes still to run |
-
-## Revision r4 (2026-10-20, ch-bsd r3 6d3575b) {#rev-r4}
-
-| finding | change |
-|---|---|
-| s3 `ROUTES` had no `modes`; `client.ts` could not submit or poll | R1: `timeouts` and computed `modes` in `ROUTES`; `client.ts` submit / 202 / poll, keyed re-submit on `UnknownJob`, 425 retry; AC-2 |
-| s5 `InFlight` collided with 409 | R1 `errors.ts`: `InFlight` 425, plus `NotConfirmed`, `UnknownJob`, `HubJobUnsupported`; AC-2 maps each status to one class |
-
-## Revision r5 (2026-10-20, ch-bsd r4 08b1518) {#rev-r5}
-
-| finding | change |
-|---|---|
-| m2 statuses share meanings | R1 `errors.ts`: classes chosen by `error.type`, never status; AC-2 tests 503 with each type and a status / type mismatch |
-
+| where the TS gates run (L275, L286: verify runs as `rmxtest*` and on the mini) | d9, R7 |
+| the generator must also emit the instruction prefilter and the hook arguments | R1 `prefilter.ts`, `hookargs.ts`; AC-2 |
+| the loader's form rule, found on 2.1.332 | R1's last paragraph; d9 |
+| the catalog key ledger waits on 24.2a R14's census ([[plan-24-mod-transport#q-keys]]) | `client.ts` sends no idempotency key; `InFlight` (425) is gone; `ROUTES` carries `idempotentBy` |
+| `test_task24_4_*` file names | [[#test-strategy]] |

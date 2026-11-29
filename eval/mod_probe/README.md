@@ -8,12 +8,13 @@ tags: [eval, probe, mod, plan-24]
 # Mod probe records {#root}
 
 Committed copies of the plan-24 mod probes, so the gates that cite them
-([[task-24.8-retire-mcp-and-retarget#r1]], 24.4 R5, 24.5 R12, 24.6 R7, 24.7 R4) point at files in
+([[task-24.8-retire-mcp-and-retarget#r1]] and the rows of [[plan-24-mod-transport#reprobe]]) point at files in
 the repo. The working copies live in `workflow/review-output/plan-24-probes/`, which is gitignored.
 Copied 2026-10-20 for ch-bsd r3 m3. {#lead}
 
 rel: evidence-for -> [[plan-24-mod-transport#probes]]
 rel: evidence-for -> [[plan-24-mod-transport#probes-batch2]]
+rel: evidence-for -> [[plan-24-mod-transport#reprobe]]
 
 ## What is here {#contents}
 
@@ -29,6 +30,9 @@ rel: evidence-for -> [[plan-24-mod-transport#probes-batch2]]
   text. What is left: event names, `agentId`, session ids, timings, the probe's own state marks
   (`value="MAIN-WAS-HERE"`) and the engine's error messages (`message="… failed: ENOENT …"`),
   which are the facts the write-up cites.
+- `batch3/`: the re-probe on Claude Code 2.1.332 (2026-11-29, headless):
+  [[mod-probe-batch3-results]] (`batch3-results.md`), its probe mods under `mods/` and the
+  filtered event logs under `logs/run2` to `run5`.
 - `batch2/logs/c6|c7/debug-excerpt.log`: the engine debug excerpts for the duplicate-name and
   MCP-collision probes.
 
