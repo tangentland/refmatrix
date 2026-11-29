@@ -329,13 +329,19 @@ def _y_synced(root: Path) -> bool:
 _X_DOC_ANCHORS = {"x#root", "x#one", "x#two"}
 
 
-def test_s21_removal_step_in_process_sync_refuses_x_and_still_syncs_y(gitproj_inproc):
+@pytest.mark.parametrize("route", ["sync", "ingest"])
+def test_s21_removal_step_in_process_refuses_x_and_still_syncs_y(gitproj_inproc, route):
+    """`sync`: `rmx sync -f x.md -f y.md`. `ingest` (L325 (3), G1): `rmx ingest <proj>`, the
+    code+docs pass, whose per-path refusal raise (`_ingest_markdown_gmd`) no test pinned;
+    mutant `66186c90` deletes it and the ingest exits 0 over a refused doc."""
     base, proj, root = gitproj_inproc
     x, y = _setup_gmd_batch(base, proj, root, daemon_up=False)
-    r = _rmx(proj, root, "sync", "--project-root", str(proj), "-f", x, "-f", y)
+    args = (["sync", "--project-root", str(proj), "-f", x, "-f", y] if route == "sync"
+            else ["ingest", str(proj)])
+    r = _rmx(proj, root, *args)
     text = f"exit {r.returncode}\nstdout:\n{r.stdout}\nstderr:\n{r.stderr}"
-    assert _y_synced(root), f"docs/y.md was not synced: x's refusal took the batch\n{text}"
-    assert r.returncode != 0, f"`rmx sync -f x.md -f y.md` exited 0 over a refused path\n{text}"
+    assert _y_synced(root), f"{route}: docs/y.md was not synced: x's refusal took the batch\n{text}"
+    assert r.returncode != 0, f"`rmx {' '.join(args[:1])}` exited 0 over a refused path\n{text}"
     assert any(MEMORY_X.search(ln + " ") for ln in r.stderr.splitlines()
                if ln.startswith("Error:")), f"no `Error:` line naming memory x\n{text}"
     assert "Traceback (most recent call last)" not in r.stderr, f"a crash, not a report\n{text}"
@@ -361,6 +367,23 @@ def test_s21_removal_step_async_flush_refuses_x_requeues_it_and_syncs_y(gitproj)
     q = _queued(root)
     assert x in q, f"docs/x.md was not put back on the queue (the next flush must retry it): {q}"
     assert y not in q, f"docs/y.md was re-queued although it synced: {q}"
+
+
+def test_m3_non_memory_ingest_gmd_refusal_exits_1_with_an_error_line(gitproj_inproc):
+    """L325 (4), M3: the non-memory `rmx ingest-gmd <file>` route can refuse a doc through the
+    removal step's ownership check; as s2-1, the refusal is an `Error:` line naming the memory
+    and exit 1 (at `5e557913` it is a stdout report line and exit 0). x keeps its rows."""
+    base, proj, root = gitproj_inproc
+    x, _y = _setup_gmd_batch(base, proj, root, daemon_up=False)
+    r = _rmx(proj, root, "ingest-gmd", x)
+    text = f"exit {r.returncode}\nstdout:\n{r.stdout}\nstderr:\n{r.stderr}"
+    assert r.returncode == 1, f"`rmx ingest-gmd x.md` exited {r.returncode} over a refused doc\n{text}"
+    assert any(MEMORY_X.search(ln + " ") for ln in r.stderr.splitlines()
+               if ln.startswith("Error:")), f"no `Error:` line naming memory x\n{text}"
+    assert "Traceback (most recent call last)" not in r.stderr, f"a crash, not a report\n{text}"
+    got = _anchor_paths(root, "x")
+    assert set(got) >= _X_DOC_ANCHORS and set(got.values()) == {x}, \
+        f"x's anchors after the refused ingest-gmd: {got}"
 
 
 # =============================================================================================

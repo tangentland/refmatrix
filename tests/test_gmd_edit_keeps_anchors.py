@@ -706,3 +706,264 @@ def test_f5_a_non_memory_route_never_removes_an_anchor_a_memory_owns(proj_inproc
     out = _bridge(memdir)
     assert not _ids(root, "x#two") and "x#two" in out, \
         f"fixture: the bridge did not remove x#two after all:\n{out}"
+
+
+# =============================================================================================
+# L325 (1), B1 / bug-352: an in-place re-derive drops the old version's OUTGOING state
+# =============================================================================================
+#
+# R6 keeps the doc-id row and the anchors in place, but pass 2 only adds links. At base the
+# GMD dispatch's whole-path purge removed the old version's links; under R6 they stayed
+# (bsd-311r6 r1 B1, probe `81b96b55`). The edit below replaces the body term zanzibar with
+# quokka, renames the heading Zebrafish to Narwhal, deletes the root's `rel:` line to cdoc, and
+# moves `### Child` up to `##` (its parent changes from #sec to the root). Kept throughout:
+# b's inbound `rel:` edge, a manual (protected) `rmx link` onto #sec, and a learned-shaped
+# `query/zanzibar` link onto #sec.
+
+def _b1_doc(doc_id: str, *, v2: bool, memory: bool = False) -> str:
+    fm = (f'---\ngmd: "0.1"\nid: {doc_id}\ntitle: "A"\ntags: [project]\n'
+          + ("metadata:\n  type: feedback\n" if memory else "") + "---\n\n")
+    if not v2:
+        return (fm + f"# A {{#root}}\n\nrel: depends-on -> [[{'c' if memory else 'cdoc'}]]\n\n"
+                "Root prose.\n\n## Zebrafish {#sec}\n\nBody names zanzibar zanzibar.\n\n"
+                "### Child {#child}\n\nchild prose.\n")
+    return (fm + "# A {#root}\n\nRoot prose.\n\n## Narwhal {#sec}\n\n"
+            "Body names quokka quokka.\n\n## Child {#child}\n\nchild prose.\n")
+
+
+def _b1_count(root: Path, sql: str, args) -> int:
+    return _rows(root, sql, args)[0][0]
+
+
+def _b1_measure(root: Path, d: str, citer: str, target: str) -> dict:
+    """GMD-produced state of doc `d` by NAME; learned (`query/…`) and manual (`note-…`)
+    concepts are counted apart, never as body terms."""
+    on_sec = ("SELECT count(*) FROM entity_links el JOIN entities o ON o.id = el.entity_id "
+              "JOIN entities c ON c.id = el.concept_id WHERE o.name = ? "
+              "AND lower(c.name) LIKE ? AND c.name NOT LIKE 'query/%' "
+              "AND c.name NOT LIKE 'note-%'")
+    edge = ("SELECT count(*) FROM entity_links el JOIN entities c ON c.id = el.concept_id "
+            "JOIN entities t ON t.id = el.entity_id JOIN linkage_types lt ON lt.id = el.linkage_id "
+            "WHERE (c.name = ? OR c.name LIKE ?) AND t.name = ? AND lt.name = ?")
+    part = ("SELECT count(*) FROM entity_links el JOIN entities c ON c.id = el.concept_id "
+            "JOIN entities t ON t.id = el.entity_id JOIN linkage_types lt ON lt.id = el.linkage_id "
+            "WHERE c.name = ? AND t.name IN ({}) AND lt.name = 'part-of'")
+    sec, child = f"{d}#sec", f"{d}#child"
+    return {
+        "zanzibar on #sec": _b1_count(root, on_sec, (sec, "%zanzibar%")),
+        "zebrafish on #sec": _b1_count(root, on_sec, (sec, "%zebrafish%")),
+        "quokka on #sec": _b1_count(root, on_sec, (sec, "%quokka%")),
+        "narwhal on #sec": _b1_count(root, on_sec, (sec, "%narwhal%")),
+        f"depends-on {d}->{target}": _b1_count(root, edge, (d, f"{d}#%", target, "depends-on")),
+        "part-of child->#sec": _b1_count(root, part.format("?"), (child, sec)),
+        "part-of child->root": _b1_count(root, part.format("?, ?"), (child, d, f"{d}#root")),
+        "inbound from citer": _b1_count(root, edge, (citer, f"{citer}#%", sec, "depends-on")),
+        "manual note-manual on #sec": _b1_count(root, (
+            "SELECT count(*) FROM entity_links el JOIN entities o ON o.id = el.entity_id "
+            "JOIN entities c ON c.id = el.concept_id WHERE o.name = ? AND c.name = 'note-manual'"),
+            (sec,)),
+        "learned query/zanzibar on #sec": _b1_count(root, (
+            "SELECT count(*) FROM entity_links el JOIN entities o ON o.id = el.entity_id "
+            "JOIN entities c ON c.id = el.concept_id WHERE o.name = ? "
+            "AND c.name = 'query/zanzibar'"), (sec,)),
+    }
+
+
+def _b1_plant(d: str) -> None:
+    """One manual (protected) link and one learned-shaped link onto `d#sec`, through the CLI.
+    A real `learn_from_grep` targets the relpath-named row, never an anchor (trap: see notes)."""
+    _invoke(["add", "concept", "note-manual"])
+    _invoke(["link", "note-manual", f"{d}#sec"])
+    _invoke(["add", "concept", "query/zanzibar"])
+    _invoke(["link", "query/zanzibar", f"{d}#sec"])
+
+
+def _b1_assert(before: dict, after: dict, d: str, target: str, what: str) -> None:
+    pre = {k: v for k, v in before.items() if not v and k not in (
+        "quokka on #sec", "narwhal on #sec", "part-of child->root")}
+    assert not pre, f"fixture ({what}): the first version did not write {sorted(pre)}: {before}"
+    gone = ["zanzibar on #sec", "zebrafish on #sec", f"depends-on {d}->{target}",
+            "part-of child->#sec"]
+    new = ["quokka on #sec", "narwhal on #sec", "part-of child->root"]
+    kept = ["inbound from citer", "manual note-manual on #sec", "learned query/zanzibar on #sec"]
+    bad = {k: after[k] for k in gone if after[k]}
+    assert not bad, f"{what}: the old version's links survived the edit: {bad} (all: {after})"
+    missing = [k for k in new if not after[k]]
+    assert not missing, f"{what}: the new version's links are missing: {missing} (all: {after})"
+    lost = {k: (before[k], after[k]) for k in kept if after[k] != before[k]}
+    assert not lost, f"{what}: inbound / protected / learned links changed: {lost}"
+
+
+def _b1_ingest_gmd(proj: Path, root: Path, paths: "list[Path]") -> str:
+    """`rmx ingest-gmd <docs dir>` (the non-memory GMD verb)."""
+    return _invoke(["ingest-gmd", proj / "docs"])
+
+
+B1_ROUTES = {**ROUTES, "ingest-gmd": _b1_ingest_gmd}
+
+
+@pytest.mark.parametrize("route", sorted(B1_ROUTES))
+def test_b1_an_in_place_edit_drops_the_old_versions_links_and_keeps_inbound_and_pinned(
+        proj_inproc, route):
+    base, proj, root = proj_inproc
+    run = B1_ROUTES[route]
+    docs = proj / "docs"
+    c = _write(docs / "c.md", ('---\ngmd: "0.1"\nid: cdoc\ntitle: "C"\ntags: [t]\n---\n\n'
+                               "# C {#root}\n\nBody of c.\n"))
+    a = _write(docs / "a.md", _b1_doc("adoc", v2=False))
+    b = _write(docs / "b.md", B_MD)
+    run(proj, root, [c, a, b])
+    _b1_plant("adoc")
+    sec0 = _ids(root, "adoc#sec")
+    before = _b1_measure(root, "adoc", "bdoc", "cdoc")
+    _write(a, _b1_doc("adoc", v2=True))
+    run(proj, root, [a])
+    assert _ids(root, "adoc#sec") == sec0, f"via {route}: adoc#sec has a new id"
+    _b1_assert(before, _b1_measure(root, "adoc", "bdoc", "cdoc"), "adoc", "cdoc", f"via {route}")
+
+
+def test_b1_bridge_an_in_place_edit_drops_the_old_versions_links(memdir):
+    """The bridge (`ingest-gmd --as-memory`): memory `m` edited in place, cited by memory `n`."""
+    base, root, d = memdir
+    _write(d / "c.md", ('---\ngmd: "0.1"\nid: c\ntitle: "c"\ntags: [project]\nmetadata:\n'
+                        "  type: feedback\n---\n# c {#root}\n\nBody of c.\n"))
+    _write(d / "m.md", _b1_doc("m", v2=False, memory=True))
+    _bridge(d)
+    _b1_plant("m")
+    sec0 = _ids(root, "m#sec")
+    before = _b1_measure(root, "m", "n", "c")
+    _write(d / "m.md", _b1_doc("m", v2=True, memory=True))
+    _bridge(d)
+    assert _ids(root, "m#sec") == sec0, "via the bridge: m#sec has a new id"
+    _b1_assert(before, _b1_measure(root, "m", "n", "c"), "m", "c", "via the bridge")
+
+
+@pytest.mark.timeout(300)
+def test_b1_watch_flush_an_in_place_edit_drops_the_old_versions_links(proj_watched):
+    """The same through a real daemon's watch flush (setup handed to the watching daemon; the
+    store is read with the daemon stopped)."""
+    base, proj, root = proj_watched
+    docs = proj / "docs"
+    c = _write(docs / "c.md", ('---\ngmd: "0.1"\nid: cdoc\ntitle: "C"\ntags: [t]\n---\n\n'
+                               "# C {#root}\n\nBody of c.\n"))
+    a = _write(docs / "a.md", _b1_doc("adoc", v2=False))
+    b = _write(docs / "b.md", B_MD)
+    _spawn_watching(root, proj)
+    _invoke(["sync", "--project-root", proj, "-f", c.resolve(), "-f", a.resolve(),
+             "-f", b.resolve()])
+    _b1_plant("adoc")
+    dm.stop_daemon(root)
+    before = _b1_measure(root, "adoc", "bdoc", "cdoc")
+    _spawn_watching(root, proj)
+    seen = len(_log_lines(root))
+    deadline = time.monotonic() + 120.0
+    n = 0
+    while time.monotonic() < deadline:
+        if any("watch flush" in ln for ln in _log_lines(root)[seen:]):
+            break
+        n += 1
+        _write(a, _b1_doc("adoc", v2=True).replace("Root prose.", f"Root prose {n}."))
+        for _ in range(15):
+            time.sleep(0.2)
+            if any("watch flush" in ln for ln in _log_lines(root)[seen:]):
+                break
+    flushed = [ln for ln in _log_lines(root)[seen:] if "watch flush" in ln]
+    assert flushed and not any("failed" in ln for ln in flushed), \
+        f"fixture: no clean watch flush in 120 s: {flushed or _log_lines(root)[-10:]}"
+    dm.stop_daemon(root)
+    _b1_assert(before, _b1_measure(root, "adoc", "bdoc", "cdoc"), "adoc", "cdoc",
+               "via the watch flush")
+
+
+# =============================================================================================
+# L325 (2), B2 / bug-353: a GMD citer's edge to a lenient (plain) doc survives re-ingests
+# =============================================================================================
+
+def test_b2_a_gmd_citers_edge_to_a_plain_doc_survives_two_ingests_and_a_sync(proj_inproc):
+    """A lenient doc's GMD id IS its relpath, so the narrow purge took its doc-id row on every
+    `rmx ingest`, and the resume-skipped citer never re-bound (probe `18bd1ea0`: 2, 0, 0).
+    L325 (2): the narrow purge skips a relpath row the GMD pass owns (`gmd_version` in meta).
+    Mutant: `purge_legacy_relpath_doc` without that skip."""
+    base, proj, root = proj_inproc
+    docs = proj / "docs"
+    _write(docs / "p1.md", PLAIN.format(n=1))
+    g = _write(docs / "g.md", ('---\ngmd: "0.1"\nid: gdoc\ntitle: "G"\ntags: [t]\n---\n\n'
+                               "# G {#root}\n\nrel: depends-on -> [[docs/p1.md]]\n\nBody.\n"))
+    steps = []
+    for label, cmd in (("ingest 1", ["ingest", proj]), ("ingest 2 (no edit)", ["ingest", proj]),
+                       ("sync -f g.md", ["sync", "--project-root", proj, "-f", g.resolve()])):
+        _invoke(cmd)
+        steps.append((label, len(_edges(root, "docs/p1.md", "gdoc"))))
+    assert all(n > 0 for _l, n in steps), \
+        f"the depends-on edge gdoc -> docs/p1.md was lost: {steps}"
+
+
+# =============================================================================================
+# L325 (3), G2: a daemon-up `rmx sync -f` prints `anchors_removed`
+# =============================================================================================
+
+def test_g2_daemon_up_sync_prints_anchors_removed(proj_daemon):
+    """The `[daemon]` branch of `rmx sync` says what the GMD pass removed (L305: every route).
+    Mutant `5b49d06d`: `_say_anchors_removed(r)` dropped from that branch."""
+    base, proj, root = proj_daemon
+    docs = proj / "docs"
+    _write(docs / "p1.md", PLAIN.format(n=1))
+    a = _write(docs / "a.md", _a(keep=True))
+    b = _write(docs / "b.md", B_MD)
+    _invoke(["sync", "--project-root", proj, "-f", a.resolve(), "-f", b.resolve()])
+    _write(a, _a(keep=True, sec=False))
+    out = _invoke(["sync", "--project-root", proj, "-f", a.resolve()])
+    assert dm.ping(root), "fixture: the daemon went down; this is the daemon leg"
+    assert _term(out, "anchors_removed") == 1 and "adoc#sec" in out, \
+        f"the daemon-up `rmx sync -f` does not print anchors_removed: 1 naming adoc#sec:\n{out}"
+
+
+# =============================================================================================
+# L325 (3), M1: the foreground `rmx watch` prints `anchors_removed`
+# =============================================================================================
+
+@pytest.mark.timeout(240)
+def test_m1_foreground_watch_prints_anchors_removed(proj_inproc):
+    """`rmx watch <proj>` (no daemon) runs `sync_files` per batch and prints the batch; the
+    batch that removes an anchor says so. Run as a child, the way a user runs it."""
+    import signal
+    import subprocess
+    import sys
+    from tests.test_sync_fails_loudly_r1 import _cli_env
+    base, proj, root = proj_inproc
+    docs = proj / "docs"
+    _write(docs / "p1.md", PLAIN.format(n=1))
+    a = _write(docs / "a.md", _a(keep=True))
+    env = _cli_env(root)
+    r = subprocess.run([sys.executable, "-m", "refmatrix.cli", "sync", "--project-root",
+                        str(proj), "-f", str(a.resolve())], capture_output=True, text=True,
+                       cwd=str(proj), env=env, timeout=180)
+    assert r.returncode == 0, f"fixture: setup sync failed:\n{r.stdout}\n{r.stderr}"
+    log = base / "watch.out"
+    with log.open("w") as fh:
+        p = subprocess.Popen([sys.executable, "-m", "refmatrix.cli", "watch", "--debounce",
+                              "100", str(proj)], stdout=fh, stderr=subprocess.STDOUT,
+                             cwd=str(proj), env=env)
+    rmx_sandbox.register_spawn(p.pid, root, "31.1 R6 M1 foreground rmx watch")
+    try:
+        deadline = time.monotonic() + 120.0
+        n = 0
+        while time.monotonic() < deadline:
+            text = log.read_text(errors="replace")
+            if "synced" in text:
+                break
+            if "watching" in text:
+                n += 1
+                _write(a, _a(keep=True, sec=False).replace("Root prose.", f"Root prose {n}."))
+            time.sleep(1.5)
+        text = log.read_text(errors="replace")
+        assert "synced" in text, f"fixture: the watcher synced no batch in 120 s:\n{text}"
+    finally:
+        p.send_signal(signal.SIGTERM)
+        try:
+            p.wait(timeout=20)
+        except subprocess.TimeoutExpired:
+            p.kill()
+            p.wait(timeout=10)
+    assert _term(text, "anchors_removed") == 1 and "adoc#sec" in text, \
+        f"the foreground watcher's batch line does not print anchors_removed naming adoc#sec:\n{text}"
