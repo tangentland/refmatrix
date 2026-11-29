@@ -20,6 +20,19 @@
 # HF_HUB_OFFLINE=1, PYTHONPATH=<worktree>/src. The log is copied to
 # <repo-dir>/workflow/review-output/<log-name>.log. Exit code = pytest's.
 # All slots busy → waits (15 s polls) up to LOCAL_LANE_WAIT_S (default 3600), then exit 4.
+#
+# The FULL runner mode (task-29.4 #r9 item 3, 29.4d; row-4 ruling 1, 2026-11-26): with
+# LANE_RUNNER=ptest, accepted only with LANE_GROUP=FULL, the args are the runner's, and the slot
+# runs `scripts/ptest.sh --name <log-name> <args>` in its worktree in place of plain pytest. The
+# run directory the runner writes there (workflow/review-output/<log-name>/) went with the
+# worktree, so plain mode could not produce T0 R7.4's leg S. After the runner exits and before the
+# worktree is removed, the slot takes the worktree's `git status --porcelain` over R7.4's paths
+# into the run directory as worktree-status.txt (its first line names the sha and says the status
+# was taken, so an empty status is never read as a missing one) and archives the directory; the
+# caller unpacks it into <repo-dir>/workflow/review-output/<log-name>/. Exit = the runner's; a
+# status that cannot be taken or a run directory that does not come back is exit 3, DID NOT
+# COMPLETE, with the reason on stderr. Without LANE_RUNNER nothing changes; with group A or B it
+# is refused. LANE_HOLD_ROOT moves the per-clone cap's hold directory (tests/test_test_lanes.py).
 set -u
 REPO=$(cd "${1:?repo dir}" && pwd); REF=${2:?ref}; NAME=${3:?log name}; shift 3
 # a log name is one path component: "/" would make mktemp and `git worktree add` fail (bug-273)
@@ -63,8 +76,56 @@ case "$GROUP" in
   FULL) SLOTS="7";;   # the full-suite slot (L286): one direct subagent, one run at a time
   *) echo "local-lane: no lane group for $REPO — add it to $CONF (A or B), or set LANE_GROUP — DID NOT RUN" >&2; exit 2;;
 esac
+RUNNER=${LANE_RUNNER:-}
+if [ -n "$RUNNER" ]; then
+  [ "$RUNNER" = ptest ] || { echo "local-lane: LANE_RUNNER=$RUNNER is not a runner this lane knows (ptest) — DID NOT RUN" >&2; exit 2; }
+  [ "$GROUP" = FULL ] || { echo "local-lane: LANE_RUNNER is the full-suite slot's mode (LANE_GROUP=FULL); group $GROUP runs plain pytest — DID NOT RUN" >&2; exit 2; }
+  for _a in ${_kept[@]+"${_kept[@]}"}; do
+    case "$_a" in --name|--name=*) echo "local-lane: the FULL runner mode names the run $NAME; drop the caller's --name — DID NOT RUN" >&2; exit 2;; esac
+  done
+  [ -e "$REPO/workflow/review-output/$NAME" ] && { echo "local-lane: $REPO/workflow/review-output/$NAME exists; a run directory is never merged into — pick another log name — DID NOT RUN" >&2; exit 2; }
+  RUN="RMX_PYTEST_PY=\$HOME/.venv-lane/bin/python scripts/ptest.sh --name $NAME $ARGS"
+else
+  RUN="~/.venv-lane/bin/python -m pytest -q -p no:cacheprovider $ARGS"
+fi
+# The slot's half of the FULL runner mode, serialised into the slot's command with `declare -f`
+# (so no single quote in it): after the runner exits, before the worktree is removed. Returns the
+# runner's code, or 3 with the DID NOT COMPLETE reason on stderr.
+lane_full_finish() {
+  local wt=$1 sha=$2 name=$3 rc=$4 st
+  local rd=$wt/workflow/review-output/$name tar=$HOME/lane/logs/$name.tar
+  local paths="src tests docs workflow eval CLAUDE.md .claude/PROJECT_PROFILE.md"
+  rm -f "$tar"
+  if ! st=$(git -C "$wt" status --porcelain --untracked-files=all -- $paths); then
+    echo "local-lane: DID NOT COMPLETE: the worktree status could not be taken in $wt (runner exit $rc)" >&2
+    rc=3
+  elif [ -d "$rd" ]; then
+    { echo "# worktree status taken by local-lane at $(date +%FT%T) as $(whoami): sha $sha, worktree $wt, after the runner exited $rc; git status --porcelain --untracked-files=all -- $paths"
+      if [ -n "$st" ]; then printf "%s\n" "$st"; fi; } > "$rd/worktree-status.txt" \
+      || { echo "local-lane: DID NOT COMPLETE: could not write $rd/worktree-status.txt" >&2; rc=3; }
+  fi
+  if ! tar -C "$wt/workflow/review-output" -cf "$tar" "$name"; then
+    echo "local-lane: DID NOT COMPLETE: no run directory to bring back from $rd (runner exit $rc)" >&2
+    return 3
+  fi
+  return "$rc"
+}
+FINISH=
+[ -z "$RUNNER" ] || FINISH="$(declare -f lane_full_finish)
+        lane_full_finish \"\$WT\" $SHA $NAME \"\${RC:-1}\"; RC=\$?"
+# The caller's half: unpack the slot's archive into <repo-dir>/workflow/review-output/<log-name>/.
+copy_run_dir_back() {
+  local u=$1 ps
+  sudo -n cat "/Users/$u/lane/logs/$NAME.tar" | tar -C "$REPO/workflow/review-output" -xf -
+  ps="${PIPESTATUS[*]}"
+  if [ "$ps" != "0 0" ] || [ ! -d "$REPO/workflow/review-output/$NAME" ]; then
+    echo "local-lane: DID NOT COMPLETE: the run directory did not come back from $u to $REPO/workflow/review-output/$NAME (cat, tar exit: $ps)" >&2
+    return 1
+  fi
+  echo "local-lane: run directory $REPO/workflow/review-output/$NAME ($(head -1 "$REPO/workflow/review-output/$NAME/worktree-status.txt" 2>&1))"
+}
 MAX=${LANE_MAX_PER_REPO:-3}
-HOLD=/private/tmp/lane-local-holds/$(printf '%s' "$REPO" | shasum | cut -c1-12)
+HOLD=${LANE_HOLD_ROOT:-/private/tmp/lane-local-holds}/$(printf '%s' "$REPO" | shasum | cut -c1-12)
 mkdir -p "$HOLD"
 for f in "$HOLD"/*; do [ -e "$f" ] || continue; kill -0 "${f##*/}" 2>/dev/null || rm -f "$f"; done
 active=$(ls "$HOLD" | wc -l | tr -d ' ')
@@ -94,9 +155,10 @@ while :; do
         cd \"\$WT\"
         LOG=~/lane/logs/$NAME.log
         { echo \"# local-lane slot=\$(whoami) sha=$SHA start=\$(date +%F\ %T) load=\$(sysctl -n vm.loadavg)\"
-          HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 PYTHONPATH=\"\$WT/src\" ~/.venv-lane/bin/python -m pytest -q -p no:cacheprovider $ARGS
+          HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 PYTHONPATH=\"\$WT/src\" $RUN
           echo \"exit \$?\"; } > \"\$LOG\" 2>&1
         RC=\$(tail -1 \"\$LOG\" | awk \"{print \\\$2}\")
+        $FINISH
         cd ~ && git -C ~/lane/refmatrix worktree remove --force \"\$WT\"
         exit \${RC:-1}
       '
@@ -107,6 +169,7 @@ while :; do
       sudo -n cat "/Users/$U/lane/logs/$NAME.log" > "$REPO/workflow/review-output/$NAME.log" 2>/dev/null \
         || echo "local-lane: could not copy the log back from $U" >&2
       head -1 "$REPO/workflow/review-output/$NAME.log" 2>/dev/null; tail -2 "$REPO/workflow/review-output/$NAME.log" 2>/dev/null
+      [ -z "$RUNNER" ] || copy_run_dir_back "$U" || RC=3
       exit "$RC"
     fi
   done
