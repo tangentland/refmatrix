@@ -8,20 +8,37 @@ suite. What CAN be pinned here is the scripts' own refusals:
 - `scripts/test-lane-vm.sh` refuses a third macOS VM (Apple's licence: at most two at once)
   BEFORE it clones one. `tart` is replaced by a recording fake on PATH (external binary; see
   workflow/test_mock_registry.md) that reports two running VMs.
+
+Task 29.4d (`task-29.4-suite-health#r9` item 3; row-4 ruling 1, 2026-11-26): the slot lanes
+are real now (`scripts/lane-local.sh`, slots `rmxtest1..7`), and the full-suite slot gains ONE
+runner mode, `LANE_GROUP=FULL LANE_RUNNER=ptest`: the slot runs `scripts/ptest.sh --name
+<log-name> …` in its worktree, copies the run directory back, and records the worktree's
+`git status --porcelain` as `worktree-status.txt` (T0 R7.4 leg S's end-of-run check). The
+script runs as a child process against a throwaway git checkout, with `sudo` replaced by a
+recording fake on PATH (external binary, registered in workflow/test_mock_registry.md as the
+fake `tart` is): it runs the slot's command as the current user with that slot's fake home as
+`HOME` and the environment reset as sudo's `env_reset` does. Everything below `sudo` is real:
+the slot lock, `git worktree`, the runner, its shards and the conftest. The real full-suite
+slot is never used here: every call first proves `sudo` resolves to the fake.
 """
 from __future__ import annotations
 
 import json
 import os
+import shutil
 import stat
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
 
+from tests import suite_health_tree as sht
+
 _REPO = Path(__file__).resolve().parents[1]
 _USER_LANE = _REPO / "scripts" / "test-lane-user.sh"
 _VM_LANE = _REPO / "scripts" / "test-lane-vm.sh"
+_LOCAL_LANE = _REPO / "scripts" / "lane-local.sh"
 
 
 def _head_sha() -> str:
@@ -86,3 +103,254 @@ def test_vm_lane_refuses_a_third_vm_before_cloning(tmp_path):
     assert not any(c.startswith(("clone", "run")) for c in calls), calls
     msg = (r.stderr + r.stdout).lower()
     assert "two" in msg or "2" in msg, r.stderr[-1000:]
+
+
+# ---- 29.4d: lane-local.sh's FULL runner mode (task-29.4 #r9 item 3) -------------------------
+
+# Hang guard for one lane-local.sh call (not a bound under test): a fixture run is a git
+# worktree, the runner's pytest-timeout probe and one shard of one trivial test.
+_LANE_HANG_GUARD_S = 420.0
+
+# T0 R7.4's clean-tree paths, the ones the slot's worktree status covers.
+_STATUS_PATHS = "src tests docs workflow eval CLAUDE.md .claude/PROJECT_PROFILE.md"
+
+_DIRTY_CASE = '''"""29.4d fixture: a test that writes into the checkout it runs in, once inside the paths the
+lane's worktree status covers (tests/) and once outside them (the top of the tree)."""
+from pathlib import Path
+
+
+def test_writes_into_its_checkout():
+    co = Path(__file__).resolve().parents[1]
+    (co / "tests" / "dirt.txt").write_text("a test wrote this")
+    (co / "top-dirt.txt").write_text("a test wrote this")
+'''
+
+_BREAK_GITFILE_CASE = '''"""29.4d fixture: a test that overwrites its checkout's `.git` file, so no git command can
+read the worktree afterwards (the worktree status cannot be taken)."""
+from pathlib import Path
+
+
+def test_breaks_its_checkouts_gitfile():
+    co = Path(__file__).resolve().parents[1]
+    (co / ".git").write_text("not a gitfile")
+'''
+
+_FAKE_SUDO = r'''#!/bin/bash
+# fake sudo (tests/test_test_lanes.py, task 29.4d; workflow/test_mock_registry.md): records each
+# call's argv (NUL-separated, one file per call), then runs the command as the CURRENT user with
+# the environment reset (sudo's env_reset). `-u <slot>` runs it with that slot's fake home as
+# HOME; a root call (the log copy) reads /Users/<slot>/... from the fake homes.
+REC=@REC@
+HOMES=@HOMES@
+n=$(ls "$REC" | wc -l | tr -d ' ')
+printf '%s\0' "$@" > "$REC/call-$(printf %03d "$n")"
+user=root
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -n|-H) shift ;;
+    -u) user=$2; shift 2 ;;
+    *) break ;;
+  esac
+done
+if [ "$user" = root ]; then
+  args=()
+  for a in "$@"; do
+    case "$a" in /Users/rmxtest*) a="$HOMES/${a#/Users/}" ;; esac
+    args+=("$a")
+  done
+  exec env -i PATH="$PATH" "${args[@]}"
+fi
+[ -d "$HOMES/$user" ] || { echo "fake sudo: no slot home for $user" >&2; exit 1; }
+exec env -i HOME="$HOMES/$user" USER="$user" LOGNAME="$user" SHELL=/bin/bash PATH="$PATH" "$@"
+'''
+
+
+def _git(cwd: Path, *args: str) -> str:
+    return subprocess.run(["git", "-C", str(cwd), "-c", "user.name=lane-fixture",
+                           "-c", "user.email=lane-fixture@example.invalid",
+                           "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null",
+                           *args], capture_output=True, text=True, check=True).stdout.strip()
+
+
+@pytest.fixture(scope="module")
+def lane_repo(tmp_path_factory):
+    """A committed throwaway checkout for the slot to fetch: this checkout's runner, conftest
+    and test support (tests/suite_health_tree.py), its real `.gitignore`, and four fixture test
+    files. `src` is a symlink to this checkout's `src`. No `.venv-eval`: the slot links its own.
+    Each test names its own run, so they share the one repo."""
+    tree = sht.build(tmp_path_factory.mktemp("lane-repo"),
+                     {"test_trivial.py": "case_trivial", "test_fail.py": "case_fail"})
+    (tree / ".venv-eval").unlink()
+    (tree / "tests" / "test_dirty.py").write_text(_DIRTY_CASE)
+    (tree / "tests" / "test_break_gitfile.py").write_text(_BREAK_GITFILE_CASE)
+    shutil.copy2(_REPO / ".gitignore", tree / ".gitignore")
+    _git(tree, "init", "-q")
+    _git(tree, "add", "-A")
+    _git(tree, "commit", "-q", "-m", "lane fixture")
+    return tree, _git(tree, "rev-parse", "HEAD")
+
+
+class _Slots:
+    """Fake slot accounts for `scripts/lane-local.sh`: the fake `sudo` first on PATH, and one
+    fake home per slot user holding what `scripts/lane-slot-add.sh` gives a real one (a git repo
+    at `~/lane/refmatrix` and `~/.venv-lane`, here a link to this test's interpreter prefix)."""
+
+    def __init__(self, tmp: Path, users=("rmxtest1", "rmxtest4", "rmxtest7")):
+        self.bindir, self.homes = tmp / "bin", tmp / "homes"
+        self.rec, self.holds = tmp / "sudo-calls", tmp / "holds"
+        for d in (self.bindir, self.homes, self.rec, self.holds):
+            d.mkdir()
+        sudo = self.bindir / "sudo"
+        sudo.write_text(_FAKE_SUDO.replace("@REC@", str(self.rec))
+                        .replace("@HOMES@", str(self.homes)))
+        sudo.chmod(0o755)
+        for u in users:
+            (self.homes / u / "lane").mkdir(parents=True)
+            subprocess.run(["git", "init", "-q", str(self.homes / u / "lane" / "refmatrix")],
+                           check=True)
+            (self.homes / u / ".venv-lane").symlink_to(Path(sys.prefix))
+
+    def run(self, repo: Path, ref: str, name: str, *args: str, group: str,
+            runner: "str | None" = None) -> "subprocess.CompletedProcess":
+        env = {k: v for k, v in os.environ.items()
+               if k not in ("LANE_GROUP", "LANE_RUNNER", "LANE_MAX_PER_REPO")}
+        env["PATH"] = f"{self.bindir}{os.pathsep}{env.get('PATH', '')}"
+        # Never the real sudo: with it, a FULL call would take the real full-suite slot.
+        assert shutil.which("sudo", path=env["PATH"]) == str(self.bindir / "sudo")
+        env.update(LANE_GROUP=group, LANE_HOLD_ROOT=str(self.holds), LOCAL_LANE_WAIT_S="0")
+        if runner is not None:
+            env["LANE_RUNNER"] = runner
+        try:
+            return subprocess.run([str(_LOCAL_LANE), str(repo), ref, name, *args],
+                                  capture_output=True, text=True, env=env,
+                                  timeout=_LANE_HANG_GUARD_S)
+        except subprocess.TimeoutExpired as e:
+            pytest.fail(f"lane-local.sh {name} hung past {_LANE_HANG_GUARD_S} s (hang guard): "
+                        f"{(e.stdout or b'')[-3000:]!r}")
+
+    def calls(self) -> "list[list[str]]":
+        return [p.read_bytes().decode().split("\0")[:-1] for p in sorted(self.rec.iterdir())]
+
+    def slot_calls(self) -> "list[tuple[str, str]]":
+        """(slot user, the command its `bash -c` got) for each `sudo -u` call."""
+        return [(c[c.index("-u") + 1], c[-1]) for c in self.calls() if "-u" in c]
+
+    def root_calls(self) -> "list[list[str]]":
+        return [c for c in self.calls() if "-u" not in c]
+
+    def runs_dir(self, user: str) -> Path:
+        return self.homes / user / "lane" / "runs.noindex"
+
+
+def _review(repo: Path) -> Path:
+    return repo / "workflow" / "review-output"
+
+
+@pytest.mark.parametrize("fixture_file,rc,listed", [
+    ("tests/test_trivial.py", 0, []),
+    ("tests/test_fail.py", 1, []),
+    ("tests/test_dirty.py", 0, ["?? tests/dirt.txt"]),
+], ids=["clean", "failing", "dirty"])
+def test_the_full_runner_mode_runs_the_runner_in_the_slot_and_brings_its_run_back(
+        lane_repo, tmp_path, fixture_file, rc, listed):
+    """#r9 item 3: the runner command reaches the slot; the run directory and the status
+    record come back; the lane exits with the runner's code. The status covers R7.4's paths
+    only: `tests/dirt.txt` is listed, the top-level file and the slot's own `.venv-eval` link
+    are not. Its first line names the sha and says the status was taken, so an empty status
+    is never read as a missing one."""
+    repo, sha = lane_repo
+    slots = _Slots(tmp_path)
+    name = f"full-{Path(fixture_file).stem}"
+    r = slots.run(repo, sha, name, "--files", fixture_file, group="FULL", runner="ptest")
+    out = r.stdout + r.stderr
+    assert r.returncode == rc, f"exit {r.returncode}, the runner's would be {rc}:\n{out[-3000:]}"
+    assert [u for u, _ in slots.slot_calls()] == ["rmxtest7"], slots.calls()
+    cmd = slots.slot_calls()[0][1]
+    assert f"scripts/ptest.sh --name {name} --files {fixture_file}" in cmd, cmd
+    assert "-m pytest" not in cmd, f"the slot ran plain pytest:\n{cmd}"
+    rd = _review(repo) / name
+    summary = (rd / "summary.txt").read_text()
+    assert f"sha {sha}" in summary, summary
+    assert os.path.realpath(slots.runs_dir("rmxtest7")) in summary, \
+        f"the run was not in the slot's worktree:\n{summary}"
+    status = (rd / "worktree-status.txt").read_text().splitlines()
+    assert status and "status taken" in status[0] and f"sha {sha}" in status[0], status
+    assert status[1:] == listed, f"worktree status over {_STATUS_PATHS}: {status}"
+    assert (_review(repo) / f"{name}.log").is_file(), "the runner's log did not come back"
+    assert list(slots.runs_dir("rmxtest7").iterdir()) == [], "the slot's worktree was left"
+
+
+@pytest.mark.parametrize("case", ["no-run-dir", "status-fails", "copy-fails"])
+def test_a_full_runner_run_that_cannot_bring_its_record_back_did_not_complete(
+        lane_repo, tmp_path, case):
+    """#r9 item 3: 'a copy that fails or a status that cannot be taken is a non-zero exit with
+    DID NOT COMPLETE and the reason on stderr' (exit 3), whatever the runner exited. Three
+    real causes: the runner refuses (no run directory is made), the suite breaks the worktree's
+    git file (no status can be taken), and the destination cannot be written (the copy back
+    fails)."""
+    repo, sha = lane_repo
+    if case == "copy-fails":
+        repo = tmp_path / "ro-repo"
+        subprocess.run(["git", "clone", "-q", "--shared", str(lane_repo[0]), str(repo)],
+                       check=True)
+        _review(repo).mkdir(parents=True)
+        _review(repo).chmod(0o555)
+    files = {"no-run-dir": "tests/no_such_test.py", "status-fails": "tests/test_break_gitfile.py",
+             "copy-fails": "tests/test_trivial.py"}[case]
+    slots = _Slots(tmp_path)
+    try:
+        r = slots.run(repo, sha, f"dnc-{case}", "--files", files, group="FULL", runner="ptest")
+    finally:
+        if case == "copy-fails":
+            _review(repo).chmod(0o755)
+    assert [u for u, _ in slots.slot_calls()] == ["rmxtest7"], slots.calls()
+    assert r.returncode == 3, f"exit {r.returncode}:\n{(r.stdout + r.stderr)[-3000:]}"
+    assert "DID NOT COMPLETE" in r.stderr, r.stderr[-3000:]
+
+
+@pytest.mark.parametrize("group,runner,extra,why", [
+    ("A", "ptest", (), "LANE_RUNNER"),
+    ("B", "ptest", (), "LANE_RUNNER"),
+    ("FULL", "pytest-xdist", (), "LANE_RUNNER"),
+    ("FULL", "ptest", ("--name", "other"), "--name"),
+    ("FULL", "ptest", ("existing",), "exists"),
+], ids=["group-A", "group-B", "unknown-runner", "caller-name", "run-dir-exists"])
+def test_the_runner_mode_is_refused_before_any_slot_starts(lane_repo, tmp_path, group, runner,
+                                                            extra, why):
+    """#r9 item 3: `LANE_RUNNER` with group A or B is refused, and so is a runner the lane does
+    not know. In the FULL runner mode the lane names the run, so a caller's `--name` is refused,
+    and an existing `workflow/review-output/<log-name>/` is never merged into."""
+    repo, sha = lane_repo
+    name = f"refused-{group}-{runner}-{len(extra)}"
+    args = ["--files", "tests/test_trivial.py"]
+    if extra == ("existing",):
+        (_review(repo) / name).mkdir(parents=True)
+    else:
+        args += list(extra)
+    slots = _Slots(tmp_path)
+    r = slots.run(repo, sha, name, *args, group=group, runner=runner)
+    assert r.returncode == 2 and "DID NOT RUN" in r.stderr, \
+        f"exit {r.returncode}:\n{(r.stdout + r.stderr)[-3000:]}"
+    assert why in r.stderr, r.stderr
+    assert slots.calls() == [], f"a slot was started: {slots.calls()}"
+
+
+@pytest.mark.parametrize("group,user", [("A", "rmxtest1"), ("FULL", "rmxtest7")])
+def test_without_a_runner_the_slot_runs_plain_pytest_as_before(lane_repo, tmp_path, group, user):
+    """#r9 item 3: 'Without `LANE_RUNNER`, `LANE_GROUP=FULL` runs plain pytest as today, and
+    groups A and B are unchanged': the slot's command is the plain pytest one (the caller's
+    `-q` dropped, bug-341), only the log comes back, and the exit is pytest's."""
+    repo, sha = lane_repo
+    slots = _Slots(tmp_path)
+    name = f"plain-{group}"
+    r = slots.run(repo, sha, name, "-q", "tests/test_trivial.py", group=group)
+    assert r.returncode == 0, (r.stdout + r.stderr)[-3000:]
+    assert [u for u, _ in slots.slot_calls()] == [user], slots.calls()
+    cmd = slots.slot_calls()[0][1]
+    assert "-m pytest -q -p no:cacheprovider tests/test_trivial.py" in cmd, cmd
+    assert "ptest.sh" not in cmd and "worktree-status" not in cmd, cmd
+    log = (_review(repo) / f"{name}.log").read_text().splitlines()
+    assert log[-1] == "exit 0" and any("1 passed" in ln for ln in log), log[-5:]
+    assert not (_review(repo) / name).exists(), "a run directory came back from a plain run"
+    assert [c[-1] for c in slots.root_calls()] == [f"/Users/{user}/lane/logs/{name}.log"], \
+        slots.root_calls()
