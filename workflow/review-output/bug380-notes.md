@@ -40,9 +40,10 @@ neither is the command's own words:
 1. **A `decide(..., temp_roots=)` keyword.** `None` (the default) is the production set, read
    from the process that decides. The fixture runner (`_run_one`) passes `()`: a fixture's
    `store: present` is a live store tree, and the runner builds it under `mkdtemp()` only
-   because that is where it can build states. `rmx install-hooks --apply` runs every fixture
-   in production, so the runner cannot read the production set, or every `store: present`
-   fire fixture would turn into a pass and the compile would refuse the units.
+   because that is where it can build states. `rmx install-hooks --check` runs every local
+   unit's fixtures in production (corrected after reading `hooks.py`: `--apply` does not), so
+   the runner cannot read the production set, or every `store: present` fire fixture would
+   turn into a pass and the check would report them FAILED.
 2. **A narrow-only hook-process knob, `RMX_INSTRUCTIONS_SCRATCH_ROOTS`.** Unset: the production
    set. Set: a `:` list; each entry is resolved and kept only when it is at or under a
    production root, so the knob can narrow the set, never widen it (an empty value means no
@@ -73,14 +74,62 @@ same command line assigned it, unconditionally, and nothing else binds it:
   reached through `&&` only, in which case it holds only until that list ends or meets `||`;
 - once: the line has exactly one `NAME=` word and no bare word `NAME` (`for`, `read`,
   `unset`, `export NAME`, `printf -v` …);
-- no `source`, `.` or `eval` call anywhere in the line (it could rebind anything).
+- no `source`, `.` or `eval` call in the line outside a child shell (it could rebind
+  anything);
+- never inside a child shell (`sh|bash|zsh -c`, a heredoc fed to a shell: the `SUB` group
+  marker): a child does not see the parent's unexported variables, so nothing resolved is
+  used there (found after GREEN 1, see [[#traps]] trap 1).
 
 Anything else is unresolved and stays fail-closed at the envelope's cwd (P5, L324 (2)).
 {#p10-rule-body}
 
 ## Traps {#traps}
 
-(filled as found)
+1. **GREEN 1 let an unsafe call pass, never merged.** `S=<clone>; bash -c 'cd $S && rmx sync'`
+   resolved `S` inside the child shell, where an unexported `S` is unset, so the call was
+   judged in the clone and passed. Seen while accounting for the one P12 hit GREEN 1 still
+   fired (`source` inside `bash -c` had switched resolution off for the whole line). RED 2
+   (`3410d780`, lane `bug380-red2`: dev-rmx-live-store fire[76], fire[77], no-store-export
+   pass[29]) then GREEN 2 (`2ff1fda4`): the `SUB` marker hides every resolved variable inside a
+   child shell, and a `source` there no longer counts.
+2. **The fixture runner runs at `--check`, not `--apply`.** The P11 production-default test
+   therefore runs `rmx install-hooks --check` with the knob removed and asserts every fixture
+   of the three store units holds (kills M5: the runner reading the production set).
+3. **The lane's `tmp_path` is under `/private/var/folders` (the slot's `$TMPDIR`), the sandbox
+   under `/private/tmp`.** Both are temp roots; the sandbox's empty knob covers both.
+4. **P5 is unchanged, as ruled.** Its fresh set is still a whole-line regex, not order-aware:
+   `S=<clone>; S=$(cat f); cd $S` is fresh by P5 (one RED case was rewritten to `S=$HOME/x`),
+   and `cd $S …; S=$(mktemp -d)` is fresh too. L341 (3) keeps P5 as it was; not tightened.
+5. **P12 moves `$PWD` exports onto the `where:` model.** `cd $X && export
+   REFMATRIX_ROOT=$PWD/.refmatrix` from a NO-store cwd now passes (it fired as text): the same
+   fail-closed-at-cwd every store unit has under L324 (2). From a store cwd it fires. An
+   export into a no-store directory passes (it names no live store). The literal, `$(pwd)`,
+   `$HOME` and `~` forms keep the text bind.
+6. **A `cd` inside a function body still moves `here` for the calls after the definition**,
+   as before the fold (`f() { cd /x; }; git add -A` is judged at `/x`). Pre-existing, unchanged.
+7. **Mutants are `git stash create` objects** (each mutation applied, the object made, then
+   `git checkout -- src/ .claude/triggers/` restored the tree before the next; the tree was
+   clean before every lane run, which runs the object in a fresh worktree).
+8. **Incidental: bug-381.** RED showed `git -C $X add -A` in the store tree PASSED
+   (`fire[30]`): `-C $X` was resolved to `<cwd>/$X`, a missing directory. Fixed in the same
+   commit (dispatch mode: `?cd $X`, fail-closed at cwd).
+
+### The ring's hits on the fix {#ring-accounting}
+
+Re-decided in-process on GREEN 2 (the replay's method: main and subagent envelopes, the dev
+tree as cwd, paths as they exist now; hashes only):
+
+| shape | hits | now pass | still fire | why the rest fire |
+|---|---|---|---|---|
+| P8 | 1 | 1 | 0 | |
+| P10 add-all-shared-tree | 8 | 6 | 2 | `1dc6aa83db22` a loop variable (`cd $S/$d`); `9110265c54a6` a top-level `. $B/env.sh` before `P=$B/fresh` |
+| P10 dev-rmx-live-store | 9 | 3 | 6 | 4 take `PROJ` from a sourced file (`source …realrun.env; cd $PROJ`); 2 bind `P=$1` in a helper (`RX() { P=$1; … }`) |
+| P11 | 1 | 1 | 0 | |
+| P12 | 6 | 6 | 0 | |
+| P13 | 143 | 143 | 0 | |
+
+The 8 P10 hits that still fire are L341 (3)'s "anything else stays fail-closed": a variable
+from a sourced file, a positional parameter, a loop variable. {#ring-accounting-body}
 
 ## E lines {#e-lines}
 
