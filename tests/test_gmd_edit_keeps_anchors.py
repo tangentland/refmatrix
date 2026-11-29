@@ -1199,3 +1199,130 @@ def test_c_m1_a_rel_key_whose_link_is_already_gone_is_not_unlinked_again(proj_in
     assert mirror1 == 1, f"the existing mirror link was unlinked {mirror1} times, not once"
     assert gone1 == gone0, (f"the re-derive logged {gone1 - gone0} `unlink` event(s) for the "
                             f"depends-on adoc#root -> cdoc link that was already gone")
+
+
+# =============================================================================================
+# L330 fold-2 pins (lead brief, 2026-11-29): green-311r6's three unpinned paths
+# =============================================================================================
+
+def _evidence_rows(root: Path, sql_where: str, args=()) -> list:
+    return _rows(root, "SELECT ev.file, ev.line, ev.detail FROM linkage_evidence ev "
+                       f"WHERE {sql_where}", args)
+
+
+def _dangling_evidence(root: Path) -> int:
+    return _rows(root, (
+        "SELECT count(*) FROM linkage_evidence ev WHERE "
+        "NOT EXISTS (SELECT 1 FROM entities e WHERE e.id = ev.entity_id) OR "
+        "NOT EXISTS (SELECT 1 FROM entities c WHERE c.id = ev.concept_id)"))[0][0]
+
+
+def test_pin_an_edit_deletes_the_old_versions_evidence_rows_and_leaves_none_dangling(
+        proj_inproc):
+    """(1) The evidence a re-derive drops goes from the store, not only its links. On
+    `rmx ingest`: the plain doc p.md's `**Related:** x.md` -> `y.md` (the markdown record's
+    evidence, `Store.take_file_evidence` -> `evidence_delete`), and the GMD doc g.md's deleted
+    `rel: depends-on -> [[cdoc]]` line (its `rel:` evidence). Another doc's evidence for the
+    same targets stays (q.md's `**Related:** x.md`, h.md's `rel:` line to cdoc), and no
+    evidence row is left naming a missing entity (bug-219's class).
+    Mutant: `take_file_evidence` returns the rows but skips its DELETE."""
+    base, proj, root = proj_inproc
+    docs = proj / "docs"
+    for n in ("x", "y"):
+        _write(docs / f"{n}.md", PLAIN.format(n=n))
+    p = _write(docs / "p.md", "# P\n\n**Related:** x.md\n\nA plain doc.\n")
+    _write(docs / "q.md", "# Q\n\n**Related:** x.md\n\nAnother plain doc.\n")
+    _write(docs / "c.md", ('---\ngmd: "0.1"\nid: cdoc\ntitle: "C"\ntags: [t]\n---\n\n'
+                           "# C {#root}\n\nBody of c.\n"))
+    g_v1 = ('---\ngmd: "0.1"\nid: gdoc\ntitle: "G"\ntags: [t]\n---\n\n# G {#root}\n\n'
+            "rel: depends-on -> [[cdoc]]\n\nBody of g.\n")
+    g = _write(docs / "g.md", g_v1)
+    _write(docs / "h.md", ('---\ngmd: "0.1"\nid: hdoc\ntitle: "H"\ntags: [t]\n---\n\n'
+                           "# H {#root}\n\nrel: depends-on -> [[cdoc]]\n\nBody of h.\n"))
+    _invoke(["ingest", proj])
+    p_rel = "detail = 'Related: x.md' AND file = 'docs/p.md'"
+    q_rel = "detail = 'Related: x.md' AND file = 'docs/q.md'"
+    g_ev = "detail LIKE 'rel: depends-on -> %cdoc%' AND file = ?"
+    g_file, h_file = str(g.resolve()), str((docs / "h.md").resolve())
+    before = {"p": len(_evidence_rows(root, p_rel)), "q": len(_evidence_rows(root, q_rel)),
+              "g": len(_evidence_rows(root, g_ev, (g_file,))),
+              "h": len(_evidence_rows(root, g_ev, (h_file,)))}
+    assert all(before.values()) and _dangling_evidence(root) == 0, \
+        f"fixture: evidence before the edit {before}, dangling {_dangling_evidence(root)}"
+    _write(p, "# P\n\n**Related:** y.md\n\nA plain doc, edited.\n")
+    _write(g, g_v1.replace("rel: depends-on -> [[cdoc]]\n\n", ""))
+    _invoke(["ingest", proj])
+    after = {"p": len(_evidence_rows(root, p_rel)), "q": len(_evidence_rows(root, q_rel)),
+             "g": len(_evidence_rows(root, g_ev, (g_file,))),
+             "h": len(_evidence_rows(root, g_ev, (h_file,)))}
+    assert after["p"] == 0, f"p.md's old `Related: x.md` evidence row survived the edit: {after}"
+    assert after["g"] == 0, f"g.md's deleted rel: line kept its evidence row: {after}"
+    assert after["q"] == before["q"] and after["h"] == before["h"], \
+        f"another doc's evidence for the same target changed: before {before}, after {after}"
+    assert _dangling_evidence(root) == 0, \
+        f"{_dangling_evidence(root)} evidence row(s) name a missing entity after the edit"
+
+
+_SPEC_V1 = ("# Spec\n\nThe classes.\n\n```\nWalrus:\n    swim(depth) -> Ocean\n"
+            "Narwhal:\n    dive(depth) -> Reef\n```\n")
+
+
+def _sub_mentions(root: Path, sub: str) -> list:
+    return sorted(r[0] for r in _rows(root, (
+        "SELECT c.name FROM entity_links el JOIN entities o ON o.id = el.entity_id "
+        "JOIN entities c ON c.id = el.concept_id JOIN linkage_types lt ON lt.id = el.linkage_id "
+        "WHERE o.name = ? AND lt.name = 'mentions'"), (sub,)))
+
+
+def test_pin_an_edit_clears_a_sub_rows_old_mentions_and_keeps_its_siblings(proj_inproc):
+    """(2) The markdown semantic record's sub-rows: a fenced class spec in a plain doc writes
+    one `doc` sub-row per class (`docs/s.md::Walrus`, `docs/s.md::Narwhal`) with evidence-less
+    `mentions` of its methods and type refs. Under bug-353's fix the lenient doc's rows are
+    kept across `rmx ingest`, so `clear_record_output` must clear each sub-row's previous
+    mentions. Walrus's `swim` -> `paddle` (and `Ocean` -> `Lagoon`): its old mentions go, the
+    new ones land, and the sibling Narwhal keeps its own (`dive`, `Reef`).
+    (A GMD `###` anchor's body terms are B1's: the into-leg clear on every kept anchor.)
+    Mutant: `clear_record_output` without its sub-row `mentions` query."""
+    base, proj, root = proj_inproc
+    s = _write(proj / "docs" / "s.md", _SPEC_V1)
+    _invoke(["ingest", proj])
+    w0, n0 = _sub_mentions(root, "docs/s.md::Walrus"), _sub_mentions(root, "docs/s.md::Narwhal")
+    assert "swim" in w0 and "Ocean" in w0 and "dive" in n0 and "Reef" in n0, \
+        f"fixture: the sub-rows' mentions: Walrus {w0}, Narwhal {n0}"
+    _write(s, _SPEC_V1.replace("swim(depth) -> Ocean", "paddle(depth) -> Lagoon"))
+    _invoke(["ingest", proj])
+    w1, n1 = _sub_mentions(root, "docs/s.md::Walrus"), _sub_mentions(root, "docs/s.md::Narwhal")
+    assert "swim" not in w1 and "Ocean" not in w1, \
+        f"Walrus's old mentions survived the edit: {w1}"
+    assert "paddle" in w1 and "Lagoon" in w1, f"Walrus's new mentions are missing: {w1}"
+    assert n1 == n0, f"the sibling Narwhal's mentions changed: {n0} -> {n1}"
+
+
+def test_pin_links_cleared_counts_only_the_links_that_existed(proj_inproc):
+    """(3) c-M1's count: `links_cleared` on the report equals the `unlink` events the
+    re-derive logged (each a link that existed), not the keys it tried. Through
+    `rmx ingest-gmd <docs>`, whose report prints `links_cleared`; the edit deletes only the
+    root `rel:` line, whose adoc#root key was unlinked by hand before (tried, already gone).
+    Mutant: `unlink_many` returns `len(items)` (every key tried)."""
+    base, proj, root = proj_inproc
+    docs = proj / "docs"
+    _write(docs / "c.md", ('---\ngmd: "0.1"\nid: cdoc\ntitle: "C"\ntags: [t]\n---\n\n'
+                           "# C {#root}\n\nBody of c.\n"))
+    a_v1 = _b1_doc("adoc", v2=False)
+    a = _write(docs / "a.md", a_v1)
+    _invoke(["ingest-gmd", docs])
+    _invoke(["unlink", "--type", "depends-on", "adoc#root", "cdoc"])
+    log = root / "facts.log"
+    mark = len(log.read_text(encoding="utf-8").splitlines())
+    _write(a, a_v1.replace("rel: depends-on -> [[cdoc]]\n\n", ""))
+    out = _invoke(["ingest-gmd", docs])
+    events = [json.loads(ln) for ln in log.read_text(encoding="utf-8").splitlines()[mark:]
+              if ln.strip()]
+    unlinks = [e for e in events if e.get("op") == "unlink"]
+    assert not [e for e in unlinks if e.get("c") == "adoc#root" and e.get("e") == "cdoc"
+                and e.get("linkage") == "depends-on"], "the gone adoc#root key was logged"
+    reported = _term(out, "links_cleared")
+    assert reported is not None, f"the ingest-gmd report prints no links_cleared:\n{out}"
+    assert reported == len(unlinks), \
+        (f"links_cleared reports {reported}, but the re-derive logged {len(unlinks)} unlink "
+         f"event(s): it counts keys tried, not links removed")
