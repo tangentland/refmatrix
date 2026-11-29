@@ -475,6 +475,13 @@ def overlay_line(role: str) -> str:
 
 
 
+# L332 (1), F2 as ruled (lead, 2026-11-29): the ch-bsd core names `bsd-pass/SKILL.md` exactly
+# once, in I1.d's pointer sentence with the uncomposed fallback folded in (closes i1d-r1-S2's
+# uncomposed half). The fallback may wrap, so it is matched with whitespace collapsed.
+BSD_PASS_PATH = "bsd-pass/SKILL.md"
+BSD_PASS_FALLBACK = "if it is not preloaded, Read `.claude/skills/bsd-pass/SKILL.md` first"
+
+
 def preamble_problems(role: str, text: str) -> "list[str]":
     """What is wrong with `text`'s preamble as the core of `role` (empty when it is right)."""
     lines = text.splitlines()
@@ -521,6 +528,13 @@ def preamble_problems(role: str, text: str) -> "list[str]":
                         f"overlay line (L332): {[lines[i].strip()[:60] for i in other]}")
     if len(canonical) != 1:
         problems.append(f"{len(canonical)} canonical overlay line(s); want exactly one: {want!r}")
+    if role == "ch-bsd":
+        n = text.count(BSD_PASS_PATH)
+        if n != 1:
+            problems.append(f"`{BSD_PASS_PATH}` named {n} time(s) in the ch-bsd core; want one "
+                            "sentence (L332 F2)")
+        elif BSD_PASS_FALLBACK not in " ".join(text.split()):
+            problems.append(f"the ch-bsd core lacks the bsd-pass fallback: {BSD_PASS_FALLBACK!r}")
     if start is not None and not any("PROJECT_PROFILE.md" in lines[i] for i in section):
         problems.append("#project-profile does not point at `.claude/PROJECT_PROFILE.md`")
     return problems
@@ -542,6 +556,11 @@ def _plant_preamble(text: str, plant: str) -> str:
         lines.append("Project specifics go in the `.local.md` overlay.")
     elif plant == "canonical-removed":
         lines = [ln for ln in lines if overlay_line(role) not in ln]
+    elif plant == "bsd-pass-twice":
+        lines.append(f"If it is not preloaded, Read `.claude/skills/{BSD_PASS_PATH}` first.")
+    elif plant == "bsd-pass-removed":
+        lines = [ln.replace(f"`.claude/skills/{BSD_PASS_PATH}`", "the skill").replace(
+            BSD_PASS_PATH, "the skill") for ln in lines]
     elif plant == "canonical-twice":
         at = next(i for i, ln in enumerate(lines) if overlay_line(role) in ln)
         lines.insert(at + 1, overlay_line(role))
@@ -571,6 +590,9 @@ _PREAMBLE_PLANTS = {
     "local-md-in-frontmatter": "`.local.md` named on 1 line(s) other than the canonical",
     "canonical-removed": "0 canonical overlay line(s)",
     "canonical-twice": "2 canonical overlay line(s)",
+    # L332 F2: on the ch-bsd core, one bsd-pass sentence; a second copy and a removal both fail
+    "bsd-pass-twice": "`bsd-pass/SKILL.md` named 2 time(s)",
+    "bsd-pass-removed": "`bsd-pass/SKILL.md` named 0 time(s)",
     "missing-marker": "0 practice-stance marker line(s)",
     "marker-outside": "the practice-stance marker is outside #project-profile",
     "skills-line": "a `skills:` key in the frontmatter",
@@ -583,7 +605,7 @@ def test_core_preamble_fails_on_a_planted_input(plant):
     in the frontmatter: task-H1.c AC-7), a missing marker (and one moved out of the preamble), a
     `skills:` line. Each is the one problem reported."""
     files = dict(_packaged_markdown())
-    name = _PLANT_CORE
+    name = "agents/ch-bsd.md" if plant.startswith("bsd-pass") else _PLANT_CORE
     assert name in files, f"{name} is not packaged"
     role = name.split("/")[1][:-3]
     assert preamble_problems(role, files[name]) == [], "the unplanted core is not clean"
