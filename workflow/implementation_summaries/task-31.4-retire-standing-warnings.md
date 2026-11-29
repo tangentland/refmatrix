@@ -398,4 +398,17 @@ failed its named test; none hung (each lane file ran in 2.7 to 3.0 s). {#mutatio
 
 ## The tip {#tip-run}
 
-TIP_PLACEHOLDER
+At `2b9abb3e` (this summary's first commit), which the gate now lints too: {#tip-lead}
+
+- **The gate, `HOME=<scratch>/home-d9`:** exit 0, `gmd lint: 1439 files, 1436 GMD docs, 0
+  errors, 0 warnings [phase 2 cross-doc] (strict: warnings fail)`; parity 0 divergent; ledger
+  anchors 18 docs, 332 bullets, 0 findings (`task-31.4/gate-final-2b9abb3e-d9home.log`).
+- **The gate, real home:** exit 1, `0 errors, 5 warnings`, all `unknown-verb`, the five D9 lines;
+  `lint-gmd: lint exit 1, anchor parity exit 0, ledger anchors exit 0`
+  (`task-31.4/gate-final-2b9abb3e-realhome.log`).
+- **Lane `314-final-2b9abb3e`** (mini): `test_gmd_zero_warnings`, `test_gmd_gate_tree` (it
+  imports the changed verdict) and the nine repo guards, 388 passed, exit 0.
+- **`devtree`, the five files:** D9 home 127 passed, 1 skipped; real home 3 failed, 124 passed,
+  1 skipped, the same three E lines as [[#verify-list]] (`task-31.4/devtree-final-2b9abb3e-*.log`).
+
+The commit that records this section changes only this section. {#tip-body}
