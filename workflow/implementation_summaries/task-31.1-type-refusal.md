@@ -292,3 +292,39 @@ the refused `Doc` (it reaches no table, and its doc-level checks do not read it)
 mutation 11 is killable as contracted; (3) the watch flush's log shape changed from two lines
 to one on a refusal ([[#changes]]), which RED's AC-4 daemon test requires.
 
+
+## Fold of bsd-311 r1 (ruling L349) {#fold}
+
+bsd-311 r1: 1 BULLSHIT, 1 GATE, 0 SKETCHY, 2 MEH. M1 and M2 went to bug rows that 31.6's entry
+owns. red-311 wrote the B1 and G1 tests on `task-31.1-fold-red` (`f61fe7a1`, from `11ce527c`),
+and GREEN merged it as `afe8ab0f`. {#fold-lead}
+
+- **B1, a file `rmx ingest` refused is stamped, so later syncs skip it.** The code+docs
+  route's markdown semantic pass stamps the file's mtime. At the sync mtime gate,
+  `_gmd_route_pending` called `parse_gmd`, which raises `GmdFrontmatterError` on such a file,
+  and a bare `except` returned False ("not pending"). Every later sync then counted the file
+  `skipped_unchanged`. **Fix (`cbda415e`):** a parse that raises is pending, so `_sync_one`
+  reaches its pre-check and refuses the file, named, on every sync. Any other parse failure
+  reaches the GMD pass, whose guard names the file in `gmd_refused`. No error is read as
+  "unchanged". A store error from the hash lookup is no longer caught and propagates.
+- **One site, not two.** My first fold (`ea9242ef`) put an explicit `frontmatter_refusal`
+  check before an `except` that returned True. Each of those two checks catches the B1 input
+  on its own, so the lead's two mutants ("revert the pending rule", "restore the bare except")
+  would each have been masked by the other. `cbda415e` keeps one rule at one site. It covers
+  the same inputs, because `parse_gmd` raises on exactly `frontmatter_refusal`'s reasons. The
+  two mutants are then the same edit (`except: return False`), shown in [[#fold-mutants]].
+- **G1 (bug-382's test).** red-311's
+  `test_ac4_rmx_watch_prints_each_refusal_and_keeps_watching` drives `rmx watch`; the code it
+  tests is unchanged from `11ce527c`.
+
+**Verify** (`311-green-fold-verify.log`, mini, `cbda415e`): **755 passed, 0 failed**. It
+covered 25 files: RED's files including both fold tests, every test that imports `sync`, and
+the nine repo guards. The repo gate (`lint-gmd.sh`) exits 0. {#fold-verify}
+
+**Mutants** (scratch commits built by git plumbing; the working tree was never edited): {#fold-mutants}
+
+| mutant | sha | killing test | tally | E line |
+|---|---|---|---|---|
+| revert the pending rule = restore the bare `except` (`except Exception: return False`) | `2138899f` | `test_ac4_a_file_rmx_ingest_refused_is_refused_again_by_every_sync_route` | 2 failed (`list-id`, `list-title`) | `rmx sync -f (unchanged since the refused ingest): rmx sync exited 0 over a refused file` |
+| `rmx watch` echo off (`if refused and False:`, bsd's G1 shape) | `cb0f5348` | `test_ac4_rmx_watch_prints_each_refusal_and_keeps_watching` | 1 failed | ``rmx watch` printed 0 refusal line(s) naming …/docs/a.md, wanted 1`` |
+
