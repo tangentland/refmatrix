@@ -147,34 +147,42 @@ _AC1_OPTIONS = {
     # task-I1.b3 D1 / RED's trap 1 (lead ruling 2026-11-26): a tool event's dispatcher entry
     # renders only when a compiled unit's outcome lands on it.
     "tool-units-deny-gate": dict(),
+    "tool-units-context": dict(),
     "tool-units-post-fallback": dict(),
 }
 
 # The local units of each tool-entry case: deny and gate land on PreToolUse only (the gate's
 # text comes from sample-skill, which is not dispatched); sample-context is a `context` inject
-# whose `fallback: post` lands on PostToolUse while CONTEXT_VERIFIED is off.
+# with `fallback: post`. task-I1.v (L284): CONTEXT_VERIFIED is on, so in this checkout it lands
+# on PreToolUse only (`tool-units-context`); its `post` fallback lands on PostToolUse only in a
+# release with the probes off (`tool-units-post-fallback`, a branch the code keeps).
 _TOOL_UNITS = {"tool-units-deny-gate": ("sample-deny", "sample-gate", "sample-skill"),
+               "tool-units-context": ("sample-context",),
                "tool-units-post-fallback": ("sample-context",)}
 
 
 def _tool_entries_follow_the_units(option: str) -> None:
     """task-I1.b3 D1 + RED's trap 1: with every b3 event in the option, after a real
     `install-hooks --apply`, a project whose units deliver only at PreToolUse (deny, gate)
-    renders exactly one PreToolUse dispatcher entry and NO PostToolUse one; a project whose only
-    unit is a `context` inject falling back to `post` renders exactly one PostToolUse entry
-    (and a PreToolUse one only if CONTEXT_VERIFIED is on, since only then does the unit land
-    there)."""
+    renders exactly one PreToolUse dispatcher entry and NO PostToolUse one. A project whose only
+    unit is a `context` inject with `fallback: post`: `tool-units-context` (task-I1.v, L284:
+    CONTEXT_VERIFIED on) renders exactly one PreToolUse entry and NO PostToolUse one;
+    `tool-units-post-fallback` (a release with the probes off) exactly one PostToolUse entry and
+    NO PreToolUse one.
+    Base (`902d4649`, CONTEXT_VERIFIED off): `tool-units-context` renders the PostToolUse entry
+    and no PreToolUse one."""
     from refmatrix import instructions
     root, proj = iu.sandbox()
     iu.install_local(proj, _TOOL_UNITS[option])
-    if option == "tool-units-post-fallback":
+    if option in ("tool-units-context", "tool-units-post-fallback"):
         # L303 (2), kept at the I1.c merge (lead, 2026-11-28): the project's ONLY unit is the
         # context inject, so no packaged unit may land on PreToolUse. On this checkout's package
         # the I1.c denies always do, which makes the trap-1 check below vacuous; a refmatrix that
         # ships no unit renders the block (`--apply --instructions` in the child, so the child's
         # package decides the entries), and its packaged events are empty.
         import tempfile
-        site = iu.build_no_unit_site(Path(tempfile.mkdtemp(prefix="nounit-")))
+        site = iu.build_no_unit_site(Path(tempfile.mkdtemp(prefix="nounit-")),
+                                     probes_off=option == "tool-units-post-fallback")
         pp = dict(PYTHONPATH=iu.overlay_pythonpath(site))
         r = iu.rmx(root, "install-hooks", "--no-git", "--no-briefing", "--no-agent-env",
                    "--no-search", "--apply", "--force", "--instructions",
@@ -200,12 +208,11 @@ def _tool_entries_follow_the_units(option: str) -> None:
             f"{sorted(packaged)}), yet {len(post)} PostToolUse dispatcher entr(y/ies) "
             f"rendered: {[hk['command'][-90:] for _e, hk in post]}")
         return
-    assert len(post) == 1, f"D1: the post fallback lands on PostToolUse; got {len(post)} entries"
-    want_pre = 1 if instructions.CONTEXT_VERIFIED else 0   # packaged is empty here (L303 (2))
-    assert not packaged, packaged
-    assert len(pre) == want_pre, (
-        f"D1/trap 1: PreToolUse entries {len(pre)}, want {want_pre} "
-        f"(CONTEXT_VERIFIED={instructions.CONTEXT_VERIFIED})")
+    assert not packaged, packaged                          # empty here (L303 (2))
+    want_pre, want_post = (1, 0) if option == "tool-units-context" else (0, 1)
+    assert (len(pre), len(post)) == (want_pre, want_post), (
+        f"D1/trap 1 ({option}): PreToolUse / PostToolUse dispatcher entries "
+        f"{len(pre)} / {len(post)}, want {want_pre} / {want_post}")
 
 
 @pytest.mark.parametrize("option", list(_AC1_OPTIONS))

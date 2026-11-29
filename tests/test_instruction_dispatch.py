@@ -14,7 +14,8 @@ instruction_units_support.py`, section "task-I1.b3"). Real states only: real rea
 directories, a real missing / broken compiled table, real stores present and absent. The only
 doubles are PATH shims (`rmx`, `python3`, `git`) in a `$HOME/bin` set for one child, which are
 process boundaries registered in `workflow/test_mock_registry.md`. The probe constants
-(`instructions.ASK_VERIFIED`, `CONTEXT_VERIFIED`) are read, never set. No daemon is up; AC-1
+(`instructions.ASK_VERIFIED`, `CONTEXT_VERIFIED`) are never set in this process; their off
+state runs as a copy of the package with the two literals off (`iu.probe_off_apply`, I1.v). No daemon is up; AC-1
 has one case beside a held writer lock (risk 5).
 
 Contracts these tests pin where the spec leaves a choice (RED's traps, `workflow/review-output/
@@ -355,7 +356,8 @@ def test_prefilter_starts_no_process(case, tmp_path):
     Python runs, decides nothing and prints nothing). The PreToolUse dispatcher entry carries
     no `matcher` (D1: the prefilter decides); the PostToolUse entry's `matcher` is exactly the
     tools its units bind (L319, amending D1 for PostToolUse only; L314 (5)): `Bash|Edit` in this
-    project, the packaged checks binding Bash and `sample-context`'s `post` fallback Edit.
+    project, the packaged checks binding Bash and `sample-post`'s `post` Edit (task-I1.v:
+    `sample-context` is delivered beside the call now that CONTEXT_VERIFIED is on).
     HEAD: no dispatcher command is generated."""
     form, event, tool, ti, starts = _AC2[case]
     root, proj, hooks = _setup()
@@ -375,7 +377,7 @@ def test_prefilter_starts_no_process(case, tmp_path):
         "python": iu.recording_shim(sentinel, py3, "python"),
     })
     env_in = iu.tool_env(proj, S, event, tool, ti(proj), **form)
-    for lit in ("rmfoo", "shipit", "migrations/"):
+    for lit in ("rmfoo", "shipit", "migrations/", "dropdb", "postdir/"):
         if not starts:
             assert lit not in json.dumps(env_in), f"fixture: the miss envelope holds {lit!r}"
     r = iu.fire_dispatch(root, hooks, env_in, env=iu.hook_env(root, HOME=str(home)), timeout=60)
@@ -663,54 +665,67 @@ def test_never_allows():
     assert ran, "no envelope reached a generated dispatcher command"
 
 
-def test_probe_gated_modes():
-    """AC-5 (D4, ADR-0007 #t3-fallbacks), under the COMMITTED constants. `sample-context` is a
-    `context` inject with `fallback: post`. CONTEXT_VERIFIED on -> the PreToolUse dispatcher
-    returns `additionalContext` with its text and NO `permissionDecision`; off (P1b pending) ->
+@pytest.mark.parametrize("probe", ["committed", "probe-off"])
+def test_probe_gated_modes(probe):
+    """AC-5 (D4, ADR-0007 #t3-fallbacks). `sample-context` is a `context` inject with
+    `fallback: post`; `sample-ask` an `ask` on `dropdb`.
+    `committed` (task-I1.v, L284: P1b and P2 held, both constants on): the PreToolUse
+    dispatcher returns `additionalContext` with the context text and NO `permissionDecision`,
+    writes `injected`, and nothing comes after the call; `dropdb` returns
+    `permissionDecision: ask` with the ask text and writes `asked`.
+    `probe-off`: a release with the probes off (`iu.probe_off_apply`: a copy of this package
+    whose two literals are off compiles, renders and decides), the branches the code keeps:
     PreToolUse returns nothing and the PostToolUse dispatcher of the same call returns
-    `additionalContext` with its text (hookEventName PostToolUse) and writes `injected`.
-    ASK_VERIFIED on -> `sample-ask` compiles and its call returns `permissionDecision: ask`
-    with an `asked` row; off (P2 pending) -> `dropdb` reaches no unit (nothing), and the unit
-    is refused at `--apply` with the compiled file unchanged (b1's rule, through the CLI).
-    HEAD: no dispatcher command is generated."""
-    from refmatrix import instructions
-    root, proj, hooks = _setup()
+    `additionalContext` with the text (hookEventName PostToolUse) and writes `injected`;
+    `sample-ask` is refused at `--apply` with the compiled file unchanged, and `dropdb` reaches
+    no unit.
+    Base (`902d4649`, both off): `committed` fails: `--apply` refuses `sample-ask` (a local
+    sample now), and the context is not delivered beside the call."""
+    root, proj = iu.sandbox()
+    if probe == "committed":
+        iu.install_local(proj)
+        r = iu.apply(root)
+        assert r.returncode == 0, f"fixture: --apply failed: {iu.out_of(r)[-1500:]}"
+        hooks, extra = iu.dispatch_hooks(proj), {}
+    else:
+        iu.install_local(proj, tuple(x for x in iu.LOCAL_SAMPLES if x != "sample-ask"))
+        extra, hooks = iu.probe_off_apply(root)
     edit = iu.tool_env(proj, S, "PreToolUse", "Edit",
                        {"file_path": str(proj / "migrations" / "0007_add.sql"),
                         "old_string": "a", "new_string": "b"})
     before = len(_ledger(root))
-    pre = iu.fire_dispatch(root, hooks, edit, timeout=60)
-    post = iu.fire_dispatch(root, hooks, iu.as_post(edit), timeout=60)
-    if instructions.CONTEXT_VERIFIED:
-        out = iu.hso(pre)
-        assert out and "SAMPLE-CONTEXT-TEXT" in str(out.get("additionalContext")), out
-        assert "permissionDecision" not in out, out
-        iu.assert_nothing(post, "context delivered at PreToolUse: no post")
-    else:
-        iu.assert_nothing(pre, "context unverified: nothing beside the call")
-        out = iu.hso(post)
-        assert out is not None, f"fallback post: nothing at PostToolUse; {post.stderr[-600:]!r}"
-        assert out.get("hookEventName") == "PostToolUse", out
-        assert "SAMPLE-CONTEXT-TEXT" in str(out.get("additionalContext")), out
-        assert "permissionDecision" not in out, out
-        assert "injected" in [x.get("outcome") for x in _ledger(root)[before:]
-                              if x.get("unit") == "sample-context"], _ledger(root)[before:]
-
+    pre = iu.fire_dispatch(root, hooks, edit, timeout=60, **extra)
+    post_env = iu.as_post(edit)
+    posts = [iu.run_entry(hk["command"], root, post_env, timeout=60, **extra)
+             for _e, hk in iu.dispatch_hooks_of(hooks, "PostToolUse", post_env)]
+    rows = [x.get("outcome") for x in _ledger(root)[before:] if x.get("unit") == "sample-context"]
     dropdb = iu.bash_env(proj, S, "dropdb scratch")
-    if instructions.ASK_VERIFIED:
-        iu.install_local(proj, ("sample-ask",))
-        r = iu.apply(root)
-        assert r.returncode == 0, iu.out_of(r)[-1500:]
-        hooks = iu.dispatch_hooks(proj)
+    if probe == "committed":
+        out = iu.hso(pre)
+        assert out and "SAMPLE-CONTEXT-TEXT" in str(out.get("additionalContext")), (
+            out, pre.stderr[-600:])
+        assert "permissionDecision" not in out, out
+        for r in posts:
+            iu.assert_nothing(r, "context delivered at PreToolUse: nothing after the call")
+        assert rows == ["injected"], rows
         out = iu.hso(iu.fire_dispatch(root, hooks, dropdb, timeout=60))
         assert out and out.get("permissionDecision") == "ask", out
         assert "SAMPLE-ASK-TEXT" in str(out.get("permissionDecisionReason")), out
         assert "asked" in iu.ledger_outcomes(root, "sample-ask")
         return
-    iu.assert_nothing(iu.fire_dispatch(root, hooks, dropdb, timeout=60), "ask unverified")
+    iu.assert_nothing(pre, "context unverified: nothing beside the call")
+    assert len(posts) == 1, f"the post fallback needs one PostToolUse entry; got {len(posts)}"
+    out = iu.hso(posts[0])
+    assert out is not None, f"fallback post: nothing at PostToolUse; {posts[0].stderr[-600:]!r}"
+    assert out.get("hookEventName") == "PostToolUse", out
+    assert "SAMPLE-CONTEXT-TEXT" in str(out.get("additionalContext")), out
+    assert "permissionDecision" not in out, out
+    assert rows == ["injected"], rows
+    iu.assert_nothing(iu.fire_dispatch(root, hooks, dropdb, timeout=60, **extra),
+                      "ask unverified")
     table = iu.compiled_bytes(proj)
     iu.install_local(proj, ("sample-ask",))
-    r = iu.apply(root)
+    r = iu.apply(root, **extra)
     assert r.returncode != 0 and "sample-ask" in iu.out_of(r), iu.out_of(r)[-1500:]
     assert iu.compiled_bytes(proj) == table
 
@@ -1000,7 +1015,7 @@ def test_sidecar_faults_still_decide(case):
 def _post_twice_unit(proj: Path) -> Path:
     """An inject bound on PostToolUse (`mode: post`) AND on PreToolUse (`mode: context`,
     `fallback: post`): while CONTEXT_VERIFIED is off both binds land on the same PostToolUse
-    call."""
+    call (task-I1.v: so the case runs on the probe-off release)."""
     env = {"session_id": "fixture-session", "tool_name": "Edit"}
     bind = {"tool": "Edit", "match": {"file_path": "twicedir/[^/]+$"}, "prefilter": "twicedir/"}
     fm = {"gmd": "0.1", "id": "post-twice",
@@ -1039,9 +1054,11 @@ def test_post_delivery_is_once(once):
     `7b6c8bef`: passes; kills X9 (the dedupe of the fallback items removed)."""
     root, proj = iu.sandbox()
     _post_twice_unit(proj)
-    r = iu.apply(root)
-    assert r.returncode == 0, f"fixture: --apply failed: {iu.out_of(r)[-1500:]}"
-    hooks = iu.dispatch_hooks(proj)
+    # task-I1.v (L284): CONTEXT_VERIFIED is on in this checkout, so the PreToolUse bind is
+    # delivered beside the call and only the PostToolUse bind lands on PostToolUse. The two
+    # meet on one PostToolUse call only in a release with the probes off, where the dedupe
+    # (a branch the code keeps) is reached: the case runs that release.
+    extra, hooks = iu.probe_off_apply(root)
     before = len(_ledger(root))
     edit = iu.tool_env(proj, S, "PreToolUse", "Edit",
                        {"file_path": str(proj / "twicedir" / "a.txt"), "old_string": "a",
@@ -1050,7 +1067,7 @@ def test_post_delivery_is_once(once):
     if once == "once-dir-read-only":
         iu.unwritable(locked)
     try:
-        res = iu.fire_dispatch(root, hooks, iu.as_post(edit), timeout=60)
+        res = iu.fire_dispatch(root, hooks, iu.as_post(edit), timeout=60, **extra)
     finally:
         if once == "once-dir-read-only":
             iu.restore(locked)
