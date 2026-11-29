@@ -713,6 +713,32 @@ _GMD_INTO_ROW = ("mentions", "titles", "aliases", "lead")
 _GMD_OUT_OF_ROW = ("part-of", "imports")
 
 
+def kept_other_end_sql(alias: str, n_rows: int) -> str:
+    """The SQL condition under which a link a re-derive would clear is KEPT,
+    judged on its OTHER end `alias` (an `entities` alias); `n_rows` `?`
+    placeholders follow for the re-derived doc's own row ids.
+
+    Rulings L328 / L330 (1), 2026-11-29: the catalog keeps no provenance for the
+    body-link types (`rmx link` writes no evidence row), so the pin is the
+    provenance, per the `rmx link` / `--no-protect` contract. A link is kept
+    when its other end is a learned `query/...` concept, or is pinned --
+    directly, or through the canonical its `same_as` names (`rmx add concept
+    note-manual` pins `note_manual`; `rmx link note-manual X` links the dash
+    variant) -- AND lies outside the doc's own rows. A link between two rows of
+    the doc being re-derived (part-of child -> parent) is the GMD pass's and is
+    cleared whatever either row's pin (L326: a pin keeps the row, never its
+    stale links). A default manual link between two rows of one doc is the
+    stated under-match (bsd-311r6 c-B1)."""
+    marks = ", ".join("?" for _ in range(n_rows))
+    return (f"({alias}.name LIKE 'query/%' OR ((COALESCE({alias}.protected, 0) = 1 "
+            f"OR EXISTS (SELECT 1 FROM entity_links sa "
+            f"JOIN linkage_types slt ON slt.id = sa.linkage_id "
+            f"JOIN entities cc ON cc.id = sa.entity_id "
+            f"WHERE sa.concept_id = {alias}.id AND slt.name = 'same_as' "
+            f"AND COALESCE(cc.protected, 0) = 1)) "
+            f"AND {alias}.id NOT IN ({marks})))")
+
+
 def _clear_previous_links(store: Store, row_ids: "list[int]", file: str, *,
                           into: "tuple[str, ...]" = _GMD_INTO_ROW,
                           out_of: "tuple[str, ...]" = _GMD_OUT_OF_ROW,
@@ -727,21 +753,18 @@ def _clear_previous_links(store: Store, row_ids: "list[int]", file: str, *,
     and deleted `rel:` edges -- BM25 ranked an anchor for words it no longer
     holds, and the typed graph kept edges the text deleted.
 
-    Kept: every link whose OTHER end is a learned (`query/...`) concept, and,
-    on the `into` linkages, one whose concept end is protected (a manual
-    `rmx link`, a learned hit) directly or through the canonical concept its
-    `same_as` names (a multi-word name's dash / space variant: the pin is on
-    the underscore form, the link on the variant); inbound edges, whose
-    linkages are not here.
-    On the `out_of` linkages the other end is itself a GMD row, so its
-    protection says nothing about who made the link and does not keep it.
-    The doc's own outgoing `rel:` edges go by evidence key: every `rel:`
-    evidence row of `file` whose citing side is a kept row (the evidence
-    itself is cleared by pass 2's `clear_rel_evidence`)."""
+    Both legs keep what `kept_other_end_sql` keeps (L328, L330 (1)): the `into`
+    linkages judge the concept end, the `out_of` linkages the entity end, so a
+    default `rmx link --type part-of adoc#sec edoc` survives while the doc's
+    own `part-of child -> parent` is cleared. Inbound edges are never selected
+    (their linkages are not here). The doc's own outgoing `rel:` edges go by
+    evidence key: every `rel:` evidence row of `file` whose citing side is a
+    kept row (the evidence itself is cleared by pass 2's `clear_rel_evidence`)."""
     if not row_ids:
         return 0
     con = store._connect()
     marks = ", ".join("?" for _ in row_ids)
+    n = len(row_ids)
     rows: list[tuple[str, int, int]] = []
     if into:
         rows += [(r[0], int(r[1]), int(r[2])) for r in con.execute(
@@ -750,16 +773,8 @@ def _clear_previous_links(store: Store, row_ids: "list[int]", file: str, *,
             f"JOIN entities c ON c.id = el.concept_id "
             f"WHERE el.entity_id IN ({marks}) "
             f"AND lt.name IN ({', '.join('?' for _ in into)}) "
-            f"AND COALESCE(c.protected, 0) = 0 AND c.name NOT LIKE 'query/%' "
-            # pinned through its canonical: `rmx add concept note-manual` pins
-            # `note_manual`, and `rmx link note-manual X` links the variant row
-            # `note-manual` (its `same_as` points at the pinned canonical)
-            f"AND NOT EXISTS (SELECT 1 FROM entity_links sa "
-            f"JOIN linkage_types slt ON slt.id = sa.linkage_id "
-            f"JOIN entities cc ON cc.id = sa.entity_id "
-            f"WHERE sa.concept_id = c.id AND slt.name = 'same_as' "
-            f"AND COALESCE(cc.protected, 0) = 1)",
-            (*row_ids, *into)).fetchall()]
+            f"AND NOT {kept_other_end_sql('c', n)}",
+            (*row_ids, *into, *row_ids)).fetchall()]
     if out_of:
         rows += [(r[0], int(r[1]), int(r[2])) for r in con.execute(
             f"SELECT lt.name, el.concept_id, el.entity_id FROM entity_links el "
@@ -767,8 +782,8 @@ def _clear_previous_links(store: Store, row_ids: "list[int]", file: str, *,
             f"JOIN entities t ON t.id = el.entity_id "
             f"WHERE el.concept_id IN ({marks}) "
             f"AND lt.name IN ({', '.join('?' for _ in out_of)}) "
-            f"AND t.name NOT LIKE 'query/%'",
-            (*row_ids, *out_of)).fetchall()]
+            f"AND NOT {kept_other_end_sql('t', n)}",
+            (*row_ids, *out_of, *row_ids)).fetchall()]
     if with_rel:
         rows += [(r[0], int(r[1]), int(r[2])) for r in con.execute(
             f"SELECT DISTINCT lt.name, ev.concept_id, ev.entity_id FROM linkage_evidence ev "
