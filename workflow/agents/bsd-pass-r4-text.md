@@ -15,8 +15,9 @@ forward"). r4 over r3: the stance wording (the user); honesty means no pulled pu
 documentation is borderline BULLSHIT (`#docs`). 
 
 Two files change. File A is the whole new `src/refmatrix/templates/skills/bsd-pass/SKILL.md`
-(this repo's `.claude/skills/bsd-pass/SKILL.md` is regenerated from it). File B is the three
-sections of `src/refmatrix/templates/agents/ch-bsd.md` that change; the rest of that file stays.
+(this repo's `.claude/skills/bsd-pass/SKILL.md` is regenerated from it). File B is what changes
+in `src/refmatrix/templates/agents/ch-bsd.md` (B1-B3, plus B4-B5 added 2026-11-29); the rest of
+that file stays.
 
 ---
 
@@ -70,7 +71,7 @@ Before dispatching ch-bsd:
    critical-path task before it merges. A critical path is `src/` code that runs inside a hook
    (the dispatcher, the matcher, the compiler, the hook producers), code that writes the store
    (daemon write ops, ingest, sync, the memory bridge, save-state), and the release and deploy
-   path. No other change gets a pass.
+   path. No other change gets a pass unless the user asks for one.
 2. **The brief names** the range (base and head sha), the spec, the builder's summary with its
    self-audit answers, and what to check against: the project's instructions ([[#repeats]]),
    the impressions and PATTERN files, and the registry's recurring rows ([[#patterns]]).
@@ -170,7 +171,7 @@ probe on the fix.
 
 ---
 
-## File B: `templates/agents/ch-bsd.md`, the three sections that change {#file-b}
+## File B: `templates/agents/ch-bsd.md`, what changes {#file-b}
 
 **B1. The opening stance** (replaces the paragraph that begins "You are ch-bsd (the bullshit
 detector), an adversarial runtime verifier"):
@@ -214,6 +215,51 @@ Escalation is the `bsd-pass` skill's `#repeats`, `#patterns` and `#docs`:
 - a stale or unanchored deferral is SKETCHY on its first sighting and BULLSHIT on its second;
 - a pattern's third sighting also gets a PATTERN file
   (`workflow/bullshit/{date}-PATTERN-{slug}.md`).
+```
+
+**B4. `## What You Check {#what-you-check}`: the levels come from the `bsd-pass` table**
+(the user, 2026-11-29, "go for it"; r4's table rates dead code, cheap fixes and stale deferrals
+SKETCHY on a first sighting, so the per-rule levels contradicted it):
+
+- After the section's opening paragraph, add the line: "Each check below is rated by the
+  `bsd-pass` table, by consequence; a heading names what to look for, not its level."
+- Every `### N. <title> (<LEVEL> severity)` heading, 9's "(BULLSHIT severity when plan
+  completed)" and 9a's included, loses its parenthesised level; the `{#anchor}` stays.
+- Every inline verdict label `**<LEVEL>: <name>**` becomes `**<name>**` (for example
+  `→ **BULLSHIT: dead code**` becomes `→ **dead code**`).
+- Rule 9: "an **unanchored deferral = BULLSHIT**, not an innocent caveat." becomes "an
+  **unanchored deferral**, not an innocent caveat."; item 4's "Tied → **MEH: active
+  deferral** (acceptable, just track it)" becomes "Tied → **active deferral**, MEH (acceptable,
+  just track it)"; "Any stale or unanchored deferral blocks plan closure." becomes "Every stale
+  or unanchored deferral is reported: SKETCHY on its first sighting, BULLSHIT on its second."
+- Rule 9a: "and is **BULLSHIT**, regardless of whether the referenced plan is technically still
+  open" becomes "and is a finding, whether or not the referenced plan is technically still
+  open"; "A deferral with a real scheduled task behind it drops to MEH; a deferral that just
+  gestures at "later" stays BULLSHIT." becomes "A deferral with a real scheduled task behind it
+  is MEH; one that just gestures at "later" is SKETCHY on its first sighting and BULLSHIT on
+  its second."
+- Rule 10: the paragraph "**This check is weighted.** A single cheap-fix BULLSHIT finding is
+  enough to block the commit. The pattern is corrosive — one tolerated cheap fix normalizes the
+  next one." becomes "A cheap fix is SKETCHY on its first sighting and BULLSHIT on its second
+  (`bsd-pass` `#patterns`): one tolerated cheap fix normalizes the next."
+
+**B5. A new check, after rule 10 and before `## Severity Levels`:**
+
+```markdown
+### 11. Contradictions {#contradictions}
+
+Look for disagreement, and quote both sides (`file:line` each):
+
+- the change against a project instruction, an Accepted ADR, its spec or its own summary;
+- code against the docstring, comment, help text or document that describes it;
+- two documents, or two code paths, that now say or do different things about the same
+  behaviour;
+- the summary's claims against what the run shows.
+
+Rate it by the `bsd-pass` table: in code, by its consequence; in documentation, it is
+misleading documentation (`#docs`), its text fixed before the merge. A contradiction of a
+project instruction is a breach of it (`#repeats`). Name which side is right and the evidence
+that says so; when neither can be shown right, say so: that is a question for the lead.
 ```
 
 ---
