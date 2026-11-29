@@ -437,6 +437,8 @@ def test_a_read_before_an_edit_is_required_not_ignored(tmp_path):
 
 def test_unjoined_records_are_counted_in_both_directions(tmp_path):
     f = Fx()
+    f.prompt("before the capture", scan=[blk("content", "delivered", ["docs/z.md"])],
+             record=False)
     f.prompt("joined", scan=[blk("content", "delivered", ["docs/a.md"])])
     f.prompt("no hook", scan=[blk("content", "delivered", ["docs/b.md"])], hook=False)
     f.prompt("no record", scan=[blk("content", "delivered", ["docs/c.md"])], record=False)
@@ -444,9 +446,28 @@ def test_unjoined_records_are_counted_in_both_directions(tmp_path):
     s, _, out = run(tmp_path, write_inputs(tmp_path / "in", f))
     j = s["join"]
     assert (j["records"], j["joined"], j["records_unjoined"]) == (2, 1, 1)
-    assert (j["hooks"], j["hooks_unjoined"]) == (3, 2)
+    assert (j["hooks"], j["hooks_unjoined"]) == (4, 3)
+    # a hook before the first capture record is unjoined, and said apart (the capture's start)
+    assert j["hooks_before_capture"] == 1
     assert j["joined_by_text"] == 1
-    assert "records_unjoined=1" in out and "hooks_unjoined=2" in out
+    assert "records_unjoined=1" in out and "hooks_unjoined=3" in out
+    assert "before_capture=1" in out
+
+
+def test_each_discovery_call_of_a_bash_line_is_its_own_candidate(tmp_path):
+    """Found on the read-only real-data smoke run (SA-1): two greps in one Bash line shared one
+    tool use id, so they got ONE pair id and the ignored count halved."""
+    f = Fx()
+    f.prompt("p", scan=[blk("symbol_named", "delivered", ["alpha_fn", "beta_fn"])])
+    f.call("Bash", {"command": "grep -rn alpha_fn src; grep -rn beta_fn src"}, cid="c_two")
+    s, _, _ = run(tmp_path, write_inputs(tmp_path / "in", f))
+    cand = [json.loads(x) for x in (tmp_path / "out" / "candidates.jsonl").read_text()
+            .splitlines()]
+    assert len({c["pair"] for c in cand if c["class"] == "ignored"}) == 2
+    assert s["ignored"]["candidates"] == 2
+    rows = [json.loads(x) for x in (tmp_path / "out" / "calls.jsonl").read_text().splitlines()]
+    assert [(r["tool_use_id"], r["sub"], r["class"]) for r in rows] == [
+        ("c_two", 0, "ignored"), ("c_two", 1, "ignored")]
 
 
 def test_the_report_holds_counts_only(tmp_path):
@@ -692,7 +713,8 @@ def test_the_summary_format_is_pinned(tmp_path):
     assert set(s["primer"]) == PRIMER_KEYS
     assert set(s["join"]) == {"records", "records_in_scope", "records_other_channel", "joined",
                               "joined_by_text", "joined_by_time_only", "records_unjoined",
-                              "hooks", "hooks_unjoined", "malformed_lines", "join_rate"}
+                              "hooks", "hooks_unjoined", "hooks_before_capture",
+                              "malformed_lines", "join_rate"}
     assert set(s["window"]) == {"prompts", "prompts_joined", "sessions", "segments",
                                 "segments_20plus"}
     for k in s["kinds"].values():
