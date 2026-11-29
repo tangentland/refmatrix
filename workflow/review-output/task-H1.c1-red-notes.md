@@ -158,3 +158,62 @@ rest are accepted as pinned. {#traps-ruled}
 - D2: "another manifest is not read for dependencies, and the line says so".
 
 {#untested-body}
+
+## Fold RED (L332, bsd-h1c1 r1) {#fold-l332}
+
+Base is green's `6299c231`, where I1.c is merged. The RED sha is `0a6c0819` on
+`red-h1c1-fold`. The lane log is `h1c1-fold-red-0a6c0819.log` (group A, AC power,
+`--timeout=900`): the five task files plus the nine repo guards give **31 failed, 554 passed,
+1 skipped**. Every failure is one of the new or amended cases, and no guard failed.
+{#fold-summary}
+
+| case | finding | E line at `6299c231` |
+|---|---|---|
+| `test_hooks.py::test_core_preamble[13 roles]` | B1, amended AC-7 | `0 canonical overlay line(s); want exactly one: 'If your preloaded skills do not include ...'` (ch-bsd also: `lacks the bsd-pass fallback`) |
+| `test_core_preamble_fails_on_a_planted_input[9 plants]` (new plants: canonical-removed, canonical-twice, bsd-pass-fallback-removed) | B1 | `the unplanted core is not clean` |
+| `test_composition.py::test_overlay_skill[uncomposed-init-force]` | B1 probe 1 | `the refreshed ch-bsd core does not point at its overlay` |
+| `…::test_overlay_skill[composed-core-line]` | B1 | `the ch-test-engineer core lacks the canonical line` |
+| `test_repo_hooks_in_sync.py::test_this_checkouts_agents_reach_their_overlays` | B1 probe 2 | `installed agents without the canonical overlay line (L332): ch-alignment.md …` |
+| `test_hooks_reproducible.py::test_check_classes[sidecar-*@composed]` (3) | G1, G2 | pass at HEAD: HEAD is correct. These are the killing tests below. |
+| `…::test_detection[unmatched]` | M1 | `assert None == ['.zzq']`: `unmatched` holds counts, `{'.zzq': 6}` |
+| `…::test_detection[unmatched-python]` | M1 | `no line says the python pack has cells only` |
+| `…::test_agent_render[unreadable-target]` | M2 | `an unreadable target is a traceback` |
+| `…::test_roster_and_choices[scope-user]` | M3 | `--roster with --scope user was accepted` |
+| `…::test_roster_and_choices[no-project-root]` | M4 | `--roster with no project root was accepted` (it wrote `<sandbox home>/.claude/settings.json`) |
+| `…::test_agent_render[core-with-skills]` | M5 | `a core that already has `skills:` was rendered` |
+
+{#fold-e-lines}
+
+| mutant | where | killed by |
+|---|---|---|
+| bsd x1 (`06666676`, with tests: `a2e1c17e`) | composed `_remove_stale_sidecar` dropped | **run:** `sidecar-stale-removed@composed` (the uncomposed three survive). Log `h1c1-fold-mut-x1-a2e1c17e.log`: 1 failed, 5 passed. |
+| bsd x2 (`d71283e3`, with tests: `e1a30a6c`) | composed `check_sidecar` leg dropped | **run:** `sidecar-drift@composed`, `sidecar-missing@composed`. Log `h1c1-fold-mut-x2-e1a30a6c.log`: 2 failed, 4 passed. |
+| O1 (`e7b3bb4d`) | composed `--check` ignores the sidecar verdict | **run:** `sidecar-drift@composed`, `sidecar-missing@composed` (2 failed, 1 passed) |
+| O2 (`e4c11dcd`) | the composed render drops the sidecar | **run:** all three `@composed` (3 failed). They die on the case's existence assertion (message `fixture: --apply wrote no sidecar`). |
+| O3 (`8e1775a1`) | composed `--apply` reports a stale sidecar and never removes it | **run:** `sidecar-stale-removed@composed` (1 failed, 2 passed) |
+| contract: the render strips the canonical line in a composed agent | B1 | `test_overlay_skill[composed-core-line]` |
+| contract: `rmx init --force` composes an uncomposed project | B1 | `test_overlay_skill[uncomposed-init-force]` (no `roster`, no `ch-bsd-local`) |
+| contract: `unmatched` keeps counts | M1 | `test_detection[unmatched]` (byte-equal flags across a commit) |
+| contract: a target is read or written before the refusal | M2 | `test_agent_render[unreadable-target]` (settings.json is not rewritten) |
+| contract: `--scope user` and `--roster` accepted | M3 | `test_roster_and_choices[scope-user]` |
+| contract: the global fallback composes | M4 | `test_roster_and_choices[no-project-root]` (nothing under the sandbox `~/.claude`) |
+| contract: `with_skills` appends a second key | M5 | `test_agent_render[core-with-skills]` |
+
+`__pycache__` was cleared after the batch. The scratch branches `scratch-fold-mut-*` are
+local only and must never be merged. {#fold-mutations}
+
+**Traps for the lead (fold).**
+- **F1 One line.** The canonical overlay line must be ONE line, verbatim. It cannot wrap,
+  even though `ch-performance-tuner`'s line is about 125 columns.
+- **F2 The bsd-pass fallback** is matched with whitespace collapsed, so it may wrap.
+- **F3 Unmatched format.** `unmatched` is pinned as a sorted list of extensions. A dict with
+  non-count values would fail the test.
+- **F4 Cells-only wording.** The cells-only line must carry `.py`, `python` and
+  `cells only` on one line.
+- **F5 M2's write order.** M2's "nothing written" is observed through `settings.json`, which
+  is deleted before the second `--apply`. A refusal must come before the settings leg.
+- **F6 M4's refusal** must name `--roster`. It is observed with `HOME` and `RMX_HOME` set to
+  sandbox paths and `REFMATRIX_ROOT` unset.
+- **F7 M5's refusal** must name `fixrole` and `skills` on one line.
+
+{#fold-traps}
