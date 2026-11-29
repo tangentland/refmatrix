@@ -78,6 +78,12 @@ several modules):
    `devtree` tier, which no lane can run (Q99 = a, 2026-11-26; 29.4 `#r7`). Then **merge**
    `--no-ff`.
 
+**Small path for non-hook instruction work (L354, the user, 2026-11-29).** Units, skills, agent
+definitions, template and package data, and docs: one agent writes the tests and the change, the
+lead reads the diff and merges; no RED/GREEN split, no mutation run, no ch-bsd. `src/` code that
+runs inside a hook (the dispatcher, the matcher, the compiler) keeps the large path with one ch-bsd
+pass. {#task-small-instruction}
+
 **Merge on GO, one task per shared file set (L337).** A task merges the moment its verify set is
 clean and nothing holds it; no task waits for a batch (a release still batches merged tasks).
 Two tasks that edit the same files (the compiled instruction artifacts, `test_instruction_units.py`,
