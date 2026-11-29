@@ -484,9 +484,11 @@ the first merge's and live elsewhere ([[#r6-first-merge]]). {#acceptance-intro}
   `gmd_files_skipped` / `gmd_refused`; the command says nothing). {#ac-5}
 - **AC-6: the fallback chain still works.** The four tests of [[#r4-tests]], re-pointed at the
   registered patch in the RED phase, pass at base and after GREEN, and their two guards (clean
-  tree, unpatched) pass. **Characterization.** The summary also records the old `BAD_MD`
-  versions of the four failing at the GREEN commit: the proof that the old input is gone and
-  that the re-point was needed. {#ac-6}
+  tree, unpatched) pass. **Characterization.** The summary also records that the old `BAD_MD`
+  versions are blind at the GREEN commit: they pass, and still pass with failed-pass counting
+  switched off, while the re-pointed tests fail on that mutant. That pair is the proof that the
+  re-point was needed (amended 2026-11-29, L346 (1): GREEN found the old versions pass, not
+  fail, because the new skip report meets their predicates). {#ac-6}
 - **AC-7: the lint names the file.** `tools/gmd/lint.py` on a directory holding a good doc
   and, in turn, each list shape of [[#baseline-raise-table]]: one `bad-frontmatter-type`
   error on line 1 of the bad file naming the key, exit 1, no `Traceback` in the output, and
