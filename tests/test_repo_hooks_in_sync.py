@@ -350,3 +350,79 @@ def test_installed_template_drift_fails_on_a_planted_one_line_edit(tmp_path, rel
         assert len(drift) == 1 and drift[0].startswith(f".claude/{rel} differs"), drift
     else:
         assert drift == [], f"a differing frontmatter `skills:` key was counted: {drift}"
+
+
+# ---- task-H1.c1 AC-8: every rostered agent of this checkout fits the preload budget ----------
+#
+# task-H1.c #d5 (ADR-0007 #composition-rules): an agent's preload list is at most 50,000 B, the
+# 25k-token window at 2.0 B per token. This checkout's own overlays are the largest lists the
+# render meets (seven `.claude/agents/*.local.md`). A shared clone of this sha is composed with
+# `--roster all` at the REAL default (no knob), then each rendered list is summed here, a second
+# hand on the render's sum.
+
+PRELOAD_BUDGET_BYTES = 50_000
+
+
+def test_every_rostered_agent_of_this_checkout_fits_the_preload_budget(tmp_path):
+    import subprocess
+
+    import yaml
+
+    from tests import task21_1_support as h
+    clone = tmp_path / "co"
+    r = subprocess.run(["git", "clone", "-q", "--shared", str(REPO), str(clone)],
+                       capture_output=True, text=True, timeout=120)
+    assert r.returncode == 0, r.stderr
+    store = clone / ".refmatrix"
+    store.mkdir()
+    r = h.run_rmx(["install-hooks", "--no-git", "--no-briefing", "--no-agent-env",
+                   "--no-search", "--apply", "--force", "--roster", "all"],
+                  root=store, cwd=clone, timeout=300)
+    out = (r.stdout or "") + (r.stderr or "")
+    assert r.returncode == 0, f"this checkout does not compose at the real default:\n{out}"
+    overlays = sorted(p.name[:-len(".local.md")]
+                      for p in (clone / ".claude" / "agents").glob("*.local.md"))
+    assert overlays, "this checkout has no overlay; the budget would be measured on nothing"
+    over, unrendered = [], []
+    for p in sorted((clone / ".claude" / "agents").glob("*.md")):
+        if p.name.endswith(".local.md"):
+            continue
+        lines = p.read_text(encoding="utf-8").splitlines()
+        close = lines.index("---", 1)
+        hit = [ln for ln in lines[1:close] if ln.startswith("skills:")]
+        names = [str(s) for s in (yaml.safe_load(hit[0].split(":", 1)[1]) if hit else [])]
+        role = p.name[:-3]
+        if role in overlays and f"{role}-local" not in names:
+            unrendered.append(role)
+        total = sum((clone / ".claude" / "skills" / s / "SKILL.md").stat().st_size
+                    for s in names)
+        if total > PRELOAD_BUDGET_BYTES:
+            over.append(f"{p.name}: {total:,} B ({', '.join(names)})")
+    assert not unrendered, f"overlays not preloaded by their agent: {unrendered}"
+    assert not over, "agents over the 50,000 B preload budget:\n" + "\n".join(over)
+
+
+# ---- L332 (1), bsd-h1c1 r1 B1: this checkout's agents reach their overlays ------------------
+#
+# Until the lead composes this tree (after the 0.88.0 deploy), its 13 installed agents are not
+# rendered with a `<role>-local` preload, so each must carry the canonical overlay line that an
+# uncomposed agent follows; at 6299c231 they said the overlay "arrives as the `<role>-local`
+# skill", and no such skill existed (B1 probe 2: check_artifacts ok=True, 7 overlays unreached).
+
+def test_this_checkouts_agents_reach_their_overlays():
+    from tests.test_composition import overlay_line
+    agents = REPO / ".claude" / "agents"
+    cores = sorted(p for p in agents.glob("*.md") if not p.name.endswith(".local.md"))
+    assert len(cores) >= 13, f"this checkout installs {len(cores)} agents"
+    missing = [p.name for p in cores if overlay_line(p.name[:-3]) not in p.read_text()]
+    assert not missing, ("installed agents without the canonical overlay line (L332):\n"
+                         + "\n".join(missing))
+    overlays = sorted(p.name[:-len(".local.md")] for p in agents.glob("*.local.md"))
+    assert overlays, "this checkout has no overlay; the case would prove nothing"
+    unreached = []
+    for role in overlays:
+        a = agents / f"{role}.md"
+        skill = REPO / ".claude" / "skills" / f"{role}-local" / "SKILL.md"
+        if not skill.is_file() and not (a.is_file() and overlay_line(role) in a.read_text()):
+            unreached.append(role)
+    assert not unreached, f"overlays neither preloaded nor pointed at: {unreached}"
