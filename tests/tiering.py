@@ -89,6 +89,9 @@ ALWAYS_FILES: dict = {
     "tests/test_mock_registry_coverage.py":
         "every double is in workflow/test_mock_registry.md (a repo-wide guard)",
     "tests/test_deferrals_clean.py": "workflow/deferral_registry.md is clean (a repo-wide guard)",
+    "tests/test_bug253_dev_bin.py":
+        "no test file builds `<checkout>/.venv-eval/bin` itself (a repo-wide scan over tests/; "
+        "bug-374: I1.c merged past it because no merge gate ran it)",
 }
 
 # The serial group (task-29.4 #r2-shared): files that may not run beside another shard. It runs
