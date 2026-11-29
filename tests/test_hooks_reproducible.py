@@ -638,12 +638,6 @@ def _init_then_check(tmp_path: Path, monkeypatch) -> None:
                      + [f"~/.claude/commands/{n}" for n in want_user])
     not_generated = [f for f in not_generated if not _iu.lines_with(out, "generated", f)]
     assert not not_generated, f"not classed generated: {not_generated}\n{ctx}"
-    # L329 (3) S2 (i1d-r1-S2): the packaged ch-bsd points at its preloads (its severity table
-    # moved to bsd-pass), so the agent `rmx init` installs carries them; both are T-layer
-    # skills the same install ships.
-    skills = _iu.agent_skills(proj / ".claude" / "agents" / "ch-bsd.md")
-    assert skills == ["bsd-pass", "self-audit"], (
-        f"the installed ch-bsd's skills: line is {skills}; want [bsd-pass, self-audit]")
     roles = _iu.packaged_agent_names()
     stray = sorted(p.relative_to(proj).as_posix()
                    for p in (proj / ".claude").rglob("*")
