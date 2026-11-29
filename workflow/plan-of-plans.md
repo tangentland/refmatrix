@@ -90,14 +90,14 @@ on the other except at the points named here. The `group` column gives each row'
 
 | # | item | state | refs |
 |---|---|---|---|
-| 1 | **Window 1, ask mode** (I1.c's 15 denies as `ask`) | in flight: fix-ask-mode (`/Volumes/littlebig/refmatrix-fix-ask-mode`); then release 0.89.0 (full suite + one ch-bsd run), deploy, install with backups | L351, L355, L356 |
+| 1 | **Window 1, ask mode** (I1.c's 15 denies as `ask`) | flip merged `85adc685`; next: release 0.89.0 (full suite + one ch-bsd run), deploy, install with backups | L351, L355, L356 |
 | 2 | **H1.c2, then H1.c3** (composition) | queued; one agent each | L352, L355 |
 | 3 | **I1.g's GREEN, then window 2** (ask) | RED done `d1d33de8` (red-i1g); GREEN after 2; one ch-bsd pass (critical path) | L343, L344, L357 |
 | 4 | **29.5, lean:** the `cli.py` package move | spec approved (`46e58b2a`); build starts after 0.89.0 is cut, beside 2-3 (none of them edits `cli.py`) | L355 (b) |
 | 5 | **Row 16: the plan-24 revision**, on the inputs that exist now | queued (P lane) | L355 |
 | 6 | **Mod start** (24.0 ∥ 24.1) | after 5 | — |
 
-Merged since 0.88.0, shipping in 0.89.0: I1.v `1ff42a00`, bug-380 `cea749f0`, bug-384 `68a537fe`, 31.1 R1-R5 `e692cb81`. The queue table as it stood before the cut is [[finished-pop-rewrites#queue-2026-11-29]]. {#queue-state}
+Merged since 0.88.0, shipping in 0.89.0: I1.v `1ff42a00`, bug-380 `cea749f0`, bug-384 `68a537fe`, 31.1 R1-R5 `e692cb81`, window 1's ask flip `85adc685`. The queue table as it stood before the cut is [[finished-pop-rewrites#queue-2026-11-29]]. {#queue-state}
 
 **After the mod's initial work** (not part of this queue): every post-mod item is re-evaluated
 against the mod as built (keep, re-spec, merge or drop) before any is built (L127, L129).
