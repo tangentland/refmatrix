@@ -12,7 +12,6 @@ metadata:
 # Task 31.3: the ledger anchor guard {#root}
 
 rel: implements -> [[task-31.3-ledger-anchor-guard]]
-rel: depends-on -> [[agent-brief-build-313]]
 
 Small path (L295 (1)): one agent, build-313, wrote the tests and then the fix. Clone
 `/Volumes/littlebig/refmatrix-build-313`, branch `task-31.3-ledger-anchor-guard`, base
