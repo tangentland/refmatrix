@@ -2262,6 +2262,10 @@ _FIRST_DENY_CASES = {
             # a binding in a function body or a loop runs when it is called / repeated
             "f() { S={proj}; }; S={clone}; f; cd $S && git add -A",
             "S={clone}; while false; do S={proj}; done; cd $S && git add -A")),
+        # a fresh directory is no store, but a `..` out of it, or an absolute `cd` after it,
+        # leaves it (both judged fresh before bug-384)
+        _b("fire", "S=$(mktemp -d); cd $S/../.. && git add -A"),
+        _b("fire", "B=$(mktemp -d); cd $B && cd {proj} && git add -A", cwd="clone"),
     ],
     "hub-start": [
         _b("fire", "rmx hub start"),
