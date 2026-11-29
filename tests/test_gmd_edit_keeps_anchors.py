@@ -742,7 +742,7 @@ def _b1_count(root: Path, sql: str, args) -> int:
     return _rows(root, sql, args)[0][0]
 
 
-def _b1_measure(root: Path, d: str, citer: str, target: str) -> dict:
+def _b1_measure(root: Path, d: str, citer: str, target: str, other: str) -> dict:
     """GMD-produced state of doc `d` by NAME; learned (`query/…`) and manual (`note-…`)
     concepts are counted apart, never as body terms."""
     on_sec = ("SELECT count(*) FROM entity_links el JOIN entities o ON o.id = el.entity_id "
@@ -780,6 +780,8 @@ def _b1_measure(root: Path, d: str, citer: str, target: str) -> dict:
             "SELECT count(*) FROM entity_links el JOIN entities o ON o.id = el.entity_id "
             "JOIN entities c ON c.id = el.concept_id WHERE o.name = ? "
             "AND c.name IN ('note-loose', 'note_loose')"), (sec,)),
+        "default part-of #sec->other": _b1_count(root, edge, (sec, sec, other, "part-of")),
+        "default imports #sec->other": _b1_count(root, edge, (sec, sec, other, "imports")),
         "#sec pinned": _b1_count(root, "SELECT count(*) FROM entities WHERE name = ? "
                                        "AND protected = 1", (sec,)),
         "learned query/zanzibar on #sec": _b1_count(root, (
@@ -789,7 +791,7 @@ def _b1_measure(root: Path, d: str, citer: str, target: str) -> dict:
     }
 
 
-def _b1_plant(d: str) -> None:
+def _b1_plant(d: str, other: str) -> None:
     """One manual link from a protected concept and one learned-shaped link (a protected
     `query/…` concept, as `learn_from_grep` writes) onto `d#sec`, through the CLI. The links are
     `--no-protect`, so `d#sec` itself stays unpinned: the edit must still clean its GMD links.
@@ -809,6 +811,13 @@ def _b1_plant(d: str) -> None:
     _invoke(["unprotect", f"{d}#sec"])
     _invoke(["add", "concept", "--no-protect", "note-loose"])
     _invoke(["link", "--no-protect", "note-loose", f"{d}#sec"])
+    # L330 (1), c-B1: default (pinned) manual links on the OUT-of-row leg, from the anchor to
+    # a row OUTSIDE the doc (`other`): both survive the re-derive. The anchor is unpinned again
+    # after, as above; `other` stays pinned (it is not a row of the re-derived doc).
+    for verb in ("part-of", "imports"):
+        out = _invoke(["link", "--type", verb, f"{d}#sec", other])
+        assert "(pinned)" in out, f"fixture: the default `rmx link --type {verb}` did not pin:\n{out}"
+    _invoke(["unprotect", f"{d}#sec"])
 
 
 
@@ -830,7 +839,8 @@ def _b1_assert(before: dict, after: dict, d: str, target: str, what: str, *,
     assert before["note-free / note_free pinned"], \
         f"fixture ({what}): the default `rmx link` did not pin note-free: {before}"
     kept = ["inbound from citer", "manual note-manual on #sec", "learned query/zanzibar on #sec",
-            "default rmx link note-free on #sec", "note-free / note_free pinned"]
+            "default rmx link note-free on #sec", "note-free / note_free pinned",
+            "default part-of #sec->other", "default imports #sec->other"]
     bad = {k: after[k] for k in gone if after[k]}
     assert not bad, f"{what}: the old version's links survived the edit: {bad} (all: {after})"
     missing = [k for k in new if not after[k]]
@@ -860,16 +870,18 @@ def test_b1_an_in_place_edit_drops_the_old_versions_links_and_keeps_inbound_and_
                                "# C {#root}\n\nBody of c.\n"))
     a = _write(docs / "a.md", _b1_doc("adoc", v2=False))
     b = _write(docs / "b.md", B_MD)
-    run(proj, root, [c, a, b])
-    _b1_plant("adoc")
+    e = _write(docs / "e.md", ('---\ngmd: "0.1"\nid: edoc\ntitle: "E"\ntags: [t]\n---\n\n'
+                               "# E {#root}\n\nBody of e.\n"))
+    run(proj, root, [c, a, b, e])
+    _b1_plant("adoc", "edoc")
     if pin:
         _invoke(["protect", "adoc#sec"])
     sec0 = _ids(root, "adoc#sec")
-    before = _b1_measure(root, "adoc", "bdoc", "cdoc")
+    before = _b1_measure(root, "adoc", "bdoc", "cdoc", "edoc")
     _write(a, _b1_doc("adoc", v2=True))
     run(proj, root, [a])
     assert _ids(root, "adoc#sec") == sec0, f"via {route}: adoc#sec has a new id"
-    _b1_assert(before, _b1_measure(root, "adoc", "bdoc", "cdoc"), "adoc", "cdoc",
+    _b1_assert(before, _b1_measure(root, "adoc", "bdoc", "cdoc", "edoc"), "adoc", "cdoc",
                f"via {route}" + (" (adoc#sec pinned)" if pin else ""), pinned=pin)
 
 
@@ -878,15 +890,17 @@ def test_b1_bridge_an_in_place_edit_drops_the_old_versions_links(memdir):
     base, root, d = memdir
     _write(d / "c.md", ('---\ngmd: "0.1"\nid: c\ntitle: "c"\ntags: [project]\nmetadata:\n'
                         "  type: feedback\n---\n# c {#root}\n\nBody of c.\n"))
+    _write(d / "e.md", ('---\ngmd: "0.1"\nid: e\ntitle: "e"\ntags: [project]\nmetadata:\n'
+                        "  type: feedback\n---\n# e {#root}\n\nBody of e.\n"))
     _write(d / "m.md", _b1_doc("m", v2=False, memory=True))
     _bridge(d)
-    _b1_plant("m")
+    _b1_plant("m", "e")
     sec0 = _ids(root, "m#sec")
-    before = _b1_measure(root, "m", "n", "c")
+    before = _b1_measure(root, "m", "n", "c", "e")
     _write(d / "m.md", _b1_doc("m", v2=True, memory=True))
     _bridge(d)
     assert _ids(root, "m#sec") == sec0, "via the bridge: m#sec has a new id"
-    _b1_assert(before, _b1_measure(root, "m", "n", "c"), "m", "c", "via the bridge")
+    _b1_assert(before, _b1_measure(root, "m", "n", "c", "e"), "m", "c", "via the bridge")
 
 
 @pytest.mark.timeout(300)
@@ -899,12 +913,14 @@ def test_b1_watch_flush_an_in_place_edit_drops_the_old_versions_links(proj_watch
                                "# C {#root}\n\nBody of c.\n"))
     a = _write(docs / "a.md", _b1_doc("adoc", v2=False))
     b = _write(docs / "b.md", B_MD)
+    e = _write(docs / "e.md", ('---\ngmd: "0.1"\nid: edoc\ntitle: "E"\ntags: [t]\n---\n\n'
+                               "# E {#root}\n\nBody of e.\n"))
     _spawn_watching(root, proj)
     _invoke(["sync", "--project-root", proj, "-f", c.resolve(), "-f", a.resolve(),
-             "-f", b.resolve()])
-    _b1_plant("adoc")
+             "-f", b.resolve(), "-f", e.resolve()])
+    _b1_plant("adoc", "edoc")
     dm.stop_daemon(root)
-    before = _b1_measure(root, "adoc", "bdoc", "cdoc")
+    before = _b1_measure(root, "adoc", "bdoc", "cdoc", "edoc")
     _spawn_watching(root, proj)
     seen = len(_log_lines(root))
     deadline = time.monotonic() + 120.0
@@ -922,7 +938,7 @@ def test_b1_watch_flush_an_in_place_edit_drops_the_old_versions_links(proj_watch
     assert flushed and not any("failed" in ln for ln in flushed), \
         f"fixture: no clean watch flush in 120 s: {flushed or _log_lines(root)[-10:]}"
     dm.stop_daemon(root)
-    _b1_assert(before, _b1_measure(root, "adoc", "bdoc", "cdoc"), "adoc", "cdoc",
+    _b1_assert(before, _b1_measure(root, "adoc", "bdoc", "cdoc", "edoc"), "adoc", "cdoc",
                "via the watch flush")
 
 
@@ -1103,3 +1119,83 @@ def test_b1_query_path_drops_the_old_body_term_after_an_edit(request, leg):
     assert "adoc#sec" not in old, \
         f"{leg}: `rmx query mentions:zanzibar` still returns adoc#sec after the edit:\n{old}"
     assert "adoc#sec" in new, f"{leg}: `rmx query mentions:quokka` does not return adoc#sec:\n{new}"
+
+
+# =============================================================================================
+# L330 (2), c-B2: a kept row the markdown semantic record rewrites loses that record's previous
+# output first (the plain doc's `**Related:**` label, on `rmx ingest`)
+# =============================================================================================
+
+def test_c_b2_a_plain_docs_related_label_edit_leaves_only_the_new_link(proj_inproc):
+    """A plain `docs/p.md` (no frontmatter: on `rmx ingest` a lenient GMD doc whose id is its
+    relpath, kept in place since bug-353's fix) has `**Related:** x.md`, edited to `y.md`.
+    Across two `rmx ingest` runs after the edit the row `docs/p.md` holds `related-to` to
+    `ref/y.md` only, and keeps its id. (bsd probe: x.md's link stayed beside y.md's.)
+    The GMD twin is the relpath-row check of `test_ac11_an_edit_keeps_the_anchor_ids_…`
+    (`**Related:** p1.md` -> p2.md -> p3.md on a strict GMD doc, sync and ingest)."""
+    base, proj, root = proj_inproc
+    docs = proj / "docs"
+    _write(docs / "x.md", PLAIN.format(n="x"))
+    _write(docs / "y.md", PLAIN.format(n="y"))
+    p = _write(docs / "p.md", "# Plain\n\n**Related:** x.md\n\nA plain doc.\n")
+    _invoke(["ingest", proj])
+    row0 = _rows(root, "SELECT id FROM entities WHERE kind = 'doc' AND name = 'docs/p.md'")
+    assert row0 and ("related-to", "ref/x.md") in _relpath_links(root, "docs/p.md"), \
+        f"fixture: the first ingest did not link x.md: {_relpath_links(root, 'docs/p.md')}"
+    _write(p, "# Plain\n\n**Related:** y.md\n\nA plain doc, edited.\n")
+    for n in (1, 2):
+        _invoke(["ingest", proj])
+        rel = [lk for lk in _relpath_links(root, "docs/p.md") if lk[0] == "related-to"]
+        assert rel == [("related-to", "ref/y.md")], \
+            f"ingest {n} after the edit: docs/p.md's related-to links are {rel}, not y.md only"
+        row = _rows(root, "SELECT id FROM entities WHERE kind = 'doc' AND name = 'docs/p.md'")
+        assert row == row0, f"ingest {n} after the edit: docs/p.md's row id {row0} -> {row}"
+
+
+# =============================================================================================
+# L330 (3), c-M1: the clear counts and logs only links that existed
+# =============================================================================================
+
+def _unlink_events(root: Path, verb: str, cs: "tuple[str, ...]", e: str) -> int:
+    n = 0
+    for ln in (root / "facts.log").read_text(encoding="utf-8").splitlines():
+        try:
+            rec = json.loads(ln)
+        except ValueError:
+            continue
+        if rec.get("op") == "unlink" and rec.get("linkage") == verb and rec.get("c") in cs \
+                and rec.get("e") == e:
+            n += 1
+    return n
+
+
+def test_c_m1_a_rel_key_whose_link_is_already_gone_is_not_unlinked_again(proj_inproc):
+    """a.md's root `rel: depends-on -> [[cdoc]]` writes the edge from adoc#root and its root
+    mirror adoc. The user unlinks adoc#root's (`rmx unlink`; the CLI cannot name the doc-kind
+    mirror `adoc` as a concept); its evidence row stays. The edit then deletes the `rel:` line,
+    so the clear's `rel:` leg selects both keys: the mirror's link is cleared (one `unlink`
+    event, as it existed), adoc#root's is already gone and gets NO second event.
+    Mutant: `unlink_many` counts and logs every item, set bit or not (before L330 (3))."""
+    base, proj, root = proj_inproc
+    docs = proj / "docs"
+    c = _write(docs / "c.md", ('---\ngmd: "0.1"\nid: cdoc\ntitle: "C"\ntags: [t]\n---\n\n'
+                               "# C {#root}\n\nBody of c.\n"))
+    a = _write(docs / "a.md", _b1_doc("adoc", v2=False))
+    _route_sync(proj, root, [c, a])
+    assert sorted(n for n, _w in _edges(root, "cdoc", "adoc")) == ["adoc", "adoc#root"], \
+        f"fixture: adoc's rel: edges to cdoc: {_edges(root, 'cdoc', 'adoc')}"
+    _invoke(["unlink", "--type", "depends-on", "adoc#root", "cdoc"])
+    assert [n for n, _w in _edges(root, "cdoc", "adoc")] == ["adoc"], \
+        f"fixture: `rmx unlink` left {_edges(root, 'cdoc', 'adoc')}"
+    gone0 = _unlink_events(root, "depends-on", ("adoc#root",), "cdoc")
+    mirror0 = _unlink_events(root, "depends-on", ("adoc",), "cdoc")
+    assert (gone0, mirror0) == (1, 0), f"fixture: unlink events before the edit {gone0}, {mirror0}"
+    _write(a, _b1_doc("adoc", v2=True))
+    _route_sync(proj, root, [a])
+    assert not _edges(root, "cdoc", "adoc"), \
+        f"fixture: the deleted rel: line's mirror edge stayed: {_edges(root, 'cdoc', 'adoc')}"
+    gone1 = _unlink_events(root, "depends-on", ("adoc#root",), "cdoc")
+    mirror1 = _unlink_events(root, "depends-on", ("adoc",), "cdoc")
+    assert mirror1 == 1, f"the existing mirror link was unlinked {mirror1} times, not once"
+    assert gone1 == gone0, (f"the re-derive logged {gone1 - gone0} `unlink` event(s) for the "
+                            f"depends-on adoc#root -> cdoc link that was already gone")
