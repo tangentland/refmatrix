@@ -306,12 +306,19 @@ def assert_gate_ran_clean(r: "subprocess.CompletedProcess") -> None:
     own message, never a clean tree.
 
     bug-230 (2026-11-14): exit 0 is the ONLY clean verdict. Rejecting exit 2 alone let a gate
-    whose parity step was killed (the sandbox's exit 86, no `: error` line) pass as clean."""
+    whose parity step was killed (the sandbox's exit 86, no `: error` line) pass as clean.
+
+    31.4 (2026-11-29): the gate runs lint `--strict`, so a warning fails it too. Warnings are
+    named as warnings before the exit check, which would otherwise call a strict failure a
+    crashed step."""
     out = r.stdout + r.stderr
     assert_gate_ran(r)
     errors = [l for l in out.splitlines() if ": error" in l]
     assert not errors, "in-scope GMD errors:\n" + "\n".join(errors[:20])
+    warns = [l for l in out.splitlines() if ": warn: [" in l]
+    assert not warns, (f"in-scope GMD warnings ({len(warns)}; the gate runs lint --strict, "
+                       "task 31.4):\n" + "\n".join(warns[:20]))
     assert r.returncode == 0, (
-        f"scripts/lint-gmd.sh exited {r.returncode} with no `: error` line: a step did not "
-        "complete (crashed, killed, or a usage error), which is a failure, not a clean "
+        f"scripts/lint-gmd.sh exited {r.returncode} with no `: error` or `: warn:` line: a step "
+        "did not complete (crashed, killed, or a usage error), which is a failure, not a clean "
         "tree:\n" + out[-2000:])
