@@ -198,14 +198,19 @@ does the same, last row above), and c2's D8 adds the backup for both.
 ## Fold r1 (L332, bsd-h1c1 r1 DIRTY 1B/2G/2S/5M) {#fold-r1}
 
 The report is `workflow/bullshit/2026-11-29-0025-h1c1-r1-6299c231.md` on dev master (not in this
-clone). Built on RED `0a6c0819` and `4be1a434` (red-h1c1-fold), head `613cedd9`.
+clone). Built on RED `0a6c0819` and `4be1a434` (red-h1c1-fold), code head `613cedd9`; RED's notes
+head `57da6dc5` merged as `caf94e7c` (no test or src change).
 
 - **B1** (`c1e1062a`): all 13 cores and this checkout's 13 installed copies carry the canonical
   line "If your preloaded skills do not include `<role>-local` and
   `.claude/agents/<role>.local.md` exists, read it first." in `#project-profile`. Compose does
   not strip it. The ch-bsd bsd-pass fallback is not on this branch: the bsd-pass sentence and
   skill are I1.d's, and RED moved that case to the I1.d rebase (`4be1a434`). The interim
-  sentence added in `2e87c932` was removed in `f5849dcb`.
+  sentence added in `2e87c932` was removed in `f5849dcb`. **At the rebase onto I1.d's merge** (merge order
+  I1.c, I1.d, H1.c1; the lead, 2026-11-29): the ch-bsd core holds exactly ONE bsd-pass
+  sentence, I1.d's own text with the Read fallback ("if it is not preloaded, Read
+  `.claude/skills/bsd-pass/SKILL.md` first") folded in, never a second sentence. red-h1c1's
+  case at that rebase asserts one occurrence, so the integration cannot leave a duplicate.
 - **G1, G2:** no `src/` change. RED's `sidecar-*@composed` cases pin both.
 - **M1** (`2e87c932`): `stacks.unmatched` is the sorted extension list, with no counts. A group
   whose stack ships cells only (python) says so, through `stacks.CELLS_ONLY_HINTS`; that table
