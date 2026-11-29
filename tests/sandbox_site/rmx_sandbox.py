@@ -345,6 +345,12 @@ def sandbox_env(root: Path, real: Path, base=None) -> dict:
         # dir is second, ahead of `/bin` -- the venv carries no `launchctl`.
         "PATH": os.pathsep.join([venv_bin, str(BIN_DIR)] + path),
         "PYTHONPATH": os.pathsep.join(pp),
+        # bug-380 P11 (L341 (2)): the sandbox is under `/private/tmp`, a temp root, so every
+        # store in it would be a scratch store to the instruction dispatcher and no
+        # `where: store` fire case could fire. The narrow-only knob empty: the sandbox's
+        # stores model live trees. ONE test removes it to run at the production default
+        # (`tests/test_instruction_units.py::test_scratch_store_under_a_temp_root`).
+        "RMX_INSTRUCTIONS_SCRATCH_ROOTS": "",
     }
 
 

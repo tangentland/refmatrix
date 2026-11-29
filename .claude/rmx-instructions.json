@@ -601,7 +601,7 @@
           "event": "PreToolUse",
           "fallback": "gate",
           "match": {
-            "command": "(-m +pytest|(^|[;&|(] *)([^ ]*/)?pytest)( |$)"
+            "command": "^([A-Za-z_][A-Za-z0-9_]*=[^\\s;&|]*\\s+)*(([^\\s=;&|]*/)?(env|time|nice|timeout|caffeinate|lockf)\\s+([^\\s;&|]+\\s+)*?)?([^\\s=;&|]*/)?(pytest|python[0-9.]*(\\s+-\\S+)*?\\s+-m\\s+pytest)(?=\\s|$|[;&|)])"
           },
           "mode": "context",
           "prefilter": "pytest",
@@ -612,7 +612,7 @@
           "event": "PreToolUse",
           "fallback": "gate",
           "match": {
-            "command": "(^|[;&|( /])lane-[a-z]+[.]sh( |$)"
+            "command": "^([A-Za-z_][A-Za-z0-9_]*=[^\\s;&|]*\\s+)*(([^\\s=;&|]*/)?(env|time|nice|timeout|caffeinate|lockf)\\s+([^\\s;&|]+\\s+)*?)?(([^\\s=;&|]*/)?(ba|z)?sh\\s+)?([^\\s=;&|]*/)?lane-[a-z]+[.]sh(?=\\s|$|[;&|)])"
           },
           "mode": "context",
           "prefilter": "lane-",
@@ -631,7 +631,7 @@
       "id": "lane-verify-gate",
       "kind": "inject",
       "priority": 45,
-      "sha": "f972b9a2432ac6afe37715e90f2bed0e026f4789b1c07f96b7cbb6b78111fc39",
+      "sha": "87788fc1c1261f69b83560fdc9ff02f7d0766f10401a1f1496086c12c5f71128",
       "source": ".claude/triggers/lane-verify-gate.md",
       "text": "1. **An isolated lane, on a committed sha:** `scripts/lane-mini.sh <repo> <ref> <log-name>\n   <files...>` (the Mac mini, preferred) or `scripts/lane-local.sh ...` (this machine). Each\n   slot is its own macOS user; the log lands in `workflow/review-output/<log-name>.log`.\n2. **The verify set, never a branch full suite:** the task's tests, every test file importing\n   a changed module (by grep), and the nine repo guards: `test_tmp_root_census`,\n   `test_suite_discipline`, `test_docs_generated`, `test_mock_registry_coverage`,\n   `test_deferrals_clean`, `test_wallclock_census`, `test_budget_outcome_census`,\n   `test_verb_parity`, `test_bug212_r4_red`.\n3. **Bounded:** at most 3 runs in flight per clone; a mutant runs on the file of its killing\n   test only; a wait has a deadline.\n4. **Read the tally from the log,** never from streamed output.\n5. **Compare failures by E line** with the last release's full-suite log: \"also fails at\n   master\" means the same error, not the same test name.\n6. **Never** `--ignore` or `-k` away a failing group; a known failure is\n   `xfail(strict=True, reason=\"bug-NNN\")` with a registry row.\n\nIf this call was held, retry it."
     },
@@ -793,7 +793,7 @@
         {
           "event": "PreToolUse",
           "match": {
-            "command": "^([A-Za-z_][A-Za-z0-9_]*=[^\\s;&|]*\\s+)*(([^\\s=;&|]*/)?(env|time|nice|timeout|caffeinate|lockf)\\s+([^\\s;&|]+\\s+)*?)?([^\\s=;&|]*/)?(pytest|python[0-9.]*(\\s+-\\S+)*?\\s+-m\\s+pytest)(?!\\s+(--help|-h|--version|-V)(?=\\s*$|\\s*[;&|)]|\\s+[0-9&]?>))(?=\\s|$)([^;&|\\n]*?)\\s(--ignore(-glob)?(=|\\s)|--deselect(=|\\s)|-[km]\\s*(\"[^\"]*|'[^']*|\\S*)\\bnot\\b)"
+            "command": "^([A-Za-z_][A-Za-z0-9_]*=[^\\s;&|]*\\s+)*(([^\\s=;&|]*/)?(env|time|nice|timeout|caffeinate|lockf)\\s+([^\\s;&|]+\\s+)*?)?([^\\s=;&|]*/)?(pytest|python[0-9.]*(\\s+-\\S+)*?\\s+-m\\s+pytest)(?!(\\s+[^\\s;&|]+)*?\\s+(--help|--version)(?=\\s|$)|(\\s+[^\\s;&|]+)*?\\s+(-h|-V)(?=(\\s+[0-9]*(&>>?|>>?|<)(&[0-9]+|&-|\\s*[^\\s;&|<>]+))*(\\s*$|\\s+\\|)))(?=\\s|$)([^;&|\\n]*?)\\s(--ignore(-glob)?(=|\\s)|--deselect(=|\\s)|-[km]\\s*(\"[^\"]*|'[^']*|\\S*)\\bnot\\b)"
           },
           "prefilter": "pytest",
           "tool": "Bash"
@@ -809,7 +809,7 @@
       "id": "no-skipped-groups",
       "kind": "deny",
       "priority": 50,
-      "sha": "e609a6e938e50c59fbbcc6f916202828319efdd9ecffe9a4470c47a8df89e9bf",
+      "sha": "b5a8652e477a9fbaedc0c63fc1ce6d15e44aad2865919b46fab6897e136f767c",
       "source": "refmatrix/templates/practices/tdd/triggers/no-skipped-groups.md",
       "text": "Every test runs: a failing group is never left out with `--ignore`, `--deselect` or a `-k`\nexpression that holds `not`. A broken environment is fixed, not filtered.\n\nInstead: run the whole set, and fix what fails, or mark it `xfail(strict=True)` with its bug\nid and say so."
     },
@@ -818,10 +818,19 @@
         {
           "event": "PreToolUse",
           "match": {
-            "command": "^export\\s+([^\\s;&|]+\\s+)*?REFMATRIX_ROOT=[\"']?(?!/private/tmp/|/tmp/|/var/folders/)(/|~|\\$PWD\\b|\\$\\{PWD\\}|\\$\\(\\s*pwd\\s*\\)|\\$HOME\\b|\\$\\{HOME\\})"
+            "command": "^export\\s+([^\\s;&|]+\\s+)*?REFMATRIX_ROOT=[\"']?(?!/private/tmp/|/tmp/|/var/folders/)(/|~|\\$\\(\\s*pwd\\s*\\)|\\$HOME\\b|\\$\\{HOME\\})"
           },
           "prefilter": "REFMATRIX_ROOT",
           "tool": "Bash"
+        },
+        {
+          "event": "PreToolUse",
+          "match": {
+            "command": "^export\\s+([^\\s;&|]+\\s+)*?REFMATRIX_ROOT=[\"']?(\\$PWD\\b|\\$\\{PWD\\})"
+          },
+          "prefilter": "REFMATRIX_ROOT",
+          "tool": "Bash",
+          "where": "store"
         },
         {
           "event": "PreToolUse",
@@ -843,7 +852,7 @@
       "id": "no-store-export",
       "kind": "deny",
       "priority": 60,
-      "sha": "64f0df7eb7d3e73f148bf6542eaa291541a9e4ad155f5b14186fd39f76f61bb6",
+      "sha": "3f6eb5e8a89c16edc8a0eba79c009ce8710c615a839e2a8d8968959ce68d974d",
       "source": ".claude/triggers/no-store-export.md",
       "text": "`REFMATRIX_ROOT` is never exported, and a `.refmatrix/` is never linked or copied into a\nclone: both point dev code and test runs at a live store.\n\nInstead: set `REFMATRIX_ROOT=<store>` for the one process (`scripts/rmx-master <verb>` does),\nor copy `.refmatrix/catalog.read.duckdb` to a scratch dir and open the copy read-only."
     },
@@ -1302,7 +1311,7 @@
         {
           "event": "PreToolUse",
           "match": {
-            "command": "^([A-Za-z_][A-Za-z0-9_]*=[^\\s;&|]*\\s+)*(([^\\s=;&|]*/)?(env|time|nice|timeout|caffeinate|lockf)\\s+([^\\s;&|]+\\s+)*?)?([^\\s=;&|]*/)?(pytest|python[0-9.]*(\\s+-\\S+)*?\\s+-m\\s+pytest)(?!\\s+(--help|-h|--version|-V)(?=\\s*$|\\s*[;&|)]|\\s+[0-9&]?>))(?=\\s|$|[;&|)])"
+            "command": "^([A-Za-z_][A-Za-z0-9_]*=[^\\s;&|]*\\s+)*(([^\\s=;&|]*/)?(env|time|nice|timeout|caffeinate|lockf)\\s+([^\\s;&|]+\\s+)*?)?([^\\s=;&|]*/)?(pytest|python[0-9.]*(\\s+-\\S+)*?\\s+-m\\s+pytest)(?!(\\s+[^\\s;&|]+)*?\\s+(--help|--version)(?=\\s|$)|(\\s+[^\\s;&|]+)*?\\s+(-h|-V)(?=(\\s+[0-9]*(&>>?|>>?|<)(&[0-9]+|&-|\\s*[^\\s;&|<>]+))*(\\s*$|\\s+\\|)))(?=\\s|$|[;&|)])"
           },
           "prefilter": "pytest",
           "tool": "Bash",
@@ -1322,7 +1331,7 @@
       "id": "test-output-to-file",
       "kind": "deny",
       "priority": 50,
-      "sha": "6e5af0925ed836a7c94634d6c36b10af06550c8c66c781867cd649286b8e5b95",
+      "sha": "a4aa462a2da1b528d1a64ab38e08a4a5541f26847f4aaef3d7b03afebc3ad775",
       "source": "refmatrix/templates/practices/tdd/triggers/test-output-to-file.md",
       "text": "A test run writes its whole output to a file: a streamed tally can be cut off, and the file is\nthe evidence the next reader checks.\n\nInstead: run the same command with `2>&1 | tee <log file>` on the end (the project's log\ndirectory is in its profile), then read the tally from the file."
     },

@@ -1216,6 +1216,19 @@ def _gate_case(case: str, proj: Path, session: str, tmp_path: Path) -> "tuple[di
                              ("lane-verify#checklist",)),
         "test-run-subagent": (lambda: u.bash_env(proj, session, _TEST_RUN, **sub), ()),
         "not-a-test-run": (lambda: u.bash_env(proj, session, "ls tests/ | head -5"), ()),
+        # bug-380 P13: the heads are anchored at the call's start (L290 (2)): a lane script or
+        # `-m pytest` named as an argument is a read, not a run; a wrapped run still is one
+        **{f"lane-arg-{i}": (lambda c=c: u.bash_env(proj, session, c), ()) for i, c in enumerate((
+            "sed -n 1,60p scripts/lane-local.sh", "cat scripts/lane-mini.sh",
+            "grep -n SLOTS scripts/lane-local.sh", "rg -n -- --deselect scripts/lane-local.sh",
+            "git diff scripts/lane-local.sh", "git commit -q -m pytest"))},
+        "lane-script-nohup": (lambda: u.bash_env(
+            proj, session, "nohup " + _LANE_RUN + " > /dev/null 2>&1 &"), ("lane-verify#checklist",)),
+        "lane-script-bash": (lambda: u.bash_env(proj, session, "bash " + _LANE_RUN),
+                             ("lane-verify#checklist",)),
+        "test-run-lockf": (lambda: u.bash_env(
+            proj, session, "/usr/bin/lockf /private/tmp/claude-501/rmx-test-lane.lock " + _TEST_RUN),
+            ("lane-verify#checklist",)),
         # brief #checklist, then dispatch-red-green #lead (packed after it); bsd-pass for ch-bsd
         "agent-fg": (lambda: u.agent_env(proj, session, "ch-implementer", form="fg"),
                      ("brief#checklist", "dispatch-red-green#lead")),
@@ -1255,7 +1268,10 @@ _GATE_CASES = ["version-main-store", "version-main-nostore", "pyproject-other-li
                # L329 (1) B1, (4) M1
                "version-sed-main-store", "version-multiedit-main-store",
                "version-write-main-store", "version-sed-subagent", "sed-unrelated-file",
-               "deploy-pull-abs-home", "deploy-pull-cd"]
+               "deploy-pull-abs-home", "deploy-pull-cd",
+               # bug-380 P13
+               *(f"lane-arg-{i}" for i in range(6)), "lane-script-nohup", "lane-script-bash",
+               "test-run-lockf"]
 
 
 def _gate_sandbox() -> "tuple[Path, Path, dict]":
@@ -1983,6 +1999,33 @@ _FIRST_DENY_CASES = {
         _b("pass", ".venv-eval/bin/python -m refmatrix.cli memory -h >> x.log < /dev/null"),
         _b("fire", ".venv-eval/bin/rmx grep -h store_lock src/ 2>&1 | head -5"),
         _b("fire", ".venv-eval/bin/python -m refmatrix.cli grep -h x src/ > x.txt"),
+        # L341 (3), bug-380 P10: a variable the same command assigned earlier, unconditionally,
+        # from a literal absolute path, `$(mktemp …)` or a resolved variable plus a literal
+        # suffix, resolves; the resolved path is judged as itself
+        _b("pass", "S={clone}; cd $S && .venv-eval/bin/rmx sync"),
+        _b("pass", "S={scratch}; REFMATRIX_ROOT=$S/p/.refmatrix .venv-eval/bin/rmx sync"),
+        _b("pass", "S={scratch}; .venv-eval/bin/rmx --root $S/p sync"),
+        _b("pass", "S=$(mktemp -d /private/tmp/claude-501/x.XXXX); P=$S/p; mkdir -p $P; "
+           "REFMATRIX_ROOT=$P/.refmatrix .venv-eval/bin/rmx sync"),
+        _b("pass", "S={clone}; RX() { cd $S && .venv-eval/bin/rmx \"$@\"; }; RX sync"),
+        _b("pass", "true && S={clone} && P=$S/p && (cd $P && .venv-eval/bin/rmx sync)"),
+        _b("fire", "S={proj}; cd $S && .venv-eval/bin/rmx sync", cwd="clone"),
+        _b("fire", "S={proj}; P=$S/src; cd $P && .venv-eval/bin/rmx sync", cwd="clone"),
+        _b("fire", "S={proj}; REFMATRIX_ROOT=$S/.refmatrix .venv-eval/bin/rmx sync", cwd="clone"),
+        # anything else stays fail-closed at cwd (P5, L324 (2)): every `S` below names the
+        # no-store clone and cwd is the store tree, so a wrong resolution passes
+        *(_b("fire", c + "cd $S && .venv-eval/bin/rmx sync") for c in (
+            "true && S={clone}; ", "true || S={clone}; ", "if true; then S={clone}; fi; ",
+            "( S={clone} ); ", "S={clone} true; ", "S={clone} | cat; ", "S={clone} & ",
+            "S={clone}; S=$HOME/x; ", "S={clone}; . ./env.sh; ",
+            "S={clone}; eval true; ", "S={clone}; read S < x.path; ", "P=$Q/p; S=$P; ",
+            "S={clone}; for S in a; do :; done; ")),
+        _b("fire", "cd $S && .venv-eval/bin/rmx sync; S={clone}"),
+        _b("fire", "RX() { cd $S && .venv-eval/bin/rmx sync; }; S={clone}; RX"),
+        # a child shell (`bash -c`, a heredoc fed to a shell) does not see the parent's
+        # unexported `S`: nothing the parent resolved is used inside it
+        _b("fire", "S={clone}; bash -c 'cd $S && .venv-eval/bin/rmx sync'"),
+        _b("fire", "S={clone}; bash <<'EOF'\ncd $S && .venv-eval/bin/rmx sync\nEOF"),
     ],
     "subagent-store-write": [
         *(_b("fire", c, form="sub") for c in (
@@ -2038,6 +2081,21 @@ _FIRST_DENY_CASES = {
         _b("fire", "export REFMATRIX_ROOT=$HOME/claude_tools/refmatrix/.refmatrix"),
         _b("fire", "export REFMATRIX_ROOT=~/claude_tools/refmatrix/.refmatrix"),
         _b("fire", 'export REFMATRIX_ROOT="' + DEV + '/.refmatrix"'),
+        # bug-380 P12: `$PWD` / `${PWD}` is the call's own directory, and the exported root is
+        # judged by `where: store` like any other root (a temp-root store passes under P11)
+        _b("pass", "cd {scratch} && export REFMATRIX_ROOT=$PWD/.refmatrix"),
+        _b("pass", "cd {clone} && export REFMATRIX_ROOT=${PWD}/.refmatrix; rmx context x"),
+        _b("pass", "cd {clone} && env -i bash -c 'export REFMATRIX_ROOT=$PWD/.refmatrix; "
+           "rmx context x'"),
+        _b("fire", "cd {proj} && export REFMATRIX_ROOT=$PWD/.refmatrix", cwd="clone"),
+        _b("fire", "cd {projup} && export REFMATRIX_ROOT=$PWD/{projname}/.refmatrix",
+           cwd="clone"),
+        _b("fire", "cd $X && export REFMATRIX_ROOT=$PWD/.refmatrix"),
+        _b("pass", "cd {clone} && export REFMATRIX_ROOT=$PWDX/.refmatrix"),
+        # the replay's P12 shape behind a resolved `cd`: a `source` inside a child shell
+        # rebinds nothing in the parent, so `S` still resolves
+        _b("pass", "S={clone}; cd $S && env -i bash -c 'source ../env.sh; "
+           "export REFMATRIX_ROOT=$PWD/.refmatrix; rmx context x'"),
     ],
     "deploy-tree-edit": [
         _e("fire", DEPLOY + "/src/refmatrix/cli.py"),
@@ -2161,6 +2219,18 @@ _FIRST_DENY_CASES = {
         # L290 (2), S1: per parsed call; a heredoc body and a message are not calls
         _b("pass", "git commit -q -F - <<'EOF'\nfold: never git add -A in the dev tree\nfind / -name x hangs on a stuck mount\nEOF"),
         _b("pass", 'git commit -m "use find -name and ls -la"'),
+        # L341 (3), bug-380 P10: the sandbox shapes the replay hit
+        _b("pass", "S={scratch}; rm -rf $S/C; mkdir $S/C; cd $S/C; git init -q; git add -A"),
+        _b("pass", "S=$(mktemp -d); P=$S/p; mkdir -p $P; cd $P; git init -q; git add -A"),
+        _b("pass", "S={clone}; git -C $S add -A"),
+        _b("fire", "S={proj}; cd $S && git add -A", cwd="clone"),
+        _b("fire", "S={proj}; git -C $S add -A", cwd="clone"),
+        # bug-381: an unresolved `git -C $X` is judged at cwd (it was judged at `<cwd>/$X`, a
+        # directory that does not exist, so it passed in the store tree)
+        _b("fire", "git -C $X add -A"),
+        # a loop variable is not resolved: `$S/$d` stays fail-closed at cwd
+        _b("fire", "S={clone}; for d in A; do cd $S/$d; git add -A; done"),
+        _b("fire", "S={clone}; . ./env.sh; cd $S && git add -A"),
     ],
     "hub-start": [
         _b("fire", "rmx hub start"),
@@ -2259,6 +2329,14 @@ _FIRST_DENY_CASES = {
            "2>&1 | tee x.log"),
         _b("fire", "pytest -q $(ls tests | grep a) | tail -5 | tee x.log"),
         _b("fire", "pytest -q $(cat tests/list.txt > x.log; ls tests/test_a.py)"),
+        # bug-380 P8 (L320 (2), c2-S1's rule): `--help` / `--version` anywhere in the run's own
+        # words, `-h` / `-V` as its last own word, pass
+        _b("pass", "PYTHONPATH=$PWD/src .venv-eval/bin/python -m pytest --help -p "
+           "no:cacheprovider 2>&1 | grep -c -- --timeout"),
+        _b("pass", "pytest -p no:cacheprovider --version"),
+        _b("pass", "pytest -p no:cacheprovider -h 2>&1 | head -5"),
+        _b("fire", "pytest -q tests/test_help.py 2>&1 | grep -- --help"),
+        _b("fire", "pytest -h -q tests/test_a.py"),
     ],
     "no-skipped-groups": [
         _b("fire", "pytest -q --ignore=tests/test_hooks.py " + _TEE),
@@ -2277,6 +2355,10 @@ _FIRST_DENY_CASES = {
         _b("fire", 'bash -c "pytest -q --deselect tests/test_a.py::test_a ' + _TEE + '"'),
         # L290 (5), M3: a marker expression deselects a group too
         _b("fire", "pytest -m 'not slow' " + _TEE),
+        # bug-380 P8: help anywhere in the run's own words reads the help, runs no group
+        _b("pass", "pytest --help --ignore=tests/test_b.py"),
+        _b("pass", "pytest -k 'not slow' --help " + _TEE),
+        _b("fire", "pytest --ignore=tests/test_help.py " + _TEE),
     ],
     "commit-before-mutation": [
         # L290 (6), S2: a `src/` edit by ch-test-engineer or ch-bsd while ANOTHER `src/` file
@@ -2330,7 +2412,9 @@ def _case_dirs(proj: Path, tmp_path: Path) -> "dict[str, Path]":
     # L290 (6), S2: only another `src/` file differing from HEAD arms commit-before-mutation
     u.make_repo(tmp_path / "srcdirty", dirty=("src/refmatrix/store.py",))
     u.make_repo(tmp_path / "notesdirty", dirty=("workflow/plan.md",))
-    return {"proj": proj, **{n: tmp_path / n for n in names}}
+    # bug-380 P12: the project's parent (no store) and its name, for a root below `$PWD`
+    return {"proj": proj, **{n: tmp_path / n for n in names}, "projup": proj.parent,
+            "projname": proj.name}
 
 
 def _fill(value, dirs: "dict[str, Path]"):
@@ -2361,7 +2445,7 @@ def _first_deny_sandbox():
 
 
 def _run_case(root: Path, proj: Path, hooks: dict, uid: str, first: "str | None", n: int,
-              case, dirs: "dict[str, Path]") -> "list[str]":
+              case, dirs: "dict[str, Path]", env: "dict | None" = None) -> "list[str]":
     """One case through the generated PreToolUse dispatcher; the problems it shows (empty =
     the case holds). `fire`: exit 0, a deny whose reason carries the unit's text, ONE
     delivery row of the unit (`denied`, or `gated` for the gate), no failure counted. `pass`:
@@ -2375,7 +2459,7 @@ def _run_case(root: Path, proj: Path, hooks: dict, uid: str, first: "str | None"
     env_in = u.tool_env(proj, session, "PreToolUse", tool, ti, cwd=dirs[cwd], **_FORMS[form])
     rows0 = len(u.ledger_rows(u.ledger_path(root))[0])
     fails0 = len(u.failure_rows(root))
-    r = u.fire_dispatch(root, hooks, env_in, timeout=60)
+    r = u.fire_dispatch(root, hooks, env_in, env=env, timeout=60)
     rows = u.ledger_rows(u.ledger_path(root))[0][rows0:]
     fails = u.failure_rows(root)[fails0:]
     out = r.stdout.decode("utf-8", "replace")
@@ -2428,6 +2512,77 @@ def test_first_denies_fire_and_pass(uid, tmp_path):
     for n, case in enumerate(_FIRST_DENY_CASES[uid]):
         problems += _run_case(root, proj, hooks, uid, first, n, case, dirs)
     assert not problems, f"{uid}: {len(problems)} case(s) do not hold:\n" + "\n".join(problems)
+
+
+SCRATCH_ENV = "RMX_INSTRUCTIONS_SCRATCH_ROOTS"
+
+# L341 (2), bug-380 P11: case -> (knob: None = the production default (unset) | "sr" = the one
+# scratch dir `{sr}`, cases (as `_b`, each judged by its unit)). The sandbox (`proj`, a store
+# tree) is under `/private/tmp/rmx-*`, a temp root.
+_SCRATCH = {
+    # THE production-default test: a store tree whose resolved path is under a temp root is a
+    # scratch store, so neither store unit fires there
+    "default": (None, [("add-all-shared-tree", _b("pass", "git add -A")),
+                       ("dev-rmx-live-store", _b("pass", ".venv-eval/bin/rmx sync")),
+                       # the resolved path: `/tmp/…` names the same tree as `/private/tmp/…`
+                       ("add-all-shared-tree", _b("pass", "cd {tmpspelled} && git add -A",
+                                                  cwd="clone"))]),
+    # the knob narrows the set to `{sr}`: the project is a live tree again, a store under
+    # `{sr}` is scratch, a symlink under `{sr}` to the project resolves to the project
+    "narrowed": ("sr", [("add-all-shared-tree", _b("fire", "git add -A")),
+                        ("dev-rmx-live-store", _b("fire", ".venv-eval/bin/rmx sync")),
+                        ("add-all-shared-tree", _b("pass", "cd {sr}/p && git add -A")),
+                        ("dev-rmx-live-store", _b("pass", "cd {sr}/p && .venv-eval/bin/rmx sync")),
+                        ("add-all-shared-tree", _b("fire", "cd {sr}/link && git add -A",
+                                                   cwd="clone")),
+                        # the set is read from the hook process, never the command's words
+                        ("add-all-shared-tree", _b("fire", "TMPDIR={proj} git add -A")),
+                        ("dev-rmx-live-store", _b("fire", "TMPDIR={proj} .venv-eval/bin/rmx sync"))]),
+}
+
+
+@pytest.mark.parametrize("case", list(_SCRATCH))
+def test_scratch_store_under_a_temp_root(case, tmp_path):
+    """L341 (2), bug-380 P11, through the generated PreToolUse command. A store tree whose
+    RESOLVED path is under a temp root (`/private/tmp`, `/private/var/folders`, the hook
+    process's `$TMPDIR`) is a scratch store: `where: store` is false there. `default` is the
+    one case at the production default (the hook env carries no `RMX_INSTRUCTIONS_SCRATCH_ROOTS`):
+    the sandbox project, under `/private/tmp`, passes `add-all-shared-tree` and
+    `dev-rmx-live-store`, also through its unresolved `/tmp/…` spelling. Every other test runs
+    with the sandbox's empty knob, so its stores model live trees. `narrowed`: the knob keeps
+    only `{sr}`; the project fires again, a store under `{sr}` passes, a symlink under `{sr}` to
+    the project fires (the resolved path), and a `TMPDIR=` prefix in the command widens nothing.
+    `default` also runs `rmx install-hooks --check` at the production default: the check runs
+    every local unit's fixtures (`run_fixtures`), whose `store: present` states are built under
+    `mkdtemp()`, a temp root, and must still fire: the runner models a live tree
+    (`decide(temp_roots=())`).
+    Base `ff4e9906`: no temp-root rule, so `default` and the `{sr}/p` passes fire."""
+    root, proj, hooks, compiled = _first_deny_sandbox()
+    dirs = _case_dirs(proj, tmp_path)
+    assert str(proj).startswith("/private/tmp/"), f"fixture: the sandbox is not under a temp root: {proj}"
+    assert os.environ.get(SCRATCH_ENV) == "", "fixture: the sandbox does not set the knob empty"
+    sr = tmp_path / "sr"
+    assert os.path.realpath(sr).startswith(("/private/tmp/", "/private/var/folders/")), sr
+    (sr / "p" / ".refmatrix").mkdir(parents=True)
+    (sr / "link").symlink_to(proj, target_is_directory=True)
+    dirs.update(sr=sr, tmpspelled="/tmp" + str(proj)[len("/private/tmp"):])
+    knob, cases = _SCRATCH[case]
+    env = u.hook_env(root, **{SCRATCH_ENV: None if knob is None else str(sr)})
+    assert (SCRATCH_ENV in env) == (knob is not None), env.get(SCRATCH_ENV)
+    problems = []
+    if knob is None:
+        out = u.out_of(u.check(root, **{SCRATCH_ENV: None}))
+        for uid in ("add-all-shared-tree", "dev-rmx-live-store", "no-store-export"):
+            m = re.search(r"`%s`; fixtures (\d+)/(\d+) ok" % re.escape(uid), out)
+            if not m or m.group(1) != m.group(2):
+                problems.append(f"{uid}: its fixtures do not all hold at the production default "
+                                f"({m.group(0) if m else 'no fixture line'})")
+        problems += [ln for ln in out.splitlines() if "fixture FAILED" in ln]
+    for n, (uid, c) in enumerate(cases):
+        first = compiled[uid]["text"].strip().splitlines()[0][:40]
+        problems += [f"{uid}: {p}" for p in
+                     _run_case(root, proj, hooks, uid, first, n, c, dirs, env=env)]
+    assert not problems, f"{case}: {len(problems)} case(s) do not hold:\n" + "\n".join(problems)
 
 
 def _unit_file(uid: str) -> Path:
