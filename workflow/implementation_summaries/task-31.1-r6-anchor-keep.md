@@ -357,6 +357,26 @@ fold-1 set plus the record-applier tests:
 
 {#fold-l330-verify}
 
+**The three pins (red-311r6's `8ed6009d`, test-only on `21bf851f`, carrying `69c0a35a`).** They
+cover e1, s1 and the c-M1 count:
+- `test_pin_an_edit_deletes_the_old_versions_evidence_rows_and_leaves_none_dangling` (e1);
+- `test_pin_an_edit_clears_a_sub_rows_old_mentions_and_keeps_its_siblings` (s1);
+- `test_pin_links_cleared_counts_only_the_links_that_existed` (`links_cleared` == the logged
+  unlink events).
+
+Each kills its mutant on red's lane. `8ed6009d` does not hold this summary's commits, so it was
+merged at `c5b0adeb`, not fast-forwarded; the source is still `21bf851f`.
+
+On `c5b0adeb`:
+- **RED's two files** (`311r6-pins-green`): 44 passed, exit 0, no leak line.
+- **One mutant per L330 item** (`311r6-pins-mut-*`), each killed:
+  - k1 (c-B1 keep rule): `default part-of / imports #sec->other` lost;
+  - r1 (c-B2 record clear): "related-to links are [ref/x.md, ref/y.md], not y.md only";
+  - m1 (c-M1 count): "logged 1 `unlink` event(s) for the … link that was already gone".
+
+Of fold 2's survivors, only r3 is left: it is equivalent on today's routes.
+{#fold-l330-pins}
+
 ## Verify set {#verify}
 
 Importers of `sync`, `ingest`, `ingest_gmd`, `store`, `cli` and `daemon` (304 files, the nine
