@@ -175,6 +175,29 @@ On the RED branch merged with green-i1d's `7b57401d`; tests at `bfc63e94`. Lane
   packaged skill id against the repo's GMD ids. E line at `bfc63e94`: "unit/GMD id
   'self-audit' … want 'skill-self-audit'". {#l303-self-audit}
 
+## L329 fold (bsd-i1d r1) {#l329}
+
+Base green-i1d `f0ad0042` (code `cea912ae`, I1.c merged); tests at `483cfd01`. Lane
+`i1d-fold-red.log` (test_instruction_units, test_hooks_reproducible, `--timeout=900`): 9 failed,
+353 passed, every failure a new case for its named reason. Mutants `c1ce1d92` (never merged),
+`i1d-fold-mut.log`: 9 failed. {#l329-lead}
+
+| case | finding | E line at `cea912ae` / mutant result |
+|---|---|---|
+| `test_first_skills_gate[version-sed-main-store]` | B1 | labels `['mutation-loop#checklist']`, want the release checklist (which must carry OPEN.md and bsd-tally.py) |
+| `…[version-multiedit-main-store]`, `…[version-write-main-store]` | B1 | not gated |
+| `…[version-sed-subagent]`, `…[sed-unrelated-file]`, `test_version_edit_reaches_one_context[subagent-sed-store]` | B1 / AC-5 | green at base; killed by the mutants "version-edit loses its Bash bind" and "mutation-loop's sed bind dead" |
+| `test_a_plain_markdown_file_keeps_its_path_name` | G1 | green at base; killed by bsd-i1d's 11ab57f3 (`if True:`): docs/b/README.md gains a doc `readme` |
+| `test_a_path_ref_resolves_to_its_gmd_doc[context\|link]` | S1 | anchor None; `no entity named 'docs/sdoc.md'` |
+| `test_check_classes[init-then-check]` | S2 | the installed ch-bsd's `skills:` is `[]` |
+| `test_first_skills_gate[deploy-pull-abs-home\|deploy-pull-cd]` | M1 | not gated (the absolute spelling is read from deploy-from-master, so no user name in the test) |
+| `test_bsd_pass_is_the_one_home[bsd-pass]` | M4 | item 5 lacks `prior`, `reach`, `class` |
+
+{#l329-table}
+
+Traps: S2 covers ch-bsd only (the ruling's scope); the other agent templates' preloads stay
+H1.c's. The release gate's `#lead` wording ("first Edit") has no test. {#l329-traps}
+
 ## Not tested by RED {#not-tested}
 
 AC-8 (a real spawned agent quoting its preloads, P11's script; the lead's or GREEN's run), AC-9
