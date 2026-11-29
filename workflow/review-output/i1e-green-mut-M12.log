@@ -1,0 +1,50 @@
+# local-lane slot=rmxtest3 sha=35e7b06ca4e04975f8b614e75cd964aa31ea8d13 start=2026-11-27 00:39:55 load={ 13.65 10.22 8.23 }
+pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest3/lane/runs.noindex/i1e-green-mut-M12.lzuO/src/refmatrix as checked-hash (bug-037)
+F                                                                        [100%]
+=================================== FAILURES ===================================
+_______________________________ test_check_rows ________________________________
+
+no_check_pp = '/private/tmp/pytest-of-rmxtest3/pytest-281/nocheck0:/Users/rmxtest3/lane/runs.noindex/i1e-green-mut-M12.lzuO/tests/sandbox_site'
+
+    def test_check_rows(no_check_pp):
+        """AC-12 (D1). One commit through the hook with a failing and a passing local check, the
+        staged file and the message each carrying a sentinel: the ledger gains exactly one
+        `check_run` row and one `check_failed` row; the failed row holds the unit id, the event
+        (`commit`) and the outcome, with the ledger's keys only; no row holds the file name, the
+        message text or the unit's text (M12). HEAD: no hook, no row."""
+        root, proj = iu.sandbox()
+        secret_file = "I1E-SECRET-FILE.txt"
+        iu.install_check(proj, "i1e-row-fail", "commit", "exit 1", "I1E-ROW-TEXT fails always.")
+        iu.install_check(proj, "i1e-row-pass", "commit", "true", "I1E-ROW-PASS.")
+        env = iu.checks_repo(root, proj, {"a.txt": "a\n"}, PYTHONPATH=no_check_pp)
+        before = len(iu.ledger_rows(iu.ledger_path(root))[0])
+        iu.write_files(proj, {secret_file: "x\n"})
+        iu.git_ok(proj, "add", secret_file, env=env)
+        rc, out, _ = iu.run_bounded(["git", "commit", "-m", "I1E-SECRET-MSG"], cwd=proj, env=env,
+                                    timeout=60)
+        assert rc not in (0, None), f"the failing check did not stop the commit:\n{out[-1500:]}"
+        rows, bad = iu.ledger_rows(iu.ledger_path(root))
+        rows = rows[before:]
+        assert bad == 0, bad
+        runs = [r for r in rows if r.get("outcome") == "check_run"]
+        failed = [r for r in rows if r.get("outcome") == "check_failed"]
+        assert len(runs) == 1, f"want one check_run row: {rows}"
+        assert len(failed) == 1, f"want one check_failed row (the failing unit only): {rows}"
+        f = failed[0]
+        assert set(f) == set(iu.LEDGER_KEYS), sorted(set(f) ^ set(iu.LEDGER_KEYS))
+        assert f["unit"] == "i1e-row-fail" and f["event"] == "commit", f
+        blob = json.dumps(rows)
+        for s in (secret_file, "I1E-SECRET", "I1E-ROW-TEXT"):
+>           assert s not in blob, f"M12: a row carries {s!r}: {rows}"
+E           AssertionError: M12: a row carries 'I1E-ROW-TEXT': [{'agent_id': None, 'agent_type': None, 'bytes': None, 'cause': 'I1E-ROW-TEXT fails always.', 'event': 'commit', 'outcome': 'check_failed', 'session': None, 'tool': None, 'ts': '2026-11-27T00:39:58-08:00', 'type': 'check', 'unit': 'i1e-row-fail', 'unit_sha': 'd4962a6e36eb3476d6bdc88da651137807c1371cdeeec0cab6835a4abb3cb0c8', 'v': 1}, {'agent_id': None, 'agent_type': None, 'bytes': None, 'cause': '2 ran, 1 did not pass', 'event': 'commit', 'outcome': 'check_run', 'session': None, 'tool': None, 'ts': '2026-11-27T00:39:58-08:00', 'type': 'check', 'unit': None, 'unit_sha': None, 'v': 1}]
+E           assert 'I1E-ROW-TEXT' not in '[{"agent_id...ll, "v": 1}]'
+E             
+E             'I1E-ROW-TEXT' is contained here:
+E               "cause": "I1E-ROW-TEXT fails always.", "event": "commit", "outcome": "check_failed", "session": null, "tool": null, "ts": "2026-11-27T00:39:58-08:00", "type": "check", "unit": "i1e-row-fail", "unit_sha": "d4962a6e36eb3476d6bdc88da651137807c1371cdeeec0cab6835a4abb3cb0c8", "v": 1}, {"agent_id": null, "agent_type": null, "bytes": null, "cause": "2 ran, 1 did not pass", "event": "commit", "outcome": "check_run", "session": null, "tool": null, "ts": "2026-11-27T00:39:58-08:00", "type": "check", "unit": null, "unit_sha": null, "v": 1}]
+E             ?           ++++++++++++
+
+tests/test_instruction_checks.py:575: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_instruction_checks.py::test_check_rows - AssertionError: M1...
+1 failed in 1.68s
+exit 1

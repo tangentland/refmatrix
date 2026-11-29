@@ -1,0 +1,126 @@
+# local-lane slot=rmxtest2 sha=b642149622504540dec0b1adb19c54837597b30d start=2026-11-27 03:02:39 load={ 8.14 11.22 12.92 }
+pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest2/lane/runs.noindex/i1e-green-mut2-M10seen.Cfug/src/refmatrix as checked-hash (bug-037)
+F                                                                        [100%]
+=================================== FAILURES ===================================
+__________________ test_builtin[seen-failing/test-not-named] ___________________
+
+cs = 'seen-failing/test-not-named'
+
+    @pytest.mark.parametrize("cs", list(_AC7))
+    def test_builtin(cs):
+        """AC-7 (D5). Through the generated hook, so through `rmx rules check`, in a sandbox
+        repository built with real git, with the real package (its packaged checks) and, for its
+        own states, this checkout's local `fixed-is-reachable`: each builtin's failing state stops the commit or
+        merge naming the check; its passing state does not name it (M10, each condition dropped in
+        turn). States: a plan's `metadata.status` changed, or a merge, without the POP; a message
+        naming a `bug-NNN` the registry has no row for; a row newly reading `fixed` with a sha off
+        the trunk's history; a release commit (the version line) that names no open BULLSHIT row
+        with `ruled L<n>` / `not shipped`; a build merge (the range adds a summary under
+        `workflow/implementation_summaries/`, L314) whose message and summary hold no self-audit
+        lines; a merge
+        adding a test the message does not name with its E line; an `xfail` without `strict=True`
+        and a registry row. L314 item 3, GREEN's own branches: an xfail in a module pytest does not
+        collect passes, one in `conftest.py` fails; a POP staged in the merge commit itself passes;
+        a project with no POP, no registry or no OPEN.md passes the check that reads it. HEAD: no
+        hook, nothing is checked."""
+        check_id, state = cs.split("/")
+        fails = _AC7[cs]
+        root, proj = iu.sandbox()
+        if check_id == "fixed-is-reachable":
+            _copy_local_check(proj, "fixed-is-reachable")
+        env = iu.checks_repo(root, proj, _base_files(without=_NO_FILE.get(cs)))
+        hook = iu.commit_msg_hook(proj)
+        assert hook.is_file(), "D3: no generated commit-msg hook (the packaged checks are compiled)"
+        if check_id == "pop-in-commit":
+            plan = {"workflow/plans/plan-x.md": _PLAN.format(s="approved")}
+            if state == "plan-status-without-pop":
+                argv = _commit(proj, env, plan, "i1e: approve plan-x")
+            elif state == "plan-status-with-pop":
+                argv = _commit(proj, env, {**plan, "workflow/plan-of-plans.md": _POP.format(n=1)},
+                               "i1e: approve plan-x")
+            elif state == "pop-in-merge-commit-itself":
+                # The lead's form: the branch leaves the POP alone; the POP row is staged in the
+                # merge commit itself (`merge --no-commit`, edit, `commit`), so the range's files do
+                # not hold it but the merge commit changes it against its first parent.
+                _merge(proj, env, {"t.txt": "t\n"}, "unused", pop=False)
+                iu.git_ok(proj, "merge", "--no-ff", "--no-commit", "topic", env=env)
+                iu.write_files(proj, {"workflow/plan-of-plans.md": _POP.format(n=7)})
+                iu.git_ok(proj, "add", "workflow/plan-of-plans.md", env=env)
+                argv = ["git", "commit", "-m", "merge topic\n\n" + _SELF_AUDIT]
+            else:   # merge-without-pop, no-pop-in-project
+                argv = _merge(proj, env, {"t.txt": "t\n"}, "merge topic\n\n" + _SELF_AUDIT,
+                              pop=False)
+        elif check_id == "registry-row":
+            bug = "bug-001" if state == "known-bug" else "bug-777"
+            argv = _commit(proj, env, {"a.txt": "a\n"}, f"i1e: fix {bug}")
+        elif check_id == "fixed-is-reachable":
+            iu.git_ok(proj, "checkout", "-q", "-b", "elsewhere", env=env)
+            iu.write_files(proj, {"e.txt": "e\n"})
+            iu.git_ok(proj, "add", "e.txt", env=env)
+            iu.git_ok(proj, "commit", "-q", "-m", "unmerged work", env=env)
+            off = iu.head(proj, env)
+            iu.git_ok(proj, "checkout", "-q", "master", env=env)
+            iu.write_files(proj, {"workflow/bug_registry.md": _REGISTRY.format(
+                status="open", fix="none yet")})
+            iu.git_ok(proj, "add", "workflow/bug_registry.md", env=env)
+            iu.git_ok(proj, "commit", "-q", "-m", "registry: bug-001 open", env=env)
+            sha = off if state == "sha-not-ancestor" else iu.head(proj, env)
+            argv = _commit(proj, env, {"workflow/bug_registry.md": _REGISTRY.format(
+                status=f"fixed `{sha[:8]}`", fix=f"`{sha[:8]}`")}, "registry: bug-001 fixed")
+        elif check_id == "open-findings":
+            msg = "release 0.2.0" + ("\n\nx1-r1-B1 ruled L12" if state == "release-rules-the-row"
+                                     else "")
+            argv = _commit(proj, env, {"pyproject.toml": _PYPROJECT.format(v="0.2.0"),
+                                       "workflow/plan-of-plans.md": _POP.format(n=2)}, msg)
+        elif check_id == "self-audit-section":
+            build = state.startswith("build-merge")
+            summary = "# Summary {{#root}}\n\nwork done\n".format()
+            if state == "build-merge-lines-in-summary":
+                summary += "\n" + _SELF_AUDIT
+            files = {"t.txt": "t\n", **({_SUMMARY: summary} if build else {})}
+            lines = "\n\n" + _SELF_AUDIT if state == "build-merge-lines-in-message" else ""
+            argv = _merge(proj, env, files, "merge topic" + lines)
+        elif check_id == "seen-failing":
+            named = {"test-not-named": "",
+                     "test-named": _NAMED,
+                     "test-named-in-table-row": (
+                         "| test | E line |\n|---|---|\n"
+                         "| tests/test_alpha.py::test_alpha_one | E AssertionError: alpha missing |\n"),
+                     }[state]
+            argv = _merge(proj, env, {"tests/test_alpha.py": _TEST_FILE},
+                          "merge topic\n\n" + named + "\n" + _SELF_AUDIT)
+        else:
+            if state == "xfail-in-fixture-module":
+                # A fixture module that holds an xfail as data: pytest does not collect it, so it is
+                # not red (GREEN's filter; AC-9 replay of bfc34358).
+                files = {"tests/fixtures/i1e_cases.py": _XFAIL_FILE.format(args='reason="data"')
+                         .replace("def test_alpha_one", "def case_alpha_one")}
+            elif state == "xfail-in-conftest":
+                files = {"tests/conftest.py": ("import pytest\n\nXF = pytest.param(1, marks="
+                                               "pytest.mark.xfail(reason=\"flaky\"))\n")}
+            else:
+                args = 'reason="flaky"' if state == "xfail-not-strict" \
+                    else 'strict=True, reason="bug-001"'
+                files = {"tests/test_alpha.py": _XFAIL_FILE.format(args=args)}
+            argv = _merge(proj, env, files, "merge topic\n\n" + _NAMED + "\n" + _SELF_AUDIT)
+        before = iu.head(proj, env)
+        rc, out, secs = iu.run_bounded(argv, cwd=proj, env=env, timeout=120)
+        assert rc is not None, f"the hook hung ({secs:.0f}s):\n{out[-1500:]}"
+        hit = _failed_lines(out, check_id)
+        if fails:
+>           assert rc != 0, f"M10: {cs} was let through (exit 0):\n{out[-2000:]}"
+E           AssertionError: M10: seen-failing/test-not-named was let through (exit 0):
+E             rmx rules check: 5 check(s) for merge passed
+E             Merge made by the 'ort' strategy.
+E              tests/test_alpha.py       | 2 ++
+E              workflow/plan-of-plans.md | 2 +-
+E              2 files changed, 3 insertions(+), 1 deletion(-)
+E              create mode 100644 tests/test_alpha.py
+E             
+E           assert 0 != 0
+
+tests/test_instruction_checks.py:518: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_instruction_checks.py::test_builtin[seen-failing/test-not-named]
+1 failed in 1.34s
+exit 1

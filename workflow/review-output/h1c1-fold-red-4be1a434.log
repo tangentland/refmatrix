@@ -1,0 +1,1352 @@
+# local-lane slot=rmxtest3 sha=4be1a43401b6f7011874492db02424d46b9c6402 start=2026-11-29 00:40:14 load={ 8.98 7.73 7.66 }
+pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest3/lane/runs.noindex/h1c1-fold-red-4be1a434.uJBP/src/refmatrix as checked-hash (bug-037)
+.................................................................FFFFFFF [ 14%]
+FFFFFFFFFFFFFF.....FF..........FF...........FF...FF..................... [ 29%]
+........................................................................ [ 43%]
+........................................................................ [ 58%]
+........................................................................ [ 72%]
+........................................................................ [ 87%]
+................................................................         [100%]
+=================================== FAILURES ===================================
+_______________________ test_core_preamble[gmd-curator] ________________________
+
+role = 'gmd-curator'
+
+    @pytest.mark.parametrize("role", _PREAMBLE_AGENTS)
+    def test_core_preamble(role):
+        files = dict(_packaged_markdown())
+        name = f"agents/{role}.md"
+        assert name in files, f"{name} is not packaged"
+        problems = preamble_problems(role, files[name])
+>       assert not problems, f"{name}: " + "; ".join(problems)
+E       AssertionError: agents/gmd-curator.md: 0 canonical overlay line(s); want exactly one: 'If your preloaded skills do not include `gmd-curator-local` and `.claude/agents/gmd-curator.local.md` exists, read it first.'
+E       assert not ["0 canonical overlay line(s); want exactly one: 'If your preloaded skills do not include `gmd-curator-local` and `.claude/agents/gmd-curator.local.md` exists, read it first.'"]
+
+tests/test_hooks.py:535: AssertionError
+_______________________ test_core_preamble[ch-alignment] _______________________
+
+role = 'ch-alignment'
+
+    @pytest.mark.parametrize("role", _PREAMBLE_AGENTS)
+    def test_core_preamble(role):
+        files = dict(_packaged_markdown())
+        name = f"agents/{role}.md"
+        assert name in files, f"{name} is not packaged"
+        problems = preamble_problems(role, files[name])
+>       assert not problems, f"{name}: " + "; ".join(problems)
+E       AssertionError: agents/ch-alignment.md: 0 canonical overlay line(s); want exactly one: 'If your preloaded skills do not include `ch-alignment-local` and `.claude/agents/ch-alignment.local.md` exists, read it first.'
+E       assert not ["0 canonical overlay line(s); want exactly one: 'If your preloaded skills do not include `ch-alignment-local` and `.claude/agents/ch-alignment.local.md` exists, read it first.'"]
+
+tests/test_hooks.py:535: AssertionError
+_______________________ test_core_preamble[ch-architect] _______________________
+
+role = 'ch-architect'
+
+    @pytest.mark.parametrize("role", _PREAMBLE_AGENTS)
+    def test_core_preamble(role):
+        files = dict(_packaged_markdown())
+        name = f"agents/{role}.md"
+        assert name in files, f"{name} is not packaged"
+        problems = preamble_problems(role, files[name])
+>       assert not problems, f"{name}: " + "; ".join(problems)
+E       AssertionError: agents/ch-architect.md: 0 canonical overlay line(s); want exactly one: 'If your preloaded skills do not include `ch-architect-local` and `.claude/agents/ch-architect.local.md` exists, read it first.'
+E       assert not ["0 canonical overlay line(s); want exactly one: 'If your preloaded skills do not include `ch-architect-local` and `.claude/agents/ch-architect.local.md` exists, read it first.'"]
+
+tests/test_hooks.py:535: AssertionError
+__________________________ test_core_preamble[ch-bsd] __________________________
+
+role = 'ch-bsd'
+
+    @pytest.mark.parametrize("role", _PREAMBLE_AGENTS)
+    def test_core_preamble(role):
+        files = dict(_packaged_markdown())
+        name = f"agents/{role}.md"
+        assert name in files, f"{name} is not packaged"
+        problems = preamble_problems(role, files[name])
+>       assert not problems, f"{name}: " + "; ".join(problems)
+E       AssertionError: agents/ch-bsd.md: 0 canonical overlay line(s); want exactly one: 'If your preloaded skills do not include `ch-bsd-local` and `.claude/agents/ch-bsd.local.md` exists, read it first.'
+E       assert not ["0 canonical overlay line(s); want exactly one: 'If your preloaded skills do not include `ch-bsd-local` and `.claude/agents/ch-bsd.local.md` exists, read it first.'"]
+
+tests/test_hooks.py:535: AssertionError
+_____________________ test_core_preamble[ch-code-reviewer] _____________________
+
+role = 'ch-code-reviewer'
+
+    @pytest.mark.parametrize("role", _PREAMBLE_AGENTS)
+    def test_core_preamble(role):
+        files = dict(_packaged_markdown())
+        name = f"agents/{role}.md"
+        assert name in files, f"{name} is not packaged"
+        problems = preamble_problems(role, files[name])
+>       assert not problems, f"{name}: " + "; ".join(problems)
+E       AssertionError: agents/ch-code-reviewer.md: 0 canonical overlay line(s); want exactly one: 'If your preloaded skills do not include `ch-code-reviewer-local` and `.claude/agents/ch-code-reviewer.local.md` exists, read it first.'
+E       assert not ["0 canonical overlay line(s); want exactly one: 'If your preloaded skills do not include `ch-code-reviewer-local` and `.claude/agents/ch-code-reviewer.local.md` exists, read it first.'"]
+
+tests/test_hooks.py:535: AssertionError
+______________________ test_core_preamble[ch-doc-writer] _______________________
+
+role = 'ch-doc-writer'
+
+    @pytest.mark.parametrize("role", _PREAMBLE_AGENTS)
+    def test_core_preamble(role):
+        files = dict(_packaged_markdown())
+        name = f"agents/{role}.md"
+        assert name in files, f"{name} is not packaged"
+        problems = preamble_problems(role, files[name])
+>       assert not problems, f"{name}: " + "; ".join(problems)
+E       AssertionError: agents/ch-doc-writer.md: 0 canonical overlay line(s); want exactly one: 'If your preloaded skills do not include `ch-doc-writer-local` and `.claude/agents/ch-doc-writer.local.md` exists, read it first.'
+E       assert not ["0 canonical overlay line(s); want exactly one: 'If your preloaded skills do not include `ch-doc-writer-local` and `.claude/agents/ch-doc-writer.local.md` exists, read it first.'"]
+
+tests/test_hooks.py:535: AssertionError
+______________________ test_core_preamble[ch-gap-master] _______________________
+
+role = 'ch-gap-master'
+
+    @pytest.mark.parametrize("role", _PREAMBLE_AGENTS)
+    def test_core_preamble(role):
+        files = dict(_packaged_markdown())
+        name = f"agents/{role}.md"
+        assert name in files, f"{name} is not packaged"
+        problems = preamble_problems(role, files[name])
+>       assert not problems, f"{name}: " + "; ".join(problems)
+E       AssertionError: agents/ch-gap-master.md: 0 canonical overlay line(s); want exactly one: 'If your preloaded skills do not include `ch-gap-master-local` and `.claude/agents/ch-gap-master.local.md` exists, read it first.'
+E       assert not ["0 canonical overlay line(s); want exactly one: 'If your preloaded skills do not include `ch-gap-master-local` and `.claude/agents/ch-gap-master.local.md` exists, read it first.'"]
+
+tests/test_hooks.py:535: AssertionError
+______________________ test_core_preamble[ch-implementer] ______________________
+
+role = 'ch-implementer'
+
+    @pytest.mark.parametrize("role", _PREAMBLE_AGENTS)
+    def test_core_preamble(role):
+        files = dict(_packaged_markdown())
+        name = f"agents/{role}.md"
+        assert name in files, f"{name} is not packaged"
+        problems = preamble_problems(role, files[name])
+>       assert not problems, f"{name}: " + "; ".join(problems)
+E       AssertionError: agents/ch-implementer.md: 0 canonical overlay line(s); want exactly one: 'If your preloaded skills do not include `ch-implementer-local` and `.claude/agents/ch-implementer.local.md` exists, read it first.'
+E       assert not ["0 canonical overlay line(s); want exactly one: 'If your preloaded skills do not include `ch-implementer-local` and `.claude/agents/ch-implementer.local.md` exists, read it first.'"]
+
+tests/test_hooks.py:535: AssertionError
+___________________ test_core_preamble[ch-performance-tuner] ___________________
+
+role = 'ch-performance-tuner'
+
+    @pytest.mark.parametrize("role", _PREAMBLE_AGENTS)
+    def test_core_preamble(role):
+        files = dict(_packaged_markdown())
+        name = f"agents/{role}.md"
+        assert name in files, f"{name} is not packaged"
+        problems = preamble_problems(role, files[name])
+>       assert not problems, f"{name}: " + "; ".join(problems)
+E       AssertionError: agents/ch-performance-tuner.md: 0 canonical overlay line(s); want exactly one: 'If your preloaded skills do not include `ch-performance-tuner-local` and `.claude/agents/ch-performance-tuner.local.md` exists, read it first.'
+E       assert not ["0 canonical overlay line(s); want exactly one: 'If your preloaded skills do not include `ch-performance-tuner-local` and `.claude/agents/ch-performance-tuner.local.md` exists, read it first.'"]
+
+tests/test_hooks.py:535: AssertionError
+___________________ test_core_preamble[ch-security-auditor] ____________________
+
+role = 'ch-security-auditor'
+
+    @pytest.mark.parametrize("role", _PREAMBLE_AGENTS)
+    def test_core_preamble(role):
+        files = dict(_packaged_markdown())
+        name = f"agents/{role}.md"
+        assert name in files, f"{name} is not packaged"
+        problems = preamble_problems(role, files[name])
+>       assert not problems, f"{name}: " + "; ".join(problems)
+E       AssertionError: agents/ch-security-auditor.md: 0 canonical overlay line(s); want exactly one: 'If your preloaded skills do not include `ch-security-auditor-local` and `.claude/agents/ch-security-auditor.local.md` exists, read it first.'
+E       assert not ["0 canonical overlay line(s); want exactly one: 'If your preloaded skills do not include `ch-security-auditor-local` and `.claude/agents/ch-security-auditor.local.md` exists, read it first.'"]
+
+tests/test_hooks.py:535: AssertionError
+_____________________ test_core_preamble[ch-test-engineer] _____________________
+
+role = 'ch-test-engineer'
+
+    @pytest.mark.parametrize("role", _PREAMBLE_AGENTS)
+    def test_core_preamble(role):
+        files = dict(_packaged_markdown())
+        name = f"agents/{role}.md"
+        assert name in files, f"{name} is not packaged"
+        problems = preamble_problems(role, files[name])
+>       assert not problems, f"{name}: " + "; ".join(problems)
+E       AssertionError: agents/ch-test-engineer.md: 0 canonical overlay line(s); want exactly one: 'If your preloaded skills do not include `ch-test-engineer-local` and `.claude/agents/ch-test-engineer.local.md` exists, read it first.'
+E       assert not ["0 canonical overlay line(s); want exactly one: 'If your preloaded skills do not include `ch-test-engineer-local` and `.claude/agents/ch-test-engineer.local.md` exists, read it first.'"]
+
+tests/test_hooks.py:535: AssertionError
+_____________________ test_core_preamble[ch-work-summary] ______________________
+
+role = 'ch-work-summary'
+
+    @pytest.mark.parametrize("role", _PREAMBLE_AGENTS)
+    def test_core_preamble(role):
+        files = dict(_packaged_markdown())
+        name = f"agents/{role}.md"
+        assert name in files, f"{name} is not packaged"
+        problems = preamble_problems(role, files[name])
+>       assert not problems, f"{name}: " + "; ".join(problems)
+E       AssertionError: agents/ch-work-summary.md: 0 canonical overlay line(s); want exactly one: 'If your preloaded skills do not include `ch-work-summary-local` and `.claude/agents/ch-work-summary.local.md` exists, read it first.'
+E       assert not ["0 canonical overlay line(s); want exactly one: 'If your preloaded skills do not include `ch-work-summary-local` and `.claude/agents/ch-work-summary.local.md` exists, read it first.'"]
+
+tests/test_hooks.py:535: AssertionError
+_____________________ test_core_preamble[general-purpose] ______________________
+
+role = 'general-purpose'
+
+    @pytest.mark.parametrize("role", _PREAMBLE_AGENTS)
+    def test_core_preamble(role):
+        files = dict(_packaged_markdown())
+        name = f"agents/{role}.md"
+        assert name in files, f"{name} is not packaged"
+        problems = preamble_problems(role, files[name])
+>       assert not problems, f"{name}: " + "; ".join(problems)
+E       AssertionError: agents/general-purpose.md: 0 canonical overlay line(s); want exactly one: 'If your preloaded skills do not include `general-purpose-local` and `.claude/agents/general-purpose.local.md` exists, read it first.'
+E       assert not ["0 canonical overlay line(s); want exactly one: 'If your preloaded skills do not include `general-purpose-local` and `.claude/agents/general-purpose.local.md` exists, read it first.'"]
+
+tests/test_hooks.py:535: AssertionError
+________ test_core_preamble_fails_on_a_planted_input[canonical-removed] ________
+
+plant = 'canonical-removed'
+
+    @pytest.mark.parametrize("plant", sorted(_PREAMBLE_PLANTS))
+    def test_core_preamble_fails_on_a_planted_input(plant):
+        """AC-3's must-fail cases on a real core: a `.local.md` line (at the end, in the preamble or
+        in the frontmatter: task-H1.c AC-7), a missing marker (and one moved out of the preamble), a
+        `skills:` line. Each is the one problem reported."""
+        files = dict(_packaged_markdown())
+        name = _PLANT_CORE
+        assert name in files, f"{name} is not packaged"
+        role = name.split("/")[1][:-3]
+>       assert preamble_problems(role, files[name]) == [], "the unplanted core is not clean"
+E       AssertionError: the unplanted core is not clean
+E       assert ["0 canonical...d it first.'"] == []
+E         
+E         Left contains one more item: "0 canonical overlay line(s); want exactly one: 'If your preloaded skills do not include `ch-test-engineer-local` and `.claude/agents/ch-test-engineer.local.md` exists, read it first.'"
+E         Use -v to get more diff
+
+tests/test_hooks.py:589: AssertionError
+_________ test_core_preamble_fails_on_a_planted_input[canonical-twice] _________
+
+plant = 'canonical-twice'
+
+    @pytest.mark.parametrize("plant", sorted(_PREAMBLE_PLANTS))
+    def test_core_preamble_fails_on_a_planted_input(plant):
+        """AC-3's must-fail cases on a real core: a `.local.md` line (at the end, in the preamble or
+        in the frontmatter: task-H1.c AC-7), a missing marker (and one moved out of the preamble), a
+        `skills:` line. Each is the one problem reported."""
+        files = dict(_packaged_markdown())
+        name = _PLANT_CORE
+        assert name in files, f"{name} is not packaged"
+        role = name.split("/")[1][:-3]
+>       assert preamble_problems(role, files[name]) == [], "the unplanted core is not clean"
+E       AssertionError: the unplanted core is not clean
+E       assert ["0 canonical...d it first.'"] == []
+E         
+E         Left contains one more item: "0 canonical overlay line(s); want exactly one: 'If your preloaded skills do not include `ch-test-engineer-local` and `.claude/agents/ch-test-engineer.local.md` exists, read it first.'"
+E         Use -v to get more diff
+
+tests/test_hooks.py:589: AssertionError
+_________ test_core_preamble_fails_on_a_planted_input[local-md-at-end] _________
+
+plant = 'local-md-at-end'
+
+    @pytest.mark.parametrize("plant", sorted(_PREAMBLE_PLANTS))
+    def test_core_preamble_fails_on_a_planted_input(plant):
+        """AC-3's must-fail cases on a real core: a `.local.md` line (at the end, in the preamble or
+        in the frontmatter: task-H1.c AC-7), a missing marker (and one moved out of the preamble), a
+        `skills:` line. Each is the one problem reported."""
+        files = dict(_packaged_markdown())
+        name = _PLANT_CORE
+        assert name in files, f"{name} is not packaged"
+        role = name.split("/")[1][:-3]
+>       assert preamble_problems(role, files[name]) == [], "the unplanted core is not clean"
+E       AssertionError: the unplanted core is not clean
+E       assert ["0 canonical...d it first.'"] == []
+E         
+E         Left contains one more item: "0 canonical overlay line(s); want exactly one: 'If your preloaded skills do not include `ch-test-engineer-local` and `.claude/agents/ch-test-engineer.local.md` exists, read it first.'"
+E         Use -v to get more diff
+
+tests/test_hooks.py:589: AssertionError
+_____ test_core_preamble_fails_on_a_planted_input[local-md-in-frontmatter] _____
+
+plant = 'local-md-in-frontmatter'
+
+    @pytest.mark.parametrize("plant", sorted(_PREAMBLE_PLANTS))
+    def test_core_preamble_fails_on_a_planted_input(plant):
+        """AC-3's must-fail cases on a real core: a `.local.md` line (at the end, in the preamble or
+        in the frontmatter: task-H1.c AC-7), a missing marker (and one moved out of the preamble), a
+        `skills:` line. Each is the one problem reported."""
+        files = dict(_packaged_markdown())
+        name = _PLANT_CORE
+        assert name in files, f"{name} is not packaged"
+        role = name.split("/")[1][:-3]
+>       assert preamble_problems(role, files[name]) == [], "the unplanted core is not clean"
+E       AssertionError: the unplanted core is not clean
+E       assert ["0 canonical...d it first.'"] == []
+E         
+E         Left contains one more item: "0 canonical overlay line(s); want exactly one: 'If your preloaded skills do not include `ch-test-engineer-local` and `.claude/agents/ch-test-engineer.local.md` exists, read it first.'"
+E         Use -v to get more diff
+
+tests/test_hooks.py:589: AssertionError
+______ test_core_preamble_fails_on_a_planted_input[local-md-in-preamble] _______
+
+plant = 'local-md-in-preamble'
+
+    @pytest.mark.parametrize("plant", sorted(_PREAMBLE_PLANTS))
+    def test_core_preamble_fails_on_a_planted_input(plant):
+        """AC-3's must-fail cases on a real core: a `.local.md` line (at the end, in the preamble or
+        in the frontmatter: task-H1.c AC-7), a missing marker (and one moved out of the preamble), a
+        `skills:` line. Each is the one problem reported."""
+        files = dict(_packaged_markdown())
+        name = _PLANT_CORE
+        assert name in files, f"{name} is not packaged"
+        role = name.split("/")[1][:-3]
+>       assert preamble_problems(role, files[name]) == [], "the unplanted core is not clean"
+E       AssertionError: the unplanted core is not clean
+E       assert ["0 canonical...d it first.'"] == []
+E         
+E         Left contains one more item: "0 canonical overlay line(s); want exactly one: 'If your preloaded skills do not include `ch-test-engineer-local` and `.claude/agents/ch-test-engineer.local.md` exists, read it first.'"
+E         Use -v to get more diff
+
+tests/test_hooks.py:589: AssertionError
+_________ test_core_preamble_fails_on_a_planted_input[marker-outside] __________
+
+plant = 'marker-outside'
+
+    @pytest.mark.parametrize("plant", sorted(_PREAMBLE_PLANTS))
+    def test_core_preamble_fails_on_a_planted_input(plant):
+        """AC-3's must-fail cases on a real core: a `.local.md` line (at the end, in the preamble or
+        in the frontmatter: task-H1.c AC-7), a missing marker (and one moved out of the preamble), a
+        `skills:` line. Each is the one problem reported."""
+        files = dict(_packaged_markdown())
+        name = _PLANT_CORE
+        assert name in files, f"{name} is not packaged"
+        role = name.split("/")[1][:-3]
+>       assert preamble_problems(role, files[name]) == [], "the unplanted core is not clean"
+E       AssertionError: the unplanted core is not clean
+E       assert ["0 canonical...d it first.'"] == []
+E         
+E         Left contains one more item: "0 canonical overlay line(s); want exactly one: 'If your preloaded skills do not include `ch-test-engineer-local` and `.claude/agents/ch-test-engineer.local.md` exists, read it first.'"
+E         Use -v to get more diff
+
+tests/test_hooks.py:589: AssertionError
+_________ test_core_preamble_fails_on_a_planted_input[missing-marker] __________
+
+plant = 'missing-marker'
+
+    @pytest.mark.parametrize("plant", sorted(_PREAMBLE_PLANTS))
+    def test_core_preamble_fails_on_a_planted_input(plant):
+        """AC-3's must-fail cases on a real core: a `.local.md` line (at the end, in the preamble or
+        in the frontmatter: task-H1.c AC-7), a missing marker (and one moved out of the preamble), a
+        `skills:` line. Each is the one problem reported."""
+        files = dict(_packaged_markdown())
+        name = _PLANT_CORE
+        assert name in files, f"{name} is not packaged"
+        role = name.split("/")[1][:-3]
+>       assert preamble_problems(role, files[name]) == [], "the unplanted core is not clean"
+E       AssertionError: the unplanted core is not clean
+E       assert ["0 canonical...d it first.'"] == []
+E         
+E         Left contains one more item: "0 canonical overlay line(s); want exactly one: 'If your preloaded skills do not include `ch-test-engineer-local` and `.claude/agents/ch-test-engineer.local.md` exists, read it first.'"
+E         Use -v to get more diff
+
+tests/test_hooks.py:589: AssertionError
+___________ test_core_preamble_fails_on_a_planted_input[skills-line] ___________
+
+plant = 'skills-line'
+
+    @pytest.mark.parametrize("plant", sorted(_PREAMBLE_PLANTS))
+    def test_core_preamble_fails_on_a_planted_input(plant):
+        """AC-3's must-fail cases on a real core: a `.local.md` line (at the end, in the preamble or
+        in the frontmatter: task-H1.c AC-7), a missing marker (and one moved out of the preamble), a
+        `skills:` line. Each is the one problem reported."""
+        files = dict(_packaged_markdown())
+        name = _PLANT_CORE
+        assert name in files, f"{name} is not packaged"
+        role = name.split("/")[1][:-3]
+>       assert preamble_problems(role, files[name]) == [], "the unplanted core is not clean"
+E       AssertionError: the unplanted core is not clean
+E       assert ["0 canonical...d it first.'"] == []
+E         
+E         Left contains one more item: "0 canonical overlay line(s); want exactly one: 'If your preloaded skills do not include `ch-test-engineer-local` and `.claude/agents/ch-test-engineer.local.md` exists, read it first.'"
+E         Use -v to get more diff
+
+tests/test_hooks.py:589: AssertionError
+_____________________ test_roster_and_choices[scope-user] ______________________
+
+case = 'scope-user'
+site = '/private/tmp/pytest-of-rmxtest3/pytest-331/compose-site0:/Users/rmxtest3/lane/runs.noindex/h1c1-fold-red-4be1a434.uJBP/tests/sandbox_site'
+
+    @pytest.mark.parametrize("case", _ROSTER_CASES)
+    def test_roster_and_choices(case, site):
+        """AC-2 (#d1). `--apply --roster all` writes `roster`, `stacks` and `practices` beside
+        `flags`; a second `--apply` writes identical bytes; the project's own lines (`roster`,
+        `include`, `exclude`, `practices`) survive a hand edit, `detected` is rewritten. An unknown
+        agent, an unknown pin, an unknown practice and a file that is not JSON each exit non-zero,
+        name the fault, and write nothing. (M2)
+    
+        L332 (4): `--roster` with `--scope user` is refused (M3, it was accepted and ignored), and
+        `--roster` with no project root is refused and writes nothing under `~/.claude` (M4: the
+        global-root fallback composed 13 agents and 19 commands into the user's home)."""
+        root, proj = iu.sandbox()
+        repo(proj, MANIFEST)
+        if case == "scope-user":
+            before = tree(proj)
+            r = apply(root, site, "--roster", "all", "--scope", "user")
+            out = iu.out_of(r)
+>           assert r.returncode != 0, f"--roster with --scope user was accepted:\n{out}"
+E           AssertionError: --roster with --scope user was accepted:
+E             Claude Code (user scope) — merge into ~/.claude/settings.json:
+E             {
+E               "hooks": {
+E                 "PostToolUse": [
+E                   {
+E                     "matcher": "Edit|Write|MultiEdit|NotebookEdit",
+E                     "hooks": [
+E                       {
+E                         "type": "command",
+E                         "command": "export RMX_INVOCATION_SOURCE=hook PATH=\"$HOME/bin:$HOME/.local/bin:$PATH\"; export OBJC_DISABLE_INITIALIZE_FORK_SAFETY=YES; export TOKENIZERS_PARALLELISM=false; ( python3 -c \"import json,sys,subprocess;d=json.load(sys.stdin);ti=d.get('tool_input') or {};paths=set();fp=ti.get('file_path');paths.add(fp) if isinstance(fp,str) else None;[paths.add(e.get('file_path')) for e in (ti.get('edits') or []) if isinstance(e,dict) and isinstance(e.get('file_path'),str)];[subprocess.run(['rmx','sync','--enqueue-only','-f',p],check=False) for p in paths if p]\" 2>/dev/null || true ) & disown"
+E                       }
+E                     ]
+E                   },
+E                   {
+E                     "matcher": "Edit|Write|MultiEdit|NotebookEdit|Read|Bash|Grep|Glob|Agent|SendMessage|mcp__refmatrix__.*",
+E                     "hooks": [
+E                       {
+E                         "type": "command",
+E                         "command": "export RMX_INVOCATION_SOURCE=hook PATH=\"$HOME/bin:$HOME/.local/bin:$PATH\"; export OBJC_DISABLE_INITIALIZE_FORK_SAFETY=YES; export TOKENIZERS_PARALLELISM=false; rmx focus hook --event tool 2>/dev/null || true"
+E                       }
+E                     ]
+E                   },
+E                   {
+E                     "matcher": "Read",
+E                     "hooks": [
+E                       {
+E                         "type": "command",
+E                         "command": "export RMX_INVOCATION_SOURCE=hook PATH=\"$HOME/bin:$HOME/.local/bin:$PATH\"; export OBJC_DISABLE_INITIALIZE_FORK_SAFETY=YES; export TOKENIZERS_PARALLELISM=false; set -- '/private/tmp/rmx-ejdix52y/r/92/.refmatrix/handoffs/'*.gate; if [ ! -e \"$1\" ]; then exit 0; fi; REFMATRIX_ROOT='/private/tmp/rmx-ejdix52y/r/92/.refmatrix' rmx handoff pulled; s=$?; if [ $s -eq 2 ]; then exit 1; fi; exit $s"
+E                       }
+E                     ]
+E                   }
+E                 ],
+E                 "Stop": [
+E                   {
+E                     "hooks": [
+E                       {
+E                         "type": "command",
+E                         "command": "export RMX_INVOCATION_SOURCE=hook PATH=\"$HOME/bin:$HOME/.local/bin:$PATH\"; export OBJC_DISABLE_INITIALIZE_FORK_SAFETY=YES; export TOKENIZERS_PARALLELISM=false; rmx sync --flush-queue --async >/dev/null"
+E                       },
+E                       {
+E                         "type": "command",
+E                         "command": "export RMX_INVOCATION_SOURCE=hook PATH=\"$HOME/bin:$HOME/.local/bin:$PATH\"; export OBJC_DISABLE_INITIALIZE_FORK_SAFETY=YES; export TOKENIZERS_PARALLELISM=false; rmx focus hook --event say 2>/dev/null || true"
+E                       },
+E                       {
+E                         "type": "command",
+E                         "command": "export RMX_INVOCATION_SOURCE=hook PATH=\"$HOME/bin:$HOME/.local/bin:$PATH\"; export OBJC_DISABLE_INITIALIZE_FORK_SAFETY=YES; export TOKENIZERS_PARALLELISM=false; rmx focus summarize --promote --timeout 8"
+E                       }
+E                     ]
+E                   }
+E                 ],
+E                 "SubagentStop": [
+E                   {
+E                     "hooks": [
+E                       {
+E                         "type": "command",
+E                         "command": "export RMX_INVOCATION_SOURCE=hook PATH=\"$HOME/bin:$HOME/.local/bin:$PATH\"; export OBJC_DISABLE_INITIALIZE_FORK_SAFETY=YES; export TOKENIZERS_PARALLELISM=false; rmx sync --flush-queue --async >/dev/null"
+E                       }
+E                     ]
+E                   }
+E                 ],
+E                 "SessionStart": [
+E                   {
+E                     "matcher": "startup|resume",
+E                     "hooks": [
+E                       {
+E                         "type": "command",
+E                         "command": "export RMX_INVOCATION_SOURCE=hook PATH=\"$HOME/bin:$HOME/.local/bin:$PATH\"; export OBJC_DISABLE_INITIALIZE_FORK_SAFETY=YES; export TOKENIZERS_PARALLELISM=false; ( rmx primer --out '/private/tmp/rmx-ejdix52y/r/92/.refmatrix/PRIMER.md' >/dev/null 2>&1 || true ) & disown ; rmx curator status || true"
+E                       },
+E                       {
+E                         "type": "command",
+E                         "command": "export RMX_INVOCATION_SOURCE=hook PATH=\"$HOME/bin:$HOME/.local/bin:$PATH\"; export OBJC_DISABLE_INITIALIZE_FORK_SAFETY=YES; export TOKENIZERS_PARALLELISM=false; rmx sync --flush-queue --async >/dev/null"
+E                       }
+E                     ]
+E                   },
+E                   {
+E                     "matcher": "startup|resume|clear|compact",
+E                     "hooks": [
+E                       {
+E                         "type": "command",
+E                         "command": "export RMX_INVOCATION_SOURCE=hook PATH=\"$HOME/bin:$HOME/.local/bin:$PATH\"; export OBJC_DISABLE_INITIALIZE_FORK_SAFETY=YES; export TOKENIZERS_PARALLELISM=false; rmx focus hook --event session-start"
+E                       }
+E                     ]
+E                   },
+E                   {
+E                     "matcher": "startup|resume|clear",
+E                     "hooks": [
+E                       {
+E                         "type": "command",
+E                         "command": "export RMX_INVOCATION_SOURCE=hook PATH=\"$HOME/bin:$HOME/.local/bin:$PATH\"; export OBJC_DISABLE_INITIALIZE_FORK_SAFETY=YES; export TOKENIZERS_PARALLELISM=false; rmx memory recall --session-start --k 12 --scope both --pack --timeout 10"
+E                       },
+E                       {
+E                         "type": "command",
+E                         "command": "export RMX_INVOCATION_SOURCE=hook PATH=\"$HOME/bin:$HOME/.local/bin:$PATH\"; export OBJC_DISABLE_INITIALIZE_FORK_SAFETY=YES; export TOKENIZERS_PARALLELISM=false; rmx ingest-gmd --as-memory --detach '/private/tmp/rmx-ejdix52y/h/.claude/projects/-private-tmp-rmx-ejdix52y-r-92/memory'"
+E                       }
+E                     ]
+E                   },
+E                   {
+E                     "matcher": "compact|clear",
+E                     "hooks": [
+E                       {
+E                         "type": "command",
+E                         "command": "export RMX_INVOCATION_SOURCE=hook PATH=\"$HOME/bin:$HOME/.local/bin:$PATH\"; export OBJC_DISABLE_INITIALIZE_FORK_SAFETY=YES; export TOKENIZERS_PARALLELISM=false; rmx recall-state --handoff --max-bytes 9000"
+E                       }
+E                     ]
+E                   },
+E                   {
+E                     "matcher": "resume",
+E                     "hooks": [
+E                       {
+E                         "type": "command",
+E                         "command": "export RMX_INVOCATION_SOURCE=hook PATH=\"$HOME/bin:$HOME/.local/bin:$PATH\"; export OBJC_DISABLE_INITIALIZE_FORK_SAFETY=YES; export TOKENIZERS_PARALLELISM=false; rmx focus context --top 15"
+E                       }
+E                     ]
+E                   }
+E                 ],
+E                 "UserPromptSubmit": [
+E                   {
+E                     "hooks": [
+E                       {
+E                         "type": "command",
+E                         "command": "export RMX_INVOCATION_SOURCE=hook PATH=\"$HOME/bin:$HOME/.local/bin:$PATH\"; export OBJC_DISABLE_INITIALIZE_FORK_SAFETY=YES; export TOKENIZERS_PARALLELISM=false; rmx scan-prompt --composite-every 3 --max-tokens 2000 --timeout 5 2>/dev/null || true ; rmx curator status || true"
+E                       },
+E                       {
+E                         "type": "command",
+E                         "command": "export RMX_INVOCATION_SOURCE=hook PATH=\"$HOME/bin:$HOME/.local/bin:$PATH\"; export OBJC_DISABLE_INITIALIZE_FORK_SAFETY=YES; export TOKENIZERS_PARALLELISM=false; rmx focus hook --event input 2>/dev/null || true"
+E                       }
+E                     ]
+E                   },
+E                   {
+E                     "hooks": [
+E                       {
+E                         "type": "command",
+E                         "command": "export RMX_INVOCATION_SOURCE=hook PATH=\"$HOME/bin:$HOME/.local/bin:$PATH\"; export OBJC_DISABLE_INITIALIZE_FORK_SAFETY=YES; export TOKENIZERS_PARALLELISM=false; J=$(cat); re='\"session_id\"[[:space:]]*:[[:space:]]*\"([A-Za-z0-9_-]+)\"'; if [[ $J =~ $re ]] && [ ! -e '/private/tmp/rmx-ejdix52y/r/92/.refmatrix/handoffs/'\"${BASH_REMATCH[1]}\".gate ]; then exit 0; fi; printf '%s' \"$J\" | REFMATRIX_ROOT='/private/tmp/rmx-ejdix52y/r/92/.refmatrix' rmx handoff remind; s=$?; if [ $s -eq 2 ]; then exit 1; fi; exit $s"
+E                       }
+E                     ]
+E                   },
+E                   {
+E                     "hooks": [
+E                       {
+E                         "type": "command",
+E                         "command": "export RMX_INVOCATION_SOURCE=hook PATH=\"$HOME/bin:$HOME/.local/bin:$PATH\"; export OBJC_DISABLE_INITIALIZE_FORK_SAFETY=YES; export TOKENIZERS_PARALLELISM=false; rmx memory recall --stdin-json --k 12 --scope both --pack --timeout 5"
+E                       }
+E                     ]
+E                   }
+E                 ],
+E                 "PreToolUse": [
+E                   {
+E                     "matcher": "Edit|Write|MultiEdit|NotebookEdit|Read|Bash|Grep|Glob|Agent|SendMessage|mcp__refmatrix__.*",
+E                     "hooks": [
+E                       {
+E                         "type": "command",
+E                         "command": "export RMX_INVOCATION_SOURCE=hook PATH=\"$HOME/bin:$HOME/.local/bin:$PATH\"; export OBJC_DISABLE_INITIALIZE_FORK_SAFETY=YES; export TOKENIZERS_PARALLELISM=false; rmx focus hook --event tool-pre 2>/dev/null || true"
+E                       }
+E                     ]
+E                   },
+E                   {
+E                     "hooks": [
+E                       {
+E                         "type": "command",
+E                         "command": "export RMX_INVOCATION_SOURCE=hook PATH=\"$HOME/bin:$HOME/.local/bin:$PATH\"; export OBJC_DISABLE_INITIALIZE_FORK_SAFETY=YES; export TOKENIZERS_PARALLELISM=false; J=$(cat); re='\"session_id\"[[:space:]]*:[[:space:]]*\"([A-Za-z0-9_-]+)\"'; if [[ $J =~ $re ]] && [ ! -e '/private/tmp/rmx-ejdix52y/r/92/.refmatrix/handoffs/'\"${BASH_REMATCH[1]}\".gate ]; then exit 0; fi; printf '%s' \"$J\" | REFMATRIX_ROOT='/private/tmp/rmx-ejdix52y/r/92/.refmatrix' rmx handoff gate; s=$?; if [ $s -eq 2 ]; then exit 1; fi; exit $s"
+E                       }
+E                     ]
+E                   }
+E                 ],
+E                 "PreCompact": [
+E                   {
+E                     "hooks": [
+E                       {
+E                         "type": "command",
+E                         "command": "export RMX_INVOCATION_SOURCE=hook PATH=\"$HOME/bin:$HOME/.local/bin:$PATH\"; export OBJC_DISABLE_INITIALIZE_FORK_SAFETY=YES; export TOKENIZERS_PARALLELISM=false; rmx save-state --precompact --no-sync --timeout 10 -m \"auto: pre-compact checkpoint\"",
+E                         "timeout": 40
+E                       }
+E                     ]
+E                   }
+E                 ]
+E               }
+E             }
+E             
+E           assert 0 != 0
+E            +  where 0 = CompletedProcess(args=['/Users/rmxtest3/.venv-lane/bin/rmx', 'install-hooks', '--no-git', '--no-briefing', '--no-agent...: pre-compact checkpoint\\"",\n            "timeout": 40\n          }\n        ]\n      }\n    ]\n  }\n}\n', stderr='').returncode
+
+tests/test_composition.py:252: AssertionError
+___________________ test_roster_and_choices[no-project-root] ___________________
+
+case = 'no-project-root'
+site = '/private/tmp/pytest-of-rmxtest3/pytest-331/compose-site0:/Users/rmxtest3/lane/runs.noindex/h1c1-fold-red-4be1a434.uJBP/tests/sandbox_site'
+
+    @pytest.mark.parametrize("case", _ROSTER_CASES)
+    def test_roster_and_choices(case, site):
+        """AC-2 (#d1). `--apply --roster all` writes `roster`, `stacks` and `practices` beside
+        `flags`; a second `--apply` writes identical bytes; the project's own lines (`roster`,
+        `include`, `exclude`, `practices`) survive a hand edit, `detected` is rewritten. An unknown
+        agent, an unknown pin, an unknown practice and a file that is not JSON each exit non-zero,
+        name the fault, and write nothing. (M2)
+    
+        L332 (4): `--roster` with `--scope user` is refused (M3, it was accepted and ignored), and
+        `--roster` with no project root is refused and writes nothing under `~/.claude` (M4: the
+        global-root fallback composed 13 agents and 19 commands into the user's home)."""
+        root, proj = iu.sandbox()
+        repo(proj, MANIFEST)
+        if case == "scope-user":
+            before = tree(proj)
+            r = apply(root, site, "--roster", "all", "--scope", "user")
+            out = iu.out_of(r)
+            assert r.returncode != 0, f"--roster with --scope user was accepted:\n{out}"
+            assert has_line(out, "--roster", "--scope") or has_line(out, "--roster", "user"), out
+            assert not tree_diff(before, tree(proj)), tree_diff(before, tree(proj))
+            return
+        if case == "no-project-root":
+>           _roster_without_a_project(site, proj.parent)
+
+tests/test_composition.py:257: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+site = '/private/tmp/pytest-of-rmxtest3/pytest-331/compose-site0:/Users/rmxtest3/lane/runs.noindex/h1c1-fold-red-4be1a434.uJBP/tests/sandbox_site'
+base = PosixPath('/private/tmp/rmx-ejdix52y/r')
+
+    def _roster_without_a_project(site: str, base: Path) -> None:
+        """M4: cwd with no `.refmatrix` above it and no `REFMATRIX_ROOT`, so `_root()` falls back to
+        the global store; HOME and RMX_HOME are this case's own, so `~/.claude` is a sandbox path."""
+        from tests import task21_1_support as h
+        home = base / "m4home"
+        nowhere = base / "m4cwd"
+        (home / ".refmatrix").mkdir(parents=True)
+        nowhere.mkdir()
+        assert not any((d / ".refmatrix").is_dir() for d in [nowhere, *nowhere.parents]), (
+            "fixture: a .refmatrix above the cwd; the case would not reach the global fallback")
+        env = h.clean_env(HOME=str(home), RMX_HOME=str(home / ".refmatrix"), REFMATRIX_ROOT=None,
+                          PYTHONPATH=site)
+        r = subprocess.run([h.rmx_bin(), *BASE, "--apply", "--roster", "all"], env=env,
+                           cwd=str(nowhere), capture_output=True, text=True, timeout=120)
+        out = (r.stdout or "") + (r.stderr or "")
+>       assert r.returncode != 0, f"--roster with no project root was accepted:\n{out}"
+E       AssertionError: --roster with no project root was accepted:
+E         write /private/tmp/rmx-ejdix52y/r/m4home/.claude/settings.json
+E         composition: roster all: 14 agent(s), 21 command(s); practices: tdd
+E         stacks: no .git in /private/tmp/rmx-ejdix52y/r/m4home: stacks detected from manifests at the project root only
+E         write /private/tmp/rmx-ejdix52y/r/m4home/.claude/agents/ch-alignment.md
+E         write /private/tmp/rmx-ejdix52y/r/m4home/.claude/agents/ch-architect.md
+E         write /private/tmp/rmx-ejdix52y/r/m4home/.claude/agents/ch-bsd.md
+E         write /private/tmp/rmx-ejdix52y/r/m4home/.claude/agents/ch-code-reviewer.md
+E         write /private/tmp/rmx-ejdix52y/r/m4home/.claude/agents/ch-doc-writer.md
+E         write /private/tmp/rmx-ejdix52y/r/m4home/.claude/agents/ch-gap-master.md
+E         write /private/tmp/rmx-ejdix52y/r/m4home/.claude/agents/ch-implementer.md
+E         write /private/tmp/rmx-ejdix52y/r/m4home/.claude/agents/ch-performance-tuner.md
+E         write /private/tmp/rmx-ejdix52y/r/m4home/.claude/agents/ch-security-auditor.md
+E         write /private/tmp/rmx-ejdix52y/r/m4home/.claude/agents/ch-test-engineer.md
+E         write /private/tmp/rmx-ejdix52y/r/m4home/.claude/agents/ch-work-summary.md
+E         write /private/tmp/rmx-ejdix52y/r/m4home/.claude/agents/fixrole.md
+E         write /private/tmp/rmx-ejdix52y/r/m4home/.claude/agents/general-purpose.md
+E         write /private/tmp/rmx-ejdix52y/r/m4home/.claude/agents/gmd-curator.md
+E         write /private/tmp/rmx-ejdix52y/r/m4home/.claude/commands/ch-analyze.md
+E         write /private/tmp/rmx-ejdix52y/r/m4home/.claude/commands/ch-audit.md
+E         write /private/tmp/rmx-ejdix52y/r/m4home/.claude/commands/ch-bsd.md
+E         write /private/tmp/rmx-ejdix52y/r/m4home/.claude/commands/ch-clarify.md
+E         write /private/tmp/rmx-ejdix52y/r/m4home/.claude/commands/ch-constitution.md
+E         write /private/tmp/rmx-ejdix52y/r/m4home/.claude/commands/ch-crucible.md
+E         write /private/tmp/rmx-ejdix52y/r/m4home/.claude/commands/ch-handoff.md
+E         write /private/tmp/rmx-ejdix52y/r/m4home/.claude/commands/ch-implement.md
+E         write /private/tmp/rmx-ejdix52y/r/m4home/.claude/commands/ch-plan.md
+E         write /private/tmp/rmx-ejdix52y/r/m4home/.claude/commands/ch-review.md
+E         write /private/tmp/rmx-ejdix52y/r/m4home/.claude/commands/ch-specify.md
+E         write /private/tmp/rmx-ejdix52y/r/m4home/.claude/commands/ch-tasks.md
+E         write /private/tmp/rmx-ejdix52y/r/m4home/.claude/commands/ch-test-gen.md
+E         write /private/tmp/rmx-ejdix52y/r/m4home/.claude/commands/commit-state.md
+E         write /private/tmp/rmx-ejdix52y/r/m4home/.claude/commands/detour.md
+E         write /private/tmp/rmx-ejdix52y/r/m4home/.claude/commands/return.md
+E         write /private/tmp/rmx-ejdix52y/r/m4home/.claude/commands/stash-list.md
+E         write /private/tmp/rmx-ejdix52y/r/m4home/.claude/commands/stash-pop.md
+E         write /private/tmp/rmx-ejdix52y/r/m4home/.claude/commands/stash.md
+E         write /private/tmp/rmx-ejdix52y/r/m4home/.claude/rmx-instructions.json
+E         write /private/tmp/rmx-ejdix52y/r/m4home/.claude/rmx-instructions.prefilter
+E         write /private/tmp/rmx-ejdix52y/r/m4home/.claude/skills/guide-for-fixrole/SKILL.md
+E         write /private/tmp/rmx-ejdix52y/r/m4home/.claude/commands/recall-state.md
+E         warn /private/tmp/rmx-ejdix52y/r/m4home/.claude/commands/recall-state.md is a project-local copy of the user-level /recall-state (/private/tmp/rmx-ejdix52y/r/m4home/.claude/commands/recall-state.md); remove it so the command is defined once
+E         write /private/tmp/rmx-ejdix52y/r/m4home/.claude/commands/save-state.md
+E         warn /private/tmp/rmx-ejdix52y/r/m4home/.claude/commands/save-state.md is a project-local copy of the user-level /save-state (/private/tmp/rmx-ejdix52y/r/m4home/.claude/commands/save-state.md); remove it so the command is defined once
+E         write /private/tmp/rmx-ejdix52y/r/m4home/.claude/rmx-hooks.json (flags)
+E         
+E       assert 0 != 0
+E        +  where 0 = CompletedProcess(args=['/Users/rmxtest3/.venv-lane/bin/rmx', 'install-hooks', '--no-git', '--no-briefing', '--no-agent... so the command is defined once\nwrite /private/tmp/rmx-ejdix52y/r/m4home/.claude/rmx-hooks.json (flags)\n', stderr='').returncode
+
+tests/test_composition.py:333: AssertionError
+__________________________ test_detection[unmatched] ___________________________
+
+case = 'unmatched'
+site = '/private/tmp/pytest-of-rmxtest3/pytest-331/compose-site0:/Users/rmxtest3/lane/runs.noindex/h1c1-fold-red-4be1a434.uJBP/tests/sandbox_site'
+
+    @pytest.mark.parametrize("case", _DETECT_CASES)
+    def test_detection(case, site):
+        """AC-3 (#d2; ADR-0007 #stack-detection). Each branch asserts the recorded `stacks` key and
+        the printed lines of `--apply --roster all`. (M3 MIN_FILES 5 -> 4, M4 untracked counted, M5
+        a detection overriding `exclude`)"""
+        root, proj = iu.sandbox()
+        rule = proj / ".claude" / "rules" / "stack-fixlang.md"
+        if case == "manifest":
+            repo(proj, {"sub/fixlang.toml": "name = 'app'\n"})
+            out = ok(apply(root, site, "--roster", "all"))
+            det = detected(proj)
+            assert "fixlang" in det and "fixlang.toml" in str(det["fixlang"].get("by")), det
+            assert has_line(out, "fixlang", "fixlang.toml"), out
+            assert rule.is_file(), f"a detected stack's rule was not installed:\n{out}"
+        elif case == "five-files":
+            repo(proj, fxl(5))
+            out = ok(apply(root, site, "--roster", "all"))
+            det = detected(proj)
+            assert "fixlang" in det, f"5 tracked .fxl files did not detect fixlang: {det}\n{out}"
+            assert ".fxl" in str(det["fixlang"].get("by")), det
+            assert det["fixlang"].get("files") == 5, det
+            assert has_line(out, "fixlang", ".fxl"), out
+        elif case == "four-files":
+            repo(proj, fxl(4))
+            out = ok(apply(root, site, "--roster", "all"))
+            assert "fixlang" not in detected(proj), f"4 files detected a stack:\n{out}"
+            assert not rule.exists()
+            assert "stacks" in flags_of(proj), "no `stacks` key recorded"
+        elif case == "untracked-ignored":
+            repo(proj, {**fxl(3), ".gitignore": "ignored/\n"})
+            write(proj, {**fxl(2, "loose"), **fxl(2, "ignored")})
+            out = ok(apply(root, site, "--roster", "all"))
+            assert "fixlang" not in detected(proj), (
+                f"untracked or ignored files were counted (3 tracked + 2 untracked + 2 ignored):\n"
+                f"{detected(proj)}\n{out}")
+            assert not rule.exists()
+        elif case == "vendored":
+            repo(proj, fxl(5, "vendor/lib"))
+            out = ok(apply(root, site, "--roster", "all"))
+            assert "fixlang" not in detected(proj), f"vendored files were counted:\n{out}"
+            assert has_line(out, "vendor", "5"), f"the dropped vendored files are not counted:\n{out}"
+        elif case == "framework-with-dep":
+            repo(proj, {**fxl(5), **WITH_FIXWEB})
+            out = ok(apply(root, site, "--roster", "all"))
+            det = detected(proj)
+            assert {"fixlang", "fixlang-web"} <= set(det), det
+            assert "fixweb" in str(det["fixlang-web"].get("by")), det
+            assert has_line(out, "fixlang-web", "fixweb"), out
+            assert (proj / ".claude" / "rules" / "stack-fixlang-web.md").is_file()
+        elif case == "framework-without-dep":
+            repo(proj, {**fxl(5),
+                        "package.json": json.dumps({"dependencies": {"other": "1"}}) + "\n",
+                        "README.md": "This app could use fixweb one day.\n"})
+            out = ok(apply(root, site, "--roster", "all"))
+            det = detected(proj)
+            assert "fixlang" in det and "fixlang-web" not in det, (
+                f"a framework was detected without its dependency in a manifest's list: {det}")
+            assert not (proj / ".claude" / "rules" / "stack-fixlang-web.md").exists()
+        elif case == "framework-without-base":
+            # L281 (T11): `requires` means the base stack is SELECTED (detected or included). With
+            # the dependency in a manifest but fixlang neither detected nor chosen, fixlang-web is
+            # not selected, and the run says so; once fixlang is included, it is.
+            web_rule = proj / ".claude" / "rules" / "stack-fixlang-web.md"
+            repo(proj, {**fxl(2), **WITH_FIXWEB})
+            out = ok(apply(root, site, "--roster", "all"))
+            assert "fixlang" not in detected(proj), detected(proj)
+            assert not web_rule.exists() and not skill_file(proj, "fixrole-fixlang-web").exists(), (
+                f"a framework was selected without its base stack:\n{out}")
+            assert "fixrole-fixlang-web" not in (skills_of(agent(proj, "fixrole")) or [])
+            said = [ln for ln in out.splitlines() if "fixlang-web" in ln
+                    and ("not selected" in ln or "requires" in ln)]
+            assert said, f"no line says fixlang-web is not selected for want of fixlang:\n{out}"
+            edit_flags(proj, lambda d: d["stacks"].__setitem__("include", ["fixlang"]))
+            out = ok(apply(root, site))
+            assert web_rule.is_file(), (
+                f"the framework is not selected once its base stack is included:\n{out}")
+        elif case == "include":
+            repo(proj, {"README.md": "nothing of fixlang here\n"})
+            ok(apply(root, site, "--roster", "all"))
+            assert not rule.exists()
+            edit_flags(proj, lambda d: d["stacks"].__setitem__("include", ["fixlang"]))
+            out = ok(apply(root, site))
+            assert stacks_of(proj).get("include") == ["fixlang"]
+            assert "fixlang" not in detected(proj)
+            assert rule.is_file(), f"an included stack's rule was not installed:\n{out}"
+            assert has_line(out, "fixlang", "include"), out
+        elif case == "exclude-over-detection":
+            repo(proj, fxl(5))
+            ok(apply(root, site, "--roster", "all"))
+            assert rule.is_file()
+            edit_flags(proj, lambda d: d["stacks"].__setitem__("exclude", ["fixlang"]))
+            out = ok(apply(root, site))
+            assert "fixlang" in detected(proj), "an excluded stack is still detected and recorded"
+            assert stacks_of(proj).get("exclude") == ["fixlang"]
+            assert not rule.exists(), f"a detection overrode the project's exclude:\n{out}"
+            assert not skill_file(proj, "fixrole-fixlang").exists()
+            assert has_line(out, "fixlang", "exclude"), out
+        elif case == "unmatched":
+            repo(proj, {**{f"z/f{i}.zzq": "z\n" for i in range(6)},
+                        **{f"y/f{i}.yyq": "y\n" for i in range(4)}})
+            out = ok(apply(root, site, "--roster", "all"))
+            # L332 (4) M1: the tracked flags file records the unmatched extensions WITHOUT counts
+            # (a count moves on every commit, so the file churned on every --apply); the printed
+            # line keeps the count.
+>           assert unmatched_exts(stacks_of(proj).get("unmatched")) == [".zzq"], stacks_of(proj)
+E           AssertionError: {'detected': {}, 'exclude': [], 'include': [], 'unmatched': {'.zzq': 6}}
+E           assert None == ['.zzq']
+E            +  where None = unmatched_exts({'.zzq': 6})
+E            +    where {'.zzq': 6} = <built-in method get of dict object at 0x123e30900>('unmatched')
+E            +      where <built-in method get of dict object at 0x123e30900> = {'detected': {}, 'exclude': [], 'include': [], 'unmatched': {'.zzq': 6}}.get
+E            +        where {'detected': {}, 'exclude': [], 'include': [], 'unmatched': {'.zzq': 6}} = stacks_of(PosixPath('/private/tmp/rmx-ejdix52y/r/104'))
+
+tests/test_composition.py:453: AssertionError
+_______________________ test_detection[unmatched-python] _______________________
+
+case = 'unmatched-python'
+site = '/private/tmp/pytest-of-rmxtest3/pytest-331/compose-site0:/Users/rmxtest3/lane/runs.noindex/h1c1-fold-red-4be1a434.uJBP/tests/sandbox_site'
+
+    @pytest.mark.parametrize("case", _DETECT_CASES)
+    def test_detection(case, site):
+        """AC-3 (#d2; ADR-0007 #stack-detection). Each branch asserts the recorded `stacks` key and
+        the printed lines of `--apply --roster all`. (M3 MIN_FILES 5 -> 4, M4 untracked counted, M5
+        a detection overriding `exclude`)"""
+        root, proj = iu.sandbox()
+        rule = proj / ".claude" / "rules" / "stack-fixlang.md"
+        if case == "manifest":
+            repo(proj, {"sub/fixlang.toml": "name = 'app'\n"})
+            out = ok(apply(root, site, "--roster", "all"))
+            det = detected(proj)
+            assert "fixlang" in det and "fixlang.toml" in str(det["fixlang"].get("by")), det
+            assert has_line(out, "fixlang", "fixlang.toml"), out
+            assert rule.is_file(), f"a detected stack's rule was not installed:\n{out}"
+        elif case == "five-files":
+            repo(proj, fxl(5))
+            out = ok(apply(root, site, "--roster", "all"))
+            det = detected(proj)
+            assert "fixlang" in det, f"5 tracked .fxl files did not detect fixlang: {det}\n{out}"
+            assert ".fxl" in str(det["fixlang"].get("by")), det
+            assert det["fixlang"].get("files") == 5, det
+            assert has_line(out, "fixlang", ".fxl"), out
+        elif case == "four-files":
+            repo(proj, fxl(4))
+            out = ok(apply(root, site, "--roster", "all"))
+            assert "fixlang" not in detected(proj), f"4 files detected a stack:\n{out}"
+            assert not rule.exists()
+            assert "stacks" in flags_of(proj), "no `stacks` key recorded"
+        elif case == "untracked-ignored":
+            repo(proj, {**fxl(3), ".gitignore": "ignored/\n"})
+            write(proj, {**fxl(2, "loose"), **fxl(2, "ignored")})
+            out = ok(apply(root, site, "--roster", "all"))
+            assert "fixlang" not in detected(proj), (
+                f"untracked or ignored files were counted (3 tracked + 2 untracked + 2 ignored):\n"
+                f"{detected(proj)}\n{out}")
+            assert not rule.exists()
+        elif case == "vendored":
+            repo(proj, fxl(5, "vendor/lib"))
+            out = ok(apply(root, site, "--roster", "all"))
+            assert "fixlang" not in detected(proj), f"vendored files were counted:\n{out}"
+            assert has_line(out, "vendor", "5"), f"the dropped vendored files are not counted:\n{out}"
+        elif case == "framework-with-dep":
+            repo(proj, {**fxl(5), **WITH_FIXWEB})
+            out = ok(apply(root, site, "--roster", "all"))
+            det = detected(proj)
+            assert {"fixlang", "fixlang-web"} <= set(det), det
+            assert "fixweb" in str(det["fixlang-web"].get("by")), det
+            assert has_line(out, "fixlang-web", "fixweb"), out
+            assert (proj / ".claude" / "rules" / "stack-fixlang-web.md").is_file()
+        elif case == "framework-without-dep":
+            repo(proj, {**fxl(5),
+                        "package.json": json.dumps({"dependencies": {"other": "1"}}) + "\n",
+                        "README.md": "This app could use fixweb one day.\n"})
+            out = ok(apply(root, site, "--roster", "all"))
+            det = detected(proj)
+            assert "fixlang" in det and "fixlang-web" not in det, (
+                f"a framework was detected without its dependency in a manifest's list: {det}")
+            assert not (proj / ".claude" / "rules" / "stack-fixlang-web.md").exists()
+        elif case == "framework-without-base":
+            # L281 (T11): `requires` means the base stack is SELECTED (detected or included). With
+            # the dependency in a manifest but fixlang neither detected nor chosen, fixlang-web is
+            # not selected, and the run says so; once fixlang is included, it is.
+            web_rule = proj / ".claude" / "rules" / "stack-fixlang-web.md"
+            repo(proj, {**fxl(2), **WITH_FIXWEB})
+            out = ok(apply(root, site, "--roster", "all"))
+            assert "fixlang" not in detected(proj), detected(proj)
+            assert not web_rule.exists() and not skill_file(proj, "fixrole-fixlang-web").exists(), (
+                f"a framework was selected without its base stack:\n{out}")
+            assert "fixrole-fixlang-web" not in (skills_of(agent(proj, "fixrole")) or [])
+            said = [ln for ln in out.splitlines() if "fixlang-web" in ln
+                    and ("not selected" in ln or "requires" in ln)]
+            assert said, f"no line says fixlang-web is not selected for want of fixlang:\n{out}"
+            edit_flags(proj, lambda d: d["stacks"].__setitem__("include", ["fixlang"]))
+            out = ok(apply(root, site))
+            assert web_rule.is_file(), (
+                f"the framework is not selected once its base stack is included:\n{out}")
+        elif case == "include":
+            repo(proj, {"README.md": "nothing of fixlang here\n"})
+            ok(apply(root, site, "--roster", "all"))
+            assert not rule.exists()
+            edit_flags(proj, lambda d: d["stacks"].__setitem__("include", ["fixlang"]))
+            out = ok(apply(root, site))
+            assert stacks_of(proj).get("include") == ["fixlang"]
+            assert "fixlang" not in detected(proj)
+            assert rule.is_file(), f"an included stack's rule was not installed:\n{out}"
+            assert has_line(out, "fixlang", "include"), out
+        elif case == "exclude-over-detection":
+            repo(proj, fxl(5))
+            ok(apply(root, site, "--roster", "all"))
+            assert rule.is_file()
+            edit_flags(proj, lambda d: d["stacks"].__setitem__("exclude", ["fixlang"]))
+            out = ok(apply(root, site))
+            assert "fixlang" in detected(proj), "an excluded stack is still detected and recorded"
+            assert stacks_of(proj).get("exclude") == ["fixlang"]
+            assert not rule.exists(), f"a detection overrode the project's exclude:\n{out}"
+            assert not skill_file(proj, "fixrole-fixlang").exists()
+            assert has_line(out, "fixlang", "exclude"), out
+        elif case == "unmatched":
+            repo(proj, {**{f"z/f{i}.zzq": "z\n" for i in range(6)},
+                        **{f"y/f{i}.yyq": "y\n" for i in range(4)}})
+            out = ok(apply(root, site, "--roster", "all"))
+            # L332 (4) M1: the tracked flags file records the unmatched extensions WITHOUT counts
+            # (a count moves on every commit, so the file churned on every --apply); the printed
+            # line keeps the count.
+            assert unmatched_exts(stacks_of(proj).get("unmatched")) == [".zzq"], stacks_of(proj)
+            assert has_line(out, ".zzq", "6"), f"the unmatched group is not printed:\n{out}"
+            before = (proj / FLAGS).read_bytes()
+            # only a count moves: .zzq 6 -> 7 (one more .yyq would cross MIN_FILES and rightly
+            # add .yyq to `unmatched`, green-h1c1's catch on 0a6c0819)
+            write(proj, {"z/f6.zzq": "z\n"})
+            git(proj, "add", "--", "z/f6.zzq")
+            git(proj, "commit", "-q", "-m", "one more .zzq")
+            out = ok(apply(root, site))
+            assert (proj / FLAGS).read_bytes() == before, (
+                "the flags file changed on a commit that only moved counts:\n"
+                f"{before.decode()}\n---\n{(proj / FLAGS).read_text()}")
+            assert has_line(out, ".zzq", "7"), out
+        elif case == "unmatched-python":
+            # L332 (4) M1: a python pack exists with cells only (no rule half with `detect:`), so
+            # "N tracked .py file(s) match no pack" misled; the line says the pack has cells only.
+            repo(proj, {f"pkg/m{i}.py": "x = 1\n" for i in range(6)})
+            out = ok(apply(root, site, "--roster", "all"))
+>           assert has_line(out, ".py", "python", "cells only", ci=True), (
+E           AssertionError: no line says the python pack has cells only:
+E             write /private/tmp/rmx-ejdix52y/r/105/.claude/settings.json
+E             composition: roster all: 14 agent(s), 21 command(s); practices: tdd
+E             stacks: 6 tracked .py file(s) match no pack (unmatched, recorded)
+E             write /private/tmp/rmx-ejdix52y/r/105/.claude/agents/ch-alignment.md
+E             write /private/tmp/rmx-ejdix52y/r/105/.claude/agents/ch-architect.md
+E             write /private/tmp/rmx-ejdix52y/r/105/.claude/agents/ch-bsd.md
+E             write /private/tmp/rmx-ejdix52y/r/105/.claude/agents/ch-code-reviewer.md
+E             write /private/tmp/rmx-ejdix52y/r/105/.claude/agents/ch-doc-writer.md
+E             write /private/tmp/rmx-ejdix52y/r/105/.claude/agents/ch-gap-master.md
+E             write /private/tmp/rmx-ejdix52y/r/105/.claude/agents/ch-implementer.md
+E             write /private/tmp/rmx-ejdix52y/r/105/.claude/agents/ch-performance-tuner.md
+E             write /private/tmp/rmx-ejdix52y/r/105/.claude/agents/ch-security-auditor.md
+E             write /private/tmp/rmx-ejdix52y/r/105/.claude/agents/ch-test-engineer.md
+E             write /private/tmp/rmx-ejdix52y/r/105/.claude/agents/ch-work-summary.md
+E             write /private/tmp/rmx-ejdix52y/r/105/.claude/agents/fixrole.md
+E             write /private/tmp/rmx-ejdix52y/r/105/.claude/agents/general-purpose.md
+E             write /private/tmp/rmx-ejdix52y/r/105/.claude/agents/gmd-curator.md
+E             write /private/tmp/rmx-ejdix52y/r/105/.claude/commands/ch-analyze.md
+E             write /private/tmp/rmx-ejdix52y/r/105/.claude/commands/ch-audit.md
+E             write /private/tmp/rmx-ejdix52y/r/105/.claude/commands/ch-bsd.md
+E             write /private/tmp/rmx-ejdix52y/r/105/.claude/commands/ch-clarify.md
+E             write /private/tmp/rmx-ejdix52y/r/105/.claude/commands/ch-constitution.md
+E             write /private/tmp/rmx-ejdix52y/r/105/.claude/commands/ch-crucible.md
+E             write /private/tmp/rmx-ejdix52y/r/105/.claude/commands/ch-handoff.md
+E             write /private/tmp/rmx-ejdix52y/r/105/.claude/commands/ch-implement.md
+E             write /private/tmp/rmx-ejdix52y/r/105/.claude/commands/ch-plan.md
+E             write /private/tmp/rmx-ejdix52y/r/105/.claude/commands/ch-review.md
+E             write /private/tmp/rmx-ejdix52y/r/105/.claude/commands/ch-specify.md
+E             write /private/tmp/rmx-ejdix52y/r/105/.claude/commands/ch-tasks.md
+E             write /private/tmp/rmx-ejdix52y/r/105/.claude/commands/ch-test-gen.md
+E             write /private/tmp/rmx-ejdix52y/r/105/.claude/commands/commit-state.md
+E             write /private/tmp/rmx-ejdix52y/r/105/.claude/commands/detour.md
+E             write /private/tmp/rmx-ejdix52y/r/105/.claude/commands/return.md
+E             write /private/tmp/rmx-ejdix52y/r/105/.claude/commands/stash-list.md
+E             write /private/tmp/rmx-ejdix52y/r/105/.claude/commands/stash-pop.md
+E             write /private/tmp/rmx-ejdix52y/r/105/.claude/commands/stash.md
+E             write /private/tmp/rmx-ejdix52y/r/105/.claude/rmx-instructions.json
+E             write /private/tmp/rmx-ejdix52y/r/105/.claude/rmx-instructions.prefilter
+E             write /private/tmp/rmx-ejdix52y/r/105/.claude/skills/guide-for-fixrole/SKILL.md
+E             ok /private/tmp/rmx-ejdix52y/h/.claude/commands/recall-state.md (current)
+E             ok /private/tmp/rmx-ejdix52y/h/.claude/commands/save-state.md (current)
+E             write /private/tmp/rmx-ejdix52y/r/105/.claude/rmx-hooks.json (flags)
+E             
+E           assert False
+E            +  where False = has_line('write /private/tmp/rmx-ejdix52y/r/105/.claude/settings.json\ncomposition: roster all: 14 agent(s), 21 command(s); pra...52y/h/.claude/commands/save-state.md (current)\nwrite /private/tmp/rmx-ejdix52y/r/105/.claude/rmx-hooks.json (flags)\n', '.py', 'python', 'cells only', ci=True)
+
+tests/test_composition.py:471: AssertionError
+_____________________ test_agent_render[unreadable-target] _____________________
+
+case = 'unreadable-target'
+site = '/private/tmp/pytest-of-rmxtest3/pytest-331/compose-site0:/Users/rmxtest3/lane/runs.noindex/h1c1-fold-red-4be1a434.uJBP/tests/sandbox_site'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest3/pytest-331/test_agent_render_unreadable_t0')
+
+    @pytest.mark.parametrize("case", ["each-source", "no-skills", "hand-edited-list",
+                                      # L332 (4) M2, M5 (bsd-h1c1 r1)
+                                      "unreadable-target", "core-with-skills"])
+    def test_agent_render(case, site, tmp_path):
+        """AC-6 (#d3). The installed agent is its core plus ONE `skills:` line in D3's order:
+        practice, template skills bound by SubagentStart, cells of selected stacks, local skills,
+        `<role>-local`. A role with none has no line. A hand-edited list is out of sync. (M9)
+    
+        Not tested here: I1.d's `test_preload_lists_match_skill_binds` (I1.d has not merged).
+    
+        L332 (4): M2, an unreadable agent target makes `--apply` exit 1 naming it, with no
+        traceback and before any write (settings.json, removed first, is not rewritten); M5, a core
+        that already has `skills:` is refused (it rendered two `skills:` keys)."""
+        root, proj = iu.sandbox()
+        if case == "core-with-skills":
+            own = iu.overlay_pythonpath(iu.build_overlay_site(tmp_path / "site", ships=SHIPS))
+            core = site_templates(own) / "agents" / "fixrole.md"
+            lines = core.read_text(encoding="utf-8").splitlines(keepends=True)
+            lines.insert(lines.index("---\n", 1), "skills: [guide-for-fixrole]\n")
+            core.write_text("".join(lines), encoding="utf-8")
+            repo(proj, fxl(5))
+            before = tree(proj)
+            r = apply(root, own, "--roster", "all")
+            out = iu.out_of(r)
+            assert r.returncode != 0, f"a core that already has `skills:` was rendered:\n{out}"
+            assert has_line(out, "fixrole", "skills"), f"the refusal does not name the core:\n{out}"
+            assert "Traceback" not in out, out
+            assert not tree_diff(before, tree(proj)), tree_diff(before, tree(proj))
+            return
+        _composed_project(root, proj, site)
+        core = (site_templates(site) / "agents" / "fixrole.md").read_text(encoding="utf-8")
+        if case == "each-source":
+            text = agent(proj, "fixrole")
+            assert skills_of(text) == FIXROLE_LIST, (
+                f"fixrole's list is {skills_of(text)}; D3's order is {FIXROLE_LIST}")
+            assert without_skills_line(text) == core, (
+                "the installed agent is not its core plus the one `skills:` line")
+            missing = [s for s in FIXROLE_LIST if not skill_file(proj, s).is_file()]
+            assert not missing, f"listed skills not installed: {missing}"
+            assert skills_of(agent(proj, "ch-test-engineer")) is not None
+            assert "ch-test-engineer-fixlang" in skills_of(agent(proj, "ch-test-engineer"))
+            assert not set(FIXROLE_LIST) & set(skills_of(agent(proj, "ch-test-engineer"))), (
+                "a skill bound to fixrole reached another role's list")
+            ok(check(root, site))
+        elif case == "no-skills":
+            text = agent(proj, "ch-alignment")
+            assert skills_of(text) is None, f"a role with no skill got a list: {skills_of(text)}"
+            want = (site_templates(site) / "agents" / "ch-alignment.md").read_text(encoding="utf-8")
+            assert text == want, "a role with no skill is not its core, byte for byte"
+        elif case == "hand-edited-list":
+            p = proj / ".claude" / "agents" / "fixrole.md"
+            text = p.read_text(encoding="utf-8")
+            swapped = FIXROLE_LIST[:]
+            swapped[1], swapped[2] = swapped[2], swapped[1]
+            edited = "".join(f"skills: [{', '.join(swapped)}]\n" if ln.startswith("skills:")
+                             else ln for ln in text.splitlines(keepends=True))
+            assert edited != text
+            p.write_text(edited, encoding="utf-8")
+            c = check(root, site)
+            cout = iu.out_of(c)
+            assert c.returncode == 1, f"a hand-edited `skills:` list passed --check:\n{cout}"
+            assert has_line(cout, "fixrole.md", "--apply"), cout
+            assert has_line(cout, "fixrole.md", "out of sync"), cout
+        elif case == "unreadable-target":
+            target = proj / ".claude" / "agents" / "ch-alignment.md"
+            settings = proj / ".claude" / "settings.json"
+            settings.unlink()
+            os.chmod(target, 0o000)
+            try:
+                r = apply(root, site)
+                out = iu.out_of(r)
+            finally:
+                os.chmod(target, 0o644)
+            assert r.returncode == 1, f"--apply over an unreadable agent exited {r.returncode}:\n{out}"
+>           assert "Traceback" not in out, f"an unreadable target is a traceback:\n{out}"
+E           AssertionError: an unreadable target is a traceback:
+E             Traceback (most recent call last):
+E               File "/Users/rmxtest3/.venv-lane/bin/rmx", line 6, in <module>
+E                 sys.exit(cli_entry())
+E                          ~~~~~~~~~^^
+E               File "/private/tmp/pytest-of-rmxtest3/pytest-331/compose-site0/refmatrix/cli.py", line 16220, in cli_entry
+E                 main()
+E                 ~~~~^^
+E               File "/Users/tholley/claude_tools/refmatrix/.venv-eval/lib/python3.14/site-packages/click/core.py", line 1514, in __call__
+E                 return self.main(*args, **kwargs)
+E                        ~~~~~~~~~^^^^^^^^^^^^^^^^^
+E               File "/Users/tholley/claude_tools/refmatrix/.venv-eval/lib/python3.14/site-packages/click/core.py", line 1435, in main
+E                 rv = self.invoke(ctx)
+E               File "/private/tmp/pytest-of-rmxtest3/pytest-331/compose-site0/refmatrix/cli.py", line 128, in invoke
+E                 return super().invoke(ctx)
+E                        ~~~~~~~~~~~~~~^^^^^
+E               File "/Users/tholley/claude_tools/refmatrix/.venv-eval/lib/python3.14/site-packages/click/core.py", line 1902, in invoke
+E                 return _process_result(sub_ctx.command.invoke(sub_ctx))
+E                                        ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^
+E               File "/Users/tholley/claude_tools/refmatrix/.venv-eval/lib/python3.14/site-packages/click/core.py", line 1298, in invoke
+E                 return ctx.invoke(self.callback, **ctx.params)
+E                        ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E               File "/Users/tholley/claude_tools/refmatrix/.venv-eval/lib/python3.14/site-packages/click/core.py", line 853, in invoke
+E                 return callback(*args, **kwargs)
+E               File "/private/tmp/pytest-of-rmxtest3/pytest-331/compose-site0/refmatrix/cli.py", line 10446, in install_hooks
+E                 plan = hooks_mod.install(
+E                     project_root=project_root, refmatrix_root=root,
+E                 ...<8 lines>...
+E                     # task-H1.c D1: None keeps the recorded roster; a value records it.
+E                     roster=roster_opt)
+E               File "/private/tmp/pytest-of-rmxtest3/pytest-331/compose-site0/refmatrix/hooks.py", line 917, in install
+E                 out.extend(_install_composed(project_root, composed, apply=apply, force=force))
+E                            ~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E               File "/private/tmp/pytest-of-rmxtest3/pytest-331/compose-site0/refmatrix/hooks.py", line 1003, in _install_composed
+E                 out += compose.write_files(project_root, composed.files, composed.kinds, apply=apply,
+E                        ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E                                            force=force, orphans=composed.orphans)
+E                                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E               File "/private/tmp/pytest-of-rmxtest3/pytest-331/compose-site0/refmatrix/compose.py", line 672, in write_files
+E                 current = target.read_bytes() if target.exists() else None
+E                           ~~~~~~~~~~~~~~~~~^^
+E               File "/opt/local/Library/Frameworks/Python.framework/Versions/3.14/lib/python3.14/pathlib/__init__.py", line 777, in read_bytes
+E                 with self.open(mode='rb', buffering=0) as f:
+E                      ~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^
+E               File "/opt/local/Library/Frameworks/Python.framework/Versions/3.14/lib/python3.14/pathlib/__init__.py", line 771, in open
+E                 return io.open(self, mode, buffering, encoding, errors, newline)
+E                        ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E             PermissionError: [Errno 13] Permission denied: '/private/tmp/rmx-ejdix52y/r/117/.claude/agents/ch-alignment.md'
+E             
+E           assert 'Traceback' not in "Traceback (...gnment.md'\n"
+E             
+E             'Traceback' is contained here:
+E               Traceback (most recent call last):
+E             ? +++++++++
+E                 File "/Users/rmxtest3/.venv-lane/bin/rmx", line 6, in <module>
+E                   sys.exit(cli_entry())
+E                            ~~~~~~~~~^^...
+E             
+E             ...Full output truncated (43 lines hidden), use '-vv' to show
+
+tests/test_composition.py:710: AssertionError
+_____________________ test_agent_render[core-with-skills] ______________________
+
+case = 'core-with-skills'
+site = '/private/tmp/pytest-of-rmxtest3/pytest-331/compose-site0:/Users/rmxtest3/lane/runs.noindex/h1c1-fold-red-4be1a434.uJBP/tests/sandbox_site'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest3/pytest-331/test_agent_render_core_with_sk0')
+
+    @pytest.mark.parametrize("case", ["each-source", "no-skills", "hand-edited-list",
+                                      # L332 (4) M2, M5 (bsd-h1c1 r1)
+                                      "unreadable-target", "core-with-skills"])
+    def test_agent_render(case, site, tmp_path):
+        """AC-6 (#d3). The installed agent is its core plus ONE `skills:` line in D3's order:
+        practice, template skills bound by SubagentStart, cells of selected stacks, local skills,
+        `<role>-local`. A role with none has no line. A hand-edited list is out of sync. (M9)
+    
+        Not tested here: I1.d's `test_preload_lists_match_skill_binds` (I1.d has not merged).
+    
+        L332 (4): M2, an unreadable agent target makes `--apply` exit 1 naming it, with no
+        traceback and before any write (settings.json, removed first, is not rewritten); M5, a core
+        that already has `skills:` is refused (it rendered two `skills:` keys)."""
+        root, proj = iu.sandbox()
+        if case == "core-with-skills":
+            own = iu.overlay_pythonpath(iu.build_overlay_site(tmp_path / "site", ships=SHIPS))
+            core = site_templates(own) / "agents" / "fixrole.md"
+            lines = core.read_text(encoding="utf-8").splitlines(keepends=True)
+            lines.insert(lines.index("---\n", 1), "skills: [guide-for-fixrole]\n")
+            core.write_text("".join(lines), encoding="utf-8")
+            repo(proj, fxl(5))
+            before = tree(proj)
+            r = apply(root, own, "--roster", "all")
+            out = iu.out_of(r)
+>           assert r.returncode != 0, f"a core that already has `skills:` was rendered:\n{out}"
+E           AssertionError: a core that already has `skills:` was rendered:
+E             write /private/tmp/rmx-ejdix52y/r/118/.claude/settings.json
+E             composition: roster all: 14 agent(s), 21 command(s); practices: tdd
+E             stacks: fixlang detected (extension .fxl, 5 file(s))
+E             stacks: fixlang-web not detected: none of fixweb is in the dependencies of package.json, pyproject.toml, requirements*.txt (another manifest is not read for dependencies)
+E             write /private/tmp/rmx-ejdix52y/r/118/.claude/agents/ch-alignment.md
+E             write /private/tmp/rmx-ejdix52y/r/118/.claude/agents/ch-architect.md
+E             write /private/tmp/rmx-ejdix52y/r/118/.claude/agents/ch-bsd.md
+E             write /private/tmp/rmx-ejdix52y/r/118/.claude/agents/ch-code-reviewer.md
+E             write /private/tmp/rmx-ejdix52y/r/118/.claude/agents/ch-doc-writer.md
+E             write /private/tmp/rmx-ejdix52y/r/118/.claude/agents/ch-gap-master.md
+E             write /private/tmp/rmx-ejdix52y/r/118/.claude/agents/ch-implementer.md
+E             write /private/tmp/rmx-ejdix52y/r/118/.claude/agents/ch-performance-tuner.md
+E             write /private/tmp/rmx-ejdix52y/r/118/.claude/agents/ch-security-auditor.md
+E             write /private/tmp/rmx-ejdix52y/r/118/.claude/agents/ch-test-engineer.md
+E             write /private/tmp/rmx-ejdix52y/r/118/.claude/agents/ch-work-summary.md
+E             write /private/tmp/rmx-ejdix52y/r/118/.claude/agents/fixrole.md
+E             write /private/tmp/rmx-ejdix52y/r/118/.claude/agents/general-purpose.md
+E             write /private/tmp/rmx-ejdix52y/r/118/.claude/agents/gmd-curator.md
+E             write /private/tmp/rmx-ejdix52y/r/118/.claude/commands/ch-analyze.md
+E             write /private/tmp/rmx-ejdix52y/r/118/.claude/commands/ch-audit.md
+E             write /private/tmp/rmx-ejdix52y/r/118/.claude/commands/ch-bsd.md
+E             write /private/tmp/rmx-ejdix52y/r/118/.claude/commands/ch-clarify.md
+E             write /private/tmp/rmx-ejdix52y/r/118/.claude/commands/ch-constitution.md
+E             write /private/tmp/rmx-ejdix52y/r/118/.claude/commands/ch-crucible.md
+E             write /private/tmp/rmx-ejdix52y/r/118/.claude/commands/ch-handoff.md
+E             write /private/tmp/rmx-ejdix52y/r/118/.claude/commands/ch-implement.md
+E             write /private/tmp/rmx-ejdix52y/r/118/.claude/commands/ch-plan.md
+E             write /private/tmp/rmx-ejdix52y/r/118/.claude/commands/ch-review.md
+E             write /private/tmp/rmx-ejdix52y/r/118/.claude/commands/ch-specify.md
+E             write /private/tmp/rmx-ejdix52y/r/118/.claude/commands/ch-tasks.md
+E             write /private/tmp/rmx-ejdix52y/r/118/.claude/commands/ch-test-gen.md
+E             write /private/tmp/rmx-ejdix52y/r/118/.claude/commands/commit-state.md
+E             write /private/tmp/rmx-ejdix52y/r/118/.claude/commands/detour.md
+E             write /private/tmp/rmx-ejdix52y/r/118/.claude/commands/return.md
+E             write /private/tmp/rmx-ejdix52y/r/118/.claude/commands/stash-list.md
+E             write /private/tmp/rmx-ejdix52y/r/118/.claude/commands/stash-pop.md
+E             write /private/tmp/rmx-ejdix52y/r/118/.claude/commands/stash.md
+E             write /private/tmp/rmx-ejdix52y/r/118/.claude/rmx-instructions.json
+E             write /private/tmp/rmx-ejdix52y/r/118/.claude/rmx-instructions.prefilter
+E             write /private/tmp/rmx-ejdix52y/r/118/.claude/rules/stack-fixlang.md
+E             write /private/tmp/rmx-ejdix52y/r/118/.claude/skills/ch-test-engineer-fixlang/SKILL.md
+E             write /private/tmp/rmx-ejdix52y/r/118/.claude/skills/fixrole-fixlang/SKILL.md
+E             write /private/tmp/rmx-ejdix52y/r/118/.claude/skills/guide-for-fixrole/SKILL.md
+E             ok /private/tmp/rmx-ejdix52y/h/.claude/commands/recall-state.md (current)
+E             ok /private/tmp/rmx-ejdix52y/h/.claude/commands/save-state.md (current)
+E             write /private/tmp/rmx-ejdix52y/r/118/.claude/rmx-hooks.json (flags)
+E             
+E           assert 0 != 0
+E            +  where 0 = CompletedProcess(args=['/Users/rmxtest3/.venv-lane/bin/rmx', 'install-hooks', '--no-git', '--no-briefing', '--no-agent...e/commands/save-state.md (current)\nwrite /private/tmp/rmx-ejdix52y/r/118/.claude/rmx-hooks.json (flags)\n', stderr='').returncode
+
+tests/test_composition.py:660: AssertionError
+__________________ test_overlay_skill[uncomposed-init-force] ___________________
+
+case = 'uncomposed-init-force'
+site = '/private/tmp/pytest-of-rmxtest3/pytest-331/compose-site0:/Users/rmxtest3/lane/runs.noindex/h1c1-fold-red-4be1a434.uJBP/tests/sandbox_site'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest3/pytest-331/test_overlay_skill_uncomposed_0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x123e165f0>
+
+    @pytest.mark.parametrize("case", ["renders-last", "edited-without-apply", "deleted",
+                                      # L332 (1), bsd-h1c1 r1 B1: the overlay reaches its agent in
+                                      # both modes
+                                      "uncomposed-init-force", "composed-core-line"])
+    def test_overlay_skill(case, site, tmp_path, monkeypatch):
+        """AC-7 (#d4). `.claude/agents/<role>.local.md` renders `.claude/skills/<role>-local/SKILL.md`
+        (generated frontmatter: a description of at most 120 characters and "edit the overlay, not
+        this file"; the overlay's body), last in the list. Edited without `--apply`: exit 1 naming
+        `--apply`. Deleted: `--apply` removes the skill and the entry. (M9)
+    
+        L332 (1): until H1.f composes the last consumer, every core carries one canonical line
+        pointing at its overlay. `uncomposed-init-force`: a project with no roster and a
+        `ch-bsd.local.md`; `rmx init --force` writes a ch-bsd core that names the overlay, renders
+        no skill and records no roster. `composed-core-line`: a composed agent is its core (the
+        canonical line unchanged) plus the `skills:` line that preloads `<role>-local`."""
+        root, proj = iu.sandbox()
+        if case == "uncomposed-init-force":
+>           _uncomposed_init_force(root, proj, tmp_path, monkeypatch)
+
+tests/test_composition.py:770: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+root = PosixPath('/private/tmp/rmx-ejdix52y/r/122/.refmatrix')
+proj = PosixPath('/private/tmp/rmx-ejdix52y/r/122')
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest3/pytest-331/test_overlay_skill_uncomposed_0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x123e165f0>
+
+    def _uncomposed_init_force(root: Path, proj: Path, tmp_path: Path, monkeypatch) -> None:
+        """bsd-h1c1 r1 B1 probe 1 (sandbox C), through the real package: a flags file with no
+        roster, a stale ch-bsd agent and `ch-bsd.local.md`; `rmx init --force` refreshes the core."""
+        home = tmp_path / "home"
+        home.mkdir()
+        monkeypatch.setenv("HOME", str(home))
+        repo(proj, {"README.md": "an uncomposed project\n"})
+        ok(iu.rmx(root, *BASE, "--apply"), "--apply with no roster")
+        assert "roster" not in flags_of(proj), flags_of(proj)
+        write(proj, {".claude/agents/ch-bsd.md": "---\nname: ch-bsd\n---\n\nAn old core.\n",
+                     ".claude/agents/ch-bsd.local.md": "# ch-bsd overlay\n\nRULE: never touch the "
+                     "live store.\n"})
+        out = ok(iu.rmx(root, "init", "--force", timeout=180), "rmx init --force")
+        text = (proj / ".claude" / "agents" / "ch-bsd.md").read_text(encoding="utf-8")
+        assert "An old core." not in text, f"rmx init --force did not refresh the core:\n{out}"
+>       assert overlay_line("ch-bsd") in text, (
+            f"the refreshed ch-bsd core does not point at its overlay ({overlay_line('ch-bsd')!r})")
+E       AssertionError: the refreshed ch-bsd core does not point at its overlay ('If your preloaded skills do not include `ch-bsd-local` and `.claude/agents/ch-bsd.local.md` exists, read it first.')
+E       assert 'If your preloaded skills do not include `ch-bsd-local` and `.claude/agents/ch-bsd.local.md` exists, read it first.' in '---\ngmd: "0.1"\nid: ch-bsd\ntitle: "ch-bsd — Bullshit Detector (Runtime-Integration Auditor)"\ntags: [agent, cat-her...hape — frontmatter, anchors, optional `rel:` lines on each impression\nthat links to suspected anti-pattern entries.\n'
+E        +  where 'If your preloaded skills do not include `ch-bsd-local` and `.claude/agents/ch-bsd.local.md` exists, read it first.' = overlay_line('ch-bsd')
+
+tests/test_composition.py:746: AssertionError
+____________________ test_overlay_skill[composed-core-line] ____________________
+
+case = 'composed-core-line'
+site = '/private/tmp/pytest-of-rmxtest3/pytest-331/compose-site0:/Users/rmxtest3/lane/runs.noindex/h1c1-fold-red-4be1a434.uJBP/tests/sandbox_site'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest3/pytest-331/test_overlay_skill_composed_co0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x123e16dd0>
+
+    @pytest.mark.parametrize("case", ["renders-last", "edited-without-apply", "deleted",
+                                      # L332 (1), bsd-h1c1 r1 B1: the overlay reaches its agent in
+                                      # both modes
+                                      "uncomposed-init-force", "composed-core-line"])
+    def test_overlay_skill(case, site, tmp_path, monkeypatch):
+        """AC-7 (#d4). `.claude/agents/<role>.local.md` renders `.claude/skills/<role>-local/SKILL.md`
+        (generated frontmatter: a description of at most 120 characters and "edit the overlay, not
+        this file"; the overlay's body), last in the list. Edited without `--apply`: exit 1 naming
+        `--apply`. Deleted: `--apply` removes the skill and the entry. (M9)
+    
+        L332 (1): until H1.f composes the last consumer, every core carries one canonical line
+        pointing at its overlay. `uncomposed-init-force`: a project with no roster and a
+        `ch-bsd.local.md`; `rmx init --force` writes a ch-bsd core that names the overlay, renders
+        no skill and records no roster. `composed-core-line`: a composed agent is its core (the
+        canonical line unchanged) plus the `skills:` line that preloads `<role>-local`."""
+        root, proj = iu.sandbox()
+        if case == "uncomposed-init-force":
+            _uncomposed_init_force(root, proj, tmp_path, monkeypatch)
+            return
+        repo(proj, fxl(5))
+        write(proj, {OVERLAY: OVERLAY_BODY})
+        ok(apply(root, site, "--roster", "all"))
+        sk = skill_file(proj, "ch-test-engineer-local")
+        if case == "renders-last":
+            assert sk.is_file(), "the overlay was not rendered as a skill"
+            text = sk.read_text(encoding="utf-8")
+            assert text.startswith("---\n"), text[:200]
+            head, _, body = text[4:].partition("\n---\n")
+            fm = yaml.safe_load(head) or {}
+            assert fm.get("name") == "ch-test-engineer-local", fm
+            desc = fm.get("description")
+            assert isinstance(desc, str) and 0 < len(desc) <= 120, f"description: {desc!r}"
+            assert "edit the overlay" in head.lower(), f"no 'edit the overlay' in:\n{head}"
+            assert OVERLAY_BODY.strip() in body, f"the overlay's body is not the skill's:\n{body}"
+            assert skills_of(agent(proj, "ch-test-engineer")) == [
+                "ch-test-engineer-fixlang", "ch-test-engineer-local"], (
+                skills_of(agent(proj, "ch-test-engineer")))
+            ok(check(root, site))
+        elif case == "edited-without-apply":
+            (proj / OVERLAY).write_text(OVERLAY_BODY + "OVERLAY-EDIT-2: one more fact.\n")
+            c = check(root, site)
+            cout = iu.out_of(c)
+            assert c.returncode == 1, f"an overlay edited without --apply passed --check:\n{cout}"
+            assert (has_line(cout, "ch-test-engineer-local", "--apply")
+                    or has_line(cout, "ch-test-engineer.local.md", "--apply")), cout
+            ok(apply(root, site))
+            assert "OVERLAY-EDIT-2" in sk.read_text(encoding="utf-8")
+            ok(check(root, site))
+        elif case == "composed-core-line":
+            text = agent(proj, "ch-test-engineer")
+            core = (site_templates(site) / "agents" / "ch-test-engineer.md").read_text(
+                encoding="utf-8")
+            line = overlay_line("ch-test-engineer")
+>           assert line in core, f"the ch-test-engineer core lacks the canonical line {line!r}"
+E           AssertionError: the ch-test-engineer core lacks the canonical line 'If your preloaded skills do not include `ch-test-engineer-local` and `.claude/agents/ch-test-engineer.local.md` exists, read it first.'
+E           assert 'If your preloaded skills do not include `ch-test-engineer-local` and `.claude/agents/ch-test-engineer.local.md` exists, read it first.' in '---\ngmd: "0.1"\nid: ch-test-engineer\ntitle: "ch-test-engineer — Test Engineer"\ntags: [agent, cat-herder]\nmetadata...s\n### Critical / High / Medium\n## Coverage Strategy per Spec\n## Test Infrastructure Requirements\n## Verdict\n```\n'
+
+tests/test_composition.py:806: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_hooks.py::test_core_preamble[gmd-curator] - AssertionError:...
+FAILED tests/test_hooks.py::test_core_preamble[ch-alignment] - AssertionError...
+FAILED tests/test_hooks.py::test_core_preamble[ch-architect] - AssertionError...
+FAILED tests/test_hooks.py::test_core_preamble[ch-bsd] - AssertionError: agen...
+FAILED tests/test_hooks.py::test_core_preamble[ch-code-reviewer] - AssertionE...
+FAILED tests/test_hooks.py::test_core_preamble[ch-doc-writer] - AssertionErro...
+FAILED tests/test_hooks.py::test_core_preamble[ch-gap-master] - AssertionErro...
+FAILED tests/test_hooks.py::test_core_preamble[ch-implementer] - AssertionErr...
+FAILED tests/test_hooks.py::test_core_preamble[ch-performance-tuner] - Assert...
+FAILED tests/test_hooks.py::test_core_preamble[ch-security-auditor] - Asserti...
+FAILED tests/test_hooks.py::test_core_preamble[ch-test-engineer] - AssertionE...
+FAILED tests/test_hooks.py::test_core_preamble[ch-work-summary] - AssertionEr...
+FAILED tests/test_hooks.py::test_core_preamble[general-purpose] - AssertionEr...
+FAILED tests/test_hooks.py::test_core_preamble_fails_on_a_planted_input[canonical-removed]
+FAILED tests/test_hooks.py::test_core_preamble_fails_on_a_planted_input[canonical-twice]
+FAILED tests/test_hooks.py::test_core_preamble_fails_on_a_planted_input[local-md-at-end]
+FAILED tests/test_hooks.py::test_core_preamble_fails_on_a_planted_input[local-md-in-frontmatter]
+FAILED tests/test_hooks.py::test_core_preamble_fails_on_a_planted_input[local-md-in-preamble]
+FAILED tests/test_hooks.py::test_core_preamble_fails_on_a_planted_input[marker-outside]
+FAILED tests/test_hooks.py::test_core_preamble_fails_on_a_planted_input[missing-marker]
+FAILED tests/test_hooks.py::test_core_preamble_fails_on_a_planted_input[skills-line]
+FAILED tests/test_composition.py::test_roster_and_choices[scope-user] - Asser...
+FAILED tests/test_composition.py::test_roster_and_choices[no-project-root] - ...
+FAILED tests/test_composition.py::test_detection[unmatched] - AssertionError:...
+FAILED tests/test_composition.py::test_detection[unmatched-python] - Assertio...
+FAILED tests/test_composition.py::test_agent_render[unreadable-target] - Asse...
+FAILED tests/test_composition.py::test_agent_render[core-with-skills] - Asser...
+FAILED tests/test_composition.py::test_overlay_skill[uncomposed-init-force]
+FAILED tests/test_composition.py::test_overlay_skill[composed-core-line] - As...
+29 failed, 467 passed in 190.63s (0:03:10)
+exit 1

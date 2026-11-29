@@ -949,14 +949,20 @@ def test_packaged_skill_ids_do_not_collide(planted):
 
 # ---- AC-11: the preload lists and the skills agree -------------------------------------------
 
-def test_preload_lists_match_skill_binds():
-    """task-I1.d AC-11 (M2): for this checkout, each skill unit's `SubagentStart` binds name
-    exactly the agent files whose `skills:` list holds it; a skill added to one side only
-    fails. The four lists are the spec's (#skills), practice skills first (#preloads), and the
-    largest stays under 24,000 B. A forked agent has no file and so no list (P11)."""
-    from refmatrix import instructions
-    layers = instructions.load_layers(u.REPO)
-    assert not layers.errors, [str(e) for e in layers.errors]
+def preload_problems(tree: Path) -> "list[str]":
+    """Every mismatch between `tree`'s preload lists and its skills (task-I1.d AC-11, M2), all
+    of them, not only the first. Each skill unit's `SubagentStart` binds name exactly the agent
+    files whose `skills:` list holds it; a skill added to one side only is a problem.
+
+    L336: a composed tree (`--roster all`) also holds the `<role>-local` overlay skills D4
+    renders, with no `unit:` map and so no binds. A skill whose SKILL.md frontmatter carries
+    `compose.OVERLAY_KEY` is such a skill: it leaves the bind equality, and instead exactly one
+    agent lists it, the one whose `.local.md` its key names, and that `.local.md` exists. A
+    `<role>-local` without the key (hand-written) stays in the bind equality."""
+    from refmatrix import compose, instructions
+    tree = Path(tree)
+    layers = instructions.load_layers(tree)
+    out = [str(e) for e in layers.errors]
     # Keyed by the skill's NAME (its directory): an agent's `skills:` line names that, and the
     # unit id may differ from it (L303 (3): `skill-self-audit`).
     skills = {Path(x.where).parent.name: x for x in layers.units if x.kind == "skill"}
@@ -964,26 +970,122 @@ def test_preload_lists_match_skill_binds():
                    if b.get("event") == "SubagentStart"
                    and str(b.get("who", "")).startswith("agent:")}
              for sid, x in skills.items()}
-    lists = {name: u.agent_skills(p) for name, p in u.agent_files().items()}
+    lists = {name: u.agent_skills(p) for name, p in u.agent_files(tree / ".claude").items()}
     by_skill: "dict[str, set]" = {}
     for agent, names in lists.items():
         for s in names:
             by_skill.setdefault(s, set()).add(agent)
-    for sid in sorted(set(binds) | set(by_skill)):
-        assert binds.get(sid, set()) == by_skill.get(sid, set()), (
-            f"`{sid}`: its SubagentStart binds name {sorted(binds.get(sid, set()))}, the agent "
-            f"files listing it are {sorted(by_skill.get(sid, set()))}")
+    overlays: "dict[str, str]" = {}
+    sdir = tree / ".claude" / "skills"
+    for f in sorted(sdir.glob("*/SKILL.md")) if sdir.is_dir() else []:
+        fm, _ = u.frontmatter(f)
+        if compose.OVERLAY_KEY in fm:
+            overlays[f.parent.name] = str(fm[compose.OVERLAY_KEY])
+    for sid, src in sorted(overlays.items()):
+        role = Path(src).name[:-len(".local.md")] if src.endswith(".local.md") else None
+        listed = sorted(by_skill.get(sid, set()))
+        if role is None or listed != [role]:
+            out.append(f"`{sid}`: an overlay skill ({compose.OVERLAY_KEY}: {src}) listed by "
+                       f"{listed}; want exactly [{role}]")
+        if not (tree / src).is_file():
+            out.append(f"`{sid}`: its overlay {src} does not exist")
+    for sid in sorted((set(binds) | set(by_skill)) - set(overlays)):
+        if binds.get(sid, set()) != by_skill.get(sid, set()):
+            out.append(f"`{sid}`: its SubagentStart binds name {sorted(binds.get(sid, set()))}, "
+                       f"the agent files listing it are {sorted(by_skill.get(sid, set()))}")
     for sid, (_l, preloaded, _lim, _g) in sorted(_SKILLS.items()):
-        assert by_skill.get(sid, set()) == set(preloaded), (
-            f"`{sid}` is preloaded in {sorted(by_skill.get(sid, set()))}; the spec's list is "
-            f"{sorted(preloaded)}")
+        if by_skill.get(sid, set()) != set(preloaded):
+            out.append(f"`{sid}` is preloaded in {sorted(by_skill.get(sid, set()))}; the spec's "
+                       f"list is {sorted(preloaded)}")
     for agent, names in sorted(lists.items()):
         practice = [i for i, s in enumerate(names) if s in _PRACTICE_SKILLS]
         other = [i for i, s in enumerate(names) if s not in _PRACTICE_SKILLS]
-        assert not (practice and other) or max(practice) < min(other), (
-            f"{agent}: practice skills come first in its skills: line: {names}")
+        if practice and other and max(practice) > min(other):
+            out.append(f"{agent}: practice skills come first in its skills: line: {names}")
         total = sum(_skill_file(s).stat().st_size for s in names if s in _SKILLS)
-        assert total < _PRELOAD_LIST_MAX, f"{agent}: its preloads are {total:,} B ({names})"
+        if total >= _PRELOAD_LIST_MAX:
+            out.append(f"{agent}: its preloads are {total:,} B ({names})")
+    return out
+
+
+@pytest.fixture(scope="module")
+def composed_copy(tmp_path_factory) -> Path:
+    """L336: a shared clone of this checkout's sha, composed with `--roster all` by the dev
+    `rmx` (this clone's src, the sandbox HOME, never the live store); this checkout's own
+    `.claude/` is not touched."""
+    import subprocess
+    co = tmp_path_factory.mktemp("composed") / "co"
+    r = subprocess.run(["git", "clone", "-q", "--shared", str(u.REPO), str(co)],
+                       capture_output=True, text=True, timeout=120)
+    assert r.returncode == 0, r.stderr
+    (co / ".refmatrix").mkdir()
+    r = h.run_rmx(["install-hooks", "--no-git", "--no-briefing", "--no-agent-env",
+                   "--no-search", "--apply", "--force", "--roster", "all"],
+                  root=co / ".refmatrix", cwd=co, timeout=300)
+    assert r.returncode == 0, f"the copy did not compose:\n{r.stdout}\n{r.stderr}"
+    overlays = sorted((co / ".claude" / "skills").glob("*-local/SKILL.md"))
+    assert overlays, "fixture: the composed copy has no overlay skill; the case proves nothing"
+    return co
+
+
+@pytest.mark.parametrize("tree", ["checkout", "composed"])
+def test_preload_lists_match_skill_binds(tree, request):
+    """task-I1.d AC-11 (M2), on this checkout and (L336) on a composed copy of it: each skill
+    unit's `SubagentStart` binds name exactly the agent files whose `skills:` list holds it; a
+    generated `<role>-local` overlay skill is listed by its own agent only. The four lists are
+    the spec's (#skills), practice skills first (#preloads), and the largest stays under
+    24,000 B. A forked agent has no file and so no list (P11)."""
+    root = u.REPO if tree == "checkout" else request.getfixturevalue("composed_copy")
+    problems = preload_problems(root)
+    assert not problems, "\n".join(problems)
+
+
+def _plant_preloads(claude: Path, plant: str) -> None:
+    import re as _re
+    agents = claude / "agents"
+
+    def add_to_list(agent: str, name: str) -> None:
+        f = agents / f"{agent}.md"
+        lines = f.read_text(encoding="utf-8").splitlines(keepends=True)
+        at = next((i for i, ln in enumerate(lines) if ln.startswith("skills:")), None)
+        if at is None:
+            lines.insert(lines.index("---\n", 1), f"skills: [{name}]\n")
+        else:
+            lines[at] = _re.sub(r"\]\s*$", f", {name}]\n", lines[at].rstrip("\n") + "\n")
+        f.write_text("".join(lines), encoding="utf-8")
+    if plant == "overlay-listed-twice":
+        add_to_list("ch-architect", "ch-bsd-local")
+    elif plant == "overlay-local-md-missing":
+        (agents / "ch-bsd.local.md").unlink()
+    elif plant == "hand-written-local-unbound":
+        d = claude / "skills" / "ch-alignment-local"
+        d.mkdir(parents=True)
+        (d / "SKILL.md").write_text("---\nname: ch-alignment-local\ndescription: \"hand\"\n---\n"
+                                    "\nHAND-WRITTEN-OVERLAY\n", encoding="utf-8")
+        add_to_list("ch-alignment", "ch-alignment-local")
+    else:
+        raise AssertionError(plant)
+
+
+_PRELOAD_PLANTS = {
+    "overlay-listed-twice": "`ch-bsd-local`: an overlay skill",
+    "overlay-local-md-missing": "`ch-bsd-local`: its overlay .claude/agents/ch-bsd.local.md does "
+                                "not exist",
+    "hand-written-local-unbound": "`ch-alignment-local`: its SubagentStart binds name []",
+}
+
+
+@pytest.mark.parametrize("plant", sorted(_PRELOAD_PLANTS))
+def test_preload_guard_fails_on_a_planted_input(plant, composed_copy, tmp_path):
+    """L336's must-fail cases, on a copy of the composed copy's `.claude/`: an overlay skill
+    also listed by a second agent; its `.local.md` missing; a hand-written `<role>-local` (no
+    `generated-from`) listed with no bind. Each is reported; the unplanted copy is clean."""
+    tree = tmp_path / "t"
+    shutil.copytree(composed_copy / ".claude", tree / ".claude", symlinks=True)
+    assert preload_problems(tree) == [], "the unplanted composed copy is not clean"
+    _plant_preloads(tree / ".claude", plant)
+    problems = preload_problems(tree)
+    assert any(_PRELOAD_PLANTS[plant] in p for p in problems), problems
 
 
 # ---- AC-1, AC-5, AC-10: the gates, through the generated dispatcher command ------------------
@@ -2321,6 +2423,12 @@ def test_this_checkouts_local_units(uid, tmp_path):
             want = "gate" if FIRST_DENIES.get(uid, ("", "", "deny"))[2] == "gate" else None
             if want:
                 assert res.outcome == want, (uid, res)
+            # task-I1.e AC-8 (kept at the I1.d rebase; its own test of this name merged into
+            # this one): a local check's `fire` envelope gives `check`.
+            if unit.kind == "check":
+                assert res.outcome == "check", (uid, res)
+        elif unit.kind == "check":
+            assert not res.outcome, (uid, res)
         _through_the_command(path, unit, res.side, res.index, res.outcome,
                              tmp_path / f"{res.side}{res.index}")
 

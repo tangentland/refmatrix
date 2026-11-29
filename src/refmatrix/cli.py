@@ -1071,10 +1071,11 @@ def _refuse_legacy_root() -> None:
                    "PreCompact recent-recall. Templates documented at "
                    "docs/hooks/intuition-style-hooks.md.")
 @click.option("--agents/--no-agents", default=True,
-              help="Place packaged subagent descriptions (e.g. gmd-curator) into "
-                   ".claude/agents/ and slash commands into .claude/commands/ for "
-                   "project-local invocation; /save-state and /recall-state go to "
-                   "~/.claude/commands/ (user level, shared by every project).")
+              help="In a project with no .claude/rmx-hooks.json, record the roster `all` "
+                   "(--no-agents: `none`) and compose: the packaged agents into "
+                   ".claude/agents/, slash commands into .claude/commands/, /save-state and "
+                   "/recall-state into ~/.claude/commands/ (user level, shared by every "
+                   "project). A project that has the file keeps its recorded roster.")
 @click.option("--force", is_flag=True,
               help="Overwrite existing hook / agent / briefing / command files. A "
                    "user-level command (~/.claude/commands/save-state.md, recall-state.md) "
@@ -1126,30 +1127,58 @@ def init(path: Path | None, hooks: bool, memory_hooks: bool, agents: bool,
             raise click.ClickException(str(exc)) from exc
         console.print(f"[green]initialized[/] {store_root} (partition={out['partition']})")
 
-    if hooks:
-        from refmatrix import instructions
-        from refmatrix.hooks import install
-        try:
+    # task-H1.c D1/D3 (AC-10): `rmx init` and `install-hooks --apply --roster all` are one
+    # engine. In a project with no flags file init records the roster (`all`, or `none` under
+    # --no-agents) and the composition writes the agents and commands (the copy loop of
+    # init_agents is gone). A project that already has a flags file keeps what it recorded:
+    # one with no roster stays uncomposed (a consumer is composed in its H1.f window).
+    from refmatrix import compose, instructions, stacks
+    from refmatrix.hooks import install, install_composition
+    roster = compose.init_roster(project_root, agents=agents)
+    plan: list = []
+    try:
+        uncomposed = bool(agents and roster is None and compose.load(project_root) is None)
+        if uncomposed:
+            # bsd-h1c1 c-S1 (L334): the cores this branch writes are preflighted BEFORE
+            # install() writes the git hooks and settings.json, so a refusal is true to its
+            # "nothing was written" (install() preflights its own artifacts the same way)
+            for kind in ("agents", "commands"):
+                files, kinds = compose.core_files(kind)
+                compose.preflight(project_root, files, kinds, force=force)
+        if hooks:
             plan = install(
                 project_root=project_root, refmatrix_root=store_root,
                 git=True, claude=True, briefing=True, scope="project",
-                apply=True, force=force, memory_hooks=memory_hooks,
+                apply=True, force=force, memory_hooks=memory_hooks, roster=roster,
             )
-        except instructions.CompileRefused as exc:
-            # task-I1.b1 #d3: a refused instruction unit stops the hook install, loudly.
-            raise click.ClickException(str(exc)) from exc
-        for line in plan:
-            console.print(line)
-
-    if agents:
-        from refmatrix.init_agents import install_agents, install_commands
-        for line in install_agents(project_root=project_root, force=force):
-            console.print(line)
-        # Slash commands — the standardized workflow rituals. /stash, /detour,
-        # /commit-state ... go to the project; /save-state and /recall-state go to
-        # ~/.claude/commands/ once for every project (2026-11-10, user).
-        for line in install_commands(project_root=project_root, force=force):
-            console.print(line)
+        elif agents:
+            plan = install_composition(project_root, roster=roster, apply=True, force=force)
+        if uncomposed:
+            # An UNCOMPOSED project (a flags file, no roster: every fleet repo until its H1.f
+            # window) keeps what `rmx init` always gave it: the packaged agents and commands,
+            # missing files written, a differing copy kept unless --force. Without this the
+            # first c1 build copied nothing there (the lead's review, 2026-11-26).
+            from refmatrix.init_agents import install_agents, install_commands
+            plan.append("rmx init: this project is not composed, so the packaged agents and "
+                        "commands are installed as before (missing files; --force overwrites)")
+            plan += install_agents(project_root=project_root, force=force)
+            plan += install_commands(project_root=project_root, force=force)
+    except compose.ComposeAtHome as exc:
+        # bsd-h1c1 c-M2 (L334): name `rmx init`, which the user typed, not `--roster`
+        raise click.ClickException(
+            f"rmx init: {exc.where} is the user's home directory, not a project: rmx init "
+            "composes a project's agents and commands and never writes them into "
+            "~/.claude/agents or ~/.claude/commands. Run rmx init in a project directory; "
+            "`rmx install-hooks --scope user` installs the user-level hooks") from exc
+    except (instructions.CompileRefused, compose.ComposeRefused,
+            stacks.DetectionError) as exc:
+        # task-I1.b1 #d3: a refused instruction unit stops the hook install, loudly; so does a
+        # refused composition or a stack detection that could not run (task-H1.c).
+        raise click.ClickException(str(exc)) from exc
+    except ValueError as exc:
+        raise click.ClickException(" ".join(str(exc).split())) from exc
+    for line in plan:
+        console.print(line, soft_wrap=True)
 
 
 @main.command()
@@ -10442,6 +10471,11 @@ def projects_cmd(footprint, fmt):
                    "capture hooks' failures instead of masking them. Recorded in "
                    ".claude/rmx-hooks.json; a later --apply without it keeps the recorded "
                    "list. An empty value or `none` turns them off.")
+@click.option("--roster", "roster_opt", default=None, metavar="all|none|NAMES",
+              help="Compose this project (task-H1.c): `all`, `none`, or comma-separated "
+                   "agent and command names. Recorded in .claude/rmx-hooks.json with the "
+                   "detected stacks; a later --apply without it keeps the recorded roster. "
+                   "A project with no roster is not composed.")
 @click.option("--check", "check_only", is_flag=True,
               help="Diff the installed .claude/settings.json against what this "
                    "version generates under the recorded flags "
@@ -10449,17 +10483,26 @@ def projects_cmd(footprint, fmt):
 def install_hooks(git, claude, briefing, agent_env, search, apply, force, scope,
                   memory_hooks, primer, scan_prompt, enforce, composite_every,
                   precompact_checkpoint, stop_promote, resume_focus, instructions_opt,
-                  check_only):
+                  roster_opt, check_only):
     """Install, preview, or verify the hooks that keep refmatrix in sync.
 
     The generated block is the ONLY source of a project's rmx hooks: `--apply`
     writes it (and records the flags), `--check` proves the installed file
     still equals it. Hand-edited hooks are drift, and drift is a failed check."""
+    from refmatrix import compose, stacks
     from refmatrix import hooks as hooks_mod
     from refmatrix import instructions
 
     root = _root()
     project_root = root.parent
+    if check_only and roster_opt is not None:
+        raise click.UsageError("--roster records a composition; --check writes nothing "
+                               "(run --apply --roster first)")
+    if roster_opt is not None and scope != "project":
+        # bsd-h1c1 r1 M3 (L332): a composition is a project's; at user scope it was ignored
+        # with exit 0
+        raise click.UsageError("--roster composes a project; it cannot be used with "
+                               "--scope user")
     if check_only:
         # The report is printed in both cases: a clean check still lists the local files
         # (task-I1.b1 #d5), and agent/command drift is printed without failing (#agents-leg).
@@ -10487,17 +10530,23 @@ def install_hooks(git, claude, briefing, agent_env, search, apply, force, scope,
             precompact_checkpoint=precompact_checkpoint, stop_promote=stop_promote,
             resume_focus=resume_focus or None, enforce=enforce,
             # task-I1.b #c-flag: None keeps the recorded list; an explicit value replaces it.
-            instructions=hooks_mod.parse_instruction_events(instructions_opt))
-    except instructions.CompileRefused as exc:
-        # task-I1.b1 #d3: a refused unit is loud (stderr names each file and rule, exit 1) and
-        # nothing was written.
+            instructions=hooks_mod.parse_instruction_events(instructions_opt),
+            # task-H1.c D1: None keeps the recorded roster; a value records it.
+            roster=roster_opt)
+    except (instructions.CompileRefused, compose.ComposeRefused, compose.ComposeAtHome,
+            stacks.DetectionError) as exc:
+        # task-I1.b1 #d3, task-H1.c D1/D2/D5/D6: a refused unit or composition, or a stack
+        # detection that could not run, is loud (stderr names each file and cause, exit 1)
+        # and nothing was written.
         raise click.ClickException(str(exc)) from exc
     except ValueError as exc:
         # An unknown --instructions event, or a flags file whose recorded list cannot be read
         # (task-I1.b2): exit 1 with the cause, nothing written.
         raise click.ClickException(" ".join(str(exc).split())) from exc
     for line in plan:
-        console.print(line)
+        # soft_wrap: a plan line is one line whatever the terminal width (a detection line's
+        # stack and cause stay together in a captured log)
+        console.print(line, soft_wrap=True)
 
 
 # ---- index repair ---------------------------------------------------------
@@ -14905,14 +14954,66 @@ def save_state(message, commit, session, memory_dir, dry_run, no_lint, promote,
     # still rides back on the result for MCP callers; the human line comes
     # from the report, once, from the renderer the bridge itself used.
 
+    commit_error = None
     if commit:
-        _ss_sh(["git", "add", "-A"], repo)
         msg = f"chore(save-state): {today} {message or 'session handoff'}"
-        out = _ss_sh(["git", "commit", "-m", msg], repo)
-        console.print(f"[green]committed[/] {out.splitlines()[0] if out else '(nothing to commit)'}")
+        commit_error = _save_state_commit(repo, msg)
 
-    if incomplete is not None:
-        raise click.ClickException(str(incomplete))
+    if incomplete is not None or commit_error is not None:
+        raise click.ClickException("; ".join(str(x) for x in (incomplete, commit_error)
+                                             if x is not None))
+
+
+def _save_state_commit(repo: Path, msg: str) -> "str | None":
+    """`git add -A` then `git commit` for `save-state --commit`; None when the commit was made
+    or there was nothing to commit, else the one-line error the caller raises.
+
+    i1e-r1-B3 (L323 (3), 2026-11-27): this ran through `_ss_sh`, which is best-effort (stdout
+    only, exit code ignored, 20 s): when the generated commit-msg hook stopped the commit, its
+    report went to the discarded stderr and the CLI printed "committed (nothing to commit)" and
+    exited 0, with `git add -A`'s staging left behind (CLAUDE.md #no-silent-failures names
+    save-state). Each step now reads its exit code and stderr; the hook's report is passed to
+    stderr and the stopped checks are named. The commit's bound is the check timeout plus a
+    margin (the hook runs its checks side by side, so its worst case is one timeout)."""
+    import re
+    import subprocess
+    from refmatrix import checks as _checks
+    try:
+        bound = _checks.check_timeout_s() + 60.0
+    except _checks.CheckError as e:
+        return f"save-state --commit: {e}"
+    steps = ((["git", "add", "-A"], 60.0), (["git", "commit", "-m", msg], bound))
+    for argv, limit in steps:
+        try:
+            r = subprocess.run(argv, cwd=str(repo), capture_output=True, text=True,
+                               timeout=limit)
+        except subprocess.TimeoutExpired:
+            return (f"save-state --commit: `{' '.join(argv[:2])}` did not finish within "
+                    f"{limit:.0f}s; nothing was committed (the changes stay staged)")
+        except OSError as e:
+            return f"save-state --commit: `{' '.join(argv[:2])}` could not run: {e}"
+        if r.returncode == 0:
+            if argv[1] == "commit":
+                first = r.stdout.strip().splitlines()[0] if r.stdout.strip() else ""
+                from rich.markup import escape
+                console.print(f"[green]committed[/] {escape(first)}")
+            continue
+        both = (r.stdout or "") + (r.stderr or "")
+        if argv[1] == "commit" and "nothing to commit" in both:
+            console.print("[green]committed[/] (nothing to commit)")
+            return None
+        if r.stderr.strip():
+            click.echo(r.stderr.rstrip(), err=True)
+        stopped = sorted({m.group(1) for m in re.finditer(
+            r"(?m)^rmx rules check: (\S+) (?:fail|could not run) \(", both)})
+        if stopped:
+            return (f"save-state --commit: the commit was stopped by the commit-msg hook's "
+                    f"check(s) {', '.join(stopped)}; nothing was committed and the changes stay "
+                    "staged (the report is above)")
+        tail = " / ".join(ln.strip() for ln in both.splitlines() if ln.strip())[-300:]
+        return (f"save-state --commit: `{' '.join(argv[:2])}` exited {r.returncode}: "
+                f"{tail or '(no output)'}")
+    return None
 
 
 def _hook_envelope(root: Path, hook: str) -> "dict | None":
@@ -15256,6 +15357,86 @@ def rules_fire(event):
     if res.failures:
         raise click.ClickException(" ".join((f"rules fire {event}: "
                                              + "; ".join(res.failures)).split()))
+
+
+@rules_grp.command("check")
+@click.option("--on", "on", type=click.Choice(["commit", "merge", "release", "auto"]),
+              required=True,
+              help="The git event whose checks run; `auto` reads it from the repository "
+                   "(MERGE_HEAD: merge; a staged change to pyproject.toml's version line: "
+                   "release; else commit), the generated commit-msg hook's form.")
+@click.option("--message", default=None,
+              help="The commit message file the checks read (RMX_CHECK_MESSAGE); the hook "
+                   "passes git's.")
+@click.option("--json", "as_json", is_flag=True, help="Print the verb's result as JSON.")
+def rules_check(on, message, as_json):
+    """Run this repository's compiled check units for a git event (task-I1.e #d1).
+
+    Every `check` unit of the event runs as `sh -c <run>` from the repository root, side by
+    side, with RMX_CHECK_ON, RMX_CHECK_FILES (one per line), RMX_CHECK_RANGE,
+    RMX_CHECK_MESSAGE and RMX_CHECK_COMMIT set. A merge also runs the commit checks over the
+    branch's files; a release runs the commit checks too. Exit 0 when every check passed or
+    there is none; exit 1 naming each check that failed or could not run (a command that
+    cannot start, or that outlives RMX_CHECK_TIMEOUT_S, 60 s), or naming the compiled table
+    when it cannot be read. The generated `commit-msg` hook runs `--on auto`; its non-zero
+    exit stops the commit. Rows go to `<work tree>/.refmatrix` (or REFMATRIX_ROOT) only when
+    that store exists. No daemon call."""
+    from refmatrix import checks
+    env_root = os.environ.get("REFMATRIX_ROOT")
+    try:
+        top = checks.toplevel(_cwd())
+    except checks.CheckError as e:
+        raise click.ClickException(" ".join(f"rules check: {e}".split())) from None
+    root = Path(env_root) if env_root else top / ".refmatrix"
+    try:
+        res = _rules_verbs().rules_check(root, on, message=message, repo=str(top))
+    except _rules_verbs().VerbError as e:
+        raise click.ClickException(" ".join(str(e).split())) from None
+    failed = res["failed"]
+    if as_json:
+        click.echo(json.dumps(res, indent=2, sort_keys=True))
+    else:
+        rep = checks.Report(event=res["event"], results=[
+            checks.Result(id=f["id"], sha=None, on=f["on"], text=f["text"],
+                          outcome=f["outcome"], why=f["why"], stderr=f["stderr"])
+            for f in failed] + [checks.Result(id=i, sha=None, on="", text="", outcome="pass")
+                                for i in res["passed"]], next=res.get("next"))
+        for line in checks.format_report(rep):
+            click.echo(line, err=bool(failed))
+    if res.get("unrecorded"):
+        click.echo(f"rmx rules check: {res['unrecorded']}", err=True)
+    if res["problems"]:
+        click.echo(" ".join(("rmx rules check: " + "; ".join(res["problems"])).split()),
+                   err=True)
+    if failed or res["problems"]:
+        raise SystemExit(1)
+
+
+def _rules_verbs():
+    from refmatrix import verbs as _verbs
+    return _verbs
+
+
+@rules_grp.command("builtin")
+@click.argument("name")
+def rules_builtin(name):
+    """One packaged check's logic over git state and files (hook plumbing; task-I1.e #d5).
+
+    A check unit's `run:` calls this (`rmx rules builtin pop-in-commit`); it reads the state
+    the runner describes in RMX_CHECK_ON / _FILES / _RANGE / _MESSAGE / _COMMIT, from the
+    current repository. Each problem is one stderr line and the exit is 1; a state it cannot
+    read is one stderr line and exit 1 too. No daemon call, no store. Names: pop-in-commit,
+    registry-row, fixed-is-reachable, open-findings, self-audit-section, seen-failing,
+    never-red."""
+    from refmatrix import checks
+    try:
+        problems = checks.run_builtin(name, _cwd())
+    except checks.CheckError as e:
+        raise click.ClickException(" ".join(f"rules builtin {name}: {e}".split())) from None
+    for p in problems:
+        click.echo(f"{name}: {p}", err=True)
+    if problems:
+        raise SystemExit(1)
 
 
 @main.group("handoff")

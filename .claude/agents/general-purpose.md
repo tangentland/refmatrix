@@ -19,10 +19,12 @@ enabled: true
 
 This definition is **project-neutral**: it ships in the rmx agent template and works unmodified in
 any project. Facts shared across all agents live in `.claude/PROJECT_PROFILE.md`. Project-specific
-guidance for this role lives in an optional overlay: **if `.claude/agents/general-purpose.local.md`
-exists, read it FIRST**; it holds this project's specifics for this role (the stack, the directory
+guidance for this role arrives as the `general-purpose-local` skill, preloaded from the project's
+overlay when it has one; it holds this project's specifics for this role (the stack, the directory
 layout, and the exact commands for test/lint/build). Never hardcode project specifics into this
 file: put them in the project overlay.
+
+If your preloaded skills do not include `general-purpose-local` and `.claude/agents/general-purpose.local.md` exists, read it first.
 
 ---
 

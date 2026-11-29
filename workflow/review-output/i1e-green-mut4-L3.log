@@ -1,0 +1,56 @@
+# local-lane slot=rmxtest2 sha=7a063c7c995d00c1321a5f59e54ba34cdd87e5c2 start=2026-11-27 06:29:36 load={ 6.12 9.06 9.39 }
+pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest2/lane/runs.noindex/i1e-green-mut4-L3.kQXG/src/refmatrix as checked-hash (bug-037)
+F                                                                        [100%]
+=================================== FAILURES ===================================
+__________________ test_save_state_commit_stopped_by_the_hook __________________
+
+no_check_pp = '/private/tmp/pytest-of-rmxtest2/pytest-415/nocheck0:/Users/rmxtest2/lane/runs.noindex/i1e-green-mut4-L3.kQXG/tests/sandbox_site'
+
+    def test_save_state_commit_stopped_by_the_hook(no_check_pp):
+        """i1e-r1-B3 (L323 (1)). `rmx save-state --commit` in a repository whose generated hook
+        stops the commit exits non-zero, names the stopped check, and never says "committed
+        (nothing to commit)"; HEAD does not move. Through the real hook. a7e2bca5: the stop is
+        swallowed (`_ss_sh`), "committed (nothing to commit)", exit 0."""
+        root, proj = iu.sandbox()
+        iu.install_check(proj, "i1e-b3", "commit", "exit 1", "I1E-B3-TEXT: stopped.")
+        env = iu.checks_repo(root, proj, {"a.txt": "a\n"}, PYTHONPATH=no_check_pp)
+        iu.write_files(proj, {"a.txt": "a2\n"})
+        before = iu.head(proj, env)
+        env = dict(env, RMX_SESSION="i1e-b3-session")
+        rc, out, _ = iu.run_bounded([iu.h.rmx_bin(), "save-state", "--commit", "-m", "i1e b3"],
+                                    cwd=proj, env=env, timeout=180)
+        assert rc is not None, out[-2000:]
+        assert "nothing to commit" not in out, f"B3: a stopped commit read as nothing:\n{out[-2000:]}"
+>       assert rc != 0, f"B3: save-state --commit exited 0 after the hook stopped it:\n{out[-2000:]}"
+E       AssertionError: B3: save-state --commit exited 0 after the hook stopped it:
+E         MEMORY.md: 1 -> 1 lines, 134 chars (caps 200 lines / 24000 chars; 1 memories on disk)
+E         save-state 
+E         /private/tmp/rmx-7i3r68v7/h/.claude/projects/-private-tmp-rmx-7i3r68v7-r-1/memor
+E         y/savestate_i1eb3session.md  (0 events, session i1e-b3-session, env)
+E         promoted focus_summary_i1eb3session (id=1) → durable memory
+E         memory bridge 
+E         /private/tmp/rmx-7i3r68v7/h/.claude/projects/-private-tmp-rmx-7i3r68v7-r-1/memor
+E         y → store:
+E         ingested 1 doc(s), 2 node(s), 0 rel: edge(s), 19 mention(s)
+E         skipped_non_gmd: 0
+E         skipped_unparseable: 0
+E         skipped_index: 1 (MEMORY.md)
+E         new linkage types: lead, part-of, realizes
+E         unresolved refs: 4 (2 rel: line(s) recorded as pending: they resolve when their target is ingested)
+E           /private/tmp/rmx-7i3r68v7/h/.claude/projects/-private-tmp-rmx-7i3r68v7-r-1/memory/savestate_i1eb3session.md:24: [[feedback_save_state_means_handoff]]
+E           /private/tmp/rmx-7i3r68v7/h/.claude/projects/-private-tmp-rmx-7i3r68v7-r-1/memory/savestate_i1eb3session.md:24: [[[[feedback_save_state_means_handoff]]]]
+E           /private/tmp/rmx-7i3r68v7/h/.claude/projects/-private-tmp-rmx-7i3r68v7-r-1/memory/savestate_i1eb3session.md:25: [[feedback_recall_state_means_resume]]
+E           /private/tmp/rmx-7i3r68v7/h/.claude/projects/-private-tmp-rmx-7i3r68v7-r-1/memory/savestate_i1eb3session.md:25: [[[[feedback_recall_state_means_resume]]]]
+E         memory embed: 2 row(s) now reachable by recall in 1
+E         rmx rules check: i1e-b3 fail (commit check, commit): exit 1
+E           I1E-B3-TEXT: stopped.
+E         rmx rules check: 1 of 1 check(s) for commit did not pass
+E         rmx rules check: the commit was not made: fix, stage the fix, and run `git commit` again (HEAD is still the previous commit)
+E         
+E       assert 0 != 0
+
+tests/test_instruction_checks.py:817: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_instruction_checks.py::test_save_state_commit_stopped_by_the_hook
+1 failed in 5.12s
+exit 1

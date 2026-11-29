@@ -596,7 +596,8 @@ def _local_candidates(project_root: Path) -> "list[tuple[str, str, Path]]":
     return out
 
 
-def load_layers(project_root: "Path | str") -> Layers:
+def load_layers(project_root: "Path | str", *, keep=None,
+                skip_local: "set[str] | frozenset" = frozenset()) -> Layers:
     """Both layers of `project_root`. Never raises for a bad unit: each problem is an entry of
     `.errors` (the compile refuses on them; `--check` prints them). A local file at an
     installed packaged file's `.claude/` path (a rule or a skill) is that file's copy, compared
@@ -607,11 +608,27 @@ def load_layers(project_root: "Path | str") -> Layers:
     A pack file (`is_pack_file`) reaches a project only for a stack it selected, and no project
     selects one before H1.c records the selection (task-H1.b D6, L271; ADR-0007 #amend-9). So
     every pack file is left out of the project's render, compile and `--check`, and is listed
-    in `.unselected`. The package's own fixture run reads the template files directly."""
+    in `.unselected`. The package's own fixture run reads the template files directly.
+
+    task-H1.c1 (D3): a COMPOSED project passes `keep`, the selection (`compose.render`): a
+    packaged file is in the layer when `keep(pf)` is true (a pack file of a selected stack and,
+    for a cell, a rostered role; a file of an active practice; any other packaged file), and in
+    `.unselected` otherwise. A local file at ANY packaged installed path is then never read as
+    a local unit: the copy of a pack or practice file the selection left out is an orphan the
+    composition removes, not a project's own unit (without this, the stale copy compiled as a
+    local unit until `--apply` removed it). `skip_local` names the generated files (the overlay
+    skills) and the D6-refused files, which are not local units either. With no `keep` the
+    project is not composed and I1.b1's split above stands (H1.b's G2: a local file at a pack
+    path is local)."""
     project_root = Path(project_root)
     packaged = packaged_files()
-    layers = Layers(packaged=[pf for pf in packaged if not is_pack_file(pf.rel)],
-                    unselected=[pf for pf in packaged if is_pack_file(pf.rel)])
+    if keep is None:
+        layers = Layers(packaged=[pf for pf in packaged if not is_pack_file(pf.rel)],
+                        unselected=[pf for pf in packaged if is_pack_file(pf.rel)])
+    else:
+        layers = Layers(packaged=[pf for pf in packaged if keep(pf)],
+                        unselected=[pf for pf in packaged if not keep(pf)])
+    all_installed = {pf.installed for pf in packaged if pf.installs}
     for pf in layers.packaged:
         d = pf.installed.split("/")[1]
         inner = pf.installed.split("/", 2)[2]
@@ -629,8 +646,12 @@ def load_layers(project_root: "Path | str") -> Layers:
     packaged_at = {pf.installed: pf for pf in layers.packaged}
     for d, inner, path in _local_candidates(project_root):
         rel = f".claude/{d}/{inner}"
+        if rel in skip_local:
+            continue
         pf = packaged_at.get(rel)
         if pf is not None and pf.installs:
+            continue
+        if keep is not None and pf is None and rel in all_installed:
             continue
         try:
             if pf is not None:
@@ -1865,6 +1886,10 @@ def delivery_event(kind: str, b: dict) -> "str | None":
     inject's `mode: post`, or a `context` inject's `fallback: post` while CONTEXT_VERIFIED is
     off) rides the PostToolUse entry of the same call (RED's trap 2); every other outcome is
     delivered on the bind's own event. None when nothing is delivered."""
+    if kind == "check":
+        # task-I1.e #d4: a check's bind is its PostToolUse trigger in a clone (the call made a
+        # commit; it is judged on HEAD), the only tool event a check delivers on.
+        return "PostToolUse" if b.get("event") == "PostToolUse" else None
     oc = _outcome(kind, b)
     if not oc:
         return None
@@ -1880,17 +1905,54 @@ def delivery_prefilter(entries: "list[dict]") -> "dict[str, list[str] | None]":
     its literals on PostToolUse, so the sidecar is built from this view."""
     lits: "dict[str, set | None]" = {}
     for e in entries:
-        if e.get("kind") not in DISPATCHABLE:
+        if e.get("kind") not in (*DISPATCHABLE, "check"):
             continue
         for b in e.get("bind") or []:
             ev = delivery_event(e["kind"], b)
             if ev is None:
+                continue
+            if e["kind"] == "check":
+                # The clone leg's own literals (checks.LEG_PREFILTER), whatever the unit's bind
+                # names: the leg decides on its own trigger (i1e-r1-S2 / M2, L323 (5)).
+                from refmatrix.checks import LEG_PREFILTER
+                if ev not in lits or lits[ev] is not None:
+                    lits.setdefault(ev, set()).update(LEG_PREFILTER)
                 continue
             if "prefilter" not in b:
                 lits[ev] = None
             elif ev not in lits or lits[ev] is not None:
                 lits.setdefault(ev, set()).add(b["prefilter"])
     return {ev: (sorted(v) if v is not None else None) for ev, v in sorted(lits.items())}
+
+
+def delivery_matcher(entries: "list[dict]", event: str) -> "str | None":
+    """The Claude Code `matcher` of `event`'s dispatcher entry: the tool patterns of every
+    bind delivering on it, joined (`Bash|Edit|Write`), so a call of any other tool never starts
+    the entry's bash at all; None (no matcher, every tool) when some delivering bind names no
+    `tool`. L314 (5): the packaged checks put a Bash-only bind on PostToolUse in every project,
+    and an entry with no matcher ran the prefilter's bash for every tool call."""
+    tools: "set[str]" = set()
+    for e in entries:
+        if e.get("kind") not in (*DISPATCHABLE, "check"):
+            continue
+        for b in e.get("bind") or []:
+            if delivery_event(e["kind"], b) != event:
+                continue
+            if not b.get("tool"):
+                return None
+            tools.add(str(b["tool"]))
+    return "|".join(sorted(tools)) if tools else None
+
+
+def delivery_matchers(project_root: "Path | str") -> "dict[str, str | None] | None":
+    """`delivery_matcher` of each tool event for `project_root`'s layers; None when they do not
+    compile (the render then keeps no matcher, as `delivery_events` keeps every event)."""
+    try:
+        compiled = compile_layers(load_layers(project_root))
+    except CompileRefused:
+        return None
+    units = json.loads(compiled).get("units") or []
+    return {ev: delivery_matcher(units, ev) for ev in TOOL_EVENTS}
 
 
 def prefilter_ere(literals: "list[str] | None") -> str:
@@ -2191,6 +2253,130 @@ def _row(env: dict, event: str, entry: "dict | None", outcome: str, *,
             "bytes": nbytes, "cause": cause}
 
 
+def _check_once_path(root: Path, session: str, repo: Path, head: str) -> Path:
+    """The once marker of one judged (repo, HEAD) in `session` (i1e-r1-S2, L323 (5)): a second
+    matching call on an unchanged HEAD (a failed `git commit`, `git log --grep 'git merge'`)
+    re-judged it and returned the same block, about 0.5 s and a repeated text each time."""
+    from refmatrix import stm
+    key = hashlib.sha256(str(repo).encode("utf-8")).hexdigest()[:16]
+    return once_dir(root, session) / f"check.{key}.{stm._safe(head)}.json"
+
+
+def _post_checks(root: Path, entries: "list[dict]", env: dict, deadline: float,
+                 failures: "list[str]", errors: "list[tuple[dict, str]]",
+                 rows: "list[dict]") -> "str | None":
+    """task-I1.e #d4 (ADR-0007 #amend-8): trigger two, for a clone. Git hooks are not cloned,
+    so when a Bash call matches a check's bind (`git commit`, `git merge`) in a repository with
+    no generated `commit-msg` hook, the checks run on the commit the call made, HEAD: the
+    index after the call is not the commit (`git add … && git commit` and `commit -a` stage
+    inside the call), so this is PostToolUse and reads HEAD (M8). Where the generated hook is
+    installed it already judged the commit: nothing runs, nothing is written (M7).
+
+    Appends the `check_run` / `check_failed` rows to `rows` and returns the text for
+    `additionalContext` (None when every check passed or none ran). The commands share the
+    dispatcher's budget (`deadline`): one killed by it is `could not run`, named (risk 4)."""
+    from refmatrix import checks
+    cand = [e for e in entries if e.get("kind") == "check"]
+    if not cand:
+        return None
+    if env.get("tool_name") != "Bash":
+        return None
+    ti = env.get("tool_input")
+    cmd = ti.get("command") if isinstance(ti, dict) else None
+    if not isinstance(cmd, str) or not cmd.strip():
+        return None
+    # i1e-r1-S2 / M2 (L323 (5)): the leg's own trigger (checks.LEG_CALL_RE) decides, not each
+    # unit's bind: `git +merge` matched `git merge-base` (17% of matching calls in 3 days) and
+    # missed `git -C <dir> commit`.
+    targets = checks.leg_calls(cmd, str(env.get("cwd") or ""))
+    texts: "list[str]" = []
+    seen: "set[str]" = set()
+    for target in targets:
+        if not target or not Path(target).is_dir():
+            continue
+        try:
+            repo = checks.toplevel(target)
+        except checks.CheckError:
+            continue                     # the call ran outside a work tree: no commit to judge
+        if str(repo) in seen:
+            continue
+        seen.add(str(repo))
+        ctx = None
+        session = str(env.get("session_id") or "")
+        try:
+            if checks.generated_hook_installed(repo):
+                continue
+            head = checks._rev(repo, "HEAD")
+            once = _check_once_path(root, session, repo, head) if (session and head) else None
+            if once is not None and once.exists():
+                continue                 # this HEAD was judged in this session already
+            ctx = checks.head_context(repo)
+            if ctx.event == "merge" and not checks.on_trunk(repo):
+                # i1e-r1-S1 (L323 (1)): a merge inside a clone (RED into GREEN, master into a
+                # branch) is not a merge into the trunk; the merge-scoped checks judged it as
+                # one and told GREEN to edit the POP. It runs the commit checks only, over its
+                # range (i1e-c-S2, L327: skipping it left the merge's own content, a
+                # conflict resolution or a `bug-NNN` in its message, unjudged).
+                ctx.event = "commit"
+            rep = checks.run_checks(cand, ctx, deadline=deadline)
+            _mark_check_once(once, failures)
+        except checks.CheckError as e:
+            failures.append(f"the checks of {repo} could not run: {e}")
+            continue
+        finally:
+            if ctx is not None:
+                ctx.close()
+        rows.extend(checks.ledger_rows(rep, session=env.get("session_id"),
+                                       agent_id=env.get("agent_id") or None,
+                                       agent_type=env.get("agent_type") or None,
+                                       tool=env.get("tool_name")))
+        if rep.failed:
+            short = (ctx.commit or "")[:7]
+            # The closing line (checks.NEXT_MADE) says "amend before the lead merges"; the
+            # header does not repeat it (a duplicated line is paid in tokens).
+            texts.append(f"[rmx check] commit {short} in {repo} breaks "
+                         f"{len(rep.failed)} check(s):\n"
+                         + "\n".join(checks.format_report(rep, where=f" {short}")))
+    return "\n\n".join(texts) if texts else None
+
+
+def _mark_check_once(path: "Path | None", failures: "list[str]") -> None:
+    """Write the (repo, HEAD) once marker; one that cannot be written is said (the next call
+    re-judges, which costs time and repeats the text, never a missed check)."""
+    if path is None:
+        return
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps({"ts": ledger_now()}) + "\n", encoding="utf-8")
+    except OSError as e:
+        failures.append(f"the check once marker {path} was not written "
+                        f"({type(e).__name__}: {e}); the next matching call re-judges HEAD")
+
+
+def _with_check_text(stdout: "str | None", event: str, text: str) -> str:
+    """The check report joined to whatever `fire` already prints for the call (one JSON object
+    per hook), under the event's channel cap: a report that does not fit is cut, and the cut
+    says how to read the rest."""
+    from refmatrix.hook_budget import budget
+    cap = budget(CHANNEL_OF[event])
+    prior = ""
+    if stdout:
+        prior = str(json.loads(stdout)["hookSpecificOutput"].get("additionalContext") or "")
+    body = f"{prior}\n\n{text}" if prior else text
+    if len(json.dumps(_payload(event, "post", body))) > cap:
+        note = "\n… cut at the hook channel's cap; run `rmx rules check --on <event>` for all"
+        lo, hi = 0, len(text)
+        while lo < hi:                   # the longest prefix whose escaped JSON fits
+            mid = (lo + hi + 1) // 2
+            if len(json.dumps(_payload(event, "post", (prior + "\n\n" if prior else "")
+                                         + text[:mid] + note))) <= cap:
+                lo = mid
+            else:
+                hi = mid - 1
+        body = (prior + "\n\n" if prior else "") + text[:lo] + note
+    return json.dumps(_payload(event, "post", body))
+
+
 def fire(root: Path, event: str, raw: str, *, started: float) -> FireResult:
     """One tool call through the compiled table (task-I1.b3 D3-D7): what the generated
     `rmx rules fire --event <event>` prints and the failures it must count. `root` is the
@@ -2285,6 +2471,9 @@ def fire(root: Path, event: str, raw: str, *, started: float) -> FireResult:
             outcome, chosen = oc, cand
             break
 
+    check_text = None
+    if event == "PostToolUse":
+        check_text = _post_checks(root, entries, env, deadline, res.failures, errors, rows)
     if chosen:
         from refmatrix.hook_budget import budget
         cap = budget(CHANNEL_OF[event])
@@ -2298,6 +2487,8 @@ def fire(root: Path, event: str, raw: str, *, started: float) -> FireResult:
                              nbytes=len(it.entry["text"].encode("utf-8")),
                              cause=f"cap {CHANNEL_OF[event]}"
                              + ("" if it in pointed else "; pointer not shown")))
+    if check_text:
+        res.stdout = _with_check_text(res.stdout, event, check_text)
     if store:
         for r in rows:
             try:

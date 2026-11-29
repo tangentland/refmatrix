@@ -1,0 +1,134 @@
+# local-lane slot=rmxtest3 sha=8173ffb6f9ef9b9b550425b75844a5f1cbf99fe8 start=2026-11-27 00:38:35 load={ 10.27 8.81 7.58 }
+pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest3/lane/runs.noindex/i1e-green-mut-M3.8mTp/src/refmatrix as checked-hash (bug-037)
+FF                                                                       [100%]
+=================================== FAILURES ===================================
+_________________________ test_hook_event[merge-no-ff] _________________________
+
+case = 'merge-no-ff'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest3/pytest-276/test_hook_event_merge_no_ff_0')
+no_check_pp = '/private/tmp/pytest-of-rmxtest3/pytest-276/nocheck0:/Users/rmxtest3/lane/runs.noindex/i1e-green-mut-M3.8mTp/tests/sandbox_site'
+
+    @pytest.mark.parametrize("case", list(_AC2))
+    def test_hook_event(case, tmp_path, no_check_pp):
+        """AC-2. Three local checks, one per event, each appending its id to a log. A `--no-ff`
+        merge runs the merge check AND the commit check (M2: MERGE_HEAD not read; M3: a merge
+        skips the commit checks); a commit that changes the version line of `pyproject.toml` runs
+        the release and commit checks; a commit that changes another line of it, or any other
+        file, runs the commit check only. HEAD: no hook, nothing runs."""
+        root, proj = iu.sandbox()
+        log = tmp_path / "events.log"
+        for uid, on in (("ev-commit", "commit"), ("ev-merge", "merge"), ("ev-release", "release")):
+            iu.install_check(proj, uid, on, _EV_RUN.format(uid=uid, log=log), f"{uid} ran.")
+        pyproject = '[project]\nname = "x"\nversion = "0.1.0"\ndescription = "d1"\n'
+        env = iu.checks_repo(root, proj, {"pyproject.toml": pyproject, "a.txt": "a\n"},
+                             PYTHONPATH=no_check_pp)
+        if case == "merge-no-ff":
+            iu.git_ok(proj, "checkout", "-q", "-b", "topic", env=env)
+            iu.write_files(proj, {"t.txt": "t\n"})
+            iu.git_ok(proj, "add", "t.txt", env=env)
+            iu.git_ok(proj, "commit", "-q", "-m", "topic work", env=env)
+            iu.git_ok(proj, "checkout", "-q", "master", env=env)
+            iu.write_files(proj, {"m.txt": "m\n"})
+            iu.git_ok(proj, "add", "m.txt", env=env)
+            iu.git_ok(proj, "commit", "-q", "-m", "master work", env=env)
+            log.unlink(missing_ok=True)
+            argv = ["git", "merge", "--no-ff", "-m", "merge topic", "topic"]
+        else:
+            if case == "commit":
+                iu.write_files(proj, {"a.txt": "a2\n"})
+                path = "a.txt"
+            else:
+                new = pyproject.replace('"d1"', '"d2"') if case == "pyproject-other-line" \
+                    else pyproject.replace('"0.1.0"', '"0.1.1"')
+                iu.write_files(proj, {"pyproject.toml": new})
+                path = "pyproject.toml"
+            iu.git_ok(proj, "add", path, env=env)
+            argv = ["git", "commit", "-m", f"i1e: {case}"]
+        rc, out, _ = iu.run_bounded(argv, cwd=proj, env=env, timeout=60)
+        assert rc == 0, f"the {case} did not complete ({rc}):\n{out[-1500:]}"
+        ran = {ln.split()[0] for ln in log.read_text().splitlines()} if log.exists() else set()
+>       assert ran == _AC2[case], f"{case}: ran {sorted(ran)}, want {sorted(_AC2[case])}\n{out[-800:]}"
+E       AssertionError: merge-no-ff: ran ['ev-merge'], want ['ev-commit', 'ev-merge']
+E         rmx rules check: 1 check(s) for merge passed
+E         Merge made by the 'ort' strategy.
+E          t.txt | 1 +
+E          1 file changed, 1 insertion(+)
+E          create mode 100644 t.txt
+E         
+E       assert {'ev-merge'} == {'ev-commit', 'ev-merge'}
+E         
+E         Extra items in the right set:
+E         'ev-commit'
+E         Use -v to get more diff
+
+tests/test_instruction_checks.py:174: AssertionError
+________________________ test_check_environment[merge] _________________________
+
+event = 'merge'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest3/pytest-276/test_check_environment_merge_0')
+no_check_pp = '/private/tmp/pytest-of-rmxtest3/pytest-276/nocheck0:/Users/rmxtest3/lane/runs.noindex/i1e-green-mut-M3.8mTp/tests/sandbox_site'
+
+    @pytest.mark.parametrize("event", ["commit", "merge"])
+    def test_check_environment(event, tmp_path, no_check_pp):
+        """AC-6 (D1). A commit check and a merge check that dump their environment. `commit`: the
+        commit check sees exactly the commit's files, the message file's text, and runs from the
+        repository root. `merge`: both checks see exactly the files the branch changed (not the
+        trunk's own commit), a range whose `git rev-list` is the branch's commits, and the merge
+        message (M9: RMX_CHECK_FILES empty on a merge). HEAD: no hook, no dump."""
+        root, proj = iu.sandbox()
+        for uid, on in (("dump-commit", "commit"), ("dump-merge", "merge")):
+            iu.install_check(proj, uid, on, f"sh scripts/i1e-dump.sh {tmp_path / uid}.txt",
+                             f"{uid} dumps.")
+        env = iu.checks_repo(root, proj, {"scripts/i1e-dump.sh": _DUMP_SH, "base.txt": "b\n"},
+                             PYTHONPATH=no_check_pp)
+        real_root = str(Path(proj).resolve())
+        if event == "commit":
+            iu.write_files(proj, {"a.txt": "a\n", "sub/c.txt": "c\n"})
+            iu.git_ok(proj, "add", "a.txt", "sub/c.txt", env=env)
+            rc, out, _ = iu.run_bounded(["git", "commit", "-m", "I1E-MSG-commit"], cwd=proj,
+                                        env=env, timeout=60)
+            assert rc == 0, out[-1500:]
+            d = tmp_path / "dump-commit.txt"
+            assert d.exists(), f"the commit check did not run:\n{out[-800:]}"
+            got = _dump(d)
+            assert set(got["FILES"].split()) == {"a.txt", "sub/c.txt"}, got
+            assert "I1E-MSG-commit" in got["MSG"], got
+            assert got["PWD"] == real_root, got
+            assert not (tmp_path / "dump-merge.txt").exists(), "a merge check ran on a commit"
+            return
+        iu.git_ok(proj, "checkout", "-q", "-b", "topic", env=env)
+        branch_shas = []
+        for name in ("m1.txt", "m2.txt"):
+            iu.write_files(proj, {name: name})
+            iu.git_ok(proj, "add", name, env=env)
+            iu.git_ok(proj, "commit", "-q", "-m", f"topic {name}", env=env)
+            branch_shas.append(iu.head(proj, env))
+        iu.git_ok(proj, "checkout", "-q", "master", env=env)
+        iu.write_files(proj, {"trunk.txt": "t\n"})
+        iu.git_ok(proj, "add", "trunk.txt", env=env)
+        iu.git_ok(proj, "commit", "-q", "-m", "trunk work", env=env)
+        rc, out, _ = iu.run_bounded(["git", "merge", "--no-ff", "-m", "I1E-MSG-merge", "topic"],
+                                    cwd=proj, env=env, timeout=60)
+        assert rc == 0, out[-1500:]
+        for uid in ("dump-commit", "dump-merge"):
+            d = tmp_path / f"{uid}.txt"
+>           assert d.exists(), f"{uid} did not run on the merge:\n{out[-800:]}"
+E           AssertionError: dump-commit did not run on the merge:
+E             rmx rules check: 1 check(s) for merge passed
+E             Merge made by the 'ort' strategy.
+E              m1.txt | 1 +
+E              m2.txt | 1 +
+E              2 files changed, 2 insertions(+)
+E              create mode 100644 m1.txt
+E              create mode 100644 m2.txt
+E             
+E           assert False
+E            +  where False = exists()
+E            +    where exists = PosixPath('/private/tmp/pytest-of-rmxtest3/pytest-276/test_check_environment_merge_0/dump-commit.txt').exists
+
+tests/test_instruction_checks.py:283: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_instruction_checks.py::test_hook_event[merge-no-ff] - Asser...
+FAILED tests/test_instruction_checks.py::test_check_environment[merge] - Asse...
+2 failed in 2.67s
+exit 1

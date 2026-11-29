@@ -1,0 +1,52 @@
+# local-lane slot=rmxtest1 sha=7bd64f1f8918991f274386d827650e3d811c5169 start=2026-11-27 06:29:52 load={ 5.79 8.84 9.30 }
+pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest1/lane/runs.noindex/i1e-green-mut4-L6.L6wS/src/refmatrix as checked-hash (bug-037)
+F                                                                        [100%]
+=================================== FAILURES ===================================
+________________ test_post_leg_bind_and_once[repeat-same-head] _________________
+
+case = 'repeat-same-head'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest1/pytest-822/test_post_leg_bind_and_once_re0')
+no_check_pp_dispatch = '/private/tmp/pytest-of-rmxtest1/pytest-822/nocheck20:/Users/rmxtest1/lane/runs.noindex/i1e-green-mut4-L6.L6wS/tests/sandbox_site'
+
+    @pytest.mark.parametrize("case", list(_S2_SILENT) + ["git-C-commit", "repeat-same-head"])
+    def test_post_leg_bind_and_once(case, tmp_path, no_check_pp_dispatch):
+        """i1e-r1-S2 with M2 (L323 (1)). HEAD breaks a local check. `git merge-base`, `git log
+        --grep 'git merge'` and `git merge --abort` make no commit: the leg prints nothing.
+        `git -C <repo> commit` from another directory is judged (M2). The same unchanged HEAD
+        judged twice in one session (a second, failed `git commit`) is reported once.
+        a7e2bca5: the first three re-report HEAD, `-C` misses, the repeat re-reports."""
+        root, proj = iu.sandbox()
+        iu.install_check(proj, "i1e-s2", "commit", "exit 1", "I1E-S2 always fails.")
+        env = iu.checks_repo(root, proj, {"a.txt": "a\n"}, git_hooks=False,
+                             PYTHONPATH=no_check_pp_dispatch)
+        hooks = json.loads((proj / ".claude" / "settings.json").read_text())["hooks"]
+        iu.write_files(proj, {"a.txt": "a2\n"})
+        iu.git_ok(proj, "commit", "-q", "-am", "x", env=env)
+        pp = {"PYTHONPATH": no_check_pp_dispatch}
+        sess = f"s2{case}"
+        if case in _S2_SILENT:
+            ctx, _r = _leg(iu.as_post(iu.bash_env(proj, sess, _S2_SILENT[case], cwd=proj)),
+                           root, hooks, **pp)
+            assert not ctx, f"S2: `{_S2_SILENT[case]}` made no commit, yet the leg reported: {ctx!r}"
+            return
+        if case == "git-C-commit":
+            elsewhere = tmp_path / "elsewhere"
+            elsewhere.mkdir()
+            ctx, r = _leg(iu.as_post(iu.bash_env(proj, sess, f"git -C {proj} commit -am 'x'",
+                                                 cwd=elsewhere)), root, hooks, **pp)
+            assert ctx and "i1e-s2" in ctx, f"M2: `git -C <repo> commit` was not judged: {ctx!r}"
+            return
+        first, _r = _leg(iu.as_post(iu.bash_env(proj, sess, "git commit -am 'x'", cwd=proj)),
+                         root, hooks, **pp)
+        assert first and "i1e-s2" in first, f"fixture: the first call was not reported: {first!r}"
+        again, _r = _leg(iu.as_post(iu.bash_env(proj, sess, "git commit -m 'again'", cwd=proj)),
+                         root, hooks, **pp)
+>       assert not again, f"S2: the same HEAD was reported twice in one session: {again!r}"
+E       AssertionError: S2: the same HEAD was reported twice in one session: '[rmx check] commit e0e5ece in /private/tmp/rmx-j6a2xa9m/r/1 breaks 1 check(s):\nrmx rules check: i1e-s2 fail (commit check, commit e0e5ece): exit 1\n  I1E-S2 always fails.\nrmx rules check: 1 of 1 check(s) for commit e0e5ece did not pass\nrmx rules check: commit e0e5ece is made: fix it and amend before the lead merges'
+E       assert not '[rmx check] commit e0e5ece in /private/tmp/rmx-j6a2xa9m/r/1 breaks 1 check(s):\nrmx rules check: i1e-s2 fail (commit ...k(s) for commit e0e5ece did not pass\nrmx rules check: commit e0e5ece is made: fix it and amend before the lead merges'
+
+tests/test_instruction_dispatch.py:1200: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_instruction_dispatch.py::test_post_leg_bind_and_once[repeat-same-head]
+1 failed in 1.52s
+exit 1

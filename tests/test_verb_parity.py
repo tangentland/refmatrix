@@ -19,6 +19,7 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 
 import pytest
@@ -131,6 +132,9 @@ PAIRING = {
     # bug-216 R14: the `denotes_link` derive as a verb. `partition` rides on the `rmx` group
     # (`-p`), as for `memory compile`; `timeout` is a verb duty with no CLI option.
     "rmx_derive_denotes": (("derive", "denotes"), {}, {"partition", "timeout"}),
+    # task-I1.e #d1 (AC-10): the check runner. `repo` is a verb duty with no CLI option (the
+    # CLI checks the work tree it runs in); `--json` is the CLI's rendering switch.
+    "rules_check": (("rules", "check"), {}, {"repo"}),
 }
 # A no_twin param that DOES have a same-named click option must be one of
 # these declared shape differences (a click `multiple=True` option defaults
@@ -414,6 +418,12 @@ CLI_INVOKE = {
                            {"added": 7, "concepts": 5, "targets": 3, "multi_target": 2,
                             "partition": "proj"},
                            {}, "added=7"),
+    # task-I1.e #d1 (AC-10): `rmx rules check` CALLS the verb (CLI_WIRING `calls`) and, with
+    # `--json`, prints its result.
+    "rules_check": (["rules", "check", "--on", "commit", "--message", "msg.txt", "--json"],
+                    {"event": "commit", "ran": ["CANARY-check"], "passed": ["CANARY-check"],
+                     "failed": [], "rows": 0, "problems": [], "repo": "/r"},
+                    {"on": "commit", "message": "msg.txt"}, "CANARY-check"),
 }
 # payload-class twins: argv + the daemon op the click command must issue with
 # a payload built by the verb's helper (recorded by wrapping the helper).
@@ -455,6 +465,23 @@ def _cli_env(tmp_path, monkeypatch):
     return root
 
 
+def _rules_check_work_tree(root: Path, monkeypatch) -> None:
+    """task-I1.e (L306 (2)): `rmx rules check` checks the git work tree it runs in and files its
+    rows in that tree's store (`REFMATRIX_ROOT`, else `<work tree>/.refmatrix`; never the global
+    store, so it does not resolve through `cli._root()`). The twin runs in a real work tree whose
+    store is the fixture's, named by `REFMATRIX_ROOT` the way the generated hook's env names
+    it."""
+    import subprocess
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    subprocess.run(["git", "init", "-q", str(root.parent)], check=True, capture_output=True,
+                   timeout=10, env=env)
+    monkeypatch.setenv("REFMATRIX_ROOT", str(root))
+
+
+# Twins whose command needs a real state beyond `_cli_env` before it can reach its verb.
+_TWIN_SETUP = {"rules_check": _rules_check_work_tree}
+
+
 @pytest.mark.parametrize("vname", sorted(CLI_INVOKE))
 def test_cli_twin_calls_its_verb(vname, _cli_env, monkeypatch):
     """Three properties per twin: the verb is CALLED (with a root), the argv's
@@ -462,6 +489,8 @@ def test_cli_twin_calls_its_verb(vname, _cli_env, monkeypatch):
     signature), and the CLI RENDERS the verb's result (canary)."""
     import inspect
     argv, canned, expect, canary = CLI_INVOKE[vname]
+    if vname in _TWIN_SETUP:
+        _TWIN_SETUP[vname](_cli_env, monkeypatch)
     v = verbs.VERBS[vname]
     sig = inspect.signature(v.fn)
     seen = []
@@ -599,6 +628,9 @@ _INTERNAL_SEED = {
     # task-I1.b3 #d1 (plan-32): `rmx rules fire --event <E>`, the generated dispatcher entry of
     # each enabled event -- hook plumbing (`verbs.INTERNAL_CLI`, ADR-0007 #dispatcher).
     ("rules", "fire"),
+    # task-I1.e #d5 (plan-32): `rmx rules builtin <name>`, the packaged checks' logic over git
+    # state and files, called only by a check unit's `run:` -- hook plumbing (AC-10).
+    ("rules", "builtin"),
 }
 _ACTIONS_SEED = {
     ("memory", "list"): ("rmx_memory", "list"),
@@ -1347,3 +1379,13 @@ def test_legacy_shrinks_by_exactly_the_batched_paths():
     task S1 R2: - 1 (`migrate-to-duckdb`, deleted) = 90, nothing else moved."""
     assert set(verbs.LEGACY_UNPAIRED) == set(LEGACY_BASELINE), sorted(
         set(verbs.LEGACY_UNPAIRED) ^ set(LEGACY_BASELINE))
+
+
+def test_rules_check_is_one_verb_two_adapters():
+    """task-I1.e AC-10 (D1). `rules_check` is a verb with its CLI twin `rmx rules check` in
+    `verbs.CLI_MAP` and its MCP tool; `rmx rules builtin` is hook plumbing in INTERNAL_CLI.
+    HEAD: no such verb."""
+    assert "rules_check" in verbs.VERBS, "AC-10: no rules_check verb"
+    assert verbs.CLI_MAP.get("rules_check") == ("rules", "check"), verbs.CLI_MAP.get("rules_check")
+    assert "rules_check" in mcp.TOOLS, "AC-10: no rules_check MCP tool"
+    assert ("rules", "builtin") in verbs.INTERNAL_CLI

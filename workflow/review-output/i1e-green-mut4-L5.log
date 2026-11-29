@@ -1,0 +1,38 @@
+# local-lane slot=rmxtest2 sha=b63847f6f1bd7c5cf2999df86b16f25596c2534d start=2026-11-27 06:29:44 load={ 6.11 9.01 9.37 }
+pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest2/lane/runs.noindex/i1e-green-mut4-L5.wmGa/src/refmatrix as checked-hash (bug-037)
+F                                                                        [100%]
+=================================== FAILURES ===================================
+___________________ test_post_leg_bind_and_once[merge-abort] ___________________
+
+case = 'merge-abort'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest2/pytest-416/test_post_leg_bind_and_once_me0')
+no_check_pp_dispatch = '/private/tmp/pytest-of-rmxtest2/pytest-416/nocheck20:/Users/rmxtest2/lane/runs.noindex/i1e-green-mut4-L5.wmGa/tests/sandbox_site'
+
+    @pytest.mark.parametrize("case", list(_S2_SILENT) + ["git-C-commit", "repeat-same-head"])
+    def test_post_leg_bind_and_once(case, tmp_path, no_check_pp_dispatch):
+        """i1e-r1-S2 with M2 (L323 (1)). HEAD breaks a local check. `git merge-base`, `git log
+        --grep 'git merge'` and `git merge --abort` make no commit: the leg prints nothing.
+        `git -C <repo> commit` from another directory is judged (M2). The same unchanged HEAD
+        judged twice in one session (a second, failed `git commit`) is reported once.
+        a7e2bca5: the first three re-report HEAD, `-C` misses, the repeat re-reports."""
+        root, proj = iu.sandbox()
+        iu.install_check(proj, "i1e-s2", "commit", "exit 1", "I1E-S2 always fails.")
+        env = iu.checks_repo(root, proj, {"a.txt": "a\n"}, git_hooks=False,
+                             PYTHONPATH=no_check_pp_dispatch)
+        hooks = json.loads((proj / ".claude" / "settings.json").read_text())["hooks"]
+        iu.write_files(proj, {"a.txt": "a2\n"})
+        iu.git_ok(proj, "commit", "-q", "-am", "x", env=env)
+        pp = {"PYTHONPATH": no_check_pp_dispatch}
+        sess = f"s2{case}"
+        if case in _S2_SILENT:
+            ctx, _r = _leg(iu.as_post(iu.bash_env(proj, sess, _S2_SILENT[case], cwd=proj)),
+                           root, hooks, **pp)
+>           assert not ctx, f"S2: `{_S2_SILENT[case]}` made no commit, yet the leg reported: {ctx!r}"
+E           AssertionError: S2: `git merge --abort` made no commit, yet the leg reported: '[rmx check] commit f08d6a4 in /private/tmp/rmx-_n0s823s/r/1 breaks 1 check(s):\nrmx rules check: i1e-s2 fail (commit check, commit f08d6a4): exit 1\n  I1E-S2 always fails.\nrmx rules check: 1 of 1 check(s) for commit f08d6a4 did not pass\nrmx rules check: commit f08d6a4 is made: fix it and amend before the lead merges'
+E           assert not '[rmx check] commit f08d6a4 in /private/tmp/rmx-_n0s823s/r/1 breaks 1 check(s):\nrmx rules check: i1e-s2 fail (commit ...k(s) for commit f08d6a4 did not pass\nrmx rules check: commit f08d6a4 is made: fix it and amend before the lead merges'
+
+tests/test_instruction_dispatch.py:1186: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_instruction_dispatch.py::test_post_leg_bind_and_once[merge-abort]
+1 failed in 1.33s
+exit 1

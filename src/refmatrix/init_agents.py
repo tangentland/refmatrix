@@ -1,10 +1,13 @@
 """Place packaged subagent descriptions and slash commands where Claude Code finds them.
 
-Bundled assets live under refmatrix/templates/{agents,commands}/*.md. `rmx init`
-copies agents into <project>/.claude/agents/ and most commands into
-<project>/.claude/commands/. The session-handoff pair (`/save-state`, `/recall-state`)
-installs ONCE at user level, into ~/.claude/commands/ (2026-11-10, user): per-project copies
-drifted, and the user-level rewrite had lost the memory-dir rules the project copies carried.
+Bundled assets live under refmatrix/templates/{agents,commands}/*.md. They reach a project
+through the composition (`compose.render`, task-H1.c D3): `rmx init` and `install-hooks
+--apply` write the rostered agents into <project>/.claude/agents/ and the rostered commands into
+<project>/.claude/commands/. The copy loop this module held until H1.c1 is gone; the two
+installers below stay as thin callers of the composition's one writer (`compose.write_files`,
+L281 T13). The session-handoff pair (`/save-state`, `/recall-state`) installs ONCE at user
+level, into ~/.claude/commands/ (2026-11-10, user): per-project copies drifted, and the
+user-level rewrite had lost the memory-dir rules the project copies carried.
 """
 from __future__ import annotations
 
@@ -16,23 +19,12 @@ from pathlib import Path
 TEMPLATE_PKG = "refmatrix.templates.agents"
 
 
-def _iter_template_names() -> list[str]:
-    """Names of every .md asset shipped under refmatrix/templates/agents/."""
-    pkg = resources.files(TEMPLATE_PKG)
-    return sorted(
-        p.name for p in pkg.iterdir()
-        if p.is_file() and p.name.endswith(".md")
-    )
-
-
 def install_agents(project_root: Path, force: bool = False) -> list[str]:
-    """Copy bundled agent definitions into <project>/.claude/agents/.
-
-    Returns a list of human-readable plan lines for the CLI to render.
-    Skips files that already exist unless `force=True`.
-    """
-    return _install_pkg_md(TEMPLATE_PKG, project_root / ".claude" / "agents",
-                           force=force, kind="agents")
+    """Write every packaged agent core into <project>/.claude/agents/ through the composition's
+    writer (`compose.install_cores`). Returns plan lines; a copy whose core differs is kept
+    unless `force=True`."""
+    from refmatrix import compose
+    return compose.install_cores(Path(project_root), "agents", force=force)
 
 
 COMMANDS_PKG = "refmatrix.templates.commands"
@@ -71,9 +63,9 @@ def install_commands(project_root: Path, force: bool = False, *,
     Code runs was not probed; ch-bsd r1 #m-2), so the line asks for its removal."""
     user_dir = user_dir if user_dir is not None else user_commands_dir()
     backup_dir = backup_dir if backup_dir is not None else command_backup_dir()
-    project_dir = project_root / ".claude" / "commands"
-    out = _install_pkg_md(COMMANDS_PKG, project_dir, force=force, kind="commands",
-                          skip=USER_LEVEL_COMMANDS)
+    from refmatrix import compose
+    project_dir = Path(project_root) / ".claude" / "commands"
+    out = compose.install_cores(Path(project_root), "commands", force=force)
     pkg = resources.files(COMMANDS_PKG)
     for name in sorted(USER_LEVEL_COMMANDS):
         text = (pkg / name).read_text(encoding="utf-8")
@@ -158,26 +150,3 @@ def _install_user_level(target: Path, text: str, *, force: bool, backup_dir: Pat
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(text, encoding="utf-8")
     return f"[green]write[/] {target}"
-
-
-def _install_pkg_md(pkg_name: str, dest_dir: Path, *, force: bool,
-                    kind: str, skip: frozenset[str] = frozenset()) -> list[str]:
-    out: list[str] = []
-    dest_dir.mkdir(parents=True, exist_ok=True)
-    pkg = resources.files(pkg_name)
-    names = sorted(p.name for p in pkg.iterdir()
-                   if p.is_file() and p.name.endswith(".md") and p.name not in skip)
-    if not names:
-        out.append(f"[yellow]no packaged {kind} found[/]")
-        return out
-    for name in names:
-        target = dest_dir / name
-        if target.exists() and not force:
-            out.append(
-                f"[yellow]skip[/] {target} (exists; pass --force to overwrite)"
-            )
-            continue
-        target.write_text((pkg / name).read_text(encoding="utf-8"),
-                          encoding="utf-8")
-        out.append(f"[green]write[/] {target}")
-    return out
