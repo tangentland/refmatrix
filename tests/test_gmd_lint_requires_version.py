@@ -167,9 +167,11 @@ def dangling_summary(r: "subprocess.CompletedProcess") -> str:
             + "\n".join(lines[:5]))
 
 
-def test_the_repo_scope_is_clean_under_the_stricter_gate(tmp_path):
-    """The gate is only worth having if the tree it guards passes it. Runs the
-    real `scripts/lint-gmd.sh`, which is what the commit gate invokes."""
+def _repo_gate_run(tmp_path: Path) -> "tuple[subprocess.CompletedProcess, Path, Path | None]":
+    """One run of the real `scripts/lint-gmd.sh` on this checkout, as the commit gate runs it,
+    with a decoy home holding a copy of the memory dir the gate's resolver chooses. Returns the
+    run, the checkout root and the chosen memory dir (None: the resolver found none, and the
+    run covers the repository only). Shared by the two repo-scope tests below (31.4 AC-1)."""
     root = Path(__file__).resolve().parents[1]
     # 23.0 R6: the script adds a curated memory dir to its scope (the ledger cites memory ids).
     # The child gets a DECOY home holding a COPY of exactly that one memory dir -- never the real
@@ -186,7 +188,6 @@ def test_the_repo_scope_is_clean_under_the_stricter_gate(tmp_path):
     gm = load_gmd_memdir()
     real_home = Path(os.environ["RMX_SANDBOX_REAL_HOME"])
     chosen, _note = gm.resolve_memdir(root, real_home)
-    own = gm.slug(root)
     home = tmp_path / "home"
     home.mkdir()
     if chosen is not None:
@@ -198,6 +199,15 @@ def test_the_repo_scope_is_clean_under_the_stricter_gate(tmp_path):
     assert Path(env["HOME"]).resolve() != Path(os.environ["RMX_SANDBOX_REAL_HOME"]).resolve()
     r = subprocess.run(["./scripts/lint-gmd.sh"], cwd=str(root),
                        capture_output=True, text=True, env=env)
+    return r, root, chosen
+
+
+def test_the_repo_scope_is_clean_under_the_stricter_gate(tmp_path):
+    """The gate is only worth having if the tree it guards passes it. Runs the
+    real `scripts/lint-gmd.sh`, which is what the commit gate invokes."""
+    r, root, chosen = _repo_gate_run(tmp_path)
+    gm = load_gmd_memdir()
+    own = gm.slug(root)
     assert_gate_ran(r)
     if chosen is not None and chosen.parent.name != own:
         # The fallback was taken: the script says so on ONE line that names the chain -- this
@@ -221,6 +231,30 @@ def test_the_repo_scope_is_clean_under_the_stricter_gate(tmp_path):
         assert named, (f"the memory-dir line does not name the checkout whose dir was used "
                        f"(slug {chosen.parent.name}): {line!r}")
     assert_gate_ran_clean(r)
+
+
+GATE_SUMMARY_RE = r"^gmd lint: \d+ files, \d+ GMD docs, (\d+) errors, (\d+) warnings.*$"
+
+
+def test_the_repo_gate_reports_zero_warnings(tmp_path):
+    """31.4 AC-1 (M4, M7): the real gate on this checkout, with the memory dir its resolver
+    finds (none: the repository alone), reports `0 errors, 0 warnings` and exits 0. At
+    `be32c1f3` it printed 93 warnings and exited 0: a gate nobody read (plan-31 D8, ruling L125:
+    every warning class fails it). A warning names its class and file below, so the fix is one
+    read away."""
+    import collections
+    import re
+    r, _root, chosen = _repo_gate_run(tmp_path)
+    assert_gate_ran(r)
+    m = re.search(GATE_SUMMARY_RE, r.stderr, re.M)
+    assert m, "no `gmd lint:` summary line:\n" + (r.stdout + r.stderr)[-2000:]
+    warns = [l for l in r.stdout.splitlines() if ": warn: [" in l]
+    by_class = collections.Counter(re.search(r": warn: \[([^\]]+)\]", l).group(1)
+                                   for l in warns)
+    assert (m.group(1), m.group(2)) == ("0", "0"), (
+        f"the repo gate does not report zero warnings (memory dir: {chosen}): {m.group(0)}; "
+        f"by class {dict(sorted(by_class.items()))}; first:\n" + "\n".join(warns[:10]))
+    assert r.returncode == 0, (r.stdout + r.stderr)[-2000:]
 
 
 def _path_tokens(line: str) -> list:
