@@ -503,6 +503,27 @@ def test_the_report_holds_counts_only(tmp_path):
         assert "missing_thing" not in p.read_text()
 
 
+def test_a_stale_or_answer_absent_ignored_call_moves_to_uncovered(tmp_path):
+    """`#r0b-4-labels`: `stale` and `answer-absent` are injection defects, not the agent's; the
+    moved call is split by the PRIMER like any other `uncovered` call."""
+    f = Fx()
+    f.prompt("p", scan=[blk("symbol_named", "delivered", ["stale_fn", "kept_fn"])])
+    f.call("Grep", {"pattern": "stale_fn"}, cid="c_stale")
+    f.call("Grep", {"pattern": "kept_fn"}, cid="c_kept")
+    _, calls, _ = run(tmp_path, write_inputs(tmp_path / "in", f, primer="stale_fn(3)\n"),
+                      name="o1")
+    labels = [{"pair": calls["c_stale"]["pairs"]["symbol_named"], "label": "stale"},
+              {"pair": calls["c_kept"]["pairs"]["symbol_named"], "label": "re-verified"}]
+    s, moved, _ = run(tmp_path, write_inputs(tmp_path / "in2", f, primer="stale_fn(3)\n",
+                                             labels=labels), name="o2")
+    assert (moved["c_stale"]["class"], moved["c_stale"]["uncovered"]) == ("uncovered",
+                                                                        "primer_only")
+    assert moved["c_kept"]["class"] == "ignored"
+    assert s["ignored"]["moved_to_uncovered"] == 1
+    assert s["ignored"]["by_label"] == {"re-verified": 1, "stale": 1}
+    assert s["primer"]["primer_only"] == 1
+
+
 def _git_repo(d: Path) -> Path:
     d.mkdir(parents=True)
     subprocess.run(["git", "init", "-q", str(d)], check=True, timeout=60)
