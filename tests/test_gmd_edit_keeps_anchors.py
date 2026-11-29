@@ -211,11 +211,19 @@ def _rel_evidence_at(root: Path, eid: int) -> int:
 
 
 def _relpath_links(root: Path, rel: str) -> list:
-    """(linkage, concept name) of every link FROM the relpath-named `doc` row."""
+    """(linkage, concept name) of every link FROM the `doc` row named `rel`. Since bug-334
+    (I1.d, L335) a GMD doc has no relpath-named twin: read a GMD doc's record links off its
+    doc-id row (`adoc`); a relpath name is right only for a lenient doc (no frontmatter)."""
     return sorted(_rows(root, (
         "SELECT lt.name, c.name FROM entities d JOIN entity_links el ON el.entity_id = d.id "
         "JOIN entities c ON c.id = el.concept_id JOIN linkage_types lt ON lt.id = el.linkage_id "
         "WHERE d.kind = 'doc' AND d.name = ?"), (rel,)))
+
+
+def _no_relpath_twin(root: Path, rel: str = "docs/a.md") -> int:
+    """`doc` rows named by a GMD doc's relpath: 0 since bug-334 (I1.d)."""
+    return _rows(root, "SELECT count(*) FROM entities WHERE kind = 'doc' AND name = ?",
+                 (rel,))[0][0]
 
 
 def _mentions_term(root: Path, owner: str, term: str) -> bool:
@@ -268,8 +276,11 @@ def _assert_pending_from_evidence(root: Path, target: str, evidence: list,
 @pytest.mark.parametrize("route", sorted(ROUTES))
 def test_ac11_an_edit_keeps_the_anchor_ids_and_their_inbound_edges(proj_inproc, route):
     """#baseline-bug264-table, arm C, through the route a user runs. Two edits: the first proves
-    the guard no longer purges the path; the second proves the re-made relpath row carries only
-    the newest version's links (mutation 22: the old row kept, its links stale)."""
+    the guard no longer purges the path; the second proves the doc row carries only the newest
+    version's record links. Since bug-334 (I1.d, L335) a GMD doc is named by its id with no
+    relpath-named twin, so the markdown record's `**Related:**` link lands on `adoc` itself and
+    the previous version's is cleared there (`clear_record_output`, keyed by the record's
+    `evidence_file`; green-i1d's mutant R6M1 drops that key)."""
     base, proj, root = proj_inproc
     run = ROUTES[route]
     docs = proj / "docs"
@@ -288,8 +299,9 @@ def test_ac11_an_edit_keeps_the_anchor_ids_and_their_inbound_edges(proj_inproc, 
     edges0 = _edges(root, "adoc#sec", "bdoc")
     ev0 = _evidence(root, "adoc#sec", "bdoc")
     assert edges0 and ev0, f"fixture: b's edge to adoc#sec not bound by the first {route}"
-    assert _rows(root, "SELECT count(*) FROM entities WHERE kind='doc' AND name='docs/a.md'"
-                 )[0][0] == 1, "fixture: the semantic pass made no relpath row for a"
+    assert _no_relpath_twin(root) == 0, "fixture: a GMD doc has a relpath-named twin (bug-334)"
+    assert ("related-to", "ref/p1.md") in _relpath_links(root, "adoc"), \
+        f"fixture: the record's Related: link is not on adoc: {_relpath_links(root, 'adoc')}"
     untracks0 = len(_untracks(root, a.resolve()))
 
     for n, (term, related, stale) in enumerate(
@@ -305,13 +317,15 @@ def test_ac11_an_edit_keeps_the_anchor_ids_and_their_inbound_edges(proj_inproc, 
             f"edit {n} via {route}: b's evidence rows changed"
         assert _mentions_term(root, "adoc", term), \
             f"edit {n} via {route}: a's new body term {term!r} is not indexed"
-        links = _relpath_links(root, "docs/a.md")
+        links = [lk for lk in _relpath_links(root, "adoc") if lk[0] == "related-to"]
         names = [c for _lt, c in links]
         assert any(c.endswith(related) for c in names), \
-            f"edit {n} via {route}: the relpath row is missing this version's link: {links}"
+            f"edit {n} via {route}: adoc is missing this version's Related: link: {links}"
         assert not any(c.endswith(stale) for c in names), \
-            f"edit {n} via {route}: the relpath row still links the last version's {stale}: {links}"
+            f"edit {n} via {route}: adoc still links the last version's {stale}: {links}"
         assert len(links) == len(set(links)), f"edit {n} via {route}: doubled links {links}"
+        assert _no_relpath_twin(root) == 0, \
+            f"edit {n} via {route}: a relpath-named twin of a GMD doc appeared (bug-334)"
         assert _ids(root, "note-on-a") == note, \
             f"edit {n} via {route}: the manual concept at a's path was removed or re-made"
         assert len(_untracks(root, a.resolve())) == untracks0, \
@@ -338,8 +352,7 @@ def test_ac11_a_watch_flush_of_an_edit_keeps_the_anchor_ids_and_their_inbound_ed
     edges0 = _edges(root, "adoc#sec", "bdoc")
     assert set(first) == {"adoc", "adoc#sec", "adoc#root"} and edges0, \
         f"fixture: the setup sync did not bind b's edge: {first} {edges0}"
-    assert _rows(root, "SELECT count(*) FROM entities WHERE kind='doc' AND name='docs/a.md'"
-                 )[0][0] == 1, "fixture: the semantic pass made no relpath row for a"
+    assert _no_relpath_twin(root) == 0, "fixture: a GMD doc has a relpath-named twin (bug-334)"
 
     _spawn_watching(root, proj)
     seen = len(_log_lines(root))
@@ -364,6 +377,10 @@ def test_ac11_a_watch_flush_of_an_edit_keeps_the_anchor_ids_and_their_inbound_ed
     assert _edges(root, "adoc#sec", "bdoc") == edges0, \
         f"after the watch flush: b's edges to adoc#sec: {_edges(root, 'adoc#sec', 'bdoc')}"
     assert _mentions_term(root, "adoc", "quokka"), "the watched edit's body term is not indexed"
+    rel_links = [c for lt, c in _relpath_links(root, "adoc") if lt == "related-to"]
+    assert rel_links == ["ref/p2.md"], \
+        f"after the watch flush adoc's Related: links are {rel_links}, not this version's only"
+    assert _no_relpath_twin(root) == 0, "a relpath-named twin of a GMD doc appeared (bug-334)"
     assert not _untracks(root, a.resolve()), "an `untrack` event for a.md is in facts.log"
 
 
