@@ -69,6 +69,8 @@ else
     fi
 fi
 
+say "dev interpreter: $PY (code: $CLONE/src)"
+
 HOME_TMP=$(mktemp -d "${TMPDIR:-/tmp}/rmx-merge-home.XXXXXX") || die 2 "cannot make a throwaway HOME"
 cleanup() { [ -n "${HOME_TMP:-}" ] && [ -d "$HOME_TMP" ] && rm -rf -- "$HOME_TMP"; }
 trap cleanup EXIT
@@ -79,7 +81,7 @@ trap cleanup EXIT
 # the caller's cwd can shadow a module.
 compile() {
     ( cd "$HOME_TMP" && env -u REFMATRIX_ROOT HOME="$HOME_TMP" PYTHONPATH="$CLONE/src" \
-        PYTHONDONTWRITEBYTECODE=1 "$PY" -B - "$CLONE" "$1" <<'PY'
+        PYTHONDONTWRITEBYTECODE=1 "$PY" -B -u - "$CLONE" "$1" <<'PY'
 import json
 import sys
 from pathlib import Path
