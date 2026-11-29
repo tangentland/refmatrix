@@ -6,7 +6,7 @@ allowed-tools: [Task, Read, Grep, Glob, Bash]
 model: inherit
 enabled: true
 metadata:
-  version: 1.0.0
+  version: 1.0.1
 ---
 
 # Bullshit Detector

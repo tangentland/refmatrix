@@ -851,6 +851,9 @@ _SKILLS = {
 # merges them on one doc. The skill keeps its NAME (`name:`, its directory, the agents'
 # `skills:` lines); its id, and so its unit id, is `skill-self-audit`.
 _UNIT_ID = {"self-audit": "skill-self-audit"}
+# L241's semver per packaged skill: 1.0.0 as I1.d shipped them, but bsd-pass r4 (the user's
+# approved text, 2026-11-29) is 2.0.0, a major bump (the contract changed shape).
+_SKILL_VERSION = {"bsd-pass": "2.0.0"}
 _PRACTICE_SKILLS = ("dispatch-red-green", "mutation-loop")
 _PRACTICE_SLOT = {"dispatch-red-green": "dispatch", "mutation-loop": "proof"}
 _GATES = [(sid, g[0]) for sid, spec in _SKILLS.items() for g in spec[3]]
@@ -877,8 +880,9 @@ def test_first_skills_are_units(sid):
     agent that preloads it and none for any other agent; each gate is ONE trigger unit of the
     same layer whose `from:` names the skill's checklist anchor, bound to the tool, `who` and
     `where` of the spec's table, in its mode (brief and lane-verify: `context` with
-    `fallback: gate`, L243). Every packaged file carries `metadata.version: 1.0.0` (L241), and
-    a packaged skill has its generated copy under this checkout's `.claude/skills/`."""
+    `fallback: gate`, L243). Every packaged file carries its `metadata.version` (L241: 1.0.0,
+    `_SKILL_VERSION` names a skill bumped since), and a packaged skill has its generated copy
+    under this checkout's `.claude/skills/`."""
     from refmatrix import instructions
     layer, preloaded, limit, gates = _SKILLS[sid]
     path = _skill_file(sid)
@@ -897,8 +901,10 @@ def test_first_skills_are_units(sid):
         f"{sid}: SubagentStart binds name {sorted(agents)}; the preload list is "
         f"{sorted(preloaded)} (#skill-units)")
     if layer in ("T", "P"):
-        assert str((fm.get("metadata") or {}).get("version")) == "1.0.0", (
-            f"{sid}: a packaged skill carries metadata.version: 1.0.0 (L241): {fm.get('metadata')}")
+        want_v = _SKILL_VERSION.get(sid, "1.0.0")
+        assert str((fm.get("metadata") or {}).get("version")) == want_v, (
+            f"{sid}: a packaged skill carries metadata.version: {want_v} (L241): "
+            f"{fm.get('metadata')}")
         copy = u.CHECKOUT_CLAUDE / "skills" / sid / "SKILL.md"
         assert copy.is_file(), f"{sid}: no generated copy at {copy.relative_to(u.REPO)}"
     for anchor, tool, who, where, mode, fallback in gates:

@@ -358,6 +358,9 @@ def frontmatter_of(text: str) -> "tuple[dict, str]":
 
 PACK_CELL_MAX_BYTES = 6000      # task-H1.b #d4, ADR-0007 #composition-rules
 DETECT_KEYS = frozenset({"manifests", "extensions", "requires", "dependencies"})  # H1.c #d2
+# L241's semver per pack file: 1.0.0 as H1.b shipped them; the ch-bsd cells are 1.1.0 since
+# bsd-pass r4 (2026-11-29: their per-rule levels went, one pointer line to the bsd-pass table).
+PACK_VERSIONS = {"skills/ch-bsd-node/SKILL.md": "1.1.0", "skills/ch-bsd-python/SKILL.md": "1.1.0"}
 
 
 def pack_problems(tree: "dict[str, bytes]", roles) -> "list[str]":
@@ -365,7 +368,7 @@ def pack_problems(tree: "dict[str, bytes]", roles) -> "list[str]":
 
     - a cell (`skills/<role>-<x>/SKILL.md`) is at most 6,000 B, a `skill` unit with a
       `SubagentStart` bind for `agent:<role>` and no `agent:` bind for another role, and
-      carries `metadata.version: 1.0.0` (#d10);
+      carries `metadata.version: 1.0.0` (#d10; `PACK_VERSIONS` names a file bumped since);
     - a skill directory shaped like a cell (`<x>-<stack>`, the stack a first-pack or a
       packaged pack's) that starts with no packaged role is a cell named for no role;
     - a rule half (`rules/stack-<x>.md`) is a `rule` unit with a non-empty `paths:` list and a
@@ -396,8 +399,9 @@ def pack_problems(tree: "dict[str, bytes]", roles) -> "list[str]":
         unit = fm.get("unit") if isinstance(fm.get("unit"), dict) else {}
         version = (fm.get("metadata") or {}).get("version") if isinstance(
             fm.get("metadata"), dict) else None
-        if str(version) != "1.0.0":
-            out.append(f"{rel}: metadata.version is {version!r}, want 1.0.0")
+        want_v = PACK_VERSIONS.get(rel, "1.0.0")
+        if str(version) != want_v:
+            out.append(f"{rel}: metadata.version is {version!r}, want {want_v}")
         if parts[0] == "skills":
             if len(data) > PACK_CELL_MAX_BYTES:
                 out.append(f"{rel}: {len(data):,} B, over the {PACK_CELL_MAX_BYTES:,} B cell "
