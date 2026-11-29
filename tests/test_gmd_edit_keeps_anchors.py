@@ -1171,26 +1171,31 @@ def _unlink_events(root: Path, verb: str, cs: "tuple[str, ...]", e: str) -> int:
 
 def test_c_m1_a_rel_key_whose_link_is_already_gone_is_not_unlinked_again(proj_inproc):
     """a.md's root `rel: depends-on -> [[cdoc]]` writes the edge from adoc#root and its root
-    mirror adoc. The user unlinks both (`rmx unlink`); the evidence rows stay. The edit then
-    deletes the `rel:` line, so the clear's `rel:` leg selects both keys, whose links are gone:
-    no further `unlink` event is logged for them. Mutant: `unlink_many` counts and logs every
-    item, set bit or not (green-311r6's fold before L330 (3))."""
+    mirror adoc. The user unlinks adoc#root's (`rmx unlink`; the CLI cannot name the doc-kind
+    mirror `adoc` as a concept); its evidence row stays. The edit then deletes the `rel:` line,
+    so the clear's `rel:` leg selects both keys: the mirror's link is cleared (one `unlink`
+    event, as it existed), adoc#root's is already gone and gets NO second event.
+    Mutant: `unlink_many` counts and logs every item, set bit or not (before L330 (3))."""
     base, proj, root = proj_inproc
     docs = proj / "docs"
     c = _write(docs / "c.md", ('---\ngmd: "0.1"\nid: cdoc\ntitle: "C"\ntags: [t]\n---\n\n'
                                "# C {#root}\n\nBody of c.\n"))
     a = _write(docs / "a.md", _b1_doc("adoc", v2=False))
     _route_sync(proj, root, [c, a])
-    cs = ("adoc#root", "adoc")
-    assert _edges(root, "cdoc", "adoc"), "fixture: adoc's rel: edge to cdoc is not bound"
-    for src in cs:
-        _invoke(["unlink", "--type", "depends-on", src, "cdoc"])
-    assert not _edges(root, "cdoc", "adoc"), \
+    assert sorted(n for n, _w in _edges(root, "cdoc", "adoc")) == ["adoc", "adoc#root"], \
+        f"fixture: adoc's rel: edges to cdoc: {_edges(root, 'cdoc', 'adoc')}"
+    _invoke(["unlink", "--type", "depends-on", "adoc#root", "cdoc"])
+    assert [n for n, _w in _edges(root, "cdoc", "adoc")] == ["adoc"], \
         f"fixture: `rmx unlink` left {_edges(root, 'cdoc', 'adoc')}"
-    n0 = _unlink_events(root, "depends-on", cs, "cdoc")
-    assert n0 == 2, f"fixture: {n0} unlink events from the two `rmx unlink` calls, not 2"
+    gone0 = _unlink_events(root, "depends-on", ("adoc#root",), "cdoc")
+    mirror0 = _unlink_events(root, "depends-on", ("adoc",), "cdoc")
+    assert (gone0, mirror0) == (1, 0), f"fixture: unlink events before the edit {gone0}, {mirror0}"
     _write(a, _b1_doc("adoc", v2=True))
     _route_sync(proj, root, [a])
-    n1 = _unlink_events(root, "depends-on", cs, "cdoc")
-    assert n1 == n0, (f"the re-derive logged {n1 - n0} `unlink` event(s) for depends-on "
-                      f"adoc -> cdoc links that were already gone")
+    assert not _edges(root, "cdoc", "adoc"), \
+        f"fixture: the deleted rel: line's mirror edge stayed: {_edges(root, 'cdoc', 'adoc')}"
+    gone1 = _unlink_events(root, "depends-on", ("adoc#root",), "cdoc")
+    mirror1 = _unlink_events(root, "depends-on", ("adoc",), "cdoc")
+    assert mirror1 == 1, f"the existing mirror link was unlinked {mirror1} times, not once"
+    assert gone1 == gone0, (f"the re-derive logged {gone1 - gone0} `unlink` event(s) for the "
+                            f"depends-on adoc#root -> cdoc link that was already gone")
