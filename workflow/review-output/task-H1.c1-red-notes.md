@@ -276,3 +276,23 @@ must fail: `overlay-listed-twice`, `overlay-local-md-missing` and
 
 Each mutant run is 1 failed, 4 passed: the two tree cases and the other two plants. The
 scratch branches `scratch-l336-*` are local only. {#l336-runs}
+
+## L336 item 2: the overlay cases after I1.d {#l336-item2}
+
+The test change is `744c37e4` on `red-h1c1-l336`. `test_overlay_skill[renders-last]` and
+`[deleted]` no longer retype ch-test-engineer's list. `expected_preloads(role, cells,
+overlay=)` derives it from D3's order (practice, template, cell, local, overlay) and I1.d's
+spec table. It reads `test_instruction_units._SKILLS` and `_PRACTICE_SKILLS`. A sandbox
+project has no `L`-layer skill. The derived list is `[dispatch-red-green, mutation-loop,
+self-audit, ch-test-engineer-fixlang, ch-test-engineer-local]`. A new case,
+`[planted-wrong-order]`, writes the derived list with the overlay first. It asserts that this
+list is not the expected one, and that `--check` exits 1 naming the agent file and `--apply`.
+{#item2-change}
+
+| run | result |
+|---|---|
+| stale E line at `aaf5f7b6` (lead, green's `h1c1-i1d-verify-aaf5f7b6-1`) | `['dispatch-red-green', 'mutation-loop', 'self-audit', 'ch-test-engineer-fixlang', 'ch-test-engineer-local'] == ['ch-test-engineer-fixlang', 'ch-test-engineer-local']` |
+| lane, group A: `test_composition.py` + nine guards at `744c37e4` | 415 passed (`l336b-744c37e4.log`) |
+| src mutant `713d6a65`: template skills before practice skills | `[renders-last]` and `[deleted]` fail. E: `(['self-audit', 'dispatch-red-green', 'mutation-loop', …], ['dispatch-red-green', 'mutation-loop', 'self-audit', …])`. 2 failed, 1 passed (`l336b-mut-order-713d6a65.log`) |
+
+{#item2-runs}
