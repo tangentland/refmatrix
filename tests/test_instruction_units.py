@@ -2544,6 +2544,10 @@ def test_scratch_store_under_a_temp_root(case, tmp_path):
     with the sandbox's empty knob, so its stores model live trees. `narrowed`: the knob keeps
     only `{sr}`; the project fires again, a store under `{sr}` passes, a symlink under `{sr}` to
     the project fires (the resolved path), and a `TMPDIR=` prefix in the command widens nothing.
+    `default` also runs `rmx install-hooks --check` at the production default: the check runs
+    every local unit's fixtures (`run_fixtures`), whose `store: present` states are built under
+    `mkdtemp()`, a temp root, and must still fire: the runner models a live tree
+    (`decide(temp_roots=())`).
     Base `ff4e9906`: no temp-root rule, so `default` and the `{sr}/p` passes fire."""
     root, proj, hooks, compiled = _first_deny_sandbox()
     dirs = _case_dirs(proj, tmp_path)
@@ -2558,6 +2562,14 @@ def test_scratch_store_under_a_temp_root(case, tmp_path):
     env = u.hook_env(root, **{SCRATCH_ENV: None if knob is None else str(sr)})
     assert (SCRATCH_ENV in env) == (knob is not None), env.get(SCRATCH_ENV)
     problems = []
+    if knob is None:
+        out = u.out_of(u.check(root, **{SCRATCH_ENV: None}))
+        for uid in ("add-all-shared-tree", "dev-rmx-live-store", "no-store-export"):
+            m = re.search(r"`%s`; fixtures (\d+)/(\d+) ok" % re.escape(uid), out)
+            if not m or m.group(1) != m.group(2):
+                problems.append(f"{uid}: its fixtures do not all hold at the production default "
+                                f"({m.group(0) if m else 'no fixture line'})")
+        problems += [ln for ln in out.splitlines() if "fixture FAILED" in ln]
     for n, (uid, c) in enumerate(cases):
         first = compiled[uid]["text"].strip().splitlines()[0][:40]
         problems += [f"{uid}: {p}" for p in
