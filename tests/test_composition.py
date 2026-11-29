@@ -229,7 +229,9 @@ unit:
 
 _ROSTER_CASES = ["keeps", "unknown-agent", "unknown-pin", "unknown-practice", "not-json",
                  # L332 (4) M3, M4 (bsd-h1c1 r1): a roster is a project's, never user scope's
-                 "scope-user", "no-project-root"]
+                 "scope-user", "no-project-root",
+                 # L334 c-M2 (bsd-h1c1 confirm): `rmx init` at the home directory
+                 "init-at-home"]
 
 
 @pytest.mark.parametrize("case", _ROSTER_CASES)
@@ -255,6 +257,9 @@ def test_roster_and_choices(case, site):
         return
     if case == "no-project-root":
         _roster_without_a_project(site, proj.parent)
+        return
+    if case == "init-at-home":
+        _init_at_home(site, proj.parent)
         return
     ok(apply(root, site, "--roster", "all"), "--apply --roster all")
     first = flags_of(proj)
@@ -335,6 +340,30 @@ def _roster_without_a_project(site: str, base: Path) -> None:
     wrote = sorted(p.relative_to(home).as_posix() for p in (home / ".claude").rglob("*")
                    if p.is_file()) if (home / ".claude").exists() else []
     assert not wrote, f"a refused --roster wrote under ~/.claude: {wrote}"
+
+
+def _init_at_home(site: str, base: Path) -> None:
+    """L334 c-M2: `rmx init` in the home directory is refused (M4 refuses any composition at
+    home), naming `rmx init`, which the user typed, and saying that `--scope user` installs
+    user-level hooks; never `--roster`, which the user did not type. Nothing reaches
+    `~/.claude`. HOME and RMX_HOME are this case's own."""
+    from tests import task21_1_support as h
+    home = base / "m2home"
+    home.mkdir()
+    env = h.clean_env(HOME=str(home), RMX_HOME=str(home / ".refmatrix"), REFMATRIX_ROOT=None,
+                      PYTHONPATH=site)
+    r = subprocess.run([h.rmx_bin(), "init"], env=env, cwd=str(home), capture_output=True,
+                       text=True, timeout=180)
+    out = (r.stdout or "") + (r.stderr or "")
+    assert r.returncode == 1, f"`rmx init` at the home directory exited {r.returncode}:\n{out}"
+    assert "Traceback" not in out, out
+    assert "rmx init" in out and "--scope user" in out, (
+        f"the refusal does not name `rmx init` and `--scope user`:\n{out}")
+    assert "--roster" not in out, f"the refusal names --roster, which was not typed:\n{out}"
+    wrote = sorted(p.relative_to(home).as_posix() for p in (home / ".claude").rglob("*")
+                   if p.is_file()) if (home / ".claude").exists() else []
+    agents = [w for w in wrote if w.startswith(".claude/agents/")]
+    assert not agents, f"a refused `rmx init` at home installed agents: {agents}"
 
 
 # ---- AC-3: detection, branch by branch -------------------------------------------------------
@@ -635,8 +664,11 @@ def _composed_project(root: Path, proj: Path, site: str) -> None:
 
 @pytest.mark.parametrize("case", ["each-source", "no-skills", "hand-edited-list",
                                   # L332 (4) M2, M5 (bsd-h1c1 r1)
-                                  "unreadable-target", "core-with-skills"])
-def test_agent_render(case, site, tmp_path):
+                                  "unreadable-target", "core-with-skills",
+                                  # L334 c-S1, c-M1 (bsd-h1c1 confirm)
+                                  "unreadable-target-uncomposed-init",
+                                  "read-only-edited-composed", "read-only-edited-uncomposed"])
+def test_agent_render(case, site, tmp_path, monkeypatch):
     """AC-6 (#d3). The installed agent is its core plus ONE `skills:` line in D3's order:
     practice, template skills bound by SubagentStart, cells of selected stacks, local skills,
     `<role>-local`. A role with none has no line. A hand-edited list is out of sync. (M9)
@@ -647,6 +679,12 @@ def test_agent_render(case, site, tmp_path):
     traceback and before any write (settings.json, removed first, is not rewritten); M5, a core
     that already has `skills:` is refused (it rendered two `skills:` keys)."""
     root, proj = iu.sandbox()
+    if case == "unreadable-target-uncomposed-init":
+        _uncomposed_init_unreadable(root, proj, tmp_path, monkeypatch)
+        return
+    if case == "read-only-edited-uncomposed":
+        _read_only_edited_uncomposed(root, proj, site)
+        return
     if case == "core-with-skills":
         own = iu.overlay_pythonpath(iu.build_overlay_site(tmp_path / "site", ships=SHIPS))
         core = site_templates(own) / "agents" / "fixrole.md"
@@ -711,8 +749,87 @@ def test_agent_render(case, site, tmp_path):
         assert has_line(out, "ch-alignment.md"), f"the refusal does not name the file:\n{out}"
         assert not settings.exists(), (
             f"--apply wrote settings.json before refusing the unreadable target:\n{out}")
+    elif case == "read-only-edited-composed":
+        # L334 c-M1: the preflight checks writability only where the writer will write; an
+        # edited agent with no --force is skipped by the writer, so a read-only one is skipped
+        # too (exit 0, the skip names --force); with --force it is refused, before any write.
+        target = proj / ".claude" / "agents" / "ch-bsd.md"
+        edited = target.read_bytes() + b"\nHAND-EDIT-cm1: a project line.\n"
+        target.write_bytes(edited)
+        os.chmod(target, 0o444)
+        settings = proj / ".claude" / "settings.json"
+        try:
+            r = apply(root, site)
+            out = iu.out_of(r)
+            assert r.returncode == 0, (
+                f"a read-only edited agent the writer skips refused --apply:\n{out}")
+            assert has_line(out, "ch-bsd.md", "--force"), f"no skip line names --force:\n{out}"
+            assert target.read_bytes() == edited
+            settings.unlink()
+            r = apply(root, site, "--force")
+            out = iu.out_of(r)
+        finally:
+            os.chmod(target, 0o644)
+        assert r.returncode == 1, f"--force over a read-only agent exited {r.returncode}:\n{out}"
+        assert "Traceback" not in out, out
+        assert has_line(out, "ch-bsd.md", "cannot write"), out
+        assert target.read_bytes() == edited and not settings.exists(), (
+            f"--apply --force wrote before refusing the read-only target:\n{out}")
     else:
         raise AssertionError(case)
+
+
+def _uncomposed_init_unreadable(root: Path, proj: Path, tmp_path: Path, monkeypatch) -> None:
+    """L334 c-S1, bsd's sandbox G: an uncomposed project (a flags file, no roster) whose
+    settings.json and `.git/hooks/post-commit` are deleted and one agent is chmod 000. `rmx init`
+    exits 1 naming the agent, and its "nothing was written" is true: neither file is rewritten
+    (at caf94e7c both were, because install() ran before the agents' preflight)."""
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))     # the child's HOME (`run_rmx` passes it)
+    env: dict = {}
+    repo(proj, {"README.md": "an uncomposed project\n"})
+    ok(iu.rmx(root, "install-hooks", "--no-briefing", "--no-agent-env", "--no-search", "--apply",
+              **env), "--apply with no roster (git hooks on)")
+    assert "roster" not in flags_of(proj), flags_of(proj)
+    ok(iu.rmx(root, "init", timeout=180, **env), "a first rmx init")
+    target = proj / ".claude" / "agents" / "ch-alignment.md"
+    settings = proj / ".claude" / "settings.json"
+    hook = proj / ".git" / "hooks" / "post-commit"
+    assert target.is_file() and settings.is_file() and hook.is_file(), "fixture: not installed"
+    settings.unlink()
+    hook.unlink()
+    os.chmod(target, 0o000)
+    try:
+        r = iu.rmx(root, "init", timeout=180, **env)
+        out = iu.out_of(r)
+    finally:
+        os.chmod(target, 0o644)
+    assert r.returncode == 1, f"rmx init over an unreadable agent exited {r.returncode}:\n{out}"
+    assert "Traceback" not in out, out
+    assert has_line(out, "ch-alignment.md"), f"the refusal does not name the agent:\n{out}"
+    left = [p.relative_to(proj).as_posix() for p in (settings, hook) if p.exists()]
+    assert not left, f"rmx init wrote {left} before refusing the unreadable agent:\n{out}"
+
+
+def _read_only_edited_uncomposed(root: Path, proj: Path, site: str) -> None:
+    """L334 c-M1 on the uncomposed path: an edited, read-only packaged skill is skipped by a
+    plain --apply (exit 0, the skip names --force), not refused."""
+    repo(proj, {"README.md": "an uncomposed project\n"})
+    ok(apply(root, site), "--apply with no roster")
+    target = skill_file(proj, "guide-for-fixrole")
+    assert target.is_file(), "fixture: the packaged skill is not installed"
+    edited = target.read_bytes() + b"\nHAND-EDIT-cm1u\n"
+    target.write_bytes(edited)
+    os.chmod(target, 0o444)
+    try:
+        r = apply(root, site)
+        out = iu.out_of(r)
+    finally:
+        os.chmod(target, 0o644)
+    assert r.returncode == 0, f"a read-only edited skill the writer skips refused --apply:\n{out}"
+    assert has_line(out, "guide-for-fixrole", "--force"), f"no skip line names --force:\n{out}"
+    assert target.read_bytes() == edited
 
 
 # ---- AC-7: the overlay by preload ------------------------------------------------------------
