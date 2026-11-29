@@ -257,6 +257,26 @@ def test_the_repo_gate_reports_zero_warnings(tmp_path):
     assert r.returncode == 0, (r.stdout + r.stderr)[-2000:]
 
 
+def test_the_upstream_gate_test_proves_strict_and_the_save_state_type():
+    """31.4 AC-6: `tools/gmd/lint.py` is a committed upstream blob (bug-179's
+    `test_ac8_vendored_tool_is_a_committed_upstream_blob`), so `--strict` and the enum line live
+    in the upstream GMD repo, and its own gate test must prove them: a `--strict` case that
+    fails on a warning and says so, the save-state type accepted, a mistyped type failing
+    `--strict`. It must also pass. At upstream `efb514a` it had none of these cases."""
+    import pwd
+    up = Path(os.environ.get("GMD_UPSTREAM", str(Path(pwd.getpwuid(os.getuid()).pw_dir)
+                                                 / "claude_tools" / "gmd"))).expanduser()
+    gate = up / "scripts" / "test-lint-gates.py"
+    assert gate.is_file(), f"upstream GMD gate test not found at {gate} (set GMD_UPSTREAM)"
+    src = gate.read_text()
+    missing = [n for n in ('"--strict"', "(strict: warnings fail)", "session/recall-state",
+                           "feedbak") if n not in src]
+    assert not missing, f"the upstream gate test lacks the 31.4 cases: {missing}"
+    r = subprocess.run([sys.executable, "-I", str(gate)], capture_output=True, text=True,
+                       timeout=120)
+    assert r.returncode == 0, (r.stdout + r.stderr)[-3000:]
+
+
 def _path_tokens(line: str) -> list:
     import re
     return [t.rstrip(".,;:)") for t in re.findall(r"/[^\s;,()'\"]+", line)]
