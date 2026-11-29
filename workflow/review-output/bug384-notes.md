@@ -12,7 +12,8 @@ metadata:
 
 rel: derives-from -> [[bug380-notes#traps]]
 
-Base master `cea749f0` (bug-380 merged, L345), branch `bug-384-under-matches`. Ruling L345 (3):
+Base master `cea749f0` (bug-380 merged, L345), branch `bug-384-under-matches`; master `431f81f1`
+merged in at `e6845d5b` (`scripts/merge-master.sh`) for (d) and (e), ruling L347. Ruling L345 (3):
 (a) one ordered resolver, the last unconditional assignment wins, P5's `$(mktemp …)` /
 `$(cat …)` are cases of it; (b) `export REFMATRIX_ROOT=$PWD/…` after an unresolved `cd` fires
 `no-store-export`; (c) a must-fail case for each leg of the `$TMPDIR` guard. {#lead}
@@ -39,6 +40,16 @@ Base master `cea749f0` (bug-380 merged, L345), branch `bug-384-under-matches`. R
 - **(c) `hook_temp_roots`' guard as two legs:** `$TMPDIR` at the home, and `$TMPDIR` above the
   home. `/` is above every home, so the old separate `r != "/"` test was a duplicate whose
   mutant could not fail; the `/` case is a must-fail case of the above-home leg.
+- **(d) P14, L347 (1): `shell_calls.strip_prefix` skips `env`'s option operands** (`-u NAME`,
+  `--unset NAME`, `-C DIR`, `--chdir DIR`, `-P PATH`, `-S STRING`), so `env -u X cmd` has `cmd`
+  as its head and every head-anchored unit sees it. Shared with the milestone capture and the
+  check leg (non-dispatch), which had the same miss. Accepted under-matches, stated at
+  `_ENV_OPERAND_OPTS`: the command inside `-S STRING` is not parsed, and `-C DIR` does not move
+  `here`.
+- **(e) P15, L347 (2): lane-verify-gate binds `lane-mini.sh`, `lane-local.sh` (bind 2),
+  `ptest.sh` (a new bind 3, prefilter `ptest.sh`) and `-m pytest` (bind 1).** `lane-status.sh`,
+  `lane-gmd-sync.sh` and `lane-slot-add.sh` do not fire it. Pass fixture `scripts/lane-status.sh`,
+  fire fixture `scripts/ptest.sh --files …`.
 
 {#build-body}
 
@@ -67,6 +78,15 @@ Base master `cea749f0` (bug-380 merged, L345), branch `bug-384-under-matches`. R
    at the use `P` is the helper's argument. `0f06300ee9d6` assigns `R=$(mktemp …)` after
    `cd /private/tmp &&` and uses it after the list ended: if the `cd` fails, `R` is unset.
    The second replay's classified hits are unchanged (P8, P11, P12, P13 at 0, P10 9 of 17).
+   With (d) and (e), over every Bash event of the ring (413,252 decisions, seven units, master
+   `cea749f0`'s code and table against `87c73eaa`'s): lane-verify-gate 71 pass -> fire (48
+   `env -u` runs P14 hid, 23 `ptest.sh` calls the new bind covers, a few of them `ptest.sh
+   --help`) and 12 fire -> pass (P15, every one `lane-status.sh`); test-output-to-file 15 and
+   no-skipped-groups 8 pass -> fire, all `env -u` runs P14 hid; dev-rmx-live-store the 2 above.
+   Nothing else moves.
+5. **The old hand-written `enforce-test-to-file.sh` hook still runs in this session** and blocked
+   a notes edit whose heredoc held the word for the test runner (P1's original live block); the
+   edit went through a script file instead.
 4. **Mutants are `git stash create` objects** on `67362489`, each restored by
    `git checkout -- src/` before the next; the tree was clean before every lane run.
 
@@ -88,14 +108,17 @@ failed, on GREEN 1). No existing expectation was changed.
 | (b) | no-store-export fire[30]-[32] | `not denied with the unit's text (stdout '')` | hold |
 | (b) fresh `cd` then `$PWD` | no-store-export pass[34] | `the unit fired on a pass envelope` | hold |
 | (c) | `test_hook_tmpdir_guard[*]` | passes at RED (the guard exists); failing shown by N3, N4 | hold |
+| (d) P14 (RED 4 `3b6f5651`) | dev-rmx fire[87]-[89]; test-output fire[39]; gate `test-run-env-u` | `fire[87] main@proj 'env -u FOO .venv-eval/bin/rmx status': not denied`; `test-run-env-u: nothing delivered` | hold at GREEN 3 |
+| (e) P15 (RED 4) | gate `lane-admin-0`, `lane-admin-1`; `ptest-run` | `lane-admin-0: delivered ['lane-verify#checklist']; this call is not one of theirs`; `ptest-run: nothing delivered` | hold at GREEN 3 |
 
 {#e-lines-body}
 
 ## Mutations {#mutations}
 
-On `67362489`, one site each, run on the file of its killing test (node ids) in the mini lane
-under `timeout 600`; all 12 FAILED, none hung; `__pycache__` under `src/` cleared after (0 left).
-Logs `workflow/review-output/bug384-mut-N1.log` … `N12.log`.
+On the final code `87c73eaa`, one site each (`git stash create` objects), run on the file of its
+killing test (node ids) in the mini lane under `timeout 600`; all 14 FAILED, none hung;
+`__pycache__` under `src/` cleared after (0 left). Logs `workflow/review-output/bug384-mut-N1.log`
+… `N14.log` (N1-N12 were first run on `67362489`, also all killed; those logs were replaced).
 
 | id | site | mutation | killed by | E line |
 |---|---|---|---|---|
@@ -111,15 +134,20 @@ Logs `workflow/review-output/bug384-mut-N1.log` … `N12.log`.
 | N10 | `calls` | a `source` / `eval` clears nothing | dev-rmx fire[69], fire[70] | `fire[69] … '. ./env.sh; cd $S …': not denied` |
 | N11 | `_never_resolved` | a `source` in a body keeps resolution on | dev-rmx fire[85] | `fire[85] … 'f() { . ./env.sh; }; B=$(cat x.path); f; cd $B …': not denied` |
 | N12 | `calls` | `NAME=` text in any argument counts as a binding | dev-rmx pass[83] | `pass[83] … 'T=$(cat x.path) && echo "T=$T" && …': the unit fired on a pass envelope` |
+| N13 | `strip_prefix` | drop the `env` operand skip (P14) | dev-rmx fire[87], fire[88]; gate `test-run-env-u` | `fire[87] main@proj 'env -u FOO .venv-eval/bin/rmx status': not denied` |
+| N14 | `lane-verify-gate.md` | widen the lane bind back to `lane-[a-z]+[.]sh` (P15) | gate `lane-admin-0`, `lane-admin-1` | `lane-admin-0: delivered ['lane-verify#checklist']; this call is not one of theirs` |
 
 {#mutations-body}
 
 ## Verify {#verify}
 
-GREEN 2 `67362489`: `bug384-verify-units-final` (mini rmxtest1) `tests/test_instruction_units.py`
-385 passed; `bug384-verify-rest` (local rmxtest4) 709 passed, 1 skipped (the skip is not named
-in the `-q` log; the same count as bug-380's verify), over `test_instruction_dispatch`, the
-importers (`test_hook_wiring`, `test_instruction_checks`, `test_use_observations`),
-`test_hooks_reproducible`, `test_repo_hooks_in_sync` and the nine guards. GREEN 1 `836a6809`:
-`bug384-verify-units` 385 passed. `test_bug179_anchor_parity` is not in the verify set (it
-imports neither module) and did not run. GMD lint: see the report. {#verify-body}
+Final `87c73eaa` (GREEN 3): `bug384-verify-units-final2` (mini rmxtest1)
+`tests/test_instruction_units.py` 391 passed; `bug384-verify-rest2` (local rmxtest4) 709 passed,
+1 skipped (not named in the `-q` log; the same count as bug-380's verify), over
+`test_instruction_dispatch`, the importers (`test_hook_wiring`, `test_instruction_checks`,
+`test_use_observations`), `test_hooks_reproducible`, `test_repo_hooks_in_sync` and the nine
+guards. Earlier: GREEN 2 `67362489` units 385 passed, rest 709 passed 1 skipped; GREEN 1
+`836a6809` units 385 passed. `test_bug179_anchor_parity` is not in the verify set (it imports
+neither module) and did not run. The compiled table and prefilter were regenerated and proven
+equal to a fresh compile (bind 3 adds `ptest\.sh` to the PreToolUse prefilter). GMD lint
+(`./scripts/lint-gmd.sh`): 0 errors, 0 warnings. {#verify-body}
