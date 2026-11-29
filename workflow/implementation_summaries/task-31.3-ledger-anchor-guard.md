@@ -284,5 +284,8 @@ lead (L295 (5)); a lane slot sees 1 ledger doc. {#ac-7-reading}
 
 ## Final run {#final-run}
 
-The `devtree` files at the head that carries this summary: recorded in the next commit.
-{#final-run-body}
+The four `devtree` files at `2efa4e8c` (this summary's first full commit), in the clone with
+the dev tree's interpreter: 100 passed in 20.19 s
+(`workflow/review-output/task-31.3/devtree-final-2efa4e8c.log`), the same 100 as at base;
+`test_the_repo_scope_is_clean_under_the_stricter_gate` lints this summary. The commit that
+records this line changes only this section. {#final-run-body}
