@@ -178,8 +178,10 @@ arrays) and sent them the wrong node ids; those two logs were deleted and rerun.
 ## Verify {#verify}
 
 GREEN 1 `2a8d19b2`: `bug380-verify-units` (mini) 381 passed; `bug380-verify-rest` (local)
-709 passed, 1 skipped (the `-q` log names no skip). Final: `bug380-verify-units-final` on
-`2ff1fda4` and `bug380-verify-rest-final` on the merge `6dc51ae8` (master `56ad0ccd` merged by
+709 passed, 1 skipped (the `-q` log names no skip). Final: `bug380-verify-units-final` (mini
+rmxtest1) on `2ff1fda4`: 381 passed; `bug380-verify-rest-final` (local rmxtest5) on the merge
+`6dc51ae8`: 709 passed, 1 skipped. No `src/`, `.claude/` or `tests/` byte differs between
+`2ff1fda4` and `6dc51ae8` (master `56ad0ccd` merged by
 `scripts/merge-master.sh`: docs only, one registry conflict resolved by keeping bug-380, 381
 and 383; the compiled table regenerated and proven). GMD lint at `6dc51ae8`: 0 errors, 0
 warnings. {#verify-body}
