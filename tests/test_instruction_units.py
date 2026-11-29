@@ -1464,6 +1464,10 @@ _SEVERITY_TABLE = (u.FIX / "i1d" / "ch-bsd-severity-table.txt").read_text(
     encoding="utf-8").splitlines()[1:]
 _F4_SENTENCE = ("for each BULLSHIT name the self-audit question that should have caught it; the "
                 "lead copies it into the row's `question` cell")
+# L337 (1)(2) (POP row V1): what rule 3 of #checklist-lead must say.
+_L337_ITEM3 = ("only BULLSHIT and GATE hold the merge",
+               "SKETCHY and MEH -> a bug row with an owner",
+               "no confirm pass after a fold unless the pass had a BULLSHIT")
 
 
 def _holds_table(text: str, rows: "list[str]") -> "list[str]":
@@ -1475,8 +1479,9 @@ def _holds_table(text: str, rows: "list[str]") -> "list[str]":
 @pytest.mark.parametrize("planted", [False, True], ids=["bsd-pass", "planted-changed-cell"])
 def test_bsd_pass_is_the_one_home(planted):
     """task-I1.d AC-3: bsd-pass holds ch-bsd.md's severity table (as it stood at the base sha,
-    pinned in `tests/fixtures/instruction_units/i1d/`) unchanged, line for line, and F4's
-    sentence ([[task-b1-f4-f7#d3]]). The planted case changes one cell and must not be found."""
+    pinned in `tests/fixtures/instruction_units/i1d/`, its SKETCHY and MEH Action cells as L337
+    (1) changed them) unchanged, line for line, F4's sentence ([[task-b1-f4-f7#d3]]) and L337's
+    rule 3. The planted case changes one cell and must not be found."""
     rows = list(_SEVERITY_TABLE)
     assert len(rows) == 6 and rows[2].startswith("| **BULLSHIT**"), rows
     if planted:
@@ -1496,6 +1501,13 @@ def test_bsd_pass_is_the_one_home(planted):
     assert item5, f"bsd-pass #checklist-lead has no item 5:\n{lead}"
     gone = [c for c in ("question", "prior", "reach", "class") if f"`{c}`" not in item5.group(0)]
     assert not gone, f"bsd-pass #checklist-lead item 5 does not name the cells {gone}"
+    # L337 (1)(2), POP row V1: only BULLSHIT and GATE hold the merge; no confirm pass after a
+    # fold unless the pass had a BULLSHIT.
+    item3 = re.search(r"(?ms)^3\.\s.*?(?=^\d+\.\s|^\S|\Z)", lead)
+    assert item3, f"bsd-pass #checklist-lead has no item 3:\n{lead}"
+    said = " ".join(item3.group(0).split()).lower()
+    gone = [s for s in _L337_ITEM3 if s.lower() not in said]
+    assert not gone, f"bsd-pass #checklist-lead item 3 does not carry L337's {gone}"
     assert _F4_SENTENCE.lower() in " ".join(text.split()).lower(), (
         "bsd-pass does not carry F4's sentence (the BULLSHIT's self-audit question → the "
         "row's `question` cell)")
