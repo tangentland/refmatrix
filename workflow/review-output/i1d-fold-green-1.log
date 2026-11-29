@@ -1,0 +1,150 @@
+# local-lane slot=rmxtest3 sha=09470b8b38929c8f21b63eb9d996d485412e5e6b start=2026-11-29 00:16:28 load={ 5.62 5.89 8.05 }
+pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest3/lane/runs.noindex/i1d-fold-green-1.S6K2/src/refmatrix as checked-hash (bug-037)
+........................................................................ [ 19%]
+........................................................................ [ 39%]
+.................................................F...................... [ 59%]
+........................................................................ [ 79%]
+............................................................F........... [ 98%]
+....                                                                     [100%]
+=================================== FAILURES ===================================
+_________________ test_first_skills_are_units[release-deploy] __________________
+
+sid = 'release-deploy'
+
+    @pytest.mark.parametrize("sid", sorted(_SKILLS))
+    def test_first_skills_are_units(sid):
+        """task-I1.d AC-1 / #skill-units / #preloads: each of the seven skills is a skill unit in
+        its layer, within its byte limit, carrying one `SubagentStart` bind `who: agent:<type>` per
+        agent that preloads it and none for any other agent; each gate is ONE trigger unit of the
+        same layer whose `from:` names the skill's checklist anchor, bound to the tool, `who` and
+        `where` of the spec's table, in its mode (brief and lane-verify: `context` with
+        `fallback: gate`, L243). Every packaged file carries `metadata.version: 1.0.0` (L241), and
+        a packaged skill has its generated copy under this checkout's `.claude/skills/`."""
+        from refmatrix import instructions
+        layer, preloaded, limit, gates = _SKILLS[sid]
+        path = _skill_file(sid)
+        assert path.is_file(), f"skill `{sid}` ({layer}) is not at {path.relative_to(u.REPO)}"
+        unit = instructions.load_unit(path)
+        want_id = _UNIT_ID.get(sid, sid)
+        assert unit.id == want_id and unit.kind == "skill", (
+            f"skill `{sid}`: unit/GMD id {unit.id!r}, kind {unit.kind!r}; want {want_id!r}, skill")
+        size = path.stat().st_size
+        assert size <= limit, f"{sid}: SKILL.md is {size:,} B; the limit is {limit:,} B (#preloads)"
+        fm, _ = u.frontmatter(path)
+        assert fm.get("name") == sid, f"skill `{sid}`: its `name:` is {fm.get('name')!r}"
+        agents = {str(b.get("who"))[len("agent:"):] for b in unit.bind
+                  if b.get("event") == "SubagentStart" and str(b.get("who", "")).startswith("agent:")}
+        assert agents == set(preloaded), (
+            f"{sid}: SubagentStart binds name {sorted(agents)}; the preload list is "
+            f"{sorted(preloaded)} (#skill-units)")
+        if layer in ("T", "P"):
+            assert str((fm.get("metadata") or {}).get("version")) == "1.0.0", (
+                f"{sid}: a packaged skill carries metadata.version: 1.0.0 (L241): {fm.get('metadata')}")
+            copy = u.CHECKOUT_CLAUDE / "skills" / sid / "SKILL.md"
+            assert copy.is_file(), f"{sid}: no generated copy at {copy.relative_to(u.REPO)}"
+        for anchor, tool, who, where, mode, fallback in gates:
+            files = _gate_files(sid, anchor)
+            assert len(files) == 1, (
+                f"{sid}#{anchor}: expected one gate unit in {u.LAYER_TRIGGERS[layer]} whose `from:` "
+                f"is `{sid}#{anchor}`; found {[str(f) for f in files]}")
+            gate = instructions.load_unit(files[0])
+            assert gate.kind == "inject", (sid, anchor, gate.kind)
+            assert instructions.section(unit.body, anchor), f"{sid} has no `{{#{anchor}}}` section"
+            for i, b in enumerate(gate.bind):
+                where_b = f"{gate.id} bind[{i}]"
+                assert b.get("event") == "PreToolUse", (where_b, b)
+>               assert re.fullmatch(str(b.get("tool")), tool), (where_b, "tool", b.get("tool"), tool)
+E               AssertionError: ('release-version-gate bind[1]', 'tool', 'Write', 'Edit')
+E               assert None
+E                +  where None = <function fullmatch at 0x102f1a090>('Write', 'Edit')
+E                +    where <function fullmatch at 0x102f1a090> = re.fullmatch
+E                +    and   'Write' = str('Write')
+E                +      where 'Write' = <built-in method get of dict object at 0x11429ce40>('tool')
+E                +        where <built-in method get of dict object at 0x11429ce40> = {'event': 'PreToolUse', 'match': {'content': '(?m)^\\s*(__version__|version)\\s*=', 'file_path': '(^|/)(pyproject\\.toml|src/refmatrix/__init__\\.py)$'}, 'mode': 'gate', 'prefilter': 'version', ...}.get
+
+tests/test_instruction_units.py:869: AssertionError
+_____________________ test_check_classes[init-then-check] ______________________
+
+case = 'init-then-check'
+_overlay = '/private/tmp/pytest-of-rmxtest3/pytest-313/site0:/Users/rmxtest3/lane/runs.noindex/i1d-fold-green-1.S6K2/tests/sandbox_site'
+request = <FixtureRequest for <Function test_check_classes[init-then-check]>>
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest3/pytest-313/test_check_classes_init_then_c0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x117e66970>
+
+    @pytest.mark.parametrize("case", _CLASS_CASES)
+    def test_check_classes(case, _overlay, request, tmp_path, monkeypatch):
+        """AC-4 (task-I1.b1 #d5 #d6). After `--apply`, `--check` exits 0 and lists the local
+        files; then one change per case: a generated rule edited is `drift` with its diff, exit 1;
+        a local unit edited leaves the compiled file out of sync, exit 1, the line names
+        `--apply`; a local unit's `fire` envelope broken (and re-applied) fails naming the unit
+        and the envelope; a packaged agent edited is printed as drift, exit 0. No daemon is up;
+        one clean run is made beside a held writer lock to show `--check` does not wait on it.
+    
+        task-H1.b: `agent-skills-line` (#d7: an installed agent whose frontmatter gains a `skills:`
+        line is still `generated`; one whose `tools:` line differs is `drift`); AC-5
+        `pack-not-selected` (#d6: no pack file reaches a project that tracks a Dockerfile; a
+        packaged skill that is not a pack file still does); AC-6 `init-then-check` (`rmx init`
+        installs the cores and `--check` classes every one `generated`)."""
+        if case == "pack-not-selected":
+            _pack_not_selected(request.getfixturevalue("_overlay_packs"))
+            return
+        if case == "init-then-check":
+>           _init_then_check(tmp_path, monkeypatch)
+
+tests/test_hooks_reproducible.py:352: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest3/pytest-313/test_check_classes_init_then_c0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x117e66970>
+
+    def _init_then_check(tmp_path: Path, monkeypatch) -> None:
+        """In a fresh git project under a fresh HOME: `rmx init` writes thirteen agents, nineteen
+        project commands and the two user-level ones; `--check` prints each `generated` and exits
+        0; no pack file is installed (nothing selects a stack before H1.c)."""
+        root, proj = _iu.sandbox()
+        home = tmp_path / "home"
+        home.mkdir()
+        monkeypatch.setenv("HOME", str(home))       # the child's HOME (`run_rmx` passes it)
+        _git(proj, "init", "-q")
+        r = _iu.rmx(root, "init", timeout=120)
+        init_out = _iu.out_of(r)
+        assert r.returncode == 0, init_out
+        c = _iu.check(root, timeout=120)
+        out = _iu.out_of(c)
+        ctx = f"rmx init:\n{init_out}\n--check (exit {c.returncode}):\n{out}"
+        want_agents = sorted(f"{a}.md" for a in ("gmd-curator",) + _iu.CORE_ROLES)
+        want_cmds = sorted(f"{x}.md" for x in _iu.SDD_COMMANDS + _iu.SESSION_COMMANDS)
+        want_user = sorted(f"{x}.md" for x in _iu.USER_COMMANDS)
+        have_agents = sorted(p.name for p in (proj / ".claude" / "agents").glob("*.md"))
+        have_cmds = sorted(p.name for p in (proj / ".claude" / "commands").glob("*.md"))
+        have_user = sorted(p.name for p in (home / ".claude" / "commands").glob("*.md"))
+        assert (len(want_agents), len(want_cmds), len(want_user)) == (13, 19, 2)
+        assert (have_agents, have_cmds, have_user) == (want_agents, want_cmds, want_user), (
+            f"agents missing {sorted(set(want_agents) - set(have_agents))}, extra "
+            f"{sorted(set(have_agents) - set(want_agents))}; commands missing "
+            f"{sorted(set(want_cmds) - set(have_cmds))}, extra "
+            f"{sorted(set(have_cmds) - set(want_cmds))}; user-level {have_user}\n{ctx}")
+        assert c.returncode == 0, ctx
+        not_generated = ([f".claude/agents/{n}" for n in want_agents]
+                         + [f".claude/commands/{n}" for n in want_cmds]
+                         + [f"~/.claude/commands/{n}" for n in want_user])
+        not_generated = [f for f in not_generated if not _iu.lines_with(out, "generated", f)]
+        assert not not_generated, f"not classed generated: {not_generated}\n{ctx}"
+        # L329 (3) S2 (i1d-r1-S2): the packaged ch-bsd points at its preloads (its severity table
+        # moved to bsd-pass), so the agent `rmx init` installs carries them; both are T-layer
+        # skills the same install ships.
+        skills = _iu.agent_skills(proj / ".claude" / "agents" / "ch-bsd.md")
+>       assert skills == ["bsd-pass", "self-audit"], (
+            f"the installed ch-bsd's skills: line is {skills}; want [bsd-pass, self-audit]")
+E       AssertionError: the installed ch-bsd's skills: line is []; want [bsd-pass, self-audit]
+E       assert [] == ['bsd-pass', 'self-audit']
+E         
+E         Right contains 2 more items, first extra item: 'bsd-pass'
+E         Use -v to get more diff
+
+tests/test_hooks_reproducible.py:645: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_instruction_units.py::test_first_skills_are_units[release-deploy]
+FAILED tests/test_hooks_reproducible.py::test_check_classes[init-then-check]
+2 failed, 362 passed in 279.30s (0:04:39)
+exit 1

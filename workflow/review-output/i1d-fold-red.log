@@ -1,0 +1,404 @@
+# local-lane slot=rmxtest2 sha=483cfd011a2bc1d8775db67dfcb451493719d4a8 start=2026-11-29 00:06:50 load={ 8.54 7.17 10.20 }
+pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest2/lane/runs.noindex/i1d-fold-red.wmz0/src/refmatrix as checked-hash (bug-037)
+........................................................................ [ 19%]
+........................................................................ [ 39%]
+........................................................................ [ 59%]
+.FFF..FF................F............................................... [ 79%]
+..............................FF..........................F............. [ 99%]
+..                                                                       [100%]
+=================================== FAILURES ===================================
+________________ test_first_skills_gate[version-sed-main-store] ________________
+
+case = 'version-sed-main-store'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest2/pytest-425/test_first_skills_gate_version2')
+
+    @pytest.mark.parametrize("case", _GATE_CASES)
+    def test_first_skills_gate(case, tmp_path):
+        """task-I1.d AC-1 (each `fire` envelope shown not gated before its skill exists), AC-5 (the
+        right text reaches the right context, once: an Agent call → brief, then
+        dispatch-red-green#lead, in that order, inside `instruction_pre`; with `subagent_type`
+        ch-bsd, bare or namespaced → bsd-pass#checklist-lead as well; the same call again →
+        nothing) and AC-10 (with CONTEXT_VERIFIED as committed, brief and lane-verify gate). Each
+        expected gate is a JSON deny at exit 0 whose reason labels exactly the expected units, in
+        order, each carrying its skill section whole (bsd-pass may be the one pointer line, #risks
+        4), with a `gated` row; the retry prints nothing and writes `suppressed_once`. A case that
+        expects no gate gets none of the seven skills' gates and no `gated` row for them."""
+        from refmatrix import instructions
+        from refmatrix.hook_budget import budget
+        root, proj, hooks = _gate_sandbox()
+        session = f"i1d-{uuid.uuid4().hex[:12]}"
+        env_in, want = _gate_case(case, proj, session, tmp_path)
+        ours = _ours(proj)
+        res = u.fire_every_entry(root, hooks, env_in)
+        out = u.delivered(res, case)
+        labels = _labels(out)
+        got = [ours[x] for x in labels if x in ours]
+        if not want:
+            assert got == [], f"{case}: gated by {got}; this call is not one of theirs"
+            rows, _ = u.ledger_rows(u.ledger_path(root))
+            assert not [r for r in rows if r.get("unit") in ours and r.get("outcome") == "gated"], rows
+            return
+        assert out is not None, (
+            f"{case}: not gated (no dispatcher output; want {list(want)}). Compiled gates: "
+            f"{sorted(ours.values())}; PreToolUse entries: "
+            f"{len(u.dispatch_hooks_of(hooks, 'PreToolUse', env_in))}")
+        assert out.get("permissionDecision") == "deny", (case, out)
+>       assert got == list(want), f"{case}: the reason labels {got}; want {list(want)} in that order"
+E       AssertionError: version-sed-main-store: the reason labels ['mutation-loop#checklist']; want ['release-deploy#checklist-release'] in that order
+E       assert ['mutation-loop#checklist'] == ['release-dep...list-release']
+E         
+E         At index 0 diff: 'mutation-loop#checklist' != 'release-deploy#checklist-release'
+E         Use -v to get more diff
+
+tests/test_instruction_units.py:1171: AssertionError
+_____________ test_first_skills_gate[version-multiedit-main-store] _____________
+
+case = 'version-multiedit-main-store'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest2/pytest-425/test_first_skills_gate_version3')
+
+    @pytest.mark.parametrize("case", _GATE_CASES)
+    def test_first_skills_gate(case, tmp_path):
+        """task-I1.d AC-1 (each `fire` envelope shown not gated before its skill exists), AC-5 (the
+        right text reaches the right context, once: an Agent call → brief, then
+        dispatch-red-green#lead, in that order, inside `instruction_pre`; with `subagent_type`
+        ch-bsd, bare or namespaced → bsd-pass#checklist-lead as well; the same call again →
+        nothing) and AC-10 (with CONTEXT_VERIFIED as committed, brief and lane-verify gate). Each
+        expected gate is a JSON deny at exit 0 whose reason labels exactly the expected units, in
+        order, each carrying its skill section whole (bsd-pass may be the one pointer line, #risks
+        4), with a `gated` row; the retry prints nothing and writes `suppressed_once`. A case that
+        expects no gate gets none of the seven skills' gates and no `gated` row for them."""
+        from refmatrix import instructions
+        from refmatrix.hook_budget import budget
+        root, proj, hooks = _gate_sandbox()
+        session = f"i1d-{uuid.uuid4().hex[:12]}"
+        env_in, want = _gate_case(case, proj, session, tmp_path)
+        ours = _ours(proj)
+        res = u.fire_every_entry(root, hooks, env_in)
+        out = u.delivered(res, case)
+        labels = _labels(out)
+        got = [ours[x] for x in labels if x in ours]
+        if not want:
+            assert got == [], f"{case}: gated by {got}; this call is not one of theirs"
+            rows, _ = u.ledger_rows(u.ledger_path(root))
+            assert not [r for r in rows if r.get("unit") in ours and r.get("outcome") == "gated"], rows
+            return
+>       assert out is not None, (
+            f"{case}: not gated (no dispatcher output; want {list(want)}). Compiled gates: "
+            f"{sorted(ours.values())}; PreToolUse entries: "
+            f"{len(u.dispatch_hooks_of(hooks, 'PreToolUse', env_in))}")
+E       AssertionError: version-multiedit-main-store: not gated (no dispatcher output; want ['release-deploy#checklist-release']). Compiled gates: ['brief#checklist', 'bsd-pass#checklist-lead', 'dispatch-red-green#lead', 'lane-verify#checklist', 'mutation-loop#checklist', 'release-deploy#checklist-deploy', 'release-deploy#checklist-release']; PreToolUse entries: 1
+E       assert None is not None
+
+tests/test_instruction_units.py:1166: AssertionError
+_______________ test_first_skills_gate[version-write-main-store] _______________
+
+case = 'version-write-main-store'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest2/pytest-425/test_first_skills_gate_version4')
+
+    @pytest.mark.parametrize("case", _GATE_CASES)
+    def test_first_skills_gate(case, tmp_path):
+        """task-I1.d AC-1 (each `fire` envelope shown not gated before its skill exists), AC-5 (the
+        right text reaches the right context, once: an Agent call → brief, then
+        dispatch-red-green#lead, in that order, inside `instruction_pre`; with `subagent_type`
+        ch-bsd, bare or namespaced → bsd-pass#checklist-lead as well; the same call again →
+        nothing) and AC-10 (with CONTEXT_VERIFIED as committed, brief and lane-verify gate). Each
+        expected gate is a JSON deny at exit 0 whose reason labels exactly the expected units, in
+        order, each carrying its skill section whole (bsd-pass may be the one pointer line, #risks
+        4), with a `gated` row; the retry prints nothing and writes `suppressed_once`. A case that
+        expects no gate gets none of the seven skills' gates and no `gated` row for them."""
+        from refmatrix import instructions
+        from refmatrix.hook_budget import budget
+        root, proj, hooks = _gate_sandbox()
+        session = f"i1d-{uuid.uuid4().hex[:12]}"
+        env_in, want = _gate_case(case, proj, session, tmp_path)
+        ours = _ours(proj)
+        res = u.fire_every_entry(root, hooks, env_in)
+        out = u.delivered(res, case)
+        labels = _labels(out)
+        got = [ours[x] for x in labels if x in ours]
+        if not want:
+            assert got == [], f"{case}: gated by {got}; this call is not one of theirs"
+            rows, _ = u.ledger_rows(u.ledger_path(root))
+            assert not [r for r in rows if r.get("unit") in ours and r.get("outcome") == "gated"], rows
+            return
+>       assert out is not None, (
+            f"{case}: not gated (no dispatcher output; want {list(want)}). Compiled gates: "
+            f"{sorted(ours.values())}; PreToolUse entries: "
+            f"{len(u.dispatch_hooks_of(hooks, 'PreToolUse', env_in))}")
+E       AssertionError: version-write-main-store: not gated (no dispatcher output; want ['release-deploy#checklist-release']). Compiled gates: ['brief#checklist', 'bsd-pass#checklist-lead', 'dispatch-red-green#lead', 'lane-verify#checklist', 'mutation-loop#checklist', 'release-deploy#checklist-deploy', 'release-deploy#checklist-release']; PreToolUse entries: 1
+E       assert None is not None
+
+tests/test_instruction_units.py:1166: AssertionError
+_________________ test_first_skills_gate[deploy-pull-abs-home] _________________
+
+case = 'deploy-pull-abs-home'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest2/pytest-425/test_first_skills_gate_deploy_3')
+
+    @pytest.mark.parametrize("case", _GATE_CASES)
+    def test_first_skills_gate(case, tmp_path):
+        """task-I1.d AC-1 (each `fire` envelope shown not gated before its skill exists), AC-5 (the
+        right text reaches the right context, once: an Agent call → brief, then
+        dispatch-red-green#lead, in that order, inside `instruction_pre`; with `subagent_type`
+        ch-bsd, bare or namespaced → bsd-pass#checklist-lead as well; the same call again →
+        nothing) and AC-10 (with CONTEXT_VERIFIED as committed, brief and lane-verify gate). Each
+        expected gate is a JSON deny at exit 0 whose reason labels exactly the expected units, in
+        order, each carrying its skill section whole (bsd-pass may be the one pointer line, #risks
+        4), with a `gated` row; the retry prints nothing and writes `suppressed_once`. A case that
+        expects no gate gets none of the seven skills' gates and no `gated` row for them."""
+        from refmatrix import instructions
+        from refmatrix.hook_budget import budget
+        root, proj, hooks = _gate_sandbox()
+        session = f"i1d-{uuid.uuid4().hex[:12]}"
+        env_in, want = _gate_case(case, proj, session, tmp_path)
+        ours = _ours(proj)
+        res = u.fire_every_entry(root, hooks, env_in)
+        out = u.delivered(res, case)
+        labels = _labels(out)
+        got = [ours[x] for x in labels if x in ours]
+        if not want:
+            assert got == [], f"{case}: gated by {got}; this call is not one of theirs"
+            rows, _ = u.ledger_rows(u.ledger_path(root))
+            assert not [r for r in rows if r.get("unit") in ours and r.get("outcome") == "gated"], rows
+            return
+>       assert out is not None, (
+            f"{case}: not gated (no dispatcher output; want {list(want)}). Compiled gates: "
+            f"{sorted(ours.values())}; PreToolUse entries: "
+            f"{len(u.dispatch_hooks_of(hooks, 'PreToolUse', env_in))}")
+E       AssertionError: deploy-pull-abs-home: not gated (no dispatcher output; want ['release-deploy#checklist-deploy']). Compiled gates: ['brief#checklist', 'bsd-pass#checklist-lead', 'dispatch-red-green#lead', 'lane-verify#checklist', 'mutation-loop#checklist', 'release-deploy#checklist-deploy', 'release-deploy#checklist-release']; PreToolUse entries: 1
+E       assert None is not None
+
+tests/test_instruction_units.py:1166: AssertionError
+____________________ test_first_skills_gate[deploy-pull-cd] ____________________
+
+case = 'deploy-pull-cd'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest2/pytest-425/test_first_skills_gate_deploy_4')
+
+    @pytest.mark.parametrize("case", _GATE_CASES)
+    def test_first_skills_gate(case, tmp_path):
+        """task-I1.d AC-1 (each `fire` envelope shown not gated before its skill exists), AC-5 (the
+        right text reaches the right context, once: an Agent call → brief, then
+        dispatch-red-green#lead, in that order, inside `instruction_pre`; with `subagent_type`
+        ch-bsd, bare or namespaced → bsd-pass#checklist-lead as well; the same call again →
+        nothing) and AC-10 (with CONTEXT_VERIFIED as committed, brief and lane-verify gate). Each
+        expected gate is a JSON deny at exit 0 whose reason labels exactly the expected units, in
+        order, each carrying its skill section whole (bsd-pass may be the one pointer line, #risks
+        4), with a `gated` row; the retry prints nothing and writes `suppressed_once`. A case that
+        expects no gate gets none of the seven skills' gates and no `gated` row for them."""
+        from refmatrix import instructions
+        from refmatrix.hook_budget import budget
+        root, proj, hooks = _gate_sandbox()
+        session = f"i1d-{uuid.uuid4().hex[:12]}"
+        env_in, want = _gate_case(case, proj, session, tmp_path)
+        ours = _ours(proj)
+        res = u.fire_every_entry(root, hooks, env_in)
+        out = u.delivered(res, case)
+        labels = _labels(out)
+        got = [ours[x] for x in labels if x in ours]
+        if not want:
+            assert got == [], f"{case}: gated by {got}; this call is not one of theirs"
+            rows, _ = u.ledger_rows(u.ledger_path(root))
+            assert not [r for r in rows if r.get("unit") in ours and r.get("outcome") == "gated"], rows
+            return
+>       assert out is not None, (
+            f"{case}: not gated (no dispatcher output; want {list(want)}). Compiled gates: "
+            f"{sorted(ours.values())}; PreToolUse entries: "
+            f"{len(u.dispatch_hooks_of(hooks, 'PreToolUse', env_in))}")
+E       AssertionError: deploy-pull-cd: not gated (no dispatcher output; want ['release-deploy#checklist-deploy']). Compiled gates: ['brief#checklist', 'bsd-pass#checklist-lead', 'dispatch-red-green#lead', 'lane-verify#checklist', 'mutation-loop#checklist', 'release-deploy#checklist-deploy', 'release-deploy#checklist-release']; PreToolUse entries: 1
+E       assert None is not None
+
+tests/test_instruction_units.py:1166: AssertionError
+___________________ test_bsd_pass_is_the_one_home[bsd-pass] ____________________
+
+planted = False
+
+    @pytest.mark.parametrize("planted", [False, True], ids=["bsd-pass", "planted-changed-cell"])
+    def test_bsd_pass_is_the_one_home(planted):
+        """task-I1.d AC-3: bsd-pass holds ch-bsd.md's severity table (as it stood at the base sha,
+        pinned in `tests/fixtures/instruction_units/i1d/`) unchanged, line for line, and F4's
+        sentence ([[task-b1-f4-f7#d3]]). The planted case changes one cell and must not be found."""
+        rows = list(_SEVERITY_TABLE)
+        assert len(rows) == 6 and rows[2].startswith("| **BULLSHIT**"), rows
+        if planted:
+            # the guard over a text that holds the table with one cell changed
+            text = "\n".join(rows).replace("survives every test", "survives most tests")
+            assert _holds_table(text, rows) == [rows[3]], "the guard cannot fail"
+            return
+        path = _skill_file("bsd-pass")
+        assert path.is_file(), f"skill `bsd-pass` is not at {path.relative_to(u.REPO)}"
+        text = path.read_text(encoding="utf-8")
+        missing = _holds_table(text, rows)
+        assert not missing, f"bsd-pass does not hold the severity table unchanged; missing {missing}"
+        # L329 (4) M4: the lead copies four cells from the report, not one (Q92, L259).
+        from refmatrix import instructions
+        lead = instructions.section(instructions.load_unit(path).body, "checklist-lead") or ""
+        item5 = re.search(r"(?ms)^5\.\s.*?(?=^\d+\.\s|^\S|\Z)", lead)
+        assert item5, f"bsd-pass #checklist-lead has no item 5:\n{lead}"
+        gone = [c for c in ("question", "prior", "reach", "class") if f"`{c}`" not in item5.group(0)]
+>       assert not gone, f"bsd-pass #checklist-lead item 5 does not name the cells {gone}"
+E       AssertionError: bsd-pass #checklist-lead item 5 does not name the cells ['prior', 'reach', 'class']
+E       assert not ['prior', 'reach', 'class']
+
+tests/test_instruction_units.py:1386: AssertionError
+_______________ test_a_path_ref_resolves_to_its_gmd_doc[context] _______________
+
+route = 'context'
+
+    @pytest.mark.parametrize("route", ["context", "link"])
+    def test_a_path_ref_resolves_to_its_gmd_doc(route):
+        """L329 (3), i1d-r1-S1: after bug-334 a GMD doc is named by its id, and the path ref the
+        user types still reaches it (`_lenient_doc_id`'s promise): `rmx context docs/sdoc.md`
+        anchors on the doc (not the grep floor), and `rmx link sdoc#sec docs/sdoc.md` resolves the
+        entity end. Through a sandbox daemon, after a real `rmx sync`."""
+        root, proj = u.sandbox()
+        doc = proj / "docs" / "sdoc.md"
+        doc.parent.mkdir(parents=True, exist_ok=True)
+        doc.write_text(_SDOC, encoding="utf-8")
+        d = h.SandboxDaemon(root, RMX_NO_EMBED_WARMUP="1", RMX_RERANK="0")
+        try:
+            from refmatrix import daemon as daemon_mod
+            assert daemon_mod.ping(root, timeout=5, retries=0), "the sandbox daemon does not answer"
+            r = u.rmx(root, "sync", "--files", str(doc), "--project-root", str(proj), timeout=300)
+            assert r.returncode == 0, f"`rmx sync`: {u.out_of(r)}"
+            res = daemon_mod.call(root, "snapshot", {"force": True}, timeout=120, retries=0)
+            assert res.get("ok"), f"fixture: snapshot failed: {res}"
+            if route == "context":
+                r = u.rmx(root, "context", "docs/sdoc.md", "--format", "json", timeout=120)
+                assert r.returncode == 0, u.out_of(r)
+                out = json.loads(r.stdout)
+                anchor = out.get("anchor")
+>               assert anchor and str(anchor.get("path") or "").endswith("docs/sdoc.md"), (
+                    f"`rmx context docs/sdoc.md` does not anchor on the doc: anchor {anchor}")
+E                   AssertionError: `rmx context docs/sdoc.md` does not anchor on the doc: anchor None
+E                   assert (None)
+
+tests/test_instruction_units.py:2533: AssertionError
+________________ test_a_path_ref_resolves_to_its_gmd_doc[link] _________________
+
+route = 'link'
+
+    @pytest.mark.parametrize("route", ["context", "link"])
+    def test_a_path_ref_resolves_to_its_gmd_doc(route):
+        """L329 (3), i1d-r1-S1: after bug-334 a GMD doc is named by its id, and the path ref the
+        user types still reaches it (`_lenient_doc_id`'s promise): `rmx context docs/sdoc.md`
+        anchors on the doc (not the grep floor), and `rmx link sdoc#sec docs/sdoc.md` resolves the
+        entity end. Through a sandbox daemon, after a real `rmx sync`."""
+        root, proj = u.sandbox()
+        doc = proj / "docs" / "sdoc.md"
+        doc.parent.mkdir(parents=True, exist_ok=True)
+        doc.write_text(_SDOC, encoding="utf-8")
+        d = h.SandboxDaemon(root, RMX_NO_EMBED_WARMUP="1", RMX_RERANK="0")
+        try:
+            from refmatrix import daemon as daemon_mod
+            assert daemon_mod.ping(root, timeout=5, retries=0), "the sandbox daemon does not answer"
+            r = u.rmx(root, "sync", "--files", str(doc), "--project-root", str(proj), timeout=300)
+            assert r.returncode == 0, f"`rmx sync`: {u.out_of(r)}"
+            res = daemon_mod.call(root, "snapshot", {"force": True}, timeout=120, retries=0)
+            assert res.get("ok"), f"fixture: snapshot failed: {res}"
+            if route == "context":
+                r = u.rmx(root, "context", "docs/sdoc.md", "--format", "json", timeout=120)
+                assert r.returncode == 0, u.out_of(r)
+                out = json.loads(r.stdout)
+                anchor = out.get("anchor")
+                assert anchor and str(anchor.get("path") or "").endswith("docs/sdoc.md"), (
+                    f"`rmx context docs/sdoc.md` does not anchor on the doc: anchor {anchor}")
+            else:
+                r = u.rmx(root, "link", "sdoc#sec", "docs/sdoc.md", timeout=120)
+>               assert r.returncode == 0, f"`rmx link sdoc#sec docs/sdoc.md`: {u.out_of(r)}"
+E               AssertionError: `rmx link sdoc#sec docs/sdoc.md`: Error: no entity named 'docs/sdoc.md' in partition '320'
+E                 
+E               assert 1 == 0
+E                +  where 1 = CompletedProcess(args=['/Users/rmxtest2/.venv-lane/bin/rmx', 'link', 'sdoc#sec', 'docs/sdoc.md'], returncode=1, stdout='', stderr="Error: no entity named 'docs/sdoc.md' in partition '320'\n").returncode
+
+tests/test_instruction_units.py:2537: AssertionError
+_____________________ test_check_classes[init-then-check] ______________________
+
+case = 'init-then-check'
+_overlay = '/private/tmp/pytest-of-rmxtest2/pytest-425/site0:/Users/rmxtest2/lane/runs.noindex/i1d-fold-red.wmz0/tests/sandbox_site'
+request = <FixtureRequest for <Function test_check_classes[init-then-check]>>
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest2/pytest-425/test_check_classes_init_then_c0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x10d85ba80>
+
+    @pytest.mark.parametrize("case", _CLASS_CASES)
+    def test_check_classes(case, _overlay, request, tmp_path, monkeypatch):
+        """AC-4 (task-I1.b1 #d5 #d6). After `--apply`, `--check` exits 0 and lists the local
+        files; then one change per case: a generated rule edited is `drift` with its diff, exit 1;
+        a local unit edited leaves the compiled file out of sync, exit 1, the line names
+        `--apply`; a local unit's `fire` envelope broken (and re-applied) fails naming the unit
+        and the envelope; a packaged agent edited is printed as drift, exit 0. No daemon is up;
+        one clean run is made beside a held writer lock to show `--check` does not wait on it.
+    
+        task-H1.b: `agent-skills-line` (#d7: an installed agent whose frontmatter gains a `skills:`
+        line is still `generated`; one whose `tools:` line differs is `drift`); AC-5
+        `pack-not-selected` (#d6: no pack file reaches a project that tracks a Dockerfile; a
+        packaged skill that is not a pack file still does); AC-6 `init-then-check` (`rmx init`
+        installs the cores and `--check` classes every one `generated`)."""
+        if case == "pack-not-selected":
+            _pack_not_selected(request.getfixturevalue("_overlay_packs"))
+            return
+        if case == "init-then-check":
+>           _init_then_check(tmp_path, monkeypatch)
+
+tests/test_hooks_reproducible.py:352: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest2/pytest-425/test_check_classes_init_then_c0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x10d85ba80>
+
+    def _init_then_check(tmp_path: Path, monkeypatch) -> None:
+        """In a fresh git project under a fresh HOME: `rmx init` writes thirteen agents, nineteen
+        project commands and the two user-level ones; `--check` prints each `generated` and exits
+        0; no pack file is installed (nothing selects a stack before H1.c)."""
+        root, proj = _iu.sandbox()
+        home = tmp_path / "home"
+        home.mkdir()
+        monkeypatch.setenv("HOME", str(home))       # the child's HOME (`run_rmx` passes it)
+        _git(proj, "init", "-q")
+        r = _iu.rmx(root, "init", timeout=120)
+        init_out = _iu.out_of(r)
+        assert r.returncode == 0, init_out
+        c = _iu.check(root, timeout=120)
+        out = _iu.out_of(c)
+        ctx = f"rmx init:\n{init_out}\n--check (exit {c.returncode}):\n{out}"
+        want_agents = sorted(f"{a}.md" for a in ("gmd-curator",) + _iu.CORE_ROLES)
+        want_cmds = sorted(f"{x}.md" for x in _iu.SDD_COMMANDS + _iu.SESSION_COMMANDS)
+        want_user = sorted(f"{x}.md" for x in _iu.USER_COMMANDS)
+        have_agents = sorted(p.name for p in (proj / ".claude" / "agents").glob("*.md"))
+        have_cmds = sorted(p.name for p in (proj / ".claude" / "commands").glob("*.md"))
+        have_user = sorted(p.name for p in (home / ".claude" / "commands").glob("*.md"))
+        assert (len(want_agents), len(want_cmds), len(want_user)) == (13, 19, 2)
+        assert (have_agents, have_cmds, have_user) == (want_agents, want_cmds, want_user), (
+            f"agents missing {sorted(set(want_agents) - set(have_agents))}, extra "
+            f"{sorted(set(have_agents) - set(want_agents))}; commands missing "
+            f"{sorted(set(want_cmds) - set(have_cmds))}, extra "
+            f"{sorted(set(have_cmds) - set(want_cmds))}; user-level {have_user}\n{ctx}")
+        assert c.returncode == 0, ctx
+        not_generated = ([f".claude/agents/{n}" for n in want_agents]
+                         + [f".claude/commands/{n}" for n in want_cmds]
+                         + [f"~/.claude/commands/{n}" for n in want_user])
+        not_generated = [f for f in not_generated if not _iu.lines_with(out, "generated", f)]
+        assert not not_generated, f"not classed generated: {not_generated}\n{ctx}"
+        # L329 (3) S2 (i1d-r1-S2): the packaged ch-bsd points at its preloads (its severity table
+        # moved to bsd-pass), so the agent `rmx init` installs carries them; both are T-layer
+        # skills the same install ships.
+        skills = _iu.agent_skills(proj / ".claude" / "agents" / "ch-bsd.md")
+>       assert skills == ["bsd-pass", "self-audit"], (
+            f"the installed ch-bsd's skills: line is {skills}; want [bsd-pass, self-audit]")
+E       AssertionError: the installed ch-bsd's skills: line is []; want [bsd-pass, self-audit]
+E       assert [] == ['bsd-pass', 'self-audit']
+E         
+E         Right contains 2 more items, first extra item: 'bsd-pass'
+E         Use -v to get more diff
+
+tests/test_hooks_reproducible.py:645: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_instruction_units.py::test_first_skills_gate[version-sed-main-store]
+FAILED tests/test_instruction_units.py::test_first_skills_gate[version-multiedit-main-store]
+FAILED tests/test_instruction_units.py::test_first_skills_gate[version-write-main-store]
+FAILED tests/test_instruction_units.py::test_first_skills_gate[deploy-pull-abs-home]
+FAILED tests/test_instruction_units.py::test_first_skills_gate[deploy-pull-cd]
+FAILED tests/test_instruction_units.py::test_bsd_pass_is_the_one_home[bsd-pass]
+FAILED tests/test_instruction_units.py::test_a_path_ref_resolves_to_its_gmd_doc[context]
+FAILED tests/test_instruction_units.py::test_a_path_ref_resolves_to_its_gmd_doc[link]
+FAILED tests/test_hooks_reproducible.py::test_check_classes[init-then-check]
+9 failed, 353 passed in 263.82s (0:04:23)
+exit 1

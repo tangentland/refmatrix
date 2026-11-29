@@ -1,0 +1,182 @@
+# local-lane slot=rmxtest2 sha=338f1f855fbcf714df006a23b336c74006cbbef2 start=2026-11-28 22:23:52 load={ 22.52 55.70 58.12 }
+pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest2/lane/runs.noindex/i1d-rebase-final-1.OF3i/src/refmatrix as checked-hash (bug-037)
+........................................................................ [  6%]
+........................................................................ [ 12%]
+........................................................................ [ 19%]
+........................................................................ [ 25%]
+........................................................................ [ 31%]
+...............................................................F........ [ 38%]
+........................................................................ [ 44%]
+........................................................................ [ 50%]
+........................................................................ [ 57%]
+........................................................................ [ 63%]
+........................................................................ [ 69%]
+........................................................................ [ 76%]
+........................................................................ [ 82%]
+........................................................................ [ 89%]
+.................F...................................................... [ 95%]
+....................................................                     [100%]
+=================================== FAILURES ===================================
+______________ test_this_checkouts_local_units[lane-verify-gate] _______________
+
+uid = 'lane-verify-gate'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest2/pytest-421/test_this_checkouts_local_unit9')
+
+    @pytest.mark.parametrize("uid", sorted(set(LOCAL_FIRST_DENIES)
+                                           | {u.frontmatter(p)[0].get("id")
+                                              for p in u.checkout_local_files()
+                                              if u._unit_bearing(p)}))
+    def test_this_checkouts_local_units(uid, tmp_path):
+        """task-I1.c AC-1 (local units): this checkout's `.claude/` layer compiles (every local unit
+        of it, with a real `--apply` in a sandbox project), and each of `uid`'s `fire` / `pass`
+        envelopes goes through the runner and then through the generated command, as
+        `test_packaged_unit_fixtures` does for packaged units. Parametrized over the eleven local
+        units the spec names plus any other local unit file of the checkout (it runs in a clone).
+        HEAD: no `.claude/triggers/`."""
+        from refmatrix import instructions
+        hits = [p for p in u.checkout_local_files()
+                if u._unit_bearing(p) and u.frontmatter(p)[0].get("id") == uid]
+        assert len(hits) == 1, (f"{uid}: want one local unit file in {u.CHECKOUT_LOCAL}; "
+                                f"found {hits}")
+        path = hits[0]
+        unit = instructions.load_unit(path)
+        results = instructions.run_fixtures(unit)
+        assert results, f"{uid}: no fixtures"
+        bad = [(x.side, x.index, x.reason) for x in results if not x.ok]
+        assert not bad, f"{uid}: fixtures fail through the runner: {bad}"
+        for res in results:
+            if res.side == "fire":
+                want = "gate" if FIRST_DENIES.get(uid, ("", "", "deny"))[2] == "gate" else None
+                if want:
+                    assert res.outcome == want, (uid, res)
+>           _through_the_command(path, unit, res.side, res.index, res.outcome,
+                                 tmp_path / f"{res.side}{res.index}")
+
+tests/test_instruction_units.py:2240: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_instruction_units.py:487: in _through_the_command
+    u.assert_denied(got, first)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+r = CompletedProcess(args=['/bin/bash', '-c', 'export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; ...vate/tmp/rmx-deomymr1/r/424/.refmatrix counts it\\n\' "$s" >&2; fi; fi; exit 0'], returncode=0, stdout=b'', stderr=b'')
+sentinels = ('1. **An isolated lane, on a committed sh',), out = None
+
+    def assert_denied(r: subprocess.CompletedProcess, *sentinels: str) -> dict:
+        """D4: a deny is JSON at exit 0 with the unit's text as the reason."""
+        assert r.returncode == 0, (r.returncode, r.stderr.decode()[-800:])
+        out = hso(r)
+>       assert out is not None, f"no deny: stdout empty; stderr {r.stderr.decode()[-800:]!r}"
+               ^^^^^^^^^^^^^^^
+E       AssertionError: no deny: stdout empty; stderr ''
+
+tests/instruction_units_support.py:791: AssertionError
+_____________ test_the_repo_scope_is_clean_under_the_stricter_gate _____________
+
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest2/pytest-421/test_the_repo_scope_is_clean_u0')
+
+    def test_the_repo_scope_is_clean_under_the_stricter_gate(tmp_path):
+        """The gate is only worth having if the tree it guards passes it. Runs the
+        real `scripts/lint-gmd.sh`, which is what the commit gate invokes."""
+        root = Path(__file__).resolve().parents[1]
+        # 23.0 R6: the script adds a curated memory dir to its scope (the ledger cites memory ids).
+        # The child gets a DECOY home holding a COPY of exactly that one memory dir -- never the real
+        # `HOME` (ch-bsd r1 m3, 2026-10-15: handing the child the real home was a documented way out
+        # of the sandbox).
+        # T0.1' R1.4 (bug-155's residual): WHICH dir is decided by the one resolver the script also
+        # calls, read in-process against the real home (a read-only existence check). This test kept
+        # its own copy of the slug + one-hop origin logic, and so did the script; in a clone of a
+        # clone both stopped at the first origin and every memory id dangled (1,235 dangling-doc,
+        # workflow/review-output/t0.1/base-ac1.5-case1-script-clone-of-clone.log). The decoy gets the
+        # chosen dir under the slug of the checkout that owns it; the child walks the same origins,
+        # finds nothing at the slugs before it, and resolves the same content.
+        import shutil
+        gm = load_gmd_memdir()
+        real_home = Path(os.environ["RMX_SANDBOX_REAL_HOME"])
+        chosen, _note = gm.resolve_memdir(root, real_home)
+        own = gm.slug(root)
+        home = tmp_path / "home"
+        home.mkdir()
+        if chosen is not None:
+            chosen = Path(chosen)
+            shutil.copytree(chosen, home / ".claude" / "projects" / chosen.parent.name / "memory")
+        # bug-253: the gate's dev interpreter is the one running this suite (a littlebig clone has
+        # no `.venv-eval` of its own), named the way tests/devbin.py names the dev `rmx`.
+        env = dict(os.environ, HOME=str(home), RMX_DEV_PYTHON=sys.executable)
+        assert Path(env["HOME"]).resolve() != Path(os.environ["RMX_SANDBOX_REAL_HOME"]).resolve()
+        r = subprocess.run(["./scripts/lint-gmd.sh"], cwd=str(root),
+                           capture_output=True, text=True, env=env)
+        assert_gate_ran(r)
+        if chosen is not None and chosen.parent.name != own:
+            # The fallback was taken: the script says so on ONE line that names the chain -- this
+            # checkout's direct origin, and the checkout whose dir was used (AC-1.5 case 1: "the
+            # fallback line names both hops"; in a clone of a clone they differ).
+            lines = gate_note_lines(r, root, own)
+            assert len(lines) == 1, (
+                f"the resolver chose {chosen} (not this checkout's own slug), so the script must "
+                f"print exactly one memory-dir line naming the chain; got {lines!r}\n"
+                + dangling_summary(r))
+            line = lines[0]
+            url = subprocess.run(["git", "-C", str(root), "remote", "get-url", "origin"],
+                                 capture_output=True, text=True).stdout.strip()
+            if url.startswith("/"):
+                direct = Path(url).resolve()
+                assert str(direct) in line, (
+                    f"the memory-dir line does not name this checkout's origin {direct}: {line!r}")
+            named = [t for t in _path_tokens(line)
+                     if gm.slug(Path(t)) == chosen.parent.name
+                     or Path(t).parent.name == chosen.parent.name]
+            assert named, (f"the memory-dir line does not name the checkout whose dir was used "
+                           f"(slug {chosen.parent.name}): {line!r}")
+>       assert_gate_ran_clean(r)
+
+tests/test_gmd_lint_requires_version.py:223: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+r = CompletedProcess(args=['./scripts/lint-gmd.sh'], returncode=1, stdout='docs/INDEX.md:71: warn: [ambiguous-stem] [[adr-... 973 files, 971 GMD docs, 1388 errors, 38 warnings [phase 2 cross-doc]\nlint-gmd: lint exit 1, anchor parity exit 0\n")
+
+    def assert_gate_ran_clean(r: "subprocess.CompletedProcess") -> None:
+        """The verdict of one `scripts/lint-gmd.sh` run on a tree that must be clean. Shared with
+        tests/test_bug230_repo_scope_gate.py, which feeds it a gate whose parity step crashed.
+    
+        bug-179 audit s1 (2026-11-09): the gate exits 2 on a missing precondition (no linter, no
+        parity script, no `.venv-eval` dev interpreter) BEFORE lint runs, printing no ": error"
+        line -- so a test that only counted error lines passed in 0.13 s while nothing was linted.
+        Exit 2 is the script's and lint's usage/precondition code, never a lint verdict (0/1), so it
+        means the gate did not run. Assert that FIRST: a gate that did not run is a failure with its
+        own message, never a clean tree.
+    
+        bug-230 (2026-11-14): exit 0 is the ONLY clean verdict. Rejecting exit 2 alone let a gate
+        whose parity step was killed (the sandbox's exit 86, no `: error` line) pass as clean."""
+        out = r.stdout + r.stderr
+        assert_gate_ran(r)
+        errors = [l for l in out.splitlines() if ": error" in l]
+>       assert not errors, "in-scope GMD errors:\n" + "\n".join(errors[:20])
+E       AssertionError: in-scope GMD errors:
+E         docs/adr/0001-intuition-lance-integration.md:47: error: [dangling-doc] [[project-queued-work]] — no doc with id `project-queued-work` in scanned set
+E         docs/adr/0001-intuition-lance-integration.md:47: error: [dangling-doc] [[project-daemon-arch]] — no doc with id `project-daemon-arch` in scanned set
+E         docs/adr/0001-intuition-lance-integration.md:116: error: [dangling-doc] [[project-partitions-canon]] — no doc with id `project-partitions-canon` in scanned set
+E         docs/adr/0001-intuition-lance-integration.md:244: error: [dangling-doc] [[project_daemon_index_drift_recurrence]] — no doc with id `project_daemon_index_drift_recurrence` in scanned set
+E         docs/adr/0002-subject-memory-container.md:17: error: [dangling-doc] [[project_memory_mtype_taxonomy]] — no doc with id `project_memory_mtype_taxonomy` in scanned set
+E         docs/adr/0002-subject-memory-container.md:18: error: [dangling-doc] [[feedback_operational_content_not_in_graph]] — no doc with id `feedback_operational_content_not_in_graph` in scanned set
+E         docs/adr/0002-subject-memory-container.md:19: error: [dangling-doc] [[project_refmatrix_mission_charter]] — no doc with id `project_refmatrix_mission_charter` in scanned set
+E         docs/adr/0002-subject-memory-container.md:20: error: [dangling-doc] [[feedback_prefer_existing_infra]] — no doc with id `feedback_prefer_existing_infra` in scanned set
+E         docs/adr/0002-subject-memory-container.md:21: error: [dangling-doc] [[feedback_save_state_includes_promote]] — no doc with id `feedback_save_state_includes_promote` in scanned set
+E         docs/adr/0002-subject-memory-container.md:22: error: [dangling-doc] [[project_hub_ui_control_plane]] — no doc with id `project_hub_ui_control_plane` in scanned set
+E         docs/adr/0002-subject-memory-container.md:43: error: [dangling-doc] [[project_memory_mtype_taxonomy]] — no doc with id `project_memory_mtype_taxonomy` in scanned set
+E         docs/adr/0002-subject-memory-container.md:61: error: [dangling-doc] [[feedback_operational_content_not_in_graph]] — no doc with id `feedback_operational_content_not_in_graph` in scanned set
+E         docs/adr/0002-subject-memory-container.md:69: error: [dangling-doc] [[feedback_prefer_existing_infra]] — no doc with id `feedback_prefer_existing_infra` in scanned set
+E         docs/adr/0002-subject-memory-container.md:116: error: [dangling-doc] [[feedback_operational_content_not_in_graph]] — no doc with id `feedback_operational_content_not_in_graph` in scanned set
+E         docs/adr/0002-subject-memory-container.md:119: error: [dangling-doc] [[feedback_prefer_existing_infra]] — no doc with id `feedback_prefer_existing_infra` in scanned set
+E         docs/adr/0003-canonical-partition-layout.md:13: error: [dangling-doc] [[feedback_operational_content_same_partition_not_skewing]] — no doc with id `feedback_operational_content_same_partition_not_skewing` in scanned set
+E         docs/adr/0003-canonical-partition-layout.md:14: error: [dangling-doc] [[project_partitions_canon]] — no doc with id `project_partitions_canon` in scanned set
+E         docs/adr/0003-canonical-partition-layout.md:15: error: [dangling-doc] [[project_shared_memory_daemon_plan]] — no doc with id `project_shared_memory_daemon_plan` in scanned set
+E         docs/adr/0003-canonical-partition-layout.md:165: error: [dangling-doc] [[project_shared_memory_daemon_plan]] — no doc with id `project_shared_memory_daemon_plan` in scanned set
+E         docs/adr/0003-canonical-partition-layout.md:180: error: [dangling-doc] [[project_shared_memory_daemon_plan]] — no doc with id `project_shared_memory_daemon_plan` in scanned set
+E       assert not ['docs/adr/0001-intuition-lance-integration.md:47: error: [dangling-doc] [[project-queued-work]] — no doc with id `pro...k_operational_content_not_in_graph]] — no doc with id `feedback_operational_content_not_in_graph` in scanned set', ...]
+
+tests/test_gmd_lint_requires_version.py:259: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_instruction_units.py::test_this_checkouts_local_units[lane-verify-gate]
+FAILED tests/test_gmd_lint_requires_version.py::test_the_repo_scope_is_clean_under_the_stricter_gate
+2 failed, 1130 passed in 871.02s (0:14:31)
+exit 1

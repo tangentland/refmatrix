@@ -34,12 +34,10 @@ rel: depends-on -> [[plan-of-plans#ledgers]]
   `REFMATRIX_ROOT`. Agents allocate no registry ids. {#roles-agents}
 - **Models.** Plans and specs on Fable (`model: fable`); everything else on the agent default.
   {#roles-models}
-- **Briefs** name the clone, branch, base sha, what to read, the expected artifact, and the
-  hard rules above, and the **orient-first** step: `scripts/rmx-master memory recall` on the task,
-  `rmx-master context` on each named file, a bug-registry search on the area, findings named in
-  the report (Q94 = a, L262; the role overlays carry it too). Agents in flight at a save-state are
-  listed in the handoff. Every ruling an agent needs is sent to it, not only written to the POP.
-  {#roles-briefs}
+- **Briefs:** what a brief names is the `brief` skill (`.claude/skills/brief/SKILL.md`
+  `#checklist`, gated at the first Agent call); here, the orient-first step uses
+  `scripts/rmx-master` (Q94 = a, L262), and agents in flight at a save-state are listed in the
+  handoff. {#roles-briefs}
 
 ## 2. Planning path {#planning}
 
@@ -69,21 +67,16 @@ several modules):
 2. **GREEN** (ch-implementer): `src/` only.
 3. **Mutations** on the `src/` change only; one at a time, each must FAIL a test, not hang.
 4. **Verify** (below).
-5. **Review: one ch-bsd pass** over the range, in its own clone, with named questions.
-   ch-bsd names, for each BULLSHIT, the [[self-audit]] question that should have caught it.
-   BULLSHIT → fold, then one confirm-lite. GATE → a killing test is added (seen failing on the
-   mutant) or the lead rules, in an L-row, why none is possible; no new round. SKETCHY → the
-   implementer folds and the lead checks the diff; no new round. MEH → noted or folded in the
-   same commit. The lead may raise a severity, never lower it, and records the consequence that
-   decided (consequence package, L213).
+5. **Review: one ch-bsd pass** over the range. The pass, the severity levels and what each
+   earns are the `bsd-pass` skill (`.claude/skills/bsd-pass/SKILL.md`, gated at the ch-bsd
+   dispatch; consequence package, L213).
 6. **Summary** (short, on the branch) with the [[self-audit]] answers. Before the merge, the
    lead runs `scripts/ptest.sh --merge-gate` in the dev tree on the branch's sha. It runs the
    `devtree` tier, which no lane can run (Q99 = a, 2026-11-26; 29.4 `#r7`). Then **merge**
    `--no-ff`.
 
-**Verify set** (both sizes): the task's tests, plus every test file importing a changed module
-(listed by grep). Never a branch full suite. Failures compared by E line with the last
-release's full-suite log. {#task-verify}
+**Verify set** (both sizes): how it is built, run and read is the `lane-verify` skill
+(`.claude/skills/lane-verify/SKILL.md`, gated at the first test run). {#task-verify}
 
 **Tests stay lean:** the nine rules in CLAUDE.md `#test-discipline` (extend, don't add;
 parametrize variants; entry point; real states; behaviour not source; no real waits; seen
@@ -91,28 +84,10 @@ failing; never red; the lane). {#task-tests}
 
 ## 4. Release and deploy path {#release}
 
-1. **Release commit** on `master` bumps `pyproject.toml` and `src/refmatrix/__init__.py`. A
-   change to a shared path is **major** (`0.N.0`); a fix confined to a few modules is **minor**
-   (`0.N.x`); when unsure, major.
-1b. **Findings ledger maintenance, in the release commit** (L217): walk every row of
-   `workflow/bullshit/OPEN.md`; a row whose fix sha is now reachable from `master`
-   (`git merge-base --is-ancestor <sha> master`) or that an L-row ruled moves to `CLOSED.md` with
-   that evidence and its F5 outcome (upheld / overruled). Re-check the rest is still open. An open
-   BULLSHIT or GATE row on code this release ships holds the release unless an L-row rules it. The
-   release commit body states the counts (closed this release, still open). Run
-   `python3 scripts/bsd-tally.py` (BULLSHIT by self-audit question, BULLSHIT-level and GATE by
-   prior-knowledge class; exit 1 on an unfilled `question`, `prior`, `reach` or `class` cell, or
-   a contradiction) and put its lines in the release commit body.
-2. **Gate on merged `master`:** major → the full suite; minor → the verify set. Compared by E
-   line with the previous release's log.
-3. **Deploy:** `git -C ~/refmatrix pull --ff-only origin master`; `rmx daemon restart
-   --relaunch`; `rmx version -v` (no `[DEV TREE]`); `rmx hub relaunch-fleet` (a stale hub:
-   `rmx hub stop` + one `launchctl kickstart`); `rmx install-hooks --check` per fleet repo; a repo
-   out of sync is re-installed with `rmx install-hooks --apply --force` (plain `--apply` skips a
-   settings file that already has rmx hooks), after backing up every `.claude/settings*.json` and
-   `.git/hooks/post-*` it touches (0.85.0 deploy, 2026-11-24).
-4. **Live check** of the release's claim, after backing up `catalog.read.duckdb`, `facts.log`
-   and `active`. A store-changing release needs its own user go.
+The release commit (the bump, step 1b's findings-ledger walk, L217), the gate and the deploy
+(Q57 = b) are the `release-deploy` skill (`.claude/skills/release-deploy/SKILL.md`
+`#checklist-release`, `#checklist-deploy`), gated at the version edit and the deploy pull. A
+store-changing release needs its own user go.
 
 ## 5. Lead discipline {#discipline}
 

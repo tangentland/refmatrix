@@ -1,0 +1,56 @@
+# local-lane slot=rmxtest1 sha=a196ebe7590ad690738822593982ed0c9ea9af57 start=2026-11-26 21:59:39 load={ 25.84 15.41 10.75 }
+pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest1/lane/runs.noindex/i1d-green-mut-G8.WvDs/src/refmatrix as checked-hash (bug-037)
+.F.F                                                                     [100%]
+=================================== FAILURES ===================================
+_____________ test_bsd_pass_gates_both_spellings[refmatrix:ch-bsd] _____________
+
+subagent_type = 'refmatrix:ch-bsd'
+
+    @pytest.mark.parametrize("subagent_type", ["ch-bsd", "refmatrix:ch-bsd", "ch-bsd-helper"])
+    def test_bsd_pass_gates_both_spellings(subagent_type):
+        """task-I1.d #risks 3: an Agent call for ch-bsd, by its bare or its namespaced name (P10:
+        `<plugin>:<name>`), carries bsd-pass#checklist-lead among its gates; a near name does not.
+        Membership only: the order is test_first_skills_gate's."""
+        root, proj, hooks = _gate_sandbox()
+        env_in = u.agent_env(proj, f"i1d-{uuid.uuid4().hex[:12]}", subagent_type)
+        ours = _ours(proj)
+        out = u.delivered(u.fire_every_entry(root, hooks, env_in), subagent_type)
+        got = {ours[x] for x in _labels(out) if x in ours}
+        if subagent_type == "ch-bsd-helper":
+            assert "bsd-pass#checklist-lead" not in got, (subagent_type, got)
+        else:
+>           assert "bsd-pass#checklist-lead" in got, (
+                f"{subagent_type}: bsd-pass#checklist-lead is not among the gates {sorted(got)}")
+E           AssertionError: refmatrix:ch-bsd: bsd-pass#checklist-lead is not among the gates ['brief#checklist', 'dispatch-red-green#lead']
+E           assert 'bsd-pass#checklist-lead' in {'brief#checklist', 'dispatch-red-green#lead'}
+
+tests/test_instruction_units.py:1199: AssertionError
+______________ test_packaged_unit_fixtures[bsd-pass-gate/fire[1]] ______________
+
+path = PosixPath('/Users/rmxtest1/lane/runs.noindex/i1d-green-mut-G8.WvDs/src/refmatrix/templates/triggers/bsd-pass-gate.md')
+side = 'fire', index = 1
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest1/pytest-792/test_packaged_unit_fixtures_bs0')
+
+    @pytest.mark.parametrize("path,side,index", _fixture_cases())
+    def test_packaged_unit_fixtures(path, side, index, tmp_path):
+        """AC-3: every packaged unit's envelopes and the sample directory's (one unit per kind, the
+        check and the gate stateful: a dirty repo, a store present or absent) go through the
+        runner: `fire` gives the unit's outcome and carries its prefilter, `pass` gives nothing.
+        task-I1.b3 AC-10 (and the b3 `dispatch/` units, one of them stateful): each envelope of a
+        dispatchable unit then goes through the GENERATED dispatcher command, prefilter included
+        (`_through_the_command`). HEAD (b1 merged, b3 not): the runner half passes; the command
+        half fails, no dispatcher command being generated."""
+        from refmatrix import instructions
+        unit = instructions.load_unit(path)
+        res = _result(unit, instructions.run_fixtures(unit), side, index)
+>       assert res.ok, f"{unit.id} {side}[{index}]: {res.reason}"
+E       AssertionError: bsd-pass-gate fire[1]: a fire envelope gave no outcome: no bind matched it
+E       assert False
+E        +  where False = FixtureResult(unit='bsd-pass-gate', side='fire', index=1, ok=False, outcome=None, reason='a fire envelope gave no outcome: no bind matched it').ok
+
+tests/test_instruction_units.py:384: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_instruction_units.py::test_bsd_pass_gates_both_spellings[refmatrix:ch-bsd]
+FAILED tests/test_instruction_units.py::test_packaged_unit_fixtures[bsd-pass-gate/fire[1]]
+2 failed, 2 passed in 2.12s
+exit 1

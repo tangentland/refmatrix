@@ -1585,6 +1585,9 @@ def _install_git_hooks(project_root: Path, apply: bool, force: bool) -> list[str
     return out
 
 
+# task-I1.d C12 (feedback_mcp_first_agent_stm): the model as caller records a reasoning note with
+# the MCP tool `rmx_focus_note`; the Bash form is the fallback when no refmatrix MCP server is
+# connected. Until 2026-11-26 the briefing named only the Bash form.
 CLAUDE_BRIEFING = """\
 # refmatrix briefing for Claude
 
@@ -1771,7 +1774,13 @@ STM auto-captures your prompts, tool calls, replies, and git milestones — but
 your extended-thinking blocks are redacted from the transcript, so the WHY
 behind your decisions is lost unless you record it. When you make a non-obvious
 decision, form a hypothesis, choose between approaches, or hit a gotcha, leave
-a terse reasoning note:
+a terse reasoning note. With a refmatrix MCP server connected, call its tool:
+
+```
+rmx_focus_note(text="chose X over Y because Z; risk is W")
+```
+
+When no refmatrix MCP server is connected, fall back to the Bash form:
 
 ```
 rmx focus note "chose X over Y because Z; risk is W"
