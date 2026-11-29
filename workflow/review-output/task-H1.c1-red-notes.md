@@ -225,3 +225,29 @@ fallback).
 - **F7 M5's refusal** must name `fixrole` and `skills` on one line.
 
 {#fold-traps}
+
+## Fold cases for L334 (bsd-h1c1 confirm) {#fold-l334}
+
+The base is green's `caf94e7c`. The RED sha is `2d40d798` on `red-h1c1-fold2`. The lane log is
+`h1c1-fold2-red-2d40d798.log` (group A, AC power, `--timeout=900`), run on `test_composition.py`
+plus the nine repo guards: **4 failed, 410 passed**. The 4 failures are the new cases; no guard
+failed. The bsd-pass case still waits for the I1.d rebase. {#l334-summary}
+
+| case | finding | E line at `caf94e7c` | killing contract (the GREEN mutation it must fail) |
+|---|---|---|---|
+| `test_agent_render[unreadable-target-uncomposed-init]` | c-S1 (sandbox G) | `rmx init wrote ['.claude/settings.json', '.git/hooks/post-commit'] before refusing the unreadable agent` (while it printed "nothing was written") | the agents' preflight runs after `install()` |
+| `test_agent_render[read-only-edited-composed]` | c-M1 | `a read-only edited agent the writer skips refused --apply` (`cannot write it (not writable)`) | writability checked where the writer skips; with `--force`, the read-only refusal dropped |
+| `test_agent_render[read-only-edited-uncomposed]` | c-M1, uncomposed path | `a read-only edited skill the writer skips refused --apply` | the same check on the uncomposed path |
+| `test_roster_and_choices[init-at-home]` | c-M2 | `the refusal does not name `rmx init` and `--scope user`` (it says `--roster: … is not a project`) | the home refusal names `--roster` |
+
+{#l334-e-lines}
+
+Traps:
+- **G1 Wording.** The c-M2 refusal must contain the literal strings `rmx init` and
+  `--scope user`, and must not contain `--roster`.
+- **G2 c-M1 skip lines.** Each skip line names the file and `--force`. The `--force` refusal
+  names the file with `cannot write`.
+- **G3 The c-S1 project** is uncomposed: it was made by `install-hooks --apply` with no roster
+  and git hooks on, then a first `rmx init` was run, all under a sandbox HOME.
+
+{#l334-traps}
