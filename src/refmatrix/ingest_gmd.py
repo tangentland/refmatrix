@@ -729,7 +729,10 @@ def _clear_previous_links(store: Store, row_ids: "list[int]", file: str, *,
 
     Kept: every link whose OTHER end is a learned (`query/...`) concept, and,
     on the `into` linkages, one whose concept end is protected (a manual
-    `rmx link`, a learned hit); inbound edges, whose linkages are not here.
+    `rmx link`, a learned hit) directly or through the canonical concept its
+    `same_as` names (a multi-word name's dash / space variant: the pin is on
+    the underscore form, the link on the variant); inbound edges, whose
+    linkages are not here.
     On the `out_of` linkages the other end is itself a GMD row, so its
     protection says nothing about who made the link and does not keep it.
     The doc's own outgoing `rel:` edges go by evidence key: every `rel:`
@@ -747,7 +750,15 @@ def _clear_previous_links(store: Store, row_ids: "list[int]", file: str, *,
             f"JOIN entities c ON c.id = el.concept_id "
             f"WHERE el.entity_id IN ({marks}) "
             f"AND lt.name IN ({', '.join('?' for _ in into)}) "
-            f"AND COALESCE(c.protected, 0) = 0 AND c.name NOT LIKE 'query/%'",
+            f"AND COALESCE(c.protected, 0) = 0 AND c.name NOT LIKE 'query/%' "
+            # pinned through its canonical: `rmx add concept note-manual` pins
+            # `note_manual`, and `rmx link note-manual X` links the variant row
+            # `note-manual` (its `same_as` points at the pinned canonical)
+            f"AND NOT EXISTS (SELECT 1 FROM entity_links sa "
+            f"JOIN linkage_types slt ON slt.id = sa.linkage_id "
+            f"JOIN entities cc ON cc.id = sa.entity_id "
+            f"WHERE sa.concept_id = c.id AND slt.name = 'same_as' "
+            f"AND COALESCE(cc.protected, 0) = 1)",
             (*row_ids, *into)).fetchall()]
     if out_of:
         rows += [(r[0], int(r[1]), int(r[2])) for r in con.execute(
