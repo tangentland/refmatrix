@@ -9,10 +9,11 @@ metadata:
 
 # Session Handoff for refmatrix {#root}
 
-Date: 2026-11-29 (session 767af9df). Master holds I1.c, I1.d, 31.1 R6, H1.c1 and I1.e. That is the
-0.88.0 batch, not yet released: 31.3 and bug-351 join it first, then one full suite, the release
-and the deploy. **0.87.0 is the deployed build.** The previous handoff is archived as
-[[handoff-027-767af9df-086-deployed]].
+Date: 2026-11-29 (session 9080ba4d, which took the lead from 767af9df at ~02:40; 767af9df holds
+every dev-tree merge and commit). Master holds the whole 0.88.0 batch: I1.c, I1.d, 31.1 R6, H1.c1, I1.e,
+31.3 (`5a4dd13d`), V1 (`be32c1f3`) and bug-351 (`92386eaf`). Its full suite is running at
+`902d4649`; the release commit (version bump) and the deploy follow. **0.87.0 is the deployed
+build.** The previous handoff is archived as [[handoff-027-767af9df-086-deployed]].
 
 rel: supersedes -> [[handoff-027-767af9df-086-deployed]]
 rel: depends-on -> [[plan-of-plans#queue]]
@@ -28,29 +29,36 @@ and the A track's remaining I1 and H1 items included. It is done when every row 
 {#active-goal-body}
 
 **Position.**
-- **The 0.88.0 batch:**
-  - I1.c, I1.d, R6, H1.c1 (`8adbea7c`) and I1.e (`98d4b9cc`) are merged; each passed its merge
-    gate (1,026 and 1,072 passed).
-  - 31.3 is built (`b692f93f`). Its gate on master failed once: I1.e's `_install_gmd_lint` builds
-    the gate tree by hand. The merge is aborted, and build-313 is converting it.
-  - bug-351 is built (`4b45b47c`, M1-M4 killed). It needs master merged in.
-- **Rows 4-16:** aligned and their amendments merged; none is started. Row 5's 31.3 is the first.
-- **Process:** L337 (Q121 = a) is in force: merge on GO, no confirm after a fold, one task per
-  shared file set, standing agent authority ([[velocity-2026-11-29]]).
-- **Lanes:** the mini is back (2 slots), and both lanes run with MacPorts first. Q122 = b set your
-  shell the same way; restart Claude Code to pick it up.
-- **No user decision is pending** (next id Q123).
+- **The 0.88.0 release:**
+  - The batch is merged. 31.3's second gate failed on a MacPorts-PATH test (bug-362, folded by
+    the lead `dec72c34`: `-I -S`). V1 and bug-351 were merged master-first with V1's own
+    `scripts/merge-master.sh`.
+  - Findings ledger walk done (`902d4649`): i1c-r4-B1 and i1c-r4-S1 closed; 9 open, none
+    BULLSHIT or GATE.
+  - Gate legs at `902d4649`: dev-tree leg `gate-0880-devtree` 131 passed. Slot leg `full-0880`
+    on rmxtest7 is run by the full-0880 subagent.
+  - Next: compare its failures by E line with full-0870 (13 bug-297), bump both version files
+    in the release commit (+ `workflow/releases.md`, POP), and deploy (release-deploy skill).
+    Then compose this tree with `stacks.exclude [docker]` (h1c1-r1-S1), which closes i1d-r1-S2.
+- **Master merges are held** until the release commit lands, so the full-suite sha stays the
+  release.
+- **Upstream GMD linter:** 31.4's D10 patch is landed in `~/claude_tools/gmd` as `3e6a8e73`
+  (`--strict`, `session/recall-state`). The user pushes it.
+- **Process:** L337 is in force. Lanes: mini first. Next ids are Q123 and bug-369 (bug-363 to
+  bug-368 are allocated to the agents below).
 {#position}
 
 **Agents in flight** (each in its own clone; read its report, then continue):
 
 | agent | type | work | clone / branch | base | artifact | brief |
 |---|---|---|---|---|---|---|
-| build-313 | general-purpose | 31.3: merge master `f9974736`, convert I1.e's `_install_gmd_lint` to `tests/gmd_gate_tree.py` (the ledger step included), mini verify | `/Volumes/littlebig/refmatrix-build-313` / `task-31.3-ledger-anchor-guard` | `09f8ff2b` (+ master `f9974736`) | a new head + tally | `workflow/agents/build-313.md` + lead message 2026-11-29 ~02:22 |
-| fix-v1 | general-purpose | V1: `scripts/merge-master.sh` (regenerate the instruction artifacts at merge) + the bsd-pass action column (L337) | `/Volumes/littlebig/refmatrix-fix-v1` / `task-V1-velocity-tooling` | `002768f9` | head `0cb52923`; verify on the mini running | `workflow/agents/fix-v1.md` |
-| fix-351 | general-purpose | bug-351 (deny over-match): done, M1-M4 killed; idle | `/Volumes/littlebig/refmatrix-fix-351` / `bug-351-deny-overmatch` | `8485195d` | `4b45b47c` | `workflow/agents/fix-351.md` |
+| full-0880 | general-purpose (sonnet) | the 0.88.0 full suite, `LANE_GROUP=FULL` slot 7 | dev tree | `902d4649` | `workflow/review-output/full-0880.log` + E lines | prompt only (ORCHESTRATION `#full-suite`) |
+| build-314 | general-purpose | 31.4 retire standing warnings (small) | `/Volumes/littlebig/refmatrix-build-314` / `task-31.4-retire-standing-warnings` | `be32c1f3` | head + summary; the lead's memory-file (D9) and MEMORY-RULES (D10) edits in its report | `workflow/agents/build-314.md` |
+| build-row4 | general-purpose | 29.4d `FULL` runner mode + 23.0 rows + T0.7 AC-7.1/7.2/R7.8 (small) | `/Volumes/littlebig/refmatrix-build-row4` / `task-row4-t07-294d` | `be32c1f3` | head + summary with the leg S / leg D commands | `workflow/agents/build-row4.md` |
+| fix-i1v | general-purpose | I1.v probe constants on (small, L284) | `/Volumes/littlebig/refmatrix-fix-i1v` / `task-I1.v-probe-constants-on` | `902d4649` | head + summary | `workflow/agents/fix-i1v.md` |
+| bsd-m3 | ch-bsd | M3 / G32 confirm-lite over four 21.5 measurement files | `/Volumes/littlebig/refmatrix-bsd-m3` (read-only) | `0d49675c` | report as text; the lead persists it | `workflow/agents/bsd-m3.md` |
 
-green-h1c1, red-h1c1 and green-i1e are done: their work is merged. {#agents}
+build-313, fix-v1 and fix-351 are done; their work is merged. {#agents}
 
 ## This session {#did}
 
@@ -78,17 +86,29 @@ green-h1c1, red-h1c1 and green-i1e are done: their work is merged. {#agents}
 
 ## Next {#next}
 
-1. When build-313 reports, re-run `scripts/ptest.sh --merge-gate` on the 31.3 merge. Then commit
-   it with the bug-242 and bug-344 rows (closed by 31.3) and a new bug-362: M11's kill relies on
-   the system `python3` lacking pyroaring; the test should use `-S` or a stripped interpreter.
-2. bug-351: fix-351 merges master into its branch and re-verifies. The lead then reads the diff
-   and merges.
-3. V1: read fix-v1's report and diff, then merge.
-4. The 0.88.0 release: one full suite on merged master (`LANE_GROUP=FULL`, slot 7, one direct
-   subagent), the `release-deploy` skill, the deploy, then compose this tree with `stacks.exclude
-   [docker]` first (h1c1-r1-S1). That closes i1d-r1-S2.
-5. Rows 4-16 under L337: pair row 4 (T0.7 + 29.4d) with row 5's next item (31.4), never two
-   tasks on one file set.
+1. **The 0.88.0 release.**
+   - When full-0880 reports, compare by E line with full-0870.
+   - Write the release commit: both version files, `workflow/releases.md`, the POP, and a body
+     with the counts and the bsd-tally lines.
+   - Deploy by the release-deploy checklist: status of the deploy tree, ff pull, daemon
+     relaunch, version -v, relaunch-fleet, install-hooks --check, the stderr read, a live check.
+   - Then compose this tree with `stacks.exclude [docker]` (h1c1-r1-S1, i1d-r1-S2).
+2. **Merges after the release, each master-first via `merge-master.sh`, then the merge gate:**
+   - build-314 (31.4), after the lead's D9 memory edits and D10 MEMORY-RULES lines from its
+     report;
+   - build-row4;
+   - fix-i1v.
+3. **Row 4's clean run** (R7.4 legs S and D) is the lead's. It runs at the first master sha
+   after the 0.88.x deploy and install window, with build-row4's `FULL` runner mode merged
+   (Q98 = a: load ≤ 8.0, so drain both groups).
+4. **bsd-m3:** persist its report, and add OPEN rows if any. A clean G32 unblocks row 15 and
+   25.2's R0.
+5. **Then the queue:**
+   - row 5: 31.1 R1-R5, then 31.6, then 5b (bug-185);
+   - row 6: 29.1;
+   - row 7: 29.5, alone;
+   - group A: I1.g and I1.f (approved), then I1.i, I1.h, and H1.c2 to H1.g (specs owed, on
+     Fable).
 
 ## Open {#open}
 

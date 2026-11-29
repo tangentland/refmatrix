@@ -84,6 +84,14 @@ _AC1 = {
     # subshell; the `ls` that runs in the store tree is not the matched command.
     "subshell-cd-no-store-then-ls": (iu.SUBAGENT, "(cd {elsewhere} && zapstore --all) && ls",
                                      "proj", False),
+    # L324 (2), bsd-i1c r4-S1: `$PWD` in `REFMATRIX_ROOT=` is the call's own directory after a
+    # followed `cd`, not an unresolved root: out of the store -> nothing; into it -> denied.
+    "env-root-pwd-after-cd-no-store": (iu.SUBAGENT, "cd {elsewhere} && "
+                                       "REFMATRIX_ROOT=$PWD/.refmatrix zapstore --all",
+                                       "proj", False),
+    "env-root-pwd-after-cd-into-store": (iu.SUBAGENT, "cd {proj} && "
+                                         "REFMATRIX_ROOT=$PWD/.refmatrix zapstore --all",
+                                         "elsewhere", True),
 }
 
 
