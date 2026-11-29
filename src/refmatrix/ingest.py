@@ -1478,10 +1478,12 @@ def _ingest_markdown_gmd(s: Store, root: Path, *, ignore_root: "Path | None" = N
     parser handles plain markdown (`lenient=True`); `_lenient_doc_id` derives a
     collision-free id from the path when there is no frontmatter.
 
-    A LEGACY plain-doc row for a path (named by relpath, as the old tree pass
-    named it) is purged first, guarded on the row existing so a re-ingest of
-    an already-correct store does not churn the graph; mirrors the same guard
-    in `sync._sync_one`. A GMD pass that raises does not abort the ingest: its
+    The plain-doc row named by a path's relpath (the old tree pass named it so,
+    and the semantic pass re-makes it) is purged first, and ONLY that row
+    (`Store.purge_legacy_relpath_doc`, the helper `sync._sync_one` calls too):
+    until task 31.1 R6 (bug-264, 2026-11-27) this was `purge_path`, which took
+    the doc-id row and every anchor with their inbound `rel:` edges on every
+    re-ingest of an edited doc. A GMD pass that raises does not abort the ingest: its
     files are registered as plain docs, and the failure is printed and counted
     -- it is a memory path (CLAUDE.md #no-silent-failures).
 
@@ -1504,18 +1506,34 @@ def _ingest_markdown_gmd(s: Store, root: Path, *, ignore_root: "Path | None" = N
         for p in sorted(root.rglob(f"*{ext}")):
             if not p.is_file() or should_ignore(p, judge):
                 continue
-            # Purged by path, not by the path-named doc (bug-334: that doc was the markdown
-            # pass's twin of the GMD doc; see `markdown_doc_name`). Same rule as `sync._sync_one`.
-            if s._entities_for_paths([str(p)]):
-                s.purge_path(str(p))
+            # Only the legacy relpath-named row (task 31.1 R6, bug-264): the GMD pass updates
+            # the doc-id row and its anchors in place and removes what the edit dropped. Since
+            # bug-334 (`markdown_doc_name`) the semantic pass writes onto the doc-id row, so the
+            # relpath row exists only in a store synced before that fix. Same helper as
+            # `sync._sync_one`.
+            s.purge_legacy_relpath_doc(p.relative_to(root).as_posix(), str(p))
             gmd_paths.append(p)
     if not gmd_paths:
         return 0
     from refmatrix.ingest_gmd import ingest_gmd_paths
     try:
-        return ingest_gmd_paths(s, gmd_paths, lenient=True, project_root=root,
-                                yield_lock=yield_lock,
-                                yield_every=gmd_doc_yield_every()).docs
+        st = ingest_gmd_paths(s, gmd_paths, lenient=True, project_root=root,
+                              yield_lock=yield_lock, yield_every=gmd_doc_yield_every())
+        # The rows the pass removed ride back on the store, as the failure
+        # count does: the daemon's `ingest_path` op and the CLI's in-process
+        # leg reset the list before the ingest and print it after (task 31.1
+        # R6, ruling L305).
+        s.gmd_anchors_removed = (list(getattr(s, "gmd_anchors_removed", []))
+                                 + list(st.anchors_removed_names))
+        # Files the pass refused per path (L322) ride back the same way and
+        # are NOT raised here: a raise inside `ingest_path`'s transaction rolls
+        # back the healthy docs and aborts the passes after this one (graphify,
+        # the semantic pass; bsd-311r6 r1 M2, G1). The CLI's `_ingest` raises
+        # them as an `Error:` line after the whole ingest committed, from the
+        # daemon op's result or this attribute (L325 (3)).
+        s.gmd_memory_ownership_refused = (
+            list(getattr(s, "gmd_memory_ownership_refused", []))
+            + [list(r) for r in st.memory_ownership_refused])
     except Exception as exc:  # noqa: BLE001 — printed, counted, and the files kept
         print(f"rmx ingest: GMD pass failed ({type(exc).__name__}: {exc}); "
               f"registering {len(gmd_paths)} markdown file(s) as plain docs",
@@ -1538,6 +1556,7 @@ def _ingest_markdown_gmd(s: Store, root: Path, *, ignore_root: "Path | None" = N
             print(f"rmx ingest: {failed} markdown file(s) not registered at all",
                   file=_sys.stderr)
         return n
+    return st.docs
 
 
 # --- Python semantic enrichment --------------------------------------------
@@ -2909,6 +2928,10 @@ def _build_markdown_record(
     rb = RecordingStore(
         rel=doc_name, file_path=str(file_path), mtime=mtime, doc_kind="doc",
     )
+    if doc_name != rel:
+        # the helpers key this record's evidence by the relpath (`file=rel`), so R6's
+        # `clear_record_output` finds the previous version's output by that key
+        rb.record.evidence_file = rel
     doc_eid = rb.upsert_entity(kind="doc", name=doc_name, path=str(file_path))
 
     concept_cache: dict[str, str] = {}

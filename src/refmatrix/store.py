@@ -4787,6 +4787,71 @@ class Store:
             )
         return present
 
+    def unlink_many(self, rows: "Iterable[tuple[str, int, int]]") -> int:
+        """Clear many `(linkage, concept_id, entity_id)` links at once: the bits
+        in the bound partition's fragments, the `entity_links` rows in ONE
+        set-based delete, and one `unlink` event per removed link in one log
+        write. Returns the relational rows the delete took; exactly those are
+        logged as `unlink` (L333 (2)).
+
+        Task 31.1 R6 fold (bug-352, ruling L325 (1), 2026-11-27): the GMD
+        re-derive clears the previous version's links on the rows it keeps,
+        hundreds per document (one per body term), so per-row `unlink()` --
+        a DELETE, a commit and a log open each -- is the wrong shape."""
+        items = list(dict.fromkeys(
+            (_canonical_verb(ln), int(c), int(e)) for ln, c, e in rows))
+        if not items:
+            return 0
+        lids: dict[str, int] = {}
+        for ln, _c, _e in items:
+            if ln not in lids:
+                lids[ln] = self.get_linkage_id(ln)
+        for ln, c, e in items:
+            frag = self._load_fragment(ln)
+            bit = self._pack(c, e)
+            if bit in frag:
+                frag.discard(bit)
+                self._dirty_fragments.add(ln)
+        con = self._connect()
+        # What is removed is read from the RELATIONAL rows the delete takes, not
+        # from the fragment bits (ruling L333 (2), bsd-311r6 f2-M1): a row whose
+        # bit had drifted away is still a link removed, and a bit with no row is
+        # none. One read over the items' two id sets, filtered to the exact keys.
+        by_lid = {lid: ln for ln, lid in lids.items()}
+        want = {(e, lids[ln], c) for ln, c, e in items}
+        e_ids = sorted({e for _l, _c, e in items})
+        c_ids = sorted({c for _l, c, _e in items})
+        present = [
+            (by_lid[int(r[1])], int(r[2]), int(r[0]))
+            for r in con.execute(
+                f"SELECT entity_id, linkage_id, concept_id FROM entity_links "
+                f"WHERE entity_id IN ({', '.join('?' for _ in e_ids)}) "
+                f"AND concept_id IN ({', '.join('?' for _ in c_ids)})",
+                (*e_ids, *c_ids)).fetchall()
+            if (int(r[0]), int(r[1]), int(r[2])) in want]
+        log_on = _log_enabled() and not self._replay_mode
+        names = self._names_of([c for _l, c, _e in present] + [e for _l, _c, e in present]) \
+            if log_on else {}
+        bulk_write(
+            con,
+            "DELETE FROM entity_links USING {view} v WHERE entity_links.entity_id = v.entity_id "
+            "AND entity_links.linkage_id = v.linkage_id "
+            "AND entity_links.concept_id = v.concept_id",
+            ["entity_id", "linkage_id", "concept_id"],
+            [(e, lids[ln], c) for ln, c, e in items],
+            types={"entity_id": "int64", "linkage_id": "int64", "concept_id": "int64"},
+            view="_rmx_bulk_unlinks",
+        )
+        self._maybe_commit(con)
+        if log_on:
+            events = []
+            for ln, c, e in present:
+                cn, en = names.get(c), names.get(e)
+                if cn and en:
+                    events.append({"op": "unlink", **edge_fields(ln, cn[0], cn[1], en[0], en[1])})
+            self._log_events(events)
+        return len(present)
+
     def derive_called_by(self) -> int:
         """Materialize `called_by` edges as the inverse of `calls`.
 
@@ -5837,6 +5902,119 @@ class Store:
         self._log_event("rel_evidence_clear", partition=self._partition_name, file=file)
         return int(n)
 
+    def take_rel_evidence_at(self, entity_id: int) -> "list[dict]":
+        """Delete every `rel:` evidence row with `entity_id` at EITHER end, and
+        return them, each with its edge's weight read before the delete.
+
+        Task 31.1 R6 (#r6-removed-inbound, ch-bsd r2 S1 / r3 M1, 2026-11-27):
+        the GMD re-derive removes a row the edited text no longer names, and
+        `purge_entity` deletes no evidence (bug-219's class), so the citers'
+        lines would keep an evidence row pointing at a dead id. The caller
+        turns each inbound row into a pending row (`add_pending_ref`) so the
+        line binds again when the target returns.
+
+        Each row is `{concept_id, entity_id, linkage, file, line, span_end,
+        detail, weight}` (`concept_id` is the citing side). Every delete is
+        logged as `rel_evidence_delete`, name-keyed like `evidence`, so a
+        replay drops the row in log order instead of re-adding it."""
+        con = self._connect()
+        rows = [
+            {"concept_id": int(r[0]), "entity_id": int(r[1]), "linkage_id": int(r[2]),
+             "linkage": r[3], "file": r[4], "line": r[5], "span_end": r[6],
+             "detail": r[7]}
+            for r in con.execute(
+                "SELECT ev.concept_id, ev.entity_id, ev.linkage_id, lt.name, ev.file, "
+                "ev.line, ev.span_end, ev.detail FROM linkage_evidence ev "
+                "JOIN linkage_types lt ON lt.id = ev.linkage_id "
+                "WHERE (ev.entity_id = ? OR ev.concept_id = ?) AND ev.detail LIKE 'rel: %' "
+                "ORDER BY ev.concept_id, ev.entity_id, ev.line, ev.detail",
+                (entity_id, entity_id)).fetchall()]
+        if not rows:
+            return []
+        for r in rows:
+            w = con.execute(
+                "SELECT weight FROM entity_links WHERE linkage_id = ? AND concept_id = ? "
+                "AND entity_id = ?", (r["linkage_id"], r["concept_id"], r["entity_id"]),
+            ).fetchone()
+            r["weight"] = w[0] if w is not None else None
+        con.execute(
+            "DELETE FROM linkage_evidence WHERE (entity_id = ? OR concept_id = ?) "
+            "AND detail LIKE 'rel: %'", (entity_id, entity_id))
+        self._maybe_commit(con)
+        if _log_enabled() and not self._replay_mode:
+            for r in rows:
+                cn = self._name_of(r["concept_id"])
+                en = self._name_of(r["entity_id"])
+                if cn and en:
+                    self._log_event(
+                        "rel_evidence_delete", partition=self._partition_name,
+                        **edge_fields(r["linkage"], cn[0], cn[1], en[0], en[1],
+                                      file=r["file"], line=r["line"],
+                                      span_end=r["span_end"], detail=r["detail"]))
+        return rows
+
+    def take_file_evidence(self, file: str, entity_ids: "Iterable[int]", *,
+                           keep_concepts: "Iterable[int]" = ()) -> "list[dict]":
+        """Delete the NON-`rel:` evidence rows recorded from `file` whose entity
+        side is one of `entity_ids`, and return them (same shape as
+        `take_rel_evidence_at`). Each delete is logged as `evidence_delete`,
+        which a replay applies in log order like `rel_evidence_delete`.
+
+        Task 31.1 R6 fold 2 (bsd-311r6 c-B2, ruling L330 (2), 2026-11-29): the
+        markdown semantic record keys its links' evidence by the file's
+        relpath, so this is the record's own previous output on the rows it
+        rewrites. Under R6 those rows can be kept across an edit (bug-353's
+        lenient doc row), and the record only adds, so its old `related-to`
+        and `defines` links and their evidence would outlive the text.
+
+        Never taken (ruling L333 (1), bsd-311r6 f2-S1): a row whose concept side
+        is in `keep_concepts` (the caller's keep rule keeps that link, so its
+        evidence stays with it), and a learned row (`detail` starting `learned
+        from grep`): its link is not the record's."""
+        ids = sorted({int(i) for i in entity_ids})
+        if not ids:
+            return []
+        marks = ", ".join("?" for _ in ids)
+        keep = sorted({int(i) for i in keep_concepts})
+        keep_sql = (f" AND concept_id NOT IN ({', '.join('?' for _ in keep)})" if keep else "")
+        learned_sql = " AND COALESCE(detail, '') NOT LIKE 'learned from grep%'"
+        con = self._connect()
+        rows = [
+            {"concept_id": int(r[0]), "entity_id": int(r[1]), "linkage_id": int(r[2]),
+             "linkage": r[3], "file": r[4], "line": r[5], "span_end": r[6],
+             "detail": r[7]}
+            for r in con.execute(
+                "SELECT ev.concept_id, ev.entity_id, ev.linkage_id, lt.name, ev.file, "
+                "ev.line, ev.span_end, ev.detail FROM linkage_evidence ev "
+                "JOIN linkage_types lt ON lt.id = ev.linkage_id "
+                f"WHERE ev.file = ? AND ev.entity_id IN ({marks}) "
+                "AND COALESCE(ev.detail, '') NOT LIKE 'rel: %'"
+                + keep_sql.replace("concept_id", "ev.concept_id")
+                + learned_sql.replace("detail", "ev.detail")
+                + " ORDER BY ev.entity_id, ev.concept_id, ev.line",
+                (file, *ids, *keep)).fetchall()]
+        if not rows:
+            return []
+        con.execute(
+            f"DELETE FROM linkage_evidence WHERE file = ? AND entity_id IN ({marks}) "
+            "AND COALESCE(detail, '') NOT LIKE 'rel: %'" + keep_sql + learned_sql,
+            (file, *ids, *keep))
+        self._maybe_commit(con)
+        if _log_enabled() and not self._replay_mode:
+            names = self._names_of([r["concept_id"] for r in rows]
+                                   + [r["entity_id"] for r in rows])
+            events = []
+            for r in rows:
+                cn, en = names.get(r["concept_id"]), names.get(r["entity_id"])
+                if cn and en:
+                    events.append({"op": "evidence_delete", "partition": self._partition_name,
+                                   **edge_fields(r["linkage"], cn[0], cn[1], en[0], en[1],
+                                                 file=r["file"], line=r["line"],
+                                                 span_end=r["span_end"],
+                                                 detail=r["detail"])})
+            self._log_events(events)
+        return rows
+
     # ---- pending `rel:` references (bug-216 R10) ----------------------------
 
     def add_pending_ref(self, source_id: int, linkage: str, target_name: str, *,
@@ -6742,6 +6920,45 @@ class Store:
                 rows.append((int(eid), "concept", str(name)))
         return rows, unreadable
 
+    def purge_legacy_relpath_doc(self, rel: str, abs_path: str) -> int:
+        """Remove ONLY the `doc` row named by a GMD file's project relpath, before
+        the file is re-derived; returns the rows removed (0 or 1).
+
+        Task 31.1 R6 (bug-264, rulings L144 / L295 (2), 2026-11-27). The markdown
+        semantic pass re-creates that relpath-named row on every sync, so the
+        guard in `sync._sync_one` and `ingest._ingest_markdown_gmd` fired on
+        EVERY edit of every synced GMD doc and called `purge_path`, which took
+        the doc-id row and every anchor with their inbound `rel:` edges; the
+        citing docs were unchanged, so nothing wrote those edges back until a
+        forced reingest. Here the doc-id row, the anchors and every link at
+        either end of them are untouched (the GMD pass updates them in place);
+        the relpath row goes so the semantic pass writes its links fresh.
+
+        One `purge_entity` (its `unlink` / `tombstone` events); no
+        `tracked_files` row is deleted and no `untrack` is logged: the path is
+        the doc-id row's path too, and the semantic pass stamps it. Selected as
+        the old guard's `purge_path(abs_path)` selected it: the relpath row of
+        THIS file (its `path` is `abs_path`, literal or resolved), so a row of
+        that name another file owns is not touched. No such row: a no-op.
+
+        The one site both GMD dispatches call (L303 (5): I1.d's AC-2 re-keys
+        this purge, and the second task to merge rebases onto one helper)."""
+        e = self.get_entity("doc", rel)
+        if e is None:
+            return 0
+        if "gmd_version" in (e.meta or {}):
+            # The GMD pass owns this row: a lenient (plain-markdown) doc's id IS
+            # its relpath, so this row is its doc-id row and the GMD pass
+            # updates it in place like any GMD doc (bug-353, ruling L325 (2)).
+            # Purged here, its inbound `rel:` edges went with it on every
+            # `rmx ingest`, and the resume-skipped citers never re-bound.
+            return 0
+        if e.path and e.path != abs_path and \
+                os.path.realpath(e.path) != os.path.realpath(abs_path):
+            return 0
+        self.purge_entity(e.id)
+        return 1
+
     def purge_path(self, abs_path: str) -> int:
         """Remove every entity (file + per-function) anchored at abs_path.
         Returns the number of *entities* removed. Scoped to the active
@@ -6789,7 +7006,8 @@ class Store:
         return len(ids)
 
     def _memory_owned_anchor_ids(
-        self, abs_path: str, found: "list[tuple[int, str, str]]"
+        self, abs_path: str, found: "list[tuple[int, str, str]]", *,
+        caller: "str | None" = None,
     ) -> "set[int]":
         """The ids in `found` (`(id, kind, name)` rows at `abs_path`) that are
         anchors the memory bridge owns: a `kind=concept` row named
@@ -6815,7 +7033,11 @@ class Store:
         form. A memory row whose metadata does not parse RAISES
         `MemoryOwnershipError`: ownership
         cannot be decided, and neither deleting nor keeping silently is
-        acceptable on a memory path (CLAUDE.md #no-silent-failures)."""
+        acceptable on a memory path (CLAUDE.md #no-silent-failures).
+
+        `caller` names the step that asked, for that error's text (default
+        `purge_path(<path>)`). The GMD removal step (task 31.1 R6, ruling L322)
+        passes its own name, so a refusal never names a purge that never ran."""
         by_doc: dict[str, list[int]] = {}
         for eid, kind, name in found:
             if kind == "concept" and "#" in (name or ""):
@@ -6823,6 +7045,7 @@ class Store:
         if not by_doc:
             return set()
         target = os.path.realpath(abs_path)
+        who = caller or f"purge_path({abs_path!r})"
         con = self._connect()
         owned: set[int] = set()
         for doc_id, eids in by_doc.items():
@@ -6835,12 +7058,12 @@ class Store:
                     meta = json.loads(meta_json) if meta_json else {}
                 except (TypeError, ValueError) as exc:
                     raise MemoryOwnershipError(
-                        f"purge_path({abs_path!r}): memory {name!r} has unreadable "
+                        f"{who}: memory {name!r} has unreadable "
                         f"metadata JSON ({exc}); cannot tell whether it owns the "
                         f"anchors at this path") from exc
                 if not isinstance(meta, dict):
                     raise MemoryOwnershipError(
-                        f"purge_path({abs_path!r}): memory {name!r} metadata is a "
+                        f"{who}: memory {name!r} metadata is a "
                         f"{type(meta).__name__}, not an object; cannot tell whether it "
                         f"owns the anchors at this path")
                 sp = meta.get("source_path")
@@ -8786,6 +9009,17 @@ class Store:
                 for pk in [k for k in pending_state
                            if k[0] == part and k[5] == ev["file"]]:
                     del pending_state[pk]
+            elif op in ("rel_evidence_delete", "evidence_delete"):
+                # One evidence row the GMD re-derive removed with the row the
+                # edit no longer names (task 31.1 R6): drop the matching
+                # evidence events logged so far, as `take_rel_evidence_at` did.
+                k_ = tuple(ev.get(f) for f in ("linkage", "c_kind", "c", "e_kind", "e",
+                                                "file", "line", "detail"))
+                evidence_events = [
+                    x for x in evidence_events
+                    if not ((x.get("partition") or dpart) == part
+                            and tuple(x.get(f) for f in ("linkage", "c_kind", "c", "e_kind",
+                                                          "e", "file", "line", "detail")) == k_)]
             elif op == "rel_evidence_clear":
                 # Same predicate as `clear_rel_evidence`: this partition's
                 # `rel:` evidence for the file, as of this point in the log.
