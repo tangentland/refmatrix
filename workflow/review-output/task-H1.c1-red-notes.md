@@ -251,3 +251,23 @@ Traps:
   and git hooks on, then a first `rmx init` was run, all under a sandbox HOME.
 
 {#l334-traps}
+
+## The bsd-pass case at the I1.d rebase (L332 F2) {#bsd-pass-f2}
+
+The test commits are `4cda6eaf` and `c9a4c98c` on `red-h1c1-bsdpass`, off green's `4236be68`.
+They change `tests/test_hooks.py` only. In the ch-bsd core, `bsd-pass/SKILL.md` must be named
+exactly once (counted as occurrences in the text, which is stricter than counting lines), and
+the fallback "if it is not preloaded, Read `.claude/skills/bsd-pass/SKILL.md` first" must
+appear. The fallback is matched with whitespace collapsed, so it may wrap. There are three new
+plants on the ch-bsd core: `bsd-pass-twice` (two names), `bsd-pass-removed` (none), and
+`bsd-pass-fallback-reworded` (the path named once, the fallback's words gone). {#f2-case}
+
+| run | sha | result |
+|---|---|---|
+| RED: green `4236be68` + master `8af36fb0` (I1.d), a scratch merge, + the tests | `f9596fc0` | `test_hooks.py` + nine guards: 4 failed, 456 passed. `test_core_preamble[ch-bsd]`: `the ch-bsd core lacks the bsd-pass fallback`. The three plants: `the unplanted core is not clean`. No guard failed. Log `h1c1-bsdpass-red-f9596fc0.log`. |
+| simulated GREEN fold (the path once, fallback folded into I1.d's sentence) | `e49b423f` | 90 passed (`h1c1-bsdpass-folded-e49b423f.log`) |
+| mutant A: `n != 1` -> `n < 1` (two sentences accepted) | `f3022de4` | killed by `[bsd-pass-twice]` |
+| mutant B: fallback not required | `66ceedab` | killed by `[bsd-pass-fallback-reworded]`. It survived (89 passed, `h1c1-bsdpass-mutB-68860192.log`) before that plant was added, which is why `c9a4c98c` exists. |
+
+The scratch branches `scratch-h1c1-on-i1d`, `scratch-bsdpass-*` are local only and must never
+be merged. `__pycache__` was cleared afterwards. {#f2-runs}
