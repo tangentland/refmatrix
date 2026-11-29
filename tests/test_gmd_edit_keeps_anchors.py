@@ -790,11 +790,17 @@ def _b1_plant(d: str) -> None:
 
 
 
-def _b1_assert(before: dict, after: dict, d: str, target: str, what: str) -> None:
+def _b1_assert(before: dict, after: dict, d: str, target: str, what: str, *,
+               pinned: bool = False) -> None:
     pre = {k: v for k, v in before.items() if not v and k not in (
         "quokka on #sec", "narwhal on #sec", "part-of child->root", "#sec pinned")}
     assert not pre, f"fixture ({what}): the first version did not write {sorted(pre)}: {before}"
-    assert not before["#sec pinned"], f"fixture ({what}): the plant pinned #sec: {before}"
+    assert bool(before["#sec pinned"]) == pinned, \
+        f"fixture ({what}): #sec pinned={before['#sec pinned']}, expected {pinned}: {before}"
+    # L326: the delete is keyed on a link's provenance, never on the row's `protected` flag;
+    # a pinned anchor keeps its pin and its row and loses its stale GMD links like any other.
+    assert bool(after["#sec pinned"]) == pinned, \
+        f"{what}: #sec's pin changed across the edit (pinned={pinned}): {after}"
     gone = ["zanzibar on #sec", "zebrafish on #sec", f"depends-on {d}->{target}",
             "part-of child->#sec"]
     new = ["quokka on #sec", "narwhal on #sec", "part-of child->root"]
@@ -815,9 +821,12 @@ def _b1_ingest_gmd(proj: Path, root: Path, paths: "list[Path]") -> str:
 B1_ROUTES = {**ROUTES, "ingest-gmd": _b1_ingest_gmd}
 
 
-@pytest.mark.parametrize("route", sorted(B1_ROUTES))
+@pytest.mark.parametrize("route, pin", [
+    *[(r, False) for r in sorted(B1_ROUTES)],
+    ("sync", True),          # L326: `rmx protect adoc#sec` before the edit
+])
 def test_b1_an_in_place_edit_drops_the_old_versions_links_and_keeps_inbound_and_pinned(
-        proj_inproc, route):
+        proj_inproc, route, pin):
     base, proj, root = proj_inproc
     run = B1_ROUTES[route]
     docs = proj / "docs"
@@ -827,12 +836,15 @@ def test_b1_an_in_place_edit_drops_the_old_versions_links_and_keeps_inbound_and_
     b = _write(docs / "b.md", B_MD)
     run(proj, root, [c, a, b])
     _b1_plant("adoc")
+    if pin:
+        _invoke(["protect", "adoc#sec"])
     sec0 = _ids(root, "adoc#sec")
     before = _b1_measure(root, "adoc", "bdoc", "cdoc")
     _write(a, _b1_doc("adoc", v2=True))
     run(proj, root, [a])
     assert _ids(root, "adoc#sec") == sec0, f"via {route}: adoc#sec has a new id"
-    _b1_assert(before, _b1_measure(root, "adoc", "bdoc", "cdoc"), "adoc", "cdoc", f"via {route}")
+    _b1_assert(before, _b1_measure(root, "adoc", "bdoc", "cdoc"), "adoc", "cdoc",
+               f"via {route}" + (" (adoc#sec pinned)" if pin else ""), pinned=pin)
 
 
 def test_b1_bridge_an_in_place_edit_drops_the_old_versions_links(memdir):
