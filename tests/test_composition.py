@@ -839,6 +839,19 @@ OVERLAY_BODY = ("# ch-test-engineer: this project's overlay\n\n"
                 "OVERLAY-TOKEN-71: run the verify set on a lane slot.\n")
 
 
+def expected_preloads(role: str, cells: "list[str]", *, overlay: bool) -> "list[str]":
+    """`role`'s `skills:` list in a sandbox project, derived from D3's order (practice skills,
+    template skills, cells of selected stacks, local skills, `<role>-local`) and I1.d's spec
+    table (`tests/test_instruction_units.py` `_SKILLS`, `_PRACTICE_SKILLS`), not retyped (L336
+    item 2). A sandbox project has no local skill: `L`-layer skills live in this checkout's
+    `.claude/`. Practice skills keep the table's order; template skills are sorted."""
+    from tests import test_instruction_units as tiu
+    practice = [s for s in tiu._PRACTICE_SKILLS if role in tiu._SKILLS[s][1]]
+    template = sorted(s for s, spec in tiu._SKILLS.items()
+                      if spec[0] == "T" and role in spec[1] and s not in practice)
+    return practice + template + list(cells) + ([f"{role}-local"] if overlay else [])
+
+
 def overlay_line(role: str) -> str:
     """L332 (1): the canonical overlay line every core carries until H1.f."""
     return (f"If your preloaded skills do not include `{role}-local` and "
@@ -870,7 +883,9 @@ def _uncomposed_init_force(root: Path, proj: Path, tmp_path: Path, monkeypatch) 
 @pytest.mark.parametrize("case", ["renders-last", "edited-without-apply", "deleted",
                                   # L332 (1), bsd-h1c1 r1 B1: the overlay reaches its agent in
                                   # both modes
-                                  "uncomposed-init-force", "composed-core-line"])
+                                  "uncomposed-init-force", "composed-core-line",
+                                  # L336 item 2: a wrong order fails
+                                  "planted-wrong-order"])
 def test_overlay_skill(case, site, tmp_path, monkeypatch):
     """AC-7 (#d4). `.claude/agents/<role>.local.md` renders `.claude/skills/<role>-local/SKILL.md`
     (generated frontmatter: a description of at most 120 characters and "edit the overlay, not
@@ -901,9 +916,9 @@ def test_overlay_skill(case, site, tmp_path, monkeypatch):
         assert isinstance(desc, str) and 0 < len(desc) <= 120, f"description: {desc!r}"
         assert "edit the overlay" in head.lower(), f"no 'edit the overlay' in:\n{head}"
         assert OVERLAY_BODY.strip() in body, f"the overlay's body is not the skill's:\n{body}"
-        assert skills_of(agent(proj, "ch-test-engineer")) == [
-            "ch-test-engineer-fixlang", "ch-test-engineer-local"], (
-            skills_of(agent(proj, "ch-test-engineer")))
+        want = expected_preloads("ch-test-engineer", ["ch-test-engineer-fixlang"], overlay=True)
+        assert skills_of(agent(proj, "ch-test-engineer")) == want, (
+            skills_of(agent(proj, "ch-test-engineer")), want)
         ok(check(root, site))
     elif case == "edited-without-apply":
         (proj / OVERLAY).write_text(OVERLAY_BODY + "OVERLAY-EDIT-2: one more fact.\n")
@@ -929,8 +944,24 @@ def test_overlay_skill(case, site, tmp_path, monkeypatch):
         (proj / OVERLAY).unlink()
         out = ok(apply(root, site))
         assert not sk.parent.exists(), f"--apply left the overlay skill of a deleted overlay:\n{out}"
-        assert skills_of(agent(proj, "ch-test-engineer")) == ["ch-test-engineer-fixlang"]
+        want = expected_preloads("ch-test-engineer", ["ch-test-engineer-fixlang"], overlay=False)
+        assert skills_of(agent(proj, "ch-test-engineer")) == want, (
+            skills_of(agent(proj, "ch-test-engineer")), want)
         ok(check(root, site))
+    elif case == "planted-wrong-order":
+        # the expectation can fail: the derived list with the overlay moved first is not it, and
+        # --check fails on the installed file carrying it
+        want = expected_preloads("ch-test-engineer", ["ch-test-engineer-fixlang"], overlay=True)
+        wrong = [want[-1]] + want[:-1]
+        f = proj / ".claude" / "agents" / "ch-test-engineer.md"
+        f.write_text("".join(f"skills: [{', '.join(wrong)}]\n" if ln.startswith("skills:")
+                             else ln for ln in f.read_text(encoding="utf-8")
+                             .splitlines(keepends=True)), encoding="utf-8")
+        assert skills_of(agent(proj, "ch-test-engineer")) == wrong != want
+        c = check(root, site)
+        cout = iu.out_of(c)
+        assert c.returncode == 1, f"a wrong preload order passed --check:\n{cout}"
+        assert has_line(cout, "ch-test-engineer.md", "--apply"), cout
     else:
         raise AssertionError(case)
 
