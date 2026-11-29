@@ -4759,7 +4759,8 @@ class Store:
         """Clear many `(linkage, concept_id, entity_id)` links at once: the bits
         in the bound partition's fragments, the `entity_links` rows in ONE
         set-based delete, and one `unlink` event per removed link in one log
-        write. Returns the links whose bit was set; only those are logged.
+        write. Returns the relational rows the delete took; exactly those are
+        logged as `unlink` (L333 (2)).
 
         Task 31.1 R6 fold (bug-352, ruling L325 (1), 2026-11-27): the GMD
         re-derive clears the previous version's links on the rows it keeps,
@@ -4773,29 +4774,38 @@ class Store:
         for ln, _c, _e in items:
             if ln not in lids:
                 lids[ln] = self.get_linkage_id(ln)
-        present = []
         for ln, c, e in items:
             frag = self._load_fragment(ln)
             bit = self._pack(c, e)
             if bit in frag:
                 frag.discard(bit)
                 self._dirty_fragments.add(ln)
-                # counted and logged only when the bit was set (bsd-311r6
-                # c-M1, L330 (3)): a `rel:` evidence key whose link is
-                # already gone is no removal
-                present.append((ln, c, e))
+        con = self._connect()
+        # What is removed is read from the RELATIONAL rows the delete takes, not
+        # from the fragment bits (ruling L333 (2), bsd-311r6 f2-M1): a row whose
+        # bit had drifted away is still a link removed, and a bit with no row is
+        # none. One read over the items' two id sets, filtered to the exact keys.
+        by_lid = {lid: ln for ln, lid in lids.items()}
+        want = {(e, lids[ln], c) for ln, c, e in items}
+        e_ids = sorted({e for _l, _c, e in items})
+        c_ids = sorted({c for _l, c, _e in items})
+        present = [
+            (by_lid[int(r[1])], int(r[2]), int(r[0]))
+            for r in con.execute(
+                f"SELECT entity_id, linkage_id, concept_id FROM entity_links "
+                f"WHERE entity_id IN ({', '.join('?' for _ in e_ids)}) "
+                f"AND concept_id IN ({', '.join('?' for _ in c_ids)})",
+                (*e_ids, *c_ids)).fetchall()
+            if (int(r[0]), int(r[1]), int(r[2])) in want]
         log_on = _log_enabled() and not self._replay_mode
         names = self._names_of([c for _l, c, _e in present] + [e for _l, _c, e in present]) \
             if log_on else {}
-        con = self._connect()
         bulk_write(
             con,
             "DELETE FROM entity_links USING {view} v WHERE entity_links.entity_id = v.entity_id "
             "AND entity_links.linkage_id = v.linkage_id "
             "AND entity_links.concept_id = v.concept_id",
             ["entity_id", "linkage_id", "concept_id"],
-            # every item, set or not: a relational row whose bit is missing
-            # (fragment drift) must not outlive the unlink either
             [(e, lids[ln], c) for ln, c, e in items],
             types={"entity_id": "int64", "linkage_id": "int64", "concept_id": "int64"},
             view="_rmx_bulk_unlinks",
@@ -5911,7 +5921,8 @@ class Store:
                                       span_end=r["span_end"], detail=r["detail"]))
         return rows
 
-    def take_file_evidence(self, file: str, entity_ids: "Iterable[int]") -> "list[dict]":
+    def take_file_evidence(self, file: str, entity_ids: "Iterable[int]", *,
+                           keep_concepts: "Iterable[int]" = ()) -> "list[dict]":
         """Delete the NON-`rel:` evidence rows recorded from `file` whose entity
         side is one of `entity_ids`, and return them (same shape as
         `take_rel_evidence_at`). Each delete is logged as `evidence_delete`,
@@ -5922,11 +5933,19 @@ class Store:
         relpath, so this is the record's own previous output on the rows it
         rewrites. Under R6 those rows can be kept across an edit (bug-353's
         lenient doc row), and the record only adds, so its old `related-to`
-        and `defines` links and their evidence would outlive the text."""
+        and `defines` links and their evidence would outlive the text.
+
+        Never taken (ruling L333 (1), bsd-311r6 f2-S1): a row whose concept side
+        is in `keep_concepts` (the caller's keep rule keeps that link, so its
+        evidence stays with it), and a learned row (`detail` starting `learned
+        from grep`): its link is not the record's."""
         ids = sorted({int(i) for i in entity_ids})
         if not ids:
             return []
         marks = ", ".join("?" for _ in ids)
+        keep = sorted({int(i) for i in keep_concepts})
+        keep_sql = (f" AND concept_id NOT IN ({', '.join('?' for _ in keep)})" if keep else "")
+        learned_sql = " AND COALESCE(detail, '') NOT LIKE 'learned from grep%'"
         con = self._connect()
         rows = [
             {"concept_id": int(r[0]), "entity_id": int(r[1]), "linkage_id": int(r[2]),
@@ -5937,14 +5956,17 @@ class Store:
                 "ev.line, ev.span_end, ev.detail FROM linkage_evidence ev "
                 "JOIN linkage_types lt ON lt.id = ev.linkage_id "
                 f"WHERE ev.file = ? AND ev.entity_id IN ({marks}) "
-                "AND COALESCE(ev.detail, '') NOT LIKE 'rel: %' "
-                "ORDER BY ev.entity_id, ev.concept_id, ev.line",
-                (file, *ids)).fetchall()]
+                "AND COALESCE(ev.detail, '') NOT LIKE 'rel: %'"
+                + keep_sql.replace("concept_id", "ev.concept_id")
+                + learned_sql.replace("detail", "ev.detail")
+                + " ORDER BY ev.entity_id, ev.concept_id, ev.line",
+                (file, *ids, *keep)).fetchall()]
         if not rows:
             return []
         con.execute(
             f"DELETE FROM linkage_evidence WHERE file = ? AND entity_id IN ({marks}) "
-            "AND COALESCE(detail, '') NOT LIKE 'rel: %'", (file, *ids))
+            "AND COALESCE(detail, '') NOT LIKE 'rel: %'" + keep_sql + learned_sql,
+            (file, *ids, *keep))
         self._maybe_commit(con)
         if _log_enabled() and not self._replay_mode:
             names = self._names_of([r["concept_id"] for r in rows]
