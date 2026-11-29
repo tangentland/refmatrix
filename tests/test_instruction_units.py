@@ -838,7 +838,10 @@ _SKILLS = {
     "lane-verify": ("L", (_TE, _IM, _BSD), 6_000,
                     (("checklist", "Bash", "main", None, "context", "gate"),)),
     "brief": ("T", (), 6_000, (("checklist", "Agent", "main", None, "context", "gate"),)),
-    "bsd-pass": ("T", (_BSD,), 6_000, (("checklist-lead", "Agent", "main", None, "gate", None),)),
+    # bsd-pass r4 (the user's approved text, 2026-11-29: repeats, patterns, misleading docs) is
+    # 8,711 B; the limit moved to 10,000 B with it, as release-deploy's (#preloads, amended).
+    "bsd-pass": ("T", (_BSD,), 10_000,
+                 (("checklist-lead", "Agent", "main", None, "gate", None),)),
     "self-audit": ("T", (_IM, _TE, _AR, _BSD), 6_000, ()),
     "dispatch-red-green": ("P", (_TE, _IM), 6_000, (("lead", "Agent", "main", None, "gate", None),)),
     "mutation-loop": ("P", (_TE,), 6_000, (("checklist", "Bash", "any", None, "gate", None),)),
