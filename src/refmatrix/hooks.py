@@ -886,8 +886,14 @@ def install(
         comp = compose.load(project_root, roster)
         if comp is None:
             artifacts = render_artifacts(project_root)
+            if apply:
+                compose.preflight(project_root, artifacts)
         else:
             composed = compose.render(project_root, comp)
+            if apply:
+                # bsd-h1c1 r1 M2: refuse an unreadable or unwritable target before the git
+                # hooks and settings.json are written, not after
+                compose.preflight(project_root, composed.files, composed.orphans)
 
     if git:
         out.extend(_install_git_hooks(project_root, apply=apply, force=force))

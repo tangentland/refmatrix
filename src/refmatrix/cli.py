@@ -10425,6 +10425,11 @@ def install_hooks(git, claude, briefing, agent_env, search, apply, force, scope,
     if check_only and roster_opt is not None:
         raise click.UsageError("--roster records a composition; --check writes nothing "
                                "(run --apply --roster first)")
+    if roster_opt is not None and scope != "project":
+        # bsd-h1c1 r1 M3 (L332): a composition is a project's; at user scope it was ignored
+        # with exit 0
+        raise click.UsageError("--roster composes a project; it cannot be used with "
+                               "--scope user")
     if check_only:
         # The report is printed in both cases: a clean check still lists the local files
         # (task-I1.b1 #d5), and agent/command drift is printed without failing (#agents-leg).

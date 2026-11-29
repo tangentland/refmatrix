@@ -206,6 +206,7 @@ def load(project_root: "Path | str", roster_arg: "str | None" = None) -> "Compos
     roster = parse_roster_arg(roster_arg) if roster_arg is not None else rec.get("roster")
     if roster is None:
         return None
+    refuse_user_level(project_root)
     problems: "list[str]" = []
     agents, commands = _roster_names(roster, problems)
     stacks = rec.get("stacks")
@@ -237,6 +238,21 @@ def load(project_root: "Path | str", roster_arg: "str | None" = None) -> "Compos
     return Composition(roster=roster, agents=agents, commands=commands, include=include,
                        exclude=exclude, practices=practices, record=rec,
                        recorded_detected=det if isinstance(det, dict) else {})
+
+
+def refuse_user_level(project_root: Path) -> None:
+    """bsd-h1c1 r1 M4 (L332): with no project store `rmx` falls back to the global root, whose
+    project dir is the user's home, so a composition there would write every agent and command
+    into `~/.claude/agents` and `~/.claude/commands`, at user level for every project. A
+    composition never runs there: refused, naming the directory."""
+    from refmatrix import taxonomy
+    here = Path(project_root).resolve()
+    homes = {Path.home().resolve(), taxonomy.user_home().resolve().parent}
+    if here in homes:
+        raise ComposeRefused([f"--roster: {here} is not a project (no project .refmatrix/ here; "
+                              "the global store's directory is the user's home). Run it in a "
+                              "project after `rmx init`; a composition never writes "
+                              "~/.claude/agents or ~/.claude/commands"])
 
 
 def init_roster(project_root: Path, *, agents: bool) -> "str | None":
@@ -304,9 +320,9 @@ def is_generated_overlay(data: bytes) -> bool:
     return any(ln.startswith(f"{OVERLAY_KEY}: .claude/agents/") for ln in head.splitlines())
 
 
-def with_skills(core: str, names: "list[str]") -> str:
+def with_skills(core: str, names: "list[str]", name: str = "?") -> str:
     """The core plus ONE `skills:` flow-list line before its frontmatter closes (D3). No skill,
-    no line: the core byte for byte."""
+    no line: the core byte for byte. A core that already has a `skills:` line is refused."""
     if not names:
         return core
     lines = core.splitlines(keepends=True)
@@ -315,6 +331,11 @@ def with_skills(core: str, names: "list[str]") -> str:
     close = next((i for i in range(1, len(lines)) if lines[i].rstrip("\n") == "---"), None)
     if close is None:
         raise ComposeRefused(["an agent core's frontmatter is not closed"])
+    # bsd-h1c1 r1 M5 (L332): a core that already carries `skills:` would get a second key, and
+    # skills_line reads the last one, so --check would class the file generated. Refused.
+    if any(ln.startswith("skills:") for ln in lines[1:close]):
+        raise ComposeRefused([f"an agent core already has a `skills:` line (`{name}`); a core "
+                              "carries none, the render writes it (task-H1.b D7)"])
     return "".join(lines[:close] + [f"skills: [{', '.join(names)}]\n"] + lines[close:])
 
 
@@ -610,7 +631,8 @@ def render(project_root: "Path | str", comp: Composition, *, strict: bool = True
                 f"(PRELOAD_BUDGET_BYTES, {PRELOAD_BUDGET_ENV}); the list:"
                 + "".join(f"\n    {role}: {n} {b:,} B" for n, b in sizes))
         rel = f".claude/agents/{role}.md"
-        rend.files[rel] = with_skills(cores[f"{role}.md"], names).encode("utf-8")
+        rend.files[rel] = with_skills(cores[f"{role}.md"], names,
+                                      f"templates/agents/{role}.md").encode("utf-8")
         rend.kinds[rel] = "agent"
     cmds = init_agents.packaged_md("commands")
     for name in comp.commands:
@@ -648,6 +670,40 @@ def summary(comp: Composition) -> str:
 
 # ---- the one writer ---------------------------------------------------------------------------
 
+def preflight(project_root: Path, files: "dict[str, bytes]",
+              orphans: "list[Orphan] | None" = None) -> None:
+    """bsd-h1c1 r1 M2 (L332): every target the writer will read, write or remove must be
+    readable and writable, checked BEFORE any write. A chmod-000 agent used to raise a
+    traceback from `write_files` after the git hooks and settings.json were already written;
+    now each such target is named in one ComposeRefused (exit 1), as `--check` names it."""
+    import os
+    problems: "list[str]" = []
+    for rel in sorted(files):
+        target = Path(project_root) / rel
+        if target.exists():
+            try:
+                current = target.read_bytes()
+            except OSError as e:
+                problems.append(f"{rel}: cannot read it ({type(e).__name__}: {e.strerror or e}); "
+                                "fix its permissions")
+                continue
+            if current != files[rel] and not os.access(target, os.W_OK):
+                problems.append(f"{rel}: cannot write it (not writable); fix its permissions")
+            continue
+        d = target.parent
+        while not d.exists() and d != d.parent:
+            d = d.parent
+        if not os.access(d, os.W_OK | os.X_OK):
+            problems.append(f"{rel}: cannot create it ({d} is not writable); fix its "
+                            "permissions")
+    for o in orphans or []:
+        parent = (Path(project_root) / o.rel).parent
+        if not os.access(parent, os.W_OK | os.X_OK):
+            problems.append(f"{o.rel}: cannot remove it ({parent} is not writable)")
+    if problems:
+        raise ComposeRefused(problems)
+
+
 def write_files(project_root: Path, files: "dict[str, bytes]", kinds: "dict[str, str]", *,
                 apply: bool, force: bool, orphans: "list[Orphan] | None" = None) -> "list[str]":
     """Write `files` into the project and remove `orphans`: the one copy loop (`rmx init`,
@@ -664,7 +720,10 @@ def write_files(project_root: Path, files: "dict[str, bytes]", kinds: "dict[str,
     - `packaged`: a differing copy only under `--force`.
 
     A stale orphan is removed (and its emptied skill directory); an edited one only under
-    `--force`."""
+    `--force`. Every target is checked first (`preflight`): an unreadable or unwritable one
+    refuses the whole write, named."""
+    if apply:
+        preflight(project_root, files, orphans)
     out: "list[str]" = []
     for rel, data in sorted(files.items()):
         kind = kinds.get(rel, "packaged")
