@@ -1,0 +1,30 @@
+# local-lane slot=rmxtest1 sha=4dce8ad48993f3653b1f51bcf3ccaa9653d60859 start=2026-11-29 01:55:44 load={ 4.47 6.04 6.58 }
+pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest1/lane/runs.noindex/l336-mut-c-4dce8ad4.kRcR/src/refmatrix as checked-hash (bug-037)
+..F..                                                                    [100%]
+=================================== FAILURES ===================================
+____ test_preload_guard_fails_on_a_planted_input[overlay-local-md-missing] _____
+
+plant = 'overlay-local-md-missing'
+composed_copy = PosixPath('/private/tmp/pytest-of-rmxtest1/pytest-860/composed0/co')
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest1/pytest-860/test_preload_guard_fails_on_a_2')
+
+    @pytest.mark.parametrize("plant", sorted(_PRELOAD_PLANTS))
+    def test_preload_guard_fails_on_a_planted_input(plant, composed_copy, tmp_path):
+        """L336's must-fail cases, on a copy of the composed copy's `.claude/`: an overlay skill
+        also listed by a second agent; its `.local.md` missing; a hand-written `<role>-local` (no
+        `generated-from`) listed with no bind. Each is reported; the unplanted copy is clean."""
+        tree = tmp_path / "t"
+        shutil.copytree(composed_copy / ".claude", tree / ".claude", symlinks=True)
+        assert preload_problems(tree) == [], "the unplanted composed copy is not clean"
+        _plant_preloads(tree / ".claude", plant)
+        problems = preload_problems(tree)
+>       assert any(_PRELOAD_PLANTS[plant] in p for p in problems), problems
+E       AssertionError: []
+E       assert False
+E        +  where False = any(<generator object test_preload_guard_fails_on_a_planted_input.<locals>.<genexpr> at 0x1171ac820>)
+
+tests/test_instruction_units.py:1088: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_instruction_units.py::test_preload_guard_fails_on_a_planted_input[overlay-local-md-missing]
+1 failed, 4 passed in 2.66s
+exit 1
