@@ -769,6 +769,8 @@ def _b1_measure(root: Path, d: str, citer: str, target: str) -> dict:
             "SELECT count(*) FROM entity_links el JOIN entities o ON o.id = el.entity_id "
             "JOIN entities c ON c.id = el.concept_id WHERE o.name = ? AND c.name = 'note-manual'"),
             (sec,)),
+        "#sec pinned": _b1_count(root, "SELECT count(*) FROM entities WHERE name = ? "
+                                       "AND protected = 1", (sec,)),
         "learned query/zanzibar on #sec": _b1_count(root, (
             "SELECT count(*) FROM entity_links el JOIN entities o ON o.id = el.entity_id "
             "JOIN entities c ON c.id = el.concept_id WHERE o.name = ? "
@@ -785,18 +787,14 @@ def _b1_plant(d: str) -> None:
     _invoke(["link", "--no-protect", "note-manual", f"{d}#sec"])
     _invoke(["add", "concept", "query/zanzibar"])
     _invoke(["link", "--no-protect", "query/zanzibar", f"{d}#sec"])
-    pinned = _rows(_root_of_env(), "SELECT protected FROM entities WHERE name = ?", (f"{d}#sec",))
-    assert pinned and not pinned[0][0], f"fixture: {d}#sec was pinned by the plant: {pinned}"
 
-
-def _root_of_env() -> Path:
-    return Path(os.environ["REFMATRIX_ROOT"])
 
 
 def _b1_assert(before: dict, after: dict, d: str, target: str, what: str) -> None:
     pre = {k: v for k, v in before.items() if not v and k not in (
-        "quokka on #sec", "narwhal on #sec", "part-of child->root")}
+        "quokka on #sec", "narwhal on #sec", "part-of child->root", "#sec pinned")}
     assert not pre, f"fixture ({what}): the first version did not write {sorted(pre)}: {before}"
+    assert not before["#sec pinned"], f"fixture ({what}): the plant pinned #sec: {before}"
     gone = ["zanzibar on #sec", "zebrafish on #sec", f"depends-on {d}->{target}",
             "part-of child->#sec"]
     new = ["quokka on #sec", "narwhal on #sec", "part-of child->root"]
