@@ -13,12 +13,22 @@ repo-sized tree. That is the lock-holding wedge class of bug-085. Pinned here: a
 `_ingest_markdown_gmd`). Attribution is by the `progress_cb` phase current at each yield.
 
 S2 (#s2). A GMD pass that raises is printed to the daemon's stderr log and nowhere else; the
-caller sees `ingested N entities`, exit 0. Pinned: through the REAL daemon, a tree holding one
-markdown file whose frontmatter `id:` is a list (`id: [a, b]`) -- real input; it makes
-`ingest_gmd_paths` raise `TypeError: cannot use 'list' as a dict key` (probed 2026-11-14), so
-nothing is patched -- the `ingest_path` op's result carries a GMD-failure count > 0 (any int
-field whose key names `gmd`), and `rmx ingest <dir>` prints an `Error:` line naming the GMD
-pass and exits non-zero (the `_say_vector_delete_failures` shape).
+caller sees `ingested N entities`, exit 0. Pinned: through the REAL daemon, with
+`ingest_gmd_paths` made to raise, the `ingest_path` op's result carries a GMD-failure count > 0
+(any int field whose key names `gmd`), and `rmx ingest <dir>` prints an `Error:` line naming the
+GMD pass and exits non-zero (the `_say_vector_delete_failures` shape).
+
+The raising input (task 31.1 R4, ruling L112a, 2026-11-29). Until 31.1 it was real: a markdown
+file whose frontmatter `id:` is a list made `ingest_gmd_paths` raise `TypeError: cannot use
+'list' as a dict key` (probed 2026-11-14). 31.1 R1 makes that file a per-file refusal (it is
+skipped and named, `tests/test_gmd_frontmatter_refusal.py`), so the pass no longer raises on it.
+The S2 tests now run the registered patch `tests/fixtures/rmx_gmd_pass_raises.py`
+(`workflow/test_mock_registry.md`), which replaces `refmatrix.ingest_gmd.ingest_gmd_paths` -- a
+dependency of the unit, never the unit -- with a function raising `RuntimeError("injected GMD
+pass failure")`. On the daemon routes the daemon is started AS that script in the foreground
+(`daemon start --no-watch --no-detach`, registered on the sandbox spawn ledger) and driven by the
+unpatched `rmx`; on the in-process route the CLI is that script. The socket, the op, the CLI and
+the job record stay real.
 
 M1 (#m1). `rmx ingest <FILE>` reaches `refuse_file_target` only inside `ingest_path`, after
 `_store(write=True)`: with the daemon BUSY the user reads "busy -- writes go through the
@@ -27,7 +37,8 @@ SIGSTOPped, so it is alive and does not answer ping -- the state `require_daemon
 busy -- and resumed before teardown.
 
 Every store is a throwaway under a SHORT `short_root()` root (macOS `sun_path`); the daemons are
-spawned by the dev `rmx` with this checkout's code (PYTHONPATH). No mocks.
+spawned by the dev `rmx` (or the patch script) with this checkout's code (PYTHONPATH). The one
+patch is the registered `ingest_gmd_paths` raise above, used by the S2 tests only.
 """
 from __future__ import annotations
 
@@ -36,6 +47,7 @@ import os
 import shutil
 import signal
 import subprocess
+import sys
 import time
 from pathlib import Path
 
@@ -58,9 +70,9 @@ CALL_GRAPH = (".tldr/cache/call_graph.json", {"edges": [
      "to_file": "src/pkg/a.py", "to_func": "bye"}]})
 CACHES = {"metadata": METADATA, "call_graph": CALL_GRAPH, "none": None}
 
-# Real input that makes `ingest_gmd_paths` raise (a list-valued frontmatter `id:`).
-BAD_MD = ('---\ngmd: "0.1"\nid: [a, b]\ntitle: "bad"\ntags: [t]\n---\n\n'
-          "# Bad {#root}\n\nA list id.\n")
+# The registered patch (task 31.1 R4): `rmx` with `ingest_gmd_paths` raising.
+PATCHED_RMX = REPO / "tests" / "fixtures" / "rmx_gmd_pass_raises.py"
+PATCHED_MESSAGE = "injected GMD pass failure"
 
 
 def _gmd(doc_id: str, i: int) -> str:
@@ -68,17 +80,21 @@ def _gmd(doc_id: str, i: int) -> str:
             f"# {doc_id} {{#root}}\n\n## Part {i} {{#p{i}}}\n\nBody {i} about frobnication.\n")
 
 
-def _project(base: Path, cache: str, *, bad: bool = False, n_md: int = 3) -> Path:
+def _project(base: Path, cache: str, *, n_md: int = 3, extra: "dict | None" = None) -> Path:
+    """A code+docs tree: one Python file, `n_md` GMD docs, `extra` ({relpath: str | bytes}) and
+    the tldr cache named by `cache`."""
     proj = base / "proj"
     files = {"src/pkg/a.py": "def hello():\n    return bye()\n\n\ndef bye():\n    return 1\n"}
     for i in range(n_md):
         files[f"docs/d{i:02d}.md"] = _gmd(f"d{i:02d}", i)
-    if bad:
-        files["docs/bad.md"] = BAD_MD
+    files.update(extra or {})
     for rel, text in files.items():
         p = proj / rel
         p.parent.mkdir(parents=True, exist_ok=True)
-        p.write_text(text)
+        if isinstance(text, bytes):
+            p.write_bytes(text)
+        else:
+            p.write_text(text)
     if CACHES[cache] is not None:
         rel, payload = CACHES[cache]
         p = proj / rel
@@ -112,6 +128,44 @@ def _start(root: Path, env: dict) -> None:
             return
         time.sleep(0.5)
     raise AssertionError(f"daemon socket never appeared under {root}")
+
+
+def _patched(env: dict, *args: str, timeout: int = 300) -> subprocess.CompletedProcess:
+    """The CLI as the registered patch script (task 31.1 R4): `ingest_gmd_paths` raises."""
+    return subprocess.run([sys.executable, str(PATCHED_RMX), *args], env=env,
+                          capture_output=True, text=True, timeout=timeout)
+
+
+def _start_patched(root: Path, env: dict) -> subprocess.Popen:
+    """The daemon AS the patch script, in the foreground (task 31.1 `#r4-where`): registered on
+    the sandbox spawn ledger, its store under the `short_root` the `base` fixture made. Stop it
+    with `_stop_patched`."""
+    from refmatrix import daemon as daemon_mod
+    log = (root / "patched-daemon.out").open("wb")
+    proc = subprocess.Popen([sys.executable, str(PATCHED_RMX), "daemon", "start", "--no-watch",
+                             "--no-detach"], env=env, stdout=log, stderr=subprocess.STDOUT)
+    log.close()
+    for _ in range(240):
+        if proc.poll() is not None:
+            break
+        if daemon_mod.ping(root):
+            rmx_sandbox.register_spawn(proc.pid, root, "31.1 R4: the patched foreground daemon")
+            return proc
+        time.sleep(0.25)
+    out = (root / "patched-daemon.out").read_text(errors="replace")
+    proc.kill()
+    raise AssertionError(f"the patched daemon never answered under {root} "
+                         f"(exit {proc.poll()}):\n{out[-2000:]}")
+
+
+def _stop_patched(proc: subprocess.Popen, env: dict) -> None:
+    _rmx(env, "daemon", "stop", timeout=120)
+    try:
+        proc.wait(timeout=60)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        proc.wait(timeout=10)
+        raise AssertionError("the patched foreground daemon did not exit on `rmx daemon stop`")
 
 
 @pytest.fixture
@@ -164,19 +218,20 @@ def test_s1_a_cooperative_ingest_yields_during_the_markdown_gmd_pass(base, cache
 
 
 @pytest.fixture(params=["metadata", "none"])
-def bad_tree_daemon(base, request):
-    proj = _project(base, request.param, bad=True)
+def patched_daemon(base, request):
+    """A clean tree, its daemon the patch script: the GMD pass raises (task 31.1 R4)."""
+    proj = _project(base, request.param)
     root, env = _init(proj)
-    _start(root, env)
+    proc = _start_patched(root, env)
     try:
         yield {"proj": proj, "root": root, "env": env}
     finally:
-        _rmx(env, "daemon", "stop", timeout=120)
+        _stop_patched(proc, env)
 
 
-def test_s2_the_ingest_op_result_counts_a_failed_gmd_pass(bad_tree_daemon):
+def test_s2_the_ingest_op_result_counts_a_failed_gmd_pass(patched_daemon):
     from refmatrix import daemon as daemon_mod
-    c = bad_tree_daemon
+    c = patched_daemon
     r = daemon_mod.call(c["root"], "ingest_path", {"path": str(c["proj"])},
                         timeout=180, retries=0)
     assert r.get("ok"), f"the ingest op itself failed: {r}"
@@ -185,24 +240,30 @@ def test_s2_the_ingest_op_result_counts_a_failed_gmd_pass(bad_tree_daemon):
               if "gmd" in k.lower() and isinstance(v, int) and not isinstance(v, bool)}
     assert any(v > 0 for v in counts.values()), (
         f"a GMD pass that raised is not counted in the op result: {res}")
+    assert PATCHED_MESSAGE in str(res.get("gmd_pass_error")), (
+        f"the op result does not carry the patched pass's error: {res}")
 
 
 @pytest.mark.parametrize("route", ["daemon", "in_process"])
 def test_s2_rmx_ingest_fails_loudly_naming_the_gmd_pass(base, route):
-    proj = _project(base, "metadata", bad=True)
+    """`daemon`: the daemon is the patch script, the CLI the unpatched `rmx`. `in_process`: no
+    daemon, the CLI is the patch script (task 31.1 R4)."""
+    proj = _project(base, "metadata")
     root, env = _init(proj)
-    if route == "daemon":
-        _start(root, env)
+    proc = _start_patched(root, env) if route == "daemon" else None
     try:
-        r = _rmx(env, "ingest", str(proj))
+        r = _rmx(env, "ingest", str(proj)) if route == "daemon" else _patched(env, "ingest",
+                                                                               str(proj))
     finally:
-        if route == "daemon":
-            _rmx(env, "daemon", "stop", timeout=120)
+        if proc is not None:
+            _stop_patched(proc, env)
     out = r.stdout + r.stderr
     errs = [ln for ln in out.splitlines() if ln.startswith("Error:")]
     assert r.returncode != 0, f"`rmx ingest` exited 0 after the GMD pass failed:\n{out}"
     assert any("gmd" in ln.lower() for ln in errs), (
         f"no `Error:` line naming the GMD pass; Error lines: {errs}\n{out}")
+    assert any(PATCHED_MESSAGE in ln for ln in errs), (
+        f"the `Error:` line does not carry the patched pass's error: {errs}\n{out}")
 
 
 def test_s2_guard_a_clean_tree_ingests_quietly(base):

@@ -1,0 +1,565 @@
+# mini-lane slot=rmxtest1 sha=e221537a9dd62f05d1316be2b9ee6d8cf7f8caf6 host=Todds-Mac-mini.local macOS 15.3.2 py=Python 3.14.10 start=2026-11-29 05:46:45 load={ 1.11 1.28 1.23 } nofile=65536
+pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest1/lane/runs/311-red-m9.rDEc/src/refmatrix as checked-hash (bug-037)
+...FFFFFF........................................FFFF.....FF..           [100%]
+=================================== FAILURES ===================================
+________ test_ac1_every_other_shape_parses_as_at_base[empty-id-strict] _________
+
+scratch = PosixPath('/private/tmp/rmx-3jb0uchz/t/fm-chjr8wmk')
+shape = 'empty-id', mode = 'strict'
+
+    @pytest.mark.parametrize("mode", MODES)
+    @pytest.mark.parametrize("shape", sorted(KEPT))
+    def test_ac1_every_other_shape_parses_as_at_base(scratch, shape, mode):
+        """Characterization (passes at base): the eleven odd shapes and the empty values keep their
+        base result (`#fact-other-shapes`, `#r1-empty`); `doc_id` and `title` are always `str`.
+        Kills mutation 9 (an empty `id:` refused too) on the empty rows."""
+        text, want = KEPT[shape]
+        p = _put(scratch / f"{shape}.md", text)
+        expected = want[mode]
+        if isinstance(expected, type):
+            with pytest.raises(expected):
+                _parse(p, mode)
+            return
+>       doc = _parse(p, mode)
+              ^^^^^^^^^^^^^^^
+
+tests/test_gmd_frontmatter_refusal.py:165: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_gmd_frontmatter_refusal.py:122: in _parse
+    return ingest_gmd.parse_gmd(p, **kw)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+path = PosixPath('/private/tmp/rmx-3jb0uchz/t/fm-chjr8wmk/empty-id.md')
+
+    def parse_gmd(path: Path, *, lenient: bool = False,
+                  project_root: "Path | None" = None,
+                  memory_ids: bool = False) -> GmdDoc | None:
+        """Parse a GMD doc.
+    
+        Strict (default): returns None unless the file carries `gmd:` frontmatter.
+    
+        `lenient=True` parses PLAIN markdown with the same machinery. The heading
+        tree, body lines, anchors and `part-of` containment all come from the
+        markdown structure itself — the only things frontmatter adds are the
+        explicit `id:`, `title:`, `tags:` and `imports:`, and of those only the id
+        matters for correctness (see `_lenient_doc_id`). `rel:` lines are still
+        read if present, so a plain file that happens to use them keeps its edges.
+    
+        This exists because the main ingest path must content-index markdown that
+        is NOT authored GMD — generated reports, vendored READMEs, sub-project
+        docs. Without it those files register as entities with no body terms and
+        are unretrievable by their own content at any k.
+        """
+        raw = path.read_text(encoding="utf-8")
+        lines = raw.splitlines()
+        fm, body_start = _parse_frontmatter(lines)
+        if fm.get("id") == [] and "id" in fm:  # M9 (scratch): refuse an empty id too
+>           raise ValueError("M9: empty id refused")
+E           ValueError: M9: empty id refused
+
+src/refmatrix/ingest_gmd.py:326: ValueError
+________ test_ac1_every_other_shape_parses_as_at_base[empty-id-lenient] ________
+
+scratch = PosixPath('/private/tmp/rmx-3jb0uchz/t/fm-wbng47h9')
+shape = 'empty-id', mode = 'lenient'
+
+    @pytest.mark.parametrize("mode", MODES)
+    @pytest.mark.parametrize("shape", sorted(KEPT))
+    def test_ac1_every_other_shape_parses_as_at_base(scratch, shape, mode):
+        """Characterization (passes at base): the eleven odd shapes and the empty values keep their
+        base result (`#fact-other-shapes`, `#r1-empty`); `doc_id` and `title` are always `str`.
+        Kills mutation 9 (an empty `id:` refused too) on the empty rows."""
+        text, want = KEPT[shape]
+        p = _put(scratch / f"{shape}.md", text)
+        expected = want[mode]
+        if isinstance(expected, type):
+            with pytest.raises(expected):
+                _parse(p, mode)
+            return
+>       doc = _parse(p, mode)
+              ^^^^^^^^^^^^^^^
+
+tests/test_gmd_frontmatter_refusal.py:165: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_gmd_frontmatter_refusal.py:122: in _parse
+    return ingest_gmd.parse_gmd(p, **kw)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+path = PosixPath('/private/tmp/rmx-3jb0uchz/t/fm-wbng47h9/empty-id.md')
+
+    def parse_gmd(path: Path, *, lenient: bool = False,
+                  project_root: "Path | None" = None,
+                  memory_ids: bool = False) -> GmdDoc | None:
+        """Parse a GMD doc.
+    
+        Strict (default): returns None unless the file carries `gmd:` frontmatter.
+    
+        `lenient=True` parses PLAIN markdown with the same machinery. The heading
+        tree, body lines, anchors and `part-of` containment all come from the
+        markdown structure itself — the only things frontmatter adds are the
+        explicit `id:`, `title:`, `tags:` and `imports:`, and of those only the id
+        matters for correctness (see `_lenient_doc_id`). `rel:` lines are still
+        read if present, so a plain file that happens to use them keeps its edges.
+    
+        This exists because the main ingest path must content-index markdown that
+        is NOT authored GMD — generated reports, vendored READMEs, sub-project
+        docs. Without it those files register as entities with no body terms and
+        are unretrievable by their own content at any k.
+        """
+        raw = path.read_text(encoding="utf-8")
+        lines = raw.splitlines()
+        fm, body_start = _parse_frontmatter(lines)
+        if fm.get("id") == [] and "id" in fm:  # M9 (scratch): refuse an empty id too
+>           raise ValueError("M9: empty id refused")
+E           ValueError: M9: empty id refused
+
+src/refmatrix/ingest_gmd.py:326: ValueError
+________ test_ac1_every_other_shape_parses_as_at_base[empty-id-memory] _________
+
+scratch = PosixPath('/private/tmp/rmx-3jb0uchz/t/fm-85wfk259')
+shape = 'empty-id', mode = 'memory'
+
+    @pytest.mark.parametrize("mode", MODES)
+    @pytest.mark.parametrize("shape", sorted(KEPT))
+    def test_ac1_every_other_shape_parses_as_at_base(scratch, shape, mode):
+        """Characterization (passes at base): the eleven odd shapes and the empty values keep their
+        base result (`#fact-other-shapes`, `#r1-empty`); `doc_id` and `title` are always `str`.
+        Kills mutation 9 (an empty `id:` refused too) on the empty rows."""
+        text, want = KEPT[shape]
+        p = _put(scratch / f"{shape}.md", text)
+        expected = want[mode]
+        if isinstance(expected, type):
+            with pytest.raises(expected):
+                _parse(p, mode)
+            return
+>       doc = _parse(p, mode)
+              ^^^^^^^^^^^^^^^
+
+tests/test_gmd_frontmatter_refusal.py:165: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_gmd_frontmatter_refusal.py:122: in _parse
+    return ingest_gmd.parse_gmd(p, **kw)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+path = PosixPath('/private/tmp/rmx-3jb0uchz/t/fm-85wfk259/empty-id.md')
+
+    def parse_gmd(path: Path, *, lenient: bool = False,
+                  project_root: "Path | None" = None,
+                  memory_ids: bool = False) -> GmdDoc | None:
+        """Parse a GMD doc.
+    
+        Strict (default): returns None unless the file carries `gmd:` frontmatter.
+    
+        `lenient=True` parses PLAIN markdown with the same machinery. The heading
+        tree, body lines, anchors and `part-of` containment all come from the
+        markdown structure itself — the only things frontmatter adds are the
+        explicit `id:`, `title:`, `tags:` and `imports:`, and of those only the id
+        matters for correctness (see `_lenient_doc_id`). `rel:` lines are still
+        read if present, so a plain file that happens to use them keeps its edges.
+    
+        This exists because the main ingest path must content-index markdown that
+        is NOT authored GMD — generated reports, vendored READMEs, sub-project
+        docs. Without it those files register as entities with no body terms and
+        are unretrievable by their own content at any k.
+        """
+        raw = path.read_text(encoding="utf-8")
+        lines = raw.splitlines()
+        fm, body_start = _parse_frontmatter(lines)
+        if fm.get("id") == [] and "id" in fm:  # M9 (scratch): refuse an empty id too
+>           raise ValueError("M9: empty id refused")
+E           ValueError: M9: empty id refused
+
+src/refmatrix/ingest_gmd.py:326: ValueError
+______ test_ac1_every_other_shape_parses_as_at_base[empty-list-id-strict] ______
+
+scratch = PosixPath('/private/tmp/rmx-3jb0uchz/t/fm-_fksfbuf')
+shape = 'empty-list-id', mode = 'strict'
+
+    @pytest.mark.parametrize("mode", MODES)
+    @pytest.mark.parametrize("shape", sorted(KEPT))
+    def test_ac1_every_other_shape_parses_as_at_base(scratch, shape, mode):
+        """Characterization (passes at base): the eleven odd shapes and the empty values keep their
+        base result (`#fact-other-shapes`, `#r1-empty`); `doc_id` and `title` are always `str`.
+        Kills mutation 9 (an empty `id:` refused too) on the empty rows."""
+        text, want = KEPT[shape]
+        p = _put(scratch / f"{shape}.md", text)
+        expected = want[mode]
+        if isinstance(expected, type):
+            with pytest.raises(expected):
+                _parse(p, mode)
+            return
+>       doc = _parse(p, mode)
+              ^^^^^^^^^^^^^^^
+
+tests/test_gmd_frontmatter_refusal.py:165: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_gmd_frontmatter_refusal.py:122: in _parse
+    return ingest_gmd.parse_gmd(p, **kw)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+path = PosixPath('/private/tmp/rmx-3jb0uchz/t/fm-_fksfbuf/empty-list-id.md')
+
+    def parse_gmd(path: Path, *, lenient: bool = False,
+                  project_root: "Path | None" = None,
+                  memory_ids: bool = False) -> GmdDoc | None:
+        """Parse a GMD doc.
+    
+        Strict (default): returns None unless the file carries `gmd:` frontmatter.
+    
+        `lenient=True` parses PLAIN markdown with the same machinery. The heading
+        tree, body lines, anchors and `part-of` containment all come from the
+        markdown structure itself — the only things frontmatter adds are the
+        explicit `id:`, `title:`, `tags:` and `imports:`, and of those only the id
+        matters for correctness (see `_lenient_doc_id`). `rel:` lines are still
+        read if present, so a plain file that happens to use them keeps its edges.
+    
+        This exists because the main ingest path must content-index markdown that
+        is NOT authored GMD — generated reports, vendored READMEs, sub-project
+        docs. Without it those files register as entities with no body terms and
+        are unretrievable by their own content at any k.
+        """
+        raw = path.read_text(encoding="utf-8")
+        lines = raw.splitlines()
+        fm, body_start = _parse_frontmatter(lines)
+        if fm.get("id") == [] and "id" in fm:  # M9 (scratch): refuse an empty id too
+>           raise ValueError("M9: empty id refused")
+E           ValueError: M9: empty id refused
+
+src/refmatrix/ingest_gmd.py:326: ValueError
+_____ test_ac1_every_other_shape_parses_as_at_base[empty-list-id-lenient] ______
+
+scratch = PosixPath('/private/tmp/rmx-3jb0uchz/t/fm-mnwcqp9d')
+shape = 'empty-list-id', mode = 'lenient'
+
+    @pytest.mark.parametrize("mode", MODES)
+    @pytest.mark.parametrize("shape", sorted(KEPT))
+    def test_ac1_every_other_shape_parses_as_at_base(scratch, shape, mode):
+        """Characterization (passes at base): the eleven odd shapes and the empty values keep their
+        base result (`#fact-other-shapes`, `#r1-empty`); `doc_id` and `title` are always `str`.
+        Kills mutation 9 (an empty `id:` refused too) on the empty rows."""
+        text, want = KEPT[shape]
+        p = _put(scratch / f"{shape}.md", text)
+        expected = want[mode]
+        if isinstance(expected, type):
+            with pytest.raises(expected):
+                _parse(p, mode)
+            return
+>       doc = _parse(p, mode)
+              ^^^^^^^^^^^^^^^
+
+tests/test_gmd_frontmatter_refusal.py:165: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_gmd_frontmatter_refusal.py:122: in _parse
+    return ingest_gmd.parse_gmd(p, **kw)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+path = PosixPath('/private/tmp/rmx-3jb0uchz/t/fm-mnwcqp9d/empty-list-id.md')
+
+    def parse_gmd(path: Path, *, lenient: bool = False,
+                  project_root: "Path | None" = None,
+                  memory_ids: bool = False) -> GmdDoc | None:
+        """Parse a GMD doc.
+    
+        Strict (default): returns None unless the file carries `gmd:` frontmatter.
+    
+        `lenient=True` parses PLAIN markdown with the same machinery. The heading
+        tree, body lines, anchors and `part-of` containment all come from the
+        markdown structure itself — the only things frontmatter adds are the
+        explicit `id:`, `title:`, `tags:` and `imports:`, and of those only the id
+        matters for correctness (see `_lenient_doc_id`). `rel:` lines are still
+        read if present, so a plain file that happens to use them keeps its edges.
+    
+        This exists because the main ingest path must content-index markdown that
+        is NOT authored GMD — generated reports, vendored READMEs, sub-project
+        docs. Without it those files register as entities with no body terms and
+        are unretrievable by their own content at any k.
+        """
+        raw = path.read_text(encoding="utf-8")
+        lines = raw.splitlines()
+        fm, body_start = _parse_frontmatter(lines)
+        if fm.get("id") == [] and "id" in fm:  # M9 (scratch): refuse an empty id too
+>           raise ValueError("M9: empty id refused")
+E           ValueError: M9: empty id refused
+
+src/refmatrix/ingest_gmd.py:326: ValueError
+______ test_ac1_every_other_shape_parses_as_at_base[empty-list-id-memory] ______
+
+scratch = PosixPath('/private/tmp/rmx-3jb0uchz/t/fm-3uqj92cd')
+shape = 'empty-list-id', mode = 'memory'
+
+    @pytest.mark.parametrize("mode", MODES)
+    @pytest.mark.parametrize("shape", sorted(KEPT))
+    def test_ac1_every_other_shape_parses_as_at_base(scratch, shape, mode):
+        """Characterization (passes at base): the eleven odd shapes and the empty values keep their
+        base result (`#fact-other-shapes`, `#r1-empty`); `doc_id` and `title` are always `str`.
+        Kills mutation 9 (an empty `id:` refused too) on the empty rows."""
+        text, want = KEPT[shape]
+        p = _put(scratch / f"{shape}.md", text)
+        expected = want[mode]
+        if isinstance(expected, type):
+            with pytest.raises(expected):
+                _parse(p, mode)
+            return
+>       doc = _parse(p, mode)
+              ^^^^^^^^^^^^^^^
+
+tests/test_gmd_frontmatter_refusal.py:165: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_gmd_frontmatter_refusal.py:122: in _parse
+    return ingest_gmd.parse_gmd(p, **kw)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+path = PosixPath('/private/tmp/rmx-3jb0uchz/t/fm-3uqj92cd/empty-list-id.md')
+
+    def parse_gmd(path: Path, *, lenient: bool = False,
+                  project_root: "Path | None" = None,
+                  memory_ids: bool = False) -> GmdDoc | None:
+        """Parse a GMD doc.
+    
+        Strict (default): returns None unless the file carries `gmd:` frontmatter.
+    
+        `lenient=True` parses PLAIN markdown with the same machinery. The heading
+        tree, body lines, anchors and `part-of` containment all come from the
+        markdown structure itself — the only things frontmatter adds are the
+        explicit `id:`, `title:`, `tags:` and `imports:`, and of those only the id
+        matters for correctness (see `_lenient_doc_id`). `rel:` lines are still
+        read if present, so a plain file that happens to use them keeps its edges.
+    
+        This exists because the main ingest path must content-index markdown that
+        is NOT authored GMD — generated reports, vendored READMEs, sub-project
+        docs. Without it those files register as entities with no body terms and
+        are unretrievable by their own content at any k.
+        """
+        raw = path.read_text(encoding="utf-8")
+        lines = raw.splitlines()
+        fm, body_start = _parse_frontmatter(lines)
+        if fm.get("id") == [] and "id" in fm:  # M9 (scratch): refuse an empty id too
+>           raise ValueError("M9: empty id refused")
+E           ValueError: M9: empty id refused
+
+src/refmatrix/ingest_gmd.py:326: ValueError
+___ test_ac9_the_lint_refuses_exactly_what_parse_gmd_refuses[list-id-inline] ___
+
+gate = PosixPath('/private/tmp/rmx-3jb0uchz/t/fmgate-vcf6u9b_')
+scratch = PosixPath('/private/tmp/rmx-3jb0uchz/t/fm-3f0k76g_')
+shape = 'list-id-inline'
+
+    @pytest.mark.parametrize("shape", sorted(PARITY_SHAPES))
+    def test_ac9_the_lint_refuses_exactly_what_parse_gmd_refuses(gate, scratch, shape):
+        """`bad-frontmatter-type` for `id`/`title` iff `parse_gmd` raises `GmdFrontmatterError`, for
+        the strict, lenient and `memory_ids` parses, and both equal the shape's verdict. RED at base on
+        the list rows (the lint says nothing on a list title and crashes on a list id; the ingester
+        does not refuse). Kills mutations 9, 10 and 12."""
+        text, refused = PARITY_SHAPES[shape]
+        f = _put(scratch / "one" / f"{shape}.md", text)
+        r = _lint(gate, f)
+        lint_refuses = any(i["code"] == "bad-frontmatter-type" for i in _issues(r))
+        verdicts = {}
+        for mode in MODES:
+            try:
+                _parse(f, mode)
+                verdicts[mode] = False
+            except Exception as e:  # noqa: BLE001 -- the verdict is the class
+                verdicts[mode] = type(e).__name__ == "GmdFrontmatterError"
+>       assert verdicts == {m: refused for m in MODES}, f"{shape}: parse_gmd refuses {verdicts}"
+E       AssertionError: list-id-inline: parse_gmd refuses {'strict': False, 'lenient': False, 'memory': False}
+E       assert {'lenient': F...trict': False} == {'lenient': T...strict': True}
+E         
+E         Differing items:
+E         {'strict': False} != {'strict': True}
+E         {'lenient': False} != {'lenient': True}
+E         {'memory': False} != {'memory': True}
+E         Use -v to get more diff
+
+tests/test_gmd_frontmatter_refusal.py:770: AssertionError
+___ test_ac9_the_lint_refuses_exactly_what_parse_gmd_refuses[list-id-items] ____
+
+gate = PosixPath('/private/tmp/rmx-3jb0uchz/t/fmgate-vcf6u9b_')
+scratch = PosixPath('/private/tmp/rmx-3jb0uchz/t/fm-0wa6hxy3')
+shape = 'list-id-items'
+
+    @pytest.mark.parametrize("shape", sorted(PARITY_SHAPES))
+    def test_ac9_the_lint_refuses_exactly_what_parse_gmd_refuses(gate, scratch, shape):
+        """`bad-frontmatter-type` for `id`/`title` iff `parse_gmd` raises `GmdFrontmatterError`, for
+        the strict, lenient and `memory_ids` parses, and both equal the shape's verdict. RED at base on
+        the list rows (the lint says nothing on a list title and crashes on a list id; the ingester
+        does not refuse). Kills mutations 9, 10 and 12."""
+        text, refused = PARITY_SHAPES[shape]
+        f = _put(scratch / "one" / f"{shape}.md", text)
+        r = _lint(gate, f)
+        lint_refuses = any(i["code"] == "bad-frontmatter-type" for i in _issues(r))
+        verdicts = {}
+        for mode in MODES:
+            try:
+                _parse(f, mode)
+                verdicts[mode] = False
+            except Exception as e:  # noqa: BLE001 -- the verdict is the class
+                verdicts[mode] = type(e).__name__ == "GmdFrontmatterError"
+>       assert verdicts == {m: refused for m in MODES}, f"{shape}: parse_gmd refuses {verdicts}"
+E       AssertionError: list-id-items: parse_gmd refuses {'strict': False, 'lenient': False, 'memory': False}
+E       assert {'lenient': F...trict': False} == {'lenient': T...strict': True}
+E         
+E         Differing items:
+E         {'strict': False} != {'strict': True}
+E         {'lenient': False} != {'lenient': True}
+E         {'memory': False} != {'memory': True}
+E         Use -v to get more diff
+
+tests/test_gmd_frontmatter_refusal.py:770: AssertionError
+_ test_ac9_the_lint_refuses_exactly_what_parse_gmd_refuses[list-title-inline] __
+
+gate = PosixPath('/private/tmp/rmx-3jb0uchz/t/fmgate-vcf6u9b_')
+scratch = PosixPath('/private/tmp/rmx-3jb0uchz/t/fm-kpaidiba')
+shape = 'list-title-inline'
+
+    @pytest.mark.parametrize("shape", sorted(PARITY_SHAPES))
+    def test_ac9_the_lint_refuses_exactly_what_parse_gmd_refuses(gate, scratch, shape):
+        """`bad-frontmatter-type` for `id`/`title` iff `parse_gmd` raises `GmdFrontmatterError`, for
+        the strict, lenient and `memory_ids` parses, and both equal the shape's verdict. RED at base on
+        the list rows (the lint says nothing on a list title and crashes on a list id; the ingester
+        does not refuse). Kills mutations 9, 10 and 12."""
+        text, refused = PARITY_SHAPES[shape]
+        f = _put(scratch / "one" / f"{shape}.md", text)
+        r = _lint(gate, f)
+        lint_refuses = any(i["code"] == "bad-frontmatter-type" for i in _issues(r))
+        verdicts = {}
+        for mode in MODES:
+            try:
+                _parse(f, mode)
+                verdicts[mode] = False
+            except Exception as e:  # noqa: BLE001 -- the verdict is the class
+                verdicts[mode] = type(e).__name__ == "GmdFrontmatterError"
+>       assert verdicts == {m: refused for m in MODES}, f"{shape}: parse_gmd refuses {verdicts}"
+E       AssertionError: list-title-inline: parse_gmd refuses {'strict': False, 'lenient': False, 'memory': False}
+E       assert {'lenient': F...trict': False} == {'lenient': T...strict': True}
+E         
+E         Differing items:
+E         {'strict': False} != {'strict': True}
+E         {'lenient': False} != {'lenient': True}
+E         {'memory': False} != {'memory': True}
+E         Use -v to get more diff
+
+tests/test_gmd_frontmatter_refusal.py:770: AssertionError
+__ test_ac9_the_lint_refuses_exactly_what_parse_gmd_refuses[list-title-items] __
+
+gate = PosixPath('/private/tmp/rmx-3jb0uchz/t/fmgate-vcf6u9b_')
+scratch = PosixPath('/private/tmp/rmx-3jb0uchz/t/fm-a640hhmw')
+shape = 'list-title-items'
+
+    @pytest.mark.parametrize("shape", sorted(PARITY_SHAPES))
+    def test_ac9_the_lint_refuses_exactly_what_parse_gmd_refuses(gate, scratch, shape):
+        """`bad-frontmatter-type` for `id`/`title` iff `parse_gmd` raises `GmdFrontmatterError`, for
+        the strict, lenient and `memory_ids` parses, and both equal the shape's verdict. RED at base on
+        the list rows (the lint says nothing on a list title and crashes on a list id; the ingester
+        does not refuse). Kills mutations 9, 10 and 12."""
+        text, refused = PARITY_SHAPES[shape]
+        f = _put(scratch / "one" / f"{shape}.md", text)
+        r = _lint(gate, f)
+        lint_refuses = any(i["code"] == "bad-frontmatter-type" for i in _issues(r))
+        verdicts = {}
+        for mode in MODES:
+            try:
+                _parse(f, mode)
+                verdicts[mode] = False
+            except Exception as e:  # noqa: BLE001 -- the verdict is the class
+                verdicts[mode] = type(e).__name__ == "GmdFrontmatterError"
+>       assert verdicts == {m: refused for m in MODES}, f"{shape}: parse_gmd refuses {verdicts}"
+E       AssertionError: list-title-items: parse_gmd refuses {'strict': False, 'lenient': False, 'memory': False}
+E       assert {'lenient': F...trict': False} == {'lenient': T...strict': True}
+E         
+E         Differing items:
+E         {'strict': False} != {'strict': True}
+E         {'lenient': False} != {'lenient': True}
+E         {'memory': False} != {'memory': True}
+E         Use -v to get more diff
+
+tests/test_gmd_frontmatter_refusal.py:770: AssertionError
+___ test_ac9_the_lint_refuses_exactly_what_parse_gmd_refuses[plain-list-id] ____
+
+gate = PosixPath('/private/tmp/rmx-3jb0uchz/t/fmgate-vcf6u9b_')
+scratch = PosixPath('/private/tmp/rmx-3jb0uchz/t/fm-x52_mcwr')
+shape = 'plain-list-id'
+
+    @pytest.mark.parametrize("shape", sorted(PARITY_SHAPES))
+    def test_ac9_the_lint_refuses_exactly_what_parse_gmd_refuses(gate, scratch, shape):
+        """`bad-frontmatter-type` for `id`/`title` iff `parse_gmd` raises `GmdFrontmatterError`, for
+        the strict, lenient and `memory_ids` parses, and both equal the shape's verdict. RED at base on
+        the list rows (the lint says nothing on a list title and crashes on a list id; the ingester
+        does not refuse). Kills mutations 9, 10 and 12."""
+        text, refused = PARITY_SHAPES[shape]
+        f = _put(scratch / "one" / f"{shape}.md", text)
+        r = _lint(gate, f)
+        lint_refuses = any(i["code"] == "bad-frontmatter-type" for i in _issues(r))
+        verdicts = {}
+        for mode in MODES:
+            try:
+                _parse(f, mode)
+                verdicts[mode] = False
+            except Exception as e:  # noqa: BLE001 -- the verdict is the class
+                verdicts[mode] = type(e).__name__ == "GmdFrontmatterError"
+>       assert verdicts == {m: refused for m in MODES}, f"{shape}: parse_gmd refuses {verdicts}"
+E       AssertionError: plain-list-id: parse_gmd refuses {'strict': False, 'lenient': False, 'memory': False}
+E       assert {'lenient': F...trict': False} == {'lenient': T...strict': True}
+E         
+E         Differing items:
+E         {'strict': False} != {'strict': True}
+E         {'lenient': False} != {'lenient': True}
+E         {'memory': False} != {'memory': True}
+E         Use -v to get more diff
+
+tests/test_gmd_frontmatter_refusal.py:770: AssertionError
+__ test_ac9_the_lint_refuses_exactly_what_parse_gmd_refuses[plain-list-title] __
+
+gate = PosixPath('/private/tmp/rmx-3jb0uchz/t/fmgate-vcf6u9b_')
+scratch = PosixPath('/private/tmp/rmx-3jb0uchz/t/fm-l2anl7wb')
+shape = 'plain-list-title'
+
+    @pytest.mark.parametrize("shape", sorted(PARITY_SHAPES))
+    def test_ac9_the_lint_refuses_exactly_what_parse_gmd_refuses(gate, scratch, shape):
+        """`bad-frontmatter-type` for `id`/`title` iff `parse_gmd` raises `GmdFrontmatterError`, for
+        the strict, lenient and `memory_ids` parses, and both equal the shape's verdict. RED at base on
+        the list rows (the lint says nothing on a list title and crashes on a list id; the ingester
+        does not refuse). Kills mutations 9, 10 and 12."""
+        text, refused = PARITY_SHAPES[shape]
+        f = _put(scratch / "one" / f"{shape}.md", text)
+        r = _lint(gate, f)
+        lint_refuses = any(i["code"] == "bad-frontmatter-type" for i in _issues(r))
+        verdicts = {}
+        for mode in MODES:
+            try:
+                _parse(f, mode)
+                verdicts[mode] = False
+            except Exception as e:  # noqa: BLE001 -- the verdict is the class
+                verdicts[mode] = type(e).__name__ == "GmdFrontmatterError"
+>       assert verdicts == {m: refused for m in MODES}, f"{shape}: parse_gmd refuses {verdicts}"
+E       AssertionError: plain-list-title: parse_gmd refuses {'strict': False, 'lenient': False, 'memory': False}
+E       assert {'lenient': F...trict': False} == {'lenient': T...strict': True}
+E         
+E         Differing items:
+E         {'strict': False} != {'strict': True}
+E         {'lenient': False} != {'lenient': True}
+E         {'memory': False} != {'memory': True}
+E         Use -v to get more diff
+
+tests/test_gmd_frontmatter_refusal.py:770: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_gmd_frontmatter_refusal.py::test_ac1_every_other_shape_parses_as_at_base[empty-id-strict]
+FAILED tests/test_gmd_frontmatter_refusal.py::test_ac1_every_other_shape_parses_as_at_base[empty-id-lenient]
+FAILED tests/test_gmd_frontmatter_refusal.py::test_ac1_every_other_shape_parses_as_at_base[empty-id-memory]
+FAILED tests/test_gmd_frontmatter_refusal.py::test_ac1_every_other_shape_parses_as_at_base[empty-list-id-strict]
+FAILED tests/test_gmd_frontmatter_refusal.py::test_ac1_every_other_shape_parses_as_at_base[empty-list-id-lenient]
+FAILED tests/test_gmd_frontmatter_refusal.py::test_ac1_every_other_shape_parses_as_at_base[empty-list-id-memory]
+FAILED tests/test_gmd_frontmatter_refusal.py::test_ac9_the_lint_refuses_exactly_what_parse_gmd_refuses[list-id-inline]
+FAILED tests/test_gmd_frontmatter_refusal.py::test_ac9_the_lint_refuses_exactly_what_parse_gmd_refuses[list-id-items]
+FAILED tests/test_gmd_frontmatter_refusal.py::test_ac9_the_lint_refuses_exactly_what_parse_gmd_refuses[list-title-inline]
+FAILED tests/test_gmd_frontmatter_refusal.py::test_ac9_the_lint_refuses_exactly_what_parse_gmd_refuses[list-title-items]
+FAILED tests/test_gmd_frontmatter_refusal.py::test_ac9_the_lint_refuses_exactly_what_parse_gmd_refuses[plain-list-id]
+FAILED tests/test_gmd_frontmatter_refusal.py::test_ac9_the_lint_refuses_exactly_what_parse_gmd_refuses[plain-list-title]
+12 failed, 50 passed in 4.20s
+exit 1

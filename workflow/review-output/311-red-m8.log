@@ -1,0 +1,128 @@
+# local-lane slot=rmxtest4 sha=55bfb964b747f7fea2ccdb9e2ee3d8c92be0d0ce start=2026-11-29 05:41:29 load={ 14.74 9.23 7.72 }
+pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest4/lane/runs.noindex/311-red-m8.XxTR/src/refmatrix as checked-hash (bug-037)
+...FFFF....F.                                                            [100%]
+=================================== FAILURES ===================================
+_______ test_s2_the_ingest_op_result_counts_a_failed_gmd_pass[metadata] ________
+
+patched_daemon = {'env': {'COLORTERM': 'truecolor', 'DISPLAY': '/private/tmp/com.apple.launchd.x5E1oSpNSW/org.xquartz:0', 'EDITOR': '/u...mx-j_fe67as/t/b241r2.ymsscvz2/proj'), 'root': PosixPath('/private/tmp/rmx-j_fe67as/t/b241r2.ymsscvz2/proj/.refmatrix')}
+
+    def test_s2_the_ingest_op_result_counts_a_failed_gmd_pass(patched_daemon):
+        from refmatrix import daemon as daemon_mod
+        c = patched_daemon
+        r = daemon_mod.call(c["root"], "ingest_path", {"path": str(c["proj"])},
+                            timeout=180, retries=0)
+        assert r.get("ok"), f"the ingest op itself failed: {r}"
+        res = r.get("result") or {}
+        counts = {k: v for k, v in res.items()
+                  if "gmd" in k.lower() and isinstance(v, int) and not isinstance(v, bool)}
+>       assert any(v > 0 for v in counts.values()), (
+            f"a GMD pass that raised is not counted in the op result: {res}")
+E       AssertionError: a GMD pass that raised is not counted in the op result: {'entities': 4, 'path': '/private/tmp/rmx-j_fe67as/t/b241r2.ymsscvz2/proj', 'gmd_pass_failed': 0, 'anchors_removed': 0, 'anchors_removed_names': [], 'memory_ownership_errors': []}
+E       assert False
+E        +  where False = any(<generator object test_s2_the_ingest_op_result_counts_a_failed_gmd_pass.<locals>.<genexpr> at 0x117fbb9f0>)
+
+tests/test_bug241_r2_l112.py:241: AssertionError
+_________ test_s2_the_ingest_op_result_counts_a_failed_gmd_pass[none] __________
+
+patched_daemon = {'env': {'COLORTERM': 'truecolor', 'DISPLAY': '/private/tmp/com.apple.launchd.x5E1oSpNSW/org.xquartz:0', 'EDITOR': '/u...mx-j_fe67as/t/b241r2.mtwk0m1g/proj'), 'root': PosixPath('/private/tmp/rmx-j_fe67as/t/b241r2.mtwk0m1g/proj/.refmatrix')}
+
+    def test_s2_the_ingest_op_result_counts_a_failed_gmd_pass(patched_daemon):
+        from refmatrix import daemon as daemon_mod
+        c = patched_daemon
+        r = daemon_mod.call(c["root"], "ingest_path", {"path": str(c["proj"])},
+                            timeout=180, retries=0)
+        assert r.get("ok"), f"the ingest op itself failed: {r}"
+        res = r.get("result") or {}
+        counts = {k: v for k, v in res.items()
+                  if "gmd" in k.lower() and isinstance(v, int) and not isinstance(v, bool)}
+>       assert any(v > 0 for v in counts.values()), (
+            f"a GMD pass that raised is not counted in the op result: {res}")
+E       AssertionError: a GMD pass that raised is not counted in the op result: {'entities': 4, 'path': '/private/tmp/rmx-j_fe67as/t/b241r2.mtwk0m1g/proj', 'gmd_pass_failed': 0, 'anchors_removed': 0, 'anchors_removed_names': [], 'memory_ownership_errors': []}
+E       assert False
+E        +  where False = any(<generator object test_s2_the_ingest_op_result_counts_a_failed_gmd_pass.<locals>.<genexpr> at 0x117fbbb90>)
+
+tests/test_bug241_r2_l112.py:241: AssertionError
+_________ test_s2_rmx_ingest_fails_loudly_naming_the_gmd_pass[daemon] __________
+
+base = PosixPath('/private/tmp/rmx-j_fe67as/t/b241r2.oj9466yc')
+route = 'daemon'
+
+    @pytest.mark.parametrize("route", ["daemon", "in_process"])
+    def test_s2_rmx_ingest_fails_loudly_naming_the_gmd_pass(base, route):
+        """`daemon`: the daemon is the patch script, the CLI the unpatched `rmx`. `in_process`: no
+        daemon, the CLI is the patch script (task 31.1 R4)."""
+        proj = _project(base, "metadata")
+        root, env = _init(proj)
+        proc = _start_patched(root, env) if route == "daemon" else None
+        try:
+            r = _rmx(env, "ingest", str(proj)) if route == "daemon" else _patched(env, "ingest",
+                                                                                   str(proj))
+        finally:
+            if proc is not None:
+                _stop_patched(proc, env)
+        out = r.stdout + r.stderr
+        errs = [ln for ln in out.splitlines() if ln.startswith("Error:")]
+>       assert r.returncode != 0, f"`rmx ingest` exited 0 after the GMD pass failed:\n{out}"
+E       AssertionError: `rmx ingest` exited 0 after the GMD pass failed:
+E           ⋯ code+docs: tldr/tree
+E           ⋯ code+docs: markdown/gmd
+E         ingested 4 entities from /private/tmp/rmx-j_fe67as/t/b241r2.oj9466yc/proj
+E         
+E       assert 0 != 0
+E        +  where 0 = CompletedProcess(args=['/Users/rmxtest4/.venv-lane/bin/rmx', 'ingest', '/private/tmp/rmx-j_fe67as/t/b241r2.oj9466yc/pr...\n  ⋯ code+docs: markdown/gmd\ningested 4 entities from /private/tmp/rmx-j_fe67as/t/b241r2.oj9466yc/proj\n', stderr='').returncode
+
+tests/test_bug241_r2_l112.py:262: AssertionError
+_______ test_s2_rmx_ingest_fails_loudly_naming_the_gmd_pass[in_process] ________
+
+base = PosixPath('/private/tmp/rmx-j_fe67as/t/b241r2.nc5ioj9j')
+route = 'in_process'
+
+    @pytest.mark.parametrize("route", ["daemon", "in_process"])
+    def test_s2_rmx_ingest_fails_loudly_naming_the_gmd_pass(base, route):
+        """`daemon`: the daemon is the patch script, the CLI the unpatched `rmx`. `in_process`: no
+        daemon, the CLI is the patch script (task 31.1 R4)."""
+        proj = _project(base, "metadata")
+        root, env = _init(proj)
+        proc = _start_patched(root, env) if route == "daemon" else None
+        try:
+            r = _rmx(env, "ingest", str(proj)) if route == "daemon" else _patched(env, "ingest",
+                                                                                   str(proj))
+        finally:
+            if proc is not None:
+                _stop_patched(proc, env)
+        out = r.stdout + r.stderr
+        errs = [ln for ln in out.splitlines() if ln.startswith("Error:")]
+>       assert r.returncode != 0, f"`rmx ingest` exited 0 after the GMD pass failed:\n{out}"
+E       AssertionError: `rmx ingest` exited 0 after the GMD pass failed:
+E         ingested 4 entities from /private/tmp/rmx-j_fe67as/t/b241r2.nc5ioj9j/proj
+E         
+E       assert 0 != 0
+E        +  where 0 = CompletedProcess(args=['/Users/rmxtest4/.venv-lane/bin/python', '/Users/rmxtest4/lane/runs.noindex/311-red-m8.XxTR/tes.../proj'], returncode=0, stdout='ingested 4 entities from /private/tmp/rmx-j_fe67as/t/b241r2.nc5ioj9j/proj\n', stderr='').returncode
+
+tests/test_bug241_r2_l112.py:262: AssertionError
+______ test_m2_a_failed_gmd_pass_is_reported_at_the_top_of_the_job_record ______
+
+base = PosixPath('/private/tmp/rmx-j_fe67as/t/b241r2.jkc5tmw3')
+
+    def test_m2_a_failed_gmd_pass_is_reported_at_the_top_of_the_job_record(base):
+        job = _run_job(base, patched=True)
+        reports = _top_level_reports(job)
+>       assert "gmd" in json.dumps(reports, default=str).lower(), (
+            f"the agent route reports a failed GMD pass only inside `result`: status="
+            f"{job.get('status')!r}, top-level reports={reports}, result={job.get('result')}")
+E       AssertionError: the agent route reports a failed GMD pass only inside `result`: status='done', top-level reports={}, result={'entities': 4, 'path': '/private/tmp/rmx-j_fe67as/t/b241r2.jkc5tmw3/proj', 'gmd_pass_failed': 0, 'anchors_removed': 0, 'anchors_removed_names': [], 'memory_ownership_errors': []}
+E       assert 'gmd' in '{}'
+E        +  where '{}' = <built-in method lower of str object at 0x1075e8510>()
+E        +    where <built-in method lower of str object at 0x1075e8510> = '{}'.lower
+E        +      where '{}' = <function dumps at 0x105655170>({}, default=str)
+E        +        where <function dumps at 0x105655170> = json.dumps
+
+tests/test_bug241_r3_l114.py:124: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_bug241_r2_l112.py::test_s2_the_ingest_op_result_counts_a_failed_gmd_pass[metadata]
+FAILED tests/test_bug241_r2_l112.py::test_s2_the_ingest_op_result_counts_a_failed_gmd_pass[none]
+FAILED tests/test_bug241_r2_l112.py::test_s2_rmx_ingest_fails_loudly_naming_the_gmd_pass[daemon]
+FAILED tests/test_bug241_r2_l112.py::test_s2_rmx_ingest_fails_loudly_naming_the_gmd_pass[in_process]
+FAILED tests/test_bug241_r3_l114.py::test_m2_a_failed_gmd_pass_is_reported_at_the_top_of_the_job_record
+5 failed, 8 passed in 211.39s (0:03:31)
+exit 1
