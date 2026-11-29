@@ -1,0 +1,113 @@
+# mini-lane slot=rmxtest1 sha=f61fe7a15bae4034d18b7a6753c9f0201ac3260a host=Todds-Mac-mini.local macOS 15.3.2 py=Python 3.14.10 start=2026-11-29 10:46:46 load={ 1.17 1.20 1.17 } nofile=65536
+pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest1/lane/runs/311-fold-red-r1.SoXg/src/refmatrix as checked-hash (bug-037)
+FF.............................................                          [100%]
+=================================== FAILURES ===================================
+_ test_ac4_a_file_rmx_ingest_refused_is_refused_again_by_every_sync_route[list-id] _
+
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x108c4c770>
+kind = 'list-id'
+
+    @pytest.mark.timeout(420)
+    @pytest.mark.parametrize("kind", ["list-id", "list-title"])
+    def test_ac4_a_file_rmx_ingest_refused_is_refused_again_by_every_sync_route(monkeypatch, kind):
+        """bsd-311 r1 B1 (ruling L349): `rmx ingest` refuses a GMD file (exit 1, named) and stamps its
+        mtime anyway, and `_gmd_route_pending`'s bare `except` reads the refusal's raise as "not
+        pending", so with the file unchanged every later sync skips it as unchanged: the refusal goes
+        quiet on `rmx sync -f`, `rmx sync --flush-queue`, the async flush and the watch flush, which is
+        `#r2-sync-order` step 3's promise broken from the other route. Probe P6
+        (`/Volumes/littlebig/refmatrix-bsd-311`, `tests/test_bsd311_probe.py`). RED at 11ce527c:
+        `rmx sync -f a.md` prints `synced +0 ~0 -0` and exits 0."""
+        _pin_child_pythonpath(monkeypatch)
+        base, proj, root, p = _ingested_project("b1-")
+        monkeypatch.setenv("REFMATRIX_ROOT", str(root))  # `rmx daemon status` in this process
+        monkeypatch.delenv("RMX_PARTITION", raising=False)
+        a = p["a"]
+        try:
+            _w(a, _a_refused(kind))
+            r = _cli(proj, root, "ingest", str(proj))
+            assert r.returncode == 1 and str(a) in r.stderr, (
+                f"fixture: `rmx ingest` did not refuse a.md:\n{r.stdout}\n{r.stderr}")
+            before = _a_state(root, a)
+            # 1. `rmx sync -f a.md`, the file unchanged since the refused ingest
+            r = _cli(proj, root, "sync", "--project-root", str(proj), "-f", str(a))
+>           _assert_cli_refused(r, a, "rmx sync -f (unchanged since the refused ingest)")
+
+tests/test_gmd_frontmatter_refusal.py:712: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+r = CompletedProcess(args=['/Users/rmxtest1/.venv-lane/bin/python', '-m', 'refmatrix.cli', 'sync', '--project-root', '/pri...ivate/tmp/rmx-gkpjcc39/t/b1-9cy05gkb/proj/docs/a.md'], returncode=0, stdout='synced +0 ~0 -0 (touched=0)\n', stderr='')
+a = PosixPath('/private/tmp/rmx-gkpjcc39/t/b1-9cy05gkb/proj/docs/a.md')
+what = 'rmx sync -f (unchanged since the refused ingest)'
+
+    def _assert_cli_refused(r: subprocess.CompletedProcess, a: Path, what: str) -> None:
+        text = f"exit {r.returncode}\nstdout:\n{r.stdout}\nstderr:\n{r.stderr}"
+        assert "Traceback (most recent call last)" not in r.stderr, f"{what}: a crash\n{text}"
+>       assert r.returncode == 1, f"{what}: `rmx sync` exited {r.returncode} over a refused file\n{text}"
+E       AssertionError: rmx sync -f (unchanged since the refused ingest): `rmx sync` exited 0 over a refused file
+E         exit 0
+E         stdout:
+E         synced +0 ~0 -0 (touched=0)
+E         
+E         stderr:
+E         
+E       assert 0 == 1
+E        +  where 0 = CompletedProcess(args=['/Users/rmxtest1/.venv-lane/bin/python', '-m', 'refmatrix.cli', 'sync', '--project-root', '/pri...ivate/tmp/rmx-gkpjcc39/t/b1-9cy05gkb/proj/docs/a.md'], returncode=0, stdout='synced +0 ~0 -0 (touched=0)\n', stderr='').returncode
+
+tests/test_gmd_frontmatter_refusal.py:500: AssertionError
+_ test_ac4_a_file_rmx_ingest_refused_is_refused_again_by_every_sync_route[list-title] _
+
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x1073f5810>
+kind = 'list-title'
+
+    @pytest.mark.timeout(420)
+    @pytest.mark.parametrize("kind", ["list-id", "list-title"])
+    def test_ac4_a_file_rmx_ingest_refused_is_refused_again_by_every_sync_route(monkeypatch, kind):
+        """bsd-311 r1 B1 (ruling L349): `rmx ingest` refuses a GMD file (exit 1, named) and stamps its
+        mtime anyway, and `_gmd_route_pending`'s bare `except` reads the refusal's raise as "not
+        pending", so with the file unchanged every later sync skips it as unchanged: the refusal goes
+        quiet on `rmx sync -f`, `rmx sync --flush-queue`, the async flush and the watch flush, which is
+        `#r2-sync-order` step 3's promise broken from the other route. Probe P6
+        (`/Volumes/littlebig/refmatrix-bsd-311`, `tests/test_bsd311_probe.py`). RED at 11ce527c:
+        `rmx sync -f a.md` prints `synced +0 ~0 -0` and exits 0."""
+        _pin_child_pythonpath(monkeypatch)
+        base, proj, root, p = _ingested_project("b1-")
+        monkeypatch.setenv("REFMATRIX_ROOT", str(root))  # `rmx daemon status` in this process
+        monkeypatch.delenv("RMX_PARTITION", raising=False)
+        a = p["a"]
+        try:
+            _w(a, _a_refused(kind))
+            r = _cli(proj, root, "ingest", str(proj))
+            assert r.returncode == 1 and str(a) in r.stderr, (
+                f"fixture: `rmx ingest` did not refuse a.md:\n{r.stdout}\n{r.stderr}")
+            before = _a_state(root, a)
+            # 1. `rmx sync -f a.md`, the file unchanged since the refused ingest
+            r = _cli(proj, root, "sync", "--project-root", str(proj), "-f", str(a))
+>           _assert_cli_refused(r, a, "rmx sync -f (unchanged since the refused ingest)")
+
+tests/test_gmd_frontmatter_refusal.py:712: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+r = CompletedProcess(args=['/Users/rmxtest1/.venv-lane/bin/python', '-m', 'refmatrix.cli', 'sync', '--project-root', '/pri...ivate/tmp/rmx-gkpjcc39/t/b1-62dwmuui/proj/docs/a.md'], returncode=0, stdout='synced +0 ~0 -0 (touched=0)\n', stderr='')
+a = PosixPath('/private/tmp/rmx-gkpjcc39/t/b1-62dwmuui/proj/docs/a.md')
+what = 'rmx sync -f (unchanged since the refused ingest)'
+
+    def _assert_cli_refused(r: subprocess.CompletedProcess, a: Path, what: str) -> None:
+        text = f"exit {r.returncode}\nstdout:\n{r.stdout}\nstderr:\n{r.stderr}"
+        assert "Traceback (most recent call last)" not in r.stderr, f"{what}: a crash\n{text}"
+>       assert r.returncode == 1, f"{what}: `rmx sync` exited {r.returncode} over a refused file\n{text}"
+E       AssertionError: rmx sync -f (unchanged since the refused ingest): `rmx sync` exited 0 over a refused file
+E         exit 0
+E         stdout:
+E         synced +0 ~0 -0 (touched=0)
+E         
+E         stderr:
+E         
+E       assert 0 == 1
+E        +  where 0 = CompletedProcess(args=['/Users/rmxtest1/.venv-lane/bin/python', '-m', 'refmatrix.cli', 'sync', '--project-root', '/pri...ivate/tmp/rmx-gkpjcc39/t/b1-62dwmuui/proj/docs/a.md'], returncode=0, stdout='synced +0 ~0 -0 (touched=0)\n', stderr='').returncode
+
+tests/test_gmd_frontmatter_refusal.py:500: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_gmd_frontmatter_refusal.py::test_ac4_a_file_rmx_ingest_refused_is_refused_again_by_every_sync_route[list-id]
+FAILED tests/test_gmd_frontmatter_refusal.py::test_ac4_a_file_rmx_ingest_refused_is_refused_again_by_every_sync_route[list-title]
+2 failed, 45 passed in 13.61s
+exit 1

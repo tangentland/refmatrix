@@ -1,0 +1,112 @@
+# local-lane slot=rmxtest4 sha=4a7fd77c21119fbb2971af3df32c9b1a8ea371f2 start=2026-11-29 10:46:44 load={ 4.83 5.93 5.16 }
+pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest4/lane/runs.noindex/311-fold-red-g1-mutant.6cX7/src/refmatrix as checked-hash (bug-037)
+F                                                                        [100%]
+=================================== FAILURES ===================================
+__________ test_ac4_rmx_watch_prints_each_refusal_and_keeps_watching ___________
+
+sync_env = <function sync_env.<locals>.make at 0x11a8bd640>
+
+    @pytest.mark.timeout(240)
+    def test_ac4_rmx_watch_prints_each_refusal_and_keeps_watching(sync_env):
+        """bsd-311 r1 G1 (ruling L349; bug-382): `rmx watch` (the foreground watcher, `watch.run_watcher`)
+        echoes a per-path refusal as `Error: watch flush failed: <refusal_summary>` on stderr, and keeps
+        running: the refused file is refused again on its next event. Passes at 11ce527c, where the
+        echo exists; FAILS on bsd's mutant `3dc5065f` (`if refused and False:` in `cli.watch`), which
+        every other test survived. Probe P1 is the template."""
+        base, proj, root, p = sync_env("g1-")
+        a = p["a"]
+        errp, outp = base / "watch.err", base / "watch.out"
+        with errp.open("wb") as ef, outp.open("wb") as of:
+            proc = subprocess.Popen([sys.executable, "-m", "refmatrix.cli", "watch", str(proj),
+                                     "--debounce", "100"], env=_cli_env(root), cwd=str(proj),
+                                    stdout=of, stderr=ef)
+        rmx_sandbox.register_spawn(proc.pid, root, "31.1 fold G1 rmx watch")
+    
+        def _lines() -> list:
+            return [ln for ln in errp.read_text(errors="replace").splitlines()
+                    if ln.startswith("Error: watch flush failed:") and "refused" in ln
+                    and str(a) in ln]
+    
+        def _await(n: int, edit) -> list:
+            """Re-edit every 3 s (the first event can land before the observer is scheduled) until
+            `n` refusal lines are on stderr; 60 s bound."""
+            deadline = time.monotonic() + 60
+            nxt, k = 0.0, 0
+            while time.monotonic() < deadline:
+                got = _lines()
+                if len(got) >= n:
+                    return got
+                if proc.poll() is not None:
+                    break
+                if time.monotonic() >= nxt:
+                    k += 1
+                    edit(k)
+                    nxt = time.monotonic() + 3.0
+                time.sleep(0.2)
+            raise AssertionError(
+                f"`rmx watch` printed {len(_lines())} refusal line(s) naming {a}, wanted {n} "
+                f"(exit {proc.poll()}):\nstderr:\n{errp.read_text(errors='replace')[-2000:]}\n"
+                f"stdout:\n{outp.read_text(errors='replace')[-1000:]}")
+        try:
+            _wait(root, lambda: b"watching" in outp.read_bytes() or proc.poll() is not None,
+                  "`rmx watch` never said it is watching", bound=60)
+            assert proc.poll() is None, errp.read_text(errors="replace")
+>           _await(1, lambda k: _put(a, _a_refused("list-title", k)))
+
+tests/test_gmd_frontmatter_refusal.py:793: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+n = 1
+edit = <function test_ac4_rmx_watch_prints_each_refusal_and_keeps_watching.<locals>.<lambda> at 0x11c253ab0>
+
+    def _await(n: int, edit) -> list:
+        """Re-edit every 3 s (the first event can land before the observer is scheduled) until
+        `n` refusal lines are on stderr; 60 s bound."""
+        deadline = time.monotonic() + 60
+        nxt, k = 0.0, 0
+        while time.monotonic() < deadline:
+            got = _lines()
+            if len(got) >= n:
+                return got
+            if proc.poll() is not None:
+                break
+            if time.monotonic() >= nxt:
+                k += 1
+                edit(k)
+                nxt = time.monotonic() + 3.0
+            time.sleep(0.2)
+>       raise AssertionError(
+            f"`rmx watch` printed {len(_lines())} refusal line(s) naming {a}, wanted {n} "
+            f"(exit {proc.poll()}):\nstderr:\n{errp.read_text(errors='replace')[-2000:]}\n"
+            f"stdout:\n{outp.read_text(errors='replace')[-1000:]}")
+E       AssertionError: `rmx watch` printed 0 refusal line(s) naming /private/tmp/rmx-yjketx_m/t/g1-8u3__xek/proj/docs/a.md, wanted 1 (exit None):
+E       stderr:
+E       
+E       stdout:
+E       watching /private/tmp/rmx-yjketx_m/t/g1-8u3__xek/proj (debounce=100ms, 
+E       semantic=False)
+E       Ctrl-C to stop
+E       synced 1 path(s) +0 ~0 -0
+E       synced 1 path(s) +0 ~0 -0
+E       synced 1 path(s) +0 ~0 -0
+E       synced 1 path(s) +0 ~0 -0
+E       synced 1 path(s) +0 ~0 -0
+E       synced 1 path(s) +0 ~0 -0
+E       synced 1 path(s) +0 ~0 -0
+E       synced 1 path(s) +0 ~0 -0
+E       synced 1 path(s) +0 ~0 -0
+E       synced 1 path(s) +0 ~0 -0
+E       synced 1 path(s) +0 ~0 -0
+E       synced 1 path(s) +0 ~0 -0
+E       synced 1 path(s) +0 ~0 -0
+E       synced 1 path(s) +0 ~0 -0
+E       synced 1 path(s) +0 ~0 -0
+E       synced 1 path(s) +0 ~0 -0
+E       synced 1 path(s) +0 ~0 -0
+E       synced 1 path(s) +0 ~0 -0
+
+tests/test_gmd_frontmatter_refusal.py:785: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_gmd_frontmatter_refusal.py::test_ac4_rmx_watch_prints_each_refusal_and_keeps_watching
+1 failed in 61.53s (0:01:01)
+exit 1
