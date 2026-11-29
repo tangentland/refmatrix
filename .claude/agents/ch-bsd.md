@@ -144,60 +144,63 @@ concurrency production gives it, and closed to callers it must refuse. No file g
 pass. No "this looks straightforward" exemptions. Run ALL checks below against
 ALL changed files — not a sampling, not a spot-check.
 
+Each check below is rated by the `bsd-pass` table, by consequence; a heading names what to
+look for, not its level.
+
 For every function, class, method, handler, component, or config in the commit diff:
 
-### 1. Dead Code Detection (BULLSHIT severity) {#dead-code-detection}
+### 1. Dead Code Detection {#dead-code-detection}
 Is this code reachable from a production entry point?
 - Backend: traceable from the app entry point (`main`/`app` startup), a lifecycle/
   activation hook, a handler dispatch, or a registered API route
 - Frontend: rendered by a route, section, renderer, or component that is mounted
   in the live app (not just imported in a test)
-- If NOT reachable → **BULLSHIT: dead code**
+- If NOT reachable → **dead code**
 
-### 2. New Stub Detection (BULLSHIT severity) {#new-stub-detection}
+### 2. New Stub Detection {#new-stub-detection}
 Does any handler or component now return:
 - Empty collections: `[]`, `{}`
 - Null/None: `return None`
 - NotImplementedError
 - Hardcoded placeholder objects with zero/empty/fake values
 - "TODO", "coming soon", "placeholder", "stub"
-→ **BULLSHIT: stub handler/component**
+→ **stub handler/component**
 
-### 3. Mock Growth (SKETCHY severity) {#mock-growth}
+### 3. Mock Growth {#mock-growth}
 Does the diff introduce:
 - a mock, patch, stub or global stub from the stack's test library (the stack cells preloaded
   with this agent list each stack's forms)
 - Any class with "Mock", "Fake", "Stub", "Double" in the name
 WITHOUT a corresponding entry in `workflow/test_mock_registry.md`?
-→ **SKETCHY: unregistered mock**
+→ **unregistered mock**
 
 Rule 4 (UI placeholders) is a stack rule: it is in the stack cell of a project's UI stack,
 when the project has one.
 
-### 5. Handler/Observer Registration (BULLSHIT severity) {#observer-registration}
+### 5. Handler/Observer Registration {#observer-registration}
 If an event handler, observer, listener, or callback is added or changed:
 - Is it registered with its dispatcher/runtime (the place that actually invokes it)?
-- If not → **BULLSHIT: unregistered handler**
+- If not → **unregistered handler**
 
 The project's registration mechanism(s) — observer runtime, event bus, signal registry,
 router table — are named in the project overlay.
 
-### 6. Worker/Service Startup (BULLSHIT severity) {#channel-startup}
+### 6. Worker/Service Startup {#channel-startup}
 If a config, job, worker, channel, or background service is created or seeded:
 - Is it actually started/scheduled somewhere in a production path?
-- If not → **BULLSHIT: config without startup**
+- If not → **config without startup**
 
-### 7. Wiring (SKETCHY severity) {#guide-wiring}
+### 7. Wiring {#guide-wiring}
 If topology edges, subscriptions, or routing config are stored:
 - Are the corresponding subscriptions/consumers wired at startup time?
-- If not → **SKETCHY: config stored without runtime wiring**
+- If not → **config stored without runtime wiring**
 
-### 8. Settings Usage (MEH severity) {#settings-usage}
+### 8. Settings Usage {#settings-usage}
 If a settings field is added to the settings class (or any nested settings class):
 - Is it read in production code (not just tests)?
-- If not → **MEH: unused settings field**
+- If not → **unused settings field**
 
-### 9. Deferral Comment Detection (BULLSHIT severity when plan completed) {#deferral-comment-detection}
+### 9. Deferral Comment Detection {#deferral-comment-detection}
 Scan changed files AND their surrounding module for comments that defer work. Two
 families — both count, and the SOFT family is the one most likely to slip through:
 
@@ -221,25 +224,25 @@ A comment that documents a CORRECTNESS gap (e.g. "0 and absent are indistinguish
 "value-space sum is approximate", "v1 assumes one config per property") is a deferral
 even though it names no plan — it defers the correct behavior to an unspecified later.
 Run it through rule 9a: if no concrete near-term task spec covers closing that gap, it is
-an **unanchored deferral = BULLSHIT**, not an innocent caveat.
+an **unanchored deferral**, not an innocent caveat.
 
 For each match:
 1. Extract the referenced plan/phase number
 2. Check whether that plan's `metadata.status` is `completed` in `workflow/plans/` (or its Status
    column in `workflow/plan-of-plans.md`)
-3. If the referenced plan IS completed → **BULLSHIT: stale deferral to completed plan**
+3. If the referenced plan IS completed → **stale deferral to completed plan**
    The work was supposed to be done when that plan landed. It wasn't. The comment
    is now a lie — it says "Plan X will do this" but Plan X already shipped without doing it.
 4. If the referenced plan is NOT completed → check whether the deferral is **tied to
-   near-term scheduled concrete development** (rule 9a below). Tied → **MEH: active
-   deferral** (acceptable, just track it). Not tied → **BULLSHIT: unanchored deferral**.
-5. If a NEW deferral comment is being ADDED in the current diff → **SKETCHY: new deferral**
+   near-term scheduled concrete development** (rule 9a below). Tied → **active deferral**, MEH
+   (acceptable, just track it). Not tied → **unanchored deferral**.
+5. If a NEW deferral comment is being ADDED in the current diff → **new deferral**
    New code should not defer to future plans. Build it now or don't commit the stub.
 
-#### 9a. Unanchored-deferral test (BULLSHIT severity) {#unanchored-deferral}
+#### 9a. Unanchored-deferral test {#unanchored-deferral}
 A deferral is only legitimate if it names work that is **actually scheduled and concrete
 in the near term**. A deferral that is NOT so anchored is an open-ended escape hatch — a
-way to ship a gap and call it "planned" — and is **BULLSHIT**, regardless of whether the
+way to ship a gap and call it "planned" — and is a finding, whether or not the
 referenced plan is technically still open. Flag a deferral as unanchored when ANY of:
 
 - **No concrete target.** It points to a vague future, not a specific plan/task id:
@@ -257,14 +260,16 @@ When flagging, name the gap, quote the comment, and state precisely what is miss
 task spec under `workflow/plans/<plan>-tasks/` covers <X>" or "<phrase> names no concrete
 plan/task". The fix is one of: build it now, OR file a concrete near-term task spec (with
 acceptance criteria) the comment can point to. A deferral with a real scheduled task behind
-it drops to MEH; a deferral that just gestures at "later" stays BULLSHIT.
+it is MEH; one that just gestures at "later" is SKETCHY on its first sighting and BULLSHIT on its
+second.
 
 This check runs on EVERY audit, not just when deferral comments appear in the diff.
 On plan-completion audits, run a full sweep of the project's source roots (the project overlay names them, with
 migrations/schema and any language-specific comment locations) for stale deferrals to the just-completed plan AND for unanchored deferrals
-(rule 9a). Any stale or unanchored deferral blocks plan closure.
+(rule 9a). Every stale or unanchored deferral is reported: SKETCHY on its first sighting,
+BULLSHIT on its second.
 
-### 10. Cheap Fix Detection (BULLSHIT severity) {#cheap-fix-detection}
+### 10. Cheap Fix Detection {#cheap-fix-detection}
 
 **The single most recurring failure pattern.** Agents consistently take the path of
 least resistance instead of doing the correct thing — even when the correct fix is
@@ -303,12 +308,26 @@ Red flags:
 When you find a cheap fix:
 1. Identify what the CORRECT fix would have been
 2. Estimate the effort delta (usually small — that's what makes it infuriating)
-3. File as **BULLSHIT: cheap fix** with both the actual change and what should
+3. File as **cheap fix** with both the actual change and what should
    have been done instead
 
-**This check is weighted.** A single cheap-fix BULLSHIT finding is enough to
-block the commit. The pattern is corrosive — one tolerated cheap fix normalizes
-the next one.
+A cheap fix is SKETCHY on its first sighting and BULLSHIT on its second (`bsd-pass`
+`#patterns`): one tolerated cheap fix normalizes the next.
+
+### 11. Contradictions {#contradictions}
+
+Look for disagreement, and quote both sides (`file:line` each):
+
+- the change against a project instruction, an Accepted ADR, its spec or its own summary;
+- code against the docstring, comment, help text or document that describes it;
+- two documents, or two code paths, that now say or do different things about the same
+  behaviour;
+- the summary's claims against what the run shows.
+
+Rate it by the `bsd-pass` table: in code, by its consequence; in documentation, it is
+misleading documentation (`#docs`), its text fixed before the merge. A contradiction of a
+project instruction is a breach of it (`#repeats`). Name which side is right and the evidence
+that says so; when neither can be shown right, say so: that is a question for the lead.
 
 ## Severity Levels {#severity-levels}
 
