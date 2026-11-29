@@ -170,11 +170,39 @@ that they go blind. Not a code change; a spec-text discrepancy, flagged, not pat
 
 ## Verify set {#verify}
 
-VERIFY-PENDING
+Every run on a committed sha in a lane slot; tallies read from the logs.
+
+| log | lane | sha | files | tally |
+|---|---|---|---|---|
+| `311-green-r1.log` | mini rmxtest2 | `7f86067a` | RED's five files | 172 passed, 1 failed (AC-7 upstream, pending `a541248` then) |
+| `311-green-verify.log` | local rmxtest4 | `7f86067a` | 84 files: every test importing `ingest_gmd`, `sync`, `ingest`, the lint, the parity script or `gmd_gate_tree`, and the nine repo guards | 2036 passed, 11 failed |
+| `311-green-final.log` | mini rmxtest1 | `b667a6df` (final code) | RED's three files, the three GMD-gate files, the nine guards | **570 passed, 8 failed** |
+| `RMX_DEV_PYTHON=… ./scripts/lint-gmd.sh` | clone | final tree | the repo gate | exit 0: `0 errors, 0 warnings`, parity `0 frontmatter-type split(s)`, ledger 0 findings |
+
+The 11 at `7f86067a`, by E line:
+- **Fixed in `b667a6df`:** `test_m5_memory_files_are_parsed_the_way_the_bridge_parses_them`
+  (my parity change asked `parse_gmd` about `MEMORY.md`; see [[#changes]]), and the two
+  `test_ac8_*` upstream-parity cases (`tools/gmd/lint.py (3c38a45aff) matches no committed
+  upstream lint.py`; the SPEC line diff), which needed upstream `a541248` and the slot sync. All
+  three pass in `311-green-final.log`, as does AC-7's upstream case.
+- **bug-297 (b), not this change (8 in the final run):** `test_ac5_real_corpus_…`,
+  `test_bug254_…`, both `test_ac5b_…`, `test_ac6_…` (`bug-254: the gate's resolver finds no
+  memory dir for <slot run dir>`), `test_the_repo_scope_is_clean_under_the_stricter_gate`
+  and `test_an_empty_own_slug_memory_dir_falls_back_through_the_real_script` (`in-scope GMD
+  errors: … [dangling-doc]` on memory ids): the same seven, same E lines, fail in
+  `full-0880.log` (rmxtest7, `902d4649`) and `local-macports-path.log` (rmxtest4). The eighth,
+  `test_the_repo_gate_reports_zero_warnings` (31.4, after 0.88.0), fails by the same mechanism
+  (`memory dir: None`, `1409 errors, 0 warnings`, every one a memory-id `dangling-doc`): a
+  devtree-tier test a lane slot cannot pass (bug-297 (b)). The clone's own repo gate, with its
+  memory dir, is clean (the row above).
+
 
 ## Mutations {#mutations}
 
-On `7f86067a` (the code of the final sha; see [[#upstream]] for the re-vendor), one site per
+On `7f86067a`; the five whose killing tests run the parity script (3, 10, 13, 14, own-2) were
+rebuilt and re-run on the final `b667a6df` after its `check-gmd-parity.py` change, with the
+same tallies (`aee32fae`, `b846d4f3`, `b2315a8e`, `ca523004`, `f41e872b`; the logs of that
+re-run replace the first ones). `src/` and `tools/` are byte-identical between the two shas. One site per
 scratch commit built by git plumbing from the head's blobs (`scratch-311-<name>` branches; the
 working tree was never edited, so the restore `git checkout -- src/ tools/` was a no-op, run in
 its own command, and `__pycache__` was cleared after the batch). Each ran on the mini lane, on

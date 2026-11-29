@@ -1,11 +1,11 @@
-# mini-lane slot=rmxtest1 sha=3430476a9529858045fae40856464b7eb1d11f7e host=Todds-Mac-mini.local macOS 15.3.2 py=Python 3.14.10 start=2026-11-29 06:18:15 load={ 2.12 1.86 1.69 } nofile=65536
-pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest1/lane/runs/311-green-mut-m10.GqVi/src/refmatrix as checked-hash (bug-037)
+# mini-lane slot=rmxtest2 sha=b846d4f3a01a561fcf3331910e8972af8750ccdc host=Todds-Mac-mini.local macOS 15.3.2 py=Python 3.14.10 start=2026-11-29 07:07:51 load={ 1.67 1.51 1.37 } nofile=65536
+pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest2/lane/runs/311-green-mut-m10.8y16/src/refmatrix as checked-hash (bug-037)
 .....FF.........FF......F..F.                                            [100%]
 =================================== FAILURES ===================================
 _ test_ac7_the_lint_names_a_list_id_or_title_on_line_1_with_no_traceback[list-title-inline] _
 
-gate = PosixPath('/private/tmp/rmx-3wj5fsnp/t/fmgate-biyyo1zc')
-scratch = PosixPath('/private/tmp/rmx-3wj5fsnp/t/fm-r003kcmk')
+gate = PosixPath('/private/tmp/rmx-op7wrrtt/t/fmgate-ib992z1u')
+scratch = PosixPath('/private/tmp/rmx-op7wrrtt/t/fm-2qf10aw3')
 case = 'list-title-inline'
 
     @pytest.mark.parametrize("case", sorted(LINT_CASES))
@@ -41,8 +41,8 @@ E        +  where 0 = len([])
 tests/test_gmd_frontmatter_refusal.py:719: AssertionError
 _ test_ac7_the_lint_names_a_list_id_or_title_on_line_1_with_no_traceback[list-title-items] _
 
-gate = PosixPath('/private/tmp/rmx-3wj5fsnp/t/fmgate-biyyo1zc')
-scratch = PosixPath('/private/tmp/rmx-3wj5fsnp/t/fm-_t3d_c26')
+gate = PosixPath('/private/tmp/rmx-op7wrrtt/t/fmgate-ib992z1u')
+scratch = PosixPath('/private/tmp/rmx-op7wrrtt/t/fm-78lw1i6s')
 case = 'list-title-items'
 
     @pytest.mark.parametrize("case", sorted(LINT_CASES))
@@ -78,8 +78,8 @@ E        +  where 0 = len([])
 tests/test_gmd_frontmatter_refusal.py:719: AssertionError
 _ test_ac9_the_lint_refuses_exactly_what_parse_gmd_refuses[list-title-inline] __
 
-gate = PosixPath('/private/tmp/rmx-3wj5fsnp/t/fmgate-biyyo1zc')
-scratch = PosixPath('/private/tmp/rmx-3wj5fsnp/t/fm-1ds3cmg_')
+gate = PosixPath('/private/tmp/rmx-op7wrrtt/t/fmgate-ib992z1u')
+scratch = PosixPath('/private/tmp/rmx-op7wrrtt/t/fm-h5wi3hvm')
 shape = 'list-title-inline'
 
     @pytest.mark.parametrize("shape", sorted(PARITY_SHAPES))
@@ -112,8 +112,8 @@ E       assert False == True
 tests/test_gmd_frontmatter_refusal.py:771: AssertionError
 __ test_ac9_the_lint_refuses_exactly_what_parse_gmd_refuses[list-title-items] __
 
-gate = PosixPath('/private/tmp/rmx-3wj5fsnp/t/fmgate-biyyo1zc')
-scratch = PosixPath('/private/tmp/rmx-3wj5fsnp/t/fm-mz3i3vlu')
+gate = PosixPath('/private/tmp/rmx-op7wrrtt/t/fmgate-ib992z1u')
+scratch = PosixPath('/private/tmp/rmx-op7wrrtt/t/fm-8yszlkpl')
 shape = 'list-title-items'
 
     @pytest.mark.parametrize("shape", sorted(PARITY_SHAPES))
@@ -146,8 +146,8 @@ E       assert False == True
 tests/test_gmd_frontmatter_refusal.py:771: AssertionError
 __ test_ac9_the_lint_refuses_exactly_what_parse_gmd_refuses[plain-list-title] __
 
-gate = PosixPath('/private/tmp/rmx-3wj5fsnp/t/fmgate-biyyo1zc')
-scratch = PosixPath('/private/tmp/rmx-3wj5fsnp/t/fm-hgj5_gdt')
+gate = PosixPath('/private/tmp/rmx-op7wrrtt/t/fmgate-ib992z1u')
+scratch = PosixPath('/private/tmp/rmx-op7wrrtt/t/fm-42jgjxu6')
 shape = 'plain-list-title'
 
     @pytest.mark.parametrize("shape", sorted(PARITY_SHAPES))
@@ -172,7 +172,7 @@ shape = 'plain-list-title'
             f"{shape}: lint bad-frontmatter-type={lint_refuses}, parse_gmd refuses={refused}\n"
             f"{(r.stdout + r.stderr)[-1500:]}")
 E       AssertionError: plain-list-title: lint bad-frontmatter-type=False, parse_gmd refuses=True
-E         /private/tmp/rmx-3wj5fsnp/t/fm-hgj5_gdt/one/plain-list-title.md:1: error: [no-gmd-version] no `gmd:` key — file not recognized as GMD, so its anchors, wikilinks and `rel:` edges are NOT checked. Add `gmd: "0.1"` frontmatter, or opt out on line 1 with `<!-- not-gmd: <reason> -->`
+E         /private/tmp/rmx-op7wrrtt/t/fm-42jgjxu6/one/plain-list-title.md:1: error: [no-gmd-version] no `gmd:` key — file not recognized as GMD, so its anchors, wikilinks and `rel:` edges are NOT checked. Add `gmd: "0.1"` frontmatter, or opt out on line 1 with `<!-- not-gmd: <reason> -->`
 E         
 E         gmd lint: 1 files, 0 GMD docs, 1 errors, 0 warnings [phase 1 doc-level]
 E         
@@ -181,7 +181,7 @@ E       assert False == True
 tests/test_gmd_frontmatter_refusal.py:771: AssertionError
 _ test_ac10_both_sides_refuse_so_the_parity_step_adds_nothing[gmd-list-title] __
 
-gate = PosixPath('/private/tmp/rmx-3wj5fsnp/t/fmgate-biyyo1zc')
+gate = PosixPath('/private/tmp/rmx-op7wrrtt/t/fmgate-ib992z1u')
 case = 'gmd-list-title'
 
     @pytest.mark.parametrize("case", sorted(PARITY_FILES))
@@ -197,7 +197,7 @@ case = 'gmd-list-title'
 E       AssertionError: the lint does not refuse gmd-list-title.md:
 E         
 E       assert False
-E        +  where False = any(<generator object test_ac10_both_sides_refuse_so_the_parity_step_adds_nothing.<locals>.<genexpr> at 0x104893c40>)
+E        +  where False = any(<generator object test_ac10_both_sides_refuse_so_the_parity_step_adds_nothing.<locals>.<genexpr> at 0x10cafbc40>)
 
 tests/test_gmd_frontmatter_refusal.py:822: AssertionError
 =========================== short test summary info ============================
@@ -207,5 +207,5 @@ FAILED tests/test_gmd_frontmatter_refusal.py::test_ac9_the_lint_refuses_exactly_
 FAILED tests/test_gmd_frontmatter_refusal.py::test_ac9_the_lint_refuses_exactly_what_parse_gmd_refuses[list-title-items]
 FAILED tests/test_gmd_frontmatter_refusal.py::test_ac9_the_lint_refuses_exactly_what_parse_gmd_refuses[plain-list-title]
 FAILED tests/test_gmd_frontmatter_refusal.py::test_ac10_both_sides_refuse_so_the_parity_step_adds_nothing[gmd-list-title]
-6 failed, 23 passed in 4.01s
+6 failed, 23 passed in 4.12s
 exit 1

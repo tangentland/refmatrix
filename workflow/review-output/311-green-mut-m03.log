@@ -1,10 +1,10 @@
-# mini-lane slot=rmxtest1 sha=fac700339219e78572a96a69c3241f50663126f8 host=Todds-Mac-mini.local macOS 15.3.2 py=Python 3.14.10 start=2026-11-29 06:13:23 load={ 2.75 2.12 1.70 } nofile=65536
-pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest1/lane/runs/311-green-mut-m03.KGi0/src/refmatrix as checked-hash (bug-037)
+# mini-lane slot=rmxtest2 sha=aee32fae43f70798ff4fbe9cddc1dccd0826c80c host=Todds-Mac-mini.local macOS 15.3.2 py=Python 3.14.10 start=2026-11-29 07:07:43 load={ 1.62 1.49 1.36 } nofile=65536
+pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest2/lane/runs/311-green-mut-m03.1iMU/src/refmatrix as checked-hash (bug-037)
 ............F..F..................FF...F                                 [100%]
 =================================== FAILURES ===================================
 _ test_ac1_parse_gmd_refuses_a_non_empty_list_id_or_title[plain-list-id-strict] _
 
-scratch = PosixPath('/private/tmp/rmx-q5rb_uzf/t/fm-p_95ncj2')
+scratch = PosixPath('/private/tmp/rmx-_64t93t9/t/fm-1px_tln3')
 shape = 'plain-list-id', mode = 'strict'
 
     @pytest.mark.parametrize("mode", MODES)
@@ -20,7 +20,7 @@ E       Failed: DID NOT RAISE <class 'ValueError'>
 tests/test_gmd_frontmatter_refusal.py:142: Failed
 _ test_ac1_parse_gmd_refuses_a_non_empty_list_id_or_title[plain-list-title-strict] _
 
-scratch = PosixPath('/private/tmp/rmx-q5rb_uzf/t/fm-v9d5qewv')
+scratch = PosixPath('/private/tmp/rmx-_64t93t9/t/fm-lgwo4pm7')
 shape = 'plain-list-title', mode = 'strict'
 
     @pytest.mark.parametrize("mode", MODES)
@@ -36,8 +36,8 @@ E       Failed: DID NOT RAISE <class 'ValueError'>
 tests/test_gmd_frontmatter_refusal.py:142: Failed
 ___ test_ac9_the_lint_refuses_exactly_what_parse_gmd_refuses[plain-list-id] ____
 
-gate = PosixPath('/private/tmp/rmx-q5rb_uzf/t/fmgate-x0j3bjhm')
-scratch = PosixPath('/private/tmp/rmx-q5rb_uzf/t/fm-7gkhfce3')
+gate = PosixPath('/private/tmp/rmx-_64t93t9/t/fmgate-m8jg25s_')
+scratch = PosixPath('/private/tmp/rmx-_64t93t9/t/fm-2o3ksda7')
 shape = 'plain-list-id'
 
     @pytest.mark.parametrize("shape", sorted(PARITY_SHAPES))
@@ -69,8 +69,8 @@ E         Use -v to get more diff
 tests/test_gmd_frontmatter_refusal.py:770: AssertionError
 __ test_ac9_the_lint_refuses_exactly_what_parse_gmd_refuses[plain-list-title] __
 
-gate = PosixPath('/private/tmp/rmx-q5rb_uzf/t/fmgate-x0j3bjhm')
-scratch = PosixPath('/private/tmp/rmx-q5rb_uzf/t/fm-tlhz32mv')
+gate = PosixPath('/private/tmp/rmx-_64t93t9/t/fmgate-m8jg25s_')
+scratch = PosixPath('/private/tmp/rmx-_64t93t9/t/fm-ejrxvf0b')
 shape = 'plain-list-title'
 
     @pytest.mark.parametrize("shape", sorted(PARITY_SHAPES))
@@ -102,7 +102,7 @@ E         Use -v to get more diff
 tests/test_gmd_frontmatter_refusal.py:770: AssertionError
 __ test_ac10_both_sides_refuse_so_the_parity_step_adds_nothing[plain-list-id] __
 
-gate = PosixPath('/private/tmp/rmx-q5rb_uzf/t/fmgate-x0j3bjhm')
+gate = PosixPath('/private/tmp/rmx-_64t93t9/t/fmgate-m8jg25s_')
 case = 'plain-list-id'
 
     @pytest.mark.parametrize("case", sorted(PARITY_FILES))
@@ -120,11 +120,11 @@ case = 'plain-list-id'
 >       assert not named and r.returncode == 0, (
             f"the parity step reports a file both sides refuse (exit {r.returncode}): {named}\n"
             f"{r.stdout}{r.stderr}")
-E       AssertionError: the parity step reports a file both sides refuse (exit 1): ["/private/tmp/rmx-q5rb_uzf/t/fmgate-x0j3bjhm/docs/par-plain-list-id/plain-list-id.md: error: [frontmatter-parity] lint only: the lint refuses the frontmatter type (frontmatter `id` must be a string, got a list: ['a', 'b']) and parse_gmd accepts it; lint and the store ingester must refuse the same files"]
-E         /private/tmp/rmx-q5rb_uzf/t/fmgate-x0j3bjhm/docs/par-plain-list-id/plain-list-id.md: error: [frontmatter-parity] lint only: the lint refuses the frontmatter type (frontmatter `id` must be a string, got a list: ['a', 'b']) and parse_gmd accepts it; lint and the store ingester must refuse the same files
+E       AssertionError: the parity step reports a file both sides refuse (exit 1): ["/private/tmp/rmx-_64t93t9/t/fmgate-m8jg25s_/docs/par-plain-list-id/plain-list-id.md: error: [frontmatter-parity] lint only: the lint refuses the frontmatter type (frontmatter `id` must be a string, got a list: ['a', 'b']) and parse_gmd accepts it; lint and the store ingester must refuse the same files"]
+E         /private/tmp/rmx-_64t93t9/t/fmgate-m8jg25s_/docs/par-plain-list-id/plain-list-id.md: error: [frontmatter-parity] lint only: the lint refuses the frontmatter type (frontmatter `id` must be a string, got a list: ['a', 'b']) and parse_gmd accepts it; lint and the store ingester must refuse the same files
 E         gmd parity: 0 divergent doc(s), 0 parse failure(s), 0 doc(s) outside the ingest scope, 1 frontmatter-type split(s)
 E         
-E       assert (not ["/private/tmp/rmx-q5rb_uzf/t/fmgate-x0j3bjhm/docs/par-plain-list-id/plain-list-id.md: error: [frontmatter-parity] lin...be a string, got a list: ['a', 'b']) and parse_gmd accepts it; lint and the store ingester must refuse the same files"])
+E       assert (not ["/private/tmp/rmx-_64t93t9/t/fmgate-m8jg25s_/docs/par-plain-list-id/plain-list-id.md: error: [frontmatter-parity] lin...be a string, got a list: ['a', 'b']) and parse_gmd accepts it; lint and the store ingester must refuse the same files"])
 
 tests/test_gmd_frontmatter_refusal.py:826: AssertionError
 =========================== short test summary info ============================
@@ -133,5 +133,5 @@ FAILED tests/test_gmd_frontmatter_refusal.py::test_ac1_parse_gmd_refuses_a_non_e
 FAILED tests/test_gmd_frontmatter_refusal.py::test_ac9_the_lint_refuses_exactly_what_parse_gmd_refuses[plain-list-id]
 FAILED tests/test_gmd_frontmatter_refusal.py::test_ac9_the_lint_refuses_exactly_what_parse_gmd_refuses[plain-list-title]
 FAILED tests/test_gmd_frontmatter_refusal.py::test_ac10_both_sides_refuse_so_the_parity_step_adds_nothing[plain-list-id]
-5 failed, 35 passed in 3.71s
+5 failed, 35 passed in 3.80s
 exit 1

@@ -1,0 +1,273 @@
+# mini-lane slot=rmxtest1 sha=b667a6dfdfae6994d4d190fb5f5442b959d6c39f host=Todds-Mac-mini.local macOS 15.3.2 py=Python 3.14.10 start=2026-11-29 07:07:42 load={ 1.62 1.49 1.36 } nofile=65536
+pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest1/lane/runs/311-green-final.pL2h/src/refmatrix as checked-hash (bug-037)
+........................................................................ [ 12%]
+........................................................................ [ 24%]
+.......FF.FF.F..........................FF................F............. [ 37%]
+........................................................................ [ 49%]
+........................................................................ [ 62%]
+........................................................................ [ 74%]
+........................................................................ [ 87%]
+........................................................................ [ 99%]
+..                                                                       [100%]
+=================================== FAILURES ===================================
+_____________ test_ac5_real_corpus_has_parity_over_the_gate_scope ______________
+bug-254: the gate's resolver finds no memory dir for /Users/rmxtest1/lane/runs/311-green-final.pL2h under /Users/rmxtest1; the gate would lint this tree with every memory-id ref dangling, and this test will not lint a narrower scope than the gate's in silence. Resolver: 'memory dir for /Users/rmxtest1/lane/runs/311-green-final.pL2h absent (/Users/rmxtest1/.claude/projects/-Users-rmxtest1-lane-runs-311-green-final.pL2h/memory); origin /Users/Shared/rmx-lane/refmatrix of /Users/rmxtest1/lane/runs/311-green-final.pL2h is not a checkout (does not exist); no memory dir; memory-id refs will surface as dangling-doc'
+_________ test_bug254_the_scope_carries_the_memory_dir_the_gate_scans __________
+
+    def test_bug254_the_scope_carries_the_memory_dir_the_gate_scans():
+        """bug-254: the scope the AC-5/5b/6 tests lint includes exactly the memory dir the gate's
+        resolver names for this checkout under the real home. At the base the old `_memdir` read the
+        sandbox's decoy `Path.home()` and returned no dir, in every checkout."""
+        from tests.test_gmd_lint_requires_version import load_gmd_memdir
+        gm = load_gmd_memdir()
+        real_home = Path(os.environ["RMX_SANDBOX_REAL_HOME"])
+        chosen, note = gm.resolve_memdir(REPO, real_home)
+>       assert chosen is not None, f"the gate itself has no memory dir here: {note!r}"
+E       AssertionError: the gate itself has no memory dir here: 'memory dir for /Users/rmxtest1/lane/runs/311-green-final.pL2h absent (/Users/rmxtest1/.claude/projects/-Users-rmxtest1-lane-runs-311-green-final.pL2h/memory); origin /Users/Shared/rmx-lane/refmatrix of /Users/rmxtest1/lane/runs/311-green-final.pL2h is not a checkout (does not exist); no memory dir; memory-id refs will surface as dangling-doc'
+E       assert None is not None
+
+tests/test_bug179_anchor_parity.py:365: AssertionError
+____________ test_ac5b_no_rel_line_in_the_corpus_carries_an_anchor _____________
+bug-254: the gate's resolver finds no memory dir for /Users/rmxtest1/lane/runs/311-green-final.pL2h under /Users/rmxtest1; the gate would lint this tree with every memory-id ref dangling, and this test will not lint a narrower scope than the gate's in silence. Resolver: 'memory dir for /Users/rmxtest1/lane/runs/311-green-final.pL2h absent (/Users/rmxtest1/.claude/projects/-Users-rmxtest1-lane-runs-311-green-final.pL2h/memory); origin /Users/Shared/rmx-lane/refmatrix of /Users/rmxtest1/lane/runs/311-green-final.pL2h is not a checkout (does not exist); no memory dir; memory-id refs will surface as dangling-doc'
+____ test_ac5b_lint_reports_no_multi_anchor_or_anchor_on_rel_over_the_scope ____
+bug-254: the gate's resolver finds no memory dir for /Users/rmxtest1/lane/runs/311-green-final.pL2h under /Users/rmxtest1; the gate would lint this tree with every memory-id ref dangling, and this test will not lint a narrower scope than the gate's in silence. Resolver: 'memory dir for /Users/rmxtest1/lane/runs/311-green-final.pL2h absent (/Users/rmxtest1/.claude/projects/-Users-rmxtest1-lane-runs-311-green-final.pL2h/memory); origin /Users/Shared/rmx-lane/refmatrix of /Users/rmxtest1/lane/runs/311-green-final.pL2h is not a checkout (does not exist); no memory dir; memory-id refs will surface as dangling-doc'
+____________ test_ac6_lint_adds_no_error_text_over_the_base_linter _____________
+bug-254: the gate's resolver finds no memory dir for /Users/rmxtest1/lane/runs/311-green-final.pL2h under /Users/rmxtest1; the gate would lint this tree with every memory-id ref dangling, and this test will not lint a narrower scope than the gate's in silence. Resolver: 'memory dir for /Users/rmxtest1/lane/runs/311-green-final.pL2h absent (/Users/rmxtest1/.claude/projects/-Users-rmxtest1-lane-runs-311-green-final.pL2h/memory); origin /Users/Shared/rmx-lane/refmatrix of /Users/rmxtest1/lane/runs/311-green-final.pL2h is not a checkout (does not exist); no memory dir; memory-id refs will surface as dangling-doc'
+_____________ test_the_repo_scope_is_clean_under_the_stricter_gate _____________
+
+tmp_path = PosixPath('/private/var/folders/nd/tnv78ybx59qddn44mv3bvdy40000gs/T/pytest-of-rmxtest1/pytest-470/test_the_repo_scope_is_clean_u0')
+
+    def test_the_repo_scope_is_clean_under_the_stricter_gate(tmp_path):
+        """The gate is only worth having if the tree it guards passes it. Runs the
+        real `scripts/lint-gmd.sh`, which is what the commit gate invokes."""
+        r, root, chosen = _repo_gate_run(tmp_path)
+        gm = load_gmd_memdir()
+        own = gm.slug(root)
+        assert_gate_ran(r)
+        if chosen is not None and chosen.parent.name != own:
+            # The fallback was taken: the script says so on ONE line that names the chain -- this
+            # checkout's direct origin, and the checkout whose dir was used (AC-1.5 case 1: "the
+            # fallback line names both hops"; in a clone of a clone they differ).
+            lines = gate_note_lines(r, root, own)
+            assert len(lines) == 1, (
+                f"the resolver chose {chosen} (not this checkout's own slug), so the script must "
+                f"print exactly one memory-dir line naming the chain; got {lines!r}\n"
+                + dangling_summary(r))
+            line = lines[0]
+            url = subprocess.run(["git", "-C", str(root), "remote", "get-url", "origin"],
+                                 capture_output=True, text=True).stdout.strip()
+            if url.startswith("/"):
+                direct = Path(url).resolve()
+                assert str(direct) in line, (
+                    f"the memory-dir line does not name this checkout's origin {direct}: {line!r}")
+            named = [t for t in _path_tokens(line)
+                     if gm.slug(Path(t)) == chosen.parent.name
+                     or Path(t).parent.name == chosen.parent.name]
+            assert named, (f"the memory-dir line does not name the checkout whose dir was used "
+                           f"(slug {chosen.parent.name}): {line!r}")
+>       assert_gate_ran_clean(r)
+
+tests/test_gmd_lint_requires_version.py:233: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+r = CompletedProcess(args=['./scripts/lint-gmd.sh'], returncode=1, stdout='docs/adr/0001-intuition-lance-integration.md:47..., 0 finding(s), 0 undated bullet(s) not checked\nlint-gmd: lint exit 1, anchor parity exit 0, ledger anchors exit 0\n')
+
+    def assert_gate_ran_clean(r: "subprocess.CompletedProcess") -> None:
+        """The verdict of one `scripts/lint-gmd.sh` run on a tree that must be clean. Shared with
+        tests/test_bug230_repo_scope_gate.py, which feeds it a gate whose parity step crashed.
+    
+        bug-179 audit s1 (2026-11-09): the gate exits 2 on a missing precondition (no linter, no
+        parity script, no `.venv-eval` dev interpreter) BEFORE lint runs, printing no ": error"
+        line -- so a test that only counted error lines passed in 0.13 s while nothing was linted.
+        Exit 2 is the script's and lint's usage/precondition code, never a lint verdict (0/1), so it
+        means the gate did not run. Assert that FIRST: a gate that did not run is a failure with its
+        own message, never a clean tree.
+    
+        bug-230 (2026-11-14): exit 0 is the ONLY clean verdict. Rejecting exit 2 alone let a gate
+        whose parity step was killed (the sandbox's exit 86, no `: error` line) pass as clean.
+    
+        31.4 (2026-11-29): the gate runs lint `--strict`, so a warning fails it too. Warnings are
+        named as warnings before the exit check, which would otherwise call a strict failure a
+        crashed step."""
+        out = r.stdout + r.stderr
+        assert_gate_ran(r)
+        errors = [l for l in out.splitlines() if ": error" in l]
+>       assert not errors, "in-scope GMD errors:\n" + "\n".join(errors[:20])
+E       AssertionError: in-scope GMD errors:
+E         docs/adr/0001-intuition-lance-integration.md:47: error: [dangling-doc] [[project-queued-work]] — no doc with id `project-queued-work` in scanned set
+E         docs/adr/0001-intuition-lance-integration.md:47: error: [dangling-doc] [[project-daemon-arch]] — no doc with id `project-daemon-arch` in scanned set
+E         docs/adr/0001-intuition-lance-integration.md:116: error: [dangling-doc] [[project-partitions-canon]] — no doc with id `project-partitions-canon` in scanned set
+E         docs/adr/0001-intuition-lance-integration.md:244: error: [dangling-doc] [[project_daemon_index_drift_recurrence]] — no doc with id `project_daemon_index_drift_recurrence` in scanned set
+E         docs/adr/0002-subject-memory-container.md:17: error: [dangling-doc] [[project_memory_mtype_taxonomy]] — no doc with id `project_memory_mtype_taxonomy` in scanned set
+E         docs/adr/0002-subject-memory-container.md:18: error: [dangling-doc] [[feedback_operational_content_not_in_graph]] — no doc with id `feedback_operational_content_not_in_graph` in scanned set
+E         docs/adr/0002-subject-memory-container.md:19: error: [dangling-doc] [[project_refmatrix_mission_charter]] — no doc with id `project_refmatrix_mission_charter` in scanned set
+E         docs/adr/0002-subject-memory-container.md:20: error: [dangling-doc] [[feedback_prefer_existing_infra]] — no doc with id `feedback_prefer_existing_infra` in scanned set
+E         docs/adr/0002-subject-memory-container.md:21: error: [dangling-doc] [[feedback_save_state_includes_promote]] — no doc with id `feedback_save_state_includes_promote` in scanned set
+E         docs/adr/0002-subject-memory-container.md:22: error: [dangling-doc] [[project_hub_ui_control_plane]] — no doc with id `project_hub_ui_control_plane` in scanned set
+E         docs/adr/0002-subject-memory-container.md:43: error: [dangling-doc] [[project_memory_mtype_taxonomy]] — no doc with id `project_memory_mtype_taxonomy` in scanned set
+E         docs/adr/0002-subject-memory-container.md:61: error: [dangling-doc] [[feedback_operational_content_not_in_graph]] — no doc with id `feedback_operational_content_not_in_graph` in scanned set
+E         docs/adr/0002-subject-memory-container.md:69: error: [dangling-doc] [[feedback_prefer_existing_infra]] — no doc with id `feedback_prefer_existing_infra` in scanned set
+E         docs/adr/0002-subject-memory-container.md:116: error: [dangling-doc] [[feedback_operational_content_not_in_graph]] — no doc with id `feedback_operational_content_not_in_graph` in scanned set
+E         docs/adr/0002-subject-memory-container.md:119: error: [dangling-doc] [[feedback_prefer_existing_infra]] — no doc with id `feedback_prefer_existing_infra` in scanned set
+E         docs/adr/0003-canonical-partition-layout.md:13: error: [dangling-doc] [[feedback_operational_content_same_partition_not_skewing]] — no doc with id `feedback_operational_content_same_partition_not_skewing` in scanned set
+E         docs/adr/0003-canonical-partition-layout.md:14: error: [dangling-doc] [[project_partitions_canon]] — no doc with id `project_partitions_canon` in scanned set
+E         docs/adr/0003-canonical-partition-layout.md:15: error: [dangling-doc] [[project_shared_memory_daemon_plan]] — no doc with id `project_shared_memory_daemon_plan` in scanned set
+E         docs/adr/0003-canonical-partition-layout.md:165: error: [dangling-doc] [[project_shared_memory_daemon_plan]] — no doc with id `project_shared_memory_daemon_plan` in scanned set
+E         docs/adr/0003-canonical-partition-layout.md:180: error: [dangling-doc] [[project_shared_memory_daemon_plan]] — no doc with id `project_shared_memory_daemon_plan` in scanned set
+E       assert not ['docs/adr/0001-intuition-lance-integration.md:47: error: [dangling-doc] [[project-queued-work]] — no doc with id `pro...k_operational_content_not_in_graph]] — no doc with id `feedback_operational_content_not_in_graph` in scanned set', ...]
+
+tests/test_gmd_lint_requires_version.py:317: AssertionError
+___________________ test_the_repo_gate_reports_zero_warnings ___________________
+
+tmp_path = PosixPath('/private/var/folders/nd/tnv78ybx59qddn44mv3bvdy40000gs/T/pytest-of-rmxtest1/pytest-470/test_the_repo_gate_reports_zer0')
+
+    def test_the_repo_gate_reports_zero_warnings(tmp_path):
+        """31.4 AC-1 (M4, M7): the real gate on this checkout, with the memory dir its resolver
+        finds (none: the repository alone), reports `0 errors, 0 warnings` and exits 0. At
+        `be32c1f3` it printed 93 warnings and exited 0: a gate nobody read (plan-31 D8, ruling L125:
+        every warning class fails it). A warning names its class and file below, so the fix is one
+        read away."""
+        import collections
+        import re
+        r, _root, chosen = _repo_gate_run(tmp_path)
+        assert_gate_ran(r)
+        m = re.search(GATE_SUMMARY_RE, r.stderr, re.M)
+        assert m, "no `gmd lint:` summary line:\n" + (r.stdout + r.stderr)[-2000:]
+        warns = [l for l in r.stdout.splitlines() if ": warn: [" in l]
+        by_class = collections.Counter(re.search(r": warn: \[([^\]]+)\]", l).group(1)
+                                       for l in warns)
+>       assert (m.group(1), m.group(2)) == ("0", "0"), (
+            f"the repo gate does not report zero warnings (memory dir: {chosen}): {m.group(0)}; "
+            f"by class {dict(sorted(by_class.items()))}; first:\n" + "\n".join(warns[:10]))
+E       AssertionError: the repo gate does not report zero warnings (memory dir: None): gmd lint: 1017 files, 1015 GMD docs, 1409 errors, 0 warnings [phase 2 cross-doc] (strict: warnings fail); by class {}; first:
+E         
+E       assert ('1409', '0') == ('0', '0')
+E         
+E         At index 0 diff: '1409' != '0'
+E         Use -v to get more diff
+
+tests/test_gmd_lint_requires_version.py:254: AssertionError
+_____ test_an_empty_own_slug_memory_dir_falls_back_through_the_real_script _____
+
+tmp_path = PosixPath('/private/var/folders/nd/tnv78ybx59qddn44mv3bvdy40000gs/T/pytest-of-rmxtest1/pytest-470/test_an_empty_own_slug_memory_0')
+
+    def test_an_empty_own_slug_memory_dir_falls_back_through_the_real_script(tmp_path):
+        """The decoy home gets an EMPTY `memory/` under this checkout's own slug, plus a copy of the
+        populated dir the resolver names for this checkout (read through `RMX_SANDBOX_REAL_HOME`, as
+        the repo-scope test reads it) under that checkout's slug. Then the real
+        `./scripts/lint-gmd.sh` runs with that HOME.
+    
+        - In a clone (the resolver's dir for it is an origin's): the script must print ONE memory-dir
+          line saying `empty`, and its errors and exit must equal the main tree's at this sha, which
+          is a clean gate (exit 0) when the main tree's gate is green.
+        - In a checkout with no usable origin (the main tree: origin is not a local path): the line
+          says `empty`, the walk stops on the non-local origin with the "no memory dir" line, and the
+          gate exits 1 on `dangling-doc`. It does not skip (R0.5).
+    
+        At T0.1's base the shipped script's `-d` test took the empty dir, printed no line, and exited
+        1 on 1,235 memory-id `dangling-doc` errors (base-ac1.5-case2-shipped-script-empty-own-dir.log).
+        Mutation M1.6 (any existing own dir counts) must reproduce exactly that here."""
+        root = REPO
+        gm = load_gmd_memdir()
+        real_home = Path(os.environ["RMX_SANDBOX_REAL_HOME"])
+        own = gm.slug(root)
+        chosen, _note = gm.resolve_memdir(root, real_home)
+        chosen = Path(chosen) if chosen is not None else None
+        home = tmp_path / "home"
+        projects = home / ".claude" / "projects"
+        (projects / own / "memory").mkdir(parents=True)          # exists, holds nothing
+        main_tree_layout = chosen is not None and chosen.parent.name == own
+        if chosen is not None and not main_tree_layout:
+            shutil.copytree(chosen, projects / chosen.parent.name / "memory")
+        # bug-253 (stage 2): the gate's dev interpreter is the one running this suite, so a
+        # no-venv clone reaches the resolver line instead of exit 2 at the `DEVPY` check.
+        env = dict(os.environ, HOME=str(home), RMX_DEV_PYTHON=sys.executable)
+        assert Path(env["HOME"]).resolve() != real_home.resolve()
+        r = subprocess.run(["./scripts/lint-gmd.sh"], cwd=str(root), capture_output=True,
+                           text=True, env=env)
+        assert_gate_ran(r)
+        lines = gate_note_lines(r, root, own)
+        assert len(lines) == 1, (
+            "an EMPTY own-slug memory/ is not a memory dir: the script must take the fallback and "
+            f"say so on one stderr line; memory-dir lines found: {lines!r}\n" + dangling_summary(r))
+        line = lines[0]
+        assert "empty" in reason_text(line), (
+            f"the line must give the own dir's reason, `empty`: {line!r}")
+        if main_tree_layout:
+            for word in ("non-local origin", "no memory dir", "dangling-doc"):
+                assert word in reason_text(line), f"{word!r} missing from the no-dir line: {line!r}"
+            dangling = [l for l in (r.stdout + r.stderr).splitlines()
+                        if "error: [dangling-doc]" in l]
+            assert r.returncode == 1 and dangling, (
+                "with no memory dir the memory-id refs must surface as dangling-doc, exit 1: "
+                + dangling_summary(r))
+            return
+        if chosen is not None:
+            named = [t for t in re.findall(r"/[^\s;,()'\"]+", line)
+                     if gm.slug(Path(t.rstrip(".,;:)"))) == chosen.parent.name
+                     or Path(t.rstrip(".,;:)")).parent.name == chosen.parent.name]
+            assert named, (f"the line does not name the checkout whose dir was used "
+                           f"(slug {chosen.parent.name}): {line!r}")
+>       assert_gate_ran_clean(r)
+
+tests/test_lint_gmd_memdir_fallback.py:418: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+r = CompletedProcess(args=['./scripts/lint-gmd.sh'], returncode=1, stdout='docs/adr/0001-intuition-lance-integration.md:47..., 0 finding(s), 0 undated bullet(s) not checked\nlint-gmd: lint exit 1, anchor parity exit 0, ledger anchors exit 0\n')
+
+    def assert_gate_ran_clean(r: "subprocess.CompletedProcess") -> None:
+        """The verdict of one `scripts/lint-gmd.sh` run on a tree that must be clean. Shared with
+        tests/test_bug230_repo_scope_gate.py, which feeds it a gate whose parity step crashed.
+    
+        bug-179 audit s1 (2026-11-09): the gate exits 2 on a missing precondition (no linter, no
+        parity script, no `.venv-eval` dev interpreter) BEFORE lint runs, printing no ": error"
+        line -- so a test that only counted error lines passed in 0.13 s while nothing was linted.
+        Exit 2 is the script's and lint's usage/precondition code, never a lint verdict (0/1), so it
+        means the gate did not run. Assert that FIRST: a gate that did not run is a failure with its
+        own message, never a clean tree.
+    
+        bug-230 (2026-11-14): exit 0 is the ONLY clean verdict. Rejecting exit 2 alone let a gate
+        whose parity step was killed (the sandbox's exit 86, no `: error` line) pass as clean.
+    
+        31.4 (2026-11-29): the gate runs lint `--strict`, so a warning fails it too. Warnings are
+        named as warnings before the exit check, which would otherwise call a strict failure a
+        crashed step."""
+        out = r.stdout + r.stderr
+        assert_gate_ran(r)
+        errors = [l for l in out.splitlines() if ": error" in l]
+>       assert not errors, "in-scope GMD errors:\n" + "\n".join(errors[:20])
+E       AssertionError: in-scope GMD errors:
+E         docs/adr/0001-intuition-lance-integration.md:47: error: [dangling-doc] [[project-queued-work]] — no doc with id `project-queued-work` in scanned set
+E         docs/adr/0001-intuition-lance-integration.md:47: error: [dangling-doc] [[project-daemon-arch]] — no doc with id `project-daemon-arch` in scanned set
+E         docs/adr/0001-intuition-lance-integration.md:116: error: [dangling-doc] [[project-partitions-canon]] — no doc with id `project-partitions-canon` in scanned set
+E         docs/adr/0001-intuition-lance-integration.md:244: error: [dangling-doc] [[project_daemon_index_drift_recurrence]] — no doc with id `project_daemon_index_drift_recurrence` in scanned set
+E         docs/adr/0002-subject-memory-container.md:17: error: [dangling-doc] [[project_memory_mtype_taxonomy]] — no doc with id `project_memory_mtype_taxonomy` in scanned set
+E         docs/adr/0002-subject-memory-container.md:18: error: [dangling-doc] [[feedback_operational_content_not_in_graph]] — no doc with id `feedback_operational_content_not_in_graph` in scanned set
+E         docs/adr/0002-subject-memory-container.md:19: error: [dangling-doc] [[project_refmatrix_mission_charter]] — no doc with id `project_refmatrix_mission_charter` in scanned set
+E         docs/adr/0002-subject-memory-container.md:20: error: [dangling-doc] [[feedback_prefer_existing_infra]] — no doc with id `feedback_prefer_existing_infra` in scanned set
+E         docs/adr/0002-subject-memory-container.md:21: error: [dangling-doc] [[feedback_save_state_includes_promote]] — no doc with id `feedback_save_state_includes_promote` in scanned set
+E         docs/adr/0002-subject-memory-container.md:22: error: [dangling-doc] [[project_hub_ui_control_plane]] — no doc with id `project_hub_ui_control_plane` in scanned set
+E         docs/adr/0002-subject-memory-container.md:43: error: [dangling-doc] [[project_memory_mtype_taxonomy]] — no doc with id `project_memory_mtype_taxonomy` in scanned set
+E         docs/adr/0002-subject-memory-container.md:61: error: [dangling-doc] [[feedback_operational_content_not_in_graph]] — no doc with id `feedback_operational_content_not_in_graph` in scanned set
+E         docs/adr/0002-subject-memory-container.md:69: error: [dangling-doc] [[feedback_prefer_existing_infra]] — no doc with id `feedback_prefer_existing_infra` in scanned set
+E         docs/adr/0002-subject-memory-container.md:116: error: [dangling-doc] [[feedback_operational_content_not_in_graph]] — no doc with id `feedback_operational_content_not_in_graph` in scanned set
+E         docs/adr/0002-subject-memory-container.md:119: error: [dangling-doc] [[feedback_prefer_existing_infra]] — no doc with id `feedback_prefer_existing_infra` in scanned set
+E         docs/adr/0003-canonical-partition-layout.md:13: error: [dangling-doc] [[feedback_operational_content_same_partition_not_skewing]] — no doc with id `feedback_operational_content_same_partition_not_skewing` in scanned set
+E         docs/adr/0003-canonical-partition-layout.md:14: error: [dangling-doc] [[project_partitions_canon]] — no doc with id `project_partitions_canon` in scanned set
+E         docs/adr/0003-canonical-partition-layout.md:15: error: [dangling-doc] [[project_shared_memory_daemon_plan]] — no doc with id `project_shared_memory_daemon_plan` in scanned set
+E         docs/adr/0003-canonical-partition-layout.md:165: error: [dangling-doc] [[project_shared_memory_daemon_plan]] — no doc with id `project_shared_memory_daemon_plan` in scanned set
+E         docs/adr/0003-canonical-partition-layout.md:180: error: [dangling-doc] [[project_shared_memory_daemon_plan]] — no doc with id `project_shared_memory_daemon_plan` in scanned set
+E       assert not ['docs/adr/0001-intuition-lance-integration.md:47: error: [dangling-doc] [[project-queued-work]] — no doc with id `pro...k_operational_content_not_in_graph]] — no doc with id `feedback_operational_content_not_in_graph` in scanned set', ...]
+
+tests/test_gmd_lint_requires_version.py:317: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_bug179_anchor_parity.py::test_ac5_real_corpus_has_parity_over_the_gate_scope
+FAILED tests/test_bug179_anchor_parity.py::test_bug254_the_scope_carries_the_memory_dir_the_gate_scans
+FAILED tests/test_bug179_anchor_parity.py::test_ac5b_no_rel_line_in_the_corpus_carries_an_anchor
+FAILED tests/test_bug179_anchor_parity.py::test_ac5b_lint_reports_no_multi_anchor_or_anchor_on_rel_over_the_scope
+FAILED tests/test_bug179_anchor_parity.py::test_ac6_lint_adds_no_error_text_over_the_base_linter
+FAILED tests/test_gmd_lint_requires_version.py::test_the_repo_scope_is_clean_under_the_stricter_gate
+FAILED tests/test_gmd_lint_requires_version.py::test_the_repo_gate_reports_zero_warnings
+FAILED tests/test_lint_gmd_memdir_fallback.py::test_an_empty_own_slug_memory_dir_falls_back_through_the_real_script
+8 failed, 570 passed in 445.26s (0:07:25)
+exit 1

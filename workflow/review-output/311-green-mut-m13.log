@@ -1,5 +1,5 @@
-# mini-lane slot=rmxtest1 sha=af722902be202b3380ca6d69899e6ebe0755abbc host=Todds-Mac-mini.local macOS 15.3.2 py=Python 3.14.10 start=2026-11-29 06:18:40 load={ 2.30 1.92 1.71 } nofile=65536
-pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest1/lane/runs/311-green-mut-m13.qnwG/src/refmatrix as checked-hash (bug-037)
+# mini-lane slot=rmxtest2 sha=b2315a8ebf1537c6f19b2539a998402cd715ce2f host=Todds-Mac-mini.local macOS 15.3.2 py=Python 3.14.10 start=2026-11-29 07:08:01 load={ 2.31 1.66 1.42 } nofile=65536
+pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest2/lane/runs/311-green-mut-m13.VfHK/src/refmatrix as checked-hash (bug-037)
 .F                                                                       [100%]
 =================================== FAILURES ===================================
 _ test_ac10_a_lint_without_the_check_is_a_frontmatter_parity_error[plain-list-id] _
@@ -31,5 +31,5 @@ E        +  where 0 = len([])
 tests/test_gmd_frontmatter_refusal.py:845: AssertionError
 =========================== short test summary info ============================
 FAILED tests/test_gmd_frontmatter_refusal.py::test_ac10_a_lint_without_the_check_is_a_frontmatter_parity_error[plain-list-id]
-1 failed, 1 passed in 0.77s
+1 failed, 1 passed in 0.78s
 exit 1
