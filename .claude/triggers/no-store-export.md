@@ -6,7 +6,8 @@ tags: [instruction-unit, deny, local, store-safety]
 metadata:
   node_type: unit
 unit:
-  kind: deny
+  # L351: ask in window 1; promoted to deny by an L-row after 7 days of no unapproved wrongful block
+  kind: ask
   bind:
     # `export REFMATRIX_ROOT=<value>` (L288 P4) where the value is a literal path outside a
     # temp root, or starts with `$(pwd)`, `$HOME` or `~` (`$PWD`: the next bind): the shell, and every test

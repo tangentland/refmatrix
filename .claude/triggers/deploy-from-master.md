@@ -6,7 +6,8 @@ tags: [instruction-unit, deny, local, deploy, git]
 metadata:
   node_type: unit
 unit:
-  kind: deny
+  # L351: ask in window 1; promoted to deny by an L-row after 7 days of no unapproved wrongful block
+  kind: ask
   bind:
     # A ref- or tree-changing git verb in the deploy tree (the call's own directory: `git -C
     # <deploy>`, or a `cd <deploy>` earlier in the line; L290 (2) M5), other than `pull

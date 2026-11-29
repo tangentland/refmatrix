@@ -6,7 +6,8 @@ tags: [instruction-unit, deny, local, git, shared-tree]
 metadata:
   node_type: unit
 unit:
-  kind: deny
+  # L351: ask in window 1; promoted to deny by an L-row after 7 days of no unapproved wrongful block
+  kind: ask
   bind:
     # A bare `git add -A` / `--all` / `.` / `-u` (only options beside it) and `git commit -a`
     # (`-am`, `--all`), judged in the git

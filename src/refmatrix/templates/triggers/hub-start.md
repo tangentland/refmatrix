@@ -7,7 +7,8 @@ metadata:
   node_type: unit
   version: 1.0.0
 unit:
-  kind: deny
+  # L351: ask in window 1; promoted to deny by an L-row after 7 days of no unapproved wrongful block
+  kind: ask
   bind:
     # `rmx` in command position, its global options skipped, then `hub start`. `hub stop`,
     # `hub status`, `hub relaunch-fleet` and `launchctl kickstart` pass. D4: the second

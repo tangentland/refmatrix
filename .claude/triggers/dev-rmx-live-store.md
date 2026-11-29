@@ -6,7 +6,8 @@ tags: [instruction-unit, deny, local, store-safety]
 metadata:
   node_type: unit
 unit:
-  kind: deny
+  # L351: ask in window 1; promoted to deny by an L-row after 7 days of no unapproved wrongful block
+  kind: ask
   bind:
     # `.venv-eval/bin/rmx` (or `python -m refmatrix.cli`) in command position, judged where the
     # call acts: `cd X &&`, `--root X` and `REFMATRIX_ROOT=X` move it (task-I1.b3 D3). Bumped

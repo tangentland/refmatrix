@@ -9,7 +9,8 @@ metadata:
   practice: tdd
   slot: test-run
 unit:
-  kind: deny
+  # L351: ask in window 1; promoted to deny by an L-row after 7 days of no unapproved wrongful block
+  kind: ask
   bind:
     # A test run: `pytest` or `python -m pytest` in COMMAND position (the start of a simple
     # command, after env assignments and an env/time/nice/timeout/caffeinate/lockf wrapper),

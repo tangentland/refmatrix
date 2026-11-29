@@ -1433,7 +1433,8 @@ def test_context_skills_take_their_fallback(sid, probe, tmp_path):
     passes. The code keeps the fallback route, so its case stays.
     Base (`902d4649`, CONTEXT_VERIFIED off): `committed` is denied with the checklist."""
     root, proj = u.sandbox()
-    u.install_checkout_local(proj)
+    # L351: the probe-off release compiles this checkout's local asks as the denies it could ship
+    u.install_checkout_local(proj, probes_off=probe == "probe-off")
     if probe == "committed":
         r = u.apply(root)
         assert r.returncode == 0, f"fixture: --apply failed: {u.out_of(r)[-1500:]}"
@@ -1484,8 +1485,8 @@ _VERSION_CASES = {"main-store": ("release-deploy#checklist-release", None),
 def test_version_edit_reaches_one_context(case, tmp_path):
     """task-I1.d AC-5's first clause: the version edit from the main session in the store tree
     → gated with release-deploy#checklist-release; from a subagent (or in a tree with no
-    store) → I1.c's `version-edit` deny, never both. The gate's once entry is not spent on a
-    call the deny answers (no `gated` row)."""
+    store) → I1.c's `version-edit` (an `ask` in window 1, L351), never both. The gate's once
+    entry is not spent on a call the ask answers (no `gated` row)."""
     root, proj, hooks = _gate_sandbox()
     session = f"i1d-{uuid.uuid4().hex[:12]}"
     ver = ('version = "26.3.0"', 'version = "26.4.0"')
@@ -1503,8 +1504,11 @@ def test_version_edit_reaches_one_context(case, tmp_path):
     gate, deny = _VERSION_CASES[case]
     ours = _ours(proj)
     out = u.delivered(u.fire_every_entry(root, hooks, env_in), case)
-    assert out is not None and out.get("permissionDecision") == "deny", (
-        f"{case}: no deny at all (want {gate or deny}): {out}")
+    # L351: the gate is still a deny; I1.c's `version-edit` is an `ask` in window 1 (ask beats
+    # gate as deny did, so the gate still does not ride along)
+    decision = "deny" if gate else "ask"
+    assert out is not None and out.get("permissionDecision") == decision, (
+        f"{case}: no {decision} at all (want {gate or deny}): {out}")
     labels = _labels(out)
     gated = [ours[x] for x in labels if x in ours]
     if gate:
@@ -1884,24 +1888,25 @@ LAYER_PATH = {"L": u.CHECKOUT_LOCAL / "triggers",
               "T": u.TEMPLATES / "triggers",
               "P": u.TEMPLATES / "practices" / "tdd" / "triggers"}
 
-# uid -> (layer, census row, outcome)
+# uid -> (layer, census row, outcome). L351: install window 1 opens in ask mode, so the
+# fifteen denies are `ask` units (the gate stays a gate) until an L-row promotes them.
 FIRST_DENIES = {
-    "dev-rmx-live-store": ("L", "R001", "deny"),
-    "subagent-store-write": ("L", "R003", "deny"),
-    "no-store-export": ("L", "R004", "deny"),
-    "deploy-tree-edit": ("L", "R007", "deny"),
-    "deploy-venv-editable": ("L", "R008", "deny"),
-    "push-from-deploy": ("L", "R010", "deny"),
-    "deploy-from-master": ("L", "R011", "deny"),
-    "release-branch-commit": ("L", "R012", "deny"),
-    "find-from-root": ("T", "R021", "deny"),
-    "add-all-shared-tree": ("L", "R030", "deny"),
-    "hub-start": ("T", "R037", "deny"),
+    "dev-rmx-live-store": ("L", "R001", "ask"),
+    "subagent-store-write": ("L", "R003", "ask"),
+    "no-store-export": ("L", "R004", "ask"),
+    "deploy-tree-edit": ("L", "R007", "ask"),
+    "deploy-venv-editable": ("L", "R008", "ask"),
+    "push-from-deploy": ("L", "R010", "ask"),
+    "deploy-from-master": ("L", "R011", "ask"),
+    "release-branch-commit": ("L", "R012", "ask"),
+    "find-from-root": ("T", "R021", "ask"),
+    "add-all-shared-tree": ("L", "R030", "ask"),
+    "hub-start": ("T", "R037", "ask"),
     "lead-writes-src": ("L", "R134", "gate"),
-    "version-edit": ("L", "C7", "deny"),
-    "test-output-to-file": ("P", "R047", "deny"),
-    "no-skipped-groups": ("P", "R048", "deny"),
-    "commit-before-mutation": ("P", "R065", "deny"),
+    "version-edit": ("L", "C7", "ask"),
+    "test-output-to-file": ("P", "R047", "ask"),
+    "no-skipped-groups": ("P", "R048", "ask"),
+    "commit-before-mutation": ("P", "R065", "ask"),
 }
 LOCAL_FIRST_DENIES = tuple(k for k, v in FIRST_DENIES.items() if v[0] == "L")
 
@@ -2508,11 +2513,16 @@ def _first_deny_sandbox():
     return root, proj, u.dispatch_hooks(proj), u.compiled_units(proj)
 
 
+# outcome -> (the `permissionDecision` a fire returns, its ledger row): L351.
+_FIRE_PINS = {"deny": ("deny", "denied"), "ask": ("ask", "asked"), "gate": ("deny", "gated")}
+
+
 def _run_case(root: Path, proj: Path, hooks: dict, uid: str, first: "str | None", n: int,
               case, dirs: "dict[str, Path]", env: "dict | None" = None) -> "list[str]":
     """One case through the generated PreToolUse dispatcher; the problems it shows (empty =
-    the case holds). `fire`: exit 0, a deny whose reason carries the unit's text, ONE
-    delivery row of the unit (`denied`, or `gated` for the gate), no failure counted. `pass`:
+    the case holds). `fire`: exit 0, the unit's decision (`ask` for the fifteen in window 1,
+    L351; a deny for the gate) whose reason carries the unit's text, ONE delivery row of the
+    unit (`asked`, or `gated` for the gate), no failure counted. `pass`:
     exit 0, the unit's text not printed, no delivery row of it, and no failure counted (a
     `when:` state that could not be read allows the call; that is not a pass)."""
     side, form, cwd, tool, ti = case
@@ -2536,11 +2546,14 @@ def _run_case(root: Path, proj: Path, hooks: dict, uid: str, first: "str | None"
     mine = [x.get("outcome") for x in rows
             if x.get("unit") == uid and x.get("outcome") in _DELIVERED]
     if side == "fire":
+        # L351: an `ask` unit's fire is `permissionDecision: ask` and an `asked` row; the gate
+        # (lead-writes-src) is still a JSON deny and a `gated` row.
+        decision, want = _FIRE_PINS[FIRST_DENIES[uid][2]]
         hs = u.hso(r) if out.strip() else None
-        denied = bool(hs) and hs.get("permissionDecision") == "deny"
-        if not denied or first is None or first not in str(hs.get("permissionDecisionReason")):
-            problems.append(f"{label}: not denied with the unit's text (stdout {out[:200]!r})")
-        want = "gated" if FIRST_DENIES[uid][2] == "gate" else "denied"
+        held = bool(hs) and hs.get("permissionDecision") == decision
+        if not held or first is None or first not in str(hs.get("permissionDecisionReason")):
+            problems.append(f"{label}: not `{decision}` with the unit's text "
+                            f"(stdout {out[:200]!r})")
         if mine != [want]:
             problems.append(f"{label}: want one `{want}` row of {uid}, got {mine}")
     else:
@@ -2555,7 +2568,8 @@ def _run_case(root: Path, proj: Path, hooks: dict, uid: str, first: "str | None"
 def test_first_denies_fire_and_pass(uid, tmp_path):
     """task-I1.c #units, AC-2, AC-4, AC-5 (the deny half), risks 3 and 6, mutation M2. Each
     unit's spec row as calls through the GENERATED dispatcher (prefilter included), as Claude
-    Code fires it: every `fire` call is denied with the unit's text and one ledger row; every
+    Code fires it: every `fire` call is held with the unit's text and one ledger row (L351:
+    `ask` / `asked` for the fifteen in window 1, deny / `gated` for the gate); every
     `pass` call (the spec's "must pass" column, the sibling forms of the pattern, and for a
     `who` / `where` / `when` unit a call that differs from a fire only in that state) is not
     delivered by the unit. `where` and `when` follow the call's effective target: a leading
@@ -2576,6 +2590,52 @@ def test_first_denies_fire_and_pass(uid, tmp_path):
     for n, case in enumerate(_FIRST_DENY_CASES[uid]):
         problems += _run_case(root, proj, hooks, uid, first, n, case, dirs)
     assert not problems, f"{uid}: {len(problems)} case(s) do not hold:\n" + "\n".join(problems)
+
+
+# L351: one unit per directory the fifteen live in, with a command that fires it whoever runs
+# it (no `who:` in its binds), so the main session and a subagent see the same answer.
+_ASK_BY_LAYER = {"local": ("add-all-shared-tree", "git add -A"),
+                 "tdd-pack": ("test-output-to-file", "python3 -m pytest tests/test_a.py -q"),
+                 "shipped": ("find-from-root", "find / -name x.py")}
+
+
+@pytest.mark.parametrize("form", ["main", "sub"])
+@pytest.mark.parametrize("layer", list(_ASK_BY_LAYER))
+def test_window_one_asks_through_the_hook(layer, form):
+    """L351 (window 1 in ask mode), through the entry point: every PreToolUse dispatcher entry
+    the real `--apply` renders, fired with Claude Code's envelope, in the main session (no
+    `agent_id`) and in a subagent's (`agent_id`, `agent_type`). Exactly one entry answers, at
+    exit 0, with `permissionDecision: ask` (never `deny`) whose reason is the unit's label and
+    its whole compiled text, `Instead:` line included; the ledger gets ONE `asked` row of the
+    unit, typed `ask`, carrying the envelope's agent, and no failure is counted. One unit per
+    directory: `.claude/triggers/` (local), `templates/practices/tdd/triggers/` (the tdd pack),
+    `templates/triggers/` (shipped).
+    Base `5ebb5d5d` (the units still `kind: deny`): a JSON deny and a `denied` row."""
+    uid, cmd = _ASK_BY_LAYER[layer]
+    root, proj, hooks, compiled = _first_deny_sandbox()
+    text = compiled[uid]["text"].strip()
+    agent = _FORMS[form]
+    env_in = u.tool_env(proj, f"l351-{layer}-{form}", "PreToolUse", "Bash", {"command": cmd},
+                        cwd=proj, **agent)
+    n0 = len(u.ledger_rows(u.ledger_path(root))[0])
+    f0 = len(u.failure_rows(root))
+    res = u.fire_every_entry(root, hooks, env_in)
+    assert res, f"{layer}/{form}: the render has no PreToolUse dispatcher entry for the call"
+    for r in res:
+        assert b'"deny"' not in r.stdout, f"{layer}/{form}: an entry denied: {r.stdout[:600]!r}"
+    out = u.delivered(res, f"{layer}/{form}")
+    assert out is not None, f"{layer}/{form}: nothing answered `{cmd}`"
+    assert out.get("hookEventName") == "PreToolUse", out
+    assert out.get("permissionDecision") == "ask", (layer, form, out)
+    reason = str(out.get("permissionDecisionReason"))
+    assert f"[rmx rule: {uid}]\n{text}" in reason, (
+        f"{layer}/{form}: the reason is not {uid}'s label and whole text:\n{reason[:1200]}")
+    assert re.search(r"(?m)^[ \t]*Instead:", reason), reason
+    rows = [x for x in u.ledger_rows(u.ledger_path(root))[0][n0:] if x.get("unit") == uid]
+    assert [(x.get("outcome"), x.get("type"), x.get("agent_id"), x.get("agent_type"))
+            for x in rows] == [("asked", "ask", agent.get("agent_id"),
+                                agent.get("agent_type"))], rows
+    assert u.failure_rows(root)[f0:] == [], u.failure_rows(root)[f0:]
 
 
 SCRATCH_ENV = "RMX_INSTRUCTIONS_SCRATCH_ROOTS"
@@ -2698,8 +2758,9 @@ def _env_cmd(fx: dict) -> str:
 @pytest.mark.parametrize("uid", list(FIRST_DENIES))
 def test_first_denies_inventory(uid):
     """task-I1.c AC-1 (in its layer), AC-8, D2, risk 3, risk 4, and the structural halves of
-    AC-3 and AC-4. The unit is at its layer's path and loads; it is a deny (the gate: an
-    `inject` whose every bind is `mode: gate`) on PreToolUse only; its `census` names its row;
+    AC-3 and AC-4. The unit is at its layer's path and loads; it is an `ask` with its L351
+    comment line (window 1; the gate: an `inject` whose every bind is `mode: gate`) on
+    PreToolUse only; its `census` names its row;
     a packaged unit carries `metadata.version: 1.0.0` (L241); every bind has a prefilter (one
     bind without one makes EVERY PreToolUse call start Python, I1.b3 D2); compiled by a real
     `--apply`, its text is at most 600 B and carries an `Instead:` line (AC-8: all sixteen,
@@ -2719,7 +2780,11 @@ def test_first_denies_inventory(uid):
         assert unit.kind == "inject" and all(b.get("mode") == "gate" for b in unit.bind), (
             f"{uid}: L243 makes it a gate (deny once, the retry passes): {unit.kind} {unit.bind}")
     else:
-        assert unit.kind == "deny", (uid, unit.kind)
+        # L351: window 1 installs the denies as `ask`; the unit says why and how it goes back
+        assert unit.kind == outcome == "ask", (uid, unit.kind, outcome)
+        assert re.search(r"(?m)^unit:\n  # L351: .*\bdeny\b.*\n  kind: ask$",
+                         path.read_text(encoding="utf-8")), (
+            f"{uid}: no `# L351: …` line (the promotion rule) right above `kind: ask`")
     assert {b.get("event") for b in unit.bind} == {"PreToolUse"}, (uid, unit.bind)
     assert row in (fm["unit"].get("census") or []), (
         f"{uid}: `census` does not name {row}: {fm['unit'].get('census')}")
@@ -2804,7 +2869,8 @@ def test_this_checkouts_local_units(uid, tmp_path):
     assert not bad, f"{uid}: fixtures fail through the runner: {bad}"
     for res in results:
         if res.side == "fire":
-            want = "gate" if FIRST_DENIES.get(uid, ("", "", "deny"))[2] == "gate" else None
+            # L351: the ten local denies fire `ask` in window 1; lead-writes-src stays a gate
+            want = FIRST_DENIES.get(uid, ("", "", None))[2]
             if want:
                 assert res.outcome == want, (uid, res)
             # task-I1.v (L284): lane-verify-gate is a context inject now (CONTEXT_VERIFIED on)

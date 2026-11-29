@@ -9,7 +9,8 @@ metadata:
   practice: tdd
   slot: proof
 unit:
-  kind: deny
+  # L351: ask in window 1; promoted to deny by an L-row after 7 days of no unapproved wrongful block
+  kind: ask
   bind:
     # L290 (6), L294 (1) (bsd-i1c S2): a `src/` edit by `ch-test-engineer` or `ch-bsd` (the
     # roles whose every `src/` edit is a mutant) while ANOTHER `src/` file already differs

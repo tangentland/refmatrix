@@ -6,7 +6,8 @@ tags: [instruction-unit, deny, local, deploy]
 metadata:
   node_type: unit
 unit:
-  kind: deny
+  # L351: ask in window 1; promoted to deny by an L-row after 7 days of no unapproved wrongful block
+  kind: ask
   bind:
     # The deploy venv's `pip install` (or `python -m pip install`) whose arguments name the
     # dev tree `claude_tools/refmatrix` (`-e`, an extra in brackets, quoted or not).

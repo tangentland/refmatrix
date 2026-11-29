@@ -6,7 +6,8 @@ tags: [instruction-unit, deny, local, git]
 metadata:
   node_type: unit
 unit:
-  kind: deny
+  # L351: ask in window 1; promoted to deny by an L-row after 7 days of no unapproved wrongful block
+  kind: ask
   bind:
     # `git checkout` / `switch` whose branch is exactly `release` (`release-notes` passes:
     # the name ends at a space or an operator).

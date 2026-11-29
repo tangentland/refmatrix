@@ -153,7 +153,8 @@ def set_probes_off(pkg: Path) -> None:
     the probes off, the state the compile refusals, the `fallback:` routes and the PostToolUse
     dedupe of a `post` fallback still exist for (the code keeps those branches, so their
     off-state cases stay). Each literal must be found exactly once: a renamed or moved constant
-    fails here, never silently leaves the copy on."""
+    fails here, never silently leaves the copy on. L351: the copy's packaged `ask` units are
+    its denies again (`asks_as_denies`), since a release with ASK_VERIFIED off ships none."""
     import re
     f = Path(pkg) / "instructions.py"
     text = f.read_text(encoding="utf-8")
@@ -161,6 +162,36 @@ def set_probes_off(pkg: Path) -> None:
         text, n = re.subn(rf"(?m)^{name} = (?:True|False)$", f"{name} = False", text)
         assert n == 1, f"{f}: the literal `{name} = <bool>` is not on exactly one line ({n})"
     f.write_text(text, encoding="utf-8")
+    asks_as_denies(sorted((Path(pkg) / "templates").rglob("*.md")))
+
+
+def asks_as_denies(files) -> int:
+    """L351 (2026-11-29): window 1 ships I1.c's fifteen denies as `kind: ask` units. A release
+    with the probes off (before P2 held, I1.v) could not compile an `ask`, so in that release
+    they were denies, as they are again once an L-row promotes them. In each unit file of
+    `files` (copies: the probe-off package, a sandbox's local layer) the frontmatter's one
+    `  kind: ask` line becomes `  kind: deny`; how many were rewritten. Each file is then read
+    back the plain way and none may still be an `ask`: a unit format the rewrite misses fails
+    here, never leaves the probe-off release refusing units nobody planted."""
+    import re
+    n = 0
+    for f in files:
+        f = Path(f)
+        text = f.read_text(encoding="utf-8")
+        if not text.startswith("---\n"):
+            continue
+        head, sep, body = text[4:].partition("\n---\n")
+        if not sep or not re.search(r"(?m)^unit:$", head):
+            continue        # not a unit (a command's or a skill's frontmatter)
+        head, k = re.subn(r"(?m)^  kind: ask$", "  kind: deny", head)
+        if k:
+            f.write_text("---\n" + head + sep + body, encoding="utf-8")
+            n += k
+        fm = yaml.safe_load(head) or {}
+        unit = fm.get("unit") if isinstance(fm, dict) else None
+        assert not (isinstance(unit, dict) and unit.get("kind") == "ask"), (
+            f"{f}: still an `ask` unit after the probe-off rewrite")
+    return n
 
 
 def _assert_probes_off(pp: str) -> None:
@@ -1170,15 +1201,18 @@ def checkout_local_files() -> "list[Path]":
     return out
 
 
-def install_checkout_local(proj: Path) -> "list[Path]":
+def install_checkout_local(proj: Path, *, probes_off: bool = False) -> "list[Path]":
     """Copy every local unit file of this checkout into `proj`'s `.claude/`, same relative
-    paths; the installed paths."""
+    paths; the installed paths. `probes_off` (L351): the layer as a release with the probes off
+    compiles it, its `ask` units as denies (`asks_as_denies`)."""
     out = []
     for src in checkout_local_files():
         dst = Path(proj) / ".claude" / src.relative_to(CHECKOUT_LOCAL)
         dst.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(src, dst)
         out.append(dst)
+    if probes_off:
+        asks_as_denies(out)
     return out
 
 
