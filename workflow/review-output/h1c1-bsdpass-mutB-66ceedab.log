@@ -1,0 +1,30 @@
+# local-lane slot=rmxtest1 sha=66ceedab9142abd7b777adba83ea2d4c05e479e9 start=2026-11-29 01:44:58 load={ 5.33 6.69 6.97 }
+pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest1/lane/runs.noindex/h1c1-bsdpass-mutB-66ceedab.6IXN/src/refmatrix as checked-hash (bug-037)
+........................................................................ [ 80%]
+......F...........                                                       [100%]
+=================================== FAILURES ===================================
+___ test_core_preamble_fails_on_a_planted_input[bsd-pass-fallback-reworded] ____
+
+plant = 'bsd-pass-fallback-reworded'
+
+    @pytest.mark.parametrize("plant", sorted(_PREAMBLE_PLANTS))
+    def test_core_preamble_fails_on_a_planted_input(plant):
+        """AC-3's must-fail cases on a real core: a `.local.md` line (at the end, in the preamble or
+        in the frontmatter: task-H1.c AC-7), a missing marker (and one moved out of the preamble), a
+        `skills:` line. Each is the one problem reported."""
+        files = dict(_packaged_markdown())
+        name = "agents/ch-bsd.md" if plant.startswith("bsd-pass") else _PLANT_CORE
+        assert name in files, f"{name} is not packaged"
+        role = name.split("/")[1][:-3]
+        assert preamble_problems(role, files[name]) == [], "the unplanted core is not clean"
+        problems = preamble_problems(role, _plant_preamble(files[name], plant))
+>       assert len(problems) == 1 and _PREAMBLE_PLANTS[plant] in problems[0], problems
+E       AssertionError: []
+E       assert (0 == 1)
+E        +  where 0 = len([])
+
+tests/test_hooks.py:620: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_hooks.py::test_core_preamble_fails_on_a_planted_input[bsd-pass-fallback-reworded]
+1 failed, 89 passed in 4.59s
+exit 1

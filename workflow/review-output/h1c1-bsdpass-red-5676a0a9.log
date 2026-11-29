@@ -1,0 +1,73 @@
+# local-lane slot=rmxtest1 sha=5676a0a96ec55343415a2b0dd4ff675f8429e582 start=2026-11-29 01:29:07 load={ 4.24 5.42 5.99 }
+pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest1/lane/runs.noindex/h1c1-bsdpass-red-5676a0a9.PfX6/src/refmatrix as checked-hash (bug-037)
+....................................................................F... [ 15%]
+......FF................................................................ [ 31%]
+........................................................................ [ 47%]
+........................................................................ [ 62%]
+........................................................................ [ 78%]
+........................................................................ [ 94%]
+...........................                                              [100%]
+=================================== FAILURES ===================================
+__________________________ test_core_preamble[ch-bsd] __________________________
+
+role = 'ch-bsd'
+
+    @pytest.mark.parametrize("role", _PREAMBLE_AGENTS)
+    def test_core_preamble(role):
+        files = dict(_packaged_markdown())
+        name = f"agents/{role}.md"
+        assert name in files, f"{name} is not packaged"
+        problems = preamble_problems(role, files[name])
+>       assert not problems, f"{name}: " + "; ".join(problems)
+E       AssertionError: agents/ch-bsd.md: the ch-bsd core lacks the bsd-pass fallback: 'if it is not preloaded, Read `.claude/skills/bsd-pass/SKILL.md` first'
+E       assert not ["the ch-bsd core lacks the bsd-pass fallback: 'if it is not preloaded, Read `.claude/skills/bsd-pass/SKILL.md` first'"]
+
+tests/test_hooks.py:549: AssertionError
+________ test_core_preamble_fails_on_a_planted_input[bsd-pass-removed] _________
+
+plant = 'bsd-pass-removed'
+
+    @pytest.mark.parametrize("plant", sorted(_PREAMBLE_PLANTS))
+    def test_core_preamble_fails_on_a_planted_input(plant):
+        """AC-3's must-fail cases on a real core: a `.local.md` line (at the end, in the preamble or
+        in the frontmatter: task-H1.c AC-7), a missing marker (and one moved out of the preamble), a
+        `skills:` line. Each is the one problem reported."""
+        files = dict(_packaged_markdown())
+        name = "agents/ch-bsd.md" if plant.startswith("bsd-pass") else _PLANT_CORE
+        assert name in files, f"{name} is not packaged"
+        role = name.split("/")[1][:-3]
+>       assert preamble_problems(role, files[name]) == [], "the unplanted core is not clean"
+E       AssertionError: the unplanted core is not clean
+E       assert ["the ch-bsd ...L.md` first'"] == []
+E         
+E         Left contains one more item: "the ch-bsd core lacks the bsd-pass fallback: 'if it is not preloaded, Read `.claude/skills/bsd-pass/SKILL.md` first'"
+E         Use -v to get more diff
+
+tests/test_hooks.py:611: AssertionError
+_________ test_core_preamble_fails_on_a_planted_input[bsd-pass-twice] __________
+
+plant = 'bsd-pass-twice'
+
+    @pytest.mark.parametrize("plant", sorted(_PREAMBLE_PLANTS))
+    def test_core_preamble_fails_on_a_planted_input(plant):
+        """AC-3's must-fail cases on a real core: a `.local.md` line (at the end, in the preamble or
+        in the frontmatter: task-H1.c AC-7), a missing marker (and one moved out of the preamble), a
+        `skills:` line. Each is the one problem reported."""
+        files = dict(_packaged_markdown())
+        name = "agents/ch-bsd.md" if plant.startswith("bsd-pass") else _PLANT_CORE
+        assert name in files, f"{name} is not packaged"
+        role = name.split("/")[1][:-3]
+>       assert preamble_problems(role, files[name]) == [], "the unplanted core is not clean"
+E       AssertionError: the unplanted core is not clean
+E       assert ["the ch-bsd ...L.md` first'"] == []
+E         
+E         Left contains one more item: "the ch-bsd core lacks the bsd-pass fallback: 'if it is not preloaded, Read `.claude/skills/bsd-pass/SKILL.md` first'"
+E         Use -v to get more diff
+
+tests/test_hooks.py:611: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_hooks.py::test_core_preamble[ch-bsd] - AssertionError: agen...
+FAILED tests/test_hooks.py::test_core_preamble_fails_on_a_planted_input[bsd-pass-removed]
+FAILED tests/test_hooks.py::test_core_preamble_fails_on_a_planted_input[bsd-pass-twice]
+3 failed, 456 passed in 148.49s (0:02:28)
+exit 1
