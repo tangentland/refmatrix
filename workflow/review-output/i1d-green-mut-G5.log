@@ -1,0 +1,40 @@
+# local-lane slot=rmxtest1 sha=99c7ca4fbed7dedb268ae760cd399ac314c3d4e0 start=2026-11-26 21:59:21 load={ 32.44 15.85 10.80 }
+pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest1/lane/runs.noindex/i1d-green-mut-G5.BEVM/src/refmatrix as checked-hash (bug-037)
+F                                                                        [100%]
+=================================== FAILURES ===================================
+_____________________ test_preload_lists_match_skill_binds _____________________
+
+    def test_preload_lists_match_skill_binds():
+        """task-I1.d AC-11 (M2): for this checkout, each skill unit's `SubagentStart` binds name
+        exactly the agent files whose `skills:` list holds it; a skill added to one side only
+        fails. The four lists are the spec's (#skills), practice skills first (#preloads), and the
+        largest stays under 24,000 B. A forked agent has no file and so no list (P11)."""
+        from refmatrix import instructions
+        layers = instructions.load_layers(u.REPO)
+        assert not layers.errors, [str(e) for e in layers.errors]
+        skills = {x.id: x for x in layers.units if x.kind == "skill"}
+        binds = {sid: {str(b["who"])[len("agent:"):] for b in x.bind
+                       if b.get("event") == "SubagentStart"
+                       and str(b.get("who", "")).startswith("agent:")}
+                 for sid, x in skills.items()}
+        lists = {name: u.agent_skills(p) for name, p in u.agent_files().items()}
+        by_skill: "dict[str, set]" = {}
+        for agent, names in lists.items():
+            for s in names:
+                by_skill.setdefault(s, set()).add(agent)
+        for sid in sorted(set(binds) | set(by_skill)):
+>           assert binds.get(sid, set()) == by_skill.get(sid, set()), (
+                f"`{sid}`: its SubagentStart binds name {sorted(binds.get(sid, set()))}, the agent "
+                f"files listing it are {sorted(by_skill.get(sid, set()))}")
+E           AssertionError: `bsd-pass`: its SubagentStart binds name ['ch-bsd'], the agent files listing it are []
+E           assert {'ch-bsd'} == set()
+E             
+E             Extra items in the left set:
+E             'ch-bsd'
+E             Use -v to get more diff
+
+tests/test_instruction_units.py:925: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_instruction_units.py::test_preload_lists_match_skill_binds
+1 failed in 0.46s
+exit 1

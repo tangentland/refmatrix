@@ -173,3 +173,97 @@ def test_the_status_file_falls_back_to_an_existing_handoff_md(name):
     line = text[start:text.index("**Agent brief dir**", start)]
     assert "CLAUDE.md" in line and "`handoff.md` if it exists" in line, line
     assert line.index("handoff.md") < line.index("workflow/STATUS.md"), line
+
+
+# ---- task-H1.c1 AC-10: one engine --------------------------------------------------------------
+#
+# task-H1.c #d3: `rmx init` calls `hooks.render_artifacts`; the copy loop in `init_agents` goes.
+# So `rmx init` in one fresh project and `install-hooks --apply --roster all` in another write the
+# same files, byte for byte, once each project's own path is read as one placeholder (the hook
+# commands carry absolute paths and the memory-dir slug). `rmx init --no-agents` records an empty
+# roster.
+
+def _project_files(proj: Path) -> "dict[str, bytes]":
+    """`.claude/**`, the briefing and the non-sample `.git/hooks/*`, each project's path (and
+    its memory-dir slug, `cctree.slug_for`) replaced by `<PROJECT>`."""
+    from refmatrix import cctree
+
+    real = str(proj.resolve())
+    # bug-338: the slug is cctree.slug_for's (`/` and `_` both to `-`), the one rule the hook
+    # render uses; a copy that mapped only `/` left a path with `_` unsubstituted.
+    subs = [(real.encode(), b"<PROJECT>"), (cctree.slug_for(proj).encode(), b"<PROJECT>")]
+    if str(proj) != real:
+        subs.append((str(proj).encode(), b"<PROJECT>"))
+    out = {}
+    paths = [p for p in sorted((proj / ".claude").rglob("*")) if p.is_file()]
+    paths += [p for p in sorted((proj / ".git" / "hooks").glob("*"))
+              if p.is_file() and not p.name.endswith(".sample")]
+    paths += [p for p in [proj / ".refmatrix" / "CLAUDE.md"] if p.is_file()]
+    for p in paths:
+        data = p.read_bytes()
+        for a, b in subs:
+            data = data.replace(a, b)
+        out[p.relative_to(proj).as_posix()] = data
+    return out
+
+
+@pytest.mark.parametrize("where", ["sandbox", "underscore-root"])
+def test_init_and_install_hooks_render_the_same(where, tmp_path, monkeypatch):
+    """AC-10. `underscore-root` (bug-338): the projects sit under a directory whose name holds
+    `_`, so the memory-dir slug baked into the hook commands (`cctree.slug_for`: `/` and `_`
+    both to `-`) differs from the path with only `/` replaced. A sandbox root that held `_` by
+    chance (mkdtemp) made the comparison fail about 1 run in 5; this case makes it every run."""
+    import json
+    import os
+    import subprocess
+
+    import rmx_sandbox
+
+    from tests import instruction_units_support as iu
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    (tmp_path / "home").mkdir()
+    base = Path(os.environ["RMX_SANDBOX_ROOT"])
+    made = []
+    if where == "sandbox":
+        root1, proj1 = iu.sandbox()
+    else:
+        base = base / "u_x"
+        root1 = rmx_sandbox.new_store_root(base)
+        proj1 = root1.parent
+        made.append(proj1)
+    root2 = rmx_sandbox.new_store_root(base)
+    root3 = rmx_sandbox.new_store_root(base)
+    made += [root2.parent, root3.parent]
+    try:
+        assert where == "sandbox" or "_" in str(proj1.resolve()), proj1
+        _render_the_same(iu, subprocess, json, proj1, root1, root2, root3)
+    finally:
+        for d in made:
+            rmx_sandbox.remove_tree(d)
+
+
+def _render_the_same(iu, subprocess, json, proj1, root1, root2, root3) -> None:
+    for proj in (proj1, root2.parent, root3.parent):
+        subprocess.run(["git", "init", "-q", str(proj)], check=True, capture_output=True)
+    r = iu.rmx(root1, "init", timeout=180)
+    assert r.returncode == 0, iu.out_of(r)
+    r = iu.rmx(root2, "install-hooks", "--apply", "--roster", "all", timeout=180)
+    assert r.returncode == 0, iu.out_of(r)
+    a, b = _project_files(proj1), _project_files(root2.parent)
+    assert any(k.startswith(".claude/agents/") for k in a), f"rmx init wrote no agent: {sorted(a)}"
+    only = sorted(set(a) ^ set(b))
+    differ = sorted(k for k in set(a) & set(b) if a[k] != b[k])
+    assert not only and not differ, (
+        f"`rmx init` and `install-hooks --apply --roster all` wrote different files; in one "
+        f"only: {only}; differing: {differ}")
+    rec = json.loads((proj1 / ".claude" / "rmx-hooks.json").read_text())
+    assert rec.get("practices") == ["tdd"], f"rmx init did not record practices [tdd]: {rec}"
+    r = iu.rmx(root3, "init", "--no-agents", timeout=180)
+    assert r.returncode == 0, iu.out_of(r)
+    roster = json.loads((root3.parent / ".claude" / "rmx-hooks.json").read_text()).get("roster")
+    flat = (roster if isinstance(roster, list)
+            else [n for v in (roster or {}).values() for n in v] if isinstance(roster, dict)
+            else None)
+    assert roster is not None and flat == [], f"--no-agents recorded {roster!r}, not empty"
+    agents = sorted((root3.parent / ".claude" / "agents").glob("*.md"))
+    assert not agents, f"`rmx init --no-agents` installed agents: {[p.name for p in agents]}"

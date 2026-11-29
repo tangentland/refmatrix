@@ -1,0 +1,31 @@
+# local-lane slot=rmxtest1 sha=9c1a031428d9cfa8237ac4ddebb395c1ab087dfe start=2026-11-26 12:02:21 load={ 24.99 24.72 23.00 }
+pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest1/lane/runs/i1d-mut-O6b.8wB9/src/refmatrix as checked-hash (bug-037)
+.F.                                                                      [100%]
+=================================== FAILURES ===================================
+_____________ test_bsd_pass_gates_both_spellings[refmatrix:ch-bsd] _____________
+
+subagent_type = 'refmatrix:ch-bsd'
+
+    @pytest.mark.parametrize("subagent_type", ["ch-bsd", "refmatrix:ch-bsd", "ch-bsd-helper"])
+    def test_bsd_pass_gates_both_spellings(subagent_type):
+        """task-I1.d #risks 3: an Agent call for ch-bsd, by its bare or its namespaced name (P10:
+        `<plugin>:<name>`), carries bsd-pass#checklist-lead among its gates; a near name does not.
+        Membership only: the order is test_first_skills_gate's."""
+        root, proj, hooks = _gate_sandbox()
+        env_in = u.agent_env(proj, f"i1d-{uuid.uuid4().hex[:12]}", subagent_type)
+        ours = _ours(proj)
+        out = u.delivered(u.fire_every_entry(root, hooks, env_in), subagent_type)
+        got = {ours[x] for x in _labels(out) if x in ours}
+        if subagent_type == "ch-bsd-helper":
+            assert "bsd-pass#checklist-lead" not in got, (subagent_type, got)
+        else:
+>           assert "bsd-pass#checklist-lead" in got, (
+                f"{subagent_type}: bsd-pass#checklist-lead is not among the gates {sorted(got)}")
+E           AssertionError: refmatrix:ch-bsd: bsd-pass#checklist-lead is not among the gates ['brief#checklist', 'dispatch-red-green#lead']
+E           assert 'bsd-pass#checklist-lead' in {'brief#checklist', 'dispatch-red-green#lead'}
+
+tests/test_instruction_units.py:1084: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_instruction_units.py::test_bsd_pass_gates_both_spellings[refmatrix:ch-bsd]
+1 failed, 2 passed in 2.27s
+exit 1

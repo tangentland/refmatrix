@@ -1,0 +1,182 @@
+# local-lane slot=rmxtest3 sha=a2e1c17e3c71c7813a78bf207c8a678414e1f235 start=2026-11-29 00:36:23 load={ 6.44 6.90 7.45 }
+pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest3/lane/runs.noindex/h1c1-fold-mut-x1-a2e1c17e.owmP/src/refmatrix as checked-hash (bug-037)
+...F..                                                                   [100%]
+=================================== FAILURES ===================================
+______________ test_check_classes[sidecar-stale-removed@composed] ______________
+
+case = 'sidecar-stale-removed'
+_overlay = '/private/tmp/pytest-of-rmxtest3/pytest-316/site0:/Users/rmxtest3/lane/runs.noindex/h1c1-fold-mut-x1-a2e1c17e.owmP/tests/sandbox_site'
+request = <FixtureRequest for <Function test_check_classes[sidecar-stale-removed@composed]>>
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest3/pytest-316/test_check_classes_sidecar_sta1')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x114c01590>
+
+    @pytest.mark.parametrize("case", _CLASS_CASES)
+    def test_check_classes(case, _overlay, request, tmp_path, monkeypatch):
+        """AC-4 (task-I1.b1 #d5 #d6). After `--apply`, `--check` exits 0 and lists the local
+        files; then one change per case: a generated rule edited is `drift` with its diff, exit 1;
+        a local unit edited leaves the compiled file out of sync, exit 1, the line names
+        `--apply`; a local unit's `fire` envelope broken (and re-applied) fails naming the unit
+        and the envelope; a packaged agent edited is printed as drift, exit 0. No daemon is up;
+        one clean run is made beside a held writer lock to show `--check` does not wait on it.
+    
+        task-H1.b: `agent-skills-line` (#d7: an installed agent whose frontmatter gains a `skills:`
+        line is still `generated`; one whose `tools:` line differs is `drift`); AC-5
+        `pack-not-selected` (#d6: no pack file reaches a project that tracks a Dockerfile; a
+        packaged skill that is not a pack file still does); AC-6 `init-then-check` (`rmx init`
+        installs the cores and `--check` classes every one `generated`)."""
+        if case == "pack-not-selected":
+            _pack_not_selected(request.getfixturevalue("_overlay_packs"))
+            return
+        if case == "init-then-check":
+            _init_then_check(tmp_path, monkeypatch)
+            return
+        if case == "no-roster":
+            _no_roster(_overlay)
+            return
+        if case == "local-pack-name":
+            _local_pack_name(_overlay)
+            return
+        composed = case.endswith("@composed")
+        case = case.removesuffix("@composed")
+        root, proj = _iu.sandbox()
+        pp = dict(PYTHONPATH=_overlay)
+        if case == "sidecar-stale-removed":
+            # task-I1.c: packaged denies deliver on PreToolUse in every project, so removing the
+            # local units leaves the sidecar live. The case runs on a release whose only packaged
+            # unit is the one rule (`_overlay` minus every other packaged unit).
+            pp = dict(PYTHONPATH=request.getfixturevalue("_overlay_rule_only"))
+        _iu.install_local(proj)
+        agent = proj / _AGENT
+        agent.parent.mkdir(parents=True, exist_ok=True)
+        agent.write_text(_resources.files("refmatrix.templates.agents")
+                         .joinpath("gmd-curator.md").read_text(encoding="utf-8"), encoding="utf-8")
+        if composed:
+            args = list(_iu.APPLY_ARGS)
+            args.insert(1, "--no-git")
+            r = _iu.rmx(root, *args, "--roster", "all", **pp)
+            assert r.returncode == 0, _iu.out_of(r)
+            rec = json.loads((proj / ".claude" / "rmx-hooks.json").read_text())
+            assert "roster" in rec, f"fixture: the project is not composed: {sorted(rec)}"
+        else:
+            r = _iu.apply(root, **pp)
+        assert r.returncode == 0, _iu.out_of(r)
+        rule = proj / _PACKAGED_RULE
+    
+        if case.startswith("clean"):
+            held = _held_writer(root) if case == "clean-beside-held-writer" else None
+            try:
+                r = _iu.check(root, timeout=30, **pp)
+            finally:
+                if held is not None:
+                    held.close()
+            out = _iu.out_of(r)
+            assert r.returncode == 0, out
+            for tok in _LOCAL_TOKENS:
+                assert _iu.lines_with(out, "local", tok), f"{tok} is not listed as local:\n{out}"
+            assert not [ln for ln in out.splitlines() if "drift" in ln.lower()
+                        and "hooks drift" not in ln], f"a freshly applied project shows drift:\n{out}"
+            return
+    
+        if case == "rule-drift":
+            assert rule.exists(), f"--apply did not install the packaged rule at {rule}"
+            r = _iu.check(root, **pp)
+            assert r.returncode == 0, _iu.out_of(r)
+            rule.write_text(rule.read_text() + "\nHAND-EDIT-7c1: a local exception.\n")
+            r = _iu.check(root, **pp)
+            out = _iu.out_of(r)
+            assert r.returncode == 1, f"an edited generated rule did not fail --check:\n{out}"
+            assert _iu.lines_with(out, "drift", "sample-packaged-rule.md"), out
+            assert not _iu.lines_with(out, "local", "sample-packaged-rule.md"), (
+                f"a template-named rule was classed local:\n{out}")
+            assert "HAND-EDIT-7c1" in out, f"the drift's diff is not shown:\n{out}"
+        elif case == "local-edited":
+            f = proj / ".claude" / "triggers" / "sample-deny.md"
+            f.write_text(f.read_text().replace("SAMPLE-DENY-TEXT:", "SAMPLE-DENY-TEXT (edited):"))
+            r = _iu.check(root, **pp)
+            out = _iu.out_of(r)
+            assert r.returncode == 1, f"a stale compiled file read as in sync:\n{out}"
+            assert _iu.lines_with(out, "rmx-instructions.json", "--apply"), (
+                f"no line names the compiled file and --apply:\n{out}")
+        elif case == "fire-broken":
+            f = proj / ".claude" / "triggers" / "sample-deny.md"
+            text = f.read_text()
+            broken = text.replace('{command: "rmfoo --all build/"}', '{command: "echo nothing"}', 1)
+            assert broken != text
+            f.write_text(broken)
+            r = _iu.apply(root, **pp)
+            assert r.returncode == 0, _iu.out_of(r)
+            r = _iu.check(root, **pp)
+            out = _iu.out_of(r)
+            assert r.returncode == 1, f"a failing fire fixture did not fail --check:\n{out}"
+            assert _iu.lines_with(out, "sample-deny", "fire"), (
+                f"no line names the unit and its envelope:\n{out}")
+        elif case == "agent-drift":
+            agent.write_text(agent.read_text() + "\nHAND-EDIT-a9: a project-local line.\n")
+            r = _iu.check(root, **pp)
+            out = _iu.out_of(r)
+            assert r.returncode == 0, f"agent drift failed --check before H1.c (#agents-leg):\n{out}"
+            assert _iu.lines_with(out, "drift", "gmd-curator.md"), (
+                f"the edited packaged agent is not printed as drift:\n{out}")
+        elif case == "rule-edited-apply-without-force":
+            # g-3 (bsd-i1b1 r1, mutant X1): every other case applies with --force, so the guard that
+            # keeps a hand-edited installed rule from a plain `--apply` was unpinned.
+            assert rule.exists(), f"--apply did not install the packaged rule at {rule}"
+            edited = rule.read_bytes() + b"\nHAND-EDIT-g3: kept until --force.\n"
+            rule.write_bytes(edited)
+            args = [a for a in _iu.APPLY_ARGS if a != "--force"]
+            args.insert(1, "--no-git")
+            r = _iu.rmx(root, *args, **pp)
+            out = _iu.out_of(r)
+            assert "--force" not in r.args, r.args
+            assert rule.read_bytes() == edited, (
+                f"a plain --apply (no --force) overwrote a hand-edited installed rule:\n{out}")
+            assert _iu.lines_with(out, "skip", "sample-packaged-rule.md"), (
+                f"no `skip` line names the rule --apply left alone:\n{out}")
+        elif case == "agent-skills-line":
+            # task-H1.b #d7, through --check's agents leg: I1.d writes `skills:` lists by hand in
+            # installed agent files until H1.c generates them, so that line is not drift; any other
+            # frontmatter line still is (mutations M3 and M4 at the entry point).
+            lines = agent.read_text(encoding="utf-8").splitlines(keepends=True)
+            lines.insert(lines.index("---\n", 1), "skills: [self-audit, lane-verify]\n")
+            agent.write_text("".join(lines), encoding="utf-8")
+            r = _iu.check(root, **pp)
+            out = _iu.out_of(r)
+            assert r.returncode == 0, out
+            assert (_iu.lines_with(out, "generated", "gmd-curator.md")
+                    and not _iu.lines_with(out, "drift", "gmd-curator.md")), (
+                f"an installed agent whose only change is a `skills:` line is not generated:\n{out}")
+            t = next(i for i, ln in enumerate(lines) if ln.startswith("tools:"))
+            lines[t] = lines[t].rstrip("\n") + ", WebFetch\n"
+            agent.write_text("".join(lines), encoding="utf-8")
+            r = _iu.check(root, **pp)
+            out = _iu.out_of(r)
+            assert r.returncode == 0, f"agent drift failed --check before H1.c (#agents-leg):\n{out}"
+            assert _iu.lines_with(out, "drift", "gmd-curator.md"), (
+                f"an installed agent whose `tools:` line differs is not printed as drift:\n{out}")
+        elif case.startswith("sidecar-"):
+            side = proj / _SIDECAR
+            assert side.is_file(), f"fixture: --apply wrote no sidecar at {side}"
+            r = _iu.check(root, **pp)
+            assert r.returncode == 0, _iu.out_of(r)
+            if case == "sidecar-stale-removed":
+                # Every unit that delivers on a tool event removed: the sidecar is stale.
+                for uid in ("sample-deny", "sample-gate", "sample-context"):
+                    (proj / ".claude" / "triggers" / f"{uid}.md").unlink()
+                r = _iu.apply(root, **pp)
+                assert r.returncode == 0, _iu.out_of(r)
+>               assert not side.exists(), (
+                    f"G3: --apply left a stale sidecar no unit delivers on:\n{side.read_text()}")
+E               AssertionError: G3: --apply left a stale sidecar no unit delivers on:
+E                 # rmx instruction prefilter: <event><TAB><ERE> (generated by rmx install-hooks --apply from .claude/rmx-instructions.json; do not edit)
+E                 PreToolUse	rmfoo|shipit
+E                 PostToolUse	migrations/
+E                 
+E               assert not True
+E                +  where True = exists()
+E                +    where exists = PosixPath('/private/tmp/rmx-97zk8e_w/r/4/.claude/rmx-instructions.prefilter').exists
+
+tests/test_hooks_reproducible.py:493: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_hooks_reproducible.py::test_check_classes[sidecar-stale-removed@composed]
+1 failed, 5 passed in 10.26s
+exit 1

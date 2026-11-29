@@ -34,12 +34,10 @@ rel: depends-on -> [[plan-of-plans#ledgers]]
   `REFMATRIX_ROOT`. Agents allocate no registry ids. {#roles-agents}
 - **Models.** Plans and specs on Fable (`model: fable`); everything else on the agent default.
   {#roles-models}
-- **Briefs** name the clone, branch, base sha, what to read, the expected artifact, and the
-  hard rules above, and the **orient-first** step: `scripts/rmx-master memory recall` on the task,
-  `rmx-master context` on each named file, a bug-registry search on the area, findings named in
-  the report (Q94 = a, L262; the role overlays carry it too). Agents in flight at a save-state are
-  listed in the handoff. Every ruling an agent needs is sent to it, not only written to the POP.
-  {#roles-briefs}
+- **Briefs:** what a brief names is the `brief` skill (`.claude/skills/brief/SKILL.md`
+  `#checklist`, gated at the first Agent call); here, the orient-first step uses
+  `scripts/rmx-master` (Q94 = a, L262), and agents in flight at a save-state are listed in the
+  handoff. {#roles-briefs}
 
 ## 2. Planning path {#planning}
 
@@ -69,21 +67,32 @@ several modules):
 2. **GREEN** (ch-implementer): `src/` only.
 3. **Mutations** on the `src/` change only; one at a time, each must FAIL a test, not hang.
 4. **Verify** (below).
-5. **Review: one ch-bsd pass** over the range, in its own clone, with named questions.
-   ch-bsd names, for each BULLSHIT, the [[self-audit]] question that should have caught it.
-   BULLSHIT → fold, then one confirm-lite. GATE → a killing test is added (seen failing on the
-   mutant) or the lead rules, in an L-row, why none is possible; no new round. SKETCHY → the
-   implementer folds and the lead checks the diff; no new round. MEH → noted or folded in the
-   same commit. The lead may raise a severity, never lower it, and records the consequence that
-   decided (consequence package, L213).
+5. **Review: one ch-bsd pass** over the range. The pass, the severity levels and what each
+   earns are the `bsd-pass` skill (`.claude/skills/bsd-pass/SKILL.md`, gated at the ch-bsd
+   dispatch; consequence package, L213). **Only BULLSHIT and GATE hold the merge (L337):** a
+   SKETCHY or MEH becomes a bug row with an owner, and is folded only when it is a one-line fix
+   in the same commit. After a fold there is no confirm pass unless the pass had a BULLSHIT; the
+   lead reads the fold diff and GREEN's mutant logs.
 6. **Summary** (short, on the branch) with the [[self-audit]] answers. Before the merge, the
    lead runs `scripts/ptest.sh --merge-gate` in the dev tree on the branch's sha. It runs the
    `devtree` tier, which no lane can run (Q99 = a, 2026-11-26; 29.4 `#r7`). Then **merge**
    `--no-ff`.
 
-**Verify set** (both sizes): the task's tests, plus every test file importing a changed module
-(listed by grep). Never a branch full suite. Failures compared by E line with the last
-release's full-suite log. {#task-verify}
+**Merge on GO, one task per shared file set (L337).** A task merges the moment its verify set is
+clean and nothing holds it; no task waits for a batch (a release still batches merged tasks).
+Two tasks that edit the same files (the compiled instruction artifacts, `test_instruction_units.py`,
+`hooks.py`) never run at once: an instruction-chain task is paired with an unrelated row.
+Generated artifacts (`.claude/rmx-instructions.json`, the prefilter) are regenerated at a merge,
+never hand-merged: an agent merges master into its clone with `scripts/merge-master.sh <clone>`,
+which regenerates them, stops on any other conflict (resolve it, then `--continue`) and proves
+the result equals a fresh compile (POP row V1). {#task-merge-on-go}
+
+**Standing authority (L337).** RED updates an expectation a rebase made stale without a ruling,
+quoting the E line before and after. Any agent logs a flake or an incidental defect as a bug row
+under the id range its brief gives. Rulings are for scope and design. {#task-authority}
+
+**Verify set** (both sizes): how it is built, run and read is the `lane-verify` skill
+(`.claude/skills/lane-verify/SKILL.md`, gated at the first test run). {#task-verify}
 
 **Tests stay lean:** the nine rules in CLAUDE.md `#test-discipline` (extend, don't add;
 parametrize variants; entry point; real states; behaviour not source; no real waits; seen
@@ -91,34 +100,17 @@ failing; never red; the lane). {#task-tests}
 
 ## 4. Release and deploy path {#release}
 
-1. **Release commit** on `master` bumps `pyproject.toml` and `src/refmatrix/__init__.py`. A
-   change to a shared path is **major** (`0.N.0`); a fix confined to a few modules is **minor**
-   (`0.N.x`); when unsure, major.
-1b. **Findings ledger maintenance, in the release commit** (L217): walk every row of
-   `workflow/bullshit/OPEN.md`; a row whose fix sha is now reachable from `master`
-   (`git merge-base --is-ancestor <sha> master`) or that an L-row ruled moves to `CLOSED.md` with
-   that evidence and its F5 outcome (upheld / overruled). Re-check the rest is still open. An open
-   BULLSHIT or GATE row on code this release ships holds the release unless an L-row rules it. The
-   release commit body states the counts (closed this release, still open). Run
-   `python3 scripts/bsd-tally.py` (BULLSHIT by self-audit question, BULLSHIT-level and GATE by
-   prior-knowledge class; exit 1 on an unfilled `question`, `prior`, `reach` or `class` cell, or
-   a contradiction) and put its lines in the release commit body.
-2. **Gate on merged `master`:** major → the full suite; minor → the verify set. Compared by E
-   line with the previous release's log.
-3. **Deploy:** `git -C ~/refmatrix pull --ff-only origin master`; `rmx daemon restart
-   --relaunch`; `rmx version -v` (no `[DEV TREE]`); `rmx hub relaunch-fleet` (a stale hub:
-   `rmx hub stop` + one `launchctl kickstart`); `rmx install-hooks --check` per fleet repo; a repo
-   out of sync is re-installed with `rmx install-hooks --apply --force` (plain `--apply` skips a
-   settings file that already has rmx hooks), after backing up every `.claude/settings*.json` and
-   `.git/hooks/post-*` it touches (0.85.0 deploy, 2026-11-24).
-4. **Live check** of the release's claim, after backing up `catalog.read.duckdb`, `facts.log`
-   and `active`. A store-changing release needs its own user go.
+The release commit (the bump, step 1b's findings-ledger walk, L217), the gate and the deploy
+(Q57 = b) are the `release-deploy` skill (`.claude/skills/release-deploy/SKILL.md`
+`#checklist-release`, `#checklist-deploy`), gated at the version edit and the deploy pull. A
+store-changing release needs its own user go.
 
 ## 5. Lead discipline {#discipline}
 
-- **The POP is the source of truth** for order, scope and status: a merge, release, admission
-  or scope change updates [[plan-of-plans]] in the same commit. Finished items move to
-  [[pop-finished]]. {#pop-truth}
+- **The POP is the source of truth** for order, scope and status: a dispatch, merge, release,
+  admission or scope change updates [[plan-of-plans]] in the same commit; the steps in between do
+  not (L337). `scripts/lane-groups.conf` edits ride those commits, never one of their own. Finished
+  items move to [[pop-finished]]. {#pop-truth}
 - **Ledgers, minimal.** A `Q<n>`, or the plan's own D label, for every question to the user (open
   ids listed at the end of the reply); an `L<n>` only for a decision that changes scope, order or
   what is built. No rows for relays, bookkeeping or "the agent did what was ruled". Each ledger is its own
@@ -152,7 +144,9 @@ failing; never red; the lane). {#task-tests}
   (3 users on the Mac mini) or `scripts/lane-local.sh` (6 local users), on a committed sha. The
   local slots are split by queue group ([[plan-of-plans#groups]], the user 2026-11-26): group A
   uses rmxtest1-3 and group B uses rmxtest4-6. A repo's group is its line in
-  `scripts/lane-groups.conf`, and an unlisted repo is refused. At most 3 runs are in flight per
+  `scripts/lane-groups.conf`; an unlisted `/Volumes/littlebig/refmatrix-*` clone takes its group
+  from its name (an `i1`, `h1` or `b1` token is A, else B; L337), and any other unlisted repo is
+  refused. At most 3 runs are in flight per
   clone, and the fourth is refused. Agents follow [[agent-operating-rules]]. {#one-suite}
 - **The full suite runs in one direct subagent, one run at a time** (the user, 2026-11-26: "you
   can keep the full suite runs in a direct subagent not using the queue. one run one at a time").
@@ -169,7 +163,8 @@ failing; never red; the lane). {#task-tests}
 ## 6. Persisting a review report {#reports}
 
 Copy a ch-bsd report to `workflow/bullshit/<UTC-stamp>-<subject>-r<n>-<sha>.md`, add its
-`INDEX.md` row and `last_run.log` line, and copy any new IMPRESSIONS bullet whole. Update
+`INDEX.md` row and `last_run.log` line, and copy any new IMPRESSIONS bullet whole (each ends in exactly one `{#id}`; the lint gate
+below checks it). Update
 `workflow/bullshit/OPEN.md` in the same commit: add a row for every new BULLSHIT, GATE and
 handed-off SKETCHY; move a row to `CLOSED.md` only with its evidence (a fix sha reachable from
 `master`, or an L-row) and its F5 outcome (upheld / overruled) (L216). Every BULLSHIT-level row

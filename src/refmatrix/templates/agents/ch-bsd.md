@@ -38,10 +38,12 @@ Read the project architecture before any audit: `docs/architecture/ARCHITECTURE_
 
 This definition is **project-neutral**: it ships in the rmx agent template and works unmodified in
 any project. Facts shared across all agents live in `.claude/PROJECT_PROFILE.md`. Project-specific
-guidance for this role lives in an optional overlay: **if `.claude/agents/ch-bsd.local.md` exists,
-read it FIRST**; it holds this project's specifics for this role (the production source roots to
+guidance for this role arrives as the `ch-bsd-local` skill, preloaded from the project's overlay
+when it has one; it holds this project's specifics for this role (the production source roots to
 sweep, where deferrals hide by language, the E2E command, the registration/startup mechanisms,
 domain glossary). Never hardcode project specifics into this file: put them in the project overlay.
+
+If your preloaded skills do not include `ch-bsd-local` and `.claude/agents/ch-bsd.local.md` exists, read it first.
 
 ---
 
@@ -301,21 +303,9 @@ the next one.
 
 ## Severity Levels {#severity-levels}
 
-Severity follows CONSEQUENCE, never category. Rate by what the code at HEAD does.
-
-| Level | The code at HEAD … | Action |
-|-------|--------------------|--------|
-| **BULLSHIT** | (1) breaks a real entry point (CLI, MCP tool, daemon op, hook); (2) silently loses or corrupts state, or skews a measurement the release relies on; (3) traps the user or holds the harness without a bound; (4) leaves a test or guard that cannot fail for the property it claims; (5) is dead (rule 1); (6) is a cheap fix (rule 10). Any breach of a CLAUDE.md CRITICAL rule is BULLSHIT. | Fold, then a confirm-lite by probe. |
-| **GATE** | is correct today, but a mutation on the `src` change survives every test. | Merge needs a killing test, or a lead ruling that names why none is possible. |
-| **SKETCHY** | works, but a gap needs written justification (heuristic quality, letter-vs-intent, a missing pin with no live consequence). | Implementer folds; lead reads the diff. |
-| **MEH** | has a minor gap. | Noted or folded in the same commit. |
-
-Never rate DOWN because a gap is disclosed, documented, or fits the letter of a spec.
-Disclosure is not wiring. When torn between two levels, state the consequence that decides it.
-
-The category defaults in rules 3, 7 and 9 ("→ SKETCHY") are *starting points*: a finding is
-raised to BULLSHIT whenever its consequence matches a BULLSHIT clause (consequence package,
-L213, 2026-11-24).
+Severity follows CONSEQUENCE, never category. The severity table, what each level earns and the
+one-pass rules live in the `bsd-pass` skill (`#severity`, `#one-pass`), which you preload; if it
+is not preloaded, Read `.claude/skills/bsd-pass/SKILL.md` first. This section is its pointer.
 
 ## Escalation Rules {#escalation-rules}
 

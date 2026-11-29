@@ -21,6 +21,7 @@ nothing), not through a table name the spec does not fix.
 from __future__ import annotations
 
 import rmx_sandbox  # task-29.4 #r5: test roots live under the sandbox root (short_root)
+from tests import gmd_gate_tree  # task 31.3 R6: the one gate-tree helper
 import ast
 import os
 import shutil
@@ -284,19 +285,9 @@ def test_ac12_every_walker_ingests_the_rule_docs_with_no_ignore_file(route, monk
 
 
 def _gate_root() -> Path:
-    import sys
-    root = Path(rmx_sandbox.short_root("b216g")).resolve()
-    (root / ".git").mkdir()
-    (root / "scripts").mkdir()
-    for f in ("check-gmd-parity.py", "lint-gmd.sh"):
-        shutil.copy2(REPO / "scripts" / f, root / "scripts" / f)
-    # T0.1' R1.4: lint-gmd.sh asks scripts/gmd_memdir.py for its memory dir; a gate root that
-    # copies the script copies its resolver.
-    shutil.copy2(REPO / "scripts" / "gmd_memdir.py", root / "scripts" / "gmd_memdir.py")
-    (root / "tools" / "gmd").mkdir(parents=True)
-    shutil.copy2(REPO / "tools" / "gmd" / "lint.py", root / "tools" / "gmd" / "lint.py")
-    (root / "src").symlink_to(REPO / "src")
-    (root / ".venv-eval").symlink_to(Path(sys.prefix))
+    """The gate's checkout, placed by the one gate-tree helper (task 31.3 R6), with the dev
+    interpreter and the ledger doc the gate's third step needs."""
+    root = gmd_gate_tree.build("b216g", venv=True, ledger=True).resolve()
     _tree(root, {"CLAUDE.md": _gmd("claude"),
                  ".claude/PROJECT_PROFILE.md": _gmd("project-profile"),
                  "docs/d.md": _gmd("d"), "workflow/w.md": _gmd("w"), "eval/e.md": _gmd("e")})

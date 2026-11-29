@@ -1,0 +1,78 @@
+# local-lane slot=rmxtest3 sha=7063fc0d20e587c1f8aaa1fa0bf040db1ad6a7b3 start=2026-11-27 00:28:36 load={ 8.02 6.86 6.10 }
+pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest3/lane/runs.noindex/i1d-green-l303.fK2C/src/refmatrix as checked-hash (bug-037)
+........................................................................ [ 17%]
+........................................................................ [ 35%]
+..................................................F.F................... [ 52%]
+........................................................................ [ 70%]
+........................................................................ [ 88%]
+........................s.......................                         [100%]
+=================================== FAILURES ===================================
+_____________ test_version_edit_reaches_one_context[main-nostore] ______________
+
+case = 'main-nostore'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest3/pytest-270/test_version_edit_reaches_one_0')
+
+    @pytest.mark.parametrize("case", sorted(_VERSION_CASES))
+    def test_version_edit_reaches_one_context(case, tmp_path):
+        """task-I1.d AC-5's first clause: the version edit from the main session in the store tree
+        → gated with release-deploy#checklist-release; from a subagent (or in a tree with no
+        store) → I1.c's `version-edit` deny, never both. The gate's once entry is not spent on a
+        call the deny answers (no `gated` row)."""
+        root, proj, hooks = _gate_sandbox()
+        session = f"i1d-{uuid.uuid4().hex[:12]}"
+        ver = ('version = "26.3.0"', 'version = "26.4.0"')
+        if case == "main-store":
+            env_in = u.edit_env(proj, session, proj / "pyproject.toml", *ver)
+        elif case == "subagent-store":
+            env_in = u.edit_env(proj, session, proj / "pyproject.toml", *ver, **u.SUBAGENT)
+        else:
+            d = tmp_path / "nostore"
+            d.mkdir()
+            u.no_store_above(d)
+            env_in = u.edit_env(proj, session, d / "pyproject.toml", *ver, cwd=d)
+        gate, deny = _VERSION_CASES[case]
+        ours = _ours(proj)
+        out = u.delivered(u.fire_every_entry(root, hooks, env_in), case)
+>       assert out is not None and out.get("permissionDecision") == "deny", (
+            f"{case}: no deny at all (want {gate or deny}): {out}")
+E       AssertionError: main-nostore: no deny at all (want version-edit): None
+E       assert (None is not None)
+
+tests/test_instruction_units.py:1226: AssertionError
+____________ test_version_edit_reaches_one_context[subagent-store] _____________
+
+case = 'subagent-store'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest3/pytest-270/test_version_edit_reaches_one_2')
+
+    @pytest.mark.parametrize("case", sorted(_VERSION_CASES))
+    def test_version_edit_reaches_one_context(case, tmp_path):
+        """task-I1.d AC-5's first clause: the version edit from the main session in the store tree
+        → gated with release-deploy#checklist-release; from a subagent (or in a tree with no
+        store) → I1.c's `version-edit` deny, never both. The gate's once entry is not spent on a
+        call the deny answers (no `gated` row)."""
+        root, proj, hooks = _gate_sandbox()
+        session = f"i1d-{uuid.uuid4().hex[:12]}"
+        ver = ('version = "26.3.0"', 'version = "26.4.0"')
+        if case == "main-store":
+            env_in = u.edit_env(proj, session, proj / "pyproject.toml", *ver)
+        elif case == "subagent-store":
+            env_in = u.edit_env(proj, session, proj / "pyproject.toml", *ver, **u.SUBAGENT)
+        else:
+            d = tmp_path / "nostore"
+            d.mkdir()
+            u.no_store_above(d)
+            env_in = u.edit_env(proj, session, d / "pyproject.toml", *ver, cwd=d)
+        gate, deny = _VERSION_CASES[case]
+        ours = _ours(proj)
+        out = u.delivered(u.fire_every_entry(root, hooks, env_in), case)
+>       assert out is not None and out.get("permissionDecision") == "deny", (
+            f"{case}: no deny at all (want {gate or deny}): {out}")
+E       AssertionError: subagent-store: no deny at all (want version-edit): None
+E       assert (None is not None)
+
+tests/test_instruction_units.py:1226: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_instruction_units.py::test_version_edit_reaches_one_context[main-nostore]
+FAILED tests/test_instruction_units.py::test_version_edit_reaches_one_context[subagent-store]
+2 failed, 405 passed, 1 skipped in 135.54s (0:02:15)
+exit 1

@@ -1,0 +1,52 @@
+# local-lane slot=rmxtest1 sha=1af4d1989335c4b959043b2641b3fa59f1cad988 start=2026-11-27 06:29:36 load={ 6.12 9.06 9.39 }
+pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest1/lane/runs.noindex/i1e-green-mut4-L2.ztmK/src/refmatrix as checked-hash (bug-037)
+F                                                                        [100%]
+=================================== FAILURES ===================================
+___________________ test_gmd_lint_in_a_clone[no-interpreter] ___________________
+
+case = 'no-interpreter'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest1/pytest-819/test_gmd_lint_in_a_clone_no_in0')
+no_check_pp = '/private/tmp/pytest-of-rmxtest1/pytest-819/nocheck0:/Users/rmxtest1/lane/runs.noindex/i1e-green-mut4-L2.ztmK/tests/sandbox_site'
+
+    @pytest.mark.parametrize("case", ["no-interpreter", "origin-venv-eval"])
+    def test_gmd_lint_in_a_clone(case, tmp_path, no_check_pp):
+        """i1e-r1-B2 (L323 (1)). A clone has no `.venv-eval`. `no-interpreter`: a lint-scope commit
+        gives gmd-lint `could not run` (the wrapper exits 127, interpreter not found), never `fail`.
+        `origin-venv-eval`: the clone's origin holds `.venv-eval/bin/python`, the wrapper resolves
+        it and the lint runs: a clean doc passes. a7e2bca5: `gmd-lint fail … exit 2` in both."""
+        root, proj = iu.sandbox()
+        _install_gmd_lint(proj)
+        extra = {}
+        env = iu.checks_repo(root, proj, {"a.txt": "a\n"}, PYTHONPATH=no_check_pp,
+                             RMX_DEV_PYTHON=None)
+        assert not (proj / ".venv-eval").exists(), "fixture: the clone has a .venv-eval"
+        if case == "origin-venv-eval":
+            origin = tmp_path / "origin"
+            (origin / ".venv-eval" / "bin").mkdir(parents=True)
+            os.symlink(iu.sys.executable, origin / ".venv-eval" / "bin" / "python")
+            iu.git_ok(origin, "init", "-q", env=env)
+            iu.git_ok(proj, "remote", "add", "origin", str(origin), env=env)
+        argv = _commit(proj, env, {"docs/i1e-b2.md": _GOOD_DOC}, "i1e: b2 doc")
+        rc, out, _ = iu.run_bounded(argv, cwd=proj, env=env, timeout=120)
+        assert rc is not None, out[-1500:]
+        lines = [ln for ln in out.splitlines() if "gmd-lint" in ln]
+        if case == "no-interpreter":
+            assert rc != 0, f"B2: the commit was made with no interpreter to lint:\n{out[-1500:]}"
+>           assert [ln for ln in lines if "could not run" in ln], (
+                f"B2: a missing dev interpreter is not `could not run`:\n{out[-1500:]}")
+E           AssertionError: B2: a missing dev interpreter is not `could not run`:
+E             rmx rules check: gmd-lint fail (commit check, commit): exit 2
+E               A commit that changes a `.md` file in the lint scope passes `./scripts/lint-gmd.sh` (CLAUDE.md and docs/; memory files lint on write). A lint error that lands is a broken anchor or edge every later reader trips on.
+E               
+E               Fix: run `./scripts/lint-gmd.sh`, fix each error it names, and stage the fixes.
+E               | gmd-lint: no dev interpreter (RMX_DEV_PYTHON, ./.venv-eval, or the origin's .venv-eval); the lint cannot run
+E             rmx rules check: 1 of 1 check(s) for commit did not pass
+E             rmx rules check: the commit was not made: fix, stage the fix, and run `git commit` again (HEAD is still the previous commit)
+E             
+E           assert []
+
+tests/test_instruction_checks.py:792: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_instruction_checks.py::test_gmd_lint_in_a_clone[no-interpreter]
+1 failed in 1.38s
+exit 1

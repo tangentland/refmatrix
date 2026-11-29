@@ -1,0 +1,74 @@
+# local-lane slot=rmxtest1 sha=32c000df9c6c1c2341359257f385c0667909af3d start=2026-11-26 15:13:18 load={ 10.65 11.50 11.14 }
+pyc-guard: recompiled 26 timestamp pyc(s) under /Users/rmxtest1/lane/runs.noindex/bug338-red-on-green-32c000df.5Fe0/src/refmatrix as checked-hash (bug-037)
+...............F                                                         [100%]
+=================================== FAILURES ===================================
+_________ test_init_and_install_hooks_render_the_same[underscore-root] _________
+
+where = 'underscore-root'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest1/pytest-762/test_init_and_install_hooks_re1')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x113c650d0>
+
+    @pytest.mark.parametrize("where", ["sandbox", "underscore-root"])
+    def test_init_and_install_hooks_render_the_same(where, tmp_path, monkeypatch):
+        """AC-10. `underscore-root` (bug-338): the projects sit under a directory whose name holds
+        `_`, so the memory-dir slug baked into the hook commands (`cctree.slug_for`: `/` and `_`
+        both to `-`) differs from the path with only `/` replaced. A sandbox root that held `_` by
+        chance (mkdtemp) made the comparison fail about 1 run in 5; this case makes it every run."""
+        import json
+        import os
+        import subprocess
+    
+        import rmx_sandbox
+    
+        from tests import instruction_units_support as iu
+        monkeypatch.setenv("HOME", str(tmp_path / "home"))
+        (tmp_path / "home").mkdir()
+        base = Path(os.environ["RMX_SANDBOX_ROOT"])
+        made = []
+        if where == "sandbox":
+            root1, proj1 = iu.sandbox()
+        else:
+            base = base / "u_x"
+            root1 = rmx_sandbox.new_store_root(base)
+            proj1 = root1.parent
+            made.append(proj1)
+        root2 = rmx_sandbox.new_store_root(base)
+        root3 = rmx_sandbox.new_store_root(base)
+        made += [root2.parent, root3.parent]
+        try:
+            assert where == "sandbox" or "_" in str(proj1.resolve()), proj1
+>           _render_the_same(iu, subprocess, json, proj1, root1, root2, root3)
+
+tests/test_install_commands_user_level.py:235: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+iu = <module 'tests.instruction_units_support' from '/Users/rmxtest1/lane/runs.noindex/bug338-red-on-green-32c000df.5Fe0/tests/instruction_units_support.py'>
+subprocess = <module 'subprocess' from '/opt/local/Library/Frameworks/Python.framework/Versions/3.14/lib/python3.14/subprocess.py'>
+json = <module 'json' from '/opt/local/Library/Frameworks/Python.framework/Versions/3.14/lib/python3.14/json/__init__.py'>
+proj1 = PosixPath('/private/tmp/rmx-csjg861g/u_x/r/19')
+root1 = PosixPath('/private/tmp/rmx-csjg861g/u_x/r/19/.refmatrix')
+root2 = PosixPath('/private/tmp/rmx-csjg861g/u_x/r/20/.refmatrix')
+root3 = PosixPath('/private/tmp/rmx-csjg861g/u_x/r/21/.refmatrix')
+
+    def _render_the_same(iu, subprocess, json, proj1, root1, root2, root3) -> None:
+        for proj in (proj1, root2.parent, root3.parent):
+            subprocess.run(["git", "init", "-q", str(proj)], check=True, capture_output=True)
+        r = iu.rmx(root1, "init", timeout=180)
+        assert r.returncode == 0, iu.out_of(r)
+        r = iu.rmx(root2, "install-hooks", "--apply", "--roster", "all", timeout=180)
+        assert r.returncode == 0, iu.out_of(r)
+        a, b = _project_files(proj1), _project_files(root2.parent)
+        assert any(k.startswith(".claude/agents/") for k in a), f"rmx init wrote no agent: {sorted(a)}"
+        only = sorted(set(a) ^ set(b))
+        differ = sorted(k for k in set(a) & set(b) if a[k] != b[k])
+>       assert not only and not differ, (
+            f"`rmx init` and `install-hooks --apply --roster all` wrote different files; in one "
+            f"only: {only}; differing: {differ}")
+E       AssertionError: `rmx init` and `install-hooks --apply --roster all` wrote different files; in one only: []; differing: ['.claude/settings.json']
+E       assert (not [] and not ['.claude/settings.json'])
+
+tests/test_install_commands_user_level.py:252: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_install_commands_user_level.py::test_init_and_install_hooks_render_the_same[underscore-root]
+1 failed, 15 passed in 3.72s
+exit 1

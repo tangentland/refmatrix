@@ -915,6 +915,151 @@ def hook_env(root: Path, **over) -> dict:
     return h.clean_env(**base)
 
 
+# ---- task-I1.d: the first skills, their gates and preloads ----------------------------------
+#
+# task-I1.d (plan-32; ADR-0007 #contract #t3-fallbacks #practice-slots #pointers). Seven skills,
+# each in its layer: T the template (`templates/skills/`), P `practice/tdd`
+# (`templates/practices/tdd/skills/`), L this checkout's own (`.claude/skills/`, never shipped).
+# A gate is a trigger unit in the SAME layer's `triggers/` whose `from:` names
+# `<skill>#<anchor>`; a preload is a `SubagentStart` bind `who: agent:<type>` on the skill unit,
+# mirrored by the agent file's `skills:` line (#skill-units, #preloads).
+
+CHECKOUT_CLAUDE = REPO / ".claude"
+PRACTICE_TDD = TEMPLATES / "practices" / "tdd"
+# Where each layer keeps its skills and its triggers (task-I1.d #skills-lead).
+LAYER_SKILLS = {"T": TEMPLATES / "skills", "P": PRACTICE_TDD / "skills",
+                "L": CHECKOUT_CLAUDE / "skills"}
+LAYER_TRIGGERS = {"T": TEMPLATES / "triggers", "P": PRACTICE_TDD / "triggers",
+                  "L": CHECKOUT_CLAUDE / "triggers"}
+
+
+def fire_every_entry(root: Path, hooks: dict, env_in: dict, *, timeout: float = 60,
+                     env: "dict | None" = None) -> "list[subprocess.CompletedProcess]":
+    """Every dispatcher command the envelope's event renders for the call, fired. An event the
+    render leaves out (no unit delivers on it: D1, lead ruling 2026-11-26) contributes nothing,
+    so a project whose units do not exist yet answers with an empty list: "not gated"."""
+    return [run_entry(hk["command"], root, env_in, env=env, timeout=timeout)
+            for _e, hk in dispatch_hooks_of(hooks, env_in["hook_event_name"], env_in)]
+
+
+def delivered(results: "list[subprocess.CompletedProcess]", what: str = "") -> "dict | None":
+    """The ONE `hookSpecificOutput` the fired entries printed (each must exit 0); None when
+    every entry printed nothing. Two entries printing for one call is a failure."""
+    outs = []
+    for r in results:
+        assert r.returncode == 0, (what, r.returncode, r.stderr.decode()[-800:])
+        o = hso(r)
+        if o is not None:
+            outs.append((o, r))
+    assert len(outs) <= 1, f"{what}: {len(outs)} dispatcher entries printed for one call: {outs}"
+    return outs[0][0] if outs else None
+
+
+def stdout_bytes(results: "list[subprocess.CompletedProcess]") -> int:
+    return sum(len(r.stdout.strip()) for r in results)
+
+
+def agent_env(proj: Path, session: str, subagent_type: str, *, form: str = "fg",
+              **kw) -> dict:
+    """A PreToolUse on the Agent tool, as Claude Code 2.1.331 sends it (P9: `tool_input` holds
+    `description`, `prompt`, `subagent_type`; the background form adds `run_in_background:
+    true`; the fork form is `subagent_type: fork` with no `run_in_background`)."""
+    ti = {"description": "RED wave probe", "prompt": "Implement the task spec; report as text.",
+          "subagent_type": subagent_type}
+    if form == "fg":
+        ti["run_in_background"] = False
+    elif form == "bg":
+        ti["run_in_background"] = True
+    elif form == "fork":
+        ti["subagent_type"] = "fork"
+    else:
+        raise AssertionError(form)
+    return tool_env(proj, session, "PreToolUse", "Agent", ti, **kw)
+
+
+def edit_env(proj: Path, session: str, file_path: "Path | str", old: str, new: str, *,
+             cwd: "Path | str | None" = None, **kw) -> dict:
+    return tool_env(proj, session, "PreToolUse", "Edit",
+                    {"file_path": str(file_path), "old_string": old, "new_string": new},
+                    cwd=cwd, **kw)
+
+
+def agent_skills(path: Path) -> "list[str]":
+    """The `skills:` list of an agent file's frontmatter ([] when it has none)."""
+    fm, _ = frontmatter(path)
+    got = fm.get("skills") or []
+    if isinstance(got, str):
+        got = [s.strip() for s in got.split(",") if s.strip()]
+    assert isinstance(got, list) and all(isinstance(s, str) for s in got), (path, got)
+    return list(got)
+
+
+def agent_files(claude: "Path | None" = None) -> "dict[str, Path]":
+    """{agent name: file} of this checkout's installed agent files (`.claude/agents/*.md`; the
+    `.local.md` overlays and `.example` files are not agents). The name is the frontmatter
+    `name:`, else the file stem. `claude`: another tree's `.claude/` (L336: a composed copy)."""
+    out = {}
+    for p in sorted(((claude or CHECKOUT_CLAUDE) / "agents").glob("*.md")):
+        if p.name.endswith(".local.md"):
+            continue
+        fm, _ = frontmatter(p)
+        out[str(fm.get("name") or p.stem)] = p
+    return out
+
+
+# ---- L303 (2): a refmatrix that ships no packaged unit --------------------------------------
+#
+# Three tests (`test_check_compiled_file_absent[zero-units]`, `test_check_classes[sidecar-stale-
+# removed]`, `test_instruction_entries_follow_the_recorded_option[tool-units-post-fallback]`)
+# need a project whose layers hold no dispatchable unit. Once I1.c and I1.d ship packaged gates
+# and denies, the checkout's own package is never that, so they run a copy of it with every
+# packaged unit removed, the way `build_no_check_site` (red-i1e) removes the checks.
+
+def build_no_unit_site(dest: Path, ships: "tuple[str, ...]" = ()) -> Path:
+    """`dest/refmatrix`: a copy of this checkout's package with every packaged unit file removed
+    (`templates/{triggers,checks,rules,skills}/` and the same under `templates/practices/*/`;
+    the `__init__.py` files stay), then each file of `ships` added (paths under
+    `tests/fixtures/instruction_units/packaged/`). Returns `dest` (the PYTHONPATH entry)."""
+    pkg = Path(dest) / "refmatrix"
+    shutil.copytree(SRC / "refmatrix", pkg,
+                    ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+    t = pkg / "templates"
+    bases = [t] + [p for p in (t / "practices").glob("*") if p.is_dir()]
+    removed = 0
+    for base in bases:
+        for d in ("triggers", "checks", "rules", "skills"):
+            for p in sorted((base / d).glob("**/*")) if (base / d).is_dir() else []:
+                if p.is_file() and p.name != "__init__.py":
+                    p.unlink()
+                    removed += 1
+    for rel in ships:
+        target = t / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        init = target.parent / "__init__.py"
+        if not init.exists():
+            init.write_text("")
+        shutil.copyfile(PACKAGED_SAMPLE / rel, target)
+    pp = overlay_pythonpath(dest)
+    r = subprocess.run([sys.executable, "-c",
+                        "import refmatrix, refmatrix.instructions as i; "
+                        "print(refmatrix.__file__); "
+                        "print(sum(1 for f in i.packaged_files() if f.rel.endswith('.md')))"],
+                       env=h.clean_env(PYTHONPATH=pp), capture_output=True, text=True,
+                       timeout=30)
+    lines = r.stdout.split()
+    assert r.returncode == 0 and lines and lines[0].startswith(str(pkg)), (
+        f"the no-unit package is not what a child imports: {r.stdout!r} {r.stderr!r}")
+    assert int(lines[1]) == len(ships), (
+        f"the no-unit package still ships {lines[1]} unit files (want {len(ships)})")
+    return Path(dest)
+
+
+def settings_hooks(proj: Path) -> dict:
+    """The managed hook block an `--apply` wrote into `proj/.claude/settings.json` (rendered by
+    the child's package, so by a no-unit site when one is on its PYTHONPATH)."""
+    return json.loads((Path(proj) / ".claude" / "settings.json").read_text())["hooks"]
+
+
 # ---- task-I1.c: this checkout's local units, and real repos for the first denies ------------
 #
 # task-I1.c (plan-32; ADR-0007 #layers-l219, #practice-slots). The eleven refmatrix-only denies
@@ -1000,3 +1145,173 @@ def make_repo(d: Path, *, dirty: "tuple[str, ...]" = (), files=PROJECT_FILES) ->
         with (d / rel).open("a") as f:
             f.write("# modified, not committed\n")
     return d
+
+
+# ---- task-I1.e: checks, the commit-msg hook and the PostToolUse leg on HEAD -----------------
+#
+# task-I1.e (plan-32; ADR-0007 #t4-two-triggers #amend-8). The runner is `rmx rules check --on
+# <commit|merge|release>`; trigger one is a generated `.git/hooks/commit-msg`, trigger two the
+# PostToolUse dispatcher on `HEAD` in a repository without that hook. These helpers build a real
+# git repository in the sandbox project and drive real `git commit` / `git merge --no-ff`, so
+# the hook runs the way it runs for a user. No `src/` is patched; the only extra state is a copy
+# of the package with its packaged checks removed (`build_no_check_site`), the way
+# `build_overlay_site` builds a refmatrix that ships a rule.
+
+import signal  # noqa: E402
+
+CHECK_EVENTS_ARG = ",".join(DISPATCH_EVENTS)
+# RED's name for D2's test knob (`CHECK_TIMEOUT_S`, 60 by default): a trap for the lead's ruling.
+CHECK_TIMEOUT_ENV = "RMX_CHECK_TIMEOUT_S"
+GIT_ID = {"GIT_AUTHOR_NAME": "i1e-red", "GIT_AUTHOR_EMAIL": "i1e-red@localhost",
+          "GIT_COMMITTER_NAME": "i1e-red", "GIT_COMMITTER_EMAIL": "i1e-red@localhost",
+          "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": "/dev/null",
+          "GIT_TERMINAL_PROMPT": "0"}
+# The refmatrix git hooks beside commit-msg: each starts a background `rmx sync` that would
+# outlive the test, and none is under test here, so `checks_repo` removes them after `--apply`.
+SYNC_GIT_HOOKS = ("post-commit", "post-merge", "post-checkout", "post-rewrite")
+
+
+def build_no_check_site(dest: Path) -> Path:
+    """`dest/refmatrix`: a copy of this checkout's package with every packaged check unit
+    (`templates/checks/*.md`, `templates/practices/*/checks/*.md`) removed: a refmatrix that ships
+    no check, so a test's local checks are the only ones. Returns `dest` (the PYTHONPATH entry)."""
+    pkg = Path(dest) / "refmatrix"
+    shutil.copytree(SRC / "refmatrix", pkg,
+                    ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+    t = pkg / "templates"
+    for p in list((t / "checks").glob("**/*.md")) + list(t.glob("practices/*/checks/**/*.md")):
+        p.unlink()
+    pp = overlay_pythonpath(dest)
+    r = subprocess.run([sys.executable, "-c", "import refmatrix; print(refmatrix.__file__)"],
+                       env=h.clean_env(PYTHONPATH=pp), capture_output=True, text=True,
+                       timeout=30)
+    assert r.returncode == 0 and r.stdout.strip().startswith(str(pkg)), (
+        f"the no-check package is not what a child imports: {r.stdout!r} {r.stderr!r}")
+    return Path(dest)
+
+
+def git_env(root: Path, **over) -> dict:
+    """The env of a real `git` (and so of the hooks it runs, and of the `rmx` they call): the
+    sandbox rmx env, a fixed identity, no system or global git config, no GIT_DIR-style
+    variable inherited from the runner."""
+    env = h.rmx_env(root, **GIT_ID)
+    for k in _GIT_DROP:
+        env.pop(k, None)
+    for k, v in over.items():
+        if v is None:
+            env.pop(k, None)
+        else:
+            env[k] = str(v)
+    return env
+
+
+def run_bounded(argv, *, cwd: Path, env: dict, timeout: float = 60,
+                input: "str | None" = None) -> "tuple[int | None, str, float]":
+    """(exit code or None on timeout, stdout+stderr, seconds). The child runs in its own
+    session and the whole group is killed on timeout, so a hung check's `sleep` never outlives
+    the test."""
+    t0 = time.monotonic()
+    p = subprocess.Popen(argv, cwd=str(cwd), env=env, stdin=subprocess.PIPE,
+                         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                         start_new_session=True)
+    try:
+        out, _ = p.communicate(input=input, timeout=timeout)
+        return p.returncode, out, time.monotonic() - t0
+    except subprocess.TimeoutExpired:
+        os.killpg(p.pid, signal.SIGKILL)
+        out, _ = p.communicate()
+        return None, out, time.monotonic() - t0
+
+
+def git(repo: Path, *args: str, env: dict, timeout: float = 60, hooks: bool = True
+        ) -> "tuple[int | None, str, float]":
+    """A real git call in `repo`; `hooks=False` sets `core.hooksPath=/dev/null` (fixture
+    commits that must not run the check)."""
+    pre = ["git", "-c", "commit.gpgsign=false"]
+    if not hooks:
+        pre += ["-c", "core.hooksPath=/dev/null"]
+    return run_bounded(pre + list(args), cwd=repo, env=env, timeout=timeout)
+
+
+def git_ok(repo: Path, *args: str, env: dict, hooks: bool = False) -> str:
+    rc, out, _ = git(repo, *args, env=env, hooks=hooks)
+    assert rc == 0, f"fixture git {args} failed ({rc}): {out[-1500:]}"
+    return out
+
+
+def head(repo: Path, env: dict) -> str:
+    return git_ok(repo, "rev-parse", "HEAD", env=env).strip()
+
+
+def write_files(repo: Path, files: "dict[str, str]") -> None:
+    for rel, content in files.items():
+        p = Path(repo) / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(content)
+
+
+def check_unit_md(uid: str, on: str, run: str, text: str, *, binds=None,
+                  version: "str | None" = None) -> str:
+    """A check unit file (task-I1.b1 #d1 plus I1.e's D4 bind): `on`, `run`, a PostToolUse bind
+    on `git commit` and one on `git merge`, and fire / pass envelopes."""
+    if binds is None:
+        binds = [{"event": "PostToolUse", "tool": "Bash", "match": {"command": "git +commit"},
+                  "prefilter": "git commit"},
+                 {"event": "PostToolUse", "tool": "Bash", "match": {"command": "git +merge"},
+                  "prefilter": "git merge"}]
+
+    def env_of(cmd):
+        return {"envelope": {"hook_event_name": "PostToolUse", "session_id": "fixture-session",
+                             "tool_name": "Bash", "tool_input": {"command": cmd}}}
+
+    unit = {"kind": "check", "on": on, "run": run, "bind": binds, "priority": 20,
+            "census": ["R999"],
+            "fixtures": {"fire": [env_of("git commit -m wip")],
+                         "pass": [env_of("git status")]}}
+    fm = {"gmd": "0.1", "id": uid, "title": f"I1.e RED check {uid}",
+          "tags": ["instruction-unit", "i1e-red"], "unit": unit}
+    if version:
+        fm["metadata"] = {"version": version}
+    return ("---\n" + yaml.safe_dump(fm, sort_keys=False, allow_unicode=True) + "---\n\n"
+            f"# {uid} {{#root}}\n\n{text}\n")
+
+
+def install_check(proj: Path, uid: str, on: str, run: str, text: str, **kw) -> Path:
+    p = Path(proj) / ".claude" / "checks" / f"{uid}.md"
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(check_unit_md(uid, on, run, text, **kw))
+    return p
+
+
+def apply_checks(root: Path, *, git_hooks: bool = True, **extra) -> subprocess.CompletedProcess:
+    """`rmx install-hooks --apply --force` with the instructions option on (every b3 event),
+    git hooks installed unless `git_hooks=False`."""
+    args = ["install-hooks", "--no-briefing", "--no-agent-env", "--no-search", "--apply",
+            "--force", "--instructions", CHECK_EVENTS_ARG]
+    if not git_hooks:
+        args.insert(1, "--no-git")
+    return rmx(root, *args, **extra)
+
+
+def checks_repo(root: Path, proj: Path, files: "dict[str, str] | None" = None, *,
+                git_hooks: bool = True, **extra) -> dict:
+    """A real git repository in the sandbox project: `.gitignore` (the store), `files`, one
+    initial commit on `master` made with hooks off, then the instructions option applied
+    (compiling the project's units; the commit-msg hook installed when `git_hooks`). The
+    background-sync git hooks are removed (SYNC_GIT_HOOKS). Returns the git env."""
+    env = git_env(root, **extra)
+    write_files(proj, {".gitignore": ".refmatrix/\n", "README.md": "readme\n", **(files or {})})
+    git_ok(proj, "init", "-q", "-b", "master", env=env)
+    git_ok(proj, "add", "-A", env=env)
+    git_ok(proj, "commit", "-q", "-m", "fixture: initial", env=env)
+    r = apply_checks(root, git_hooks=git_hooks, **extra)
+    assert r.returncode == 0, f"fixture: --apply failed: {out_of(r)[-1500:]}"
+    for name in SYNC_GIT_HOOKS:
+        p = Path(proj) / ".git" / "hooks" / name
+        if p.exists():
+            p.unlink()
+    return env
+
+
+def commit_msg_hook(proj: Path) -> Path:
+    return Path(proj) / ".git" / "hooks" / "commit-msg"

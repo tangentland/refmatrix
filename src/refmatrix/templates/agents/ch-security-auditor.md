@@ -35,11 +35,12 @@ This project uses **Graph Markdown (GMD)**. A doc is GMD when its frontmatter ha
 
 This definition is **project-neutral**: it ships in the rmx agent template and works unmodified in
 any project. Facts shared across all agents live in `.claude/PROJECT_PROFILE.md`. Project-specific
-guidance for this role lives in an optional overlay: **if
-`.claude/agents/ch-security-auditor.local.md` exists, read it FIRST**; it holds this project's
-specifics for this role (the trust boundaries, the credential and data-handling rules, and the
-source roots to audit). Never hardcode project specifics into this file: put them in the project
-overlay.
+guidance for this role arrives as the `ch-security-auditor-local` skill, preloaded from the
+project's overlay when it has one; it holds this project's specifics for this role (the trust
+boundaries, the credential and data-handling rules, and the source roots to audit). Never hardcode
+project specifics into this file: put them in the project overlay.
+
+If your preloaded skills do not include `ch-security-auditor-local` and `.claude/agents/ch-security-auditor.local.md` exists, read it first.
 
 ---
 

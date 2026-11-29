@@ -1,0 +1,84 @@
+# local-lane slot=rmxtest2 sha=42a57661dd317bf3cc6c7b71590ac13fc701b8f2 start=2026-11-27 00:40:13 load={ 14.10 10.48 8.36 }
+pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest2/lane/runs.noindex/i1e-green-mut-X1.ozDa/src/refmatrix as checked-hash (bug-037)
+F                                                                        [100%]
+=================================== FAILURES ===================================
+___________________ test_post_commit_check[commit-am-breaks] ___________________
+
+case = 'commit-am-breaks'
+_no_check_pp = '/private/tmp/pytest-of-rmxtest2/pytest-371/nocheck0:/Users/rmxtest2/lane/runs.noindex/i1e-green-mut-X1.ozDa/tests/sandbox_site'
+
+    @pytest.mark.parametrize("case", list(_AC5))
+    def test_post_commit_check(case, _no_check_pp):
+        """AC-5 (D4). In a repository with no generated `commit-msg` hook whose HEAD (made by the
+        call, through real git) breaks a local check, the generated PostToolUse dispatcher given
+        the call's envelope returns `additionalContext` naming the check, HEAD's short sha and
+        "amend before the lead merges", and the ledger gains `check_failed` and `check_run`.
+        `git commit -am`, `git add … && git commit` and `git merge --no-ff` are judged on HEAD (M8:
+        the index). A clean HEAD: nothing, one `check_run`. With the generated hook installed the
+        leg returns nothing and runs nothing (M7). HEAD: no PostToolUse dispatcher entry (no
+        dispatchable unit lands there)."""
+        command, breaks, hook, reported = _AC5[case]
+        root, proj = iu.sandbox()
+        iu.install_check(proj, _POST_ID, "commit", _POST_RUN, _POST_TEXT)
+        env = iu.checks_repo(root, proj, {"BLOCKED.txt": "v1\n", "ok.txt": "v1\n"},
+                             git_hooks=hook, PYTHONPATH=_no_check_pp)
+        assert iu.commit_msg_hook(proj).exists() == hook, (
+            f"D3: generated commit-msg hook present={not hook}, the case needs {hook}")
+        changed = "BLOCKED.txt" if breaks else "ok.txt"
+        if case == "merge-breaks":
+            iu.git_ok(proj, "checkout", "-q", "-b", "topic", env=env)
+            iu.write_files(proj, {"BLOCKED.txt": "v2\n"})
+            iu.git_ok(proj, "commit", "-q", "-am", "topic", env=env)
+            iu.git_ok(proj, "checkout", "-q", "master", env=env)
+            iu.write_files(proj, {"ok.txt": "v2\n"})
+            iu.git_ok(proj, "commit", "-q", "-am", "trunk", env=env)
+            iu.git_ok(proj, "merge", "--no-ff", "-q", "-m", "merge topic", "topic", env=env)
+        else:
+            iu.write_files(proj, {changed: "v2\n"})
+            # The call itself, as the agent ran it; hooks off, so a bad HEAD exists even where the
+            # generated hook would have stopped it (the `hook-installed` case).
+            iu.git_ok(proj, "commit", "-q", "-am", "x", env=env)
+        short = iu.head(proj, env)[:7]
+        hooks = iu.dispatch_hooks(proj)
+        env_in = iu.as_post(iu.bash_env(proj, S, command, cwd=proj, **iu.SUBAGENT))
+        before = len(_ledger(root))
+        if not hook and not reported and not iu.dispatch_hooks_of(hooks, "PostToolUse", env_in):
+            pytest.fail("D4: no generated PostToolUse dispatcher selects a `git commit` call")
+        hits = iu.dispatch_hooks_of(hooks, "PostToolUse", env_in)
+        if hook and not hits:
+            rows = _ledger(root)[before:]
+            assert not [r for r in rows if str(r.get("outcome", "")).startswith("check")], rows
+            return
+>       r = iu.fire_dispatch(root, hooks, env_in, timeout=60, PYTHONPATH=_no_check_pp)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_instruction_dispatch.py:1005: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+root = PosixPath('/private/tmp/rmx-k1_qlruc/r/1/.refmatrix')
+hooks = {'InstructionsLoaded': [{'hooks': [{'command': 'export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PA..._qlruc/r/1/.refmatrix\' rmx handoff gate; s=$?; if [ $s -eq 2 ]; then exit 1; fi; exit $s', 'type': 'command'}]}], ...}
+env_in = {'agent_id': 'a999', 'agent_type': 'ch-implementer', 'cwd': '/private/tmp/rmx-k1_qlruc/r/1', 'hook_event_name': 'PostToolUse', ...}
+env = None, cwd = None, timeout = 60
+extra = {'PYTHONPATH': '/private/tmp/pytest-of-rmxtest2/pytest-371/nocheck0:/Users/rmxtest2/lane/runs.noindex/i1e-green-mut-X1.ozDa/tests/sandbox_site'}
+event = 'PostToolUse', hits = []
+
+    def fire_dispatch(root: Path, hooks: dict, env_in: dict, *, env: "dict | None" = None,
+                      cwd: "Path | None" = None, timeout: float = 120, **extra
+                      ) -> subprocess.CompletedProcess:
+        """Run the one dispatcher command the envelope's event selects (stdout/stderr as bytes).
+        A tool call no dispatcher entry selects is a test failure (the dispatcher exists and its
+        matcher / `if` select the call, or the call is not one the dispatcher may skip)."""
+        event = env_in["hook_event_name"]
+        hits = dispatch_hooks_of(hooks, event, env_in)
+>       assert len(hits) == 1, (
+               ^^^^^^^^^^^^^^
+            f"D1: expected exactly one {event} dispatcher command selecting "
+            f"{env_in.get('tool_name') or env_in.get('source')}; got "
+            f"{[hk.get('command', '')[-120:] for _e, hk in hits]}")
+E       AssertionError: D1: expected exactly one PostToolUse dispatcher command selecting Bash; got []
+
+tests/instruction_units_support.py:738: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_instruction_dispatch.py::test_post_commit_check[commit-am-breaks]
+1 failed in 1.40s
+exit 1

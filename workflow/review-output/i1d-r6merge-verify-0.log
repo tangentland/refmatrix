@@ -1,0 +1,114 @@
+# local-lane slot=rmxtest1 sha=3c7c995098b54d3af1f42ca4568cdee7934ff439 start=2026-11-29 01:10:31 load={ 4.53 5.51 6.70 }
+pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest1/lane/runs.noindex/i1d-r6merge-verify-0.VLw4/src/refmatrix as checked-hash (bug-037)
+........................................................................ [ 14%]
+........................................................................ [ 29%]
+........................................................................ [ 43%]
+..................FFF................................................... [ 58%]
+........................................................................ [ 73%]
+........................................................................ [ 87%]
+...........................................................              [100%]
+=================================== FAILURES ===================================
+____ test_ac11_an_edit_keeps_the_anchor_ids_and_their_inbound_edges[ingest] ____
+
+proj_inproc = (PosixPath('/private/tmp/rmx-rkk0061i/t/r6-jnr3stmg'), PosixPath('/private/tmp/rmx-rkk0061i/t/r6-jnr3stmg/proj'), PosixPath('/private/tmp/rmx-rkk0061i/t/r6-jnr3stmg/proj/.refmatrix'))
+route = 'ingest'
+
+    @pytest.mark.parametrize("route", sorted(ROUTES))
+    def test_ac11_an_edit_keeps_the_anchor_ids_and_their_inbound_edges(proj_inproc, route):
+        """#baseline-bug264-table, arm C, through the route a user runs. Two edits: the first proves
+        the guard no longer purges the path; the second proves the re-made relpath row carries only
+        the newest version's links (mutation 22: the old row kept, its links stale)."""
+        base, proj, root = proj_inproc
+        run = ROUTES[route]
+        docs = proj / "docs"
+        p1, p2, p3 = (_write(docs / f"p{n}.md", PLAIN.format(n=n)) for n in (1, 2, 3))
+        a = _write(docs / "a.md", _a())
+        b = _write(docs / "b.md", B_MD)
+        run(proj, root, [p1, p2, p3, a, b])
+        # A concept at a's path that no GMD pass wrote (no `meta.gmd_node`): a manual
+        # `rmx add entity`. It is not a GMD row, so no edit removes it (#r6-removed-rows; L313,
+        # green's mutant g7).
+        _invoke(["add", "entity", "--kind", "concept", "note-on-a", "--path", a.resolve()])
+        note = _ids(root, "note-on-a")
+        assert note, "fixture: `rmx add entity` wrote no row"
+        first = _ids(root, "adoc", "adoc#sec", "adoc#root")
+        assert set(first) == {"adoc", "adoc#sec", "adoc#root"}, f"fixture: first {route}: {first}"
+        edges0 = _edges(root, "adoc#sec", "bdoc")
+        ev0 = _evidence(root, "adoc#sec", "bdoc")
+        assert edges0 and ev0, f"fixture: b's edge to adoc#sec not bound by the first {route}"
+>       assert _rows(root, "SELECT count(*) FROM entities WHERE kind='doc' AND name='docs/a.md'"
+                     )[0][0] == 1, "fixture: the semantic pass made no relpath row for a"
+E       AssertionError: fixture: the semantic pass made no relpath row for a
+E       assert 0 == 1
+
+tests/test_gmd_edit_keeps_anchors.py:291: AssertionError
+_____ test_ac11_an_edit_keeps_the_anchor_ids_and_their_inbound_edges[sync] _____
+
+proj_inproc = (PosixPath('/private/tmp/rmx-rkk0061i/t/r6-nty5vm1y'), PosixPath('/private/tmp/rmx-rkk0061i/t/r6-nty5vm1y/proj'), PosixPath('/private/tmp/rmx-rkk0061i/t/r6-nty5vm1y/proj/.refmatrix'))
+route = 'sync'
+
+    @pytest.mark.parametrize("route", sorted(ROUTES))
+    def test_ac11_an_edit_keeps_the_anchor_ids_and_their_inbound_edges(proj_inproc, route):
+        """#baseline-bug264-table, arm C, through the route a user runs. Two edits: the first proves
+        the guard no longer purges the path; the second proves the re-made relpath row carries only
+        the newest version's links (mutation 22: the old row kept, its links stale)."""
+        base, proj, root = proj_inproc
+        run = ROUTES[route]
+        docs = proj / "docs"
+        p1, p2, p3 = (_write(docs / f"p{n}.md", PLAIN.format(n=n)) for n in (1, 2, 3))
+        a = _write(docs / "a.md", _a())
+        b = _write(docs / "b.md", B_MD)
+        run(proj, root, [p1, p2, p3, a, b])
+        # A concept at a's path that no GMD pass wrote (no `meta.gmd_node`): a manual
+        # `rmx add entity`. It is not a GMD row, so no edit removes it (#r6-removed-rows; L313,
+        # green's mutant g7).
+        _invoke(["add", "entity", "--kind", "concept", "note-on-a", "--path", a.resolve()])
+        note = _ids(root, "note-on-a")
+        assert note, "fixture: `rmx add entity` wrote no row"
+        first = _ids(root, "adoc", "adoc#sec", "adoc#root")
+        assert set(first) == {"adoc", "adoc#sec", "adoc#root"}, f"fixture: first {route}: {first}"
+        edges0 = _edges(root, "adoc#sec", "bdoc")
+        ev0 = _evidence(root, "adoc#sec", "bdoc")
+        assert edges0 and ev0, f"fixture: b's edge to adoc#sec not bound by the first {route}"
+>       assert _rows(root, "SELECT count(*) FROM entities WHERE kind='doc' AND name='docs/a.md'"
+                     )[0][0] == 1, "fixture: the semantic pass made no relpath row for a"
+E       AssertionError: fixture: the semantic pass made no relpath row for a
+E       assert 0 == 1
+
+tests/test_gmd_edit_keeps_anchors.py:291: AssertionError
+_ test_ac11_a_watch_flush_of_an_edit_keeps_the_anchor_ids_and_their_inbound_edges _
+
+proj_watched = (PosixPath('/private/tmp/rmx-rkk0061i/t/r6w-65uliy8t'), PosixPath('/private/tmp/rmx-rkk0061i/t/r6w-65uliy8t/proj'), PosixPath('/private/tmp/rmx-rkk0061i/t/r6w-65uliy8t/proj/.refmatrix'))
+
+    @pytest.mark.timeout(300)
+    def test_ac11_a_watch_flush_of_an_edit_keeps_the_anchor_ids_and_their_inbound_edges(
+            proj_watched):
+        """The same, through a real daemon's watch flush. Setup goes through the watching daemon
+        (`rmx sync -f` is handed to it when it answers a ping); the store is read with the daemon
+        stopped, and the edit is flushed by a restarted watcher. The poll re-writes the edit (each
+        write is a fresh fs event): the first can land before the observer is scheduled."""
+        base, proj, root = proj_watched
+        docs = proj / "docs"
+        p1, p2 = (_write(docs / f"p{n}.md", PLAIN.format(n=n)) for n in (1, 2))
+        a = _write(docs / "a.md", _a())
+        b = _write(docs / "b.md", B_MD)
+        _spawn_watching(root, proj)
+        _invoke(["sync", "--project-root", proj] + sum((["-f", p.resolve()]
+                                                         for p in (p1, p2, a, b)), []))
+        dm.stop_daemon(root)
+        first = _ids(root, "adoc", "adoc#sec", "adoc#root")
+        edges0 = _edges(root, "adoc#sec", "bdoc")
+        assert set(first) == {"adoc", "adoc#sec", "adoc#root"} and edges0, \
+            f"fixture: the setup sync did not bind b's edge: {first} {edges0}"
+>       assert _rows(root, "SELECT count(*) FROM entities WHERE kind='doc' AND name='docs/a.md'"
+                     )[0][0] == 1, "fixture: the semantic pass made no relpath row for a"
+E       AssertionError: fixture: the semantic pass made no relpath row for a
+E       assert 0 == 1
+
+tests/test_gmd_edit_keeps_anchors.py:341: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_gmd_edit_keeps_anchors.py::test_ac11_an_edit_keeps_the_anchor_ids_and_their_inbound_edges[ingest]
+FAILED tests/test_gmd_edit_keeps_anchors.py::test_ac11_an_edit_keeps_the_anchor_ids_and_their_inbound_edges[sync]
+FAILED tests/test_gmd_edit_keeps_anchors.py::test_ac11_a_watch_flush_of_an_edit_keeps_the_anchor_ids_and_their_inbound_edges
+3 failed, 488 passed in 192.11s (0:03:12)
+exit 1

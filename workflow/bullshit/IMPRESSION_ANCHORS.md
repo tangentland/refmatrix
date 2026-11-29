@@ -98,6 +98,9 @@ Each id resolves here so historical citations stay valid; the content lives at t
   - `imp-filter-after-limit` → [[impression_bsd_ledger_2026_10_06#imp-filter-after-limit]]. {#imp-filter-after-limit}
   - `imp-guard-moved-off-path` → [[impression_bsd_ledger_2026_10_06#imp-guard-moved-off-path]]. {#imp-guard-moved-off-path}
   - `imp-live-proof-wrong-path` → [[impression_bsd_ledger_2026_10_06#imp-live-proof-wrong-path]]. {#imp-live-proof-wrong-path}
+  - `imp-faithful-rerun-is-its-own-oracle` → [[impression_bsd_ledger_2026_10_06#imp-faithful-rerun-is-its-own-oracle]]. {#imp-faithful-rerun-is-its-own-oracle}
+  - `imp-swapping-the-engine-swaps-the-corpus` → [[impression_bsd_ledger_2026_10_06#imp-swapping-the-engine-swaps-the-corpus]]. {#imp-swapping-the-engine-swaps-the-corpus}
+  - `imp-root-is-two-directories` → [[impression_bsd_ledger_2026_10_06#imp-root-is-two-directories]]. {#imp-root-is-two-directories}
 - [[impression_bsd_ledger_2026_10_07]] (2026-10-07, plan-16 r2-r4 and bug-076..085 rounds r3-r13) — folded run bullets; each id below keeps the same id inside that memory.
   - `imp-offset-paging-total-order` → [[impression_bsd_ledger_2026_10_07#imp-offset-paging-total-order]]. {#imp-offset-paging-total-order}
   - `imp-second-universe` → [[impression_bsd_ledger_2026_10_07#imp-second-universe]]. {#imp-second-universe}
@@ -120,6 +123,8 @@ Each id resolves here so historical citations stay valid; the content lives at t
   - `imp-close-is-not-retirement` → [[impression_bsd_ledger_2026_10_07#imp-close-is-not-retirement]]. {#imp-close-is-not-retirement}
   - `imp-heal-runs-once` → [[impression_bsd_ledger_2026_10_07#imp-heal-runs-once]]. {#imp-heal-runs-once}
   - `imp-route-named-helper-tested` → [[impression_bsd_ledger_2026_10_07#imp-route-named-helper-tested]]. {#imp-route-named-helper-tested}
+  - `imp-cold-gate-needs-its-refiller` → [[impression_bsd_ledger_2026_10_07#imp-cold-gate-needs-its-refiller]]. {#imp-cold-gate-needs-its-refiller}
+  - `imp-mutation-summary-is-a-log-line-count` → [[impression_bsd_ledger_2026_10_07#imp-mutation-summary-is-a-log-line-count]]. {#imp-mutation-summary-is-a-log-line-count}
 - [[impression_bsd_ledger_2026_10_14]] (2026-10-14, plans 16-23 spec rounds and bug-098/105/109/110/111) — folded run bullets; each id below keeps the same id inside that memory.
   - `imp-yield-owns-the-binding` → [[impression_bsd_ledger_2026_10_14#imp-yield-owns-the-binding]]. {#imp-yield-owns-the-binding}
   - `imp-exactly-once-window` → [[impression_bsd_ledger_2026_10_14#imp-exactly-once-window]]. {#imp-exactly-once-window}
@@ -181,6 +186,9 @@ Each id resolves here so historical citations stay valid; the content lives at t
   - `imp-guard-wired-at-one-open` → [[impression_bsd_ledger_2026_10_14#imp-guard-wired-at-one-open]]. {#imp-guard-wired-at-one-open}
   - `imp-id-keyed-event-cannot-replay` → [[impression_bsd_ledger_2026_10_14#imp-id-keyed-event-cannot-replay]]. {#imp-id-keyed-event-cannot-replay}
   - `imp-decision-row-not-reflected` → [[impression_bsd_ledger_2026_10_14#imp-decision-row-not-reflected]]. {#imp-decision-row-not-reflected}
+  - `imp-first-claim-checked-against-the-caller` → [[impression_bsd_ledger_2026_10_14#imp-first-claim-checked-against-the-caller]]. {#imp-first-claim-checked-against-the-caller}
+  - `imp-retire-a-fallback-by-scan` → [[impression_bsd_ledger_2026_10_14#imp-retire-a-fallback-by-scan]]. {#imp-retire-a-fallback-by-scan}
+  - `imp-mid-review-hotfix-is-the-baseline` → [[impression_bsd_ledger_2026_10_14#imp-mid-review-hotfix-is-the-baseline]]. {#imp-mid-review-hotfix-is-the-baseline}
 - [[impression_bsd_ledger_2026_10_15_16]] (2026-10-15..16, plans 16-23 r7-r8, plan-18, bugs 112-129) — folded run bullets; each id below keeps the same id inside that memory.
   - `imp-residual-is-the-majority` → [[impression_bsd_ledger_2026_10_15_16#imp-residual-is-the-majority]]. {#imp-residual-is-the-majority}
   - `imp-relocated-sink-loses-scope` → [[impression_bsd_ledger_2026_10_15_16#imp-relocated-sink-loses-scope]]. {#imp-relocated-sink-loses-scope}
@@ -206,6 +214,8 @@ Each id resolves here so historical citations stay valid; the content lives at t
   - `imp-host-diff-closes-capture-fix` → [[impression_bsd_ledger_2026_10_15_16#imp-host-diff-closes-capture-fix]]. {#imp-host-diff-closes-capture-fix}
   - `imp-pidfile-suite-first` → [[impression_bsd_ledger_2026_10_15_16#imp-pidfile-suite-first]]. {#imp-pidfile-suite-first}
   - `imp-ast-guard-one-spelling` → [[impression_bsd_ledger_2026_10_15_16#imp-ast-guard-one-spelling]]. {#imp-ast-guard-one-spelling}
+  - `imp-cooccurrence-zero-across-ingest-paths` → [[impression_bsd_ledger_2026_10_15_16#imp-cooccurrence-zero-across-ingest-paths]]. {#imp-cooccurrence-zero-across-ingest-paths}
+  - `imp-precision-gate-needs-a-reachable-sample` → [[impression_bsd_ledger_2026_10_15_16#imp-precision-gate-needs-a-reachable-sample]]. {#imp-precision-gate-needs-a-reachable-sample}
 - [[impression_bsd_ledger_2026_10_19]] (2026-10-19, task 21.1, plan-3 r8-r12, plan-4 r5-r6) — folded run bullets; each id below keeps the same id inside that memory.
   - `imp-spec-contradiction-settled-in-src` → [[impression_bsd_ledger_2026_10_19#imp-spec-contradiction-settled-in-src]]. {#imp-spec-contradiction-settled-in-src}
   - `imp-bool-writer-callers-drop` → [[impression_bsd_ledger_2026_10_19#imp-bool-writer-callers-drop]]. {#imp-bool-writer-callers-drop}
@@ -230,6 +240,8 @@ Each id resolves here so historical citations stay valid; the content lives at t
   - `imp-measure-the-if` → [[impression_bsd_ledger_2026_11_09#imp-measure-the-if]]. {#imp-measure-the-if}
   - `imp-exactly-head-run-head` → [[impression_bsd_ledger_2026_11_09#imp-exactly-head-run-head]]. {#imp-exactly-head-run-head}
   - `imp-copy-measures-the-copy` → [[impression_bsd_ledger_2026_11_09#imp-copy-measures-the-copy]]. {#imp-copy-measures-the-copy}
+  - `imp-new-plan-respecifies-without-an-edge` → [[impression_bsd_ledger_2026_11_09#imp-new-plan-respecifies-without-an-edge]]. {#imp-new-plan-respecifies-without-an-edge}
+  - `imp-path-verb-writes-through-cwd-resolver` → [[impression_bsd_ledger_2026_11_09#imp-path-verb-writes-through-cwd-resolver]]. {#imp-path-verb-writes-through-cwd-resolver}
 - [[impression_bsd_ledger_2026_10_20]] (2026-10-20, plan-24 spec reviews r1-r5, merged from `wave0-spec-reviews` 2026-11-10) — folded run bullets; each id below keeps the same id inside that memory.
   - `imp-first-statement-is-after-import` → [[impression_bsd_ledger_2026_10_20#imp-first-statement-is-after-import]]. {#imp-first-statement-is-after-import}
   - `imp-verbs-only-inherits-exemptions` → [[impression_bsd_ledger_2026_10_20#imp-verbs-only-inherits-exemptions]]. {#imp-verbs-only-inherits-exemptions}
@@ -242,6 +254,9 @@ Each id resolves here so historical citations stay valid; the content lives at t
   - `imp-before-after-same-terms` → [[impression_bsd_ledger_2026_11_09b#imp-before-after-same-terms]]. {#imp-before-after-same-terms}
   - `imp-per-file-count-misses-orphan-rows` → [[impression_bsd_ledger_2026_11_09b#imp-per-file-count-misses-orphan-rows]]. {#imp-per-file-count-misses-orphan-rows}
   - `imp-widening-fold-breaks-identity-clauses` → [[impression_bsd_ledger_2026_11_09b#imp-widening-fold-breaks-identity-clauses]]. {#imp-widening-fold-breaks-identity-clauses}
+  - `imp-shared-verb-leg-changes-every-caller` → [[impression_bsd_ledger_2026_11_09b#imp-shared-verb-leg-changes-every-caller]]. {#imp-shared-verb-leg-changes-every-caller}
+  - `imp-budget-split-keyed-by-the-capped-unit` → [[impression_bsd_ledger_2026_11_09b#imp-budget-split-keyed-by-the-capped-unit]]. {#imp-budget-split-keyed-by-the-capped-unit}
+  - `imp-translation-rule-needs-a-compile-failure-outcome` → [[impression_bsd_ledger_2026_11_09b#imp-translation-rule-needs-a-compile-failure-outcome]]. {#imp-translation-rule-needs-a-compile-failure-outcome}
 - [[impression_bsd_ledger_2026_11_09c]] (2026-11-09, plan-25 spec r3, confirm r4-lite) — folded run bullets; each id below keeps the same id inside that memory.
   - `imp-count-the-band-denominator` → [[impression_bsd_ledger_2026_11_09c#imp-count-the-band-denominator]]. {#imp-count-the-band-denominator}
   - `imp-precedent-carries-its-branch` → [[impression_bsd_ledger_2026_11_09c#imp-precedent-carries-its-branch]]. {#imp-precedent-carries-its-branch}

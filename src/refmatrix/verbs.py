@@ -2638,6 +2638,71 @@ def derive_denotes(root: Path, *, partition: str | None = None,
                  retries=0, write=True)
 
 
+@verb("rules_check",
+      "Run this repository's compiled check units for a git event and report each failure. "
+      "on=commit runs the commit checks over the staged files; merge runs the merge and "
+      "commit checks over the merging branch's range (MERGE_HEAD); release runs the release "
+      "and commit checks; auto reads the event from the repository (MERGE_HEAD, then the "
+      "staged version line of pyproject.toml). Returns {event, ran, passed, failed: [{id, "
+      "outcome: fail|could not run, why, text, stderr}], rows, problems, unrecorded}. Each run writes a "
+      "check_run ledger row and one check_failed row per failure to the project store; with "
+      "no store, `unrecorded` says the rows were not written. No daemon call.",
+      descriptions={
+          "on": "commit, merge, release, or auto (read from the repository)",
+          "message": "path of the commit message file the checks read (RMX_CHECK_MESSAGE)",
+          "repo": "the repository to check (default: the store's project directory)",
+      })
+def rules_check(root: Path, on: typing.Literal["commit", "merge", "release", "auto"], *,
+                message: "str | None" = None, repo: "str | None" = None) -> dict:
+    """task-I1.e #d1 (plan-32; ADR-0007 #contract): the check runner as the ONE capability the
+    generated `commit-msg` hook (`rmx rules check --on auto`), a person and an agent (MCP
+    `rules_check`) all call. Its logic is `checks`: the event and the files are read from the
+    repository, every compiled `check` of the event runs as `sh -c` from the repository root,
+    side by side, each bounded by `RMX_CHECK_TIMEOUT_S`.
+
+    A compiled table that cannot be read, or a repository whose git state cannot be read,
+    raises `VerbError` naming it (no check ran: never "passed"). The ledger rows go to `root`
+    only when that store exists (a clone with no store writes none, and never the global one:
+    the CLI hands the work tree's own `.refmatrix`); a row that cannot be written is listed in
+    `problems`, and the caller fails on it."""
+    from refmatrix import checks, instructions
+    try:
+        top = checks.toplevel(Path(repo) if repo else Path(root).parent)
+        entries = checks.load_checks(top)
+        ctx = checks.hook_context(top, on, message)
+    except checks.CheckError as e:
+        raise VerbError(f"rules check: {e}") from None
+    try:
+        rep = checks.run_checks(entries, ctx)
+    except checks.CheckError as e:
+        raise VerbError(f"rules check: {e}") from None
+    finally:
+        ctx.close()
+    out = rep.as_dict()
+    out["repo"] = str(top)
+    out["rows"] = 0
+    out["problems"] = []
+    out["unrecorded"] = None
+    rows = checks.ledger_rows(rep)
+    if rows and not Path(root).is_dir():
+        # A clone with no store: no row, never the global store, and never silently (the rows
+        # are ledger evidence, no-silent-failures; lead, L306 follow-up). Said, not failed: a
+        # commit in a storeless checkout is not stopped for want of a ledger.
+        out["unrecorded"] = (f"no store at {root}: {len(rows)} ledger row(s) (check_run, "
+                             "check_failed) not written")
+    if Path(root).is_dir():
+        for row in rows:
+            try:
+                wrote = instructions.append_ledger_row(Path(root), row)
+            except (instructions.LedgerWriteError, ValueError) as e:
+                out["problems"].append(f"ledger row not written: {e}")
+                break
+            out["rows"] += 1
+            if wrote.get("reap_error"):
+                out["problems"].append(f"ledger reap failed: {wrote['reap_error']}")
+    return out
+
+
 def emit_memory_get_used(root: Path, name: str, *, scope: str = "project") -> int:
     """R12 `memory_get_by_name`: an explicit, BY-NAME memory read (the CLI `rmx memory get`
     on its verb path AND its replica fall-through, and the MCP `rmx_memory get` action) of a
@@ -3652,6 +3717,7 @@ CLI_MAP: dict[str, "tuple[str, ...] | None"] = {
     "rmx_memory_compile": ("memory", "compile"),
     # bug-216 R14: the `denotes` derive (the op `denotes_link`).
     "rmx_derive_denotes": ("derive", "denotes"),
+    "rules_check": ("rules", "check"),
 }
 # How each twin is WIRED to its verb (asserted by test_verb_parity.py by
 # recording the call while the click command runs — ch-bsd plan-3 r1 #bs-1
@@ -3790,6 +3856,10 @@ INTERNAL_CLI: dict[tuple[str, ...], str] = {
     ("rules", "fire"): (f"hook plumbing, invoked only by the generated dispatcher entries: "
                         f"the instruction dispatcher and its SessionStart failure report "
                         f"(task-I1.b3) — {_INTERNAL_DECISION}"),
+    # task-I1.e #d5 (plan-32): the packaged checks' logic over git state and files, called only
+    # by a check unit's `run:` (`rmx rules builtin <name>`); its logic is `checks.BUILTINS`.
+    ("rules", "builtin"): (f"hook plumbing, invoked only by a check unit's `run:` line: the "
+                           f"packaged checks' builtins (task-I1.e) — {_INTERNAL_DECISION}"),
 }
 
 # The six `_alias` copies: a HIDDEN command running the same callback as a

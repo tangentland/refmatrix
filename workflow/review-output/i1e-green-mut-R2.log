@@ -1,0 +1,71 @@
+# local-lane slot=rmxtest2 sha=83a9a22086be49ca431a3679067f687e03827fd2 start=2026-11-27 00:40:00 load={ 13.76 10.30 8.27 }
+pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest2/lane/runs.noindex/i1e-green-mut-R2.ekmE/src/refmatrix as checked-hash (bug-037)
+F                                                                        [100%]
+=================================== FAILURES ===================================
+________________________ test_check_environment[merge] _________________________
+
+event = 'merge'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest2/pytest-369/test_check_environment_merge_0')
+no_check_pp = '/private/tmp/pytest-of-rmxtest2/pytest-369/nocheck0:/Users/rmxtest2/lane/runs.noindex/i1e-green-mut-R2.ekmE/tests/sandbox_site'
+
+    @pytest.mark.parametrize("event", ["commit", "merge"])
+    def test_check_environment(event, tmp_path, no_check_pp):
+        """AC-6 (D1). A commit check and a merge check that dump their environment. `commit`: the
+        commit check sees exactly the commit's files, the message file's text, and runs from the
+        repository root. `merge`: both checks see exactly the files the branch changed (not the
+        trunk's own commit), a range whose `git rev-list` is the branch's commits, and the merge
+        message (M9: RMX_CHECK_FILES empty on a merge). HEAD: no hook, no dump."""
+        root, proj = iu.sandbox()
+        for uid, on in (("dump-commit", "commit"), ("dump-merge", "merge")):
+            iu.install_check(proj, uid, on, f"sh scripts/i1e-dump.sh {tmp_path / uid}.txt",
+                             f"{uid} dumps.")
+        env = iu.checks_repo(root, proj, {"scripts/i1e-dump.sh": _DUMP_SH, "base.txt": "b\n"},
+                             PYTHONPATH=no_check_pp)
+        real_root = str(Path(proj).resolve())
+        if event == "commit":
+            iu.write_files(proj, {"a.txt": "a\n", "sub/c.txt": "c\n"})
+            iu.git_ok(proj, "add", "a.txt", "sub/c.txt", env=env)
+            rc, out, _ = iu.run_bounded(["git", "commit", "-m", "I1E-MSG-commit"], cwd=proj,
+                                        env=env, timeout=60)
+            assert rc == 0, out[-1500:]
+            d = tmp_path / "dump-commit.txt"
+            assert d.exists(), f"the commit check did not run:\n{out[-800:]}"
+            got = _dump(d)
+            assert set(got["FILES"].split()) == {"a.txt", "sub/c.txt"}, got
+            assert "I1E-MSG-commit" in got["MSG"], got
+            assert got["PWD"] == real_root, got
+            assert not (tmp_path / "dump-merge.txt").exists(), "a merge check ran on a commit"
+            return
+        iu.git_ok(proj, "checkout", "-q", "-b", "topic", env=env)
+        branch_shas = []
+        for name in ("m1.txt", "m2.txt"):
+            iu.write_files(proj, {name: name})
+            iu.git_ok(proj, "add", name, env=env)
+            iu.git_ok(proj, "commit", "-q", "-m", f"topic {name}", env=env)
+            branch_shas.append(iu.head(proj, env))
+        iu.git_ok(proj, "checkout", "-q", "master", env=env)
+        iu.write_files(proj, {"trunk.txt": "t\n"})
+        iu.git_ok(proj, "add", "trunk.txt", env=env)
+        iu.git_ok(proj, "commit", "-q", "-m", "trunk work", env=env)
+        rc, out, _ = iu.run_bounded(["git", "merge", "--no-ff", "-m", "I1E-MSG-merge", "topic"],
+                                    cwd=proj, env=env, timeout=60)
+        assert rc == 0, out[-1500:]
+        for uid in ("dump-commit", "dump-merge"):
+            d = tmp_path / f"{uid}.txt"
+            assert d.exists(), f"{uid} did not run on the merge:\n{out[-800:]}"
+            got = _dump(d)
+>           assert set(got["FILES"].split()) == {"m1.txt", "m2.txt"}, (uid, got)
+E           AssertionError: ('dump-commit', {'FILES': 'm1.txt
+E             m2.txt
+E             trunk.txt', 'MSG': 'I1E-MSG-merge', 'ON': 'merge', 'PWD': '/private/tmp/rmx-zg5sl84b/r/1', ...})
+E           assert {'m1.txt', 'm..., 'trunk.txt'} == {'m1.txt', 'm2.txt'}
+E             
+E             Extra items in the left set:
+E             'trunk.txt'
+E             Use -v to get more diff
+
+tests/test_instruction_checks.py:285: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_instruction_checks.py::test_check_environment[merge] - Asse...
+1 failed in 2.00s
+exit 1

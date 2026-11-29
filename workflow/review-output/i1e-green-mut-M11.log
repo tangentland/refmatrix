@@ -1,0 +1,87 @@
+# local-lane slot=rmxtest2 sha=3c8eb11d5b0b2e2b57f2dbc98d5df10624869553 start=2026-11-27 00:39:49 load={ 13.15 10.01 8.13 }
+pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest2/lane/runs.noindex/i1e-green-mut-M11.KMyk/src/refmatrix as checked-hash (bug-037)
+FF                                                                       [100%]
+=================================== FAILURES ===================================
+_______________________ test_runner_edges[garbage-table] _______________________
+
+case = 'garbage-table'
+no_check_pp = '/private/tmp/pytest-of-rmxtest2/pytest-367/nocheck0:/Users/rmxtest2/lane/runs.noindex/i1e-green-mut-M11.KMyk/tests/sandbox_site'
+
+    @pytest.mark.parametrize("case", ["no-check", "garbage-table", "unreadable-table"])
+    def test_runner_edges(case, no_check_pp):
+        """AC-11. `rmx rules check --on commit` with no check unit exits 0 and says so; with a
+        compiled file it cannot read (not JSON; mode 000) it exits non-zero and names the file
+        (M11: an unreadable table read as "no checks"). HEAD: no `rules check` command (usage
+        error, exit 2)."""
+        root, proj = iu.sandbox()
+        if case != "no-check":
+            iu.install_check(proj, "i1e-edge", "commit", "true", "I1E-EDGE.")
+        iu.checks_repo(root, proj, {"a.txt": "a\n"}, PYTHONPATH=no_check_pp)
+        table = proj / iu.COMPILED
+        if case == "garbage-table":
+            table.write_text("{ not json")
+        elif case == "unreadable-table":
+            assert table.is_file(), "fixture: no compiled file to make unreadable"
+            os.chmod(table, 0)
+        try:
+            r = iu.rmx(root, "rules", "check", "--on", "commit", PYTHONPATH=no_check_pp)
+        finally:
+            if table.exists():
+                os.chmod(table, stat.S_IRUSR | stat.S_IWUSR)
+        out = iu.out_of(r)
+        assert "Traceback" not in out, out[-1500:]
+        if case == "no-check":
+            assert r.returncode == 0, (r.returncode, out[-1500:])
+            assert re.search(r"no checks?\b", out, re.I), f"AC-11: does not say so:\n{out}"
+        else:
+>           assert r.returncode not in (0, 2), (r.returncode, out[-1500:])
+E           AssertionError: (0, 'rmx rules check: no checks for commit
+E             ')
+E           assert 0 not in (0, 2)
+E            +  where 0 = CompletedProcess(args=['/Users/rmxtest2/.venv-lane/bin/rmx', 'rules', 'check', '--on', 'commit'], returncode=0, stdout='rmx rules check: no checks for commit\n', stderr='').returncode
+
+tests/test_instruction_checks.py:540: AssertionError
+_____________________ test_runner_edges[unreadable-table] ______________________
+
+case = 'unreadable-table'
+no_check_pp = '/private/tmp/pytest-of-rmxtest2/pytest-367/nocheck0:/Users/rmxtest2/lane/runs.noindex/i1e-green-mut-M11.KMyk/tests/sandbox_site'
+
+    @pytest.mark.parametrize("case", ["no-check", "garbage-table", "unreadable-table"])
+    def test_runner_edges(case, no_check_pp):
+        """AC-11. `rmx rules check --on commit` with no check unit exits 0 and says so; with a
+        compiled file it cannot read (not JSON; mode 000) it exits non-zero and names the file
+        (M11: an unreadable table read as "no checks"). HEAD: no `rules check` command (usage
+        error, exit 2)."""
+        root, proj = iu.sandbox()
+        if case != "no-check":
+            iu.install_check(proj, "i1e-edge", "commit", "true", "I1E-EDGE.")
+        iu.checks_repo(root, proj, {"a.txt": "a\n"}, PYTHONPATH=no_check_pp)
+        table = proj / iu.COMPILED
+        if case == "garbage-table":
+            table.write_text("{ not json")
+        elif case == "unreadable-table":
+            assert table.is_file(), "fixture: no compiled file to make unreadable"
+            os.chmod(table, 0)
+        try:
+            r = iu.rmx(root, "rules", "check", "--on", "commit", PYTHONPATH=no_check_pp)
+        finally:
+            if table.exists():
+                os.chmod(table, stat.S_IRUSR | stat.S_IWUSR)
+        out = iu.out_of(r)
+        assert "Traceback" not in out, out[-1500:]
+        if case == "no-check":
+            assert r.returncode == 0, (r.returncode, out[-1500:])
+            assert re.search(r"no checks?\b", out, re.I), f"AC-11: does not say so:\n{out}"
+        else:
+>           assert r.returncode not in (0, 2), (r.returncode, out[-1500:])
+E           AssertionError: (0, 'rmx rules check: no checks for commit
+E             ')
+E           assert 0 not in (0, 2)
+E            +  where 0 = CompletedProcess(args=['/Users/rmxtest2/.venv-lane/bin/rmx', 'rules', 'check', '--on', 'commit'], returncode=0, stdout='rmx rules check: no checks for commit\n', stderr='').returncode
+
+tests/test_instruction_checks.py:540: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_instruction_checks.py::test_runner_edges[garbage-table] - A...
+FAILED tests/test_instruction_checks.py::test_runner_edges[unreadable-table]
+2 failed in 2.69s
+exit 1

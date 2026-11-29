@@ -1,0 +1,1025 @@
+"""Composition: one engine renders a project's agents, commands, packs and overlay skills
+(task-H1.c D1, D3-D6; ADR-0007 #composition #roster #composition-rules).
+
+task-H1.c1 (plan-32, 2026-11-26). Before this module `rmx init` copied every packaged agent and
+command through a loop of its own (`init_agents`), `install-hooks --apply` installed neither,
+and `--check` printed their drift without failing (task-I1.b1 #agents-leg); a project's overlay
+reached its agent only through one sentence in the core asking the agent to read
+`.claude/agents/<role>.local.md`. Now a project RECORDS its composition in
+`.claude/rmx-hooks.json` beside the generator flags (D1):
+
+    {"roster":    "all" | {"agents": [...], "commands": [...]},
+     "stacks":    {"include": [], "exclude": [], "detected": {...}, "unmatched": [".x"]},
+     "practices": ["tdd"]}
+
+and `render` turns that record into every file the project holds: each rostered agent is its
+core plus ONE generated `skills:` line (D3: the active practice's skills bound to the role, the
+template skills whose SubagentStart bind names it, the cells of the selected stacks, the local
+skills bound to it, `<role>-local`), each rostered command its core, the selected packs' rule
+halves and the rostered roles' cells, the overlay of each rostered role as the skill
+`<role>-local` (D4), and the compiled instruction file. `rmx init` and `install-hooks --apply`
+both write it (`hooks.install`), and `--check` compares every file with it (`check`).
+
+`roster` is the switch (L271): a project with none renders and checks exactly as I1.b1 left it
+(the nine consumers until their H1.f window). The project's own lines (`roster`,
+`stacks.include`, `stacks.exclude`, `practices`) are edited in the file and kept by every
+`--apply`; `stacks.detected` and `stacks.unmatched` are rewritten by it. How `all` is recorded
+(RED's trap T4, the lead's L281 ruling leaves it to GREEN): as the string `"all"`, so a packaged
+agent added in a later release joins every project that chose `all`, and `rmx init` and
+`--apply --roster all` write the same bytes (AC-10).
+
+Refusals (ComposeRefused, nothing written): an unknown roster name, stack pin or practice; a
+flags file that is not JSON; a preload list over PRELOAD_BUDGET_BYTES (D5) or a cell over
+CELL_MAX_BYTES; a local file named like a pack the render did not write (D6). Nothing here calls
+the daemon or opens the store.
+"""
+from __future__ import annotations
+
+import json
+import os
+from dataclasses import dataclass, field
+from importlib import resources
+from pathlib import Path
+
+FLAGS_REL = ".claude/rmx-hooks.json"
+ROSTER_ALL = "all"
+ROSTER_NONE = "none"
+# D10 (c3): `practices` absent in a composed project is ["tdd"]; `rmx init` records it.
+DEFAULT_PRACTICES = ("tdd",)
+# D5: the 25k-token window at bug-318's 2.0 B per token. The knob is RED's name (trap T2).
+PRELOAD_BUDGET_BYTES = 50_000
+PRELOAD_BUDGET_ENV = "RMX_PRELOAD_BUDGET_BYTES"
+CELL_MAX_BYTES = 6_000
+# A preloaded skill body over this is printed: its tail may not survive compaction (D5).
+BODY_NOTE_BYTES = 10_000
+OVERLAY_SUFFIX = ".local.md"
+# The generated overlay skill carries this frontmatter key: it tells a skill the render wrote
+# (rewritten, and removed with its overlay) from a hand-written `<role>-local` (refused, D6).
+OVERLAY_KEY = "generated-from"
+D6_FIX = "add the stack to the template"
+DESC_MAX = 120
+
+
+class ComposeAtHome(Exception):
+    """A composition asked for in the user's home directory (the global-root fallback), refused
+    (bsd-h1c1 r1 M4, L332). Its own class so `rmx init` can name itself rather than the
+    `--roster` the user never typed (c-M2, L334); `install-hooks` reports it as a refusal."""
+
+    def __init__(self, where: Path):
+        self.where = where
+        super().__init__(f"--roster: {where} is not a project (no project .refmatrix/ here; the "
+                         "global store's directory is the user's home). Run it in a project "
+                         "after `rmx init`; a composition never writes ~/.claude/agents or "
+                         "~/.claude/commands")
+
+
+class ComposeRefused(Exception):
+    """The composition was refused; nothing was written. `problems` are one-line causes, each
+    naming the file or the name at fault."""
+
+    def __init__(self, problems: "list[str]"):
+        self.problems = list(problems)
+        lines = [f"rmx install-hooks: refused {len(self.problems)} composition problem(s); "
+                 "nothing was written:"]
+        lines += [f"  {p}" for p in self.problems]
+        super().__init__("\n".join(lines))
+
+
+# ---- what the package ships ------------------------------------------------------------------
+
+def packaged_names() -> "tuple[list[str], list[str]]":
+    """(agent names, command names) the package ships, file stems, sorted."""
+    from refmatrix import init_agents
+    return ([n[:-3] for n in init_agents.packaged_md("agents")],
+            [n[:-3] for n in init_agents.packaged_md("commands")])
+
+
+def known_practices() -> "list[str]":
+    """The practice packs the package ships: a practice is known when
+    `templates/practices/<name>/` exists (L281 T1; no name is special)."""
+    node = resources.files("refmatrix.templates") / "practices"
+    try:
+        return sorted(c.name for c in node.iterdir()
+                      if c.is_dir() and c.name != "__pycache__")
+    except (FileNotFoundError, NotADirectoryError):
+        return []
+
+
+def known_stacks(packaged=None) -> "set[str]":
+    """Every stack a packaged pack file names (a rule half or a cell)."""
+    from refmatrix import instructions
+    packaged = instructions.packaged_files() if packaged is None else packaged
+    return {s for pf in packaged if pf.installs
+            for s in [instructions.pack_stack(pf.rel)] if s is not None}
+
+
+# ---- the record ------------------------------------------------------------------------------
+
+def read_record(project_root: Path) -> "dict | None":
+    """The flags file as a dict; None when it is absent. A file that is not a JSON object is
+    refused, naming it: guessing would drop the project's own lines."""
+    fp = Path(project_root) / FLAGS_REL
+    if not fp.exists():
+        return None
+    try:
+        data = json.loads(fp.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, ValueError) as e:
+        raise ComposeRefused([f"{fp}: cannot read it as JSON ({type(e).__name__}: "
+                              f"{' '.join(str(e).split())}); fix or remove the file"]) from e
+    if not isinstance(data, dict):
+        raise ComposeRefused([f"{fp}: not a JSON object"])
+    return data
+
+
+def parse_roster_arg(arg: str) -> object:
+    """The recorded form of `--roster all|none|<names>`. A comma-separated name that is both an
+    agent and a command selects both (L281 T3). An unknown name is refused."""
+    v = (arg or "").strip()
+    if v == ROSTER_ALL:
+        return ROSTER_ALL
+    if v == ROSTER_NONE:
+        return {"agents": [], "commands": []}
+    names = [n.strip() for n in v.split(",") if n.strip()]
+    agents, commands = packaged_names()
+    unknown = [n for n in names if n not in agents and n not in commands]
+    if unknown:
+        raise ComposeRefused([f"--roster: unknown name(s) {', '.join(unknown)}: not a packaged "
+                              f"agent or command (agents: {', '.join(agents)}; commands: "
+                              f"{', '.join(commands)})"])
+    return {"agents": sorted({n for n in names if n in agents}),
+            "commands": sorted({n for n in names if n in commands})}
+
+
+def _roster_names(value, problems: "list[str]") -> "tuple[list[str], list[str]]":
+    agents, commands = packaged_names()
+    if value == ROSTER_ALL:
+        return list(agents), list(commands)
+    if value == ROSTER_NONE:
+        return [], []
+    if isinstance(value, list):
+        if not all(isinstance(n, str) for n in value):
+            problems.append(f"{FLAGS_REL}: `roster` list holds a non-string")
+            return [], []
+        bad = [n for n in value if n not in agents and n not in commands]
+        if bad:
+            problems.append(f"{FLAGS_REL}: `roster` names unknown agent or command(s) "
+                            f"{', '.join(bad)}")
+        return ([n for n in agents if n in value], [n for n in commands if n in value])
+    if isinstance(value, dict):
+        extra = sorted(set(value) - {"agents", "commands"})
+        if extra:
+            problems.append(f"{FLAGS_REL}: `roster` has unknown key(s) {', '.join(extra)} "
+                            "(agents, commands)")
+        out = []
+        for key, known in (("agents", agents), ("commands", commands)):
+            names = value.get(key) or []
+            if not (isinstance(names, list) and all(isinstance(n, str) for n in names)):
+                problems.append(f"{FLAGS_REL}: `roster.{key}` must be a list of names")
+                out.append([])
+                continue
+            bad = [n for n in names if n not in known]
+            if bad:
+                problems.append(f"{FLAGS_REL}: `roster.{key}` names unknown {key[:-1]}(s) "
+                                f"{', '.join(bad)}")
+            out.append([n for n in known if n in names])
+        return out[0], out[1]
+    problems.append(f"{FLAGS_REL}: `roster` must be \"all\", \"none\", a list of names or "
+                    "{\"agents\": [...], \"commands\": [...]}")
+    return [], []
+
+
+@dataclass
+class Composition:
+    """A composed project's recorded choices, validated. `roster` is the value as recorded
+    (kept byte for byte on `--apply`)."""
+    roster: object
+    agents: "list[str]"
+    commands: "list[str]"
+    include: "list[str]"
+    exclude: "list[str]"
+    practices: "list[str]"
+    record: dict
+    recorded_detected: dict = field(default_factory=dict)
+
+
+def _name_list(v, where: str, problems: "list[str]") -> "list[str]":
+    if v is None:
+        return []
+    if not (isinstance(v, list) and all(isinstance(x, str) and x for x in v)):
+        problems.append(f"{FLAGS_REL}: `{where}` must be a list of names")
+        return []
+    return list(v)
+
+
+def load(project_root: "Path | str", roster_arg: "str | None" = None) -> "Composition | None":
+    """The project's composition, or None when no roster is recorded and none is given (the
+    project is not composed: I1.b1's render). Every unknown name is refused together."""
+    project_root = Path(project_root)
+    rec = read_record(project_root) or {}
+    roster = parse_roster_arg(roster_arg) if roster_arg is not None else rec.get("roster")
+    if roster is None:
+        return None
+    refuse_user_level(project_root)
+    problems: "list[str]" = []
+    agents, commands = _roster_names(roster, problems)
+    stacks = rec.get("stacks")
+    if stacks is None:
+        stacks = {}
+    if not isinstance(stacks, dict):
+        problems.append(f"{FLAGS_REL}: `stacks` must be a map")
+        stacks = {}
+    include = _name_list(stacks.get("include"), "stacks.include", problems)
+    exclude = _name_list(stacks.get("exclude"), "stacks.exclude", problems)
+    known = known_stacks()
+    for key, names in (("include", include), ("exclude", exclude)):
+        bad = [n for n in names if n not in known]
+        if bad:
+            problems.append(f"{FLAGS_REL}: `stacks.{key}` names unknown stack(s) "
+                            f"{', '.join(bad)} (known: {', '.join(sorted(known)) or 'none'})")
+    practices = rec.get("practices")
+    practices = (list(DEFAULT_PRACTICES) if practices is None
+                 else _name_list(practices, "practices", problems))
+    shipped = known_practices()
+    bad = [p for p in practices if p not in shipped]
+    if bad:
+        problems.append(f"{FLAGS_REL}: `practices` names unknown practice(s) {', '.join(bad)}: "
+                        f"no templates/practices/<name>/ pack (shipped: "
+                        f"{', '.join(shipped) or 'none'})")
+    if problems:
+        raise ComposeRefused(problems)
+    det = stacks.get("detected")
+    return Composition(roster=roster, agents=agents, commands=commands, include=include,
+                       exclude=exclude, practices=practices, record=rec,
+                       recorded_detected=det if isinstance(det, dict) else {})
+
+
+def refuse_user_level(project_root: Path) -> None:
+    """bsd-h1c1 r1 M4 (L332): with no project store `rmx` falls back to the global root, whose
+    project dir is the user's home, so a composition there would write every agent and command
+    into `~/.claude/agents` and `~/.claude/commands`, at user level for every project. A
+    composition never runs there: refused, naming the directory."""
+    from refmatrix import taxonomy
+    here = Path(project_root).resolve()
+    homes = {Path.home().resolve(), taxonomy.user_home().resolve().parent}
+    if here in homes:
+        raise ComposeAtHome(here)
+
+
+def init_roster(project_root: Path, *, agents: bool) -> "str | None":
+    """What `rmx init` records: `all` (or `none` under `--no-agents`) in a project with no
+    flags file (D1, AC-10); None (keep what is recorded) in one that has a flags file."""
+    if (Path(project_root) / FLAGS_REL).exists():
+        return None
+    return ROSTER_ALL if agents else ROSTER_NONE
+
+
+def record_keys(comp: Composition, detection) -> dict:
+    """The three D1 keys `--apply` writes: the project's lines as recorded, the detection
+    rewritten."""
+    return {"roster": comp.roster,
+            "stacks": {"include": list(comp.include), "exclude": list(comp.exclude),
+                       "detected": detection.detected, "unmatched": detection.unmatched},
+            "practices": list(comp.practices)}
+
+
+# ---- the render ------------------------------------------------------------------------------
+
+def preload_budget() -> int:
+    raw = os.environ.get(PRELOAD_BUDGET_ENV)
+    if raw is None or not raw.strip():
+        return PRELOAD_BUDGET_BYTES
+    try:
+        v = int(raw)
+    except ValueError as e:
+        raise ComposeRefused([f"{PRELOAD_BUDGET_ENV}={raw!r} is not a number of bytes"]) from e
+    if v <= 0:
+        raise ComposeRefused([f"{PRELOAD_BUDGET_ENV}={raw!r} must be above 0"])
+    return v
+
+
+def overlay_path(role: str) -> str:
+    return f".claude/agents/{role}{OVERLAY_SUFFIX}"
+
+
+def overlay_skill_path(role: str) -> str:
+    return f".claude/skills/{role}-local/SKILL.md"
+
+
+def overlay_skill(role: str, overlay_text: str) -> bytes:
+    """`.claude/skills/<role>-local/SKILL.md` rendered from the overlay (D4): generated
+    frontmatter (a description of at most DESC_MAX characters that says to edit the overlay)
+    and the overlay's body, its own frontmatter dropped."""
+    body = overlay_text
+    if body.startswith("---\n"):
+        head, sep, rest = body[4:].partition("\n---\n")
+        if sep:
+            body = rest
+    desc = f"Project overlay for {role}, preloaded (generated: edit the overlay, not this file)."
+    if len(desc) > DESC_MAX:
+        desc = "Project overlay, preloaded (generated: edit the overlay, not this file)."
+    head = (f"---\nname: {role}-local\ndescription: \"{desc}\"\n"
+            f"{OVERLAY_KEY}: {overlay_path(role)}\n---\n\n")
+    return (head + body.strip("\n") + "\n").encode("utf-8")
+
+
+def is_generated_overlay(data: bytes) -> bool:
+    text = data.decode("utf-8", errors="replace")
+    if not text.startswith("---\n"):
+        return False
+    head = text[4:].partition("\n---\n")[0]
+    return any(ln.startswith(f"{OVERLAY_KEY}: .claude/agents/") for ln in head.splitlines())
+
+
+def with_skills(core: str, names: "list[str]", name: str = "?") -> str:
+    """The core plus ONE `skills:` flow-list line before its frontmatter closes (D3). No skill,
+    no line: the core byte for byte. A core that already has a `skills:` line is refused."""
+    if not names:
+        return core
+    lines = core.splitlines(keepends=True)
+    if not lines or lines[0].rstrip("\n") != "---":
+        raise ComposeRefused(["an agent core has no frontmatter to carry its `skills:` line"])
+    close = next((i for i in range(1, len(lines)) if lines[i].rstrip("\n") == "---"), None)
+    if close is None:
+        raise ComposeRefused(["an agent core's frontmatter is not closed"])
+    # bsd-h1c1 r1 M5 (L332): a core that already carries `skills:` would get a second key, and
+    # skills_line reads the last one, so --check would class the file generated. Refused.
+    if any(ln.startswith("skills:") for ln in lines[1:close]):
+        raise ComposeRefused([f"an agent core already has a `skills:` line (`{name}`); a core "
+                              "carries none, the render writes it (task-H1.b D7)"])
+    return "".join(lines[:close] + [f"skills: [{', '.join(names)}]\n"] + lines[close:])
+
+
+def skills_line(text: str) -> "list[str] | None":
+    """The `skills:` list of an installed agent's frontmatter, or None when it has none or it
+    cannot be read as a list."""
+    import yaml
+    if not text.startswith("---\n"):
+        return None
+    head = text[4:].partition("\n---\n")[0]
+    try:
+        fm = yaml.safe_load(head)
+    except yaml.YAMLError:
+        return None
+    v = fm.get("skills") if isinstance(fm, dict) else None
+    return [str(x) for x in v] if isinstance(v, list) else None
+
+
+def _id_line(text: str) -> "str | None":
+    if not text.startswith("---\n"):
+        return None
+    for ln in text[4:].partition("\n---\n")[0].splitlines():
+        if ln.startswith("id:"):
+            return ln
+    return None
+
+
+def keep_id(rendered: str, installed: str) -> str:
+    """`rendered` with the installed copy's frontmatter `id:` line: a project's GMD id is its
+    own (task-H1.a AC-2), so re-rendering an out-of-sync list never resets it."""
+    a, b = _id_line(rendered), _id_line(installed)
+    if a is None or b is None or a == b:
+        return rendered
+    return rendered.replace(a + "\n", b + "\n", 1)
+
+
+def copy_class(installed: str, rendered: str) -> str:
+    """How an installed agent or command stands against its render: `current` (equal bytes),
+    `generated` (only a project's `id:` differs), `out of sync` (the core is current, the
+    generated `skills:` line differs) or `drift` (the core itself was edited)."""
+    from refmatrix import init_agents
+    if installed == rendered:
+        return "current"
+    if init_agents.without_free_keys(installed) != init_agents.without_free_keys(rendered):
+        return "drift"
+    if skills_line(installed) == skills_line(rendered) and (
+            ("\nskills:" in installed) == ("\nskills:" in rendered)):
+        return "generated"
+    return "out of sync"
+
+
+def _role_of_skill_dir(d: str, roles: "list[str]") -> "str | None":
+    hits = [r for r in roles if d.startswith(r + "-") and len(d) > len(r) + 1]
+    return max(hits, key=len) if hits else None
+
+
+def _bound(u, role: str) -> bool:
+    return u.kind == "skill" and any(
+        isinstance(b, dict) and b.get("event") == "SubagentStart"
+        and b.get("who") == f"agent:{role}" for b in u.bind)
+
+
+@dataclass
+class Orphan:
+    """An installed copy the render no longer holds: a pack file of a stack not selected, a
+    cell of a role not rostered, a file of a practice not active, or a generated overlay skill
+    whose overlay is gone. `stale` (equal to what was rendered) is removed by `--apply`; an
+    edited one only by `--apply --force`."""
+    rel: str
+    why: str
+    stale: bool
+
+
+@dataclass
+class Render:
+    comp: Composition
+    detection: object
+    layers: object
+    files: "dict[str, bytes]" = field(default_factory=dict)
+    kinds: "dict[str, str]" = field(default_factory=dict)
+    lists: "dict[str, list[str]]" = field(default_factory=dict)
+    orphans: "list[Orphan]" = field(default_factory=list)
+    refusals: "list[str]" = field(default_factory=list)
+    notes: "list[str]" = field(default_factory=list)
+    refused_local: "set[str]" = field(default_factory=set)
+    user_commands: "list[str]" = field(default_factory=list)
+    compiled: "bytes | None" = None
+    compile_error: object = None
+    unselected_packs: "list" = field(default_factory=list)
+    unrostered_cells: "list" = field(default_factory=list)
+
+    def record(self) -> dict:
+        return record_keys(self.comp, self.detection)
+
+
+def render(project_root: "Path | str", comp: Composition, *, strict: bool = True) -> Render:
+    """Every file of the composed project (D3). `strict` (the `--apply` path) raises
+    ComposeRefused, `stacks.DetectionError` or `instructions.CompileRefused` before anything is
+    written; `--check` passes strict=False and reads `refusals` and `compile_error` instead
+    (a failed detection always raises: nothing can be rendered without it)."""
+    from refmatrix import init_agents, instructions, stacks
+    project_root = Path(project_root)
+    detection = stacks.detect(project_root, include=comp.include, exclude=comp.exclude,
+                              known=known_stacks())
+    selected = set(detection.selected)
+    agents, practices = set(comp.agents), list(comp.practices)
+    roles = sorted(packaged_names()[0], key=lambda n: (-len(n), n))
+
+    def keep(pf) -> bool:
+        parts = pf.rel.split("/")
+        if parts[0] == "practices":
+            return len(parts) > 1 and parts[1] in practices
+        stack = instructions.pack_stack(pf.rel)
+        if stack is None:
+            return True
+        if stack not in selected:
+            return False
+        if parts[0] == "skills":
+            return _role_of_skill_dir(parts[1], roles) in agents
+        return True
+
+    # D4: the overlay of each rostered role, as its `<role>-local` skill
+    generated: "dict[str, bytes]" = {}
+    unreadable: "list[str]" = []
+    for role in sorted(agents):
+        op = project_root / overlay_path(role)
+        if op.is_file():
+            try:
+                generated[overlay_skill_path(role)] = overlay_skill(
+                    role, op.read_bytes().decode("utf-8"))
+            except (OSError, UnicodeDecodeError) as e:
+                # an overlay the render cannot read is refused by name, never preloaded half
+                # read or with replaced bytes (SELF_AUDIT q7)
+                unreadable.append(f"{overlay_path(role)}: cannot read the overlay "
+                                  f"({type(e).__name__}: {e}); fix its permissions or encoding")
+    packaged = instructions.packaged_files()
+    all_installed = {pf.installed: pf for pf in packaged if pf.installs}
+    kept = {pf.installed for pf in packaged if pf.installs and keep(pf)}
+    rendered_paths = kept | set(generated)
+
+    # D6: a local file named like a pack that the render did not write
+    refusals: "list[str]" = list(unreadable)
+    refused_local: "set[str]" = set()
+    orphans: "list[Orphan]" = []
+    rules_dir = project_root / ".claude" / "rules"
+    if rules_dir.is_dir():
+        for p in sorted(rules_dir.glob("stack-*.md")):
+            rel = f".claude/rules/{p.name}"
+            if rel in rendered_paths or rel in all_installed or not p.is_file():
+                continue
+            refused_local.add(rel)
+            refusals.append(f"{rel}: a local rule named like a stack pack's rule half; "
+                            f"{D6_FIX} (a stack pack ships with refmatrix), or rename the rule")
+    skills_dir = project_root / ".claude" / "skills"
+    if skills_dir.is_dir():
+        for d in sorted(skills_dir.iterdir(), key=lambda c: c.name):
+            sk = d / "SKILL.md"
+            if not d.is_dir() or not sk.is_file():
+                continue
+            rel = f".claude/skills/{d.name}/SKILL.md"
+            role = _role_of_skill_dir(d.name, roles)
+            if role is None or rel in rendered_paths or rel in all_installed:
+                continue
+            if d.name == f"{role}-local":
+                try:
+                    marked = is_generated_overlay(sk.read_bytes())
+                except OSError as e:
+                    refused_local.add(rel)
+                    refusals.append(f"{rel}: cannot read it ({type(e).__name__}: {e})")
+                    continue
+                if marked:
+                    if role in agents and (project_root / overlay_path(role)).is_file():
+                        continue        # its overlay exists but is unreadable: refused above
+                    why = ("its overlay " + overlay_path(role) + " is gone" if role in agents
+                           else f"{role} is not in the roster")
+                    orphans.append(Orphan(rel, f"a generated overlay skill: {why}", True))
+                    continue
+                refused_local.add(rel)
+                refusals.append(f"{rel}: a hand-written {role}-local skill; the render writes "
+                                f"it from {overlay_path(role)} (put the text in that overlay "
+                                "and remove this skill)")
+                continue
+            refused_local.add(rel)
+            refusals.append(f"{rel}: a local skill named like a pack cell ({role}-"
+                            f"{d.name[len(role) + 1:]}); {D6_FIX} (a cell ships with its "
+                            "stack pack), or rename the skill")
+    for pf in packaged:
+        if not pf.installs or keep(pf):
+            continue
+        target = project_root / pf.installed
+        if not target.is_file():
+            continue
+        parts = pf.rel.split("/")
+        stack = instructions.pack_stack(pf.rel)
+        if parts[0] == "practices":
+            why = f"a file of practice {parts[1]}, which is not active"
+        elif stack not in selected:
+            why = f"a pack file of {stack}, which is not selected"
+        else:
+            why = (f"a cell of {stack} for {_role_of_skill_dir(parts[1], roles)}, which is "
+                   "not in the roster")
+        try:
+            stale = target.read_bytes() == pf.data
+        except OSError as e:
+            refusals.append(f"{pf.installed}: {why}, and it cannot be read "
+                            f"({type(e).__name__}: {e})")
+            continue
+        orphans.append(Orphan(pf.installed, why, stale))
+
+    layers = instructions.load_layers(project_root, keep=keep,
+                                      skip_local=set(generated) | refused_local)
+    rend = Render(comp=comp, detection=detection, layers=layers, refusals=refusals,
+                  orphans=orphans, refused_local=refused_local)
+    rend.notes = list(detection.lines)
+    rend.unselected_packs = [pf for pf in layers.unselected
+                             if instructions.pack_stack(pf.rel) not in selected
+                             and instructions.pack_stack(pf.rel) is not None]
+    rend.unrostered_cells = [pf for pf in layers.unselected
+                             if instructions.pack_stack(pf.rel) in selected]
+    for pf in layers.packaged:
+        if pf.installs:
+            rend.files[pf.installed] = pf.data
+            rend.kinds[pf.installed] = "packaged"
+    for rel, data in generated.items():
+        rend.files[rel] = data
+        rend.kinds[rel] = "overlay"
+
+    # D5: a cell over CELL_MAX_BYTES is refused
+    for pf in layers.packaged:
+        parts = pf.rel.split("/")
+        if (parts[0] == "skills" and parts[-1] == "SKILL.md" and pf.installs
+                and instructions.pack_stack(pf.rel) is not None
+                and len(pf.data) > CELL_MAX_BYTES):
+            refusals.append(f"{pf.installed}: the cell {parts[1]} is {len(pf.data):,} B, over the "
+                            f"{CELL_MAX_BYTES:,} B cell limit (task-H1.c D5)")
+
+    # D3: each rostered agent's list
+    practice_skills, template_skills, local_skills = [], [], []
+    for u in layers.units:
+        if u.kind != "skill":
+            continue
+        parts = u.rel.split("/")
+        if u.layer == "local":
+            local_skills.append(u)
+        elif parts[0] == "practices":
+            practice_skills.append(u)
+        elif instructions.pack_stack(u.rel) is None:
+            template_skills.append(u)
+    cells: "dict[str, list[tuple[str, str]]]" = {}
+    for pf in layers.packaged:
+        parts = pf.rel.split("/")
+        if parts[0] == "skills" and parts[-1] == "SKILL.md":
+            stack = instructions.pack_stack(pf.rel)
+            if stack is not None:
+                cells.setdefault(_role_of_skill_dir(parts[1], roles), []).append(
+                    (stack, parts[1]))
+    budget = preload_budget()
+    cores = init_agents.packaged_md("agents")
+    for role in comp.agents:
+        names: "list[str]" = []
+        for p in practices:
+            names += sorted(u.rel.split("/")[-2] for u in practice_skills
+                            if u.rel.split("/")[1] == p and _bound(u, role))
+        names += sorted(u.rel.split("/")[-2] for u in template_skills if _bound(u, role))
+        names += [d for _, d in sorted(cells.get(role, []))]
+        names += sorted(u.rel.split("/")[-2] for u in local_skills if _bound(u, role))
+        if overlay_skill_path(role) in generated:
+            names.append(f"{role}-local")
+        seen: "set[str]" = set()
+        names = [n for n in names if not (n in seen or seen.add(n))]
+        rend.lists[role] = names
+        sizes = []
+        for n in names:
+            rel = f".claude/skills/{n}/SKILL.md"
+            data = rend.files.get(rel)
+            if data is None:
+                try:
+                    data = (project_root / rel).read_bytes()
+                except OSError as e:
+                    refusals.append(f"{rel}: listed for {role} but unreadable ({e})")
+                    data = b""
+            sizes.append((n, len(data)))
+            body = data.decode("utf-8", errors="replace")
+            if body.startswith("---\n"):
+                body = body[4:].partition("\n---\n")[2]
+            nbody = len(body.encode("utf-8"))
+            if nbody > BODY_NOTE_BYTES:
+                rend.notes.append(f"note: {role} preloads {n}, whose body is {nbody:,} B, over "
+                                  f"{BODY_NOTE_BYTES:,} B: its tail may not survive compaction")
+        total = sum(b for _, b in sizes)
+        if total > budget:
+            refusals.append(
+                f"{role}: its preload list is {total:,} B, over the {budget:,} B budget "
+                f"(PRELOAD_BUDGET_BYTES, {PRELOAD_BUDGET_ENV}); the list:"
+                + "".join(f"\n    {role}: {n} {b:,} B" for n, b in sizes))
+        rel = f".claude/agents/{role}.md"
+        rend.files[rel] = with_skills(cores[f"{role}.md"], names,
+                                      f"templates/agents/{role}.md").encode("utf-8")
+        rend.kinds[rel] = "agent"
+    cmds = init_agents.packaged_md("commands")
+    for name in comp.commands:
+        if f"{name}.md" in init_agents.USER_LEVEL_COMMANDS:
+            rend.user_commands.append(f"{name}.md")
+            continue
+        rel = f".claude/commands/{name}.md"
+        rend.files[rel] = cmds[f"{name}.md"].encode("utf-8")
+        rend.kinds[rel] = "command"
+
+    try:
+        rend.compiled = instructions.compile_layers(layers)
+        rend.files[instructions.COMPILED_REL] = rend.compiled
+        rend.kinds[instructions.COMPILED_REL] = "compiled"
+        # task-I1.b3 #d2: the dispatcher's prefilter sidecar, from the same compile, only when
+        # some unit delivers on a tool event (merged with I1.c, 2026-11-27)
+        side = instructions.render_sidecar(rend.compiled)
+        if side is not None:
+            rend.files[instructions.SIDECAR_REL] = side
+            rend.kinds[instructions.SIDECAR_REL] = "generated"
+    except instructions.CompileRefused as e:
+        if strict and not refusals:
+            raise
+        rend.compile_error = e
+    if strict and refusals:
+        raise ComposeRefused(refusals)
+    return rend
+
+
+def summary(comp: Composition) -> str:
+    shown = comp.roster if isinstance(comp.roster, str) else "names"
+    return (f"roster {shown}: {len(comp.agents)} agent(s), {len(comp.commands)} command(s); "
+            f"practices: {', '.join(comp.practices) or 'none'}")
+
+
+# ---- the one writer ---------------------------------------------------------------------------
+
+def _decide(kind: str, current: "bytes | None", data: bytes, force: bool
+            ) -> "tuple[str, bytes, str]":
+    """What the writer does with one target: (action, bytes to write, note). `action` is
+    `ok` (current), `ok-id` (only a project's own `id:` differs), `none` (a compiled file with
+    no unit and no copy), `write`, or `skip-core` / `skip-overlay` / `skip-packaged` (a
+    differing copy kept without `--force`). The ONE decision `write_files` acts on and
+    `preflight` checks (bsd-h1c1 c-M1, L334: writability is required only where it writes)."""
+    if current == data:
+        return "ok", data, ""
+    if kind == "compiled" and current is None and not json.loads(data)["units"]:
+        return "none", data, ""
+    if current is None:
+        return "write", data, ""
+    if kind in ("agent", "command"):
+        cls = copy_class(current.decode("utf-8", errors="replace"), data.decode("utf-8"))
+        if cls == "generated":
+            return "ok-id", data, ""
+        if cls == "out of sync":
+            kept = keep_id(data.decode("utf-8"), current.decode("utf-8", errors="replace"))
+            return "write", kept.encode("utf-8"), " (out of sync: generated `skills:` line rewritten)"
+        return ("write", data, "") if force else ("skip-core", data, "")
+    if kind == "overlay":
+        if not is_generated_overlay(current) and not force:
+            return "skip-overlay", data, ""
+        return "write", data, " (out of sync with its overlay)"
+    if kind in ("compiled", "generated") or force:
+        return "write", data, ""
+    return "skip-packaged", data, ""
+
+
+def preflight(project_root: Path, files: "dict[str, bytes]",
+              kinds: "dict[str, str] | None" = None, *, force: bool = False,
+              orphans: "list[Orphan] | None" = None) -> None:
+    """bsd-h1c1 r1 M2 (L332): every target the writer will read must be readable, and every
+    one it will WRITE or remove must be writable, checked BEFORE any write. A chmod-000 agent
+    used to raise a traceback from `write_files` after the git hooks and settings.json were
+    already written; now each such target is named in one ComposeRefused (exit 1), as
+    `--check` names it. c-M1 (L334): a read-only copy the writer would skip (an edited target
+    without `--force`) is not refused; writability is checked where `_decide` says `write`."""
+    import os
+    kinds = kinds or {}
+    problems: "list[str]" = []
+    for rel in sorted(files):
+        target = Path(project_root) / rel
+        current = None
+        if target.exists():
+            try:
+                current = target.read_bytes()
+            except OSError as e:
+                problems.append(f"{rel}: cannot read it ({type(e).__name__}: {e.strerror or e}); "
+                                "fix its permissions")
+                continue
+        action, _, _ = _decide(kinds.get(rel, "packaged"), current, files[rel], force)
+        if action != "write":
+            continue
+        if current is not None:
+            if not os.access(target, os.W_OK):
+                problems.append(f"{rel}: cannot write it (not writable); fix its permissions")
+            continue
+        d = target.parent
+        while not d.exists() and d != d.parent:
+            d = d.parent
+        if not os.access(d, os.W_OK | os.X_OK):
+            problems.append(f"{rel}: cannot create it ({d} is not writable); fix its "
+                            "permissions")
+    for o in orphans or []:
+        if not o.stale and not force:
+            continue
+        parent = (Path(project_root) / o.rel).parent
+        if not os.access(parent, os.W_OK | os.X_OK):
+            problems.append(f"{o.rel}: cannot remove it ({parent} is not writable)")
+    if problems:
+        raise ComposeRefused(problems)
+
+
+def write_files(project_root: Path, files: "dict[str, bytes]", kinds: "dict[str, str]", *,
+                apply: bool, force: bool, orphans: "list[Orphan] | None" = None) -> "list[str]":
+    """Write `files` into the project and remove `orphans`: the one copy loop (`rmx init`,
+    `install-hooks --apply`, `init_agents.install_agents` / `install_commands`). By kind:
+
+    - `compiled`: wholly generated, rewritten whenever it differs; a project with no unit gets
+      no file (bsd-i1b1 r1 #s-1);
+    - `generated` (the prefilter sidecar, task-I1.b3 #d2): wholly generated, rewritten whenever
+      it differs;
+    - `agent`, `command`: a copy whose core is current is rewritten when its generated
+      `skills:` line is out of sync (its `id:` kept); an edited core only under `--force`;
+    - `overlay`: a generated overlay skill is rewritten; a hand-written file at its path only
+      under `--force`;
+    - `packaged`: a differing copy only under `--force`.
+
+    A stale orphan is removed (and its emptied skill directory); an edited one only under
+    `--force`. Every target is checked first (`preflight`): an unreadable or unwritable one
+    refuses the whole write, named."""
+    if apply:
+        preflight(project_root, files, kinds, force=force, orphans=orphans)
+    out: "list[str]" = []
+    skip_why = {"skip-core": "its core differs from the packaged one; pass --force to "
+                             "overwrite",
+                "skip-overlay": "not the generated overlay skill; pass --force to overwrite",
+                "skip-packaged": "differs from the packaged copy; pass --force to overwrite"}
+    for rel, data in sorted(files.items()):
+        target = Path(project_root) / rel
+        current = target.read_bytes() if target.exists() else None
+        action, data, note = _decide(kinds.get(rel, "packaged"), current, data, force)
+        if action == "ok":
+            out.append(f"[green]ok[/] {target} (current)")
+            continue
+        if action == "ok-id":
+            out.append(f"[green]ok[/] {target} (current; its own `id:` kept)")
+            continue
+        if action == "none":
+            out.append(f"[dim]none[/] {target} (no instruction units; nothing to compile)")
+            continue
+        if action in skip_why:
+            out.append(f"[yellow]skip[/] {target} ({skip_why[action]})")
+            continue
+        out.append(f"[green]write[/] {target}{note}")
+        if apply:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(data)
+    for o in orphans or []:
+        target = Path(project_root) / o.rel
+        if not o.stale and not force:
+            out.append(f"[yellow]skip[/] {target} ({o.why}, edited: pass --force to remove it)")
+            continue
+        out.append(f"[green]remove[/] {target} ({o.why})")
+        if apply:
+            target.unlink()
+            parent = target.parent
+            if (parent.parent.name == "skills" and parent.is_dir()
+                    and not any(parent.iterdir())):
+                parent.rmdir()
+    return out
+
+
+def install_cores(project_root: Path, kind: str, *, force: bool) -> "list[str]":
+    """`init_agents.install_agents` / `install_commands` (L281 T13): every packaged core of
+    `kind` (`agents`, or the project-level `commands`) written through `write_files`. A core
+    is rendered with no `skills:` line: these callers compose nothing else. `rmx init` calls
+    them in an uncomposed project only (a composed one gets the full render)."""
+    files, kinds = core_files(kind)
+    if not files:
+        return [f"[yellow]no packaged {kind} found[/]"]
+    return write_files(Path(project_root), files, kinds, apply=True, force=force)
+
+
+def core_files(kind: str) -> "tuple[dict[str, bytes], dict[str, str]]":
+    """({project path: bytes}, {project path: kind}) of every packaged core of `kind` that
+    `install_cores` writes: what `rmx init`'s uncomposed branch preflights before it installs
+    anything (bsd-h1c1 c-S1, L334)."""
+    from refmatrix import init_agents
+    files, kinds = {}, {}
+    for name, text in init_agents.packaged_md(kind).items():
+        if kind == "commands" and name in init_agents.USER_LEVEL_COMMANDS:
+            continue
+        rel = f".claude/{kind}/{name}"
+        files[rel] = text.encode("utf-8")
+        # `packaged`: a missing core is written, an existing one that differs is kept unless
+        # `force` (the old copy loop's contract). An uncomposed project's installed agent may
+        # carry a hand-written `skills:` line (I1.d #preloads) that an `agent`-kind rewrite
+        # would drop.
+        kinds[rel] = "packaged"
+    return files, kinds
+
+
+# ---- --check ----------------------------------------------------------------------------------
+
+def check(project_root: "Path | str", comp: Composition) -> "tuple[bool, list[str]]":
+    """The composed project's artifact legs of `--check` (D3-D6): every file the render holds
+    is generated, or the line says what it is and names `--apply`; a pack of a stack no
+    longer selected, a list or an overlay skill out of sync, a refusal, a failed detection
+    and a detection record that differs (names and what detected each, never counts) each
+    fail. Returns (ok, lines)."""
+    from refmatrix import init_agents, instructions, stacks
+    project_root = Path(project_root)
+    lines = [f"  {summary(comp)}"]
+    try:
+        rend = render(project_root, comp, strict=False)
+    except stacks.DetectionError as e:
+        return False, lines + [f"  refused   {e}"]
+    except ComposeRefused as e:
+        return False, lines + [f"  refused   {p}" for p in e.problems]
+    ok = True
+    lines += [f"  {ln}" for ln in rend.notes]
+    want = rend.detection.signature()
+    have = {k: str((v or {}).get("by")) for k, v in comp.recorded_detected.items()
+            if isinstance(v, dict) or v is None}
+    if want != have:
+        ok = False
+
+        def fmt(d):
+            return ", ".join(f"{k} ({v})" for k, v in sorted(d.items())) or "none"
+        lines.append(f"  out of sync stacks.detected: recorded {fmt(have)}; detected now "
+                     f"{fmt(want)}: run `rmx install-hooks --apply`")
+    for p in rend.refusals:
+        ok = False
+        lines.append(f"  refused   {p}")
+    if rend.compile_error is not None:
+        ok = False
+        lines += [f"  refused   {err}" for err in rend.compile_error.errors]
+    crel = instructions.COMPILED_REL
+    cpath = project_root / crel
+    if rend.compiled is not None:
+        n_units = len(json.loads(rend.compiled)["units"])
+        if not cpath.exists() and n_units == 0:
+            lines.append(f"  generated {crel} (0 units: not written, none needed)")
+        elif not cpath.exists():
+            ok = False
+            lines.append(f"  missing   {crel}: run `rmx install-hooks --apply` to write it")
+        elif cpath.read_bytes() == rend.compiled:
+            lines.append(f"  generated {crel} ({n_units} unit(s))")
+        else:
+            ok = False
+            lines.append(f"  drift     {crel} is out of sync with its units: run "
+                         "`rmx install-hooks --apply`")
+    from refmatrix.hooks import _diff_lines, check_sidecar
+    if rend.compiled is not None:
+        ok_side, side_lines = check_sidecar(project_root, rend.compiled)
+        ok = ok and ok_side
+        lines += side_lines
+    for rel in sorted(rend.files):
+        kind = rend.kinds.get(rel)
+        if kind in ("compiled", "generated"):
+            continue
+        data = rend.files[rel]
+        target = project_root / rel
+        if not target.exists():
+            ok = False
+            lines.append(f"  missing   {rel}: run `rmx install-hooks --apply`")
+            continue
+        try:
+            have_b = target.read_bytes()
+        except OSError as e:
+            ok = False
+            lines.append(f"  unreadable {rel}: {e}")
+            continue
+        if have_b == data:
+            lines.append(f"  generated {rel}")
+            continue
+        have_t = have_b.decode("utf-8", errors="replace")
+        want_t = data.decode("utf-8", errors="replace")
+        if kind in ("agent", "command"):
+            cls = copy_class(have_t, want_t)
+            if cls == "generated":
+                lines.append(f"  generated {rel}")
+                continue
+            ok = False
+            if cls == "out of sync":
+                lines.append(f"  out of sync {rel}: its `skills:` line is "
+                             f"{skills_line(have_t)}, the render's is "
+                             f"{rend.lists.get(Path(rel).stem)}: run "
+                             "`rmx install-hooks --apply`")
+            else:
+                lines.append(f"  drift     {rel} differs from its core "
+                             "(`rmx install-hooks --apply --force` replaces it):")
+                lines += _diff_lines(rel, want_t, have_t)
+        elif kind == "overlay":
+            ok = False
+            role = Path(rel).parent.name[:-len("-local")]
+            lines.append(f"  out of sync {rel}: not the render of {overlay_path(role)} (edit "
+                         "the overlay, then run `rmx install-hooks --apply`)")
+        else:
+            ok = False
+            lines.append(f"  drift     {rel} differs from the packaged copy "
+                         "(`rmx install-hooks --apply --force`; a project's own change goes "
+                         "in a unit of its own):")
+            lines += _diff_lines(rel, want_t, have_t)
+    for o in rend.orphans:
+        ok = False
+        how = ("`rmx install-hooks --apply` removes it" if o.stale
+               else "edited: `rmx install-hooks --apply --force` removes it")
+        lines.append(f"  out of sync {o.rel}: {o.why}; {how}")
+    if rend.unselected_packs:
+        names = sorted({instructions.pack_stack(pf.rel) for pf in rend.unselected_packs})
+        lines.append(f"  not selected {len(rend.unselected_packs)} pack file(s) of stack(s) "
+                     f"{', '.join(names)}: not detected or included")
+    if rend.unrostered_cells:
+        lines.append(f"  not rostered {len(rend.unrostered_cells)} cell(s) of selected "
+                     "stack(s): their roles are not in the roster")
+    for lf in sorted(rend.layers.local, key=lambda f: f.where):
+        if lf.error is not None:
+            lines.append(f"  local     {lf.where} (refused: {lf.error})")
+            continue
+        if lf.unit is None:
+            lines.append(f"  local     {lf.where} (native: no unit map; not compiled)")
+            continue
+        results = instructions.run_fixtures(lf.unit)
+        bad = [r for r in results if not r.ok]
+        lines.append(f"  local     {lf.where} ({lf.unit.kind} `{lf.unit.id}`; fixtures "
+                     f"{len(results) - len(bad)}/{len(results)} ok)")
+        for r in bad:
+            ok = False
+            lines.append(f"  fixture FAILED {lf.unit.id} {r.side}[{r.index}] ({lf.where}): "
+                         f"{r.reason}")
+    agents_set, packaged_agents = set(comp.agents), set(packaged_names()[0])
+    for kind, names in (("agents", agents_set), ("commands", set(comp.commands))):
+        d = project_root / ".claude" / kind
+        if not d.is_dir():
+            continue
+        shipped = set(packaged_agents if kind == "agents" else packaged_names()[1])
+        for p in sorted(d.glob("*.md")):
+            rel = f".claude/{kind}/{p.name}"
+            if rel in rend.files:
+                continue
+            if kind == "agents" and p.name.endswith(OVERLAY_SUFFIX):
+                role = p.name[:-len(OVERLAY_SUFFIX)]
+                if role in agents_set:
+                    lines.append(f"  overlay   {rel} (preloaded as {role}-local)")
+                else:
+                    lines.append(f"  overlay   {rel} ({role} is not rostered; not preloaded)")
+                continue
+            if p.stem in shipped:
+                if kind == "commands" and p.name in init_agents.USER_LEVEL_COMMANDS:
+                    lines.append(f"  drift     {rel}: a project copy of the user-level "
+                                 f"/{p.stem}; remove it so the command is defined once "
+                                 "(printed, not failed until H1.c2)")
+                else:
+                    lines.append(f"  unrostered {rel} (packaged, not in the roster; not "
+                                 "compared)")
+                continue
+            lines.append(f"  local     {rel}")
+    templates = init_agents.packaged_md("commands")
+    user_dir = init_agents.user_commands_dir()
+    for name in sorted(rend.user_commands):
+        p = user_dir / name
+        shown = f"~/.claude/commands/{name}"
+        if not p.exists():
+            lines.append(f"  not installed {shown} (user-level; `rmx init` installs it)")
+            continue
+        try:
+            text = p.read_text(encoding="utf-8", errors="replace")
+        except OSError as e:
+            lines.append(f"  unreadable {shown}: {e} (printed, not failed until H1.c2)")
+            continue
+        if init_agents.template_copy_class(text, templates[name]) == "generated":
+            lines.append(f"  generated {shown}")
+        else:
+            lines.append(f"  drift     {shown} differs from its template "
+                         "(printed, not failed until H1.c2):")
+            lines += _diff_lines(shown, templates[name], text)
+    return ok, lines
+

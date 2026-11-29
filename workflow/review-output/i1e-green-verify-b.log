@@ -1,0 +1,74 @@
+# local-lane slot=rmxtest3 sha=7e353d1660fe6411612628cf78a05a1c56d9faa8 start=2026-11-27 00:59:19 load={ 12.58 12.41 12.09 }
+pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest3/lane/runs.noindex/i1e-green-verify-b.KMHq/src/refmatrix as checked-hash (bug-037)
+.........................................s.............................. [ 10%]
+........................................................................ [ 20%]
+........................................................................ [ 31%]
+........................................................................ [ 41%]
+........................................................................ [ 51%]
+..X..................................................................... [ 62%]
+...........................................................F..F......... [ 72%]
+........................................................................ [ 82%]
+........................................................................ [ 93%]
+.........................................F.....                          [100%]
+=================================== FAILURES ===================================
+______________________ test_pairing_covers_every_cli_twin ______________________
+
+    def test_pairing_covers_every_cli_twin():
+        twins = {n for n, p in verbs.CLI_MAP.items() if p is not None}
+>       assert twins == set(PAIRING), sorted(twins ^ set(PAIRING))
+E       AssertionError: ['rules_check']
+E       assert {'rmx_bus_arc...bus_pub', ...} == {'rmx_bus_arc...bus_pub', ...}
+E         
+E         Extra items in the left set:
+E         'rules_check'
+E         Use -v to get more diff
+
+tests/test_verb_parity.py:211: AssertionError
+________________ test_every_cli_twin_declares_its_wiring_class _________________
+
+    def test_every_cli_twin_declares_its_wiring_class():
+        twins = {n for n, p in verbs.CLI_MAP.items() if p is not None}
+        assert set(verbs.CLI_WIRING) == twins, sorted(set(verbs.CLI_WIRING) ^ twins)
+        assert set(verbs.CLI_WIRING.values()) <= {"calls", "payload"}
+        calls = {n for n, w in verbs.CLI_WIRING.items() if w == "calls"}
+        payload = {n for n, w in verbs.CLI_WIRING.items() if w == "payload"}
+>       assert calls == set(CLI_INVOKE), sorted(calls ^ set(CLI_INVOKE))
+E       AssertionError: ['rules_check']
+E       assert {'rmx_bus_arc...bus_pub', ...} == {'rmx_bus_arc...bus_pub', ...}
+E         
+E         Extra items in the left set:
+E         'rules_check'
+E         Use -v to get more diff
+
+tests/test_verb_parity.py:434: AssertionError
+__________________ test_the_tree_passes_the_wallclock_census ___________________
+
+capsys = <_pytest.capture.CaptureFixture object at 0x12c255f90>
+
+    def test_the_tree_passes_the_wallclock_census(capsys):
+        r = _census().run_census(TESTS, allow_path=ALLOW, specs_root=PLANS)
+        print(r.report())
+>       assert r.ok, _text(r)
+E       AssertionError: unlisted wall-clock bound in test_instruction_checks.py, test test_commit_msg_hook (line 123): `secs < 30`. A test does not assert an upper bound on elapsed time (29.4 #r3-rule); replace it by its class: A. hang guard: wait for the outcome under tests.timing.HANG_GUARD_S and assert it; the elapsed time goes in the failure message only; B. budget honoured: assert the mechanism (the timeout that reached the transport, the attempts, the busy/skipped result); inject the clock where the code reads one; C. did not block: an ordering check (the call returned while the worker was still held on an event the test owns); no clock; D. latency measurement: not a suite test; move it to eval/ with its number, or delete it with a note of what it measured
+E         unlisted wall-clock bound in test_instruction_checks.py, test test_unrunnable_check_fails (line 209): `secs < 20`. A test does not assert an upper bound on elapsed time (29.4 #r3-rule); replace it by its class: A. hang guard: wait for the outcome under tests.timing.HANG_GUARD_S and assert it; the elapsed time goes in the failure message only; B. budget honoured: assert the mechanism (the timeout that reached the transport, the attempts, the busy/skipped result); inject the clock where the code reads one; C. did not block: an ordering check (the call returned while the worker was still held on an event the test owns); no clock; D. latency measurement: not a suite test; move it to eval/ with its number, or delete it with a note of what it measured
+E         wall-clock census: 42 upper bounds in 18 files
+E           allow list: legacy 40, feature-bound 0
+E           errors: 2
+E           - unlisted wall-clock bound in test_instruction_checks.py, test test_commit_msg_hook (line 123): `secs < 30`. A test does not assert an upper bound on elapsed time (29.4 #r3-rule); replace it by its class: A. hang guard: wait for the outcome under tests.timing.HANG_GUARD_S and assert it; the elapsed time goes in the failure message only; B. budget honoured: assert the mechanism (the timeout that reached the transport, the attempts, the busy/skipped result); inject the clock where the code reads one; C. did not block: an ordering check (the call returned while the worker was still held on an event the test owns); no clock; D. latency measurement: not a suite test; move it to eval/ with its number, or delete it with a note of what it measured
+E           - unlisted wall-clock bound in test_instruction_checks.py, test test_unrunnable_check_fails (line 209): `secs < 20`. A test does not assert an upper bound on elapsed time (29.4 #r3-rule); replace it by its class: A. hang guard: wait for the outcome under tests.timing.HANG_GUARD_S and assert it; the elapsed time goes in the failure message only; B. budget honoured: assert the mechanism (the timeout that reached the transport, the attempts, the busy/skipped result); inject the clock where the code reads one; C. did not block: an ordering check (the call returned while the worker was still held on an event the test owns); no clock; D. latency measurement: not a suite test; move it to eval/ with its number, or delete it with a note of what it measured
+E       assert False
+E        +  where False = CensusResult(bounds=[Bound(key='test_bug112_duckdb_reopen.py::test_stale_reader_mid_statement_is_interrupted_and_the_w...it to eval/ with its number, or delete it with a note of what it measured'], counts={'legacy': 40, 'feature-bound': 0}).ok
+
+tests/test_wallclock_census.py:465: AssertionError
+----------------------------- Captured stdout call -----------------------------
+wall-clock census: 42 upper bounds in 18 files
+  allow list: legacy 40, feature-bound 0
+  errors: 2
+  - unlisted wall-clock bound in test_instruction_checks.py, test test_commit_msg_hook (line 123): `secs < 30`. A test does not assert an upper bound on elapsed time (29.4 #r3-rule); replace it by its class: A. hang guard: wait for the outcome under tests.timing.HANG_GUARD_S and assert it; the elapsed time goes in the failure message only; B. budget honoured: assert the mechanism (the timeout that reached the transport, the attempts, the busy/skipped result); inject the clock where the code reads one; C. did not block: an ordering check (the call returned while the worker was still held on an event the test owns); no clock; D. latency measurement: not a suite test; move it to eval/ with its number, or delete it with a note of what it measured
+  - unlisted wall-clock bound in test_instruction_checks.py, test test_unrunnable_check_fails (line 209): `secs < 20`. A test does not assert an upper bound on elapsed time (29.4 #r3-rule); replace it by its class: A. hang guard: wait for the outcome under tests.timing.HANG_GUARD_S and assert it; the elapsed time goes in the failure message only; B. budget honoured: assert the mechanism (the timeout that reached the transport, the attempts, the busy/skipped result); inject the clock where the code reads one; C. did not block: an ordering check (the call returned while the worker was still held on an event the test owns); no clock; D. latency measurement: not a suite test; move it to eval/ with its number, or delete it with a note of what it measured
+=========================== short test summary info ============================
+FAILED tests/test_verb_parity.py::test_pairing_covers_every_cli_twin - Assert...
+FAILED tests/test_verb_parity.py::test_every_cli_twin_declares_its_wiring_class
+FAILED tests/test_wallclock_census.py::test_the_tree_passes_the_wallclock_census
+3 failed, 690 passed, 1 skipped, 1 xpassed in 534.53s (0:08:54)
+exit 1

@@ -1,0 +1,53 @@
+# local-lane slot=rmxtest1 sha=b8628937a592f5b3796077b836a72573e1173e8f start=2026-11-27 06:29:44 load={ 6.11 9.01 9.37 }
+pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest1/lane/runs.noindex/i1e-green-mut4-L4.mfdR/src/refmatrix as checked-hash (bug-037)
+F                                                                        [100%]
+=================================== FAILURES ===================================
+____________________ test_post_leg_merge_scope[task-branch] ____________________
+
+into = 'task-branch'
+
+    @pytest.mark.parametrize("into", ["task-branch", "master"])
+    def test_post_leg_merge_scope(into):
+        """i1e-r1-S1 (L323 (1)). In a clone, a `--no-ff` merge INTO a task branch runs the commit
+        checks only: a local merge check and pop-in-commit's merge clause do not fire there. The
+        same merge into master runs them. a7e2bca5: the task-branch merge is judged as a trunk merge."""
+        from tests.test_instruction_checks import _base_files, _POP
+        root, proj = iu.sandbox()
+        iu.install_check(proj, "i1e-s1-merge", "merge", "exit 1", "I1E-S1 merge check.")
+        env = iu.checks_repo(root, proj, _base_files(), git_hooks=False)
+        hooks = json.loads((proj / ".claude" / "settings.json").read_text())["hooks"]
+        target = "master"
+        if into == "task-branch":
+            iu.git_ok(proj, "checkout", "-q", "-b", "task-x", env=env)
+            target = "task-x"
+        iu.git_ok(proj, "checkout", "-q", "-b", "topic", env=env)
+        iu.write_files(proj, {"t.txt": "t\n"})
+        iu.git_ok(proj, "add", "t.txt", env=env)
+        iu.git_ok(proj, "commit", "-q", "-m", "topic", env=env)
+        iu.git_ok(proj, "checkout", "-q", target, env=env)
+        iu.git_ok(proj, "merge", "--no-ff", "-q", "-m", "merge topic", "topic", env=env)
+        env_in = iu.as_post(iu.bash_env(proj, f"s1{into}", "git merge --no-ff topic", cwd=proj))
+        ctx, r = _leg(env_in, root, hooks)
+        ctx = ctx or ""
+        if into == "master":
+            assert "i1e-s1-merge" in ctx and "pop-in-commit" in ctx, (
+                f"S1: a merge into master did not run the merge checks: {ctx!r}")
+        else:
+>           assert "i1e-s1-merge" not in ctx, f"S1: a task-branch merge ran a merge check: {ctx!r}"
+E           AssertionError: S1: a task-branch merge ran a merge check: "[rmx check] commit 05ccabb in /private/tmp/rmx-6b7ga_jx/r/1 breaks 2 check(s):\nrmx rules check: i1e-s1-merge fail (merge check, merge 05ccabb): exit 1\n  I1E-S1 merge check.\nrmx rules check: pop-in-commit fail (commit check, merge 05ccabb): exit 1\n  A merge, a release, or a commit that changes the version line or a plan's `metadata.status` carries `workflow/plan-of-plans.md` in the same commit (for a merge: the merged branch changes it). The plan-of-plans is the source of truth; a state change it does not record is lost.\n  \n  Fix: update the plan-of-plans row and stage `workflow/plan-of-plans.md` with this change; the check's last line says how to land it.\n  | pop-in-commit: workflow/plan-of-plans.md is not in this merge, and it is a merge: the plan-of-plans changes in the same commit (R113)\nrmx rules check: 2 of 6 check(s) for merge 05ccabb did not pass\nrmx rules check: commit 05ccabb is made: fix it and amend before the lead merges"
+E           assert 'i1e-s1-merge' not in '[rmx check]... lead merges'
+E             
+E             'i1e-s1-merge' is contained here:
+E               es check: i1e-s1-merge fail (merge check, merge 05ccabb): exit 1
+E             ?           ++++++++++++
+E                 I1E-S1 merge check.
+E               rmx rules check: pop-in-commit fail (commit check, merge 05ccabb): exit 1
+E                 A merge, a release, or a commit that changes the version line or a plan's `metadata.status` carries `workflow/plan-of-plans.md` in the same commit (for a merge: the merged branch changes it). The plan-of-plans is the source of truth; a state change it does not record is lost....
+E             
+E             ...Full output truncated (5 lines hidden), use '-vv' to show
+
+tests/test_instruction_dispatch.py:1157: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_instruction_dispatch.py::test_post_leg_merge_scope[task-branch]
+1 failed in 1.31s
+exit 1

@@ -1,0 +1,8 @@
+`ch-architect-local`: its SubagentStart binds name [], the agent files listing it are ['ch-architect']
+`ch-bsd-local`: its SubagentStart binds name [], the agent files listing it are ['ch-bsd']
+`ch-implementer-local`: its SubagentStart binds name [], the agent files listing it are ['ch-implementer']
+`ch-performance-tuner-local`: its SubagentStart binds name [], the agent files listing it are ['ch-performance-tuner']
+`ch-security-auditor-local`: its SubagentStart binds name [], the agent files listing it are ['ch-security-auditor']
+`ch-test-engineer-local`: its SubagentStart binds name [], the agent files listing it are ['ch-test-engineer']
+`gmd-curator-local`: its SubagentStart binds name [], the agent files listing it are ['gmd-curator']
+7 mismatch(es)

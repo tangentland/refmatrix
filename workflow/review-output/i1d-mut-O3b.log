@@ -1,0 +1,28 @@
+# local-lane slot=rmxtest2 sha=baabb978d0f347115aad41983c59d1e34e954a20 start=2026-11-26 10:37:46 load={ 30.35 25.33 18.43 }
+pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest2/lane/runs/i1d-mut-O3b.N4AJ/src/refmatrix as checked-hash (bug-037)
+F                                                                        [100%]
+=================================== FAILURES ===================================
+______________________ test_agent_gates_rank_brief_first _______________________
+
+    def test_agent_gates_rank_brief_first():
+        """task-I1.d AC-5 / #risks 4: the three Agent-tool gates rank brief, then
+        dispatch-red-green#lead ("packed after brief"), then bsd-pass#checklist-lead, so the
+        dispatcher packs them in that order (D6, by priority) and the one that becomes a pointer
+        line when they overflow `instruction_pre` is bsd-pass. Read from the gate units; the
+        dispatcher's order is `test_first_skills_gate[agent-*]`."""
+        from refmatrix import instructions
+        prio = {}
+        for sid, anchor in (("brief", "checklist"), ("dispatch-red-green", "lead"),
+                            ("bsd-pass", "checklist-lead")):
+            files = _gate_files(sid, anchor)
+            assert len(files) == 1, f"no gate unit from `{sid}#{anchor}`"
+            prio[sid] = instructions.load_unit(files[0]).priority
+>       assert prio["brief"] > prio["dispatch-red-green"] > prio["bsd-pass"], prio
+E       AssertionError: {'brief': 20, 'bsd-pass': 10, 'dispatch-red-green': 30}
+E       assert 20 > 30
+
+tests/test_instruction_units.py:1084: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_instruction_units.py::test_agent_gates_rank_brief_first - A...
+1 failed in 0.54s
+exit 1
