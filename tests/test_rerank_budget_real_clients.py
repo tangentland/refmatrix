@@ -1123,3 +1123,74 @@ def test_the_header_refill_has_its_own_bound(stub, monkeypatch):
     assert hdr["scores"] == [0.0]
     assert wall < 1.5, f"the refill waited {wall:.2f} s"
     assert any("header refill" in m for m in logged), logged
+
+
+# ---- T0.7 AC-7.2 (ch-bsd r13 #m-1): the writer-branch warning, through the context op ------
+
+def test_a_context_answer_read_from_the_writer_names_both_causes(stub, tmp_path, monkeypatch):
+    """R7.2 (T0.7 AC-7.2, 2026-11-29). When no read snapshot holds the asked partition,
+    `_op_context` builds on the WRITER and answers unreranked, and the answer's warnings say
+    so. The store cannot tell at that site why the snapshot lacked it, so the message names
+    both causes: a partition created moments ago (inside the snapshot debounce), and a
+    snapshot that is missing or unreadable (`536e8240` worded it; nothing pinned it).
+
+    The branch is reached by a real state, never by patching `_read_with_fallback`: a real
+    DuckDB store and its real snapshot file, then a partition created on the writer after the
+    snapshot was taken. The reranker is the daemon's own (`Daemon._reranker`) over the stub
+    private worker. A partition the snapshot holds is the control: its answer carries no such
+    warning. M7.2 (drop one cause from the message) turns this red; no `src/` change precedes
+    it, so that mutant run is its seen-failing record."""
+    import threading as _th
+
+    from refmatrix import reranker as rmod
+    from refmatrix import subproc
+    from refmatrix.daemon import Daemon, _op_context
+    from refmatrix.store import Store
+
+    monkeypatch.setattr(rmod, "rerank_available", lambda: True)
+    monkeypatch.setenv("RMX_RERANK", "1")
+    s = Store(tmp_path)
+    s._connect()
+    d = object.__new__(Daemon)
+    d.root = tmp_path
+    logged: list[str] = []
+    d._log = logged.append
+    d.store = s
+    d._store_lock = _th.Lock()
+    d._snapshot_lock = _th.Lock()
+    d._last_snapshot_ts = 0.0
+    d._snapshot_dirty = False
+    d._snapshot_event = _th.Event()
+    d._snapshot_stop = _th.Event()
+    d._swap_gate = _th.Condition()
+    d._read_inflight = 0
+    d._active_slot = None
+    d._worker_lock = _th.Lock()
+    d._reranker_inst = None
+    wc = subproc.WorkerClient("rerank", argv=stub.argv(load_s=0.05))
+    d._rerank_worker = wc
+    with s.with_partition("pa"):
+        s.add_concept("snapshotted_only")
+    s._conn.commit()
+    d._snapshot_catalog(force=True)
+    # Created on the writer after the snapshot: inside the debounce, no snapshot has it yet.
+    with s.with_partition("fresh"):
+        s.add_concept("fresh_only")
+    s._conn.commit()
+    try:
+        control = _op_context(d, {"ref": "snapshotted_only", "format": "json",
+                                  "partition": "pa", "grep_backstop": False})
+        fresh = _op_context(d, {"ref": "fresh_only", "format": "json",
+                                "partition": "fresh", "grep_backstop": False})
+    finally:
+        wc.close()
+        s.close()
+    assert any("partition 'fresh' is newer than the snapshot" in m for m in logged), logged
+    msgs = [w for w in fresh.get("warnings", []) if "no read snapshot had this partition" in w]
+    assert len(msgs) == 1, f"the writer-branch answer's warnings: {fresh.get('warnings')}"
+    msg = msgs[0]
+    assert "created moments ago" in msg, f"the debounce cause is not named: {msg!r}"
+    assert "snapshot is missing or unreadable" in msg, f"the snapshot cause is not named: {msg!r}"
+    assert "from the writer" in msg and "unreranked" in msg, msg
+    assert not any("no read snapshot had this partition" in w
+                   for w in control.get("warnings", [])), control.get("warnings")

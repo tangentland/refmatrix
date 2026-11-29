@@ -19,7 +19,7 @@ target form (i.e. your doc is a graph of small retrievable pieces, not
 an ADR or .pseudo file).
 
 rel: depends-on -> [[agent-doc-primer#root]]
-rel: part-of -> docs/
+This guide is part of `docs/` (a directory, not a GMD doc: cited in prose, not an edge).
 
 ## Phase 1 — Audit existing docs {#audit}
 

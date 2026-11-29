@@ -9,7 +9,7 @@ tags: [architecture, overview, refmatrix]
 
 refmatrix is a roaring-bitmap reference matrix over documents, code, and concepts, served by a
 per-store daemon and a user-level hub, with GMD-backed agent memory. This file is the cat-herder
-entry point; the substance lives in the four core docs catalogued in [[INDEX]].
+entry point; the substance lives in the four core docs catalogued in [[refmatrix/INDEX]].
 
 ## System Shape {#system-shape}
 

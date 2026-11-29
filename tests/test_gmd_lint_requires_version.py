@@ -167,9 +167,11 @@ def dangling_summary(r: "subprocess.CompletedProcess") -> str:
             + "\n".join(lines[:5]))
 
 
-def test_the_repo_scope_is_clean_under_the_stricter_gate(tmp_path):
-    """The gate is only worth having if the tree it guards passes it. Runs the
-    real `scripts/lint-gmd.sh`, which is what the commit gate invokes."""
+def _repo_gate_run(tmp_path: Path) -> "tuple[subprocess.CompletedProcess, Path, Path | None]":
+    """One run of the real `scripts/lint-gmd.sh` on this checkout, as the commit gate runs it,
+    with a decoy home holding a copy of the memory dir the gate's resolver chooses. Returns the
+    run, the checkout root and the chosen memory dir (None: the resolver found none, and the
+    run covers the repository only). Shared by the two repo-scope tests below (31.4 AC-1)."""
     root = Path(__file__).resolve().parents[1]
     # 23.0 R6: the script adds a curated memory dir to its scope (the ledger cites memory ids).
     # The child gets a DECOY home holding a COPY of exactly that one memory dir -- never the real
@@ -186,7 +188,6 @@ def test_the_repo_scope_is_clean_under_the_stricter_gate(tmp_path):
     gm = load_gmd_memdir()
     real_home = Path(os.environ["RMX_SANDBOX_REAL_HOME"])
     chosen, _note = gm.resolve_memdir(root, real_home)
-    own = gm.slug(root)
     home = tmp_path / "home"
     home.mkdir()
     if chosen is not None:
@@ -198,6 +199,15 @@ def test_the_repo_scope_is_clean_under_the_stricter_gate(tmp_path):
     assert Path(env["HOME"]).resolve() != Path(os.environ["RMX_SANDBOX_REAL_HOME"]).resolve()
     r = subprocess.run(["./scripts/lint-gmd.sh"], cwd=str(root),
                        capture_output=True, text=True, env=env)
+    return r, root, chosen
+
+
+def test_the_repo_scope_is_clean_under_the_stricter_gate(tmp_path):
+    """The gate is only worth having if the tree it guards passes it. Runs the
+    real `scripts/lint-gmd.sh`, which is what the commit gate invokes."""
+    r, root, chosen = _repo_gate_run(tmp_path)
+    gm = load_gmd_memdir()
+    own = gm.slug(root)
     assert_gate_ran(r)
     if chosen is not None and chosen.parent.name != own:
         # The fallback was taken: the script says so on ONE line that names the chain -- this
@@ -221,6 +231,50 @@ def test_the_repo_scope_is_clean_under_the_stricter_gate(tmp_path):
         assert named, (f"the memory-dir line does not name the checkout whose dir was used "
                        f"(slug {chosen.parent.name}): {line!r}")
     assert_gate_ran_clean(r)
+
+
+GATE_SUMMARY_RE = r"^gmd lint: \d+ files, \d+ GMD docs, (\d+) errors, (\d+) warnings.*$"
+
+
+def test_the_repo_gate_reports_zero_warnings(tmp_path):
+    """31.4 AC-1 (M4, M7): the real gate on this checkout, with the memory dir its resolver
+    finds (none: the repository alone), reports `0 errors, 0 warnings` and exits 0. At
+    `be32c1f3` it printed 93 warnings and exited 0: a gate nobody read (plan-31 D8, ruling L125:
+    every warning class fails it). A warning names its class and file below, so the fix is one
+    read away."""
+    import collections
+    import re
+    r, _root, chosen = _repo_gate_run(tmp_path)
+    assert_gate_ran(r)
+    m = re.search(GATE_SUMMARY_RE, r.stderr, re.M)
+    assert m, "no `gmd lint:` summary line:\n" + (r.stdout + r.stderr)[-2000:]
+    warns = [l for l in r.stdout.splitlines() if ": warn: [" in l]
+    by_class = collections.Counter(re.search(r": warn: \[([^\]]+)\]", l).group(1)
+                                   for l in warns)
+    assert (m.group(1), m.group(2)) == ("0", "0"), (
+        f"the repo gate does not report zero warnings (memory dir: {chosen}): {m.group(0)}; "
+        f"by class {dict(sorted(by_class.items()))}; first:\n" + "\n".join(warns[:10]))
+    assert r.returncode == 0, (r.stdout + r.stderr)[-2000:]
+
+
+def test_the_upstream_gate_test_proves_strict_and_the_save_state_type():
+    """31.4 AC-6: `tools/gmd/lint.py` is a committed upstream blob (bug-179's
+    `test_ac8_vendored_tool_is_a_committed_upstream_blob`), so `--strict` and the enum line live
+    in the upstream GMD repo, and its own gate test must prove them: a `--strict` case that
+    fails on a warning and says so, the save-state type accepted, a mistyped type failing
+    `--strict`. It must also pass. At upstream `efb514a` it had none of these cases."""
+    import pwd
+    up = Path(os.environ.get("GMD_UPSTREAM", str(Path(pwd.getpwuid(os.getuid()).pw_dir)
+                                                 / "claude_tools" / "gmd"))).expanduser()
+    gate = up / "scripts" / "test-lint-gates.py"
+    assert gate.is_file(), f"upstream GMD gate test not found at {gate} (set GMD_UPSTREAM)"
+    src = gate.read_text()
+    missing = [n for n in ('"--strict"', "(strict: warnings fail)", "session/recall-state",
+                           "feedbak") if n not in src]
+    assert not missing, f"the upstream gate test lacks the 31.4 cases: {missing}"
+    r = subprocess.run([sys.executable, "-I", str(gate)], capture_output=True, text=True,
+                       timeout=120)
+    assert r.returncode == 0, (r.stdout + r.stderr)[-3000:]
 
 
 def _path_tokens(line: str) -> list:
@@ -252,12 +306,19 @@ def assert_gate_ran_clean(r: "subprocess.CompletedProcess") -> None:
     own message, never a clean tree.
 
     bug-230 (2026-11-14): exit 0 is the ONLY clean verdict. Rejecting exit 2 alone let a gate
-    whose parity step was killed (the sandbox's exit 86, no `: error` line) pass as clean."""
+    whose parity step was killed (the sandbox's exit 86, no `: error` line) pass as clean.
+
+    31.4 (2026-11-29): the gate runs lint `--strict`, so a warning fails it too. Warnings are
+    named as warnings before the exit check, which would otherwise call a strict failure a
+    crashed step."""
     out = r.stdout + r.stderr
     assert_gate_ran(r)
     errors = [l for l in out.splitlines() if ": error" in l]
     assert not errors, "in-scope GMD errors:\n" + "\n".join(errors[:20])
+    warns = [l for l in out.splitlines() if ": warn: [" in l]
+    assert not warns, (f"in-scope GMD warnings ({len(warns)}; the gate runs lint --strict, "
+                       "task 31.4):\n" + "\n".join(warns[:20]))
     assert r.returncode == 0, (
-        f"scripts/lint-gmd.sh exited {r.returncode} with no `: error` line: a step did not "
-        "complete (crashed, killed, or a usage error), which is a failure, not a clean "
+        f"scripts/lint-gmd.sh exited {r.returncode} with no `: error` or `: warn:` line: a step "
+        "did not complete (crashed, killed, or a usage error), which is a failure, not a clean "
         "tree:\n" + out[-2000:])

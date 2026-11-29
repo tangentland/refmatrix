@@ -24,7 +24,11 @@
 # python3, not $DEVPY: it imports only the vendored linter, so the step needs no dev venv. It
 # exits 2 when it finds no ledger doc, so a scope that lost the ledgers is not read as clean.
 # Every step always runs (one failure never hides another); the exit is the worst of the three.
-# Exit non-zero on errors; warnings are informational.
+# Exit non-zero on errors AND on warnings: lint runs with --strict (task 31.4, 2026-11-29). The
+# gate printed 93 warnings and exited 0 at be32c1f3; a warning tier that never fails is read by
+# nobody, so a new warning would not have been read either. Each of the four warn classes named a
+# real defect (plan-31 D8), and --strict covers a class added later with no edit here. The
+# single-file lint the memory hook runs has no --strict and keeps warnings informational.
 #
 # The gate's file set: every file this gate runs or imports, one `gate-file` line each, relative
 # to the checkout root. tests/gmd_gate_tree.py copies exactly this set into a test's throwaway
@@ -107,7 +111,7 @@ fi
 
 # Extra arguments ("$@") are lint flags and go to lint only.
 lint_status=0
-python3 "$LINTER" "${SCOPE[@]}" "$@" || lint_status=$?
+python3 "$LINTER" --strict "${SCOPE[@]}" "$@" || lint_status=$?
 parity_status=0
 "$DEVPY" "$PARITY" "${PARITY_ARGS[@]}" || parity_status=$?
 ledger_status=0

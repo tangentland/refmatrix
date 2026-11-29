@@ -12,7 +12,7 @@ tools: [Read, Bash, Grep, Glob, Write, Edit, mcp__refmatrix__rmx_context, mcp__r
 model: inherit
 effort: high
 enabled: true
-skills: [lane-verify, bsd-pass, self-audit]
+skills: [bsd-pass, self-audit, lane-verify, ch-bsd-local]
 ---
 
 ## GMD — READ FIRST {#root}

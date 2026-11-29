@@ -7,14 +7,16 @@ metadata:
   node_type: task
   status: completed
   created: 2026-10-14
-  updated: 2026-10-19
+  updated: 2026-11-29
 ---
 
 # Task 23.0: the shared test sandbox {#root}
 
 > Plan: [plan-23-bounded-write-harness](../plan-23-bounded-write-harness.md)
-> Status: Completed — shipped in 0.79.1 (b090922), merged to master at d4bf001; status
-> corrected 2026-10-19 (W1-d). History: Pending (revision round 2, 2026-10-14: AC-4 checks content, ns23-2; see
+> Status: Completed, AC-7 superseded and AC-8 not now (rows "23.0 AC-7, the user lane" and
+> "23.0 AC-8, the VM lane" in [[deferral_registry#registry]]; [[#amend-2026-11-29]]) — shipped
+> in 0.79.1 (b090922), merged to master at d4bf001; status corrected 2026-10-19 (W1-d).
+> History: Pending (revision round 2, 2026-10-14: AC-4 checks content, ns23-2; see
 > [[#rev-round-2]]. Amended after 878647c by d9w/d9x: three isolation tiers, R7-R9, see
 > [[#amend-2026-10-14-lanes]])
 > Depends on: — (the FIRST build of Wave 1, in parallel with 23.4)
@@ -283,3 +285,35 @@ rel: amends -> [[#ac-3]]
 | d9bx (one sandbox hook serves 19.0 AC-6f's connect census and 21.3 AC-5's deadline preload) | [[#r4]] amendment (a) `$RMX_SANDBOX_CONNECT_LOG`, (b) `$RMX_SANDBOX_PRELOAD`, (c) `CHILD_EXIT = 86` |
 | r10 #s10-3 (both variables cited by 19.0 and 21.3, specified nowhere in 23.0; log order vs the deny check and the preload's form unstated) | [[#r4]] (a) logged BEFORE the deny check; (b) an absolute `.py` path run by `runpy.run_path` after `install_from_env()`, exit 87 if it raises; [[#ac-3]] amendment legs |
 
+## Amendment (2026-11-29, task 29.4d): R3's read allow, AC-7 and AC-8 {#amend-2026-11-29}
+
+Task 29.4 settles 23.0's open ends ([[task-29.4-suite-health#r9]] items 1 and 2, AC-13; plan-29
+D20). Nothing else in 23.0 changes. {#amend-2026-11-29-lead}
+
+rel: derives-from -> [[task-29.4-suite-health#r9]]
+rel: derives-from -> [[task-29.4-suite-health#ac-13]]
+
+- **R3 has one read-only allow (bug-230).** R3 forbids "any `open` (write OR read)" under a live
+  `.refmatrix/`. Since bug-230 the sandbox allows ONE read: the checkout's own
+  `.refmatrix/.refmatrix_ignore` (`rmx_sandbox.read_allow`), which the repo-scope GMD gate's
+  parity step reads. Every other open under a live store is refused as R3 says. {#amend-r3-read-allow}
+
+rel: amends -> [[#r3]]
+rel: evidence-for -> [[bug_registry#registry]]
+
+- **AC-7 (the user lane) is superseded by the slot lanes.** At approval it waited on one-time
+  operator setup (the `rmxtest` account and its sudoers entry). The slot lanes exist now
+  (`scripts/lane-local.sh`, `rmxtest1..7` on this workstation; `scripts/lane-mini.sh`,
+  `rmxtest1..2` on the mini; L275, L286): each run checks one sha out as another macOS user with
+  no write access to the live stores. AC-7 never ran as written. Its row, "23.0 AC-7, the user
+  lane", in [[deferral_registry#registry]] names T0.9 (d) as owner. {#amend-ac-7}
+
+rel: amends -> [[#ac-7]]
+rel: depends-on -> [[task-t0.9-test-isolation#d-mini]]
+
+- **AC-8 (the VM lane) is not now.** T0.9 D3 (the user, 2026-11-15): the mini holds no store, so a
+  Tart VM adds little over its user lane. AC-8 never ran. Its row, "23.0 AC-8, the VM lane", in
+  [[deferral_registry#registry]] carries the reason and a review date. {#amend-ac-8}
+
+rel: amends -> [[#ac-8]]
+rel: depends-on -> [[task-t0.9-test-isolation#decisions]]
