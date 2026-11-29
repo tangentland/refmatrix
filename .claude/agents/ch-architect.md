@@ -12,7 +12,7 @@ tools: [Read, Write, Edit, Grep, Glob, Bash, Task, mcp__refmatrix__rmx_context, 
 model: inherit
 effort: high
 enabled: true
-skills: [self-audit]
+skills: [self-audit, ch-architect-local]
 ---
 
 ## GMD — READ FIRST {#root}
