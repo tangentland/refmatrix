@@ -286,6 +286,77 @@ RED's two files on the merged head `7fb2924c` (`311r6-l328-green`, source unchan
 `b780f4a4` merged; source still `4e290ca0`), the same two files (`311r6-b780-green`): **39 passed,
 exit 0, no leak line**. {#fold-l326-l328}
 
+## R6 fold 2 (L330; bsd-311r6 confirm-lite on `b780f4a4`, DIRTY 2B) {#fold-l330}
+
+RED is red-311r6's `69c0a35a` (test-only on `55570de7`). GREEN's source is `21bf851f`; the merged
+head is `9e6d42cc`.
+
+- **c-B1: one keep rule for both directions of the clear.** `ingest_gmd.kept_other_end_sql`
+  decides it, judged on the link's OTHER end. The link is kept when that end is either:
+  - a learned `query/…` concept; or
+  - pinned (directly, or through its `same_as` canonical) and NOT one of the re-derived doc's own
+    rows.
+
+  So the doc's own `part-of child -> parent` is cleared whatever either row's pin (L326, the
+  `[sync-True]` case). A default `rmx link --type part-of|imports <d>#sec <other>` survives every
+  route. The comment that said the `out_of` leg's other-end pin "says nothing about who made the
+  link" is gone. **Stated under-match:** a default manual link between two rows of the same doc
+  is cleared (the catalog has no provenance for it).
+- **c-B2: the record clears its own old output first.** `ingest_records.clear_record_output`
+  runs in `apply_record` and in `bulk_apply_records`, for `doc_kind == "doc"` records only.
+  Before the record's links are replayed, the rows it rewrites (the doc row and its
+  sub-entities) lose that record's previous output:
+  - its relpath-keyed evidence, removed by the new `Store.take_file_evidence(file, entity_ids)`.
+    That logs `evidence_delete`, which `rebuild_index_from_log` applies like
+    `rel_evidence_delete`;
+  - the links that evidence names;
+  - the evidence-less `mentions` on its sub-entities.
+
+  The same keep rule applies, on the concept end.
+- **c-M1: only links that were there are counted and logged.** `unlink_many` deletes every item
+  but counts and logs only the links whose bit was set.
+- **Handed off and ruled:**
+  - c-S1 is bug-354 (`memory link` pins), after the merge.
+  - c-M2 is a stated under-match.
+  - c-M3 goes to 31.6 R5.
+
+RED's two files on `9e6d42cc` (`311r6-f2-green`): **41 passed, exit 0, no leak line**.
+
+| # | mutation (off `9e6d42cc`) | result |
+|---|---|---|
+| k1 | the `out_of` leg keeps nothing | killed: `default part-of #sec->other` and `default imports #sec->other` lost |
+| k2 | the outside-the-doc's-rows clause always true | killed (`[sync-True]`): `part-of child->#sec` survived on the pinned anchor |
+| k3 | the `into` leg keeps nothing | killed: the manual, learned and default links lost |
+| r1 | `clear_record_output` does nothing | killed: "related-to links are [ref/x.md, ref/y.md], not y.md only" |
+| r2 | the bulk applier skips the clear | killed (the same E line; `rmx ingest` uses the bulk applier) |
+| r3 | `apply_record` skips the clear | **survived**: equivalent on today's routes (below) |
+| m1 | `unlink_many` counts and logs every item | killed: "logged 1 `unlink` event(s) for the … link that was already gone" |
+| e1 | `take_file_evidence` deletes no row | **survived**: no test asserts the evidence rows |
+| s1 | the sub-row `mentions` clear dropped | **survived**: no test asserts it; the whole R6 file passed |
+
+{#fold-l330-mutants}
+
+**r3 is equivalent today.** `apply_record` (through `_ingest_markdown_semantics`) runs only on
+`rmx sync` and the watch flush. There every row it rewrites is fresh:
+- a plain `.md` goes through `_sync_one`'s whole-path purge;
+- a GMD doc's relpath row goes through the narrow purge.
+
+The lenient kept row exists only on `rmx ingest`, which uses the bulk applier (r2). The clear in
+`apply_record` stays for parity, so the two appliers cannot drift.
+
+**e1 and s1 are unpinned paths.** red-311r6 adds cases for them only if the lead rules it.
+
+{#fold-l330-unpinned}
+
+Focused set on `9e6d42cc` (`311r6-f2-focused`): **588 passed, exit 0, no leak line**. It ran the
+fold-1 set plus the record-applier tests:
+- `test_bug117_rebuild_non_concept`
+- `test_ingest_sql`
+- `test_ingest_pseudo`
+- `test_sync_semantic_bulk`
+
+{#fold-l330-verify}
+
 ## Verify set {#verify}
 
 Importers of `sync`, `ingest`, `ingest_gmd`, `store`, `cli` and `daemon` (304 files, the nine
