@@ -137,7 +137,7 @@ with `--timeout=120`. Every mutant FAILED and none hung. Logs:
 | MSC-3 | the pair id drops the Bash sub-call index | `2ac09ea0` | `test_each_discovery_call_of_a_bash_line_is_its_own_candidate`: `1 == 2` |
 | MSC-4 | `hooks_before_capture` never counted | `c57dd9ea` | `test_unjoined_records_are_counted_in_both_directions`: `assert 0 == 1` |
 | MSC-5 | no-capture prompts scored as captured | `c57dd9ea` | `test_unjoined_records_are_counted_in_both_directions`: `('uncovered' == 'no_capture'` |
-| MSC-6 | a moved call is always `nowhere` | `2e60f522` | `test_a_stale_or_answer_absent_ignored_call_moves_to_uncovered` (see `sc-mut4-MSC-6.log`) |
+| MSC-6 | a moved call is always `nowhere` | `2e60f522` | `test_a_stale_or_answer_absent_ignored_call_moves_to_uncovered`: `('uncovered', 'nowhere') == ('uncovered', 'primer_only')` |
 {#mutants-table}
 
 An earlier M1-3 at `84cbcb6c` changed row 2 together with row 4. `band()` then raised on an
@@ -151,8 +151,11 @@ its own named test. {#mutants-notes}
 
 The verify set is the test file plus the nine repo guards (brief `#hard-rules`). At
 `2ac09ea0` (`sc-verify.log`): 1 failed, 390 passed. All nine guards passed; the one failure
-was that sha's own `hooks_before_capture` bug, fixed in `c57dd9ea`. The final run on the head
-is `sc-verify2.log`; its tally is in the agent's report. {#verify-body}
+was that sha's own `hooks_before_capture` bug, fixed in `c57dd9ea`. The final run, at `ad891287`
+(`sc-verify2.log`, mini slot), is 392 passed and 0 failed: the 20 scorer tests and the nine
+guards. The commit after it changes only this file. MSC-6 ran at `0f649b7f`
+(`sc-mut4-MSC-6.log`): 1 failed, the move test,
+`('uncovered', 'nowhere') == ('uncovered', 'primer_only')`. {#verify-body}
 
 ## Real-data run (read-only, a copy in the scratchpad, nothing committed) {#real-run}
 
