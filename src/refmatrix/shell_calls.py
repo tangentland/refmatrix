@@ -34,7 +34,11 @@ PIPE = ["\0|"]                       # a `|` between two simple commands (dispat
 # conditional (`&&`, `||`; a backtick, read as one) or background the list before (`&`). A `;`
 # or a newline leaves no marker: two segments with nothing between them are two lists.
 AND, OR, BG = ["\0&&"], ["\0||"], ["\0&"]
-_MARKERS = (OPEN, CLOSE, PIPE, AND, OR, BG)
+# dispatch mode: the `( … )` of a CHILD shell (an `sh|bash|zsh -c` argument, a heredoc fed to a
+# shell), closed by CLOSE. A child does not see the parent's unexported variables, so nothing
+# the parent resolved is used inside it, and a `source` there rebinds nothing in the parent.
+SUB = ["\0(sh"]
+_MARKERS = (OPEN, SUB, CLOSE, PIPE, AND, OR, BG)
 _VAR_RE = re.compile(r"\$\{([A-Za-z_]\w*)\}|\$([A-Za-z_]\w*)")
 _BIND_RE = re.compile(r"^([A-Za-z_]\w*)\+?=")
 _NAME_RE = re.compile(r"[A-Za-z_]\w*")
@@ -134,7 +138,7 @@ def _segments(cmd: str, *, dispatch: bool) -> list:
             if dispatch and not have and _runs_its_argument([w for w, _v in words]):
                 plain = body.replace('\\"', '"').replace("\\\\", "\\") if c == '"' else body
                 end_seg()
-                segs.append(OPEN)
+                segs.append(SUB)
                 segs.extend(_segments(plain, dispatch=True))
                 segs.append(CLOSE)
                 cur, curv, have = [")"], [")"], True       # the group's tail starts here
@@ -178,7 +182,7 @@ def _segments(cmd: str, *, dispatch: bool) -> list:
                         break
                     body_lines.append(line)
                 if fed:
-                    segs.append(OPEN)
+                    segs.append(SUB)
                     segs.extend(_segments("\n".join(body_lines), dispatch=True))
                     segs.append(CLOSE)
             heredocs = []
@@ -275,12 +279,20 @@ def _bound_once(segs: list) -> "set[str] | None":
     before or after the first, makes the variable unresolved."""
     counts: "dict[str, int]" = {}
     bare: "set[str]" = set()
+    groups: "list[bool]" = []                 # open groups: is each a child shell
     for s in segs:
+        if s in (OPEN, SUB):
+            groups.append(s == SUB)
+            continue
+        if s == CLOSE:
+            if groups:
+                groups.pop()
+            continue
         if s in _MARKERS:
             continue
         raw = [w for w, _v in s]
         head = strip_prefix(list(raw))
-        if head and head[0] in _REBINDS:
+        if head and head[0] in _REBINDS and not any(groups):
             return None
         for w in raw:
             m = _BIND_RE.match(w)
@@ -374,6 +386,7 @@ def calls(cmd: str, cwd: str = "", *, dispatch: bool = False) -> "list[Call]":
     in_list: "list[str]" = []        # names `known` gained in the current top-level list
     lead, all_and, after_seg, piped_in = True, True, False, False
     saved: "list[tuple[bool, bool, bool, bool]]" = []   # the state at each open `( … )`
+    child: "list[bool]" = []         # per open `( … )`: is it a child shell (SUB)
     cond = 0                         # open `if` / `case` statements
 
     def close(kind: str) -> "int | None":
@@ -388,23 +401,30 @@ def calls(cmd: str, cwd: str = "", *, dispatch: bool = False) -> "list[Call]":
         if after_seg and not saved:
             scoped.clear(); in_list.clear(); lead, all_and = True, True
 
+    def visible() -> "dict[str, str]":
+        # inside a child shell the parent's unexported variables are not set
+        return {} if any(child) else {**known, **scoped}
+
     def resolve(arg: str) -> str:
         """A `cd` / `-C` argument holding `$`, with what is resolved here expanded."""
-        return expand(arg, {**known, **scoped}) if dispatch else arg
+        return expand(arg, visible()) if dispatch else arg
 
     for n, seg in enumerate(segs):
-        if seg == OPEN:
+        if seg == OPEN or seg == SUB:
             new_list()
             after_seg = False                # the group is the next element of this list
             stack.append(here)
             saved.append((lead, all_and, after_seg, piped_in))
             lead, all_and, after_seg, piped_in = True, True, False, False
             kinds.append("("); open_groups.append(len(kinds) - 1); pending = None
+            child.append(seg == SUB)
             continue
         if seg == CLOSE:
             here = stack.pop() if stack else here
             if saved:
                 lead, all_and, after_seg, piped_in = saved.pop()
+            if child:
+                child.pop()
             pending = close("(")
             continue
         if seg == PIPE:
@@ -491,5 +511,5 @@ def calls(cmd: str, cwd: str = "", *, dispatch: bool = False) -> "list[Call]":
             verb = w[k] if k < len(w) else None
         out.append(Call(tuple(w), here, assigns, verb, repo, view,
                         enclosing=tuple(open_groups), closer_of=closes, assign_view=assign_view,
-                        resolved={**known, **scoped} if dispatch else {}))
+                        resolved=visible() if dispatch else {}))
     return out
