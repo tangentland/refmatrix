@@ -165,12 +165,16 @@ Base is green's `6299c231`, where I1.c is merged. The RED sha is `0a6c0819` on
 `red-h1c1-fold`. The lane log is `h1c1-fold-red-0a6c0819.log` (group A, AC power,
 `--timeout=900`): the five task files plus the nine repo guards give **31 failed, 554 passed,
 1 skipped**. Every failure is one of the new or amended cases, and no guard failed.
-{#fold-summary}
+At `4be1a434` the bsd-pass case left the fold (lead) and `test_detection[unmatched]` moves only a
+count (green-h1c1's catch: a fifth `.yyq` crosses MIN_FILES). Log `h1c1-fold-red-4be1a434.log`,
+`test_hooks.py`, `test_composition.py` and the nine guards: 29 failed (the RED set), 467 passed,
+no guard failed. On green's `e9f0512d` plus that commit (`f2a725cd`), `test_detection` and
+`test_hooks.py`: 100 passed (`h1c1-fold-on-green-f2a725cd.log`). {#fold-summary}
 
 | case | finding | E line at `6299c231` |
 |---|---|---|
-| `test_hooks.py::test_core_preamble[13 roles]` | B1, amended AC-7 | `0 canonical overlay line(s); want exactly one: 'If your preloaded skills do not include ...'` (ch-bsd also: `lacks the bsd-pass fallback`) |
-| `test_core_preamble_fails_on_a_planted_input[9 plants]` (new plants: canonical-removed, canonical-twice, bsd-pass-fallback-removed) | B1 | `the unplanted core is not clean` |
+| `test_hooks.py::test_core_preamble[13 roles]` | B1, amended AC-7 | `0 canonical overlay line(s); want exactly one: 'If your preloaded skills do not include ...'` |
+| `test_core_preamble_fails_on_a_planted_input[8 plants]` (new plants: canonical-removed, canonical-twice) | B1 | `the unplanted core is not clean` |
 | `test_composition.py::test_overlay_skill[uncomposed-init-force]` | B1 probe 1 | `the refreshed ch-bsd core does not point at its overlay` |
 | `…::test_overlay_skill[composed-core-line]` | B1 | `the ch-test-engineer core lacks the canonical line` |
 | `test_repo_hooks_in_sync.py::test_this_checkouts_agents_reach_their_overlays` | B1 probe 2 | `installed agents without the canonical overlay line (L332): ch-alignment.md …` |
@@ -202,10 +206,14 @@ Base is green's `6299c231`, where I1.c is merged. The RED sha is `0a6c0819` on
 `__pycache__` was cleared after the batch. The scratch branches `scratch-fold-mut-*` are
 local only and must never be merged. {#fold-mutations}
 
-**Traps for the lead (fold).**
+**Traps for the lead (fold).** Accepted as the contract (lead, 2026-11-29). F1: one verbatim
+line, because the 100-column limit is soft and this is Markdown. F2: at the rebase onto I1.d,
+the bsd-pass fallback may wrap but must occur exactly once (I1.d's sentence with the
+fallback).
 - **F1 One line.** The canonical overlay line must be ONE line, verbatim. It cannot wrap,
   even though `ch-performance-tuner`'s line is about 125 columns.
-- **F2 The bsd-pass fallback** is matched with whitespace collapsed, so it may wrap.
+- **F2 The bsd-pass fallback** moved to H1.c1's rebase onto I1.d (lead, L332 scope): the
+  sentence is I1.d's and is not on `6299c231`.
 - **F3 Unmatched format.** `unmatched` is pinned as a sorted list of extensions. A dict with
   non-count values would fail the test.
 - **F4 Cells-only wording.** The cells-only line must carry `.py`, `python` and
