@@ -623,9 +623,16 @@ def proj_daemon(monkeypatch):
     base, proj, root = _new_project("r6d-")
     monkeypatch.setenv("REFMATRIX_ROOT", str(root))
     monkeypatch.delenv("RMX_PARTITION", raising=False)
-    pid = dm.spawn_daemon_subprocess(root, watch_root=[])
-    assert pid and dm.ping(root), "fixture: the daemon did not come up"
-    rmx_sandbox.register_spawn(pid, root, "31.1 R6 F5 ingest_path op leg")
+    try:
+        pid = dm.spawn_daemon_subprocess(root, watch_root=[])
+        assert pid and dm.ping(root), "fixture: the daemon did not come up"
+    except BaseException:
+        # A spawn that times out under load can leave its daemon half up (lane
+        # `311r6-l325-r6`: "did not start within 30.0s", then a leak): stop it before failing.
+        dm.stop_daemon(root)
+        shutil.rmtree(base, ignore_errors=True)
+        raise
+    rmx_sandbox.register_spawn(pid, root, "31.1 R6 daemon-op legs")
     yield base, proj, root
     if dm.ping(root):
         dm.stop_daemon(root)
