@@ -1141,7 +1141,7 @@ def test_post_leg_merge_scope(into):
     env = iu.checks_repo(root, proj, _base_files(), git_hooks=False)
     hooks = json.loads((proj / ".claude" / "settings.json").read_text())["hooks"]
     target = "master"
-    if into == "task-branch":
+    if into.startswith("task-branch"):
         iu.git_ok(proj, "checkout", "-q", "-b", "task-x", env=env)
         target = "task-x"
     iu.git_ok(proj, "checkout", "-q", "-b", "topic", env=env)
