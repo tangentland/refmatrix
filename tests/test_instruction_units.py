@@ -790,7 +790,10 @@ def test_replay_names_unmeasurable_binds(case, proj):
 _TE, _IM, _AR, _BSD = "ch-test-engineer", "ch-implementer", "ch-architect", "ch-bsd"
 _SKILLS = {
     "release-deploy": ("L", (), 10_000,
-                       (("checklist-release", "Edit", "main", "store", "gate", None),
+                       # L329 (1) B1: the version bump as the lead types it (Bash `sed -i`),
+                       # and MultiEdit / Write of the version line, beside the Edit.
+                       (("checklist-release", ("Edit", "MultiEdit", "Write", "Bash"), "main",
+                         "store", "gate", None),
                         ("checklist-deploy", "Bash", "main", None, "gate", None))),
     "lane-verify": ("L", (_TE, _IM, _BSD), 6_000,
                     (("checklist", "Bash", "main", None, "context", "gate"),)),
@@ -863,10 +866,17 @@ def test_first_skills_are_units(sid):
         gate = instructions.load_unit(files[0])
         assert gate.kind == "inject", (sid, anchor, gate.kind)
         assert instructions.section(unit.body, anchor), f"{sid} has no `{{#{anchor}}}` section"
+        # `tool` is one tool or a set (L329 (1)): every bind names tools of the set, and every
+        # tool of the set is reached by some bind.
+        tools = (tool,) if isinstance(tool, str) else tuple(tool)
+        for t in tools:
+            assert any(re.fullmatch(str(b.get("tool")), t) for b in gate.bind), (
+                f"{gate.id}: no bind reaches the tool {t} ({sid}#{anchor} binds {tools})")
         for i, b in enumerate(gate.bind):
             where_b = f"{gate.id} bind[{i}]"
             assert b.get("event") == "PreToolUse", (where_b, b)
-            assert re.fullmatch(str(b.get("tool")), tool), (where_b, "tool", b.get("tool"), tool)
+            assert any(re.fullmatch(str(b.get("tool")), t) for t in tools), (
+                where_b, "tool", b.get("tool"), tools)
             assert b.get("who", "any") == who, (where_b, "who", b.get("who", "any"), who)
             if where is not None:
                 assert b.get("where") == where, (where_b, "where", b.get("where"), where)
