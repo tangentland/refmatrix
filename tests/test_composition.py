@@ -453,9 +453,11 @@ def test_detection(case, site):
         assert unmatched_exts(stacks_of(proj).get("unmatched")) == [".zzq"], stacks_of(proj)
         assert has_line(out, ".zzq", "6"), f"the unmatched group is not printed:\n{out}"
         before = (proj / FLAGS).read_bytes()
-        write(proj, {"z/f6.zzq": "z\n", "y/f4.yyq": "y\n"})
-        git(proj, "add", "--", "z/f6.zzq", "y/f4.yyq")
-        git(proj, "commit", "-q", "-m", "one more of each")
+        # only a count moves: .zzq 6 -> 7 (one more .yyq would cross MIN_FILES and rightly
+        # add .yyq to `unmatched`, green-h1c1's catch on 0a6c0819)
+        write(proj, {"z/f6.zzq": "z\n"})
+        git(proj, "add", "--", "z/f6.zzq")
+        git(proj, "commit", "-q", "-m", "one more .zzq")
         out = ok(apply(root, site))
         assert (proj / FLAGS).read_bytes() == before, (
             "the flags file changed on a commit that only moved counts:\n"
