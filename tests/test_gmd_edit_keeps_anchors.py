@@ -769,6 +769,17 @@ def _b1_measure(root: Path, d: str, citer: str, target: str) -> dict:
             "SELECT count(*) FROM entity_links el JOIN entities o ON o.id = el.entity_id "
             "JOIN entities c ON c.id = el.concept_id WHERE o.name = ? AND c.name = 'note-manual'"),
             (sec,)),
+        "default rmx link note-free on #sec": _b1_count(root, (
+            "SELECT count(*) FROM entity_links el JOIN entities o ON o.id = el.entity_id "
+            "JOIN entities c ON c.id = el.concept_id WHERE o.name = ? "
+            "AND c.name IN ('note-free', 'note_free')"), (sec,)),
+        "note-free / note_free pinned": _b1_count(root, (
+            "SELECT count(*) FROM entities WHERE name IN ('note-free', 'note_free') "
+            "AND protected = 1"), ()),
+        "--no-protect rmx link note-loose on #sec": _b1_count(root, (
+            "SELECT count(*) FROM entity_links el JOIN entities o ON o.id = el.entity_id "
+            "JOIN entities c ON c.id = el.concept_id WHERE o.name = ? "
+            "AND c.name IN ('note-loose', 'note_loose')"), (sec,)),
         "#sec pinned": _b1_count(root, "SELECT count(*) FROM entities WHERE name = ? "
                                        "AND protected = 1", (sec,)),
         "learned query/zanzibar on #sec": _b1_count(root, (
@@ -787,18 +798,39 @@ def _b1_plant(d: str) -> None:
     _invoke(["link", "--no-protect", "note-manual", f"{d}#sec"])
     _invoke(["add", "concept", "query/zanzibar"])
     _invoke(["link", "--no-protect", "query/zanzibar", f"{d}#sec"])
+    # L328 (amends L326): for the body-link types the catalog keeps no provenance, so the pin
+    # IS the provenance. A DEFAULT `rmx link` protects (the layer that outlives ingester
+    # re-runs) and survives; a `--no-protect` link is cleared with the stale links. Both
+    # concepts start unpinned (`--no-protect` add); the default link pins its endpoints, so
+    # the anchor is unpinned again afterwards (`rmx unprotect`), leaving the pin variants to the
+    # caller.
+    _invoke(["add", "concept", "--no-protect", "note-free"])
+    _invoke(["link", "note-free", f"{d}#sec"])
+    _invoke(["unprotect", f"{d}#sec"])
+    _invoke(["add", "concept", "--no-protect", "note-loose"])
+    _invoke(["link", "--no-protect", "note-loose", f"{d}#sec"])
 
 
 
-def _b1_assert(before: dict, after: dict, d: str, target: str, what: str) -> None:
+def _b1_assert(before: dict, after: dict, d: str, target: str, what: str, *,
+               pinned: bool = False) -> None:
     pre = {k: v for k, v in before.items() if not v and k not in (
-        "quokka on #sec", "narwhal on #sec", "part-of child->root", "#sec pinned")}
+        "quokka on #sec", "narwhal on #sec", "part-of child->root", "#sec pinned",
+        "note-free / note_free pinned")}
     assert not pre, f"fixture ({what}): the first version did not write {sorted(pre)}: {before}"
-    assert not before["#sec pinned"], f"fixture ({what}): the plant pinned #sec: {before}"
+    assert bool(before["#sec pinned"]) == pinned, \
+        f"fixture ({what}): #sec pinned={before['#sec pinned']}, expected {pinned}: {before}"
+    # L326: the delete is keyed on a link's provenance, never on the row's `protected` flag;
+    # a pinned anchor keeps its pin and its row and loses its stale GMD links like any other.
+    assert bool(after["#sec pinned"]) == pinned, \
+        f"{what}: #sec's pin changed across the edit (pinned={pinned}): {after}"
     gone = ["zanzibar on #sec", "zebrafish on #sec", f"depends-on {d}->{target}",
-            "part-of child->#sec"]
+            "part-of child->#sec", "--no-protect rmx link note-loose on #sec"]
     new = ["quokka on #sec", "narwhal on #sec", "part-of child->root"]
-    kept = ["inbound from citer", "manual note-manual on #sec", "learned query/zanzibar on #sec"]
+    assert before["note-free / note_free pinned"], \
+        f"fixture ({what}): the default `rmx link` did not pin note-free: {before}"
+    kept = ["inbound from citer", "manual note-manual on #sec", "learned query/zanzibar on #sec",
+            "default rmx link note-free on #sec", "note-free / note_free pinned"]
     bad = {k: after[k] for k in gone if after[k]}
     assert not bad, f"{what}: the old version's links survived the edit: {bad} (all: {after})"
     missing = [k for k in new if not after[k]]
@@ -815,9 +847,12 @@ def _b1_ingest_gmd(proj: Path, root: Path, paths: "list[Path]") -> str:
 B1_ROUTES = {**ROUTES, "ingest-gmd": _b1_ingest_gmd}
 
 
-@pytest.mark.parametrize("route", sorted(B1_ROUTES))
+@pytest.mark.parametrize("route, pin", [
+    *[(r, False) for r in sorted(B1_ROUTES)],
+    ("sync", True),          # L326: `rmx protect adoc#sec` before the edit
+])
 def test_b1_an_in_place_edit_drops_the_old_versions_links_and_keeps_inbound_and_pinned(
-        proj_inproc, route):
+        proj_inproc, route, pin):
     base, proj, root = proj_inproc
     run = B1_ROUTES[route]
     docs = proj / "docs"
@@ -827,12 +862,15 @@ def test_b1_an_in_place_edit_drops_the_old_versions_links_and_keeps_inbound_and_
     b = _write(docs / "b.md", B_MD)
     run(proj, root, [c, a, b])
     _b1_plant("adoc")
+    if pin:
+        _invoke(["protect", "adoc#sec"])
     sec0 = _ids(root, "adoc#sec")
     before = _b1_measure(root, "adoc", "bdoc", "cdoc")
     _write(a, _b1_doc("adoc", v2=True))
     run(proj, root, [a])
     assert _ids(root, "adoc#sec") == sec0, f"via {route}: adoc#sec has a new id"
-    _b1_assert(before, _b1_measure(root, "adoc", "bdoc", "cdoc"), "adoc", "cdoc", f"via {route}")
+    _b1_assert(before, _b1_measure(root, "adoc", "bdoc", "cdoc"), "adoc", "cdoc",
+               f"via {route}" + (" (adoc#sec pinned)" if pin else ""), pinned=pin)
 
 
 def test_b1_bridge_an_in_place_edit_drops_the_old_versions_links(memdir):
@@ -980,3 +1018,50 @@ def test_m1_foreground_watch_prints_anchors_removed(proj_inproc):
             p.wait(timeout=10)
     assert _term(text, "anchors_removed") == 1 and "adoc#sec" in text, \
         f"the foreground watcher's batch line does not print anchors_removed naming adoc#sec:\n{text}"
+
+
+# =============================================================================================
+# B1 coref leg (red-311r6 brief (b), 2026-11-28): the bridge's re-derive clears the old
+# version's coref links on the kept memory row, and keeps another memory's
+# =============================================================================================
+
+_COREF_V1 = "The walrus sleeps on the ice. The walrus eats fish. It swims fast. It dives deep."
+_COREF_V2 = _COREF_V1.replace("walrus", "narwhal")
+
+
+def _coref_links(root: Path, term: str, memory: str) -> int:
+    return _rows(root, (
+        "SELECT count(*) FROM entity_links el JOIN linkage_types lt ON lt.id = el.linkage_id "
+        "JOIN entities c ON c.id = el.concept_id JOIN entities e ON e.id = el.entity_id "
+        "WHERE lt.name = 'coref' AND c.name = ? AND e.kind = 'memory' AND e.name = ?"),
+        (term, memory))[0][0]
+
+
+def test_b1_bridge_coref_links_of_the_old_version_go_and_another_memorys_stay(
+        memdir, monkeypatch):
+    """`RMX_INGEST_COREF=1` (the coref knob, off by default): memory m's prose resolves `It`
+    to walrus, so the bridge writes `coref` walrus -> m; memory n has its own walrus prose,
+    so walrus -> n too. m's edit swaps walrus for narwhal: walrus -> m goes, narwhal -> m is
+    written, and n's walrus -> n (n untouched, resume-skipped) stays."""
+    monkeypatch.setenv("RMX_INGEST_COREF", "1")
+    base, root, d = memdir
+    head = ('---\ngmd: "0.1"\nid: m\ntitle: "m"\ntags: [project]\nmetadata:\n'
+            "  type: feedback\n---\n# m {#root}\n\n")
+    _write(d / "m.md", head + _COREF_V1 + "\n\n## Sec {#sec}\n\nsection prose of m.\n")
+    _write(d / "n.md", N_MD + "\n" + _COREF_V1 + "\n")
+    _bridge(d)
+    m0 = _memory(root, "m")
+    before = {"walrus->m": _coref_links(root, "walrus", "m"),
+              "walrus->n": _coref_links(root, "walrus", "n")}
+    assert m0 and all(before.values()), f"fixture: no coref links were written: {before}"
+    _write(d / "m.md", head + _COREF_V2 + "\n\n## Sec {#sec}\n\nsection prose of m.\n")
+    _bridge(d)
+    m1 = _memory(root, "m")
+    assert m1 and m1[0] == m0[0], f"the memory row m changed id: {m0} -> {m1}"
+    after = {"walrus->m": _coref_links(root, "walrus", "m"),
+             "narwhal->m": _coref_links(root, "narwhal", "m"),
+             "walrus->n": _coref_links(root, "walrus", "n")}
+    assert after["walrus->m"] == 0, f"m's old coref link survived the edit: {after}"
+    assert after["narwhal->m"] > 0, f"m's new coref link is missing: {after}"
+    assert after["walrus->n"] == before["walrus->n"], \
+        f"another memory's coref link changed with m's edit: before {before}, after {after}"
