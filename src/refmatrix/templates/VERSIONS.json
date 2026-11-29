@@ -1,0 +1,470 @@
+{
+  "about": "Every released (version, source_sha) of each packaged instruction file, oldest first; append-only, written by scripts/template-versions.py (task-H1.c D7, L241)",
+  "files": {
+    "agents/ch-alignment.md": [
+      {
+        "sha": "e6c7b443859436b6b16595f392e69f87e0ab7bc4f8810dfdaa71393adc44217e",
+        "version": "1.0.0"
+      }
+    ],
+    "agents/ch-architect.md": [
+      {
+        "sha": "4ec43a45db74a3dca7f9205ca895be606a4bd10e85ca73a6c19fcbca208cb2c1",
+        "version": "1.0.0"
+      }
+    ],
+    "agents/ch-bsd.md": [
+      {
+        "sha": "f9aed069116eaa4ca13ad49a01a38add4070f92f7552b0c215eac4258f3a5687",
+        "version": "1.0.0"
+      },
+      {
+        "sha": "2b78f9d893f150c9cacce5aa40678d71ca162fea45834788543ff258a9b68aee",
+        "version": "2.0.0"
+      }
+    ],
+    "agents/ch-code-reviewer.md": [
+      {
+        "sha": "01d656b6161408d3d3c681936556898b106f1c30a4cba4e82587fd5f1c469211",
+        "version": "1.0.0"
+      }
+    ],
+    "agents/ch-doc-writer.md": [
+      {
+        "sha": "30769815bf141eadcd12cd5337d624ae062620f9ea9274a881f1c6429b7955e2",
+        "version": "1.0.0"
+      }
+    ],
+    "agents/ch-gap-master.md": [
+      {
+        "sha": "d7950e0613ab1e858066c5dbf608936afd611a8272279fd19b15f286725b7b04",
+        "version": "1.0.0"
+      }
+    ],
+    "agents/ch-implementer.md": [
+      {
+        "sha": "b31c21b6c35ecc2f4e1e407d0bbbc4ed7fe7d5329083bded4cbceae175fddacd",
+        "version": "1.0.0"
+      }
+    ],
+    "agents/ch-performance-tuner.md": [
+      {
+        "sha": "a75665fb66aa50668f21743305878c21e6fd11c31a0b4086c58b730c57b4c13e",
+        "version": "1.0.0"
+      }
+    ],
+    "agents/ch-security-auditor.md": [
+      {
+        "sha": "ea252d1abb760f1ac651ab985700819b3f7255e6cb57c30dfe1fd081cfb43af0",
+        "version": "1.0.0"
+      }
+    ],
+    "agents/ch-test-engineer.md": [
+      {
+        "sha": "fdc4bd8bee613b80728c2399171dc490c2c2870a4cf45f2d92c8d7c09bd89c07",
+        "version": "1.0.0"
+      }
+    ],
+    "agents/ch-work-summary.md": [
+      {
+        "sha": "a7390bfa38e793e4c81ccbf387421c7ae3ca8a35aeefc369d8efc38240295c21",
+        "version": "1.0.0"
+      }
+    ],
+    "agents/general-purpose.md": [
+      {
+        "sha": "2fe9955a6213f2143184e21131f70441d55685e43396773bf8f65fa1ee614de6",
+        "version": "1.0.0"
+      }
+    ],
+    "agents/gmd-curator.md": [
+      {
+        "sha": "14184df7d5ae7a57e6a3ca6f2a4a97f4c0e946d3bd1611165216f5f6366aa38c",
+        "version": "0.0.0"
+      },
+      {
+        "sha": "8fc6d99cc0a9d004aca166b92ff743b68b0b518c0da0574ebfb1c8e4240452e1",
+        "version": "1.0.0"
+      }
+    ],
+    "checks/open-findings.md": [
+      {
+        "sha": "b97dfbfce4d0682de8f564ba2fb3c456d1c97adcefa3d545c5d7065d5ce81922",
+        "version": "1.0.0"
+      }
+    ],
+    "checks/pop-in-commit.md": [
+      {
+        "sha": "60ca4001a47ac0e7f8bba04962aa4e4c33468e223327129bf6df71e965d9cd6b",
+        "version": "1.0.0"
+      }
+    ],
+    "checks/registry-row.md": [
+      {
+        "sha": "edf78273ef8023f61ab9bf1c6550ffb83aa8f1706a72046cd8e69032015824b5",
+        "version": "1.0.0"
+      }
+    ],
+    "checks/self-audit-section.md": [
+      {
+        "sha": "ee312417f0a17903f617c77b5919e89843e513f513056691d3a74c7cb506e2bb",
+        "version": "1.0.0"
+      }
+    ],
+    "commands/ch-analyze.md": [
+      {
+        "sha": "bad3c85cbb78b6e8912d8a9d7a793cc93452ba1dc851a9b7715c210b732dac97",
+        "version": "1.0.0"
+      }
+    ],
+    "commands/ch-audit.md": [
+      {
+        "sha": "19ed8853fde2ec8d14bc664ff4a9f16141a3825b6674ad12b766c4a64f69ea3b",
+        "version": "1.0.0"
+      }
+    ],
+    "commands/ch-bsd.md": [
+      {
+        "sha": "1fe15db6f501e44a41876f320e9cdc944ed114ad41b05c6882f831125c1eac91",
+        "version": "1.0.0"
+      },
+      {
+        "sha": "9442ff0f548e7a5f61aa3b4627cd3076b78e90bfc9659cb4c36718ccdbf7e848",
+        "version": "1.0.1"
+      }
+    ],
+    "commands/ch-clarify.md": [
+      {
+        "sha": "27708868195feb35e6d9878118da1ed70ffc785036ea31b20b415ea432aff13e",
+        "version": "1.0.0"
+      }
+    ],
+    "commands/ch-constitution.md": [
+      {
+        "sha": "bb89aaaf79aa7e1a879df1ca58ffa916b95f59d6968c800b99a6ae73ac7003db",
+        "version": "1.0.0"
+      }
+    ],
+    "commands/ch-crucible.md": [
+      {
+        "sha": "7d80dc1a3589db13800f9a7131a684c4a0ca85ad5af5d0502349c747b642326f",
+        "version": "1.0.0"
+      }
+    ],
+    "commands/ch-handoff.md": [
+      {
+        "sha": "767f300f585dec9c36fd26185d37d51bcd538f47c72452cc6eee2091630a2d44",
+        "version": "1.0.0"
+      }
+    ],
+    "commands/ch-implement.md": [
+      {
+        "sha": "f1729ff5763ac094dd0d932fd054c1f77dda50351a1466c70c91cb03631b4c87",
+        "version": "1.0.0"
+      }
+    ],
+    "commands/ch-plan.md": [
+      {
+        "sha": "2b485eca8eb631aa7bc5888f40823832f9a6b50288a4cdfd2c69795d935112e5",
+        "version": "1.0.0"
+      }
+    ],
+    "commands/ch-review.md": [
+      {
+        "sha": "8b218435bd348addfcbc755d8f82c83f49fe6b8baba771e23d1ed0331a029854",
+        "version": "1.0.0"
+      }
+    ],
+    "commands/ch-specify.md": [
+      {
+        "sha": "9f9a2171ebb780b7fcf4864f84115b945eb5dba40aa43466561a6ace7f531133",
+        "version": "1.0.0"
+      }
+    ],
+    "commands/ch-tasks.md": [
+      {
+        "sha": "b83bc8c2bb7fced76d9b817d771f28864e7f01acc8efabceb26825a77ea7b1cf",
+        "version": "1.0.0"
+      }
+    ],
+    "commands/ch-test-gen.md": [
+      {
+        "sha": "caf1c9daf7944c461dd36463724a19adbc0bf000a0393b06a73cbe2e9f2f2937",
+        "version": "1.0.0"
+      }
+    ],
+    "commands/commit-state.md": [
+      {
+        "sha": "682951fad56a1896a03daca55d95e90f0270fa2b1343c1ded7f23026a57cbf57",
+        "version": "0.0.0"
+      },
+      {
+        "sha": "24f661cf6b4bec74fa8529ceb6940e294f86413f6e9db73956a4fbfe66452911",
+        "version": "1.0.0"
+      }
+    ],
+    "commands/detour.md": [
+      {
+        "sha": "432f7de881db71da87933d221740d3984bf64eae599898bf386f2a74cd2f7ce3",
+        "version": "0.0.0"
+      },
+      {
+        "sha": "5a5ecae64c7d786f426ae41c4a434396572b6901f6f204b6fb4ad39d6b8b7236",
+        "version": "1.0.0"
+      }
+    ],
+    "commands/recall-state.md": [
+      {
+        "sha": "a70d06e7f8a5d076a4629662c81e152e61d9726fc3c14511b2342d7fbcc49b1b",
+        "version": "0.0.0"
+      },
+      {
+        "sha": "a2859e242d42215c5013a2d7d759678061f4c5f44f4ec39b96497f7ab18d4efd",
+        "version": "1.0.0"
+      }
+    ],
+    "commands/return.md": [
+      {
+        "sha": "a08a513ec0d5093c10f3bff261bafddb57e731ec39eaa608a1d8d8651f3ee11a",
+        "version": "0.0.0"
+      },
+      {
+        "sha": "9306392b68e61a957dda4bb89637473eedc0e78b176eee3ddd2733255ad86fdc",
+        "version": "1.0.0"
+      }
+    ],
+    "commands/save-state.md": [
+      {
+        "sha": "5315ee89b8c3001037a415d1ec98c5c1c98dd0380df09296ff2e6908a3b59350",
+        "version": "0.0.0"
+      },
+      {
+        "sha": "4f3b9885e1f8796269c999540def56b343aea8badd22ba1d9c6c028ac19ba9c0",
+        "version": "1.0.0"
+      }
+    ],
+    "commands/stash-list.md": [
+      {
+        "sha": "6504e19a1a40a18b528510286415dc050956722f07ce84912febcda39ad1cf57",
+        "version": "0.0.0"
+      },
+      {
+        "sha": "a6828e554fd7ae4508a48b8a130d0b9444f3d5aeb5fa5622449ed993ac21910d",
+        "version": "1.0.0"
+      }
+    ],
+    "commands/stash-pop.md": [
+      {
+        "sha": "40fbe8ebac268c9b8e540adaf55cfa352b4cd4df9244b95ba824f8ac39d36c7e",
+        "version": "0.0.0"
+      },
+      {
+        "sha": "053bed56383d1e985d74480dce69d1870257beba2bd7e72e6eb159fadd83a507",
+        "version": "1.0.0"
+      }
+    ],
+    "commands/stash.md": [
+      {
+        "sha": "c704cc8f4b3989cc60c797b208c7c989da7230872123059a4405730a5a69270e",
+        "version": "0.0.0"
+      },
+      {
+        "sha": "a819e2cb841b7b3e408faa843a3aca6d3caae79cd0de3a1fed4d6c0be29943a8",
+        "version": "1.0.0"
+      }
+    ],
+    "practices/tdd/checks/never-red.md": [
+      {
+        "sha": "31e5effcba556379a730a0d896ff1bfbca3d24e6cb3969845e384e2a31efa103",
+        "version": "1.0.0"
+      }
+    ],
+    "practices/tdd/checks/seen-failing.md": [
+      {
+        "sha": "d444ecbd37f2adbb1a9a7e7441a1df0a964980eafc46f39f4450d47afbe81d63",
+        "version": "1.0.0"
+      }
+    ],
+    "practices/tdd/practice.md": [
+      {
+        "sha": "37e0a457376b79e5044aa611a650c21b1bc1ffc1b3eebc2216b99ff9cb62d226",
+        "version": "1.0.0"
+      }
+    ],
+    "practices/tdd/skills/dispatch-red-green/SKILL.md": [
+      {
+        "sha": "4b0ee891faf06dae6260c8bac093595d66812b3aefd56854548d3b2123a8ec71",
+        "version": "1.0.0"
+      }
+    ],
+    "practices/tdd/skills/mutation-loop/SKILL.md": [
+      {
+        "sha": "7ceb4636af59a7e3ff6ab19440902ab8991743d8b2bc8e87f2180f8c91a97726",
+        "version": "1.0.0"
+      }
+    ],
+    "practices/tdd/triggers/commit-before-mutation.md": [
+      {
+        "sha": "a63e6dd0a5c2e333d5bd009c0f14852cdf09326d63afa1e65a262212b6bb3c91",
+        "version": "1.0.0"
+      }
+    ],
+    "practices/tdd/triggers/dispatch-red-green-gate.md": [
+      {
+        "sha": "ab67ac361b53bef1adfd762b31456d511578cf7d6defcbafb4982fd17bc160b8",
+        "version": "1.0.0"
+      }
+    ],
+    "practices/tdd/triggers/mutation-loop-gate.md": [
+      {
+        "sha": "86d6290d407c254baca7b47fa31c7885b5fc79f6e73fdc1bd76303357b32b931",
+        "version": "1.0.0"
+      }
+    ],
+    "practices/tdd/triggers/no-skipped-groups.md": [
+      {
+        "sha": "edafeadcabc56ebec34af5da9c73e0e76cc887d6d0ac08aff2d79f6da178f510",
+        "version": "1.0.0"
+      }
+    ],
+    "practices/tdd/triggers/test-output-to-file.md": [
+      {
+        "sha": "cfe268c3774053db138e97a36da861b2cc8d516713a5c4a2d6509176b8d94292",
+        "version": "1.0.0"
+      }
+    ],
+    "rules/stack-docker.md": [
+      {
+        "sha": "9438ec60cd2baeb52baea1384e0c143a9336f5e97efa353655c6d0064c87589d",
+        "version": "1.0.0"
+      }
+    ],
+    "skills/brief/SKILL.md": [
+      {
+        "sha": "5870631ad3ab8a2e74a8cdef53903098b6cb1b32c63851fac83ed44c46509acb",
+        "version": "1.0.0"
+      }
+    ],
+    "skills/bsd-pass/SKILL.md": [
+      {
+        "sha": "ea86ffcc99174e0340f98081d76d3144f5bdef67eed5a89d3c8ad557802a6f94",
+        "version": "1.0.0"
+      },
+      {
+        "sha": "1f0cba82c0343a6682e99c7d239a5a6c1341ba9361223d84ec31ceacb5abffda",
+        "version": "2.0.0"
+      }
+    ],
+    "skills/ch-bsd-node/SKILL.md": [
+      {
+        "sha": "a0eef106b18abe7dab3866abe5e52c294a4739fa9dff2e033128d04af27d2b14",
+        "version": "1.0.0"
+      },
+      {
+        "sha": "4495285f03f323e2b6cd502d221ba212ce62e5395db990a792f569d83fc4cd48",
+        "version": "1.1.0"
+      }
+    ],
+    "skills/ch-bsd-python/SKILL.md": [
+      {
+        "sha": "b34115300406684ec7f3d5b7eca4e326c70a3ea498f9f4e0646f177dffe3cdb4",
+        "version": "1.0.0"
+      },
+      {
+        "sha": "6a09a6e3dc76c309a75e1f6dd2bc29be153fb66520d4e1fd953f6dc248b8ffc3",
+        "version": "1.1.0"
+      }
+    ],
+    "skills/ch-code-reviewer-node/SKILL.md": [
+      {
+        "sha": "b61d2f810f7dac385e8a69950cf2d519ce72cd1211b2811d2c3779c02fe3dbb9",
+        "version": "1.0.0"
+      }
+    ],
+    "skills/ch-code-reviewer-python/SKILL.md": [
+      {
+        "sha": "4a63780bfeb68d7bfa6ed4f06d8f95865e7ecfd469a015cf7475fb6dcfa33731",
+        "version": "1.0.0"
+      }
+    ],
+    "skills/ch-performance-tuner-node/SKILL.md": [
+      {
+        "sha": "20a1262ea01e375a1c2cf2d633cc1a9ca8f0a87b893238b0373970dc02f7ad03",
+        "version": "1.0.0"
+      }
+    ],
+    "skills/ch-performance-tuner-python/SKILL.md": [
+      {
+        "sha": "a057bec379ba8b5d73a24439f61a93b324f143e50e5f284d9dfde7b1d569ee4c",
+        "version": "1.0.0"
+      }
+    ],
+    "skills/ch-security-auditor-docker/SKILL.md": [
+      {
+        "sha": "9373901fd287af0c21b6ef0a9193a2016b82d7902bc49e6751fb186e405f9fee",
+        "version": "1.0.0"
+      }
+    ],
+    "skills/ch-security-auditor-node/SKILL.md": [
+      {
+        "sha": "ba3d3ff05102c91f8176ad48d1f91ec17ffe90ba98a3a6d72d214c8f0e189bf8",
+        "version": "1.0.0"
+      }
+    ],
+    "skills/ch-security-auditor-python/SKILL.md": [
+      {
+        "sha": "cdbb4682d72e2b61fc24a3ce388052f94d9e06e2b2341449df6cd688aac667df",
+        "version": "1.0.0"
+      }
+    ],
+    "skills/ch-test-engineer-docker/SKILL.md": [
+      {
+        "sha": "dfe36a5dd41a36b6b5ca3ae1330e112af31c8ee489faa665e7761a7d50043651",
+        "version": "1.0.0"
+      }
+    ],
+    "skills/ch-test-engineer-node/SKILL.md": [
+      {
+        "sha": "306c056d4c7056b501d0562c0e40c1d18dd6f17c3928f5601571eefc86ed2cd7",
+        "version": "1.0.0"
+      }
+    ],
+    "skills/ch-test-engineer-python/SKILL.md": [
+      {
+        "sha": "b4bebe98eecfb557884490e20aeadc786c14cb0fc97284f891186862ebb7c20b",
+        "version": "1.0.0"
+      }
+    ],
+    "skills/self-audit/SKILL.md": [
+      {
+        "sha": "e7457d4ec0e92f70c2f08a020e12eca718b8e4911ac112c278af29e2c796e656",
+        "version": "1.0.0"
+      }
+    ],
+    "triggers/brief-gate.md": [
+      {
+        "sha": "0564f3d5b37cba09ff00a7d8c7f6c05365f1aa345c50390cc0be00714be099da",
+        "version": "1.0.0"
+      }
+    ],
+    "triggers/bsd-pass-gate.md": [
+      {
+        "sha": "28f6012a4d002f428391ff04194c3e18b8529bd2605ecb3f8e300bc69b208607",
+        "version": "1.0.0"
+      }
+    ],
+    "triggers/find-from-root.md": [
+      {
+        "sha": "6f9459442cf2fe39a8606bdb6aed1acab60827a036662fe08246215674ab655d",
+        "version": "1.0.0"
+      }
+    ],
+    "triggers/hub-start.md": [
+      {
+        "sha": "d9cc0cfdc3c84c7219342fa173dd045280f823704673e46c509f35eea335dcf1",
+        "version": "1.0.0"
+      }
+    ]
+  },
+  "schema": 1
+}

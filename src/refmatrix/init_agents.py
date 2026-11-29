@@ -81,37 +81,26 @@ def install_commands(project_root: Path, force: bool = False, *,
 
 
 # Frontmatter keys an installed copy may set differently from its template: the project's GMD
-# `id:` (task-H1.a AC-2) and the agent's `skills:` preload list (task-H1.b D7).
-COPY_FREE_KEYS = ("id", "skills")
+# `id:` (task-H1.a AC-2) and the agent's `skills:` preload list (task-H1.b D7). The one list is
+# `instructions.GENERATED_KEYS` (task-H1.c D7), which `strip_generated` also drops the stamp by.
+from refmatrix.instructions import GENERATED_KEYS as COPY_FREE_KEYS  # noqa: E402
 
 
 def without_free_keys(text: str) -> str:
-    """`text` with each COPY_FREE_KEYS key of its leading frontmatter block removed, together
-    with the key's continuation lines (an indented or `- ` block list); nothing else changes.
+    """`text` with its generated parts removed: each COPY_FREE_KEYS key of its leading
+    frontmatter block with the key's continuation lines (an indented or `- ` block list), and,
+    since task-H1.c2, the `metadata.installed_from` stamp and the stance region. Nothing else
+    changes.
 
     task-H1.b D7 (L271; ADR-0007 #composition-rules): task-I1.d #preloads writes each agent's
     `skills:` list by hand in the installed file until H1.c generates it and compares the copy
     with the render, so a copy that differs from its core only in that list is the core. Every
-    other frontmatter line (`tools:`, `model:`, ...) still counts: a changed `tools:` is drift."""
-    lines = text.splitlines(keepends=True)
-    if not lines or lines[0].rstrip("\n") != "---":
-        return text
-    out = [lines[0]]
-    i = 1
-    while i < len(lines):
-        ln = lines[i]
-        if ln.rstrip("\n") == "---":
-            return "".join(out + lines[i:])
-        key = ln.split(":", 1)[0] if ":" in ln and not ln[:1].isspace() else None
-        if key in COPY_FREE_KEYS:
-            i += 1
-            while i < len(lines) and lines[i].rstrip("\n") != "---" and (
-                    lines[i][:1].isspace() or lines[i].startswith("- ")):
-                i += 1
-            continue
-        out.append(ln)
-        i += 1
-    return text
+    other frontmatter line (`tools:`, `model:`, ...) still counts: a changed `tools:` is drift.
+    task-H1.c2 D7: the one implementation is `instructions.strip_generated`, which
+    `instructions.source_sha` hashes, so the copy class and the version rows never disagree on
+    what a generated part is."""
+    from refmatrix import instructions
+    return instructions.strip_generated(text)
 
 
 def template_copy_class(installed: str, template: str) -> str:

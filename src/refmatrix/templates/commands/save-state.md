@@ -3,6 +3,8 @@ description: Save state — handoff the session (commit, promote STM, memory, re
 argument-hint: "[optional one-line headline for this session]"
 allowed-tools: [Bash, Read, Write, Edit, Grep, Glob]
 model: inherit
+metadata:
+  version: 1.0.0
 ---
 
 # Save State

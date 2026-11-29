@@ -382,19 +382,165 @@ def keep_id(rendered: str, installed: str) -> str:
     return rendered.replace(a + "\n", b + "\n", 1)
 
 
-def copy_class(installed: str, rendered: str) -> str:
-    """How an installed agent or command stands against its render: `current` (equal bytes),
-    `generated` (only a project's `id:` differs), `out of sync` (the core is current, the
-    generated `skills:` line differs) or `drift` (the core itself was edited)."""
-    from refmatrix import init_agents
-    if installed == rendered:
-        return "current"
-    if init_agents.without_free_keys(installed) != init_agents.without_free_keys(rendered):
-        return "drift"
-    if skills_line(installed) == skills_line(rendered) and (
-            ("\nskills:" in installed) == ("\nskills:" in rendered)):
-        return "generated"
-    return "out of sync"
+# ---- task-H1.c2: the four classes and the one way to replace (D7, D8) --------------------------
+
+CURRENT, OUT_OF_SYNC, STALE, LOCAL_EDIT = "current", "out of sync", "stale", "local edit"
+# the writer kinds D8 classes by release rows: agents and commands of a composed project, and
+# the packaged rules and skills of every project
+VERSIONED = ("agent", "command", "packaged")
+
+
+def adopt(rendered: str, installed: str) -> str:
+    """`rendered` as THIS copy's render: the project's own `id:` kept (task-H1.a AC-2, bug-387),
+    and the copy's stamp kept when it names the same source (`installed_from` records the
+    release that wrote the copy; a later release that ships the same body does not rewrite
+    it, so no consumer's tree changes at a release that did not change its file)."""
+    from refmatrix import instructions
+    out = keep_id(rendered, installed)
+    have, want = instructions.stamp_of(installed), instructions.stamp_of(out)
+    if have and want and have != want and have.rpartition("+")[2] == want.rpartition("+")[2]:
+        out = out.replace(f'{instructions.STAMP_KEY}: "{want}"',
+                          f'{instructions.STAMP_KEY}: "{have}"', 1)
+    return out
+
+
+@dataclass
+class Standing:
+    """An installed copy against its render (task-H1.c D8). `cls` is CURRENT, OUT_OF_SYNC (the
+    source is current, a generated part differs), STALE (the source equals an older
+    VERSIONS.json row: `have` -> `want`, `major` when the pending version is a higher major) or
+    LOCAL_EDIT (it equals no row). `dropped` names the `skills:` entries a rewrite of an
+    out-of-sync agent drops (bsd-h1c1 r1 S2, L332 (3))."""
+    cls: str
+    want: "str | None" = None
+    have: "str | None" = None
+    major: bool = False
+    dropped: "list[str]" = field(default_factory=list)
+
+    def versions(self) -> str:
+        return (f"{self.have} -> {self.want}" + (" (pending major)" if self.major else ""))
+
+
+class Versions:
+    """The release rows of the package this process imports (`instructions.versions_table`)
+    and the template file each installed path comes from."""
+
+    def __init__(self):
+        from refmatrix import instructions
+        self.files = instructions.versions_table()
+        self.by_installed = {pf.installed: pf.rel for pf in instructions.packaged_files()
+                             if pf.installs}
+
+    def source(self, rel: str) -> "str | None":
+        parts = rel.split("/")
+        if len(parts) == 3 and parts[0] == ".claude" and parts[1] in ("agents", "commands"):
+            return f"{parts[1]}/{parts[2]}"
+        if rel.startswith("~/.claude/commands/"):
+            return f"commands/{rel.rsplit('/', 1)[1]}"
+        return self.by_installed.get(rel)
+
+    def rows(self, source: "str | None") -> "list[dict]":
+        rows = self.files.get(source) if source else None
+        return rows if isinstance(rows, list) else []
+
+
+def standing(installed: str, want: str, rows: "list[dict]") -> Standing:
+    """The class of an installed copy whose render (already `adopt`ed) is `want`, by the
+    release rows of its template (task-H1.c D8). The ONE classifier: `decide` (the writer and
+    its preflight), `--check` and the orphan sweep all call it."""
+    from refmatrix import instructions
+    wv = instructions.file_version(want)
+    if installed == want:
+        return Standing(CURRENT, want=wv)
+    have_sha = instructions.source_sha(installed)
+    if have_sha == instructions.source_sha(want):
+        dropped = [n for n in (skills_line(installed) or [])
+                   if n not in (skills_line(want) or [])]
+        return Standing(OUT_OF_SYNC, want=wv, dropped=dropped)
+    for row in rows:
+        if isinstance(row, dict) and row.get("sha") == have_sha:
+            hv = str(row.get("version"))
+            hk, wk = instructions.version_key(hv), instructions.version_key(wv)
+            # a 0.x row is a body released before the file carried a version (0.0.0): no
+            # contract is pending in moving it to 1.0.0, so only a 1.x-or-later copy is
+            # `pending major`
+            return Standing(STALE, want=wv, have=hv,
+                            major=bool(hk and wk and hk[0] >= 1 and wk[0] > hk[0]))
+    return Standing(LOCAL_EDIT, want=wv)
+
+
+def _bind_hint(role: str) -> str:
+    return (f"bind each in its SKILL.md (`unit:` with a SubagentStart bind, `who: "
+            f"agent:{role}`) to keep it preloaded")
+
+
+class BackupFailed(ComposeRefused):
+    """A copy that `--force` would replace could not be backed up first; nothing was replaced
+    (task-H1.c D8). A ComposeRefused, so every caller that refuses a composition (exit 1,
+    stderr naming the cause) refuses this the same way."""
+
+    def __init__(self, rel: str, where: Path, err: OSError):
+        self.problems = [f"{rel}: cannot back it up to {where} ({type(err).__name__}: "
+                         f"{err.strerror or err}); nothing was replaced"]
+        Exception.__init__(self, "rmx install-hooks: a backup failed, so nothing was replaced:"
+                           + "".join(f"\n  {p}" for p in self.problems))
+
+
+def backup_root() -> Path:
+    """`<user home>/backups/instructions/` (task-H1.c D8): beside the user-level commands'
+    `backups/commands/`, outside every `.claude/`, so a backup is never itself an instruction."""
+    from refmatrix import taxonomy
+    return taxonomy.user_home() / "backups" / "instructions"
+
+
+class Backup:
+    """One run's backups of a project: `<backup_root>/<project>-<stamp>/<path>`. `save` is
+    idempotent for the same bytes, so the preflight (which backs up before any write) and the
+    writer (which checks it is backed up before it replaces) share it."""
+
+    def __init__(self, project_root: Path):
+        self.project_root = Path(project_root)
+        self.dir: "Path | None" = None
+        self.saved: "dict[str, tuple[str, Path]]" = {}
+
+    def _fresh_dir(self) -> Path:
+        from datetime import datetime
+        stamp = datetime.now().strftime("%Y%m%dT%H%M%S%f")
+        return backup_root() / f"{self.project_root.name}-{stamp}"
+
+    def save(self, rel: str, data: bytes) -> Path:
+        import hashlib
+        digest = hashlib.sha256(data).hexdigest()
+        had = self.saved.get(rel)
+        if had is not None and had[0] == digest:
+            return had[1]
+        if self.dir is None or had is not None:
+            self.dir = self._fresh_dir()
+        target = self.dir / rel.lstrip("/")
+        try:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(data)
+        except OSError as e:
+            raise BackupFailed(rel, self.dir, e) from e
+        self.saved[rel] = (digest, target)
+        return target
+
+    def has(self, rel: str, data: bytes) -> "Path | None":
+        import hashlib
+        had = self.saved.get(rel)
+        return had[1] if had is not None and had[0] == hashlib.sha256(data).hexdigest() else None
+
+
+_BACKUPS: "dict[str, Backup]" = {}
+
+
+def backup_session(project_root: Path) -> Backup:
+    """This process's Backup of `project_root` (one CLI run is one process: its preflight and
+    its writers share one backup directory)."""
+    key = str(Path(project_root).resolve())
+    if key not in _BACKUPS:
+        _BACKUPS[key] = Backup(Path(project_root))
+    return _BACKUPS[key]
 
 
 def _role_of_skill_dir(d: str, roles: "list[str]") -> "str | None":
@@ -439,6 +585,22 @@ class Render:
 
     def record(self) -> dict:
         return record_keys(self.comp, self.detection)
+
+
+def _ours(have: bytes, pf, versions: "Versions") -> bool:
+    """Is an orphan's installed copy refmatrix's own (task-H1.c D8: current, out of sync or a
+    stale release of `pf`), so `--apply` may remove it with no backup? A local edit is removed
+    only under `--force`, backed up first."""
+    from refmatrix import instructions
+    want = instructions.stamp_bytes(pf.data)
+    if have == want:
+        return True
+    try:
+        have_t = have.decode("utf-8")
+    except UnicodeDecodeError:
+        return False
+    st = standing(have_t, adopt(want.decode("utf-8"), have_t), versions.rows(pf.rel))
+    return st.cls != LOCAL_EDIT
 
 
 def render(project_root: "Path | str", comp: Composition, *, strict: bool = True) -> Render:
@@ -532,6 +694,7 @@ def render(project_root: "Path | str", comp: Composition, *, strict: bool = True
             refusals.append(f"{rel}: a local skill named like a pack cell ({role}-"
                             f"{d.name[len(role) + 1:]}); {D6_FIX} (a cell ships with its "
                             "stack pack), or rename the skill")
+    versions = Versions()
     for pf in packaged:
         if not pf.installs or keep(pf):
             continue
@@ -548,12 +711,12 @@ def render(project_root: "Path | str", comp: Composition, *, strict: bool = True
             why = (f"a cell of {stack} for {_role_of_skill_dir(parts[1], roles)}, which is "
                    "not in the roster")
         try:
-            stale = target.read_bytes() == pf.data
+            have = target.read_bytes()
         except OSError as e:
             refusals.append(f"{pf.installed}: {why}, and it cannot be read "
                             f"({type(e).__name__}: {e})")
             continue
-        orphans.append(Orphan(pf.installed, why, stale))
+        orphans.append(Orphan(pf.installed, why, _ours(have, pf, versions)))
 
     layers = instructions.load_layers(project_root, keep=keep,
                                       skip_local=set(generated) | refused_local)
@@ -567,7 +730,8 @@ def render(project_root: "Path | str", comp: Composition, *, strict: bool = True
                              if instructions.pack_stack(pf.rel) in selected]
     for pf in layers.packaged:
         if pf.installs:
-            rend.files[pf.installed] = pf.data
+            # task-H1.c D7: every installed copy carries the stamp of the release that wrote it
+            rend.files[pf.installed] = instructions.stamp_bytes(pf.data)
             rend.kinds[pf.installed] = "packaged"
     for rel, data in generated.items():
         rend.files[rel] = data
@@ -642,8 +806,8 @@ def render(project_root: "Path | str", comp: Composition, *, strict: bool = True
                 f"(PRELOAD_BUDGET_BYTES, {PRELOAD_BUDGET_ENV}); the list:"
                 + "".join(f"\n    {role}: {n} {b:,} B" for n, b in sizes))
         rel = f".claude/agents/{role}.md"
-        rend.files[rel] = with_skills(cores[f"{role}.md"], names,
-                                      f"templates/agents/{role}.md").encode("utf-8")
+        rend.files[rel] = instructions.stamp(with_skills(
+            cores[f"{role}.md"], names, f"templates/agents/{role}.md")).encode("utf-8")
         rend.kinds[rel] = "agent"
     cmds = init_agents.packaged_md("commands")
     for name in comp.commands:
@@ -651,7 +815,7 @@ def render(project_root: "Path | str", comp: Composition, *, strict: bool = True
             rend.user_commands.append(f"{name}.md")
             continue
         rel = f".claude/commands/{name}.md"
-        rend.files[rel] = cmds[f"{name}.md"].encode("utf-8")
+        rend.files[rel] = instructions.stamp(cmds[f"{name}.md"]).encode("utf-8")
         rend.kinds[rel] = "command"
 
     try:
@@ -681,138 +845,239 @@ def summary(comp: Composition) -> str:
 
 # ---- the one writer ---------------------------------------------------------------------------
 
-def _decide(kind: str, current: "bytes | None", data: bytes, force: bool
-            ) -> "tuple[str, bytes, str]":
-    """What the writer does with one target: (action, bytes to write, note). `action` is
-    `ok` (current), `ok-id` (only a project's own `id:` differs), `none` (a compiled file with
-    no unit and no copy), `write`, or `skip-core` / `skip-overlay` / `skip-packaged` (a
-    differing copy kept without `--force`). The ONE decision `write_files` acts on and
-    `preflight` checks (bsd-h1c1 c-M1, L334: writability is required only where it writes)."""
+@dataclass
+class Decision:
+    """What the writer does with one target (task-H1.c D8). `action` is `ok` (current), `none`
+    (a compiled file with no unit and no copy), `write` or `skip` (a local edit kept without
+    `--force`). `backup`: the copy is backed up before it is replaced (a local edit under
+    `--force`, or an out-of-sync agent whose rewrite drops a hand-written preload). `note` is
+    the plan line's tail; `standing` the class of a versioned copy."""
+    action: str
+    data: bytes
+    note: str = ""
+    backup: bool = False
+    standing: "Standing | None" = None
+
+
+_FORCE_HINT = "`--force` backs it up, then replaces it"
+
+
+def decide(kind: str, current: "bytes | None", data: bytes, force: bool, *,
+           rel: str = "", versions: "Versions | None" = None) -> Decision:
+    """The ONE decision for every file `rmx init` and `install-hooks --apply` write (task-H1.c
+    D8): agents, commands, rules and skills by their release rows (`standing`); a generated
+    overlay skill, the compiled file and the sidecar rewritten; and the files with no release
+    rows (an uncomposed project's agent or command core, a git hook, the briefing CLAUDE.md),
+    whose differing copy is a local edit. `write_files` acts on it, `preflight` checks and backs
+    up by it (bsd-h1c1 c-M1, L334), `--check` prints the same classes.
+
+    - missing: written; current: left alone (its own `id:` and stamp kept, `adopt`);
+    - out of sync and stale: written, no backup (refmatrix's own copy); an out-of-sync agent
+      whose `skills:` rewrite drops an entry names it, and is backed up first (S2, L332 (3));
+    - local edit: skipped unless `force`, and then backed up first."""
     if current == data:
-        return "ok", data, ""
+        return Decision("ok", data, " (current)")
     if kind == "compiled" and current is None and not json.loads(data)["units"]:
-        return "none", data, ""
+        return Decision("none", data)
     if current is None:
-        return "write", data, ""
-    if kind in ("agent", "command"):
-        cls = copy_class(current.decode("utf-8", errors="replace"), data.decode("utf-8"))
-        if cls == "generated":
-            return "ok-id", data, ""
-        if cls == "out of sync":
-            kept = keep_id(data.decode("utf-8"), current.decode("utf-8", errors="replace"))
-            return "write", kept.encode("utf-8"), " (out of sync: generated `skills:` line rewritten)"
+        return Decision("write", data)
+    if kind in VERSIONED:
+        cur_t = current.decode("utf-8", errors="replace")
+        want_t = adopt(data.decode("utf-8"), cur_t)
+        want = want_t.encode("utf-8")
+        versions = versions if versions is not None else Versions()
+        st = standing(cur_t, want_t, versions.rows(versions.source(rel)))
+        if st.cls == CURRENT:
+            own = " (current; its own `id:` kept)" if _id_line(cur_t) != _id_line(
+                data.decode("utf-8")) else " (current)"
+            return Decision("ok", want, own, standing=st)
+        if st.cls == OUT_OF_SYNC:
+            if skills_line(cur_t) != skills_line(want_t):
+                note = " (out of sync: generated `skills:` line rewritten)"
+            else:
+                note = " (out of sync: generated stamp rewritten)"
+            if st.dropped:
+                role = Path(rel).stem
+                note += (f"; it drops {', '.join(st.dropped)} from the `skills:` line, so the "
+                         f"copy is backed up first: {_bind_hint(role)}")
+            return Decision("write", want, note, backup=bool(st.dropped), standing=st)
+        if st.cls == STALE:
+            return Decision("write", want, f" (stale {st.versions()}: replaced)", standing=st)
         if not force:
-            return "skip-core", data, ""
-        # bug-387 (bsd-pass-r4, 2026-11-29): a forced write of a stale or edited core keeps the
-        # project's own GMD `id:` (task-H1.a AC-2), as the out-of-sync branch does. It wrote the
-        # core's `id: ch-bsd` over `refmatrix/ch-bsd`, and every `[[refmatrix/ch-bsd#…]]` dangled.
-        kept = keep_id(data.decode("utf-8"), current.decode("utf-8", errors="replace"))
-        return "write", kept.encode("utf-8"), ""
+            return Decision("skip", want, f" (local edit: it equals no released version; "
+                                          f"{_FORCE_HINT})", standing=st)
+        return Decision("write", want, " (local edit, replaced under --force)", backup=True,
+                        standing=st)
     if kind == "overlay":
-        if not is_generated_overlay(current) and not force:
-            return "skip-overlay", data, ""
-        return "write", data, " (out of sync with its overlay)"
-    if kind in ("compiled", "generated") or force:
-        return "write", data, ""
-    return "skip-packaged", data, ""
+        if is_generated_overlay(current):
+            return Decision("write", data, " (out of sync with its overlay)")
+        if not force:
+            return Decision("skip", data, f" (not the generated overlay skill; {_FORCE_HINT})")
+        return Decision("write", data, " (replaced under --force)", backup=True)
+    if kind in ("compiled", "generated"):
+        return Decision("write", data)
+    # `core`, `githook`, `briefing`: no release rows, so a differing copy is a local edit
+    if not force:
+        what = {"githook": "the generated hook", "briefing": "the generated briefing"}.get(
+            kind, "the packaged copy")
+        return Decision("skip", data, f" (differs from {what}; {_FORCE_HINT})")
+    return Decision("write", data, " (replaced under --force)", backup=True)
 
 
-def preflight(project_root: Path, files: "dict[str, bytes]",
-              kinds: "dict[str, str] | None" = None, *, force: bool = False,
-              orphans: "list[Orphan] | None" = None) -> None:
+def _shown(project_root: Path, target: Path) -> str:
+    """A target's path as plan lines and the backup directory name it: relative to the
+    project when inside it, else its absolute path."""
+    try:
+        return target.resolve().relative_to(Path(project_root).resolve()).as_posix()
+    except ValueError:
+        return target.resolve().as_posix()
+
+
+def preflight_targets(project_root: Path,
+                      targets: "list[tuple[str, Path, bytes, str]]", *, force: bool,
+                      orphans: "list[Orphan] | None" = None,
+                      versions: "Versions | None" = None) -> None:
     """bsd-h1c1 r1 M2 (L332): every target the writer will read must be readable, and every
-    one it will WRITE or remove must be writable, checked BEFORE any write. A chmod-000 agent
-    used to raise a traceback from `write_files` after the git hooks and settings.json were
-    already written; now each such target is named in one ComposeRefused (exit 1), as
-    `--check` names it. c-M1 (L334): a read-only copy the writer would skip (an edited target
-    without `--force`) is not refused; writability is checked where `_decide` says `write`."""
+    one it will WRITE or remove must be writable, checked BEFORE any write; each problem is
+    named in one ComposeRefused (exit 1). c-M1 (L334): writability is checked only where
+    `decide` says `write`. task-H1.c D8: then every copy the writers will replace with a backup
+    is backed up (`backup_session`), so a failed backup (BackupFailed, exit 1) leaves every
+    file as it was. `targets` are (shown path, absolute path, bytes, kind)."""
     import os
-    kinds = kinds or {}
     problems: "list[str]" = []
-    for rel in sorted(files):
-        target = Path(project_root) / rel
+    to_save: "list[tuple[str, bytes]]" = []
+    for shown, target, data, kind in sorted(targets, key=lambda x: x[0]):
         current = None
         if target.exists():
             try:
                 current = target.read_bytes()
             except OSError as e:
-                problems.append(f"{rel}: cannot read it ({type(e).__name__}: {e.strerror or e}); "
-                                "fix its permissions")
+                problems.append(f"{shown}: cannot read it ({type(e).__name__}: "
+                                f"{e.strerror or e}); fix its permissions")
                 continue
-        action, _, _ = _decide(kinds.get(rel, "packaged"), current, files[rel], force)
-        if action != "write":
+        d = decide(kind, current, data, force, rel=shown, versions=versions)
+        if d.action != "write":
             continue
+        if d.backup and current is not None:
+            to_save.append((shown, current))
         if current is not None:
             if not os.access(target, os.W_OK):
-                problems.append(f"{rel}: cannot write it (not writable); fix its permissions")
+                problems.append(f"{shown}: cannot write it (not writable); fix its permissions")
             continue
-        d = target.parent
-        while not d.exists() and d != d.parent:
-            d = d.parent
-        if not os.access(d, os.W_OK | os.X_OK):
-            problems.append(f"{rel}: cannot create it ({d} is not writable); fix its "
+        p = target.parent
+        while not p.exists() and p != p.parent:
+            p = p.parent
+        if not os.access(p, os.W_OK | os.X_OK):
+            problems.append(f"{shown}: cannot create it ({p} is not writable); fix its "
                             "permissions")
     for o in orphans or []:
         if not o.stale and not force:
             continue
-        parent = (Path(project_root) / o.rel).parent
+        target = Path(project_root) / o.rel
+        parent = target.parent
         if not os.access(parent, os.W_OK | os.X_OK):
             problems.append(f"{o.rel}: cannot remove it ({parent} is not writable)")
+        elif not o.stale:
+            try:
+                to_save.append((o.rel, target.read_bytes()))
+            except OSError as e:
+                problems.append(f"{o.rel}: cannot read it ({type(e).__name__}: "
+                                f"{e.strerror or e}); fix its permissions")
     if problems:
         raise ComposeRefused(problems)
+    session = backup_session(project_root)
+    for shown, data in to_save:
+        session.save(shown, data)
+
+
+def preflight(project_root: Path, files: "dict[str, bytes]",
+              kinds: "dict[str, str] | None" = None, *, force: bool = False,
+              orphans: "list[Orphan] | None" = None) -> None:
+    """`preflight_targets` for project files `{project path: bytes}` of `kinds`."""
+    kinds = kinds or {}
+    root = Path(project_root)
+    preflight_targets(root, [(rel, root / rel, data, kinds.get(rel, "packaged"))
+                             for rel, data in files.items()],
+                      force=force, orphans=orphans, versions=_versions_for(kinds))
+
+
+def _versions_for(kinds: "dict[str, str]") -> "Versions | None":
+    """The release rows, read once, when some target is classed by them."""
+    return Versions() if any(k in VERSIONED for k in kinds.values()) else None
+
+
+def place(project_root: Path, shown: str, target: Path, data: bytes, kind: str, *,
+          apply: bool, force: bool, versions: "Versions | None" = None,
+          mode: "int | None" = None) -> str:
+    """Write ONE target through `decide` (task-H1.c D8): the one way any installed file is
+    replaced. A copy that needs a backup is backed up before it is written (already, when the
+    run's preflight did it); a failed backup raises BackupFailed and the file is unchanged.
+    `mode`: permission bits to add after a write (a git hook's execute bits). Returns the
+    plan line."""
+    current = target.read_bytes() if target.exists() else None
+    d = decide(kind, current, data, force, rel=shown, versions=versions)
+    if d.action == "ok":
+        return f"[green]ok[/] {target}{d.note}"
+    if d.action == "none":
+        return f"[dim]none[/] {target} (no instruction units; nothing to compile)"
+    if d.action == "skip":
+        return f"[yellow]skip[/] {target}{d.note}"
+    note = d.note
+    if d.backup and current is not None:
+        if apply:
+            session = backup_session(project_root)
+            saved = session.has(shown, current) or session.save(shown, current)
+            note += f"; the previous copy is backed up to {saved}"
+        else:
+            note += "; the previous copy is backed up first"
+    if apply:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(d.data)
+        if mode is not None:
+            target.chmod(target.stat().st_mode | mode)
+    return f"[green]write[/] {target}{note}"
 
 
 def write_files(project_root: Path, files: "dict[str, bytes]", kinds: "dict[str, str]", *,
                 apply: bool, force: bool, orphans: "list[Orphan] | None" = None) -> "list[str]":
     """Write `files` into the project and remove `orphans`: the one copy loop (`rmx init`,
-    `install-hooks --apply`, `init_agents.install_agents` / `install_commands`). By kind:
+    `install-hooks --apply`, `init_agents.install_agents` / `install_commands`), each file
+    through `place` (task-H1.c D8):
 
-    - `compiled`: wholly generated, rewritten whenever it differs; a project with no unit gets
-      no file (bsd-i1b1 r1 #s-1);
-    - `generated` (the prefilter sidecar, task-I1.b3 #d2): wholly generated, rewritten whenever
-      it differs;
-    - `agent`, `command`: a copy whose core is current is rewritten when its generated
-      `skills:` line is out of sync (its `id:` kept); an edited core only under `--force`;
+    - `compiled`, `generated` (the prefilter sidecar, task-I1.b3 #d2): wholly generated,
+      rewritten whenever it differs; a project with no unit gets no compiled file (bsd-i1b1 r1
+      #s-1);
+    - `agent`, `command`, `packaged` (rules and skills): by their release rows; missing, out of
+      sync and stale copies are written, a local edit only under `--force`, backed up first;
     - `overlay`: a generated overlay skill is rewritten; a hand-written file at its path only
-      under `--force`;
-    - `packaged`: a differing copy only under `--force`.
+      under `--force`, backed up first;
+    - `core` (an uncomposed project's agent or command): a differing copy only under `--force`,
+      backed up first.
 
     A stale orphan is removed (and its emptied skill directory); an edited one only under
-    `--force`. Every target is checked first (`preflight`): an unreadable or unwritable one
-    refuses the whole write, named."""
+    `--force`, backed up first. Every target is checked and backed up first (`preflight`): an
+    unreadable or unwritable one, or a failed backup, refuses the whole write, named."""
     if apply:
         preflight(project_root, files, kinds, force=force, orphans=orphans)
-    out: "list[str]" = []
-    skip_why = {"skip-core": "its core differs from the packaged one; pass --force to "
-                             "overwrite",
-                "skip-overlay": "not the generated overlay skill; pass --force to overwrite",
-                "skip-packaged": "differs from the packaged copy; pass --force to overwrite"}
-    for rel, data in sorted(files.items()):
-        target = Path(project_root) / rel
-        current = target.read_bytes() if target.exists() else None
-        action, data, note = _decide(kinds.get(rel, "packaged"), current, data, force)
-        if action == "ok":
-            out.append(f"[green]ok[/] {target} (current)")
-            continue
-        if action == "ok-id":
-            out.append(f"[green]ok[/] {target} (current; its own `id:` kept)")
-            continue
-        if action == "none":
-            out.append(f"[dim]none[/] {target} (no instruction units; nothing to compile)")
-            continue
-        if action in skip_why:
-            out.append(f"[yellow]skip[/] {target} ({skip_why[action]})")
-            continue
-        out.append(f"[green]write[/] {target}{note}")
-        if apply:
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_bytes(data)
+    versions = _versions_for(kinds)
+    root = Path(project_root)
+    out = [place(root, rel, root / rel, data, kinds.get(rel, "packaged"), apply=apply,
+                 force=force, versions=versions)
+           for rel, data in sorted(files.items())]
     for o in orphans or []:
-        target = Path(project_root) / o.rel
+        target = root / o.rel
         if not o.stale and not force:
             out.append(f"[yellow]skip[/] {target} ({o.why}, edited: pass --force to remove it)")
             continue
-        out.append(f"[green]remove[/] {target} ({o.why})")
+        note = ""
+        if not o.stale:
+            if apply:
+                data = target.read_bytes()
+                session = backup_session(root)
+                note = f"; backed up to {session.has(o.rel, data) or session.save(o.rel, data)}"
+            else:
+                note = "; backed up first"
+        out.append(f"[green]remove[/] {target} ({o.why}{note})")
         if apply:
             target.unlink()
             parent = target.parent
@@ -844,15 +1109,96 @@ def core_files(kind: str) -> "tuple[dict[str, bytes], dict[str, str]]":
             continue
         rel = f".claude/{kind}/{name}"
         files[rel] = text.encode("utf-8")
-        # `packaged`: a missing core is written, an existing one that differs is kept unless
-        # `force` (the old copy loop's contract). An uncomposed project's installed agent may
-        # carry a hand-written `skills:` line (I1.d #preloads) that an `agent`-kind rewrite
-        # would drop.
-        kinds[rel] = "packaged"
+        # `core`: a missing core is written, an existing one that differs is kept unless
+        # `force` (the old copy loop's contract), and backed up first (task-H1.c D8). An
+        # uncomposed project's installed agent may carry a hand-written `skills:` line (I1.d
+        # #preloads) that an `agent`-kind rewrite would drop, and D8 classes agents and
+        # commands by release rows in a composed project only.
+        kinds[rel] = "core"
     return files, kinds
 
 
 # ---- --check ----------------------------------------------------------------------------------
+
+def _version_tail(data: bytes) -> str:
+    from refmatrix import instructions
+    v = instructions.file_version(data.decode("utf-8", errors="replace"))
+    return f" ({v}, current)" if v else ""
+
+
+def class_lines(rel: str, have: str, want: str, versions: "Versions", *,
+                render_list: "list[str] | None" = None, user_level: bool = False
+                ) -> "tuple[bool, list[str]]":
+    """(passes, lines) of `--check` for one versioned copy that differs from its render bytes
+    (task-H1.c D8): `generated` (only its own `id:` or the stamp's release differs: current),
+    `out of sync` (the source is current, a generated part differs; the `skills:` entries a
+    rewrite drops are named), `stale A -> B` (`pending major` when B is a higher major) or
+    `local edit` with the diff. Everything but current fails, except a user-level command
+    (`user_level`), shared by every project and written only by `rmx init` or `--force`: it is
+    printed, never failed, as before H1.c2 (AC-14)."""
+    from refmatrix.hooks import _diff_lines
+    want = adopt(want, have)
+    st = standing(have, want, versions.rows(versions.source(rel)))
+    if st.cls == CURRENT:
+        return True, [f"  generated {rel}{_version_tail(want.encode('utf-8'))}"]
+    fail = not user_level
+    tail = (" (user-level: printed, not failed; `rmx init --force` backs it up and replaces it)"
+            if user_level else "")
+    if st.cls == OUT_OF_SYNC:
+        if skills_line(have) != skills_line(want):
+            line = (f"  out of sync {rel}: its `skills:` line is {skills_line(have)}, the "
+                    f"render's is {render_list if render_list is not None else skills_line(want)}"
+                    ": run `rmx install-hooks --apply`")
+        else:
+            line = (f"  out of sync {rel}: its stamp `installed_from` is "
+                    f"{instructions_stamp(have)!r}, the render's {instructions_stamp(want)!r}: "
+                    "run `rmx install-hooks --apply`")
+        if st.dropped:
+            line += (f"; the rewrite drops {', '.join(st.dropped)}, "
+                     f"{_bind_hint(Path(rel).stem)}")
+        return not fail, [line + tail]
+    if st.cls == STALE:
+        how = "`rmx init --force`" if user_level else "`rmx install-hooks --apply`"
+        return not fail, [f"  stale     {rel} {st.versions()}: an older release's copy; {how} "
+                          f"replaces it{tail}"]
+    how = ("`rmx init --force`" if user_level else "`rmx install-hooks --apply --force`")
+    return not fail, ([f"  local edit {rel}: it equals no released version of its template "
+                       f"({st.want}); {how} backs it up, then replaces it (a project's own "
+                       f"change goes in a unit of its own){tail}:"]
+                      + _diff_lines(rel, want, have))
+
+
+def instructions_stamp(text: str) -> "str | None":
+    from refmatrix import instructions
+    return instructions.stamp_of(text)
+
+
+def user_level_lines(names) -> "list[str]":
+    """`--check`'s lines for the user-level commands `names` (`save-state.md`, ...), each classed
+    by its release rows and printed, never failed (`class_lines`, AC-14). Both `--check` paths
+    call it."""
+    from refmatrix import init_agents
+    from refmatrix.hooks import _read_text
+    templates = init_agents.packaged_md("commands")
+    user_dir = init_agents.user_commands_dir()
+    versions = Versions()
+    lines: "list[str]" = []
+    for name in sorted(names):
+        p = user_dir / name
+        shown = f"~/.claude/commands/{name}"
+        if not p.exists():
+            lines.append(f"  not installed {shown} (user-level; `rmx init` installs it)")
+            continue
+        text, err = _read_text(p)
+        if text is None:
+            lines.append(f"  unreadable {shown}: {err} (user-level: printed, not failed)")
+            continue
+        if text == templates[name]:
+            lines.append(f"  generated {shown}{_version_tail(text.encode('utf-8'))}")
+            continue
+        lines += class_lines(shown, text, templates[name], versions, user_level=True)[1]
+    return lines
+
 
 def check(project_root: "Path | str", comp: Composition) -> "tuple[bool, list[str]]":
     """The composed project's artifact legs of `--check` (D3-D6): every file the render holds
@@ -907,6 +1253,7 @@ def check(project_root: "Path | str", comp: Composition) -> "tuple[bool, list[st
         ok_side, side_lines = check_sidecar(project_root, rend.compiled)
         ok = ok and ok_side
         lines += side_lines
+    versions = Versions()
     for rel in sorted(rend.files):
         kind = rend.kinds.get(rel)
         if kind in ("compiled", "generated"):
@@ -924,36 +1271,21 @@ def check(project_root: "Path | str", comp: Composition) -> "tuple[bool, list[st
             lines.append(f"  unreadable {rel}: {e}")
             continue
         if have_b == data:
-            lines.append(f"  generated {rel}")
+            lines.append(f"  generated {rel}{_version_tail(data)}")
             continue
         have_t = have_b.decode("utf-8", errors="replace")
         want_t = data.decode("utf-8", errors="replace")
-        if kind in ("agent", "command"):
-            cls = copy_class(have_t, want_t)
-            if cls == "generated":
-                lines.append(f"  generated {rel}")
-                continue
-            ok = False
-            if cls == "out of sync":
-                lines.append(f"  out of sync {rel}: its `skills:` line is "
-                             f"{skills_line(have_t)}, the render's is "
-                             f"{rend.lists.get(Path(rel).stem)}: run "
-                             "`rmx install-hooks --apply`")
-            else:
-                lines.append(f"  drift     {rel} differs from its core "
-                             "(`rmx install-hooks --apply --force` replaces it):")
-                lines += _diff_lines(rel, want_t, have_t)
-        elif kind == "overlay":
+        if kind == "overlay":
             ok = False
             role = Path(rel).parent.name[:-len("-local")]
             lines.append(f"  out of sync {rel}: not the render of {overlay_path(role)} (edit "
                          "the overlay, then run `rmx install-hooks --apply`)")
-        else:
-            ok = False
-            lines.append(f"  drift     {rel} differs from the packaged copy "
-                         "(`rmx install-hooks --apply --force`; a project's own change goes "
-                         "in a unit of its own):")
-            lines += _diff_lines(rel, want_t, have_t)
+            continue
+        line_ok, more = class_lines(rel, have_t, want_t, versions,
+                                    render_list=rend.lists.get(Path(rel).stem)
+                                    if kind == "agent" else None)
+        ok = ok and line_ok
+        lines += more
     for o in rend.orphans:
         ok = False
         how = ("`rmx install-hooks --apply` removes it" if o.stale
@@ -1002,30 +1334,12 @@ def check(project_root: "Path | str", comp: Composition) -> "tuple[bool, list[st
                 if kind == "commands" and p.name in init_agents.USER_LEVEL_COMMANDS:
                     lines.append(f"  drift     {rel}: a project copy of the user-level "
                                  f"/{p.stem}; remove it so the command is defined once "
-                                 "(printed, not failed until H1.c2)")
+                                 "(the project's own file: printed, never failed or removed)")
                 else:
                     lines.append(f"  unrostered {rel} (packaged, not in the roster; not "
                                  "compared)")
                 continue
             lines.append(f"  local     {rel}")
-    templates = init_agents.packaged_md("commands")
-    user_dir = init_agents.user_commands_dir()
-    for name in sorted(rend.user_commands):
-        p = user_dir / name
-        shown = f"~/.claude/commands/{name}"
-        if not p.exists():
-            lines.append(f"  not installed {shown} (user-level; `rmx init` installs it)")
-            continue
-        try:
-            text = p.read_text(encoding="utf-8", errors="replace")
-        except OSError as e:
-            lines.append(f"  unreadable {shown}: {e} (printed, not failed until H1.c2)")
-            continue
-        if init_agents.template_copy_class(text, templates[name]) == "generated":
-            lines.append(f"  generated {shown}")
-        else:
-            lines.append(f"  drift     {shown} differs from its template "
-                         "(printed, not failed until H1.c2):")
-            lines += _diff_lines(shown, templates[name], text)
+    lines += user_level_lines(rend.user_commands)
     return ok, lines
 

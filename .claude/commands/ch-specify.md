@@ -7,6 +7,7 @@ model: inherit
 enabled: true
 metadata:
   version: 1.0.0
+  installed_from: "0.89.0+9f9a2171ebb7"
 ---
 
 # /ch-specify — Feature specification {#root}

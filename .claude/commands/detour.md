@@ -3,6 +3,9 @@ description: Soft branch detour — bookmark focus to chase a related tangent, t
 argument-hint: "[tangent label]"
 allowed-tools: [Bash]
 model: inherit
+metadata:
+  version: 1.0.0
+  installed_from: "0.89.0+5a5ecae64c7d"
 ---
 
 # Detour

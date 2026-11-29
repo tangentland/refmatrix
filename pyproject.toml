@@ -79,6 +79,8 @@ refmatrix = [
     "templates/rules/**/*.md",
     "templates/skills/**/*",
     "templates/practices/**/*",
+    # task-H1.c D7: every released (version, source_sha) per packaged file
+    "templates/VERSIONS.json",
     "ui/static/*",
     "ui/static/**/*",
 ]

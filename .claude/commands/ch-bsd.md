@@ -7,6 +7,7 @@ model: inherit
 enabled: true
 metadata:
   version: 1.0.1
+  installed_from: "0.89.0+9442ff0f548e"
 ---
 
 # Bullshit Detector

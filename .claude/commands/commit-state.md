@@ -3,6 +3,9 @@ description: Commit-state — checkpoint mid-session (proper commits + promote S
 argument-hint: "[--undo | optional headline hint]"
 allowed-tools: [Bash, Read, Grep, Glob]
 model: inherit
+metadata:
+  version: 1.0.0
+  installed_from: "0.89.0+24f661cf6b4b"
 ---
 
 # Commit State

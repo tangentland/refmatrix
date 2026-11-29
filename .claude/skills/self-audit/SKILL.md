@@ -6,6 +6,7 @@ tags: [instruction-unit, skill, self-audit, review]
 metadata:
   node_type: skill
   version: 1.0.0
+  installed_from: "0.89.0+e7457d4ec0e9"
 name: self-audit
 description: "Answer the ten self-audit questions (SA-1 to SA-10) with evidence in the summary before reporting a change done: real run, wiring, census, bound, busy, guard, loud, handoff, measure, power."
 unit:

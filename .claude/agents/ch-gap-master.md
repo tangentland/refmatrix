@@ -6,6 +6,7 @@ tags: [agent, cat-herder]
 metadata:
   node_type: agent
   version: 1.0.0
+  installed_from: "0.89.0+d7950e0613ab"
 name: "ch-gap-master"
 description: "Enforces implementation completeness and concreteness. Curates the plan-of-plans gap surface and the test mock registry; challenges deferrals, pushes mock graduations, and eliminates workarounds in src/."
 tools: [Read, Write, Edit, Grep, Glob, Bash, Task, mcp__refmatrix__rmx_context, mcp__refmatrix__rmx_query, mcp__refmatrix__rmx_search, mcp__refmatrix__rmx_memory_recall, mcp__refmatrix__rmx_graph, mcp__refmatrix__rmx_locate, mcp__refmatrix__rmx_where]

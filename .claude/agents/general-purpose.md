@@ -6,6 +6,7 @@ tags: [agent, cat-herder]
 metadata:
   node_type: agent
   version: 1.0.0
+  installed_from: "0.89.0+2fe9955a6213"
 name: "general-purpose"
 description: "General-purpose agent for researching complex questions, searching for code, and executing multi-step tasks. When you are searching for a keyword or file and are not confident you will find the right match in the first few tries, use this agent to perform the search for you."
 tools: ["*"]
