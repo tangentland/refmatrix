@@ -423,3 +423,80 @@ A gate fires once per session, so its live cost is its session count, not its hi
    are at 0 or ruled, window 1 can go.
 
 {#second-next-body}
+
+### Third pass, the five units {#third-pass}
+
+rel: derives-from -> [[#second-method]]
+rel: depends-on -> [[ledger-rulings#rulings]]
+
+This pass re-replays the five units [[#second-next]] named, on master `cea749f0` (bug-380's
+merge, code `2ff1fda4`), 2026-11-29, under rulings L341 and L345. **Verdict: ready for window
+1.** P8, P11, P12 and P13 are at 0. P10's 17 hits split into 9 that now resolve and 8 that are
+ruled fail-closed (L345 (2)). Every real class is kept or explained. The pass finds one new
+pattern bug, P14, which misses calls it should catch; it blocks no harmless call and was already
+in the code before the fold. It also finds one gate over-match, P15, which cost nothing in this
+window. Neither is an over-deny, and L341 (1)'s condition for window 1 is met. {#third-verdict}
+
+- **Method.** The same as [[#second-method]], on the same ring copy, with `now` pinned to the
+  copy's time (2026-11-29 05:05:30) so the window is the second pass's.
+  - `decide` runs at its production default, `temp_roots` = this process's roots (`/private/tmp`,
+    `/private/var/folders` and `$TMPDIR`); the scratch-roots knob is unset.
+  - The CLI replay and the in-process classifier agree on all 2,184 hits.
+  - The hits, hashes only, are in `workflow/measurements/instruction-replay-hits-third.jsonl`.
+    `instruction-replay-hits.jsonl` stays the second pass's evidence.
+
+{#third-method}
+
+| unit | second pass | now |
+|---|---|---|
+| add-all-shared-tree | 174: 148 not live, 17 real, 8 P10, 1 P11 | 174: 155 not live, **17 real**, 2 ruled fail-closed |
+| dev-rmx-live-store | 24: 11 not live, 4 real, 9 P10 | 24: 14 not live, **4 real**, 6 ruled fail-closed |
+| no-store-export | 12: 6 not live, 6 P12 | 12: all not live |
+| test-output-to-file | 199: 158 cut, 40 real, 1 P8 | 198: 158 cut, **40 real** (the P8 hit is no longer a hit) |
+| lane-verify-gate | 2,011: 1,868 real, 143 P13 (11 sessions) | 1,776: 1,764 real, 12 P15 (11 sessions) |
+
+{#third-table}
+
+- **The pattern bugs now:**
+  - **P8:** 0.
+  - **P10:** 9 of 17 resolve (L341 (3)): 6 in add-all-shared-tree and 3 in dev-rmx-live-store
+    are now not live. The 8 that still fire are a sourced env file, a helper's `P=$1`, a loop
+    variable, or a derive after a `source`. They are **ruled fail-closed** (L345 (2)).
+  - **P11:** 0. The scratch store is not live (L341 (2)).
+  - **P12:** 0. All 6 are not live.
+  - **P13:** 0. The 143 argument hits are no longer hits.
+- **New, P14: `env -u NAME` hides the command after it.**
+  - The call view drops `env` and its flags, but keeps the `-u` flag's operand as the call's
+    first word. So `env -u X <cmd>` presents `X <cmd>`, and no head-anchored pattern matches.
+  - It was in the code before the fold (the same call view at `213746e0`). The second pass could
+    not see it: `lane-verify-gate`'s unanchored `-m +pytest` matched these calls anyway, and the
+    deny units' replay uses the same call view.
+  - It reaches every head-anchored deny. On `dev-rmx-live-store`, `env -u REFMATRIX_ROOT
+    .venv-eval/bin/rmx …` in the dev tree is a pass that should be a deny (0 such calls in the
+    ring).
+  - In the ring it hides 32 lane-verify-gate test runs and 1 test-output-to-file deny (1
+    session).
+  - The fix: the call view skips the operand of `-u` (and of `-C` / `-S` where `env` takes one).
+    With that, every head-anchored unit sees the command.
+- **New, P15: `lane-verify-gate` fires on `scripts/lane-status.sh`.** That is a status read, not a
+  run. 12 hits in 2 sessions, and none was the first gate hit of its session, so it cost nothing
+  here. The lead rules it in scope, or the lane bind names the run scripts only.
+- **Real classes:**
+  - add-all-shared-tree 17, dev-rmx-live-store 4 and test-output-to-file 40 are kept, hash for
+    hash.
+  - lane-verify-gate goes from 1,868 to 1,764 (−104). Of those, 12 are P15. The other 92 are no
+    longer hits:
+    - 41 name a lane script or `pytest` only as an argument. They are P13's shape, and the second
+      pass's narrower P13 test had labelled them real.
+    - 32 are test runs hidden by P14.
+    - 19 are `$P -m pytest` or `$PY -m pytest` runs, the variable-head under-match that L289 (4)
+      states for P6.
+  - No session lost its gate: 11 sessions before, 11 now.
+
+{#third-findings}
+
+- **Window 1.** It goes to the user (L341 (1)). P14 follows as a small fix, since it misses calls
+  rather than denying good ones; it should land before a later window adds more head-anchored
+  denies. P15 needs a one-line ruling.
+
+{#third-next}
