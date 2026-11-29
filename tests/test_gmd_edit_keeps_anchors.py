@@ -1037,7 +1037,7 @@ def test_b1_bridge_coref_links_of_the_old_version_go_and_another_memorys_stay(
     head = ('---\ngmd: "0.1"\nid: m\ntitle: "m"\ntags: [project]\nmetadata:\n'
             "  type: feedback\n---\n# m {#root}\n\n")
     _write(d / "m.md", head + _COREF_V1 + "\n\n## Sec {#sec}\n\nsection prose of m.\n")
-    _write(d / "n.md", N_MD + "\n" + _COREF_V1.replace("walrus", "walrus herd") + "\n")
+    _write(d / "n.md", N_MD + "\n" + _COREF_V1 + "\n")
     _bridge(d)
     m0 = _memory(root, "m")
     before = {"walrus->m": _coref_links(root, "walrus", "m"),
