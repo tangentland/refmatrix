@@ -52,9 +52,9 @@
         "f:shared_tree_no_branch_switch"
       ],
       "id": "add-all-shared-tree",
-      "kind": "deny",
+      "kind": "ask",
       "priority": 60,
-      "sha": "1d491f5b57cec899c9acd977ea009d5cbc9879625a992e667fc812073a9d004e",
+      "sha": "14382c7f8157d009a8c11f8a2f54de345ca56ab9bd59ab2408c716a349eb6499",
       "source": ".claude/triggers/add-all-shared-tree.md",
       "text": "In the shared tree, commit your own paths by pathspec: `git add -A`, `git add .` and\n`git commit -a` also take files other sessions and agents have in flight.\n\nInstead: `git add <your paths>` then `git commit` (or `git commit -- <paths>`); a clone of\nyour own may use `-A`."
     },
@@ -217,9 +217,9 @@
         "f:mutation_commit_must_hold_the_fix"
       ],
       "id": "commit-before-mutation",
-      "kind": "deny",
+      "kind": "ask",
       "priority": 55,
-      "sha": "dab5012500fc39f5fcad5fe030c41455c9e5fb8c5ab561c1a94d5bbbefc21788",
+      "sha": "f9364e3de114c0821bc19191dfc35509ab6d48fb29a122f3b14f54809baa6171",
       "source": "refmatrix/templates/practices/tdd/triggers/commit-before-mutation.md",
       "text": "Commit before you mutate: another `src/` file already differs from HEAD, and the mutation\nloop restores each mutant with `git checkout`, which would also wipe that change.\n\nInstead: commit the change first (`git status --short src` shows nothing), then apply each\nmutant (a multi-file one file by file on its `mut-*` branch) and restore it with `git checkout -- <file>` in its own command."
     },
@@ -251,9 +251,9 @@
         "O#release"
       ],
       "id": "deploy-from-master",
-      "kind": "deny",
+      "kind": "ask",
       "priority": 60,
-      "sha": "89c851baf5b1c92fddb9ecba4cecc7dcfb9f912d933f7f726cb0c5beb455252e",
+      "sha": "24f0ac5e1bb13e1c23c5c0292c067e9ea56e4792ceb20995f00ceb624f8cfdaf",
       "source": ".claude/triggers/deploy-from-master.md",
       "text": "The deploy tree moves only to a committed `master` sha: by `git pull --ff-only origin master`\nand no other git verb that changes its refs or files.\n\nInstead: commit and merge on `master` in `~/claude_tools/refmatrix`, then\n`git -C ~/refmatrix pull --ff-only origin master` and `rmx daemon restart --relaunch`."
     },
@@ -275,9 +275,9 @@
         "f:deploy_tree_copy_only_under_grant"
       ],
       "id": "deploy-tree-edit",
-      "kind": "deny",
+      "kind": "ask",
       "priority": 60,
-      "sha": "6661c21a7b7bef5850c89a6ac99c9dcb4f93afdda6cec475b978db1f238b6eea",
+      "sha": "a28a2c142aa57909fbae73dde710e46c427b7a771b430ff5a293e456155025bb",
       "source": ".claude/triggers/deploy-tree-edit.md",
       "text": "`~/refmatrix` is the deploy tree: it is never edited. Every change is made in the dev tree\n`~/claude_tools/refmatrix`, committed on `master`, and reaches the deploy tree by\n`git pull --ff-only`.\n\nInstead: make the same edit under `~/claude_tools/refmatrix`, commit it, and deploy with\n`git -C ~/refmatrix pull --ff-only origin master`."
     },
@@ -318,9 +318,9 @@
         "r:editable_venv_distinfo_lag"
       ],
       "id": "deploy-venv-editable",
-      "kind": "deny",
+      "kind": "ask",
       "priority": 60,
-      "sha": "68bed020b95285d33ce3e51e742e0733b8fb392537f25032bdba5edbcdeef24c",
+      "sha": "e453e76fe5a029c26945e794144713fc3c6d4efde04a1de3cf940d373ba49889",
       "source": ".claude/triggers/deploy-venv-editable.md",
       "text": "The deploy venv never installs the dev tree: an editable install of `~/claude_tools/refmatrix`\nmakes `rmx`, every daemon and the hub run uncommitted dev code.\n\nInstead: `~/refmatrix/.venv/bin/pip install -e ~/refmatrix`, then check that\n`rmx version -v` shows `~/refmatrix/src`."
     },
@@ -354,9 +354,9 @@
         "handoff#resume"
       ],
       "id": "dev-rmx-live-store",
-      "kind": "deny",
+      "kind": "ask",
       "priority": 60,
-      "sha": "e97e3b95707b1f05ced73f182c1a9842045c2bb5c5012464d9d9853cf9cc496a",
+      "sha": "a24e312858c5013b316219739162cfe693e30eaa7ecc8ade724610cde758b8d3",
       "source": ".claude/triggers/dev-rmx-live-store.md",
       "text": "The dev-venv `rmx` never runs against a live store: a bumped version trips the hub\nhandshake and restarts the fleet, and dev code writing beside the daemon crashes DuckDB.\n\nInstead: verify dev code with pytest through `scripts/lane-local.sh`, or run the dev `rmx`\nwith `--root <a mkdtemp() store>`; the deployed `rmx` reads the live store."
     },
@@ -439,9 +439,9 @@
         "brief:census-rules"
       ],
       "id": "find-from-root",
-      "kind": "deny",
+      "kind": "ask",
       "priority": 50,
-      "sha": "0ca5c717f315373931423844aa44fc6c0fba3c769a5cc8acad694326550fcbe5",
+      "sha": "c0507028a47398b924f1b3fe62df16f44f948cf1115c113fc6dfd36cea0d85c8",
       "source": "refmatrix/templates/triggers/find-from-root.md",
       "text": "Never search the filesystem from `/`: a `find /` walks every mount and can hang for an hour\non a stuck one.\n\nInstead: scope the search to the repo or a named directory, for example\n`find . -name <pattern>` or `find ~/github/<repo> -name <pattern>`."
     },
@@ -528,9 +528,9 @@
         "O#release"
       ],
       "id": "hub-start",
-      "kind": "deny",
+      "kind": "ask",
       "priority": 50,
-      "sha": "492b9a6e71dda889f107920643a8ba2ff52b5b58ff1a162c99a0bbae2aafa4c6",
+      "sha": "b571b797a4821b8e1c9aed1deb85e87c75a59d0c2e4d89d8f5fd1ddf4ab6d436",
       "source": "refmatrix/templates/triggers/hub-start.md",
       "text": "Never `rmx hub start`: it runs the hub outside launchd, and the old process keeps port 7777,\nso orphans pile up.\n\nInstead: `rmx hub stop`, then ONE `launchctl kickstart gui/$(id -u)/com.refmatrix.hub`, then\n`rmx hub status`."
     },
@@ -819,9 +819,9 @@
         "a:ch-test-engineer"
       ],
       "id": "no-skipped-groups",
-      "kind": "deny",
+      "kind": "ask",
       "priority": 50,
-      "sha": "b5a8652e477a9fbaedc0c63fc1ce6d15e44aad2865919b46fab6897e136f767c",
+      "sha": "923ee76d72d6827084ccdc3f2824435a8df936b378019b930e3bd9c8498fe216",
       "source": "refmatrix/templates/practices/tdd/triggers/no-skipped-groups.md",
       "text": "Every test runs: a failing group is never left out with `--ignore`, `--deselect` or a `-k`\nexpression that holds `not`. A broken environment is fixed, not filtered.\n\nInstead: run the whole set, and fix what fails, or mark it `xfail(strict=True)` with its bug\nid and say so."
     },
@@ -862,9 +862,9 @@
         "O#roles-agents"
       ],
       "id": "no-store-export",
-      "kind": "deny",
+      "kind": "ask",
       "priority": 60,
-      "sha": "3f6eb5e8a89c16edc8a0eba79c009ce8710c615a839e2a8d8968959ce68d974d",
+      "sha": "95801cb58c5472f60575ddd8939d6940d3c02696abdd4cd0a32e1b7c9dcc9a2b",
       "source": ".claude/triggers/no-store-export.md",
       "text": "`REFMATRIX_ROOT` is never exported, and a `.refmatrix/` is never linked or copied into a\nclone: both point dev code and test runs at a live store.\n\nInstead: set `REFMATRIX_ROOT=<store>` for the one process (`scripts/rmx-master <verb>` does),\nor copy `.refmatrix/catalog.read.duckdb` to a scratch dir and open the copy read-only."
     },
@@ -969,9 +969,9 @@
         "r:github_remote"
       ],
       "id": "push-from-deploy",
-      "kind": "deny",
+      "kind": "ask",
       "priority": 60,
-      "sha": "efb12caf3b17cd77c5b46d49eb1762f0d88417334948bf04b37c4272b299bc1a",
+      "sha": "3e005a292e2f8f6b466e09a80742c292ab438551b25c58cfb00dc53eb8bb7da6",
       "source": ".claude/triggers/push-from-deploy.md",
       "text": "GitHub is pushed from the dev repo only: the deploy tree's origin is the dev repo, so a push\nfrom `~/refmatrix` goes to the wrong remote. The user pushes.\n\nInstead: `git -C ~/claude_tools/refmatrix push origin master:main`, or leave the push to the\nuser."
     },
@@ -1065,9 +1065,9 @@
         "O#commits"
       ],
       "id": "release-branch-commit",
-      "kind": "deny",
+      "kind": "ask",
       "priority": 60,
-      "sha": "f642aa75b863b3a97c1e9c38cc4a8198c1b4084ac4404015fad71d90e65d12f2",
+      "sha": "58b99ac5be51354df155e7db42eef387bde45ee6fa457a5443bbdae7c12a3234",
       "source": ".claude/triggers/release-branch-commit.md",
       "text": "Nothing is committed to the `release` branch: no checkout of it, no switch to it, no push\nwhose target is it.\n\nInstead: work on a task branch, merge to `master` with `--no-ff`, and leave `release` to the\nuser."
     },
@@ -1312,9 +1312,9 @@
         "f:subagents_read_only_on_live_stores"
       ],
       "id": "subagent-store-write",
-      "kind": "deny",
+      "kind": "ask",
       "priority": 60,
-      "sha": "28e758af01f4c5f41162fbf917ec261da36c1f35f3241d03abc5ec28f50549f0",
+      "sha": "3ebb554e2dde7d2d7b62bd46f33332e2b4842b837e1f318e9da117ca57fcbb47",
       "source": ".claude/triggers/subagent-store-write.md",
       "text": "Subagents are read-only on every live store: no `rmx` write or lifecycle verb (`sync`,\n`ingest`, `memory add|forget|organise`, `memory compile --apply`, `protect`, `noise`,\n`forget`, `partition`, `daemon`, `hub`). Writes to a live store are the lead's.\n\nInstead: read with `scripts/rmx-master <verb>` or the read-only rmx MCP tools, run the verb\nunder a `mkdtemp()` root, or hand the write to the lead."
     },
@@ -1341,9 +1341,9 @@
         ".claude/hooks/enforce-test-to-file.sh"
       ],
       "id": "test-output-to-file",
-      "kind": "deny",
+      "kind": "ask",
       "priority": 50,
-      "sha": "a4aa462a2da1b528d1a64ab38e08a4a5541f26847f4aaef3d7b03afebc3ad775",
+      "sha": "d6c79f2a29d71e0e99b56c13820d66e9f40c9693e1f1ed457bce971776d001fa",
       "source": "refmatrix/templates/practices/tdd/triggers/test-output-to-file.md",
       "text": "A test run writes its whole output to a file: a streamed tally can be cut off, and the file is\nthe evidence the next reader checks.\n\nInstead: run the same command with `2>&1 | tee <log file>` on the end (the project's log\ndirectory is in its profile), then read the tally from the file."
     },
@@ -1405,9 +1405,9 @@
         "O#release"
       ],
       "id": "version-edit",
-      "kind": "deny",
+      "kind": "ask",
       "priority": 60,
-      "sha": "56af1dc6526dd8056e3f7c1c57f99b2b1f9a8f220b54bed46f70a54999525cc6",
+      "sha": "6d6bf93809087c761397ee5706b528997d3416026c9113ce84823aa2c4cd96df",
       "source": ".claude/triggers/version-edit.md",
       "text": "The version line in `pyproject.toml` and `src/refmatrix/__init__.py` is bumped only by the\nlead's release commit on `master`, never on a task branch or by an agent.\n\nInstead: leave the version as it is and name the bump the release needs in your report; if\nthe edit only touches lines near it, keep the `version` line out of the edit."
     }

@@ -6,7 +6,8 @@ tags: [instruction-unit, deny, local, store-safety, subagent]
 metadata:
   node_type: unit
 unit:
-  kind: deny
+  # L351: ask in window 1; promoted to deny by an L-row after 7 days of no unapproved wrongful block
+  kind: ask
   bind:
     # `rmx` (any path to it, `rmx-master` excluded: it must be the word `rmx`) in command
     # position, its global options skipped, then a write or lifecycle verb. `memory compile`

@@ -9,7 +9,8 @@ metadata:
   practice: tdd
   slot: test-run
 unit:
-  kind: deny
+  # L351: ask in window 1; promoted to deny by an L-row after 7 days of no unapproved wrongful block
+  kind: ask
   bind:
     # A test run in command position (the same head as `test-output-to-file`), then, in the
     # same simple command, `--ignore` / `--ignore-glob` / `--deselect`, or a `-k` expression

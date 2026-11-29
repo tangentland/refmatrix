@@ -6,7 +6,8 @@ tags: [instruction-unit, deny, local, deploy]
 metadata:
   node_type: unit
 unit:
-  kind: deny
+  # L351: ask in window 1; promoted to deny by an L-row after 7 days of no unapproved wrongful block
+  kind: ask
   bind:
     # A file tool's `file_path` under the home-level `refmatrix/` (task-I1.c D1: the text, not
     # `where: path:`, tells it from `~/claude_tools/refmatrix`). Claude Code sends an absolute

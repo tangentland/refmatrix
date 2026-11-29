@@ -6,7 +6,8 @@ tags: [instruction-unit, deny, local, release]
 metadata:
   node_type: unit
 unit:
-  kind: deny
+  # L351: ask in window 1; promoted to deny by an L-row after 7 days of no unapproved wrongful block
+  kind: ask
   bind:
     # A `version` / `__version__` assignment written into `pyproject.toml` or
     # `src/refmatrix/__init__.py`: an Edit's `new_string`, each MultiEdit `edits[*].new_string`

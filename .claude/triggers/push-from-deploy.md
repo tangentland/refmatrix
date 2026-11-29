@@ -6,7 +6,8 @@ tags: [instruction-unit, deny, local, deploy, git]
 metadata:
   node_type: unit
 unit:
-  kind: deny
+  # L351: ask in window 1; promoted to deny by an L-row after 7 days of no unapproved wrongful block
+  kind: ask
   bind:
     # L290 (2), M5: each simple command is judged on its own directory: `git -C <deploy>
     # push`, or a `git push` that a `cd <deploy>` earlier in the line moved into the deploy
