@@ -558,6 +558,12 @@ def _plant_preamble(text: str, plant: str) -> str:
         lines = [ln for ln in lines if overlay_line(role) not in ln]
     elif plant == "bsd-pass-twice":
         lines.append(f"If it is not preloaded, Read `.claude/skills/{BSD_PASS_PATH}` first.")
+    elif plant == "bsd-pass-fallback-reworded":
+        # the path stays named once; only the fallback's words go (it may wrap: match across
+        # line breaks)
+        joined = re.sub(r"if\s+it\s+is\s+not\s+preloaded,\s+Read", "you may read",
+                        "\n".join(lines), flags=re.IGNORECASE)
+        lines = joined.split("\n")
     elif plant == "bsd-pass-removed":
         lines = [ln.replace(f"`.claude/skills/{BSD_PASS_PATH}`", "the skill").replace(
             BSD_PASS_PATH, "the skill") for ln in lines]
@@ -593,6 +599,7 @@ _PREAMBLE_PLANTS = {
     # L332 F2: on the ch-bsd core, one bsd-pass sentence; a second copy and a removal both fail
     "bsd-pass-twice": "`bsd-pass/SKILL.md` named 2 time(s)",
     "bsd-pass-removed": "`bsd-pass/SKILL.md` named 0 time(s)",
+    "bsd-pass-fallback-reworded": "the ch-bsd core lacks the bsd-pass fallback",
     "missing-marker": "0 practice-stance marker line(s)",
     "marker-outside": "the practice-stance marker is outside #project-profile",
     "skills-line": "a `skills:` key in the frontmatter",
