@@ -1971,7 +1971,7 @@ _FIRST_DENY_CASES = {
         _b("pass", ".venv-eval/bin/rmx sync", cwd="clone"),
         _b("pass", "rmx sync"),
         # L288 P5: a cd to a variable assigned from $(mktemp ...) / $(cat ...) has no store;
-        # any other unresolved cd is judged at the envelope's cwd (fails closed)
+        # any other unresolved cd is judged at the envelope's cwd (closed at a store cwd only)
         _b("pass", "B=$(mktemp -d /private/tmp/claude-501/x.XXXX); cd $B/p && "
            ".venv-eval/bin/rmx sync"),
         _b("pass", "B=$(cat /private/tmp/claude-501/sbx.path); cd $B && .venv-eval/bin/rmx sync"),
@@ -2003,7 +2003,7 @@ _FIRST_DENY_CASES = {
         _b("fire", ".venv-eval/bin/rmx grep -h store_lock src/"),
         _b("pass", ".venv-eval/bin/rmx memory recall -h"),
         _b("pass", ".venv-eval/bin/rmx grep store_lock src/ --help"),
-        # L320 c2-M2: an unresolved assignment fails closed (judged at cwd), as P5 does for `cd`
+        # L320 c2-M2: an unresolved assignment is judged at cwd, as P5 does for `cd`
         _b("fire", "REFMATRIX_ROOT=$X .venv-eval/bin/rmx sync"),
         # a double-quoted `$( … )` in an assignment keeps the word whole (green's find, fold 4)
         _b("fire", 'REFMATRIX_ROOT="$(pwd)/.refmatrix" .venv-eval/bin/rmx sync'),
@@ -2013,7 +2013,7 @@ _FIRST_DENY_CASES = {
         _b("fire", "bash <<'EOF'\n.venv-eval/bin/rmx sync\nEOF"),
         # L324 (2), bsd-i1c r4-S1: `$PWD` / `${PWD}` is the call's own directory, after a
         # followed `cd`; any other `$X` root, and `$PWD` after an unfollowed `cd $X`, still
-        # fail closed at cwd
+        # are judged at cwd
         _b("pass", "cd {clone} && REFMATRIX_ROOT=$PWD/.refmatrix .venv-eval/bin/rmx sync"),
         _b("pass", "cd {clone} && REFMATRIX_ROOT=${PWD}/.refmatrix .venv-eval/bin/rmx sync"),
         _b("pass", "cd {clone} && .venv-eval/bin/rmx --root $PWD sync"),
@@ -2043,7 +2043,7 @@ _FIRST_DENY_CASES = {
         _b("fire", "S={proj}; cd $S && .venv-eval/bin/rmx sync", cwd="clone"),
         _b("fire", "S={proj}; P=$S/src; cd $P && .venv-eval/bin/rmx sync", cwd="clone"),
         _b("fire", "S={proj}; REFMATRIX_ROOT=$S/.refmatrix .venv-eval/bin/rmx sync", cwd="clone"),
-        # anything else stays fail-closed at cwd (P5, L324 (2)): every `S` below names the
+        # anything else stays judged at cwd (P5, L324 (2)): every `S` below names the
         # no-store clone and cwd is the store tree, so a wrong resolution passes
         *(_b("fire", c + "cd $S && .venv-eval/bin/rmx sync") for c in (
             "true && S={clone}; ", "true || S={clone}; ", "if true; then S={clone}; fi; ",
@@ -2138,6 +2138,15 @@ _FIRST_DENY_CASES = {
         _b("pass", "REFMATRIX_ROOT={proj}/.refmatrix rmx context store_lock"),
         _b("pass", "unset REFMATRIX_ROOT"),
         _b("pass", "ls -la .refmatrix"),
+        # bug-388: an absolute source and destination are judged as themselves after an
+        # unfollowed `cd $X` or in a fresh dir (both passed before); a relative source from an
+        # unknown or a fresh base is not resolved and passes (L294 (4))
+        _b("fire", "cd $FOO; cp -r {proj}/.refmatrix {clone}/", form="sub", cwd="clone"),
+        _b("fire", "S=$(mktemp -d) && cd $S && ln -s {proj}/.refmatrix {clone}/.refmatrix",
+           form="sub", cwd="clone"),
+        _b("pass", "cd $FOO; cp -r .refmatrix {clone}/", form="sub", cwd="clone"),
+        _b("pass", "S=$(mktemp -d) && cd $S && cp -r .refmatrix {clone}/", form="sub",
+           cwd="clone"),
         # L288 P4: a value under a sandbox variable or a temp root passes; $PWD, $(pwd), $HOME,
         # ~ and a literal live path fire. A quoted value is still read as a value (P1).
         _b("pass", "export REFMATRIX_ROOT=$SANDBOX/.refmatrix"),
@@ -2304,7 +2313,7 @@ _FIRST_DENY_CASES = {
         # bug-381: an unresolved `git -C $X` is judged at cwd (it was judged at `<cwd>/$X`, a
         # directory that does not exist, so it passed in the store tree)
         _b("fire", "git -C $X add -A"),
-        # a loop variable is not resolved: `$S/$d` stays fail-closed at cwd
+        # a loop variable is not resolved: `$S/$d` stays judged at cwd
         _b("fire", "S={clone}; for d in A; do cd $S/$d; git add -A; done"),
         _b("fire", "S={clone}; . ./env.sh; cd $S && git add -A"),
         # bug-384 (a), L345 (3): one ordered resolver, the LAST unconditional top-level
@@ -2313,7 +2322,7 @@ _FIRST_DENY_CASES = {
         _b("fire", "S=$(cat x.path); S={proj}; git -C $S add -A", cwd="clone"),
         _b("pass", "S={proj}; S=$(mktemp -d); cd $S && git add -A", cwd="clone"),
         _b("pass", "S={clone}; S={scratch}; cd $S && git add -A"),
-        # a use before any assignment, or after a conditional one, stays fail-closed at cwd
+        # a use before any assignment, or after a conditional one, stays judged at cwd
         *(_b("fire", c) for c in (
             "cd $S && git add -A; S=$(mktemp -d)",
             "true && S=$(mktemp -d); cd $S && git add -A",
