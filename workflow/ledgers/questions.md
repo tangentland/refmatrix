@@ -18,7 +18,7 @@ Moved out of [[plan-of-plans]] on 2026-11-26 (the user, 2026-11-26: "we need to 
 ## Questions {#questions}
 
 
-Next id: **Q98**. Open: none (Q97 answered, L267). Each reply that asks anything ends with the ids still open.
+Next id: **Q122**. Open: Q121. Each reply that asks anything ends with the ids still open.
 
 | id | asked | question | options (lead's recommendation first) | status |
 |---|---|---|---|---|
@@ -74,4 +74,5 @@ Next id: **Q98**. Open: none (Q97 answered, L267). Each reply that asks anything
 | Q118 | 2026-11-26 | Row 13 (L183's reach): does enqueue-and-return cover the id-consuming internal writers? ([[spec-alignment-2026-11-26#rows-11-13-questions]]) | (a) no: L183 covers the `memory_add` verb (CLI, MCP), the digests and their global legs; `_store(write)`'s `add_memory`, `bus._write_memory` and `memory promote` stay dials, named in the spec; (b) yes, every writer | **a** (the user, 2026-11-27): no; the id-consuming internal writers stay dials, named in the spec |
 | Q119 | 2026-11-26 | Row 13 (23.1c, the absent daemon under L183) ([[spec-alignment-2026-11-26#rows-11-13-questions]]) | (a) enqueue anyway and say so on stderr; the boot drain applies it and L184 makes it readable; ends PreCompact's in-process store open; gives way on L212's "absent stays loud"; a full queue refuses the enqueue with an error, never drops an acknowledged write; (b) keep R11.4's refusal when the daemon is absent | **a** (the user, 2026-11-27): enqueue anyway with a stderr line; a full queue refuses with an error, never drops an acknowledged write |
 | Q120 | 2026-11-26 | Row 13 (23.5's w1c rider against L183): the rider says a write that cannot reach the writer within its bound fails loudly; L183 says a held writer only delays the apply ([[spec-alignment-2026-11-26#rows-11-13-questions]]) | (a) the drain re-checks a queued write's partition on the writer and counts a mismatch as a failed entry; "fails loudly" stays for writes that are not queued; written into 23.1c; (b) drop the rider | **a** (the user, 2026-11-27): the drain re-checks a queued write's partition on the writer, a mismatch is a failed entry; "fails loudly" stays for unqueued writes; written into 23.1c |
+| Q121 | 2026-11-29 | Velocity (the user: "how do we speed up development?", "we seem to be spinning our wheels"): adopt the six changes of [[velocity-2026-11-29#changes]] from the next dispatch (merge on GO, no confirm after a fold, one task per shared file set, regenerate generated artifacts at merge, less lead bookkeeping, standing agent authority) | **(a, rec)** all six; (b) pick a subset; (c) keep the current rules | open |
 {#questions-table}
