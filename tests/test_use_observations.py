@@ -501,18 +501,30 @@ def test_holdout_is_sticky_and_proportional(uo):
     over 400 keys the withheld share is in [0.4, 0.6], sticky, and session-dependent."""
     root = uo["root"]
     a = _sid("st-a")
-    b = _sid("st-b")
     with rate(root, "0.5"):
         a1 = Call(root, "prompt_recall", RECALL_PROMPT, a)
         a2 = Call(root, "prompt_recall", RECALL_PROMPT, a)
-        b1 = Call(root, "prompt_recall", RECALL_PROMPT, b)
-    h1, h2, hb = a1.keys("held_out"), a2.keys("held_out"), b1.keys("held_out")
+    h1, h2 = a1.keys("held_out"), a2.keys("held_out")
+    # bug-357 (2026-11-29): one second session over the call's few eligible items agrees with
+    # the first by chance (0.5^n: 12.5% at n=3), so the leg flaked. Draw up to 12 second
+    # sessions and stop at the first that withholds a different set: a session-keyed hash
+    # differs within one or two (all 12 agreeing is <= 0.25^12 at n=2), while a hash keyed on
+    # the item only agrees every time and still fails the leg.
+    seconds = []
+    for i in range(12):
+        with rate(root, "0.5"):
+            seconds.append(Call(root, "prompt_recall", RECALL_PROMPT, _sid(f"st-b{i}"))
+                           .keys("held_out"))
+        if seconds[-1] != h1:
+            break
+    hb = seconds[-1]
     assert h1, "AC-3: nothing was withheld at rate 0.5 over the call's eligible items"
     elig1 = {k for k in a1.keys("retrieved") if eligible(*k, a1.path_of(k))}
     assert h1 < elig1, f"AC-3: rate 0.5 withheld every eligible item: {sorted(h1)}"
     assert h1 == h2, f"AC-3: one session withheld different sets: {sorted(h1 ^ h2)}"
     assert not (a1.keys("delivered") & h2), "AC-3: the second call withheld what the first gave"
-    assert hb != h1, "AC-3: a second session withheld the same set (keyed on the item only?)"
+    assert hb != h1, (f"AC-3: {len(seconds)} second sessions all withheld the same set "
+                      "(keyed on the item only?)")
     from refmatrix import use_observations as uob
     keys = [(f"project_item_{i:03d}", "memory", "project") for i in range(400)]
     s1 = [k for k in keys if uob.held_out(root, "sess-one", k, 0.5)]
