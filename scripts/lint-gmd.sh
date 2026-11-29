@@ -17,8 +17,24 @@
 # dev tree's interpreter (bug-253, T0.2 stage 2, 2026-11-15; ruling L142 (3)): its caller names
 # that interpreter, as tests/devbin.py names the dev `rmx` from `sys.executable`. Named or not, a
 # missing interpreter stops the gate with exit 2 and names the path (never a narrower gate).
-# Both steps always run (one failure never hides the other); exit is non-zero if either fails.
+# Third, over `workflow/` and the same memory dir, scripts/check-ledger-anchors.py: in a ch-bsd
+# ledger (frontmatter id `bsd-impressions` or tag `ledger-archive`), every dated bullet ends with
+# exactly one `{#id}` (bug-242, task 31.3, 2026-11-29). Three ledger bullets were committed cut to
+# their first line and lint passed, because a bullet with no anchor is legal GMD. It runs under
+# python3, not $DEVPY: it imports only the vendored linter, so the step needs no dev venv. It
+# exits 2 when it finds no ledger doc, so a scope that lost the ledgers is not read as clean.
+# Every step always runs (one failure never hides another); the exit is the worst of the three.
 # Exit non-zero on errors; warnings are informational.
+#
+# The gate's file set: every file this gate runs or imports, one `gate-file` line each, relative
+# to the checkout root. tests/gmd_gate_tree.py copies exactly this set into a test's throwaway
+# checkout (task 31.3 R6), and tests/test_gmd_gate_tree.py fails on a file the gate runs that is
+# not declared here, or on a declared Python file's undeclared sibling import.
+# gate-file: scripts/lint-gmd.sh
+# gate-file: scripts/gmd_memdir.py
+# gate-file: scripts/check-gmd-parity.py
+# gate-file: scripts/check-ledger-anchors.py
+# gate-file: tools/gmd/lint.py
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -26,6 +42,7 @@ LINTER="$ROOT/tools/gmd/lint.py"
 PARITY="$ROOT/scripts/check-gmd-parity.py"
 DEVPY="${RMX_DEV_PYTHON:-$ROOT/.venv-eval/bin/python}"
 RESOLVER="$ROOT/scripts/gmd_memdir.py"
+LEDGER="$ROOT/scripts/check-ledger-anchors.py"
 
 if [[ ! -f "$LINTER" ]]; then
   echo "gmd lint not found at $LINTER" >&2
@@ -38,6 +55,10 @@ if [[ ! -f "$PARITY" ]]; then
 fi
 if [[ ! -f "$RESOLVER" ]]; then
   echo "gmd memory-dir resolver not found at $RESOLVER" >&2
+  exit 2
+fi
+if [[ ! -f "$LEDGER" ]]; then
+  echo "gmd ledger-anchor check not found at $LEDGER" >&2
   exit 2
 fi
 if [[ -n "${RMX_DEV_PYTHON:-}" && ! -x "$DEVPY" ]]; then
@@ -77,9 +98,11 @@ fi
 # could see it (ch-bsd r4 #b-2-r4). A corpus root that is ingested is a corpus root that is linted.
 SCOPE=(CLAUDE.md docs/ workflow/ eval/ .claude/PROJECT_PROFILE.md)
 PARITY_ARGS=(CLAUDE.md docs/ workflow/ eval/ .claude/PROJECT_PROFILE.md)
+LEDGER_ARGS=(workflow/)
 if [[ -n "$MEMDIR" ]]; then
   SCOPE+=("$MEMDIR")
   PARITY_ARGS+=(--memory-dir "$MEMDIR")
+  LEDGER_ARGS+=("$MEMDIR")
 fi
 
 # Extra arguments ("$@") are lint flags and go to lint only.
@@ -87,8 +110,12 @@ lint_status=0
 python3 "$LINTER" "${SCOPE[@]}" "$@" || lint_status=$?
 parity_status=0
 "$DEVPY" "$PARITY" "${PARITY_ARGS[@]}" || parity_status=$?
+ledger_status=0
+python3 "$LEDGER" "${LEDGER_ARGS[@]}" || ledger_status=$?
 
-if (( lint_status != 0 || parity_status != 0 )); then
-  echo "lint-gmd: lint exit $lint_status, anchor parity exit $parity_status" >&2
-  exit $(( lint_status > parity_status ? lint_status : parity_status ))
+if (( lint_status != 0 || parity_status != 0 || ledger_status != 0 )); then
+  echo "lint-gmd: lint exit $lint_status, anchor parity exit $parity_status," \
+    "ledger anchors exit $ledger_status" >&2
+  worst=$(( lint_status > parity_status ? lint_status : parity_status ))
+  exit $(( worst > ledger_status ? worst : ledger_status ))
 fi

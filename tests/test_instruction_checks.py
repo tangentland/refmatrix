@@ -32,6 +32,7 @@ from pathlib import Path
 
 import pytest
 
+from tests import gmd_gate_tree  # task 31.3 R6: the one gate-tree helper
 from tests import instruction_units_support as iu
 
 REPO = iu.REPO
@@ -748,14 +749,16 @@ def test_check_units_are_trigger_neutral(path):
     assert not hits, f"B1: {path.relative_to(REPO)} tells the reader to amend: {hits}"
 
 
-_LINT_COPY = ("scripts/checks/gmd-lint.sh", "scripts/lint-gmd.sh", "scripts/check-gmd-parity.py",
-              "scripts/gmd_memdir.py")
+# The local unit's own script; I1.e's, not a gate file. The gate's files are placed by
+# tests/gmd_gate_tree.py from the `# gate-file:` lines of scripts/lint-gmd.sh (task 31.3 R6).
+_LINT_COPY = ("scripts/checks/gmd-lint.sh",)
 
 
 def _install_gmd_lint(proj: Path) -> None:
-    """This checkout's local `gmd-lint` unit and the files it runs (its wrapper, the lint
-    script, the parity script, `tools/gmd/`) into the sandbox project: a clone's layout, with no
-    `.venv-eval` of its own."""
+    """This checkout's local `gmd-lint` unit and the files it runs (its wrapper, and the gate:
+    every file `scripts/lint-gmd.sh` declares, placed by the one gate-tree helper) into the
+    sandbox project: a clone's layout, with no `.venv-eval` of its own. With the minimal ledger
+    doc the gate's third step needs (task 31.3 `#r3`: no ledger doc is exit 2)."""
     _copy_local_check(proj, "gmd-lint")
     for rel in _LINT_COPY:
         src = REPO / rel
@@ -763,8 +766,7 @@ def _install_gmd_lint(proj: Path) -> None:
         (proj / rel).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(src, proj / rel)
         os.chmod(proj / rel, src.stat().st_mode)
-    shutil.copytree(REPO / "tools" / "gmd", proj / "tools" / "gmd",
-                    ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+    gmd_gate_tree.build(into=proj, ledger=True)
 
 
 _GOOD_DOC = '---\ngmd: "0.1"\nid: i1e-b2-doc\ntitle: "B2"\ntags: [t]\n---\n\n# B2 {#root}\n\nok\n'

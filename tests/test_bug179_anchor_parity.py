@@ -41,13 +41,13 @@ from pathlib import Path
 import pytest
 
 import rmx_sandbox  # tests/sandbox_site, on sys.path via tests/conftest.py (task-29.4 #r5)
+from tests import gmd_gate_tree  # task 31.3 R6: the one gate-tree helper
 from refmatrix.ingest_gmd import parse_gmd
 
 REPO = Path(__file__).resolve().parents[1]
 LINT = REPO / "tools" / "gmd" / "lint.py"
 SLICE = REPO / "tools" / "gmd" / "slice.py"
 PARITY = REPO / "scripts" / "check-gmd-parity.py"
-LINT_GMD_SH = REPO / "scripts" / "lint-gmd.sh"
 # The default is the REAL user's checkout, read from the password database: task 23.0's
 # sandbox replaces HOME with a decoy before this module imports, so `Path.home()` would name
 # a path that never exists and every AC-8/AC-11 test would fail in a normal suite run
@@ -542,34 +542,20 @@ def _mini(name: str) -> str:
 
 
 def _gate_root(*, lint_src: str | None, doc: str, venv: bool = True) -> Path:
-    """A throwaway ROOT under a SHORT mkdtemp holding the real gate scripts."""
-    root = Path(rmx_sandbox.short_root("b179"))
-    (root / "scripts").mkdir()
-    shutil.copy2(LINT_GMD_SH, root / "scripts" / "lint-gmd.sh")
-    if PARITY.is_file():
-        shutil.copy2(PARITY, root / "scripts" / "check-gmd-parity.py")
-    # T0.1' R1.4: lint-gmd.sh asks scripts/gmd_memdir.py for its memory dir; a gate root that
-    # copies the script copies its resolver.
-    shutil.copy2(REPO / "scripts" / "gmd_memdir.py", root / "scripts" / "gmd_memdir.py")
-    (root / "tools" / "gmd").mkdir(parents=True)
-    (root / "tools" / "gmd" / "lint.py").write_text(
-        lint_src if lint_src is not None else LINT.read_text())
-    (root / "src").symlink_to(REPO / "src")
-    if venv:
-        prefix = Path(sys.prefix)
-        assert (prefix / "bin" / "python").exists(), f"no venv python under {prefix}"
-        (root / ".venv-eval").symlink_to(prefix)
+    """A throwaway ROOT under a SHORT mkdtemp holding the real gate scripts, placed by the one
+    gate-tree helper (task 31.3 R6): exactly the files `scripts/lint-gmd.sh` declares, the `.git`
+    marker (the scanned files' repo root is THIS root however the parity script derives it) and
+    the `src` symlink. `lint_src` plants a linter in place of the checkout's."""
+    overrides = {"tools/gmd/lint.py": lint_src} if lint_src is not None else None
+    # The gate's third step needs a ledger doc (task 31.3 `#r3`); bug-216's scope check passes
+    # this root with no `.refmatrix_ignore` (rev 4's R11 built-in include), so the bug-179 cases
+    # still test only anchor parity.
+    root = gmd_gate_tree.build("b179", venv=venv, overrides=overrides, ledger=True)
     (root / "CLAUDE.md").write_text(_mini("claude-md"))
     (root / ".claude").mkdir()
     (root / ".claude" / "PROJECT_PROFILE.md").write_text(_mini("project-profile"))
-    # bug-216: the gate now also fails on a lint-scope GMD doc the ingest excludes. This root has
-    # NO `.refmatrix_ignore`, like every clone and CI checkout; rev 4's R11 built-in include keeps
-    # the GMD profile in scope, so the bug-179 cases still test only anchor parity. A `.git`
-    # marker, as every real checkout has: the scanned files' repo root is THIS root however the
-    # parity script derives it.
-    (root / ".git").mkdir()
     for d in ("docs", "workflow", "eval"):
-        (root / d).mkdir()
+        (root / d).mkdir(exist_ok=True)
         (root / d / f"{d}-index.md").write_text(_mini(f"{d}-index"))
     (root / "docs" / "planted.md").write_text(doc)
     return root

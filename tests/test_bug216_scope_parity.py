@@ -27,11 +27,9 @@ from pathlib import Path
 
 import pytest
 import rmx_sandbox  # task-29.4 #r5: test roots live under the sandbox root (short_root)
+from tests import gmd_gate_tree  # task 31.3 R6: the one gate-tree helper
 
 REPO = Path(__file__).resolve().parents[1]
-PARITY = REPO / "scripts" / "check-gmd-parity.py"
-LINT = REPO / "tools" / "gmd" / "lint.py"
-LINT_GMD_SH = REPO / "scripts" / "lint-gmd.sh"
 
 
 def _gmd(doc_id: str, extra: str = "") -> str:
@@ -43,18 +41,10 @@ PLAIN = "<!-- not-gmd: bug-216 fixture -->\n# Not GMD\n\nNo frontmatter, so neit
 
 
 def _root(prefix: str = "b216p") -> Path:
-    root = Path(rmx_sandbox.short_root(prefix)).resolve()
-    (root / ".git").mkdir()
-    (root / "scripts").mkdir()
-    shutil.copy2(PARITY, root / "scripts" / "check-gmd-parity.py")
-    shutil.copy2(LINT_GMD_SH, root / "scripts" / "lint-gmd.sh")
-    # T0.1' R1.4: lint-gmd.sh asks scripts/gmd_memdir.py for its memory dir; a gate root that
-    # copies the script copies its resolver.
-    shutil.copy2(REPO / "scripts" / "gmd_memdir.py", root / "scripts" / "gmd_memdir.py")
-    (root / "tools" / "gmd").mkdir(parents=True)
-    shutil.copy2(LINT, root / "tools" / "gmd" / "lint.py")
-    (root / "src").symlink_to(REPO / "src")
-    return root
+    """The gate's checkout, placed by the one gate-tree helper (task 31.3 R6). No ledger doc and
+    no dev interpreter: the cases here run the parity script directly, and the one that runs the
+    wrapper links its own `.venv-eval`."""
+    return gmd_gate_tree.build(prefix).resolve()
 
 
 def _spec(root: Path, lines: list[str]) -> None:
