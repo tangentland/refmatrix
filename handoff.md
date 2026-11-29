@@ -9,84 +9,99 @@ metadata:
 
 # Session Handoff for refmatrix {#root}
 
-Date: 2026-11-25 (session 767af9df). **0.86.0 is deployed** (fleet + hub, L246). Master at the
-save-state commit, pushed to `origin/main` through `2411eb3a`. The previous handoff is archived as
-[[handoff-026-8adeba5c-adr0007-window-085]].
+Date: 2026-11-29 (session 767af9df). Master holds I1.c, I1.d, 31.1 R6, H1.c1 and I1.e. That is the
+0.88.0 batch, not yet released: 31.3 and bug-351 join it first, then one full suite, the release
+and the deploy. **0.87.0 is the deployed build.** The previous handoff is archived as
+[[handoff-027-767af9df-086-deployed]].
 
-rel: supersedes -> [[handoff-026-8adeba5c-adr0007-window-085]]
+rel: supersedes -> [[handoff-027-767af9df-086-deployed]]
 rel: depends-on -> [[plan-of-plans#queue]]
-rel: depends-on -> [[plan-of-plans#ledgers]]
 rel: depends-on -> [[orchestration]]
+rel: depends-on -> [[velocity-2026-11-29]]
 
 ## Active goal {#active-goal}
 
 **`/goal finish the required work to get to the beginning o the mod work`** (set 2026-11-26,
-session 767af9df; same scope as L238's earlier goal): the POP queue through row 16 (the plan-24
-freshness revision, approved); row 17 (mod start) is the end. Done is checked against
-[[plan-of-plans#queue]]: every row before 17 finished or ruled. Restore with that exact `/goal`
-text. {#active-goal-body}
+session 767af9df). Its scope is the POP queue up to row 17 (mod start), the B track's rows 4-16
+and the A track's remaining I1 and H1 items included. It is done when every row before 17 in
+[[plan-of-plans#queue]] is finished or ruled. Restore by re-issuing `/goal <that exact text>`.
+{#active-goal-body}
 
-**Position (2026-11-26).** Mac mini offline until ~12-01 (user away): every lane is
-`lane-local.sh`, one or two at a time. Head of the critical path: I1.b2 (RED running), then I1.b3,
-then I1.c-I1.g, U1, H1.c. Small fixes closing open findings: bug-325 c1 fold (verify running),
-impression class index (verify triage), bug-295 + MB1d GATE, bug-318 part 3. M-lane: M8 pilot.
-P-lane: H1.b + H1.c specs. After fix-325 and fix-impidx merge: write the impression class map,
-one minor release, deploy, live check. **No user decision is pending** (next id Q98).
+**Position.**
+- **The 0.88.0 batch:**
+  - I1.c, I1.d, R6, H1.c1 (`8adbea7c`) and I1.e (`98d4b9cc`) are merged; each passed its merge
+    gate (1,026 and 1,072 passed).
+  - 31.3 is built (`b692f93f`). Its gate on master failed once: I1.e's `_install_gmd_lint` builds
+    the gate tree by hand. The merge is aborted, and build-313 is converting it.
+  - bug-351 is built (`4b45b47c`, M1-M4 killed). It needs master merged in.
+- **Rows 4-16:** aligned and their amendments merged; none is started. Row 5's 31.3 is the first.
+- **Process:** L337 (Q121 = a) is in force: merge on GO, no confirm after a fold, one task per
+  shared file set, standing agent authority ([[velocity-2026-11-29]]).
+- **Lanes:** the mini is back (2 slots), and both lanes run with MacPorts first. Q122 = b set your
+  shell the same way; restart Claude Code to pick it up.
+- **No user decision is pending** (next id Q123).
 {#position}
 
-**Agents in flight** (each in its own clone; read the report, then continue the pipeline):
+**Agents in flight** (each in its own clone; read its report, then continue):
 
 | agent | type | work | clone / branch | base | artifact | brief |
 |---|---|---|---|---|---|---|
-| fix-325 | general-purpose | bug-325 c1 fold | `/Volumes/littlebig/refmatrix-bug325` / `fix-bug325-supersede` | `a4370862` | `ddb26b2a`; verify `b325-verify-c1` | `workflow/agents/fix-325.md` |
-| fix-impidx | general-purpose | M9 R3 impression class index | `/Volumes/littlebig/refmatrix-impidx` / `impression-class-index` | master | `73bb85a3`; verify `impidx-verify-73bb85a3` (1 lint-env failure being diffed vs master) | `workflow/agents/fix-impression-index.md` |
-| red-i1b2 | ch-test-engineer | I1.b2 RED | `/Volumes/littlebig/refmatrix-i1b2-red` / `task-I1.b2-marker-and-ledger` | `ff16ad49` | RED commits + `workflow/review-output/i1b2-red-notes.md` | `workflow/agents/red-i1b2.md` |
-| spec-h1bc | ch-architect (fable) | H1.b, H1.c specs | dev tree, two new files only | `ec0f8f66` | `workflow/plans/plan-32-tasks/task-H1.{b,c}-*.md` | inline (Agent prompt) |
-| m8-label-a / m8-label-b | general-purpose | M8 15-row pilot | `/Volumes/littlebig/refmatrix-m8{a,b}` / `m8-pilot-{a,b}` | `ec0f8f66` | `workflow/measurements/registry-prior-2026-11-26/` | `workflow/agents/m8-registry-prior.md` |
-| fix-295 | general-purpose | bug-295 + MB1d killing test | `/Volumes/littlebig/refmatrix-bug295` / `fix-bug295-brief-corpus` | `ec0f8f66` | commits + summary | inline |
-| fix-318p3 | general-purpose | bug-318 part 3 (agents in flight) | `/Volumes/littlebig/refmatrix-bug318p3` / `fix-bug318-agents-in-flight` | `ec0f8f66` | commits + summary | inline; `workflow/agents/fix-handoff.md#fix-3` |
+| build-313 | general-purpose | 31.3: merge master `f9974736`, convert I1.e's `_install_gmd_lint` to `tests/gmd_gate_tree.py` (the ledger step included), mini verify | `/Volumes/littlebig/refmatrix-build-313` / `task-31.3-ledger-anchor-guard` | `09f8ff2b` (+ master `f9974736`) | a new head + tally | `workflow/agents/build-313.md` + lead message 2026-11-29 ~02:22 |
+| fix-v1 | general-purpose | V1: `scripts/merge-master.sh` (regenerate the instruction artifacts at merge) + the bsd-pass action column (L337) | `/Volumes/littlebig/refmatrix-fix-v1` / `task-V1-velocity-tooling` | `002768f9` | head `0cb52923`; verify on the mini running | `workflow/agents/fix-v1.md` |
+| fix-351 | general-purpose | bug-351 (deny over-match): done, M1-M4 killed; idle | `/Volumes/littlebig/refmatrix-fix-351` / `bug-351-deny-overmatch` | `8485195d` | `4b45b47c` | `workflow/agents/fix-351.md` |
+
+green-h1c1, red-h1c1 and green-i1e are done: their work is merged. {#agents}
 
 ## This session {#did}
 
-- **0.86.0 released and deployed** (L246): C2 hook-writes queue + fold, bug-318 parts 1-2, H1.a,
-  B1 F4/F7, I1.a, T0.9 (a). Gate 5657 passed, 0 failed. Hub missed the handshake again
-  (bug-322, seen 3). Curator rolled to the 6 bdep repos (L240, backups in
-  `~/.refmatrix/backups/rollout-086-20261125-0841/`); Q70 cat-herder `6b8dfaa`; Q71 done; bug-319
-  closed.
-- **I1.b1 merged** `bf29ded2` after ch-bsd r1 DIRTY → fold → confirm-lite GO; bug-209 fixed;
-  every BULLSHIT row ever logged is closed (37/37).
-- **Spec window 3** approved (I1.c, I1.d, I1.e, I1.g, I1.f; ADR 0007 `#amend-8`; Q80-Q82).
-- **U1 admitted and approved** (use observations, recorded only: `cue` ids, `mode` counts,
-  10% held-out arm in the dev store after 31.5's 400 prompts; Q83, Q85-Q87); bug-326 (STM ring
-  misses Agent/SendMessage/MCP) folded into it.
-- **Measurements M4-M6** ([[exploration-meta-associations]]): recall, not ranking, is the ceiling
-  (only 2.7% of newly opened files had been retrieved); a plain popularity list beat every
-  association candidate; activity mode = measure more; popularity blend = measure more;
-  retrieval pressure = no build, but ordering held items by STM node score reached 0.83 vs 0.44.
-  bug-325 found (superseded memories delivered).
-- **Pushed** twice at the user's word (L247 and later), last `2411eb3a`.
+- **Merged to master:**
+  - **I1.d** `8af36fb0`, folding L303/L329/L331, with the R6 integration (L335).
+  - **H1.c1** `8adbea7c`, folding L332/L334/L336. L336: overlay skills leave the preload/bind
+    equality and are pinned to their role.
+  - **I1.e** `98d4b9cc`, folding L323/L327.
+  - All twelve findings they closed moved to `CLOSED.md` as upheld.
+- **L337 (Q121 = a), the velocity rules.** The record showed 253 master commits in 3.5 days, only 8
+  of them task merges ([[velocity-2026-11-29]]). The rules are in ORCHESTRATION
+  (`#task-merge-on-go`, `#task-authority`, `#pop-truth`). Lane groups now come from a clone's
+  name. POP row V1 holds the tooling.
+- **The mini is back:**
+  - `lane-mini.sh` is at parity with lane-local: bug-341, the per-clone cap, groups.
+  - rg 16 is installed, `python3` is MacPorts 3.14, and MacPorts is first on the run's PATH.
+  - Every lane account (local rmxtest1-7, mini 1-3) has `~/claude_tools/gmd`
+    (`scripts/lane-gmd-sync.sh`). That took bug-297 from 13 failures to the 7 devtree-tier ones.
+  - Mini runs before today all ran pytest on 3.14.10; only bare-`python3` subprocesses saw 3.9,
+    and that changed no result.
+- **No Homebrew python3:** lane-local's PATH drops Homebrew, and `~/.bash_profile` puts MacPorts
+  first (Q122 = b; backup `~/.bash_profile.bak-2026-11-29`).
+- **Bug rows:** bug-357 (U1 holdout flake, random session ids) and notes on bug-297 and bug-281.
+  bug-281's no-rg branch is now unexercised on the mini.
 
 ## Next {#next}
 
-1. Collect fix-325 → lead reads the diff, merge (small fix), close bug-325.
-2. Collect bsd-prior → merge; then M7's reconciler; then M8 (L260).
-3. I1.b2 RED/GREEN (needs a spec read; approved L234), then U1, then I1.b3 (install window 1,
-   user's go, L234).
-4. Lead-owed probes before I1.b3: P1b and P2 (interactive), teammate forms of P3/P9/P11.
-5. Release I1.b1 (+ whatever has merged) as 0.87.0 when the next deployable set is ready.
+1. When build-313 reports, re-run `scripts/ptest.sh --merge-gate` on the 31.3 merge. Then commit
+   it with the bug-242 and bug-344 rows (closed by 31.3) and a new bug-362: M11's kill relies on
+   the system `python3` lacking pyroaring; the test should use `-S` or a stripped interpreter.
+2. bug-351: fix-351 merges master into its branch and re-verifies. The lead then reads the diff
+   and merges.
+3. V1: read fix-v1's report and diff, then merge.
+4. The 0.88.0 release: one full suite on merged master (`LANE_GROUP=FULL`, slot 7, one direct
+   subagent), the `release-deploy` skill, the deploy, then compose this tree with `stacks.exclude
+   [docker]` first (h1c1-r1-S1). That closes i1d-r1-S2.
+5. Rows 4-16 under L337: pair row 4 (T0.7 + 29.4d) with row 5's next item (31.4), never two
+   tasks on one file set.
 
 ## Open {#open}
 
-- **Not pushed:** the save-state commit (the user pushes).
-- bug-322 (hub handshake misses after relaunch-fleet; stop + one kickstart works).
-- bug-318 part 3 (agents in flight in the generated handoff) — this file's `#agents` table is
-  the manual form.
-- Docker Desktop backend spins ~100% CPU with no containers (user's app; reported).
+- **Not pushed:** master is ~700 commits ahead of `origin/main` (the user pushes).
+- **OPEN.md:** i1d-r1-S2, h1c1-r1-S1, h1c1-r1-S2 and the older handed-off rows.
+- E1 still owes python310, the rmxtest3 canary and the lock rebuild. The macOS updates on the mini
+  are not applied.
+- bug-322 (hub handshake after relaunch-fleet) recurs.
 
 ## Resume {#resume}
 
 1. Read the compaction handoff file if one is named; `/recall-state`; this file;
    [[plan-of-plans#queue]].
-2. `ListAgents`; for each `#agents` row: alive → wait; done → read its report or log yourself
-   (an agent can idle without reporting a finished run).
-3. Lanes: `scripts/lane-status.sh`. Never the dev-venv `rmx` against a live store.
+2. `ListAgents`; for each `#agents` row: alive → wait; done → read its report or log yourself.
+3. Lanes: the mini first (`scripts/lane-mini.sh`), then `scripts/lane-local.sh`. Never run the
+   dev-venv `rmx` against a live store.
