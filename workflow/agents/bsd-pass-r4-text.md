@@ -243,10 +243,10 @@ SKETCHY on a first sighting, so the per-rule levels contradicted it):
   next one." becomes "A cheap fix is SKETCHY on its first sighting and BULLSHIT on its second
   (`bsd-pass` `#patterns`): one tolerated cheap fix normalizes the next."
 
-**B5. A new check, after rule 10 and before `## Severity Levels`:**
+**B5. A new check, 12 (rule 11, E2E verification, is reserved by the core and the stack cells), after rule 10 and before `## Severity Levels`:**
 
 ```markdown
-### 11. Contradictions {#contradictions}
+### 12. Contradictions {#contradictions}
 
 Look for disagreement, and quote both sides (`file:line` each):
 
