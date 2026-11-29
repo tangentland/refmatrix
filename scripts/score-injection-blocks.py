@@ -769,7 +769,8 @@ def score(sessions: "dict[str, Session]", held_by_qid: "dict[str, set]", primer:
                                       "lag_band": _lag_band(row["lags"][kind]),
                                       "credit": row["credit"][kind], "sid": sid,
                                       "call": f"{c['id']}#{di}"})
-                    for t in row.pop("_targets"):
+                    row["_all"] = row.pop("_targets")
+                    for t in row["_all"]:
                         touched.setdefault(t, i)
                 if c["name"] in EDIT_TOOLS:
                     fp = c["input"].get("file_path") or c["input"].get("notebook_path")
@@ -1244,8 +1245,10 @@ def main(argv=None) -> int:
             continue
         cs = by_call.get((r["_sid"], f"{r['tool_use_id']}#{r['sub']}"), [])
         if cs and all(labels.get(c["pair"]) in MOVES_TO_UNCOVERED for c in cs):
-            r["class"], r["uncovered"], r["moved_from"] = "uncovered", "nowhere", "ignored"
-            r["target"] = "identifier"
+            r["class"], r["moved_from"], r["target"] = "uncovered", "ignored", "identifier"
+            r["uncovered"] = ("primer_only" if any(t in primer for t in r["_all"])
+                              else "nowhere")
+            r["_missed"] = r["_all"]
             moved += 1
     by_class = Counter(r["class"] for r in rows)
     lag_bands = Counter(r["lag_band"] for r in rows if r["lag_band"] is not None
