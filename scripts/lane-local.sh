@@ -53,6 +53,11 @@ ARGS=$(printf '%q ' "${_kept[@]}")
 # own $(…) subshells carry the same command line.)
 CONF="$(cd "$(dirname "$0")" && pwd)/lane-groups.conf"
 GROUP=${LANE_GROUP:-$(awk -v r="$REPO" '$1 !~ /^#/ && $2 == r {print $1; exit}' "$CONF" 2>/dev/null)}
+# An unlisted /Volumes/littlebig/refmatrix-* clone takes its group from its name (L337, 2026-11-29:
+# lane-groups.conf edits were a commit of their own per dispatch): an i1/h1/b1 token is A, else B.
+if [ -z "$GROUP" ] && [[ "$REPO" == /Volumes/littlebig/refmatrix-* ]]; then
+  if [[ "${REPO##*/}" =~ (^|-)(i1|h1|b1)[a-z0-9.]*($|-) ]]; then GROUP=A; else GROUP=B; fi
+fi
 case "$GROUP" in
   A) SLOTS="1 2 3";; B) SLOTS="4 5 6";;
   FULL) SLOTS="7";;   # the full-suite slot (L286): one direct subagent, one run at a time

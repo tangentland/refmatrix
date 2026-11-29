@@ -48,6 +48,11 @@ done
 # and B), as on the local lane: the lead registers each clone when it dispatches the agent.
 CONF="$(cd "$(dirname "$0")" && pwd)/lane-groups.conf"
 GROUP=${LANE_GROUP:-$(awk -v r="$REPO" '$1 !~ /^#/ && $2 == r {print $1; exit}' "$CONF" 2>/dev/null)}
+# An unlisted /Volumes/littlebig/refmatrix-* clone takes its group from its name (L337, 2026-11-29:
+# lane-groups.conf edits were a commit of their own per dispatch): an i1/h1/b1 token is A, else B.
+if [ -z "$GROUP" ] && [[ "$REPO" == /Volumes/littlebig/refmatrix-* ]]; then
+  if [[ "${REPO##*/}" =~ (^|-)(i1|h1|b1)[a-z0-9.]*($|-) ]]; then GROUP=A; else GROUP=B; fi
+fi
 case "$GROUP" in
   A|B) ;;
   *) echo "mini-lane: no lane group for $REPO — add it to $CONF (A or B), or set LANE_GROUP — DID NOT RUN" >&2; exit 2;;
