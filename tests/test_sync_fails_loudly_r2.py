@@ -45,7 +45,9 @@ from refmatrix import cli as cli_mod
 from refmatrix import daemon as dm
 from refmatrix import hooks as hooks_mod
 from refmatrix import sync as syncmod
-from tests.test_bridge_move_safety import _anchor_paths, _bridge, _invoke, _memdir, _with_store
+from tests.test_bridge_move_safety import (
+    X_MD, _anchor_paths, _bridge, _invoke, _memdir, _with_store,
+)
 from tests.test_bridge_move_safety_r1 import (  # noqa: F401 -- fixtures are used by name
     ANCHORS, CHECKOUT_SRC, MEMORY_X, _restart, _set_metadata_raw, absolute_pythonpath, gitproj,
     gitproj_inproc,
@@ -263,6 +265,125 @@ def test_s21_async_flush_refuses_x_requeues_it_and_syncs_d_py(gitproj):
     q = _queued(root)
     assert x in q, f"x.md was not put back on the queue (the next flush must retry it): {q}"
     assert d not in q, f"d.py was re-queued although it synced: {q}"
+
+
+# =============================================================================================
+# s2-1, the removal-step twin (task 31.1 R6; L322): a GMD doc whose edit removes an anchor that
+# an unreadable memory might own is refused PER PATH; the rest of the batch is synced
+# =============================================================================================
+#
+# Under R6 the GMD pass removes the rows an edit no longer names, and asks
+# `Store._memory_owned_anchor_ids` first; memory x's unreadable metadata makes it raise
+# `MemoryOwnershipError`. Master refused that error per path in `_sync_one` (26.2 r2 s2-1);
+# raised inside the batch GMD pass it rolls back every path of the batch. L322 withdrew L321
+# (4), which had accepted the batch-wide raise.
+
+_X_DOC = X_MD.format(id="x", body="a project doc that reuses the id x")
+_X_DOC_EDITED = X_MD.replace("\n\n## Second {{#two}}\n\nbeta\n", "\n").format(
+    id="x", body="the edit deletes the #two section")
+_Y_DOC = ('---\ngmd: "0.1"\nid: ydoc\ntitle: "Y"\ntags: [t]\n---\n\n# Y {{#root}}\n\n'
+          "{body}\n")
+_GMD_MTIME = [1_700_000_000.0]
+
+
+def _write_bumped(p: Path, text: str) -> str:
+    """Write, and stamp a strictly later mtime so the sync's mtime gate sees the edit."""
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(text, encoding="utf-8")
+    _GMD_MTIME[0] += 10.0
+    os.utime(p, (_GMD_MTIME[0], _GMD_MTIME[0]))
+    return str(p.resolve())
+
+
+def _setup_gmd_batch(base: Path, proj: Path, root: Path, *, daemon_up: bool) -> tuple[str, str]:
+    """Memory x bridged (outside the project); project docs `docs/x.md` (GMD id x, holding the
+    `x#...` concepts) and `docs/y.md` (GMD id ydoc) synced while x is healthy; then x's
+    metadata broken, and both docs edited: x's edit deletes `{#two}`, y's adds `zanzibar`.
+    Returns (x doc, y doc), resolved. Every sync is a child CLI (an in-process `rmx sync`
+    keeps this process holding the catalog); with a daemon up the child hands it over."""
+    _bridge(_outside_memdir(base))
+    x = _write_bumped(proj / "docs" / "x.md", _X_DOC)
+    y = _write_bumped(proj / "docs" / "y.md", _Y_DOC.format(body="y, first version."))
+    r = _rmx(proj, root, "sync", "--project-root", str(proj), "-f", x, "-f", y)
+    assert r.returncode == 0, f"fixture: the healthy sync failed:\n{r.stdout}\n{r.stderr}"
+    if daemon_up:
+        dm.stop_daemon(root)
+    assert set(_anchor_paths(root, "x").values()) == {x}, \
+        f"fixture: the doc did not take x's concepts: {_anchor_paths(root, 'x')}"
+    _set_metadata_raw(root, "x", "{not json")
+    if daemon_up:
+        _restart(root)
+    _write_bumped(Path(x), _X_DOC_EDITED)
+    _write_bumped(Path(y), _Y_DOC.format(body="y, edited: names zanzibar."))
+    return x, y
+
+
+def _y_synced(root: Path) -> bool:
+    """y's edit landed: its new body term is indexed on ydoc's rows."""
+    return _with_store(root, lambda s: s._connect().execute(
+        "SELECT count(*) FROM entity_links el JOIN entities o ON o.id = el.entity_id "
+        "JOIN entities c ON c.id = el.concept_id WHERE (o.name = 'ydoc' OR o.name LIKE "
+        "'ydoc#%') AND c.kind = 'concept' AND lower(c.name) LIKE '%zanzibar%'").fetchone()[0]) > 0
+
+
+_X_DOC_ANCHORS = {"x#root", "x#one", "x#two"}
+
+
+@pytest.mark.parametrize("route", ["sync", "ingest"])
+def test_s21_removal_step_in_process_refuses_x_and_still_syncs_y(gitproj_inproc, route):
+    """`sync`: `rmx sync -f x.md -f y.md`. `ingest` (L325 (3), G1): `rmx ingest <proj>`, the
+    code+docs pass, whose per-path refusal raise (`_ingest_markdown_gmd`) no test pinned;
+    mutant `66186c90` deletes it and the ingest exits 0 over a refused doc."""
+    base, proj, root = gitproj_inproc
+    x, y = _setup_gmd_batch(base, proj, root, daemon_up=False)
+    args = (["sync", "--project-root", str(proj), "-f", x, "-f", y] if route == "sync"
+            else ["ingest", str(proj)])
+    r = _rmx(proj, root, *args)
+    text = f"exit {r.returncode}\nstdout:\n{r.stdout}\nstderr:\n{r.stderr}"
+    assert _y_synced(root), f"{route}: docs/y.md was not synced: x's refusal took the batch\n{text}"
+    assert r.returncode != 0, f"`rmx {' '.join(args[:1])}` exited 0 over a refused path\n{text}"
+    assert any(MEMORY_X.search(ln + " ") for ln in r.stderr.splitlines()
+               if ln.startswith("Error:")), f"no `Error:` line naming memory x\n{text}"
+    assert "Traceback (most recent call last)" not in r.stderr, f"a crash, not a report\n{text}"
+    got = _anchor_paths(root, "x")
+    assert set(got) >= _X_DOC_ANCHORS and set(got.values()) == {x}, \
+        f"x's anchors after the refused sync: {got}"
+
+
+def test_s21_removal_step_async_flush_refuses_x_requeues_it_and_syncs_y(gitproj):
+    base, proj, root = gitproj
+    x, y = _setup_gmd_batch(base, proj, root, daemon_up=True)
+    _enqueue(x, y)
+    n0 = len(_async_lines(root))
+    r = _rmx(proj, root, "sync", "--flush-queue", "--async", "--project-root", str(proj))
+    assert "Traceback" not in r.stderr, f"fixture: the async flush CLI crashed:\n{r.stderr}"
+    _await_failed_flush(root, n0)
+    dm.stop_daemon(root)
+    assert _y_synced(root), \
+        f"docs/y.md was not synced: x's refusal took the async batch (queue now {_queued(root)})"
+    got = _anchor_paths(root, "x")
+    assert set(got) >= _X_DOC_ANCHORS and set(got.values()) == {x}, \
+        f"x's anchors after the refused flush: {got}"
+    q = _queued(root)
+    assert x in q, f"docs/x.md was not put back on the queue (the next flush must retry it): {q}"
+    assert y not in q, f"docs/y.md was re-queued although it synced: {q}"
+
+
+def test_m3_non_memory_ingest_gmd_refusal_exits_1_with_an_error_line(gitproj_inproc):
+    """L325 (4), M3: the non-memory `rmx ingest-gmd <file>` route can refuse a doc through the
+    removal step's ownership check; as s2-1, the refusal is an `Error:` line naming the memory
+    and exit 1 (at `5e557913` it is a stdout report line and exit 0). x keeps its rows."""
+    base, proj, root = gitproj_inproc
+    x, _y = _setup_gmd_batch(base, proj, root, daemon_up=False)
+    r = _rmx(proj, root, "ingest-gmd", x)
+    text = f"exit {r.returncode}\nstdout:\n{r.stdout}\nstderr:\n{r.stderr}"
+    assert r.returncode == 1, f"`rmx ingest-gmd x.md` exited {r.returncode} over a refused doc\n{text}"
+    assert any(MEMORY_X.search(ln + " ") for ln in r.stderr.splitlines()
+               if ln.startswith("Error:")), f"no `Error:` line naming memory x\n{text}"
+    assert "Traceback (most recent call last)" not in r.stderr, f"a crash, not a report\n{text}"
+    got = _anchor_paths(root, "x")
+    assert set(got) >= _X_DOC_ANCHORS and set(got.values()) == {x}, \
+        f"x's anchors after the refused ingest-gmd: {got}"
 
 
 # =============================================================================================

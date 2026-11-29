@@ -532,6 +532,47 @@ def _say_memory_anchors_kept(result) -> None:
                       f"files, owned by the bridge; forgetting the memory releases them)")
 
 
+@contextlib.contextmanager
+def _inproc_daemon(root: Path, store):
+    """A bare `Daemon(root)` for running one `_op_*` handler in THIS process when
+    no daemon answers, with its model workers closed on the way out.
+
+    WHY (bug-316 root fix, ruling L308, 2026-11-27): an op that reaches a model
+    (`_op_embed` and the drains built on it) caches a private `WorkerClient` on
+    `d._embed_worker` / `d._rerank_worker`. Nothing closed it, so every
+    daemon-down `rmx ingest-gmd --as-memory` (and `rmx embed`) left an
+    `embed_worker` child running after the command returned -- the leak the
+    sandbox reaper names in the bridge tests. The close is in `finally`, so an
+    op that raises closes its workers too. EVERY in-process `Daemon(root)` in
+    this module goes through here: the same shape at six sites is one helper
+    (CLAUDE.md #development-guidelines). `store` becomes `d.store`; closing the
+    store stays the caller's (some sites hand it on)."""
+    from refmatrix.daemon import Daemon
+    d = Daemon(root)
+    d.store = store
+    try:
+        yield d
+    finally:
+        d._close_workers()
+
+
+def _say_anchors_removed(result) -> None:
+    """Put the rows a GMD re-derive removed on the caller's terminal (task 31.1
+    R6, #r6-removed-how; ruling L305: the count and the names on every route,
+    2026-11-27): the anchors an edit deleted and the rows a changed `id:` left
+    behind, with their links. Their inbound `rel:` lines are pending now, so a
+    reader who cites one learns it here, not from a lookup that finds nothing.
+    `anchors_removed_names` rides back in the sync result and in the
+    `ingest_path` result, from the daemon or the in-process leg."""
+    if not isinstance(result, dict):
+        return
+    from refmatrix.ingest_gmd import anchors_removed_lines
+    names = list(result.get("anchors_removed_names") or [])
+    n = int(result.get("anchors_removed") or len(names))
+    for line in anchors_removed_lines(n, names):
+        console.print(line, markup=False, highlight=False)
+
+
 def _store(write: bool = True) -> "Store":
     """THE catalog accessor. The `write` flag signals intent at the call site.
 
@@ -624,14 +665,29 @@ def _ingest(writer: "Store | _DaemonWriter", path, *,
     else:
         from refmatrix.ingest import ingest_path as _ip
         failed0 = getattr(writer, "gmd_pass_failures", 0)
+        writer.gmd_anchors_removed = []      # this ingest's (task 31.1 R6)
+        writer.gmd_memory_ownership_refused = []
         n = _ip(writer, Path(path), source=source, semantic=semantic)
         failed = getattr(writer, "gmd_pass_failures", 0) - failed0
+        removed = list(getattr(writer, "gmd_anchors_removed", []))
         res = {"entities": n, "gmd_pass_failed": failed,
-               "gmd_pass_error": getattr(writer, "gmd_pass_last_error", None)}
+               "gmd_pass_error": getattr(writer, "gmd_pass_last_error", None),
+               "anchors_removed": len(removed), "anchors_removed_names": removed,
+               "memory_ownership_errors":
+                   list(getattr(writer, "gmd_memory_ownership_refused", []))}
+    # Before a failure verdict: what the GMD pass removed is said either way.
+    _say_anchors_removed(res)
     from refmatrix.ingest import gmd_pass_failure_message
     why = gmd_pass_failure_message(res, path)
     if why:
         raise click.ClickException(why)
+    # A GMD doc the removal step refused per path (ruling L322; L325 (3) G1):
+    # the rest of the ingest committed; the refusal is one `Error:` line and
+    # exit 1 on both routes, as `rmx sync` says it (26.2 r2 #s2-1).
+    refused = list((res or {}).get("memory_ownership_errors") or [])
+    if refused:
+        from refmatrix.sync import refusal_summary
+        raise click.ClickException(f"ingest failed: {refusal_summary(refused)}")
     return n
 
 
@@ -2245,6 +2301,9 @@ def _tool_call_key(d: dict) -> str:
     return "h:" + hashlib.sha1(raw.encode("utf-8", "replace")).hexdigest()[:16]
 
 
+_TEXTLESS_TOOLS = ("Agent", "Task", "SendMessage")
+
+
 def _tool_event_fields(d: dict) -> tuple[str, list[str], str | None]:
     """(terse, refs, detail) for one tool envelope — shared by the pre and post
     hooks so a parked call and its completion describe themselves identically.
@@ -2254,6 +2313,10 @@ def _tool_event_fields(d: dict) -> tuple[str, list[str], str | None]:
     verbatim action — the command string, the grep pattern — which `terse`
     drops as soon as any path ref is extractable."""
     tool = d.get("tool_name") or "tool"
+    if tool in _TEXTLESS_TOOLS or str(tool).startswith("mcp__"):
+        # Task U1 D2c (bug-326): a spawn's prompt, a message's text and an MCP call's input
+        # never reach the ring (nor the in-flight sidecar): the tool name only.
+        return str(tool), [], None
     ti = d.get("tool_input") or {}
     refs: list[str] = []
     fp = ti.get("file_path")
@@ -2404,6 +2467,15 @@ def focus_hook(event):
     if event == "session-start":
         owner = _hook_write_pointer(stm_mod, root, session,
                                     hook=f"session-start:{d.get('source') or 'unknown'}")
+        if d.get("source") in ("compact", "clear") and not d.get("agent_id"):
+            # Task U1 L291 (7) S2: the context boundary goes in the ring, one event per
+            # compaction, so `rmx telemetry --use` bounds EVERY context of the session (the
+            # marker file keeps only the newest). A subagent's compaction bounds its own
+            # context, not the lead's ring. `t` is the sub-second epoch (`ts` is cut to the
+            # second).
+            stm_mod.Stm(root, session).record(
+                "mark", f"compaction: {d['source']}", refs=[],
+                extra={"compaction": str(d["source"]), "t": time.time()})
         out, err = stm_mod.session_start_surfacing(root, owner)
         for line in out:
             click.echo(line)
@@ -7847,10 +7919,9 @@ def derive_unstamp_cmd(pass_name):
         result = resp.get("result") if resp.get("ok") else {
             "ok": False, "error": resp.get("error", "daemon error")}
     else:
-        from refmatrix.daemon import Daemon, _op_derive_unstamp
-        d = Daemon(root)
-        d.store = _store(write=True)
-        result = _op_derive_unstamp(d, args)
+        from refmatrix.daemon import _op_derive_unstamp
+        with _inproc_daemon(root, _store(write=True)) as d:
+            result = _op_derive_unstamp(d, args)
     if not result or result.get("ok") is False:
         raise click.ClickException((result or {}).get("error", "unstamp failed"))
     if not result.get("removed"):
@@ -8152,14 +8223,31 @@ def stats(stale, via_replica):
 @click.option("--include-internal", is_flag=True,
               help="With --agent-usage: keep invocation=internal rows (eval harnesses), "
                    "excluded by default.")
+@click.option("--use", "use_report", is_flag=True,
+              help="Task U1: each delivered and held-out item of recall-events.jsonl classed "
+                   "already-held / caused / informed / ignored from the session's own events "
+                   "(used events, STM ring, compaction marker), with its evidence; counts per "
+                   "channel, kind and arm, the log's bytes and 7-day growth, and the instruction "
+                   "units' deliveries. Read-only: writes nothing.")
 @click.option("--format", "fmt", type=click.Choice(["text", "json"]), default="text")
 def telemetry(since, top_queried, zero_results, as_context, window, agent_usage, until,
-              by_session, include_internal, fmt):
+              by_session, include_internal, use_report, fmt):
     """Summarize the query telemetry log."""
     from refmatrix.telemetry import (
         summarize, summarize_context, top_queried_concepts,
         zero_result_queries,
     )
+
+    if use_report:
+        # Task U1 D8/D9: the report is `use_observations.report`; this command only prints.
+        from refmatrix import use_observations as _uo
+        rep = _uo.report(_root())
+        if fmt == "json":
+            click.echo(json.dumps(rep, indent=2, default=str))
+        else:
+            for line in _uo.report_lines(rep):
+                click.echo(line)
+        return
 
     if agent_usage:
         # Task 21.1 R7. The report lives in telemetry (it classifies every row through
@@ -9128,6 +9216,7 @@ def sync(files, since, flush_queue, invalidate, project_root, semantic,
                     f"-{r['purged']} (touched={r['touched']}) [daemon]"
                 )
                 _say_memory_anchors_kept(r)
+                _say_anchors_removed(r)
                 _say_vector_delete_failures(r, "sync")
             return
         # Daemon-managed store but the daemon isn't reachable (down or
@@ -9252,6 +9341,7 @@ def _sync_in_process(s, proot: Path, *, files, since, flush_queue, invalidate,
         f"-{report['purged']} (touched={report['touched']})"
     )
     _say_memory_anchors_kept(report)
+    _say_anchors_removed(report)
     # After the batch: the healthy paths are synced, and every refused one is
     # named on stderr with exit 1 (the `sync` command's boundary turns this
     # into `Error: sync failed: ...`; 26.2 r2 #s2-1).
@@ -10023,6 +10113,13 @@ def scan_prompt_cmd(query, text, max_tokens, per_concept_tokens, max_concepts,
     # per call. A JSON render is an answer, not a hook payload: never captured (R0.3).
     capture = _tel.capture_state(_root()) if fmt == "text" else None
     capture_mode = capture.mode if capture is not None else None
+    # Task U1 D3-D7: the hold-out plan, read ONCE when the call starts (None unless this is the
+    # hook's text payload). With the store's rate above 0 and no record possible, it already
+    # said so on stderr (which the generated command discards, so the row counts it too, T5).
+    from refmatrix import use_observations as _uo
+    uo_plan = (_uo.plan(_root(), channel="scan_prompt", invocation=_tel.invocation_source(),
+                        session=session) if fmt == "text" else None)
+    gate = _uo.gate_terms(prompt) if uo_plan is not None else []
 
     def _run(s):
         trace: dict = {}
@@ -10060,12 +10157,19 @@ def scan_prompt_cmd(query, text, max_tokens, per_concept_tokens, max_concepts,
             # (the generated command discards stderr, so a cycle is COUNTED here).
             sup = trace.get("supersede") or {}
             tlog.extra.update({f"supersede_{k}": int(v) for k, v in sup.items()})
-        # The item rows' partitions, read on the store that served them (R10).
-        annotate_items(s, trace.get("retrieved") or [])
-        annotate_items(s, trace.get("delivered") or [])
-        return result, trace, tlog.query_id
+            # The item rows' partitions, read on the store that served them (R10).
+            annotate_items(s, trace.get("retrieved") or [])
+            annotate_items(s, trace.get("delivered") or [])
+            held: list = []
+            if uo_plan is not None and result:
+                result, held = _scan_holdout(s, uo_plan, result, trace, gate)
+            if uo_plan is not None and uo_plan.skip:
+                tlog.extra["holdout_skipped"] = uo_plan.skip
+            if held:
+                tlog.extra["held_out"] = len(held)
+        return result, trace, tlog.query_id, held
 
-    out, trace, qid = _replica_read(_run)
+    out, trace, qid, held = _replica_read(_run)
     payload = None
     if out:
         click.echo(out)
@@ -10077,12 +10181,20 @@ def scan_prompt_cmd(query, text, max_tokens, per_concept_tokens, max_concepts,
     root = _root()
     phase, stm_error = stm_mod.phase_fields_checked(root, session, prompt, t0=_PROC_WALL_T0,
                                                     prompt_time=True)
+    obs = None
+    if uo_plan is not None:
+        # D2b: the activity mode over the ring as it stood before this prompt.
+        mode, mode_n = _uo.mode_counts(root, session, phase.get("stm_events_n"))
+        obs = uo_plan.obs(cue_n=len(gate), mode=mode, mode_n=mode_n)
     _tel.emit_call(root, channel="scan_prompt", invocation=_tel.invocation_source(),
                    session=session, query_id=qid,
                    retrieved=trace.get("retrieved") or [],
                    delivered=(trace.get("delivered") or []) if payload else [],
                    payload=payload, block_id=_tel.RECALL_BLOCK_IDS["scan_prompt"],
-                   phase=phase)
+                   # bug-348: a hold-out that cut every section (the content bundle is cut
+                   # whole too now) prints nothing, and its held_out rows are still the
+                   # observation; `held` is empty whenever no hold-out ran.
+                   phase=phase, held=held, obs=obs)
     if capture_mode is not None:
         # Task 31.5 R0.2: ONE capture record per call, after the payload is printed. The
         # outcome lives on the record; the query.log row is already written (R0.2-outcome).
@@ -10096,6 +10208,54 @@ def scan_prompt_cmd(query, text, max_tokens, per_concept_tokens, max_concepts,
                            build_ms=float(cap_info.get("build_ms") or 0.0),
                            composite_error=trace.get("composite_error"),
                            stm_error=stm_error, t0=time.perf_counter())
+
+
+def _scan_holdout(s, plan, result: str, trace: dict, gate: "list[str]") -> "tuple[str, list]":
+    """Task U1 D2/D3 on scan-prompt's text payload: the cue and path of every delivered item
+    (ONE read on the snapshot `s` the call already holds), then the plan's chosen items cut out
+    of the payload, nothing in their place. `trace["delivered"]` becomes what stays (offsets
+    moved); returns (the payload text, the withheld items with their retrieved rank)."""
+    from refmatrix import use_observations as _uo
+    delivered = trace.get("delivered") or []
+    # The concepts the scan already resolved its candidates to (`match_concepts`), so the cue
+    # costs no second concept lookup; only the items' paths are read.
+    resolved = trace.get("concepts") or {}
+    term_ids, name_ids = _uo.cue_from_resolved(gate, resolved)
+    _t, _n, paths = _uo.cue_and_paths(
+        s, [], [], [i for it in delivered if (i := it.get("entity_id")) is not None])
+    _uo.set_paths(delivered, paths, Path(s.root).parent)
+    _uo.annotate(delivered, term_ids=term_ids, name_ids=name_ids,
+                 names=_uo.name_map((n, c) for n, (c, _tok) in resolved.items()), terms=gate)
+    chosen = plan.select(delivered)
+    if not chosen:
+        return result, []
+    base = result.encode("utf-8")
+    # L291 (1) B1: a symbol section whose every item is withheld goes whole (`section_cut`).
+    sections = [tuple(c) for it in delivered if (c := it.get("section_cut"))]
+    # L298 (2): a group whose every entry is withheld goes with its label.
+    sections += [(int(it["offset_bytes"]) + int(g[0]), int(it["offset_bytes"]) + int(g[0])
+                  + int(g[1])) for it in delivered
+                 if (g := it.get("group_cut")) and it.get("offset_bytes") is not None]
+    gone: list = []
+    payload, kept, done = _uo.withhold(base, delivered, chosen, extra=sections, applied=gone)
+    # L317 (bug-348): a kept pathless anchor whose every entry went is cut with its section, as
+    # rate 0 drops a bundle with nothing left to show: retrieved, not delivered, not held out.
+    drop = _uo.emptied_anchors(delivered, done)
+    held_idx = done
+    if drop:
+        gone = []
+        payload, kept, done = _uo.withhold(base, delivered, sorted(set(done) | set(drop)),
+                                           extra=sections, applied=gone)
+        held_idx = [i for i in done if i not in set(drop)]
+    held = _uo.held_rows(delivered, held_idx, trace.get("retrieved") or [])
+    if done:
+        # L291 (1) B1 the tier headers name no removed section; L291 (9) M1 the footers count
+        # what is left. Both edit the cut payload (the kept items' offsets move with them).
+        payload, kept = _uo.apply_edits(
+            payload, kept, _uo.header_edits(payload, delivered, gone)
+            + _uo.footer_edits(base, payload, delivered, done, gone))
+    trace["delivered"] = kept
+    return payload.decode("utf-8"), held
 
 
 @main.command("top")
@@ -10190,6 +10350,7 @@ def watch(path, semantic, debounce):
             f"+{report['added']} ~{report['updated']} -{report['purged']}"
         )
         _say_memory_anchors_kept(report)
+        _say_anchors_removed(report)        # L305 / L325 (3): every route
 
     try:
         run_watcher(s, project_root, semantic=semantic,
@@ -11124,10 +11285,18 @@ def ingest_gmd(targets: tuple[Path, ...], verbose: bool,
     # immediately if another ingest is already active. The report quotes
     # unresolved `[[wikilinks]]` verbatim — Rich would eat them as markup
     # (`[[foo]]` rendered as `[]`), so it goes out via click.echo.
-    click.echo(_ingest_gmd_sync(
+    rep, st = _ingest_gmd_sync(
         resolved, as_memory=as_memory, memory_mtype=memory_mtype,
-        verbose=verbose, partition=ingest_partition,
-    ))
+        verbose=verbose, partition=ingest_partition, with_stats=True,
+    )
+    click.echo(rep)
+    # A non-memory file the removal step refused per path (ruling L322; L325
+    # (4) M3): named on an `Error:` line with exit 1, as `rmx sync` does, after
+    # the rest of the batch committed (the report above names it too).
+    refused = list(st.get("memory_ownership_refused") or [])
+    if refused:
+        from refmatrix.sync import refusal_summary
+        raise click.ClickException(f"ingest-gmd failed: {refusal_summary(refused)}")
 
 
 def _ingest_gmd_dry_run(resolved: list[Path], *, as_memory: bool, dry_run: bool,
@@ -11320,13 +11489,13 @@ def _ingest_gmd_in_process(s: Store, root: Path, resolved: list[Path], *, as_mem
         # The daemon-down twin of the drain `_run_ingest_gmd_body` does
         # (bug-065). Same function, same bound, same line — a rule that holds
         # only when a daemon happens to be up is not a rule.
-        from refmatrix.daemon import Daemon, _op_embed
+        from refmatrix.daemon import _op_embed
         from refmatrix.ingest_gmd import (drain_memory_vectors,
                                           render_memory_embed_line)
-        d = Daemon(root)
-        d.store = s
-        emb = drain_memory_vectors(lambda a: _op_embed(d, a),
-                                   partition=partition)
+        with _inproc_daemon(root, s) as d:
+            emb = drain_memory_vectors(lambda a: _op_embed(d, a),
+                                       partition=partition)
+            memory_only = d.memory_only
         line = render_memory_embed_line(emb)
         if line:
             rep = f"{rep}\n{line}"
@@ -11334,7 +11503,7 @@ def _ingest_gmd_in_process(s: Store, root: Path, resolved: list[Path], *, as_mem
         from refmatrix.ingest_gmd import (regenerate_memory_index_reported,
                                           render_memory_index_line)
         index = regenerate_memory_index_reported(root, files,
-                                                 memory_only=d.memory_only)
+                                                 memory_only=memory_only)
         line = render_memory_index_line(index)
         if line:
             rep = f"{rep}\n{line}"
@@ -11625,10 +11794,9 @@ def _run_pagerank(root: Path, partition: str, *, damping: float = 0.85,
         if not resp.get("ok"):
             raise click.ClickException(resp.get("error", "daemon error"))
         return resp["result"]
-    from refmatrix.daemon import _op_pagerank, Daemon
-    d = Daemon(root)
-    d.store = _store()
-    return _op_pagerank(d, args)
+    from refmatrix.daemon import _op_pagerank
+    with _inproc_daemon(root, _store()) as d:
+        return _op_pagerank(d, args)
 
 
 # Consecutive all-changed batches `rmx embed` retries before it calls the pass
@@ -11689,16 +11857,15 @@ def _stamp_derive_pass(root: Path, partition: str, pass_name: str, *,
             if not resp.get("ok"):
                 raise RuntimeError(resp.get("error", "daemon error"))
             return
-        from refmatrix.daemon import Daemon, _op_derive_stamp
-        d = Daemon(root)
-        d.store = _store(write=True)
-        try:
-            result = _op_derive_stamp(d, args)
-        finally:
-            # Released now (task 3.7), not at exit: see `init` — a held in-process
-            # writer breaks every later read-only open of this catalog in the process.
-            if isinstance(d.store, Store):
-                d.store.close()
+        from refmatrix.daemon import _op_derive_stamp
+        with _inproc_daemon(root, _store(write=True)) as d:
+            try:
+                result = _op_derive_stamp(d, args)
+            finally:
+                # Released now (task 3.7), not at exit: see `init` — a held in-process
+                # writer breaks every later read-only open of this catalog in the process.
+                if isinstance(d.store, Store):
+                    d.store.close()
         if result.get("ok") is False:
             raise RuntimeError(result.get("error", "stamp failed"))
     except Exception as exc:        # noqa: BLE001 — said, never mute
@@ -11811,10 +11978,9 @@ def embed_cmd(kinds, batch, rebuild, max_batches, gc_mode, dry_run):
                 raise click.ClickException(resp.get("error", "daemon error"))
             result = resp["result"]
         else:
-            from refmatrix.daemon import _op_embed_gc, Daemon
-            d = Daemon(root)
-            d.store = _store()
-            result = _op_embed_gc(d, args)
+            from refmatrix.daemon import _op_embed_gc
+            with _inproc_daemon(root, _store()) as d:
+                result = _op_embed_gc(d, args)
             if result.get("ok") is False:
                 raise click.ClickException(result.get("error", "gc failed"))
         by_kind = result.get("by_kind", {})
@@ -11913,10 +12079,9 @@ def embed_cmd(kinds, batch, rebuild, max_batches, gc_mode, dry_run):
                 # Direct path: open the Store ourselves and run the same
                 # logic the op handler runs. Worse latency (cold model
                 # each call), but works without a daemon.
-                from refmatrix.daemon import _op_embed, Daemon
-                d = Daemon(root)
-                d.store = _store()
-                result = _op_embed(d, args)
+                from refmatrix.daemon import _op_embed
+                with _inproc_daemon(root, _store()) as d:
+                    result = _op_embed(d, args)
             if result.get("ok") is False:
                 raise click.ClickException(result.get("error", "embed failed"))
             embedded = int(result.get("embedded", 0))
@@ -13370,6 +13535,11 @@ def _memory_recall_impl(query, prompt_query, text, stdin_json, k, recent, since,
         _degrade_or_raise(e)
         return
     _trace: list = []
+    # Task U1 L280 (2): the hook's prompt recall asks the recall leg that serves it for its
+    # prompt's concept ids (the cue), so no second snapshot is opened for them.
+    from refmatrix import use_observations as _uo
+    if _uo.observed(rec_channel, rec.invocation):
+        rec.cue_req = {"terms": _uo.gate_terms(q)}
     try:
         res = _verbs.memory_recall(
             root, query=q, k=k, scope=scope, kinds=kinds_list, fuse=fuse, rerank=rerank,
@@ -13378,7 +13548,8 @@ def _memory_recall_impl(query, prompt_query, text, stdin_json, k, recent, since,
             pack=pack, max_bytes=pack_bytes, timeout=_left(budget), trace=_trace,
             # d10: a hook cannot spawn a private worker or load a model (6-33 s against
             # 5 s); an interactive call may, but only when no daemon answers.
-            embedder_policy="hub_only" if hook_mode else "shared", channel=rec_channel)
+            embedder_policy="hub_only" if hook_mode else "shared", channel=rec_channel,
+            cue=rec.cue_req)
     except (_verbs.VerbBusyError, _verbs.VerbAbsentError) as e:
         rec.retrieved = list(_trace)
         _degrade_or_raise(e)
@@ -13457,7 +13628,34 @@ def _echo_pack(rec: "_RecallCall", res: dict) -> None:
             f"the payload does not carry")
     rec.delivered = rows[:len(named)]
     rec.pack_res = res
-    rec.echo(res["text"], spans=list(res.get("spans") or []), nl=False)
+    text, spans = res["text"], list(res.get("spans") or [])
+    plan = rec.holdout_plan()
+    if plan is not None and text:
+        # Task U1 D3: the chosen hits' hook lines leave the pack; nothing takes their place.
+        from refmatrix import telemetry as _tel, use_observations as _uo
+        items = [{**_tel.recall_item(r, rank=i), **sp,
+                  "metadata": r.get("metadata"),
+                  "source_path": r.get("source_path") or r.get("path")}
+                 for i, (r, sp) in enumerate(zip(rec.delivered, spans), 1)]
+        # The arm is chosen by file (L291 (1)), so each hit's path is known before selection.
+        _uo.set_paths(items, {}, _root().parent)
+        if len(spans) != len(rec.delivered):
+            # L291 (9) M2: a pack whose spans and named rows disagree holds nothing out; said
+            # and counted, never silent.
+            plan._stop(f"the pack named {len(rec.delivered)} hit(s) but gave {len(spans)} "
+                       f"span(s)")
+        chosen = plan.select(items) if len(items) == len(rec.delivered) else []
+        if chosen:
+            payload, kept, done = _uo.withhold(text.encode("utf-8"), items, chosen)
+            text = payload.decode("utf-8")
+            keep = [i for i in range(len(items)) if i not in set(done)]
+            rec.held = [rec.delivered[i] for i in done]
+            rec.delivered = [rec.delivered[i] for i in keep]
+            rec.delivered_ranks = [i + 1 for i in keep]
+            spans = [{k: v for k, v in it.items()
+                      if k in ("offset_bytes", "bytes", "body_offset_bytes", "body_bytes")}
+                     for it in kept]
+    rec.echo(text, spans=spans, nl=False)
 
 
 def _one_line(text: str) -> str:
@@ -13574,6 +13772,38 @@ class _RecallCall:
         self.pack_res: "dict | None" = None
         # bug-325: the hook recall's successor substitutions / skips, for the query.log row.
         self.supersede: "dict | None" = None
+        # Task U1 D3: the hold-out plan of a hook prompt_recall call, the delivered rows' ranks
+        # in the base pack (a withheld hit does not move its neighbours' ranks) and the hits
+        # withheld.
+        self.uo_plan = None
+        self.delivered_ranks: "list[int] | None" = None
+        self.held: list = []
+        self._session_resolved = False
+        # L280 (2): `{"terms": [...]}` sent with the dense recall; the serving leg adds `ids` or
+        # `error`. None when the call is not an observed prompt recall.
+        self.cue_req: "dict | None" = None
+
+    def event_session(self) -> "str | None":
+        """The call's session for its row and its events, resolved ONCE (one resolver miss per
+        call, not two): the hold-out needs it before the payload is written."""
+        from refmatrix import telemetry as _tel
+        if not self._session_resolved:
+            self.session = _tel.resolve_event_session(_root(), self.envelope)
+            self._session_resolved = True
+        return self.session
+
+    def holdout_plan(self):
+        """Task U1: the plan of this call when it is the hook's prompt recall, else None."""
+        from refmatrix import telemetry as _tel, use_observations as _uo
+        channel = _tel.recall_channel(session_start=self.session_start,
+                                      stdin_json=self.stdin_json, recent=self.recent,
+                                      invocation=self.invocation)
+        if self.json_mode:
+            return None
+        if self.uo_plan is None:
+            self.uo_plan = _uo.plan(_root(), channel=channel, invocation=self.invocation,
+                                    session=self.event_session())
+        return self.uo_plan
 
     def set_query(self, q: str, envelope: "dict | None") -> None:
         self.query, self.envelope = q or "", envelope
@@ -13611,8 +13841,27 @@ class _RecallCall:
             # bsd-325 r1 S2: counted on the row, as scan-prompt's are (a skip is never silent).
             self.tlog.extra.update({f"supersede_{k}": int(v) for k, v in self.supersede.items()})
         # Resolved ONCE for the row and the events (one resolver miss per call, not two).
-        self.session = _tel.resolve_event_session(_root(), self.envelope)
-        self.tlog.session = self.session
+        self.tlog.session = self.event_session()
+        if self.uo_plan is not None and self.uo_plan.skip:
+            self.tlog.extra["holdout_skipped"] = self.uo_plan.skip    # T5: counted on the row
+        if self.held:
+            self.tlog.extra["held_out"] = len(self.held)
+        cue_err = self.cue_error()
+        if cue_err:
+            # L280 (2): a cue that could not be resolved is counted on the row and said once.
+            self.tlog.extra["cue_error"] = cue_err
+            click.echo(f"rmx: prompt_recall: cue not recorded ({cue_err})", err=True)
+
+    def cue_error(self) -> "str | None":
+        """Why an observed prompt recall that served rows has no cue ids, else None."""
+        req = self.cue_req
+        if req is None or not req.get("terms") or not (self.delivered or self.held):
+            return None
+        if req.get("error"):
+            return str(req["error"])
+        if "ids" not in req:
+            return "no recall leg returned cue ids"
+        return None
 
     def emit(self) -> None:
         """The call's recall events (21.1 R11), then its injection-capture record (task 31.5
@@ -13689,7 +13938,16 @@ class _RecallCall:
             phase, stm_error = stm_mod.phase_fields_checked(
                 root, self.session, None, t0=_PROC_WALL_T0, prompt_time=False)
         retrieved = [_tel.recall_item(r, rank=i) for i, r in enumerate(self.retrieved, 1)]
-        delivered = [_tel.recall_item(r, rank=i) for i, r in enumerate(self.delivered, 1)]
+        ranks = (self.delivered_ranks if self.delivered_ranks is not None
+                 and len(self.delivered_ranks) == len(self.delivered)
+                 else list(range(1, len(self.delivered) + 1)))
+        delivered = [_tel.recall_item(r, rank=rk) for r, rk in zip(self.delivered, ranks)]
+        held = [_tel.recall_item(r, rank=0) for r in self.held]
+        obs = None
+        if self.uo_plan is not None:
+            obs = self._observe(root, channel, retrieved, delivered, held, phase)
+            from refmatrix import use_observations as _uo
+            held = _uo.held_rows(held, list(range(len(held))), retrieved)
         if self.payload is not None and self.json_mode:
             from refmatrix.context import name_spans
             delivered = name_spans(self.payload, delivered)
@@ -13712,8 +13970,33 @@ class _RecallCall:
         _tel.emit_call(root, channel=channel, invocation=self.invocation,
                        session=self.session, query_id=self.tlog.query_id,
                        retrieved=retrieved, delivered=delivered, payload=self.payload,
-                       block_id=_tel.RECALL_BLOCK_IDS[channel], phase=phase)
+                       block_id=_tel.RECALL_BLOCK_IDS[channel], phase=phase,
+                       held=held, obs=obs)
         return stm_error
+
+    def _observe(self, root: Path, channel: str, retrieved: list, delivered: list, held: list,
+                 phase: "dict | None") -> dict:
+        """Task U1 D2/D2b for the hook prompt recall: each delivered and withheld hit's `cue`
+        (the prompt's gate-term concepts, one read on the lock-free snapshot) and `path`, and
+        the call's `mode` over the ring as it stood before the prompt. A snapshot that cannot
+        be read leaves `cue` empty and is said, never guessed."""
+        from refmatrix import use_observations as _uo
+        gate = _uo.gate_terms(self.query)
+        for it, row in list(zip(delivered, self.delivered)) + list(zip(held, self.held)):
+            it["metadata"] = row.get("metadata")
+            it["source_path"] = row.get("source_path") or row.get("path")
+        items = delivered + held
+        # L280 (2): the ids came back with the recall itself (`cue_req`); a failure was counted
+        # on the row (`close_row`). A memory's path is its own source file (`metadata`).
+        req = self.cue_req or {}
+        term_ids = list(req.get("ids") or [])
+        by_term = req.get("by_term") or {}
+        _uo.set_paths(items, {}, root.parent)
+        _uo.annotate(items, term_ids=term_ids, name_ids={},
+                     names=_uo.name_map((t, (ids or [None])[0]) for t, ids in by_term.items()),
+                     terms=gate)
+        mode, mode_n = _uo.mode_counts(root, self.session, (phase or {}).get("stm_events_n"))
+        return self.uo_plan.obs(cue_n=len(gate), mode=mode, mode_n=mode_n)
 
 
 @memory_grp.command("link")

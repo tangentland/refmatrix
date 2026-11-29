@@ -1,0 +1,22 @@
+$ rmx install-hooks --no-briefing --no-agent-env --no-search --apply --force
+  exit 0
+  write /private/tmp/rmx-c234ywe6/r/1/.claude/rmx-instructions.json
+  write /private/tmp/rmx-c234ywe6/r/1/.claude/rmx-instructions.prefilter
+  last lines:
+    skip git hooks: no .git in /private/tmp/rmx-c234ywe6/r/1
+    write /private/tmp/rmx-c234ywe6/r/1/.claude/settings.json
+    write /private/tmp/rmx-c234ywe6/r/1/.claude/rmx-instructions.json
+    write /private/tmp/rmx-c234ywe6/r/1/.claude/rmx-instructions.prefilter
+    write /private/tmp/rmx-c234ywe6/r/1/.claude/rmx-hooks.json (flags)
+$ rmx install-hooks --no-briefing --no-agent-env --no-search --check
+  exit 0
+  instruction artifacts:
+    generated .claude/rmx-instructions.json (16 unit(s))
+    generated .claude/rmx-instructions.prefilter
+  last lines:
+      local     .claude/triggers/release-branch-commit.md (deny `release-branch-commit`; fixtures 6/6 ok)
+      local     .claude/triggers/subagent-store-write.md (deny `subagent-store-write`; fixtures 8/8 ok)
+      local     .claude/triggers/version-edit.md (deny `version-edit`; fixtures 8/8 ok)
+      not installed ~/.claude/commands/recall-state.md (user-level; `rmx init` installs it)
+      not installed ~/.claude/commands/save-state.md (user-level; `rmx init` installs it)
+      git hooks: no .git directory here, none compared

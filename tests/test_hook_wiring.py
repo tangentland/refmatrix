@@ -157,7 +157,7 @@ _TOOL_UNITS = {"tool-units-deny-gate": ("sample-deny", "sample-gate", "sample-sk
                "tool-units-post-fallback": ("sample-context",)}
 
 
-def _tool_entries_follow_the_units(option: str, request) -> None:
+def _tool_entries_follow_the_units(option: str) -> None:
     """task-I1.b3 D1 + RED's trap 1: with every b3 event in the option, after a real
     `install-hooks --apply`, a project whose units deliver only at PreToolUse (deny, gate)
     renders exactly one PreToolUse dispatcher entry and NO PostToolUse one; a project whose only
@@ -167,44 +167,49 @@ def _tool_entries_follow_the_units(option: str, request) -> None:
     from refmatrix import instructions
     root, proj = iu.sandbox()
     iu.install_local(proj, _TOOL_UNITS[option])
-    # task-I1.e (L304 (5), L314 item 1): every packaged check compiles into every project and its
-    # PostToolUse binds render a PostToolUse entry, so "units that deliver only at PreToolUse"
-    # needs a refmatrix that ships no check. At the I1.d rebase: build_no_unit_site (L311 (6)).
-    # The render recompiles the layers in the process that renders (`delivery_events`), so the
-    # deny-gate case reads the block the no-check child INSTALLED (`--apply --instructions`
-    # with every b3 event), not an in-process render that would see this checkout's checks.
-    if option == "tool-units-deny-gate":
-        r = iu.apply_checks(root, git_hooks=False,
-                            PYTHONPATH=request.getfixturevalue("_no_check_pp"))
+    if option == "tool-units-post-fallback":
+        # L303 (2), kept at the I1.c merge (lead, 2026-11-28): the project's ONLY unit is the
+        # context inject, so no packaged unit may land on PreToolUse. On this checkout's package
+        # the I1.c denies always do, which makes the trap-1 check below vacuous; a refmatrix that
+        # ships no unit renders the block (`--apply --instructions` in the child, so the child's
+        # package decides the entries), and its packaged events are empty.
+        import tempfile
+        site = iu.build_no_unit_site(Path(tempfile.mkdtemp(prefix="nounit-")))
+        pp = dict(PYTHONPATH=iu.overlay_pythonpath(site))
+        r = iu.rmx(root, "install-hooks", "--no-git", "--no-briefing", "--no-agent-env",
+                   "--no-search", "--apply", "--force", "--instructions",
+                   ",".join(iu.DISPATCH_EVENTS), **pp)
         assert r.returncode == 0, f"fixture: --apply failed: {iu.out_of(r)[-1500:]}"
-        on = json.loads((proj / ".claude" / "settings.json").read_text())["hooks"]
+        on = iu.settings_hooks(proj)
+        packaged: set = set()
     else:
         r = iu.apply(root)
         assert r.returncode == 0, f"fixture: --apply failed: {iu.out_of(r)[-1500:]}"
         on = iu.dispatch_hooks(proj)
+        # task-I1.c: the packaged units (template denies, practice/tdd) compile into every
+        # project, so the events THEY land on render whatever the local units are. Read off a
+        # path with no local layer (nothing is created): the package's own delivery events.
+        packaged = instructions.delivery_events(proj / "no-local-layer") or set()
     pre = iu.dispatch_hooks_of(on, "PreToolUse")
     post = iu.dispatch_hooks_of(on, "PostToolUse")
     if option == "tool-units-deny-gate":
         assert len(pre) == 1, f"D1: want one PreToolUse dispatcher entry; got {len(pre)}"
-        assert post == [], (
-            f"D1/trap 1: no unit's outcome lands on PostToolUse, yet {len(post)} PostToolUse "
-            f"dispatcher entr(y/ies) rendered: {[hk['command'][-90:] for _e, hk in post]}")
+        want_post = 1 if "PostToolUse" in packaged else 0
+        assert len(post) == want_post, (
+            f"D1/trap 1: no local unit's outcome lands on PostToolUse (packaged: "
+            f"{sorted(packaged)}), yet {len(post)} PostToolUse dispatcher entr(y/ies) "
+            f"rendered: {[hk['command'][-90:] for _e, hk in post]}")
         return
     assert len(post) == 1, f"D1: the post fallback lands on PostToolUse; got {len(post)} entries"
-    want_pre = 1 if instructions.CONTEXT_VERIFIED else 0
+    want_pre = 1 if instructions.CONTEXT_VERIFIED else 0   # packaged is empty here (L303 (2))
+    assert not packaged, packaged
     assert len(pre) == want_pre, (
         f"D1/trap 1: PreToolUse entries {len(pre)}, want {want_pre} "
         f"(CONTEXT_VERIFIED={instructions.CONTEXT_VERIFIED})")
 
 
-@pytest.fixture(scope="module")
-def _no_check_pp(tmp_path_factory) -> str:
-    """The child PYTHONPATH of a refmatrix that ships no packaged check (`build_no_check_site`)."""
-    return iu.overlay_pythonpath(iu.build_no_check_site(tmp_path_factory.mktemp("nocheck")))
-
-
 @pytest.mark.parametrize("option", list(_AC1_OPTIONS))
-def test_instruction_entries_follow_the_recorded_option(option, request):
+def test_instruction_entries_follow_the_recorded_option(option):
     """AC-1 (render half; the CLI --apply/--check half is in test_hooks_reproducible.py). With
     `instructions` on: PreCompact holds the save entry and exactly ONE marker command, in an
     entry of its own (never chained into the save command, 10.3 R1); SessionStart holds exactly
@@ -219,7 +224,7 @@ def test_instruction_entries_follow_the_recorded_option(option, request):
     HEAD: the option is not read, so no marker or loaded command is rendered.
     `tool-units-*` (task-I1.b3 D1, trap 1): see `_tool_entries_follow_the_units`."""
     if option in _TOOL_UNITS:
-        _tool_entries_follow_the_units(option, request)
+        _tool_entries_follow_the_units(option)
         return
     _root, proj = iu.sandbox()
     flags = _AC1_OPTIONS[option]

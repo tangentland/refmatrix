@@ -1,0 +1,31 @@
+# local-lane slot=rmxtest4 sha=1e3d70cecbf27e878862bdb829bdb44b446a83d8 start=2026-11-26 09:56:50 load={ 17.95 14.40 12.90 }
+pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest4/lane/runs/i1c-scratch-1e3d70ce.iKia/src/refmatrix as checked-hash (bug-037)
+........................................................................ [ 30%]
+..................................................F..................... [ 61%]
+........................................................................ [ 92%]
+.................                                                        [100%]
+=================================== FAILURES ===================================
+________________ test_replay_record_covers_first_denies[record] ________________
+
+case = 'record'
+
+    @pytest.mark.parametrize("case", ["record", "planted-good", "planted-missing-unit",
+                                      "planted-hit-without-verdict"])
+    def test_replay_record_covers_first_denies(case):
+        """task-I1.c AC-7, AC-11: `workflow/measurements/instruction-replay.md` holds, per unit,
+        the events scanned and the hits; a hit has its hash and a verdict; `version-edit` names its
+        unmeasurable binds; every who-bound or stateful unit says its count is an upper bound. The
+        planted records prove the check fails (CLAUDE.md #test-discipline rule 5).
+        HEAD: no record."""
+        if case == "record":
+>           assert REPLAY_RECORD.is_file(), f"AC-7: no replay record at {REPLAY_RECORD}"
+E           AssertionError: AC-7: no replay record at /Users/rmxtest4/lane/runs/i1c-scratch-1e3d70ce.iKia/workflow/measurements/instruction-replay.md
+E           assert False
+E            +  where False = is_file()
+E            +    where is_file = PosixPath('/Users/rmxtest4/lane/runs/i1c-scratch-1e3d70ce.iKia/workflow/measurements/instruction-replay.md').is_file
+
+tests/test_instruction_units.py:1239: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_instruction_units.py::test_replay_record_covers_first_denies[record]
+1 failed, 232 passed in 197.97s (0:03:17)
+exit 1

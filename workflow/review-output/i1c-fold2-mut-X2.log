@@ -1,0 +1,34 @@
+# local-lane slot=rmxtest1 sha=4b3f7d0293cb79adf13ff73a98ecf4aa5b8563e6 start=2026-11-26 18:56:01 load={ 10.72 11.64 12.54 }
+pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest1/lane/runs.noindex/i1c-fold2-mut-X2.1kzM/src/refmatrix as checked-hash (bug-037)
+........................................................................ [ 34%]
+...............................................F........................ [ 69%]
+................................................................         [100%]
+=================================== FAILURES ===================================
+_____ test_packaged_unit_fixtures[dispatch-deny-multiedit-unless/fire[0]] ______
+
+path = PosixPath('/Users/rmxtest1/lane/runs.noindex/i1c-fold2-mut-X2.1kzM/tests/fixtures/instruction_units/dispatch/triggers/dispatch-deny-multiedit-unless.md')
+side = 'fire', index = 0
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest1/pytest-777/test_packaged_unit_fixtures_di5')
+
+    @pytest.mark.parametrize("path,side,index", _fixture_cases())
+    def test_packaged_unit_fixtures(path, side, index, tmp_path):
+        """AC-3: every packaged unit's envelopes and the sample directory's (one unit per kind, the
+        check and the gate stateful: a dirty repo, a store present or absent) go through the
+        runner: `fire` gives the unit's outcome and carries its prefilter, `pass` gives nothing.
+        task-I1.b3 AC-10 (and the b3 `dispatch/` units, one of them stateful): each envelope of a
+        dispatchable unit then goes through the GENERATED dispatcher command, prefilter included
+        (`_through_the_command`). HEAD (b1 merged, b3 not): the runner half passes; the command
+        half fails, no dispatcher command being generated."""
+        from refmatrix import instructions
+        unit = instructions.load_unit(path)
+        res = _result(unit, instructions.run_fixtures(unit), side, index)
+>       assert res.ok, f"{unit.id} {side}[{index}]: {res.reason}"
+E       AssertionError: dispatch-deny-multiedit-unless fire[0]: a fire envelope gave no outcome: no bind matched it
+E       assert False
+E        +  where False = FixtureResult(unit='dispatch-deny-multiedit-unless', side='fire', index=0, ok=False, outcome=None, reason='a fire envelope gave no outcome: no bind matched it').ok
+
+tests/test_instruction_units.py:381: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_instruction_units.py::test_packaged_unit_fixtures[dispatch-deny-multiedit-unless/fire[0]]
+1 failed, 207 passed in 204.68s (0:03:24)
+exit 1

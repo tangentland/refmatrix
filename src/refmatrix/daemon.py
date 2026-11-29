@@ -3748,6 +3748,10 @@ def _op_ingest_path(d: Daemon, args: dict) -> dict:
     # The GMD pass's failure count rides back in the result (ch-bsd r1 #s2, ruling L112): its
     # stderr line lands in daemon.stderr.log, which the caller never reads.
     gmd_failed0 = getattr(d._st(), "gmd_pass_failures", 0)
+    # The rows the markdown GMD pass removed (task 31.1 R6) ride back the same way;
+    # the list is THIS op's (reset under the lock), so it never grows across ops.
+    d._st().gmd_anchors_removed = []
+    d._st().gmd_memory_ownership_refused = []
     try:
         if part:
             with d._st().with_partition(part):
@@ -3766,7 +3770,13 @@ def _op_ingest_path(d: Daemon, args: dict) -> dict:
         d._store_lock.release()
     d._request_snapshot()
     gmd_failed = getattr(d._st(), "gmd_pass_failures", 0) - gmd_failed0
-    out = {"entities": n, "path": str(path), "gmd_pass_failed": gmd_failed}
+    removed = list(getattr(d._st(), "gmd_anchors_removed", []))
+    out = {"entities": n, "path": str(path), "gmd_pass_failed": gmd_failed,
+           "anchors_removed": len(removed), "anchors_removed_names": removed,
+           # GMD docs refused per path (L322): the CLI turns them into its
+           # `Error:` line and exit 1 (L325 (3) G1)
+           "memory_ownership_errors":
+               list(getattr(d._st(), "gmd_memory_ownership_refused", []))}
     if gmd_failed:
         out["gmd_pass_error"] = getattr(d._st(), "gmd_pass_last_error", None)
     return out
@@ -5289,7 +5299,7 @@ def _op_memory_add(d: Daemon, args: dict) -> dict:
 
 def _read_with_fallback(d: Daemon, partition: str, fn, *, private: bool = False,
                         missing: str = "empty",
-                        writer_wait_s: "float | None" = None):
+                        writer_wait_s: "float | None" = None, writer: bool = True):
     """Run `fn(store)` against the fastest available read path, bound to
     `partition` for the whole of `fn`.
 
@@ -5322,6 +5332,12 @@ def _read_with_fallback(d: Daemon, partition: str, fn, *, private: bool = False,
     check runs on every hub watchdog tick (bug-098) — pass 0: the writer is
     read only if its lock is free NOW, else `LookupError`. Never without the
     lock: binding the writer's partition unlocked is the bug-098 race.
+
+    `writer=False` (task U1 L298 (3), 2026-11-26): the read never touches the writer or
+    `_store_lock`, not even to ask whether the partition exists there. A partition the read
+    stores lack, or no read store at all, is `LookupError`. The cue lookup's helper thread
+    runs this way: it waited on the lock behind a held writer with only its reply bounded, one
+    stuck thread per prompt (align-r11-13).
     """
     mirror = None if private else getattr(d, "_mem_mirror", None)
     ms = mirror.borrow() if mirror is not None else None
@@ -5347,6 +5363,9 @@ def _read_with_fallback(d: Daemon, partition: str, fn, *, private: bool = False,
         try:
             if partition is None or _has_partition(rs, partition):
                 return fn(rs)
+            if not writer:
+                raise LookupError(f"partition {partition!r} is not in the read snapshot yet; "
+                                  f"this read does not wait on the writer")
             # Checked under the writer lock below; if the writer lacks it too,
             # this already-open read store answers the empty case.
             with _writer_lock(d, writer_wait_s):
@@ -5365,6 +5384,8 @@ def _read_with_fallback(d: Daemon, partition: str, fn, *, private: bool = False,
                 rs.close()
             except Exception:
                 pass
+    if not writer:
+        raise LookupError("no read snapshot is open; this read does not wait on the writer")
     # Fallback: serialize under the write lock so the swap can't close
     # the connection mid-cursor.
     with _writer_lock(d, writer_wait_s):
@@ -6721,8 +6742,31 @@ def _op_memory_recall(d: Daemon, args: dict) -> dict:
         except Exception as exc:
             d._log(f"concept prefilter skipped: {exc!r}")
 
+    # Task U1 L280 (2): the hook's prompt recall asks for the concept ids of its prompt's gate
+    # terms (`cue_terms`), resolved on the read store this op already reads, outside the lock;
+    # they ride back in the reply for the caller's recall events only. A failure is returned,
+    # not raised: the recall itself is unaffected, and the caller counts it.
+    # It runs on its own thread WHILE the query is embedded (`CueLookup`), so it adds about
+    # nothing to the op's latency (AC-13).
+    cue_job = None
+    if args.get("cue_terms"):
+        from refmatrix.use_observations import CueLookup, cue_ids
+        terms = list(args["cue_terms"])
+        # L298 (3): the helper thread reads the mirror / snapshot only, never `_store_lock`;
+        # a snapshot without the partition is a `cue_error` within the budget, and the
+        # thread ends.
+        cue_job = CueLookup(lambda: _read_with_fallback(d, partition,
+                                                        lambda rs: cue_ids(rs, terms),
+                                                        writer=False))
+
     # The model call happens HERE, outside the lock (ch-bsd r9 #s-1).
     q_emb = _PrecomputedQuery(emb, query, emb.embed_texts([query]))
+    # L291 (8) S3: the wait is min(the cap or its knob, the caller's remaining budget).
+    if cue_job:
+        from refmatrix.use_observations import cue_lookup_timeout
+        cue_reply: dict = cue_job.reply(timeout=cue_lookup_timeout(args.get("cue_timeout_s")))
+    else:
+        cue_reply = {}
     # bug-300 R3 (2026-11-23): a fused recall whose symbolic leg returned
     # nothing says so on BOTH returns below; the verb, CLI and MCP pass
     # `warnings` through.
@@ -6761,7 +6805,7 @@ def _op_memory_recall(d: Daemon, args: dict) -> dict:
         reranked = _apply_rerank_safe(d, query, docs, k, warnings=rr_warnings)
         if reranked is not None:
             res = {"hits": _m([{"id": eid, "score": sc, "fused": bool(fuse),
-                                "reranked": True} for eid, sc in reranked])}
+                                "reranked": True} for eid, sc in reranked]), **cue_reply}
             if fuse_warnings:
                 res["warnings"] = list(fuse_warnings)
             return res
@@ -6771,6 +6815,7 @@ def _op_memory_recall(d: Daemon, args: dict) -> dict:
         out = {"hits": _m([{"id": eid, "score": sc, "fused": True} for eid, sc in hits])}
     else:
         out = {"hits": _m([{"id": eid, "distance": dist} for eid, dist in hits])}
+    out.update(cue_reply)
     if fuse_warnings or rr_warnings:
         out["warnings"] = fuse_warnings + rr_warnings
     return out

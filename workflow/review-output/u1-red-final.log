@@ -1,0 +1,1477 @@
+# local-lane slot=rmxtest1 sha=97f872cdc0536bba1886907f15c167cd0494d828 start=2026-11-26 09:58:04 load={ 19.33 16.06 13.68 }
+pyc-guard: recompiled 26 timestamp pyc(s) under /Users/rmxtest1/lane/runs/u1-red-final.FdpR/src/refmatrix as checked-hash (bug-037)
+FFFFFFFFFFFFFF...FFFFFF.FFFFFFFFFFFFFF............................FFFF.. [ 45%]
+.............................................F.......................... [ 90%]
+...............F                                                         [100%]
+=================================== FAILURES ===================================
+_________________________ test_rate_zero[scan_prompt] __________________________
+
+uo = {'cue_ids': {11, 12, 13, 16, 17, 18, ...}, 'daemon': <tests.task21_1_support.SandboxDaemon object at 0x127dd4980>, 'root': PosixPath('/private/tmp/rmx-z0or3vou/r/1/.refmatrix')}
+channel = 'scan_prompt'
+
+    @pytest.mark.parametrize("channel", CHANNELS)
+    def test_rate_zero(uo, channel):
+        """AC-1: with no rate file the payload equals the base payload byte for byte (the base is
+        the call with telemetry off, which D7 never thins, and the call with the file at `0`), no
+        `held_out` row is written, and every delivered row carries `cue`, `cue_n`, `path` (where
+        the item has one), `arm: delivered`, `policy: holdout-v1@0`. Kills M1."""
+        root = uo["root"]
+        prompt = SCAN_PROMPT if channel == "scan_prompt" else RECALL_PROMPT
+        assert not (root / RATE_FILE).exists()
+        none = Call(root, channel, prompt, _sid("r0-none"))
+        off = Call(root, channel, prompt, _sid("r0-off"), REFMATRIX_NO_TELEMETRY="1")
+        with rate(root, "0"):
+            zero = Call(root, channel, prompt, _sid("r0-zero"))
+        assert none.stdout and none.stage("delivered"), (
+            f"fixture: the {channel} call delivered nothing: {none.stderr[-600:]}")
+        assert none.stdout == off.stdout, "AC-1: no rate file thinned the payload"
+        assert zero.stdout == off.stdout, "AC-1: a rate file of 0 thinned the payload"
+        assert off.rows == [], "fixture: REFMATRIX_NO_TELEMETRY wrote rows"
+        for c in (none, zero):
+            assert c.stage("held_out") == [], f"AC-1: a held_out row at rate 0: {c.stage('held_out')}"
+            for e in c.stage("delivered"):
+>               assert (e.get("arm"), e.get("policy")) == ("delivered", _policy(0)), (
+                    f"D3: a delivered {channel} row carries arm/policy "
+                    f"{(e.get('arm'), e.get('policy'))}, not ('delivered', 'holdout-v1@0')")
+E               AssertionError: D3: a delivered scan_prompt row carries arm/policy ('fixed', 'fixed-v0'), not ('delivered', 'holdout-v1@0')
+E               assert ('fixed', 'fixed-v0') == ('delivered', 'holdout-v1@0')
+E                 
+E                 At index 0 diff: 'fixed' != 'delivered'
+E                 Use -v to get more diff
+
+tests/test_use_observations.py:365: AssertionError
+________________________ test_rate_zero[prompt_recall] _________________________
+
+uo = {'cue_ids': {11, 12, 13, 16, 17, 18, ...}, 'daemon': <tests.task21_1_support.SandboxDaemon object at 0x127dd4980>, 'root': PosixPath('/private/tmp/rmx-z0or3vou/r/1/.refmatrix')}
+channel = 'prompt_recall'
+
+    @pytest.mark.parametrize("channel", CHANNELS)
+    def test_rate_zero(uo, channel):
+        """AC-1: with no rate file the payload equals the base payload byte for byte (the base is
+        the call with telemetry off, which D7 never thins, and the call with the file at `0`), no
+        `held_out` row is written, and every delivered row carries `cue`, `cue_n`, `path` (where
+        the item has one), `arm: delivered`, `policy: holdout-v1@0`. Kills M1."""
+        root = uo["root"]
+        prompt = SCAN_PROMPT if channel == "scan_prompt" else RECALL_PROMPT
+        assert not (root / RATE_FILE).exists()
+        none = Call(root, channel, prompt, _sid("r0-none"))
+        off = Call(root, channel, prompt, _sid("r0-off"), REFMATRIX_NO_TELEMETRY="1")
+        with rate(root, "0"):
+            zero = Call(root, channel, prompt, _sid("r0-zero"))
+        assert none.stdout and none.stage("delivered"), (
+            f"fixture: the {channel} call delivered nothing: {none.stderr[-600:]}")
+        assert none.stdout == off.stdout, "AC-1: no rate file thinned the payload"
+        assert zero.stdout == off.stdout, "AC-1: a rate file of 0 thinned the payload"
+        assert off.rows == [], "fixture: REFMATRIX_NO_TELEMETRY wrote rows"
+        for c in (none, zero):
+            assert c.stage("held_out") == [], f"AC-1: a held_out row at rate 0: {c.stage('held_out')}"
+            for e in c.stage("delivered"):
+>               assert (e.get("arm"), e.get("policy")) == ("delivered", _policy(0)), (
+                    f"D3: a delivered {channel} row carries arm/policy "
+                    f"{(e.get('arm'), e.get('policy'))}, not ('delivered', 'holdout-v1@0')")
+E               AssertionError: D3: a delivered prompt_recall row carries arm/policy ('fixed', 'fixed-v0'), not ('delivered', 'holdout-v1@0')
+E               assert ('fixed', 'fixed-v0') == ('delivered', 'holdout-v1@0')
+E                 
+E                 At index 0 diff: 'fixed' != 'delivered'
+E                 Use -v to get more diff
+
+tests/test_use_observations.py:365: AssertionError
+____________________ test_holdout_eligibility[scan_prompt] _____________________
+
+uo = {'cue_ids': {11, 12, 13, 16, 17, 18, ...}, 'daemon': <tests.task21_1_support.SandboxDaemon object at 0x127dd4980>, 'root': PosixPath('/private/tmp/rmx-z0or3vou/r/1/.refmatrix')}
+channel = 'scan_prompt'
+
+    @pytest.mark.parametrize("channel", CHANNELS)
+    def test_holdout_eligibility(uo, channel):
+        """AC-2: at rate 1, every item the base call delivers that D4 lets be withheld (doc, code,
+        a `project_` memory) is gone from the payload and has ONE `held_out` row with its rank (the
+        call's own retrieved rank), cue and path and no offset; a `feedback_` / `guardrail_` memory
+        and a term concept are delivered. Kills M2, M3, M4."""
+        root = uo["root"]
+        prompt = SCAN_PROMPT if channel == "scan_prompt" else RECALL_PROMPT
+        base = Call(root, channel, prompt, _sid("el-base"))
+        with rate(root, "1"):
+            one = Call(root, channel, prompt, _sid("el-one"))
+        bk = base.keys("delivered")
+        kinds = {k for _n, k in bk}
+        if channel == "scan_prompt":
+            assert {"doc", "code", "concept"} <= kinds, f"fixture: scan base delivered {sorted(bk)}"
+        else:
+            names = {n for n, _k in bk}
+            assert any(n.startswith("project_") for n in names) and \
+                any(n.startswith("feedback_") for n in names), f"fixture: recall base {sorted(names)}"
+        ret_rank = {(e["name"], e["kind"]): e["rank"] for e in one.stage("retrieved")}
+        held = {}
+        for e in one.stage("held_out"):
+            held.setdefault((e["name"], e["kind"]), []).append(e)
+        dlv = one.keys("delivered")
+        for key in sorted(bk):
+            name, kind = key
+            if eligible(name, kind):
+>               assert key not in dlv, f"AC-2: eligible {key} still has a delivered span at rate 1"
+E               AssertionError: AC-2: eligible ('corpus/wombat_guide.md', 'doc') still has a delivered span at rate 1
+E               assert ('corpus/wombat_guide.md', 'doc') not in {('corpus/wombat_guide.md', 'doc'), ('corpus/wombat_mod.py', 'code'), ('wombat_guide.md', 'doc'), ('wombat_guide.md#_h1', 'concept'), ('wombatize', 'concept')}
+
+tests/test_use_observations.py:400: AssertionError
+___________________ test_holdout_eligibility[prompt_recall] ____________________
+
+uo = {'cue_ids': {11, 12, 13, 16, 17, 18, ...}, 'daemon': <tests.task21_1_support.SandboxDaemon object at 0x127dd4980>, 'root': PosixPath('/private/tmp/rmx-z0or3vou/r/1/.refmatrix')}
+channel = 'prompt_recall'
+
+    @pytest.mark.parametrize("channel", CHANNELS)
+    def test_holdout_eligibility(uo, channel):
+        """AC-2: at rate 1, every item the base call delivers that D4 lets be withheld (doc, code,
+        a `project_` memory) is gone from the payload and has ONE `held_out` row with its rank (the
+        call's own retrieved rank), cue and path and no offset; a `feedback_` / `guardrail_` memory
+        and a term concept are delivered. Kills M2, M3, M4."""
+        root = uo["root"]
+        prompt = SCAN_PROMPT if channel == "scan_prompt" else RECALL_PROMPT
+        base = Call(root, channel, prompt, _sid("el-base"))
+        with rate(root, "1"):
+            one = Call(root, channel, prompt, _sid("el-one"))
+        bk = base.keys("delivered")
+        kinds = {k for _n, k in bk}
+        if channel == "scan_prompt":
+            assert {"doc", "code", "concept"} <= kinds, f"fixture: scan base delivered {sorted(bk)}"
+        else:
+            names = {n for n, _k in bk}
+            assert any(n.startswith("project_") for n in names) and \
+                any(n.startswith("feedback_") for n in names), f"fixture: recall base {sorted(names)}"
+        ret_rank = {(e["name"], e["kind"]): e["rank"] for e in one.stage("retrieved")}
+        held = {}
+        for e in one.stage("held_out"):
+            held.setdefault((e["name"], e["kind"]), []).append(e)
+        dlv = one.keys("delivered")
+        for key in sorted(bk):
+            name, kind = key
+            if eligible(name, kind):
+>               assert key not in dlv, f"AC-2: eligible {key} still has a delivered span at rate 1"
+E               AssertionError: AC-2: eligible ('project_wombat_note_01', 'memory') still has a delivered span at rate 1
+E               assert ('project_wombat_note_01', 'memory') not in {('feedback_wombat_tip_01', 'memory'), ('feedback_wombat_tip_02', 'memory'), ('feedback_wombat_tip_03', 'memory'), ('feedback_wombat_tip_05', 'memory'), ('feedback_wombat_tip_06', 'memory'), ('feedback_wombat_tip_07', 'memory'), ...}
+
+tests/test_use_observations.py:400: AssertionError
+________ test_holdout_never_withholds_a_guardrail_memory[prompt_recall] ________
+
+uo = {'cue_ids': {11, 12, 13, 16, 17, 18, ...}, 'daemon': <tests.task21_1_support.SandboxDaemon object at 0x127dd4980>, 'root': PosixPath('/private/tmp/rmx-z0or3vou/r/1/.refmatrix')}
+channel = 'prompt_recall'
+
+    @pytest.mark.parametrize("channel", ["prompt_recall"])
+    def test_holdout_never_withholds_a_guardrail_memory(uo, channel):
+        """D4 (AC-2's sibling exclusion): a `guardrail` memory is a rule's only delivery until I1.h
+        and is never withheld. The base call must deliver it (fixture), the rate-1 call too."""
+        root = uo["root"]
+        prompt = "wombatize guardrail plan notes"
+        base = Call(root, channel, prompt, _sid("gr-base"))
+        assert ("guardrail_wombat_gate", "memory") in base.keys("delivered"), (
+            f"fixture: the guardrail memory was not delivered: {sorted(base.keys('delivered'))}")
+        with rate(root, "1"):
+            one = Call(root, channel, prompt, _sid("gr-one"))
+>       assert one.stage("held_out"), "AC-2: nothing was withheld at rate 1"
+E       AssertionError: AC-2: nothing was withheld at rate 1
+E       assert []
+E        +  where [] = stage('held_out')
+E        +    where stage = <test_use_observations.Call object at 0x1338da3f0>.stage
+
+tests/test_use_observations.py:428: AssertionError
+___________________ test_holdout_is_sticky_and_proportional ____________________
+
+uo = {'cue_ids': {11, 12, 13, 16, 17, 18, ...}, 'daemon': <tests.task21_1_support.SandboxDaemon object at 0x127dd4980>, 'root': PosixPath('/private/tmp/rmx-z0or3vou/r/1/.refmatrix')}
+
+    def test_holdout_is_sticky_and_proportional(uo):
+        """AC-3 through the hook: at rate 0.5 two calls of ONE session withhold the same items and
+        never withhold what the first delivered; a second session withholds a different set (kills
+        M5: a hash keyed on the call). Then the selection function itself (risk 2, in addition):
+        over 400 keys the withheld share is in [0.4, 0.6], sticky, and session-dependent."""
+        root = uo["root"]
+        a = _sid("st-a")
+        b = _sid("st-b")
+        with rate(root, "0.5"):
+            a1 = Call(root, "prompt_recall", RECALL_PROMPT, a)
+            a2 = Call(root, "prompt_recall", RECALL_PROMPT, a)
+            b1 = Call(root, "prompt_recall", RECALL_PROMPT, b)
+        h1, h2, hb = a1.keys("held_out"), a2.keys("held_out"), b1.keys("held_out")
+>       assert h1, "AC-3: nothing was withheld at rate 0.5 over the call's eligible items"
+E       AssertionError: AC-3: nothing was withheld at rate 0.5 over the call's eligible items
+E       assert set()
+
+tests/test_use_observations.py:448: AssertionError
+________________________ test_no_backfill[scan_prompt] _________________________
+
+uo = {'cue_ids': {11, 12, 13, 16, 17, 18, ...}, 'daemon': <tests.task21_1_support.SandboxDaemon object at 0x127dd4980>, 'root': PosixPath('/private/tmp/rmx-z0or3vou/r/1/.refmatrix')}
+channel = 'scan_prompt'
+
+    @pytest.mark.parametrize("channel", CHANNELS)
+    def test_no_backfill(uo, channel):
+        """AC-4: at rate 1 the payload is the base payload minus the withheld items: every item
+        delivered at rate 1 was delivered by the base call, delivered + held-out = the base's
+        delivered set, and nothing below the base's cut enters. The fixture has items the base
+        retrieved and cut (so a backfill has something to pull). Kills M6."""
+        root = uo["root"]
+        prompt = SCAN_PROMPT if channel == "scan_prompt" else RECALL_PROMPT
+        base = Call(root, channel, prompt, _sid("bf-base"))
+        with rate(root, "1"):
+            one = Call(root, channel, prompt, _sid("bf-one"))
+        cut = base.keys("retrieved") - base.keys("delivered")
+        assert cut, f"fixture: the base {channel} call cut nothing, so a backfill is invisible"
+        held, dlv = one.keys("held_out"), one.keys("delivered")
+>       assert held, "AC-4: nothing was withheld at rate 1"
+E       AssertionError: AC-4: nothing was withheld at rate 1
+E       assert set()
+
+tests/test_use_observations.py:482: AssertionError
+_______________________ test_no_backfill[prompt_recall] ________________________
+
+uo = {'cue_ids': {11, 12, 13, 16, 17, 18, ...}, 'daemon': <tests.task21_1_support.SandboxDaemon object at 0x127dd4980>, 'root': PosixPath('/private/tmp/rmx-z0or3vou/r/1/.refmatrix')}
+channel = 'prompt_recall'
+
+    @pytest.mark.parametrize("channel", CHANNELS)
+    def test_no_backfill(uo, channel):
+        """AC-4: at rate 1 the payload is the base payload minus the withheld items: every item
+        delivered at rate 1 was delivered by the base call, delivered + held-out = the base's
+        delivered set, and nothing below the base's cut enters. The fixture has items the base
+        retrieved and cut (so a backfill has something to pull). Kills M6."""
+        root = uo["root"]
+        prompt = SCAN_PROMPT if channel == "scan_prompt" else RECALL_PROMPT
+        base = Call(root, channel, prompt, _sid("bf-base"))
+        with rate(root, "1"):
+            one = Call(root, channel, prompt, _sid("bf-one"))
+        cut = base.keys("retrieved") - base.keys("delivered")
+        assert cut, f"fixture: the base {channel} call cut nothing, so a backfill is invisible"
+        held, dlv = one.keys("held_out"), one.keys("delivered")
+>       assert held, "AC-4: nothing was withheld at rate 1"
+E       AssertionError: AC-4: nothing was withheld at rate 1
+E       assert set()
+
+tests/test_use_observations.py:482: AssertionError
+__________ test_no_holdout_without_a_record[no-telemetry-scan_prompt] __________
+
+uo = {'cue_ids': {11, 12, 13, 16, 17, 18, ...}, 'daemon': <tests.task21_1_support.SandboxDaemon object at 0x127dd4980>, 'root': PosixPath('/private/tmp/rmx-z0or3vou/r/1/.refmatrix')}
+channel = 'scan_prompt', case = 'no-telemetry'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest1/pytest-690/test_no_holdout_without_a_reco0')
+
+    @pytest.mark.parametrize("channel", CHANNELS)
+    @pytest.mark.parametrize("case", ["no-telemetry", "readonly-dir", "readonly-file"])
+    def test_no_holdout_without_a_record(uo, channel, case, tmp_path):
+        """AC-5 / D7: with telemetry off, with the event file's directory read-only (the file
+        absent), and with the file itself not appendable, a rate-1 call delivers everything (its
+        payload equals the rate-0 call's in the same state), prints exactly ONE stderr line saying
+        nothing was held out, and exits as the base call does. Kills M7."""
+        root = uo["root"]
+        prompt = SCAN_PROMPT if channel == "scan_prompt" else RECALL_PROMPT
+        # The rate file is written BEFORE the state is entered: a read-only store dir refuses it.
+        with _no_record(root, case, tmp_path) as extra:
+            base = Call(root, channel, prompt, _sid("nr-base"), keep_stderr=True, **extra)
+        with rate(root, "1"):
+            with _no_record(root, case, tmp_path) as extra:
+                one = Call(root, channel, prompt, _sid("nr-one"), keep_stderr=True, **extra)
+        assert base.stdout, f"fixture: the base call printed nothing ({case}): {base.stderr[-600:]}"
+        assert one.stdout == base.stdout, f"AC-5 ({case}): the rate-1 call withheld an item"
+        assert one.rc == base.rc, (one.rc, base.rc)
+        said = [ln for ln in one.stderr.splitlines() if _HOLD_LINE.search(ln)]
+>       assert len(said) == 1, (
+            f"AC-5 ({case}): expected ONE stderr line saying the hold-out did not run; got "
+            f"{said}; stderr tail: {one.stderr[-800:]}")
+E       AssertionError: AC-5 (no-telemetry): expected ONE stderr line saying the hold-out did not run; got []; stderr tail: 
+E       assert 0 == 1
+E        +  where 0 = len([])
+
+tests/test_use_observations.py:547: AssertionError
+_________ test_no_holdout_without_a_record[no-telemetry-prompt_recall] _________
+
+uo = {'cue_ids': {11, 12, 13, 16, 17, 18, ...}, 'daemon': <tests.task21_1_support.SandboxDaemon object at 0x127dd4980>, 'root': PosixPath('/private/tmp/rmx-z0or3vou/r/1/.refmatrix')}
+channel = 'prompt_recall', case = 'no-telemetry'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest1/pytest-690/test_no_holdout_without_a_reco1')
+
+    @pytest.mark.parametrize("channel", CHANNELS)
+    @pytest.mark.parametrize("case", ["no-telemetry", "readonly-dir", "readonly-file"])
+    def test_no_holdout_without_a_record(uo, channel, case, tmp_path):
+        """AC-5 / D7: with telemetry off, with the event file's directory read-only (the file
+        absent), and with the file itself not appendable, a rate-1 call delivers everything (its
+        payload equals the rate-0 call's in the same state), prints exactly ONE stderr line saying
+        nothing was held out, and exits as the base call does. Kills M7."""
+        root = uo["root"]
+        prompt = SCAN_PROMPT if channel == "scan_prompt" else RECALL_PROMPT
+        # The rate file is written BEFORE the state is entered: a read-only store dir refuses it.
+        with _no_record(root, case, tmp_path) as extra:
+            base = Call(root, channel, prompt, _sid("nr-base"), keep_stderr=True, **extra)
+        with rate(root, "1"):
+            with _no_record(root, case, tmp_path) as extra:
+                one = Call(root, channel, prompt, _sid("nr-one"), keep_stderr=True, **extra)
+        assert base.stdout, f"fixture: the base call printed nothing ({case}): {base.stderr[-600:]}"
+        assert one.stdout == base.stdout, f"AC-5 ({case}): the rate-1 call withheld an item"
+        assert one.rc == base.rc, (one.rc, base.rc)
+        said = [ln for ln in one.stderr.splitlines() if _HOLD_LINE.search(ln)]
+>       assert len(said) == 1, (
+            f"AC-5 ({case}): expected ONE stderr line saying the hold-out did not run; got "
+            f"{said}; stderr tail: {one.stderr[-800:]}")
+E       AssertionError: AC-5 (no-telemetry): expected ONE stderr line saying the hold-out did not run; got []; stderr tail: # rmx: warning: global rows omitted: global store: daemon not running for /private/tmp/rmx-z0or3vou/h/.refmatrix: memory_search found no listening socket (FileNotFoundError)
+E         
+E       assert 0 == 1
+E        +  where 0 = len([])
+
+tests/test_use_observations.py:547: AssertionError
+__________ test_no_holdout_without_a_record[readonly-dir-scan_prompt] __________
+
+uo = {'cue_ids': {11, 12, 13, 16, 17, 18, ...}, 'daemon': <tests.task21_1_support.SandboxDaemon object at 0x127dd4980>, 'root': PosixPath('/private/tmp/rmx-z0or3vou/r/1/.refmatrix')}
+channel = 'scan_prompt', case = 'readonly-dir'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest1/pytest-690/test_no_holdout_without_a_reco2')
+
+    @pytest.mark.parametrize("channel", CHANNELS)
+    @pytest.mark.parametrize("case", ["no-telemetry", "readonly-dir", "readonly-file"])
+    def test_no_holdout_without_a_record(uo, channel, case, tmp_path):
+        """AC-5 / D7: with telemetry off, with the event file's directory read-only (the file
+        absent), and with the file itself not appendable, a rate-1 call delivers everything (its
+        payload equals the rate-0 call's in the same state), prints exactly ONE stderr line saying
+        nothing was held out, and exits as the base call does. Kills M7."""
+        root = uo["root"]
+        prompt = SCAN_PROMPT if channel == "scan_prompt" else RECALL_PROMPT
+        # The rate file is written BEFORE the state is entered: a read-only store dir refuses it.
+        with _no_record(root, case, tmp_path) as extra:
+            base = Call(root, channel, prompt, _sid("nr-base"), keep_stderr=True, **extra)
+        with rate(root, "1"):
+            with _no_record(root, case, tmp_path) as extra:
+                one = Call(root, channel, prompt, _sid("nr-one"), keep_stderr=True, **extra)
+        assert base.stdout, f"fixture: the base call printed nothing ({case}): {base.stderr[-600:]}"
+        assert one.stdout == base.stdout, f"AC-5 ({case}): the rate-1 call withheld an item"
+        assert one.rc == base.rc, (one.rc, base.rc)
+        said = [ln for ln in one.stderr.splitlines() if _HOLD_LINE.search(ln)]
+>       assert len(said) == 1, (
+            f"AC-5 ({case}): expected ONE stderr line saying the hold-out did not run; got "
+            f"{said}; stderr tail: {one.stderr[-800:]}")
+E       AssertionError: AC-5 (readonly-dir): expected ONE stderr line saying the hold-out did not run; got []; stderr tail: rmx: recall-event append failed: [Errno 13] Permission denied: '/private/tmp/rmx-z0or3vou/r/1/.refmatrix/recall-events.jsonl'
+E         
+E       assert 0 == 1
+E        +  where 0 = len([])
+
+tests/test_use_observations.py:547: AssertionError
+_________ test_no_holdout_without_a_record[readonly-dir-prompt_recall] _________
+
+uo = {'cue_ids': {11, 12, 13, 16, 17, 18, ...}, 'daemon': <tests.task21_1_support.SandboxDaemon object at 0x127dd4980>, 'root': PosixPath('/private/tmp/rmx-z0or3vou/r/1/.refmatrix')}
+channel = 'prompt_recall', case = 'readonly-dir'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest1/pytest-690/test_no_holdout_without_a_reco3')
+
+    @pytest.mark.parametrize("channel", CHANNELS)
+    @pytest.mark.parametrize("case", ["no-telemetry", "readonly-dir", "readonly-file"])
+    def test_no_holdout_without_a_record(uo, channel, case, tmp_path):
+        """AC-5 / D7: with telemetry off, with the event file's directory read-only (the file
+        absent), and with the file itself not appendable, a rate-1 call delivers everything (its
+        payload equals the rate-0 call's in the same state), prints exactly ONE stderr line saying
+        nothing was held out, and exits as the base call does. Kills M7."""
+        root = uo["root"]
+        prompt = SCAN_PROMPT if channel == "scan_prompt" else RECALL_PROMPT
+        # The rate file is written BEFORE the state is entered: a read-only store dir refuses it.
+        with _no_record(root, case, tmp_path) as extra:
+            base = Call(root, channel, prompt, _sid("nr-base"), keep_stderr=True, **extra)
+        with rate(root, "1"):
+            with _no_record(root, case, tmp_path) as extra:
+                one = Call(root, channel, prompt, _sid("nr-one"), keep_stderr=True, **extra)
+        assert base.stdout, f"fixture: the base call printed nothing ({case}): {base.stderr[-600:]}"
+        assert one.stdout == base.stdout, f"AC-5 ({case}): the rate-1 call withheld an item"
+        assert one.rc == base.rc, (one.rc, base.rc)
+        said = [ln for ln in one.stderr.splitlines() if _HOLD_LINE.search(ln)]
+>       assert len(said) == 1, (
+            f"AC-5 ({case}): expected ONE stderr line saying the hold-out did not run; got "
+            f"{said}; stderr tail: {one.stderr[-800:]}")
+E       AssertionError: AC-5 (readonly-dir): expected ONE stderr line saying the hold-out did not run; got []; stderr tail: # rmx: warning: global rows omitted: global store: daemon not running for /private/tmp/rmx-z0or3vou/h/.refmatrix: memory_search found no listening socket (FileNotFoundError)
+E         rmx: recall-event append failed: [Errno 13] Permission denied: '/private/tmp/rmx-z0or3vou/r/1/.refmatrix/recall-events.jsonl'
+E         
+E       assert 0 == 1
+E        +  where 0 = len([])
+
+tests/test_use_observations.py:547: AssertionError
+_________ test_no_holdout_without_a_record[readonly-file-scan_prompt] __________
+
+uo = {'cue_ids': {11, 12, 13, 16, 17, 18, ...}, 'daemon': <tests.task21_1_support.SandboxDaemon object at 0x127dd4980>, 'root': PosixPath('/private/tmp/rmx-z0or3vou/r/1/.refmatrix')}
+channel = 'scan_prompt', case = 'readonly-file'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest1/pytest-690/test_no_holdout_without_a_reco4')
+
+    @pytest.mark.parametrize("channel", CHANNELS)
+    @pytest.mark.parametrize("case", ["no-telemetry", "readonly-dir", "readonly-file"])
+    def test_no_holdout_without_a_record(uo, channel, case, tmp_path):
+        """AC-5 / D7: with telemetry off, with the event file's directory read-only (the file
+        absent), and with the file itself not appendable, a rate-1 call delivers everything (its
+        payload equals the rate-0 call's in the same state), prints exactly ONE stderr line saying
+        nothing was held out, and exits as the base call does. Kills M7."""
+        root = uo["root"]
+        prompt = SCAN_PROMPT if channel == "scan_prompt" else RECALL_PROMPT
+        # The rate file is written BEFORE the state is entered: a read-only store dir refuses it.
+        with _no_record(root, case, tmp_path) as extra:
+            base = Call(root, channel, prompt, _sid("nr-base"), keep_stderr=True, **extra)
+        with rate(root, "1"):
+            with _no_record(root, case, tmp_path) as extra:
+                one = Call(root, channel, prompt, _sid("nr-one"), keep_stderr=True, **extra)
+        assert base.stdout, f"fixture: the base call printed nothing ({case}): {base.stderr[-600:]}"
+        assert one.stdout == base.stdout, f"AC-5 ({case}): the rate-1 call withheld an item"
+        assert one.rc == base.rc, (one.rc, base.rc)
+        said = [ln for ln in one.stderr.splitlines() if _HOLD_LINE.search(ln)]
+>       assert len(said) == 1, (
+            f"AC-5 ({case}): expected ONE stderr line saying the hold-out did not run; got "
+            f"{said}; stderr tail: {one.stderr[-800:]}")
+E       AssertionError: AC-5 (readonly-file): expected ONE stderr line saying the hold-out did not run; got []; stderr tail: rmx: recall-event append failed: [Errno 13] Permission denied: '/private/tmp/rmx-z0or3vou/r/1/.refmatrix/recall-events.jsonl'
+E         
+E       assert 0 == 1
+E        +  where 0 = len([])
+
+tests/test_use_observations.py:547: AssertionError
+________ test_no_holdout_without_a_record[readonly-file-prompt_recall] _________
+
+uo = {'cue_ids': {11, 12, 13, 16, 17, 18, ...}, 'daemon': <tests.task21_1_support.SandboxDaemon object at 0x127dd4980>, 'root': PosixPath('/private/tmp/rmx-z0or3vou/r/1/.refmatrix')}
+channel = 'prompt_recall', case = 'readonly-file'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest1/pytest-690/test_no_holdout_without_a_reco5')
+
+    @pytest.mark.parametrize("channel", CHANNELS)
+    @pytest.mark.parametrize("case", ["no-telemetry", "readonly-dir", "readonly-file"])
+    def test_no_holdout_without_a_record(uo, channel, case, tmp_path):
+        """AC-5 / D7: with telemetry off, with the event file's directory read-only (the file
+        absent), and with the file itself not appendable, a rate-1 call delivers everything (its
+        payload equals the rate-0 call's in the same state), prints exactly ONE stderr line saying
+        nothing was held out, and exits as the base call does. Kills M7."""
+        root = uo["root"]
+        prompt = SCAN_PROMPT if channel == "scan_prompt" else RECALL_PROMPT
+        # The rate file is written BEFORE the state is entered: a read-only store dir refuses it.
+        with _no_record(root, case, tmp_path) as extra:
+            base = Call(root, channel, prompt, _sid("nr-base"), keep_stderr=True, **extra)
+        with rate(root, "1"):
+            with _no_record(root, case, tmp_path) as extra:
+                one = Call(root, channel, prompt, _sid("nr-one"), keep_stderr=True, **extra)
+        assert base.stdout, f"fixture: the base call printed nothing ({case}): {base.stderr[-600:]}"
+        assert one.stdout == base.stdout, f"AC-5 ({case}): the rate-1 call withheld an item"
+        assert one.rc == base.rc, (one.rc, base.rc)
+        said = [ln for ln in one.stderr.splitlines() if _HOLD_LINE.search(ln)]
+>       assert len(said) == 1, (
+            f"AC-5 ({case}): expected ONE stderr line saying the hold-out did not run; got "
+            f"{said}; stderr tail: {one.stderr[-800:]}")
+E       AssertionError: AC-5 (readonly-file): expected ONE stderr line saying the hold-out did not run; got []; stderr tail: # rmx: warning: global rows omitted: global store: daemon not running for /private/tmp/rmx-z0or3vou/h/.refmatrix: memory_search found no listening socket (FileNotFoundError)
+E         rmx: recall-event append failed: [Errno 13] Permission denied: '/private/tmp/rmx-z0or3vou/r/1/.refmatrix/recall-events.jsonl'
+E         
+E       assert 0 == 1
+E        +  where 0 = len([])
+
+tests/test_use_observations.py:547: AssertionError
+________________ test_cue_is_bounded_and_textless[scan_prompt] _________________
+
+uo = {'cue_ids': {11, 12, 13, 16, 17, 18, ...}, 'daemon': <tests.task21_1_support.SandboxDaemon object at 0x127dd4980>, 'root': PosixPath('/private/tmp/rmx-z0or3vou/r/1/.refmatrix')}
+channel = 'scan_prompt'
+
+    @pytest.mark.parametrize("channel", CHANNELS)
+    def test_cue_is_bounded_and_textless(uo, channel):
+        """AC-7: a prompt of 40 gate terms, 5 unknown to the store. Every delivered / held-out row
+        has `cue` of at most 16 ids, each a concept id of a KNOWN term, and `cue_n` 40; no term of
+        the prompt appears in the call's rows outside an item's own identity (`name`: a concept the
+        prompt named IS that item), and no unknown term appears anywhere in the event file. Kills M9,
+        M10. (Run at rate 1 so held-out rows are covered too.)"""
+        root = uo["root"]
+        with rate(root, "1"):
+            c = Call(root, channel, CUE_PROMPT, _sid("cue"))
+        rows = c.stage("delivered") + c.stage("held_out")
+        assert rows, f"fixture: the 40-term prompt delivered nothing on {channel}: {c.stderr[-600:]}"
+        known = uo["cue_ids"]
+        for e in rows:
+>           _check_new_fields(e, root)
+
+tests/test_use_observations.py:618: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+e = {'arm': 'fixed', 'block_id': 'scan-prompt', 'block_sha': 'e485c8a9fac709cab106d8a97ae4f4233b9ba7ccd3037a4fa6c44a9172c4cfcf', 'body_bytes': None, ...}
+root = PosixPath('/private/tmp/rmx-z0or3vou/r/1/.refmatrix')
+
+    def _check_new_fields(e: dict, root: Path) -> None:
+        """D2 on one delivered / held-out row: `cue` a list of at most 16 int ids, `cue_n` an int,
+        `path` present (null only for an item with no file)."""
+        for k in ("cue", "cue_n", "path"):
+>           assert k in e, f"D2: a {e.get('stage')} row has no `{k}` field: {sorted(e)}"
+E           AssertionError: D2: a delivered row has no `cue` field: ['arm', 'block_id', 'block_sha', 'body_bytes', 'body_offset_bytes', 'bytes', 'channel', 'cwd', 'entity_id', 'evidence', 'focus_topics_n', 'invocation', 'kind', 'lag_turns', 'name', 'offset_bytes', 'overlap', 'partition', 'payload_bytes', 'phase', 'policy', 'query_id', 'rank', 'ref_query_id', 'restored_cluster_id', 'rev', 'root', 'scope', 'session', 'stage', 'stm_events_n', 'stm_session', 'stm_source', 'superseded', 'superseded_by', 'ts', 'turn', 'unchanged', 'v']
+E           assert 'cue' in {'arm': 'fixed', 'block_id': 'scan-prompt', 'block_sha': 'e485c8a9fac709cab106d8a97ae4f4233b9ba7ccd3037a4fa6c44a9172c4cfcf', 'body_bytes': None, ...}
+
+tests/test_use_observations.py:332: AssertionError
+_______________ test_cue_is_bounded_and_textless[prompt_recall] ________________
+
+uo = {'cue_ids': {11, 12, 13, 16, 17, 18, ...}, 'daemon': <tests.task21_1_support.SandboxDaemon object at 0x127dd4980>, 'root': PosixPath('/private/tmp/rmx-z0or3vou/r/1/.refmatrix')}
+channel = 'prompt_recall'
+
+    @pytest.mark.parametrize("channel", CHANNELS)
+    def test_cue_is_bounded_and_textless(uo, channel):
+        """AC-7: a prompt of 40 gate terms, 5 unknown to the store. Every delivered / held-out row
+        has `cue` of at most 16 ids, each a concept id of a KNOWN term, and `cue_n` 40; no term of
+        the prompt appears in the call's rows outside an item's own identity (`name`: a concept the
+        prompt named IS that item), and no unknown term appears anywhere in the event file. Kills M9,
+        M10. (Run at rate 1 so held-out rows are covered too.)"""
+        root = uo["root"]
+        with rate(root, "1"):
+            c = Call(root, channel, CUE_PROMPT, _sid("cue"))
+        rows = c.stage("delivered") + c.stage("held_out")
+        assert rows, f"fixture: the 40-term prompt delivered nothing on {channel}: {c.stderr[-600:]}"
+        known = uo["cue_ids"]
+        for e in rows:
+>           _check_new_fields(e, root)
+
+tests/test_use_observations.py:618: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+e = {'arm': 'fixed', 'block_id': 'prompt-recall', 'block_sha': 'e486c4a1e5a28e7749aff2c00c40959a41944eb81f6e887125113e84bdbdab20', 'body_bytes': None, ...}
+root = PosixPath('/private/tmp/rmx-z0or3vou/r/1/.refmatrix')
+
+    def _check_new_fields(e: dict, root: Path) -> None:
+        """D2 on one delivered / held-out row: `cue` a list of at most 16 int ids, `cue_n` an int,
+        `path` present (null only for an item with no file)."""
+        for k in ("cue", "cue_n", "path"):
+>           assert k in e, f"D2: a {e.get('stage')} row has no `{k}` field: {sorted(e)}"
+E           AssertionError: D2: a delivered row has no `cue` field: ['arm', 'block_id', 'block_sha', 'body_bytes', 'body_offset_bytes', 'bytes', 'channel', 'cwd', 'entity_id', 'evidence', 'focus_topics_n', 'invocation', 'kind', 'lag_turns', 'name', 'offset_bytes', 'overlap', 'partition', 'payload_bytes', 'phase', 'policy', 'query_id', 'rank', 'ref_query_id', 'restored_cluster_id', 'rev', 'root', 'scope', 'session', 'stage', 'stm_events_n', 'stm_session', 'stm_source', 'superseded', 'superseded_by', 'ts', 'turn', 'unchanged', 'v']
+E           assert 'cue' in {'arm': 'fixed', 'block_id': 'prompt-recall', 'block_sha': 'e486c4a1e5a28e7749aff2c00c40959a41944eb81f6e887125113e84bdbdab20', 'body_bytes': None, ...}
+
+tests/test_use_observations.py:332: AssertionError
+__________________ test_mode_is_textless_counts[scan_prompt] ___________________
+
+uo = {'cue_ids': {11, 12, 13, 16, 17, 18, ...}, 'daemon': <tests.task21_1_support.SandboxDaemon object at 0x127dd4980>, 'root': PosixPath('/private/tmp/rmx-z0or3vou/r/1/.refmatrix')}
+channel = 'scan_prompt'
+
+    @pytest.mark.parametrize("channel", CHANNELS)
+    def test_mode_is_textless_counts(uo, channel):
+        """AC-7b / D2b + D2c: a session whose ring tail holds 5 Reads, 3 Edits, 2 test runs and 1
+        Agent call, all written by the generated focus hooks: the next delivered AND held-out rows
+        carry `mode` = those counts in their buckets and `mode_n` 11; a session with an empty ring
+        has every bucket 0 and `mode_n` 0; no path or command text is in the call's rows. Kills
+        M4b's `test` leg (the 2 test runs are not `bash`)."""
+        root = uo["root"]
+        prompt = SCAN_PROMPT if channel == "scan_prompt" else RECALL_PROMPT
+        s = _sid("mode")
+        seed_7b_ring(root, s)
+        empty = _sid("mode-empty")
+        with rate(root, "1"):
+            c = Call(root, channel, prompt, s)
+            e0 = Call(root, channel, prompt, empty)
+        want = {"read": 5, "search": 0, "edit": 3, "bash": 0, "test": 2, "agent": 1, "other": 0}
+        assert c.stage("delivered"), f"fixture: no delivered row on {channel}"
+        for e in c.stage("delivered"):
+>           assert isinstance(e.get("mode"), dict), "D2b: no `mode` dict on a delivered row"
+E           AssertionError: D2b: no `mode` dict on a delivered row
+E           assert False
+E            +  where False = isinstance(None, dict)
+E            +    where None = <built-in method get of dict object at 0x134018300>('mode')
+E            +      where <built-in method get of dict object at 0x134018300> = {'arm': 'fixed', 'block_id': 'scan-prompt', 'block_sha': '7fbfe2758044817697b120c284e89b3e48718a73ca2090d2aba7357ca982fd05', 'body_bytes': None, ...}.get
+
+tests/test_use_observations.py:695: AssertionError
+_________________ test_mode_is_textless_counts[prompt_recall] __________________
+
+uo = {'cue_ids': {11, 12, 13, 16, 17, 18, ...}, 'daemon': <tests.task21_1_support.SandboxDaemon object at 0x127dd4980>, 'root': PosixPath('/private/tmp/rmx-z0or3vou/r/1/.refmatrix')}
+channel = 'prompt_recall'
+
+    @pytest.mark.parametrize("channel", CHANNELS)
+    def test_mode_is_textless_counts(uo, channel):
+        """AC-7b / D2b + D2c: a session whose ring tail holds 5 Reads, 3 Edits, 2 test runs and 1
+        Agent call, all written by the generated focus hooks: the next delivered AND held-out rows
+        carry `mode` = those counts in their buckets and `mode_n` 11; a session with an empty ring
+        has every bucket 0 and `mode_n` 0; no path or command text is in the call's rows. Kills
+        M4b's `test` leg (the 2 test runs are not `bash`)."""
+        root = uo["root"]
+        prompt = SCAN_PROMPT if channel == "scan_prompt" else RECALL_PROMPT
+        s = _sid("mode")
+        seed_7b_ring(root, s)
+        empty = _sid("mode-empty")
+        with rate(root, "1"):
+            c = Call(root, channel, prompt, s)
+            e0 = Call(root, channel, prompt, empty)
+        want = {"read": 5, "search": 0, "edit": 3, "bash": 0, "test": 2, "agent": 1, "other": 0}
+        assert c.stage("delivered"), f"fixture: no delivered row on {channel}"
+        for e in c.stage("delivered"):
+>           assert isinstance(e.get("mode"), dict), "D2b: no `mode` dict on a delivered row"
+E           AssertionError: D2b: no `mode` dict on a delivered row
+E           assert False
+E            +  where False = isinstance(None, dict)
+E            +    where None = <built-in method get of dict object at 0x13407c640>('mode')
+E            +      where <built-in method get of dict object at 0x13407c640> = {'arm': 'fixed', 'block_id': 'prompt-recall', 'block_sha': 'c41c1b285d422a028c318f5e1f0484bf493314169eaec8d90d42d3e7d8cbaeb5', 'body_bytes': None, ...}.get
+
+tests/test_use_observations.py:695: AssertionError
+___________________ test_mode_counts_only_the_last_20_events ___________________
+
+uo = {'cue_ids': {11, 12, 13, 16, 17, 18, ...}, 'daemon': <tests.task21_1_support.SandboxDaemon object at 0x127dd4980>, 'root': PosixPath('/private/tmp/rmx-z0or3vou/r/1/.refmatrix')}
+
+    def test_mode_counts_only_the_last_20_events(uo):
+        """D2b's window (M4b's first leg): a ring of 5 Edits followed by 20 Reads gives `mode`
+        read 20, edit 0, `mode_n` 20: the counts are the last 20 events before the call, not the
+        whole ring."""
+        root = uo["root"]
+        s = _sid("mode20")
+        proj = root.parent
+        n = 0
+        for i in range(5):
+            n += 1
+            tool_call(root, s, "Edit", {"file_path": str(proj / f"notes/w_{i}.txt"),
+                                        "old_string": "a", "new_string": "b"}, n)
+        for i in range(20):
+            n += 1
+            tool_call(root, s, "Read", {"file_path": str(proj / f"notes/r_{i}.txt")}, n)
+        c = Call(root, "scan_prompt", SCAN_PROMPT, s)
+        rows = c.stage("delivered")
+        assert rows, "fixture: no delivered row"
+        for e in rows:
+>           assert e.get("mode_n") == 20 and (e.get("mode") or {}).get("read") == 20 and \
+                (e.get("mode") or {}).get("edit") == 0, (
+                f"D2b: mode over the last 20 events should be read 20, edit 0, mode_n 20; got "
+                f"mode={e.get('mode')} mode_n={e.get('mode_n')}")
+E           AssertionError: D2b: mode over the last 20 events should be read 20, edit 0, mode_n 20; got mode=None mode_n=None
+E           assert (None == 20)
+E            +  where None = <built-in method get of dict object at 0x13403d580>('mode_n')
+E            +    where <built-in method get of dict object at 0x13403d580> = {'arm': 'fixed', 'block_id': 'scan-prompt', 'block_sha': '1cf4986c547de4a088e42d79170578a23254e0ef9d4ed7c4d26988e1cda581e1', 'body_bytes': None, ...}.get
+
+tests/test_use_observations.py:728: AssertionError
+________________ test_holdout_beside_a_held_writer[scan_prompt] ________________
+
+held = PosixPath('/private/tmp/rmx-z0or3vou/r/24/.refmatrix')
+channel = 'scan_prompt'
+
+    @pytest.mark.parametrize("channel", CHANNELS)
+    def test_holdout_beside_a_held_writer(held, channel):
+        """AC-12: beside a held writer lock, a rate-1 call returns inside its `--timeout` (plus the
+        child's start); when the base call prints no payload, nothing is held out and no row is
+        written; when it prints one, the eligible items are withheld as usual."""
+        root = held
+        prompt = SCAN_PROMPT if channel == "scan_prompt" else RECALL_PROMPT
+        assert f"--timeout {GENERATED_TIMEOUT_S:g}" in _cmd(root, channel)
+        base = Call(root, channel, prompt, _sid("hw-base"))
+        with rate(root, "1"):
+            one = Call(root, channel, prompt, _sid("hw-one"))
+        assert one.elapsed < GENERATED_TIMEOUT_S + START_SLACK_S, (
+            f"AC-12: the rate-1 call took {one.elapsed:.1f}s beside the held writer")
+        if not base.stdout.strip():
+            assert not one.stdout.strip(), "AC-12: an empty base call printed at rate 1"
+            assert one.rows == [], f"AC-12: rows written for a call that printed nothing: {one.rows}"
+            return
+        elig = {k for k in base.keys("delivered") if eligible(*k)}
+        assert elig, f"fixture: the base call delivered nothing eligible: {base.keys('delivered')}"
+>       assert one.keys("held_out") == elig, (
+            f"AC-12: beside the held writer the rate-1 call withheld {sorted(one.keys('held_out'))}, "
+            f"not the base call's eligible items {sorted(elig)}")
+E       AssertionError: AC-12: beside the held writer the rate-1 call withheld [], not the base call's eligible items [('corpus/wombat_guide.md', 'doc'), ('corpus/wombat_mod.py', 'code'), ('wombat_guide.md', 'doc')]
+E       assert set() == {('corpus/wom...e.md', 'doc')}
+E         
+E         Extra items in the right set:
+E         ('corpus/wombat_mod.py', 'code')
+E         ('corpus/wombat_guide.md', 'doc')
+E         ('wombat_guide.md', 'doc')
+E         Use -v to get more diff
+
+tests/test_use_observations.py:781: AssertionError
+_________________ test_report_prints_per_channel_kind_and_arm __________________
+
+sess = {'N': 'uo-N-31543a642c', 'S': 'uo-S-4fdf2afba8', 'alpha': <test_use_observations.Call object at 0x133f35490>, 'd1_first': <test_use_observations.Call object at 0x133f35b50>, ...}
+
+    def test_report_prints_per_channel_kind_and_arm(sess):
+        """D8: the text report prints, per channel, kind and arm, the counts (and the positive-rate
+        difference with its interval, whose numbers this RED does not pin): a `scan_prompt` `doc`
+        line for each arm."""
+        r = _report(sess["root"])
+>       assert r.returncode == 0, r.stderr[-1500:]
+E       AssertionError: Usage: rmx telemetry [OPTIONS]
+E         Try 'rmx telemetry -h' for help.
+E         
+E         Error: No such option: --use Did you mean --since?
+E         
+E       assert 2 == 0
+E        +  where 2 = CompletedProcess(args=['/Users/rmxtest1/.venv-lane/bin/rmx', 'telemetry', '--use'], returncode=2, stdout='', stderr="Usage: rmx telemetry [OPTIONS]\nTry 'rmx telemetry -h' for help.\n\nError: No such option: --use Did you mean --since?\n").returncode
+
+tests/test_use_observations.py:942: AssertionError
+_________________________ test_report_classes[caused] __________________________
+
+sess = {'N': 'uo-N-31543a642c', 'S': 'uo-S-4fdf2afba8', 'alpha': <test_use_observations.Call object at 0x133f35490>, 'd1_first': <test_use_observations.Call object at 0x133f35b50>, ...}
+case = 'caused'
+
+    @pytest.mark.parametrize("case", ["caused", "informed", "ignored", "already-held",
+                                      "held-out-informed", "after-compaction"])
+    def test_report_classes(sess, case):
+        """AC-9: in one session written by the real hooks: a delivered memory then `rmx memory get`
+        of it -> `caused` (evidence: that `used` event); a delivered doc then a Read of its path
+        two turns later -> `informed`; a delivered doc never touched -> `ignored`; the second
+        delivery of a doc in one context -> `already-held`; a held-out doc Read later -> `informed`
+        in the held-out arm. Each positive carries an evidence reference. Kills M12, M13.
+        `after-compaction` (D8's context boundary, X11): the same doc delivered again after a
+        compaction marker is a new context, so it is `ignored`, not `already-held`."""
+        root = sess["root"]
+>       rep = _report_json(root)
+              ^^^^^^^^^^^^^^^^^^
+
+tests/test_use_observations.py:960: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+root = PosixPath('/private/tmp/rmx-z0or3vou/r/27/.refmatrix')
+
+    def _report_json(root: Path) -> dict:
+        r = _report(root, "--format", "json")
+>       assert r.returncode == 0, f"`rmx telemetry --use --format json` failed: {r.stderr[-1500:]}"
+E       AssertionError: `rmx telemetry --use --format json` failed: Usage: rmx telemetry [OPTIONS]
+E         Try 'rmx telemetry -h' for help.
+E         
+E         Error: No such option: --use Did you mean --since?
+E         
+E       assert 2 == 0
+E        +  where 2 = CompletedProcess(args=['/Users/rmxtest1/.venv-lane/bin/rmx', 'telemetry', '--use', '--format', 'json'], returncode=2, ...ge: rmx telemetry [OPTIONS]\nTry 'rmx telemetry -h' for help.\n\nError: No such option: --use Did you mean --since?\n").returncode
+
+tests/test_use_observations.py:909: AssertionError
+________________________ test_report_classes[informed] _________________________
+
+sess = {'N': 'uo-N-31543a642c', 'S': 'uo-S-4fdf2afba8', 'alpha': <test_use_observations.Call object at 0x133f35490>, 'd1_first': <test_use_observations.Call object at 0x133f35b50>, ...}
+case = 'informed'
+
+    @pytest.mark.parametrize("case", ["caused", "informed", "ignored", "already-held",
+                                      "held-out-informed", "after-compaction"])
+    def test_report_classes(sess, case):
+        """AC-9: in one session written by the real hooks: a delivered memory then `rmx memory get`
+        of it -> `caused` (evidence: that `used` event); a delivered doc then a Read of its path
+        two turns later -> `informed`; a delivered doc never touched -> `ignored`; the second
+        delivery of a doc in one context -> `already-held`; a held-out doc Read later -> `informed`
+        in the held-out arm. Each positive carries an evidence reference. Kills M12, M13.
+        `after-compaction` (D8's context boundary, X11): the same doc delivered again after a
+        compaction marker is a new context, so it is `ignored`, not `already-held`."""
+        root = sess["root"]
+>       rep = _report_json(root)
+              ^^^^^^^^^^^^^^^^^^
+
+tests/test_use_observations.py:960: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+root = PosixPath('/private/tmp/rmx-z0or3vou/r/27/.refmatrix')
+
+    def _report_json(root: Path) -> dict:
+        r = _report(root, "--format", "json")
+>       assert r.returncode == 0, f"`rmx telemetry --use --format json` failed: {r.stderr[-1500:]}"
+E       AssertionError: `rmx telemetry --use --format json` failed: Usage: rmx telemetry [OPTIONS]
+E         Try 'rmx telemetry -h' for help.
+E         
+E         Error: No such option: --use Did you mean --since?
+E         
+E       assert 2 == 0
+E        +  where 2 = CompletedProcess(args=['/Users/rmxtest1/.venv-lane/bin/rmx', 'telemetry', '--use', '--format', 'json'], returncode=2, ...ge: rmx telemetry [OPTIONS]\nTry 'rmx telemetry -h' for help.\n\nError: No such option: --use Did you mean --since?\n").returncode
+
+tests/test_use_observations.py:909: AssertionError
+_________________________ test_report_classes[ignored] _________________________
+
+sess = {'N': 'uo-N-31543a642c', 'S': 'uo-S-4fdf2afba8', 'alpha': <test_use_observations.Call object at 0x133f35490>, 'd1_first': <test_use_observations.Call object at 0x133f35b50>, ...}
+case = 'ignored'
+
+    @pytest.mark.parametrize("case", ["caused", "informed", "ignored", "already-held",
+                                      "held-out-informed", "after-compaction"])
+    def test_report_classes(sess, case):
+        """AC-9: in one session written by the real hooks: a delivered memory then `rmx memory get`
+        of it -> `caused` (evidence: that `used` event); a delivered doc then a Read of its path
+        two turns later -> `informed`; a delivered doc never touched -> `ignored`; the second
+        delivery of a doc in one context -> `already-held`; a held-out doc Read later -> `informed`
+        in the held-out arm. Each positive carries an evidence reference. Kills M12, M13.
+        `after-compaction` (D8's context boundary, X11): the same doc delivered again after a
+        compaction marker is a new context, so it is `ignored`, not `already-held`."""
+        root = sess["root"]
+>       rep = _report_json(root)
+              ^^^^^^^^^^^^^^^^^^
+
+tests/test_use_observations.py:960: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+root = PosixPath('/private/tmp/rmx-z0or3vou/r/27/.refmatrix')
+
+    def _report_json(root: Path) -> dict:
+        r = _report(root, "--format", "json")
+>       assert r.returncode == 0, f"`rmx telemetry --use --format json` failed: {r.stderr[-1500:]}"
+E       AssertionError: `rmx telemetry --use --format json` failed: Usage: rmx telemetry [OPTIONS]
+E         Try 'rmx telemetry -h' for help.
+E         
+E         Error: No such option: --use Did you mean --since?
+E         
+E       assert 2 == 0
+E        +  where 2 = CompletedProcess(args=['/Users/rmxtest1/.venv-lane/bin/rmx', 'telemetry', '--use', '--format', 'json'], returncode=2, ...ge: rmx telemetry [OPTIONS]\nTry 'rmx telemetry -h' for help.\n\nError: No such option: --use Did you mean --since?\n").returncode
+
+tests/test_use_observations.py:909: AssertionError
+______________________ test_report_classes[already-held] _______________________
+
+sess = {'N': 'uo-N-31543a642c', 'S': 'uo-S-4fdf2afba8', 'alpha': <test_use_observations.Call object at 0x133f35490>, 'd1_first': <test_use_observations.Call object at 0x133f35b50>, ...}
+case = 'already-held'
+
+    @pytest.mark.parametrize("case", ["caused", "informed", "ignored", "already-held",
+                                      "held-out-informed", "after-compaction"])
+    def test_report_classes(sess, case):
+        """AC-9: in one session written by the real hooks: a delivered memory then `rmx memory get`
+        of it -> `caused` (evidence: that `used` event); a delivered doc then a Read of its path
+        two turns later -> `informed`; a delivered doc never touched -> `ignored`; the second
+        delivery of a doc in one context -> `already-held`; a held-out doc Read later -> `informed`
+        in the held-out arm. Each positive carries an evidence reference. Kills M12, M13.
+        `after-compaction` (D8's context boundary, X11): the same doc delivered again after a
+        compaction marker is a new context, so it is `ignored`, not `already-held`."""
+        root = sess["root"]
+>       rep = _report_json(root)
+              ^^^^^^^^^^^^^^^^^^
+
+tests/test_use_observations.py:960: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+root = PosixPath('/private/tmp/rmx-z0or3vou/r/27/.refmatrix')
+
+    def _report_json(root: Path) -> dict:
+        r = _report(root, "--format", "json")
+>       assert r.returncode == 0, f"`rmx telemetry --use --format json` failed: {r.stderr[-1500:]}"
+E       AssertionError: `rmx telemetry --use --format json` failed: Usage: rmx telemetry [OPTIONS]
+E         Try 'rmx telemetry -h' for help.
+E         
+E         Error: No such option: --use Did you mean --since?
+E         
+E       assert 2 == 0
+E        +  where 2 = CompletedProcess(args=['/Users/rmxtest1/.venv-lane/bin/rmx', 'telemetry', '--use', '--format', 'json'], returncode=2, ...ge: rmx telemetry [OPTIONS]\nTry 'rmx telemetry -h' for help.\n\nError: No such option: --use Did you mean --since?\n").returncode
+
+tests/test_use_observations.py:909: AssertionError
+____________________ test_report_classes[held-out-informed] ____________________
+
+sess = {'N': 'uo-N-31543a642c', 'S': 'uo-S-4fdf2afba8', 'alpha': <test_use_observations.Call object at 0x133f35490>, 'd1_first': <test_use_observations.Call object at 0x133f35b50>, ...}
+case = 'held-out-informed'
+
+    @pytest.mark.parametrize("case", ["caused", "informed", "ignored", "already-held",
+                                      "held-out-informed", "after-compaction"])
+    def test_report_classes(sess, case):
+        """AC-9: in one session written by the real hooks: a delivered memory then `rmx memory get`
+        of it -> `caused` (evidence: that `used` event); a delivered doc then a Read of its path
+        two turns later -> `informed`; a delivered doc never touched -> `ignored`; the second
+        delivery of a doc in one context -> `already-held`; a held-out doc Read later -> `informed`
+        in the held-out arm. Each positive carries an evidence reference. Kills M12, M13.
+        `after-compaction` (D8's context boundary, X11): the same doc delivered again after a
+        compaction marker is a new context, so it is `ignored`, not `already-held`."""
+        root = sess["root"]
+>       rep = _report_json(root)
+              ^^^^^^^^^^^^^^^^^^
+
+tests/test_use_observations.py:960: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+root = PosixPath('/private/tmp/rmx-z0or3vou/r/27/.refmatrix')
+
+    def _report_json(root: Path) -> dict:
+        r = _report(root, "--format", "json")
+>       assert r.returncode == 0, f"`rmx telemetry --use --format json` failed: {r.stderr[-1500:]}"
+E       AssertionError: `rmx telemetry --use --format json` failed: Usage: rmx telemetry [OPTIONS]
+E         Try 'rmx telemetry -h' for help.
+E         
+E         Error: No such option: --use Did you mean --since?
+E         
+E       assert 2 == 0
+E        +  where 2 = CompletedProcess(args=['/Users/rmxtest1/.venv-lane/bin/rmx', 'telemetry', '--use', '--format', 'json'], returncode=2, ...ge: rmx telemetry [OPTIONS]\nTry 'rmx telemetry -h' for help.\n\nError: No such option: --use Did you mean --since?\n").returncode
+
+tests/test_use_observations.py:909: AssertionError
+____________________ test_report_classes[after-compaction] _____________________
+
+sess = {'N': 'uo-N-31543a642c', 'S': 'uo-S-4fdf2afba8', 'alpha': <test_use_observations.Call object at 0x133f35490>, 'd1_first': <test_use_observations.Call object at 0x133f35b50>, ...}
+case = 'after-compaction'
+
+    @pytest.mark.parametrize("case", ["caused", "informed", "ignored", "already-held",
+                                      "held-out-informed", "after-compaction"])
+    def test_report_classes(sess, case):
+        """AC-9: in one session written by the real hooks: a delivered memory then `rmx memory get`
+        of it -> `caused` (evidence: that `used` event); a delivered doc then a Read of its path
+        two turns later -> `informed`; a delivered doc never touched -> `ignored`; the second
+        delivery of a doc in one context -> `already-held`; a held-out doc Read later -> `informed`
+        in the held-out arm. Each positive carries an evidence reference. Kills M12, M13.
+        `after-compaction` (D8's context boundary, X11): the same doc delivered again after a
+        compaction marker is a new context, so it is `ignored`, not `already-held`."""
+        root = sess["root"]
+>       rep = _report_json(root)
+              ^^^^^^^^^^^^^^^^^^
+
+tests/test_use_observations.py:960: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+root = PosixPath('/private/tmp/rmx-z0or3vou/r/27/.refmatrix')
+
+    def _report_json(root: Path) -> dict:
+        r = _report(root, "--format", "json")
+>       assert r.returncode == 0, f"`rmx telemetry --use --format json` failed: {r.stderr[-1500:]}"
+E       AssertionError: `rmx telemetry --use --format json` failed: Usage: rmx telemetry [OPTIONS]
+E         Try 'rmx telemetry -h' for help.
+E         
+E         Error: No such option: --use Did you mean --since?
+E         
+E       assert 2 == 0
+E        +  where 2 = CompletedProcess(args=['/Users/rmxtest1/.venv-lane/bin/rmx', 'telemetry', '--use', '--format', 'json'], returncode=2, ...ge: rmx telemetry [OPTIONS]\nTry 'rmx telemetry -h' for help.\n\nError: No such option: --use Did you mean --since?\n").returncode
+
+tests/test_use_observations.py:909: AssertionError
+________________________ test_report_edges[unparseable] ________________________
+
+sess = {'N': 'uo-N-31543a642c', 'S': 'uo-S-4fdf2afba8', 'alpha': <test_use_observations.Call object at 0x133f35490>, 'd1_first': <test_use_observations.Call object at 0x133f35b50>, ...}
+case = 'unparseable'
+
+    @pytest.mark.parametrize("case", ["unparseable", "no-ring", "term-concept", "read-only"])
+    def test_report_edges(sess, case):
+        """AC-10: an unparseable line is counted; a row whose session has no ring is
+        `unclassified: no ring`; a term concept is `unclassified: no evidence route`; the report
+        changes no file under the store (sizes and mtimes), the generic `cli.log` row every `rmx`
+        command writes excepted (trap T9). Kills M14, M15."""
+        root = sess["root"]
+        if case == "read-only":
+            # Precheck: an existing read-only report changes nothing but cli.log, so a change
+            # below is the new report's.
+            s0 = _tree_state(root)
+            r = h.run_rmx(["telemetry", "--agent-usage"], root=root, timeout=300)
+            assert r.returncode == 0, r.stderr[-800:]
+            assert _changed(s0, _tree_state(root)) <= {"cli.log"}, _changed(s0, _tree_state(root))
+            s1 = _tree_state(root)
+            n_cli = h.line_count(root / "cli.log")
+            t = _report(root)
+            j = _report(root, "--format", "json")
+            assert t.returncode == 0 and j.returncode == 0, (t.stderr[-800:], j.stderr[-800:])
+            changed = _changed(s1, _tree_state(root))
+            assert changed <= {"cli.log"}, f"AC-10: the report wrote {sorted(changed)}"
+            new_cli = h.jsonl(root / "cli.log")[n_cli:]
+            assert all((x.get("argv") or [None])[0] == "telemetry" for x in new_cli), new_cli
+            return
+>       rep = _report_json(root)
+              ^^^^^^^^^^^^^^^^^^
+
+tests/test_use_observations.py:1030: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+root = PosixPath('/private/tmp/rmx-z0or3vou/r/27/.refmatrix')
+
+    def _report_json(root: Path) -> dict:
+        r = _report(root, "--format", "json")
+>       assert r.returncode == 0, f"`rmx telemetry --use --format json` failed: {r.stderr[-1500:]}"
+E       AssertionError: `rmx telemetry --use --format json` failed: Usage: rmx telemetry [OPTIONS]
+E         Try 'rmx telemetry -h' for help.
+E         
+E         Error: No such option: --use Did you mean --since?
+E         
+E       assert 2 == 0
+E        +  where 2 = CompletedProcess(args=['/Users/rmxtest1/.venv-lane/bin/rmx', 'telemetry', '--use', '--format', 'json'], returncode=2, ...ge: rmx telemetry [OPTIONS]\nTry 'rmx telemetry -h' for help.\n\nError: No such option: --use Did you mean --since?\n").returncode
+
+tests/test_use_observations.py:909: AssertionError
+__________________________ test_report_edges[no-ring] __________________________
+
+sess = {'N': 'uo-N-31543a642c', 'S': 'uo-S-4fdf2afba8', 'alpha': <test_use_observations.Call object at 0x133f35490>, 'd1_first': <test_use_observations.Call object at 0x133f35b50>, ...}
+case = 'no-ring'
+
+    @pytest.mark.parametrize("case", ["unparseable", "no-ring", "term-concept", "read-only"])
+    def test_report_edges(sess, case):
+        """AC-10: an unparseable line is counted; a row whose session has no ring is
+        `unclassified: no ring`; a term concept is `unclassified: no evidence route`; the report
+        changes no file under the store (sizes and mtimes), the generic `cli.log` row every `rmx`
+        command writes excepted (trap T9). Kills M14, M15."""
+        root = sess["root"]
+        if case == "read-only":
+            # Precheck: an existing read-only report changes nothing but cli.log, so a change
+            # below is the new report's.
+            s0 = _tree_state(root)
+            r = h.run_rmx(["telemetry", "--agent-usage"], root=root, timeout=300)
+            assert r.returncode == 0, r.stderr[-800:]
+            assert _changed(s0, _tree_state(root)) <= {"cli.log"}, _changed(s0, _tree_state(root))
+            s1 = _tree_state(root)
+            n_cli = h.line_count(root / "cli.log")
+            t = _report(root)
+            j = _report(root, "--format", "json")
+            assert t.returncode == 0 and j.returncode == 0, (t.stderr[-800:], j.stderr[-800:])
+            changed = _changed(s1, _tree_state(root))
+            assert changed <= {"cli.log"}, f"AC-10: the report wrote {sorted(changed)}"
+            new_cli = h.jsonl(root / "cli.log")[n_cli:]
+            assert all((x.get("argv") or [None])[0] == "telemetry" for x in new_cli), new_cli
+            return
+>       rep = _report_json(root)
+              ^^^^^^^^^^^^^^^^^^
+
+tests/test_use_observations.py:1030: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+root = PosixPath('/private/tmp/rmx-z0or3vou/r/27/.refmatrix')
+
+    def _report_json(root: Path) -> dict:
+        r = _report(root, "--format", "json")
+>       assert r.returncode == 0, f"`rmx telemetry --use --format json` failed: {r.stderr[-1500:]}"
+E       AssertionError: `rmx telemetry --use --format json` failed: Usage: rmx telemetry [OPTIONS]
+E         Try 'rmx telemetry -h' for help.
+E         
+E         Error: No such option: --use Did you mean --since?
+E         
+E       assert 2 == 0
+E        +  where 2 = CompletedProcess(args=['/Users/rmxtest1/.venv-lane/bin/rmx', 'telemetry', '--use', '--format', 'json'], returncode=2, ...ge: rmx telemetry [OPTIONS]\nTry 'rmx telemetry -h' for help.\n\nError: No such option: --use Did you mean --since?\n").returncode
+
+tests/test_use_observations.py:909: AssertionError
+_______________________ test_report_edges[term-concept] ________________________
+
+sess = {'N': 'uo-N-31543a642c', 'S': 'uo-S-4fdf2afba8', 'alpha': <test_use_observations.Call object at 0x133f35490>, 'd1_first': <test_use_observations.Call object at 0x133f35b50>, ...}
+case = 'term-concept'
+
+    @pytest.mark.parametrize("case", ["unparseable", "no-ring", "term-concept", "read-only"])
+    def test_report_edges(sess, case):
+        """AC-10: an unparseable line is counted; a row whose session has no ring is
+        `unclassified: no ring`; a term concept is `unclassified: no evidence route`; the report
+        changes no file under the store (sizes and mtimes), the generic `cli.log` row every `rmx`
+        command writes excepted (trap T9). Kills M14, M15."""
+        root = sess["root"]
+        if case == "read-only":
+            # Precheck: an existing read-only report changes nothing but cli.log, so a change
+            # below is the new report's.
+            s0 = _tree_state(root)
+            r = h.run_rmx(["telemetry", "--agent-usage"], root=root, timeout=300)
+            assert r.returncode == 0, r.stderr[-800:]
+            assert _changed(s0, _tree_state(root)) <= {"cli.log"}, _changed(s0, _tree_state(root))
+            s1 = _tree_state(root)
+            n_cli = h.line_count(root / "cli.log")
+            t = _report(root)
+            j = _report(root, "--format", "json")
+            assert t.returncode == 0 and j.returncode == 0, (t.stderr[-800:], j.stderr[-800:])
+            changed = _changed(s1, _tree_state(root))
+            assert changed <= {"cli.log"}, f"AC-10: the report wrote {sorted(changed)}"
+            new_cli = h.jsonl(root / "cli.log")[n_cli:]
+            assert all((x.get("argv") or [None])[0] == "telemetry" for x in new_cli), new_cli
+            return
+>       rep = _report_json(root)
+              ^^^^^^^^^^^^^^^^^^
+
+tests/test_use_observations.py:1030: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+root = PosixPath('/private/tmp/rmx-z0or3vou/r/27/.refmatrix')
+
+    def _report_json(root: Path) -> dict:
+        r = _report(root, "--format", "json")
+>       assert r.returncode == 0, f"`rmx telemetry --use --format json` failed: {r.stderr[-1500:]}"
+E       AssertionError: `rmx telemetry --use --format json` failed: Usage: rmx telemetry [OPTIONS]
+E         Try 'rmx telemetry -h' for help.
+E         
+E         Error: No such option: --use Did you mean --since?
+E         
+E       assert 2 == 0
+E        +  where 2 = CompletedProcess(args=['/Users/rmxtest1/.venv-lane/bin/rmx', 'telemetry', '--use', '--format', 'json'], returncode=2, ...ge: rmx telemetry [OPTIONS]\nTry 'rmx telemetry -h' for help.\n\nError: No such option: --use Did you mean --since?\n").returncode
+
+tests/test_use_observations.py:909: AssertionError
+_________________________ test_report_edges[read-only] _________________________
+
+sess = {'N': 'uo-N-31543a642c', 'S': 'uo-S-4fdf2afba8', 'alpha': <test_use_observations.Call object at 0x133f35490>, 'd1_first': <test_use_observations.Call object at 0x133f35b50>, ...}
+case = 'read-only'
+
+    @pytest.mark.parametrize("case", ["unparseable", "no-ring", "term-concept", "read-only"])
+    def test_report_edges(sess, case):
+        """AC-10: an unparseable line is counted; a row whose session has no ring is
+        `unclassified: no ring`; a term concept is `unclassified: no evidence route`; the report
+        changes no file under the store (sizes and mtimes), the generic `cli.log` row every `rmx`
+        command writes excepted (trap T9). Kills M14, M15."""
+        root = sess["root"]
+        if case == "read-only":
+            # Precheck: an existing read-only report changes nothing but cli.log, so a change
+            # below is the new report's.
+            s0 = _tree_state(root)
+            r = h.run_rmx(["telemetry", "--agent-usage"], root=root, timeout=300)
+            assert r.returncode == 0, r.stderr[-800:]
+            assert _changed(s0, _tree_state(root)) <= {"cli.log"}, _changed(s0, _tree_state(root))
+            s1 = _tree_state(root)
+            n_cli = h.line_count(root / "cli.log")
+            t = _report(root)
+            j = _report(root, "--format", "json")
+>           assert t.returncode == 0 and j.returncode == 0, (t.stderr[-800:], j.stderr[-800:])
+E           AssertionError: ("Usage: rmx telemetry [OPTIONS]
+E             Try 'rmx telemetry -h' for help.
+E             
+E             Error: No such option: --use Did you mean --sinc...ge: rmx telemetry [OPTIONS]
+E             Try 'rmx telemetry -h' for help.
+E             
+E             Error: No such option: --use Did you mean --since?
+E             ")
+E           assert (2 == 0)
+E            +  where 2 = CompletedProcess(args=['/Users/rmxtest1/.venv-lane/bin/rmx', 'telemetry', '--use'], returncode=2, stdout='', stderr="Usage: rmx telemetry [OPTIONS]\nTry 'rmx telemetry -h' for help.\n\nError: No such option: --use Did you mean --since?\n").returncode
+
+tests/test_use_observations.py:1024: AssertionError
+___________________________ test_report_prints_size ____________________________
+
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest1/pytest-690/test_report_prints_size0')
+
+    def test_report_prints_size(tmp_path):
+        """AC-14 / D9: `rmx telemetry --use` prints the log's bytes and its growth over the last
+        seven days: the bytes of the rows stamped inside the window."""
+        from refmatrix import telemetry
+        root = Path(os.environ["REFMATRIX_ROOT"])
+        now = time.time()
+        lines = []
+        for i, age_days in enumerate((30, 20, 9, 2, 0.1)):
+            row = {f: None for f in telemetry.RECALL_EVENT_FIELDS_V1}
+            row.update(v=1, ts=telemetry.event_ts(now - age_days * 86400), session=f"sz-{i}",
+                       query_id=f"{i:032x}", channel="scan_prompt", invocation="hook",
+                       name=f"doc_{i}.md", entity_id=100 + i, kind="doc", scope="project",
+                       partition="p", cwd=str(root.parent), root=str(root), rank=1,
+                       stage="delivered", arm="delivered", policy="holdout-v1@0")
+            lines.append(json.dumps(row) + "\n")
+        data = "".join(lines).encode("utf-8")
+        (root / "recall-events.jsonl").write_bytes(data)
+        recent = sum(len(ln.encode("utf-8")) for ln in lines[3:])
+>       rep = _report_json(root)
+              ^^^^^^^^^^^^^^^^^^
+
+tests/test_use_observations.py:1066: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+root = PosixPath('/private/tmp/rmx-z0or3vou/r/39/.refmatrix')
+
+    def _report_json(root: Path) -> dict:
+        r = _report(root, "--format", "json")
+>       assert r.returncode == 0, f"`rmx telemetry --use --format json` failed: {r.stderr[-1500:]}"
+E       AssertionError: `rmx telemetry --use --format json` failed: Usage: rmx telemetry [OPTIONS]
+E         Try 'rmx telemetry -h' for help.
+E         
+E         Error: No such option: --use Did you mean --since?
+E         
+E       assert 2 == 0
+E        +  where 2 = CompletedProcess(args=['/Users/rmxtest1/.venv-lane/bin/rmx', 'telemetry', '--use', '--format', 'json'], returncode=2, ...ge: rmx telemetry [OPTIONS]\nTry 'rmx telemetry -h' for help.\n\nError: No such option: --use Did you mean --since?\n").returncode
+
+tests/test_use_observations.py:909: AssertionError
+__________________________ test_report_units[ledger] ___________________________
+
+case = 'ledger'
+
+    @pytest.mark.parametrize("case", ["ledger", "no-ledger"])
+    def test_report_units(case):
+        """AC-11: with an instruction ledger holding `injected` and `gated` rows (written by the
+        shared ledger writer), the report lists them per unit as delivered observations and names
+        the context review as their outcome's owner; with no ledger it prints `not measured` and
+        the task that owns it."""
+        from refmatrix import instructions
+        root = Path(os.environ["REFMATRIX_ROOT"])
+        if case == "ledger":
+            for unit, outcome, n in (("sample-context", "injected", 2), ("sample-gate", "gated", 1),
+                                     ("sample-gate", "injected", 1)):
+                for _ in range(n):
+                    instructions.append_ledger_row(root, {
+                        "session": "uo11", "event": "UserPromptSubmit", "unit": unit,
+                        "type": "inject", "outcome": outcome, "bytes": 120})
+        r = _report(root)
+>       assert r.returncode == 0, r.stderr[-1500:]
+E       AssertionError: Usage: rmx telemetry [OPTIONS]
+E         Try 'rmx telemetry -h' for help.
+E         
+E         Error: No such option: --use Did you mean --since?
+E         
+E       assert 2 == 0
+E        +  where 2 = CompletedProcess(args=['/Users/rmxtest1/.venv-lane/bin/rmx', 'telemetry', '--use'], returncode=2, stdout='', stderr="Usage: rmx telemetry [OPTIONS]\nTry 'rmx telemetry -h' for help.\n\nError: No such option: --use Did you mean --since?\n").returncode
+
+tests/test_use_observations.py:1091: AssertionError
+_________________________ test_report_units[no-ledger] _________________________
+
+case = 'no-ledger'
+
+    @pytest.mark.parametrize("case", ["ledger", "no-ledger"])
+    def test_report_units(case):
+        """AC-11: with an instruction ledger holding `injected` and `gated` rows (written by the
+        shared ledger writer), the report lists them per unit as delivered observations and names
+        the context review as their outcome's owner; with no ledger it prints `not measured` and
+        the task that owns it."""
+        from refmatrix import instructions
+        root = Path(os.environ["REFMATRIX_ROOT"])
+        if case == "ledger":
+            for unit, outcome, n in (("sample-context", "injected", 2), ("sample-gate", "gated", 1),
+                                     ("sample-gate", "injected", 1)):
+                for _ in range(n):
+                    instructions.append_ledger_row(root, {
+                        "session": "uo11", "event": "UserPromptSubmit", "unit": unit,
+                        "type": "inject", "outcome": outcome, "bytes": 120})
+        r = _report(root)
+>       assert r.returncode == 0, r.stderr[-1500:]
+E       AssertionError: Usage: rmx telemetry [OPTIONS]
+E         Try 'rmx telemetry -h' for help.
+E         
+E         Error: No such option: --use Did you mean --since?
+E         
+E       assert 2 == 0
+E        +  where 2 = CompletedProcess(args=['/Users/rmxtest1/.venv-lane/bin/rmx', 'telemetry', '--use'], returncode=2, stdout='', stderr="Usage: rmx telemetry [OPTIONS]\nTry 'rmx telemetry -h' for help.\n\nError: No such option: --use Did you mean --since?\n").returncode
+
+tests/test_use_observations.py:1091: AssertionError
+_________________ test_capture_records_spawns_textless[Agent] __________________
+
+tool = 'Agent'
+
+    @pytest.mark.parametrize("tool", ["Agent", "SendMessage"])
+    def test_capture_records_spawns_textless(tool):
+        """Task U1 AC-7c (`workflow/plans/task-U1-use-observations.md` D2c, bug-326): through the
+        GENERATED focus hooks (PreToolUse then PostToolUse, each entry whose matcher matches the
+        tool, the envelope on stdin), an `Agent` / `SendMessage` call adds ONE ring event that
+        carries the tool name; the spawn prompt / message text appears in no file under the store's
+        `stm/`; and the next scan-prompt row's `agent` bucket counts it. RED at HEAD: the capture
+        matcher (`Edit|Write|MultiEdit|NotebookEdit|Read|Bash|Grep|Glob`) matches neither tool."""
+        import json
+        import os
+        import uuid
+        from pathlib import Path
+    
+        from tests import instruction_units_support as iu
+        from tests import task21_1_support as h
+        root = Path(os.environ["REFMATRIX_ROOT"])
+        proj = root.parent
+        sess = f"u1-7c-{tool}-{uuid.uuid4().hex[:8]}"
+        secret = f"SECRET-{tool}-TEXT-{uuid.uuid4().hex[:8]}"
+        h.mark_token(sess, secret)
+        hooks = h.hook_block(root)["hooks"]
+        ring = root / "stm" / f"{sess}.jsonl"
+        n0 = h.line_count(ring)
+        base = {"session_id": sess, "cwd": str(proj), "transcript_path": "", "tool_name": tool,
+                "tool_input": _spawn_input(tool, secret), "tool_use_id": f"toolu_{sess}"}
+        pre = iu.fire(root, hooks, "PreToolUse", tool, {**base, "hook_event_name": "PreToolUse"},
+                      only="focus hook --event tool-pre")
+        post = iu.fire(root, hooks, "PostToolUse", tool,
+                       {**base, "hook_event_name": "PostToolUse", "tool_response": {"ok": True}},
+                       only="focus hook --event tool 2")
+>       assert pre and post, (f"D2c: no generated focus capture entry matches {tool} "
+                              f"(pre={len(pre)}, post={len(post)})")
+E       AssertionError: D2c: no generated focus capture entry matches Agent (pre=0, post=0)
+E       assert ([])
+
+tests/test_stm.py:356: AssertionError
+______________ test_capture_records_spawns_textless[SendMessage] _______________
+
+tool = 'SendMessage'
+
+    @pytest.mark.parametrize("tool", ["Agent", "SendMessage"])
+    def test_capture_records_spawns_textless(tool):
+        """Task U1 AC-7c (`workflow/plans/task-U1-use-observations.md` D2c, bug-326): through the
+        GENERATED focus hooks (PreToolUse then PostToolUse, each entry whose matcher matches the
+        tool, the envelope on stdin), an `Agent` / `SendMessage` call adds ONE ring event that
+        carries the tool name; the spawn prompt / message text appears in no file under the store's
+        `stm/`; and the next scan-prompt row's `agent` bucket counts it. RED at HEAD: the capture
+        matcher (`Edit|Write|MultiEdit|NotebookEdit|Read|Bash|Grep|Glob`) matches neither tool."""
+        import json
+        import os
+        import uuid
+        from pathlib import Path
+    
+        from tests import instruction_units_support as iu
+        from tests import task21_1_support as h
+        root = Path(os.environ["REFMATRIX_ROOT"])
+        proj = root.parent
+        sess = f"u1-7c-{tool}-{uuid.uuid4().hex[:8]}"
+        secret = f"SECRET-{tool}-TEXT-{uuid.uuid4().hex[:8]}"
+        h.mark_token(sess, secret)
+        hooks = h.hook_block(root)["hooks"]
+        ring = root / "stm" / f"{sess}.jsonl"
+        n0 = h.line_count(ring)
+        base = {"session_id": sess, "cwd": str(proj), "transcript_path": "", "tool_name": tool,
+                "tool_input": _spawn_input(tool, secret), "tool_use_id": f"toolu_{sess}"}
+        pre = iu.fire(root, hooks, "PreToolUse", tool, {**base, "hook_event_name": "PreToolUse"},
+                      only="focus hook --event tool-pre")
+        post = iu.fire(root, hooks, "PostToolUse", tool,
+                       {**base, "hook_event_name": "PostToolUse", "tool_response": {"ok": True}},
+                       only="focus hook --event tool 2")
+>       assert pre and post, (f"D2c: no generated focus capture entry matches {tool} "
+                              f"(pre={len(pre)}, post={len(post)})")
+E       AssertionError: D2c: no generated focus capture entry matches SendMessage (pre=0, post=0)
+E       assert ([])
+
+tests/test_stm.py:356: AssertionError
+_ test_ac8_scan_prompt_emits_retrieved_and_delivered_through_the_generated_hook _
+
+store = PosixPath('/private/tmp/rmx-z0or3vou/r/72/.refmatrix')
+
+    def test_ac8_scan_prompt_emits_retrieved_and_delivered_through_the_generated_hook(store):
+        """AC-8 (scan_prompt leg): the generated UserPromptSubmit scan-prompt command appends one
+        `retrieved` per retrieved item and one `delivered` per emitted item, one query_id shared with
+        its query.log row, the envelope's session, byte spans that name each item in the stdout
+        BYTES, the project partition and R10a kinds, cwd/root, and the phase fields."""
+        root = store
+        before_ev = h.line_count(_ev_path(root))
+        before_rows = h.line_count(root / "query.log")
+        r = _run_scan(root)
+        evs = _require_events(_new_events(_ev_path(root), before_ev), "scan_prompt",
+                              "AC-8 scan-prompt")
+>       retrieved, delivered = _check_common(evs, root=root, stdout=r.stdout,
+                                             channel="scan_prompt", block_id="scan-prompt")
+
+tests/test_task21_1_emitters.py:249: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+evs = [{'arm': 'fixed', 'block_id': 'scan-prompt', 'block_sha': '400b089b2a0165cd86eaf6e04bb3146d984c5b1ee92764dc63ab11fc90e...rompt', 'block_sha': '400b089b2a0165cd86eaf6e04bb3146d984c5b1ee92764dc63ab11fc90e47936', 'body_bytes': None, ...}, ...]
+
+    def _check_common(evs: list[dict], *, root: Path, stdout: bytes, channel: str,
+                      block_id: str) -> tuple[list[dict], list[dict]]:
+        from refmatrix import telemetry
+        _one_call(evs)
+        retrieved = [e for e in evs if e.get("stage") == "retrieved"]
+        delivered = [e for e in evs if e.get("stage") == "delivered"]
+        assert retrieved and delivered, (len(retrieved), len(delivered))
+        assert hasattr(telemetry, "RECALL_EVENT_FIELDS_V1"), "R10: RECALL_EVENT_FIELDS_V1 not built"
+        for e in evs:
+            missing = [f for f in telemetry.RECALL_EVENT_FIELDS_V1 if f not in e]
+            assert not missing, f"R10: every field is written (null allowed): missing {missing}"
+            assert e["v"] == 1 and e["channel"] == channel
+            assert e["session"] == SESSION, e
+            assert e["cwd"] == str(root.parent) and e["root"] == str(root), (e["cwd"], e["root"])
+            assert EVENT_TS.match(e["ts"]), e["ts"]
+            assert e["invocation"] == "hook"
+            # phase + versioned-injection fields (re-review #s-3)
+            assert e["stm_session"] == SESSION
+            assert e["stm_events_n"] == len(SEED_INPUTS)
+            assert e["focus_topics_n"] == 2
+            assert isinstance(e["overlap"], (int, float)) and not isinstance(e["overlap"], bool)
+            # Task U1 D3 (2026-11-26 contract update): the delivered rows of a hook-invoked
+            # scan_prompt / prompt_recall call carry the hold-out arm and policy (rate 0 here: no
+            # `use-holdout.rate` file); its retrieved rows keep `fixed`.
+            if e["stage"] == "delivered":
+>               assert (e["arm"], e["policy"]) == ("delivered", "holdout-v1@0"), (
+                    e["arm"], e["policy"])
+E               AssertionError: ('fixed', 'fixed-v0')
+E               assert ('fixed', 'fixed-v0') == ('delivered', 'holdout-v1@0')
+E                 
+E                 At index 0 diff: 'fixed' != 'delivered'
+E                 Use -v to get more diff
+
+tests/test_task21_1_emitters.py:219: AssertionError
+_________ test_ac8_prompt_recall_retrieves_10_delivers_3_in_intuition __________
+
+store = PosixPath('/private/tmp/rmx-z0or3vou/r/72/.refmatrix')
+
+    def test_ac8_prompt_recall_retrieves_10_delivers_3_in_intuition(store):
+        """AC-8 (prompt_recall leg): `rmx memory recall --stdin-json` through the generated
+        UserPromptSubmit command: exactly 10 `retrieved` and 3 `delivered` (the payload carries 3 of
+        10; the 7 `session/digest` rows are retrieved but hook mode keeps them out of the payload),
+        every event in partition `intuition`, kind `memory`, the envelope's session, one query_id
+        equal to the kind=recall query.log row's."""
+        root = store
+        before_ev = h.line_count(_ev_path(root))
+        before_rows = h.line_count(root / "query.log")
+        r = _run_prompt_recall(root)
+        evs = _require_events(_new_events(_ev_path(root), before_ev), "prompt_recall",
+                              "AC-8 prompt recall")
+>       retrieved, delivered = _check_common(evs, root=root, stdout=r.stdout,
+                                             channel="prompt_recall", block_id="prompt-recall")
+
+tests/test_task21_1_emitters.py:278: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+evs = [{'arm': 'fixed', 'block_id': 'prompt-recall', 'block_sha': '08b19d8bba92dc2cd7cfd2d8ec7273493e3fe3c6b0d8496a42f5d7da5...ecall', 'block_sha': '08b19d8bba92dc2cd7cfd2d8ec7273493e3fe3c6b0d8496a42f5d7da528316f4', 'body_bytes': None, ...}, ...]
+
+    def _check_common(evs: list[dict], *, root: Path, stdout: bytes, channel: str,
+                      block_id: str) -> tuple[list[dict], list[dict]]:
+        from refmatrix import telemetry
+        _one_call(evs)
+        retrieved = [e for e in evs if e.get("stage") == "retrieved"]
+        delivered = [e for e in evs if e.get("stage") == "delivered"]
+        assert retrieved and delivered, (len(retrieved), len(delivered))
+        assert hasattr(telemetry, "RECALL_EVENT_FIELDS_V1"), "R10: RECALL_EVENT_FIELDS_V1 not built"
+        for e in evs:
+            missing = [f for f in telemetry.RECALL_EVENT_FIELDS_V1 if f not in e]
+            assert not missing, f"R10: every field is written (null allowed): missing {missing}"
+            assert e["v"] == 1 and e["channel"] == channel
+            assert e["session"] == SESSION, e
+            assert e["cwd"] == str(root.parent) and e["root"] == str(root), (e["cwd"], e["root"])
+            assert EVENT_TS.match(e["ts"]), e["ts"]
+            assert e["invocation"] == "hook"
+            # phase + versioned-injection fields (re-review #s-3)
+            assert e["stm_session"] == SESSION
+            assert e["stm_events_n"] == len(SEED_INPUTS)
+            assert e["focus_topics_n"] == 2
+            assert isinstance(e["overlap"], (int, float)) and not isinstance(e["overlap"], bool)
+            # Task U1 D3 (2026-11-26 contract update): the delivered rows of a hook-invoked
+            # scan_prompt / prompt_recall call carry the hold-out arm and policy (rate 0 here: no
+            # `use-holdout.rate` file); its retrieved rows keep `fixed`.
+            if e["stage"] == "delivered":
+>               assert (e["arm"], e["policy"]) == ("delivered", "holdout-v1@0"), (
+                    e["arm"], e["policy"])
+E               AssertionError: ('fixed', 'fixed-v0')
+E               assert ('fixed', 'fixed-v0') == ('delivered', 'holdout-v1@0')
+E                 
+E                 At index 0 diff: 'fixed' != 'delivered'
+E                 Use -v to get more diff
+
+tests/test_task21_1_emitters.py:219: AssertionError
+_________________ test_u1_held_out_rows_keep_the_event_schema __________________
+
+store = PosixPath('/private/tmp/rmx-z0or3vou/r/72/.refmatrix')
+
+    def test_u1_held_out_rows_keep_the_event_schema(store):
+        """Task U1 AC-8 (`workflow/plans/task-U1-use-observations.md`): `held_out` is an event stage
+        and the five additive fields (D2, D2b) are written fields; a rate-1 scan-prompt through the
+        generated hook writes `held_out` rows whose `v` is 1, that carry every field, that
+        `row_provenance` classes `attributed` for this store, and that the delivered-set lookup
+        behind `used` events (`delivered_in_session`) never reads as deliveries. Kills M11."""
+        from refmatrix import telemetry
+        root = store
+>       assert "held_out" in telemetry.EVENT_STAGES, telemetry.EVENT_STAGES
+E       AssertionError: ('retrieved', 'delivered', 'used')
+E       assert 'held_out' in ('retrieved', 'delivered', 'used')
+E        +  where ('retrieved', 'delivered', 'used') = <module 'refmatrix.telemetry' from '/Users/rmxtest1/lane/runs/u1-red-final.FdpR/src/refmatrix/telemetry.py'>.EVENT_STAGES
+
+tests/test_task21_1_emitters.py:1063: AssertionError
+________ test_u1_agent_usage_prints_the_same_counts_with_held_out_rows _________
+
+R = PosixPath('/private/tmp/rmx-z0or3vou/r/166/.refmatrix')
+
+    def test_u1_agent_usage_prints_the_same_counts_with_held_out_rows(R):
+        """Task U1 AC-8 (`workflow/plans/task-U1-use-observations.md`): `rmx telemetry
+        --agent-usage` prints the same counts with and without `held_out` rows in
+        recall-events.jsonl: every line of the report without them is printed unchanged with them,
+        and any line it adds names the held-out rows. RED at HEAD: the fold counts every stage, so
+        `folded=` grows."""
+        base = [_u1_event(R, stage="retrieved", name=f"d{i}.md", rank=i, arm="fixed",
+                          policy="fixed-v0") for i in (1, 2, 3)]
+        base += [_u1_event(R, stage="delivered", name="d1.md", rank=1, arm="delivered",
+                           policy="holdout-v1@0.5")]
+        _write_jsonl(R / "recall-events.jsonl", base)
+        code_a, out_a = _report()
+        held = [_u1_event(R, stage="held_out", name=f"d{i}.md", rank=i, arm="held-out",
+                          policy="holdout-v1@0.5") for i in (2, 3)]
+        _write_jsonl(R / "recall-events.jsonl", base + held)
+        code_b, out_b = _report()
+        assert code_a == 0 and code_b == 0, (out_a[-800:], out_b[-800:])
+        assert "folded=4" in out_a, out_a                      # precheck: the fixture is folded
+        lines_b = out_b.splitlines()
+        moved = [ln for ln in out_a.splitlines() if ln not in lines_b]
+>       assert not moved, f"AC-8: lines changed by held_out rows: {moved}\n--- with:\n{out_b}"
+E       AssertionError: AC-8: lines changed by held_out rows: ['recall-events.jsonl: folded=4 malformed=0 unparseable=0 excluded_test_rows=0']
+E         --- with:
+E         agent usage · window - .. - (since inclusive, until exclusive)
+E         excluded_test_rows=0 legacy_fixture_rows=0 legacy_unattributed=0
+E         query.log: counted=0 unparseable=0 internal_excluded=0
+E         totals:
+E           memory_recall rows: 0
+E           recall_unflagged=0
+E         by invocation:
+E         outcomes:
+E         expired_reads: unavailable (daemon down)
+E         used_lookup_cap_hits=0 used_no_session=0
+E         cli.log: memory_recall end_rows=0 paired_with_query_log=0 counted=0 ts_unparseable=0 query_ts_unparseable=0 internal_excluded=0 excluded_test_rows=0 unparseable=0
+E         recall-events.jsonl: folded=6 malformed=0 unparseable=0 excluded_test_rows=0
+E           events scan_prompt delivered: 1
+E           events scan_prompt held_out: 2
+E           events scan_prompt retrieved: 3
+E         note: stm_events_n counts every ring line until 19.0 R2 stamps an origin on subagent events.
+E         
+E       assert not ['recall-events.jsonl: folded=4 malformed=0 unparseable=0 excluded_test_rows=0']
+
+tests/test_task21_1_agent_usage_report.py:801: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_use_observations.py::test_rate_zero[scan_prompt] - Assertio...
+FAILED tests/test_use_observations.py::test_rate_zero[prompt_recall] - Assert...
+FAILED tests/test_use_observations.py::test_holdout_eligibility[scan_prompt]
+FAILED tests/test_use_observations.py::test_holdout_eligibility[prompt_recall]
+FAILED tests/test_use_observations.py::test_holdout_never_withholds_a_guardrail_memory[prompt_recall]
+FAILED tests/test_use_observations.py::test_holdout_is_sticky_and_proportional
+FAILED tests/test_use_observations.py::test_no_backfill[scan_prompt] - Assert...
+FAILED tests/test_use_observations.py::test_no_backfill[prompt_recall] - Asse...
+FAILED tests/test_use_observations.py::test_no_holdout_without_a_record[no-telemetry-scan_prompt]
+FAILED tests/test_use_observations.py::test_no_holdout_without_a_record[no-telemetry-prompt_recall]
+FAILED tests/test_use_observations.py::test_no_holdout_without_a_record[readonly-dir-scan_prompt]
+FAILED tests/test_use_observations.py::test_no_holdout_without_a_record[readonly-dir-prompt_recall]
+FAILED tests/test_use_observations.py::test_no_holdout_without_a_record[readonly-file-scan_prompt]
+FAILED tests/test_use_observations.py::test_no_holdout_without_a_record[readonly-file-prompt_recall]
+FAILED tests/test_use_observations.py::test_cue_is_bounded_and_textless[scan_prompt]
+FAILED tests/test_use_observations.py::test_cue_is_bounded_and_textless[prompt_recall]
+FAILED tests/test_use_observations.py::test_mode_is_textless_counts[scan_prompt]
+FAILED tests/test_use_observations.py::test_mode_is_textless_counts[prompt_recall]
+FAILED tests/test_use_observations.py::test_mode_counts_only_the_last_20_events
+FAILED tests/test_use_observations.py::test_holdout_beside_a_held_writer[scan_prompt]
+FAILED tests/test_use_observations.py::test_report_prints_per_channel_kind_and_arm
+FAILED tests/test_use_observations.py::test_report_classes[caused] - Assertio...
+FAILED tests/test_use_observations.py::test_report_classes[informed] - Assert...
+FAILED tests/test_use_observations.py::test_report_classes[ignored] - Asserti...
+FAILED tests/test_use_observations.py::test_report_classes[already-held] - As...
+FAILED tests/test_use_observations.py::test_report_classes[held-out-informed]
+FAILED tests/test_use_observations.py::test_report_classes[after-compaction]
+FAILED tests/test_use_observations.py::test_report_edges[unparseable] - Asser...
+FAILED tests/test_use_observations.py::test_report_edges[no-ring] - Assertion...
+FAILED tests/test_use_observations.py::test_report_edges[term-concept] - Asse...
+FAILED tests/test_use_observations.py::test_report_edges[read-only] - Asserti...
+FAILED tests/test_use_observations.py::test_report_prints_size - AssertionErr...
+FAILED tests/test_use_observations.py::test_report_units[ledger] - AssertionE...
+FAILED tests/test_use_observations.py::test_report_units[no-ledger] - Asserti...
+FAILED tests/test_stm.py::test_capture_records_spawns_textless[Agent] - Asser...
+FAILED tests/test_stm.py::test_capture_records_spawns_textless[SendMessage]
+FAILED tests/test_task21_1_emitters.py::test_ac8_scan_prompt_emits_retrieved_and_delivered_through_the_generated_hook
+FAILED tests/test_task21_1_emitters.py::test_ac8_prompt_recall_retrieves_10_delivers_3_in_intuition
+FAILED tests/test_task21_1_emitters.py::test_u1_held_out_rows_keep_the_event_schema
+FAILED tests/test_task21_1_agent_usage_report.py::test_u1_agent_usage_prints_the_same_counts_with_held_out_rows
+40 failed, 120 passed in 155.03s (0:02:35)
+exit 1

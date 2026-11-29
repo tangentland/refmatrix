@@ -143,13 +143,21 @@ def compiled_bytes(proj: Path) -> "bytes | None":
 # release that ships a rule. Nothing in `src/` is patched or redirected.
 
 def build_overlay_site(dest: Path,
-                       ships: "tuple[str, ...]" = ("rules/sample-packaged-rule.md",)) -> Path:
+                       ships: "tuple[str, ...]" = ("rules/sample-packaged-rule.md",), *,
+                       strip_packaged: bool = False) -> Path:
     """`dest/refmatrix`: a copy of this checkout's package whose `templates/` also ships each
     file of `ships` (paths under `tests/fixtures/instruction_units/packaged/`; default the one
-    packaged rule). Returns `dest` (the PYTHONPATH entry)."""
+    packaged rule). `strip_packaged` (task-I1.c): first remove every packaged unit file of the
+    copy (`templates/{triggers,checks,rules,skills,practices}/**/*.md`), so the copy is a
+    release that ships no unit, the state I1.b1's zero-unit rulings were made in. Returns
+    `dest` (the PYTHONPATH entry)."""
     pkg = Path(dest) / "refmatrix"
     shutil.copytree(SRC / "refmatrix", pkg,
                     ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+    if strip_packaged:
+        for d in PACKAGED_DIRS:
+            for f in sorted((pkg / "templates" / d).rglob("*.md")):
+                f.unlink()
     for rel in ships:
         target = pkg / "templates" / rel
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -905,6 +913,238 @@ def hook_env(root: Path, **over) -> dict:
     base = {"HOME": os.environ["HOME"], "REFMATRIX_ROOT": str(root)}
     base.update(over)
     return h.clean_env(**base)
+
+
+# ---- task-I1.d: the first skills, their gates and preloads ----------------------------------
+#
+# task-I1.d (plan-32; ADR-0007 #contract #t3-fallbacks #practice-slots #pointers). Seven skills,
+# each in its layer: T the template (`templates/skills/`), P `practice/tdd`
+# (`templates/practices/tdd/skills/`), L this checkout's own (`.claude/skills/`, never shipped).
+# A gate is a trigger unit in the SAME layer's `triggers/` whose `from:` names
+# `<skill>#<anchor>`; a preload is a `SubagentStart` bind `who: agent:<type>` on the skill unit,
+# mirrored by the agent file's `skills:` line (#skill-units, #preloads).
+
+CHECKOUT_CLAUDE = REPO / ".claude"
+PRACTICE_TDD = TEMPLATES / "practices" / "tdd"
+# Where each layer keeps its skills and its triggers (task-I1.d #skills-lead).
+LAYER_SKILLS = {"T": TEMPLATES / "skills", "P": PRACTICE_TDD / "skills",
+                "L": CHECKOUT_CLAUDE / "skills"}
+LAYER_TRIGGERS = {"T": TEMPLATES / "triggers", "P": PRACTICE_TDD / "triggers",
+                  "L": CHECKOUT_CLAUDE / "triggers"}
+
+
+def fire_every_entry(root: Path, hooks: dict, env_in: dict, *, timeout: float = 60,
+                     env: "dict | None" = None) -> "list[subprocess.CompletedProcess]":
+    """Every dispatcher command the envelope's event renders for the call, fired. An event the
+    render leaves out (no unit delivers on it: D1, lead ruling 2026-11-26) contributes nothing,
+    so a project whose units do not exist yet answers with an empty list: "not gated"."""
+    return [run_entry(hk["command"], root, env_in, env=env, timeout=timeout)
+            for _e, hk in dispatch_hooks_of(hooks, env_in["hook_event_name"], env_in)]
+
+
+def delivered(results: "list[subprocess.CompletedProcess]", what: str = "") -> "dict | None":
+    """The ONE `hookSpecificOutput` the fired entries printed (each must exit 0); None when
+    every entry printed nothing. Two entries printing for one call is a failure."""
+    outs = []
+    for r in results:
+        assert r.returncode == 0, (what, r.returncode, r.stderr.decode()[-800:])
+        o = hso(r)
+        if o is not None:
+            outs.append((o, r))
+    assert len(outs) <= 1, f"{what}: {len(outs)} dispatcher entries printed for one call: {outs}"
+    return outs[0][0] if outs else None
+
+
+def stdout_bytes(results: "list[subprocess.CompletedProcess]") -> int:
+    return sum(len(r.stdout.strip()) for r in results)
+
+
+def agent_env(proj: Path, session: str, subagent_type: str, *, form: str = "fg",
+              **kw) -> dict:
+    """A PreToolUse on the Agent tool, as Claude Code 2.1.331 sends it (P9: `tool_input` holds
+    `description`, `prompt`, `subagent_type`; the background form adds `run_in_background:
+    true`; the fork form is `subagent_type: fork` with no `run_in_background`)."""
+    ti = {"description": "RED wave probe", "prompt": "Implement the task spec; report as text.",
+          "subagent_type": subagent_type}
+    if form == "fg":
+        ti["run_in_background"] = False
+    elif form == "bg":
+        ti["run_in_background"] = True
+    elif form == "fork":
+        ti["subagent_type"] = "fork"
+    else:
+        raise AssertionError(form)
+    return tool_env(proj, session, "PreToolUse", "Agent", ti, **kw)
+
+
+def edit_env(proj: Path, session: str, file_path: "Path | str", old: str, new: str, *,
+             cwd: "Path | str | None" = None, **kw) -> dict:
+    return tool_env(proj, session, "PreToolUse", "Edit",
+                    {"file_path": str(file_path), "old_string": old, "new_string": new},
+                    cwd=cwd, **kw)
+
+
+def agent_skills(path: Path) -> "list[str]":
+    """The `skills:` list of an agent file's frontmatter ([] when it has none)."""
+    fm, _ = frontmatter(path)
+    got = fm.get("skills") or []
+    if isinstance(got, str):
+        got = [s.strip() for s in got.split(",") if s.strip()]
+    assert isinstance(got, list) and all(isinstance(s, str) for s in got), (path, got)
+    return list(got)
+
+
+def agent_files() -> "dict[str, Path]":
+    """{agent name: file} of this checkout's installed agent files (`.claude/agents/*.md`; the
+    `.local.md` overlays and `.example` files are not agents). The name is the frontmatter
+    `name:`, else the file stem."""
+    out = {}
+    for p in sorted((CHECKOUT_CLAUDE / "agents").glob("*.md")):
+        if p.name.endswith(".local.md"):
+            continue
+        fm, _ = frontmatter(p)
+        out[str(fm.get("name") or p.stem)] = p
+    return out
+
+
+# ---- L303 (2): a refmatrix that ships no packaged unit --------------------------------------
+#
+# Three tests (`test_check_compiled_file_absent[zero-units]`, `test_check_classes[sidecar-stale-
+# removed]`, `test_instruction_entries_follow_the_recorded_option[tool-units-post-fallback]`)
+# need a project whose layers hold no dispatchable unit. Once I1.c and I1.d ship packaged gates
+# and denies, the checkout's own package is never that, so they run a copy of it with every
+# packaged unit removed, the way `build_no_check_site` (red-i1e) removes the checks.
+
+def build_no_unit_site(dest: Path, ships: "tuple[str, ...]" = ()) -> Path:
+    """`dest/refmatrix`: a copy of this checkout's package with every packaged unit file removed
+    (`templates/{triggers,checks,rules,skills}/` and the same under `templates/practices/*/`;
+    the `__init__.py` files stay), then each file of `ships` added (paths under
+    `tests/fixtures/instruction_units/packaged/`). Returns `dest` (the PYTHONPATH entry)."""
+    pkg = Path(dest) / "refmatrix"
+    shutil.copytree(SRC / "refmatrix", pkg,
+                    ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+    t = pkg / "templates"
+    bases = [t] + [p for p in (t / "practices").glob("*") if p.is_dir()]
+    removed = 0
+    for base in bases:
+        for d in ("triggers", "checks", "rules", "skills"):
+            for p in sorted((base / d).glob("**/*")) if (base / d).is_dir() else []:
+                if p.is_file() and p.name != "__init__.py":
+                    p.unlink()
+                    removed += 1
+    for rel in ships:
+        target = t / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        init = target.parent / "__init__.py"
+        if not init.exists():
+            init.write_text("")
+        shutil.copyfile(PACKAGED_SAMPLE / rel, target)
+    pp = overlay_pythonpath(dest)
+    r = subprocess.run([sys.executable, "-c",
+                        "import refmatrix, refmatrix.instructions as i; "
+                        "print(refmatrix.__file__); "
+                        "print(sum(1 for f in i.packaged_files() if f.rel.endswith('.md')))"],
+                       env=h.clean_env(PYTHONPATH=pp), capture_output=True, text=True,
+                       timeout=30)
+    lines = r.stdout.split()
+    assert r.returncode == 0 and lines and lines[0].startswith(str(pkg)), (
+        f"the no-unit package is not what a child imports: {r.stdout!r} {r.stderr!r}")
+    assert int(lines[1]) == len(ships), (
+        f"the no-unit package still ships {lines[1]} unit files (want {len(ships)})")
+    return Path(dest)
+
+
+def settings_hooks(proj: Path) -> dict:
+    """The managed hook block an `--apply` wrote into `proj/.claude/settings.json` (rendered by
+    the child's package, so by a no-unit site when one is on its PYTHONPATH)."""
+    return json.loads((Path(proj) / ".claude" / "settings.json").read_text())["hooks"]
+
+
+# ---- task-I1.c: this checkout's local units, and real repos for the first denies ------------
+#
+# task-I1.c (plan-32; ADR-0007 #layers-l219, #practice-slots). The eleven refmatrix-only denies
+# are LOCAL units of this checkout (`.claude/triggers/`, Q58 = b, Q61 = a); the two template
+# denies and the three `practice/tdd` units are PACKAGED (`templates/triggers/`,
+# `templates/practices/tdd/triggers/`) and so compile into every sandbox project already.
+# `install_checkout_local` copies this checkout's local unit files into a sandbox project the
+# way `install_local` copies the sample units: the sandbox then compiles them with a real
+# `--apply`, as `test_this_checkouts_local_units` (AC-1) requires.
+
+CHECKOUT_LOCAL = REPO / ".claude"
+# Directories of the local layer that hold units only: every `.md` there is copied (a file the
+# compiler would refuse must reach the compiler). `rules/` and `skills/` also hold native files
+# (this checkout's `rules/bug-registry.md`, whose `globs: **/*` is not even YAML), so only their
+# unit-bearing files are copied.
+_UNIT_ONLY = ("triggers", "checks")
+_MIXED = ("rules", "skills")
+
+
+def _unit_bearing(p: Path) -> bool:
+    try:
+        fm, _ = frontmatter(p)
+    except (AssertionError, yaml.YAMLError):
+        return False
+    return isinstance(fm, dict) and isinstance(fm.get("unit"), dict)
+
+
+def checkout_local_files() -> "list[Path]":
+    """Every local unit file of THIS checkout (`.claude/{triggers,checks}/**/*.md`, and the
+    unit-bearing files of `.claude/{rules,skills}/`), sorted."""
+    out: "list[Path]" = []
+    for d in _UNIT_ONLY:
+        if (CHECKOUT_LOCAL / d).is_dir():
+            out.extend(sorted((CHECKOUT_LOCAL / d).rglob("*.md")))
+    for d in _MIXED:
+        if (CHECKOUT_LOCAL / d).is_dir():
+            out.extend(p for p in sorted((CHECKOUT_LOCAL / d).rglob("*.md")) if _unit_bearing(p))
+    return out
+
+
+def install_checkout_local(proj: Path) -> "list[Path]":
+    """Copy every local unit file of this checkout into `proj`'s `.claude/`, same relative
+    paths; the installed paths."""
+    out = []
+    for src in checkout_local_files():
+        dst = Path(proj) / ".claude" / src.relative_to(CHECKOUT_LOCAL)
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(src, dst)
+        out.append(dst)
+    return out
+
+
+# A small project tree, the shape of this repo where the first denies look (a `version` line in
+# `pyproject.toml` and `src/refmatrix/__init__.py`, `src/`, `tests/`, `workflow/`).
+PROJECT_FILES = {
+    "README.md": "readme\n",
+    "pyproject.toml": ('[project]\nname = "refmatrix"\nversion = "0.85.0"\n'
+                       'requires-python = ">=3.10"\n\n[tool.ruff]\ntarget-version = "py310"\n'),
+    "src/refmatrix/__init__.py": '__version__ = "0.85.0"\n',
+    "src/refmatrix/cli.py": "x = 1\n",
+    "src/refmatrix/store.py": "y = 1\n",
+    "tests/test_a.py": "def test_a():\n    assert True\n",
+    "workflow/plan.md": "# plan\n",
+}
+
+
+def make_repo(d: Path, *, dirty: "tuple[str, ...]" = (), files=PROJECT_FILES) -> Path:
+    """`d` as a real git repo holding `files` (written only where absent, so a sandbox project's
+    own files stay), the `files` committed, then each path of `dirty` modified: tracked and
+    differing from HEAD. Untracked files (`.claude/`, `.refmatrix/`) stay untracked."""
+    d = Path(d)
+    d.mkdir(parents=True, exist_ok=True)
+    for rel, content in files.items():
+        p = d / rel
+        if not p.exists():
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text(content)
+    _git(d, "init", "-q")
+    _git(d, "symbolic-ref", "HEAD", "refs/heads/master")
+    _git(d, "add", "--", *files)
+    _git(d, "commit", "-q", "-m", "fixture: the project files")
+    for rel in dirty:
+        with (d / rel).open("a") as f:
+            f.write("# modified, not committed\n")
+    return d
 
 
 # ---- task-I1.e: checks, the commit-msg hook and the PostToolUse leg on HEAD -----------------

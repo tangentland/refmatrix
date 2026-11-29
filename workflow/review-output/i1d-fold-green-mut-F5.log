@@ -1,0 +1,40 @@
+# local-lane slot=rmxtest1 sha=ee73026bae264a4384f8c107bac57763b20daf87 start=2026-11-29 00:22:11 load={ 6.72 6.76 7.81 }
+pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest1/lane/runs.noindex/i1d-fold-green-mut-F5.jzFv/src/refmatrix as checked-hash (bug-037)
+F.                                                                       [100%]
+=================================== FAILURES ===================================
+___________________ test_bsd_pass_is_the_one_home[bsd-pass] ____________________
+
+planted = False
+
+    @pytest.mark.parametrize("planted", [False, True], ids=["bsd-pass", "planted-changed-cell"])
+    def test_bsd_pass_is_the_one_home(planted):
+        """task-I1.d AC-3: bsd-pass holds ch-bsd.md's severity table (as it stood at the base sha,
+        pinned in `tests/fixtures/instruction_units/i1d/`) unchanged, line for line, and F4's
+        sentence ([[task-b1-f4-f7#d3]]). The planted case changes one cell and must not be found."""
+        rows = list(_SEVERITY_TABLE)
+        assert len(rows) == 6 and rows[2].startswith("| **BULLSHIT**"), rows
+        if planted:
+            # the guard over a text that holds the table with one cell changed
+            text = "\n".join(rows).replace("survives every test", "survives most tests")
+            assert _holds_table(text, rows) == [rows[3]], "the guard cannot fail"
+            return
+        path = _skill_file("bsd-pass")
+        assert path.is_file(), f"skill `bsd-pass` is not at {path.relative_to(u.REPO)}"
+        text = path.read_text(encoding="utf-8")
+        missing = _holds_table(text, rows)
+        assert not missing, f"bsd-pass does not hold the severity table unchanged; missing {missing}"
+        # L329 (4) M4: the lead copies four cells from the report, not one (Q92, L259).
+        from refmatrix import instructions
+        lead = instructions.section(instructions.load_unit(path).body, "checklist-lead") or ""
+        item5 = re.search(r"(?ms)^5\.\s.*?(?=^\d+\.\s|^\S|\Z)", lead)
+        assert item5, f"bsd-pass #checklist-lead has no item 5:\n{lead}"
+        gone = [c for c in ("question", "prior", "reach", "class") if f"`{c}`" not in item5.group(0)]
+>       assert not gone, f"bsd-pass #checklist-lead item 5 does not name the cells {gone}"
+E       AssertionError: bsd-pass #checklist-lead item 5 does not name the cells ['class']
+E       assert not ['class']
+
+tests/test_instruction_units.py:1386: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_instruction_units.py::test_bsd_pass_is_the_one_home[bsd-pass]
+1 failed, 1 passed in 0.64s
+exit 1

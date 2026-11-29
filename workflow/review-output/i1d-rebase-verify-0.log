@@ -1,0 +1,12 @@
+# local-lane slot=rmxtest3 sha=1de6063a7dd1dc132bf0f1588272d11826209023 start=2026-11-28 18:00:28 load={ 102.69 50.90 31.73 }
+pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest3/lane/runs.noindex/i1d-rebase-verify-0.vjQ1/src/refmatrix as checked-hash (bug-037)
+........................................................................ [  8%]
+........................................................................ [ 17%]
+........................................................................ [ 26%]
+........................................................................ [ 35%]
+........................................................................ [ 44%]
+........................................................................ [ 52%]
+........................................................................ [ 61%]
+........................................................................ [ 70%]
+Terminated: 15             HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 PYTHONPATH="$WT/src" ~/.venv-lane/bin/python -m pytest -q -p no:cacheprovider tests/test_wallclock_census.py tests/test_v2_features.py tests/test_verb_parity.py tests/test_plan2_remedy.py tests/test_budget_outcome_census.py tests/test_task3_7_remedy_r1.py tests/test_derive_stamp.py tests/test_save_state.py tests/test_tmp_root_census.py tests/test_deferrals_clean.py tests/test_savestate_mtype.py tests/test_bug216_remedy_r1.py tests/test_t0_skip_gate.py tests/test_instruction_dispatch.py tests/test_bug216_ignore_reinclude.py tests/test_bug212_r2_red.py tests/test_mock_registry_coverage.py tests/test_hook_wiring.py tests/test_ingest_graphify.py tests/test_bug216_remedy_r2.py tests/test_rerank_warning_routes.py tests/test_plan2_remedy_r6.py tests/test_repo_hooks_in_sync.py tests/test_rank_modifiers.py tests/test_ingest_adr.py tests/test_bug015_wedge.py tests/test_sync_fails_loudly_r2.py tests/test_docs_generated.py tests/test_bug178_bulk_write.py tests/test_sync_fails_loudly_r1.py tests/test_phrase_miner.py tests/test_task3_7_remedy_r2_meh.py tests/test_suite_discipline.py tests/test_ingest_progress.py tests/test_bug162_163_worker_qos_hook_path.py tests/test_ingest_tldr_ignore.py tests/test_task21_1_mcp_route.py tests/instruction_units_support.py tests/task21_1_support.py
+exit 143

@@ -1,0 +1,80 @@
+# local-lane slot=rmxtest1 sha=285a9809f60f82e6fd4af02a9f4d0ed12963d4aa start=2026-11-29 00:22:04 load={ 5.57 6.54 7.75 }
+pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest1/lane/runs.noindex/i1d-fold-green-mut-F4.HruK/src/refmatrix as checked-hash (bug-037)
+FF                                                                       [100%]
+=================================== FAILURES ===================================
+_______________ test_a_path_ref_resolves_to_its_gmd_doc[context] _______________
+
+route = 'context'
+
+    @pytest.mark.parametrize("route", ["context", "link"])
+    def test_a_path_ref_resolves_to_its_gmd_doc(route):
+        """L329 (3), i1d-r1-S1: after bug-334 a GMD doc is named by its id, and the path ref the
+        user types still reaches it (`_lenient_doc_id`'s promise): `rmx context docs/sdoc.md`
+        anchors on the doc (not the grep floor), and `rmx link sdoc#sec docs/sdoc.md` resolves the
+        entity end. Through a sandbox daemon, after a real `rmx sync`."""
+        root, proj = u.sandbox()
+        doc = proj / "docs" / "sdoc.md"
+        doc.parent.mkdir(parents=True, exist_ok=True)
+        doc.write_text(_SDOC, encoding="utf-8")
+        d = h.SandboxDaemon(root, RMX_NO_EMBED_WARMUP="1", RMX_RERANK="0")
+        try:
+            from refmatrix import daemon as daemon_mod
+            assert daemon_mod.ping(root, timeout=5, retries=0), "the sandbox daemon does not answer"
+            r = u.rmx(root, "sync", "--files", str(doc), "--project-root", str(proj), timeout=300)
+            assert r.returncode == 0, f"`rmx sync`: {u.out_of(r)}"
+            res = daemon_mod.call(root, "snapshot", {"force": True}, timeout=120, retries=0)
+            assert res.get("ok"), f"fixture: snapshot failed: {res}"
+            if route == "context":
+                r = u.rmx(root, "context", "docs/sdoc.md", "--format", "json", timeout=120)
+                assert r.returncode == 0, u.out_of(r)
+                out = json.loads(r.stdout)
+                anchor = out.get("anchor")
+>               assert anchor and str(anchor.get("path") or "").endswith("docs/sdoc.md"), (
+                    f"`rmx context docs/sdoc.md` does not anchor on the doc: anchor {anchor}")
+E                   AssertionError: `rmx context docs/sdoc.md` does not anchor on the doc: anchor None
+E                   assert (None)
+
+tests/test_instruction_units.py:2533: AssertionError
+________________ test_a_path_ref_resolves_to_its_gmd_doc[link] _________________
+
+route = 'link'
+
+    @pytest.mark.parametrize("route", ["context", "link"])
+    def test_a_path_ref_resolves_to_its_gmd_doc(route):
+        """L329 (3), i1d-r1-S1: after bug-334 a GMD doc is named by its id, and the path ref the
+        user types still reaches it (`_lenient_doc_id`'s promise): `rmx context docs/sdoc.md`
+        anchors on the doc (not the grep floor), and `rmx link sdoc#sec docs/sdoc.md` resolves the
+        entity end. Through a sandbox daemon, after a real `rmx sync`."""
+        root, proj = u.sandbox()
+        doc = proj / "docs" / "sdoc.md"
+        doc.parent.mkdir(parents=True, exist_ok=True)
+        doc.write_text(_SDOC, encoding="utf-8")
+        d = h.SandboxDaemon(root, RMX_NO_EMBED_WARMUP="1", RMX_RERANK="0")
+        try:
+            from refmatrix import daemon as daemon_mod
+            assert daemon_mod.ping(root, timeout=5, retries=0), "the sandbox daemon does not answer"
+            r = u.rmx(root, "sync", "--files", str(doc), "--project-root", str(proj), timeout=300)
+            assert r.returncode == 0, f"`rmx sync`: {u.out_of(r)}"
+            res = daemon_mod.call(root, "snapshot", {"force": True}, timeout=120, retries=0)
+            assert res.get("ok"), f"fixture: snapshot failed: {res}"
+            if route == "context":
+                r = u.rmx(root, "context", "docs/sdoc.md", "--format", "json", timeout=120)
+                assert r.returncode == 0, u.out_of(r)
+                out = json.loads(r.stdout)
+                anchor = out.get("anchor")
+                assert anchor and str(anchor.get("path") or "").endswith("docs/sdoc.md"), (
+                    f"`rmx context docs/sdoc.md` does not anchor on the doc: anchor {anchor}")
+            else:
+                r = u.rmx(root, "link", "sdoc#sec", "docs/sdoc.md", timeout=120)
+>               assert r.returncode == 0, f"`rmx link sdoc#sec docs/sdoc.md`: {u.out_of(r)}"
+E               AssertionError: `rmx link sdoc#sec docs/sdoc.md`: Error: no entity named 'docs/sdoc.md' in partition '2'
+E                 
+E               assert 1 == 0
+E                +  where 1 = CompletedProcess(args=['/Users/rmxtest1/.venv-lane/bin/rmx', 'link', 'sdoc#sec', 'docs/sdoc.md'], returncode=1, stdout='', stderr="Error: no entity named 'docs/sdoc.md' in partition '2'\n").returncode
+
+tests/test_instruction_units.py:2537: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_instruction_units.py::test_a_path_ref_resolves_to_its_gmd_doc[context]
+FAILED tests/test_instruction_units.py::test_a_path_ref_resolves_to_its_gmd_doc[link]
+2 failed in 4.72s
+exit 1

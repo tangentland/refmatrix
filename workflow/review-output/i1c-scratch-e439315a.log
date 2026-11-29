@@ -1,0 +1,164 @@
+# local-lane slot=rmxtest1 sha=e439315a1f08cb2b4163f7a7bca11af14ac21afd start=2026-11-26 12:51:51 load={ 8.64 12.97 16.92 }
+pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest1/lane/runs/i1c-scratch-e439315a.ijkA/src/refmatrix as checked-hash (bug-037)
+........................................................................ [ 21%]
+........................................................................ [ 43%]
+...............................F........................................ [ 64%]
+........................................................................ [ 86%]
+.....................s...F...................                            [100%]
+=================================== FAILURES ===================================
+________________ test_replay_record_covers_first_denies[record] ________________
+
+case = 'record'
+
+    @pytest.mark.parametrize("case", ["record", "planted-good", "planted-missing-unit",
+                                      "planted-hit-without-verdict"])
+    def test_replay_record_covers_first_denies(case):
+        """task-I1.c AC-7, AC-11: `workflow/measurements/instruction-replay.md` holds, per unit,
+        the events scanned and the hits; a hit has its hash and a verdict; `version-edit` names its
+        unmeasurable binds; every who-bound or stateful unit says its count is an upper bound. The
+        planted records prove the check fails (CLAUDE.md #test-discipline rule 5).
+        HEAD: no record."""
+        if case == "record":
+>           assert REPLAY_RECORD.is_file(), f"AC-7: no replay record at {REPLAY_RECORD}"
+E           AssertionError: AC-7: no replay record at /Users/rmxtest1/lane/runs/i1c-scratch-e439315a.ijkA/workflow/measurements/instruction-replay.md
+E           assert False
+E            +  where False = is_file()
+E            +    where is_file = PosixPath('/Users/rmxtest1/lane/runs/i1c-scratch-e439315a.ijkA/workflow/measurements/instruction-replay.md').is_file
+
+tests/test_instruction_units.py:1362: AssertionError
+______________ test_repo_instruction_artifacts_match_their_render ______________
+
+    def test_repo_instruction_artifacts_match_their_render():
+        compiled = REPO / ".claude" / "rmx-instructions.json"
+        assert compiled.exists(), (
+            f"{compiled} is not in this checkout: `rmx install-hooks --apply` writes it and it is "
+            "tracked (task-I1.b1 #d5)")
+        ok, report = hooks_mod.check_artifacts(REPO)
+        print(report)
+>       assert ok, "instruction artifacts drift — run `rmx install-hooks --apply`:\n" + report
+E       AssertionError: instruction artifacts drift — run `rmx install-hooks --apply`:
+E         instruction artifacts:
+E           drift     .claude/rmx-instructions.json is out of sync with its units: run `rmx install-hooks --apply`
+E           missing   .claude/rmx-instructions.prefilter: run `rmx install-hooks --apply` to write it
+E           not selected 13 pack file(s) of stack(s) docker, node, python: no stack is selected before H1.c records one
+E           local     .claude/rules/bug-registry.md (native: no unit map; not compiled)
+E           local     .claude/triggers/add-all-shared-tree.md (deny `add-all-shared-tree`; fixtures 4/4 ok)
+E           local     .claude/triggers/deploy-from-master.md (deny `deploy-from-master`; fixtures 2/2 ok)
+E           local     .claude/triggers/deploy-tree-edit.md (deny `deploy-tree-edit`; fixtures 2/2 ok)
+E           local     .claude/triggers/deploy-venv-editable.md (deny `deploy-venv-editable`; fixtures 2/2 ok)
+E           local     .claude/triggers/dev-rmx-live-store.md (deny `dev-rmx-live-store`; fixtures 3/3 ok)
+E           local     .claude/triggers/lead-writes-src.md (inject `lead-writes-src`; fixtures 2/2 ok)
+E           local     .claude/triggers/no-store-export.md (deny `no-store-export`; fixtures 2/2 ok)
+E           local     .claude/triggers/push-from-deploy.md (deny `push-from-deploy`; fixtures 2/2 ok)
+E           local     .claude/triggers/release-branch-commit.md (deny `release-branch-commit`; fixtures 2/2 ok)
+E           local     .claude/triggers/subagent-store-write.md (deny `subagent-store-write`; fixtures 4/4 ok)
+E           local     .claude/triggers/version-edit.md (deny `version-edit`; fixtures 2/2 ok)
+E           generated .claude/agents/ch-alignment.md
+E           local     .claude/agents/ch-architect.local.md
+E           generated .claude/agents/ch-architect.md
+E           local     .claude/agents/ch-bsd.local.md
+E           generated .claude/agents/ch-bsd.md
+E           generated .claude/agents/ch-code-reviewer.md
+E           generated .claude/agents/ch-doc-writer.md
+E           generated .claude/agents/ch-gap-master.md
+E           local     .claude/agents/ch-implementer.local.md
+E           generated .claude/agents/ch-implementer.md
+E           local     .claude/agents/ch-performance-tuner.local.md
+E           generated .claude/agents/ch-performance-tuner.md
+E           local     .claude/agents/ch-security-auditor.local.md
+E           generated .claude/agents/ch-security-auditor.md
+E           local     .claude/agents/ch-test-engineer.local.md
+E           generated .claude/agents/ch-test-engineer.md
+E           generated .claude/agents/ch-work-summary.md
+E           generated .claude/agents/general-purpose.md
+E           local     .claude/agents/gmd-curator.local.md
+E           generated .claude/agents/gmd-curator.md
+E           generated .claude/commands/ch-analyze.md
+E           generated .claude/commands/ch-audit.md
+E           generated .claude/commands/ch-bsd.md
+E           generated .claude/commands/ch-clarify.md
+E           generated .claude/commands/ch-constitution.md
+E           generated .claude/commands/ch-crucible.md
+E           generated .claude/commands/ch-handoff.md
+E           generated .claude/commands/ch-implement.md
+E           generated .claude/commands/ch-plan.md
+E           generated .claude/commands/ch-review.md
+E           generated .claude/commands/ch-specify.md
+E           generated .claude/commands/ch-tasks.md
+E           generated .claude/commands/ch-test-gen.md
+E           generated .claude/commands/commit-state.md
+E           generated .claude/commands/detour.md
+E           generated .claude/commands/return.md
+E           generated .claude/commands/stash-list.md
+E           generated .claude/commands/stash-pop.md
+E           generated .claude/commands/stash.md
+E           not installed ~/.claude/commands/recall-state.md (user-level; `rmx init` installs it)
+E           not installed ~/.claude/commands/save-state.md (user-level; `rmx init` installs it)
+E           git hooks: no .git directory here, none compared
+E       assert False
+
+tests/test_repo_hooks_in_sync.py:174: AssertionError
+----------------------------- Captured stdout call -----------------------------
+instruction artifacts:
+  drift     .claude/rmx-instructions.json is out of sync with its units: run `rmx install-hooks --apply`
+  missing   .claude/rmx-instructions.prefilter: run `rmx install-hooks --apply` to write it
+  not selected 13 pack file(s) of stack(s) docker, node, python: no stack is selected before H1.c records one
+  local     .claude/rules/bug-registry.md (native: no unit map; not compiled)
+  local     .claude/triggers/add-all-shared-tree.md (deny `add-all-shared-tree`; fixtures 4/4 ok)
+  local     .claude/triggers/deploy-from-master.md (deny `deploy-from-master`; fixtures 2/2 ok)
+  local     .claude/triggers/deploy-tree-edit.md (deny `deploy-tree-edit`; fixtures 2/2 ok)
+  local     .claude/triggers/deploy-venv-editable.md (deny `deploy-venv-editable`; fixtures 2/2 ok)
+  local     .claude/triggers/dev-rmx-live-store.md (deny `dev-rmx-live-store`; fixtures 3/3 ok)
+  local     .claude/triggers/lead-writes-src.md (inject `lead-writes-src`; fixtures 2/2 ok)
+  local     .claude/triggers/no-store-export.md (deny `no-store-export`; fixtures 2/2 ok)
+  local     .claude/triggers/push-from-deploy.md (deny `push-from-deploy`; fixtures 2/2 ok)
+  local     .claude/triggers/release-branch-commit.md (deny `release-branch-commit`; fixtures 2/2 ok)
+  local     .claude/triggers/subagent-store-write.md (deny `subagent-store-write`; fixtures 4/4 ok)
+  local     .claude/triggers/version-edit.md (deny `version-edit`; fixtures 2/2 ok)
+  generated .claude/agents/ch-alignment.md
+  local     .claude/agents/ch-architect.local.md
+  generated .claude/agents/ch-architect.md
+  local     .claude/agents/ch-bsd.local.md
+  generated .claude/agents/ch-bsd.md
+  generated .claude/agents/ch-code-reviewer.md
+  generated .claude/agents/ch-doc-writer.md
+  generated .claude/agents/ch-gap-master.md
+  local     .claude/agents/ch-implementer.local.md
+  generated .claude/agents/ch-implementer.md
+  local     .claude/agents/ch-performance-tuner.local.md
+  generated .claude/agents/ch-performance-tuner.md
+  local     .claude/agents/ch-security-auditor.local.md
+  generated .claude/agents/ch-security-auditor.md
+  local     .claude/agents/ch-test-engineer.local.md
+  generated .claude/agents/ch-test-engineer.md
+  generated .claude/agents/ch-work-summary.md
+  generated .claude/agents/general-purpose.md
+  local     .claude/agents/gmd-curator.local.md
+  generated .claude/agents/gmd-curator.md
+  generated .claude/commands/ch-analyze.md
+  generated .claude/commands/ch-audit.md
+  generated .claude/commands/ch-bsd.md
+  generated .claude/commands/ch-clarify.md
+  generated .claude/commands/ch-constitution.md
+  generated .claude/commands/ch-crucible.md
+  generated .claude/commands/ch-handoff.md
+  generated .claude/commands/ch-implement.md
+  generated .claude/commands/ch-plan.md
+  generated .claude/commands/ch-review.md
+  generated .claude/commands/ch-specify.md
+  generated .claude/commands/ch-tasks.md
+  generated .claude/commands/ch-test-gen.md
+  generated .claude/commands/commit-state.md
+  generated .claude/commands/detour.md
+  generated .claude/commands/return.md
+  generated .claude/commands/stash-list.md
+  generated .claude/commands/stash-pop.md
+  generated .claude/commands/stash.md
+  not installed ~/.claude/commands/recall-state.md (user-level; `rmx init` installs it)
+  not installed ~/.claude/commands/save-state.md (user-level; `rmx init` installs it)
+  git hooks: no .git directory here, none compared
+=========================== short test summary info ============================
+FAILED tests/test_instruction_units.py::test_replay_record_covers_first_denies[record]
+FAILED tests/test_repo_hooks_in_sync.py::test_repo_instruction_artifacts_match_their_render
+2 failed, 330 passed, 1 skipped in 205.64s (0:03:25)
+exit 1

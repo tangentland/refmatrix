@@ -893,10 +893,13 @@ def attach_context(root: Path, rows: list[dict], degree: int,
 
 def payload_memory_recall(query: str, *, k: int, kinds: "list[str] | None",
                           fuse: bool, rerank: "bool | None",
-                          partition: "str | None" = None) -> dict:
+                          partition: "str | None" = None,
+                          cue_terms: "list[str] | None" = None) -> dict:
     """The daemon `memory_recall` op payload — one place for its arg names."""
     payload: dict = {"query": query, "k": k, "kinds": list(kinds or ["memory"]),
                      "fuse": bool(fuse)}
+    if cue_terms:
+        payload["cue_terms"] = list(cue_terms)
     if rerank is not None:
         payload["rerank"] = bool(rerank)
     if partition:
@@ -1340,7 +1343,7 @@ def memory_recall(root: Path, *, query: str | None = None, k: int = 10,
     trace = internal.get("trace")
     if trace is not None:
         return _memory_recall_rows(root, trace=trace, embedder_policy=policy,
-                                   channel=channel, **params)
+                                   channel=channel, cue=internal.get("cue"), **params)
     import json as _json
     from refmatrix import context as context_mod, telemetry as tel
     inv = tel.invocation_source()
@@ -1384,7 +1387,8 @@ def _live_turn(root: Path, session: "str | None") -> "int | None":
 
 def _dense_legs(root: Path, *, query: str, k: int, kinds: "list[str] | None", fuse: bool,
                 rerank: "bool | None", partition: str, left: Callable[[float], float],
-                retries: int, warnings: "list[str]", embedder_policy: str
+                retries: int, warnings: "list[str]", embedder_policy: str,
+                cue: "dict | None" = None
                 ) -> "tuple[list[dict], Callable[[int], dict | None]]":
     """The dense recall's three legs, in THE order (task 25.1 R5, r4 #n1, d10):
 
@@ -1400,24 +1404,45 @@ def _dense_legs(root: Path, *, query: str, k: int, kinds: "list[str] | None", fu
     So a live daemon always answers before any caller spawns a worker or loads a model.
     Returns `(hits, fetch)`: hits best-first in the RPC shape, and the row resolver of the leg
     that served (a replica hit is fetched from the same replica, a daemon hit from the
-    daemon). `warnings` gains the leg (and embedder) that served."""
+    daemon). `warnings` gains the leg (and embedder) that served.
+
+    `cue` (task U1 L280 (2); the CLI's hook prompt recall only): `{"terms": [...]}` in, and the
+    leg that served adds `ids` (the terms' concept ids, resolved by that leg's own store) or
+    `error`. An out-parameter, so the ids never reach the verb's result (MCP / CLI output)."""
     from refmatrix import recall as recall_mod
+    terms = list((cue or {}).get("terms") or []) or None
+
+    def _cue(src: dict) -> None:
+        if cue is None or terms is None:
+            return
+        if src.get("cue_error"):
+            cue["error"] = src["cue_error"]
+        elif "cue_ids" in src:
+            cue["ids"] = list(src["cue_ids"])
+            cue["by_term"] = dict(src.get("cue_by_term") or {})
+        else:
+            cue["error"] = "the recall leg returned no cue ids"
     if embedder_policy not in recall_mod.EMBEDDER_POLICIES:
         raise VerbArgsError(f"embedder_policy must be one of {recall_mod.EMBEDDER_POLICIES}, "
                             f"got {embedder_policy!r}")
     if recall_mod.replica_first_enabled():
         r = recall_mod.replica_memory_recall(
             root, partition=partition, query=query, k=k, kinds=kinds, fuse=fuse,
-            rerank=rerank, left=left, warnings=warnings, embedder_policy="hub_only")
+            rerank=rerank, left=left, warnings=warnings, embedder_policy="hub_only",
+            cue_terms=terms)
         if r is not None:
             warnings.append(f"{RECALL_LEG_PREFIX}replica snapshot (embedder: {r['embedder']}; "
                             f"rerank default resolved in this process)")
+            _cue(r)
             return r["hits"], r["fetch"]
     try:
-        res = _call(root, "memory_recall",
-                    payload_memory_recall(query, k=k, kinds=kinds, fuse=fuse, rerank=rerank,
-                                          partition=partition),
-                    timeout=left(180.0), retries=retries)
+        payload = payload_memory_recall(query, k=k, kinds=kinds, fuse=fuse, rerank=rerank,
+                                        partition=partition, cue_terms=terms)
+        if terms:
+            # L291 (8) S3: the daemon's cue wait is capped by THIS call's remaining budget too.
+            from refmatrix.use_observations import CUE_LOOKUP_TIMEOUT_S
+            payload["cue_timeout_s"] = left(CUE_LOOKUP_TIMEOUT_S)
+        res = _call(root, "memory_recall", payload, timeout=left(180.0), retries=retries)
     except VerbAbsentError as e:
         # `from e`, never `from None` (2026-11-13): a refused connect AFTER a good ping is a
         # transport fact (ConnectionRefusedError under the classifier's VerbAbsentError), and
@@ -1426,15 +1451,18 @@ def _dense_legs(root: Path, *, query: str, k: int, kinds: "list[str] | None", fu
             raise VerbAbsentError(RECALL_ABSENT_MSG) from e
         r = recall_mod.replica_memory_recall(
             root, partition=partition, query=query, k=k, kinds=kinds, fuse=fuse,
-            rerank=rerank, left=left, warnings=warnings, embedder_policy="shared")
+            rerank=rerank, left=left, warnings=warnings, embedder_policy="shared",
+            cue_terms=terms)
         if r is None:
             raise VerbAbsentError(RECALL_ABSENT_MSG) from e
+        _cue(r)
         # A DEGRADED leg, so a real warning, not a `recall leg:` report (rev 7 F6, 2026-11-13):
         # no daemon answered and this process embedded the query itself (a private worker or
         # an in-process model, 6-33 s) -- the CLI says it on every run, as AC-4 (g) requires.
         warnings.append(f"no daemon: recall served from the replica snapshot "
                         f"(embedder: {r['embedder']})")
         return r["hits"], r["fetch"]
+    _cue(res)
     # An unreranked answer says so (ch-bsd r7 #s-1).
     warnings.extend(res.get("warnings") or [])
     warnings.append(f"{RECALL_LEG_PREFIX}daemon RPC (the daemon's embedder and rerank default)")
@@ -1527,7 +1555,7 @@ def _memory_recall_rows(root: Path, *, query: str | None = None, k: int = 10,
                         pack: bool = False, max_bytes: int | None = None,
                         timeout: float | None = 30.0, trace: "list | None" = None,
                         embedder_policy: str = "shared",
-                        channel: "str | None" = None) -> dict:
+                        channel: "str | None" = None, cue: "dict | None" = None) -> dict:
     """ONE implementation of "which memories come back" for the CLI (hook and interactive) and
     the MCP tool (2026-09-14: the session-start default window, the widen-when-empty rule and
     the session/* exclusion lived only in cli.py; task 25.1 R5, 2026-11-11: so did the
@@ -1617,14 +1645,14 @@ def _memory_recall_rows(root: Path, *, query: str | None = None, k: int = 10,
             # the opt-in fetches, or its rows would not be that call's (rev 7 J3).
             ann_k = k * 3 if (patterns or include_subjects) else k
 
-            def _dense(rr: "bool | None", ws: "list[str]"):
+            def _dense(rr: "bool | None", ws: "list[str]", cue_out: "dict | None" = None):
                 hs, fe = _dense_legs(root, query=query, k=ann_k, kinds=kinds, fuse=fuse,
                                      rerank=rr, partition=partition, left=_left,
                                      retries=_retries, warnings=ws,
-                                     embedder_policy=embedder_policy)
+                                     embedder_policy=embedder_policy, cue=cue_out)
                 return _rank_order(hs), fe
 
-            hits, fetch = _dense(rerank, warnings)
+            hits, fetch = _dense(rerank, warnings, cue)
             if trace is not None:
                 trace.extend(hits)       # every hit is retrieved, filtered or not (R11)
             fetched: "dict[int, dict | None]" = {}

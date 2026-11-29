@@ -7,7 +7,7 @@ metadata:
   node_type: plan
   status: in-progress
   created: 2026-11-08
-  updated: 2026-11-13
+  updated: 2026-11-27
 ---
 
 # Plan 26: memory-layer organisation {#root}
@@ -22,7 +22,12 @@ implementation, starting with 26.0.
 **Sequencing:** task 3.7 → plan-26 (this plan) → plan-25 (the cliquedb bugs) → plan-24 (the mod).
 Set by the user on 2026-11-08 (plan-of-plans `#override-2026-11-08b`). Amended 2026-11-13 by
 D-Q2 (25.1 rev 7 ships ahead of 26.7) and the queue in [[plan-review-2026-11-13#queue]]; see
-[[#rev-round-6]].
+[[#rev-round-6]]. **As of 2026-11-15** the order is the pre-mod freeze's
+([[plan-of-plans#freeze]]): plan-29, plan-30 and plan-31 come first, and the rest of this plan
+(26.5 → 26.7 → 26.6 R3 → 26.8 → 26.9 ∥ plan-27) is item 5. 26.0-26.4 and 26.6 shipped in 0.82.0.
+See [[#rev-note-fresh]].
+**Amended 2026-11-27 (spec alignment):** the freshness revision is merged, its proposals are
+decided, and 26.5 is built in two parts. See [[#amended-2026-11-27]].
 **Successor:** [[plan-27-memory-fleet-rollout]] applies the deployed result to every other
 project's memory dir.
 **Builds approved work:** tasks 26.6 and 26.7 BUILD the approved plan-19 tasks 19.4 and 19.3.
@@ -57,6 +62,33 @@ rel: specifies -> [[task-26.6-compile-subject-hygiene]]
 rel: specifies -> [[task-26.7-memory-index-by-subject]]
 rel: specifies -> [[task-26.8-refmatrix-live-rollout]]
 rel: specifies -> [[task-26.9-impression-patterns]]
+
+**Amended 2026-11-27 (spec alignment).** The held freshness revision (`spec-t2-fresh`
+`3a4d4309`) is merged (L138, L301), and align-r11-13 read the row-11 specs against `master`
+`34607998`. The lead ruled in L301 and the user answered Q112 to Q115. For this plan:
+- **The proposals of [[#rev-note-fresh-proposals]] are decided.** P2, P3, P4, P5, P6, P8 and P10
+  at the recommendations (L138). P1 is Q40 = a (L162): one forced reingest per store after 31.1,
+  31.6 and 26.5, refmatrix's at 26.8. P9 is Q113 = a. P7 (26.9's ledger fold) is ruled at
+  26.9's entry rewrite (L301). "None of these is decided" there is history.
+- **26.5 is built in two parts** (Q113 = a; it amends L37): the verb with bug-208 and bug-213
+  first, the bug-220 reroute second, landing before 26.8's forced reingest
+  ([[task-26.5-memory-organise-verb#parts]]). The order is 26.5 part 1 → 26.7 → the 26.6 R3
+  residual → 26.8, with 26.5 part 2 released before 26.8's AC-5b.
+- **ADR-0005 is Accepted** (P8; [[refmatrix/adr-0005-memory-dir-layout#amend-2026-11-27]]).
+- **26.7** takes ADR 0007's index rule as four delta rows and keeps the cap at 24,000; I1.h
+  lowers it (Q112 = a; [[task-26.7-memory-index-by-subject#adr-0007-delta]]).
+- **26.8** gains the forced-reingest criterion and one approval for three texts (Q40, Q115 = a;
+  [[task-26.8-refmatrix-live-rollout#ac-5b]], [[task-26.8-refmatrix-live-rollout#ac-8-three]]).
+- **bug-202's two rows** are decided at 27.5, which store owns them first (Q114 = a;
+  [[task-26.5-memory-organise-verb#bug202-amended]]).
+- **The runner** for a verify set is a lane slot, group B, and a release's full suite runs on
+  `rmxtest7` (`#test-discipline` rule 9, L275, L285, L286). [[#rev-note-fresh-plan29]]'s
+  "`scripts/ptest.sh`" row reads so.
+
+The gate on the fleet re-derive in [[#user-gates]] is entered: it is Q40's window. The revision
+rounds below are history and are not edited. {#amended-2026-11-27}
+
+rel: derives-from -> [[spec-alignment-2026-11-26#rows-11-13]]
 
 ## Context {#context}
 
@@ -103,6 +135,10 @@ Naming rules:
 - Nothing in this list is a topic.
 
 ### What was measured before drafting (2026-11-08) {#measured}
+
+*These are the measurements of 2026-11-08, taken before 26.1-26.4 were built. Their line cites
+name the code as it was then and are kept as history; the freshness revision of 2026-11-15 did
+not re-point them ([[#rev-note-fresh-cites]]).* {#measured-history}
 
 **The refmatrix memory dir.**
 - 291 `.md` files sit at the top level: 170 `project_`, 68 `feedback_`, 40 `savestate_`, 12
@@ -214,7 +250,7 @@ the audit.
 | 19.4 R2 index on bridge write | 26.6 | none |
 | 19.4 R3 compile regenerates the index | 26.6 (after 26.7) | none |
 | 19.4 R4 compile never loses | 26.6 | none |
-| 19.4 R5 stale mark, never reaped | 26.6 | The `stale`/`stale_since` mark is used; round 0's `retired_at` is withdrawn. **19.4 AC-4's recall leg** ("absent from `rmx memory recall`, with and without `--include-subjects`") is NOT built here. It needs 19.1 R2, which is built by 25.1 R2/AC-6 after plan-26. 26.6 asserts the mark, `memory get`, the list mark and the index. The recall leg lands with 25.1 (r2 s1). |
+| 19.4 R5 stale mark, never reaped | 26.6 | The `stale`/`stale_since` mark is used; round 0's `retired_at` is withdrawn. **19.4 AC-4's recall leg** ("absent from `rmx memory recall`, with and without `--include-subjects`") is NOT built here. It needs 19.1 R2, which is built by 25.1 R2/AC-6 after plan-26. 26.6 asserts the mark, `memory get`, the list mark and the index. The recall leg lands with 25.1 (r2 s1). **It landed in 0.83.0**; 26.8 AC-6 asserts it live ([[task-26.8-refmatrix-live-rollout#fresh-recall]]). |
 | 19.4 R6 stable unlabeled names (`cluster_cid`) | 26.6 | none (built here or by 19.6, whichever merges first, per 19.4) |
 | 19.4 R7 loud | 26.6 | none |
 | (new) compile scope | 26.6 | Subjects carry `compiled_scope`, and prune/stale are scope-local. This is B3's fix, needed by 26.9. |
@@ -227,12 +263,13 @@ the audit.
 delta must name 19.4 AC-4's recall leg (a stale subject is absent from recall, even with
 `--include-subjects`) as its own acceptance. 26.6 deliberately leaves that leg to 25.1, because
 recall excludes only `session/*` today (`verbs.py:983`) and `--include-subjects` does not exist
-yet.
+yet. (Both changed with 25.1 in 0.83.0: `verbs.recall_patterns` and `verbs.is_stale_subject`,
+`verbs.py:1107-1124` at `b2f74b0`.)
 
 **What plan-19 must record when these land** (by plan-19's owner; plan-19 files are not edited
 here):
 - 19.3 status `realized by task-26.7`. Residual: the 19.2 score source.
-- 19.4 status `realized by task-26.6`. Residual: 17.2 step registration (R1) and AC-2, plus AC-4's recall leg (lands with 25.1).
+- 19.4 status `realized by task-26.6`. Residual: 17.2 step registration (R1) and AC-2, plus AC-4's recall leg (landed with 25.1 in 0.83.0).
 - The plan-of-plans row 19 note.
 
 ## Proposed Approach {#approach}
@@ -254,7 +291,8 @@ and `README.md` are never memories.
 ### Only organised dirs see new on-disk behaviour (r2 s2) {#layout-marker}
 
 After 26.8 deploys, every project runs the new `rmx`, but plan-27 backs up the other memdirs
-later. So every NEW on-disk behaviour is gated on a marker file, `<memdir>/.memory-layout`. Only
+later. (Since 0.82.0 every project already runs 26.1-26.4 and 26.6. The marker gate is what has
+kept their dirs unchanged, as designed; 26.8's deploy adds 26.5, 26.7 and 26.6's R3 residual.) So every NEW on-disk behaviour is gated on a marker file, `<memdir>/.memory-layout`. Only
 `rmx memory organise --apply` writes that file. It records the ADR-0005 layout version, the
 organise date, and the backup tarball. The marker is a dotfile, so it is never a memory.
 
@@ -314,8 +352,11 @@ Two files claiming one `id` are a counted, named refusal.
 ### The migration is a verb, never a hand-move {#verb}
 
 Task 26.5 adds `rmx memory organise`, as a verb, a CLI command and an MCP tool.
-- **Target store.** Resolved from the memdir's projects slug (`_root_from_projects_slug`,
-  `cli.py:113`, on the UNRESOLVED path). The verb refuses when the cwd's store disagrees (B2).
+- **Target store.** Resolved from the memdir's projects slug (`cli.py::_root_from_projects_slug`,
+  `:161` at `b2f74b0`, on the UNRESOLVED path). By default the cwd is ignored; with
+  `--require-cwd-match` the verb refuses when the cwd's store disagrees (B2; 26.5 AC-1, r2 m3).
+  Which roots the slug can match is stated in
+  [[task-26.5-memory-organise-verb#fresh-candidates]].
 - **Default is preview.**
 - **`--apply`:**
   1. backs up first;
@@ -346,6 +387,8 @@ Task 26.6 builds 19.4.
 
 Task 3.7 lives in a clone at `d02739e`: 54 commits, `cli.py` ±1675, `verbs.py` +1290, still DIRTY
 at its r3 at the time of review. It merges first. Re-read the overlap at 26.5's start.
+**Closed:** 3.7 merged at `91ddbe0` and shipped in 0.81.0. The overlap that matters at 26.5's
+start is now plan-29's ([[task-26.5-memory-organise-verb#fresh-plan29]]).
 
 | file | plan-26 tasks | 3.7 touches? | consequence |
 |---|---|---|---|
@@ -394,7 +437,7 @@ Further ordering rules:
 | [[task-26.2-bridge-move-safety]] | moved file refreshed via the existing `source_path`; duplicate id refused and counted | 26.1 |
 | [[task-26.3-savestate-subfolder]] | writer → `savestates/`; reader, recents and index with legacy fallback | 26.1 |
 | [[task-26.4-savestate-mtype-normalisation]] | a save-state's type comes from its folder/prefix; the rewrite preserves mtime and `updated:` | 26.1, 26.2 |
-| [[task-26.5-memory-organise-verb]] | `rmx memory organise`: memdir-resolved store, backup, `git mv` in tracked dirs, id-aware rollback, check | 26.1-26.4 |
+| [[task-26.5-memory-organise-verb]] | `rmx memory organise`: memdir-resolved store, backup, `git mv` in tracked dirs, id-aware rollback, check. Two parts since 2026-11-27 (Q113 = a): the verb with bug-208 and bug-213, then the bug-220 reroute | 26.1-26.4 |
 | [[task-26.6-compile-subject-hygiene]] | BUILDS 19.4, plus compile scope, casefold, label grade, code-hash staleness | 23.0 (done); 19.6's `cluster_cid` if it merges first |
 | [[task-26.7-memory-index-by-subject]] | BUILDS 19.3 on virtual scores until 19.2 | 26.1, 26.6 |
 | [[task-26.8-refmatrix-live-rollout]] | deploy; measure the one-time re-ingest; back up; organise; re-compile; verify | 26.0-26.7 |
@@ -404,7 +447,8 @@ Further ordering rules:
 
 - **Every task:** RED recorded at HEAD on the production path, using the real CLI or MCP verb in
   task 23.0's sandbox, over a throwaway memory dir and store under a short `mkdtemp()` root (never
-  the live store or live memory dir). GREEN recorded. One mutation per new guard. Implementation
+  the live store or live memory dir). After 29.4 that root comes from
+  `rmx_sandbox.short_root` ([[task-29.4-suite-health#r5]]). GREEN recorded. One mutation per new guard. Implementation
   summary written.
 - **Save-states after the live migration:**
   - `rmx recall-state` shows the newest save-state, which is now read from `savestates/`;
@@ -451,6 +495,12 @@ The consolidated plan runs as a goal that stops at every user step a spec names
 | 26.8 | approval of the ADR-0005 Appendix A text and its edit to `~/.claude/MEMORY-RULES.md`; the forget-flow step 5 decision | AC-8 |
 | 26.8 | any live `--rollback` (only if AC-5 fails) | AC-9 |
 | 26.9 | per-document approval of each pattern doc, and its live AC-5 | [[task-26.9-impression-patterns#ac-5]] |
+
+Proposed on 2026-11-15, and not a gate until it is entered in [[plan-of-plans#decisions]]: the
+user's go for the fleet re-derive that 26.5's release makes necessary
+([[#rev-note-fresh-proposals]], P1). **Entered (Q40 = a, L162; amended 2026-11-27):** one forced
+reingest per store, each with its own go and backup. Refmatrix's is
+[[task-26.8-refmatrix-live-rollout#ac-5b]]. 26.8 AC-8's approval covers three texts (Q115 = a).
 
 ## Revision round 1 (2026-11-09) {#rev-round-1}
 
@@ -587,6 +637,180 @@ rel: derives-from -> [[bsd-spec-t2-b5fe2d3]]
 
 | decision | basis | status |
 |---|---|---|
-| The spec-wave revisions in this file are approved by the lead on the user's pattern (d9co) after ch-bsd bsd-spec-t2 r8 MEH-only (0B/0S/2M), folded at `8ea3230` per L66 with no further round | `workflow/bullshit/2026-11-14-0105-spec-t2-r8-e3cd4c7.md` (over `spec-wave-t2` up to `e3cd4c7`; r1-r7 in the same ledger) | `metadata.status` stays `approved` |
+| The spec-wave revisions in this file are approved by the lead on the user's pattern (d9co) after ch-bsd bsd-spec-t2 r8 MEH-only (0B/0S/2M), folded at `8ea3230` per L66 with no further round | [[bsd-spec-t2-r8-e3cd4c7]] (over `spec-wave-t2` up to `e3cd4c7`; r1-r7 in the same ledger) | `metadata.status` stays `approved` |
 
 rel: derives-from -> [[bsd-spec-t2-r8-e3cd4c7]]
+
+## Revision note (2026-11-15, freshness) {#rev-note-fresh}
+
+This revision makes the approved T2 specs ready to merge to `master`: tasks 26.5, 26.7, 26.8 and
+26.9, the R3 residual of 26.6, ADR-0005 and [[plan-27-memory-fleet-rollout]]. They were approved
+on 2026-11-14 on branch `spec-wave-t2` (`0fd8a2f`) and never merged. `master` has moved since
+their base (`1cf3b9f`): 0.83.0 shipped bug-212 and bug-216, and 0.84.0 shipped bug-241 and
+bug-240, the scan-prompt order and the STM gate.
+
+What was done: {#rev-note-fresh-lead}
+- `master` (`b2f74b0`) was merged into the branch, with no conflict.
+- Every file, function, line, test name and sha the specs cite was re-read at `b2f74b0`.
+- The T2 findings of [[plan-review-fable-2026-11-14-memory]] and
+  [[plan-review-fable-2026-11-14-queue]] were folded.
+- The interactions with plan-29 and plan-31 were written down.
+- No test was run. No `src/` or test file was edited. No store was opened; fleet facts were
+  read from files.
+
+Where a fold needs a rule that no ruling or decision records, the spec carries it marked
+**proposed**, and it is listed in [[#rev-note-fresh-proposals]]. Status is unchanged
+(`approved`).
+
+rel: derives-from -> [[plan-review-fable-2026-11-14-memory]]
+rel: derives-from -> [[plan-review-fable-2026-11-14-queue]]
+rel: depends-on -> [[plan-of-plans#freeze]]
+rel: depends-on -> [[orchestration#planning]]
+
+### What was folded, by spec {#rev-note-fresh-fold}
+
+| spec | folded | detail |
+|---|---|---|
+| 26.5 | Memory review s5, s7, s8, s10, s11, s21; 0.84.0's routing; the derive flip; the wrap-only list re-run; plan-29 and plan-31 | [[task-26.5-memory-organise-verb#rev-note-fresh]] |
+| 26.6 (R3 residual) | The header says what is merged; the recall leg shipped with 25.1 | [[task-26.6-compile-subject-hygiene#rev-note-fresh]] |
+| 26.7 | AC-0 says how the organised copy comes to exist | [[task-26.7-memory-index-by-subject#rev-note-fresh]] |
+| 26.8 | Memory review s7, s9, s12; the release procedure; the derive flip; counts re-read | [[task-26.8-refmatrix-live-rollout#rev-note-fresh]] |
+| 26.9 | Memory review s22; five conflicts with the live ledger fold, and a proposed reconciliation | [[task-26.9-impression-patterns#rev-note-fresh]] |
+| ADR-0005 | The resolver's candidate set stated; Q8 closed; the status change proposed | [[refmatrix/adr-0005-memory-dir-layout#amend-2026-11-15]] |
+| plan-27 and 27.0-27.6 | Memory review b3, s7, s8, s9, s13, s21, s30 | [[plan-27-memory-fleet-rollout#rev-note-fresh]] |
+| this plan | The order under the freeze; `#measured` marked as history; the verb's default restated; 3.7's overlap closed; the recall leg | [[#measured-history]], [[#verb]], [[#overlap-37]], [[#plan-19]] |
+| every spec with a `#q8-b` section | Closed: Q8 = a (D-Q1 final) | the sections |
+
+{#rev-note-fresh-fold-table}
+
+### What was re-read, and what moved {#rev-note-fresh-cites}
+
+Each spec's own note lists its moved cites. In this file:
+
+| cited | at `b2f74b0` |
+|---|---|
+| `cli.py:113` (`_root_from_projects_slug`) | `cli.py:161` |
+| `verbs.py:983` (recall excludes only `session/*`) | recall also hides subjects and never returns a stale one: `verbs.py:1107-1124` |
+| [[#measured]]'s cites (`handoff.py:371-373`, `:491`, `:104`, `:228`; `memory_index.py:232`; `ingest_gmd.py:956`, `:1386`, `:44`, `:860`, `:1033`; `consolidate.py:630-645`) | not re-pointed: they record the code of 2026-11-08, before 26.1-26.4 and 26.6 changed it |
+| [[#overlap-37]] (3.7 at `d02739e`, unmerged) | merged at `91ddbe0`, 0.81.0 |
+| "Sequencing: 3.7 → plan-26 → plan-25 → plan-24" | the freeze's order ([[plan-of-plans#freeze]]) |
+| the 33 shas the T2 specs cite | all exist and are reachable from `b2f74b0` |
+
+{#rev-note-fresh-cites-table}
+
+Counts taken for this revision, and how: {#rev-note-fresh-counts}
+- **Direct callers.** A syntax-tree walk over `tests/`, `eval/` and `scripts/`, run at
+  `b556bf3` and at `b2f74b0` ([[task-26.5-memory-organise-verb#fresh-callers]]): five new files.
+- **The memdir.** A directory listing on 2026-11-15: 328 top-level memory files, 83 impressions
+  ([[task-26.8-refmatrix-live-rollout#counts-reread-1115]]).
+- **The ledger.** `wc`, and a count of bullets and anchors
+  ([[task-26.9-impression-patterns#fresh-ledger]]).
+- **The fleet.** The LaunchAgents directory (8 daemon labels), the registry file (3 roots), and
+  `.refmatrix/` checked at the nine known roots
+  ([[task-27.1-fleet-inventory#fresh-registered]]). No tree was walked.
+
+### plan-29: which T2 acceptance criteria move {#rev-note-fresh-plan29}
+
+plan-29 runs first, so every T2 task is built on its result. The detail is in
+[[task-26.5-memory-organise-verb#fresh-plan29]] and [[task-26.5-memory-organise-verb#fresh-bounds]].
+
+| plan-29 task | T2 criteria that move | how |
+|---|---|---|
+| 29.5 (the split) | 26.5 [[task-26.5-memory-organise-verb#files]]; 26.7 and 27.0 files | `cli.py` becomes `cli/memory_cmds.py`, `cli/ingest_cmds.py`, `cli/session_cmds.py` and `cli/__init__.py`. `_root_from_projects_slug` moves to a library module. `daemon.py` and `ingest.py` are not split |
+| 29.3 slice h | 26.5 AC-1 ("one bridge parameter") and its mutation | The bridge leaves the CLI and takes its root from a write context. The layering census has an empty allow list, so `memory_organise.py` and `memory_reroute.py` may not import `refmatrix.cli` |
+| 29.3 slices a, c, d, e, f, g | 26.5 AC-4, AC-7, R-220c; 27.0 AC-7, AC-8 | Git through `run_git`; handlers classified; one transport classifier; explicit `timeout` and `retries`; the refusal's remedy; one partition default |
+| 29.2 | 26.5 files | A new write method joins the writer Protocol; `verbs.py` and `handoff.py` are under the strict gate |
+| 29.4 | 26.5 AC-220's bounds, (k), (t); every "short `mkdtemp()` root" in 26.5, 26.7, 26.9, 27.0 | No elapsed-time assertion; ordering checks; daemons registered with the reaper; roots from `rmx_sandbox.short_root`; tiers derived; the runner is `scripts/ptest.sh` |
+| 29.6 | Every `file.py:N` in the T2 specs; 26.5's "wrap `run` at `daemon.py:3376`" | Rewritten once to `file.py::symbol`. The cites this revision re-pointed carry their symbol for that pass. The `daemon.py:3376` site holds at `b2f74b0` and gets its owner check after 29.2 and 29.3 |
+
+{#rev-note-fresh-plan29-table}
+
+### plan-31: which T2 acceptance criteria move {#rev-note-fresh-plan31}
+
+plan-31's task specs are in flight on other branches. This is read from the plan only.
+
+| plan-31 task | T2 criteria that move | how |
+|---|---|---|
+| 31.6 (one wikilink resolver) | 26.5 AC-220 (e) with [[task-26.5-memory-organise-verb#fresh-rel]]; 27.0 AC-1 and AC-4; 27.2 AC-1; 27.2a's converted `rel:` edges | They bind, list or rewrite references. They follow the one resolver and the forms it makes legal. 31.6 also edits `ingest_gmd.py` |
+| 31.2 (purge and learned rows) | 26.5 AC-220 (c), (e), (g): "0 twins" | A twin can be protected or carry learned rows. "0 twins" holds only if 31.2's rule lets it go, with its learned rows moved or removed through the audited path |
+| 31.1 (non-string frontmatter id) | 26.5 AC-2's `unplaceable`; AC-220 (i)'s injected raise | A refused file is named, not fatal. A list-valued `id:` stops being an input that makes the GMD pass raise |
+| 31.3 (ledger bullets carry an anchor) | 26.9 AC-3 | The fold's output must pass the lint |
+| 31.4 (standing lint warnings) | none | This revision adds no lint warning class |
+
+{#rev-note-fresh-plan31-table}
+
+### Proposals for the lead {#rev-note-fresh-proposals}
+
+None of these is decided. Each needs a ruling, or a decision entered in
+[[plan-of-plans#decisions]], before a spec states it as a rule. Where a spec carries the text
+already, it is marked proposed there. The plan-27 items are in
+[[plan-27-memory-fleet-rollout#rev-note-fresh-proposals]].
+
+- **P1, for the user: the fleet re-derive after 26.5's release.** 26.5 edits `ingest.py` and
+  `ingest_gmd.py`, so its release leaves every store behind code for `ingest`, `semantic`,
+  `gmd` and `sessions` ([[task-26.5-memory-organise-verb#fresh-derive]]). It changes stores on
+  disk, so it is the user's.
+  - (a) One window. 31.1, 31.6 and 26.5 all edit `ingest_gmd.py`. Land the three before one
+    forced reingest per store: refmatrix's in 26.8, each other store's in its plan-27 window.
+  - (b) Re-derive after each of those releases.
+  - (c) Re-derive nothing; stores read behind code until their next forced reingest.
+
+  Recommended: (a). One 63-minute reingest of refmatrix instead of three, and each store is
+  touched once, behind the backup plan-27 already takes. {#p1}
+- **P2: the twin purge keeps `rel:` edges (R-220f), and the probe it waits on.** The rule and
+  its AC legs are in [[task-26.5-memory-organise-verb#fresh-rel]]. Ruling L106 ordered a probe
+  of cross-partition `rel:` binding first; no report of it is on `master`. Recommended: accept
+  R-220f, and dispatch the probe (one throwaway store, two partitions, one doc with a `rel:` to
+  a memory id) before 26.5's RED. {#p2}
+- **P3: the cwd's root is not a resolver candidate.**
+  [[task-26.5-memory-organise-verb#fresh-candidates]]. Recommended: yes. The answer then does
+  not depend on where the caller stands, and an unregistered store is a named error with its
+  fix. {#p3}
+- **P4: the exit status of an apply whose bridge was deferred.**
+  [[task-26.5-memory-organise-verb#fresh-deferred]]. Recommended: L98's rule. A deferral is
+  not a failure; the DEFERRED line and a non-zero `--check` carry it. {#p4}
+- **P5: "not confirmed" only for a `ReplyTimeout`.**
+  [[task-26.5-memory-organise-verb#fresh-classifier]]. Recommended: yes, in
+  `classify_transport_error`, which stays the one classifier. It changes that function's words
+  for a connect timeout on a write, for its existing callers too. {#p5}
+- **P6: a detached job with failed or unconfirmed groups ends `error`.**
+  [[task-26.5-memory-organise-verb#fresh-job-error]]. Recommended: yes, by L114's precedent:
+  one verdict on the CLI and on the job. {#p6}
+- **P7: 26.9's R1, R3 and R4 against the live ledger fold.**
+  [[task-26.9-impression-patterns#fresh-ledger]], items (a) to (f). R3 as approved removes the
+  ledger's pointer lines, which are its anchors. Recommended: adopt (a) to (f). Within (c), R3's
+  run-based window replaces the 50-line count. This rewrites an approved requirement, so it
+  wants a ch-bsd look of its own. {#p7}
+- **P8: ADR-0005 becomes Accepted at this merge.** Its decision has been deployed since 0.82.0
+  (26.1-26.4, 26.6). The 2026-11-13 amendments and the appendix stay marked as not yet built or
+  not yet approved. The rows in the ADR overview and in `docs/INDEX.md` change with it.
+  Recommended: yes. The edit is three lines and was left for the lead's word. {#p8}
+- **P9: split 26.5 (memory review o5; it amends ruling L37).** The review proposed building the
+  verb first and the bug-220 reroute second, so that the rollout does not wait on the reroute.
+  There is now a second reason: the reroute is the part that edits the derive-pass modules. A
+  first half with no such edit could release, and 26.8 could organise refmatrix's dir, with no
+  derive flip; the second half would ride P1's window. One thing must be checked first: R-264a
+  (bug-213) names `ingest_gmd.py` too, and 26.8 needs R-264b's repair. Recommended: split along
+  "edits a derive-pass module or not", once that check says which half R-264 falls in. {#p9}
+
+- **P10: a non-GMD file in a memdir, on the sync route.** A gap in 26.5 as approved, found on
+  the re-read: `sync._sync_one` registers it as a plain doc before R-220b's classifier can see
+  it ([[task-26.5-memory-organise-verb#fresh-sync-plain]]). Recommended: fold it, with one more
+  file in AC-220 (i)'s fixture. {#p10}
+
+### Choices made in this revision {#rev-note-fresh-choices}
+
+1. **Hand re-pointing, against the queue review's "do not hand-repoint".** The review said to
+   wait for 29.6's tool. The lead's brief for this revision said to fix the stale cites now.
+   Chosen: fix them now, and write each with its symbol, so that 29.6's one pass rewrites them
+   and lists none as unresolvable. {#choice-1}
+2. **History is not re-pointed.** [[#measured]], ADR-0005's context, the revision tables of
+   earlier rounds and the built part of 26.6 keep their cites: they describe the code as it
+   was. Each is marked. {#choice-2}
+3. **Review findings that state a fact are folded; those that need a new rule are proposed.**
+   s7, s8, s9, s11, s12, s13, s22, s30 and b3 follow from shipped behaviour or from the user's
+   words and are folded as requirements with their tests. s10, part of s21 and part of s5 need
+   a rule, and are P2, P3 and P5. {#choice-3}
+4. **26.9 is merged with R3 unresolved.** The conflict is named in the spec and R3 is marked
+   not ready for RED. The alternative was to hold 26.9 out of the merge. Chosen: merge, because
+   26.9 runs last (after 26.8) and the ruling can come before it. {#choice-4}

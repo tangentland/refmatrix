@@ -26,7 +26,7 @@ from the clone's files.
 - Hooks: change `hooks.py` / `search_hooks.py` templates + tests, then `rmx install-hooks --apply`
   in this repo so `.claude/settings.json` matches; never hand-edit the rmx block.
 - The lead bumps the version in the release commit; never on a task branch
-  (`workflow/ORCHESTRATION.md` `#release` step 1).
+  (the `release-deploy` skill; `workflow/ORCHESTRATION.md` `#release`).
 - Docstrings carry the WHY and the incident date. No `2>/dev/null`/`|| true` in generated
   memory-path hooks; no bare `except: pass` on write paths.
 - Verify with `.venv-eval/bin/python -m pytest <file> 2>&1 | tee workflow/review-output/<name>.log`.
@@ -34,7 +34,7 @@ from the clone's files.
 
 ## Self-audit before you report done (mandatory, L166)
 
-Answer the ten questions in `workflow/SELF_AUDIT.md` in your summary, using its `## Self-audit`
+Answer the ten questions of the `self-audit` skill (`workflow/SELF_AUDIT.md`) in your summary, using its `## Self-audit`
 form, with evidence (command + output, grep list, test node). "N/A" needs a reason. An
 unanswered question blocks the merge. The questions are ch-bsd's recurring findings: running the
 real path, the test reaching the wiring, the census of callers and siblings, the whole path

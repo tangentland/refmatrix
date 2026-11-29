@@ -1,0 +1,43 @@
+# local-lane slot=rmxtest6 sha=d9bfe45a51cc6f3ee33c9aaadb67cc2cfee405fc start=2026-11-26 14:09:30 load={ 7.84 17.04 18.79 }
+pyc-guard: recompiled 26 timestamp pyc(s) under /Users/rmxtest6/lane/runs/u1-mut-M4b-window.FJ1x/src/refmatrix as checked-hash (bug-037)
+F                                                                        [100%]
+=================================== FAILURES ===================================
+___________________ test_mode_counts_only_the_last_20_events ___________________
+
+uo = {'cue_ids': {13, 14, 15, 18, 19, 20, ...}, 'daemon': <tests.task21_1_support.SandboxDaemon object at 0x107900c20>, 'root': PosixPath('/private/tmp/rmx-mrzlqm8_/r/1/.refmatrix')}
+
+    def test_mode_counts_only_the_last_20_events(uo):
+        """D2b's window (M4b's first leg): a ring of 5 Edits, 20 Reads, then one prompt (the
+        generated input hook) gives `mode_n` 20, read 19, edit 0: the counts are the last 20 ring
+        events before the call, not the whole ring, and an input event counts toward the window
+        (lead ruling T2: every ring event counts, inputs included)."""
+        root = uo["root"]
+        s = _sid("mode20")
+        proj = root.parent
+        n = 0
+        for i in range(5):
+            n += 1
+            tool_call(root, s, "Edit", {"file_path": str(proj / f"notes/w_{i}.txt"),
+                                        "old_string": "a", "new_string": "b"}, n)
+        for i in range(20):
+            n += 1
+            tool_call(root, s, "Read", {"file_path": str(proj / f"notes/r_{i}.txt")}, n)
+        _input(root, s, "a prompt between the reads and the call")
+        c = Call(root, "scan_prompt", SCAN_PROMPT, s)
+        rows = c.stage("delivered")
+        assert rows, "fixture: no delivered row"
+        for e in rows:
+>           assert e.get("mode_n") == 20 and (e.get("mode") or {}).get("read") == 19 and \
+                (e.get("mode") or {}).get("edit") == 0, (
+                f"D2b/T2: mode over the last 20 ring events (19 Reads + 1 input) should be read 19, "
+                f"edit 0, mode_n 20; got mode={e.get('mode')} mode_n={e.get('mode_n')}")
+E           AssertionError: D2b/T2: mode over the last 20 ring events (19 Reads + 1 input) should be read 19, edit 0, mode_n 20; got mode={'read': 20, 'search': 0, 'edit': 5, 'bash': 0, 'test': 0, 'agent': 0, 'other': 1} mode_n=26
+E           assert (26 == 20)
+E            +  where 26 = <built-in method get of dict object at 0x107d40fc0>('mode_n')
+E            +    where <built-in method get of dict object at 0x107d40fc0> = {'arm': 'delivered', 'block_id': 'scan-prompt', 'block_sha': '62798e4bf7ce7b4d400f7484458aaac37b66b9871c633f5c0e9ba3559af95db9', 'body_bytes': None, ...}.get
+
+tests/test_use_observations.py:793: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_use_observations.py::test_mode_counts_only_the_last_20_events
+1 failed in 19.77s
+exit 1

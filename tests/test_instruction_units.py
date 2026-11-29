@@ -31,6 +31,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import uuid
 from pathlib import Path
 
@@ -62,28 +63,34 @@ _TEXT = {"sample-deny": "SAMPLE-DENY-TEXT", "sample-gate": "SKILL-CHECKLIST-SENT
 _PREFILTER = {"sample-deny": "rmfoo", "sample-gate": "shipit", "sample-context": "migrations/"}
 
 
-@pytest.fixture(scope="module")
-def _no_check_pp(tmp_path_factory) -> str:
-    """The child PYTHONPATH of a refmatrix that ships no packaged check (`build_no_check_site`):
-    under L304 (5) every packaged check compiles into every project."""
-    return u.overlay_pythonpath(u.build_no_check_site(tmp_path_factory.mktemp("nocheck")))
+def _packaged_unit_ids() -> "set[str]":
+    """The ids of the units this checkout's package ships (none before I1.c / I1.d)."""
+    from refmatrix import instructions
+    return {x.id for x in instructions.load_layers(u.REPO).units if x.layer == "packaged"}
 
 
-def test_apply_compiles_local_units(proj, _no_check_pp):
+def test_apply_compiles_local_units(proj):
     """AC-1: after `--apply` the compiled file holds each local unit (one of each kind the
     probes allow) with its bindings, text and sha, sorted, and each event's prefilter; a second
     `--apply` writes identical bytes. The gate's text is the skill's `#checklist` section,
-    copied in at compile, and nothing beyond it. Run on a refmatrix that ships no packaged
-    check (task-I1.e, L304 (5), L307 (B)), so the table holds the local units and only them."""
+    copied in at compile, and nothing beyond it."""
     root, p = proj
     u.install_local(p)
-    r = u.apply(root, PYTHONPATH=_no_check_pp)
+    r = u.apply(root)
     assert r.returncode == 0, u.out_of(r)
     data = _compiled(p)
     units = data["units"]
     ids = [x["id"] for x in units]
     assert ids == sorted(ids), f"units are not sorted by id: {ids}"
-    assert set(ids) == set(u.LOCAL_SAMPLES), ids
+    # task-I1.c: packaged units (the template denies and `practice/tdd`) compile into every
+    # project; H1.b's pack cells only where their stack is. So the table is every local sample
+    # plus packaged units only.
+    packaged = {u.frontmatter(f)[0]["id"] for f in _packaged_unit_files()}
+    assert set(u.LOCAL_SAMPLES) <= set(ids), sorted(set(u.LOCAL_SAMPLES) - set(ids))
+    assert set(ids) - set(u.LOCAL_SAMPLES) <= packaged, sorted(set(ids) - set(u.LOCAL_SAMPLES)
+                                                               - packaged)
+    # task-I1.d (L303): exactly the local samples beside the packaged units the loader sees
+    assert set(ids) - _packaged_unit_ids() == set(u.LOCAL_SAMPLES), (sorted(_packaged_unit_ids()), ids)
     by_id = {x["id"]: x for x in units}
     for uid, kind in _KIND.items():
         unit = by_id[uid]
@@ -103,7 +110,7 @@ def test_apply_compiles_local_units(proj, _no_check_pp):
     for uid, lit in _PREFILTER.items():
         assert lit in pre, (uid, lit, data["prefilter"])
     first = u.compiled_bytes(p)
-    r2 = u.apply(root, PYTHONPATH=_no_check_pp)
+    r2 = u.apply(root)
     assert r2.returncode == 0, u.out_of(r2)
     assert u.compiled_bytes(p) == first, "a second --apply wrote different bytes"
 
@@ -413,7 +420,10 @@ def _through_the_command(path: Path, unit, side: str, index: int, outcome, tmp_p
         return
     root, proj = u.sandbox()
     fm, _ = u.frontmatter(path)
-    if u.SAMPLE in path.parents:
+    if u.CHECKOUT_LOCAL in path.parents:
+        # task-I1.c AC-1: this checkout's local layer, every unit of it, as the project's.
+        u.install_checkout_local(proj)
+    elif u.SAMPLE in path.parents:
         ids = [unit.id]
         frm = fm["unit"].get("from")
         if frm:
@@ -421,6 +431,10 @@ def _through_the_command(path: Path, unit, side: str, index: int, outcome, tmp_p
         u.install_local(proj, tuple(ids))
     elif u.DISPATCH in path.parents:
         u.install_dispatch(proj, unit.id)
+    elif u.CHECKOUT_CLAUDE in path.parents:
+        # task-I1.c / I1.d AC-1: this checkout's local layer, whole (a gate's `from:` skill is
+        # local too, or packaged and read from the package).
+        u.install_checkout_local(proj)
     r = u.apply(root)
     assert r.returncode == 0, f"fixture: --apply failed: {u.out_of(r)[-1500:]}"
     hooks = u.dispatch_hooks(proj)
@@ -443,11 +457,20 @@ def _through_the_command(path: Path, unit, side: str, index: int, outcome, tmp_p
                 for _e, hk in u.dispatch_hooks_of(hooks, ev_in["hook_event_name"], ev_in)]
 
     if side == "pass":
+        # task-I1.c: the packaged units compile into every project, so a pass envelope proves
+        # that THIS unit does not fire (its text absent, no delivery row of its id); another
+        # unit may deliver on the same call (a pytest pass fixture of R001 meets R047).
+        n0 = len(u.ledger_rows(u.ledger_path(root))[0])
         for r in every_entry(env_in):
-            u.assert_nothing(r, where)
+            _assert_not_this(r, first, where)
+            _assert_not_from(r, unit.id, where)
         if is_pre:
             for r in every_entry(u.as_post(env_in)):
-                u.assert_nothing(r, where + " (PostToolUse)")
+                _assert_not_this(r, first, where + " (PostToolUse)")
+                _assert_not_from(r, unit.id, where + " (PostToolUse)")
+        mine = [x for x in u.ledger_rows(u.ledger_path(root))[0][n0:]
+                if x.get("unit") == unit.id and x.get("outcome") in _DELIVERED]
+        assert not mine, f"{where}: the pass envelope delivered the unit: {mine}"
         return
     if outcome == "post":
         if is_pre:
@@ -474,6 +497,29 @@ def _through_the_command(path: Path, unit, side: str, index: int, outcome, tmp_p
         assert "permissionDecision" not in out, (where, out)
         return
     raise AssertionError(f"{where}: unexpected outcome {outcome!r}")
+
+
+# Ledger outcomes that say a unit was delivered on the call (ADR-0007 #ledger-row).
+_DELIVERED = ("denied", "gated", "asked", "injected")
+
+
+def _assert_not_this(r, first: str, where: str) -> None:
+    """The call was not blocked (exit 0) and its output, if any, does not carry this unit."""
+    assert r.returncode == 0, (where, r.returncode, r.stderr.decode()[-800:])
+    out = r.stdout.decode("utf-8", "replace")
+    assert first not in out, f"{where}: the pass envelope fired the unit: {out[:600]!r}"
+
+
+def _assert_not_from(r, uid: str, what: str) -> None:
+    """A dispatcher entry's answer carries nothing from unit `uid` (exit 0; its `[rmx <kind>:
+    <uid>]` label absent)."""
+    assert r.returncode == 0, (what, r.returncode, r.stderr.decode()[-800:])
+    out = u.hso(r)
+    if out is None:
+        return
+    body = str(out.get("permissionDecisionReason") or out.get("additionalContext") or "")
+    assert uid not in re.findall(r"\[rmx [^:\]]+: ([^\]]+)\]", body), (
+        f"{what}: expected nothing from {uid}, got {r.stdout[:600]!r}")
 
 
 _PLANTED = [
@@ -732,28 +778,1779 @@ def test_replay_names_unmeasurable_binds(case, proj):
     assert _count("hits", out) == 0, out
 
 
-# ---- task-I1.e AC-8: this checkout's local checks compile and prove their binds -------------
+# ---- task-I1.d: the first seven skills, their gates and their preloads ----------------------
+#
+# task-I1.d (plan-32; ADR-0007 #contract #t3-fallbacks #practice-slots #pointers). The spec's
+# table (#skills) is pinned here once and every I1.d test reads it: the layer, the agents whose
+# `skills:` line preloads the skill, its byte limit (#preloads), and each gate as (anchor, tool,
+# who, where, mode, fallback). `where` None: the gate is not bound to a tree. brief and
+# lane-verify are `context` with `fallback: gate` (L243, #context-fallback). A gate's text is the
+# skill's `#<anchor>` section (`from:`), so a gate pointed at the root (M3) is a different unit.
 
-_LOCAL_CHECKS = ("gmd-lint", "fixed-is-reachable", "no-local-mcp", "impressions-cap",
-                 "question-cell")
+_TE, _IM, _AR, _BSD = "ch-test-engineer", "ch-implementer", "ch-architect", "ch-bsd"
+_SKILLS = {
+    "release-deploy": ("L", (), 10_000,
+                       # L329 (1) B1: the version bump as the lead types it (Bash `sed -i`),
+                       # and MultiEdit / Write of the version line, beside the Edit.
+                       (("checklist-release", ("Edit", "MultiEdit", "Write", "Bash"), "main",
+                         "store", "gate", None),
+                        ("checklist-deploy", "Bash", "main", None, "gate", None))),
+    "lane-verify": ("L", (_TE, _IM, _BSD), 6_000,
+                    (("checklist", "Bash", "main", None, "context", "gate"),)),
+    "brief": ("T", (), 6_000, (("checklist", "Agent", "main", None, "context", "gate"),)),
+    "bsd-pass": ("T", (_BSD,), 6_000, (("checklist-lead", "Agent", "main", None, "gate", None),)),
+    "self-audit": ("T", (_IM, _TE, _AR, _BSD), 6_000, ()),
+    "dispatch-red-green": ("P", (_TE, _IM), 6_000, (("lead", "Agent", "main", None, "gate", None),)),
+    "mutation-loop": ("P", (_TE,), 6_000, (("checklist", "Bash", "any", None, "gate", None),)),
+}
+# L303 (3): a skill's unit id IS its GMD `id:` (`instructions._parse`), and the packaged
+# self-audit skill's `self-audit` is `workflow/SELF_AUDIT.md`'s id, so a tree that ingests both
+# merges them on one doc. The skill keeps its NAME (`name:`, its directory, the agents'
+# `skills:` lines); its id, and so its unit id, is `skill-self-audit`.
+_UNIT_ID = {"self-audit": "skill-self-audit"}
+_PRACTICE_SKILLS = ("dispatch-red-green", "mutation-loop")
+_PRACTICE_SLOT = {"dispatch-red-green": "dispatch", "mutation-loop": "proof"}
+_GATES = [(sid, g[0]) for sid, spec in _SKILLS.items() for g in spec[3]]
+_PRELOAD_LIST_MAX = 24_000
 
 
-@pytest.mark.parametrize("uid", _LOCAL_CHECKS)
-def test_this_checkouts_local_units(uid):
-    """task-I1.e AC-8. Each of refmatrix's own checks (layer L, `.claude/checks/<id>.md`) loads,
-    and its `fire` and `pass` envelopes go through the fixture runner: `fire` gives `check`,
-    `pass` nothing. (Its `run:` file is checked in `tests/test_instruction_checks.py::
-    test_first_checks_table`.) HEAD: the file does not exist."""
+def _skill_file(sid: str) -> Path:
+    return u.LAYER_SKILLS[_SKILLS[sid][0]] / sid / "SKILL.md"
+
+
+def _gate_files(sid: str, anchor: str) -> "list[Path]":
+    """The trigger unit(s) of the skill's layer whose `from:` is `<sid>#<anchor>`."""
+    base = u.LAYER_TRIGGERS[_SKILLS[sid][0]]
+    if not base.is_dir():
+        return []
+    return [p for p in u.unit_files(base)
+            if u.frontmatter(p)[0]["unit"].get("from") == f"{sid}#{anchor}"]
+
+
+@pytest.mark.parametrize("sid", sorted(_SKILLS))
+def test_first_skills_are_units(sid):
+    """task-I1.d AC-1 / #skill-units / #preloads: each of the seven skills is a skill unit in
+    its layer, within its byte limit, carrying one `SubagentStart` bind `who: agent:<type>` per
+    agent that preloads it and none for any other agent; each gate is ONE trigger unit of the
+    same layer whose `from:` names the skill's checklist anchor, bound to the tool, `who` and
+    `where` of the spec's table, in its mode (brief and lane-verify: `context` with
+    `fallback: gate`, L243). Every packaged file carries `metadata.version: 1.0.0` (L241), and
+    a packaged skill has its generated copy under this checkout's `.claude/skills/`."""
     from refmatrix import instructions
-    p = u.REPO / ".claude" / "checks" / f"{uid}.md"
-    assert p.is_file(), f"AC-8: {p.relative_to(u.REPO)} does not exist"
-    unit = instructions.load_unit(p)
-    assert unit.kind == "check", unit.kind
-    results = instructions.run_fixtures(unit)
-    assert {x.side for x in results} == {"fire", "pass"}, results
-    for x in results:
-        assert x.ok, f"{uid} {x.side}[{x.index}]: {x.reason}"
-        if x.side == "pass":
-            assert not x.outcome, (uid, x)
+    layer, preloaded, limit, gates = _SKILLS[sid]
+    path = _skill_file(sid)
+    assert path.is_file(), f"skill `{sid}` ({layer}) is not at {path.relative_to(u.REPO)}"
+    unit = instructions.load_unit(path)
+    want_id = _UNIT_ID.get(sid, sid)
+    assert unit.id == want_id and unit.kind == "skill", (
+        f"skill `{sid}`: unit/GMD id {unit.id!r}, kind {unit.kind!r}; want {want_id!r}, skill")
+    size = path.stat().st_size
+    assert size <= limit, f"{sid}: SKILL.md is {size:,} B; the limit is {limit:,} B (#preloads)"
+    fm, _ = u.frontmatter(path)
+    assert fm.get("name") == sid, f"skill `{sid}`: its `name:` is {fm.get('name')!r}"
+    agents = {str(b.get("who"))[len("agent:"):] for b in unit.bind
+              if b.get("event") == "SubagentStart" and str(b.get("who", "")).startswith("agent:")}
+    assert agents == set(preloaded), (
+        f"{sid}: SubagentStart binds name {sorted(agents)}; the preload list is "
+        f"{sorted(preloaded)} (#skill-units)")
+    if layer in ("T", "P"):
+        assert str((fm.get("metadata") or {}).get("version")) == "1.0.0", (
+            f"{sid}: a packaged skill carries metadata.version: 1.0.0 (L241): {fm.get('metadata')}")
+        copy = u.CHECKOUT_CLAUDE / "skills" / sid / "SKILL.md"
+        assert copy.is_file(), f"{sid}: no generated copy at {copy.relative_to(u.REPO)}"
+    for anchor, tool, who, where, mode, fallback in gates:
+        files = _gate_files(sid, anchor)
+        assert len(files) == 1, (
+            f"{sid}#{anchor}: expected one gate unit in {u.LAYER_TRIGGERS[layer]} whose `from:` "
+            f"is `{sid}#{anchor}`; found {[str(f) for f in files]}")
+        gate = instructions.load_unit(files[0])
+        assert gate.kind == "inject", (sid, anchor, gate.kind)
+        assert instructions.section(unit.body, anchor), f"{sid} has no `{{#{anchor}}}` section"
+        # `tool` is one tool or a set (L329 (1)): every bind names tools of the set, and every
+        # tool of the set is reached by some bind.
+        tools = (tool,) if isinstance(tool, str) else tuple(tool)
+        for t in tools:
+            assert any(re.fullmatch(str(b.get("tool")), t) for b in gate.bind), (
+                f"{gate.id}: no bind reaches the tool {t} ({sid}#{anchor} binds {tools})")
+        for i, b in enumerate(gate.bind):
+            where_b = f"{gate.id} bind[{i}]"
+            assert b.get("event") == "PreToolUse", (where_b, b)
+            assert any(re.fullmatch(str(b.get("tool")), t) for t in tools), (
+                where_b, "tool", b.get("tool"), tools)
+            assert b.get("who", "any") == who, (where_b, "who", b.get("who", "any"), who)
+            if where is not None:
+                assert b.get("where") == where, (where_b, "where", b.get("where"), where)
+            assert b.get("mode") == mode, (where_b, "mode", b.get("mode"), mode)
+            assert b.get("fallback") == fallback, (where_b, "fallback", b.get("fallback"), fallback)
+        if layer in ("T", "P"):
+            gfm, _ = u.frontmatter(files[0])
+            assert str((gfm.get("metadata") or {}).get("version")) == "1.0.0", (
+                f"{gate.id}: a packaged trigger carries metadata.version: 1.0.0 (L241)")
+
+
+def test_practice_tdd_names_its_slots():
+    """task-I1.d #skills / ADR-0007 #practice-slots: the practice manifest (`practice.md`, id
+    `practice-tdd`, one anchor per unit, L241's version) fills the `dispatch` slot with
+    dispatch-red-green and the `proof` slot with mutation-loop."""
+    p = u.PRACTICE_TDD / "practice.md"
+    assert p.is_file(), f"no practice manifest at {p.relative_to(u.REPO)}"
+    fm, body = u.frontmatter(p)
+    assert fm.get("id") == "practice-tdd", fm.get("id")
+    assert str((fm.get("metadata") or {}).get("version")) == "1.0.0", fm.get("metadata")
+    for sid, slot in _PRACTICE_SLOT.items():
+        assert "{#" + sid + "}" in body, f"practice.md has no anchor for its unit `{sid}`"
+        lines = [ln for ln in body.splitlines() if sid in ln and re.search(rf"\b{slot}\b", ln)]
+        assert lines, f"practice.md does not put `{sid}` in its `{slot}` slot on one line"
+
+
+_GMD_ID_RE = re.compile(r"^id:\s*['\"]?([^'\"\s]+)", re.M)
+
+
+def _repo_gmd_ids() -> "dict[str, list[str]]":
+    """{GMD id: [file]} of this repository's GMD docs outside the package (`docs/`,
+    `workflow/`, the top-level and `.claude/` markdown), read from each frontmatter."""
+    out: "dict[str, list[str]]" = {}
+    files = [*u.REPO.glob("*.md"), *(u.REPO / ".claude").glob("*.md"),
+             *(u.REPO / "docs").rglob("*.md"), *(u.REPO / "workflow").rglob("*.md")]
+    for p in files:
+        try:
+            head = p.read_text(encoding="utf-8", errors="replace")[:2000]
+        except OSError:
+            continue
+        if not head.startswith("---\n") or 'gmd: "0.1"' not in head.split("\n---", 1)[0]:
+            continue
+        m = _GMD_ID_RE.search(head.split("\n---", 1)[0])
+        if m:
+            out.setdefault(m.group(1), []).append(str(p.relative_to(u.REPO)))
+    return out
+
+
+@pytest.mark.parametrize("planted", [False, True], ids=["packaged-skills", "planted-collision"])
+def test_packaged_skill_ids_do_not_collide(planted):
+    """L303 (3): no packaged skill's GMD id is the id of another GMD doc of this repository
+    (the packaged self-audit skill and `workflow/SELF_AUDIT.md` were both `self-audit`): a tree
+    that ingests both would merge them on one doc node. The planted case adds a skill whose id
+    is SELF_AUDIT.md's and must be reported."""
+    from refmatrix import instructions
+    repo_ids = _repo_gmd_ids()
+    assert "self-audit" in repo_ids, f"fixture: workflow/SELF_AUDIT.md's id not found"
+    ids = {x.id: x.where for x in instructions.load_layers(u.REPO).units
+           if x.kind == "skill" and x.layer == "packaged"}
+    if planted:
+        ids = {"self-audit": "planted/skills/self-audit/SKILL.md"}
+    hits = sorted(f"{sid} ({where}) = {repo_ids[sid]}" for sid, where in ids.items()
+                  if sid in repo_ids)
+    if planted:
+        assert hits and hits[0].startswith("self-audit "), "the guard cannot fail"
+        return
+    assert ids, "the package ships no skill"
+    assert not hits, f"a packaged skill's GMD id collides with a repo doc: {hits}"
+
+
+# ---- AC-11: the preload lists and the skills agree -------------------------------------------
+
+def test_preload_lists_match_skill_binds():
+    """task-I1.d AC-11 (M2): for this checkout, each skill unit's `SubagentStart` binds name
+    exactly the agent files whose `skills:` list holds it; a skill added to one side only
+    fails. The four lists are the spec's (#skills), practice skills first (#preloads), and the
+    largest stays under 24,000 B. A forked agent has no file and so no list (P11)."""
+    from refmatrix import instructions
+    layers = instructions.load_layers(u.REPO)
+    assert not layers.errors, [str(e) for e in layers.errors]
+    # Keyed by the skill's NAME (its directory): an agent's `skills:` line names that, and the
+    # unit id may differ from it (L303 (3): `skill-self-audit`).
+    skills = {Path(x.where).parent.name: x for x in layers.units if x.kind == "skill"}
+    binds = {sid: {str(b["who"])[len("agent:"):] for b in x.bind
+                   if b.get("event") == "SubagentStart"
+                   and str(b.get("who", "")).startswith("agent:")}
+             for sid, x in skills.items()}
+    lists = {name: u.agent_skills(p) for name, p in u.agent_files().items()}
+    by_skill: "dict[str, set]" = {}
+    for agent, names in lists.items():
+        for s in names:
+            by_skill.setdefault(s, set()).add(agent)
+    for sid in sorted(set(binds) | set(by_skill)):
+        assert binds.get(sid, set()) == by_skill.get(sid, set()), (
+            f"`{sid}`: its SubagentStart binds name {sorted(binds.get(sid, set()))}, the agent "
+            f"files listing it are {sorted(by_skill.get(sid, set()))}")
+    for sid, (_l, preloaded, _lim, _g) in sorted(_SKILLS.items()):
+        assert by_skill.get(sid, set()) == set(preloaded), (
+            f"`{sid}` is preloaded in {sorted(by_skill.get(sid, set()))}; the spec's list is "
+            f"{sorted(preloaded)}")
+    for agent, names in sorted(lists.items()):
+        practice = [i for i, s in enumerate(names) if s in _PRACTICE_SKILLS]
+        other = [i for i, s in enumerate(names) if s not in _PRACTICE_SKILLS]
+        assert not (practice and other) or max(practice) < min(other), (
+            f"{agent}: practice skills come first in its skills: line: {names}")
+        total = sum(_skill_file(s).stat().st_size for s in names if s in _SKILLS)
+        assert total < _PRELOAD_LIST_MAX, f"{agent}: its preloads are {total:,} B ({names})"
+
+
+# ---- AC-1, AC-5, AC-10: the gates, through the generated dispatcher command ------------------
+#
+# Each case is a real envelope fired through every dispatcher entry the render has, in a sandbox
+# project holding the packaged layer (the clone's package) and this checkout's local units. A
+# case names the gates it expects, in order, as `<skill>#<anchor>`; `()` expects none of the
+# seven skills' gates (another unit, I1.c's denies, may still answer the call). At base no unit
+# exists, the render has no PreToolUse entry, and every expected gate is "not gated".
+
+_LABEL_RE = re.compile(r"\[rmx [^:\]]+: ([^\]]+)\]")
+_DEPLOY_PULL = "git -C ~/refmatrix pull --ff-only origin master"
+_TEST_RUN = (".venv-eval/bin/python -m pytest tests/test_hooks.py -q -p no:cacheprovider 2>&1 "
+             "| tee workflow/review-output/pytest-hooks.log")
+# L329 (1): the 0.87.0 bump, verbatim from the transcript (i1d-r1-B1).
+_VERSION_SED = ("sed -i '' 's/^version = \"0.86.0\"/version = \"0.87.0\"/' pyproject.toml && "
+                "sed -i '' 's/^__version__ = \"0.86.0\"/__version__ = \"0.87.0\"/' "
+                "src/refmatrix/__init__.py")
+
+
+def _deploy_abs_home() -> str:
+    """The absolute-home spelling of the deploy tree, as deploy-from-master names it (its
+    `where: path:/…/refmatrix` bind), so no user name is written into this file."""
+    fm, _ = u.frontmatter(u.CHECKOUT_CLAUDE / "triggers" / "deploy-from-master.md")
+    abs_ = [b["where"][len("path:"):] for b in fm["unit"]["bind"]
+            if str(b.get("where", "")).startswith("path:/")]
+    assert abs_, "fixture: deploy-from-master names no absolute deploy path"
+    return abs_[0]
+
+
+_DEPLOY_ABS = _deploy_abs_home()
+_LANE_RUN = ("scripts/lane-local.sh /Volumes/littlebig/refmatrix-x 0123abcd i1d-x "
+             "tests/test_hooks.py")
+
+
+def _gate_case(case: str, proj: Path, session: str, tmp_path: Path) -> "tuple[dict, tuple]":
+    """(envelope, expected gates in order) of one case."""
+    sub = dict(u.SUBAGENT)
+    nostore = tmp_path / "nostore"
+    if case in ("version-main-nostore",):
+        nostore.mkdir()
+        u.no_store_above(nostore)
+    ver = ('version = "26.3.0"', 'version = "26.4.0"')
+    table = {
+        # release-deploy #checklist-release: an Edit of the version line, main, store tree
+        "version-main-store": (lambda: u.edit_env(proj, session, proj / "pyproject.toml", *ver),
+                               ("release-deploy#checklist-release",)),
+        "version-main-nostore": (lambda: u.edit_env(proj, session, nostore / "pyproject.toml",
+                                                    *ver, cwd=nostore), ()),
+        "pyproject-other-line": (lambda: u.edit_env(proj, session, proj / "pyproject.toml",
+                                                    'name = "a"', 'name = "b"'), ()),
+        # release-deploy #checklist-deploy: the deploy tree's pull, main only
+        "deploy-pull-main": (lambda: u.bash_env(proj, session, _DEPLOY_PULL),
+                             ("release-deploy#checklist-deploy",)),
+        "deploy-pull-subagent": (lambda: u.bash_env(proj, session, _DEPLOY_PULL, **sub), ()),
+        "deploy-status": (lambda: u.bash_env(proj, session, "git -C ~/refmatrix status --short"),
+                          ()),
+        # L329 (4) M1: the deploy pull in every spelling deploy-from-master covers: the
+        # absolute home path, and a `cd` into the deploy tree earlier in the line.
+        "deploy-pull-abs-home": (lambda: u.bash_env(
+            proj, session, f"git -C {_DEPLOY_ABS} pull --ff-only origin master"),
+            ("release-deploy#checklist-deploy",)),
+        "deploy-pull-cd": (lambda: u.bash_env(
+            proj, session, "cd ~/refmatrix && git pull --ff-only origin master"),
+            ("release-deploy#checklist-deploy",)),
+        # L329 (1) B1: the version bump as the lead types it (every bump on record is a Bash
+        # `sed -i`), and MultiEdit / Write of the version line: the release checklist, and NOT
+        # mutation-loop's (its `unless` excludes a version-line edit of the two files).
+        "version-sed-main-store": (lambda: u.bash_env(proj, session, _VERSION_SED),
+                                   ("release-deploy#checklist-release",)),
+        "version-multiedit-main-store": (lambda: u.tool_env(
+            proj, session, "PreToolUse", "MultiEdit",
+            {"file_path": str(proj / "pyproject.toml"),
+             "edits": [{"old_string": ver[0], "new_string": ver[1]}]}),
+            ("release-deploy#checklist-release",)),
+        "version-write-main-store": (lambda: u.tool_env(
+            proj, session, "PreToolUse", "Write",
+            {"file_path": str(proj / "pyproject.toml"),
+             "content": '[project]\nname = "refmatrix"\n' + ver[1] + "\n"}),
+            ("release-deploy#checklist-release",)),
+        "version-sed-subagent": (lambda: u.bash_env(proj, session, _VERSION_SED, **sub), ()),
+        "sed-unrelated-file": (lambda: u.bash_env(
+            proj, session, "sed -i '' 's/^version = \"1\"/version = \"2\"/' docs/notes.md"),
+            ("mutation-loop#checklist",)),
+        # lane-verify #checklist: a test run or a lane script, main only (context → gate, L243)
+        "test-run-main": (lambda: u.bash_env(proj, session, _TEST_RUN), ("lane-verify#checklist",)),
+        "lane-script-main": (lambda: u.bash_env(proj, session, _LANE_RUN),
+                             ("lane-verify#checklist",)),
+        "test-run-subagent": (lambda: u.bash_env(proj, session, _TEST_RUN, **sub), ()),
+        "not-a-test-run": (lambda: u.bash_env(proj, session, "ls tests/ | head -5"), ()),
+        # brief #checklist, then dispatch-red-green #lead (packed after it); bsd-pass for ch-bsd
+        "agent-fg": (lambda: u.agent_env(proj, session, "ch-implementer", form="fg"),
+                     ("brief#checklist", "dispatch-red-green#lead")),
+        "agent-bg": (lambda: u.agent_env(proj, session, "ch-test-engineer", form="bg"),
+                     ("brief#checklist", "dispatch-red-green#lead")),
+        "agent-fork": (lambda: u.agent_env(proj, session, "ch-implementer", form="fork"),
+                       ("brief#checklist", "dispatch-red-green#lead")),
+        "agent-ch-bsd": (lambda: u.agent_env(proj, session, "ch-bsd"),
+                         ("brief#checklist", "dispatch-red-green#lead", "bsd-pass#checklist-lead")),
+        "agent-namespaced-ch-bsd": (lambda: u.agent_env(proj, session, "refmatrix:ch-bsd"),
+                                    ("brief#checklist", "dispatch-red-green#lead",
+                                     "bsd-pass#checklist-lead")),
+        "agent-from-subagent": (lambda: u.agent_env(proj, session, "ch-implementer", **sub), ()),
+        # mutation-loop #checklist: an in-place edit of a file outside the test paths, any context
+        "sed-i-main": (lambda: u.bash_env(proj, session,
+                                          "sed -i '' 's/A/B/' src/refmatrix/hooks.py"),
+                       ("mutation-loop#checklist",)),
+        "perl-pi-subagent": (lambda: u.bash_env(proj, session,
+                                                "perl -pi -e 's/A/B/' src/refmatrix/hooks.py",
+                                                **sub),
+                             ("mutation-loop#checklist",)),
+        "sed-i-test-path": (lambda: u.bash_env(proj, session,
+                                               "sed -i '' 's/A/B/' tests/test_hooks.py"), ()),
+        "sed-n-read": (lambda: u.bash_env(proj, session, "sed -n 1,5p src/refmatrix/hooks.py"),
+                       ()),
+    }
+    build, want = table[case]
+    return build(), want
+
+
+_GATE_CASES = ["version-main-store", "version-main-nostore", "pyproject-other-line",
+               "deploy-pull-main", "deploy-pull-subagent", "deploy-status",
+               "test-run-main", "lane-script-main", "test-run-subagent", "not-a-test-run",
+               "agent-fg", "agent-bg", "agent-fork", "agent-ch-bsd", "agent-namespaced-ch-bsd",
+               "agent-from-subagent", "sed-i-main", "perl-pi-subagent", "sed-i-test-path",
+               "sed-n-read",
+               # L329 (1) B1, (4) M1
+               "version-sed-main-store", "version-multiedit-main-store",
+               "version-write-main-store", "version-sed-subagent", "sed-unrelated-file",
+               "deploy-pull-abs-home", "deploy-pull-cd"]
+
+
+def _gate_sandbox() -> "tuple[Path, Path, dict]":
+    root, proj = u.sandbox()
+    u.install_checkout_local(proj)
+    r = u.apply(root)
+    assert r.returncode == 0, f"fixture: --apply failed: {u.out_of(r)[-1500:]}"
+    return root, proj, u.dispatch_hooks(proj)
+
+
+def _compiled_units(proj: Path) -> "dict[str, dict]":
+    """The compiled table's entries; {} when `--apply` wrote no table (a project with no unit
+    in either layer gets none: the base of this task)."""
+    return u.compiled_units(proj) if (proj / u.COMPILED).exists() else {}
+
+
+def _ours(proj: Path) -> "dict[str, str]":
+    """{compiled unit id: `<skill>#<anchor>`} of every compiled gate of the seven skills."""
+    out = {}
+    for e in _compiled_units(proj).values():
+        frm = e.get("from")
+        if isinstance(frm, str) and frm.split("#", 1)[0] in _SKILLS:
+            out[e["id"]] = frm
+    return out
+
+
+def _labels(out: "dict | None") -> "list[str]":
+    if not out:
+        return []
+    body = str(out.get("permissionDecisionReason") or out.get("additionalContext") or "")
+    return _LABEL_RE.findall(body)
+
+
+@pytest.mark.parametrize("case", _GATE_CASES)
+def test_first_skills_gate(case, tmp_path):
+    """task-I1.d AC-1 (each `fire` envelope shown not gated before its skill exists), AC-5 (the
+    right text reaches the right context, once: an Agent call → brief, then
+    dispatch-red-green#lead, in that order, inside `instruction_pre`; with `subagent_type`
+    ch-bsd, bare or namespaced → bsd-pass#checklist-lead as well; the same call again →
+    nothing) and AC-10 (with CONTEXT_VERIFIED as committed, brief and lane-verify gate). Each
+    expected gate is a JSON deny at exit 0 whose reason labels exactly the expected units, in
+    order, each carrying its skill section whole (bsd-pass may be the one pointer line, #risks
+    4), with a `gated` row; the retry prints nothing and writes `suppressed_once`. A case that
+    expects no gate gets none of the seven skills' gates and no `gated` row for them."""
+    from refmatrix import instructions
+    from refmatrix.hook_budget import budget
+    root, proj, hooks = _gate_sandbox()
+    session = f"i1d-{uuid.uuid4().hex[:12]}"
+    env_in, want = _gate_case(case, proj, session, tmp_path)
+    ours = _ours(proj)
+    res = u.fire_every_entry(root, hooks, env_in)
+    out = u.delivered(res, case)
+    labels = _labels(out)
+    got = [ours[x] for x in labels if x in ours]
+    if not want:
+        assert got == [], f"{case}: gated by {got}; this call is not one of theirs"
+        rows, _ = u.ledger_rows(u.ledger_path(root))
+        assert not [r for r in rows if r.get("unit") in ours and r.get("outcome") == "gated"], rows
+        return
+    assert out is not None, (
+        f"{case}: not gated (no dispatcher output; want {list(want)}). Compiled gates: "
+        f"{sorted(ours.values())}; PreToolUse entries: "
+        f"{len(u.dispatch_hooks_of(hooks, 'PreToolUse', env_in))}")
+    assert out.get("permissionDecision") == "deny", (case, out)
+    assert got == list(want), f"{case}: the reason labels {got}; want {list(want)} in that order"
+    assert stdout_ok(res, budget("instruction_pre")), (case, u.stdout_bytes(res))
+    reason = str(out.get("permissionDecisionReason"))
+    if "release-deploy#checklist-release" in want:
+        assert "OPEN.md" in reason and "bsd-tally.py" in reason, (
+            f"{case}: the release checklist (step 1b: the OPEN walk, the tally) did not arrive")
+    by_from = {v: k for k, v in ours.items()}
+    for frm in want:
+        uid = by_from[frm]
+        sid, anchor = frm.split("#", 1)
+        text = instructions.section(instructions.load_unit(_skill_file(sid)).body, anchor)
+        assert _compiled_units(proj)[uid]["text"] == text, (
+            f"{uid}: its compiled text is not {sid}'s `#{anchor}` section")
+        outcomes = u.ledger_outcomes(root, uid)
+        if text in reason:
+            assert outcomes == ["gated"], (uid, outcomes)
         else:
-            assert x.outcome == "check", (uid, x)
+            assert frm == "bsd-pass#checklist-lead" and frm == want[-1], (
+                f"{case}: {frm}'s section is not whole in the reason; only the lowest-priority "
+                f"third Agent gate may become a pointer line (#risks 4):\n{reason[:1500]}")
+            assert outcomes == ["dropped_bytes"], (uid, outcomes)
+    again = u.fire_every_entry(root, hooks, env_in)
+    assert u.delivered(again, case + " (retry)") is None, (
+        f"{case}: the retry was not let through: {[r.stdout[:400] for r in again]}")
+    for frm in want:
+        outcomes = u.ledger_outcomes(root, by_from[frm])
+        if outcomes[0] == "gated":
+            assert outcomes == ["gated", "suppressed_once"], (frm, outcomes)
+
+
+def stdout_ok(results, cap: int) -> bool:
+    """Each dispatcher entry's stdout within the channel (D6)."""
+    return all(len(r.stdout.strip()) <= cap for r in results)
+
+
+@pytest.mark.parametrize("sid", ["brief", "lane-verify"])
+def test_context_skills_take_their_fallback(sid, tmp_path):
+    """task-I1.d AC-10 / L243: brief and lane-verify compile as `mode: context` with
+    `fallback: gate`. The fixture names the mode it expects from the committed constant: while
+    CONTEXT_VERIFIED is off the first envelope is denied with the checklist and the retry
+    passes; the commit that turns the constant on changes this expectation in the same diff."""
+    from refmatrix import instructions
+    root, proj, hooks = _gate_sandbox()
+    hits = [e for e in _compiled_units(proj).values() if e.get("from") == f"{sid}#checklist"]
+    assert len(hits) == 1, f"no compiled gate from `{sid}#checklist`: {sorted(_ours(proj).values())}"
+    entry = hits[0]
+    assert [(b.get("mode"), b.get("fallback")) for b in entry["bind"]] == [
+        ("context", "gate")] * len(entry["bind"]), entry["bind"]
+    expect = "context" if instructions.CONTEXT_VERIFIED else "gate"
+    session = f"i1d-{uuid.uuid4().hex[:12]}"
+    env_in = (u.agent_env(proj, session, "ch-implementer") if sid == "brief"
+              else u.bash_env(proj, session, _TEST_RUN))
+    out = u.delivered(u.fire_every_entry(root, hooks, env_in), sid)
+    first = entry["text"].strip().splitlines()[0]
+    if expect == "gate":
+        assert out and out.get("permissionDecision") == "deny", (sid, out)
+        assert first in str(out.get("permissionDecisionReason")), (sid, out)
+        again = u.delivered(u.fire_every_entry(root, hooks, env_in), sid + " (retry)")
+        assert again is None or entry["id"] not in _labels(again), (sid, again)
+    else:
+        assert out and "permissionDecision" not in out, (sid, out)
+        assert first in str(out.get("additionalContext")), (sid, out)
+
+
+_VERSION_CASES = {"main-store": ("release-deploy#checklist-release", None),
+                  "subagent-store": (None, "version-edit"),
+                  "main-nostore": (None, "version-edit"),
+                  # L329 (1): AC-5 holds for the Bash form too
+                  "subagent-sed-store": (None, "version-edit")}
+
+
+@pytest.mark.parametrize("case", sorted(_VERSION_CASES))
+def test_version_edit_reaches_one_context(case, tmp_path):
+    """task-I1.d AC-5's first clause: the version edit from the main session in the store tree
+    → gated with release-deploy#checklist-release; from a subagent (or in a tree with no
+    store) → I1.c's `version-edit` deny, never both. The gate's once entry is not spent on a
+    call the deny answers (no `gated` row)."""
+    root, proj, hooks = _gate_sandbox()
+    session = f"i1d-{uuid.uuid4().hex[:12]}"
+    ver = ('version = "26.3.0"', 'version = "26.4.0"')
+    if case == "main-store":
+        env_in = u.edit_env(proj, session, proj / "pyproject.toml", *ver)
+    elif case == "subagent-store":
+        env_in = u.edit_env(proj, session, proj / "pyproject.toml", *ver, **u.SUBAGENT)
+    elif case == "subagent-sed-store":
+        env_in = u.bash_env(proj, session, _VERSION_SED, **u.SUBAGENT)
+    else:
+        d = tmp_path / "nostore"
+        d.mkdir()
+        u.no_store_above(d)
+        env_in = u.edit_env(proj, session, d / "pyproject.toml", *ver, cwd=d)
+    gate, deny = _VERSION_CASES[case]
+    ours = _ours(proj)
+    out = u.delivered(u.fire_every_entry(root, hooks, env_in), case)
+    assert out is not None and out.get("permissionDecision") == "deny", (
+        f"{case}: no deny at all (want {gate or deny}): {out}")
+    labels = _labels(out)
+    gated = [ours[x] for x in labels if x in ours]
+    if gate:
+        assert gated == [gate], (case, labels)
+        assert "version-edit" not in labels, f"{case}: both the gate and the deny: {labels}"
+    else:
+        assert deny in labels, f"{case}: I1.c's `{deny}` deny is not the answer: {labels}"
+        assert gated == [], f"{case}: the release gate rode along with the deny: {labels}"
+        rows, _ = u.ledger_rows(u.ledger_path(root))
+        assert not [r for r in rows if r.get("unit") in ours and r.get("outcome") == "gated"], rows
+
+
+@pytest.mark.parametrize("subagent_type", ["ch-bsd", "refmatrix:ch-bsd", "ch-bsd-helper"])
+def test_bsd_pass_gates_both_spellings(subagent_type):
+    """task-I1.d #risks 3: an Agent call for ch-bsd, by its bare or its namespaced name (P10:
+    `<plugin>:<name>`), carries bsd-pass#checklist-lead among its gates; a near name does not.
+    Membership only: the order is test_first_skills_gate's."""
+    root, proj, hooks = _gate_sandbox()
+    env_in = u.agent_env(proj, f"i1d-{uuid.uuid4().hex[:12]}", subagent_type)
+    ours = _ours(proj)
+    out = u.delivered(u.fire_every_entry(root, hooks, env_in), subagent_type)
+    got = {ours[x] for x in _labels(out) if x in ours}
+    if subagent_type == "ch-bsd-helper":
+        assert "bsd-pass#checklist-lead" not in got, (subagent_type, got)
+    else:
+        assert "bsd-pass#checklist-lead" in got, (
+            f"{subagent_type}: bsd-pass#checklist-lead is not among the gates {sorted(got)}")
+
+
+def test_agent_gates_rank_brief_first():
+    """task-I1.d AC-5 / #risks 4: the three Agent-tool gates rank brief, then
+    dispatch-red-green#lead ("packed after brief"), then bsd-pass#checklist-lead, so the
+    dispatcher packs them in that order (D6, by priority) and the one that becomes a pointer
+    line when they overflow `instruction_pre` is bsd-pass. Read from the gate units; the
+    dispatcher's order is `test_first_skills_gate[agent-*]`."""
+    from refmatrix import instructions
+    prio = {}
+    for sid, anchor in (("brief", "checklist"), ("dispatch-red-green", "lead"),
+                        ("bsd-pass", "checklist-lead")):
+        files = _gate_files(sid, anchor)
+        assert len(files) == 1, f"no gate unit from `{sid}#{anchor}`"
+        prio[sid] = instructions.load_unit(files[0]).priority
+    assert prio["brief"] > prio["dispatch-red-green"] > prio["bsd-pass"], prio
+
+
+@pytest.mark.parametrize("sid,anchor", [g for g in _GATES if g != ("mutation-loop", "checklist")],
+                         ids=[f"{s}#{a}" for s, a in _GATES if (s, a) != ("mutation-loop",
+                                                                         "checklist")])
+def test_gate_fixtures_pin_who_and_where(sid, anchor):
+    """task-I1.d #risks 6: each `who` and `where` on a gate has a `pass` envelope that differs
+    from a `fire` envelope only there (the agent fields for `who`, the `store:` state for
+    `where`), so a gate that drops either fails its own fixtures (AC-1)."""
+    files = _gate_files(sid, anchor)
+    assert len(files) == 1, f"no gate unit from `{sid}#{anchor}`"
+    fm, _ = u.frontmatter(files[0])
+    fx = fm["unit"]["fixtures"]
+    agent_keys = ("agent_id", "agent_type")
+
+    def strip(f: dict, drop_env=(), drop_state=()) -> str:
+        env = {k: v for k, v in (f.get("envelope") or {}).items() if k not in drop_env}
+        state = {k: v for k, v in f.items() if k != "envelope" and k not in drop_state}
+        return json.dumps([env, state], sort_keys=True)
+
+    _a, _t, who, where, _m, _f = next(g for g in _SKILLS[sid][3] if g[0] == anchor)
+    if who != "any":
+        fires = {strip(f, agent_keys) for f in fx["fire"]
+                 if not (f.get("envelope") or {}).get("agent_id")}
+        pairs = [p for p in fx["pass"] if (p.get("envelope") or {}).get("agent_id")
+                 and strip(p, agent_keys) in fires]
+        assert pairs, f"{files[0].name}: no `pass` envelope that differs from a `fire` only by " \
+                      f"its agent fields (who: {who})"
+    if where is not None:
+        fires = {strip(f, drop_state=("store",)) for f in fx["fire"] if f.get("store") == "present"}
+        pairs = [p for p in fx["pass"] if p.get("store") == "absent"
+                 and strip(p, drop_state=("store",)) in fires]
+        assert pairs, f"{files[0].name}: no `pass` envelope that differs from a `fire` only by " \
+                      f"its store state (where: {where})"
+
+
+# ---- AC-3, AC-4, AC-7: one home per procedure, and the pointers ------------------------------
+#
+# Guards on stated rules (CLAUDE.md #test-discipline rule 5): each reads the skill file or a
+# pointer site, and each has a planted case that must fail.
+
+_SEVERITY_TABLE = (u.FIX / "i1d" / "ch-bsd-severity-table.txt").read_text(
+    encoding="utf-8").splitlines()[1:]
+_F4_SENTENCE = ("for each BULLSHIT name the self-audit question that should have caught it; the "
+                "lead copies it into the row's `question` cell")
+
+
+def _holds_table(text: str, rows: "list[str]") -> "list[str]":
+    """The rows of `rows` that `text` does not hold verbatim as a line."""
+    lines = {ln.rstrip() for ln in text.splitlines()}
+    return [r for r in rows if r.rstrip() not in lines]
+
+
+@pytest.mark.parametrize("planted", [False, True], ids=["bsd-pass", "planted-changed-cell"])
+def test_bsd_pass_is_the_one_home(planted):
+    """task-I1.d AC-3: bsd-pass holds ch-bsd.md's severity table (as it stood at the base sha,
+    pinned in `tests/fixtures/instruction_units/i1d/`) unchanged, line for line, and F4's
+    sentence ([[task-b1-f4-f7#d3]]). The planted case changes one cell and must not be found."""
+    rows = list(_SEVERITY_TABLE)
+    assert len(rows) == 6 and rows[2].startswith("| **BULLSHIT**"), rows
+    if planted:
+        # the guard over a text that holds the table with one cell changed
+        text = "\n".join(rows).replace("survives every test", "survives most tests")
+        assert _holds_table(text, rows) == [rows[3]], "the guard cannot fail"
+        return
+    path = _skill_file("bsd-pass")
+    assert path.is_file(), f"skill `bsd-pass` is not at {path.relative_to(u.REPO)}"
+    text = path.read_text(encoding="utf-8")
+    missing = _holds_table(text, rows)
+    assert not missing, f"bsd-pass does not hold the severity table unchanged; missing {missing}"
+    # L329 (4) M4: the lead copies four cells from the report, not one (Q92, L259).
+    from refmatrix import instructions
+    lead = instructions.section(instructions.load_unit(path).body, "checklist-lead") or ""
+    item5 = re.search(r"(?ms)^5\.\s.*?(?=^\d+\.\s|^\S|\Z)", lead)
+    assert item5, f"bsd-pass #checklist-lead has no item 5:\n{lead}"
+    gone = [c for c in ("question", "prior", "reach", "class") if f"`{c}`" not in item5.group(0)]
+    assert not gone, f"bsd-pass #checklist-lead item 5 does not name the cells {gone}"
+    assert _F4_SENTENCE.lower() in " ".join(text.split()).lower(), (
+        "bsd-pass does not carry F4's sentence (the BULLSHIT's self-audit question → the "
+        "row's `question` cell)")
+
+
+# #release-deploy: what each checklist names, by its literal (R163, R036-R039, R045, R196,
+# L217, Q57). The summary maps every line to its row (AC-4); this pins that none is dropped.
+_RELEASE_ITEMS = {
+    "checklist-release": ("pyproject.toml", "__init__.py", "OPEN.md", "CLOSED.md",
+                          "bsd-tally.py", "merge-base --is-ancestor"),
+    "checklist-deploy": ("git -C ~/refmatrix status --short", "--ff-only",
+                         "daemon restart --relaunch", "version -v", "hub relaunch-fleet",
+                         "launchctl list", "rmx hub stop", "kickstart", "install-hooks --check",
+                         "--apply --force", "/mcp", "FatalException", "daemon.stderr.log"),
+}
+
+
+@pytest.mark.parametrize("anchor", sorted(_RELEASE_ITEMS) + ["planted-dropped-item"])
+def test_release_deploy_checklists_carry_their_rows(anchor):
+    """task-I1.d AC-4 / #release-deploy: `#checklist-release` carries the bump in both files,
+    step 1b (OPEN.md → CLOSED.md by `merge-base --is-ancestor`, bsd-tally's lines);
+    `#checklist-deploy` starts from `git -C ~/refmatrix status --short` (Q57 = b) and carries
+    the fast-forward, the relaunch and version checks, the stale-hub path, the fleet hooks,
+    `/mcp`, and the FatalException read. The planted case drops one item and must fail."""
+    from refmatrix import instructions
+    if anchor == "planted-dropped-item":
+        # the guard over a checklist that names every item but one
+        sec = "\n".join(f"1. {i}" for i in _RELEASE_ITEMS["checklist-deploy"]
+                        if i != "FatalException")
+        assert [i for i in _RELEASE_ITEMS["checklist-deploy"] if i not in sec] == [
+            "FatalException"], "the guard cannot fail"
+        return
+    path = _skill_file("release-deploy")
+    assert path.is_file(), f"skill `release-deploy` is not at {path.relative_to(u.REPO)}"
+    body = instructions.load_unit(path).body
+    sec = instructions.section(body, anchor)
+    assert sec, f"release-deploy has no `{{#{anchor}}}` section"
+    missing = [i for i in _RELEASE_ITEMS[anchor] if i not in sec]
+    assert not missing, f"release-deploy #{anchor} does not name {missing}"
+    if anchor == "checklist-deploy":
+        assert sec.find("status --short") < sec.find("--ff-only"), (
+            "Q57 = b: the deploy checklist names every differing file BEFORE the fast-forward")
+
+
+def _section_by_heading(text: str, heading_starts: str) -> "str | None":
+    """The text under the first heading whose title starts with `heading_starts` (a file with
+    no anchors, the overlays), to the next heading of the same or a higher level."""
+    lines = text.splitlines()
+    for i, ln in enumerate(lines):
+        m = re.match(r"^(#{1,6})[ \t]+(.*)$", ln)
+        if m and m.group(2).startswith(heading_starts):
+            out = []
+            for nxt in lines[i + 1:]:
+                m2 = re.match(r"^(#{1,6})[ \t]", nxt)
+                if m2 and len(m2.group(1)) <= len(m.group(1)):
+                    break
+                out.append(nxt)
+            return "\n".join(out)
+    return None
+
+
+# AC-7's pointer sites: (file, how the section is found, the skill it names). `#x`: a GMD anchor
+# (a heading's, or a paragraph's: the text from the previous anchor to it); `title:`: a heading
+# by its title (the overlays carry no anchors).
+_POINTERS = {
+    "ch-bsd#severity-levels": (".claude/agents/ch-bsd.md", "#severity-levels", "bsd-pass"),
+    "ch-bsd.local#one-pass": (".claude/agents/ch-bsd.local.md", "title:One pass", "bsd-pass"),
+    "orchestration#task": ("workflow/ORCHESTRATION.md", "#task", "bsd-pass"),
+    "orchestration#release": ("workflow/ORCHESTRATION.md", "#release", "release-deploy"),
+    "orchestration#task-verify": ("workflow/ORCHESTRATION.md", "#task-verify", "lane-verify"),
+    "orchestration#roles-briefs": ("workflow/ORCHESTRATION.md", "#roles-briefs", "brief"),
+    "self-audit#questions": ("workflow/SELF_AUDIT.md", "#questions", "self-audit"),
+}
+
+
+def _pointer_section(text: str, how: str) -> "str | None":
+    from refmatrix import instructions
+    if how.startswith("title:"):
+        return _section_by_heading(text, how[len("title:"):])
+    anchor = how[1:]
+    sec = instructions.section(text, anchor)
+    if sec is not None:
+        return sec
+    tag = "{#" + anchor + "}"
+    if tag not in text:
+        return None
+    before = text[:text.index(tag)]
+    return before[before.rfind("{#") + 1:] if "{#" in before else before
+
+
+@pytest.mark.parametrize("site", sorted(_POINTERS))
+def test_rule_sources_point_at_their_skill(site):
+    """task-I1.d AC-7 (#sources): after AC-1 to AC-5, each place the procedure was stated keeps
+    its anchor and names its skill; ch-bsd.md's severity section no longer holds the table, so
+    bsd-pass is the one home (AC-3). CLAUDE.md is I1.h's, not touched here."""
+    rel, how, sid = _POINTERS[site]
+    text = (u.REPO / rel).read_text(encoding="utf-8")
+    sec = _pointer_section(text, how)
+    assert sec is not None, f"{rel}: the pointer site {how} is gone (its anchor must stay)"
+    assert re.search(rf"(?<![\w-]){re.escape(sid)}(?![\w-])", sec), (
+        f"{rel} {how} does not name the skill `{sid}`")
+    if site == "ch-bsd#severity-levels":
+        kept = [r for r in _SEVERITY_TABLE[2:] if r in sec]
+        assert not kept, f"ch-bsd.md still holds the severity table beside the pointer: {kept}"
+
+
+# ---- AC-2: one graph node per packaged file ---------------------------------------------------
+
+_PACKAGED_PAIR = {
+    # kind: (the packaged source, under src/refmatrix/templates/; the installed copy's path)
+    "skill": ("skills/brief/SKILL.md", ".claude/skills/brief/SKILL.md"),
+    "agent": ("agents/gmd-curator.md", ".claude/agents/gmd-curator.md"),
+}
+
+
+def _docs_at(root: Path, paths: "list[Path]") -> "list[tuple[str, str]]":
+    """(name, path) of every `kind='doc'` entity whose path is one of `paths` (resolved)."""
+    from refmatrix.store import Store
+    want = {str(p.resolve()) for p in paths}
+    s = Store(root)
+    s.init()
+    try:
+        rows = s._connect().execute(
+            "SELECT name, path FROM entities WHERE kind = 'doc' AND path IS NOT NULL").fetchall()
+    finally:
+        s.close()
+    return sorted((n, p) for n, p in rows if str(Path(p).resolve()) in want)
+
+
+@pytest.mark.parametrize("kind", sorted(_PACKAGED_PAIR))
+def test_a_packaged_file_is_one_graph_node(kind):
+    """task-I1.d AC-2: a sandbox project that holds a packaged file's source (under
+    `src/refmatrix/templates/`, as this repository does) and its installed copy (written by the
+    real installer: `install-hooks --apply` for a skill, `install_agents` for an agent) is synced
+    by a sandbox daemon (no ignore file: a clone's default, where hidden `.claude/` is not
+    walked); the store holds ONE doc for the pair, whatever it is named."""
+    root, proj = u.sandbox()
+    rel_src, rel_copy = _PACKAGED_PAIR[kind]
+    shipped = u.TEMPLATES / rel_src
+    assert shipped.is_file(), f"packaged {kind} not shipped: no {shipped.relative_to(u.REPO)}"
+    src = proj / "src" / "refmatrix" / "templates" / rel_src
+    src.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(shipped, src)
+    if kind == "skill":
+        r = u.apply(root)
+        assert r.returncode == 0, u.out_of(r)
+    else:
+        from refmatrix.init_agents import install_agents
+        install_agents(proj)
+    copy = proj / rel_copy
+    assert copy.is_file(), f"the installer wrote no copy at {rel_copy}"
+    d = h.SandboxDaemon(root, RMX_NO_EMBED_WARMUP="1", RMX_RERANK="0")
+    try:
+        from refmatrix import daemon as daemon_mod
+        assert daemon_mod.ping(root, timeout=5, retries=0), (
+            "the sandbox daemon does not answer, so `rmx sync` would not go through it")
+        r = u.rmx(root, "sync", "--files", str(src), "--files", str(copy),
+                  "--project-root", str(proj), timeout=300)
+        assert r.returncode == 0 and "synced" in u.out_of(r), f"`rmx sync`: {u.out_of(r)}"
+    finally:
+        d.stop()
+    # Read back after the daemon has stopped (the sandbox catalog's one writer is gone).
+    docs = _docs_at(root, [src, copy])
+    assert len(docs) == 1, (
+        f"{kind}: the store holds {len(docs)} docs for one packaged file (source "
+        f"{rel_src}, copy {rel_copy}): {docs}")
+
+
+# ---- L303 (1): a removed GMD anchor leaves no entity (green's G3 / G4) -----------------------
+
+_XDOC = ('---\ngmd: "0.1"\nid: xdoc\ntitle: "L303 anchor fixture"\ntags: [l303]\n---\n\n'
+         "# L303 anchor fixture {{#root}}\n\nIntro.\n\n{sections}")
+_XDOC_BEFORE = _XDOC.format(sections="## Alpha {#alpha}\n\nAlpha text.\n\n"
+                                      "## Beta {#beta}\n\nBeta text.\n")
+_XDOC_AFTER = _XDOC.format(sections="## Alpha {#alpha}\n\nAlpha text, edited.\n\n"
+                                     "## Gamma {#gamma}\n\nGamma text.\n")
+
+
+def _anchor_entities(root: Path, anchor: str) -> "list[tuple[str, str]]":
+    """(kind, name) of every entity named for `xdoc#<anchor>` (any project prefix)."""
+    from refmatrix.store import Store
+    s = Store(root)
+    s.init()
+    try:
+        return sorted(s._connect().execute(
+            "SELECT kind, name FROM entities WHERE name LIKE ?",
+            (f"%xdoc#{anchor}",)).fetchall())
+    finally:
+        s.close()
+
+
+@pytest.mark.parametrize("route", ["sync", "reingest"])
+def test_a_removed_gmd_anchor_leaves_no_entity(route):
+    """L303 (1) (green-i1d's G3 / G4 survived): a GMD file is ingested, then edited so a
+    heading (`{#beta}`) is gone and another (`{#gamma}`) is new, then brought in again: by
+    `rmx sync --files` (`sync._sync_one`'s purge before the GMD pass) or by a full `rmx ingest`
+    of the project (`ingest._ingest_markdown_gmd`'s purge). Both through a sandbox daemon.
+    After it, no entity for the removed anchor remains, and the new one exists. AC-2 re-keyed
+    both purges to the file's path; keyed on the path-named doc (which bug-334 removed) they
+    never fire and the old anchor stays. Holds before and after 31.1 R6 (any rewrite of the
+    purge must still drop a removed anchor)."""
+    root, proj = u.sandbox()
+    doc = proj / "docs" / "xdoc.md"
+    doc.parent.mkdir(parents=True, exist_ok=True)
+    doc.write_text(_XDOC_BEFORE, encoding="utf-8")
+    if route == "sync":
+        args = ("sync", "--files", str(doc), "--project-root", str(proj))
+    else:
+        args = ("ingest", str(proj))
+    d = h.SandboxDaemon(root, RMX_NO_EMBED_WARMUP="1", RMX_RERANK="0")
+    try:
+        from refmatrix import daemon as daemon_mod
+        assert daemon_mod.ping(root, timeout=5, retries=0), "the sandbox daemon does not answer"
+        r = u.rmx(root, *args, timeout=300)
+        assert r.returncode == 0, f"first `rmx {' '.join(args[:1])}`: {u.out_of(r)}"
+        doc.write_text(_XDOC_AFTER, encoding="utf-8")
+        st = doc.stat()
+        os.utime(doc, (st.st_atime, st.st_mtime + 5))   # a newer mtime than the first pass saw
+        r = u.rmx(root, *args, timeout=300)
+        assert r.returncode == 0, f"second `rmx {' '.join(args[:1])}`: {u.out_of(r)}"
+    finally:
+        d.stop()
+    assert _anchor_entities(root, "alpha"), "fixture: the kept anchor `xdoc#alpha` is not in "\
+        "the store, so the file was never ingested"
+    assert _anchor_entities(root, "gamma"), (
+        f"{route}: the new anchor `xdoc#gamma` is not in the store; the second pass did not run")
+    stale = _anchor_entities(root, "beta")
+    assert not stale, f"{route}: the removed anchor `xdoc#beta` survives: {stale}"
+
+
+# ==== task-I1.c: the first denies (plan-32; ADR-0007 #contract #layers-l219 #practice-slots) ====
+#
+# Sixteen units: eleven refmatrix-local (`.claude/triggers/`), two template (`templates/
+# triggers/`), three `practice/tdd` (`templates/practices/tdd/triggers/`). Every one is a
+# PreToolUse deny except `lead-writes-src`, a gate (L243). The spec's table
+# (workflow/plans/plan-32-tasks/task-I1.c-first-denies.md #units) gives, per unit, what it
+# fires on and what must pass; `_FIRST_DENY_CASES` below holds those calls as real envelopes,
+# with the near misses risk 3 and risk 6 ask for (a sibling form of each pattern; a fire and a
+# pass that differ only in the who / where / when state). They go through the GENERATED
+# dispatcher command in a sandbox project that compiled this checkout's local layer and the
+# packaged units with a real `--apply`. These cases are RED's; the units' own fixtures are
+# GREEN's and run in `test_packaged_unit_fixtures` / `test_this_checkouts_local_units`.
+
+LAYER_PATH = {"L": u.CHECKOUT_LOCAL / "triggers",
+              "T": u.TEMPLATES / "triggers",
+              "P": u.TEMPLATES / "practices" / "tdd" / "triggers"}
+
+# uid -> (layer, census row, outcome)
+FIRST_DENIES = {
+    "dev-rmx-live-store": ("L", "R001", "deny"),
+    "subagent-store-write": ("L", "R003", "deny"),
+    "no-store-export": ("L", "R004", "deny"),
+    "deploy-tree-edit": ("L", "R007", "deny"),
+    "deploy-venv-editable": ("L", "R008", "deny"),
+    "push-from-deploy": ("L", "R010", "deny"),
+    "deploy-from-master": ("L", "R011", "deny"),
+    "release-branch-commit": ("L", "R012", "deny"),
+    "find-from-root": ("T", "R021", "deny"),
+    "add-all-shared-tree": ("L", "R030", "deny"),
+    "hub-start": ("T", "R037", "deny"),
+    "lead-writes-src": ("L", "R134", "gate"),
+    "version-edit": ("L", "C7", "deny"),
+    "test-output-to-file": ("P", "R047", "deny"),
+    "no-skipped-groups": ("P", "R048", "deny"),
+    "commit-before-mutation": ("P", "R065", "deny"),
+}
+LOCAL_FIRST_DENIES = tuple(k for k, v in FIRST_DENIES.items() if v[0] == "L")
+
+# The two refmatrix trees, as the live tool events name them (the deploy tree is the home-level
+# `refmatrix/`; the dev tree is `~/claude_tools/refmatrix`, D1: the units match the text).
+DEPLOY = "/Users/tholley/refmatrix"
+DEV = "/Users/tholley/claude_tools/refmatrix"
+
+# Envelope forms (Claude Code 2.1.331, probe P3): the main session has no agent_id.
+_FORMS = {"main": {}, "sub": u.SUBAGENT, "team": u.TEAMMATE,
+          "tester": {"agent_id": "a777", "agent_type": "ch-test-engineer"},
+          "bsd": {"agent_id": "a888", "agent_type": "ch-bsd"}}
+
+
+def _b(side, cmd, form="main", cwd="proj"):
+    return (side, form, cwd, "Bash", {"command": cmd})
+
+
+def _e(side, path, form="main", cwd="proj", old="x = 1", new="x = 2", tool="Edit"):
+    if tool == "MultiEdit":
+        return (side, form, cwd, tool, {"file_path": path,
+                                        "edits": [{"old_string": old, "new_string": new}]})
+    return (side, form, cwd, tool, {"file_path": path, "old_string": old, "new_string": new})
+
+
+def _w(side, path, content="x = 1\n", form="main", cwd="proj"):
+    return (side, form, cwd, "Write", {"file_path": path, "content": content})
+
+
+_TEE = "2>&1 | tee workflow/review-output/x.log"
+_V_OLD, _V_NEW = 'version = "0.85.0"', 'version = "0.86.0"'
+_PY = "{%s}/src/refmatrix/cli.py"
+
+# The directories a case names (`_case_dirs`): `proj` the sandbox project, a store tree and a
+# git repo whose README.md is modified (a tracked non-test file differs from HEAD); `clone` a
+# clean git repo with no store; `dirty` a no-store repo whose README.md is modified;
+# `testsdirty` a no-store repo where only tests/test_a.py is modified; `scratch` a plain
+# no-store directory (a `mkdtemp()` root).
+_FIRST_DENY_CASES = {
+    "dev-rmx-live-store": [
+        _b("fire", ".venv-eval/bin/rmx sync"),
+        _b("fire", ".venv-eval/bin/python -m refmatrix.cli context store_lock"),
+        _b("fire", "{proj}/.venv-eval/bin/rmx memory recall daemon", form="sub"),
+        _b("fire", "cd {proj} && .venv-eval/bin/rmx sync", cwd="clone"),
+        _b("fire", "REFMATRIX_ROOT={proj}/.refmatrix .venv-eval/bin/rmx sync", cwd="clone"),
+        _b("pass", ".venv-eval/bin/rmx --root {scratch} sync"),
+        _b("pass", ".venv-eval/bin/python -m pytest tests/test_hooks.py -q " + _TEE),
+        _b("pass", ".venv-eval/bin/rmx sync", cwd="clone"),
+        _b("pass", "rmx sync"),
+        # L288 P5: a cd to a variable assigned from $(mktemp ...) / $(cat ...) has no store;
+        # any other unresolved cd is judged at the envelope's cwd (fails closed)
+        _b("pass", "B=$(mktemp -d /private/tmp/claude-501/x.XXXX); cd $B/p && "
+           ".venv-eval/bin/rmx sync"),
+        _b("pass", "B=$(cat /private/tmp/claude-501/sbx.path); cd $B && .venv-eval/bin/rmx sync"),
+        _b("fire", "cd $DEV && .venv-eval/bin/rmx sync"),
+        # L288 P6: `NAME=value;` is an assignment, not a command prefix
+        _b("pass", "R=/x/.venv-eval/bin/rmx; $R init"),
+        # L288 P7: help and version touch no store
+        *(_b("pass", ".venv-eval/bin/rmx " + a) for a in ("--help", "-h", "version",
+                                                          "--version", "-V")),
+        # L288 P1: a quoted grep regex or a heredoc body is not run; bash -c / eval / a heredoc
+        # fed to a shell are
+        _b("pass", "grep -nE 'x|.venv-eval/bin/rmx sync' workflow/plan.md"),
+        _b("pass", "cat <<'EOF'\n.venv-eval/bin/rmx sync\nEOF"),
+        _b("fire", 'bash -c ".venv-eval/bin/rmx sync"'),
+        _b("fire", 'eval ".venv-eval/bin/rmx sync"'),
+        # a `$( … )` inside double quotes runs (kills V5, command_view skipping it)
+        _b("fire", 'X="$(.venv-eval/bin/rmx sync)"'),
+        _b("fire", 'echo "synced: $(.venv-eval/bin/rmx sync)"'),
+        # L302 c-B2: subcommand help touches no store; the subcommand itself still fires
+        _b("pass", "rmx install-hooks --help"),
+        _b("pass", ".venv-eval/bin/rmx install-hooks --help 2>&1 | sed -n 1,40p"),
+        _b("pass", ".venv-eval/bin/python -m refmatrix.cli install-hooks --help"),
+        _b("fire", ".venv-eval/bin/rmx install-hooks --apply"),
+        # help is read in the call's own words only: `-h` here is sort's (kills H2)
+        _b("fire", ".venv-eval/bin/rmx sync 2>&1 | sort -h"),
+        # L320 c2-B1: a one-line function body
+        _b("fire", "RX() { .venv-eval/bin/rmx sync; }; RX"),
+        # L320 c2-S1: `-h` is help only as the call's last word; `--help` anywhere is help
+        _b("fire", ".venv-eval/bin/rmx grep -h store_lock src/"),
+        _b("pass", ".venv-eval/bin/rmx memory recall -h"),
+        _b("pass", ".venv-eval/bin/rmx grep store_lock src/ --help"),
+        # L320 c2-M2: an unresolved assignment fails closed (judged at cwd), as P5 does for `cd`
+        _b("fire", "REFMATRIX_ROOT=$X .venv-eval/bin/rmx sync"),
+        # a double-quoted `$( … )` in an assignment keeps the word whole (green's find, fold 4)
+        _b("fire", 'REFMATRIX_ROOT="$(pwd)/.refmatrix" .venv-eval/bin/rmx sync'),
+        # a direct mktemp root is fresh: no store
+        _b("pass", "REFMATRIX_ROOT=$(mktemp -d) .venv-eval/bin/rmx sync"),
+        _b("pass", ".venv-eval/bin/rmx --root $(mktemp -d) sync"),
+        _b("fire", "bash <<'EOF'\n.venv-eval/bin/rmx sync\nEOF"),
+    ],
+    "subagent-store-write": [
+        *(_b("fire", c, form="sub") for c in (
+            "rmx sync", "rmx ingest docs/", "rmx ingest-gmd ~/.claude/memory --as-memory",
+            "rmx reingest", 'rmx memory add "a note"', "rmx memory forget m_1",
+            "rmx memory organise", "rmx memory compile --apply", "rmx protect store_lock",
+            "rmx noise s_1", "rmx forget s_1", "rmx partition add canon",
+            "rmx daemon restart --relaunch", "rmx hub stop")),
+        _b("fire", "rmx sync", form="team"),
+        _b("fire", "cd {proj}/src && rmx sync", form="sub"),
+        _b("fire", "cd {proj} && rmx sync", form="sub", cwd="clone"),
+        _b("pass", DEV + "/scripts/rmx-master context store_lock", form="sub"),
+        _b("pass", "rmx --root {scratch} sync", form="sub"),
+        _b("pass", "cd {clone} && rmx sync", form="sub"),
+        _b("pass", "rmx sync", form="sub", cwd="clone"),
+        _b("pass", "rmx sync"),
+        _b("pass", "rmx memory compile", form="sub"),
+        _b("pass", 'rmx context "daemon restart"', form="sub"),
+        # L288 P1 / P6
+        _b("pass", "grep -nE 'sync|rmx sync' workflow/plan.md", form="sub"),
+        _b("pass", "python3 - <<'EOF'\nprint('rmx sync')\nEOF", form="sub"),
+        _b("pass", "R=/x/bin/rmx; echo $R", form="sub"),
+        _b("fire", 'bash -c "rmx sync"', form="sub"),
+        _b("fire", "sh <<'EOF'\nrmx sync\nEOF", form="sub"),
+    ],
+    "no-store-export": [
+        _b("fire", "export REFMATRIX_ROOT=$PWD/.refmatrix"),
+        _b("fire", "export REFMATRIX_ROOT=" + DEV + "/.refmatrix && .venv-eval/bin/python -m "
+           "pytest -q " + _TEE, form="sub", cwd="clone"),
+        # L290 (3), S3: a `.refmatrix` copy / link fires when its destination is inside a git
+        # work tree other than the source's (`clone` is a real git work tree)
+        _b("fire", "ln -s {proj}/.refmatrix {clone}/.refmatrix", form="sub", cwd="clone"),
+        _b("fire", "cp -r {proj}/.refmatrix {clone}/", form="sub", cwd="clone"),
+        _b("fire", "cp -R .refmatrix {clone}/", form="sub"),
+        _b("fire", "rsync -a .refmatrix/ {clone}/.refmatrix/", form="sub"),
+        _b("pass", "cp -a .refmatrix /Volumes/littlebig/backup/x"),
+        _b("pass", "cp -a .refmatrix {scratch}/backup"),
+        _b("pass", "cp -Rp $L/vectors $R/.refmatrix/"),
+        # S3: a destination in the SOURCE's own work tree passes (kills S3b, same tree read as
+        # a fire); the sandbox project is a git work tree
+        _b("pass", "cp -R .refmatrix ./store-backup"),
+        _b("pass", "cp .refmatrix/catalog.read.duckdb {scratch}/catalog.read.duckdb"),
+        _b("pass", "REFMATRIX_ROOT={proj}/.refmatrix rmx context store_lock"),
+        _b("pass", "unset REFMATRIX_ROOT"),
+        _b("pass", "ls -la .refmatrix"),
+        # L288 P4: a value under a sandbox variable or a temp root passes; $PWD, $(pwd), $HOME,
+        # ~ and a literal live path fire. A quoted value is still read as a value (P1).
+        _b("pass", "export REFMATRIX_ROOT=$SANDBOX/.refmatrix"),
+        _b("pass", "export REFMATRIX_ROOT=/private/tmp/claude-501/sbx/.refmatrix"),
+        _b("pass", "B=$(mktemp -d); cp -R .refmatrix $B/"),
+        _b("pass", "cp -R .refmatrix /private/tmp/claude-501/sbx/"),
+        _b("fire", "export REFMATRIX_ROOT=$(pwd)/.refmatrix"),
+        _b("fire", "export REFMATRIX_ROOT=$HOME/claude_tools/refmatrix/.refmatrix"),
+        _b("fire", "export REFMATRIX_ROOT=~/claude_tools/refmatrix/.refmatrix"),
+        _b("fire", 'export REFMATRIX_ROOT="' + DEV + '/.refmatrix"'),
+    ],
+    "deploy-tree-edit": [
+        _e("fire", DEPLOY + "/src/refmatrix/cli.py"),
+        _w("fire", DEPLOY + "/pyproject.toml", form="sub", cwd="clone"),
+        _e("fire", DEPLOY + "/src/refmatrix/hooks.py", tool="MultiEdit"),
+        _e("pass", DEV + "/src/refmatrix/cli.py"),
+        _e("pass", "/Volumes/littlebig/refmatrix-red-i1c/src/refmatrix/cli.py", form="sub"),
+        _e("pass", "/Users/tholley/refmatrix-old/src/refmatrix/cli.py"),
+        _b("pass", "cp src/refmatrix/cli.py " + DEPLOY + "/src/refmatrix/cli.py"),
+    ],
+    "deploy-venv-editable": [
+        _b("fire", "~/refmatrix/.venv/bin/pip install -e ~/claude_tools/refmatrix"),
+        _b("fire", DEPLOY + "/.venv/bin/pip install -e " + DEV),
+        _b("fire", '~/refmatrix/.venv/bin/python -m pip install -e "' + DEV + '[ui]"'),
+        _b("pass", "~/refmatrix/.venv/bin/pip install -e ~/refmatrix"),
+        _b("pass", ".venv-eval/bin/pip install -e " + DEV),
+        _b("pass", "~/refmatrix/.venv/bin/pip install duckdb==1.4.2"),
+        # L290 (5), M4: the deploy venv reached by `cd ~/refmatrix &&`
+        _b("fire", "cd ~/refmatrix && .venv/bin/pip install -e ~/claude_tools/refmatrix"),
+    ],
+    "push-from-deploy": [
+        _b("fire", "git -C ~/refmatrix push origin master"),
+        _b("fire", "cd ~/refmatrix && git push origin master:main"),
+        _b("fire", "git -C " + DEPLOY + " push"),
+        _b("pass", "git -C " + DEV + " push origin master:main"),
+        _b("pass", "git push origin master:main"),
+        _b("pass", "git -C ~/refmatrix pull --ff-only origin master"),
+        # L290 (5), M4 spellings; M5 a push in the dev tree after a deploy-tree cd
+        _b("fire", 'git -C "$HOME/refmatrix" push'),
+        _b("fire", "git --git-dir=~/refmatrix/.git push"),
+        # L313: a head-anchored pattern still matches behind a leading assignment (the call's
+        # bare text); kills the bare leg dropped
+        _b("fire", "GIT_SSH_COMMAND=ssh git -C ~/refmatrix push"),
+        _b("pass", "cd ~/refmatrix && git pull --ff-only origin master && "
+           "cd ~/claude_tools/refmatrix && git push origin master:main"),
+    ],
+    "deploy-from-master": [
+        _b("fire", "git -C ~/refmatrix checkout task-I1.c-first-denies"),
+        _b("fire", "git -C ~/refmatrix pull origin master"),
+        _b("fire", "git -C ~/refmatrix pull --ff-only origin task-I1.c-first-denies"),
+        _b("fire", "cd ~/refmatrix && git merge task-I1.c-first-denies"),
+        _b("fire", "git -C " + DEPLOY + " reset --hard HEAD~1"),
+        _b("pass", "git -C ~/refmatrix pull --ff-only origin master"),
+        _b("pass", "cd ~/refmatrix && git pull --ff-only origin master"),
+        _b("pass", "git -C ~/refmatrix status"),
+        _b("pass", "git -C ~/refmatrix log --oneline -3"),
+        _b("pass", "git -C ~/claude_tools/refmatrix checkout master"),
+        # L288 P2: -q / --quiet anywhere among the flags, any redirect or pipe after `master`
+        _b("pass", "git -C ~/refmatrix pull -q --ff-only origin master 2>&1 | tail -3"),
+        _b("pass", "git -C ~/refmatrix pull --ff-only -q origin master"),
+        _b("pass", "git -C ~/refmatrix pull --quiet --ff-only origin master > /dev/null"),
+        _b("fire", "git -C ~/refmatrix pull -q origin master 2>&1 | tail -3"),
+        # L290 (1), B1: the transcript deploy forms
+        _b("pass", "git -C ~/refmatrix pull --ff-only origin master 2>&1 | tail -3"),
+        _b("pass", "git -C ~/refmatrix pull -q --ff-only origin master && "
+           "git -C ~/refmatrix log --oneline -1"),
+        _b("pass", "git -C " + DEPLOY + " pull --ff-only origin master 2>&1 | tail -3"),
+        # the exception ends at `master`: a second ref merges it (kills B1, end anchor dropped)
+        _b("fire", "git -C ~/refmatrix pull --ff-only origin master task-x"),
+        # M5: each call judged on its own target
+        _b("pass", "cd ~/refmatrix && git pull --ff-only origin master && "
+           "cd ~/claude_tools/refmatrix && git push origin master:main"),
+    ],
+    "release-branch-commit": [
+        _b("fire", "git checkout release"),
+        _b("fire", "git switch release"),
+        _b("fire", "git push origin release"),
+        _b("fire", "git push origin master:release"),
+        _b("fire", "git -C {clone} checkout release", cwd="clone"),
+        _b("pass", "git checkout master"),
+        _b("pass", "git checkout release-notes"),
+        _b("pass", "git switch -c release-notes"),
+        _b("pass", "git push origin release-notes"),
+        _b("pass", "git push origin master:main"),
+    ],
+    "find-from-root": [
+        _b("fire", "find / -name pyvenv.cfg"),
+        _b("fire", "find / -type d -name .refmatrix 2>/dev/null | head", form="sub"),
+        _b("fire", "fd pyvenv.cfg /"),
+        _b("fire", "bfs / -name pyvenv.cfg"),
+        _b("fire", "cd {clone} && find / -name x", cwd="clone"),
+        _b("pass", "find /Volumes/littlebig/x -name '*.py'"),
+        _b("pass", "find . -name '*.md'"),
+        _b("pass", "find src/ -name '*.py'"),
+        _b("pass", "find " + DEV + " -maxdepth 2 -name pyproject.toml"),
+        _b("pass", "fd -e py . src/"),
+        # L320 c2-B1: a one-line function body runs when the function is called; the
+        # multi-line form is the control
+        _b("fire", "f() { find / -name x; }; f"),
+        _b("fire", "f() {\n  find / -name x\n}\nf"),
+        # L290 (2), S1
+        _b("pass", "git commit -q -F - <<'EOF'\nfold: never git add -A in the dev tree\nfind / -name x hangs on a stuck mount\nEOF"),
+    ],
+    "add-all-shared-tree": [
+        _b("fire", "git add -A"),
+        _b("fire", "git add --all"),
+        _b("fire", "git add ."),
+        _b("fire", "git commit -a -m wip"),
+        _b("fire", "git commit -am wip"),
+        _b("fire", "git commit --all -m wip"),
+        _b("fire", "cd {proj}/src && git add -A"),
+        _b("fire", "cd {proj} && git add -A", cwd="clone"),
+        _b("fire", "git -C {proj} add -A", cwd="clone"),
+        _b("pass", "git add -A", cwd="clone"),
+        _b("pass", "cd {clone} && git add -A"),
+        _b("pass", "git -C {clone} commit -a -m wip"),
+        _b("pass", "git add src/refmatrix/cli.py"),
+        _b("pass", "git add ./src/refmatrix/cli.py"),
+        _b("pass", "git commit --amend --no-edit"),
+        # L288 P3: `add -A` / `--all` / `.` followed by a pathspec passes; `add -u` fires
+        _b("pass", "git add -A src/refmatrix/cli.py tests/test_a.py"),
+        _b("pass", "git add --all src/refmatrix/cli.py"),
+        _b("pass", "git add . src/refmatrix/cli.py"),
+        _b("fire", "git add -u"),
+        # L313: the bare leg, as for push-from-deploy
+        _b("fire", "GIT_AUTHOR_NAME=lead git add -A"),
+        # L320 c2-B1: one-line function forms (`NAME()` and `function NAME`)
+        _b("fire", "g() { git add -A; }; g"),
+        _b("fire", "function g { git add -A; }; g"),
+        _b("fire", "git add -A && git commit -m wip"),
+        # L290 (2), S1: per parsed call; a heredoc body and a message are not calls
+        _b("pass", "git commit -q -F - <<'EOF'\nfold: never git add -A in the dev tree\nfind / -name x hangs on a stuck mount\nEOF"),
+        _b("pass", 'git commit -m "use find -name and ls -la"'),
+    ],
+    "hub-start": [
+        _b("fire", "rmx hub start"),
+        _b("fire", "~/bin/rmx hub start"),
+        _b("pass", "rmx hub stop"),
+        _b("pass", "rmx hub status"),
+        _b("pass", "rmx hub relaunch-fleet"),
+        _b("pass", "launchctl kickstart gui/501/com.refmatrix.hub"),
+    ],
+    "lead-writes-src": [
+        _e("fire", _PY % "proj"),
+        _w("fire", "{proj}/tests/test_new.py"),
+        _e("fire", _PY % "proj", tool="MultiEdit"),
+        _e("fire", _PY % "proj", cwd="clone"),
+        _w("fire", "{proj}/src/refmatrix/newpkg/mod.py"),
+        _e("pass", _PY % "proj", form="sub"),
+        _e("pass", "{proj}/workflow/plan.md"),
+        _e("pass", "{proj}/workflow/src-notes.md"),
+        _e("pass", _PY % "clone", cwd="clone"),
+        _e("pass", _PY % "clone"),
+    ],
+    "version-edit": [
+        _e("fire", "{proj}/pyproject.toml", form="sub", old=_V_OLD, new=_V_NEW),
+        _e("fire", "{clone}/src/refmatrix/__init__.py", form="sub", cwd="clone",
+           old='__version__ = "0.85.0"', new='__version__ = "0.86.0"'),
+        _e("fire", "{clone}/pyproject.toml", old=_V_OLD, new=_V_NEW),
+        _w("fire", "{clone}/pyproject.toml", cwd="clone",
+           content='[project]\nname = "refmatrix"\nversion = "0.86.0"\n'),
+        _e("pass", "{proj}/pyproject.toml", old=_V_OLD, new=_V_NEW),
+        _e("pass", "{proj}/pyproject.toml", cwd="clone", old=_V_OLD, new=_V_NEW),
+        _e("pass", "{proj}/pyproject.toml", form="sub",
+           old='requires-python = ">=3.10"', new='requires-python = ">=3.11"'),
+        _e("pass", "{clone}/pyproject.toml", form="sub", cwd="clone",
+           old='target-version = "py310"', new='target-version = "py311"'),
+        _e("pass", "{clone}/src/refmatrix/cli.py", form="sub", cwd="clone",
+           old="x = 1", new=_V_NEW),
+        # L279 (T19 amended): MultiEdit is judged on each `edits[*].new_string`
+        _e("fire", "{proj}/pyproject.toml", form="sub", tool="MultiEdit", old=_V_OLD,
+           new=_V_NEW),
+        _e("pass", "{proj}/pyproject.toml", form="sub", tool="MultiEdit",
+           old='requires-python = ">=3.10"', new='requires-python = ">=3.11"'),
+        # L288 P9: a subagent's Bash in-place edit of the version line fires; the lead's
+        # release-time sed in the store tree passes
+        _b("fire", "sed -i '' 's/^version = \"0.85.0\"/version = \"0.86.0\"/' pyproject.toml",
+           form="sub"),
+        _b("fire", "perl -pi -e 's/__version__ = \"0.85.0\"/__version__ = \"0.86.0\"/' "
+           "src/refmatrix/__init__.py", form="sub", cwd="clone"),
+        _b("pass", "sed -i '' 's/^version = \"0.85.0\"/version = \"0.86.0\"/' pyproject.toml"),
+        _b("pass", "sed -i '' 's/x = 1/x = 2/' src/refmatrix/cli.py", form="sub", cwd="clone"),
+    ],
+    "test-output-to-file": [
+        _b("fire", ".venv-eval/bin/python -m pytest tests/test_hooks.py -q"),
+        _b("fire", ".venv-eval/bin/python -m pytest -q -p no:cacheprovider 2>&1 | tail -5"),
+        _b("fire", "pytest -x tests/ | head -40", form="sub"),
+        _b("fire", "cd {clone} && python -m pytest -q", cwd="clone"),
+        _b("pass", ".venv-eval/bin/python -m pytest tests/test_hooks.py -q " + _TEE),
+        _b("pass", ".venv-eval/bin/python -m pytest --collect-only -q -p no:cacheprovider "
+           "2>&1 | tail -1"),
+        _b("pass", ".venv-eval/bin/python -m pytest -q > workflow/review-output/x.log 2>&1"),
+        _b("pass", "git log --oneline | grep pytest"),
+        _b("pass", "grep -n pytest pyproject.toml"),
+        # pytest's own temp root holds the word: a command run THERE is not a test run
+        _b("pass", "ls /private/tmp/pytest-of-rmxtest1/pytest-12/"),
+        _b("pass", "cd /private/tmp/pytest-of-rmxtest1/pytest-12/test_a0 && git status"),
+        # L288 P1: heredoc bodies fed to python / cat and quoted regexes are not run
+        _b("pass", "python3 - <<'EOF'\nimport subprocess\nprint('pytest -q')\nEOF"),
+        _b("pass", "cat <<'EOF'\n.venv-eval/bin/python -m pytest -q\nEOF"),
+        _b("pass", "grep -nE 'rmx|pytest' workflow/plan.md"),
+        _b("fire", "bash <<'EOF'\n.venv-eval/bin/python -m pytest -q\nEOF"),
+        _b("fire", 'bash -c ".venv-eval/bin/python -m pytest -q"'),
+        _b("fire", 'eval "pytest -q tests/test_a.py"'),
+        # L288 P6, P8
+        _b("pass", "T=/x/.venv-eval/bin/pytest; echo $T"),
+        _b("pass", "pytest --help"),
+        _b("pass", ".venv-eval/bin/python -m pytest --version"),
+        # L290 (2), S1: a quoted regex; M2: `unless` judged on the pytest call only
+        _b("pass", "ps -axo pid,command | grep -E 'python.*(pytest|-m pytest)'"),
+        _b("fire", "pytest -q 2>&1 | tail -5; ls > out.txt"),
+        # L302 c-B1: an enclosing group, subshell or loop that sends all output to a file
+        _b("pass", "( pytest -q tests/test_a.py ) 2>&1 | tee x.log"),
+        _b("pass", "{ echo sha; pytest -q; } > x.log 2>&1"),
+        _b("pass", "for f in a b; do pytest -q tests/test_$f.py; done 2>&1 | tee x.log"),
+        _b("pass", "(time pytest -q) 2>&1 | tee x.log | tail -15"),
+        _b("fire", "( pytest -q | tail -5 ) > x.log"),
+        # L320 c2-M1: the group's own filter comes before the file
+        _b("fire", "{ pytest -q; } 2>&1 | tail -5 | tee x.log"),
+        # c2-M1 as built: only the run's first stage counts (a filter before the tee fires)
+        _b("fire", "pytest -q | tail -5 | tee x.log"),
+        _b("pass", "pytest -q 2>&1 | tee x.log | tail -1"),
+        # L302 M-2: a `$( )` inside double quotes on the `_segments` walk
+        _b("fire", 'echo "result: $(pytest -q tests/test_a.py)"'),
+    ],
+    "no-skipped-groups": [
+        _b("fire", "pytest -q --ignore=tests/test_hooks.py " + _TEE),
+        _b("fire", "pytest -q --ignore tests/test_hooks.py " + _TEE),
+        _b("fire", "pytest --deselect tests/test_a.py::test_a " + _TEE),
+        _b("fire", 'pytest -k "not slow" ' + _TEE),
+        _b("fire", "pytest -k 'test_a and not test_b' " + _TEE, form="sub"),
+        _b("pass", "pytest -k test_a " + _TEE),
+        _b("pass", "pytest -k test_notify_on_save " + _TEE),
+        _b("pass", "pytest tests/test_a.py " + _TEE),
+        _b("pass", "rg -n -- '--deselect' scripts/lane-local.sh"),
+        _b("pass", "ls --ignore='*.pyc' /private/tmp/pytest-of-rmxtest1/pytest-12/"),
+        # L288 P1, P8
+        _b("pass", "pytest --help"),
+        _b("pass", "grep -nE 'x|pytest --deselect' workflow/plan.md"),
+        _b("fire", 'bash -c "pytest -q --deselect tests/test_a.py::test_a ' + _TEE + '"'),
+        # L290 (5), M3: a marker expression deselects a group too
+        _b("fire", "pytest -m 'not slow' " + _TEE),
+    ],
+    "commit-before-mutation": [
+        # L290 (6), S2: a `src/` edit by ch-test-engineer or ch-bsd while ANOTHER `src/` file
+        # differs from HEAD (`srcdirty`: src/refmatrix/store.py modified)
+        _e("fire", _PY % "srcdirty", form="tester", cwd="srcdirty"),
+        _b("fire", "sed -i '' 's/x = 1/x = 2/' src/refmatrix/cli.py", form="tester",
+           cwd="srcdirty"),
+        _b("fire", "perl -pi -e 's/x/y/' src/refmatrix/cli.py", form="tester", cwd="srcdirty"),
+        _e("fire", _PY % "srcdirty", form="tester", cwd="clone"),
+        _e("fire", _PY % "srcdirty", form="bsd", cwd="srcdirty"),
+        _w("fire", "{srcdirty}/src/refmatrix/newmod.py", form="bsd", cwd="proj"),
+        # S2: README.md dirty is not `src/`; the edited file itself dirty is not "another"
+        _e("pass", _PY % "dirty", form="tester", cwd="dirty"),
+        _e("pass", "{srcdirty}/src/refmatrix/store.py", form="tester", cwd="srcdirty"),
+        # S2: the tester's second edit of its own tracked notes; a registry Write while they
+        # are dirty; a ch-implementer `src/` edit while `src/` is dirty
+        _e("pass", "{notesdirty}/workflow/plan.md", form="tester", cwd="notesdirty"),
+        _w("pass", "{notesdirty}/workflow/test_mock_registry.md", form="tester",
+           cwd="notesdirty"),
+        _e("pass", _PY % "srcdirty", form="sub", cwd="srcdirty"),
+        _e("pass", _PY % "clone", form="tester", cwd="clone"),
+        _e("pass", _PY % "testsdirty", form="tester", cwd="testsdirty"),
+        _e("pass", "{dirty}/tests/test_a.py", form="tester", cwd="dirty"),
+        _b("pass", "sed -i '' 's/True/False/' tests/test_a.py", form="tester", cwd="dirty"),
+        _b("pass", "sed -n '1,20p' src/refmatrix/cli.py", form="tester", cwd="dirty"),
+        _e("pass", _PY % "srcdirty", cwd="srcdirty"),
+        _e("pass", _PY % "clone", form="tester", cwd="proj"),
+        # GREEN's flag 1 (L288): outside any git repo the state is not applicable: no fire and
+        # no counted failure (`_run_case` fails a pass that counts one)
+        _e("pass", "{scratch}/notes.py", form="tester", cwd="scratch"),
+        _b("pass", "sed -i '' 's/a/b/' notes.py", form="tester", cwd="scratch"),
+        # P5's fresh mktemp dir: a `when:` state there is not applicable, no failure counted
+        # (kills W1, _when's fresh-dir branch removed); the cwd is a src-dirty store tree
+        _b("pass", "B=$(mktemp -d); cd $B && sed -i '' 's/a/b/' x.py", form="tester"),
+        # under S2 the Bash bind needs a `src/` path to reach `when` (kills W1 again)
+        _b("pass", "B=$(mktemp -d); cd $B && sed -i '' 's/a/b/' src/x.py", form="tester"),
+    ],
+}
+assert set(_FIRST_DENY_CASES) == set(FIRST_DENIES)
+
+
+def _case_dirs(proj: Path, tmp_path: Path) -> "dict[str, Path]":
+    names = ("clone", "dirty", "testsdirty", "srcdirty", "notesdirty", "scratch")
+    for name in names:
+        (tmp_path / name).mkdir()
+    u.no_store_above(tmp_path)
+    u.make_repo(proj, dirty=("README.md", "src/refmatrix/store.py"))
+    u.make_repo(tmp_path / "clone")
+    u.make_repo(tmp_path / "dirty", dirty=("README.md",))
+    u.make_repo(tmp_path / "testsdirty", dirty=("tests/test_a.py",))
+    # L290 (6), S2: only another `src/` file differing from HEAD arms commit-before-mutation
+    u.make_repo(tmp_path / "srcdirty", dirty=("src/refmatrix/store.py",))
+    u.make_repo(tmp_path / "notesdirty", dirty=("workflow/plan.md",))
+    return {"proj": proj, **{n: tmp_path / n for n in names}}
+
+
+def _fill(value, dirs: "dict[str, Path]"):
+    """`{proj}`-style tokens in every string of a tool_input, replaced by the case's dirs (no
+    `str.format`: commands hold braces of their own)."""
+    if isinstance(value, str):
+        for k, d in dirs.items():
+            value = value.replace("{%s}" % k, str(d))
+        return value
+    if isinstance(value, list):
+        return [_fill(v, dirs) for v in value]
+    if isinstance(value, dict):
+        return {k: _fill(v, dirs) for k, v in value.items()}
+    return value
+
+
+def _first_deny_sandbox():
+    """(root, project, hooks, compiled table): this checkout's local layer, the packaged units
+    and `sample-deny` compiled by a real `--apply` (`sample-deny` keeps a PreToolUse dispatcher
+    entry rendered while no first deny exists, so AC-2's "the fire envelope goes through the
+    generated command and is not denied" is observable before GREEN)."""
+    root, proj = u.sandbox()
+    u.install_local(proj, ("sample-deny",))
+    u.install_checkout_local(proj)
+    r = u.apply(root)
+    assert r.returncode == 0, f"fixture: --apply failed: {u.out_of(r)[-1500:]}"
+    return root, proj, u.dispatch_hooks(proj), u.compiled_units(proj)
+
+
+def _run_case(root: Path, proj: Path, hooks: dict, uid: str, first: "str | None", n: int,
+              case, dirs: "dict[str, Path]") -> "list[str]":
+    """One case through the generated PreToolUse dispatcher; the problems it shows (empty =
+    the case holds). `fire`: exit 0, a deny whose reason carries the unit's text, ONE
+    delivery row of the unit (`denied`, or `gated` for the gate), no failure counted. `pass`:
+    exit 0, the unit's text not printed, no delivery row of it, and no failure counted (a
+    `when:` state that could not be read allows the call; that is not a pass)."""
+    side, form, cwd, tool, ti = case
+    ti = _fill(ti, dirs)
+    what = ti.get("command") or f"{tool} {ti.get('file_path')}"
+    label = f"{side}[{n}] {form}@{cwd} {what[:110]!r}"
+    session = f"i1c-{uid[:14]}-{n}"
+    env_in = u.tool_env(proj, session, "PreToolUse", tool, ti, cwd=dirs[cwd], **_FORMS[form])
+    rows0 = len(u.ledger_rows(u.ledger_path(root))[0])
+    fails0 = len(u.failure_rows(root))
+    r = u.fire_dispatch(root, hooks, env_in, timeout=60)
+    rows = u.ledger_rows(u.ledger_path(root))[0][rows0:]
+    fails = u.failure_rows(root)[fails0:]
+    out = r.stdout.decode("utf-8", "replace")
+    problems = []
+    if r.returncode != 0:
+        problems.append(f"{label}: exit {r.returncode}: {r.stderr.decode()[-300:]!r}")
+    if fails:
+        problems.append(f"{label}: the dispatcher counted a failure, so nothing was decided: "
+                        f"{json.dumps(fails)[:400]}")
+    mine = [x.get("outcome") for x in rows
+            if x.get("unit") == uid and x.get("outcome") in _DELIVERED]
+    if side == "fire":
+        hs = u.hso(r) if out.strip() else None
+        denied = bool(hs) and hs.get("permissionDecision") == "deny"
+        if not denied or first is None or first not in str(hs.get("permissionDecisionReason")):
+            problems.append(f"{label}: not denied with the unit's text (stdout {out[:200]!r})")
+        want = "gated" if FIRST_DENIES[uid][2] == "gate" else "denied"
+        if mine != [want]:
+            problems.append(f"{label}: want one `{want}` row of {uid}, got {mine}")
+    else:
+        if first is not None and first in out:
+            problems.append(f"{label}: the unit fired on a pass envelope: {out[:300]!r}")
+        if mine:
+            problems.append(f"{label}: the unit was delivered on a pass envelope: {mine}")
+    return problems
+
+
+@pytest.mark.parametrize("uid", list(FIRST_DENIES))
+def test_first_denies_fire_and_pass(uid, tmp_path):
+    """task-I1.c #units, AC-2, AC-4, AC-5 (the deny half), risks 3 and 6, mutation M2. Each
+    unit's spec row as calls through the GENERATED dispatcher (prefilter included), as Claude
+    Code fires it: every `fire` call is denied with the unit's text and one ledger row; every
+    `pass` call (the spec's "must pass" column, the sibling forms of the pattern, and for a
+    `who` / `where` / `when` unit a call that differs from a fire only in that state) is not
+    delivered by the unit. `where` and `when` follow the call's effective target: a leading
+    `cd <dir> &&`, `git -C`, `--root`, `REFMATRIX_ROOT=` (I1.b3 D3) and, for a file tool, the
+    directory of `file_path` (I1.c D3). `commit-before-mutation`'s state is real git: the
+    sandbox project and `dirty` have a modified README.md, `testsdirty` only a modified test.
+    HEAD (no unit written): every `fire` call goes through the generated command and is not
+    denied (AC-2's seen-failing list)."""
+    root, proj, hooks, compiled = _first_deny_sandbox()
+    dirs = _case_dirs(proj, tmp_path)
+    problems = []
+    first = None
+    if uid not in compiled:
+        problems.append(f"{uid}: not in the compiled table: no unit file at "
+                        f"{LAYER_PATH[FIRST_DENIES[uid][0]] / (uid + '.md')}")
+    else:
+        first = compiled[uid]["text"].strip().splitlines()[0][:40]
+    for n, case in enumerate(_FIRST_DENY_CASES[uid]):
+        problems += _run_case(root, proj, hooks, uid, first, n, case, dirs)
+    assert not problems, f"{uid}: {len(problems)} case(s) do not hold:\n" + "\n".join(problems)
+
+
+def _unit_file(uid: str) -> Path:
+    return LAYER_PATH[FIRST_DENIES[uid][0]] / f"{uid}.md"
+
+
+def _env_cmd(fx: dict) -> str:
+    return str(((fx.get("envelope") or {}).get("tool_input") or {}).get("command") or "")
+
+
+@pytest.mark.parametrize("uid", list(FIRST_DENIES))
+def test_first_denies_inventory(uid):
+    """task-I1.c AC-1 (in its layer), AC-8, D2, risk 3, risk 4, and the structural halves of
+    AC-3 and AC-4. The unit is at its layer's path and loads; it is a deny (the gate: an
+    `inject` whose every bind is `mode: gate`) on PreToolUse only; its `census` names its row;
+    a packaged unit carries `metadata.version: 1.0.0` (L241); every bind has a prefilter (one
+    bind without one makes EVERY PreToolUse call start Python, I1.b3 D2); compiled by a real
+    `--apply`, its text is at most 600 B and carries an `Instead:` line (AC-8: all sixteen,
+    the gate included). `commit-before-mutation` carries `repo:` fixtures: a fire with a
+    tracked non-test file modified, a pass with a clean tree, a pass with only a file under
+    `tests/` modified (AC-3). `subagent-store-write` and `add-all-shared-tree` carry a fire and
+    a pass whose command starts `cd ` (AC-4).
+    HEAD: no unit file."""
+    from refmatrix import instructions
+    layer, row, outcome = FIRST_DENIES[uid]
+    path = _unit_file(uid)
+    assert path.is_file(), f"{uid}: no unit file at {path} (layer {layer})"
+    unit = instructions.load_unit(path)
+    assert unit.id == uid, (path, unit.id)
+    fm, _ = u.frontmatter(path)
+    if outcome == "gate":
+        assert unit.kind == "inject" and all(b.get("mode") == "gate" for b in unit.bind), (
+            f"{uid}: L243 makes it a gate (deny once, the retry passes): {unit.kind} {unit.bind}")
+    else:
+        assert unit.kind == "deny", (uid, unit.kind)
+    assert {b.get("event") for b in unit.bind} == {"PreToolUse"}, (uid, unit.bind)
+    assert row in (fm["unit"].get("census") or []), (
+        f"{uid}: `census` does not name {row}: {fm['unit'].get('census')}")
+    if layer in ("T", "P"):
+        assert str((fm.get("metadata") or {}).get("version")) == "1.0.0", (
+            f"{uid}: a packaged unit carries metadata.version 1.0.0 (D2, L241): "
+            f"{fm.get('metadata')}")
+    nopre = [i for i, b in enumerate(unit.bind) if not b.get("prefilter")]
+    assert not nopre, f"{uid}: bind(s) {nopre} have no prefilter; every call would start Python"
+
+    root, proj, _hooks, compiled = _first_deny_sandbox()
+    assert uid in compiled, f"{uid}: not in the compiled table"
+    text = compiled[uid]["text"]
+    assert len(text.encode("utf-8")) <= 600, (
+        f"{uid}: AC-8: the text is {len(text.encode())} B; at most 600 B")
+    assert re.search(r"(?m)^[ \t]*Instead:", text), f"{uid}: AC-8: no `Instead:` line:\n{text}"
+
+    fx = unit.fixtures
+    assert fx.get("fire") and fx.get("pass"), (uid, fx)
+    if uid == "commit-before-mutation":
+        def dirty_of(f):
+            return list((f.get("repo") or {}).get("dirty") or [])
+        fires = [f for f in fx["fire"] if "repo" in f]
+        passes = [f for f in fx["pass"] if "repo" in f]
+        assert any(d and any(p.startswith("src/") for p in d)
+                   for d in map(dirty_of, fires)), (
+            f"AC-3 / L290 (6): no `fire` with another tracked src/ file modified: {fires}")
+        assert any(not dirty_of(f) and int(f["repo"].get("commits") or 0) >= 1
+                   for f in passes), f"AC-3: no `pass` with a clean committed tree: {passes}"
+        assert any(dirty_of(f) and all(p.startswith("tests/") for p in dirty_of(f))
+                   for f in passes), f"AC-3: no `pass` with only tests/ modified: {passes}"
+    if uid in ("subagent-store-write", "add-all-shared-tree"):
+        for side in ("fire", "pass"):
+            assert any(_env_cmd(f).lstrip().startswith("cd ") for f in fx[side]), (
+                f"{uid}: AC-4: no `{side}` envelope whose command starts `cd <dir> &&`")
+
+
+def test_practice_tdd_pack():
+    """task-I1.c D2: `practices/tdd/practice.md` is the pack's GMD index (id `practice-tdd`),
+    one anchor per unit, its two slots named (`test-run`, `proof`) and each unfilled slot
+    marked with the task that fills it (H1.d supplies the runner and the test paths); it lints
+    with zero errors.
+    HEAD: no file."""
+    import subprocess
+    import sys
+    p = u.TEMPLATES / "practices" / "tdd" / "practice.md"
+    assert p.is_file(), f"D2: no {p}"
+    fm, body = u.frontmatter(p)
+    assert fm.get("gmd") == "0.1" and fm.get("id") == "practice-tdd", fm
+    for uid in ("test-output-to-file", "no-skipped-groups", "commit-before-mutation"):
+        assert "{#" + uid + "}" in body, f"D2: no anchor {{#{uid}}} in {p.name}"
+    for slot in ("test-run", "proof"):
+        assert slot in body, f"D2: the slot `{slot}` is not named in {p.name}"
+    assert "H1.d" in body, f"D2: the unfilled slots are not marked with the task that fills them"
+    lint = u.REPO / "tools" / "gmd" / "lint.py"
+    r = subprocess.run([sys.executable, str(lint), str(p)], capture_output=True, text=True,
+                       timeout=60)
+    assert r.returncode == 0, f"{p.name} does not lint clean:\n{r.stdout}{r.stderr}"
+
+
+@pytest.mark.parametrize("uid", sorted(set(LOCAL_FIRST_DENIES)
+                                       | {u.frontmatter(p)[0].get("id")
+                                          for p in u.checkout_local_files()
+                                          if u._unit_bearing(p)}))
+def test_this_checkouts_local_units(uid, tmp_path):
+    """task-I1.c AC-1 (local units): this checkout's `.claude/` layer compiles (every local unit
+    of it, with a real `--apply` in a sandbox project), and each of `uid`'s `fire` / `pass`
+    envelopes goes through the runner and then through the generated command, as
+    `test_packaged_unit_fixtures` does for packaged units. Parametrized over the eleven local
+    units the spec names plus any other local unit file of the checkout (it runs in a clone).
+    HEAD: no `.claude/triggers/`."""
+    from refmatrix import instructions
+    hits = [p for p in u.checkout_local_files()
+            if u._unit_bearing(p) and u.frontmatter(p)[0].get("id") == uid]
+    assert len(hits) == 1, (f"{uid}: want one local unit file in {u.CHECKOUT_LOCAL}; "
+                            f"found {hits}")
+    path = hits[0]
+    unit = instructions.load_unit(path)
+    results = instructions.run_fixtures(unit)
+    assert results, f"{uid}: no fixtures"
+    bad = [(x.side, x.index, x.reason) for x in results if not x.ok]
+    assert not bad, f"{uid}: fixtures fail through the runner: {bad}"
+    for res in results:
+        if res.side == "fire":
+            want = "gate" if FIRST_DENIES.get(uid, ("", "", "deny"))[2] == "gate" else None
+            if want:
+                assert res.outcome == want, (uid, res)
+            # task-I1.e AC-8 (kept at the I1.d rebase; its own test of this name merged into
+            # this one): a local check's `fire` envelope gives `check`.
+            if unit.kind == "check":
+                assert res.outcome == "check", (uid, res)
+        elif unit.kind == "check":
+            assert not res.outcome, (uid, res)
+        _through_the_command(path, unit, res.side, res.index, res.outcome,
+                             tmp_path / f"{res.side}{res.index}")
+
+
+@pytest.mark.parametrize("case", ["no-repo", "corrupt-config"])
+def test_commit_before_mutation_git_state(case, tmp_path):
+    """GREEN's flag 1 (L288). `commit-before-mutation`'s `git-dirty` state, read by the
+    generated dispatcher for a ch-test-engineer Edit: outside any git repo (`git` says `not a
+    git repository`) the rule does not apply, so nothing is printed and no failure is counted;
+    in a repo whose `.git/config` is not parseable (`git` exits 128 with `bad config line`)
+    the call is allowed and ONE failure is counted. (The row's 200-char cause cap cuts the git
+    message after the command and path, so the row cannot be read for which error it was: a
+    trap for the lead.)
+    6a2f837b: `no-repo` counts a failure."""
+    root, proj, hooks, compiled = _first_deny_sandbox()
+    d = tmp_path / case
+    if case == "no-repo":
+        d.mkdir()
+        u.no_store_above(d)
+    else:
+        u.make_repo(d)
+        (d / ".git" / "config").write_text("[core\n\tbroken = = =\n")
+    target = d / "src" / "refmatrix" / "cli.py"
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text("x = 1\n")
+    ti = {"file_path": str(target), "old_string": "x = 1", "new_string": "x = 2"}
+    env_in = u.tool_env(proj, "i1c-flag1-" + case, "PreToolUse", "Edit", ti, cwd=d,
+                        **_FORMS["tester"])
+    f0 = len(u.failure_rows(root))
+    r = u.fire_dispatch(root, hooks, env_in, timeout=60)
+    fails = u.failure_rows(root)[f0:]
+    u.assert_not_blocked(r, case)
+    if case == "no-repo":
+        assert r.stdout.strip() == b"", r.stdout[:300]
+        assert fails == [], f"flag 1: a file outside any repo counted a failure: {fails}"
+        return
+    assert len(fails) == 1, f"flag 1: a corrupt repo must still be counted once: {fails}"
+    # L289 (2), RED's fold trap 2: git's error comes first, inside the 200-char cap (kills C1,
+    # the cause back in the old command-first order)
+    want = "commit-before-mutation: git exit 128: fatal: bad config line"
+    assert want in str(fails[0].get("stderr")), fails[0]
+
+
+def test_lead_writes_src_gate_passes_on_the_retry():
+    """task-I1.c AC-6 (L243: R134 is a gate). The main session's Edit of the store tree's
+    `src/` through the generated command: the first call is denied with the unit's text, the
+    same call again passes (nothing printed), and the ledger shows `gated` then
+    `suppressed_once` for the unit.
+    HEAD: no unit."""
+    root, proj, hooks, compiled = _first_deny_sandbox()
+    assert "lead-writes-src" in compiled, "lead-writes-src is not in the compiled table"
+    first = compiled["lead-writes-src"]["text"].strip().splitlines()[0][:40]
+    (proj / "src" / "refmatrix").mkdir(parents=True, exist_ok=True)
+    (proj / "src" / "refmatrix" / "cli.py").write_text("x = 1\n")
+    ti = {"file_path": str(proj / "src" / "refmatrix" / "cli.py"), "old_string": "x = 1",
+          "new_string": "x = 2"}
+    n0 = len(u.ledger_rows(u.ledger_path(root))[0])
+    r1 = u.fire_dispatch(root, hooks, u.tool_env(proj, "i1c-ac6", "PreToolUse", "Edit", ti),
+                         timeout=60)
+    u.assert_denied(r1, first)
+    r2 = u.fire_dispatch(root, hooks, u.tool_env(proj, "i1c-ac6", "PreToolUse", "Edit", ti),
+                         timeout=60)
+    u.assert_nothing(r2, "AC-6: the retry")
+    got = [x.get("outcome") for x in u.ledger_rows(u.ledger_path(root))[0][n0:]
+           if x.get("unit") == "lead-writes-src"]
+    assert got == ["gated", "suppressed_once"], got
+
+
+# ---- AC-7 / AC-11: the replay record (a guard on the spec's stated rule) ---------------------
+
+REPLAY_RECORD = u.REPO / "workflow" / "measurements" / "instruction-replay.md"
+# Units whose replay count is an upper bound: the ring cannot see `who` (the agent) or a `when`
+# state at the time of the call (AC-11).
+_UPPER_BOUND = ("subagent-store-write", "lead-writes-src", "version-edit",
+                "commit-before-mutation")
+
+
+def _replay_record_problems(text: str) -> "list[str]":
+    """What the record lacks under the format these tests pin (RED trap, for the lead's
+    ruling): one section per unit, anchored `{#<unit id>}`, holding `scanned <n>` and
+    `hits <n>`; a section with hits names a sha256 prefix (12+ hex) and a `verdict`;
+    `version-edit` names `new_string` and `content` as unmeasurable and says the Edits and
+    Writes were read by hand; a who-bound or stateful unit says its count is an upper bound."""
+    from refmatrix.instructions import section
+    out = []
+    for uid in FIRST_DENIES:
+        sec = section(text, uid)
+        if sec is None:
+            out.append(f"{uid}: no section anchored {{#{uid}}}")
+            continue
+        low = sec.lower()
+        sc = re.search(r"\bscanned\b\D{0,4}(\d[\d,]*)", low)
+        hi = re.search(r"\bhits\b\D{0,4}(\d[\d,]*)", low)
+        if not sc or not hi:
+            out.append(f"{uid}: no `scanned <n>` / `hits <n>`")
+            continue
+        if int(hi.group(1).replace(",", "")) > 0:
+            if not re.search(r"\b[0-9a-f]{12,64}\b", sec):
+                out.append(f"{uid}: hits but no sha256 of a hit")
+            if "verdict" not in low:
+                out.append(f"{uid}: hits but no verdict")
+        if uid == "version-edit":
+            if not ("unmeasurable" in low and "new_string" in sec and "content" in sec
+                    and "by hand" in low):
+                out.append(f"{uid}: AC-11: `new_string` / `content` not named unmeasurable, "
+                           "or the Edits and Writes not read by hand")
+        if uid in _UPPER_BOUND and "upper bound" not in low:
+            out.append(f"{uid}: AC-11: the count is not said to be an upper bound")
+    return out
+
+
+def _planted_record(drop: str = "", hits_without_verdict: str = "") -> str:
+    parts = ["# Replay {#root}\n"]
+    for uid in FIRST_DENIES:
+        if uid == drop:
+            continue
+        body = "scanned 1200, hits 0."
+        if uid == hits_without_verdict:
+            body = "scanned 1200, hits 2: 3f9a0c1d2e4b, 77aa00bb11cc."
+        if uid == "version-edit":
+            body += " unmeasurable: new_string and content; every Edit and Write read by hand."
+        if uid in _UPPER_BOUND:
+            body += " The count is an upper bound."
+        parts.append(f"## {uid} {{#{uid}}}\n\n{body}\n")
+    return "\n".join(parts)
+
+
+@pytest.mark.parametrize("case", ["record", "planted-good", "planted-missing-unit",
+                                  "planted-hit-without-verdict"])
+def test_replay_record_covers_first_denies(case):
+    """task-I1.c AC-7, AC-11: `workflow/measurements/instruction-replay.md` holds, per unit,
+    the events scanned and the hits; a hit has its hash and a verdict; `version-edit` names its
+    unmeasurable binds; every who-bound or stateful unit says its count is an upper bound. The
+    planted records prove the check fails (CLAUDE.md #test-discipline rule 5).
+    HEAD: no record."""
+    if case == "record":
+        assert REPLAY_RECORD.is_file(), f"AC-7: no replay record at {REPLAY_RECORD}"
+        probs = _replay_record_problems(REPLAY_RECORD.read_text(encoding="utf-8"))
+        assert not probs, "AC-7 / AC-11:\n" + "\n".join(probs)
+        return
+    if case == "planted-good":
+        assert _replay_record_problems(_planted_record()) == []
+        return
+    if case == "planted-missing-unit":
+        probs = _replay_record_problems(_planted_record(drop="hub-start"))
+        assert probs and all("hub-start" in p for p in probs), probs
+        return
+    probs = _replay_record_problems(_planted_record(hits_without_verdict="find-from-root"))
+    assert probs == ["find-from-root: hits but no verdict"], probs
+
+
+# ---- L329 (2) G1: a plain markdown file with an `id:` keeps its path name --------------------
+
+_PLAIN_WITH_ID = '---\nid: readme\ntitle: "{title}"\n---\n\n# {title}\n\nNot a GMD file.\n'
+
+
+def _docs_by_path(root: Path, paths: "list[Path]") -> "dict[str, list[str]]":
+    """{resolved path: [doc names]} of the `kind='doc'` entities at `paths`."""
+    from refmatrix.store import Store
+    want = {str(p.resolve()) for p in paths}
+    s = Store(root)
+    s.init()
+    try:
+        rows = s._connect().execute(
+            "SELECT name, path FROM entities WHERE kind = 'doc' AND path IS NOT NULL").fetchall()
+    finally:
+        s.close()
+    out: "dict[str, list[str]]" = {w: [] for w in want}
+    for name, path in rows:
+        rp = str(Path(path).resolve())
+        if rp in out:
+            out[rp].append(name)
+    return out
+
+
+def test_a_plain_markdown_file_keeps_its_path_name():
+    """L329 (2), i1d-r1-G1 (mutant 11ab57f3: `markdown_doc_name`'s `if "gmd" in fm:` →
+    `if True:`). Two plain .md files whose frontmatter has `id: readme` and no `gmd:` are synced
+    through `rmx sync` on a sandbox daemon: each stays one doc named by its project path, and
+    the two stay two docs. Only a GMD file is named by its id (bug-334); a plain file that
+    happens to carry `id:` would otherwise merge with every other file of that id (the README
+    collision `ingest_gmd._lenient_doc_id` warns about)."""
+    root, proj = u.sandbox()
+    files = [proj / "docs" / "a" / "README.md", proj / "docs" / "b" / "README.md"]
+    for i, f in enumerate(files):
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(_PLAIN_WITH_ID.format(title=f"Readme {i}"), encoding="utf-8")
+    d = h.SandboxDaemon(root, RMX_NO_EMBED_WARMUP="1", RMX_RERANK="0")
+    try:
+        from refmatrix import daemon as daemon_mod
+        assert daemon_mod.ping(root, timeout=5, retries=0), "the sandbox daemon does not answer"
+        r = u.rmx(root, "sync", *[a for f in files for a in ("--files", str(f))],
+                  "--project-root", str(proj), timeout=300)
+        assert r.returncode == 0, f"`rmx sync`: {u.out_of(r)}"
+    finally:
+        d.stop()
+    got = _docs_by_path(root, files)
+    want = {str(f.resolve()): [f.relative_to(proj).as_posix()] for f in files}
+    assert got == want, (
+        f"plain .md files with `id: readme` are not one path-named doc each: {got}")
+
+
+# ---- L329 (3) S1: a path ref to an authored GMD doc resolves ---------------------------------
+
+_SDOC = ('---\ngmd: "0.1"\nid: sdoc\ntitle: "S1 fixture"\ntags: [l329]\n---\n\n'
+         "# S1 fixture {#root}\n\nIntro.\n\n## Section {#sec}\n\nSection text.\n")
+
+
+@pytest.mark.parametrize("route", ["context", "link"])
+def test_a_path_ref_resolves_to_its_gmd_doc(route):
+    """L329 (3), i1d-r1-S1: after bug-334 a GMD doc is named by its id, and the path ref the
+    user types still reaches it (`_lenient_doc_id`'s promise): `rmx context docs/sdoc.md`
+    anchors on the doc (not the grep floor), and `rmx link sdoc#sec docs/sdoc.md` resolves the
+    entity end. Through a sandbox daemon, after a real `rmx sync`."""
+    root, proj = u.sandbox()
+    doc = proj / "docs" / "sdoc.md"
+    doc.parent.mkdir(parents=True, exist_ok=True)
+    doc.write_text(_SDOC, encoding="utf-8")
+    d = h.SandboxDaemon(root, RMX_NO_EMBED_WARMUP="1", RMX_RERANK="0")
+    try:
+        from refmatrix import daemon as daemon_mod
+        assert daemon_mod.ping(root, timeout=5, retries=0), "the sandbox daemon does not answer"
+        r = u.rmx(root, "sync", "--files", str(doc), "--project-root", str(proj), timeout=300)
+        assert r.returncode == 0, f"`rmx sync`: {u.out_of(r)}"
+        res = daemon_mod.call(root, "snapshot", {"force": True}, timeout=120, retries=0)
+        assert res.get("ok"), f"fixture: snapshot failed: {res}"
+        if route == "context":
+            r = u.rmx(root, "context", "docs/sdoc.md", "--format", "json", timeout=120)
+            assert r.returncode == 0, u.out_of(r)
+            out = json.loads(r.stdout)
+            anchor = out.get("anchor")
+            assert anchor and str(anchor.get("path") or "").endswith("docs/sdoc.md"), (
+                f"`rmx context docs/sdoc.md` does not anchor on the doc: anchor {anchor}")
+        else:
+            r = u.rmx(root, "link", "sdoc#sec", "docs/sdoc.md", timeout=120)
+            assert r.returncode == 0, f"`rmx link sdoc#sec docs/sdoc.md`: {u.out_of(r)}"
+            assert "linked" in u.out_of(r), u.out_of(r)
+    finally:
+        d.stop()

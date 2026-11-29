@@ -1,0 +1,190 @@
+# local-lane slot=rmxtest1 sha=b09d550d53fc4e1a3bdd3cf6e3d78e6fc00b5c4d start=2026-11-29 01:24:42 load={ 5.20 6.24 6.38 }
+pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest1/lane/runs.noindex/i1d-l335-R6M1.TwFB/src/refmatrix as checked-hash (bug-037)
+FFF..............................                                        [100%]
+=================================== FAILURES ===================================
+____ test_ac11_an_edit_keeps_the_anchor_ids_and_their_inbound_edges[ingest] ____
+
+proj_inproc = (PosixPath('/private/tmp/rmx-7d0yhn4h/t/r6-13mgkzx2'), PosixPath('/private/tmp/rmx-7d0yhn4h/t/r6-13mgkzx2/proj'), PosixPath('/private/tmp/rmx-7d0yhn4h/t/r6-13mgkzx2/proj/.refmatrix'))
+route = 'ingest'
+
+    @pytest.mark.parametrize("route", sorted(ROUTES))
+    def test_ac11_an_edit_keeps_the_anchor_ids_and_their_inbound_edges(proj_inproc, route):
+        """#baseline-bug264-table, arm C, through the route a user runs. Two edits: the first proves
+        the guard no longer purges the path; the second proves the doc row carries only the newest
+        version's record links. Since bug-334 (I1.d, L335) a GMD doc is named by its id with no
+        relpath-named twin, so the markdown record's `**Related:**` link lands on `adoc` itself and
+        the previous version's is cleared there (`clear_record_output`, keyed by the record's
+        `evidence_file`; green-i1d's mutant R6M1 drops that key)."""
+        base, proj, root = proj_inproc
+        run = ROUTES[route]
+        docs = proj / "docs"
+        p1, p2, p3 = (_write(docs / f"p{n}.md", PLAIN.format(n=n)) for n in (1, 2, 3))
+        a = _write(docs / "a.md", _a())
+        b = _write(docs / "b.md", B_MD)
+        run(proj, root, [p1, p2, p3, a, b])
+        # A concept at a's path that no GMD pass wrote (no `meta.gmd_node`): a manual
+        # `rmx add entity`. It is not a GMD row, so no edit removes it (#r6-removed-rows; L313,
+        # green's mutant g7).
+        _invoke(["add", "entity", "--kind", "concept", "note-on-a", "--path", a.resolve()])
+        note = _ids(root, "note-on-a")
+        assert note, "fixture: `rmx add entity` wrote no row"
+        first = _ids(root, "adoc", "adoc#sec", "adoc#root")
+        assert set(first) == {"adoc", "adoc#sec", "adoc#root"}, f"fixture: first {route}: {first}"
+        edges0 = _edges(root, "adoc#sec", "bdoc")
+        ev0 = _evidence(root, "adoc#sec", "bdoc")
+        assert edges0 and ev0, f"fixture: b's edge to adoc#sec not bound by the first {route}"
+        assert _no_relpath_twin(root) == 0, "fixture: a GMD doc has a relpath-named twin (bug-334)"
+        assert ("related-to", "ref/p1.md") in _relpath_links(root, "adoc"), \
+            f"fixture: the record's Related: link is not on adoc: {_relpath_links(root, 'adoc')}"
+        untracks0 = len(_untracks(root, a.resolve()))
+    
+        for n, (term, related, stale) in enumerate(
+                [("quokka", "p2.md", "p1.md"), ("pangolin", "p3.md", "p2.md")], start=1):
+            _write(a, _a(body=f"Body edited {n} names {term}.", related=related))
+            run(proj, root, [a])
+            now = _ids(root, "adoc", "adoc#sec", "adoc#root")
+            assert now == first, (f"edit {n} via {route}: the doc row or an anchor has a new id "
+                                  f"(first {first}, now {now})")
+            assert _edges(root, "adoc#sec", "bdoc") == edges0, \
+                f"edit {n} via {route}: b's edges to adoc#sec: {_edges(root, 'adoc#sec', 'bdoc')}"
+            assert _evidence(root, "adoc#sec", "bdoc") == ev0, \
+                f"edit {n} via {route}: b's evidence rows changed"
+            assert _mentions_term(root, "adoc", term), \
+                f"edit {n} via {route}: a's new body term {term!r} is not indexed"
+            links = [lk for lk in _relpath_links(root, "adoc") if lk[0] == "related-to"]
+            names = [c for _lt, c in links]
+            assert any(c.endswith(related) for c in names), \
+                f"edit {n} via {route}: adoc is missing this version's Related: link: {links}"
+>           assert not any(c.endswith(stale) for c in names), \
+                f"edit {n} via {route}: adoc still links the last version's {stale}: {links}"
+E           AssertionError: edit 1 via ingest: adoc still links the last version's p1.md: [('related-to', 'ref/p1.md'), ('related-to', 'ref/p2.md')]
+E           assert not True
+E            +  where True = any(<generator object test_ac11_an_edit_keeps_the_anchor_ids_and_their_inbound_edges.<locals>.<genexpr> at 0x109842340>)
+
+tests/test_gmd_edit_keeps_anchors.py:324: AssertionError
+_____ test_ac11_an_edit_keeps_the_anchor_ids_and_their_inbound_edges[sync] _____
+
+proj_inproc = (PosixPath('/private/tmp/rmx-7d0yhn4h/t/r6-et2zxa0y'), PosixPath('/private/tmp/rmx-7d0yhn4h/t/r6-et2zxa0y/proj'), PosixPath('/private/tmp/rmx-7d0yhn4h/t/r6-et2zxa0y/proj/.refmatrix'))
+route = 'sync'
+
+    @pytest.mark.parametrize("route", sorted(ROUTES))
+    def test_ac11_an_edit_keeps_the_anchor_ids_and_their_inbound_edges(proj_inproc, route):
+        """#baseline-bug264-table, arm C, through the route a user runs. Two edits: the first proves
+        the guard no longer purges the path; the second proves the doc row carries only the newest
+        version's record links. Since bug-334 (I1.d, L335) a GMD doc is named by its id with no
+        relpath-named twin, so the markdown record's `**Related:**` link lands on `adoc` itself and
+        the previous version's is cleared there (`clear_record_output`, keyed by the record's
+        `evidence_file`; green-i1d's mutant R6M1 drops that key)."""
+        base, proj, root = proj_inproc
+        run = ROUTES[route]
+        docs = proj / "docs"
+        p1, p2, p3 = (_write(docs / f"p{n}.md", PLAIN.format(n=n)) for n in (1, 2, 3))
+        a = _write(docs / "a.md", _a())
+        b = _write(docs / "b.md", B_MD)
+        run(proj, root, [p1, p2, p3, a, b])
+        # A concept at a's path that no GMD pass wrote (no `meta.gmd_node`): a manual
+        # `rmx add entity`. It is not a GMD row, so no edit removes it (#r6-removed-rows; L313,
+        # green's mutant g7).
+        _invoke(["add", "entity", "--kind", "concept", "note-on-a", "--path", a.resolve()])
+        note = _ids(root, "note-on-a")
+        assert note, "fixture: `rmx add entity` wrote no row"
+        first = _ids(root, "adoc", "adoc#sec", "adoc#root")
+        assert set(first) == {"adoc", "adoc#sec", "adoc#root"}, f"fixture: first {route}: {first}"
+        edges0 = _edges(root, "adoc#sec", "bdoc")
+        ev0 = _evidence(root, "adoc#sec", "bdoc")
+        assert edges0 and ev0, f"fixture: b's edge to adoc#sec not bound by the first {route}"
+        assert _no_relpath_twin(root) == 0, "fixture: a GMD doc has a relpath-named twin (bug-334)"
+        assert ("related-to", "ref/p1.md") in _relpath_links(root, "adoc"), \
+            f"fixture: the record's Related: link is not on adoc: {_relpath_links(root, 'adoc')}"
+        untracks0 = len(_untracks(root, a.resolve()))
+    
+        for n, (term, related, stale) in enumerate(
+                [("quokka", "p2.md", "p1.md"), ("pangolin", "p3.md", "p2.md")], start=1):
+            _write(a, _a(body=f"Body edited {n} names {term}.", related=related))
+            run(proj, root, [a])
+            now = _ids(root, "adoc", "adoc#sec", "adoc#root")
+            assert now == first, (f"edit {n} via {route}: the doc row or an anchor has a new id "
+                                  f"(first {first}, now {now})")
+            assert _edges(root, "adoc#sec", "bdoc") == edges0, \
+                f"edit {n} via {route}: b's edges to adoc#sec: {_edges(root, 'adoc#sec', 'bdoc')}"
+            assert _evidence(root, "adoc#sec", "bdoc") == ev0, \
+                f"edit {n} via {route}: b's evidence rows changed"
+            assert _mentions_term(root, "adoc", term), \
+                f"edit {n} via {route}: a's new body term {term!r} is not indexed"
+            links = [lk for lk in _relpath_links(root, "adoc") if lk[0] == "related-to"]
+            names = [c for _lt, c in links]
+            assert any(c.endswith(related) for c in names), \
+                f"edit {n} via {route}: adoc is missing this version's Related: link: {links}"
+>           assert not any(c.endswith(stale) for c in names), \
+                f"edit {n} via {route}: adoc still links the last version's {stale}: {links}"
+E           AssertionError: edit 1 via sync: adoc still links the last version's p1.md: [('related-to', 'ref/p1.md'), ('related-to', 'ref/p2.md')]
+E           assert not True
+E            +  where True = any(<generator object test_ac11_an_edit_keeps_the_anchor_ids_and_their_inbound_edges.<locals>.<genexpr> at 0x109840ac0>)
+
+tests/test_gmd_edit_keeps_anchors.py:324: AssertionError
+_ test_ac11_a_watch_flush_of_an_edit_keeps_the_anchor_ids_and_their_inbound_edges _
+
+proj_watched = (PosixPath('/private/tmp/rmx-7d0yhn4h/t/r6w-3q7jy0gc'), PosixPath('/private/tmp/rmx-7d0yhn4h/t/r6w-3q7jy0gc/proj'), PosixPath('/private/tmp/rmx-7d0yhn4h/t/r6w-3q7jy0gc/proj/.refmatrix'))
+
+    @pytest.mark.timeout(300)
+    def test_ac11_a_watch_flush_of_an_edit_keeps_the_anchor_ids_and_their_inbound_edges(
+            proj_watched):
+        """The same, through a real daemon's watch flush. Setup goes through the watching daemon
+        (`rmx sync -f` is handed to it when it answers a ping); the store is read with the daemon
+        stopped, and the edit is flushed by a restarted watcher. The poll re-writes the edit (each
+        write is a fresh fs event): the first can land before the observer is scheduled."""
+        base, proj, root = proj_watched
+        docs = proj / "docs"
+        p1, p2 = (_write(docs / f"p{n}.md", PLAIN.format(n=n)) for n in (1, 2))
+        a = _write(docs / "a.md", _a())
+        b = _write(docs / "b.md", B_MD)
+        _spawn_watching(root, proj)
+        _invoke(["sync", "--project-root", proj] + sum((["-f", p.resolve()]
+                                                         for p in (p1, p2, a, b)), []))
+        dm.stop_daemon(root)
+        first = _ids(root, "adoc", "adoc#sec", "adoc#root")
+        edges0 = _edges(root, "adoc#sec", "bdoc")
+        assert set(first) == {"adoc", "adoc#sec", "adoc#root"} and edges0, \
+            f"fixture: the setup sync did not bind b's edge: {first} {edges0}"
+        assert _no_relpath_twin(root) == 0, "fixture: a GMD doc has a relpath-named twin (bug-334)"
+    
+        _spawn_watching(root, proj)
+        seen = len(_log_lines(root))
+        deadline = time.monotonic() + 120.0
+        n = 0
+        while time.monotonic() < deadline:
+            flushed = [ln for ln in _log_lines(root)[seen:] if "watch flush" in ln]
+            if flushed:
+                break
+            n += 1
+            _write(a, _a(body=f"Body edited by the watcher {n} names quokka.", related="p2.md"))
+            for _ in range(15):
+                time.sleep(0.2)
+                if any("watch flush" in ln for ln in _log_lines(root)[seen:]):
+                    break
+        else:
+            raise AssertionError("no `watch flush` line in 120 s:\n" + "\n".join(_log_lines(root)[-20:]))
+        assert not any("watch flush failed" in ln for ln in flushed), f"the flush failed: {flushed}"
+        dm.stop_daemon(root)
+        now = _ids(root, "adoc", "adoc#sec", "adoc#root")
+        assert now == first, f"after the watch flush: new ids (first {first}, now {now})"
+        assert _edges(root, "adoc#sec", "bdoc") == edges0, \
+            f"after the watch flush: b's edges to adoc#sec: {_edges(root, 'adoc#sec', 'bdoc')}"
+        assert _mentions_term(root, "adoc", "quokka"), "the watched edit's body term is not indexed"
+        rel_links = [c for lt, c in _relpath_links(root, "adoc") if lt == "related-to"]
+>       assert rel_links == ["ref/p2.md"], \
+            f"after the watch flush adoc's Related: links are {rel_links}, not this version's only"
+E       AssertionError: after the watch flush adoc's Related: links are ['ref/p1.md', 'ref/p2.md'], not this version's only
+E       assert ['ref/p1.md', 'ref/p2.md'] == ['ref/p2.md']
+E         
+E         At index 0 diff: 'ref/p1.md' != 'ref/p2.md'
+E         Left contains one more item: 'ref/p2.md'
+E         Use -v to get more diff
+
+tests/test_gmd_edit_keeps_anchors.py:381: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_gmd_edit_keeps_anchors.py::test_ac11_an_edit_keeps_the_anchor_ids_and_their_inbound_edges[ingest]
+FAILED tests/test_gmd_edit_keeps_anchors.py::test_ac11_an_edit_keeps_the_anchor_ids_and_their_inbound_edges[sync]
+FAILED tests/test_gmd_edit_keeps_anchors.py::test_ac11_a_watch_flush_of_an_edit_keeps_the_anchor_ids_and_their_inbound_edges
+3 failed, 30 passed in 84.55s (0:01:24)
+exit 1

@@ -1,0 +1,5 @@
+# local-lane slot=rmxtest3 sha=338f1f855fbcf714df006a23b336c74006cbbef2 start=2026-11-28 21:48:14 load={ 27.92 75.27 64.45 }
+pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest3/lane/runs.noindex/i1d-rebase-hookwiring.OqDS/src/refmatrix as checked-hash (bug-037)
+....................................                                     [100%]
+36 passed in 31.31s
+exit 0

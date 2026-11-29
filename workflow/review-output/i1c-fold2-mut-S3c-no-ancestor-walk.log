@@ -1,0 +1,80 @@
+# local-lane slot=rmxtest1 sha=182eabd6a8918476e7424912519ae6eba758a190 start=2026-11-26 18:33:40 load={ 9.53 12.49 13.00 }
+pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest1/lane/runs.noindex/i1c-fold2-mut-S3c-no-ancestor-walk.0v4v/src/refmatrix as checked-hash (bug-037)
+........................................................................ [ 34%]
+........................................................................ [ 69%]
+...............F....................................F...........         [100%]
+=================================== FAILURES ===================================
+_______________ test_first_denies_fire_and_pass[no-store-export] _______________
+
+uid = 'no-store-export'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest1/pytest-775/test_first_denies_fire_and_pas2')
+
+    @pytest.mark.parametrize("uid", list(FIRST_DENIES))
+    def test_first_denies_fire_and_pass(uid, tmp_path):
+        """task-I1.c #units, AC-2, AC-4, AC-5 (the deny half), risks 3 and 6, mutation M2. Each
+        unit's spec row as calls through the GENERATED dispatcher (prefilter included), as Claude
+        Code fires it: every `fire` call is denied with the unit's text and one ledger row; every
+        `pass` call (the spec's "must pass" column, the sibling forms of the pattern, and for a
+        `who` / `where` / `when` unit a call that differs from a fire only in that state) is not
+        delivered by the unit. `where` and `when` follow the call's effective target: a leading
+        `cd <dir> &&`, `git -C`, `--root`, `REFMATRIX_ROOT=` (I1.b3 D3) and, for a file tool, the
+        directory of `file_path` (I1.c D3). `commit-before-mutation`'s state is real git: the
+        sandbox project and `dirty` have a modified README.md, `testsdirty` only a modified test.
+        HEAD (no unit written): every `fire` call goes through the generated command and is not
+        denied (AC-2's seen-failing list)."""
+        root, proj, hooks, compiled = _first_deny_sandbox()
+        dirs = _case_dirs(proj, tmp_path)
+        problems = []
+        first = None
+        if uid not in compiled:
+            problems.append(f"{uid}: not in the compiled table: no unit file at "
+                            f"{LAYER_PATH[FIRST_DENIES[uid][0]] / (uid + '.md')}")
+        else:
+            first = compiled[uid]["text"].strip().splitlines()[0][:40]
+        for n, case in enumerate(_FIRST_DENY_CASES[uid]):
+            problems += _run_case(root, proj, hooks, uid, first, n, case, dirs)
+>       assert not problems, f"{uid}: {len(problems)} case(s) do not hold:\n" + "\n".join(problems)
+E       AssertionError: no-store-export: 4 case(s) do not hold:
+E         fire[2] sub@clone 'ln -s /private/tmp/rmx-wm3b4tlu/r/160/.refmatrix /private/tmp/pytest-of-rmxtest1/pytest-775/test_first_denies_': not denied with the unit's text (stdout '')
+E         fire[2] sub@clone 'ln -s /private/tmp/rmx-wm3b4tlu/r/160/.refmatrix /private/tmp/pytest-of-rmxtest1/pytest-775/test_first_denies_': want one `denied` row of no-store-export, got []
+E         fire[5] sub@proj 'rsync -a .refmatrix/ /private/tmp/pytest-of-rmxtest1/pytest-775/test_first_denies_fire_and_pas2/clone/.refmatr': not denied with the unit's text (stdout '')
+E         fire[5] sub@proj 'rsync -a .refmatrix/ /private/tmp/pytest-of-rmxtest1/pytest-775/test_first_denies_fire_and_pas2/clone/.refmatr': want one `denied` row of no-store-export, got []
+E       assert not ["fire[2] sub@clone 'ln -s /private/tmp/rmx-wm3b4tlu/r/160/.refmatrix /private/tmp/pytest-of-rmxtest1/pytest-775/test_...rmxtest1/pytest-775/test_first_denies_fire_and_pas2/clone/.refmatr': want one `denied` row of no-store-export, got []"]
+
+tests/test_instruction_units.py:1264: AssertionError
+_______________ test_this_checkouts_local_units[no-store-export] _______________
+
+uid = 'no-store-export'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest1/pytest-775/test_this_checkouts_local_unit6')
+
+    @pytest.mark.parametrize("uid", sorted(set(LOCAL_FIRST_DENIES)
+                                           | {u.frontmatter(p)[0].get("id")
+                                              for p in u.checkout_local_files()
+                                              if u._unit_bearing(p)}))
+    def test_this_checkouts_local_units(uid, tmp_path):
+        """task-I1.c AC-1 (local units): this checkout's `.claude/` layer compiles (every local unit
+        of it, with a real `--apply` in a sandbox project), and each of `uid`'s `fire` / `pass`
+        envelopes goes through the runner and then through the generated command, as
+        `test_packaged_unit_fixtures` does for packaged units. Parametrized over the eleven local
+        units the spec names plus any other local unit file of the checkout (it runs in a clone).
+        HEAD: no `.claude/triggers/`."""
+        from refmatrix import instructions
+        hits = [p for p in u.checkout_local_files()
+                if u._unit_bearing(p) and u.frontmatter(p)[0].get("id") == uid]
+        assert len(hits) == 1, (f"{uid}: want one local unit file in {u.CHECKOUT_LOCAL}; "
+                                f"found {hits}")
+        path = hits[0]
+        unit = instructions.load_unit(path)
+        results = instructions.run_fixtures(unit)
+        assert results, f"{uid}: no fixtures"
+        bad = [(x.side, x.index, x.reason) for x in results if not x.ok]
+>       assert not bad, f"{uid}: fixtures fail through the runner: {bad}"
+E       AssertionError: no-store-export: fixtures fail through the runner: [('fire', 1, 'a fire envelope gave no outcome: no bind matched it'), ('fire', 2, 'a fire envelope gave no outcome: no bind matched it')]
+E       assert not [('fire', 1, 'a fire envelope gave no outcome: no bind matched it'), ('fire', 2, 'a fire envelope gave no outcome: no bind matched it')]
+
+tests/test_instruction_units.py:1381: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_instruction_units.py::test_first_denies_fire_and_pass[no-store-export]
+FAILED tests/test_instruction_units.py::test_this_checkouts_local_units[no-store-export]
+2 failed, 206 passed in 181.41s (0:03:01)
+exit 1
