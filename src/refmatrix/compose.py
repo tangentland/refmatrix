@@ -701,7 +701,13 @@ def _decide(kind: str, current: "bytes | None", data: bytes, force: bool
         if cls == "out of sync":
             kept = keep_id(data.decode("utf-8"), current.decode("utf-8", errors="replace"))
             return "write", kept.encode("utf-8"), " (out of sync: generated `skills:` line rewritten)"
-        return ("write", data, "") if force else ("skip-core", data, "")
+        if not force:
+            return "skip-core", data, ""
+        # bug-387 (bsd-pass-r4, 2026-11-29): a forced write of a stale or edited core keeps the
+        # project's own GMD `id:` (task-H1.a AC-2), as the out-of-sync branch does. It wrote the
+        # core's `id: ch-bsd` over `refmatrix/ch-bsd`, and every `[[refmatrix/ch-bsd#…]]` dangled.
+        kept = keep_id(data.decode("utf-8"), current.decode("utf-8", errors="replace"))
+        return "write", kept.encode("utf-8"), ""
     if kind == "overlay":
         if not is_generated_overlay(current) and not force:
             return "skip-overlay", data, ""
