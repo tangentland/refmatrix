@@ -14,8 +14,8 @@
       "hub",
       "lane-",
       "perl",
+      "pull",
       "push",
-      "pyproject.toml",
       "pytest",
       "refmatrix.cli",
       "refmatrix/.venv/",
@@ -27,8 +27,7 @@
       "tests/",
       "tholley/refmatrix/",
       "venv-eval/bin/rmx",
-      "version",
-      "~/refmatrix pull"
+      "version"
     ]
   },
   "schema": 1,
@@ -113,9 +112,9 @@
       "id": "bsd-pass",
       "kind": "skill",
       "priority": 10,
-      "sha": "4fa2ffa11364826578dc767288e3c0f54a311b88c303e4a9fe10260ab03cda59",
+      "sha": "d86bc8a49d99a2e02746a8fea7445feec4e8235de3a910181d0382758424f0be",
       "source": "refmatrix/templates/skills/bsd-pass/SKILL.md",
-      "text": "The one home of the ch-bsd pass (census R140, R141): the severity table, the one-pass rules\nand what each level earns. ch-bsd preloads it; `bsd-pass-gate` gives the lead\n`#checklist-lead` at the first ch-bsd dispatch of a context. {#lead}\n\n## Checklist for the lead {#checklist-lead}\n\nBefore dispatching ch-bsd:\n\n1. **One pass per large change,** over the whole range, in its own clone, with named questions.\n   A small change gets none.\n2. **The brief names** the range (base and head sha), the spec, the builder's summary with its\n   self-audit answers, and the builder's mutant logs to read as evidence.\n3. **On the report:** BULLSHIT -> fold, then ONE confirm-lite by probe. GATE -> a killing test,\n   seen failing on the mutant, or a lead ruling that names why none is possible; no new round.\n   SKETCHY -> the implementer folds, the lead reads the diff. MEH -> noted or folded in the same\n   commit.\n4. **You may raise a severity, never lower it,** and record the consequence that decided.\n5. **For each BULLSHIT** ch-bsd names the self-audit question that should have caught it; copy\n   it into the row's `question` cell when you persist the report.\n\nThen retry the call.\n\n## Severity levels {#severity}\n\nSeverity follows CONSEQUENCE, never category. Rate by what the code at HEAD does.\n\n| Level | The code at HEAD … | Action |\n|-------|--------------------|--------|\n| **BULLSHIT** | (1) breaks a real entry point (CLI, MCP tool, daemon op, hook); (2) silently loses or corrupts state, or skews a measurement the release relies on; (3) traps the user or holds the harness without a bound; (4) leaves a test or guard that cannot fail for the property it claims; (5) is dead (rule 1); (6) is a cheap fix (rule 10). Any breach of a CLAUDE.md CRITICAL rule is BULLSHIT. | Fold, then a confirm-lite by probe. |\n| **GATE** | is correct today, but a mutation on the `src` change survives every test. | Merge needs a killing test, or a lead ruling that names why none is possible. |\n| **SKETCHY** | works, but a gap needs written justification (heuristic quality, letter-vs-intent, a missing pin with no live consequence). | Implementer folds; lead reads the diff. |\n| **MEH** | has a minor gap. | Noted or folded in the same commit. |\n\nNever rate DOWN because a gap is disclosed, documented, or fits the letter of a spec.\nDisclosure is not wiring. When torn between two levels, state the consequence that decides it.\n\nThe category defaults in rules 3, 7 and 9 (\"-> SKETCHY\") are *starting points*: a finding is\nraised to BULLSHIT whenever its consequence matches a BULLSHIT clause.\n\n## One pass, for ch-bsd {#one-pass}\n\nYou review a large change once. The author answers the self-audit questions in its summary:\ncheck those answers against reality first (re-run its \"ran it for real\" command, re-grep its\ncensus). For each BULLSHIT name the self-audit question that should have caught it; the lead\ncopies it into the row's `question` cell. If none would have, say so and propose a new question\nor a lint (name the mechanical rule). Only BULLSHIT earns a second round, and that round is one\nconfirm-lite: read the builder's mutant logs as evidence and re-run only the ones you doubt."
+      "text": "The one home of the ch-bsd pass (census R140, R141): the severity table, the one-pass rules\nand what each level earns. ch-bsd preloads it; `bsd-pass-gate` gives the lead\n`#checklist-lead` at the first ch-bsd dispatch of a context. {#lead}\n\n## Checklist for the lead {#checklist-lead}\n\nBefore dispatching ch-bsd:\n\n1. **One pass per large change,** over the whole range, in its own clone, with named questions.\n   A small change gets none.\n2. **The brief names** the range (base and head sha), the spec, the builder's summary with its\n   self-audit answers, and the builder's mutant logs to read as evidence.\n3. **On the report:** BULLSHIT -> fold, then ONE confirm-lite by probe. GATE -> a killing test,\n   seen failing on the mutant, or a lead ruling that names why none is possible; no new round.\n   SKETCHY -> the implementer folds, the lead reads the diff. MEH -> noted or folded in the same\n   commit.\n4. **You may raise a severity, never lower it,** and record the consequence that decided.\n5. **For each BULLSHIT** ch-bsd names the self-audit question that should have caught it, and\n   for each BULLSHIT-level and GATE row the earlier knowledge that covered it, where the\n   author could have met it, and the class of the miss; copy them into the row's `question`,\n   `prior`, `reach` and `class` cells when you persist the report.\n\nThen retry the call.\n\n## Severity levels {#severity}\n\nSeverity follows CONSEQUENCE, never category. Rate by what the code at HEAD does.\n\n| Level | The code at HEAD … | Action |\n|-------|--------------------|--------|\n| **BULLSHIT** | (1) breaks a real entry point (CLI, MCP tool, daemon op, hook); (2) silently loses or corrupts state, or skews a measurement the release relies on; (3) traps the user or holds the harness without a bound; (4) leaves a test or guard that cannot fail for the property it claims; (5) is dead (rule 1); (6) is a cheap fix (rule 10). Any breach of a CLAUDE.md CRITICAL rule is BULLSHIT. | Fold, then a confirm-lite by probe. |\n| **GATE** | is correct today, but a mutation on the `src` change survives every test. | Merge needs a killing test, or a lead ruling that names why none is possible. |\n| **SKETCHY** | works, but a gap needs written justification (heuristic quality, letter-vs-intent, a missing pin with no live consequence). | Implementer folds; lead reads the diff. |\n| **MEH** | has a minor gap. | Noted or folded in the same commit. |\n\nNever rate DOWN because a gap is disclosed, documented, or fits the letter of a spec.\nDisclosure is not wiring. When torn between two levels, state the consequence that decides it.\n\nThe category defaults in rules 3, 7 and 9 (\"-> SKETCHY\") are *starting points*: a finding is\nraised to BULLSHIT whenever its consequence matches a BULLSHIT clause.\n\n## One pass, for ch-bsd {#one-pass}\n\nYou review a large change once. The author answers the self-audit questions in its summary:\ncheck those answers against reality first (re-run its \"ran it for real\" command, re-grep its\ncensus). For each BULLSHIT name the self-audit question that should have caught it; the lead\ncopies it into the row's `question` cell. If none would have, say so and propose a new question\nor a lint (name the mechanical rule). Only BULLSHIT earns a second round, and that round is one\nconfirm-lite: read the builder's mutant logs as evidence and re-run only the ones you doubt."
     },
     {
       "bind": [
@@ -138,9 +137,9 @@
       "id": "bsd-pass-gate",
       "kind": "inject",
       "priority": 50,
-      "sha": "096d2bb10f8da6d35f6479c6a27dfd0112c17d4321b35502bf9a53c2af538b3a",
+      "sha": "02bb52523cbae15dd6e9cdccba9b1648c25788fd4977e8ddacac2cdde2b840bc",
       "source": "refmatrix/templates/triggers/bsd-pass-gate.md",
-      "text": "Before dispatching ch-bsd:\n\n1. **One pass per large change,** over the whole range, in its own clone, with named questions.\n   A small change gets none.\n2. **The brief names** the range (base and head sha), the spec, the builder's summary with its\n   self-audit answers, and the builder's mutant logs to read as evidence.\n3. **On the report:** BULLSHIT -> fold, then ONE confirm-lite by probe. GATE -> a killing test,\n   seen failing on the mutant, or a lead ruling that names why none is possible; no new round.\n   SKETCHY -> the implementer folds, the lead reads the diff. MEH -> noted or folded in the same\n   commit.\n4. **You may raise a severity, never lower it,** and record the consequence that decided.\n5. **For each BULLSHIT** ch-bsd names the self-audit question that should have caught it; copy\n   it into the row's `question` cell when you persist the report.\n\nThen retry the call."
+      "text": "Before dispatching ch-bsd:\n\n1. **One pass per large change,** over the whole range, in its own clone, with named questions.\n   A small change gets none.\n2. **The brief names** the range (base and head sha), the spec, the builder's summary with its\n   self-audit answers, and the builder's mutant logs to read as evidence.\n3. **On the report:** BULLSHIT -> fold, then ONE confirm-lite by probe. GATE -> a killing test,\n   seen failing on the mutant, or a lead ruling that names why none is possible; no new round.\n   SKETCHY -> the implementer folds, the lead reads the diff. MEH -> noted or folded in the same\n   commit.\n4. **You may raise a severity, never lower it,** and record the consequence that decided.\n5. **For each BULLSHIT** ch-bsd names the self-audit question that should have caught it, and\n   for each BULLSHIT-level and GATE row the earlier knowledge that covered it, where the\n   author could have met it, and the class of the miss; copy them into the row's `question`,\n   `prior`, `reach` and `class` cells when you persist the report.\n\nThen retry the call."
     },
     {
       "bind": [
@@ -602,7 +601,7 @@
           "mode": "gate",
           "prefilter": "sed",
           "tool": "Bash",
-          "unless": "(^|[ /])tests/"
+          "unless": "(^|[ /])tests/|version[^;&|\\n]*\\s([^\\s;&|]*/)?(pyproject\\.toml|__init__\\.py)(\\s|$)"
         },
         {
           "event": "PreToolUse",
@@ -612,7 +611,7 @@
           "mode": "gate",
           "prefilter": "perl",
           "tool": "Bash",
-          "unless": "(^|[ /])tests/"
+          "unless": "(^|[ /])tests/|version[^;&|\\n]*\\s([^\\s;&|]*/)?(pyproject\\.toml|__init__\\.py)(\\s|$)"
         }
       ],
       "census": [
@@ -623,7 +622,7 @@
       "id": "mutation-loop-gate",
       "kind": "inject",
       "priority": 40,
-      "sha": "8d6e12dedd1ae5f26ee4586d8b60a2c947e5c9067e23129796988af58a3c4ac5",
+      "sha": "0954edc5f62e4c040f4457b48a27f929a9c3017881cf16e1391d386cafe141e0",
       "source": "refmatrix/templates/practices/tdd/triggers/mutation-loop-gate.md",
       "text": "Before an in-place edit of a tracked file:\n\n1. **Commit first.** The commit holds the fix and the tests; the restore is `git checkout`.\n   Check the source is clean before mutating and that the fix is back after each restore.\n2. **Only the `src` change,** one mutation at a time, each its own commit or patch.\n3. **Run the file that holds the named killing test,** not the whole verify set, under a\n   timeout: a mutant must FAIL a test, never hang it. A mutant that survives its file is\n   re-run once on the full verify set before it is reported as a survivor.\n4. **Restore in its own command** (`git checkout -- <file>`), never chained after the run, and\n   show the tree is clean.\n5. **Clear compiled caches** (for example `__pycache__`) after each batch: a same-length edit\n   leaves a stale cache that shadows the source.\n6. **Log every mutant** (file, mutation, killing test, log name) in the mutation table.\n\nThen retry the call."
     },
@@ -783,20 +782,32 @@
       "id": "release-deploy",
       "kind": "skill",
       "priority": 10,
-      "sha": "464e69693fc9e235b7a0e0043f3ccbcded547e13a1a2d3c2b5c2c6041322c5ef",
+      "sha": "547416cc8f49eaf8b0d23e5d6d63755054acef662a6bb55fc521b614571e66ce",
       "source": ".claude/skills/release-deploy/SKILL.md",
-      "text": "The one home of this repo's release and deploy procedure (census R163, R036 to R039, R045,\nR196; L217; Q57 = b). Two gates deliver it: `release-version-gate` gives `#checklist-release`\nat the main session's first Edit of the `version` line of `pyproject.toml` in a store tree, and\n`release-deploy-gate` gives `#checklist-deploy` at the first `git -C ~/refmatrix pull`. Never\nshipped: it names this workstation's deploy tree. {#lead}\n\n## Release checklist {#checklist-release}\n\n1. **Bump both files** in the release commit on `master`: `pyproject.toml` and\n   `src/refmatrix/__init__.py`. A shared path is **major** (`0.N.0`); a fix in a few modules is\n   **minor** (`0.N.x`); when unsure, major. Never bump on a task branch.\n2. **Step 1b, the findings ledger** (L217), in the same commit: walk every row of\n   `workflow/bullshit/OPEN.md`. A row whose fix sha is reachable from `master`\n   (`git merge-base --is-ancestor <sha> master`), or that an L-row ruled, moves to\n   `CLOSED.md` with that evidence and its outcome (upheld / overruled). An open BULLSHIT or GATE\n   row on code this release ships holds the release unless an L-row rules it.\n3. **The commit body** states the counts (closed this release, still open) and the lines of\n   `python3 scripts/bsd-tally.py` (it exits 1 on an unfilled or contradictory cell).\n4. **The gate on merged `master`:** major -> the full suite (the `rmxtest7` slot); minor -> the\n   verify set. Compare failures by E line with the previous release's log.\n\nThen retry the edit.\n\n## Deploy checklist {#checklist-deploy}\n\n1. **First** `git -C ~/refmatrix status --short`: name every file that differs; the deploy tree\n   is never edited in place (Q57 = b).\n2. `git -C ~/refmatrix pull --ff-only origin master` (a committed `master` sha only).\n3. `rmx daemon restart --relaunch` (it checks the new pid and version); a stop-path fix needs a\n   SECOND restart to be observed.\n4. `rmx version -v`: no `[DEV TREE]`; the import path is `~/refmatrix` (the dist-info version\n   may lag an editable install).\n5. `rmx hub relaunch-fleet`. A stale hub: `launchctl list` first, then `rmx hub stop` and ONE\n   `launchctl kickstart`; never `rmx hub start`.\n6. `rmx install-hooks --check` per fleet repo; a repo out of sync gets\n   `rmx install-hooks --apply --force`, after backing up every `.claude/settings*.json` and\n   `.git/hooks/post-*` it touches.\n7. `mcp.py` changed: `/mcp` reconnect in each client.\n8. Read `FatalException` lines in `.refmatrix/daemon.stderr.log` (status cannot see them).\n9. **Live check** of the release's claim, after backing up `catalog.read.duckdb`, `facts.log`\n   and `active`.\n\nThen retry the pull.\n\n## Why {#why}\n\nEach line was re-derived at a release and missed at least once: a deploy that overwrote a\nhand-edited file in the deploy tree (Q57), a hub restarted outside launchd that wedged port\n7777, a daemon serving the code it imported before the pull, an MCP server still running the\nold `mcp.py`, a crash loop that `rmx daemon status` reported as healthy."
+      "text": "The one home of this repo's release and deploy procedure (census R163, R036 to R039, R045,\nR196; L217; Q57 = b). Two gates deliver it: `release-version-gate` gives `#checklist-release`\nat the main session's first version bump in a store tree (a `sed -i` / `perl -i` of the\n`version` line, or an Edit, MultiEdit or Write of it, in `pyproject.toml` or\n`src/refmatrix/__init__.py`), and `release-deploy-gate` gives `#checklist-deploy` at the\nfirst pull of the deploy tree (`git -C ~/refmatrix pull`, its absolute path, or after a `cd`\ninto it). Never\nshipped: it names this workstation's deploy tree. {#lead}\n\n## Release checklist {#checklist-release}\n\n1. **Bump both files** in the release commit on `master`: `pyproject.toml` and\n   `src/refmatrix/__init__.py`. A shared path is **major** (`0.N.0`); a fix in a few modules is\n   **minor** (`0.N.x`); when unsure, major. Never bump on a task branch.\n2. **Step 1b, the findings ledger** (L217), in the same commit: walk every row of\n   `workflow/bullshit/OPEN.md`. A row whose fix sha is reachable from `master`\n   (`git merge-base --is-ancestor <sha> master`), or that an L-row ruled, moves to\n   `CLOSED.md` with that evidence and its outcome (upheld / overruled). An open BULLSHIT or GATE\n   row on code this release ships holds the release unless an L-row rules it.\n3. **The commit body** states the counts (closed this release, still open) and the lines of\n   `python3 scripts/bsd-tally.py` (it exits 1 on an unfilled or contradictory cell).\n4. **The gate on merged `master`:** major -> the full suite (the `rmxtest7` slot); minor -> the\n   verify set. Compare failures by E line with the previous release's log.\n\nThen retry the edit.\n\n## Deploy checklist {#checklist-deploy}\n\n1. **First** `git -C ~/refmatrix status --short`: name every file that differs; the deploy tree\n   is never edited in place (Q57 = b).\n2. `git -C ~/refmatrix pull --ff-only origin master` (a committed `master` sha only).\n3. `rmx daemon restart --relaunch` (it checks the new pid and version); a stop-path fix needs a\n   SECOND restart to be observed.\n4. `rmx version -v`: no `[DEV TREE]`; the import path is `~/refmatrix` (the dist-info version\n   may lag an editable install).\n5. `rmx hub relaunch-fleet`. A stale hub: `launchctl list` first, then `rmx hub stop` and ONE\n   `launchctl kickstart`; never `rmx hub start`.\n6. `rmx install-hooks --check` per fleet repo; a repo out of sync gets\n   `rmx install-hooks --apply --force`, after backing up every `.claude/settings*.json` and\n   `.git/hooks/post-*` it touches.\n7. `mcp.py` changed: `/mcp` reconnect in each client.\n8. Read `FatalException` lines in `.refmatrix/daemon.stderr.log` (status cannot see them).\n9. **Live check** of the release's claim, after backing up `catalog.read.duckdb`, `facts.log`\n   and `active`.\n\nThen retry the pull.\n\n## Why {#why}\n\nEach line was re-derived at a release and missed at least once: a deploy that overwrote a\nhand-edited file in the deploy tree (Q57), a hub restarted outside launchd that wedged port\n7777, a daemon serving the code it imported before the pull, an MCP server still running the\nold `mcp.py`, a crash loop that `rmx daemon status` reported as healthy."
     },
     {
       "bind": [
         {
           "event": "PreToolUse",
           "match": {
-            "command": "git +-C +~/refmatrix +pull"
+            "command": "^([^\\s=;&|]*/)?git(\\s+-[^\\s;&|]*(\\s+[^-\\s;&|][^\\s;&|]*)?)*?\\s+pull(?=\\s|$)"
           },
           "mode": "gate",
-          "prefilter": "~/refmatrix pull",
+          "prefilter": "pull",
           "tool": "Bash",
+          "where": "path:~/refmatrix",
+          "who": "main"
+        },
+        {
+          "event": "PreToolUse",
+          "match": {
+            "command": "^([^\\s=;&|]*/)?git(\\s+-[^\\s;&|]*(\\s+[^-\\s;&|][^\\s;&|]*)?)*?\\s+pull(?=\\s|$)"
+          },
+          "mode": "gate",
+          "prefilter": "pull",
+          "tool": "Bash",
+          "where": "path:/Users/tholley/refmatrix",
           "who": "main"
         }
       ],
@@ -813,7 +824,7 @@
       "id": "release-deploy-gate",
       "kind": "inject",
       "priority": 80,
-      "sha": "3372da16158c7b71dc606ef66179863bbc34a985f15749f72ccc8a2d3df70e86",
+      "sha": "9419df6520b2c28d0ff05e68e4e42de740c04a23c0e42096ef6602fa3249f4d0",
       "source": ".claude/triggers/release-deploy-gate.md",
       "text": "1. **First** `git -C ~/refmatrix status --short`: name every file that differs; the deploy tree\n   is never edited in place (Q57 = b).\n2. `git -C ~/refmatrix pull --ff-only origin master` (a committed `master` sha only).\n3. `rmx daemon restart --relaunch` (it checks the new pid and version); a stop-path fix needs a\n   SECOND restart to be observed.\n4. `rmx version -v`: no `[DEV TREE]`; the import path is `~/refmatrix` (the dist-info version\n   may lag an editable install).\n5. `rmx hub relaunch-fleet`. A stale hub: `launchctl list` first, then `rmx hub stop` and ONE\n   `launchctl kickstart`; never `rmx hub start`.\n6. `rmx install-hooks --check` per fleet repo; a repo out of sync gets\n   `rmx install-hooks --apply --force`, after backing up every `.claude/settings*.json` and\n   `.git/hooks/post-*` it touches.\n7. `mcp.py` changed: `/mcp` reconnect in each client.\n8. Read `FatalException` lines in `.refmatrix/daemon.stderr.log` (status cannot see them).\n9. **Live check** of the release's claim, after backing up `catalog.read.duckdb`, `facts.log`\n   and `active`.\n\nThen retry the pull."
     },
@@ -822,12 +833,35 @@
         {
           "event": "PreToolUse",
           "match": {
-            "file_path": "(^|/)pyproject[.]toml$",
-            "new_string": "(^|\\n)version *= *\""
+            "file_path": "(^|/)(pyproject\\.toml|src/refmatrix/__init__\\.py)$",
+            "new_string": "(?m)^\\s*(__version__|version)\\s*="
           },
           "mode": "gate",
-          "prefilter": "pyproject.toml",
-          "tool": "Edit",
+          "prefilter": "version",
+          "tool": "Edit|MultiEdit",
+          "where": "store",
+          "who": "main"
+        },
+        {
+          "event": "PreToolUse",
+          "match": {
+            "content": "(?m)^\\s*(__version__|version)\\s*=",
+            "file_path": "(^|/)(pyproject\\.toml|src/refmatrix/__init__\\.py)$"
+          },
+          "mode": "gate",
+          "prefilter": "version",
+          "tool": "Write",
+          "where": "store",
+          "who": "main"
+        },
+        {
+          "event": "PreToolUse",
+          "match": {
+            "command": "^([^\\s=;&|]*/)?(sed\\s+([^\\s;&|]+\\s+)*?(-[A-Za-z]*i|--in-place)|perl\\s+([^\\s;&|]+\\s+)*?-[A-Za-z]*i)[^;&|\\n]*version[^;&|\\n]*\\s([^\\s;&|]*/)?(pyproject\\.toml|src/refmatrix/__init__\\.py)(?=\\s*$|\\s*[;&|)]|\\s+[0-9&]?>)"
+          },
+          "mode": "gate",
+          "prefilter": "version",
+          "tool": "Bash",
           "where": "store",
           "who": "main"
         }
@@ -839,7 +873,7 @@
       "id": "release-version-gate",
       "kind": "inject",
       "priority": 80,
-      "sha": "9f94769acff38b72e134e5598f5b7379ad3059e7f23a462397a1680efc876420",
+      "sha": "d7901fa40cb26e0282e4f562c0a4f3d40e3324b0da6d2b65b64553f070f288c0",
       "source": ".claude/triggers/release-version-gate.md",
       "text": "1. **Bump both files** in the release commit on `master`: `pyproject.toml` and\n   `src/refmatrix/__init__.py`. A shared path is **major** (`0.N.0`); a fix in a few modules is\n   **minor** (`0.N.x`); when unsure, major. Never bump on a task branch.\n2. **Step 1b, the findings ledger** (L217), in the same commit: walk every row of\n   `workflow/bullshit/OPEN.md`. A row whose fix sha is reachable from `master`\n   (`git merge-base --is-ancestor <sha> master`), or that an L-row ruled, moves to\n   `CLOSED.md` with that evidence and its outcome (upheld / overruled). An open BULLSHIT or GATE\n   row on code this release ships holds the release unless an L-row rules it.\n3. **The commit body** states the counts (closed this release, still open) and the lines of\n   `python3 scripts/bsd-tally.py` (it exits 1 on an unfilled or contradictory cell).\n4. **The gate on merged `master`:** major -> the full suite (the `rmxtest7` slot); minor -> the\n   verify set. Compare failures by E line with the previous release's log.\n\nThen retry the edit."
     },

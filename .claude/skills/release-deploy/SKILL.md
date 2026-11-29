@@ -37,8 +37,11 @@ unit:
 
 The one home of this repo's release and deploy procedure (census R163, R036 to R039, R045,
 R196; L217; Q57 = b). Two gates deliver it: `release-version-gate` gives `#checklist-release`
-at the main session's first Edit of the `version` line of `pyproject.toml` in a store tree, and
-`release-deploy-gate` gives `#checklist-deploy` at the first `git -C ~/refmatrix pull`. Never
+at the main session's first version bump in a store tree (a `sed -i` / `perl -i` of the
+`version` line, or an Edit, MultiEdit or Write of it, in `pyproject.toml` or
+`src/refmatrix/__init__.py`), and `release-deploy-gate` gives `#checklist-deploy` at the
+first pull of the deploy tree (`git -C ~/refmatrix pull`, its absolute path, or after a `cd`
+into it). Never
 shipped: it names this workstation's deploy tree. {#lead}
 
 ## Release checklist {#checklist-release}

@@ -49,8 +49,10 @@ Before dispatching ch-bsd:
    SKETCHY -> the implementer folds, the lead reads the diff. MEH -> noted or folded in the same
    commit.
 4. **You may raise a severity, never lower it,** and record the consequence that decided.
-5. **For each BULLSHIT** ch-bsd names the self-audit question that should have caught it; copy
-   it into the row's `question` cell when you persist the report.
+5. **For each BULLSHIT** ch-bsd names the self-audit question that should have caught it, and
+   for each BULLSHIT-level and GATE row the earlier knowledge that covered it, where the
+   author could have met it, and the class of the miss; copy them into the row's `question`,
+   `prior`, `reach` and `class` cells when you persist the report.
 
 Then retry the call.
 
