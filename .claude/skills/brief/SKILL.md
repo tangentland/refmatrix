@@ -55,7 +55,7 @@ Before dispatching, the brief names:
 6. **Every ruling it needs,** sent with the brief, not only written to the plan.
 7. **A time box,** and that it reports when done or when blocked.
 
-Then retry the call.
+If this call was held, retry it.
 
 ## Why {#why}
 

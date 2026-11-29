@@ -55,12 +55,16 @@ def _compiled(proj_dir: Path) -> dict:
 
 # ---- AC-1: compile ---------------------------------------------------------------------------
 
-_KIND = {"sample-deny": "deny", "sample-gate": "inject", "sample-context": "inject",
-         "sample-check": "check", "sample-rule": "rule", "sample-skill": "skill"}
-_TEXT = {"sample-deny": "SAMPLE-DENY-TEXT", "sample-gate": "SKILL-CHECKLIST-SENTINEL",
-         "sample-context": "SAMPLE-CONTEXT-TEXT", "sample-check": "SAMPLE-CHECK-TEXT",
+# task-I1.v (L284): `sample-ask` is a local sample now that ASK_VERIFIED is on (P2 held).
+_KIND = {"sample-deny": "deny", "sample-ask": "ask", "sample-gate": "inject",
+         "sample-context": "inject", "sample-post": "inject", "sample-check": "check",
+         "sample-rule": "rule", "sample-skill": "skill"}
+_TEXT = {"sample-deny": "SAMPLE-DENY-TEXT", "sample-ask": "SAMPLE-ASK-TEXT",
+         "sample-gate": "SKILL-CHECKLIST-SENTINEL", "sample-context": "SAMPLE-CONTEXT-TEXT",
+         "sample-post": "SAMPLE-POST-TEXT", "sample-check": "SAMPLE-CHECK-TEXT",
          "sample-rule": "SAMPLE-RULE-TEXT", "sample-skill": "SAMPLE-SKILL-TEXT"}
-_PREFILTER = {"sample-deny": "rmfoo", "sample-gate": "shipit", "sample-context": "migrations/"}
+_PREFILTER = {"sample-deny": "rmfoo", "sample-ask": "dropdb", "sample-gate": "shipit",
+              "sample-context": "migrations/", "sample-post": "postdir/"}
 
 
 def _packaged_unit_ids() -> "set[str]":
@@ -210,10 +214,10 @@ def _bad(case: str, proj_dir: Path) -> "tuple[list[Path], list[tuple[str, ...]]]
         f = _write(_place(proj_dir, "check", "second-of-an-id"),
                    _md("sample-deny", _unit("check"), ok_text))
         return [f, proj_dir / ".claude" / "triggers" / "sample-deny.md"], [("sample-deny",)]
-    if case == "ask-unverified":
+    if case == "ask-probe-off":
         return [_write(_place(proj_dir, "ask", "refused-case"),
                        _md("refused-case", _unit("ask"), ok_text))], [("ASK_VERIFIED",)]
-    if case == "context-without-fallback":
+    if case == "context-without-fallback-probe-off":
         un = _unit("inject")
         un["bind"][0]["mode"] = "context"
         return [_write(_place(proj_dir, "inject", "refused-case"),
@@ -269,7 +273,7 @@ def _bad(case: str, proj_dir: Path) -> "tuple[list[Path], list[tuple[str, ...]]]
 
 _REFUSALS = ["unknown-key", "unknown-bind-key", "no-fire-fixture", "no-pass-fixture",
              *(f"size-{k}" for k in _SIZE), "deny-without-instead", "duplicate-id",
-             "ask-unverified", "context-without-fallback", "non-utf8", "unreadable",
+             "ask-probe-off", "context-without-fallback-probe-off", "non-utf8", "unreadable",
              # the fold of bsd-i1b1 r1 (b-2, g-2, s-2, s-4)
              "kind-dir-deny-in-rules", "kind-dir-check-in-triggers",
              "not-a-unit-trigger", "not-a-unit-check", "units-misspelt",
@@ -284,18 +288,21 @@ def test_apply_refuses(case, proj):
     """AC-2: one case per refusal in #d3. `--apply` exits non-zero, stderr names the file and
     the rule, and the compiled file is unchanged.
 
-    `ask-unverified` / `context-without-fallback` hold while `ASK_VERIFIED` /
-    `CONTEXT_VERIFIED` are off (probe P2 / P1 not yet committed, task-I1.b0 #verdicts): the
-    commit that flips a constant on its evidence turns its case into an acceptance case."""
+    `*-probe-off` (task-I1.v, L284): P2 and P1b held, so both constants are on and an `ask`
+    unit or a `context` inject with no `fallback` compiles in this checkout
+    (`test_apply_accepts_probe_gated_units`). The code keeps the refusal for a release with
+    the probes off, so these two cases run that release (`u.probe_off_pythonpath()`, a copy
+    of this package whose two literals are off) through the same `--apply`."""
     root, p = proj
-    u.install_local(p)
-    r0 = u.apply(root)
+    extra = dict(PYTHONPATH=u.probe_off_pythonpath()) if case.endswith("-probe-off") else {}
+    u.install_local(p, () if extra else u.LOCAL_SAMPLES)
+    r0 = u.apply(root, **extra)
     assert r0.returncode == 0, u.out_of(r0)
     before = u.compiled_bytes(p)
     settings_before = (p / ".claude" / "settings.json").read_bytes()
     files, groups = _bad(case, p)
     try:
-        r = u.apply(root)
+        r = u.apply(root, **extra)
     finally:
         for f in files:
             if f.exists():
@@ -314,6 +321,30 @@ def test_apply_refuses(case, proj):
     assert u.compiled_bytes(p) == before, "a refused --apply changed the compiled file"
     assert (p / ".claude" / "settings.json").read_bytes() == settings_before, (
         "a refused --apply rewrote settings.json")
+
+
+@pytest.mark.parametrize("case", ["ask", "context-without-fallback"])
+def test_apply_accepts_probe_gated_units(case, proj):
+    """task-I1.v (L284; I1.b1's two probe refusals, moved to the on state). P2 held, so
+    ASK_VERIFIED is on and an `ask` unit compiles; P1b held, so CONTEXT_VERIFIED is on and a
+    `context` inject needs no `fallback`. `--apply` exits 0 and the compiled table holds the
+    unit with its kind and mode as written. The refusals stay for a release with the probes
+    off: `test_apply_refuses[*-probe-off]`.
+    Base (`902d4649`, both off): `--apply` refuses the unit (`ask is probe-gated` /
+    `context without a fallback`)."""
+    root, p = proj
+    un = _unit("ask" if case == "ask" else "inject")
+    if case != "ask":
+        un["bind"][0]["mode"] = "context"
+    _write(_place(p, un["kind"], "probe-case"), _md("probe-case", un, _text(200)))
+    r = u.apply(root)
+    assert r.returncode == 0, f"--apply refused a unit the probes allow ({case}):\n{u.out_of(r)}"
+    entry = u.compiled_units(p).get("probe-case")
+    assert entry is not None, f"the {case} unit is not in the compiled table"
+    assert entry["kind"] == un["kind"], entry
+    if case != "ask":
+        assert [b.get("mode") for b in entry["bind"]] == ["context"], entry["bind"]
+        assert "fallback" not in entry["bind"][0], entry["bind"]
 
 
 @pytest.mark.parametrize("kind", sorted(_SIZE))
@@ -362,11 +393,14 @@ _SAMPLE_KINDS = {u.frontmatter(p)[0]["unit"]["kind"] for p in u.unit_files(u.SAM
 assert _SAMPLE_KINDS >= {"deny", "ask", "inject", "check", "rule", "skill"}, (
     f"the sample directory must hold one unit per kind; it has {sorted(_SAMPLE_KINDS)}")
 
-# The outcome a firing envelope must give, where the kind fixes it (#d4). `sample-context` may
-# take its declared fallback while CONTEXT_VERIFIED is off.
+# The outcome a firing envelope must give, where the kind fixes it (#d4). task-I1.v (L284):
+# CONTEXT_VERIFIED is on, so a `context` inject is delivered beside the call, never by its
+# declared `fallback` (`sample-context`'s `post`, brief's and lane-verify's `gate`: L243, they
+# are context injects now). `sample-post` keeps a `post` delivery in the fixtures.
 _OUTCOME = {"deny": {"deny"}, "ask": {"ask"}}
-_OUTCOME_BY_ID = {"sample-gate": {"gate"}, "sample-context": {"context", "post"},
-                  "dispatch-gate-any": {"gate"}}
+_OUTCOME_BY_ID = {"sample-gate": {"gate"}, "sample-context": {"context"},
+                  "sample-post": {"post"}, "dispatch-gate-any": {"gate"},
+                  "brief-gate": {"context"}, "lane-verify-gate": {"context"}}
 
 
 def _result(unit, results, side: str, index: int):
@@ -411,12 +445,11 @@ def _through_the_command(path: Path, unit, side: str, index: int, outcome, tmp_p
     render HAS: an event no unit's outcome lands on has no entry (D1, RED's trap 1, lead
     ruling 2026-11-26), so a deny-only project's call is never sent to a PostToolUse entry and
     a `post` delivery still requires exactly one. A prefilter that under-matches
-    (AC-11) turns a `fire` into nothing. Kinds b3 does not dispatch (check, rule, skill) and an
-    `ask` while ASK_VERIFIED is off (refused at compile) stop after the runner."""
+    (AC-11) turns a `fire` into nothing. Kinds b3 does not dispatch (check, rule, skill) stop
+    after the runner. task-I1.v (L284): ASK_VERIFIED is on, so an `ask` unit (`sample-ask`)
+    compiles and goes through the command too (`permissionDecision: ask`)."""
     from refmatrix import instructions
     if unit.kind not in instructions.DISPATCHABLE:
-        return
-    if unit.kind == "ask" and not instructions.ASK_VERIFIED:
         return
     root, proj = u.sandbox()
     fm, _ = u.frontmatter(path)
@@ -493,6 +526,13 @@ def _through_the_command(path: Path, unit, side: str, index: int, outcome, tmp_p
         return
     if outcome == "context":
         out = u.hso(got)
+        if (out and out.get("permissionDecision") == "deny"
+                and unit.id not in _LABEL_RE.findall(str(out.get("permissionDecisionReason")))):
+            # task-I1.v: another unit's gate on the same call (deny beats gate beats context,
+            # D3; brief-gate's Agent call meets dispatch-red-green's gate). The context comes
+            # beside the call that gate lets through, its retry; a deny would refuse it again.
+            got = u.fire_dispatch(root, hooks, env_in, timeout=60)
+            out = u.hso(got)
         assert out and first in str(out.get("additionalContext")), (where, out)
         assert "permissionDecision" not in out, (where, out)
         return
@@ -1249,65 +1289,103 @@ def _labels(out: "dict | None") -> "list[str]":
     return _LABEL_RE.findall(body)
 
 
+# task-I1.v (L284; L243): brief and lane-verify are `context` injects delivered beside the call
+# now that CONTEXT_VERIFIED is on; the other five skills' units are gates.
+_CONTEXT_FROM = ("brief#checklist", "lane-verify#checklist")
+
+
 @pytest.mark.parametrize("case", _GATE_CASES)
 def test_first_skills_gate(case, tmp_path):
-    """task-I1.d AC-1 (each `fire` envelope shown not gated before its skill exists), AC-5 (the
-    right text reaches the right context, once: an Agent call → brief, then
-    dispatch-red-green#lead, in that order, inside `instruction_pre`; with `subagent_type`
-    ch-bsd, bare or namespaced → bsd-pass#checklist-lead as well; the same call again →
-    nothing) and AC-10 (with CONTEXT_VERIFIED as committed, brief and lane-verify gate). Each
-    expected gate is a JSON deny at exit 0 whose reason labels exactly the expected units, in
-    order, each carrying its skill section whole (bsd-pass may be the one pointer line, #risks
-    4), with a `gated` row; the retry prints nothing and writes `suppressed_once`. A case that
-    expects no gate gets none of the seven skills' gates and no `gated` row for them."""
+    """task-I1.d AC-1 (each `fire` envelope shown not delivered before its skill exists), AC-5
+    (the right text reaches the right context, once) and AC-10, under the committed constants
+    (task-I1.v, L284: CONTEXT_VERIFIED on, so brief and lane-verify are context injects, not
+    gates). A case names the units it expects, in order. The gates among them come first: a
+    JSON deny at exit 0 whose reason labels exactly those units, in order, each carrying its
+    skill section whole (bsd-pass may be the one pointer line, #risks 4), with a `gated` row.
+    The context injects come on the first call the gates let through (deny beats gate beats
+    context, D3, and P1b: context is not delivered on a refused call): `additionalContext`
+    labelling exactly them, no `permissionDecision`, an `injected` row. Every unit is then
+    delivered once: the next call prints nothing of theirs (`suppressed_once`). A case that
+    expects nothing gets none of the seven skills' units and no delivery row for them.
+    Base (`902d4649`, CONTEXT_VERIFIED off): a test run, a lane script and every Agent call are
+    denied with lane-verify's or brief's checklist in the reason instead."""
     from refmatrix import instructions
     from refmatrix.hook_budget import budget
     root, proj, hooks = _gate_sandbox()
     session = f"i1d-{uuid.uuid4().hex[:12]}"
     env_in, want = _gate_case(case, proj, session, tmp_path)
+    gates = tuple(w for w in want if w not in _CONTEXT_FROM)
+    ctxs = tuple(w for w in want if w in _CONTEXT_FROM)
     ours = _ours(proj)
+    by_from = {v: k for k, v in ours.items()}
     res = u.fire_every_entry(root, hooks, env_in)
     out = u.delivered(res, case)
-    labels = _labels(out)
-    got = [ours[x] for x in labels if x in ours]
+    got = [ours[x] for x in _labels(out) if x in ours]
     if not want:
-        assert got == [], f"{case}: gated by {got}; this call is not one of theirs"
+        assert got == [], f"{case}: delivered {got}; this call is not one of theirs"
         rows, _ = u.ledger_rows(u.ledger_path(root))
-        assert not [r for r in rows if r.get("unit") in ours and r.get("outcome") == "gated"], rows
+        assert not [r for r in rows if r.get("unit") in ours
+                    and r.get("outcome") in ("gated", "injected")], rows
         return
     assert out is not None, (
-        f"{case}: not gated (no dispatcher output; want {list(want)}). Compiled gates: "
+        f"{case}: nothing delivered (want {list(want)}). Compiled units: "
         f"{sorted(ours.values())}; PreToolUse entries: "
         f"{len(u.dispatch_hooks_of(hooks, 'PreToolUse', env_in))}")
-    assert out.get("permissionDecision") == "deny", (case, out)
-    assert got == list(want), f"{case}: the reason labels {got}; want {list(want)} in that order"
     assert stdout_ok(res, budget("instruction_pre")), (case, u.stdout_bytes(res))
-    reason = str(out.get("permissionDecisionReason"))
-    if "release-deploy#checklist-release" in want:
-        assert "OPEN.md" in reason and "bsd-tally.py" in reason, (
-            f"{case}: the release checklist (step 1b: the OPEN walk, the tally) did not arrive")
-    by_from = {v: k for k, v in ours.items()}
-    for frm in want:
-        uid = by_from[frm]
+
+    def section_of(frm: str) -> str:
         sid, anchor = frm.split("#", 1)
         text = instructions.section(instructions.load_unit(_skill_file(sid)).body, anchor)
-        assert _compiled_units(proj)[uid]["text"] == text, (
-            f"{uid}: its compiled text is not {sid}'s `#{anchor}` section")
-        outcomes = u.ledger_outcomes(root, uid)
-        if text in reason:
-            assert outcomes == ["gated"], (uid, outcomes)
-        else:
-            assert frm == "bsd-pass#checklist-lead" and frm == want[-1], (
-                f"{case}: {frm}'s section is not whole in the reason; only the lowest-priority "
-                f"third Agent gate may become a pointer line (#risks 4):\n{reason[:1500]}")
-            assert outcomes == ["dropped_bytes"], (uid, outcomes)
-    again = u.fire_every_entry(root, hooks, env_in)
-    assert u.delivered(again, case + " (retry)") is None, (
-        f"{case}: the retry was not let through: {[r.stdout[:400] for r in again]}")
-    for frm in want:
-        outcomes = u.ledger_outcomes(root, by_from[frm])
-        if outcomes[0] == "gated":
-            assert outcomes == ["gated", "suppressed_once"], (frm, outcomes)
+        assert _compiled_units(proj)[by_from[frm]]["text"] == text, (
+            f"{by_from[frm]}: its compiled text is not {sid}'s `#{anchor}` section")
+        return text
+
+    if gates:
+        assert out.get("permissionDecision") == "deny", (case, out)
+        assert got == list(gates), f"{case}: the reason labels {got}; want {list(gates)} in order"
+        reason = str(out.get("permissionDecisionReason"))
+        if "release-deploy#checklist-release" in gates:
+            assert "OPEN.md" in reason and "bsd-tally.py" in reason, (
+                f"{case}: the release checklist (step 1b: the OPEN walk, the tally) did not "
+                "arrive")
+        for frm in gates:
+            uid = by_from[frm]
+            outcomes = u.ledger_outcomes(root, uid)
+            if section_of(frm) in reason:
+                assert outcomes == ["gated"], (uid, outcomes)
+            else:
+                assert frm == "bsd-pass#checklist-lead" and frm == gates[-1], (
+                    f"{case}: {frm}'s section is not whole in the reason; only the lowest-"
+                    f"priority third Agent gate may become a pointer line (#risks 4):\n"
+                    f"{reason[:1500]}")
+                assert outcomes == ["dropped_bytes"], (uid, outcomes)
+        for frm in ctxs:
+            assert u.ledger_outcomes(root, by_from[frm]) == [], (
+                f"{case}: {frm} was decided on a call its gates refused")
+        res = u.fire_every_entry(root, hooks, env_in)
+        out = u.delivered(res, case + " (retry)")
+        got = [ours[x] for x in _labels(out) if x in ours]
+        for frm in gates:
+            outcomes = u.ledger_outcomes(root, by_from[frm])
+            if outcomes[0] == "gated":
+                assert outcomes == ["gated", "suppressed_once"], (frm, outcomes)
+    if ctxs:
+        assert out is not None and "permissionDecision" not in out, (
+            f"{case}: the context injects {list(ctxs)} did not come beside an allowed call: "
+            f"{out}")
+        assert got == list(ctxs), f"{case}: the context labels {got}; want {list(ctxs)}"
+        assert stdout_ok(res, budget("instruction_pre")), (case, u.stdout_bytes(res))
+        body = str(out.get("additionalContext"))
+        for frm in ctxs:
+            assert section_of(frm) in body, f"{case}: {frm}'s section is not whole in the context"
+            assert u.ledger_outcomes(root, by_from[frm]) == ["injected"], (
+                frm, u.ledger_outcomes(root, by_from[frm]))
+    again = u.delivered(u.fire_every_entry(root, hooks, env_in), case + " (again)")
+    left = [ours[x] for x in _labels(again) if x in ours]
+    assert left == [], f"{case}: delivered twice: {left}"
+    for frm in ctxs:
+        assert u.ledger_outcomes(root, by_from[frm]) == ["injected", "suppressed_once"], (
+            frm, u.ledger_outcomes(root, by_from[frm]))
 
 
 def stdout_ok(results, cap: int) -> bool:
@@ -1315,33 +1393,56 @@ def stdout_ok(results, cap: int) -> bool:
     return all(len(r.stdout.strip()) <= cap for r in results)
 
 
+@pytest.mark.parametrize("probe", ["committed", "probe-off"])
 @pytest.mark.parametrize("sid", ["brief", "lane-verify"])
-def test_context_skills_take_their_fallback(sid, tmp_path):
+def test_context_skills_take_their_fallback(sid, probe, tmp_path):
     """task-I1.d AC-10 / L243: brief and lane-verify compile as `mode: context` with
-    `fallback: gate`. The fixture names the mode it expects from the committed constant: while
-    CONTEXT_VERIFIED is off the first envelope is denied with the checklist and the retry
-    passes; the commit that turns the constant on changes this expectation in the same diff."""
-    from refmatrix import instructions
-    root, proj, hooks = _gate_sandbox()
+    `fallback: gate`. `committed` (task-I1.v, L284: P1b held, CONTEXT_VERIFIED on): the first
+    envelope is allowed with the checklist beside it (`additionalContext`, no
+    `permissionDecision`). `probe-off`: a release with the probes off (`u.probe_off_apply`, a
+    copy of this package whose two literals are off, compiling, rendering and deciding) takes
+    the declared fallback: the first envelope is denied with the checklist and the retry
+    passes. The code keeps the fallback route, so its case stays.
+    Base (`902d4649`, CONTEXT_VERIFIED off): `committed` is denied with the checklist."""
+    root, proj = u.sandbox()
+    u.install_checkout_local(proj)
+    if probe == "committed":
+        r = u.apply(root)
+        assert r.returncode == 0, f"fixture: --apply failed: {u.out_of(r)[-1500:]}"
+        hooks, env = u.dispatch_hooks(proj), None
+    else:
+        extra, hooks = u.probe_off_apply(root)
+        env = h.rmx_env(root, **extra)
     hits = [e for e in _compiled_units(proj).values() if e.get("from") == f"{sid}#checklist"]
-    assert len(hits) == 1, f"no compiled gate from `{sid}#checklist`: {sorted(_ours(proj).values())}"
+    assert len(hits) == 1, f"no compiled unit from `{sid}#checklist`: {sorted(_ours(proj).values())}"
     entry = hits[0]
     assert [(b.get("mode"), b.get("fallback")) for b in entry["bind"]] == [
         ("context", "gate")] * len(entry["bind"]), entry["bind"]
-    expect = "context" if instructions.CONTEXT_VERIFIED else "gate"
     session = f"i1d-{uuid.uuid4().hex[:12]}"
     env_in = (u.agent_env(proj, session, "ch-implementer") if sid == "brief"
               else u.bash_env(proj, session, _TEST_RUN))
-    out = u.delivered(u.fire_every_entry(root, hooks, env_in), sid)
+    out = u.delivered(u.fire_every_entry(root, hooks, env_in, env=env), sid)
     first = entry["text"].strip().splitlines()[0]
-    if expect == "gate":
+    if probe == "probe-off":
         assert out and out.get("permissionDecision") == "deny", (sid, out)
         assert first in str(out.get("permissionDecisionReason")), (sid, out)
-        again = u.delivered(u.fire_every_entry(root, hooks, env_in), sid + " (retry)")
+        again = u.delivered(u.fire_every_entry(root, hooks, env_in, env=env), sid + " (retry)")
         assert again is None or entry["id"] not in _labels(again), (sid, again)
-    else:
-        assert out and "permissionDecision" not in out, (sid, out)
-        assert first in str(out.get("additionalContext")), (sid, out)
+        return
+    if sid == "brief":
+        # the Agent call also meets dispatch-red-green's gate (deny beats context, D3): the
+        # checklist comes beside the retry the gate lets through
+        assert out and out.get("permissionDecision") == "deny", (sid, out)
+        assert entry["id"] not in _labels(out), (sid, out)
+        out = u.delivered(u.fire_every_entry(root, hooks, env_in), sid + " (retry)")
+    assert out and "permissionDecision" not in out, (sid, out)
+    assert first in str(out.get("additionalContext")), (sid, out)
+    assert u.ledger_outcomes(root, entry["id"]) == ["injected"], u.ledger_outcomes(
+        root, entry["id"])
+    # bug-367: the text arrives beside a call that already ran (P1b), so it may not tell the
+    # model to run it again; the gate's retry is conditional ("If this call was held").
+    assert not re.search(r"(?mi)^\s*then retry the call", entry["text"]), (
+        f"{sid}: a context checklist tells the model to retry a call that already ran")
 
 
 _VERSION_CASES = {"main-store": ("release-deploy#checklist-release", None),
@@ -2449,6 +2550,9 @@ def test_this_checkouts_local_units(uid, tmp_path):
             want = "gate" if FIRST_DENIES.get(uid, ("", "", "deny"))[2] == "gate" else None
             if want:
                 assert res.outcome == want, (uid, res)
+            # task-I1.v (L284): lane-verify-gate is a context inject now (CONTEXT_VERIFIED on)
+            if uid in _OUTCOME_BY_ID:
+                assert res.outcome in _OUTCOME_BY_ID[uid], (uid, res, _OUTCOME_BY_ID[uid])
             # task-I1.e AC-8 (kept at the I1.d rebase; its own test of this name merged into
             # this one): a local check's `fire` envelope gives `check`.
             if unit.kind == "check":

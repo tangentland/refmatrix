@@ -1,7 +1,7 @@
 ---
 gmd: "0.1"
 id: brief-gate
-title: "Gate: the first Agent call of the main session gets the brief checklist"
+title: "Context: the first Agent call of the main session gets the brief checklist beside it (a gate in a build with CONTEXT_VERIFIED off)"
 tags: [instruction-unit, trigger, gate, brief]
 metadata:
   node_type: trigger

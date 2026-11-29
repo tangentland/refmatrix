@@ -296,8 +296,8 @@ from importlib import resources as _resources  # noqa: E402
 
 from tests import instruction_units_support as _iu  # noqa: E402
 
-_LOCAL_TOKENS = ("sample-deny.md", "sample-gate.md", "sample-context.md", "sample-check.md",
-                 "sample-rule.md", "sample-skill")
+_LOCAL_TOKENS = ("sample-deny.md", "sample-ask.md", "sample-gate.md", "sample-context.md",
+                 "sample-post.md", "sample-check.md", "sample-rule.md", "sample-skill")
 _PACKAGED_RULE = Path(".claude") / "rules" / "sample-packaged-rule.md"
 _AGENT = Path(".claude") / "agents" / "gmd-curator.md"
 
@@ -486,7 +486,8 @@ def test_check_classes(case, _overlay, request, tmp_path, monkeypatch):
         assert r.returncode == 0, _iu.out_of(r)
         if case == "sidecar-stale-removed":
             # Every unit that delivers on a tool event removed: the sidecar is stale.
-            for uid in ("sample-deny", "sample-gate", "sample-context"):
+            for uid in ("sample-deny", "sample-ask", "sample-gate", "sample-context",
+                        "sample-post"):
                 (proj / ".claude" / "triggers" / f"{uid}.md").unlink()
             r = _iu.apply(root, **pp)
             assert r.returncode == 0, _iu.out_of(r)

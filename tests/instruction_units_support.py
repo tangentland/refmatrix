@@ -39,12 +39,13 @@ TEMPLATES = SRC / "refmatrix" / "templates"
 PACKAGED_DIRS = ("triggers", "checks", "rules", "skills", "practices")
 COMPILED = Path(".claude") / "rmx-instructions.json"
 
-# The sample units a sandbox project gets as its LOCAL layer. `sample-ask` is not among them:
-# `ASK_VERIFIED` is off until probe P2's evidence is committed (task-I1.b0 #verdicts), so an
-# `ask` unit is refused at compile (AC-2's `ask-unverified` case); its fixtures still run in
-# AC-3. When P2 flips the constant, the commit that flips it adds `sample-ask` here.
-LOCAL_SAMPLES = ("sample-deny", "sample-gate", "sample-context", "sample-check",
-                 "sample-rule", "sample-skill")
+# The sample units a sandbox project gets as its LOCAL layer, one of each kind the probes allow.
+# task-I1.v (L284): P2 holds, `ASK_VERIFIED` is on, so `sample-ask` compiles and is among them.
+# P1b holds, `CONTEXT_VERIFIED` is on, so `sample-context` is delivered beside the call and no
+# longer lands on PostToolUse; `sample-post` (a `mode: post` inject on Edit) keeps a local unit
+# that delivers after the call, so a default project still renders both tool entries.
+LOCAL_SAMPLES = ("sample-deny", "sample-ask", "sample-gate", "sample-context", "sample-post",
+                 "sample-check", "sample-rule", "sample-skill")
 
 # The install-hooks flags every sandbox apply uses: no user-level writes (agent-env, search
 # scripts), no briefing; git hooks only where a test asks for them.
@@ -142,18 +143,79 @@ def compiled_bytes(proj: Path) -> "bytes | None":
 # child's PYTHONPATH. The child runs that copy (asserted below), the way a consumer runs a
 # release that ships a rule. Nothing in `src/` is patched or redirected.
 
+_PROBE_CONSTANTS = ("ASK_VERIFIED", "CONTEXT_VERIFIED")
+
+
+def set_probes_off(pkg: Path) -> None:
+    """task-I1.v (L284): in a COPY of the package (`pkg` = `<site>/refmatrix`), the two probe
+    constants as they were committed before P1b and P2 held: each literal line `NAME = True` /
+    `NAME = False` of `instructions.py` becomes `NAME = False`. The copy is then a release with
+    the probes off, the state the compile refusals, the `fallback:` routes and the PostToolUse
+    dedupe of a `post` fallback still exist for (the code keeps those branches, so their
+    off-state cases stay). Each literal must be found exactly once: a renamed or moved constant
+    fails here, never silently leaves the copy on."""
+    import re
+    f = Path(pkg) / "instructions.py"
+    text = f.read_text(encoding="utf-8")
+    for name in _PROBE_CONSTANTS:
+        text, n = re.subn(rf"(?m)^{name} = (?:True|False)$", f"{name} = False", text)
+        assert n == 1, f"{f}: the literal `{name} = <bool>` is not on exactly one line ({n})"
+    f.write_text(text, encoding="utf-8")
+
+
+def _assert_probes_off(pp: str) -> None:
+    r = subprocess.run([sys.executable, "-c",
+                        "import refmatrix.instructions as i; "
+                        "print(i.ASK_VERIFIED, i.CONTEXT_VERIFIED)"],
+                       env=h.clean_env(PYTHONPATH=pp), capture_output=True, text=True,
+                       timeout=30)
+    assert r.returncode == 0 and r.stdout.split() == ["False", "False"], (
+        f"the probe-off overlay's constants are not both off in a child: {r.stdout!r} "
+        f"{r.stderr[-400:]!r}")
+
+
+_PROBE_OFF_SITE: "list[Path]" = []
+
+
+def probe_off_pythonpath() -> str:
+    """The child PYTHONPATH of a copy of this checkout's package, every packaged unit kept, with
+    the probe constants off (`set_probes_off`). Built once per test process under a short
+    `mkdtemp()` root; the copy is read-only for the tests, so one build serves them all."""
+    import tempfile
+    if not _PROBE_OFF_SITE:
+        site = build_overlay_site(Path(tempfile.mkdtemp(prefix="probeoff-")), ships=(),
+                                  probes_off=True)
+        _PROBE_OFF_SITE.append(site)
+    return overlay_pythonpath(_PROBE_OFF_SITE[0])
+
+
+def probe_off_apply(root: Path) -> "tuple[dict, dict]":
+    """(extra env for every child, the hook block): the project of `root` compiled and rendered
+    by a real `install-hooks --apply --instructions <every b3 event>` run by the probe-off copy,
+    so both the table and the dispatcher entries are the probe-off release's. Fire the entries
+    with `**extra` too, so the dispatcher that decides is that release's as well."""
+    extra = dict(PYTHONPATH=probe_off_pythonpath())
+    r = rmx(root, "install-hooks", "--no-git", "--no-briefing", "--no-agent-env", "--no-search",
+            "--apply", "--force", "--instructions", ",".join(DISPATCH_EVENTS), **extra)
+    assert r.returncode == 0, f"fixture: probe-off --apply failed: {out_of(r)[-1500:]}"
+    return extra, settings_hooks(root.parent)
+
+
 def build_overlay_site(dest: Path,
                        ships: "tuple[str, ...]" = ("rules/sample-packaged-rule.md",), *,
-                       strip_packaged: bool = False) -> Path:
+                       strip_packaged: bool = False, probes_off: bool = False) -> Path:
     """`dest/refmatrix`: a copy of this checkout's package whose `templates/` also ships each
     file of `ships` (paths under `tests/fixtures/instruction_units/packaged/`; default the one
     packaged rule). `strip_packaged` (task-I1.c): first remove every packaged unit file of the
     copy (`templates/{triggers,checks,rules,skills,practices}/**/*.md`), so the copy is a
-    release that ships no unit, the state I1.b1's zero-unit rulings were made in. Returns
+    release that ships no unit, the state I1.b1's zero-unit rulings were made in.
+    `probes_off` (task-I1.v): the copy's probe constants are off (`set_probes_off`). Returns
     `dest` (the PYTHONPATH entry)."""
     pkg = Path(dest) / "refmatrix"
     shutil.copytree(SRC / "refmatrix", pkg,
                     ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+    if probes_off:
+        set_probes_off(pkg)
     if strip_packaged:
         for d in PACKAGED_DIRS:
             for f in sorted((pkg / "templates" / d).rglob("*.md")):
@@ -171,6 +233,8 @@ def build_overlay_site(dest: Path,
                        timeout=30)
     assert r.returncode == 0 and r.stdout.strip().startswith(str(pkg)), (
         f"the overlay package is not what a child imports: {r.stdout!r} {r.stderr!r}")
+    if probes_off:
+        _assert_probes_off(pp)
     return Path(dest)
 
 
@@ -1009,20 +1073,24 @@ def agent_files(claude: "Path | None" = None) -> "dict[str, Path]":
 
 # ---- L303 (2): a refmatrix that ships no packaged unit --------------------------------------
 #
-# Three tests (`test_check_compiled_file_absent[zero-units]`, `test_check_classes[sidecar-stale-
-# removed]`, `test_instruction_entries_follow_the_recorded_option[tool-units-post-fallback]`)
-# need a project whose layers hold no dispatchable unit. Once I1.c and I1.d ship packaged gates
+# Four tests (`test_check_compiled_file_absent[zero-units]`, `test_check_classes[sidecar-stale-
+# removed]`, `test_instruction_entries_follow_the_recorded_option[tool-units-context]` and
+# `[tool-units-post-fallback]`) need a project whose layers hold no other dispatchable unit. Once I1.c and I1.d ship packaged gates
 # and denies, the checkout's own package is never that, so they run a copy of it with every
 # packaged unit removed, the way `build_no_check_site` (red-i1e) removes the checks.
 
-def build_no_unit_site(dest: Path, ships: "tuple[str, ...]" = ()) -> Path:
+def build_no_unit_site(dest: Path, ships: "tuple[str, ...]" = (), *,
+                       probes_off: bool = False) -> Path:
     """`dest/refmatrix`: a copy of this checkout's package with every packaged unit file removed
     (`templates/{triggers,checks,rules,skills}/` and the same under `templates/practices/*/`;
     the `__init__.py` files stay), then each file of `ships` added (paths under
-    `tests/fixtures/instruction_units/packaged/`). Returns `dest` (the PYTHONPATH entry)."""
+    `tests/fixtures/instruction_units/packaged/`). `probes_off` (task-I1.v): the copy's probe
+    constants are off (`set_probes_off`). Returns `dest` (the PYTHONPATH entry)."""
     pkg = Path(dest) / "refmatrix"
     shutil.copytree(SRC / "refmatrix", pkg,
                     ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+    if probes_off:
+        set_probes_off(pkg)
     t = pkg / "templates"
     bases = [t] + [p for p in (t / "practices").glob("*") if p.is_dir()]
     removed = 0
@@ -1051,6 +1119,8 @@ def build_no_unit_site(dest: Path, ships: "tuple[str, ...]" = ()) -> Path:
         f"the no-unit package is not what a child imports: {r.stdout!r} {r.stderr!r}")
     assert int(lines[1]) == len(ships), (
         f"the no-unit package still ships {lines[1]} unit files (want {len(ships)})")
+    if probes_off:
+        _assert_probes_off(pp)
     return Path(dest)
 
 

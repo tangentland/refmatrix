@@ -68,7 +68,7 @@ the implementer and ch-bsd preload the whole skill. Never shipped: it names this
 6. **Never** `--ignore` or `-k` away a failing group; a known failure is
    `xfail(strict=True, reason="bug-NNN")` with a registry row.
 
-Then retry the call.
+If this call was held, retry it.
 
 ## Where each run goes {#where}
 
