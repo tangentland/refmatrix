@@ -44,10 +44,11 @@ Before dispatching ch-bsd:
    A small change gets none.
 2. **The brief names** the range (base and head sha), the spec, the builder's summary with its
    self-audit answers, and the builder's mutant logs to read as evidence.
-3. **On the report:** BULLSHIT -> fold, then ONE confirm-lite by probe. GATE -> a killing test,
-   seen failing on the mutant, or a lead ruling that names why none is possible; no new round.
-   SKETCHY -> the implementer folds, the lead reads the diff. MEH -> noted or folded in the same
-   commit.
+3. **On the report:** only BULLSHIT and GATE hold the merge. BULLSHIT -> fold, then ONE
+   confirm-lite by probe. GATE -> a killing test, seen failing on the mutant, or a lead ruling
+   that names why none is possible; no new round. SKETCHY and MEH -> a bug row with an owner,
+   folded only when it is a one-line fix in the same commit. No confirm pass after a fold unless
+   the pass had a BULLSHIT: the lead reads the fold diff and GREEN's mutant logs.
 4. **You may raise a severity, never lower it,** and record the consequence that decided.
 5. **For each BULLSHIT** ch-bsd names the self-audit question that should have caught it, and
    for each BULLSHIT-level and GATE row the earlier knowledge that covered it, where the
@@ -64,8 +65,8 @@ Severity follows CONSEQUENCE, never category. Rate by what the code at HEAD does
 |-------|--------------------|--------|
 | **BULLSHIT** | (1) breaks a real entry point (CLI, MCP tool, daemon op, hook); (2) silently loses or corrupts state, or skews a measurement the release relies on; (3) traps the user or holds the harness without a bound; (4) leaves a test or guard that cannot fail for the property it claims; (5) is dead (rule 1); (6) is a cheap fix (rule 10). Any breach of a CLAUDE.md CRITICAL rule is BULLSHIT. | Fold, then a confirm-lite by probe. |
 | **GATE** | is correct today, but a mutation on the `src` change survives every test. | Merge needs a killing test, or a lead ruling that names why none is possible. |
-| **SKETCHY** | works, but a gap needs written justification (heuristic quality, letter-vs-intent, a missing pin with no live consequence). | Implementer folds; lead reads the diff. |
-| **MEH** | has a minor gap. | Noted or folded in the same commit. |
+| **SKETCHY** | works, but a gap needs written justification (heuristic quality, letter-vs-intent, a missing pin with no live consequence). | A bug row with an owner; folded only when it is a one-line fix in the same commit. Never holds the merge. |
+| **MEH** | has a minor gap. | A bug row with an owner; folded only when it is a one-line fix in the same commit. Never holds the merge. |
 
 Never rate DOWN because a gap is disclosed, documented, or fits the letter of a spec.
 Disclosure is not wiring. When torn between two levels, state the consequence that decides it.

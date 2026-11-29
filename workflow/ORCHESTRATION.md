@@ -83,7 +83,9 @@ clean and nothing holds it; no task waits for a batch (a release still batches m
 Two tasks that edit the same files (the compiled instruction artifacts, `test_instruction_units.py`,
 `hooks.py`) never run at once: an instruction-chain task is paired with an unrelated row.
 Generated artifacts (`.claude/rmx-instructions.json`, the prefilter) are regenerated at a merge,
-never hand-merged (tooling: POP row V1). {#task-merge-on-go}
+never hand-merged: an agent merges master into its clone with `scripts/merge-master.sh <clone>`,
+which regenerates them, stops on any other conflict (resolve it, then `--continue`) and proves
+the result equals a fresh compile (POP row V1). {#task-merge-on-go}
 
 **Standing authority (L337).** RED updates an expectation a rebase made stale without a ruling,
 quoting the E line before and after. Any agent logs a flake or an incidental defect as a bug row
