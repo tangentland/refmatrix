@@ -49,19 +49,34 @@ def _gmd_route_pending(s, path: Path, ext: str) -> bool:
 
     Cost is one 512-byte sniff plus one indexed meta lookup, and ONLY for files
     that both sniff as GMD and were going to be skipped anyway.
+
+    A REFUSED file is pending too (task 31.1 fold, bsd-311 r1 B1, ruling L349).
+    `rmx ingest` stamps a file its GMD pass skipped (the markdown semantic pass
+    runs on it), so the mtime gate then matched, `parse_gmd` here raised
+    `GmdFrontmatterError`, and a bare `except` read the raise as "not pending":
+    every later sync counted the file `skipped_unchanged`, `rmx sync -f` printed
+    `synced +0 ~0 -0` with exit 0, and the queue entry drained. Now a
+    `frontmatter_refusal` hit is pending, so `_sync_one` reaches its pre-check
+    and refuses the file, named, on every sync until it is fixed. A parse that
+    raises for any other reason is pending as well: the GMD pass's own per-file
+    guard then skips it and `_sync_paths` names it in `gmd_refused` (step 2 of
+    `#r2-sync-order`), so no error is ever read as "unchanged". A store error
+    from the hash lookup propagates (CLAUDE.md #no-silent-failures).
     """
     if ext not in (".gmd", ".md"):
         return False
     if ext == ".md" and not _is_gmd_file(path):
         return False
+    from refmatrix.ingest_gmd import _existing_hash_for, frontmatter_refusal, parse_gmd
+    if frontmatter_refusal(path):
+        return True
     try:
-        from refmatrix.ingest_gmd import _existing_hash_for, parse_gmd
         doc = parse_gmd(path)
-        if doc is None:
-            return False
-        return _existing_hash_for(s, doc.doc_id, ("memory", "doc")) is None
-    except Exception:
+    except Exception:  # noqa: BLE001 -- pending: the GMD pass's guard names it (gmd_refused)
+        return True
+    if doc is None:
         return False
+    return _existing_hash_for(s, doc.doc_id, ("memory", "doc")) is None
 
 
 # One sniff for "carries GMD frontmatter" (bug-216 R11 shares it with the
