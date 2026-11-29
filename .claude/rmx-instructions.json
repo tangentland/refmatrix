@@ -239,7 +239,7 @@
         {
           "event": "PreToolUse",
           "match": {
-            "command": "^([A-Za-z_][A-Za-z0-9_]*=[^\\s;&|]*\\s+)*(([^\\s=;&|]*/)?(env|time|nice|timeout|caffeinate)\\s+([^\\s;&|]+\\s+)*?)?([^\\s=;&|]*/)?\\.venv-eval/bin/rmx(?!(\\s+[^\\s;&|]+)*?\\s+(--help|--version)(?=\\s|$)|(\\s+[^\\s;&|]+)*?\\s+(-h|-V)(?=\\s*$|\\s+\\|)|(\\s+[a-z][a-z0-9-]*)*?\\s+version(?=\\s|$|[;&|)]))(?=\\s|$|[;&|)])"
+            "command": "^([A-Za-z_][A-Za-z0-9_]*=[^\\s;&|]*\\s+)*(([^\\s=;&|]*/)?(env|time|nice|timeout|caffeinate)\\s+([^\\s;&|]+\\s+)*?)?([^\\s=;&|]*/)?\\.venv-eval/bin/rmx(?!(\\s+[^\\s;&|]+)*?\\s+(--help|--version)(?=\\s|$)|(\\s+[^\\s;&|]+)*?\\s+(-h|-V)(?=(\\s+[0-9]*(&>>?|>>?|<)(&[0-9]+|&-|\\s*[^\\s;&|<>]+))*(\\s*$|\\s+\\|))|(\\s+[a-z][a-z0-9-]*)*?\\s+version(?=\\s|$|[;&|)]))(?=\\s|$|[;&|)])"
           },
           "prefilter": "venv-eval/bin/rmx",
           "tool": "Bash",
@@ -248,7 +248,7 @@
         {
           "event": "PreToolUse",
           "match": {
-            "command": "^([A-Za-z_][A-Za-z0-9_]*=[^\\s;&|]*\\s+)*(([^\\s=;&|]*/)?(env|time|nice|timeout|caffeinate)\\s+([^\\s;&|]+\\s+)*?)?([^\\s=;&|]*/)?python[0-9.]*(\\s+-\\S+)*?\\s+-m\\s+refmatrix\\.cli(?!(\\s+[^\\s;&|]+)*?\\s+(--help|--version)(?=\\s|$)|(\\s+[^\\s;&|]+)*?\\s+(-h|-V)(?=\\s*$|\\s+\\|)|(\\s+[a-z][a-z0-9-]*)*?\\s+version(?=\\s|$|[;&|)]))(?=\\s|$|[;&|)])"
+            "command": "^([A-Za-z_][A-Za-z0-9_]*=[^\\s;&|]*\\s+)*(([^\\s=;&|]*/)?(env|time|nice|timeout|caffeinate)\\s+([^\\s;&|]+\\s+)*?)?([^\\s=;&|]*/)?python[0-9.]*(\\s+-\\S+)*?\\s+-m\\s+refmatrix\\.cli(?!(\\s+[^\\s;&|]+)*?\\s+(--help|--version)(?=\\s|$)|(\\s+[^\\s;&|]+)*?\\s+(-h|-V)(?=(\\s+[0-9]*(&>>?|>>?|<)(&[0-9]+|&-|\\s*[^\\s;&|<>]+))*(\\s*$|\\s+\\|))|(\\s+[a-z][a-z0-9-]*)*?\\s+version(?=\\s|$|[;&|)]))(?=\\s|$|[;&|)])"
           },
           "prefilter": "refmatrix.cli",
           "tool": "Bash",
@@ -266,7 +266,7 @@
       "id": "dev-rmx-live-store",
       "kind": "deny",
       "priority": 60,
-      "sha": "3f6f04be87a8c1cc27b5b6bb2724b724e8cff0ec6982f8318ce3c30c7fec483e",
+      "sha": "e97e3b95707b1f05ced73f182c1a9842045c2bb5c5012464d9d9853cf9cc496a",
       "source": ".claude/triggers/dev-rmx-live-store.md",
       "text": "The dev-venv `rmx` never runs against a live store: a bumped version trips the hub\nhandshake and restarts the fleet, and dev code writing beside the daemon crashes DuckDB.\n\nInstead: verify dev code with pytest through `scripts/lane-local.sh`, or run the dev `rmx`\nwith `--root <a mkdtemp() store>`; the deployed `rmx` reads the live store."
     },

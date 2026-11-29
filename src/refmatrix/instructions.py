@@ -1073,6 +1073,7 @@ FRESH_DIR = "?fresh-dir"
 _FRESH_VAR_RE = re.compile(r"(?:^|[\s;&|(])([A-Za-z_]\w*)=[\"']?\$\(\s*(?:mktemp|cat)\b")
 _UNRESOLVED_CD_RE = re.compile(r"^\?cd \$\{?([A-Za-z_]\w*)")
 _FRESH_SUBST_RE = re.compile(r"^[\"']?\$\(\s*(?:mktemp|cat)\b")
+_PWD_RE = re.compile(r"\$PWD(?!\w)|\$\{PWD\}")
 
 
 def _unresolved(t: str, cwd: "str | None", fresh: "set[str]") -> "str | None":
@@ -1097,6 +1098,12 @@ def _call_target(c, cwd: "str | None", fresh: "set[str]") -> "str | None":
     moved = c.env.get("REFMATRIX_ROOT")
     if moved is None:
         moved = _root_flag(c.words)
+    if moved and "$" in moved and c.here and not c.here.startswith("?"):
+        # L324 (2), bsd-i1c r4-S1: `$PWD` / `${PWD}` is the call's own directory (`here`, after
+        # any followed `cd`), so it resolves; fold 4's fail-closed below caught it, and
+        # `cd <clone> && REFMATRIX_ROOT=$PWD/.refmatrix …` was judged in the envelope's tree.
+        # After an unfollowed `cd $X`, `here` is unknown and `$PWD` stays unresolved.
+        moved = _PWD_RE.sub(lambda _m: c.here, moved)
     if moved and "$" in moved:
         # fold 4 (L320 (4), bsd-i1c c2-M2): a store tree named through a variable or a
         # substitution (`REFMATRIX_ROOT=$X`, `--root "$(cat f)"`) is not followed; it fails
