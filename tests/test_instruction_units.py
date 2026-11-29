@@ -2033,6 +2033,14 @@ _FIRST_DENY_CASES = {
         _b("fire", "REFMATRIX_ROOT=$B/.refmatrix .venv-eval/bin/rmx sync; B=$(mktemp -d)"),
         _b("pass", "P={proj}; P=$(mktemp -d); REFMATRIX_ROOT=$P/.refmatrix .venv-eval/bin/rmx sync",
            cwd="clone"),
+        # a `source` / `.` rebinds what is set BEFORE it, not what the line sets after it; only
+        # a real binding counts (a prefix, a declaration), not `NAME=` text in an argument
+        _b("pass", ". ./env.sh; B=$(cat x.path); cd $B/p && .venv-eval/bin/rmx sync"),
+        _b("pass", "T=$(cat x.path) && echo \"T=$T\" && REFMATRIX_ROOT=\"$T/.refmatrix\" "
+           ".venv-eval/bin/rmx stats"),
+        _b("fire", "B=$(cat x.path); . ./env.sh; cd $B/p && .venv-eval/bin/rmx sync"),
+        _b("fire", "f() { . ./env.sh; }; B=$(cat x.path); f; cd $B && .venv-eval/bin/rmx sync"),
+        _b("fire", "S={clone}; export S=$HOME/x; cd $S && .venv-eval/bin/rmx sync"),
     ],
     "subagent-store-write": [
         *(_b("fire", c, form="sub") for c in (
