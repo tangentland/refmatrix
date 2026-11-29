@@ -49,6 +49,10 @@ _FRESH_VALUE_RE = re.compile(r"^\$\(\s*(?:mktemp|cat)\b.*\)$", re.S)
 FRESH = "?fresh"
 _REBINDS = ("source", ".", "eval")      # can bind any variable
 _DECLARES = ("export", "local", "declare", "typeset", "readonly", "let")
+# `env`'s options that take the next word as their operand (BSD and GNU env). Accepted
+# under-match: `-S STRING` / `--split-string STRING` runs the command held in STRING, which is
+# not parsed; `-C DIR` / `--chdir DIR` moves the command into DIR, which `here` does not follow.
+_ENV_OPERAND_OPTS = ("-u", "--unset", "-C", "--chdir", "-P", "-S", "--split-string")
 
 
 def _bindings(raw: "list[str]", w: "list[str]") -> "list[str]":
@@ -270,6 +274,13 @@ def strip_prefix(w: "list[str]", assigns: "dict[str, str] | None" = None) -> "li
         elif w[0] == "env":
             w = w[1:]
             while w and (w[0].startswith("-") or "=" in w[0]):
+                # bug-384 (d), L347 (1), P14: an option that takes an operand takes the next
+                # word too (`-u NAME`, `--unset NAME`, `-C DIR`, `--chdir DIR`, `-P PATH`,
+                # `-S STRING`), or `env -u X cmd` kept `X` as the head and every head-anchored
+                # unit missed `cmd`
+                if w[0] in _ENV_OPERAND_OPTS:
+                    w = w[2:]
+                    continue
                 m = _ASSIGN_RE.match(w[0])
                 if m and assigns is not None:
                     assigns[m.group(1)] = m.group(2)
