@@ -37,6 +37,17 @@ user's decisions in [[plan-review-2026-11-13#decisions]]. Answered questions are
 
 ## Queue to mod start {#queue}
 
+**The queue as cut by L355 (the user, 2026-11-29: "yes on all four").** This list governs; a row below that is not in it is post-mod (re-evaluated against the mod at row 18) and its cells are history. At most 3 rows in flight, release work excluded (L352). One process path (L355 (c), ORCHESTRATION `#task`). {#queue-l355}
+
+1. **Window 1, ask mode** (I1.c's 15 denies as `ask`; L351): fix-ask-mode → release 0.89.0 → deploy → install, backups first.
+2. **H1.c2, then H1.c3** (composition; one agent each).
+3. **I1.g's GREEN** on red-i1g's RED `d1d33de8` (dispatcher code: one ch-bsd pass), then **window 2, ask mode**.
+4. **29.5, lean:** the `cli.py` package move only, the full suite equal before and after, two guards (L355 (b)).
+5. **Row 16, the plan-24 revision**, on the inputs that exist now, to approval.
+6. **Row 17, mod start.**
+
+Group A runs 1-3 in order; 4 runs in group B beside 2-3 when their files do not meet (`cli.py` is 29.5's alone); 5 is P lane and may run beside anything. {#queue-l355-list}
+
 One ordered list. It is the freeze line's work ([[#freeze]]) in the order the user approved on
 2026-11-14 (L104, L106), as amended by L117 (plan-30 after plan-29), L118 (29.4's runner first),
 Q28 = a, L128 and L129 (Q32-Q36 = a), and L226 (Q60 = a: the accepted plan-32 re-triage,

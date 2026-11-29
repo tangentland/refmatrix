@@ -54,6 +54,8 @@ rel: depends-on -> [[plan-of-plans#ledgers]]
 
 ## 3. Task and bug path {#task}
 
+**One path (L355, the user, 2026-11-29). It governs where the text below differs.** One agent writes the test and the change, with the test seen failing first by its E line; the lead reads the diff; the changed area's tests pass on a lane; merge. ch-bsd runs once, only on `src/` code that runs inside a hook or writes the store; its findings become bug rows, folded before the merge only when shipped behaviour is broken. No RED/GREEN split, no mutation loop, no confirm pass, no replay gate, no measurement row before mod start. Rulings record only the user's decisions; the lead's go in commit messages. The POP gets one line per row, at merge. Progress is task merges and installed features per day. {#task-one-path}
+
 **Small** (one module, a test-side fix, or under ~100 `src` lines, no change to a shared path):
 one **isolated** agent (`scripts/agent-isolated.sh`, a headless Claude as a local `rmxtestN` user, L174)
 writes the test and the fix, shows the test failing before the fix by its E line,
