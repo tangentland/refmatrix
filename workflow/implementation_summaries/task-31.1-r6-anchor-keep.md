@@ -374,7 +374,22 @@ On `c5b0adeb`:
   - r1 (c-B2 record clear): "related-to links are [ref/x.md, ref/y.md], not y.md only";
   - m1 (c-M1 count): "logged 1 `unlink` event(s) for the … link that was already gone".
 
-Of fold 2's survivors, only r3 is left: it is equivalent on today's routes.
+My own e1 and s1, rebuilt on `b135ae15` and run against red's pins (`311r6-pins-mut-e1` / `-s1`),
+are both killed:
+- e1 (`2f42a3c1`, `take_file_evidence` deletes no row): "p.md's old `Related: x.md` evidence row
+  survived the edit";
+- s1 (`7d02ca8d`, the sub-row mentions clear off): "Walrus's old mentions survived the edit:
+  ['Lagoon', 'Ocean', 'paddle', 'swim']".
+
+**r3 is accepted by the lead as an equivalent mutant.** r3 drops the clear from `apply_record`.
+That applier runs only through `_ingest_markdown_semantics`, on `rmx sync` and the watch flush,
+and every row it rewrites there is fresh:
+- a plain `.md` is purged whole by `_sync_one`;
+- a GMD doc's relpath row is taken by the narrow purge.
+
+The one kept row, a lenient doc's, exists only on `rmx ingest`, which applies records through
+`bulk_apply_records` (pinned by r2). The clear stays in `apply_record` so that the two appliers
+cannot drift.
 {#fold-l330-pins}
 
 ## Verify set {#verify}
