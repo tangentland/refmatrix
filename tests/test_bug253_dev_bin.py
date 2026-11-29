@@ -63,6 +63,13 @@ NOT_A_LOOKUP = {
     "test_t0_skip_gate.py": "AC-1.2's fixture checkouts: it creates `.venv-eval/bin/rmx` in tmp "
                             "layouts to show the allowed set does not depend on them",
     "test_bug253_dev_bin.py": "this file: the patterns it scans for",
+    # bug-374 (2026-11-29, full-0880): I1.c's fixtures are shell command TEXT that the
+    # dev-rmx-live-store and test-output-to-file units must match (`.venv-eval/bin/rmx sync`),
+    # handed to the dispatcher as a string; the file never runs or resolves the path.
+    "test_instruction_units.py": "I1.c's unit fixtures: command text a deny unit must match, "
+                                 "never a path the test runs",
+    "test_use_observations.py": "U1's TEST_CMDS: test-run command text fed to the hooks as "
+                                "tool input, never a path the test runs (bug-374)",
 }
 
 # A path into a checkout venv's bin dir, in the spellings the eleven used at c4b44d0, read from
