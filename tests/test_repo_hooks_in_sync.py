@@ -400,3 +400,29 @@ def test_every_rostered_agent_of_this_checkout_fits_the_preload_budget(tmp_path)
             over.append(f"{p.name}: {total:,} B ({', '.join(names)})")
     assert not unrendered, f"overlays not preloaded by their agent: {unrendered}"
     assert not over, "agents over the 50,000 B preload budget:\n" + "\n".join(over)
+
+
+# ---- L332 (1), bsd-h1c1 r1 B1: this checkout's agents reach their overlays ------------------
+#
+# Until the lead composes this tree (after the 0.88.0 deploy), its 13 installed agents are not
+# rendered with a `<role>-local` preload, so each must carry the canonical overlay line that an
+# uncomposed agent follows; at 6299c231 they said the overlay "arrives as the `<role>-local`
+# skill", and no such skill existed (B1 probe 2: check_artifacts ok=True, 7 overlays unreached).
+
+def test_this_checkouts_agents_reach_their_overlays():
+    from tests.test_composition import overlay_line
+    agents = REPO / ".claude" / "agents"
+    cores = sorted(p for p in agents.glob("*.md") if not p.name.endswith(".local.md"))
+    assert len(cores) >= 13, f"this checkout installs {len(cores)} agents"
+    missing = [p.name for p in cores if overlay_line(p.name[:-3]) not in p.read_text()]
+    assert not missing, ("installed agents without the canonical overlay line (L332):\n"
+                         + "\n".join(missing))
+    overlays = sorted(p.name[:-len(".local.md")] for p in agents.glob("*.local.md"))
+    assert overlays, "this checkout has no overlay; the case would prove nothing"
+    unreached = []
+    for role in overlays:
+        a = agents / f"{role}.md"
+        skill = REPO / ".claude" / "skills" / f"{role}-local" / "SKILL.md"
+        if not skill.is_file() and not (a.is_file() and overlay_line(role) in a.read_text()):
+            unreached.append(role)
+    assert not unreached, f"overlays neither preloaded nor pointed at: {unreached}"

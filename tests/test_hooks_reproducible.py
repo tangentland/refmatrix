@@ -328,7 +328,11 @@ _CLASS_CASES = ["clean", "clean-beside-held-writer", "rule-drift", "local-edited
                 "no-roster", "local-pack-name",
                 # bsd-i1b3 r1 G3 (mutants X3, X4, X10): the prefilter sidecar is a generated
                 # artifact, removed when stale and checked like the compiled table.
-                "sidecar-stale-removed", "sidecar-drift", "sidecar-missing"]
+                "sidecar-stale-removed", "sidecar-drift", "sidecar-missing",
+                # bsd-h1c1 r1 G1, G2 (L332 (2); mutants x1 06666676, x2 d71283e3): the same three
+                # in a composed project, whose --apply and --check run compose's sidecar legs
+                "sidecar-stale-removed@composed", "sidecar-drift@composed",
+                "sidecar-missing@composed"]
 _SIDECAR = Path(".claude") / "rmx-instructions.prefilter"
 
 
@@ -358,6 +362,8 @@ def test_check_classes(case, _overlay, request, tmp_path, monkeypatch):
     if case == "local-pack-name":
         _local_pack_name(_overlay)
         return
+    composed = case.endswith("@composed")
+    case = case.removesuffix("@composed")
     root, proj = _iu.sandbox()
     pp = dict(PYTHONPATH=_overlay)
     if case == "sidecar-stale-removed":
@@ -370,7 +376,15 @@ def test_check_classes(case, _overlay, request, tmp_path, monkeypatch):
     agent.parent.mkdir(parents=True, exist_ok=True)
     agent.write_text(_resources.files("refmatrix.templates.agents")
                      .joinpath("gmd-curator.md").read_text(encoding="utf-8"), encoding="utf-8")
-    r = _iu.apply(root, **pp)
+    if composed:
+        args = list(_iu.APPLY_ARGS)
+        args.insert(1, "--no-git")
+        r = _iu.rmx(root, *args, "--roster", "all", **pp)
+        assert r.returncode == 0, _iu.out_of(r)
+        rec = json.loads((proj / ".claude" / "rmx-hooks.json").read_text())
+        assert "roster" in rec, f"fixture: the project is not composed: {sorted(rec)}"
+    else:
+        r = _iu.apply(root, **pp)
     assert r.returncode == 0, _iu.out_of(r)
     rule = proj / _PACKAGED_RULE
 
