@@ -257,7 +257,13 @@ def _path_without_dev_interpreter() -> str:
 def test_the_ledger_step_does_not_need_the_dev_interpreter():
     """AC-5 (M11): the step's command line as the wrapper spells it (`python3 "$LEDGER" …`), run
     with the system `python3` in a tree with no `.venv-eval`, finds the cut bullet. A checker that
-    imported `refmatrix` would need the dev interpreter, which a clone lacks (bug-253)."""
+    imported `refmatrix` would need the dev interpreter, which a clone lacks (bug-253).
+
+    bug-362 (2026-11-29): the checker runs under `-I -S` (no site-packages, no PYTHON* env), so
+    any non-stdlib import fails whatever that `python3` has installed. Before, the kill relied on
+    the system `python3` lacking pyroaring, and the test compared resolved binaries: a venv's
+    python resolves to its base, so with MacPorts first on PATH (Q122 = b) the two were the same
+    file and the test failed with nothing wrong."""
     import tests.gmd_gate_tree as gt
     root = _gate_tree("l31p", venv=False)
     try:
@@ -270,9 +276,9 @@ def test_the_ledger_step_does_not_need_the_dev_interpreter():
         path = _path_without_dev_interpreter()
         py = shutil.which("python3", path=path)
         assert py, f"no python3 on PATH outside {sys.prefix}"
-        assert Path(py).resolve() != Path(sys.executable).resolve(), (py, sys.executable)
         env = dict(gt.gate_env(), PATH=path)
-        r = subprocess.run([py, str(root / "scripts" / "check-ledger-anchors.py"), "workflow/"],
+        r = subprocess.run([py, "-I", "-S", str(root / "scripts" / "check-ledger-anchors.py"),
+                            "workflow/"],
                            capture_output=True, text=True, cwd=root, env=env, timeout=60)
         out = _out(r)
         assert "Traceback" not in r.stderr, f"the step needs more than {py}:\n{out}"
