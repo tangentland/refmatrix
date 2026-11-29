@@ -76,8 +76,8 @@ most 2,000 B) and passes the retry. {#skills-lead}
 - **Preloads are hand-written lists for now.** The installed agent files gain a `skills:`
   line, practice skills first; H1.c generates the lists later. Each skill here is at most
   6,000 B (`release-deploy` 10,000 B; `bsd-pass` 10,000 B since its r4 text, 2026-11-29), so
-  the largest list, ch-bsd's, stays under 26,000 B. A forked agent has no `skills:` list and
-  gets none (P11). {#preloads}
+  the largest list of these skills, ch-bsd's, stays under 24,000 B. A forked agent has no
+  `skills:` list and gets none (P11). {#preloads}
 - **Sources.** Each skill's text is taken from where the rule is stated today
   ([[orchestration#release]], [[orchestration#task]], [[orchestration#roles-briefs]],
   [[orchestration#task-verify]], `CLAUDE.md` `#test-discipline` rule 9, [[self-audit]],
