@@ -314,7 +314,7 @@ When you find a cheap fix:
 A cheap fix is SKETCHY on its first sighting and BULLSHIT on its second (`bsd-pass`
 `#patterns`): one tolerated cheap fix normalizes the next.
 
-### 11. Contradictions {#contradictions}
+### 12. Contradictions {#contradictions}
 
 Look for disagreement, and quote both sides (`file:line` each):
 
