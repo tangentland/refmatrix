@@ -36,7 +36,9 @@ reword it; if a test or lint forces a wording change, stop and report it instead
 2. `src/refmatrix/templates/agents/ch-bsd.md`: B1 replaces the opening paragraph ("You are ch-bsd
    (the bullshit detector), an adversarial runtime verifier…"); B2 replaces the body of
    `## Severity Levels {#severity-levels}`; B3 replaces the body of
-   `## Escalation Rules {#escalation-rules}`. Nothing else in that file changes.
+   `## Escalation Rules {#escalation-rules}`; B4 removes the per-rule levels in
+   `## What You Check` and B5 adds check 11, Contradictions (amendment, 2026-11-29). Nothing
+   else in that file changes.
 3. Regenerate this repo's installed copies (`.claude/skills/bsd-pass/SKILL.md`,
    `.claude/agents/ch-bsd.md`, the compiled `.claude/rmx-instructions.json` and `.prefilter`) the
    way the repo does: the clone's own dev code, in the clone only (`merge-master.sh`'s compile,
