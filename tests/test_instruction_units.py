@@ -1433,7 +1433,8 @@ def test_context_skills_take_their_fallback(sid, probe, tmp_path):
     passes. The code keeps the fallback route, so its case stays.
     Base (`902d4649`, CONTEXT_VERIFIED off): `committed` is denied with the checklist."""
     root, proj = u.sandbox()
-    u.install_checkout_local(proj)
+    # L351: the probe-off release compiles this checkout's local asks as the denies it could ship
+    u.install_checkout_local(proj, probes_off=probe == "probe-off")
     if probe == "committed":
         r = u.apply(root)
         assert r.returncode == 0, f"fixture: --apply failed: {u.out_of(r)[-1500:]}"
