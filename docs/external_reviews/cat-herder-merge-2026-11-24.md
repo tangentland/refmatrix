@@ -8,7 +8,8 @@ metadata:
   created: 2026-11-24
   harness: "read-only comparison of ~/github/atollogy/bdep/cat-herder against ~/claude_tools/refmatrix (cmp/diff of .claude/ agents, commands, hooks; workflow/ listing; git log counts; rmx call census)"
   origin_session: dd0578f8-70b4-4c79-9eae-a453aefd8d45
-  status: hold-until-0.85.0
+  status: acted-on
+  acted_on: "L214 (2026-11-24, bf6fb4fd): merge ruled; queue row H1, re-specced as H1.a-H1.g by L226"
 ---
 
 # Should cat-herder merge into refmatrix? {#root}
@@ -16,8 +17,21 @@ metadata:
 The question, from the user on 2026-11-24: cat-herder and refmatrix seem to overlap more and
 more; does it make sense to merge them? This review answers it from the two repos as they stand.
 
-**HOLD.** This is not 0.85.0 work. Nothing here starts until 0.85.0 is released and deployed, and
-until the ch-bsd consequence package has landed (see [[#order]]). {#hold}
+**ACTED ON.** L214 ruled the merge from this review, in the commit that landed it (`bf6fb4fd`).
+The work is queue row H1 in [[plan-of-plans#queue]], re-specced by L226 per ADR 0007 as builds
+H1.a-H1.g: H1.a (merged `bf9d350d`) is [[#ev-two-scaffolders]]; the parity gate is
+`install-hooks --check`; the upgrade path is diff, backup, replace (no three-way merge, L226);
+H1.f is the roll-out; H1.g archives cat-herder. **Where H1 and the shape or order below differ,
+H1 governs**; read [[#shape]] and [[#order]] as the 2026-11-24 proposal it started from. The
+evidence sections stand as the record of why. {#acted-on}
+
+rel: motivates -> [[plan-of-plans#queue]]
+rel: motivates -> [[task-H1.a-reconcile-shipped-files]]
+rel: derives-from -> [[plan-32-retriage-2026-11-24#h1-tasks]]
+
+**HOLD (historical).** As written on 2026-11-24: nothing here starts until 0.85.0 is released
+and deployed, and until the ch-bsd consequence package has landed (see [[#order]]). Both
+conditions have since been met. {#hold}
 
 rel: depends-on -> [[refmatrix/ch-bsd-assessment-2026-11-23#package]]
 
