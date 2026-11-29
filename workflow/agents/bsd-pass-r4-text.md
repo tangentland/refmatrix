@@ -70,7 +70,7 @@ Before dispatching ch-bsd:
    critical-path task before it merges. A critical path is `src/` code that runs inside a hook
    (the dispatcher, the matcher, the compiler, the hook producers), code that writes the store
    (daemon write ops, ingest, sync, the memory bridge, save-state), and the release and deploy
-   path. No other change gets a pass.
+   path. No other change gets a pass unless the user asks for one.
 2. **The brief names** the range (base and head sha), the spec, the builder's summary with its
    self-audit answers, and what to check against: the project's instructions ([[#repeats]]),
    the impressions and PATTERN files, and the registry's recurring rows ([[#patterns]]).
