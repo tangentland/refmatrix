@@ -34,7 +34,7 @@ unit:
           tool_input: {command: ".venv/bin/python -m pytest tests/test_core.py -q 2>&1 | tee out.log"}
       - envelope:
           hook_event_name: PreToolUse
-          session_id: fixture-session
+          session_id: fixture-session-lane
           tool_name: Bash
           tool_input: {command: "scripts/lane-local.sh /w/clone 0123abcd x tests/test_core.py"}
     pass:
