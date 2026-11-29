@@ -4,13 +4,13 @@ id: refmatrix/adr-0006-module-layout-and-layering
 title: "ADR-0006: Module layout and import layering: a file-size split under one namespace per family, imports that point down, and a 3,000-line ceiling"
 tags: [adr, module-layout, layering, cli, store, verbs, import-census, module-size, plan-29]
 metadata:
-  status: Proposed
+  status: Accepted
   created: 2026-11-29
 ---
 
 # ADR-0006: Module layout and import layering {#root}
 
-**Status:** Proposed (acceptance is the lead's) · **Date:** 2026-11-29 ·
+**Status:** Accepted 2026-11-29 (Q124 = a, L348) · **Date:** 2026-11-29 ·
 **Implementation:** plan-29 task 29.5 (POP row 7), which is re-specced from this ADR at entry;
 the two layering exceptions close in 29.3 slice h; path citations and unit globs follow in 29.6
 
@@ -350,5 +350,8 @@ suite runs (Q106); the test regroup (Q107, its own step); the citation pass (29.
    reads D17's "holds them at their current size" strictly. Recommended: keep it strict, so
    that specs adding daemon ops put them in a sibling module that registers into the op table;
    the spec's rewrite confirms the op table allows that, or the lead rules a listed size.
+
+**Answered 2026-11-29 (Q124 = a, L348):** both as recommended, with questions 3 (bug-383 logged) and 4
+(census keyed by module + names) from the authoring report also as recommended.
 
 {#open-questions-list}
