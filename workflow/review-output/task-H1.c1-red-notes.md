@@ -206,7 +206,10 @@ no guard failed. On green's `e9f0512d` plus that commit (`f2a725cd`), `test_dete
 `__pycache__` was cleared after the batch. The scratch branches `scratch-fold-mut-*` are
 local only and must never be merged. {#fold-mutations}
 
-**Traps for the lead (fold).**
+**Traps for the lead (fold).** Accepted as the contract (lead, 2026-11-29). F1: one verbatim
+line, because the 100-column limit is soft and this is Markdown. F2: at the rebase onto I1.d,
+the bsd-pass fallback may wrap but must occur exactly once (I1.d's sentence with the
+fallback).
 - **F1 One line.** The canonical overlay line must be ONE line, verbatim. It cannot wrap,
   even though `ch-performance-tuner`'s line is about 125 columns.
 - **F2 The bsd-pass fallback** moved to H1.c1's rebase onto I1.d (lead, L332 scope): the
