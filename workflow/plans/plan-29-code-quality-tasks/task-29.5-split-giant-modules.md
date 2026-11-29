@@ -5,7 +5,7 @@ title: "Task 29.5: split the giant modules — build ADR 0006: cli.py becomes th
 tags: [task, plan-29, refactor, cli, store, module-size, mechanical-move, census, code-quality, adr-0006, bug-classes]
 metadata:
   node_type: task
-  status: drafting
+  status: approved
   plan: plan-29-code-quality
   created: 2026-11-14
   updated: 2026-11-29
@@ -962,5 +962,7 @@ Each with the recommendation first; the lead allocates the Q ids.
    `5ffd7826`) name a file that is gone after the merge. Recommended: **(a)** 29.6 re-points the
    not-fixed rows by the symbol map and leaves fixed rows as history. (b) Leave them; the map
    resolves them by hand.
+
+**Answered 2026-11-29 (L350):** 1 = a, the user (Q126); 2-6 = a, the lead.
 
 {#open-questions-list}
