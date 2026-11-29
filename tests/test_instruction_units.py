@@ -988,6 +988,23 @@ _LABEL_RE = re.compile(r"\[rmx [^:\]]+: ([^\]]+)\]")
 _DEPLOY_PULL = "git -C ~/refmatrix pull --ff-only origin master"
 _TEST_RUN = (".venv-eval/bin/python -m pytest tests/test_hooks.py -q -p no:cacheprovider 2>&1 "
              "| tee workflow/review-output/pytest-hooks.log")
+# L329 (1): the 0.87.0 bump, verbatim from the transcript (i1d-r1-B1).
+_VERSION_SED = ("sed -i '' 's/^version = \"0.86.0\"/version = \"0.87.0\"/' pyproject.toml && "
+                "sed -i '' 's/^__version__ = \"0.86.0\"/__version__ = \"0.87.0\"/' "
+                "src/refmatrix/__init__.py")
+
+
+def _deploy_abs_home() -> str:
+    """The absolute-home spelling of the deploy tree, as deploy-from-master names it (its
+    `where: path:/…/refmatrix` bind), so no user name is written into this file."""
+    fm, _ = u.frontmatter(u.CHECKOUT_CLAUDE / "triggers" / "deploy-from-master.md")
+    abs_ = [b["where"][len("path:"):] for b in fm["unit"]["bind"]
+            if str(b.get("where", "")).startswith("path:/")]
+    assert abs_, "fixture: deploy-from-master names no absolute deploy path"
+    return abs_[0]
+
+
+_DEPLOY_ABS = _deploy_abs_home()
 _LANE_RUN = ("scripts/lane-local.sh /Volumes/littlebig/refmatrix-x 0123abcd i1d-x "
              "tests/test_hooks.py")
 
@@ -1014,6 +1031,33 @@ def _gate_case(case: str, proj: Path, session: str, tmp_path: Path) -> "tuple[di
         "deploy-pull-subagent": (lambda: u.bash_env(proj, session, _DEPLOY_PULL, **sub), ()),
         "deploy-status": (lambda: u.bash_env(proj, session, "git -C ~/refmatrix status --short"),
                           ()),
+        # L329 (4) M1: the deploy pull in every spelling deploy-from-master covers: the
+        # absolute home path, and a `cd` into the deploy tree earlier in the line.
+        "deploy-pull-abs-home": (lambda: u.bash_env(
+            proj, session, f"git -C {_DEPLOY_ABS} pull --ff-only origin master"),
+            ("release-deploy#checklist-deploy",)),
+        "deploy-pull-cd": (lambda: u.bash_env(
+            proj, session, "cd ~/refmatrix && git pull --ff-only origin master"),
+            ("release-deploy#checklist-deploy",)),
+        # L329 (1) B1: the version bump as the lead types it (every bump on record is a Bash
+        # `sed -i`), and MultiEdit / Write of the version line: the release checklist, and NOT
+        # mutation-loop's (its `unless` excludes a version-line edit of the two files).
+        "version-sed-main-store": (lambda: u.bash_env(proj, session, _VERSION_SED),
+                                   ("release-deploy#checklist-release",)),
+        "version-multiedit-main-store": (lambda: u.tool_env(
+            proj, session, "PreToolUse", "MultiEdit",
+            {"file_path": str(proj / "pyproject.toml"),
+             "edits": [{"old_string": ver[0], "new_string": ver[1]}]}),
+            ("release-deploy#checklist-release",)),
+        "version-write-main-store": (lambda: u.tool_env(
+            proj, session, "PreToolUse", "Write",
+            {"file_path": str(proj / "pyproject.toml"),
+             "content": '[project]\nname = "refmatrix"\n' + ver[1] + "\n"}),
+            ("release-deploy#checklist-release",)),
+        "version-sed-subagent": (lambda: u.bash_env(proj, session, _VERSION_SED, **sub), ()),
+        "sed-unrelated-file": (lambda: u.bash_env(
+            proj, session, "sed -i '' 's/^version = \"1\"/version = \"2\"/' docs/notes.md"),
+            ("mutation-loop#checklist",)),
         # lane-verify #checklist: a test run or a lane script, main only (context → gate, L243)
         "test-run-main": (lambda: u.bash_env(proj, session, _TEST_RUN), ("lane-verify#checklist",)),
         "lane-script-main": (lambda: u.bash_env(proj, session, _LANE_RUN),
@@ -1055,7 +1099,11 @@ _GATE_CASES = ["version-main-store", "version-main-nostore", "pyproject-other-li
                "test-run-main", "lane-script-main", "test-run-subagent", "not-a-test-run",
                "agent-fg", "agent-bg", "agent-fork", "agent-ch-bsd", "agent-namespaced-ch-bsd",
                "agent-from-subagent", "sed-i-main", "perl-pi-subagent", "sed-i-test-path",
-               "sed-n-read"]
+               "sed-n-read",
+               # L329 (1) B1, (4) M1
+               "version-sed-main-store", "version-multiedit-main-store",
+               "version-write-main-store", "version-sed-subagent", "sed-unrelated-file",
+               "deploy-pull-abs-home", "deploy-pull-cd"]
 
 
 def _gate_sandbox() -> "tuple[Path, Path, dict]":
@@ -1123,6 +1171,9 @@ def test_first_skills_gate(case, tmp_path):
     assert got == list(want), f"{case}: the reason labels {got}; want {list(want)} in that order"
     assert stdout_ok(res, budget("instruction_pre")), (case, u.stdout_bytes(res))
     reason = str(out.get("permissionDecisionReason"))
+    if "release-deploy#checklist-release" in want:
+        assert "OPEN.md" in reason and "bsd-tally.py" in reason, (
+            f"{case}: the release checklist (step 1b: the OPEN walk, the tally) did not arrive")
     by_from = {v: k for k, v in ours.items()}
     for frm in want:
         uid = by_from[frm]
@@ -1183,7 +1234,9 @@ def test_context_skills_take_their_fallback(sid, tmp_path):
 
 _VERSION_CASES = {"main-store": ("release-deploy#checklist-release", None),
                   "subagent-store": (None, "version-edit"),
-                  "main-nostore": (None, "version-edit")}
+                  "main-nostore": (None, "version-edit"),
+                  # L329 (1): AC-5 holds for the Bash form too
+                  "subagent-sed-store": (None, "version-edit")}
 
 
 @pytest.mark.parametrize("case", sorted(_VERSION_CASES))
@@ -1199,6 +1252,8 @@ def test_version_edit_reaches_one_context(case, tmp_path):
         env_in = u.edit_env(proj, session, proj / "pyproject.toml", *ver)
     elif case == "subagent-store":
         env_in = u.edit_env(proj, session, proj / "pyproject.toml", *ver, **u.SUBAGENT)
+    elif case == "subagent-sed-store":
+        env_in = u.bash_env(proj, session, _VERSION_SED, **u.SUBAGENT)
     else:
         d = tmp_path / "nostore"
         d.mkdir()
@@ -1322,6 +1377,13 @@ def test_bsd_pass_is_the_one_home(planted):
     text = path.read_text(encoding="utf-8")
     missing = _holds_table(text, rows)
     assert not missing, f"bsd-pass does not hold the severity table unchanged; missing {missing}"
+    # L329 (4) M4: the lead copies four cells from the report, not one (Q92, L259).
+    from refmatrix import instructions
+    lead = instructions.section(instructions.load_unit(path).body, "checklist-lead") or ""
+    item5 = re.search(r"(?ms)^5\.\s.*?(?=^\d+\.\s|^\S|\Z)", lead)
+    assert item5, f"bsd-pass #checklist-lead has no item 5:\n{lead}"
+    gone = [c for c in ("question", "prior", "reach", "class") if f"`{c}`" not in item5.group(0)]
+    assert not gone, f"bsd-pass #checklist-lead item 5 does not name the cells {gone}"
     assert _F4_SENTENCE.lower() in " ".join(text.split()).lower(), (
         "bsd-pass does not carry F4's sentence (the BULLSHIT's self-audit question → the "
         "row's `question` cell)")
@@ -2386,3 +2448,93 @@ def test_replay_record_covers_first_denies(case):
         return
     probs = _replay_record_problems(_planted_record(hits_without_verdict="find-from-root"))
     assert probs == ["find-from-root: hits but no verdict"], probs
+
+
+# ---- L329 (2) G1: a plain markdown file with an `id:` keeps its path name --------------------
+
+_PLAIN_WITH_ID = '---\nid: readme\ntitle: "{title}"\n---\n\n# {title}\n\nNot a GMD file.\n'
+
+
+def _docs_by_path(root: Path, paths: "list[Path]") -> "dict[str, list[str]]":
+    """{resolved path: [doc names]} of the `kind='doc'` entities at `paths`."""
+    from refmatrix.store import Store
+    want = {str(p.resolve()) for p in paths}
+    s = Store(root)
+    s.init()
+    try:
+        rows = s._connect().execute(
+            "SELECT name, path FROM entities WHERE kind = 'doc' AND path IS NOT NULL").fetchall()
+    finally:
+        s.close()
+    out: "dict[str, list[str]]" = {w: [] for w in want}
+    for name, path in rows:
+        rp = str(Path(path).resolve())
+        if rp in out:
+            out[rp].append(name)
+    return out
+
+
+def test_a_plain_markdown_file_keeps_its_path_name():
+    """L329 (2), i1d-r1-G1 (mutant 11ab57f3: `markdown_doc_name`'s `if "gmd" in fm:` →
+    `if True:`). Two plain .md files whose frontmatter has `id: readme` and no `gmd:` are synced
+    through `rmx sync` on a sandbox daemon: each stays one doc named by its project path, and
+    the two stay two docs. Only a GMD file is named by its id (bug-334); a plain file that
+    happens to carry `id:` would otherwise merge with every other file of that id (the README
+    collision `ingest_gmd._lenient_doc_id` warns about)."""
+    root, proj = u.sandbox()
+    files = [proj / "docs" / "a" / "README.md", proj / "docs" / "b" / "README.md"]
+    for i, f in enumerate(files):
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(_PLAIN_WITH_ID.format(title=f"Readme {i}"), encoding="utf-8")
+    d = h.SandboxDaemon(root, RMX_NO_EMBED_WARMUP="1", RMX_RERANK="0")
+    try:
+        from refmatrix import daemon as daemon_mod
+        assert daemon_mod.ping(root, timeout=5, retries=0), "the sandbox daemon does not answer"
+        r = u.rmx(root, "sync", *[a for f in files for a in ("--files", str(f))],
+                  "--project-root", str(proj), timeout=300)
+        assert r.returncode == 0, f"`rmx sync`: {u.out_of(r)}"
+    finally:
+        d.stop()
+    got = _docs_by_path(root, files)
+    want = {str(f.resolve()): [f.relative_to(proj).as_posix()] for f in files}
+    assert got == want, (
+        f"plain .md files with `id: readme` are not one path-named doc each: {got}")
+
+
+# ---- L329 (3) S1: a path ref to an authored GMD doc resolves ---------------------------------
+
+_SDOC = ('---\ngmd: "0.1"\nid: sdoc\ntitle: "S1 fixture"\ntags: [l329]\n---\n\n'
+         "# S1 fixture {#root}\n\nIntro.\n\n## Section {#sec}\n\nSection text.\n")
+
+
+@pytest.mark.parametrize("route", ["context", "link"])
+def test_a_path_ref_resolves_to_its_gmd_doc(route):
+    """L329 (3), i1d-r1-S1: after bug-334 a GMD doc is named by its id, and the path ref the
+    user types still reaches it (`_lenient_doc_id`'s promise): `rmx context docs/sdoc.md`
+    anchors on the doc (not the grep floor), and `rmx link sdoc#sec docs/sdoc.md` resolves the
+    entity end. Through a sandbox daemon, after a real `rmx sync`."""
+    root, proj = u.sandbox()
+    doc = proj / "docs" / "sdoc.md"
+    doc.parent.mkdir(parents=True, exist_ok=True)
+    doc.write_text(_SDOC, encoding="utf-8")
+    d = h.SandboxDaemon(root, RMX_NO_EMBED_WARMUP="1", RMX_RERANK="0")
+    try:
+        from refmatrix import daemon as daemon_mod
+        assert daemon_mod.ping(root, timeout=5, retries=0), "the sandbox daemon does not answer"
+        r = u.rmx(root, "sync", "--files", str(doc), "--project-root", str(proj), timeout=300)
+        assert r.returncode == 0, f"`rmx sync`: {u.out_of(r)}"
+        res = daemon_mod.call(root, "snapshot", {"force": True}, timeout=120, retries=0)
+        assert res.get("ok"), f"fixture: snapshot failed: {res}"
+        if route == "context":
+            r = u.rmx(root, "context", "docs/sdoc.md", "--format", "json", timeout=120)
+            assert r.returncode == 0, u.out_of(r)
+            out = json.loads(r.stdout)
+            anchor = out.get("anchor")
+            assert anchor and str(anchor.get("path") or "").endswith("docs/sdoc.md"), (
+                f"`rmx context docs/sdoc.md` does not anchor on the doc: anchor {anchor}")
+        else:
+            r = u.rmx(root, "link", "sdoc#sec", "docs/sdoc.md", timeout=120)
+            assert r.returncode == 0, f"`rmx link sdoc#sec docs/sdoc.md`: {u.out_of(r)}"
+            assert "linked" in u.out_of(r), u.out_of(r)
+    finally:
+        d.stop()
