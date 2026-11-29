@@ -44,6 +44,7 @@ sweep, where deferrals hide by language, the E2E command, the registration/start
 domain glossary). Never hardcode project specifics into this file: put them in the project overlay.
 
 If your preloaded skills do not include `ch-bsd-local` and `.claude/agents/ch-bsd.local.md` exists, read it first.
+Your pass procedure is the `bsd-pass` skill; if it is not preloaded, Read `.claude/skills/bsd-pass/SKILL.md` first, when that file exists.
 
 ---
 

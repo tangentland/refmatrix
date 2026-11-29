@@ -47,6 +47,13 @@ VENDORED_SEGMENTS = ("vendor", "_vendor", "node_modules", "third_party", "third-
 # The only files dependency names are read from (D2). Another manifest is not read for them.
 DEPENDENCY_FILES = ("package.json", "pyproject.toml", "requirements*.txt")
 DETECT_KEYS = frozenset({"manifests", "extensions", "requires", "dependencies"})
+# bsd-h1c1 r1 M1 (L332): the first packs (ADR-0007 #packs-first) ship role cells before their
+# rule half; with no `detect:` map nothing names their extensions, so "695 tracked .py file(s)
+# match no pack" read as if no python pack existed. This table is used ONLY to say so on the
+# unmatched line, for a stack that has pack files but no rule half; detection never reads it.
+# H1.d's rule halves carry `detect:` and make each entry moot.
+CELLS_ONLY_HINTS = {".py": "python", ".js": "node", ".mjs": "node", ".cjs": "node",
+                    ".ts": "node", ".sh": "shell", ".sql": "postgres"}
 RULES_PKG = "refmatrix.templates.rules"
 _RULE_RE = re.compile(r"stack-([A-Za-z0-9][A-Za-z0-9_.-]*)\.md")
 _REQ_NAME_RE = re.compile(r"^\s*([A-Za-z0-9][A-Za-z0-9._-]*)")
@@ -73,9 +80,12 @@ class Pack:
 @dataclass
 class Detection:
     """`detect`'s answer. `detected` and `unmatched` are what `--apply` records under `stacks`;
-    `selected` is what the render installs; `lines` say every branch taken."""
+    `selected` is what the render installs; `lines` say every branch taken. `unmatched` is
+    the sorted list of extensions only (L332 M1: a count moves on every commit, so recording it
+    churned the tracked flags file); `unmatched_counts` holds the counts the lines print."""
     detected: "dict[str, dict]" = field(default_factory=dict)
-    unmatched: "dict[str, int]" = field(default_factory=dict)
+    unmatched: "list[str]" = field(default_factory=list)
+    unmatched_counts: "dict[str, int]" = field(default_factory=dict)
     selected: "list[str]" = field(default_factory=list)
     lines: "list[str]" = field(default_factory=list)
 
@@ -242,7 +252,7 @@ def _norm(name: str) -> str:
 
 
 def detect(project_root: "Path | str", *, include=(), exclude=(),
-           pack_map: "dict[str, Pack] | None" = None) -> Detection:
+           pack_map: "dict[str, Pack] | None" = None, known=()) -> Detection:
     """Detect the project's stacks and select its packs (#d2). See the module docstring."""
     project_root = Path(project_root)
     pack_map = packs() if pack_map is None else pack_map
@@ -362,10 +372,17 @@ def detect(project_root: "Path | str", *, include=(), exclude=(),
             say(f"stacks: {name} {what} but excluded (stacks.exclude): not installed")
     det.selected = sorted(selected - set(exclude))
     claimed = {e for pk in pack_map.values() for e in pk.extensions}
-    det.unmatched = {e: n for e, n in sorted(ext_count.items())
-                     if n >= MIN_FILES and e not in claimed}
-    for e, n in det.unmatched.items():
-        say(f"stacks: {n} tracked {e} file(s) match no pack (unmatched, recorded)")
+    det.unmatched_counts = {e: n for e, n in sorted(ext_count.items())
+                            if n >= MIN_FILES and e not in claimed}
+    det.unmatched = list(det.unmatched_counts)
+    for e, n in det.unmatched_counts.items():
+        stack = CELLS_ONLY_HINTS.get(e)
+        if stack is not None and stack in set(known) and stack not in pack_map:
+            say(f"stacks: {n} tracked {e} file(s) match no pack's detection: the {stack} pack "
+                "has cells only (no rule half with `detect:`), so only stacks.include selects "
+                "it (unmatched, recorded)")
+        else:
+            say(f"stacks: {n} tracked {e} file(s) match no pack (unmatched, recorded)")
     det.detected = dict(sorted(det.detected.items()))
     return det
 

@@ -9,7 +9,7 @@ reached its agent only through one sentence in the core asking the agent to read
 `.claude/rmx-hooks.json` beside the generator flags (D1):
 
     {"roster":    "all" | {"agents": [...], "commands": [...]},
-     "stacks":    {"include": [], "exclude": [], "detected": {...}, "unmatched": {...}},
+     "stacks":    {"include": [], "exclude": [], "detected": {...}, "unmatched": [".x"]},
      "practices": ["tdd"]}
 
 and `render` turns that record into every file the project holds: each rostered agent is its
@@ -438,7 +438,8 @@ def render(project_root: "Path | str", comp: Composition, *, strict: bool = True
     (a failed detection always raises: nothing can be rendered without it)."""
     from refmatrix import init_agents, instructions, stacks
     project_root = Path(project_root)
-    detection = stacks.detect(project_root, include=comp.include, exclude=comp.exclude)
+    detection = stacks.detect(project_root, include=comp.include, exclude=comp.exclude,
+                              known=known_stacks())
     selected = set(detection.selected)
     agents, practices = set(comp.agents), list(comp.practices)
     roles = sorted(packaged_names()[0], key=lambda n: (-len(n), n))
