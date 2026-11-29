@@ -115,9 +115,10 @@ store-changing release needs its own user go.
 
 ## 5. Lead discipline {#discipline}
 
-- **The POP is the source of truth** for order, scope and status: a dispatch, merge, release,
-  admission or scope change updates [[plan-of-plans]] in the same commit; the steps in between do
-  not (L337). `scripts/lane-groups.conf` edits ride those commits, never one of their own. Finished
+- **The POP is the source of truth** for order, scope and status, at one line per queue item (L358):
+  its state, its agent and clone while in flight, its merge sha when merged. A dispatch, merge,
+  release or scope change updates that line in the same commit; everything else (tallies, findings,
+  mutant tables, verify logs, the lead's reasons) goes in the commit message or the task summary. `scripts/lane-groups.conf` edits ride those commits, never one of their own. Finished
   items move to [[pop-finished]]. {#pop-truth}
 - **Ledgers, minimal.** A `Q<n>`, or the plan's own D label, for every question to the user (open
   ids listed at the end of the reply); an `L<n>` only for a decision that changes scope, order or
