@@ -2026,6 +2026,13 @@ _FIRST_DENY_CASES = {
         # unexported `S`: nothing the parent resolved is used inside it
         _b("fire", "S={clone}; bash -c 'cd $S && .venv-eval/bin/rmx sync'"),
         _b("fire", "S={clone}; bash <<'EOF'\ncd $S && .venv-eval/bin/rmx sync\nEOF"),
+        # bug-384 (a): the last unconditional assignment wins, for roots too
+        _b("fire", "S=$(mktemp -d); S={proj}; .venv-eval/bin/rmx --root $S sync", cwd="clone"),
+        _b("fire", "P=$(mktemp -d); P={proj}; REFMATRIX_ROOT=$P/.refmatrix .venv-eval/bin/rmx sync",
+           cwd="clone"),
+        _b("fire", "REFMATRIX_ROOT=$B/.refmatrix .venv-eval/bin/rmx sync; B=$(mktemp -d)"),
+        _b("pass", "P={proj}; P=$(mktemp -d); REFMATRIX_ROOT=$P/.refmatrix .venv-eval/bin/rmx sync",
+           cwd="clone"),
     ],
     "subagent-store-write": [
         *(_b("fire", c, form="sub") for c in (
@@ -2096,6 +2103,15 @@ _FIRST_DENY_CASES = {
         # rebinds nothing in the parent, so `S` still resolves
         _b("pass", "S={clone}; cd $S && env -i bash -c 'source ../env.sh; "
            "export REFMATRIX_ROOT=$PWD/.refmatrix; rmx context x'"),
+        # bug-384 (b), L345 (3): after an UNRESOLVED `cd`, `$PWD` is unknown, so the export
+        # fails closed (fires) from any cwd; after a resolved `cd` (a literal path, a fresh
+        # `$(mktemp …)` dir) it is judged by `where:` as before
+        _b("fire", "cd $X && export REFMATRIX_ROOT=$PWD/.refmatrix", cwd="clone"),
+        _b("fire", "cd $X && export REFMATRIX_ROOT=${PWD}/.refmatrix", cwd="scratch"),
+        _b("fire", "cd $X/sub && env -i bash -c 'export REFMATRIX_ROOT=$PWD/.refmatrix'",
+           cwd="clone"),
+        _b("pass", "S={scratch}; cd $S && export REFMATRIX_ROOT=$PWD/.refmatrix"),
+        _b("pass", "B=$(mktemp -d); cd $B && export REFMATRIX_ROOT=$PWD/.refmatrix"),
     ],
     "deploy-tree-edit": [
         _e("fire", DEPLOY + "/src/refmatrix/cli.py"),
@@ -2231,6 +2247,21 @@ _FIRST_DENY_CASES = {
         # a loop variable is not resolved: `$S/$d` stays fail-closed at cwd
         _b("fire", "S={clone}; for d in A; do cd $S/$d; git add -A; done"),
         _b("fire", "S={clone}; . ./env.sh; cd $S && git add -A"),
+        # bug-384 (a), L345 (3): one ordered resolver, the LAST unconditional top-level
+        # assignment before the use wins; P5's `$(mktemp …)` / `$(cat …)` are cases of it
+        _b("fire", "S=$(mktemp -d); S={proj}; cd $S && git add -A", cwd="clone"),
+        _b("fire", "S=$(cat x.path); S={proj}; git -C $S add -A", cwd="clone"),
+        _b("pass", "S={proj}; S=$(mktemp -d); cd $S && git add -A", cwd="clone"),
+        _b("pass", "S={clone}; S={scratch}; cd $S && git add -A"),
+        # a use before any assignment, or after a conditional one, stays fail-closed at cwd
+        *(_b("fire", c) for c in (
+            "cd $S && git add -A; S=$(mktemp -d)",
+            "true && S=$(mktemp -d); cd $S && git add -A",
+            "if true; then S=$(cat x.path); fi; cd $S && git add -A",
+            "S=$(mktemp -d); if true; then S={proj}; fi; cd $S && git add -A",
+            # a binding in a function body or a loop runs when it is called / repeated
+            "f() { S={proj}; }; S={clone}; f; cd $S && git add -A",
+            "S={clone}; while false; do S={proj}; done; cd $S && git add -A")),
     ],
     "hub-start": [
         _b("fire", "rmx hub start"),
@@ -2583,6 +2614,44 @@ def test_scratch_store_under_a_temp_root(case, tmp_path):
         problems += [f"{uid}: {p}" for p in
                      _run_case(root, proj, hooks, uid, first, n, c, dirs, env=env)]
     assert not problems, f"{case}: {len(problems)} case(s) do not hold:\n" + "\n".join(problems)
+
+
+# bug-384 (c), L345 (3): case -> (TMPDIR relative to the hook's HOME, kept as a temp root?)
+_TMPDIR_GUARD = {"tmpdir-root": ("/", False), "tmpdir-at-home": ("{home}", False),
+                 "tmpdir-above-home": ("{home}/..", False),
+                 "tmpdir-below-home": ("{home}/t", True)}
+
+
+@pytest.mark.parametrize("case", list(_TMPDIR_GUARD))
+def test_hook_tmpdir_guard(case, tmp_path):
+    """bug-384 (c): the hook process's `$TMPDIR` is a temp root unless it resolves to `/`, to
+    the hook's home, or above the home (a misset one would make every project, the dev tree
+    included, a scratch store). Run as the dispatcher runs it: a child process whose env is
+    the hook env (`HOME`, `TMPDIR`, the scratch knob removed), reading `hook_temp_roots()`, the
+    set `decide` uses by default. No store a test can build sits outside the fixed temp roots,
+    so the guard is read from the set itself, not from a decision. `tmpdir-below-home` is the
+    control: a `$TMPDIR` under the home IS kept, so the three legs can be seen failing.
+    Base `cea749f0`: the three legs hold; the mutants drop them one at a time."""
+    import subprocess
+    import sys
+    home = tmp_path / "u" / "h"
+    (home / "t").mkdir(parents=True)
+    tmpdir, kept = _TMPDIR_GUARD[case]
+    tmpdir = tmpdir.replace("{home}", str(home))
+    env = h.clean_env(HOME=str(home), TMPDIR=tmpdir, **{SCRATCH_ENV: None})
+    r = subprocess.run([sys.executable, "-c", "import json; from refmatrix import instructions "
+                        "as I; print(json.dumps(I.hook_temp_roots()))"],
+                       env=env, cwd=str(tmp_path), capture_output=True, text=True, timeout=60)
+    assert r.returncode == 0, r.stderr[-800:]
+    roots = json.loads(r.stdout)
+    real = os.path.realpath(tmpdir)
+    fixed = [os.path.realpath(x) for x in ("/private/tmp", "/private/var/folders")]
+    assert roots[:2] == fixed, roots
+    if kept:
+        assert real in roots, f"{case}: TMPDIR={tmpdir} is not kept: {roots}"
+    else:
+        assert real not in roots and roots == fixed, (
+            f"{case}: TMPDIR={tmpdir} (resolved {real}) is a temp root: {roots}")
 
 
 def _unit_file(uid: str) -> Path:
