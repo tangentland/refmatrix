@@ -95,6 +95,12 @@ unit:
           tool_name: Bash
           tool_input:
             command: "ls /private/tmp/pytest-of-u/pytest-3/"
+      - envelope:
+          hook_event_name: PreToolUse
+          session_id: fixture-session
+          tool_name: Bash
+          tool_input:
+            command: "pytest -q $(ls tests/test_a*.py | grep -v b) 2>&1 | tee logs/pytest.log"
 ---
 
 # Test output goes to a file {#root}

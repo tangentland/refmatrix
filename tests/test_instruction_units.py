@@ -876,6 +876,25 @@ _FIRST_DENY_CASES = {
         _b("pass", "REFMATRIX_ROOT=$(mktemp -d) .venv-eval/bin/rmx sync"),
         _b("pass", ".venv-eval/bin/rmx --root $(mktemp -d) sync"),
         _b("fire", "bash <<'EOF'\n.venv-eval/bin/rmx sync\nEOF"),
+        # L324 (2), bsd-i1c r4-S1: `$PWD` / `${PWD}` is the call's own directory, after a
+        # followed `cd`; any other `$X` root, and `$PWD` after an unfollowed `cd $X`, still
+        # fail closed at cwd
+        _b("pass", "cd {clone} && REFMATRIX_ROOT=$PWD/.refmatrix .venv-eval/bin/rmx sync"),
+        _b("pass", "cd {clone} && REFMATRIX_ROOT=${PWD}/.refmatrix .venv-eval/bin/rmx sync"),
+        _b("pass", "cd {clone} && .venv-eval/bin/rmx --root $PWD sync"),
+        _b("fire", "REFMATRIX_ROOT=$PWD/.refmatrix .venv-eval/bin/rmx sync"),
+        _b("fire", "cd {proj} && REFMATRIX_ROOT=$PWD/.refmatrix .venv-eval/bin/rmx sync",
+           cwd="clone"),
+        _b("fire", "cd {clone} && REFMATRIX_ROOT=$S/proj/.refmatrix .venv-eval/bin/rmx sync"),
+        _b("fire", "cd $X && REFMATRIX_ROOT=$PWD/.refmatrix .venv-eval/bin/rmx sync"),
+        _b("fire", "cd {clone} && REFMATRIX_ROOT=$PWDX/.refmatrix .venv-eval/bin/rmx sync"),
+        # L324 (2), r4-M1: a redirect after `-h` / `-V` is not an argument
+        _b("pass", ".venv-eval/bin/rmx memory -h 2>&1 | head -5"),
+        _b("pass", ".venv-eval/bin/rmx memory recall -h > x.txt 2>&1"),
+        _b("pass", ".venv-eval/bin/rmx -V 2>/dev/null"),
+        _b("pass", ".venv-eval/bin/python -m refmatrix.cli memory -h >> x.log < /dev/null"),
+        _b("fire", ".venv-eval/bin/rmx grep -h store_lock src/ 2>&1 | head -5"),
+        _b("fire", ".venv-eval/bin/python -m refmatrix.cli grep -h x src/ > x.txt"),
     ],
     "subagent-store-write": [
         *(_b("fire", c, form="sub") for c in (
@@ -1145,6 +1164,13 @@ _FIRST_DENY_CASES = {
         _b("pass", "pytest -q 2>&1 | tee x.log | tail -1"),
         # L302 M-2: a `$( )` inside double quotes on the `_segments` walk
         _b("fire", 'echo "result: $(pytest -q tests/test_a.py)"'),
+        # L324 (2), bsd-i1c r4-B1: an operator inside an unquoted `$( … )` argument is the
+        # substitution's, not the run's: its `|` does not end the first stage, its `>` files
+        # nothing of the run
+        _b("pass", ".venv-eval/bin/python -m pytest -q $(ls tests/test_a*.py | grep -v b) "
+           "2>&1 | tee x.log"),
+        _b("fire", "pytest -q $(ls tests | grep a) | tail -5 | tee x.log"),
+        _b("fire", "pytest -q $(cat tests/list.txt > x.log; ls tests/test_a.py)"),
     ],
     "no-skipped-groups": [
         _b("fire", "pytest -q --ignore=tests/test_hooks.py " + _TEE),
