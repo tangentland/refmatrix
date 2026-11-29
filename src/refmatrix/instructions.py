@@ -2049,12 +2049,12 @@ def _post_checks(root: Path, entries: "list[dict]", env: dict, deadline: float,
                 continue                 # this HEAD was judged in this session already
             ctx = checks.head_context(repo)
             if ctx.event == "merge" and not checks.on_trunk(repo):
-                # i1e-r1-S1 (L323 (4)): a merge inside a clone (RED into GREEN, master into a
-                # branch) is not a merge into the trunk; the merge-scoped checks judged it over
-                # the wrong range and told GREEN to edit the POP. The lead's merge into the
-                # trunk is judged by trigger one.
-                _mark_check_once(once, failures)
-                continue
+                # i1e-r1-S1 (L323 (1)): a merge inside a clone (RED into GREEN, master into a
+                # branch) is not a merge into the trunk; the merge-scoped checks judged it as
+                # one and told GREEN to edit the POP. It runs the commit checks only, over its
+                # range (i1e-c-S2, L327: skipping it left the merge's own content, a
+                # conflict resolution or a `bug-NNN` in its message, unjudged).
+                ctx.event = "commit"
             rep = checks.run_checks(cand, ctx, deadline=deadline)
             _mark_check_once(once, failures)
         except checks.CheckError as e:

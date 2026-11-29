@@ -8,7 +8,9 @@
 # clone has no `.venv-eval` of its own (29 of 39 on 2026-11-27; bug-253), so the wrapper exited 2
 # and the runner said `fail`, which no amend can fix. The interpreter is resolved here, in
 # bug-253's order: RMX_DEV_PYTHON, this checkout's `.venv-eval`, then the `.venv-eval` of the
-# dev tree the clone was made from (its `origin`, a local path). None found: exit 127, which the
+# dev tree the clone was made from, found by walking `origin` hop by hop (a GREEN clone made from
+# a RED clone is two hops from the dev tree; i1e-c-S1, L327), as scripts/gmd_memdir.py walks
+# it: local paths only, at most 5 hops, a cycle stops the walk. None found: exit 127, which the
 # runner reports as `could not run`, named. The lint lints the working tree (i1e-r1-M1: an
 # under-match on a partial stage, stated in the I1.e summary).
 printf '%s\n' "$RMX_CHECK_FILES" \
@@ -18,16 +20,30 @@ if [ ! -x ./scripts/lint-gmd.sh ]; then
   exit 127
 fi
 if [ -z "${RMX_DEV_PYTHON:-}" ] && [ ! -x ./.venv-eval/bin/python ]; then
-  ORIGIN=$(git config --get remote.origin.url) || ORIGIN=
-  case "$ORIGIN" in
-    file://*) ORIGIN=${ORIGIN#file://} ;;
-  esac
-  case "$ORIGIN" in
-    /*) if [ -x "$ORIGIN/.venv-eval/bin/python" ]; then
-          RMX_DEV_PYTHON="$ORIGIN/.venv-eval/bin/python"
-          export RMX_DEV_PYTHON
-        fi ;;
-  esac
+  HERE=.
+  SEEN=
+  HOPS=0
+  while [ "$HOPS" -lt 5 ]; do
+    ORIGIN=$(git -C "$HERE" config --get remote.origin.url) || break
+    case "$ORIGIN" in
+      file://*) ORIGIN=${ORIGIN#file://} ;;
+    esac
+    case "$ORIGIN" in
+      /*) ;;
+      *) break ;;                              # not a local path: no venv to find there
+    esac
+    case "$SEEN" in
+      *"|$ORIGIN|"*) break ;;                  # a cycle
+    esac
+    SEEN="$SEEN|$ORIGIN|"
+    if [ -x "$ORIGIN/.venv-eval/bin/python" ]; then
+      RMX_DEV_PYTHON="$ORIGIN/.venv-eval/bin/python"
+      export RMX_DEV_PYTHON
+      break
+    fi
+    HERE=$ORIGIN
+    HOPS=$((HOPS + 1))
+  done
 fi
 if [ -n "${RMX_DEV_PYTHON:-}" ]; then
   if [ ! -x "$RMX_DEV_PYTHON" ]; then
@@ -35,7 +51,7 @@ if [ -n "${RMX_DEV_PYTHON:-}" ]; then
     exit 127
   fi
 elif [ ! -x ./.venv-eval/bin/python ]; then
-  echo "gmd-lint: no dev interpreter (RMX_DEV_PYTHON, ./.venv-eval, or the origin's .venv-eval); the lint cannot run" >&2
+  echo "gmd-lint: no dev interpreter (RMX_DEV_PYTHON, ./.venv-eval, or a .venv-eval along the origin chain, 5 hops); the lint cannot run" >&2
   exit 127
 fi
 exec ./scripts/lint-gmd.sh

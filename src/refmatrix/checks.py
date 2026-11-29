@@ -392,8 +392,11 @@ def run_checks(entries: "list[dict]", ctx: Context, *,
                 continue
             if rc in _CANNOT_START:
                 res.outcome = "could not run"
-                res.why = (f"its command could not start (exit {rc}: "
-                           f"{'not found' if rc == 127 else 'not executable'})")
+                # i1e-c-M1 (L327): the command's own last stderr line names the cause (gmd-lint:
+                # "no dev interpreter …"); sh's generic class is the fallback.
+                cause = (res.stderr.splitlines()[-1].strip() if res.stderr else "") or (
+                    "not found" if rc == 127 else "not executable")
+                res.why = f"its command could not start (exit {rc}: {cause})"
             else:
                 res.outcome = "fail"
                 res.why = f"exit {rc}"
