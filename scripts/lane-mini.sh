@@ -82,6 +82,10 @@ while :; do
     U=rmxtest$n
     "${SSH[@]}" "$U@mini" "bash -s" <<EOF 2>&1 | grep -v 'X11 forwarding\|cargo/env'
 set -u
+# sshd gives a command session /usr/bin:/bin:/usr/sbin:/sbin, so the run found no rg (bug-297's
+# "needs rg" SkipGate) and Apple's python3 3.9. MacPorts first, as on this workstation's slots:
+# rg 16 and python3 = MacPorts python314 (installed and selected 2026-11-29).
+export PATH=/opt/local/bin:/opt/local/sbin:\$PATH
 mkdir -p ~/lane/runs ~/lane/logs
 /usr/bin/lockf -t 0 ~/lane/slot.lock bash -c '
   set -u
