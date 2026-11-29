@@ -170,11 +170,91 @@ none of RED's. Rulings: L305 (RED's seven traps), L303 (5) (the overlap with I1.
   for '<path>'"), not `purge_path(...)`, which never ran (lead's ruling on red's nit). It goes
   through `Store._memory_owned_anchor_ids(..., caller=)`; `purge_path` keeps its old text. {#f7}
 - **F8, plain markdown on `rmx ingest`.** A lenient doc's id is its relpath, so the narrow purge
-  still removes that doc row on every re-ingest, and its inbound edges go with it. That is
-  strictly less than today's whole-path purge. It is the same purge I1.d's AC-2 re-keys (bug-334).
+  removed that doc row on every re-ingest, and its inbound edges went with it.
+  - **Correction (bsd-311r6 r1 B2, L325 (2)).** This summary first called that "strictly less than
+    today's whole-path purge". That was wrong. At base the citer was re-derived on the same
+    ingest and its edge came back. Under R6 the citer is resume-skipped, so the edge was lost for
+    good (bug-353).
+  - **Fixed** in the L325 fold ([[#fold-l325]]): the narrow purge skips a row whose meta carries
+    `gmd_version`.
   {#f8}
 
 {#flags-body}
+
+## The L325 fold (bsd-311r6 r1, DIRTY 2B/2G/4M) {#fold-l325}
+
+Red-311r6's RED is `cf0d6b7d`, fast-forwarded. GREEN is `af642394`, then `4e290ca0`.
+
+- **B1, bug-352.** Before pass 2 of each re-derived (not skipped, not refused) doc,
+  `_clear_previous_links(store, row_ids, file)` unlinks the previous version's GMD links on the
+  kept rows (the doc row and its anchors):
+  - `mentions`, `titles`, `aliases` and `lead` into the row;
+  - `part-of` and `imports` out of it;
+  - its own outgoing `rel:` edges, found by the file's `rel:` evidence before
+    `clear_rel_evidence`.
+
+  `coref` is cleared in pass 1, just before it is rewritten.
+
+  `same_as` is not cleared. The ADR alias is a function of the doc id, so an in-place re-derive
+  cannot leave a stale one, and canon `same_as` links on the row are not the GMD pass's.
+
+  What is kept:
+  - inbound edges (their linkages are not on the list);
+  - every link whose other end is a learned `query/…` concept;
+  - on the into-linkages, a link whose concept is pinned. That includes a concept pinned through
+    the canonical its `same_as` names: `rmx add concept note-manual` pins `note_manual`, and
+    `rmx link note-manual X` links the unpinned variant `note-manual`. RED's plant has exactly
+    that shape, and so would a real user's manual link.
+
+  The deletes go through the new `Store.unlink_many(rows) -> int`: one set-based `DELETE …
+  USING`, the bits cleared in the bound partition's fragments, and one batched `unlink` log
+  write. They are counted on `IngestStats.links_cleared`, which `report()` prints.
+- **B2, bug-353.** `purge_legacy_relpath_doc` returns 0 for a row whose meta carries
+  `gmd_version`. That is a lenient doc's own doc-id row, and the GMD pass updates it in place.
+- **G1 and M2.** `_ingest_markdown_gmd` no longer raises. A raise inside `ingest_path`'s
+  transaction rolled back the healthy docs and aborted the passes after it. Instead:
+  - the per-path refusals ride on `s.gmd_memory_ownership_refused`, reset per op like
+    `gmd_anchors_removed`, and on the daemon `ingest_path` op's `memory_ownership_errors`;
+  - `cli._ingest` raises `Error: ingest failed: <refusal_summary>` (exit 1) after the whole
+    ingest committed.
+- **M3.** The `ingest-gmd` command takes its stats from `_ingest_gmd_sync(with_stats=True)` and
+  raises `Error: ingest-gmd failed: …` after printing the report.
+- **M1.** `rmx watch`'s `on_batch` prints `anchors_removed`.
+- **G2.** RED's case kills `5b49d06d`; no src change was needed.
+- **M4.** As ruled: a stated under-match, report only.
+
+| # | mutation (off `4e290ca0`) | result |
+|---|---|---|
+| b1a | the pass-2 clear skipped | killed: "the old version's links survived the edit" (all four kinds) |
+| b1b | the `rel:` evidence-key part dropped | killed: `depends-on adoc->cdoc` survived |
+| b1c | the protected / `query/` exemption dropped | killed: `learned query/zanzibar` lost |
+| b1d | `part-of` not cleared | killed: `part-of child->#sec` survived |
+| b1e | `mentions` not cleared | killed: zanzibar and zebrafish survived |
+| b1f | the canonical-pin clause dropped | killed: `manual note-manual` lost |
+| u1 | `unlink_many` deletes no row | killed (b1a's E line) |
+| b2 | the `gmd_version` skip dropped | killed: `[('ingest 1', 2), ('ingest 2 (no edit)', 0), …]` |
+| g1 | `_ingest` ignores the refusals | killed: "`rmx ingest` exited 0 over a refused path" |
+| m3 | `ingest-gmd` ignores the refusals | killed: "exited 0 over a refused doc" |
+| m1 | the watch print dropped | killed: no `anchors_removed` in the batch line |
+
+{#fold-mutants}
+
+Focused set on `4e290ca0` (`311r6-fold-focused`): **567 passed, exit 0, no leak line**. It covered:
+- L318's set (the R6 file, `test_bug216_remedy_r1` / `_l86`, `test_memory_bridge`, bug-316's three
+  files, `test_sync_gmd_routing`);
+- `test_sync_fails_loudly_r1` and `_r2`;
+- `test_coref`, `test_watch`, `test_memory_compile_remedy_r1` and `test_save_state_embeds_memories`,
+  the other files that reach the changed paths;
+- the nine repo guards.
+
+Each mutant was run on its killing test; the logs are `311r6-fold-mut-<n>`. RED's two files on
+`4e290ca0` (`311r6-fold-green-2`) gave 35 passed, exit 0, no leak line.
+
+What is not pinned:
+- the `coref` clear: `RMX_INGEST_COREF` is off by default, and no test bridges with it on;
+- `unlink_many`'s fragment-bit discard: the tests read `entity_links`.
+
+{#fold-unpinned}
 
 ## Verify set {#verify}
 
