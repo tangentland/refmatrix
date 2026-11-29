@@ -28,7 +28,8 @@ Output files (in `--out`)
 - `summary.json`: THE CONTRACT. I1.i's review verb reads it and never runs this script (L338,
   I1.i Q1 = a). `tests/test_score_injection_blocks.py::test_the_summary_format_is_pinned` pins
   its keys; a change to them bumps `v` and amends I1.i in the same commit.
-- `calls.jsonl`: one row per scored main-loop discovery call (ids and classes only).
+- `calls.jsonl`: one row per scored main-loop discovery call (ids and classes only); `sub`
+  numbers the calls of one Bash line, which share its tool use id.
 - `candidates.jsonl`: the label candidates (`followed`, `reply`, `ignored`) with their pair ids
   and whether the seeded draw sampled them. Labellers write `{"pair": id, "label": L}` rows to a
   file given back with `--labels`.
@@ -44,7 +45,10 @@ One JSON object with exactly these top-level keys:
   input files' sha256s (sorted), so a re-run on the same inputs is checkable (`#ac-1-4`).
 - `join`: `{"records", "records_in_scope", "records_other_channel", "joined",
   "joined_by_text", "joined_by_time_only", "records_unjoined", "hooks", "hooks_unjoined",
-  "malformed_lines", "join_rate"}`. Every unjoined record is counted, both ways (`#ac-0b-4`).
+  "hooks_before_capture", "malformed_lines", "join_rate"}`. Every unjoined record is counted,
+  both ways (`#ac-0b-4`); `hooks_before_capture` is the part of `hooks_unjoined` older than
+  the first capture record (the capture had not started), and `join_rate` is
+  `joined / records_in_scope`.
 - `window`: `{"prompts", "prompts_joined", "sessions", "segments", "segments_20plus"}`: a
   segment runs from a session start or a `compact_boundary` to the next (Q108 = a).
 - `calls`: `{"main_loop", "discovery", "search", "fetch", "sidechain_skipped", "by_class",
@@ -549,6 +553,9 @@ def join(records: "list[dict]", sessions: "dict[str, Session]") -> dict:
     `JOIN_WINDOW_S`), then confirmed by text. Both directions' leftovers are counted."""
     j = Counter()
     j["records"] = len(records)
+    starts = [t for t in (_ts(r.get("ts")) for r in records
+                          if r.get("channel") in IN_SCOPE_CHANNELS) if t is not None]
+    first = min(starts) if starts else None
     by_key: "dict[tuple, list]" = defaultdict(list)
     for r in records:
         if r.get("channel") not in IN_SCOPE_CHANNELS:
@@ -577,10 +584,14 @@ def join(records: "list[dict]", sessions: "dict[str, Session]") -> dict:
                         break
                 else:
                     j["hooks_unjoined"] += 1
+                    # a hook before the first capture record predates the capture: unjoined,
+                    # and said apart, so the window's join rate is not read off them
+                    if h["ts"] is not None and (first is None or h["ts"] < first - JOIN_WINDOW_S):
+                        j["hooks_before_capture"] += 1
     j["records_unjoined"] = j["records_in_scope"] - j["joined"]
     out = {k: j[k] for k in ("records", "records_in_scope", "records_other_channel", "joined",
                              "joined_by_text", "joined_by_time_only", "records_unjoined",
-                             "hooks", "hooks_unjoined")}
+                             "hooks", "hooks_unjoined", "hooks_before_capture")}
     out["join_rate"] = (j["joined"] / j["records_in_scope"]) if j["records_in_scope"] else None
     return out
 
@@ -727,13 +738,14 @@ def score(sessions: "dict[str, Session]", held_by_qid: "dict[str, set]", primer:
                 if c["name"] in AGENT_TOOLS:
                     pf["agents"] = pf.get("agents", 0) + 1
                 discs = tool_discovery(c["name"], c["input"], c["cwd"])
-                for d in discs:
+                for di, d in enumerate(discs):
+                    d["sub"] = di            # a Bash line holds several calls under one id
                     cnt["discovery"] += 1
                     cnt[d["kind"]] += 1
                     pf[d["kind"]] = pf.get(d["kind"], 0) + 1
                     row = _classify(d, c, i, index, touched, outputs, edits_after[ci],
                                     prompt_keys, prompt_raw, primer, root)
-                    row.update({"tool_use_id": c["id"], "session": sh, "prompt": i,
+                    row.update({"tool_use_id": c["id"], "sub": di, "session": sh, "prompt": i,
                                 "segment": p["segment"], "tool": c["name"]})
                     rows.append(row)
                     for kind, pair in row["pairs"].items():
@@ -741,7 +753,7 @@ def score(sessions: "dict[str, Session]", held_by_qid: "dict[str, set]", primer:
                                       "class": row["class"], "lag": row["lags"][kind],
                                       "lag_band": _lag_band(row["lags"][kind]),
                                       "credit": row["credit"][kind], "sid": sid,
-                                      "call": c["id"]})
+                                      "call": f"{c['id']}#{di}"})
                     for t in row.pop("_targets"):
                         touched.setdefault(t, i)
                 if c["name"] in EDIT_TOOLS:
@@ -807,7 +819,7 @@ def _classify(d, c, i, index, touched, outputs, edited_later, prompt_keys, promp
             row["lag"] = min(row["lags"].values())
             row["lag_band"] = _lag_band(row["lag"])
             if pair:
-                row["pairs"] = {k: _hash(f"{c['id']}|{k}|{i}", 16) for k in hits}
+                row["pairs"] = {k: _hash(f"{c['id']}|{d['sub']}|{k}|{i}", 16) for k in hits}
         return row
 
     def named(t):
@@ -1195,7 +1207,7 @@ def main(argv=None) -> int:
     for r in rows:
         if r["class"] != "ignored":
             continue
-        cs = by_call.get((r["_sid"], r["tool_use_id"]), [])
+        cs = by_call.get((r["_sid"], f"{r['tool_use_id']}#{r['sub']}"), [])
         if cs and all(labels.get(c["pair"]) in MOVES_TO_UNCOVERED for c in cs):
             r["class"], r["uncovered"], r["moved_from"] = "uncovered", "nowhere", "ignored"
             r["target"] = "identifier"
@@ -1273,7 +1285,8 @@ def main(argv=None) -> int:
     with open(out / "calls.jsonl", "w") as f:
         for r in rows:
             f.write(json.dumps({k: r[k] for k in (
-                "tool_use_id", "session", "prompt", "segment", "tool", "kind", "class", "lag",
+                "tool_use_id", "sub", "session", "prompt", "segment", "tool", "kind", "class",
+                "lag",
                 "lag_band", "kinds", "uncovered", "pairs", "prompt_named")}, sort_keys=True)
                 + "\n")
     with open(out / "candidates.jsonl", "w") as f:
@@ -1300,6 +1313,7 @@ def _print(s: dict, out: Path) -> None:
           f"joined={j['joined']} (text={j['joined_by_text']} "
           f"time_only={j['joined_by_time_only']}) records_unjoined={j['records_unjoined']} "
           f"hooks={j['hooks']} hooks_unjoined={j['hooks_unjoined']} "
+          f"(before_capture={j['hooks_before_capture']}) "
           f"other_channel={j['records_other_channel']} malformed={j['malformed_lines']} "
           f"join_rate={_f(j['join_rate'])}")
     print(f"window: prompts={w['prompts']} joined={w['prompts_joined']} "
