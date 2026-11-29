@@ -1065,3 +1065,41 @@ def test_b1_bridge_coref_links_of_the_old_version_go_and_another_memorys_stay(
     assert after["narwhal->m"] > 0, f"m's new coref link is missing: {after}"
     assert after["walrus->n"] == before["walrus->n"], \
         f"another memory's coref link changed with m's edit: before {before}, after {after}"
+
+
+# =============================================================================================
+# B1 through the bitmap path (lead brief, 2026-11-28): `rmx query` answers from the roaring
+# fragments, not `entity_links`; the re-derive clear must discard the stale bits too
+# =============================================================================================
+
+def _query_names(term: str) -> str:
+    """`rmx query --explain "mentions:<term>"`. Body terms are plain concept names (the GMD
+    pass's `_body_term_frequencies`: lowercase tokens), so `mentions:zanzibar` is the form the
+    ingester writes. `--explain` forces the writer path (the daemon's store when one is up),
+    never the lock-free replica, which a daemon refreshes on a debounce."""
+    return _invoke(["query", "--explain", f"mentions:{term}"])
+
+
+@pytest.mark.parametrize("leg", ["in-process", "daemon"])
+def test_b1_query_path_drops_the_old_body_term_after_an_edit(request, leg):
+    """After the edit, `mentions:zanzibar` no longer returns adoc#sec, and `mentions:quokka`
+    does. Mutant: `Store.unlink_many` deletes the `entity_links` rows but keeps the fragment
+    bits (`frag.discard(bit)` dropped)."""
+    base, proj, root = request.getfixturevalue(
+        "proj_inproc" if leg == "in-process" else "proj_daemon")
+    docs = proj / "docs"
+    c = _write(docs / "c.md", ('---\ngmd: "0.1"\nid: cdoc\ntitle: "C"\ntags: [t]\n---\n\n'
+                               "# C {#root}\n\nBody of c.\n"))
+    a = _write(docs / "a.md", _b1_doc("adoc", v2=False))
+    _invoke(["sync", "--project-root", proj, "-f", c.resolve(), "-f", a.resolve()])
+    before = _query_names("zanzibar")
+    assert "adoc#sec" in before, f"fixture ({leg}): mentions:zanzibar does not return adoc#sec:\n{before}"
+    _write(a, _b1_doc("adoc", v2=True))
+    _invoke(["sync", "--project-root", proj, "-f", a.resolve()])
+    if leg == "daemon":
+        assert dm.ping(root), "fixture: the daemon went down; this is the daemon leg"
+    old = _query_names("zanzibar")
+    new = _query_names("quokka")
+    assert "adoc#sec" not in old, \
+        f"{leg}: `rmx query mentions:zanzibar` still returns adoc#sec after the edit:\n{old}"
+    assert "adoc#sec" in new, f"{leg}: `rmx query mentions:quokka` does not return adoc#sec:\n{new}"
