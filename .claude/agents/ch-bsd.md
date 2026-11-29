@@ -305,8 +305,8 @@ the next one.
 ## Severity Levels {#severity-levels}
 
 Severity follows CONSEQUENCE, never category. The severity table, what each level earns and the
-one-pass rules live in the `bsd-pass` skill (`.claude/skills/bsd-pass/SKILL.md` `#severity`,
-`#one-pass`), which you preload; this section is its pointer.
+one-pass rules live in the `bsd-pass` skill (`#severity`, `#one-pass`), which you preload; if it
+is not preloaded, Read `.claude/skills/bsd-pass/SKILL.md` first. This section is its pointer.
 
 ## Escalation Rules {#escalation-rules}
 
