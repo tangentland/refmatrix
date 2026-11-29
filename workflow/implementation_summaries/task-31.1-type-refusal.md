@@ -177,7 +177,8 @@ Every run on a committed sha in a lane slot; tallies read from the logs.
 | `311-green-r1.log` | mini rmxtest2 | `7f86067a` | RED's five files | 172 passed, 1 failed (AC-7 upstream, pending `a541248` then) |
 | `311-green-verify.log` | local rmxtest4 | `7f86067a` | 84 files: every test importing `ingest_gmd`, `sync`, `ingest`, the lint, the parity script or `gmd_gate_tree`, and the nine repo guards | 2036 passed, 11 failed |
 | `311-green-final.log` | mini rmxtest1 | `b667a6df` (final code) | RED's three files, the three GMD-gate files, the nine guards | **570 passed, 8 failed** |
-| `RMX_DEV_PYTHON=… ./scripts/lint-gmd.sh` | clone | final tree | the repo gate | exit 0: `0 errors, 0 warnings`, parity `0 frontmatter-type split(s)`, ledger 0 findings |
+| `311-green-merged.log` | mini rmxtest1 | `a3c00f62` (master `65da0197` merged by `scripts/merge-master.sh`; one `bug_registry.md` row conflict, both sides kept in id order) | the same set, `test_ac8_spec_differs_from_upstream_only_in_its_id_line` and `test_ac8_spec_carries_the_two_rule_lines_upstream_and_here` included | **570 passed, 8 failed**: the same 8 bug-297 (b) cases; both `test_ac8_spec_*` pass |
+| `RMX_DEV_PYTHON=… ./scripts/lint-gmd.sh` | clone | merged tree | the repo gate | exit 0: `0 errors, 0 warnings`, parity `0 frontmatter-type split(s)`, ledger 0 findings |
 
 The 11 at `7f86067a`, by E line:
 - **Fixed in `b667a6df`:** `test_m5_memory_files_are_parsed_the_way_the_bridge_parses_them`
