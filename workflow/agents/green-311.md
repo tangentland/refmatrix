@@ -11,7 +11,7 @@ metadata:
 # GREEN: 31.1 R1-R5, a list `id:` or `title:` is refused, named and skipped {#root}
 
 rel: implements -> [[task-31.1-frontmatter-type-refusal#acceptance]]
-rel: depends-on -> [[311-red-notes]]
+rel: depends-on -> [[agent-brief-red-311]]
 rel: depends-on -> [[agent-brief-green-311r6]]
 
 You are green-311. RED is red-311's `7e0eeb11` (tests `ab64c57e`) on branch
