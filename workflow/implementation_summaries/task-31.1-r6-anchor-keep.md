@@ -392,6 +392,36 @@ The one kept row, a lenient doc's, exists only on `rmx ingest`, which applies re
 cannot drift.
 {#fold-l330-pins}
 
+## L333: the small fix before the merge {#fix-l333}
+
+bsd-311r6's probe-only confirm on `b135ae15` is GO. GREEN's source is `802a40c4`; red-311r6's RED
+is `1437a285`, test-only on `1ef7d7b8`; the merged head is `5abeb24d`.
+
+- **(1) f2-S1: evidence that belongs to someone else stays.** `Store.take_file_evidence(file,
+  entity_ids, *, keep_concepts=())` never takes:
+  - a row whose concept side is in `keep_concepts`, the concepts the keep rule keeps (so a kept
+    link keeps its evidence);
+  - a row whose `detail` starts `learned from grep`. `learn_grep_hits` writes those rows under the
+    same file relpath.
+
+  `clear_record_output` works out which concepts are kept before it takes any evidence. It never
+  unlinks a link that also carries a learned evidence row.
+- **(2) f2-M1: count and log what the delete took.** `unlink_many` reads the `entity_links` rows
+  that match its items, deletes them, and logs one `unlink` for each of exactly those rows.
+  It returns that count, so `links_cleared` counts the same rows. A row whose fragment bit had
+  drifted away is logged too, so a replay drops it; the fragment bits no longer decide the
+  count.
+
+Results on `5abeb24d`:
+- **RED's two files** (`311r6-l333-green`): 45 passed, exit 0, no leak line.
+- **One mutant per clause** (`311r6-l333-mut-*`), each killed:
+  - s (`83940086`, `take_file_evidence` takes learned rows): "the grep-learned (link, evidence)
+    on docs/p.md changed across the edit: (1, 1) -> (1, 0)";
+  - m (`a712af0f`, `unlink_many` logs from the fragment bit again): "the drifted row was deleted
+    with 0 `unlink` event(s), not 1".
+
+{#fix-l333-body}
+
 ## Verify set {#verify}
 
 Importers of `sync`, `ingest`, `ingest_gmd`, `store`, `cli` and `daemon` (304 files, the nine
