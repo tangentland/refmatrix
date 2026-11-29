@@ -82,16 +82,24 @@ def undeclared_sibling_imports(checkout: Path = REPO) -> list:
     return out
 
 
-def build(prefix: str, *, source: Path = REPO, venv: bool = False,
-          overrides: "dict | None" = None, ledger: bool = False) -> Path:
+def build(prefix: "str | None" = None, *, into: "Path | None" = None, source: Path = REPO,
+          venv: bool = False, overrides: "dict | None" = None, ledger: bool = False) -> Path:
     """A fresh root under `rmx_sandbox.short_root(prefix)` holding the gate: exactly the files
     `source`'s wrapper declares, copied from `source` (or written from `overrides[path]`, the
     bug-179 tests' planted linter), an empty `.git` marker (the scanned files' repo root is this
     root however a script derives it), and a `src` symlink to this checkout's `src`.
 
+    `into=<dir>` places the same files into an existing project instead (I1.e's sandbox
+    project, `tests/test_instruction_checks.py::_install_gmd_lint`, merged after 31.3's base);
+    that project's `.git` and `src` are its own, so neither is added there.
+
     `venv=True` adds the dev interpreter as a `.venv-eval` symlink to the running interpreter's
     prefix; the other way the wrapper takes it is `RMX_DEV_PYTHON`, which `gate_env` sets.
     `ledger=True` writes `MINI_LEDGER`. Returns the root (not resolved)."""
+    if (prefix is None) == (into is None):
+        raise ValueError("build() takes exactly one of `prefix` (a new root) or `into`")
+    if into is not None and not Path(into).is_dir():
+        raise ValueError(f"build(into=…): {into} is not an existing directory")
     source = Path(source)
     overrides = dict(overrides or {})
     files = gate_files(source / WRAPPER)
@@ -101,7 +109,7 @@ def build(prefix: str, *, source: Path = REPO, venv: bool = False,
     undeclared = undeclared_sibling_imports(source)
     if undeclared:
         raise ValueError("the gate's file set is incomplete:\n" + "\n".join(undeclared))
-    root = Path(rmx_sandbox.short_root(prefix))
+    root = Path(rmx_sandbox.short_root(prefix)) if into is None else Path(into)
     for rel in files:
         dst = root / rel
         dst.parent.mkdir(parents=True, exist_ok=True)
@@ -110,8 +118,9 @@ def build(prefix: str, *, source: Path = REPO, venv: bool = False,
             shutil.copymode(source / rel, dst)
         else:
             shutil.copy2(source / rel, dst)
-    (root / ".git").mkdir()
-    (root / "src").symlink_to(REPO / "src")
+    if into is None:
+        (root / ".git").mkdir()
+        (root / "src").symlink_to(REPO / "src")
     if venv:
         prefix_dir = Path(sys.prefix)
         assert (prefix_dir / "bin" / "python").exists(), f"no venv python under {prefix_dir}"
