@@ -667,7 +667,9 @@ def _composed_project(root: Path, proj: Path, site: str) -> None:
                                   "unreadable-target", "core-with-skills",
                                   # L334 c-S1, c-M1 (bsd-h1c1 confirm)
                                   "unreadable-target-uncomposed-init",
-                                  "read-only-edited-composed", "read-only-edited-uncomposed"])
+                                  "read-only-edited-composed", "read-only-edited-uncomposed",
+                                  # bug-387 (bsd-pass-r4, 2026-11-29)
+                                  "force-keeps-project-id"])
 def test_agent_render(case, site, tmp_path, monkeypatch):
     """AC-6 (#d3). The installed agent is its core plus ONE `skills:` line in D3's order:
     practice, template skills bound by SubagentStart, cells of selected stacks, local skills,
@@ -699,6 +701,9 @@ def test_agent_render(case, site, tmp_path, monkeypatch):
         assert has_line(out, "fixrole", "skills"), f"the refusal does not name the core:\n{out}"
         assert "Traceback" not in out, out
         assert not tree_diff(before, tree(proj)), tree_diff(before, tree(proj))
+        return
+    if case == "force-keeps-project-id":
+        _force_keeps_project_id(root, proj, tmp_path)
         return
     _composed_project(root, proj, site)
     core = (site_templates(site) / "agents" / "fixrole.md").read_text(encoding="utf-8")
@@ -777,6 +782,31 @@ def test_agent_render(case, site, tmp_path, monkeypatch):
             f"--apply --force wrote before refusing the read-only target:\n{out}")
     else:
         raise AssertionError(case)
+
+
+def _force_keeps_project_id(root: Path, proj: Path, tmp_path: Path) -> None:
+    """bug-387: a project's agent carries its own GMD `id:` (`<project>/ch-bsd`, task-H1.a
+    AC-2), and other docs link to it. When the packaged core changes (a release edits
+    `ch-bsd.md`), `install-hooks --apply --force` rewrites the copy with the new core and must
+    keep that id; at aa2eae1d it wrote the core's own `id: ch-bsd`, so every
+    `[[<project>/ch-bsd#...]]` link dangled."""
+    own = iu.overlay_pythonpath(iu.build_overlay_site(tmp_path / "site", ships=SHIPS))
+    _composed_project(root, proj, own)
+    target = proj / ".claude" / "agents" / "ch-bsd.md"
+    text = target.read_text(encoding="utf-8")
+    assert "\nid: ch-bsd\n" in text, (
+        f"the installed ch-bsd has no `id: ch-bsd` line:\n{text[:400]}")
+    target.write_text(text.replace("\nid: ch-bsd\n", "\nid: myproj/ch-bsd\n", 1), encoding="utf-8")
+    ok(check(root, own), "--check over a copy that differs only by its own id")
+    core = site_templates(own) / "agents" / "ch-bsd.md"
+    core.write_text(core.read_text(encoding="utf-8") + "\nNEW-CORE-LINE-387: a release edit.\n",
+                    encoding="utf-8")
+    out = ok(apply(root, own, "--force"), "--apply --force over a stale core")
+    after = target.read_text(encoding="utf-8")
+    assert "NEW-CORE-LINE-387" in after, f"--force did not write the new core:\n{out}"
+    ids = [ln for ln in after.split("\n---\n", 1)[0].splitlines() if ln.startswith("id:")]
+    assert ids == ["id: myproj/ch-bsd"], f"--apply --force reset the project's own id: {ids}"
+    ok(check(root, own), "--check after --apply --force")
 
 
 def _uncomposed_init_unreadable(root: Path, proj: Path, tmp_path: Path, monkeypatch) -> None:

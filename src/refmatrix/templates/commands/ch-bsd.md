@@ -6,7 +6,7 @@ allowed-tools: [Task, Read, Grep, Glob, Bash]
 model: inherit
 enabled: true
 metadata:
-  version: 1.0.0
+  version: 1.0.1
 ---
 
 # Bullshit Detector
@@ -29,10 +29,9 @@ production paths, or is it dead on arrival?
 
 ## Triage {#triage}
 
-- **BULLSHIT** — dead/unwired code or cheap fix. Block the next task until addressed. A
-  single cheap-fix BULLSHIT is enough to block the commit.
-- **SKETCHY** — needs explicit justification in writing, or fix next session.
-- **MEH** — fix in next sweep.
-- Unaddressed BULLSHIT findings are first priority at next session start.
+What each level (BULLSHIT, SKETCHY, MEH) earns, and what holds the merge or release, is the
+`bsd-pass` skill (`#severity`, `#repeats`, `#patterns`, `#docs`); if it is not loaded, Read
+`.claude/skills/bsd-pass/SKILL.md`. Unaddressed BULLSHIT findings are first priority at next
+session start.
 
 Report a consolidated summary: verdict, counts by severity, and the findings file path.

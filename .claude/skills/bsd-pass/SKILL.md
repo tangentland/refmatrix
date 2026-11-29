@@ -1,13 +1,13 @@
 ---
 gmd: "0.1"
 id: bsd-pass
-title: "bsd-pass: one ch-bsd pass per large change, its severity levels and what each earns"
+title: "bsd-pass: when ch-bsd runs, its severity levels, repeated breaches, patterns and misleading documentation, and what each earns"
 tags: [instruction-unit, skill, bsd-pass, ch-bsd, review]
 metadata:
   node_type: skill
-  version: 1.0.0
+  version: 2.0.0
 name: bsd-pass
-description: "Run or act on a ch-bsd pass: one pass per large change, the severity table, what BULLSHIT, GATE, SKETCHY and MEH each earn, and the self-audit question named per BULLSHIT."
+description: "Run or act on a ch-bsd pass: once per release and once per critical-path task; the consequence-rated severity table; a repeated instruction breach or a known pattern is BULLSHIT; misleading documentation is fixed before the merge; what BULLSHIT, SKETCHY and MEH each earn."
 unit:
   kind: skill
   bind:
@@ -32,53 +32,112 @@ unit:
 
 # bsd-pass {#root}
 
-The one home of the ch-bsd pass (census R140, R141): the severity table, the one-pass rules
-and what each level earns. ch-bsd preloads it; `bsd-pass-gate` gives the lead
-`#checklist-lead` at the first ch-bsd dispatch of a context. {#lead}
+The one home of the ch-bsd pass (census R140, R141): when it runs, the severity table, repeated
+breaches, patterns and misleading documentation, and what each level earns. ch-bsd preloads it;
+`bsd-pass-gate` gives the lead `#checklist-lead` at the first ch-bsd dispatch of a context.
+{#lead}
 
 ## Checklist for the lead {#checklist-lead}
 
 Before dispatching ch-bsd:
 
-1. **One pass per large change,** over the whole range, in its own clone, with named questions.
-   A small change gets none.
+1. **When:** one pass per release, over its range, beside its full suite; and one pass on a
+   critical-path task before it merges. A critical path is `src/` code that runs inside a hook
+   (the dispatcher, the matcher, the compiler, the hook producers), code that writes the store
+   (daemon write ops, ingest, sync, the memory bridge, save-state), and the release and deploy
+   path. No other change gets a pass unless the user asks for one.
 2. **The brief names** the range (base and head sha), the spec, the builder's summary with its
-   self-audit answers, and the builder's mutant logs to read as evidence.
-3. **On the report:** only BULLSHIT and GATE hold the merge. BULLSHIT -> fold, then ONE
-   confirm-lite by probe. GATE -> a killing test, seen failing on the mutant, or a lead ruling
-   that names why none is possible; no new round. SKETCHY and MEH -> a bug row with an owner,
-   folded only when it is a one-line fix in the same commit. No confirm pass after a fold unless
-   the pass had a BULLSHIT: the lead reads the fold diff and GREEN's mutant logs.
-4. **You may raise a severity, never lower it,** and record the consequence that decided.
-5. **For each BULLSHIT** ch-bsd names the self-audit question that should have caught it, and
-   for each BULLSHIT-level and GATE row the earlier knowledge that covered it, where the
-   author could have met it, and the class of the miss; copy them into the row's `question`,
-   `prior`, `reach` and `class` cells when you persist the report.
+   self-audit answers, and what to check against: the project's instructions ([[#repeats]]),
+   the impressions and PATTERN files, and the registry's recurring rows ([[#patterns]]).
+3. **On the report:** only BULLSHIT holds the merge or release. BULLSHIT → fixed before it (a
+   repeated breach's or a pattern's fix closes the class), then ONE confirm by probe on the fix;
+   no further round. Misleading documentation → its text fixed before the merge or release
+   ([[#docs]]). Other SKETCHY and MEH → a bug row with an owner, folded only when it is a
+   one-line fix in the same commit.
+4. **You may raise a severity, never lower it,** and record the reason that decided.
+5. **For each BULLSHIT** ch-bsd names the self-audit question that should have caught it, the
+   earlier knowledge that covered it, where the author could have met it, and the class of the
+   miss; copy them into the row's `question`, `prior`, `reach` and `class` cells when you persist
+   the report.
 
 Then retry the call.
 
 ## Severity levels {#severity}
 
-Severity follows CONSEQUENCE, never category. Rate by what the code at HEAD does.
+Severity follows CONSEQUENCE on shipped behaviour, never category, with two exceptions that are
+BULLSHIT whatever the consequence: a repeated breach of a project instruction ([[#repeats]]) and
+a known pattern ([[#patterns]]). Misleading documentation sits on the border ([[#docs]]). Rate by
+what the code, the documents and the change at HEAD do.
 
-| Level | The code at HEAD … | Action |
-|-------|--------------------|--------|
-| **BULLSHIT** | (1) breaks a real entry point (CLI, MCP tool, daemon op, hook); (2) silently loses or corrupts state, or skews a measurement the release relies on; (3) traps the user or holds the harness without a bound; (4) leaves a test or guard that cannot fail for the property it claims; (5) is dead (rule 1); (6) is a cheap fix (rule 10). Any breach of a CLAUDE.md CRITICAL rule is BULLSHIT. | Fold, then a confirm-lite by probe. |
-| **GATE** | is correct today, but a mutation on the `src` change survives every test. | Merge needs a killing test, or a lead ruling that names why none is possible. |
-| **SKETCHY** | works, but a gap needs written justification (heuristic quality, letter-vs-intent, a missing pin with no live consequence). | A bug row with an owner; folded only when it is a one-line fix in the same commit. Never holds the merge. |
-| **MEH** | has a minor gap. | A bug row with an owner; folded only when it is a one-line fix in the same commit. Never holds the merge. |
+| Level | The code, the documents or the change at HEAD … | Action |
+|-------|-------------------------------------------------|--------|
+| **BULLSHIT** | (1) breaks a real entry point (CLI, MCP tool, daemon op, hook); (2) silently loses or corrupts state, or skews a measurement the release relies on; (3) traps the user or holds the harness without a bound; (4) holds documentation that has already led someone astray ([[#docs]]). **Or**, whatever the consequence: (5) breaches a project instruction that was breached before ([[#repeats]]); (6) matches a known pattern ([[#patterns]]). | Holds the merge or release. Fixed before it; for (5) and (6) the fix closes the class. One confirm by probe on the fix. |
+| **SKETCHY** | works on shipped behaviour, but leaves a gap: documentation that would lead the next reader astray ([[#docs]]); a test or guard that cannot fail for the property it claims; dead, stubbed or unwired code; a cheap fix that moves the symptom; a first breach of a project instruction; a stale or unanchored deferral; heuristic quality; letter versus intent; a missing pin with no live consequence. | Misleading documentation: its text is fixed before the merge or release. The rest: a bug row with an owner, folded only when it is a one-line fix in the same commit, never holding the merge. Its second sighting is BULLSHIT, by (5) or (6). |
+| **MEH** | has a minor gap. | A bug row with an owner. Never holds the merge. Its second sighting is SKETCHY. |
 
-Never rate DOWN because a gap is disclosed, documented, or fits the letter of a spec.
-Disclosure is not wiring. When torn between two levels, state the consequence that decides it.
+Report what you find, every time, at the level it earns. Never soften, merge away or leave out a
+finding to spare the author: an unreported sighting is one the next pass cannot count, so the
+escalation in [[#repeats]] and [[#patterns]] never fires. Never rate DOWN because a gap is
+disclosed, documented, or fits the letter of a spec; disclosure is not wiring. When torn between
+two levels, state the consequence that decides it. Report every finding, ranked by severity and
+then consequence; "no BULLSHIT" is a valid verdict and is said plainly.
 
-The category defaults in rules 3, 7 and 9 ("-> SKETCHY") are *starting points*: a finding is
-raised to BULLSHIT whenever its consequence matches a BULLSHIT clause.
+## Repeated instruction breaches {#repeats}
+
+A **project instruction** is a rule in `CLAUDE.md` and the files it imports,
+`.claude/PROJECT_PROFILE.md`, `workflow/ORCHESTRATION.md`, `.claude/rules/`, a skill ch-bsd
+preloads, or a feedback memory. The instructions are there for a reason; a rule broken twice is a
+boundary the project is drifting across.
+
+- The **first** breach of an instruction is SKETCHY: a bug row naming the instruction's anchor,
+  so the next breach can be found.
+- The **second** breach of the same instruction is BULLSHIT, **whatever its consequence**: by any
+  author, in any range, the earlier one found in the registry, an impression or an earlier
+  report. Name every earlier breach found.
+- **The fix** ends this breach and makes the instruction enforced by a mechanism (a check unit, a
+  deny, a lint, a test) so that it no longer rests on recall. Ending only this breach leaves the
+  BULLSHIT open.
+
+{#repeats-body}
+
+## Patterns {#patterns}
+
+A **pattern** is a defect mechanism with two or more recorded sightings: an impression or a
+PATTERN file in `workflow/bullshit/`; a `workflow/bug_registry.md` row that is `recurring` or has
+Seen ≥ 2; or an earlier ch-bsd finding of the same mechanism. Match by mechanism (the root-cause
+words, the registry `Family`), never by file name.
+
+- A finding that matches a pattern is BULLSHIT, whatever its consequence, and names the pattern
+  and every earlier sighting found.
+- **The fix closes the class:** one shared function or guard used at every site, plus a check
+  that fails when a site bypasses it. Fixing only the reported site leaves the BULLSHIT open.
+- A pattern's third sighting also gets a PATTERN file,
+  `workflow/bullshit/{date}-PATTERN-{slug}.md`, naming the sightings and the class fix.
+
+{#patterns-body}
+
+## Misleading documentation {#docs}
+
+**Documentation** is anything a later reader acts on: `CLAUDE.md` and the files it imports,
+`.claude/rules/`, skills, agent definitions, specs, plans, ADRs, briefs, the plan-of-plans,
+handoffs, memories, help text, docstrings and comments. A change to it, or a gap in it, that would
+lead the next reader astray is borderline BULLSHIT, because the reader who follows it makes the
+next BULLSHIT: it states something false about the code or the process, contradicts another
+document, names a stale path, command or anchor, or leaves out a caveat the reader needs to act
+safely.
+
+- It is SKETCHY at least, never MEH, and it does not wait in a bug row: its text is fixed before
+  the merge or release. A text fix costs minutes; the reader it misleads costs a task.
+- It is BULLSHIT when it has already led someone astray (a finding, a bug row or a commit traces
+  back to it), and on its second sighting ([[#repeats]], [[#patterns]]).
+
+{#docs-body}
 
 ## One pass, for ch-bsd {#one-pass}
 
-You review a large change once. The author answers the self-audit questions in its summary:
-check those answers against reality first (re-run its "ran it for real" command, re-grep its
-census). For each BULLSHIT name the self-audit question that should have caught it; the lead
-copies it into the row's `question` cell. If none would have, say so and propose a new question
-or a lint (name the mechanical rule). Only BULLSHIT earns a second round, and that round is one
-confirm-lite: read the builder's mutant logs as evidence and re-run only the ones you doubt.
+You review a release, or a critical-path task, once. The author answers the self-audit questions
+in its summary: check those answers against reality first (re-run its "ran it for real" command,
+re-grep its census). For each BULLSHIT name the self-audit question that should have caught it;
+the lead copies it into the row's `question` cell. If none would have, say so and propose a new
+question or a mechanical check (name the rule). Only BULLSHIT earns a second look: one confirm by
+probe on the fix.

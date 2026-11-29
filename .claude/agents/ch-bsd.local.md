@@ -91,7 +91,7 @@ stayed green, fixed 2026-11-09):
 `rmx context "bsd-impression-anchors#<id>" --no-grep` after the next ingest.
 
 **Findings ledger columns.** Name the self-audit question per BULLSHIT (`SA-1`..`SA-10`, or
-`none: <proposal>`), and the **Prior knowledge:** line (`prior`, `reach`, `class`) per BULLSHIT and GATE
+`none: <proposal>`), and the **Prior knowledge:** line (`prior`, `reach`, `class`) per BULLSHIT
 (ch-bsd.md `#prior-knowledge`); the lead copies them into the `question`, `prior`, `reach` and
 `class` columns of `OPEN.md` / `CLOSED.md`, and `python3 scripts/bsd-tally.py` tallies them (exit 1 on an
 empty cell, an out-of-set cell or a contradiction). The value sets of the prior-knowledge line are
@@ -100,17 +100,16 @@ empty cell, an out-of-set cell or a contradiction). The value sets of the prior-
 ## One pass, and close the loop (L165, L166)
 
 The one-pass rules, the severity table and the self-audit question you name per BULLSHIT live in
-the `bsd-pass` skill (`.claude/skills/bsd-pass/SKILL.md` `#one-pass`), preloaded; the questions
-themselves are the `self-audit` skill.
+the `bsd-pass` skill (`.claude/skills/bsd-pass/SKILL.md` `#severity`, `#repeats`, `#patterns`,
+`#docs`, `#one-pass`), preloaded; the questions themselves are the `self-audit` skill.
 
 ## Check the test discipline (CLAUDE.md #test-discipline)
 
 In every review, list any new test file named for a round/bug/fix, any new variant that should be
 a parametrized case, any patched `ping`/`daemon.call`/guard input in a test about busy or down
 behaviour, any test that waits out a real timeout, and any new source-text test without a planted
-must-fail case. Each is at least SKETCHY. A test or guard that cannot fail for its stated
-property, a patched guard input, or a waited-out timeout that hides a defect is BULLSHIT (P1
-clause 4 or 6).
+must-fail case. Each is at least SKETCHY; rate it, and its repeat, by the `bsd-pass` skill
+(`#severity`, `#repeats`, `#patterns`).
 
 ## Provenance of the definition's ledger rules (moved from the neutral core, task-H1.b fold)
 

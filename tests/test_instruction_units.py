@@ -838,7 +838,10 @@ _SKILLS = {
     "lane-verify": ("L", (_TE, _IM, _BSD), 6_000,
                     (("checklist", "Bash", "main", None, "context", "gate"),)),
     "brief": ("T", (), 6_000, (("checklist", "Agent", "main", None, "context", "gate"),)),
-    "bsd-pass": ("T", (_BSD,), 6_000, (("checklist-lead", "Agent", "main", None, "gate", None),)),
+    # bsd-pass r4 (the user's approved text, 2026-11-29: repeats, patterns, misleading docs) is
+    # 8,711 B; the limit moved to 10,000 B with it, as release-deploy's (#preloads, amended).
+    "bsd-pass": ("T", (_BSD,), 10_000,
+                 (("checklist-lead", "Agent", "main", None, "gate", None),)),
     "self-audit": ("T", (_IM, _TE, _AR, _BSD), 6_000, ()),
     "dispatch-red-green": ("P", (_TE, _IM), 6_000, (("lead", "Agent", "main", None, "gate", None),)),
     "mutation-loop": ("P", (_TE,), 6_000, (("checklist", "Bash", "any", None, "gate", None),)),
@@ -848,6 +851,9 @@ _SKILLS = {
 # merges them on one doc. The skill keeps its NAME (`name:`, its directory, the agents'
 # `skills:` lines); its id, and so its unit id, is `skill-self-audit`.
 _UNIT_ID = {"self-audit": "skill-self-audit"}
+# L241's semver per packaged skill: 1.0.0 as I1.d shipped them, but bsd-pass r4 (the user's
+# approved text, 2026-11-29) is 2.0.0, a major bump (the contract changed shape).
+_SKILL_VERSION = {"bsd-pass": "2.0.0"}
 _PRACTICE_SKILLS = ("dispatch-red-green", "mutation-loop")
 _PRACTICE_SLOT = {"dispatch-red-green": "dispatch", "mutation-loop": "proof"}
 _GATES = [(sid, g[0]) for sid, spec in _SKILLS.items() for g in spec[3]]
@@ -874,8 +880,9 @@ def test_first_skills_are_units(sid):
     agent that preloads it and none for any other agent; each gate is ONE trigger unit of the
     same layer whose `from:` names the skill's checklist anchor, bound to the tool, `who` and
     `where` of the spec's table, in its mode (brief and lane-verify: `context` with
-    `fallback: gate`, L243). Every packaged file carries `metadata.version: 1.0.0` (L241), and
-    a packaged skill has its generated copy under this checkout's `.claude/skills/`."""
+    `fallback: gate`, L243). Every packaged file carries its `metadata.version` (L241: 1.0.0,
+    `_SKILL_VERSION` names a skill bumped since), and a packaged skill has its generated copy
+    under this checkout's `.claude/skills/`."""
     from refmatrix import instructions
     layer, preloaded, limit, gates = _SKILLS[sid]
     path = _skill_file(sid)
@@ -894,8 +901,10 @@ def test_first_skills_are_units(sid):
         f"{sid}: SubagentStart binds name {sorted(agents)}; the preload list is "
         f"{sorted(preloaded)} (#skill-units)")
     if layer in ("T", "P"):
-        assert str((fm.get("metadata") or {}).get("version")) == "1.0.0", (
-            f"{sid}: a packaged skill carries metadata.version: 1.0.0 (L241): {fm.get('metadata')}")
+        want_v = _SKILL_VERSION.get(sid, "1.0.0")
+        assert str((fm.get("metadata") or {}).get("version")) == want_v, (
+            f"{sid}: a packaged skill carries metadata.version: {want_v} (L241): "
+            f"{fm.get('metadata')}")
         copy = u.CHECKOUT_CLAUDE / "skills" / sid / "SKILL.md"
         assert copy.is_file(), f"{sid}: no generated copy at {copy.relative_to(u.REPO)}"
     for anchor, tool, who, where, mode, fallback in gates:
@@ -1597,10 +1606,13 @@ _SEVERITY_TABLE = (u.FIX / "i1d" / "ch-bsd-severity-table.txt").read_text(
     encoding="utf-8").splitlines()[1:]
 _F4_SENTENCE = ("for each BULLSHIT name the self-audit question that should have caught it; the "
                 "lead copies it into the row's `question` cell")
-# L337 (1)(2) (POP row V1): what rule 3 of #checklist-lead must say.
-_L337_ITEM3 = ("only BULLSHIT and GATE hold the merge",
-               "SKETCHY and MEH -> a bug row with an owner",
-               "no confirm pass after a fold unless the pass had a BULLSHIT")
+# What rule 3 of #checklist-lead must say: L337 (1)(2) (POP row V1) as bsd-pass r4 restates it
+# (bsd-pass-r4-text #file-a, approved by the user 2026-11-29: GATE gone, misleading docs fixed
+# before the merge).
+_L337_ITEM3 = ("only BULLSHIT holds the merge or release",
+               "misleading documentation",
+               "a bug row with an owner",
+               "no further round")
 
 
 def _holds_table(text: str, rows: "list[str]") -> "list[str]":
@@ -1611,15 +1623,16 @@ def _holds_table(text: str, rows: "list[str]") -> "list[str]":
 
 @pytest.mark.parametrize("planted", [False, True], ids=["bsd-pass", "planted-changed-cell"])
 def test_bsd_pass_is_the_one_home(planted):
-    """task-I1.d AC-3: bsd-pass holds ch-bsd.md's severity table (as it stood at the base sha,
-    pinned in `tests/fixtures/instruction_units/i1d/`, its SKETCHY and MEH Action cells as L337
-    (1) changed them) unchanged, line for line, F4's sentence ([[task-b1-f4-f7#d3]]) and L337's
-    rule 3. The planted case changes one cell and must not be found."""
+    """task-I1.d AC-3: bsd-pass holds the severity table (pinned in
+    `tests/fixtures/instruction_units/i1d/`, as bsd-pass r4 states it: BULLSHIT, SKETCHY, MEH;
+    GATE gone) line for line, F4's sentence ([[task-b1-f4-f7#d3]]) and rule 3 (L337 as r4
+    restates it). The planted case changes one cell and must not be found."""
     rows = list(_SEVERITY_TABLE)
-    assert len(rows) == 6 and rows[2].startswith("| **BULLSHIT**"), rows
+    assert len(rows) == 5 and rows[2].startswith("| **BULLSHIT**"), rows
     if planted:
         # the guard over a text that holds the table with one cell changed
-        text = "\n".join(rows).replace("survives every test", "survives most tests")
+        text = "\n".join(rows).replace("a first breach of a project instruction",
+                                       "a breach of a project instruction")
         assert _holds_table(text, rows) == [rows[3]], "the guard cannot fail"
         return
     path = _skill_file("bsd-pass")
@@ -1634,8 +1647,9 @@ def test_bsd_pass_is_the_one_home(planted):
     assert item5, f"bsd-pass #checklist-lead has no item 5:\n{lead}"
     gone = [c for c in ("question", "prior", "reach", "class") if f"`{c}`" not in item5.group(0)]
     assert not gone, f"bsd-pass #checklist-lead item 5 does not name the cells {gone}"
-    # L337 (1)(2), POP row V1: only BULLSHIT and GATE hold the merge; no confirm pass after a
-    # fold unless the pass had a BULLSHIT.
+    # L337 (1)(2), POP row V1, as bsd-pass r4 restates it: only BULLSHIT holds the merge or
+    # release; misleading documentation is fixed before it; the rest is a bug row; no further
+    # round after the one confirm.
     item3 = re.search(r"(?ms)^3\.\s.*?(?=^\d+\.\s|^\S|\Z)", lead)
     assert item3, f"bsd-pass #checklist-lead has no item 3:\n{lead}"
     said = " ".join(item3.group(0).split()).lower()
