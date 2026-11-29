@@ -73,11 +73,16 @@ if [ "$active" -ge "$MAX" ]; then
   exit 5
 fi
 echo "$REPO $NAME" > "$HOLD/$$"; trap 'rm -f "$HOLD/$$"' EXIT
+# The run's PATH: MacPorts first and no Homebrew (the user, 2026-11-29: "I would prefer to not
+# use homebrews python3"). A slot inherited the caller's PATH, where ~/.bash_profile's `brew
+# shellenv` puts /opt/homebrew/bin first, so a test's bare `python3` was Homebrew's 3.14.5.
+# Now it is MacPorts' python3.14, as on the mini (lane-mini.sh). The rest of the PATH is kept.
+LANE_PATH="/opt/local/bin:/opt/local/sbin:$(printf '%s' "$PATH" | tr ':' '\n' | awk '$0 !~ /^\/opt\/(homebrew|local)\// && $0 != "" ' | paste -sd: -)"
 WAIT=${LOCAL_LANE_WAIT_S:-3600}; waited=0
 while :; do
   for n in $SLOTS; do
     U=rmxtest$n
-    sudo -n -H -u "$U" bash -c "
+    sudo -n -H -u "$U" env PATH="$LANE_PATH" bash -c "
       set -u
       mkdir -p ~/lane/runs.noindex ~/lane/logs
       exec /usr/bin/lockf -t 0 ~/lane/slot.lock bash -c '
