@@ -1,0 +1,23 @@
+# The unamended AC-11 comparison (test_instruction_units.py at aaf5f7b6, lines 958-975), with
+# the assert turned into a collected list so every mismatch is shown, not only the first.
+import sys
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+from tests import instruction_units_support as u
+from refmatrix import instructions
+layers = instructions.load_layers(u.REPO)
+skills = {Path(x.where).parent.name: x for x in layers.units if x.kind == "skill"}
+binds = {sid: {str(b["who"])[len("agent:"):] for b in x.bind
+               if b.get("event") == "SubagentStart" and str(b.get("who", "")).startswith("agent:")}
+         for sid, x in skills.items()}
+lists = {name: u.agent_skills(p) for name, p in u.agent_files().items()}
+by_skill = {}
+for agent, names in lists.items():
+    for s in names:
+        by_skill.setdefault(s, set()).add(agent)
+bad = [sid for sid in sorted(set(binds) | set(by_skill))
+       if binds.get(sid, set()) != by_skill.get(sid, set())]
+for sid in bad:
+    print(f"`{sid}`: its SubagentStart binds name {sorted(binds.get(sid, set()))}, the agent "
+          f"files listing it are {sorted(by_skill.get(sid, set()))}")
+print(f"{len(bad)} mismatch(es)")

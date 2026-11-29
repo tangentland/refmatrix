@@ -271,3 +271,28 @@ plants on the ch-bsd core: `bsd-pass-twice` (two names), `bsd-pass-removed` (non
 
 The scratch branches `scratch-h1c1-on-i1d`, `scratch-bsdpass-*` are local only and must never
 be merged. `__pycache__` was cleared afterwards. {#f2-runs}
+
+## L336: the preload guard on a composed tree {#l336}
+
+The RED sha is `549d57d7` on `red-h1c1-l336`, off green's `aaf5f7b6`. It changes tests only:
+`tests/test_instruction_units.py` and `agent_files(claude=)` in
+`tests/instruction_units_support.py`. AC-11's check is now `preload_problems(tree)`, which
+collects every mismatch. A skill whose frontmatter carries `compose.OVERLAY_KEY` (the
+constant is imported) leaves the bind equality. Instead, exactly one agent must list it, the
+one named by its `.local.md`, and that file must exist. A hand-written `<role>-local` stays
+in the bind equality. `test_preload_lists_match_skill_binds[checkout, composed]` runs the
+check on this checkout and on a `--roster all` copy composed by the dev `rmx`. Three plants
+must fail: `overlay-listed-twice`, `overlay-local-md-missing` and
+`hand-written-local-unbound`. {#l336-change}
+
+| run | result |
+|---|---|
+| unamended test on a sandbox composed copy of `aaf5f7b6` (`/private/tmp/claude-501/l336/co`, composed with the clone's src, throwaway HOME, `RMX_HUB_MODELS=0`) | 1 failed: E `` `ch-architect-local`: its SubagentStart binds name [], the agent files listing it are ['ch-architect'] ``. The unamended test stops at the first mismatch; its comparison run to the end lists all 7 `<role>-local` skills (`l336-unamended-on-composed-aaf5f7b6-all.log`) |
+| amended test on the same composed copy | 1 passed (`l336-amended-on-composed-aaf5f7b6.log`) |
+| lane, group A: `test_instruction_units.py` + nine guards at `549d57d7` (both trees and the three plants) | 696 passed (`l336-red-549d57d7.log`) |
+| mutant a, `-local` suffix treated as an overlay (`e92c5d23`) | killed by `[hand-written-local-unbound]` |
+| mutant b, the one-agent check dropped (`ab95a1cc`) | killed by `[overlay-listed-twice]` |
+| mutant c, the `.local.md` exists check dropped (`4dce8ad4`) | killed by `[overlay-local-md-missing]` |
+
+Each mutant run is 1 failed, 4 passed: the two tree cases and the other two plants. The
+scratch branches `scratch-l336-*` are local only. {#l336-runs}

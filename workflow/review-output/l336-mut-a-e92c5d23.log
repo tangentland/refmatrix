@@ -1,0 +1,30 @@
+# local-lane slot=rmxtest3 sha=e92c5d2310cc8e5fbfe1ff1de4e696cda08647cc start=2026-11-29 01:55:39 load={ 4.25 6.02 6.58 }
+pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest3/lane/runs.noindex/l336-mut-a-e92c5d23.BKnJ/src/refmatrix as checked-hash (bug-037)
+F....                                                                    [100%]
+=================================== FAILURES ===================================
+___ test_preload_guard_fails_on_a_planted_input[hand-written-local-unbound] ____
+
+plant = 'hand-written-local-unbound'
+composed_copy = PosixPath('/private/tmp/pytest-of-rmxtest3/pytest-340/composed0/co')
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest3/pytest-340/test_preload_guard_fails_on_a_0')
+
+    @pytest.mark.parametrize("plant", sorted(_PRELOAD_PLANTS))
+    def test_preload_guard_fails_on_a_planted_input(plant, composed_copy, tmp_path):
+        """L336's must-fail cases, on a copy of the composed copy's `.claude/`: an overlay skill
+        also listed by a second agent; its `.local.md` missing; a hand-written `<role>-local` (no
+        `generated-from`) listed with no bind. Each is reported; the unplanted copy is clean."""
+        tree = tmp_path / "t"
+        shutil.copytree(composed_copy / ".claude", tree / ".claude", symlinks=True)
+        assert preload_problems(tree) == [], "the unplanted composed copy is not clean"
+        _plant_preloads(tree / ".claude", plant)
+        problems = preload_problems(tree)
+>       assert any(_PRELOAD_PLANTS[plant] in p for p in problems), problems
+E       AssertionError: ['`ch-alignment-local`: its overlay .claude/agents/ch-alignment.local.md does not exist']
+E       assert False
+E        +  where False = any(<generator object test_preload_guard_fails_on_a_planted_input.<locals>.<genexpr> at 0x11232b5a0>)
+
+tests/test_instruction_units.py:1089: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_instruction_units.py::test_preload_guard_fails_on_a_planted_input[hand-written-local-unbound]
+1 failed, 4 passed in 2.86s
+exit 1
