@@ -94,7 +94,7 @@ on the other except at the points named here. The `group` column gives each row'
 | 2 | **H1.c2, then H1.c3** (composition) | H1.c2 in flight: build-h1c2 (`/Volumes/littlebig/refmatrix-h1c2`; one ch-bsd pass before merge, deploy path); H1.c3 next | L352, L355 |
 | 3 | **I1.g's GREEN, then window 2** (ask) | RED done `d1d33de8` (red-i1g); GREEN after 2; one ch-bsd pass (critical path) | L343, L344, L357 |
 | 4 | **29.5, lean:** the `cli.py` package move | spec approved (`46e58b2a`); build starts after 0.89.0 is cut, beside 2-3 (none of them edits `cli.py`) | L355 (b) |
-| 5 | **Row 16: the plan-24 revision**, on the inputs that exist now | queued (P lane) | L355 |
+| 5 | **Row 16: the plan-24 revision**, on the inputs that exist now | in flight: plan-24-rev (Fable, `/Volumes/littlebig/refmatrix-row16`) | L355 |
 | 6 | **Mod start** (24.0 ∥ 24.1) | after 5 | — |
 
 Merged since 0.88.0, shipping in 0.89.0: I1.v `1ff42a00`, bug-380 `cea749f0`, bug-384 `68a537fe`, 31.1 R1-R5 `e692cb81`, window 1's ask flip `85adc685`, ch-bsd r4 text + bug-387 `f874e9a5`. The queue table as it stood before the cut is [[finished-pop-rewrites#queue-2026-11-29]]. {#queue-state}
