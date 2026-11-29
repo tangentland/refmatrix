@@ -1,0 +1,75 @@
+# mini-lane slot=rmxtest1 sha=6037466fb13544cd52420cdd5b6847a3da1257c1 host=Todds-Mac-mini.local macOS 15.3.2 py=Python 3.14.10 start=2026-11-29 06:18:32 load={ 2.33 1.92 1.71 } nofile=65536
+pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest1/lane/runs/311-green-mut-m12.MY0X/src/refmatrix as checked-hash (bug-037)
+.F........F................                                              [100%]
+=================================== FAILURES ===================================
+_ test_ac7_the_lint_names_a_list_id_or_title_on_line_1_with_no_traceback[empty-title] _
+
+gate = PosixPath('/private/tmp/rmx-xl0j7euu/t/fmgate-1orsu9dn')
+scratch = PosixPath('/private/tmp/rmx-xl0j7euu/t/fm-u20raaoz')
+case = 'empty-title'
+
+    @pytest.mark.parametrize("case", sorted(LINT_CASES))
+    def test_ac7_the_lint_names_a_list_id_or_title_on_line_1_with_no_traceback(gate, scratch, case):
+        """RED at base: a list `id:` (or `name:`) is a `TypeError` traceback out of `main._ingest`
+        naming no file; a list `title:` exits 0 with 0 errors. Kills mutations 10 (list title), 11
+        (the traceback returns) and 12 (the empty `title:` leg)."""
+        text, key = LINT_CASES[case]
+        alone = scratch / "alone"
+        _put(alone / "good.md", GOOD_DOC)
+        good_alone = [(i["line"], i["code"], i["msg"]) for i in _issues(_lint(gate, alone))]
+        d = scratch / "pair"
+        _put(d / "good.md", GOOD_DOC)
+        bad = _put(d / "bad.md", text)
+        r = _lint(gate, d)
+        out = r.stdout + r.stderr
+        assert "Traceback" not in out, f"the lint crashed:\n{out[-2000:]}"
+        hits = [i for i in _issues(r) if i["code"] == "bad-frontmatter-type"]
+        good_now = [(i["line"], i["code"], i["msg"]) for i in _issues(r)
+                    if Path(i["path"]).name == "good.md"]
+        assert good_now == good_alone, f"the good doc's issues changed: {good_alone} -> {good_now}"
+        if key is None:
+>           assert not hits, f"an empty value is absent, not an error: {hits}"
+E           AssertionError: an empty value is absent, not an error: [{'path': '/private/tmp/rmx-xl0j7euu/t/fm-u20raaoz/pair/bad.md', 'line': '1', 'sev': 'error', 'code': 'bad-frontmatter-type', 'msg': 'frontmatter `title` must be a string, got a list: []'}]
+E           assert not [{'code': 'bad-frontmatter-type', 'line': '1', 'msg': 'frontmatter `title` must be a string, got a list: []', 'path': '/private/tmp/rmx-xl0j7euu/t/fm-u20raaoz/pair/bad.md', ...}]
+
+tests/test_gmd_frontmatter_refusal.py:717: AssertionError
+____ test_ac9_the_lint_refuses_exactly_what_parse_gmd_refuses[empty-title] _____
+
+gate = PosixPath('/private/tmp/rmx-xl0j7euu/t/fmgate-1orsu9dn')
+scratch = PosixPath('/private/tmp/rmx-xl0j7euu/t/fm-wncd2ozo')
+shape = 'empty-title'
+
+    @pytest.mark.parametrize("shape", sorted(PARITY_SHAPES))
+    def test_ac9_the_lint_refuses_exactly_what_parse_gmd_refuses(gate, scratch, shape):
+        """`bad-frontmatter-type` for `id`/`title` iff `parse_gmd` raises `GmdFrontmatterError`, for
+        the strict, lenient and `memory_ids` parses, and both equal the shape's verdict. RED at base on
+        the list rows (the lint says nothing on a list title and crashes on a list id; the ingester
+        does not refuse). Kills mutations 9, 10 and 12."""
+        text, refused = PARITY_SHAPES[shape]
+        f = _put(scratch / "one" / f"{shape}.md", text)
+        r = _lint(gate, f)
+        lint_refuses = any(i["code"] == "bad-frontmatter-type" for i in _issues(r))
+        verdicts = {}
+        for mode in MODES:
+            try:
+                _parse(f, mode)
+                verdicts[mode] = False
+            except Exception as e:  # noqa: BLE001 -- the verdict is the class
+                verdicts[mode] = type(e).__name__ == "GmdFrontmatterError"
+        assert verdicts == {m: refused for m in MODES}, f"{shape}: parse_gmd refuses {verdicts}"
+>       assert lint_refuses == refused, (
+            f"{shape}: lint bad-frontmatter-type={lint_refuses}, parse_gmd refuses={refused}\n"
+            f"{(r.stdout + r.stderr)[-1500:]}")
+E       AssertionError: empty-title: lint bad-frontmatter-type=True, parse_gmd refuses=False
+E         /private/tmp/rmx-xl0j7euu/t/fm-wncd2ozo/one/empty-title.md:1: error: [bad-frontmatter-type] frontmatter `title` must be a string, got a list: []
+E         
+E         gmd lint: 1 files, 0 GMD docs, 1 errors, 0 warnings [phase 1 doc-level]
+E         
+E       assert True == False
+
+tests/test_gmd_frontmatter_refusal.py:771: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_gmd_frontmatter_refusal.py::test_ac7_the_lint_names_a_list_id_or_title_on_line_1_with_no_traceback[empty-title]
+FAILED tests/test_gmd_frontmatter_refusal.py::test_ac9_the_lint_refuses_exactly_what_parse_gmd_refuses[empty-title]
+2 failed, 25 passed in 3.70s
+exit 1

@@ -1,0 +1,257 @@
+# mini-lane slot=rmxtest1 sha=f43c98424cad5ff14c5d0d53de4359cc996c2861 host=Todds-Mac-mini.local macOS 15.3.2 py=Python 3.14.10 start=2026-11-29 06:13:31 load={ 2.69 2.12 1.70 } nofile=65536
+pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest1/lane/runs/311-green-mut-m04.PMsV/src/refmatrix as checked-hash (bug-037)
+FFFFFFFF                                                                 [100%]
+=================================== FAILURES ===================================
+________ test_ac3_the_ingest_op_result_names_the_skipped_file[list-id] _________
+
+base = PosixPath('/private/tmp/rmx-x2_phkmf/t/b241r2.91c7jy8d'), bad = 'list-id'
+
+    @pytest.mark.parametrize("bad", sorted(BAD))
+    def test_ac3_the_ingest_op_result_names_the_skipped_file(base, bad):
+        """RED at base: list shapes `gmd_pass_failed > 0` (the whole pass fell back to plain docs);
+        non-UTF-8 the missing `gmd_files_skipped` field (bug-258: skipped, said nowhere). Kills
+        mutations 4 and 5 (the daemon route)."""
+        proj, badp = _ingest_tree(base, bad)
+        root, env = _init(proj)
+        _start(root, env)
+        try:
+            r = dm.call(root, "ingest_path", {"path": str(proj)}, timeout=180, retries=0)
+        finally:
+            _rmx(env, "daemon", "stop", timeout=120)
+        assert r.get("ok"), f"the ingest op itself failed: {r}"
+        res = r.get("result") or {}
+        assert res.get("gmd_pass_failed") == 0, (
+            f"the GMD pass failed as a whole over one bad file: {res}")
+        skipped = res.get("gmd_files_skipped")
+>       assert skipped and [p for p, _e in skipped] == [str(badp)], (
+            f"the op result does not name the skipped file in `gmd_files_skipped`: {res}")
+E       AssertionError: the op result does not name the skipped file in `gmd_files_skipped`: {'entities': 4, 'path': '/private/tmp/rmx-x2_phkmf/t/b241r2.91c7jy8d/proj', 'gmd_pass_failed': 0, 'anchors_removed': 0, 'anchors_removed_names': [], 'memory_ownership_errors': [], 'gmd_files_skipped': [], 'gmd_files_covered': 4}
+E       assert ([])
+
+tests/test_gmd_frontmatter_refusal.py:275: AssertionError
+_______ test_ac3_the_ingest_op_result_names_the_skipped_file[list-title] _______
+
+base = PosixPath('/private/tmp/rmx-x2_phkmf/t/b241r2.tlumbt9n')
+bad = 'list-title'
+
+    @pytest.mark.parametrize("bad", sorted(BAD))
+    def test_ac3_the_ingest_op_result_names_the_skipped_file(base, bad):
+        """RED at base: list shapes `gmd_pass_failed > 0` (the whole pass fell back to plain docs);
+        non-UTF-8 the missing `gmd_files_skipped` field (bug-258: skipped, said nowhere). Kills
+        mutations 4 and 5 (the daemon route)."""
+        proj, badp = _ingest_tree(base, bad)
+        root, env = _init(proj)
+        _start(root, env)
+        try:
+            r = dm.call(root, "ingest_path", {"path": str(proj)}, timeout=180, retries=0)
+        finally:
+            _rmx(env, "daemon", "stop", timeout=120)
+        assert r.get("ok"), f"the ingest op itself failed: {r}"
+        res = r.get("result") or {}
+        assert res.get("gmd_pass_failed") == 0, (
+            f"the GMD pass failed as a whole over one bad file: {res}")
+        skipped = res.get("gmd_files_skipped")
+>       assert skipped and [p for p, _e in skipped] == [str(badp)], (
+            f"the op result does not name the skipped file in `gmd_files_skipped`: {res}")
+E       AssertionError: the op result does not name the skipped file in `gmd_files_skipped`: {'entities': 4, 'path': '/private/tmp/rmx-x2_phkmf/t/b241r2.tlumbt9n/proj', 'gmd_pass_failed': 0, 'anchors_removed': 0, 'anchors_removed_names': [], 'memory_ownership_errors': [], 'gmd_files_skipped': [], 'gmd_files_covered': 4}
+E       assert ([])
+
+tests/test_gmd_frontmatter_refusal.py:275: AssertionError
+________ test_ac3_the_ingest_op_result_names_the_skipped_file[non-utf8] ________
+
+base = PosixPath('/private/tmp/rmx-x2_phkmf/t/b241r2.vgvdrk4f')
+bad = 'non-utf8'
+
+    @pytest.mark.parametrize("bad", sorted(BAD))
+    def test_ac3_the_ingest_op_result_names_the_skipped_file(base, bad):
+        """RED at base: list shapes `gmd_pass_failed > 0` (the whole pass fell back to plain docs);
+        non-UTF-8 the missing `gmd_files_skipped` field (bug-258: skipped, said nowhere). Kills
+        mutations 4 and 5 (the daemon route)."""
+        proj, badp = _ingest_tree(base, bad)
+        root, env = _init(proj)
+        _start(root, env)
+        try:
+            r = dm.call(root, "ingest_path", {"path": str(proj)}, timeout=180, retries=0)
+        finally:
+            _rmx(env, "daemon", "stop", timeout=120)
+        assert r.get("ok"), f"the ingest op itself failed: {r}"
+        res = r.get("result") or {}
+        assert res.get("gmd_pass_failed") == 0, (
+            f"the GMD pass failed as a whole over one bad file: {res}")
+        skipped = res.get("gmd_files_skipped")
+>       assert skipped and [p for p, _e in skipped] == [str(badp)], (
+            f"the op result does not name the skipped file in `gmd_files_skipped`: {res}")
+E       AssertionError: the op result does not name the skipped file in `gmd_files_skipped`: {'entities': 4, 'path': '/private/tmp/rmx-x2_phkmf/t/b241r2.vgvdrk4f/proj', 'gmd_pass_failed': 0, 'anchors_removed': 0, 'anchors_removed_names': [], 'memory_ownership_errors': [], 'gmd_files_skipped': [], 'gmd_files_covered': 4}
+E       assert ([])
+
+tests/test_gmd_frontmatter_refusal.py:275: AssertionError
+____ test_ac3_rmx_ingest_names_the_skipped_file_and_exits_1[daemon-list-id] ____
+
+base = PosixPath('/private/tmp/rmx-x2_phkmf/t/b241r2.hq4c8wpp')
+route = 'daemon', bad = 'list-id'
+
+    @pytest.mark.parametrize("bad", ["list-id", "non-utf8"])
+    @pytest.mark.parametrize("route", ["daemon", "in_process"])
+    def test_ac3_rmx_ingest_names_the_skipped_file_and_exits_1(base, route, bad):
+        """`plan-31 D11`: the rest lands, then one `Error:` line naming the file and the count, exit
+        1. RED at base: list id `GMD pass failed (TypeError …) … registered as plain docs`; non-UTF-8
+        exit 0 and no `Error:` line. Kills mutation 4 on both routes."""
+        proj, badp = _ingest_tree(base, bad)
+        root, env = _init(proj)
+        if route == "daemon":
+            _start(root, env)
+        try:
+            r = _rmx(env, "ingest", str(proj))
+        finally:
+            if route == "daemon":
+                _rmx(env, "daemon", "stop", timeout=120)
+        out = r.stdout + r.stderr
+        errs = [ln for ln in out.splitlines() if ln.startswith("Error:")]
+        assert "registered as plain docs" not in out, f"the whole pass fell back:\n{out}"
+>       assert r.returncode == 1, f"`rmx ingest` exited {r.returncode} over a skipped file:\n{out}"
+E       AssertionError: `rmx ingest` exited 0 over a skipped file:
+E           ⋯ code+docs: tldr/tree
+E           ⋯ code+docs: markdown/gmd
+E         ingested 4 entities from /private/tmp/rmx-x2_phkmf/t/b241r2.hq4c8wpp/proj
+E         
+E       assert 0 == 1
+E        +  where 0 = CompletedProcess(args=['/Users/rmxtest1/.venv-lane/bin/rmx', 'ingest', '/private/tmp/rmx-x2_phkmf/t/b241r2.hq4c8wpp/pr...\n  ⋯ code+docs: markdown/gmd\ningested 4 entities from /private/tmp/rmx-x2_phkmf/t/b241r2.hq4c8wpp/proj\n', stderr='').returncode
+
+tests/test_gmd_frontmatter_refusal.py:299: AssertionError
+___ test_ac3_rmx_ingest_names_the_skipped_file_and_exits_1[daemon-non-utf8] ____
+
+base = PosixPath('/private/tmp/rmx-x2_phkmf/t/b241r2.b1ir4uqq')
+route = 'daemon', bad = 'non-utf8'
+
+    @pytest.mark.parametrize("bad", ["list-id", "non-utf8"])
+    @pytest.mark.parametrize("route", ["daemon", "in_process"])
+    def test_ac3_rmx_ingest_names_the_skipped_file_and_exits_1(base, route, bad):
+        """`plan-31 D11`: the rest lands, then one `Error:` line naming the file and the count, exit
+        1. RED at base: list id `GMD pass failed (TypeError …) … registered as plain docs`; non-UTF-8
+        exit 0 and no `Error:` line. Kills mutation 4 on both routes."""
+        proj, badp = _ingest_tree(base, bad)
+        root, env = _init(proj)
+        if route == "daemon":
+            _start(root, env)
+        try:
+            r = _rmx(env, "ingest", str(proj))
+        finally:
+            if route == "daemon":
+                _rmx(env, "daemon", "stop", timeout=120)
+        out = r.stdout + r.stderr
+        errs = [ln for ln in out.splitlines() if ln.startswith("Error:")]
+        assert "registered as plain docs" not in out, f"the whole pass fell back:\n{out}"
+>       assert r.returncode == 1, f"`rmx ingest` exited {r.returncode} over a skipped file:\n{out}"
+E       AssertionError: `rmx ingest` exited 0 over a skipped file:
+E           ⋯ code+docs: tldr/tree
+E           ⋯ code+docs: markdown/gmd
+E         ingested 4 entities from /private/tmp/rmx-x2_phkmf/t/b241r2.b1ir4uqq/proj
+E         
+E       assert 0 == 1
+E        +  where 0 = CompletedProcess(args=['/Users/rmxtest1/.venv-lane/bin/rmx', 'ingest', '/private/tmp/rmx-x2_phkmf/t/b241r2.b1ir4uqq/pr...\n  ⋯ code+docs: markdown/gmd\ningested 4 entities from /private/tmp/rmx-x2_phkmf/t/b241r2.b1ir4uqq/proj\n', stderr='').returncode
+
+tests/test_gmd_frontmatter_refusal.py:299: AssertionError
+__ test_ac3_rmx_ingest_names_the_skipped_file_and_exits_1[in_process-list-id] __
+
+base = PosixPath('/private/tmp/rmx-x2_phkmf/t/b241r2.ddk001ty')
+route = 'in_process', bad = 'list-id'
+
+    @pytest.mark.parametrize("bad", ["list-id", "non-utf8"])
+    @pytest.mark.parametrize("route", ["daemon", "in_process"])
+    def test_ac3_rmx_ingest_names_the_skipped_file_and_exits_1(base, route, bad):
+        """`plan-31 D11`: the rest lands, then one `Error:` line naming the file and the count, exit
+        1. RED at base: list id `GMD pass failed (TypeError …) … registered as plain docs`; non-UTF-8
+        exit 0 and no `Error:` line. Kills mutation 4 on both routes."""
+        proj, badp = _ingest_tree(base, bad)
+        root, env = _init(proj)
+        if route == "daemon":
+            _start(root, env)
+        try:
+            r = _rmx(env, "ingest", str(proj))
+        finally:
+            if route == "daemon":
+                _rmx(env, "daemon", "stop", timeout=120)
+        out = r.stdout + r.stderr
+        errs = [ln for ln in out.splitlines() if ln.startswith("Error:")]
+        assert "registered as plain docs" not in out, f"the whole pass fell back:\n{out}"
+>       assert r.returncode == 1, f"`rmx ingest` exited {r.returncode} over a skipped file:\n{out}"
+E       AssertionError: `rmx ingest` exited 0 over a skipped file:
+E         ingested 4 entities from /private/tmp/rmx-x2_phkmf/t/b241r2.ddk001ty/proj
+E         
+E       assert 0 == 1
+E        +  where 0 = CompletedProcess(args=['/Users/rmxtest1/.venv-lane/bin/rmx', 'ingest', '/private/tmp/rmx-x2_phkmf/t/b241r2.ddk001ty/proj'], returncode=0, stdout='ingested 4 entities from /private/tmp/rmx-x2_phkmf/t/b241r2.ddk001ty/proj\n', stderr='').returncode
+
+tests/test_gmd_frontmatter_refusal.py:299: AssertionError
+_ test_ac3_rmx_ingest_names_the_skipped_file_and_exits_1[in_process-non-utf8] __
+
+base = PosixPath('/private/tmp/rmx-x2_phkmf/t/b241r2.1yg9pwwx')
+route = 'in_process', bad = 'non-utf8'
+
+    @pytest.mark.parametrize("bad", ["list-id", "non-utf8"])
+    @pytest.mark.parametrize("route", ["daemon", "in_process"])
+    def test_ac3_rmx_ingest_names_the_skipped_file_and_exits_1(base, route, bad):
+        """`plan-31 D11`: the rest lands, then one `Error:` line naming the file and the count, exit
+        1. RED at base: list id `GMD pass failed (TypeError …) … registered as plain docs`; non-UTF-8
+        exit 0 and no `Error:` line. Kills mutation 4 on both routes."""
+        proj, badp = _ingest_tree(base, bad)
+        root, env = _init(proj)
+        if route == "daemon":
+            _start(root, env)
+        try:
+            r = _rmx(env, "ingest", str(proj))
+        finally:
+            if route == "daemon":
+                _rmx(env, "daemon", "stop", timeout=120)
+        out = r.stdout + r.stderr
+        errs = [ln for ln in out.splitlines() if ln.startswith("Error:")]
+        assert "registered as plain docs" not in out, f"the whole pass fell back:\n{out}"
+>       assert r.returncode == 1, f"`rmx ingest` exited {r.returncode} over a skipped file:\n{out}"
+E       AssertionError: `rmx ingest` exited 0 over a skipped file:
+E         ingested 4 entities from /private/tmp/rmx-x2_phkmf/t/b241r2.1yg9pwwx/proj
+E         
+E       assert 0 == 1
+E        +  where 0 = CompletedProcess(args=['/Users/rmxtest1/.venv-lane/bin/rmx', 'ingest', '/private/tmp/rmx-x2_phkmf/t/b241r2.1yg9pwwx/proj'], returncode=0, stdout='ingested 4 entities from /private/tmp/rmx-x2_phkmf/t/b241r2.1yg9pwwx/proj\n', stderr='').returncode
+
+tests/test_gmd_frontmatter_refusal.py:299: AssertionError
+_________ test_ac3_the_agent_routes_job_record_names_the_skipped_file __________
+
+base = PosixPath('/private/tmp/rmx-x2_phkmf/t/b241r2.peusb473')
+
+    def test_ac3_the_agent_routes_job_record_names_the_skipped_file(base):
+        """`rmx_ingest` (the verb) -> `ingest_path_start` -> the job record: the same sentence at the
+        top level, as for a failed pass (ruling L114). RED at base: the top-level error is the
+        failed-pass sentence (`GMD pass failed (TypeError …)`)."""
+        from refmatrix.verbs import VERBS
+        proj, badp = _ingest_tree(base, "list-id")
+        root, env = _init(proj)
+        _start(root, env)
+        try:
+            job_id = VERBS["rmx_ingest"].run(root, {"path": str(proj)})["job_id"]
+            job: dict = {}
+            deadline = time.monotonic() + 180
+            while time.monotonic() < deadline:
+                job = VERBS["rmx_ingest_status"].run(root, {"job_id": job_id}).get("job") or {}
+                if job.get("status") != "running":
+                    break
+                time.sleep(0.5)
+            assert job.get("status") != "running", f"the job never finished: {job}"
+        finally:
+            _rmx(env, "daemon", "stop", timeout=120)
+        err = str(job.get("error") or "")
+>       assert "GMD pass skipped 1 markdown file" in err and str(badp) in err, (
+            f"the job record's top-level error does not name the skipped file: {job}")
+E       AssertionError: the job record's top-level error does not name the skipped file: {'id': '8c20d5485b4d', 'status': 'done', 'started_at': 1795961636.345067, 'ended_at': 1795961636.742321, 'files_total': 0, 'files_done': 0, 'current_file': None, 'next_seq': 1, 'result': {'entities': 4, 'path': '/private/tmp/rmx-x2_phkmf/t/b241r2.peusb473/proj', 'gmd_pass_failed': 0, 'anchors_removed': 0, 'anchors_removed_names': [], 'memory_ownership_errors': [], 'gmd_files_skipped': [], 'gmd_files_covered': 4}, 'error': None, 'args': {'targets': None, 'verbose': None, 'as_memory': None, 'memory_mtype': None, 'partition': 'proj'}}
+E       assert ('GMD pass skipped 1 markdown file' in '')
+
+tests/test_gmd_frontmatter_refusal.py:329: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_gmd_frontmatter_refusal.py::test_ac3_the_ingest_op_result_names_the_skipped_file[list-id]
+FAILED tests/test_gmd_frontmatter_refusal.py::test_ac3_the_ingest_op_result_names_the_skipped_file[list-title]
+FAILED tests/test_gmd_frontmatter_refusal.py::test_ac3_the_ingest_op_result_names_the_skipped_file[non-utf8]
+FAILED tests/test_gmd_frontmatter_refusal.py::test_ac3_rmx_ingest_names_the_skipped_file_and_exits_1[daemon-list-id]
+FAILED tests/test_gmd_frontmatter_refusal.py::test_ac3_rmx_ingest_names_the_skipped_file_and_exits_1[daemon-non-utf8]
+FAILED tests/test_gmd_frontmatter_refusal.py::test_ac3_rmx_ingest_names_the_skipped_file_and_exits_1[in_process-list-id]
+FAILED tests/test_gmd_frontmatter_refusal.py::test_ac3_rmx_ingest_names_the_skipped_file_and_exits_1[in_process-non-utf8]
+FAILED tests/test_gmd_frontmatter_refusal.py::test_ac3_the_agent_routes_job_record_names_the_skipped_file
+8 failed in 27.28s
+exit 1

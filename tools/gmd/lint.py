@@ -139,6 +139,9 @@ class Doc:
     rels: list[tuple[int, str, str]] = field(default_factory=list)
     # (line, verb, target_raw)
     external_ids: set[str] = field(default_factory=set)
+    # Its frontmatter `id`/`title`/`name` is a list (`bad-frontmatter-type`): kept out of the
+    # id table, so a list never reaches the `key in docs` lookup.
+    type_refused: bool = False
 
 
 def parse_frontmatter(lines: list[str]) -> tuple[dict, int]:
@@ -180,6 +183,27 @@ def parse_frontmatter(lines: list[str]) -> tuple[dict, int]:
     return fm, body_start
 
 
+# The frontmatter keys whose value must be a string (refmatrix task 31.1 R3). `name:` is the
+# legacy id alias, read only when there is no `id:`.
+FRONTMATTER_STRING_KEYS = ("id", "title")
+
+
+def frontmatter_type_issues(path: Path, fm: dict) -> list[Issue]:
+    """One `bad-frontmatter-type` error on line 1 per frontmatter key whose value is a
+    NON-EMPTY list: `id`, `title`, and `name` when it stands in for an absent `id`. An empty
+    value (`id:`, `id: []`, `title:`) is absent, not an error, as the ingester reads it."""
+    keys = list(FRONTMATTER_STRING_KEYS)
+    if not fm.get("id"):
+        keys.append("name")
+    out = []
+    for key in keys:
+        val = fm.get(key)
+        if isinstance(val, list) and val:
+            out.append(Issue(path, 1, "error", "bad-frontmatter-type",
+                             f"frontmatter `{key}` must be a string, got a list: {val!r}"))
+    return out
+
+
 def parse_doc(path: Path) -> tuple[Doc, list[Issue]]:
     issues: list[Issue] = []
     raw = path.read_text(encoding="utf-8")
@@ -196,6 +220,16 @@ def parse_doc(path: Path) -> tuple[Doc, list[Issue]]:
         shape = id_shape_issue(path, 1, "bad-doc-id", doc.doc_id)
         if shape:
             issues.append(shape)
+    # A non-empty list `id:` or `title:` (or a legacy `name:` read as the id) is an ERROR
+    # (refmatrix task 31.1 R3, bug-255, 2026-11-29). The minimal parser makes strings and
+    # lists only; a list id crashed `main` with a traceback naming no file (`key in docs`),
+    # and a list title passed with 0 errors while the store ingester refused the file. The
+    # rule is the ingester's (`parse_gmd` raises `GmdFrontmatterError`): an empty value is
+    # absent on both sides. A refused doc keeps its other doc-level checks but stays out of
+    # the id table cross-doc links resolve against (`main._ingest`).
+    for issue in frontmatter_type_issues(path, fm):
+        issues.append(issue)
+        doc.type_refused = True
     doc.gmd_version = fm.get("gmd")
     # Memory files are GMD-equivalent even when the legacy frontmatter
     # never set `gmd:`. Detect via the memory marker the
@@ -736,7 +770,7 @@ def main(argv: list[str]) -> int:
             return
         if report_issues:
             all_issues.extend(issues)
-        if doc.gmd_version is None:
+        if doc.gmd_version is None or doc.type_refused:
             return
         key = doc.doc_id or f.stem
         if key in docs:

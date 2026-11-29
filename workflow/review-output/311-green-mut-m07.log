@@ -1,0 +1,137 @@
+# mini-lane slot=rmxtest1 sha=73240515917cd4337ac2fef103759125175de98c host=Todds-Mac-mini.local macOS 15.3.2 py=Python 3.14.10 start=2026-11-29 06:14:38 load={ 2.28 2.16 1.75 } nofile=65536
+pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest1/lane/runs/311-green-mut-m07.MDEu/src/refmatrix as checked-hash (bug-037)
+FFFF                                                                     [100%]
+=================================== FAILURES ===================================
+_ test_ac4_flush_queue_refuses_the_file_twice_keeps_its_rows_and_syncs_the_rest[list-title] _
+
+sync_env = <function sync_env.<locals>.make at 0x103e741a0>, bad = 'list-title'
+
+    @pytest.mark.parametrize("bad", ["list-title", "non-utf8"])
+    def test_ac4_flush_queue_refuses_the_file_twice_keeps_its_rows_and_syncs_the_rest(sync_env, bad):
+        """`_sync_paths` through `flush_queue`, two flushes, then the fix. RED at base: list title
+        `TypeError: expected string or bytes-like object, got 'list'` out of `_sync_paths`; non-UTF-8
+        no `gmd_refused` (the skip is silent). Kills mutations 6, 7, 15, 16 and 17; with R1 alone the
+        second flush is RED (0 paths touched, no refusal: `#fact-b1-probe` arm A)."""
+        _base, proj, root, p = sync_env("ac4q-")
+        a = p["a"]
+        before = _a_state(root, a)
+        _edit_batch(p, bad)
+        syncmod.enqueue(root, [str(p["a"]), str(p["c"]), str(p["e"])])
+        r1 = _flush(root, proj)
+        _assert_refused_and_kept(root, a, before, r1.get("gmd_refused"), "flush 1")
+        assert _mentions_term(root, "cdoc", "quokka") and _mentions_term(root, "edoc", "narwhal"), (
+            "the good docs of the batch were not synced")
+>       with pytest.raises(Exception) as ei:
+             ^^^^^^^^^^^^^^^^^^^^^^^^
+E       Failed: DID NOT RAISE <class 'Exception'>
+
+tests/test_gmd_frontmatter_refusal.py:472: Failed
+_ test_ac4_flush_queue_refuses_the_file_twice_keeps_its_rows_and_syncs_the_rest[non-utf8] _
+
+sync_env = <function sync_env.<locals>.make at 0x1091cee50>, bad = 'non-utf8'
+
+    @pytest.mark.parametrize("bad", ["list-title", "non-utf8"])
+    def test_ac4_flush_queue_refuses_the_file_twice_keeps_its_rows_and_syncs_the_rest(sync_env, bad):
+        """`_sync_paths` through `flush_queue`, two flushes, then the fix. RED at base: list title
+        `TypeError: expected string or bytes-like object, got 'list'` out of `_sync_paths`; non-UTF-8
+        no `gmd_refused` (the skip is silent). Kills mutations 6, 7, 15, 16 and 17; with R1 alone the
+        second flush is RED (0 paths touched, no refusal: `#fact-b1-probe` arm A)."""
+        _base, proj, root, p = sync_env("ac4q-")
+        a = p["a"]
+        before = _a_state(root, a)
+        _edit_batch(p, bad)
+        syncmod.enqueue(root, [str(p["a"]), str(p["c"]), str(p["e"])])
+        r1 = _flush(root, proj)
+        _assert_refused_and_kept(root, a, before, r1.get("gmd_refused"), "flush 1")
+        assert _mentions_term(root, "cdoc", "quokka") and _mentions_term(root, "edoc", "narwhal"), (
+            "the good docs of the batch were not synced")
+>       with pytest.raises(Exception) as ei:
+             ^^^^^^^^^^^^^^^^^^^^^^^^
+E       Failed: DID NOT RAISE <class 'Exception'>
+
+tests/test_gmd_frontmatter_refusal.py:472: Failed
+_ test_ac4_rmx_sync_names_the_refused_file_exits_1_and_refuses_it_again[list-title] _
+
+sync_env = <function sync_env.<locals>.make at 0x1091cf270>, bad = 'list-title'
+
+    @pytest.mark.parametrize("bad", ["list-title", "non-utf8"])
+    def test_ac4_rmx_sync_names_the_refused_file_exits_1_and_refuses_it_again(sync_env, bad):
+        """`rmx sync -f` in process (no daemon), twice, then the fix. RED at base: list title the
+        `TypeError` out of `_sync_paths` (a traceback, not an `Error:` line); non-UTF-8 exit 0. Kills
+        mutations 6 and 7 (the CLI line) and 16 (the second run finds the file stamped)."""
+        _base, proj, root, p = sync_env("ac4c-")
+        a = p["a"]
+        before = _a_state(root, a)
+        _edit_batch(p, bad)
+        files = [x for k in ("a", "c", "e") for x in ("-f", str(p[k]))]
+        r = _cli(proj, root, "sync", "--project-root", str(proj), *files)
+>       _assert_cli_refused(r, a, "run 1")
+
+tests/test_gmd_frontmatter_refusal.py:517: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+r = CompletedProcess(args=['/Users/rmxtest1/.venv-lane/bin/python', '-m', 'refmatrix.cli', 'sync', '--project-root', '/pri...ate/tmp/rmx-zo_11jjf/t/ac4c-9ltj5_fv/proj/docs/e.md'], returncode=0, stdout='synced +2 ~0 -0 (touched=2)\n', stderr='')
+a = PosixPath('/private/tmp/rmx-zo_11jjf/t/ac4c-9ltj5_fv/proj/docs/a.md')
+what = 'run 1'
+
+    def _assert_cli_refused(r: subprocess.CompletedProcess, a: Path, what: str) -> None:
+        text = f"exit {r.returncode}\nstdout:\n{r.stdout}\nstderr:\n{r.stderr}"
+        assert "Traceback (most recent call last)" not in r.stderr, f"{what}: a crash\n{text}"
+>       assert r.returncode == 1, f"{what}: `rmx sync` exited {r.returncode} over a refused file\n{text}"
+E       AssertionError: run 1: `rmx sync` exited 0 over a refused file
+E         exit 0
+E         stdout:
+E         synced +2 ~0 -0 (touched=2)
+E         
+E         stderr:
+E         
+E       assert 0 == 1
+E        +  where 0 = CompletedProcess(args=['/Users/rmxtest1/.venv-lane/bin/python', '-m', 'refmatrix.cli', 'sync', '--project-root', '/pri...ate/tmp/rmx-zo_11jjf/t/ac4c-9ltj5_fv/proj/docs/e.md'], returncode=0, stdout='synced +2 ~0 -0 (touched=2)\n', stderr='').returncode
+
+tests/test_gmd_frontmatter_refusal.py:500: AssertionError
+_ test_ac4_rmx_sync_names_the_refused_file_exits_1_and_refuses_it_again[non-utf8] _
+
+sync_env = <function sync_env.<locals>.make at 0x1091cee50>, bad = 'non-utf8'
+
+    @pytest.mark.parametrize("bad", ["list-title", "non-utf8"])
+    def test_ac4_rmx_sync_names_the_refused_file_exits_1_and_refuses_it_again(sync_env, bad):
+        """`rmx sync -f` in process (no daemon), twice, then the fix. RED at base: list title the
+        `TypeError` out of `_sync_paths` (a traceback, not an `Error:` line); non-UTF-8 exit 0. Kills
+        mutations 6 and 7 (the CLI line) and 16 (the second run finds the file stamped)."""
+        _base, proj, root, p = sync_env("ac4c-")
+        a = p["a"]
+        before = _a_state(root, a)
+        _edit_batch(p, bad)
+        files = [x for k in ("a", "c", "e") for x in ("-f", str(p[k]))]
+        r = _cli(proj, root, "sync", "--project-root", str(proj), *files)
+>       _assert_cli_refused(r, a, "run 1")
+
+tests/test_gmd_frontmatter_refusal.py:517: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+r = CompletedProcess(args=['/Users/rmxtest1/.venv-lane/bin/python', '-m', 'refmatrix.cli', 'sync', '--project-root', '/pri...ate/tmp/rmx-zo_11jjf/t/ac4c-_yypl8sy/proj/docs/e.md'], returncode=0, stdout='synced +2 ~0 -0 (touched=2)\n', stderr='')
+a = PosixPath('/private/tmp/rmx-zo_11jjf/t/ac4c-_yypl8sy/proj/docs/a.md')
+what = 'run 1'
+
+    def _assert_cli_refused(r: subprocess.CompletedProcess, a: Path, what: str) -> None:
+        text = f"exit {r.returncode}\nstdout:\n{r.stdout}\nstderr:\n{r.stderr}"
+        assert "Traceback (most recent call last)" not in r.stderr, f"{what}: a crash\n{text}"
+>       assert r.returncode == 1, f"{what}: `rmx sync` exited {r.returncode} over a refused file\n{text}"
+E       AssertionError: run 1: `rmx sync` exited 0 over a refused file
+E         exit 0
+E         stdout:
+E         synced +2 ~0 -0 (touched=2)
+E         
+E         stderr:
+E         
+E       assert 0 == 1
+E        +  where 0 = CompletedProcess(args=['/Users/rmxtest1/.venv-lane/bin/python', '-m', 'refmatrix.cli', 'sync', '--project-root', '/pri...ate/tmp/rmx-zo_11jjf/t/ac4c-_yypl8sy/proj/docs/e.md'], returncode=0, stdout='synced +2 ~0 -0 (touched=2)\n', stderr='').returncode
+
+tests/test_gmd_frontmatter_refusal.py:500: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_gmd_frontmatter_refusal.py::test_ac4_flush_queue_refuses_the_file_twice_keeps_its_rows_and_syncs_the_rest[list-title]
+FAILED tests/test_gmd_frontmatter_refusal.py::test_ac4_flush_queue_refuses_the_file_twice_keeps_its_rows_and_syncs_the_rest[non-utf8]
+FAILED tests/test_gmd_frontmatter_refusal.py::test_ac4_rmx_sync_names_the_refused_file_exits_1_and_refuses_it_again[list-title]
+FAILED tests/test_gmd_frontmatter_refusal.py::test_ac4_rmx_sync_names_the_refused_file_exits_1_and_refuses_it_again[non-utf8]
+4 failed in 4.05s
+exit 1

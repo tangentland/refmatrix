@@ -26,6 +26,16 @@ the store through the bridge, not the ignore-spec walk) must be INCLUDED by
 from the doc's project root (the nearest `.refmatrix/` above it, else the nearest `.git`, else
 this script's checkout). A doc it excludes is an error naming the file and the rule.
 
+FRONTMATTER-TYPE PARITY (task 31.1 R5, bug-255, 2026-11-29). The same two parsers, on which
+frontmatter types are legal: a list `id:` crashed the lint and a list `title:` passed it, while
+the ingester's batch raised on both. Now both refuse a non-empty list `id` or `title`, and for
+every file in scope -- before a file the lint does not treat as GMD is skipped, since the
+ingester refuses a plain file too -- the lint's `bad-frontmatter-type` error (read from
+`lint.parse_doc`'s own issues) is compared with `parse_gmd` raising `GmdFrontmatterError`. Both
+refuse: the lint's error line is the report, and nothing is added here. One side only: a
+`[frontmatter-parity]` error naming the file and which side refused. Any other raise stays a
+`[parity-parse-fail]`.
+
 This script is refmatrix-specific (it imports `refmatrix`), so it lives in `scripts/`, not in the
 vendored `tools/gmd/` mirror (spec #d6), and runs under `.venv-eval/bin/python`.
 """
@@ -43,13 +53,32 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 from refmatrix.ingest import find_project_root, ignore_reason  # noqa: E402
-from refmatrix.ingest_gmd import parse_gmd  # noqa: E402
+from refmatrix.ingest_gmd import MEMORY_INDEX_FILES, GmdFrontmatterError, parse_gmd  # noqa: E402
 
 LINT_PATH = ROOT / "tools" / "gmd" / "lint.py"
 _AUTO_ID = re.compile(r"^_h\d+(?:_\d+)?$")
 
 Divergence = tuple[Path, set, set]  # (path, lint-only ids, ingester-only ids)
 Exclusion = tuple[Path, str]         # (path, the ingest rule that excludes it)
+FrontmatterSplit = tuple[Path, str, str]  # (path, "lint only" | "ingester only", what it said)
+
+# The keys both sides type (task 31.1 R1/R3). The lint also refuses a list legacy `name:`; the
+# ingester does not read `name:`, so that refusal is lint-only by design and not compared.
+_TYPED_KEYS = ("id", "title")
+_REFUSED_KEY = re.compile(r"frontmatter `([^`]+)`")
+
+
+def _lint_refusal(issues) -> "str | None":
+    """The lint's `bad-frontmatter-type` message for `id` or `title`, from `parse_doc`'s own
+    issues, or None. Read from the issues and nowhere else, so the gate compares what the lint
+    REPORTS (a lint that lost the check is exactly what this must catch)."""
+    for i in issues:
+        if i.code != "bad-frontmatter-type":
+            continue
+        m = _REFUSED_KEY.search(i.msg)
+        if m and m.group(1) in _TYPED_KEYS:
+            return i.msg
+    return None
 
 
 def _project_root(f: Path) -> Path:
@@ -97,11 +126,17 @@ def _ingest_ids(path: Path, *, memory: bool) -> set[str] | None:
     return {n.id for n in doc.nodes if n.id != "__root__" and not _AUTO_ID.match(n.id)}
 
 
-def scan(paths, memory_dirs=(), exclusions: "list[Exclusion] | None" = None
+def scan(paths, memory_dirs=(), exclusions: "list[Exclusion] | None" = None,
+         frontmatter: "list[FrontmatterSplit] | None" = None,
          ) -> tuple[list[Divergence], list[tuple[Path, str]]]:
     """Return (divergences, failures). A failure is a file either parser raised on: it is
     reported, never skipped. With `exclusions`, every GMD doc of `paths` (never of
-    `memory_dirs`) that the ingest excludes is appended to it as (path, rule) -- bug-216 R3."""
+    `memory_dirs`) that the ingest excludes is appended to it as (path, rule) -- bug-216 R3.
+
+    Every file in scope, GMD to the lint or not, is first checked for frontmatter-type parity
+    (task 31.1 R5): a file only one side refuses is appended to `frontmatter` as (path, side,
+    what that side said), or to `failures` when no list is passed, so a split is never
+    silent. A file both sides refuse is skipped: the lint's own error line reports it."""
     lint = _load_lint()
     divergences: list[Divergence] = []
     failures: list[tuple[Path, str]] = []
@@ -116,9 +151,35 @@ def scan(paths, memory_dirs=(), exclusions: "list[Exclusion] | None" = None
                 continue
             seen.add(key)
             try:
-                ldoc, _issues = lint.parse_doc(f)
+                ldoc, issues = lint.parse_doc(f)
             except Exception as e:  # lint reports this as parse-fail; parity reports it too
                 failures.append((f, f"lint.parse_doc raised {type(e).__name__}: {e}"))
+                continue
+            # The ingester's verdict on EVERY file, before the not-GMD skip below (31.1 R5):
+            # `parse_gmd` types the frontmatter before its `gmd`-key test, so it refuses a
+            # plain file too, and a comparison over lint-GMD files only would miss the split.
+            # A memory dir's flat index is the one exception: the bridge never parses it
+            # (`_parse_memory_walk` skips `MEMORY_INDEX_FILES` before its parse), so the
+            # ingester has no verdict on it, and it keeps the pre-31.1 path below.
+            ing = ing_err = None
+            asked = not (memory and f.name in MEMORY_INDEX_FILES)
+            ing_refusal: "str | None" = None
+            if asked:
+                try:
+                    ing = _ingest_ids(f, memory=memory)
+                except GmdFrontmatterError as e:
+                    ing_refusal = str(e)
+                except Exception as e:  # noqa: BLE001 -- reported below, never skipped
+                    ing_err = e
+            lint_refusal = _lint_refusal(issues) if asked else None
+            if lint_refusal or ing_refusal:
+                if not (lint_refusal and ing_refusal):
+                    split = ((f, "lint only", lint_refusal) if lint_refusal
+                             else (f, "ingester only", ing_refusal))
+                    if frontmatter is not None:
+                        frontmatter.append(split)
+                    else:
+                        failures.append((f, f"frontmatter-parity: {split[1]}: {split[2]}"))
                 continue
             if ldoc.gmd_version is None:
                 continue  # not GMD to lint (and lint says so itself, as an error or opt-out)
@@ -127,10 +188,13 @@ def scan(paths, memory_dirs=(), exclusions: "list[Exclusion] | None" = None
                 if why is not None:
                     exclusions.append((f, why))
             lint_ids = set(ldoc.node_ids)
-            try:
-                ing = _ingest_ids(f, memory=memory)
-            except Exception as e:
-                failures.append((f, f"parse_gmd raised {type(e).__name__}: {e}"))
+            if not asked:
+                try:
+                    ing = _ingest_ids(f, memory=memory)
+                except Exception as e:  # noqa: BLE001 -- reported, never skipped
+                    ing_err = e
+            if ing_err is not None:
+                failures.append((f, f"parse_gmd raised {type(ing_err).__name__}: {ing_err}"))
                 continue
             # Lint treats the file as GMD and the ingester does not: every lint id is then
             # absent from the store, which is a divergence, not a skip.
@@ -173,19 +237,27 @@ def main(argv: list[str]) -> int:
         print("usage: check-gmd-parity.py <path>... [--memory-dir <dir>]...", file=sys.stderr)
         return 2
     exclusions: list[Exclusion] = []
-    divergences, failures = scan(paths, mem, exclusions)
+    frontmatter: list[FrontmatterSplit] = []
+    divergences, failures = scan(paths, mem, exclusions, frontmatter)
     for p, lint_only, ing_only in divergences:
         print(f"{p}: error: [anchor-parity] lint and the store ingester disagree — "
               f"lint-only: {sorted(lint_only) or '-'}; ingester-only: {sorted(ing_only) or '-'}")
     for p, msg in failures:
         print(f"{p}: error: [parity-parse-fail] {msg}")
+    for p, side, said in frontmatter:
+        refuser, other = (("the lint", "parse_gmd") if side == "lint only"
+                          else ("parse_gmd", "the lint"))
+        print(f"{p}: error: [frontmatter-parity] {side}: {refuser} refuses the frontmatter "
+              f"type ({said}) and {other} accepts it; lint and the store ingester must refuse "
+              f"the same files")
     for p, why in exclusions:
         print(f"{p}: error: [ingest-scope] a linted GMD doc the store ingest excludes, by "
               f"{why} — its anchors resolve for lint and dangle in the graph; re-include it "
               f"(`!<path>` in .refmatrix/.refmatrix_ignore) or take it out of the lint scope")
-    n = len(divergences) + len(failures) + len(exclusions)
+    n = len(divergences) + len(failures) + len(exclusions) + len(frontmatter)
     print(f"gmd parity: {len(divergences)} divergent doc(s), {len(failures)} parse failure(s), "
-          f"{len(exclusions)} doc(s) outside the ingest scope",
+          f"{len(exclusions)} doc(s) outside the ingest scope, "
+          f"{len(frontmatter)} frontmatter-type split(s)",
           file=sys.stderr if n else sys.stdout)
     return 1 if n else 0
 

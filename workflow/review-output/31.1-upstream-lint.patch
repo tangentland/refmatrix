@@ -1,0 +1,178 @@
+diff --git a/SPEC.md b/SPEC.md
+index 29e3e3d..7594402 100644
+--- a/SPEC.md
++++ b/SPEC.md
+@@ -39,6 +39,11 @@ Reserved keys:
+ 
+ All other keys are user-defined and preserved verbatim.
+ 
++`id` and `title` are strings. A non-empty list for either (`id: [a, b]`, or `id:` followed by
++`- a` items) is an error (`bad-frontmatter-type`), and an ingester refuses the file rather than
++guessing which element is meant; a legacy `name:` read as the id follows the same rule. An empty
++value (`id:`, `id: []`, `title:`) is absent: the fallback id (the filename stem) and title apply.
++
+ ### Project namespace {#project-namespace}
+ 
+ `id` is unique *within a project*, so the project is what makes an id globally
+diff --git a/lint.py b/lint.py
+index 8380327..3c38a45 100755
+--- a/lint.py
++++ b/lint.py
+@@ -139,6 +139,9 @@ class Doc:
+     rels: list[tuple[int, str, str]] = field(default_factory=list)
+     # (line, verb, target_raw)
+     external_ids: set[str] = field(default_factory=set)
++    # Its frontmatter `id`/`title`/`name` is a list (`bad-frontmatter-type`): kept out of the
++    # id table, so a list never reaches the `key in docs` lookup.
++    type_refused: bool = False
+ 
+ 
+ def parse_frontmatter(lines: list[str]) -> tuple[dict, int]:
+@@ -180,6 +183,27 @@ def parse_frontmatter(lines: list[str]) -> tuple[dict, int]:
+     return fm, body_start
+ 
+ 
++# The frontmatter keys whose value must be a string (refmatrix task 31.1 R3). `name:` is the
++# legacy id alias, read only when there is no `id:`.
++FRONTMATTER_STRING_KEYS = ("id", "title")
++
++
++def frontmatter_type_issues(path: Path, fm: dict) -> list[Issue]:
++    """One `bad-frontmatter-type` error on line 1 per frontmatter key whose value is a
++    NON-EMPTY list: `id`, `title`, and `name` when it stands in for an absent `id`. An empty
++    value (`id:`, `id: []`, `title:`) is absent, not an error, as the ingester reads it."""
++    keys = list(FRONTMATTER_STRING_KEYS)
++    if not fm.get("id"):
++        keys.append("name")
++    out = []
++    for key in keys:
++        val = fm.get(key)
++        if isinstance(val, list) and val:
++            out.append(Issue(path, 1, "error", "bad-frontmatter-type",
++                             f"frontmatter `{key}` must be a string, got a list: {val!r}"))
++    return out
++
++
+ def parse_doc(path: Path) -> tuple[Doc, list[Issue]]:
+     issues: list[Issue] = []
+     raw = path.read_text(encoding="utf-8")
+@@ -196,6 +220,16 @@ def parse_doc(path: Path) -> tuple[Doc, list[Issue]]:
+         shape = id_shape_issue(path, 1, "bad-doc-id", doc.doc_id)
+         if shape:
+             issues.append(shape)
++    # A non-empty list `id:` or `title:` (or a legacy `name:` read as the id) is an ERROR
++    # (refmatrix task 31.1 R3, bug-255, 2026-11-29). The minimal parser makes strings and
++    # lists only; a list id crashed `main` with a traceback naming no file (`key in docs`),
++    # and a list title passed with 0 errors while the store ingester refused the file. The
++    # rule is the ingester's (`parse_gmd` raises `GmdFrontmatterError`): an empty value is
++    # absent on both sides. A refused doc keeps its other doc-level checks but stays out of
++    # the id table cross-doc links resolve against (`main._ingest`).
++    for issue in frontmatter_type_issues(path, fm):
++        issues.append(issue)
++        doc.type_refused = True
+     doc.gmd_version = fm.get("gmd")
+     # Memory files are GMD-equivalent even when the legacy frontmatter
+     # never set `gmd:`. Detect via the memory marker the
+@@ -736,7 +770,7 @@ def main(argv: list[str]) -> int:
+             return
+         if report_issues:
+             all_issues.extend(issues)
+-        if doc.gmd_version is None:
++        if doc.gmd_version is None or doc.type_refused:
+             return
+         key = doc.doc_id or f.stem
+         if key in docs:
+diff --git a/scripts/test-lint-gates.py b/scripts/test-lint-gates.py
+index 9657b02..e56f63f 100755
+--- a/scripts/test-lint-gates.py
++++ b/scripts/test-lint-gates.py
+@@ -35,6 +35,13 @@ So the gates get a behaviour test, upstream, in the repo that owns the linter:
+      2026-11-29: its repository gate stood at 93 warnings nobody read). The
+      save-state type rmx writes, `session/recall-state`, is a known memory type;
+      a mistyped one still warns, and fails under `--strict`.
++  5. A frontmatter `id:` or `title:` that is a non-empty LIST is an error,
++     `bad-frontmatter-type`, on line 1, naming the key, with no traceback
++     (refmatrix task 31.1 R3, bug-255, 2026-11-29). A list id crashed lint with
++     a traceback that named no file, and a list title passed with 0 errors,
++     while the store ingester refused both. A legacy `name:` standing in for
++     the id gets the same error; an EMPTY value is absent, not an error, on
++     both sides.
+ 
+ Stdlib only, no pytest: this runs in CI next to `lint-gmd.sh`, which is plain
+ bash and python3. Exits 0 when every case holds, 1 with a report otherwise.
+@@ -141,6 +148,19 @@ DBL_WIKILINK = doc("- see ``[[#nowhere]]`` here {#y}\n")
+ QUOTED_HEADING = doc("## The `{#x}` form {#real}\n\nBody.\n")
+ DBL_HEADING = doc("## The ``{#x}`` form {#y}\n\nBody.\n")
+ 
++# Frontmatter types (refmatrix task 31.1 R3): `id` / `title` are strings.
++def front(fields: str) -> str:
++    return '---\ngmd: "0.1"\n' + fields + 'tags: [t]\n---\n\n# T {#root}\n\nBody.\n'
++
++
++LIST_ID_INLINE = front('id: [a, b]\ntitle: "t"\n')
++LIST_ID_ITEMS = front('id:\n  - a\n  - b\ntitle: "t"\n')
++LIST_TITLE_INLINE = front('id: lti\ntitle: [a, b]\n')
++LIST_TITLE_ITEMS = front('id: lts\ntitle:\n  - a\n  - b\n')
++LIST_NAME_NO_ID = front('name: [a, b]\ntitle: "t"\n')
++EMPTY_ID = front('id:\ntitle: "t"\n')
++EMPTY_TITLE = front('id: et\ntitle:\n')
++
+ # --strict and the memory-type enum (refmatrix task 31.4).
+ UNKNOWN_VERB = doc("## Sec {#sec}\n\nrel: depnds-on -> [[#root]]\n")
+ 
+@@ -203,6 +223,19 @@ CASES = [
+      DBL_WIKILINK, False, ""),
+ ]
+ 
++# (name, filename, content, key named by the error or None for "no such error")
++# — each checked for exit status, the line-1 error naming the key, and NO
++# traceback (the list id crashed lint before refmatrix 31.1).
++FRONTMATTER_CASES = [
++    ("a list id is a bad-frontmatter-type error", "lid.md", LIST_ID_INLINE, "id"),
++    ("a list id as items is an error", "lidi.md", LIST_ID_ITEMS, "id"),
++    ("a list title is an error", "lt.md", LIST_TITLE_INLINE, "title"),
++    ("a list title as items is an error", "lti.md", LIST_TITLE_ITEMS, "title"),
++    ("a list legacy name with no id is an error", "ln.md", LIST_NAME_NO_ID, "name"),
++    ("an empty id is absent, not an error", "eid.md", EMPTY_ID, None),
++    ("an empty title is absent, not an error", "et.md", EMPTY_TITLE, None),
++]
++
+ # (name, filename, content, lint flags, must_fail, must_mention) — as CASES, with
+ # flags. "fail" is the exit code; a passing case must also print no warning.
+ STRICT_CASES = [
+@@ -295,6 +328,25 @@ def main() -> int:
+                     f"{name}: output does not mention {must_mention!r}\n{out.strip()}")
+             doc.unlink()
+ 
++        for name, fname, content, key in FRONTMATTER_CASES:
++            doc = Path(td) / fname
++            doc.write_text(content)
++            code, out = run(doc)
++            doc.unlink()
++            hits = [ln for ln in out.splitlines() if "[bad-frontmatter-type]" in ln]
++            if "Traceback" in out:
++                failures.append(f"{name}: lint crashed\n{out.strip()}")
++            elif key is None:
++                if hits or code != 0:
++                    failures.append(f"{name}: expected clean, got exit {code}\n{out.strip()}")
++            elif code != 1 or len(hits) != 1:
++                failures.append(f"{name}: expected exit 1 and one bad-frontmatter-type "
++                                f"error, got exit {code}\n{out.strip()}")
++            elif (f"{fname}:1: error: [bad-frontmatter-type]" not in hits[0]
++                  or f"`{key}`" not in hits[0]):
++                failures.append(f"{name}: the error is not on line 1 naming `{key}`: "
++                                f"{hits[0]}")
++
+         lint_mod = _load("_gmd_lint_under_test", LINT)
+         for name, content, present, absent in NODE_CASES:
+             doc = Path(td) / "nodes.md"
+@@ -335,7 +387,8 @@ def main() -> int:
+                     f"{name}: slice title {n.title!r} must contain {title_has!r}"
+                     + (f" and not {title_lacks!r}" if title_lacks else ""))
+ 
+-    total = len(CASES) + len(STRICT_CASES) + len(NODE_CASES) + len(SLICE_CASES)
++    total = (len(CASES) + len(STRICT_CASES) + len(FRONTMATTER_CASES) + len(NODE_CASES)
++             + len(SLICE_CASES))
+     if failures:
+         print(f"lint gates: {len(failures)} of {total} FAILED\n")
+         for f in failures:

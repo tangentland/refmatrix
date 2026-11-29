@@ -1443,10 +1443,22 @@ def gmd_pass_failure_message(result: dict, path) -> "str | None":
     `result` carries `entities`, `gmd_pass_failed` and `gmd_pass_error` (the daemon's
     `ingest_path` op result). The CLI renders it as its `Error:` line (exit 1) and the daemon's
     `ingest_path_start` job as its `error` (ch-bsd r2 #m2, ruling L114): one condition, one
-    verdict and one wording on both routes."""
+    verdict and one wording on both routes.
+
+    A pass that ran but SKIPPED files (task 31.1 R2 `#r2-ingest`, `plan-31 D11`): `result`'s
+    `gmd_files_skipped` (`[path, error]` each) and `gmd_files_covered` (the files the pass was
+    given) give the skip sentence instead: the rest of the batch landed, and the command still
+    fails naming each file, the shape of a failed pass. Before 31.1 such a file (a non-UTF-8
+    one) was skipped and said nowhere on `rmx ingest` (bug-258)."""
     failed = int(result.get("gmd_pass_failed") or 0)
     if not failed:
-        return None
+        skipped = [list(r) for r in (result.get("gmd_files_skipped") or [])]
+        if not skipped:
+            return None
+        rest = max(0, int(result.get("gmd_files_covered") or 0) - len(skipped))
+        named = " | ".join(f"{p}: {' '.join(str(e).split())}" for p, e in skipped)
+        return (f"GMD pass skipped {len(skipped)} markdown file(s) under {path}: {named}; "
+                f"the other {rest} were GMD-parsed. Fix the file(s) and re-run.")
     err = result.get("gmd_pass_error")
     why = " ".join(str(err).split()) if err else "cause in daemon.stderr.log"
     return (f"GMD pass failed ({why}): {failed} markdown file(s) under {path} were "
@@ -1534,6 +1546,14 @@ def _ingest_markdown_gmd(s: Store, root: Path, *, ignore_root: "Path | None" = N
         s.gmd_memory_ownership_refused = (
             list(getattr(s, "gmd_memory_ownership_refused", []))
             + [list(r) for r in st.memory_ownership_refused])
+        # Files the pass's per-file guard skipped (task 31.1 R2 `#r2-ingest`, bug-258): a
+        # refused frontmatter (`GmdFrontmatterError`) or a non-UTF-8 file. They were counted on
+        # `st` and printed nowhere on this route. They ride back on the store beside the
+        # failure count, `[path, error]` each, with the number of files this pass covered, so
+        # `gmd_pass_failure_message` can say how many of the rest were GMD-parsed.
+        skipped = [[str(p), e] for p, e in st.skipped_unparseable]
+        s.gmd_files_skipped = list(getattr(s, "gmd_files_skipped", [])) + skipped
+        s.gmd_files_covered = getattr(s, "gmd_files_covered", 0) + len(gmd_paths)
     except Exception as exc:  # noqa: BLE001 — printed, counted, and the files kept
         print(f"rmx ingest: GMD pass failed ({type(exc).__name__}: {exc}); "
               f"registering {len(gmd_paths)} markdown file(s) as plain docs",

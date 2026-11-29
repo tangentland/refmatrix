@@ -1,0 +1,42 @@
+# R0 frontmatter_probe_a.py at green (7f86067a, git archive), 2026-11-29, green-311
+id_inline_list         docs_strict   | parse RAISED GmdFrontmatterError: frontmatter `id` must be a string, got a list: ['a', 'b'] | ingest: OK docs=1 unparseable=1 non_gmd=0 good_row=yes doc_rows=['good']
+id_inline_list         docs_lenient  | parse RAISED GmdFrontmatterError: frontmatter `id` must be a string, got a list: ['a', 'b'] | ingest: OK docs=1 unparseable=1 non_gmd=0 good_row=yes doc_rows=['good']
+id_inline_list         memory        | parse RAISED GmdFrontmatterError: frontmatter `id` must be a string, got a list: ['a', 'b'] | ingest: OK docs=1 unparseable=1 non_gmd=0 good_row=yes doc_rows=['good']
+id_inline_list         dry-run       | plan_memory_refresh OK
+id_block_list          docs_strict   | parse RAISED GmdFrontmatterError: frontmatter `id` must be a string, got a list: ['a', 'b'] | ingest: OK docs=1 unparseable=1 non_gmd=0 good_row=yes doc_rows=['good']
+id_block_list          docs_lenient  | parse RAISED GmdFrontmatterError: frontmatter `id` must be a string, got a list: ['a', 'b'] | ingest: OK docs=1 unparseable=1 non_gmd=0 good_row=yes doc_rows=['good']
+id_block_list          memory        | parse RAISED GmdFrontmatterError: frontmatter `id` must be a string, got a list: ['a', 'b'] | ingest: OK docs=1 unparseable=1 non_gmd=0 good_row=yes doc_rows=['good']
+id_block_list          dry-run       | plan_memory_refresh OK
+id_empty               docs_strict   | parse ok doc_id='bad' title='bad' | ingest: OK docs=2 unparseable=0 non_gmd=0 good_row=yes doc_rows=['bad', 'good']
+id_empty               docs_lenient  | parse ok doc_id='bad.md' title='bad' | ingest: OK docs=2 unparseable=0 non_gmd=0 good_row=yes doc_rows=['docs/bad.md', 'good']
+id_empty               memory        | parse ok doc_id='bad' title='bad' | ingest: OK docs=2 unparseable=0 non_gmd=0 good_row=yes doc_rows=['bad', 'good']
+id_empty               dry-run       | plan_memory_refresh OK
+id_empty_brackets      docs_strict   | parse ok doc_id='bad' title='bad' | ingest: OK docs=2 unparseable=0 non_gmd=0 good_row=yes doc_rows=['bad', 'good']
+id_empty_brackets      docs_lenient  | parse ok doc_id='bad.md' title='bad' | ingest: OK docs=2 unparseable=0 non_gmd=0 good_row=yes doc_rows=['docs/bad.md', 'good']
+id_empty_brackets      memory        | parse ok doc_id='bad' title='bad' | ingest: OK docs=2 unparseable=0 non_gmd=0 good_row=yes doc_rows=['bad', 'good']
+id_empty_brackets      dry-run       | plan_memory_refresh OK
+title_inline_list      docs_strict   | parse RAISED GmdFrontmatterError: frontmatter `title` must be a string, got a list: ['a', 'b'] | ingest: OK docs=1 unparseable=1 non_gmd=0 good_row=yes doc_rows=['good']
+title_inline_list      docs_lenient  | parse RAISED GmdFrontmatterError: frontmatter `title` must be a string, got a list: ['a', 'b'] | ingest: OK docs=1 unparseable=1 non_gmd=0 good_row=yes doc_rows=['good']
+title_inline_list      memory        | parse RAISED GmdFrontmatterError: frontmatter `title` must be a string, got a list: ['a', 'b'] | ingest: OK docs=1 unparseable=1 non_gmd=0 good_row=yes doc_rows=['good']
+title_inline_list      dry-run       | plan_memory_refresh OK
+title_block_list       docs_strict   | parse RAISED GmdFrontmatterError: frontmatter `title` must be a string, got a list: ['a', 'b'] | ingest: OK docs=1 unparseable=1 non_gmd=0 good_row=yes doc_rows=['good']
+title_block_list       docs_lenient  | parse RAISED GmdFrontmatterError: frontmatter `title` must be a string, got a list: ['a', 'b'] | ingest: OK docs=1 unparseable=1 non_gmd=0 good_row=yes doc_rows=['good']
+title_block_list       memory        | parse RAISED GmdFrontmatterError: frontmatter `title` must be a string, got a list: ['a', 'b'] | ingest: OK docs=1 unparseable=1 non_gmd=0 good_row=yes doc_rows=['good']
+title_block_list       dry-run       | plan_memory_refresh OK
+title_empty            docs_strict   | parse ok doc_id='tbad' title='tbad' | ingest: OK docs=2 unparseable=0 non_gmd=0 good_row=yes doc_rows=['good', 'tbad']
+title_empty            docs_lenient  | parse ok doc_id='tbad' title='tbad' | ingest: OK docs=2 unparseable=0 non_gmd=0 good_row=yes doc_rows=['good', 'tbad']
+title_empty            memory        | parse ok doc_id='tbad' title='tbad' | ingest: OK docs=2 unparseable=0 non_gmd=0 good_row=yes doc_rows=['good', 'tbad']
+title_empty            dry-run       | plan_memory_refresh OK
+plain_no_gmd_id_list   docs_strict   | parse RAISED GmdFrontmatterError: frontmatter `id` must be a string, got a list: ['a', 'b'] | ingest: OK docs=1 unparseable=1 non_gmd=0 good_row=yes doc_rows=['good']
+plain_no_gmd_id_list   docs_lenient  | parse RAISED GmdFrontmatterError: frontmatter `id` must be a string, got a list: ['a', 'b'] | ingest: OK docs=1 unparseable=1 non_gmd=0 good_row=yes doc_rows=['good']
+plain_no_gmd_id_list   memory        | parse RAISED GmdFrontmatterError: frontmatter `id` must be a string, got a list: ['a', 'b'] | ingest: OK docs=1 unparseable=1 non_gmd=0 good_row=yes doc_rows=['good']
+plain_no_gmd_id_list   dry-run       | plan_memory_refresh OK
+---- lint
+id_inline_list         exit=1 |  / gmd lint: 2 files, 1 GMD docs, 1 errors, 0 warnings [phase 2 cross-doc]
+id_block_list          exit=1 |  / gmd lint: 2 files, 1 GMD docs, 1 errors, 0 warnings [phase 2 cross-doc]
+id_empty               exit=0 | gmd lint: 2 files, 2 GMD docs, 0 errors, 0 warnings [phase 2 cross-doc]
+id_empty_brackets      exit=0 | gmd lint: 2 files, 2 GMD docs, 0 errors, 0 warnings [phase 2 cross-doc]
+title_inline_list      exit=1 |  / gmd lint: 2 files, 1 GMD docs, 1 errors, 0 warnings [phase 2 cross-doc]
+title_block_list       exit=1 |  / gmd lint: 2 files, 1 GMD docs, 1 errors, 0 warnings [phase 2 cross-doc]
+title_empty            exit=0 | gmd lint: 2 files, 2 GMD docs, 0 errors, 0 warnings [phase 2 cross-doc]
+plain_no_gmd_id_list   exit=1 |  / gmd lint: 2 files, 1 GMD docs, 2 errors, 0 warnings [phase 2 cross-doc]

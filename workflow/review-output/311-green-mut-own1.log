@@ -1,0 +1,439 @@
+# mini-lane slot=rmxtest1 sha=1be9598c0e9512de41ba7db02ec4bb26ad5a0168 host=Todds-Mac-mini.local macOS 15.3.2 py=Python 3.14.10 start=2026-11-29 06:19:27 load={ 3.04 2.15 1.81 } nofile=65536
+pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest1/lane/runs/311-green-mut-own1.ieuB/src/refmatrix as checked-hash (bug-037)
+FFFFFFFFFFFFFFFFFF                                                       [100%]
+=================================== FAILURES ===================================
+_ test_ac1_parse_gmd_refuses_a_non_empty_list_id_or_title[list-id-inline-strict] _
+
+scratch = PosixPath('/private/tmp/rmx-_gow6_ck/t/fm-_4atsl7e')
+shape = 'list-id-inline', mode = 'strict'
+
+    @pytest.mark.parametrize("mode", MODES)
+    @pytest.mark.parametrize("shape", sorted(REFUSED))
+    def test_ac1_parse_gmd_refuses_a_non_empty_list_id_or_title(scratch, shape, mode):
+        """RED at base: `DID NOT RAISE` (the parser returns `doc_id=['a', 'b']`)."""
+        text, key = REFUSED[shape]
+        p = _put(scratch / f"{shape}.md", text)
+        with pytest.raises(ValueError) as ei:
+            _parse(p, mode)
+        assert type(ei.value).__name__ == "GmdFrontmatterError", (
+            f"{shape} ({mode}) raised {type(ei.value).__name__}: {ei.value}, not GmdFrontmatterError")
+        assert isinstance(ei.value, ingest_gmd.GmdFrontmatterError)
+        msg = str(ei.value)
+>       assert f"`{key}`" in msg and "['a', 'b']" in msg, (
+            f"the refusal does not name the key `{key}` and its value: {msg!r}")
+E       AssertionError: the refusal does not name the key `id` and its value: 'frontmatter `id` must be a string, got a list'
+E       assert ('`id`' in 'frontmatter `id` must be a string, got a list' and "['a', 'b']" in 'frontmatter `id` must be a string, got a list')
+
+tests/test_gmd_frontmatter_refusal.py:148: AssertionError
+_ test_ac1_parse_gmd_refuses_a_non_empty_list_id_or_title[list-id-inline-lenient] _
+
+scratch = PosixPath('/private/tmp/rmx-_gow6_ck/t/fm-tofa5c6u')
+shape = 'list-id-inline', mode = 'lenient'
+
+    @pytest.mark.parametrize("mode", MODES)
+    @pytest.mark.parametrize("shape", sorted(REFUSED))
+    def test_ac1_parse_gmd_refuses_a_non_empty_list_id_or_title(scratch, shape, mode):
+        """RED at base: `DID NOT RAISE` (the parser returns `doc_id=['a', 'b']`)."""
+        text, key = REFUSED[shape]
+        p = _put(scratch / f"{shape}.md", text)
+        with pytest.raises(ValueError) as ei:
+            _parse(p, mode)
+        assert type(ei.value).__name__ == "GmdFrontmatterError", (
+            f"{shape} ({mode}) raised {type(ei.value).__name__}: {ei.value}, not GmdFrontmatterError")
+        assert isinstance(ei.value, ingest_gmd.GmdFrontmatterError)
+        msg = str(ei.value)
+>       assert f"`{key}`" in msg and "['a', 'b']" in msg, (
+            f"the refusal does not name the key `{key}` and its value: {msg!r}")
+E       AssertionError: the refusal does not name the key `id` and its value: 'frontmatter `id` must be a string, got a list'
+E       assert ('`id`' in 'frontmatter `id` must be a string, got a list' and "['a', 'b']" in 'frontmatter `id` must be a string, got a list')
+
+tests/test_gmd_frontmatter_refusal.py:148: AssertionError
+_ test_ac1_parse_gmd_refuses_a_non_empty_list_id_or_title[list-id-inline-memory] _
+
+scratch = PosixPath('/private/tmp/rmx-_gow6_ck/t/fm-iu13zgv4')
+shape = 'list-id-inline', mode = 'memory'
+
+    @pytest.mark.parametrize("mode", MODES)
+    @pytest.mark.parametrize("shape", sorted(REFUSED))
+    def test_ac1_parse_gmd_refuses_a_non_empty_list_id_or_title(scratch, shape, mode):
+        """RED at base: `DID NOT RAISE` (the parser returns `doc_id=['a', 'b']`)."""
+        text, key = REFUSED[shape]
+        p = _put(scratch / f"{shape}.md", text)
+        with pytest.raises(ValueError) as ei:
+            _parse(p, mode)
+        assert type(ei.value).__name__ == "GmdFrontmatterError", (
+            f"{shape} ({mode}) raised {type(ei.value).__name__}: {ei.value}, not GmdFrontmatterError")
+        assert isinstance(ei.value, ingest_gmd.GmdFrontmatterError)
+        msg = str(ei.value)
+>       assert f"`{key}`" in msg and "['a', 'b']" in msg, (
+            f"the refusal does not name the key `{key}` and its value: {msg!r}")
+E       AssertionError: the refusal does not name the key `id` and its value: 'frontmatter `id` must be a string, got a list'
+E       assert ('`id`' in 'frontmatter `id` must be a string, got a list' and "['a', 'b']" in 'frontmatter `id` must be a string, got a list')
+
+tests/test_gmd_frontmatter_refusal.py:148: AssertionError
+_ test_ac1_parse_gmd_refuses_a_non_empty_list_id_or_title[list-id-items-strict] _
+
+scratch = PosixPath('/private/tmp/rmx-_gow6_ck/t/fm-s4xoggig')
+shape = 'list-id-items', mode = 'strict'
+
+    @pytest.mark.parametrize("mode", MODES)
+    @pytest.mark.parametrize("shape", sorted(REFUSED))
+    def test_ac1_parse_gmd_refuses_a_non_empty_list_id_or_title(scratch, shape, mode):
+        """RED at base: `DID NOT RAISE` (the parser returns `doc_id=['a', 'b']`)."""
+        text, key = REFUSED[shape]
+        p = _put(scratch / f"{shape}.md", text)
+        with pytest.raises(ValueError) as ei:
+            _parse(p, mode)
+        assert type(ei.value).__name__ == "GmdFrontmatterError", (
+            f"{shape} ({mode}) raised {type(ei.value).__name__}: {ei.value}, not GmdFrontmatterError")
+        assert isinstance(ei.value, ingest_gmd.GmdFrontmatterError)
+        msg = str(ei.value)
+>       assert f"`{key}`" in msg and "['a', 'b']" in msg, (
+            f"the refusal does not name the key `{key}` and its value: {msg!r}")
+E       AssertionError: the refusal does not name the key `id` and its value: 'frontmatter `id` must be a string, got a list'
+E       assert ('`id`' in 'frontmatter `id` must be a string, got a list' and "['a', 'b']" in 'frontmatter `id` must be a string, got a list')
+
+tests/test_gmd_frontmatter_refusal.py:148: AssertionError
+_ test_ac1_parse_gmd_refuses_a_non_empty_list_id_or_title[list-id-items-lenient] _
+
+scratch = PosixPath('/private/tmp/rmx-_gow6_ck/t/fm-5wll84xz')
+shape = 'list-id-items', mode = 'lenient'
+
+    @pytest.mark.parametrize("mode", MODES)
+    @pytest.mark.parametrize("shape", sorted(REFUSED))
+    def test_ac1_parse_gmd_refuses_a_non_empty_list_id_or_title(scratch, shape, mode):
+        """RED at base: `DID NOT RAISE` (the parser returns `doc_id=['a', 'b']`)."""
+        text, key = REFUSED[shape]
+        p = _put(scratch / f"{shape}.md", text)
+        with pytest.raises(ValueError) as ei:
+            _parse(p, mode)
+        assert type(ei.value).__name__ == "GmdFrontmatterError", (
+            f"{shape} ({mode}) raised {type(ei.value).__name__}: {ei.value}, not GmdFrontmatterError")
+        assert isinstance(ei.value, ingest_gmd.GmdFrontmatterError)
+        msg = str(ei.value)
+>       assert f"`{key}`" in msg and "['a', 'b']" in msg, (
+            f"the refusal does not name the key `{key}` and its value: {msg!r}")
+E       AssertionError: the refusal does not name the key `id` and its value: 'frontmatter `id` must be a string, got a list'
+E       assert ('`id`' in 'frontmatter `id` must be a string, got a list' and "['a', 'b']" in 'frontmatter `id` must be a string, got a list')
+
+tests/test_gmd_frontmatter_refusal.py:148: AssertionError
+_ test_ac1_parse_gmd_refuses_a_non_empty_list_id_or_title[list-id-items-memory] _
+
+scratch = PosixPath('/private/tmp/rmx-_gow6_ck/t/fm-iajvzqty')
+shape = 'list-id-items', mode = 'memory'
+
+    @pytest.mark.parametrize("mode", MODES)
+    @pytest.mark.parametrize("shape", sorted(REFUSED))
+    def test_ac1_parse_gmd_refuses_a_non_empty_list_id_or_title(scratch, shape, mode):
+        """RED at base: `DID NOT RAISE` (the parser returns `doc_id=['a', 'b']`)."""
+        text, key = REFUSED[shape]
+        p = _put(scratch / f"{shape}.md", text)
+        with pytest.raises(ValueError) as ei:
+            _parse(p, mode)
+        assert type(ei.value).__name__ == "GmdFrontmatterError", (
+            f"{shape} ({mode}) raised {type(ei.value).__name__}: {ei.value}, not GmdFrontmatterError")
+        assert isinstance(ei.value, ingest_gmd.GmdFrontmatterError)
+        msg = str(ei.value)
+>       assert f"`{key}`" in msg and "['a', 'b']" in msg, (
+            f"the refusal does not name the key `{key}` and its value: {msg!r}")
+E       AssertionError: the refusal does not name the key `id` and its value: 'frontmatter `id` must be a string, got a list'
+E       assert ('`id`' in 'frontmatter `id` must be a string, got a list' and "['a', 'b']" in 'frontmatter `id` must be a string, got a list')
+
+tests/test_gmd_frontmatter_refusal.py:148: AssertionError
+_ test_ac1_parse_gmd_refuses_a_non_empty_list_id_or_title[list-title-inline-strict] _
+
+scratch = PosixPath('/private/tmp/rmx-_gow6_ck/t/fm-gb5z20lg')
+shape = 'list-title-inline', mode = 'strict'
+
+    @pytest.mark.parametrize("mode", MODES)
+    @pytest.mark.parametrize("shape", sorted(REFUSED))
+    def test_ac1_parse_gmd_refuses_a_non_empty_list_id_or_title(scratch, shape, mode):
+        """RED at base: `DID NOT RAISE` (the parser returns `doc_id=['a', 'b']`)."""
+        text, key = REFUSED[shape]
+        p = _put(scratch / f"{shape}.md", text)
+        with pytest.raises(ValueError) as ei:
+            _parse(p, mode)
+        assert type(ei.value).__name__ == "GmdFrontmatterError", (
+            f"{shape} ({mode}) raised {type(ei.value).__name__}: {ei.value}, not GmdFrontmatterError")
+        assert isinstance(ei.value, ingest_gmd.GmdFrontmatterError)
+        msg = str(ei.value)
+>       assert f"`{key}`" in msg and "['a', 'b']" in msg, (
+            f"the refusal does not name the key `{key}` and its value: {msg!r}")
+E       AssertionError: the refusal does not name the key `title` and its value: 'frontmatter `title` must be a string, got a list'
+E       assert ('`title`' in 'frontmatter `title` must be a string, got a list' and "['a', 'b']" in 'frontmatter `title` must be a string, got a list')
+
+tests/test_gmd_frontmatter_refusal.py:148: AssertionError
+_ test_ac1_parse_gmd_refuses_a_non_empty_list_id_or_title[list-title-inline-lenient] _
+
+scratch = PosixPath('/private/tmp/rmx-_gow6_ck/t/fm-as6iq706')
+shape = 'list-title-inline', mode = 'lenient'
+
+    @pytest.mark.parametrize("mode", MODES)
+    @pytest.mark.parametrize("shape", sorted(REFUSED))
+    def test_ac1_parse_gmd_refuses_a_non_empty_list_id_or_title(scratch, shape, mode):
+        """RED at base: `DID NOT RAISE` (the parser returns `doc_id=['a', 'b']`)."""
+        text, key = REFUSED[shape]
+        p = _put(scratch / f"{shape}.md", text)
+        with pytest.raises(ValueError) as ei:
+            _parse(p, mode)
+        assert type(ei.value).__name__ == "GmdFrontmatterError", (
+            f"{shape} ({mode}) raised {type(ei.value).__name__}: {ei.value}, not GmdFrontmatterError")
+        assert isinstance(ei.value, ingest_gmd.GmdFrontmatterError)
+        msg = str(ei.value)
+>       assert f"`{key}`" in msg and "['a', 'b']" in msg, (
+            f"the refusal does not name the key `{key}` and its value: {msg!r}")
+E       AssertionError: the refusal does not name the key `title` and its value: 'frontmatter `title` must be a string, got a list'
+E       assert ('`title`' in 'frontmatter `title` must be a string, got a list' and "['a', 'b']" in 'frontmatter `title` must be a string, got a list')
+
+tests/test_gmd_frontmatter_refusal.py:148: AssertionError
+_ test_ac1_parse_gmd_refuses_a_non_empty_list_id_or_title[list-title-inline-memory] _
+
+scratch = PosixPath('/private/tmp/rmx-_gow6_ck/t/fm-mbkicoer')
+shape = 'list-title-inline', mode = 'memory'
+
+    @pytest.mark.parametrize("mode", MODES)
+    @pytest.mark.parametrize("shape", sorted(REFUSED))
+    def test_ac1_parse_gmd_refuses_a_non_empty_list_id_or_title(scratch, shape, mode):
+        """RED at base: `DID NOT RAISE` (the parser returns `doc_id=['a', 'b']`)."""
+        text, key = REFUSED[shape]
+        p = _put(scratch / f"{shape}.md", text)
+        with pytest.raises(ValueError) as ei:
+            _parse(p, mode)
+        assert type(ei.value).__name__ == "GmdFrontmatterError", (
+            f"{shape} ({mode}) raised {type(ei.value).__name__}: {ei.value}, not GmdFrontmatterError")
+        assert isinstance(ei.value, ingest_gmd.GmdFrontmatterError)
+        msg = str(ei.value)
+>       assert f"`{key}`" in msg and "['a', 'b']" in msg, (
+            f"the refusal does not name the key `{key}` and its value: {msg!r}")
+E       AssertionError: the refusal does not name the key `title` and its value: 'frontmatter `title` must be a string, got a list'
+E       assert ('`title`' in 'frontmatter `title` must be a string, got a list' and "['a', 'b']" in 'frontmatter `title` must be a string, got a list')
+
+tests/test_gmd_frontmatter_refusal.py:148: AssertionError
+_ test_ac1_parse_gmd_refuses_a_non_empty_list_id_or_title[list-title-items-strict] _
+
+scratch = PosixPath('/private/tmp/rmx-_gow6_ck/t/fm-lc8bfmoi')
+shape = 'list-title-items', mode = 'strict'
+
+    @pytest.mark.parametrize("mode", MODES)
+    @pytest.mark.parametrize("shape", sorted(REFUSED))
+    def test_ac1_parse_gmd_refuses_a_non_empty_list_id_or_title(scratch, shape, mode):
+        """RED at base: `DID NOT RAISE` (the parser returns `doc_id=['a', 'b']`)."""
+        text, key = REFUSED[shape]
+        p = _put(scratch / f"{shape}.md", text)
+        with pytest.raises(ValueError) as ei:
+            _parse(p, mode)
+        assert type(ei.value).__name__ == "GmdFrontmatterError", (
+            f"{shape} ({mode}) raised {type(ei.value).__name__}: {ei.value}, not GmdFrontmatterError")
+        assert isinstance(ei.value, ingest_gmd.GmdFrontmatterError)
+        msg = str(ei.value)
+>       assert f"`{key}`" in msg and "['a', 'b']" in msg, (
+            f"the refusal does not name the key `{key}` and its value: {msg!r}")
+E       AssertionError: the refusal does not name the key `title` and its value: 'frontmatter `title` must be a string, got a list'
+E       assert ('`title`' in 'frontmatter `title` must be a string, got a list' and "['a', 'b']" in 'frontmatter `title` must be a string, got a list')
+
+tests/test_gmd_frontmatter_refusal.py:148: AssertionError
+_ test_ac1_parse_gmd_refuses_a_non_empty_list_id_or_title[list-title-items-lenient] _
+
+scratch = PosixPath('/private/tmp/rmx-_gow6_ck/t/fm-23zenryz')
+shape = 'list-title-items', mode = 'lenient'
+
+    @pytest.mark.parametrize("mode", MODES)
+    @pytest.mark.parametrize("shape", sorted(REFUSED))
+    def test_ac1_parse_gmd_refuses_a_non_empty_list_id_or_title(scratch, shape, mode):
+        """RED at base: `DID NOT RAISE` (the parser returns `doc_id=['a', 'b']`)."""
+        text, key = REFUSED[shape]
+        p = _put(scratch / f"{shape}.md", text)
+        with pytest.raises(ValueError) as ei:
+            _parse(p, mode)
+        assert type(ei.value).__name__ == "GmdFrontmatterError", (
+            f"{shape} ({mode}) raised {type(ei.value).__name__}: {ei.value}, not GmdFrontmatterError")
+        assert isinstance(ei.value, ingest_gmd.GmdFrontmatterError)
+        msg = str(ei.value)
+>       assert f"`{key}`" in msg and "['a', 'b']" in msg, (
+            f"the refusal does not name the key `{key}` and its value: {msg!r}")
+E       AssertionError: the refusal does not name the key `title` and its value: 'frontmatter `title` must be a string, got a list'
+E       assert ('`title`' in 'frontmatter `title` must be a string, got a list' and "['a', 'b']" in 'frontmatter `title` must be a string, got a list')
+
+tests/test_gmd_frontmatter_refusal.py:148: AssertionError
+_ test_ac1_parse_gmd_refuses_a_non_empty_list_id_or_title[list-title-items-memory] _
+
+scratch = PosixPath('/private/tmp/rmx-_gow6_ck/t/fm-20kyd7z8')
+shape = 'list-title-items', mode = 'memory'
+
+    @pytest.mark.parametrize("mode", MODES)
+    @pytest.mark.parametrize("shape", sorted(REFUSED))
+    def test_ac1_parse_gmd_refuses_a_non_empty_list_id_or_title(scratch, shape, mode):
+        """RED at base: `DID NOT RAISE` (the parser returns `doc_id=['a', 'b']`)."""
+        text, key = REFUSED[shape]
+        p = _put(scratch / f"{shape}.md", text)
+        with pytest.raises(ValueError) as ei:
+            _parse(p, mode)
+        assert type(ei.value).__name__ == "GmdFrontmatterError", (
+            f"{shape} ({mode}) raised {type(ei.value).__name__}: {ei.value}, not GmdFrontmatterError")
+        assert isinstance(ei.value, ingest_gmd.GmdFrontmatterError)
+        msg = str(ei.value)
+>       assert f"`{key}`" in msg and "['a', 'b']" in msg, (
+            f"the refusal does not name the key `{key}` and its value: {msg!r}")
+E       AssertionError: the refusal does not name the key `title` and its value: 'frontmatter `title` must be a string, got a list'
+E       assert ('`title`' in 'frontmatter `title` must be a string, got a list' and "['a', 'b']" in 'frontmatter `title` must be a string, got a list')
+
+tests/test_gmd_frontmatter_refusal.py:148: AssertionError
+_ test_ac1_parse_gmd_refuses_a_non_empty_list_id_or_title[plain-list-id-strict] _
+
+scratch = PosixPath('/private/tmp/rmx-_gow6_ck/t/fm-cg75v1mr')
+shape = 'plain-list-id', mode = 'strict'
+
+    @pytest.mark.parametrize("mode", MODES)
+    @pytest.mark.parametrize("shape", sorted(REFUSED))
+    def test_ac1_parse_gmd_refuses_a_non_empty_list_id_or_title(scratch, shape, mode):
+        """RED at base: `DID NOT RAISE` (the parser returns `doc_id=['a', 'b']`)."""
+        text, key = REFUSED[shape]
+        p = _put(scratch / f"{shape}.md", text)
+        with pytest.raises(ValueError) as ei:
+            _parse(p, mode)
+        assert type(ei.value).__name__ == "GmdFrontmatterError", (
+            f"{shape} ({mode}) raised {type(ei.value).__name__}: {ei.value}, not GmdFrontmatterError")
+        assert isinstance(ei.value, ingest_gmd.GmdFrontmatterError)
+        msg = str(ei.value)
+>       assert f"`{key}`" in msg and "['a', 'b']" in msg, (
+            f"the refusal does not name the key `{key}` and its value: {msg!r}")
+E       AssertionError: the refusal does not name the key `id` and its value: 'frontmatter `id` must be a string, got a list'
+E       assert ('`id`' in 'frontmatter `id` must be a string, got a list' and "['a', 'b']" in 'frontmatter `id` must be a string, got a list')
+
+tests/test_gmd_frontmatter_refusal.py:148: AssertionError
+_ test_ac1_parse_gmd_refuses_a_non_empty_list_id_or_title[plain-list-id-lenient] _
+
+scratch = PosixPath('/private/tmp/rmx-_gow6_ck/t/fm-l220_rwf')
+shape = 'plain-list-id', mode = 'lenient'
+
+    @pytest.mark.parametrize("mode", MODES)
+    @pytest.mark.parametrize("shape", sorted(REFUSED))
+    def test_ac1_parse_gmd_refuses_a_non_empty_list_id_or_title(scratch, shape, mode):
+        """RED at base: `DID NOT RAISE` (the parser returns `doc_id=['a', 'b']`)."""
+        text, key = REFUSED[shape]
+        p = _put(scratch / f"{shape}.md", text)
+        with pytest.raises(ValueError) as ei:
+            _parse(p, mode)
+        assert type(ei.value).__name__ == "GmdFrontmatterError", (
+            f"{shape} ({mode}) raised {type(ei.value).__name__}: {ei.value}, not GmdFrontmatterError")
+        assert isinstance(ei.value, ingest_gmd.GmdFrontmatterError)
+        msg = str(ei.value)
+>       assert f"`{key}`" in msg and "['a', 'b']" in msg, (
+            f"the refusal does not name the key `{key}` and its value: {msg!r}")
+E       AssertionError: the refusal does not name the key `id` and its value: 'frontmatter `id` must be a string, got a list'
+E       assert ('`id`' in 'frontmatter `id` must be a string, got a list' and "['a', 'b']" in 'frontmatter `id` must be a string, got a list')
+
+tests/test_gmd_frontmatter_refusal.py:148: AssertionError
+_ test_ac1_parse_gmd_refuses_a_non_empty_list_id_or_title[plain-list-id-memory] _
+
+scratch = PosixPath('/private/tmp/rmx-_gow6_ck/t/fm-3hvrgzo9')
+shape = 'plain-list-id', mode = 'memory'
+
+    @pytest.mark.parametrize("mode", MODES)
+    @pytest.mark.parametrize("shape", sorted(REFUSED))
+    def test_ac1_parse_gmd_refuses_a_non_empty_list_id_or_title(scratch, shape, mode):
+        """RED at base: `DID NOT RAISE` (the parser returns `doc_id=['a', 'b']`)."""
+        text, key = REFUSED[shape]
+        p = _put(scratch / f"{shape}.md", text)
+        with pytest.raises(ValueError) as ei:
+            _parse(p, mode)
+        assert type(ei.value).__name__ == "GmdFrontmatterError", (
+            f"{shape} ({mode}) raised {type(ei.value).__name__}: {ei.value}, not GmdFrontmatterError")
+        assert isinstance(ei.value, ingest_gmd.GmdFrontmatterError)
+        msg = str(ei.value)
+>       assert f"`{key}`" in msg and "['a', 'b']" in msg, (
+            f"the refusal does not name the key `{key}` and its value: {msg!r}")
+E       AssertionError: the refusal does not name the key `id` and its value: 'frontmatter `id` must be a string, got a list'
+E       assert ('`id`' in 'frontmatter `id` must be a string, got a list' and "['a', 'b']" in 'frontmatter `id` must be a string, got a list')
+
+tests/test_gmd_frontmatter_refusal.py:148: AssertionError
+_ test_ac1_parse_gmd_refuses_a_non_empty_list_id_or_title[plain-list-title-strict] _
+
+scratch = PosixPath('/private/tmp/rmx-_gow6_ck/t/fm-x1gwwkts')
+shape = 'plain-list-title', mode = 'strict'
+
+    @pytest.mark.parametrize("mode", MODES)
+    @pytest.mark.parametrize("shape", sorted(REFUSED))
+    def test_ac1_parse_gmd_refuses_a_non_empty_list_id_or_title(scratch, shape, mode):
+        """RED at base: `DID NOT RAISE` (the parser returns `doc_id=['a', 'b']`)."""
+        text, key = REFUSED[shape]
+        p = _put(scratch / f"{shape}.md", text)
+        with pytest.raises(ValueError) as ei:
+            _parse(p, mode)
+        assert type(ei.value).__name__ == "GmdFrontmatterError", (
+            f"{shape} ({mode}) raised {type(ei.value).__name__}: {ei.value}, not GmdFrontmatterError")
+        assert isinstance(ei.value, ingest_gmd.GmdFrontmatterError)
+        msg = str(ei.value)
+>       assert f"`{key}`" in msg and "['a', 'b']" in msg, (
+            f"the refusal does not name the key `{key}` and its value: {msg!r}")
+E       AssertionError: the refusal does not name the key `title` and its value: 'frontmatter `title` must be a string, got a list'
+E       assert ('`title`' in 'frontmatter `title` must be a string, got a list' and "['a', 'b']" in 'frontmatter `title` must be a string, got a list')
+
+tests/test_gmd_frontmatter_refusal.py:148: AssertionError
+_ test_ac1_parse_gmd_refuses_a_non_empty_list_id_or_title[plain-list-title-lenient] _
+
+scratch = PosixPath('/private/tmp/rmx-_gow6_ck/t/fm-bkq7_gb7')
+shape = 'plain-list-title', mode = 'lenient'
+
+    @pytest.mark.parametrize("mode", MODES)
+    @pytest.mark.parametrize("shape", sorted(REFUSED))
+    def test_ac1_parse_gmd_refuses_a_non_empty_list_id_or_title(scratch, shape, mode):
+        """RED at base: `DID NOT RAISE` (the parser returns `doc_id=['a', 'b']`)."""
+        text, key = REFUSED[shape]
+        p = _put(scratch / f"{shape}.md", text)
+        with pytest.raises(ValueError) as ei:
+            _parse(p, mode)
+        assert type(ei.value).__name__ == "GmdFrontmatterError", (
+            f"{shape} ({mode}) raised {type(ei.value).__name__}: {ei.value}, not GmdFrontmatterError")
+        assert isinstance(ei.value, ingest_gmd.GmdFrontmatterError)
+        msg = str(ei.value)
+>       assert f"`{key}`" in msg and "['a', 'b']" in msg, (
+            f"the refusal does not name the key `{key}` and its value: {msg!r}")
+E       AssertionError: the refusal does not name the key `title` and its value: 'frontmatter `title` must be a string, got a list'
+E       assert ('`title`' in 'frontmatter `title` must be a string, got a list' and "['a', 'b']" in 'frontmatter `title` must be a string, got a list')
+
+tests/test_gmd_frontmatter_refusal.py:148: AssertionError
+_ test_ac1_parse_gmd_refuses_a_non_empty_list_id_or_title[plain-list-title-memory] _
+
+scratch = PosixPath('/private/tmp/rmx-_gow6_ck/t/fm-97aqlzqa')
+shape = 'plain-list-title', mode = 'memory'
+
+    @pytest.mark.parametrize("mode", MODES)
+    @pytest.mark.parametrize("shape", sorted(REFUSED))
+    def test_ac1_parse_gmd_refuses_a_non_empty_list_id_or_title(scratch, shape, mode):
+        """RED at base: `DID NOT RAISE` (the parser returns `doc_id=['a', 'b']`)."""
+        text, key = REFUSED[shape]
+        p = _put(scratch / f"{shape}.md", text)
+        with pytest.raises(ValueError) as ei:
+            _parse(p, mode)
+        assert type(ei.value).__name__ == "GmdFrontmatterError", (
+            f"{shape} ({mode}) raised {type(ei.value).__name__}: {ei.value}, not GmdFrontmatterError")
+        assert isinstance(ei.value, ingest_gmd.GmdFrontmatterError)
+        msg = str(ei.value)
+>       assert f"`{key}`" in msg and "['a', 'b']" in msg, (
+            f"the refusal does not name the key `{key}` and its value: {msg!r}")
+E       AssertionError: the refusal does not name the key `title` and its value: 'frontmatter `title` must be a string, got a list'
+E       assert ('`title`' in 'frontmatter `title` must be a string, got a list' and "['a', 'b']" in 'frontmatter `title` must be a string, got a list')
+
+tests/test_gmd_frontmatter_refusal.py:148: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_gmd_frontmatter_refusal.py::test_ac1_parse_gmd_refuses_a_non_empty_list_id_or_title[list-id-inline-strict]
+FAILED tests/test_gmd_frontmatter_refusal.py::test_ac1_parse_gmd_refuses_a_non_empty_list_id_or_title[list-id-inline-lenient]
+FAILED tests/test_gmd_frontmatter_refusal.py::test_ac1_parse_gmd_refuses_a_non_empty_list_id_or_title[list-id-inline-memory]
+FAILED tests/test_gmd_frontmatter_refusal.py::test_ac1_parse_gmd_refuses_a_non_empty_list_id_or_title[list-id-items-strict]
+FAILED tests/test_gmd_frontmatter_refusal.py::test_ac1_parse_gmd_refuses_a_non_empty_list_id_or_title[list-id-items-lenient]
+FAILED tests/test_gmd_frontmatter_refusal.py::test_ac1_parse_gmd_refuses_a_non_empty_list_id_or_title[list-id-items-memory]
+FAILED tests/test_gmd_frontmatter_refusal.py::test_ac1_parse_gmd_refuses_a_non_empty_list_id_or_title[list-title-inline-strict]
+FAILED tests/test_gmd_frontmatter_refusal.py::test_ac1_parse_gmd_refuses_a_non_empty_list_id_or_title[list-title-inline-lenient]
+FAILED tests/test_gmd_frontmatter_refusal.py::test_ac1_parse_gmd_refuses_a_non_empty_list_id_or_title[list-title-inline-memory]
+FAILED tests/test_gmd_frontmatter_refusal.py::test_ac1_parse_gmd_refuses_a_non_empty_list_id_or_title[list-title-items-strict]
+FAILED tests/test_gmd_frontmatter_refusal.py::test_ac1_parse_gmd_refuses_a_non_empty_list_id_or_title[list-title-items-lenient]
+FAILED tests/test_gmd_frontmatter_refusal.py::test_ac1_parse_gmd_refuses_a_non_empty_list_id_or_title[list-title-items-memory]
+FAILED tests/test_gmd_frontmatter_refusal.py::test_ac1_parse_gmd_refuses_a_non_empty_list_id_or_title[plain-list-id-strict]
+FAILED tests/test_gmd_frontmatter_refusal.py::test_ac1_parse_gmd_refuses_a_non_empty_list_id_or_title[plain-list-id-lenient]
+FAILED tests/test_gmd_frontmatter_refusal.py::test_ac1_parse_gmd_refuses_a_non_empty_list_id_or_title[plain-list-id-memory]
+FAILED tests/test_gmd_frontmatter_refusal.py::test_ac1_parse_gmd_refuses_a_non_empty_list_id_or_title[plain-list-title-strict]
+FAILED tests/test_gmd_frontmatter_refusal.py::test_ac1_parse_gmd_refuses_a_non_empty_list_id_or_title[plain-list-title-lenient]
+FAILED tests/test_gmd_frontmatter_refusal.py::test_ac1_parse_gmd_refuses_a_non_empty_list_id_or_title[plain-list-title-memory]
+18 failed in 1.40s
+exit 1

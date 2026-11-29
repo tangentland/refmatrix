@@ -255,6 +255,56 @@ def _parse_frontmatter(lines: list[str]) -> tuple[dict, int]:
     return fm, (i + 1 if i < len(lines) else i)
 
 
+class GmdFrontmatterError(ValueError):
+    """A markdown file's frontmatter `id` or `title` is a non-empty list (task 31.1 R1,
+    bug-244, 2026-11-29).
+
+    WHY. `_parse_frontmatter` yields strings and lists only, and `parse_gmd` handed a list
+    `id:` on as `GmdDoc.doc_id`. The per-file guards of the batch passes wrap the parse, so the
+    list got past them and raised later, inside the batch, as `TypeError: cannot use 'list' as
+    a dict key` (or `expected string or bytes-like object` for a list `title:`): one file made
+    0.83.1's fallback register EVERY markdown file of the tree as a plain doc, on every ingest.
+    Raised by the parse, the existing guards catch it and skip ONE file, named. A `ValueError`,
+    so every handler that already sees a bad parse sees this one."""
+
+
+# The two frontmatter keys `parse_gmd` types (task 31.1 R1). The lint's `bad-frontmatter-type`
+# refuses exactly these values (R3), and `scripts/check-gmd-parity.py` checks the two agree (R5).
+FRONTMATTER_STRING_KEYS = ("id", "title")
+
+
+def frontmatter_type_refusal(fm: dict) -> "str | None":
+    """THE rule of task 31.1 R1, on a parsed frontmatter dict: why `id` or `title` is refused,
+    or None. Only a NON-EMPTY list is refused: an empty value (`id:`, `id: []`, `title:`) is
+    absent, as it was before, and the fallback id and title apply (`#r1-empty`; the parser
+    cannot tell `id:` from `id: []`). Every other value the minimal parser makes is a string."""
+    for key in FRONTMATTER_STRING_KEYS:
+        val = fm.get(key)
+        if isinstance(val, list) and val:
+            return f"frontmatter `{key}` must be a string, got a list: {val!r}"
+    return None
+
+
+def frontmatter_refusal(path: Path) -> "str | None":
+    """The reason a markdown file is refused BEFORE it is parsed, as `<Class>: <message>`, or
+    None (task 31.1 R1 `#r1-where`): it cannot be read as UTF-8, or its frontmatter `id` or
+    `title` is a non-empty list (`frontmatter_type_refusal`, the one text `parse_gmd` raises).
+
+    The sync route asks this before it purges anything at the path (`#r2-sync-order` step 1,
+    ch-bsd r1 B1): a refusal found only by the batch GMD pass comes after `_sync_one` has run
+    the path's purge and is then undone by the semantic pass's `mark_tracked`, so the next
+    sync skips the file and the refusal goes quiet. A file that cannot be read at all (an
+    `OSError`: it vanished or lost its permissions after the caller's `exists()`) is refused the
+    same way, named, rather than raised into the caller's whole-batch transaction; the next
+    sync of a vanished path purges it."""
+    try:
+        lines = Path(path).read_text(encoding="utf-8").splitlines()
+    except (UnicodeDecodeError, OSError) as e:
+        return f"{type(e).__name__}: {e}"
+    why = frontmatter_type_refusal(_parse_frontmatter(lines)[0])
+    return f"{GmdFrontmatterError.__name__}: {why}" if why else None
+
+
 def _parse_attrs(raw: str) -> tuple[dict[str, str], list[str]]:
     """Return (key=value attrs, alias list extracted from alias=[...])."""
     attrs: dict[str, str] = {}
@@ -322,6 +372,13 @@ def parse_gmd(path: Path, *, lenient: bool = False,
     raw = path.read_text(encoding="utf-8")
     lines = raw.splitlines()
     fm, body_start = _parse_frontmatter(lines)
+    # Before the `gmd`-key test (task 31.1 R1 `#r1-where`), so the rule covers strict,
+    # lenient and `memory_ids` parses alike, and a plain file a lenient walk reads: from here
+    # on `doc_id` and `title` are always `str`. A non-UTF-8 file has already raised
+    # `UnicodeDecodeError` above, as it always did.
+    why = frontmatter_type_refusal(fm)
+    if why:
+        raise GmdFrontmatterError(why)
     if "gmd" not in fm and not lenient:
         return None
     # `memory_ids`: a curated memory file is named by its frontmatter `id`,

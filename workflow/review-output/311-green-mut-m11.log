@@ -1,0 +1,148 @@
+# mini-lane slot=rmxtest1 sha=e6f36569da6830a3603ebe223173ee98634a56ce host=Todds-Mac-mini.local macOS 15.3.2 py=Python 3.14.10 start=2026-11-29 06:18:26 load={ 2.18 1.88 1.70 } nofile=65536
+pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest1/lane/runs/311-green-mut-m11.DqUr/src/refmatrix as checked-hash (bug-037)
+..FFF..                                                                  [100%]
+=================================== FAILURES ===================================
+_ test_ac7_the_lint_names_a_list_id_or_title_on_line_1_with_no_traceback[list-id-inline] _
+
+gate = PosixPath('/private/tmp/rmx-dofxopg4/t/fmgate-lwbq4rfx')
+scratch = PosixPath('/private/tmp/rmx-dofxopg4/t/fm-s7t1llxb')
+case = 'list-id-inline'
+
+    @pytest.mark.parametrize("case", sorted(LINT_CASES))
+    def test_ac7_the_lint_names_a_list_id_or_title_on_line_1_with_no_traceback(gate, scratch, case):
+        """RED at base: a list `id:` (or `name:`) is a `TypeError` traceback out of `main._ingest`
+        naming no file; a list `title:` exits 0 with 0 errors. Kills mutations 10 (list title), 11
+        (the traceback returns) and 12 (the empty `title:` leg)."""
+        text, key = LINT_CASES[case]
+        alone = scratch / "alone"
+        _put(alone / "good.md", GOOD_DOC)
+        good_alone = [(i["line"], i["code"], i["msg"]) for i in _issues(_lint(gate, alone))]
+        d = scratch / "pair"
+        _put(d / "good.md", GOOD_DOC)
+        bad = _put(d / "bad.md", text)
+        r = _lint(gate, d)
+        out = r.stdout + r.stderr
+>       assert "Traceback" not in out, f"the lint crashed:\n{out[-2000:]}"
+E       AssertionError: the lint crashed:
+E         Traceback (most recent call last):
+E           File "/private/tmp/rmx-dofxopg4/t/fmgate-lwbq4rfx/tools/gmd/lint.py", line 857, in <module>
+E             sys.exit(main(sys.argv))
+E                      ~~~~^^^^^^^^^^
+E           File "/private/tmp/rmx-dofxopg4/t/fmgate-lwbq4rfx/tools/gmd/lint.py", line 786, in main
+E             _ingest(f, report_issues=True)
+E             ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+E           File "/private/tmp/rmx-dofxopg4/t/fmgate-lwbq4rfx/tools/gmd/lint.py", line 776, in _ingest
+E             if key in docs:
+E                ^^^^^^^^^^^
+E         TypeError: cannot use 'list' as a dict key (unhashable type: 'list')
+E         
+E       assert 'Traceback' not in "Traceback (...e: 'list')\n"
+E         
+E         'Traceback' is contained here:
+E           Traceback (most recent call last):
+E         ? +++++++++
+E             File "/private/tmp/rmx-dofxopg4/t/fmgate-lwbq4rfx/tools/gmd/lint.py", line 857, in <module>
+E               sys.exit(main(sys.argv))
+E                        ~~~~^^^^^^^^^^...
+E         
+E         ...Full output truncated (7 lines hidden), use '-vv' to show
+
+tests/test_gmd_frontmatter_refusal.py:711: AssertionError
+_ test_ac7_the_lint_names_a_list_id_or_title_on_line_1_with_no_traceback[list-id-items] _
+
+gate = PosixPath('/private/tmp/rmx-dofxopg4/t/fmgate-lwbq4rfx')
+scratch = PosixPath('/private/tmp/rmx-dofxopg4/t/fm-pwsji5xb')
+case = 'list-id-items'
+
+    @pytest.mark.parametrize("case", sorted(LINT_CASES))
+    def test_ac7_the_lint_names_a_list_id_or_title_on_line_1_with_no_traceback(gate, scratch, case):
+        """RED at base: a list `id:` (or `name:`) is a `TypeError` traceback out of `main._ingest`
+        naming no file; a list `title:` exits 0 with 0 errors. Kills mutations 10 (list title), 11
+        (the traceback returns) and 12 (the empty `title:` leg)."""
+        text, key = LINT_CASES[case]
+        alone = scratch / "alone"
+        _put(alone / "good.md", GOOD_DOC)
+        good_alone = [(i["line"], i["code"], i["msg"]) for i in _issues(_lint(gate, alone))]
+        d = scratch / "pair"
+        _put(d / "good.md", GOOD_DOC)
+        bad = _put(d / "bad.md", text)
+        r = _lint(gate, d)
+        out = r.stdout + r.stderr
+>       assert "Traceback" not in out, f"the lint crashed:\n{out[-2000:]}"
+E       AssertionError: the lint crashed:
+E         Traceback (most recent call last):
+E           File "/private/tmp/rmx-dofxopg4/t/fmgate-lwbq4rfx/tools/gmd/lint.py", line 857, in <module>
+E             sys.exit(main(sys.argv))
+E                      ~~~~^^^^^^^^^^
+E           File "/private/tmp/rmx-dofxopg4/t/fmgate-lwbq4rfx/tools/gmd/lint.py", line 786, in main
+E             _ingest(f, report_issues=True)
+E             ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+E           File "/private/tmp/rmx-dofxopg4/t/fmgate-lwbq4rfx/tools/gmd/lint.py", line 776, in _ingest
+E             if key in docs:
+E                ^^^^^^^^^^^
+E         TypeError: cannot use 'list' as a dict key (unhashable type: 'list')
+E         
+E       assert 'Traceback' not in "Traceback (...e: 'list')\n"
+E         
+E         'Traceback' is contained here:
+E           Traceback (most recent call last):
+E         ? +++++++++
+E             File "/private/tmp/rmx-dofxopg4/t/fmgate-lwbq4rfx/tools/gmd/lint.py", line 857, in <module>
+E               sys.exit(main(sys.argv))
+E                        ~~~~^^^^^^^^^^...
+E         
+E         ...Full output truncated (7 lines hidden), use '-vv' to show
+
+tests/test_gmd_frontmatter_refusal.py:711: AssertionError
+_ test_ac7_the_lint_names_a_list_id_or_title_on_line_1_with_no_traceback[list-name-no-id] _
+
+gate = PosixPath('/private/tmp/rmx-dofxopg4/t/fmgate-lwbq4rfx')
+scratch = PosixPath('/private/tmp/rmx-dofxopg4/t/fm-uxcosac1')
+case = 'list-name-no-id'
+
+    @pytest.mark.parametrize("case", sorted(LINT_CASES))
+    def test_ac7_the_lint_names_a_list_id_or_title_on_line_1_with_no_traceback(gate, scratch, case):
+        """RED at base: a list `id:` (or `name:`) is a `TypeError` traceback out of `main._ingest`
+        naming no file; a list `title:` exits 0 with 0 errors. Kills mutations 10 (list title), 11
+        (the traceback returns) and 12 (the empty `title:` leg)."""
+        text, key = LINT_CASES[case]
+        alone = scratch / "alone"
+        _put(alone / "good.md", GOOD_DOC)
+        good_alone = [(i["line"], i["code"], i["msg"]) for i in _issues(_lint(gate, alone))]
+        d = scratch / "pair"
+        _put(d / "good.md", GOOD_DOC)
+        bad = _put(d / "bad.md", text)
+        r = _lint(gate, d)
+        out = r.stdout + r.stderr
+>       assert "Traceback" not in out, f"the lint crashed:\n{out[-2000:]}"
+E       AssertionError: the lint crashed:
+E         Traceback (most recent call last):
+E           File "/private/tmp/rmx-dofxopg4/t/fmgate-lwbq4rfx/tools/gmd/lint.py", line 857, in <module>
+E             sys.exit(main(sys.argv))
+E                      ~~~~^^^^^^^^^^
+E           File "/private/tmp/rmx-dofxopg4/t/fmgate-lwbq4rfx/tools/gmd/lint.py", line 786, in main
+E             _ingest(f, report_issues=True)
+E             ~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+E           File "/private/tmp/rmx-dofxopg4/t/fmgate-lwbq4rfx/tools/gmd/lint.py", line 776, in _ingest
+E             if key in docs:
+E                ^^^^^^^^^^^
+E         TypeError: cannot use 'list' as a dict key (unhashable type: 'list')
+E         
+E       assert 'Traceback' not in "Traceback (...e: 'list')\n"
+E         
+E         'Traceback' is contained here:
+E           Traceback (most recent call last):
+E         ? +++++++++
+E             File "/private/tmp/rmx-dofxopg4/t/fmgate-lwbq4rfx/tools/gmd/lint.py", line 857, in <module>
+E               sys.exit(main(sys.argv))
+E                        ~~~~^^^^^^^^^^...
+E         
+E         ...Full output truncated (7 lines hidden), use '-vv' to show
+
+tests/test_gmd_frontmatter_refusal.py:711: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_gmd_frontmatter_refusal.py::test_ac7_the_lint_names_a_list_id_or_title_on_line_1_with_no_traceback[list-id-inline]
+FAILED tests/test_gmd_frontmatter_refusal.py::test_ac7_the_lint_names_a_list_id_or_title_on_line_1_with_no_traceback[list-id-items]
+FAILED tests/test_gmd_frontmatter_refusal.py::test_ac7_the_lint_names_a_list_id_or_title_on_line_1_with_no_traceback[list-name-no-id]
+3 failed, 4 passed in 1.59s
+exit 1

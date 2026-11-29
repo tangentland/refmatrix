@@ -22,9 +22,12 @@ or `status: done` with a top-level `warning` -- and refuses the count buried in 
 `status: error` whose error does not name the GMD pass also fails: the agent must be told which
 pass failed. Guard: a clean tree's job ends `done` with no such field.
 
-Real input for the failure, no patch: frontmatter `id: [a, b]` makes `ingest_gmd_paths` raise
-(`test_bug241_r2_l112.BAD_MD`). Throwaway stores under SHORT `/tmp` roots; daemons spawned by the
-dev `rmx` with this checkout's code. No mocks.
+The failure's input (task 31.1 R4, ruling L112a, 2026-11-29): the registered patch
+`tests/fixtures/rmx_gmd_pass_raises.py` (`workflow/test_mock_registry.md`) runs the daemon with
+`ingest_gmd_paths` raising; the verb, the socket, the op and the job record are real. Until 31.1
+the input was real (a frontmatter `id: [a, b]` made the pass raise); 31.1 R1 makes that file a
+per-file refusal. Throwaway stores under SHORT `/tmp` roots; daemons spawned by the dev `rmx` (or
+the patch script) with this checkout's code.
 """
 from __future__ import annotations
 
@@ -33,7 +36,9 @@ import time
 
 import pytest
 
-from test_bug241_r2_l112 import _init, _project, _rmx, _start, base  # noqa: F401 (fixture)
+from test_bug241_r2_l112 import (  # noqa: F401 (fixture)
+    PATCHED_MESSAGE, _init, _project, _rmx, _start, _start_patched, _stop_patched, base,
+)
 
 DAEMON_YIELD_EVERY = 200     # `_op_ingest_path`: RMX_INGEST_YIELD_EVERY_UNITS default
 N_DOCS = 12
@@ -80,12 +85,17 @@ def test_m1_the_gmd_pass_yields_per_doc_under_the_daemons_code_cadence(base, cac
 # ---- M2 ---------------------------------------------------------------------------------
 
 
-def _run_job(base, *, bad: bool) -> dict:
-    """`rmx_ingest(path=<tree>)` through the verb on a real daemon; the finished job record."""
+def _run_job(base, *, patched: bool) -> dict:
+    """`rmx_ingest(path=<tree>)` through the verb on a real daemon; the finished job record.
+    `patched`: the daemon is the patch script, whose GMD pass raises (task 31.1 R4)."""
     from refmatrix.verbs import VERBS
-    proj = _project(base, "metadata", bad=bad)
+    proj = _project(base, "metadata")
     root, env = _init(proj)
-    _start(root, env)
+    proc = None
+    if patched:
+        proc = _start_patched(root, env)
+    else:
+        _start(root, env)
     try:
         started = VERBS["rmx_ingest"].run(root, {"path": str(proj)})
         job_id = started["job_id"]
@@ -98,7 +108,10 @@ def _run_job(base, *, bad: bool) -> dict:
         assert job.get("status") != "running", f"the job never finished: {job}"
         return job
     finally:
-        _rmx(env, "daemon", "stop", timeout=120)
+        if proc is not None:
+            _stop_patched(proc, env)
+        else:
+            _rmx(env, "daemon", "stop", timeout=120)
 
 
 def _top_level_reports(job: dict) -> dict:
@@ -106,15 +119,17 @@ def _top_level_reports(job: dict) -> dict:
 
 
 def test_m2_a_failed_gmd_pass_is_reported_at_the_top_of_the_job_record(base):
-    job = _run_job(base, bad=True)
+    job = _run_job(base, patched=True)
     reports = _top_level_reports(job)
     assert "gmd" in json.dumps(reports, default=str).lower(), (
         f"the agent route reports a failed GMD pass only inside `result`: status="
         f"{job.get('status')!r}, top-level reports={reports}, result={job.get('result')}")
+    assert PATCHED_MESSAGE in json.dumps(reports, default=str), (
+        f"the job record does not carry the patched pass's error: {reports}")
     assert job.get("status") in ("error", "done"), job
 
 
 def test_m2_guard_a_clean_trees_job_ends_done_with_no_report(base):
-    job = _run_job(base, bad=False)
+    job = _run_job(base, patched=False)
     assert job.get("status") == "done", job
     assert not _top_level_reports(job), f"a clean ingest carries a report: {job}"

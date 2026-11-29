@@ -667,6 +667,8 @@ def _ingest(writer: "Store | _DaemonWriter", path, *,
         failed0 = getattr(writer, "gmd_pass_failures", 0)
         writer.gmd_anchors_removed = []      # this ingest's (task 31.1 R6)
         writer.gmd_memory_ownership_refused = []
+        writer.gmd_files_skipped = []        # this ingest's (task 31.1 R2)
+        writer.gmd_files_covered = 0
         n = _ip(writer, Path(path), source=source, semantic=semantic)
         failed = getattr(writer, "gmd_pass_failures", 0) - failed0
         removed = list(getattr(writer, "gmd_anchors_removed", []))
@@ -674,7 +676,10 @@ def _ingest(writer: "Store | _DaemonWriter", path, *,
                "gmd_pass_error": getattr(writer, "gmd_pass_last_error", None),
                "anchors_removed": len(removed), "anchors_removed_names": removed,
                "memory_ownership_errors":
-                   list(getattr(writer, "gmd_memory_ownership_refused", []))}
+                   list(getattr(writer, "gmd_memory_ownership_refused", [])),
+               # the same fields the daemon's op returns (task 31.1 R2 `#r2-ingest`)
+               "gmd_files_skipped": list(getattr(writer, "gmd_files_skipped", [])),
+               "gmd_files_covered": int(getattr(writer, "gmd_files_covered", 0))}
     # Before a failure verdict: what the GMD pass removed is said either way.
     _say_anchors_removed(res)
     from refmatrix.ingest import gmd_pass_failure_message
@@ -9295,7 +9300,7 @@ def sync(files, since, flush_queue, invalidate, project_root, semantic,
     try:
         _sync_in_process(s, proot, files=files, since=since, flush_queue=flush_queue,
                          invalidate=invalidate, semantic=semantic)
-    except MemoryOwnershipError as exc:
+    except (MemoryOwnershipError, syncmod.SyncRefusedError) as exc:
         # A CLEAN failure, the shape the daemon route already gives (`Error: daemon
         # sync_since failed: ...`): exit 1, one `Error:` line on stderr naming the
         # memory and the cause (task 26.2 r1, user requirement 2026-11-10: "if the
@@ -9374,8 +9379,10 @@ def _sync_in_process(s, proot: Path, *, files, since, flush_queue, invalidate,
     # After the batch: the healthy paths are synced, and every refused one is
     # named on stderr with exit 1 (the `sync` command's boundary turns this
     # into `Error: sync failed: ...`; 26.2 r2 #s2-1).
+    # A GMD file refused per path (task 31.1 R2, `gmd_refused`) fails the command the same way.
     syncmod.raise_if_refused({"memory_ownership_errors":
-                              refused_i + list(report.get("memory_ownership_errors") or [])})
+                              refused_i + list(report.get("memory_ownership_errors") or []),
+                              "gmd_refused": list(report.get("gmd_refused") or [])})
 
 
 @main.group("queue", invoke_without_command=True)
@@ -10380,6 +10387,13 @@ def watch(path, semantic, debounce):
         )
         _say_memory_anchors_kept(report)
         _say_anchors_removed(report)        # L305 / L325 (3): every route
+        # Paths refused per path (a memory's unreadable row, 26.2; a refused GMD file, task
+        # 31.1 R2): named on the terminal through the one accessor. The foreground watcher
+        # keeps running; the refused file is refused again on its next event.
+        from refmatrix.sync import refusal_summary, sync_refusals
+        refused = sync_refusals(report)
+        if refused:
+            click.echo(f"Error: watch flush failed: {refusal_summary(refused)}", err=True)
 
     try:
         run_watcher(s, project_root, semantic=semantic,

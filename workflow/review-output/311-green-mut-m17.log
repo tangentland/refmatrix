@@ -1,0 +1,71 @@
+# mini-lane slot=rmxtest1 sha=d5f8e2da4161022c14cec004974af8549171c28f host=Todds-Mac-mini.local macOS 15.3.2 py=Python 3.14.10 start=2026-11-29 06:19:09 load={ 2.37 1.97 1.74 } nofile=65536
+pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest1/lane/runs/311-green-mut-m17.4rpU/src/refmatrix as checked-hash (bug-037)
+FF                                                                       [100%]
+=================================== FAILURES ===================================
+_ test_ac4_flush_queue_refuses_the_file_twice_keeps_its_rows_and_syncs_the_rest[list-title] _
+
+sync_env = <function sync_env.<locals>.make at 0x107e7c1a0>, bad = 'list-title'
+
+    @pytest.mark.parametrize("bad", ["list-title", "non-utf8"])
+    def test_ac4_flush_queue_refuses_the_file_twice_keeps_its_rows_and_syncs_the_rest(sync_env, bad):
+        """`_sync_paths` through `flush_queue`, two flushes, then the fix. RED at base: list title
+        `TypeError: expected string or bytes-like object, got 'list'` out of `_sync_paths`; non-UTF-8
+        no `gmd_refused` (the skip is silent). Kills mutations 6, 7, 15, 16 and 17; with R1 alone the
+        second flush is RED (0 paths touched, no refusal: `#fact-b1-probe` arm A)."""
+        _base, proj, root, p = sync_env("ac4q-")
+        a = p["a"]
+        before = _a_state(root, a)
+        _edit_batch(p, bad)
+        syncmod.enqueue(root, [str(p["a"]), str(p["c"]), str(p["e"])])
+        r1 = _flush(root, proj)
+        _assert_refused_and_kept(root, a, before, r1.get("gmd_refused"), "flush 1")
+        assert _mentions_term(root, "cdoc", "quokka") and _mentions_term(root, "edoc", "narwhal"), (
+            "the good docs of the batch were not synced")
+        with pytest.raises(Exception) as ei:
+            syncmod.raise_if_refused(r1)
+        assert str(a) in str(ei.value), f"raise_if_refused does not name {a}: {ei.value}"
+        q = _queued(root)
+>       assert q == [str(a)], f"after flush 1 the queue must hold exactly the refused file: {q}"
+E       AssertionError: after flush 1 the queue must hold exactly the refused file: []
+E       assert [] == ['/private/tm...oj/docs/a.md']
+E         
+E         Right contains one more item: '/private/tmp/rmx-c_z440g6/t/ac4q-qsa9pwj3/proj/docs/a.md'
+E         Use -v to get more diff
+
+tests/test_gmd_frontmatter_refusal.py:476: AssertionError
+_ test_ac4_flush_queue_refuses_the_file_twice_keeps_its_rows_and_syncs_the_rest[non-utf8] _
+
+sync_env = <function sync_env.<locals>.make at 0x10db56cf0>, bad = 'non-utf8'
+
+    @pytest.mark.parametrize("bad", ["list-title", "non-utf8"])
+    def test_ac4_flush_queue_refuses_the_file_twice_keeps_its_rows_and_syncs_the_rest(sync_env, bad):
+        """`_sync_paths` through `flush_queue`, two flushes, then the fix. RED at base: list title
+        `TypeError: expected string or bytes-like object, got 'list'` out of `_sync_paths`; non-UTF-8
+        no `gmd_refused` (the skip is silent). Kills mutations 6, 7, 15, 16 and 17; with R1 alone the
+        second flush is RED (0 paths touched, no refusal: `#fact-b1-probe` arm A)."""
+        _base, proj, root, p = sync_env("ac4q-")
+        a = p["a"]
+        before = _a_state(root, a)
+        _edit_batch(p, bad)
+        syncmod.enqueue(root, [str(p["a"]), str(p["c"]), str(p["e"])])
+        r1 = _flush(root, proj)
+        _assert_refused_and_kept(root, a, before, r1.get("gmd_refused"), "flush 1")
+        assert _mentions_term(root, "cdoc", "quokka") and _mentions_term(root, "edoc", "narwhal"), (
+            "the good docs of the batch were not synced")
+        with pytest.raises(Exception) as ei:
+            syncmod.raise_if_refused(r1)
+        assert str(a) in str(ei.value), f"raise_if_refused does not name {a}: {ei.value}"
+        q = _queued(root)
+>       assert q == [str(a)], f"after flush 1 the queue must hold exactly the refused file: {q}"
+E       AssertionError: after flush 1 the queue must hold exactly the refused file: []
+E       assert [] == ['/private/tm...oj/docs/a.md']
+E         
+E         Right contains one more item: '/private/tmp/rmx-c_z440g6/t/ac4q-3lg58oe1/proj/docs/a.md'
+E         Use -v to get more diff
+
+tests/test_gmd_frontmatter_refusal.py:476: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_gmd_frontmatter_refusal.py::test_ac4_flush_queue_refuses_the_file_twice_keeps_its_rows_and_syncs_the_rest[list-title]
+FAILED tests/test_gmd_frontmatter_refusal.py::test_ac4_flush_queue_refuses_the_file_twice_keeps_its_rows_and_syncs_the_rest[non-utf8]
+2 failed in 2.13s
+exit 1

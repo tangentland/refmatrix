@@ -1,0 +1,5 @@
+# mini-lane slot=rmxtest2 sha=a09cba90d7b94569615ef64a61fdf9468e5f4277 host=Todds-Mac-mini.local macOS 15.3.2 py=Python 3.14.10 start=2026-11-29 06:11:48 load={ 2.51 1.91 1.59 } nofile=65536
+pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest2/lane/runs/311-green-ac6-blind-old.OOkl/src/refmatrix as checked-hash (bug-037)
+.............                                                            [100%]
+13 passed in 34.82s
+exit 0

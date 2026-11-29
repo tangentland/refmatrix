@@ -1,0 +1,24 @@
+# mini-lane slot=rmxtest2 sha=7f86067aa53184169aea225d529e12644d9694e8 host=Todds-Mac-mini.local macOS 15.3.2 py=Python 3.14.10 start=2026-11-29 06:07:06 load={ 1.89 1.56 1.39 } nofile=65536
+pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest2/lane/runs/311-green-r1.YuT4/src/refmatrix as checked-hash (bug-037)
+........................................................................ [ 41%]
+..................F..................................................... [ 83%]
+.............................                                            [100%]
+=================================== FAILURES ===================================
+______ test_ac7_the_upstream_gate_test_carries_the_frontmatter_type_cases ______
+
+    def test_ac7_the_upstream_gate_test_carries_the_frontmatter_type_cases():
+        """`#r3-upstream`: `tools/gmd/lint.py` is a committed upstream blob (bug-179 AC-8), so the
+        upstream gate test must prove the new error and pass (the 31.4 AC-6 shape). RED at base:
+        upstream `3e6a8e7` has no `bad-frontmatter-type` case."""
+        gate_test = _upstream() / "scripts" / "test-lint-gates.py"
+        assert gate_test.is_file(), f"upstream GMD gate test not found at {gate_test} (GMD_UPSTREAM)"
+        src = gate_test.read_text()
+>       assert "bad-frontmatter-type" in src, "the upstream gate test lacks the 31.1 R3 cases"
+E       AssertionError: the upstream gate test lacks the 31.1 R3 cases
+E       assert 'bad-frontmatter-type' in '#!/usr/bin/env python3\n"""Regression test for the two lint gates that are easy to revert by accident.\n\nWHY THIS FI... 1\n    print(f"lint gates: {total} cases pass")\n    return 0\n\n\nif __name__ == "__main__":\n    sys.exit(main())\n'
+
+tests/test_gmd_frontmatter_refusal.py:739: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_gmd_frontmatter_refusal.py::test_ac7_the_upstream_gate_test_carries_the_frontmatter_type_cases
+1 failed, 172 passed in 277.72s (0:04:37)
+exit 1
