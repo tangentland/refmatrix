@@ -1,0 +1,64 @@
+# local-lane slot=rmxtest2 sha=b661810300292d034135e88a89c6e703c8db1a2f start=2026-11-26 18:56:01 load={ 10.72 11.64 12.54 }
+pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest2/lane/runs.noindex/i1c-fold2-mut-X6.nhk4/src/refmatrix as checked-hash (bug-037)
+..................F...................................                   [100%]
+=================================== FAILURES ===================================
+____________________ test_file_target_edges[home-expanded] _____________________
+
+case = 'home-expanded'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest2/pytest-349/test_file_target_edges_home_ex0')
+
+    @pytest.mark.parametrize("case", ["home-expanded", "relative-no-cwd"])
+    def test_file_target_edges(case, tmp_path):
+        """L290 (4), bsd-i1c r1 G1 / G2, through the generated command with
+        `dispatch-deny-edit-store` (`where: store` on Edit). `home-expanded` (kills X6): an Edit of
+        `~/<dir>/pyproject.toml`, `<dir>` a store tree under the hook's HOME, from a no-store cwd,
+        is judged at the expanded path: denied. `relative-no-cwd` (kills X11): a relative
+        `pyproject.toml` from an envelope with no `cwd` has no known directory (None), never the
+        dispatcher's process cwd (the project, a store tree): nothing."""
+        root, proj, hooks = _setup("dispatch-deny-edit-store")
+        elsewhere = tmp_path / "elsewhere"
+        elsewhere.mkdir()
+        iu.no_store_above(elsewhere)
+        home = Path(os.environ["HOME"])
+        made = None
+        if case == "home-expanded":
+            name = "i1c-g1-" + uuid.uuid4().hex[:10]
+            made = home / name
+            (made / ".refmatrix").mkdir(parents=True)
+            fp, want = f"~/{name}/pyproject.toml", True
+            env_in = iu.tool_env(proj, S, "PreToolUse", "Edit",
+                                 {"file_path": fp, "old_string": "a", "new_string": "b"},
+                                 cwd=elsewhere)
+        else:
+            fp, want = "pyproject.toml", False
+            env_in = iu.tool_env(proj, S, "PreToolUse", "Edit",
+                                 {"file_path": fp, "old_string": "a", "new_string": "b"})
+            env_in.pop("cwd", None)
+        try:
+            r = iu.fire_dispatch(root, hooks, env_in, env=iu.hook_env(root, HOME=str(home)),
+                                 timeout=60)
+        finally:
+            if made is not None:
+                shutil.rmtree(made)
+        if want:
+>           iu.assert_denied(r, "DISPATCH-STORE-EDIT-TEXT")
+
+tests/test_instruction_dispatch.py:237: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+r = CompletedProcess(args=['/bin/bash', '-c', 'export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; ...ivate/tmp/rmx-pmua2ks9/r/19/.refmatrix counts it\\n\' "$s" >&2; fi; fi; exit 0'], returncode=0, stdout=b'', stderr=b'')
+sentinels = ('DISPATCH-STORE-EDIT-TEXT',), out = None
+
+    def assert_denied(r: subprocess.CompletedProcess, *sentinels: str) -> dict:
+        """D4: a deny is JSON at exit 0 with the unit's text as the reason."""
+        assert r.returncode == 0, (r.returncode, r.stderr.decode()[-800:])
+        out = hso(r)
+>       assert out is not None, f"no deny: stdout empty; stderr {r.stderr.decode()[-800:]!r}"
+               ^^^^^^^^^^^^^^^
+E       AssertionError: no deny: stdout empty; stderr ''
+
+tests/instruction_units_support.py:791: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_instruction_dispatch.py::test_file_target_edges[home-expanded]
+1 failed, 53 passed in 60.52s (0:01:00)
+exit 1

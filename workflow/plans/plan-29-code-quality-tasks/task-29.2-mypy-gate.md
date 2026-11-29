@@ -8,7 +8,7 @@ metadata:
   status: pending
   plan: plan-29-code-quality
   created: 2026-11-14
-  updated: 2026-11-15
+  updated: 2026-11-26
 ---
 
 # Task 29.2: the mypy gate {#root}
@@ -38,6 +38,23 @@ rel: derives-from -> [[bsd-pattern-prereg-check-unrun-census]]
 rel: derives-from -> [[bsd-pattern-guard-cannot-fire]]
 rel: realizes -> [[constitution#project-1]]
 
+**Amended 2026-11-26 (spec alignment).** align-r6-8 read this spec against `master` `f39f0742`;
+the lead ruled in L296. What changed, each at its own site:
+- AC-14 is the verify set per group and one full suite at the release gate, and the test
+  strategy has no ch-bsd round of its own for R7 and R8 (L244, Q72 = b and Q73 = a; L296 (4):
+  [[#acceptance]], [[#test-strategy]]);
+- the `Store._connect` cast went with S1 `72b07b6d`, so its `isinstance` narrowing is dropped
+  from [[#measured-casts]], [[#r6]], [[#files]] and [[#derive-hash]];
+- the duckdb caveat is closed: the counts reproduce under 1.5.3 ([[#measured-duckdb]]);
+- one commit gate with I1.e: if its runner is merged at the start, the type gate is a check
+  unit there and `CLAUDE.md` gains no line (L296 (6): [[#r1]], [[#files]]);
+- the test file for AC-6 to AC-8 is named for the behaviour ([[#files]]);
+- the measured counts are re-read at the task's start ([[#measured-2026-11-26]]).
+
+The revision rounds below are history and are not edited. {#amended-2026-11-26}
+
+rel: derives-from -> [[spec-alignment-2026-11-26#rows-6-8]]
+
 ## What this task delivers {#summary}
 
 1. `scripts/check-types.sh`: one command that runs mypy over `src/refmatrix` and exits 0 only when
@@ -62,13 +79,19 @@ Scripts: `workflow/plans/plan-29-code-quality-tasks/census/`. Logs: `workflow/re
 mypy 2.4.1, Python 3.14, 78 source files. The task re-runs all of them at its own start commit
 ([[plan-29-code-quality#baseline-rule]]) and records the new numbers in its summary. {#measured-rule}
 
-**Environment caveat.** `.venv-eval` has duckdb 1.5.2; `pyproject.toml` requires `>=1.5.3`.
-`plan-review-fable-store D5` is decided (L106, cited for reference): the dev venv moves to
-1.5.3 before baselines are taken. The numbers in this section were taken under 1.5.2. duckdb
-ships its own type stubs, and mypy reads them from the installed version, so the counts in
-modules that use duckdb types can differ under 1.5.3. That was not measured: nothing was
-installed for this spec. The task re-measures at its start commit, under 1.5.3, and [[#r3]]
-makes the baseline name the duckdb version it was recorded with. {#measured-duckdb}
+**Amended 2026-11-26 (L296).** Every count in this section, and every count below that quotes
+it (203, 716, 527, the public surface, the 46 writer calls and 35 fall-through uses, the 5
+signature differences), is the `f3709d2` record and is re-read at the task's start commit, as
+the paragraph above says. The tree has grown since: the strict set, the writer surface and the
+module list all differ at `f39f0742`
+([[spec-alignment-2026-11-26-reports#rows-6-8]] holds that reading). A module added since has
+errors, so it gets a cell at the start commit ([[#r3]]). {#measured-2026-11-26}
+
+**Environment caveat: closed (amended 2026-11-26).** The numbers in this section were taken
+under duckdb 1.5.2, and this paragraph warned that they could differ under 1.5.3. `.venv-eval`
+now has 1.5.3, and align-r6-8 re-ran both censuses at `f3709d2` under duckdb 1.5.3 and mypy
+2.4.1: 203 and 716, identical. [[#r3]] still makes the baseline name the duckdb version it was
+recorded with. {#measured-duckdb}
 
 ### mypy with no configuration {#measured-default}
 
@@ -145,7 +168,7 @@ Two more probes, kept for the record:
 |---|---|---|---|
 | `_store` (`cli.py`): `cast(Store, _DaemonWriter(...))` | says a proxy with 18 methods and a `__getattr__` is a `Store` | HIDES a real type | removed by [[#r5]] |
 | `QueryEngine.run_pql` (`query.py`): `cast("BitMap \| list", ...)` | hides the `int` that `Count()` returns; its own NOTE admits it | HIDES a real type (bug-235) | removed by [[#r4]] |
-| `Store._connect` (`store.py`): `cast(sqlite3.Connection, con)` | narrows the backend connection after `self._backend.kind == "sqlite"` | true at run time, unchecked | replaced by an `isinstance` narrowing, [[#r6]] |
+| `Store._connect` (`store.py`): `cast(sqlite3.Connection, con)` | narrowed the backend connection after `self._backend.kind == "sqlite"` | true at run time, unchecked | none: the cast went with the SQLite backend (S1 `72b07b6d`), so two `typing.cast` calls are left (amended 2026-11-26) |
 | `vectors.py`: `now_naive.cast(pa.timestamp(...))` | a pyarrow array method | not a typing cast | none; the census of [[#r6]] must not flag it |
 
 `# type: ignore` comments: 5, all with an error code (`mcp` 2 `attr-defined`, `daemon` 2
@@ -188,6 +211,11 @@ floor; mypy over the Protocol is the complete count. {#measured-writer-note}
   `#before-commit` ("type gate exit 0: `./scripts/check-types.sh`").
 - A suite test runs the gate on the checkout and requires exit 0, so the full suite fails on a
   type regression. There is no CI and no git pre-commit hook for either gate today.
+  - **Amended 2026-11-26 (L296 (6)): one commit gate, shared with I1.e.**
+    [[task-I1.e-first-checks]] builds the commit-time check runner. If that runner is merged at
+    this task's start commit, `scripts/check-types.sh` registers there as a check unit, and
+    `CLAUDE.md` gains neither line above. If this task lands first, it is built as written, and
+    I1.e registers the gate when its runner lands. The suite test stands either way.
 - `pyproject.toml`: `mypy>=2.4,<2.5` joins the `dev` extra; the configuration lives in
   `[tool.mypy]`. The range admits exactly the `major.minor` the baseline records, so a fresh
   `pip install -e '.[dev]'` cannot pull a mypy the gate refuses. The range is raised only in a
@@ -347,8 +375,9 @@ version differs from the one the baseline records. {#r1-cannot-run}
 
 ### R6: no cast, and no new ignore {#r6}
 
-- After this task there is no `typing.cast` call in `src/refmatrix`. The `Store._connect` cast
-  becomes an `isinstance` narrowing with the same effect.
+- After this task there is no `typing.cast` call in `src/refmatrix`. (Amended 2026-11-26: the
+  sentence about `Store._connect`'s cast becoming an `isinstance` narrowing is dropped. S1
+  `72b07b6d` removed that cast with the SQLite backend.)
 - A census test (AST, alias-aware: `from typing import cast`, `import typing`, `cast as c`) fails
   on any `typing.cast` call outside an allowlist of `module:qualname` entries, each with a
   reason. The allowlist is empty when this task lands. A method named `cast` on another object
@@ -683,9 +712,12 @@ Each AC is a test that is RED at the task's start commit, unless marked (charact
   Before [[#r4]] to [[#r6]] land it finds 3.
 - **AC-13: the ignore count only falls.** A sixth `# type: ignore` in a temp copy makes the gate
   exit 1.
-- **AC-14: no regression.** The full suite is equal by E line before and after
+- **AC-14: no regression.** The verify set (this task's tests plus every importer of a changed
+  module) is equal by E line before and after each group of edits, and one full suite, at the
+  release gate on merged `master`, is equal by E line with the last release's
   ([[feedback_compare_failures_by_error_not_name]]); the generated CLI tree and verb parity are
-  unchanged.
+  unchanged. (Amended 2026-11-26 by L244, Q73 = a, applied by L296 (4). It read "the full suite
+  is equal by E line before and after".)
 - **AC-15: registry.** bug-235 is `fixed` with the sha, checked reachable from `master`
   ([[feedback_verify_fix_reachable_from_master]]).
 - **AC-16: the proxy and the Protocol are the same set.** A test (AST, reading `Store` through
@@ -829,8 +861,11 @@ Each AC is a test that is RED at the task's start commit, unless marked (charact
 RED first, by `@ch-test-engineer`, recorded to `workflow/review-output/`; GREEN by
 `@ch-implementer`, who writes no tests ([[tdd-governance#pipeline]]).
 
-- **R7 and R8 go first**, as their own RED → GREEN → ch-bsd round, before any annotation edit. Its
-  tests use real copies of the derive files, as the existing derive tests do.
+- **R7 and R8 go first**, as their own RED → GREEN, before any annotation edit. Its
+  tests use real copies of the derive files, as the existing derive tests do. (Amended
+  2026-11-26 by L244, Q72 = b, applied by L296 (4). It read "as their own RED → GREEN → ch-bsd
+  round". The task gets one ch-bsd pass over its whole range ([[orchestration#task]]), so R7's
+  derive-hash change is reviewed with the annotation edits, not ahead of them.)
 - **Order of RED.** AC-1, AC-2 and AC-12 are RED because the script and the scanner do not exist;
   record the collection or import error as the red run. AC-6 is RED on behaviour. AC-7 is characterization. AC-9
   and AC-10 are RED on structure. AC-8 is characterization: its goldens are recorded first.
@@ -913,11 +948,11 @@ Names after the 29.5 split are resolved by symbol ([[#split]]).
 | `scripts/check-types.sh`, `scripts/check_types.py` | create: the gate |
 | `scripts/type-baseline.json` | create: the recorded cells, mypy version, ignore count |
 | `pyproject.toml` | `mypy>=2.4,<2.5` in `dev`; `[tool.mypy]` and the strict overrides |
-| `CLAUDE.md` | `#development-commands` and `#before-commit` |
+| `CLAUDE.md` | `#development-commands` and `#before-commit`; not edited if I1.e's runner is merged at the start ([[#r1]]; L296 (6)) |
 | the modules that hold the symbols of `verbs`, `query`, `store`, `handoff`, `mcp` | annotations to zero errors |
 | the module that holds `QueryEngine` and `_PQLEvaluator` | the result union; typed evaluator |
 | the modules that hold `_op_query`, the CLI `query` and `matrix run` commands, the `rmx_matrix` verb | exhaustive dispatch; the count payload |
-| `store.py` and the `store_<concern>` mixin modules | the `TYPE_CHECKING` host base on each mixin; `ingest_path`; the `isinstance` narrowing |
+| `store.py` and the `store_<concern>` mixin modules | the `TYPE_CHECKING` host base on each mixin; `ingest_path` (the `isinstance` narrowing is dropped: the cast went with S1, amended 2026-11-26) |
 | `src/refmatrix/typing_store.py` | create: `StoreWriter`, `StoreHost`; declarations only |
 | the CLI module that holds `_DaemonWriter`, `_store`, `_store_rw`, `_ingest` (expected: `refmatrix/cli/__init__.py`) | Protocol return; no `__getattr__`; the daemon-absent accessor |
 | the `cli/<group>_cmds.py` modules of the 35 fall-through sites | reader member or the accessor |
@@ -929,7 +964,7 @@ Names after the 29.5 split are resolved by symbol ([[#split]]).
 | `src/refmatrix/pagerank.py` (one call + five comment lines), `src/refmatrix/ingest.py` and `src/refmatrix/vectors.py` (one comment line each), `src/refmatrix/backend.py` (`bulk_write`'s `sqlite_sql` parameter), `tests/test_single_backend.py` (`ALLOW`) | AC-30, in deploy B: S1's held SQLite lines (L187) |
 | `.claude/PROJECT_PROFILE.md` (`#commands`, the Deploy line), `docs/SYSTEM.md` (the derive section), the generated CLI tree | the deploy checklist: R7's window as [[#r7-release]] lists it (deploy A; `rmx derive rehash --apply` with its output kept; deploy B; the forced re-derive of the affected passes and of every `left` pass, with the exact command per pass; no memory compile; the stamp-time check; bug-096 and bug-241 fixed first). Standing lines: `rmx derive rehash --apply` after EVERY deploy that touches a pass file and after a Python upgrade (which ships with no pass-file change); a later release that makes a real edit to a pass file closes with the same re-derive |
 | `tests/test_type_gate.py`, `tests/fixtures/type_gate/` | create: AC-1 to AC-5, AC-13 |
-| `tests/test_bug235_pql_count.py` | create: AC-6 to AC-8 |
+| `tests/test_pql_count_result.py` | create: AC-6 to AC-8. Amended 2026-11-26: it was `tests/test_bug235_pql_count.py`, a name `tests/test_suite_discipline.py` (`12b534c4`) now fails. If 29.3's `tests/test_pql_argument_kinds.py` holds `run_pql`'s result tests by then, the cases extend it (`CLAUDE.md#test-discipline` rule 1) |
 | `tests/test_store_writer_protocol.py` | create: AC-9 to AC-12, AC-16, AC-17 |
 | `tests/test_derive_digest_unchanged.py`, `scripts/derive-digest.py`, `tests/fixtures/derive_digest/` | created by 29.5 at its R0 (L107), to the requirements of [[#derive-digest]]; the golden is re-recorded by 29.3 slice K; this task only runs AC-18 against it |
 | `workflow/bug_registry.md`, `workflow/test_mock_registry.md` | bug-235; the mypy stand-in |
@@ -1148,8 +1183,9 @@ Rules for this task:
   closing re-derive ([[#r7-release]] step 3; `plan-29 D27`, [[#d27]]).
 - One that is not ready for deploy B waits for a release with its own announced, user-gated go.
   No release lets a pass read `behind_code` fleet-wide without one.
-- This task's own real edits (the `isinstance` narrowing, `ingest_path`, the declared host) are
-  in the store modules and change no stamped pass's hash.
+- This task's own real edits (`ingest_path`, the declared host) are
+  in the store modules and change no stamped pass's hash. (Amended 2026-11-26: the `isinstance`
+  narrowing left this list with S1's removal of the cast.)
 - **`consolidate.py` is not edited by this task either** ([[task-29.3-converge-shapes#c-pass-rows-held]];
   ruling L110), not even by an annotation. At `f3709d2` none of the 91 `no-untyped-call` errors
   in the strict modules names a function in a pass file (`mypy-gate-wired.log`), so nothing here

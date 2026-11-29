@@ -1615,8 +1615,9 @@ def render_text_spans(b: ContextBundle) -> "tuple[str, list[dict]]":
     _helix_flush(b)
     lines = [_render_header(b)]
     lines += [f"# warning: {w}" for w in b.warnings]
-    # (line index of the naming line, line index of a body line, an inline body block)
-    locs: list[tuple[int, "int | None", "str | None"]] = []
+    # (line index of the naming line, line index of a body line, an inline body block, the
+    # (first, last) line indices the item OWNS: task U1's hold-out cuts exactly those lines)
+    locs: "list[tuple[int, int | None, str | None, tuple[int, int]]]" = []
     a = b.anchor
     if a is not None:
         lines.append(f"anchor: {a.name}  [{a.kind}]")
@@ -1631,6 +1632,7 @@ def render_text_spans(b: ContextBundle) -> "tuple[str, list[dict]]":
             lines.append(b.helix_note)
         for _n in b.helix_neighbor_notes:
             lines.append(_n)
+        anchor_last = len(lines) - 1
         body_line = None
         if b.anchor_body:
             lines.append("")
@@ -1638,11 +1640,18 @@ def render_text_spans(b: ContextBundle) -> "tuple[str, list[dict]]":
             lines.append(b.anchor_body)
             body_line = len(lines) - 1
         if a.kind == "memory":
-            locs.append((anchor_line, body_line, None))
+            locs.append((anchor_line, body_line, None,
+                         (anchor_line, body_line if body_line is not None else anchor_last)))
         else:
-            locs.append((anchor_line, None, None))
-            if b.anchor_memory and body_line is not None:
-                locs.append((anchor_line, body_line, None))   # the attached memory
+            attached = bool(b.anchor_memory and body_line is not None)
+            # A body with no attached memory is the anchor's own; an attached memory owns the
+            # blank line, the `--- body ---` rule and the body (its naming line is the anchor's).
+            locs.append((anchor_line, None, None,
+                         (anchor_line, anchor_last if attached or body_line is None
+                          else body_line)))
+            if attached:
+                locs.append((anchor_line, body_line, None,
+                             (body_line - 2, body_line)))   # the attached memory
     elif not b.groups:
         # No graph anchor AND no content hits — truly nothing to show.
         lines.append("(unknown symbol)")
@@ -1656,17 +1665,22 @@ def render_text_spans(b: ContextBundle) -> "tuple[str, list[dict]]":
         lines.append("")
         lines.append("(no linkages found — try `rmx link` or `rmx ingest --semantic`)")
         return _spans(b, lines, locs)
+    # Task U1 L298 (2): each group's lines (the blank line before its label through its last
+    # entry or note), so a hold-out that withholds every entry removes the label too.
+    groups: "list[tuple[int, int, int, int]]" = []   # (first loc, end loc, first line, last line)
     for ln, entries in b.groups.items():
         lines.append("")
+        g_first, g_loc = len(lines) - 1, len(locs)
         lines.append(f"{LINKAGE_LABELS.get(ln, ln.upper())} ({ln}):")
         for e in entries:
             lines.append(_render_entry(e))
             block = ("\n".join(f"    {x}" for x in e.body.splitlines())
                      if e.body else None)
-            locs.append((len(lines) - 1, None, block))
+            locs.append((len(lines) - 1, None, block, (len(lines) - 1, len(lines) - 1)))
         note = _completeness_note(b, ln)
         if note:
             lines.append(f"  {note}")
+        groups.append((g_loc, len(locs), g_first, len(lines) - 1))
     if b.truncated:
         lines.append("")
         lines.append("[truncated by budget]")
@@ -1675,11 +1689,13 @@ def render_text_spans(b: ContextBundle) -> "tuple[str, list[dict]]":
         f"[~{b.estimated_tokens} tokens, "
         f"{b.total_entities()} neighbors, degree={b.degree}]"
     )
-    return _spans(b, lines, locs)
+    return _spans(b, lines, locs, groups)
 
 
-def _spans(b: ContextBundle, lines: "list[str]", locs) -> "tuple[str, list[dict]]":
-    """Join `lines` and pair `bundle_items(b)` with `locs` in order (21.1 r1 #s5)."""
+def _spans(b: ContextBundle, lines: "list[str]", locs, groups=()) -> "tuple[str, list[dict]]":
+    """Join `lines` and pair `bundle_items(b)` with `locs` in order (21.1 r1 #s5). Each group
+    entry also gets `group_cut` (start relative to its `offset_bytes`, length): its group's
+    bytes, label and blank line included (task U1 L298 (2))."""
     text = "\n".join(lines)
     named = bundle_items(b)
     if len(named) != len(locs):
@@ -1691,12 +1707,22 @@ def _spans(b: ContextBundle, lines: "list[str]", locs) -> "tuple[str, list[dict]
         offs.append(pos)
         pos += len(ln.encode("utf-8")) + 1
     items: list[dict] = []
-    for it, (li, body_li, block) in zip(named, locs):
+    for it, (li, body_li, block, (first, last)) in zip(named, locs):
         it = dict(it)
         it.pop("attached", None)        # text mode spans the body itself
         it["offset_bytes"] = offs[li]
         it["bytes"] = len(lines[li].split("\n", 1)[0].encode("utf-8"))
+        # Task U1 D3: the bytes this item owns, newline included, as (start RELATIVE to
+        # `offset_bytes`, length), so a caller that shifts `offset_bytes` never shifts it too.
+        # The hold-out removes exactly this range (`use_observations.withhold`).
+        end = offs[last] + len(lines[last].encode("utf-8")) + 1
+        it["cut"] = (offs[first] - offs[li], end - offs[first])
         it["body_offset_bytes"] = it["body_bytes"] = None
+        for g_loc, g_end, g_first, g_last in groups:
+            if g_loc <= len(items) < g_end:
+                g_stop = offs[g_last] + len(lines[g_last].encode("utf-8")) + 1
+                it["group_cut"] = (offs[g_first] - offs[li], g_stop - offs[g_first])
+                break
         if body_li is not None:
             it["body_offset_bytes"] = offs[body_li]
             it["body_bytes"] = len(lines[body_li].encode("utf-8"))

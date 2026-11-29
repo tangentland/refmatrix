@@ -167,32 +167,25 @@ def _tool_entries_follow_the_units(option: str) -> None:
     from refmatrix import instructions
     root, proj = iu.sandbox()
     iu.install_local(proj, _TOOL_UNITS[option])
-    if option == "tool-units-post-fallback":
-        # L303 (2): the project's ONLY unit is the context inject, so no packaged unit may land
-        # on PreToolUse: a refmatrix that ships none renders the block (through `--apply
-        # --instructions`, in the child, so the child's package decides the entries).
-        import tempfile
-        site = iu.build_no_unit_site(Path(tempfile.mkdtemp(prefix="nounit-")))
-        pp = dict(PYTHONPATH=iu.overlay_pythonpath(site))
-        r = iu.rmx(root, "install-hooks", "--no-git", "--no-briefing", "--no-agent-env",
-                   "--no-search", "--apply", "--force", "--instructions",
-                   ",".join(iu.DISPATCH_EVENTS), **pp)
-        assert r.returncode == 0, f"fixture: --apply failed: {iu.out_of(r)[-1500:]}"
-        on = iu.settings_hooks(proj)
-    else:
-        r = iu.apply(root)
-        assert r.returncode == 0, f"fixture: --apply failed: {iu.out_of(r)[-1500:]}"
-        on = iu.dispatch_hooks(proj)
+    r = iu.apply(root)
+    assert r.returncode == 0, f"fixture: --apply failed: {iu.out_of(r)[-1500:]}"
+    on = iu.dispatch_hooks(proj)
     pre = iu.dispatch_hooks_of(on, "PreToolUse")
     post = iu.dispatch_hooks_of(on, "PostToolUse")
+    # task-I1.c: the packaged units (template denies, practice/tdd) compile into every project,
+    # so the events THEY land on render whatever the local units are. Read off a path with no
+    # local layer (nothing is created): the package's own delivery events.
+    packaged = instructions.delivery_events(proj / "no-local-layer") or set()
     if option == "tool-units-deny-gate":
         assert len(pre) == 1, f"D1: want one PreToolUse dispatcher entry; got {len(pre)}"
-        assert post == [], (
-            f"D1/trap 1: no unit's outcome lands on PostToolUse, yet {len(post)} PostToolUse "
-            f"dispatcher entr(y/ies) rendered: {[hk['command'][-90:] for _e, hk in post]}")
+        want_post = 1 if "PostToolUse" in packaged else 0
+        assert len(post) == want_post, (
+            f"D1/trap 1: no local unit's outcome lands on PostToolUse (packaged: "
+            f"{sorted(packaged)}), yet {len(post)} PostToolUse dispatcher entr(y/ies) "
+            f"rendered: {[hk['command'][-90:] for _e, hk in post]}")
         return
     assert len(post) == 1, f"D1: the post fallback lands on PostToolUse; got {len(post)} entries"
-    want_pre = 1 if instructions.CONTEXT_VERIFIED else 0
+    want_pre = 1 if (instructions.CONTEXT_VERIFIED or "PreToolUse" in packaged) else 0
     assert len(pre) == want_pre, (
         f"D1/trap 1: PreToolUse entries {len(pre)}, want {want_pre} "
         f"(CONTEXT_VERIFIED={instructions.CONTEXT_VERIFIED})")

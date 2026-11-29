@@ -292,6 +292,49 @@ sessions of 20+ prompts that D2 requires. {#rows-14-16-measured}
 **For the user:** 31.5's window unit; when U1's rate is set; the transcript archive
 (Q108-Q110). {#rows-14-16-questions}
 
+## Rows 11-13: T2 memory, hook-side, T4 bounded writes (align-r11-13, at `34607998`) {#rows-11-13}
+
+rel: derives-from -> [[spec-alignment-2026-11-26-reports#rows-11-13]]
+
+**Every spec is still needed and nothing in them is built, but none dispatches as written.** Row
+11's approved text on master predates the freshness revision. The held revision `spec-t2-fresh`
+`3a4d4309` (L138) merges first, and it is itself behind on Q40 (L162), L286, ADR 0007 and M9 R3.
+align-r11-13 read 26.5, 23.1 and bug-185 / 23.2 / 23.5 through three read-only sub-agents and
+spot-checked 14 of their claims. {#rows-11-13-verdict}
+
+| spec | verdict | main reasons |
+|---|---|---|
+| 26.5 (verb, bug-208, 213, 220, 202) | amend | the held revision merges first; C1 contradicts AC-8's check line; bug-202's premise is false today; R-220d has no failure surface on the hook-driven routes |
+| 26.7 | amend | ADR 0007 `#memory-index` changes four of 19.3's rules; the cap and the shrink guard need an announced allowance; M9 R3's class lines |
+| 26.6 R3 residual | aligned | |
+| 26.8 | amend | Q40's one forced reingest is an AC; L286's gate; AC-8 overlaps I1.f's `memory-files` skill |
+| 25.3 STM half | amend (small) | built on `shell_calls.calls` after the I1.c fold |
+| 25.3 helix half | amend | the marker is per context and an unreadable one reads as its mtime (I1.b2, I1.b3) |
+| 25.2 | amend; **R0 re-spec** | R0's first input set (the pilot's labels) no longer exists (L255) |
+| bug-185 | **re-spec** | SQLite legs gone (S1); R10 and AC-11/14/15 are 31.6's (L136, L145); AC-4's baseline moved |
+| 23.2 | amend | the wall-clock rule (29.4 `#r3-rule`); `recorded_daemon` through `register_spawn` |
+| 23.1b / 23.1a | amend | SQLite clauses dead; the tick has a second drain; C2, L183 and L184 options |
+| 23.1c (R11) | **re-spec** | C2 built most of R11 on a spool; L183 reverses R11.4 and R11.5; L184 adds a read side |
+| 23.5 | amend | time clauses become ordering outcomes; R8's full suite (L286); the w1c rider against L183 |
+
+{#rows-11-13-table}
+
+**The lead's rulings:** L301 adopts align-r11-13's 20 lead-level items. The U1 helper-thread item
+is L298 (3). {#rows-11-13-rulings}
+
+**For the user:** Q111-Q120. These cover:
+- 25.2 R0's first set;
+- when `MEMORY.md`'s cap drops;
+- the 26.5 split;
+- bug-202's rows;
+- 26.8 AC-8's one approval;
+- bug-185's bar and its place in the queue;
+- L183's reach;
+- the absent daemon under L183;
+- 23.5's w1c rider.
+
+{#rows-11-13-questions}
+
 ## Answers {#answers}
 
 The user answered one by one, on 2026-11-26:
@@ -311,5 +354,11 @@ The user answered one by one, on 2026-11-26:
   `scripts/archive-transcripts.sh`. The first copy holds 405 refmatrix, 223 cliquedb and 60 rmxtest1-3
   transcripts. A user-level PostCompact hook (`~/.claude/hooks/archive-transcripts-hook.sh`) re-runs
   it after every compaction, silent on success.
+
+- Q111-Q120 = a, all as recommended (the user, 2026-11-26/27, one by one). Q111 carries the
+  user's note "depending on the result, we may still re-label a new set". Its premise changed on
+  2026-11-27: the pilot's labels were recovered
+  ([[measurement-task-21.5-r12-pilot-2026-11-13#recovered]]), so R0's original first set exists
+  again beside U1's classes.
 
 {#answers-body}

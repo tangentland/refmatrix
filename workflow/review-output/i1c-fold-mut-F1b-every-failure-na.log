@@ -1,0 +1,53 @@
+# local-lane slot=rmxtest2 sha=70b6324b4911536fa1375a97627efe99bf07ff20 start=2026-11-26 15:33:02 load={ 7.50 8.21 9.13 }
+pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest2/lane/runs.noindex/i1c-fold-mut-F1b-every-failure-na.MiAS/src/refmatrix as checked-hash (bug-037)
+........................................................................ [ 35%]
+........................................................................ [ 70%]
+.....................................................F.....              [100%]
+=================================== FAILURES ===================================
+____________ test_commit_before_mutation_git_state[corrupt-config] _____________
+
+case = 'corrupt-config'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest2/pytest-331/test_commit_before_mutation_gi1')
+
+    @pytest.mark.parametrize("case", ["no-repo", "corrupt-config"])
+    def test_commit_before_mutation_git_state(case, tmp_path):
+        """GREEN's flag 1 (L288). `commit-before-mutation`'s `git-dirty` state, read by the
+        generated dispatcher for a ch-test-engineer Edit: outside any git repo (`git` says `not a
+        git repository`) the rule does not apply, so nothing is printed and no failure is counted;
+        in a repo whose `.git/config` is not parseable (`git` exits 128 with `bad config line`)
+        the call is allowed and ONE failure is counted. (The row's 200-char cause cap cuts the git
+        message after the command and path, so the row cannot be read for which error it was: a
+        trap for the lead.)
+        6a2f837b: `no-repo` counts a failure."""
+        root, proj, hooks, compiled = _first_deny_sandbox()
+        d = tmp_path / case
+        if case == "no-repo":
+            d.mkdir()
+            u.no_store_above(d)
+        else:
+            u.make_repo(d)
+            (d / ".git" / "config").write_text("[core\n\tbroken = = =\n")
+        target = d / "src" / "refmatrix" / "cli.py"
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text("x = 1\n")
+        ti = {"file_path": str(target), "old_string": "x = 1", "new_string": "x = 2"}
+        env_in = u.tool_env(proj, "i1c-flag1-" + case, "PreToolUse", "Edit", ti, cwd=d,
+                            **_FORMS["tester"])
+        f0 = len(u.failure_rows(root))
+        r = u.fire_dispatch(root, hooks, env_in, timeout=60)
+        fails = u.failure_rows(root)[f0:]
+        u.assert_not_blocked(r, case)
+        if case == "no-repo":
+            assert r.stdout.strip() == b"", r.stdout[:300]
+            assert fails == [], f"flag 1: a file outside any repo counted a failure: {fails}"
+            return
+>       assert len(fails) == 1, f"flag 1: a corrupt repo must still be counted once: {fails}"
+E       AssertionError: flag 1: a corrupt repo must still be counted once: []
+E       assert 0 == 1
+E        +  where 0 = len([])
+
+tests/test_instruction_units.py:1375: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_instruction_units.py::test_commit_before_mutation_git_state[corrupt-config]
+1 failed, 202 passed in 156.04s (0:02:36)
+exit 1

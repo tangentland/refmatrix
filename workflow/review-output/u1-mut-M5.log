@@ -1,0 +1,40 @@
+# local-lane slot=rmxtest6 sha=8e8c18f870b7e6ac4c96f20c9425ac10fb7d9b38 start=2026-11-26 14:09:52 load={ 14.44 17.90 19.05 }
+pyc-guard: recompiled 26 timestamp pyc(s) under /Users/rmxtest6/lane/runs/u1-mut-M5.M2XW/src/refmatrix as checked-hash (bug-037)
+F                                                                        [100%]
+=================================== FAILURES ===================================
+___________________ test_holdout_is_sticky_and_proportional ____________________
+
+uo = {'cue_ids': {13, 14, 15, 18, 19, 20, ...}, 'daemon': <tests.task21_1_support.SandboxDaemon object at 0x108000c20>, 'root': PosixPath('/private/tmp/rmx-ratnkr5v/r/1/.refmatrix')}
+
+    def test_holdout_is_sticky_and_proportional(uo):
+        """AC-3 through the hook: at rate 0.5 two calls of ONE session withhold the same items and
+        never withhold what the first delivered; a second session withholds a different set (kills
+        M5: a hash keyed on the call). Then the selection function itself (risk 2, in addition):
+        over 400 keys the withheld share is in [0.4, 0.6], sticky, and session-dependent."""
+        root = uo["root"]
+        a = _sid("st-a")
+        b = _sid("st-b")
+        with rate(root, "0.5"):
+            a1 = Call(root, "prompt_recall", RECALL_PROMPT, a)
+            a2 = Call(root, "prompt_recall", RECALL_PROMPT, a)
+            b1 = Call(root, "prompt_recall", RECALL_PROMPT, b)
+        h1, h2, hb = a1.keys("held_out"), a2.keys("held_out"), b1.keys("held_out")
+        assert h1, "AC-3: nothing was withheld at rate 0.5 over the call's eligible items"
+        elig1 = {k for k in a1.keys("retrieved") if eligible(*k)}
+        assert h1 < elig1, f"AC-3: rate 0.5 withheld every eligible item: {sorted(h1)}"
+>       assert h1 == h2, f"AC-3: one session withheld different sets: {sorted(h1 ^ h2)}"
+E       AssertionError: AC-3: one session withheld different sets: [('project_wombat_note_01', 'memory'), ('project_wombat_note_03', 'memory'), ('project_wombat_note_05', 'memory')]
+E       assert {('project_wo...7', 'memory')} == {('project_wo...7', 'memory')}
+E         
+E         Extra items in the left set:
+E         ('project_wombat_note_01', 'memory')
+E         ('project_wombat_note_03', 'memory')
+E         Extra items in the right set:
+E         ('project_wombat_note_05', 'memory')
+E         Use -v to get more diff
+
+tests/test_use_observations.py:470: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_use_observations.py::test_holdout_is_sticky_and_proportional
+1 failed in 13.53s
+exit 1

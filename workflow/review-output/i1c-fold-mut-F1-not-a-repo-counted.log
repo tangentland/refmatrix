@@ -1,0 +1,90 @@
+# local-lane slot=rmxtest1 sha=290ff51f71fd14697858c44a71a42ed3b1f2aa9b start=2026-11-26 15:31:45 load={ 7.45 8.20 9.21 }
+pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest1/lane/runs.noindex/i1c-fold-mut-F1-not-a-repo-counted.oGzd/src/refmatrix as checked-hash (bug-037)
+........................................................................ [ 35%]
+........................................................................ [ 70%]
+.......................F............................F......              [100%]
+=================================== FAILURES ===================================
+___________ test_first_denies_fire_and_pass[commit-before-mutation] ____________
+
+uid = 'commit-before-mutation'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest1/pytest-767/test_first_denies_fire_and_pas15')
+
+    @pytest.mark.parametrize("uid", list(FIRST_DENIES))
+    def test_first_denies_fire_and_pass(uid, tmp_path):
+        """task-I1.c #units, AC-2, AC-4, AC-5 (the deny half), risks 3 and 6, mutation M2. Each
+        unit's spec row as calls through the GENERATED dispatcher (prefilter included), as Claude
+        Code fires it: every `fire` call is denied with the unit's text and one ledger row; every
+        `pass` call (the spec's "must pass" column, the sibling forms of the pattern, and for a
+        `who` / `where` / `when` unit a call that differs from a fire only in that state) is not
+        delivered by the unit. `where` and `when` follow the call's effective target: a leading
+        `cd <dir> &&`, `git -C`, `--root`, `REFMATRIX_ROOT=` (I1.b3 D3) and, for a file tool, the
+        directory of `file_path` (I1.c D3). `commit-before-mutation`'s state is real git: the
+        sandbox project and `dirty` have a modified README.md, `testsdirty` only a modified test.
+        HEAD (no unit written): every `fire` call goes through the generated command and is not
+        denied (AC-2's seen-failing list)."""
+        root, proj, hooks, compiled = _first_deny_sandbox()
+        dirs = _case_dirs(proj, tmp_path)
+        problems = []
+        first = None
+        if uid not in compiled:
+            problems.append(f"{uid}: not in the compiled table: no unit file at "
+                            f"{LAYER_PATH[FIRST_DENIES[uid][0]] / (uid + '.md')}")
+        else:
+            first = compiled[uid]["text"].strip().splitlines()[0][:40]
+        for n, case in enumerate(_FIRST_DENY_CASES[uid]):
+            problems += _run_case(root, proj, hooks, uid, first, n, case, dirs)
+>       assert not problems, f"{uid}: {len(problems)} case(s) do not hold:\n" + "\n".join(problems)
+E       AssertionError: commit-before-mutation: 2 case(s) do not hold:
+E         pass[14] tester@scratch 'Edit /private/tmp/pytest-of-rmxtest1/pytest-767/test_first_denies_fire_and_pas15/scratch/notes.py': the dispatcher counted a failure, so nothing was decided: [{"ts": 1795736016, "hook": "rules fire PreToolUse", "kind": "dispatcher", "exit": 1, "stderr": "Error: rules fire PreToolUse: commit-before-mutation: git exit 128: fatal: not a git repository (or any of the parent directories): .git; `git status --porcelain --untracked-files=no -- :(top) :(top,e"}]
+E         pass[15] tester@scratch "sed -i '' 's/a/b/' notes.py": the dispatcher counted a failure, so nothing was decided: [{"ts": 1795736016, "hook": "rules fire PreToolUse", "kind": "dispatcher", "exit": 1, "stderr": "Error: rules fire PreToolUse: commit-before-mutation: git exit 128: fatal: not a git repository (or any of the parent directories): .git; `git status --porcelain --untracked-files=no -- :(top) :(top,e"}]
+E       assert not ['pass[14] tester@scratch \'Edit /private/tmp/pytest-of-rmxtest1/pytest-767/test_first_denies_fire_and_pas15/scratch/n...epository (or any of the parent directories): .git; `git status --porcelain --untracked-files=no -- :(top) :(top,e"}]']
+
+tests/test_instruction_units.py:1216: AssertionError
+________________ test_commit_before_mutation_git_state[no-repo] ________________
+
+case = 'no-repo'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest1/pytest-767/test_commit_before_mutation_gi0')
+
+    @pytest.mark.parametrize("case", ["no-repo", "corrupt-config"])
+    def test_commit_before_mutation_git_state(case, tmp_path):
+        """GREEN's flag 1 (L288). `commit-before-mutation`'s `git-dirty` state, read by the
+        generated dispatcher for a ch-test-engineer Edit: outside any git repo (`git` says `not a
+        git repository`) the rule does not apply, so nothing is printed and no failure is counted;
+        in a repo whose `.git/config` is not parseable (`git` exits 128 with `bad config line`)
+        the call is allowed and ONE failure is counted. (The row's 200-char cause cap cuts the git
+        message after the command and path, so the row cannot be read for which error it was: a
+        trap for the lead.)
+        6a2f837b: `no-repo` counts a failure."""
+        root, proj, hooks, compiled = _first_deny_sandbox()
+        d = tmp_path / case
+        if case == "no-repo":
+            d.mkdir()
+            u.no_store_above(d)
+        else:
+            u.make_repo(d)
+            (d / ".git" / "config").write_text("[core\n\tbroken = = =\n")
+        target = d / "src" / "refmatrix" / "cli.py"
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text("x = 1\n")
+        ti = {"file_path": str(target), "old_string": "x = 1", "new_string": "x = 2"}
+        env_in = u.tool_env(proj, "i1c-flag1-" + case, "PreToolUse", "Edit", ti, cwd=d,
+                            **_FORMS["tester"])
+        f0 = len(u.failure_rows(root))
+        r = u.fire_dispatch(root, hooks, env_in, timeout=60)
+        fails = u.failure_rows(root)[f0:]
+        u.assert_not_blocked(r, case)
+        if case == "no-repo":
+            assert r.stdout.strip() == b"", r.stdout[:300]
+>           assert fails == [], f"flag 1: a file outside any repo counted a failure: {fails}"
+E           AssertionError: flag 1: a file outside any repo counted a failure: [{'ts': 1795736062, 'hook': 'rules fire PreToolUse', 'kind': 'dispatcher', 'exit': 1, 'stderr': 'Error: rules fire PreToolUse: commit-before-mutation: git exit 128: fatal: not a git repository (or any of the parent directories): .git; `git status --porcelain --untracked-files=no -- :(top) :(top,e'}]
+E           assert [{'exit': 1, ...(top,e', ...}] == []
+E             
+E             Left contains one more item: {'exit': 1, 'hook': 'rules fire PreToolUse', 'kind': 'dispatcher', 'stderr': 'Error: rules fire PreToolUse: commit-bef...ository (or any of the parent directories): .git; `git status --porcelain --untracked-files=no -- :(top) :(top,e', ...}
+E             Use -v to get more diff
+
+tests/test_instruction_units.py:1373: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_instruction_units.py::test_first_denies_fire_and_pass[commit-before-mutation]
+FAILED tests/test_instruction_units.py::test_commit_before_mutation_git_state[no-repo]
+2 failed, 201 passed in 157.73s (0:02:37)
+exit 1

@@ -1,0 +1,86 @@
+# local-lane slot=rmxtest3 sha=74fb96c01cda81335e5e6eaf1e1d56f074ca4ec3 start=2026-11-26 13:19:26 load={ 14.95 18.39 18.68 }
+pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest3/lane/runs/i1c-green-74fb96c0-red5.pntg/src/refmatrix as checked-hash (bug-037)
+........................................................................ [ 20%]
+........................................................................ [ 40%]
+..............................................F......F.................. [ 60%]
+........................................................................ [ 81%]
+...........................................s.......................      [100%]
+=================================== FAILURES ===================================
+_______________ test_this_checkouts_local_units[lead-writes-src] _______________
+
+uid = 'lead-writes-src'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest3/pytest-223/test_this_checkouts_local_unit5')
+
+    @pytest.mark.parametrize("uid", sorted(set(LOCAL_FIRST_DENIES)
+                                           | {u.frontmatter(p)[0].get("id")
+                                              for p in u.checkout_local_files()
+                                              if u._unit_bearing(p)}))
+    def test_this_checkouts_local_units(uid, tmp_path):
+        """task-I1.c AC-1 (local units): this checkout's `.claude/` layer compiles (every local unit
+        of it, with a real `--apply` in a sandbox project), and each of `uid`'s `fire` / `pass`
+        envelopes goes through the runner and then through the generated command, as
+        `test_packaged_unit_fixtures` does for packaged units. Parametrized over the eleven local
+        units the spec names plus any other local unit file of the checkout (it runs in a clone).
+        HEAD: no `.claude/triggers/`."""
+        from refmatrix import instructions
+        hits = [p for p in u.checkout_local_files()
+                if u._unit_bearing(p) and u.frontmatter(p)[0].get("id") == uid]
+        assert len(hits) == 1, (f"{uid}: want one local unit file in {u.CHECKOUT_LOCAL}; "
+                                f"found {hits}")
+        path = hits[0]
+        unit = instructions.load_unit(path)
+        results = instructions.run_fixtures(unit)
+        assert results, f"{uid}: no fixtures"
+        bad = [(x.side, x.index, x.reason) for x in results if not x.ok]
+        assert not bad, f"{uid}: fixtures fail through the runner: {bad}"
+        for res in results:
+            if res.side == "fire":
+                want = "gate" if FIRST_DENIES.get(uid, ("", "", "deny"))[2] == "gate" else None
+                if want:
+                    assert res.outcome == want, (uid, res)
+>           _through_the_command(path, unit, res.side, res.index, res.outcome,
+                                 tmp_path / f"{res.side}{res.index}")
+
+tests/test_instruction_units.py:1265: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_instruction_units.py:472: in _through_the_command
+    u.assert_denied(got, first)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+r = CompletedProcess(args=['/bin/bash', '-c', 'export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; ...vate/tmp/rmx-7v_zfbku/r/191/.refmatrix counts it\\n\' "$s" >&2; fi; fi; exit 0'], returncode=0, stdout=b'', stderr=b'')
+sentinels = ('The lead dispatches, decides and merges;',), out = None
+
+    def assert_denied(r: subprocess.CompletedProcess, *sentinels: str) -> dict:
+        """D4: a deny is JSON at exit 0 with the unit's text as the reason."""
+        assert r.returncode == 0, (r.returncode, r.stderr.decode()[-800:])
+        out = hso(r)
+>       assert out is not None, f"no deny: stdout empty; stderr {r.stderr.decode()[-800:]!r}"
+               ^^^^^^^^^^^^^^^
+E       AssertionError: no deny: stdout empty; stderr ''
+
+tests/instruction_units_support.py:791: AssertionError
+________________ test_replay_record_covers_first_denies[record] ________________
+
+case = 'record'
+
+    @pytest.mark.parametrize("case", ["record", "planted-good", "planted-missing-unit",
+                                      "planted-hit-without-verdict"])
+    def test_replay_record_covers_first_denies(case):
+        """task-I1.c AC-7, AC-11: `workflow/measurements/instruction-replay.md` holds, per unit,
+        the events scanned and the hits; a hit has its hash and a verdict; `version-edit` names its
+        unmeasurable binds; every who-bound or stateful unit says its count is an upper bound. The
+        planted records prove the check fails (CLAUDE.md #test-discipline rule 5).
+        HEAD: no record."""
+        if case == "record":
+>           assert REPLAY_RECORD.is_file(), f"AC-7: no replay record at {REPLAY_RECORD}"
+E           AssertionError: AC-7: no replay record at /Users/rmxtest3/lane/runs/i1c-green-74fb96c0-red5.pntg/workflow/measurements/instruction-replay.md
+E           assert False
+E            +  where False = is_file()
+E            +    where is_file = PosixPath('/Users/rmxtest3/lane/runs/i1c-green-74fb96c0-red5.pntg/workflow/measurements/instruction-replay.md').is_file
+
+tests/test_instruction_units.py:1362: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_instruction_units.py::test_this_checkouts_local_units[lead-writes-src]
+FAILED tests/test_instruction_units.py::test_replay_record_covers_first_denies[record]
+2 failed, 352 passed, 1 skipped in 264.57s (0:04:24)
+exit 1

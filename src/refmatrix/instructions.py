@@ -84,8 +84,8 @@ BIND_KEYS = frozenset({"event", "tool", "match", "unless", "prefilter", "who", "
 FIXTURE_SIDES = ("fire", "pass")
 FIXTURE_KEYS = frozenset({"envelope", "repo", "store"})
 REPO_KEYS = frozenset({"files", "commits", "dirty", "branch"})
-WHEN_KEYS = frozenset({"git-dirty", "git-head"})
-WHEN_STATE_KEYS = frozenset({"repo", "paths"})
+WHEN_KEYS = frozenset({"git-dirty", "git-head", "copy-into-worktree"})
+WHEN_STATE_KEYS = frozenset({"repo", "paths", "others"})
 MODES = ("gate", "context", "post")
 FALLBACKS = ("gate", "post")
 CHECK_ON = ("commit", "merge", "release", "stop", "subagent-stop")
@@ -801,16 +801,33 @@ def _outcome(kind: str, b: dict) -> "str | None":
     return mode
 
 
+def _key_values(tool_input: dict, key: str) -> "list[str]":
+    """Every string value of `key` in a call's `tool_input`: the top-level one, then the one in
+    each `edits[*]` item (MultiEdit carries `old_string` / `new_string` per edit, not at the
+    top). task-I1.c, lead ruling L279 (T19 amended): `version-edit` covers MultiEdit, and a
+    match key read only at the top level never saw a MultiEdit's version line."""
+    out = []
+    v = tool_input.get(key)
+    if isinstance(v, str):
+        out.append(v)
+    edits = tool_input.get("edits")
+    if isinstance(edits, list):
+        out.extend(ed[key] for ed in edits
+                   if isinstance(ed, dict) and isinstance(ed.get(key), str))
+    return out
+
+
 def _input_matches(b: dict, tool_input: dict) -> bool:
-    """`match` (every pair a `tool_input` string value searched by its ERE) and `unless` (an ERE
-    over the matched values, or over every string value when there is no `match`)."""
+    """`match` (every pair: some string value of that `tool_input` key, at the top level or in
+    an `edits[*]` item, searched by its ERE) and `unless` (an ERE over the values that matched,
+    or over every top-level string value when there is no `match`)."""
     match = b.get("match") or {}
     vals = []
     for key, ere in match.items():
-        v = tool_input.get(key)
-        if not isinstance(v, str) or not re.search(ere, v):
+        hit = [v for v in _key_values(tool_input, key) if re.search(ere, v)]
+        if not hit:
             return False
-        vals.append(v)
+        vals.extend(hit)
     unless = b.get("unless")
     if unless:
         if not match:
@@ -853,11 +870,14 @@ def store_tree(cwd: "str | None") -> "Path | None":
 def _where(spec: str, cwd: "str | None") -> bool:
     if spec == "any":
         return True
+    if cwd == FRESH_DIR:
+        return spec == "no-store"
     if spec == "store":
         return store_tree(cwd) is not None
     if spec == "no-store":
         return bool(cwd) and Path(cwd).is_dir() and store_tree(cwd) is None
-    glob = spec[len("path:"):]
+    # task-I1.c fold (L290 (5) M4/M5): `~` names the home the call's own `cd ~/…` expands to
+    glob = os.path.expanduser(spec[len("path:"):])
     return bool(cwd) and (fnmatch.fnmatch(cwd, glob)
                           or fnmatch.fnmatch(str(Path(cwd).resolve()), glob))
 
@@ -866,6 +886,14 @@ def _git_env() -> dict:
     env = {k: v for k, v in os.environ.items() if k not in _GIT_ENV_DROP}
     env["GIT_TERMINAL_PROMPT"] = "0"
     return env
+
+
+class NotARepository(StateUnreadable):
+    """`git` said the directory is in no repository (exit 128, `not a git repository`). A
+    `when:` git state reads it as NOT APPLICABLE, not as a failure (GREEN's flag 1, L288 (2)):
+    outside any repository there is no tracked file and no HEAD, so `git-dirty` and `git-head`
+    are false. Before the fold a test engineer's scratch file counted a dispatcher failure on
+    every edit. Every other `git` failure stays a counted failure."""
 
 
 class BudgetExceeded(StateUnreadable):
@@ -893,25 +921,31 @@ def _git(cwd: Path, *args: str, deadline: "float | None" = None) -> str:
     cmd = ["git", "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgsign=false",
            "-c", "user.name=rmx-fixture", "-c", "user.email=rmx-fixture@localhost", *args]
     timeout, by_budget = _git_timeout(deadline)
+    # git's outcome FIRST, then the call and its directory (L289 (2)): the counted row keeps
+    # 200 characters of the cause, and the command and path used to fill them, so a row never
+    # said which git error it was.
+    call = f"`git {' '.join(args)}` in {cwd}"
     try:
         r = subprocess.run(cmd, cwd=str(cwd), env=_git_env(), capture_output=True, text=True,
                            timeout=timeout)
     except subprocess.TimeoutExpired as e:
         if by_budget:
-            raise BudgetExceeded(f"`git {' '.join(args)}` in {cwd} was stopped by the "
-                                 f"dispatcher's time budget after {timeout:.2f}s") from e
-        raise StateUnreadable(f"`git {' '.join(args)}` in {cwd} timed out after "
-                              f"{GIT_TIMEOUT_S}s") from e
+            raise BudgetExceeded(f"git stopped by the dispatcher's time budget after "
+                                 f"{timeout:.2f}s; {call}") from e
+        raise StateUnreadable(f"git timed out after {GIT_TIMEOUT_S}s; {call}") from e
     except OSError as e:
-        raise StateUnreadable(f"`git {' '.join(args)}` in {cwd} could not run: {e}") from e
+        raise StateUnreadable(f"git could not run: {e}; {call}") from e
     if r.returncode != 0:
-        err = " / ".join(ln.strip() for ln in (r.stderr or r.stdout).splitlines() if ln.strip())
-        raise StateUnreadable(f"`git {' '.join(args)}` in {cwd} exited {r.returncode}: "
-                              f"{err or '(no output)'}")
+        lines = [ln.strip() for ln in (r.stderr or r.stdout).splitlines() if ln.strip()]
+        last = lines[-1] if lines else "(no output)"
+        cls = (NotARepository if r.returncode == 128
+               and any("not a git repository" in ln.lower() for ln in lines) else StateUnreadable)
+        raise cls(f"git exit {r.returncode}: {last}; {call}")
     return r.stdout
 
 
-def _when(when: dict, cwd: "str | None", deadline: "float | None" = None) -> bool:
+def _when(when: dict, cwd: "str | None", deadline: "float | None" = None, *,
+          own_file: "str | None" = None, call=None) -> bool:
     """Every named state holds. `git-dirty`: a tracked file under `paths` differs from HEAD
     (staged or not). `git-head`: the HEAD commit touched a file under `paths`. `repo` is
     relative to the call's effective target (`effective_targets`). One bounded git call per
@@ -919,18 +953,73 @@ def _when(when: dict, cwd: "str | None", deadline: "float | None" = None) -> boo
     if not cwd:
         raise StateUnreadable("the call has no known directory, so its `when:` state cannot "
                               "be read")
+    if cwd == FRESH_DIR:
+        return False        # a directory the call just made (P5): no repository, no state
     for state, arg in when.items():
+        if state == "copy-into-worktree":
+            if not _copy_into_worktree(call, deadline):
+                return False
+            continue
         repo = Path(cwd) / arg.get("repo", ".")
         paths = list(arg.get("paths") or [])
-        if state == "git-dirty":
-            out = _git(repo, "status", "--porcelain", "--untracked-files=no", "--", *paths,
-                       deadline=deadline)
-        else:
-            out = _git(repo, "diff-tree", "--no-commit-id", "--name-only", "-r", "--root",
-                       "HEAD", "--", *paths, deadline=deadline)
+        if arg.get("others") and own_file:
+            # L290 (6), L294 (1): ANOTHER file differs; the one this call edits is left out
+            paths.append(f":(exclude){os.path.realpath(own_file)}")
+        try:
+            if state == "git-dirty":
+                out = _git(repo, "status", "--porcelain", "--untracked-files=no", "--", *paths,
+                           deadline=deadline)
+            else:
+                out = _git(repo, "diff-tree", "--no-commit-id", "--name-only", "-r", "--root",
+                           "HEAD", "--", *paths, deadline=deadline)
+        except NotARepository:
+            return False    # flag 1 (L288 (2)): no repository, so the state does not hold
         if not out.strip():
             return False
     return True
+
+
+def _worktree(path: str, deadline: "float | None") -> "str | None":
+    """The top of the git work tree holding `path` (judged at its nearest existing ancestor,
+    L294 (3), as T4 does for file tools), or None when there is none (`NotARepository`). Any
+    other git failure raises, and is counted."""
+    d = os.path.normpath(path)
+    while not os.path.isdir(d):
+        parent = os.path.dirname(d)
+        if parent == d:
+            return None
+        d = parent
+    if not os.access(d, os.R_OK | os.X_OK):
+        # a directory this user cannot enter is no work tree it can copy into (found on the
+        # lane: a slot user cannot enter /private/tmp/claude-501)
+        return None
+    try:
+        return _git(Path(d), "rev-parse", "--show-toplevel", deadline=deadline).strip() or None
+    except NotARepository:
+        return None
+
+
+def _copy_into_worktree(call, deadline: "float | None") -> bool:
+    """The `copy-into-worktree` state (L290 (3), bsd-i1c S3): a `cp` / `ln` / `rsync` call
+    whose destination (its last word) lies inside a git work tree other than the one its
+    `.refmatrix` source is in: a store copied or linked into a clone. A destination that is not
+    in a work tree (a backup, a scratch store) passes. Accepted under-match (L294 (4)): a
+    destination that is a variable (`$R/.refmatrix/`) or sits after an unfollowed `cd` is not
+    resolved, and passes."""
+    if call is None or len(call.words) < 3 or call.here.startswith("?"):
+        return False
+    from refmatrix import shell_calls
+    args = [w for w in call.words[1:] if not w.startswith("-")]
+    if len(args) < 2:
+        return False
+    dest, srcs = args[-1], [a for a in args[:-1] if ".refmatrix" in a]
+    if "$" in dest or "`" in dest or not srcs or "$" in srcs[0]:
+        return False
+    dest_top = _worktree(shell_calls.resolve_dir(call.here, dest), deadline)
+    if dest_top is None:
+        return False
+    src_top = _worktree(shell_calls.resolve_dir(call.here, srcs[0]), deadline)
+    return dest_top != src_top
 
 
 def _store_home(path: str) -> str:
@@ -950,7 +1039,137 @@ def _root_flag(words: "tuple[str, ...]") -> "str | None":
     return None
 
 
-def effective_targets(env: dict, command_ere: "str | None" = None) -> "list[str | None]":
+def file_target(file_path: str, cwd: "str | None") -> "str | None":
+    """The directory a file tool's call acts in (task-I1.c D3): the directory of `file_path`,
+    so `where` and `when` are judged where the file is. A subagent's envelope carries the dev
+    tree's `cwd` while it edits a clone, so a rule read off `cwd` judged the wrong tree.
+
+    A relative `file_path` is joined to the envelope's `cwd`, never to this process's cwd
+    (lead ruling L279 T3; mutant O4), and the join is NORMALISED before anything walks it:
+    `<store>/../elsewhere/x` left as is would let `store_tree` climb its `..` parents back into
+    the tree the path left (L278 (8); mutant O9, the first scratch D3's bug). A directory that
+    does not exist yet (a Write creating `src/<new package>/mod.py`) is judged at its nearest
+    existing ancestor (L279 T4), or `store_tree` would find no directory and call the call "no
+    store". A relative path with no `cwd` has no known directory: None, which no `where` but
+    `any` accepts and `when` refuses as unreadable."""
+    p = os.path.expanduser(file_path.strip())
+    if not os.path.isabs(p):
+        if not cwd:
+            return None
+        p = os.path.join(cwd, p)
+    d = os.path.dirname(os.path.normpath(p))
+    while not os.path.isdir(d):
+        parent = os.path.dirname(d)
+        if parent == d:
+            return None
+        d = parent
+    return d
+
+
+# L288 P5: the target of a `cd $B` whose `B` the same command assigned from `$(mktemp …)` or
+# `$(cat …)` (the sandbox shape briefs ask for): a directory the call made or was handed, with
+# no store. Never a real path, so nothing walks it.
+FRESH_DIR = "?fresh-dir"
+_FRESH_VAR_RE = re.compile(r"(?:^|[\s;&|(])([A-Za-z_]\w*)=[\"']?\$\(\s*(?:mktemp|cat)\b")
+_UNRESOLVED_CD_RE = re.compile(r"^\?cd \$\{?([A-Za-z_]\w*)")
+_FRESH_SUBST_RE = re.compile(r"^[\"']?\$\(\s*(?:mktemp|cat)\b")
+
+
+def _unresolved(t: str, cwd: "str | None", fresh: "set[str]") -> "str | None":
+    """An unfollowed `cd $X` target (`shell_calls`'s `?cd $X`), resolved for `where` / `when`
+    (L288 P5): `FRESH_DIR` when `X` was assigned in the same command from `$(mktemp …)` or
+    `$(cat …)`, else the envelope's `cwd`, which fails closed (`cd $DEV && …` from the dev tree
+    is judged in the dev tree). Before the fold it was None, which only `where: any` accepted,
+    so `cd $DEV && .venv-eval/bin/rmx sync` passed every store-bound unit. Accepted
+    under-match (L289 (5)): a variable assigned in an earlier command is not followed."""
+    m = _UNRESOLVED_CD_RE.match(t)
+    if m and m.group(1) in fresh:
+        return FRESH_DIR
+    return cwd
+
+
+def _call_target(c, cwd: "str | None", fresh: "set[str]") -> "str | None":
+    """The directory one simple command acts in: its `cd`-moved directory, its git `-C` repo,
+    or the store tree `REFMATRIX_ROOT=X` / `--root X` names; an unfollowed `cd $X`, and a
+    `REFMATRIX_ROOT` / `--root` holding a `$`, as P5 rules (`_unresolved`)."""
+    from refmatrix import shell_calls
+    t = c.repo
+    moved = c.env.get("REFMATRIX_ROOT")
+    if moved is None:
+        moved = _root_flag(c.words)
+    if moved and "$" in moved:
+        # fold 4 (L320 (4), bsd-i1c c2-M2): a store tree named through a variable or a
+        # substitution (`REFMATRIX_ROOT=$X`, `--root "$(cat f)"`) is not followed; it fails
+        # closed as an unfollowed `cd $X` does (P5): fresh when `X` came from `$(mktemp …)` /
+        # `$(cat …)` in the same command, else judged at the envelope's cwd. Before, it gave
+        # the call no target, so `REFMATRIX_ROOT=$X .venv-eval/bin/rmx sync` passed in the
+        # store tree. A root that is itself `$(mktemp …)` / `$(cat …)` is fresh, as P5 rules
+        # for a variable taken from one.
+        if _FRESH_SUBST_RE.match(moved):
+            return FRESH_DIR
+        return _unresolved(f"?cd {moved}", cwd, fresh)
+    if moved:
+        t = shell_calls.resolve_dir(c.here, moved)
+        if not t.startswith("?"):
+            t = _store_home(t)
+    if t and t.startswith("?cd "):
+        return _unresolved(t, cwd, fresh)
+    return None if (not t or t.startswith("?")) else t
+
+
+def command_calls(cmd: str, cwd: "str | None") -> list:
+    """(call, text, context, bare) for each simple command `cmd` runs, in the dispatcher's reading
+    (`shell_calls.calls(dispatch=True)`: heredoc bodies skipped, quotes grouped into one masked
+    word, `sh|bash|zsh -c` / `eval` arguments and shell-fed heredocs parsed as commands).
+    `context` is the text plus the redirects and pipeline of every
+    group the call runs inside (fold 3, bsd-i1c c-B1): what `unless` reads, so a test run in
+    `( … ) 2>&1 | tee log` is captured by its subshell's tee.
+
+    task-I1.c fold, L290 (2) (bsd-i1c S1, the replay's P1): a `command` ERE is judged per
+    parsed simple command, never on the raw line, so a heredoc body, a commit message or a
+    quoted regex is never a command, and the heads anchor at the call's start. A call's text
+    is its view words joined by spaces, followed by the calls its `|` pipes into (`| tee
+    <file>` belongs to the test run it captures; `; ls > out.txt` does not: M2).
+
+    L312 (3) (I1.b3 fold 2's Y8 on the merged tree): a call's text includes its leading
+    `NAME=value` words, so `REFMATRIX_ROOT=[^ ]+ +zapstore` hits the command carrying the
+    assignment and only it. `bare` is the same text without them: a head anchored at the
+    command (`^git`, `^find`) still reads `GIT_SSH_COMMAND=x git push` from its command word,
+    as it did before the assignments joined the text."""
+    from refmatrix import shell_calls
+    calls = shell_calls.calls(cmd, cwd or "", dispatch=True)
+
+    def own(c, lead: bool) -> str:
+        return " ".join((c.assign_view if lead else ()) + c.view)
+
+    texts, bares = [], []
+    for i, c in enumerate(calls):
+        tail, j = "", i
+        while calls[j].piped and j + 1 < len(calls):
+            j += 1
+            tail += " | " + own(calls[j], True)
+        texts.append(own(c, True) + tail)
+        bares.append(own(c, False) + tail)
+    # fold 3 (bsd-i1c c-B1): a group's redirects and pipeline are its closer's text
+    # (`( pytest ) 2>&1 | tee log`, `{ …; pytest; } > log`, `for … done | tee log`)
+    # A call that pipes into another command inside its group is captured by its own pipeline
+    # only: `( pytest | tail -5 ) > x.log` files the filtered tail, not the run (RED fire[26]).
+    tails = {c.closer_of: texts[i] for i, c in enumerate(calls) if c.closer_of is not None}
+    return [(c, texts[i], texts[i] if c.piped else
+             " ".join([texts[i]] + [tails[g] for g in c.enclosing if g in tails]), bares[i])
+            for i, c in enumerate(calls)]
+
+
+def _command_hits(b: dict, cmd: str, cwd: "str | None") -> list:
+    """The calls of `cmd` that bind `b`'s `match.command` hits (on the call's own text) and
+    its `unless` does not (on the call's text and its enclosing groups' redirects)."""
+    ere, unless = (b.get("match") or {})["command"], b.get("unless")
+    return [c for c, text, context, bare in command_calls(cmd, cwd)
+            if (re.search(ere, text) or (bare != text and re.search(ere, bare)))
+            and not (unless and re.search(unless, context))]
+
+
+def effective_targets(env: dict) -> "list[str | None]":
     """The directories a tool call acts in (task-I1.b3 #d3): `where` and `when` are judged on
     these, never on the envelope's `cwd` alone. ch-bsd counted 360 of 551 live git events
     running `cd <clone> && git ...` under the dev tree's `cwd`
@@ -960,37 +1179,28 @@ def effective_targets(env: dict, command_ere: "str | None" = None) -> "list[str 
     A call whose `tool_input` has a `command` (Bash) yields one target per simple command of
     the line (`shell_calls.calls`, the walk bug-318's milestone capture shares): `cwd` moved by
     a leading `cd X &&` / `pushd X`, then by `git -C X`, `--root X` or `REFMATRIX_ROOT=X` (a
-    store root counts as the tree it serves). A `cd $X` is not followed: that target is None
-    (unknown), which no `where` but `any` accepts. Any other call has one target, `cwd`.
-    Distinct targets, in order; never empty.
+    store root counts as the tree it serves). An unfollowed `cd $X` is resolved as L288 P5
+    rules (`_unresolved`). A file tool's call (a `file_path` in its `tool_input`) has one
+    target, the directory of that file (`file_target`, task-I1.c D3). Any other call has one
+    target, `cwd`. Distinct targets, in order.
 
-    `command_ere` (the bind's `match.command`): only the simple commands it hits count, so
-    `where` judges the command the rule is about, not any command of the line (bsd-i1b3 r1
-    S1: `(cd <no-store> && zapstore --all) && ls` from the store tree was denied). A command's
-    text is its leading assignments and its words joined by spaces (quoting is gone); when no
-    single command matches (the pattern spans an operator), every command counts, as before."""
+    task-I1.c fold, L290 (2): a bind that matches `command` is decided per parsed call in
+    `_bind_fires` (`_command_hits`), the call being its own target, so the old `command_ere`
+    filter and its fallback to every call (a pattern spanning an operator judged on `cwd`) are
+    gone. This serves binds with no `command` pattern: every call of the line counts."""
     cwd = env.get("cwd") or None
     ti = env.get("tool_input")
     cmd = ti.get("command") if isinstance(ti, dict) else None
     if not isinstance(cmd, str) or not cmd.strip():
+        fp = ti.get("file_path") if isinstance(ti, dict) else None
+        if isinstance(fp, str) and fp.strip():
+            return [file_target(fp, cwd)]
         return [cwd]
-    from refmatrix import shell_calls
-    calls = shell_calls.calls(cmd, cwd or "")
-    if command_ere:
-        hit = [c for c in calls if re.search(command_ere, " ".join(
-            [f"{k}={v}" for k, v in c.env.items()] + list(c.words)))]
-        calls = hit or calls
+    fresh = set(_FRESH_VAR_RE.findall(cmd))
+    calls = [c for c, _text, _context, _bare in command_calls(cmd, cwd)]
     out: "list[str | None]" = []
     for c in calls:
-        t = c.repo
-        moved = c.env.get("REFMATRIX_ROOT")
-        if moved is None:
-            moved = _root_flag(c.words)
-        if moved:
-            t = shell_calls.resolve_dir(c.here, moved)
-            if not t.startswith("?"):
-                t = _store_home(t)
-        tgt = None if (not t or t.startswith("?")) else t
+        tgt = _call_target(c, cwd, fresh)
         if tgt not in out:
             out.append(tgt)
     return out or [cwd]
@@ -1003,15 +1213,40 @@ def _bind_fires(b: dict, env: dict, deadline: "float | None" = None) -> bool:
     if tool and not re.fullmatch(tool, str(env.get("tool_name") or "")):
         return False
     ti = env.get("tool_input")
-    if not _input_matches(b, ti if isinstance(ti, dict) else {}):
+    ti = ti if isinstance(ti, dict) else {}
+    match = b.get("match") or {}
+    spec = b.get("where", "any")
+    cmd = ti.get("command")
+    if "command" in match and isinstance(cmd, str):
+        # L290 (2): the command ERE and `unless` per parsed call; the call is the target
+        rest = {k: v for k, v in match.items() if k != "command"}
+        if rest and not _input_matches({"match": rest}, ti):
+            return False
+        if not _who(b.get("who", "any"), env):
+            return False
+        cwd = env.get("cwd") or None
+        fresh = set(_FRESH_VAR_RE.findall(cmd))
+        for c in _command_hits(b, cmd, cwd):
+            target = _call_target(c, cwd, fresh)
+            if not _where(spec, target):
+                continue
+            if b.get("when") and not _when(b["when"], target, deadline, call=c):
+                continue
+            return True
+        return False
+    if not _input_matches(b, ti):
         return False
     if not _who(b.get("who", "any"), env):
         return False
-    spec = b.get("where", "any")
-    for target in effective_targets(env, (b.get("match") or {}).get("command")):
+    fp = ti.get("file_path")
+    own = None
+    if isinstance(fp, str) and fp.strip():
+        own = os.path.normpath(os.path.join(env.get("cwd") or "", os.path.expanduser(fp.strip())))
+        own = own if os.path.isabs(own) else None
+    for target in effective_targets(env):
         if not _where(spec, target):
             continue
-        if b.get("when") and not _when(b["when"], target, deadline):
+        if b.get("when") and not _when(b["when"], target, deadline, own_file=own):
             continue
         return True
     return False
@@ -1274,7 +1509,14 @@ def replay(store_root: "Path | str", unit: Unit, *, days: int = 30,
                 for b in binds:
                     if b.get("tool") and not re.fullmatch(b["tool"], tool):
                         continue
-                    if not _input_matches(b, ti):
+                    if "command" in (b.get("match") or {}) and isinstance(
+                            ti.get("command"), str):
+                        rest = {k: v for k, v in b["match"].items() if k != "command"}
+                        # L290 (2): replay reads the command per call, as the dispatcher does
+                        if (rest and not _input_matches({"match": rest}, ti)) or \
+                                not _command_hits(b, ti["command"], None):
+                            continue
+                    elif not _input_matches(b, ti):
                         continue
                     text = ev["detail"]
                     rep.hits.append(ReplayHit(
@@ -1929,7 +2171,7 @@ def _decide_each(entries: "list[dict]", env: dict, event: str, keep, deadline: f
             errors.append((e, "budget"))
             break
         except StateUnreadable as ex:
-            failures.append(f"unit {e['id']}: its `when:` state is unreadable: {ex}")
+            failures.append(f"{e['id']}: {ex}")     # `<unit>: git exit <n>: <err>; …`
             errors.append((e, "state-unreadable"))
             continue
         for f in got:

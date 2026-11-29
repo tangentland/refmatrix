@@ -1,0 +1,30 @@
+# local-lane slot=rmxtest3 sha=4f9c745be34d01b9d57514f9e85a8349acb4f987 start=2026-11-26 12:33:24 load={ 34.93 30.47 25.86 }
+pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest3/lane/runs/i1c-scratch-4f9c745b.v5rc/src/refmatrix as checked-hash (bug-037)
+........................................................................ [ 42%]
+....................................................F................... [ 85%]
+.........................                                                [100%]
+=================================== FAILURES ===================================
+________________ test_replay_record_covers_first_denies[record] ________________
+
+case = 'record'
+
+    @pytest.mark.parametrize("case", ["record", "planted-good", "planted-missing-unit",
+                                      "planted-hit-without-verdict"])
+    def test_replay_record_covers_first_denies(case):
+        """task-I1.c AC-7, AC-11: `workflow/measurements/instruction-replay.md` holds, per unit,
+        the events scanned and the hits; a hit has its hash and a verdict; `version-edit` names its
+        unmeasurable binds; every who-bound or stateful unit says its count is an upper bound. The
+        planted records prove the check fails (CLAUDE.md #test-discipline rule 5).
+        HEAD: no record."""
+        if case == "record":
+>           assert REPLAY_RECORD.is_file(), f"AC-7: no replay record at {REPLAY_RECORD}"
+E           AssertionError: AC-7: no replay record at /Users/rmxtest3/lane/runs/i1c-scratch-4f9c745b.v5rc/workflow/measurements/instruction-replay.md
+E           assert False
+E            +  where False = is_file()
+E            +    where is_file = PosixPath('/Users/rmxtest3/lane/runs/i1c-scratch-4f9c745b.v5rc/workflow/measurements/instruction-replay.md').is_file
+
+tests/test_instruction_units.py:1239: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_instruction_units.py::test_replay_record_covers_first_denies[record]
+1 failed, 168 passed in 148.40s (0:02:28)
+exit 1

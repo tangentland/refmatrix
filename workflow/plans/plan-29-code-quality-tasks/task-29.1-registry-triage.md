@@ -8,7 +8,7 @@ metadata:
   status: pending
   plan: plan-29-code-quality
   created: 2026-11-14
-  updated: 2026-11-14
+  updated: 2026-11-26
 ---
 
 # Task 29.1: triage the open registry {#root}
@@ -35,6 +35,25 @@ rel: reinforces -> [[feedback_clean_corpus_hides_a_dead_gate]]
 rel: reinforces -> [[feedback_compare_failures_by_error_not_name]]
 rel: related-to -> [[task-29.4-suite-health]]
 rel: related-to -> [[task-29.5-split-giant-modules]]
+
+**Amended 2026-11-26 (spec alignment).** align-r6-8 read this spec against `master` `f39f0742`;
+the lead ruled in L296. What changed, each at its own site:
+- a POP queue row with no spec file is a valid `scheduled` owner, written
+  `scheduled → plan-of-plans#<row>` (L296 (1): [[#r1]], [[#r2]] steps 1 and 2, rule `sched-target`);
+- the cell rule is the header's count, 11 since L272, not 8 (L272: [[#r2]] step 7, [[#r4]], rule
+  `cells`, [[#ac-6]]), and bug-335 joins the repaired rows;
+- one ancestor check and one commit gate with I1.e (L296 (6): [[#r4]], [[#r5]], [[#files]]);
+- the rule file is edited as it stands at base, M8 columns kept, and the refmatrix grammar goes in
+  the project layer (L296 (7): [[#r5]]);
+- R6 is reduced to the README's number, because I1.a `23a02b35` did the other two ([[#r6]]);
+- the `legs_ms` item is deleted from [[#homes-new-work]] (L128);
+- the 26 checker mutations stand under Q74 = a (L244; L296 (4): [[#test-strategy]]);
+- the baseline's counts are re-read at the task's start ([[#baseline-2026-11-26]]);
+- the track table and the L-rows are cited where they live now ([[#r1]], [[#r2]] step 1).
+
+The revision notes below are history and are not edited. {#amended-2026-11-26}
+
+rel: derives-from -> [[spec-alignment-2026-11-26#rows-6-8]]
 
 ## Why {#why}
 
@@ -76,6 +95,14 @@ is logged only in the clone `/Volumes/littlebig/refmatrix-bug241` (`78c0c11`), n
 `not a bug`, `superseded` or `remedied`. That is the lead's definition. The checker in
 [[#r4]] uses the grammar in [[#r1]] instead. {#baseline-def}
 
+**Amended 2026-11-26 (L296).** Every count in this section, and every count below that quotes it
+(81, 157, the three malformed rows), is re-read at the task's base by step 0 of [[#r2]]; the
+numbers above are the `f3709d2` record, and
+[[spec-alignment-2026-11-26-reports#rows-6-8]] holds the `f39f0742` reading. The table has had 11
+columns since L272 (`Family`, `Prior`, `Guard` after `Seen`), so the status is still the 7th cell.
+The census's `registry_count.py` crashes on the 11-column file, so step 0 repairs it or counts
+with the checker's own splitter. {#baseline-2026-11-26}
+
 ## Requirements {#requirements}
 
 ### R1: one status grammar {#r1}
@@ -87,7 +114,7 @@ one form. `→` and `->` are both accepted.
 |---|---|---|
 | `fixed <sha>[ (<test node id>)][; <note>]` | a fix that landed in this repo, by the row's own task **or by another task** | `<sha>` is an ancestor of `HEAD` (the checker runs `git merge-base --is-ancestor`). This is the only `fixed` form for a row that is not on the legacy list |
 | `fixed …` / `remedied …`, free-form | the 157 rows that were closed before this task | allowed **only** for the ids in `scripts/bug-registry-legacy-fixed.txt`, a list written once from the triage commit's parent. The list never gains an id. Those rows are not rewritten |
-| `scheduled → <target> (<track>)[; <note>]` | a named task or plan will fix it | `<target>` is the frontmatter `id` of a file under `workflow/plans/`. `<track>` is one of `T0`..`T6` ([[plan-review-2026-11-13#p1]]) or `P<n>` for a plan `plan-<n>-…` under `workflow/plans/` (`P29`, `P30`; amended by ruling L117). |
+| `scheduled → <target> (<track>)[; <note>]` | a named task or plan will fix it | `<target>` is the frontmatter `id` of a file under `workflow/plans/`, or `plan-of-plans#<row>` for an owner that is a POP queue row with no spec file, where `<row>` is the row's id cell in [[plan-of-plans#queue]] (`7`, `I1.h`, `T1`; L296 (1), amended 2026-11-26). `<track>` is one of `T0`..`T6` ([[plan-of-plans#tracks]], where the track table lives now; it was [[plan-review-2026-11-13#p1]]) or `P<n>` for a plan `plan-<n>-…` under `workflow/plans/` (`P29`, `P30`; amended by ruling L117). |
 | `deferred: <reason>; review <YYYY-MM-DD>[; <note>]` | nobody owns it yet, on purpose | a reason of at least 4 words; a review date no more than 183 days after the checker's `--today` (default: the current date). This bound moves forward with the calendar, so it cannot turn a green suite red; a date that has passed is `--overdue`'s business ([[#r4]]) |
 | `closed: <evidence>` | closed with no fix commit in this repo: it does not reproduce, its code is gone, another row replaced it, or the user decided not to fix it | one of the [[#r3]] evidence shapes |
 | `recurring; scheduled → …` / `recurring; deferred: …` | seen again after a fix | `recurring` alone is no longer a complete status |
@@ -127,12 +154,16 @@ The triage runs once over the 81 rows, in the order of [[#starting-map]].
    `completed`. That list must be empty before the triage writes a `scheduled` row
    ([[#r4]], rule `sched-completed`); it is the lead's to empty.
 1. **Read the row and its recorded owner.** The owner may be in the row's text, in the track table
-   [[plan-review-2026-11-13#p1]], in an L-row of [[plan-review-2026-11-13#lead]], or in a task
-   spec's "Inherited" section. Use `rmx-master query "mentions:bug-NNN"` and plain file reads.
+   ([[plan-of-plans#tracks]] since 2026-11-15; it was [[plan-review-2026-11-13#p1]]), in an L-row
+   ([[ledger-rulings]] for L125 on, [[plan-review-2026-11-13#lead]] for earlier rows; re-pointed
+   2026-11-26), or in a task spec's "Inherited" section. Use `rmx-master query "mentions:bug-NNN"` and plain file reads.
 2. **If an owner is recorded and its spec exists on `master`:** write `scheduled → <id> (<Tn>)`,
-   using the track from the table. A recorded owner whose spec does not exist yet (a stub named
-   in a queue line only) is written as `deferred: owner <name> has no spec yet; review <date>`.
-   It is never written as `scheduled`. A `scheduled` target is the most specific spec that
+   using the track from the table. **Amended 2026-11-26 (L296 (1)):** a recorded owner that is a
+   row of the POP queue table with no spec file yet is written
+   `scheduled → plan-of-plans#<row> (<Tn>)`. Specs are written just in time since L165 and L232,
+   so such a row is owned, and `deferred` ("nobody owns it yet") would mis-state it. An owner
+   named only in prose, with neither a spec nor a queue row, is still written
+   `deferred: owner <name> has no spec yet; review <date>`, never `scheduled`. A `scheduled` target is the most specific spec that
    exists: a task spec when there is one, a plan file only when the plan has no task spec for
    that work yet (the reviewer checks this; the checker cannot).
 3. **If no owner is recorded,** pick one, the way the user would, using the track rule in
@@ -150,8 +181,10 @@ The triage runs once over the 81 rows, in the order of [[#starting-map]].
 6. **One owner per row.** A row named by two tracks is split into two rows, never given two
    statuses. Example: bug-085 is "fix on branch" for the Lance batching and "compaction open" for
    the store surgery. The new row takes the next free id and carries `split from bug-NNN`.
-7. **Malformed rows are repaired** to exactly 8 cells (bug-081, bug-085, bug-088). The text is
-   kept; only cell boundaries change.
+7. **Malformed rows are repaired** to the header's cell count: 11 since L272 added `Family`,
+   `Prior` and `Guard` (it was 8 at `f3709d2`; amended 2026-11-26). The rows are bug-081,
+   bug-085, bug-088 and bug-335 (an escaped backtick inside a code span swallows the row), plus
+   any other that step 0 finds. The text is kept; only cell boundaries change.
 
 ### R3: the evidence bars {#r3}
 
@@ -185,14 +218,20 @@ only if the branch merged. {#r3-deploy}
 
 There is one script, `scripts/check-bug-registry.py`, with no third-party imports.
 
-- It parses the `#registry` table with a code-span-aware cell splitter. It fails on any row that
-  does not have exactly 8 cells, and names that row.
+- It parses the `#registry` table with a code-span-aware cell splitter. It fails on any row whose
+  cell count differs from the header row's (11 since L272; amended 2026-11-26, it read "exactly
+  8"), and names that row. The count is read from the header, never written into the script.
 - It fails on any status outside the [[#r1]] grammar. Each failure line names the id and the
   status found (for example `bug-123: status "open" is not in the grammar`). It never stops at the
   first failure.
 - `scheduled → <target>` is resolved against the frontmatter ids of `workflow/plans/**/*.md`. An
   unresolved target fails, and the line names the target. So does a target whose
   `metadata.status` is `completed`: a finished task cannot be what will fix an open bug.
+  - **A `plan-of-plans#<row>` target (L296 (1), amended 2026-11-26)** is resolved against the id
+    cells of the queue table in `workflow/plan-of-plans.md`; a `<row>` that names no row there
+    fails `sched-target`. `sched-completed` reads spec frontmatter only: a queue row's status
+    cell is free text, so whether a POP-row owner is already done is the reviewer's check, as
+    the track is in [[#ac-2]], and the summary says so.
   - **This check is only as true as the frontmatter.** A spec that has shipped and still reads
     `pending` or `approved` (25.1, 26.1, bug-178 and bug-216 do today) **passes** it, so stale
     frontmatter defeats the check. Correcting the frontmatter is the lead's bookkeeping and a
@@ -215,6 +254,16 @@ There is one script, `scripts/check-bug-registry.py`, with no third-party import
 - `--overdue` additionally lists `deferred` rows whose review date has passed, and exits 1 if any
   do. This is not part of the suite, because a test that fails when the calendar moves is a
   wall-clock test. The CLAUDE.md `#cleanup-phase` step runs it after each plan.
+- **One ancestor check and one commit gate, shared with I1.e (L296 (6), amended 2026-11-26).**
+  [[task-I1.e-first-checks]] (approved, not built at `f39f0742`) has two commit-time checks on
+  the same ground: `registry-row` and `fixed-is-reachable`. Rules `fixed-ancestor` and
+  `fixed-git` here are the same ancestor test. There is one implementation: the task that lands
+  second registers with the first.
+  - **If I1.e's check runner is merged at this task's base:** the checker registers there as a
+    check unit, `--overdue` included, and `fixed-is-reachable` calls this script's ancestor rule.
+    `CLAUDE.md` gains no `#before-commit` or `#cleanup-phase` line ([[#r5]], [[#files]]).
+  - **If this task lands first:** it is built as written, and I1.e's `fixed-is-reachable` unit
+    calls `scripts/check-bug-registry.py` and writes no second ancestor test.
 
 ### The checker's rules {#rules}
 
@@ -228,11 +277,11 @@ written `OPEN — fix: …`: bug-096. The baseline count folded case; the checke
 | Rule id | Fails when |
 |---|---|
 | `grammar` | the status matches **no** form of [[#r1]]: the catch-all. Fixture rows: an unknown word (`investigating`); a `remedied …` on a row that is not on the legacy list; an upper-case `OPEN — fix: …` |
-| `cells` | a row does not have exactly 8 cells (a 7-cell and a 10-cell fixture row) |
+| `cells` | a row's cell count differs from the header's, 11 since L272 (a 10-cell and a 12-cell fixture row; amended 2026-11-26, it read 8, with 7 and 10) |
 | `open` | the status is `open`, with or without a note |
 | `suspected` | the status is `suspected` |
 | `recurring-alone` | `recurring` with no `scheduled` or `deferred` after it |
-| `sched-target` | the `scheduled` target is not a frontmatter id under `workflow/plans/` |
+| `sched-target` | the `scheduled` target is neither a frontmatter id under `workflow/plans/` nor a `plan-of-plans#<row>` naming a row of the queue table (L296 (1); two fixture rows, an unknown id and an unknown `plan-of-plans#<row>`) |
 | `sched-completed` | the target's `metadata.status` is `completed` |
 | `sched-track` | the track is missing, or is not one of `T0`..`T6` or `P<n>` naming an existing plan file (`T7` and `P99` in the fixture) |
 | `defer-reason` | the `deferred` reason has fewer than 4 words |
@@ -257,8 +306,18 @@ written `OPEN — fix: …`: bug-096. The baseline count folded case; the checke
 - `bug_registry.md#status` holds the [[#r1]] table.
 - `.claude/rules/bug-registry.md` says: "log a new bug as `scheduled → <task>` or
   `deferred: …; review <date>`; never a bare `open`".
+  - **Amended 2026-11-26 (L296 (7)).** The rule file is edited as it stands at the task's base,
+    and the M8 columns L272 added (`Family`, `Prior`, `Guard`) are kept. If
+    [[task-I1.f-rules-and-nested]] has merged, the file is the installed copy of a packaged
+    template: the general rule (no bare `open`; a new bug is `scheduled` or `deferred`) goes in
+    the template, and the refmatrix grammar (tracks, plan ids, `plan-of-plans#<row>`) goes in
+    the project layer, not the packaged template. The census row R160 ("a recurring bug …
+    becomes `recurring`") changes in the same edit, because `recurring` alone is not a status
+    ([[#r1]]).
 - `./scripts/lint-gmd.sh` gains no new step. The checker runs as a pytest test ([[#ac-4]]), so the
-  suite gates it, and `CLAUDE.md#before-commit` names the script once.
+  suite gates it, and `CLAUDE.md#before-commit` names the script once, unless I1.e's runner is
+  merged at base: then the checker is a check unit there and `CLAUDE.md` gains no line
+  ([[#r4]]; L296 (6)).
 
 ### R6: the suite figures that nothing updates (bug-239) {#r6}
 
@@ -268,10 +327,15 @@ release log (4,883 tests, 58 min 37 s):
 - `CLAUDE.md` (`#development-commands`): "Full suite (~13 min)";
 - `.claude/PROJECT_PROFILE.md` (`#layout`): "~1380 tests, ~13 min full run".
 
-The README's number is removed: it names the command that prints the count. The two
-instruction files get the measured figures with their date and their source log. 29.4 updates
-them once more when it has its own ([[task-29.4-suite-health#r8]]). bug-239 closes on this as
-`fixed <sha>; no test: docs`, with the three diffs quoted in the summary ([[#r3-fixed]]). The queue review placed this here and not in 29.4 because it is docs-only and
+**Amended 2026-11-26 (L296; align-r6-8 `#r6`): two of the three are done.** I1.a (`23a02b35`,
+reachable from `master`) removed the `CLAUDE.md` and profile figures; both now state no count
+and name the collect command. So "the two instruction files get the measured figures" is
+dropped: it would undo I1.a. `README.md` holds a hand figure again ("5,536 tests (… 2026-11-24)",
+line 517 at `f39f0742`, since `9b4803c7`), and bug-239 is still `open`.
+
+What R6 does now: the README's number is removed, and the README names the command that prints
+the count. bug-239 closes on this as
+`fixed <sha>; no test: docs`, with the README diff quoted in the summary ([[#r3-fixed]]). The queue review placed this here and not in 29.4 because it is docs-only and
 wrong today. {#r6-body}
 
 ### R7: how the work is committed {#r7}
@@ -374,14 +438,16 @@ Where two reviews disagree (124, 161, 165, 166, 232) the table says so and does 
 triage picks by the rule above and records the loser as a note on the row. {#homes-conflicts}
 
 **New work that has no owner task yet** (created by the user's decisions of 2026-11-14, ruling
-L106). Neither is a registry row, and no row can be `scheduled` to either until it has a spec:
-- **a `legs_ms` task**: 25.1b's timing pair (telemetry only; it touches `cli.py` and `scan.py`),
-  which must land before 29.5 so that its 100-run window accrues during plan-29
-  (`plan-review-fable-memory D2`);
+L106). It is not a registry row, and no row can be `scheduled` to it until it has an owner
+([[#r1]]):
 - **a cross-partition `rel:` probe** (`plan-review-fable-memory D3`: probe first).
 
-Step 0 of [[#r2]] checks whether each has a spec by then, and the summary says so. The lead
-names their owners; this task does not. {#homes-new-work}
+A second item stood here, a `legs_ms` task that had to land before 29.5. It is deleted
+(amended 2026-11-26): L128 moved `legs_ms` post-mod with 25.1b, so nothing about it precedes
+29.5.
+
+Step 0 of [[#r2]] checks whether the probe has a spec by then, and the summary says so. The lead
+names its owner; this task does not. {#homes-new-work}
 
 ## Acceptance criteria {#acceptance}
 
@@ -437,7 +503,8 @@ names their owners; this task does not. {#homes-new-work}
   `scheduled → task-26.5-memory-organise-verb (T2); was open (→ 26.5)`.
   - **Checked once, on the real registry:** `scripts/check-bug-registry.py --history-against
     <triage commit>^` exits 0, and its output is logged in the summary.
-  - **Exceptions, each named in the output:** the three repaired rows (081, 085, 088) are
+  - **Exceptions, each named in the output:** the repaired rows (081, 085, 088 and 335 at
+    `f39f0742`; [[#r2]] step 7, amended 2026-11-26) are
     compared as the row text with cell delimiters removed, because only their boundaries change;
     a split row's new sibling is compared with the part of the old row it took.
   - **Proven by fixture, in the suite:** the test builds two small registries in a tmp git
@@ -456,7 +523,9 @@ This is a docs task, so its proof is the checker. The checker is new code, so it
 The must-fail fixture follows [[feedback_clean_corpus_hides_a_dead_gate]]: a checker that only
 ever saw a clean registry could pass while having stopped checking anything.
 
-The mutation list is in [[#ac-4]].
+The mutation list is in [[#ac-4]]. All 26 stand: the checker is a gate script outside `src/`,
+and such a script counts as `src/` for the mutation rule (L244, Q74 = a; L296 (4) names this
+task with 31.3 and 31.4; amended 2026-11-26).
 
 Output goes to `workflow/review-output/task-29.1-*.log`, as the `enforce-test-to-file` hook
 requires. {#test-strategy-body}
@@ -465,14 +534,14 @@ requires. {#test-strategy-body}
 
 | File | Change |
 |---|---|
-| `workflow/bug_registry.md` | `#status` grammar; 81 status cells; 3 malformed rows repaired; split rows appended |
+| `workflow/bug_registry.md` | `#status` grammar; the not-fixed rows' status cells (81 at `f3709d2`; step 0 re-counts); the malformed rows repaired to the header's 11 cells (3 at `f3709d2`, bug-335 since); split rows appended |
 | `scripts/check-bug-registry.py` | new: the checker ([[#r4]]) and its rule table ([[#rules]]) |
 | `scripts/bug-registry-legacy-fixed.txt` | new: the ids closed before this task, written once from the triage commit's parent |
 | `tests/test_bug_registry_triage.py` | new: the real-registry case, the must-fail fixture, the history check |
 | `tests/fixtures/bug_registry_mustfail.md` | new: one row per failure class |
-| `.claude/rules/bug-registry.md` | new-bug status rule ([[#r5]]) |
-| `CLAUDE.md` | `#before-commit` names the checker; `#cleanup-phase` runs `--overdue`; the suite figure ([[#r6]]) |
-| `README.md`, `.claude/PROJECT_PROFILE.md` | the suite figures ([[#r6]]) |
+| `.claude/rules/bug-registry.md` | new-bug status rule ([[#r5]]), on the file as it stands at base, M8 columns kept; the refmatrix grammar in the project layer if I1.f has merged (L296 (7)) |
+| `CLAUDE.md` | `#before-commit` names the checker; `#cleanup-phase` runs `--overdue`. Neither line is added if I1.e's runner is merged at base ([[#r4]]; L296 (6)). No suite figure: I1.a did it ([[#r6]]) |
+| `README.md` | the suite figure removed, the command named ([[#r6]]). `.claude/PROJECT_PROFILE.md` is no longer edited (I1.a `23a02b35`) |
 | `workflow/deferral_registry.md` | a row for 151-154 if the triage defers them as the queue review proposes |
 | `workflow/implementation_summaries/task-29.1-registry-triage.md` | new: the triage table and counts |
 | `workflow/plans/task-t0-suite-trust-sweep.md` | one amends line: `open / diagnosed-loud` reads as [[#r1-other-writers]] says. Made in T0's 2026-11-15 freshness revision, which brought that spec's branch to `master`: [[task-t0-suite-trust-sweep#amend-6]] |

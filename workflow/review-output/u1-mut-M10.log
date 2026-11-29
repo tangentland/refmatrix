@@ -1,0 +1,51 @@
+# local-lane slot=rmxtest6 sha=a99b048ca00249a19575031d724e83f38bda6870 start=2026-11-26 14:10:26 load={ 24.33 20.04 19.79 }
+pyc-guard: recompiled 26 timestamp pyc(s) under /Users/rmxtest6/lane/runs/u1-mut-M10.TNjj/src/refmatrix as checked-hash (bug-037)
+F.                                                                       [100%]
+=================================== FAILURES ===================================
+________________ test_cue_is_bounded_and_textless[scan_prompt] _________________
+
+uo = {'cue_ids': {13, 14, 15, 18, 19, 20, ...}, 'daemon': <tests.task21_1_support.SandboxDaemon object at 0x103b28050>, 'root': PosixPath('/private/tmp/rmx-5d0l0qb2/r/1/.refmatrix')}
+channel = 'scan_prompt'
+
+    @pytest.mark.parametrize("channel", CHANNELS)
+    def test_cue_is_bounded_and_textless(uo, channel):
+        """AC-7: a prompt of 40 gate terms, 5 unknown to the store (scan_prompt: plain words the
+        content leg renders, lead ruling T3 (a); prompt_recall: identifiers). Every delivered /
+        held-out row
+        has `cue` of at most 16 ids, each a concept id of a KNOWN term, and `cue_n` 40; no term of
+        the prompt appears in the call's rows outside an item's own identity (`name`: a concept the
+        prompt named IS that item), and no unknown term appears anywhere in the event file. Kills M9,
+        M10. (Run at rate 1 so held-out rows are covered too.)"""
+        root = uo["root"]
+        prompt, known_terms, unknown_terms = CUE_CASE[channel]
+        with rate(root, "1"):
+            c = Call(root, channel, prompt, _sid("cue"))
+        rows = c.stage("delivered") + c.stage("held_out")
+        assert rows, f"fixture: the 40-term prompt delivered nothing on {channel}: {c.stderr[-600:]}"
+        known = uo["cue_ids"]
+        for e in rows:
+>           _check_new_fields(e, root)
+
+tests/test_use_observations.py:680: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+e = {'arm': 'delivered', 'block_id': 'scan-prompt', 'block_sha': '0b7410862fae1670cc7d77a619a4bb38e1548a64dbfaa644efa21ef42e78391e', 'body_bytes': None, ...}
+root = PosixPath('/private/tmp/rmx-5d0l0qb2/r/1/.refmatrix')
+
+    def _check_new_fields(e: dict, root: Path) -> None:
+        """D2 on one delivered / held-out row: `cue` a list of at most 16 int ids, `cue_n` an int,
+        `path` present (null only for an item with no file)."""
+        for k in ("cue", "cue_n", "path"):
+            assert k in e, f"D2: a {e.get('stage')} row has no `{k}` field: {sorted(e)}"
+        assert isinstance(e["cue"], list) and len(e["cue"]) <= 16, e["cue"]
+        assert all(isinstance(x, int) and not isinstance(x, bool) for x in e["cue"]), e["cue"]
+>       assert isinstance(e["cue_n"], int) and e["cue_n"] >= len(e["cue"]), (e["cue"], e["cue_n"])
+E       AssertionError: ([125, 126, 127, 128, 129, 130, ...], 'quorvant belmixor trunwhal plosvik gorniquet wexalump brintoss mulvarq snorvelt...osk sporlix torvemp ulgrath vintrosk wombrel xylothar yovrank zulpher blorvic crumwex dristol frozmik grevulk hulnorp')
+E       assert (False)
+E        +  where False = isinstance('quorvant belmixor trunwhal plosvik gorniquet wexalump brintoss mulvarq snorvelt kilpathy drovenx yarbolt fenwosk glum...bosk sporlix torvemp ulgrath vintrosk wombrel xylothar yovrank zulpher blorvic crumwex dristol frozmik grevulk hulnorp', int)
+
+tests/test_use_observations.py:354: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_use_observations.py::test_cue_is_bounded_and_textless[scan_prompt]
+1 failed, 1 passed in 13.29s
+exit 1

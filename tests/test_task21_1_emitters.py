@@ -212,7 +212,14 @@ def _check_common(evs: list[dict], *, root: Path, stdout: bytes, channel: str,
         assert e["stm_events_n"] == len(SEED_INPUTS)
         assert e["focus_topics_n"] == 2
         assert isinstance(e["overlap"], (int, float)) and not isinstance(e["overlap"], bool)
-        assert e["arm"] == "fixed" and e["policy"] == "fixed-v0"
+        # Task U1 D3 (2026-11-26 contract update): the delivered rows of a hook-invoked
+        # scan_prompt / prompt_recall call carry the hold-out arm and policy (rate 0 here: no
+        # `use-holdout.rate` file); its retrieved rows keep `fixed`.
+        if e["stage"] == "delivered":
+            assert (e["arm"], e["policy"]) == ("delivered", "holdout-v1@0"), (
+                e["arm"], e["policy"])
+        else:
+            assert e["arm"] == "fixed" and e["policy"] == "fixed-v0", (e["arm"], e["policy"])
         assert e["block_id"] == block_id
         assert e["block_sha"] in (_sha(stdout), _sha(stdout.rstrip(b"\n"))), \
             "block_sha is the sha256 of the block's exact stdout bytes"
@@ -1038,3 +1045,44 @@ def test_ac12_every_kind_in_the_ac8_corpus_maps(store):
     assert hasattr(telemetry, "event_kind"), "R10a: telemetry.event_kind not built"
     unmapped = [pr for pr in pairs if telemetry.event_kind(*pr) is None]
     assert not unmapped, f"catalog (kind, mtype) pairs R10a does not map: {unmapped}"
+
+
+# ---- task U1 AC-8: the schema's readers do not move ---------------------------------------------
+
+U1_NEW_FIELDS = ("cue", "cue_n", "path", "mode", "mode_n")
+
+
+def test_u1_held_out_rows_keep_the_event_schema(store):
+    """Task U1 AC-8 (`workflow/plans/task-U1-use-observations.md`): `held_out` is an event stage
+    and the five additive fields (D2, D2b) are written fields; a rate-1 scan-prompt through the
+    generated hook writes `held_out` rows whose `v` is 1, that carry every field, that
+    `row_provenance` classes `attributed` for this store, and that the delivered-set lookup
+    behind `used` events (`delivered_in_session`) never reads as deliveries. Kills M11."""
+    from refmatrix import telemetry
+    root = store
+    assert "held_out" in telemetry.EVENT_STAGES, telemetry.EVENT_STAGES
+    missing = [f for f in U1_NEW_FIELDS if f not in telemetry.RECALL_EVENT_FIELDS_V1]
+    assert not missing, f"U1 D2: fields not in RECALL_EVENT_FIELDS_V1: {missing}"
+    sess = f"u1-ac8-{os.getpid()}-{time.monotonic_ns()}"
+    h.mark_token(sess)
+    rate = root / "use-holdout.rate"
+    before = h.line_count(_ev_path(root))
+    rate.write_text("1\n")
+    try:
+        cmd = h.generated_cmd(root, "UserPromptSubmit", "scan-prompt")
+        h.run_hook_bytes(cmd, root=root, envelope=_envelope(SCAN_PROMPT, session=sess))
+    finally:
+        rate.unlink(missing_ok=True)
+    evs = [e for e in _new_events(_ev_path(root), before) if e.get("session") == sess]
+    held = [e for e in evs if e.get("stage") == "held_out"]
+    assert held, (f"U1 D3: a rate-1 scan-prompt over doc/code items wrote no held_out row; "
+                  f"stages={sorted({e.get('stage') for e in evs})}")
+    for e in held:
+        assert e["v"] == 1, e["v"]
+        absent = [f for f in telemetry.RECALL_EVENT_FIELDS_V1 if f not in e]
+        assert not absent, f"a held_out row lacks {absent}"
+        assert telemetry.row_provenance(e, reader_root=root, source="events") == "attributed"
+    dset = telemetry.delivered_in_session(sess, root=root)
+    held_keys = {(e["name"], e["kind"], e["scope"]) for e in held}
+    assert not (held_keys & set(dset)), (
+        f"a withheld item reads as delivered to the used-event lookup: {held_keys & set(dset)}")

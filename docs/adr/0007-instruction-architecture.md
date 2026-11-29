@@ -685,7 +685,8 @@ the census (L216). With both, a session loads at most 17,849 B plus the open row
   26.7's render (the layout-1 renderer, so only where the `.memory-layout` marker is present),
   lowers `MAX_INDEX_CHARS` on purpose, and is announced because ADR-0005's shrink guard
   refuses a render that keeps under half its lines
-  ([[refmatrix/adr-0005-memory-dir-layout#hooks]]). {#memory-index}
+  ([[refmatrix/adr-0005-memory-dir-layout#hooks]]). **Amended 2026-11-27 (Q112 = a,
+  [[#amend-10]]):** the cap drops at I1.h, not with 26.7's render. {#memory-index}
 - **Order:** this is the last I1 task. Text leaves always-on only by [[#removal-order]].
 
 ### 8. What stays for the mod {#split}
@@ -1051,3 +1052,15 @@ rel: specified-by -> [[task-H1.c-composition-and-detection#d13]]
   git instead ([[task-H1.c-composition-and-detection#cross-task]]).
 - **The parameter mechanism** (`needs:`, `supplies:`) is stated in [[#practice-slots]] and
   built in H1.c, so each pack after it is files and fixtures ([[#implementation]]).
+
+**2026-11-27, when the index cap drops** (Q112 = a; the rows 11-13 spec alignment, L301):
+{#amend-10}
+
+rel: specified-by -> [[task-26.7-memory-index-by-subject#cap]]
+rel: derives-from -> [[spec-alignment-2026-11-26#rows-11-13]]
+
+- **`MAX_INDEX_CHARS` drops at I1.h, not with 26.7's render** ([[#memory-index]]). 26.7 builds
+  the rule's mechanics at today's 24,000: no index line for a memory that is superseded or
+  encoded as a unit, and the shrink guard's announced one-time allowance. I1.h lowers the cap
+  once the units exist, and announces the allowance then. Lowering it with 26.7, with no unit
+  installed, would remove a feedback memory's only delivery, against [[#removal-order]].

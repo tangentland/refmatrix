@@ -1,0 +1,55 @@
+# local-lane slot=rmxtest5 sha=589838509641fe142031ba788be2c386b3165fe4 start=2026-11-26 14:12:26 load={ 31.18 23.83 21.31 }
+pyc-guard: recompiled 26 timestamp pyc(s) under /Users/rmxtest5/lane/runs/u1-mut-X11.uRGK/src/refmatrix as checked-hash (bug-037)
+F                                                                        [100%]
+=================================== FAILURES ===================================
+________ test_u1_agent_usage_prints_the_same_counts_with_held_out_rows _________
+
+R = PosixPath('/private/tmp/rmx-cc980ilt/r/1/.refmatrix')
+
+    def test_u1_agent_usage_prints_the_same_counts_with_held_out_rows(R):
+        """Task U1 AC-8 (`workflow/plans/task-U1-use-observations.md`): `rmx telemetry
+        --agent-usage` prints the same counts with and without `held_out` rows in
+        recall-events.jsonl: every line of the report without them is printed unchanged with them,
+        and any line it adds names the held-out rows. RED at HEAD: the fold counts every stage, so
+        `folded=` grows."""
+        base = [_u1_event(R, stage="retrieved", name=f"d{i}.md", rank=i, arm="fixed",
+                          policy="fixed-v0") for i in (1, 2, 3)]
+        base += [_u1_event(R, stage="delivered", name="d1.md", rank=1, arm="delivered",
+                           policy="holdout-v1@0.5")]
+        _write_jsonl(R / "recall-events.jsonl", base)
+        code_a, out_a = _report()
+        held = [_u1_event(R, stage="held_out", name=f"d{i}.md", rank=i, arm="held-out",
+                          policy="holdout-v1@0.5") for i in (2, 3)]
+        _write_jsonl(R / "recall-events.jsonl", base + held)
+        code_b, out_b = _report()
+        assert code_a == 0 and code_b == 0, (out_a[-800:], out_b[-800:])
+        assert "folded=4" in out_a, out_a                      # precheck: the fixture is folded
+        lines_b = out_b.splitlines()
+        moved = [ln for ln in out_a.splitlines() if ln not in lines_b]
+>       assert not moved, f"AC-8: lines changed by held_out rows: {moved}\n--- with:\n{out_b}"
+E       AssertionError: AC-8: lines changed by held_out rows: ['recall-events.jsonl: folded=4 malformed=0 unparseable=0 excluded_test_rows=0']
+E         --- with:
+E         agent usage · window - .. - (since inclusive, until exclusive)
+E         excluded_test_rows=0 legacy_fixture_rows=0 legacy_unattributed=0
+E         query.log: counted=0 unparseable=0 internal_excluded=0
+E         totals:
+E           memory_recall rows: 0
+E           recall_unflagged=0
+E         by invocation:
+E         outcomes:
+E         expired_reads: unavailable (daemon down)
+E         used_lookup_cap_hits=0 used_no_session=0
+E         cli.log: memory_recall end_rows=0 paired_with_query_log=0 counted=0 ts_unparseable=0 query_ts_unparseable=0 internal_excluded=0 excluded_test_rows=0 unparseable=0
+E         recall-events.jsonl: folded=6 malformed=0 unparseable=0 excluded_test_rows=0
+E           events scan_prompt delivered: 1
+E           events scan_prompt held_out: 2
+E           events scan_prompt retrieved: 3
+E         note: stm_events_n counts every ring line until 19.0 R2 stamps an origin on subagent events.
+E         
+E       assert not ['recall-events.jsonl: folded=4 malformed=0 unparseable=0 excluded_test_rows=0']
+
+tests/test_task21_1_agent_usage_report.py:801: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_task21_1_agent_usage_report.py::test_u1_agent_usage_prints_the_same_counts_with_held_out_rows
+1 failed in 0.18s
+exit 1

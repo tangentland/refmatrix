@@ -8,7 +8,7 @@ metadata:
   status: pending
   plan: plan-25-cliquedb-field-report
   created: 2026-11-08
-  updated: 2026-11-14
+  updated: 2026-11-27
 ---
 
 # Task 25.3: STM ref admission and the helix repeat {#root}
@@ -28,6 +28,8 @@ metadata:
 > follows it (L41). Task 3.7 merged.
 > Builds: [[task-19.0-stm-cluster-hygiene]] R1 (`stm.command_refs` and the code-noise set), with
 > the extensions in [[#beyond-19-0]].
+> Amended 2026-11-27 ([[#amended-2026-11-27]]): 10.3's helper is on `master` (I1.b2 `2565b5d3`), so
+> the helix half no longer waits on it; the STM half is built after the I1.c fold merges.
 
 rel: part-of -> [[plan-25-cliquedb-field-report]]
 rel: depends-on -> [[task-25.2-thin-prompt-gate]]
@@ -43,6 +45,31 @@ rel: depends-on -> [[feedback_reuse_shared_stoplist]]
 rel: depends-on -> [[project_helix_phase2_decision_criterion]]
 rel: related-to -> [[project_helix_log_confounded]]
 rel: related-to -> [[task-24.2a-hook-verbs-explicit-session]]
+rel: depends-on -> [[task-I1.b2-marker-and-ledger#d3]]
+rel: depends-on -> [[refmatrix/adr-0007-instruction-architecture#once]]
+
+**Amended 2026-11-27 (spec alignment).** align-r11-13 read this spec against `master` `34607998`;
+the lead ruled in L301. What changed, each at its own site:
+- **STM half.** R2 reads its candidates from `shell_calls.calls`, the one judge of text the
+  shell runs, and the existence check also tries each call's effective directory. It is built
+  after the I1.c fold merges, a meet point of the two queue groups (L301; L289 (3), L290 (2)):
+  [[#r2]], [[#r1]].
+- **Helix half.** The repeat memory is per context: R6 passes the envelope's `agent_id`, the
+  sidecar and the marker are that context's, and an unreadable marker reads as its file mtime,
+  not as "now" (L301; ADR 0007 `#once`; I1.b2 `#d3`; bsd-i1b3's B1): [[#r6]], [[#r7]], AC-11,
+  AC-12b.
+- A key is marked only when its line is in the printed payload (L301): [[#r7]], AC-8.
+- AC-12b runs the marker's own generated entries; AC-1 and AC-2 run in both renderings of the
+  capture command: AC-12b, [[#acceptance-lead]].
+- The tests extend `tests/test_stm_tool_detail.py`, `tests/test_stm.py` and
+  `tests/test_helix.py`; no new per-task file (`#test-discipline` rules 1 and 2):
+  [[#files-to-modify]].
+- Row 12's wait on I1.b for the helix half is met (`2565b5d3`). Line cites are read by symbol.
+  R8's `denotes` question stays as [[plan-of-plans#queue-stale]] has it.
+
+The revision rounds below are history and are not edited. {#amended-2026-11-27}
+
+rel: derives-from -> [[spec-alignment-2026-11-26#rows-11-13]]
 
 ## Why {#why}
 
@@ -128,7 +155,17 @@ pre-registered. So every suppression is logged and the criterion reads rendered 
    (`python3 -c`, `bash -c`, `node -e`, `perl -e` / `-pe`; unterminated quote → to end of string),
    not from inside a quoted string EXCEPT a quoted token that `admit_ref` accepts as an existing
    path. Every candidate passes `admit_ref(kind="path")`. `cli._tool_event_fields` calls it in
-   place of `_PATH_RE.findall(cmd)` for both the PreToolUse park and the PostToolUse record. {#r2}
+   place of `_PATH_RE.findall(cmd)` for both the PreToolUse park and the PostToolUse record.
+   **Amended 2026-11-27 (L301; L289 (3), L290 (2)):** `command_refs` reads its candidates from
+   `shell_calls.calls(cmd, cwd)`. That module already skips heredoc bodies, groups quotes and
+   unwraps `sh -c`, `eval` and a heredoc fed to a shell, and it is the one judge of text the
+   shell runs. This task adds no second heredoc or quote parser. The existence check of R1 also
+   tries each call's effective directory (a `cd <clone> && …` call is judged in the clone). The
+   sed and perl substitution rule and the `-c` / `-e` body rule for non-shell interpreters
+   (`python3 -c`, `node -e`, `perl -e`) stay this task's. **Build order:** after the I1.c fold
+   merges. **Merge note:** U1 D2c adds an early return in the same `_tool_event_fields` (tool
+   name only for `Agent`, `SendMessage` and `mcp__*`); U1's `_touches` reads file-tool refs
+   only, so this half does not move U1's instrument. {#r2}
 3. **R3 The prose path.** `_extract_refs(text, *, root=None, cwd=None)` passes path candidates
    through `admit_ref(kind="path")` and identifier candidates through `admit_ref(kind="ident")`.
    `Stm.record` passes its store root. **Instrument shift, named:** `pre_prompt_state`'s `overlap`
@@ -150,7 +187,12 @@ pre-registered. So every suppression is logged and the criterion reads rendered 
    for its telemetry row (`telemetry.resolve_event_session(root, envelope)`, `cli.py:9424`), so
    there is one resolution per call. With `session=None` (no envelope session; manual
    `rmx context`) there is no sidecar and no repeat suppression, and the row carries
-   `cur_session: null`; the newest-ring fallback is never used for suppression. {#r6}
+   `cur_session: null`; the newest-ring fallback is never used for suppression.
+   **Amended 2026-11-27 (L301; ADR 0007 `#once`):** the repeat memory is per context, not per
+   session. scan-prompt passes the envelope's `agent_id` with the session, and the key's context
+   is (`session_id`, `agent_id` or `main`). A subagent never inherits the lead's entries. RED
+   first checks whether a UserPromptSubmit envelope ever carries `agent_id`. If it never does,
+   the other-agent case of AC-11 stays as a guard on the parameter. {#r6}
 7. **R7 The repeat memory** (home and reset amended 2026-11-13, L16, [[#rev-round-4]]). A
    per-session file `.refmatrix/stm/<session>.emitted/helix.json`, under 10.3's `.emitted`
    directory helper (one writer: scan-prompt's helix `flush`; not `*.jsonl`, and inside a
@@ -164,7 +206,18 @@ pre-registered. So every suppression is logged and the criterion reads rendered 
    writers. A NEWER stale touch of the same concept is a new key and renders. A sidecar read or write
    failure lets the note render and is recorded ON THE ROW (`sidecar_error: "<ExcType>"`) and in
    the scan-prompt `query.log` row, because the hook's stderr is discarded
-   (`hooks.py:249`, `2>/dev/null || true`). {#r7}
+   (`hooks.py:249`, `2>/dev/null || true`). **Amended 2026-11-27 (L301):**
+   - **Per context.** The sidecar is `helix.json` for the main context and
+     `helix.<agent_id>.json` for a subagent, both under `stm.emitted_dir`. The reset reads that
+     context's marker, `stm.last_marker(root, session, agent_id)` (I1.b2 `#d3`, bug-307).
+   - **An unreadable marker reads as its file mtime.** `stm.last_marker` returns
+     `Marker(ts=<file mtime>, source="unreadable")`. So it resets the keys marked before its
+     mtime, and a key marked after it suppresses as usual. "Marker now" above is superseded:
+     it made every later entry older than the marker (bsd-i1b3's B1).
+   - **Marked only when printed.** The flush runs inside `render_text_spans`, before
+     scan-prompt's `--max-tokens` stop and before U1's hold-out cut (`use_observations.withhold`).
+     A key is marked only when its line is in the printed payload. A note cut by the token stop,
+     or withheld by U1, is not marked and renders on the next prompt. {#r7}
 8. **R8 Hub neighbours are not annotated.** In `_helix_neighbor_sweep`, a neighbour whose link
    degree (count of `entity_links` rows naming it, the measure `scan._concept_signal` uses for
    concepts, extended to the neighbour's entity id) is above the p99 of that count is not
@@ -198,7 +251,10 @@ pre-registered. So every suppression is logged and the criterion reads rendered 
 Run in 23.0's sandbox on a fixture project (files `src/pkg/stm_like.py`, `docs/notes.md`,
 `pyproject.toml`, and the 25.1 fixture store), through the GENERATED hook commands from
 `hooks._claude_hook_block(...)` with `bash -c` and a synthetic envelope on stdin. Refs are read
-from the ring file the hook wrote, never from a helper. {#acceptance-lead}
+from the ring file the hook wrote, never from a helper. Amended 2026-11-27: AC-1 and AC-2 run in
+both renderings of the capture command (`hooks._focus_capture_cmd`): masked with the
+`instructions` option off, and `_counted` with it on (I1.b3 D9). AC-4 gains an `Agent` envelope
+row, which stores the tool name and no ref (U1 D2c). {#acceptance-lead}
 
 1. **AC-1 Tool path.** The generated PostToolUse `focus hook --event tool` command, fed a Bash
    envelope whose command is `sed -i 's/as.sh/x/' docs/notes.md && python3 -c "s.replace(a,b);
@@ -238,6 +294,9 @@ from the ring file the hook wrote, never from a helper. {#acceptance-lead}
    concept prints in the original session.
 9. **AC-8 Built-not-rendered.** A bundle that builds a helix note and is dropped before render
    (the existing anchor-less drop) does not mark the key: the next rendering prompt prints it.
+   Amended 2026-11-27 (L301): two more rows. A note cut by the `--max-tokens` stop is not
+   marked, and the next prompt prints it. After U1 merges, a note in a held-out span is not
+   marked either.
 10. **AC-9 Hub neighbour.** The fixture holds ≥ 200 linked entities with the hub document as the
     UNIQUE maximum degree (linked to every concept) and a 10-day-old touch, so nearest-rank p99 is
     strictly below the hub's degree; the test asserts n, p99 and `hub_degree > p99` before the
@@ -255,6 +314,9 @@ from the ring file the hook wrote, never from a helper. {#acceptance-lead}
 12. **AC-11 Session from the envelope.** With two sessions' rings present and the OTHER session's
     ring newer, the sidecar written is `<envelope session>.emitted/helix.json`. With no envelope session,
     no sidecar is written, nothing is suppressed as a repeat, and rows carry `cur_session: null`.
+    Amended 2026-11-27 (L301): a same-session case with another `agent_id` writes
+    `helix.<agent_id>.json`, and a key the main context marked does not suppress the subagent's
+    first line ([[#r6]]).
 13. **AC-12 Sidecar failure is on the row.** With the sidecar path made unwritable (a directory of
     that name), the note renders and the helix.log row and the scan-prompt `query.log` row carry
     `sidecar_error`.
@@ -264,6 +326,14 @@ from the ring file the hook wrote, never from a helper. {#acceptance-lead}
     `{"source": "compact"}` and on `{"source": "clear"}` in place of PreCompact. With a marker file
     holding `{`, prompt 2 prints it again and the stderr line from `stm.last_marker` is recorded.
     The marker file is byte-identical before and after the helix flushes (helix never writes it).
+    **Amended 2026-11-27 (L301):**
+    - The marker has its own generated entries: `rmx focus hook --event compact-marker` on
+      PreCompact and on SessionStart `compact|clear`. They are generated only when the
+      `instructions` option lists those events (ADR 0007 `#amend-7`, L234). So the test
+      generates the block with `instructions=["PreCompact", "SessionStart"]` and runs those
+      entries, not "the SessionStart focus entry".
+    - The `{` case follows [[#r7]]: the unreadable marker reads as its mtime, so prompt 2
+      prints the line again and prompt 3 does not.
 14. **AC-13 Mutations that must FAIL a test:** remove the `_PATH_RE` boundary (AC-1b only); drop
     the existence check (AC-2 `S/as.sh`); extract from heredoc bodies (AC-4); keep
     `_PATH_RE.findall` at `_tool_event_fields` (AC-1); skip the render-time filter (AC-3); mark the
@@ -273,7 +343,9 @@ from the ring file the hook wrote, never from a helper. {#acceptance-lead}
     toward the neighbour cap (AC-10: a sixth neighbour renders); the head rule applied to a slashed
     ref (AC-2: `S/as.sh` dropped without the existence check); the marker ignored (AC-12b prompt 2
     silent); key ts not compared with the marker (AC-12b); an unreadable marker read as "no marker"
-    (AC-12b); the repeat memory written outside `.emitted/` (AC-11).
+    (AC-12b); the repeat memory written outside `.emitted/` (AC-11). Amended 2026-11-27: an
+    unreadable marker read as "now" (AC-12b: prompt 3 prints); the lead's sidecar read for a
+    subagent (AC-11's other-agent case); a key marked for a line the token stop cut (AC-8).
 
 ## Measurement {#measurement}
 
@@ -295,8 +367,16 @@ from the ring file the hook wrote, never from a helper. {#acceptance-lead}
 | `src/refmatrix/context.py` (`:218-222`, `_helix_neighbor_sweep` `:1008-1035`, `_helix_flush` `:1547`) | session through annotate / flush; hub rule in the neighbor sweep |
 | `src/refmatrix/scan.py` | pass the session to `build_context` / helix |
 | `src/refmatrix/telemetry.py` | `sidecar_error` on the scan-prompt row; dated note on `overlap` |
-| `tests/test_task25_3_stm_refs_helix.py` (new) | AC-1..AC-13 |
+| ~~`tests/test_task25_3_stm_refs_helix.py` (new)~~ | not created (amended 2026-11-27, `#test-discipline` rules 1 and 2). AC-1 to AC-5 extend `tests/test_stm_tool_detail.py` and `tests/test_stm.py`; AC-6 to AC-12b extend `tests/test_helix.py`; AC-13's mutations run against those files |
 | `workflow/bug_registry.md` | bug-166 → fixed at merge (both halves) |
+
+Amended 2026-11-27: the line cites in this spec are read by symbol. At `34607998`:
+`cli._tool_event_fields` and its `_PATH_RE.findall`; `stm._extract_refs`, `Stm.record`,
+`Stm.rebuild_focus`, `stm.pre_prompt_state`; `context._helix_neighbor_sweep`,
+`context._helix_flush`, `_HELIX_NEIGHBOR_NOTES` / `_HELIX_NEIGHBOR_SCAN`; `cli.scan_prompt_cmd`
+(it reads no `agent_id` today). `_PATH_RE` still has exactly two users. The scan-prompt hook
+entry is still masked. `src/refmatrix/shell_calls.py` joins the files this task reads, and is
+not edited.
 
 ## Test strategy {#test-strategy}
 
