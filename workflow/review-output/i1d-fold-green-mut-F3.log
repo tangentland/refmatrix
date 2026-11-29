@@ -1,0 +1,47 @@
+# local-lane slot=rmxtest1 sha=29ca9b82ecde5e6f899b3590842f5b62460ed5ce start=2026-11-29 00:21:46 load={ 6.00 6.67 7.81 }
+pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest1/lane/runs.noindex/i1d-fold-green-mut-F3.SyTE/src/refmatrix as checked-hash (bug-037)
+F                                                                        [100%]
+=================================== FAILURES ===================================
+_________________ test_first_skills_gate[deploy-pull-abs-home] _________________
+
+case = 'deploy-pull-abs-home'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest1/pytest-837/test_first_skills_gate_deploy_0')
+
+    @pytest.mark.parametrize("case", _GATE_CASES)
+    def test_first_skills_gate(case, tmp_path):
+        """task-I1.d AC-1 (each `fire` envelope shown not gated before its skill exists), AC-5 (the
+        right text reaches the right context, once: an Agent call → brief, then
+        dispatch-red-green#lead, in that order, inside `instruction_pre`; with `subagent_type`
+        ch-bsd, bare or namespaced → bsd-pass#checklist-lead as well; the same call again →
+        nothing) and AC-10 (with CONTEXT_VERIFIED as committed, brief and lane-verify gate). Each
+        expected gate is a JSON deny at exit 0 whose reason labels exactly the expected units, in
+        order, each carrying its skill section whole (bsd-pass may be the one pointer line, #risks
+        4), with a `gated` row; the retry prints nothing and writes `suppressed_once`. A case that
+        expects no gate gets none of the seven skills' gates and no `gated` row for them."""
+        from refmatrix import instructions
+        from refmatrix.hook_budget import budget
+        root, proj, hooks = _gate_sandbox()
+        session = f"i1d-{uuid.uuid4().hex[:12]}"
+        env_in, want = _gate_case(case, proj, session, tmp_path)
+        ours = _ours(proj)
+        res = u.fire_every_entry(root, hooks, env_in)
+        out = u.delivered(res, case)
+        labels = _labels(out)
+        got = [ours[x] for x in labels if x in ours]
+        if not want:
+            assert got == [], f"{case}: gated by {got}; this call is not one of theirs"
+            rows, _ = u.ledger_rows(u.ledger_path(root))
+            assert not [r for r in rows if r.get("unit") in ours and r.get("outcome") == "gated"], rows
+            return
+>       assert out is not None, (
+            f"{case}: not gated (no dispatcher output; want {list(want)}). Compiled gates: "
+            f"{sorted(ours.values())}; PreToolUse entries: "
+            f"{len(u.dispatch_hooks_of(hooks, 'PreToolUse', env_in))}")
+E       AssertionError: deploy-pull-abs-home: not gated (no dispatcher output; want ['release-deploy#checklist-deploy']). Compiled gates: ['brief#checklist', 'bsd-pass#checklist-lead', 'dispatch-red-green#lead', 'lane-verify#checklist', 'mutation-loop#checklist', 'release-deploy#checklist-deploy', 'release-deploy#checklist-release']; PreToolUse entries: 1
+E       assert None is not None
+
+tests/test_instruction_units.py:1166: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_instruction_units.py::test_first_skills_gate[deploy-pull-abs-home]
+1 failed in 1.24s
+exit 1
