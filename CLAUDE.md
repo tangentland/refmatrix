@@ -253,9 +253,9 @@ Continuous Implementation Mode. **The procedure is `workflow/ORCHESTRATION.md`**
 2. **Next task** from `workflow/plan-of-plans.md`; specced just in time, one page.
 3. **One path (L355):** one agent writes the test and the change, the test shown failing first;
    the lead reads the diff; the changed area's tests pass; merge.
-4. **ch-bsd once**, only for `src/` code that runs inside a hook or writes the store; its findings
-   become bug rows, folded before the merge only when shipped behaviour is broken. No confirm
-   passes, no replays, no measurement rows before mod start.
+4. **ch-bsd once per release** (L356), over the release's range beside its full suite; a BULLSHIT
+   on shipped behaviour holds the release, the rest become bug rows. No confirm passes, no
+   replays, no measurement rows before mod start.
 5. **Verify:** the task's tests + every importer of a changed module; E lines vs the last release.
 6. **Merge `--no-ff`; release** (major → full suite on merged `master`; minor → verify set),
    deploy, live check with backups first.
@@ -280,8 +280,7 @@ After each plan: triage `docs/architecture/todo.md`, graduate mocks in
 
 - [ ] `src/` fully concrete; no new silent failure on a memory path
 - [ ] Verify set passes (log captured); a new test was seen failing before its fix
-- [ ] Hook-runtime or store-writing `src/` only: one ch-bsd pass, and nothing it found breaks
-      shipped behaviour (L355)
+- [ ] A release: its one ch-bsd run (L356) has no open BULLSHIT on shipped behaviour
 - [ ] GMD lint exit 0: zero errors and zero warnings (`./scripts/lint-gmd.sh`, memory files via
       `tools/gmd/lint.py`)
 - [ ] `rmx install-hooks --check` clean; verb parity test green
