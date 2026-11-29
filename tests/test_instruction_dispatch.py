@@ -1127,11 +1127,14 @@ def test_post_leg_report_is_cut_at_the_cap(no_check_pp_dispatch):
     assert "rmx rules check" in ctx, f"G3: the cut lost the pointer: ...{ctx[-300:]!r}"
 
 
-@pytest.mark.parametrize("into", ["task-branch", "master"])
+@pytest.mark.parametrize("into", ["task-branch", "master", "task-branch-commit-check"])
 def test_post_leg_merge_scope(into):
     """i1e-r1-S1 (L323 (1)). In a clone, a `--no-ff` merge INTO a task branch runs the commit
     checks only: a local merge check and pop-in-commit's merge clause do not fire there. The
-    same merge into master runs them. a7e2bca5: the task-branch merge is judged as a trunk merge."""
+    same merge into master runs them. a7e2bca5: the task-branch merge is judged as a trunk merge.
+    `task-branch-commit-check` (i1e-c-S2, L327): the commit checks DO run on that merge, over
+    its range: a merge message naming a `bug-NNN` the registry has no row for is reported by
+    registry-row. 94e4d9ca: the task-branch merge runs nothing."""
     from tests.test_instruction_checks import _base_files, _POP
     root, proj = iu.sandbox()
     iu.install_check(proj, "i1e-s1-merge", "merge", "exit 1", "I1E-S1 merge check.")
@@ -1146,10 +1149,16 @@ def test_post_leg_merge_scope(into):
     iu.git_ok(proj, "add", "t.txt", env=env)
     iu.git_ok(proj, "commit", "-q", "-m", "topic", env=env)
     iu.git_ok(proj, "checkout", "-q", target, env=env)
-    iu.git_ok(proj, "merge", "--no-ff", "-q", "-m", "merge topic", "topic", env=env)
+    msg = "merge topic (bug-777)" if into == "task-branch-commit-check" else "merge topic"
+    iu.git_ok(proj, "merge", "--no-ff", "-q", "-m", msg, "topic", env=env)
     env_in = iu.as_post(iu.bash_env(proj, f"s1{into}", "git merge --no-ff topic", cwd=proj))
     ctx, r = _leg(env_in, root, hooks)
     ctx = ctx or ""
+    if into == "task-branch-commit-check":
+        assert "registry-row" in ctx, (
+            f"c-S2: a task-branch merge naming an unknown bug ran no commit check: {ctx!r}")
+        assert "i1e-s1-merge" not in ctx, f"S1: a task-branch merge ran a merge check: {ctx!r}"
+        return
     if into == "master":
         assert "i1e-s1-merge" in ctx and "pop-in-commit" in ctx, (
             f"S1: a merge into master did not run the merge checks: {ctx!r}")

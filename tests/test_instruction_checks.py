@@ -770,19 +770,23 @@ def _install_gmd_lint(proj: Path) -> None:
 _GOOD_DOC = '---\ngmd: "0.1"\nid: i1e-b2-doc\ntitle: "B2"\ntags: [t]\n---\n\n# B2 {#root}\n\nok\n'
 
 
-@pytest.mark.parametrize("case", ["no-interpreter", "origin-venv-eval"])
+@pytest.mark.parametrize("case", ["no-interpreter", "origin-venv-eval", "two-hop-origin"])
 def test_gmd_lint_in_a_clone(case, tmp_path, no_check_pp):
     """i1e-r1-B2 (L323 (1)). A clone has no `.venv-eval`. `no-interpreter`: a lint-scope commit
-    gives gmd-lint `could not run` (the wrapper exits 127, interpreter not found), never `fail`.
+    gives gmd-lint `could not run` (the wrapper exits 127, interpreter not found), never `fail`,
+    and the line naming it names the missing interpreter (i1e-c-M1, L327).
     `origin-venv-eval`: the clone's origin holds `.venv-eval/bin/python`, the wrapper resolves
-    it and the lint runs: a clean doc passes. a7e2bca5: `gmd-lint fail … exit 2` in both."""
+    it and the lint runs: a clean doc passes. `two-hop-origin` (i1e-c-S1, L327): the clone's
+    origin is a clone with no venv whose own origin holds it (a GREEN clone made from a RED
+    clone); the wrapper walks the origins and the lint runs. a7e2bca5: `gmd-lint fail … exit 2`
+    in the first two; 94e4d9ca: `could not run` in the third."""
     root, proj = iu.sandbox()
     _install_gmd_lint(proj)
     extra = {}
     env = iu.checks_repo(root, proj, {"a.txt": "a\n"}, PYTHONPATH=no_check_pp,
                          RMX_DEV_PYTHON=None)
     assert not (proj / ".venv-eval").exists(), "fixture: the clone has a .venv-eval"
-    if case == "origin-venv-eval":
+    if case in ("origin-venv-eval", "two-hop-origin"):
         origin = tmp_path / "origin"
         origin.mkdir()
         # The whole venv, not its python alone: a venv interpreter reached through a symlink in
@@ -792,7 +796,14 @@ def test_gmd_lint_in_a_clone(case, tmp_path, no_check_pp):
         assert (origin / ".venv-eval" / "pyvenv.cfg").is_file(), (
             f"fixture: {iu.sys.executable} is not a venv interpreter")
         iu.git_ok(origin, "init", "-q", env=env)
-        iu.git_ok(proj, "remote", "add", "origin", str(origin), env=env)
+        first = origin
+        if case == "two-hop-origin":
+            first = tmp_path / "middle"        # a clone of the venv tree, with no venv itself
+            first.mkdir()
+            iu.git_ok(first, "init", "-q", env=env)
+            iu.git_ok(first, "remote", "add", "origin", str(origin), env=env)
+            assert not (first / ".venv-eval").exists(), "fixture: the middle clone has a venv"
+        iu.git_ok(proj, "remote", "add", "origin", str(first), env=env)
     argv = _commit(proj, env, {"docs/i1e-b2.md": _GOOD_DOC}, "i1e: b2 doc")
     rc, out, _ = iu.run_bounded(argv, cwd=proj, env=env, timeout=120)
     assert rc is not None, out[-1500:]
@@ -803,6 +814,9 @@ def test_gmd_lint_in_a_clone(case, tmp_path, no_check_pp):
             f"B2: a missing dev interpreter is not `could not run`:\n{out[-1500:]}")
         assert not [ln for ln in lines if re.search(r"\bfail\b", ln)], (
             f"B2: a missing dev interpreter reads as a lint failure:\n{out[-1500:]}")
+        named = [ln for ln in lines if "could not run" in ln]
+        assert [ln for ln in named if "interpreter" in ln], (
+            f"c-M1: the could-not-run line does not name the missing interpreter: {named}")
     else:
         assert not _failed_lines(out, "gmd-lint"), (
             f"B2: with the origin's .venv-eval the lint did not run clean:\n{out[-1500:]}")
