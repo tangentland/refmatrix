@@ -526,6 +526,13 @@ def _through_the_command(path: Path, unit, side: str, index: int, outcome, tmp_p
         return
     if outcome == "context":
         out = u.hso(got)
+        if (out and out.get("permissionDecision") == "deny"
+                and unit.id not in _LABEL_RE.findall(str(out.get("permissionDecisionReason")))):
+            # task-I1.v: another unit's gate on the same call (deny beats gate beats context,
+            # D3; brief-gate's Agent call meets dispatch-red-green's gate). The context comes
+            # beside the call that gate lets through, its retry; a deny would refuse it again.
+            got = u.fire_dispatch(root, hooks, env_in, timeout=60)
+            out = u.hso(got)
         assert out and first in str(out.get("additionalContext")), (where, out)
         assert "permissionDecision" not in out, (where, out)
         return
@@ -1432,6 +1439,10 @@ def test_context_skills_take_their_fallback(sid, probe, tmp_path):
     assert first in str(out.get("additionalContext")), (sid, out)
     assert u.ledger_outcomes(root, entry["id"]) == ["injected"], u.ledger_outcomes(
         root, entry["id"])
+    # bug-367: the text arrives beside a call that already ran (P1b), so it may not tell the
+    # model to run it again; the gate's retry is conditional ("If this call was held").
+    assert not re.search(r"(?mi)^\s*then retry the call", entry["text"]), (
+        f"{sid}: a context checklist tells the model to retry a call that already ran")
 
 
 _VERSION_CASES = {"main-store": ("release-deploy#checklist-release", None),
