@@ -769,13 +769,17 @@ def _b1_measure(root: Path, d: str, citer: str, target: str) -> dict:
             "SELECT count(*) FROM entity_links el JOIN entities o ON o.id = el.entity_id "
             "JOIN entities c ON c.id = el.concept_id WHERE o.name = ? AND c.name = 'note-manual'"),
             (sec,)),
-        "manual unpinned note-free on #sec": _b1_count(root, (
+        "default rmx link note-free on #sec": _b1_count(root, (
             "SELECT count(*) FROM entity_links el JOIN entities o ON o.id = el.entity_id "
             "JOIN entities c ON c.id = el.concept_id WHERE o.name = ? "
             "AND c.name IN ('note-free', 'note_free')"), (sec,)),
         "note-free / note_free pinned": _b1_count(root, (
             "SELECT count(*) FROM entities WHERE name IN ('note-free', 'note_free') "
             "AND protected = 1"), ()),
+        "--no-protect rmx link note-loose on #sec": _b1_count(root, (
+            "SELECT count(*) FROM entity_links el JOIN entities o ON o.id = el.entity_id "
+            "JOIN entities c ON c.id = el.concept_id WHERE o.name = ? "
+            "AND c.name IN ('note-loose', 'note_loose')"), (sec,)),
         "#sec pinned": _b1_count(root, "SELECT count(*) FROM entities WHERE name = ? "
                                        "AND protected = 1", (sec,)),
         "learned query/zanzibar on #sec": _b1_count(root, (
@@ -794,10 +798,17 @@ def _b1_plant(d: str) -> None:
     _invoke(["link", "--no-protect", "note-manual", f"{d}#sec"])
     _invoke(["add", "concept", "query/zanzibar"])
     _invoke(["link", "--no-protect", "query/zanzibar", f"{d}#sec"])
-    # A MANUAL link from an UNPINNED concept, its same_as canonical (`note_free`) unpinned too:
-    # kept by provenance (L326), not by any pin (red-311r6 brief (a), 2026-11-28).
+    # L328 (amends L326): for the body-link types the catalog keeps no provenance, so the pin
+    # IS the provenance. A DEFAULT `rmx link` protects (the layer that outlives ingester
+    # re-runs) and survives; a `--no-protect` link is cleared with the stale links. Both
+    # concepts start unpinned (`--no-protect` add); the default link pins its endpoints, so
+    # the anchor is unpinned again afterwards (`rmx unprotect`), leaving the pin variants to the
+    # caller.
     _invoke(["add", "concept", "--no-protect", "note-free"])
-    _invoke(["link", "--no-protect", "note-free", f"{d}#sec"])
+    _invoke(["link", "note-free", f"{d}#sec"])
+    _invoke(["unprotect", f"{d}#sec"])
+    _invoke(["add", "concept", "--no-protect", "note-loose"])
+    _invoke(["link", "--no-protect", "note-loose", f"{d}#sec"])
 
 
 
@@ -814,12 +825,12 @@ def _b1_assert(before: dict, after: dict, d: str, target: str, what: str, *,
     assert bool(after["#sec pinned"]) == pinned, \
         f"{what}: #sec's pin changed across the edit (pinned={pinned}): {after}"
     gone = ["zanzibar on #sec", "zebrafish on #sec", f"depends-on {d}->{target}",
-            "part-of child->#sec"]
+            "part-of child->#sec", "--no-protect rmx link note-loose on #sec"]
     new = ["quokka on #sec", "narwhal on #sec", "part-of child->root"]
-    assert not before["note-free / note_free pinned"], \
-        f"fixture ({what}): the unpinned manual concept is pinned: {before}"
+    assert before["note-free / note_free pinned"], \
+        f"fixture ({what}): the default `rmx link` did not pin note-free: {before}"
     kept = ["inbound from citer", "manual note-manual on #sec", "learned query/zanzibar on #sec",
-            "manual unpinned note-free on #sec", "note-free / note_free pinned"]
+            "default rmx link note-free on #sec", "note-free / note_free pinned"]
     bad = {k: after[k] for k in gone if after[k]}
     assert not bad, f"{what}: the old version's links survived the edit: {bad} (all: {after})"
     missing = [k for k in new if not after[k]]
