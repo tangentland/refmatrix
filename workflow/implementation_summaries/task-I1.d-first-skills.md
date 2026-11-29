@@ -189,3 +189,18 @@ skipped. RED's `test_a_removed_gmd_anchor_leaves_no_entity[sync|reingest]` now k
 789 passed, 1 xpassed; all 11 are `test_bug179_anchor_parity.py` with "upstream GMD repo not
 found at /Users/rmxtest3/claude_tools/gmd" or no memory dir on the slot (bug-297,
 environmental). {#l303-body}
+
+## L329 fold {#l329}
+
+RED's fold tests `483cfd01`, the tool-set pin `be2f69ea` and the L331 S2 removal `8380c0a1`
+merged at `2a69fc5e`; the fold code is `09470b8b`. B1: release-version-gate binds Edit|MultiEdit,
+Write and a Bash in-place edit (version-edit's head) of the version line of `pyproject.toml` or
+`src/refmatrix/__init__.py`, main session, store tree; mutation-loop's `unless` excludes a
+version-line edit of `pyproject.toml` or a package's `__init__.py`. M1: release-deploy-gate binds
+deploy-from-master's spellings. S1: `Store.resolve_entity` falls back to the file-level doc at a
+path-shaped ref (`_doc_at_path_ref`). M4: bsd-pass item 5 names the four cells. S2 is H1.c1's
+(L331); `templates/agents/ch-bsd.md` is untouched. Mutants F1-F7 (`refs/mut-i1d-green/F*`): all
+killed. Verify set on `2a69fc5e` (259 files: every importer of `store`, the I1.d and I1.c
+instruction files, the nine guards; AC power, `--timeout=900`): `i1d-fold-verify-0` 2432 passed,
+1 skipped; `-1` 1 failed (bug-297, E lines identical to master), 2054 passed, 1 xpassed.
+{#l329-body}
