@@ -140,11 +140,11 @@ by E line before and after each commit; no `src/refmatrix` module over the size 
 **Constraint:** runs alone, in a window where no feature branch touches `cli.py` or `store.py`,
 announced first, so the move does not set off a merge-conflict storm. {#t5-acceptance}
 
-**2026-11-29:** the design is [[refmatrix/adr-0006-module-layout-and-layering]] (Accepted, L348), and the
-spec was rewritten to it. Two points above are superseded there: the suite gate is four full
-suites with the verify set on every other commit (Q106 = a), and the store is cut by method into
-ten concern modules (plan-29 D21). The spec's R0 measures which registry rows the split removes
-(one of 70 at `5ffd7826`) and which it leaves to 29.2 and 29.3. {#t5-2026-11-29}
+**2026-11-29:** the design is [[refmatrix/adr-0006-module-layout-and-layering]] (Accepted, L348). The user
+then cut the task to the `cli.py` package move alone (L355 (b)): the full suite equal at the base
+and at the end, the verify set between, two guards (import direction, the size ceiling for
+`cli/` members). The `store.py` split and everything else above are out and are re-evaluated
+after the mod. {#t5-2026-11-29}
 
 ### 29.6 Re-point the specs {#t6}
 
