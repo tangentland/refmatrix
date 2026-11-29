@@ -169,6 +169,14 @@ def skills_of(text: str) -> "list[str] | None":
     return [str(v) for v in value]
 
 
+def unmatched_exts(value) -> "list[str] | None":
+    """L332 M1: `stacks.unmatched` as a sorted list of extensions; None when it carries a count
+    (a dict of numbers) or is of no recognised form."""
+    if isinstance(value, list) and all(isinstance(x, str) for x in value):
+        return sorted(value)
+    return None
+
+
 def without_skills_line(text: str) -> str:
     return "".join(ln for ln in text.splitlines(keepends=True) if not ln.startswith("skills:"))
 
@@ -219,7 +227,9 @@ unit:
 
 # ---- AC-2: the roster and the project's lines are kept ---------------------------------------
 
-_ROSTER_CASES = ["keeps", "unknown-agent", "unknown-pin", "unknown-practice", "not-json"]
+_ROSTER_CASES = ["keeps", "unknown-agent", "unknown-pin", "unknown-practice", "not-json",
+                 # L332 (4) M3, M4 (bsd-h1c1 r1): a roster is a project's, never user scope's
+                 "scope-user", "no-project-root"]
 
 
 @pytest.mark.parametrize("case", _ROSTER_CASES)
@@ -228,9 +238,24 @@ def test_roster_and_choices(case, site):
     `flags`; a second `--apply` writes identical bytes; the project's own lines (`roster`,
     `include`, `exclude`, `practices`) survive a hand edit, `detected` is rewritten. An unknown
     agent, an unknown pin, an unknown practice and a file that is not JSON each exit non-zero,
-    name the fault, and write nothing. (M2)"""
+    name the fault, and write nothing. (M2)
+
+    L332 (4): `--roster` with `--scope user` is refused (M3, it was accepted and ignored), and
+    `--roster` with no project root is refused and writes nothing under `~/.claude` (M4: the
+    global-root fallback composed 13 agents and 19 commands into the user's home)."""
     root, proj = iu.sandbox()
     repo(proj, MANIFEST)
+    if case == "scope-user":
+        before = tree(proj)
+        r = apply(root, site, "--roster", "all", "--scope", "user")
+        out = iu.out_of(r)
+        assert r.returncode != 0, f"--roster with --scope user was accepted:\n{out}"
+        assert has_line(out, "--roster", "--scope") or has_line(out, "--roster", "user"), out
+        assert not tree_diff(before, tree(proj)), tree_diff(before, tree(proj))
+        return
+    if case == "no-project-root":
+        _roster_without_a_project(site, proj.parent)
+        return
     ok(apply(root, site, "--roster", "all"), "--apply --roster all")
     first = flags_of(proj)
     assert {"flags", "roster", "stacks", "practices"} <= set(first), (
@@ -290,12 +315,35 @@ def test_roster_and_choices(case, site):
     assert not changed, f"a refused --apply wrote files: {changed}\n{out}"
 
 
+def _roster_without_a_project(site: str, base: Path) -> None:
+    """M4: cwd with no `.refmatrix` above it and no `REFMATRIX_ROOT`, so `_root()` falls back to
+    the global store; HOME and RMX_HOME are this case's own, so `~/.claude` is a sandbox path."""
+    from tests import task21_1_support as h
+    home = base / "m4home"
+    nowhere = base / "m4cwd"
+    (home / ".refmatrix").mkdir(parents=True)
+    nowhere.mkdir()
+    assert not any((d / ".refmatrix").is_dir() for d in [nowhere, *nowhere.parents]), (
+        "fixture: a .refmatrix above the cwd; the case would not reach the global fallback")
+    env = h.clean_env(HOME=str(home), RMX_HOME=str(home / ".refmatrix"), REFMATRIX_ROOT=None,
+                      PYTHONPATH=site)
+    r = subprocess.run([h.rmx_bin(), *BASE, "--apply", "--roster", "all"], env=env,
+                       cwd=str(nowhere), capture_output=True, text=True, timeout=120)
+    out = (r.stdout or "") + (r.stderr or "")
+    assert r.returncode != 0, f"--roster with no project root was accepted:\n{out}"
+    assert "--roster" in out, f"the refusal does not name --roster:\n{out}"
+    wrote = sorted(p.relative_to(home).as_posix() for p in (home / ".claude").rglob("*")
+                   if p.is_file()) if (home / ".claude").exists() else []
+    assert not wrote, f"a refused --roster wrote under ~/.claude: {wrote}"
+
+
 # ---- AC-3: detection, branch by branch -------------------------------------------------------
 
 _DETECT_CASES = ["manifest", "five-files", "four-files", "untracked-ignored", "vendored",
                  "framework-with-dep", "framework-without-dep", "framework-without-base",
                  "include",
-                 "exclude-over-detection", "unmatched", "no-tracked-file", "no-git"]
+                 "exclude-over-detection", "unmatched", "unmatched-python",
+                 "no-tracked-file", "no-git"]
 
 
 @pytest.mark.parametrize("case", _DETECT_CASES)
@@ -399,8 +447,27 @@ def test_detection(case, site):
         repo(proj, {**{f"z/f{i}.zzq": "z\n" for i in range(6)},
                     **{f"y/f{i}.yyq": "y\n" for i in range(4)}})
         out = ok(apply(root, site, "--roster", "all"))
-        assert stacks_of(proj).get("unmatched") == {".zzq": 6}, stacks_of(proj)
+        # L332 (4) M1: the tracked flags file records the unmatched extensions WITHOUT counts
+        # (a count moves on every commit, so the file churned on every --apply); the printed
+        # line keeps the count.
+        assert unmatched_exts(stacks_of(proj).get("unmatched")) == [".zzq"], stacks_of(proj)
         assert has_line(out, ".zzq", "6"), f"the unmatched group is not printed:\n{out}"
+        before = (proj / FLAGS).read_bytes()
+        write(proj, {"z/f6.zzq": "z\n", "y/f4.yyq": "y\n"})
+        git(proj, "add", "--", "z/f6.zzq", "y/f4.yyq")
+        git(proj, "commit", "-q", "-m", "one more of each")
+        out = ok(apply(root, site))
+        assert (proj / FLAGS).read_bytes() == before, (
+            "the flags file changed on a commit that only moved counts:\n"
+            f"{before.decode()}\n---\n{(proj / FLAGS).read_text()}")
+        assert has_line(out, ".zzq", "7"), out
+    elif case == "unmatched-python":
+        # L332 (4) M1: a python pack exists with cells only (no rule half with `detect:`), so
+        # "N tracked .py file(s) match no pack" misled; the line says the pack has cells only.
+        repo(proj, {f"pkg/m{i}.py": "x = 1\n" for i in range(6)})
+        out = ok(apply(root, site, "--roster", "all"))
+        assert has_line(out, ".py", "python", "cells only", ci=True), (
+            f"no line says the python pack has cells only:\n{out}")
     elif case == "no-tracked-file":
         repo(proj)
         write(proj, fxl(6))                  # on disk, never tracked
@@ -564,14 +631,35 @@ def _composed_project(root: Path, proj: Path, site: str) -> None:
     ok(apply(root, site))
 
 
-@pytest.mark.parametrize("case", ["each-source", "no-skills", "hand-edited-list"])
-def test_agent_render(case, site):
+@pytest.mark.parametrize("case", ["each-source", "no-skills", "hand-edited-list",
+                                  # L332 (4) M2, M5 (bsd-h1c1 r1)
+                                  "unreadable-target", "core-with-skills"])
+def test_agent_render(case, site, tmp_path):
     """AC-6 (#d3). The installed agent is its core plus ONE `skills:` line in D3's order:
     practice, template skills bound by SubagentStart, cells of selected stacks, local skills,
     `<role>-local`. A role with none has no line. A hand-edited list is out of sync. (M9)
 
-    Not tested here: I1.d's `test_preload_lists_match_skill_binds` (I1.d has not merged)."""
+    Not tested here: I1.d's `test_preload_lists_match_skill_binds` (I1.d has not merged).
+
+    L332 (4): M2, an unreadable agent target makes `--apply` exit 1 naming it, with no
+    traceback and before any write (settings.json, removed first, is not rewritten); M5, a core
+    that already has `skills:` is refused (it rendered two `skills:` keys)."""
     root, proj = iu.sandbox()
+    if case == "core-with-skills":
+        own = iu.overlay_pythonpath(iu.build_overlay_site(tmp_path / "site", ships=SHIPS))
+        core = site_templates(own) / "agents" / "fixrole.md"
+        lines = core.read_text(encoding="utf-8").splitlines(keepends=True)
+        lines.insert(lines.index("---\n", 1), "skills: [guide-for-fixrole]\n")
+        core.write_text("".join(lines), encoding="utf-8")
+        repo(proj, fxl(5))
+        before = tree(proj)
+        r = apply(root, own, "--roster", "all")
+        out = iu.out_of(r)
+        assert r.returncode != 0, f"a core that already has `skills:` was rendered:\n{out}"
+        assert has_line(out, "fixrole", "skills"), f"the refusal does not name the core:\n{out}"
+        assert "Traceback" not in out, out
+        assert not tree_diff(before, tree(proj)), tree_diff(before, tree(proj))
+        return
     _composed_project(root, proj, site)
     core = (site_templates(site) / "agents" / "fixrole.md").read_text(encoding="utf-8")
     if case == "each-source":
@@ -606,6 +694,21 @@ def test_agent_render(case, site):
         assert c.returncode == 1, f"a hand-edited `skills:` list passed --check:\n{cout}"
         assert has_line(cout, "fixrole.md", "--apply"), cout
         assert has_line(cout, "fixrole.md", "out of sync"), cout
+    elif case == "unreadable-target":
+        target = proj / ".claude" / "agents" / "ch-alignment.md"
+        settings = proj / ".claude" / "settings.json"
+        settings.unlink()
+        os.chmod(target, 0o000)
+        try:
+            r = apply(root, site)
+            out = iu.out_of(r)
+        finally:
+            os.chmod(target, 0o644)
+        assert r.returncode == 1, f"--apply over an unreadable agent exited {r.returncode}:\n{out}"
+        assert "Traceback" not in out, f"an unreadable target is a traceback:\n{out}"
+        assert has_line(out, "ch-alignment.md"), f"the refusal does not name the file:\n{out}"
+        assert not settings.exists(), (
+            f"--apply wrote settings.json before refusing the unreadable target:\n{out}")
     else:
         raise AssertionError(case)
 
@@ -617,13 +720,53 @@ OVERLAY_BODY = ("# ch-test-engineer: this project's overlay\n\n"
                 "OVERLAY-TOKEN-71: run the verify set on a lane slot.\n")
 
 
-@pytest.mark.parametrize("case", ["renders-last", "edited-without-apply", "deleted"])
-def test_overlay_skill(case, site):
+def overlay_line(role: str) -> str:
+    """L332 (1): the canonical overlay line every core carries until H1.f."""
+    return (f"If your preloaded skills do not include `{role}-local` and "
+            f"`.claude/agents/{role}.local.md` exists, read it first.")
+
+
+def _uncomposed_init_force(root: Path, proj: Path, tmp_path: Path, monkeypatch) -> None:
+    """bsd-h1c1 r1 B1 probe 1 (sandbox C), through the real package: a flags file with no
+    roster, a stale ch-bsd agent and `ch-bsd.local.md`; `rmx init --force` refreshes the core."""
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    repo(proj, {"README.md": "an uncomposed project\n"})
+    ok(iu.rmx(root, *BASE, "--apply"), "--apply with no roster")
+    assert "roster" not in flags_of(proj), flags_of(proj)
+    write(proj, {".claude/agents/ch-bsd.md": "---\nname: ch-bsd\n---\n\nAn old core.\n",
+                 ".claude/agents/ch-bsd.local.md": "# ch-bsd overlay\n\nRULE: never touch the "
+                 "live store.\n"})
+    out = ok(iu.rmx(root, "init", "--force", timeout=180), "rmx init --force")
+    text = (proj / ".claude" / "agents" / "ch-bsd.md").read_text(encoding="utf-8")
+    assert "An old core." not in text, f"rmx init --force did not refresh the core:\n{out}"
+    assert overlay_line("ch-bsd") in text, (
+        f"the refreshed ch-bsd core does not point at its overlay ({overlay_line('ch-bsd')!r})")
+    assert "roster" not in flags_of(proj), "rmx init --force composed an uncomposed project"
+    assert not (proj / ".claude" / "skills" / "ch-bsd-local").exists(), (
+        "an uncomposed project got an overlay skill")
+
+
+@pytest.mark.parametrize("case", ["renders-last", "edited-without-apply", "deleted",
+                                  # L332 (1), bsd-h1c1 r1 B1: the overlay reaches its agent in
+                                  # both modes
+                                  "uncomposed-init-force", "composed-core-line"])
+def test_overlay_skill(case, site, tmp_path, monkeypatch):
     """AC-7 (#d4). `.claude/agents/<role>.local.md` renders `.claude/skills/<role>-local/SKILL.md`
     (generated frontmatter: a description of at most 120 characters and "edit the overlay, not
     this file"; the overlay's body), last in the list. Edited without `--apply`: exit 1 naming
-    `--apply`. Deleted: `--apply` removes the skill and the entry. (M9)"""
+    `--apply`. Deleted: `--apply` removes the skill and the entry. (M9)
+
+    L332 (1): until H1.f composes the last consumer, every core carries one canonical line
+    pointing at its overlay. `uncomposed-init-force`: a project with no roster and a
+    `ch-bsd.local.md`; `rmx init --force` writes a ch-bsd core that names the overlay, renders
+    no skill and records no roster. `composed-core-line`: a composed agent is its core (the
+    canonical line unchanged) plus the `skills:` line that preloads `<role>-local`."""
     root, proj = iu.sandbox()
+    if case == "uncomposed-init-force":
+        _uncomposed_init_force(root, proj, tmp_path, monkeypatch)
+        return
     repo(proj, fxl(5))
     write(proj, {OVERLAY: OVERLAY_BODY})
     ok(apply(root, site, "--roster", "all"))
@@ -653,6 +796,16 @@ def test_overlay_skill(case, site):
         ok(apply(root, site))
         assert "OVERLAY-EDIT-2" in sk.read_text(encoding="utf-8")
         ok(check(root, site))
+    elif case == "composed-core-line":
+        text = agent(proj, "ch-test-engineer")
+        core = (site_templates(site) / "agents" / "ch-test-engineer.md").read_text(
+            encoding="utf-8")
+        line = overlay_line("ch-test-engineer")
+        assert line in core, f"the ch-test-engineer core lacks the canonical line {line!r}"
+        assert without_skills_line(text) == core, (
+            "the composed agent is not its core (canonical line unchanged) plus one `skills:` "
+            "line")
+        assert skills_of(text)[-1] == "ch-test-engineer-local", skills_of(text)
     elif case == "deleted":
         (proj / OVERLAY).unlink()
         out = ok(apply(root, site))

@@ -468,6 +468,17 @@ _HEADING = re.compile(r"^(#{1,6})[ \t]")
 _PREAMBLE_AGENTS = ("gmd-curator",) + _iu.CORE_ROLES
 
 
+def overlay_line(role: str) -> str:
+    """L332 (1): the canonical overlay line, verbatim, for `role`."""
+    return (f"If your preloaded skills do not include `{role}-local` and "
+            f"`.claude/agents/{role}.local.md` exists, read it first.")
+
+
+# L332 (1): the ch-bsd core's bsd-pass sentence falls back to reading the skill file when it is
+# not preloaded (an uncomposed project; closes i1d-r1-S2's uncomposed half).
+BSD_PASS_FALLBACK = "if it is not preloaded, Read `.claude/skills/bsd-pass/SKILL.md` first"
+
+
 def preamble_problems(role: str, text: str) -> "list[str]":
     """What is wrong with `text`'s preamble as the core of `role` (empty when it is right)."""
     lines = text.splitlines()
@@ -501,13 +512,21 @@ def preamble_problems(role: str, text: str) -> "list[str]":
                         f"`{STANCE_MARKER}`")
     elif marks[0] not in section:
         problems.append("the practice-stance marker is outside #project-profile")
-    # task-H1.c D4 (ADR-0007 #composition-rules, #removal-order): the overlay arrives by preload
-    # as the `<role>-local` skill, so the one overlay sentence leaves every core in the commit
-    # that installs that preload; no core names `.local.md` anywhere.
-    total = sum(ln.count(".local.md") for ln in lines)
-    if total:
-        problems.append(f"`.local.md` named {total} time(s); want none: the overlay arrives as "
-                        f"the `{role}-local` skill (task-H1.c D4)")
+    # L332 (1), amending task-H1.c AC-7 (bsd-h1c1 r1 B1): until H1.f composes the last
+    # consumer, every core carries ONE canonical overlay line, right in both modes (a composed
+    # agent has `<role>-local` preloaded and skips it; an uncomposed one reads the file). Any
+    # other `.local.md` mention is a problem, and so is a missing or reworded canonical line.
+    want = overlay_line(role)
+    local = [i for i, ln in enumerate(lines) if ".local.md" in ln]
+    canonical = [i for i in local if want in lines[i] and lines[i].count(".local.md") == 1]
+    other = [i for i in local if i not in canonical]
+    if other:
+        problems.append(f"`.local.md` named on {len(other)} line(s) other than the canonical "
+                        f"overlay line (L332): {[lines[i].strip()[:60] for i in other]}")
+    if len(canonical) != 1:
+        problems.append(f"{len(canonical)} canonical overlay line(s); want exactly one: {want!r}")
+    if role == "ch-bsd" and BSD_PASS_FALLBACK not in " ".join(text.split()):
+        problems.append(f"the ch-bsd core lacks the bsd-pass fallback: {BSD_PASS_FALLBACK!r}")
     if start is not None and not any("PROJECT_PROFILE.md" in lines[i] for i in section):
         problems.append("#project-profile does not point at `.claude/PROJECT_PROFILE.md`")
     return problems
@@ -524,8 +543,17 @@ def test_core_preamble(role):
 
 def _plant_preamble(text: str, plant: str) -> str:
     lines = text.splitlines()
+    role = _PLANT_CORE[7:-3]
     if plant == "local-md-at-end":
         lines.append("Project specifics go in the `.local.md` overlay.")
+    elif plant == "canonical-removed":
+        lines = [ln for ln in lines if overlay_line(role) not in ln]
+    elif plant == "bsd-pass-fallback-removed":
+        lines = [ln.replace("`.claude/skills/bsd-pass/SKILL.md`", "the skill")
+                 for ln in lines]
+    elif plant == "canonical-twice":
+        at = next(i for i, ln in enumerate(lines) if overlay_line(role) in ln)
+        lines.insert(at + 1, overlay_line(role))
     elif plant == "local-md-in-preamble":
         at = next(i for i, ln in enumerate(lines) if ln.strip() == STANCE_MARKER)
         lines.insert(at + 1, f"If `.claude/agents/{_PLANT_CORE[7:-3]}.local.md` exists, read it.")
@@ -545,9 +573,14 @@ def _plant_preamble(text: str, plant: str) -> str:
 
 _PREAMBLE_PLANTS = {
     # task-H1.c AC-7: a `.local.md` line anywhere in a core fails the guard
-    "local-md-at-end": "`.local.md` named 1 time(s)",
-    "local-md-in-preamble": "`.local.md` named 1 time(s)",
-    "local-md-in-frontmatter": "`.local.md` named 1 time(s)",
+    # task-H1.c AC-7 as amended by L332 (1): any `.local.md` line other than the canonical
+    # overlay line fails the guard; the canonical line is required exactly once
+    "local-md-at-end": "`.local.md` named on 1 line(s) other than the canonical",
+    "local-md-in-preamble": "`.local.md` named on 1 line(s) other than the canonical",
+    "local-md-in-frontmatter": "`.local.md` named on 1 line(s) other than the canonical",
+    "canonical-removed": "0 canonical overlay line(s)",
+    "canonical-twice": "2 canonical overlay line(s)",
+    "bsd-pass-fallback-removed": "the ch-bsd core lacks the bsd-pass fallback",
     "missing-marker": "0 practice-stance marker line(s)",
     "marker-outside": "the practice-stance marker is outside #project-profile",
     "skills-line": "a `skills:` key in the frontmatter",
@@ -560,7 +593,7 @@ def test_core_preamble_fails_on_a_planted_input(plant):
     in the frontmatter: task-H1.c AC-7), a missing marker (and one moved out of the preamble), a
     `skills:` line. Each is the one problem reported."""
     files = dict(_packaged_markdown())
-    name = _PLANT_CORE
+    name = "agents/ch-bsd.md" if plant.startswith("bsd-pass") else _PLANT_CORE
     assert name in files, f"{name} is not packaged"
     role = name.split("/")[1][:-3]
     assert preamble_problems(role, files[name]) == [], "the unplanted core is not clean"
