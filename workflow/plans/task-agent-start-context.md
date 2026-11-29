@@ -103,11 +103,15 @@ cases extend `tests/test_instruction_dispatch.py`. {#acceptance-lead}
   and still carries the units and the primer. A file past 120 s (the clock knob) is reaped
   and not delivered. `…::test_spawn_pack_pairing[case]`. {#ac-6}
 - **AC-7 Busy is not absent.** With the writer held by C2's fixture, the parent's PreToolUse
-  command returns inside its bound and the start's payload carries the skip line.
+  command returns inside its bound and the start's payload carries the skip line. The bound
+  is D4's 3 s (`RMX_SPAWN_RECALL_BUDGET_S`): the test sets the knob at 2 s or less and asserts
+  the command returns under it, so a recall that falls back to `memory recall`'s own 30 s
+  default fails (L343 (1); a feature-bound wall-clock census entry quoting 3 s).
   `…::test_agent_start_busy`. {#ac-7}
-- **AC-8 The fallback rule moves for one event only.** A `context` inject bound to
-  `SubagentStart` with no `fallback` compiles; the same on PreToolUse is still refused.
-  `tests/test_instruction_units.py::test_apply_refuses` and a new accept case. {#ac-8}
+- **AC-8 A SubagentStart `context` inject with no fallback compiles and is delivered**
+  (amended by L340: since I1.v, `_check_probes` refuses nothing, so the PreToolUse refusal half
+  and M12 are dropped and D3's special case is moot).
+  `tests/test_instruction_units.py::test_apply_accepts_probe_gated_units`. {#ac-8}
 - **AC-9 Seen in real agents.** P9's script, pointed at this branch's clone with the entry
   enabled, spawns a foreground, a background and a forked agent; each quotes the first line
   of `agent-lookups`. The summary pastes the three and D8's measured band. {#ac-9}
