@@ -197,9 +197,8 @@ does the same, last row above), and c2's D8 adds the backup for both.
 
 ## Fold r1 (L332, bsd-h1c1 r1 DIRTY 1B/2G/2S/5M) {#fold-r1}
 
-rel: implements -> [[bsd-h1c1-r1-6299c231]]
-
-Built on RED `0a6c0819` and `4be1a434` (red-h1c1-fold), head `613cedd9`.
+The report is `workflow/bullshit/2026-11-29-0025-h1c1-r1-6299c231.md` on dev master (not in this
+clone). Built on RED `0a6c0819` and `4be1a434` (red-h1c1-fold), head `613cedd9`.
 
 - **B1** (`c1e1062a`): all 13 cores and this checkout's 13 installed copies carry the canonical
   line "If your preloaded skills do not include `<role>-local` and
