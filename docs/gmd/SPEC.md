@@ -39,6 +39,11 @@ Reserved keys:
 
 All other keys are user-defined and preserved verbatim.
 
+`id` and `title` are strings. A non-empty list for either (`id: [a, b]`, or `id:` followed by
+`- a` items) is an error (`bad-frontmatter-type`), and an ingester refuses the file rather than
+guessing which element is meant; a legacy `name:` read as the id follows the same rule. An empty
+value (`id:`, `id: []`, `title:`) is absent: the fallback id (the filename stem) and title apply.
+
 ### Project namespace {#project-namespace}
 
 `id` is unique *within a project*, so the project is what makes an id globally

@@ -67,8 +67,12 @@ Force a specific source: `rmx ingest . --source metadata|tldr|tree`.
 markdown file the ignore rules keep goes to the GMD pass (`ingest.py:_ingest_markdown_gmd`,
 anchors and `rel:` edges) on every `rmx ingest` / `rmx reingest`, whatever the source and
 whether or not a tldr cache answered (bug-241). A failed GMD pass is an `Error:` and a non-zero
-exit, not a log line. `rmx ingest` takes a directory; a single file is refused with a pointer to
-`rmx sync -f <file>` (bug-240).
+exit, not a log line. A markdown file whose frontmatter `id:` or `title:` is a list, or that is
+not UTF-8, is refused per file (task 31.1): the rest of the batch is GMD-parsed, then `rmx
+ingest` and `rmx sync` print one `Error:` line naming the file and exit 1; on the sync route the
+refused file keeps its previous rows and is refused again on every sync until it is fixed. `rmx
+ingest` takes a directory; a single file is refused with a pointer to `rmx sync -f <file>`
+(bug-240).
 
 ### Subprocess invocation {#subprocess-invocation}
 

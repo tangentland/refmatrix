@@ -206,36 +206,63 @@ def flush_queue(s: Store, project_root: Path | None = None,
         if raws:
             enqueue(s.root, raws)
         raise
-    refused = [path for path, _msg in report.get("memory_ownership_errors") or []]
+    refused = [path for path, _msg in sync_refusals(report)]
     if refused:
         enqueue(s.root, refused)
     report["requeued"] = len(refused)
     return report
 
 
+def sync_refusals(report: dict) -> "list[list[str]]":
+    """Every `[path, error]` a sync refused per path: the memory-ownership refusals (26.2 r2
+    #s2-1) and the GMD files refused or skipped (`gmd_refused`, task 31.1 R2 `#r2-sync`).
+
+    THE accessor: `refusal_summary`'s callers, `raise_if_refused`, the watch and async-flush
+    routes' recorded sync error and `flush_queue`'s re-enqueue all read the report through it,
+    so a new kind of per-path refusal cannot reach one surface and miss another (the five
+    readers of `memory_ownership_errors` in the 31.1 census)."""
+    return ([list(r) for r in report.get("memory_ownership_errors") or []]
+            + [list(r) for r in report.get("gmd_refused") or []])
+
+
 def refusal_summary(refused: "list") -> str:
     """One line naming every path a sync refused and why (the memory and the
-    cause, from `MemoryOwnershipError`). Shared by the CLI's `Error:` line, the
-    daemon's error reply and the recorded daemon sync error, so every surface
-    says the same thing (26.2 r2 #s2-1)."""
-    parts = [f"{path}: {msg}" for path, msg in refused]
+    cause, from `MemoryOwnershipError`; a refused GMD file and the parser's
+    reason, task 31.1). Shared by the CLI's `Error:` line, the daemon's error
+    reply and the recorded daemon sync error, so every surface says the same
+    thing (26.2 r2 #s2-1). "Their entities kept" holds for both kinds on the
+    sync route: a refused path is never purged, and a file the GMD pass itself
+    skipped was not re-derived (its legacy relpath row aside)."""
+    parts = [f"{path}: {' '.join(str(msg).split())}" for path, msg in refused]
     return (f"{len(refused)} path(s) refused, their entities kept: " + " | ".join(parts))
+
+
+class SyncRefusedError(ValueError):
+    """A sync committed its healthy paths and refused others per path (26.2 r2 #s2-1; GMD
+    files since task 31.1 `#risk-class`). Raised by `raise_if_refused`.
+
+    Its own class: before 31.1 the raise was a `MemoryOwnershipError`, whose name is wrong for
+    a refused GMD file. A `ValueError`, as that class is, so a handler of either still sees it;
+    the `rmx sync` CLI boundary names both to print one clean `Error:` line."""
 
 
 def raise_if_refused(report: dict) -> None:
     """Fail loudly AFTER the batch committed (26.2 r2 #s2-1, user requirement
     2026-11-10: "if the sync stops in an error, it needs to fail loudly on the
     commandline or console, not just logs"): the healthy paths are synced, and
-    the caller still sees a `MemoryOwnershipError` naming every refused path."""
-    refused = report.get("memory_ownership_errors") or []
+    the caller still sees a `SyncRefusedError` naming every refused path."""
+    refused = sync_refusals(report)
     if refused:
-        raise MemoryOwnershipError(refusal_summary(refused))
+        raise SyncRefusedError(refusal_summary(refused))
 
 
-def _sync_one(s: Store, ap: Path, project_root: Path, gmd_paths: list) -> str:
+def _sync_one(s: Store, ap: Path, project_root: Path, gmd_paths: list,
+              gmd_refused: list) -> str:
     """One path of `_sync_paths`' batch; returns what happened to it: `purged`,
     `none` (nothing to purge / not indexable), `skipped_unchanged`, `gmd`
-    (queued on `gmd_paths` for the batch GMD ingest), `added` or `updated`.
+    (queued on `gmd_paths` for the batch GMD ingest), `refused` (a GMD file
+    `frontmatter_refusal` refuses, appended to `gmd_refused`), `added` or
+    `updated`.
 
     Split out of the loop (task 26.2, ch-bsd r2 #s2-1, 2026-11-10) so a
     `MemoryOwnershipError` from any of its `purge_path` calls is refused for
@@ -271,6 +298,18 @@ def _sync_one(s: Store, ap: Path, project_root: Path, gmd_paths: list) -> str:
     # what the new text no longer names (task 31.1 R6, bug-264: `purge_path`
     # here took the anchors' inbound `rel:` edges on every edit).
     if ext == ".gmd" or (ext == ".md" and _is_gmd_file(ap)):
+        # The refusal comes BEFORE any purge (task 31.1 R2 `#r2-sync-order` step 1, ch-bsd
+        # r1 B1). Refused here, nothing at the path is purged and it is not put on
+        # `gmd_paths`, so it is never "touched": no semantic pass, no `mark_tracked`. Its
+        # previous doc row, anchors and relpath row keep their ids, and its unstamped mtime
+        # brings it back here, refused again, on every later sync until it is fixed. Asked
+        # after the guard's purge instead, the purge would run on every edit and the
+        # semantic pass would then stamp the file, so the next sync skipped it silently.
+        from refmatrix.ingest_gmd import frontmatter_refusal
+        why = frontmatter_refusal(ap)
+        if why:
+            gmd_refused.append([str(ap), why])
+            return "refused"
         # Only the legacy relpath-named row (task 31.1 R6, bug-264; the helper both GMD
         # dispatches share). Since bug-334 the markdown pass names a GMD file's doc by its id
         # (`ingest.markdown_doc_name`), so that row is a twin left by an older sync.
@@ -321,6 +360,9 @@ def _sync_paths(
     gmd_paths: list[Path] = []
     # [path, error] per path refused by `MemoryOwnershipError` (26.2 r2 #s2-1)
     refused: list[list[str]] = []
+    # [path, error] per GMD file refused before its purge, or skipped by the GMD pass's own
+    # per-file guard (task 31.1 R2 `#r2-sync`, bug-258): read through `sync_refusals`
+    gmd_refused: list[list[str]] = []
     cancelled = False
     # Rows the GMD pass removed because the edited text no longer names them
     # (task 31.1 R6): reported like the kept anchors (ruling L305: every route).
@@ -355,7 +397,7 @@ def _sync_paths(
             # don't break relative_to() against the resolved project_root.
             ap = (p if p.is_absolute() else project_root / p).resolve()
             try:
-                outcome = _sync_one(s, ap, project_root, gmd_paths)
+                outcome = _sync_one(s, ap, project_root, gmd_paths, gmd_refused)
             except MemoryOwnershipError as exc:
                 # Refused PER PATH (task 26.2, ch-bsd r2 #s2-1, 2026-11-10):
                 # `purge_path` raises before it deletes anything, so this
@@ -388,6 +430,13 @@ def _sync_paths(
             # mtime stamp), so the flush re-queues it and the next sync retries.
             refused.extend([list(r) for r in gmd_stats.memory_ownership_refused])
             refused_gmd = {r[0] for r in gmd_stats.memory_ownership_refused}
+            # A path the pass's per-file guard skipped for a reason the pre-check does not
+            # know (task 31.1 `#r2-sync-order` step 2): refused, named, and NOT touched, so
+            # no semantic pass stamps it and the next sync refuses it again. Before 31.1 it
+            # was dropped with nothing said (bug-258) and stamped, so it stayed dropped.
+            for sp, err in gmd_stats.skipped_unparseable:
+                gmd_refused.append([str(sp), err])
+                refused_gmd.add(str(sp))
             touched_existing.extend(ap for ap in gmd_paths if str(ap) not in refused_gmd)
         elif gmd_paths:
             cancelled = True
@@ -472,7 +521,8 @@ def _sync_paths(
               "memory_anchors_kept": memory_anchors_kept,
               "anchors_removed": anchors_removed,
               "anchors_removed_names": anchors_removed_names,
-              "memory_ownership_errors": refused}
+              "memory_ownership_errors": refused,
+              "gmd_refused": gmd_refused}
     s.append_sync_log(
         f"{time.strftime('%Y-%m-%dT%H:%M:%S')} "
         f"paths={len(paths)} +{added} ~{updated} -{purged} touched={len(touched_existing)} "
@@ -481,6 +531,7 @@ def _sync_paths(
         + (f" memory_anchors_kept={memory_anchors_kept}" if memory_anchors_kept else "")
         + (f" anchors_removed={anchors_removed}" if anchors_removed else "")
         + (f" memory_ownership_refused={len(refused)}" if refused else "")
+        + (f" gmd_refused={len(gmd_refused)}" if gmd_refused else "")
     )
     return report
 

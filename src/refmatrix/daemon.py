@@ -3213,7 +3213,7 @@ class Daemon:
             self._log(f"watchdog not installed; watcher disabled: {exc}")
             return
         from refmatrix.watch import Debouncer, is_relevant, is_curator_relevant
-        from refmatrix.sync import refusal_summary, sync_files
+        from refmatrix.sync import refusal_summary, sync_files, sync_refusals
 
         self._watch_stop = threading.Event()
         def _enqueue_curator(paths: list[str]) -> int:
@@ -3308,22 +3308,29 @@ class Daemon:
                 roots_tail = (
                     f" roots={len(groups)}" if len(self.watch_roots) > 1 else ""
                 )
-                self._log(_watch_flush_line(
+                flush_line = _watch_flush_line(
                     len(paths), total_added, total_updated, total_purged,
                     tail + cancel_tail + repair_tail + roots_tail,
-                    total_vec_failed))
-                # Paths refused per path (26.2 r2 #s2-1) fail the flush
-                # loudly; the rest of the batch is synced. The watcher has no
-                # queue: a refused path is retried on its next fs event.
-                refused = [e for r in reports
-                           for e in (r.get("memory_ownership_errors") or [])]
+                    total_vec_failed)
+                # Paths refused per path (26.2 r2 #s2-1; a refused GMD file, task
+                # 31.1 R2, through the one accessor) fail the flush loudly; the
+                # rest of the batch is synced. The watcher has no queue: a refused
+                # path is retried on its next fs event, and its unstamped mtime
+                # (`#r2-sync-order`) makes every such flush refuse it again.
+                refused = [e for r in reports for e in sync_refusals(r)]
                 if refused:
                     msg = refusal_summary(refused)
-                    self._log(f"watch flush failed: {msg}")
+                    # ONE line per flush, and it says the flush failed (task 31.1
+                    # AC-4): the counts ride on the failure line rather than
+                    # before it, so the newest `watch flush` line of a failed
+                    # flush never reads as a success.
+                    self._log(f"watch flush failed: {msg} [{flush_line}]")
                     self.record_sync_error("watch", msg)
-                elif not cancelled:
-                    # a clean flush clears the route's record (26.2 r1)
-                    self.clear_sync_error("watch")
+                else:
+                    self._log(flush_line)
+                    if not cancelled:
+                        # a clean flush clears the route's record (26.2 r1)
+                        self.clear_sync_error("watch")
             except Exception as exc:
                 self._log(f"watch flush failed: {exc!r}")
                 # Recorded for `rmx daemon status` until a later flush succeeds
@@ -3631,7 +3638,7 @@ def _op_flush_queue_async(d: Daemon, args: dict) -> dict:
             d._request_snapshot()
             # Refused paths are back on the queue (`flush_queue`); the flush
             # FAILED for them and says so (26.2 r2 #b2-1, #s2-1).
-            refused = report.get("memory_ownership_errors") or []
+            refused = syncmod.sync_refusals(report)  # a refused GMD file too (31.1 R2)
             if refused:
                 msg = syncmod.refusal_summary(refused)
                 d._log(f"async flush failed: {msg}")
@@ -3752,6 +3759,10 @@ def _op_ingest_path(d: Daemon, args: dict) -> dict:
     # the list is THIS op's (reset under the lock), so it never grows across ops.
     d._st().gmd_anchors_removed = []
     d._st().gmd_memory_ownership_refused = []
+    # The files the GMD pass's guard skipped, and how many it was given (task 31.1 R2): THIS
+    # op's, reset under the lock like the lists above.
+    d._st().gmd_files_skipped = []
+    d._st().gmd_files_covered = 0
     try:
         if part:
             with d._st().with_partition(part):
@@ -3776,7 +3787,12 @@ def _op_ingest_path(d: Daemon, args: dict) -> dict:
            # GMD docs refused per path (L322): the CLI turns them into its
            # `Error:` line and exit 1 (L325 (3) G1)
            "memory_ownership_errors":
-               list(getattr(d._st(), "gmd_memory_ownership_refused", []))}
+               list(getattr(d._st(), "gmd_memory_ownership_refused", [])),
+           # Files the GMD pass skipped per file (task 31.1 R2, bug-258): `[path, error]`
+           # each; `gmd_pass_failure_message` turns them into the CLI's `Error:` line and the
+           # `ingest_path_start` job's top-level `error`.
+           "gmd_files_skipped": list(getattr(d._st(), "gmd_files_skipped", [])),
+           "gmd_files_covered": int(getattr(d._st(), "gmd_files_covered", 0))}
     if gmd_failed:
         out["gmd_pass_error"] = getattr(d._st(), "gmd_pass_last_error", None)
     return out
