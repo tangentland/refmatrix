@@ -135,22 +135,19 @@ def test_a_helper_tree_runs_every_step():
 
 _WRAPPER_NAME = re.compile(r"lint-gmd\.sh")
 _GATE_DIR = re.compile(r"(^|/)(scripts|tools)(/gmd)?/?$")
-_COPY_FROM_ARG0 = {"copy", "copy2", "copyfile", "move", "link", "symlink", "symlink_to",
-                   "hardlink_to"}
+_COPY_FROM_ARG0 = {"copy", "copy2", "copyfile", "move", "link", "hardlink_to"}
+_LINK = {"symlink_to", "symlink"}
 _WRITE = {"write_text", "write_bytes"}
+# Methods whose result is still a path to the same file or its dir; any other method's result
+# (`read_text()`, `exists()`, …) is not a path, so it carries no taint.
+_PATH_METHODS = {"resolve", "absolute", "with_name", "with_suffix", "joinpath", "expanduser",
+                 "relative_to"}
+_SCOPES = (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)
 
 
 def _strings(node: ast.AST) -> list:
     return [n.value for n in ast.walk(node) if isinstance(n, ast.Constant)
             and isinstance(n.value, str)]
-
-
-def _names(node: ast.AST) -> set:
-    return {n.id for n in ast.walk(node) if isinstance(n, ast.Name)}
-
-
-def _targets(node: ast.AST) -> set:
-    return {n.id for n in ast.walk(node) if isinstance(n, ast.Name)}
 
 
 def _is_literal(node: ast.AST) -> bool:
@@ -165,13 +162,104 @@ def _is_literal(node: ast.AST) -> bool:
     return False
 
 
+def _names_wrapper(node, tainted: set) -> bool:
+    """`node` is a path (or a list of paths) that names the real wrapper: the literal, a name
+    bound to one, a `/` or `+` join, a path method of one, or a call that takes one directly
+    (`gate_files(src / WRAPPER)`). A call that takes it inside an argv list (`subprocess.run(
+    ["bash", …/lint-gmd.sh])`) returns a process, not a path."""
+    if node is None:
+        return False
+    if isinstance(node, ast.Constant):
+        return isinstance(node.value, str) and bool(_WRAPPER_NAME.search(node.value))
+    if isinstance(node, ast.Name):
+        return node.id in tainted
+    if isinstance(node, ast.BinOp):
+        return _names_wrapper(node.left, tainted) or _names_wrapper(node.right, tainted)
+    if isinstance(node, ast.JoinedStr):
+        return any(_names_wrapper(v, tainted) for v in node.values)
+    if isinstance(node, ast.FormattedValue):
+        return _names_wrapper(node.value, tainted)
+    if isinstance(node, (ast.Tuple, ast.List, ast.Set)):
+        return any(_names_wrapper(e, tainted) for e in node.elts)
+    if isinstance(node, (ast.Subscript, ast.Starred)):
+        return _names_wrapper(node.value, tainted)
+    if isinstance(node, ast.IfExp):
+        return _names_wrapper(node.body, tainted) or _names_wrapper(node.orelse, tainted)
+    if isinstance(node, (ast.ListComp, ast.SetComp, ast.GeneratorExp)):
+        return _names_wrapper(node.elt, tainted)
+    if isinstance(node, ast.Call):
+        f = node.func
+        if (isinstance(f, ast.Attribute) and f.attr in _PATH_METHODS
+                and _names_wrapper(f.value, tainted)):
+            return True
+        direct = [a for a in [*node.args, *(k.value for k in node.keywords)]
+                  if not isinstance(a, (ast.List, ast.Tuple, ast.Dict))]
+        return any(_names_wrapper(a, tainted) for a in direct)
+    return False
+
+
+def _scope_nodes(scope: ast.AST):
+    """The nodes of one scope (a module or a function), without the bodies of the functions
+    nested in it; those are yielded once each, as scopes of their own."""
+    stack = list(ast.iter_child_nodes(scope))
+    while stack:
+        n = stack.pop()
+        yield n
+        if not isinstance(n, _SCOPES):
+            stack.extend(ast.iter_child_nodes(n))
+
+
+def _scan_scope(scope: ast.AST, inherited: set, rel: str, lines: list, hits: list) -> None:
+    nodes = list(_scope_nodes(scope))
+    binds = []
+    for n in nodes:
+        if isinstance(n, (ast.Assign, ast.AnnAssign, ast.AugAssign, ast.NamedExpr)):
+            tgts = n.targets if isinstance(n, ast.Assign) else [n.target]
+            if n.value is not None:
+                binds.append(({t.id for g in tgts for t in ast.walk(g)
+                               if isinstance(t, ast.Name)}, n.value))
+        elif isinstance(n, (ast.For, ast.AsyncFor, ast.comprehension)):
+            binds.append(({t.id for t in ast.walk(n.target) if isinstance(t, ast.Name)}, n.iter))
+        elif isinstance(n, ast.withitem) and n.optional_vars is not None:
+            binds.append(({t.id for t in ast.walk(n.optional_vars) if isinstance(t, ast.Name)},
+                          n.context_expr))
+    tainted = set(inherited)
+    changed = True
+    while changed:
+        changed = False
+        for tgts, value in binds:
+            if tgts - tainted and _names_wrapper(value, tainted):
+                tainted |= tgts
+                changed = True
+    for n in nodes:
+        if isinstance(n, _SCOPES):
+            _scan_scope(n, tainted, rel, lines, hits)
+            continue
+        if not isinstance(n, ast.Call) or not n.args:
+            continue
+        f = n.func
+        name = f.attr if isinstance(f, ast.Attribute) else getattr(f, "id", None)
+        arg0 = n.args[0]
+        if name == "copytree" or name in _LINK:
+            flagged = (_names_wrapper(arg0, tainted)
+                       or any(_GATE_DIR.search(s) for s in _strings(arg0)))
+        elif name in _COPY_FROM_ARG0:
+            flagged = _names_wrapper(arg0, tainted)
+        elif name in _WRITE and isinstance(f, ast.Attribute):
+            flagged = _names_wrapper(f.value, tainted) and not _is_literal(arg0)
+        else:
+            flagged = False
+        if flagged:
+            hits.append(f"{rel}:{n.lineno}: {lines[n.lineno - 1].strip()}")
+
+
 def _hand_built_gate_trees(tests_root: Path) -> list:
     """`<file>:<line>: <code>` for each call in `tests_root/**/*.py` that copies the checkout's
     real `lint-gmd.sh` into a tree (a copy, a link, or a write of anything but a literal) or
-    `copytree`s / links `scripts/` or `tools/gmd/`. A name bound from an expression that names
-    the wrapper (`LINT_GMD_SH = …`, `for f in (…, "lint-gmd.sh")`, a file list read from it)
-    names it too, so a copy through a variable is seen."""
-    hits = []
+    `copytree`s / links `scripts/` or `tools/gmd/`. A path name bound to the wrapper
+    (`LINT_GMD_SH = …`, `for f in (…, "lint-gmd.sh")`, a file list read from it) names it too,
+    within its scope, so a copy through a variable is seen."""
+    hits: list = []
     for path in sorted(tests_root.rglob("*.py")):
         rel = path.relative_to(tests_root.parent).as_posix()
         src = path.read_text(encoding="utf-8")
@@ -180,52 +268,8 @@ def _hand_built_gate_trees(tests_root: Path) -> list:
         except SyntaxError as e:
             hits.append(f"{rel}:{e.lineno}: does not parse, so it cannot be scanned")
             continue
-        tainted: set = set()
-        binds = []
-        for n in ast.walk(tree):
-            if isinstance(n, (ast.Assign, ast.AnnAssign, ast.AugAssign, ast.NamedExpr)):
-                tgts = n.targets if isinstance(n, ast.Assign) else [n.target]
-                if n.value is not None:
-                    binds.append((set().union(*map(_targets, tgts)), n.value))
-            elif isinstance(n, (ast.For, ast.comprehension)):
-                binds.append((_targets(n.target), n.iter))
-            elif isinstance(n, ast.withitem) and n.optional_vars is not None:
-                binds.append((_targets(n.optional_vars), n.context_expr))
-        changed = True
-        while changed:
-            changed = False
-            for tgts, value in binds:
-                if tgts - tainted and (_names(value) & tainted
-                                       or any(_WRAPPER_NAME.search(s) for s in _strings(value))):
-                    tainted |= tgts
-                    changed = True
-
-        def names_wrapper(node: ast.AST) -> bool:
-            return bool(_names(node) & tainted
-                        or any(_WRAPPER_NAME.search(s) for s in _strings(node)))
-
-        def names_gate_dir(node: ast.AST) -> bool:
-            return any(_GATE_DIR.search(s) for s in _strings(node))
-
-        lines = src.splitlines()
-        for n in ast.walk(tree):
-            if not isinstance(n, ast.Call):
-                continue
-            f = n.func
-            name = f.attr if isinstance(f, ast.Attribute) else getattr(f, "id", None)
-            arg0 = n.args[0] if n.args else None
-            flagged = False
-            if name == "copytree" and arg0 is not None:
-                flagged = names_wrapper(arg0) or names_gate_dir(arg0)
-            elif name in ("symlink_to", "symlink") and arg0 is not None:
-                flagged = names_wrapper(arg0) or names_gate_dir(arg0)
-            elif name in _COPY_FROM_ARG0 and arg0 is not None:
-                flagged = names_wrapper(arg0)
-            elif name in _WRITE and isinstance(f, ast.Attribute) and arg0 is not None:
-                flagged = names_wrapper(f.value) and not _is_literal(arg0)
-            if flagged:
-                hits.append(f"{rel}:{n.lineno}: {lines[n.lineno - 1].strip()}")
-    return hits
+        _scan_scope(tree, set(), rel, src.splitlines(), hits)
+    return sorted(hits, key=lambda h: (h.split(":")[0], int(h.split(":")[1])))
 
 
 def test_no_test_builds_a_gate_tree_by_hand(tmp_path):
