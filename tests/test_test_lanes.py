@@ -161,7 +161,10 @@ if [ "$user" = root ]; then
   exec env -i PATH="$PATH" "${args[@]}"
 fi
 [ -d "$HOMES/$user" ] || { echo "fake sudo: no slot home for $user" >&2; exit 1; }
-exec env -i HOME="$HOMES/$user" USER="$user" LOGNAME="$user" SHELL=/bin/bash PATH="$PATH" "$@"
+# Each slot account has its own TMPDIR (CLAUDE.md #test-discipline rule 9). Without it the
+# slot's pytest takes /private/tmp/pytest-of-<slot>, which on a workstation with the real
+# rmxtest users belongs to them, and refuses it (the 0.88.0 merge gate, 2026-11-29).
+exec env -i HOME="$HOMES/$user" USER="$user" LOGNAME="$user" TMPDIR="$HOMES/$user/tmp" SHELL=/bin/bash PATH="$PATH" "$@"
 '''
 
 
@@ -209,6 +212,7 @@ class _Slots:
             subprocess.run(["git", "init", "-q", str(self.homes / u / "lane" / "refmatrix")],
                            check=True)
             (self.homes / u / ".venv-lane").symlink_to(Path(sys.prefix))
+            (self.homes / u / "tmp").mkdir()
 
     def run(self, repo: Path, ref: str, name: str, *args: str, group: str,
             runner: "str | None" = None) -> "subprocess.CompletedProcess":
