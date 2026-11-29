@@ -362,7 +362,8 @@ Escalation is the `bsd-pass` skill's `#repeats`, `#patterns` and `#docs`:
     grep -rn -iE "v1 (assum|contract|limitation|only)|in v1|for now|known deferral|documented deferral|defer(red| to)|later plan|a later|eventually|someday|when needed|not yet|approximate|best-effort|indistinguishable|does not distinguish|simplification|\\bassumed\\b" $(git diff --name-only HEAD~1..HEAD) 2>/dev/null
     ```
     For each SOFT hit, apply rule 9a: grep `workflow/plans/*-tasks/` for a task spec whose
-    acceptance criteria close the gap. No covering task → **BULLSHIT: unanchored deferral**.
+    acceptance criteria close the gap. No covering task → **unanchored deferral** (SKETCHY on its
+    first sighting, BULLSHIT on its second).
     On plan-completion audits, sweep ALL source roots the project uses (take the exact roots
     and comment-hosting file types — some stacks keep most deferrals in non-`src/` comment
     locations — from the project overlay):
@@ -432,7 +433,7 @@ hand.
 
 ### Prior knowledge per finding {#prior-knowledge}
 
-For every BULLSHIT and GATE, write a **Prior knowledge:** line (the value sets below,
+For every BULLSHIT, write a **Prior knowledge:** line (the value sets below,
 verbatim). `prior`: the earliest artifact that
 already covered the defect before the range's base commit (a memory, a ch-bsd impression, a
 bug-registry row, a `.claude/rules/` file, an ADR or spec anchor, a `CLAUDE.md` /
@@ -521,7 +522,7 @@ Each finding file is GMD:
 gmd: "0.1"
 id: bsd-<plan>-<task>-<short-slug>
 title: <one-line finding>
-severity: BULLSHIT|GATE|SKETCHY|MEH
+severity: BULLSHIT|SKETCHY|MEH
 plan: <plan-id>
 task: <task-id>
 ---
@@ -546,13 +547,6 @@ task: <task-id>
 **Self-audit question:** {SA-1..SA-10, or `none: <proposal>`}
 **Prior knowledge:** {`<doc-id>#<anchor>` (its date) or `none`}; reach: {brief | definition | read | injected | not-reached | n/a | unknown-transcript}; class: {novel | retrieval-miss | salience-miss | check-gap}
 
-### GATE: {title}
-
-**Mutation:** {the src change mutated, and how}
-**Survived:** {the verify set it survived}
-**Needs:** a killing test (seen failing on the mutant) or a lead ruling
-**Prior knowledge:** {`<doc-id>#<anchor>` (its date) or `none`}; reach: {as above}; class: {as above}
-
 ### SKETCHY: {title}
 ...
 
@@ -566,14 +560,14 @@ closed rows with their evidence.
 
 ## For the lead to persist {#for-the-lead-to-persist}
 
-One `OPEN.md` row per new BULLSHIT, GATE and handed-off SKETCHY, in the ledger's column order
+One `OPEN.md` row per new BULLSHIT and handed-off SKETCHY, in the ledger's column order
 (`id | report | level | question | prior | reach | class | finding (one line) | consequence |
 owner / next | opened`), `prior`, `reach` and `class` copied from the finding's **Prior
 knowledge:** line (`-` for SKETCHY).
 
 ## Verdict {#verdict}
 
-{CLEAN | N findings (X BULLSHIT, G GATE, Y SKETCHY, Z MEH)}
+{CLEAN | N findings (X BULLSHIT, Y SKETCHY, Z MEH)}
 
 rel: contradicts -> [[<rule-the-finding-violates>]]
 ```
