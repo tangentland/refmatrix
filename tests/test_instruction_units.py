@@ -2022,6 +2022,10 @@ _FIRST_DENY_CASES = {
             "S={clone}; for S in a; do :; done; ")),
         _b("fire", "cd $S && .venv-eval/bin/rmx sync; S={clone}"),
         _b("fire", "RX() { cd $S && .venv-eval/bin/rmx sync; }; S={clone}; RX"),
+        # a child shell (`bash -c`, a heredoc fed to a shell) does not see the parent's
+        # unexported `S`: nothing the parent resolved is used inside it
+        _b("fire", "S={clone}; bash -c 'cd $S && .venv-eval/bin/rmx sync'"),
+        _b("fire", "S={clone}; bash <<'EOF'\ncd $S && .venv-eval/bin/rmx sync\nEOF"),
     ],
     "subagent-store-write": [
         *(_b("fire", c, form="sub") for c in (
@@ -2088,6 +2092,10 @@ _FIRST_DENY_CASES = {
            cwd="clone"),
         _b("fire", "cd $X && export REFMATRIX_ROOT=$PWD/.refmatrix"),
         _b("pass", "cd {clone} && export REFMATRIX_ROOT=$PWDX/.refmatrix"),
+        # the replay's P12 shape behind a resolved `cd`: a `source` inside a child shell
+        # rebinds nothing in the parent, so `S` still resolves
+        _b("pass", "S={clone}; cd $S && env -i bash -c 'source ../env.sh; "
+           "export REFMATRIX_ROOT=$PWD/.refmatrix; rmx context x'"),
     ],
     "deploy-tree-edit": [
         _e("fire", DEPLOY + "/src/refmatrix/cli.py"),
