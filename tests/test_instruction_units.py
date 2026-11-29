@@ -1229,6 +1229,16 @@ def _gate_case(case: str, proj: Path, session: str, tmp_path: Path) -> "tuple[di
         "test-run-lockf": (lambda: u.bash_env(
             proj, session, "/usr/bin/lockf /private/tmp/claude-501/rmx-test-lane.lock " + _TEST_RUN),
             ("lane-verify#checklist",)),
+        # bug-384 (e), L347 (2), P15: the gate binds the scripts that run tests (lane-mini.sh,
+        # lane-local.sh, ptest.sh) and `-m pytest`; another lane script is a read or an admin
+        # step. (d), P14: `env -u NAME` no longer hides the run after it.
+        **{f"lane-admin-{i}": (lambda c=c: u.bash_env(proj, session, c), ()) for i, c in enumerate((
+            "scripts/lane-status.sh", "scripts/lane-status.sh 2>&1 | head -5",
+            "scripts/lane-gmd-sync.sh", "bash scripts/lane-slot-add.sh rmxtest8"))},
+        "ptest-run": (lambda: u.bash_env(proj, session, "scripts/ptest.sh --files tests/test_hooks.py"),
+                      ("lane-verify#checklist",)),
+        "test-run-env-u": (lambda: u.bash_env(proj, session, "env -u REFMATRIX_ROOT " + _TEST_RUN),
+                           ("lane-verify#checklist",)),
         # brief #checklist, then dispatch-red-green #lead (packed after it); bsd-pass for ch-bsd
         "agent-fg": (lambda: u.agent_env(proj, session, "ch-implementer", form="fg"),
                      ("brief#checklist", "dispatch-red-green#lead")),
@@ -1271,7 +1281,9 @@ _GATE_CASES = ["version-main-store", "version-main-nostore", "pyproject-other-li
                "deploy-pull-abs-home", "deploy-pull-cd",
                # bug-380 P13
                *(f"lane-arg-{i}" for i in range(6)), "lane-script-nohup", "lane-script-bash",
-               "test-run-lockf"]
+               "test-run-lockf",
+               # bug-384 (d), (e)
+               *(f"lane-admin-{i}" for i in range(4)), "ptest-run", "test-run-env-u"]
 
 
 def _gate_sandbox() -> "tuple[Path, Path, dict]":
@@ -2041,6 +2053,12 @@ _FIRST_DENY_CASES = {
         _b("fire", "B=$(cat x.path); . ./env.sh; cd $B/p && .venv-eval/bin/rmx sync"),
         _b("fire", "f() { . ./env.sh; }; B=$(cat x.path); f; cd $B && .venv-eval/bin/rmx sync"),
         _b("fire", "S={clone}; export S=$HOME/x; cd $S && .venv-eval/bin/rmx sync"),
+        # bug-384 (d), L347 (1), P14: `env`'s option operands (`-u NAME`, `--unset NAME`,
+        # `-C DIR`, `-P PATH`) are skipped, so the command after them is the call's head
+        _b("fire", "env -u FOO .venv-eval/bin/rmx status"),
+        _b("fire", "env -i -u REFMATRIX_ROOT --unset HOME .venv-eval/bin/rmx sync"),
+        _b("fire", "env -u FOO .venv-eval/bin/python -m refmatrix.cli sync"),
+        _b("pass", "env -u FOO .venv-eval/bin/rmx status", cwd="clone"),
     ],
     "subagent-store-write": [
         *(_b("fire", c, form="sub") for c in (
@@ -2380,6 +2398,9 @@ _FIRST_DENY_CASES = {
         _b("pass", "pytest -p no:cacheprovider -h 2>&1 | head -5"),
         _b("fire", "pytest -q tests/test_help.py 2>&1 | grep -- --help"),
         _b("fire", "pytest -h -q tests/test_a.py"),
+        # bug-384 (d), P14
+        _b("fire", "env -u REFMATRIX_ROOT .venv-eval/bin/python -m pytest -q tests/test_a.py"),
+        _b("pass", "env -u REFMATRIX_ROOT .venv-eval/bin/python -m pytest -q " + _TEE),
     ],
     "no-skipped-groups": [
         _b("fire", "pytest -q --ignore=tests/test_hooks.py " + _TEE),
