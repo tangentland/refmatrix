@@ -921,7 +921,10 @@ def hook_temp_roots() -> "tuple[str, ...]":
     tmp = os.environ.get("TMPDIR") or ""
     if os.path.isabs(tmp):
         r = os.path.realpath(tmp)
-        if r != "/" and not _under(os.path.realpath(os.path.expanduser("~")), r):
+        home = os.path.realpath(os.path.expanduser("~"))
+        at_home = r == home
+        above_home = home.startswith(r.rstrip("/") + "/")     # `/` is above every home
+        if not (at_home or above_home):
             base.append(r)
     knob = os.environ.get(SCRATCH_ROOTS_ENV)
     if knob is None:
@@ -940,8 +943,8 @@ def _scratch(tree: Path, roots: "tuple[str, ...]") -> bool:
 def _where(spec: str, cwd: "str | None", roots: "tuple[str, ...]" = ()) -> bool:
     """`where:` at `cwd`. `roots`: the temp roots (`hook_temp_roots()`); a store tree under one is
     no store (L341 (2), bug-380 P11)."""
-    if spec == "any":
-        return True
+    if spec == "any" or cwd == UNKNOWN_ROOT:
+        return True             # bug-384 (b): an unknown exported root fails closed
     if cwd == FRESH_DIR:
         return spec == "no-store"
     if spec == "store":
@@ -1146,23 +1149,12 @@ def file_target(file_path: str, cwd: "str | None") -> "str | None":
 # `$(cat …)` (the sandbox shape briefs ask for): a directory the call made or was handed, with
 # no store. Never a real path, so nothing walks it.
 FRESH_DIR = "?fresh-dir"
-_FRESH_VAR_RE = re.compile(r"(?:^|[\s;&|(])([A-Za-z_]\w*)=[\"']?\$\(\s*(?:mktemp|cat)\b")
-_UNRESOLVED_CD_RE = re.compile(r"^\?cd \$\{?([A-Za-z_]\w*)")
+# bug-384 (b), L345 (3): the root of an `export REFMATRIX_ROOT=…` that holds a `$` the line did
+# not resolve (`$PWD` after an unfollowed `cd $X`): not known, so every `where:` holds there
+# (fail closed). Never a real path, so nothing walks it.
+UNKNOWN_ROOT = "?unknown-root"
 _FRESH_SUBST_RE = re.compile(r"^[\"']?\$\(\s*(?:mktemp|cat)\b")
 _PWD_RE = re.compile(r"\$PWD(?!\w)|\$\{PWD\}")
-
-
-def _unresolved(t: str, cwd: "str | None", fresh: "set[str]") -> "str | None":
-    """An unfollowed `cd $X` target (`shell_calls`'s `?cd $X`), resolved for `where` / `when`
-    (L288 P5): `FRESH_DIR` when `X` was assigned in the same command from `$(mktemp …)` or
-    `$(cat …)`, else the envelope's `cwd`, which fails closed (`cd $DEV && …` from the dev tree
-    is judged in the dev tree). Before the fold it was None, which only `where: any` accepted,
-    so `cd $DEV && .venv-eval/bin/rmx sync` passed every store-bound unit. Accepted
-    under-match (L289 (5)): a variable assigned in an earlier command is not followed."""
-    m = _UNRESOLVED_CD_RE.match(t)
-    if m and m.group(1) in fresh:
-        return FRESH_DIR
-    return cwd
 
 
 def _export_root(words: "tuple[str, ...]") -> "str | None":
@@ -1175,48 +1167,49 @@ def _export_root(words: "tuple[str, ...]") -> "str | None":
     return None
 
 
-def _call_target(c, cwd: "str | None", fresh: "set[str]") -> "str | None":
+def _call_target(c, cwd: "str | None") -> "str | None":
     """The directory one simple command acts in: its `cd`-moved directory, its git `-C` repo,
-    or the store tree `REFMATRIX_ROOT=X` / `--root X` / `export REFMATRIX_ROOT=X` names; an
-    unfollowed `cd $X`, and a root holding a `$` that did not resolve, as P5 rules
-    (`_unresolved`).
+    or the store tree `REFMATRIX_ROOT=X` / `--root X` / `export REFMATRIX_ROOT=X` names.
 
-    bug-380 P12: an `export REFMATRIX_ROOT=X` names its store tree as the one-process form
-    does, so `where:` judges the root the shell then points at (`no-store-export`'s `$PWD`
-    bind); before, a `$PWD` export fired as text in any directory. P10 (L341 (3)): a variable
-    the same line resolved (`Call.resolved`, `shell_calls.calls`) is expanded in the root."""
+    The variables are resolved by ONE ordered walk, `shell_calls.calls` (bug-384 (a), L345 (3)):
+    the last unconditional top-level assignment before the use wins, and P5's `$(mktemp …)` /
+    `$(cat …)` (L288) are cases of it, a fresh directory (`shell_calls.FRESH`, judged here as
+    `FRESH_DIR`, no store). Before, P5 was a regex over the whole command that ignored order,
+    so `S=$(mktemp -d); S=<dev tree>; cd $S && git add -A` was judged fresh.
+
+    A target the walk could not resolve (`?cd $X`) fails closed at the envelope's `cwd` (P5,
+    L320 (4), L324 (2)), except an EXPORTED root (bug-384 (b)): `export REFMATRIX_ROOT=$PWD/…`
+    after an unfollowed `cd $X` is `UNKNOWN_ROOT`, which every `where:` accepts, so
+    `no-store-export` fires from any cwd; at cwd it passed from a no-store one (bug-380 P12
+    moved the `$PWD` form onto `where:`). bug-380 P12: an exported root names its store tree as
+    the one-process form does. r4-S1: `$PWD` / `${PWD}` is the call's own `here`."""
     from refmatrix import shell_calls
     t = c.repo
     moved = c.env.get("REFMATRIX_ROOT")
     if moved is None:
         moved = _root_flag(c.words)
+    exported = False
     if moved is None:
         moved = _export_root(c.words)
-    if moved and "$" in moved and c.here and not c.here.startswith("?"):
-        # L324 (2), bsd-i1c r4-S1: `$PWD` / `${PWD}` is the call's own directory (`here`, after
-        # any followed `cd`), so it resolves; fold 4's fail-closed below caught it, and
-        # `cd <clone> && REFMATRIX_ROOT=$PWD/.refmatrix …` was judged in the envelope's tree.
-        # After an unfollowed `cd $X`, `here` is unknown and `$PWD` stays unresolved.
+        exported = moved is not None
+    if moved and "$" in moved and c.here and (c.here == shell_calls.FRESH
+                                              or not c.here.startswith("?")):
         moved = _PWD_RE.sub(lambda _m: c.here, moved)
     if moved and "$" in moved and c.resolved:
         moved = shell_calls.expand(moved, c.resolved)
+    if moved and _FRESH_SUBST_RE.match(moved):
+        return FRESH_DIR        # a root that is itself `$(mktemp …)` / `$(cat …)` (P5)
     if moved and "$" in moved:
-        # fold 4 (L320 (4), bsd-i1c c2-M2): a store tree named through a variable or a
-        # substitution (`REFMATRIX_ROOT=$X`, `--root "$(cat f)"`) is not followed; it fails
-        # closed as an unfollowed `cd $X` does (P5): fresh when `X` came from `$(mktemp …)` /
-        # `$(cat …)` in the same command, else judged at the envelope's cwd. Before, it gave
-        # the call no target, so `REFMATRIX_ROOT=$X .venv-eval/bin/rmx sync` passed in the
-        # store tree. A root that is itself `$(mktemp …)` / `$(cat …)` is fresh, as P5 rules
-        # for a variable taken from one.
-        if _FRESH_SUBST_RE.match(moved):
-            return FRESH_DIR
-        return _unresolved(f"?cd {moved}", cwd, fresh)
+        # fold 4 (L320 (4), bsd-i1c c2-M2): a root through a variable the line did not resolve
+        return UNKNOWN_ROOT if exported else cwd
     if moved:
-        t = shell_calls.resolve_dir(c.here, moved)
+        t = shell_calls.move(c.here, moved)
         if not t.startswith("?"):
             t = _store_home(t)
+    if t == shell_calls.FRESH:
+        return FRESH_DIR
     if t and t.startswith("?cd "):
-        return _unresolved(t, cwd, fresh)
+        return UNKNOWN_ROOT if exported else cwd
     return None if (not t or t.startswith("?")) else t
 
 
@@ -1283,7 +1276,7 @@ def effective_targets(env: dict) -> "list[str | None]":
     the line (`shell_calls.calls`, the walk bug-318's milestone capture shares): `cwd` moved by
     a leading `cd X &&` / `pushd X`, then by `git -C X`, `--root X` or `REFMATRIX_ROOT=X` (a
     store root counts as the tree it serves). An unfollowed `cd $X` is resolved as L288 P5
-    rules (`_unresolved`). A file tool's call (a `file_path` in its `tool_input`) has one
+    rules (`_call_target`: fail-closed at cwd). A file tool's call (a `file_path` in its `tool_input`) has one
     target, the directory of that file (`file_target`, task-I1.c D3). Any other call has one
     target, `cwd`. Distinct targets, in order.
 
@@ -1299,11 +1292,12 @@ def effective_targets(env: dict) -> "list[str | None]":
         if isinstance(fp, str) and fp.strip():
             return [file_target(fp, cwd)]
         return [cwd]
-    fresh = set(_FRESH_VAR_RE.findall(cmd))
     calls = [c for c, _text, _context, _bare in command_calls(cmd, cwd)]
     out: "list[str | None]" = []
     for c in calls:
-        tgt = _call_target(c, cwd, fresh)
+        tgt = _call_target(c, cwd)
+        if tgt == UNKNOWN_ROOT:
+            tgt = cwd           # bug-384 (b) is for the command-matched path (no-store-export)
         if tgt not in out:
             out.append(tgt)
     return out or [cwd]
@@ -1329,12 +1323,13 @@ def _bind_fires(b: dict, env: dict, deadline: "float | None" = None,
         if not _who(b.get("who", "any"), env):
             return False
         cwd = env.get("cwd") or None
-        fresh = set(_FRESH_VAR_RE.findall(cmd))
         for c in _command_hits(b, cmd, cwd):
-            target = _call_target(c, cwd, fresh)
+            target = _call_target(c, cwd)
             if not _where(spec, target, roots):
                 continue
-            if b.get("when") and not _when(b["when"], target, deadline, call=c):
+            # an unknown exported root has no state to read: `when` is read at cwd
+            at = cwd if target == UNKNOWN_ROOT else target
+            if b.get("when") and not _when(b["when"], at, deadline, call=c):
                 continue
             return True
         return False

@@ -1229,6 +1229,16 @@ def _gate_case(case: str, proj: Path, session: str, tmp_path: Path) -> "tuple[di
         "test-run-lockf": (lambda: u.bash_env(
             proj, session, "/usr/bin/lockf /private/tmp/claude-501/rmx-test-lane.lock " + _TEST_RUN),
             ("lane-verify#checklist",)),
+        # bug-384 (e), L347 (2), P15: the gate binds the scripts that run tests (lane-mini.sh,
+        # lane-local.sh, ptest.sh) and `-m pytest`; another lane script is a read or an admin
+        # step. (d), P14: `env -u NAME` no longer hides the run after it.
+        **{f"lane-admin-{i}": (lambda c=c: u.bash_env(proj, session, c), ()) for i, c in enumerate((
+            "scripts/lane-status.sh", "scripts/lane-status.sh 2>&1 | head -5",
+            "scripts/lane-gmd-sync.sh", "bash scripts/lane-slot-add.sh rmxtest8"))},
+        "ptest-run": (lambda: u.bash_env(proj, session, "scripts/ptest.sh --files tests/test_hooks.py"),
+                      ("lane-verify#checklist",)),
+        "test-run-env-u": (lambda: u.bash_env(proj, session, "env -u REFMATRIX_ROOT " + _TEST_RUN),
+                           ("lane-verify#checklist",)),
         # brief #checklist, then dispatch-red-green #lead (packed after it); bsd-pass for ch-bsd
         "agent-fg": (lambda: u.agent_env(proj, session, "ch-implementer", form="fg"),
                      ("brief#checklist", "dispatch-red-green#lead")),
@@ -1271,7 +1281,9 @@ _GATE_CASES = ["version-main-store", "version-main-nostore", "pyproject-other-li
                "deploy-pull-abs-home", "deploy-pull-cd",
                # bug-380 P13
                *(f"lane-arg-{i}" for i in range(6)), "lane-script-nohup", "lane-script-bash",
-               "test-run-lockf"]
+               "test-run-lockf",
+               # bug-384 (d), (e)
+               *(f"lane-admin-{i}" for i in range(4)), "ptest-run", "test-run-env-u"]
 
 
 def _gate_sandbox() -> "tuple[Path, Path, dict]":
@@ -2026,6 +2038,27 @@ _FIRST_DENY_CASES = {
         # unexported `S`: nothing the parent resolved is used inside it
         _b("fire", "S={clone}; bash -c 'cd $S && .venv-eval/bin/rmx sync'"),
         _b("fire", "S={clone}; bash <<'EOF'\ncd $S && .venv-eval/bin/rmx sync\nEOF"),
+        # bug-384 (a): the last unconditional assignment wins, for roots too
+        _b("fire", "S=$(mktemp -d); S={proj}; .venv-eval/bin/rmx --root $S sync", cwd="clone"),
+        _b("fire", "P=$(mktemp -d); P={proj}; REFMATRIX_ROOT=$P/.refmatrix .venv-eval/bin/rmx sync",
+           cwd="clone"),
+        _b("fire", "REFMATRIX_ROOT=$B/.refmatrix .venv-eval/bin/rmx sync; B=$(mktemp -d)"),
+        _b("pass", "P={proj}; P=$(mktemp -d); REFMATRIX_ROOT=$P/.refmatrix .venv-eval/bin/rmx sync",
+           cwd="clone"),
+        # a `source` / `.` rebinds what is set BEFORE it, not what the line sets after it; only
+        # a real binding counts (a prefix, a declaration), not `NAME=` text in an argument
+        _b("pass", ". ./env.sh; B=$(cat x.path); cd $B/p && .venv-eval/bin/rmx sync"),
+        _b("pass", "T=$(cat x.path) && echo \"T=$T\" && REFMATRIX_ROOT=\"$T/.refmatrix\" "
+           ".venv-eval/bin/rmx stats"),
+        _b("fire", "B=$(cat x.path); . ./env.sh; cd $B/p && .venv-eval/bin/rmx sync"),
+        _b("fire", "f() { . ./env.sh; }; B=$(cat x.path); f; cd $B && .venv-eval/bin/rmx sync"),
+        _b("fire", "S={clone}; export S=$HOME/x; cd $S && .venv-eval/bin/rmx sync"),
+        # bug-384 (d), L347 (1), P14: `env`'s option operands (`-u NAME`, `--unset NAME`,
+        # `-C DIR`, `-P PATH`) are skipped, so the command after them is the call's head
+        _b("fire", "env -u FOO .venv-eval/bin/rmx status"),
+        _b("fire", "env -i -u REFMATRIX_ROOT --unset HOME .venv-eval/bin/rmx sync"),
+        _b("fire", "env -u FOO .venv-eval/bin/python -m refmatrix.cli sync"),
+        _b("pass", "env -u FOO .venv-eval/bin/rmx status", cwd="clone"),
     ],
     "subagent-store-write": [
         *(_b("fire", c, form="sub") for c in (
@@ -2096,6 +2129,15 @@ _FIRST_DENY_CASES = {
         # rebinds nothing in the parent, so `S` still resolves
         _b("pass", "S={clone}; cd $S && env -i bash -c 'source ../env.sh; "
            "export REFMATRIX_ROOT=$PWD/.refmatrix; rmx context x'"),
+        # bug-384 (b), L345 (3): after an UNRESOLVED `cd`, `$PWD` is unknown, so the export
+        # fails closed (fires) from any cwd; after a resolved `cd` (a literal path, a fresh
+        # `$(mktemp …)` dir) it is judged by `where:` as before
+        _b("fire", "cd $X && export REFMATRIX_ROOT=$PWD/.refmatrix", cwd="clone"),
+        _b("fire", "cd $X && export REFMATRIX_ROOT=${PWD}/.refmatrix", cwd="scratch"),
+        _b("fire", "cd $X/sub && env -i bash -c 'export REFMATRIX_ROOT=$PWD/.refmatrix'",
+           cwd="clone"),
+        _b("pass", "S={scratch}; cd $S && export REFMATRIX_ROOT=$PWD/.refmatrix"),
+        _b("pass", "B=$(mktemp -d); cd $B && export REFMATRIX_ROOT=$PWD/.refmatrix"),
     ],
     "deploy-tree-edit": [
         _e("fire", DEPLOY + "/src/refmatrix/cli.py"),
@@ -2231,6 +2273,25 @@ _FIRST_DENY_CASES = {
         # a loop variable is not resolved: `$S/$d` stays fail-closed at cwd
         _b("fire", "S={clone}; for d in A; do cd $S/$d; git add -A; done"),
         _b("fire", "S={clone}; . ./env.sh; cd $S && git add -A"),
+        # bug-384 (a), L345 (3): one ordered resolver, the LAST unconditional top-level
+        # assignment before the use wins; P5's `$(mktemp …)` / `$(cat …)` are cases of it
+        _b("fire", "S=$(mktemp -d); S={proj}; cd $S && git add -A", cwd="clone"),
+        _b("fire", "S=$(cat x.path); S={proj}; git -C $S add -A", cwd="clone"),
+        _b("pass", "S={proj}; S=$(mktemp -d); cd $S && git add -A", cwd="clone"),
+        _b("pass", "S={clone}; S={scratch}; cd $S && git add -A"),
+        # a use before any assignment, or after a conditional one, stays fail-closed at cwd
+        *(_b("fire", c) for c in (
+            "cd $S && git add -A; S=$(mktemp -d)",
+            "true && S=$(mktemp -d); cd $S && git add -A",
+            "if true; then S=$(cat x.path); fi; cd $S && git add -A",
+            "S=$(mktemp -d); if true; then S={proj}; fi; cd $S && git add -A",
+            # a binding in a function body or a loop runs when it is called / repeated
+            "f() { S={proj}; }; S={clone}; f; cd $S && git add -A",
+            "S={clone}; while false; do S={proj}; done; cd $S && git add -A")),
+        # a fresh directory is no store, but a `..` out of it, or an absolute `cd` after it,
+        # leaves it (both judged fresh before bug-384)
+        _b("fire", "S=$(mktemp -d); cd $S/../.. && git add -A"),
+        _b("fire", "B=$(mktemp -d); cd $B && cd {proj} && git add -A", cwd="clone"),
     ],
     "hub-start": [
         _b("fire", "rmx hub start"),
@@ -2337,6 +2398,9 @@ _FIRST_DENY_CASES = {
         _b("pass", "pytest -p no:cacheprovider -h 2>&1 | head -5"),
         _b("fire", "pytest -q tests/test_help.py 2>&1 | grep -- --help"),
         _b("fire", "pytest -h -q tests/test_a.py"),
+        # bug-384 (d), P14
+        _b("fire", "env -u REFMATRIX_ROOT .venv-eval/bin/python -m pytest -q tests/test_a.py"),
+        _b("pass", "env -u REFMATRIX_ROOT .venv-eval/bin/python -m pytest -q " + _TEE),
     ],
     "no-skipped-groups": [
         _b("fire", "pytest -q --ignore=tests/test_hooks.py " + _TEE),
@@ -2583,6 +2647,44 @@ def test_scratch_store_under_a_temp_root(case, tmp_path):
         problems += [f"{uid}: {p}" for p in
                      _run_case(root, proj, hooks, uid, first, n, c, dirs, env=env)]
     assert not problems, f"{case}: {len(problems)} case(s) do not hold:\n" + "\n".join(problems)
+
+
+# bug-384 (c), L345 (3): case -> (TMPDIR relative to the hook's HOME, kept as a temp root?)
+_TMPDIR_GUARD = {"tmpdir-root": ("/", False), "tmpdir-at-home": ("{home}", False),
+                 "tmpdir-above-home": ("{home}/..", False),
+                 "tmpdir-below-home": ("{home}/t", True)}
+
+
+@pytest.mark.parametrize("case", list(_TMPDIR_GUARD))
+def test_hook_tmpdir_guard(case, tmp_path):
+    """bug-384 (c): the hook process's `$TMPDIR` is a temp root unless it resolves to `/`, to
+    the hook's home, or above the home (a misset one would make every project, the dev tree
+    included, a scratch store). Run as the dispatcher runs it: a child process whose env is
+    the hook env (`HOME`, `TMPDIR`, the scratch knob removed), reading `hook_temp_roots()`, the
+    set `decide` uses by default. No store a test can build sits outside the fixed temp roots,
+    so the guard is read from the set itself, not from a decision. `tmpdir-below-home` is the
+    control: a `$TMPDIR` under the home IS kept, so the three legs can be seen failing.
+    Base `cea749f0`: the three legs hold; the mutants drop them one at a time."""
+    import subprocess
+    import sys
+    home = tmp_path / "u" / "h"
+    (home / "t").mkdir(parents=True)
+    tmpdir, kept = _TMPDIR_GUARD[case]
+    tmpdir = tmpdir.replace("{home}", str(home))
+    env = h.clean_env(HOME=str(home), TMPDIR=tmpdir, **{SCRATCH_ENV: None})
+    r = subprocess.run([sys.executable, "-c", "import json; from refmatrix import instructions "
+                        "as I; print(json.dumps(I.hook_temp_roots()))"],
+                       env=env, cwd=str(tmp_path), capture_output=True, text=True, timeout=60)
+    assert r.returncode == 0, r.stderr[-800:]
+    roots = json.loads(r.stdout)
+    real = os.path.realpath(tmpdir)
+    fixed = [os.path.realpath(x) for x in ("/private/tmp", "/private/var/folders")]
+    assert roots[:2] == fixed, roots
+    if kept:
+        assert real in roots, f"{case}: TMPDIR={tmpdir} is not kept: {roots}"
+    else:
+        assert real not in roots and roots == fixed, (
+            f"{case}: TMPDIR={tmpdir} (resolved {real}) is a temp root: {roots}")
 
 
 def _unit_file(uid: str) -> Path:

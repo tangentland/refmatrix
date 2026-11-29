@@ -31,6 +31,8 @@ unit:
     # variable the same command assigned EARLIER, unconditionally, from a literal absolute path,
     # `$(mktemp …)` or a resolved variable plus a literal suffix (`P=$S/p`) resolves in `cd`,
     # `git -C`, `--root` and `REFMATRIX_ROOT=`, and is judged as itself (`shell_calls.calls`).
+    # bug-384 (a): one ordered resolver, the last unconditional assignment before the use wins;
+    # P5's `$(mktemp …)` / `$(cat …)` are cases of it.
     # L341 (2), P11: a store tree whose resolved path is under a temp root is a scratch store.
     - event: PreToolUse
       tool: Bash

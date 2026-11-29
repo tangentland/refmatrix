@@ -14,6 +14,7 @@
       "hub",
       "lane-",
       "perl",
+      "ptest.sh",
       "pull",
       "push",
       "pytest",
@@ -612,10 +613,21 @@
           "event": "PreToolUse",
           "fallback": "gate",
           "match": {
-            "command": "^([A-Za-z_][A-Za-z0-9_]*=[^\\s;&|]*\\s+)*(([^\\s=;&|]*/)?(env|time|nice|timeout|caffeinate|lockf)\\s+([^\\s;&|]+\\s+)*?)?(([^\\s=;&|]*/)?(ba|z)?sh\\s+)?([^\\s=;&|]*/)?lane-[a-z]+[.]sh(?=\\s|$|[;&|)])"
+            "command": "^([A-Za-z_][A-Za-z0-9_]*=[^\\s;&|]*\\s+)*(([^\\s=;&|]*/)?(env|time|nice|timeout|caffeinate|lockf)\\s+([^\\s;&|]+\\s+)*?)?(([^\\s=;&|]*/)?(ba|z)?sh\\s+)?([^\\s=;&|]*/)?lane-(mini|local)[.]sh(?=\\s|$|[;&|)])"
           },
           "mode": "context",
           "prefilter": "lane-",
+          "tool": "Bash",
+          "who": "main"
+        },
+        {
+          "event": "PreToolUse",
+          "fallback": "gate",
+          "match": {
+            "command": "^([A-Za-z_][A-Za-z0-9_]*=[^\\s;&|]*\\s+)*(([^\\s=;&|]*/)?(env|time|nice|timeout|caffeinate|lockf)\\s+([^\\s;&|]+\\s+)*?)?(([^\\s=;&|]*/)?(ba|z)?sh\\s+)?([^\\s=;&|]*/)?ptest[.]sh(?=\\s|$|[;&|)])"
+          },
+          "mode": "context",
+          "prefilter": "ptest.sh",
           "tool": "Bash",
           "who": "main"
         }
@@ -631,7 +643,7 @@
       "id": "lane-verify-gate",
       "kind": "inject",
       "priority": 45,
-      "sha": "87788fc1c1261f69b83560fdc9ff02f7d0766f10401a1f1496086c12c5f71128",
+      "sha": "dd9f0623e7181f7207baab8ce46720dd072b7202dfe8219ef21f4a9b29633f69",
       "source": ".claude/triggers/lane-verify-gate.md",
       "text": "1. **An isolated lane, on a committed sha:** `scripts/lane-mini.sh <repo> <ref> <log-name>\n   <files...>` (the Mac mini, preferred) or `scripts/lane-local.sh ...` (this machine). Each\n   slot is its own macOS user; the log lands in `workflow/review-output/<log-name>.log`.\n2. **The verify set, never a branch full suite:** the task's tests, every test file importing\n   a changed module (by grep), and the nine repo guards: `test_tmp_root_census`,\n   `test_suite_discipline`, `test_docs_generated`, `test_mock_registry_coverage`,\n   `test_deferrals_clean`, `test_wallclock_census`, `test_budget_outcome_census`,\n   `test_verb_parity`, `test_bug212_r4_red`.\n3. **Bounded:** at most 3 runs in flight per clone; a mutant runs on the file of its killing\n   test only; a wait has a deadline.\n4. **Read the tally from the log,** never from streamed output.\n5. **Compare failures by E line** with the last release's full-suite log: \"also fails at\n   master\" means the same error, not the same test name.\n6. **Never** `--ignore` or `-k` away a failing group; a known failure is\n   `xfail(strict=True, reason=\"bug-NNN\")` with a registry row.\n\nIf this call was held, retry it."
     },

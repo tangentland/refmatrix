@@ -22,9 +22,20 @@ unit:
       tool: Bash
       match:
         # bug-380 P13: a lane script in command position (or run by `bash` / `sh` / `zsh`);
-        # `cat`, `sed -n`, `grep`, `rg` or `git diff` naming one is a read, not a run
-        command: '^([A-Za-z_][A-Za-z0-9_]*=[^\s;&|]*\s+)*(([^\s=;&|]*/)?(env|time|nice|timeout|caffeinate|lockf)\s+([^\s;&|]+\s+)*?)?(([^\s=;&|]*/)?(ba|z)?sh\s+)?([^\s=;&|]*/)?lane-[a-z]+[.]sh(?=\s|$|[;&|)])'
+        # `cat`, `sed -n`, `grep`, `rg` or `git diff` naming one is a read, not a run.
+        # bug-384 (e), L347 (2), P15: only the scripts that RUN tests, `lane-mini.sh` and
+        # `lane-local.sh` here and `ptest.sh` below; `lane-status.sh` is a read and the other
+        # lane scripts are admin steps
+        command: '^([A-Za-z_][A-Za-z0-9_]*=[^\s;&|]*\s+)*(([^\s=;&|]*/)?(env|time|nice|timeout|caffeinate|lockf)\s+([^\s;&|]+\s+)*?)?(([^\s=;&|]*/)?(ba|z)?sh\s+)?([^\s=;&|]*/)?lane-(mini|local)[.]sh(?=\s|$|[;&|)])'
       prefilter: 'lane-'
+      who: main
+      mode: context
+      fallback: gate
+    - event: PreToolUse
+      tool: Bash
+      match:
+        command: '^([A-Za-z_][A-Za-z0-9_]*=[^\s;&|]*\s+)*(([^\s=;&|]*/)?(env|time|nice|timeout|caffeinate|lockf)\s+([^\s;&|]+\s+)*?)?(([^\s=;&|]*/)?(ba|z)?sh\s+)?([^\s=;&|]*/)?ptest[.]sh(?=\s|$|[;&|)])'
+      prefilter: 'ptest.sh'
       who: main
       mode: context
       fallback: gate
@@ -43,6 +54,11 @@ unit:
           session_id: fixture-session-lane
           tool_name: Bash
           tool_input: {command: "scripts/lane-local.sh /w/clone 0123abcd x tests/test_core.py"}
+      - envelope:
+          hook_event_name: PreToolUse
+          session_id: fixture-session-ptest
+          tool_name: Bash
+          tool_input: {command: "scripts/ptest.sh --files tests/test_core.py"}
     pass:
       - envelope:
           hook_event_name: PreToolUse
@@ -66,6 +82,11 @@ unit:
           session_id: fixture-session
           tool_name: Bash
           tool_input: {command: "sed -n 1,60p scripts/lane-local.sh"}
+      - envelope:
+          hook_event_name: PreToolUse
+          session_id: fixture-session
+          tool_name: Bash
+          tool_input: {command: "scripts/lane-status.sh"}
 ---
 
 # lane-verify gate {#root}
