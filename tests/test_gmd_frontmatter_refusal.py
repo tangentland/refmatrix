@@ -658,6 +658,150 @@ def test_ac5_a_file_the_gmd_pass_itself_skips_is_refused_unstamped_and_refused_a
     assert _mentions_term(root, "cdoc", "quokka"), "the rest of the batch was not synced"
 
 
+# ---- the fold of bsd-311 r1 (ruling L349): B1 and G1 ----------------------------------------
+
+def _a_refused(kind: str, n: int = 0) -> str:
+    """Doc a with a list `id:` or a list `title:` (`n` varies the bytes)."""
+    if kind == "list-id":
+        return _a(body=f"Body rev {n}.").replace("id: adoc\n", "id: [adoc, z]\n")
+    return _a(body=f"Body rev {n}.", title="[x, y]")
+
+
+def _ingested_project(prefix: str) -> tuple[Path, Path, Path, dict]:
+    """docs a (id adoc, anchor sec), b (a `rel:` line to adoc#sec) and c, ingested once by a
+    child `rmx ingest <tree>` (no daemon: the in-process code+docs pass)."""
+    base = Path(rmx_sandbox.short_root(prefix)).resolve()
+    proj = base / "proj"
+    proj.mkdir()
+    root = proj / ".refmatrix"
+    assert len(str(dm.socket_path(root))) < 100, dm.socket_path(root)
+    s = Store(root)
+    s.init()
+    s.close()
+    p = {"a": _w(proj / "docs" / "a.md", _a()), "b": _w(proj / "docs" / "b.md", B_DOC),
+         "c": _w(proj / "docs" / "c.md", _other("cdoc", "c, first version."))}
+    r = _cli(proj, root, "ingest", str(proj))
+    assert r.returncode == 0, f"fixture: the clean ingest failed:\n{r.stdout}\n{r.stderr}"
+    assert "adoc#sec" in _ids(root, "adoc#sec"), "fixture: adoc#sec was not ingested"
+    return base, proj, root, p
+
+
+@pytest.mark.timeout(420)
+@pytest.mark.parametrize("kind", ["list-id", "list-title"])
+def test_ac4_a_file_rmx_ingest_refused_is_refused_again_by_every_sync_route(monkeypatch, kind):
+    """bsd-311 r1 B1 (ruling L349): `rmx ingest` refuses a GMD file (exit 1, named) and stamps its
+    mtime anyway, and `_gmd_route_pending`'s bare `except` reads the refusal's raise as "not
+    pending", so with the file unchanged every later sync skips it as unchanged: the refusal goes
+    quiet on `rmx sync -f`, `rmx sync --flush-queue`, the async flush and the watch flush, which is
+    `#r2-sync-order` step 3's promise broken from the other route. Probe P6
+    (`/Volumes/littlebig/refmatrix-bsd-311`, `tests/test_bsd311_probe.py`). RED at 11ce527c:
+    `rmx sync -f a.md` prints `synced +0 ~0 -0` and exits 0."""
+    _pin_child_pythonpath(monkeypatch)
+    base, proj, root, p = _ingested_project("b1-")
+    monkeypatch.setenv("REFMATRIX_ROOT", str(root))  # `rmx daemon status` in this process
+    monkeypatch.delenv("RMX_PARTITION", raising=False)
+    a = p["a"]
+    try:
+        _w(a, _a_refused(kind))
+        r = _cli(proj, root, "ingest", str(proj))
+        assert r.returncode == 1 and str(a) in r.stderr, (
+            f"fixture: `rmx ingest` did not refuse a.md:\n{r.stdout}\n{r.stderr}")
+        before = _a_state(root, a)
+        # 1. `rmx sync -f a.md`, the file unchanged since the refused ingest
+        r = _cli(proj, root, "sync", "--project-root", str(proj), "-f", str(a))
+        _assert_cli_refused(r, a, "rmx sync -f (unchanged since the refused ingest)")
+        # 2. `rmx sync --flush-queue`, a.md queued and unchanged: refused, named, re-queued
+        syncmod.enqueue(root, [str(a)])
+        r = _cli(proj, root, "sync", "--project-root", str(proj), "--flush-queue")
+        _assert_cli_refused(r, a, "rmx sync --flush-queue (unchanged)")
+        assert str(a) in _queued(root), f"the refused file was not re-queued: {_queued(root)}"
+        after = _a_state(root, a)
+        assert after["ids"] == before["ids"] and after["edges"] == before["edges"], (
+            f"the refused file's rows changed: {before} -> {after}")
+        # 3. a daemon: the async flush (a.md still queued) and a watch flush both record it
+        pid = dm.spawn_daemon_subprocess(root, watch_root=[proj])
+        assert pid and dm.ping(root), "fixture: the watching daemon did not come up"
+        rmx_sandbox.register_spawn(pid, root, "31.1 fold B1 async + watch legs")
+        seen = len(_log_lines(root))
+        _queue_async_flush(root, proj)
+        line = _wait(root, lambda: _new_flush_lines(root, seen, "async"),
+                     "the async flush of the queued refused file logged no failure")[0]
+        assert "async flush failed" in line and str(a) in line, f"async flush: {line!r}"
+        out = _status()
+        assert str(a) in out, f"`rmx daemon status` does not print the refusal of {a}:\n{out}"
+        # an fs event on the unchanged file (same bytes, same mtime): the watch flush refuses it
+        mtime = a.stat().st_mtime
+        seen = len(_log_lines(root))
+
+        def _touch(_n: int) -> None:
+            a.write_bytes(a.read_bytes())
+            os.utime(a, (mtime, mtime))
+        first = _first_watch_flush(root, seen, _touch)
+        assert "watch flush failed" in first and str(a) in first, (
+            f"the watch flush of the unchanged refused file: {first!r}")
+    finally:
+        if dm.ping(root):
+            dm.stop_daemon(root)
+        shutil.rmtree(base, ignore_errors=True)
+
+
+@pytest.mark.timeout(240)
+def test_ac4_rmx_watch_prints_each_refusal_and_keeps_watching(sync_env):
+    """bsd-311 r1 G1 (ruling L349; bug-382): `rmx watch` (the foreground watcher, `watch.run_watcher`)
+    echoes a per-path refusal as `Error: watch flush failed: <refusal_summary>` on stderr, and keeps
+    running: the refused file is refused again on its next event. Passes at 11ce527c, where the
+    echo exists; FAILS on bsd's mutant `3dc5065f` (`if refused and False:` in `cli.watch`), which
+    every other test survived. Probe P1 is the template."""
+    base, proj, root, p = sync_env("g1-")
+    a = p["a"]
+    errp, outp = base / "watch.err", base / "watch.out"
+    with errp.open("wb") as ef, outp.open("wb") as of:
+        proc = subprocess.Popen([sys.executable, "-m", "refmatrix.cli", "watch", str(proj),
+                                 "--debounce", "100"], env=_cli_env(root), cwd=str(proj),
+                                stdout=of, stderr=ef)
+    rmx_sandbox.register_spawn(proc.pid, root, "31.1 fold G1 rmx watch")
+
+    def _lines() -> list:
+        return [ln for ln in errp.read_text(errors="replace").splitlines()
+                if ln.startswith("Error: watch flush failed:") and "refused" in ln
+                and str(a) in ln]
+
+    def _await(n: int, edit) -> list:
+        """Re-edit every 3 s (the first event can land before the observer is scheduled) until
+        `n` refusal lines are on stderr; 60 s bound."""
+        deadline = time.monotonic() + 60
+        nxt, k = 0.0, 0
+        while time.monotonic() < deadline:
+            got = _lines()
+            if len(got) >= n:
+                return got
+            if proc.poll() is not None:
+                break
+            if time.monotonic() >= nxt:
+                k += 1
+                edit(k)
+                nxt = time.monotonic() + 3.0
+            time.sleep(0.2)
+        raise AssertionError(
+            f"`rmx watch` printed {len(_lines())} refusal line(s) naming {a}, wanted {n} "
+            f"(exit {proc.poll()}):\nstderr:\n{errp.read_text(errors='replace')[-2000:]}\n"
+            f"stdout:\n{outp.read_text(errors='replace')[-1000:]}")
+    try:
+        _wait(root, lambda: b"watching" in outp.read_bytes() or proc.poll() is not None,
+              "`rmx watch` never said it is watching", bound=60)
+        assert proc.poll() is None, errp.read_text(errors="replace")
+        _await(1, lambda k: _put(a, _a_refused("list-title", k)))
+        _await(2, lambda k: _put(a, _a_refused("list-title", 100 + k)))
+        assert proc.poll() is None, "`rmx watch` exited after a refusal"
+    finally:
+        proc.terminate()
+        try:
+            proc.wait(10)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait(5)
+
+
 # =============================================================================================
 # AC-7: the lint names the file (R3, bug-255) -- through a gate tree (31.3's helper)
 # =============================================================================================
