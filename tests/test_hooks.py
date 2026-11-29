@@ -672,7 +672,8 @@ def _packaged_texts() -> "dict[str, str]":
     return out
 
 
-@pytest.mark.parametrize("case", ["repo", "stamp-keeps-sha"] + _VERSION_PLANTS)
+@pytest.mark.parametrize("case", ["repo", "stamp-keeps-sha", "unreadable-table"]
+                         + _VERSION_PLANTS)
 def test_template_versions(case, tmp_path):
     """AC-11 (M12). `repo`: the script passes on this checkout, and, a second hand, every
     packaged file's (version, source_sha) is its last row, read here; the table ships as package
@@ -685,6 +686,8 @@ def test_template_versions(case, tmp_path):
     import tomllib
 
     from refmatrix import __version__, instructions
+    if case == "unreadable-table":
+        return _unreadable_table(tmp_path)
     texts = _packaged_texts()
     assert len(texts) >= 60, f"only {len(texts)} packaged files were read"
     if case == "repo":
@@ -750,3 +753,25 @@ def test_template_versions(case, tmp_path):
         assert r.returncode == 1, f"--append accepted a planted {case}:\n{r.stdout}"
         assert (copy / "VERSIONS.json").read_bytes() == table_before, (
             "--append refused but rewrote VERSIONS.json")
+
+
+def _unreadable_table(tmp_path) -> None:
+    """`unreadable-table` (SA-7, a failure outside the parser's class): a release whose
+    VERSIONS.json is not JSON. `--check` exits 1 with a `refused` line naming the file, never a
+    traceback; `--apply` exits 1 naming it and writes nothing."""
+    site = _iu.build_overlay_site(tmp_path / "site", ships=())
+    (site / "refmatrix" / "templates" / "VERSIONS.json").write_text('{"files": [', "utf-8")
+    pp = dict(PYTHONPATH=_iu.overlay_pythonpath(site))
+    root, proj = _iu.sandbox()
+    c = _iu.check(root, **pp)
+    out = _iu.out_of(c)
+    assert "Traceback" not in out, f"an unreadable VERSIONS.json is a traceback:\n{out}"
+    assert c.returncode == 1 and [ln for ln in out.splitlines()
+                                  if "refused" in ln and "VERSIONS.json" in ln], out
+    args = [a for a in _iu.APPLY_ARGS if a != "--force"]
+    args.insert(1, "--no-git")
+    r = _iu.rmx(root, *args, **pp)
+    out = _iu.out_of(r)
+    assert r.returncode == 1 and "VERSIONS.json" in out and "Traceback" not in out, out
+    assert not (proj / ".claude" / "settings.json").exists(), (
+        "an --apply refused for an unreadable VERSIONS.json wrote settings.json")
