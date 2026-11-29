@@ -505,9 +505,9 @@
       "on": "commit",
       "priority": 20,
       "run": "./scripts/checks/gmd-lint.sh",
-      "sha": "5574a4d0ac56ef8c8b253b915a9dc5c915458258ce455fc1de0582bab9b3413f",
+      "sha": "9a9abc8f4694e1d8c0d07c3334ca38ac77e59633ceedbe3962983c89f7f345a4",
       "source": ".claude/checks/gmd-lint.md",
-      "text": "A commit that changes a `.md` file in the lint scope passes `./scripts/lint-gmd.sh` (CLAUDE.md and docs/; memory files lint on write). A lint error that lands is a broken anchor or edge every later reader trips on.\n\nFix: run `./scripts/lint-gmd.sh`, fix each error it names, and stage the fixes."
+      "text": "A commit that changes a `.md` file in the lint scope passes `./scripts/lint-gmd.sh` (CLAUDE.md and docs/; memory files lint on write). A lint error that lands is a broken anchor or edge every later reader trips on.\n\nFix: run `./scripts/lint-gmd.sh`, fix each error and warning it names, and stage the fixes."
     },
     {
       "bind": [

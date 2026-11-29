@@ -6,8 +6,9 @@
 # (bug-155: test_the_repo_scope_is_clean_under_the_stricter_gate red in every clone, 2026-10-20 on).
 project: refmatrix
 
-# Extra recommended verbs for this project. Added to lint's vocab without
-# triggering unknown-verb warnings.
+# Extra recommended verbs for this project, added to lint's vocab. A custom verb is declared
+# here or fails the gate: scripts/lint-gmd.sh runs lint with --strict, so an unknown-verb
+# warning fails it (task 31.4).
 extra_verbs: []
 
 # Globs to skip when running `gmd lint .` recursively.

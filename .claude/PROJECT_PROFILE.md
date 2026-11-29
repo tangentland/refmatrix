@@ -141,4 +141,5 @@ Mirrored into `.claude/hooks/hooks.env` (`CORPUS_PATHS`, `SRC_DIR`, `ADR_DIR`).
   and report it as the product.
 - Every capability an agent can call is a verb first; CLI and MCP expose it, never implement it.
 - Hook config is generated, never hand-edited; hand-authored hooks are template bugs.
-- GMD everywhere: memory files, docs, workflow. Zero lint errors before commit.
+- GMD everywhere: memory files, docs, workflow. Lint exit 0 before commit: zero errors and zero
+  warnings.

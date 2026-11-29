@@ -32,8 +32,9 @@ rel: <verb> -> [[target]] [{attrs}]
 A single line at column 0. It attaches a typed edge to the nearest enclosing block that has an id.
 The verb is kebab-case. Standard vocabulary: `supersedes`, `amends`, `implements`, `realizes`,
 `derives-from`, `evidence-for`, `depends-on`, `contradicts`, `defined-in`, `encoded-as`,
-`part-of`, `motivates`, `catalogs`, `specifies`, `specified-by`. Custom verbs are legal (lint
-warns, doesn't fail).
+`part-of`, `motivates`, `catalogs`, `specifies`, `specified-by`. A custom verb is declared in
+`.gmd/config.yml` `extra_verbs`; an undeclared verb fails this repository's gate
+(`./scripts/lint-gmd.sh` runs the linter with `--strict`).
 
 ## Read GMD as a graph {#interpret}
 
