@@ -599,8 +599,10 @@ def test_per_kind_rates_on_the_fixture(tmp_path):
     assert set(s["kinds"]) == {"symbol_named", "content", "symbol_other", "composite", "recall"}
     for kind in s["kinds"].values():
         for row in ("bytes", "prompts", "repetition", "use", "ignored", "avoidable", "overlap",
-                    "uncovered", "band"):
+                    "band"):
             assert row in kind
+    # uncovered is per call, by target kind, not per block (`#r1-1-table`)
+    assert s["primer"]["uncovered_by_target"] == {"path": 0, "identifier": 0}
     assert "content" in out and "insufficient" in out
 
 
@@ -674,9 +676,8 @@ SUMMARY_KEYS = {
     "format", "v", "generated_by", "inputs", "join", "window", "calls", "primer", "kinds",
     "ignored", "labels", "regimes", "constants"}
 PRIMER_KEYS = {"classified", "uncovered", "primer_only", "nowhere", "primer_only_share",
-               "nowhere_targets", "nowhere_by_target", "primer_file"}
-KIND_KEYS = {"bytes", "prompts", "repetition", "use", "ignored", "avoidable", "overlap",
-             "uncovered", "band"}
+               "nowhere_targets", "uncovered_by_target", "primer_file"}
+KIND_KEYS = {"bytes", "prompts", "repetition", "use", "ignored", "avoidable", "overlap", "band"}
 
 
 def test_the_summary_format_is_pinned(tmp_path):
