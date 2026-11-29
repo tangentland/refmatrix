@@ -232,7 +232,8 @@ def _main_fixture() -> Fx:
     f.prompt("please look at src/pkg/named_in_prompt.py CANARYPROMPT7f3 thanks",
              scan=[blk("symbol_named", "delivered", ["delivered_fn", "src/pkg/delivered_mod.py"],
                        SYM),
-                   blk("content", "delivered", ["src/pkg/content_doc.md"], CONTENT),
+                   blk("content", "delivered",
+                       ["src/pkg/content_doc.md", "src/pkg/found_mod.py"], CONTENT),
                    blk("symbol_other", "dropped_bytes", ["dropped_fn"]),
                    blk("symbol_other", "not_built", ["notbuilt_fn"]),
                    blk("composite", "suppressed_unchanged", []),
@@ -544,13 +545,14 @@ def _wilson(k, n, z=1.959964):
 
 
 def _rates_fixture() -> tuple[Fx, dict]:
-    """Ten prompts, hand-countable. content: delivered on 10, a CAUSED use at lag 0 on p0 and
+    """Ten prompts, hand-countable. content: delivered on 9 (dropped on p8, so a rate over all
+    prompts is not the rate over delivered ones), a CAUSED use at lag 0 on p0 and
     an INFORMED at lag 2 (p3's delivery read on p5), a lag-7 CAUSED use that feeds no rate;
     symbol_other: dropped (with text) on 4 prompts, 1 avoidable; composite: delivered on 2,
     the second a repeat; recall: delivered on 3."""
     f = Fx()
     for i in range(10):
-        scan = [blk("content", "delivered", [f"docs/c{i}.md"],
+        scan = [blk("content", "dropped_bytes" if i == 8 else "delivered", [f"docs/c{i}.md"],
                     "same content\n" if i in (6, 7) else None)]
         if i < 4:
             scan.append(blk("symbol_other", "dropped_tokens", [f"other_fn{i}"]))
@@ -577,12 +579,13 @@ def test_per_kind_rates_on_the_fixture(tmp_path):
               {"pair": calls["u_lag8"]["pairs"]["content"], "label": "CAUSED"}]
     s, _, out = run(tmp_path, write_inputs(tmp_path / "in", f, labels=labels))
     c = s["kinds"]["content"]
-    assert c["prompts"]["delivered"] == 10 and c["prompts"]["produced"] == 10
+    assert c["prompts"]["delivered"] == 9 and c["prompts"]["produced"] == 10
+    assert c["prompts"]["nx"] == 1
     assert c["use"]["uses"] == 2                       # lag 0 and lag 2; lag 8 feeds no rate
-    assert c["use"]["u"] == pytest.approx(0.2)
-    assert c["use"]["wilson"] == pytest.approx(list(_wilson(2, 10)), abs=1e-4)
+    assert c["use"]["u"] == pytest.approx(2 / 9)       # over delivered prompts, not all 10
+    assert c["use"]["wilson"] == pytest.approx(list(_wilson(2, 9)), abs=1e-4)
     assert c["use"]["by_lag"] == {"0": 1, "1-3": 1, "4-6": 0, "7+": 1}
-    assert c["repetition"]["delivered_blocks"] == 10 and c["repetition"]["repeated"] == 1
+    assert c["repetition"]["delivered_blocks"] == 9 and c["repetition"]["repeated"] == 1
     assert c["band"]["band"] == "insufficient" and c["band"]["row"] == 1
     o = s["kinds"]["symbol_other"]
     assert o["prompts"]["dropped"] == {"dropped_bytes": 0, "dropped_tokens": 4, "not_built": 0}
