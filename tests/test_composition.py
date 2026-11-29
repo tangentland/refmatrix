@@ -974,9 +974,9 @@ def test_overlay_skill(case, site, tmp_path, monkeypatch):
             encoding="utf-8")
         line = overlay_line("ch-test-engineer")
         assert line in core, f"the ch-test-engineer core lacks the canonical line {line!r}"
-        assert without_skills_line(text) == core, (
+        assert without_skills_line(without_stamp(text)) == core, (
             "the composed agent is not its core (canonical line unchanged) plus one `skills:` "
-            "line")
+            "line and its stamp (H1.c D7)")
         assert skills_of(text)[-1] == "ch-test-engineer-local", skills_of(text)
     elif case == "deleted":
         (proj / OVERLAY).unlink()
@@ -1018,7 +1018,10 @@ def test_preload_budget(case, site, tmp_path):
     root, proj = iu.sandbox()
     repo(proj, MANIFEST)
     if case == "over-budget":
-        sizes = {s: len((site_templates(site) / "skills" / s / "SKILL.md").read_bytes())
+        # task-H1.c D7: what is preloaded is the installed copy, the template plus its stamp
+        from refmatrix import instructions
+        sizes = {s: len(instructions.stamp_bytes(
+                     (site_templates(site) / "skills" / s / "SKILL.md").read_bytes()))
                  for s in ("guide-for-fixrole", "fixrole-fixlang")}
         budget = sum(sizes.values()) - 100
         assert len((site_templates(site) / "skills" / "ch-test-engineer-fixlang" / "SKILL.md")
