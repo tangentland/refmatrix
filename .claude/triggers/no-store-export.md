@@ -24,7 +24,8 @@ unit:
     # so the exported root is judged by `where: store` like any other root
     # (`instructions._call_target` reads an `export`'s root): it fires when the root names a
     # store tree, passes in a no-store directory and at a scratch store under a temp root
-    # (L341 (2)), and fails closed at cwd after an unfollowed `cd $X`.
+    # (L341 (2)). After an unfollowed `cd $X` the root is unknown and the bind fires from any
+    # cwd (bug-384 (b), L345 (3): `instructions.UNKNOWN_ROOT`, fail closed).
     - event: PreToolUse
       tool: Bash
       match:

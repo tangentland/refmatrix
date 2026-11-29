@@ -42,8 +42,11 @@ _MARKERS = (OPEN, SUB, CLOSE, PIPE, AND, OR, BG)
 _VAR_RE = re.compile(r"\$\{([A-Za-z_]\w*)\}|\$([A-Za-z_]\w*)")
 _BIND_RE = re.compile(r"^([A-Za-z_]\w*)\+?=")
 _NAME_RE = re.compile(r"[A-Za-z_]\w*")
-_MKTEMP_RE = re.compile(r"^\$\(\s*mktemp\b.*\)$", re.S)
-_FRESH_REF_RE = re.compile(r"^\$\{?([A-Za-z_]\w*)\}?(/[^$`]*)?$")
+# bug-384 (a): P5's forms (L288), now cases of the one ordered resolver: a variable whose LAST
+# unconditional assignment was `$(mktemp …)` / `$(cat …)` holds a directory the call made or
+# was handed, with no store. `FRESH` is that value; a path inside it (no `..`) is FRESH too.
+_FRESH_VALUE_RE = re.compile(r"^\$\(\s*(?:mktemp|cat)\b.*\)$", re.S)
+FRESH = "?fresh"
 _REBINDS = ("source", ".", "eval")      # can bind any variable: no resolution in their line
 # Inside a quoted word's VIEW these become MASK: the word stays ONE token to a pattern, its
 # content still readable as an argument (`-k "not slow"`), but it can never read as an
@@ -271,15 +274,16 @@ def expand(text: str, known: "dict[str, str]") -> str:
     return _VAR_RE.sub(lambda m: known.get(m.group(1) or m.group(2), m.group(0)), text)
 
 
-def _bound_once(segs: list) -> "set[str] | None":
-    """The names a line binds exactly once (one `NAME=` / `NAME+=` word, never a bare word
-    `NAME`: `for`, `read`, `unset`, `export NAME`, `printf -v` …), or None when the line runs
-    `source`, `.` or `eval`, which can bind anything (bug-380 P10). Every word of every
-    segment counts, inside groups and function bodies too: a second binding anywhere, run
-    before or after the first, makes the variable unresolved."""
-    counts: "dict[str, int]" = {}
-    bare: "set[str]" = set()
-    groups: "list[bool]" = []                 # open groups: is each a child shell
+def _never_resolved(segs: list) -> "set[str] | None":
+    """The names a line never resolves (bug-380 P10, bug-384 (a)), or None when the line runs
+    `source`, `.` or `eval` outside a child shell, which can bind anything. A name is never
+    resolved when a bare word `NAME` appears (`for`, `read`, `unset`, `export NAME`,
+    `printf -v` …), or when a `NAME=` / `NAME+=` word sits inside a `{ … }` group or function
+    body or a loop: that binding runs when the function is called or the loop comes round,
+    out of the line's text order, which the ordered walk in `calls` cannot follow."""
+    never: "set[str]" = set()
+    groups: "list[bool]" = []                 # open `( … )`: is each a child shell
+    blocks: "list[str]" = []                  # open `{ … }` groups and loops
     for s in segs:
         if s in (OPEN, SUB):
             groups.append(s == SUB)
@@ -294,30 +298,63 @@ def _bound_once(segs: list) -> "set[str] | None":
         head = strip_prefix(list(raw))
         if head and head[0] in _REBINDS and not any(groups):
             return None
+        if raw[0] == "{":
+            blocks.append("{")
+        elif raw[0] in ("for", "while", "until", "select"):
+            blocks.append("loop")
         for w in raw:
             m = _BIND_RE.match(w)
-            if m:
-                counts[m.group(1)] = counts.get(m.group(1), 0) + 1
-            elif _NAME_RE.fullmatch(w):
-                bare.add(w)
-    return {n for n, k in counts.items() if k == 1 and n not in bare}
+            if m and blocks:
+                never.add(m.group(1))
+            elif not m and _NAME_RE.fullmatch(w):
+                never.add(w)
+        for kind, closer in (("{", "}"), ("loop", "done")):
+            if raw[0] == closer and kind in blocks:
+                del blocks[len(blocks) - 1 - blocks[::-1].index(kind)]
+    return never
 
 
-def _resolve_value(name: str, value: str, known: "dict[str, str]") -> "str | None":
-    """An assignment's value as L341 (3) resolves it: a literal absolute path (`~` expanded,
-    normalised); `$(mktemp …)` as `$NAME` itself (a fresh directory: the dispatcher's P5 set
-    decides it, and a value derived from it keeps the reference); a resolved variable plus a
-    literal suffix (`P=$S/p`). None for anything else."""
-    if _MKTEMP_RE.match(value):
-        return "$" + name
+def _fresh_path(text: str) -> bool:
+    """Is `text` the fresh directory or a path inside it (no `..` climbing out)?"""
+    if text == FRESH:
+        return True
+    return text.startswith(FRESH + "/") and ".." not in text[len(FRESH) + 1:].split("/")
+
+
+def _resolve_value(value: str, known: "dict[str, str]") -> "str | None":
+    """An assignment's value as L341 (3) and bug-384 (a) resolve it: `$(mktemp …)` /
+    `$(cat …)` (P5's forms) as `FRESH`; a literal absolute path (`~` expanded, normalised); a
+    resolved variable plus a literal suffix (`P=$S/p`, `FRESH` when `S` is). None for anything
+    else, which unresolves the name."""
+    if _FRESH_VALUE_RE.match(value):
+        return FRESH
     if "`" in value or "$(" in value:
         return None
     v = os.path.expanduser(value) if value == "~" or value.startswith("~/") else value
     e = expand(v, known)
     if "$" in e:
-        m = _FRESH_REF_RE.match(e)
-        return e if m and known.get(m.group(1)) == "$" + m.group(1) else None
+        return None
+    if FRESH in e:
+        return FRESH if _fresh_path(e) else None
     return os.path.normpath(e) if os.path.isabs(e) else None
+
+
+def move(base: str, path: str) -> str:
+    """`path` (expanded) against `base`, as a `cd`, a `git -C` or a store root moves it: a
+    path holding an unresolved `$` is `?cd <path>`; a fresh path (`_fresh_path`) is `FRESH`;
+    any other mention of `FRESH`, or a `..` out of a fresh base, is `?cd <path>` (not known);
+    else `resolve_dir`."""
+    if "$" in path or (FRESH in path and not _fresh_path(path)):
+        return f"?cd {path}"
+    if _fresh_path(path):
+        return FRESH
+    if base == FRESH:
+        p = os.path.expanduser(path)
+        if os.path.isabs(p):
+            return os.path.normpath(p)            # an absolute `cd` leaves the fresh dir
+        if ".." in p.split("/"):
+            return f"?cd {path}"
+    return resolve_dir(base, path)
 
 
 def resolve_dir(base: str, path: str) -> str:
@@ -370,17 +407,22 @@ def calls(cmd: str, cwd: str = "", *, dispatch: bool = False) -> "list[Call]":
     subshell, group, loop, `if` or `case`), not piped and not backgrounded, that is the first
     command of its list (after the start, `;` or a newline; it then holds for the rest of the
     line) or is reached through `&&` only (it then holds until that list meets `||` or ends).
-    And only a name the line binds once and that is no `source` / `.` / `eval` line
-    (`_bound_once`). Anything else stays `?cd $X` (or, for `git -C $X`, `?cd $X` too, bug-381:
-    it was `<cwd>/$X`, a directory that does not exist, so a store unit passed in the store
-    tree), and the dispatcher fails it closed at cwd (P5, L324 (2))."""
+    bug-384 (a), L345 (3): ONE ordered resolver. The LAST such assignment before a use wins
+    (an unresolvable value unresolves the name), P5's `$(mktemp …)` / `$(cat …)` are cases of it
+    (`FRESH`, a directory with no store), and any other binding of a name on the way (a prefix,
+    `export`, a group, an `if`, after `||`, piped, backgrounded) leaves it unknown from there on.
+    A name bound in a function body or a loop, or written as a bare word (`for`, `read`,
+    `unset` …), and every name of a `source` / `.` / `eval` line, never resolves
+    (`_never_resolved`). Anything else stays `?cd $X` (or, for `git -C $X`, `?cd $X` too,
+    bug-381: it was `<cwd>/$X`, a directory that does not exist, so a store unit passed in the
+    store tree), and the dispatcher fails it closed at cwd (P5, L324 (2))."""
     out: "list[Call]" = []
     here, stack = cwd, []
     kinds: "list[str]" = []          # group id -> kind: "(", "{", "loop"
     open_groups: "list[int]" = []    # the groups open at this point, innermost last
     pending: "int | None" = None     # a `( … )` group whose `)` closer segment may follow
     segs = _segments(cmd, dispatch=dispatch)
-    once = _bound_once(segs) if dispatch else None
+    never = _never_resolved(segs) if dispatch else None
     known: "dict[str, str]" = {}     # resolved for the rest of the line (first of its list)
     scoped: "dict[str, str]" = {}    # resolved while the current top-level list goes on by `&&`
     in_list: "list[str]" = []        # names `known` gained in the current top-level list
@@ -466,31 +508,43 @@ def calls(cmd: str, cwd: str = "", *, dispatch: bool = False) -> "list[Call]":
         w = strip_prefix(raw, assigns)
         view = tuple(v for _w, v in seg[len(raw) - len(w):])
         assign_view = tuple(v for w0, v in seg[:len(raw) - len(w)] if _ASSIGN_RE.match(w0))
-        if not w:
+        if never is not None:
+            # bug-384 (a): one ordered resolver. An unconditional assignment-only command at
+            # the top level sets each name to its value, the LAST such assignment before a use
+            # winning (an unresolvable value unresolves the name); any other binding of a name
+            # (a prefix, `export`, a group, an `if`, after `||`, piped, backgrounded) leaves
+            # it unknown from there on.
             nxt = segs[n + 1] if n + 1 < len(segs) else None
-            if (once and not saved and not open_groups and not cond and not piped_in
-                    and nxt not in (PIPE, BG) and (lead or all_and)
-                    and all(_ASSIGN_RE.match(x) for x in raw)):
-                for x in raw:
-                    name, value = _ASSIGN_RE.match(x).groups()
-                    if name not in once:
-                        continue
-                    r = _resolve_value(name, value, {**known, **scoped})
-                    if r is None:
-                        continue
-                    if lead:
-                        known[name] = r; in_list.append(name)
-                    else:
-                        scoped[name] = r
+            uncond = (not w and not saved and not open_groups and not cond and not piped_in
+                      and nxt not in (PIPE, BG) and (lead or all_and)
+                      and all(_ASSIGN_RE.match(x) for x in raw))
+            for x in raw:
+                m = _BIND_RE.match(x)
+                if not m:
+                    continue
+                name = m.group(1)
+                r = None
+                if uncond and name not in never:
+                    am = _ASSIGN_RE.match(x)
+                    r = _resolve_value(am.group(2), {**known, **scoped}) if am else None
+                known.pop(name, None); scoped.pop(name, None)
+                if r is None:
+                    continue
+                if lead:
+                    known[name] = r; in_list.append(name)
+                else:
+                    scoped[name] = r     # a value that holds only while this list goes on
+        if not w:
             lead, after_seg, piped_in = False, True, False
             continue
         lead, after_seg, piped_in = False, True, False
         if w[0] in ("cd", "pushd"):
             args = [a for a in w[1:] if not a.startswith("-")]
-            if args and "$" in args[0]:
-                arg = resolve(args[0])
-                # not followed: said at the call, not guessed
-                here = resolve_dir(here, arg) if "$" not in arg else f"?cd {arg}"
+            if args and dispatch:
+                # an unresolved `$` is not followed: said at the call, not guessed
+                here = move(here, resolve(args[0]))
+            elif args and "$" in args[0]:
+                here = f"?cd {args[0]}"
             elif args:
                 here = resolve_dir(here, args[0])
             continue
@@ -500,13 +554,11 @@ def calls(cmd: str, cwd: str = "", *, dispatch: bool = False) -> "list[Call]":
             while k < len(w) and w[k].startswith("-"):
                 if w[k] == "-C" and k + 1 < len(w):
                     arg = w[k + 1]
-                    if dispatch and "$" in arg:
-                        arg = resolve(arg)
-                        if "$" in arg:
-                            repo = repo if repo.startswith("?") else f"?cd {arg}"
-                            k += 2
-                            continue
-                    repo = resolve_dir(repo, arg)
+                    if dispatch:
+                        # bug-381: an unresolved `-C $X` is `?cd $X`, never `<cwd>/$X`
+                        repo = move(repo, resolve(arg))
+                    else:
+                        repo = resolve_dir(repo, arg)
                 k += 2 if w[k] in GIT_OPT_WITH_ARG else 1
             verb = w[k] if k < len(w) else None
         out.append(Call(tuple(w), here, assigns, verb, repo, view,
