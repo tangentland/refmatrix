@@ -68,6 +68,8 @@ NOT_A_LOOKUP = {
     # handed to the dispatcher as a string; the file never runs or resolves the path.
     "test_instruction_units.py": "I1.c's unit fixtures: command text a deny unit must match, "
                                  "never a path the test runs",
+    "test_use_observations.py": "U1's TEST_CMDS: test-run command text fed to the hooks as "
+                                "tool input, never a path the test runs (bug-374)",
 }
 
 # A path into a checkout venv's bin dir, in the spellings the eleven used at c4b44d0, read from
