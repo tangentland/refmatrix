@@ -68,8 +68,11 @@ One JSON object with exactly these top-level keys:
 - `ignored`: the `ignored` finding (`#r0b-4`): candidates, the draw, labels by sub-case and per
   session.
 - `labels`: `{"files", "rows", "applied", "unknown_pair", "invalid"}`.
-- `regimes`: per regime (`rmx_version`, then `@<instant label>` after each `--instant`), the
-  `#r0b-6` counts with per-session rows.
+- `regimes`: per regime (`rmx_version`, or `no-capture` for prompts with no joined record,
+  then `@<instant label>` after each `--instant`), the `#r0b-6` counts with per-session rows:
+  discovery, search, fetch and agent calls per prompt, `delivered_share` (scorable calls whose
+  target was delivered; for `no-capture`, was in the hooks' stdout) and `previewed_bytes`
+  (stdout minus the harness's `content`).
 - `constants`: every number this script reads a rate or a band with.
 
 Run: `.venv-eval/bin/python scripts/score-injection-blocks.py --project-root <root>
@@ -103,7 +106,8 @@ FORMAT = "rmx-injection-score-summary"
 FORMAT_V = 1
 KINDS = ("symbol_named", "content", "symbol_other", "composite", "recall")
 CLASSES = ("self_found", "followed", "ignored", "held_out", "avoidable", "avoidable_unverified",
-           "uncovered", "unscorable", "required", "prompt_named", "out_of_project")
+           "uncovered", "unscorable", "required", "prompt_named", "out_of_project",
+           "no_capture")
 CLASSIFIED = ("self_found", "followed", "ignored", "held_out", "avoidable",
               "avoidable_unverified", "uncovered")
 LAG_BANDS = ("0", "1-3", "4-6", "7+")
@@ -507,7 +511,8 @@ def read_transcripts(paths, counts: Counter) -> "dict[str, Session]":
                     ch = _hook_channel(a.get("command") or "")
                     if ch:
                         pending.append({"channel": ch, "ts": _ts(r.get("timestamp")),
-                                        "stdout": a.get("stdout") or "", "record": None,
+                                        "stdout": a.get("stdout") or "",
+                                        "content": a.get("content") or "", "record": None,
                                         "by": None})
                 continue
             if t == "user":
@@ -586,7 +591,7 @@ def join(records: "list[dict]", sessions: "dict[str, Session]") -> dict:
                     j["hooks_unjoined"] += 1
                     # a hook before the first capture record predates the capture: unjoined,
                     # and said apart, so the window's join rate is not read off them
-                    if h["ts"] is not None and (first is None or h["ts"] < first - JOIN_WINDOW_S):
+                    if h["ts"] is not None and (first is None or h["ts"] < first):
                         j["hooks_before_capture"] += 1
     j["records_unjoined"] = j["records_in_scope"] - j["joined"]
     out = {k: j[k] for k in ("records", "records_in_scope", "records_other_channel", "joined",
@@ -719,6 +724,13 @@ def score(sessions: "dict[str, Session]", held_by_qid: "dict[str, set]", primer:
                     if sc:
                         for key in _block_keys(b, root):
                             index.add(key, kind, sc, i)
+            pf["previewed"] = sum(max(0, len(h["stdout"].encode("utf-8", "surrogatepass"))
+                                      - len(h["content"].encode("utf-8", "surrogatepass")))
+                                  for h in p["hooks"])
+            payload_keys = set()
+            if not p["records"]:
+                for h in p["hooks"]:
+                    payload_keys |= text_keys(h["stdout"], root)
             prompt_keys = text_keys(p["text"], root)
             prompt_raw = p["text"] or ""
             outputs: "set[str]" = set()
@@ -743,8 +755,11 @@ def score(sessions: "dict[str, Session]", held_by_qid: "dict[str, set]", primer:
                     cnt["discovery"] += 1
                     cnt[d["kind"]] += 1
                     pf[d["kind"]] = pf.get(d["kind"], 0) + 1
-                    row = _classify(d, c, i, index, touched, outputs, edits_after[ci],
-                                    prompt_keys, prompt_raw, primer, root)
+                    if p["records"]:
+                        row = _classify(d, c, i, index, touched, outputs, edits_after[ci],
+                                        prompt_keys, prompt_raw, primer, root)
+                    else:
+                        row = _no_capture(d, c, payload_keys, root)
                     row.update({"tool_use_id": c["id"], "sub": di, "session": sh, "prompt": i,
                                 "segment": p["segment"], "tool": c["name"]})
                     rows.append(row)
@@ -790,10 +805,8 @@ def _block_bytes(b: dict) -> int:
     return int(b.get("bytes") or 0)
 
 
-def _classify(d, c, i, index, touched, outputs, edited_later, prompt_keys, prompt_raw, primer,
-              root) -> dict:
-    """One discovery call's class, by `#r0b-3-table`'s precedence after `#r0b-2-rules`'
-    exclusions."""
+def _targets(d, c, root) -> "tuple[list, list, int]":
+    """(identifier targets, project-relative path targets, paths outside the project)."""
     names = []
     for pat in d["patterns"]:
         for t in pattern_names(pat):
@@ -806,6 +819,26 @@ def _classify(d, c, i, index, touched, outputs, edited_later, prompt_keys, promp
             outside += 1
         elif rp and rp not in paths:
             paths.append(rp)
+    return names, paths, outside
+
+
+def _no_capture(d, c, payload_keys, root) -> dict:
+    """A call on a prompt with no joined capture record: its injection is unknown, so it is in
+    no rate and never `uncovered`. For the regime table it says whether a target was in the
+    hooks' printed stdout (`#r0b-6`: regimes before the capture are descriptive)."""
+    names, paths, _out = _targets(d, c, root)
+    targets = names + paths
+    return {"kind": d["kind"], "class": "no_capture", "lag": None, "lag_band": None,
+            "kinds": [], "uncovered": None, "pairs": {}, "lags": {}, "credit": {},
+            "prompt_named": False, "target": None, "_targets": targets,
+            "_scorable": bool(targets), "_in_payload": any(t in payload_keys for t in targets)}
+
+
+def _classify(d, c, i, index, touched, outputs, edited_later, prompt_keys, prompt_raw, primer,
+              root) -> dict:
+    """One discovery call's class, by `#r0b-3-table`'s precedence after `#r0b-2-rules`'
+    exclusions."""
+    names, paths, outside = _targets(d, c, root)
     row = {"kind": d["kind"], "class": None, "lag": None, "lag_band": None, "kinds": [],
            "uncovered": None, "pairs": {}, "lags": {}, "credit": {}, "prompt_named": False,
            "target": None, "_targets": names + paths}
@@ -1087,11 +1120,12 @@ def _regimes(facts, rows, instants) -> dict:
     out = {}
     cls_by_prompt = defaultdict(Counter)
     for r in rows:
-        cls_by_prompt[(r["_sid"], r["prompt"])][r["class"]] += 1
+        cc = cls_by_prompt[(r["_sid"], r["prompt"])]
+        cc[r["class"]] += 1
+        cc["_scorable"] += bool(r.get("_scorable"))
+        cc["_in_payload"] += bool(r.get("_in_payload"))
     for key, pf in facts.items():
-        if not pf["joined"]:
-            continue
-        ver = "+".join(pf["versions"])
+        ver = "+".join(pf["versions"]) if pf["joined"] else "no-capture"
         label = None
         for lab, at in instants:
             if pf["ts"] is not None and pf["ts"] >= at:
@@ -1099,15 +1133,16 @@ def _regimes(facts, rows, instants) -> dict:
         reg = ver + (f"@{label}" if label else "")
         e = out.setdefault(reg, {"prompts": 0, "discovery": 0, "search": 0, "fetch": 0,
                                  "agents": 0, "classified": 0, "in_delivered": 0,
-                                 "per_session": Counter()})
+                                 "previewed_bytes": 0, "per_session": Counter()})
+        e["previewed_bytes"] += pf.get("previewed", 0)
         e["prompts"] += 1
         e["search"] += pf.get("search", 0)
         e["fetch"] += pf.get("fetch", 0)
         e["discovery"] += pf.get("search", 0) + pf.get("fetch", 0)
         e["agents"] += pf.get("agents", 0)
         cc = cls_by_prompt.get(key, Counter())
-        e["classified"] += sum(cc[c] for c in CLASSIFIED)
-        e["in_delivered"] += cc["followed"] + cc["ignored"]
+        e["classified"] += sum(cc[c] for c in CLASSIFIED) + cc["_scorable"]
+        e["in_delivered"] += cc["followed"] + cc["ignored"] + cc["_in_payload"]
         e["per_session"][_hash(key[0])] += 1
     for e in out.values():
         n = e["prompts"]

@@ -451,7 +451,7 @@ def test_unjoined_records_are_counted_in_both_directions(tmp_path):
     assert calls["c_pre"]["class"] == "no_capture" and calls["c_pre2"]["class"] == "no_capture"
     assert s["primer"]["classified"] == 0 and s["primer"]["uncovered"] == 0
     pre = s["regimes"]["no-capture"]
-    assert (pre["prompts"], pre["discovery"]) == (2, 2)
+    assert (pre["prompts"], pre["discovery"]) == (3, 2)      # three prompts had no record
     assert pre["delivered_share"] == pytest.approx(0.5)   # docs/z.md was in the hook stdout
     j = s["join"]
     assert (j["records"], j["joined"], j["records_unjoined"]) == (2, 1, 1)
