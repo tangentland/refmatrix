@@ -994,12 +994,12 @@ def agent_skills(path: Path) -> "list[str]":
     return list(got)
 
 
-def agent_files() -> "dict[str, Path]":
+def agent_files(claude: "Path | None" = None) -> "dict[str, Path]":
     """{agent name: file} of this checkout's installed agent files (`.claude/agents/*.md`; the
     `.local.md` overlays and `.example` files are not agents). The name is the frontmatter
-    `name:`, else the file stem."""
+    `name:`, else the file stem. `claude`: another tree's `.claude/` (L336: a composed copy)."""
     out = {}
-    for p in sorted((CHECKOUT_CLAUDE / "agents").glob("*.md")):
+    for p in sorted(((claude or CHECKOUT_CLAUDE) / "agents").glob("*.md")):
         if p.name.endswith(".local.md"):
             continue
         fm, _ = frontmatter(p)
