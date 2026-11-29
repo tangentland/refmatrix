@@ -1225,7 +1225,12 @@ def test_pin_an_edit_deletes_the_old_versions_evidence_rows_and_leaves_none_dang
     `rel: depends-on -> [[cdoc]]` line (its `rel:` evidence). Another doc's evidence for the
     same targets stays (q.md's `**Related:** x.md`, h.md's `rel:` line to cdoc), and no
     evidence row is left naming a missing entity (bug-219's class).
-    Mutant: `take_file_evidence` returns the rows but skips its DELETE."""
+    Mutant: `take_file_evidence` returns the rows but skips its DELETE.
+
+    L333 f2-S1: a grep-learned link on the edited plain doc, planted by the writer itself
+    (`daemon._learn_grep_hits`: a protected `query/zanzibar` concept, `mentions` onto the
+    relpath row, evidence `learned from grep 'zanzibar'` keyed by the same relpath), keeps BOTH
+    its link and its evidence row across the edit, while the record's own old evidence goes."""
     base, proj, root = proj_inproc
     docs = proj / "docs"
     for n in ("x", "y"):
@@ -1240,6 +1245,15 @@ def test_pin_an_edit_deletes_the_old_versions_evidence_rows_and_leaves_none_dang
     _write(docs / "h.md", ('---\ngmd: "0.1"\nid: hdoc\ntitle: "H"\ntags: [t]\n---\n\n'
                            "# H {#root}\n\nrel: depends-on -> [[cdoc]]\n\nBody of h.\n"))
     _invoke(["ingest", proj])
+    from refmatrix.daemon import _learn_grep_hits
+    _with_store(root, lambda s: _learn_grep_hits(
+        s, "zanzibar", [{"file": str(p.resolve()), "line": 3}], proj.resolve()))
+    learned_link = ("SELECT count(*) FROM entity_links el JOIN entities c ON c.id = el.concept_id "
+                    "JOIN entities d ON d.id = el.entity_id WHERE c.name = 'query/zanzibar' "
+                    "AND d.kind = 'doc' AND d.name = 'docs/p.md'")
+    learned_ev = "detail LIKE 'learned from grep%' AND file = 'docs/p.md'"
+    learned0 = (_rows(root, learned_link)[0][0], len(_evidence_rows(root, learned_ev)))
+    assert learned0 == (1, 1), f"fixture: the learned link / evidence were not planted: {learned0}"
     p_rel = "detail = 'Related: x.md' AND file = 'docs/p.md'"
     q_rel = "detail = 'Related: x.md' AND file = 'docs/q.md'"
     g_ev = "detail LIKE 'rel: depends-on -> %cdoc%' AND file = ?"
@@ -1256,6 +1270,10 @@ def test_pin_an_edit_deletes_the_old_versions_evidence_rows_and_leaves_none_dang
              "g": len(_evidence_rows(root, g_ev, (g_file,))),
              "h": len(_evidence_rows(root, g_ev, (h_file,)))}
     assert after["p"] == 0, f"p.md's old `Related: x.md` evidence row survived the edit: {after}"
+    learned1 = (_rows(root, learned_link)[0][0], len(_evidence_rows(root, learned_ev)))
+    assert learned1 == learned0, \
+        (f"the grep-learned (link, evidence) on docs/p.md changed across the edit: "
+         f"{learned0} -> {learned1}")
     assert after["g"] == 0, f"g.md's deleted rel: line kept its evidence row: {after}"
     assert after["q"] == before["q"] and after["h"] == before["h"], \
         f"another doc's evidence for the same target changed: before {before}, after {after}"
@@ -1326,3 +1344,42 @@ def test_pin_links_cleared_counts_only_the_links_that_existed(proj_inproc):
     assert reported == len(unlinks), \
         (f"links_cleared reports {reported}, but the re-derive logged {len(unlinks)} unlink "
          f"event(s): it counts keys tried, not links removed")
+
+
+def test_pin_a_drifted_relational_row_is_deleted_and_logged(proj_inproc):
+    """L333 f2-M1: a relational `entity_links` row whose fragment bit is unset (drift: the
+    bitmap and the table disagree) is deleted by the re-derive clear AND gets its `unlink`
+    event in facts.log, so a replay drops it too. The drift is planted on the throwaway store:
+    the zanzibar -> adoc#sec `mentions` bit is discarded from its fragment, its row kept."""
+    base, proj, root = proj_inproc
+    docs = proj / "docs"
+    c = _write(docs / "c.md", ('---\ngmd: "0.1"\nid: cdoc\ntitle: "C"\ntags: [t]\n---\n\n'
+                               "# C {#root}\n\nBody of c.\n"))
+    a = _write(docs / "a.md", _b1_doc("adoc", v2=False))
+    _route_sync(proj, root, [c, a])
+    ids = _ids(root, "zanzibar", "adoc#sec")
+    assert len(ids) == 2, f"fixture: {ids}"
+    row = ("SELECT count(*) FROM entity_links el JOIN linkage_types lt ON lt.id = el.linkage_id "
+           "WHERE lt.name = 'mentions' AND el.concept_id = ? AND el.entity_id = ?")
+    args = (ids["zanzibar"], ids["adoc#sec"])
+
+    def _drift(s):
+        frag = s._load_fragment("mentions")
+        bit = s._pack(*args)
+        assert bit in frag, "fixture: the mentions bit is not set before the drift"
+        frag.discard(bit)
+        s._dirty_fragments.add("mentions")
+        s.flush_fragments()
+    _with_store(root, _drift)
+    assert _rows(root, row, args)[0][0] == 1, "fixture: the drift took the relational row too"
+    log = root / "facts.log"
+    mark = len(log.read_text(encoding="utf-8").splitlines())
+    _write(a, _b1_doc("adoc", v2=True))
+    _route_sync(proj, root, [a])
+    assert _rows(root, row, args)[0][0] == 0, "the drifted zanzibar -> adoc#sec row survived the clear"
+    events = [json.loads(ln) for ln in log.read_text(encoding="utf-8").splitlines()[mark:]
+              if ln.strip()]
+    hit = [e for e in events if e.get("op") == "unlink" and e.get("linkage") == "mentions"
+           and e.get("c") == "zanzibar" and e.get("e") == "adoc#sec"]
+    assert len(hit) == 1, (f"the drifted row was deleted with {len(hit)} `unlink` event(s), not 1: "
+                           "a replay would keep it")
