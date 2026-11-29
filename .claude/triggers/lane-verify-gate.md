@@ -9,7 +9,11 @@ unit:
     - event: PreToolUse
       tool: Bash
       match:
-        command: '(-m +pytest|(^|[;&|(] *)([^ ]*/)?pytest)( |$)'
+        # bug-380 P13: the heads are anchored at the call's start (L290 (2), as the deny
+        # heads): `pytest` / `python -m pytest` in command position, after assignments and an
+        # env/time/nice/timeout/caffeinate/lockf wrapper; `-m pytest` as another command's
+        # argument is not a run
+        command: '^([A-Za-z_][A-Za-z0-9_]*=[^\s;&|]*\s+)*(([^\s=;&|]*/)?(env|time|nice|timeout|caffeinate|lockf)\s+([^\s;&|]+\s+)*?)?([^\s=;&|]*/)?(pytest|python[0-9.]*(\s+-\S+)*?\s+-m\s+pytest)(?=\s|$|[;&|)])'
       prefilter: 'pytest'
       who: main
       mode: context
@@ -17,7 +21,9 @@ unit:
     - event: PreToolUse
       tool: Bash
       match:
-        command: '(^|[;&|( /])lane-[a-z]+[.]sh( |$)'
+        # bug-380 P13: a lane script in command position (or run by `bash` / `sh` / `zsh`);
+        # `cat`, `sed -n`, `grep`, `rg` or `git diff` naming one is a read, not a run
+        command: '^([A-Za-z_][A-Za-z0-9_]*=[^\s;&|]*\s+)*(([^\s=;&|]*/)?(env|time|nice|timeout|caffeinate|lockf)\s+([^\s;&|]+\s+)*?)?(([^\s=;&|]*/)?(ba|z)?sh\s+)?([^\s=;&|]*/)?lane-[a-z]+[.]sh(?=\s|$|[;&|)])'
       prefilter: 'lane-'
       who: main
       mode: context
@@ -55,6 +61,11 @@ unit:
           session_id: fixture-session
           tool_name: Bash
           tool_input: {command: "cat scripts/lane-groups.conf"}
+      - envelope:
+          hook_event_name: PreToolUse
+          session_id: fixture-session
+          tool_name: Bash
+          tool_input: {command: "sed -n 1,60p scripts/lane-local.sh"}
 ---
 
 # lane-verify gate {#root}

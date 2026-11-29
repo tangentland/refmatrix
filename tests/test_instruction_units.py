@@ -2017,7 +2017,7 @@ _FIRST_DENY_CASES = {
         *(_b("fire", c + "cd $S && .venv-eval/bin/rmx sync") for c in (
             "true && S={clone}; ", "true || S={clone}; ", "if true; then S={clone}; fi; ",
             "( S={clone} ); ", "S={clone} true; ", "S={clone} | cat; ", "S={clone} & ",
-            "S={clone}; S=$(cat x.path); ", "S={clone}; . ./env.sh; ",
+            "S={clone}; S=$HOME/x; ", "S={clone}; . ./env.sh; ",
             "S={clone}; eval true; ", "S={clone}; read S < x.path; ", "P=$Q/p; S=$P; ",
             "S={clone}; for S in a; do :; done; ")),
         _b("fire", "cd $S && .venv-eval/bin/rmx sync; S={clone}"),

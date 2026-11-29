@@ -895,15 +895,63 @@ def store_tree(cwd: "str | None") -> "Path | None":
     return None
 
 
-def _where(spec: str, cwd: "str | None") -> bool:
+# L341 (2), bug-380 P11: the temp roots. A store tree whose RESOLVED path is under one is a
+# scratch store (`CLAUDE.md` #development-commands puts the throwaway store there), not a store,
+# for `where:`. No live or shared store lives under a temp root.
+TEMP_ROOTS = ("/private/tmp", "/private/var/folders")
+SCRATCH_ROOTS_ENV = "RMX_INSTRUCTIONS_SCRATCH_ROOTS"
+
+
+def _under(path: str, root: str) -> bool:
+    return path == root or path.startswith(root.rstrip("/") + "/")
+
+
+def hook_temp_roots() -> "tuple[str, ...]":
+    """The temp roots of THIS process (the hook's), each resolved: `TEMP_ROOTS` and `$TMPDIR`
+    (L341 (2)). Read from the process, never from a command's words: a `TMPDIR=/Users/… cmd`
+    prefix does not widen it. A `$TMPDIR` that resolves to `/` or to the home or above it is no
+    temp root (a misset one would make every project scratch).
+
+    `RMX_INSTRUCTIONS_SCRATCH_ROOTS`, when set, NARROWS the set: a `:` list whose entries are
+    each resolved and kept only when at or under a root above, so the knob never widens it, and
+    an empty value means no scratch root. The test sandbox lives under `/private/tmp`, so the
+    suite sets it empty and its stores model live trees; one test runs at this default
+    (`tests/test_instruction_units.py::test_scratch_store_under_a_temp_root`)."""
+    base = [os.path.realpath(r) for r in TEMP_ROOTS]
+    tmp = os.environ.get("TMPDIR") or ""
+    if os.path.isabs(tmp):
+        r = os.path.realpath(tmp)
+        if r != "/" and not _under(os.path.realpath(os.path.expanduser("~")), r):
+            base.append(r)
+    knob = os.environ.get(SCRATCH_ROOTS_ENV)
+    if knob is None:
+        return tuple(dict.fromkeys(base))
+    kept = [os.path.realpath(e) for e in knob.split(":") if os.path.isabs(e)]
+    return tuple(dict.fromkeys(r for r in kept if any(_under(r, b) for b in base)))
+
+
+def _scratch(tree: Path, roots: "tuple[str, ...]") -> bool:
+    """Is the store tree `tree` a scratch store: its resolved path under a temp root (a temp
+    symlink to the dev tree resolves to the dev tree and stays a store)."""
+    real = os.path.realpath(tree)
+    return any(_under(real, r) for r in roots)
+
+
+def _where(spec: str, cwd: "str | None", roots: "tuple[str, ...]" = ()) -> bool:
+    """`where:` at `cwd`. `roots`: the temp roots (`hook_temp_roots()`); a store tree under one is
+    no store (L341 (2), bug-380 P11)."""
     if spec == "any":
         return True
     if cwd == FRESH_DIR:
         return spec == "no-store"
     if spec == "store":
-        return store_tree(cwd) is not None
+        tree = store_tree(cwd)
+        return tree is not None and not _scratch(tree, roots)
     if spec == "no-store":
-        return bool(cwd) and Path(cwd).is_dir() and store_tree(cwd) is None
+        if not (bool(cwd) and Path(cwd).is_dir()):
+            return False
+        tree = store_tree(cwd)
+        return tree is None or _scratch(tree, roots)
     # task-I1.c fold (L290 (5) M4/M5): `~` names the home the call's own `cd ~/…` expands to
     glob = os.path.expanduser(spec[len("path:"):])
     return bool(cwd) and (fnmatch.fnmatch(cwd, glob)
@@ -1117,21 +1165,41 @@ def _unresolved(t: str, cwd: "str | None", fresh: "set[str]") -> "str | None":
     return cwd
 
 
+def _export_root(words: "tuple[str, ...]") -> "str | None":
+    """The `REFMATRIX_ROOT=X` an `export` call sets, or None (bug-380 P12)."""
+    if not words or words[0] != "export":
+        return None
+    for w in words[1:]:
+        if w.startswith("REFMATRIX_ROOT="):
+            return w[len("REFMATRIX_ROOT="):]
+    return None
+
+
 def _call_target(c, cwd: "str | None", fresh: "set[str]") -> "str | None":
     """The directory one simple command acts in: its `cd`-moved directory, its git `-C` repo,
-    or the store tree `REFMATRIX_ROOT=X` / `--root X` names; an unfollowed `cd $X`, and a
-    `REFMATRIX_ROOT` / `--root` holding a `$`, as P5 rules (`_unresolved`)."""
+    or the store tree `REFMATRIX_ROOT=X` / `--root X` / `export REFMATRIX_ROOT=X` names; an
+    unfollowed `cd $X`, and a root holding a `$` that did not resolve, as P5 rules
+    (`_unresolved`).
+
+    bug-380 P12: an `export REFMATRIX_ROOT=X` names its store tree as the one-process form
+    does, so `where:` judges the root the shell then points at (`no-store-export`'s `$PWD`
+    bind); before, a `$PWD` export fired as text in any directory. P10 (L341 (3)): a variable
+    the same line resolved (`Call.resolved`, `shell_calls.calls`) is expanded in the root."""
     from refmatrix import shell_calls
     t = c.repo
     moved = c.env.get("REFMATRIX_ROOT")
     if moved is None:
         moved = _root_flag(c.words)
+    if moved is None:
+        moved = _export_root(c.words)
     if moved and "$" in moved and c.here and not c.here.startswith("?"):
         # L324 (2), bsd-i1c r4-S1: `$PWD` / `${PWD}` is the call's own directory (`here`, after
         # any followed `cd`), so it resolves; fold 4's fail-closed below caught it, and
         # `cd <clone> && REFMATRIX_ROOT=$PWD/.refmatrix …` was judged in the envelope's tree.
         # After an unfollowed `cd $X`, `here` is unknown and `$PWD` stays unresolved.
         moved = _PWD_RE.sub(lambda _m: c.here, moved)
+    if moved and "$" in moved and c.resolved:
+        moved = shell_calls.expand(moved, c.resolved)
     if moved and "$" in moved:
         # fold 4 (L320 (4), bsd-i1c c2-M2): a store tree named through a variable or a
         # substitution (`REFMATRIX_ROOT=$X`, `--root "$(cat f)"`) is not followed; it fails
@@ -1241,7 +1309,8 @@ def effective_targets(env: dict) -> "list[str | None]":
     return out or [cwd]
 
 
-def _bind_fires(b: dict, env: dict, deadline: "float | None" = None) -> bool:
+def _bind_fires(b: dict, env: dict, deadline: "float | None" = None,
+                roots: "tuple[str, ...]" = ()) -> bool:
     if env.get("hook_event_name") != b["event"]:
         return False
     tool = b.get("tool")
@@ -1263,7 +1332,7 @@ def _bind_fires(b: dict, env: dict, deadline: "float | None" = None) -> bool:
         fresh = set(_FRESH_VAR_RE.findall(cmd))
         for c in _command_hits(b, cmd, cwd):
             target = _call_target(c, cwd, fresh)
-            if not _where(spec, target):
+            if not _where(spec, target, roots):
                 continue
             if b.get("when") and not _when(b["when"], target, deadline, call=c):
                 continue
@@ -1279,7 +1348,7 @@ def _bind_fires(b: dict, env: dict, deadline: "float | None" = None) -> bool:
         own = os.path.normpath(os.path.join(env.get("cwd") or "", os.path.expanduser(fp.strip())))
         own = own if os.path.isabs(own) else None
     for target in effective_targets(env):
-        if not _where(spec, target):
+        if not _where(spec, target, roots):
             continue
         if b.get("when") and not _when(b["when"], target, deadline, own_file=own):
             continue
@@ -1288,18 +1357,25 @@ def _bind_fires(b: dict, env: dict, deadline: "float | None" = None) -> bool:
 
 
 def decide(entries: "list[dict]", envelope: dict, *,
-           deadline: "float | None" = None) -> "list[Fired]":
+           deadline: "float | None" = None,
+           temp_roots: "tuple[str, ...] | None" = None) -> "list[Fired]":
     """The decision for one hook envelope over compiled entries (or `Unit.decision_entry()`s):
     every unit that fires, by its first firing bind, most decisive first (deny, ask, gate,
     context, post, then the rest), higher `priority` first within an outcome. The ONE decision
     the fixture runner and the dispatcher (I1.b3) share. `where` and `when` are judged on the
     call's effective targets (`effective_targets`). Raises StateUnreadable when a `when:`
     state cannot be read (BudgetExceeded when `deadline`, a `time.monotonic()` value, passed
-    first)."""
+    first).
+
+    `temp_roots` (L341 (2), bug-380 P11): the temp roots a scratch store lives under; None is
+    this process's (`hook_temp_roots()`, the dispatcher's). The fixture runner passes `()`: a
+    fixture's `store: present` is a live store tree, built under `mkdtemp()` only because
+    that is where the runner can build it."""
+    roots = hook_temp_roots() if temp_roots is None else tuple(temp_roots)
     out = []
     for e in entries:
         for i, b in enumerate(e["bind"]):
-            if _bind_fires(b, envelope, deadline):
+            if _bind_fires(b, envelope, deadline, roots):
                 oc = _outcome(e["kind"], b)
                 if oc:
                     out.append(Fired(e["id"], e["kind"], oc, i, int(e.get("priority") or 0)))
@@ -1371,7 +1447,8 @@ def _run_one(entry: dict, side: str, index: int, fx: dict) -> FixtureResult:
                                      f"its repo/store state could not be built: {e}")
             env["cwd"] = str(tmp)
         try:
-            fired = decide([entry], env)
+            # L341 (2): a fixture's state models a live tree, wherever mkdtemp put it
+            fired = decide([entry], env, temp_roots=())
         except StateUnreadable as e:
             return FixtureResult(uid, side, index, False, None, f"decide() failed: {e}")
         outcome = fired[0].outcome if fired else None

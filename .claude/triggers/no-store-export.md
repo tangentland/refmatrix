@@ -9,7 +9,7 @@ unit:
   kind: deny
   bind:
     # `export REFMATRIX_ROOT=<value>` (L288 P4) where the value is a literal path outside a
-    # temp root, or starts with `$PWD`, `$(pwd)`, `$HOME` or `~`: the shell, and every test
+    # temp root, or starts with `$(pwd)`, `$HOME` or `~` (`$PWD`: the next bind): the shell, and every test
     # or dev process it starts, then points at a live store. A value under `/private/tmp/`,
     # `/tmp/`, `/var/folders/` or another `$VAR` (a sandbox) passes, and so does a
     # one-process `REFMATRIX_ROOT=X cmd` (rmx-master's form). A quoted value is read as a
@@ -18,8 +18,19 @@ unit:
     - event: PreToolUse
       tool: Bash
       match:
-        command: '^export\s+([^\s;&|]+\s+)*?REFMATRIX_ROOT=["'']?(?!/private/tmp/|/tmp/|/var/folders/)(/|~|\$PWD\b|\$\{PWD\}|\$\(\s*pwd\s*\)|\$HOME\b|\$\{HOME\})'
+        command: '^export\s+([^\s;&|]+\s+)*?REFMATRIX_ROOT=["'']?(?!/private/tmp/|/tmp/|/var/folders/)(/|~|\$\(\s*pwd\s*\)|\$HOME\b|\$\{HOME\})'
       prefilter: 'REFMATRIX_ROOT'
+    # bug-380 P12: a `$PWD` / `${PWD}` value is the call's own directory (r4-S1's expansion),
+    # so the exported root is judged by `where: store` like any other root
+    # (`instructions._call_target` reads an `export`'s root): it fires when the root names a
+    # store tree, passes in a no-store directory and at a scratch store under a temp root
+    # (L341 (2)), and fails closed at cwd after an unfollowed `cd $X`.
+    - event: PreToolUse
+      tool: Bash
+      match:
+        command: '^export\s+([^\s;&|]+\s+)*?REFMATRIX_ROOT=["'']?(\$PWD\b|\$\{PWD\})'
+      prefilter: 'REFMATRIX_ROOT'
+      where: store
     # L290 (3), bsd-i1c S3 (replaces P4's temp-root rule here): `ln -s`, a recursive `cp`
     # (`-r`, `-R`, `-a`) or `rsync` of a `.refmatrix` directory whose destination (the last
     # word, judged at its nearest existing ancestor, L294 (3)) lies inside a git work tree
@@ -60,12 +71,24 @@ unit:
           tool_name: Bash
           tool_input: {command: "rsync -a /private/tmp/rmx-no-such-src/.refmatrix/ ./copy/"}
         repo: {files: {"README.md": "r\n"}, commits: 1}
+      - envelope:
+          hook_event_name: PreToolUse
+          session_id: fixture-session
+          tool_name: Bash
+          tool_input: {command: "export REFMATRIX_ROOT=$PWD/.refmatrix"}
+        store: present
     pass:
       - envelope:
           hook_event_name: PreToolUse
           session_id: fixture-session
           tool_name: Bash
           tool_input: {command: "rsync -a /private/tmp/rmx-no-such-src/.refmatrix/ ./copy/"}
+        store: absent
+      - envelope:
+          hook_event_name: PreToolUse
+          session_id: fixture-session
+          tool_name: Bash
+          tool_input: {command: "export REFMATRIX_ROOT=${PWD}/.refmatrix"}
         store: absent
       - envelope:
           hook_event_name: PreToolUse

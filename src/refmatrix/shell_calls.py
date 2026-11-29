@@ -30,6 +30,17 @@ _ASSIGN_RE = re.compile(r"^([A-Za-z_]\w*)=(.*)$", re.S)
 MASK = "\x07"                        # not whitespace: `\s` must not match it (U+001F is)
 SHELLS = ("sh", "bash", "zsh")
 PIPE = ["\0|"]                       # a `|` between two simple commands (dispatch mode only)
+# dispatch mode only (bug-380 P10, L341 (3)): the operators that make the next command
+# conditional (`&&`, `||`; a backtick, read as one) or background the list before (`&`). A `;`
+# or a newline leaves no marker: two segments with nothing between them are two lists.
+AND, OR, BG = ["\0&&"], ["\0||"], ["\0&"]
+_MARKERS = (OPEN, CLOSE, PIPE, AND, OR, BG)
+_VAR_RE = re.compile(r"\$\{([A-Za-z_]\w*)\}|\$([A-Za-z_]\w*)")
+_BIND_RE = re.compile(r"^([A-Za-z_]\w*)\+?=")
+_NAME_RE = re.compile(r"[A-Za-z_]\w*")
+_MKTEMP_RE = re.compile(r"^\$\(\s*mktemp\b.*\)$", re.S)
+_FRESH_REF_RE = re.compile(r"^\$\{?([A-Za-z_]\w*)\}?(/[^$`]*)?$")
+_REBINDS = ("source", ".", "eval")      # can bind any variable: no resolution in their line
 # Inside a quoted word's VIEW these become MASK: the word stays ONE token to a pattern, its
 # content still readable as an argument (`-k "not slow"`), but it can never read as an
 # operator, a redirect or a second word (L288 P1, L290 S1).
@@ -207,8 +218,11 @@ def _segments(cmd: str, *, dispatch: bool) -> list:
         m = SEGMENT_SPLIT_RE.match(cmd, i)
         if m:
             end_seg()
-            if dispatch and m.group(0) == "|":
-                segs.append(PIPE)
+            if dispatch:
+                op = m.group(0)
+                mark = {"|": PIPE, "&&": AND, "||": OR, "`": OR, "&": BG}.get(op)
+                if mark is not None:
+                    segs.append(mark)
             i = m.end(); continue
         if c.isspace():
             end_word(); i += 1
@@ -246,6 +260,54 @@ def strip_prefix(w: "list[str]", assigns: "dict[str, str] | None" = None) -> "li
     return w
 
 
+def expand(text: str, known: "dict[str, str]") -> str:
+    """`$NAME` / `${NAME}` in `text` replaced by its value in `known` (bug-380 P10, L341 (3):
+    the variables `calls` resolved); any other `$` is left as written, so the caller still sees
+    an unresolved root."""
+    return _VAR_RE.sub(lambda m: known.get(m.group(1) or m.group(2), m.group(0)), text)
+
+
+def _bound_once(segs: list) -> "set[str] | None":
+    """The names a line binds exactly once (one `NAME=` / `NAME+=` word, never a bare word
+    `NAME`: `for`, `read`, `unset`, `export NAME`, `printf -v` …), or None when the line runs
+    `source`, `.` or `eval`, which can bind anything (bug-380 P10). Every word of every
+    segment counts, inside groups and function bodies too: a second binding anywhere, run
+    before or after the first, makes the variable unresolved."""
+    counts: "dict[str, int]" = {}
+    bare: "set[str]" = set()
+    for s in segs:
+        if s in _MARKERS:
+            continue
+        raw = [w for w, _v in s]
+        head = strip_prefix(list(raw))
+        if head and head[0] in _REBINDS:
+            return None
+        for w in raw:
+            m = _BIND_RE.match(w)
+            if m:
+                counts[m.group(1)] = counts.get(m.group(1), 0) + 1
+            elif _NAME_RE.fullmatch(w):
+                bare.add(w)
+    return {n for n, k in counts.items() if k == 1 and n not in bare}
+
+
+def _resolve_value(name: str, value: str, known: "dict[str, str]") -> "str | None":
+    """An assignment's value as L341 (3) resolves it: a literal absolute path (`~` expanded,
+    normalised); `$(mktemp …)` as `$NAME` itself (a fresh directory: the dispatcher's P5 set
+    decides it, and a value derived from it keeps the reference); a resolved variable plus a
+    literal suffix (`P=$S/p`). None for anything else."""
+    if _MKTEMP_RE.match(value):
+        return "$" + name
+    if "`" in value or "$(" in value:
+        return None
+    v = os.path.expanduser(value) if value == "~" or value.startswith("~/") else value
+    e = expand(v, known)
+    if "$" in e:
+        m = _FRESH_REF_RE.match(e)
+        return e if m and known.get(m.group(1)) == "$" + m.group(1) else None
+    return os.path.normpath(e) if os.path.isabs(e) else None
+
+
 def resolve_dir(base: str, path: str) -> str:
     """`path` against `base` (`~` expanded). A base that is not known (`?cd $X`) stays
     unknown: nothing is guessed."""
@@ -277,6 +339,9 @@ class Call:
     # dispatch mode (L312 (3)): the `NAME=value` words the prefix strip dropped (the leading
     # assignments and `env`'s), as written, quoted parts masked: a command's text includes them
     assign_view: "tuple[str, ...]" = ()
+    # dispatch mode (bug-380 P10, L341 (3)): the variables resolved where this call runs, for
+    # the dispatcher's own roots (`REFMATRIX_ROOT=$P/…`, `--root $S/…`): `shell_calls.expand`
+    resolved: "dict[str, str]" = field(default_factory=dict)
 
 
 def calls(cmd: str, cwd: str = "", *, dispatch: bool = False) -> "list[Call]":
@@ -284,12 +349,32 @@ def calls(cmd: str, cwd: str = "", *, dispatch: bool = False) -> "list[Call]":
     moved by the `cd` / `pushd` before it in the same chain or subshell (a `( ... )` restores
     it); for a git call, its repo moved by each `-C <path>` (`~` expanded, relative to the
     directory so far). A `cd` itself is not a call. A `cd $X` is not followed: the calls after
-    it carry `?cd $X`, which no reader takes for a place."""
+    it carry `?cd $X`, which no reader takes for a place.
+
+    Dispatch mode, bug-380 P10 (L341 (3)): a variable the line assigned EARLIER, unconditionally,
+    resolves in a `cd` / `pushd` / `git -C` target and in the call's `resolved` map. Its value is
+    a literal absolute path, `$(mktemp …)`, or a resolved variable plus a literal suffix
+    (`_resolve_value`). Unconditionally: an assignment-only simple command at the top level (no
+    subshell, group, loop, `if` or `case`), not piped and not backgrounded, that is the first
+    command of its list (after the start, `;` or a newline; it then holds for the rest of the
+    line) or is reached through `&&` only (it then holds until that list meets `||` or ends).
+    And only a name the line binds once and that is no `source` / `.` / `eval` line
+    (`_bound_once`). Anything else stays `?cd $X` (or, for `git -C $X`, `?cd $X` too, bug-381:
+    it was `<cwd>/$X`, a directory that does not exist, so a store unit passed in the store
+    tree), and the dispatcher fails it closed at cwd (P5, L324 (2))."""
     out: "list[Call]" = []
     here, stack = cwd, []
     kinds: "list[str]" = []          # group id -> kind: "(", "{", "loop"
     open_groups: "list[int]" = []    # the groups open at this point, innermost last
     pending: "int | None" = None     # a `( … )` group whose `)` closer segment may follow
+    segs = _segments(cmd, dispatch=dispatch)
+    once = _bound_once(segs) if dispatch else None
+    known: "dict[str, str]" = {}     # resolved for the rest of the line (first of its list)
+    scoped: "dict[str, str]" = {}    # resolved while the current top-level list goes on by `&&`
+    in_list: "list[str]" = []        # names `known` gained in the current top-level list
+    lead, all_and, after_seg, piped_in = True, True, False, False
+    saved: "list[tuple[bool, bool, bool, bool]]" = []   # the state at each open `( … )`
+    cond = 0                         # open `if` / `case` statements
 
     def close(kind: str) -> "int | None":
         for k in range(len(open_groups) - 1, -1, -1):
@@ -297,19 +382,48 @@ def calls(cmd: str, cwd: str = "", *, dispatch: bool = False) -> "list[Call]":
                 return open_groups.pop(k)
         return None
 
-    for seg in _segments(cmd, dispatch=dispatch):
+    def new_list() -> None:
+        # a `;` or newline between two segments at the top level: the list before has ended
+        nonlocal lead, all_and
+        if after_seg and not saved:
+            scoped.clear(); in_list.clear(); lead, all_and = True, True
+
+    def resolve(arg: str) -> str:
+        """A `cd` / `-C` argument holding `$`, with what is resolved here expanded."""
+        return expand(arg, {**known, **scoped}) if dispatch else arg
+
+    for n, seg in enumerate(segs):
         if seg == OPEN:
+            new_list()
+            after_seg = False                # the group is the next element of this list
             stack.append(here)
+            saved.append((lead, all_and, after_seg, piped_in))
+            lead, all_and, after_seg, piped_in = True, True, False, False
             kinds.append("("); open_groups.append(len(kinds) - 1); pending = None
             continue
         if seg == CLOSE:
             here = stack.pop() if stack else here
+            if saved:
+                lead, all_and, after_seg, piped_in = saved.pop()
             pending = close("(")
             continue
         if seg == PIPE:
             if out:
                 out[-1] = replace(out[-1], piped=True)
+            lead, after_seg, piped_in = False, False, True
             continue
+        if seg in (AND, OR, BG):
+            lead, after_seg = seg == BG, False
+            if not saved:
+                if seg == OR:
+                    all_and = False; scoped.clear()
+                elif seg == BG:
+                    # the list ran in the background: its assignments never reach this shell
+                    for name in in_list:
+                        known.pop(name, None)
+                    scoped.clear(); in_list.clear(); all_and = True
+            continue
+        new_list()
         raw = [w for w, _v in seg]
         closes = None
         if dispatch:
@@ -323,17 +437,40 @@ def calls(cmd: str, cwd: str = "", *, dispatch: bool = False) -> "list[Call]":
                 kinds.append("{"); open_groups.append(len(kinds) - 1)
             elif raw[0] in ("for", "while", "until", "select"):
                 kinds.append("loop"); open_groups.append(len(kinds) - 1)
+            if raw[0] in ("if", "case"):
+                cond += 1
+            elif raw[0] in ("fi", "esac"):
+                cond = max(0, cond - 1)
         pending = None
         assigns: "dict[str, str]" = {}
         w = strip_prefix(raw, assigns)
         view = tuple(v for _w, v in seg[len(raw) - len(w):])
         assign_view = tuple(v for w0, v in seg[:len(raw) - len(w)] if _ASSIGN_RE.match(w0))
         if not w:
+            nxt = segs[n + 1] if n + 1 < len(segs) else None
+            if (once and not saved and not open_groups and not cond and not piped_in
+                    and nxt not in (PIPE, BG) and (lead or all_and)
+                    and all(_ASSIGN_RE.match(x) for x in raw)):
+                for x in raw:
+                    name, value = _ASSIGN_RE.match(x).groups()
+                    if name not in once:
+                        continue
+                    r = _resolve_value(name, value, {**known, **scoped})
+                    if r is None:
+                        continue
+                    if lead:
+                        known[name] = r; in_list.append(name)
+                    else:
+                        scoped[name] = r
+            lead, after_seg, piped_in = False, True, False
             continue
+        lead, after_seg, piped_in = False, True, False
         if w[0] in ("cd", "pushd"):
             args = [a for a in w[1:] if not a.startswith("-")]
             if args and "$" in args[0]:
-                here = f"?cd {args[0]}"      # not followed: said at the call, not guessed
+                arg = resolve(args[0])
+                # not followed: said at the call, not guessed
+                here = resolve_dir(here, arg) if "$" not in arg else f"?cd {arg}"
             elif args:
                 here = resolve_dir(here, args[0])
             continue
@@ -342,9 +479,17 @@ def calls(cmd: str, cwd: str = "", *, dispatch: bool = False) -> "list[Call]":
             k = 1
             while k < len(w) and w[k].startswith("-"):
                 if w[k] == "-C" and k + 1 < len(w):
-                    repo = resolve_dir(repo, w[k + 1])
+                    arg = w[k + 1]
+                    if dispatch and "$" in arg:
+                        arg = resolve(arg)
+                        if "$" in arg:
+                            repo = repo if repo.startswith("?") else f"?cd {arg}"
+                            k += 2
+                            continue
+                    repo = resolve_dir(repo, arg)
                 k += 2 if w[k] in GIT_OPT_WITH_ARG else 1
             verb = w[k] if k < len(w) else None
         out.append(Call(tuple(w), here, assigns, verb, repo, view,
-                        enclosing=tuple(open_groups), closer_of=closes, assign_view=assign_view))
+                        enclosing=tuple(open_groups), closer_of=closes, assign_view=assign_view,
+                        resolved={**known, **scoped} if dispatch else {}))
     return out
