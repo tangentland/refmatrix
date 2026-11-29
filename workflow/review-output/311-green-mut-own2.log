@@ -1,0 +1,67 @@
+# mini-lane slot=rmxtest1 sha=429c0e49f5e049147a7114d52c85bd38c323c475 host=Todds-Mac-mini.local macOS 15.3.2 py=Python 3.14.10 start=2026-11-29 06:19:33 load={ 2.87 2.13 1.80 } nofile=65536
+pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest1/lane/runs/311-green-mut-own2.J8mQ/src/refmatrix as checked-hash (bug-037)
+FF                                                                       [100%]
+=================================== FAILURES ===================================
+_ test_ac10_a_lint_without_the_check_is_a_frontmatter_parity_error[gmd-list-title] _
+
+case = 'gmd-list-title'
+
+    @pytest.mark.parametrize("case", sorted(PARITY_FILES))
+    def test_ac10_a_lint_without_the_check_is_a_frontmatter_parity_error(case):
+        """(ii) The must-fail input: a gate tree whose lint lacks the check (a text override through
+        31.3's helper). One `[frontmatter-parity]` error naming the file and "ingester only", exit 1.
+        RED at base: no such finding kind; the step returns nothing. Kills mutations 13 and 14."""
+        root = gmd_gate_tree.build("fmnochk-", overrides={"tools/gmd/lint.py": _lint_without_check()})
+        try:
+            d = root / "docs" / f"par-{case}"
+            f = _put(d / f"{case}.md", PARITY_FILES[case])
+            r = _parity(root, d)
+        finally:
+            shutil.rmtree(root, ignore_errors=True)
+        out = r.stdout + r.stderr
+        found = [ln for ln in out.splitlines() if "[frontmatter-parity]" in ln]
+>       assert len(found) == 1 and f.name in found[0] and "ingester only" in found[0], (
+            f"expected one `[frontmatter-parity]` error naming {f.name} and 'ingester only':\n{out}")
+E       AssertionError: expected one `[frontmatter-parity]` error naming gmd-list-title.md and 'ingester only':
+E         /private/tmp/rmx-abuuh75r/t/fmnochk-c051rw2f/docs/par-gmd-list-title/gmd-list-title.md: error: [frontmatter-parity] lint only: the lint refuses the frontmatter type (frontmatter `title` must be a string, got a list: ['a', 'b']) and parse_gmd accepts it; lint and the store ingester must refuse the same files
+E         gmd parity: 0 divergent doc(s), 0 parse failure(s), 0 doc(s) outside the ingest scope, 1 frontmatter-type split(s)
+E         
+E       assert (1 == 1 and 'gmd-list-title.md' in "/private/tmp/rmx-abuuh75r/t/fmnochk-c051rw2f/docs/par-gmd-list-title/gmd-list-title.md: error: [frontmatter-parity] l... be a string, got a list: ['a', 'b']) and parse_gmd accepts it; lint and the store ingester must refuse the same files" and 'ingester only' in "/private/tmp/rmx-abuuh75r/t/fmnochk-c051rw2f/docs/par-gmd-list-title/gmd-list-title.md: error: [frontmatter-parity] l... be a string, got a list: ['a', 'b']) and parse_gmd accepts it; lint and the store ingester must refuse the same files")
+E        +  where 1 = len(["/private/tmp/rmx-abuuh75r/t/fmnochk-c051rw2f/docs/par-gmd-list-title/gmd-list-title.md: error: [frontmatter-parity] ...be a string, got a list: ['a', 'b']) and parse_gmd accepts it; lint and the store ingester must refuse the same files"])
+E        +  and   'gmd-list-title.md' = PosixPath('/private/tmp/rmx-abuuh75r/t/fmnochk-c051rw2f/docs/par-gmd-list-title/gmd-list-title.md').name
+
+tests/test_gmd_frontmatter_refusal.py:845: AssertionError
+_ test_ac10_a_lint_without_the_check_is_a_frontmatter_parity_error[plain-list-id] _
+
+case = 'plain-list-id'
+
+    @pytest.mark.parametrize("case", sorted(PARITY_FILES))
+    def test_ac10_a_lint_without_the_check_is_a_frontmatter_parity_error(case):
+        """(ii) The must-fail input: a gate tree whose lint lacks the check (a text override through
+        31.3's helper). One `[frontmatter-parity]` error naming the file and "ingester only", exit 1.
+        RED at base: no such finding kind; the step returns nothing. Kills mutations 13 and 14."""
+        root = gmd_gate_tree.build("fmnochk-", overrides={"tools/gmd/lint.py": _lint_without_check()})
+        try:
+            d = root / "docs" / f"par-{case}"
+            f = _put(d / f"{case}.md", PARITY_FILES[case])
+            r = _parity(root, d)
+        finally:
+            shutil.rmtree(root, ignore_errors=True)
+        out = r.stdout + r.stderr
+        found = [ln for ln in out.splitlines() if "[frontmatter-parity]" in ln]
+>       assert len(found) == 1 and f.name in found[0] and "ingester only" in found[0], (
+            f"expected one `[frontmatter-parity]` error naming {f.name} and 'ingester only':\n{out}")
+E       AssertionError: expected one `[frontmatter-parity]` error naming plain-list-id.md and 'ingester only':
+E         /private/tmp/rmx-abuuh75r/t/fmnochk-asgs1gui/docs/par-plain-list-id/plain-list-id.md: error: [frontmatter-parity] lint only: the lint refuses the frontmatter type (frontmatter `id` must be a string, got a list: ['a', 'b']) and parse_gmd accepts it; lint and the store ingester must refuse the same files
+E         gmd parity: 0 divergent doc(s), 0 parse failure(s), 0 doc(s) outside the ingest scope, 1 frontmatter-type split(s)
+E         
+E       assert (1 == 1 and 'plain-list-id.md' in "/private/tmp/rmx-abuuh75r/t/fmnochk-asgs1gui/docs/par-plain-list-id/plain-list-id.md: error: [frontmatter-parity] lin... be a string, got a list: ['a', 'b']) and parse_gmd accepts it; lint and the store ingester must refuse the same files" and 'ingester only' in "/private/tmp/rmx-abuuh75r/t/fmnochk-asgs1gui/docs/par-plain-list-id/plain-list-id.md: error: [frontmatter-parity] lin... be a string, got a list: ['a', 'b']) and parse_gmd accepts it; lint and the store ingester must refuse the same files")
+E        +  where 1 = len(["/private/tmp/rmx-abuuh75r/t/fmnochk-asgs1gui/docs/par-plain-list-id/plain-list-id.md: error: [frontmatter-parity] li...be a string, got a list: ['a', 'b']) and parse_gmd accepts it; lint and the store ingester must refuse the same files"])
+E        +  and   'plain-list-id.md' = PosixPath('/private/tmp/rmx-abuuh75r/t/fmnochk-asgs1gui/docs/par-plain-list-id/plain-list-id.md').name
+
+tests/test_gmd_frontmatter_refusal.py:845: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_gmd_frontmatter_refusal.py::test_ac10_a_lint_without_the_check_is_a_frontmatter_parity_error[gmd-list-title]
+FAILED tests/test_gmd_frontmatter_refusal.py::test_ac10_a_lint_without_the_check_is_a_frontmatter_parity_error[plain-list-id]
+2 failed in 0.84s
+exit 1

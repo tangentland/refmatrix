@@ -1,0 +1,502 @@
+# mini-lane slot=rmxtest1 sha=3446e3bfa84072e1d89c81960a54f6f8a1e982d9 host=Todds-Mac-mini.local macOS 15.3.2 py=Python 3.14.10 start=2026-11-29 06:13:11 load={ 2.59 2.06 1.67 } nofile=65536
+pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest1/lane/runs/311-green-mut-m02.3zBd/src/refmatrix as checked-hash (bug-037)
+......FFFFFF...FFF.F.F.F.F.........FF......F..F.                         [100%]
+=================================== FAILURES ===================================
+_ test_ac1_parse_gmd_refuses_a_non_empty_list_id_or_title[list-title-inline-strict] _
+
+scratch = PosixPath('/private/tmp/rmx-vokof4uu/t/fm-2ay3inko')
+shape = 'list-title-inline', mode = 'strict'
+
+    @pytest.mark.parametrize("mode", MODES)
+    @pytest.mark.parametrize("shape", sorted(REFUSED))
+    def test_ac1_parse_gmd_refuses_a_non_empty_list_id_or_title(scratch, shape, mode):
+        """RED at base: `DID NOT RAISE` (the parser returns `doc_id=['a', 'b']`)."""
+        text, key = REFUSED[shape]
+        p = _put(scratch / f"{shape}.md", text)
+>       with pytest.raises(ValueError) as ei:
+             ^^^^^^^^^^^^^^^^^^^^^^^^^
+E       Failed: DID NOT RAISE <class 'ValueError'>
+
+tests/test_gmd_frontmatter_refusal.py:142: Failed
+_ test_ac1_parse_gmd_refuses_a_non_empty_list_id_or_title[list-title-inline-lenient] _
+
+scratch = PosixPath('/private/tmp/rmx-vokof4uu/t/fm-3ws3_dag')
+shape = 'list-title-inline', mode = 'lenient'
+
+    @pytest.mark.parametrize("mode", MODES)
+    @pytest.mark.parametrize("shape", sorted(REFUSED))
+    def test_ac1_parse_gmd_refuses_a_non_empty_list_id_or_title(scratch, shape, mode):
+        """RED at base: `DID NOT RAISE` (the parser returns `doc_id=['a', 'b']`)."""
+        text, key = REFUSED[shape]
+        p = _put(scratch / f"{shape}.md", text)
+>       with pytest.raises(ValueError) as ei:
+             ^^^^^^^^^^^^^^^^^^^^^^^^^
+E       Failed: DID NOT RAISE <class 'ValueError'>
+
+tests/test_gmd_frontmatter_refusal.py:142: Failed
+_ test_ac1_parse_gmd_refuses_a_non_empty_list_id_or_title[list-title-inline-memory] _
+
+scratch = PosixPath('/private/tmp/rmx-vokof4uu/t/fm-vnh1eqna')
+shape = 'list-title-inline', mode = 'memory'
+
+    @pytest.mark.parametrize("mode", MODES)
+    @pytest.mark.parametrize("shape", sorted(REFUSED))
+    def test_ac1_parse_gmd_refuses_a_non_empty_list_id_or_title(scratch, shape, mode):
+        """RED at base: `DID NOT RAISE` (the parser returns `doc_id=['a', 'b']`)."""
+        text, key = REFUSED[shape]
+        p = _put(scratch / f"{shape}.md", text)
+>       with pytest.raises(ValueError) as ei:
+             ^^^^^^^^^^^^^^^^^^^^^^^^^
+E       Failed: DID NOT RAISE <class 'ValueError'>
+
+tests/test_gmd_frontmatter_refusal.py:142: Failed
+_ test_ac1_parse_gmd_refuses_a_non_empty_list_id_or_title[list-title-items-strict] _
+
+scratch = PosixPath('/private/tmp/rmx-vokof4uu/t/fm-wl8i5bsc')
+shape = 'list-title-items', mode = 'strict'
+
+    @pytest.mark.parametrize("mode", MODES)
+    @pytest.mark.parametrize("shape", sorted(REFUSED))
+    def test_ac1_parse_gmd_refuses_a_non_empty_list_id_or_title(scratch, shape, mode):
+        """RED at base: `DID NOT RAISE` (the parser returns `doc_id=['a', 'b']`)."""
+        text, key = REFUSED[shape]
+        p = _put(scratch / f"{shape}.md", text)
+>       with pytest.raises(ValueError) as ei:
+             ^^^^^^^^^^^^^^^^^^^^^^^^^
+E       Failed: DID NOT RAISE <class 'ValueError'>
+
+tests/test_gmd_frontmatter_refusal.py:142: Failed
+_ test_ac1_parse_gmd_refuses_a_non_empty_list_id_or_title[list-title-items-lenient] _
+
+scratch = PosixPath('/private/tmp/rmx-vokof4uu/t/fm-16er2z09')
+shape = 'list-title-items', mode = 'lenient'
+
+    @pytest.mark.parametrize("mode", MODES)
+    @pytest.mark.parametrize("shape", sorted(REFUSED))
+    def test_ac1_parse_gmd_refuses_a_non_empty_list_id_or_title(scratch, shape, mode):
+        """RED at base: `DID NOT RAISE` (the parser returns `doc_id=['a', 'b']`)."""
+        text, key = REFUSED[shape]
+        p = _put(scratch / f"{shape}.md", text)
+>       with pytest.raises(ValueError) as ei:
+             ^^^^^^^^^^^^^^^^^^^^^^^^^
+E       Failed: DID NOT RAISE <class 'ValueError'>
+
+tests/test_gmd_frontmatter_refusal.py:142: Failed
+_ test_ac1_parse_gmd_refuses_a_non_empty_list_id_or_title[list-title-items-memory] _
+
+scratch = PosixPath('/private/tmp/rmx-vokof4uu/t/fm-9iu2d0kc')
+shape = 'list-title-items', mode = 'memory'
+
+    @pytest.mark.parametrize("mode", MODES)
+    @pytest.mark.parametrize("shape", sorted(REFUSED))
+    def test_ac1_parse_gmd_refuses_a_non_empty_list_id_or_title(scratch, shape, mode):
+        """RED at base: `DID NOT RAISE` (the parser returns `doc_id=['a', 'b']`)."""
+        text, key = REFUSED[shape]
+        p = _put(scratch / f"{shape}.md", text)
+>       with pytest.raises(ValueError) as ei:
+             ^^^^^^^^^^^^^^^^^^^^^^^^^
+E       Failed: DID NOT RAISE <class 'ValueError'>
+
+tests/test_gmd_frontmatter_refusal.py:142: Failed
+_ test_ac1_parse_gmd_refuses_a_non_empty_list_id_or_title[plain-list-title-strict] _
+
+scratch = PosixPath('/private/tmp/rmx-vokof4uu/t/fm-zlkt5rlo')
+shape = 'plain-list-title', mode = 'strict'
+
+    @pytest.mark.parametrize("mode", MODES)
+    @pytest.mark.parametrize("shape", sorted(REFUSED))
+    def test_ac1_parse_gmd_refuses_a_non_empty_list_id_or_title(scratch, shape, mode):
+        """RED at base: `DID NOT RAISE` (the parser returns `doc_id=['a', 'b']`)."""
+        text, key = REFUSED[shape]
+        p = _put(scratch / f"{shape}.md", text)
+>       with pytest.raises(ValueError) as ei:
+             ^^^^^^^^^^^^^^^^^^^^^^^^^
+E       Failed: DID NOT RAISE <class 'ValueError'>
+
+tests/test_gmd_frontmatter_refusal.py:142: Failed
+_ test_ac1_parse_gmd_refuses_a_non_empty_list_id_or_title[plain-list-title-lenient] _
+
+scratch = PosixPath('/private/tmp/rmx-vokof4uu/t/fm-iv4bjvsv')
+shape = 'plain-list-title', mode = 'lenient'
+
+    @pytest.mark.parametrize("mode", MODES)
+    @pytest.mark.parametrize("shape", sorted(REFUSED))
+    def test_ac1_parse_gmd_refuses_a_non_empty_list_id_or_title(scratch, shape, mode):
+        """RED at base: `DID NOT RAISE` (the parser returns `doc_id=['a', 'b']`)."""
+        text, key = REFUSED[shape]
+        p = _put(scratch / f"{shape}.md", text)
+>       with pytest.raises(ValueError) as ei:
+             ^^^^^^^^^^^^^^^^^^^^^^^^^
+E       Failed: DID NOT RAISE <class 'ValueError'>
+
+tests/test_gmd_frontmatter_refusal.py:142: Failed
+_ test_ac1_parse_gmd_refuses_a_non_empty_list_id_or_title[plain-list-title-memory] _
+
+scratch = PosixPath('/private/tmp/rmx-vokof4uu/t/fm-s8xpdg6d')
+shape = 'plain-list-title', mode = 'memory'
+
+    @pytest.mark.parametrize("mode", MODES)
+    @pytest.mark.parametrize("shape", sorted(REFUSED))
+    def test_ac1_parse_gmd_refuses_a_non_empty_list_id_or_title(scratch, shape, mode):
+        """RED at base: `DID NOT RAISE` (the parser returns `doc_id=['a', 'b']`)."""
+        text, key = REFUSED[shape]
+        p = _put(scratch / f"{shape}.md", text)
+>       with pytest.raises(ValueError) as ei:
+             ^^^^^^^^^^^^^^^^^^^^^^^^^
+E       Failed: DID NOT RAISE <class 'ValueError'>
+
+tests/test_gmd_frontmatter_refusal.py:142: Failed
+_ test_ac2_one_bad_file_is_skipped_and_named_and_the_batch_is_gmd_parsed[docs-strict-list-title] _
+
+scratch = PosixPath('/private/tmp/rmx-vokof4uu/t/fm-2s488yuj')
+route = 'docs-strict', bad = 'list-title'
+
+    @pytest.mark.parametrize("bad", ["list-id", "list-title"])
+    @pytest.mark.parametrize("route", ["docs-strict", "docs-lenient", "as-memory", "plan-refresh"])
+    def test_ac2_one_bad_file_is_skipped_and_named_and_the_batch_is_gmd_parsed(scratch, route, bad):
+        """RED at base: the `TypeError` of `#baseline-raise-table` out of `ingest_gmd_paths` (list id:
+        `cannot use 'list' as a dict key`; list title: `expected string or bytes-like object`)."""
+        d = scratch / "tree"
+        for name, i in GOOD.items():
+            _put(d / f"{name}.md", _good(name, i))
+        badp = _put(d / "bad.md", BAD[bad])
+        paths = sorted(d.glob("*.md"))
+        root = scratch / ".refmatrix"
+        s = Store(root)
+        s.init()
+        try:
+            if route == "plan-refresh":
+                st = ingest_gmd.plan_memory_refresh(s, paths, project_root=d)
+            else:
+>               st = ingest_gmd.ingest_gmd_paths(
+                    s, paths, as_memory=route == "as-memory", lenient=route == "docs-lenient",
+                    project_root=d)
+
+tests/test_gmd_frontmatter_refusal.py:223: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+src/refmatrix/ingest_gmd.py:2059: in ingest_gmd_paths
+    for tok in _title_concept_tokens(node.title):
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+title = ['a', 'b']
+
+    def _title_concept_tokens(title: str) -> list[str]:
+        """Identifier-shaped tokens from a heading title for retrieval surfaces.
+    
+        Stopword-filtered on the same list as the body TF pass. Without this,
+        a prose heading ("What the config does after boot") files `What`, `the`,
+        `after` as weight-2.0 `mentions` concepts — they then dominate the
+        `mentions` walk on the doc entity and pull in unrelated nodes from other
+        repos that happen to share a common word."""
+>       return [t for t in _TITLE_TOKEN_RE.findall(title)
+                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                if t.lower() not in _BODY_STOPWORDS]
+E       TypeError: expected string or bytes-like object, got 'list'
+
+src/refmatrix/ingest_gmd.py:1093: TypeError
+_ test_ac2_one_bad_file_is_skipped_and_named_and_the_batch_is_gmd_parsed[docs-lenient-list-title] _
+
+scratch = PosixPath('/private/tmp/rmx-vokof4uu/t/fm-p89szezt')
+route = 'docs-lenient', bad = 'list-title'
+
+    @pytest.mark.parametrize("bad", ["list-id", "list-title"])
+    @pytest.mark.parametrize("route", ["docs-strict", "docs-lenient", "as-memory", "plan-refresh"])
+    def test_ac2_one_bad_file_is_skipped_and_named_and_the_batch_is_gmd_parsed(scratch, route, bad):
+        """RED at base: the `TypeError` of `#baseline-raise-table` out of `ingest_gmd_paths` (list id:
+        `cannot use 'list' as a dict key`; list title: `expected string or bytes-like object`)."""
+        d = scratch / "tree"
+        for name, i in GOOD.items():
+            _put(d / f"{name}.md", _good(name, i))
+        badp = _put(d / "bad.md", BAD[bad])
+        paths = sorted(d.glob("*.md"))
+        root = scratch / ".refmatrix"
+        s = Store(root)
+        s.init()
+        try:
+            if route == "plan-refresh":
+                st = ingest_gmd.plan_memory_refresh(s, paths, project_root=d)
+            else:
+>               st = ingest_gmd.ingest_gmd_paths(
+                    s, paths, as_memory=route == "as-memory", lenient=route == "docs-lenient",
+                    project_root=d)
+
+tests/test_gmd_frontmatter_refusal.py:223: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+src/refmatrix/ingest_gmd.py:2059: in ingest_gmd_paths
+    for tok in _title_concept_tokens(node.title):
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+title = ['a', 'b']
+
+    def _title_concept_tokens(title: str) -> list[str]:
+        """Identifier-shaped tokens from a heading title for retrieval surfaces.
+    
+        Stopword-filtered on the same list as the body TF pass. Without this,
+        a prose heading ("What the config does after boot") files `What`, `the`,
+        `after` as weight-2.0 `mentions` concepts — they then dominate the
+        `mentions` walk on the doc entity and pull in unrelated nodes from other
+        repos that happen to share a common word."""
+>       return [t for t in _TITLE_TOKEN_RE.findall(title)
+                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                if t.lower() not in _BODY_STOPWORDS]
+E       TypeError: expected string or bytes-like object, got 'list'
+
+src/refmatrix/ingest_gmd.py:1093: TypeError
+_ test_ac2_one_bad_file_is_skipped_and_named_and_the_batch_is_gmd_parsed[as-memory-list-title] _
+
+scratch = PosixPath('/private/tmp/rmx-vokof4uu/t/fm-ck6sp4a4')
+route = 'as-memory', bad = 'list-title'
+
+    @pytest.mark.parametrize("bad", ["list-id", "list-title"])
+    @pytest.mark.parametrize("route", ["docs-strict", "docs-lenient", "as-memory", "plan-refresh"])
+    def test_ac2_one_bad_file_is_skipped_and_named_and_the_batch_is_gmd_parsed(scratch, route, bad):
+        """RED at base: the `TypeError` of `#baseline-raise-table` out of `ingest_gmd_paths` (list id:
+        `cannot use 'list' as a dict key`; list title: `expected string or bytes-like object`)."""
+        d = scratch / "tree"
+        for name, i in GOOD.items():
+            _put(d / f"{name}.md", _good(name, i))
+        badp = _put(d / "bad.md", BAD[bad])
+        paths = sorted(d.glob("*.md"))
+        root = scratch / ".refmatrix"
+        s = Store(root)
+        s.init()
+        try:
+            if route == "plan-refresh":
+                st = ingest_gmd.plan_memory_refresh(s, paths, project_root=d)
+            else:
+>               st = ingest_gmd.ingest_gmd_paths(
+                    s, paths, as_memory=route == "as-memory", lenient=route == "docs-lenient",
+                    project_root=d)
+
+tests/test_gmd_frontmatter_refusal.py:223: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+src/refmatrix/ingest_gmd.py:2059: in ingest_gmd_paths
+    for tok in _title_concept_tokens(node.title):
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+title = ['a', 'b']
+
+    def _title_concept_tokens(title: str) -> list[str]:
+        """Identifier-shaped tokens from a heading title for retrieval surfaces.
+    
+        Stopword-filtered on the same list as the body TF pass. Without this,
+        a prose heading ("What the config does after boot") files `What`, `the`,
+        `after` as weight-2.0 `mentions` concepts — they then dominate the
+        `mentions` walk on the doc entity and pull in unrelated nodes from other
+        repos that happen to share a common word."""
+>       return [t for t in _TITLE_TOKEN_RE.findall(title)
+                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                if t.lower() not in _BODY_STOPWORDS]
+E       TypeError: expected string or bytes-like object, got 'list'
+
+src/refmatrix/ingest_gmd.py:1093: TypeError
+_ test_ac2_one_bad_file_is_skipped_and_named_and_the_batch_is_gmd_parsed[plan-refresh-list-title] _
+
+scratch = PosixPath('/private/tmp/rmx-vokof4uu/t/fm-q1mfacw5')
+route = 'plan-refresh', bad = 'list-title'
+
+    @pytest.mark.parametrize("bad", ["list-id", "list-title"])
+    @pytest.mark.parametrize("route", ["docs-strict", "docs-lenient", "as-memory", "plan-refresh"])
+    def test_ac2_one_bad_file_is_skipped_and_named_and_the_batch_is_gmd_parsed(scratch, route, bad):
+        """RED at base: the `TypeError` of `#baseline-raise-table` out of `ingest_gmd_paths` (list id:
+        `cannot use 'list' as a dict key`; list title: `expected string or bytes-like object`)."""
+        d = scratch / "tree"
+        for name, i in GOOD.items():
+            _put(d / f"{name}.md", _good(name, i))
+        badp = _put(d / "bad.md", BAD[bad])
+        paths = sorted(d.glob("*.md"))
+        root = scratch / ".refmatrix"
+        s = Store(root)
+        s.init()
+        try:
+            if route == "plan-refresh":
+                st = ingest_gmd.plan_memory_refresh(s, paths, project_root=d)
+            else:
+                st = ingest_gmd.ingest_gmd_paths(
+                    s, paths, as_memory=route == "as-memory", lenient=route == "docs-lenient",
+                    project_root=d)
+        finally:
+            s.close()
+        skipped = [(str(p), e) for p, e in st.skipped_unparseable]
+>       assert [p for p, _e in skipped] == [str(badp)], f"skipped_unparseable: {skipped}"
+E       AssertionError: skipped_unparseable: []
+E       assert [] == ['/private/tm.../tree/bad.md']
+E         
+E         Right contains one more item: '/private/tmp/rmx-vokof4uu/t/fm-q1mfacw5/tree/bad.md'
+E         Use -v to get more diff
+
+tests/test_gmd_frontmatter_refusal.py:229: AssertionError
+_ test_ac9_the_lint_refuses_exactly_what_parse_gmd_refuses[list-title-inline] __
+
+gate = PosixPath('/private/tmp/rmx-vokof4uu/t/fmgate-h8_225im')
+scratch = PosixPath('/private/tmp/rmx-vokof4uu/t/fm-mz07jdm5')
+shape = 'list-title-inline'
+
+    @pytest.mark.parametrize("shape", sorted(PARITY_SHAPES))
+    def test_ac9_the_lint_refuses_exactly_what_parse_gmd_refuses(gate, scratch, shape):
+        """`bad-frontmatter-type` for `id`/`title` iff `parse_gmd` raises `GmdFrontmatterError`, for
+        the strict, lenient and `memory_ids` parses, and both equal the shape's verdict. RED at base on
+        the list rows (the lint says nothing on a list title and crashes on a list id; the ingester
+        does not refuse). Kills mutations 9, 10 and 12."""
+        text, refused = PARITY_SHAPES[shape]
+        f = _put(scratch / "one" / f"{shape}.md", text)
+        r = _lint(gate, f)
+        lint_refuses = any(i["code"] == "bad-frontmatter-type" for i in _issues(r))
+        verdicts = {}
+        for mode in MODES:
+            try:
+                _parse(f, mode)
+                verdicts[mode] = False
+            except Exception as e:  # noqa: BLE001 -- the verdict is the class
+                verdicts[mode] = type(e).__name__ == "GmdFrontmatterError"
+>       assert verdicts == {m: refused for m in MODES}, f"{shape}: parse_gmd refuses {verdicts}"
+E       AssertionError: list-title-inline: parse_gmd refuses {'strict': False, 'lenient': False, 'memory': False}
+E       assert {'lenient': F...trict': False} == {'lenient': T...strict': True}
+E         
+E         Differing items:
+E         {'strict': False} != {'strict': True}
+E         {'lenient': False} != {'lenient': True}
+E         {'memory': False} != {'memory': True}
+E         Use -v to get more diff
+
+tests/test_gmd_frontmatter_refusal.py:770: AssertionError
+__ test_ac9_the_lint_refuses_exactly_what_parse_gmd_refuses[list-title-items] __
+
+gate = PosixPath('/private/tmp/rmx-vokof4uu/t/fmgate-h8_225im')
+scratch = PosixPath('/private/tmp/rmx-vokof4uu/t/fm-s_jowe24')
+shape = 'list-title-items'
+
+    @pytest.mark.parametrize("shape", sorted(PARITY_SHAPES))
+    def test_ac9_the_lint_refuses_exactly_what_parse_gmd_refuses(gate, scratch, shape):
+        """`bad-frontmatter-type` for `id`/`title` iff `parse_gmd` raises `GmdFrontmatterError`, for
+        the strict, lenient and `memory_ids` parses, and both equal the shape's verdict. RED at base on
+        the list rows (the lint says nothing on a list title and crashes on a list id; the ingester
+        does not refuse). Kills mutations 9, 10 and 12."""
+        text, refused = PARITY_SHAPES[shape]
+        f = _put(scratch / "one" / f"{shape}.md", text)
+        r = _lint(gate, f)
+        lint_refuses = any(i["code"] == "bad-frontmatter-type" for i in _issues(r))
+        verdicts = {}
+        for mode in MODES:
+            try:
+                _parse(f, mode)
+                verdicts[mode] = False
+            except Exception as e:  # noqa: BLE001 -- the verdict is the class
+                verdicts[mode] = type(e).__name__ == "GmdFrontmatterError"
+>       assert verdicts == {m: refused for m in MODES}, f"{shape}: parse_gmd refuses {verdicts}"
+E       AssertionError: list-title-items: parse_gmd refuses {'strict': False, 'lenient': False, 'memory': False}
+E       assert {'lenient': F...trict': False} == {'lenient': T...strict': True}
+E         
+E         Differing items:
+E         {'strict': False} != {'strict': True}
+E         {'lenient': False} != {'lenient': True}
+E         {'memory': False} != {'memory': True}
+E         Use -v to get more diff
+
+tests/test_gmd_frontmatter_refusal.py:770: AssertionError
+__ test_ac9_the_lint_refuses_exactly_what_parse_gmd_refuses[plain-list-title] __
+
+gate = PosixPath('/private/tmp/rmx-vokof4uu/t/fmgate-h8_225im')
+scratch = PosixPath('/private/tmp/rmx-vokof4uu/t/fm-3mql4d0j')
+shape = 'plain-list-title'
+
+    @pytest.mark.parametrize("shape", sorted(PARITY_SHAPES))
+    def test_ac9_the_lint_refuses_exactly_what_parse_gmd_refuses(gate, scratch, shape):
+        """`bad-frontmatter-type` for `id`/`title` iff `parse_gmd` raises `GmdFrontmatterError`, for
+        the strict, lenient and `memory_ids` parses, and both equal the shape's verdict. RED at base on
+        the list rows (the lint says nothing on a list title and crashes on a list id; the ingester
+        does not refuse). Kills mutations 9, 10 and 12."""
+        text, refused = PARITY_SHAPES[shape]
+        f = _put(scratch / "one" / f"{shape}.md", text)
+        r = _lint(gate, f)
+        lint_refuses = any(i["code"] == "bad-frontmatter-type" for i in _issues(r))
+        verdicts = {}
+        for mode in MODES:
+            try:
+                _parse(f, mode)
+                verdicts[mode] = False
+            except Exception as e:  # noqa: BLE001 -- the verdict is the class
+                verdicts[mode] = type(e).__name__ == "GmdFrontmatterError"
+>       assert verdicts == {m: refused for m in MODES}, f"{shape}: parse_gmd refuses {verdicts}"
+E       AssertionError: plain-list-title: parse_gmd refuses {'strict': False, 'lenient': False, 'memory': False}
+E       assert {'lenient': F...trict': False} == {'lenient': T...strict': True}
+E         
+E         Differing items:
+E         {'strict': False} != {'strict': True}
+E         {'lenient': False} != {'lenient': True}
+E         {'memory': False} != {'memory': True}
+E         Use -v to get more diff
+
+tests/test_gmd_frontmatter_refusal.py:770: AssertionError
+_ test_ac4_flush_queue_refuses_the_file_twice_keeps_its_rows_and_syncs_the_rest[list-title] _
+
+sync_env = <function sync_env.<locals>.make at 0x1187c10c0>, bad = 'list-title'
+
+    @pytest.mark.parametrize("bad", ["list-title", "non-utf8"])
+    def test_ac4_flush_queue_refuses_the_file_twice_keeps_its_rows_and_syncs_the_rest(sync_env, bad):
+        """`_sync_paths` through `flush_queue`, two flushes, then the fix. RED at base: list title
+        `TypeError: expected string or bytes-like object, got 'list'` out of `_sync_paths`; non-UTF-8
+        no `gmd_refused` (the skip is silent). Kills mutations 6, 7, 15, 16 and 17; with R1 alone the
+        second flush is RED (0 paths touched, no refusal: `#fact-b1-probe` arm A)."""
+        _base, proj, root, p = sync_env("ac4q-")
+        a = p["a"]
+        before = _a_state(root, a)
+        _edit_batch(p, bad)
+        syncmod.enqueue(root, [str(p["a"]), str(p["c"]), str(p["e"])])
+>       r1 = _flush(root, proj)
+             ^^^^^^^^^^^^^^^^^^
+
+tests/test_gmd_frontmatter_refusal.py:468: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_gmd_frontmatter_refusal.py:421: in _flush
+    return syncmod.flush_queue(s, project_root=proj)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/refmatrix/sync.py:203: in flush_queue
+    report = _sync_paths(s, paths, project_root, semantic,
+src/refmatrix/sync.py:424: in _sync_paths
+    gmd_stats = ingest_gmd_paths(s, gmd_paths)
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/refmatrix/ingest_gmd.py:2059: in ingest_gmd_paths
+    for tok in _title_concept_tokens(node.title):
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+title = ['x', 'y0']
+
+    def _title_concept_tokens(title: str) -> list[str]:
+        """Identifier-shaped tokens from a heading title for retrieval surfaces.
+    
+        Stopword-filtered on the same list as the body TF pass. Without this,
+        a prose heading ("What the config does after boot") files `What`, `the`,
+        `after` as weight-2.0 `mentions` concepts — they then dominate the
+        `mentions` walk on the doc entity and pull in unrelated nodes from other
+        repos that happen to share a common word."""
+>       return [t for t in _TITLE_TOKEN_RE.findall(title)
+                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                if t.lower() not in _BODY_STOPWORDS]
+E       TypeError: expected string or bytes-like object, got 'list'
+
+src/refmatrix/ingest_gmd.py:1093: TypeError
+=========================== short test summary info ============================
+FAILED tests/test_gmd_frontmatter_refusal.py::test_ac1_parse_gmd_refuses_a_non_empty_list_id_or_title[list-title-inline-strict]
+FAILED tests/test_gmd_frontmatter_refusal.py::test_ac1_parse_gmd_refuses_a_non_empty_list_id_or_title[list-title-inline-lenient]
+FAILED tests/test_gmd_frontmatter_refusal.py::test_ac1_parse_gmd_refuses_a_non_empty_list_id_or_title[list-title-inline-memory]
+FAILED tests/test_gmd_frontmatter_refusal.py::test_ac1_parse_gmd_refuses_a_non_empty_list_id_or_title[list-title-items-strict]
+FAILED tests/test_gmd_frontmatter_refusal.py::test_ac1_parse_gmd_refuses_a_non_empty_list_id_or_title[list-title-items-lenient]
+FAILED tests/test_gmd_frontmatter_refusal.py::test_ac1_parse_gmd_refuses_a_non_empty_list_id_or_title[list-title-items-memory]
+FAILED tests/test_gmd_frontmatter_refusal.py::test_ac1_parse_gmd_refuses_a_non_empty_list_id_or_title[plain-list-title-strict]
+FAILED tests/test_gmd_frontmatter_refusal.py::test_ac1_parse_gmd_refuses_a_non_empty_list_id_or_title[plain-list-title-lenient]
+FAILED tests/test_gmd_frontmatter_refusal.py::test_ac1_parse_gmd_refuses_a_non_empty_list_id_or_title[plain-list-title-memory]
+FAILED tests/test_gmd_frontmatter_refusal.py::test_ac2_one_bad_file_is_skipped_and_named_and_the_batch_is_gmd_parsed[docs-strict-list-title]
+FAILED tests/test_gmd_frontmatter_refusal.py::test_ac2_one_bad_file_is_skipped_and_named_and_the_batch_is_gmd_parsed[docs-lenient-list-title]
+FAILED tests/test_gmd_frontmatter_refusal.py::test_ac2_one_bad_file_is_skipped_and_named_and_the_batch_is_gmd_parsed[as-memory-list-title]
+FAILED tests/test_gmd_frontmatter_refusal.py::test_ac2_one_bad_file_is_skipped_and_named_and_the_batch_is_gmd_parsed[plan-refresh-list-title]
+FAILED tests/test_gmd_frontmatter_refusal.py::test_ac9_the_lint_refuses_exactly_what_parse_gmd_refuses[list-title-inline]
+FAILED tests/test_gmd_frontmatter_refusal.py::test_ac9_the_lint_refuses_exactly_what_parse_gmd_refuses[list-title-items]
+FAILED tests/test_gmd_frontmatter_refusal.py::test_ac9_the_lint_refuses_exactly_what_parse_gmd_refuses[plain-list-title]
+FAILED tests/test_gmd_frontmatter_refusal.py::test_ac4_flush_queue_refuses_the_file_twice_keeps_its_rows_and_syncs_the_rest[list-title]
+17 failed, 31 passed in 6.87s
+exit 1

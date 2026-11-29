@@ -1,0 +1,40 @@
+# mini-lane slot=rmxtest1 sha=d3a92a8ca9b2f3be4a2fffed292b1693bb26b15a host=Todds-Mac-mini.local macOS 15.3.2 py=Python 3.14.10 start=2026-11-29 06:19:15 load={ 2.82 2.07 1.78 } nofile=65536
+pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest1/lane/runs/311-green-mut-m18.0msY/src/refmatrix as checked-hash (bug-037)
+F                                                                        [100%]
+=================================== FAILURES ===================================
+_ test_ac5_a_file_the_gmd_pass_itself_skips_is_refused_unstamped_and_refused_again _
+
+sync_env = <function sync_env.<locals>.make at 0x104c0c0f0>
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x1048b6520>
+
+    def test_ac5_a_file_the_gmd_pass_itself_skips_is_refused_unstamped_and_refused_again(
+            sync_env, monkeypatch):
+        """`#r2-sync-order` step 2: a path the GMD pass skips for a reason the pre-check does not know
+        (here `parse_gmd` raises for that one path: a registered double of the parser, a dependency
+        of the sync route) is in `gmd_refused`, is not stamped, and is refused again on the second
+        flush. RED at base: no `gmd_refused` key (the skip is silent). Kills mutation 18."""
+        _base, proj, root, p = sync_env("ac5p-")
+        a = p["a"]
+        real = ingest_gmd.parse_gmd
+    
+        def _parse_gmd(path, *args, **kw):
+            if Path(path).resolve() == a.resolve():
+                raise RuntimeError("injected parse failure (31.1 AC-5)")
+            return real(path, *args, **kw)
+        monkeypatch.setattr(ingest_gmd, "parse_gmd", _parse_gmd)
+        _w(a, _a(body="An edit the pass will skip."))
+        _w(p["c"], _other("cdoc", "c, edited: names quokka."))
+        syncmod.enqueue(root, [str(a), str(p["c"])])
+        for n in (1, 2):
+            r = _flush(root, proj)
+            refused = r.get("gmd_refused")
+>           assert refused and [x[0] for x in refused] == [str(a)], (
+                f"flush {n}: the path the GMD pass skipped is not in `gmd_refused`: {r}")
+E           AssertionError: flush 1: the path the GMD pass skipped is not in `gmd_refused`: {'added': 1, 'updated': 0, 'purged': 0, 'touched': 2, 'cancelled': False, 'vector_delete_failed': 0, 'memory_anchors_kept': 0, 'anchors_removed': 0, 'anchors_removed_names': [], 'memory_ownership_errors': [], 'gmd_refused': [], 'requeued': 0}
+E           assert ([])
+
+tests/test_gmd_frontmatter_refusal.py:653: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_gmd_frontmatter_refusal.py::test_ac5_a_file_the_gmd_pass_itself_skips_is_refused_unstamped_and_refused_again
+1 failed in 0.97s
+exit 1

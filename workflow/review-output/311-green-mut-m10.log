@@ -1,0 +1,211 @@
+# mini-lane slot=rmxtest1 sha=3430476a9529858045fae40856464b7eb1d11f7e host=Todds-Mac-mini.local macOS 15.3.2 py=Python 3.14.10 start=2026-11-29 06:18:15 load={ 2.12 1.86 1.69 } nofile=65536
+pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest1/lane/runs/311-green-mut-m10.GqVi/src/refmatrix as checked-hash (bug-037)
+.....FF.........FF......F..F.                                            [100%]
+=================================== FAILURES ===================================
+_ test_ac7_the_lint_names_a_list_id_or_title_on_line_1_with_no_traceback[list-title-inline] _
+
+gate = PosixPath('/private/tmp/rmx-3wj5fsnp/t/fmgate-biyyo1zc')
+scratch = PosixPath('/private/tmp/rmx-3wj5fsnp/t/fm-r003kcmk')
+case = 'list-title-inline'
+
+    @pytest.mark.parametrize("case", sorted(LINT_CASES))
+    def test_ac7_the_lint_names_a_list_id_or_title_on_line_1_with_no_traceback(gate, scratch, case):
+        """RED at base: a list `id:` (or `name:`) is a `TypeError` traceback out of `main._ingest`
+        naming no file; a list `title:` exits 0 with 0 errors. Kills mutations 10 (list title), 11
+        (the traceback returns) and 12 (the empty `title:` leg)."""
+        text, key = LINT_CASES[case]
+        alone = scratch / "alone"
+        _put(alone / "good.md", GOOD_DOC)
+        good_alone = [(i["line"], i["code"], i["msg"]) for i in _issues(_lint(gate, alone))]
+        d = scratch / "pair"
+        _put(d / "good.md", GOOD_DOC)
+        bad = _put(d / "bad.md", text)
+        r = _lint(gate, d)
+        out = r.stdout + r.stderr
+        assert "Traceback" not in out, f"the lint crashed:\n{out[-2000:]}"
+        hits = [i for i in _issues(r) if i["code"] == "bad-frontmatter-type"]
+        good_now = [(i["line"], i["code"], i["msg"]) for i in _issues(r)
+                    if Path(i["path"]).name == "good.md"]
+        assert good_now == good_alone, f"the good doc's issues changed: {good_alone} -> {good_now}"
+        if key is None:
+            assert not hits, f"an empty value is absent, not an error: {hits}"
+            return
+>       assert len(hits) == 1, f"expected one bad-frontmatter-type issue: {hits}\n{out[-2000:]}"
+E       AssertionError: expected one bad-frontmatter-type issue: []
+E         
+E         gmd lint: 2 files, 2 GMD docs, 0 errors, 0 warnings [phase 2 cross-doc]
+E         
+E       assert 0 == 1
+E        +  where 0 = len([])
+
+tests/test_gmd_frontmatter_refusal.py:719: AssertionError
+_ test_ac7_the_lint_names_a_list_id_or_title_on_line_1_with_no_traceback[list-title-items] _
+
+gate = PosixPath('/private/tmp/rmx-3wj5fsnp/t/fmgate-biyyo1zc')
+scratch = PosixPath('/private/tmp/rmx-3wj5fsnp/t/fm-_t3d_c26')
+case = 'list-title-items'
+
+    @pytest.mark.parametrize("case", sorted(LINT_CASES))
+    def test_ac7_the_lint_names_a_list_id_or_title_on_line_1_with_no_traceback(gate, scratch, case):
+        """RED at base: a list `id:` (or `name:`) is a `TypeError` traceback out of `main._ingest`
+        naming no file; a list `title:` exits 0 with 0 errors. Kills mutations 10 (list title), 11
+        (the traceback returns) and 12 (the empty `title:` leg)."""
+        text, key = LINT_CASES[case]
+        alone = scratch / "alone"
+        _put(alone / "good.md", GOOD_DOC)
+        good_alone = [(i["line"], i["code"], i["msg"]) for i in _issues(_lint(gate, alone))]
+        d = scratch / "pair"
+        _put(d / "good.md", GOOD_DOC)
+        bad = _put(d / "bad.md", text)
+        r = _lint(gate, d)
+        out = r.stdout + r.stderr
+        assert "Traceback" not in out, f"the lint crashed:\n{out[-2000:]}"
+        hits = [i for i in _issues(r) if i["code"] == "bad-frontmatter-type"]
+        good_now = [(i["line"], i["code"], i["msg"]) for i in _issues(r)
+                    if Path(i["path"]).name == "good.md"]
+        assert good_now == good_alone, f"the good doc's issues changed: {good_alone} -> {good_now}"
+        if key is None:
+            assert not hits, f"an empty value is absent, not an error: {hits}"
+            return
+>       assert len(hits) == 1, f"expected one bad-frontmatter-type issue: {hits}\n{out[-2000:]}"
+E       AssertionError: expected one bad-frontmatter-type issue: []
+E         
+E         gmd lint: 2 files, 2 GMD docs, 0 errors, 0 warnings [phase 2 cross-doc]
+E         
+E       assert 0 == 1
+E        +  where 0 = len([])
+
+tests/test_gmd_frontmatter_refusal.py:719: AssertionError
+_ test_ac9_the_lint_refuses_exactly_what_parse_gmd_refuses[list-title-inline] __
+
+gate = PosixPath('/private/tmp/rmx-3wj5fsnp/t/fmgate-biyyo1zc')
+scratch = PosixPath('/private/tmp/rmx-3wj5fsnp/t/fm-1ds3cmg_')
+shape = 'list-title-inline'
+
+    @pytest.mark.parametrize("shape", sorted(PARITY_SHAPES))
+    def test_ac9_the_lint_refuses_exactly_what_parse_gmd_refuses(gate, scratch, shape):
+        """`bad-frontmatter-type` for `id`/`title` iff `parse_gmd` raises `GmdFrontmatterError`, for
+        the strict, lenient and `memory_ids` parses, and both equal the shape's verdict. RED at base on
+        the list rows (the lint says nothing on a list title and crashes on a list id; the ingester
+        does not refuse). Kills mutations 9, 10 and 12."""
+        text, refused = PARITY_SHAPES[shape]
+        f = _put(scratch / "one" / f"{shape}.md", text)
+        r = _lint(gate, f)
+        lint_refuses = any(i["code"] == "bad-frontmatter-type" for i in _issues(r))
+        verdicts = {}
+        for mode in MODES:
+            try:
+                _parse(f, mode)
+                verdicts[mode] = False
+            except Exception as e:  # noqa: BLE001 -- the verdict is the class
+                verdicts[mode] = type(e).__name__ == "GmdFrontmatterError"
+        assert verdicts == {m: refused for m in MODES}, f"{shape}: parse_gmd refuses {verdicts}"
+>       assert lint_refuses == refused, (
+            f"{shape}: lint bad-frontmatter-type={lint_refuses}, parse_gmd refuses={refused}\n"
+            f"{(r.stdout + r.stderr)[-1500:]}")
+E       AssertionError: list-title-inline: lint bad-frontmatter-type=False, parse_gmd refuses=True
+E         
+E         gmd lint: 1 files, 1 GMD docs, 0 errors, 0 warnings [phase 1 doc-level]
+E         
+E       assert False == True
+
+tests/test_gmd_frontmatter_refusal.py:771: AssertionError
+__ test_ac9_the_lint_refuses_exactly_what_parse_gmd_refuses[list-title-items] __
+
+gate = PosixPath('/private/tmp/rmx-3wj5fsnp/t/fmgate-biyyo1zc')
+scratch = PosixPath('/private/tmp/rmx-3wj5fsnp/t/fm-mz3i3vlu')
+shape = 'list-title-items'
+
+    @pytest.mark.parametrize("shape", sorted(PARITY_SHAPES))
+    def test_ac9_the_lint_refuses_exactly_what_parse_gmd_refuses(gate, scratch, shape):
+        """`bad-frontmatter-type` for `id`/`title` iff `parse_gmd` raises `GmdFrontmatterError`, for
+        the strict, lenient and `memory_ids` parses, and both equal the shape's verdict. RED at base on
+        the list rows (the lint says nothing on a list title and crashes on a list id; the ingester
+        does not refuse). Kills mutations 9, 10 and 12."""
+        text, refused = PARITY_SHAPES[shape]
+        f = _put(scratch / "one" / f"{shape}.md", text)
+        r = _lint(gate, f)
+        lint_refuses = any(i["code"] == "bad-frontmatter-type" for i in _issues(r))
+        verdicts = {}
+        for mode in MODES:
+            try:
+                _parse(f, mode)
+                verdicts[mode] = False
+            except Exception as e:  # noqa: BLE001 -- the verdict is the class
+                verdicts[mode] = type(e).__name__ == "GmdFrontmatterError"
+        assert verdicts == {m: refused for m in MODES}, f"{shape}: parse_gmd refuses {verdicts}"
+>       assert lint_refuses == refused, (
+            f"{shape}: lint bad-frontmatter-type={lint_refuses}, parse_gmd refuses={refused}\n"
+            f"{(r.stdout + r.stderr)[-1500:]}")
+E       AssertionError: list-title-items: lint bad-frontmatter-type=False, parse_gmd refuses=True
+E         
+E         gmd lint: 1 files, 1 GMD docs, 0 errors, 0 warnings [phase 1 doc-level]
+E         
+E       assert False == True
+
+tests/test_gmd_frontmatter_refusal.py:771: AssertionError
+__ test_ac9_the_lint_refuses_exactly_what_parse_gmd_refuses[plain-list-title] __
+
+gate = PosixPath('/private/tmp/rmx-3wj5fsnp/t/fmgate-biyyo1zc')
+scratch = PosixPath('/private/tmp/rmx-3wj5fsnp/t/fm-hgj5_gdt')
+shape = 'plain-list-title'
+
+    @pytest.mark.parametrize("shape", sorted(PARITY_SHAPES))
+    def test_ac9_the_lint_refuses_exactly_what_parse_gmd_refuses(gate, scratch, shape):
+        """`bad-frontmatter-type` for `id`/`title` iff `parse_gmd` raises `GmdFrontmatterError`, for
+        the strict, lenient and `memory_ids` parses, and both equal the shape's verdict. RED at base on
+        the list rows (the lint says nothing on a list title and crashes on a list id; the ingester
+        does not refuse). Kills mutations 9, 10 and 12."""
+        text, refused = PARITY_SHAPES[shape]
+        f = _put(scratch / "one" / f"{shape}.md", text)
+        r = _lint(gate, f)
+        lint_refuses = any(i["code"] == "bad-frontmatter-type" for i in _issues(r))
+        verdicts = {}
+        for mode in MODES:
+            try:
+                _parse(f, mode)
+                verdicts[mode] = False
+            except Exception as e:  # noqa: BLE001 -- the verdict is the class
+                verdicts[mode] = type(e).__name__ == "GmdFrontmatterError"
+        assert verdicts == {m: refused for m in MODES}, f"{shape}: parse_gmd refuses {verdicts}"
+>       assert lint_refuses == refused, (
+            f"{shape}: lint bad-frontmatter-type={lint_refuses}, parse_gmd refuses={refused}\n"
+            f"{(r.stdout + r.stderr)[-1500:]}")
+E       AssertionError: plain-list-title: lint bad-frontmatter-type=False, parse_gmd refuses=True
+E         /private/tmp/rmx-3wj5fsnp/t/fm-hgj5_gdt/one/plain-list-title.md:1: error: [no-gmd-version] no `gmd:` key — file not recognized as GMD, so its anchors, wikilinks and `rel:` edges are NOT checked. Add `gmd: "0.1"` frontmatter, or opt out on line 1 with `<!-- not-gmd: <reason> -->`
+E         
+E         gmd lint: 1 files, 0 GMD docs, 1 errors, 0 warnings [phase 1 doc-level]
+E         
+E       assert False == True
+
+tests/test_gmd_frontmatter_refusal.py:771: AssertionError
+_ test_ac10_both_sides_refuse_so_the_parity_step_adds_nothing[gmd-list-title] __
+
+gate = PosixPath('/private/tmp/rmx-3wj5fsnp/t/fmgate-biyyo1zc')
+case = 'gmd-list-title'
+
+    @pytest.mark.parametrize("case", sorted(PARITY_FILES))
+    def test_ac10_both_sides_refuse_so_the_parity_step_adds_nothing(gate, case):
+        """(i) Both refuse: the lint's error line is the report; the parity step reports nothing for
+        the file (no `[frontmatter-parity]`, no `[parity-parse-fail]`) and exits 0. RED at base: the
+        lint does not refuse the file."""
+        d = gate / "docs" / f"par-{case}"
+        f = _put(d / f"{case}.md", PARITY_FILES[case])
+        lint = _lint(gate, d)
+>       assert any(i["code"] == "bad-frontmatter-type" and Path(i["path"]).name == f.name
+                   for i in _issues(lint)), f"the lint does not refuse {f.name}:\n{lint.stdout}"
+E       AssertionError: the lint does not refuse gmd-list-title.md:
+E         
+E       assert False
+E        +  where False = any(<generator object test_ac10_both_sides_refuse_so_the_parity_step_adds_nothing.<locals>.<genexpr> at 0x104893c40>)
+
+tests/test_gmd_frontmatter_refusal.py:822: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_gmd_frontmatter_refusal.py::test_ac7_the_lint_names_a_list_id_or_title_on_line_1_with_no_traceback[list-title-inline]
+FAILED tests/test_gmd_frontmatter_refusal.py::test_ac7_the_lint_names_a_list_id_or_title_on_line_1_with_no_traceback[list-title-items]
+FAILED tests/test_gmd_frontmatter_refusal.py::test_ac9_the_lint_refuses_exactly_what_parse_gmd_refuses[list-title-inline]
+FAILED tests/test_gmd_frontmatter_refusal.py::test_ac9_the_lint_refuses_exactly_what_parse_gmd_refuses[list-title-items]
+FAILED tests/test_gmd_frontmatter_refusal.py::test_ac9_the_lint_refuses_exactly_what_parse_gmd_refuses[plain-list-title]
+FAILED tests/test_gmd_frontmatter_refusal.py::test_ac10_both_sides_refuse_so_the_parity_step_adds_nothing[gmd-list-title]
+6 failed, 23 passed in 4.01s
+exit 1

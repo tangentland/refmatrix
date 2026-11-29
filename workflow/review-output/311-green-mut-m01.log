@@ -1,0 +1,805 @@
+# mini-lane slot=rmxtest1 sha=77df2d117cc714d03de29188b38682048993d51f host=Todds-Mac-mini.local macOS 15.3.2 py=Python 3.14.10 start=2026-11-29 06:13:01 load={ 2.51 2.03 1.66 } nofile=65536
+pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest1/lane/runs/311-green-mut-m01.qy5W/src/refmatrix as checked-hash (bug-037)
+FFFFFF......FFF...F.F.F.F........FF.......F...                           [100%]
+=================================== FAILURES ===================================
+_ test_ac1_parse_gmd_refuses_a_non_empty_list_id_or_title[list-id-inline-strict] _
+
+scratch = PosixPath('/private/tmp/rmx-n513sr64/t/fm-_6hm2u3y')
+shape = 'list-id-inline', mode = 'strict'
+
+    @pytest.mark.parametrize("mode", MODES)
+    @pytest.mark.parametrize("shape", sorted(REFUSED))
+    def test_ac1_parse_gmd_refuses_a_non_empty_list_id_or_title(scratch, shape, mode):
+        """RED at base: `DID NOT RAISE` (the parser returns `doc_id=['a', 'b']`)."""
+        text, key = REFUSED[shape]
+        p = _put(scratch / f"{shape}.md", text)
+>       with pytest.raises(ValueError) as ei:
+             ^^^^^^^^^^^^^^^^^^^^^^^^^
+E       Failed: DID NOT RAISE <class 'ValueError'>
+
+tests/test_gmd_frontmatter_refusal.py:142: Failed
+_ test_ac1_parse_gmd_refuses_a_non_empty_list_id_or_title[list-id-inline-lenient] _
+
+scratch = PosixPath('/private/tmp/rmx-n513sr64/t/fm-sqgychp3')
+shape = 'list-id-inline', mode = 'lenient'
+
+    @pytest.mark.parametrize("mode", MODES)
+    @pytest.mark.parametrize("shape", sorted(REFUSED))
+    def test_ac1_parse_gmd_refuses_a_non_empty_list_id_or_title(scratch, shape, mode):
+        """RED at base: `DID NOT RAISE` (the parser returns `doc_id=['a', 'b']`)."""
+        text, key = REFUSED[shape]
+        p = _put(scratch / f"{shape}.md", text)
+>       with pytest.raises(ValueError) as ei:
+             ^^^^^^^^^^^^^^^^^^^^^^^^^
+E       Failed: DID NOT RAISE <class 'ValueError'>
+
+tests/test_gmd_frontmatter_refusal.py:142: Failed
+_ test_ac1_parse_gmd_refuses_a_non_empty_list_id_or_title[list-id-inline-memory] _
+
+scratch = PosixPath('/private/tmp/rmx-n513sr64/t/fm-ihbsny_z')
+shape = 'list-id-inline', mode = 'memory'
+
+    @pytest.mark.parametrize("mode", MODES)
+    @pytest.mark.parametrize("shape", sorted(REFUSED))
+    def test_ac1_parse_gmd_refuses_a_non_empty_list_id_or_title(scratch, shape, mode):
+        """RED at base: `DID NOT RAISE` (the parser returns `doc_id=['a', 'b']`)."""
+        text, key = REFUSED[shape]
+        p = _put(scratch / f"{shape}.md", text)
+>       with pytest.raises(ValueError) as ei:
+             ^^^^^^^^^^^^^^^^^^^^^^^^^
+E       Failed: DID NOT RAISE <class 'ValueError'>
+
+tests/test_gmd_frontmatter_refusal.py:142: Failed
+_ test_ac1_parse_gmd_refuses_a_non_empty_list_id_or_title[list-id-items-strict] _
+
+scratch = PosixPath('/private/tmp/rmx-n513sr64/t/fm-zaug7_hi')
+shape = 'list-id-items', mode = 'strict'
+
+    @pytest.mark.parametrize("mode", MODES)
+    @pytest.mark.parametrize("shape", sorted(REFUSED))
+    def test_ac1_parse_gmd_refuses_a_non_empty_list_id_or_title(scratch, shape, mode):
+        """RED at base: `DID NOT RAISE` (the parser returns `doc_id=['a', 'b']`)."""
+        text, key = REFUSED[shape]
+        p = _put(scratch / f"{shape}.md", text)
+>       with pytest.raises(ValueError) as ei:
+             ^^^^^^^^^^^^^^^^^^^^^^^^^
+E       Failed: DID NOT RAISE <class 'ValueError'>
+
+tests/test_gmd_frontmatter_refusal.py:142: Failed
+_ test_ac1_parse_gmd_refuses_a_non_empty_list_id_or_title[list-id-items-lenient] _
+
+scratch = PosixPath('/private/tmp/rmx-n513sr64/t/fm-889ay9tr')
+shape = 'list-id-items', mode = 'lenient'
+
+    @pytest.mark.parametrize("mode", MODES)
+    @pytest.mark.parametrize("shape", sorted(REFUSED))
+    def test_ac1_parse_gmd_refuses_a_non_empty_list_id_or_title(scratch, shape, mode):
+        """RED at base: `DID NOT RAISE` (the parser returns `doc_id=['a', 'b']`)."""
+        text, key = REFUSED[shape]
+        p = _put(scratch / f"{shape}.md", text)
+>       with pytest.raises(ValueError) as ei:
+             ^^^^^^^^^^^^^^^^^^^^^^^^^
+E       Failed: DID NOT RAISE <class 'ValueError'>
+
+tests/test_gmd_frontmatter_refusal.py:142: Failed
+_ test_ac1_parse_gmd_refuses_a_non_empty_list_id_or_title[list-id-items-memory] _
+
+scratch = PosixPath('/private/tmp/rmx-n513sr64/t/fm-qv6v_wp5')
+shape = 'list-id-items', mode = 'memory'
+
+    @pytest.mark.parametrize("mode", MODES)
+    @pytest.mark.parametrize("shape", sorted(REFUSED))
+    def test_ac1_parse_gmd_refuses_a_non_empty_list_id_or_title(scratch, shape, mode):
+        """RED at base: `DID NOT RAISE` (the parser returns `doc_id=['a', 'b']`)."""
+        text, key = REFUSED[shape]
+        p = _put(scratch / f"{shape}.md", text)
+>       with pytest.raises(ValueError) as ei:
+             ^^^^^^^^^^^^^^^^^^^^^^^^^
+E       Failed: DID NOT RAISE <class 'ValueError'>
+
+tests/test_gmd_frontmatter_refusal.py:142: Failed
+_ test_ac1_parse_gmd_refuses_a_non_empty_list_id_or_title[plain-list-id-strict] _
+
+scratch = PosixPath('/private/tmp/rmx-n513sr64/t/fm-ekj8vyor')
+shape = 'plain-list-id', mode = 'strict'
+
+    @pytest.mark.parametrize("mode", MODES)
+    @pytest.mark.parametrize("shape", sorted(REFUSED))
+    def test_ac1_parse_gmd_refuses_a_non_empty_list_id_or_title(scratch, shape, mode):
+        """RED at base: `DID NOT RAISE` (the parser returns `doc_id=['a', 'b']`)."""
+        text, key = REFUSED[shape]
+        p = _put(scratch / f"{shape}.md", text)
+>       with pytest.raises(ValueError) as ei:
+             ^^^^^^^^^^^^^^^^^^^^^^^^^
+E       Failed: DID NOT RAISE <class 'ValueError'>
+
+tests/test_gmd_frontmatter_refusal.py:142: Failed
+_ test_ac1_parse_gmd_refuses_a_non_empty_list_id_or_title[plain-list-id-lenient] _
+
+scratch = PosixPath('/private/tmp/rmx-n513sr64/t/fm-t9fs0wnu')
+shape = 'plain-list-id', mode = 'lenient'
+
+    @pytest.mark.parametrize("mode", MODES)
+    @pytest.mark.parametrize("shape", sorted(REFUSED))
+    def test_ac1_parse_gmd_refuses_a_non_empty_list_id_or_title(scratch, shape, mode):
+        """RED at base: `DID NOT RAISE` (the parser returns `doc_id=['a', 'b']`)."""
+        text, key = REFUSED[shape]
+        p = _put(scratch / f"{shape}.md", text)
+>       with pytest.raises(ValueError) as ei:
+             ^^^^^^^^^^^^^^^^^^^^^^^^^
+E       Failed: DID NOT RAISE <class 'ValueError'>
+
+tests/test_gmd_frontmatter_refusal.py:142: Failed
+_ test_ac1_parse_gmd_refuses_a_non_empty_list_id_or_title[plain-list-id-memory] _
+
+scratch = PosixPath('/private/tmp/rmx-n513sr64/t/fm-30jime3v')
+shape = 'plain-list-id', mode = 'memory'
+
+    @pytest.mark.parametrize("mode", MODES)
+    @pytest.mark.parametrize("shape", sorted(REFUSED))
+    def test_ac1_parse_gmd_refuses_a_non_empty_list_id_or_title(scratch, shape, mode):
+        """RED at base: `DID NOT RAISE` (the parser returns `doc_id=['a', 'b']`)."""
+        text, key = REFUSED[shape]
+        p = _put(scratch / f"{shape}.md", text)
+>       with pytest.raises(ValueError) as ei:
+             ^^^^^^^^^^^^^^^^^^^^^^^^^
+E       Failed: DID NOT RAISE <class 'ValueError'>
+
+tests/test_gmd_frontmatter_refusal.py:142: Failed
+_ test_ac2_one_bad_file_is_skipped_and_named_and_the_batch_is_gmd_parsed[docs-strict-list-id] _
+
+scratch = PosixPath('/private/tmp/rmx-n513sr64/t/fm-fhf3qt4f')
+route = 'docs-strict', bad = 'list-id'
+
+    @pytest.mark.parametrize("bad", ["list-id", "list-title"])
+    @pytest.mark.parametrize("route", ["docs-strict", "docs-lenient", "as-memory", "plan-refresh"])
+    def test_ac2_one_bad_file_is_skipped_and_named_and_the_batch_is_gmd_parsed(scratch, route, bad):
+        """RED at base: the `TypeError` of `#baseline-raise-table` out of `ingest_gmd_paths` (list id:
+        `cannot use 'list' as a dict key`; list title: `expected string or bytes-like object`)."""
+        d = scratch / "tree"
+        for name, i in GOOD.items():
+            _put(d / f"{name}.md", _good(name, i))
+        badp = _put(d / "bad.md", BAD[bad])
+        paths = sorted(d.glob("*.md"))
+        root = scratch / ".refmatrix"
+        s = Store(root)
+        s.init()
+        try:
+            if route == "plan-refresh":
+                st = ingest_gmd.plan_memory_refresh(s, paths, project_root=d)
+            else:
+>               st = ingest_gmd.ingest_gmd_paths(
+                    s, paths, as_memory=route == "as-memory", lenient=route == "docs-lenient",
+                    project_root=d)
+
+tests/test_gmd_frontmatter_refusal.py:223: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+store = <refmatrix.store.Store object at 0x111240e90>
+paths = [PosixPath('/private/tmp/rmx-n513sr64/t/fm-fhf3qt4f/tree/bad.md'), PosixPath('/private/tmp/rmx-n513sr64/t/fm-fhf3qt4f/...'/private/tmp/rmx-n513sr64/t/fm-fhf3qt4f/tree/g1.md'), PosixPath('/private/tmp/rmx-n513sr64/t/fm-fhf3qt4f/tree/g2.md')]
+verbose = False, yield_lock = None, yield_every = 10, as_memory = False
+memory_mtype_default = 'curated', progress_cb = None, lenient = False
+project_root = PosixPath('/private/tmp/rmx-n513sr64/t/fm-fhf3qt4f/tree')
+marker_roots = None
+
+    def ingest_gmd_paths(
+        store: Store, paths: list[Path], verbose: bool = False,
+        yield_lock: Callable[[], None] | None = None,
+        yield_every: int = 10,
+        as_memory: bool = False,
+        memory_mtype_default: str = "curated",
+        progress_cb: Callable[[str, int, int, Path], None] | None = None,
+        lenient: bool = False,
+        project_root: "Path | None" = None,
+        marker_roots: "Iterable[Path] | None" = None,
+    ) -> IngestStats:
+        """Two-pass ingest: parse all docs first (build id table), then link.
+    
+        Two-pass so cross-doc `[[doc-id#anchor]]` references resolve against the
+        full set being ingested in this call, not just docs seen earlier.
+    
+        `yield_lock`: optional callable invoked every `yield_every` docs in
+        each pass. The daemon passes a callback that releases + reacquires its
+        `_store_lock` so CLI ops can interleave during a long ingest. Without
+        this, a multi-thousand-file ingest holds the lock the entire time and
+        `rmx query`, `rmx stats`, etc. queue behind it until completion. See
+        daemon `_op_ingest_gmd` for the standard daemon callback.
+    
+        `as_memory`: when True, each doc-level entity is registered as
+        `kind=memory` and a memory_content sidecar is upserted from the doc
+        body + frontmatter. This is the path curated `.md` memories take
+        so they participate in `rmx memory recall`. Node-level anchors stay
+        `kind=concept` regardless — they're still graph-citation points,
+        not memory bodies. The frontmatter's `metadata.type` becomes the
+        memory mtype (falls back to `memory_mtype_default`).
+    
+        `marker_roots`: the bridge's targets -- the memdirs it was pointed at. The
+        `.memory-layout` lookup stops there (task 26.2 r1 #m-3, ADR-0005 #marker);
+        see `_OrganisedDirs`. Only read when `as_memory`.
+        """
+        stats = IngestStats()
+    
+        # Resolved once per run, not per node: `phrases_enabled()` reads the
+        # environment and both emission sites sit inside the per-doc loop.
+        from refmatrix.ingest import phrases_enabled
+        _phrases_on = phrases_enabled()
+    
+        # Intra-doc lock-yield cadence. `yield_lock` fires between DOCS, but a
+        # single huge doc (e.g. a live session transcript with thousands of
+        # nodes) would otherwise hold `_store_lock` for its entire node loop —
+        # long enough to time out CLI pings and stall every queued write. Tick
+        # the same yield callback every N node-ops so one giant file can't
+        # monopolize the writer. Same safety as the inter-doc yield (per-batch
+        # commits; no open transaction spans the release).
+        import os as _os
+        node_yield_every = max(1, int(
+            _os.environ.get("RMX_INGEST_NODE_YIELD_EVERY", "200") or "200"
+        ))
+        _node_ops = [0]
+    
+        def _node_tick() -> None:
+            if yield_lock is None:
+                return
+            _node_ops[0] += 1
+            if _node_ops[0] % node_yield_every == 0:
+                yield_lock()
+    
+        # ---- pass 1: parse + register entities -------------------------------
+        docs: list[GmdDoc] = []
+        eid_by_name: dict[str, int] = {}
+        # Doc-level entity ids, indexed by doc_id. Kept separate from
+        # `eid_by_name` because that map is overwritten by the `__root__`
+        # anchor (its `_entity_name` collapses to the bare doc_id). Pass2's
+        # resume marker writes the file hash onto THIS eid — the
+        # memory/doc-kind row — not the concept eid that ends up under the
+        # same key in `eid_by_name`.
+        doc_level_eid: dict[str, int] = {}
+        pass1_processed = 0
+        # The resume gate must look at the kind THIS ingest produces: a file
+        # ingested earlier as a doc is not "already bridged" for a memory run
+        # (ch-bsd plan-5 #s-3 follow-up: the bridge after a plain doc ingest over
+        # the memory dir created no memory rows because the doc row's hash
+        # matched).
+        skip_lookup_kinds = ("memory",) if as_memory else ("doc",)
+        # Map doc_id -> SHA1 of the file content captured at pass1 entry.
+        # Used by pass2's final per-file step to mark the entity as fully
+        # ingested with this content. Recorded once at the START so a
+        # concurrent file edit during ingest doesn't pollute the marker.
+        file_hashes: dict[str, str] = {}
+        # Files we recognize as "fully ingested with this content" — both
+        # passes skip work for these. Just register the entity id in
+        # `eid_by_name` so cross-doc wikilink resolution still finds them.
+        skip_docs: set[str] = set()
+        # The files pass 1 (re)wrote, for the removal step after it (task 31.1 R6).
+        rederived: list[tuple[Path, str, GmdDoc]] = []
+    
+        # Parse first, write second (task 26.2 AC-4): a contested id must be known
+        # before EITHER claimant is written, or the last file walked silently wins.
+        entries: list = []
+        if as_memory:
+            entries = _parse_memory_walk(paths, stats, project_root=project_root,
+                                         verbose=verbose)
+        else:
+            for path in paths:
+                # Resume fast path: if an entity for this doc already exists
+                # with a matching gmd_content_hash, skip both passes. The hash
+                # is only set at the END of pass2, so a partial prior ingest
+                # leaves the hash unset and we re-process.
+                try:
+                    current_hash = _doc_content_hash(path)
+                except Exception:
+                    current_hash = ""
+                try:
+                    doc = parse_gmd(path, lenient=lenient, project_root=project_root)
+                except Exception as e:
+                    # Counted AND named in the report (plan-5 task 5.1).
+                    stats.skipped_unparseable.append((path, f"{type(e).__name__}: {e}"))
+                    if verbose:
+                        print(f"  skip {path}: {type(e).__name__}: {e}")
+                    continue
+                if doc is None:
+                    stats.skipped_non_gmd += 1
+                    continue
+                entries.append((path, doc, current_hash))
+    
+        # The memory gate's inputs (task 26.2): each file's id row, read once; the
+        # id rows of the whole walk (never refreshed as some other file's legacy
+        # row); the organised-dir test (AC-3b); the old-path index (AC-1b).
+        mem_rows: dict[str, "_MemRow | None"] = {}
+        walk_eids: set[int] = set()
+        organised = _OrganisedDirs(marker_roots)
+        path_index = _SourcePathIndex(store, None)
+        if as_memory:
+            mem_rows = {doc.doc_id: _memory_row(store, doc.doc_id) for _p, doc, _h in entries}
+            walk_eids = {r.eid for r in mem_rows.values() if r is not None}
+    
+        for path, doc, current_hash in entries:
+            gate: "_GateDecision | None" = None
+            path_aware = False
+            resolved_path = str(Path(path).resolve())
+            if as_memory:
+                path_aware = organised(path)
+                gate = _memory_gate(mem_rows.get(doc.doc_id), current_hash, resolved_path,
+                                    path_aware=path_aware, path_map=None, index=path_index,
+                                    walk_eids=walk_eids)
+                if current_hash:
+                    file_hashes[doc.doc_id] = current_hash
+                row = mem_rows.get(doc.doc_id)
+                if gate.skip and row is not None:
+                    # Unchanged (hash, and in an organised dir the literal path):
+                    # register the id for pass-2 cross-refs and write nothing.
+                    stats.skipped_unchanged += 1
+                    docs.append(doc)
+                    stats.docs += 1
+                    eid_by_name[doc.doc_id] = row.eid
+                    doc_level_eid[doc.doc_id] = row.eid
+                    skip_docs.add(doc.doc_id)
+                    pass1_processed += 1
+                    if progress_cb is not None:
+                        progress_cb("pass1-skip", pass1_processed, len(paths), path)
+                    continue
+                _count_term(stats, gate)
+            elif current_hash:
+>               file_hashes[doc.doc_id] = current_hash
+                ^^^^^^^^^^^^^^^^^^^^^^^
+E               TypeError: cannot use 'list' as a dict key (unhashable type: 'list')
+
+src/refmatrix/ingest_gmd.py:1733: TypeError
+_ test_ac2_one_bad_file_is_skipped_and_named_and_the_batch_is_gmd_parsed[docs-lenient-list-id] _
+
+scratch = PosixPath('/private/tmp/rmx-n513sr64/t/fm-c5u9gv_x')
+route = 'docs-lenient', bad = 'list-id'
+
+    @pytest.mark.parametrize("bad", ["list-id", "list-title"])
+    @pytest.mark.parametrize("route", ["docs-strict", "docs-lenient", "as-memory", "plan-refresh"])
+    def test_ac2_one_bad_file_is_skipped_and_named_and_the_batch_is_gmd_parsed(scratch, route, bad):
+        """RED at base: the `TypeError` of `#baseline-raise-table` out of `ingest_gmd_paths` (list id:
+        `cannot use 'list' as a dict key`; list title: `expected string or bytes-like object`)."""
+        d = scratch / "tree"
+        for name, i in GOOD.items():
+            _put(d / f"{name}.md", _good(name, i))
+        badp = _put(d / "bad.md", BAD[bad])
+        paths = sorted(d.glob("*.md"))
+        root = scratch / ".refmatrix"
+        s = Store(root)
+        s.init()
+        try:
+            if route == "plan-refresh":
+                st = ingest_gmd.plan_memory_refresh(s, paths, project_root=d)
+            else:
+>               st = ingest_gmd.ingest_gmd_paths(
+                    s, paths, as_memory=route == "as-memory", lenient=route == "docs-lenient",
+                    project_root=d)
+
+tests/test_gmd_frontmatter_refusal.py:223: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+store = <refmatrix.store.Store object at 0x1120683e0>
+paths = [PosixPath('/private/tmp/rmx-n513sr64/t/fm-c5u9gv_x/tree/bad.md'), PosixPath('/private/tmp/rmx-n513sr64/t/fm-c5u9gv_x/...'/private/tmp/rmx-n513sr64/t/fm-c5u9gv_x/tree/g1.md'), PosixPath('/private/tmp/rmx-n513sr64/t/fm-c5u9gv_x/tree/g2.md')]
+verbose = False, yield_lock = None, yield_every = 10, as_memory = False
+memory_mtype_default = 'curated', progress_cb = None, lenient = True
+project_root = PosixPath('/private/tmp/rmx-n513sr64/t/fm-c5u9gv_x/tree')
+marker_roots = None
+
+    def ingest_gmd_paths(
+        store: Store, paths: list[Path], verbose: bool = False,
+        yield_lock: Callable[[], None] | None = None,
+        yield_every: int = 10,
+        as_memory: bool = False,
+        memory_mtype_default: str = "curated",
+        progress_cb: Callable[[str, int, int, Path], None] | None = None,
+        lenient: bool = False,
+        project_root: "Path | None" = None,
+        marker_roots: "Iterable[Path] | None" = None,
+    ) -> IngestStats:
+        """Two-pass ingest: parse all docs first (build id table), then link.
+    
+        Two-pass so cross-doc `[[doc-id#anchor]]` references resolve against the
+        full set being ingested in this call, not just docs seen earlier.
+    
+        `yield_lock`: optional callable invoked every `yield_every` docs in
+        each pass. The daemon passes a callback that releases + reacquires its
+        `_store_lock` so CLI ops can interleave during a long ingest. Without
+        this, a multi-thousand-file ingest holds the lock the entire time and
+        `rmx query`, `rmx stats`, etc. queue behind it until completion. See
+        daemon `_op_ingest_gmd` for the standard daemon callback.
+    
+        `as_memory`: when True, each doc-level entity is registered as
+        `kind=memory` and a memory_content sidecar is upserted from the doc
+        body + frontmatter. This is the path curated `.md` memories take
+        so they participate in `rmx memory recall`. Node-level anchors stay
+        `kind=concept` regardless — they're still graph-citation points,
+        not memory bodies. The frontmatter's `metadata.type` becomes the
+        memory mtype (falls back to `memory_mtype_default`).
+    
+        `marker_roots`: the bridge's targets -- the memdirs it was pointed at. The
+        `.memory-layout` lookup stops there (task 26.2 r1 #m-3, ADR-0005 #marker);
+        see `_OrganisedDirs`. Only read when `as_memory`.
+        """
+        stats = IngestStats()
+    
+        # Resolved once per run, not per node: `phrases_enabled()` reads the
+        # environment and both emission sites sit inside the per-doc loop.
+        from refmatrix.ingest import phrases_enabled
+        _phrases_on = phrases_enabled()
+    
+        # Intra-doc lock-yield cadence. `yield_lock` fires between DOCS, but a
+        # single huge doc (e.g. a live session transcript with thousands of
+        # nodes) would otherwise hold `_store_lock` for its entire node loop —
+        # long enough to time out CLI pings and stall every queued write. Tick
+        # the same yield callback every N node-ops so one giant file can't
+        # monopolize the writer. Same safety as the inter-doc yield (per-batch
+        # commits; no open transaction spans the release).
+        import os as _os
+        node_yield_every = max(1, int(
+            _os.environ.get("RMX_INGEST_NODE_YIELD_EVERY", "200") or "200"
+        ))
+        _node_ops = [0]
+    
+        def _node_tick() -> None:
+            if yield_lock is None:
+                return
+            _node_ops[0] += 1
+            if _node_ops[0] % node_yield_every == 0:
+                yield_lock()
+    
+        # ---- pass 1: parse + register entities -------------------------------
+        docs: list[GmdDoc] = []
+        eid_by_name: dict[str, int] = {}
+        # Doc-level entity ids, indexed by doc_id. Kept separate from
+        # `eid_by_name` because that map is overwritten by the `__root__`
+        # anchor (its `_entity_name` collapses to the bare doc_id). Pass2's
+        # resume marker writes the file hash onto THIS eid — the
+        # memory/doc-kind row — not the concept eid that ends up under the
+        # same key in `eid_by_name`.
+        doc_level_eid: dict[str, int] = {}
+        pass1_processed = 0
+        # The resume gate must look at the kind THIS ingest produces: a file
+        # ingested earlier as a doc is not "already bridged" for a memory run
+        # (ch-bsd plan-5 #s-3 follow-up: the bridge after a plain doc ingest over
+        # the memory dir created no memory rows because the doc row's hash
+        # matched).
+        skip_lookup_kinds = ("memory",) if as_memory else ("doc",)
+        # Map doc_id -> SHA1 of the file content captured at pass1 entry.
+        # Used by pass2's final per-file step to mark the entity as fully
+        # ingested with this content. Recorded once at the START so a
+        # concurrent file edit during ingest doesn't pollute the marker.
+        file_hashes: dict[str, str] = {}
+        # Files we recognize as "fully ingested with this content" — both
+        # passes skip work for these. Just register the entity id in
+        # `eid_by_name` so cross-doc wikilink resolution still finds them.
+        skip_docs: set[str] = set()
+        # The files pass 1 (re)wrote, for the removal step after it (task 31.1 R6).
+        rederived: list[tuple[Path, str, GmdDoc]] = []
+    
+        # Parse first, write second (task 26.2 AC-4): a contested id must be known
+        # before EITHER claimant is written, or the last file walked silently wins.
+        entries: list = []
+        if as_memory:
+            entries = _parse_memory_walk(paths, stats, project_root=project_root,
+                                         verbose=verbose)
+        else:
+            for path in paths:
+                # Resume fast path: if an entity for this doc already exists
+                # with a matching gmd_content_hash, skip both passes. The hash
+                # is only set at the END of pass2, so a partial prior ingest
+                # leaves the hash unset and we re-process.
+                try:
+                    current_hash = _doc_content_hash(path)
+                except Exception:
+                    current_hash = ""
+                try:
+                    doc = parse_gmd(path, lenient=lenient, project_root=project_root)
+                except Exception as e:
+                    # Counted AND named in the report (plan-5 task 5.1).
+                    stats.skipped_unparseable.append((path, f"{type(e).__name__}: {e}"))
+                    if verbose:
+                        print(f"  skip {path}: {type(e).__name__}: {e}")
+                    continue
+                if doc is None:
+                    stats.skipped_non_gmd += 1
+                    continue
+                entries.append((path, doc, current_hash))
+    
+        # The memory gate's inputs (task 26.2): each file's id row, read once; the
+        # id rows of the whole walk (never refreshed as some other file's legacy
+        # row); the organised-dir test (AC-3b); the old-path index (AC-1b).
+        mem_rows: dict[str, "_MemRow | None"] = {}
+        walk_eids: set[int] = set()
+        organised = _OrganisedDirs(marker_roots)
+        path_index = _SourcePathIndex(store, None)
+        if as_memory:
+            mem_rows = {doc.doc_id: _memory_row(store, doc.doc_id) for _p, doc, _h in entries}
+            walk_eids = {r.eid for r in mem_rows.values() if r is not None}
+    
+        for path, doc, current_hash in entries:
+            gate: "_GateDecision | None" = None
+            path_aware = False
+            resolved_path = str(Path(path).resolve())
+            if as_memory:
+                path_aware = organised(path)
+                gate = _memory_gate(mem_rows.get(doc.doc_id), current_hash, resolved_path,
+                                    path_aware=path_aware, path_map=None, index=path_index,
+                                    walk_eids=walk_eids)
+                if current_hash:
+                    file_hashes[doc.doc_id] = current_hash
+                row = mem_rows.get(doc.doc_id)
+                if gate.skip and row is not None:
+                    # Unchanged (hash, and in an organised dir the literal path):
+                    # register the id for pass-2 cross-refs and write nothing.
+                    stats.skipped_unchanged += 1
+                    docs.append(doc)
+                    stats.docs += 1
+                    eid_by_name[doc.doc_id] = row.eid
+                    doc_level_eid[doc.doc_id] = row.eid
+                    skip_docs.add(doc.doc_id)
+                    pass1_processed += 1
+                    if progress_cb is not None:
+                        progress_cb("pass1-skip", pass1_processed, len(paths), path)
+                    continue
+                _count_term(stats, gate)
+            elif current_hash:
+>               file_hashes[doc.doc_id] = current_hash
+                ^^^^^^^^^^^^^^^^^^^^^^^
+E               TypeError: cannot use 'list' as a dict key (unhashable type: 'list')
+
+src/refmatrix/ingest_gmd.py:1733: TypeError
+_ test_ac2_one_bad_file_is_skipped_and_named_and_the_batch_is_gmd_parsed[as-memory-list-id] _
+
+scratch = PosixPath('/private/tmp/rmx-n513sr64/t/fm-0265zou9')
+route = 'as-memory', bad = 'list-id'
+
+    @pytest.mark.parametrize("bad", ["list-id", "list-title"])
+    @pytest.mark.parametrize("route", ["docs-strict", "docs-lenient", "as-memory", "plan-refresh"])
+    def test_ac2_one_bad_file_is_skipped_and_named_and_the_batch_is_gmd_parsed(scratch, route, bad):
+        """RED at base: the `TypeError` of `#baseline-raise-table` out of `ingest_gmd_paths` (list id:
+        `cannot use 'list' as a dict key`; list title: `expected string or bytes-like object`)."""
+        d = scratch / "tree"
+        for name, i in GOOD.items():
+            _put(d / f"{name}.md", _good(name, i))
+        badp = _put(d / "bad.md", BAD[bad])
+        paths = sorted(d.glob("*.md"))
+        root = scratch / ".refmatrix"
+        s = Store(root)
+        s.init()
+        try:
+            if route == "plan-refresh":
+                st = ingest_gmd.plan_memory_refresh(s, paths, project_root=d)
+            else:
+>               st = ingest_gmd.ingest_gmd_paths(
+                    s, paths, as_memory=route == "as-memory", lenient=route == "docs-lenient",
+                    project_root=d)
+
+tests/test_gmd_frontmatter_refusal.py:223: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+src/refmatrix/ingest_gmd.py:1670: in ingest_gmd_paths
+    entries = _parse_memory_walk(paths, stats, project_root=project_root,
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+paths = [PosixPath('/private/tmp/rmx-n513sr64/t/fm-0265zou9/tree/bad.md'), PosixPath('/private/tmp/rmx-n513sr64/t/fm-0265zou9/...'/private/tmp/rmx-n513sr64/t/fm-0265zou9/tree/g1.md'), PosixPath('/private/tmp/rmx-n513sr64/t/fm-0265zou9/tree/g2.md')]
+stats = IngestStats(docs=0, nodes=0, rels=0, mentions=0, linkage_types_added=set(), unresolved=[], skipped_non_gmd=0, skipped_..._dropped=0, denotes_added=0, anchors_removed=0, anchors_removed_names=[], links_cleared=0, memory_ownership_refused=[])
+
+    def _parse_memory_walk(paths: list[Path], stats: "IngestStats", *,
+                           project_root, verbose: bool) -> list:
+        """Parse every memory file once: `[(path, doc, hash)]`, with the index /
+        unparseable / non-GMD skips counted on `stats` exactly as pass 1 counted
+        them, and contested ids (AC-4) removed and recorded. Shared by the bridge
+        and `--dry-run`."""
+        parsed: list = []
+        for path in paths:
+            try:
+                current_hash = _doc_content_hash(path)
+            except Exception:
+                current_hash = ""
+            if path.name in MEMORY_INDEX_FILES:
+                # The flat index is not a memory (ch-bsd plan-5 #b-2).
+                stats.skipped_index.append(path.name)
+                continue
+            try:
+                doc = parse_gmd(path, lenient=True, project_root=project_root, memory_ids=True)
+            except Exception as e:
+                # Counted AND named in the report (plan-5 task 5.1).
+                stats.skipped_unparseable.append((path, f"{type(e).__name__}: {e}"))
+                if verbose:
+                    print(f"  skip {path}: {type(e).__name__}: {e}")
+                continue
+            if doc is None:
+                stats.skipped_non_gmd += 1
+                continue
+            parsed.append((path, doc, current_hash))
+        claims: dict[str, list[Path]] = {}
+        for path, doc, _h in parsed:
+>           claims.setdefault(doc.doc_id, []).append(path)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E           TypeError: cannot use 'list' as a dict key (unhashable type: 'list')
+
+src/refmatrix/ingest_gmd.py:1539: TypeError
+_ test_ac2_one_bad_file_is_skipped_and_named_and_the_batch_is_gmd_parsed[plan-refresh-list-id] _
+
+scratch = PosixPath('/private/tmp/rmx-n513sr64/t/fm-lgfcsqqs')
+route = 'plan-refresh', bad = 'list-id'
+
+    @pytest.mark.parametrize("bad", ["list-id", "list-title"])
+    @pytest.mark.parametrize("route", ["docs-strict", "docs-lenient", "as-memory", "plan-refresh"])
+    def test_ac2_one_bad_file_is_skipped_and_named_and_the_batch_is_gmd_parsed(scratch, route, bad):
+        """RED at base: the `TypeError` of `#baseline-raise-table` out of `ingest_gmd_paths` (list id:
+        `cannot use 'list' as a dict key`; list title: `expected string or bytes-like object`)."""
+        d = scratch / "tree"
+        for name, i in GOOD.items():
+            _put(d / f"{name}.md", _good(name, i))
+        badp = _put(d / "bad.md", BAD[bad])
+        paths = sorted(d.glob("*.md"))
+        root = scratch / ".refmatrix"
+        s = Store(root)
+        s.init()
+        try:
+            if route == "plan-refresh":
+>               st = ingest_gmd.plan_memory_refresh(s, paths, project_root=d)
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_gmd_frontmatter_refusal.py:221: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+src/refmatrix/ingest_gmd.py:1562: in plan_memory_refresh
+    entries = _parse_memory_walk(paths, stats, project_root=project_root, verbose=False)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+paths = [PosixPath('/private/tmp/rmx-n513sr64/t/fm-lgfcsqqs/tree/bad.md'), PosixPath('/private/tmp/rmx-n513sr64/t/fm-lgfcsqqs/...'/private/tmp/rmx-n513sr64/t/fm-lgfcsqqs/tree/g1.md'), PosixPath('/private/tmp/rmx-n513sr64/t/fm-lgfcsqqs/tree/g2.md')]
+stats = IngestStats(docs=0, nodes=0, rels=0, mentions=0, linkage_types_added=set(), unresolved=[], skipped_non_gmd=0, skipped_..._dropped=0, denotes_added=0, anchors_removed=0, anchors_removed_names=[], links_cleared=0, memory_ownership_refused=[])
+
+    def _parse_memory_walk(paths: list[Path], stats: "IngestStats", *,
+                           project_root, verbose: bool) -> list:
+        """Parse every memory file once: `[(path, doc, hash)]`, with the index /
+        unparseable / non-GMD skips counted on `stats` exactly as pass 1 counted
+        them, and contested ids (AC-4) removed and recorded. Shared by the bridge
+        and `--dry-run`."""
+        parsed: list = []
+        for path in paths:
+            try:
+                current_hash = _doc_content_hash(path)
+            except Exception:
+                current_hash = ""
+            if path.name in MEMORY_INDEX_FILES:
+                # The flat index is not a memory (ch-bsd plan-5 #b-2).
+                stats.skipped_index.append(path.name)
+                continue
+            try:
+                doc = parse_gmd(path, lenient=True, project_root=project_root, memory_ids=True)
+            except Exception as e:
+                # Counted AND named in the report (plan-5 task 5.1).
+                stats.skipped_unparseable.append((path, f"{type(e).__name__}: {e}"))
+                if verbose:
+                    print(f"  skip {path}: {type(e).__name__}: {e}")
+                continue
+            if doc is None:
+                stats.skipped_non_gmd += 1
+                continue
+            parsed.append((path, doc, current_hash))
+        claims: dict[str, list[Path]] = {}
+        for path, doc, _h in parsed:
+>           claims.setdefault(doc.doc_id, []).append(path)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E           TypeError: cannot use 'list' as a dict key (unhashable type: 'list')
+
+src/refmatrix/ingest_gmd.py:1539: TypeError
+___ test_ac9_the_lint_refuses_exactly_what_parse_gmd_refuses[list-id-inline] ___
+
+gate = PosixPath('/private/tmp/rmx-n513sr64/t/fmgate-x3e0iggp')
+scratch = PosixPath('/private/tmp/rmx-n513sr64/t/fm-v1jmehw3')
+shape = 'list-id-inline'
+
+    @pytest.mark.parametrize("shape", sorted(PARITY_SHAPES))
+    def test_ac9_the_lint_refuses_exactly_what_parse_gmd_refuses(gate, scratch, shape):
+        """`bad-frontmatter-type` for `id`/`title` iff `parse_gmd` raises `GmdFrontmatterError`, for
+        the strict, lenient and `memory_ids` parses, and both equal the shape's verdict. RED at base on
+        the list rows (the lint says nothing on a list title and crashes on a list id; the ingester
+        does not refuse). Kills mutations 9, 10 and 12."""
+        text, refused = PARITY_SHAPES[shape]
+        f = _put(scratch / "one" / f"{shape}.md", text)
+        r = _lint(gate, f)
+        lint_refuses = any(i["code"] == "bad-frontmatter-type" for i in _issues(r))
+        verdicts = {}
+        for mode in MODES:
+            try:
+                _parse(f, mode)
+                verdicts[mode] = False
+            except Exception as e:  # noqa: BLE001 -- the verdict is the class
+                verdicts[mode] = type(e).__name__ == "GmdFrontmatterError"
+>       assert verdicts == {m: refused for m in MODES}, f"{shape}: parse_gmd refuses {verdicts}"
+E       AssertionError: list-id-inline: parse_gmd refuses {'strict': False, 'lenient': False, 'memory': False}
+E       assert {'lenient': F...trict': False} == {'lenient': T...strict': True}
+E         
+E         Differing items:
+E         {'strict': False} != {'strict': True}
+E         {'lenient': False} != {'lenient': True}
+E         {'memory': False} != {'memory': True}
+E         Use -v to get more diff
+
+tests/test_gmd_frontmatter_refusal.py:770: AssertionError
+___ test_ac9_the_lint_refuses_exactly_what_parse_gmd_refuses[list-id-items] ____
+
+gate = PosixPath('/private/tmp/rmx-n513sr64/t/fmgate-x3e0iggp')
+scratch = PosixPath('/private/tmp/rmx-n513sr64/t/fm-4sw4c0am')
+shape = 'list-id-items'
+
+    @pytest.mark.parametrize("shape", sorted(PARITY_SHAPES))
+    def test_ac9_the_lint_refuses_exactly_what_parse_gmd_refuses(gate, scratch, shape):
+        """`bad-frontmatter-type` for `id`/`title` iff `parse_gmd` raises `GmdFrontmatterError`, for
+        the strict, lenient and `memory_ids` parses, and both equal the shape's verdict. RED at base on
+        the list rows (the lint says nothing on a list title and crashes on a list id; the ingester
+        does not refuse). Kills mutations 9, 10 and 12."""
+        text, refused = PARITY_SHAPES[shape]
+        f = _put(scratch / "one" / f"{shape}.md", text)
+        r = _lint(gate, f)
+        lint_refuses = any(i["code"] == "bad-frontmatter-type" for i in _issues(r))
+        verdicts = {}
+        for mode in MODES:
+            try:
+                _parse(f, mode)
+                verdicts[mode] = False
+            except Exception as e:  # noqa: BLE001 -- the verdict is the class
+                verdicts[mode] = type(e).__name__ == "GmdFrontmatterError"
+>       assert verdicts == {m: refused for m in MODES}, f"{shape}: parse_gmd refuses {verdicts}"
+E       AssertionError: list-id-items: parse_gmd refuses {'strict': False, 'lenient': False, 'memory': False}
+E       assert {'lenient': F...trict': False} == {'lenient': T...strict': True}
+E         
+E         Differing items:
+E         {'strict': False} != {'strict': True}
+E         {'lenient': False} != {'lenient': True}
+E         {'memory': False} != {'memory': True}
+E         Use -v to get more diff
+
+tests/test_gmd_frontmatter_refusal.py:770: AssertionError
+___ test_ac9_the_lint_refuses_exactly_what_parse_gmd_refuses[plain-list-id] ____
+
+gate = PosixPath('/private/tmp/rmx-n513sr64/t/fmgate-x3e0iggp')
+scratch = PosixPath('/private/tmp/rmx-n513sr64/t/fm-af09b3wa')
+shape = 'plain-list-id'
+
+    @pytest.mark.parametrize("shape", sorted(PARITY_SHAPES))
+    def test_ac9_the_lint_refuses_exactly_what_parse_gmd_refuses(gate, scratch, shape):
+        """`bad-frontmatter-type` for `id`/`title` iff `parse_gmd` raises `GmdFrontmatterError`, for
+        the strict, lenient and `memory_ids` parses, and both equal the shape's verdict. RED at base on
+        the list rows (the lint says nothing on a list title and crashes on a list id; the ingester
+        does not refuse). Kills mutations 9, 10 and 12."""
+        text, refused = PARITY_SHAPES[shape]
+        f = _put(scratch / "one" / f"{shape}.md", text)
+        r = _lint(gate, f)
+        lint_refuses = any(i["code"] == "bad-frontmatter-type" for i in _issues(r))
+        verdicts = {}
+        for mode in MODES:
+            try:
+                _parse(f, mode)
+                verdicts[mode] = False
+            except Exception as e:  # noqa: BLE001 -- the verdict is the class
+                verdicts[mode] = type(e).__name__ == "GmdFrontmatterError"
+>       assert verdicts == {m: refused for m in MODES}, f"{shape}: parse_gmd refuses {verdicts}"
+E       AssertionError: plain-list-id: parse_gmd refuses {'strict': False, 'lenient': False, 'memory': False}
+E       assert {'lenient': F...trict': False} == {'lenient': T...strict': True}
+E         
+E         Differing items:
+E         {'strict': False} != {'strict': True}
+E         {'lenient': False} != {'lenient': True}
+E         {'memory': False} != {'memory': True}
+E         Use -v to get more diff
+
+tests/test_gmd_frontmatter_refusal.py:770: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_gmd_frontmatter_refusal.py::test_ac1_parse_gmd_refuses_a_non_empty_list_id_or_title[list-id-inline-strict]
+FAILED tests/test_gmd_frontmatter_refusal.py::test_ac1_parse_gmd_refuses_a_non_empty_list_id_or_title[list-id-inline-lenient]
+FAILED tests/test_gmd_frontmatter_refusal.py::test_ac1_parse_gmd_refuses_a_non_empty_list_id_or_title[list-id-inline-memory]
+FAILED tests/test_gmd_frontmatter_refusal.py::test_ac1_parse_gmd_refuses_a_non_empty_list_id_or_title[list-id-items-strict]
+FAILED tests/test_gmd_frontmatter_refusal.py::test_ac1_parse_gmd_refuses_a_non_empty_list_id_or_title[list-id-items-lenient]
+FAILED tests/test_gmd_frontmatter_refusal.py::test_ac1_parse_gmd_refuses_a_non_empty_list_id_or_title[list-id-items-memory]
+FAILED tests/test_gmd_frontmatter_refusal.py::test_ac1_parse_gmd_refuses_a_non_empty_list_id_or_title[plain-list-id-strict]
+FAILED tests/test_gmd_frontmatter_refusal.py::test_ac1_parse_gmd_refuses_a_non_empty_list_id_or_title[plain-list-id-lenient]
+FAILED tests/test_gmd_frontmatter_refusal.py::test_ac1_parse_gmd_refuses_a_non_empty_list_id_or_title[plain-list-id-memory]
+FAILED tests/test_gmd_frontmatter_refusal.py::test_ac2_one_bad_file_is_skipped_and_named_and_the_batch_is_gmd_parsed[docs-strict-list-id]
+FAILED tests/test_gmd_frontmatter_refusal.py::test_ac2_one_bad_file_is_skipped_and_named_and_the_batch_is_gmd_parsed[docs-lenient-list-id]
+FAILED tests/test_gmd_frontmatter_refusal.py::test_ac2_one_bad_file_is_skipped_and_named_and_the_batch_is_gmd_parsed[as-memory-list-id]
+FAILED tests/test_gmd_frontmatter_refusal.py::test_ac2_one_bad_file_is_skipped_and_named_and_the_batch_is_gmd_parsed[plan-refresh-list-id]
+FAILED tests/test_gmd_frontmatter_refusal.py::test_ac9_the_lint_refuses_exactly_what_parse_gmd_refuses[list-id-inline]
+FAILED tests/test_gmd_frontmatter_refusal.py::test_ac9_the_lint_refuses_exactly_what_parse_gmd_refuses[list-id-items]
+FAILED tests/test_gmd_frontmatter_refusal.py::test_ac9_the_lint_refuses_exactly_what_parse_gmd_refuses[plain-list-id]
+16 failed, 30 passed in 5.27s
+exit 1

@@ -53,7 +53,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 from refmatrix.ingest import find_project_root, ignore_reason  # noqa: E402
-from refmatrix.ingest_gmd import GmdFrontmatterError, parse_gmd  # noqa: E402
+from refmatrix.ingest_gmd import MEMORY_INDEX_FILES, GmdFrontmatterError, parse_gmd  # noqa: E402
 
 LINT_PATH = ROOT / "tools" / "gmd" / "lint.py"
 _AUTO_ID = re.compile(r"^_h\d+(?:_\d+)?$")
@@ -158,15 +158,20 @@ def scan(paths, memory_dirs=(), exclusions: "list[Exclusion] | None" = None,
             # The ingester's verdict on EVERY file, before the not-GMD skip below (31.1 R5):
             # `parse_gmd` types the frontmatter before its `gmd`-key test, so it refuses a
             # plain file too, and a comparison over lint-GMD files only would miss the split.
+            # A memory dir's flat index is the one exception: the bridge never parses it
+            # (`_parse_memory_walk` skips `MEMORY_INDEX_FILES` before its parse), so the
+            # ingester has no verdict on it, and it keeps the pre-31.1 path below.
             ing = ing_err = None
+            asked = not (memory and f.name in MEMORY_INDEX_FILES)
             ing_refusal: "str | None" = None
-            try:
-                ing = _ingest_ids(f, memory=memory)
-            except GmdFrontmatterError as e:
-                ing_refusal = str(e)
-            except Exception as e:  # noqa: BLE001 -- reported below, never skipped
-                ing_err = e
-            lint_refusal = _lint_refusal(issues)
+            if asked:
+                try:
+                    ing = _ingest_ids(f, memory=memory)
+                except GmdFrontmatterError as e:
+                    ing_refusal = str(e)
+                except Exception as e:  # noqa: BLE001 -- reported below, never skipped
+                    ing_err = e
+            lint_refusal = _lint_refusal(issues) if asked else None
             if lint_refusal or ing_refusal:
                 if not (lint_refusal and ing_refusal):
                     split = ((f, "lint only", lint_refusal) if lint_refusal
@@ -183,6 +188,11 @@ def scan(paths, memory_dirs=(), exclusions: "list[Exclusion] | None" = None,
                 if why is not None:
                     exclusions.append((f, why))
             lint_ids = set(ldoc.node_ids)
+            if not asked:
+                try:
+                    ing = _ingest_ids(f, memory=memory)
+                except Exception as e:  # noqa: BLE001 -- reported, never skipped
+                    ing_err = e
             if ing_err is not None:
                 failures.append((f, f"parse_gmd raised {type(ing_err).__name__}: {ing_err}"))
                 continue

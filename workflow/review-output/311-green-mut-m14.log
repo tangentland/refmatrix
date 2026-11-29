@@ -1,0 +1,63 @@
+# mini-lane slot=rmxtest1 sha=5f52d93231311258744aae12fcc7631c9ef61ded host=Todds-Mac-mini.local macOS 15.3.2 py=Python 3.14.10 start=2026-11-29 06:18:45 load={ 2.44 1.95 1.73 } nofile=65536
+pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest1/lane/runs/311-green-mut-m14.tg0I/src/refmatrix as checked-hash (bug-037)
+FF                                                                       [100%]
+=================================== FAILURES ===================================
+_ test_ac10_a_lint_without_the_check_is_a_frontmatter_parity_error[gmd-list-title] _
+
+case = 'gmd-list-title'
+
+    @pytest.mark.parametrize("case", sorted(PARITY_FILES))
+    def test_ac10_a_lint_without_the_check_is_a_frontmatter_parity_error(case):
+        """(ii) The must-fail input: a gate tree whose lint lacks the check (a text override through
+        31.3's helper). One `[frontmatter-parity]` error naming the file and "ingester only", exit 1.
+        RED at base: no such finding kind; the step returns nothing. Kills mutations 13 and 14."""
+        root = gmd_gate_tree.build("fmnochk-", overrides={"tools/gmd/lint.py": _lint_without_check()})
+        try:
+            d = root / "docs" / f"par-{case}"
+            f = _put(d / f"{case}.md", PARITY_FILES[case])
+            r = _parity(root, d)
+        finally:
+            shutil.rmtree(root, ignore_errors=True)
+        out = r.stdout + r.stderr
+        found = [ln for ln in out.splitlines() if "[frontmatter-parity]" in ln]
+>       assert len(found) == 1 and f.name in found[0] and "ingester only" in found[0], (
+            f"expected one `[frontmatter-parity]` error naming {f.name} and 'ingester only':\n{out}")
+E       AssertionError: expected one `[frontmatter-parity]` error naming gmd-list-title.md and 'ingester only':
+E         gmd parity: 0 divergent doc(s), 0 parse failure(s), 0 doc(s) outside the ingest scope, 0 frontmatter-type split(s)
+E         
+E       assert (0 == 1)
+E        +  where 0 = len([])
+
+tests/test_gmd_frontmatter_refusal.py:845: AssertionError
+_ test_ac10_a_lint_without_the_check_is_a_frontmatter_parity_error[plain-list-id] _
+
+case = 'plain-list-id'
+
+    @pytest.mark.parametrize("case", sorted(PARITY_FILES))
+    def test_ac10_a_lint_without_the_check_is_a_frontmatter_parity_error(case):
+        """(ii) The must-fail input: a gate tree whose lint lacks the check (a text override through
+        31.3's helper). One `[frontmatter-parity]` error naming the file and "ingester only", exit 1.
+        RED at base: no such finding kind; the step returns nothing. Kills mutations 13 and 14."""
+        root = gmd_gate_tree.build("fmnochk-", overrides={"tools/gmd/lint.py": _lint_without_check()})
+        try:
+            d = root / "docs" / f"par-{case}"
+            f = _put(d / f"{case}.md", PARITY_FILES[case])
+            r = _parity(root, d)
+        finally:
+            shutil.rmtree(root, ignore_errors=True)
+        out = r.stdout + r.stderr
+        found = [ln for ln in out.splitlines() if "[frontmatter-parity]" in ln]
+>       assert len(found) == 1 and f.name in found[0] and "ingester only" in found[0], (
+            f"expected one `[frontmatter-parity]` error naming {f.name} and 'ingester only':\n{out}")
+E       AssertionError: expected one `[frontmatter-parity]` error naming plain-list-id.md and 'ingester only':
+E         gmd parity: 0 divergent doc(s), 0 parse failure(s), 0 doc(s) outside the ingest scope, 0 frontmatter-type split(s)
+E         
+E       assert (0 == 1)
+E        +  where 0 = len([])
+
+tests/test_gmd_frontmatter_refusal.py:845: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_gmd_frontmatter_refusal.py::test_ac10_a_lint_without_the_check_is_a_frontmatter_parity_error[gmd-list-title]
+FAILED tests/test_gmd_frontmatter_refusal.py::test_ac10_a_lint_without_the_check_is_a_frontmatter_parity_error[plain-list-id]
+2 failed in 0.80s
+exit 1
