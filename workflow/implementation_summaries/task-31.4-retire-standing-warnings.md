@@ -412,3 +412,20 @@ At `2b9abb3e` (this summary's first commit), which the gate now lints too: {#tip
   1 skipped, the same three E lines as [[#verify-list]] (`task-31.4/devtree-final-2b9abb3e-*.log`).
 
 The commit that records this section changes only this section. {#tip-body}
+
+## Master merged in {#merge-master}
+
+`scripts/merge-master.sh /Volumes/littlebig/refmatrix-build-314 origin/master` merged `dbf3de26`
+(bug-351's merge `92386eaf` and the lead's dispatch commits) as `f20c11e7`. The one file both
+sides touched, `.claude/rmx-instructions.json`, merged textually; the script re-rendered it and
+the prefilter (41 units) and its proof passed. At `f20c11e7`: {#merge-master-lead}
+
+- the gate, D9 home: `1444 files, 1441 GMD docs, 0 errors, 0 warnings`, exit 0 (the new master
+  docs carry no warning); real home: the same five D9 lines, exit 1;
+- lane `314-merged-f20c11e7` (mini): the new file, the gate-tree, ledger and bug-216 callers,
+  the instruction tests (`test_instruction_checks`, `test_instruction_units`,
+  `test_instruction_dispatch`, `test_hooks_reproducible`, `test_merge_master_script`),
+  `test_plan7_10_remedy_r4`, `test_ptest_runner` and the nine repo guards: 1074 passed, exit 0;
+- `devtree`, the five files: D9 home 127 passed, 1 skipped; real home 3 failed, 124 passed,
+  1 skipped, the three D9 E lines of [[#verify-list]].
+{#merge-master-body}
