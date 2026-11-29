@@ -51,13 +51,20 @@ from pathlib import Path
 #
 # Each is a literal that a commit flips only together with the probe's committed evidence. While
 # one is off, the delivery it gates is refused at compile (ADR-0007 #dispatcher-allow,
-# #t3-fallbacks; task-I1.b3 #d4).
+# #t3-fallbacks; task-I1.b3 #d4). Both were turned on together by task-I1.v (L284, 2026-11-26,
+# Claude Code 2.1.332; instruction-probes-2026-11-25 #verdicts). The off branches stay: a
+# Claude Code release that fails a re-run probe turns its literal off again, and the tests run
+# that state as a copy of this package with the literals off (`tests/instruction_units_support.py`
+# `set_probes_off`).
 
-# Probe P2: does an `ask` decision from a PreToolUse hook prompt the user? Evidence not committed.
-ASK_VERIFIED = False
+# Probe P2: does an `ask` decision from a PreToolUse hook prompt the user? It does, in default
+# and in auto mode, naming the hook and its reason (`P2/evidence/2.1.332-interactive.jsonl`).
+ASK_VERIFIED = True
 # Probe P1: does a `context` inject (additionalContext with no permissionDecision) reach the
-# model? Only the headless half is committed (I1.b0), so a `context` unit needs a `fallback`.
-CONTEXT_VERIFIED = False
+# model? P1 (headless) and P1b (interactive) hold: the permission prompt is unchanged and the
+# context arrives once the call is approved, not on a refused call
+# (`P1b/evidence/2.1.332-interactive.jsonl`). A `context` unit's `fallback` is then unused.
+CONTEXT_VERIFIED = True
 
 KINDS = ("deny", "ask", "inject", "check", "rule", "skill")
 # The directory of each kind, in both layers (ADR-0007 #units).
@@ -1890,9 +1897,9 @@ _ONCE_OUTCOMES = ("gate", "context", "post")
 
 def delivery_event(kind: str, b: dict) -> "str | None":
     """The event whose dispatcher delivers bind `b` of a `kind` unit: a `post` outcome (an
-    inject's `mode: post`, or a `context` inject's `fallback: post` while CONTEXT_VERIFIED is
-    off) rides the PostToolUse entry of the same call (RED's trap 2); every other outcome is
-    delivered on the bind's own event. None when nothing is delivered."""
+    inject's `mode: post`, or a `context` inject's `fallback: post` in a build with
+    CONTEXT_VERIFIED off) rides the PostToolUse entry of the same call (RED's trap 2); every
+    other outcome is delivered on the bind's own event. None when nothing is delivered."""
     if kind == "check":
         # task-I1.e #d4: a check's bind is its PostToolUse trigger in a clone (the call made a
         # commit; it is judged on HEAD), the only tool event a check delivers on.

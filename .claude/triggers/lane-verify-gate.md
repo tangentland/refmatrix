@@ -1,7 +1,7 @@
 ---
 gmd: "0.1"
 id: lane-verify-gate
-title: "Gate: the main session's first test run or lane script gets the lane-verify checklist"
+title: "Context: the main session's first test run or lane script gets the lane-verify checklist beside it (a gate in a build with CONTEXT_VERIFIED off)"
 tags: [instruction-unit, trigger, gate, lane, verify, local]
 unit:
   kind: inject
