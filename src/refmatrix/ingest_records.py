@@ -219,6 +219,65 @@ class RecordingStore:
         return None
 
 
+def clear_record_output(s, record: IngestRecord, doc_eid: int,
+                        sub_eids: "list[int]") -> int:
+    """Clear a markdown semantic record's PREVIOUS output on the rows it is about
+    to rewrite (the file-level `doc` row and its sub-entities); returns the
+    links removed. Code records (`doc_kind != "doc"`) are left alone.
+
+    Task 31.1 R6 fold 2 (bsd-311r6 c-B2, ruling L330 (2), 2026-11-29): the
+    record only adds. Before R6 its rows were purged with the path on every
+    ingest; under R6 (bug-353) a lenient doc's row IS the GMD doc row and is
+    kept, so an edit of `**Related:** x.md` to `y.md` left both. The record's
+    links are found by their evidence, which the record keys by the file's
+    relpath (`related-to`, `defines` / `specifies`, `is_a`), plus the
+    evidence-less `mentions` it writes onto its sub-entities. Each is kept
+    under the pin rule of L330 (1) (`ingest_gmd.kept_other_end_sql`, judged
+    on the concept end); the evidence rows of the links it clears go with
+    them (`Store.take_file_evidence`), while a kept link keeps its evidence,
+    and a link that also carries learned evidence is never the record's to
+    clear (ruling L333 (1)). The record then writes this version's."""
+    if record.doc_kind != "doc":
+        return 0
+    from refmatrix.ingest_gmd import kept_other_end_sql
+    rows = sorted({int(doc_eid), *(int(i) for i in sub_eids if i is not None)})
+    con = s._connect()
+    marks = ", ".join("?" for _ in rows)
+    # The record's evidence-keyed links on these rows, and the evidence-less
+    # `mentions` it writes onto its sub-entities; a learned row's key is never
+    # the record's (L333 (1)).
+    ev_keys = {(r[0], int(r[1]), int(r[2])) for r in con.execute(
+        f"SELECT lt.name, ev.concept_id, ev.entity_id FROM linkage_evidence ev "
+        f"JOIN linkage_types lt ON lt.id = ev.linkage_id "
+        f"WHERE ev.file = ? AND ev.entity_id IN ({marks}) "
+        f"AND COALESCE(ev.detail, '') NOT LIKE 'rel: %' "
+        f"AND COALESCE(ev.detail, '') NOT LIKE 'learned from grep%'",
+        (record.rel, *rows)).fetchall()}
+    learned = {(r[0], int(r[1]), int(r[2])) for r in con.execute(
+        f"SELECT lt.name, ev.concept_id, ev.entity_id FROM linkage_evidence ev "
+        f"JOIN linkage_types lt ON lt.id = ev.linkage_id "
+        f"WHERE ev.entity_id IN ({marks}) "
+        f"AND COALESCE(ev.detail, '') LIKE 'learned from grep%'", rows).fetchall()}
+    keys = set(ev_keys)
+    subs = [i for i in rows if i != int(doc_eid)]
+    if subs:
+        sm = ", ".join("?" for _ in subs)
+        keys.update((r[0], int(r[1]), int(r[2])) for r in con.execute(
+            f"SELECT lt.name, el.concept_id, el.entity_id FROM entity_links el "
+            f"JOIN linkage_types lt ON lt.id = el.linkage_id "
+            f"WHERE el.entity_id IN ({sm}) AND lt.name = 'mentions'", subs).fetchall())
+    if not keys:
+        return 0
+    concept_ids = sorted({c for _l, c, _e in keys})
+    cm = ", ".join("?" for _ in concept_ids)
+    kept = {int(r[0]) for r in con.execute(
+        f"SELECT c.id FROM entities c WHERE c.id IN ({cm}) "
+        f"AND {kept_other_end_sql('c', len(rows))}", (*concept_ids, *rows)).fetchall()}
+    # The evidence of a kept link stays with it (L333 (1)); the rest goes.
+    s.take_file_evidence(record.rel, rows, keep_concepts=kept)
+    return s.unlink_many([k for k in keys if k[1] not in kept and k not in learned])
+
+
 def apply_record(
     s,
     record: IngestRecord,
@@ -251,6 +310,9 @@ def apply_record(
             path=record.file_path, tldr=sub.get("tldr"), meta=sub.get("meta"),
         )
         n += 1
+
+    # 2b. the record's previous output on these rows goes first (L330 (2))
+    clear_record_output(s, record, doc_eid, list(sub_ids.values()))
 
     # 3. concepts
     concept_ids: dict[str, int] = {}
@@ -416,6 +478,9 @@ def bulk_apply_records(
     with s.deferred_links():
         for rec in records:
             doc_eid = doc_eid_by_rel[(rec.doc_kind, rec.rel)]
+            # the record's previous output on its rows goes first (L330 (2))
+            clear_record_output(s, rec, doc_eid, [
+                sub_eid.get((sub["kind"], sub["qname"])) for sub in rec.sub_entities])
             ref_ids: dict[str, int | None] = {}
             for r in rec.ref_resolves:
                 found: int | None = None

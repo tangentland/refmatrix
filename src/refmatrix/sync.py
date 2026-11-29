@@ -265,10 +265,13 @@ def _sync_one(s: Store, ap: Path, project_root: Path, gmd_paths: list) -> str:
                 and not _gmd_route_pending(s, ap, ext)):
             return "skipped_unchanged"
 
-    # GMD dispatch: .gmd extension, or .md with gmd: frontmatter
+    # GMD dispatch: .gmd extension, or .md with gmd: frontmatter. Only the
+    # relpath-named `doc` row the semantic pass re-makes goes first; the doc-id
+    # row and its anchors are updated in place by the GMD pass, which removes
+    # what the new text no longer names (task 31.1 R6, bug-264: `purge_path`
+    # here took the anchors' inbound `rel:` edges on every edit).
     if ext == ".gmd" or (ext == ".md" and _is_gmd_file(ap)):
-        if s.get_entity("doc", _relpath(ap, project_root)) is not None:
-            s.purge_path(str(ap))
+        s.purge_legacy_relpath_doc(_relpath(ap, project_root), str(ap))
         gmd_paths.append(ap)
         return "gmd"
 
@@ -316,6 +319,10 @@ def _sync_paths(
     # [path, error] per path refused by `MemoryOwnershipError` (26.2 r2 #s2-1)
     refused: list[list[str]] = []
     cancelled = False
+    # Rows the GMD pass removed because the edited text no longer names them
+    # (task 31.1 R6): reported like the kept anchors (ruling L305: every route).
+    anchors_removed = 0
+    anchors_removed_names: list[str] = []
 
     def _cancelled() -> bool:
         return cancel_check is not None and cancel_check()
@@ -371,7 +378,14 @@ def _sync_paths(
             from refmatrix.ingest_gmd import ingest_gmd_paths
             gmd_stats = ingest_gmd_paths(s, gmd_paths)
             added += gmd_stats.docs
-            touched_existing.extend(gmd_paths)
+            anchors_removed += gmd_stats.anchors_removed
+            anchors_removed_names.extend(gmd_stats.anchors_removed_names)
+            # A file the GMD pass refused (L322) is refused like `_sync_one`'s
+            # refusals: named in the report, not touched (no semantic pass, no
+            # mtime stamp), so the flush re-queues it and the next sync retries.
+            refused.extend([list(r) for r in gmd_stats.memory_ownership_refused])
+            refused_gmd = {r[0] for r in gmd_stats.memory_ownership_refused}
+            touched_existing.extend(ap for ap in gmd_paths if str(ap) not in refused_gmd)
         elif gmd_paths:
             cancelled = True
 
@@ -453,6 +467,8 @@ def _sync_paths(
               "touched": len(touched_existing), "cancelled": cancelled,
               "vector_delete_failed": vector_delete_failed,
               "memory_anchors_kept": memory_anchors_kept,
+              "anchors_removed": anchors_removed,
+              "anchors_removed_names": anchors_removed_names,
               "memory_ownership_errors": refused}
     s.append_sync_log(
         f"{time.strftime('%Y-%m-%dT%H:%M:%S')} "
@@ -460,6 +476,7 @@ def _sync_paths(
         f"semantic={semantic}"
         + (f" vector_delete_failed={vector_delete_failed}" if vector_delete_failed else "")
         + (f" memory_anchors_kept={memory_anchors_kept}" if memory_anchors_kept else "")
+        + (f" anchors_removed={anchors_removed}" if anchors_removed else "")
         + (f" memory_ownership_refused={len(refused)}" if refused else "")
     )
     return report
