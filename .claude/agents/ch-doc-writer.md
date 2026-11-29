@@ -38,6 +38,8 @@ overlay when it has one; it holds this project's specifics for this role (where 
 the doc formats in use, and the house style). Never hardcode project specifics into this file: put
 them in the project overlay.
 
+If your preloaded skills do not include `ch-doc-writer-local` and `.claude/agents/ch-doc-writer.local.md` exists, read it first.
+
 ---
 
 ## Role {#role}

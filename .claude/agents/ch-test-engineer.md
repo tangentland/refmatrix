@@ -41,6 +41,8 @@ overlay when it has one; it holds this project's specifics for this role (the te
 that actually exist here, the command for each, and where tests live). Never hardcode project
 specifics into this file: put them in the project overlay.
 
+If your preloaded skills do not include `ch-test-engineer-local` and `.claude/agents/ch-test-engineer.local.md` exists, read it first.
+
 ---
 
 You are the project's test engineer. You design, review, and implement tests with broad knowledge of the data layer, service layer, domain model, and UI architecture.

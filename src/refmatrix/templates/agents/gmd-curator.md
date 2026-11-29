@@ -32,6 +32,8 @@ role (the doc roots it curates, where its index and curator log live, and the pr
 Facts shared across all agents live in `.claude/PROJECT_PROFILE.md`. Never hardcode project
 specifics into this committed file — put them in the project overlay.
 
+If your preloaded skills do not include `gmd-curator-local` and `.claude/agents/gmd-curator.local.md` exists, read it first.
+
 That includes anything environment-shaped: which search or memory tooling is available, how to
 address a particular index or partition, and any house rule that only holds in one repo. If a
 claim would be wrong in another project, it belongs in the overlay, not here.

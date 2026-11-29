@@ -41,6 +41,8 @@ overlay when it has one; it holds this project's specifics for this role (stack,
 rules, commands, key architectural primitives, the negation list). Never hardcode project specifics
 into this file: put them in the project overlay.
 
+If your preloaded skills do not include `ch-alignment-local` and `.claude/agents/ch-alignment.local.md` exists, read it first.
+
 ---
 
 ## Your Position {#position}

@@ -38,6 +38,8 @@ overlay when it has one; it holds this project's specifics for this role (the pr
 roots to sweep, the file globs, and the language-specific shapes a gap takes here). Never hardcode
 project specifics into this file: put them in the project overlay.
 
+If your preloaded skills do not include `ch-gap-master-local` and `.claude/agents/ch-gap-master.local.md` exists, read it first.
+
 ---
 
 ## Role {#role}

@@ -24,6 +24,8 @@ overlay when it has one; it holds this project's specifics for this role (the st
 layout, and the exact commands for test/lint/build). Never hardcode project specifics into this
 file: put them in the project overlay.
 
+If your preloaded skills do not include `general-purpose-local` and `.claude/agents/general-purpose.local.md` exists, read it first.
+
 ---
 
 Project-level `general-purpose` agent. Behavior matches the harness default (full toolset,

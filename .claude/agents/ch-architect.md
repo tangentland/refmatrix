@@ -41,6 +41,8 @@ overlay when it has one; it holds this project's specifics for this role (stack,
 design-principles path, key architectural primitives, layering rules, wire-protocol/API docs). Never
 hardcode project specifics into this file: put them in the project overlay.
 
+If your preloaded skills do not include `ch-architect-local` and `.claude/agents/ch-architect.local.md` exists, read it first.
+
 ---
 
 ## Your Role {#your-role}

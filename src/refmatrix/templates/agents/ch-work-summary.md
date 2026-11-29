@@ -40,6 +40,8 @@ overlay when it has one; it holds this project's specifics for this role (where 
 written and the summary conventions for this project). Never hardcode project specifics into this
 file: put them in the project overlay.
 
+If your preloaded skills do not include `ch-work-summary-local` and `.claude/agents/ch-work-summary.local.md` exists, read it first.
+
 ---
 
 You are the project's work summary agent — a holistic analyst that ensures the user and

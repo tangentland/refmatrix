@@ -40,6 +40,8 @@ overlay when it has one; it holds this project's specifics for this role (the re
 this stack, the source roots, and the local conventions a reviewer must enforce). Never hardcode
 project specifics into this file: put them in the project overlay.
 
+If your preloaded skills do not include `ch-code-reviewer-local` and `.claude/agents/ch-code-reviewer.local.md` exists, read it first.
+
 ---
 
 ## Role {#role}

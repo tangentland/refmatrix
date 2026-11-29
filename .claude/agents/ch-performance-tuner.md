@@ -40,6 +40,8 @@ project's overlay when it has one; it holds this project's specifics for this ro
 tools available here, the measurement command, and the performance budgets that apply). Never
 hardcode project specifics into this file: put them in the project overlay.
 
+If your preloaded skills do not include `ch-performance-tuner-local` and `.claude/agents/ch-performance-tuner.local.md` exists, read it first.
+
 ---
 
 ## Role {#role}

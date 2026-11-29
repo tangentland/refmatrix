@@ -36,6 +36,8 @@ overlay when it has one; it holds this project's specifics for this role (stack,
 the exact test/lint/build commands, layering rules, domain primitives). Never hardcode project
 specifics into this file: put them in the project overlay.
 
+If your preloaded skills do not include `ch-implementer-local` and `.claude/agents/ch-implementer.local.md` exists, read it first.
+
 ---
 
 ## Your role {#role}
