@@ -201,6 +201,32 @@ lane against its killing nodes only; logs `workflow/review-output/i1e-green-mut-
 - **S3**: the AC-9 record is corrected ([[instruction-check-replay#pop]],
   [[instruction-check-replay#self-audit]]).
 
+Mutants, one per item, each built as a commit (tags `mut/i1e-L*`) and run on the lane
+against its killing case only (logs `workflow/review-output/i1e-green-mut4-<id>.log`, L1m
+`i1e-green-mut5-L1m.log`):
+
+| # | Item | Mutation | Killing case | Result |
+|---|---|---|---|---|
+| L1 | B1 | every stop says the trigger-two "amend" text | test_hook_stop_says_commit_again[commit] | killed: "B1: a trigger-one stop says amend" |
+| L1m | B1 | the MERGE_HEAD branch of `next_step` dropped | test_hook_stop_says_commit_again[merge] (RED `e84b7ccf`) | killed at `d97ae2a8`: "rmx's report does not say MERGE_HEAD is kept"; it survived RED's first case |
+| L2 | B2 | no interpreter exits 2, not 127 | test_gmd_lint_in_a_clone[no-interpreter] | killed: "a missing dev interpreter is not `could not run`" |
+| L3 | B3 | a stopped commit returns no error | test_save_state_commit_stopped_by_the_hook | killed: "save-state --commit exited 0 after the hook stopped it" |
+| L4 | S1 | the trunk test dropped | test_post_leg_merge_scope[task-branch] | killed: "a task-branch merge ran a merge check" |
+| L5 | S2 | `LEG_SKIP_RE` dropped | test_post_leg_bind_and_once[merge-abort] | killed |
+| L5g | S2 | `LEG_CALL_RE` unanchored | test_post_leg_bind_and_once[log-grep] | killed |
+| L5c | M2 | the `-C <dir>` group dropped | test_post_leg_bind_and_once[git-C-commit] | killed: "`git -C <repo> commit` was not judged" |
+| L6 | S2 | the once marker not read | test_post_leg_bind_and_once[repeat-same-head] | killed: "the same HEAD was reported twice" |
+
+S3 is a record correction, with no mutant; M1 and M3 are stated under-matches. RED's G1-G3 cases
+pass on this code (`i1e-green-l323-new2` at `2504345a`: 63 passed, 1 failed, the B2
+origin-venv-eval fixture RED then fixed at `a73bed2a`).
+
+Final set on `d97ae2a8` (the I1.e files, the files RED touched, `test_save_state`,
+`test_repo_hooks_in_sync` and the repo guards):
+
+- `i1e-green-final2-a` (rmxtest2, sha `d97ae2a8`): 204 passed;
+- `i1e-green-final2-b` (rmxtest1, sha `d97ae2a8`): 587 passed, 1 skipped.
+
 {#fold-l323-body}
 
 ## Final state {#final}

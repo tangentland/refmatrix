@@ -1,0 +1,75 @@
+# local-lane slot=rmxtest3 sha=1afb557c9a812cfe909420b047f8bc651277db4a start=2026-11-27 00:39:42 load={ 13.33 9.99 8.11 }
+pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest3/lane/runs.noindex/i1e-green-mut-M7.EQLP/src/refmatrix as checked-hash (bug-037)
+F                                                                        [100%]
+=================================== FAILURES ===================================
+____________________ test_post_commit_check[hook-installed] ____________________
+
+case = 'hook-installed'
+_no_check_pp = '/private/tmp/pytest-of-rmxtest3/pytest-279/nocheck0:/Users/rmxtest3/lane/runs.noindex/i1e-green-mut-M7.EQLP/tests/sandbox_site'
+
+    @pytest.mark.parametrize("case", list(_AC5))
+    def test_post_commit_check(case, _no_check_pp):
+        """AC-5 (D4). In a repository with no generated `commit-msg` hook whose HEAD (made by the
+        call, through real git) breaks a local check, the generated PostToolUse dispatcher given
+        the call's envelope returns `additionalContext` naming the check, HEAD's short sha and
+        "amend before the lead merges", and the ledger gains `check_failed` and `check_run`.
+        `git commit -am`, `git add … && git commit` and `git merge --no-ff` are judged on HEAD (M8:
+        the index). A clean HEAD: nothing, one `check_run`. With the generated hook installed the
+        leg returns nothing and runs nothing (M7). HEAD: no PostToolUse dispatcher entry (no
+        dispatchable unit lands there)."""
+        command, breaks, hook, reported = _AC5[case]
+        root, proj = iu.sandbox()
+        iu.install_check(proj, _POST_ID, "commit", _POST_RUN, _POST_TEXT)
+        env = iu.checks_repo(root, proj, {"BLOCKED.txt": "v1\n", "ok.txt": "v1\n"},
+                             git_hooks=hook, PYTHONPATH=_no_check_pp)
+        assert iu.commit_msg_hook(proj).exists() == hook, (
+            f"D3: generated commit-msg hook present={not hook}, the case needs {hook}")
+        changed = "BLOCKED.txt" if breaks else "ok.txt"
+        if case == "merge-breaks":
+            iu.git_ok(proj, "checkout", "-q", "-b", "topic", env=env)
+            iu.write_files(proj, {"BLOCKED.txt": "v2\n"})
+            iu.git_ok(proj, "commit", "-q", "-am", "topic", env=env)
+            iu.git_ok(proj, "checkout", "-q", "master", env=env)
+            iu.write_files(proj, {"ok.txt": "v2\n"})
+            iu.git_ok(proj, "commit", "-q", "-am", "trunk", env=env)
+            iu.git_ok(proj, "merge", "--no-ff", "-q", "-m", "merge topic", "topic", env=env)
+        else:
+            iu.write_files(proj, {changed: "v2\n"})
+            # The call itself, as the agent ran it; hooks off, so a bad HEAD exists even where the
+            # generated hook would have stopped it (the `hook-installed` case).
+            iu.git_ok(proj, "commit", "-q", "-am", "x", env=env)
+        short = iu.head(proj, env)[:7]
+        hooks = iu.dispatch_hooks(proj)
+        env_in = iu.as_post(iu.bash_env(proj, S, command, cwd=proj, **iu.SUBAGENT))
+        before = len(_ledger(root))
+        if not hook and not reported and not iu.dispatch_hooks_of(hooks, "PostToolUse", env_in):
+            pytest.fail("D4: no generated PostToolUse dispatcher selects a `git commit` call")
+        hits = iu.dispatch_hooks_of(hooks, "PostToolUse", env_in)
+        if hook and not hits:
+            rows = _ledger(root)[before:]
+            assert not [r for r in rows if str(r.get("outcome", "")).startswith("check")], rows
+            return
+        r = iu.fire_dispatch(root, hooks, env_in, timeout=60, PYTHONPATH=_no_check_pp)
+        rows = _ledger(root)[before:]
+        outcomes = [x.get("outcome") for x in rows]
+        if hook:
+>           iu.assert_nothing(r, "M7: the leg ran although the generated hook is installed")
+
+tests/test_instruction_dispatch.py:1009: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+r = CompletedProcess(args=['/bin/bash', '-c', 'export RMX_INVOCATION_SOURCE=hook PATH="$HOME/bin:$HOME/.local/bin:$PATH"; ...XT: BLOCKED.txt is in the commit.\\nrmx rules check: 1 of 1 check(s) for commit 9ee17e5 did not pass"}}\n', stderr=b'')
+what = 'M7: the leg ran although the generated hook is installed'
+
+    def assert_nothing(r: subprocess.CompletedProcess, what: str = "") -> None:
+        """A call the dispatcher lets through untouched: exit 0, nothing on stdout."""
+        assert r.returncode == 0, (what, r.returncode, r.stderr.decode()[-800:])
+>       assert r.stdout.strip() == b"", f"{what}: expected nothing, got {r.stdout[:600]!r}"
+               ^^^^^^^^^^^^^^^^^^^^^^^
+E       AssertionError: M7: the leg ran although the generated hook is installed: expected nothing, got b'{"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": "[rmx check] commit 9ee17e5 in /private/tmp/rmx-o42ppx20/r/1 breaks 1 check(s); amend before the lead merges:\\nrmx rules check: i1e-post-blocked fail (commit check, commit 9ee17e5): exit 1\\n  I1E-POST-TEXT: BLOCKED.txt is in the commit.\\nrmx rules check: 1 of 1 check(s) for commit 9ee17e5 did not pass"}}\n'
+
+tests/instruction_units_support.py:794: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_instruction_dispatch.py::test_post_commit_check[hook-installed]
+1 failed in 1.69s
+exit 1

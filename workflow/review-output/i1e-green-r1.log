@@ -1,0 +1,692 @@
+# local-lane slot=rmxtest3 sha=e8c85a5c70d72ef62203b0b3418b31e60e62b666 start=2026-11-27 00:34:42 load={ 8.90 8.55 7.18 }
+pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest3/lane/runs.noindex/i1e-green-r1.bigp/src/refmatrix as checked-hash (bug-037)
+................FFFFFFFFFFFFFFF...............F..............F.......... [ 19%]
+........................................................................ [ 39%]
+...........................................................F..F......... [ 59%]
+........................................................................ [ 78%]
+........................................................................ [ 98%]
+......                                                                   [100%]
+=================================== FAILURES ===================================
+_____________ test_builtin[pop-in-commit/plan-status-without-pop] ______________
+
+cs = 'pop-in-commit/plan-status-without-pop'
+
+    @pytest.mark.parametrize("cs", list(_AC7))
+    def test_builtin(cs):
+        """AC-7 (D5). Through the generated hook, so through `rmx rules check`, in a sandbox
+        repository built with real git, with the real package (its packaged checks) and, for its
+        own states, this checkout's local `fixed-is-reachable`: each builtin's failing state stops the commit or
+        merge naming the check; its passing state does not name it (M10, each condition dropped in
+        turn). States: a plan's `metadata.status` changed, or a merge, without the POP; a message
+        naming a `bug-NNN` the registry has no row for; a row newly reading `fixed` with a sha off
+        the trunk's history; a release commit (the version line) that names no open BULLSHIT row
+        with `ruled L<n>` / `not shipped`; a merge whose message has no self-audit lines; a merge
+        adding a test the message does not name with its E line; an `xfail` without `strict=True`
+        and a registry row. HEAD: no hook, nothing is checked."""
+        check_id, state = cs.split("/")
+        fails = _AC7[cs]
+        root, proj = iu.sandbox()
+        if check_id == "fixed-is-reachable":
+            _copy_local_check(proj, "fixed-is-reachable")
+>       env = iu.checks_repo(root, proj, _base_files())
+                                         ^^^^^^^^^^^^^
+
+tests/test_instruction_checks.py:408: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+status = 'fixed', fix = '`aaaaaaa`'
+
+    def _base_files(status: str = "fixed", fix: str = "`aaaaaaa`") -> dict:
+        return {"pyproject.toml": _PYPROJECT.format(v="0.1.0"),
+>               "workflow/plan-of-plans.md": _POP.format(n=0),
+                                             ^^^^^^^^^^^^^^^^
+                "workflow/bug_registry.md": _REGISTRY.format(status=status, fix=fix),
+                "workflow/bullshit/OPEN.md": _OPEN,
+                "workflow/plans/plan-x.md": _PLAN.format(s="drafting")}
+E       KeyError: '#root'
+
+tests/test_instruction_checks.py:365: KeyError
+_______________ test_builtin[pop-in-commit/plan-status-with-pop] _______________
+
+cs = 'pop-in-commit/plan-status-with-pop'
+
+    @pytest.mark.parametrize("cs", list(_AC7))
+    def test_builtin(cs):
+        """AC-7 (D5). Through the generated hook, so through `rmx rules check`, in a sandbox
+        repository built with real git, with the real package (its packaged checks) and, for its
+        own states, this checkout's local `fixed-is-reachable`: each builtin's failing state stops the commit or
+        merge naming the check; its passing state does not name it (M10, each condition dropped in
+        turn). States: a plan's `metadata.status` changed, or a merge, without the POP; a message
+        naming a `bug-NNN` the registry has no row for; a row newly reading `fixed` with a sha off
+        the trunk's history; a release commit (the version line) that names no open BULLSHIT row
+        with `ruled L<n>` / `not shipped`; a merge whose message has no self-audit lines; a merge
+        adding a test the message does not name with its E line; an `xfail` without `strict=True`
+        and a registry row. HEAD: no hook, nothing is checked."""
+        check_id, state = cs.split("/")
+        fails = _AC7[cs]
+        root, proj = iu.sandbox()
+        if check_id == "fixed-is-reachable":
+            _copy_local_check(proj, "fixed-is-reachable")
+>       env = iu.checks_repo(root, proj, _base_files())
+                                         ^^^^^^^^^^^^^
+
+tests/test_instruction_checks.py:408: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+status = 'fixed', fix = '`aaaaaaa`'
+
+    def _base_files(status: str = "fixed", fix: str = "`aaaaaaa`") -> dict:
+        return {"pyproject.toml": _PYPROJECT.format(v="0.1.0"),
+>               "workflow/plan-of-plans.md": _POP.format(n=0),
+                                             ^^^^^^^^^^^^^^^^
+                "workflow/bug_registry.md": _REGISTRY.format(status=status, fix=fix),
+                "workflow/bullshit/OPEN.md": _OPEN,
+                "workflow/plans/plan-x.md": _PLAN.format(s="drafting")}
+E       KeyError: '#root'
+
+tests/test_instruction_checks.py:365: KeyError
+________________ test_builtin[pop-in-commit/merge-without-pop] _________________
+
+cs = 'pop-in-commit/merge-without-pop'
+
+    @pytest.mark.parametrize("cs", list(_AC7))
+    def test_builtin(cs):
+        """AC-7 (D5). Through the generated hook, so through `rmx rules check`, in a sandbox
+        repository built with real git, with the real package (its packaged checks) and, for its
+        own states, this checkout's local `fixed-is-reachable`: each builtin's failing state stops the commit or
+        merge naming the check; its passing state does not name it (M10, each condition dropped in
+        turn). States: a plan's `metadata.status` changed, or a merge, without the POP; a message
+        naming a `bug-NNN` the registry has no row for; a row newly reading `fixed` with a sha off
+        the trunk's history; a release commit (the version line) that names no open BULLSHIT row
+        with `ruled L<n>` / `not shipped`; a merge whose message has no self-audit lines; a merge
+        adding a test the message does not name with its E line; an `xfail` without `strict=True`
+        and a registry row. HEAD: no hook, nothing is checked."""
+        check_id, state = cs.split("/")
+        fails = _AC7[cs]
+        root, proj = iu.sandbox()
+        if check_id == "fixed-is-reachable":
+            _copy_local_check(proj, "fixed-is-reachable")
+>       env = iu.checks_repo(root, proj, _base_files())
+                                         ^^^^^^^^^^^^^
+
+tests/test_instruction_checks.py:408: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+status = 'fixed', fix = '`aaaaaaa`'
+
+    def _base_files(status: str = "fixed", fix: str = "`aaaaaaa`") -> dict:
+        return {"pyproject.toml": _PYPROJECT.format(v="0.1.0"),
+>               "workflow/plan-of-plans.md": _POP.format(n=0),
+                                             ^^^^^^^^^^^^^^^^
+                "workflow/bug_registry.md": _REGISTRY.format(status=status, fix=fix),
+                "workflow/bullshit/OPEN.md": _OPEN,
+                "workflow/plans/plan-x.md": _PLAN.format(s="drafting")}
+E       KeyError: '#root'
+
+tests/test_instruction_checks.py:365: KeyError
+____________________ test_builtin[registry-row/unknown-bug] ____________________
+
+cs = 'registry-row/unknown-bug'
+
+    @pytest.mark.parametrize("cs", list(_AC7))
+    def test_builtin(cs):
+        """AC-7 (D5). Through the generated hook, so through `rmx rules check`, in a sandbox
+        repository built with real git, with the real package (its packaged checks) and, for its
+        own states, this checkout's local `fixed-is-reachable`: each builtin's failing state stops the commit or
+        merge naming the check; its passing state does not name it (M10, each condition dropped in
+        turn). States: a plan's `metadata.status` changed, or a merge, without the POP; a message
+        naming a `bug-NNN` the registry has no row for; a row newly reading `fixed` with a sha off
+        the trunk's history; a release commit (the version line) that names no open BULLSHIT row
+        with `ruled L<n>` / `not shipped`; a merge whose message has no self-audit lines; a merge
+        adding a test the message does not name with its E line; an `xfail` without `strict=True`
+        and a registry row. HEAD: no hook, nothing is checked."""
+        check_id, state = cs.split("/")
+        fails = _AC7[cs]
+        root, proj = iu.sandbox()
+        if check_id == "fixed-is-reachable":
+            _copy_local_check(proj, "fixed-is-reachable")
+>       env = iu.checks_repo(root, proj, _base_files())
+                                         ^^^^^^^^^^^^^
+
+tests/test_instruction_checks.py:408: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+status = 'fixed', fix = '`aaaaaaa`'
+
+    def _base_files(status: str = "fixed", fix: str = "`aaaaaaa`") -> dict:
+        return {"pyproject.toml": _PYPROJECT.format(v="0.1.0"),
+>               "workflow/plan-of-plans.md": _POP.format(n=0),
+                                             ^^^^^^^^^^^^^^^^
+                "workflow/bug_registry.md": _REGISTRY.format(status=status, fix=fix),
+                "workflow/bullshit/OPEN.md": _OPEN,
+                "workflow/plans/plan-x.md": _PLAN.format(s="drafting")}
+E       KeyError: '#root'
+
+tests/test_instruction_checks.py:365: KeyError
+_____________________ test_builtin[registry-row/known-bug] _____________________
+
+cs = 'registry-row/known-bug'
+
+    @pytest.mark.parametrize("cs", list(_AC7))
+    def test_builtin(cs):
+        """AC-7 (D5). Through the generated hook, so through `rmx rules check`, in a sandbox
+        repository built with real git, with the real package (its packaged checks) and, for its
+        own states, this checkout's local `fixed-is-reachable`: each builtin's failing state stops the commit or
+        merge naming the check; its passing state does not name it (M10, each condition dropped in
+        turn). States: a plan's `metadata.status` changed, or a merge, without the POP; a message
+        naming a `bug-NNN` the registry has no row for; a row newly reading `fixed` with a sha off
+        the trunk's history; a release commit (the version line) that names no open BULLSHIT row
+        with `ruled L<n>` / `not shipped`; a merge whose message has no self-audit lines; a merge
+        adding a test the message does not name with its E line; an `xfail` without `strict=True`
+        and a registry row. HEAD: no hook, nothing is checked."""
+        check_id, state = cs.split("/")
+        fails = _AC7[cs]
+        root, proj = iu.sandbox()
+        if check_id == "fixed-is-reachable":
+            _copy_local_check(proj, "fixed-is-reachable")
+>       env = iu.checks_repo(root, proj, _base_files())
+                                         ^^^^^^^^^^^^^
+
+tests/test_instruction_checks.py:408: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+status = 'fixed', fix = '`aaaaaaa`'
+
+    def _base_files(status: str = "fixed", fix: str = "`aaaaaaa`") -> dict:
+        return {"pyproject.toml": _PYPROJECT.format(v="0.1.0"),
+>               "workflow/plan-of-plans.md": _POP.format(n=0),
+                                             ^^^^^^^^^^^^^^^^
+                "workflow/bug_registry.md": _REGISTRY.format(status=status, fix=fix),
+                "workflow/bullshit/OPEN.md": _OPEN,
+                "workflow/plans/plan-x.md": _PLAN.format(s="drafting")}
+E       KeyError: '#root'
+
+tests/test_instruction_checks.py:365: KeyError
+______________ test_builtin[fixed-is-reachable/sha-not-ancestor] _______________
+
+cs = 'fixed-is-reachable/sha-not-ancestor'
+
+    @pytest.mark.parametrize("cs", list(_AC7))
+    def test_builtin(cs):
+        """AC-7 (D5). Through the generated hook, so through `rmx rules check`, in a sandbox
+        repository built with real git, with the real package (its packaged checks) and, for its
+        own states, this checkout's local `fixed-is-reachable`: each builtin's failing state stops the commit or
+        merge naming the check; its passing state does not name it (M10, each condition dropped in
+        turn). States: a plan's `metadata.status` changed, or a merge, without the POP; a message
+        naming a `bug-NNN` the registry has no row for; a row newly reading `fixed` with a sha off
+        the trunk's history; a release commit (the version line) that names no open BULLSHIT row
+        with `ruled L<n>` / `not shipped`; a merge whose message has no self-audit lines; a merge
+        adding a test the message does not name with its E line; an `xfail` without `strict=True`
+        and a registry row. HEAD: no hook, nothing is checked."""
+        check_id, state = cs.split("/")
+        fails = _AC7[cs]
+        root, proj = iu.sandbox()
+        if check_id == "fixed-is-reachable":
+            _copy_local_check(proj, "fixed-is-reachable")
+>       env = iu.checks_repo(root, proj, _base_files())
+                                         ^^^^^^^^^^^^^
+
+tests/test_instruction_checks.py:408: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+status = 'fixed', fix = '`aaaaaaa`'
+
+    def _base_files(status: str = "fixed", fix: str = "`aaaaaaa`") -> dict:
+        return {"pyproject.toml": _PYPROJECT.format(v="0.1.0"),
+>               "workflow/plan-of-plans.md": _POP.format(n=0),
+                                             ^^^^^^^^^^^^^^^^
+                "workflow/bug_registry.md": _REGISTRY.format(status=status, fix=fix),
+                "workflow/bullshit/OPEN.md": _OPEN,
+                "workflow/plans/plan-x.md": _PLAN.format(s="drafting")}
+E       KeyError: '#root'
+
+tests/test_instruction_checks.py:365: KeyError
+________________ test_builtin[fixed-is-reachable/sha-ancestor] _________________
+
+cs = 'fixed-is-reachable/sha-ancestor'
+
+    @pytest.mark.parametrize("cs", list(_AC7))
+    def test_builtin(cs):
+        """AC-7 (D5). Through the generated hook, so through `rmx rules check`, in a sandbox
+        repository built with real git, with the real package (its packaged checks) and, for its
+        own states, this checkout's local `fixed-is-reachable`: each builtin's failing state stops the commit or
+        merge naming the check; its passing state does not name it (M10, each condition dropped in
+        turn). States: a plan's `metadata.status` changed, or a merge, without the POP; a message
+        naming a `bug-NNN` the registry has no row for; a row newly reading `fixed` with a sha off
+        the trunk's history; a release commit (the version line) that names no open BULLSHIT row
+        with `ruled L<n>` / `not shipped`; a merge whose message has no self-audit lines; a merge
+        adding a test the message does not name with its E line; an `xfail` without `strict=True`
+        and a registry row. HEAD: no hook, nothing is checked."""
+        check_id, state = cs.split("/")
+        fails = _AC7[cs]
+        root, proj = iu.sandbox()
+        if check_id == "fixed-is-reachable":
+            _copy_local_check(proj, "fixed-is-reachable")
+>       env = iu.checks_repo(root, proj, _base_files())
+                                         ^^^^^^^^^^^^^
+
+tests/test_instruction_checks.py:408: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+status = 'fixed', fix = '`aaaaaaa`'
+
+    def _base_files(status: str = "fixed", fix: str = "`aaaaaaa`") -> dict:
+        return {"pyproject.toml": _PYPROJECT.format(v="0.1.0"),
+>               "workflow/plan-of-plans.md": _POP.format(n=0),
+                                             ^^^^^^^^^^^^^^^^
+                "workflow/bug_registry.md": _REGISTRY.format(status=status, fix=fix),
+                "workflow/bullshit/OPEN.md": _OPEN,
+                "workflow/plans/plan-x.md": _PLAN.format(s="drafting")}
+E       KeyError: '#root'
+
+tests/test_instruction_checks.py:365: KeyError
+______________ test_builtin[open-findings/release-names-nothing] _______________
+
+cs = 'open-findings/release-names-nothing'
+
+    @pytest.mark.parametrize("cs", list(_AC7))
+    def test_builtin(cs):
+        """AC-7 (D5). Through the generated hook, so through `rmx rules check`, in a sandbox
+        repository built with real git, with the real package (its packaged checks) and, for its
+        own states, this checkout's local `fixed-is-reachable`: each builtin's failing state stops the commit or
+        merge naming the check; its passing state does not name it (M10, each condition dropped in
+        turn). States: a plan's `metadata.status` changed, or a merge, without the POP; a message
+        naming a `bug-NNN` the registry has no row for; a row newly reading `fixed` with a sha off
+        the trunk's history; a release commit (the version line) that names no open BULLSHIT row
+        with `ruled L<n>` / `not shipped`; a merge whose message has no self-audit lines; a merge
+        adding a test the message does not name with its E line; an `xfail` without `strict=True`
+        and a registry row. HEAD: no hook, nothing is checked."""
+        check_id, state = cs.split("/")
+        fails = _AC7[cs]
+        root, proj = iu.sandbox()
+        if check_id == "fixed-is-reachable":
+            _copy_local_check(proj, "fixed-is-reachable")
+>       env = iu.checks_repo(root, proj, _base_files())
+                                         ^^^^^^^^^^^^^
+
+tests/test_instruction_checks.py:408: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+status = 'fixed', fix = '`aaaaaaa`'
+
+    def _base_files(status: str = "fixed", fix: str = "`aaaaaaa`") -> dict:
+        return {"pyproject.toml": _PYPROJECT.format(v="0.1.0"),
+>               "workflow/plan-of-plans.md": _POP.format(n=0),
+                                             ^^^^^^^^^^^^^^^^
+                "workflow/bug_registry.md": _REGISTRY.format(status=status, fix=fix),
+                "workflow/bullshit/OPEN.md": _OPEN,
+                "workflow/plans/plan-x.md": _PLAN.format(s="drafting")}
+E       KeyError: '#root'
+
+tests/test_instruction_checks.py:365: KeyError
+______________ test_builtin[open-findings/release-rules-the-row] _______________
+
+cs = 'open-findings/release-rules-the-row'
+
+    @pytest.mark.parametrize("cs", list(_AC7))
+    def test_builtin(cs):
+        """AC-7 (D5). Through the generated hook, so through `rmx rules check`, in a sandbox
+        repository built with real git, with the real package (its packaged checks) and, for its
+        own states, this checkout's local `fixed-is-reachable`: each builtin's failing state stops the commit or
+        merge naming the check; its passing state does not name it (M10, each condition dropped in
+        turn). States: a plan's `metadata.status` changed, or a merge, without the POP; a message
+        naming a `bug-NNN` the registry has no row for; a row newly reading `fixed` with a sha off
+        the trunk's history; a release commit (the version line) that names no open BULLSHIT row
+        with `ruled L<n>` / `not shipped`; a merge whose message has no self-audit lines; a merge
+        adding a test the message does not name with its E line; an `xfail` without `strict=True`
+        and a registry row. HEAD: no hook, nothing is checked."""
+        check_id, state = cs.split("/")
+        fails = _AC7[cs]
+        root, proj = iu.sandbox()
+        if check_id == "fixed-is-reachable":
+            _copy_local_check(proj, "fixed-is-reachable")
+>       env = iu.checks_repo(root, proj, _base_files())
+                                         ^^^^^^^^^^^^^
+
+tests/test_instruction_checks.py:408: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+status = 'fixed', fix = '`aaaaaaa`'
+
+    def _base_files(status: str = "fixed", fix: str = "`aaaaaaa`") -> dict:
+        return {"pyproject.toml": _PYPROJECT.format(v="0.1.0"),
+>               "workflow/plan-of-plans.md": _POP.format(n=0),
+                                             ^^^^^^^^^^^^^^^^
+                "workflow/bug_registry.md": _REGISTRY.format(status=status, fix=fix),
+                "workflow/bullshit/OPEN.md": _OPEN,
+                "workflow/plans/plan-x.md": _PLAN.format(s="drafting")}
+E       KeyError: '#root'
+
+tests/test_instruction_checks.py:365: KeyError
+_____________ test_builtin[self-audit-section/merge-without-lines] _____________
+
+cs = 'self-audit-section/merge-without-lines'
+
+    @pytest.mark.parametrize("cs", list(_AC7))
+    def test_builtin(cs):
+        """AC-7 (D5). Through the generated hook, so through `rmx rules check`, in a sandbox
+        repository built with real git, with the real package (its packaged checks) and, for its
+        own states, this checkout's local `fixed-is-reachable`: each builtin's failing state stops the commit or
+        merge naming the check; its passing state does not name it (M10, each condition dropped in
+        turn). States: a plan's `metadata.status` changed, or a merge, without the POP; a message
+        naming a `bug-NNN` the registry has no row for; a row newly reading `fixed` with a sha off
+        the trunk's history; a release commit (the version line) that names no open BULLSHIT row
+        with `ruled L<n>` / `not shipped`; a merge whose message has no self-audit lines; a merge
+        adding a test the message does not name with its E line; an `xfail` without `strict=True`
+        and a registry row. HEAD: no hook, nothing is checked."""
+        check_id, state = cs.split("/")
+        fails = _AC7[cs]
+        root, proj = iu.sandbox()
+        if check_id == "fixed-is-reachable":
+            _copy_local_check(proj, "fixed-is-reachable")
+>       env = iu.checks_repo(root, proj, _base_files())
+                                         ^^^^^^^^^^^^^
+
+tests/test_instruction_checks.py:408: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+status = 'fixed', fix = '`aaaaaaa`'
+
+    def _base_files(status: str = "fixed", fix: str = "`aaaaaaa`") -> dict:
+        return {"pyproject.toml": _PYPROJECT.format(v="0.1.0"),
+>               "workflow/plan-of-plans.md": _POP.format(n=0),
+                                             ^^^^^^^^^^^^^^^^
+                "workflow/bug_registry.md": _REGISTRY.format(status=status, fix=fix),
+                "workflow/bullshit/OPEN.md": _OPEN,
+                "workflow/plans/plan-x.md": _PLAN.format(s="drafting")}
+E       KeyError: '#root'
+
+tests/test_instruction_checks.py:365: KeyError
+______________ test_builtin[self-audit-section/merge-with-lines] _______________
+
+cs = 'self-audit-section/merge-with-lines'
+
+    @pytest.mark.parametrize("cs", list(_AC7))
+    def test_builtin(cs):
+        """AC-7 (D5). Through the generated hook, so through `rmx rules check`, in a sandbox
+        repository built with real git, with the real package (its packaged checks) and, for its
+        own states, this checkout's local `fixed-is-reachable`: each builtin's failing state stops the commit or
+        merge naming the check; its passing state does not name it (M10, each condition dropped in
+        turn). States: a plan's `metadata.status` changed, or a merge, without the POP; a message
+        naming a `bug-NNN` the registry has no row for; a row newly reading `fixed` with a sha off
+        the trunk's history; a release commit (the version line) that names no open BULLSHIT row
+        with `ruled L<n>` / `not shipped`; a merge whose message has no self-audit lines; a merge
+        adding a test the message does not name with its E line; an `xfail` without `strict=True`
+        and a registry row. HEAD: no hook, nothing is checked."""
+        check_id, state = cs.split("/")
+        fails = _AC7[cs]
+        root, proj = iu.sandbox()
+        if check_id == "fixed-is-reachable":
+            _copy_local_check(proj, "fixed-is-reachable")
+>       env = iu.checks_repo(root, proj, _base_files())
+                                         ^^^^^^^^^^^^^
+
+tests/test_instruction_checks.py:408: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+status = 'fixed', fix = '`aaaaaaa`'
+
+    def _base_files(status: str = "fixed", fix: str = "`aaaaaaa`") -> dict:
+        return {"pyproject.toml": _PYPROJECT.format(v="0.1.0"),
+>               "workflow/plan-of-plans.md": _POP.format(n=0),
+                                             ^^^^^^^^^^^^^^^^
+                "workflow/bug_registry.md": _REGISTRY.format(status=status, fix=fix),
+                "workflow/bullshit/OPEN.md": _OPEN,
+                "workflow/plans/plan-x.md": _PLAN.format(s="drafting")}
+E       KeyError: '#root'
+
+tests/test_instruction_checks.py:365: KeyError
+__________________ test_builtin[seen-failing/test-not-named] ___________________
+
+cs = 'seen-failing/test-not-named'
+
+    @pytest.mark.parametrize("cs", list(_AC7))
+    def test_builtin(cs):
+        """AC-7 (D5). Through the generated hook, so through `rmx rules check`, in a sandbox
+        repository built with real git, with the real package (its packaged checks) and, for its
+        own states, this checkout's local `fixed-is-reachable`: each builtin's failing state stops the commit or
+        merge naming the check; its passing state does not name it (M10, each condition dropped in
+        turn). States: a plan's `metadata.status` changed, or a merge, without the POP; a message
+        naming a `bug-NNN` the registry has no row for; a row newly reading `fixed` with a sha off
+        the trunk's history; a release commit (the version line) that names no open BULLSHIT row
+        with `ruled L<n>` / `not shipped`; a merge whose message has no self-audit lines; a merge
+        adding a test the message does not name with its E line; an `xfail` without `strict=True`
+        and a registry row. HEAD: no hook, nothing is checked."""
+        check_id, state = cs.split("/")
+        fails = _AC7[cs]
+        root, proj = iu.sandbox()
+        if check_id == "fixed-is-reachable":
+            _copy_local_check(proj, "fixed-is-reachable")
+>       env = iu.checks_repo(root, proj, _base_files())
+                                         ^^^^^^^^^^^^^
+
+tests/test_instruction_checks.py:408: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+status = 'fixed', fix = '`aaaaaaa`'
+
+    def _base_files(status: str = "fixed", fix: str = "`aaaaaaa`") -> dict:
+        return {"pyproject.toml": _PYPROJECT.format(v="0.1.0"),
+>               "workflow/plan-of-plans.md": _POP.format(n=0),
+                                             ^^^^^^^^^^^^^^^^
+                "workflow/bug_registry.md": _REGISTRY.format(status=status, fix=fix),
+                "workflow/bullshit/OPEN.md": _OPEN,
+                "workflow/plans/plan-x.md": _PLAN.format(s="drafting")}
+E       KeyError: '#root'
+
+tests/test_instruction_checks.py:365: KeyError
+____________________ test_builtin[seen-failing/test-named] _____________________
+
+cs = 'seen-failing/test-named'
+
+    @pytest.mark.parametrize("cs", list(_AC7))
+    def test_builtin(cs):
+        """AC-7 (D5). Through the generated hook, so through `rmx rules check`, in a sandbox
+        repository built with real git, with the real package (its packaged checks) and, for its
+        own states, this checkout's local `fixed-is-reachable`: each builtin's failing state stops the commit or
+        merge naming the check; its passing state does not name it (M10, each condition dropped in
+        turn). States: a plan's `metadata.status` changed, or a merge, without the POP; a message
+        naming a `bug-NNN` the registry has no row for; a row newly reading `fixed` with a sha off
+        the trunk's history; a release commit (the version line) that names no open BULLSHIT row
+        with `ruled L<n>` / `not shipped`; a merge whose message has no self-audit lines; a merge
+        adding a test the message does not name with its E line; an `xfail` without `strict=True`
+        and a registry row. HEAD: no hook, nothing is checked."""
+        check_id, state = cs.split("/")
+        fails = _AC7[cs]
+        root, proj = iu.sandbox()
+        if check_id == "fixed-is-reachable":
+            _copy_local_check(proj, "fixed-is-reachable")
+>       env = iu.checks_repo(root, proj, _base_files())
+                                         ^^^^^^^^^^^^^
+
+tests/test_instruction_checks.py:408: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+status = 'fixed', fix = '`aaaaaaa`'
+
+    def _base_files(status: str = "fixed", fix: str = "`aaaaaaa`") -> dict:
+        return {"pyproject.toml": _PYPROJECT.format(v="0.1.0"),
+>               "workflow/plan-of-plans.md": _POP.format(n=0),
+                                             ^^^^^^^^^^^^^^^^
+                "workflow/bug_registry.md": _REGISTRY.format(status=status, fix=fix),
+                "workflow/bullshit/OPEN.md": _OPEN,
+                "workflow/plans/plan-x.md": _PLAN.format(s="drafting")}
+E       KeyError: '#root'
+
+tests/test_instruction_checks.py:365: KeyError
+___________________ test_builtin[never-red/xfail-not-strict] ___________________
+
+cs = 'never-red/xfail-not-strict'
+
+    @pytest.mark.parametrize("cs", list(_AC7))
+    def test_builtin(cs):
+        """AC-7 (D5). Through the generated hook, so through `rmx rules check`, in a sandbox
+        repository built with real git, with the real package (its packaged checks) and, for its
+        own states, this checkout's local `fixed-is-reachable`: each builtin's failing state stops the commit or
+        merge naming the check; its passing state does not name it (M10, each condition dropped in
+        turn). States: a plan's `metadata.status` changed, or a merge, without the POP; a message
+        naming a `bug-NNN` the registry has no row for; a row newly reading `fixed` with a sha off
+        the trunk's history; a release commit (the version line) that names no open BULLSHIT row
+        with `ruled L<n>` / `not shipped`; a merge whose message has no self-audit lines; a merge
+        adding a test the message does not name with its E line; an `xfail` without `strict=True`
+        and a registry row. HEAD: no hook, nothing is checked."""
+        check_id, state = cs.split("/")
+        fails = _AC7[cs]
+        root, proj = iu.sandbox()
+        if check_id == "fixed-is-reachable":
+            _copy_local_check(proj, "fixed-is-reachable")
+>       env = iu.checks_repo(root, proj, _base_files())
+                                         ^^^^^^^^^^^^^
+
+tests/test_instruction_checks.py:408: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+status = 'fixed', fix = '`aaaaaaa`'
+
+    def _base_files(status: str = "fixed", fix: str = "`aaaaaaa`") -> dict:
+        return {"pyproject.toml": _PYPROJECT.format(v="0.1.0"),
+>               "workflow/plan-of-plans.md": _POP.format(n=0),
+                                             ^^^^^^^^^^^^^^^^
+                "workflow/bug_registry.md": _REGISTRY.format(status=status, fix=fix),
+                "workflow/bullshit/OPEN.md": _OPEN,
+                "workflow/plans/plan-x.md": _PLAN.format(s="drafting")}
+E       KeyError: '#root'
+
+tests/test_instruction_checks.py:365: KeyError
+________________ test_builtin[never-red/xfail-strict-with-row] _________________
+
+cs = 'never-red/xfail-strict-with-row'
+
+    @pytest.mark.parametrize("cs", list(_AC7))
+    def test_builtin(cs):
+        """AC-7 (D5). Through the generated hook, so through `rmx rules check`, in a sandbox
+        repository built with real git, with the real package (its packaged checks) and, for its
+        own states, this checkout's local `fixed-is-reachable`: each builtin's failing state stops the commit or
+        merge naming the check; its passing state does not name it (M10, each condition dropped in
+        turn). States: a plan's `metadata.status` changed, or a merge, without the POP; a message
+        naming a `bug-NNN` the registry has no row for; a row newly reading `fixed` with a sha off
+        the trunk's history; a release commit (the version line) that names no open BULLSHIT row
+        with `ruled L<n>` / `not shipped`; a merge whose message has no self-audit lines; a merge
+        adding a test the message does not name with its E line; an `xfail` without `strict=True`
+        and a registry row. HEAD: no hook, nothing is checked."""
+        check_id, state = cs.split("/")
+        fails = _AC7[cs]
+        root, proj = iu.sandbox()
+        if check_id == "fixed-is-reachable":
+            _copy_local_check(proj, "fixed-is-reachable")
+>       env = iu.checks_repo(root, proj, _base_files())
+                                         ^^^^^^^^^^^^^
+
+tests/test_instruction_checks.py:408: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+status = 'fixed', fix = '`aaaaaaa`'
+
+    def _base_files(status: str = "fixed", fix: str = "`aaaaaaa`") -> dict:
+        return {"pyproject.toml": _PYPROJECT.format(v="0.1.0"),
+>               "workflow/plan-of-plans.md": _POP.format(n=0),
+                                             ^^^^^^^^^^^^^^^^
+                "workflow/bug_registry.md": _REGISTRY.format(status=status, fix=fix),
+                "workflow/bullshit/OPEN.md": _OPEN,
+                "workflow/plans/plan-x.md": _PLAN.format(s="drafting")}
+E       KeyError: '#root'
+
+tests/test_instruction_checks.py:365: KeyError
+______________________________ test_replay_record ______________________________
+
+    def test_replay_record():
+        """AC-9 (D6, L295 (4)). `workflow/measurements/instruction-check-replay.md` is GMD and
+        names each of the eleven checks with the commits or merges scanned, the failures and a
+        verdict for each failure (`real miss` or `check bug`); no failure is left unexplained, and
+        `gmd-lint`'s replay ran each commit's own `scripts/lint-gmd.sh`. HEAD: no such file."""
+        p = REPO / "workflow" / "measurements" / "instruction-check-replay.md"
+>       assert p.is_file(), f"AC-9: {p.relative_to(REPO)} does not exist"
+E       AssertionError: AC-9: workflow/measurements/instruction-check-replay.md does not exist
+E       assert False
+E        +  where False = is_file()
+E        +    where is_file = PosixPath('/Users/rmxtest3/lane/runs.noindex/i1e-green-r1.bigp/workflow/measurements/instruction-check-replay.md').is_file
+
+tests/test_instruction_checks.py:586: AssertionError
+_______________________ test_apply_compiles_local_units ________________________
+
+proj = (PosixPath('/private/tmp/rmx-2g4klkw0/r/62/.refmatrix'), PosixPath('/private/tmp/rmx-2g4klkw0/r/62'))
+
+    def test_apply_compiles_local_units(proj):
+        """AC-1: after `--apply` the compiled file holds each local unit (one of each kind the
+        probes allow) with its bindings, text and sha, sorted, and each event's prefilter; a second
+        `--apply` writes identical bytes. The gate's text is the skill's `#checklist` section,
+        copied in at compile, and nothing beyond it."""
+        root, p = proj
+        u.install_local(p)
+        r = u.apply(root)
+        assert r.returncode == 0, u.out_of(r)
+        data = _compiled(p)
+        units = data["units"]
+        ids = [x["id"] for x in units]
+        assert ids == sorted(ids), f"units are not sorted by id: {ids}"
+>       assert set(ids) == set(u.LOCAL_SAMPLES), ids
+E       AssertionError: ['never-red', 'open-findings', 'pop-in-commit', 'registry-row', 'sample-check', 'sample-context', ...]
+E       assert {'never-red',...context', ...} == {'sample-chec...sample-skill'}
+E         
+E         Extra items in the left set:
+E         'self-audit-section'
+E         'pop-in-commit'
+E         'seen-failing'
+E         'open-findings'
+E         'never-red'
+E         'registry-row'
+E         Use -v to get more diff
+
+tests/test_instruction_units.py:78: AssertionError
+______________________ test_pairing_covers_every_cli_twin ______________________
+
+    def test_pairing_covers_every_cli_twin():
+        twins = {n for n, p in verbs.CLI_MAP.items() if p is not None}
+>       assert twins == set(PAIRING), sorted(twins ^ set(PAIRING))
+E       AssertionError: ['rules_check']
+E       assert {'rmx_bus_arc...bus_pub', ...} == {'rmx_bus_arc...bus_pub', ...}
+E         
+E         Extra items in the left set:
+E         'rules_check'
+E         Use -v to get more diff
+
+tests/test_verb_parity.py:211: AssertionError
+________________ test_every_cli_twin_declares_its_wiring_class _________________
+
+    def test_every_cli_twin_declares_its_wiring_class():
+        twins = {n for n, p in verbs.CLI_MAP.items() if p is not None}
+        assert set(verbs.CLI_WIRING) == twins, sorted(set(verbs.CLI_WIRING) ^ twins)
+        assert set(verbs.CLI_WIRING.values()) <= {"calls", "payload"}
+        calls = {n for n, w in verbs.CLI_WIRING.items() if w == "calls"}
+        payload = {n for n, w in verbs.CLI_WIRING.items() if w == "payload"}
+>       assert calls == set(CLI_INVOKE), sorted(calls ^ set(CLI_INVOKE))
+E       AssertionError: ['rules_check']
+E       assert {'rmx_bus_arc...bus_pub', ...} == {'rmx_bus_arc...bus_pub', ...}
+E         
+E         Extra items in the left set:
+E         'rules_check'
+E         Use -v to get more diff
+
+tests/test_verb_parity.py:434: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_instruction_checks.py::test_builtin[pop-in-commit/plan-status-without-pop]
+FAILED tests/test_instruction_checks.py::test_builtin[pop-in-commit/plan-status-with-pop]
+FAILED tests/test_instruction_checks.py::test_builtin[pop-in-commit/merge-without-pop]
+FAILED tests/test_instruction_checks.py::test_builtin[registry-row/unknown-bug]
+FAILED tests/test_instruction_checks.py::test_builtin[registry-row/known-bug]
+FAILED tests/test_instruction_checks.py::test_builtin[fixed-is-reachable/sha-not-ancestor]
+FAILED tests/test_instruction_checks.py::test_builtin[fixed-is-reachable/sha-ancestor]
+FAILED tests/test_instruction_checks.py::test_builtin[open-findings/release-names-nothing]
+FAILED tests/test_instruction_checks.py::test_builtin[open-findings/release-rules-the-row]
+FAILED tests/test_instruction_checks.py::test_builtin[self-audit-section/merge-without-lines]
+FAILED tests/test_instruction_checks.py::test_builtin[self-audit-section/merge-with-lines]
+FAILED tests/test_instruction_checks.py::test_builtin[seen-failing/test-not-named]
+FAILED tests/test_instruction_checks.py::test_builtin[seen-failing/test-named]
+FAILED tests/test_instruction_checks.py::test_builtin[never-red/xfail-not-strict]
+FAILED tests/test_instruction_checks.py::test_builtin[never-red/xfail-strict-with-row]
+FAILED tests/test_instruction_checks.py::test_replay_record - AssertionError:...
+FAILED tests/test_instruction_units.py::test_apply_compiles_local_units - Ass...
+FAILED tests/test_verb_parity.py::test_pairing_covers_every_cli_twin - Assert...
+FAILED tests/test_verb_parity.py::test_every_cli_twin_declares_its_wiring_class
+19 failed, 347 passed in 80.59s (0:01:20)
+exit 1

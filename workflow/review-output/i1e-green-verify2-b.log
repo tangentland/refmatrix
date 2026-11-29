@@ -1,0 +1,42 @@
+# local-lane slot=rmxtest3 sha=2f49e3b055dafacd88f6c1ad29299ef96297a847 start=2026-11-27 01:11:17 load={ 8.14 10.85 11.95 }
+pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest3/lane/runs.noindex/i1e-green-verify2-b.PifR/src/refmatrix as checked-hash (bug-037)
+.........................................s.............................. [ 10%]
+........................................................................ [ 20%]
+........................................................................ [ 31%]
+........................................................................ [ 41%]
+........................................................................ [ 51%]
+..X..................................................................... [ 62%]
+........................................................................ [ 72%]
+........................................................................ [ 82%]
+........................................................................ [ 93%]
+..........................................F.....                         [100%]
+=================================== FAILURES ===================================
+__________________ test_the_tree_passes_the_wallclock_census ___________________
+
+capsys = <_pytest.capture.CaptureFixture object at 0x13d00bc50>
+
+    def test_the_tree_passes_the_wallclock_census(capsys):
+        r = _census().run_census(TESTS, allow_path=ALLOW, specs_root=PLANS)
+        print(r.report())
+>       assert r.ok, _text(r)
+E       AssertionError: unlisted wall-clock bound in test_instruction_checks.py, test test_commit_msg_hook (line 123): `secs < 30`. A test does not assert an upper bound on elapsed time (29.4 #r3-rule); replace it by its class: A. hang guard: wait for the outcome under tests.timing.HANG_GUARD_S and assert it; the elapsed time goes in the failure message only; B. budget honoured: assert the mechanism (the timeout that reached the transport, the attempts, the busy/skipped result); inject the clock where the code reads one; C. did not block: an ordering check (the call returned while the worker was still held on an event the test owns); no clock; D. latency measurement: not a suite test; move it to eval/ with its number, or delete it with a note of what it measured
+E         unlisted wall-clock bound in test_instruction_checks.py, test test_unrunnable_check_fails (line 209): `secs < 20`. A test does not assert an upper bound on elapsed time (29.4 #r3-rule); replace it by its class: A. hang guard: wait for the outcome under tests.timing.HANG_GUARD_S and assert it; the elapsed time goes in the failure message only; B. budget honoured: assert the mechanism (the timeout that reached the transport, the attempts, the busy/skipped result); inject the clock where the code reads one; C. did not block: an ordering check (the call returned while the worker was still held on an event the test owns); no clock; D. latency measurement: not a suite test; move it to eval/ with its number, or delete it with a note of what it measured
+E         wall-clock census: 42 upper bounds in 18 files
+E           allow list: legacy 40, feature-bound 0
+E           errors: 2
+E           - unlisted wall-clock bound in test_instruction_checks.py, test test_commit_msg_hook (line 123): `secs < 30`. A test does not assert an upper bound on elapsed time (29.4 #r3-rule); replace it by its class: A. hang guard: wait for the outcome under tests.timing.HANG_GUARD_S and assert it; the elapsed time goes in the failure message only; B. budget honoured: assert the mechanism (the timeout that reached the transport, the attempts, the busy/skipped result); inject the clock where the code reads one; C. did not block: an ordering check (the call returned while the worker was still held on an event the test owns); no clock; D. latency measurement: not a suite test; move it to eval/ with its number, or delete it with a note of what it measured
+E           - unlisted wall-clock bound in test_instruction_checks.py, test test_unrunnable_check_fails (line 209): `secs < 20`. A test does not assert an upper bound on elapsed time (29.4 #r3-rule); replace it by its class: A. hang guard: wait for the outcome under tests.timing.HANG_GUARD_S and assert it; the elapsed time goes in the failure message only; B. budget honoured: assert the mechanism (the timeout that reached the transport, the attempts, the busy/skipped result); inject the clock where the code reads one; C. did not block: an ordering check (the call returned while the worker was still held on an event the test owns); no clock; D. latency measurement: not a suite test; move it to eval/ with its number, or delete it with a note of what it measured
+E       assert False
+E        +  where False = CensusResult(bounds=[Bound(key='test_bug112_duckdb_reopen.py::test_stale_reader_mid_statement_is_interrupted_and_the_w...it to eval/ with its number, or delete it with a note of what it measured'], counts={'legacy': 40, 'feature-bound': 0}).ok
+
+tests/test_wallclock_census.py:465: AssertionError
+----------------------------- Captured stdout call -----------------------------
+wall-clock census: 42 upper bounds in 18 files
+  allow list: legacy 40, feature-bound 0
+  errors: 2
+  - unlisted wall-clock bound in test_instruction_checks.py, test test_commit_msg_hook (line 123): `secs < 30`. A test does not assert an upper bound on elapsed time (29.4 #r3-rule); replace it by its class: A. hang guard: wait for the outcome under tests.timing.HANG_GUARD_S and assert it; the elapsed time goes in the failure message only; B. budget honoured: assert the mechanism (the timeout that reached the transport, the attempts, the busy/skipped result); inject the clock where the code reads one; C. did not block: an ordering check (the call returned while the worker was still held on an event the test owns); no clock; D. latency measurement: not a suite test; move it to eval/ with its number, or delete it with a note of what it measured
+  - unlisted wall-clock bound in test_instruction_checks.py, test test_unrunnable_check_fails (line 209): `secs < 20`. A test does not assert an upper bound on elapsed time (29.4 #r3-rule); replace it by its class: A. hang guard: wait for the outcome under tests.timing.HANG_GUARD_S and assert it; the elapsed time goes in the failure message only; B. budget honoured: assert the mechanism (the timeout that reached the transport, the attempts, the busy/skipped result); inject the clock where the code reads one; C. did not block: an ordering check (the call returned while the worker was still held on an event the test owns); no clock; D. latency measurement: not a suite test; move it to eval/ with its number, or delete it with a note of what it measured
+=========================== short test summary info ============================
+FAILED tests/test_wallclock_census.py::test_the_tree_passes_the_wallclock_census
+1 failed, 693 passed, 1 skipped, 1 xpassed in 544.51s (0:09:04)
+exit 1

@@ -1,0 +1,62 @@
+# local-lane slot=rmxtest1 sha=2504345a4374f26baade43648124fdd680cf2f01 start=2026-11-27 06:28:42 load={ 6.82 9.78 9.65 }
+pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest1/lane/runs.noindex/i1e-green-l323-new2.avEF/src/refmatrix as checked-hash (bug-037)
+..............F.................................................         [100%]
+=================================== FAILURES ===================================
+__________________ test_gmd_lint_in_a_clone[origin-venv-eval] __________________
+
+case = 'origin-venv-eval'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest1/pytest-818/test_gmd_lint_in_a_clone_origi0')
+no_check_pp = '/private/tmp/pytest-of-rmxtest1/pytest-818/nocheck0:/Users/rmxtest1/lane/runs.noindex/i1e-green-l323-new2.avEF/tests/sandbox_site'
+
+    @pytest.mark.parametrize("case", ["no-interpreter", "origin-venv-eval"])
+    def test_gmd_lint_in_a_clone(case, tmp_path, no_check_pp):
+        """i1e-r1-B2 (L323 (1)). A clone has no `.venv-eval`. `no-interpreter`: a lint-scope commit
+        gives gmd-lint `could not run` (the wrapper exits 127, interpreter not found), never `fail`.
+        `origin-venv-eval`: the clone's origin holds `.venv-eval/bin/python`, the wrapper resolves
+        it and the lint runs: a clean doc passes. a7e2bca5: `gmd-lint fail … exit 2` in both."""
+        root, proj = iu.sandbox()
+        _install_gmd_lint(proj)
+        extra = {}
+        env = iu.checks_repo(root, proj, {"a.txt": "a\n"}, PYTHONPATH=no_check_pp,
+                             RMX_DEV_PYTHON=None)
+        assert not (proj / ".venv-eval").exists(), "fixture: the clone has a .venv-eval"
+        if case == "origin-venv-eval":
+            origin = tmp_path / "origin"
+            (origin / ".venv-eval" / "bin").mkdir(parents=True)
+            os.symlink(iu.sys.executable, origin / ".venv-eval" / "bin" / "python")
+            iu.git_ok(origin, "init", "-q", env=env)
+            iu.git_ok(proj, "remote", "add", "origin", str(origin), env=env)
+        argv = _commit(proj, env, {"docs/i1e-b2.md": _GOOD_DOC}, "i1e: b2 doc")
+        rc, out, _ = iu.run_bounded(argv, cwd=proj, env=env, timeout=120)
+        assert rc is not None, out[-1500:]
+        lines = [ln for ln in out.splitlines() if "gmd-lint" in ln]
+        if case == "no-interpreter":
+            assert rc != 0, f"B2: the commit was made with no interpreter to lint:\n{out[-1500:]}"
+            assert [ln for ln in lines if "could not run" in ln], (
+                f"B2: a missing dev interpreter is not `could not run`:\n{out[-1500:]}")
+            assert not [ln for ln in lines if re.search(r"\bfail\b", ln)], (
+                f"B2: a missing dev interpreter reads as a lint failure:\n{out[-1500:]}")
+        else:
+>           assert not _failed_lines(out, "gmd-lint"), (
+                f"B2: with the origin's .venv-eval the lint did not run clean:\n{out[-1500:]}")
+E           AssertionError: B2: with the origin's .venv-eval the lint did not run clean:
+E             rmx rules check: gmd-lint fail (commit check, commit): exit 1
+E               A commit that changes a `.md` file in the lint scope passes `./scripts/lint-gmd.sh` (CLAUDE.md and docs/; memory files lint on write). A lint error that lands is a broken anchor or edge every later reader trips on.
+E               
+E               Fix: run `./scripts/lint-gmd.sh`, fix each error it names, and stage the fixes.
+E               |     from refmatrix.store import Store
+E               |   File "/private/tmp/pytest-of-rmxtest1/pytest-818/nocheck0/refmatrix/store.py", line 35, in <module>
+E               |     from pyroaring import BitMap, BitMap64
+E               | ModuleNotFoundError: No module named 'pyroaring'
+E               | lint-gmd: lint exit 0, anchor parity exit 1
+E             rmx rules check: 1 of 1 check(s) for commit did not pass
+E             rmx rules check: the commit was not made: fix, stage the fix, and run `git commit` again (HEAD is still the previous commit)
+E             
+E           assert not ['rmx rules check: gmd-lint fail (commit check, commit): exit 1']
+E            +  where ['rmx rules check: gmd-lint fail (commit check, commit): exit 1'] = _failed_lines('rmx rules check: gmd-lint fail (commit check, commit): exit 1\n  A commit that changes a `.md` file in the lint scope...s check: the commit was not made: fix, stage the fix, and run `git commit` again (HEAD is still the previous commit)\n', 'gmd-lint')
+
+tests/test_instruction_checks.py:797: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_instruction_checks.py::test_gmd_lint_in_a_clone[origin-venv-eval]
+1 failed, 63 passed in 51.38s
+exit 1

@@ -1,0 +1,40 @@
+# local-lane slot=rmxtest2 sha=a4566b654e32ec4e0f68e3cb2934ab51a18f4fbf start=2026-11-27 06:28:42 load={ 6.82 9.78 9.65 }
+pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest2/lane/runs.noindex/i1e-green-mut4-L1.y6uX/src/refmatrix as checked-hash (bug-037)
+F                                                                        [100%]
+=================================== FAILURES ===================================
+___________________ test_hook_stop_says_commit_again[commit] ___________________
+
+case = 'commit'
+no_check_pp = '/private/tmp/pytest-of-rmxtest2/pytest-412/nocheck0:/Users/rmxtest2/lane/runs.noindex/i1e-green-mut4-L1.y6uX/tests/sandbox_site'
+
+    @pytest.mark.parametrize("case", ["commit", "merge"])
+    def test_hook_stop_says_commit_again(case, no_check_pp):
+        """i1e-r1-B1 (L323 (1)). At trigger one the hook stops a commit that was never made, so its
+        report says the commit was not made (fix, stage, commit again) and never `amend`: amend
+        would rewrite the PREVIOUS commit. A merge stopped with MERGE_HEAD held says to run
+        `git commit` after the fix, never `merge again` / amend. a7e2bca5: the report says "amend"."""
+        root, proj = iu.sandbox()
+        iu.install_check(proj, "i1e-b1", case, "exit 1", _B1_TEXT)
+        env = iu.checks_repo(root, proj, {"a.txt": "a\n"}, PYTHONPATH=no_check_pp)
+        if case == "merge":
+            argv = _merge(proj, env, {"t.txt": "t\n"}, "merge topic", pop=False)
+        else:
+            argv = _commit(proj, env, {"a.txt": "a2\n"}, "i1e: b1")
+        rc, out, _ = iu.run_bounded(argv, cwd=proj, env=env, timeout=60)
+        assert rc not in (0, None), f"fixture: the check did not stop the {case}:\n{out[-1500:]}"
+>       assert not re.search(r"(?i)\bamend", out), f"B1: a trigger-one stop says amend:\n{out}"
+E       AssertionError: B1: a trigger-one stop says amend:
+E         rmx rules check: i1e-b1 fail (commit check, commit): exit 1
+E           I1E-B1-TEXT: the thing is missing. Add it.
+E         rmx rules check: 1 of 1 check(s) for commit did not pass
+E         rmx rules check: commit 0000000 is made: fix it and amend before the lead merges
+E         
+E       assert not <re.Match object; span=(214, 219), match='amend'>
+E        +  where <re.Match object; span=(214, 219), match='amend'> = <function search at 0x104a7eb90>('(?i)\\bamend', 'rmx rules check: i1e-b1 fail (commit check, commit): exit 1\n  I1E-B1-TEXT: the thing is missing. Add it.\nrmx rules ...1 check(s) for commit did not pass\nrmx rules check: commit 0000000 is made: fix it and amend before the lead merges\n')
+E        +    where <function search at 0x104a7eb90> = re.search
+
+tests/test_instruction_checks.py:714: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_instruction_checks.py::test_hook_stop_says_commit_again[commit]
+1 failed in 1.32s
+exit 1

@@ -1,0 +1,68 @@
+# local-lane slot=rmxtest3 sha=7f321a804f213a54bee5d698b223383298f65269 start=2026-11-27 00:38:15 load={ 9.33 8.55 7.46 }
+pyc-guard: recompiled 27 timestamp pyc(s) under /Users/rmxtest3/lane/runs.noindex/i1e-green-mut-M2.coTl/src/refmatrix as checked-hash (bug-037)
+F                                                                        [100%]
+=================================== FAILURES ===================================
+_________________________ test_hook_event[merge-no-ff] _________________________
+
+case = 'merge-no-ff'
+tmp_path = PosixPath('/private/tmp/pytest-of-rmxtest3/pytest-274/test_hook_event_merge_no_ff_0')
+no_check_pp = '/private/tmp/pytest-of-rmxtest3/pytest-274/nocheck0:/Users/rmxtest3/lane/runs.noindex/i1e-green-mut-M2.coTl/tests/sandbox_site'
+
+    @pytest.mark.parametrize("case", list(_AC2))
+    def test_hook_event(case, tmp_path, no_check_pp):
+        """AC-2. Three local checks, one per event, each appending its id to a log. A `--no-ff`
+        merge runs the merge check AND the commit check (M2: MERGE_HEAD not read; M3: a merge
+        skips the commit checks); a commit that changes the version line of `pyproject.toml` runs
+        the release and commit checks; a commit that changes another line of it, or any other
+        file, runs the commit check only. HEAD: no hook, nothing runs."""
+        root, proj = iu.sandbox()
+        log = tmp_path / "events.log"
+        for uid, on in (("ev-commit", "commit"), ("ev-merge", "merge"), ("ev-release", "release")):
+            iu.install_check(proj, uid, on, _EV_RUN.format(uid=uid, log=log), f"{uid} ran.")
+        pyproject = '[project]\nname = "x"\nversion = "0.1.0"\ndescription = "d1"\n'
+        env = iu.checks_repo(root, proj, {"pyproject.toml": pyproject, "a.txt": "a\n"},
+                             PYTHONPATH=no_check_pp)
+        if case == "merge-no-ff":
+            iu.git_ok(proj, "checkout", "-q", "-b", "topic", env=env)
+            iu.write_files(proj, {"t.txt": "t\n"})
+            iu.git_ok(proj, "add", "t.txt", env=env)
+            iu.git_ok(proj, "commit", "-q", "-m", "topic work", env=env)
+            iu.git_ok(proj, "checkout", "-q", "master", env=env)
+            iu.write_files(proj, {"m.txt": "m\n"})
+            iu.git_ok(proj, "add", "m.txt", env=env)
+            iu.git_ok(proj, "commit", "-q", "-m", "master work", env=env)
+            log.unlink(missing_ok=True)
+            argv = ["git", "merge", "--no-ff", "-m", "merge topic", "topic"]
+        else:
+            if case == "commit":
+                iu.write_files(proj, {"a.txt": "a2\n"})
+                path = "a.txt"
+            else:
+                new = pyproject.replace('"d1"', '"d2"') if case == "pyproject-other-line" \
+                    else pyproject.replace('"0.1.0"', '"0.1.1"')
+                iu.write_files(proj, {"pyproject.toml": new})
+                path = "pyproject.toml"
+            iu.git_ok(proj, "add", path, env=env)
+            argv = ["git", "commit", "-m", f"i1e: {case}"]
+        rc, out, _ = iu.run_bounded(argv, cwd=proj, env=env, timeout=60)
+        assert rc == 0, f"the {case} did not complete ({rc}):\n{out[-1500:]}"
+        ran = {ln.split()[0] for ln in log.read_text().splitlines()} if log.exists() else set()
+>       assert ran == _AC2[case], f"{case}: ran {sorted(ran)}, want {sorted(_AC2[case])}\n{out[-800:]}"
+E       AssertionError: merge-no-ff: ran ['ev-commit'], want ['ev-commit', 'ev-merge']
+E         rmx rules check: 1 check(s) for commit passed
+E         Merge made by the 'ort' strategy.
+E          t.txt | 1 +
+E          1 file changed, 1 insertion(+)
+E          create mode 100644 t.txt
+E         
+E       assert {'ev-commit'} == {'ev-commit', 'ev-merge'}
+E         
+E         Extra items in the right set:
+E         'ev-merge'
+E         Use -v to get more diff
+
+tests/test_instruction_checks.py:174: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_instruction_checks.py::test_hook_event[merge-no-ff] - Asser...
+1 failed in 1.59s
+exit 1
