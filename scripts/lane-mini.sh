@@ -82,7 +82,8 @@ GIT_SSH_COMMAND="ssh -o BatchMode=yes -o ForwardX11=no" \
   | grep -v 'X11\|cargo' >&2
 # bug-417 (2026-11-30): every test marked `repo_guard` at $SHA joins a run that names a whole
 # test file, as on the local lane (scripts/repo-guards.py; a run that cannot list them does not
-# run); a run of node ids only gets none (amendment 3). Log line 2 says which.
+# run); a run of node ids only gets none (amendment 3), and so does a file run that -k, -m,
+# --deselect or --ignore narrows (`filtered`; bsd-0900's confirm S1). Log line 2 says which.
 GUARDS=$(python3 "$(cd "$(dirname "$0")" && pwd)/repo-guards.py" "$REPO" "$SHA" "${_kept[@]}") \
   || { echo "mini-lane: the repo-wide guards at $SHA could not be listed (scripts/repo-guards.py) — DID NOT RUN" >&2; exit 2; }
 NGUARD=0; GUARD_NOTE=" by scripts/repo-guards.py"; KIND=
@@ -90,7 +91,7 @@ for _g in $GUARDS; do
   if [ -z "$KIND" ]; then KIND=$_g; continue; fi
   _kept+=("$_g"); NGUARD=$((NGUARD+1))
 done
-[ "$KIND" = node-only ] && GUARD_NOTE=" (node-only run: not a verify run)"
+case "$KIND" in node-only|filtered) GUARD_NOTE=" ($KIND run: not a verify run)";; esac
 ARGS=$(printf '%q ' "${_kept[@]}")
 WAIT=${MINI_LANE_WAIT_S:-3600}; waited=0
 while :; do

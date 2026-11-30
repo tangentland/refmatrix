@@ -10,15 +10,19 @@ verify never ran it and master went red at the merge (bug-416). The first sighti
 h1c2-r1-S3 (`test_template_versions`), was fixed by adding one name to the list. Now the guard
 carries the marker, the lane scripts add every marked test to every run (`lane-local.sh`,
 `lane-mini.sh`), and `tests/test_repo_guards.py` fails a test that reads the tree without it.
+bsd-0900's confirm (`#confirm-bug417`): a guard that reads one file by a fixed path (bug-399's
+`.claude/rules/bug-registry.md`, the `workflow/bullshit/` ledgers) lists no directory, so the
+census also counts a fixed-path read outside the module under test (`scanner_nodes`).
 
     scripts/repo-guards.py <repo> <sha> [pytest args...]
 
-prints the run's kind (`file` or `node-only`, `run_kind`), then, for a file run, one per line,
-the node id of every marked test at <sha> that the args do not already select (a node of a
-file the args name, or of a directory they name, is already selected). A node-only run (a red,
-mutant or seen-failing run naming node ids) gets none: verify evidence comes from a file run.
-Exit 1, naming why, when <sha> cannot be read; a lane run that cannot list its guards does not
-run. The two library halves, `marked_nodes` and `scanner_nodes`, read {path: text} and are what
+prints the run's kind (`file`, `node-only` or `filtered`, `run_kind`), then, for a file run, one
+per line, the node id of every marked test at <sha> that the args do not already select (a node
+of a file the args name, or of a directory they name, is already selected). A node-only run (a
+red, mutant or seen-failing run naming node ids) and a filtered run (`-k`, `-m`, `--deselect`,
+`--ignore`: pytest would drop the guards it was given) get none: verify evidence comes from an
+unfiltered file run. Exit 1, naming why, when <sha> cannot be read or a marked file does not
+parse; a lane run that cannot list its guards does not run. The two library halves, `marked_nodes` and `scanner_nodes`, read {path: text} and are what
 the census test uses on the working tree.
 """
 from __future__ import annotations
@@ -33,6 +37,21 @@ MARK = "repo_guard"
 WALK_ATTRS = frozenset({"glob", "rglob", "iterdir", "walk"})
 WALK_FUNCS = frozenset({("os", "walk"), ("os", "listdir"), ("os", "scandir"),
                         ("glob", "glob"), ("glob", "iglob")})
+# Calls that read one file: `p.read_text()`, `p.read_bytes()`, `p.open()`, `open(p)` (so
+# `json.load(open(p))`), `io.open(p)`.
+READ_ATTRS = frozenset({"read_text", "read_bytes", "open"})
+OPEN_MODS = frozenset({"io", "os", "gzip", "bz2", "lzma", "codecs", "tarfile"})
+# The module under test: a read under `src/` is the code or packaged data its tests exercise
+# (the verify set's importer rule selects them), and so is a read of code outside tests/ (a
+# script, the linter, `bin/`), which the task that changes it names. A read of a doc, a ledger,
+# a rule, config or a test file reads repo state, which no importer rule selects.
+UNDER_TEST = ("src",)
+CODE_SUFFIXES = (".py", ".sh")
+CODE_DIRS = ("bin",)
+# What a run writes (gitignored logs), not state a branch edits.
+RUN_DIRS = (("workflow", "review-output"),)
+# pytest options that narrow a run's selection: the guards a lane appends would be dropped.
+FILTER_OPTS = ("-k", "-m", "--deselect", "--ignore", "--ignore-glob")
 # The repo's own tree, as a relative path a test names (pytest runs from the repo root).
 TREE_DIRS = ("src", "tests", "workflow", "docs", "scripts", "eval", ".claude")
 # Test data, not the tree a guard guards: a walk of these reads fixed inputs.
@@ -109,6 +128,9 @@ class _Module:
         self.funcs = {n.name: n for n in tree.body
                       if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))}
         self.rooted: "set[str]" = set()
+        top = [s for s in tree.body
+               if not isinstance(s, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))]
+        self.defs = {t.id: v for t, v in _pairs(top) if isinstance(t, ast.Name)}
 
     def resolve(self, keys: "set[str]") -> None:
         """Bind each `tests` import to a module key (`a.b` for tests/a/b.py) or a name in one."""
@@ -261,6 +283,130 @@ def _walks(fn: ast.AST):
             yield n, n.args[0]
 
 
+def _parsed(fn: ast.AST) -> "set[int]":
+    """ids of the calls in `fn` whose text goes straight to `ast.parse` / `compile`."""
+    out = set()
+    for n in ast.walk(fn):
+        if isinstance(n, ast.Call) and n.args and (
+                (isinstance(n.func, ast.Attribute) and n.func.attr == "parse"
+                 and isinstance(n.func.value, ast.Name) and n.func.value.id == "ast")
+                or (isinstance(n.func, ast.Name) and n.func.id == "compile")):
+            out.add(id(n.args[0]))
+    return out
+
+
+def _reads(fn: ast.AST):
+    """(call, path expression, kind) of every one-file read in `fn` (`READ_ATTRS`, `open`):
+    kind `code` when its text is parsed as Python, else `read`."""
+    parsed = _parsed(fn)
+    for n in ast.walk(fn):
+        if not isinstance(n, ast.Call):
+            continue
+        f = n.func
+        kind = "code" if id(n) in parsed else "read"
+        if isinstance(f, ast.Name) and f.id == "open" and n.args:
+            yield n, n.args[0], kind
+        elif isinstance(f, ast.Attribute) and f.attr in READ_ATTRS:
+            if isinstance(f.value, ast.Name) and f.value.id in OPEN_MODS:
+                if f.attr == "open" and n.args:
+                    yield n, n.args[0], kind
+            else:
+                yield n, f.value, kind
+
+
+def _segs(expr: ast.AST, local: dict, mods: "dict[str, _Module]", mod: _Module,
+          seen: frozenset) -> list:
+    """The path's segments from the repo root, in order: a string part, or None for a part the
+    census cannot read (`REPO / rel` -> [None, ...]); `__file__` is the module's own path, and
+    `.parent` / `.parents[k]` / `dirname` drop parts, so `Path(__file__).parents[1]` is [] (the
+    root). A name resolves through its assignment (the function's, its module's, an imported
+    module's)."""
+    if isinstance(expr, ast.Constant) and isinstance(expr.value, str):
+        return [s for s in expr.value.split("/") if s not in ("", ".")]
+    if isinstance(expr, ast.BinOp) and isinstance(expr.op, ast.Div):
+        return (_segs(expr.left, local, mods, mod, seen)
+                + _segs(expr.right, local, mods, mod, seen))
+    if isinstance(expr, ast.Subscript):
+        v, i = expr.value, expr.slice
+        if isinstance(v, ast.Attribute) and v.attr == "parents" and isinstance(i, ast.Constant) \
+                and isinstance(i.value, int):
+            return _segs(v.value, local, mods, mod, seen)[:-(i.value + 1)]
+        return _segs(v, local, mods, mod, seen)
+    if isinstance(expr, ast.Name):
+        if expr.id == "__file__":
+            return mod.rel.split("/")
+        key = (mod.rel, expr.id, bool(local))
+        if key in seen:
+            return [None]
+        seen = seen | {key}
+        if expr.id in local:
+            return _segs(local[expr.id], local, mods, mod, seen)
+        if expr.id in mod.defs:
+            return _segs(mod.defs[expr.id], {}, mods, mod, seen)
+        if expr.id in mod.imported:
+            stem, name = mod.imported[expr.id]
+            if stem in mods and name in mods[stem].defs:
+                return _segs(mods[stem].defs[name], {}, mods, mods[stem], seen)
+        return [None]
+    if isinstance(expr, ast.Attribute):
+        if isinstance(expr.value, ast.Name) and expr.value.id in mod.aliases:
+            stem = mod.aliases[expr.value.id]
+            if stem in mods and expr.attr in mods[stem].defs:
+                return _segs(mods[stem].defs[expr.attr], {}, mods, mods[stem], seen)
+            return [None]
+        if expr.attr == "parent":
+            return _segs(expr.value, local, mods, mod, seen)[:-1]
+        return _segs(expr.value, local, mods, mod, seen)
+    if isinstance(expr, ast.Call):
+        f = expr.func
+        name = f.attr if isinstance(f, ast.Attribute) else getattr(f, "id", None)
+        if name == "files":
+            return list(UNDER_TEST)               # importlib.resources: the package's data
+        if name in _PATH_CTORS:
+            out: list = []
+            for a in expr.args:
+                out += _segs(a, local, mods, mod, seen)
+            return out[:-1] if name == "dirname" else out
+        if isinstance(f, ast.Attribute):          # a method on a path: resolve(), joinpath()
+            out = _segs(f.value, local, mods, mod, seen)
+            if name in ("with_name", "with_suffix", "with_stem"):
+                return out + [None]
+            for a in expr.args:
+                out += _segs(a, local, mods, mod, seen)
+            return out
+    return [None]
+
+
+def _reads_state(expr: ast.AST, local: dict, mods: "dict[str, _Module]", mod: _Module) -> bool:
+    """Whether a rooted read of `expr` reads repo state. Not: a file under `src/` or code
+    outside tests/ (the module under test, `UNDER_TEST`, `CODE_SUFFIXES`, `CODE_DIRS`), the
+    test's own file, a run's own output (`RUN_DIRS`). A path part the census cannot read
+    counts: the read is judged as the repo state it may be."""
+    segs = _segs(expr, local, mods, mod, frozenset())
+    if not segs or segs == mod.rel.split("/") or segs[0] in UNDER_TEST:
+        return False
+    if any(tuple(segs[:len(d)]) == d for d in RUN_DIRS):
+        return False
+    last = segs[-1]
+    if segs[0] != "tests" and (segs[0] in CODE_DIRS
+                               or (last is not None and last.endswith(CODE_SUFFIXES))):
+        return False
+    return True
+
+
+def _local_defs(fn) -> dict:
+    """{name: value} of `fn`'s parameters' defaults, then its assignments (the last wins)."""
+    out = {}
+    for p in _params(fn):
+        d = _default_of(fn, p)
+        if d is not None:
+            out[p] = d
+    for t, v in _pairs([fn]):
+        if isinstance(t, ast.Name):
+            out[t.id] = v
+    return out
+
+
 def _params(fn) -> "list[str]":
     a = fn.args
     return [p.arg for p in a.posonlyargs + a.args + a.kwonlyargs]
@@ -309,9 +455,9 @@ def _arg_for(call: ast.Call, fn, pname: str):
 
 
 def _summaries(mods: "dict[str, _Module]"):
-    """{(stem, function): (walks the tree whatever its args -> where, {param: where})}, to a
-    fixpoint over the calls between functions (a function that hands a rooted path, or its own
-    parameter, to a function that lists that parameter lists it too)."""
+    """{(stem, function): (reads the tree whatever its args -> where, {param: (where, a read)})},
+    to a fixpoint over the calls between functions (a function that hands a rooted path, or its
+    own parameter, to a function that lists or reads that parameter lists or reads it too)."""
     unc: "dict[tuple, str]" = {}
     pw: "dict[tuple, dict[str, str]]" = {}
     changed = True
@@ -331,8 +477,20 @@ def _summaries(mods: "dict[str, _Module]"):
     return unc, pw
 
 
+def _counts(arg, kind: str, local: dict, mods, m) -> bool:
+    """A rooted path that lands in a walk counts; in a read, only a read of repo state
+    (`_reads_state`); in a read parsed as Python (kind `code`: the module under test whatever
+    its path), only a read of a test file, a census of the suite."""
+    if kind == "walk":
+        return True
+    if not _reads_state(arg, local, mods, m):
+        return False
+    return kind == "read" or _segs(arg, local, mods, m, frozenset())[0] == "tests"
+
+
 def _analyse(fn, stem, m, mods, unc, pw):
     pairs = _pairs([fn])
+    local = _local_defs(fn)
     rooted_test = lambda v, names: _rooted(v, names, mods, m)      # noqa: E731
     seed = set(m.rooted)
     for p in _params(fn):
@@ -343,15 +501,15 @@ def _analyse(fn, stem, m, mods, unc, pw):
     taints = {p: _closure(pairs, {p}, lambda v, names: _taint(v, names, mods, m))
               for p in _params(fn) if p not in rooted}
     u, pwalk = None, {}
-    for call, recv in _walks(fn):
-        if _copy_walk(fn, call):
-            continue
+    touches = [(c, r, "walk") for c, r in _walks(fn) if not _copy_walk(fn, c)]
+    touches += list(_reads(fn))
+    for call, recv, kind in touches:
         where = f"{m.rel}:{call.lineno}"
-        if _rooted(recv, rooted, mods, m):
+        if _rooted(recv, rooted, mods, m) and _counts(recv, kind, local, mods, m):
             u = u or where
         for p, names in taints.items():
             if _taint(recv, names, mods, m):
-                pwalk.setdefault(p, where)
+                pwalk.setdefault(p, (where, kind))
     nested = {d.name: d for d in ast.walk(fn)
               if isinstance(d, (ast.FunctionDef, ast.AsyncFunctionDef)) and d is not fn}
     nested_pw = {name: _analyse(d, stem, m, mods, unc, pw)[1] for name, d in nested.items()}
@@ -359,14 +517,15 @@ def _analyse(fn, stem, m, mods, unc, pw):
         if not isinstance(n, ast.Call):
             continue
         if isinstance(n.func, ast.Name) and n.func.id in nested:
-            for q, where in nested_pw[n.func.id].items():
+            for q, (where, kind) in nested_pw[n.func.id].items():
                 arg = _arg_for(n, nested[n.func.id], q)
                 if arg is not None and _rooted(arg, rooted, mods, m):
-                    u = u or where
+                    if _counts(arg, kind, local, mods, m):
+                        u = u or where
                 elif arg is not None:
                     for p, names in taints.items():
                         if _taint(arg, names, mods, m):
-                            pwalk.setdefault(p, where)
+                            pwalk.setdefault(p, (where, kind))
             continue
         key = _callee(n, stem, m)
         if not key:
@@ -374,32 +533,40 @@ def _analyse(fn, stem, m, mods, unc, pw):
         if key in unc:
             u = u or unc[key]
         cfn = mods[key[0]].funcs.get(key[1]) if key[0] in mods else None
-        for q, where in pw.get(key, {}).items():
+        for q, (where, kind) in pw.get(key, {}).items():
             if cfn is None:
                 continue
             arg = _arg_for(n, cfn, q)
             if arg is None:
-                d = _default_of(cfn, q)
-                if d is not None and _rooted(d, mods[key[0]].rooted, mods, mods[key[0]]):
+                d, cm = _default_of(cfn, q), mods[key[0]]
+                if d is not None and _rooted(d, cm.rooted, mods, cm) \
+                        and _counts(d, kind, {}, mods, cm):
                     u = u or where
             elif _rooted(arg, rooted, mods, m):
-                u = u or where
+                if _counts(arg, kind, local, mods, m):
+                    u = u or where
             else:
                 for p, names in taints.items():
                     if _taint(arg, names, mods, m):
-                        pwalk.setdefault(p, where)
+                        pwalk.setdefault(p, (where, kind))
     return u, pwalk
 
 
 def scanner_nodes(files: "dict[str, str]") -> "dict[str, str]":
-    """{node id: where it lists the tree} of every test that reads the repo's own tree: it lists
+    """{node id: where it reads the tree} of every test that reads the repo's own tree: it lists
     a directory (`glob`, `rglob`, `iterdir`, `walk`, `os.listdir` / `os.scandir` /
-    `glob.glob`) whose path's root operand is the repo (`__file__`, a module name assigned
-    from it, a relative `src/`, `tests/`, `workflow/`, `docs/`, `scripts/`, `eval/`, `.claude/`
-    path, or the `refmatrix` package's resources), in its own body or through a function it
-    calls (in its module or a tests/ module it imports), the path handed down as an argument or
-    a default. A walk through a `fixtures` dir reads test data, and a walk whose loop copies
-    each item builds a sandbox; neither judges the tree."""
+    `glob.glob`), or reads one file (`read_text`, `read_bytes`, `open`), whose path's root
+    operand is the repo (`__file__`, a module name assigned from it, a relative `src/`,
+    `tests/`, `workflow/`, `docs/`, `scripts/`, `eval/`, `.claude/` path, or the `refmatrix`
+    package's resources), in its own body or through a function it calls (in its module or a
+    tests/ module it imports), the path handed down as an argument or a default. A path through
+    a `fixtures` dir is test data, and a walk whose loop copies each item builds a sandbox;
+    neither judges the tree. A one-file read counts only outside the module under test
+    (`_reads_state`): a read under `src/` (code, or packaged data through the package's
+    resources) is what its tests exercise and import, and a test reading its own file reads
+    nothing a branch can change apart from it; a path part the census cannot resolve counts.
+    Not seen (bug-432): a walk or read at module level, in a fixture, in a class's setup, or
+    a `git ls-files` listing whose files are not read one by one."""
     mods: "dict[str, _Module]" = {}
     for rel, text in sorted(files.items()):
         key = module_key(rel) if rel.endswith(".py") else None
@@ -445,11 +612,28 @@ def _git(repo: str, *args: str) -> str:
     return r.stdout
 
 
+def _filtered(args: "list[str]") -> bool:
+    """An option that narrows the selection (`FILTER_OPTS`; `-kexpr`, `--ignore=x` too)."""
+    for a in args:
+        for o in FILTER_OPTS:
+            if a == o or a.startswith(o + "=") or (len(o) == 2 and a.startswith(o)
+                                                   and not a.startswith("--")):
+                return True
+    return False
+
+
 def run_kind(repo: str, sha: str, args: "list[str]") -> str:
     """`file` when an arg names a whole test file or directory at `sha` (a verify set: files
     plus importers), else `node-only` (node ids only: a red, mutant or seen-failing run, which
-    gets no guard; amendment 3). An option's value (`-k expr`, `--timeout 5`) names no path at
-    the sha, so it does not count; the args' shape decides, there is no flag."""
+    gets no guard; amendment 3). A file run with a selection option (`FILTER_OPTS`) is
+    `filtered`: pytest would drop the guards it was given, so it gets none (bsd-0900's confirm
+    S1). An option's value (`--timeout 5`) names no path at the sha, so it does not count; the
+    args' shape decides, there is no flag."""
+    kind = _file_or_nodes(repo, sha, args)
+    return "filtered" if kind == "file" and _filtered(args) else kind
+
+
+def _file_or_nodes(repo: str, sha: str, args: "list[str]") -> str:
     paths = []
     for a in args:
         if a.startswith("-") or "::" in a:
@@ -482,7 +666,7 @@ def main(argv: "list[str]") -> int:
         return 1
     kind = run_kind(repo, sha, args)
     print(kind)
-    if kind == "node-only":
+    if kind != "file":
         return 0
     r = subprocess.run(["git", "-C", repo, "grep", "-l", "-F", f"mark.{MARK}", sha, "--",
                         "tests/*.py"], capture_output=True, text=True)
@@ -494,7 +678,13 @@ def main(argv: "list[str]") -> int:
     for line in r.stdout.splitlines():
         rel = line.split(":", 1)[1]
         files[rel] = _git(repo, "show", f"{sha}:{rel}")
-    for node in sorted(marked_nodes(files)):
+    try:
+        nodes = marked_nodes(files)
+    except SyntaxError as e:
+        print(f"repo-guards: {e.filename} does not parse at {sha}: {e.msg} (line {e.lineno}); "
+              "its guards cannot be listed", file=sys.stderr)
+        return 1
+    for node in sorted(nodes):
         if not NODE_RE.match(node):
             print(f"repo-guards: {node!r} is not a node id the lane can pass", file=sys.stderr)
             return 1
