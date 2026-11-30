@@ -9,10 +9,12 @@ metadata:
 
 # Session Handoff for refmatrix {#root}
 
-Date: 2026-11-30, saved 02:4x PST (session 32c160d3). **Release 0.90.0 is cut (`e01aaa82`) and
-its gate is running** (full-0900 on `rmxtest7`, bsd-0900). H1.c3, 29.5, the bsd-pass text (1d)
-and the I1.g early look are in flight on their own agents. The previous handoff is archived as
-[[handoff-028-9080ba4d-0891-window1]].
+Date: 2026-11-30, saved ~11:50 PST (session 32c160d3, its second save). **29.5 is merged**
+(`d9a48a37`, follow-up `6ca2af2a`). **The process changed today:** RED and GREEN are in separate
+hands for every `src/` change, with the RED tests part of the spec (L376-L379); the ch-bsd ladder
+now rates code by consequence, never escalates a re-find, and makes a pattern's class fix its own
+task due before the next release (L380-L383). Release 0.90.1 waits on bug-417 and bug-418.
+The previous handoff is archived as [[handoff-028-9080ba4d-0891-window1]].
 
 rel: supersedes -> [[handoff-028-9080ba4d-0891-window1]]
 rel: depends-on -> [[plan-of-plans#queue]]
@@ -24,83 +26,92 @@ rel: depends-on -> [[orchestration]]
 this session). Restore by re-issuing `/goal finish the required work to get to the beginning of the
 mod work`. {#active-goal-body}
 
-**Scope (L355):** the queue at the top of [[plan-of-plans#queue]]: 1 window 1 in ask mode (done);
-2 H1.c2 (merged), then H1.c3; 3 I1.g's GREEN, then window 2 in ask mode; 4 29.5 lean (the
-`cli.py` package move; 4b, the agent definitions, merged); 5 row 16, the plan-24 revision
-(approved, L365); 6 mod start. Riders: 1b bug-398 (merged), 1c the launch ledger (merged), 1d
-bsd-pass text (in flight), 1e 26.7 pulled ahead (L372, after fix-0900 merges), R release 0.90.x. Everything else is post-mod. {#scope}
+**Scope (L355, plus the riders the user added today):** the queue at the top of
+[[plan-of-plans#queue]]: 1 window 1 in ask mode (installed); 2 H1.c2 (merged), then H1.c3;
+3 I1.g's GREEN, then window 2 in ask mode; 4 29.5 (merged); 5 row 16, the plan-24 revision
+(approved, L365); 6 mod start. Riders: 1b, 1c (merged), 1d bug-418 (in flight), 1e 26.7 (folding),
+1f the feedback class map (L375), 1g the spec-test check (L377), 1h the re-find key (L380),
+1i the ch-bsd ladder text (L380-L383), R release 0.90.1. Everything else is post-mod. {#scope}
 
 **Done when** items 1-5 are merged, released and installed, and row 16's revision is approved
 (it is). {#done-when}
 
-**How work runs (L355-L358, L362, L363, L369, L370; ORCHESTRATION `#task-one-path`):** one
-`ch-builder` per task writes the test and the change, the test seen failing first; the lead reads
-the diff; merge. ch-bsd once per release and once on a critical-path task's code; a critical-path
-task also gets an **early ch-bsd look at its spec + test-first commit, task scope only** (L369),
-whose findings become ACs. One builder owns each code area per release (L370: composition = the
-H1.c builder; I1.g's area = the I1.g builder). WIP ≤ 3 rows besides release work. {#how}
+**How work runs now:**
+- **`src/` changes (L376, L377, L379):** a RED agent (`ch-test-engineer`, effort `xhigh` on the
+  call) writes the tests at spec time, committed with the spec and seen failing; the spec is
+  approved with them; a separate GREEN agent (`ch-implementer`) makes them pass and never changes
+  a spec test without a ruling. Text, docs, unit data and test-only work: one `ch-builder` (L354).
+  Builds already in flight finish on their one-agent path (L378).
+- **ch-bsd (L380-L383, bsd-pass 3.0.0 once row 1i merges):** a repeated instruction breach is
+  BULLSHIT whatever its consequence; code is rated by consequence; a re-find of an item on record
+  never escalates; an independent recurrence raises one level; a confirm checks only the first
+  pass's BULLSHIT; a pattern's class fix is its own task, opened at its PATTERN file, and its
+  `CLASS-FIX` row holds the next release. Once per release, once on a critical-path task, plus
+  the early look (L369). One builder per code area (L370). {#how}
 
 **Position.**
-- **Release 0.90.0** (`e01aaa82`, major: 1b, 1c, H1.c2, 4b, bug-399, bug-401): **bsd-0900
-  NO-GO, 3B/3S/3M** ([[bsd-0900-r1-e01aaa82]], persisted `101dd479`). Fixes in flight: fix-0900
-  (`ch-builder`, `/Volumes/littlebig/refmatrix-fix-0900`: B1 bug-403, B3 bug-404, S1 bug-405, S3
-  text, M1, M3) and fix-0900-b2 (build-h1c3, the composition owner, L370:
-  `/Volumes/littlebig/refmatrix-fix-0900-b2`, B2 bug-406 + bug-400). Then bsd-0900 runs the one
-  confirm by probe (it stands by), the lead merges both and 1d, cuts **0.90.1** (minor; the verify
-  set on merged master; full-0900 stays the major's suite). S2: Q143 = a (L372), POP row 1e builds 26.7 before the mod. bug-407 (the
-  tdd dispatch gate still teaches RED/GREEN here) is H1.c3's area.
-  On GO (no open BULLSHIT; full-0900's failures equal full-0890's by E line): deploy by
-  the `release-deploy` skill `#checklist-deploy`, fleet `install-hooks`, the live check, then
-  the dev-tree reingest (L371: `rmx reingest --force`, after backing up `catalog.read.duckdb`,
-  `facts.log`, `active`; announce it first). 1c's launch ledger goes live at this deploy.
-- **Row 1d** (fix-bsdpass-l369): built, head `1ad109a4` (test first `697bce4d`, change
-  `f20e9cc6`, summary); its two lane runs `bsdpass-l369-first` and `bsdpass-l369-green` were
-  running at save time and their logs not yet copied. Read them, read the diff, merge.
-- **Row 2, H1.c3** (build-h1c3): tests first, then it **stops** and reports the test-first sha;
-  the lead dispatches the early ch-bsd look (L369) on the H1.c spec `#c3` + those tests and
-  sends its findings back as ACs; then it builds. bug-400 folded in. Must not edit `cli.py`.
-- **Row 3, I1.g** (bsd-i1g-early): the early look at RED `d1d33de8` is running; its findings
-  become ACs in the I1.g GREEN brief. GREEN starts after H1.c3 merges.
-- **Row 4, 29.5** (build-295): R0 inventories, tool, guards; its full suite at the base waits for
-  slot 7 until full-0900 ends (~03:55 PST). The `cli.py` window is held: no other branch edits
-  `cli.py`. D23's store step is the lead's at the merge.
-- **Row 1e** (L372): 26.7 (superseded memories get no index line; tiered fold, feedback last)
-  starts when fix-0900 merges; early ch-bsd look on its test-first commit.
-- **No user decision is pending.** {#position}
+- **Release 0.90.1:** holds on bug-418 (fix-bsdpass-l369, `fix-handoff-check`) and bug-417
+  (fix-0900, `fix-guard-set`: the census extended to fixed-path repo reads + S1's line 2; bsd-0900's
+  confirm `#confirm-bug417`). When both merge: the verify set on merged master, then deploy by
+  `release-deploy` with 29.5's deploy note (L374, the user's go), fleet hooks, the dev-tree reingest
+  (L371), then the live marker after row 1f (L373, L375).
+- **Row 1i, the ladder text (the lead's):** `fix-bsd-rules` in `/Volumes/littlebig/refmatrix-bsdrules`
+  at `e7f28782` (bsd-pass 3.0.0 9,677 B, ch-bsd 3.0.0, release-deploy step 2, the severity
+  fixture). Lane `bsdrules-verify3` (mini) was running at save time; earlier runs caught the size
+  limit, the ruling ids and the agent table. Next: read the log, `scripts/ptest.sh --merge-gate`
+  on the dev tree, merge, then **walk the ladder through with the user** (L380).
+- **Master `7034d489`:** the agent-table fix for L379 (it had turned
+  `test_brief_checklist_names_effort_by_role[None]` red); lane `master-effort-table` (local) was
+  running at save time. Read it.
+- **Row 1e, 26.7 (build-267):** bsd-267's confirm NO-GO ([[bsd-267-257fe8f6#confirm]]); build-267
+  folds B4 (mutant `8c633e3e`), B5 (`ast` guard), the 26.3 needle (removed, AC-5 amended) and
+  bug-433. After L381's re-rate only **267-B2** holds the merge: an instruction breach (tests
+  rewritten to pass) whose mechanism is row 1g. That is the walkthrough's first case.
+- **Row 2, H1.c3 (build-h1c3):** built; final verify at `0395e106` running; then its one ch-bsd
+  pass before the merge (hook runtime, L357), then merge. I1.g's GREEN follows (a separate
+  `ch-implementer`, L379; RED `d1d33de8` exists).
+- **Rows 1f, 1g, 1h:** to spec, each with its RED tests (L377).
+- **Pending user decisions:** (1) Q156: the packaged spec chain (`/ch-tasks` dispatches RED,
+  `/ch-implement` dispatches GREEN) as its own POP row, rec yes; (2) dispatch the read-only audit
+  of the 14 existing PATTERN files against L380 (independent sightings only), rec yes; (3) the
+  ladder walkthrough after row 1i merges. {#position}
 
 **Agents at save time** (in-process teammates; a restart ends them; re-dispatch each from its
-brief, whose `#dispatch` holds its ids):
+brief, whose `#dispatch` and `#amendments` hold its ids and every message sent):
 
 | agent | type | work | clone / branch | base | expected artifact | brief |
 |---|---|---|---|---|---|---|
-| full-0900 | ch-runner | 0.90.0 full suite, E lines vs full-0890 | dev tree, slot `rmxtest7` | `e01aaa82` | `workflow/review-output/full-0900.log` (this tree) + text report | `workflow/agents/full-0900.md` |
-| bsd-0900 | ch-bsd | reported NO-GO; stands by for the one confirm by probe on the fix heads | `/Volumes/littlebig/refmatrix-bsd-0900` / `bsd-0900` | `e01aaa82` | confirm verdict as text | `workflow/agents/bsd-0900.md` |
-| fix-0900 | ch-builder | 0.90.0's NO-GO fixes B1, B3, S1, S3, M1, M3 | `/Volumes/littlebig/refmatrix-fix-0900` / `fix-0900` | `4cb2d13a` | branch head + `implementation_summaries/fix-0900.md` + text report | `workflow/agents/fix-0900.md` |
-| build-h1c3 | ch-builder | H1.c3 practice packs, AC-16..22; plus B2 + bug-400 on fix-0900-b2 (amendment 1) | `/Volumes/littlebig/refmatrix-h1c3` / `task-H1.c3-practice` (test-first `cdd387e9`); `/Volumes/littlebig/refmatrix-fix-0900-b2` / `fix-0900-b2` (`4cb2d13a`) | `a91039ba` | step-3 E lines; fix-0900-b2 head; then H1.c3 head + summary | `workflow/agents/build-h1c3.md` |
-| build-295 | ch-builder | 29.5 `cli.py` → `cli/` package | `/Volumes/littlebig/refmatrix-295` / `task-29.5-cli-package` | `a91039ba` | branch head + summary + two full-suite tallies | `workflow/agents/build-295.md` |
-| fix-bsdpass-l369 | ch-builder | bsd-pass 2.1.0 (L369, L370) | `/Volumes/littlebig/refmatrix-bsdpass-l369` / `fix-bsdpass-l369` | `a91039ba` | head `1ad109a4`; report after its two lane logs | `workflow/agents/fix-bsdpass-l369.md` |
-| bsd-i1g-early | ch-bsd | early look at I1.g spec + RED | `/Volumes/littlebig/refmatrix-bsd-i1g-early` / `bsd-i1g-early` | `d1d33de8` | text report: findings as ACs, stale tests on merge | `workflow/agents/bsd-i1g-early.md` |
+| build-267 | ch-builder | 26.7's confirm folds: B4, B5, the 26.3 needle, bug-433 | `/Volumes/littlebig/refmatrix-267` / `task-26.7-memory-index` (head `8685a890`) | `87cd6504` | branch head, mutant and must-fail logs, summary, text report | `workflow/agents/build-267.md` |
+| build-h1c3 | ch-builder | H1.c3 final verify, then its report | `/Volumes/littlebig/refmatrix-h1c3` / `task-H1.c3-practice` (head `0395e106`) | `a91039ba` | verify tallies + summary | `workflow/agents/build-h1c3.md` |
+| fix-0900 | ch-builder | bug-417: the census over fixed-path reads, S1's line 2 | `/Volumes/littlebig/refmatrix-fix-0900` / `fix-guard-set` (verify at `9682d349`) | `4cb2d13a` | branch head, E lines, tallies | `workflow/agents/fix-0900.md` |
+| fix-bsdpass-l369 | ch-builder | bug-410, bug-412, bug-418 | `/Volumes/littlebig/refmatrix-bsdpass-l369` / `fix-handoff-check` (head `92356b76`; lane at `18169d91`) | `a91039ba` | branch head + report after `handoff-check-green2` | `workflow/agents/fix-bsdpass-l369.md` |
 
-Idle and done (merged): fix-398-fixtures, bsd-h1c2, build-agent-ledger, build-h1c2, agent-defs.
-No DB or role prefixes. Background: `scripts/utilization.py watch` (task `blscr672h`, 90 min).
-{#agents}
+Done and idle: build-295 (29.5 merged), bsd-267, bsd-267-early, bsd-0900, bsd-h1c3-early,
+bsd-i1g-early, full-0900, and the earlier ones. No DB or role prefixes. {#agents}
 
 ## This session {#did}
 
-- bug-398 and its fixtures merged; H1.c2's B3 class fix confirmed and merged (`396c0afd`); the
-  subagent launch ledger built and merged (`375d09bb`); agent-defs merged (`154edf70`);
-  bug-399's strict xfail (`9880f650`).
-- **Release 0.90.0 cut** (`e01aaa82`); gate dispatched (full-0900, bsd-0900).
-- **Rulings L368-L371** (Q127, Q128, Q129, Q142): the replay as a table test at window 1's first
-  over-block batch; the early ch-bsd look (L369); one builder per code area (L370); the dev-tree
-  reingest at 0.90.0's deploy (L371).
-- Dispatched build-h1c3, build-295, fix-bsdpass-l369, bsd-i1g-early.
+- **29.5 merged** (`d9a48a37`; follow-up `6ca2af2a` with the five seen-failing E lines R057 asked
+  for); D23 counted in the merge (the protected entity and its 3 learned rows kept; bug-423: 255
+  stale rows in partition 68); bug-383 fixed; bug-422 accepted (the `-m` program name).
+- **bsd-267** persisted (NO-GO 5B/3S/6M, `24ab2467`) and its confirm (NO-GO, `87e6ee74`); three
+  PATTERN files; bug-424..435. bsd-0900's bug-417 confirm persisted (`49185ff4`).
+- **Rulings L373-L383:** the marker after the deploy (L373); 29.5 deploys with 0.90.1 (L374);
+  feedback memories get a class map like impressions (L375); the RED/GREEN split restored here
+  (L376), RED tests part of the spec (L377), in-flight builds finish as they are (L378), scope =
+  `src/` changes (L379); the ch-bsd ladder (L380); re-rate the open rows (L381); a pattern's class
+  fix is its own task due before the next release (L382); applied from now on (L383).
+- Process text: CLAUDE.md `#task-completion-workflow`, ORCHESTRATION `#task-one-path` and
+  `#task-small`, PROJECT_PROFILE `#agents`, OPEN.md's `CLASS-FIX` level. Memories:
+  `feedback_red_green_separate_for_src`, `feedback_bsd_ladder_code_by_consequence` (supersedes
+  `feedback_bsd_r4_breaches_patterns_docs`).
 
 ## Open {#open}
 
-- **Not pushed:** master is ~1,140 commits ahead of `origin/main` (the user pushes).
-- A log monitor over the clones must baseline the logs that already exist at start: the clones'
-  committed `review-output/*.log` carry checkout mtimes, so an mtime window floods it (it did).
+- **Not pushed:** master is ~1,200 commits ahead of `origin/main` (the user pushes).
+- The lead passed an unread sha (`9e9a9c96`) to `lane-local.sh`; the lane refused it ("bad ref"),
+  nothing ran. Read every sha from `git` at write time (`feedback_read_identifiers_at_write_time`).
+- `MEMORY.md` is over Claude Code's load limit until row 1f's class map and the live marker land.
 - OPEN.md: the handed-off SKETCHY rows; 0890-r1-S1 / bug-396 and 0890-r1-S4 / bug-390 before
   window 1's day 7 (2026-12-07).
 
@@ -110,6 +121,10 @@ No DB or role prefixes. Background: `scripts/utilization.py watch` (task `blscr6
    [[plan-of-plans#queue]].
 2. `ListAgents`; for each `#agents` row not alive, check its clone and logs against its brief and
    re-dispatch from the brief file.
-3. Read full-0900's log after ~04:00 PST and bsd-0900's report; then `#position`'s steps.
+3. Read `workflow/review-output/master-effort-table.log` (master `7034d489`) and the clone's
+   `workflow/review-output/bsdrules-verify3.log`; merge row 1i by the dev-tree merge gate; ask the
+   user for the ladder walkthrough and for Q156 and the PATTERN audit.
+4. Then `#position`'s order: fix-guard-set and fix-handoff-check → 0.90.1; H1.c3's pass and merge;
+   26.7's folds; rows 1f-1h specced with RED tests.
 
 {#resume-body}
