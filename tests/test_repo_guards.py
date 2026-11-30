@@ -103,8 +103,11 @@ def test_the_census_flags_a_planted_unmarked_scanner(case):
 
 def test_the_lane_helper_lists_the_marked_guards_a_run_does_not_name(tmp_path):
     """`scripts/repo-guards.py <repo> <sha> <args>`, the lane scripts' one source: at a commit it
-    prints each marked node (a test, or a marked file) the args do not already select, and
-    nothing for a node of a file or directory the args name."""
+    prints the run's kind, then each marked node (a test, or a marked file) the args do not
+    already select, and nothing for a node of a file or directory the args name. Amendment 3:
+    a run that names no whole file or directory at the sha (node ids only; an option's value is
+    not a file) is `node-only` and gets no guard; one file beside node ids makes it a `file`
+    run."""
     import subprocess
     import sys
     repo = tmp_path / "repo"
@@ -129,9 +132,14 @@ def test_the_lane_helper_lists_the_marked_guards_a_run_does_not_name(tmp_path):
         assert r.returncode == 0, r.stderr
         return r.stdout.split()
 
-    assert run("tests/test_plain.py") == ["tests/test_f.py", "tests/test_g.py::test_guard"]
-    assert run("-x", "tests/test_g.py") == ["tests/test_f.py"]
-    assert run("tests/") == []
+    assert run("tests/test_plain.py") == ["file", "tests/test_f.py",
+                                          "tests/test_g.py::test_guard"]
+    assert run("-x", "tests/test_g.py") == ["file", "tests/test_f.py"]
+    assert run("tests/") == ["file"]
+    assert run("tests/test_plain.py::test_plain", "-k", "plain") == ["node-only"]
+    assert run("tests/test_plain.py::test_plain[a-1]") == ["node-only"]
+    assert run("tests/test_plain.py::test_plain", "tests/test_f.py") == [
+        "file", "tests/test_g.py::test_guard"]
     r = subprocess.run([sys.executable, str(REPO / "scripts" / "repo-guards.py"), str(repo),
                         "0" * 40, "tests/test_plain.py"], capture_output=True, text=True)
     assert r.returncode == 1 and "repo-guards:" in r.stderr, (r.returncode, r.stderr)

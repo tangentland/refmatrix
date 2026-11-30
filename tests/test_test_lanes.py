@@ -374,16 +374,28 @@ def test_not_a_guard():
 '''
 
 
-@pytest.mark.parametrize("named,added,tally", [
-    (("tests/test_trivial.py",), True, "2 passed"),
-    (("tests/test_trivial.py", "tests/test_guard_case.py"), False, "3 passed"),
-], ids=["guard-not-named", "guard-file-named"])
-def test_a_slot_run_carries_every_marked_repo_guard(tmp_path, named, added, tally):
+_TRIVIAL_NODE = "tests/test_trivial.py::test_nothing"
+_GUARDS_LINE_FILE = "# local-lane repo guards added: 1 by scripts/repo-guards.py"
+_GUARDS_LINE_NODE = "# local-lane repo guards added: 0 (node-only run: not a verify run)"
+_GUARDS_LINE_NAMED = "# local-lane repo guards added: 0 by scripts/repo-guards.py"
+
+
+@pytest.mark.parametrize("named,added,tally,line2", [
+    (("tests/test_trivial.py",), True, "2 passed", _GUARDS_LINE_FILE),
+    (("tests/test_trivial.py", "tests/test_guard_case.py"), False, "3 passed", _GUARDS_LINE_NAMED),
+    ((_TRIVIAL_NODE, "-x"), False, "1 passed", _GUARDS_LINE_NODE),
+    ((_TRIVIAL_NODE, "tests/test_plain_case.py"), True, "3 passed", _GUARDS_LINE_FILE),
+], ids=["guard-not-named", "guard-file-named", "node-only", "node-and-file"])
+def test_a_slot_run_carries_every_marked_repo_guard(tmp_path, named, added, tally, line2):
     """bug-417: whatever files a group run names, the slot's pytest also gets every test marked
     `repo_guard` at the run's sha (`scripts/repo-guards.py`), so a verify set cannot omit a
     repo-wide guard; a guard whose file the run already names is not passed twice.
-    `fbc1ad46`: the slot runs only the named files."""
-    tree = sht.build(tmp_path / "repo", {"test_trivial.py": "case_trivial"})
+    Amendment 3: a run whose args name no whole file (node ids only: a red, mutant or
+    seen-failing run, seconds long) gets none, and the log's second line says why; a run that
+    names one file beside node ids is a file run and gets them. The args decide, no flag.
+    `fbc1ad46`: the slot runs only the named files; `6ad438ac`: a node-only run gets them too."""
+    tree = sht.build(tmp_path / "repo", {"test_trivial.py": "case_trivial",
+                                         "test_plain_case.py": "case_trivial"})
     (tree / ".venv-eval").unlink()
     (tree / "tests" / "test_guard_case.py").write_text(_GUARD_CASE)
     _git(tree, "init", "-q")
@@ -391,13 +403,14 @@ def test_a_slot_run_carries_every_marked_repo_guard(tmp_path, named, added, tall
     _git(tree, "commit", "-q", "-m", "guard fixture")
     sha = _git(tree, "rev-parse", "HEAD")
     slots = _Slots(tmp_path)
-    name = f"guards-{len(named)}"
+    name = f"guards-{len(named)}-{int(added)}"
     r = slots.run(tree, sha, name, *named, group="A")
     assert r.returncode == 0, (r.stdout + r.stderr)[-3000:]
     cmd = slots.slot_calls()[0][1]
     node = "tests/test_guard_case.py::test_reads_the_tree"
-    assert (node in cmd) is added, f"guard node {'missing from' if added else 'doubled in'}: {cmd}"
+    assert (node in cmd) is added, f"guard node {'missing from' if added else 'added to'}: {cmd}"
     log = (_review(tree) / f"{name}.log").read_text().splitlines()
+    assert log[1] == line2, f"log line 2: {log[1]!r}, want {line2!r}"
     assert log[-1] == "exit 0" and any(tally in ln for ln in log), log[-5:]
 
 
