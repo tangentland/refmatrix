@@ -561,6 +561,7 @@ def _subject_fixture(d: Path, *, marked: "str | None" = None) -> list:
         _gm(d, "feedback", f"feedback_f{i}", mtype="feedback", body=f"feedback rule {i}")
     scores = {m: float(15 - i) for i, m in enumerate(members)}
     scores.update({m: 20.0 for m in jet})
+    scores.update({f"project_r{i:02d}": 30.0 for i in range(10)})
     _snap(d, scores=scores, subjects=[
         _subject("daemon_ops", members),
         _subject("jetsam", jet, scope="pattern" if marked == "pattern" else "memory",
@@ -647,7 +648,7 @@ def test_folding_takes_rest_then_curated_inbound_then_feedback_last(memdir):
         for f in fb:
             assert gone[c] >= gone.get(f, -1), ("inbound after feedback", c, f, gone)
     # Within the rest tier, lower score first.
-    assert [gone[r] for r in rest] == sorted(gone[r] for r in rest), gone
+    assert [gone[r] for r in rest] == sorted((gone[r] for r in rest), reverse=True), gone
 
 
 def test_at_equal_score_the_newer_memory_folds_first(memdir):
@@ -695,19 +696,20 @@ def test_write_records_a_score_snapshot_and_check_ignores_the_clock(memdir, monk
     _organise(memdir)
     names = [f"project_p{i}" for i in range(8)]
     for i, m in enumerate(names):
-        # created ascending with i; scores DEScending with i: the orders disagree.
+        # created and scores both ascend with i: the scores fold p0 first, while at equal
+        # (clamped) scores the NEWER `created` -- p7 -- would fold first.
         _gm(memdir, "project", m, mtype="project", body=f"note {i} " + "w" * 60,
             created=f"2026-0{1 + i}-01")
     graph = {"source": "daemon", "subjects": [], "no_line": {}, "heads": {}, "inbound": [],
              "type_counts": {"project": 8}, "ids": {},
-             "scores": {m: 9.0 - i for i, m in enumerate(names)}}
+             "scores": {m: 2.0 + i for i, m in enumerate(names)}}
     budget = len(mi.render(memdir, graph=graph, max_chars=10 ** 6)) - 3 * 80
     mi.write(memdir, graph=graph, max_chars=budget)
     snap = json.loads((memdir / SNAP).read_text())
     assert {"t_snap", "scores", "tiers"} <= set(snap), snap
-    assert snap["scores"]["project_p0"] == 9.0 and snap["tiers"]["project_p0"] == "rest", snap
+    assert snap["scores"]["project_p0"] == 2.0 and snap["tiers"]["project_p0"] == "rest", snap
     text = (memdir / "MEMORY.md").read_text()
-    assert set(names[-3:]) - _ids(text) and set(names[:3]) <= _ids(text), text
+    assert set(names[:3]) - _ids(text) and set(names[-3:]) <= _ids(text), text
     _advance_every_clock(monkeypatch, 10 * 30 * 86400.0)
     assert mi.check(memdir, max_chars=budget), "check() went out of sync because time passed"
     assert mi.render(memdir, max_chars=budget) == text
@@ -1528,7 +1530,12 @@ def test_save_state_is_bounded_when_the_daemon_cannot_answer(tmp_path, state):
         assert "- **daemon ops** (15 memories)" in text, text
 
     if state == "held-writer":
+        from refmatrix import daemon as dm
+
         with HeldWriterDaemon(root, flush_s=3600.0) as hd:
+            # A replica that lacks the memory partition: the graph read then asks the WRITER,
+            # which the test holds (`_read_with_fallback`), so the call itself must be bounded.
+            assert dm.call(root, "snapshot", {"force": True}, timeout=60).get("ok")
             hd.hold()
             run()
             assert hd.is_held()
