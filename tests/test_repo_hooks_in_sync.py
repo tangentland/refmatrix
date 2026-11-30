@@ -167,7 +167,23 @@ def test_bug170_the_comparison_restores_the_sandbox_and_writes_nothing(tmp_path,
 # #agents-leg: this repo's gmd-curator.md differs from its template). Unlike the settings
 # comparison above, none of these carries an absolute path, so the test runs in every checkout.
 
-@pytest.mark.xfail(strict=True, reason="bug-441")
+def _missing_required_commit_msg(checkout: Path) -> bool:
+    """bug-441's state: `checkout` is a real git checkout (`.git` a directory: a lane's git
+    worktree has a `.git` file, and the git-hook leg compares nothing there), the instructions
+    option is recorded on, its compiled table holds a check, and `.git/hooks/commit-msg` is
+    absent. The dev tree is in that state until window 2 installs the hook; a lane worktree is
+    not, so there the test runs as a plain test (it XPASSed while the xfail was unconditional,
+    process-v2-texts 1j-head-A)."""
+    if not (checkout / ".git").is_dir():
+        return False
+    compiled = checkout / ".claude" / "rmx-instructions.json"
+    want = hooks_mod.wants_commit_msg(
+        checkout, hooks_mod.recorded_instructions(checkout),
+        compiled.read_bytes() if compiled.is_file() else None)
+    return want and not (checkout / ".git" / "hooks" / "commit-msg").is_file()
+
+
+@pytest.mark.xfail(_missing_required_commit_msg(REPO), strict=True, reason="bug-441")
 def test_repo_instruction_artifacts_match_their_render():
     compiled = REPO / ".claude" / "rmx-instructions.json"
     assert compiled.exists(), (
