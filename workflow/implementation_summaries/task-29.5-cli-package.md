@@ -61,7 +61,8 @@ base master `a91039ba`. The shas, lane logs and tallies are in [[#commits]] and
    `test_bug212_r4_red` (`module:qualname` keys `cli:_store_rw`, `cli:compact`:
    `cli.__init__:` at the rename, `cli.catalog_cmds:compact` at that move);
    `test_brief_surfaces` (`conftest.source_of(cli_mod, "memory_brief")` slices the module's
-   file: `cli_mod.memory_cmds` at that move). The last two were missed by the first grep (a
+   file: `cli_mod.memory_cmds` at that move, then a glob over the package's files at `0a4eee00`,
+   so a later move cannot blind it). The last two were missed by the first grep (a
    `cli:` key and a module object, not `cli.py`) and found by verify shards (`295-rename-v0`, E
    `FileNotFoundError: ... src/refmatrix/cli.py`; `295b-last-v0`, E "no top-level def
    memory_brief in .../cli/__init__.py"); the branch was rebuilt each time so every re-point
@@ -112,6 +113,8 @@ the core table 12, patched 12, used by 2 to 7 members 20, R2b 3, a `global` stat
 | `d880e854` | the 3,000-line census of `cli/` | equal | n/a |
 | `0b56de1b` | R9 docs | equal | n/a |
 | `dbc8750d`, `6498cf15` | the gate reads the pre-rename core and takes `--head`; a refusal is one stderr line, exit 2 | (tools only) | n/a |
+| `890bf8b3`, `508b7033` | this summary; the full-suite comparison | (docs only) | n/a |
+| `0a4eee00` | `test_brief_surfaces` reads `memory_brief` from whichever `cli/` file defines it (the lead) | (tests only) | n/a |
 
 The gate also holds end to end: `gate a91039ba --head` the R9 commit reads "equal" (click
 tree, help text of all 231 paths at width 100, `tools-primer` markdown and JSON, the surface,
@@ -222,6 +225,11 @@ ids; `295-collect-final`, 6,985). {#suites-full}
   ... bug-312 (flaky)"), and it xpassed in every shard-0 verify run (the "1 xpassed" above), so
   its outcome follows the run, not the tree. The move touches neither `recall.py` nor its
   fixture. {#suites-full-flaky}
+- **The head after the full suite:** `0a4eee00` and the summary commits differ from `890bf8b3`
+  only in `tests/test_brief_surfaces.py` and this file. At `0a4eee00`, `test_brief_surfaces` and
+  `test_split_module`: 38 passed (`295-head-brief`); the glob version fails on a `Store(`
+  planted in `memory_brief` (`9f242df2`, `295-plant-brief-glob`: "the CLI must not construct a
+  Store"). {#suites-head}
 - The other non-passes match: `test_instruction_checks::test_registry_rule_waits_for_window_two`
   xfailed, `test_models_offline::test_the_hub_constant_is_restored_after_the_offline_tests`
   xpassed, two skips (`test_the_coderankembed_retriever_makes_no_call`,
@@ -229,16 +237,39 @@ ids; `295-collect-final`, 6,985). {#suites-full}
 
 {#suites-body}
 
+## The one visible change besides one copy (the lead's ruling: accepted) {#behaviour}
+
+Click names the program from `sys.argv[0]` in usage and error lines. The fork-safety re-exec
+re-runs `sys.argv[0]` as a script, and under `-m` that file is now `cli/__main__.py`:
+
+| Invocation | Base `a91039ba` | After |
+|---|---|---|
+| `python -m refmatrix.cli daemon start --bogus`, macOS, `OBJC_DISABLE_INITIALIZE_FORK_SAFETY` unset (the re-exec runs) | `Usage: cli.py daemon start [OPTIONS]` / `Try 'cli.py daemon start -h' for help.` | `Usage: __main__.py daemon start [OPTIONS]` / `Try '__main__.py daemon start -h' for help.` |
+| the same with the variable set (no re-exec), or off macOS | `Usage: python -m refmatrix.cli daemon start [OPTIONS]` | unchanged |
+| `rmx ...` / `refmatrix ...` (the console scripts) | `Usage: rmx ...` | unchanged |
+| `--version` (`version_option(prog_name="refmatrix")`) | `refmatrix, version ...` | unchanged |
+
+{#behaviour-table}
+
+- **Who meets it:** only a `python -m refmatrix.cli` started on macOS from an environment
+  without the variable, by hand. The four production spawn sites inherit it: launchd plists
+  set it (`launchctl.py:368`, `:441`), the generated hooks export it (`hooks.py:64`), an `rmx`
+  process sets it in its own environment before it re-execs, and `daemon.spawn_daemon` passes
+  `dict(os.environ, ...)` after `_harden_fork_safety()`. {#behaviour-who}
+- **Nothing reads it:** a grep of `src/`, `tests/`, `scripts/`, `.claude/hooks/`, `bin/` and the
+  templates for `Usage: cli.py`, `Try 'cli.py`, `__main__.py [OPTIONS]`, `prog_name` and
+  `info_name` finds no reader outside the package; the `Usage:` strings in tests are fake-`rmx`
+  stubs and one absence check (`test_grep_output_shape.py:160`). So no `prog_name` was added
+  (the lead's case 1). {#behaviour-readers}
+- **What the R4 help gate covers:** it renders every command path's help from a click context
+  named `rmx` (the console script's name) at width 100, so it holds the text users see through
+  `rmx`, and `tools-primer` likewise; it does not cover the program name click derives from
+  `sys.argv[0]` in a `python -m` process, which is this table. {#behaviour-gate}
+
 ## Open items {#open}
 
-1. **The program name under `-m` with the re-exec (for the lead to rule).** `python -m
-   refmatrix.cli daemon start --bogus` printed `Usage: cli.py daemon start [OPTIONS]` at the
-   base and prints `Usage: __main__.py daemon start [OPTIONS]` after, when the macOS
-   fork-safety re-exec runs (it re-runs `sys.argv[0]`, now `cli/__main__.py`, as a script).
-   Without the re-exec both read `Usage: python -m refmatrix.cli ...`. Only usage and error
-   lines of `-m` runs differ; the four spawn sites never print help, but a bad argument's error
-   in their logs would name `__main__.py`. Not changed here: a move changes no behaviour. The
-   choice is to accept it under D24's `-m` change or to log a bug row. {#open-prog-name}
+1. **The program name under `-m` with the re-exec:** ruled by the lead (accepted, nothing
+   parses it); recorded in [[#behaviour]]. {#open-prog-name}
 2. **The store event (D23, the lead's at the merge).** Back up, count and export the dev-tree
    rows keyed on `src/refmatrix/cli.py`, merge, count again after the sync, both counts in the
    merge commit ([[task-29.5-split-giant-modules#r9-store-event]]). I touched no store.
@@ -304,7 +335,7 @@ ids; `295-collect-final`, 6,985). {#suites-full}
             each failing gate by name and exits 1 (the planted runs in [[#ac-1]]).
 8 handoff:  D23's store step -> the lead at the merge ([[task-29.5-split-giant-modules#r9-store-event]]);
             bug-383's row (fixed at the merge sha, guard = the one-copy probe) -> the lead;
-            the `-m` program name ([[#open]] 1) -> the lead to rule; unit fixtures and
+            the `-m` program name -> ruled by the lead, accepted ([[#behaviour]]); unit fixtures and
             citations naming cli.py -> 29.6 ([[task-29.5-split-giant-modules#r8]]).
 9 measure:  the numbers are counts on the tree (wc -l, the map, the AST inventories). If a move
             changed the surface, the gate would read a diff (planted: it does, 0ed5b88e); if the
