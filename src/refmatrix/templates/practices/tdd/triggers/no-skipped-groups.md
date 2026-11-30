@@ -5,7 +5,7 @@ title: "practice/tdd, slot test-run: no test group is skipped or filtered away (
 tags: [instruction-unit, ask, practice-tdd, test-run]
 metadata:
   node_type: unit
-  version: 1.0.0
+  version: 1.0.1
   practice: tdd
   slot: test-run
 unit:

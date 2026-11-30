@@ -311,6 +311,10 @@
       {
         "sha": "a63e6dd0a5c2e333d5bd009c0f14852cdf09326d63afa1e65a262212b6bb3c91",
         "version": "1.0.0"
+      },
+      {
+        "sha": "e5f79a3d40a60ec243b934224cca30327fbc5826e2b6fa52e8b2b72cd3555d64",
+        "version": "1.0.1"
       }
     ],
     "practices/tdd/triggers/dispatch-red-green-gate.md": [
@@ -333,6 +337,10 @@
       {
         "sha": "edafeadcabc56ebec34af5da9c73e0e76cc887d6d0ac08aff2d79f6da178f510",
         "version": "1.0.0"
+      },
+      {
+        "sha": "7801b73096d03ce2db71930e1d30c4d8ab85ec6004f8db218d14d74d0ad31f1b",
+        "version": "1.0.1"
       }
     ],
     "practices/tdd/triggers/test-output-to-file.md": [
@@ -343,6 +351,10 @@
       {
         "sha": "cfe268c3774053db138e97a36da861b2cc8d516713a5c4a2d6509176b8d94292",
         "version": "1.0.0"
+      },
+      {
+        "sha": "3f11f10b41abf32003da72963bfa1c63cf509a221f0f9b9465338c96cc613820",
+        "version": "1.0.1"
       }
     ],
     "rules/stack-docker.md": [
@@ -481,6 +493,10 @@
       {
         "sha": "6f9459442cf2fe39a8606bdb6aed1acab60827a036662fe08246215674ab655d",
         "version": "1.0.0"
+      },
+      {
+        "sha": "5e6d182dd3a451e53a187f8a99af681f9359445e023fc837f5728b3b7b4c5b95",
+        "version": "1.0.1"
       }
     ],
     "triggers/hub-start.md": [
@@ -491,6 +507,10 @@
       {
         "sha": "d9cc0cfdc3c84c7219342fa173dd045280f823704673e46c509f35eea335dcf1",
         "version": "1.0.0"
+      },
+      {
+        "sha": "f0552ff3b9920ecaad98646274fe3ced5cfa5cc44c9c3f6e8cd8c26a9572f994",
+        "version": "1.0.1"
       }
     ]
   },

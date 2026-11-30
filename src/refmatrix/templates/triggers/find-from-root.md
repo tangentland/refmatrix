@@ -5,7 +5,7 @@ title: "Template ask (window 1, L351): find, fd or bfs never searches from / (R0
 tags: [instruction-unit, ask, template, search]
 metadata:
   node_type: unit
-  version: 1.0.0
+  version: 1.0.1
 unit:
   # L351: ask in window 1; promoted to deny by an L-row after 7 days of no unapproved wrongful block
   kind: ask

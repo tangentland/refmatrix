@@ -5,7 +5,7 @@ title: "practice/tdd, slot proof: the test engineer commits before mutating (R06
 tags: [instruction-unit, ask, practice-tdd, proof]
 metadata:
   node_type: unit
-  version: 1.0.0
+  version: 1.0.1
   practice: tdd
   slot: proof
 unit:

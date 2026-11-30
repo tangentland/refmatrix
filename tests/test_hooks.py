@@ -698,10 +698,10 @@ def test_template_versions(case, tmp_path):
         return _unreadable_table(tmp_path)
     if case == "seeded-0880":
         table = _json.loads((_iu.TEMPLATES / "VERSIONS.json").read_text())["files"]
+        # two 1.0.0 rows: 0.88.0's body and the later one (0.89.1 then bumped five of them to
+        # 1.0.1, so the 1.0.0 pair need not be the last rows)
         bad = [rel for rel in _SEEDED_0880
-               if not (len(table.get(rel) or []) >= 2
-                       and table[rel][-2]["version"] == table[rel][-1]["version"]
-                       and table[rel][-2]["sha"] != table[rel][-1]["sha"])]
+               if len({r["sha"] for r in table.get(rel) or [] if r["version"] == "1.0.0"}) < 2]
         assert not bad, f"S2: no earlier same-version row for 0.88.0's bodies: {bad}"
         return
     if case == "history-row":
