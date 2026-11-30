@@ -1787,7 +1787,9 @@ def save_state(root: Path, *, message: str | None = None,
     """The CLI `rmx save-state` calls this and renders; `--commit` (git) is a
     CLI-only post-step. `dry_run` returns the rendered `doc` and writes
     nothing. Result carries `events`, `target`, `promoted`, `subject`,
-    `lint`, `filed_subject`, `sync`, `active_goal`. A failed promote or memory bridge raises
+    `lint`, `filed_subject`, `sync`, `active_goal`, and `index`: the MEMORY.md outcome, with
+    `index.unnamed` when the index does not name this save-state (an organised render that was
+    refused or failed, bsd-267 B2). A failed promote or memory bridge raises
     `SaveStateIncompleteError` (with that result) AFTER the handoff is written.
 
     `transcript` (task-compaction-as-handoff R6, L198, 2026-11-24): the session's Claude Code
