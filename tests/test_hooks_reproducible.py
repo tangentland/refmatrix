@@ -1022,7 +1022,7 @@ def _git_line(out: str, rel: "str | None") -> "list[str]":
             if rel in ln and not ln.lstrip().startswith(("---", "+++"))]
 
 
-def _backups(env: dict) -> "list[Path]":
+def _hook_backups(env: dict) -> "list[Path]":
     d = Path(env["RMX_HOME"]) / "backups" / "instructions"
     return sorted(p for p in d.rglob("*") if p.is_file()) if d.is_dir() else []
 
@@ -1047,7 +1047,7 @@ def _follow(root: Path, proj: Path, env: dict, cls: str, rel: "str | None",
             assert still and cls in _git_classes_of(still[0]), (
                 f"bug-400: the {cls} line names `{shown}`, but `rmx {' '.join(plain)}` already "
                 f"fixes it, and --force also replaces every other local edit:\n{line}")
-        before = _backups(env)
+        before = _hook_backups(env)
         r = _iu.rmx(root, *args, timeout=180, **env)
         assert r.returncode == 0, f"`{shown}` failed:\n{_iu.out_of(r)}"
         after = _iu.out_of(_iu.check(root, **env))
@@ -1060,7 +1060,7 @@ def _follow(root: Path, proj: Path, env: dict, cls: str, rel: "str | None",
         else:
             assert now, f"{cls}: `{shown}` left no line for {rel}:\n{after}"
         if "backs it up" in line and planted is not None:
-            saved = [p for p in _backups(env) if p not in before
+            saved = [p for p in _hook_backups(env) if p not in before
                      and p.as_posix().endswith(rel) and p.read_bytes() == planted]
             assert saved, f"B2: `{shown}` promised a backup of {rel}; none holds its bytes"
         if "--force" not in args:
