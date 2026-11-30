@@ -751,6 +751,16 @@ _SEEDED_0880 = ("practices/tdd/triggers/commit-before-mutation.md",
                 "practices/tdd/triggers/no-skipped-groups.md",
                 "practices/tdd/triggers/test-output-to-file.md", "skills/brief/SKILL.md",
                 "triggers/brief-gate.md", "triggers/find-from-root.md", "triggers/hub-start.md")
+# The plants' file. They are relative to its own version: agent-defs (L363) bumped self-audit to
+# 1.1.0 and the plants, written at its 1.0.0, failed on the version, not on the guard.
+_PLANT_REL = "skills/self-audit/SKILL.md"
+
+
+def _version_above(v: str, part: str) -> str:
+    """`v` bumped at `part` (`patch`, `minor` or `major`): a version above the plant file's own."""
+    major, minor, patch = (int(x) for x in v.split("."))
+    return {"patch": f"{major}.{minor}.{patch + 1}", "minor": f"{major}.{minor + 1}.0",
+            "major": f"{major + 1}.0.0"}[part]
 
 
 @pytest.mark.parametrize("case", ["repo", "stamp-keeps-sha", "unreadable-table",
@@ -814,20 +824,22 @@ def test_template_versions(case, tmp_path):
         return
     copy = tmp_path / "templates"
     shutil.copytree(_iu.TEMPLATES, copy, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
-    rel = "skills/self-audit/SKILL.md"
+    rel = _PLANT_REL
     f = copy / rel
     text = f.read_text(encoding="utf-8")
     v = instructions.file_version(text)
-    assert v == "1.0.0", f"the plant expects {rel} at 1.0.0, not {v}"
+    assert instructions.version_key(v) is not None, f"the plant needs a semver {rel}, not {v!r}"
     if case == "body-edit-no-bump":
         f.write_text(text + "\nPLANTED: a body edit with no version bump.\n", encoding="utf-8")
         need = "no version bump"
     elif case == "bump-no-row":
-        f.write_text(text.replace("  version: 1.0.0", "  version: 1.0.1", 1), encoding="utf-8")
+        bumped = text.replace(f"  version: {v}", f"  version: {_version_above(v, 'patch')}", 1)
+        assert bumped != text, f"the plant found no `  version: {v}` line in {rel}"
+        f.write_text(bumped, encoding="utf-8")
         need = "has no row"
     else:
         rows = _json.loads((copy / "VERSIONS.json").read_text())
-        rows["files"][rel].append({"version": "1.1.0", "sha": "0" * 64})
+        rows["files"][rel].append({"version": _version_above(v, "minor"), "sha": "0" * 64})
         (copy / "VERSIONS.json").write_text(_json.dumps(rows, indent=2))
         need = "lower than its last row"
     table_before = (copy / "VERSIONS.json").read_bytes()
@@ -875,24 +887,33 @@ def _history_row(tmp_path) -> None:
     row the table already holds."""
     import json as _json
     import shutil
+
+    from refmatrix import instructions
     copy = tmp_path / "templates"
     shutil.copytree(_iu.TEMPLATES, copy, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
-    rel = "skills/self-audit/SKILL.md"
+    rel = _PLANT_REL
+    text = (copy / rel).read_text(encoding="utf-8")
+    v = instructions.file_version(text)
     old = tmp_path / "old" / rel
     old.parent.mkdir(parents=True)
-    old.write_text((copy / rel).read_text(encoding="utf-8") + "\nAN OLDER 1.0.0 BODY.\n",
-                   encoding="utf-8")
+    old.write_text(text + "\nAN OLDER BODY AT THE SAME VERSION.\n", encoding="utf-8")
     table = copy / "VERSIONS.json"
-    last = _json.loads(table.read_text())["files"][rel][-1]
+    before = _json.loads(table.read_text())["files"][rel]
+    last = before[-1]
+    assert last["version"] == v, f"fixture: {rel}'s last row {last} is not its own {v}"
     r = _iu.versions_script("--templates", tmp_path / "old", "--versions", table, "--history")
     assert r.returncode == 0, r.stderr
     rows = _json.loads(table.read_text())["files"][rel]
-    assert rows[-1] == last and len(rows) == 2 and rows[0]["version"] == "1.0.0", rows
+    held = {"version": v, "sha": instructions.source_sha(old.read_text(encoding="utf-8"))}
+    assert rows[-1] == last and len(rows) == len(before) + 1 and held in rows[:-1], rows
     assert _iu.versions_script("--templates", copy).returncode == 0, (
         "the guard fails after a history row")
     r = _iu.versions_script("--templates", tmp_path / "old", "--versions", table, "--history")
-    assert r.returncode == 0 and len(_json.loads(table.read_text())["files"][rel]) == 2, (
-        "a second --history duplicated the row")
-    old.write_text(old.read_text().replace("  version: 1.0.0", "  version: 9.0.0", 1))
+    assert r.returncode == 0 and len(_json.loads(table.read_text())["files"][rel]) == len(
+        before) + 1, "a second --history duplicated the row"
+    above = old.read_text().replace(f"  version: {v}", f"  version: {_version_above(v, 'major')}",
+                                    1)
+    assert above != old.read_text(), f"the plant found no `  version: {v}` line in {rel}"
+    old.write_text(above)
     r = _iu.versions_script("--templates", tmp_path / "old", "--versions", table, "--history")
     assert r.returncode == 1 and "--append" in r.stderr, r.stderr

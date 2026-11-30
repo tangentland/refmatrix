@@ -6,6 +6,7 @@ tags: [agent, cat-herder]
 metadata:
   node_type: agent
   version: 1.0.0
+  installed_from: "0.89.1+8b5cd94b6f69"
 name: "ch-builder"
 description: "The one-path builder. Writes the test AND the change for one task: each new test is seen failing first, by its E line, on an isolated test run at a commit that holds the test and not the fix; then the change makes it pass. Fixes the class, not the site. Writes the implementation summary with the self-audit answers and reports as text."
 tools: [Read, Write, Edit, Grep, Glob, Bash, mcp__refmatrix__rmx_context, mcp__refmatrix__rmx_query, mcp__refmatrix__rmx_search, mcp__refmatrix__rmx_memory_recall, mcp__refmatrix__rmx_graph, mcp__refmatrix__rmx_locate, mcp__refmatrix__rmx_where]

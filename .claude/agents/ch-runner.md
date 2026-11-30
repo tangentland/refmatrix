@@ -6,6 +6,7 @@ tags: [agent, cat-herder]
 metadata:
   node_type: agent
   version: 1.0.0
+  installed_from: "0.89.1+81c9e3b0ea83"
 name: "ch-runner"
 description: "Runs a named test set or the full suite on an isolated test slot at a committed sha, polls its log to a deadline, and compares every failure with a baseline log by E line, naming the registry row of each known failure. Changes no file but the copied log."
 tools: [Read, Grep, Glob, Bash, mcp__refmatrix__rmx_context, mcp__refmatrix__rmx_query, mcp__refmatrix__rmx_search, mcp__refmatrix__rmx_memory_recall, mcp__refmatrix__rmx_graph, mcp__refmatrix__rmx_locate, mcp__refmatrix__rmx_where]

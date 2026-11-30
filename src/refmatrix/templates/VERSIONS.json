@@ -21,6 +21,16 @@
       {
         "sha": "2b78f9d893f150c9cacce5aa40678d71ca162fea45834788543ff258a9b68aee",
         "version": "2.0.0"
+      },
+      {
+        "sha": "b9788e5aff5de856419df6da27e3da8a6116a045670130829603876c58158dba",
+        "version": "2.0.1"
+      }
+    ],
+    "agents/ch-builder.md": [
+      {
+        "sha": "8b5cd94b6f69356a583cbcee9fdf011c50cb783a8f588872ef70dc4a8be48b6e",
+        "version": "1.0.0"
       }
     ],
     "agents/ch-code-reviewer.md": [
@@ -33,6 +43,10 @@
       {
         "sha": "30769815bf141eadcd12cd5337d624ae062620f9ea9274a881f1c6429b7955e2",
         "version": "1.0.0"
+      },
+      {
+        "sha": "4b841b2fd1aae62a33f4c62be4e2214e0d88d8b85cc77ffaaa18ac162490d49c",
+        "version": "1.1.0"
       }
     ],
     "agents/ch-gap-master.md": [
@@ -50,6 +64,16 @@
     "agents/ch-performance-tuner.md": [
       {
         "sha": "a75665fb66aa50668f21743305878c21e6fd11c31a0b4086c58b730c57b4c13e",
+        "version": "1.0.0"
+      },
+      {
+        "sha": "f6157fc9307b39d0a59c03600c48463ca9090f684306c3e0f1f88e8979c89d4f",
+        "version": "1.0.1"
+      }
+    ],
+    "agents/ch-runner.md": [
+      {
+        "sha": "81c9e3b0ea83badaccd4a3bd6afa2a8301206307698e16471d5980d14374d71e",
         "version": "1.0.0"
       }
     ],
@@ -371,6 +395,10 @@
       {
         "sha": "5870631ad3ab8a2e74a8cdef53903098b6cb1b32c63851fac83ed44c46509acb",
         "version": "1.0.0"
+      },
+      {
+        "sha": "258e928600193c96816e742322bfeb16d2756458126828cd30178528df38bf8c",
+        "version": "1.1.0"
       }
     ],
     "skills/bsd-pass/SKILL.md": [
@@ -467,6 +495,10 @@
       {
         "sha": "e7457d4ec0e92f70c2f08a020e12eca718b8e4911ac112c278af29e2c796e656",
         "version": "1.0.0"
+      },
+      {
+        "sha": "762289646e4a0ad282d5a0b8ddc33d775e2a5c947185085d622e4bba52765423",
+        "version": "1.1.0"
       }
     ],
     "triggers/brief-gate.md": [
