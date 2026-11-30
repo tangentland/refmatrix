@@ -1236,7 +1236,7 @@ _REPLACE_CASES = ([f"{k}-{c}" for k in _C2_KINDS
                              "backup-unwritable")]
                   + [f"githook-{c}" for c in ("local-skipped", "force-backup",
                                               "backup-unwritable")]
-                  + ["agent-dropped-preload", "core-force-backup",
+                  + ["agent-dropped-preload", "command-dropped-preload", "core-force-backup",
                      # bsd-h1c2 r1 B1 (bug-391): every forced write keeps the copy's own id and
                      # names the preloads it drops; an id/skills-only core is current
                      "core-force-keeps-id", "core-id-skills-only-current",
@@ -1296,16 +1296,28 @@ def test_replace_with_backup(case, request, tmp_path):
         mine.parent.mkdir(parents=True)
         mine.write_text("---\nname: my-skill\ndescription: \"Mine.\"\n---\n\n# m\n\nMINE\n")
         text = f.read_text(encoding="utf-8")
-        assert "\nskills:" not in text, "fixture: ch-alignment has a generated list"
+        assert "\nskills:" not in text, f"fixture: {rel} has a generated list"
         lines = text.splitlines(keepends=True)
         lines.insert(lines.index("---\n", 1), "skills: [my-skill]\n")
         f.write_text("".join(lines), encoding="utf-8")
         edited = f.read_bytes()
+        name = rel.rsplit("/", 1)[-1]
+        c = _iu.out_of(_iu.check(root, **env))
         r = _iu.rmx(root, *_c2_args(), **env)
         out = _iu.out_of(r)
         assert r.returncode == 0, out
-        hit = _iu.lines_with(out, "ch-alignment.md", "my-skill")
-        assert hit and "bind" in hit[0], f"S2: the dropped preload is not named:\n{out}"
+        # bsd-h1c2 confirm-2 h1c2-c2-S1: the route is the kind's (`compose._drop_hint`), in
+        # --check and in the write line: an agent's preload is a SubagentStart bind; a command's
+        # render has no `skills:` line and no bind names a command, so its route is the backup
+        for where, text_ in (("--check", c), ("--apply", out)):
+            hit = _iu.lines_with(text_, name, "my-skill")
+            assert hit, f"S2: {where} does not name the dropped preload:\n{text_}"
+            if kind == "agent":
+                assert "bind" in hit[0], f"S2: {where} names no bind for an agent:\n{hit[0]}"
+            else:
+                assert "who: agent:" not in hit[0] and "bind my-skill" not in hit[0] and (
+                    "backup" in hit[0]), (
+                    f"h1c2-c2-S1: {where} sends a command's dropped preload to a bind:\n{hit[0]}")
         saved = _backups(home)
         assert [p for p in saved if p.read_bytes() == edited], (
             f"S2: the hand-written list was rewritten with no backup: {saved}")
