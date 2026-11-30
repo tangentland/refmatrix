@@ -760,37 +760,65 @@ def test_agent_ledger_failures_are_counted():
 # ---- task-H1.c3 AC-22 (#d14): `practice: none` at SessionStart ------------------------------
 
 S22 = "h1c3none01"
-_NONE_CASES = ["startup", "resume", "compact", "clear", "active-startup", "not-announced"]
+# Amendment 2 (ruling (d)): `rules_fire`'s SessionStart branch calls
+# `instructions.practice_lines(root, raw)` once 29.5's move of cli.py lands; until then the
+# cases whose line must print stay red under this strict xfail (`#wiring-after-295`).
+_AFTER_295 = pytest.mark.xfail(
+    strict=True, reason="H1.c3 amendment 2: rules_fire's SessionStart wiring lands after 29.5")
+_NONE_CASES = [pytest.param("startup", marks=_AFTER_295), pytest.param("resume", marks=_AFTER_295),
+               "compact", "clear", "active-startup",
+               pytest.param("pretooluse-only", marks=_AFTER_295), "option-off", "stale-flags",
+               "no-key"]
 
 
 @pytest.mark.parametrize("source", _NONE_CASES)
 def test_practice_none_line(source):
-    """AC-22 (#d14; needs I1.b2 and I1.b3). A composed project with `practices: []` and the
-    instructions option on (SessionStart enabled): the generated SessionStart commands print
-    ONE `practice: none` line on `startup` and `resume`, read from the compiled file, and none
-    on `compact` or `clear` (M21). With a practice active (`active-startup`: tdd), never.
-    `not-announced`: with SessionStart not in the option (`--instructions PreToolUse`), both
-    `--apply` and `--check` say the line is not announced."""
+    """AC-22, AC-29 (#d14; bsd-h1c3-early S2). A composed project with `practices: []`: every
+    rendered SessionStart command is fired. On `startup` and `resume` ONE `practice: none` line
+    prints when a rendered command announces it, none on `compact` or `clear` (M21); with a
+    practice active, never. The line prints iff neither `--apply` nor `--check` says it is
+    "not announced", judged on the rendered config: `pretooluse-only` (the dispatcher's report
+    entry still renders: announced) and `option-off` (no instructions entry: not announced).
+    `stale-flags` (compiled with tdd, the flags set to `[]` with no `--apply`) and `no-key` (a
+    compiled file with no `practices` key): no line."""
     root, proj = iu.sandbox()
-    iu.compose_flags(proj, practices=["tdd"] if source == "active-startup" else [])
-    events = "PreToolUse" if source == "not-announced" else ",".join(iu.DISPATCH_EVENTS)
-    r = iu.rmx(root, *iu.APPLY_ARGS, "--instructions", events, timeout=180)
+    iu.compose_flags(proj, practices=["tdd"] if source in ("active-startup", "stale-flags")
+                     else [])
+    if source == "option-off":
+        r = iu.rmx(root, *iu.APPLY_ARGS, timeout=180)
+    else:
+        events = "PreToolUse" if source == "pretooluse-only" else ",".join(iu.DISPATCH_EVENTS)
+        r = iu.rmx(root, *iu.APPLY_ARGS, "--instructions", events, timeout=180)
     out = iu.out_of(r)
     assert r.returncode == 0, out[-2000:]
-    if source == "not-announced":
-        c = iu.check(root, timeout=120)
-        cout = iu.out_of(c)
-        for what, text in (("--apply", out), ("--check", cout)):
-            assert iu.lines_with(text, iu.PRACTICE_NONE, "not announced"), (
-                f"D14: {what} does not say the `{iu.PRACTICE_NONE}` line is not announced:\n"
-                f"{text}")
-        return
+    if source == "stale-flags":
+        iu.compose_flags(proj, practices=[])
+    if source == "no-key":
+        cp = proj / iu.COMPILED
+        doc = json.loads(cp.read_text())
+        doc.pop("practices", None)
+        cp.write_text(json.dumps(doc))
+    cout = iu.out_of(iu.check(root, timeout=120))
+    said = [t for t in (out, cout) if iu.lines_with(t, iu.PRACTICE_NONE, "not announced")]
+    fired = "startup" if source in ("active-startup", "pretooluse-only", "option-off",
+                                    "stale-flags", "no-key") else source
     hooks = iu.settings_hooks(proj)
-    said, _res = iu.session_report(root, hooks, proj, S22,
-                                   source="startup" if source == "active-startup" else source)
-    lines = [ln for ln in said.splitlines() if iu.PRACTICE_NONE in ln]
-    if source in ("startup", "resume"):
-        assert len(lines) == 1, (
-            f"D14: want one `{iu.PRACTICE_NONE}` line on {source}: {said!r}")
+    all_out = ""
+    for e in hooks.get("SessionStart", []):
+        if not iu.matches(e.get("matcher"), fired):
+            continue
+        for hk in e.get("hooks", []):
+            if "rules fire" in hk.get("command", ""):
+                rr = iu.run_entry(hk["command"], root, iu.session_start_env(proj, S22, fired),
+                                  timeout=120)
+                all_out += rr.stdout.decode("utf-8", "replace")
+    lines = [ln for ln in all_out.splitlines() if iu.PRACTICE_NONE in ln]
+    if source == "option-off":
+        assert len(said) == 2, f"D14: --apply and --check do not both say not announced:\n{out}\n{cout}"
+        assert not lines, f"D14: a line printed though not announced: {lines}"
+        return
+    assert not said, f"D14: `not announced` said though a command announces it:\n{out}\n{cout}"
+    if source in ("startup", "resume", "pretooluse-only"):
+        assert len(lines) == 1, f"D14: want one `{iu.PRACTICE_NONE}` line on {fired}: {all_out!r}"
     else:
-        assert not lines, f"D14: a `{iu.PRACTICE_NONE}` line on {source}: {lines!r}"
+        assert not lines, f"D14: a `{iu.PRACTICE_NONE}` line for {source}: {lines!r}"

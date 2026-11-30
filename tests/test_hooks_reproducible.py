@@ -812,11 +812,7 @@ _GIT_CASES = ["marked-body-rewritten", "unmarked-hook-listed", "marked-hook-unkn
               "unmarked-at-refmatrix-name"]
 # task-I1.e AC-4 (D3): the generated commit-msg hook exists only where a check does.
 _COMMIT_MSG_CASES = ["no-check-no-commit-msg", "check-off-no-commit-msg",
-                     "check-renders-commit-msg", "commit-msg-edited", "commit-msg-removed",
-                     # bug-400 (H1.c3 fold): the missing line's hint, followed in each kind
-                     "commit-msg-missing-hint-uncomposed", "commit-msg-missing-hint-composed"]
-# bug-400: a packaged skill both project kinds install, edited by the project (a local edit)
-_HINT_LOCAL_EDIT = Path(".claude") / "skills" / "self-audit" / "SKILL.md"
+                     "check-renders-commit-msg", "commit-msg-edited", "commit-msg-removed"]
 
 
 @pytest.fixture(scope="module")
@@ -835,8 +831,6 @@ def _commit_msg_case(case: str, pp: str) -> None:
     root, proj = _iu.sandbox()
     _subprocess.run(["git", "init", "-q", str(proj)], check=True, capture_output=True,
                     timeout=10)
-    if case.startswith("commit-msg-missing-hint-"):
-        return _commit_msg_missing_hint(case, root, proj, pp)
     if case != "no-check-no-commit-msg":
         _iu.install_check(proj, "i1e-ac4", "commit", "true", "I1E-AC4 check.")
     if case == "check-off-no-commit-msg":
@@ -864,51 +858,6 @@ def _commit_msg_case(case: str, pp: str) -> None:
     out = _iu.out_of(c)
     assert c.returncode == 1, f"{case}: --check passed:\n{out}"
     assert _iu.lines_with(out, "commit-msg"), f"{case}: commit-msg is not named:\n{out}"
-
-
-def _commit_msg_missing_hint(case: str, root: Path, proj: Path, pp: str) -> None:
-    """bug-400 (H1.c3 fold; PATTERN hint-route-not-followed #class-fix). In each project kind
-    (uncomposed; composed with the empty roster), with a local check compiled and the
-    instructions option on: `.git/hooks/commit-msg` removed and a packaged skill edited by the
-    project (a local edit). `--check` prints the `missing` line; every `rmx ...` it names is
-    run literally; the hook is then written (`--check` reads it `generated`, exit 0 but for the
-    local edit it still prints) and the local edit is unchanged, byte for byte: a missing file
-    needs no `--force`, and `--force` replaces every other local edit in the project."""
-    if case.endswith("-composed"):
-        _iu.compose_flags(proj, practices=[])
-    _iu.install_check(proj, "i1e-ac4", "commit", "true", "I1E-AC4 check.")
-    r = _iu.apply_checks(root, PYTHONPATH=pp)
-    assert r.returncode == 0, _iu.out_of(r)
-    hook = _iu.commit_msg_hook(proj)
-    assert hook.is_file(), (
-        f"{case}: --apply rendered no commit-msg hook though a check is compiled and the "
-        "instructions option is on (task-I1.e D3), so the missing line and its hint can never "
-        "be reached in this project kind")
-    mine = proj / _HINT_LOCAL_EDIT
-    assert mine.is_file(), f"fixture: {_HINT_LOCAL_EDIT} is not installed ({case})"
-    mine.write_text(mine.read_text(encoding="utf-8") + "\nThe project's own line.\n",
-                    encoding="utf-8")
-    edited = mine.read_bytes()
-    hook.unlink()
-    c = _iu.check(root, PYTHONPATH=pp)
-    out = _iu.out_of(c)
-    assert c.returncode == 1, f"{case}: --check passed with commit-msg missing:\n{out}"
-    line = [ln for ln in out.splitlines() if ln.strip().startswith("missing")
-            and "commit-msg" in ln]
-    assert len(line) == 1, f"{case}: no one `missing` line for commit-msg:\n{out}"
-    hints = _iu.hint_commands(line[0])
-    assert hints, f"{case}: the missing line names no command: {line[0]}"
-    for args in hints:
-        rr = _iu.rmx(root, *args, timeout=180, PYTHONPATH=pp)
-        assert rr.returncode == 0, f"`rmx {' '.join(args)}` failed:\n{_iu.out_of(rr)}"
-        assert mine.read_bytes() == edited, (
-            f"bug-400: `rmx {' '.join(args)}`, which the missing commit-msg line names, "
-            f"replaced the local edit {_HINT_LOCAL_EDIT} ({case}): {line[0].strip()}")
-        assert hook.is_file() and "# refmatrix" in hook.read_text(), (
-            f"bug-400: `rmx {' '.join(args)}` did not write the commit-msg hook ({case})")
-        after = _iu.out_of(_iu.check(root, PYTHONPATH=pp))
-        assert _iu.lines_with(after, "generated", ".git/hooks/commit-msg"), (
-            f"bug-400: after `rmx {' '.join(args)}` commit-msg is not generated:\n{after}")
 
 
 @pytest.mark.parametrize("case", _GIT_CASES + _COMMIT_MSG_CASES)
@@ -989,9 +938,6 @@ _GIT_KINDS = ("uncomposed", "composed")
 _OTHER_EDIT = Path(".claude") / "skills" / "self-audit" / "SKILL.md"
 _HINT_RE = _re.compile(r"`(rmx [^`]+)`")
 _MARKED = "#!/usr/bin/env bash\n# refmatrix: {what}\nrmx sync >/dev/null 2>&1 || true\n"
-# bug-408: a composed project renders no commit-msg hook (hooks.install reads the uncomposed
-# artifacts), so the `missing` class cannot be planted there until H1.c3 fixes it
-_COMPOSED_NO_COMMIT_MSG = "bug-408"
 
 
 def _git_line_re(template: str) -> "_re.Pattern":
@@ -1120,14 +1066,10 @@ def _follow(root: Path, proj: Path, env: dict, cls: str, rel: "str | None",
 
 
 def _git_cases():
-    out = []
-    for kind in _GIT_KINDS:
-        for cls in hooks_mod.GIT_HOOK_CLASSES:
-            marks = ()
-            if kind == "composed" and cls == "missing":
-                marks = pytest.mark.xfail(strict=True, reason=_COMPOSED_NO_COMMIT_MSG)
-            out.append(pytest.param(kind, cls, id=f"{kind}-{cls}", marks=marks))
-    return out
+    # H1.c3 AC-24 (bug-408): the composed `missing` case runs like every other (its strict
+    # xfail is gone with the fix)
+    return [pytest.param(kind, cls, id=f"{kind}-{cls}")
+            for kind in _GIT_KINDS for cls in hooks_mod.GIT_HOOK_CLASSES]
 
 
 @pytest.mark.parametrize("kind,cls", _git_cases())
@@ -1921,3 +1863,133 @@ def _stale_same_version(tmp_path: Path) -> None:
     assert not [ln for ln in mine if "local edit" in ln], out
     r = _iu.rmx(root, *_c2_args(), **pp)
     assert r.returncode == 0 and "AN OLDER" not in f.read_text(encoding="utf-8"), _iu.out_of(r)
+
+
+# ---- H1.c3 AC-23..25 (bug-408): one commit-msg rule in every project kind ------------------
+#
+# task-I1.e D3: the generated `commit-msg` hook exists where the instructions option is on and
+# the compiled table holds a check. Until H1.c3 `install` read the compiled table from the
+# UNCOMPOSED render only (`artifacts`, None in a composed project) and the composed `--check`
+# leg passed no rule at all, so no composed project got the hook (the dev tree among them) and
+# `--check` never asked for it.
+
+_C408_KINDS = ("uncomposed", "composed-empty", "composed-all")
+
+
+def _c408_project(kind: str):
+    root, proj = _iu.sandbox()
+    _subprocess.run(["git", "init", "-q", str(proj)], check=True, capture_output=True,
+                    timeout=10)
+    if kind != "uncomposed":
+        (proj / ".claude").mkdir(parents=True, exist_ok=True)
+        roster = "all" if kind == "composed-all" else {"agents": [], "commands": []}
+        (proj / ".claude" / "rmx-hooks.json").write_text(json.dumps(
+            {"flags": {}, "roster": roster}) + "\n")
+    return root, proj
+
+
+@pytest.mark.parametrize("case", ["checks-on", "option-off", "init-then-instructions"])
+@pytest.mark.parametrize("kind", _C408_KINDS)
+def test_commit_msg_rendered_in_every_kind(kind, case):
+    """AC-23 (bug-408, render) and AC-24 (check). With a check compiled (this checkout ships
+    checks) and `--instructions` on, `install-hooks --apply` writes `.git/hooks/commit-msg` ==
+    `COMMIT_MSG_HOOK` in each kind, and `--check` then demands exactly it: removed, `--check`
+    exits 1 with the `missing` line. With the option off: no hook, and `--check` demands none.
+    `init-then-instructions`: `rmx init`, then `--apply --instructions ...`, writes it too.
+    Before H1.c3 both composed kinds fail: no hook is written."""
+    if case == "init-then-instructions" and kind != "uncomposed":
+        root, proj = _iu.sandbox()
+        _subprocess.run(["git", "init", "-q", str(proj)], check=True, capture_output=True,
+                        timeout=10)
+        if kind == "composed-empty":
+            (proj / ".claude").mkdir(parents=True, exist_ok=True)
+            (proj / ".claude" / "rmx-hooks.json").write_text(json.dumps(
+                {"flags": {}, "roster": {"agents": [], "commands": []}}) + "\n")
+        r = _iu.rmx(root, "init", timeout=240)
+        assert r.returncode == 0, _iu.out_of(r)[-2000:]
+        r = _iu.apply_checks(root)
+    elif case == "init-then-instructions":
+        root, proj = _iu.sandbox()
+        _subprocess.run(["git", "init", "-q", str(proj)], check=True, capture_output=True,
+                        timeout=10)
+        (proj / ".claude").mkdir(parents=True, exist_ok=True)
+        (proj / ".claude" / "rmx-hooks.json").write_text('{"flags": {}}\n')
+        r = _iu.rmx(root, "init", timeout=240)
+        assert r.returncode == 0, _iu.out_of(r)[-2000:]
+        r = _iu.apply_checks(root)
+    else:
+        root, proj = _c408_project(kind)
+        r = _iu.apply_checks(root) if case != "option-off" else _iu.apply(root, git=True)
+    assert r.returncode == 0, _iu.out_of(r)[-2000:]
+    hook = _iu.commit_msg_hook(proj)
+    if case == "option-off":
+        assert not hook.exists(), f"M6: a commit-msg hook was rendered with the option off ({kind})"
+        c = _iu.check(root)
+        assert not [ln for ln in _iu.out_of(c).splitlines()
+                    if "commit-msg" in ln and ln.lstrip().startswith("missing")], (
+            f"--check demands a commit-msg the render does not write ({kind}):\n{_iu.out_of(c)}")
+        return
+    assert hook.is_file(), (
+        f"bug-408: --apply --instructions wrote no commit-msg hook in a {kind} project though "
+        "a check is compiled and the option is on")
+    assert hook.read_text() == hooks_mod.COMMIT_MSG_HOOK, f"{kind}: not the generated hook"
+    c = _iu.check(root)
+    assert _iu.lines_with(_iu.out_of(c), "generated", ".git/hooks/commit-msg"), (
+        f"--check does not read the commit-msg hook generated ({kind}):\n{_iu.out_of(c)}")
+    hook.unlink()
+    c = _iu.check(root)
+    out = _iu.out_of(c)
+    assert c.returncode == 1 and [ln for ln in out.splitlines()
+                                  if ln.lstrip().startswith("missing") and "commit-msg" in ln], (
+        f"bug-408: --check does not demand the commit-msg --apply renders ({kind}):\n{out}")
+
+
+def _commit_msg_rule_problems(src: str) -> "list[str]":
+    """AC-25's guard over hooks.py: every `_check_git_hooks(...)` call names its `commit_msg`
+    (a leg that passes none is the composed leg's bug-408); every `wants_commit_msg(...)` call's
+    compiled argument is not the constant None or a conditional with a None branch (the shape
+    that read the uncomposed artifacts only)."""
+    tree = _ast.parse(src)
+    bad = []
+    for n in _ast.walk(tree):
+        if not isinstance(n, _ast.Call):
+            continue
+        name = getattr(n.func, "id", None)
+        if name == "_check_git_hooks" and not any(k.arg == "commit_msg" for k in n.keywords) \
+                and len(n.args) < 2:
+            bad.append(f"line {n.lineno}: _check_git_hooks with no commit_msg")
+        if name == "wants_commit_msg":
+            arg = n.args[2] if len(n.args) > 2 else next(
+                (k.value for k in n.keywords if k.arg == "compiled"), None)
+            if arg is None or (isinstance(arg, _ast.Constant) and arg.value is None) or (
+                    isinstance(arg, _ast.IfExp) and any(
+                        isinstance(x, _ast.Constant) and x.value is None
+                        for x in (arg.body, arg.orelse))):
+                bad.append(f"line {n.lineno}: wants_commit_msg with no compiled bytes of its "
+                           "kind")
+    return bad
+
+
+_COMMIT_MSG_PLANT = """
+def _check_artifacts(project_root):
+    if comp is not None:
+        ok_git, git_lines = _check_git_hooks(project_root)
+"""
+
+
+@pytest.mark.parametrize("case", ["source", "plant-composed-leg-no-input"])
+def test_commit_msg_one_rule(case):
+    """AC-25 (bug-408, the class). `source`: every git-hook leg of hooks.py (install, the
+    uncomposed and the composed `--check`) decides the commit-msg hook through
+    `wants_commit_msg` with the compiled bytes of its kind. The planted must-fail: the composed
+    leg calling `_check_git_hooks(project_root)` with no input is flagged."""
+    if case == "source":
+        src = (_iu.SRC / "refmatrix" / "hooks.py").read_text()
+        bad = _commit_msg_rule_problems(src)
+        assert not bad, f"bug-408: a git-hook leg decides commit-msg on no compiled bytes: {bad}"
+        assert "def compiled_of(" in src, (
+            "bug-408: no one function gives install the compiled bytes of its kind")
+        return
+    assert _commit_msg_rule_problems(_COMMIT_MSG_PLANT), (
+        "the guard missed a composed leg with no commit_msg input")
+

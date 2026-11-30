@@ -200,6 +200,8 @@ def _project_files(proj: Path) -> "dict[str, bytes]":
     paths += [p for p in sorted((proj / ".git" / "hooks").glob("*"))
               if p.is_file() and not p.name.endswith(".sample")]
     paths += [p for p in [proj / ".refmatrix" / "CLAUDE.md"] if p.is_file()]
+    # H1.c3 AC-37 (bsd-h1c3-early S10): the project's own CLAUDE.md, the stance's second copy
+    paths += [p for p in [proj / "CLAUDE.md"] if p.is_file()]
     for p in paths:
         data = p.read_bytes()
         for a, b in subs:

@@ -1121,6 +1121,10 @@ def test_practice_selection(case, site):
             f"{recorded!r}")
         assert iu.lines_with(out, "practice", "fixture-practice", "packaged"), (
             f"D14: --check does not print the active practice with its source:\n{out}")
+        # AC-35 (bsd-h1c3-early S8): one line per empty slot, with its reason
+        for slot in ("test-run", "test-authoring", "proof", "completion"):
+            hit = iu.lines_with(out, "fixture-practice", f"slot {slot}", "a fixture practice")
+            assert len(hit) == 1, f"D14: no one empty-slot line for {slot}:\n{out}"
     elif case == "none":
         assert not tdd_in and "practice-fixrole-skill" not in ids, (
             f"M17: `practices: []` still compiles practice units: {tdd_in}")
@@ -1150,7 +1154,10 @@ def test_practice_selection(case, site):
             f"D10: the failing fixture of fixp-deny is not named:\n{out}")
 
 
-_STANCE_CASES = ["pair", "no-pair", "no-file", "agent-edited", "claude-md-edited"]
+_STANCE_CASES = ["pair", "no-pair", "no-file", "agent-edited", "claude-md-edited",
+                 # bsd-h1c3-early M3, S10 (AC-37), S1 (AC-28)
+                 "to-none", "backup-fails", "uncomposed-no-pair", "uncomposed-pair",
+                 "uncomposed-no-file"]
 _CLAUDE_HEAD = "# Fixture project {#root}\n\nThe project's own words.\n"
 _CLAUDE_TAIL = "\n## Later {#later}\n\nMore of the project's own words.\n"
 
@@ -1169,8 +1176,10 @@ def test_stance(case, site, tmp_path):
     rmx_home = tmp_path / "rmxhome"
     env = {"RMX_HOME": str(rmx_home)}
     claude = proj / "CLAUDE.md"
+    if case.startswith("uncomposed-"):
+        return _stance_uncomposed(case, root, proj, site, env, rmx_home)
     old = None
-    if case == "no-pair":
+    if case in ("no-pair", "backup-fails"):
         old = _CLAUDE_HEAD + _CLAUDE_TAIL
     elif case != "no-file":
         old = (_CLAUDE_HEAD + "\n" + iu.STANCE_BEGIN + "\nan old stance\n" + iu.STANCE_END
@@ -1178,6 +1187,15 @@ def test_stance(case, site, tmp_path):
     if old is not None:
         claude.write_text(old, encoding="utf-8")
     compose_roles(proj, ["fixture-practice"])
+    if case == "backup-fails":
+        # AC-37 (S10): with `<RMX_HOME>/backups` a file the backup before the insert fails:
+        # --apply exits non-zero and CLAUDE.md is unchanged
+        rmx_home.mkdir(parents=True, exist_ok=True)
+        (rmx_home / "backups").write_text("not a directory\n")
+        r = apply(root, site, **env)
+        assert r.returncode != 0, f"AC-37: a failed backup was ignored:\n{iu.out_of(r)}"
+        assert claude.read_text(encoding="utf-8") == old, "AC-37: CLAUDE.md changed"
+        return
     ok(apply(root, site, **env), "--apply with the fixture practice")
     regions = {}
     for role in STANCE_ROLES:
@@ -1217,6 +1235,17 @@ def test_stance(case, site, tmp_path):
         out = iu.out_of(c)
         assert c.returncode == 1, f"D11: a hand-edited stance in an agent passed:\n{out}"
         assert iu.lines_with(out, ".claude/agents/fixrole.md"), out
+    elif case == "to-none":
+        # M3: an active practice deselected (`[]`) empties both copies' regions
+        compose_roles(proj, [])
+        ok(apply(root, site, **env), "--apply with practices []")
+        assert all(not r.strip() for r in iu.stance_regions(claude.read_text())), (
+            f"M3: CLAUDE.md keeps the stance after `practices: []`:\n{claude.read_text()}")
+        for role in STANCE_ROLES:
+            text = (proj / ".claude" / "agents" / f"{role}.md").read_text()
+            assert FIXTURE_STANCE not in text, f"M3: {role} keeps the stance"
+        c = check(root, site, **env)
+        assert c.returncode == 0, iu.out_of(c)
     elif case == "claude-md-edited":
         claude.write_text(text.replace("More of the project's own words.", "Mine, edited."),
                           encoding="utf-8")
@@ -1230,3 +1259,168 @@ def test_stance(case, site, tmp_path):
         out = iu.out_of(c)
         assert c.returncode == 1, f"D11: a hand-edited stance in CLAUDE.md passed:\n{out}"
         assert iu.lines_with(out, "CLAUDE.md"), out
+
+
+def _stance_uncomposed(case, root, proj, site, env, rmx_home) -> None:
+    """AC-28 (bsd-h1c3-early S1): an uncomposed project's CLAUDE.md is never touched. `--apply`
+    and `--apply --force` leave it byte-identical (no pair; a pair holding text; no file stays
+    absent), write no `backups/instructions/**/CLAUDE.md`, and `--check` prints no stance line;
+    the compiled file records the active packs (every packaged one) with `source: packaged`."""
+    claude = proj / "CLAUDE.md"
+    old = {"uncomposed-no-pair": _CLAUDE_HEAD + _CLAUDE_TAIL,
+           "uncomposed-pair": (_CLAUDE_HEAD + "\n" + iu.STANCE_BEGIN + "\nthe project's own "
+                               "words here\n" + iu.STANCE_END + "\n" + _CLAUDE_TAIL),
+           "uncomposed-no-file": None}[case]
+    if old is not None:
+        claude.write_text(old, encoding="utf-8")
+    for more in ((), ("--force",)):
+        ok(apply(root, site, *more, **env), f"uncomposed --apply {' '.join(more)}")
+        if old is None:
+            assert not claude.exists(), "AC-28: an uncomposed --apply wrote a CLAUDE.md"
+        else:
+            assert claude.read_text(encoding="utf-8") == old, (
+                f"AC-28: an uncomposed --apply {' '.join(more)} changed CLAUDE.md")
+    saved = list((rmx_home / "backups" / "instructions").rglob("CLAUDE.md"))
+    assert not saved, f"AC-28: an uncomposed --apply backed up CLAUDE.md: {saved}"
+    c = check(root, site, **env)
+    out = iu.out_of(c)
+    assert not [ln for ln in out.splitlines() if "CLAUDE.md" in ln and "stance" in ln], (
+        f"AC-28: an uncomposed --check prints a stance line:\n{out}")
+    recorded = compiled_doc(proj).get("practices")
+    assert recorded and all(x.get("source") == "packaged" for x in recorded), (
+        f"AC-28: the uncomposed compiled file does not record its packs as packaged: "
+        f"{recorded!r}")
+
+
+# ---- task-H1.c3 AC-38 (S11): every c3 line that names a command, followed ------------------
+#
+# The c3 lines are `practices.PRACTICE_LINES` (the class table, like B2's GIT_HOOK_LINES); each
+# class names the project kinds it prints in. A class whose line names `rmx ...` is planted in
+# each of those kinds and its command run literally; the line must turn current
+# (`stance-current`). In a kind it does not print in, the plant prints no line of the class.
+
+def _practice_line_re(template: str):
+    import re as _re
+    parts = _re.split(r"\{(\w+)\}", template)
+    return _re.compile("^" + "".join(_re.escape(x) if i % 2 == 0 else ".+?"
+                                     for i, x in enumerate(parts)) + "$")
+
+
+def _practice_classes_of(line: str) -> "list[str]":
+    from refmatrix import practices
+    return [c for c, (t, _k) in practices.PRACTICE_LINES.items()
+            if _practice_line_re(t).match(line)]
+
+
+def _routed_classes() -> "list[str]":
+    from refmatrix import practices
+    return [c for c, (t, _k) in practices.PRACTICE_LINES.items() if "`rmx " in t]
+
+
+def _plant_stance(cls: str, proj: Path) -> None:
+    claude = proj / "CLAUDE.md"
+    if cls == "stance-missing-file":
+        if claude.exists():
+            claude.unlink()
+    elif cls == "stance-no-pair":
+        claude.write_text(_CLAUDE_HEAD + _CLAUDE_TAIL, encoding="utf-8")
+    elif cls == "stance-differs":
+        text = claude.read_text(encoding="utf-8")
+        assert iu.STANCE_BEGIN in text, f"fixture: no stance pair to edit:\n{text}"
+        claude.write_text(text.replace(FIXTURE_STANCE, "MY-OWN-STANCE"), encoding="utf-8")
+    else:
+        pytest.fail(f"no plant for the practice line class {cls!r}: add one, so its hint is "
+                    "followed")
+
+
+def _practice_cases():
+    from refmatrix import practices
+    return [pytest.param(kind, cls, id=f"{kind}-{cls}")
+            for cls in _routed_classes() for kind in ("uncomposed", "composed")
+            if kind in practices.PRACTICE_LINES[cls][1] or kind == "uncomposed"]
+
+
+@pytest.mark.parametrize("kind,cls", _practice_cases())
+def test_every_practice_hint_works(kind, cls, site, tmp_path):
+    """AC-38 (bsd-h1c3-early S11; PATTERN hint-route-not-followed #class-fix-per-function).
+    Each class of `practices.PRACTICE_LINES` whose line names `rmx ...`, planted in each kind
+    the table names: `--check` prints exactly that class, every command it names is run
+    literally, and the line turns `stance-current`. In a kind the class does not print in
+    (uncomposed: CLAUDE.md is never touched, AC-28) the plant prints no line of the class."""
+    from refmatrix import practices
+    root, proj = iu.sandbox()
+    repo(proj, MANIFEST)
+    env = {"RMX_HOME": str(tmp_path / "rmxhome")}
+    if kind == "composed":
+        compose_roles(proj, ["fixture-practice"])
+    else:
+        write(proj, {"CLAUDE.md": _CLAUDE_HEAD + "\n" + iu.STANCE_BEGIN + "\n" + FIXTURE_STANCE
+                     + "\n" + iu.STANCE_END + "\n" + _CLAUDE_TAIL})
+    ok(apply(root, site, **env), f"the first --apply ({kind})")
+    _plant_stance(cls, proj)
+    c = check(root, site, **env)
+    out = iu.out_of(c)
+    hits = [ln for ln in out.splitlines() if cls in _practice_classes_of(ln)]
+    if kind not in practices.PRACTICE_LINES[cls][1]:
+        assert not hits, f"AC-28: the {cls} line prints in an {kind} project:\n{out}"
+        return
+    assert len(hits) == 1 and _practice_classes_of(hits[0]) == [cls], (
+        f"the {cls} plant did not print one {cls} line:\n{out}")
+    import re as _re
+    for cmd in _re.findall(r"`(rmx [^`]+)`", hits[0]):
+        args = cmd.split()[1:]
+        r = run(root, site, *args, timeout=180, **env)
+        assert r.returncode == 0, f"`{cmd}` failed:\n{iu.out_of(r)}"
+        after = iu.out_of(check(root, site, **env))
+        now = [ln for ln in after.splitlines() if _practice_classes_of(ln)
+               and _practice_classes_of(ln)[0].startswith("stance-")]
+        assert now and _practice_classes_of(now[0]) == ["stance-current"], (
+            f"AC-38: `{cmd}`, which the {cls} line names, left it:\n{hits[0]}\n---\n{now}")
+
+
+_PRACTICE_BYPASS = """
+def check(project_root, comp):
+    lines.append(practice_line("stance-current"))
+    lines.append("  out of sync CLAUDE.md: the stance differs; run `rmx install-hooks --apply`")
+"""
+
+
+def _practice_bypasses(src: str) -> "list[str]":
+    """String literals outside `PRACTICE_LINES` that print a c3 stance or practice line."""
+    import ast as _ast
+    tree = _ast.parse(src)
+    inside: "set[int]" = set()
+    for n in _ast.walk(tree):
+        if isinstance(n, _ast.Assign) and any(getattr(t, "id", None) == "PRACTICE_LINES"
+                                              for t in n.targets):
+            inside.update(id(x) for x in _ast.walk(n))
+        if isinstance(n, _ast.AnnAssign) and getattr(n.target, "id", None) == "PRACTICE_LINES":
+            inside.update(id(x) for x in _ast.walk(n))
+    bad = []
+    for n in _ast.walk(tree):
+        if id(n) in inside or not isinstance(n, _ast.Constant) or not isinstance(n.value, str):
+            continue
+        v = n.value
+        if "`rmx " in v and ("stance" in v or "practice" in v):
+            bad.append(f"line {n.lineno}: {v[:80]!r}")
+    return bad
+
+
+@pytest.mark.parametrize("case", ["source", "plant-bypass", "plant-class-without-plant"])
+def test_practice_hint_guard(case, tmp_path):
+    """AC-38's guard: no c3 line naming `rmx ...` is printed around `PRACTICE_LINES`
+    (compose.py, hooks.py, practices.py); the planted must-fail cases (a literal around the
+    table; a routed class with no plant) each fail."""
+    if case == "source":
+        bad = []
+        for m in ("compose.py", "hooks.py", "practices.py"):
+            bad += [f"{m}:{b}" for b in _practice_bypasses(
+                (iu.SRC / "refmatrix" / m).read_text())]
+        assert not bad, f"AC-38: a c3 line names a command around PRACTICE_LINES: {bad}"
+        return
+    if case == "plant-bypass":
+        assert _practice_bypasses(_PRACTICE_BYPASS), "the guard missed a line around the table"
+        return
+    with pytest.raises(pytest.fail.Exception):
+        _plant_stance("stance-no-such-class", tmp_path)
+
