@@ -392,7 +392,39 @@ def _ss_render(*, mem_id: str, session: str, repo: Path, message: str | None,
     return "\n".join(L)
 
 
-def _ss_update_index(memdir: Path, mem_id: str, title: str, hook: str) -> None:
+# The graph read's budget on save-state's path when the caller gave no deadline (the CLI's
+# interactive save-state): one attempt, never the library's 60 s x 3 (bsd-267-early B3).
+SS_GRAPH_TIMEOUT_S = 10.0
+
+
+def _ss_index_graph(root: Path, deadline: "float | None") -> "dict | None":
+    """The store's memory index graph for save-state's index write (task 26.7, 19.3 R5): the
+    daemon's `memory_index_graph` op over the replica, ONE attempt (`retries=0`) inside what
+    the deadline leaves -- the index is written before the commit, and a timeout must never
+    lose the commit (L203; bsd-267-early B3). Down, busy or slow: None, said on stderr, and
+    the write takes the no-daemon path (the last snapshot plus its note)."""
+    from refmatrix import daemon as daemon_mod, verbs
+
+    budget = _remaining(deadline) if deadline is not None else SS_GRAPH_TIMEOUT_S
+    t_end = time.monotonic() + budget
+    try:
+        part = verbs.memory_partition(root, timeout=budget)
+        left = max(0.5, t_end - time.monotonic())
+        graph = daemon_mod.call(root, "memory_index_graph", {"partition": part},
+                                timeout=left, retries=0)
+    except Exception as exc:  # noqa: BLE001 — said; the index falls back to the snapshot
+        print(f"MEMORY.md: no daemon graph ({type(exc).__name__}: {exc}); the index renders "
+              f"from the last snapshot", file=sys.stderr)
+        return None
+    if not isinstance(graph, dict) or "no_line" not in graph or "subjects" not in graph:
+        print(f"MEMORY.md: the daemon's memory_index_graph answered {str(graph)[:200]}; the "
+              f"index renders from the last snapshot", file=sys.stderr)
+        return None
+    return graph
+
+
+def _ss_update_index(memdir: Path, mem_id: str, title: str, hook: str, *,
+                     root: "Path | None" = None, deadline: "float | None" = None) -> None:
     """Add/refresh the one-line MEMORY.md index entry for this save-state.
 
     In an organised dir (task 26.3 AC-5) the link is `](savestates/<id>.md)`,
@@ -412,23 +444,25 @@ def _ss_update_index(memdir: Path, mem_id: str, title: str, hook: str) -> None:
         rel = f"{mem_id}.md"
         needles = (legacy,)
     line = f"- [{title}]({rel}) — {hook}"
-    try:
-        lines = idx.read_text().splitlines() if idx.exists() else []
-    except OSError:
-        lines = []
-    out, replaced = [], False
-    for ln in lines:
-        if any(n in ln for n in needles):
-            # Organised: the legacy line and the `savestates/` line are ONE
-            # entry, so a second match is dropped, not duplicated.
-            if not (organised and replaced):
+    # Task 26.7: an organised dir's index is rendered whole from the files (its save-states
+    # pointer names the newest), so no line is appended first: a render the shrink guard
+    # refuses leaves MEMORY.md byte-identical (bsd-267-early S4). An un-organised dir keeps
+    # HEAD's append-then-compact byte for byte (ADR-0005 #marker).
+    if not organised:
+        try:
+            lines = idx.read_text().splitlines() if idx.exists() else []
+        except OSError:
+            lines = []
+        out, replaced = [], False
+        for ln in lines:
+            if any(n in ln for n in needles):
                 out.append(line)
-            replaced = True
-        else:
-            out.append(ln)
-    if not replaced:
-        out.append(line)
-    idx.write_text("\n".join(out) + "\n")
+                replaced = True
+            else:
+                out.append(ln)
+        if not replaced:
+            out.append(line)
+        idx.write_text("\n".join(out) + "\n")
     # Appending is what made the index unusable: it grew one line per memory,
     # past the 200-line cap `MEMORY-RULES.md` sets, and everything beyond that
     # is CUT when the file loads into a session — 234 lines / 34 KB on
@@ -439,7 +473,16 @@ def _ss_update_index(memdir: Path, mem_id: str, title: str, hook: str) -> None:
     from refmatrix import memory_index as _mi
 
     try:
-        if not _mi.check(memdir):
+        if organised:
+            # Task 26.7: the 19.3 render reads the store's graph as of this save (the daemon
+            # op, bounded), and the lock wait takes what the deadline leaves (B3). An
+            # un-organised dir makes no daemon call and writes HEAD's index (AC-S7).
+            graph = _ss_index_graph(root, deadline) if root is not None else None
+            lock_s = (_remaining(deadline) if deadline is not None
+                      else _mi.DEFAULT_LOCK_TIMEOUT_S)
+            if graph is not None or not _mi.check(memdir):
+                _mi.write(memdir, graph=graph, lock_timeout=lock_s)
+        elif not _mi.check(memdir):
             _mi.write(memdir)
     except Exception as exc:  # noqa: BLE001 — said, never mute
         import sys as _sys
@@ -706,7 +749,7 @@ def compose_save_state(s, root: Path, *, repo: Path, memdir: Path, today: str,
             result["remove_failed"] = f"{legacy}: {type(exc).__name__}: {exc}"
     hook = (message or f"{repo.name} @ {head_sha}")[:90]
     title = f"Save-state {today}: {message or repo.name + ' @ ' + head_sha}"
-    _ss_update_index(memdir, mem_id, title, hook)
+    _ss_update_index(memdir, mem_id, title, hook, root=root, deadline=deadline)
 
     if promote:
         result["promoted"] = _promote_digest(

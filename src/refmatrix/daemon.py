@@ -3947,8 +3947,9 @@ def _run_ingest_gmd_body(d: Daemon, job_id: str, files: list, args: dict, *,
     if args.get("as_memory"):
         from refmatrix.ingest_gmd import (regenerate_memory_index_reported,
                                           render_memory_index_line)
-        index = regenerate_memory_index_reported(d.root, files,
-                                                 memory_only=d.memory_only)
+        index = regenerate_memory_index_reported(
+            d.root, files, memory_only=d.memory_only,
+            read_graph=lambda: _bridge_index_graph(d, partition))
         line = render_memory_index_line(index)
         if line:
             d._log(f"ingest-gmd job={job_id} {line}")
@@ -5928,6 +5929,26 @@ def _op_subject_leaves(d: Daemon, args: dict) -> dict:
     return {"rows": rows}
 
 
+def _op_memory_index_graph(d: Daemon, args: dict) -> dict:
+    """Task 26.7 (19.3 R5, save-state's path): the memory index graph of the memory partition
+    -- subjects, the no-line set, curated-inbound, type counts, entity ids -- read over the
+    lock-free replica. A thin adapter over THE function the bridge calls in-daemon over the
+    writer store (`memory_index.graph_from_store`, bsd-267-early B1 and contracts)."""
+    from refmatrix import memory_index
+    return _read_with_fallback(d, _memory_partition(d, args), memory_index.graph_from_store)
+
+
+def _bridge_index_graph(d: Daemon, partition: str) -> dict:
+    """The graph the bridge's index write renders from (19.3 R5 / 19.4 R2, bsd-267-early B1):
+    read through `memory_index.graph_from_store` over the WRITER store under `_store_lock`,
+    after the batch's last memory write, so it sees what the batch just wrote. Never the
+    replica, the mirror, `search.cached_replica`, `Store(read_only=True)` or a `daemon.call`
+    to this daemon: each lags the write by the snapshot tick (`RMX_SNAPSHOT_DEBOUNCE_MS`)."""
+    from refmatrix import memory_index
+    with d._store_lock, d._st().with_partition(partition):
+        return memory_index.graph_from_store(d._st())
+
+
 def _op_stop(d: Daemon, args: dict) -> dict:
     d._stop = True
     return {"stopping": True}
@@ -7059,6 +7080,7 @@ OPS: dict[str, Callable[[Daemon, dict], Any]] = {
     "memory_compile_status": _op_memory_compile_status,
     "subject_list": _op_subject_list,
     "subject_leaves": _op_subject_leaves,
+    "memory_index_graph": _op_memory_index_graph,
     "stop": _op_stop,
     "repair_entities": _op_repair_entities,
     "repair_fragments": _op_repair_fragments,
@@ -7107,6 +7129,7 @@ CLI_OPS: set[str] = {
     "memory_score",
     "subject_list",
     "subject_leaves",
+    "memory_index_graph",
     # Lock-free, and asked while the bg pool is busy (26.6 r1 #rm-status-route).
     "memory_compile_status",
     "ingest_gmd_status",

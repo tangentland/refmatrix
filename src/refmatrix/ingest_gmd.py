@@ -2547,7 +2547,7 @@ def render_memory_embed_line(emb: "dict | None") -> str:
 
 
 def regenerate_memory_index(store_root: Path, files: list, *,
-                            memory_only: bool) -> dict:
+                            memory_only: bool, read_graph=None) -> dict:
     """Regenerate `MEMORY.md` after a bridge batch — plan-19's 19.4 R2, built by
     task 26.6 (plan-26), 2026-11-09.
 
@@ -2593,9 +2593,15 @@ def regenerate_memory_index(store_root: Path, files: list, *,
                 "reason": "no ingested file under the store's memory root"}
     if not memory_layout.is_organised(memdir):
         return {"status": "unorganised", "memdir": str(memdir)}
+    # Task 26.7 (19.3 R5, bsd-267-early B1): the organised render reads the store's graph
+    # (subjects, the no-line set) as of THIS batch. `read_graph` is the caller's reader over
+    # its writer store -- the daemon's `_bridge_index_graph`. Without one the write takes the
+    # no-daemon path (the last snapshot, with its note), and the report says so.
+    graph = read_graph() if read_graph is not None else None
     buf = io.StringIO()
-    lines = memory_index.write(memdir, out=buf)
+    lines = memory_index.write(memdir, out=buf, graph=graph)
     return {"status": "written", "memdir": str(memdir), "lines": lines,
+            "graph": "writer" if graph is not None else "snapshot",
             "report": buf.getvalue().strip()}
 
 
@@ -2621,7 +2627,7 @@ def render_memory_index_line(idx: "dict | None") -> str:
 
 
 def regenerate_memory_index_reported(store_root: Path, files: list, *,
-                                     memory_only: bool) -> dict:
+                                     memory_only: bool, read_graph=None) -> dict:
     """`regenerate_memory_index`, with a failure CAPTURED as `status: error`
     instead of raised: by the time the index is regenerated the batch's rows are
     committed, and failing the whole ingest would report saved memories as
@@ -2631,6 +2637,7 @@ def regenerate_memory_index_reported(store_root: Path, files: list, *,
     daemon's ingest try-block, so an escaped error would leave the job reading
     `running` forever and every bridge waiting on it would time out."""
     try:
-        return regenerate_memory_index(store_root, files, memory_only=memory_only)
+        return regenerate_memory_index(store_root, files, memory_only=memory_only,
+                                       read_graph=read_graph)
     except Exception as exc:      # noqa: BLE001 — reported in the result, never hidden
         return {"status": "error", "error": f"{type(exc).__name__}: {exc}"}
