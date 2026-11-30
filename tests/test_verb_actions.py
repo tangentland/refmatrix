@@ -3603,15 +3603,10 @@ def test_a_line_with_internal_whitespace_is_bad_even_with_a_slash_and_a_suffix(r
     assert any(w.startswith("1 unparseable line(s)") for w in warnings), warnings
 
 
-def test_a_suffix_only_name_is_a_legacy_path(root_task3_7_remedy_r3):
-    got, warnings = _legacy_task3_7_remedy_r3(root_task3_7_remedy_r3, "README.md\n")
-    assert got == [("README.md", "legacy")], got
-    assert not warnings, warnings
-
-
-def test_a_slash_only_name_is_a_legacy_path(root_task3_7_remedy_r3):
-    got, warnings = _legacy_task3_7_remedy_r3(root_task3_7_remedy_r3, "docs/Makefile\n")
-    assert got == [("docs/Makefile", "legacy")], got
+@pytest.mark.parametrize("name", ["README.md", "docs/Makefile"], ids=["suffix-only", "slash-only"])
+def test_a_suffix_or_slash_only_name_is_a_legacy_path(root_task3_7_remedy_r3, name):
+    got, warnings = _legacy_task3_7_remedy_r3(root_task3_7_remedy_r3, name + "\n")
+    assert got == [(name, "legacy")], got
     assert not warnings, warnings
 
 

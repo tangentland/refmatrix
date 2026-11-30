@@ -322,16 +322,13 @@ def _doc_gmd_body_anchors(tmp_path: Path, body: str) -> Path:
     return p
 
 
-def test_a_list_item_anchor_becomes_a_node(tmp_path):
-    doc = _doc_gmd_body_anchors(tmp_path, "# Root {#root}\n\n- first thing {#item-one}\n")
+@pytest.mark.parametrize("body, anchor", [
+    ("- first thing {#item-one}\n", "item-one"), ("A rule sentence. {#rule}\n", "rule")],
+    ids=["list-item", "paragraph"])
+def test_a_body_anchor_becomes_a_node(tmp_path, body, anchor):
+    doc = _doc_gmd_body_anchors(tmp_path, "# Root {#root}\n\n" + body)
     ids = {n.id for n in parse_gmd(doc).nodes}
-    assert "item-one" in ids, sorted(ids)
-
-
-def test_a_paragraph_anchor_becomes_a_node(tmp_path):
-    doc = _doc_gmd_body_anchors(tmp_path, "# Root {#root}\n\nA rule sentence. {#rule}\n")
-    ids = {n.id for n in parse_gmd(doc).nodes}
-    assert "rule" in ids, sorted(ids)
+    assert anchor in ids, sorted(ids)
 
 
 def test_a_body_anchor_is_a_child_of_its_enclosing_heading(tmp_path):

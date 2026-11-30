@@ -1542,18 +1542,17 @@ def _names_used(path: Path) -> set[str]:
     return out
 
 
-def test_r2_only_ingest_reads_the_ignore_spec():
-    """`load_ignore_spec` is read by `should_ignore` and nothing else. At HEAD `watch.py` calls
-    it and re-implements the match (`is_relevant`)."""
+@pytest.mark.parametrize("name, what", [
+    ("load_ignore_spec", "walks reading the ignore spec themselves"),
+    ("_is_ignored", "walks calling the private segment rule directly"),
+], ids=["ignore-spec", "builtin-segment-rule"])
+def test_r2_only_ingest_reads_the_ignore_rules(name, what):
+    """`load_ignore_spec` is read by `should_ignore` and nothing else, and no walk calls the
+    private segment rule `_is_ignored` itself. At HEAD `watch.py` called the spec loader and
+    re-implemented the match (`is_relevant`)."""
     users = [p.relative_to(SRC).as_posix() for p in _src_files()
-             if p.name != "ingest.py" and "load_ignore_spec" in _names_used(p)]
-    assert users == [], f"walks reading the ignore spec themselves: {users}"
-
-
-def test_r2_only_ingest_uses_the_builtin_segment_rule():
-    users = [p.relative_to(SRC).as_posix() for p in _src_files()
-             if p.name != "ingest.py" and "_is_ignored" in _names_used(p)]
-    assert users == [], f"walks calling the private segment rule directly: {users}"
+             if p.name != "ingest.py" and name in _names_used(p)]
+    assert users == [], f"{what}: {users}"
 
 
 def _func_src(mod_path: Path, qualname: str) -> ast.AST:
@@ -1795,18 +1794,16 @@ def _assert_no_rows_under(root: Path, under: Path, what: str) -> None:
     assert rows == [], f"{what}: rows from under {under.name}/: {rows}"
 
 
-def test_b1_cli_ingest_of_a_memdir_under_the_project_stores_no_doc_rows(b1):
-    """`rmx ingest <proj>/.claude/projects/x/memory` (daemon down: the CLI's in-process branch).
-    Judged against the project root, every path carries `.claude`."""
-    r = CliRunner().invoke(cli_mod.main, ["ingest", str(b1["mem"])], catch_exceptions=False)
+@pytest.mark.parametrize("target, what", [
+    ("mem", "rmx ingest <memdir>"), ("claude", "rmx ingest <proj>/.claude")],
+    ids=["memdir-under-the-project", "dot-claude"])
+def test_b1_cli_ingest_under_dot_claude_stores_no_doc_rows(b1, target, what):
+    """`rmx ingest <proj>/.claude/projects/x/memory` and `rmx ingest <proj>/.claude` (daemon
+    down: the CLI's in-process branch). Judged against the project root, every path carries
+    `.claude`."""
+    r = CliRunner().invoke(cli_mod.main, ["ingest", str(b1[target])], catch_exceptions=False)
     assert r.exit_code == 0, r.output
-    _assert_no_rows_under(b1["root"], b1["claude"], "rmx ingest <memdir>")
-
-
-def test_b1_cli_ingest_of_dot_claude_stores_no_doc_rows(b1):
-    r = CliRunner().invoke(cli_mod.main, ["ingest", str(b1["claude"])], catch_exceptions=False)
-    assert r.exit_code == 0, r.output
-    _assert_no_rows_under(b1["root"], b1["claude"], "rmx ingest <proj>/.claude")
+    _assert_no_rows_under(b1["root"], b1["claude"], what)
 
 
 def test_b1_mcp_rmx_ingest_of_a_memdir_stores_no_doc_rows(b1, monkeypatch):
