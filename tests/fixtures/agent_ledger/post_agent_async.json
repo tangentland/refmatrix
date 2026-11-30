@@ -1,0 +1,32 @@
+{
+ "cwd": "/private/tmp/claude-501/r0-lucbi4dt",
+ "duration_ms": 6,
+ "effort": {
+  "level": "medium"
+ },
+ "hook_event_name": "PostToolUse",
+ "permission_mode": "default",
+ "prompt_id": "8a1ea66d-25e0-42ba-b62f-c8d0d7da9ca1",
+ "session_id": "b3341c93-9ef7-4334-9418-406dc724845a",
+ "tool_input": {
+  "description": "r0 probe agent",
+  "name": "probe-a",
+  "prompt": "CANARY-PROMPT Brief: /Users/u/repo/workflow/agents/probe-brief.md, clone /Volumes/littlebig/probe-clone. Do not use any tools.",
+  "run_in_background": true,
+  "subagent_type": "general-purpose"
+ },
+ "tool_name": "Agent",
+ "tool_response": {
+  "agentId": "a659ac193970f8872",
+  "canContinueAgent": true,
+  "canReadOutputFile": true,
+  "description": "r0 probe agent",
+  "isAsync": true,
+  "outputFile": "/private/tmp/claude-501/-private-tmp-claude-501-r0-lucbi4dt/b3341c93-9ef7-4334-9418-406dc724845a/tasks/a659ac193970f8872.output",
+  "prompt": "CANARY-PROMPT Brief: /Users/u/repo/workflow/agents/probe-brief.md, clone /Volumes/littlebig/probe-clone. Do not use any tools.",
+  "resolvedModel": "claude-haiku-5-5",
+  "status": "async_launched"
+ },
+ "tool_use_id": "toolu_01ELCykEsAEBcyRZbeJGTwGT",
+ "transcript_path": "/Users/u/.claude/projects/-private-tmp-claude-501-r0-lucbi4dt/b3341c93-9ef7-4334-9418-406dc724845a.jsonl"
+}

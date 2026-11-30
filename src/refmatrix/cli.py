@@ -15504,6 +15504,32 @@ def handoff_precompact():
     _precompact_hook(_root(), save=False)
 
 
+@handoff_grp.command("agent")
+@click.option("--event", "event", type=click.Choice(["launch", "stop"]), required=True,
+              help="launch: the PostToolUse(Agent) row; stop: the SubagentStop row.")
+def handoff_agent(event):
+    """PostToolUse(Agent) / SubagentStop: one row of the subagent launch ledger,
+    `.refmatrix/agents/launches.jsonl`, which `rmx recall-state` reads after a /clear or a
+    restart (Q141, L367, 2026-11-30; `agent_ledger`). Prints nothing on stdout (hook text is
+    paid in tokens). A row that cannot be written, or a ledger reap that failed, is one stderr
+    line and exit 1, which the generated wrapper counts in `hook_failures.jsonl`."""
+    from refmatrix import agent_ledger
+    root = _root()
+    d = _hook_envelope(root, f"handoff agent --event {event}")
+    if d is None:
+        raise SystemExit(1)             # the parser said why on stderr and recorded it
+    try:
+        _row, res = agent_ledger.record(root, d, event)
+    except (OSError, ValueError) as e:
+        click.echo(f"rmx handoff agent: no {event} row written: {type(e).__name__}: {e}",
+                   err=True)
+        raise SystemExit(1) from e
+    if res.reap_error:
+        click.echo(f"rmx handoff agent: the {event} row was written; the ledger reap failed: "
+                   f"{res.reap_error}", err=True)
+        raise SystemExit(1)
+
+
 @main.group("session")
 def session_grp():
     """Past Claude Code session index. ingest / (recall, show, list — Phase C).

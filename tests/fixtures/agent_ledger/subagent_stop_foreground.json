@@ -1,0 +1,18 @@
+{
+ "agent_id": "ac621a73450dd5951",
+ "agent_transcript_path": "/Users/u/.claude/projects/-private-tmp-claude-501-r0-lucbi4dt/cc7ecebe-1aa2-4e32-a76a-853afc1cbe14/subagents/agent-ac621a73450dd5951.jsonl",
+ "agent_type": "general-purpose",
+ "background_tasks": [],
+ "cwd": "/private/tmp/claude-501/r0-lucbi4dt",
+ "effort": {
+  "level": "medium"
+ },
+ "hook_event_name": "SubagentStop",
+ "last_assistant_message": "CANARY-LAST-MESSAGE",
+ "permission_mode": "default",
+ "prompt_id": "a34a6c55-d1e6-4a61-af96-2777ee40ac49",
+ "session_crons": [],
+ "session_id": "cc7ecebe-1aa2-4e32-a76a-853afc1cbe14",
+ "stop_hook_active": false,
+ "transcript_path": "/Users/u/.claude/projects/-private-tmp-claude-501-r0-lucbi4dt/cc7ecebe-1aa2-4e32-a76a-853afc1cbe14.jsonl"
+}

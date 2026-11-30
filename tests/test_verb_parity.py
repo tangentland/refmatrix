@@ -631,6 +631,9 @@ _INTERNAL_SEED = {
     # task-I1.e #d5 (plan-32): `rmx rules builtin <name>`, the packaged checks' logic over git
     # state and files, called only by a check unit's `run:` -- hook plumbing (AC-10).
     ("rules", "builtin"),
+    # Q141 / L367 (brief build-agent-ledger): `rmx handoff agent --event launch|stop`, the
+    # generated PostToolUse(Agent) / SubagentStop entries' launch-ledger writer -- hook plumbing.
+    ("handoff", "agent"),
 }
 _ACTIONS_SEED = {
     ("memory", "list"): ("rmx_memory", "list"),

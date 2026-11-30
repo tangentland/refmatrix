@@ -698,3 +698,60 @@ def test_parallel_tool_pre_captures_are_not_misattributed():
     assert rows == [], (
         f"S2: {len(rows)} capture failure row(s) from parallel tool-pre captures that did not "
         f"fail: {[x.get('stderr') for x in rows][:3]}; stderr {errs[:3]}")
+
+
+# ---- Q141 / L367: the launch-ledger entry's failures are counted (brief build-agent-ledger) -----
+#
+# The generated PostToolUse(Agent) ledger entry records a failure the way the capture entries
+# record theirs (D8's helper): exit 0, nothing on stdout, one `hook_failures.jsonl` row, said
+# once at the next SessionStart under its own name. The failure is real: `<store>/agents` is a
+# 0555 directory, so the ledger's lock file cannot be created.
+
+AGENT_LEDGER_FIX = Path(__file__).resolve().parent / "fixtures" / "agent_ledger"
+LEDGER_FAILED_RE = re.compile(r"rmx handoff agent: (\d+) agent-ledger failures? since (\S+) "
+                              r"\(last: (\S+): (.+)\)")
+
+
+def test_agent_ledger_failures_are_counted():
+    """Q141 / L367 (#build item 1: "a failure is recorded the way the generated capture hooks
+    record theirs (`hook_failures.jsonl`), never swallowed"). The ledger's launch entry is one
+    command with no `2>/dev/null` and no `|| true`; fired with `<store>/agents` unwritable it
+    exits 0 with no stdout and `hook_failures.jsonl` gains ONE row of kind `agents`, event
+    `launch`; the next SessionStart prints exactly one `rmx handoff agent: 1 agent-ledger
+    failure since <ts> (last: launch: <cause>)` line and no dispatcher or capture line; fired
+    again it prints none. HEAD: the generator renders no ledger entry."""
+    root, proj = iu.sandbox()
+    iu.install_local(proj)
+    r = iu.apply(root)
+    assert r.returncode == 0, iu.out_of(r)[-1500:]
+    hooks = iu.dispatch_hooks(proj)
+    cmds = [hk["command"] for e in hooks.get("PostToolUse", [])
+            if iu.matches(e.get("matcher"), "Agent") for hk in e.get("hooks", [])
+            if "handoff agent --event launch" in hk.get("command", "")]
+    assert len(cmds) == 1, f"want one PostToolUse(Agent) ledger entry: {cmds}"
+    cmd = cmds[0]
+    assert "2>/dev/null" not in cmd and "|| true" not in cmd, f"the ledger entry is masked: {cmd}"
+    env_in = json.loads((AGENT_LEDGER_FIX / "post_agent_async.json").read_text(encoding="utf-8"))
+    env_in.update(session_id="ledgerfail01", cwd=str(proj))
+    before = len(iu.failure_rows(root))
+    agents = root / "agents"
+    iu.unwritable(agents)
+    try:
+        r = iu.run_entry(cmd, root, env_in, timeout=60)
+    finally:
+        iu.restore(agents)
+    assert r.returncode == 0, (r.returncode, r.stderr.decode()[-800:])
+    assert r.stdout == b"", f"the ledger entry printed on stdout: {r.stdout[:300]!r}"
+    rows = iu.failure_rows(root)[before:]
+    assert len(rows) == 1, (f"an unwritable agents/ was not counted once: {rows}; "
+                            f"stderr {r.stderr.decode()[-600:]!r}")
+    assert rows[0].get("kind") == "agents" and rows[0].get("event") == "launch", rows[0]
+    out1, _res = iu.session_report(root, hooks, proj, "ledgerfail01")
+    said = LEDGER_FAILED_RE.findall(out1)
+    assert len(said) == 1, f"want one agent-ledger failure line at SessionStart: {out1!r}"
+    n, _since, ev, cause = said[0]
+    assert int(n) == 1 and ev == "launch" and cause.strip(), said
+    assert not iu.DISPATCH_FAILED_RE.search(out1) and not iu.CAPTURE_FAILED_RE.search(out1), (
+        f"a ledger failure was reported as a dispatcher or capture failure: {out1!r}")
+    out2, _res = iu.session_report(root, hooks, proj, "ledgerfail01")
+    assert not LEDGER_FAILED_RE.search(out2), f"said twice for one count: {out2!r}"

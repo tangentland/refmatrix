@@ -2893,9 +2893,10 @@ def _iso_epoch(ts: str) -> float:
 def hook_failures_view(root: Path) -> dict:
     """The counted hook failures (`<store>/hook_failures.jsonl`, task-I1.b3 #d8, #d9) for
     `telemetry --context`: risk 7 names it a loud point beside the SessionStart line, and it did
-    not read the file (bsd-i1b3 r1 S4). {"rows", "dispatcher", "capture", "unreadable_lines",
-    "last" (the newest row's time, ISO), "last_cause"}, or {"error"} when the file exists and
-    cannot be read. Every row is counted; the report's once-per-count state is not consulted."""
+    not read the file (bsd-i1b3 r1 S4). {"rows", "dispatcher", "capture", "agents" (the
+    subagent launch ledger's entries, Q141 / L367), "unreadable_lines", "last" (the newest
+    row's time, ISO), "last_cause"}, or {"error"} when the file exists and cannot be read. Every
+    row is counted; the report's once-per-count state is not consulted."""
     from refmatrix import instructions, jsonl_ledger
     p = Path(root) / instructions.HOOK_FAILURES_REL
     try:
@@ -2903,9 +2904,10 @@ def hook_failures_view(root: Path) -> dict:
     except OSError as e:
         return {"error": f"{p}: {type(e).__name__}: {e}"}
     cap = sum(1 for r in rows if r.get("kind") == "capture")
+    agents = sum(1 for r in rows if r.get("kind") == "agents")
     last = rows[-1] if rows else None
-    return {"rows": len(rows), "dispatcher": len(rows) - cap, "capture": cap,
-            "unreadable_lines": bad,
+    return {"rows": len(rows), "dispatcher": len(rows) - cap - agents, "capture": cap,
+            "agents": agents, "unreadable_lines": bad,
             "last": instructions._row_ts(last) if last else None,
             "last_cause": instructions._row_cause(last) if last else None}
 
@@ -2934,7 +2936,8 @@ def instructions_lines(view: dict) -> "list[str]":
         else:
             tail = (f", last {hf['last']}: {hf['last_cause']}" if hf.get("last") else "")
             out.append(f"  hook_failures: {hf.get('rows', 0)} (dispatcher "
-                       f"{hf.get('dispatcher', 0)}, capture {hf.get('capture', 0)}), "
+                       f"{hf.get('dispatcher', 0)}, capture {hf.get('capture', 0)}, agents "
+                       f"{hf.get('agents', 0)}), "
                        f"{hf.get('unreadable_lines', 0)} unreadable line(s){tail}")
     for n in view.get("notes") or []:
         out.append(f"  note: {n}")
