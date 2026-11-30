@@ -513,7 +513,7 @@ def test_a_superseded_or_encoded_memory_has_no_line_and_a_plain_feedback_keeps_i
     assert "feedback_encoded.md" not in out, out
     assert "](feedback/feedback_plain.md)" in out and "](feedback/feedback_new.md)" in out, out
     # Under a budget that folds every feedback line, the fold counts only lines that existed.
-    tiny = mi.render(memdir, max_chars=120)
+    tiny = mi.render(memdir, max_chars=80)
     fold = [ln for ln in tiny.splitlines() if "feedback memories folded" in ln]
     assert fold and fold[0].startswith("- 2 feedback memories folded"), tiny
 
@@ -664,23 +664,60 @@ def test_at_equal_score_the_newer_memory_folds_first(memdir):
     assert gone["project_newer"] > gone.get("project_older", -1), gone
 
 
+def _advance_every_clock(monkeypatch, seconds: float) -> None:
+    """Every wall clock a render could read moves by `seconds`: `time.time`, `time.time_ns`
+    and `datetime.datetime.now` / `utcnow` (bsd-267-early B4)."""
+    import datetime as dt_mod
+
+    real, real_ns = time.time, time.time_ns
+    monkeypatch.setattr(time, "time", lambda: real() + seconds)
+    monkeypatch.setattr(time, "time_ns", lambda: real_ns() + int(seconds * 1e9))
+
+    class _Later(dt_mod.datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return dt_mod.datetime.fromtimestamp(real() + seconds, tz)
+
+        @classmethod
+        def utcnow(cls):
+            return dt_mod.datetime.utcfromtimestamp(real() + seconds)
+
+    monkeypatch.setattr(dt_mod, "datetime", _Later)
+
+
 def test_write_records_a_score_snapshot_and_check_ignores_the_clock(memdir, monkeypatch):
-    """R7 / AC-5: `write()` records `{t_snap, scores, tiers}`; advancing the clock by 10
-    half-lives with no other change leaves `check()` in sync and the render byte-identical.
-    Mutation: `render()` reading `now()`."""
+    """R7 / AC-5 (bsd-267-early B4): `write()` records `{t_snap, scores, tiers}`; the scores sit
+    ABOVE the floor and their order differs from `created` order, under a budget that folds;
+    advancing every wall clock by 10 half-lives leaves `check()` in sync and the render
+    byte-identical -- after a daemon-graph write and after a no-daemon write (its note).
+    Mutations: the render recomputing a score from `now()` (10 half-lives clamp every score to
+    the floor, so the fold falls to `created` order); the note printing the snapshot's age."""
     _organise(memdir)
-    for i in range(6):
-        _gm(memdir, "project", f"project_p{i}", mtype="project")
-    _gm(memdir, "feedback", "feedback_a", mtype="feedback")
-    mi.write(memdir)
+    names = [f"project_p{i}" for i in range(8)]
+    for i, m in enumerate(names):
+        # created ascending with i; scores DEScending with i: the orders disagree.
+        _gm(memdir, "project", m, mtype="project", body=f"note {i} " + "w" * 60,
+            created=f"2026-0{1 + i}-01")
+    graph = {"source": "daemon", "subjects": [], "no_line": {}, "heads": {}, "inbound": [],
+             "type_counts": {"project": 8}, "ids": {},
+             "scores": {m: 9.0 - i for i, m in enumerate(names)}}
+    budget = len(mi.render(memdir, graph=graph, max_chars=10 ** 6)) - 3 * 80
+    mi.write(memdir, graph=graph, max_chars=budget)
     snap = json.loads((memdir / SNAP).read_text())
     assert {"t_snap", "scores", "tiers"} <= set(snap), snap
-    assert snap["tiers"]["feedback_a"] == "feedback", snap
+    assert snap["scores"]["project_p0"] == 9.0 and snap["tiers"]["project_p0"] == "rest", snap
     text = (memdir / "MEMORY.md").read_text()
-    real = time.time
-    monkeypatch.setattr(time, "time", lambda: real() + 10 * 30 * 86400.0)
-    assert mi.check(memdir), "check() went out of sync because time passed"
-    assert mi.render(memdir) == text
+    assert set(names[-3:]) - _ids(text) and set(names[:3]) <= _ids(text), text
+    _advance_every_clock(monkeypatch, 10 * 30 * 86400.0)
+    assert mi.check(memdir, max_chars=budget), "check() went out of sync because time passed"
+    assert mi.render(memdir, max_chars=budget) == text
+    # The no-daemon path: the snapshot reused, with its note; the clock moves again.
+    mi.write(memdir, max_chars=budget)
+    noted = (memdir / "MEMORY.md").read_text()
+    assert "- index note: " in noted, noted
+    _advance_every_clock(monkeypatch, 20 * 30 * 86400.0)
+    assert mi.check(memdir, max_chars=budget), "the no-daemon note moved with the clock"
+    assert mi.render(memdir, max_chars=budget) == noted
 
 
 def test_with_no_daemon_the_render_uses_snapshot_scores_never_mtime(memdir, capsys):
@@ -723,6 +760,24 @@ def test_two_concurrent_writers_leave_each_sidecar_one_writers_complete_output(m
     env = {**os.environ, "PYTHONPATH": str(Path(mi.__file__).parents[1])}
     stop = threading.Event()
     bad: list = []
+    torn: list = []
+
+    def locked_reader() -> None:
+        import fcntl
+
+        while not stop.is_set():
+            lock = memdir / ".memory_index.lock"
+            if not lock.exists() or not (memdir / SNAP).exists():
+                continue
+            with open(lock, "a+") as fh:
+                fcntl.flock(fh.fileno(), fcntl.LOCK_SH)
+                try:
+                    budget = json.loads((memdir / SNAP).read_text())["max_chars"]
+                    text = (memdir / "MEMORY.md").read_text()
+                    if text != mi.render(memdir, max_chars=budget):
+                        torn.append(budget)
+                finally:
+                    fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
 
     def poll() -> None:
         while not stop.is_set():
@@ -739,6 +794,8 @@ def test_two_concurrent_writers_leave_each_sidecar_one_writers_complete_output(m
 
     t = threading.Thread(target=poll, daemon=True)
     t.start()
+    t2 = threading.Thread(target=locked_reader, daemon=True)
+    t2.start()
     procs = [subprocess.Popen([sys.executable, "-c", code, str(memdir), str(b)], env=env,
                               stdout=subprocess.PIPE, stderr=subprocess.PIPE)
              for b in (24000, 6000)]
@@ -748,7 +805,9 @@ def test_two_concurrent_writers_leave_each_sidecar_one_writers_complete_output(m
     finally:
         stop.set()
         t.join(timeout=10)
+        t2.join(timeout=30)
     assert not bad, bad[:3]
+    assert not torn, f"a reader holding the lock saw MEMORY.md and its snapshot torn: {torn[:3]}"
     assert (memdir / ".memory_index.lock").exists(), "no index lock file"
     assert json.loads((memdir / SNAP).read_text())["scores"], "no score snapshot written"
     text = (memdir / "MEMORY.md").read_text()
@@ -808,13 +867,163 @@ def test_the_shrink_guard_refuses_unless_the_one_write_carries_the_allowance(mem
     said = buf.getvalue()
     assert "feedback_f00.md" not in (memdir / "MEMORY.md").read_text()
     assert "40 -> 15 content lines" in said, said
-    assert "feedback_f00 (superseded by feedback_f39)" in said, said
+    for i in range(25):
+        assert f"feedback_f{i:02d} (superseded by feedback_f39)" in said, (i, said)
 
     (memdir / "MEMORY.md").write_text(old_index)
     buf = io.StringIO()
     mi.write(memdir, out=buf)
     assert "untouched" in buf.getvalue(), "the allowance outlived its one write"
     assert (memdir / "MEMORY.md").read_text() == old_index
+
+
+def test_save_state_and_the_bridge_never_pass_the_allowance(tmp_path):
+    """spec #cap / bsd-267-early S4: the save-state index step and the bridge refuse the
+    shrinking render exactly as a plain write does, the dir byte-identical. Mutation: the
+    allowance hard-wired at the save-state call."""
+    from refmatrix import handoff, ingest_gmd
+
+    proj = tmp_path / "proj"
+    root = proj / ".refmatrix"
+    mem = handoff.default_memory_dir(proj)
+    mem.mkdir(parents=True)
+    _shrink_fixture(mem)
+    _gm(mem, "savestates", "savestate_x", mtype="session/recall-state")
+    before = {p.relative_to(mem): p.read_bytes() for p in mem.rglob("*") if p.is_file()}
+    handoff._ss_update_index(mem, "savestate_x", "Save-state x", "the newest")
+    assert {p.relative_to(mem): p.read_bytes() for p in mem.rglob("*") if p.is_file()} == before
+    graph = json.loads((mem / SNAP).read_text())
+    res = ingest_gmd.regenerate_memory_index(root, [str(mem / "feedback" / "feedback_f00.md")],
+                                             memory_only=False, read_graph=lambda: graph)
+    assert "untouched" in res["report"], res
+    assert {p.relative_to(mem): p.read_bytes() for p in mem.rglob("*") if p.is_file()} == before
+
+
+ALLOWANCE_RE = re.compile(r"allow_shrink\s*=\s*(?!False\b)(?!allow_shrink\b)\w+")
+
+
+def _allowance_sites(src: str) -> list:
+    """Every truthy `allow_shrink=` in a call, outside a signature's `allow_shrink: bool =
+    False` and a pass-through of the caller's own flag."""
+    return [m.group(0) for m in ALLOWANCE_RE.finditer(src)]
+
+
+def test_no_src_module_passes_a_truthy_allowance_outside_the_module_entry():
+    """bsd-267-early S4's census: the allowance is passed only by `memory_index.main` (later
+    `rmx memory index --allow-shrink`): no save-state, bridge or compile path hard-wires it.
+    Planted must-fail: a hard-wired call is caught."""
+    assert _allowance_sites("mi.write(memdir, out=buf, allow_shrink=True)") == [
+        "allow_shrink=True"]
+    src = Path(mi.__file__).parent
+    hits = {}
+    for f in sorted(src.rglob("*.py")):
+        text = f.read_text(encoding="utf-8")
+        if f.name == "memory_index.py":
+            text = text.split("def main(", 1)[0]   # the module entry is the one allowed site
+        found = _allowance_sites(text)
+        if found:
+            hits[str(f.relative_to(src))] = found
+    assert hits == {}, hits
+
+
+# The modules that may name the `supersedes` verb in code: the mapper itself, the GMD writer's
+# verb list, and brief.py's contradiction reader (pre-existing; it reads pairs for briefs).
+SUPERSEDES_ALLOWED = {"supersede.py", "ingest_gmd.py", "brief.py"}
+SUPERSEDES_RE = re.compile(r"""["']supersedes["']""")
+
+
+def _supersedes_sites(src: str) -> int:
+    code = "\n".join(ln for ln in src.splitlines() if not ln.lstrip().startswith("#"))
+    return len(SUPERSEDES_RE.findall(code))
+
+
+def test_no_second_supersedes_mapper_in_src():
+    """bsd-267-early S8 / L372: the index's no-line set comes from `supersede.SupersedeView`;
+    no other module maps a `supersedes` edge to a memory. Planted must-fail: a module that
+    queries the verb is caught."""
+    assert _supersedes_sites("rows = q(\"SELECT ... WHERE lt.name = 'supersedes'\")") == 1
+    src = Path(mi.__file__).parent
+    hits = {str(f.relative_to(src)): n for f in sorted(src.rglob("*.py"))
+            if f.name not in SUPERSEDES_ALLOWED
+            and (n := _supersedes_sites(f.read_text(encoding="utf-8")))}
+    assert hits == {}, hits
+
+
+def test_a_subject_member_that_is_no_file_is_never_inlined_or_counted(memdir):
+    """bsd-267-early M2: a subject member the store has but the dir does not is never inlined
+    and never named; the subject's `--k` still covers it."""
+    members = _subject_fixture(memdir)
+    snap = json.loads((memdir / SNAP).read_text())
+    snap["subjects"][0]["members"] = members + ["project_ghost"]
+    (memdir / SNAP).write_text(json.dumps(snap))
+    text = mi.render(memdir)
+    assert "project_ghost" not in text and "--subject daemon_ops --k 16" in text, text
+    assert "project_ghost" not in mi.named_ids(memdir, text.splitlines())
+
+
+def test_a_superseded_memory_with_no_head_on_disk_keeps_its_line(memdir):
+    """bsd-267-early M3: a superseded memory is exempt only when one of its heads is a memory
+    on disk; with none it keeps its line, so it never vanishes from the index."""
+    _organise(memdir)
+    _gm(memdir, "feedback", "feedback_orphan", mtype="feedback")
+    _gm(memdir, "feedback", "feedback_kept", mtype="feedback")
+    _snap(memdir, no_line={"feedback_orphan": "superseded by feedback_gone",
+                           "feedback_kept": "superseded by feedback_orphan"},
+          heads={"feedback_orphan": ["feedback_gone"], "feedback_kept": ["feedback_orphan"]})
+    out = mi.render(memdir)
+    assert "](feedback/feedback_orphan.md)" in out and "feedback_kept.md" not in out, out
+
+
+def test_a_memory_written_after_the_snapshot_renders_and_counts_in_its_type_limit(memdir):
+    """bsd-267-early S2: a memory on disk but not in the snapshot renders at its virtual
+    score (never dropped, never a crash), and a type fold's `--limit` counts every file of the
+    type on disk at render time, no-line ones included."""
+    _no_line_fixture(memdir)
+    mi.write(memdir)
+    _gm(memdir, "feedback", "feedback_later", mtype="feedback", body="written after")
+    assert "](feedback/feedback_later.md)" in mi.render(memdir)
+    tiny = mi.render(memdir, max_chars=80)
+    assert "rmx memory list --type feedback --limit 5" in tiny, tiny
+
+
+def test_an_unmarked_dir_gets_heads_files_and_save_state_asks_no_daemon(memdir, capsys):
+    """bsd-267-early S7 (ADR-0005 #marker): an un-organised write leaves HEAD's file set -- no
+    score snapshot, no lock file -- and save-state's index step on it makes no daemon call."""
+    from refmatrix import handoff
+
+    for i in range(3):
+        _gm(memdir, "", f"project_p{i}", mtype="project")
+    mi.write(memdir)
+    assert sorted(p.name for p in memdir.iterdir()) == [
+        ".memory_hooks.json", "MEMORY.md", "project_p0.md", "project_p1.md", "project_p2.md"]
+    _gm(memdir, "", "savestate_x", mtype="session/recall-state")
+    handoff._ss_update_index(memdir, "savestate_x", "Save-state x", "the newest",
+                             root=memdir.parent / "no-store" / ".refmatrix", deadline=None)
+    err = capsys.readouterr().err
+    assert "daemon graph" not in err and "memory_index_graph" not in err, err
+    assert not (memdir / SNAP).exists() and not (memdir / ".memory_index.lock").exists()
+
+
+@pytest.mark.xfail(strict=True, reason="29.5 merge")
+@pytest.mark.parametrize("flags", [[], ["--check"], ["--allow-shrink"]])
+def test_rmx_memory_index_and_its_flags_run_through_the_cli(memdir, flags):
+    """bsd-267-early B5: `rmx memory index <memdir>`, `--check` and `--allow-shrink` (one
+    write, the counts and names printed, a following plain run refused) go into
+    `cli/memory_cmds.py` after 29.5 moves the memory group (R9)."""
+    from click.testing import CliRunner
+    from refmatrix import cli as cli_mod
+
+    _shrink_fixture(memdir)
+    r = CliRunner().invoke(cli_mod.main, ["memory", "index", str(memdir), *flags])
+    assert r.exit_code in (0, 1), r.output
+    if flags == ["--allow-shrink"]:
+        assert "40 -> 15 content lines" in r.output, r.output
+        again = CliRunner().invoke(cli_mod.main, ["memory", "index", str(memdir)])
+        assert "untouched" in again.output, again.output
+    elif flags == ["--check"]:
+        assert "MEMORY.md" in r.output, r.output
+    else:
+        assert "untouched" in r.output, r.output
 
 
 def test_the_allowance_is_a_flag_of_the_module_entry_point(memdir, capsys):
@@ -928,7 +1137,7 @@ def test_curated_hooks_read_back_unchanged_after_the_regroup(memdir):
     assert mi.check(memdir, max_chars=full - 200)
 
 
-# ---- AC-0, AC-2, R5, AC-E (c): a real store behind a real sandbox daemon --------------------
+# ---- AC-0, AC-2, R5, AC-E (c), B1-B3, B6: a real store behind a real sandbox daemon ----------
 #
 # The memory dir is a committed SYNTHETIC organised dir (AC-0 as amended 2026-11-27, L301):
 # hashed content, built here, brought into a sandbox store by the real bridge (`rmx ingest-gmd
@@ -945,13 +1154,17 @@ SYN_MEMBERS = [f"project_s{i:02d}" for i in range(15)]
 SYN_REST = [f"project_r{i:02d}" for i in range(60)]
 SYN_FEEDBACK = [f"feedback_f{i:02d}" for i in range(20)]
 SYN_PATTERN = [f"project_q{i}" for i in range(3)]
+SYN_IMPS = [f"impression_bsd_syn_{i}" for i in range(8)]
+SYN_SAVES = ["savestate_synaaa", "savestate_synbbb"]
 
 
 def build_synthetic(d: Path) -> None:
     """The AC-0 synthetic organised memdir: 15 subject members, 60 rest notes, 20 feedback,
     a superseded pair (plain and `#root`-anchored), a SECTION target (supersedes a section,
-    not the memory: supersede.py's mapping), an `encoded-as` feedback memory, a reference, and
-    curated hooks on five memories (AC-E)."""
+    not the memory: supersede.py's mapping), an `encoded-as` feedback memory, an `amends` pair,
+    a reference citing ten notes, 8 impressions under an overflowing class map, 2 save-states,
+    edges from an impression and a save-state (not curated sources, S3), and curated hooks on
+    five memories (AC-E)."""
     _organise(d)
     for i, m in enumerate(SYN_MEMBERS):
         _gm(d, "project", m, title=f"Member {i} {_word(m, 2)}", mtype="project",
@@ -961,7 +1174,8 @@ def build_synthetic(d: Path) -> None:
             body=f"{_word(m, 10)} note", created=f"2026-0{1 + i % 9}-2{i % 9}")
     for i, m in enumerate(SYN_FEEDBACK):
         _gm(d, "feedback", m, title=f"Rule {i} {_word(m, 2)}", mtype="feedback",
-            body=f"{_word(m, 9)} rule")
+            body=f"{_word(m, 9)} rule",
+            rels=[("depends-on", SYN_REST[13])] if i == 0 else ())
     _gm(d, "feedback", "feedback_old", title="Old rule", mtype="feedback", body="old rule")
     _gm(d, "feedback", "feedback_new", title="New rule", mtype="feedback", body="new rule",
         rels=[("supersedes", "feedback_old")])
@@ -974,8 +1188,25 @@ def build_synthetic(d: Path) -> None:
         body="section successor", rels=[("supersedes", "feedback_sec#details")])
     _gm(d, "feedback", "feedback_encoded", title="Encoded rule", mtype="feedback",
         body="encoded", rels=[("encoded-as", "unit-r001")])
+    _gm(d, "feedback", "feedback_am_old", title="Amended rule", mtype="feedback",
+        body="amended rule")
+    _gm(d, "feedback", "feedback_am_new", title="Amendment", mtype="feedback",
+        body="the amendment", rels=[("amends", "feedback_am_old")])
     _gm(d, "reference", "reference_cites", title="Cites", mtype="reference",
         body="cites", rels=[("depends-on", m) for m in SYN_REST[:10]])
+    for i, m in enumerate(SYN_IMPS):
+        _gm(d, "impressions", m, title=f"Impression {i}", mtype="impression",
+            body=f"{_word(m, 6)} impression",
+            rels=[("depends-on", SYN_REST[11])] if i == 0 else ())
+    for i, m in enumerate(SYN_SAVES):
+        _gm(d, "savestates", m, title=f"Save-state {i}", mtype="session/recall-state",
+            body="a handoff", created=f"2026-11-2{i}",
+            rels=[("depends-on", SYN_REST[12])] if i == 0 else ())
+    # The class map overflows its line: every impression is a lesson with a long gist.
+    rows = [{"class": "SA-1", "rank": k, "lesson": m, "citations": 0,
+             "gist": f"lesson {k} with a gist long enough to overflow {_word(m, 4)}"}
+            for k, m in enumerate(SYN_IMPS, 1)]
+    write_class_map(d, rows, empty=())
     (d / mi.HOOKS_SIDECAR).write_text(json.dumps({
         SYN_MEMBERS[0]: "syn curated one", SYN_REST[59]: "syn curated folded",
         SYN_REST[3]: "syn curated type line", SYN_FEEDBACK[0]: "syn curated feedback",
@@ -985,23 +1216,25 @@ def build_synthetic(d: Path) -> None:
 SYN_NO_LINE = {"feedback_old": "superseded by feedback_new",
                "feedback_old2": "superseded by feedback_new2",
                "feedback_encoded": "encoded as unit-r001"}
+# S3: exactly the targets of a `rel:` edge from a curated memory (feedback, project,
+# reference), never from an impression or a save-state; a section target is not the memory.
+SYN_INBOUND = sorted(SYN_REST[:10] + [SYN_REST[13], "feedback_am_old", "feedback_old",
+                                      "feedback_old2"])
 
-# HEAD's inline count of `build_synthetic` at SYN_BUDGET, measured at RED (task 26.7 step 2,
-# 2026-11-30) by rendering it with HEAD 87cd6504's `memory_index` (19 #m-2: frozen at RED).
-# HEAD inlined 52 of the 106 memories at 5,929 chars (subjects live in the store only, so
-# HEAD's render of the files is the same with or without them).
+# HEAD 87cd6504's inline count of `build_synthetic` at SYN_BUDGET, measured when the fixture
+# was last changed (the build, 2026-11-30, after bsd-267-early) by rendering it with HEAD's
+# `memory_index` (19 #m-2: frozen, not recomputed). Subjects live in the store only, so HEAD's
+# render of the files is the same with or without them.
+# HEAD inlined 51 of the 119 memories at 5,946 chars.
 SYN_BUDGET = 6000
-SYN_HEAD_INLINE = 52
+SYN_HEAD_INLINE = 51
 # Four more live subjects over the rest notes, so the named count can show AC-1's ratio.
 SYN_TOPICS = {f"topic {c}": SYN_REST[20 + 10 * i:30 + 10 * i] for i, c in enumerate("abcd")}
 
 
-@pytest.fixture(scope="module")
-def syn_store():
-    """`(root, memdir, partition)`: `build_synthetic` in the sandbox HOME's project memory dir,
-    bridged, subjects seeded, served by a real sandbox daemon; torn down after the module."""
-    import shutil
-
+def _build_syn(**daemon_env):
+    """`(root, mem, part, daemon)`: `build_synthetic` in the sandbox HOME's project memory dir,
+    bridged, subjects seeded, served by a real sandbox daemon. The caller stops it."""
     import rmx_sandbox
     from tests import task21_1_support as h
     from refmatrix import daemon as dm
@@ -1043,14 +1276,48 @@ def syn_store():
                     st.link_part_of(leaf, int(rec["id"]))
     finally:
         st.close()
-    d = h.SandboxDaemon(root, RMX_NO_EMBED_WARMUP="1")
+    d = h.SandboxDaemon(root, RMX_NO_EMBED_WARMUP="1", **daemon_env)
     try:
         res = dm.call(root, "snapshot", {"force": True}, timeout=300)
         assert res.get("ok"), res
+    except BaseException:
+        d.stop()
+        raise
+    return root, mem, part, d
+
+
+def _drop_syn(mem: Path, d) -> None:
+    import shutil
+    d.stop()
+    shutil.rmtree(mem, ignore_errors=True)
+
+
+@pytest.fixture(scope="module")
+def syn_store():
+    """The read-only cases' store, shared by the module: every case first writes the index
+    from a fresh graph and restores any file it edits (bsd-267-early M4)."""
+    root, mem, part, d = _build_syn()
+    try:
         yield root, mem, part
     finally:
-        d.stop()
-        shutil.rmtree(mem, ignore_errors=True)
+        _drop_syn(mem, d)
+
+
+@pytest.fixture
+def syn_fresh():
+    """A store of its own for a case that writes memories or stops the daemon, with the
+    snapshot tick held back a minute so a replica read sees nothing written after the build
+    (19.3 R5's mutation, bsd-267-early B1)."""
+    made = []
+
+    def make():
+        root, mem, part, d = _build_syn(RMX_SNAPSHOT_DEBOUNCE_MS="60000")
+        made.append((mem, d))
+        return root, mem, part, d
+
+    yield make
+    for mem, d in made:
+        _drop_syn(mem, d)
 
 
 def _graph(root: Path, part: str) -> dict:
@@ -1065,40 +1332,26 @@ def _graph(root: Path, part: str) -> dict:
 def test_the_graph_op_reads_supersedes_through_supersede_py_and_marks_subjects(syn_store):
     """R5 (save-state's path, over the replica) and spec #adr-0007-delta: the `supersedes`
     edges are mapped by `supersede.py` (bug-325) -- a plain target and an `X#root` target are
-    the memory, a SECTION target is not -- and `encoded-as` is the memory's own edge."""
-
-    root, _mem, part = syn_store
+    the memory, a SECTION target is not -- and `encoded-as` is the memory's own edge. S3: the
+    curated-inbound set is exact (an impression's and a save-state's edges do not count; an
+    `amends` target counts and keeps its line)."""
+    root, mem, part = syn_store
     g = _graph(root, part)
     assert g["no_line"] == SYN_NO_LINE, g["no_line"]
     subj = {s["slug"]: s for s in g["subjects"]}
     assert sorted(subj["daemon_ops"]["members"]) == SYN_MEMBERS, subj
     assert subj["pattern_pattern_stuff"]["scope"] == "pattern", subj
     assert subj["gone_stale"]["stale"] is True, subj
-    assert set(SYN_REST[:10]) <= set(g["inbound"]), g["inbound"]
-    assert g["type_counts"]["feedback"] == len(SYN_FEEDBACK) + 7, g["type_counts"]
-
-
-def test_save_state_writes_the_index_from_the_daemons_graph(syn_store, capsys):
-    """R5 + the wiring: the write that grows the index (save-state) takes the graph from the
-    daemon and records it; the superseded memories leave the index, the subject renders."""
-    from refmatrix import handoff
-
-    root, mem, _part = syn_store
-    _gm(mem, "savestates", "savestate_syn", mtype="session/recall-state")
-    handoff._ss_update_index(mem, "savestate_syn", "Save-state syn", "the newest", root=root)
-    text = (mem / "MEMORY.md").read_text()
-    for m in SYN_NO_LINE:
-        assert f"{m}.md" not in text, m
-    assert "- **daemon ops** (15 memories)" in text, text
-    assert "**pattern stuff**" not in text and "**gone stale**" not in text, text
-    assert json.loads((mem / SNAP).read_text())["no_line"] == SYN_NO_LINE
+    assert g["inbound"] == SYN_INBOUND, g["inbound"]
+    assert g["type_counts"]["feedback"] == len(SYN_FEEDBACK) + 9, g["type_counts"]
+    mi.write(mem, graph=g, max_chars=10 ** 6)
+    assert "](feedback/feedback_am_old.md)" in (mem / "MEMORY.md").read_text()
 
 
 def test_ac0_the_synthetic_dir_fits_and_names_half_again_heads_inline_count(syn_store):
     """AC-0 / AC-1 on the synthetic organised dir: the render fits the budget, and the memories
     NAMED (inline or in a subject line, over those that keep a line) are >= 1.5x HEAD's inline
     count, frozen at RED."""
-
     root, mem, part = syn_store
     mi.write(mem, graph=_graph(root, part), max_chars=SYN_BUDGET)
     text = (mem / "MEMORY.md").read_text()
@@ -1108,33 +1361,72 @@ def test_ac0_the_synthetic_dir_fits_and_names_half_again_heads_inline_count(syn_
     assert len(named) >= 1.5 * SYN_HEAD_INLINE, (len(named), SYN_HEAD_INLINE)
 
 
-def test_check_reach_executes_every_printed_command_against_the_store(syn_store):
-    """R4 / AC-2: a memory is reachable iff an inline line names it or a printed command,
-    EXECUTED against the store, returns it. Deleting the subject line fails the check listing
-    exactly that subject's folded members; a subject line whose `--k` is too small fails too.
-    Mutations: reachability judged by "a fold line names a command" without running it; the
-    check made vacuous."""
+def _line_class_cases(text: str) -> dict:
+    """{route class: [its lines]} of a rendered index."""
+    out: dict = {}
+    for ln in text.splitlines():
+        cls = mi._route_class(ln)
+        if cls:
+            out.setdefault(cls, []).append(ln)
+    return out
+
+
+REACH_BUDGET = 2500
+
+
+def test_check_reach_follows_every_printed_route_literally(syn_store):
+    """R4 / AC-2 and bsd-267-early B6: one case per route class of the module table -- subject
+    lines, a type fold per type (a folded FEEDBACK memory among them), the save-states pointer
+    (2 save-states), the impressions pointer (its class map overflows) -- each command RUN
+    through the CLI, a memory returned only if its entity id or full name is in the output, and
+    every memory on disk judged. Planted must-fails: snapshot members that disagree with the
+    store; commands that cannot run; a type line whose `--limit` is short by one."""
+    from refmatrix import daemon as dm
 
     root, mem, part = syn_store
-    mi.write(mem, graph=_graph(root, part), max_chars=SYN_BUDGET)
+    mi.write(mem, graph=_graph(root, part), max_chars=REACH_BUDGET)
+    text = (mem / "MEMORY.md").read_text()
+    cases = _line_class_cases(text)
+    assert set(cases) == set(mi.ROUTES), cases
+    assert any(" feedback memories folded" in ln for ln in cases["type-fold"]), cases
+    assert " (+" in "".join(ln for ln in text.splitlines() if MAP_LINK in ln), "no overflow"
     rep = mi.check_reach(mem, root=root)
-    assert rep.ok and rep.missing == [], rep
+    assert rep.ok and rep.missing == [] and rep.failed == [], rep
     assert rep.exempt == SYN_NO_LINE, rep
-    assert rep.checked >= len(SYN_MEMBERS + SYN_REST + SYN_FEEDBACK), rep
-    idx = mem / "MEMORY.md"
-    text = idx.read_text()
-    folded = sorted(set(SYN_MEMBERS) - _ids(text))
-    assert len(folded) >= 5, f"the budget folded {folded}; AC-2 wants 5 of 15 folded"
-    subj = next(ln for ln in text.splitlines() if ln.startswith("- **daemon ops**"))
+    assert rep.checked == len(mi.collect(mem)), rep
+    assert len(rep.commands) == sum(len(v) for v in cases.values()), rep
+    snap_path = mem / SNAP
+    snap = snap_path.read_text()
     try:
-        idx.write_text(text.replace(subj + "\n", ""))
+        # (1) The snapshot says a rest note is a daemon_ops member at the lowest score: the
+        # render folds it behind the subject line, and the store's subject does not return it.
+        g = json.loads(snap)
+        ghost = SYN_REST[5]
+        for subj in g["subjects"]:
+            if subj["slug"] == "daemon_ops":
+                subj["members"] = sorted(subj["members"] + [ghost])
+        g["scores"][ghost] = 0.0
+        mi.write(mem, graph=g, max_chars=REACH_BUDGET)
+        assert ghost not in _ids((mem / "MEMORY.md").read_text())
         rep = mi.check_reach(mem, root=root)
-        assert not rep.ok and rep.missing == folded, (rep, folded)
-        idx.write_text(text.replace("--subject daemon_ops --k 15", "--subject daemon_ops --k 2"))
+        assert not rep.ok and rep.missing == [ghost], rep
+        # (2) A route that cannot run is a failure naming its command, never "reachable".
+        mi.write(mem, graph=_graph(root, part), max_chars=REACH_BUDGET)
+        rep = mi.check_reach(mem, root=mem / "MEMORY.md")
+        assert not rep.ok and len(rep.failed) == len(rep.commands), rep
+        assert all(cmd.startswith("rmx memory ") and why for cmd, why in rep.failed), rep
+        # (3) Every feedback line folded; the feedback route's `--limit` short by one.
+        mi.write(mem, graph=_graph(root, part), max_chars=600)
+        idx = mem / "MEMORY.md"
+        text = idx.read_text()
+        fb = next(ln for ln in text.splitlines() if " feedback memories folded" in ln)
+        n = int(fb.rsplit(" ", 1)[1])
+        idx.write_text(text.replace(fb, fb.rsplit(" ", 1)[0] + f" {n - 1}"))
         rep = mi.check_reach(mem, root=root)
-        assert not rep.ok and rep.missing and set(rep.missing) <= set(folded), rep
+        assert not rep.ok and len(rep.missing) == 1, rep
     finally:
-        idx.write_text(text)
+        mi.write(mem, graph=_graph(root, part), max_chars=SYN_BUDGET)
+        assert dm.ping(root)
 
 
 def test_recall_pack_prints_each_curated_hook_after_the_regroup(syn_store):
@@ -1155,6 +1447,93 @@ def test_recall_pack_prints_each_curated_hook_after_the_regroup(syn_store):
     for mid, hook in want.items():
         hit = [ln for ln in lines if ln.startswith(f"- {mid} — ")]
         assert hit and hit[0].startswith(f"- {mid} — {hook}"), (mid, hit)
+
+
+def _save_state(root: Path, mem: Path, *extra: str, timeout: float = 120.0):
+    """`rmx save-state` (the entry point users run) over `mem`, in a fresh STM session."""
+    import uuid
+
+    from refmatrix import stm as stm_mod
+    from tests import task21_1_support as h
+
+    sess = f"b267{uuid.uuid4().hex[:6]}"
+    stm_mod.Stm(root, sess).record("input", "save the session over the synthetic memdir")
+    t0 = time.monotonic()
+    r = h.run_rmx(["save-state", "-s", sess, "--memory-dir", str(mem), "--no-lint", *extra],
+                  root=root, RMX_SESSION=sess, timeout=timeout)
+    return r, time.monotonic() - t0
+
+
+def test_save_state_writes_the_index_from_the_daemons_graph(syn_fresh):
+    """bsd-267-early B2: through `rmx save-state` (no bridge: `--no-sync`), the index step
+    takes the graph from the daemon: the superseded and encoded memories have no line, the live
+    subject renders, the pattern and stale ones do not. Mutation: `compose_save_state` not
+    passing `root=`."""
+    root, mem, part, _d = syn_fresh()
+    r, _t = _save_state(root, mem, "--no-sync")
+    assert r.returncode == 0, r.stderr[-2000:]
+    text = (mem / "MEMORY.md").read_text()
+    for m in SYN_NO_LINE:
+        assert f"{m}.md" not in text, (m, text)
+    assert "- **daemon ops** (15 memories)" in text, text
+    assert "**pattern stuff**" not in text and "**gone stale**" not in text, text
+    assert "- index note: " not in text, text
+    assert json.loads((mem / SNAP).read_text())["no_line"] == SYN_NO_LINE
+
+
+def test_the_bridge_renders_from_the_writers_graph_after_its_last_write(syn_fresh):
+    """bsd-267-early B1 (19.3 R5 / 19.4 R2): a memory written this session that `supersedes` an
+    indexed one, then `rmx save-state` with its bridge; the replica is held back a minute
+    (`RMX_SNAPSHOT_DEBOUNCE_MS=60000`), so only a read of the WRITER sees the new edge. With no
+    sleep, the final MEMORY.md has no line for the superseded memory and keeps the subject
+    block. Mutation: the bridge writing with no graph."""
+    root, mem, part, _d = syn_fresh()
+    target = SYN_FEEDBACK[5]
+    assert f"]({'feedback'}/{target}.md)" in (mem / "MEMORY.md").read_text()
+    _gm(mem, "feedback", "feedback_newest", title="Newest rule", mtype="feedback",
+        body="the newest rule", rels=[("supersedes", target)])
+    r, _t = _save_state(root, mem)
+    assert r.returncode == 0, r.stderr[-2000:]
+    text = (mem / "MEMORY.md").read_text()
+    assert f"{target}.md" not in text, text
+    assert "](feedback/feedback_newest.md)" in text, text
+    assert "- **daemon ops** (15 memories)" in text, text
+    snap = json.loads((mem / SNAP).read_text())
+    assert snap["no_line"].get(target) == "superseded by feedback_newest", snap["no_line"]
+
+
+@pytest.mark.parametrize("state", ["held-writer", "stopped"])
+def test_save_state_is_bounded_when_the_daemon_cannot_answer(tmp_path, state):
+    """bsd-267-early B3: the graph call runs once (`retries=0`) inside what save-state's
+    deadline leaves, and the lock wait too. A held writer (the lock-hold fixture: the graph
+    read waits on the writer) and a stopped daemon each give the last snapshot plus the note,
+    within the budget, and the handoff file and the index still land. `--timeout 3` is the
+    command's own budget knob. Mutation: a default `daemon.call` (60 s x 3)."""
+    from tests.held_writer import HeldWriterDaemon
+
+    root = Path(os.environ["REFMATRIX_ROOT"])
+    mem = tmp_path / "mem"
+    mem.mkdir()
+    _subject_fixture(mem)
+    mi.write(mem)
+    budget = 3.0
+
+    def run():
+        r, took = _save_state(root, mem, "--no-sync", "--timeout", str(budget), timeout=60.0)
+        assert r.returncode == 0, r.stderr[-2000:]
+        assert took < budget + 12.0, f"save-state took {took:.1f}s on a {budget}s budget"
+        assert list(mem.rglob("savestate_*.md")), "the handoff file was not written"
+        text = (mem / "MEMORY.md").read_text()
+        assert "- index note: no daemon graph at the last write" in text, text
+        assert "- **daemon ops** (15 memories)" in text, text
+
+    if state == "held-writer":
+        with HeldWriterDaemon(root, flush_s=3600.0) as hd:
+            hd.hold()
+            run()
+            assert hd.is_held()
+    else:
+        run()
 
 
 @pytest.mark.xfail(strict=True, reason="29.5 merge")
