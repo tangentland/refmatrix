@@ -962,13 +962,16 @@ _SKILLS = {
                  (("checklist-lead", "Agent", "main", None, "gate", None),)),
     "self-audit": ("T", (_IM, _TE, _AR, _BSD, _BU), 6_000, ()),
     "dispatch-red-green": ("P", (_TE, _IM), 6_000, (("lead", "Agent", "main", None, "gate", None),)),
+    # process-v2 #spec-feedback: the spec lessons' #general, preloaded by the architect.
+    "spec-lessons": ("L", (_AR,), 6_000, ()),
     "mutation-loop": ("P", (_TE,), 6_000, (("checklist", "Bash", "any", None, "gate", None),)),
 }
 # L303 (3): a skill's unit id IS its GMD `id:` (`instructions._parse`), and the packaged
 # self-audit skill's `self-audit` is `workflow/SELF_AUDIT.md`'s id, so a tree that ingests both
 # merges them on one doc. The skill keeps its NAME (`name:`, its directory, the agents'
 # `skills:` lines); its id, and so its unit id, is `skill-self-audit`.
-_UNIT_ID = {"self-audit": "skill-self-audit"}
+# spec-lessons' id is not `spec-lessons`, `workflow/spec-lessons.md`'s (the same rule).
+_UNIT_ID = {"self-audit": "skill-self-audit", "spec-lessons": "skill-spec-lessons"}
 # L241's semver per packaged skill: 1.0.0 as I1.d shipped them, but bsd-pass r4 (the user's
 # approved text, 2026-11-29) is 2.0.0, a major bump (the contract changed shape). agent-defs
 # (L362, L363): brief's effort-by-role line is a new item (minor), and self-audit's bind for the
@@ -1148,6 +1151,53 @@ def test_brief_checklist_names_effort_by_role(plant):
     elif plant == "drop-pointer":
         brief = brief.replace("the project's agent table", "the table")
     problems = effort_line_problems(brief, profile)
+    assert bool(problems) is (plant is not None), problems
+
+
+# process-v2 #spec-feedback step 3 (feed): the `spec-lessons` skill carries
+# `workflow/spec-lessons.md`'s `#general` as it stands, so the architect's preload is the curated
+# text; the task-spec template ends by sending the author to the lessons for its subjects.
+_SPEC_TEMPLATE_LAST = "check the lessons for your subjects"
+
+
+def spec_lessons_problems(skill: str, lessons: str, template: str) -> "list[str]":
+    """What step 3 lacks: the skill's `#general` differs from the lessons file's (whitespace
+    aside), a subject section the plan names is missing, or the template's last line does not
+    send the author to the lessons."""
+    from refmatrix import instructions
+    out = []
+    want = instructions.section(lessons, "general")
+    got = instructions.section(skill, "general")
+    if want is None or got is None:
+        return [f"#general missing in the {'lessons file' if want is None else 'skill'}"]
+    if " ".join(want.split()) != " ".join(got.split()):
+        out.append("the skill's #general is not the lessons file's #general")
+    for area in ("memory", "instructions", "store-daemon", "cli", "lanes-tests", "retrieval"):
+        if "{#subject-" + area + "}" not in lessons:
+            out.append(f"the lessons file has no #subject-{area}")
+    last = [ln for ln in template.splitlines() if ln.strip()][-1:]
+    if not last or _SPEC_TEMPLATE_LAST not in last[0].lower():
+        out.append(f"the task-spec template does not end with {_SPEC_TEMPLATE_LAST!r}")
+    return out
+
+
+@pytest.mark.repo_guard
+@pytest.mark.parametrize("plant", [None, "edited-general", "no-subject", "template-line"])
+def test_spec_lessons_feed_the_architect(plant):
+    """process-v2 #spec-feedback (L386): `workflow/spec-lessons.md` keeps `#general` and one
+    `#subject-<area>` per code area; the `spec-lessons` skill (preloaded by ch-architect,
+    `_SKILLS`) carries its `#general` unchanged; `workflow/templates/task-spec.md` ends with
+    "check the lessons for your subjects". The plants must fail. HEAD: no lessons file."""
+    lessons = (u.REPO / "workflow" / "spec-lessons.md").read_text(encoding="utf-8")
+    skill = _skill_file("spec-lessons").read_text(encoding="utf-8")
+    template = (u.REPO / "workflow" / "templates" / "task-spec.md").read_text(encoding="utf-8")
+    if plant == "edited-general":
+        skill = skill.replace("smallest mechanism", "biggest mechanism")
+    elif plant == "no-subject":
+        lessons = lessons.replace("{#subject-retrieval}", "{#subject-other}")
+    elif plant == "template-line":
+        template += "\nA closing remark.\n"
+    problems = spec_lessons_problems(skill, lessons, template)
     assert bool(problems) is (plant is not None), problems
 
 
