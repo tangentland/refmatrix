@@ -131,9 +131,9 @@ session's. Never `general-purpose` for rmx work (the packaged `general-purpose.m
 consumers until the mod build-out retires it).
 
 - `ch-bsd`: effort `xhigh`.
-- `ch-test-engineer` (RED for a `src/` change, at spec time, L377, L379): effort `xhigh` passed on the call (its definition sets `high`).
-- `ch-implementer` (GREEN for a `src/` change, never the RED agent, L379): effort `xhigh` passed on the call (its definition sets `high`).
-- `ch-builder` (text, unit data, test-only and mechanical edits, one agent, L354): effort `high` passed on the call; it no longer writes a `src/` change.
+- `ch-test-engineer` (RED for a feature or a bug-fix group, at spec time, L377, L386): effort `xhigh` passed on the call (its definition sets `high`).
+- `ch-implementer` (GREEN for a feature or a bug-fix group, never the RED agent, L386): effort `xhigh` passed on the call (its definition sets `high`).
+- `ch-builder` (a change or a bug fix, `src/` included, and text, unit data and test-only work: one agent, L386): effort `high` passed on the call.
 - `ch-architect`: on Fable (`model: fable`), effort `high`, for planning.
 - `ch-runner` (lane suites, E-line comparison): effort `medium`.
 - A read-only lookup: effort `low` to `medium`.

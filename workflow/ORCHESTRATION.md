@@ -54,58 +54,52 @@ rel: depends-on -> [[plan-of-plans#ledgers]]
 
 ## 3. Task and bug path {#task}
 
-**One path (L355, the user, 2026-11-29; amended by L376, L377, L379 on 2026-11-30). It governs where the text below differs.** For a `src/` change, the agent that writes the tests never makes them pass (L379, the user: "I just don't want the agent that wrote the tests being the one that clears them"): a RED agent (`ch-test-engineer`) writes the tests at spec time, committed with the spec and seen failing there by their E lines, and the spec is approved with them (L377); a separate GREEN agent (`ch-implementer`, which writes no tests) makes them pass and never changes a spec test without a ruling. Text, docs, unit data and test-only work keep one agent (L354). The lead reads the diff; the changed area's tests pass on a lane; merge. ch-bsd runs once per release, over the release's range, beside its full suite (L356), and once on a task that touches a critical path (L357: `src/` code that runs inside a hook, code that writes the store, the release / deploy path), before it merges; such a task also gets an early ch-bsd look at its spec and its test-first commit, before the change, scoped to the task only, whose findings become acceptance criteria (L369). One builder owns each code area for a release (L370): composition = the H1.c builder, the instructions runtime = the I1.g builder; a fold or finding in an area goes to its owner. What each finding earns, and what holds the merge or release, is the `bsd-pass` skill (`#severity`, `#repeats`, `#patterns`, `#docs`). No mutation loop, no confirm pass (a BULLSHIT fix gets bsd-pass's one confirm by probe), no replay gate, no measurement row before mod start. Rulings record only the user's decisions; the lead's go in commit messages. The POP gets one line per row, at merge. Progress is task merges and installed features per day. The one agent of a non-`src/` task is `ch-builder`, and a lane suite run on its own is `ch-runner`, at the effort `.claude/PROJECT_PROFILE.md` `#agents` sets (L362, L363); never `general-purpose` for rmx work. {#task-one-path}
+**Process v2 (L385, L386; [[process-v2]]) governs; this section is its mechanics.** Four kinds of
+work, bookkeeping as much as each needs and no more. Work dispatched before 2026-11-30 finishes on
+its path. {#task-one-path}
 
-**Small** (one module, a test-side fix, or under ~100 `src` lines, no change to a shared path):
-for a `src/` change, a RED and a separate GREEN agent as in `#task-one-path` (L379); otherwise one `ch-builder` in its own littlebig clone, or one **isolated** agent (`scripts/agent-isolated.sh`, a headless Claude as a local `rmxtestN` user, L174; its `--agent ch-builder` launch is unprobed under `--setting-sources user`)
-writes the test and the fix, shows the test failing before the fix by its E line,
-runs the verify set below, and reports. The summary answers [[self-audit]]. The lead reads the diff and merges. No mutations, no
-ch-bsd. {#task-small}
+**Feature** (functionality a plan defines; a bug-fix group runs the same way):
 
-**Large** (a shared path: ingest, the store, daemon ops, hook output, the CLI contract; or
-several modules):
+1. **Spec** (ch-architect on Fable, `#planning`): one page with the ACs and the RED test list.
+2. **RED** (`ch-test-engineer`): the listed tests, committed without the fix and seen failing at
+   that sha by their E lines; the spec is approved with them (L377).
+3. **GREEN** (`ch-implementer`, writes no tests beyond its own additions): makes them pass and
+   never modifies RED's tests; before reporting done it runs RED's tests and any it added, at its
+   committed sha on a lane. Nothing else is run.
+4. **No per-feature review:** ch-bsd runs at the release and at the plan's completion
+   ([[process-v2#review]], L387); its findings on this feature come back as bug rows.
+5. **Merge:** the lead reads the diff (`git diff --stat <red>..<green> -- <RED's test files>` is
+   empty or names a ruling), runs `scripts/ptest.sh --merge-gate` in the dev tree (the `devtree`
+   tier no lane can run; bug-440 for its one known false failure), merges `--no-ff`. {#task-feature}
 
-1. **RED** (ch-test-engineer): failing tests, proven RED at base by their E lines.
-2. **GREEN** (ch-implementer): `src/` only.
-3. **Mutations** on the `src/` change only; one at a time, each must FAIL a test, not hang.
-   Superseded by [[#task-one-path]] (no mutation loop).
-4. **Verify** (below).
-5. **Review: one ch-bsd pass** over the range. Superseded by [[#task-one-path]] and the
-   `bsd-pass` skill's `#checklist-lead` item 1: ch-bsd runs once per release and once on a
-   critical-path task, which also gets the early look (L369). The pass, the severity levels
-   and what each earns are the `bsd-pass` skill (`.claude/skills/bsd-pass/SKILL.md`, gated at the ch-bsd
-   dispatch; consequence package, L213): what holds the merge and what becomes a bug row are its
-   `#severity`, `#repeats`, `#patterns` and `#docs`.
-6. **Summary** (short, on the branch) with the [[self-audit]] answers. Before the merge, the
-   lead runs `scripts/ptest.sh --merge-gate` in the dev tree on the branch's sha. It runs the
-   `devtree` tier, which no lane can run (Q99 = a, 2026-11-26; 29.4 `#r7`). Then **merge**
-   `--no-ff`.
+**Change** (small: one area, no new contract) and **bug fix** (one registry row): one agent
+(`ch-builder`) in its own clone writes a test where behaviour changes, sees it fail before the
+fix by its E line, makes the change, runs its own tests on a lane at its sha, and reports with a
+one-page summary. No spec, no RED/GREEN split, no ch-bsd. The lead reads the diff and merges.
+{#task-small}
 
-**Small path for non-hook instruction work (L354, the user, 2026-11-29).** Units, skills, agent
-definitions, template and package data, and docs: one agent writes the tests and the change, the
-lead reads the diff and merges; no RED/GREEN split, no mutation run, no ch-bsd. `src/` code that
-runs inside a hook (the dispatcher, the matcher, the compiler) keeps the large path with one ch-bsd
-pass. {#task-small-instruction}
+**Bugs** ([[process-v2#bugs]]): every bug is a registry row; at release planning the lead groups
+open rows by mechanism and code area; a row fixable alone takes the bug-fix path; rows whose fix
+needs review become a **bug-fix group** (one code area, ~5 rows, fixed at its one-page spec with
+every test defined before any fix) and run as a feature. A bug found mid-task is a new row, never
+added scope. One owner per code area per release (L370): composition = the H1.c builder, the
+instructions runtime = the I1.g builder. {#task-bugs}
 
-**Merge on GO, one task per shared file set (L337).** A task merges the moment its verify set is
-clean and nothing holds it; no task waits for a batch (a release still batches merged tasks).
-Two tasks that edit the same files (the compiled instruction artifacts, `test_instruction_units.py`,
-`hooks.py`) never run at once: an instruction-chain task is paired with an unrelated row.
-Generated artifacts (`.claude/rmx-instructions.json`, the prefilter) are regenerated at a merge,
-never hand-merged: an agent merges master into its clone with `scripts/merge-master.sh <clone>`,
-which regenerates them, stops on any other conflict (resolve it, then `--continue`) and proves
-the result equals a fresh compile (POP row V1). {#task-merge-on-go}
+**Merge on GO, one task per shared file set (L337).** A task merges the moment its tests are
+clean and nothing holds it. Two tasks that edit the same files (the compiled instruction
+artifacts, `test_instruction_units.py`, `hooks.py`) never run at once. Generated artifacts are
+regenerated at a merge, never hand-merged: `scripts/merge-master.sh <clone>`. {#task-merge-on-go}
 
-**Standing authority (L337).** RED updates an expectation a rebase made stale without a ruling,
-quoting the E line before and after. Any agent logs a flake or an incidental defect as a bug row
-under the id range its brief gives. Rulings are for scope and design. {#task-authority}
+**Standing authority (L337).** Any agent logs a flake or an incidental defect as a bug row under
+the id range its brief gives. Rulings record rules that change how work runs; task decisions go
+in the spec or the commit. {#task-authority}
 
-**Verify set** (both sizes): how it is built, run and read is the `lane-verify` skill
-(`.claude/skills/lane-verify/SKILL.md`, gated at the first test run). {#task-verify}
+**Testing** (`lane-verify` skill): a task runs its own tests at its committed sha; tests are
+re-run only when judged wrong, insufficient or broken, or on a regression; verification is the
+release's full suite (`#release`). {#task-verify}
 
-**Tests stay lean:** the nine rules in CLAUDE.md `#test-discipline` (extend, don't add;
-parametrize variants; entry point; real states; behaviour not source; no real waits; seen
-failing; never red; the lane). {#task-tests}
+**Tests stay lean:** CLAUDE.md `#test-discipline`; the full suite has a 45-minute budget, past
+which folding and deleting tests is a queue row. {#task-tests}
 
 ## 4. Release and deploy path {#release}
 

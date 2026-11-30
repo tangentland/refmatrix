@@ -111,8 +111,8 @@ that writes or reviews a test follows them.
    tests that need the dev tree's live `.refmatrix/` (the release gate's `devtree` leg among them).
    The release gate's full suite runs on the isolated `rmxtest7` slot from one direct subagent
    (L286; ORCHESTRATION `#full-suite`). Daemon
-   tests use a SHORT `mkdtemp()` root (`sun_path` ~104 bytes). A branch runs the verify set (its
-   tests plus every importer of a changed module), never the full suite.
+   tests use a SHORT `mkdtemp()` root (`sun_path` ~104 bytes). A task runs its own tests (RED's
+   and those it added), never the full suite; the full suite runs once, at the release (L385).
 
 ## Development Guidelines {#development-guidelines}
 
@@ -246,31 +246,27 @@ Commands: SDD chain `/ch-constitution → /ch-specify → /ch-clarify → /ch-cr
 
 ## Task Completion Workflow {#task-completion-workflow}
 
-Continuous Implementation Mode. **The procedure is `workflow/ORCHESTRATION.md`** (lean since
-2026-11-15, L165: ceremony scales with risk). In short:
+Continuous Implementation Mode. **The procedure is [[process-v2]]**
+(`workflow/plans/process-v2.md`, L385, L386); `workflow/ORCHESTRATION.md` holds its mechanics.
+Bookkeeping as much as the work needs and no more. In short:
 
 1. **The lead orchestrates** — agents work in their own `/Volumes/littlebig/<project>-<worker>`
    clones, read-only against every live store.
-2. **Next task** from `workflow/plan-of-plans.md`; specced just in time, one page. For a `src/`
-   change its RED tests are part of the spec: written at spec time, seen failing there, approved
-   with it (L377).
-3. **RED and GREEN in separate hands for `src/` changes (L376, L379):** the agent that wrote the
-   tests never makes them pass, and GREEN never changes a spec test without a ruling (L377). Text,
-   docs, unit data and test-only work keep one agent (L354). The lead reads the diff; the changed
-   area's tests pass; merge.
-4. **ch-bsd once per release** (L356) and **once on a critical-path task** (L357: code that runs
-   inside a hook, writes the store, or releases / deploys), or whenever the user asks. A
-   critical-path task also gets an early look at its spec and test-first commit, task scope
-   only, its findings its acceptance criteria (L369); one builder owns each code area per
-   release and gets its findings (L370) (both in `bsd-pass` `#checklist-lead`). What holds
-   the merge or release is the `bsd-pass` skill (`#severity`, `#repeats`, `#patterns`, `#docs`):
-   BULLSHIT is fixed before it and gets one confirm by probe; misleading documentation has its
-   text fixed before it; the rest become bug rows. No other confirm passes, no replays, no
-   measurement rows before mod start.
-5. **Verify:** the task's tests + every importer of a changed module; E lines vs the last release.
-6. **Merge `--no-ff`; release** (major → full suite on merged `master`; minor → verify set),
-   deploy, live check with backups first.
-7. **Handoff** — `handoff.md`; `rmx save-state` at session end.
+2. **Four kinds of work.** A *feature* (functionality a plan defines) gets a one-page spec with
+   its RED test list; RED and GREEN are separate agents and GREEN never modifies RED's tests. A
+   *change* (small, no new contract) and a *bug fix* are one agent, no spec; a needed test is
+   seen failing before the fix. A fix that needs review becomes a *bug-fix group* with its
+   adjacent registry rows (one code area, ~5 rows), run as a feature.
+3. **Testing:** GREEN, or the single agent, runs its task's tests (RED's and its own) at its
+   committed sha before reporting done. Nothing is re-run unless a test is wrong, insufficient or
+   broken, or a regression appears. Verification is the release's full suite.
+4. **ch-bsd at a release and at a plan's completion** (L387), never per feature: each iteration
+   narrows (pass 2 checks only pass 1's BULLSHIT fixes); SKETCHY and MEH become bug rows; one
+   owner per code area (L370). Severity is the `bsd-pass` skill's.
+5. **Merge `--no-ff`** once the lead has read the diff. **Release:** the full suite on merged
+   `master`, the release pass, the flow report (a measure, L384); deploy, live check with backups
+   first.
+6. **Handoff** — `handoff.md`; `rmx save-state` at session end.
 
 ### Implementation Plans Must Be Pre-Written (CRITICAL) {#plans-pre-written}
 
@@ -290,10 +286,9 @@ After each plan: triage `docs/architecture/todo.md`, graduate mocks in
 ### Before Commit (ALL required) {#before-commit}
 
 - [ ] `src/` fully concrete; no new silent failure on a memory path
-- [ ] Verify set passes (log captured); a new test was seen failing before its fix
-- [ ] A release, or a critical-path task (L357): its one ch-bsd pass has no open BULLSHIT and no
-      unfixed misleading-documentation finding (`bsd-pass` `#docs`); a critical-path task's
-      early-look findings (L369) are met as acceptance criteria
+- [ ] The task's tests pass (log captured); a new test was seen failing before its fix
+- [ ] A release or a plan's completion: its ch-bsd pass has no open BULLSHIT and no
+      unfixed misleading-documentation finding (`bsd-pass` `#docs`)
 - [ ] GMD lint exit 0: zero errors and zero warnings (`./scripts/lint-gmd.sh`, memory files via
       `tools/gmd/lint.py`)
 - [ ] `rmx install-hooks --check` clean; verb parity test green
