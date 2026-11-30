@@ -1547,12 +1547,20 @@ def _run_route(cmd: str, root: "Path | None", timeout: float) -> "tuple[str | No
     return r.stdout, ""
 
 
+def _cell(value: str) -> "re.Pattern":
+    """`value` as a whole cell of the CLI's table (`│ value │`), or a whole line."""
+    return re.compile(rf"(?:^|[│|])[ \t]*{re.escape(value)}[ \t]*(?:[│|]|$)", re.M)
+
+
 def route_returns(out: str, mid: str, ids: list) -> bool:
-    """Whether a route's printed output returns memory `mid`: its full name, or one of its
-    entity ids, as a whole token (bsd-267-early B6: a name the table cut to `…` is not it)."""
-    if re.search(rf"(?<![\w.-]){re.escape(mid)}(?![\w.-])", out):
+    """Whether a route's printed output returns memory `mid`: its full name or one of its
+    entity ids FILLING a table cell (bsd-267-early B6: a name the table cut to `…` is not it).
+    A bare token is not enough: the content column carries hash fragments that are all digits
+    and `[[name]]` links to other memories, and both read as "returned" (the B6 plant's
+    short limit was masked by a content `17`, 2026-11-30)."""
+    if _cell(mid).search(out):
         return True
-    return any(re.search(rf"(?<!\d){int(i)}(?!\d)", out) for i in ids)
+    return any(_cell(str(int(i))).search(out) for i in ids)
 
 
 def check_reach(memdir: Path, *, root: "Path | None" = None,
