@@ -208,6 +208,27 @@ nine repo guards, and `test_template_versions`. It ran on `e00cbeeb`.
   - From `e00cbeeb` to `9808e780` there is no `src/` or `tests/` change.
 - **GMD lint:** `./scripts/lint-gmd.sh`, 0 errors, 0 warnings.
 
+**The final verify set**, after AC-39..41, 29.5's wiring and Q144. It ran at `0395e106`
+(master `affc5a1a` merged in):
+
+- shard A: the 7 H1.c files;
+- shard B: 79 files, the importers of compose, hooks, instructions, checks and practices, the
+  tests of `rules fire`, `rules check` and `init`, and the repo guards (the nine,
+  `test_plan7_10_remedy_r4`, and 29.5's import-layering, module-size and split-module censuses
+  among them).
+
+| log | tally |
+|---|---|
+| `h1c3-verify-0395e106-A` (mini) | 1 failed, 928 passed, 1 skipped |
+| `h1c3-verify-0395e106-B` (local) | 1 failed, 2114 passed, 1 xfailed, 1 xpassed |
+| `h1c3-verify-5e248e9e-iu` (mini, `test_instruction_units.py` after master `4d9550a7` merged) | 452 passed |
+
+- **A's failure** is `test_brief_checklist_names_effort_by_role[None]`: `the agent table does
+  not give ch-builder ('xhigh', 'high')`. It is the L379 agent-table guard, which master fixed
+  at `7034d489`. Merged in as `5e248e9e`, the file is green (third row).
+- **B's failure** is `test_lint_gmd_memdir_fallback`, which is bug-297 (b). It has the same E
+  line at master `d9a48a37` on the same lane (`h1c3-memdir-at-master-d9a48a37`).
+
 {#verify-body}
 
 ## Install note {#install-note}
