@@ -89,6 +89,13 @@ sighting; it holds H1.c3's merge):
   of a module you change, and the nine repo guards. Report the head sha, the rule as built, the E
   lines and tallies. Box: 90 minutes.
 
+**Amendment 2, 2026-11-30T12:49Z (sent by SendMessage): bug-418, holds 0.90.1.** B3's enforcement
+(bsd-0900 confirm): on `fix-handoff-check`, the seen-failing builtin (R057) fails an entry whose
+E text names no error (`E none`, `E -`, empty) unless the line names a mutant sha and its log;
+planted must-fail, seen failing first. The tdd pack's check text is H1.c3's area: ask first.
+(Also: the 03:25 never-red probe stalled on the dev-rmx-live-store ask; rerun from the clone,
+never with the dev tree as cwd.)
+
 {#amendments-body}
 
 ## Dispatch record {#dispatch}
