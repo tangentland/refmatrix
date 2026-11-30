@@ -107,6 +107,7 @@ def _drift(diff: str) -> list:
     return [ln for ln in diff.splitlines() if ln and not ln.startswith("? ")]
 
 
+@pytest.mark.repo_guard
 def test_bug170_the_comparison_renders_with_the_home_the_hooks_were_installed_with(
         tmp_path, monkeypatch):
     """R2.1: hooks installed under the real home compare clean. At c4b44d0 the render ran under
@@ -120,6 +121,7 @@ def test_bug170_the_comparison_renders_with_the_home_the_hooks_were_installed_wi
         "the home they were installed with (bug-170):\n" + diff)
 
 
+@pytest.mark.repo_guard
 def test_bug170_ac21_one_changed_script_byte_is_the_only_drift(tmp_path, monkeypatch):
     """AC-2.1: with the scripts dir a copy of the installed one with ONE byte of one script
     changed, the comparison reports that script `differs`, and nothing else: it looks at real
@@ -139,6 +141,7 @@ def test_bug170_ac21_one_changed_script_byte_is_the_only_drift(tmp_path, monkeyp
         f"expected exactly one drift line, for {name}; got:\n{diff}")
 
 
+@pytest.mark.repo_guard
 def test_bug170_the_comparison_restores_the_sandbox_and_writes_nothing(tmp_path,
                                                                        monkeypatch):
     """R2.1: the real home is restored for ONE render. After the call, `HOME` and
@@ -269,6 +272,7 @@ def _frontmatter_keys(lines: "list[str]") -> "dict[str, int]":
             if ln[:1].isalpha() and ":" in ln}
 
 
+@pytest.mark.repo_guard
 def test_every_core_frontmatter_key_is_planted():
     """G3's completeness half: a key a packaged agent carries that is neither free nor in
     CORE_KEYS has no drift plant, so a mutant freeing it would survive."""
@@ -409,6 +413,7 @@ def test_every_rostered_agent_of_this_checkout_fits_the_preload_budget(tmp_path)
 # uncomposed agent follows; at 6299c231 they said the overlay "arrives as the `<role>-local`
 # skill", and no such skill existed (B1 probe 2: check_artifacts ok=True, 7 overlays unreached).
 
+@pytest.mark.repo_guard
 def test_this_checkouts_agents_reach_their_overlays():
     from tests.test_composition import overlay_line
     agents = REPO / ".claude" / "agents"

@@ -674,6 +674,7 @@ def _executemany_sites() -> list[str]:
     return out
 
 
+@pytest.mark.repo_guard
 def test_ac5_executemany_only_in_the_helper():
     stray = sorted(f"{where} ({fn})" for fn, where in _executemany_sites() if fn not in ALLOWED)
     assert not stray, (

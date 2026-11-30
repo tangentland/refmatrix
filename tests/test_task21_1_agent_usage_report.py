@@ -312,6 +312,7 @@ def _offending_literals(path: Path, allowed_funcs: set[str]) -> list[str]:
     return bad
 
 
+@pytest.mark.repo_guard
 def test_ac7_every_reader_imports_row_provenance_and_owns_no_predicate():
     """AC-7 (mutations: each reader given its own copy of the predicate; the `malformed` rule
     moved out of row_provenance into a reader). Every reader module imports/calls

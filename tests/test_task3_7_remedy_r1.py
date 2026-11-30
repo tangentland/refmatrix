@@ -144,6 +144,7 @@ def _callees(mod_path: Path, fn_name: str) -> set:
     return out
 
 
+@pytest.mark.repo_guard
 def test_one_resolver_is_shared_by_the_cli_and_the_verbs():
     """R-B2: ONE function decides flag → env → marker → store name; both entry points
     call it (the defect was two orders that disagreed on the marker)."""

@@ -358,3 +358,110 @@ def test_without_a_runner_the_slot_runs_plain_pytest_as_before(lane_repo, tmp_pa
     assert not (_review(repo) / name).exists(), "a run directory came back from a plain run"
     assert [c[-1] for c in slots.root_calls()] == [f"/Users/{user}/lane/logs/{name}.log"], \
         slots.root_calls()
+
+
+_GUARD_CASE = '''"""bug-417 fixture: a marked repo-wide guard, and an unmarked test beside it."""
+import pytest
+
+
+@pytest.mark.repo_guard
+def test_reads_the_tree():
+    pass
+
+
+def test_not_a_guard():
+    pass
+'''
+
+
+_TRIVIAL_NODE = "tests/test_trivial.py::test_nothing"
+_GUARDS_LINE_FILE = "# local-lane repo guards added: 1 by scripts/repo-guards.py"
+_GUARDS_LINE_NODE = "# local-lane repo guards added: 0 (node-only run: not a verify run)"
+_GUARDS_LINE_NAMED = "# local-lane repo guards added: 0 by scripts/repo-guards.py"
+_GUARDS_LINE_FILTERED = "# local-lane repo guards added: 0 (filtered run: not a verify run)"
+
+
+@pytest.mark.parametrize("named,added,tally,line2", [
+    (("tests/test_trivial.py",), True, "2 passed", _GUARDS_LINE_FILE),
+    (("tests/test_trivial.py", "tests/test_guard_case.py"), False, "3 passed", _GUARDS_LINE_NAMED),
+    ((_TRIVIAL_NODE, "-x"), False, "1 passed", _GUARDS_LINE_NODE),
+    ((_TRIVIAL_NODE, "tests/test_plain_case.py"), True, "3 passed", _GUARDS_LINE_FILE),
+    (("tests/test_trivial.py", "-k", "nothing"), False, "1 passed", _GUARDS_LINE_FILTERED),
+], ids=["guard-not-named", "guard-file-named", "node-only", "node-and-file", "filtered"])
+def test_a_slot_run_carries_every_marked_repo_guard(tmp_path, named, added, tally, line2):
+    """bug-417: whatever files a group run names, the slot's pytest also gets every test marked
+    `repo_guard` at the run's sha (`scripts/repo-guards.py`), so a verify set cannot omit a
+    repo-wide guard; a guard whose file the run already names is not passed twice.
+    Amendment 3: a run whose args name no whole file (node ids only: a red, mutant or
+    seen-failing run, seconds long) gets none, and the log's second line says why; a run that
+    names one file beside node ids is a file run and gets them. The args decide, no flag.
+    bsd-0900's confirm S1: a file run with `-k`, `-m`, `--deselect` or `--ignore` would drop
+    the guards it was given yet count them on line 2, so it gets none and says it is not a
+    verify run. `fbc1ad46`: the slot runs only the named files; `6ad438ac`: a node-only run gets
+    them too; `1fc098e9`: a `-k` file run gets them."""
+    tree = sht.build(tmp_path / "repo", {"test_trivial.py": "case_trivial",
+                                         "test_plain_case.py": "case_trivial"})
+    (tree / ".venv-eval").unlink()
+    (tree / "tests" / "test_guard_case.py").write_text(_GUARD_CASE)
+    _git(tree, "init", "-q")
+    _git(tree, "add", "-A")
+    _git(tree, "commit", "-q", "-m", "guard fixture")
+    sha = _git(tree, "rev-parse", "HEAD")
+    slots = _Slots(tmp_path)
+    name = f"guards-{len(named)}-{int(added)}"
+    r = slots.run(tree, sha, name, *named, group="A")
+    assert r.returncode == 0, (r.stdout + r.stderr)[-3000:]
+    cmd = slots.slot_calls()[0][1]
+    node = "tests/test_guard_case.py::test_reads_the_tree"
+    assert (node in cmd) is added, f"guard node {'missing from' if added else 'added to'}: {cmd}"
+    log = (_review(tree) / f"{name}.log").read_text().splitlines()
+    assert log[1] == line2, f"log line 2: {log[1]!r}, want {line2!r}"
+    assert log[-1] == "exit 0" and any(tally in ln for ln in log), log[-5:]
+
+
+_UNPARSABLE_GUARD = "import pytest\n\n\n@pytest.mark.repo_guard\ndef test_broken(:\n    pass\n"
+
+
+def test_a_run_whose_repo_guards_cannot_be_listed_does_not_run(tmp_path):
+    """bug-417 (bsd-0900's confirm: the lane-level refusal no test held): when the marked
+    guards at the run's sha cannot be listed (here a marked file that does not parse), the lane
+    starts no slot, exits 2 with DID NOT RUN, and the helper names the file; it never runs a
+    verify set without its guards. The lane resolves the sha before the guard step (a bad ref
+    stops at `bad ref`), so an unlistable guard is how this refusal is reached.
+    `1fc098e9`: refused with a traceback that names no file."""
+    tree = sht.build(tmp_path / "repo", {"test_trivial.py": "case_trivial"})
+    (tree / ".venv-eval").unlink()
+    (tree / "tests" / "test_broken_guard.py").write_text(_UNPARSABLE_GUARD)
+    _git(tree, "init", "-q")
+    _git(tree, "add", "-A")
+    _git(tree, "commit", "-q", "-m", "an unparsable marked guard")
+    sha = _git(tree, "rev-parse", "HEAD")
+    slots = _Slots(tmp_path)
+    r = slots.run(tree, sha, "guards-unlisted", "tests/test_trivial.py", group="A")
+    assert r.returncode == 2 and "DID NOT RUN" in r.stderr, \
+        f"exit {r.returncode}:\n{(r.stdout + r.stderr)[-3000:]}"
+    assert "repo-guards: tests/test_broken_guard.py does not parse at" in r.stderr, r.stderr
+    assert slots.slot_calls() == [], f"a slot was started: {slots.calls()}"
+
+
+def _lanes_without_guards(scripts: "dict[str, str]") -> "list[str]":
+    """Every verify lane (`scripts/lane-*.sh` that runs pytest: CLAUDE.md `#test-discipline`
+    rule 9's two) that does not add the marked repo-wide guards through `repo-guards.py`."""
+    return sorted(n for n, t in scripts.items()
+                  if n.startswith("lane-") and "m pytest" in t and "repo-guards.py" not in t)
+
+
+@pytest.mark.repo_guard
+def test_every_verify_lane_adds_the_marked_repo_guards():
+    """bug-417: both verify lanes take the guard list from the one helper; a lane script that
+    runs pytest without it is named (planted: lane-mini.sh with the call removed).
+    `fbc1ad46`: neither lane adds them."""
+    scripts = {p.name: p.read_text(encoding="utf-8")
+               for p in sorted((_REPO / "scripts").glob("*.sh"))}
+    lanes = {n for n, t in scripts.items() if n.startswith("lane-") and "m pytest" in t}
+    assert lanes == {"lane-local.sh", "lane-mini.sh"}, lanes
+    planted = dict(scripts, **{"lane-mini.sh": scripts["lane-mini.sh"].replace(
+        "repo-guards.py", "repo-guards-gone.py")})
+    assert "lane-mini.sh" in _lanes_without_guards(planted), "the guard cannot fire"
+    assert _lanes_without_guards(scripts) == [], (
+        f"verify lanes that do not add the marked repo-wide guards: {_lanes_without_guards(scripts)}")

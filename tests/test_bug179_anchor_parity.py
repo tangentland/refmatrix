@@ -493,6 +493,7 @@ def test_ac8_spec_carries_the_two_rule_lines_upstream_and_here():
         assert SPEC_RULE_5 in text, f"{spec}: missing §5 rule line"
 
 
+@pytest.mark.repo_guard
 def test_ac8_spec_differs_from_upstream_only_in_its_id_line():
     up = _upstream()
     mine = [ln for ln in (REPO / "docs" / "gmd" / "SPEC.md").read_text().splitlines()

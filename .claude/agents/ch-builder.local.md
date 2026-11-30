@@ -36,9 +36,9 @@ code your branch changed is read from the clone's files.
   `scripts/lane-local.sh …`, in the clone's group of `scripts/lane-groups.conf`, on a committed
   sha. At most 2 runs at once per agent; never slot 7 (`rmxtest7`), which is the release full
   suite's.
-- The verify set: the task's tests, every test file importing a changed module (by grep), and
-  the nine repo guards of the `lane-verify` skill, plus `test_template_versions` once
-  `templates/VERSIONS.json` is on master.
+- The verify set: the task's tests and every test file importing a changed module (by grep);
+  the lanes add every test marked `repo_guard` (the repo-wide guards; `lane-verify`, bug-417).
+  A test you write that reads the repo's tree carries `@pytest.mark.repo_guard`.
 - Seen failing first: commit the test alone, run it on a lane at that sha, quote the E line.
 
 ## Generated files

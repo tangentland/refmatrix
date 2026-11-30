@@ -444,6 +444,11 @@ def pytest_configure(config):
         "sandbox_probe: a DELIBERATE refusal probe (task 23.0). Its touches-log lines (and its "
         "children's) name it as their owner, so AC-4's proof and the child-touch check accept "
         "them; its in-process inner-session violations are expected. Nothing else is exempt.")
+    config.addinivalue_line(
+        "markers",
+        "repo_guard: a test that reads the repo's own tree (bug-417). scripts/lane-local.sh and "
+        "lane-mini.sh add every marked test to every run (scripts/repo-guards.py), so no verify "
+        "set omits it; tests/test_repo_guards.py fails a tree reader without the mark.")
     for t in _tiering.TIERS:
         config.addinivalue_line(
             "markers", f"tier_{t}: run tier {t!r}, set on every item by tests/tiering.py::tier_of "

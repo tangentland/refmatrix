@@ -122,6 +122,7 @@ def _helper():
 
 # ---- the helper ------------------------------------------------------------------------------
 
+@pytest.mark.repo_guard
 def test_the_dev_rmx_is_the_bin_dir_of_the_interpreter_running_the_suite():
     """The interpreter running the suite IS the dev interpreter (in the main tree that is
     `.venv-eval/bin/python`; in a clone it is the same file, found through `sys.executable`,
@@ -168,6 +169,7 @@ def test_a_child_run_through_the_helper_runs_this_checkouts_code():
 
 # ---- convergence ------------------------------------------------------------------------------
 
+@pytest.mark.repo_guard
 def test_no_test_file_but_the_helper_looks_up_a_checkout_venv_bin():
     """One definition left, not two ([[feedback_converge_repeated_shapes]])."""
     found = []
@@ -273,6 +275,7 @@ def _uses_devbin(name: str, src: str) -> bool:
         _loads_devbin_by_path(via[1].read_text())
 
 
+@pytest.mark.repo_guard
 @pytest.mark.parametrize("name", ELEVEN)
 def test_each_of_the_eleven_uses_the_helper(name):
     src = (_TESTS / name).read_text()
@@ -300,6 +303,7 @@ def _skip_reasons(src: str) -> list:
     return out
 
 
+@pytest.mark.repo_guard
 @pytest.mark.parametrize("name", SKIPPING)
 def test_the_six_no_longer_skip_on_a_missing_dev_rmx(name):
     """`#t0-2-bug253`: a pinned file that uses the helper no longer skips for a missing
@@ -310,6 +314,7 @@ def test_the_six_no_longer_skip_on_a_missing_dev_rmx(name):
     assert not bad, f"tests/{name} still skips on the dev rmx: {bad!r}"
 
 
+@pytest.mark.repo_guard
 def test_the_conftest_pins_no_venv_skip_and_tests_no_checkout_venv():
     """`#t0-2-bug253`: `_CLONE_ONLY_SKIPS` holds one entry, the hooks test, under R1.1's hooks
     condition; R1.1's venv condition guards nothing and is deleted."""

@@ -28,6 +28,7 @@ import subprocess
 import sys
 import textwrap
 from pathlib import Path
+import pytest
 
 REPO = Path(__file__).resolve().parents[1]
 # A child pytest that hangs is killed here; this is a process timeout, not an assertion on time.
@@ -149,6 +150,7 @@ def test_r3_4_bug190_a_spawn_on_the_skip_path_names_its_stack(tmp_path):
         f"R3.2/R3.4: the failure does not name the stack of the spawn:\n{e}")
 
 
+@pytest.mark.repo_guard
 def test_r3_3_bug091_the_delivery_deadline_is_a_named_constant_of_at_least_30s():
     import ast
 

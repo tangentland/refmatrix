@@ -273,6 +273,7 @@ def _hand_built_gate_trees(tests_root: Path) -> list:
     return sorted(hits, key=lambda h: (h.split(":")[0], int(h.split(":")[1])))
 
 
+@pytest.mark.repo_guard
 def test_no_test_builds_a_gate_tree_by_hand(tmp_path):
     """M14, M15, M16: outside `tests/gmd_gate_tree.py` no test copies the real wrapper into a
     tree or `copytree`s the gate's dirs. The scan must see the helper's own copy, or the scan is

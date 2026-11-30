@@ -260,6 +260,7 @@ _REQUIRED_SKILLS = ("skills/brief/SKILL.md", "skills/bsd-pass/SKILL.md",
                     "practices/tdd/skills/dispatch-red-green/SKILL.md")
 
 
+@pytest.mark.repo_guard
 def test_packaged_templates_hold_no_project_specifics():
     files = _packaged_markdown() + _packaged_skills()
     names = {n for n, _ in files}
@@ -273,6 +274,7 @@ def test_packaged_templates_hold_no_project_specifics():
         "or move it to the project's overlay or profile:\n" + "\n".join(hits))
 
 
+@pytest.mark.repo_guard
 @pytest.mark.parametrize("line,pattern", [
     ("Effort by role, as ruled in L362.", None),
     ("Deploy: see ~/refmatrix/somewhere.", "~/refmatrix")])
@@ -411,6 +413,7 @@ def missing_cores_and_commands(names) -> "list[str]":
                    | {f"commands/{c}.md" for c in _iu.SDD_COMMANDS}) - set(names))
 
 
+@pytest.mark.repo_guard
 def test_packaged_agents_and_commands_hold_no_stack_term():
     files = _packaged_markdown()
     names = {n for n, _ in files}
@@ -547,6 +550,7 @@ def dispatch_problems(files: "dict[str, str]") -> "list[str]":
     return out
 
 
+@pytest.mark.repo_guard
 def test_packaged_dispatch_graph_has_no_self_dispatch_cycle_or_unknown_type():
     """bsd-0900 S3 (bug-409), the class: no packaged type dispatches itself, no dispatch cycle,
     every named type exists. The graph is read from the real package and is not empty (the
@@ -589,6 +593,7 @@ _DISPATCH_PLANTS = [
 ]
 
 
+@pytest.mark.repo_guard
 @pytest.mark.parametrize("plants,want", _DISPATCH_PLANTS)
 def test_dispatch_graph_guard_fails_on_a_planted_dispatch(plants, want):
     """The guard's must-fail cases, planted in the real packaged texts: a self-dispatch, a
@@ -612,6 +617,7 @@ _TERM_PLANTS = ([pytest.param(pat, sample, id=pat) for pat, sample in STACK_TERM
                    for n in packaged_pack_names() for form in pack_terms(n)])
 
 
+@pytest.mark.repo_guard
 @pytest.mark.parametrize("label,sample", _TERM_PLANTS)
 def test_stack_term_guard_fails_on_a_planted_line(label, sample):
     """AC-1's must-fail case: each term, planted on one line in the middle of a real core, is
@@ -638,6 +644,7 @@ _PACK_FORM_PLANTS = [
 ]
 
 
+@pytest.mark.repo_guard
 @pytest.mark.parametrize("line,label", _PACK_FORM_PLANTS,
                          ids=[c[0][:28] for c in _PACK_FORM_PLANTS])
 def test_stack_term_guard_reads_a_pack_by_its_forms(line, label):
@@ -921,6 +928,7 @@ _PLANT_REL = "skills/self-audit/SKILL.md"
 _version_above = _iu.version_above
 
 
+@pytest.mark.repo_guard
 @pytest.mark.parametrize("case", ["repo", "stamp-keeps-sha", "unreadable-table",
                                   "seeded-0880", "history-row"] + _VERSION_PLANTS)
 def test_template_versions(case, tmp_path):

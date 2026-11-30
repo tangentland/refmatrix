@@ -24,8 +24,8 @@ Effort is `medium` by role (L362).
   sha. At most 2 runs at once; never slot 7 (`rmxtest7`) except for the release full suite,
   which runs there with `LANE_GROUP=FULL`, one run at a time (`workflow/ORCHESTRATION.md`
   `#full-suite`).
-- The verify set carries the nine repo guards of the `lane-verify` skill, plus
-  `test_template_versions` once `templates/VERSIONS.json` is on master.
+- The repo-wide guards ride every run: the lanes add each test marked `repo_guard` (the
+  `lane-verify` skill, bug-417); a verify set names only the task's tests and the importers.
 - A run that crawls with little CPU: check `pmset -g` for battery and sleep before blaming load.
 
 ## The comparison

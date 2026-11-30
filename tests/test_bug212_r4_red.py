@@ -47,6 +47,9 @@ from pathlib import Path
 
 import pytest
 
+# bug-417: a repo-wide guard; every lane run carries the file (scripts/repo-guards.py)
+pytestmark = pytest.mark.repo_guard
+
 from refmatrix import daemon as dm
 from refmatrix import store as store_mod
 from refmatrix.store import WRITER_CATALOG_FILES, Store

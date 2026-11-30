@@ -39,6 +39,9 @@ from pathlib import Path
 
 import pytest
 
+# bug-417: a repo-wide guard; every lane run carries the file (scripts/repo-guards.py)
+pytestmark = pytest.mark.repo_guard
+
 REPO = Path(__file__).resolve().parents[1]
 TESTS = REPO / "tests"
 ALLOW = TESTS / "wallclock_allow.json"

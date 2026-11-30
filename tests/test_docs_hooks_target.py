@@ -1,9 +1,11 @@
 """plan-2 #b-3: the docs name the file install-hooks actually writes."""
 from pathlib import Path
+import pytest
 
 REPO = Path(__file__).resolve().parents[1]
 
 
+@pytest.mark.repo_guard
 def test_docs_name_settings_json_and_the_check():
     readme = (REPO / "README.md").read_text()
     integ = (REPO / "docs" / "INTEGRATION.md").read_text()

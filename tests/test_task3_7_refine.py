@@ -115,6 +115,7 @@ def test_the_project_filter_is_not_named_project():
         "list", "show"}
 
 
+@pytest.mark.repo_guard
 @pytest.mark.parametrize("path", [("refine", "accept"), ("refine", "reject")])
 def test_accept_and_reject_are_the_operator_gate_with_a_code_checked_reason(path):
     cat, reason = verbs.LEGACY_UNPAIRED[path]

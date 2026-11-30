@@ -336,6 +336,7 @@ def _deleting_functions():
     return out
 
 
+@pytest.mark.repo_guard
 def test_no_src_path_unlinks_the_legacy_queue_or_a_spool_file_but_drain_and_the_sweep():
     """Allowed: the curator `drain(token)` and the daemon's startup `*.tmp` sweep —
     functions whose name says so (`drain` / `sweep`). Everything else that deletes or
@@ -443,6 +444,7 @@ def test_cli_drain_form_prints_the_summary_within_limit_and_keeps_what_it_did_no
 # ---- the gmd-curator flow carries the token (r5 S1) ------------------------------
 
 
+@pytest.mark.repo_guard
 @pytest.mark.parametrize("rel", ["src/refmatrix/templates/agents/gmd-curator.md",
                                  ".claude/agents/gmd-curator.md"])
 def test_the_gmd_curator_flow_snapshots_with_json_and_drains_by_token(rel):

@@ -10,6 +10,7 @@ It plants a 3,001-line member, so it is seen to fire on input the real tree does
 from __future__ import annotations
 
 from pathlib import Path
+import pytest
 
 REPO = Path(__file__).resolve().parents[1]
 CLI_PKG = REPO / "src" / "refmatrix" / "cli"
@@ -26,6 +27,7 @@ def over_ceiling(pkg: Path, ceiling: int = CEILING) -> "list[str]":
     return out
 
 
+@pytest.mark.repo_guard
 def test_no_cli_member_is_over_the_ceiling():
     assert over_ceiling(CLI_PKG) == []
 

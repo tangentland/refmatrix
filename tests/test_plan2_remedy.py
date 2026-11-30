@@ -262,6 +262,7 @@ def test_no_claude_apply_then_check_is_clean(tmp_path):
 # a real pid + a real silent socket, no patches.)
 
 
+@pytest.mark.repo_guard
 def test_intuition_doc_describes_the_shipped_stop_hook():
     text = (Path(__file__).resolve().parents[1] / "docs" / "hooks" / "intuition-style-hooks.md").read_text()
     assert "Phase C4" not in text and "out of scope" not in text

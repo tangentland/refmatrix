@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import re
 from pathlib import Path
+import pytest
 
 REPO = Path(__file__).resolve().parents[1]
 README = REPO / "README.md"
@@ -25,11 +26,13 @@ def _cited_mrr(text: str) -> str:
     return m.group(1)
 
 
+@pytest.mark.repo_guard
 def test_readme_and_performance_cite_the_artifact_path():
     assert ARTIFACT in README.read_text()
     assert ARTIFACT in PERF.read_text()
 
 
+@pytest.mark.repo_guard
 def test_artifact_exists_and_was_written_by_the_harness():
     p = REPO / ARTIFACT
     assert p.exists(), f"{ARTIFACT} missing — run eval/production/csn_code.py --out {ARTIFACT}"
@@ -43,6 +46,7 @@ def test_artifact_exists_and_was_written_by_the_harness():
     assert d["git_sha"] and d["refmatrix_version"] and d["generated_at"]
 
 
+@pytest.mark.repo_guard
 def test_cited_figure_matches_the_artifact():
     d = json.loads((REPO / ARTIFACT).read_text())
     want = f"{d['metrics']['MRR@10']:.3f}"
@@ -50,6 +54,7 @@ def test_cited_figure_matches_the_artifact():
     assert _cited_mrr(PERF.read_text()) == want
 
 
+@pytest.mark.repo_guard
 def test_partial_run_is_named_in_the_docs():
     d = json.loads((REPO / ARTIFACT).read_text())
     readme = README.read_text()
@@ -119,6 +124,7 @@ def _lme_value(d: dict, surface: str, mode: str, metric: str) -> str:
     return f"{v:.3f}"
 
 
+@pytest.mark.repo_guard
 def test_longmemeval_artifact_carries_its_provenance():
     d = _lme_artifact()
     prov = d["_provenance"]
@@ -135,6 +141,7 @@ def test_longmemeval_artifact_carries_its_provenance():
         assert entry["_meta"]["n_questions"] == 120, key
 
 
+@pytest.mark.repo_guard
 def test_longmemeval_table_cites_every_surface_and_cell():
     d = _lme_artifact()
     surfaces = {k.split("/", 1)[0] for k in d if not k.startswith("_")}
@@ -187,6 +194,7 @@ def _rerank_label_violations(text: str, surface: str, n: int, total: int) -> lis
     return bad
 
 
+@pytest.mark.repo_guard
 def test_longmemeval_rerank_rows_carry_their_reranked_fraction():
     d = _lme_artifact()
     for surface in LME_RERANK_SURFACES:

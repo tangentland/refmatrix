@@ -183,6 +183,7 @@ from tests import transport_guard as _tg  # noqa: E402
 _second_classifiers = _tg.second_classifiers
 
 
+@pytest.mark.repo_guard
 def test_no_site_words_a_daemon_transport_error_itself():
     """AC-5 / AC-R10-4. At 1081a05 the widened guard names `cli.py:1341`
     (focus summarize --promote, through `_memory_daemon_call`) and
@@ -769,6 +770,7 @@ _SPEC_37 = (_REPO / "workflow" / "finished" / "plans" / "plan-3-verbs-parity-tas
             / "task-3.7-verb-it-backlog.md")
 
 
+@pytest.mark.repo_guard
 def test_the_backlog_families_partition_and_are_anchored_in_the_spec():
     spec = _SPEC_37.read_text()
     union: set = set()
@@ -835,6 +837,7 @@ def test_batch_b_paths_are_twins_of_their_decided_verb_and_left_legacy():
     assert not bad, "\n" + "\n".join(bad)
 
 
+@pytest.mark.repo_guard
 def test_pairs_show_is_re_decided_as_harness_with_a_true_reason():
     """#fam-graph-read-pairs / AC-family 2: a re-decided path moves to its category
     and its reason no longer says verb-it. Code check behind the reason: no template,
@@ -871,6 +874,7 @@ _DECIDED = {
 }
 
 
+@pytest.mark.repo_guard
 def test_the_decisions_mirror_the_families_and_the_spec_table():
     """AC-G2: the decision map covers exactly the 49 paths, family by family, and
     45 are verbed + 4 re-decided (#decisions-count)."""
@@ -918,6 +922,7 @@ def test_the_verb_it_category_is_gone():
         verbs._legacy("verb-it", "probe", ("zz-probe",))
 
 
+@pytest.mark.repo_guard
 def test_the_deferral_registry_points_the_backlog_at_task_3_7():
     text = (_REPO / "workflow" / "deferral_registry.md").read_text()
     assert "[[task-3.7-verb-it-backlog]]" in text
@@ -1037,6 +1042,7 @@ def test_cli_and_verbs_both_use_the_shared_detector(monkeypatch):
 
 # ---- #r10-amend M1: bug-135's registry row is closed ------------------------
 
+@pytest.mark.repo_guard
 def test_bug_135_is_not_left_open_in_the_registry():
     rows = [ln for ln in (_REPO / "workflow" / "bug_registry.md").read_text().splitlines()
             if ln.startswith("| bug-135 |")]

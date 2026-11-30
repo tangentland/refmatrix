@@ -8,6 +8,11 @@ import json
 import re
 from pathlib import Path
 
+import pytest
+
+# bug-417: a repo-wide guard; every lane run carries the file (scripts/repo-guards.py)
+pytestmark = pytest.mark.repo_guard
+
 TESTS = Path(__file__).resolve().parent
 ALLOW = TESTS / "round_named_allow.json"
 # `_r<digits>` or `_red` as a name component, `remedy` anywhere, `test_bug<digits>` prefix.

@@ -402,6 +402,7 @@ def _funcs_named(path: Path, pred):
             if isinstance(f, (ast.FunctionDef, ast.AsyncFunctionDef)) and pred(f.name)]
 
 
+@pytest.mark.repo_guard
 def test_no_timeline_code_swallows_an_exception_or_opens_the_writer():
     """C8 + #fam-graph-read: the two `except Exception: pass` blocks and the direct
     `Store(...)` open in `_iter_session_memories` are gone."""
@@ -422,6 +423,7 @@ def test_no_timeline_code_swallows_an_exception_or_opens_the_writer():
 # ---- the gmd-curator `top mentions` lines → `rmx primer` (r1 M3) ------------------------
 
 
+@pytest.mark.repo_guard
 @pytest.mark.parametrize("rel", ["src/refmatrix/templates/agents/gmd-curator.md",
                                  ".claude/agents/gmd-curator.md"])
 def test_gmd_curator_no_longer_teaches_top_mentions(rel):
