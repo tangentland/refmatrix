@@ -237,6 +237,154 @@ def test_a_compiling_brief_never_plans_under_the_mirror_use_lock(tmp_path, monke
     assert (out.get("stats") or {}).get("by_class", {}).get("corroborated") == 1, out.get("stats")
 
 
+# ---- the class: a long read never runs under the mirror lock (bsd-267 B1) ----------------
+#
+# PATTERN bsd-pattern-long-read-under-the-mirror-lock (3 sightings: r9 #b-2 the context rerank,
+# t05 r1 s-1 the compiling brief, 267-B1 the memory-index graph). Every daemon op that reads
+# through `_read_with_fallback`, directly or through a daemon helper, is found by a census of
+# `daemon.OPS` (not a hand list) and is timed on a copy of the live catalog before it may run on
+# the shared mirror: an op measured at LONG_MS or more runs with `private=True`, which the probe
+# below checks, op by op, on a real daemon shell.
+
+# Each census op's read, timed on a mirror the daemon's own `_MemMirror` loader built from a copy
+# of the live catalog (2026-11-30, task 26.7, best of 3, ms; `memory_recall` is its two mirror
+# reads, the prefilter and the cue lookup; the model call runs outside them). "private" marks
+# an op private before this table (r9 #b-2): it is probed below all the same.
+LIVE_COPY_MS = {
+    "context": "private",
+    "graph_recall": "private",
+    "describe": 10,
+    "memory_brief": 651,
+    "memory_facets": 2,
+    "memory_get": 1,
+    "memory_index_graph": 2235,
+    "memory_iter": 7,
+    "memory_recall": 90,
+    "memory_recent": 4,
+    "memory_score": 2,
+    "memory_search": 6,
+    "stats": 124,
+    "subject_leaves": 11,
+    "subject_list": 39,
+    "top_concepts": 416,
+}
+LONG_MS = 250
+# How each op that must be private runs on the test daemon below: its args, and the daemon
+# attributes its non-read steps need (the reranker is off; the model call is skipped).
+PRIVATE_OP_RUN = {
+    "context": ({"ref": "alpha_only", "partition": "pa", "format": "json",
+                 "grep_backstop": False},
+                {"_maybe_rerank": lambda args: False, "_request_snapshot": lambda: None}),
+    "graph_recall": ({"partition": "pa", "query": "alpha_only", "no_dense": True,
+                      "symbolic": [1]},
+                     {"_embedder": None, "partition": None}),
+    "memory_brief": ({"partition": "pa"}, {}),
+    "memory_index_graph": ({"partition": "pa"}, {}),
+    "top_concepts": ({"partition": "pa", "n": 5}, {}),
+}
+
+
+def _read_census(sources: dict, ops: dict) -> list:
+    """The ops that read through `_read_with_fallback`: `sources` maps each daemon function
+    name to its source, `ops` maps an op to its function name. A function reads when it calls
+    `_read_with_fallback` or a function that reads (the closure), so a helper such as
+    `_store_health` (the `stats` op's health leg) is not a way around the census."""
+    import re
+    reads = {"_read_with_fallback"}
+    grew = True
+    while grew:
+        grew = False
+        for name, src in sources.items():
+            if name not in reads and any(re.search(rf"\b{re.escape(r)}\(", src) for r in reads):
+                reads.add(name)
+                grew = True
+    return sorted(op for op, fname in ops.items() if fname in reads)
+
+
+def _daemon_read_census() -> list:
+    import inspect
+    from refmatrix import daemon as dm
+    sources = {n: inspect.getsource(f) for n, f in vars(dm).items()
+               if inspect.isfunction(f) and f.__module__ == dm.__name__}
+    return _read_census(sources, {op: getattr(fn, "__name__", "") for op, fn in dm.OPS.items()})
+
+
+def test_every_read_op_is_timed_on_the_live_catalog():
+    """A new read op is timed on a copy of the live catalog before it may run on the shared
+    mirror, and every op measured long is probed below. Planted must-fail: an op that reads
+    through a helper, unknown to the table, is named."""
+    planted = _read_census(
+        {"_read_with_fallback": "def _read_with_fallback(d, p, fn):\n    ...",
+         "_helper": "def _helper(d):\n    return _read_with_fallback(d, None, len)",
+         "_op_new": "def _op_new(d, args):\n    return _helper(d)",
+         "_op_write": "def _op_write(d, args):\n    return None"},
+        {"new": "_op_new", "write": "_op_write"})
+    assert planted == ["new"]
+    assert [op for op in planted if op not in LIVE_COPY_MS] == ["new"]
+    census = _daemon_read_census()
+    assert "stats" in census, census          # the helper-reached reader
+    assert [op for op in census if op not in LIVE_COPY_MS] == [], census
+    assert sorted(LIVE_COPY_MS) == census, "the table names an op the census no longer finds"
+    must_be_private = sorted(op for op, ms in LIVE_COPY_MS.items()
+                             if ms == "private" or ms >= LONG_MS)
+    assert must_be_private == sorted(PRIVATE_OP_RUN), must_be_private
+
+
+def _observe_mirror(monkeypatch, d) -> list:
+    """A CALL-THROUGH observer on `_read_with_fallback` (the real routing still runs): each
+    `fn` it is handed first tries the mirror's use-lock, non-blocking, from a second thread, and
+    records whether it was free. Registered in `workflow/test_mock_registry.md`."""
+    from refmatrix import daemon as dm
+
+    real = dm._read_with_fallback
+    free: list = []
+
+    def probe() -> None:
+        got: list = []
+
+        def run():
+            lk = d._mem_mirror.acquire_use()
+            ok = lk.acquire(blocking=False)
+            got.append(ok)
+            if ok:
+                lk.release()
+
+        t = threading.Thread(target=run)
+        t.start()
+        t.join()
+        free.append(got[0])
+
+    def observed(dd, partition, fn, **kw):
+        def wrapped(store):
+            probe()
+            return fn(store)
+        return real(dd, partition, wrapped, **kw)
+
+    monkeypatch.setattr(dm, "_read_with_fallback", observed)
+    return free
+
+
+@pytest.mark.parametrize("op", sorted(PRIVATE_OP_RUN))
+def test_a_long_read_op_holds_no_mirror_lock(tmp_path, monkeypatch, op):
+    """Every op the live-copy table measures at LONG_MS or more (and every op private before
+    it) runs on a real daemon shell (real DuckDB, a real `_MemMirror`) with the observer: the
+    mirror's use-lock is free while its read runs. Planted must-fail: the same observer on a
+    read that is not private sees the lock held."""
+    from refmatrix import daemon as dm
+
+    d, s = _daemon(tmp_path)
+    args, attrs = PRIVATE_OP_RUN[op]
+    for k, v in attrs.items():
+        setattr(d, k, v)
+    free = _observe_mirror(monkeypatch, d)
+    dm._read_with_fallback(d, "pa", lambda st: None)
+    assert free == [False], "the probe cannot see a held mirror lock"
+    free.clear()
+    dm.OPS[op](d, dict(args))
+    s.close()
+    assert free and all(free), (op, free)
+
+
 # ---- #b-2 ----------------------------------------------------------------
 
 class _Client:

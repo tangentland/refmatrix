@@ -904,6 +904,9 @@ def test_save_state_and_the_bridge_never_pass_the_allowance(tmp_path):
                                              memory_only=False, read_graph=lambda: graph)
     assert "untouched" in res["report"], res
     assert {p.relative_to(mem): p.read_bytes() for p in mem.rglob("*") if p.is_file()} == before
+    # bsd-267 M6 (bug-430): the bridge's line says the refusal only.
+    line = ingest_gmd.render_memory_index_line(res)
+    assert "untouched" in line and "regenerated" not in line, line
 
 
 ALLOWANCE_RE = re.compile(r"allow_shrink\s*=\s*(?!False\b)(?!allow_shrink\b)\w+")
@@ -1036,26 +1039,27 @@ def test_an_unmarked_dir_gets_heads_files_and_save_state_asks_no_daemon(memdir, 
     assert not (memdir / SNAP).exists() and not (memdir / ".memory_index.lock").exists()
 
 
-@pytest.mark.xfail(strict=True, reason="29.5 merge")
 @pytest.mark.parametrize("flags", [[], ["--check"], ["--allow-shrink"]])
 def test_rmx_memory_index_and_its_flags_run_through_the_cli(memdir, flags):
-    """bsd-267-early B5: `rmx memory index <memdir>`, `--check` and `--allow-shrink` (one
-    write, the counts and names printed, a following plain run refused) go into
-    `cli/memory_cmds.py` after 29.5 moves the memory group (R9)."""
+    """bsd-267-early B5 (AC-B5): `rmx memory index <memdir>`, `--check` and `--allow-shrink`
+    (one write, the counts and names printed, a following plain run refused) in
+    `cli/memory_cmds.py`. bsd-267 M6 (bug-430): a refused write exits 1, a written one 0."""
     from click.testing import CliRunner
     from refmatrix import cli as cli_mod
 
     _shrink_fixture(memdir)
+    old_index = (memdir / "MEMORY.md").read_text()
     r = CliRunner().invoke(cli_mod.main, ["memory", "index", str(memdir), *flags])
-    assert r.exit_code in (0, 1), r.output
     if flags == ["--allow-shrink"]:
+        assert r.exit_code == 0, r.output
         assert "40 -> 15 content lines" in r.output, r.output
+        (memdir / "MEMORY.md").write_text(old_index)
         again = CliRunner().invoke(cli_mod.main, ["memory", "index", str(memdir)])
-        assert "untouched" in again.output, again.output
+        assert again.exit_code == 1 and "untouched" in again.output, again.output
     elif flags == ["--check"]:
-        assert "MEMORY.md" in r.output, r.output
+        assert r.exit_code == 1 and "MEMORY.md" in r.output, r.output
     else:
-        assert "untouched" in r.output, r.output
+        assert r.exit_code == 1 and "untouched" in r.output, r.output
 
 
 def test_the_allowance_is_a_flag_of_the_module_entry_point(memdir, capsys):
@@ -1262,6 +1266,11 @@ SYN_BUDGET = 6000
 SYN_HEAD_INLINE = 51
 # Four more live subjects over the rest notes, so the named count can show AC-1's ratio.
 SYN_TOPICS = {f"topic {c}": SYN_REST[20 + 10 * i:30 + 10 * i] for i, c in enumerate("abcd")}
+# bsd-267 M3 (bug-427): ANOTHER partition of the same store holds memories named like two live
+# rest notes, one superseded there and one encoded as a unit there. The graph of the memory
+# partition is keyed by memory name, so an unscoped edge read takes both lines away here.
+SYN_TWIN_PART = "memory-twin"
+SYN_TWINS = {"superseded": SYN_REST[40], "encoded": SYN_REST[41]}
 
 
 def _build_syn(**daemon_env):
@@ -1306,6 +1315,12 @@ def _build_syn(**daemon_env):
                                         metadata={"compiled_by": "test", **meta})
                 for leaf in ids(names):
                     st.link_part_of(leaf, int(rec["id"]))
+        with st.with_partition(SYN_TWIN_PART):
+            tw = {n: st.add_memory(n, "a twin in another partition", mtype="project")
+                  for n in (*SYN_TWINS.values(), "twin_successor")}
+            st.link("supersedes", tw["twin_successor"], tw[SYN_TWINS["superseded"]])
+            st.add_pending_ref(tw[SYN_TWINS["encoded"]], "encoded-as", "unit-twin",
+                               ref="unit-twin", file="twin.md", line=1)
     finally:
         st.close()
     d = h.SandboxDaemon(root, RMX_NO_EMBED_WARMUP="1", **daemon_env)
@@ -1367,10 +1382,19 @@ def test_the_graph_op_reads_supersedes_through_supersede_py_and_marks_subjects(s
     edges are mapped by `supersede.py` (bug-325) -- a plain target and an `X#root` target are
     the memory, a SECTION target is not -- and `encoded-as` is the memory's own edge. S3: the
     curated-inbound set is exact (an impression's and a save-state's edges do not count; an
-    `amends` target counts and keeps its line)."""
+    `amends` target counts and keeps its line). bsd-267 M3 (bug-427): the edges are read from
+    THIS partition only -- a twin memory of the same name superseded or encoded in another
+    partition keeps its line here -- and the edges mapped to no memory (the SECTION target) are
+    counted and reach `--check-reach`'s report, never discarded."""
+    from tests import task21_1_support as h
+
     root, mem, part = syn_store
     g = _graph(root, part)
     assert g["no_line"] == SYN_NO_LINE, g["no_line"]
+    assert g["skipped_edges"] >= 1, g.get("skipped_edges")
+    mi.write(mem, graph=g, max_chars=10 ** 6)
+    r = h.run_rmx(["memory", "index", "--check-reach", str(mem)], root=root, timeout=600)
+    assert f"{g['skipped_edges']} edge(s) mapped to no memory" in r.stdout, r.stdout[-2000:]
     subj = {s["slug"]: s for s in g["subjects"]}
     assert sorted(subj["daemon_ops"]["members"]) == SYN_MEMBERS, subj
     assert subj["pattern_pattern_stuff"]["scope"] == "pattern", subj
@@ -1426,7 +1450,12 @@ def test_check_reach_follows_every_printed_route_literally(syn_store):
     rep = mi.check_reach(mem, root=root)
     assert rep.ok and rep.missing == [] and rep.failed == [], rep
     assert rep.exempt == SYN_NO_LINE, rep
-    assert rep.checked == len(mi.collect(mem)), rep
+    # bsd-267 M4 (bug-428): `checked` counts the memories a route had to return -- on disk,
+    # not named inline, not exempt -- observed, not `len(disk)` by construction.
+    g0 = json.loads((mem / SNAP).read_text())
+    routed = ({e.id for e in mi.collect(mem)} - set(SYN_NO_LINE)
+              - mi.named_ids(mem, text.splitlines(), graph={**g0, "subjects": []}))
+    assert routed and rep.routed == sorted(routed) and rep.checked == len(routed), rep
     runnable = [ln for v in cases.values() for ln in v
                 if mi.ROUTES[mi._route_class(ln)].match(ln).groupdict().get("cmd")]
     assert len(rep.commands) == len(runnable), rep
@@ -1578,15 +1607,27 @@ def test_the_bridge_renders_from_the_writers_graph_after_its_last_write(syn_fres
     assert snap["no_line"].get(target) == "superseded by feedback_newest", snap["no_line"]
 
 
+# bsd-267 B4: how long past save-state's own budget the hung case keeps the daemon stopped. A
+# save-state inside its deadline has rendered and exited by then (the gate returns at its exit,
+# so a passing run never waits this out); one that ignores the deadline is still waiting on the
+# daemon, which then answers it. Generous, so a loaded lane's CLI start cannot reach it.
+GATE_MARGIN_S = 20.0
+
+
 @pytest.mark.parametrize("state", ["held-writer", "hung", "down"])
 def test_save_state_is_bounded_when_the_daemon_cannot_answer(tmp_path, state):
     """bsd-267-early B3: the graph call runs once (`retries=0`) inside what save-state's
-    deadline leaves, and the lock wait too; the handoff file and the index always land within
-    the budget (`--timeout 3`, the command's own knob). A held writer does not stop the read
-    (it is lock-free over the replica: busy is not absent), so the index takes the fresh graph.
-    A daemon that answers nothing -- a real daemon process stopped with SIGSTOP, its socket
-    still accepting -- and a daemon that is down each give the last snapshot plus the note.
-    Mutation: a default `daemon.call` (60 s x 3), killed by the hung case."""
+    deadline leaves, and the lock wait too (`--timeout 3`, the command's own knob). A held
+    writer does not stop the read (it is lock-free over the replica: busy is not absent), so the
+    index takes the fresh graph. A daemon that is down gives the last snapshot plus the note.
+
+    bsd-267 B4: the hung case is a discriminator that reads no clock. A real daemon process is
+    stopped with SIGSTOP (its socket still accepting) and resumed with SIGCONT only after the
+    save-state exits or GATE_MARGIN_S past its budget, whichever comes first. A save-state that
+    keeps its deadline rendered from the snapshot, with the note, before the daemon could
+    answer; one that ignores it takes the daemon's late, fresh graph and renders no note.
+    Mutations: a default `daemon.call` (60 s x 3); bsd's `0f317734`, a graph read that waits
+    30 s whatever the deadline."""
     import signal
 
     from refmatrix import daemon as dm
@@ -1625,17 +1666,39 @@ def test_save_state_is_bounded_when_the_daemon_cannot_answer(tmp_path, state):
             run(fresh=True)
             assert hd.is_held()
             return
+        import uuid
+
+        from refmatrix import stm as stm_mod
+        from tests import task21_1_support as h
+
+        sess = f"b267{uuid.uuid4().hex[:6]}"
+        stm_mod.Stm(root, sess).record("input", "save the session while the daemon hangs")
         os.kill(hd.pid, signal.SIGSTOP)
         try:
-            run(fresh=False)
+            p = subprocess.Popen(
+                [h.rmx_bin(), "save-state", "-s", sess, "--memory-dir", str(mem), "--no-lint",
+                 "--no-sync", "--timeout", str(budget)],
+                env=h.rmx_env(root, RMX_SESSION=sess), cwd=str(root.parent),
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+            try:
+                p.wait(timeout=budget + GATE_MARGIN_S)
+            except subprocess.TimeoutExpired:
+                pass                      # still waiting on the daemon: it answers from here
         finally:
             os.kill(hd.pid, signal.SIGCONT)
+        out, err = p.communicate(timeout=HANG_GUARD_S)
+        assert p.returncode == 0, err[-2000:]
+        assert list(mem.rglob("savestate_*.md")), "no handoff file"
+        text = (mem / "MEMORY.md").read_text()
+        assert "- index note: no daemon graph at the last write" in text, (
+            "the graph read outlived save-state's deadline and took the daemon's late answer",
+            err[-2000:])
+        assert "- **daemon ops** (15 memories)" in text, text
 
 
-@pytest.mark.xfail(strict=True, reason="29.5 merge")
 def test_rmx_memory_index_check_reach_runs_through_the_cli(syn_store, monkeypatch):
-    """R4's command, `rmx memory index --check-reach`: added to `cli/memory_cmds.py` after 29.5
-    moves the memory group (R9; brief build-267 #where)."""
+    """R4's command, `rmx memory index --check-reach`, in `cli/memory_cmds.py` (AC-B5; R9,
+    brief build-267 #where)."""
     from click.testing import CliRunner
     from refmatrix import cli as cli_mod
 
@@ -1644,3 +1707,106 @@ def test_rmx_memory_index_check_reach_runs_through_the_cli(syn_store, monkeypatc
     r = CliRunner().invoke(cli_mod.main, ["memory", "index", "--check-reach", str(mem)])
     assert r.exit_code == 0, r.output
     assert "exempt" in r.output and "feedback_old" in r.output, r.output
+
+
+def _prose_refusal_fixture(d: Path) -> None:
+    """An organised dir whose MEMORY.md carries hand-written prose over three quarters of the
+    char budget: the render refuses (26.1 AC-5's share rule)."""
+    _subject_fixture(d)
+    mi.write(d)
+    prose = "".join(f"Hand-written prose line {i:03d}, kept by the render and counted. "
+                    f"{'x' * 30}\n" for i in range(260))
+    assert len(prose) > (1 - mi.MIN_ENTRY_SHARE) * mi.MAX_INDEX_CHARS
+    (d / "MEMORY.md").write_text(prose + (d / "MEMORY.md").read_text())
+
+
+@pytest.mark.parametrize("refusal", ["shrink", "prose"])
+def test_a_refused_save_state_render_says_which_save_state_the_index_does_not_name(
+        tmp_path, refusal):
+    """bsd-267 B2 (26.3 AC-5 on the path production runs; AC-S4): through `rmx save-state`
+    (daemon down), a render the shrink guard or the carried prose refuses leaves MEMORY.md
+    byte-identical, and the command SAYS that the index does not name the save-state it just
+    wrote, by id, with the refusal. `compose_save_state` writes `savestates/<id>.md` before the
+    index step, so the empty-dir needle is never what production takes."""
+    root = Path(os.environ["REFMATRIX_ROOT"])
+    mem = tmp_path / "mem"
+    mem.mkdir()
+    if refusal == "shrink":
+        _shrink_fixture(mem)
+    else:
+        _prose_refusal_fixture(mem)
+    before = (mem / "MEMORY.md").read_bytes()
+    r, _t = _save_state(root, mem, "--no-sync", "--timeout", "3")
+    assert r.returncode == 0, r.stderr[-2000:]
+    saves = sorted(p.stem for p in (mem / "savestates").glob("savestate_*.md"))
+    assert len(saves) == 1, saves
+    assert (mem / "MEMORY.md").read_bytes() == before
+    said = [ln for ln in r.stdout.splitlines() if f"does not name {saves[0]}" in ln]
+    assert said, (r.stdout[-2000:], r.stderr[-2000:])
+    assert ("content lines" if refusal == "shrink" else "prose") in said[0], said
+
+
+def test_the_daemon_down_bridge_renders_from_its_own_stores_graph(syn_fresh):
+    """bsd-267 B3 (bug-421; spec #early-look AC-B1, the CLI in-process half): with the daemon
+    down, `rmx ingest-gmd --as-memory` over the marked dir renders the index from the graph of
+    the store it just wrote -- a memory superseded this batch loses its line and the index
+    carries no snapshot note. Mutation: the in-process bridge writing with no graph."""
+    from tests import task21_1_support as h
+
+    root, mem, part, d = syn_fresh()
+    target = SYN_FEEDBACK[6]
+    assert f"](feedback/{target}.md)" in (mem / "MEMORY.md").read_text()
+    d.stop()
+    _gm(mem, "feedback", "feedback_newest_down", title="Newest rule, daemon down",
+        mtype="feedback", body="the newest rule, bridged in-process",
+        rels=[("supersedes", target)])
+    r = h.run_rmx(["ingest-gmd", "--as-memory", str(mem)], root=root, timeout=600)
+    assert r.returncode == 0, (r.stdout[-2000:], r.stderr[-2000:])
+    text = (mem / "MEMORY.md").read_text()
+    assert f"{target}.md" not in text, text
+    assert "](feedback/feedback_newest_down.md)" in text, text
+    assert "- index note: " not in text, text
+    snap = json.loads((mem / SNAP).read_text())
+    assert snap["source"] == "daemon" and snap["no_line"].get(target), snap.get("no_line")
+
+
+# bsd-267 B5: each refusal of `_write_organised` whose table row prints a command is triggered
+# here, and the command it prints is run LITERALLY.
+REMEDY_TRIGGERS = {"shrink": _shrink_fixture}
+REMEDY_RE = re.compile(r"run once: (?P<cmd>rmx \S.*)$")
+
+
+def test_every_refusal_remedy_runs_as_printed(tmp_path):
+    """bsd-267 B5 (hint-route-not-followed): `_write_organised`'s refusal lines are ONE table
+    (`memory_index.REFUSALS`); every row that prints a command is triggered here through
+    `rmx memory index`, the printed command is run as printed (the reader's `rmx`), ONE write
+    goes through, and the next plain run, over the same old index, refuses again. Planted
+    must-fail: a row with a command this test has no trigger for."""
+    import shlex
+
+    from tests import task21_1_support as h
+    from tests.timing import HANG_GUARD_S
+
+    rows = {k: r for k, r in mi.REFUSALS.items() if r.command}
+    assert sorted(rows) == sorted(REMEDY_TRIGGERS), (sorted(rows), sorted(REMEDY_TRIGGERS))
+    planted = {**rows, "planted": mi.Refusal("planted {x}", "rmx planted {memdir}")}
+    assert sorted(k for k, r in planted.items() if r.command) != sorted(REMEDY_TRIGGERS)
+    root = Path(os.environ["REFMATRIX_ROOT"])
+    for key, make in REMEDY_TRIGGERS.items():
+        mem = tmp_path / f"mem-{key}"
+        mem.mkdir()
+        make(mem)
+        old_index = (mem / "MEMORY.md").read_text()
+        r = h.run_rmx(["memory", "index", str(mem)], root=root, timeout=HANG_GUARD_S)
+        assert r.returncode == 1, (key, r.stdout[-2000:], r.stderr[-2000:])
+        cmds = [m["cmd"] for m in map(REMEDY_RE.search, r.stdout.splitlines()) if m]
+        assert len(cmds) == 1, (key, r.stdout[-2000:])
+        argv = shlex.split(cmds[0])
+        assert argv[0] == "rmx", cmds
+        done = h.run_rmx(argv[1:], root=root, timeout=HANG_GUARD_S)
+        assert done.returncode == 0, (key, cmds[0], done.stdout[-2000:], done.stderr[-2000:])
+        assert (mem / "MEMORY.md").read_text() != old_index, (key, done.stdout[-2000:])
+        (mem / "MEMORY.md").write_text(old_index)
+        again = h.run_rmx(["memory", "index", str(mem)], root=root, timeout=HANG_GUARD_S)
+        assert again.returncode == 1 and "untouched" in again.stdout, (key, again.stdout)
+        assert (mem / "MEMORY.md").read_text() == old_index
