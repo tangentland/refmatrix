@@ -473,3 +473,39 @@ def test_this_checkout_is_composed_and_current(tmp_path):
     assert not ok and [ln for ln in report.splitlines()
                        if "out of sync" in ln and "ch-bsd.md" in ln], (
         f"the planted unstamped ch-bsd agent passed --check:\n{report}")
+
+
+# ---- task-H1.c3 AC-30 (Q144 = L376, with L377 and L379): the tdd stance teaches the split ------
+#
+# The packaged tdd practice keeps RED and GREEN in separate hands (L376), and this checkout runs
+# it: its stance (`templates/practices/tdd/stance.md`, at most 600 B of plain text, D9) states
+# the split, and this checkout's `CLAUDE.md` region and every rostered agent's region hold it.
+# Each clause names one ruling: the hands are separate (L376), the agent that writes the tests
+# never makes them pass (L379), the tests are part of the spec and approved with it, and GREEN
+# changes a spec test only under a ruling (L377).
+
+_SPLIT_CLAUSES = ("separate hands", "never makes them pass", "part of the spec",
+                  "approved with it", "without a ruling")
+
+
+def test_the_tdd_stance_teaches_the_split_and_this_checkout_carries_it():
+    from refmatrix import compose, practices
+    text = (REPO / "src" / "refmatrix" / "templates" / "practices" / "tdd" / "stance.md"
+            ).read_text(encoding="utf-8")
+    _fm, body = practices._frontmatter(text)
+    stance = body.strip()
+    assert not practices.stance_problems(stance), practices.stance_problems(stance)
+    missing = [c for c in _SPLIT_CLAUSES if c not in stance]
+    assert not missing, (f"AC-30 (L376, L377, L379): the tdd stance does not teach the split; "
+                         f"missing {missing}:\n{stance}")
+    comp = compose.load(REPO)
+    assert comp is not None and "tdd" in comp.practices, (
+        "this checkout does not run the tdd practice")
+    rend = compose.render(REPO, comp, strict=False)
+    rels = ["CLAUDE.md"] + sorted(r for r, k in rend.kinds.items() if k == "agent")
+    assert len(rels) > 10, f"the render rosters only {rels}"
+    want = practices.stance_region(stance)
+    wrong = [rel for rel in rels
+             if practices.regions((REPO / rel).read_text(encoding="utf-8")) != [want]]
+    assert not wrong, ("AC-30: this checkout's stance regions do not hold the tdd stance "
+                       "(run `rmx install-hooks --apply`):\n" + "\n".join(wrong))
