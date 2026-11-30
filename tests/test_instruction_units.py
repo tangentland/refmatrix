@@ -1971,11 +1971,13 @@ _FIRST_DENY_CASES = {
         _b("pass", ".venv-eval/bin/rmx sync", cwd="clone"),
         _b("pass", "rmx sync"),
         # L288 P5: a cd to a variable assigned from $(mktemp ...) / $(cat ...) has no store;
-        # any other unresolved cd is judged at the envelope's cwd (closed at a store cwd only)
+        # any other unresolved cd is UNKNOWN on a `where: store` unit (L360): it fires anywhere
         _b("pass", "B=$(mktemp -d /private/tmp/claude-501/x.XXXX); cd $B/p && "
            ".venv-eval/bin/rmx sync"),
         _b("pass", "B=$(cat /private/tmp/claude-501/sbx.path); cd $B && .venv-eval/bin/rmx sync"),
         _b("fire", "cd $DEV && .venv-eval/bin/rmx sync"),
+        _b("fire", "cd $DEV && .venv-eval/bin/rmx sync", cwd="clone"),
+        _b("fire", "REFMATRIX_ROOT=$R/.refmatrix .venv-eval/bin/rmx sync", cwd="clone"),
         # L288 P6: `NAME=value;` is an assignment, not a command prefix
         _b("pass", "R=/x/.venv-eval/bin/rmx; $R init"),
         # L288 P7: help and version touch no store
@@ -2003,7 +2005,7 @@ _FIRST_DENY_CASES = {
         _b("fire", ".venv-eval/bin/rmx grep -h store_lock src/"),
         _b("pass", ".venv-eval/bin/rmx memory recall -h"),
         _b("pass", ".venv-eval/bin/rmx grep store_lock src/ --help"),
-        # L320 c2-M2: an unresolved assignment is judged at cwd, as P5 does for `cd`
+        # L320 c2-M2, L360: an unresolved assignment is UNKNOWN on `where: store`, as for `cd`
         _b("fire", "REFMATRIX_ROOT=$X .venv-eval/bin/rmx sync"),
         # a double-quoted `$( … )` in an assignment keeps the word whole (green's find, fold 4)
         _b("fire", 'REFMATRIX_ROOT="$(pwd)/.refmatrix" .venv-eval/bin/rmx sync'),
@@ -2013,7 +2015,7 @@ _FIRST_DENY_CASES = {
         _b("fire", "bash <<'EOF'\n.venv-eval/bin/rmx sync\nEOF"),
         # L324 (2), bsd-i1c r4-S1: `$PWD` / `${PWD}` is the call's own directory, after a
         # followed `cd`; any other `$X` root, and `$PWD` after an unfollowed `cd $X`, still
-        # are judged at cwd
+        # are UNKNOWN on `where: store` (L360)
         _b("pass", "cd {clone} && REFMATRIX_ROOT=$PWD/.refmatrix .venv-eval/bin/rmx sync"),
         _b("pass", "cd {clone} && REFMATRIX_ROOT=${PWD}/.refmatrix .venv-eval/bin/rmx sync"),
         _b("pass", "cd {clone} && .venv-eval/bin/rmx --root $PWD sync"),
@@ -2043,7 +2045,7 @@ _FIRST_DENY_CASES = {
         _b("fire", "S={proj}; cd $S && .venv-eval/bin/rmx sync", cwd="clone"),
         _b("fire", "S={proj}; P=$S/src; cd $P && .venv-eval/bin/rmx sync", cwd="clone"),
         _b("fire", "S={proj}; REFMATRIX_ROOT=$S/.refmatrix .venv-eval/bin/rmx sync", cwd="clone"),
-        # anything else stays judged at cwd (P5, L324 (2)): every `S` below names the
+        # anything else stays UNKNOWN on `where: store` (L360): every `S` below names the
         # no-store clone and cwd is the store tree, so a wrong resolution passes
         *(_b("fire", c + "cd $S && .venv-eval/bin/rmx sync") for c in (
             "true && S={clone}; ", "true || S={clone}; ", "if true; then S={clone}; fi; ",
@@ -2117,6 +2119,12 @@ _FIRST_DENY_CASES = {
         _b("pass", "rmx memory recall --global x", form="sub", cwd="clone"),
         _b("pass", "cd ~ && rmx context store_lock", form="sub", cwd="clone"),
         _b("pass", "rmx --root {scratch} memory add x --tags global", form="sub", cwd="clone"),
+        # L360 (Q130 = a): a target still unresolved after bug-388 is UNKNOWN on `where: store`,
+        # so the unit asks from a no-store cwd (judged at the clone, each passed before)
+        *(_b("fire", c, form="sub", cwd="clone") for c in (
+            "cd $FOO && rmx sync", "cd $HOME/claude_tools/refmatrix && rmx sync",
+            "rmx --root $R sync", "rmx --root $HOME/.refmatrix memory add x",
+            "REFMATRIX_ROOT=$(pwd)/.refmatrix rmx sync")),
     ],
     "no-store-export": [
         _b("fire", "export REFMATRIX_ROOT=$PWD/.refmatrix"),
@@ -2216,6 +2224,10 @@ _FIRST_DENY_CASES = {
         _b("fire", "GIT_SSH_COMMAND=ssh git -C ~/refmatrix push"),
         _b("pass", "cd ~/refmatrix && git pull --ff-only origin master && "
            "cd ~/claude_tools/refmatrix && git push origin master:main"),
+        # L360: only `where: store` reads an unresolved target as unknown; this unit's
+        # `where: path:~/refmatrix` still judges it at cwd (a clone): no ask
+        _b("pass", "cd $FOO && git push origin master:main", cwd="clone"),
+        _b("pass", "git -C $X push origin master:main", form="sub", cwd="clone"),
     ],
     "deploy-from-master": [
         _b("fire", "git -C ~/refmatrix checkout task-I1.c-first-denies"),
@@ -2310,10 +2322,14 @@ _FIRST_DENY_CASES = {
         _b("pass", "S={clone}; git -C $S add -A"),
         _b("fire", "S={proj}; cd $S && git add -A", cwd="clone"),
         _b("fire", "S={proj}; git -C $S add -A", cwd="clone"),
-        # bug-381: an unresolved `git -C $X` is judged at cwd (it was judged at `<cwd>/$X`, a
+        # bug-381, L360: an unresolved `git -C $X` is UNKNOWN (it was judged at `<cwd>/$X`, a
         # directory that does not exist, so it passed in the store tree)
         _b("fire", "git -C $X add -A"),
-        # a loop variable is not resolved: `$S/$d` stays judged at cwd
+        # L360: and from a no-store cwd, for anyone (it was judged at the clone and passed)
+        _b("fire", "git -C $X add -A", form="sub", cwd="clone"),
+        _b("fire", "cd $FOO && git add -A", cwd="clone"),
+        _b("fire", "cd $HOME/claude_tools/refmatrix && git commit -am wip", cwd="clone"),
+        # a loop variable is not resolved: `$S/$d` stays UNKNOWN on `where: store` (L360)
         _b("fire", "S={clone}; for d in A; do cd $S/$d; git add -A; done"),
         _b("fire", "S={clone}; . ./env.sh; cd $S && git add -A"),
         # bug-384 (a), L345 (3): one ordered resolver, the LAST unconditional top-level
@@ -2322,7 +2338,7 @@ _FIRST_DENY_CASES = {
         _b("fire", "S=$(cat x.path); S={proj}; git -C $S add -A", cwd="clone"),
         _b("pass", "S={proj}; S=$(mktemp -d); cd $S && git add -A", cwd="clone"),
         _b("pass", "S={clone}; S={scratch}; cd $S && git add -A"),
-        # a use before any assignment, or after a conditional one, stays judged at cwd
+        # a use before any assignment, or after a conditional one, stays UNKNOWN (L360)
         *(_b("fire", c) for c in (
             "cd $S && git add -A; S=$(mktemp -d)",
             "true && S=$(mktemp -d); cd $S && git add -A",
@@ -2631,8 +2647,10 @@ def test_first_denies_fire_and_pass(uid, tmp_path):
 
 
 # bug-388 (bsd-0890 r1 B1; PATTERN unresolved-target-judged-at-cwd, its third sighting after
-# bug-381 and bug-384 (b)): a target the walk cannot resolve is judged at the envelope's cwd,
-# which is closed only at a store cwd. One place decides a target (`shell_calls.resolve_dir`):
+# bug-381 and bug-384 (b)): a target the walk could not resolve was judged at the envelope's
+# cwd, closed only at a store cwd (L360 now reads one still unresolved as unknown on
+# `where: store`: the cases in `_FIRST_DENY_CASES`). One place decides a target
+# (`shell_calls.resolve_dir`):
 # an absolute or `~` path leaves ANY base, an unresolved `cd $X` or a fresh dir. Every mover:
 # mover -> (a `where: store` unit, the call, `{to}` the store tree it moves into).
 _MOVERS = {
