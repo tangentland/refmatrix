@@ -237,7 +237,6 @@ class _Walker:
 
     @staticmethod
     def resolves_global(name: str, scope: _Scope) -> bool:
-        return True  # RED: no scope logic yet (every name matching a core def is rewritten)
         if scope.kind == "module":
             return True
         if name in scope.bound or name in scope.nonlocal_:
@@ -403,6 +402,9 @@ def plan_move(m: dict, root: Path, member: str) -> Plan:
     import_time_core_refs = set()
     for u in chosen:
         refs, globs = free_refs(u.node)
+        if globs:
+            raise SplitError(f"{u.key}: holds a `global` statement; module state is assigned "
+                             f"only in the core")
         to_rewrite = []
         for r in refs:
             name = r.id
