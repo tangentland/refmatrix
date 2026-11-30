@@ -202,6 +202,7 @@ def _src_dials_of(op: str) -> list:
     return hits
 
 
+@pytest.mark.repo_guard
 @pytest.mark.parametrize("op", ["iter_entities", "list_linkages", "list_saved_queries"])
 def test_a_dead_writer_locking_read_op_is_gone_unless_a_verb_calls_it(op):
     if _src_dials_of(op):          # something in src dials it: then it must exist

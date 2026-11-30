@@ -223,6 +223,7 @@ def _src_files() -> list[Path]:
     return sorted(SRC_PKG.rglob("*.py"))
 
 
+@pytest.mark.repo_guard
 def test_ac9_no_recall_log_format_other_than_recall_events_jsonl():
     """AC-9 (R8): every `*.jsonl` name written under src/refmatrix/ that carries recall items
     (named for recall / events / delivery / retrieval / use) is `recall-events.jsonl`; and the

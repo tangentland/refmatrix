@@ -5,8 +5,9 @@ title: "lane-verify: run a verify set in an isolated lane on a committed sha, an
 tags: [instruction-unit, skill, lane, verify, tests, local]
 metadata:
   node_type: skill
+  version: 1.1.0
 name: lane-verify
-description: "Run tests the way this repo does: an isolated lane slot (scripts/lane-mini.sh or scripts/lane-local.sh) on a committed sha, the verify set (task tests + importers + the nine repo guards), the tally read from the log, failures compared by E line."
+description: "Run tests the way this repo does: an isolated lane slot (scripts/lane-mini.sh or scripts/lane-local.sh) on a committed sha, the verify set (task tests + importers; the lane adds every test marked repo_guard), the tally read from the log, failures compared by E line."
 unit:
   kind: skill
   bind:
@@ -70,12 +71,12 @@ names this repo's lanes.
 1. **An isolated lane, on a committed sha:** `scripts/lane-mini.sh <repo> <ref> <log-name>
    <files...>` (the Mac mini, preferred) or `scripts/lane-local.sh ...` (this machine). Each
    slot is its own macOS user; the log lands in `workflow/review-output/<log-name>.log`.
-2. **The verify set, never a branch full suite:** the task's tests, every test file importing
-   a changed module (by grep), and the nine repo guards: `test_tmp_root_census`,
-   `test_suite_discipline`, `test_docs_generated`, `test_mock_registry_coverage`,
-   `test_deferrals_clean`, `test_wallclock_census`, `test_budget_outcome_census`,
-   `test_verb_parity`, `test_bug212_r4_red`; and the version guard
-   `tests/test_hooks.py::test_template_versions` (H1.c2, bsd-h1c2 r1 S3).
+2. **The verify set, never a branch full suite:** the task's tests and every test file importing
+   a changed module (by grep). The repo-wide guards are not named here: each carries
+   `@pytest.mark.repo_guard` (or its file a `pytestmark` holding it), and both lanes add every
+   marked test at the run's sha to every run (`scripts/repo-guards.py`; the log's second line
+   counts them), so no verify set omits one (bug-417). A new test that reads the repo's tree
+   carries the mark; `tests/test_repo_guards.py` fails one that does not.
 3. **Bounded:** at most 3 runs in flight per clone; a mutant runs on the file of its killing
    test only; a wait has a deadline.
 4. **Read the tally from the log,** never from streamed output.

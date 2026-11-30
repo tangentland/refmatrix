@@ -634,6 +634,7 @@ def test_ac1_a_savestate_stem_in_another_folder_is_not_retyped_counted_or_rewrit
     assert (mis.read_bytes(), mis.stat().st_mtime_ns) == mis0, "the misfiled file was rewritten"
 
 
+@pytest.mark.repo_guard
 def test_every_production_memory_bridge_call_names_its_marker_roots():
     """The predicate's memdir is the bridge's DIR target (`_OrganisedDirs.is_savestate`); a
     direct `ingest_gmd_paths(..., as_memory=...)` caller that names no `marker_roots` bounds

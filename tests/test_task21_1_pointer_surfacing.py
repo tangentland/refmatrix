@@ -753,6 +753,7 @@ def _all_record_calls(source: str, filename: str) -> int:
     return n
 
 
+@pytest.mark.repo_guard
 def test_d8_every_record_pointer_error_result_is_consumed():
     """D8 / r1 #s2 guard: no `record_pointer_error(` call in `src/refmatrix/` discards its bool
     (a bare expression statement), so a failed write cannot be dropped silently at a NEW site

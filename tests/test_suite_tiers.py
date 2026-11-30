@@ -71,6 +71,7 @@ def _run(cmd: list, cwd: Path, **env) -> "subprocess.CompletedProcess":
 
 # ---- tier_of on the real files ---------------------------------------------------------------
 
+@pytest.mark.repo_guard
 def test_tier_of_gives_every_test_file_exactly_one_known_tier():
     """task-29.4 #ac-1: one of the four names for every `tests/test_*.py`; the four per-tier
     lists are disjoint and their union is every test file."""
@@ -162,6 +163,7 @@ def test_real_home_readers_are_devtree_except_the_sandbox_self_tests(name):
 _DEVTREE_EXACT = frozenset(_REAL_HOME_DEVTREE + ("test_bug230_repo_scope_gate.py",))
 
 
+@pytest.mark.repo_guard
 def test_devtree_tier_is_exactly_the_six_files_l192_names():
     """Ruling L192 (1) and L197 (s-1): tier (c) is NOT RUN in every clone and lane worktree, so
     a file that drifts into it silently stops running there. The set is pinned by name; a

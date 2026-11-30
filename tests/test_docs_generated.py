@@ -12,6 +12,11 @@ from pathlib import Path
 
 import click
 
+import pytest
+
+# bug-417: a repo-wide guard; every lane run carries the file (scripts/repo-guards.py)
+pytestmark = pytest.mark.repo_guard
+
 REPO = Path(__file__).resolve().parents[1]
 SCRIPT = REPO / "scripts" / "gen-cli-tree.py"
 ARCH = REPO / "docs" / "ARCHITECTURE.md"

@@ -342,6 +342,7 @@ _CLASS_CASES += ["stale-same-version"]
 _SIDECAR = Path(".claude") / "rmx-instructions.prefilter"
 
 
+@pytest.mark.repo_guard
 @pytest.mark.parametrize("case", _CLASS_CASES)
 def test_check_classes(case, _overlay, request, tmp_path, monkeypatch):
     """AC-4 (task-I1.b1 #d5 #d6). After `--apply`, `--check` exits 0 and lists the local

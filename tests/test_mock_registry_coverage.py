@@ -33,6 +33,9 @@ from pathlib import Path
 
 import pytest
 
+# bug-417: a repo-wide guard; every lane run carries the file (scripts/repo-guards.py)
+pytestmark = pytest.mark.repo_guard
+
 _REPO = Path(__file__).resolve().parents[1]
 _TESTS = _REPO / "tests"
 _REGISTRY = _REPO / "workflow" / "test_mock_registry.md"

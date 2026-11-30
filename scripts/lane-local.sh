@@ -76,6 +76,18 @@ case "$GROUP" in
   FULL) SLOTS="7";;   # the full-suite slot (L286): one direct subagent, one run at a time
   *) echo "local-lane: no lane group for $REPO — add it to $CONF (A or B), or set LANE_GROUP — DID NOT RUN" >&2; exit 2;;
 esac
+# bug-417 (2026-11-30): every test marked `repo_guard` at $SHA joins a group run, whatever files
+# it names, so no verify set omits a repo-wide guard (the lane-verify skill's hand list of nine
+# missed test_plan7_10_remedy_r4, bug-416). scripts/repo-guards.py lists the marked tests the
+# args do not already select; a run that cannot list them does not run. The FULL slot runs the
+# whole suite and needs none added.
+NGUARD=0
+if [ "$GROUP" != FULL ]; then
+  GUARDS=$(python3 "$(cd "$(dirname "$0")" && pwd)/repo-guards.py" "$REPO" "$SHA" ${_kept[@]+"${_kept[@]}"}) \
+    || { echo "local-lane: the repo-wide guards at $SHA could not be listed (scripts/repo-guards.py) — DID NOT RUN" >&2; exit 2; }
+  for _g in $GUARDS; do _kept+=("$_g"); NGUARD=$((NGUARD+1)); done
+  ARGS=$(printf '%q ' "${_kept[@]}")
+fi
 RUNNER=${LANE_RUNNER:-}
 if [ -n "$RUNNER" ]; then
   [ "$RUNNER" = ptest ] || { echo "local-lane: LANE_RUNNER=$RUNNER is not a runner this lane knows (ptest) — DID NOT RUN" >&2; exit 2; }
@@ -155,6 +167,7 @@ while :; do
         cd \"\$WT\"
         LOG=~/lane/logs/$NAME.log
         { echo \"# local-lane slot=\$(whoami) sha=$SHA start=\$(date +%F\ %T) load=\$(sysctl -n vm.loadavg)\"
+          echo \"# local-lane repo guards added: $NGUARD by scripts/repo-guards.py\"
           HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 PYTHONPATH=\"\$WT/src\" $RUN
           echo \"exit \$?\"; } > \"\$LOG\" 2>&1
         RC=\$(tail -1 \"\$LOG\" | awk \"{print \\\$2}\")

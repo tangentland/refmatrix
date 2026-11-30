@@ -336,6 +336,7 @@ def _deleting_functions():
     return out
 
 
+@pytest.mark.repo_guard
 def test_no_src_path_unlinks_the_legacy_queue_or_a_spool_file_but_drain_and_the_sweep():
     """Allowed: the curator `drain(token)` and the daemon's startup `*.tmp` sweep —
     functions whose name says so (`drain` / `sweep`). Everything else that deletes or

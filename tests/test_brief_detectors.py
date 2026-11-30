@@ -549,6 +549,7 @@ def _src_callers() -> list[str]:
     return [p.read_text() for p in sorted((REPO / "src").rglob("*.py")) if p != BRIEF_PY]
 
 
+@pytest.mark.repo_guard
 def test_brief_exports_no_function_production_never_calls():
     """AC-5.3: every function in `brief.py` is reached from `src/`, and the set `src/` calls
     from outside is exactly `ENTRY_POINTS`. At `b2bf3c36` this named `parse_gmd` and
@@ -562,6 +563,7 @@ def test_brief_exports_no_function_production_never_calls():
     assert all(why.strip() for why in ENTRY_POINTS.values())
 
 
+@pytest.mark.repo_guard
 def test_the_dead_export_guard_names_a_planted_dead_function():
     """Rule 5's must-fail cases, each planted into the REAL `brief.py`:
     - M5.3: a `parse_gmd` stub with a private helper only it calls -- both named;

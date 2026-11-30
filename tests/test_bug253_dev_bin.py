@@ -168,6 +168,7 @@ def test_a_child_run_through_the_helper_runs_this_checkouts_code():
 
 # ---- convergence ------------------------------------------------------------------------------
 
+@pytest.mark.repo_guard
 def test_no_test_file_but_the_helper_looks_up_a_checkout_venv_bin():
     """One definition left, not two ([[feedback_converge_repeated_shapes]])."""
     found = []

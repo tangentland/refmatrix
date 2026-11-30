@@ -269,6 +269,7 @@ def _frontmatter_keys(lines: "list[str]") -> "dict[str, int]":
             if ln[:1].isalpha() and ":" in ln}
 
 
+@pytest.mark.repo_guard
 def test_every_core_frontmatter_key_is_planted():
     """G3's completeness half: a key a packaged agent carries that is neither free nor in
     CORE_KEYS has no drift plant, so a mutant freeing it would survive."""
@@ -409,6 +410,7 @@ def test_every_rostered_agent_of_this_checkout_fits_the_preload_budget(tmp_path)
 # uncomposed agent follows; at 6299c231 they said the overlay "arrives as the `<role>-local`
 # skill", and no such skill existed (B1 probe 2: check_artifacts ok=True, 7 overlays unreached).
 
+@pytest.mark.repo_guard
 def test_this_checkouts_agents_reach_their_overlays():
     from tests.test_composition import overlay_line
     agents = REPO / ".claude" / "agents"

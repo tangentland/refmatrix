@@ -40,6 +40,9 @@ from pathlib import Path
 
 import pytest
 
+# bug-417: a repo-wide guard; every lane run carries the file (scripts/repo-guards.py)
+pytestmark = pytest.mark.repo_guard
+
 import rmx_sandbox  # on sys.path via tests/conftest.py (tests/sandbox_site)
 
 _REPO = Path(__file__).resolve().parents[1]

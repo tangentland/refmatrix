@@ -643,6 +643,7 @@ def _src_modules():
     return sorted(SRC_PKG.rglob("*.py"))
 
 
+@pytest.mark.repo_guard
 def test_ac4b_xii_a_every_errors_write_sits_in_the_allow_listed_stm_functions():
     """AC-4b (xii)(a) (round-8 #nm-2; round-9 #m9-2). RED at HEAD: the halving's `write_text`
     and the append's `open("a")` sit in `record_pointer_error`, outside any `_errors_locked`.
@@ -690,6 +691,7 @@ def callers_of(name: str, files) -> set:
     return out
 
 
+@pytest.mark.repo_guard
 def test_ac4b_xii_b_liveness_and_identity_have_one_accessor_each():
     """AC-4b (xii)(b) (round-9 #m9-1; round-10 #m10-2). Callers of `_proc_start(` ==
     {owner_alive, liveness_available, proc_identity}; callers of `_proc_info(` ==
@@ -769,6 +771,7 @@ def prompt_reads(path: Path) -> set:
 KEPT_PROMPT_READS: set = set()
 
 
+@pytest.mark.repo_guard
 def test_ac4b_xii_c_one_hook_envelope_reader():
     """AC-4b (xii)(c) (round-8 #nm-4; round-9 #s9-4). RED at HEAD: `cli.focus_hook`,
     `cli._resolve_query` and `scan.read_stdin_prompt` parse their own envelopes; scan.py holds
