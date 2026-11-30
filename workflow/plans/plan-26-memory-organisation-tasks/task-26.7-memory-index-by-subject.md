@@ -127,6 +127,12 @@ rel: implements -> [[refmatrix/adr-0007-instruction-architecture#memory-index]]
   argument and holds no second constant. I1.h lowers the cap toward ADR 0007 `#always-on`'s
   3,000 B row once the units exist. Lowering it here, with no unit installed, would remove a
   feedback memory's only delivery, against ADR 0007 `#removal-order`.
+- **Amended 2026-11-30 (L372; bsd-267 S2).** At 24,000 chars the fold already reaches feedback,
+  because the user's ruling on Q143 (a) makes feedback the last tier of 19.3's fold by value.
+  A folded feedback memory keeps one delivery: its type route line, which `check_reach` runs
+  (AC-2). It has no always-on line. ADR 0007 records this exception to `#removal-order` in
+  [[refmatrix/adr-0007-instruction-architecture#amend-12]]. The order within the feedback tier
+  is open (Q146).
 - **The one-time allowance.** The content-shrink guard (`MIN_CONTENT_KEPT`, ADR-0005 `#hooks`)
   refuses a render that keeps under half the old index's content lines. A render that shrinks
   on purpose needs an allowance, and this task builds it:

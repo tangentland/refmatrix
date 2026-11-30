@@ -618,6 +618,8 @@ import click
 
 _INTERNAL_SEED = {
     ("derive", "log"), ("derive", "diff"), ("derive", "status"), ("derive", "unstamp"),
+    # task 26.7 AC-B5: `rmx memory index`, the memory index's operator command over files.
+    ("memory", "index"),
     ("learn",), ("learn", "on"), ("learn", "off"), ("learn", "status"),
     # task-compaction-as-handoff R3b hook plumbing (L204): the generated PreToolUse gate,
     # PostToolUse pull marker, UserPromptSubmit reminder and PreCompact instruction-only form.

@@ -35,10 +35,13 @@ The second form is bug-195's one-shot repair of hook values bug-193 cut.
 """
 from __future__ import annotations
 
+import fcntl
 import json
 import os
 import re
+import shlex
 import stat
+import subprocess
 import sys
 import tempfile
 import time
@@ -130,7 +133,7 @@ CLASS_MAP_REL = "reference/reference_impression_classes.md"
 # shows 24 of 50 lessons at 3,019 B, where 200 showed 10.
 CLASS_LINE_CHARS = 300
 CLASS_GIST_FLOOR = 30
-# Ids are shown without this prefix (M9's measured shape); `_named_count`
+# Ids are shown without this prefix (M9's measured shape); `named_ids`
 # resolves them back with it.
 _IMP_ID_PREFIX = "impression_bsd_"
 _MORE_RE = re.compile(r" \(\+\d+ more\)$")
@@ -214,8 +217,12 @@ def _kind_of_type(mtype: str) -> str:
     return "project"
 
 
+_REL_TARGET_RE = re.compile(r"^rel:\s*[a-z][a-z0-9-]*\s*->\s*\[\[([^\]#|\s]+)", re.M)
+
+
 class Entry:
-    __slots__ = ("path", "rel", "id", "title", "mtype", "hook", "mtime", "created")
+    __slots__ = ("path", "rel", "id", "title", "mtype", "hook", "mtime", "created",
+                 "rel_targets")
 
     def __init__(self, path: Path, memdir: Path, hooks: dict):
         self.path = path
@@ -233,6 +240,9 @@ class Entry:
         # first (the pre-ADR key), then by id, so a hook survives a move
         # between folders (task 26.1 AC-4).
         self.hook = hooks.get(self.rel) or hooks.get(self.id) or _first_prose(text)
+        # The `rel:` targets this file states: 19.2 R7's virtual score reads "rel:-anchored"
+        # (carries or is the target of a `rel:` edge) from the files alone (task 26.7).
+        self.rel_targets = tuple(_REL_TARGET_RE.findall(text))
 
     @property
     def kind(self) -> str:
@@ -305,7 +315,7 @@ def _split_entry_line(line: str) -> "tuple[str, str, str] | None":
     idempotent on its own output. Caught on the real index, not in a
     fixture, because the fixture titles had no dashes (2026-09-16)."""
     if (not line.startswith("- [") or _SAVES_RE.match(line) or _FOLD_RE.match(line)
-            or _CLASS_RE.match(line)):
+            or _CLASS_RE.match(line) or _route_class(line) is not None):
         # A class line is generated from the map: its lessons are no hook,
         # and an organised write would keep them as dead ones (`_dead_hooks`).
         return None
@@ -643,17 +653,23 @@ def save_hooks(memdir: Path, entries: list, *, dead: "dict | None" = None) -> No
     Organised dir: keyed by memory id, so a move never loses a hook, plus every
     `dead` hook kept under the key it was found under (task 26.1 AC-4)."""
     memdir = Path(memdir)
-    if memory_layout.is_organised(memdir):
-        data = dict(dead or {})
-        data.update({e.id: e.hook for e in entries if e.hook})
-    else:
-        data = {e.rel: e.hook for e in entries if e.hook}
+    data = _hooks_data(memdir, entries, dead=dead)
     try:
         _store_sidecar(memdir, data)
     except Exception as exc:  # noqa: BLE001 — named, never mute
         print(f"{INDEX_NAME}: could not write hook sidecar "
               f"({type(exc).__name__}: {exc}); folded entries will lose their "
               f"curated hooks on the next render", file=sys.stderr)
+
+
+def _hooks_data(memdir: Path, entries: list, *, dead: "dict | None" = None) -> dict:
+    """The sidecar's content: id-keyed plus the dead hooks in an organised dir, HEAD's
+    path-keyed map in any other (`save_hooks`; the organised triple write, task 26.7 R8)."""
+    if memory_layout.is_organised(memdir):
+        data = dict(dead or {})
+        data.update({e.id: e.hook for e in entries if e.hook})
+        return data
+    return {e.rel: e.hook for e in entries if e.hook}
 
 
 def _dead_hooks(memdir: Path, entries: list) -> dict:
@@ -705,7 +721,8 @@ def _prose_lines(lines: list) -> list:
     dropped here and the memory is rendered again WITH its link."""
     return [ln for ln in lines
             if ln.strip() and ln.strip() != CARRY_HEAD
-            and not ln.startswith("- [") and not _FOLD_RE.match(ln)]
+            and not ln.startswith("- [") and not _FOLD_RE.match(ln)
+            and _route_class(ln) is None and not _NOTE_RE.match(ln)]
 
 
 def _carried_block(prose: list) -> str:
@@ -733,7 +750,7 @@ def _read_class_map(memdir: Path) -> "list | None":
     then every lesson of the class in rank order, `- [[<id>]] — <gist>` or
     `- [[<id>#<anchor>]] — <gist>`. Other prose and `rel:` lines are the
     curator's and are skipped. A `;` in a gist becomes `,`, so the rendered
-    `gist (id); gist (id)` hook splits back into its lessons (`_named_count`),
+    `gist (id); gist (id)` hook splits back into its lessons (`named_ids`),
     and a trailing `…` / `...` is dropped, so on a rendered line the marker
     only ever means "cut by the renderer" (the user, 2026-11-25)."""
     p = memdir / CLASS_MAP_REL
@@ -991,63 +1008,715 @@ def _render_organised(memdir: Path, entries: list, prose: list, *, max_lines: in
         max_chars=max_chars - len(block))
 
 
-def render(memdir: Path, *, max_lines: int = MAX_LINES,
-           max_chars: int = MAX_INDEX_CHARS) -> str:
-    """The index `write` would produce. An organised dir (`.memory-layout`)
-    gets the layout-1 renderer; any other dir gets the pre-ADR render exactly
-    (ADR-0005 #marker: a deploy changes no un-organised dir's files)."""
+# ---- task 26.7: plan-19's 19.3 render (ADR 0007 #memory-index first, L372) ----------------
+#
+# Why (2026-11-30): MEMORY.md passed Claude Code's load limit three times (bug-042, bug-045,
+# bug-398) because feedback never folded; the class was named 0900-r1-S2 / Q143 and ruled L372.
+# In a dir with the layout marker (AC-D) the index is now: a memory superseded by another (an
+# inbound `supersedes` edge whose head is on disk) or encoded as a unit (`rel: encoded-as`) has
+# NO line (ADR 0007 #memory-index); then one block per LIVE compiled subject whose line prints a
+# command returning every member; value order from a score SNAPSHOT (R7); a fold by value in
+# tiers -- rest, then curated-inbound, then feedback LAST -- where every folded memory is behind
+# a printed command that returns it (R4); and the index triple written under one lock (R8).
+# The graph input (subjects, the no-line set, the curated-inbound set) comes from the store, read
+# by `graph_from_store`: over the replica by the daemon's `memory_index_graph` op (save-state),
+# over the WRITER store in-daemon after the bridge's last memory write (19.3 R5, bsd-267-early
+# B1). Scores are 19.3 R7's virtual scores until 19.2 lands.
+
+SCORES_SIDECAR = ".memory_scores.json"
+LOCK_NAME = ".memory_index.lock"
+
+# 19.2 R7 defaults (d9e): every memory at `base`; feedback, user-asserted (`user`,
+# `guardrail`) and `rel:`-anchored memories at `asserted_floor`.
+SCORE_BASE = 0.25
+SCORE_ASSERTED_FLOOR = 1.0
+_USER_ASSERTED = ("user", "guardrail")
+
+# 19.3 R3 (d8b): the fold order, first to last.
+FOLD_TIERS = ("rest", "curated-inbound", "feedback")
+# A curated memory is the source that makes its target curated-inbound; save-states and
+# impressions are not curated sources (19.3 R3).
+CURATED_SOURCE_TYPES = frozenset({"feedback", "project", "reference"})
+# The GMD `rel:` verbs a curated memory states (the GMD primer's vocabulary plus the memory
+# verbs of MEMORY-RULES). Structural linkages (`mentions`, `defines`, ...) are not `rel:` edges.
+# Not the supersede verb: its target has no line, so its tier never matters, and this module
+# never maps that edge itself (L372; `SupersedeView` does).
+REL_VERBS = ("amends", "implements", "realizes", "derives-from", "evidence-for",
+             "depends-on", "contradicts", "defined-in", "part-of", "motivates", "catalogs",
+             "specifies", "specified-by", "reinforces", "recalls", "related-to", "supports",
+             "instance-of", "example-of", "solves")
+
+# The lock wait of a write with no caller budget (R8). save-state passes what its deadline
+# leaves (bsd-267-early B3). `RMX_MEMORY_INDEX_LOCK_S` is the test-sized knob.
+DEFAULT_LOCK_TIMEOUT_S = float(os.environ.get("RMX_MEMORY_INDEX_LOCK_S") or 10.0)
+# The subject line shows this many top member hooks before its command.
+SUBJECT_HOOK_ITEMS = 2
+
+SUBJECT_CMD = "rmx memory recall --subject {slug} --k {n}"
+TYPE_CMD = "rmx memory list --type {mtype} --limit {n}"
+
+# THE table of generated route lines (bsd-267-early B6): every line the 19.3 render prints that
+# stands for memories it does not link one by one. `check_reach` runs the `cmd` of each; the
+# prose reader and the hook parser skip every one of them.
+ROUTES = {
+    "subject": re.compile(
+        r"^- \*\*(?P<label>.+?)\*\* \((?P<n>\d+) memories\)(?:: .*)? — "
+        r"(?P<cmd>rmx memory recall --subject (?P<slug>\S+) --k (?P<k>\d+))$"),
+    "type-fold": re.compile(
+        r"^- (?P<n>\d+) (?P<mtype>\S+) memories folded — "
+        r"(?P<cmd>rmx memory list --type (?P<type>\S+) --limit (?P<k>\d+))$"),
+    # The save-states pointer is HEAD's line byte for byte (26.3 AC-5): it links the newest;
+    # the others are reached by their type route, a `type-fold` line. It runs no command.
+    "savestates": re.compile(
+        r"^- \[Save-states \((?P<n>\d+)\), newest [^\]]*\]\([^)]*\) — "
+        r"session handoffs; `rmx recall-state` reads the newest$"),
+    "impressions": re.compile(
+        r"^- \[ch-bsd impressions \((?P<n>\d+)\)\]\(impressions/\) — "
+        r"(?P<cmd>rmx memory list --type (?P<type>\S+) --limit (?P<k>\d+))$"),
+}
+_NOTE_RE = re.compile(r"^- index note: ")
+
+
+def _route_class(line: str) -> "str | None":
+    """The ROUTES class a line belongs to, or None."""
+    for name, rx in ROUTES.items():
+        if rx.match(line):
+            return name
+    return None
+
+
+def _quant(x: float) -> float:
+    """3 significant digits (19.3 R7), so a snapshot does not churn on float noise."""
+    return float(f"{float(x):.3g}")
+
+
+def _virtual_scores(entries: list) -> dict:
+    """19.3 R7's virtual score of every entry, from the files alone: `asserted_floor` for
+    feedback, user-asserted and `rel:`-anchored memories (carries a `rel:` or is the target of
+    one), `base` for the rest."""
+    targets = {t for e in entries for t in e.rel_targets}
+    out = {}
+    for e in entries:
+        asserted = (e.kind == "feedback" or e.mtype.startswith(_USER_ASSERTED)
+                    or bool(e.rel_targets) or e.id in targets)
+        out[e.id] = SCORE_ASSERTED_FLOOR if asserted else SCORE_BASE
+    return out
+
+
+def _virtual_graph() -> dict:
+    return {"source": "virtual", "subjects": [], "no_line": {}, "heads": {}, "inbound": [],
+            "type_counts": {}, "ids": {}, "mtypes": {}, "scores": {}}
+
+
+def _type_routable(e: Entry, graph: dict) -> bool:
+    """Whether `rmx memory list --type <e.mtype>` can return `e` (19.3 R4). With store facts in
+    the graph, only when the store holds the memory under that type: on the live copy two
+    memories were folded behind routes that could not return them -- one never bridged, one
+    stored as `curated` while its file says `reference` (task 26.7 AC-S1, 2026-11-30). Without
+    store facts (no snapshot yet) the route is assumed, as the virtual render must."""
+    known = graph.get("mtypes")
+    if not known:
+        return True
+    return e.mtype in (known.get(e.id) or [])
+
+
+def _read_snapshot(memdir: Path) -> "dict | None":
+    """The last score snapshot, or None when there is none. An unreadable one is SAID and
+    treated as none (the render falls back to virtual scores, never crashes save-state)."""
+    p = Path(memdir) / SCORES_SIDECAR
+    if not p.exists():
+        return None
+    try:
+        data = json.loads(p.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, ValueError) as exc:
+        print(f"{INDEX_NAME}: {p}: score snapshot unreadable ({type(exc).__name__}: {exc}); "
+              f"rendering with virtual scores", file=sys.stderr)
+        return None
+    if not isinstance(data, dict):
+        print(f"{INDEX_NAME}: {p}: score snapshot is a JSON {type(data).__name__}, not an "
+              f"object; rendering with virtual scores", file=sys.stderr)
+        return None
+    return data
+
+
+def _no_line(graph: dict, disk: dict) -> dict:
+    """`{memory id: reason}` of the on-disk memories that get no index line (ADR 0007
+    #memory-index). A superseded memory is exempt only when one of its heads is a memory on
+    disk; with no live head on disk it keeps its line (bsd-267-early M3), so it can never
+    vanish from the index and from every route at once."""
+    heads = graph.get("heads") or {}
+    out = {}
+    for mid, reason in (graph.get("no_line") or {}).items():
+        if mid not in disk:
+            continue
+        hs = heads.get(mid)
+        if hs is not None and not any(h in disk for h in hs):
+            continue
+        out[mid] = str(reason)
+    return out
+
+
+def _scores(graph: dict, entries: list) -> dict:
+    """Every entry's score: the snapshot's, else its virtual score -- a memory written after
+    the last snapshot renders at its R7 virtual score, never dropped (bsd-267-early S2)."""
+    given = graph.get("scores") or {}
+    virt = _virtual_scores(entries)
+    return {e.id: _quant(given[e.id]) if e.id in given else virt[e.id] for e in entries}
+
+
+def _tier(e: Entry, inbound: set) -> str:
+    if e.kind == "feedback":
+        return "feedback"
+    return "curated-inbound" if e.id in inbound else "rest"
+
+
+def _note_line(graph: dict) -> str:
+    """The one-line note of a render that did not get a fresh daemon graph (19.3 R7). It names
+    the snapshot by its DATE, never its age: the render must not read the clock (AC-5)."""
+    src = graph.get("source")
+    if src == "snapshot":
+        day = time.strftime("%Y-%m-%d", time.gmtime(float(graph.get("t_snap") or 0)))
+        return (f"- index note: no daemon graph at the last write; subjects and scores are "
+                f"the snapshot of {day}")
+    if src == "virtual":
+        return "- index note: no score snapshot yet; virtual scores from the files, no subjects"
+    return ""
+
+
+def _subject_line(subj: dict, members: list, n: int) -> str:
+    """`- **<label>** (<n> memories): <top hooks …> — rmx memory recall --subject <slug> --k
+    <n>` (19.3 R1). The command is never cut; the hooks take what the line has left."""
+    label = " ".join(str(subj.get("label") or subj["slug"]).split()).replace("**", "*")
+    head = f"- **{label}** ({n} memories)"
+    tail = " — " + SUBJECT_CMD.format(slug=subj["slug"], n=n)
+    room = MAX_LINE_CHARS - len(head) - len(": ") - len(tail)
+    gist = "; ".join(e.hook for e in members[:SUBJECT_HOOK_ITEMS] if e.hook)
+    if gist and room >= 12:
+        if len(gist) > room:
+            gist = gist[:room - 1].rstrip(" ;,") + "…"
+        return f"{head}: {gist}{tail}"
+    return head + tail
+
+
+def _render_tiered(memdir: Path, entries: list, prose: list, graph: dict, *,
+                   max_lines: int, max_chars: int) -> str:
+    """The 19.3 render of an organised dir: the carried prose block (26.1 AC-5), then the body
+    under what the block leaves of both budgets."""
+    block = _carried_block(prose)
+    return block + _tiered_body(memdir, entries, graph,
+                                max_lines=max(1, max_lines - block.count("\n")),
+                                max_chars=max_chars - len(block))
+
+
+def _tiered_body(memdir: Path, entries: list, graph: dict, *, max_lines: int,
+                 max_chars: int) -> str:
+    disk = {e.id: e for e in entries}
+    no_line = _no_line(graph, disk)
+    scores = _scores(graph, entries)
+    inbound = set(graph.get("inbound") or [])
+    by: dict = {}
+    for e in entries:
+        if e.id not in no_line:
+            by.setdefault(e.kind, []).append(e)
+
+    imps = by.get("impression", [])
+    classes = _class_map(memdir) if imps else None
+    if classes:
+        _say_stale_lessons(classes, {e.id for e in entries} | {e.path.stem for e in entries})
+    line_entries = [e for k in ("feedback", "reference", "project") for e in by.get(k, [])
+                    if not (classes and e.rel == CLASS_MAP_REL)]
+
+    def okey(e: Entry) -> tuple:
+        # R2: score descending; ties by `created` (older first), then by name.
+        return (-scores[e.id], e.created, e.id)
+
+    line_ids = {e.id for e in line_entries}
+    live = []
+    for subj in graph.get("subjects") or []:
+        if subj.get("stale") or subj.get("scope") == "pattern":
+            continue                       # AC-8 (19.4 R5) and AC-A (26.6 R-A)
+        members = sorted((disk[m] for m in subj.get("members") or [] if m in line_ids),
+                         key=okey)        # M2: a member that is no file is never inlined
+        if members:
+            live.append((subj, members))
+    live.sort(key=lambda sm: (okey(sm[1][0]), str(sm[0].get("label") or sm[0]["slug"])))
+    assigned: dict = {}
+    blocks = []
+    for subj, members in live:
+        mine = [e for e in members if e.id not in assigned]
+        for e in mine:
+            assigned[e.id] = subj["slug"]
+        n = max(len(subj.get("members") or []), len(members))
+        blocks.append((_subject_line(subj, members, n), mine))
+    sections = {k: sorted((e for e in by.get(k, []) if e.id in line_ids
+                           and e.id not in assigned), key=okey)
+                for k in ("feedback", "reference", "project")}
+    # R3: tier first; within a tier the lower score folds first, at equal score the NEWER
+    # `created` first, then by name (three stable sorts, last key first).
+    # R4: a memory folds only behind a route that returns it -- a subject member (the store's
+    # own subject) or a memory the store holds under its type; any other keeps its line.
+    queue = [e for e in sorted(line_entries, key=lambda e: e.id)
+             if e.id in assigned or _type_routable(e, graph)]
+    queue.sort(key=lambda e: e.created, reverse=True)
+    queue.sort(key=lambda e: (FOLD_TIERS.index(_tier(e, inbound)), scores[e.id]))
+    lines_of = {e.id: e.line() for e in line_entries}
+
+    # `--limit`: every file of that type on disk, no-line ones included (S2), and never under
+    # the store's count when the graph read one: the command must return all of them.
+    on_disk: dict = {}
+    for e in entries:
+        on_disk[e.mtype] = on_disk.get(e.mtype, 0) + 1
+    tc = graph.get("type_counts") or {}
+
+    def limit(mtype: str) -> int:
+        return max(on_disk.get(mtype, 0), int(tc.get(mtype) or 0))
+
+    def route_types(group: list) -> list:
+        """The mtypes of a pointer group, most memories first."""
+        counts: dict = {}
+        for e in group:
+            counts[e.mtype] = counts.get(e.mtype, 0) + 1
+        return sorted(counts, key=lambda m: (-counts[m], m))
+
+    # Save-states and impressions are reached through their pointer's type route; one the
+    # store does not hold under that type gets its own line (R4), unless a class line names it.
+    lessons = ({t.split("#", 1)[0] for _t, _s, ls in classes for t, _g in ls}
+               if classes else set())
+    unrouted = sorted((e for e in imps + by.get("savestate", [])
+                       if not _type_routable(e, graph) and e.id not in lessons),
+                      key=lambda e: e.id)
+    extra_types: list = []
+    pointer_tail: list = [e.line() for e in unrouted]
+    if imps:
+        types = route_types(imps)
+        pointer_tail.append(f"- [ch-bsd impressions ({len(imps)})](impressions/) — "
+                            + TYPE_CMD.format(mtype=types[0], n=limit(types[0])))
+        extra_types.extend(types[1:])
+    saves = by.get("savestate", [])
+    route_n: dict = {}            # {mtype: memories a pointer stands for beyond its link}
+    if saves:
+        first = memory_layout.sort_savestates([e.path for e in saves])[0]
+        newest = next(e for e in saves if e.path == first)
+        pointer_tail.append(f"- [Save-states ({len(saves)}), newest {newest.path.stem}]"
+                            f"({newest.rel}) — session handoffs; `rmx recall-state` reads "
+                            f"the newest")
+        for mt in route_types(saves):
+            n = sum(1 for x in saves if x.mtype == mt and x is not newest)
+            if n:
+                route_n[mt] = n
+    for mt in extra_types:
+        route_n.setdefault(mt, sum(1 for x in imps if x.mtype == mt))
+    note = _note_line(graph)
+
+    def assemble(k: int, cap: "int | None" = None, drop: int = 0) -> str:
+        folded = queue[:k]
+        gone = {e.id for e in folded}
+        out: list = []
+        for sline, mine in blocks:
+            out.append(sline)
+            out.extend(lines_of[e.id] for e in mine if e.id not in gone)
+        for kind in ("feedback", "reference", "project"):
+            out.extend(lines_of[e.id] for e in sections[kind] if e.id not in gone)
+        if classes:
+            out.extend(_class_lines(classes, cap, drop))
+        out.extend(pointer_tail)
+        fold_n: dict = {}
+        for e in folded:
+            if e.id not in assigned:      # a subject member is behind its subject line
+                fold_n[e.mtype] = fold_n.get(e.mtype, 0) + 1
+        for mt, n in route_n.items():
+            fold_n[mt] = fold_n.get(mt, 0) + n
+        for mt in sorted(fold_n):
+            out.append(f"- {fold_n[mt]} {mt} memories folded — "
+                       + TYPE_CMD.format(mtype=mt, n=limit(mt)))
+        if note:
+            out.append(note)
+        return "\n".join(out) + "\n"
+
+    def fits(text: str) -> bool:
+        return len(text) <= max_chars and text.count("\n") <= max_lines
+
+    k = 0
+    text = assemble(0)
+    while not fits(text) and k < len(queue):
+        k += 1
+        text = assemble(k)
+    # Only when every line is folded do the class lines give (as in `_render_entries`): every
+    # gist cut to one common width, then lessons dropped, lowest rank first.
+    if classes and not fits(text):
+        widest = max((len(g) for _t, _s, ls in classes for _i, g in ls), default=0)
+        lo, hi = CLASS_GIST_FLOOR, max(CLASS_GIST_FLOOR, widest)
+        if fits(assemble(k, lo)):
+            while lo < hi:
+                mid = (lo + hi + 1) // 2
+                if fits(assemble(k, mid)):
+                    lo = mid
+                else:
+                    hi = mid - 1
+            text = assemble(k, lo)
+        else:
+            droppable = sum(_class_line(t, sl, ls, cap=lo)[1] for t, sl, ls in classes)
+            drop = 0
+            text = assemble(k, lo)
+            while not fits(text) and drop < droppable:
+                drop += 1
+                text = assemble(k, lo, drop)
+    return text
+
+
+def _snapshot_of(graph: dict, entries: list, *, source: str, t_snap: float,
+                 max_lines: int, max_chars: int) -> dict:
+    """R7's snapshot: every score computed ONCE at `t_snap`, quantized, with the tiers and
+    the graph the render reads, and the budget it was written at (bsd-267-early S5)."""
+    scores = _scores(graph, entries)
+    inbound = set(graph.get("inbound") or [])
+    return {"t_snap": t_snap, "source": source,
+            "scores": dict(sorted(scores.items())),
+            "tiers": {e.id: _tier(e, inbound) for e in sorted(entries, key=lambda x: x.id)},
+            "subjects": list(graph.get("subjects") or []),
+            "no_line": dict(sorted((graph.get("no_line") or {}).items())),
+            "heads": dict(sorted((graph.get("heads") or {}).items())),
+            "inbound": sorted(inbound),
+            "type_counts": dict(sorted((graph.get("type_counts") or {}).items())),
+            "ids": dict(sorted((graph.get("ids") or {}).items())),
+            "mtypes": dict(sorted((graph.get("mtypes") or {}).items())),
+            "skipped_edges": int(graph.get("skipped_edges") or 0),
+            "max_lines": max_lines, "max_chars": max_chars}
+
+
+def _render_graph(memdir: Path) -> dict:
+    """The graph a render with no caller graph reads: the last snapshot, else virtual."""
+    return _read_snapshot(memdir) or _virtual_graph()
+
+
+def named_ids(memdir: Path, lines: list, *, graph: "dict | None" = None,
+              routes: bool = False) -> set:
+    """THE named counter (bsd-267-early contracts): the ids of the memories an index NAMES --
+    inline by a link, as a member of a subject line, as a lesson of a class line -- over the
+    memories that keep a line (ADR 0007: a no-line memory is never named). With `routes`, a
+    type fold, save-states or impressions route also names every memory of its type: the shrink
+    guard counts a fold as a summary, not a loss (26.1 AC-6); AC-1's ratio does not."""
     memdir = Path(memdir)
     entries = collect(memdir)
-    if memory_layout.is_organised(memdir):
-        return _render_organised(memdir, entries, _prose_lines(_index_lines(memdir)),
-                                 max_lines=max_lines, max_chars=max_chars)
-    return _render_entries(memdir, entries,
-                           max_lines=max_lines, max_chars=max_chars)
-
-
-def _named_count(lines: list, rels: set) -> int:
-    """How many memories a rendered index NAMES: inline entry links, plus the
-    count each generated pointer and the fold line stand for (task 26.1 AC-6).
-    A fold is a summary, not a loss -- counting links only would refuse every
-    legitimate fold.
-
-    A class line (M9 R3) names the map it links and every lesson id that
-    resolves to a memory on disk (`impression_bsd_<id>` or `<id>`, the anchor
-    off); each named once however many lines carry it."""
-    n = 0
-    stems = {Path(r).stem for r in rels}
+    disk = {e.id: e for e in entries}
+    g = graph if graph is not None else _render_graph(memdir)
+    keep = set(disk) - set(_no_line(g, disk))
+    by_rel = {e.rel: e.id for e in entries}
+    members = {str(s.get("slug")): list(s.get("members") or []) for s in g.get("subjects") or []}
+    stems = {e.path.stem: e.id for e in entries}
     named: set = set()
     for ln in lines:
+        m = ROUTES["subject"].match(ln)
+        if m:
+            named.update(x for x in members.get(m["slug"], []) if x in keep)
+            continue
         cm = _CLASS_RE.match(ln)
         if cm:
-            named.add(Path(cm.group(1)).stem)
             body = _MORE_RE.sub("", ln)
             hook = body.split(") — ", 1)[1] if ") — " in body else ""
             for item in filter(None, hook.split("; ")):
                 base = item.rpartition("(")[2].rstrip(")").split("#", 1)[0]
-                named.update(c for c in (base, _IMP_ID_PREFIX + base) if c in stems)
+                for c in (base, _IMP_ID_PREFIX + base):
+                    if stems.get(c) in keep:
+                        named.add(stems[c])
+            mapped = stems.get(Path(cm.group(1)).stem)
+            if mapped in keep:
+                named.add(mapped)
             continue
-        for rx in (_FOLD_RE, _IMPS_RE, _SAVES_RE):
-            m = rx.match(ln)
-            if m:
-                n += int(m.group(1))
-                break
-        else:
-            if _is_entry_line(ln) and ln.split("](", 1)[1].split(")", 1)[0] in rels:
-                n += 1
-    return n + len(named & stems)
+        cls = _route_class(ln)
+        if cls is not None and cls != "subject":
+            rm_type = ROUTES[cls].match(ln).groupdict().get("type")
+            if routes and rm_type:
+                named.update(e.id for e in entries if e.mtype == rm_type and e.id in keep)
+            if cls == "type-fold":
+                continue
+        elif routes and _FOLD_RE.match(ln):
+            named.update(e.id for e in entries if e.kind == "project" and e.id in keep)
+            continue
+        if _is_entry_line(ln):
+            rel = ln.split("](", 1)[1].split(")", 1)[0].split("#", 1)[0]
+            i = by_rel.get(rel)
+            if i in keep:
+                named.add(i)
+    return named
 
 
-def _refuse(out, reason: str) -> int:
-    print(f"{INDEX_NAME}: {reason}; index left untouched", file=out)
+def _take_lock(memdir: Path, timeout: float) -> "int | None":
+    """An exclusive `fcntl` lock on `.memory_index.lock`, waited for at most `timeout`
+    seconds (R8). Returns the fd (closing it releases the lock), or None."""
+    fd = os.open(Path(memdir) / LOCK_NAME, os.O_RDWR | os.O_CREAT, 0o644)
+    end = time.monotonic() + max(0.0, float(timeout))
+    while True:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return fd
+        except BlockingIOError:
+            if time.monotonic() >= end:
+                os.close(fd)
+                return None
+            time.sleep(0.02)
+
+
+def _dump_snapshot(snap: dict) -> str:
+    return json.dumps(snap, indent=0, sort_keys=True, ensure_ascii=False)
+
+
+def graph_from_store(store) -> dict:
+    """THE graph of a memory partition (19.3 R5), read from `store` bound to it: the live and
+    marked subjects with their member names, the no-line set (ADR 0007 #memory-index), the
+    curated-inbound set (19.3 R3), the per-type counts and the `{name: entity id}` map that
+    `check_reach` matches command output by. Edges are mapped by `supersede.memory_edges`
+    (bug-325; L372: no second parse). The daemon's `memory_index_graph` op calls it over a
+    private snapshot store; the bridge calls it over the WRITER store under `_store_lock`
+    (bsd-267-early B1), the CLI's daemon-down bridge over its own store (bug-421).
+
+    A handful of statements whatever the corpus (bsd-267 B1 / S3, bug-424): subjects and their
+    members in one join, each edge read once and scoped to this partition (M3, bug-427). It
+    took 2.3 s and 1,384 queries on a copy of the live catalog -- `subject_leaves` per subject
+    and an `IN` lookup per 500 edge endpoints -- held under the mirror's one reader lock or the
+    writer lock. `skipped_edges` counts the edges mapped to no memory (a SECTION target, a node
+    that is no memory's), reported by `--check-reach`, never discarded."""
+    from refmatrix import supersede
+    from refmatrix.stm import subject_slug
+
+    pid = store._partition_id
+    by_subject: dict = {}
+    for r in store._read().execute(
+            "WITH subj AS (SELECT e.id, e.name, mc.metadata FROM entities e "
+            "  JOIN memory_content mc ON mc.entity_id = e.id "
+            "  WHERE e.partition_id = ? AND e.kind = 'memory' AND mc.mtype = 'subject'), "
+            "leaf AS (SELECT el.concept_id AS sid, l.name AS member FROM entity_links el "
+            "  JOIN linkage_types lt ON lt.id = el.linkage_id AND lt.name = 'part-of' "
+            "  JOIN subj ON subj.id = el.concept_id "
+            "  JOIN memory_content lmc ON lmc.entity_id = el.entity_id "
+            "  JOIN entities l ON l.id = el.entity_id AND l.kind = 'memory') "
+            "SELECT subj.id, subj.name, subj.metadata, leaf.member FROM subj "
+            "LEFT JOIN leaf ON leaf.sid = subj.id", (pid,)).fetchall():
+        sub = by_subject.setdefault(int(r["id"]), {"name": str(r["name"]),
+                                                   "metadata": r["metadata"], "members": set()})
+        if r["member"] is not None:
+            sub["members"].add(str(r["member"]))
+    subjects = []
+    for sub in by_subject.values():
+        meta = json.loads(sub["metadata"]) if sub["metadata"] else {}
+        name = sub["name"]
+        label = str(meta.get("label") or name)
+        slug = name[len("subject_"):] if name.startswith("subject_") else subject_slug(label)
+        subjects.append({"slug": slug, "label": label or slug,
+                         "scope": str(meta.get("compiled_scope") or "memory"),
+                         "stale": bool(meta.get("stale")),
+                         "members": sorted(sub["members"])})
+    subjects.sort(key=lambda s: s["slug"])
+    view = supersede.SupersedeView(store, partition_id=pid)
+    no_line: dict = {}
+    heads: dict = {}
+    for mid in sorted(view.succ, key=view.name):
+        hs = view.heads_of(mid)
+        if not hs:
+            continue                       # a cycle: the original keeps its line (bug-325)
+        names = [view.name(h) for h in hs]
+        no_line[view.name(mid)] = "superseded by " + ", ".join(names)
+        heads[view.name(mid)] = names
+    encoded, enc_skipped = supersede.encoded_as_counted(store, partition_id=pid)
+    for name, unit in sorted(encoded.items()):
+        no_line.setdefault(name, f"encoded as {unit}")
+    rows = store._read().execute(
+        "SELECT e.id, e.name, mc.mtype FROM entities e "
+        "JOIN memory_content mc ON mc.entity_id = e.id "
+        "WHERE e.kind = 'memory' AND e.partition_id = ?", (pid,)).fetchall()
+    mtype_of = {int(r["id"]): str(r["mtype"] or "") for r in rows}
+    ids: dict = {}
+    mtypes: dict = {}
+    type_counts: dict = {}
+    for r in rows:
+        ids.setdefault(str(r["name"]), []).append(int(r["id"]))
+        mtypes.setdefault(str(r["name"]), set()).add(str(r["mtype"] or ""))
+        mt = str(r["mtype"] or "")
+        type_counts[mt] = type_counts.get(mt, 0) + 1
+    edges, names, rel_skipped = supersede.memory_edges(store, REL_VERBS, partition_id=pid)
+    inbound = sorted({names[t] for s, t, _v in edges
+                      if t in mtype_of and mtype_of.get(s, "").startswith(
+                          tuple(CURATED_SOURCE_TYPES))
+                      and not mtype_of.get(s, "").startswith(("session", "impression"))})
+    return {"source": "daemon", "subjects": subjects, "no_line": no_line, "heads": heads,
+            "inbound": inbound, "type_counts": dict(sorted(type_counts.items())),
+            "ids": {k: sorted(v) for k, v in sorted(ids.items())},
+            "mtypes": {k: sorted(v) for k, v in sorted(mtypes.items())}, "scores": {},
+            "skipped_edges": view.skipped_endpoints + enc_skipped + rel_skipped}
+
+
+class Reach(NamedTuple):
+    """`check_reach`'s answer (19.3 R4 as amended by ADR 0007)."""
+    ok: bool
+    missing: list                    # memory ids neither inline, returned nor exempt
+    exempt: dict                     # {memory id: reason} (no-line memories)
+    checked: int                     # len(routed): the memories judged by a route's output
+    failed: list                     # [(printed command, why it did not run)]
+    commands: list                   # every printed command, as run
+    routed: list                     # memory ids on disk, neither inline nor exempt (M4)
+    skipped_edges: int               # the graph's edges mapped to no memory (bug-427)
+
+
+# One printed command's budget in `check_reach`: a CLI start plus one daemon read.
+REACH_COMMAND_TIMEOUT_S = 120.0
+
+
+def _run_route(cmd: str, root: "Path | None", timeout: float) -> "tuple[str | None, str]":
+    """`(stdout, why)` of a printed route command run LITERALLY through the `rmx` CLI of this
+    interpreter (bsd-267-early B6): the reader's default partition and width, `REFMATRIX_ROOT`
+    only when the caller names a store root. `stdout` is None when it could not run."""
+    argv = shlex.split(cmd)
+    if not argv or argv[0] != "rmx":
+        return None, f"not an rmx command: {cmd!r}"
+    env = dict(os.environ)
+    if root is not None:
+        env["REFMATRIX_ROOT"] = str(root)
+    try:
+        r = subprocess.run([sys.executable, "-m", "refmatrix.cli", *argv[1:]], env=env,
+                           capture_output=True, text=True, timeout=timeout)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return None, f"{type(exc).__name__}: {exc}"
+    if r.returncode != 0:
+        tail = (r.stderr or r.stdout or "").strip().splitlines()[-1:] or [""]
+        return None, f"exit {r.returncode}: {tail[0][:200]}"
+    return r.stdout, ""
+
+
+def _cell(value: str) -> "re.Pattern":
+    """`value` as a whole cell of the CLI's table (`│ value │`), or a whole line."""
+    return re.compile(rf"(?:^|[│|])[ \t]*{re.escape(value)}[ \t]*(?:[│|]|$)", re.M)
+
+
+def route_returns(out: str, mid: str, ids: list) -> bool:
+    """Whether a route's printed output returns memory `mid`: its full name or one of its
+    entity ids FILLING a table cell (bsd-267-early B6: a name the table cut to `…` is not it).
+    A bare token is not enough: the content column carries hash fragments that are all digits
+    and `[[name]]` links to other memories, and both read as "returned" (the B6 plant's
+    short limit was masked by a content `17`, 2026-11-30)."""
+    if _cell(mid).search(out):
+        return True
+    return any(_cell(str(int(i))).search(out) for i in ids)
+
+
+def check_reach(memdir: Path, *, root: "Path | None" = None,
+                timeout: float = REACH_COMMAND_TIMEOUT_S) -> Reach:
+    """19.3 R4, executed: a memory on disk is reachable iff an inline line names it, or a route
+    line printed in the index carries a command that, RUN through the CLI, prints its entity id
+    or its full name. A no-line memory (ADR 0007) is exempt and named with its reason. Every
+    memory on disk is judged (`checked`); a command that cannot run is a failure naming it,
+    never "reachable" (bsd-267-early B6)."""
+    memdir = Path(memdir)
+    entries = collect(memdir)
+    disk = {e.id: e for e in entries}
+    lines = _index_lines(memdir)
+    g = _render_graph(memdir)
+    exempt = _no_line(g, disk)
+    # Inline = a link or a class-line lesson. A subject line names its members only through
+    # its command's OUTPUT: the snapshot's member list is never taken on trust (B6).
+    inline = named_ids(memdir, lines, graph={**g, "subjects": []})
+    ids = {k: [int(x) for x in v] for k, v in (g.get("ids") or {}).items()}
+    returned: set = set()
+    failed: list = []
+    commands: list = []
+    for ln in lines:
+        cls = _route_class(ln)
+        if cls is None:
+            continue
+        cmd = ROUTES[cls].match(ln).groupdict().get("cmd")
+        if not cmd:
+            continue                      # a pointer that links, not a route that runs
+        commands.append(cmd)
+        out, why = _run_route(cmd, root, timeout)
+        if out is None:
+            failed.append((cmd, why))
+            continue
+        returned.update(mid for mid in disk
+                        if mid not in returned and route_returns(out, mid, ids.get(mid, [])))
+    # bsd-267 M4 (bug-428): `checked` is observed -- the memories a route had to return, each
+    # judged by a command's output -- not `len(disk)` by construction.
+    routed = sorted(m for m in disk if m not in inline and m not in exempt)
+    missing = [m for m in routed if m not in returned]
+    return Reach(ok=not missing and not failed, missing=missing, exempt=dict(sorted(exempt.items())),
+                 checked=len(routed), failed=failed, commands=commands, routed=routed,
+                 skipped_edges=int(g.get("skipped_edges") or 0))
+
+
+def render(memdir: Path, *, max_lines: int = MAX_LINES,
+           max_chars: int = MAX_INDEX_CHARS, graph: "dict | None" = None) -> str:
+    """The index `write` would produce. An organised dir (`.memory-layout`) gets the 19.3
+    render (task 26.7) from `graph`, else from the last score snapshot, else from virtual
+    scores; any other dir gets the pre-ADR render exactly, and no graph or snapshot is read
+    (ADR-0005 #marker, AC-D: a deploy changes no un-organised dir's files). Never reads the
+    clock (19.3 AC-5)."""
+    memdir = Path(memdir)
+    entries = collect(memdir)
+    if memory_layout.is_organised(memdir):
+        return _render_tiered(memdir, entries, _prose_lines(_index_lines(memdir)),
+                              graph if graph is not None else _render_graph(memdir),
+                              max_lines=max_lines, max_chars=max_chars)
+    return _render_entries(memdir, entries,
+                           max_lines=max_lines, max_chars=max_chars)
+
+
+class Refusal(NamedTuple):
+    """One refusal of an organised write (bsd-267 B5, hint-route-not-followed): what it says,
+    and its remedy COMMAND when the remedy is a run, printed whole on its own line -- a hint a
+    reader can paste, never a flag of a command that does not take it. None when the remedy is
+    an edit (move the prose) or a retry."""
+    text: str
+    command: "str | None" = None
+
+
+# THE refusals of the index write (`write`, `_write_organised`). Every row with a command is
+# triggered and its printed command run as printed by
+# tests/test_memory_index.py::test_every_refusal_remedy_runs_as_printed, and an ast census
+# (test_every_refusal_of_the_index_write_goes_through_the_table) holds every refusal to this
+# table (bsd-267 confirm B5).
+REFUSALS = {
+    "prose-share": Refusal(
+        "the carried hand-written prose ({prose} prose lines, {block} chars) leaves less than "
+        "{share}% of the {max_chars}-char budget for entries; move that prose into a memory"),
+    "prose-fit": Refusal(
+        "even with every foldable entry folded the render is {chars} chars, over the "
+        "{max_chars}-char budget, and without the carried hand-written prose ({prose} prose "
+        "lines, {block} chars) it would fit ({bare} chars) -- move that prose into a memory"),
+    "shrink": Refusal(
+        "the render would keep {after} of {before} content lines (entries + prose; under "
+        "{kept}%) -- a partial view of {memdir} ({visible} memories visible)",
+        "rmx memory index {memdir} --allow-shrink"),
+    "lock": Refusal(
+        "could not take {lock} within {wait:.1f}s (another index write holds it); {hooks} and "
+        "{scores} also untouched"),
+    # `write`'s, before either render: an empty dir is never rendered (2026-09-16).
+    "empty": Refusal("no memory files found under {memdir}"),
+}
+
+
+def _refuse(out, key: str, **fmt) -> int:
+    """Say refusal `key` of `REFUSALS` on `out`: its text, then its remedy command on a line of
+    its own (the memdir shell-quoted, so it runs as printed). Returns 0, `write`'s "nothing
+    written"."""
+    r = REFUSALS[key]
+    print(f"{INDEX_NAME}: {r.text.format(**fmt)}; index left untouched", file=out)
+    if r.command:
+        cmd = r.command.format(**{**fmt, "memdir": shlex.quote(str(fmt["memdir"]))})
+        print(f"{INDEX_NAME}: if that is on purpose, run once: {cmd}", file=out)
     return 0
 
 
 def _write_organised(memdir: Path, entries: list, *, max_lines: int, max_chars: int,
-                     out) -> int:
-    """An organised dir's write: carried prose, the two refusals, the id-keyed
-    sidecar (task 26.1 AC-4..AC-6, ADR-0005 #hooks). Every refusal leaves the
-    index AND the sidecar untouched, says why on `out`, and returns 0."""
+                     out, graph: "dict | None" = None, allow_shrink: bool = False,
+                     lock_timeout: float = DEFAULT_LOCK_TIMEOUT_S) -> int:
+    """An organised dir's write: carried prose, the refusals, and the index triple --
+    `MEMORY.md`, the id-keyed hook sidecar and the score snapshot -- each written atomically
+    under ONE lock on `.memory_index.lock` (task 26.1 AC-4..AC-6, ADR-0005 #hooks; task 26.7
+    R7/R8). Every refusal leaves the triple untouched, says why on `out`, and returns 0.
+
+    `graph` is a fresh store graph (`graph_from_store`); without one this is the no-daemon
+    path, and the last snapshot is reused with the note (19.3 R7), else virtual scores.
+    `allow_shrink` lets THIS write past the content-shrink guard (spec #cap, Q112 = a): it is
+    never a default, never read from the environment, and only `run` passes it: the module
+    entry's and `rmx memory index`'s `--allow-shrink`, the remedy a shrink refusal prints."""
     idx = memdir / INDEX_NAME
     before_lines = _index_lines(memdir)
     prose = _prose_lines(before_lines)
@@ -1056,43 +1725,41 @@ def _write_organised(memdir: Path, entries: list, *, max_lines: int, max_chars: 
     # than a quarter for entries, refuse -- folding every entry away to make
     # room for prose would hide the memories the index exists to reach.
     if prose and (max_chars - len(block)) < MIN_ENTRY_SHARE * max_chars:
-        return _refuse(out, (
-            f"the carried hand-written prose ({len(prose)} prose lines, {len(block)} "
-            f"chars) leaves less than {int(MIN_ENTRY_SHARE * 100)}% of the "
-            f"{max_chars}-char budget for entries; move that prose into a memory"))
-    text = _render_organised(memdir, entries, prose,
-                             max_lines=max_lines, max_chars=max_chars)
-    # AC-6 (#m-1): `_render_entries` has already folded every foldable entry
-    # it could. Still over the budget means the tail WILL be cut on load
-    # (ch-bsd 26.1 #m-1, 2026-11-09: cliquedb's marker-on render 1 was 24,378
-    # chars, pushed over by its carried prose, and was written anyway). There is no
-    # "any prose lost" check: the render carries every prose line by
-    # construction (#s-1 removed it as a guard that could never fire).
-    #
-    # Amended 2026-11-09 at the 26.1 remedy GREEN: refuse only when the CARRIED
-    # PROSE is what blocks the fit -- the same entries rendered without the
-    # block, against the whole budget, would fit -- because then the user can
-    # move prose into a memory. When even that cannot fit (feedback is never
-    # folded), write it and let `_report` say STILL OVER, as a marker-off dir
-    # does: an index that stops updating is worse than an over-budget one.
+        return _refuse(out, "prose-share", prose=len(prose), block=len(block),
+                       share=int(MIN_ENTRY_SHARE * 100), max_chars=max_chars)
+    if graph is not None:
+        snap = _snapshot_of(graph, entries, source="daemon", t_snap=time.time(),
+                            max_lines=max_lines, max_chars=max_chars)
+    else:
+        old = _read_snapshot(memdir)
+        if old is not None:
+            # A snapshot that was never a daemon graph stays "virtual": re-writing it must not
+            # change its note, or the no-daemon write is not idempotent (bug-050's property).
+            src = "virtual" if old.get("source") == "virtual" else "snapshot"
+            snap = {**old, "source": src, "max_lines": max_lines, "max_chars": max_chars}
+        else:
+            snap = _snapshot_of(_virtual_graph(), entries, source="virtual", t_snap=time.time(),
+                                max_lines=max_lines, max_chars=max_chars)
+    text = _render_tiered(memdir, entries, prose, snap, max_lines=max_lines,
+                          max_chars=max_chars)
+    # Refuse only when the CARRIED PROSE is what blocks the fit (26.1 remedy, 2026-11-09):
+    # the same entries rendered without the block would fit, so the user can move prose into
+    # a memory. Otherwise write it and let `_report` say STILL OVER.
     if len(text) > max_chars and prose:
-        bare = _render_entries(memdir, entries,
-                               max_lines=max_lines, max_chars=max_chars)
+        bare = _render_tiered(memdir, entries, [], snap, max_lines=max_lines,
+                              max_chars=max_chars)
         if len(bare) <= max_chars:
-            return _refuse(out, (
-                f"even with every foldable entry folded the render is {len(text)} "
-                f"chars, over the {max_chars}-char budget, and without the carried "
-                f"hand-written prose ({len(prose)} prose lines, {len(block)} chars) "
-                f"it would fit ({len(bare)} chars) -- move that prose into a memory"))
+            return _refuse(out, "prose-fit", chars=len(text), max_chars=max_chars,
+                           prose=len(prose), block=len(block), bare=len(bare))
     after_lines = text.splitlines()
-    # AC-6: the shrink guard counts CONTENT -- entries plus prose -- not links.
+    # AC-6: the shrink guard counts CONTENT -- entries plus prose -- through THE named counter
+    # (a route is a summary, not a loss; a no-line memory is not content).
     before_content = sum(1 for ln in before_lines if _is_entry_line(ln)) + len(prose)
-    after_content = _named_count(after_lines, {e.rel for e in entries}) + len(prose)
-    if before_content and after_content < MIN_CONTENT_KEPT * before_content:
-        return _refuse(out, (
-            f"the render would keep {after_content} of {before_content} content lines "
-            f"(entries + prose; under {int(MIN_CONTENT_KEPT * 100)}%) -- a partial "
-            f"view of {memdir} ({len(entries)} memories visible)"))
+    after_content = len(named_ids(memdir, after_lines, graph=snap, routes=True)) + len(prose)
+    shrinks = bool(before_content) and after_content < MIN_CONTENT_KEPT * before_content
+    if shrinks and not allow_shrink:
+        return _refuse(out, "shrink", after=after_content, before=before_content,
+                       kept=int(MIN_CONTENT_KEPT * 100), memdir=memdir, visible=len(entries))
     before_refs = _link_refs(before_lines)
     after_refs = _link_refs(after_lines)
     gone = sorted(r for r in before_refs - after_refs if not (memdir / r).exists())
@@ -1102,9 +1769,29 @@ def _write_organised(memdir: Path, entries: list, *, max_lines: int, max_chars: 
     # #fu-skips; ch-bsd 26.1 r2, 2026-11-09).
     unlinked = [ln for ln in before_lines if ln.startswith("- [") and not _is_entry_line(ln)]
     dead = _dead_hooks(memdir, entries)
-    idx.write_text(text)
-    save_hooks(memdir, entries, dead=dead)
-    _report(out, before_lines, after_lines, text, entries, max_lines, max_chars, gone)
+    fd = _take_lock(memdir, lock_timeout)
+    if fd is None:
+        return _refuse(out, "lock", lock=LOCK_NAME, wait=lock_timeout, hooks=HOOKS_SIDECAR,
+                       scores=SCORES_SIDECAR)
+    try:
+        _atomic_write_text(memdir, INDEX_NAME, text)
+        try:
+            _store_sidecar(memdir, _hooks_data(memdir, entries, dead=dead))
+        except Exception as exc:  # noqa: BLE001 — named, never mute
+            print(f"{INDEX_NAME}: could not write hook sidecar ({type(exc).__name__}: {exc}); "
+                  f"folded entries will lose their curated hooks on the next render", file=out)
+        _atomic_write_text(memdir, SCORES_SIDECAR, _dump_snapshot(snap))
+    finally:
+        os.close(fd)
+    _report(out, before_lines, after_lines, text, entries, max_lines, max_chars, gone,
+            tiered=True)
+    note = _note_line(snap)
+    if note:
+        print(f"{INDEX_NAME}: {note[len('- index note: '):]}", file=out)
+    if shrinks:
+        _say_lost_lines(out, memdir, entries, before_lines, after_lines, snap,
+                        before_content, after_content,
+                        sum(len(ln) + 1 for ln in before_lines), len(text))
     if prose:
         print(f"{INDEX_NAME}: carried {len(prose)} hand-written prose line(s)", file=out)
     if unlinked:
@@ -1122,8 +1809,35 @@ def _write_organised(memdir: Path, entries: list, *, max_lines: int, max_chars: 
     return len(after_lines)
 
 
+def _say_lost_lines(out, memdir: Path, entries: list, before_lines: list, after_lines: list,
+                    snap: dict, before_content: int, after_content: int, before_chars: int,
+                    after_chars: int) -> None:
+    """The allowance's report (spec #cap): the counts before and after, and EVERY memory that
+    lost its line, with the reason -- never cut to a few names (bsd-267-early S4)."""
+    by_rel = {e.rel: e.id for e in entries}
+    stems = {e.path.stem: e.id for e in entries}
+
+    def ids_of(lines: list) -> set:
+        out_ids = set()
+        for ln in lines:
+            if _is_entry_line(ln) and _route_class(ln) is None:
+                rel = ln.split("](", 1)[1].split(")", 1)[0].split("#", 1)[0]
+                i = by_rel.get(rel) or stems.get(Path(rel).stem)
+                if i:
+                    out_ids.add(i)
+        return out_ids
+
+    disk = {e.id: e for e in entries}
+    no_line = _no_line(snap, disk)
+    lost = sorted(ids_of(before_lines) - ids_of(after_lines))
+    why = [f"{i} ({no_line.get(i) or 'folded behind its route line'})" for i in lost]
+    print(f"{INDEX_NAME}: --allow-shrink: {before_content} -> {after_content} content lines, "
+          f"{before_chars} -> {after_chars} chars; {len(lost)} memories lost their line: "
+          + ", ".join(why), file=out)
+
+
 def _report(out, before_lines, after_lines, text, entries, max_lines, max_chars,
-            gone) -> None:
+            gone, *, tiered: bool = False) -> None:
     over = len(text) > max_chars
     print(f"{INDEX_NAME}: {len(before_lines)} -> {len(after_lines)} lines, "
           f"{len(text)} chars (caps {max_lines} lines / {max_chars} chars; "
@@ -1131,9 +1845,11 @@ def _report(out, before_lines, after_lines, text, entries, max_lines, max_chars,
     if over:
         # Folding ran out of foldable entries. The index still will not fit,
         # and saying "in sync" here is exactly the silence bug-042 created.
+        why = ("every entry is folded, feedback last" if tiered
+               else "feedback entries are never folded")
         print(f"{INDEX_NAME}: STILL OVER the {max_chars}-char budget at "
               f"{len(text)} chars — the tail WILL be cut on load; nothing left "
-              f"to fold (feedback entries are never folded)", file=out)
+              f"to fold ({why})", file=out)
     if gone:
         print(f"{INDEX_NAME}: dropped {len(gone)} entr"
               f"{'y' if len(gone) == 1 else 'ies'} whose file is gone: "
@@ -1141,7 +1857,8 @@ def _report(out, before_lines, after_lines, text, entries, max_lines, max_chars,
 
 
 def write(memdir: Path, *, max_lines: int = MAX_LINES,
-          max_chars: int = MAX_INDEX_CHARS, out=None) -> int:
+          max_chars: int = MAX_INDEX_CHARS, out=None, graph: "dict | None" = None,
+          allow_shrink: bool = False, lock_timeout: float = DEFAULT_LOCK_TIMEOUT_S) -> int:
     """Rewrite the index. Returns the number of lines written, and SAYS what it
     did — a silent rewrite of the memory index is the shape this project's
     no-silent-failures rule exists to prevent.
@@ -1165,12 +1882,11 @@ def write(memdir: Path, *, max_lines: int = MAX_LINES,
     # every entry. Found by `test_update_index_replaces_not_duplicates`, which
     # exercises exactly that shape (2026-09-16).
     if not entries:
-        print(f"{INDEX_NAME}: no memory files found under {memdir}; "
-              f"index left untouched", file=out)
-        return 0
+        return _refuse(out, "empty", memdir=memdir)
     if memory_layout.is_organised(memdir):
         return _write_organised(memdir, entries, max_lines=max_lines,
-                                max_chars=max_chars, out=out)
+                                max_chars=max_chars, out=out, graph=graph,
+                                allow_shrink=allow_shrink, lock_timeout=lock_timeout)
     before_lines = idx.read_text(errors="replace").splitlines() if idx.exists() else []
     before_refs = _link_refs(before_lines)
     text = render(memdir, max_lines=max_lines, max_chars=max_chars)
@@ -1518,18 +2234,34 @@ def repair_cut_hooks(memdir: Path, *, apply: bool = False,
         return 1
     for bak, _content in backups:
         print(f"backup: {bak}", file=out)
+    # Task 26.7 R8: in an organised dir the index triple has ONE writer at a time, under
+    # `.memory_index.lock`; this repair writes two of its files, so it takes the same lock. An
+    # un-organised dir has no lock file (ADR-0005 #marker), as at HEAD.
+    fd = None
+    if memory_layout.is_organised(memdir):
+        fd = _take_lock(memdir, DEFAULT_LOCK_TIMEOUT_S)
+        if fd is None:
+            print(f"refused: could not take {LOCK_NAME} within {DEFAULT_LOCK_TIMEOUT_S:.1f}s "
+                  f"(another index write holds it); {memdir / HOOKS_SIDECAR} and "
+                  f"{memdir / INDEX_NAME} left untouched, backed up in {bakdir}",
+                  file=sys.stderr)
+            return 1
     try:
-        _store_sidecar(memdir, new)
-    except OSError as exc:
-        print(f"refused: writing {memdir / HOOKS_SIDECAR} failed "
-              f"({type(exc).__name__}: {exc}); the old sidecar and index are "
-              f"intact and backed up in {bakdir}", file=sys.stderr)
-        return 1
-    if written:
         try:
-            _atomic_write_text(memdir, INDEX_NAME, index.text)
+            _store_sidecar(memdir, new)
         except OSError as exc:
-            return _roll_back_sidecar(memdir, raw, bakdir, exc)
+            print(f"refused: writing {memdir / HOOKS_SIDECAR} failed "
+                  f"({type(exc).__name__}: {exc}); the old sidecar and index are "
+                  f"intact and backed up in {bakdir}", file=sys.stderr)
+            return 1
+        if written:
+            try:
+                _atomic_write_text(memdir, INDEX_NAME, index.text)
+            except OSError as exc:
+                return _roll_back_sidecar(memdir, raw, bakdir, exc)
+    finally:
+        if fd is not None:
+            os.close(fd)
     print(f"applied: dropped {dropped} key(s), restored {len(wanted)}, rewrote "
           f"{len(written)} {INDEX_NAME} line(s) ({len(replaced)} replacing a hand edit), "
           f"kept {len(kept)} hand-edited line(s); {len(new)} hook(s) remain", file=out)
@@ -1566,7 +2298,8 @@ def _roll_back_sidecar(memdir: Path, raw: bytes, bakdir: Path, exc: OSError) -> 
     return 1
 
 
-_USAGE = ("usage: python3 -m refmatrix.memory_index <memdir> [--check]\n"
+_USAGE = ("usage: python3 -m refmatrix.memory_index <memdir> [--check | --check-reach "
+          "[--root <store root>] | --allow-shrink]\n"
           "       python3 -m refmatrix.memory_index --repair-cut-hooks <memdir> "
           "[--apply] [--restore <key>=<text> ...]")
 
@@ -1577,13 +2310,21 @@ def main(argv: "list[str] | None" = None) -> int:
     `--repair-cut-hook` would have REWRITTEN the index it meant to inspect
     (bug-195, 2026-11-10)."""
     args = list(sys.argv[1:] if argv is None else argv)
-    checking = applying = False
+    checking = applying = reach = shrink = False
+    root_arg: "str | None" = None
     repair: "str | None" = None
     restores: list = []
     pos: list = []
     i = 0
     while i < len(args):
         a = args[i]
+        if a == "--root":
+            if i + 1 >= len(args):
+                print(f"--root needs a value\n{_USAGE}", file=sys.stderr)
+                return 2
+            root_arg = args[i + 1]
+            i += 2
+            continue
         if a in ("--repair-cut-hooks", "--restore"):
             if i + 1 >= len(args):
                 print(f"{a} needs a value\n{_USAGE}", file=sys.stderr)
@@ -1601,6 +2342,10 @@ def main(argv: "list[str] | None" = None) -> int:
             checking = True
         elif a == "--apply":
             applying = True
+        elif a == "--check-reach":
+            reach = True
+        elif a == "--allow-shrink":
+            shrink = True
         elif a.startswith("--"):
             print(f"unknown flag {a}\n{_USAGE}", file=sys.stderr)
             return 2
@@ -1621,12 +2366,54 @@ def main(argv: "list[str] | None" = None) -> int:
         print(_USAGE, file=sys.stderr)
         return 2
     memdir = Path(pos[0])
-    if checking:
+    if sum((checking, reach, shrink)) > 1:
+        print(f"--check, --check-reach and --allow-shrink are separate runs\n{_USAGE}",
+              file=sys.stderr)
+        return 2
+    if root_arg is not None and not reach:
+        print(f"--root belongs to --check-reach\n{_USAGE}", file=sys.stderr)
+        return 2
+    # A plain write reports on stderr, as it always has at this entry; the others on stdout.
+    rc, refused = run(memdir, check_only=checking, reach=reach, allow_shrink=shrink,
+                      root=Path(root_arg) if root_arg else None,
+                      out=sys.stdout if (checking or reach or shrink) else sys.stderr)
+    # A refused PLAIN write exits 0 at this entry: 26.1 AC-5's tests pin it
+    # (tests/test_memory_index_layout.py). `--allow-shrink` is a request for one write, so its
+    # refusal exits 1 (bsd-267 M6, bug-430); `rmx memory index` exits 1 on every refusal.
+    return 0 if refused and not shrink else rc
+
+
+def run(memdir: Path, *, check_only: bool = False, reach: bool = False,
+        allow_shrink: bool = False, root: "Path | None" = None,
+        out=None) -> "tuple[int, bool]":
+    """One run of the index command, for the module entry and `rmx memory index` (AC-B5): a
+    write, `--check`, `--check-reach` or the one `--allow-shrink` write, its report on `out`
+    (stdout by default). Returns `(exit code, refused)`: a refused write is exit 1 (bsd-267
+    M6, bug-430: it exited 0), `refused` lets the module entry keep 26.1's exit for a plain
+    write."""
+    out = out if out is not None else sys.stdout
+    if reach:
+        rep = check_reach(memdir, root=root)
+        print(f"{INDEX_NAME}: check-reach: {rep.checked} memories judged by "
+              f"{len(rep.commands)} route command(s) run: "
+              f"{'ok' if rep.ok else 'FAILED'}", file=out)
+        for mid, why in rep.exempt.items():
+            print(f"  exempt {mid}: {why}", file=out)
+        for cmd, why in rep.failed:
+            print(f"  could not run `{cmd}`: {why}", file=out)
+        for mid in rep.missing:
+            print(f"  unreachable {mid}: no inline line, no route returned it", file=out)
+        if rep.skipped_edges:
+            print(f"  {rep.skipped_edges} edge(s) mapped to no memory: a memory's rel line "
+                  f"whose target is a section, a doc or an unresolved name; they set no line "
+                  f"and count no inbound", file=out)
+        return (0 if rep.ok else 1), False
+    if check_only:
         ok = check(memdir)
-        print(f"{INDEX_NAME}: {'in sync' if ok else 'STALE — run without --check'}")
-        return 0 if ok else 1
-    write(memdir)
-    return 0
+        print(f"{INDEX_NAME}: {'in sync' if ok else 'STALE — run without --check'}", file=out)
+        return (0 if ok else 1), False
+    written = write(memdir, out=out, allow_shrink=allow_shrink)
+    return (0 if written else 1), not written
 
 
 if __name__ == "__main__":

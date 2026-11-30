@@ -3947,8 +3947,9 @@ def _run_ingest_gmd_body(d: Daemon, job_id: str, files: list, args: dict, *,
     if args.get("as_memory"):
         from refmatrix.ingest_gmd import (regenerate_memory_index_reported,
                                           render_memory_index_line)
-        index = regenerate_memory_index_reported(d.root, files,
-                                                 memory_only=d.memory_only)
+        index = regenerate_memory_index_reported(
+            d.root, files, memory_only=d.memory_only,
+            read_graph=lambda: _bridge_index_graph(d, partition))
         line = render_memory_index_line(index)
         if line:
             d._log(f"ingest-gmd job={job_id} {line}")
@@ -4475,7 +4476,11 @@ def _op_top_concepts(d: Daemon, args: dict) -> dict:
         return out
 
     if partition:
-        rows = _read_with_fallback(d, partition, _run)
+        # `concept_density` over every concept of the partition: 416 ms on a copy of the live
+        # catalog, so its own snapshot Store, never the mirror's one reader lock (bsd-267 B1,
+        # the PATTERN long-read-under-the-mirror-lock; tests/test_read_path_partition_and_budget
+        # LIVE_COPY_MS).
+        rows = _read_with_fallback(d, partition, _run, private=True)
     else:
         with d._store_lock:
             rows = _run(d.store)
@@ -5880,11 +5885,12 @@ def _op_memory_brief(d: Daemon, args: dict) -> dict:
                                 ).get("evidence") or []})
         return res, _names_for(s, ids)
 
-    # The clustering pass takes seconds; on the shared mirror it would hold the
-    # one reader lock against every other read, so a compiling brief gets its
-    # own snapshot Store (`private`, ch-bsd r9 #b-2's mechanism). One call
-    # (bsd-t05 r1 #m-1, 2026-11-19: an if/else here was shaped by a test double).
-    result, names = _read_with_fallback(d, part, _derive, private=compiling)
+    # The clustering pass takes seconds, and the detectors alone 651 ms on a copy of the live
+    # catalog: on the shared mirror either would hold the one reader lock against every other
+    # read, so the brief gets its own snapshot Store (`private`, ch-bsd r9 #b-2's mechanism;
+    # bsd-267 B1: every read op at 250 ms or more, LIVE_COPY_MS in
+    # tests/test_read_path_partition_and_budget.py). One call (bsd-t05 r1 #m-1).
+    result, names = _read_with_fallback(d, part, _derive, private=True)
     briefs = result.get("briefs") or []
     payload = {
         "briefs": [b.as_dict() if hasattr(b, "as_dict") else b for b in briefs],
@@ -5926,6 +5932,29 @@ def _op_subject_leaves(d: Daemon, args: dict) -> dict:
     rows = _read_with_fallback(
         d, _memory_partition(d, args), lambda s: s.subject_leaves(target))
     return {"rows": rows}
+
+
+def _op_memory_index_graph(d: Daemon, args: dict) -> dict:
+    """Task 26.7 (19.3 R5, save-state's path): the memory index graph of the memory partition
+    -- subjects, the no-line set, curated-inbound, type counts, entity ids -- read over its own
+    snapshot Store (`private`): it held the mirror's one reader lock for about 2.3 s on a copy
+    of the live catalog, stalling every other mirror read on each save-state (bsd-267 B1). A
+    thin adapter over THE function the bridge calls in-daemon over the writer store
+    (`memory_index.graph_from_store`, bsd-267-early B1 and contracts)."""
+    from refmatrix import memory_index
+    return _read_with_fallback(d, _memory_partition(d, args), memory_index.graph_from_store,
+                               private=True)
+
+
+def _bridge_index_graph(d: Daemon, partition: str) -> dict:
+    """The graph the bridge's index write renders from (19.3 R5 / 19.4 R2, bsd-267-early B1):
+    read through `memory_index.graph_from_store` over the WRITER store under `_store_lock`,
+    after the batch's last memory write, so it sees what the batch just wrote. Never the
+    replica, the mirror, `search.cached_replica`, `Store(read_only=True)` or a `daemon.call`
+    to this daemon: each lags the write by the snapshot tick (`RMX_SNAPSHOT_DEBOUNCE_MS`)."""
+    from refmatrix import memory_index
+    with d._store_lock, d._st().with_partition(partition):
+        return memory_index.graph_from_store(d._st())
 
 
 def _op_stop(d: Daemon, args: dict) -> dict:
@@ -7059,6 +7088,7 @@ OPS: dict[str, Callable[[Daemon, dict], Any]] = {
     "memory_compile_status": _op_memory_compile_status,
     "subject_list": _op_subject_list,
     "subject_leaves": _op_subject_leaves,
+    "memory_index_graph": _op_memory_index_graph,
     "stop": _op_stop,
     "repair_entities": _op_repair_entities,
     "repair_fragments": _op_repair_fragments,
@@ -7107,6 +7137,7 @@ CLI_OPS: set[str] = {
     "memory_score",
     "subject_list",
     "subject_leaves",
+    "memory_index_graph",
     # Lock-free, and asked while the bg pool is busy (26.6 r1 #rm-status-route).
     "memory_compile_status",
     "ingest_gmd_status",

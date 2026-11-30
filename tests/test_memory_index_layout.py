@@ -383,7 +383,8 @@ def test_ac6_a_fold_is_not_a_loss_content_counting_lets_it_through(memdir):
     n = mi.write(memdir, max_chars=2000, out=buf)
     text = (memdir / "MEMORY.md").read_text(encoding="utf-8")
     assert n > 0, buf.getvalue()
-    assert "older project memories folded" in text, text
+    # Task 26.7: an organised dir folds through the 19.3 type route, not the 26.1 fold line.
+    assert " project memories folded — rmx memory list --type project --limit 30" in text, text
     assert len(entry_lines(text)) < 15, "the fixture no longer forces a >50% link fold"
     assert len(text) <= 2000, len(text)
     for p in ("# Hand index", "Kept by hand.", "## Projects"):
@@ -625,13 +626,25 @@ def test_m1_organised_write_folds_further_to_fit_the_budget(memdir):
     text = (memdir / "MEMORY.md").read_text(encoding="utf-8")
     assert n > 0, buf.getvalue()
     assert len(text) <= 2400, (len(text), buf.getvalue())
-    assert "older project memories folded" in text
+    assert " project memories folded — rmx memory list --type project --limit 20" in text, text
     assert carried_block(text.splitlines()) == prose
 
 
+def _unfoldable_subjects(memdir: Path, n: int, *, label_chars: int = 60) -> None:
+    """Task 26.7: feedback now folds (last tier, L372), so "a full fold cannot fit" needs
+    lines that never fold -- one live subject per feedback memory, each a subject line, in the
+    score snapshot the 19.3 render reads."""
+    subjects = [{"slug": f"subject_{i}", "label": f"S{i} " + "l" * label_chars,
+                 "scope": "memory", "stale": False, "members": [f"feedback_f{i}"]}
+                for i in range(n)]
+    (memdir / ".memory_scores.json").write_text(json.dumps(
+        {"t_snap": 1.0, "source": "daemon", "scores": {}, "subjects": subjects,
+         "no_line": {}, "inbound": [], "type_counts": {}}), encoding="utf-8")
+
+
 def test_m1_organised_write_refuses_when_a_full_fold_cannot_fit(memdir):
-    """Feedback is never folded. 8 prose lines (~950 chars, under the 75% the 25% rule allows)
-    plus 10 long feedback entries (~1,600 chars) cannot fit 2,000 chars at any fold: refuse.
+    """8 prose lines (~950 chars, under the 75% the 25% rule allows) plus 10 lines that never
+    fold (task 26.7: 10 subject lines, ~1,300 chars) cannot fit 2,000 chars at any fold: refuse.
     At HEAD the over-budget render is written and only reported as STILL OVER."""
     prose = [f"Hand paragraph {i}: " + "p" * 100 for i in range(8)]
     lines = list(prose)
@@ -639,13 +652,14 @@ def test_m1_organised_write_refuses_when_a_full_fold_cannot_fit(memdir):
         mem(memdir, f"feedback/feedback_f{i}.md", title=f"F{i}", mtype="feedback", body=f"f{i}")
         lines.append(f"- [F{i}](feedback/feedback_f{i}.md) — " + "c" * 130)
     before = "\n".join(lines) + "\n"
-    # AC-6 (amended 03516f2): refuse only when the CARRIED PROSE blocks the fit -- the same
-    # entries with no carried block fit 2,000 chars.
-    assert len("\n".join(lines[len(prose):]) + "\n") < 2000
     (memdir / "MEMORY.md").write_text(before, encoding="utf-8")
     side_before = json.dumps({f"feedback_f{i}": "c" * 130 for i in range(10)})
     (memdir / mi.HOOKS_SIDECAR).write_text(side_before, encoding="utf-8")
     organise(memdir)
+    _unfoldable_subjects(memdir, 10)
+    # AC-6 (amended 03516f2): refuse only when the CARRIED PROSE blocks the fit -- the same
+    # entries with no carried block fit 2,000 chars.
+    assert len(mi.render(memdir, max_chars=2000).split("\n\n", 1)[1]) < 2000
     buf = io.StringIO()
     n = mi.write(memdir, max_chars=2000, out=buf)
     said = buf.getvalue()
@@ -664,9 +678,10 @@ def test_m1_entry_point_never_writes_over_budget(memdir):
         mem(memdir, f"feedback/feedback_f{i}.md", title=f"F{i}", mtype="feedback", body=f"f{i}")
         lines.append(f"- [F{i}](feedback/feedback_f{i}.md) — " + "c" * 130)
     before = "\n".join(lines) + "\n"
-    assert len("\n".join(lines[len(prose):]) + "\n") < 2000     # no-prose render fits
     (memdir / "MEMORY.md").write_text(before, encoding="utf-8")
     organise(memdir)
+    _unfoldable_subjects(memdir, 10)
+    assert len(mi.render(memdir, max_chars=2000).split("\n\n", 1)[1]) < 2000  # no-prose fits
     r = run_entry(memdir, env={"RMX_MEMORY_INDEX_CHARS": "2000"})
     assert r.returncode == 0, r.stderr
     text = (memdir / "MEMORY.md").read_text(encoding="utf-8")
@@ -709,20 +724,22 @@ def test_b1_a_legacy_link_less_cut_line_is_dropped_and_re_rendered_with_its_link
 def test_m1_no_prose_over_budget_even_fully_folded_writes_and_says_still_over(memdir):
     """AC-6 (amended 03516f2): with NO carried prose there is nothing the user can move, so an
     index that cannot fit even fully folded is WRITTEN and `STILL OVER` is printed, exactly as a
-    marker-off dir does -- an index that stops updating is worse than an over-budget one."""
+    marker-off dir does -- an index that stops updating is worse than an over-budget one. Task
+    26.7: what cannot fold is 10 subject lines (feedback folds, last)."""
     for i in range(10):
         mem(memdir, f"feedback/feedback_f{i}.md", title=f"F{i}", mtype="feedback",
             body="c" * 130)
     before = "- [F0](feedback/feedback_f0.md) — the only entry the old index listed\n"
     (memdir / "MEMORY.md").write_text(before, encoding="utf-8")
     organise(memdir)
+    _unfoldable_subjects(memdir, 10)
     r = run_entry(memdir, env={"RMX_MEMORY_INDEX_CHARS": "1000"})
     said = r.stdout + r.stderr
     assert r.returncode == 0, said
     text = (memdir / "MEMORY.md").read_text(encoding="utf-8")
     assert text != before, f"the over-budget, prose-free write was refused: {said}"
     assert CARRY_HEAD not in text
-    assert len(entry_lines(text)) == 10, text
+    assert len([ln for ln in text.splitlines() if ln.startswith("- **S")]) == 10, text
     assert len(text) > 1000, len(text)
     assert "STILL OVER" in said, said
     assert "untouched" not in said, said
@@ -1380,9 +1397,8 @@ def test_class_lines_rewrite_in_an_organised_dir_with_no_refusal_or_dead_hook(me
     assert mi.write(memdir, out=said) > 0, said.getvalue()
     first = (memdir / "MEMORY.md").read_text(encoding="utf-8")
     assert len([ln for ln in first.splitlines() if MAP_LINK in ln]) == 3, first
-    rels = {e.rel for e in mi.collect(memdir)}
     # feedback_a + the map + my_fix_needs_measuring, ledger_2026_11_09, guard_cannot_fire
-    assert mi._named_count(first.splitlines(), rels) == 5
+    assert len(mi.named_ids(memdir, first.splitlines())) == 5
     # Re-write: 4 entry-shaped lines before; counting the class lines as naming nothing
     # would keep 1 of 4 and refuse.
     assert mi.write(memdir, out=said) > 0, said.getvalue()

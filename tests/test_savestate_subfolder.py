@@ -363,20 +363,21 @@ def test_ac4_recall_state_recents_carry_no_savestate(base, memdir):
 
 # ---- AC-5: the index link, and ONE definition of "newest" ------------------------------------
 
-def test_ac5_update_index_links_savestates_and_replaces_the_legacy_line(memdir):
-    """The needle, observed on its own: with no memory file on disk the compaction refuses
-    (`memory_index.write` never renders an empty dir), so the line `_ss_update_index` wrote is
-    what stays."""
+def test_ac5_an_organised_index_the_render_cannot_write_names_the_save_state_in_the_result(
+        memdir):
+    """AC-5 as amended 2026-11-30 (the lead's decision on bsd-267's confirm, #b2): an organised
+    dir's index is the 19.3 render's, never a line written around it. With no memory file on
+    disk the render cannot run (`memory_index.write` never renders an empty dir), so MEMORY.md
+    stays byte-identical, the legacy line included, and the result names the save-state the
+    index does not name (`rmx save-state` prints it: tests/test_memory_index.py)."""
     organise(memdir)
     idx = memdir / "MEMORY.md"
-    idx.write_text("- [Old](savestate_x.md) — old hook\n- [Keep](other.md) — keep\n",
-                   encoding="utf-8")
-    handoff._ss_update_index(memdir, "savestate_x", "New Title", "new hook")
-    body = idx.read_text(encoding="utf-8")
-    assert body.count("](savestates/savestate_x.md)") == 1, body
-    assert "](savestate_x.md)" not in body, body
-    assert "old hook" not in body and "New Title" in body
-    assert "](other.md) — keep" in body
+    before = "- [Old](savestate_x.md) — old hook\n- [Keep](other.md) — keep\n"
+    idx.write_text(before, encoding="utf-8")
+    res = handoff._ss_update_index(memdir, "savestate_x", "New Title", "new hook")
+    assert idx.read_text(encoding="utf-8") == before
+    assert res.get("unnamed") == "savestate_x" and res.get("outcome") == "refused", res
+    assert "untouched" in res.get("said", ""), res
 
 
 def test_ac5_update_index_in_an_unorganised_dir_is_heads(memdir):
@@ -408,10 +409,12 @@ def test_ac5_a_save_in_an_organised_dir_leaves_no_top_level_link(base, memdir):
     (memdir / "MEMORY.md").write_text(
         f"- [Old]({MEM_ID}.md) — old\n- [Title of feedback_x](feedback/feedback_x.md) — fx\n",
         encoding="utf-8")
-    compose(base, memdir)
+    res = compose(base, memdir)
     body = (memdir / "MEMORY.md").read_text(encoding="utf-8")
     assert f"]({MEM_ID}.md)" not in body, body
     assert f"](savestates/{MEM_ID}.md)" in body, body
+    # AC-5 as amended 2026-11-30: the render landed, so the result names nothing as unnamed.
+    assert res["index"].get("outcome") == "written" and "unnamed" not in res["index"], res
 
 
 # ---- AC-6: lint at the new path; the bridge ingests it; a recall finds it --------------------

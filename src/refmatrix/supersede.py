@@ -62,6 +62,152 @@ MIN_BUDGET_S = 1.0
 _VERBS = ("supersedes", "amends")
 
 
+def memory_edges(store: "Store", verbs, *, target_memory: bool = True,
+                 pending: bool = False, partition_id: "int | None" = None):
+    """THE mapping from a GMD edge to memory rows (bug-325; L372: the memory index reads edges
+    through it, never through a second parse). Returns `(edges, names, skipped)`: `edges` is
+    `[(source memory id, target, verb)]`, `names` maps every memory id it resolved to its name,
+    `skipped` counts the edges whose source or target is neither a memory row nor a node of one.
+
+    A source `X#<any anchor>` is memory `X` (the doc that states the edge). With
+    `target_memory`, a target is a memory row or `X#root` (memory `X`); a target SECTION
+    `X#<anchor>` names a section, not the memory, and is skipped. Without it (an `encoded-as`
+    edge names a unit, not a memory) the target is the target entity's name, as written. A
+    memory's edge to itself (its root mirror) is dropped, not counted. Endpoint names resolve
+    in the endpoint's own partition.
+
+    `pending` (with `target_memory=False` only) adds the `rel:` lines whose target never
+    resolved to an entity -- the bridge keeps those in `pending_refs` (bug-216 R10) -- with the
+    target name as written: a unit an `encoded-as` edge names is no ingested doc (task 26.7).
+
+    `partition_id` (bsd-267 M3, bug-427) reads ONE partition's MEMORY edges: the source is a
+    memory row of that partition or a node of one, and with `target_memory` so is the target
+    memory. Anything else is out of scope, not skipped, so `skipped` counts only a memory's own
+    `rel:` lines whose target maps to no memory (a section, a doc, an unresolved name). The
+    memory index keys its no-line set by memory NAME, so an unscoped read let a same-named
+    memory superseded in another partition take this one's line. The push channels keep the
+    unscoped read (entity ids are global; scan-prompt reads a store bound to any partition).
+
+    Three statements, whatever the corpus (bsd-267 B1 / S3, bug-424): the edges with both
+    endpoints joined, the pending lines with their source, and the memory rows an anchored
+    endpoint names. It issued one `IN` lookup per 500 endpoint ids -- about 1.8 s for the
+    memory index's 32k `rel` edges on a copy of the live catalog, under the daemon's writer
+    lock on the bridge path and its mirror lock on save-state's."""
+    verbs = tuple(verbs)
+    if not verbs:
+        return [], {}, 0
+    marks = ",".join("?" for _ in verbs)
+    scope, scope_args = ("", []) if partition_id is None else (
+        " AND s.partition_id = ? AND (s.kind = 'memory' OR strpos(s.name, '#') > 0)",
+        [int(partition_id)])
+    rows = store._read().execute(
+        "SELECT el.concept_id AS src, el.entity_id AS tgt, lt.name AS verb, "
+        "s.kind AS sk, s.name AS sn, s.partition_id AS sp, "
+        "t.kind AS tk, t.name AS tn, t.partition_id AS tp "
+        "FROM entity_links el JOIN linkage_types lt ON lt.id = el.linkage_id "
+        "LEFT JOIN entities s ON s.id = el.concept_id "
+        "LEFT JOIN entities t ON t.id = el.entity_id "
+        f"WHERE lt.name IN ({marks}){scope}", [*verbs, *scope_args]).fetchall()
+    pend = []
+    if pending and not target_memory:
+        pend = store._read().execute(
+            "SELECT pr.source_id AS src, pr.target_name AS tgt, pr.linkage AS verb, "
+            "s.kind AS sk, s.name AS sn, s.partition_id AS sp "
+            "FROM pending_refs pr LEFT JOIN entities s ON s.id = pr.source_id "
+            f"WHERE pr.linkage IN ({marks}){scope}", [*verbs, *scope_args]).fetchall()
+    if not rows and not pend:
+        return [], {}, 0
+    ents: dict[int, tuple[str, str, int]] = {}
+    for r in (*rows, *pend):
+        if r["sk"] is not None:
+            ents[int(r["src"])] = (r["sk"], r["sn"], int(r["sp"]))
+    for r in rows:
+        if r["tk"] is not None:
+            ents[int(r["tgt"])] = (r["tk"], r["tn"], int(r["tp"]))
+    # Anchored endpoints name their doc (`X#anchor`): resolve every such X to the memory row of
+    # that name in the endpoint's own partition, from one read of the memory rows.
+    mem_of: dict[tuple[str, int], int] = {}
+    if any(k != "memory" and "#" in n for k, n, _p in ents.values()):
+        q, a = (("SELECT id, name, partition_id FROM entities WHERE kind='memory'", [])
+                if partition_id is None else
+                ("SELECT id, name, partition_id FROM entities "
+                 "WHERE kind='memory' AND partition_id = ?", [int(partition_id)]))
+        for r in store._read().execute(q, a).fetchall():
+            mem_of[(r["name"], int(r["partition_id"]))] = int(r["id"])
+    names: dict[int, str] = {}
+    part_of: dict[int, int] = {}
+
+    def memory(eid: int, *, source: bool) -> "int | None":
+        e = ents.get(eid)
+        if e is None:
+            return None
+        kind, name, part = e
+        if kind == "memory":
+            names[eid] = name
+            part_of[eid] = part
+            return eid
+        if "#" not in name:
+            return None
+        base, anchor = name.split("#", 1)
+        if not source and anchor != "root":
+            return None
+        mid = mem_of.get((base, part))
+        if mid is not None:
+            names[mid] = base
+            part_of[mid] = part
+        return mid
+
+    edges: list = []
+    skipped = 0
+    for r in rows:
+        src = memory(int(r["src"]), source=True)
+        if src is None and partition_id is not None:
+            continue                  # a doc's node, not a memory's: out of scope
+        if target_memory:
+            tgt = memory(int(r["tgt"]), source=False)
+        else:
+            e = ents.get(int(r["tgt"]))
+            tgt = e[1] if e is not None else None
+        if src is None or tgt is None:
+            skipped += 1
+            continue
+        if src == tgt:
+            continue                  # the root mirror of a memory's own edge
+        if (partition_id is not None and target_memory
+                and part_of.get(tgt) != int(partition_id)):
+            continue                  # a memory of another partition: out of scope
+        edges.append((src, tgt, r["verb"]))
+    for r in pend:
+        src = memory(int(r["src"]), source=True)
+        if src is None and partition_id is not None:
+            continue                  # a doc's node, not a memory's: out of scope
+        if src is None or not r["tgt"]:
+            skipped += 1
+            continue
+        edges.append((src, str(r["tgt"]), r["verb"]))
+    return edges, names, skipped
+
+
+def encoded_as(store: "Store", *, partition_id: "int | None" = None) -> "dict[str, str]":
+    """`{memory name: unit}` for every memory with its own `rel: encoded-as -> [[unit]]` edge
+    (ADR 0007 #memory-index: a memory encoded as a unit has no index line), through
+    `memory_edges`. Two units for one memory name both, sorted. `partition_id` reads one
+    partition's edges (bug-427)."""
+    return encoded_as_counted(store, partition_id=partition_id)[0]
+
+
+def encoded_as_counted(store: "Store", *, partition_id: "int | None" = None
+                       ) -> "tuple[dict[str, str], int]":
+    """`encoded_as` and the count of `encoded-as` edges mapped to no memory (bug-427: the
+    memory index reports it rather than discarding it)."""
+    edges, names, skipped = memory_edges(store, ("encoded-as",), target_memory=False,
+                                         pending=True, partition_id=partition_id)
+    out: dict[str, set] = {}
+    for src, unit, _verb in edges:
+        out.setdefault(names[src], set()).add(str(unit).split("#", 1)[0])
+    return {k: ", ".join(sorted(v)) for k, v in out.items()}, skipped
+
+
 class _Cycle(Exception):
     pass
 
@@ -74,7 +220,7 @@ class SupersedeView:
     distinct cycle) for the caller to say once. `skipped_endpoints` counts the edges whose
     source or target is not a memory row nor a node of one (bsd-325 r1 M3)."""
 
-    def __init__(self, store: "Store") -> None:
+    def __init__(self, store: "Store", *, partition_id: "int | None" = None) -> None:
         self.succ: dict[int, set[int]] = {}
         self.amenders: dict[int, set[int]] = {}
         self.names: dict[int, str] = {}
@@ -82,65 +228,14 @@ class SupersedeView:
         self.cycles: list[frozenset] = []
         self.skipped_endpoints = 0
         self._said: set[frozenset] = set()
-        self._load_edges(store)
+        self._load_edges(store, partition_id)
 
-    def _load_edges(self, store: "Store") -> None:
-        marks = ",".join("?" for _ in _VERBS)
-        edges = store._read().execute(
-            "SELECT el.concept_id AS src, el.entity_id AS tgt, lt.name AS verb "
-            "FROM entity_links el JOIN linkage_types lt ON lt.id = el.linkage_id "
-            f"WHERE lt.name IN ({marks})", _VERBS).fetchall()
-        if not edges:
-            return
-        ids = sorted({int(r["src"]) for r in edges} | {int(r["tgt"]) for r in edges})
-        ents: dict[int, tuple[str, str, int]] = {}
-        for i in range(0, len(ids), 500):
-            chunk = ids[i:i + 500]
-            q = ",".join("?" for _ in chunk)
-            for r in store._read().execute(
-                    f"SELECT id, kind, name, partition_id FROM entities WHERE id IN ({q})",
-                    chunk).fetchall():
-                ents[int(r["id"])] = (r["kind"], r["name"], int(r["partition_id"]))
-        # Anchored endpoints name their doc (`X#anchor`): resolve every such X to the memory row
-        # of that name in the endpoint's own partition, in one query.
-        bases = sorted({n.split("#", 1)[0] for k, n, _p in ents.values()
-                        if k != "memory" and "#" in n})
-        mem_of: dict[tuple[str, int], int] = {}
-        for i in range(0, len(bases), 500):
-            chunk = bases[i:i + 500]
-            q = ",".join("?" for _ in chunk)
-            for r in store._read().execute(
-                    "SELECT id, name, partition_id FROM entities "
-                    f"WHERE kind='memory' AND name IN ({q})", chunk).fetchall():
-                mem_of[(r["name"], int(r["partition_id"]))] = int(r["id"])
-
-        def memory(eid: int, *, source: bool) -> "int | None":
-            e = ents.get(eid)
-            if e is None:
-                return None
-            kind, name, part = e
-            if kind == "memory":
-                self.names[eid] = name
-                return eid
-            if "#" not in name:
-                return None
-            base, anchor = name.split("#", 1)
-            if not source and anchor != "root":
-                return None
-            mid = mem_of.get((base, part))
-            if mid is not None:
-                self.names[mid] = base
-            return mid
-
-        for r in edges:
-            src = memory(int(r["src"]), source=True)
-            tgt = memory(int(r["tgt"]), source=False)
-            if src is None or tgt is None:
-                self.skipped_endpoints += 1
-                continue
-            if src == tgt:
-                continue                  # the root mirror of a memory's own edge
-            (self.succ if r["verb"] == "supersedes" else self.amenders) \
+    def _load_edges(self, store: "Store", partition_id: "int | None") -> None:
+        edges, names, skipped = memory_edges(store, _VERBS, partition_id=partition_id)
+        self.names.update(names)
+        self.skipped_endpoints += skipped
+        for src, tgt, verb in edges:
+            (self.succ if verb == "supersedes" else self.amenders) \
                 .setdefault(tgt, set()).add(src)
         self.by_name = {n: i for i, n in self.names.items()}
 

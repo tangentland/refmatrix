@@ -495,3 +495,26 @@ def test_project_notes_fold_before_any_gist_is_cut(tmp_path):
     assert len(text) <= budget
     assert "older project memories folded" in text
     assert _class_lines(text) == _class_lines(full), "class lines changed before folding ran out"
+
+
+def test_the_19_3_render_folds_feedback_last_to_fit_a_multibyte_char_budget(tmp_path):
+    """Task 26.7 (19.3 test strategy: a CHARACTER budget checked with a multibyte fixture; the
+    bug-045 lesson) and bug-398's class (Q143, L372): an organised dir of FEEDBACK only, every
+    hook multibyte, renders under the char budget by folding feedback -- the last tier -- into
+    a type fold line that names a command returning every one. HEAD never folded feedback, so
+    the same dir ended STILL OVER. The fit is in characters: the bytes are over the budget."""
+    d = _memdir(tmp_path, 60, kind="feedback", hook_chars=0)
+    for p in sorted(d.glob("feedback_entry_*.md")):
+        p.write_text(p.read_text(encoding="utf-8") + "ü—é " * 30 + "\n", encoding="utf-8")
+    (d / ".memory-layout").write_text('{"layout": 1}\n', encoding="utf-8")
+    budget = 4000
+    text = mi.render(d, max_chars=budget)
+    assert len(text) <= budget, len(text)
+    assert len(text.encode("utf-8")) > budget, "the fixture is not multibyte enough to tell"
+    fold = [ln for ln in text.splitlines() if "feedback memories folded" in ln]
+    assert len(fold) == 1, text
+    assert fold[0].endswith("rmx memory list --type feedback --limit 60"), fold
+    buf = io.StringIO()
+    assert mi.write(d, max_chars=budget, out=buf) > 0, buf.getvalue()
+    assert "STILL OVER" not in buf.getvalue(), buf.getvalue()
+    assert (d / "MEMORY.md").read_text(encoding="utf-8") == mi.render(d, max_chars=budget)

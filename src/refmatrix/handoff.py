@@ -33,6 +33,7 @@ import sys
 import time
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Callable
 
 # Shell/path tokens that pollute the STM focus graph (Bash hooks extract them
 # from command lines). Dropped from the handoff Focus section so it surfaces
@@ -392,43 +393,92 @@ def _ss_render(*, mem_id: str, session: str, repo: Path, message: str | None,
     return "\n".join(L)
 
 
-def _ss_update_index(memdir: Path, mem_id: str, title: str, hook: str) -> None:
-    """Add/refresh the one-line MEMORY.md index entry for this save-state.
+# The graph read's budget on save-state's path when the caller gave no deadline (the CLI's
+# interactive save-state): one attempt, never the library's 60 s x 3 (bsd-267-early B3).
+# `RMX_SS_GRAPH_TIMEOUT_S` is its knob: the hung test holds it far ABOVE its gate, so a read
+# that ignores the deadline and falls back to this default is still waiting when the daemon
+# resumes (bsd-267 confirm B4: at 10 s it passed under the gate).
+SS_GRAPH_TIMEOUT_S = float(os.environ.get("RMX_SS_GRAPH_TIMEOUT_S") or 10.0)
 
-    In an organised dir (task 26.3 AC-5) the link is `](savestates/<id>.md)`,
-    and the needle also matches the legacy `](<id>.md)` line so a moved
-    save-state's old link is REPLACED, never left beside the new one; every
-    matching line collapses into the one entry. An un-organised dir keeps
-    HEAD's link, needle and per-line replacement byte for byte (ADR-0005
-    #marker, 26.1 AC-9)."""
+
+def _ss_index_graph(root: Path, deadline: "float | None",
+                    partition_of: "Callable[[float], str] | None") -> "dict | None":
+    """The store's memory index graph for save-state's index write (task 26.7, 19.3 R5): the
+    daemon's `memory_index_graph` op, ONE attempt (`retries=0`) inside what the deadline
+    leaves -- the index is written before the commit, and a timeout must never lose the
+    commit (L203; bsd-267-early B3). Down, busy or slow: None, said on stderr, and the write
+    takes the no-daemon path (the last snapshot plus its note).
+
+    `partition_of(budget)` names the memory partition. It is `verbs.memory_partition`, THE
+    legacy-aware routing, passed down by `verbs.save_state`: the engine does not import the
+    capability layer (ADR 0006 #census-verbs, the L2 ratchet, which this read had breached).
+    Without one (an engine call, not `rmx save-state`) there is no graph, and that is said."""
+    from refmatrix import daemon as daemon_mod
+
+    if partition_of is None:
+        print("MEMORY.md: no memory-partition resolver passed (an engine call, not "
+              "`rmx save-state`); the index renders from the last snapshot", file=sys.stderr)
+        return None
+    budget = _remaining(deadline) if deadline is not None else SS_GRAPH_TIMEOUT_S
+    t_end = time.monotonic() + budget
+    try:
+        part = partition_of(budget)
+        left = max(0.5, t_end - time.monotonic())
+        resp = daemon_mod.call(root, "memory_index_graph", {"partition": part},
+                               timeout=left, retries=0)
+    except Exception as exc:  # noqa: BLE001 — said; the index falls back to the snapshot
+        print(f"MEMORY.md: no daemon graph ({type(exc).__name__}: {exc}); the index renders "
+              f"from the last snapshot", file=sys.stderr)
+        return None
+    graph = resp.get("result") if isinstance(resp, dict) and resp.get("ok") else None
+    if not isinstance(graph, dict) or "no_line" not in graph or "subjects" not in graph:
+        print(f"MEMORY.md: the daemon's memory_index_graph answered {str(resp)[:200]}; the "
+              f"index renders from the last snapshot", file=sys.stderr)
+        return None
+    return graph
+
+
+def _ss_update_index(memdir: Path, mem_id: str, title: str, hook: str, *,
+                     root: "Path | None" = None, deadline: "float | None" = None,
+                     partition_of: "Callable[[float], str] | None" = None) -> dict:
+    """Bring MEMORY.md up to date for this save-state, and return what happened.
+
+    An un-organised dir keeps HEAD's link, needle and per-line replacement byte for byte, then
+    the compaction (ADR-0005 #marker, 26.1 AC-9).
+
+    An organised dir (task 26.3 AC-5, task 26.7) is rendered WHOLE from the files by the 19.3
+    render: the save-states pointer links `](savestates/<newest>.md)` by the one ordering of
+    "newest" (26.3 AC-3), which is this save-state, and any legacy `](<id>.md)` line is gone
+    with the rest of the old text. Nothing is appended first, so a render the shrink guard,
+    the carried prose or a held lock refuses leaves MEMORY.md byte-identical (AC-S4). Then the
+    index does not name the new save-state, and the result SAYS so (bsd-267 B2): `unnamed` is
+    its id, `said` the refusal; `rmx save-state` prints it and an MCP caller reads it. No line
+    is written around the render, not even where it cannot run (26.3 AC-5 as amended
+    2026-11-30); `finalize_save_state` judges `unnamed` again after its bridge renders.
+
+    Returns `{"outcome": written|current|refused|failed|unorganised, "said": <the index
+    write's report>, "unnamed": <mem_id>?}`."""
     from refmatrix import memory_layout
     idx = memdir / "MEMORY.md"
-    legacy = f"]({mem_id}.md)"
     organised = memory_layout.is_organised(memdir)
-    if organised:
-        rel = f"{memory_layout.SAVESTATE_FOLDER}/{mem_id}.md"
-        needles = (f"]({rel})", legacy)
-    else:
-        rel = f"{mem_id}.md"
-        needles = (legacy,)
-    line = f"- [{title}]({rel}) — {hook}"
-    try:
-        lines = idx.read_text().splitlines() if idx.exists() else []
-    except OSError:
-        lines = []
-    out, replaced = [], False
-    for ln in lines:
-        if any(n in ln for n in needles):
-            # Organised: the legacy line and the `savestates/` line are ONE
-            # entry, so a second match is dropped, not duplicated.
-            if not (organised and replaced):
-                out.append(line)
-            replaced = True
-        else:
-            out.append(ln)
-    if not replaced:
-        out.append(line)
-    idx.write_text("\n".join(out) + "\n")
+    # An organised dir's index is the 19.3 render's alone (task 26.7; 26.3 AC-5 as amended
+    # 2026-11-30, the lead's decision on bsd-267's confirm #b2): nothing is written around it,
+    # so a render that is refused, fails or cannot run (no memory file) leaves MEMORY.md
+    # byte-identical (AC-S4), and the result names the save-state it does not name. The line
+    # replace that ran where the render could not was reached by no production save-state
+    # (`compose_save_state` writes the save-state file first) and is gone.
+    if not organised:
+        # HEAD's link, needle and per-line replacement, byte for byte (ADR-0005 #marker).
+        needle = f"]({mem_id}.md)"
+        line = f"- [{title}]({mem_id}.md) — {hook}"
+        try:
+            lines = idx.read_text().splitlines() if idx.exists() else []
+        except OSError:
+            lines = []
+        out = [line if needle in ln else ln for ln in lines]
+        if not any(needle in ln for ln in lines):
+            out.append(line)
+        idx.write_text("\n".join(out) + "\n")
     # Appending is what made the index unusable: it grew one line per memory,
     # past the 200-line cap `MEMORY-RULES.md` sets, and everything beyond that
     # is CUT when the file loads into a session — 234 lines / 34 KB on
@@ -436,15 +486,51 @@ def _ss_update_index(memdir: Path, mem_id: str, title: str, hook: str) -> None:
     # job is to reach them. Save-state is the write that grows it, so it is the
     # write that compacts it. Failure is said, never swallowed: an index that
     # silently stopped compacting would rebuild the same blind spot.
+    import io
+
     from refmatrix import memory_index as _mi
 
+    report: dict = {"outcome": "current" if organised else "unorganised", "said": ""}
     try:
-        if not _mi.check(memdir):
+        if organised:
+            # Task 26.7: the 19.3 render reads the store's graph as of this save (the daemon
+            # op, bounded), and the lock wait takes what the deadline leaves (B3). An
+            # un-organised dir makes no daemon call and writes HEAD's index (AC-S7).
+            graph = (_ss_index_graph(root, deadline, partition_of) if root is not None
+                     else None)
+            lock_s = (_remaining(deadline) if deadline is not None
+                      else _mi.DEFAULT_LOCK_TIMEOUT_S)
+            if graph is not None or not _mi.check(memdir):
+                buf = io.StringIO()
+                written = _mi.write(memdir, graph=graph, lock_timeout=lock_s, out=buf)
+                said = buf.getvalue()
+                print(said, end="", file=sys.stderr)     # stderr, as ever (bug-045)
+                report.update(outcome="written" if written else "refused", said=said.strip())
+        elif not _mi.check(memdir):
             _mi.write(memdir)
     except Exception as exc:  # noqa: BLE001 — said, never mute
-        import sys as _sys
         print(f"warning: MEMORY.md compaction failed: "
-              f"{type(exc).__name__}: {exc}", file=_sys.stderr)
+              f"{type(exc).__name__}: {exc}", file=sys.stderr)
+        report.update(outcome="failed", said=f"{type(exc).__name__}: {exc}")
+    if organised:
+        named, why = _ss_index_names(memdir, mem_id)
+        if why:
+            report["said"] = (report["said"] + f"\n{why}").strip()
+        if not named:
+            report["unnamed"] = mem_id
+    return report
+
+
+def _ss_index_names(memdir: Path, mem_id: str) -> "tuple[bool, str]":
+    """`(named, why)`: whether an organised MEMORY.md links this save-state
+    (`](savestates/<id>.md)`, the pointer naming the newest), and why it could not tell. One
+    judge for `_ss_update_index` and for `finalize_save_state` after the bridge."""
+    from refmatrix import memory_layout
+    rel = f"{memory_layout.SAVESTATE_FOLDER}/{mem_id}.md"
+    try:
+        return f"]({rel})" in (memdir / "MEMORY.md").read_text(errors="replace"), ""
+    except OSError as exc:
+        return False, f"could not read {memdir / 'MEMORY.md'}: {exc}"
 
 
 _WEAK_VERBS = ("push", "checkout", "switch")
@@ -594,8 +680,12 @@ class SaveStateWriteError(OSError):
 def compose_save_state(s, root: Path, *, repo: Path, memdir: Path, today: str,
                        message: str | None = None, promote: bool = True,
                        dry_run: bool = False, transcript: "str | None" = None,
-                       deadline: "float | None" = None) -> dict:
+                       deadline: "float | None" = None,
+                       memory_partition: "Callable[[float], str] | None" = None) -> dict:
     """Compile + persist the session handoff memory. `s` is a live Stm.
+
+    `memory_partition(budget)` names the store's memory partition for the index graph
+    (`verbs.save_state` passes `verbs.memory_partition`; see `_ss_index_graph`).
 
     Returns a structured result the caller renders. Side effects (unless
     dry_run): writes the GMD handoff file, refreshes the MEMORY.md index, and
@@ -706,7 +796,8 @@ def compose_save_state(s, root: Path, *, repo: Path, memdir: Path, today: str,
             result["remove_failed"] = f"{legacy}: {type(exc).__name__}: {exc}"
     hook = (message or f"{repo.name} @ {head_sha}")[:90]
     title = f"Save-state {today}: {message or repo.name + ' @ ' + head_sha}"
-    _ss_update_index(memdir, mem_id, title, hook)
+    result["index"] = _ss_update_index(memdir, mem_id, title, hook, root=root,
+                                       deadline=deadline, partition_of=memory_partition)
 
     if promote:
         result["promoted"] = _promote_digest(
@@ -765,6 +856,12 @@ def finalize_save_state(s, root: Path, result: dict, *, repo: Path,
             # SessionStart `--detach` catch-up), not just save-state. Its
             # counts ride back here for the caller to print.
             out["embed"] = (out["sync"] or {}).get("embed")
+            # bsd-267 confirm MEH: the bridge renders the index again, from the store it just
+            # wrote; when that render names the save-state, the compose step's `unnamed` is stale.
+            index = result.get("index") or {}
+            if index.get("unnamed") and _ss_index_names(Path(memdir), index["unnamed"])[0]:
+                index.pop("unnamed")
+                index["outcome"] = "written by the bridge"
     if lint:
         lint_py = Path.home() / "claude_tools" / "gmd" / "lint.py"
         target = result.get("target")

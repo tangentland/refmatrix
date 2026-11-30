@@ -116,6 +116,18 @@ def save_state(message, commit, session, memory_dir, dry_run, no_lint, promote,
     _cli.console.print(f"[green]save-state[/] {res['target']}  "
                   f"[dim]({res['events']} events, session {res.get('session')}, "
                   f"{res.get('session_source')})[/]")
+    # bsd-267 B2 (26.3 AC-5 on the path production runs): an organised index render that did
+    # not land leaves MEMORY.md untouched (AC-S4), so it does not name this save-state; said
+    # here, with the refusal, on ONE unwrapped line (rich would wrap it at the terminal width).
+    index = res.get("index") or {}
+    if index.get("unnamed"):
+        said = (index.get("said") or "").splitlines()
+        why = said[0].removeprefix("MEMORY.md: ") if said else index.get("outcome", "")
+        click.echo(f"index: MEMORY.md does not name {index['unnamed']} "
+                   f"({index.get('outcome')}): {why} -- the save-state is on disk and "
+                   f"recall-state reads it")
+        for extra in said[1:]:
+            click.echo(f"  {extra}")
     # bug-225 r2 M1: a trunk the handoff could not read or measure is said here,
     # not only inside the written file.
     if res.get("trunk_error"):

@@ -315,7 +315,10 @@ which reaches every subagent. `rmx install-hooks --check` covers the git hooks t
   deleted only in a commit after its unit is installed and its `fire` fixture passes. The
   census is the checklist: at the end of I1.h every one of the 205 rows is claimed by exactly
   one unit, one principles line, or `retired`, by a script that reads the units' `census`
-  fields. {#removal-order}
+  fields. **Amended 2026-11-30 (L372, [[#amend-12]]):** one exception, by the user's ruling.
+  A feedback memory's `MEMORY.md` line may fold at the cap before its unit exists. It is then
+  delivered by pull, through its type route line, which `check_reach` runs as printed.
+  {#removal-order}
 
 ### 4. Agent composition {#composition}
 
@@ -692,7 +695,11 @@ the census (L216). With both, a session loads at most 17,849 B plus the open row
   lowers `MAX_INDEX_CHARS` on purpose, and is announced because ADR-0005's shrink guard
   refuses a render that keeps under half its lines
   ([[refmatrix/adr-0005-memory-dir-layout#hooks]]). **Amended 2026-11-27 (Q112 = a,
-  [[#amend-10]]):** the cap drops at I1.h, not with 26.7's render. {#memory-index}
+  [[#amend-10]]):** the cap drops at I1.h, not with 26.7's render. **Amended 2026-11-30
+  (L372, [[#amend-12]]):** the never-folds rule is gone before the unit exists: 26.7's render
+  folds feedback at today's 24,000-char cap, as the last tier of 19.3's fold by value. A
+  folded feedback memory is reached by its type route line, not an always-on line. The order
+  within the feedback tier is open (Q146). {#memory-index}
 - **Order:** this is the last I1 task. Text leaves always-on only by [[#removal-order]].
 
 ### 8. What stays for the mod {#split}
@@ -1101,3 +1108,28 @@ rel: evidence-for -> [[mod-probe-batch3-results]]
   accepts the old and the new name until then.
 - **Never rules or a `CLAUDE.md`** ([[#dist-rules-stay]]) is unchanged, and the installer
   stays permanent.
+
+**2026-11-30, feedback folds at the cap** (L372, the user's ruling on Q143 = a;
+[[bsd-267-257fe8f6#s2]]): {#amend-12}
+
+rel: derives-from -> [[ledger-rulings#rulings]]
+rel: amends -> [[#memory-index]]
+rel: amends -> [[#removal-order]]
+rel: specified-by -> [[task-26.7-memory-index-by-subject#cap]]
+
+- **`MEMORY.md` is bounded now, before the units exist** ([[#memory-index]]). The user chose
+  Q143 (a), and L372 builds it as 26.7's render: first the no-line rule, then 19.3's tiered
+  fold by value (the rest, then curated-inbound, then feedback last), at today's
+  24,000-char cap. On a copy of the live dir (task 26.7 S1), about 20 feedback memories fold.
+  Each one is delivered by the feedback type route line,
+  `rmx memory list --type feedback --limit <n>`, which `check_reach` runs as printed
+  (26.7 AC-2). The earlier rule, that the renderer never folds a feedback memory until its
+  unit exists, no longer holds for the 19.3 render.
+- **[[#removal-order]] keeps its rule for always-on text and agent files.** The one exception
+  is the ruling above: a feedback memory's index line may fold before its unit is installed,
+  and its delivery is then pull, not always-on. [[#amend-10]] still holds: the cap itself
+  drops at I1.h.
+- **Which feedback memory folds first is open** (Q146, the user's: bsd-267 S1). 19.3 R3's
+  tie-break folds the newer of two equal scores first. Every feedback memory has the same
+  virtual score, so that tie-break folds the newest rules first. Q143 (a) said "oldest first".
+  The order is settled before the live dir is marked (Q145).

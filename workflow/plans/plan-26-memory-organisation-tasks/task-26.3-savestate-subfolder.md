@@ -68,9 +68,17 @@ rel: reinforces -> [[feedback_recall_state_means_resume]]
    - Save-states are recalled through AC-3 and are not listed as "recent memories".
    - Stated change: at HEAD, a top-level save-state shows up in recents, and recents globs only
      top-level `*.md` (`handoff.py:104`).
-5. **AC-5: the index link.**
-   - `_ss_update_index` writes `](savestates/<id>.md)`.
-   - Its needle also matches a legacy `](<id>.md)` line and replaces it.
+5. **AC-5: the index link.** Amended 2026-11-30 (the lead's decision on bsd-267's confirm,
+   `#b2`; task 26.7): in an organised dir the index is the 19.3 render's alone.
+   - When the render lands, its save-states pointer links `](savestates/<id>.md)` of the newest
+     save-state, this one, and no legacy `](<id>.md)` line survives the render.
+   - When the render is refused, fails or cannot run, MEMORY.md is left byte-identical (26.7
+     AC-S4), and the save-state result and the `rmx save-state` stdout line name the
+     save-state the index does not name. No line is written around the render: the needle
+     that did so where the render could not run was reached by no production save-state, and
+     is removed.
+   - Superseded text, kept for the record: "`_ss_update_index` writes `](savestates/<id>.md)`.
+     Its needle also matches a legacy `](<id>.md)` line and replaces it."
    - The pointer line in `memory_index` links the newest save-state by the AC-3 ordering, so there
      is ONE definition of "newest".
    - In an un-organised dir, `_ss_update_index` and the index write behave as at HEAD (26.1 AC-9).
