@@ -44,6 +44,23 @@ import subprocess
 from tests import transport_guard as _tg
 
 
+# The read budget, test-sized (CLAUDE.md #test-discipline rule 6; build-1j4, 2026-11-30). A held
+# daemon never answers, so a test against one waits out the whole `verbs.MEMORY_READ_BUDGET_S`
+# (10 s). Every test that takes this fixture asserts the MECHANISM (`assert_one_deadline`, or
+# `<= verbs.MEMORY_READ_BUDGET_S` on what reached the transport), read at assert time, so it holds
+# at any budget and still fails a fixed or per-call timeout. ONE test keeps the real 10 s:
+# test_list_and_search_twins_reach_the_replica_within_the_budget_on_a_held_writer. The tests
+# that bound wall time with a fixed slack (`elapsed < budget + 3.0`) keep the real budget too: a
+# smaller budget would let their defect (a probe spent twice) fit inside the slack.
+SHORT_READ_BUDGET_S = 2.0
+
+
+@pytest.fixture
+def short_read_budget(monkeypatch):
+    monkeypatch.setattr(verbs, "MEMORY_READ_BUDGET_S", SHORT_READ_BUDGET_S)
+    return SHORT_READ_BUDGET_S
+
+
 # ---- #sk-4 shared row selection ---------------------------------------------
 
 def test_recent_rows_helper_overfetches_filters_and_widens():
@@ -612,7 +629,7 @@ def test_recall_state_still_says_stale_for_a_dead_pid(tmp_path, monkeypatch):
 
 # ---- #b-2 read budgets on a held writer ---------------------------------------------
 
-def test_memory_get_verb_is_bounded_on_a_held_writer(held, monkeypatch):
+def test_memory_get_verb_is_bounded_on_a_held_writer(held, monkeypatch, short_read_budget):
     # 29.4 R3 class B (T0.3 + 29.4c, 2026-11-15): `elapsed < 16.0` is replaced by the mechanism:
     # the held daemon's calls are one attempt each, inside the read budget as one deadline.
     calls = record_transport(monkeypatch, dm)
@@ -632,7 +649,7 @@ def test_mcp_recall_default_timeout_is_bounded_on_a_held_writer(held, monkeypatc
     assert_one_deadline(calls, budget=30.0, root=held.root)
 
 
-def test_memory_get_cli_reads_the_replica_within_the_budget_on_a_held_writer(held, monkeypatch):
+def test_memory_get_cli_reads_the_replica_within_the_budget_on_a_held_writer(held, monkeypatch, short_read_budget):
     _snapshot(held.root)
     monkeypatch.setattr(cli_mod, "_root", lambda: held.root)
     # 29.4 R3 class B (T0.3 + 29.4c, 2026-11-15): `elapsed < 16.0` is replaced by the mechanism:
@@ -875,7 +892,7 @@ def test_list_and_search_twins_reach_the_replica_within_the_budget_on_a_held_wri
         held_replica.ops           # one attempt, never the library's three
 
 
-def test_list_and_search_twins_route_through_the_memory_verb(held_replica, monkeypatch):
+def test_list_and_search_twins_route_through_the_memory_verb(held_replica, monkeypatch, short_read_budget):
     """The parity gate pairs `rmx_memory` with `get` only, so the wiring is
     asserted here: the verb is what the twins call."""
     seen = []
@@ -900,7 +917,7 @@ def test_list_and_search_twins_route_through_the_memory_verb(held_replica, monke
                                   ["memory", "search", "held"],
                                   ["memory", "recall", "--recent", "--timeout", "5"]])
 def test_read_twins_on_a_held_writer_without_a_replica_never_say_reading_the_replica(
-        held_plan3_remedy_r5, monkeypatch, argv):
+        held_plan3_remedy_r5, monkeypatch, argv, short_read_budget):
     _no_replica(held_plan3_remedy_r5.root)
     monkeypatch.setattr(cli_mod, "_root", lambda: held_plan3_remedy_r5.root)
     # 29.4 R3 class B (T0.3 + 29.4c, 2026-11-15): `elapsed < 36.0` is replaced by the mechanism:
@@ -1132,7 +1149,7 @@ def test_promote_on_a_held_writer_says_busy_within_the_budget(held_replica_plan3
     assert held_replica_plan3_remedy_r6.ops.count("memory_get") <= 1, held_replica_plan3_remedy_r6.ops
 
 
-def test_promote_twin_routes_through_the_memory_verb(held_replica_plan3_remedy_r6, monkeypatch):
+def test_promote_twin_routes_through_the_memory_verb(held_replica_plan3_remedy_r6, monkeypatch, short_read_budget):
     """The parity gate pairs `rmx_memory` with `get`; the promote wiring is
     asserted here. `grep -n "_verbs.memory(" cli.py` returned get/list/search
     and never promote (r6 #b-2)."""
@@ -2324,7 +2341,7 @@ def test_spawn_holds_one_deadline_for_launcher_and_readiness(monkeypatch):
 
 @pytest.mark.timeout(120)
 def test_promote_with_a_slow_launcher_stays_inside_its_budget(cold_global, live_project,
-                                                              monkeypatch):
+                                                              monkeypatch, short_read_budget):
     """r9 probe: launcher delay 20 s → promote took 25.24 s against its 10 s
     promise, and said "within 10s" at 25 s."""
     site_root = _short_dir("rmxss-")
@@ -2352,7 +2369,7 @@ def test_promote_with_a_slow_launcher_stays_inside_its_budget(cold_global, live_
 
 @pytest.mark.timeout(120)
 def test_a_held_real_global_daemon_is_busy_and_never_spawned_over(cold_global, live_project,
-                                                                  monkeypatch):
+                                                                  monkeypatch, short_read_budget):
     """ME (drop the busy branch in `global_write`): a held global store was
     spawned over — the in-process bootstrap hit `Conflicting lock is held` on
     the live catalog, reported as "not running". The 2026-09-14 lock-crash
@@ -2388,7 +2405,7 @@ def test_a_held_real_global_daemon_is_busy_and_never_spawned_over(cold_global, l
 
 @pytest.mark.timeout(120)
 def test_promote_cannot_start_a_real_overlong_global_root_within_budget(live_project,
-                                                                       monkeypatch):
+                                                                       monkeypatch, short_read_budget):
     """MD (spawn readiness back to the 30 s default): 30.45 s. No spawn patch —
     a global root whose socket path exceeds AF_UNIX's ~104 bytes cannot start."""
     base = _short_dir("rmxo-")
