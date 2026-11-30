@@ -32,7 +32,8 @@ rel: depends-on -> [[plan-of-plans#ledgers]]
   **read-only against every live store**: lookups via `scripts/rmx-master` read verbs or the
   read-only MCP tools; tests on throwaway stores under a short `mkdtemp()` root; never export
   `REFMATRIX_ROOT`. Agents allocate no registry ids. {#roles-agents}
-- **Models.** Plans and specs on Fable (`model: fable`); everything else on the agent default.
+- **Plans, specs, ADRs.** The lead writes plans (L391). `ch-architect` writes task specs and ADRs, on
+  Opus 5.5 (`model: opus`, L389) at effort `xhigh` (L390). Every agent definition states its effort.
   {#roles-models}
 - **Briefs:** what a brief names is the `brief` skill (`.claude/skills/brief/SKILL.md`
   `#checklist`, gated at the first Agent call); here, the orient-first step uses
@@ -60,10 +61,10 @@ its path. {#task-one-path}
 
 **Feature** (functionality a plan defines; a bug-fix group runs the same way):
 
-1. **Spec** (ch-architect on Fable, `#planning`): one page with the ACs and the RED test list.
-2. **RED** (`ch-test-engineer`): the listed tests, committed without the fix and seen failing at
+1. **Spec** (ch-architect on Opus 5.5, `#planning`): one page with the ACs and the RED test list.
+2. **RED** (a `ch-builder` with the RED brief, L392): the listed tests, committed without the fix and seen failing at
    that sha by their E lines; the spec is approved with them (L377).
-3. **GREEN** (`ch-implementer`, writes no tests beyond its own additions): makes them pass and
+3. **GREEN** (a second `ch-builder`, the GREEN brief; RED's test files are read-only): makes them pass and
    never modifies RED's tests; before reporting done it runs RED's tests and any it added, at its
    committed sha on a lane. Nothing else is run.
 4. **No per-feature review:** ch-bsd runs at the release and at the plan's completion

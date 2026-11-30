@@ -238,10 +238,11 @@ rel: implements -> [[task-compaction-as-handoff#rr-claude-md]]
 
 ## Agent and Skill Workflow {#agent-skill-workflow}
 
-Agents: `@ch-builder` (the one-path builder: test and change, L363), `@ch-runner` (lane suites and
-E-line comparison), `@ch-architect`, `@ch-alignment`, `@ch-implementer` (TDD GREEN, writes no tests),
-`@ch-test-engineer` (TDD RED), `@ch-code-reviewer`, `@ch-security-auditor`, `@ch-doc-writer`,
-`@ch-gap-master`, `@ch-bsd` (runtime-integration audit, ledger in `workflow/bullshit/`),
+Agents: `@ch-builder` (the one build agent: a change, a bug fix, and both RED and GREEN of a
+feature as two instances with opposite briefs, L392), `@ch-runner` (lane suites and E-line
+comparison), `@ch-architect` (task specs and ADRs), `@ch-alignment`, `@ch-code-reviewer`,
+`@ch-security-auditor`, `@ch-doc-writer`, `@ch-bsd` (release and plan-completion passes, ledger in
+`workflow/bullshit/`),
 `@ch-performance-tuner`, `@ch-work-summary`, `@gmd-curator`. Definitions are project-neutral;
 overlays in `.claude/agents/<name>.local.md`.
 
