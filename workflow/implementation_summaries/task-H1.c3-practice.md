@@ -31,6 +31,17 @@ Change commits:
 - `ea39af16`: this checkout's generated copies.
 - `a300e13e`, `a7a6f4b7`, `e00cbeeb`: fixes found by the GREEN runs.
 
+AC-39 to AC-41, which the lead added after bsd-0900's confirm on B2 (bug-413 to bug-415), came
+after master `6fbe2b6f` was merged in (`ccc76fbf`):
+
+- test first: `f984c555` (AC-39, AC-41, the AC-40 ratchet), `9be9137d` (the `_PREFLIGHTED`
+  read check);
+- `24f81714`: AC-41's fix;
+- `fec42525`: AC-40's table, with its derived test (which is the first test for its
+  `overlay-local-edit` class);
+- `4478c691`: the `overlay-local-edit` line;
+- `31d12b90`: the bug rows.
+
 {#lead}
 
 ## What changed {#changed}
@@ -74,9 +85,27 @@ Change commits:
     file is backed up first.
   - `check` compares the region only, prints the D14 lines and returns the compiled bytes.
   - `remove_orphans` is B2's.
+  - AC-41 (bug-415): `_PREFLIGHTED` maps each target to the force a preflight checked it
+    under. A forced preflight covers both forces, since `decide` writes a superset under
+    `--force`. `_preflighted(target, force)` is the one check that `place` and
+    `remove_orphans` make. Before this, a target or an orphan that a preflight without
+    `--force` skipped was writable by a later forced call in the same process, with no
+    writability check and no backup first.
+  - AC-40 (bug-414): `INSTALL_LINES` holds every install-hooks / `rmx init` line that names a
+    route: 21 classes, each a template plus the project kinds it prints in.
+    - `install_line` prints them.
+    - `USER_ROUTES` holds the user-level routes.
+    - `class_lines`, `user_level_lines` and `check` print only through the table.
+    - The same bytes as before, except one new class, `overlay-local-edit`. A hand-written
+      file at an overlay skill's path printed "edit the overlay, then run
+      `rmx install-hooks --apply`", but `--apply` keeps it (D8). The new class routes
+      `--apply --force`. This is the PATTERN's 5th sighting.
 - **`hooks`.**
   - `compiled_of` and `wants_commit_msg` decide the commit-msg hook at `install` and at both
     `--check` legs (bug-408).
+  - AC-40: `install`, `install_composition`, `check`, `_check_agents_and_commands`,
+    `_check_artifacts` and `check_sidecar` print their routed lines through
+    `compose.install_line`.
   - The practice lines print in both kinds.
   - `--apply` and `--check` print not-announced, judged on the rendered block.
 - **The tdd pack.**
@@ -114,6 +143,9 @@ Change commits:
 | 37 | `test_stance[backup-fails]`; `_project_files` adds `CLAUDE.md` | red2-B: `a failed backup was ignored` |
 | 38 | `test_composition.py::test_every_practice_hint_works[kind-cls]`; `test_practice_hint_guard[*]` | red2-B: `the stance-missing-file plant did not print one stance-missing-file line` |
 | M1, M3 | `[practice-stance-multibyte]`, `test_stance[to-none]` | red2-A, red2-B |
+| 39 | `test_hooks_reproducible.py::test_every_install_writer_is_preflighted[unpreflighted-orphan]` | passes at head (the check exists); on mutant `2cb81ea4` (side branch `task-H1.c3-practice-mut39`, never merged; `remove_orphans`' check deleted): `Failed: DID NOT RAISE <class 'refmatrix.compose.WriteOutsidePreflight'>` (`h1c3-mut39-2cb81ea4`) |
+| 40 | `test_hooks_reproducible.py::test_hint_census_ratchet[ratchet, plant-new, plant-gone, plant-table-gone]`; `test_composition.py::test_every_install_hint_works[kind-cls]`, `::test_install_hint_guard[*]` | `h1c3-red3-f984c555`: `hint-printing functions outside a class table (...): compose.py:_user_route, compose.py:check, compose.py:class_lines, hooks.py:_check_agents_and_commands, hooks.py:_check_artifacts, hooks.py:check, ...`; `h1c3-ac40-fec42525`: `the overlay-local-edit plant did not print one overlay-local-edit line about .claude/skills/ch-test-engineer-local/SKILL.md (composed)` (the line was `out of sync ...: not the render of ... (edit the overlay, then run rmx install-hooks --apply)`). The other 22 derived cases passed at once: those routes already worked |
+| 41 | `[force-orphan]`, `[force-target]`, `[preflighted-read]` (planted: `[preflighted-read-plant]`) | `h1c3-red3-f984c555`: `Failed: DID NOT RAISE <class 'refmatrix.compose.WriteOutsidePreflight'>` (both); `h1c3-red4-9be9137d`: `_PREFLIGHTED read outside compose._preflighted ...: place:1207, remove_orphans:1293` |
 
 Logs `h1c3-red2-11e1d0bc-A` (47 failed, 57 passed) and `-B` (18 failed, 56 passed, 3 xfailed)
 are in the clone's `workflow/review-output/`. Not built: AC-26 and AC-30, which wait on Q144.
@@ -178,6 +210,15 @@ package. Each case that needs them is a strict xfail naming the amendment.
    needs about 2 lines: `+ [checks.Result(id=s["id"], ..., outcome=checks.SKIPPED,
    why=s["why"]) for s in res.get("skipped", [])]`. The verb and `--json` already carry it.
    Strict xfail: `test_practice_amendments[check-exception-text]`.
+3. **AC-40's two cli functions.** `init` and `install_hooks` stay in the census ratchet's
+   `_UNTABLED_HINTS`, under the module name `cli.py`. Their hint literals are:
+   - init's ClickException refusals (a busy daemon; the home directory, naming
+     `rmx install-hooks --scope user`);
+   - install-hooks' click help texts.
+
+   After 29.5, the refusals' route gets a table and a followed case, and the allowlist names
+   the `cli/` member. 29.5's move fails the ratchet's "gone" direction for every `cli.py:*`
+   entry, so the list must be renamed in the same merge.
 
 {#wiring-after-295-body}
 
@@ -185,6 +226,9 @@ package. Each case that needs them is a strict xfail naming the amendment.
 
 ```text
 1 real:     throwaway project, the clone's dev rmx, throwaway HOME (scratchpad c3smoke/):
+            - AC-40 (c3smoke/f): a hand-written ch-test-engineer-local skill. --check printed
+              the overlay-local-edit line; plain --apply printed "skip ... (not the generated
+              overlay skill ...)" and kept "mine". That is the route the old line named.
             - roster all: --apply inserted the stance under CLAUDE.md's first heading, backed up
               to rmxhome/backups/instructions/.../CLAUDE.md; --check rc 0 with
               "practice  tdd (packaged: ...)" and "slot test-authoring empty".
@@ -198,7 +242,12 @@ package. Each case that needs them is a strict xfail naming the amendment.
             AC-19, AC-36). practice_lines is unit-tested until rules_fire calls it (29.5).
 3 census:   the commit-msg rule: install (compiled_of), the uncomposed and the composed --check
             legs, the two refusal legs (commit_msg=False: nothing rendered); guarded by
-            test_commit_msg_one_rule. The c3 lines naming `rmx`: CLAUDE.md missing / no pair /
+            test_commit_msg_one_rule. AC-41: the readers of _PREFLIGHTED were place and
+            remove_orphans (AST, census case preflighted-read); both now ask _preflighted,
+            and the sibling (a skipped target, not only an orphan) is fixed by it. AC-40: the
+            scan of src/refmatrix/ found 115 hint scopes. 2 were tables, and the 9 that the
+            PATTERN names next are now INSTALL_LINES / USER_ROUTES. That leaves 104, listed,
+            with cli.py's 2 after 29.5. The c3 lines naming `rmx`: CLAUDE.md missing / no pair /
             differs, all in PRACTICE_LINES; guarded by test_practice_hint_guard. Loader
             callers: compose.render (composed) and hooks._check_artifacts /
             render_artifacts (uncomposed), both through load_layers.
@@ -221,7 +270,9 @@ package. Each case that needs them is a strict xfail naming the amendment.
             false would read a different set at the dev tree's --apply.
 10 power:   [[#acs]] lists each new test's E line at its test-first sha; the guards plant
             must-fail cases (plant-composed-leg-no-input, plant-bypass,
-            plant-class-without-plant, plant-slot-missing / unit-in-no-slot / no-anchor).
+            plant-class-without-plant, plant-slot-missing / unit-in-no-slot / no-anchor;
+            AC-39..41: plant-new, plant-gone, plant-table-gone, preflighted-read-plant,
+            plant-unfollowed-route; AC-39's case on mutant 2cb81ea4).
             Mutations M16-M24 were not run as a loop (L355's one path).
 ```
 
@@ -237,7 +288,11 @@ package. Each case that needs them is a strict xfail naming the amendment.
   triggers only. A registry row is needed (id from the lead).
 - **M2 and M4's two-binds / more-match-pairs cases** are not written as tests. The merge code
   handles both (each bind of the target; new match keys only).
-- **The merge order.** This branch carries fix-0900-b2. When B2 lands on master, the later
-  master merge is a no-op for it; the bug-406 and bug-400 rows move to `fixed` there.
+- **bug-416's guard.** `tests/test_plan7_10_remedy_r4.py` names
+  `test_hooks_reproducible.py`'s `_inspect.getsource(hooks_mod)`, which came from B2's guard.
+  fix-0900's `110315d0` fixes it; that sha is not on master yet. This branch takes the fix at
+  its next master merge, and the guard runs in the final verify set.
+- **The AC-39 mutant** is side branch `task-H1.c3-practice-mut39` (`2cb81ea4`) in this clone. It
+  is never merged.
 
 {#open-body}
