@@ -2093,8 +2093,16 @@ _FIRST_DENY_CASES = {
         _b("fire", "cd {proj} && rmx sync", form="sub", cwd="clone"),
         _b("pass", DEV + "/scripts/rmx-master context store_lock", form="sub"),
         _b("pass", "rmx --root {scratch} sync", form="sub"),
-        _b("pass", "cd {clone} && rmx sync", form="sub"),
-        _b("pass", "rmx sync", form="sub", cwd="clone"),
+        # bug-389, the lead's ruling (2026-11-29): with no project store at or above the target
+        # and no root named, `rmx` opens the GLOBAL store (`cli._root`, through
+        # `discovery.resolve_root`), so a write verb there asks; these two passed before
+        _b("fire", "cd {clone} && rmx sync", form="sub"),
+        _b("fire", "rmx sync", form="sub", cwd="clone"),
+        _b("fire", 'rmx memory add "a note"', form="sub", cwd="scratch"),
+        _b("pass", "rmx context x", form="sub", cwd="clone"),
+        _b("pass", "rmx --root {scratch} memory add x", form="sub", cwd="clone"),
+        # P5: a fresh dir is a sandbox (its recipe runs `rmx init` there first): no ask
+        _b("pass", "S=$(mktemp -d) && cd $S && rmx init && rmx sync", form="sub", cwd="clone"),
         _b("pass", "rmx sync"),
         _b("pass", "rmx memory compile", form="sub"),
         _b("pass", 'rmx context "daemon restart"', form="sub"),
