@@ -1056,8 +1056,7 @@ def install(
             if not practices_mod.announced(block):
                 out.append(escape(practices_mod.practice_line("not-announced").strip()))
     elif artifacts is not None:
-        out.append(f"roster: none recorded in {FLAGS_FILE}; agents and commands are not "
-                   "composed (`rmx install-hooks --apply --roster all` composes them)")
+        out.append(compose.install_line("roster-none", flags=FLAGS_FILE))
         out.extend(_install_artifacts(project_root, artifacts, apply=apply, force=force))
     if apply and scope == "project":
         record_flags(project_root, dict(claude=claude, memory_hooks=memory_hooks,
@@ -1122,8 +1121,7 @@ def install_composition(project_root: Path, *, roster: "str | None", apply: bool
     project_root = Path(project_root).resolve()
     comp = compose.load(project_root, roster)
     if comp is None:
-        return [f"roster: none recorded in {FLAGS_FILE}; agents and commands are not composed "
-                "(`rmx install-hooks --apply --roster all` composes them)"]
+        return [compose.install_line("roster-none", flags=FLAGS_FILE)]
     composed = compose.render(project_root, comp)
     out = _install_composed(project_root, composed, apply=apply, force=force)
     if apply:
@@ -1294,8 +1292,8 @@ def check(project_root: Path) -> "tuple[bool, str]":
     project_root = Path(project_root)
     fp = project_root / FLAGS_FILE
     if not fp.exists():
-        return False, (f"no {fp} — run `rmx install-hooks --apply` "
-                       "(this records the generator flags --check needs)")
+        from refmatrix import compose
+        return False, compose.install_line("no-flags", rel=str(fp))
     try:
         flags = json.loads(fp.read_text()).get("flags") or {}
     except json.JSONDecodeError as e:
@@ -1588,9 +1586,7 @@ def _check_agents_and_commands(project_root: Path) -> list[str]:
             if cls == "generated":
                 lines.append(f"  generated {rel}")
             else:
-                lines.append(f"  drift     {rel} differs from its template (an uncomposed "
-                             "project: printed, not failed; `rmx init --force` backs it up, "
-                             "then replaces it):")
+                lines.append(compose.install_line("core-drift", rel=rel))
                 lines += _diff_lines(rel, want, text)
     lines += compose.user_level_lines(init_agents.USER_LEVEL_COMMANDS, composed=False)
     return lines
@@ -1641,9 +1637,7 @@ def _check_artifacts(project_root: Path) -> "tuple[bool, str]":
                                                       rendered.get("compiled")))
         return ok_c and ok_git, "\n".join(["instruction artifacts:"] + lines_c + git_lines)
     ok = True
-    lines = ["instruction artifacts:",
-             f"  roster    none recorded in {FLAGS_FILE}: agents and commands are not composed "
-             "(`rmx install-hooks --apply --roster all` composes them)"]
+    lines = ["instruction artifacts:", compose.install_line("roster-none-check", flags=FLAGS_FILE)]
     layers = instructions.load_layers(project_root)
     compiled: "bytes | None" = None
     try:
@@ -1665,7 +1659,7 @@ def _check_artifacts(project_root: Path) -> "tuple[bool, str]":
             lines.append(f"  generated {crel} (0 units: not written, none needed)")
         elif not cpath.exists():
             ok = False
-            lines.append(f"  missing   {crel}: run `rmx install-hooks --apply` to write it")
+            lines.append(compose.install_line("generated-missing", rel=crel))
         else:
             try:
                 have = cpath.read_bytes()
@@ -1677,8 +1671,7 @@ def _check_artifacts(project_root: Path) -> "tuple[bool, str]":
                     lines.append(f"  generated {crel} ({n_units} unit(s))")
                 else:
                     ok = False
-                    lines.append(f"  drift     {crel} is out of sync with its units: run "
-                                 "`rmx install-hooks --apply`")
+                    lines.append(compose.install_line("generated-drift", rel=crel))
     # the dispatcher's prefilter sidecar (task-I1.b3 #d2): equal to its render, absent when
     # the render has none
     if compiled is not None:
@@ -1695,8 +1688,7 @@ def _check_artifacts(project_root: Path) -> "tuple[bool, str]":
         target = project_root / pf.installed
         if not target.exists():
             ok = False
-            lines.append(f"  missing   {pf.installed}: a packaged file; run "
-                         "`rmx install-hooks --apply`")
+            lines.append(compose.install_line("packaged-missing", rel=pf.installed))
             continue
         text, err = _read_text(target)
         if text is None:
@@ -1747,7 +1739,7 @@ def check_sidecar(project_root: Path, compiled: bytes) -> "tuple[bool, list[str]
     """The dispatcher's prefilter sidecar (task-I1.b3 #d2) against its render from `compiled`:
     equal, or absent when the render has none. Both `--check` paths call it (the composed one
     since the H1.c1 merge of I1.c)."""
-    from refmatrix import instructions
+    from refmatrix import compose, instructions
     srel = instructions.SIDECAR_REL
     spath = Path(project_root) / srel
     want_side = instructions.render_sidecar(compiled)
@@ -1758,14 +1750,12 @@ def check_sidecar(project_root: Path, compiled: bytes) -> "tuple[bool, list[str]
     if want_side is None and have_side is None:
         return True, []
     if want_side is None:
-        return False, [f"  drift     {srel}: no unit delivers on a tool event, so it is "
-                       "stale: run `rmx install-hooks --apply`"]
+        return False, [compose.install_line("sidecar-stale", rel=srel)]
     if have_side is None:
-        return False, [f"  missing   {srel}: run `rmx install-hooks --apply` to write it"]
+        return False, [compose.install_line("generated-missing", rel=srel)]
     if have_side == want_side:
         return True, [f"  generated {srel}"]
-    return False, [f"  drift     {srel} is out of sync with its units: run "
-                   "`rmx install-hooks --apply`"]
+    return False, [compose.install_line("generated-drift", rel=srel)]
 
 
 class CheckReport(NamedTuple):

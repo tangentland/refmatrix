@@ -398,6 +398,86 @@ USER_LEVEL_CLASSES = (NOT_INSTALLED, UNREADABLE) + CLASSES
 # the packaged rules and skills of every project
 VERSIONED = ("agent", "command", "packaged")
 
+# ---- H1.c3 AC-40 (bug-414): every line of the install path that names a route ----------------
+#
+# PATTERN hint-route-not-followed (#class-fix): a printed remedy is a claim, so a test follows
+# it. Every line `install-hooks --check` / `--apply` prints that names an `rmx` command is a
+# class here, (template, the project kinds it prints in), printed only through `install_line`:
+# `tests/test_composition.py::test_every_install_hint_works` plants each class in each kind and
+# follows its route literally until the line turns current, and the census ratchet
+# (`tests/test_hooks_reproducible.py::test_hint_census_ratchet`) fails a hint printed anywhere
+# else. The `user-level` classes take their route from `USER_ROUTES` and are followed by
+# `tests/test_install_commands_user_level.py::test_every_user_level_hint_works`.
+_BOTH, _COMPOSED, _UNCOMPOSED = ("uncomposed", "composed"), ("composed",), ("uncomposed",)
+INSTALL_LINES: "dict[str, tuple[str, tuple[str, ...]]]" = {
+    # the wholly generated files: the compiled table and the prefilter sidecar
+    "generated-missing": ("  missing   {rel}: run `rmx install-hooks --apply` to write it", _BOTH),
+    "generated-drift": ("  drift     {rel} is out of sync with its units: run "
+                        "`rmx install-hooks --apply`", _BOTH),
+    "sidecar-stale": ("  drift     {rel}: no unit delivers on a tool event, so it is stale: run "
+                      "`rmx install-hooks --apply`", _BOTH),
+    # a project's copy of a packaged rule or skill, agent or command, by D8 class
+    "out-of-sync": ("  out of sync {rel}: {what}: run `rmx install-hooks --apply`{dropped}", _BOTH),
+    "stale": ("  stale     {rel} {versions}: an older release's copy; `rmx install-hooks --apply` "
+              "replaces it", _BOTH),
+    "local-edit": ("  local edit {rel}: it equals no released version of its template ({want}); "
+                   "`rmx install-hooks --apply --force` backs it up, then replaces it (a "
+                   "project's own change goes in a unit of its own):", _BOTH),
+    # a composed project
+    "detected-out-of-sync": ("  out of sync stacks.detected: recorded {have}; detected now "
+                             "{want}: run `rmx install-hooks --apply`", _COMPOSED),
+    "file-missing": ("  missing   {rel}: run `rmx install-hooks --apply`", _COMPOSED),
+    "overlay-out-of-sync": ("  out of sync {rel}: not the render of {overlay} (edit the overlay, "
+                            "then run `rmx install-hooks --apply`)", _COMPOSED),
+    # H1.c3 AC-40: a hand-written file at an overlay skill's path printed the line above, and
+    # `--apply` keeps a file that is not the generated skill (D8), so the route left it
+    "overlay-local-edit": ("  local edit {rel}: not the generated skill of {overlay}; `rmx "
+                           "install-hooks --apply --force` backs it up, then writes the render "
+                           "(put the text in {overlay})", _COMPOSED),
+    "orphan-stale": ("  out of sync {rel}: {why}; `rmx install-hooks --apply` removes it",
+                     _COMPOSED),
+    "orphan-edited": ("  out of sync {rel}: {why}; edited: `rmx install-hooks --apply --force` "
+                      "removes it", _COMPOSED),
+    # a project that is not composed: `roster-none` is `--apply`'s line, the rest `--check`'s
+    "roster-none": ("roster: none recorded in {flags}; agents and commands are not composed "
+                    "(`rmx install-hooks --apply --roster all` composes them)", _UNCOMPOSED),
+    "roster-none-check": ("  roster    none recorded in {flags}: agents and commands are not "
+                          "composed (`rmx install-hooks --apply --roster all` composes them)",
+                          _UNCOMPOSED),
+    "packaged-missing": ("  missing   {rel}: a packaged file; run `rmx install-hooks --apply`",
+                         _UNCOMPOSED),
+    "core-drift": ("  drift     {rel} differs from its template (an uncomposed project: printed, "
+                   "not failed; `rmx init --force` backs it up, then replaces it):", _UNCOMPOSED),
+    "no-flags": ("no {rel} — run `rmx install-hooks --apply` (this records the generator flags "
+                 "--check needs)", _UNCOMPOSED),
+    # the user-level pair, printed (never failed) in both kinds, the route by kind
+    "user-not-installed": ("  not installed {rel} (user-level; {route} installs it)",
+                           ("user-level",)),
+    "user-out-of-sync": ("  out of sync {rel}: {what}: {route} rewrites it{dropped} (user-level: "
+                         "printed, not failed)", ("user-level",)),
+    "user-stale": ("  stale     {rel} {versions}: an older release's copy; {route} backs it up "
+                   "and replaces it (user-level: printed, not failed)", ("user-level",)),
+    "user-local-edit": ("  local edit {rel}: it equals no released version of its template "
+                        "({want}); {route} backs it up, then replaces it (a project's own change "
+                        "goes in a unit of its own) (user-level: printed, not failed):",
+                        ("user-level",)),
+}
+INSTALL_CLASSES = tuple(INSTALL_LINES)
+# (composed, force): the commands that write the user-level pair (bsd-h1c2 confirm B3 and
+# confirm-2): a composed project's `install-hooks --apply` and `rmx init` both do; an uncomposed
+# project's `install-hooks` writes no command, so `rmx init` is the one route there
+USER_ROUTES: "dict[tuple[bool, bool], str]" = {
+    (True, False): "`rmx install-hooks --apply` or `rmx init`",
+    (True, True): "`rmx install-hooks --apply --force` or `rmx init --force`",
+    (False, False): "`rmx init`",
+    (False, True): "`rmx init --force`",
+}
+
+
+def install_line(cls: str, **fields: str) -> str:
+    """The line of install-path class `cls` (INSTALL_LINES), its fields filled."""
+    return INSTALL_LINES[cls][0].format(**fields)
+
 
 def adopt(rendered: str, installed: str) -> str:
     """`rendered` as THIS copy's render: the project's own `id:` kept (task-H1.a AC-2, bug-387),
@@ -536,10 +616,8 @@ def _user_route(composed: bool, *, force: bool = False) -> str:
     `rmx init` both do; an uncomposed project's `install-hooks` writes no command, so `rmx init`
     is the one route there. Every user-level `--check` hint takes its route from here
     (`tests/test_install_commands_user_level.py::test_every_user_level_hint_works` follows each,
-    one case per class in `USER_LEVEL_CLASSES`)."""
-    f = " --force" if force else ""
-    return (f"`rmx install-hooks --apply{f}` or `rmx init{f}`" if composed
-            else f"`rmx init{f}`")
+    one case per class in `USER_LEVEL_CLASSES`). H1.c3 AC-40: read from `USER_ROUTES`."""
+    return USER_ROUTES[(bool(composed), bool(force))]
 
 
 def _packaged_skill_names() -> "set[str]":
@@ -1397,37 +1475,29 @@ def class_lines(rel: str, have: str, want: str, versions: "Versions", *, kind: s
     if st.cls == CURRENT:
         return True, [f"  generated {rel}{_version_tail(want.encode('utf-8'))}"]
     fail = not user_level
-    tail = " (user-level: printed, not failed)" if user_level else ""
     # bsd-h1c2 confirm B3 and confirm-2: a user-level hint names the route of THIS project kind
     # on every branch (`_user_route`); a project's own copy is written by `install-hooks --apply`
     # in both kinds (packaged rules and skills) or in the composed one only (agents, commands:
     # `check` classes them only there)
+    # H1.c3 AC-40: every line below is an INSTALL_LINES class, a user-level one by kind
+    pre = "user-" if user_level else ""
     if st.cls == OUT_OF_SYNC:
-        how = (f"{_user_route(composed)} rewrites it" if user_level
-               else "run `rmx install-hooks --apply`")
         if skills_line(have) != skills_line(want):
-            line = (f"  {OUT_OF_SYNC} {rel}: its `skills:` line is {skills_line(have)}, the "
-                    f"render's is {render_list if render_list is not None else skills_line(want)}"
-                    f": {how}")
+            what = (f"its `skills:` line is {skills_line(have)}, the render's is "
+                    f"{render_list if render_list is not None else skills_line(want)}")
         else:
-            line = (f"  {OUT_OF_SYNC} {rel}: its stamp `installed_from` is "
-                    f"{instructions_stamp(have)!r}, the render's {instructions_stamp(want)!r}: "
-                    f"{how}")
-        if st.dropped:
-            line += (f"; the rewrite drops {', '.join(st.dropped)}: "
-                     f"{_drop_hint(rel, st.dropped, kind)}")
-        return not fail, [line + tail]
+            what = (f"its stamp `installed_from` is {instructions_stamp(have)!r}, the render's "
+                    f"{instructions_stamp(want)!r}")
+        dropped = (f"; the rewrite drops {', '.join(st.dropped)}: "
+                   f"{_drop_hint(rel, st.dropped, kind)}" if st.dropped else "")
+        return not fail, [install_line(pre + "out-of-sync", rel=rel, what=what, dropped=dropped,
+                                       route=_user_route(composed))]
     if st.cls == STALE:
         # bsd-h1c2 r1 M1, M2: one hint; a stale user-level copy is replaced, backed up
-        how = (f"{_user_route(composed)} backs it up and" if user_level
-               else "`rmx install-hooks --apply`")
-        return not fail, [f"  {STALE}     {rel} {st.versions()}: an older release's copy; {how} "
-                          f"replaces it{tail}"]
-    how = (_user_route(composed, force=True) if user_level
-           else "`rmx install-hooks --apply --force`")
-    return not fail, ([f"  {LOCAL_EDIT} {rel}: it equals no released version of its template "
-                       f"({st.want}); {how} backs it up, then replaces it (a project's own "
-                       f"change goes in a unit of its own){tail}:"]
+        return not fail, [install_line(pre + "stale", rel=rel, versions=st.versions(),
+                                       route=_user_route(composed))]
+    return not fail, ([install_line(pre + "local-edit", rel=rel, want=str(st.want),
+                                    route=_user_route(composed, force=True))]
                       + _diff_lines(rel, want, have))
 
 
@@ -1450,8 +1520,8 @@ def user_level_lines(names, *, composed: bool = True) -> "list[str]":
         p = user_dir / name
         shown = f"~/.claude/commands/{name}"
         if not p.exists():
-            lines.append(f"  {NOT_INSTALLED} {shown} (user-level; {_user_route(composed)} "
-                         "installs it)")
+            lines.append(install_line("user-not-installed", rel=shown,
+                                      route=_user_route(composed)))
             continue
         text, err = _read_text(p)
         if text is None:
@@ -1500,8 +1570,7 @@ def check(project_root: "Path | str", comp: Composition, *, out: "dict | None" =
 
         def fmt(d):
             return ", ".join(f"{k} ({v})" for k, v in sorted(d.items())) or "none"
-        lines.append(f"  out of sync stacks.detected: recorded {fmt(have)}; detected now "
-                     f"{fmt(want)}: run `rmx install-hooks --apply`")
+        lines.append(install_line("detected-out-of-sync", have=fmt(have), want=fmt(want)))
     for p in rend.refusals:
         ok = False
         lines.append(f"  refused   {p}")
@@ -1516,13 +1585,12 @@ def check(project_root: "Path | str", comp: Composition, *, out: "dict | None" =
             lines.append(f"  generated {crel} (0 units: not written, none needed)")
         elif not cpath.exists():
             ok = False
-            lines.append(f"  missing   {crel}: run `rmx install-hooks --apply` to write it")
+            lines.append(install_line("generated-missing", rel=crel))
         elif cpath.read_bytes() == rend.compiled:
             lines.append(f"  generated {crel} ({n_units} unit(s))")
         else:
             ok = False
-            lines.append(f"  drift     {crel} is out of sync with its units: run "
-                         "`rmx install-hooks --apply`")
+            lines.append(install_line("generated-drift", rel=crel))
     from refmatrix.hooks import _diff_lines, check_sidecar
     if rend.compiled is not None:
         ok_side, side_lines = check_sidecar(project_root, rend.compiled)
@@ -1554,7 +1622,7 @@ def check(project_root: "Path | str", comp: Composition, *, out: "dict | None" =
                 continue
         if not target.exists():
             ok = False
-            lines.append(f"  missing   {rel}: run `rmx install-hooks --apply`")
+            lines.append(install_line("file-missing", rel=rel))
             continue
         try:
             have_b = target.read_bytes()
@@ -1576,8 +1644,8 @@ def check(project_root: "Path | str", comp: Composition, *, out: "dict | None" =
         if kind == "overlay":
             ok = False
             role = Path(rel).parent.name[:-len("-local")]
-            lines.append(f"  out of sync {rel}: not the render of {overlay_path(role)} (edit "
-                         "the overlay, then run `rmx install-hooks --apply`)")
+            lines.append(install_line("overlay-out-of-sync", rel=rel,
+                                      overlay=overlay_path(role)))
             continue
         line_ok, more = class_lines(rel, have_t, want_t, versions, kind=kind,
                                     render_list=rend.lists.get(Path(rel).stem)
@@ -1586,9 +1654,8 @@ def check(project_root: "Path | str", comp: Composition, *, out: "dict | None" =
         lines += more
     for o in rend.orphans:
         ok = False
-        how = ("`rmx install-hooks --apply` removes it" if o.stale
-               else "edited: `rmx install-hooks --apply --force` removes it")
-        lines.append(f"  out of sync {o.rel}: {o.why}; {how}")
+        lines.append(install_line("orphan-stale" if o.stale else "orphan-edited", rel=o.rel,
+                                  why=o.why))
     if rend.unselected_packs:
         names = sorted({instructions.pack_stack(pf.rel) for pf in rend.unselected_packs})
         lines.append(f"  not selected {len(rend.unselected_packs)} pack file(s) of stack(s) "

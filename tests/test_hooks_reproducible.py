@@ -1180,7 +1180,7 @@ _CENSUS_HINT_RE = _re.compile(r"`rmx [a-z]")
 _HINT_TABLES = {
     "hooks.py:GIT_HOOK_LINES": "test_hooks_reproducible.py::test_every_git_hook_hint_works",
     "practices.py:PRACTICE_LINES": "test_composition.py::test_every_practice_hint_works",
-    "compose.py:INSTALL_LINES": "test_hooks_reproducible.py::test_every_install_hint_works",
+    "compose.py:INSTALL_LINES": "test_composition.py::test_every_install_hint_works",
     "compose.py:USER_ROUTES": (
         "test_install_commands_user_level.py::test_every_user_level_hint_works"),
 }

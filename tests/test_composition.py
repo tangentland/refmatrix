@@ -1440,3 +1440,249 @@ def test_practice_hint_guard(case, tmp_path):
     with pytest.raises(pytest.fail.Exception):
         _plant_stance("stance-no-such-class", tmp_path)
 
+
+# ---- H1.c3 AC-40 (bug-414): every install-path hint, followed ---------------------------------
+#
+# The install path's lines that name a command are `compose.INSTALL_LINES` (the class table, like
+# GIT_HOOK_LINES and PRACTICE_LINES), and the census ratchet
+# (`tests/test_hooks_reproducible.py::test_hint_census_ratchet`) fails a hint printed around it.
+# Each class is planted in each project kind the table names; `--check` (`--apply` for
+# `roster-none`, its own line) prints it for the planted file; every command it names is run
+# literally, and the file then prints no routed line. A route that names `--force` must need it
+# (the same command without it leaves the line); a route without it leaves the project's other
+# local edit as it was; a line that promises a backup or a removal is checked for it. The
+# `user-level` classes are followed by `test_every_user_level_hint_works`.
+
+_PKG = ".claude/skills/brief/SKILL.md"           # a packaged skill both kinds install
+_OTHER = ".claude/skills/self-audit/SKILL.md"    # the project's other local edit
+_OVERLAY_SKILL = ".claude/skills/ch-test-engineer-local/SKILL.md"
+_PRACTICE_SKILL = ".claude/skills/practice-fixrole-skill/SKILL.md"
+_APPLY_PRINTED = ("roster-none",)
+# the user-level classes and the USER_LEVEL_CLASSES entry whose case follows each
+_USER_LEVEL_OF = {"user-not-installed": "not installed", "user-out-of-sync": "out of sync",
+                  "user-stale": "stale", "user-local-edit": "local edit"}
+
+
+def _install_line_re(template: str):
+    import re as _re
+    parts = _re.split(r"\{(\w+)\}", template)
+    return _re.compile("^" + "".join(_re.escape(x) if i % 2 == 0 else ".*?"
+                                     for i, x in enumerate(parts)) + "$")
+
+
+def _install_classes_of(line: str) -> "list[str]":
+    from refmatrix import compose
+    return [c for c, (t, _k) in compose.INSTALL_LINES.items()
+            if _install_line_re(t).match(line)]
+
+
+def _install_hits(out: str, cls: "str | None", rel: "str | None") -> "list[str]":
+    """The lines of `out` of class `cls` (any routed class when None) about `rel` (any file when
+    None); a diff line is not a class line."""
+    hits = []
+    for ln in out.splitlines():
+        if ln.lstrip().startswith(("---", "+++", "@@")) or ln.startswith("      "):
+            continue
+        classes = _install_classes_of(ln)
+        if (classes and (cls is None or cls in classes)
+                and (rel is None or rel in ln)):
+            hits.append(ln)
+    return hits
+
+
+def _install_backups(env: dict) -> "list[Path]":
+    d = Path(env["RMX_HOME"]) / "backups" / "instructions"
+    return sorted(p for p in d.rglob("*") if p.is_file()) if d.is_dir() else []
+
+
+@pytest.fixture(scope="module")
+def no_units_site(tmp_path_factory) -> str:
+    """A release that ships no unit (so no tool-event unit): the sidecar's render is none."""
+    return iu.overlay_pythonpath(iu.build_overlay_site(
+        tmp_path_factory.mktemp("compose-site-nounits"), ships=(), strip_packaged=True))
+
+
+def _install_project(kind: str, cls: str, site: str, env: dict):
+    """(root, project) of `kind`, applied on `site`: the fixture stack detected; a composed one
+    rosters fixrole and ch-test-engineer (with an overlay) and the fixture practice, except on
+    the release with no unit (`sidecar-stale`), which ships neither fixrole nor the practice."""
+    root, proj = iu.sandbox()
+    repo(proj, MANIFEST)
+    if kind == "composed":
+        bare = cls == "sidecar-stale"
+        compose_roles(proj, [] if bare else ["fixture-practice"],
+                      roles=("ch-test-engineer",) if bare else STANCE_ROLES)
+        write(proj, {OVERLAY: OVERLAY_BODY})
+    ok(apply(root, site, **env), f"the first --apply ({kind}, {cls})")
+    return root, proj
+
+
+def _plant_install(cls: str, kind: str, proj: Path, site: str, tmp_path: Path):
+    """(the planted file's rel or None, its planted bytes or None, the site to check and follow
+    on) for one class of `compose.INSTALL_LINES`."""
+    def edit(rel: str, line: str) -> "tuple[str, bytes]":
+        f = proj / rel
+        assert f.is_file(), f"fixture: {rel} is not installed ({kind})"
+        f.write_text(f.read_text(encoding="utf-8").rstrip("\n") + f"\n{line}\n",
+                     encoding="utf-8")
+        return rel, f.read_bytes()
+    compiled = str(iu.COMPILED)
+    if cls == "generated-missing":
+        (proj / compiled).unlink()
+        return compiled, None, site
+    if cls == "generated-drift":
+        return (*edit(compiled, ""), site)
+    if cls == "sidecar-stale":
+        rel = ".claude/rmx-instructions.prefilter"
+        assert not (proj / rel).exists(), "fixture: the release with no unit wrote a sidecar"
+        (proj / rel).write_text("a stale pattern\n", encoding="utf-8")
+        return rel, None, site
+    if cls == "out-of-sync":
+        f = proj / _PKG
+        text = f.read_text(encoding="utf-8")
+        import re as _re
+        assert _re.search(r'(?m)^  installed_from: "[^"]+"$', text), f"fixture: no stamp:\n{text}"
+        f.write_text(_re.sub(r'(?m)^  installed_from: "[^"]+"$',
+                             '  installed_from: "0.0.1+000000000000"', text, count=1),
+                     encoding="utf-8")
+        return _PKG, None, site
+    if cls == "stale":
+        newer = iu.build_newer_site(tmp_path / "newer", "minor", rels=("skills/brief/SKILL.md",),
+                                    ships=SHIPS)
+        return _PKG, None, newer
+    if cls == "local-edit":
+        return (*edit(_PKG, "MY OWN LINE: a project's edit of a packaged skill."), site)
+    if cls == "detected-out-of-sync":
+        edit_flags(proj, lambda d: d["stacks"].__setitem__("detected", {}))
+        return "stacks.detected", None, site
+    if cls == "file-missing":
+        (proj / ".claude" / "agents" / "fixrole.md").unlink()
+        return ".claude/agents/fixrole.md", None, site
+    if cls == "overlay-out-of-sync":
+        (proj / OVERLAY).write_text(OVERLAY_BODY + "OVERLAY-EDIT-40: one more fact.\n",
+                                    encoding="utf-8")
+        return _OVERLAY_SKILL, None, site
+    if cls == "overlay-local-edit":
+        (proj / _OVERLAY_SKILL).write_text("my own notes, not the overlay's render\n",
+                                           encoding="utf-8")
+        return _OVERLAY_SKILL, (proj / _OVERLAY_SKILL).read_bytes(), site
+    if cls in ("orphan-stale", "orphan-edited"):
+        assert (proj / _PRACTICE_SKILL).is_file(), "fixture: the practice skill is not installed"
+        edit_flags(proj, lambda d: d.__setitem__("practices", []))
+        if cls == "orphan-edited":
+            return (*edit(_PRACTICE_SKILL, "MY OWN LINE in an orphan."), site)
+        return _PRACTICE_SKILL, None, site
+    if cls in ("roster-none", "roster-none-check"):
+        return None, None, site
+    if cls == "packaged-missing":
+        (proj / _PKG).unlink()
+        return _PKG, None, site
+    if cls == "core-drift":
+        rel = ".claude/agents/ch-bsd.md"
+        core = (site_templates(site) / "agents" / "ch-bsd.md").read_text(encoding="utf-8")
+        write(proj, {rel: core + "\nMY OWN LINE in a core.\n"})
+        return rel, (proj / rel).read_bytes(), site
+    if cls == "no-flags":
+        (proj / FLAGS).unlink()
+        # the settings leg's line, not the artifact leg's roster line, which names it too
+        return f"{FLAGS} —", None, site
+    pytest.fail(f"no plant for the install line class {cls!r}: add one, so its hint is "
+                "followed")
+
+
+def _observe(cls: str, root: Path, site: str, env: dict) -> str:
+    if cls in _APPLY_PRINTED:
+        return ok(apply(root, site, **env), "--apply (the observation)")
+    return iu.out_of(check(root, site, **env))
+
+
+def _follow_install(cls: str, root: Path, proj: Path, site: str, env: dict,
+                    rel: "str | None", planted: "bytes | None", line: str) -> None:
+    """Run every command `line` names, literally; then `rel` prints no routed line."""
+    import re as _re
+    hints = [h.split()[1:] for h in _re.findall(r"`(rmx [^`]+)`", line)]
+    assert hints, f"{cls}: the line names no command: {line}"
+    for args in hints:
+        shown = "rmx " + " ".join(args)
+        other = proj / _OTHER
+        if other.is_file():
+            other.write_text(other.read_text(encoding="utf-8").rstrip("\n")
+                             + "\nThe project's own line.\n", encoding="utf-8")
+        edited = other.read_bytes() if other.is_file() else None
+        if "--force" in args:
+            plain = [a for a in args if a != "--force"]
+            ok(run(root, site, *plain, timeout=180, **env), f"`rmx {' '.join(plain)}`")
+            still = _install_hits(_observe(cls, root, site, env), cls, rel)
+            assert still, (f"the {cls} line names `{shown}`, but `rmx {' '.join(plain)}` "
+                           f"already fixes it, and --force also replaces every other local "
+                           f"edit of the project:\n{line}")
+        before = _install_backups(env)
+        ok(run(root, site, *args, timeout=180, **env), f"`{shown}`")
+        after = _observe(cls, root, site, env)
+        left = _install_hits(after, cls if rel is None else None, rel)
+        assert not left, (f"AC-40: `{shown}`, which the {cls} line names, left it:\n{line}\n"
+                          f"---\n{left}")
+        if "removes it" in line:
+            assert not (proj / rel).exists(), f"`{shown}` did not remove {rel}"
+        if "backs it up" in line and planted is not None:
+            saved = [p for p in _install_backups(env) if p not in before
+                     and p.read_bytes() == planted]
+            assert saved, f"`{shown}` promised a backup of {rel}; none holds its bytes"
+        if "--force" not in args and edited is not None:
+            assert other.read_bytes() == edited, (
+                f"`{shown}` replaced the project's other local edit {_OTHER}")
+
+
+def _install_cases():
+    from refmatrix import compose
+    return [pytest.param(kind, cls, id=f"{kind}-{cls}")
+            for cls, (_t, kinds) in compose.INSTALL_LINES.items()
+            for kind in ("uncomposed", "composed") if kind in kinds]
+
+
+@pytest.mark.parametrize("kind,cls", _install_cases())
+def test_every_install_hint_works(kind, cls, site, no_units_site, tmp_path):
+    """AC-40 (bug-414; PATTERN hint-route-not-followed #class-fix-per-function). Each class of
+    `compose.INSTALL_LINES`, planted in each project kind the table names: the plant prints
+    one line of the class about the planted file, and every command it names, run literally,
+    leaves the file with no routed line (`_follow_install`)."""
+    env = {"RMX_HOME": str(tmp_path / "rmxhome")}
+    first = no_units_site if cls == "sidecar-stale" else site
+    root, proj = _install_project(kind, cls, first, env)
+    rel, planted, follow = _plant_install(cls, kind, proj, first, tmp_path)
+    out = _observe(cls, root, follow, env)
+    hits = _install_hits(out, cls, rel)
+    assert len(hits) == 1, (f"the {cls} plant did not print one {cls} line about {rel} "
+                            f"({kind}):\n{out}")
+    assert cls in _install_classes_of(hits[0]), hits[0]
+    _follow_install(cls, root, proj, follow, env, rel, planted, hits[0])
+
+
+@pytest.mark.parametrize("case", ["user-level-delegated", "plant-class-without-plant",
+                                  "plant-unfollowed-route"])
+def test_install_hint_guard(case, site, tmp_path):
+    """AC-40's guard (the source side is the census ratchet). `user-level-delegated`: every
+    `user-level` class is one `test_every_user_level_hint_works` follows (USER_LEVEL_CLASSES),
+    and no other class is skipped. Planted must-fail cases: a class with no plant fails; a line
+    whose route does not fix its file (a hand-written overlay skill, plain `--apply` named)
+    fails `_follow_install`."""
+    from refmatrix import compose
+    if case == "user-level-delegated":
+        user = {c for c, (_t, k) in compose.INSTALL_LINES.items() if "user-level" in k}
+        assert user == set(_USER_LEVEL_OF), (user, set(_USER_LEVEL_OF))
+        assert {_USER_LEVEL_OF[c] for c in user} <= set(compose.USER_LEVEL_CLASSES)
+        assert all(k == ("user-level",) or "user-level" not in k
+                   for _t, k in compose.INSTALL_LINES.values())
+        return
+    if case == "plant-class-without-plant":
+        with pytest.raises(pytest.fail.Exception):
+            _plant_install("no-such-class", "composed", tmp_path, site, tmp_path)
+        return
+    env = {"RMX_HOME": str(tmp_path / "rmxhome")}
+    root, proj = _install_project("composed", "overlay-local-edit", site, env)
+    rel, planted, follow = _plant_install("overlay-local-edit", "composed", proj, site, tmp_path)
+    fake = (f"  out of sync {rel}: not the render of {OVERLAY} (edit the overlay, then run "
+            "`rmx install-hooks --apply`)")
+    with pytest.raises(AssertionError):
+        _follow_install("overlay-out-of-sync", root, proj, follow, env, rel, planted, fake)
+

@@ -1525,12 +1525,13 @@ def newer_pair(rel: str, part: str) -> str:
 
 def build_newer_site(dest: Path, part: str,
                      rels: "tuple[str, ...]" = tuple(r for _, r in CLASS_FILES.values())
-                     + (USER_LEVEL_FILE,)) -> str:
+                     + (USER_LEVEL_FILE,), *, ships: "tuple[str, ...]" = ()) -> str:
     """The child PYTHONPATH of a refmatrix that ships each of `rels` (paths under templates/)
     bumped at `part` above its own version (`version_above`, `bump`), its rows appended by the
-    real script."""
+    real script; `ships` as `build_overlay_site` (the fixture files the older release shipped
+    too, so a project composed on it still renders)."""
     from refmatrix import instructions
-    site = build_overlay_site(Path(dest), ships=())
+    site = build_overlay_site(Path(dest), ships=ships)
     templates = Path(site) / "refmatrix" / "templates"
     for rel in rels:
         f = templates / rel
