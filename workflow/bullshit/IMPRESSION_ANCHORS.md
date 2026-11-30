@@ -367,3 +367,6 @@ Folded 2026-11-25 (B1 F7) into [[impression_bsd_ledger_2026_11_14_15]]:
 - `imp-seqlock-finally` → [[impression_bsd_ledger_2026_11_14_15#imp-seqlock-finally]]. {#imp-seqlock-finally}
 - `imp-reorder-after-cut` → [[impression_bsd_ledger_2026_11_14_15#imp-reorder-after-cut]]. {#imp-reorder-after-cut}
 - `imp-mark-on-delivery` → [[impression_bsd_ledger_2026_11_14_15#imp-mark-on-delivery]]. {#imp-mark-on-delivery}
+- `imp-confirm-replays-r1-probes` → [[impression_bsd_ledger_2026_11_25#imp-confirm-replays-r1-probes]]. {#imp-confirm-replays-r1-probes}
+- `imp-capture-cwd-is-not-the-repo` → [[impression_bsd_ledger_2026_11_25#imp-capture-cwd-is-not-the-repo]]. {#imp-capture-cwd-is-not-the-repo}
+- `imp-disclosed-gap-needs-a-count` → [[impression_bsd_ledger_2026_11_25#imp-disclosed-gap-needs-a-count]]. {#imp-disclosed-gap-needs-a-count}

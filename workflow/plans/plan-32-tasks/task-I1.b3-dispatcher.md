@@ -48,7 +48,7 @@ every failure is counted and said. {#goal-body}
   judged on the **effective target**, not the envelope's `cwd`: one helper moves it for a
   leading `cd X &&`, `git -C X`, `--root X` and `REFMATRIX_ROOT=X` (ch-bsd counted 360 of
   551 live git events running `cd <clone> && git …` under the dev tree's `cwd`:
-  [[bsd-impressions#imp-capture-cwd-is-not-the-repo]]). If bug-318's fix has merged such a
+  [[bsd-impression-anchors#imp-capture-cwd-is-not-the-repo]]). If bug-318's fix has merged such a
   reader, this is that one. Deny beats ask beats gate beats context. {#d3}
 - **D4 The outcomes.** `deny`: JSON at exit 0, the unit's text as the reason. `gate`: the
   same, once per key; the retry passes. `post`: PostToolUse `additionalContext`. `ask` and

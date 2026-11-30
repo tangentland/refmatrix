@@ -87,6 +87,40 @@ lines; wait for the lead's message with the early look's ACs. 4. Build, test, ve
 
 {#rules-body}
 
+## Amendments {#amendments}
+
+**Amendment 1, 2026-11-30T10:50Z (sent by SendMessage).** Release 0.90.0 is NO-GO
+([[bsd-0900-r1-e01aaa82]]). Its B2 is in your area (L370), so you own the fix. It holds the
+release. Do it as a separate release-fix branch while the early look at your test-first commit runs.
+
+- **Where:** clone `/Volumes/littlebig/refmatrix-fix-0900-b2`, branch `fix-0900-b2`, base master
+  `4cb2d13a`, lane group A. Commit only there. Keep `task-H1.c3-practice` untouched in its own
+  clone.
+- **The defect (B2, bug-406):** `install-hooks --check` prints "drift .git/hooks/<name>: carries
+  the refmatrix marker, but this version renders no such hook (remove it, or rmx install-hooks
+  --apply --force)" (hooks.py:1462-1465, `_check_git_hooks`). `--apply --force` leaves the hook,
+  and `--check` stays red in both project kinds. It is PATTERN hint-route-not-followed's 4th
+  sighting. bsd's probe is `probe_githints.py` in
+  `/private/tmp/claude-501/-Users-tholley-claude-tools-refmatrix/32c160d3-bbbe-4d52-a5bb-d3af4478aac1/scratchpad/bsd0900/`.
+- **AC-B2a:** the route works. Either `--apply --force` removes a marked hook this version does
+  not render (backed up first, as every forced replace is), or the line names the route that does.
+- **AC-B2b, the class:** one hint-following test whose cases are derived from every class
+  `_check_git_hooks` can print, in both project kinds. Each case follows the printed route
+  literally and asserts the line turns current. A new class that prints no followed route must
+  fail it, and the must-fail case is planted. bug-400 (the missing-`commit-msg` line names
+  `--apply --force`; plain `--apply` writes it) folds into this test and its fix. In H1.c3, drop
+  or keep your bug-400 test when you merge master, as you judge.
+- **AC-B2c:** extend the PATTERN's class fix to every function that prints a hint (bsd's
+  impression `imp-class-fix-per-function-is-a-hand-list`). The lead adds no other check; your test
+  is the guard.
+- Write bug rows bug-406 (B2) and bug-400 (fixed), with the M8 columns. Run the verify set
+  (`tests/test_install_commands_user_level.py`, `tests/test_hooks.py`,
+  `tests/test_hooks_reproducible.py`, the importers, the nine guards) on a committed sha, with at
+  most 2 lanes in flight. Report the head sha, each AC with its seen-failing E line, and the
+  tallies. Box: 60 minutes. Then return to H1.c3 when the early look's ACs reach you.
+
+{#amendments-body}
+
 ## Dispatch record {#dispatch}
 
 | launched | parent session | agent id | type | agent transcript |
