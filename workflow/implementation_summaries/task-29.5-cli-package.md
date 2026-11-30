@@ -194,9 +194,38 @@ memory_brief in .../cli/__init__.py`, `295b-last-v0`). The xpassed test is in sh
 base as well (the full suite's tally below). {#suites-table}
 
 The full suite on `rmxtest7` ran at the base `a91039ba` (`full-295-base`) and at the final sha
-(`full-295-final`), compared by (node id, E line). The final run is on the commit that adds
-this summary; the comparison is written in the next commit, which edits this section only.
-{#suites-full}
+(`full-295-final`), compared by (node id, E line). The final run is on `890bf8b3`, the commit
+that adds this summary; the next commit edits this section only. Each run's progress marks
+were mapped to node ids through a `--collect-only` of the same sha (`295-collect-base`, 6,936
+ids; `295-collect-final`, 6,985). {#suites-full}
+
+| | base `a91039ba` (`full-295-base`) | final `890bf8b3` (`full-295-final`) |
+|---|---|---|
+| tally | 9 failed, 6,922 passed, 2 skipped, 2 xfailed, 1 xpassed (1:33:00) | 9 failed, 6,971 passed, 2 skipped, 1 xfailed, 2 xpassed (1:31:24) |
+| node ids | 6,936 | 6,985: every base id, plus the 49 new tests, all passed |
+
+{#suites-full-table}
+
+- **The nine failures are the same node ids with the same E lines** (the worktree path and the
+  GMD lint's file and error counts aside: the summary is one more doc). All are the slot's
+  environment, none touches the CLI: `test_bug179_anchor_parity` x5 (bug-254: "the gate's
+  resolver finds no memory dir for .../runs.noindex/<wt> under /Users/rmxtest7"),
+  `test_gmd_body_anchors::test_impressions_window_is_under_its_cap` ("IMPRESSIONS.md is 52
+  lines"), `test_gmd_lint_requires_version` x2 ("the repo gate does not report zero
+  warnings (memory dir: None)", "in-scope GMD errors:"), and
+  `test_lint_gmd_memdir_fallback::test_an_empty_own_slug_memory_dir_falls_back_through_the_real_script`
+  ("in-scope GMD errors:"). {#suites-full-failures}
+- **Every base node id has the same outcome but one:**
+  `test_task25_1_recall_budget.py::test_ac4d_rows_parity_replica_on_and_off[replica-on]`,
+  marked `xfail(strict=False, reason="bug-312 (flaky)")`, xfailed at the base and xpassed at
+  the final. Run alone it xfails at both shas (`295-bug312-base`, `295-bug312-final`: "XFAIL
+  ... bug-312 (flaky)"), and it xpassed in every shard-0 verify run (the "1 xpassed" above), so
+  its outcome follows the run, not the tree. The move touches neither `recall.py` nor its
+  fixture. {#suites-full-flaky}
+- The other non-passes match: `test_instruction_checks::test_registry_rule_waits_for_window_two`
+  xfailed, `test_models_offline::test_the_hub_constant_is_restored_after_the_offline_tests`
+  xpassed, two skips (`test_the_coderankembed_retriever_makes_no_call`,
+  `test_installed_hooks_match_generated`), at both. {#suites-full-rest}
 
 {#suites-body}
 
