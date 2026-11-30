@@ -285,6 +285,38 @@ hint, and `--check` then reads `generated`. {#fc2-probes}
 Only rows 1 to 6 and 8 are user-level or drop hints, and they are the rows this fold changes;
 rows 1, 4, 5, 6 and 8 are now each followed by a test in both kinds. {#fc2-census}
 
+**Runs** (mini lane, tallies read from the logs). Focused GREEN `h1c2-c2green-9c13fa66`
+(`test_install_commands_user_level.py`, `test_hooks_reproducible.py`): 140 passed. Master
+`25180761` merged as `b94b7250` (`scripts/merge-master.sh`, the generated files proved equal to
+a fresh compile). The verify set on `b94b7250`, three shards (A: the six H1.c files; B and C:
+178 files, the AST-scanned importers of `compose`, `hooks`, `init_agents`, `instructions`
+and `cli`, directly or through a `tests/` support module, joined with the `90058036` lists,
+plus the nine repo guards; `test_template_versions` runs in A):
+
+| shard | log | tally | failures (E line) | vs `90058036` |
+|---|---|---|---|---|
+| A | `h1c2-c2verify-b94b7250-A` | 712 passed, 1 skipped | none | 694 passed, 1 skipped there; no failure in either (this fold's class test is 12 cases, 4 before, plus the command case) |
+| B | `h1c2-c2verify-b94b7250-B` | 2 failed, 1832 passed, 1 xpassed | bug-282's mini-only owner-walk pair in `test_mcp_session_pointer` (`assert 0 == 2`) | same E lines (in C there) |
+| C | `h1c2-c2verify-b94b7250-C` | none: exit 5, ssh dropped after ~10 tests, no exit line | n/a | rerun as C2 |
+| C2 | `h1c2-c2verify-b94b7250-C2` | 1 failed, 1835 passed | `test_instruction_checks.py::test_registry_rule_waits_for_window_two`: `AC-13: bug-registry.md paths: False, instructions option on: True` | not this branch's: master fails it since window 1's install (`18d3ae80`); the lead logged bug-399 and marked it `xfail(strict=True)` on master at `9880f650` |
+
+The lead re-ran bsd-h1c2's two probes against `b94b7250`: all 12 hint routes turn current in
+both kinds, the drop hint names the backup route with no agent bind.
+`./scripts/lint-gmd.sh` on `b94b7250`: 0 errors, 0 warnings. {#fc2-runs}
+
+**Self-audit (this fold).** SA-1: the probes ran the clone's dev code in throwaway projects
+(12 of 12 hints current at `9c13fa66` and `b94b7250`). SA-2: the class test runs `rmx
+install-hooks --check` and each named command as subprocesses in sandbox projects, the entry
+points a user types. SA-3: [[#fc2-census]]; the three `class_lines` callers and the six
+`_forced` call sites all pass `kind`, and `_bind_hint` is reached only through `_drop_hint`.
+SA-4: no new loop or wait; each subprocess has a timeout (60 s `--check`, 180 s a command).
+SA-5: no daemon path. SA-6 and SA-10: the RED runs show the class test failing at the
+behaviour of `5a68dac9` for the reasons it names (B3 uncomposed, S1 composed, S1 command); a
+class added to `USER_LEVEL_CLASSES` without a plant fails by `pytest.fail` (no mutation loop
+under L355's one path, per the lead). SA-7: hint text only; a missing plant fails loudly.
+SA-8: the missing-commit-msg hint is in [[#open]] for the lead, not left unnamed. SA-9: "12 of
+12" counts followed hints over both kinds, which is the claim. {#fc2-self-audit}
+
 {#fold-confirm-2-body}
 
 ## Choices for the lead {#choices}
