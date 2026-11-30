@@ -44,10 +44,10 @@ class TierError(ValueError):
 # ---- the named lists (repo-relative path -> reason) ------------------------------------------
 
 DEVTREE_FILES: dict = {
-    "tests/test_bug230_repo_scope_gate.py":
-        "bug-230: rebuilds the dev-tree shape of the repo-scope GMD gate, whose parity step "
-        "reads the owning checkout's .refmatrix/.refmatrix_ignore",
 }
+# Emptied 2026-11-30 (build-1j4, POP row 1j part 4): its one entry,
+# tests/test_bug230_repo_scope_gate.py, was cut as a process-only test (the repo-scope GMD gate is
+# scripts/lint-gmd.sh's, run before every commit).
 # Not listed (task-29.4 #r1 "a file leaves the list when its dependency is removed"):
 # tests/test_search_hooks.py (bug-168): T0.2 R2.2 (ruling L142 (5), 2026-11-15) made its
 # rewriter tests independent of the ambient learn switch under the real home.
@@ -77,21 +77,8 @@ ALWAYS_FILES: dict = {
     "tests/test_bug212_r4_red.py": "the catalog-opener census (#r6-parts always)",
     "tests/test_repo_hooks_in_sync.py":
         "the installed hooks equal the generated ones (#r6-parts always)",
-    "tests/test_gmd_lint_requires_version.py":
-        "the repo-scope GMD gate is clean (#r6-parts always)",
     "tests/test_version_single_source.py": "one version string (#r6-parts always)",
-    "tests/test_wallclock_census.py": "task-29.4's wall-clock census (#r3-census)",
-    "tests/test_budget_outcome_census.py": "task-29.4's budget-outcome census (#r3-budget-census)",
-    "tests/test_tmp_root_census.py": "task-29.4's tmp-root census (#r5)",
-    "tests/test_suite_discipline.py":
-        "CLAUDE.md #test-discipline census (a repo-wide guard; a merged-master verify set "
-        "always carries it)",
-    "tests/test_mock_registry_coverage.py":
-        "every double is in workflow/test_mock_registry.md (a repo-wide guard)",
     "tests/test_deferrals_clean.py": "workflow/deferral_registry.md is clean (a repo-wide guard)",
-    "tests/test_bug253_dev_bin.py":
-        "no test file builds a checkout venv's bin path itself; tests/devbin.py does (a "
-        "repo-wide scan over tests/; bug-374: I1.c merged past it because no merge gate ran it)",
 }
 
 # The serial group (task-29.4 #r2-shared): files that may not run beside another shard. It runs

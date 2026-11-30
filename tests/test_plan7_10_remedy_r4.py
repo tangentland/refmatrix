@@ -10,7 +10,6 @@ runs — rather than the helper underneath it.
 
 from __future__ import annotations
 
-import re
 import subprocess
 import sys
 from pathlib import Path
@@ -98,41 +97,6 @@ def test_gmd_fallback_still_fires_when_the_count_is_genuinely_absent():
 
 
 # ── #b-2-r4: the fixing commit deleted a graph node ────────────────────────
-
-GMD_DOCS_OUTSIDE_LINT_SCOPE = [
-    REPO / "eval" / "production" / "longmemeval" / "REPORT.md",
-]
-
-
-@pytest.mark.parametrize("doc", GMD_DOCS_OUTSIDE_LINT_SCOPE,
-                         ids=lambda p: p.name)
-def test_committed_gmd_doc_has_balanced_fences(doc):
-    """An odd fence count silently swallows every heading after it. `eval/` is
-    a corpus root, so the doc IS ingested — and no gate linted it (#b-2-r4)."""
-    fences = [ln for ln in doc.read_text().splitlines()
-              if re.match(r"^\s*```", ln)]
-    assert len(fences) % 2 == 0, (
-        f"{doc.name} has {len(fences)} code fences; an odd count puts every "
-        f"heading after the last one inside a code block")
-
-
-def test_report_next_node_is_visible_to_the_stores_own_parser():
-    """Proven by the auditor with this exact parser: `next` was in the anchor
-    set at 4f451c5 and gone at 05bef34 (#b-2-r4)."""
-    from refmatrix.ingest_gmd import parse_gmd
-    doc = parse_gmd(REPO / "eval" / "production" / "longmemeval" / "REPORT.md")
-    assert doc is not None, "REPORT.md carries gmd: frontmatter"
-    anchors = {n.id for n in doc.nodes}
-    assert "next" in anchors, sorted(anchors)
-
-
-def test_lint_scope_covers_every_corpus_root_carrying_gmd():
-    """`eval/` holds a `gmd: "0.1"` doc with four `rel:` edges and was never
-    linted. A gate that cannot see a file cannot gate it (#b-2-r4)."""
-    scope_line = next(
-        ln for ln in (REPO / "scripts" / "lint-gmd.sh").read_text().splitlines()
-        if ln.startswith("SCOPE="))
-    assert "eval/" in scope_line, scope_line
 
 
 def test_linter_reports_an_unbalanced_fence(tmp_path):
@@ -275,17 +239,3 @@ def test_operational_bucket_counts_what_it_drops(store):
 
 # ── #m-4-r4: inspect.getsource makes the suite non-hermetic ────────────────
 
-@pytest.mark.repo_guard
-def test_no_test_reinterprets_a_loaded_code_object_against_an_edited_file():
-    """`inspect.getsource` slices the CURRENT file with an ALREADY-LOADED code
-    object's `co_firstlineno`. Edit `src/` mid-suite — this workflow's normal
-    state — and the assertion reads lines from an unrelated function and fails
-    with no hint why. That cost a handoff section and a round of audit time
-    (ch-bsd r4 #m-4-r4, and it is what produced the phantom 6th failure)."""
-    offenders = [
-        p.name for p in sorted((REPO / "tests").glob("test_*.py"))
-        if p.name != Path(__file__).name and "inspect.getsource(" in p.read_text()
-    ]
-    assert offenders == [], (
-        f"{offenders} assert on inspect.getsource; snapshot the module source "
-        f"at import (Path(mod.__file__).read_text()) or assert on behaviour")

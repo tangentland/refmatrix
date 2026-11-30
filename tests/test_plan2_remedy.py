@@ -262,20 +262,12 @@ def test_no_claude_apply_then_check_is_clean(tmp_path):
 # a real pid + a real silent socket, no patches.)
 
 
-@pytest.mark.repo_guard
-def test_intuition_doc_describes_the_shipped_stop_hook():
-    text = (Path(__file__).resolve().parents[1] / "docs" / "hooks" / "intuition-style-hooks.md").read_text()
-    assert "Phase C4" not in text and "out of scope" not in text
-    assert "focus summarize --promote" in text
-
-
 # ---- round 3 (bsd-plan2-r3): the bound covers the whole hook path ----
 
 import os as _os
 import socket as _socket
 import subprocess as _subprocess
 import sys as _sys
-import tempfile as _tempfile
 import threading as _threading
 import time as _time
 

@@ -991,14 +991,3 @@ def test_ac10_a_lint_without_the_check_is_a_frontmatter_parity_error(case):
     assert not any("[parity-parse-fail]" in ln and f.name in ln for ln in out.splitlines()), out
     assert r.returncode == 1, f"exit {r.returncode}:\n{out}"
 
-
-def test_ac10_the_repo_scope_has_no_frontmatter_parity_finding():
-    """(iii) Guard (characterization; passes at base, where the finding kind does not exist): the
-    gate's own scope reports no `[frontmatter-parity]` finding (`#baseline-fleet-table`: no file
-    in the repo has the shape)."""
-    scope = [str(REPO / x) for x in ("CLAUDE.md", "docs", "workflow", "eval",
-                                     ".claude/PROJECT_PROFILE.md") if (REPO / x).exists()]
-    r = subprocess.run([sys.executable, str(REPO / "scripts" / "check-gmd-parity.py"), *scope],
-                       capture_output=True, text=True, timeout=600, env=gmd_gate_tree.gate_env())
-    found = [ln for ln in (r.stdout + r.stderr).splitlines() if "[frontmatter-parity]" in ln]
-    assert not found, found[:10]

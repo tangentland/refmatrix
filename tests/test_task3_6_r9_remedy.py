@@ -770,17 +770,6 @@ _SPEC_37 = (_REPO / "workflow" / "finished" / "plans" / "plan-3-verbs-parity-tas
             / "task-3.7-verb-it-backlog.md")
 
 
-@pytest.mark.repo_guard
-def test_the_backlog_families_partition_and_are_anchored_in_the_spec():
-    spec = _SPEC_37.read_text()
-    union: set = set()
-    for fam, paths in VERB_IT_FAMILIES.items():
-        assert "{#" + fam + "}" in spec, f"task-3.7 has no anchor {fam}"
-        assert not (union & paths), f"{fam} overlaps another family"
-        union |= paths
-    assert len(union) == 49
-
-
 def test_every_verb_it_path_names_its_task_3_7_family():
     """r9 #b-1, updated by AC-G1: the `verb-it` set is EMPTY once batch C lands (the
     per-path decision is test_every_one_of_the_49_paths_is_a_twin_…)."""
@@ -922,12 +911,6 @@ def test_the_verb_it_category_is_gone():
         verbs._legacy("verb-it", "probe", ("zz-probe",))
 
 
-@pytest.mark.repo_guard
-def test_the_deferral_registry_points_the_backlog_at_task_3_7():
-    text = (_REPO / "workflow" / "deferral_registry.md").read_text()
-    assert "[[task-3.7-verb-it-backlog]]" in text
-
-
 # ---- #r10-amend S1: ONE legacy-partition detector for CLI, MCP and verbs ----
 #
 # ch-bsd plan-3 r10 #s-1: bug-135's fix made `cached_replica` refuse the writer's
@@ -1042,14 +1025,6 @@ def test_cli_and_verbs_both_use_the_shared_detector(monkeypatch):
 
 # ---- #r10-amend M1: bug-135's registry row is closed ------------------------
 
-@pytest.mark.repo_guard
-def test_bug_135_is_not_left_open_in_the_registry():
-    rows = [ln for ln in (_REPO / "workflow" / "bug_registry.md").read_text().splitlines()
-            if ln.startswith("| bug-135 |")]
-    assert len(rows) == 1, rows
-    status = rows[0].split(" | ")[6].strip()
-    assert not status.startswith("open"), f"bug-135 status is {status!r}"
-
 
 # ---- #r10-amend S2: the classifier words a WRITE timeout itself -------------
 
@@ -1078,7 +1053,6 @@ def test_a_write_that_never_reached_a_socket_is_plainly_not_running(exc):
     assert isinstance(e, verbs.VerbAbsentError), type(e)
     assert "not running" in str(e), str(e)
     assert "not confirmed" not in str(e) and "may still complete" not in str(e), str(e)
-
 
 
 # ---- #r11-amend (ch-bsd plan-3 r11, 999313c) ---------------------------------

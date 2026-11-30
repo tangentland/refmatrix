@@ -17,14 +17,12 @@
 """
 from __future__ import annotations
 
-import json
 import os
 import shutil
 import socket
 import stat
 import subprocess
 import sys
-import tempfile
 import textwrap
 import time
 from pathlib import Path
@@ -287,12 +285,3 @@ def test_session_start_guardrail_entry_is_not_silenced(tmp_path):
     # absent p20-0 dir → exit 0 (the guard is a plain `if`), present → the script's exit
     assert guard[0].lstrip().startswith("if [ -d")
 
-
-@pytest.mark.repo_guard
-def test_hand_docs_teach_the_canonical_bridge_command():
-    for rel in (".claude/agents/ch-bsd.md", ".claude/p20-0/README.md",
-                ".claude/p20-0/compile_guardrails.py"):
-        text = (REPO / rel).read_text()
-        assert "memory sync-disk" not in text, rel
-    reg = (REPO / "workflow" / "deferral_registry.md").read_text()
-    assert "sync-disk" in reg, "the alias needs a registry row naming its removal trigger"

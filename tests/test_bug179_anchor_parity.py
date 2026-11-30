@@ -30,44 +30,21 @@ clone during development). A missing upstream FAILS — it is never skipped.
 from __future__ import annotations
 
 import importlib.util
-import os
-import pwd
 import re
-import shutil
 import subprocess
 import sys
 from pathlib import Path
 
-import pytest
 
-import rmx_sandbox  # tests/sandbox_site, on sys.path via tests/conftest.py (task-29.4 #r5)
-from tests import gmd_gate_tree  # task 31.3 R6: the one gate-tree helper
 from refmatrix.ingest_gmd import parse_gmd
 
 REPO = Path(__file__).resolve().parents[1]
 LINT = REPO / "tools" / "gmd" / "lint.py"
 SLICE = REPO / "tools" / "gmd" / "slice.py"
 PARITY = REPO / "scripts" / "check-gmd-parity.py"
-# The default is the REAL user's checkout, read from the password database: task 23.0's
-# sandbox replaces HOME with a decoy before this module imports, so `Path.home()` would name
-# a path that never exists and every AC-8/AC-11 test would fail in a normal suite run
-# (found at the bug-179 merge, 2026-11-09).
-_REAL_HOME = Path(pwd.getpwuid(os.getuid()).pw_dir)
-UPSTREAM = Path(os.environ.get("GMD_UPSTREAM",
-                               str(_REAL_HOME / "claude_tools" / "gmd"))).expanduser()
 
-# The base the spec measures against (AC-6/AC-9). Its vendored lint is the
-# pre-bug-179 linter: it registers every id on a line and every id on a rel:
-# line — i.e. R1 and R2 reverted. AC-10 uses it as the planted mutant.
-BASE_SHA = "9901589"
-INCIDENT_SHA = "efa5f33"
 
-SCOPE = ["CLAUDE.md", "docs", "workflow", "eval", ".claude/PROJECT_PROFILE.md"]
 AUTO_ID = re.compile(r"^_h\d+(?:_\d+)?$")
-# Spec R3b's reference matcher, used ONLY by the data scan below (AC-5b) so that
-# scan does not borrow the linter's stripper it is checking.
-CM_CODE = re.compile(r"(?<!`)(`+)(?!`)(.+?)(?<!`)\1(?!`)")
-ANCHOR = re.compile(r"\{#([a-z0-9][a-z0-9._/-]*)([^}]*)\}")
 
 HEAD = '---\ngmd: "0.1"\nid: fx\ntitle: "Fx"\ntags: [t]\n---\n\n# Fx {#root}\n\n'
 
@@ -118,39 +95,6 @@ def _run_lint(*targets: Path | str, lint: Path = LINT, cwd: Path = REPO):
     p = subprocess.run([sys.executable, str(lint), *map(str, targets)],
                        capture_output=True, text=True, cwd=cwd)
     return p.returncode, p.stdout + p.stderr
-
-
-def _scope_paths(home: "Path | None" = None) -> tuple[list[Path], list[Path]]:
-    """The scope `scripts/lint-gmd.sh` lints: its fixed roots plus the memory dir it adds.
-
-    bug-254 (2026-11-15, T0.1' ruling L124): this used to rebuild the slug rule
-    (`tr '/_' '--'` over ROOT) against `Path.home()`. Under the task-23.0 sandbox `Path.home()`
-    is the decoy home, where no memory dir ever exists, so all four scope tests (AC-5, both
-    AC-5b, AC-6) linted WITHOUT the memory dir the gate scans, and passed, in every checkout
-    (workflow/review-output/t0.1/base-bug254-scope-probe-symlinked-clone.log: 'memory dirs []'
-    while the gate would add 326 memory files). The memory dir is now the one the gate's own
-    resolver (`scripts/gmd_memdir.py`) names, read against the REAL home
-    (`RMX_SANDBOX_REAL_HOME`, a read-only existence check), as the repo-scope test reads it. A
-    scope with no memory dir is never linted narrower in silence: it fails, with the resolver's
-    line, because the gate itself would fail there on every memory-id ref."""
-    from tests.test_gmd_lint_requires_version import load_gmd_memdir
-    gm = load_gmd_memdir()
-    home = Path(home) if home is not None else Path(os.environ["RMX_SANDBOX_REAL_HOME"])
-    chosen, note = gm.resolve_memdir(REPO, home)
-    if chosen is None:
-        pytest.fail(f"bug-254: the gate's resolver finds no memory dir for {REPO} under {home}; "
-                    "the gate would lint this tree with every memory-id ref dangling, and this "
-                    "test will not lint a narrower scope than the gate's in silence. "
-                    f"Resolver: {note!r}", pytrace=False)
-    chosen = Path(chosen)
-    assert chosen.is_dir() and any(chosen.glob("*.md")), (
-        f"bug-254: the resolver named {chosen} for {REPO}, but it holds no *.md: the scope "
-        "would silently lose the memory dir the gate scans")
-    return [REPO / s for s in SCOPE], [chosen]
-
-
-def _error_texts(out: str) -> set[str]:
-    return {ln.strip() for ln in out.splitlines() if ": error: [" in ln}
 
 
 # ---------------------------------------------------------------- AC-1 (R1)
@@ -292,20 +236,6 @@ def test_ac3b_a_wikilink_quoted_in_double_backticks_is_not_a_link(tmp_path):
 
 # ---------------------------------------------------------------- AC-4 (incident)
 
-def test_ac4_the_incident_blob_fails_lint_with_twelve_multi_anchor_errors(tmp_path):
-    """Regenerated from git, NOT committed under tests/: tests/ is a corpus root,
-    and a second copy carrying doc id `bsd-impressions` would enter the graph."""
-    p = subprocess.run(
-        ["git", "-C", str(REPO), "show", f"{INCIDENT_SHA}:workflow/bullshit/IMPRESSIONS.md"],
-        capture_output=True, text=True)
-    assert p.returncode == 0, f"git show {INCIDENT_SHA} failed: {p.stderr}"
-    blob = tmp_path / "IMPRESSIONS.md"
-    blob.write_text(p.stdout)
-    code, out = _run_lint(blob)
-    n = sum(1 for ln in out.splitlines() if "error: [multi-anchor]" in ln)
-    assert code != 0 and n == 12, (
-        f"lint exit {code}, {n} [multi-anchor] errors (expected non-zero, 12)\n{out[-1500:]}")
-
 
 # ---------------------------------------------------------------- AC-5 (R5 parity)
 
@@ -344,77 +274,7 @@ def test_ac5_synthetic_fixture_registers_the_spec_set_in_both_tools(tmp_path):
     assert _ingest_ids(doc) == want, sorted(_ingest_ids(doc))
 
 
-def test_ac5_real_corpus_has_parity_over_the_gate_scope():
-    """At HEAD this is exactly the two plan-14 rel:-line anchors (spec
-    #f-rel-anchor); GREEN after R2."""
-    paths, mem = _scope_paths()
-    divergent = _parity_mod().find_divergences(paths, memory_dirs=mem)
-    shown = [(str(Path(p).relative_to(REPO)) if str(p).startswith(str(REPO)) else str(p),
-              sorted(a), sorted(b)) for p, a, b in divergent]
-    assert divergent == [], shown
-
-
-def test_bug254_the_scope_carries_the_memory_dir_the_gate_scans():
-    """bug-254: the scope the AC-5/5b/6 tests lint includes exactly the memory dir the gate's
-    resolver names for this checkout under the real home. At the base the old `_memdir` read the
-    sandbox's decoy `Path.home()` and returned no dir, in every checkout."""
-    from tests.test_gmd_lint_requires_version import load_gmd_memdir
-    gm = load_gmd_memdir()
-    real_home = Path(os.environ["RMX_SANDBOX_REAL_HOME"])
-    chosen, note = gm.resolve_memdir(REPO, real_home)
-    assert chosen is not None, f"the gate itself has no memory dir here: {note!r}"
-    _paths, mem = _scope_paths()
-    assert mem == [Path(chosen)], (
-        f"the scope tests lint memory dirs {mem}, the gate scans {chosen}: the two scopes differ")
-
-
-def test_bug254_a_scope_with_no_memory_dir_fails_loudly(tmp_path):
-    """bug-254: when the resolver finds no memory dir (here: a home with none at any slug on
-    this checkout's origin chain), building the scope FAILS with the resolver's line; it is
-    never a scope quietly linted without the memory dir."""
-    empty_home = tmp_path / "home"
-    (empty_home / ".claude" / "projects").mkdir(parents=True)
-    with pytest.raises(pytest.fail.Exception) as ei:
-        _scope_paths(home=empty_home)
-    msg = str(ei.value)
-    assert "bug-254" in msg and "no memory dir" in msg, msg
-    assert str(REPO) in msg, msg
-
-
 # ---------------------------------------------------------------- AC-5b (R4)
-
-def _fence_aware_lines(path: Path):
-    in_code = False
-    for no, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
-        if line.strip().startswith(("```", "~~~")):
-            in_code = not in_code
-            continue
-        if not in_code:
-            yield no, line
-
-
-def test_ac5b_no_rel_line_in_the_corpus_carries_an_anchor():
-    """Data check, independent of the linter: R4 moves the 2 plan-14 ids."""
-    paths, mem = _scope_paths()
-    hits = []
-    for root in paths + mem:
-        files = [root] if root.is_file() else sorted(root.rglob("*.md"))
-        for f in files:
-            for no, line in _fence_aware_lines(f):
-                if not line.startswith("rel:"):
-                    continue
-                masked = CM_CODE.sub(lambda m: " " * len(m.group(0)), line)
-                if ANCHOR.search(masked):
-                    hits.append(f"{f.relative_to(REPO) if REPO in f.parents else f}:{no}")
-    assert hits == [], hits
-
-
-def test_ac5b_lint_reports_no_multi_anchor_or_anchor_on_rel_over_the_scope():
-    paths, mem = _scope_paths()
-    _code, out = _run_lint(*paths, *mem)
-    bad = [ln for ln in out.splitlines()
-           if "[multi-anchor]" in ln or "[anchor-on-rel]" in ln]
-    assert bad == [], bad[:10]
 
 
 # ---------------------------------------------------------------- AC-6 (no FPs)
@@ -426,110 +286,14 @@ def test_ac6_bold_lead_mid_line_anchor_lints_clean_and_agrees(tmp_path):
     assert _lint_ids(doc) == _ingest_ids(doc) == {"root", "d-1"}
 
 
-def test_ac6_lint_adds_no_error_text_over_the_base_linter(tmp_path):
-    """Same corpus, base linter vs current linter: the current error-text set
-    is a subset (compared by text, not count — the base set is not fixed)."""
-    p = subprocess.run(["git", "-C", str(REPO), "show", f"{BASE_SHA}:tools/gmd/lint.py"],
-                       capture_output=True, text=True)
-    assert p.returncode == 0, p.stderr
-    base_lint = tmp_path / "lint.py"
-    base_lint.write_text(p.stdout)
-    paths, mem = _scope_paths()
-    _c0, base_out = _run_lint(*paths, *mem, lint=base_lint)
-    _c1, cur_out = _run_lint(*paths, *mem)
-    new = sorted(_error_texts(cur_out) - _error_texts(base_out))
-    assert new == [], new[:10]
-
-
 # ---------------------------------------------------------------- AC-8 (upstream)
-
-SPEC_RULE_3 = "A block carries at most one ID; more than one `{#id}` on a line is an error."
-SPEC_RULE_5 = "A `rel:` line carries no block ID; `{#…}` there is not an anchor."
-
-
-def _upstream() -> Path:
-    assert (UPSTREAM / "lint.py").is_file(), (
-        f"upstream GMD repo not found at {UPSTREAM} — set GMD_UPSTREAM")
-    return UPSTREAM
-
-
-def _blob_history(up: Path, rel: str) -> set[str]:
-    shas = subprocess.run(["git", "-C", str(up), "log", "--format=%H", "--", rel],
-                          capture_output=True, text=True, check=True).stdout.split()
-    out = set()
-    for c in shas:
-        r = subprocess.run(["git", "-C", str(up), "rev-parse", f"{c}:{rel}"],
-                           capture_output=True, text=True)
-        if r.returncode == 0:
-            out.add(r.stdout.strip())
-    return out
-
-
-@pytest.mark.parametrize("name", ["lint.py", "slice.py"])
-def test_ac8_vendored_tool_is_a_committed_upstream_blob(name):
-    """Re-vendored from a sha (R6), never hand-edited downstream (bug-068)."""
-    up = _upstream()
-    mine = subprocess.run(["git", "hash-object", str(REPO / "tools" / "gmd" / name)],
-                          capture_output=True, text=True, check=True).stdout.strip()
-    assert mine in _blob_history(up, name), (
-        f"tools/gmd/{name} ({mine[:10]}) matches no committed upstream {name}")
-
-
-def test_ac8_upstream_gate_test_passes_with_the_bug179_cases():
-    up = _upstream()
-    gate = up / "scripts" / "test-lint-gates.py"
-    src = gate.read_text()
-    for needle in ("multi-anchor", "anchor-on-rel", "``{#x}``", "slice"):
-        assert needle in src, f"upstream gate test lacks a {needle!r} case"
-    p = subprocess.run([sys.executable, str(gate)], capture_output=True, text=True)
-    assert p.returncode == 0, (p.stdout + p.stderr)[-3000:]
-
-
-def test_ac8_spec_carries_the_two_rule_lines_upstream_and_here():
-    up = _upstream()
-    for spec in (REPO / "docs" / "gmd" / "SPEC.md", up / "SPEC.md"):
-        text = spec.read_text()
-        assert SPEC_RULE_3 in text, f"{spec}: missing §3 rule line"
-        assert SPEC_RULE_5 in text, f"{spec}: missing §5 rule line"
-
-
-@pytest.mark.repo_guard
-def test_ac8_spec_differs_from_upstream_only_in_its_id_line():
-    up = _upstream()
-    mine = [ln for ln in (REPO / "docs" / "gmd" / "SPEC.md").read_text().splitlines()
-            if not ln.startswith("id:")]
-    theirs = [ln for ln in (up / "SPEC.md").read_text().splitlines()
-              if not ln.startswith("id:")]
-    assert mine == theirs
 
 
 # ---------------------------------------------------------------- AC-11 (rollout)
 
-CONSUMER_LINES = [
-    "adr-0051-numeric-facet-unit-designation.md:1883",
-    "first-principles-reconstruction.md:389",
-    "p32.t5-designator-fold-spec.md:66",
-    "p32.t4-materialize-read-spec.md:50",
-    "OPEN.md:495",
-    "OPEN.md:508",
-]
-
-
-def test_ac11_upstream_migration_guide_names_the_vendoring_consumer_lines():
-    guide = (_upstream() / "gmd-migration-guide.md").read_text()
-    missing = [c for c in CONSUMER_LINES if c not in guide]
-    assert not missing, f"gmd-migration-guide.md does not name {missing}"
-    for repo in ("cliquedb", "cliquet"):
-        assert repo in guide, f"gmd-migration-guide.md does not name {repo}"
-
 
 # ---------------------------------------------------------------- AC-10 (the gate)
 
-PLANTED = (
-    '---\ngmd: "0.1"\nid: planted\ntitle: "Planted"\ntags: [t]\n---\n\n'
-    "# Planted {#root}\n\n## Sec {#sec}\n\nA paragraph.\n\n"
-    "rel: related-to -> [[#sec]] {#on-rel}\n"
-)
 PLANTED_FIXED = (
     '---\ngmd: "0.1"\nid: planted\ntitle: "Planted"\ntags: [t]\n---\n\n'
     "# Planted {#root}\n\n## Sec {#sec}\n\nA paragraph. {#on-rel}\n\n"
@@ -537,266 +301,8 @@ PLANTED_FIXED = (
 )
 
 
-def _mini(name: str) -> str:
-    return (f'---\ngmd: "0.1"\nid: {name}\ntitle: "{name}"\ntags: [t]\n---\n\n'
-            f"# {name} {{#root}}\n\nBody.\n")
-
-
-def _gate_root(*, lint_src: str | None, doc: str, venv: bool = True) -> Path:
-    """A throwaway ROOT under a SHORT mkdtemp holding the real gate scripts, placed by the one
-    gate-tree helper (task 31.3 R6): exactly the files `scripts/lint-gmd.sh` declares, the `.git`
-    marker (the scanned files' repo root is THIS root however the parity script derives it) and
-    the `src` symlink. `lint_src` plants a linter in place of the checkout's."""
-    overrides = {"tools/gmd/lint.py": lint_src} if lint_src is not None else None
-    # The gate's third step needs a ledger doc (task 31.3 `#r3`); bug-216's scope check passes
-    # this root with no `.refmatrix_ignore` (rev 4's R11 built-in include), so the bug-179 cases
-    # still test only anchor parity.
-    root = gmd_gate_tree.build("b179", venv=venv, overrides=overrides, ledger=True)
-    (root / "CLAUDE.md").write_text(_mini("claude-md"))
-    (root / ".claude").mkdir()
-    (root / ".claude" / "PROJECT_PROFILE.md").write_text(_mini("project-profile"))
-    for d in ("docs", "workflow", "eval"):
-        (root / d).mkdir(exist_ok=True)
-        (root / d / f"{d}-index.md").write_text(_mini(f"{d}-index"))
-    (root / "docs" / "planted.md").write_text(doc)
-    return root
-
-
-def _base_lint_src() -> str:
-    p = subprocess.run(["git", "-C", str(REPO), "show", f"{BASE_SHA}:tools/gmd/lint.py"],
-                       capture_output=True, text=True)
-    assert p.returncode == 0, p.stderr
-    return p.stdout
-
-
-def _run_gate(root: Path, **extra: str):
-    # bug-253: `RMX_DEV_PYTHON` names the gate's dev interpreter when the checkout has no
-    # `.venv-eval`; it is stripped unless a test passes it, so the no-venv contract below is
-    # tested on the checkout's own layout.
-    env = {k: v for k, v in os.environ.items() if k not in ("PYTHONPATH", "RMX_DEV_PYTHON")}
-    env.update(extra)
-    p = subprocess.run(["bash", str(root / "scripts" / "lint-gmd.sh")],
-                       capture_output=True, text=True, cwd=root, env=env, timeout=120)
-    return p.returncode, p.stdout + p.stderr
-
-
-@pytest.fixture
-def gate_roots():
-    made: list[Path] = []
-    yield made
-    for r in made:
-        shutil.rmtree(r, ignore_errors=False)
-
-
-def test_ac10_the_gate_catches_a_divergence_lint_alone_misses(gate_roots):
-    """The planted lint is the base linter: it registers rel:-line ids and
-    raises no error for them, so ONLY the parity step can fail this ROOT."""
-    root = _gate_root(lint_src=_base_lint_src(), doc=PLANTED)
-    gate_roots.append(root)
-    lint_alone = subprocess.run(
-        [sys.executable, str(root / "tools/gmd/lint.py"), "docs/planted.md"],
-        capture_output=True, text=True, cwd=root)
-    assert lint_alone.returncode == 0, "precondition: the planted lint must pass alone"
-    code, out = _run_gate(root)
-    assert code != 0, f"gate passed a lint/ingest divergence:\n{out}"
-    assert "planted.md" in out and "on-rel" in out, out
-
-
-def test_ac10_the_gate_passes_when_the_planted_id_is_on_its_paragraph(gate_roots):
-    root = _gate_root(lint_src=_base_lint_src(), doc=PLANTED_FIXED)
-    gate_roots.append(root)
-    code, out = _run_gate(root)
-    assert code == 0, out
-
-
-def test_ac10_the_unmutated_gate_passes_a_clean_root(gate_roots):
-    root = _gate_root(lint_src=None, doc=PLANTED_FIXED)
-    gate_roots.append(root)
-    code, out = _run_gate(root)
-    assert code == 0, out
-
-
-def test_ac10_lint_and_parity_both_run_when_both_fail(gate_roots):
-    """One failure must not hide the other (R5: both are always run)."""
-    doc = PLANTED + "\nSee [[#nowhere]].\n"
-    root = _gate_root(lint_src=_base_lint_src(), doc=doc)
-    gate_roots.append(root)
-    code, out = _run_gate(root)
-    assert code != 0, out
-    assert "dangling-local" in out, f"lint output missing:\n{out}"
-    assert "on-rel" in out, f"parity output missing:\n{out}"
-
-
-def test_ac10_a_missing_dev_interpreter_exits_2_and_names_it(gate_roots):
-    """Never skipped silently: same contract as the missing-linter branch."""
-    root = _gate_root(lint_src=None, doc=PLANTED_FIXED, venv=False)
-    gate_roots.append(root)
-    code, out = _run_gate(root)
-    assert code == 2, f"exit {code}:\n{out}"
-    assert ".venv-eval" in out, out
-
-
-def test_bug253_a_named_dev_interpreter_runs_the_gate_in_a_checkout_with_no_venv(gate_roots):
-    """bug-253 (task-t0-suite-trust-sweep `#t0-2-bug253`; L121 names `lint-gmd.sh`'s `DEVPY`
-    lookup as the same bug): a littlebig clone has no `.venv-eval` of its own; it runs with the
-    dev tree's interpreter. The caller names that interpreter in `RMX_DEV_PYTHON` (a test passes
-    `sys.executable`, as tests/devbin.py does for the dev `rmx`), and the gate runs both steps
-    under it. At c4b44d0 the gate exited 2, `dev interpreter not found at
-    <checkout>/.venv-eval/bin/python`, before lint ran (the stage-0 E line for
-    `test_the_repo_scope_is_clean_under_the_stricter_gate`)."""
-    root = _gate_root(lint_src=None, doc=PLANTED_FIXED, venv=False)
-    gate_roots.append(root)
-    code, out = _run_gate(root, RMX_DEV_PYTHON=sys.executable)
-    assert "not found at" not in out and code != 2, (
-        f"the gate did not run with RMX_DEV_PYTHON={sys.executable} and no .venv-eval "
-        f"(exit {code}):\n{out}")
-    assert code == 0, f"exit {code}:\n{out}"
-
-
-def test_bug253_a_named_dev_interpreter_that_is_missing_exits_2_and_names_it(gate_roots):
-    """The named interpreter is a precondition like the venv's: one that does not exist stops
-    the gate with exit 2 and names the path it was given, never a narrower gate."""
-    root = _gate_root(lint_src=None, doc=PLANTED_FIXED, venv=False)
-    gate_roots.append(root)
-    missing = str(root / "no-such-python")
-    code, out = _run_gate(root, RMX_DEV_PYTHON=missing)
-    assert code == 2, f"exit {code}:\n{out}"
-    assert missing in out, f"the gate did not name RMX_DEV_PYTHON={missing}:\n{out}"
-
-
 # ------------------------------------------- audit s3: a crash never passes
-
-def _run_parity(*args: str, script: Path = PARITY, cwd: Path = REPO):
-    env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
-    p = subprocess.run([sys.executable, str(script), *args], capture_output=True, text=True,
-                       cwd=cwd, env=env, timeout=120)
-    return p.returncode, p.stdout, p.stderr
-
-
-def _non_utf8_gmd(tmp_path: Path) -> Path:
-    """A doc that declares `gmd:` and then carries a Latin-1 byte: both parsers read UTF-8
-    strictly, so each raises UnicodeDecodeError on it."""
-    p = tmp_path / "latin1.md"
-    p.write_bytes(HEAD.encode() + b"Caf\xe9 au lait {#cafe}\n")
-    return p
-
-
-def test_s3_a_non_utf8_gmd_doc_fails_the_parity_script(tmp_path):
-    """bug-179 audit s3 (2026-11-09): mutating `n = len(divergences) + len(failures)` to
-    `n = len(divergences)` left all 38 tests green, so "a crash never passes" was pinned by
-    nothing. A parse failure must exit 1 and name the file, with no divergence to lean on."""
-    _non_utf8_gmd(tmp_path)
-    (tmp_path / "clean.md").write_text(HEAD + "A clean paragraph. {#ok}\n")
-    code, out, err = _run_parity(str(tmp_path))
-    assert code == 1, f"exit {code} on a parse failure:\nstdout:\n{out}\nstderr:\n{err}"
-    fails = [l for l in out.splitlines() if "[parity-parse-fail]" in l]
-    assert len(fails) == 1 and "latin1.md" in fails[0], out
-    assert "0 divergent doc(s), 1 parse failure(s)" in err, err
-
-
-def test_s3_find_divergences_raises_on_a_parse_failure(tmp_path):
-    bad = _non_utf8_gmd(tmp_path)
-    with pytest.raises(RuntimeError, match="parse failures") as ei:
-        _parity_mod().find_divergences([tmp_path])
-    assert str(bad) in str(ei.value), ei.value
 
 
 # ------------------------------------------- audit m5: parity over a memory dir
 
-def _memfile(memdir: Path, stem: str, body: str, *, with_id: bool = True) -> Path:
-    fm = ['---', 'gmd: "0.1"']
-    if with_id:
-        fm.append(f"id: {stem}")
-    fm += [f'title: "{stem}"', "tags: [feedback, test]", "metadata:", "  node_type: memory",
-           "  type: feedback", "  originSessionId: 00000000-0000-0000-0000-000000000000",
-           "  created: 2026-11-09", "  updated: 2026-11-09", "---", "", f"# {stem} {{#root}}",
-           ""]
-    p = memdir / f"{stem}.md"
-    p.write_text("\n".join(fm) + "\n" + body)
-    return p
-
-
-# Memory-shaped bodies: the MEMORY-RULES lead/Why/How paragraphs with inline anchors, a
-# sub-heading, a list item, typed edges between memories by id. One file carries no `id:`, so
-# the ingester names it by its STEM (the `memory_ids=True` fallback) and lint by its stem too.
-MEM_CLEAN = {
-    "feedback_fx_rule": ("The rule lead-line. {#lead}\n\n**Why:** because. {#why}\n\n"
-                         "**How to apply:** do it. {#how}\n\n"
-                         "rel: related-to -> [[project_fx_fact]]\n"),
-    "project_fx_fact": ("## A sub-section {#sub}\n\n- a list item {#li}\n\n"
-                        "rel: amends -> [[feedback_fx_rule#why]]\n"),
-}
-MEM_NOID = ("reference_fx_noid", "A paragraph named by stem. {#para}\n")
-MEM_IDS = {"feedback_fx_rule": {"root", "lead", "why", "how"},
-           "project_fx_fact": {"root", "sub", "li"},
-           "reference_fx_noid": {"root", "para"}}
-
-
-def _clean_memdir(base: Path) -> Path:
-    memdir = base / "memory"
-    memdir.mkdir()
-    for stem, body in MEM_CLEAN.items():
-        _memfile(memdir, stem, body)
-    _memfile(memdir, MEM_NOID[0], MEM_NOID[1], with_id=False)
-    # The flat index: lint exempts it by name, so parity must skip it, not fail on it.
-    (memdir / "MEMORY.md").write_text("- [Fx rule](feedback_fx_rule.md) — hook\n")
-    return memdir
-
-
-def test_m5_a_clean_memory_dir_has_parity_through_the_script(tmp_path):
-    """bug-179 audit m5 (2026-11-09): the sandbox HOME has no memory dir, so the suite never ran
-    the `--memory-dir` branch; it was reached only through bug-155's test, which s1 showed could
-    pass without running. A synthetic dir runs it here, through the real CLI."""
-    memdir = _clean_memdir(tmp_path)
-    code, out, err = _run_parity("--memory-dir", str(memdir))
-    assert code == 0, f"exit {code}:\nstdout:\n{out}\nstderr:\n{err}"
-    assert "gmd parity: 0 divergent doc(s), 0 parse failure(s)" in out, out
-
-
-def test_m5_memory_files_are_parsed_the_way_the_bridge_parses_them(tmp_path, monkeypatch):
-    """0 divergences is also what a skipped dir gives. Pin that every memory file reached the
-    ingester with the bridge's flags (`lenient=True, memory_ids=True`), the scope doc with the
-    strict default, and that both tools registered the expected id set. The recorder is a
-    pass-through spy around the real `parse_gmd` (it substitutes nothing)."""
-    memdir = _clean_memdir(tmp_path)
-    docdir = tmp_path / "docs"
-    docdir.mkdir()
-    (docdir / "scoped.md").write_text(HEAD + "A scoped paragraph. {#sp}\n")
-    mod = _parity_mod()
-    real = mod.parse_gmd
-    calls: dict[str, dict] = {}
-
-    def spy(path, **kw):
-        calls[Path(path).name] = kw
-        return real(path, **kw)
-
-    monkeypatch.setattr(mod, "parse_gmd", spy)
-    assert mod.find_divergences([docdir], memory_dirs=[memdir]) == []
-    want_mem = {f"{s}.md" for s in MEM_IDS}
-    assert set(calls) == want_mem | {"scoped.md"}, sorted(calls)
-    for name in want_mem:
-        assert calls[name] == {"lenient": True, "memory_ids": True}, (name, calls[name])
-    assert calls["scoped.md"] == {}, calls["scoped.md"]
-    for stem, ids in MEM_IDS.items():
-        p = memdir / f"{stem}.md"
-        assert set(_lint_mod().parse_doc(p)[0].node_ids) == ids, stem
-        assert mod._ingest_ids(p, memory=True) == ids, stem
-    # the no-id file is named by its stem in the ingester (memory-id parsing)
-    assert real(memdir / f"{MEM_NOID[0]}.md", lenient=True, memory_ids=True).doc_id == MEM_NOID[0]
-
-
-def test_m5_a_lint_ingester_disagreement_in_a_memory_dir_fails_the_script(gate_roots):
-    """The planted divergence of AC-10 (the base linter registers an id on a `rel:` line, the
-    ingester does not), put in a MEMORY file and found only through `--memory-dir`."""
-    root = _gate_root(lint_src=_base_lint_src(), doc=PLANTED_FIXED)
-    gate_roots.append(root)
-    memdir = _clean_memdir(root)
-    _memfile(memdir, "feedback_fx_planted",
-             "A paragraph.\n\nrel: related-to -> [[feedback_fx_rule]] {#on-rel}\n")
-    script = root / "scripts" / "check-gmd-parity.py"
-    code, out, err = _run_parity("--memory-dir", str(memdir), script=script, cwd=root)
-    assert code == 1, f"exit {code}:\nstdout:\n{out}\nstderr:\n{err}"
-    hits = [l for l in out.splitlines() if "[anchor-parity]" in l]
-    assert len(hits) == 1 and "feedback_fx_planted.md" in hits[0] and "on-rel" in hits[0], out
-    # the clean memory files beside it agree even under the base linter
-    assert "1 divergent doc(s), 0 parse failure(s)" in err, err

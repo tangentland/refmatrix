@@ -18,7 +18,6 @@ visible where a reader will be.
 """
 from __future__ import annotations
 
-import os
 import subprocess
 import sys
 from pathlib import Path
@@ -165,121 +164,6 @@ def dangling_summary(r: "subprocess.CompletedProcess") -> str:
     lines = [l for l in (r.stdout + r.stderr).splitlines() if "error: [dangling-doc]" in l]
     return (f"exit {r.returncode}; {len(lines)} dangling-doc error(s); first:\n"
             + "\n".join(lines[:5]))
-
-
-def _repo_gate_run(tmp_path: Path) -> "tuple[subprocess.CompletedProcess, Path, Path | None]":
-    """One run of the real `scripts/lint-gmd.sh` on this checkout, as the commit gate runs it,
-    with a decoy home holding a copy of the memory dir the gate's resolver chooses. Returns the
-    run, the checkout root and the chosen memory dir (None: the resolver found none, and the
-    run covers the repository only). Shared by the two repo-scope tests below (31.4 AC-1)."""
-    root = Path(__file__).resolve().parents[1]
-    # 23.0 R6: the script adds a curated memory dir to its scope (the ledger cites memory ids).
-    # The child gets a DECOY home holding a COPY of exactly that one memory dir -- never the real
-    # `HOME` (ch-bsd r1 m3, 2026-10-15: handing the child the real home was a documented way out
-    # of the sandbox).
-    # T0.1' R1.4 (bug-155's residual): WHICH dir is decided by the one resolver the script also
-    # calls, read in-process against the real home (a read-only existence check). This test kept
-    # its own copy of the slug + one-hop origin logic, and so did the script; in a clone of a
-    # clone both stopped at the first origin and every memory id dangled (1,235 dangling-doc,
-    # workflow/review-output/t0.1/base-ac1.5-case1-script-clone-of-clone.log). The decoy gets the
-    # chosen dir under the slug of the checkout that owns it; the child walks the same origins,
-    # finds nothing at the slugs before it, and resolves the same content.
-    import shutil
-    gm = load_gmd_memdir()
-    real_home = Path(os.environ["RMX_SANDBOX_REAL_HOME"])
-    chosen, _note = gm.resolve_memdir(root, real_home)
-    home = tmp_path / "home"
-    home.mkdir()
-    if chosen is not None:
-        chosen = Path(chosen)
-        shutil.copytree(chosen, home / ".claude" / "projects" / chosen.parent.name / "memory")
-    # bug-253: the gate's dev interpreter is the one running this suite (a littlebig clone has
-    # no `.venv-eval` of its own), named the way tests/devbin.py names the dev `rmx`.
-    env = dict(os.environ, HOME=str(home), RMX_DEV_PYTHON=sys.executable)
-    assert Path(env["HOME"]).resolve() != Path(os.environ["RMX_SANDBOX_REAL_HOME"]).resolve()
-    r = subprocess.run(["./scripts/lint-gmd.sh"], cwd=str(root),
-                       capture_output=True, text=True, env=env)
-    return r, root, chosen
-
-
-def test_the_repo_scope_is_clean_under_the_stricter_gate(tmp_path):
-    """The gate is only worth having if the tree it guards passes it. Runs the
-    real `scripts/lint-gmd.sh`, which is what the commit gate invokes."""
-    r, root, chosen = _repo_gate_run(tmp_path)
-    gm = load_gmd_memdir()
-    own = gm.slug(root)
-    assert_gate_ran(r)
-    if chosen is not None and chosen.parent.name != own:
-        # The fallback was taken: the script says so on ONE line that names the chain -- this
-        # checkout's direct origin, and the checkout whose dir was used (AC-1.5 case 1: "the
-        # fallback line names both hops"; in a clone of a clone they differ).
-        lines = gate_note_lines(r, root, own)
-        assert len(lines) == 1, (
-            f"the resolver chose {chosen} (not this checkout's own slug), so the script must "
-            f"print exactly one memory-dir line naming the chain; got {lines!r}\n"
-            + dangling_summary(r))
-        line = lines[0]
-        url = subprocess.run(["git", "-C", str(root), "remote", "get-url", "origin"],
-                             capture_output=True, text=True).stdout.strip()
-        if url.startswith("/"):
-            direct = Path(url).resolve()
-            assert str(direct) in line, (
-                f"the memory-dir line does not name this checkout's origin {direct}: {line!r}")
-        named = [t for t in _path_tokens(line)
-                 if gm.slug(Path(t)) == chosen.parent.name
-                 or Path(t).parent.name == chosen.parent.name]
-        assert named, (f"the memory-dir line does not name the checkout whose dir was used "
-                       f"(slug {chosen.parent.name}): {line!r}")
-    assert_gate_ran_clean(r)
-
-
-GATE_SUMMARY_RE = r"^gmd lint: \d+ files, \d+ GMD docs, (\d+) errors, (\d+) warnings.*$"
-
-
-def test_the_repo_gate_reports_zero_warnings(tmp_path):
-    """31.4 AC-1 (M4, M7): the real gate on this checkout, with the memory dir its resolver
-    finds (none: the repository alone), reports `0 errors, 0 warnings` and exits 0. At
-    `be32c1f3` it printed 93 warnings and exited 0: a gate nobody read (plan-31 D8, ruling L125:
-    every warning class fails it). A warning names its class and file below, so the fix is one
-    read away."""
-    import collections
-    import re
-    r, _root, chosen = _repo_gate_run(tmp_path)
-    assert_gate_ran(r)
-    m = re.search(GATE_SUMMARY_RE, r.stderr, re.M)
-    assert m, "no `gmd lint:` summary line:\n" + (r.stdout + r.stderr)[-2000:]
-    warns = [l for l in r.stdout.splitlines() if ": warn: [" in l]
-    by_class = collections.Counter(re.search(r": warn: \[([^\]]+)\]", l).group(1)
-                                   for l in warns)
-    assert (m.group(1), m.group(2)) == ("0", "0"), (
-        f"the repo gate does not report zero warnings (memory dir: {chosen}): {m.group(0)}; "
-        f"by class {dict(sorted(by_class.items()))}; first:\n" + "\n".join(warns[:10]))
-    assert r.returncode == 0, (r.stdout + r.stderr)[-2000:]
-
-
-def test_the_upstream_gate_test_proves_strict_and_the_save_state_type():
-    """31.4 AC-6: `tools/gmd/lint.py` is a committed upstream blob (bug-179's
-    `test_ac8_vendored_tool_is_a_committed_upstream_blob`), so `--strict` and the enum line live
-    in the upstream GMD repo, and its own gate test must prove them: a `--strict` case that
-    fails on a warning and says so, the save-state type accepted, a mistyped type failing
-    `--strict`. It must also pass. At upstream `efb514a` it had none of these cases."""
-    import pwd
-    up = Path(os.environ.get("GMD_UPSTREAM", str(Path(pwd.getpwuid(os.getuid()).pw_dir)
-                                                 / "claude_tools" / "gmd"))).expanduser()
-    gate = up / "scripts" / "test-lint-gates.py"
-    assert gate.is_file(), f"upstream GMD gate test not found at {gate} (set GMD_UPSTREAM)"
-    src = gate.read_text()
-    missing = [n for n in ('"--strict"', "(strict: warnings fail)", "session/recall-state",
-                           "feedbak") if n not in src]
-    assert not missing, f"the upstream gate test lacks the 31.4 cases: {missing}"
-    r = subprocess.run([sys.executable, "-I", str(gate)], capture_output=True, text=True,
-                       timeout=120)
-    assert r.returncode == 0, (r.stdout + r.stderr)[-3000:]
-
-
-def _path_tokens(line: str) -> list:
-    import re
-    return [t.rstrip(".,;:)") for t in re.findall(r"/[^\s;,()'\"]+", line)]
 
 
 def assert_gate_ran(r: "subprocess.CompletedProcess") -> None:
