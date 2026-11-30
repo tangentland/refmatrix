@@ -49,7 +49,18 @@ from refmatrix import memory_layout
 
 # Past this width an entry stops being a one-line hook and starts being prose
 # that pushes the cap down for everyone else.
-MAX_LINE_CHARS = 200
+#
+# 150, not 200 (bug-398, L366, 2026-11-30). Claude Code loads "the first 200
+# lines or 25KB of MEMORY.md, whichever comes first" (code.claude.com/docs/en/
+# memory.md#how-it-works; no setting raises it). Feedback never folds, so once
+# the project notes are folded the line width alone decides whether the index
+# loads whole: the live index was 143 entries, nearly every line at 200 chars,
+# 25,148 chars, its tail cut on every session start. At 150 it renders 22,695.
+# The parser (`_index_hook_records`) computes a line's hook room from this same
+# constant, so a hook the old cap cut still reads as the renderer's cut and the
+# sidecar keeps it whole (bug-193). Folding feedback, or consolidating it, is
+# the class fix; this buys room, it does not bound the growth.
+MAX_LINE_CHARS = 150
 
 # When an entry's link alone is over MAX_LINE_CHARS, its title is shortened --
 # but never below this many leading chars, so the entry stays recognisable
