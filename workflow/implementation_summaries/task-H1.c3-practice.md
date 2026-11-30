@@ -119,6 +119,34 @@ Logs `h1c3-red2-11e1d0bc-A` (47 failed, 57 passed) and `-B` (18 failed, 56 passe
 are in the clone's `workflow/review-output/`. Not built: AC-26 and AC-30, which wait on Q144.
 {#acs-body}
 
+## Verify {#verify}
+
+The verify set: the H1.c files, the 41 test files importing `hooks`, `compose`,
+`instructions`, `checks` or `practices` (directly or through `instruction_units_support`), the
+nine repo guards, and `test_template_versions`. It ran on `e00cbeeb`.
+
+| log | tally |
+|---|---|
+| `h1c3-verify-e00cbeeb-A` (mini: test_hooks_reproducible, test_instruction_units, test_composition, test_hooks) | 771 passed, 1 xfailed |
+| `h1c3-verify-e00cbeeb-B` (local: the other importers and the guards) | 1 failed, 1493 passed, 1 skipped, 4 xfailed, 1 xpassed |
+| `h1c3-verify-5779fff2-repo` (test_repo_hooks_in_sync.py) | 26 passed, 1 skipped |
+
+- **The one failure:** `test_this_checkout_is_composed_and_current`, with
+  `installed copies without their stamp: CLAUDE.md`. `CLAUDE.md` is the project's own file and
+  only its region is generated, so the test now exempts kind `claude-md`. Fixed at `5779fff2`
+  and re-run (third row).
+- **The xfails:**
+  - the five strict cases of [[#wiring-after-295]];
+  - the earlier strict xfail in test_instruction_checks (bug-399);
+  - the xpass is an earlier non-strict one.
+- **The master merges:**
+  - `9808e780` merged master `1ff29294`, which holds fix-0900-b2's merge. Its two test hunks
+    resolved to this branch's side (AC-24 removes the bug-408 xfail).
+  - From `e00cbeeb` to `9808e780` there is no `src/` or `tests/` change.
+- **GMD lint:** `./scripts/lint-gmd.sh`, 0 errors, 0 warnings.
+
+{#verify-body}
+
 ## Install note {#install-note}
 
 bug-408 turns on I1.e's commit-time checks in every composed project where the instructions
