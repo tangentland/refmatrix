@@ -1754,14 +1754,16 @@ def _agent_block(sec: str, agent_id: str) -> str:
     return "\n".join(out)
 
 
-def test_recall_state_lists_open_ledger_agents_across_sessions_newest_first(fx):
+def test_recall_state_lists_open_ledger_agents_across_sessions_waiting_first(fx):
     """Q141 / L367 (#build item 3): after a /clear, recall-state's `## Agents in flight` reads
-    the ledger: every launch with no stop, across sessions, newest first, each with name, type,
-    agent id, launch time, parent session, brief, clone, agent transcript path and last
-    activity. An agent whose transcript ends in a `tool_use` with no result is `waiting on
-    <tool> since <ts>` (bug-396's sign); one whose transcript closed its calls shows the
-    transcript's last write; one with no transcript says so. A stopped agent and a foreground
-    agent (`completed`, whose stop row came BEFORE its launch row) are not listed.
+    the ledger: every launch with no stop, across sessions, each with name, type, agent id,
+    launch time, parent session, brief, clone, agent transcript path and last activity. An
+    agent whose transcript ends in a `tool_use` with no result is `waiting on <tool> since
+    <ts>` (bug-396's sign); one whose transcript closed its calls shows the transcript's last
+    write; one with no transcript says so. A stopped agent and a foreground agent
+    (`completed`, whose stop row came BEFORE its launch row) are not listed.
+    Order (bsd-0900 S1, bug-405): the waiting agents first, then the rest newest first, so the
+    oldest launch here, the waiting one, leads. 4cb2d13a: newest first by launch time only.
     HEAD: no ledger entry, no ledger in the report."""
     s_old, s_new = "ledgerold001", "ledgernew001"
     t_wait = T_L0 + 50
@@ -1794,8 +1796,9 @@ def test_recall_state_lists_open_ledger_agents_across_sessions_newest_first(fx):
     body = p.read_text(encoding="utf-8")
     sec = agents_section(body)
     order = list(dict.fromkeys(re.findall(r"aledger\w+", sec)))
-    assert order == ["aledgerfresh1", "aledgermate01", "aledgerwait01"], (
-        f"want the open launches newest first, the stopped and the foreground ones out: {sec!r}")
+    assert order == ["aledgerwait01", "aledgerfresh1", "aledgermate01"], (
+        f"want the waiting launch first, then the open ones newest first, the stopped and the "
+        f"foreground ones out: {sec!r}")
     w = _agent_block(sec, "aledgerwait01")
     for part in ("waiter", "general-purpose", _iso(T_L0), s_old[:8], PROBE_BRIEF, PROBE_CLONE,
                  str(agent_transcript_of(fx, s_old, "aledgerwait01")),
@@ -1873,6 +1876,48 @@ def test_the_ledger_joins_the_save_states_transcript_parse_by_agent_id(fx):
     assert len(idle) == 1 and "idle" in idle[0].replace("idle-mate", ""), (
         f"the parse's idle teammate was dropped by its stop row: {sec!r}")
     assert -1 < sec.find("aledgernew001") < sec.find("arun00001"), sec
+
+
+def test_a_waiting_agent_is_listed_ahead_of_newer_idle_teammates(fx):
+    """bsd-0900 S1 (bug-405), bsd's probe: a teammate stalled 6 h ago (its transcript ends in a
+    call with no result, bug-396's sign, and no stop row), then 14 teammates launched after it,
+    each stopped (idle; a teammate stays listed for the ledger's 7 days). The section lists the
+    stalled one first, `waiting on Bash since <ts>`, then the idle ones newest first, and counts
+    the oldest idle ones it cuts. Through the generated entries for the stalled teammate and the
+    first idle one; the other 13 are copies of the producers' rows.
+    4cb2d13a: the newest 12 by launch time are listed and the stalled one is cut ("+3 older
+    open launch(es) not listed")."""
+    s = "ledgerstal01"
+    stall = ledger_env(fx, "post_agent_teammate", session=s, agent_id="aledgerstall1",
+                       name="stalled", tool_use_id="toolu_stall")
+    _write_agent_transcript(agent_transcript_of(fx, s, "aledgerstall1"), [
+        _tool_use("t1", "Read", _iso(T_L0 + 5)), _tool_result("t1", _iso(T_L0 + 6)),
+        _tool_use("t2", "Bash", _iso(T_L0 + 10))], mtime=T_L0 + 10)
+    fire_ledger(fx, "launch", stall, T_L0)
+    fire_ledger(fx, "launch", ledger_env(fx, "post_agent_teammate", session=s,
+                                         agent_id="aledgeridle00", name="idle-00",
+                                         tool_use_id="toolu_idle00"), T_L0 + 6 * 3600)
+    fire_ledger(fx, "stop", ledger_env(fx, "subagent_stop", session=s, agent_id="aledgeridle00"),
+                T_L0 + 6 * 3600 + 100)
+    launch, stop = ledger_rows(fx)[1:3]
+    with ledger_file(fx).open("a", encoding="utf-8") as fh:   # 13 more teammates, idle
+        for i in range(1, 14):
+            aid = f"aledgeridle{i:02d}"
+            at = str(agent_transcript_of(fx, s, aid))
+            fh.write(json.dumps(dict(launch, ts=T_L0 + 6 * 3600 + 60 * i, agent_id=aid,
+                                     name=f"idle-{i:02d}", agent_transcript=at,
+                                     tool_use_id=f"toolu_idle{i:02d}")) + "\n")
+            fh.write(json.dumps(dict(stop, ts=T_L0 + 6 * 3600 + 60 * i + 100, agent_id=aid,
+                                     agent_transcript=at)) + "\n")
+    p, _out = start_with(fx, "clear", CLEAR_SESSION, goal_transcript(fx, [], name="fresh.jsonl"))
+    sec = agents_section(p.read_text(encoding="utf-8"))
+    w = _agent_block(sec, "aledgerstall1")
+    assert f"waiting on Bash since {_iso(T_L0 + 10)}" in w, w
+    order = list(dict.fromkeys(re.findall(r"aledger\w+", sec)))
+    k = len(order) - 1
+    assert order == ["aledgerstall1"] + [f"aledgeridle{i:02d}" for i in range(13, 13 - k, -1)], (
+        f"want the waiting teammate first, then the idle ones newest first: {order}")
+    assert re.search(rf"\+{14 - k} older open launch", sec), f"the cut is not said: {sec!r}"
 
 
 def test_ledger_agents_are_capped_newest_first_within_the_section_budget(fx):
