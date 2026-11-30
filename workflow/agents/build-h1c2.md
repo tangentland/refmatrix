@@ -149,3 +149,11 @@ guards and `test_template_versions`; the shard file lists were in the old sessio
 `90058036` (694 / 1580 / 1936 passed, bug-282's two known failures) by E line. Report as text.
 
 {#resume-point-body}
+
+## Dispatch record {#dispatch}
+
+| launched | parent session | agent id | type | agent transcript |
+|---|---|---|---|---|
+| 2026-11-30T00:02 PST | `32c160d3-bbbe-4d52-a5bb-d3af4478aac1` | `abuild-h1c2-93f118b31f81a2e7` | general-purpose (in-process teammate) | `/Users/tholley/.claude/projects/-Users-tholley-claude-tools-refmatrix/32c160d3-bbbe-4d52-a5bb-d3af4478aac1/subagents/agent-abuild-h1c2-93f118b31f81a2e7.jsonl` |
+
+{#dispatch-body}
