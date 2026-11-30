@@ -129,6 +129,20 @@ No further ch-bsd round (bsd-pass: one confirm by probe on a fix): the class tes
 re-run of the two probes are the proof.
 ```
 
+### Amendment 5, 2026-11-30T08:47Z {#amendment-5}
+
+```text
+Lead: your shard notices did not reach you; I read the logs (b94b7250). A: 712 passed, 1 skipped,
+exit 0. B: 2 failed, 1832 passed, 1 xpassed, exit 1: both are bug-282's mini-only owner-walk pair
+(test_mcp_session_pointer, E `assert 0 == 2`), the same as the base 90058036. C: lane-mini exit 5:
+ssh dropped at 00:24 after ~10 tests, no exit line (RUN STATE UNKNOWN), no pytest on the mini.
+Re-run shard C once (local lane if the mini keeps dropping). Probes: bsd-h1c2's two scripts re-run
+by the lead against the clone at b94b7250: all 12 hint routes turn current in both kinds (uncomposed
+out-of-sync via `rmx init`), the drop hint names the backup, no agent bind. No mutants (L355's one
+path has no mutation loop). When C has a tally, report with the tallies (read from the logs) and
+stop. Watch C's log yourself with a deadline.
+```
+
 ## Resume point at save time (2026-11-29 23:40 PST) {#resume-point}
 
 **Paused clean** at head `5a68dac9` on `task-H1.c2-replace-safely`; no lane run in flight; its
