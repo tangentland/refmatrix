@@ -5,6 +5,8 @@ title: "gmd-curator — graph-of-truth maintainer"
 tags: [agent, gmd]
 metadata:
   node_type: agent
+  version: 1.0.0
+  installed_from: "0.89.0+8fc6d99cc0a9"
 name: gmd-curator
 description: >
   Owns a project's Graph Markdown (GMD) documentation as a living, indexed

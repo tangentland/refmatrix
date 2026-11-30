@@ -426,3 +426,42 @@ def test_this_checkouts_agents_reach_their_overlays():
         if not skill.is_file() and not (a.is_file() and overlay_line(role) in a.read_text()):
             unreached.append(role)
     assert not unreached, f"overlays neither preloaded nor pointed at: {unreached}"
+
+
+# ---- task-H1.c2 AC-15: this checkout is composed and current ---------------------------------
+#
+# A clone of this sha (so a dirty working tree proves nothing) holds every artifact its render
+# writes, each current: every rendered agent, command, rule, skill and overlay skill is classed
+# `generated` by `check_artifacts`, and each versioned one carries its stamp (task-H1.c D7).
+# Planted: the clone's ch-bsd agent without its stamp fails, named.
+
+def test_this_checkout_is_composed_and_current(tmp_path):
+    import subprocess
+
+    from refmatrix import compose, instructions
+    clone = tmp_path / "co"
+    r = subprocess.run(["git", "clone", "-q", "--shared", str(REPO), str(clone)],
+                       capture_output=True, text=True, timeout=120)
+    assert r.returncode == 0, r.stderr
+    comp = compose.load(clone)
+    assert comp is not None, "this checkout records no roster: it is not composed"
+    rend = compose.render(clone, comp, strict=False)
+    ok, report = hooks_mod.check_artifacts(clone)
+    assert ok, "this checkout's artifacts are not current — run `rmx install-hooks --apply`:\n" \
+        + report
+    lines = report.splitlines()
+    files = sorted(rel for rel, k in rend.kinds.items() if k not in ("compiled", "generated"))
+    assert len(files) >= 40, f"the render holds only {len(files)} files"
+    not_current = [rel for rel in files
+                   if not [ln for ln in lines if ln.split()[:2] == ["generated", rel]]]
+    assert not not_current, "rendered files not classed generated:\n" + "\n".join(not_current)
+    unstamped = [rel for rel in files if rend.kinds[rel] != "overlay"
+                 and instructions.stamp_of((clone / rel).read_text(encoding="utf-8")) is None]
+    assert not unstamped, "installed copies without their stamp:\n" + "\n".join(unstamped)
+    agent = clone / ".claude" / "agents" / "ch-bsd.md"
+    agent.write_text("".join(ln for ln in agent.read_text(encoding="utf-8")
+                             .splitlines(keepends=True) if "installed_from:" not in ln))
+    ok, report = hooks_mod.check_artifacts(clone)
+    assert not ok and [ln for ln in report.splitlines()
+                       if "out of sync" in ln and "ch-bsd.md" in ln], (
+        f"the planted unstamped ch-bsd agent passed --check:\n{report}")

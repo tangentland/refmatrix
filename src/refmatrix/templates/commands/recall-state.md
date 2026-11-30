@@ -2,6 +2,8 @@
 description: Recall state — orient on the prior session before doing anything
 argument-hint: "[optional focus hint]"
 model: inherit
+metadata:
+  version: 1.0.0
 ---
 
 # Recall State

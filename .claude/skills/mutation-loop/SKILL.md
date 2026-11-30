@@ -6,6 +6,7 @@ tags: [instruction-unit, skill, practice-tdd, mutation, proof]
 metadata:
   node_type: skill
   version: 1.0.0
+  installed_from: "0.89.0+7ceb4636af59"
   practice: tdd
   slot: proof
 name: mutation-loop

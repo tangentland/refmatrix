@@ -72,9 +72,15 @@ Then retry the edit.
    may lag an editable install).
 5. `rmx hub relaunch-fleet`. A stale hub: `launchctl list` first, then `rmx hub stop` and ONE
    `launchctl kickstart`; never `rmx hub start`.
-6. `rmx install-hooks --check` per fleet repo; a repo out of sync gets
-   `rmx install-hooks --apply --force`, after backing up every `.claude/settings*.json` and
-   `.git/hooks/post-*` it touches.
+6. Per fleet repo: `rmx install-hooks --check`, then `rmx install-hooks --apply` (it writes
+   what is missing, out of sync or stale and skips each `local edit`), then read each
+   remaining `local edit` diff in a second `--check`. `rmx install-hooks --apply --force`
+   only for the edits being dropped (each is backed up first: project files to
+   `~/.refmatrix/backups/instructions/<project>-<stamp>/`; in a composed repo the user-level
+   pair too, to `~/.refmatrix/backups/commands/`; in an uncomposed one `install-hooks` writes
+   no command, and the pair is `rmx init`'s), after backing up every `.claude/settings*.json`
+   it touches. A repo's own unmarked `.git/hooks/post-*` is a `local edit` too: forcing it
+   replaces the project's hook (H1.c2, bsd-h1c2 r1 S1).
 7. `mcp.py` changed: `/mcp` reconnect in each client.
 8. Read `FatalException` lines in `.refmatrix/daemon.stderr.log` (status cannot see them).
 9. **Live check** of the release's claim, after backing up `catalog.read.duckdb`, `facts.log`

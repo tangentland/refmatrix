@@ -16,6 +16,7 @@ from pathlib import Path
 
 import pytest
 
+from refmatrix import compose as _compose
 from refmatrix import init_agents
 from refmatrix.init_agents import install_commands
 
@@ -267,3 +268,235 @@ def _render_the_same(iu, subprocess, json, proj1, root1, root2, root3) -> None:
     assert roster is not None and flat == [], f"--no-agents recorded {roster!r}, not empty"
     agents = sorted((root3.parent / ".claude" / "agents").glob("*.md"))
     assert not agents, f"`rmx init --no-agents` installed agents: {[p.name for p in agents]}"
+
+
+# ---- task-H1.c2 AC-14: a stale user-level copy is `stale` in --check -------------------------
+#
+# The user-level pair installs exactly as above (this file passes unchanged), and `--check`
+# classes a copy by the release rows (task-H1.c D8): one this checkout wrote, read by a release
+# that ships recall-state 1.1.0, is `stale 1.0.0 -> 1.1.0`. It is printed, not failed: the copy
+# is shared by every project.
+
+def test_a_stale_user_level_copy_is_stale_in_check(tmp_path_factory, tmp_path, monkeypatch):
+    from tests import instruction_units_support as iu
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    newer = iu.build_newer_site(tmp_path_factory.mktemp("newer-user"), "1.1.0",
+                                rels=(iu.USER_LEVEL_FILE,))
+    root, proj = iu.sandbox()
+    r = iu.rmx(root, "install-hooks", "--no-git", "--no-briefing", "--no-agent-env",
+               "--no-search", "--apply", "--roster", "recall-state")
+    assert r.returncode == 0, iu.out_of(r)
+    copy = home / ".claude" / "commands" / "recall-state.md"
+    assert copy.read_text(encoding="utf-8") == _template("recall-state.md"), (
+        "the user-level copy is not the packaged command, byte for byte")
+    c = iu.check(root)
+    assert c.returncode == 0, iu.out_of(c)
+    assert iu.lines_with(iu.out_of(c), "generated", "~/.claude/commands/recall-state.md"), (
+        iu.out_of(c))
+    c = iu.check(root, PYTHONPATH=newer)
+    out = iu.out_of(c)
+    hit = iu.lines_with(out, "stale", "~/.claude/commands/recall-state.md", "1.0.0 -> 1.1.0")
+    assert hit, f"a stale user-level copy is not `stale 1.0.0 -> 1.1.0`:\n{out}"
+    assert c.returncode == 0, f"a stale user-level copy failed --check (printed only):\n{out}"
+
+
+# ---- bsd-h1c2 r1 B2 (bug-392), M1, M2: the user-level pair goes through the preflight ----------
+#
+# B2: `_install_user_level` backed up a differing copy itself, outside `compose.preflight_targets`,
+# so an unwritable `backups/commands/` was a FileExistsError traceback after the project's agents
+# and git hooks had been replaced. M2: a stale copy is refmatrix's own, so a plain `--apply` or
+# `rmx init` replaces it (backed up, as before); M1: the stale line names its fix once.
+
+def _user_project(tmp_path, monkeypatch, *, roster: bool):
+    from tests import instruction_units_support as iu
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    rmx_home = tmp_path / "rmxhome"
+    root, proj = iu.sandbox()
+    import subprocess
+    subprocess.run(["git", "init", "-q", str(proj)], check=True, capture_output=True)
+    env = dict(RMX_HOME=str(rmx_home))
+    if roster:
+        r = iu.rmx(root, "install-hooks", "--no-git", "--no-briefing", "--no-agent-env",
+                   "--no-search", "--apply", "--roster", "recall-state,ch-alignment", **env)
+        assert r.returncode == 0, iu.out_of(r)
+    else:
+        (proj / ".claude").mkdir(parents=True, exist_ok=True)
+        (proj / ".claude" / "rmx-hooks.json").write_text('{"flags": {}}\n')
+        r = iu.rmx(root, "init", timeout=180, **env)
+        assert r.returncode == 0, iu.out_of(r)
+    return iu, root, proj, home, rmx_home, env
+
+
+@pytest.mark.parametrize("where", ["composed-apply", "uncomposed-init"])
+def test_a_failed_user_level_backup_replaces_nothing(where, tmp_path, monkeypatch):
+    """B2. A differing user-level recall-state and an edited project agent; the user-level
+    backup directory's place taken by a file. `--apply --force` (composed) and `rmx init
+    --force` (uncomposed) exit 1 with a clean refusal naming recall-state, no traceback, and
+    neither the user-level copy nor the project's agent is replaced."""
+    iu, root, proj, home, rmx_home, env = _user_project(
+        tmp_path, monkeypatch, roster=where == "composed-apply")
+    user = home / ".claude" / "commands" / "recall-state.md"
+    user.write_text("my own recall-state\n", encoding="utf-8")
+    agent = proj / ".claude" / "agents" / ("ch-alignment.md" if where == "composed-apply"
+                                           else "ch-bsd.md")
+    agent.write_text(agent.read_text(encoding="utf-8") + "\nHAND-EDIT-B2\n", encoding="utf-8")
+    agent_before = agent.read_bytes()
+    (rmx_home / "backups").mkdir(parents=True, exist_ok=True)
+    (rmx_home / "backups" / "commands").write_text("not a directory\n")
+    if where == "composed-apply":
+        r = iu.rmx(root, "install-hooks", "--no-git", "--no-briefing", "--no-agent-env",
+                   "--no-search", "--apply", "--force", **env)
+    else:
+        r = iu.rmx(root, "init", "--force", timeout=180, **env)
+    out = iu.out_of(r)
+    assert r.returncode == 1, f"B2: a failed user-level backup did not refuse:\n{out}"
+    assert "Traceback" not in out, f"B2: a failed user-level backup is a traceback:\n{out}"
+    assert "nothing was replaced" in out and "recall-state" in out, out
+    # bsd-h1c2 confirm MEH: the refusal names the command that was typed
+    typed = "rmx install-hooks" if where == "composed-apply" else "rmx init"
+    other = "rmx init:" if where == "composed-apply" else "rmx install-hooks:"
+    assert f"{typed}:" in out and other not in out, f"the refusal names another command:\n{out}"
+    assert user.read_text(encoding="utf-8") == "my own recall-state\n"
+    assert agent.read_bytes() == agent_before, (
+        f"B2: the project's {agent.name} was replaced before the user-level backup failed")
+
+
+def test_a_stale_user_level_copy_is_replaced_by_a_plain_apply(tmp_path_factory, tmp_path,
+                                                              monkeypatch):
+    """M2, M1. This checkout's recall-state read by a release that ships 1.1.0: a plain `--apply`
+    (no --force) replaces it, backing the old copy up to `<user home>/backups/commands/`; the
+    `--check` line before it names the fix once."""
+    iu, root, proj, home, rmx_home, env = _user_project(tmp_path, monkeypatch, roster=True)
+    newer = iu.build_newer_site(tmp_path_factory.mktemp("newer-m2"), "1.1.0",
+                                rels=(iu.USER_LEVEL_FILE,))
+    user = home / ".claude" / "commands" / "recall-state.md"
+    old = user.read_bytes()
+    c = iu.check(root, PYTHONPATH=newer, **env)
+    hit = iu.lines_with(iu.out_of(c), "stale", "~/.claude/commands/recall-state.md")
+    assert hit, iu.out_of(c)
+    assert hit[0].count("replaces it") == 1, f"M1: the stale line repeats its fix: {hit[0]}"
+    r = iu.rmx(root, "install-hooks", "--no-git", "--no-briefing", "--no-agent-env",
+               "--no-search", "--apply", PYTHONPATH=newer, **env)
+    out = iu.out_of(r)
+    assert r.returncode == 0, out
+    assert iu.NEWER_MARK in user.read_text(encoding="utf-8"), (
+        f"M2: a plain --apply left the stale user-level copy:\n{out}")
+    saved = sorted((rmx_home / "backups" / "commands").glob("recall-state.md.*"))
+    assert len(saved) == 1 and saved[0].read_bytes() == old, (
+        f"M2: the stale copy was not backed up: {saved}")
+
+
+# ---- bsd-h1c2 confirm B3 and confirm-2: every user-level `--check` hint names a command that works
+#
+# The stale user-level line said `rmx install-hooks --apply` writes the pair; in an uncomposed
+# project it does not (it writes no command at all), so the line stayed stale after the command
+# it named (probe f-U6). The first fix covered the stale and local-edit branches from a hand list,
+# and the out-of-sync branch kept the composed route (confirm-2, the PATTERN
+# hint-route-not-followed, third sighting). The class check: one case per class
+# `user_level_lines` can print (`compose.USER_LEVEL_CLASSES`, read from the module, not listed
+# here), in a composed and an uncomposed sandbox. Each `rmx …` command the line names is run,
+# literally, and the line must then read `generated`. A class with no plant below fails, so a
+# class added to the module cannot skip the check. h1c2-c2-S1: a dropped preload on a user-level
+# command is named with the backup route, never a bind to `agent:<command>`.
+
+
+_SHOWN = "~/.claude/commands/recall-state.md"
+
+
+def _hints(line: str) -> "list[list[str]]":
+    import re
+    return [c.split()[1:] for c in re.findall(r"`(rmx [^`]+)`", line)]
+
+
+def _plant(cls: str, user: Path, tmp_path_factory, iu) -> "tuple[object, dict]":
+    """(what to put at the user-level copy, extra env) for one class: bytes, None (no file) or
+    "dir" (a directory, which no read can open)."""
+    if cls == _compose.NOT_INSTALLED:
+        return None, {}
+    if cls == _compose.UNREADABLE:
+        return "dir", {}
+    if cls == _compose.CURRENT:
+        return user.read_bytes(), {}
+    if cls == _compose.OUT_OF_SYNC:
+        text = user.read_text(encoding="utf-8")
+        assert "model: inherit\n" in text, "fixture: recall-state has no `model: inherit` line"
+        return text.replace("model: inherit\n", "model: inherit\nskills: [my-notes]\n",
+                            1).encode("utf-8"), {}
+    if cls == _compose.STALE:
+        return user.read_bytes(), {"PYTHONPATH": iu.build_newer_site(
+            tmp_path_factory.mktemp("newer-user"), "1.1.0", rels=(iu.USER_LEVEL_FILE,))}
+    if cls == _compose.LOCAL_EDIT:
+        return b"my own recall-state\n", {}
+    pytest.fail(f"no plant for the user-level class {cls!r}: add one, so its hint is followed")
+
+
+def _put(user: Path, plant: object) -> None:
+    import shutil
+    if user.is_dir():
+        shutil.rmtree(user)
+    elif user.exists():
+        user.unlink()
+    if plant == "dir":
+        user.mkdir(parents=True)
+    elif plant is not None:
+        user.write_bytes(plant)
+
+
+def _class_line(out: str) -> "list[str]":
+    """The `--check` line(s) classing the user-level recall-state (a local edit's diff lines,
+    which name the path too, excluded)."""
+    return [ln for ln in out.splitlines() if _SHOWN in ln
+            and not ln.lstrip().startswith(("---", "+++"))]
+
+
+def _no_bind(text: str) -> "list[str]":
+    """The lines of `text` on the user-level recall-state that send the user to a bind."""
+    return [ln for ln in text.splitlines() if "recall-state" in ln
+            and ("who: agent:" in ln or "SubagentStart" in ln or "SKILL.md" in ln)]
+
+
+@pytest.mark.parametrize("cls", _compose.USER_LEVEL_CLASSES, ids=lambda c: c.replace(" ", "-"))
+@pytest.mark.parametrize("kind", ["composed", "uncomposed"])
+def test_every_user_level_hint_works(kind, cls, tmp_path_factory, tmp_path, monkeypatch):
+    iu, root, proj, home, rmx_home, env = _user_project(
+        tmp_path, monkeypatch, roster=kind == "composed")
+    user = home / ".claude" / "commands" / "recall-state.md"
+    plant, extra = _plant(cls, user, tmp_path_factory, iu)
+    pp = {**env, **extra}
+    _put(user, plant)
+    c = iu.check(root, **pp)
+    out = iu.out_of(c)
+    lines = _class_line(out)
+    label = "generated" if cls == _compose.CURRENT else cls
+    assert len(lines) == 1 and lines[0].strip().startswith(f"{label} "), (
+        f"the {cls} plant did not print one `{label}` line for {_SHOWN}:\n{out}")
+    line = lines[0]
+    hints = _hints(line)
+    if cls in (_compose.CURRENT, _compose.UNREADABLE):
+        # nothing to do (current), or the OS error the line names: no command to follow
+        assert not hints, f"the {cls} line names a command: {line}"
+        return
+    assert hints, f"the {cls} line names no command: {line}"
+    for args in hints:
+        _put(user, plant)
+        r = iu.rmx(root, *args, timeout=180, **pp)
+        ran = iu.out_of(r)
+        assert r.returncode == 0, f"`rmx {' '.join(args)}` failed:\n{ran}"
+        after = iu.out_of(iu.check(root, **pp))
+        now = _class_line(after)
+        assert now and now[0].strip().startswith("generated "), (
+            f"B3: in a {kind} project `rmx {' '.join(args)}`, which the {cls} line names, left "
+            f"{_SHOWN} {cls}:\n{line}\n---\n{after}")
+        assert not _no_bind(ran), (
+            f"h1c2-c2-S1: `rmx {' '.join(args)}` sends a user-level command's dropped preload "
+            f"to a bind:\n{_no_bind(ran)}")
+    if cls == _compose.OUT_OF_SYNC:
+        assert "my-notes" in line, (
+            f"the out-of-sync line does not name the dropped preload: {line}")
+        assert not _no_bind(line), (
+            f"h1c2-c2-S1: the --check line sends a user-level command's dropped preload to a "
+            f"bind:\n{line}")

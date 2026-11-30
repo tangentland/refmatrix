@@ -3,6 +3,8 @@ description: Restore stashed work (focus + code), optionally out of order
 argument-hint: "[desc substring or index] [--branch <name>]"
 allowed-tools: [Bash]
 model: inherit
+metadata:
+  version: 1.0.0
 ---
 
 # Stash Pop

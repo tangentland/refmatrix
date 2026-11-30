@@ -1423,3 +1423,55 @@ def checks_repo(root: Path, proj: Path, files: "dict[str, str] | None" = None, *
 
 def commit_msg_hook(proj: Path) -> Path:
     return Path(proj) / ".git" / "hooks" / "commit-msg"
+
+
+# ---- task-H1.c2: a later release of the package (D7, D8) ------------------------------------
+#
+# A copy installed by THIS checkout is an older release's copy to a refmatrix that ships a newer
+# version of the same file. The tests build that release for real: a copy of the package
+# (`build_overlay_site`) whose listed templates gain a body line and a version bump, with the
+# rows appended to its `VERSIONS.json` by `scripts/template-versions.py` itself, the one writer.
+# The child that runs the copy classes this checkout's copies against those rows.
+
+VERSIONS_SCRIPT = REPO / "scripts" / "template-versions.py"
+# (role kind, project path, path under templates/): one versioned file of each D8 kind
+CLASS_FILES = {
+    "agent": (".claude/agents/ch-alignment.md", "agents/ch-alignment.md"),
+    "command": (".claude/commands/ch-analyze.md", "commands/ch-analyze.md"),
+    "rule": (".claude/rules/stack-docker.md", "rules/stack-docker.md"),
+    "skill": (".claude/skills/self-audit/SKILL.md", "skills/self-audit/SKILL.md"),
+}
+USER_LEVEL_FILE = "commands/recall-state.md"
+NEWER_MARK = "H1C2-NEWER-RELEASE: a line a later release added."
+
+
+def versions_script(*args: str, timeout: float = 120) -> subprocess.CompletedProcess:
+    """`scripts/template-versions.py` run as a child (this interpreter, the clone's `src`)."""
+    return subprocess.run([sys.executable, str(VERSIONS_SCRIPT), *map(str, args)],
+                          env=h.clean_env(), capture_output=True, text=True, timeout=timeout)
+
+
+def bump(text: str, to: str) -> str:
+    """`text` as a later release ships it: its `metadata.version` line set to `to` and one body
+    line added (a new body, so a new source_sha)."""
+    import re
+    new, n = re.subn(r"(?m)^(  version: )\S+$", rf"\g<1>{to}", text, count=1)
+    assert n == 1, "the template carries no `  version:` line to bump"
+    return new.rstrip("\n") + f"\n\n{NEWER_MARK}\n"
+
+
+def build_newer_site(dest: Path, to: str,
+                     rels: "tuple[str, ...]" = tuple(r for _, r in CLASS_FILES.values())
+                     + (USER_LEVEL_FILE,)) -> str:
+    """The child PYTHONPATH of a refmatrix that ships each of `rels` (paths under templates/)
+    bumped to version `to` (`bump`), its rows appended by the real script."""
+    site = build_overlay_site(Path(dest), ships=())
+    templates = Path(site) / "refmatrix" / "templates"
+    for rel in rels:
+        f = templates / rel
+        f.write_text(bump(f.read_text(encoding="utf-8"), to), encoding="utf-8")
+    r = versions_script("--templates", templates, "--append")
+    assert r.returncode == 0, f"fixture: the script did not append the {to} rows:\n{r.stderr}"
+    r = versions_script("--templates", templates)
+    assert r.returncode == 0, f"fixture: the {to} release fails its own guard:\n{r.stderr}"
+    return overlay_pythonpath(site)

@@ -594,6 +594,177 @@ def is_pack_file(rel: str) -> bool:
     return pack_stack(rel) is not None
 
 
+# ---- per-file versions (task-H1.c D7, L241) ---------------------------------------------------
+#
+# task-H1.c2 (2026-11-29). Until here a template's version was the rmx version, so `--check`
+# could only say an installed copy "differs": an older release's body and a project's own edit
+# read the same, and `--force` replaced both with no way back (bug-319's stale curator copies).
+# Every packaged agent, command, skill, rule and unit now carries `metadata.version`;
+# `templates/VERSIONS.json` keeps every released (version, source_sha) row per file, append-only,
+# written by `scripts/template-versions.py`; and each installed copy is stamped with
+# `metadata.installed_from: "<rmx version>+<source_sha, 12 hex>"`. `source_sha` hashes a file
+# with its generated parts removed, so a copy's id, its generated preload list and its stamp never
+# decide which release it equals.
+
+STAMP_KEY = "installed_from"
+VERSIONS_REL = "VERSIONS.json"
+STAMP_SHA_HEX = 12
+# task-H1.c D11 (c3): the stance a render writes between this pair; the core holds the marker
+STANCE_BEGIN = "<!-- rmx:practice-stance:begin -->"
+STANCE_END = "<!-- rmx:practice-stance:end -->"
+STANCE_MARKER = "<!-- rmx:practice-stance -->"
+_STANCE_RE = re.compile(re.escape(STANCE_BEGIN) + r".*?" + re.escape(STANCE_END), re.S)
+# Frontmatter keys an installed copy holds that the render writes for the project: its GMD `id:`
+# (the project's own, task-H1.a AC-2) and the agent's `skills:` preload list (task-H1.b D7).
+GENERATED_KEYS = ("id", "skills")
+_STAMP_LINE_RE = re.compile(r"^[ \t]*" + STAMP_KEY + r":")
+_VERSION_LINE_RE = re.compile(r"^[ \t]+version:[ \t]*['\"]?([^'\"\s#]+)")
+_SEMVER_RE = re.compile(r"^(\d+)\.(\d+)\.(\d+)$")
+
+
+def strip_generated(text: str) -> str:
+    """`text` with its generated parts removed (task-H1.c D7): in the leading frontmatter block,
+    each GENERATED_KEYS key with its continuation lines (an indented or `- ` block list) and every
+    `installed_from:` line; in the whole text, the stance between its markers, reduced to the
+    core's one marker. Nothing else changes, so every other frontmatter line (`tools:`, `model:`,
+    `metadata.version`, ...) still counts."""
+    text = _STANCE_RE.sub(STANCE_MARKER, text)
+    lines = text.splitlines(keepends=True)
+    if not lines or lines[0].rstrip("\n") != "---":
+        return text
+    out = [lines[0]]
+    i = 1
+    while i < len(lines):
+        ln = lines[i]
+        if ln.rstrip("\n") == "---":
+            return "".join(out + lines[i:])
+        key = ln.split(":", 1)[0] if ":" in ln and not ln[:1].isspace() else None
+        if key in GENERATED_KEYS:
+            i += 1
+            while i < len(lines) and lines[i].rstrip("\n") != "---" and (
+                    lines[i][:1].isspace() or lines[i].startswith("- ")):
+                i += 1
+            continue
+        if _STAMP_LINE_RE.match(ln):
+            i += 1
+            continue
+        out.append(ln)
+        i += 1
+    return text
+
+
+def source_sha(text: str) -> str:
+    """The sha256 (hex) of `text` with its generated parts removed (`strip_generated`): the
+    identity a VERSIONS.json row records and an installed copy is classed by."""
+    return hashlib.sha256(strip_generated(text).encode("utf-8")).hexdigest()
+
+
+def _frontmatter_close(lines: "list[str]") -> "int | None":
+    if not lines or lines[0].rstrip("\n") != "---":
+        return None
+    return next((i for i in range(1, len(lines)) if lines[i].rstrip("\n") == "---"), None)
+
+
+def _version_index(lines: "list[str]", close: int) -> "int | None":
+    """The line index of `metadata.version` in a frontmatter block (`  version:` under the
+    top-level `metadata:` key), or None."""
+    in_meta = False
+    for i in range(1, close):
+        ln = lines[i]
+        if ln[:1] not in (" ", "\t"):
+            in_meta = ln.split(":", 1)[0] == "metadata"
+            continue
+        if in_meta and _VERSION_LINE_RE.match(ln):
+            return i
+    return None
+
+
+def file_version(text: str) -> "str | None":
+    """A file's `metadata.version`, or None when its frontmatter carries none."""
+    lines = text.splitlines(keepends=True)
+    close = _frontmatter_close(lines)
+    if close is None:
+        return None
+    i = _version_index(lines, close)
+    return None if i is None else _VERSION_LINE_RE.match(lines[i]).group(1)
+
+
+def version_key(v: "str | None") -> "tuple[int, int, int] | None":
+    """`1.2.3` as (1, 2, 3); None for anything that is not a plain semver."""
+    m = _SEMVER_RE.match(v or "")
+    return tuple(int(x) for x in m.groups()) if m else None
+
+
+def stamp(text: str, rmx_version: "str | None" = None) -> str:
+    """`text` with `metadata.installed_from: "<rmx version>+<source_sha, 12 hex>"` on the line
+    after its `metadata.version` (task-H1.c D7), replacing any stamp it had. A file whose
+    frontmatter carries no version is returned unchanged: the guard
+    (`scripts/template-versions.py`) gives every packaged file one, so only a test fixture lacks
+    it. `source_sha` of the result equals that of `text`."""
+    if rmx_version is None:
+        from refmatrix import __version__ as rmx_version
+    lines = text.splitlines(keepends=True)
+    close = _frontmatter_close(lines)
+    if close is None:
+        return text
+    lines = lines[:1] + [ln for ln in lines[1:close] if not _STAMP_LINE_RE.match(ln)] + \
+        lines[close:]
+    close = _frontmatter_close(lines)
+    i = _version_index(lines, close)
+    if i is None:
+        return text
+    indent = lines[i][:len(lines[i]) - len(lines[i].lstrip())]
+    value = f"{rmx_version}+{source_sha(text)[:STAMP_SHA_HEX]}"
+    lines.insert(i + 1, f'{indent}{STAMP_KEY}: "{value}"\n')
+    return "".join(lines)
+
+
+def stamp_bytes(data: bytes) -> bytes:
+    """`stamp` of a packaged file's bytes (UTF-8); bytes that are not UTF-8 are returned as
+    they are (the loader refuses them by name)."""
+    try:
+        text = data.decode("utf-8")
+    except UnicodeDecodeError:
+        return data
+    return stamp(text).encode("utf-8")
+
+
+def stamp_of(text: str) -> "str | None":
+    """The `installed_from` value of a copy's frontmatter, or None."""
+    lines = text.splitlines(keepends=True)
+    close = _frontmatter_close(lines)
+    if close is None:
+        return None
+    for ln in lines[1:close]:
+        if _STAMP_LINE_RE.match(ln):
+            return ln.split(":", 1)[1].strip().strip("'\"")
+    return None
+
+
+class VersionsUnreadable(ValueError):
+    """The package's `templates/VERSIONS.json` is missing or is not a table (task-H1.c D7). A
+    ValueError, so `install-hooks --apply` and `rmx init` exit 1 naming it; `--check` reports it
+    as a refused line (`hooks.check_artifacts`)."""
+
+
+def versions_table() -> dict:
+    """`templates/VERSIONS.json` of the package this process imports: `{"files": {path under
+    templates/: [{"version", "sha"}, ...]}}`, oldest row first. A package without it, or with
+    one that is not that shape, raises ValueError naming the file: a release that cannot say
+    which version a copy came from must not guess one."""
+    node = resources.files(TEMPLATE_PKG) / VERSIONS_REL
+    try:
+        doc = json.loads(node.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        raise VersionsUnreadable(f"refmatrix/templates/{VERSIONS_REL}: cannot read it "
+                                 f"({type(e).__name__}: {e}); the package is broken") from e
+    files = doc.get("files") if isinstance(doc, dict) else None
+    if not isinstance(files, dict):
+        raise VersionsUnreadable(f"refmatrix/templates/{VERSIONS_REL}: no `files` map; the "
+                                 "package is broken")
+    return files
+
+
 def _local_candidates(project_root: Path) -> "list[tuple[str, str, Path]]":
     """(dir, path under `.claude/<dir>/`, file) of every local unit candidate, sorted."""
     out = []

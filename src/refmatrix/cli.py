@@ -1122,9 +1122,10 @@ def init(path: Path | None, hooks: bool, memory_hooks: bool, agents: bool,
             # bsd-h1c1 c-S1 (L334): the cores this branch writes are preflighted BEFORE
             # install() writes the git hooks and settings.json, so a refusal is true to its
             # "nothing was written" (install() preflights its own artifacts the same way)
-            for kind in ("agents", "commands"):
-                files, kinds = compose.core_files(kind)
-                compose.preflight(project_root, files, kinds, force=force)
+            # bsd-h1c2 r1 B2 (bug-392): the user-level pair is checked and backed up here too
+            compose.preflight_targets(project_root,
+                                      compose.uncomposed_init_targets(project_root),
+                                      force=force)
         if hooks:
             plan = install(
                 project_root=project_root, refmatrix_root=store_root,
@@ -1150,8 +1151,10 @@ def init(path: Path | None, hooks: bool, memory_hooks: bool, agents: bool,
             "composes a project's agents and commands and never writes them into "
             "~/.claude/agents or ~/.claude/commands. Run rmx init in a project directory; "
             "`rmx install-hooks --scope user` installs the user-level hooks") from exc
-    except (instructions.CompileRefused, compose.ComposeRefused,
-            stacks.DetectionError) as exc:
+    except compose.ComposeRefused as exc:
+        # bsd-h1c2 confirm MEH: the refusal names the command the user typed
+        raise click.ClickException(exc.message("rmx init")) from exc
+    except (instructions.CompileRefused, stacks.DetectionError) as exc:
         # task-I1.b1 #d3: a refused instruction unit stops the hook install, loudly; so does a
         # refused composition or a stack detection that could not run (task-H1.c).
         raise click.ClickException(str(exc)) from exc

@@ -2,6 +2,8 @@
 description: List stashed work — focus task stack + paired git stashes
 allowed-tools: [Bash]
 model: inherit
+metadata:
+  version: 1.0.0
 ---
 
 # Stash List
