@@ -62,9 +62,9 @@ its path. {#task-one-path}
 **Feature** (functionality a plan defines; a bug-fix group runs the same way):
 
 1. **Spec** (ch-architect on Opus 5.5, `#planning`): one page with the ACs and the RED test list.
-2. **RED** (`ch-test-engineer`): the listed tests, committed without the fix and seen failing at
+2. **RED** (a `ch-builder` with the RED brief, L392): the listed tests, committed without the fix and seen failing at
    that sha by their E lines; the spec is approved with them (L377).
-3. **GREEN** (`ch-implementer`, writes no tests beyond its own additions): makes them pass and
+3. **GREEN** (a second `ch-builder`, the GREEN brief; RED's test files are read-only): makes them pass and
    never modifies RED's tests; before reporting done it runs RED's tests and any it added, at its
    committed sha on a lane. Nothing else is run.
 4. **No per-feature review:** ch-bsd runs at the release and at the plan's completion

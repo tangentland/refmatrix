@@ -34,7 +34,7 @@ change (one agent) ────────────────────�
 
 | kind | what it is | spec | tests | hands | review |
 |---|---|---|---|---|---|
-| **Feature** | functionality a plan defines | one page: ACs + the RED test list | RED writes them, seen failing at a commit without the fix | RED and GREEN separate | the lead reads the diff; ch-bsd at the plan's completion or the release |
+| **Feature** | functionality a plan defines | one page: ACs + the RED test list | RED writes them, seen failing at a commit without the fix | RED and GREEN: two `ch-builder` instances (L392) | the lead reads the diff; ch-bsd at the plan's completion or the release |
 | **Change** | anything else small: one area, no new contract | none | a test when behaviour changes, seen failing first | one agent | the lead reads the diff |
 | **Bug fix** | one registry row | none | a new test, if needed, written and seen failing before the fix | one agent: bug-fix-test | the lead reads the diff |
 | **Bug-fix group** | adjacent bugs whose fix needs review | one page: the rows and their tests | all tests defined before any fix | run as a feature | as a feature; the release pass covers it |
