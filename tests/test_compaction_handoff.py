@@ -1809,24 +1809,69 @@ def test_recall_state_lists_open_ledger_agents_across_sessions_newest_first(fx):
     assert -1 < body.find("## Agents in flight") < body.find("\ngit branch "), body[:3000]
 
 
+def test_a_stopped_teammate_stays_listed_idle_and_a_stopped_background_agent_does_not(fx):
+    """Lead fold on Q141 (2026-11-30), keeping bug-318 part 3's rule "a teammate stays listed
+    with its last state": nothing shows whether SubagentStop fires at a teammate's every idle,
+    and a teammate can be resumed by SendMessage, so a stop row does not close a
+    `teammate_spawned` launch. Through the generated SubagentStop command: a teammate whose
+    newest stop is newer than its transcript's last activity is listed `idle since <stop ts>`;
+    a teammate whose transcript moved on after its stop (resumed) shows the transcript's
+    activity; a background agent (`async_launched`) with a stop row is not listed.
+    db7c1805: any stop row closes the launch, so both teammates vanish."""
+    s = "ledgeridle01"
+    idle = ledger_env(fx, "post_agent_teammate", session=s, agent_id="aledgeridle01",
+                      name="idler", tool_use_id="toolu_idle")
+    back = ledger_env(fx, "post_agent_teammate", session=s, agent_id="aledgerback01",
+                      name="resumed", tool_use_id="toolu_back")
+    bg = ledger_env(fx, "post_agent_async", session=s, agent_id="aledgerbg0001",
+                    name="bg", tool_use_id="toolu_bg")
+    _write_agent_transcript(agent_transcript_of(fx, s, "aledgeridle01"), [
+        _tool_use("t1", "Bash", _iso(T_L0 + 10)), _tool_result("t1", _iso(T_L0 + 20))],
+        mtime=T_L0 + 100)
+    _write_agent_transcript(agent_transcript_of(fx, s, "aledgerback01"), [
+        _tool_use("t2", "Bash", _iso(T_L0 + 10)), _tool_result("t2", _iso(T_L0 + 20)),
+        _tool_use("t3", "Read", _iso(T_L0 + 300))], mtime=T_L0 + 300)
+    for i, env in enumerate((idle, back, bg)):
+        fire_ledger(fx, "launch", env, T_L0 + i)
+    for aid in ("aledgeridle01", "aledgerback01", "aledgerbg0001"):
+        fire_ledger(fx, "stop", ledger_env(fx, "subagent_stop", session=s, agent_id=aid),
+                    T_L0 + 200)
+    p, _out = start_with(fx, "clear", CLEAR_SESSION, goal_transcript(fx, [], name="fresh.jsonl"))
+    sec = agents_section(p.read_text(encoding="utf-8"))
+    assert "aledgerbg0001" not in sec, f"a stopped background agent is listed: {sec!r}"
+    i = _agent_block(sec, "aledgeridle01")
+    assert f"idle since {_iso(T_L0 + 200)}" in i, f"the idle teammate's stop is not said: {i!r}"
+    b = _agent_block(sec, "aledgerback01")
+    assert f"waiting on Read since {_iso(T_L0 + 300)}" in b and "idle since" not in b, (
+        f"a teammate resumed after its stop does not show its transcript's activity: {b!r}")
+
+
 def test_the_ledger_joins_the_save_states_transcript_parse_by_agent_id(fx):
     """Q141 / L367 (#build item 3): agents the save-state's transcript parse found (bug-318
     part 3, launched before the ledger existed) still show, joined by agent id: the parse's
-    running agent has no ledger row and is listed after the ledger's own; the parse's idle
-    teammate has a ledger stop row and is not listed. HEAD: the ledger is never read."""
-    tr = goal_transcript(fx, agents_transcript(), name="agents.jsonl")
+    running agent with no ledger row is listed after the ledger's own; a second background agent
+    of the parse that has a ledger stop row is not listed; the parse's idle teammate has a stop
+    row and STAYS listed (lead fold, 2026-11-30: a stop does not close a teammate, it can be
+    resumed). HEAD: the ledger is never read. db7c1805: the teammate's stop drops it."""
+    tr = goal_transcript(fx, agents_transcript() + [
+        _launch("toolu_run2", "2026-11-25T08:11:00.000Z", "probe the second lane"),
+        _launched("toolu_run2", "2026-11-25T08:11:01.000Z", "arun00002")], name="agents.jsonl")
     r = h.run_rmx(["save-state", "-s", SESSION, "--transcript", str(tr), "--no-promote",
                    "--no-sync", "--no-lint"], root=fx.root, RMX_HOME=str(fx.home))
     assert r.returncode == 0, (r.stdout + r.stderr)[-800:]
     fire_ledger(fx, "launch", ledger_env(fx, "post_agent_async", session=SESSION,
                                          agent_id="aledgernew001", name="newer"), T_L0)
-    fire_ledger(fx, "stop", ledger_env(fx, "subagent_stop", session=SESSION,
-                                       agent_id="aidle-mate-01"), T_L0 + 10)
+    for aid in ("aidle-mate-01", "arun00002"):
+        fire_ledger(fx, "stop", ledger_env(fx, "subagent_stop", session=SESSION, agent_id=aid),
+                    T_L0 + 10)
     p, _out = start_with(fx, "compact", SESSION, tr)
     sec = agents_section(p.read_text(encoding="utf-8"))
     run = [ln for ln in sec.splitlines() if "arun00001" in ln]
     assert len(run) == 1 and RUN_D in run[0], f"the parse's running agent is gone: {sec!r}"
-    assert "aidle-mate-01" not in sec, f"a stopped agent is still listed from the parse: {sec!r}"
+    assert "arun00002" not in sec, f"a stopped background agent is listed from the parse: {sec!r}"
+    idle = [ln for ln in sec.splitlines() if "aidle-mate-01" in ln]
+    assert len(idle) == 1 and "idle" in idle[0].replace("idle-mate", ""), (
+        f"the parse's idle teammate was dropped by its stop row: {sec!r}")
     assert -1 < sec.find("aledgernew001") < sec.find("arun00001"), sec
 
 
@@ -1840,7 +1885,10 @@ def test_ledger_agents_are_capped_newest_first_within_the_section_budget(fx):
     first = ledger_rows(fx)[0]
     with ledger_file(fx).open("a", encoding="utf-8") as fh:   # 39 more of the producer's rows
         for i in range(1, 40):
-            fh.write(json.dumps(dict(first, ts=T_L0 + i, agent_id=f"alot{i:04d}",
+            aid = f"alot{i:04d}"
+            fh.write(json.dumps(dict(first, ts=T_L0 + i, agent_id=aid,
+                                     agent_transcript=str(agent_transcript_of(
+                                         fx, first["parent_session"], aid)),
                                      tool_use_id=f"toolu_lot{i:04d}",
                                      description=f"lane agent {i:02d} " + "quasar " * 30))
                      + "\n")
