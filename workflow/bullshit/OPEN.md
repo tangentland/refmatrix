@@ -18,7 +18,7 @@ another task instead of folded. A row leaves only with evidence: `fixed <sha>` (
 from `master`, checked with `git merge-base --is-ancestor`) or `ruled <L-row>`; it then moves to
 [[bsd-closed-findings]] with that evidence. ch-bsd re-checks the open rows in its range on every
 run and carries the rest in its report's "Carried over" section; the lead updates this file when
-persisting a report. Keep this file to open rows only. {#rules}
+persisting a report. Keep this file to open rows only. A `CLASS-FIX` row (L382) is a code pattern's class fix, opened when its PATTERN file is written: its owner cell names the POP row, and it holds the next release until the class fix merges (release-deploy `#checklist-release` step 2); only a user ruling defers it. {#rules}
 
 rel: implements -> [[refmatrix/ch-bsd-assessment-2026-11-23#f5]]
 
