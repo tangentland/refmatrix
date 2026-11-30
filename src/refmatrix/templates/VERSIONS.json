@@ -409,6 +409,10 @@
       {
         "sha": "1f0cba82c0343a6682e99c7d239a5a6c1341ba9361223d84ec31ceacb5abffda",
         "version": "2.0.0"
+      },
+      {
+        "sha": "37b24f5c50ccae7e6da3bc5cd06910671690416fa6c114632ed6846840f6b522",
+        "version": "2.1.0"
       }
     ],
     "skills/ch-bsd-node/SKILL.md": [
