@@ -1073,4 +1073,9 @@ def main(argv: "list | None" = None) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    except SplitError as e:
+        # a refusal is the tool's answer, not a crash: one line on stderr, exit 2
+        print(f"split_module: refused: {e}", file=sys.stderr)
+        sys.exit(2)
