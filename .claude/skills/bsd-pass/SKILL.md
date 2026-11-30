@@ -6,7 +6,7 @@ tags: [instruction-unit, skill, bsd-pass, ch-bsd, review]
 metadata:
   node_type: skill
   version: 3.0.0
-  installed_from: "0.90.0+9ffb9cc5ed43"
+  installed_from: "0.90.0+8bc0d45ff105"
 name: bsd-pass
 description: "Run or act on a ch-bsd pass: once per release; on a critical-path task an early look at its spec and test-first commit, then one pass before the merge; a finding goes to its code area's owner; the consequence-rated severity table; a repeated instruction breach is BULLSHIT; code is rated by consequence, and an independent recurrence raises it one level; a confirm checks only the first pass's BULLSHIT; misleading documentation is fixed before the merge; what BULLSHIT, SKETCHY and MEH each earn."
 unit:
@@ -53,17 +53,16 @@ Before dispatching ch-bsd:
    self-audit answers, and what to check against: the project's instructions ([[#repeats]]),
    the impressions and PATTERN files, and the registry's recurring rows ([[#patterns]]).
 3. **On the report:** only BULLSHIT holds the merge or release. BULLSHIT → fixed before it (a
-   repeated breach's fix adds an enforcing mechanism; an escalated code finding's fix closes
-   the class), then ONE confirm by probe of the first pass's BULLSHIT only ([[#confirm]]); no
-   further round. Misleading documentation → its text fixed before the merge or release
+   repeat's fix adds an enforcing mechanism), then ONE confirm by probe of the first pass's
+   BULLSHIT only ([[#confirm]]); no further round. A pattern's class fix is its own task, due
+   before the next release ([[#patterns]]). Misleading documentation → its text fixed before the merge or release
    ([[#docs]]). Other SKETCHY and MEH → a bug row with an owner, folded only when it is a
    one-line fix in the same commit. One builder owns each code area for a release: a finding
    or a fold in an area goes to that area's owner, never to whoever is free.
 4. **You may raise a severity, never lower it,** and record the reason that decided.
 5. **For each BULLSHIT** ch-bsd names the self-audit question that should have caught it, the
-   earlier knowledge that covered it, where the author could have met it, and the class of the
-   miss; copy them into the row's `question`, `prior`, `reach` and `class` cells when you persist
-   the report.
+   earlier knowledge that covered it, where the author could have met it, and the miss's class;
+   copy them into the row's `question`, `prior`, `reach` and `class` cells.
 
 Then retry the call.
 
@@ -79,7 +78,7 @@ instructions - not code. Code should always be rated by consequence".)
 
 | Level | The code, the documents or the change at HEAD … | Action |
 |-------|-------------------------------------------------|--------|
-| **BULLSHIT** | (1) breaks a real entry point (CLI, MCP tool, daemon op, hook); (2) silently loses or corrupts state, or skews a measurement the release relies on; (3) traps the user or holds the harness without a bound; (4) holds documentation that has already led someone astray ([[#docs]]). **Or**, whatever the consequence: (5) breaches a project instruction that was breached before ([[#repeats]]). **Or** (6) a SKETCHY finding raised one level by an independent recurrence ([[#patterns]]). | Holds the merge or release. Fixed before it; for (5) the fix makes the instruction enforced by a mechanism, for (6) it closes the class. One confirm by probe on the fix ([[#confirm]]). |
+| **BULLSHIT** | (1) breaks a real entry point (CLI, MCP tool, daemon op, hook); (2) silently loses or corrupts state, or skews a measurement the release relies on; (3) traps the user or holds the harness without a bound; (4) holds documentation that has already led someone astray ([[#docs]]). **Or**, whatever the consequence: (5) breaches a project instruction that was breached before ([[#repeats]]). **Or** (6) a SKETCHY finding raised one level by an independent recurrence ([[#patterns]]). | Holds the merge or release. Fixed before it; for (5) the fix makes the instruction enforced by a mechanism; for (6) the site is fixed and the class fix is the pattern's own task ([[#patterns]]). One confirm by probe on the fix ([[#confirm]]). |
 | **SKETCHY** | works on shipped behaviour, but leaves a gap: documentation that would lead the next reader astray ([[#docs]]); a test or guard that cannot fail for the property it claims; dead, stubbed or unwired code; a cheap fix that moves the symptom; a first breach of a project instruction; a stale or unanchored deferral; heuristic quality; letter versus intent; a missing pin with no live consequence. | Misleading documentation: its text is fixed before the merge or release. The rest: a bug row with an owner, folded only when it is a one-line fix in the same commit, never holding the merge. A second breach of the same instruction is BULLSHIT (5); an independent recurrence of the same code mechanism raises it to BULLSHIT (6). |
 | **MEH** | has a minor gap. | A bug row with an owner. Never holds the merge. An independent recurrence raises it to SKETCHY ([[#patterns]]). |
 
@@ -123,11 +122,16 @@ mechanism (the root-cause words, the registry `Family`), never by file name.
 - **An independent recurrence** is the recorded mechanism in other code (another function,
   another module, another task's change), or back in the same code after its recorded fix merged.
   It raises the finding **one level** above its consequence (MEH → SKETCHY, SKETCHY → BULLSHIT),
-  never more, names the mechanism and every earlier sighting, and its fix **closes the class**:
-  one shared function or guard used at every site, plus a check that fails when a site bypasses
-  it. A BULLSHIT by consequence stays BULLSHIT.
-- A mechanism's third independent sighting also gets a PATTERN file,
-  `workflow/bullshit/{date}-PATTERN-{slug}.md`, naming the sightings and the class fix.
+  never more, and names the mechanism and every earlier sighting. The task that trips it fixes
+  **its own site**; it is not held for the class fix. A BULLSHIT by consequence stays BULLSHIT.
+- **The class fix is the pattern's own task, due before the next release** (L382). A
+  mechanism's third independent sighting gets a PATTERN file,
+  `workflow/bullshit/{date}-PATTERN-{slug}.md`, naming the sightings and the class fix: one
+  shared function or guard used at every site, plus a check that fails when a site bypasses it.
+  The lead opens a POP row for it and an `OPEN.md` row at level `CLASS-FIX`; that row holds the
+  next release until the class fix merges, and only a user ruling defers it.
+- **A site that bypasses a class fix that already exists** (a regression past a recorded fix) is
+  fixed in the task that has it, with the existing helper.
 
 {#patterns-body}
 

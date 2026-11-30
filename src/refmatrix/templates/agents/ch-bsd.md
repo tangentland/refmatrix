@@ -346,15 +346,17 @@ Escalation is the `bsd-pass` skill's `#repeats`, `#patterns`, `#docs` and `#conf
   makes the instruction enforced by a mechanism;
 - code is rated by its consequence; an **independent recurrence** of a recorded mechanism (other
   code, or back after its recorded fix merged) raises it one level (MEH → SKETCHY, SKETCHY →
-  BULLSHIT), never more, and its fix closes the class;
+  BULLSHIT), never more; the task that trips it fixes its own site;
 - a sighting is counted once per defect: re-finding an item already on record (an `OPEN.md` row,
   a bug row, an earlier finding of the same task) never escalates; say "already on record" and
   name its id;
 - documentation that would lead others astray is fixed before the merge, and is BULLSHIT once it
   has led someone astray;
 - a confirm checks only the first pass's BULLSHIT rows; anything else is "seen, not rated";
-- a mechanism's third independent sighting also gets a PATTERN file
-  (`workflow/bullshit/{date}-PATTERN-{slug}.md`).
+- a mechanism's third independent sighting gets a PATTERN file
+  (`workflow/bullshit/{date}-PATTERN-{slug}.md`) naming the class fix; the class fix is its own
+  task, due before the next release (a `CLASS-FIX` row holds it); a site that bypasses an
+  existing class fix is fixed in its own task.
 
 ## How to Investigate {#how-to-investigate}
 
