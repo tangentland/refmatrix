@@ -78,3 +78,11 @@ file; no `-k` or `--ignore`.
   report when done or blocked.
 
 {#rules-body}
+
+## Dispatch record {#dispatch}
+
+| launched | parent session | agent id | type | agent transcript |
+|---|---|---|---|---|
+| 2026-11-29T23:55 PST | `32c160d3-bbbe-4d52-a5bb-d3af4478aac1` | `afix-398-fixtures-a377f7ea2e593260` | general-purpose (in-process teammate) | `/Users/tholley/.claude/projects/-Users-tholley-claude-tools-refmatrix/32c160d3-bbbe-4d52-a5bb-d3af4478aac1/subagents/agent-afix-398-fixtures-a377f7ea2e593260.jsonl` |
+
+{#dispatch-body}

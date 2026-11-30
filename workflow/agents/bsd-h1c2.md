@@ -110,3 +110,11 @@ composed and an uncomposed throwaway project, turns its line current; the fold's
 `ad9d1675` has no new BULLSHIT. GO or NO-GO as text to team-lead. No other pass.
 
 {#resume-point-body}
+
+## Dispatch record {#dispatch}
+
+| launched | parent session | agent id | type | agent transcript |
+|---|---|---|---|---|
+| 2026-11-29T23:55 PST | `32c160d3-bbbe-4d52-a5bb-d3af4478aac1` | `absd-h1c2-4a048bc3b169db9f` | ch-bsd (in-process teammate) | `/Users/tholley/.claude/projects/-Users-tholley-claude-tools-refmatrix/32c160d3-bbbe-4d52-a5bb-d3af4478aac1/subagents/agent-absd-h1c2-4a048bc3b169db9f.jsonl` |
+
+{#dispatch-body}
