@@ -5,7 +5,7 @@ title: "Task 24.2a: the hook paths the mod takes over become verbs with an expli
 tags: [task, plan-24, verbs, hooks, session, mod, telemetry]
 metadata:
   node_type: task
-  status: drafting
+  status: approved
   created: 2026-10-20
   updated: 2026-11-29
 ---
@@ -13,7 +13,7 @@ metadata:
 # Task 24.2a: hook verbs with an explicit session {#root}
 
 > Plan: [[plan-24-mod-transport]]
-> Status: Drafting; approval is the user's. The user's answers are applied (L361). Open:
+> Status: Approved by the user 2026-11-30 (L365); open items below are build-time gates. The user's answers are applied (L361). Open:
 > nothing; R14's class for each write action is settled at build and listed in the summary.
 > Re-specified 2026-11-29 ([[#cut]]); the r6 text is at master `0044a4e3`.
 > Depends on: [[task-3.7-verb-it-backlog]] (met: `91ddbe0`, 0.81.0); the lean 29.5 merged

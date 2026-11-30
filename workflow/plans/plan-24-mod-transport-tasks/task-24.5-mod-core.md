@@ -5,7 +5,7 @@ title: "Task 24.5: the mod core — a session.start handshake (discovery, identi
 tags: [task, plan-24, mod, session, handshake, status-line, outbox, state]
 metadata:
   node_type: task
-  status: drafting
+  status: approved
   created: 2026-10-20
   updated: 2026-11-29
 ---
@@ -13,7 +13,7 @@ metadata:
 # Task 24.5: the mod core {#root}
 
 > Plan: [plan-24-mod-transport](../plan-24-mod-transport.md)
-> Status: Drafting; approval is the user's. The user's answers are applied (L361: Q136, Q137).
+> Status: Approved by the user 2026-11-30 (L365); open items below are build-time gates. The user's answers are applied (L361: Q136, Q137).
 > Open: re-probe rows 17, 21, 23 and 24 (R12); the tool names follow 24.4 d4. Spec written
 > 2026-10-20; amended 2026-11-29 ([[#rev-2026-11-29]]); the r5 text is at master `0044a4e3`.
 > Critical path (L357): yes (the mod is the hook surface).

@@ -5,7 +5,7 @@ title: "Task 24.4: the verb-schema export becomes one committed artifact, and th
 tags: [task, plan-24, mod, codegen, verbs, parity, transport, typescript]
 metadata:
   node_type: task
-  status: drafting
+  status: approved
   created: 2026-10-20
   updated: 2026-11-29
 ---
@@ -13,7 +13,7 @@ metadata:
 # Task 24.4: the generated mod surface {#root}
 
 > Plan: [plan-24-mod-transport](../plan-24-mod-transport.md)
-> Status: Drafting; approval is the user's. The user's answers are applied (L361). Open: the
+> Status: Approved by the user 2026-11-30 (L365); open items below are build-time gates. The user's answers are applied (L361). Open: the
 > form of the mod's tool names (d4; [[plan-24-mod-transport#open]]); where `claude` is installed
 > for the TS gates (d9; re-probe row 26); re-probe row 21. Spec written 2026-10-20; amended
 > 2026-11-29 ([[#rev-2026-11-29]]). Critical path (L357): no.

@@ -5,7 +5,7 @@ title: "Task 24.8: rmx mcp leaves the Claude Code path (it stays for other MCP c
 tags: [task, plan-24, mcp, retire, retarget, plan-16, plan-19, plan-21, plan-10]
 metadata:
   node_type: task
-  status: drafting
+  status: approved
   created: 2026-10-20
   updated: 2026-11-29
 ---
@@ -13,7 +13,7 @@ metadata:
 # Task 24.8: retire `rmx mcp` on the Claude Code path; sweep the tool names {#root}
 
 > Plan: [[plan-24-mod-transport]]
-> Status: Drafting; approval is the user's. The user's answers are applied (L361: Q131, Q133).
+> Status: Approved by the user 2026-11-30 (L365); open items below are build-time gates. The user's answers are applied (L361: Q131, Q133).
 > Open: the form of the mod's tool names ([[plan-24-mod-transport#open]]), which fixes what R7
 > sweeps to; re-probe rows 17, 23 and 24 (R1's gate). Re-specified 2026-11-29 ([[#cut]]); the
 > r4 text is at master `0044a4e3`.

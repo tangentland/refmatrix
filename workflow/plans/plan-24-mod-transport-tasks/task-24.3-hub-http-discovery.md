@@ -5,7 +5,7 @@ title: "Task 24.3: the hub serves the mod's global tier on hub-http.sock — dis
 tags: [task, plan-24, hub, http, discovery, bus, federated, mod]
 metadata:
   node_type: task
-  status: drafting
+  status: approved
   created: 2026-10-20
   updated: 2026-11-29
 ---
@@ -13,7 +13,7 @@ metadata:
 # Task 24.3: hub HTTP — discovery, global, federated, bus {#root}
 
 > Plan: [plan-24-mod-transport](../plan-24-mod-transport.md)
-> Status: Drafting; approval is the user's. The user's answer is applied (L361: Q137 = a).
+> Status: Approved by the user 2026-11-30 (L365); open items below are build-time gates. The user's answer is applied (L361: Q137 = a).
 > Open: nothing. Spec written 2026-10-20; amended 2026-11-29 ([[#rev-2026-11-29]]). Critical
 > path (L357): yes (global memory writes).
 > Depends on: [[task-24.2-daemon-verb-host-http]] (`httpsock`, `run_request`, the error map),

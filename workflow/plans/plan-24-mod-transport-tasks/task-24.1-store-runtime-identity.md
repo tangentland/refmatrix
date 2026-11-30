@@ -5,7 +5,7 @@ title: "Task 24.1: every daemon start records the store's runtime identity (the 
 tags: [task, plan-24, mod, identity, daemon, verbs, schema-hash]
 metadata:
   node_type: task
-  status: drafting
+  status: approved
   created: 2026-10-20
   updated: 2026-11-29
 ---
@@ -13,7 +13,7 @@ metadata:
 # Task 24.1: the store's runtime identity {#root}
 
 > Plan: [plan-24-mod-transport](../plan-24-mod-transport.md)
-> Status: Drafting; approval is the user's. None of the user's answers (L361) touches this
+> Status: Approved by the user 2026-11-30 (L365); open items below are build-time gates. None of the user's answers (L361) touches this
 > task. Open: nothing. Spec written 2026-10-20; revised 2026-11-29 ([[#rev-2026-11-29]]):
 > aligned, no requirement changed.
 > Depends on: — (independent of 3.7: the hash covers whatever `VERBS` holds when the daemon starts).

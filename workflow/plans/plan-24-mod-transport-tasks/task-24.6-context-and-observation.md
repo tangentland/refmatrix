@@ -5,7 +5,7 @@ title: "Task 24.6: context and observation move into the engine as a second tran
 tags: [task, plan-24, mod, hooks, context, observation, stm, fallback, instructions]
 metadata:
   node_type: task
-  status: drafting
+  status: approved
   created: 2026-10-20
   updated: 2026-11-29
 ---
@@ -13,9 +13,9 @@ metadata:
 # Task 24.6: context and observation move in {#root}
 
 > Plan: [[plan-24-mod-transport]]
-> Status: Drafting; approval is the user's. The user's answers are applied (L361: Q132, Q138,
-> Q139). Open: re-probe rows 5, 6, 7, 19, 20 and 24 (AC-7); in R9 the 65,536-byte cap and the
-> `call_text` action are this spec's choices, not the user's words. Re-specified 2026-11-29
+> Status: Approved by the user 2026-11-30 (L365); open items below are build-time gates. The user's answers are applied (L361: Q132, Q138,
+> Q139). Open: re-probe rows 5, 6, 7, 19, 20 and 24 (AC-7); R9's 65,536-byte cap (with `truncated`
+> and the full length) and the `call_text` action are accepted (L365; 0 of 5,981 calls over 64 KB in 30 days). Re-specified 2026-11-29
 > ([[#cut]]); the r7 text is at master `0044a4e3`.
 > Depends on: [[task-24.2a-hook-verbs-explicit-session]] (every verb called here),
 > [[task-24.5-mod-core]] (handshake, routing, outbox, the agent map),

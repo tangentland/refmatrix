@@ -5,7 +5,7 @@ title: "Plan 24: refmatrix's Claude Code integration as a mod — tighter integr
 tags: [plan, mod, plugin, hooks, mcp, transport, http, integration]
 metadata:
   node_type: plan
-  status: drafting
+  status: approved
   created: 2026-10-20
   updated: 2026-11-29
 ---
@@ -14,10 +14,10 @@ metadata:
 
 **Date:** 2026-10-20; revised 2026-11-29 ([[#revision]]) and amended the same day to the user's
 answers ([[#questions]], L361).
-**Status:** Drafting; approval is the user's. The user's answers to its nine questions are
-applied (L361, Q131 to Q139), and the ten task specs, at master `0044a4e3`'s code (rmx 0.89.0,
-Claude Code 2.1.332), are all `drafting`. What is still open is one naming question for the
-user ([[#open]]) and the `to probe` rows of [[#reprobe]]; [[#tasks]] lists it per spec. The
+**Status:** Approved by the user 2026-11-30 (L365), with the ten task specs. The user's answers
+are applied (L361, Q131 to Q139; L364, Q140: tools are `mcp__rmx__<verb>`). What is still open is
+the `to probe` rows of [[#reprobe]], each a gate inside the task that needs it, and 24.2's ADR,
+written as 24.2's first step; [[#tasks]] lists them per spec. The
 transition was DECIDED on 2026-10-20.
 **Origin:** [[exploration-claude-code-mod-transport]]; the wave change is
 [[plan-review-2026-10-14#t13-mod-gate]].
@@ -135,8 +135,8 @@ found (24.3 R3). {#breaks}
 
 ## Tasks {#tasks}
 
-Every spec is `drafting` until the user approves the plan. "Open" is what is not yet settled
-in it: a question for the user, or a `to probe` row of [[#reprobe]] the spec waits on.
+Every spec is `approved` (L365). "Open" is what is not yet settled in it: a `to probe` row of
+[[#reprobe]] the spec waits on, a gate inside its build.
 {#tasks-lead}
 
 | task | what | goal | open |
