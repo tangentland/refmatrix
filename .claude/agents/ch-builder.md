@@ -5,13 +5,13 @@ title: "ch-builder — the one-path builder (writes the test and the change, the
 tags: [agent, cat-herder]
 metadata:
   node_type: agent
-  version: 1.0.1
-  installed_from: "0.90.1+29779ae33521"
+  version: 1.0.2
+  installed_from: "0.90.1+57800a054182"
 name: "ch-builder"
 description: "The one-path builder. Writes the test AND the change for one task: each new test is seen failing first, by its E line, on an isolated test run at a commit that holds the test and not the fix; then the change makes it pass. Fixes the class, not the site. Writes the implementation summary with the self-audit answers and reports as text."
 tools: [Read, Write, Edit, Grep, Glob, Bash, mcp__refmatrix__rmx_context, mcp__refmatrix__rmx_query, mcp__refmatrix__rmx_search, mcp__refmatrix__rmx_memory_recall, mcp__refmatrix__rmx_graph, mcp__refmatrix__rmx_locate, mcp__refmatrix__rmx_where]
 model: inherit
-effort: xhigh
+effort: high
 enabled: true
 skills: [self-audit, lane-verify, ch-builder-local]
 ---

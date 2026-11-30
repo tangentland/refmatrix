@@ -133,11 +133,12 @@ consumers until the mod build-out retires it).
 - `ch-bsd`: effort `xhigh`.
 - `ch-test-engineer` (RED for a feature or a bug-fix group, at spec time, L377, L386): effort `xhigh` passed on the call (its definition sets `high`).
 - `ch-implementer` (GREEN for a feature or a bug-fix group, never the RED agent, L386): effort `xhigh` passed on the call (its definition sets `high`).
-- `ch-builder` (a change or a bug fix, `src/` included, and text, unit data and test-only work: one agent, L386): effort `high` passed on the call.
-- `ch-architect`: on Fable (`model: fable`), effort `high`, for planning.
+- `ch-builder` (a change or a bug fix, `src/` included, and text, unit data and test-only work: one agent, L386): effort `high`.
+- `ch-architect`: on Opus 5.5 (`model: opus`, L389), effort `xhigh`, task specs and ADRs (the lead writes plans, L391).
 - `ch-runner` (lane suites, E-line comparison): effort `medium`.
 - A read-only lookup: effort `low` to `medium`.
 - `general-purpose`: Never, for rmx work. The `cavecrew-*` agents are outside this table.
+- Every other definition states its own effort; unset is `high` (L390).
 
 ## Domain glossary {#glossary}
 

@@ -5,12 +5,13 @@ title: "ch-security-auditor — Security Auditor"
 tags: [agent, cat-herder]
 metadata:
   node_type: agent
-  version: 1.1.0
-  installed_from: "0.90.0+bed81e3211ae"
+  version: 1.1.1
+  installed_from: "0.90.1+2178396598d4"
 name: "ch-security-auditor"
 description: "Security reviewer covering authn/authz, input validation, secrets, dependencies, transport security, access control, deployment hardening, and API protection. Reports vulnerabilities by severity."
 tools: [Read, Grep, Glob, Bash, Task, mcp__refmatrix__rmx_context, mcp__refmatrix__rmx_query, mcp__refmatrix__rmx_search, mcp__refmatrix__rmx_memory_recall, mcp__refmatrix__rmx_graph, mcp__refmatrix__rmx_locate, mcp__refmatrix__rmx_where]
 model: inherit
+effort: xhigh
 enabled: true
 skills: [ch-security-auditor-local]
 ---

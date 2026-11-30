@@ -5,12 +5,13 @@ title: "ch-doc-writer — Documentation Specialist"
 tags: [agent, cat-herder]
 metadata:
   node_type: agent
-  version: 1.2.0
-  installed_from: "0.90.0+88f7d764b8cc"
+  version: 1.2.1
+  installed_from: "0.90.1+4d4e79888a60"
 name: "ch-doc-writer"
 description: "Technical documentation specialist with aggressive sub-agent delegation, fire-and-continue execution, and strict context management. Creates comprehensive, cross-referenced documentation suites and keeps indexes accurate."
 tools: [Read, Write, Edit, Grep, Glob, Bash, WebFetch, Skill, Task, mcp__refmatrix__rmx_context, mcp__refmatrix__rmx_query, mcp__refmatrix__rmx_search, mcp__refmatrix__rmx_memory_recall, mcp__refmatrix__rmx_graph, mcp__refmatrix__rmx_locate, mcp__refmatrix__rmx_where]
 model: inherit
+effort: high
 enabled: true
 ---
 

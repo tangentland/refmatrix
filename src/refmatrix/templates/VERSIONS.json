@@ -11,6 +11,10 @@
       {
         "sha": "4ec43a45db74a3dca7f9205ca895be606a4bd10e85ca73a6c19fcbca208cb2c1",
         "version": "1.0.0"
+      },
+      {
+        "sha": "58a02170bdc08a43409f95f277ed1fbcf6a12d51ebb15a74f47c546e4216523e",
+        "version": "1.0.1"
       }
     ],
     "agents/ch-bsd.md": [
@@ -39,12 +43,20 @@
       {
         "sha": "29779ae33521ac2c1a1d884ab9ef7cdeda14745353699002c17d022b00b2cdfe",
         "version": "1.0.1"
+      },
+      {
+        "sha": "57800a0541820c9bed3a06fe77a74fc03ba117a3535380967318eaa79c610bdb",
+        "version": "1.0.2"
       }
     ],
     "agents/ch-code-reviewer.md": [
       {
         "sha": "01d656b6161408d3d3c681936556898b106f1c30a4cba4e82587fd5f1c469211",
         "version": "1.0.0"
+      },
+      {
+        "sha": "77890d97fe00a90788ddf1c8e7a7bac45b3d2baf4c84b2f2de904ced6f8c95b9",
+        "version": "1.0.1"
       }
     ],
     "agents/ch-doc-writer.md": [
@@ -63,12 +75,20 @@
       {
         "sha": "88f7d764b8ccbcf3cff991b9ce1b82852ccd3acd3abd96b9743e0eb78072c77f",
         "version": "1.2.0"
+      },
+      {
+        "sha": "4d4e79888a602043e4fdceaacabe89b024e1ed7597248df7319552cd16f214f2",
+        "version": "1.2.1"
       }
     ],
     "agents/ch-gap-master.md": [
       {
         "sha": "d7950e0613ab1e858066c5dbf608936afd611a8272279fd19b15f286725b7b04",
         "version": "1.0.0"
+      },
+      {
+        "sha": "ccce712b8579ee8fb1414b437180a8c572eb0deefba2ca92c300e4837b38676b",
+        "version": "1.0.1"
       }
     ],
     "agents/ch-implementer.md": [
@@ -85,6 +105,10 @@
       {
         "sha": "f6157fc9307b39d0a59c03600c48463ca9090f684306c3e0f1f88e8979c89d4f",
         "version": "1.0.1"
+      },
+      {
+        "sha": "f8257e64a4cca2538f54a41085a894c8d5cb97aced41c3a16aa101b05a91f51f",
+        "version": "1.0.2"
       }
     ],
     "agents/ch-runner.md": [
@@ -101,6 +125,10 @@
       {
         "sha": "bed81e3211aee75db1b1b94607049ae620388f314d2bd15e76809df2b7707e79",
         "version": "1.1.0"
+      },
+      {
+        "sha": "2178396598d4b21e470ad848efbf117cf70612cb9abc9b6fe76188cfd950efba",
+        "version": "1.1.1"
       }
     ],
     "agents/ch-test-engineer.md": [
@@ -113,12 +141,20 @@
       {
         "sha": "a7390bfa38e793e4c81ccbf387421c7ae3ca8a35aeefc369d8efc38240295c21",
         "version": "1.0.0"
+      },
+      {
+        "sha": "87a0e9e71aa2b478e5d3ec9b36492d4cf3c74466caed4c8c4d3073c54bda4ecc",
+        "version": "1.0.1"
       }
     ],
     "agents/general-purpose.md": [
       {
         "sha": "2fe9955a6213f2143184e21131f70441d55685e43396773bf8f65fa1ee614de6",
         "version": "1.0.0"
+      },
+      {
+        "sha": "26f70c36d3044f78c6052f6f958064f11f557263334f9611296c853d9e295c5c",
+        "version": "1.0.1"
       }
     ],
     "agents/gmd-curator.md": [
@@ -129,6 +165,10 @@
       {
         "sha": "8fc6d99cc0a9d004aca166b92ff743b68b0b518c0da0574ebfb1c8e4240452e1",
         "version": "1.0.0"
+      },
+      {
+        "sha": "30fc989ebc74b0f29f1ebb5fb49594cae27c6efe7863f9bfdc2b0ff628a1b672",
+        "version": "1.0.1"
       }
     ],
     "checks/handoff-ac.md": [
