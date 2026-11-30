@@ -89,6 +89,78 @@ commit. Commits: RED `81361acf` (the AC-11 to AC-15 tests and the c1 needles the
 
 {#changed-body}
 
+## Fold r1 (bsd-h1c2 r1, DIRTY 2B/4S/2M) {#fold-r1}
+
+rel: derives-from -> [[bsd-h1c2-r1-cf013d9a]]
+
+The report is [[bsd-h1c2-r1-cf013d9a]]; the lead's brief allocated bug-391 to bug-394. Master
+merged with `scripts/merge-master.sh` as `3bcf3d38`; RED `fe82d4bd`; GREEN `90058036`.
+
+- **B1, bug-391 (one forced write).** `compose._forced` is the one replace that backs a copy
+  up: any kind's own `id:` and same-source stamp kept (`adopt`, the uncomposed core and the
+  overlay included) and every `skills:` entry the write drops named with how to bind it. The
+  `core` branch classes by `template_copy_class`, as the uncomposed `--check` does: a copy that
+  differs only in its id and skills lines is current. Real run (throwaway uncomposed project,
+  planted `id: consu/ch-architect`, `skills: [self-audit]` and a body line): `rmx init --force`
+  -> `write …/ch-architect.md (replaced under --force); it drops self-audit from the `skills:`
+  line: bind each in its SKILL.md …; the previous copy is backed up to …`, and the file keeps
+  `id: consu/ch-architect`.
+- **B2, bug-392 (every writer preflighted).** The user-level pair is a `user-command` target
+  (`compose.user_level_targets`, its own `backups/commands/` directory as before), checked and
+  backed up with every other target before any write: `install`, `_install_composed` (`rmx
+  init --no-hooks` included), `install_commands` and `rmx init`'s uncomposed preflight
+  (`compose.uncomposed_init_targets`). `_install_user_level` is gone; `BackupFailed` is also an
+  OSError (AC-14's file passes unchanged). The class check: `compose.place` and the orphan sweep
+  refuse a target no `preflight_targets` call saw (`WriteOutsidePreflight`), and a census test
+  fails a writing call in `compose`, `hooks` or `init_agents` outside the named writers.
+- **S1 (docs).** release-deploy step 6: `--check`, `--apply`, read each remaining `local edit`,
+  `--force` only for the edits being dropped, with the two backup directories. #d8 and the
+  user-level `--check` line name `install-hooks --apply --force` too.
+- **S2, bug-393.** `scripts/template-versions.py --history` records an older release's body
+  before the last row of its version; the seven 0.88.0 bodies are recorded with it (68
+  files, 89 rows). A same-version stale copy reads `stale 1.0.0 (an earlier body) -> 1.0.0`.
+- **S3.** `tests/test_hooks.py::test_template_versions` is in lane-verify's guard list.
+- **S4, bug-394.** An unmarked hook at a name refmatrix writes is `local edit` with the
+  `--force` line and fails `--check`. Survey first (read-only): 0 of the 9 store repos carries
+  one, so no consumer turns red.
+- **M1** one hint on the stale user-level line; **M2** a stale user-level copy is replaced by a
+  plain `--apply` or `rmx init`, backed up.
+
+| test (RED `fe82d4bd`, `h1c2-foldred-fe82d4bd`: 13 failed, 54 passed) | E line |
+|---|---|
+| `test_replace_with_backup[core-force-keeps-id]` | B1: `rmx init --force` reset the project's own id: |
+| `[core-id-skills-only-current]` | B1: a copy differing only in its id and skills lines was rewritten: |
+| `[agent-local-edit-dropped]` | B1: the dropped preload is not named: |
+| `test_every_install_writer_is_preflighted[writers]` | writes outside the preflighted writer and the named non-D8 writers |
+| `[forced]` | a backup=True write is built outside compose._forced (bug-391) |
+| `[unpreflighted]` | module 'refmatrix.compose' has no attribute 'WriteOutsidePreflight' |
+| `test_a_failed_user_level_backup_replaces_nothing[composed-apply]`, `[uncomposed-init]` | B2: a failed user-level backup is a traceback: |
+| `test_a_stale_user_level_copy_is_replaced_by_a_plain_apply` | M1: the stale line repeats its fix |
+| `test_template_versions[seeded-0880]` | S2: no earlier same-version row for 0.88.0's bodies: [...] |
+| `[history-row]` | usage: template-versions.py … (no `--history`) |
+| `test_check_classes[stale-same-version]` | fixture: --history failed: |
+| `test_check_covers_git_hooks[unmarked-at-refmatrix-name]` | S4: an unmarked post-commit passed --check: |
+
+The plants (`[writers-plant]`, `[forced-plant]`) pass at RED: they prove each checker flags
+a planted case.
+
+Verify on GREEN `90058036`, mini lane, `--timeout=900`. The set is 174 files: the six H1.c
+files; every importer of `compose`, `hooks`, `init_agents`, `instructions` and, since the fold
+changes `rmx init`'s preflight, `cli` (147 files); the test-support importers; the nine repo
+guards; and `test_template_versions` (in `test_hooks.py`).
+
+| log | files | result |
+|---|---|---|
+| `h1c2-fold-90058036-A` | the six H1.c files | **694 passed**, 1 skipped (`test_installed_hooks_match_generated`, in a clone) |
+| `h1c2-fold-90058036-B` | 84 of the other 168 | **1580 passed** |
+| `h1c2-fold-90058036-C` | the other 84 | 1936 passed, 1 xpassed, 2 failed: bug-282, the same two `test_mcp_session_pointer` owner-walk cases and E lines (`assert 0 == 2`) as at `cddfb8fb` |
+
+`./scripts/lint-gmd.sh` with `RMX_DEV_PYTHON`: 1493 files, 0 errors, 0 warnings. This
+checkout's `.claude/` re-applied with the fold code (the compiled file carries the two edited
+local skills); `check_artifacts` ok=True.
+
+{#fold-r1-body}
+
 ## Choices for the lead {#choices}
 
 - **The stamp keeps its release** (`adopt`). D7 says the render stamps `<rmx version>+<sha>`;
