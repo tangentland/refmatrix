@@ -988,6 +988,31 @@ def test_a_memory_written_after_the_snapshot_renders_and_counts_in_its_type_limi
     assert "rmx memory list --type feedback --limit 5" in tiny, tiny
 
 
+def test_a_memory_no_route_returns_keeps_its_line(memdir):
+    """19.3 R4 on the real distribution (task 26.7 AC-S1, the live copy 2026-11-30): with the
+    store's facts in the graph, a memory folds only behind a route that returns it. One stored
+    under another type (`curated`, its file says `reference`) and one never bridged (an
+    impression the store lacks) keep a line under a budget that folds everything else; the
+    routable ones fold."""
+    _organise(memdir)
+    for i in range(6):
+        _gm(memdir, "reference", f"reference_r{i}", mtype="reference", body=f"ref {i} " + "r" * 60)
+    _gm(memdir, "reference", "reference_odd", mtype="reference", body="stored as curated")
+    for i in range(3):
+        _gm(memdir, "impressions", f"impression_bsd_i{i}", mtype="impression", body=f"imp {i}")
+    _gm(memdir, "impressions", "impression_bsd_unbridged", mtype="impression", body="absent")
+    mtypes = {f"reference_r{i}": ["reference"] for i in range(6)}
+    mtypes["reference_odd"] = ["curated"]
+    mtypes.update({f"impression_bsd_i{i}": ["impression"] for i in range(3)})
+    _snap(memdir, mtypes=mtypes, scores={"reference_odd": 0.0},
+          type_counts={"reference": 6, "impression": 3, "curated": 1})
+    out = mi.render(memdir, max_chars=400)
+    assert "](reference/reference_odd.md)" in out, out
+    assert "](impressions/impression_bsd_unbridged.md)" in out, out
+    assert "](impressions/impression_bsd_i0.md)" not in out, out
+    assert " reference memories folded — rmx memory list --type reference" in out, out
+
+
 def test_an_unmarked_dir_gets_heads_files_and_save_state_asks_no_daemon(memdir, capsys):
     """bsd-267-early S7 (ADR-0005 #marker): an un-organised write leaves HEAD's file set -- no
     score snapshot, no lock file -- and save-state's index step on it makes no daemon call."""
@@ -1401,16 +1426,20 @@ def test_check_reach_follows_every_printed_route_literally(syn_store):
     snap_path = mem / SNAP
     snap = snap_path.read_text()
     try:
-        # (1) The snapshot says a rest note is a daemon_ops member at the lowest score: the
-        # render folds it behind the subject line, and the store's subject does not return it.
+        # (1) The snapshot says a rest note (no subject, not cited) is a daemon_ops member at
+        # the lowest score; at one char under the full render only it folds, behind the
+        # subject line, and no type route is printed: the store's subject does not return it.
         g = json.loads(snap)
-        ghost = SYN_REST[5]
+        ghost = SYN_REST[14]
         for subj in g["subjects"]:
             if subj["slug"] == "daemon_ops":
                 subj["members"] = sorted(subj["members"] + [ghost])
         g["scores"][ghost] = 0.0
-        mi.write(mem, graph=g, max_chars=REACH_BUDGET)
-        assert ghost not in _ids((mem / "MEMORY.md").read_text())
+        full = len(mi.render(mem, graph=g, max_chars=10 ** 6))
+        mi.write(mem, graph=g, max_chars=full - 1)
+        folded_text = (mem / "MEMORY.md").read_text()
+        assert ghost not in _ids(folded_text), folded_text
+        assert "--type project" not in folded_text, folded_text
         rep = mi.check_reach(mem, root=root)
         assert not rep.ok and rep.missing == [ghost], rep
         # (2) A route that cannot run is a failure naming its command, never "reachable".
@@ -1449,7 +1478,8 @@ def test_recall_pack_prints_each_curated_hook_after_the_regroup(syn_store):
     lines = r.stdout.splitlines()
     for mid, hook in want.items():
         hit = [ln for ln in lines if ln.startswith(f"- {mid} — ")]
-        assert hit and hit[0].startswith(f"- {mid} — {hook}"), (mid, hit)
+        assert hit and hook in hit[0], (mid, hit)
+        assert _word(mid, 6) not in hit[0], ("the first sentence, not the hook", hit)
 
 
 def _save_state(root: Path, mem: Path, *extra: str, timeout: float = 120.0):
@@ -1505,13 +1535,18 @@ def test_the_bridge_renders_from_the_writers_graph_after_its_last_write(syn_fres
     assert snap["no_line"].get(target) == "superseded by feedback_newest", snap["no_line"]
 
 
-@pytest.mark.parametrize("state", ["held-writer", "stopped"])
+@pytest.mark.parametrize("state", ["held-writer", "hung", "down"])
 def test_save_state_is_bounded_when_the_daemon_cannot_answer(tmp_path, state):
     """bsd-267-early B3: the graph call runs once (`retries=0`) inside what save-state's
-    deadline leaves, and the lock wait too. A held writer (the lock-hold fixture: the graph
-    read waits on the writer) and a stopped daemon each give the last snapshot plus the note,
-    within the budget, and the handoff file and the index still land. `--timeout 3` is the
-    command's own budget knob. Mutation: a default `daemon.call` (60 s x 3)."""
+    deadline leaves, and the lock wait too; the handoff file and the index always land within
+    the budget (`--timeout 3`, the command's own knob). A held writer does not stop the read
+    (it is lock-free over the replica: busy is not absent), so the index takes the fresh graph.
+    A daemon that answers nothing -- a real daemon process stopped with SIGSTOP, its socket
+    still accepting -- and a daemon that is down each give the last snapshot plus the note.
+    Mutation: a default `daemon.call` (60 s x 3), killed by the hung case."""
+    import signal
+
+    from refmatrix import daemon as dm
     from tests.held_writer import HeldWriterDaemon
 
     root = Path(os.environ["REFMATRIX_ROOT"])
@@ -1521,27 +1556,34 @@ def test_save_state_is_bounded_when_the_daemon_cannot_answer(tmp_path, state):
     mi.write(mem)
     budget = 3.0
 
-    def run():
+    def run(fresh: bool):
         r, took = _save_state(root, mem, "--no-sync", "--timeout", str(budget), timeout=60.0)
         assert r.returncode == 0, r.stderr[-2000:]
         assert took < budget + 12.0, f"save-state took {took:.1f}s on a {budget}s budget"
         assert list(mem.rglob("savestate_*.md")), "the handoff file was not written"
         text = (mem / "MEMORY.md").read_text()
-        assert "- index note: no daemon graph at the last write" in text, text
-        assert "- **daemon ops** (15 memories)" in text, text
+        if fresh:
+            assert "- index note: " not in text, text
+        else:
+            assert "- index note: no daemon graph at the last write" in text, text
+            assert "- **daemon ops** (15 memories)" in text, text
 
-    if state == "held-writer":
-        from refmatrix import daemon as dm
-
-        with HeldWriterDaemon(root, flush_s=3600.0) as hd:
-            # A replica that lacks the memory partition: the graph read then asks the WRITER,
-            # which the test holds (`_read_with_fallback`), so the call itself must be bounded.
-            assert dm.call(root, "snapshot", {"force": True}, timeout=60).get("ok")
+    if state == "down":
+        run(fresh=False)
+        return
+    with HeldWriterDaemon(root, flush_s=3600.0) as hd:
+        # A replica, so the memory partition resolves without asking the daemon.
+        assert dm.call(root, "snapshot", {"force": True}, timeout=60).get("ok")
+        if state == "held-writer":
             hd.hold()
-            run()
+            run(fresh=True)
             assert hd.is_held()
-    else:
-        run()
+            return
+        os.kill(hd.pid, signal.SIGSTOP)
+        try:
+            run(fresh=False)
+        finally:
+            os.kill(hd.pid, signal.SIGCONT)
 
 
 @pytest.mark.xfail(strict=True, reason="29.5 merge")
