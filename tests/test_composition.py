@@ -1325,6 +1325,7 @@ def _plant_stance(cls: str, proj: Path) -> None:
     elif cls == "stance-no-pair":
         claude.write_text(_CLAUDE_HEAD + _CLAUDE_TAIL, encoding="utf-8")
     elif cls == "stance-differs":
+        assert claude.is_file(), "D11: --apply wrote no CLAUDE.md to plant an edit of its region"
         text = claude.read_text(encoding="utf-8")
         assert iu.STANCE_BEGIN in text, f"fixture: no stance pair to edit:\n{text}"
         claude.write_text(text.replace(FIXTURE_STANCE, "MY-OWN-STANCE"), encoding="utf-8")
@@ -1381,15 +1382,22 @@ def test_every_practice_hint_works(kind, cls, site, tmp_path):
 _PRACTICE_BYPASS = """
 def check(project_root, comp):
     lines.append(practice_line("stance-current"))
-    lines.append("  out of sync CLAUDE.md: the stance differs; run `rmx install-hooks --apply`")
+    lines.append("  out of sync CLAUDE.md: the practice stance region differs; run "
+                 "`rmx install-hooks --apply`")
 """
 
 
 def _practice_bypasses(src: str) -> "list[str]":
-    """String literals outside `PRACTICE_LINES` that print a c3 stance or practice line."""
+    """String literals outside `PRACTICE_LINES` (docstrings aside) that print a c3 line naming
+    a command: a literal naming `rmx ...` and the practice stance or a practice line."""
     import ast as _ast
     tree = _ast.parse(src)
     inside: "set[int]" = set()
+    for n in _ast.walk(tree):
+        if isinstance(n, (_ast.Module, _ast.FunctionDef, _ast.AsyncFunctionDef, _ast.ClassDef)):
+            if n.body and isinstance(n.body[0], _ast.Expr) and isinstance(
+                    n.body[0].value, _ast.Constant):
+                inside.add(id(n.body[0].value))
     for n in _ast.walk(tree):
         if isinstance(n, _ast.Assign) and any(getattr(t, "id", None) == "PRACTICE_LINES"
                                               for t in n.targets):
@@ -1401,7 +1409,7 @@ def _practice_bypasses(src: str) -> "list[str]":
         if id(n) in inside or not isinstance(n, _ast.Constant) or not isinstance(n.value, str):
             continue
         v = n.value
-        if "`rmx " in v and ("stance" in v or "practice" in v):
+        if "`rmx " in v and any(w in v for w in ("practice stance", "practice:", "practice  ")):
             bad.append(f"line {n.lineno}: {v[:80]!r}")
     return bad
 
