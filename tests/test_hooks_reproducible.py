@@ -969,6 +969,258 @@ def test_check_covers_git_hooks(case, request):
         assert _iu.lines_with(out, "pre-push"), f"the unmarked hook is not listed:\n{out}"
 
 
+# ---- bsd-0900 r1 B2 (bug-406) and bug-400: every git-hook hint, followed ---------------------
+#
+# PATTERN hint-route-not-followed (#class-fix): a printed remedy is a claim, so a test follows
+# it. The cases are derived from `hooks.GIT_HOOK_CLASSES`, every class `_check_git_hooks` can
+# print, in both project kinds; a class with no plant fails, and a line printed around the table
+# fails `test_git_hook_hint_guard[source]`. Each routed line is followed literally (`rmx ...` as
+# printed, nothing added) and must turn current: the hook `generated`, or gone when the line
+# says the route removes it, backed up when it says so. A route that names `--force` must need
+# it (bug-400: plain `--apply` writes a missing hook, and `--force` also replaces every other
+# local edit of the project); a route without it must leave the project's other local edit as
+# it was.
+
+import ast as _ast  # noqa: E402
+import inspect as _inspect  # noqa: E402
+import re as _re  # noqa: E402
+
+_GIT_KINDS = ("uncomposed", "composed")
+_OTHER_EDIT = Path(".claude") / "skills" / "self-audit" / "SKILL.md"
+_HINT_RE = _re.compile(r"`(rmx [^`]+)`")
+_MARKED = "#!/usr/bin/env bash\n# refmatrix: {what}\nrmx sync >/dev/null 2>&1 || true\n"
+# bug-408: a composed project renders no commit-msg hook (hooks.install reads the uncomposed
+# artifacts), so the `missing` class cannot be planted there until H1.c3 fixes it
+_COMPOSED_NO_COMMIT_MSG = "bug-408"
+
+
+def _git_line_re(template: str) -> "_re.Pattern":
+    parts = _re.split(r"\{(\w+)\}", template)
+    return _re.compile("^" + "".join(_re.escape(p) if i % 2 == 0 else ".+?"
+                                     for i, p in enumerate(parts)) + "$")
+
+
+def _git_classes_of(line: str) -> "list[str]":
+    return [c for c, t in hooks_mod.GIT_HOOK_LINES.items() if _git_line_re(t).match(line)]
+
+
+def _git_project(kind: str, env: dict, *, git: bool = True, checks: bool = False):
+    root, proj = _iu.sandbox()
+    if git:
+        _subprocess.run(["git", "init", "-q", str(proj)], check=True, capture_output=True,
+                        timeout=10)
+    if kind == "composed":
+        (proj / ".claude").mkdir(parents=True, exist_ok=True)
+        (proj / ".claude" / "rmx-hooks.json").write_text(json.dumps(
+            {"flags": {}, "roster": {"agents": [], "commands": []}}) + "\n")
+    r = _iu.apply_checks(root, **env) if checks else _iu.apply(root, git=True, **env)
+    assert r.returncode == 0, f"fixture: the first --apply failed ({kind}):\n{_iu.out_of(r)}"
+    return root, proj
+
+
+def _plant_git(cls: str, kind: str, env: dict):
+    """(root, project, the planted hook's rel or None, the planted bytes or None, undo) for one
+    class of `_check_git_hooks`."""
+    hooks_dir = Path(".git") / "hooks"
+    if cls == "no-git":
+        root, proj = _git_project(kind, env, git=False)
+        return root, proj, None, None, None
+    root, proj = _git_project(kind, env, checks=cls == "missing")
+    hd = proj / hooks_dir
+
+    def put(name: str, text: str):
+        p = hd / name
+        p.write_text(text)
+        p.chmod(0o755)
+        return f".git/hooks/{name}", p.read_bytes()
+    if cls == "no-hooks-dir":
+        _shutil.rmtree(hd)
+        return root, proj, None, None, None
+    if cls == "generated":
+        return root, proj, ".git/hooks/post-commit", (hd / "post-commit").read_bytes(), None
+    if cls == "unreadable":
+        (hd / "post-commit").chmod(0)
+        return root, proj, ".git/hooks/post-commit", None, lambda: (hd / "post-commit").chmod(
+            0o755)
+    if cls == "local":
+        return (root, proj, *put("pre-push", "#!/bin/sh\necho mine\n"), None)
+    if cls == "local-edit":
+        return (root, proj, *put("post-commit", "#!/bin/sh\necho mine\n"), None)
+    if cls == "not-rendered":
+        return (root, proj, *put("commit-msg", hooks_mod.COMMIT_MSG_HOOK), None)
+    if cls == "not-rendered-edited":
+        return (root, proj, *put("commit-msg", hooks_mod.COMMIT_MSG_HOOK + "echo mine\n"), None)
+    if cls == "unrendered-name":
+        return (root, proj, *put("pre-push", _MARKED.format(what="an older version's hook")),
+                None)
+    if cls == "differs":
+        return (root, proj, *put("post-commit", _MARKED.format(what="refresh after commit")),
+                None)
+    if cls == "missing":
+        p = hd / "commit-msg"
+        assert p.is_file(), (
+            f"plant: --apply rendered no commit-msg hook in a {kind} project though a check is "
+            "compiled and the instructions option is on (task-I1.e D3)")
+        p.unlink()
+        return root, proj, ".git/hooks/commit-msg", None, None
+    pytest.fail(f"no plant for the git-hook class {cls!r}: add one, so its hint is followed")
+
+
+def _git_line(out: str, rel: "str | None") -> "list[str]":
+    if rel is None:
+        return [ln for ln in out.splitlines() if ln.startswith("  git hooks:")]
+    return [ln for ln in out.splitlines()
+            if rel in ln and not ln.lstrip().startswith(("---", "+++"))]
+
+
+def _hook_backups(env: dict) -> "list[Path]":
+    d = Path(env["RMX_HOME"]) / "backups" / "instructions"
+    return sorted(p for p in d.rglob("*") if p.is_file()) if d.is_dir() else []
+
+
+def _follow(root: Path, proj: Path, env: dict, cls: str, rel: "str | None",
+            planted: "bytes | None", line: str) -> None:
+    """Follow every command `line` names, literally, and assert the line turns current."""
+    hints = [h.split()[1:] for h in _HINT_RE.findall(line)]
+    assert hints, f"{cls}: the line names no command: {line}"
+    target = proj / rel if rel else None
+    for args in hints:
+        other = proj / _OTHER_EDIT
+        assert other.is_file(), f"fixture: {_OTHER_EDIT} is not installed"
+        other.write_text(other.read_text().rstrip("\n") + "\nThe project's own line.\n")
+        edited = other.read_bytes()
+        shown = "rmx " + " ".join(args)
+        if "--force" in args:
+            plain = [a for a in args if a != "--force"]
+            r = _iu.rmx(root, *plain, timeout=180, **env)
+            assert r.returncode == 0, f"`rmx {' '.join(plain)}` failed:\n{_iu.out_of(r)}"
+            still = _git_line(_iu.out_of(_iu.check(root, **env)), rel)
+            assert still and cls in _git_classes_of(still[0]), (
+                f"bug-400: the {cls} line names `{shown}`, but `rmx {' '.join(plain)}` already "
+                f"fixes it, and --force also replaces every other local edit:\n{line}")
+        before = _hook_backups(env)
+        r = _iu.rmx(root, *args, timeout=180, **env)
+        assert r.returncode == 0, f"`{shown}` failed:\n{_iu.out_of(r)}"
+        after = _iu.out_of(_iu.check(root, **env))
+        now = _git_line(after, rel)
+        assert not now or _git_classes_of(now[0]) == ["generated"], (
+            f"B2: `{shown}`, which the {cls} line names, left it: {line.strip()}\n---\n"
+            f"{now}")
+        if "removes it" in line:
+            assert not target.exists(), f"B2: `{shown}` did not remove {rel}"
+        else:
+            assert now, f"{cls}: `{shown}` left no line for {rel}:\n{after}"
+        if "backs it up" in line and planted is not None:
+            saved = [p for p in _hook_backups(env) if p not in before
+                     and p.as_posix().endswith(rel) and p.read_bytes() == planted]
+            assert saved, f"B2: `{shown}` promised a backup of {rel}; none holds its bytes"
+        if "--force" not in args:
+            assert other.read_bytes() == edited, (
+                f"`{shown}` replaced the project's other local edit {_OTHER_EDIT}")
+
+
+def _git_cases():
+    out = []
+    for kind in _GIT_KINDS:
+        for cls in hooks_mod.GIT_HOOK_CLASSES:
+            marks = ()
+            if kind == "composed" and cls == "missing":
+                marks = pytest.mark.xfail(strict=True, reason=_COMPOSED_NO_COMMIT_MSG)
+            out.append(pytest.param(kind, cls, id=f"{kind}-{cls}", marks=marks))
+    return out
+
+
+@pytest.mark.parametrize("kind,cls", _git_cases())
+def test_every_git_hook_hint_works(kind, cls, tmp_path):
+    """B2 (bug-406) and bug-400 (#class-fix of PATTERN hint-route-not-followed). Each class of
+    `hooks.GIT_HOOK_CLASSES` is planted in a project of each kind; `--check` prints exactly that
+    class for the planted hook; a line naming no command is current (or names the OS error);
+    every command a line names is followed literally (`_follow`)."""
+    env = {"RMX_HOME": str(tmp_path / "rmxhome")}
+    root, proj, rel, planted, undo = _plant_git(cls, kind, env)
+    try:
+        c = _iu.check(root, **env)
+        out = _iu.out_of(c)
+        lines = _git_line(out, rel)
+        assert len(lines) == 1, f"the {cls} plant did not print one line for {rel}:\n{out}"
+        line = lines[0]
+        assert _git_classes_of(line) == [cls], (
+            f"the {cls} plant printed {_git_classes_of(line)} ({rel}): {line}")
+        if not _HINT_RE.search(line):
+            assert c.returncode == 0 or "Error" in line, (
+                f"the {cls} line fails --check and names no command: {line}\n{out}")
+            return
+        _follow(root, proj, env, cls, rel, planted, line)
+    finally:
+        if undo is not None:
+            undo()
+
+
+_GUARD_CASES = ["source", "plant-bypass", "plant-class-without-plant", "plant-unfollowed-route"]
+_BYPASS_SRC = '''
+def _check_git_hooks(project_root, commit_msg=False):
+    ok, lines = True, []
+    lines.append(_git_hook_line("generated", rel="x"))
+    lines.append(f"  drift     {rel}: a new class printed around the table")
+    return ok, lines
+'''
+
+
+def _table_bypasses(src: str) -> "list[str]":
+    """Every place in `_check_git_hooks` that puts something into its `lines` other than a
+    `_git_hook_line(...)` call (or `_diff_lines(...)` for a diff): `lines.append/insert/extend`,
+    `lines +=`, an assignment to `lines`, and a list in a `return`."""
+    fn = next(n for n in _ast.walk(_ast.parse(src)) if isinstance(n, _ast.FunctionDef)
+              and n.name == "_check_git_hooks")
+
+    def call_of(n, *names) -> bool:
+        return isinstance(n, _ast.Call) and getattr(n.func, "id", None) in names
+
+    def entries_ok(v) -> bool:
+        return isinstance(v, _ast.List) and all(call_of(e, "_git_hook_line") for e in v.elts)
+
+    bad = []
+    for n in _ast.walk(fn):
+        if (isinstance(n, _ast.Call) and isinstance(n.func, _ast.Attribute)
+                and getattr(n.func.value, "id", None) == "lines"):
+            ok = (call_of(n.args[-1], "_git_hook_line") if n.func.attr in ("append", "insert")
+                  else call_of(n.args[-1], "_diff_lines") or entries_ok(n.args[-1]))
+            if not ok:
+                bad.append(f"line {n.lineno}: {_ast.unparse(n)[:90]}")
+        elif isinstance(n, _ast.AugAssign) and getattr(n.target, "id", None) == "lines":
+            if not (call_of(n.value, "_diff_lines") or entries_ok(n.value)):
+                bad.append(f"line {n.lineno}: {_ast.unparse(n)[:90]}")
+        elif isinstance(n, (_ast.Assign, _ast.Return)):
+            values = n.value.elts if isinstance(n.value, _ast.Tuple) else [n.value]
+            for v in values:
+                if isinstance(v, _ast.List) and not entries_ok(v):
+                    bad.append(f"line {n.lineno}: {_ast.unparse(n)[:90]}")
+    return bad
+
+
+@pytest.mark.parametrize("case", _GUARD_CASES)
+def test_git_hook_hint_guard(case, tmp_path):
+    """The class test cannot be skipped. `source`: every line `_check_git_hooks` prints goes
+    through `_git_hook_line` (the table) or `_diff_lines`. Planted must-fail cases: a line
+    printed around the table is found; a class with no plant fails; a line whose route does not
+    fix its state (a marked hook this version does not render, `--apply` named) fails
+    `_follow`."""
+    if case == "source":
+        bad = _table_bypasses(_inspect.getsource(hooks_mod))
+        assert not bad, f"_check_git_hooks prints around GIT_HOOK_LINES: {bad}"
+    elif case == "plant-bypass":
+        assert _table_bypasses(_BYPASS_SRC), "the guard did not find a line printed around it"
+    elif case == "plant-class-without-plant":
+        with pytest.raises(pytest.fail.Exception):
+            _plant_git("no-such-class", "uncomposed", {"RMX_HOME": str(tmp_path / "h")})
+    else:
+        env = {"RMX_HOME": str(tmp_path / "rmxhome")}
+        root, proj, rel, planted, _undo = _plant_git("unrendered-name", "uncomposed", env)
+        fake = f"  drift     {rel}: renders no such hook (`rmx install-hooks --apply`)"
+        with pytest.raises(AssertionError):
+            _follow(root, proj, env, "unrendered-name", rel, planted, fake)
+
+
 # ---- the fold of bsd-i1b1 r1: s-1 (no compiled file) and s-3 (a local unit at a packaged path)
 
 @pytest.fixture(scope="module")
@@ -1544,13 +1796,14 @@ _INSTALL_MODULES = ("compose.py", "hooks.py", "init_agents.py")
 _WRITERS = {
     "compose.py": {"place": "the one writer: preflighted targets only (D8)",
                    "save": "Backup.save, the backup itself",
-                   "write_files": "the orphan sweep: preflighted orphans only"},
+                   # bsd-0900 r1 B2 (bug-406): the sweep left write_files for one function
+                   # that write_files and the git hooks share
+                   "remove_orphans": "the orphan sweep: preflighted orphans only"},
     "hooks.py": {"record_flags": "the flags file (generator state, not a D8 artifact)",
                  "_install_claude_hooks": "settings.json (the generated hook block)",
                  "_install_agent_env": "~/.claude/agent-bashrc.sh and settings env",
                  "_reap_claude_hooks": "settings.json, rmx entries reaped",
-                 "_remove_stale_sidecar": "the wholly generated sidecar, removed",
-                 "_install_git_hooks": "the marked commit-msg the render no longer has, removed"},
+                 "_remove_stale_sidecar": "the wholly generated sidecar, removed"},
     "init_agents.py": {},
 }
 _WRITE_CALLS = ("write_text", "write_bytes", "unlink", "rmdir", "chmod", "rename", "replace",

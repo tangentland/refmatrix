@@ -1236,10 +1236,22 @@ def write_files(project_root: Path, files: "dict[str, bytes]", kinds: "dict[str,
     out = [place(root, rel, root / rel, data, kinds.get(rel, "packaged"), apply=apply,
                  force=force, versions=versions)
            for rel, data in sorted(files.items())]
-    for o in orphans or []:
+    return out + remove_orphans(root, orphans or [], apply=apply, force=force)
+
+
+def remove_orphans(project_root: Path, orphans: "list[Orphan]", *, apply: bool,
+                   force: bool) -> "list[str]":
+    """Remove each orphan (an installed copy the render no longer holds): a stale one always,
+    an edited one only under `--force`, backed up first; each target must have been through
+    `preflight_targets` in this process. The one sweep for `write_files` and the git hooks
+    (`hooks.git_hook_orphans`, bsd-0900 r1 B2, bug-406)."""
+    root = Path(project_root)
+    out: "list[str]" = []
+    for o in orphans:
         target = root / o.rel
         if not o.stale and not force:
-            out.append(f"[yellow]skip[/] {target} ({o.why}, edited: pass --force to remove it)")
+            out.append(f"[yellow]skip[/] {target} ({o.why}; `--force` backs it up, then removes "
+                       "it)")
             continue
         note = ""
         if apply and _key(target) not in _PREFLIGHTED:
