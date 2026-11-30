@@ -1106,13 +1106,25 @@ class WriteOutsidePreflight(RuntimeError):
     bsd-h1c2 r1 B2, bug-392). A defect in the caller, refused before the write."""
 
 
-# Every target a `preflight_targets` call in this process saw (resolved paths): `place` and the
-# orphan sweep write nothing else.
-_PREFLIGHTED: "set[str]" = set()
+# Every target a `preflight_targets` call in this process saw (resolved path -> whether it was
+# checked under `--force`): `place` and the orphan sweep write nothing else, and a forced write
+# only what a forced preflight checked (H1.c3 AC-41, bug-415). Read only through `_preflighted`.
+_PREFLIGHTED: "dict[str, bool]" = {}
 
 
 def _key(target: Path) -> str:
     return str(Path(target).resolve())
+
+
+def _preflighted(target: Path, force: bool) -> bool:
+    """Did a `preflight_targets` call in this process check `target` for a write under `force`?
+    The one check `place` and `remove_orphans` make (bug-392, bug-413). A preflight without
+    `--force` skips a local edit and an edited orphan (no writability check, no backup), so it
+    covers only a write without `--force`; a forced one covers both, since `decide` writes a
+    superset under `--force` (bug-415: a skipped edited orphan was swept by a later forced call
+    in the same process with neither)."""
+    seen = _PREFLIGHTED.get(_key(target))
+    return seen is not None and (seen or not force)
 
 
 def preflight_targets(project_root: Path, targets: list, *, force: bool,
@@ -1175,7 +1187,9 @@ def preflight_targets(project_root: Path, targets: list, *, force: bool,
     session = backup_session(project_root)
     for shown, data, bdir in to_save:
         session.save(shown, data, bdir)
-    _PREFLIGHTED.update(_key(p) for p in seen)
+    for p in seen:
+        k = _key(p)
+        _PREFLIGHTED[k] = _PREFLIGHTED.get(k, False) or force
 
 
 def preflight(project_root: Path, files: "dict[str, bytes]",
@@ -1204,10 +1218,11 @@ def place(project_root: Path, shown: str, target: Path, data: bytes, kind: str, 
     backup raises BackupFailed and the file is unchanged. `mode`: permission bits to add after
     a write (a git hook's execute bits); `backup_dir`: the target's own backup directory (the
     user-level pair). Returns the plan line."""
-    if apply and _key(target) not in _PREFLIGHTED:
-        raise WriteOutsidePreflight(f"{shown}: `place` was asked to write {target}, which no "
-                                    "preflight checked and backed up first (a writer outside "
-                                    "compose.preflight_targets)")
+    if apply and not _preflighted(target, force):
+        raise WriteOutsidePreflight(f"{shown}: `place` was asked to write {target}"
+                                    f"{' under --force' if force else ''}, which no preflight "
+                                    "checked and backed up first (a writer outside "
+                                    "compose.preflight_targets, or one under another --force)")
     current = target.read_bytes() if target.exists() else None
     d = decide(kind, current, data, force, rel=shown, versions=versions)
     if d.action == "ok":
@@ -1290,9 +1305,10 @@ def remove_orphans(project_root: Path, orphans: "list[Orphan]", *, apply: bool,
                        "it)")
             continue
         note = ""
-        if apply and _key(target) not in _PREFLIGHTED:
-            raise WriteOutsidePreflight(f"{o.rel}: the orphan sweep was asked to remove it, "
-                                        "and no preflight saw it")
+        if apply and not _preflighted(target, force):
+            raise WriteOutsidePreflight(f"{o.rel}: the orphan sweep was asked to remove it"
+                                        f"{' under --force' if force else ''}, and no "
+                                        "preflight checked it for that")
         if not o.stale:
             if apply:
                 data = target.read_bytes()
