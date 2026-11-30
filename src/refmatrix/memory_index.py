@@ -1547,6 +1547,14 @@ def _run_route(cmd: str, root: "Path | None", timeout: float) -> "tuple[str | No
     return r.stdout, ""
 
 
+def route_returns(out: str, mid: str, ids: list) -> bool:
+    """Whether a route's printed output returns memory `mid`: its full name, or one of its
+    entity ids, as a whole token (bsd-267-early B6: a name the table cut to `…` is not it)."""
+    if re.search(rf"(?<![\w.-]){re.escape(mid)}(?![\w.-])", out):
+        return True
+    return any(re.search(rf"(?<!\d){int(i)}(?!\d)", out) for i in ids)
+
+
 def check_reach(memdir: Path, *, root: "Path | None" = None,
                 timeout: float = REACH_COMMAND_TIMEOUT_S) -> Reach:
     """19.3 R4, executed: a memory on disk is reachable iff an inline line names it, or a route
@@ -1577,12 +1585,8 @@ def check_reach(memdir: Path, *, root: "Path | None" = None,
         if out is None:
             failed.append((cmd, why))
             continue
-        for mid in disk:
-            if mid in returned:
-                continue
-            if re.search(rf"(?<![\w.-]){re.escape(mid)}(?![\w.-])", out) or any(
-                    re.search(rf"(?<!\d){i}(?!\d)", out) for i in ids.get(mid, [])):
-                returned.add(mid)
+        returned.update(mid for mid in disk
+                        if mid not in returned and route_returns(out, mid, ids.get(mid, [])))
     missing = sorted(m for m in disk if m not in inline and m not in returned
                      and m not in exempt)
     return Reach(ok=not missing and not failed, missing=missing, exempt=dict(sorted(exempt.items())),

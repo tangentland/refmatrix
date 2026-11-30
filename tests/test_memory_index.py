@@ -1447,10 +1447,9 @@ def test_check_reach_follows_every_printed_route_literally(syn_store):
         rep = mi.check_reach(mem, root=mem / "MEMORY.md")
         assert not rep.ok and len(rep.failed) == len(rep.commands), rep
         assert all(cmd.startswith("rmx memory ") and why for cmd, why in rep.failed), rep
-        # (3) A type route's `--limit` short by one. `rmx memory list` orders by entity id, so
-        # the row it drops is the type's highest id: the plant takes a route whose highest-id
-        # memory is folded, keeps a line, and no live subject returns -- then exactly it is
-        # missing.
+        # (3) A type route's `--limit` short by one: the plant runs the route at its limit and
+        # one under it, and the one memory the short output loses -- folded, keeping a line, no
+        # live subject's member -- is what check_reach must name.
         g = _graph(root, part)
         mi.write(mem, graph=g, max_chars=600)
         idx = mem / "MEMORY.md"
@@ -1458,20 +1457,27 @@ def test_check_reach_follows_every_printed_route_literally(syn_store):
         inline = _ids(text)
         live_members = {m for sj in g["subjects"] if not sj["stale"] and sj["scope"] != "pattern"
                         for m in sj["members"]}
+        disk = {e.id for e in mi.collect(mem)}
         plant = None
         for ln in text.splitlines():
             rm = mi.ROUTES["type-fold"].match(ln)
             if not rm:
                 continue
-            rows = [(max(v), n) for n, v in g["ids"].items() if rm["type"] in g["mtypes"][n]]
-            top = max(rows)[1]
-            if top not in inline and top not in SYN_NO_LINE and top not in live_members:
-                plant = (ln, top)
+            n = int(rm["k"])
+            short_cmd = rm["cmd"].rsplit(" ", 1)[0] + f" {n - 1}"
+            full_out, why_full = mi._run_route(rm["cmd"], root, 120.0)
+            short_out, why_short = mi._run_route(short_cmd, root, 120.0)
+            assert full_out is not None and short_out is not None, (why_full, why_short)
+            lost = [m for m in sorted(disk) if mi.route_returns(full_out, m, g["ids"].get(m, []))
+                    and not mi.route_returns(short_out, m, g["ids"].get(m, []))]
+            assert len(lost) == 1, (short_cmd, lost, short_out[-1500:])
+            if (lost[0] not in inline and lost[0] not in SYN_NO_LINE
+                    and lost[0] not in live_members):
+                plant = (ln, ln.replace(rm["cmd"], short_cmd), lost[0])
                 break
-        assert plant, f"no type route whose last row is a folded memory: {text}"
-        ln, top = plant
-        n = int(ln.rsplit(" ", 1)[1])
-        idx.write_text(text.replace(ln, ln.rsplit(" ", 1)[0] + f" {n - 1}"))
+        assert plant, f"no type route whose cut row is a folded memory: {text}"
+        ln, short_ln, top = plant
+        idx.write_text(text.replace(ln, short_ln))
         rep = mi.check_reach(mem, root=root)
         assert not rep.ok and rep.missing == [top], (top, rep)
     finally:
