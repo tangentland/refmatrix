@@ -3086,7 +3086,7 @@ def failure_report(root: Path) -> "tuple[list[str], list[str]]":
 
 def practice_lines(root: "Path | str", raw: str) -> "list[str]":
     """D14's SessionStart line (`practices.practice_lines`): what `rmx rules fire --event
-    SessionStart` prints after the failure report. Amendment 2 of build-h1c3 (ruling (d)): the
-    call in `rules_fire` is added after 29.5 moves cli.py into its package."""
+    SessionStart` prints after the failure report (`cli/admin_cmds.py` `rules_fire`, wired
+    after 29.5 moved cli.py into its package: amendment 2 of build-h1c3, ruling (d))."""
     from refmatrix import practices
     return practices.practice_lines(root, raw)

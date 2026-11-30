@@ -339,7 +339,7 @@ class Report:
     def as_dict(self) -> dict:
         return {"event": self.event, "ran": len(self.results), "next": self.next,
                 "passed": [r.id for r in self.results if r.outcome == "pass"],
-                "skipped": [{"id": r.id, "why": r.why} for r in self.skipped],
+                "skipped": [{"id": r.id, "on": r.on, "why": r.why} for r in self.skipped],
                 "failed": [{"id": r.id, "on": r.on, "outcome": r.outcome, "why": r.why,
                             "text": r.text, "stderr": r.stderr,
                             "seconds": round(r.seconds, 3)} for r in self.failed]}

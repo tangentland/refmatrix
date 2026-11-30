@@ -450,6 +450,13 @@ INSTALL_LINES: "dict[str, tuple[str, tuple[str, ...]]]" = {
                    "not failed; `rmx init --force` backs it up, then replaces it):", _UNCOMPOSED),
     "no-flags": ("no {rel} — run `rmx install-hooks --apply` (this records the generator flags "
                  "--check needs)", _UNCOMPOSED),
+    # `rmx init` in a home directory that is no project (bsd-h1c1 c-M2, L334): refused, naming
+    # the route to user-level hooks (`cli/ingest_cmds.py` `init`, after 29.5's move)
+    "init-at-home": ("rmx init: {where} is the user's home directory, not a project: rmx init "
+                     "composes a project's agents and commands and never writes them into "
+                     "~/.claude/agents or ~/.claude/commands. Run rmx init in a project "
+                     "directory; `rmx install-hooks --scope user` installs the user-level "
+                     "hooks", ("home",)),
     # the user-level pair, printed (never failed) in both kinds, the route by kind
     "user-not-installed": ("  not installed {rel} (user-level; {route} installs it)",
                            ("user-level",)),
