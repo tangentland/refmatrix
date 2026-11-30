@@ -585,6 +585,11 @@ _TABLE = {
 }
 
 
+# L241's semver: a packaged check bumped since 1.0.0 (process-v2-texts: seen-failing's text
+# names the short-name table row).
+_CHECK_VERSION = {"seen-failing": "1.1.0"}
+
+
 @pytest.mark.repo_guard
 @pytest.mark.parametrize("uid", list(_TABLE))
 def test_first_checks_table(uid):
@@ -603,7 +608,8 @@ def test_first_checks_table(uid):
     assert unit.spec.get("on") == on, (uid, unit.spec.get("on"))
     fm, _ = iu.frontmatter(p)
     if d.startswith("src/"):
-        assert (fm.get("metadata") or {}).get("version") == "1.0.0", (uid, fm.get("metadata"))
+        want_v = _CHECK_VERSION.get(uid, "1.0.0")
+        assert (fm.get("metadata") or {}).get("version") == want_v, (uid, fm.get("metadata"))
     else:
         run = str(unit.spec["run"])
         paths = [t for t in re.split(r"[\s'\"]+", run) if "/" in t and not t.startswith("-")]

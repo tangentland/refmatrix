@@ -519,36 +519,6 @@
     {
       "bind": [
         {
-          "event": "PostToolUse",
-          "match": {
-            "command": "git +(-C +\\S+ +)?commit( |$)"
-          },
-          "prefilter": " commit",
-          "tool": "Bash"
-        },
-        {
-          "event": "PostToolUse",
-          "match": {
-            "command": "git +(-C +\\S+ +)?merge( |$)"
-          },
-          "prefilter": " merge",
-          "tool": "Bash",
-          "unless": "git +(-C +\\S+ +)?merge +--(abort|quit)"
-        }
-      ],
-      "census": [],
-      "id": "handoff-ac",
-      "kind": "check",
-      "on": "commit",
-      "priority": 20,
-      "run": "rmx rules builtin handoff-ac",
-      "sha": "80db56c7eae111cc4e9603d499bb5dfea9486170c13b1e200d26c285802a4eb7",
-      "source": "refmatrix/templates/checks/handoff-ac.md",
-      "text": "An open row this commit adds or changes in `workflow/bug_registry.md` or `workflow/bullshit/OPEN.md` that hands its work to another task names the receiving acceptance criterion as `[[<spec-id>#<ac-anchor>]]`: in the registry's Status cell (`open → [[spec#ac]]`), in OPEN.md's `owner / next` cell. The section that anchor labels names the row's id. A registry row hands off when its Status or Fix cell says owner, fold into, handed to or another task's area; an OPEN.md row when its level reads `handed off`. A hand-off with no AC in the receiving spec has an owner on paper and no test anywhere.\n\nFix: write the AC in the receiving spec, naming the row's id, and link it from the row; or keep the work in the row's own task and drop the hand-off wording."
-    },
-    {
-      "bind": [
-        {
           "event": "PreToolUse",
           "match": {
             "command": "^([A-Za-z_][A-Za-z0-9_]*=[^\\s;&|]*\\s+)*([^\\s=;&|]*/)?rmx(\\s+--?[A-Za-z][A-Za-z0-9_-]*(=\\S+|\\s+[^-\\s;&|]\\S*)?)*?\\s+hub\\s+start(?=\\s|$|[;&|)])"
@@ -779,38 +749,6 @@
       "sha": "0954edc5f62e4c040f4457b48a27f929a9c3017881cf16e1391d386cafe141e0",
       "source": "refmatrix/templates/practices/tdd/triggers/mutation-loop-gate.md",
       "text": "Before an in-place edit of a tracked file:\n\n1. **Commit first.** The commit holds the fix and the tests; the restore is `git checkout`.\n   Check the source is clean before mutating and that the fix is back after each restore.\n2. **Only the `src` change,** one mutation at a time, each its own commit or patch.\n3. **Run the file that holds the named killing test,** not the whole verify set, under a\n   timeout: a mutant must FAIL a test, never hang it. A mutant that survives its file is\n   re-run once on the full verify set before it is reported as a survivor.\n4. **Restore in its own command** (`git checkout -- <file>`), never chained after the run, and\n   show the tree is clean.\n5. **Clear compiled caches** (for example `__pycache__`) after each batch: a same-length edit\n   leaves a stale cache that shadows the source.\n6. **Log every mutant** (file, mutation, killing test, log name) in the mutation table.\n\nThen retry the call."
-    },
-    {
-      "bind": [
-        {
-          "event": "PostToolUse",
-          "match": {
-            "command": "git +(-C +\\S+ +)?commit( |$)"
-          },
-          "prefilter": " commit",
-          "tool": "Bash"
-        },
-        {
-          "event": "PostToolUse",
-          "match": {
-            "command": "git +(-C +\\S+ +)?merge( |$)"
-          },
-          "prefilter": " merge",
-          "tool": "Bash",
-          "unless": "git +(-C +\\S+ +)?merge +--(abort|quit)"
-        }
-      ],
-      "census": [
-        "R058"
-      ],
-      "id": "never-red",
-      "kind": "check",
-      "on": "merge",
-      "priority": 20,
-      "run": "rmx rules builtin never-red",
-      "sha": "e641dcd3e26cbc15abd990c5dea7d829bb7c4d4c69909239b97af8804ff50687",
-      "source": "refmatrix/templates/practices/tdd/checks/never-red.md",
-      "text": "Every `xfail` the merged branch adds carries `strict=True` and a `reason` naming a `bug-NNN` that has a row in `workflow/bug_registry.md`. A failing test is fixed or marked so; nothing stays red across releases.\n\nFix: `@pytest.mark.xfail(strict=True, reason=\"bug-NNN: ...\")` with the registry row."
     },
     {
       "bind": [
@@ -1264,41 +1202,9 @@
       "on": "merge",
       "priority": 20,
       "run": "rmx rules builtin seen-failing",
-      "sha": "09631ea3b38ee7cfd56146d90d40c8cb8b9f0ffe7ceb3ca6225849417b18c734",
+      "sha": "d60e18bbdc4797eaca09f26de94c85f19b2009ed0a3b7df8725d5391d1dc4ab8",
       "source": "refmatrix/templates/practices/tdd/checks/seen-failing.md",
-      "text": "Each test the merged branch adds is named, with its E line, in the merge message or a summary the branch adds: `<file>::<test> E <error>` on one line (a renamed or strict-xfail test: with its reason). A test never seen failing may not be able to fail.\n\nFix: run the new test at the base and copy its E line into the summary (one line, or a notes table row with its full node id)."
-    },
-    {
-      "bind": [
-        {
-          "event": "PostToolUse",
-          "match": {
-            "command": "git +(-C +\\S+ +)?commit( |$)"
-          },
-          "prefilter": " commit",
-          "tool": "Bash"
-        },
-        {
-          "event": "PostToolUse",
-          "match": {
-            "command": "git +(-C +\\S+ +)?merge( |$)"
-          },
-          "prefilter": " merge",
-          "tool": "Bash",
-          "unless": "git +(-C +\\S+ +)?merge +--(abort|quit)"
-        }
-      ],
-      "census": [
-        "R144"
-      ],
-      "id": "self-audit-section",
-      "kind": "check",
-      "on": "merge",
-      "priority": 20,
-      "run": "rmx rules builtin self-audit-section",
-      "sha": "a98bb0b866efcde9a5d4a0828bee7ff7259557c8850f0bac5d2cccb93b034594",
-      "source": "refmatrix/templates/checks/self-audit-section.md",
-      "text": "A merge's message, or a summary file the merged branch adds, holds the self-audit lines of `workflow/SELF_AUDIT.md` #form: `1 real:` through `10 power:`, each answered with evidence. An unanswered question blocks the merge.\n\nFix: answer the ten questions in the branch's summary, or in the merge message."
+      "text": "Each test the merged branch adds is named, with its E line, in the merge message or a summary the branch adds: `<file>::<test> E <error>` on one line (a renamed or strict-xfail test: with its reason). A test never seen failing may not be able to fail.\n\nFix: run the new test at the base and copy its E line into the summary (one line, a notes table row with its full node id, or a table row with its short name where the row or its section names the file)."
     },
     {
       "bind": [

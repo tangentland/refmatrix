@@ -1076,7 +1076,7 @@ _TDD_SLOTS = {"stance": "stance.md",
               "test-authoring": "none: H1.d (the test-discipline rule and its guard)",
               "dispatch": ["dispatch-red-green", "dispatch-red-green-gate"],
               "proof": ["mutation-loop", "mutation-loop-gate", "commit-before-mutation"],
-              "completion": ["never-red", "seen-failing"]}
+              "completion": ["seen-failing"]}    # never-red retired (process v2)
 
 
 def test_practice_tdd_names_its_slots():

@@ -333,6 +333,10 @@
       {
         "sha": "d444ecbd37f2adbb1a9a7e7441a1df0a964980eafc46f39f4450d47afbe81d63",
         "version": "1.0.0"
+      },
+      {
+        "sha": "27c39e254eedaf55d3240807f662fcc2f26ce6f784730169e30e6ce3718a2cfc",
+        "version": "1.1.0"
       }
     ],
     "practices/tdd/practice.md": [
@@ -347,6 +351,10 @@
       {
         "sha": "93698548109a72ce0288720772300524bff7fb5f06c6651b953bcf05dcb1a7e2",
         "version": "1.2.0"
+      },
+      {
+        "sha": "7e3ef6f838e6b6c66b86b57ece6077576dc7bed72b785fcca8e243c7e3a33bc1",
+        "version": "1.3.0"
       }
     ],
     "practices/tdd/skills/dispatch-red-green/SKILL.md": [

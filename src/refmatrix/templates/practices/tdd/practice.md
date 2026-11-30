@@ -5,7 +5,7 @@ title: "Practice pack practice/tdd: the TDD stance, its slots and its units"
 tags: [practice-pack, practice-tdd, instruction-units, manifest]
 metadata:
   node_type: manifest
-  version: 1.2.0
+  version: 1.3.0
   practice: tdd
 practice:
   slots:
@@ -14,7 +14,7 @@ practice:
     test-authoring: "none: H1.d (the test-discipline rule and its guard)"
     dispatch: [dispatch-red-green, dispatch-red-green-gate]
     proof: [mutation-loop, mutation-loop-gate, commit-before-mutation]
-    completion: [never-red, seen-failing]
+    completion: [seen-failing]
 ---
 
 # practice/tdd {#root}
@@ -40,7 +40,7 @@ rel: derives-from -> [[task-I1.c-first-denies#d2]]
 | `test-authoring` | the test-discipline rule and its guard | empty: H1.d |
 | `dispatch` | [[#dispatch-red-green]], [[#dispatch-red-green-gate]] | filled (task-I1.d) |
 | `proof` | [[#mutation-loop]], [[#mutation-loop-gate]], [[#commit-before-mutation]] | filled (deny: task-I1.c; skill and gate: task-I1.d) |
-| `completion` | [[#never-red]], [[#seen-failing]] | filled (task-I1.e) |
+| `completion` | [[#seen-failing]] | filled (task-I1.e; never-red retired by process v2) |
 
 An empty slot is named in the slot map with its reason (`"none: <reason>"`) and printed by
 `--check`; it is never inferred. Until a stack pack supplies the values these units need
@@ -90,11 +90,6 @@ at the first Agent call of a context (`triggers/dispatch-red-green-gate.md`).
 
 Slot `proof`. The inject that gives the `mutation-loop` skill's `#checklist` at the first
 in-place edit of a file outside `tests/` (`triggers/mutation-loop-gate.md`).
-
-### never-red {#never-red}
-
-Slot `completion`. The check (on merge) that no test stays red: an xfail is strict and names
-its bug (`checks/never-red.md`, task-I1.e).
 
 ### seen-failing {#seen-failing}
 
