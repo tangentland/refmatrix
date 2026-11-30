@@ -80,7 +80,7 @@ in H1.c3's set, so it is a question to the lead, not an edit here. {#bug-418-bod
 7 loud:     forced unknown builtin -> exit 1, stderr "rules builtin nope: no builtin check 'nope'"
 8 handoff:  untouched open rows that read as hand-offs with no AC -> the lead (replay #handoff-check); seen-failing.md text -> the lead (H1.c3's set)
 9 measure:  none: no performance number
-10 power:   test_builtin[handoff-ac/registry-prose-handoff] fails at f5653748 (no such check; let through); must-fail: the omitting case's #files section names bug-001 outside the AC
+10 power:   test_builtin[handoff-ac/registry-prose-handoff] fails at f5653748: E "M10: handoff-ac/registry-prose-handoff was let through (exit 0)" (and registry-link-omits-the-row, registry-link-unresolved, open-md-handed-off-no-link, fixed-is-reachable/sha-not-ancestor-after-a-comment the same; test_first_checks_table[handoff-ac] E "#checks: ...handoff-ac.md does not exist"); test_builtin[seen-failing/test-named-e-none] and [...-in-table-row-e-dash] fail at 5df55176: E "M10: ... was let through (exit 0)"; never-red's two cases pass at base too (never-red was not broken); must-fail: the omitting case's #files section names bug-001 outside the AC
 ```
 
 {#self-audit-body}
