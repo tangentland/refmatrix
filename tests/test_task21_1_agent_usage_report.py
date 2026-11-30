@@ -264,7 +264,7 @@ def _reader_modules() -> list[Path]:
     --agent-usage report (wherever it lives), 19.2's fold module and 21.4's draw script. 19.2
     and 21.4 are not built at this HEAD; the globs pick them up once they exist."""
     out = []
-    for p in sorted((REPO / "src" / "refmatrix").glob("*.py")):
+    for p in sorted((REPO / "src" / "refmatrix").rglob("*.py")):
         txt = p.read_text()
         if "agent_usage" in txt or "agent-usage" in txt or "recall-events.jsonl" in txt:
             out.append(p)

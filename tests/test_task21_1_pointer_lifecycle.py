@@ -776,7 +776,7 @@ def test_ac4b_xii_c_one_hook_envelope_reader():
     """AC-4b (xii)(c) (round-8 #nm-4; round-9 #s9-4). RED at HEAD: `cli.focus_hook`,
     `cli._resolve_query` and `scan.read_stdin_prompt` parse their own envelopes; scan.py holds
     the constant "user_prompt"; the two prompt reads above are private."""
-    files = [SRC_PKG / "cli.py", SRC_PKG / "scan.py"]
+    files = [*sorted((SRC_PKG / "cli").glob("*.py")), SRC_PKG / "scan.py"]
     parses = [s for f in files for s in stdin_json_parses(f) if s[1] != "read_hook_envelope"]
     user_prompt = sorted(
         f"{p.relative_to(h.SRC)}:{n.lineno}" for p in _src_modules() if p.name != "stm.py"

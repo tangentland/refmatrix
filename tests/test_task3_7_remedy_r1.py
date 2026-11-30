@@ -152,7 +152,7 @@ def test_one_resolver_is_shared_by_the_cli_and_the_verbs():
     for p in _SRC.rglob("*.py"):
         defined |= {f.name for f in ast.parse(p.read_text()).body
                     if isinstance(f, ast.FunctionDef)}
-    common = (_callees(_SRC / "cli.py", "_resolve_partition")
+    common = (_callees(_SRC / "cli" / "__init__.py", "_resolve_partition")
               & _callees(_SRC / "verbs.py", "project_partition")) & defined
     common -= {"store_name", "default_partition_name", "_root"}
     assert common, "cli._resolve_partition and verbs.project_partition share no resolver"

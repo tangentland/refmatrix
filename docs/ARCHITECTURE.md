@@ -16,7 +16,7 @@ rel: related-to -> [[PERFORMANCE]]
 ```
 ┌──────────────────────────────────────────────────────────────────────┐
 │                     CLI / Hook Surface                               │
-│   cli.py · hooks.py                                                  │
+│   cli/ (package) · hooks.py                                          │
 └───────────────────────────────┬──────────────────────────────────────┘
                                 │
 ┌───────────────────────────────┴──────────────────────────────────────┐
@@ -63,7 +63,7 @@ rel: related-to -> [[PERFORMANCE]]
 | `telemetry.py`      | JSONL query log (`query.log`)                               | `log_query`, `summarize`                          |
 | `daemon.py`         | Per-store Unix-socket server; OPS dispatch                  | `Daemon`, `ping`, `call`, `spawn_daemon`          |
 | `hooks.py`          | Git + Claude Code hook installer                            | `install`                                         |
-| `cli.py`            | Click CLI ([[#cli-hook-surface]]: generated tree); daemon lifecycle | `main`                                     |
+| `cli/`              | Click CLI package: the core `__init__.py` and one `<area>_cmds.py` member per command area (ADR 0006; map `tools/split_maps/cli.json`); [[#cli-hook-surface]]: generated tree | `main`, `cli_entry` |
 
 ## Dependency flow {#dependency-flow}
 
@@ -556,7 +556,7 @@ rmx
 `llm-tldr` produces `.tldr/cache/`. refmatrix:
 
 - **Reads** `metadata.json` and `call_graph.json` (`ingest.py:40-48`).
-- **Shells out** to `tldr warm` from `rmx tldr-warm` (`cli.py:1425`).
+- **Shells out** to `tldr warm` from `rmx tldr-warm` (`cli/ingest_cmds.py`, `tldr_warm`).
 - **Augments** with 5 ingest passes tldr does not perform (Python AST, ADR,
   markdown semantics, plan-doc `specifies`, GMD).
 - **Stages** tldr's per-unit semantic dump into the entity `meta` JSON blob
