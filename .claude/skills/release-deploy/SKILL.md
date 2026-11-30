@@ -6,7 +6,7 @@ tags: [instruction-unit, skill, release, deploy, local]
 metadata:
   node_type: skill
 name: release-deploy
-description: "Cut a refmatrix release (the version bump, step 1b's findings-ledger walk, the gate by E line) and deploy it to ~/refmatrix (status first, fast-forward, relaunch, version, fleet, hooks, /mcp, the stderr read, the live check)."
+description: "Cut a refmatrix release (the version bump, step 1b's findings-ledger walk, the flow report, the gate by E line, the user's go / no-go) and deploy it to ~/refmatrix (status first, fast-forward, relaunch, version, fleet, hooks, /mcp, the stderr read, the live check)."
 unit:
   kind: skill
   bind:
@@ -57,13 +57,22 @@ shipped: it names this workstation's deploy tree. {#lead}
    open `CLASS-FIX` row (a pattern's class fix, due before the next release, L382).
 3. **The commit body** states the counts (closed this release, still open) and the lines of
    `python3 scripts/bsd-tally.py` (it exits 1 on an unfilled or contradictory cell).
-4. **The gate on merged `master`:** major -> the full suite (the `rmxtest7` slot); minor -> the
-   verify set. Compare failures by E line with the previous release's log.
+4. **The flow report** (a measure, not a guard; L384) in the same body: the (overhead + tests) :
+   code ratio by L384's definition, and per task the agents, lane runs, review passes and wall
+   time (launch ledger, lane logs).
+5. **The gate on merged `master`:** major -> the full suite (the `rmxtest7` slot); minor -> the
+   verify set (`LANE_GUARDS=1`). Compare failures by E line with the previous release's log. The
+   release's ch-bsd pass runs over the range beside it (`bsd-pass`, L387).
+6. **The user's go / no-go** (L388) before any deploy, on one list: the release pass's
+   findings, the suite's failures by E line, the bug rows opened since the last release, each
+   with its consequence and your recommendation. No go, no deploy.
 
 Then retry the edit.
 
 ## Deploy checklist {#checklist-deploy}
 
+0. **The user's go** on this release's list (`#checklist-release` item 6, L388): no go, no
+   deploy.
 1. **First** `git -C ~/refmatrix status --short`: name every file that differs; the deploy tree
    is never edited in place (Q57 = b).
 2. `git -C ~/refmatrix pull --ff-only origin master` (a committed `master` sha only).

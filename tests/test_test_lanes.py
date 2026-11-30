@@ -215,15 +215,18 @@ class _Slots:
             (self.homes / u / "tmp").mkdir()
 
     def run(self, repo: Path, ref: str, name: str, *args: str, group: str,
-            runner: "str | None" = None) -> "subprocess.CompletedProcess":
+            runner: "str | None" = None,
+            guards: "str | None" = None) -> "subprocess.CompletedProcess":
         env = {k: v for k, v in os.environ.items()
-               if k not in ("LANE_GROUP", "LANE_RUNNER", "LANE_MAX_PER_REPO")}
+               if k not in ("LANE_GROUP", "LANE_RUNNER", "LANE_MAX_PER_REPO", "LANE_GUARDS")}
         env["PATH"] = f"{self.bindir}{os.pathsep}{env.get('PATH', '')}"
         # Never the real sudo: with it, a FULL call would take the real full-suite slot.
         assert shutil.which("sudo", path=env["PATH"]) == str(self.bindir / "sudo")
         env.update(LANE_GROUP=group, LANE_HOLD_ROOT=str(self.holds), LOCAL_LANE_WAIT_S="0")
         if runner is not None:
             env["LANE_RUNNER"] = runner
+        if guards is not None:
+            env["LANE_GUARDS"] = guards
         try:
             return subprocess.run([str(_LOCAL_LANE), str(repo), ref, name, *args],
                                   capture_output=True, text=True, env=env,
@@ -379,18 +382,25 @@ _GUARDS_LINE_FILE = "# local-lane repo guards added: 1 by scripts/repo-guards.py
 _GUARDS_LINE_NODE = "# local-lane repo guards added: 0 (node-only run: not a verify run)"
 _GUARDS_LINE_NAMED = "# local-lane repo guards added: 0 by scripts/repo-guards.py"
 _GUARDS_LINE_FILTERED = "# local-lane repo guards added: 0 (filtered run: not a verify run)"
+_GUARDS_LINE_TASK = "# local-lane repo guards added: 0 (a task run: LANE_GUARDS=1 adds them)"
 
 
-@pytest.mark.parametrize("named,added,tally,line2", [
-    (("tests/test_trivial.py",), True, "2 passed", _GUARDS_LINE_FILE),
-    (("tests/test_trivial.py", "tests/test_guard_case.py"), False, "3 passed", _GUARDS_LINE_NAMED),
-    ((_TRIVIAL_NODE, "-x"), False, "1 passed", _GUARDS_LINE_NODE),
-    ((_TRIVIAL_NODE, "tests/test_plain_case.py"), True, "3 passed", _GUARDS_LINE_FILE),
-    (("tests/test_trivial.py", "-k", "nothing"), False, "1 passed", _GUARDS_LINE_FILTERED),
-], ids=["guard-not-named", "guard-file-named", "node-only", "node-and-file", "filtered"])
-def test_a_slot_run_carries_every_marked_repo_guard(tmp_path, named, added, tally, line2):
-    """bug-417: whatever files a group run names, the slot's pytest also gets every test marked
-    `repo_guard` at the run's sha (`scripts/repo-guards.py`), so a verify set cannot omit a
+@pytest.mark.parametrize("named,guards,added,tally,line2", [
+    (("tests/test_trivial.py",), None, False, "1 passed", _GUARDS_LINE_TASK),
+    (("tests/test_trivial.py",), "1", True, "2 passed", _GUARDS_LINE_FILE),
+    (("tests/test_trivial.py", "tests/test_guard_case.py"), "1", False, "3 passed",
+     _GUARDS_LINE_NAMED),
+    ((_TRIVIAL_NODE, "-x"), "1", False, "1 passed", _GUARDS_LINE_NODE),
+    ((_TRIVIAL_NODE, "tests/test_plain_case.py"), "1", True, "3 passed", _GUARDS_LINE_FILE),
+    (("tests/test_trivial.py", "-k", "nothing"), "1", False, "1 passed", _GUARDS_LINE_FILTERED),
+], ids=["task-run", "guard-not-named", "guard-file-named", "node-only", "node-and-file",
+        "filtered"])
+def test_a_slot_run_carries_every_marked_repo_guard(tmp_path, named, guards, added, tally,
+                                                     line2):
+    """Process v2 (the verification is the release's): a task run adds no repo guard unless
+    it opts in with `LANE_GUARDS=1`, and its log's second line says so (`task-run`).
+    bug-417, with `LANE_GUARDS=1`: whatever files a group run names, the slot's pytest also
+    gets every test marked `repo_guard` at the run's sha (`scripts/repo-guards.py`), so a verify set cannot omit a
     repo-wide guard; a guard whose file the run already names is not passed twice.
     Amendment 3: a run whose args name no whole file (node ids only: a red, mutant or
     seen-failing run, seconds long) gets none, and the log's second line says why; a run that
@@ -408,8 +418,8 @@ def test_a_slot_run_carries_every_marked_repo_guard(tmp_path, named, added, tall
     _git(tree, "commit", "-q", "-m", "guard fixture")
     sha = _git(tree, "rev-parse", "HEAD")
     slots = _Slots(tmp_path)
-    name = f"guards-{len(named)}-{int(added)}"
-    r = slots.run(tree, sha, name, *named, group="A")
+    name = f"guards-{len(named)}-{int(added)}-{guards or 'task'}"
+    r = slots.run(tree, sha, name, *named, group="A", guards=guards)
     assert r.returncode == 0, (r.stdout + r.stderr)[-3000:]
     cmd = slots.slot_calls()[0][1]
     node = "tests/test_guard_case.py::test_reads_the_tree"
@@ -437,7 +447,7 @@ def test_a_run_whose_repo_guards_cannot_be_listed_does_not_run(tmp_path):
     _git(tree, "commit", "-q", "-m", "an unparsable marked guard")
     sha = _git(tree, "rev-parse", "HEAD")
     slots = _Slots(tmp_path)
-    r = slots.run(tree, sha, "guards-unlisted", "tests/test_trivial.py", group="A")
+    r = slots.run(tree, sha, "guards-unlisted", "tests/test_trivial.py", group="A", guards="1")
     assert r.returncode == 2 and "DID NOT RUN" in r.stderr, \
         f"exit {r.returncode}:\n{(r.stdout + r.stderr)[-3000:]}"
     assert "repo-guards: tests/test_broken_guard.py does not parse at" in r.stderr, r.stderr

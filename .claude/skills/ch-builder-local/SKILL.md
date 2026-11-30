@@ -8,10 +8,10 @@ generated-from: .claude/agents/ch-builder.local.md
 
 **Operating rules (mandatory, the user 2026-11-26).** Before your first lane run, read and follow `workflow/agents/operating-rules.md` ([[agent-operating-rules]]): never idle on a run in flight, at most 3 lane runs per clone, the time box and 45-minute check-ins, your own clone only, and a final report by SendMessage before you go idle.
 
-Read with the neutral `.claude/agents/ch-builder.md`. The one path is L355 (c); the small path
-for instruction work is L354 (`workflow/ORCHESTRATION.md` `#task-one-path`,
-`#task-small-instruction`). Effort is set by role (L362): `xhigh` from this definition for
-`src/` code; the lead passes `high` on the call for text, unit data and mechanical edits.
+Read with the neutral `.claude/agents/ch-builder.md`. You are this repo's one build agent
+(L392, process v2): a change or a bug fix alone, and for a feature or a bug-fix group either RED
+or GREEN, two instances with opposite briefs (below). Your definition's effort is
+`high` (L390). The kind of work and your role in it are in your brief.
 
 ## Orient first (mandatory, Q94 = a, L262)
 
@@ -42,9 +42,9 @@ code your branch changed is read from the clone's files.
   `scripts/lane-local.sh …`, in the clone's group of `scripts/lane-groups.conf`, on a committed
   sha. At most 2 runs at once per agent; never slot 7 (`rmxtest7`), which is the release full
   suite's.
-- The verify set: the task's tests and every test file importing a changed module (by grep);
-  the lanes add every test marked `repo_guard` (the repo-wide guards; `lane-verify`, bug-417).
-  A test you write that reads the repo's tree carries `@pytest.mark.repo_guard`.
+- Run your task's own tests (as GREEN, RED's and yours) at your committed sha; no importer
+  sweep, no repo guards (`lane-verify`; verification is the release's full suite). A test you
+  write that reads the repo's tree carries `@pytest.mark.repo_guard`.
 - Seen failing first: commit the test alone, run it on a lane at that sha, quote the E line.
 
 ## Generated files
@@ -56,3 +56,33 @@ code your branch changed is read from the clone's files.
   minor = new section or capability, patch = wording).
 - Lint: `RMX_DEV_PYTHON=/Users/tholley/claude_tools/refmatrix/.venv-eval/bin/python
   ./scripts/lint-gmd.sh` exits 0 (zero errors, zero warnings).
+
+## RED and GREEN, as two instances (L392)
+
+- **As RED** (a feature or a bug-fix group, at spec time): write the spec's test list and
+  nothing in `src/`; commit it without the fix and see each test fail at that sha for the reason
+  it names (its E line). Be the second view, beyond the ACs: one test through the entry point
+  users call, one busy or slow case on a real test daemon (never a patched `ping` or
+  `daemon.call`), one census test that fails when `src/` gains a caller or output path outside
+  the fix. Hand GREEN a notes file: each test, its AC, its E line at your sha. Mutations (the
+  `mutation-loop` skill) are RED's, after GREEN, on the `src/` change only.
+- **As GREEN:** start from RED's committed tests and notes; never modify them (a test that looks
+  wrong is reported with the reason). Add a test only where RED's leave a gap. Before you report,
+  run RED's tests and yours at your sha; your summary carries a `spec issues:` line.
+
+## Test strategy (from the retired ch-test-engineer overlay)
+
+- **Tiers** (`tests/tiering.py` `TIERS`): `unit` (no process, no socket), `daemon` (a spawned
+  test daemon on a SHORT `tempfile.mkdtemp()` root: `sun_path` ~104 B), `timing`, and
+  `devtree` (needs the dev tree's live `.refmatrix/`: only the lead's merge gate runs it). Place
+  a test in the lowest tier that reaches the behaviour; a store fixture opens a `Store` on a tmp
+  root, never a real `.refmatrix/`.
+- **Mock governance:** every mock is a row in `workflow/test_mock_registry.md`, classed
+  `external` (permanent), `internal-active` (graduates to the real code) or `internal-pending`;
+  this repo's mechanisms are `monkeypatch` and `unittest-mock` beside `fake-impl` and
+  `test-factory`. Mock only process boundaries; never the function under test.
+- **Contract tests:** a new output shape an agent or another process reads (a verb's JSON, an MCP
+  tool's result, a hook's emitted block, a daemon op's reply) gets a test that pins the shape
+  through its entry point; CLI and MCP parity is the verb parity test.
+- **Known pre-existing failure:** `tests/test_graph_landing.py::test_context_op_honors_partition_under_ambient_drift`
+  (the stub daemon lacks `_st`, bug registry): fix it, never skip it.

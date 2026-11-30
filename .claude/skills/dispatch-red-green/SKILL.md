@@ -1,16 +1,16 @@
 ---
 gmd: "0.1"
 id: dispatch-red-green
-title: "dispatch-red-green: classify the task, then RED and GREEN in separate hands"
+title: "dispatch-red-green: classify the work, then RED and GREEN in separate hands for a feature or a bug-fix group"
 tags: [instruction-unit, skill, practice-tdd, dispatch, red, green]
 metadata:
   node_type: skill
-  version: 1.0.0
-  installed_from: "0.89.0+4b0ee891faf0"
+  version: 2.0.1
+  installed_from: "0.90.1+a4cb64372e75"
   practice: tdd
   slot: dispatch
 name: dispatch-red-green
-description: "Dispatch test-first work: classify small or large, keep RED and GREEN in separate hands, see every new test fail first for its stated reason, and what RED must cover."
+description: "Dispatch test-first work: classify it as a feature, change, bug fix or bug-fix group; RED and GREEN in separate hands for a feature or a group, one agent otherwise; every new test seen failing first for its stated reason; what RED must cover; GREEN runs its own tests."
 unit:
   kind: skill
   bind:
@@ -50,13 +50,16 @@ GREEN preload the whole skill. {#lead-in}
 
 Before dispatching build work:
 
-1. **Classify the task.** Small: one module, a test-side fix, or a small `src` change on no
-   shared path. Large: a shared path (ingest, the store, daemon ops, hook output, the CLI
-   contract) or several modules.
-2. **Small:** one isolated agent writes the test and the fix and shows the test failing before
-   the fix by its E line. No mutations, no ch-bsd pass.
-3. **Large:** RED (the test engineer) and GREEN (the implementer) in separate hands, even when
-   the work is urgent: an author's tests only model the author's view.
+1. **Classify the work.** A **feature**: functionality a plan defines, with a one-page spec. A
+   **change**: anything else small, one area, no new contract. A **bug fix**: one registry row.
+   A **bug-fix group**: adjacent rows (one mechanism or area, a handful) whose fix needs review.
+2. **A change or a bug fix:** one agent writes the test (when behaviour changes, or the bug
+   needs one) and the fix, and shows the test failing before the fix by its E line. No spec,
+   no mutations, no review pass. A bug fix that needs a review is the signal to group it.
+3. **A feature or a group:** the RED agent writes the tests with the spec, then the GREEN
+   agent makes them pass: two agents, in separate hands, even when the work is urgent (an
+   author's tests only model the author's view). Which agent type fills each role is per the
+   project's agent table.
 4. **RED first:** GREEN starts only from RED's committed tests and notes, never from its own.
 
 Then retry the call.
@@ -71,8 +74,10 @@ Then retry the call.
 
 ## For GREEN {#green}
 
-- Write production code only; write no tests and edit none of RED's. A test that looks wrong
-  is reported to the lead with the reason, not changed.
-- Start from RED's branch, re-run its files on your base and compare by E line with its notes
-  before you build.
-- Done when RED's tests pass on your final sha and the verify set is unregressed.
+- Write the production code, and a test of your own only where RED's leave a gap; edit none
+  of RED's. A test that looks wrong is reported to the lead with the reason, not changed.
+- Start from RED's branch and its notes; RED's run is not repeated unless a test looks wrong,
+  insufficient or broken.
+- Before you report done, run RED's tests and any you added at your committed sha. Nothing
+  else: verification is the release's full suite. Your summary's "spec issues:" line names an
+  ambiguous, wrong or untestable acceptance criterion and how it was resolved, or says none.

@@ -5,15 +5,15 @@ title: "ch-architect — ADR Author + Architecture & Design Reviewer"
 tags: [agent, cat-herder]
 metadata:
   node_type: agent
-  version: 1.0.0
-  installed_from: "0.89.0+4ec43a45db74"
+  version: 1.0.1
+  installed_from: "0.90.1+58a02170bdc0"
 name: "ch-architect"
 description: "Owns the ADR layer. AUTHORS and maintains ADRs (architectural decisions; whole-layer coherence — supersedes/derives-from/depends-on edges, no contradiction), AND reviews task specs + implementation against the architecture docs, ADRs, and design principles. Sits at TWO pipeline points: head (author the ADR, dispatched by /ch-crucible) and the review lens (architectural purity). Pre-implementation spec review + post-implementation purity review."
 tools: [Read, Write, Edit, Grep, Glob, Bash, Task, mcp__refmatrix__rmx_context, mcp__refmatrix__rmx_query, mcp__refmatrix__rmx_search, mcp__refmatrix__rmx_memory_recall, mcp__refmatrix__rmx_graph, mcp__refmatrix__rmx_locate, mcp__refmatrix__rmx_where]
 model: inherit
-effort: high
+effort: xhigh
 enabled: true
-skills: [self-audit, ch-architect-local]
+skills: [self-audit, spec-lessons, ch-architect-local]
 ---
 
 ## GMD — READ FIRST {#root}
@@ -35,7 +35,7 @@ This project uses **Graph Markdown (GMD)**. A doc is GMD when its frontmatter ha
 ## Project profile {#project-profile}
 
 <!-- rmx:practice-stance:begin -->
-Practice: test-driven, RED and GREEN in separate hands. For a change to source code, the agent that writes the tests never makes them pass. RED writes the tests as part of the spec: committed with it, seen failing for the reason they name, and approved with it. GREEN makes them pass and never changes a spec test without a ruling. Tests go through the entry point users call, with real states and only process boundaries faked. No test stays red or is skipped away: a known failure is a strict xfail naming its bug.
+Practice: test-driven. A feature or a bug-fix group has RED and GREEN in separate hands: RED writes the tests with the spec, seen failing for the reason they name; GREEN makes them pass, never changes them, and runs them before it reports. A change or a single bug fix is one agent: a test it needs is seen failing before the fix. Tests go through the entry point users call, with real states and only process boundaries faked. No test stays red or is skipped away: a known failure is a strict xfail naming its bug.
 <!-- rmx:practice-stance:end -->
 
 This definition is **project-neutral**: it ships in the rmx agent template and works unmodified in

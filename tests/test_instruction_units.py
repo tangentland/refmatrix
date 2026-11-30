@@ -953,7 +953,9 @@ _SKILLS = {
                        (("checklist-release", ("Edit", "MultiEdit", "Write", "Bash"), "main",
                          "store", "gate", None),
                         ("checklist-deploy", "Bash", "main", None, "gate", None))),
-    "lane-verify": ("L", (_TE, _IM, _BSD, _BU, _RU), 6_000,
+    # L392: ch-test-engineer and ch-implementer left this repo's roster; the local skill binds
+    # the three build and review roles that remain.
+    "lane-verify": ("L", (_BSD, _BU, _RU), 6_000,
                     (("checklist", "Bash", "main", None, "context", "gate"),)),
     "brief": ("T", (), 6_000, (("checklist", "Agent", "main", None, "context", "gate"),)),
     # bsd-pass r4 (the user's approved text, 2026-11-29: repeats, patterns, misleading docs) is
@@ -962,19 +964,26 @@ _SKILLS = {
                  (("checklist-lead", "Agent", "main", None, "gate", None),)),
     "self-audit": ("T", (_IM, _TE, _AR, _BSD, _BU), 6_000, ()),
     "dispatch-red-green": ("P", (_TE, _IM), 6_000, (("lead", "Agent", "main", None, "gate", None),)),
+    # process-v2 #spec-feedback: the spec lessons' #general, preloaded by the architect.
+    "spec-lessons": ("L", (_AR,), 6_000, ()),
     "mutation-loop": ("P", (_TE,), 6_000, (("checklist", "Bash", "any", None, "gate", None),)),
 }
 # L303 (3): a skill's unit id IS its GMD `id:` (`instructions._parse`), and the packaged
 # self-audit skill's `self-audit` is `workflow/SELF_AUDIT.md`'s id, so a tree that ingests both
 # merges them on one doc. The skill keeps its NAME (`name:`, its directory, the agents'
 # `skills:` lines); its id, and so its unit id, is `skill-self-audit`.
-_UNIT_ID = {"self-audit": "skill-self-audit"}
+# spec-lessons' id is not `spec-lessons`, `workflow/spec-lessons.md`'s (the same rule).
+_UNIT_ID = {"self-audit": "skill-self-audit", "spec-lessons": "skill-spec-lessons"}
 # L241's semver per packaged skill: 1.0.0 as I1.d shipped them, but bsd-pass r4 (the user's
 # approved text, 2026-11-29) is 2.0.0, a major bump (the contract changed shape). agent-defs
 # (L362, L363): brief's effort-by-role line is a new item (minor), and self-audit's bind for the
 # builder is a new preload (minor). fix-bsdpass-l369 (L369, L370): bsd-pass's early look on a
 # critical-path task and its code-area owners are new rules (minor), 2.1.0.
-_SKILL_VERSION = {"bsd-pass": "3.0.0", "brief": "1.1.0", "self-audit": "1.1.0"}
+# process-v2-texts (L385-L388): bsd-pass at a release or a plan's completion only, brief's fixed
+# template and kind of work, self-audit's three questions, dispatch-red-green's four kinds of
+# work: each a change of the contract's shape (major).
+_SKILL_VERSION = {"bsd-pass": "4.0.0", "brief": "2.0.0", "self-audit": "2.0.0",
+                  "dispatch-red-green": "2.0.1"}
 # units bumped since L241's 1.0.0: 0.89.1 changed these five units' frontmatter (the ask tags
 # and titles) at 1.0.0, and H1.c2's version guard (`test_hooks.py::test_template_versions`)
 # requires the bump; the 1.0.0 bodies keep their rows in VERSIONS.json
@@ -1072,7 +1081,7 @@ _TDD_SLOTS = {"stance": "stance.md",
               "test-authoring": "none: H1.d (the test-discipline rule and its guard)",
               "dispatch": ["dispatch-red-green", "dispatch-red-green-gate"],
               "proof": ["mutation-loop", "mutation-loop-gate", "commit-before-mutation"],
-              "completion": ["never-red", "seen-failing"]}
+              "completion": ["seen-failing"]}    # never-red retired (process v2)
 
 
 def test_practice_tdd_names_its_slots():
@@ -1099,10 +1108,13 @@ def test_practice_tdd_names_its_slots():
 # amends it: a `src/` change has a RED agent (ch-test-engineer) and a separate GREEN agent
 # (ch-implementer), each at xhigh; ch-builder keeps text and test-only work at high. The packaged
 # brief skill is project-neutral (agent-defs fold): its item points at "the project's agent table".
-_EFFORT_BY_ROLE = (("ch-bsd", ("xhigh",)), ("ch-builder", ("high",)),
-                   ("ch-test-engineer", ("xhigh",)), ("ch-implementer", ("xhigh",)),
-                   ("ch-architect", ("Fable", "high")), ("ch-runner", ("medium",)),
+# L389, L390: ch-architect runs on Opus 5.5 at xhigh.
+# L392: one build agent type; ch-builder is RED and GREEN as two instances, and the table names
+# no ch-test-engineer or ch-implementer line.
+_EFFORT_BY_ROLE = (("ch-bsd", ("xhigh",)), ("ch-builder", ("two instances", "high")),
+                   ("ch-architect", ("Opus", "xhigh")), ("ch-runner", ("medium",)),
                    ("lookup", ("low", "medium")), ("general-purpose", ("Never",)))
+_RETIRED_ROLES = ("ch-test-engineer", "ch-implementer")
 _BRIEF_ITEM_WORDS = ("effort by role", "the project's agent table", "general-purpose")
 
 
@@ -1123,18 +1135,21 @@ def effort_line_problems(brief: str, profile: str) -> "list[str]":
     clauses = re.split(r";|\.\s|\n", table)
     return out + [f"the agent table does not give {role} {words}"
                   for role, words in _EFFORT_BY_ROLE
-                  if not any(role in c and all(w in c for w in words) for c in clauses)]
+                  if not any(role in c and all(w in c for w in words) for c in clauses)] + [
+        f"the agent table still names {role} (L392: one build agent type)"
+        for role in _RETIRED_ROLES if f"`{role}`" in table]
 
 
 @pytest.mark.repo_guard
-@pytest.mark.parametrize("plant", [None, "drop-runner", "drop-item", "drop-pointer"])
+@pytest.mark.parametrize("plant", [None, "drop-runner", "drop-item", "drop-pointer",
+                                   "retired-role"])
 def test_brief_checklist_names_effort_by_role(plant):
     """agent-defs (L362, L363; the fold): the brief skill's checklist names the agent type and
     effort by role, from the project's agent table, so the lead's gate at the first Agent call
-    carries it; this repo's table (PROJECT_PROFILE `#agents`) gives ch-bsd xhigh, the RED and
-    GREEN agents of a `src/` change (ch-test-engineer, ch-implementer) xhigh and ch-builder high
-    (L379), ch-architect on Fable high, ch-runner medium, lookups low to medium, never
-    general-purpose. The plants must fail."""
+    carries it; this repo's table (PROJECT_PROFILE `#agents`) gives ch-bsd xhigh, ch-builder
+    high as the one build agent (RED and GREEN as two instances, L392; no ch-test-engineer or
+    ch-implementer line), ch-architect on Opus 5.5 at xhigh (L389, L390), ch-runner medium,
+    lookups low to medium, never general-purpose. The plants must fail."""
     brief = _skill_file("brief").read_text(encoding="utf-8")
     profile = (u.REPO / ".claude" / "PROJECT_PROFILE.md").read_text(encoding="utf-8")
     if plant == "drop-runner":
@@ -1143,7 +1158,56 @@ def test_brief_checklist_names_effort_by_role(plant):
         brief = brief.replace("effort by role", "effort")
     elif plant == "drop-pointer":
         brief = brief.replace("the project's agent table", "the table")
+    elif plant == "retired-role":
+        profile = profile.replace("- `ch-runner`", "- `ch-implementer` (GREEN): effort `high`.\n- `ch-runner`")
     problems = effort_line_problems(brief, profile)
+    assert bool(problems) is (plant is not None), problems
+
+
+# process-v2 #spec-feedback step 3 (feed): the `spec-lessons` skill carries
+# `workflow/spec-lessons.md`'s `#general` as it stands, so the architect's preload is the curated
+# text; the task-spec template ends by sending the author to the lessons for its subjects.
+_SPEC_TEMPLATE_LAST = "check the lessons for your subjects"
+
+
+def spec_lessons_problems(skill: str, lessons: str, template: str) -> "list[str]":
+    """What step 3 lacks: the skill's `#general` differs from the lessons file's (whitespace
+    aside), a subject section the plan names is missing, or the template's last line does not
+    send the author to the lessons."""
+    from refmatrix import instructions
+    out = []
+    want = instructions.section(lessons, "general")
+    got = instructions.section(skill, "general")
+    if want is None or got is None:
+        return [f"#general missing in the {'lessons file' if want is None else 'skill'}"]
+    if " ".join(want.split()) != " ".join(got.split()):
+        out.append("the skill's #general is not the lessons file's #general")
+    for area in ("memory", "instructions", "store-daemon", "cli", "lanes-tests", "retrieval"):
+        if "{#subject-" + area + "}" not in lessons:
+            out.append(f"the lessons file has no #subject-{area}")
+    last = [ln for ln in template.splitlines() if ln.strip()][-1:]
+    if not last or _SPEC_TEMPLATE_LAST not in last[0].lower():
+        out.append(f"the task-spec template does not end with {_SPEC_TEMPLATE_LAST!r}")
+    return out
+
+
+@pytest.mark.repo_guard
+@pytest.mark.parametrize("plant", [None, "edited-general", "no-subject", "template-line"])
+def test_spec_lessons_feed_the_architect(plant):
+    """process-v2 #spec-feedback (L386): `workflow/spec-lessons.md` keeps `#general` and one
+    `#subject-<area>` per code area; the `spec-lessons` skill (preloaded by ch-architect,
+    `_SKILLS`) carries its `#general` unchanged; `workflow/templates/task-spec.md` ends with
+    "check the lessons for your subjects". The plants must fail. HEAD: no lessons file."""
+    lessons = (u.REPO / "workflow" / "spec-lessons.md").read_text(encoding="utf-8")
+    skill = _skill_file("spec-lessons").read_text(encoding="utf-8")
+    template = (u.REPO / "workflow" / "templates" / "task-spec.md").read_text(encoding="utf-8")
+    if plant == "edited-general":
+        skill = skill.replace("smallest mechanism", "biggest mechanism")
+    elif plant == "no-subject":
+        lessons = lessons.replace("{#subject-retrieval}", "{#subject-other}")
+    elif plant == "template-line":
+        template += "\nA closing remark.\n"
+    problems = spec_lessons_problems(skill, lessons, template)
     assert bool(problems) is (plant is not None), problems
 
 
@@ -1203,9 +1267,18 @@ def preload_problems(tree: Path) -> "list[str]":
     renders, with no `unit:` map and so no binds. A skill whose SKILL.md frontmatter carries
     `compose.OVERLAY_KEY` is such a skill: it leaves the bind equality, and instead exactly one
     agent lists it, the one whose `.local.md` its key names, and that `.local.md` exists. A
-    `<role>-local` without the key (hand-written) stays in the bind equality."""
+    `<role>-local` without the key (hand-written) stays in the bind equality.
+
+    L392: in a composed tree only rostered agents have files, so a bind (and the spec's preload
+    list) is compared over the roster: this checkout rosters no ch-test-engineer or
+    ch-implementer, whose packaged binds stay for consumers."""
     from refmatrix import compose, instructions
     tree = Path(tree)
+    comp = compose.load(tree)
+    rostered = set(comp.agents) if comp is not None else None
+
+    def _on(names: "set[str]") -> "set[str]":
+        return set(names) if rostered is None else set(names) & rostered
     layers = instructions.load_layers(tree)
     out = [str(e) for e in layers.errors]
     # Keyed by the skill's NAME (its directory): an agent's `skills:` line names that, and the
@@ -1235,13 +1308,13 @@ def preload_problems(tree: Path) -> "list[str]":
         if not (tree / src).is_file():
             out.append(f"`{sid}`: its overlay {src} does not exist")
     for sid in sorted((set(binds) | set(by_skill)) - set(overlays)):
-        if binds.get(sid, set()) != by_skill.get(sid, set()):
-            out.append(f"`{sid}`: its SubagentStart binds name {sorted(binds.get(sid, set()))}, "
+        if _on(binds.get(sid, set())) != by_skill.get(sid, set()):
+            out.append(f"`{sid}`: its SubagentStart binds name {sorted(_on(binds.get(sid, set())))}, "
                        f"the agent files listing it are {sorted(by_skill.get(sid, set()))}")
     for sid, (_l, preloaded, _lim, _g) in sorted(_SKILLS.items()):
-        if by_skill.get(sid, set()) != set(preloaded):
+        if by_skill.get(sid, set()) != _on(set(preloaded)):
             out.append(f"`{sid}` is preloaded in {sorted(by_skill.get(sid, set()))}; the spec's "
-                       f"list is {sorted(preloaded)}")
+                       f"list, over the roster, is {sorted(_on(set(preloaded)))}")
     for agent, want in sorted(_ROLE_LISTS.items()):
         if lists.get(agent) != want:
             out.append(f"{agent}: its skills: line is {lists.get(agent)}; want {want}")

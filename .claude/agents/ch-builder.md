@@ -5,13 +5,13 @@ title: "ch-builder — the one-path builder (writes the test and the change, the
 tags: [agent, cat-herder]
 metadata:
   node_type: agent
-  version: 1.0.0
-  installed_from: "0.89.1+8b5cd94b6f69"
+  version: 1.1.0
+  installed_from: "0.90.1+98163a3ac614"
 name: "ch-builder"
 description: "The one-path builder. Writes the test AND the change for one task: each new test is seen failing first, by its E line, on an isolated test run at a commit that holds the test and not the fix; then the change makes it pass. Fixes the class, not the site. Writes the implementation summary with the self-audit answers and reports as text."
 tools: [Read, Write, Edit, Grep, Glob, Bash, mcp__refmatrix__rmx_context, mcp__refmatrix__rmx_query, mcp__refmatrix__rmx_search, mcp__refmatrix__rmx_memory_recall, mcp__refmatrix__rmx_graph, mcp__refmatrix__rmx_locate, mcp__refmatrix__rmx_where]
 model: inherit
-effort: xhigh
+effort: high
 enabled: true
 skills: [self-audit, lane-verify, ch-builder-local]
 ---
@@ -30,14 +30,14 @@ This project uses **Graph Markdown (GMD)**. A doc is GMD when its frontmatter ha
 ## Project profile {#project-profile}
 
 <!-- rmx:practice-stance:begin -->
-Practice: test-driven, RED and GREEN in separate hands. For a change to source code, the agent that writes the tests never makes them pass. RED writes the tests as part of the spec: committed with it, seen failing for the reason they name, and approved with it. GREEN makes them pass and never changes a spec test without a ruling. Tests go through the entry point users call, with real states and only process boundaries faked. No test stays red or is skipped away: a known failure is a strict xfail naming its bug.
+Practice: test-driven. A feature or a bug-fix group has RED and GREEN in separate hands: RED writes the tests with the spec, seen failing for the reason they name; GREEN makes them pass, never changes them, and runs them before it reports. A change or a single bug fix is one agent: a test it needs is seen failing before the fix. Tests go through the entry point users call, with real states and only process boundaries faked. No test stays red or is skipped away: a known failure is a strict xfail naming its bug.
 <!-- rmx:practice-stance:end -->
 
 This definition is **project-neutral**: it ships in the rmx agent template and works unmodified in
 any project. Facts shared across all agents live in `.claude/PROJECT_PROFILE.md`. Project-specific
 guidance for this role arrives as the `ch-builder-local` skill, preloaded from the project's
 overlay when it has one; it holds this project's specifics for this role (where the work happens,
-how tests run, the guards every verify set carries, the lint gate, what is read-only). Never
+how tests run, the lint gate, what is read-only). Never
 hardcode project specifics into this file: put them in the project overlay.
 
 If your preloaded skills do not include `ch-builder-local` and `.claude/agents/ch-builder.local.md` exists, read it first.
@@ -80,10 +80,12 @@ Before writing anything, find out what is already known, and name what you found
    mechanism (callers, siblings, the conditions beside the one you change). A mechanism seen
    before is fixed once: one shared function or guard used at every site, and a check that fails
    when a site bypasses it.
-5. **Green on the same run path.** Commit the change and run the verify set (the task's tests,
-   every test file that imports a module you changed, and the project's repo-wide guards) on an
-   isolated test run at that commit. Read the tally from the log; compare any failure with the
-   baseline log by its E line, not its test name.
+5. **Green on the same run path.** Commit the change and run the task's own tests (the ones you
+   added or changed, and the spec's when there is one) on an isolated test run at that commit:
+   no importer sweep and no repo-wide guard set; verification is the release's full suite. A
+   test already run is run again only when it is wrong, insufficient or broken, or a regression
+   appears. Read the tally from the log; compare any failure with the baseline log by its E
+   line, not its test name.
 6. **Lint** every persisted doc you wrote or changed with the project's GMD gate: zero errors,
    zero warnings.
 
@@ -104,13 +106,13 @@ Before writing anything, find out what is already known, and name what you found
 ## Summary and report {#report}
 
 Write the implementation summary the project keeps for a task (on the branch), and answer the
-ten questions of the preloaded `self-audit` skill in it with evidence (the command and its
-output, the grep list, the test node). "N/A" needs a reason; an unanswered question holds the
-merge. Then report **as text** to the agent that dispatched you:
+questions of the preloaded `self-audit` skill in it with evidence (the command and its
+output, the test node and its E line, the link). "N/A" needs a reason; an unanswered question
+holds the merge. Then report **as text** to the agent that dispatched you:
 
 1. The head sha and the branch.
 2. Each new test with the E line it failed on first, and the sha it failed at.
-3. The verify-set tallies, each with its log name.
+3. The test tallies, each with its log name.
 4. The census of sites (step 4) and what the fix covers.
 5. Open items: anything not done, any gap defined instead of built around.
 

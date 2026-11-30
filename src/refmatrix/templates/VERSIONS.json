@@ -11,6 +11,10 @@
       {
         "sha": "4ec43a45db74a3dca7f9205ca895be606a4bd10e85ca73a6c19fcbca208cb2c1",
         "version": "1.0.0"
+      },
+      {
+        "sha": "58a02170bdc08a43409f95f277ed1fbcf6a12d51ebb15a74f47c546e4216523e",
+        "version": "1.0.1"
       }
     ],
     "agents/ch-bsd.md": [
@@ -35,12 +39,28 @@
       {
         "sha": "8b5cd94b6f69356a583cbcee9fdf011c50cb783a8f588872ef70dc4a8be48b6e",
         "version": "1.0.0"
+      },
+      {
+        "sha": "29779ae33521ac2c1a1d884ab9ef7cdeda14745353699002c17d022b00b2cdfe",
+        "version": "1.0.1"
+      },
+      {
+        "sha": "57800a0541820c9bed3a06fe77a74fc03ba117a3535380967318eaa79c610bdb",
+        "version": "1.0.2"
+      },
+      {
+        "sha": "98163a3ac6149d11ce64fbb1219c6bdf6e9d7179e9dd67082019639974fbf8b2",
+        "version": "1.1.0"
       }
     ],
     "agents/ch-code-reviewer.md": [
       {
         "sha": "01d656b6161408d3d3c681936556898b106f1c30a4cba4e82587fd5f1c469211",
         "version": "1.0.0"
+      },
+      {
+        "sha": "77890d97fe00a90788ddf1c8e7a7bac45b3d2baf4c84b2f2de904ced6f8c95b9",
+        "version": "1.0.1"
       }
     ],
     "agents/ch-doc-writer.md": [
@@ -59,12 +79,20 @@
       {
         "sha": "88f7d764b8ccbcf3cff991b9ce1b82852ccd3acd3abd96b9743e0eb78072c77f",
         "version": "1.2.0"
+      },
+      {
+        "sha": "4d4e79888a602043e4fdceaacabe89b024e1ed7597248df7319552cd16f214f2",
+        "version": "1.2.1"
       }
     ],
     "agents/ch-gap-master.md": [
       {
         "sha": "d7950e0613ab1e858066c5dbf608936afd611a8272279fd19b15f286725b7b04",
         "version": "1.0.0"
+      },
+      {
+        "sha": "ccce712b8579ee8fb1414b437180a8c572eb0deefba2ca92c300e4837b38676b",
+        "version": "1.0.1"
       }
     ],
     "agents/ch-implementer.md": [
@@ -81,6 +109,10 @@
       {
         "sha": "f6157fc9307b39d0a59c03600c48463ca9090f684306c3e0f1f88e8979c89d4f",
         "version": "1.0.1"
+      },
+      {
+        "sha": "f8257e64a4cca2538f54a41085a894c8d5cb97aced41c3a16aa101b05a91f51f",
+        "version": "1.0.2"
       }
     ],
     "agents/ch-runner.md": [
@@ -97,6 +129,10 @@
       {
         "sha": "bed81e3211aee75db1b1b94607049ae620388f314d2bd15e76809df2b7707e79",
         "version": "1.1.0"
+      },
+      {
+        "sha": "2178396598d4b21e470ad848efbf117cf70612cb9abc9b6fe76188cfd950efba",
+        "version": "1.1.1"
       }
     ],
     "agents/ch-test-engineer.md": [
@@ -109,12 +145,20 @@
       {
         "sha": "a7390bfa38e793e4c81ccbf387421c7ae3ca8a35aeefc369d8efc38240295c21",
         "version": "1.0.0"
+      },
+      {
+        "sha": "87a0e9e71aa2b478e5d3ec9b36492d4cf3c74466caed4c8c4d3073c54bda4ecc",
+        "version": "1.0.1"
       }
     ],
     "agents/general-purpose.md": [
       {
         "sha": "2fe9955a6213f2143184e21131f70441d55685e43396773bf8f65fa1ee614de6",
         "version": "1.0.0"
+      },
+      {
+        "sha": "26f70c36d3044f78c6052f6f958064f11f557263334f9611296c853d9e295c5c",
+        "version": "1.0.1"
       }
     ],
     "agents/gmd-curator.md": [
@@ -125,6 +169,10 @@
       {
         "sha": "8fc6d99cc0a9d004aca166b92ff743b68b0b518c0da0574ebfb1c8e4240452e1",
         "version": "1.0.0"
+      },
+      {
+        "sha": "30fc989ebc74b0f29f1ebb5fb49594cae27c6efe7863f9bfdc2b0ff628a1b672",
+        "version": "1.0.1"
       }
     ],
     "checks/handoff-ac.md": [
@@ -329,6 +377,10 @@
       {
         "sha": "d444ecbd37f2adbb1a9a7e7441a1df0a964980eafc46f39f4450d47afbe81d63",
         "version": "1.0.0"
+      },
+      {
+        "sha": "27c39e254eedaf55d3240807f662fcc2f26ce6f784730169e30e6ce3718a2cfc",
+        "version": "1.1.0"
       }
     ],
     "practices/tdd/practice.md": [
@@ -339,12 +391,28 @@
       {
         "sha": "3a5600a25c38f1af97c8aeaac9909cccbc2d5b83431906ac88ed4b32336784c3",
         "version": "1.1.0"
+      },
+      {
+        "sha": "93698548109a72ce0288720772300524bff7fb5f06c6651b953bcf05dcb1a7e2",
+        "version": "1.2.0"
+      },
+      {
+        "sha": "7e3ef6f838e6b6c66b86b57ece6077576dc7bed72b785fcca8e243c7e3a33bc1",
+        "version": "1.3.0"
       }
     ],
     "practices/tdd/skills/dispatch-red-green/SKILL.md": [
       {
         "sha": "4b0ee891faf06dae6260c8bac093595d66812b3aefd56854548d3b2123a8ec71",
         "version": "1.0.0"
+      },
+      {
+        "sha": "9582dcb9670b6df44ba1a09b80ba2cdbcbe758f27ec42a21412ac2c751da519d",
+        "version": "2.0.0"
+      },
+      {
+        "sha": "a4cb64372e753c15f5b39987d6cb1d4e803a8501c870e6db20743621c7d6fac8",
+        "version": "2.0.1"
       }
     ],
     "practices/tdd/skills/mutation-loop/SKILL.md": [
@@ -361,6 +429,10 @@
       {
         "sha": "b91a92588fbb8946d6faa1e01db137838d33585500f45e11dca6f8ab9e1d8330",
         "version": "1.1.0"
+      },
+      {
+        "sha": "45ce24f86153c46d3f5455f5ed19028f7fede9949fd64127b19a7d6f311b3462",
+        "version": "2.0.0"
       }
     ],
     "practices/tdd/triggers/commit-before-mutation.md": [
@@ -435,6 +507,10 @@
       {
         "sha": "258e928600193c96816e742322bfeb16d2756458126828cd30178528df38bf8c",
         "version": "1.1.0"
+      },
+      {
+        "sha": "c0926868859909312fe2a5c58abd2d3ca87863e072f3831fbb2dbf0854bdc5dd",
+        "version": "2.0.0"
       }
     ],
     "skills/bsd-pass/SKILL.md": [
@@ -453,6 +529,10 @@
       {
         "sha": "41ac60abaaa8c1fee2912b5361d78ead9a31a3c43e2962baf3d61fed1aa68235",
         "version": "3.0.0"
+      },
+      {
+        "sha": "14e15ffd6a16121952512a8a33e29c02a9487925d551a5b320896f4741cffa04",
+        "version": "4.0.0"
       }
     ],
     "skills/ch-bsd-node/SKILL.md": [
@@ -543,6 +623,10 @@
       {
         "sha": "762289646e4a0ad282d5a0b8ddc33d775e2a5c947185085d622e4bba52765423",
         "version": "1.1.0"
+      },
+      {
+        "sha": "19521b640b458c183113888939d67e7019c982c3276faa764125b4792203607b",
+        "version": "2.0.0"
       }
     ],
     "triggers/brief-gate.md": [

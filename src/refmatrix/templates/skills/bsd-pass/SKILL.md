@@ -5,9 +5,9 @@ title: "bsd-pass: when ch-bsd runs, its severity levels, repeated breaches, patt
 tags: [instruction-unit, skill, bsd-pass, ch-bsd, review]
 metadata:
   node_type: skill
-  version: 3.0.0
+  version: 4.0.0
 name: bsd-pass
-description: "Run or act on a ch-bsd pass: when it runs; code rated by consequence; a repeated instruction breach is BULLSHIT; an independent recurrence raises one level; the confirm; misleading docs fixed before the merge; what each level earns."
+description: "Run or act on a ch-bsd pass: at a release or a plan's completion, never per feature; each iteration narrows; code rated by consequence; a repeated instruction breach is BULLSHIT; an independent recurrence raises one level; misleading docs fixed before the release; what each level earns."
 unit:
   kind: skill
   bind:
@@ -41,23 +41,23 @@ breaches, patterns and misleading documentation, and what each level earns. ch-b
 
 Before dispatching ch-bsd:
 
-1. **When:** one pass per release, over its range, beside its full suite; and one pass on a
-   critical-path task before it merges. A critical-path task also gets an **early look** at its
-   spec and its test-first commit, before the change, scoped to the task only; its findings
-   become the task's acceptance criteria ([[#one-pass]]). A critical path is `src/` code that
-   runs inside a hook (the dispatcher, the matcher, the compiler, the hook producers), code that
-   writes the store (daemon write ops, ingest, sync, the memory bridge, save-state), and the
-   release and deploy path. No other change gets a pass unless the user asks for one.
-2. **The brief names** the range (base and head sha), the spec, the builder's summary with its
-   self-audit answers, and what to check against: the project's instructions ([[#repeats]]),
-   the impressions and PATTERN files, and the registry's recurring rows ([[#patterns]]).
-3. **On the report:** only BULLSHIT holds the merge or release. BULLSHIT → fixed before it (a
-   repeat's fix adds an enforcing mechanism), then ONE confirm by probe of the first pass's
-   BULLSHIT only ([[#confirm]]); no further round. A pattern's class fix is its own task, due
-   before the next release ([[#patterns]]). Misleading documentation → its text fixed before the merge or release
-   ([[#docs]]). Other SKETCHY and MEH → a bug row with an owner, folded only when it is a
-   one-line fix in the same commit. One builder owns each code area for a release: a finding
-   or a fold in an area goes to that area's owner, never to whoever is free.
+1. **When:** after testing is clean, on finished work: one pass at a **release** (over the
+   release range, beside its full suite) and one at a **plan's completion** (over the plan's
+   range, once its features have merged). Never per feature, never on a spec, no early look.
+   Features and changes merge on clean tests and the lead's read. Any other pass only when the
+   user asks for one.
+2. **The brief names** the range (base and head sha), the specs of the range's features, the
+   builders' summaries with their self-audit answers, and what to check against: the project's
+   instructions ([[#repeats]]), the impressions and PATTERN files, and the registry's recurring
+   rows ([[#patterns]]).
+3. **On the report, each iteration narrows:** only BULLSHIT holds the merge or release.
+   BULLSHIT → fixed before it (a repeat's fix adds an enforcing mechanism); pass 2 checks only
+   pass 1's BULLSHIT fixes, by probe ([[#confirm]]); a BULLSHIT left after pass 2 goes to the
+   user; no further round. A pattern's class fix is its own task, due before the next release
+   ([[#patterns]]). Misleading documentation → its text fixed before the merge or release
+   ([[#docs]]). SKETCHY and MEH → a bug row with an owner, which the bug path triages into
+   fixes and groups. One builder owns each code area for a release: a fix in an area goes to
+   that area's owner, never to whoever is free.
 4. **You may raise a severity, never lower it,** and record the reason that decided.
 5. **For each BULLSHIT** ch-bsd names the self-audit question that should have caught it, the
    earlier knowledge that covered it, where the author could have met it, and the miss's class;
@@ -132,22 +132,19 @@ and its text is fixed before the merge or release. It is BULLSHIT once it has le
 
 ## One pass, for ch-bsd {#one-pass}
 
-You review a release once, and a critical-path task once before it merges. An **early look**
-at a critical-path task reads its spec and its test-first commit before the change exists, and
-only that task: no range, no re-check of open findings, no carried-over section. Rate each
-finding as usual and state it as an acceptance criterion the change must meet; the pass before
-the merge checks them.
+You review a release's range, or a completed plan's range, once: finished work whose tests are
+clean. There is no per-feature pass and no early look at a spec.
 
 In a pass, the author has answered the self-audit questions in its summary: check those answers
-against reality first (re-run its "ran it for real" command, re-grep its census). For each
+against reality first (re-run its "ran it for real" command, re-read its test's E line). For each
 BULLSHIT name the self-audit question that should have caught it; the lead copies it into the
 row's `question` cell. If none would have, say so and propose a new question or a mechanical
-check (name the rule). Only BULLSHIT earns a review after the pass: one confirm by probe on the
-fix ([[#confirm]]).
+check (name the rule). Only BULLSHIT earns a second iteration: pass 2 probes its fix
+([[#confirm]]).
 
 ## The confirm, for ch-bsd {#confirm}
 
-A confirm checks **only the first pass's BULLSHIT rows**: each holds on the path production runs,
+Pass 2, the confirm, checks **only the first pass's BULLSHIT rows**: each holds on the path production runs,
 and its fix does what the row asked. It is not a new review. Anything else you notice goes under
 "Seen, not rated" with its `file:line`; the lead makes each a bug row, and none holds the merge or
-release. A row that does not hold stays open with the probe that shows it.
+release. A row that does not hold stays open with the probe that shows it, and goes to the user.

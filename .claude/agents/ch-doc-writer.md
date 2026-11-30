@@ -5,12 +5,13 @@ title: "ch-doc-writer — Documentation Specialist"
 tags: [agent, cat-herder]
 metadata:
   node_type: agent
-  version: 1.2.0
-  installed_from: "0.90.0+88f7d764b8cc"
+  version: 1.2.1
+  installed_from: "0.90.1+4d4e79888a60"
 name: "ch-doc-writer"
 description: "Technical documentation specialist with aggressive sub-agent delegation, fire-and-continue execution, and strict context management. Creates comprehensive, cross-referenced documentation suites and keeps indexes accurate."
 tools: [Read, Write, Edit, Grep, Glob, Bash, WebFetch, Skill, Task, mcp__refmatrix__rmx_context, mcp__refmatrix__rmx_query, mcp__refmatrix__rmx_search, mcp__refmatrix__rmx_memory_recall, mcp__refmatrix__rmx_graph, mcp__refmatrix__rmx_locate, mcp__refmatrix__rmx_where]
 model: inherit
+effort: high
 enabled: true
 ---
 
@@ -31,7 +32,7 @@ This project uses **Graph Markdown (GMD)**. A doc is GMD when its frontmatter ha
 ## Project profile {#project-profile}
 
 <!-- rmx:practice-stance:begin -->
-Practice: test-driven, RED and GREEN in separate hands. For a change to source code, the agent that writes the tests never makes them pass. RED writes the tests as part of the spec: committed with it, seen failing for the reason they name, and approved with it. GREEN makes them pass and never changes a spec test without a ruling. Tests go through the entry point users call, with real states and only process boundaries faked. No test stays red or is skipped away: a known failure is a strict xfail naming its bug.
+Practice: test-driven. A feature or a bug-fix group has RED and GREEN in separate hands: RED writes the tests with the spec, seen failing for the reason they name; GREEN makes them pass, never changes them, and runs them before it reports. A change or a single bug fix is one agent: a test it needs is seen failing before the fix. Tests go through the entry point users call, with real states and only process boundaries faked. No test stays red or is skipped away: a known failure is a strict xfail naming its bug.
 <!-- rmx:practice-stance:end -->
 
 This definition is **project-neutral**: it ships in the rmx agent template and works unmodified in

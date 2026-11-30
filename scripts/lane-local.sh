@@ -85,9 +85,14 @@ esac
 # -k, -m, --deselect or --ignore narrows (`filtered`: pytest would drop the guards; bsd-0900's
 # confirm S1): the args decide, no flag.
 # The FULL slot runs the whole suite and needs none added. Log line 2 says which.
+# Process v2 (2026-11-30): verification is the release's full suite, so a task run (its own
+# tests at its sha) gets no guard unless it opts in with LANE_GUARDS=1 (a release's verify-set
+# run); line 2 says `a task run: LANE_GUARDS=1 adds them`.
 NGUARD=0; GUARD_NOTE=" by scripts/repo-guards.py"
 if [ "$GROUP" = FULL ]; then
   GUARD_NOTE=" (FULL: the whole suite)"
+elif [ "${LANE_GUARDS:-}" != 1 ]; then
+  GUARD_NOTE=" (a task run: LANE_GUARDS=1 adds them)"
 else
   GUARDS=$(python3 "$(cd "$(dirname "$0")" && pwd)/repo-guards.py" "$REPO" "$SHA" ${_kept[@]+"${_kept[@]}"}) \
     || { echo "local-lane: the repo-wide guards at $SHA could not be listed (scripts/repo-guards.py) — DID NOT RUN" >&2; exit 2; }

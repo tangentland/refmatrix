@@ -167,7 +167,23 @@ def test_bug170_the_comparison_restores_the_sandbox_and_writes_nothing(tmp_path,
 # #agents-leg: this repo's gmd-curator.md differs from its template). Unlike the settings
 # comparison above, none of these carries an absolute path, so the test runs in every checkout.
 
-@pytest.mark.xfail(strict=True, reason="bug-441")
+def _missing_required_commit_msg(checkout: Path) -> bool:
+    """bug-441's state: `checkout` is a real git checkout (`.git` a directory: a lane's git
+    worktree has a `.git` file, and the git-hook leg compares nothing there), the instructions
+    option is recorded on, its compiled table holds a check, and `.git/hooks/commit-msg` is
+    absent. The dev tree is in that state until window 2 installs the hook; a lane worktree is
+    not, so there the test runs as a plain test (it XPASSed while the xfail was unconditional,
+    process-v2-texts 1j-head-A)."""
+    if not (checkout / ".git").is_dir():
+        return False
+    compiled = checkout / ".claude" / "rmx-instructions.json"
+    want = hooks_mod.wants_commit_msg(
+        checkout, hooks_mod.recorded_instructions(checkout),
+        compiled.read_bytes() if compiled.is_file() else None)
+    return want and not (checkout / ".git" / "hooks" / "commit-msg").is_file()
+
+
+@pytest.mark.xfail(_missing_required_commit_msg(REPO), strict=True, reason="bug-441")
 def test_repo_instruction_artifacts_match_their_render():
     compiled = REPO / ".claude" / "rmx-instructions.json"
     assert compiled.exists(), (
@@ -236,8 +252,10 @@ def test_installed_agents_and_commands_equal_the_packaged_templates(tmp_path):
                 | {f"commands/{c}.md" for c in iu.SDD_COMMANDS})
     not_written = sorted(required - set(written))
     # ... and this checkout holds each of them (the user-level pair lives in ~/.claude)
+    # L392: an agent this checkout does not roster has no copy here (its template still ships)
+    off = {f"agents/{a}.md" for a in _OFF_ROSTER}
     not_here = sorted(r for r in required - {"commands/save-state.md", "commands/recall-state.md"}
-                      if not (REPO / ".claude" / r).is_file())
+                      - off if not (REPO / ".claude" / r).is_file())
     assert not not_written and not not_here, (
         f"the installer did not write {not_written}; this checkout lacks {not_here}")
     assert not drift, ("installed copies drifted from src/refmatrix/templates/ — edit the "
@@ -419,7 +437,8 @@ def test_this_checkouts_agents_reach_their_overlays():
     from tests.test_composition import overlay_line
     agents = REPO / ".claude" / "agents"
     cores = sorted(p for p in agents.glob("*.md") if not p.name.endswith(".local.md"))
-    assert len(cores) >= 13, f"this checkout installs {len(cores)} agents"
+    # 15 packaged agents less the three L392 took off this checkout's roster
+    assert len(cores) >= 12, f"this checkout installs {len(cores)} agents"
     missing = [p.name for p in cores if overlay_line(p.name[:-3]) not in p.read_text()]
     assert not missing, ("installed agents without the canonical overlay line (L332):\n"
                          + "\n".join(missing))
@@ -481,17 +500,42 @@ def test_this_checkout_is_composed_and_current(tmp_path):
         f"the planted unstamped ch-bsd agent passed --check:\n{report}")
 
 
+# ---- L392: one build agent type; this checkout's roster leaves out the retired roles ---------
+
+_OFF_ROSTER = ("ch-test-engineer", "ch-implementer", "ch-gap-master")
+
+
+def test_this_checkout_rosters_one_build_agent():
+    """L392 (process-v2-texts amendment 8): ch-builder is RED and GREEN as two instances, so
+    this checkout's composition record rosters neither ch-test-engineer nor ch-implementer, nor
+    ch-gap-master, and holds no copy of them or of their generated overlay skills. The packaged
+    templates stay (consumers keep their rosters). HEAD: `roster: all`."""
+    from refmatrix import compose
+    comp = compose.load(REPO)
+    assert comp is not None, "this checkout is not composed"
+    kept = [a for a in _OFF_ROSTER if a in comp.agents]
+    assert not kept, f"L392: the roster still holds {kept}"
+    copies = [rel for a in _OFF_ROSTER
+              for rel in (f".claude/agents/{a}.md", f".claude/skills/{a}-local/SKILL.md")
+              if (REPO / rel).exists()]
+    assert not copies, f"L392: copies of off-roster agents remain: {copies}"
+    assert "ch-builder" in comp.agents
+
+
 # ---- task-H1.c3 AC-30 (Q144 = L376, with L377 and L379): the tdd stance teaches the split ------
 #
 # The packaged tdd practice keeps RED and GREEN in separate hands (L376), and this checkout runs
 # it: its stance (`templates/practices/tdd/stance.md`, at most 600 B of plain text, D9) states
 # the split, and this checkout's `CLAUDE.md` region and every rostered agent's region hold it.
-# Each clause names one ruling: the hands are separate (L376), the agent that writes the tests
-# never makes them pass (L379), the tests are part of the spec and approved with it, and GREEN
-# changes a spec test only under a ruling (L377).
+# Process v2 (L385, L386; process-v2-texts, bsd-h1c3 partial S1) narrows the split to features
+# and bug-fix groups; each clause names its rule: the hands are separate for a feature or a
+# group, RED's tests come with the spec, GREEN never changes them and runs them before it
+# reports, and a change or a single bug fix is one agent whose test is seen failing first.
 
-_SPLIT_CLAUSES = ("separate hands", "never makes them pass", "part of the spec",
-                  "approved with it", "without a ruling")
+_SPLIT_CLAUSES = ("A feature or a bug-fix group has RED and GREEN in separate hands",
+                  "with the spec", "never changes them", "runs them before it reports",
+                  "A change or a single bug fix is one agent",
+                  "seen failing before the fix")
 
 
 def test_the_tdd_stance_teaches_the_split_and_this_checkout_carries_it():

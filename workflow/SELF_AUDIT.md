@@ -15,7 +15,9 @@ to eight shapes. Each is a gap between what the author claims and what the code 
 can check every one of them before reporting. **Every build agent answers these questions in its
 summary, with evidence: a command and its output, a grep list, a test name.** "N/A" needs a
 reason. An unanswered question blocks the merge. The architect answers the same questions as
-risks in the spec (one line each). Adopted 2026-11-15 (L166). {#lead}
+risks in the spec (one line each). Adopted 2026-11-15 (L166). Since process v2 (L386) the
+summary answers three of them, SA-1, SA-10 and SA-8 (the `self-audit` skill); all ten stay
+ch-bsd's finding classes, by id, for the ledger's `question` column. {#lead}
 
 rel: depends-on -> [[orchestration]]
 rel: derives-from -> [[bsd-pattern-tests-prove-existence-not-wiring]]

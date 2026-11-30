@@ -5,10 +5,10 @@ title: "brief: what a dispatch brief names before an agent starts"
 tags: [instruction-unit, skill, brief, dispatch]
 metadata:
   node_type: skill
-  version: 1.1.0
-  installed_from: "0.89.1+258e92860019"
+  version: 2.0.0
+  installed_from: "0.90.1+c09268688599"
 name: brief
-description: "Write an agent brief: the clone, branch, base sha, what to read, the artifact, the hard rules, the orient-first step, and every ruling the agent needs."
+description: "Write an agent brief: a fixed template plus the task's delta, 40 lines or fewer; the kind of work, the clone, branch, base sha, what to read, the artifact, the hard rules, the orient-first step, and every ruling the agent needs."
 unit:
   kind: skill
   bind:
@@ -38,30 +38,39 @@ unit:
 # brief {#root}
 
 The one home of the brief rule (census R136). The lead writes a brief for every agent it
-dispatches; `brief-gate` delivers the checklist below at the first Agent call of a context.
+dispatches: the project's fixed template plus the task's delta, 40 lines or fewer. `brief-gate`
+delivers the checklist below at the first Agent call of a context.
 {#lead}
 
 ## Checklist {#checklist}
 
 Before dispatching, the brief names:
 
-1. **Where:** the agent's own clone and branch, and the base sha it starts from.
-2. **What to read:** the spec or task, the files, and the notes of the agent before it.
-3. **The artifact:** what it returns, and that it returns its report as text.
-4. **The hard rules:** read-only against every live store; no filesystem search from `/`; tests
-   only as the project's test lane says, on a committed sha; the verify set carries the
-   repo-wide guards.
-5. **Orient first:** a memory recall on the task, a context lookup on each named file, and a
+1. **The kind of work:** a feature (a plan's functionality, with its spec: RED and GREEN in
+   separate hands), a change or a bug fix (one agent, no spec), or a bug-fix group (run as a
+   feature).
+2. **Where:** the agent's own clone and branch, and the base sha it starts from.
+3. **What to read:** the spec or the registry row, the files, and the notes of the agent before
+   it.
+4. **The artifact:** what it returns, that it returns its report as text, and a one-page
+   summary.
+5. **The hard rules:** read-only against every live store; no filesystem search from `/`; it
+   runs its own tests (and, for GREEN, RED's) on the project's test lane at its committed sha,
+   no importer sweep and no re-run of a test already run.
+6. **Orient first:** a memory recall on the task, a context lookup on each named file, and a
    bug-registry search on the area, with the findings named in the report.
-6. **Every ruling it needs,** sent with the brief, not only written to the plan.
-7. **A time box,** and that it reports when done or when blocked.
-8. **The agent type and effort by role,** from the project's agent table (its profile or the
+7. **Every ruling it needs,** sent with the brief, not only written to the plan.
+8. **A time box,** and that it reports when done or when blocked.
+9. **The agent type and effort by role,** from the project's agent table (its profile or the
    brief overlay): a defined role for every dispatch; never a general-purpose agent where a
    role fits.
+
+The fixed part is the template; write only the delta: the task, its files, its rulings.
 
 If this call was held, retry it.
 
 ## Why {#why}
 
 An agent knows only its brief. A missing clone, base sha or rule is the gap it fills with a
-guess: a write to a live store, a test run on an uncommitted tree, a ruling it never saw.
+guess: a write to a live store, a test run on an uncommitted tree, a ruling it never saw. A long
+brief buries the delta the agent needs.

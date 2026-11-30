@@ -29,7 +29,6 @@ fixture must never touch the caller's repository; this module reads the caller's
 """
 from __future__ import annotations
 
-import ast
 import json
 import os
 import re
@@ -57,9 +56,6 @@ REGISTRY_REL = "workflow/bug_registry.md"
 OPEN_REL = "workflow/bullshit/OPEN.md"
 PYPROJECT_REL = "pyproject.toml"
 TRUNK = "master"
-# workflow/SELF_AUDIT.md #form, the ten lines a summary carries (L304, RED's trap 6).
-SELF_AUDIT_LABELS = ("real", "wiring", "census", "bound", "busy", "guard", "loud", "handoff",
-                     "measure", "power")
 _VERSION_LINE_RE = re.compile(r"(?m)^\s*version\s*=.*$")
 _VERSION_DIFF_RE = re.compile(r"(?m)^[+-][ \t]*version[ \t]*=")
 _PLAN_RE = re.compile(r"workflow/plans/[^/]+\.md")
@@ -591,6 +587,11 @@ class _Env:
     def sources(self) -> str:
         """The merge message and every `.md` file the range adds, at the branch's tip: where
         a summary's lines may stand."""
+        return "\n".join(self.source_texts())
+
+    def source_texts(self) -> "list[str]":
+        """`sources` as its separate texts, so a reader can tell one file's sections from the
+        next's (seen-failing's short-name rows)."""
         texts = [self.message]
         ends = self.ends()
         if ends:
@@ -600,7 +601,7 @@ class _Env:
             for p in _names(out):
                 if p.endswith(".md"):
                     texts.append(_show(self.repo, f"{b}:{p}") or "")
-        return "\n".join(texts)
+        return texts
 
 
 def _show(repo: Path, spec: str) -> "str | None":
@@ -659,7 +660,7 @@ def registry_rows(text: "str | None") -> "dict[str, dict[str, str]]":
 
 def _registry_ids(text: "str | None") -> "set[int]":
     """The registry's bug ids, read by line (`| bug-NNN |`): no header needed, so every row
-    counts whatever stands between them (registry-row, never-red). A reader of a row's CELLS
+    counts whatever stands between them (registry-row). A reader of a row's CELLS
     goes through `registry_rows`."""
     return {int(m) for m in re.findall(r"(?m)^\|\s*bug-(\d+)\s*\|", text or "")}
 
@@ -777,142 +778,6 @@ def builtin_fixed_is_reachable(env: _Env) -> "list[str]":
     return problems
 
 
-# ---- bug-410: a hand-off names the receiving AC ----------------------------------------------
-#
-# PATTERN handoff-without-sibling-ac, 6th sighting (bsd-h1c3-early B1, 2026-11-30): registry rows
-# said "open: H1.c3's area" and H1.c3's spec named none of them, so the work had an owner on
-# paper and no test anywhere. The receiving AC is now a wikilink in the row, and its section
-# must name the row.
-HANDOFF_LINK_RE = re.compile(r"\[\[([^\]#|\s]+)#([^\]|\s]+)\]\]")
-# Prose that hands a registry row's work to someone else. A row the commit adds or changes
-# that reads like this and carries no link fails; one that does not hand off may drop the word.
-# Tightened on the replay (2026-11-30, `instruction-check-replay.md` #handoff): a bare `owner`
-# ("has no owner yet") and the past `folded into` ("notes folded into a pointer") describe, they
-# do not hand off.
-HANDOFF_PHRASE_RE = re.compile(
-    r"(?i)\bowner\s*[:=]|\bowner\s+(?:task|is)\b|\bfolds?\s+into\b"
-    r"|\bhand(?:ed|s)?(?:[- ]off)?\s+(?:to|over)\b|\bhanded[- ]off\b|'s\s+area\b")
-# A registry Status that closes the row: such a row hands nothing off.
-_CLOSED_STATUS_RE = re.compile(
-    r"[`*_ ]*(fixed|closed|superseded|wontfix|won't fix|resolved|remedied|ruled|withdrawn"
-    r"|duplicate)\b", re.I)
-OPEN_OWNER_KEY = "owner / next"
-_HEADING_RE = re.compile(r"^(#{1,6})[ \t]")
-
-
-def _anchored_text(text: str, anchor: str) -> "str | None":
-    """The text `{#anchor}` labels in a GMD doc: under a heading, the section up to the next
-    heading of the same or a higher level; on a paragraph or list item, its block (the
-    contiguous non-blank lines); alone on its line, the block above it. None when no line
-    carries it (fenced code is skipped)."""
-    tag = "{#" + anchor + "}"
-    lines = text.splitlines()
-    fence = False
-    for i, ln in enumerate(lines):
-        if ln.lstrip().startswith("```"):
-            fence = not fence
-            continue
-        if fence or tag not in ln:
-            continue
-        m = _HEADING_RE.match(ln)
-        if m:
-            out = []
-            for nxt in lines[i + 1:]:
-                m2 = _HEADING_RE.match(nxt)
-                if m2 and len(m2.group(1)) <= len(m.group(1)):
-                    break
-                out.append(nxt)
-            return "\n".join(out)
-        lo = i - 1 if ln.strip() == tag else i
-        while lo > 0 and lines[lo - 1].strip():
-            lo -= 1
-        hi = i
-        while hi + 1 < len(lines) and lines[hi + 1].strip():
-            hi += 1
-        return "\n".join(lines[lo:hi + 1])
-    return None
-
-
-def _doc_paths(env: _Env, doc: str) -> "list[str]":
-    """The `.md` files of the commit judged (the index while it is being made) whose GMD
-    frontmatter `id:` is `doc`, else whose file stem is `doc`."""
-    where = [env.commit] if env.commit else ["--cached"]
-    r = _git(env.repo, "grep", "-l", "-F", "-e", f"id: {doc}", *where, "--", "*.md",
-             ok=(0, 1))
-    pre = f"{env.commit}:" if env.commit else ""
-    hits = []
-    for p in r.stdout.splitlines():
-        p = p[len(pre):] if pre and p.startswith(pre) else p
-        head = (_show(env.repo, f"{env.commit}:{p}" if env.commit else f":{p}") or "")
-        if not head.startswith("---\n"):
-            continue
-        fm = head[4:].partition("\n---")[0]
-        if re.search(rf"(?m)^id:[ \t]*['\"]?{re.escape(doc)}['\"]?[ \t]*$", fm):
-            hits.append(p)
-    if hits:
-        return hits
-    ls = (_git(env.repo, "ls-tree", "-r", "--name-only", env.commit) if env.commit
-          else _git(env.repo, "ls-files"))
-    return [p for p in ls.stdout.splitlines() if p.rsplit("/", 1)[-1] == f"{doc}.md"]
-
-
-def _changed_rows(new: "dict[str, dict]", old: "dict[str, dict]") -> "list[tuple[str, dict]]":
-    return [(rid, r) for rid, r in sorted(new.items()) if old.get(rid) != r]
-
-
-def builtin_handoff_ac(env: _Env) -> "list[str]":
-    """bug-410: every open row the commit adds or changes that hands work to another task
-    names the receiving acceptance criterion as `[[<spec-id>#<ac-anchor>]]`, and the section
-    that anchor labels names the row's id.
-
-    A row hands off when it is a registry row whose Status is open and whose Status or Fix
-    cell says so (`HANDOFF_PHRASE_RE`: owner, fold into, handed to, …'s area), or an OPEN.md row
-    whose level reads `handed off`. Its link stands in the registry's Status cell or OPEN.md's
-    `owner / next` cell; every link there is judged, a hand-off or not. Rows the commit leaves
-    alone are not judged, so an old row is held to the rule when it is next touched. A project
-    with neither file keeps no hand-offs, and is not checked."""
-    reg, opn = env.new(REGISTRY_REL), env.new(OPEN_REL)
-    if reg is None and opn is None:
-        return []
-    judged: "list[tuple[str, str, str, bool]]" = []   # (id, cell name, cell, hands off)
-    for rid, r in _changed_rows(registry_rows(reg), registry_rows(env.old(REGISTRY_REL))):
-        status = r.get("status", "")
-        if _CLOSED_STATUS_RE.match(status):
-            continue
-        hands = HANDOFF_PHRASE_RE.search(f"{status} {r.get('fix', '')}") is not None
-        judged.append((rid, f"{REGISTRY_REL} Status", status, hands))
-
-    def _open_rows(text):
-        return {r.get("id", ""): r for r in _table_rows(text or "", "level") if r.get("id")}
-
-    for rid, r in _changed_rows(_open_rows(opn), _open_rows(env.old(OPEN_REL))):
-        hands = re.search(r"(?i)\bhanded[- ]off\b", r.get("level", "")) is not None
-        judged.append((rid, f"{OPEN_REL} `{OPEN_OWNER_KEY}`", r.get(OPEN_OWNER_KEY, ""), hands))
-    problems = []
-    for rid, where, cell, hands in judged:
-        links = HANDOFF_LINK_RE.findall(cell)
-        if hands and not links:
-            problems.append(f"{rid} hands its work off, and its {where} cell names no "
-                            "`[[<spec-id>#<ac-anchor>]]`: add the AC to the receiving spec "
-                            "(naming " + rid + ") and link it, or do not hand the row off "
-                            "(bug-410)")
-        for doc, anchor in links:
-            paths = _doc_paths(env, doc)
-            if len(paths) != 1:
-                problems.append(f"{rid}: [[{doc}#{anchor}]] names "
-                                + ("no doc" if not paths else f"{len(paths)} docs "
-                                   f"({', '.join(paths)})") + " in this commit (bug-410)")
-                continue
-            spec = env.new(paths[0]) or ""
-            body = _anchored_text(spec, anchor)
-            if body is None:
-                problems.append(f"{rid}: {paths[0]} has no `{{#{anchor}}}` (bug-410)")
-            elif not re.search(rf"(?<![\w-]){re.escape(rid)}(?![\w-])", body):
-                problems.append(f"{rid}: the section `{{#{anchor}}}` of {paths[0]} does not name "
-                                f"{rid}: write the receiving AC there (bug-410)")
-    return problems
-
-
 def builtin_open_findings(env: _Env) -> "list[str]":
     """L216, L217: at a release, each open BULLSHIT or GATE row of OPEN.md is named in the
     release message with `ruled L<n>` or `not shipped`. No OPEN.md: nothing open."""
@@ -933,11 +798,6 @@ def builtin_open_findings(env: _Env) -> "list[str]":
     return problems
 
 
-def _holds_self_audit(text: str) -> bool:
-    return all(re.search(rf"(?m)^[ \t]*[-*]?[ \t]*{n}[ \t]+{label}:", text)
-               for n, label in enumerate(SELF_AUDIT_LABELS, start=1))
-
-
 SUMMARIES_DIR = "workflow/implementation_summaries/"
 
 
@@ -950,25 +810,6 @@ def _range_summaries(env: _Env) -> "list[str]":
     out = _git(env.repo, "diff", "--name-only", "-z", "--no-renames", "--diff-filter=AM",
                f"{a}...{b}", "--", SUMMARIES_DIR).stdout
     return _names(out)
-
-
-def builtin_self_audit_section(env: _Env) -> "list[str]":
-    """R144: a build merge (its range adds or changes a file under
-    `workflow/implementation_summaries/`, L314 (a)) carries the self-audit lines of
-    `workflow/SELF_AUDIT.md` #form (`1 real:` … `10 power:`) in its message, in a summary it
-    adds or changes, or in another `.md` file it adds. A merge with no summary (specs, ledgers,
-    fixes) is not a build merge and is not checked: as first specified the check stopped 83 of
-    the 85 merges since 2026-11-15 (AC-9 replay)."""
-    summaries = _range_summaries(env)
-    if not summaries:
-        return []
-    b = env.ends()[1]
-    texts = [env.sources()] + [_show(env.repo, f"{b}:{p}") or "" for p in summaries]
-    if _holds_self_audit("\n".join(texts)):
-        return []
-    return ["neither the merge message nor a file the range adds holds the self-audit lines "
-            f"({', '.join(f'{n} {lb}:' for n, lb in enumerate(SELF_AUDIT_LABELS, 1))}; "
-            "workflow/SELF_AUDIT.md #form)"]
 
 
 def _is_test_file(path: str) -> bool:
@@ -1013,6 +854,46 @@ def _table_row_with_e_line(line: str, node: "re.Pattern") -> bool:
     cells = [c.strip(" `") for c in _cells(line)]
     return any(node.search(c) for c in cells) and any(
         c and not node.search(c) and not re.fullmatch(r":?-{2,}:?", c) for c in cells)
+
+
+_MD_HEADING_RE = re.compile(r"^#{1,6}[ \t]")
+
+
+def _lines_with_sections(texts: "list[str]") -> "list[tuple[str, str]]":
+    """(line, its section) for every line of `texts`: the section is the text from the nearest
+    markdown heading above the line (or the text's start) to the next heading, within the one
+    text (fenced code is not a heading)."""
+    out: "list[tuple[str, str]]" = []
+    for text in texts:
+        lines = text.splitlines()
+        starts, fence = [0], False
+        for i, ln in enumerate(lines):
+            if ln.lstrip().startswith("```"):
+                fence = not fence
+            elif not fence and i and _MD_HEADING_RE.match(ln):
+                starts.append(i)
+        starts.append(len(lines))
+        for a, b in zip(starts, starts[1:]):
+            sec = "\n".join(lines[a:b])
+            out.extend((ln, sec) for ln in lines[a:b])
+    return out
+
+
+def _short_row_error(line: str, short: "re.Pattern", path_cell: "re.Pattern") -> "str | None":
+    """process-v2-texts (26.7's and H1.c3's merges): the error of a table row that names a test
+    by its short name, read as `_error_text` reads a row: its `E …` cell, else its last other
+    non-empty cell, never the name's cell or a cell that is only the file's path. None when the
+    row names no error cell."""
+    cells = [c.strip().strip("`") for c in _cells(line)]
+    if not any(short.search(c) for c in cells):
+        return None
+    others = [c for c in cells if c and not short.search(c) and not path_cell.fullmatch(c)
+              and not re.fullmatch(r":?-{2,}:?", c)]
+    for c in others:
+        m = re.match(r"E(?:\s+(.*)|$)", c)
+        if m:
+            return (m.group(1) or "").strip()
+    return others[-1] if others else None
 
 
 # bug-418 (rule 7, bsd-0900 B3): an E text that names no error. B3's transition guard was
@@ -1072,12 +953,18 @@ def builtin_seen_failing(env: _Env) -> "list[str]":
     """R057, L229, L230: every test the range adds is named in the merge message or a summary
     the range adds or changes, as `<file>::<test>` with its E line on the same line
     (`E <error>`), or in a notes table row with the full node id and its E line in another cell
-    (L314 (b)); a renamed or strict-xfail test with its reason (`renamed`, `xfail`)."""
+    (L314 (b)); a renamed or strict-xfail test with its reason (`renamed`, `xfail`).
+
+    process-v2-texts (2026-11-30): a table row may name the test by its SHORT name when the row
+    or its section (heading to heading, `_lines_with_sections`) names the test's file; 26.7's and
+    H1.c3's merges listed tests that way under a heading naming the file and were stopped. A
+    short name whose file is named only in another section is not named. bug-418's no-error
+    rule holds for every form."""
     extra = []
     ends = env.ends()
     if ends:
         extra = [_show(env.repo, f"{ends[1]}:{p}") or "" for p in _range_summaries(env)]
-    sources = "\n".join([env.sources(), *extra]).splitlines()
+    entries = _lines_with_sections([*env.source_texts(), *extra])
     problems = []
     for path, lines in sorted(_added(env).items()):
         if not _is_test_file(path):
@@ -1085,6 +972,8 @@ def builtin_seen_failing(env: _Env) -> "list[str]":
         text = _tip(env, path) or ""
         src = text.splitlines()
         base = path.rsplit("/", 1)[-1]
+        file_re = re.compile(rf"(?<![\w.-]){re.escape(base)}(?![\w])")
+        path_cell = re.compile(rf"(?:[\w./-]*/)?{re.escape(base)}")
         for no in sorted(lines):
             if no - 1 >= len(src):
                 continue
@@ -1092,19 +981,30 @@ def builtin_seen_failing(env: _Env) -> "list[str]":
             if not m:
                 continue
             node = re.compile(rf"{re.escape(base)}::{re.escape(m.group(1))}(?![A-Za-z0-9_])")
-            named = [ln for ln in sources if node.search(ln)
-                     and (re.search(r"(?:^|\s)E\s+\S|\b(?:renamed|xfail)\b", ln)
-                          or _table_row_with_e_line(ln, node))]
+            short = re.compile(rf"(?<![\w]){re.escape(m.group(1))}(?![A-Za-z0-9_])")
+            # (line, the error it gives) of every line that names the test
+            named: "list[tuple[str, str | None]]" = []
+            for ln, sec in entries:
+                if node.search(ln):
+                    if (re.search(r"(?:^|\s)E\s+\S|\b(?:renamed|xfail)\b", ln)
+                            or _table_row_with_e_line(ln, node)):
+                        named.append((ln, _error_text(ln, node)))
+                elif (ln.lstrip().startswith("|") and short.search(ln)
+                      and (file_re.search(ln) or file_re.search(sec))):
+                    err = _short_row_error(ln, short, path_cell)
+                    if err is not None:
+                        named.append((ln, err))
             # bug-418: an entry whose E text names no error is not seen failing, unless the
             # line names the mutant commit and its log (or the test is renamed / xfail).
-            empty = [ln for ln in named
-                     if _names_no_error(_error_text(ln, node))
+            empty = [ln for ln, err in named
+                     if _names_no_error(err)
                      and not re.search(r"\b(?:renamed|xfail)\b", ln)
                      and not _names_mutant_and_log(env, ln)]
             if not named:
                 problems.append(f"{path}::{m.group(1)} is added in this merge and is not named "
-                                "with its E line (`<file>::<test> E <error>`) in the merge "
-                                "message or a summary it adds (R057)")
+                                "with its E line (`<file>::<test> E <error>`, or a table row "
+                                "naming the test whose row or section names its file) in the "
+                                "merge message or a summary it adds (R057)")
             elif len(empty) == len(named):
                 problems.append(f"{path}::{m.group(1)} is named with an E line that names no "
                                 f"error ({empty[0].strip()[:80]!r}): name the error it failed "
@@ -1113,71 +1013,15 @@ def builtin_seen_failing(env: _Env) -> "list[str]":
     return problems
 
 
-def _xfail_nodes(tree: ast.AST) -> "list[ast.AST]":
-    """Every `….mark.xfail` reference: a call (`@pytest.mark.xfail(...)`, `marks=…xfail(…)`)
-    or a bare attribute (`@pytest.mark.xfail`)."""
-    calls, bare = [], []
-    called = set()
-    for n in ast.walk(tree):
-        if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) \
-                and n.func.attr == "xfail" and isinstance(n.func.value, ast.Attribute) \
-                and n.func.value.attr == "mark":
-            calls.append(n)
-            called.add(id(n.func))
-    for n in ast.walk(tree):
-        if isinstance(n, ast.Attribute) and n.attr == "xfail" and id(n) not in called \
-                and isinstance(n.value, ast.Attribute) and n.value.attr == "mark":
-            bare.append(n)
-    return calls + bare
-
-
-def builtin_never_red(env: _Env) -> "list[str]":
-    """R058: every `xfail` the range adds carries `strict=True` and a `reason` naming a
-    `bug-NNN` that has a registry row at this commit."""
-    ids = _registry_ids(env.new(REGISTRY_REL))
-    problems = []
-    for path, lines in sorted(_added(env).items()):
-        # Only files pytest collects as tests: a fixture module that holds xfails as data
-        # (tests/fixtures/suite_health/case_outcomes.py, AC-9 replay of bfc34358) is not red.
-        if not lines or not (_is_test_file(path) or path.endswith("/conftest.py")):
-            continue
-        text = _tip(env, path)
-        if text is None or "xfail" not in text:
-            continue
-        try:
-            tree = ast.parse(text, filename=path)
-        except SyntaxError as e:
-            problems.append(f"{path} does not parse ({e.msg}, line {e.lineno}), so its xfail "
-                            "marks cannot be read")
-            continue
-        for n in _xfail_nodes(tree):
-            span = set(range(n.lineno, (getattr(n, "end_lineno", None) or n.lineno) + 1))
-            if not span & lines:
-                continue
-            kw = {k.arg: k.value for k in getattr(n, "keywords", []) if k.arg}
-            strict = isinstance(kw.get("strict"), ast.Constant) and kw["strict"].value is True
-            reason = kw.get("reason")
-            rtext = reason.value if isinstance(reason, ast.Constant) and \
-                isinstance(reason.value, str) else ""
-            bugs = {int(b) for b in _BUG_RE.findall(rtext)}
-            if not strict or not (bugs & ids):
-                lacks = [w for w, bad in (("strict=True", not strict),
-                                          ("a reason naming a registry row",
-                                           not (bugs & ids))) if bad]
-                problems.append(f"{path}:{n.lineno}: an xfail added here lacks "
-                                f"{' and '.join(lacks)} (R058: never red)")
-    return problems
-
-
+# Process v2 (`process-v2#changes` item 1, 2026-11-30) retired handoff-ac (bug-410),
+# never-red (R058) and self-audit-section (R144): their units and builtins are gone. The kept
+# checks are the plan's #bookkeeping list.
 BUILTINS = {
     "pop-in-commit": builtin_pop_in_commit,
     "registry-row": builtin_registry_row,
-    "handoff-ac": builtin_handoff_ac,
     "fixed-is-reachable": builtin_fixed_is_reachable,
     "open-findings": builtin_open_findings,
-    "self-audit-section": builtin_self_audit_section,
     "seen-failing": builtin_seen_failing,
-    "never-red": builtin_never_red,
 }
 
 

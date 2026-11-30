@@ -239,11 +239,15 @@ option is on and a check is compiled. This repo is such a project (`roster: all`
 
 - After this merges, `rmx install-hooks --check` in the dev tree fails with
   `missing .git/hooks/commit-msg` until an `--apply` writes the hook.
-- Once written, the hook runs these 11 compiled checks, by event:
+- Once written, the hook runs the compiled checks, by event:
   - commit: `fixed-is-reachable`, `gmd-lint`, `impressions-cap`, `no-local-mcp`,
     `question-cell`, `pop-in-commit`, `registry-row`;
-  - merge: `never-red`, `seen-failing`, `self-audit-section`;
+  - merge: `seen-failing`;
   - release: `open-findings`.
+- Process v2 retired `handoff-ac`, `never-red` and `self-audit-section`
+  ([[process-v2#changes]] item 1): they are removed from the package (`process-v2-texts`), so
+  this install does not turn them on. Before that branch merges, a compile still lists them;
+  the lead installs only after it.
 - The lead announces this to the user before that install. That is I1.e D3's approved
   behaviour.
 
