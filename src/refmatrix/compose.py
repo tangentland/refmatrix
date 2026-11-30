@@ -1644,7 +1644,10 @@ def check(project_root: "Path | str", comp: Composition, *, out: "dict | None" =
         if kind == "overlay":
             ok = False
             role = Path(rel).parent.name[:-len("-local")]
-            lines.append(install_line("overlay-out-of-sync", rel=rel,
+            # H1.c3 AC-40: `--apply` rewrites the generated skill only (D8, `decide`); a
+            # hand-written file at its path is replaced under `--force`, backed up first
+            lines.append(install_line("overlay-out-of-sync" if is_generated_overlay(have_b)
+                                      else "overlay-local-edit", rel=rel,
                                       overlay=overlay_path(role)))
             continue
         line_ok, more = class_lines(rel, have_t, want_t, versions, kind=kind,
