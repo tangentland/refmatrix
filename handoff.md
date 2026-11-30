@@ -81,6 +81,7 @@ file, whose `#amendments` holds every message sent):
 |---|---|---|---|---|---|---|
 | build-1j | ch-builder (high) | row 1j parts 1-3 + amendments 1-8 | `/Volumes/littlebig/refmatrix-1j` / `process-v2-texts` | `05688aa2` | branch commits, `workflow/implementation_summaries/process-v2-texts.md`, text report | `workflow/agents/build-1j.md` |
 | build-1j4 | ch-builder (high) | row 1j part 4: test fold and cull | `/Volumes/littlebig/refmatrix-1j4` / `test-fold-cull` | `e60d46e8` | branch commits, `test-fold-cull.md`, the `full-1j4` run | `workflow/agents/build-1j4.md` |
+| spec-1k | ch-architect (Opus 5.5) | row 1k: compaction gets the whole save-state (L393, L394) | `/Volumes/littlebig/refmatrix-spec-1k` / `spec-1k` | `b6f50392` | `workflow/plans/task-1k-compaction-save-state.md`, text report | `workflow/agents/spec-1k.md` |
 | full-0900 | ch-runner (medium) | 0.90.1 full suite at `c3e00d42`, log `full-0901` | rmxtest7 slot | `c3e00d42` | tally and E-line comparison as text | `workflow/agents/full-0900.md` (amendment 1) |
 
 Done and idle: spec-1g (its 1g draft `ec6dc7c3` is not merged; row 1g dropped), bsd-h1c3 (stopped by
