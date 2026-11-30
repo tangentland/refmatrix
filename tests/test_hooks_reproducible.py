@@ -1432,7 +1432,12 @@ def _core_own_parts(sub: str, home: Path, env: dict) -> None:
         f"B1: `rmx init --force` reset the project's own id:\n{after[:300]}")
     assert "HAND-EDIT-B1" not in after, "--force did not replace the edited core"
     hit = _iu.lines_with(out, "ch-architect.md", "self-audit")
-    assert hit and "bind" in hit[0], f"B1: the dropped preload is not named:\n{out}"
+    assert hit and "bind" in hit[0] or hit and "re-add" in hit[0], (
+        f"B1: the dropped preload is not named:\n{out}")
+    # bsd-h1c2 confirm MEH: an uncomposed project's preloads are hand-written; the hint never
+    # sends the user to edit a packaged skill's SKILL.md
+    assert "SKILL.md" not in hit[0] and "re-add" in hit[0], (
+        f"the uncomposed drop hint names the wrong route: {hit[0]}")
     saved = [p for p in _backups(home) if p.read_bytes() == before]
     assert saved, f"the edited core was not backed up: {_backups(home)}"
 

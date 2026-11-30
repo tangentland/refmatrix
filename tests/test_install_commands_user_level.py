@@ -355,6 +355,10 @@ def test_a_failed_user_level_backup_replaces_nothing(where, tmp_path, monkeypatc
     assert r.returncode == 1, f"B2: a failed user-level backup did not refuse:\n{out}"
     assert "Traceback" not in out, f"B2: a failed user-level backup is a traceback:\n{out}"
     assert "nothing was replaced" in out and "recall-state" in out, out
+    # bsd-h1c2 confirm MEH: the refusal names the command that was typed
+    typed = "rmx install-hooks" if where == "composed-apply" else "rmx init"
+    other = "rmx init:" if where == "composed-apply" else "rmx install-hooks:"
+    assert f"{typed}:" in out and other not in out, f"the refusal names another command:\n{out}"
     assert user.read_text(encoding="utf-8") == "my own recall-state\n"
     assert agent.read_bytes() == agent_before, (
         f"B2: the project's {agent.name} was replaced before the user-level backup failed")
@@ -383,3 +387,48 @@ def test_a_stale_user_level_copy_is_replaced_by_a_plain_apply(tmp_path_factory, 
     saved = sorted((rmx_home / "backups" / "commands").glob("recall-state.md.*"))
     assert len(saved) == 1 and saved[0].read_bytes() == old, (
         f"M2: the stale copy was not backed up: {saved}")
+
+
+# ---- bsd-h1c2 confirm B3: every user-level `--check` hint names a command that works ---------
+#
+# The stale user-level line said `rmx install-hooks --apply` writes the pair; in an uncomposed
+# project it does not (it writes no command at all), so the line stayed stale after the command
+# it named (probe f-U6: exit 0, no line, still stale). The class check follows the hints: in a
+# composed and an uncomposed sandbox, for a stale and a hand-edited copy, each `rmx …` command
+# the user-level line names is run, and the line must then read `generated`.
+
+def _hints(line: str) -> "list[list[str]]":
+    import re
+    return [c.split()[1:] for c in re.findall(r"`(rmx [^`]+)`", line)]
+
+
+@pytest.mark.parametrize("cls", ["stale", "local-edit"])
+@pytest.mark.parametrize("kind", ["composed", "uncomposed"])
+def test_every_user_level_hint_works(kind, cls, tmp_path_factory, tmp_path, monkeypatch):
+    iu, root, proj, home, rmx_home, env = _user_project(
+        tmp_path, monkeypatch, roster=kind == "composed")
+    user = home / ".claude" / "commands" / "recall-state.md"
+    pp = dict(env)
+    if cls == "stale":
+        pp["PYTHONPATH"] = iu.build_newer_site(tmp_path_factory.mktemp(f"newer-{kind}"),
+                                               "1.1.0", rels=(iu.USER_LEVEL_FILE,))
+        plant = user.read_bytes()
+    else:
+        plant = b"my own recall-state\n"
+    shown = "~/.claude/commands/recall-state.md"
+    user.write_bytes(plant)
+    c = iu.check(root, **pp)
+    line = [ln for ln in iu.out_of(c).splitlines() if shown in ln and cls.replace("-", " ")
+            in ln]
+    assert line, f"no `{cls}` line for {shown}:\n{iu.out_of(c)}"
+    hints = _hints(line[0])
+    assert hints, f"the {cls} line names no command: {line[0]}"
+    for args in hints:
+        user.write_bytes(plant)
+        r = iu.rmx(root, *args, timeout=180, **pp)
+        assert r.returncode == 0, f"`rmx {' '.join(args)}` failed:\n{iu.out_of(r)}"
+        c = iu.check(root, **pp)
+        out = iu.out_of(c)
+        assert iu.lines_with(out, "generated", shown), (
+            f"B3: in a {kind} project `rmx {' '.join(args)}`, which the {cls} line names, left "
+            f"{shown} {cls}:\n{line[0]}\n---\n{out}")
