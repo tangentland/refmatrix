@@ -58,6 +58,7 @@ The user, 2026-11-15: "append finished items to a pop-finished.md doc before del
 - [[finished-work#plan-6-finished-2026-11-18]] — Plan finished: plan-6 (2026-11-18)
 - [[finished-work#queue-finished-2026-11-19]] — Queue rows finished on 2026-11-19, as they stood
 - [[finished-work#queue-finished-2026-11-24]] — Queue rows finished on 2026-11-24, as they stood
+- [[finished-work#queue-finished-2026-11-30]] — Queue rows finished on 2026-11-30 (L398: bugs-only rows), as they stood
 - [[finished-pop-rewrites#l231-bookkeeping-2026-11-24]] — POP bookkeeping by L231, 2026-11-24
 - [[finished-work#c1-finished-2026-11-24]] — Queue row finished: C1
 - [[finished-work#task-cah-finished-2026-11-24]] — Standalone task finished: compaction as a handoff
