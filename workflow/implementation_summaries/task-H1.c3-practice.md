@@ -134,7 +134,9 @@ After that merge:
   - `--apply` and `--check` print not-announced, judged on the rendered block.
 - **The tdd pack.**
   - `practice.md` 1.1.0 has D9's slot map (AC-31) and one anchor per unit (M6).
-  - `stance.md` 1.0.0 holds a neutral test-first text; its final text waits on Q144 (AC-30).
+  - `stance.md` 1.1.0 (516 B) teaches RED and GREEN in separate hands, as Q144 ruled
+    (L376, L377, L379; AC-30, `c0e34de0`). 1.0.0, a neutral test-first text, was never
+    released.
   - The VERSIONS rows were appended by `scripts/template-versions.py`.
 - **This checkout.** The clone's dev code (`compose.write_files`, throwaway HOME) re-rendered:
   - every agent, with the stance;
@@ -171,10 +173,12 @@ After that merge:
 | 40 | `test_hooks_reproducible.py::test_hint_census_ratchet[ratchet, plant-new, plant-gone, plant-table-gone]`; `test_composition.py::test_every_install_hint_works[kind-cls]`, `::test_install_hint_guard[*]` | `h1c3-red3-f984c555`: `hint-printing functions outside a class table (...): compose.py:_user_route, compose.py:check, compose.py:class_lines, hooks.py:_check_agents_and_commands, hooks.py:_check_artifacts, hooks.py:check, ...`; `h1c3-ac40-fec42525`: `the overlay-local-edit plant did not print one overlay-local-edit line about .claude/skills/ch-test-engineer-local/SKILL.md (composed)` (the line was `out of sync ...: not the render of ... (edit the overlay, then run rmx install-hooks --apply)`). The other 22 derived cases passed at once: those routes already worked |
 | 22, 29 (wired) | `test_practice_none_line[startup, resume, pretooluse-only, option-off]` and `test_practice_amendments[check-exception-text]`, no xfail | `h1c3-red295-452a0fc4`: `D14: want one practice: none line on startup: ''` (four cases); `h1c3-red295b-f1b59064`: `AC-20: the skipped fixp-check is not printed: rmx rules check: 2 check(s) for commit passed` |
 | 40 (init) | `test_every_install_hint_works[home-init-at-home]`; the ratchet without `cli/ingest_cmds.py:init` | `h1c3-red295-452a0fc4`: `hint-printing functions outside a class table (...): cli/ingest_cmds.py:init`; `h1c3-c295-8ecc9666`: `` `rmx install-hooks --scope user`, which the init-at-home line names, installed no user-level hook `` (the 6th sighting; `h1c3-c295-ab8016f8`: 32 passed) |
+| 26 | none: ruled (Q144 = L376) | bug-407 closes `ruled L376`: the packaged tdd practice keeps its split, and this repo runs it unchanged (no packaged change, no local supersede) |
+| 30 | `test_repo_hooks_in_sync.py::test_the_tdd_stance_teaches_the_split_and_this_checkout_carries_it` | `h1c3-ac30-e18fdc27`: `AC-30 (L376, L377, L379): the tdd stance does not teach the split; missing ['separate hands', 'never makes them pass', 'part of the spec', 'approved with it', 'without a ruling']` |
 | 41 | `[force-orphan]`, `[force-target]`, `[preflighted-read]` (planted: `[preflighted-read-plant]`) | `h1c3-red3-f984c555`: `Failed: DID NOT RAISE <class 'refmatrix.compose.WriteOutsidePreflight'>` (both); `h1c3-red4-9be9137d`: `_PREFLIGHTED read outside compose._preflighted ...: place:1207, remove_orphans:1293` |
 
 Logs `h1c3-red2-11e1d0bc-A` (47 failed, 57 passed) and `-B` (18 failed, 56 passed, 3 xfailed)
-are in the clone's `workflow/review-output/`. Not built: AC-26 and AC-30, which wait on Q144.
+are in the clone's `workflow/review-output/`. AC-26 and AC-30 waited on Q144 (rows below).
 {#acs-body}
 
 ## Verify {#verify}
@@ -307,7 +311,7 @@ What was planned:
             An unreadable CLAUDE.md is a named refusal in compose.render; a compiled file that
             cannot be read raises ValueError in practice_lines (counted by the dispatcher
             wrapper once wired).
-8 handoff:  AC-26, AC-30 -> Q144 (the lead). The two cli.py lines: built after 29.5
+8 handoff:  AC-26, AC-30: Q144 answered (L376), built. The two cli.py lines: built after 29.5
             (#wiring-after-295), no xfail left. Local pack SKILLS are compiled but not installed into
             .claude/skills/ -> not built, open (#open).
 9 measure:  "11 checks turned on" counted from this checkout's compiled file (kind check);
@@ -324,8 +328,10 @@ What was planned:
 
 ## Open items {#open}
 
-- **AC-26 (bug-407) and AC-30 (the stance text)** wait on Q144. tdd's `stance.md` holds a
-  neutral test-first text until then. Changing it needs a new VERSIONS row.
+- **bug-297 (b) on the lanes.** `tests/test_lint_gmd_memdir_fallback.py::test_an_empty_own_slug_memory_dir_falls_back_through_the_real_script`
+  fails in `h1c3-verify-400caa57-B` with the same E line as at master `d9a48a37` on the same
+  lane (`h1c3-memdir-at-master-d9a48a37`: `in-scope GMD errors: ... [dangling-doc]` on memory
+  ids). The lane user has no memory dir, and this `devtree` test needs one.
 - **Local pack skills.** A local pack's `skills/<id>/SKILL.md` units compile, but they are not
   copied into `.claude/skills/` (Claude Code reads only there). The fixture local pack holds
   triggers only. A registry row is needed (id from the lead).
