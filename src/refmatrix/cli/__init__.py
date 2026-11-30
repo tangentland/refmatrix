@@ -16501,6 +16501,3 @@ def cli_entry() -> None:
         except Exception:
             pass
 
-
-if __name__ == "__main__":
-    cli_entry()

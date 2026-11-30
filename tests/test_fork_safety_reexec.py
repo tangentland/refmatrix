@@ -125,3 +125,35 @@ def test_the_console_scripts_resolve_cli_entry_in_a_child(tmp_path):
     got = json.loads(r.stdout)
     assert got == {n: ["refmatrix.cli:cli_entry", "refmatrix.cli", "cli_entry", True]
                    for n in ("refmatrix", "rmx")}, got
+
+
+def test_a_python_m_process_holds_one_copy_of_the_cli(tmp_path):
+    """bug-383, ADR 0006 #one-copy (plan-29 D24): under `python -m refmatrix.cli -p X`, the
+    module an engine import of `refmatrix.cli` returns (as `handoff` and `telemetry` do) must be
+    the CLI that parsed `-p`. With `cli.py` run as `__main__` it was a second copy whose
+    `_partition_override` was unset.
+
+    The child runs `runpy._run_module_as_main`, the function the interpreter's `-m` calls, and
+    reads the state through `refmatrix.cli` when the command has exited. The re-exec is off
+    (the var set), because an exec would replace the probe; the re-exec itself is covered by
+    `test_python_m_refmatrix_cli_version_exits_0`."""
+    code = ("import json, runpy, sys\n"
+            "try:\n"
+            "    runpy._run_module_as_main('refmatrix.cli')\n"
+            "except SystemExit as e:\n"
+            "    code = e.code\n"
+            "import refmatrix.cli as pkg\n"
+            "main_mod = sys.modules['__main__']\n"
+            "print(json.dumps({'exit': code, 'override': pkg._partition_override,\n"
+            "                  'main_is_pkg_main': getattr(main_mod, 'main', pkg.main) is pkg.main,"
+            "\n                  'main_file': getattr(main_mod, '__file__', None)}))\n")
+    r = subprocess.run([sys.executable, "-c", code, "-p", "probe-part", "version"],
+                       cwd=tmp_path, capture_output=True, text=True, timeout=120,
+                       env=_child_env(tmp_path, OBJC_DISABLE_INITIALIZE_FORK_SAFETY="YES"))
+    assert r.returncode == 0, r.stderr
+    import json
+    got = json.loads(r.stdout.strip().splitlines()[-1])
+    assert got["exit"] in (0, None), got
+    assert got["override"] == "probe-part" and got["main_is_pkg_main"], (
+        f"two copies of the CLI in a -m process: refmatrix.cli._partition_override is "
+        f"{got['override']!r} after -p probe-part ({got['main_file']} ran as __main__)")
