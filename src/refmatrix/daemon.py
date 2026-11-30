@@ -4476,7 +4476,11 @@ def _op_top_concepts(d: Daemon, args: dict) -> dict:
         return out
 
     if partition:
-        rows = _read_with_fallback(d, partition, _run)
+        # `concept_density` over every concept of the partition: 416 ms on a copy of the live
+        # catalog, so its own snapshot Store, never the mirror's one reader lock (bsd-267 B1,
+        # the PATTERN long-read-under-the-mirror-lock; tests/test_read_path_partition_and_budget
+        # LIVE_COPY_MS).
+        rows = _read_with_fallback(d, partition, _run, private=True)
     else:
         with d._store_lock:
             rows = _run(d.store)
@@ -5881,11 +5885,12 @@ def _op_memory_brief(d: Daemon, args: dict) -> dict:
                                 ).get("evidence") or []})
         return res, _names_for(s, ids)
 
-    # The clustering pass takes seconds; on the shared mirror it would hold the
-    # one reader lock against every other read, so a compiling brief gets its
-    # own snapshot Store (`private`, ch-bsd r9 #b-2's mechanism). One call
-    # (bsd-t05 r1 #m-1, 2026-11-19: an if/else here was shaped by a test double).
-    result, names = _read_with_fallback(d, part, _derive, private=compiling)
+    # The clustering pass takes seconds, and the detectors alone 651 ms on a copy of the live
+    # catalog: on the shared mirror either would hold the one reader lock against every other
+    # read, so the brief gets its own snapshot Store (`private`, ch-bsd r9 #b-2's mechanism;
+    # bsd-267 B1: every read op at 250 ms or more, LIVE_COPY_MS in
+    # tests/test_read_path_partition_and_budget.py). One call (bsd-t05 r1 #m-1).
+    result, names = _read_with_fallback(d, part, _derive, private=True)
     briefs = result.get("briefs") or []
     payload = {
         "briefs": [b.as_dict() if hasattr(b, "as_dict") else b for b in briefs],
@@ -5931,11 +5936,14 @@ def _op_subject_leaves(d: Daemon, args: dict) -> dict:
 
 def _op_memory_index_graph(d: Daemon, args: dict) -> dict:
     """Task 26.7 (19.3 R5, save-state's path): the memory index graph of the memory partition
-    -- subjects, the no-line set, curated-inbound, type counts, entity ids -- read over the
-    lock-free replica. A thin adapter over THE function the bridge calls in-daemon over the
-    writer store (`memory_index.graph_from_store`, bsd-267-early B1 and contracts)."""
+    -- subjects, the no-line set, curated-inbound, type counts, entity ids -- read over its own
+    snapshot Store (`private`): it held the mirror's one reader lock for about 2.3 s on a copy
+    of the live catalog, stalling every other mirror read on each save-state (bsd-267 B1). A
+    thin adapter over THE function the bridge calls in-daemon over the writer store
+    (`memory_index.graph_from_store`, bsd-267-early B1 and contracts)."""
     from refmatrix import memory_index
-    return _read_with_fallback(d, _memory_partition(d, args), memory_index.graph_from_store)
+    return _read_with_fallback(d, _memory_partition(d, args), memory_index.graph_from_store,
+                               private=True)
 
 
 def _bridge_index_graph(d: Daemon, partition: str) -> dict:

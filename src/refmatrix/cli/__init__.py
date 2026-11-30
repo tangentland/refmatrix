@@ -1573,21 +1573,24 @@ def _ingest_gmd_in_process(s: Store, root: Path, resolved: list[Path], *, as_mem
         from refmatrix.daemon import _op_embed
         from refmatrix.ingest_gmd import (drain_memory_vectors,
                                           render_memory_embed_line)
+        # 19.4 R2's daemon-down twin (task 26.6): same helper, same marker gate. The index
+        # renders from the graph of THIS process's store, read after the batch's last write
+        # through the daemon's own reader (`_bridge_index_graph`, writer store under its lock),
+        # never the last snapshot: a memory superseded this batch would keep its line, under
+        # a dated note (bug-421, bsd-267 B3).
+        from refmatrix.daemon import _bridge_index_graph
+        from refmatrix.ingest_gmd import (regenerate_memory_index_reported,
+                                          render_memory_index_line)
         with _inproc_daemon(root, s) as d:
             emb = drain_memory_vectors(lambda a: _op_embed(d, a),
                                        partition=partition)
             memory_only = d.memory_only
-        line = render_memory_embed_line(emb)
-        if line:
-            rep = f"{rep}\n{line}"
-        # 19.4 R2's daemon-down twin (task 26.6): same helper, same marker gate.
-        from refmatrix.ingest_gmd import (regenerate_memory_index_reported,
-                                          render_memory_index_line)
-        index = regenerate_memory_index_reported(root, files,
-                                                 memory_only=memory_only)
-        line = render_memory_index_line(index)
-        if line:
-            rep = f"{rep}\n{line}"
+            index = regenerate_memory_index_reported(
+                root, files, memory_only=memory_only,
+                read_graph=lambda: _bridge_index_graph(d, partition))
+        for line in (render_memory_embed_line(emb), render_memory_index_line(index)):
+            if line:
+                rep = f"{rep}\n{line}"
     if skip_line:
         rep = f"{rep}\n{skip_line}"
     if not with_stats:

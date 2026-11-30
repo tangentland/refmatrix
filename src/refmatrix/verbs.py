@@ -3830,6 +3830,11 @@ INTERNAL_CLI: dict[tuple[str, ...], str] = {
     ("derive", "diff"): f"derive-pass impact diff — {_INTERNAL_DECISION}",
     ("derive", "status"): f"derive-pass state — {_INTERNAL_DECISION}",
     ("derive", "unstamp"): f"derive-pass repair switch — {_INTERNAL_DECISION}",
+    # Task 26.7 AC-B5: the memory index's operator command over files (no store read, no
+    # write): the write, `--check`, `--check-reach` and the one `--allow-shrink` write a shrink
+    # refusal prints as its remedy (bsd-267 B5); its logic is `memory_index.run`.
+    ("memory", "index"): (f"the memory index's operator command, the remedy a shrink refusal "
+                          f"prints (task 26.7) — {_INTERNAL_DECISION}"),
     ("learn",): f"the grep→graph learning switch, bare form — {_INTERNAL_DECISION}",
     ("learn", "on"): f"the grep→graph learning switch — {_INTERNAL_DECISION}",
     ("learn", "off"): f"the grep→graph learning switch — {_INTERNAL_DECISION}",

@@ -425,15 +425,24 @@ def _ss_index_graph(root: Path, deadline: "float | None") -> "dict | None":
 
 
 def _ss_update_index(memdir: Path, mem_id: str, title: str, hook: str, *,
-                     root: "Path | None" = None, deadline: "float | None" = None) -> None:
-    """Add/refresh the one-line MEMORY.md index entry for this save-state.
+                     root: "Path | None" = None, deadline: "float | None" = None) -> dict:
+    """Bring MEMORY.md up to date for this save-state, and return what happened.
 
-    In an organised dir (task 26.3 AC-5) the link is `](savestates/<id>.md)`,
-    and the needle also matches the legacy `](<id>.md)` line so a moved
-    save-state's old link is REPLACED, never left beside the new one; every
-    matching line collapses into the one entry. An un-organised dir keeps
-    HEAD's link, needle and per-line replacement byte for byte (ADR-0005
-    #marker, 26.1 AC-9)."""
+    An un-organised dir keeps HEAD's link, needle and per-line replacement byte for byte, then
+    the compaction (ADR-0005 #marker, 26.1 AC-9).
+
+    An organised dir (task 26.3 AC-5, task 26.7) is rendered WHOLE from the files by the 19.3
+    render: the save-states pointer links `](savestates/<newest>.md)` by the one ordering of
+    "newest" (26.3 AC-3), which is this save-state, and any legacy `](<id>.md)` line is gone
+    with the rest of the old text. Nothing is appended first, so a render the shrink guard,
+    the carried prose or a held lock refuses leaves MEMORY.md byte-identical (AC-S4). Then the
+    index does not name the new save-state, and the result SAYS so (bsd-267 B2): `unnamed` is
+    its id, `said` the refusal; `rmx save-state` prints it and an MCP caller reads it. Only an
+    organised dir with no memory file at all (the render cannot run) takes 26.3's needle, under
+    the index lock.
+
+    Returns `{"outcome": written|current|refused|failed|unorganised, "said": <the index
+    write's report>, "unnamed": <mem_id>?}`."""
     from refmatrix import memory_layout
     idx = memdir / "MEMORY.md"
     legacy = f"]({mem_id}.md)"
@@ -493,8 +502,11 @@ def _ss_update_index(memdir: Path, mem_id: str, title: str, hook: str, *,
     # job is to reach them. Save-state is the write that grows it, so it is the
     # write that compacts it. Failure is said, never swallowed: an index that
     # silently stopped compacting would rebuild the same blind spot.
+    import io
+
     from refmatrix import memory_index as _mi
 
+    report: dict = {"outcome": "current" if organised else "unorganised", "said": ""}
     try:
         if organised:
             # Task 26.7: the 19.3 render reads the store's graph as of this save (the daemon
@@ -504,13 +516,26 @@ def _ss_update_index(memdir: Path, mem_id: str, title: str, hook: str, *,
             lock_s = (_remaining(deadline) if deadline is not None
                       else _mi.DEFAULT_LOCK_TIMEOUT_S)
             if graph is not None or not _mi.check(memdir):
-                _mi.write(memdir, graph=graph, lock_timeout=lock_s)
+                buf = io.StringIO()
+                written = _mi.write(memdir, graph=graph, lock_timeout=lock_s, out=buf)
+                said = buf.getvalue()
+                print(said, end="", file=sys.stderr)     # stderr, as ever (bug-045)
+                report.update(outcome="written" if written else "refused", said=said.strip())
         elif not _mi.check(memdir):
             _mi.write(memdir)
     except Exception as exc:  # noqa: BLE001 — said, never mute
-        import sys as _sys
         print(f"warning: MEMORY.md compaction failed: "
-              f"{type(exc).__name__}: {exc}", file=_sys.stderr)
+              f"{type(exc).__name__}: {exc}", file=sys.stderr)
+        report.update(outcome="failed", said=f"{type(exc).__name__}: {exc}")
+    if organised:
+        try:
+            named = f"]({rel})" in idx.read_text(errors="replace")
+        except OSError as exc:
+            named = False
+            report["said"] = (report["said"] + f"\ncould not read {idx}: {exc}").strip()
+        if not named:
+            report["unnamed"] = mem_id
+    return report
 
 
 _WEAK_VERBS = ("push", "checkout", "switch")
@@ -772,7 +797,8 @@ def compose_save_state(s, root: Path, *, repo: Path, memdir: Path, today: str,
             result["remove_failed"] = f"{legacy}: {type(exc).__name__}: {exc}"
     hook = (message or f"{repo.name} @ {head_sha}")[:90]
     title = f"Save-state {today}: {message or repo.name + ' @ ' + head_sha}"
-    _ss_update_index(memdir, mem_id, title, hook, root=root, deadline=deadline)
+    result["index"] = _ss_update_index(memdir, mem_id, title, hook, root=root,
+                                       deadline=deadline)
 
     if promote:
         result["promoted"] = _promote_digest(

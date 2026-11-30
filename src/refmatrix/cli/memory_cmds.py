@@ -1800,6 +1800,40 @@ def memory_sync_disk(paths: tuple[Path, ...]):
         raise click.ClickException(f"{failed} path(s) failed")
 
 
+@memory_grp.command("index")
+@click.argument("memdir", type=click.Path(exists=True, file_okay=False, path_type=Path))
+@click.option("--check", "check_only", is_flag=True,
+              help="Exit 1 when MEMORY.md is not what a write would produce; write nothing.")
+@click.option("--check-reach", is_flag=True,
+              help="Run every route command the index prints; exit 1 when a memory on disk "
+                   "is neither inline, returned by a route nor exempt.")
+@click.option("--allow-shrink", is_flag=True,
+              help="Let THIS one write keep under half the old content lines; it prints "
+                   "every memory that lost its line. Never a default.")
+@click.option("--root", "store_root", type=click.Path(file_okay=False, path_type=Path),
+              default=None,
+              help="With --check-reach: the store root the route commands read.")
+def memory_index_command(memdir: Path, check_only: bool, check_reach: bool,
+                         allow_shrink: bool, store_root: "Path | None"):
+    """Write, check or reach-check a memory dir's MEMORY.md (task 26.7, AC-B5).
+
+    The same run as `python3 -m refmatrix.memory_index` (`memory_index.run`): a write, the
+    `--check` drift test, `--check-reach` (19.3 R4: each printed route command run
+    literally) or the ONE `--allow-shrink` write a shrink refusal names as its remedy. A
+    refused write exits 1 (bsd-267 M6). It writes files only: no store, no partition, so no
+    intent row (`_memory_intent` resolves both)."""
+    from refmatrix import memory_index as _mi
+
+    if sum((check_only, check_reach, allow_shrink)) > 1:
+        raise click.UsageError("--check, --check-reach and --allow-shrink are separate runs")
+    if store_root is not None and not check_reach:
+        raise click.UsageError("--root belongs to --check-reach")
+    rc, _refused = _mi.run(memdir, check_only=check_only, reach=check_reach,
+                           allow_shrink=allow_shrink, root=store_root, out=sys.stdout)
+    if rc:
+        click.get_current_context().exit(rc)
+
+
 @memory_grp.command("forget")
 @click.argument("name_or_id")
 @click.confirmation_option(prompt="Delete this memory and all its linkages?")

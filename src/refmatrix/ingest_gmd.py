@@ -2568,7 +2568,8 @@ def regenerate_memory_index(store_root: Path, files: list, *,
     - The global store has no project memory root: skipped and SAID.
 
     Returns `{status, memdir?, lines?, report?, reason?}` with status one of
-    `written`, `unorganised`, `skipped`. A marker that cannot be read RAISES
+    `written`, `refused` (the write said why and left the index untouched: bsd-267 M6,
+    bug-430), `unorganised`, `skipped`. A marker that cannot be read RAISES
     (`memory_layout.MemoryLayoutError`) — the caller reports it; it is never
     read as "not organised"."""
     import io
@@ -2600,7 +2601,7 @@ def regenerate_memory_index(store_root: Path, files: list, *,
     graph = read_graph() if read_graph is not None else None
     buf = io.StringIO()
     lines = memory_index.write(memdir, out=buf, graph=graph)
-    return {"status": "written", "memdir": str(memdir), "lines": lines,
+    return {"status": "written" if lines else "refused", "memdir": str(memdir), "lines": lines,
             "graph": "writer" if graph is not None else "snapshot",
             "report": buf.getvalue().strip()}
 
@@ -2621,6 +2622,10 @@ def render_memory_index_line(idx: "dict | None") -> str:
         rep = idx.get("report") or ""
         return (f"{INDEX_NAME} regenerated in {idx.get('memdir')} "
                 f"({idx.get('lines')} line(s))" + (f"\n{rep}" if rep else ""))
+    if st == "refused":
+        # The write's own lines say the refusal, its remedy and "index left untouched"; no
+        # "regenerated (0 line(s))" above them (bsd-267 M6, bug-430: the 26.6 shape).
+        return idx.get("report") or f"{INDEX_NAME}: index left untouched in {idx.get('memdir')}"
     if st == "skipped" and idx.get("no_memory_root"):
         return f"{INDEX_NAME} not regenerated: {idx.get('reason')}"
     return ""

@@ -1380,6 +1380,7 @@ def _snapshot_of(graph: dict, entries: list, *, source: str, t_snap: float,
             "type_counts": dict(sorted((graph.get("type_counts") or {}).items())),
             "ids": dict(sorted((graph.get("ids") or {}).items())),
             "mtypes": dict(sorted((graph.get("mtypes") or {}).items())),
+            "skipped_edges": int(graph.get("skipped_edges") or 0),
             "max_lines": max_lines, "max_chars": max_chars}
 
 
@@ -1465,25 +1466,48 @@ def graph_from_store(store) -> dict:
     marked subjects with their member names, the no-line set (ADR 0007 #memory-index), the
     curated-inbound set (19.3 R3), the per-type counts and the `{name: entity id}` map that
     `check_reach` matches command output by. Edges are mapped by `supersede.memory_edges`
-    (bug-325; L372: no second parse). The daemon's `memory_index_graph` op calls it over the
-    replica; the bridge calls it over the WRITER store under `_store_lock` (bsd-267-early B1)."""
+    (bug-325; L372: no second parse). The daemon's `memory_index_graph` op calls it over a
+    private snapshot store; the bridge calls it over the WRITER store under `_store_lock`
+    (bsd-267-early B1), the CLI's daemon-down bridge over its own store (bug-421).
+
+    A handful of statements whatever the corpus (bsd-267 B1 / S3, bug-424): subjects and their
+    members in one join, each edge read once and scoped to this partition (M3, bug-427). It
+    took 2.3 s and 1,384 queries on a copy of the live catalog -- `subject_leaves` per subject
+    and an `IN` lookup per 500 edge endpoints -- held under the mirror's one reader lock or the
+    writer lock. `skipped_edges` counts the edges mapped to no memory (a SECTION target, a node
+    that is no memory's), reported by `--check-reach`, never discarded."""
     from refmatrix import supersede
     from refmatrix.stm import subject_slug
 
     pid = store._partition_id
+    by_subject: dict = {}
+    for r in store._read().execute(
+            "WITH subj AS (SELECT e.id, e.name, mc.metadata FROM entities e "
+            "  JOIN memory_content mc ON mc.entity_id = e.id "
+            "  WHERE e.partition_id = ? AND e.kind = 'memory' AND mc.mtype = 'subject'), "
+            "leaf AS (SELECT el.concept_id AS sid, l.name AS member FROM entity_links el "
+            "  JOIN linkage_types lt ON lt.id = el.linkage_id AND lt.name = 'part-of' "
+            "  JOIN subj ON subj.id = el.concept_id "
+            "  JOIN memory_content lmc ON lmc.entity_id = el.entity_id "
+            "  JOIN entities l ON l.id = el.entity_id AND l.kind = 'memory') "
+            "SELECT subj.id, subj.name, subj.metadata, leaf.member FROM subj "
+            "LEFT JOIN leaf ON leaf.sid = subj.id", (pid,)).fetchall():
+        sub = by_subject.setdefault(int(r["id"]), {"name": str(r["name"]),
+                                                   "metadata": r["metadata"], "members": set()})
+        if r["member"] is not None:
+            sub["members"].add(str(r["member"]))
     subjects = []
-    for row in store.list_subjects():
-        meta = row.get("metadata") or {}
-        name = str(row["name"])
-        slug = name[len("subject_"):] if name.startswith("subject_") else subject_slug(
-            str(row.get("label") or name))
-        leaves = store.subject_leaves(int(row["id"]))
-        subjects.append({"slug": slug, "label": str(row.get("label") or slug),
+    for sub in by_subject.values():
+        meta = json.loads(sub["metadata"]) if sub["metadata"] else {}
+        name = sub["name"]
+        label = str(meta.get("label") or name)
+        slug = name[len("subject_"):] if name.startswith("subject_") else subject_slug(label)
+        subjects.append({"slug": slug, "label": label or slug,
                          "scope": str(meta.get("compiled_scope") or "memory"),
                          "stale": bool(meta.get("stale")),
-                         "members": sorted({str(m["name"]) for m in leaves})})
+                         "members": sorted(sub["members"])})
     subjects.sort(key=lambda s: s["slug"])
-    view = supersede.SupersedeView(store)
+    view = supersede.SupersedeView(store, partition_id=pid)
     no_line: dict = {}
     heads: dict = {}
     for mid in sorted(view.succ, key=view.name):
@@ -1493,7 +1517,8 @@ def graph_from_store(store) -> dict:
         names = [view.name(h) for h in hs]
         no_line[view.name(mid)] = "superseded by " + ", ".join(names)
         heads[view.name(mid)] = names
-    for name, unit in sorted(supersede.encoded_as(store).items()):
+    encoded, enc_skipped = supersede.encoded_as_counted(store, partition_id=pid)
+    for name, unit in sorted(encoded.items()):
         no_line.setdefault(name, f"encoded as {unit}")
     rows = store._read().execute(
         "SELECT e.id, e.name, mc.mtype FROM entities e "
@@ -1508,7 +1533,7 @@ def graph_from_store(store) -> dict:
         mtypes.setdefault(str(r["name"]), set()).add(str(r["mtype"] or ""))
         mt = str(r["mtype"] or "")
         type_counts[mt] = type_counts.get(mt, 0) + 1
-    edges, names, _skipped = supersede.memory_edges(store, REL_VERBS)
+    edges, names, rel_skipped = supersede.memory_edges(store, REL_VERBS, partition_id=pid)
     inbound = sorted({names[t] for s, t, _v in edges
                       if t in mtype_of and mtype_of.get(s, "").startswith(
                           tuple(CURATED_SOURCE_TYPES))
@@ -1516,7 +1541,8 @@ def graph_from_store(store) -> dict:
     return {"source": "daemon", "subjects": subjects, "no_line": no_line, "heads": heads,
             "inbound": inbound, "type_counts": dict(sorted(type_counts.items())),
             "ids": {k: sorted(v) for k, v in sorted(ids.items())},
-            "mtypes": {k: sorted(v) for k, v in sorted(mtypes.items())}, "scores": {}}
+            "mtypes": {k: sorted(v) for k, v in sorted(mtypes.items())}, "scores": {},
+            "skipped_edges": view.skipped_endpoints + enc_skipped + rel_skipped}
 
 
 class Reach(NamedTuple):
@@ -1524,9 +1550,11 @@ class Reach(NamedTuple):
     ok: bool
     missing: list                    # memory ids neither inline, returned nor exempt
     exempt: dict                     # {memory id: reason} (no-line memories)
-    checked: int                     # memories on disk the check judged (every one)
+    checked: int                     # len(routed): the memories judged by a route's output
     failed: list                     # [(printed command, why it did not run)]
     commands: list                   # every printed command, as run
+    routed: list                     # memory ids on disk, neither inline nor exempt (M4)
+    skipped_edges: int               # the graph's edges mapped to no memory (bug-427)
 
 
 # One printed command's budget in `check_reach`: a CLI start plus one daemon read.
@@ -1604,10 +1632,13 @@ def check_reach(memdir: Path, *, root: "Path | None" = None,
             continue
         returned.update(mid for mid in disk
                         if mid not in returned and route_returns(out, mid, ids.get(mid, [])))
-    missing = sorted(m for m in disk if m not in inline and m not in returned
-                     and m not in exempt)
+    # bsd-267 M4 (bug-428): `checked` is observed -- the memories a route had to return, each
+    # judged by a command's output -- not `len(disk)` by construction.
+    routed = sorted(m for m in disk if m not in inline and m not in exempt)
+    missing = [m for m in routed if m not in returned]
     return Reach(ok=not missing and not failed, missing=missing, exempt=dict(sorted(exempt.items())),
-                 checked=len(disk), failed=failed, commands=commands)
+                 checked=len(routed), failed=failed, commands=commands, routed=routed,
+                 skipped_edges=int(g.get("skipped_edges") or 0))
 
 
 def render(memdir: Path, *, max_lines: int = MAX_LINES,
@@ -1627,8 +1658,44 @@ def render(memdir: Path, *, max_lines: int = MAX_LINES,
                            max_lines=max_lines, max_chars=max_chars)
 
 
-def _refuse(out, reason: str) -> int:
-    print(f"{INDEX_NAME}: {reason}; index left untouched", file=out)
+class Refusal(NamedTuple):
+    """One refusal of an organised write (bsd-267 B5, hint-route-not-followed): what it says,
+    and its remedy COMMAND when the remedy is a run, printed whole on its own line -- a hint a
+    reader can paste, never a flag of a command that does not take it. None when the remedy is
+    an edit (move the prose) or a retry."""
+    text: str
+    command: "str | None" = None
+
+
+# THE refusals of `_write_organised`. Every row with a command is triggered and its printed
+# command run as printed by tests/test_memory_index.py::test_every_refusal_remedy_runs_as_printed.
+REFUSALS = {
+    "prose-share": Refusal(
+        "the carried hand-written prose ({prose} prose lines, {block} chars) leaves less than "
+        "{share}% of the {max_chars}-char budget for entries; move that prose into a memory"),
+    "prose-fit": Refusal(
+        "even with every foldable entry folded the render is {chars} chars, over the "
+        "{max_chars}-char budget, and without the carried hand-written prose ({prose} prose "
+        "lines, {block} chars) it would fit ({bare} chars) -- move that prose into a memory"),
+    "shrink": Refusal(
+        "the render would keep {after} of {before} content lines (entries + prose; under "
+        "{kept}%) -- a partial view of {memdir} ({visible} memories visible)",
+        "rmx memory index {memdir} --allow-shrink"),
+    "lock": Refusal(
+        "could not take {lock} within {wait:.1f}s (another index write holds it); {hooks} and "
+        "{scores} also untouched"),
+}
+
+
+def _refuse(out, key: str, **fmt) -> int:
+    """Say refusal `key` of `REFUSALS` on `out`: its text, then its remedy command on a line of
+    its own (the memdir shell-quoted, so it runs as printed). Returns 0, `write`'s "nothing
+    written"."""
+    r = REFUSALS[key]
+    print(f"{INDEX_NAME}: {r.text.format(**fmt)}; index left untouched", file=out)
+    if r.command:
+        cmd = r.command.format(**{**fmt, "memdir": shlex.quote(str(fmt["memdir"]))})
+        print(f"{INDEX_NAME}: if that is on purpose, run once: {cmd}", file=out)
     return 0
 
 
@@ -1653,10 +1720,8 @@ def _write_organised(memdir: Path, entries: list, *, max_lines: int, max_chars: 
     # than a quarter for entries, refuse -- folding every entry away to make
     # room for prose would hide the memories the index exists to reach.
     if prose and (max_chars - len(block)) < MIN_ENTRY_SHARE * max_chars:
-        return _refuse(out, (
-            f"the carried hand-written prose ({len(prose)} prose lines, {len(block)} "
-            f"chars) leaves less than {int(MIN_ENTRY_SHARE * 100)}% of the "
-            f"{max_chars}-char budget for entries; move that prose into a memory"))
+        return _refuse(out, "prose-share", prose=len(prose), block=len(block),
+                       share=int(MIN_ENTRY_SHARE * 100), max_chars=max_chars)
     if graph is not None:
         snap = _snapshot_of(graph, entries, source="daemon", t_snap=time.time(),
                             max_lines=max_lines, max_chars=max_chars)
@@ -1679,11 +1744,8 @@ def _write_organised(memdir: Path, entries: list, *, max_lines: int, max_chars: 
         bare = _render_tiered(memdir, entries, [], snap, max_lines=max_lines,
                               max_chars=max_chars)
         if len(bare) <= max_chars:
-            return _refuse(out, (
-                f"even with every foldable entry folded the render is {len(text)} "
-                f"chars, over the {max_chars}-char budget, and without the carried "
-                f"hand-written prose ({len(prose)} prose lines, {len(block)} chars) "
-                f"it would fit ({len(bare)} chars) -- move that prose into a memory"))
+            return _refuse(out, "prose-fit", chars=len(text), max_chars=max_chars,
+                           prose=len(prose), block=len(block), bare=len(bare))
     after_lines = text.splitlines()
     # AC-6: the shrink guard counts CONTENT -- entries plus prose -- through THE named counter
     # (a route is a summary, not a loss; a no-line memory is not content).
@@ -1691,11 +1753,8 @@ def _write_organised(memdir: Path, entries: list, *, max_lines: int, max_chars: 
     after_content = len(named_ids(memdir, after_lines, graph=snap, routes=True)) + len(prose)
     shrinks = bool(before_content) and after_content < MIN_CONTENT_KEPT * before_content
     if shrinks and not allow_shrink:
-        return _refuse(out, (
-            f"the render would keep {after_content} of {before_content} content lines "
-            f"(entries + prose; under {int(MIN_CONTENT_KEPT * 100)}%) -- a partial "
-            f"view of {memdir} ({len(entries)} memories visible); a shrink on purpose "
-            f"is one write with --allow-shrink"))
+        return _refuse(out, "shrink", after=after_content, before=before_content,
+                       kept=int(MIN_CONTENT_KEPT * 100), memdir=memdir, visible=len(entries))
     before_refs = _link_refs(before_lines)
     after_refs = _link_refs(after_lines)
     gone = sorted(r for r in before_refs - after_refs if not (memdir / r).exists())
@@ -1707,9 +1766,8 @@ def _write_organised(memdir: Path, entries: list, *, max_lines: int, max_chars: 
     dead = _dead_hooks(memdir, entries)
     fd = _take_lock(memdir, lock_timeout)
     if fd is None:
-        return _refuse(out, (f"could not take {LOCK_NAME} within {lock_timeout:.1f}s (another "
-                             f"index write holds it); {HOOKS_SIDECAR} and {SCORES_SIDECAR} "
-                             f"also untouched"))
+        return _refuse(out, "lock", lock=LOCK_NAME, wait=lock_timeout, hooks=HOOKS_SIDECAR,
+                       scores=SCORES_SIDECAR)
     try:
         _atomic_write_text(memdir, INDEX_NAME, text)
         try:
@@ -2312,27 +2370,47 @@ def main(argv: "list[str] | None" = None) -> int:
     if root_arg is not None and not reach:
         print(f"--root belongs to --check-reach\n{_USAGE}", file=sys.stderr)
         return 2
+    # A plain write reports on stderr, as it always has at this entry; the others on stdout.
+    rc, refused = run(memdir, check_only=checking, reach=reach, allow_shrink=shrink,
+                      root=Path(root_arg) if root_arg else None,
+                      out=sys.stdout if (checking or reach or shrink) else sys.stderr)
+    # A refused PLAIN write exits 0 at this entry: 26.1 AC-5's tests pin it
+    # (tests/test_memory_index_layout.py). `--allow-shrink` is a request for one write, so its
+    # refusal exits 1 (bsd-267 M6, bug-430); `rmx memory index` exits 1 on every refusal.
+    return 0 if refused and not shrink else rc
+
+
+def run(memdir: Path, *, check_only: bool = False, reach: bool = False,
+        allow_shrink: bool = False, root: "Path | None" = None,
+        out=None) -> "tuple[int, bool]":
+    """One run of the index command, for the module entry and `rmx memory index` (AC-B5): a
+    write, `--check`, `--check-reach` or the one `--allow-shrink` write, its report on `out`
+    (stdout by default). Returns `(exit code, refused)`: a refused write is exit 1 (bsd-267
+    M6, bug-430: it exited 0), `refused` lets the module entry keep 26.1's exit for a plain
+    write."""
+    out = out if out is not None else sys.stdout
     if reach:
-        rep = check_reach(memdir, root=Path(root_arg) if root_arg else None)
-        print(f"{INDEX_NAME}: check-reach over {rep.checked} memories, "
+        rep = check_reach(memdir, root=root)
+        print(f"{INDEX_NAME}: check-reach: {rep.checked} memories judged by "
               f"{len(rep.commands)} route command(s) run: "
-              f"{'ok' if rep.ok else 'FAILED'}")
+              f"{'ok' if rep.ok else 'FAILED'}", file=out)
         for mid, why in rep.exempt.items():
-            print(f"  exempt {mid}: {why}")
+            print(f"  exempt {mid}: {why}", file=out)
         for cmd, why in rep.failed:
-            print(f"  could not run `{cmd}`: {why}")
+            print(f"  could not run `{cmd}`: {why}", file=out)
         for mid in rep.missing:
-            print(f"  unreachable {mid}: no inline line, no route returned it")
-        return 0 if rep.ok else 1
-    if shrink:
-        write(memdir, out=sys.stdout, allow_shrink=True)
-        return 0
-    if checking:
+            print(f"  unreachable {mid}: no inline line, no route returned it", file=out)
+        if rep.skipped_edges:
+            print(f"  {rep.skipped_edges} edge(s) mapped to no memory: a memory's rel line "
+                  f"whose target is a section, a doc or an unresolved name; they set no line "
+                  f"and count no inbound", file=out)
+        return (0 if rep.ok else 1), False
+    if check_only:
         ok = check(memdir)
-        print(f"{INDEX_NAME}: {'in sync' if ok else 'STALE — run without --check'}")
-        return 0 if ok else 1
-    write(memdir)
-    return 0
+        print(f"{INDEX_NAME}: {'in sync' if ok else 'STALE — run without --check'}", file=out)
+        return (0 if ok else 1), False
+    written = write(memdir, out=out, allow_shrink=allow_shrink)
+    return (0 if written else 1), not written
 
 
 if __name__ == "__main__":
