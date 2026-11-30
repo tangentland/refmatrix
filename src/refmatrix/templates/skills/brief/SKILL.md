@@ -54,10 +54,9 @@ Before dispatching, the brief names:
    bug-registry search on the area, with the findings named in the report.
 6. **Every ruling it needs,** sent with the brief, not only written to the plan.
 7. **A time box,** and that it reports when done or when blocked.
-8. **The agent type and effort by role (L362):** ch-bsd `xhigh`; `ch-builder` `xhigh` for
-   `src/` code, with effort `high` passed on the call for text, unit data and mechanical edits;
-   ch-architect on Fable, `high`; `ch-runner` `medium`; a read-only lookup `low` to `medium`.
-   Never `general-purpose` for rmx work.
+8. **The agent type and effort by role,** from the project's agent table (its profile or the
+   brief overlay): a defined role for every dispatch; never a general-purpose agent where a
+   role fits.
 
 If this call was held, retry it.
 
