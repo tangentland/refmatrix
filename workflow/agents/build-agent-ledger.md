@@ -115,6 +115,17 @@ on it. Your verify-a log reads 2231 passed, 1 xfailed, exit 0. After the fold, o
 changed area, then report.
 ```
 
+### Amendment 2, 2026-11-30T09:27Z {#amendment-2}
+
+```text
+Lead: your fold verify finished and its notice did not reach you: agent-ledger-fold-verify.log =
+975 passed, 1 skipped, exit 0 (01:17 PST). I read the fold's diff (308cc5ef RED, de439a89 GREEN):
+right. Finish: write the tallies (read from the logs) into your summary, ./scripts/lint-gmd.sh 0/0,
+commit, and report (head sha, R0's findings, every verify log with its tally, open items). Master
+moved (H1.c2 merged 396c0afd); do not merge master: I merge your branch and will say if it
+conflicts.
+```
+
 {#amendments-body}
 
 ## Dispatch record {#dispatch}
