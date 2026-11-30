@@ -143,6 +143,18 @@ path has no mutation loop). When C has a tally, report with the tallies (read fr
 stop. Watch C's log yourself with a deadline.
 ```
 
+### Amendment 6, 2026-11-30T09:23Z {#amendment-6}
+
+```text
+Lead: C2 landed: h1c2-c2verify-b94b7250-C2.log 1 failed, 1835 passed, exit 1. The one failure is
+test_instruction_checks.py::test_registry_rule_waits_for_window_two (AC-13: bug-registry.md paths:
+False, instructions option on: True): not yours. Master has failed it since window 1's install
+(18d3ae80) turned the instructions option on; I logged bug-399 and marked it xfail(strict=True) on
+master 9880f650 (lane bug399-xfail: 1 xfailed). Your verify set is complete: A green, B bug-282's
+pair only, C2 bug-399 only. Write those tallies (read from the logs) into the summary's runs and
+self-audit lines, commit, ./scripts/lint-gmd.sh, and report. Nothing else to run. I merge after.
+```
+
 ## Resume point at save time (2026-11-29 23:40 PST) {#resume-point}
 
 **Paused clean** at head `5a68dac9` on `task-H1.c2-replace-safely`; no lane run in flight; its
