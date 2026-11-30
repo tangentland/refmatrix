@@ -1427,7 +1427,10 @@ def test_check_reach_follows_every_printed_route_literally(syn_store):
     assert rep.ok and rep.missing == [] and rep.failed == [], rep
     assert rep.exempt == SYN_NO_LINE, rep
     assert rep.checked == len(mi.collect(mem)), rep
-    assert len(rep.commands) == sum(len(v) for v in cases.values()), rep
+    runnable = [ln for v in cases.values() for ln in v
+                if mi.ROUTES[mi._route_class(ln)].match(ln).groupdict().get("cmd")]
+    assert len(rep.commands) == len(runnable), rep
+    assert any("--type session/recall-state" in c for c in rep.commands), rep
     snap_path = mem / SNAP
     snap = snap_path.read_text()
     try:

@@ -1065,9 +1065,11 @@ ROUTES = {
     "type-fold": re.compile(
         r"^- (?P<n>\d+) (?P<mtype>\S+) memories folded — "
         r"(?P<cmd>rmx memory list --type (?P<type>\S+) --limit (?P<k>\d+))$"),
+    # The save-states pointer is HEAD's line byte for byte (26.3 AC-5): it links the newest;
+    # the others are reached by their type route, a `type-fold` line. It runs no command.
     "savestates": re.compile(
         r"^- \[Save-states \((?P<n>\d+)\), newest [^\]]*\]\([^)]*\) — "
-        r"(?P<cmd>rmx memory list --type (?P<type>\S+) --limit (?P<k>\d+))$"),
+        r"session handoffs; `rmx recall-state` reads the newest$"),
     "impressions": re.compile(
         r"^- \[ch-bsd impressions \((?P<n>\d+)\)\]\(impressions/\) — "
         r"(?P<cmd>rmx memory list --type (?P<type>\S+) --limit (?P<k>\d+))$"),
@@ -1291,14 +1293,19 @@ def _tiered_body(memdir: Path, entries: list, graph: dict, *, max_lines: int,
                             + TYPE_CMD.format(mtype=types[0], n=limit(types[0])))
         extra_types.extend(types[1:])
     saves = by.get("savestate", [])
+    route_n: dict = {}            # {mtype: memories a pointer stands for beyond its link}
     if saves:
         first = memory_layout.sort_savestates([e.path for e in saves])[0]
         newest = next(e for e in saves if e.path == first)
-        types = route_types(saves)
         pointer_tail.append(f"- [Save-states ({len(saves)}), newest {newest.path.stem}]"
-                            f"({newest.rel}) — " + TYPE_CMD.format(mtype=types[0],
-                                                                   n=limit(types[0])))
-        extra_types.extend(types[1:])
+                            f"({newest.rel}) — session handoffs; `rmx recall-state` reads "
+                            f"the newest")
+        for mt in route_types(saves):
+            n = sum(1 for x in saves if x.mtype == mt and x is not newest)
+            if n:
+                route_n[mt] = n
+    for mt in extra_types:
+        route_n.setdefault(mt, sum(1 for x in imps if x.mtype == mt))
     note = _note_line(graph)
 
     def assemble(k: int, cap: "int | None" = None, drop: int = 0) -> str:
@@ -1317,8 +1324,8 @@ def _tiered_body(memdir: Path, entries: list, graph: dict, *, max_lines: int,
         for e in folded:
             if e.id not in assigned:      # a subject member is behind its subject line
                 fold_n[e.mtype] = fold_n.get(e.mtype, 0) + 1
-        for mt in extra_types:
-            fold_n.setdefault(mt, sum(1 for x in imps + saves if x.mtype == mt))
+        for mt, n in route_n.items():
+            fold_n[mt] = fold_n.get(mt, 0) + n
         for mt in sorted(fold_n):
             out.append(f"- {fold_n[mt]} {mt} memories folded — "
                        + TYPE_CMD.format(mtype=mt, n=limit(mt)))
@@ -1417,9 +1424,9 @@ def named_ids(memdir: Path, lines: list, *, graph: "dict | None" = None,
             continue
         cls = _route_class(ln)
         if cls is not None and cls != "subject":
-            if routes:
-                rm = ROUTES[cls].match(ln)
-                named.update(e.id for e in entries if e.mtype == rm["type"] and e.id in keep)
+            rm_type = ROUTES[cls].match(ln).groupdict().get("type")
+            if routes and rm_type:
+                named.update(e.id for e in entries if e.mtype == rm_type and e.id in keep)
             if cls == "type-fold":
                 continue
         elif routes and _FOLD_RE.match(ln):
@@ -1587,7 +1594,9 @@ def check_reach(memdir: Path, *, root: "Path | None" = None,
         cls = _route_class(ln)
         if cls is None:
             continue
-        cmd = ROUTES[cls].match(ln)["cmd"]
+        cmd = ROUTES[cls].match(ln).groupdict().get("cmd")
+        if not cmd:
+            continue                      # a pointer that links, not a route that runs
         commands.append(cmd)
         out, why = _run_route(cmd, root, timeout)
         if out is None:

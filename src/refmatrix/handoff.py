@@ -449,21 +449,43 @@ def _ss_update_index(memdir: Path, mem_id: str, title: str, hook: str, *,
     # pointer names the newest), so no line is appended first: a render the shrink guard
     # refuses leaves MEMORY.md byte-identical (bsd-267-early S4). An un-organised dir keeps
     # HEAD's append-then-compact byte for byte (ADR-0005 #marker).
-    if not organised:
-        try:
-            lines = idx.read_text().splitlines() if idx.exists() else []
-        except OSError:
-            lines = []
+    #
+    # One exception keeps 26.3 AC-5's needle: an organised dir with NO memory file, where the
+    # render cannot run (`write` never renders an empty dir). There the line is replaced as at
+    # HEAD, under the index lock (R8: the index has one writer at a time).
+    def _needle(lines: list) -> str:
         out, replaced = [], False
         for ln in lines:
             if any(n in ln for n in needles):
-                out.append(line)
+                # Organised: the legacy line and the `savestates/` line are ONE entry, so a
+                # second match is dropped, not duplicated.
+                if not (organised and replaced):
+                    out.append(line)
                 replaced = True
             else:
                 out.append(ln)
         if not replaced:
             out.append(line)
-        idx.write_text("\n".join(out) + "\n")
+        return "\n".join(out) + "\n"
+
+    if not organised:
+        try:
+            lines = idx.read_text().splitlines() if idx.exists() else []
+        except OSError:
+            lines = []
+        idx.write_text(_needle(lines))
+    elif next(memory_layout.iter_memory_files(memdir), None) is None:
+        from refmatrix import memory_index as _mi_lock
+        fd = _mi_lock._take_lock(memdir, _mi_lock.DEFAULT_LOCK_TIMEOUT_S)
+        if fd is None:
+            print(f"MEMORY.md: could not take {_mi_lock.LOCK_NAME}; the save-state line was "
+                  f"not written", file=sys.stderr)
+        else:
+            try:
+                lines = idx.read_text().splitlines() if idx.exists() else []
+                _mi_lock._atomic_write_text(memdir, "MEMORY.md", _needle(lines))
+            finally:
+                os.close(fd)
     # Appending is what made the index unusable: it grew one line per memory,
     # past the 200-line cap `MEMORY-RULES.md` sets, and everything beyond that
     # is CUT when the file loads into a session — 234 lines / 34 KB on
