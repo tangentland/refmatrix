@@ -3451,7 +3451,7 @@ def _amend_case(case: str) -> "tuple[dict[str, str], list[tuple[str, ...]] | Non
     """(the project's own files under .claude/, the token groups of a refusal; None when the
     case is accepted)."""
     if case == "superseded":
-        unit = u.zap_deny(fire=("zapme --all",), passes=("zapme --plan",))
+        unit = u.zap_deny(fire=("zapme --all",))
         return {"triggers/my-zap.md": u.unit_md(
             "my-zap", unit, _MY_DENY_TEXT, rel_lines=(_SUPERSEDE.format("fixp-deny"),))}, None
     if case == "amended-text":
