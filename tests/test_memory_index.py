@@ -1588,6 +1588,7 @@ def test_save_state_is_bounded_when_the_daemon_cannot_answer(tmp_path, state):
 
     from refmatrix import daemon as dm
     from tests.held_writer import HeldWriterDaemon
+    from tests.timing import HANG_GUARD_S
 
     root = Path(os.environ["REFMATRIX_ROOT"])
     mem = tmp_path / "mem"
@@ -1597,10 +1598,12 @@ def test_save_state_is_bounded_when_the_daemon_cannot_answer(tmp_path, state):
     budget = 3.0
 
     def run(fresh: bool):
-        r, took = _save_state(root, mem, "--no-sync", "--timeout", str(budget), timeout=60.0)
-        assert r.returncode == 0, r.stderr[-2000:]
-        assert took < budget + 12.0, f"save-state took {took:.1f}s on a {budget}s budget"
-        assert list(mem.rglob("savestate_*.md")), "the handoff file was not written"
+        # The hang guard (29.4 #r3-rule, class A): `rmx save-state` must come back under
+        # HANG_GUARD_S; the default call (60 s x 3) does not. The time goes in messages only.
+        r, took = _save_state(root, mem, "--no-sync", "--timeout", str(budget),
+                              timeout=HANG_GUARD_S)
+        assert r.returncode == 0, (f"after {took:.1f}s", r.stderr[-2000:])
+        assert list(mem.rglob("savestate_*.md")), f"no handoff file after {took:.1f}s"
         text = (mem / "MEMORY.md").read_text()
         if fresh:
             assert "- index note: " not in text, text
