@@ -854,6 +854,11 @@ _UNIT_ID = {"self-audit": "skill-self-audit"}
 # L241's semver per packaged skill: 1.0.0 as I1.d shipped them, but bsd-pass r4 (the user's
 # approved text, 2026-11-29) is 2.0.0, a major bump (the contract changed shape).
 _SKILL_VERSION = {"bsd-pass": "2.0.0"}
+# units bumped since L241's 1.0.0: 0.89.1 changed these five units' frontmatter (the ask tags
+# and titles) at 1.0.0, and H1.c2's version guard (`test_hooks.py::test_template_versions`)
+# requires the bump; the 1.0.0 bodies keep their rows in VERSIONS.json
+_UNIT_VERSION = {"find-from-root": "1.0.1", "hub-start": "1.0.1", "test-output-to-file": "1.0.1",
+                 "no-skipped-groups": "1.0.1", "commit-before-mutation": "1.0.1"}
 _PRACTICE_SKILLS = ("dispatch-red-green", "mutation-loop")
 _PRACTICE_SLOT = {"dispatch-red-green": "dispatch", "mutation-loop": "proof"}
 _GATES = [(sid, g[0]) for sid, spec in _SKILLS.items() for g in spec[3]]
@@ -2907,8 +2912,9 @@ def test_first_denies_inventory(uid):
     assert row in (fm["unit"].get("census") or []), (
         f"{uid}: `census` does not name {row}: {fm['unit'].get('census')}")
     if layer in ("T", "P"):
-        assert str((fm.get("metadata") or {}).get("version")) == "1.0.0", (
-            f"{uid}: a packaged unit carries metadata.version 1.0.0 (D2, L241): "
+        want_v = _UNIT_VERSION.get(uid, "1.0.0")
+        assert str((fm.get("metadata") or {}).get("version")) == want_v, (
+            f"{uid}: a packaged unit carries metadata.version {want_v} (D2, L241): "
             f"{fm.get('metadata')}")
     nopre = [i for i, b in enumerate(unit.bind) if not b.get("prefilter")]
     assert not nopre, f"{uid}: bind(s) {nopre} have no prefilter; every call would start Python"
