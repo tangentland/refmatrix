@@ -86,4 +86,4 @@ Dispatched 2026-11-30 by the lead (`ch-architect`, `model: opus`).
 
 ## Amendments {#amendments}
 
-None yet.
+1. **L395** (sent ~14:20 PST): the spec also covers the recall side. SessionStart on `compact`, `clear` and `resume` delivers the whole recall-state in the pulled handoff file: the legs L395 lists. Today `compact` misses the session-start memory recall, the bridge catch-up and focus context (their matchers are `startup|resume|clear` and `resume`); `resume` misses the handoff file; the file has no hub status, no `handoff.md` `#active-goal` block and no per-agent class. Settle in the spec: the byte budget (the file is Read, so the 9,000 B cap is the pointer's, not the file's), which existing SessionStart entries fold into the one pull, and after `compact` continue vs after `clear` / `resume` wait. Title and path stay; the spec's scope widens.
