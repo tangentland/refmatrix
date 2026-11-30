@@ -168,7 +168,7 @@ def test_the_cli_never_opens_a_write_store_directly():
     from tests.conftest import source_of
 
     # Sliced by name from disk, not `inspect.getsource` — see #m-4-r4.
-    src = source_of(cli_mod, "memory_brief")
+    src = source_of(cli_mod.memory_cmds, "memory_brief")
     assert "Store(" not in src, "the CLI must not construct a Store"
     assert "_store(write" not in src
 
