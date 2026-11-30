@@ -2824,7 +2824,7 @@ def test_an_oversize_handoff_keeps_blocks_1_to_5_whole_the_pointer_small_and_mem
     and on `resume` the session-start pack is in the file once and in no hook's stdout.
     HEAD: `resume` writes no file (and the status file's goal block is never read)."""
     big_goal = GOAL_BLOCK + "".join(f"- position row {i:03d} " + "quasar ledger flux " * 4 + "\n"
-                                    for i in range(80)) + "GOAL-LAST-1K\n"
+                                    for i in range(70)) + "GOAL-LAST-1K\n"
     assert 6_000 < len(big_goal.encode()) < GOAL_MAX
     (fx.proj / "handoff.md").write_text("# Handoff {#root}\n\n" + big_goal + "\n" + AFTER_GOAL,
                                         encoding="utf-8")
