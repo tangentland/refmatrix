@@ -32,7 +32,7 @@ rel: evidence-for -> [[plan-24-mod-transport#reprobe]]
   which are the facts the write-up cites.
 - `batch3/`: the re-probe on Claude Code 2.1.332 (2026-11-29, headless):
   [[mod-probe-batch3-results]] (`batch3-results.md`), its probe mods under `mods/` and the
-  filtered event logs under `logs/run2` to `run5`.
+  filtered event logs under `logs/run2` to `run6`.
 - `batch2/logs/c6|c7/debug-excerpt.log`: the engine debug excerpts for the duplicate-name and
   MCP-collision probes.
 

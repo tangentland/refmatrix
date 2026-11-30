@@ -1,11 +1,11 @@
 ---
 gmd: "0.1"
 id: task-24.7-distribution
-title: "Task 24.7: distribution — a marketplace file in the public repo, the deploy tree's mod loaded through CLAUDE_CODE_PLUGIN_DIRS, the plugin carrying the hooks module and never a rule or a CLAUDE.md, the first of two same-named copies loading, and the deploy steps rewritten in the release skill"
+title: "Task 24.7: distribution — a marketplace file in the public repo, the deploy tree's mod loaded through CLAUDE_CODE_PLUGIN_DIRS, the plugin `rmx` carrying the hooks module only and never a rule or a CLAUDE.md, the first of two same-named copies loading, and the deploy steps rewritten in the release skill"
 tags: [task, plan-24, mod, distribution, marketplace, deploy, release]
 metadata:
   node_type: task
-  status: drafting
+  status: approved
   created: 2026-10-20
   updated: 2026-11-29
 ---
@@ -13,8 +13,8 @@ metadata:
 # Task 24.7: distribution {#root}
 
 > Plan: [[plan-24-mod-transport]]
-> Status: Drafting until the user approves plan-24. Re-specified 2026-11-29 ([[#cut]]); the r3
-> text is at master `0044a4e3`.
+> Status: Approved (the user's answers, L361: Q133, Q134). Re-specified 2026-11-29 ([[#cut]]);
+> the r3 text is at master `0044a4e3`.
 > Depends on: [[task-24.5-mod-core]] (the loadable mod), [[task-24.6-context-and-observation]]
 > (the deploy carries the event map and the stand-down marker together).
 > Feeds: 24.8. Critical path (L357): yes (the release and deploy path).
@@ -41,11 +41,11 @@ installer of record and the plugin is a carrier beside it, not its replacement. 
 
 | # | decision | reason |
 |---|----------|--------|
-| d1 | `.claude-plugin/marketplace.json` at the REPO ROOT, one entry `{ "name": "refmatrix", "source": "./mod" }`, marketplace name `tangentland`; the install line is `/plugin install refmatrix --marketplace tangentland/refmatrix` | the reference's form; the mod stays in `mod/` beside the Python it is generated from |
-| d2 | **What the plugin carries: the hooks module and the tools it registers. Not skills, commands or agents; never rules or a `CLAUDE.md`.** Skills, commands and agents stay installer-generated under their bare names | a plugin's skills, commands and agents are namespaced `refmatrix:<name>` ([[plan-24-mod-transport#reprobe]] rows 9, 10): carrying them renames what agents and people type and gives `--check` a second carrier to reconcile. The user's call: [[plan-24-mod-transport#q-carrier]] |
-| d3 | **Agents stay installed files**, generated per project with their stack-derived `skills:` lists (H1.c). The mod registers none | one static plugin file cannot hold a per-project list ([[refmatrix/adr-0007-instruction-architecture#dist-agent-lists]]); `$.agent.register` is unprobed. The user's call: [[plan-24-mod-transport#q-agents]] |
+| d1 | The plugin is named `rmx`. `.claude-plugin/marketplace.json` at the REPO ROOT holds one entry `{ "name": "rmx", "source": "./mod" }`, marketplace name `tangentland`; the install line is `/plugin install rmx --marketplace tangentland/refmatrix` | the user, L361 (Q133): "the namespace should be rmx: not refmatrix"; the mod stays in `mod/` beside the Python it is generated from |
+| d2 | **The plugin carries the hooks module and the tools it registers, and nothing else: never rules or a `CLAUDE.md`, and in plan-24 no skill, command or agent.** Commands stay installer-generated under their bare names. Skills may move into the plugin in the mod work: a plugin skill takes a local overlay through `skill.prompt`, also when an agent preloads it ([[plan-24-mod-transport#reprobe]] rows 27, 28) | the user, L361 (Q133): "1 makes sense, but if the skills have local override capability like our current agent definitions I could see adding them to the plugin"; plan D8, D10 |
+| d3 | **Agents: H1.c's installed files stay until the switch; the target is mod-registered agents** (core + the project's `.local.md` overlay, `skills:` rebuilt from the current stacks and practices at `session.start`), named `rmx:<role>` without the `ch-` prefix. Probes 1 to 3 read yes headless (rows 29 to 31). The registration and the rename are the mod work's and are specified there ([[plan-24-mod-transport#agents]]); this task builds neither | the user, L361 (Q134); plan D11 |
 | d4 | The workstation loads the deploy copy through `CLAUDE_CODE_PLUGIN_DIRS=~/refmatrix/mod` in `~/.claude/settings.json`'s `env` block, written by a verb, backed up and diffed, on the user's go | that variable is read from the process env or the USER settings' env, loaded as `--plugin-dir` is, and watched in an interactive session |
-| d5 | Double load: the engine loads only the first plugin of a name (batch 2 #p6). Which wins between an INSTALLED copy and a `--plugin-dir` copy is row 22 of the re-probe. If the installed copy can win, `rmx mod enable` refuses while a marketplace install of `refmatrix` is enabled and names the command that disables it | D5 says the deploy copy wins; the engine decides load order, so the guard is in the operator verb |
+| d5 | Double load: the engine loads only the first plugin of a name (batch 2 #p6). Which wins between an INSTALLED copy and a `--plugin-dir` copy is row 22 of the re-probe. If the installed copy can win, `rmx mod enable` refuses while a marketplace install of `rmx` is enabled and names the command that disables it | D5 says the deploy copy wins; the engine decides load order, so the guard is in the operator verb |
 | d6 | `mod/.claude-plugin/plugin.json` `version` is the rmx version, written by `modgen`. The handshake compares verb-schema hashes (24.5 d3), not versions. Packaged instruction files keep their own versions (L241); the plugin holds none of them under d2 | the mod is code released with rmx, not a packaged instruction |
 | d7 | A release is a commit on `master` with the bumped version, tagged `v<version>`; the user pushes `main` and the tag | the user pushes (CLAUDE.md); a marketplace install reads the default branch |
 | d8 | Each mod request carries `X-Rmx-Mod-Version` and `X-Rmx-Mod-Provenance`; the daemon logs them in 24.2 R9's row; `rmx mod status` reads the newest per session | the CLI cannot read the engine; the rows are the durable place that says which mod build serves a session |
@@ -67,21 +67,20 @@ installer of record and the plugin is a carrier beside it, not its replacement. 
    `<deploy_root()>/mod`, never the tree the command runs from; no deploy tree → it refuses
    with the reason. {#r3}
 4. **R4, first wins (d5).** README and the release skill state that two plugins named
-   `refmatrix` never both load. Probe row 22 is recorded before this task merges, and
+   `rmx` never both load. Probe row 22 is recorded before this task merges, and
    `rmx_mod` implements d5's refusal only if the installed copy can win. {#r4}
 5. **R5, the deploy steps live in one place.** The `release-deploy` skill (I1.d) and
    `workflow/ORCHESTRATION.md` `#release` step 3 gain: the mod reloads itself when the fast-
    forward changes the watched folder (a session mid-turn reloads when the turn ends), and
    `rmx mod status` shows the new version on the next request. `CLAUDE.md` and the profile are
    not edited for it. {#r5}
-6. **R6, only if the user chooses (b) or (c) of [[plan-24-mod-transport#q-carrier]].** The
-   plugin's `skills/` (and `commands/`) are a generated copy of `src/refmatrix/templates/`,
-   written by `modgen` under `--check`; while the plugin is live, `rmx install-hooks` stands
-   down for exactly the components it carries and `--check` reports them as `carried by the
-   plugin`, never as missing; generated agent files name `refmatrix:<skill>`; `--check`
-   reports an installed rule whose pack version differs from the live plugin's
-   ([[refmatrix/adr-0007-instruction-architecture#dist-rules-stay]]). Under (a) none of this
-   is built. {#r6}
+6. **R6, what the mod work adds here (not built in plan-24).** When skills or agents move to
+   the plugin (d2, d3), `rmx install-hooks` stands down for exactly the components the plugin
+   carries and `--check` reports them as `carried by the plugin`, never as missing; a
+   plugin-carried skill is a generated copy of `src/refmatrix/templates/`, under `--check`;
+   and `--check` reports an installed rule whose pack version differs from the live plugin's
+   ([[refmatrix/adr-0007-instruction-architecture#dist-rules-stay]]). Specified with the mod
+   work ([[plan-24-mod-transport#mod-work]]). {#r6}
 
 ## Acceptance criteria {#acceptance}
 
@@ -93,7 +92,7 @@ installer of record and the plugin is a carrier beside it, not its replacement. 
    no deploy tree it refuses. No test reads or writes the real user settings. {#ac-2}
 3. **AC-3 (R4).** Probe row 22 holds a result for user scope and project scope; if the
    installed copy can win, `rmx mod enable` against fixture settings with
-   `refmatrix@tangentland` enabled refuses and names the disabling command. {#ac-3}
+   `rmx@tangentland` enabled refuses and names the disabling command. {#ac-3}
 4. **AC-4 (d2, d8).** The plugin tree holds no `rules/`, `CLAUDE.md`, `skills/`, `commands/` or
    `agents/` (a guard test over `mod/`, with a planted `mod/rules/x.md` failing it); a request
    with the two headers leaves them in its row and `rmx mod status --json` reports them. {#ac-4}
@@ -123,4 +122,5 @@ the lead's step, announced, at the user's window. {#test-strategy}
 | the `claude -p` and desktop-host paragraph (R7) | the facts are rows 14 and 20 of the re-probe; the README says what they read at build time |
 | pinning the marketplace entry to a tag (d7) | an unconfirmed field; the default-branch rule stands |
 
-New since r3: d2, d3, R6 and AC-4's guard, from ADR 0007. {#cut-new}
+New since r3: d1's name, d2, d3, R6 and AC-4's guard, from ADR 0007 and the user's answers
+(L361). {#cut-new}
