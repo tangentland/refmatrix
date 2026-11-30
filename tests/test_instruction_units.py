@@ -1267,9 +1267,18 @@ def preload_problems(tree: Path) -> "list[str]":
     renders, with no `unit:` map and so no binds. A skill whose SKILL.md frontmatter carries
     `compose.OVERLAY_KEY` is such a skill: it leaves the bind equality, and instead exactly one
     agent lists it, the one whose `.local.md` its key names, and that `.local.md` exists. A
-    `<role>-local` without the key (hand-written) stays in the bind equality."""
+    `<role>-local` without the key (hand-written) stays in the bind equality.
+
+    L392: in a composed tree only rostered agents have files, so a bind (and the spec's preload
+    list) is compared over the roster: this checkout rosters no ch-test-engineer or
+    ch-implementer, whose packaged binds stay for consumers."""
     from refmatrix import compose, instructions
     tree = Path(tree)
+    comp = compose.load(tree)
+    rostered = set(comp.agents) if comp is not None else None
+
+    def _on(names: "set[str]") -> "set[str]":
+        return set(names) if rostered is None else set(names) & rostered
     layers = instructions.load_layers(tree)
     out = [str(e) for e in layers.errors]
     # Keyed by the skill's NAME (its directory): an agent's `skills:` line names that, and the
@@ -1299,13 +1308,13 @@ def preload_problems(tree: Path) -> "list[str]":
         if not (tree / src).is_file():
             out.append(f"`{sid}`: its overlay {src} does not exist")
     for sid in sorted((set(binds) | set(by_skill)) - set(overlays)):
-        if binds.get(sid, set()) != by_skill.get(sid, set()):
-            out.append(f"`{sid}`: its SubagentStart binds name {sorted(binds.get(sid, set()))}, "
+        if _on(binds.get(sid, set())) != by_skill.get(sid, set()):
+            out.append(f"`{sid}`: its SubagentStart binds name {sorted(_on(binds.get(sid, set())))}, "
                        f"the agent files listing it are {sorted(by_skill.get(sid, set()))}")
     for sid, (_l, preloaded, _lim, _g) in sorted(_SKILLS.items()):
-        if by_skill.get(sid, set()) != set(preloaded):
+        if by_skill.get(sid, set()) != _on(set(preloaded)):
             out.append(f"`{sid}` is preloaded in {sorted(by_skill.get(sid, set()))}; the spec's "
-                       f"list is {sorted(preloaded)}")
+                       f"list, over the roster, is {sorted(_on(set(preloaded)))}")
     for agent, want in sorted(_ROLE_LISTS.items()):
         if lists.get(agent) != want:
             out.append(f"{agent}: its skills: line is {lists.get(agent)}; want {want}")

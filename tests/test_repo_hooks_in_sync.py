@@ -252,8 +252,10 @@ def test_installed_agents_and_commands_equal_the_packaged_templates(tmp_path):
                 | {f"commands/{c}.md" for c in iu.SDD_COMMANDS})
     not_written = sorted(required - set(written))
     # ... and this checkout holds each of them (the user-level pair lives in ~/.claude)
+    # L392: an agent this checkout does not roster has no copy here (its template still ships)
+    off = {f"agents/{a}.md" for a in _OFF_ROSTER}
     not_here = sorted(r for r in required - {"commands/save-state.md", "commands/recall-state.md"}
-                      if not (REPO / ".claude" / r).is_file())
+                      - off if not (REPO / ".claude" / r).is_file())
     assert not not_written and not not_here, (
         f"the installer did not write {not_written}; this checkout lacks {not_here}")
     assert not drift, ("installed copies drifted from src/refmatrix/templates/ — edit the "
@@ -435,7 +437,8 @@ def test_this_checkouts_agents_reach_their_overlays():
     from tests.test_composition import overlay_line
     agents = REPO / ".claude" / "agents"
     cores = sorted(p for p in agents.glob("*.md") if not p.name.endswith(".local.md"))
-    assert len(cores) >= 13, f"this checkout installs {len(cores)} agents"
+    # 15 packaged agents less the three L392 took off this checkout's roster
+    assert len(cores) >= 12, f"this checkout installs {len(cores)} agents"
     missing = [p.name for p in cores if overlay_line(p.name[:-3]) not in p.read_text()]
     assert not missing, ("installed agents without the canonical overlay line (L332):\n"
                          + "\n".join(missing))
