@@ -934,9 +934,15 @@ S22 = "h1c3none01"
 # cases whose line must print stay red under this strict xfail (`#wiring-after-295`).
 _AFTER_295 = pytest.mark.xfail(
     strict=True, reason="H1.c3 amendment 2: rules_fire's SessionStart wiring lands after 29.5")
+# Since bsd-0900 B1 (`fbc1ad46`) the report entry (`rules fire --event SessionStart`, no matcher)
+# renders beside every counted producer, and the launch ledger's entries always render: every
+# project whose Claude hook block is managed announces the line, the `instructions` option off
+# included. The one render that does not is a project with no rmx block (`--no-claude`).
+_NOT_ANNOUNCED = ("no-claude",)
 _NONE_CASES = [pytest.param("startup", marks=_AFTER_295), pytest.param("resume", marks=_AFTER_295),
                "compact", "clear", "active-startup",
-               pytest.param("pretooluse-only", marks=_AFTER_295), "option-off", "stale-flags",
+               pytest.param("pretooluse-only", marks=_AFTER_295),
+               pytest.param("option-off", marks=_AFTER_295), "no-claude", "stale-flags",
                "no-key"]
 
 
@@ -946,15 +952,18 @@ def test_practice_none_line(source):
     rendered SessionStart command is fired. On `startup` and `resume` ONE `practice: none` line
     prints when a rendered command announces it, none on `compact` or `clear` (M21); with a
     practice active, never. The line prints iff neither `--apply` nor `--check` says it is
-    "not announced", judged on the rendered config: `pretooluse-only` (the dispatcher's report
-    entry still renders: announced) and `option-off` (no instructions entry: not announced).
-    `stale-flags` (compiled with tdd, the flags set to `[]` with no `--apply`) and `no-key` (a
-    compiled file with no `practices` key): no line."""
+    "not announced", judged on the rendered config, never on the option list:
+    `pretooluse-only` and `option-off` render the report entry (announced: the line prints);
+    `no-claude` renders no rmx block (both say not announced, nothing prints). `stale-flags`
+    (compiled with tdd, the flags set to `[]` with no `--apply`) and `no-key` (a compiled file
+    with no `practices` key): no line."""
     root, proj = iu.sandbox()
     iu.compose_flags(proj, practices=["tdd"] if source in ("active-startup", "stale-flags")
                      else [])
     if source == "option-off":
         r = iu.rmx(root, *iu.APPLY_ARGS, timeout=180)
+    elif source == "no-claude":
+        r = iu.rmx(root, *iu.APPLY_ARGS, "--no-claude", timeout=180)
     else:
         events = "PreToolUse" if source == "pretooluse-only" else ",".join(iu.DISPATCH_EVENTS)
         r = iu.rmx(root, *iu.APPLY_ARGS, "--instructions", events, timeout=180)
@@ -970,7 +979,7 @@ def test_practice_none_line(source):
     cout = iu.out_of(iu.check(root, timeout=120))
     said = [t for t in (out, cout) if iu.lines_with(t, iu.PRACTICE_NONE, "not announced")]
     fired = "startup" if source in ("active-startup", "pretooluse-only", "option-off",
-                                    "stale-flags", "no-key") else source
+                                    "no-claude", "stale-flags", "no-key") else source
     hooks = iu.settings_hooks(proj)
     all_out = ""
     for e in hooks.get("SessionStart", []):
@@ -982,12 +991,16 @@ def test_practice_none_line(source):
                                   timeout=120)
                 all_out += rr.stdout.decode("utf-8", "replace")
     lines = [ln for ln in all_out.splitlines() if iu.PRACTICE_NONE in ln]
-    if source == "option-off":
-        assert len(said) == 2, f"D14: --apply and --check do not both say not announced:\n{out}\n{cout}"
-        assert not lines, f"D14: a line printed though not announced: {lines}"
-        return
-    assert not said, f"D14: `not announced` said though a command announces it:\n{out}\n{cout}"
-    if source in ("startup", "resume", "pretooluse-only"):
+    if source in _NOT_ANNOUNCED:
+        assert len(said) == 2, (f"D14: --apply and --check do not both say not announced:\n"
+                                f"{out}\n{cout}")
+    else:
+        assert not said, (f"D14: `not announced` said though a rendered command announces it:"
+                          f"\n{out}\n{cout}")
+    # AC-29: the line prints iff it is announced, where it applies (`practices: []` with the
+    # key, fired on startup or resume)
+    applies = source in ("startup", "resume", "pretooluse-only", "option-off", "no-claude")
+    if applies and not said:
         assert len(lines) == 1, f"D14: want one `{iu.PRACTICE_NONE}` line on {fired}: {all_out!r}"
     else:
         assert not lines, f"D14: a `{iu.PRACTICE_NONE}` line for {source}: {lines!r}"

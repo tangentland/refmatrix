@@ -716,7 +716,10 @@ def practice_lines(root: "Path | str", raw: str) -> "list[str]":
 def announced(hooks: dict) -> bool:
     """Does a rendered SessionStart command print the D14 line on both `startup` and
     `resume`? Judged on the rendered hook block (bsd-h1c3-early S2): the dispatcher's
-    SessionStart entry (`rules fire --event SessionStart`) under a matcher that selects both."""
+    SessionStart entry (`rules fire --event SessionStart`) under a matcher that selects both.
+    Since bsd-0900 B1 that entry renders beside every counted producer (`hooks.
+    _add_failure_report_entry`), the `instructions` option off included, so only a project
+    whose rmx block is not managed (`--no-claude`) is not announced."""
     def selects(matcher, value: str) -> bool:
         if matcher in (None, "", "*"):
             return True
