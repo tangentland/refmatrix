@@ -299,3 +299,87 @@ def test_a_stale_user_level_copy_is_stale_in_check(tmp_path_factory, tmp_path, m
     hit = iu.lines_with(out, "stale", "~/.claude/commands/recall-state.md", "1.0.0 -> 1.1.0")
     assert hit, f"a stale user-level copy is not `stale 1.0.0 -> 1.1.0`:\n{out}"
     assert c.returncode == 0, f"a stale user-level copy failed --check (printed only):\n{out}"
+
+
+# ---- bsd-h1c2 r1 B2 (bug-392), M1, M2: the user-level pair goes through the preflight ----------
+#
+# B2: `_install_user_level` backed up a differing copy itself, outside `compose.preflight_targets`,
+# so an unwritable `backups/commands/` was a FileExistsError traceback after the project's agents
+# and git hooks had been replaced. M2: a stale copy is refmatrix's own, so a plain `--apply` or
+# `rmx init` replaces it (backed up, as before); M1: the stale line names its fix once.
+
+def _user_project(tmp_path, monkeypatch, *, roster: bool):
+    from tests import instruction_units_support as iu
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    rmx_home = tmp_path / "rmxhome"
+    root, proj = iu.sandbox()
+    import subprocess
+    subprocess.run(["git", "init", "-q", str(proj)], check=True, capture_output=True)
+    env = dict(RMX_HOME=str(rmx_home))
+    if roster:
+        r = iu.rmx(root, "install-hooks", "--no-git", "--no-briefing", "--no-agent-env",
+                   "--no-search", "--apply", "--roster", "recall-state,ch-alignment", **env)
+        assert r.returncode == 0, iu.out_of(r)
+    else:
+        (proj / ".claude").mkdir(parents=True, exist_ok=True)
+        (proj / ".claude" / "rmx-hooks.json").write_text('{"flags": {}}\n')
+        r = iu.rmx(root, "init", timeout=180, **env)
+        assert r.returncode == 0, iu.out_of(r)
+    return iu, root, proj, home, rmx_home, env
+
+
+@pytest.mark.parametrize("where", ["composed-apply", "uncomposed-init"])
+def test_a_failed_user_level_backup_replaces_nothing(where, tmp_path, monkeypatch):
+    """B2. A differing user-level recall-state and an edited project agent; the user-level
+    backup directory's place taken by a file. `--apply --force` (composed) and `rmx init
+    --force` (uncomposed) exit 1 with a clean refusal naming recall-state, no traceback, and
+    neither the user-level copy nor the project's agent is replaced."""
+    iu, root, proj, home, rmx_home, env = _user_project(
+        tmp_path, monkeypatch, roster=where == "composed-apply")
+    user = home / ".claude" / "commands" / "recall-state.md"
+    user.write_text("my own recall-state\n", encoding="utf-8")
+    agent = proj / ".claude" / "agents" / ("ch-alignment.md" if where == "composed-apply"
+                                           else "ch-bsd.md")
+    agent.write_text(agent.read_text(encoding="utf-8") + "\nHAND-EDIT-B2\n", encoding="utf-8")
+    agent_before = agent.read_bytes()
+    (rmx_home / "backups").mkdir(parents=True, exist_ok=True)
+    (rmx_home / "backups" / "commands").write_text("not a directory\n")
+    if where == "composed-apply":
+        r = iu.rmx(root, "install-hooks", "--no-git", "--no-briefing", "--no-agent-env",
+                   "--no-search", "--apply", "--force", **env)
+    else:
+        r = iu.rmx(root, "init", "--force", timeout=180, **env)
+    out = iu.out_of(r)
+    assert r.returncode == 1, f"B2: a failed user-level backup did not refuse:\n{out}"
+    assert "Traceback" not in out, f"B2: a failed user-level backup is a traceback:\n{out}"
+    assert "nothing was replaced" in out and "recall-state" in out, out
+    assert user.read_text(encoding="utf-8") == "my own recall-state\n"
+    assert agent.read_bytes() == agent_before, (
+        f"B2: the project's {agent.name} was replaced before the user-level backup failed")
+
+
+def test_a_stale_user_level_copy_is_replaced_by_a_plain_apply(tmp_path_factory, tmp_path,
+                                                              monkeypatch):
+    """M2, M1. This checkout's recall-state read by a release that ships 1.1.0: a plain `--apply`
+    (no --force) replaces it, backing the old copy up to `<user home>/backups/commands/`; the
+    `--check` line before it names the fix once."""
+    iu, root, proj, home, rmx_home, env = _user_project(tmp_path, monkeypatch, roster=True)
+    newer = iu.build_newer_site(tmp_path_factory.mktemp("newer-m2"), "1.1.0",
+                                rels=(iu.USER_LEVEL_FILE,))
+    user = home / ".claude" / "commands" / "recall-state.md"
+    old = user.read_bytes()
+    c = iu.check(root, PYTHONPATH=newer, **env)
+    hit = iu.lines_with(iu.out_of(c), "stale", "~/.claude/commands/recall-state.md")
+    assert hit, iu.out_of(c)
+    assert hit[0].count("replaces it") == 1, f"M1: the stale line repeats its fix: {hit[0]}"
+    r = iu.rmx(root, "install-hooks", "--no-git", "--no-briefing", "--no-agent-env",
+               "--no-search", "--apply", PYTHONPATH=newer, **env)
+    out = iu.out_of(r)
+    assert r.returncode == 0, out
+    assert iu.NEWER_MARK in user.read_text(encoding="utf-8"), (
+        f"M2: a plain --apply left the stale user-level copy:\n{out}")
+    saved = sorted((rmx_home / "backups" / "commands").glob("recall-state.md.*"))
+    assert len(saved) == 1 and saved[0].read_bytes() == old, (
+        f"M2: the stale copy was not backed up: {saved}")

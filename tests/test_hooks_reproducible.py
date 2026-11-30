@@ -337,6 +337,8 @@ _CLASS_CASES = ["clean", "clean-beside-held-writer", "rule-drift", "local-edited
 _C2_CLASSES = ["current", "out-of-sync", "stale", "pending-major", "local-edit", "missing"]
 _C2_KINDS = ["agent", "command", "rule", "skill"]
 _CLASS_CASES += [f"{c}-{k}" for c in _C2_CLASSES for k in _C2_KINDS]
+# bsd-h1c2 r1 S2 (bug-393): an older body at the version the template still has
+_CLASS_CASES += ["stale-same-version"]
 _SIDECAR = Path(".claude") / "rmx-instructions.prefilter"
 
 
@@ -365,6 +367,9 @@ def test_check_classes(case, _overlay, request, tmp_path, monkeypatch):
         return
     if case == "local-pack-name":
         _local_pack_name(_overlay)
+        return
+    if case == "stale-same-version":
+        _stale_same_version(request.getfixturevalue("tmp_path"))
         return
     cls_kind = case.rsplit("-", 1)
     if len(cls_kind) == 2 and cls_kind[0] in _C2_CLASSES and cls_kind[1] in _C2_KINDS:
@@ -802,7 +807,9 @@ def _local_pack_name(pythonpath: str) -> None:
     assert _iu.lines_with(cout, "local", "my-notes"), f"my-notes is not listed local:\n{cout}"
 
 
-_GIT_CASES = ["marked-body-rewritten", "unmarked-hook-listed", "marked-hook-unknown-name"]
+_GIT_CASES = ["marked-body-rewritten", "unmarked-hook-listed", "marked-hook-unknown-name",
+              # bsd-h1c2 r1 S4 (bug-394): an unmarked hook at a name refmatrix writes
+              "unmarked-at-refmatrix-name"]
 # task-I1.e AC-4 (D3): the generated commit-msg hook exists only where a check does.
 _COMMIT_MSG_CASES = ["no-check-no-commit-msg", "check-off-no-commit-msg",
                      "check-renders-commit-msg", "commit-msg-edited", "commit-msg-removed"]
@@ -880,6 +887,16 @@ def test_check_covers_git_hooks(case, request):
         # m-1 (bsd-i1b1 r1): settings.json is in sync here; the failure line must not blame it.
         assert not _iu.lines_with(out, "hooks drift", "settings.json"), (
             f"a git-hook-only drift is reported as settings.json drift:\n{out}")
+    elif case == "unmarked-at-refmatrix-name":
+        # D8: a project's own post-commit is a local edit of refmatrix's hook (refmatrix's sync
+        # never runs there): --check fails it with the --force line, as --apply skips it
+        (hooks_dir / "post-commit").write_text("#!/bin/sh\necho mine\n")
+        (hooks_dir / "post-commit").chmod(0o755)
+        r = _iu.check(root)
+        out = _iu.out_of(r)
+        assert r.returncode == 1, f"S4: an unmarked post-commit passed --check:\n{out}"
+        hit = _iu.lines_with(out, "local edit", "post-commit")
+        assert hit and "--force" in hit[0], f"S4: no `local edit` line with --force:\n{out}"
     elif case == "marked-hook-unknown-name":
         # g-4 (bsd-i1b1 r1, mutant X3): a refmatrix-marked hook this version does not render
         # (one an older version installed) is drift: bug-209's own class.
@@ -1219,7 +1236,11 @@ _REPLACE_CASES = ([f"{k}-{c}" for k in _C2_KINDS
                              "backup-unwritable")]
                   + [f"githook-{c}" for c in ("local-skipped", "force-backup",
                                               "backup-unwritable")]
-                  + ["agent-dropped-preload", "core-force-backup"])
+                  + ["agent-dropped-preload", "core-force-backup",
+                     # bsd-h1c2 r1 B1 (bug-391): every forced write keeps the copy's own id and
+                     # names the preloads it drops; an id/skills-only core is current
+                     "core-force-keeps-id", "core-id-skills-only-current",
+                     "agent-local-edit-dropped"])
 _OWN_HOOK = "#!/bin/sh\n# a project's own post-commit hook\necho mine\n"
 
 
@@ -1242,9 +1263,13 @@ def test_replace_with_backup(case, request, tmp_path):
     kind, _, sub = case.partition("-")
     home = tmp_path / "rmxhome"
     env = dict(RMX_HOME=str(home))
-    if kind == "core":
+    if case == "core-force-backup":
         return _core_force_backup(home, env, tmp_path)
+    if kind == "core":
+        return _core_own_parts(sub, home, env)
     root, proj = _c2_project(**env)
+    if sub == "local-edit-dropped":
+        return _local_edit_dropped(root, proj, home, env)
     if kind == "githook":
         rel = ".git/hooks/post-commit"
         f = proj / rel
@@ -1350,3 +1375,225 @@ def _core_force_backup(home: Path, env: dict, tmp_path: Path) -> None:
     assert len(hit) == 1 and hit[0].read_bytes() == edited, (
         f"`rmx init --force` replaced an edited core with no backup: {_backups(home)}\n{out}")
     assert agent.read_bytes() != edited, "`rmx init --force` did not refresh the core"
+
+
+# ---- bsd-h1c2 r1 B1 (bug-391): a forced write keeps the copy's generated parts --------------
+#
+# 0.88.0's consumers carry their own GMD `id:` and, from I1.d, hand-written `skills:` lines in
+# their installed agents. The uncomposed `core` branch wrote the raw core under `--force`: the id
+# was reset (bug-387's mechanism at the sibling branch) and the preload dropped unnamed; and a
+# copy that differs only in those two lines read `generated` in `--check` but "differs" in the
+# writer (two classifiers). The composed LOCAL_EDIT branch dropped a hand-written preload
+# unnamed too.
+
+def _uncomposed(root: Path, proj: Path) -> None:
+    _git(proj, "init", "-q")
+    (proj / ".claude").mkdir(parents=True, exist_ok=True)
+    (proj / ".claude" / "rmx-hooks.json").write_text('{"flags": {}}\n')
+
+
+def _own_parts(text: str, own_id: str, skills: str) -> str:
+    lines = text.splitlines(keepends=True)
+    close = lines.index("---\n", 1)
+    lines = [f"id: {own_id}\n" if i < close and ln.startswith("id: ") else ln
+             for i, ln in enumerate(lines)]
+    lines.insert(lines.index("---\n", 1), f"skills: [{skills}]\n")
+    return "".join(lines)
+
+
+def _core_own_parts(sub: str, home: Path, env: dict) -> None:
+    """`core-force-keeps-id`: `rmx init --force` on an uncomposed project replaces an edited
+    core, backed up, with the project's own `id:` kept and the dropped `skills:` entry named
+    with how to bind it. `core-id-skills-only-current`: a copy that differs from its core only
+    in those two lines is current (the writer's class equals `--check`'s): not rewritten, not
+    backed up, under `--force` too."""
+    root, proj = _iu.sandbox()
+    _uncomposed(root, proj)
+    agent = proj / ".claude" / "agents" / "ch-architect.md"
+    agent.parent.mkdir(parents=True)
+    core = _resources.files("refmatrix.templates.agents").joinpath("ch-architect.md") \
+        .read_text(encoding="utf-8")
+    text = _own_parts(core, "consu/ch-architect", "self-audit")
+    if sub == "force-keeps-id":
+        text += "\nHAND-EDIT-B1: a consumer's own line.\n"
+    agent.write_text(text, encoding="utf-8")
+    before = agent.read_bytes()
+    r = _iu.rmx(root, "init", "--force", timeout=180, **env)
+    out = _iu.out_of(r)
+    assert r.returncode == 0, out
+    after = agent.read_text(encoding="utf-8")
+    if sub == "id-skills-only-current":
+        assert agent.read_bytes() == before, (
+            f"B1: a copy differing only in its id and skills lines was rewritten:\n{out}")
+        assert not _backups(home), f"B1: it was backed up: {_backups(home)}"
+        assert _iu.lines_with(out, "ch-architect.md", "current"), out
+        return
+    assert "id: consu/ch-architect\n" in after, (
+        f"B1: `rmx init --force` reset the project's own id:\n{after[:300]}")
+    assert "HAND-EDIT-B1" not in after, "--force did not replace the edited core"
+    hit = _iu.lines_with(out, "ch-architect.md", "self-audit")
+    assert hit and "bind" in hit[0], f"B1: the dropped preload is not named:\n{out}"
+    saved = [p for p in _backups(home) if p.read_bytes() == before]
+    assert saved, f"the edited core was not backed up: {_backups(home)}"
+
+
+def _local_edit_dropped(root: Path, proj: Path, home: Path, env: dict) -> None:
+    """`agent-local-edit-dropped`: in a composed project a hand-edited agent that also carries a
+    hand-written `skills: [my-notes]`, replaced under `--force`: backed up, its own id kept and
+    the dropped `my-notes` named."""
+    f = proj / ".claude" / "agents" / "ch-alignment.md"
+    mine = proj / ".claude" / "skills" / "my-notes" / "SKILL.md"
+    mine.parent.mkdir(parents=True)
+    mine.write_text("---\nname: my-notes\ndescription: \"Mine.\"\n---\n\n# m\n\nMINE\n")
+    text = _own_parts(f.read_text(encoding="utf-8"), "proj/ch-alignment", "my-notes")
+    f.write_text(text + "\nHAND-EDIT-B1C: a project line.\n", encoding="utf-8")
+    before = f.read_bytes()
+    r = _iu.rmx(root, *_c2_args(force=True), **env)
+    out = _iu.out_of(r)
+    assert r.returncode == 0, out
+    after = f.read_text(encoding="utf-8")
+    assert "id: proj/ch-alignment\n" in after and "HAND-EDIT-B1C" not in after, after[:300]
+    hit = _iu.lines_with(out, "ch-alignment.md", "my-notes")
+    assert hit and "bind" in hit[0], f"B1: the dropped preload is not named:\n{out}"
+    assert [p for p in _backups(home) if p.read_bytes() == before], _backups(home)
+
+
+# ---- bsd-h1c2 r1 B1, B2 (bug-391, bug-392): the class checks -------------------------------
+#
+# PATTERN write-outside-the-preflight: every writer of `install` / `rmx init` hands its targets
+# to `compose.preflight_targets` (checked and backed up) before any write. Two guards: a runtime
+# one, `compose.place` refuses a target no preflight saw; and a census of the writing calls in
+# the install modules, each in a function that is either the one writer (`place`, the backup,
+# the orphan sweep) or a named writer of a file D8 does not class. And one for B1: a
+# `Decision(..., backup=True)` is built only in `compose._forced`, the one forced write that
+# keeps the copy's generated parts.
+
+_INSTALL_MODULES = ("compose.py", "hooks.py", "init_agents.py")
+# {module: {function: why it may write}}: every other writing call in these modules fails
+_WRITERS = {
+    "compose.py": {"place": "the one writer: preflighted targets only (D8)",
+                   "save": "Backup.save, the backup itself",
+                   "write_files": "the orphan sweep: preflighted orphans only"},
+    "hooks.py": {"record_flags": "the flags file (generator state, not a D8 artifact)",
+                 "_install_claude_hooks": "settings.json (the generated hook block)",
+                 "_install_agent_env": "~/.claude/agent-bashrc.sh and settings env",
+                 "_reap_claude_hooks": "settings.json, rmx entries reaped",
+                 "_remove_stale_sidecar": "the wholly generated sidecar, removed",
+                 "_install_git_hooks": "the marked commit-msg the render no longer has, removed"},
+    "init_agents.py": {},
+}
+_WRITE_CALLS = ("write_text", "write_bytes", "unlink", "rmdir", "chmod", "rename", "replace",
+                "touch", "copyfile", "copy2", "rmtree", "move")
+
+
+def _writing_calls(source: str) -> "list[tuple[str, str, int]]":
+    """(enclosing function, call name, line) of every file-writing call in `source`."""
+    import ast
+    out = []
+
+    def visit(node, fn):
+        for child in ast.iter_child_nodes(node):
+            name = fn
+            if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                name = child.name
+            if isinstance(child, ast.Call) and isinstance(child.func, ast.Attribute) \
+                    and child.func.attr in _WRITE_CALLS:
+                # `str.replace(a, b)` is not `Path.replace(target)`: only a one-argument call
+                # can move a file
+                if not (child.func.attr in ("replace", "rename") and len(child.args) != 1):
+                    out.append((fn, child.func.attr, child.lineno))
+            visit(child, name)
+    visit(ast.parse(source), "<module>")
+    return out
+
+
+def _forced_outside(source: str) -> "list[int]":
+    """Lines where a `Decision(...)` with a `backup=` other than the constant False is built
+    outside `_forced`."""
+    import ast
+    bad = []
+
+    def visit(node, fn):
+        for child in ast.iter_child_nodes(node):
+            name = child.name if isinstance(child, (ast.FunctionDef,
+                                                    ast.AsyncFunctionDef)) else fn
+            if (isinstance(child, ast.Call) and isinstance(child.func, ast.Name)
+                    and child.func.id == "Decision" and fn != "_forced"):
+                for kw in child.keywords:
+                    if kw.arg == "backup" and not (isinstance(kw.value, ast.Constant)
+                                                   and kw.value.value is False):
+                        bad.append(child.lineno)
+            visit(child, name)
+    visit(ast.parse(source), "<module>")
+    return bad
+
+
+_CENSUS_CASES = ["writers", "writers-plant", "forced", "forced-plant", "unpreflighted"]
+
+
+@pytest.mark.parametrize("case", _CENSUS_CASES)
+def test_every_install_writer_is_preflighted(case, tmp_path):
+    """B2's and B1's class checks (bug-392, bug-391). `writers`: each file-writing call in the
+    install modules sits in a function `_WRITERS` names; `writers-plant`: a planted stray
+    `write_bytes` in a new function is flagged. `forced`: every `Decision(..., backup=...)` is
+    built in `compose._forced`; `forced-plant`: one built elsewhere is flagged.
+    `unpreflighted`: `compose.place` refuses, by name and before writing, a target that no
+    preflight saw."""
+    src = _iu.SRC / "refmatrix"
+    if case == "writers":
+        bad = [f"{m}:{line} {call}() in {fn}" for m in _INSTALL_MODULES
+               for fn, call, line in _writing_calls((src / m).read_text())
+               if fn not in _WRITERS[m]]
+        assert not bad, ("writes outside the preflighted writer and the named non-D8 writers "
+                         "(PATTERN write-outside-the-preflight):\n" + "\n".join(bad))
+        return
+    if case == "writers-plant":
+        planted = (src / "hooks.py").read_text() + (
+            "\n\ndef _planted(p):\n    p.write_bytes(b'x')\n")
+        hits = [fn for fn, _, _ in _writing_calls(planted) if fn not in _WRITERS["hooks.py"]]
+        assert hits == ["_planted"], f"the census missed a planted writer: {hits}"
+        return
+    if case == "forced":
+        assert not _forced_outside((src / "compose.py").read_text()), (
+            "a backup=True write is built outside compose._forced (bug-391)")
+        return
+    if case == "forced-plant":
+        planted = (src / "compose.py").read_text() + (
+            "\n\ndef _planted(d):\n    return Decision('write', d, '', backup=True)\n")
+        assert _forced_outside(planted), "the forced-write check missed a planted Decision"
+        return
+    from refmatrix import compose
+    target = tmp_path / "never-preflighted.md"
+    with pytest.raises(compose.WriteOutsidePreflight) as e:
+        compose.place(tmp_path, "never-preflighted.md", target, b"x", "packaged", apply=True,
+                      force=False)
+    assert "never-preflighted.md" in str(e.value) and not target.exists()
+
+
+def _stale_same_version(tmp_path: Path) -> None:
+    """`stale-same-version` (S2, bug-393): a release whose table records an older body of
+    self-audit at 1.0.0 (`--history`, the real script), the version the template still has. A
+    project holding that older body reads `stale`, not `local edit: it equals no released
+    version`, and a plain `--apply` replaces it."""
+    site = _iu.build_overlay_site(tmp_path / "site", ships=())
+    templates = site / "refmatrix" / "templates"
+    rel = "skills/self-audit/SKILL.md"
+    older = (templates / rel).read_text(encoding="utf-8") + "\nAN OLDER 1.0.0 BODY.\n"
+    old = tmp_path / "old" / rel
+    old.parent.mkdir(parents=True)
+    old.write_text(older, encoding="utf-8")
+    r = _iu.versions_script("--templates", tmp_path / "old", "--versions",
+                            templates / "VERSIONS.json", "--history")
+    assert r.returncode == 0, f"fixture: --history failed:\n{r.stderr}"
+    pp = dict(PYTHONPATH=_iu.overlay_pythonpath(site))
+    root, proj = _c2_project(**pp)
+    f = proj / ".claude" / rel
+    f.write_text(older, encoding="utf-8")
+    c = _iu.check(root, **pp)
+    out = _iu.out_of(c)
+    mine = _iu.lines_with(out, ".claude/" + rel)
+    assert c.returncode == 1 and [ln for ln in mine if "stale" in ln], (
+        f"S2: an older released body at the current version is not stale:\n{out}")
+    assert not [ln for ln in mine if "local edit" in ln], out
+    r = _iu.rmx(root, *_c2_args(), **pp)
+    assert r.returncode == 0 and "AN OLDER" not in f.read_text(encoding="utf-8"), _iu.out_of(r)

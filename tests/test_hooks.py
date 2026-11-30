@@ -672,8 +672,16 @@ def _packaged_texts() -> "dict[str, str]":
     return out
 
 
-@pytest.mark.parametrize("case", ["repo", "stamp-keeps-sha", "unreadable-table"]
-                         + _VERSION_PLANTS)
+# bsd-h1c2 r1 S2 (bug-393): the 1.0.0 bodies 0.88.0 shipped that the current 1.0.0 replaced
+# with no bump. Each has a non-last 1.0.0 row, so a pristine 0.88.0 copy reads stale.
+_SEEDED_0880 = ("practices/tdd/triggers/commit-before-mutation.md",
+                "practices/tdd/triggers/no-skipped-groups.md",
+                "practices/tdd/triggers/test-output-to-file.md", "skills/brief/SKILL.md",
+                "triggers/brief-gate.md", "triggers/find-from-root.md", "triggers/hub-start.md")
+
+
+@pytest.mark.parametrize("case", ["repo", "stamp-keeps-sha", "unreadable-table",
+                                  "seeded-0880", "history-row"] + _VERSION_PLANTS)
 def test_template_versions(case, tmp_path):
     """AC-11 (M12). `repo`: the script passes on this checkout, and, a second hand, every
     packaged file's (version, source_sha) is its last row, read here; the table ships as package
@@ -688,6 +696,16 @@ def test_template_versions(case, tmp_path):
     from refmatrix import __version__, instructions
     if case == "unreadable-table":
         return _unreadable_table(tmp_path)
+    if case == "seeded-0880":
+        table = _json.loads((_iu.TEMPLATES / "VERSIONS.json").read_text())["files"]
+        bad = [rel for rel in _SEEDED_0880
+               if not (len(table.get(rel) or []) >= 2
+                       and table[rel][-2]["version"] == table[rel][-1]["version"]
+                       and table[rel][-2]["sha"] != table[rel][-1]["sha"])]
+        assert not bad, f"S2: no earlier same-version row for 0.88.0's bodies: {bad}"
+        return
+    if case == "history-row":
+        return _history_row(tmp_path)
     texts = _packaged_texts()
     assert len(texts) >= 60, f"only {len(texts)} packaged files were read"
     if case == "repo":
@@ -775,3 +793,33 @@ def _unreadable_table(tmp_path) -> None:
     assert r.returncode == 1 and "VERSIONS.json" in out and "Traceback" not in out, out
     assert not (proj / ".claude" / "settings.json").exists(), (
         "an --apply refused for an unreadable VERSIONS.json wrote settings.json")
+
+
+def _history_row(tmp_path) -> None:
+    """`history-row` (S2, bug-393): `--history` records an older body at a version the file
+    already has, before its last row, so the guard still reads the template's own row last; a
+    body above the last version is refused there (that is `--append`'s), and so is a history
+    row the table already holds."""
+    import json as _json
+    import shutil
+    copy = tmp_path / "templates"
+    shutil.copytree(_iu.TEMPLATES, copy, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+    rel = "skills/self-audit/SKILL.md"
+    old = tmp_path / "old" / rel
+    old.parent.mkdir(parents=True)
+    old.write_text((copy / rel).read_text(encoding="utf-8") + "\nAN OLDER 1.0.0 BODY.\n",
+                   encoding="utf-8")
+    table = copy / "VERSIONS.json"
+    last = _json.loads(table.read_text())["files"][rel][-1]
+    r = _iu.versions_script("--templates", tmp_path / "old", "--versions", table, "--history")
+    assert r.returncode == 0, r.stderr
+    rows = _json.loads(table.read_text())["files"][rel]
+    assert rows[-1] == last and len(rows) == 2 and rows[0]["version"] == "1.0.0", rows
+    assert _iu.versions_script("--templates", copy).returncode == 0, (
+        "the guard fails after a history row")
+    r = _iu.versions_script("--templates", tmp_path / "old", "--versions", table, "--history")
+    assert r.returncode == 0 and len(_json.loads(table.read_text())["files"][rel]) == 2, (
+        "a second --history duplicated the row")
+    old.write_text(old.read_text().replace("  version: 1.0.0", "  version: 9.0.0", 1))
+    r = _iu.versions_script("--templates", tmp_path / "old", "--versions", table, "--history")
+    assert r.returncode == 1 and "--append" in r.stderr, r.stderr
