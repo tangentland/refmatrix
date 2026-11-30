@@ -26,7 +26,9 @@ skills: [gmd-curator-local]
 
 ## Project profile {#project-profile}
 
-<!-- rmx:practice-stance -->
+<!-- rmx:practice-stance:begin -->
+Practice: test-driven. A new test is seen failing first, for the reason it names, before the change that passes it exists. Tests go through the entry point users call, with real states and only process boundaries faked. No test stays red or is skipped away: a known failure is a strict xfail naming its bug.
+<!-- rmx:practice-stance:end -->
 
 This definition is **project-neutral** — it ships as the baseline `gmd-curator` and works unmodified
 in any project. Project-specific guidance for this role arrives as the `gmd-curator-local` skill,

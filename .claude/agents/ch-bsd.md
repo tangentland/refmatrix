@@ -36,7 +36,9 @@ Read the project architecture before any audit: `docs/architecture/ARCHITECTURE_
 
 ## Project profile {#project-profile}
 
-<!-- rmx:practice-stance -->
+<!-- rmx:practice-stance:begin -->
+Practice: test-driven. A new test is seen failing first, for the reason it names, before the change that passes it exists. Tests go through the entry point users call, with real states and only process boundaries faked. No test stays red or is skipped away: a known failure is a strict xfail naming its bug.
+<!-- rmx:practice-stance:end -->
 
 This definition is **project-neutral**: it ships in the rmx agent template and works unmodified in
 any project. Facts shared across all agents live in `.claude/PROJECT_PROFILE.md`. Project-specific
