@@ -1,0 +1,75 @@
+{
+ "cwd": "/private/tmp/claude-501/r0-lucbi4dt",
+ "duration_ms": 847,
+ "effort": {
+  "level": "medium"
+ },
+ "hook_event_name": "PostToolUse",
+ "permission_mode": "default",
+ "prompt_id": "a34a6c55-d1e6-4a61-af96-2777ee40ac49",
+ "session_id": "cc7ecebe-1aa2-4e32-a76a-853afc1cbe14",
+ "tool_input": {
+  "description": "r0 foreground probe",
+  "name": "probe-fg",
+  "prompt": "CANARY-PROMPT Brief: /Users/u/repo/workflow/agents/probe-brief.md, clone /Volumes/littlebig/probe-clone. Do not use any tools.",
+  "run_in_background": false,
+  "subagent_type": "general-purpose"
+ },
+ "tool_name": "Agent",
+ "tool_response": {
+  "agentId": "ac621a73450dd5951",
+  "agentType": "general-purpose",
+  "canContinueAgent": true,
+  "content": [
+   {
+    "text": "CANARY-ANSWER",
+    "type": "text"
+   }
+  ],
+  "harnessNoteCount": 0,
+  "harnessSectionHash": "196d267abc6a3be8",
+  "harnessTailCount": 0,
+  "prompt": "CANARY-PROMPT Brief: /Users/u/repo/workflow/agents/probe-brief.md, clone /Volumes/littlebig/probe-clone. Do not use any tools.",
+  "resolvedModel": "claude-haiku-5-5",
+  "status": "completed",
+  "totalDurationMs": 845,
+  "totalTokens": 12113,
+  "totalToolUseCount": 0,
+  "usage": {
+   "cache_creation": {
+    "ephemeral_1h_input_tokens": 0,
+    "ephemeral_5m_input_tokens": 12106
+   },
+   "cache_creation_input_tokens": 12106,
+   "cache_read_input_tokens": 0,
+   "fallback_credit": null,
+   "inference_geo": "global",
+   "input_tokens": 2,
+   "iterations": [
+    {
+     "cache_creation": {
+      "ephemeral_1h_input_tokens": 0,
+      "ephemeral_5m_input_tokens": 12106
+     },
+     "cache_creation_input_tokens": 12106,
+     "cache_read_input_tokens": 0,
+     "input_tokens": 2,
+     "output_tokens": 5,
+     "type": "message"
+    }
+   ],
+   "output_tokens": 5,
+   "output_tokens_details": {
+    "thinking_tokens": 0
+   },
+   "server_tool_use": {
+    "web_fetch_requests": 0,
+    "web_search_requests": 0
+   },
+   "service_tier": "standard",
+   "speed": "standard"
+  }
+ },
+ "tool_use_id": "toolu_015kXPbVzpixJtpU3VMx6u1T",
+ "transcript_path": "/Users/u/.claude/projects/-private-tmp-claude-501-r0-lucbi4dt/cc7ecebe-1aa2-4e32-a76a-853afc1cbe14.jsonl"
+}

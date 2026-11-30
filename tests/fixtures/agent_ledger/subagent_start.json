@@ -1,0 +1,9 @@
+{
+ "agent_id": "a659ac193970f8872",
+ "agent_type": "general-purpose",
+ "cwd": "/private/tmp/claude-501/r0-lucbi4dt",
+ "hook_event_name": "SubagentStart",
+ "prompt_id": "8a1ea66d-25e0-42ba-b62f-c8d0d7da9ca1",
+ "session_id": "b3341c93-9ef7-4334-9418-406dc724845a",
+ "transcript_path": "/Users/u/.claude/projects/-private-tmp-claude-501-r0-lucbi4dt/b3341c93-9ef7-4334-9418-406dc724845a.jsonl"
+}

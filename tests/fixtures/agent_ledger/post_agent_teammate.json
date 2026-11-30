@@ -1,0 +1,39 @@
+{
+ "cwd": "/Users/u/claude_tools/refmatrix",
+ "duration_ms": 6,
+ "effort": {
+  "level": "medium"
+ },
+ "hook_event_name": "PostToolUse",
+ "permission_mode": "auto",
+ "session_id": "32c160d3-bbbe-4d52-a5bb-d3af4478aac1",
+ "tool_input": {
+  "description": "Build subagent launch ledger",
+  "name": "build-agent-ledger",
+  "prompt": "CANARY-PROMPT Brief: /Users/u/repo/workflow/agents/probe-brief.md, clone /Volumes/littlebig/probe-clone. Do not use any tools.",
+  "run_in_background": "true",
+  "subagent_type": "general-purpose"
+ },
+ "tool_name": "Agent",
+ "tool_response": {
+  "agentId": "abuild-agent-ledger-248b7fb51fee673a",
+  "agent_id": "abuild-agent-ledger-248b7fb51fee673a",
+  "agent_type": "general-purpose",
+  "color": "yellow",
+  "is_splitpane": false,
+  "model": "claude-opus-5-5",
+  "name": "build-agent-ledger",
+  "outputFile": "/private/tmp/claude-501/-Users-u-claude-tools-refmatrix/32c160d3-bbbe-4d52-a5bb-d3af4478aac1/tasks/abuild-agent-ledger-248b7fb51fee673a.output",
+  "plan_mode_required": false,
+  "prompt": "CANARY-PROMPT Brief: /Users/u/repo/workflow/agents/probe-brief.md, clone /Volumes/littlebig/probe-clone. Do not use any tools.",
+  "resolvedModel": "claude-opus-5-5",
+  "status": "teammate_spawned",
+  "team_name": "session-32c160d3",
+  "teammate_id": "build-agent-ledger@session-32c160d3",
+  "tmux_pane_id": "in-process",
+  "tmux_session_name": "in-process",
+  "tmux_window_name": "in-process"
+ },
+ "tool_use_id": "toolu_018UHT74Qt6edDFXWHhad6VD",
+ "transcript_path": "/Users/u/.claude/projects/-Users-u-claude-tools-refmatrix/32c160d3-bbbe-4d52-a5bb-d3af4478aac1.jsonl"
+}

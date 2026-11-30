@@ -1575,6 +1575,285 @@ def test_agents_in_flight_are_capped_newest_first_within_the_handoff_bound(fx):
     assert re.search(r"28 older", sec), f"the cut is not stated: {sec[-400:]!r}"
 
 
+# ---- Q141 / L367: the subagent launch ledger (brief build-agent-ledger, POP row 1c) -------------
+#
+# R0 (2026-11-30, Claude Code 2.1.332): `claude -p --setting-sources project` in a scratch project
+# whose own settings copied each hook's stdin to a file. The envelopes are committed, redacted, in
+# `tests/fixtures/agent_ledger/` (prompts, answers and last messages replaced by CANARY strings,
+# the home dir by `/Users/u`):
+# - PostToolUse `Agent` (`post_agent_async.json`): `tool_input` {description, prompt,
+#   subagent_type, run_in_background, name}; `tool_response` {status `async_launched`, agentId,
+#   isAsync, outputFile, prompt, ...}; `tool_use_id`; the parent's `session_id`, `transcript_path`.
+# - A foreground agent (`post_agent_foreground.json`): status `completed`, `agentId`, the answer
+#   in `content`; its SubagentStop fired BEFORE this PostToolUse.
+# - A teammate (`post_agent_teammate.json`): `claude -p` spawns no teammate even with
+#   CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1 (it said `async_launched`), so its `tool_response` is
+#   the live lead transcript's `toolUseResult` of this task's own launch (`teammate_spawned`,
+#   `agentId` = `agent_id`, `teammate_id`, `name`; the prompt cut). R0 showed the hook's
+#   `tool_response` IS the record's `toolUseResult` (equal, same keys).
+# - SubagentStop (`subagent_stop.json`): `agent_id`, `agent_type`, `agent_transcript_path` =
+#   `<parent transcript minus .jsonl>/subagents/agent-<agent_id>.jsonl`,
+#   `last_assistant_message`, `background_tasks`.
+
+LEDGER_FIX = Path(__file__).resolve().parent / "fixtures" / "agent_ledger"
+LEDGER_NOW = "RMX_AGENTS_NOW"           # the ledger's clock knob (rule 6: no real waits)
+T_L0 = 1_796_025_600                    # 2026-11-30T08:00:00Z, epoch seconds
+PROBE_BRIEF = "/Users/u/repo/workflow/agents/probe-brief.md"
+PROBE_CLONE = "/Volumes/littlebig/probe-clone"
+CANARIES = (b"CANARY-PROMPT", b"CANARY-ANSWER", b"CANARY-LAST-MESSAGE")
+
+
+def _iso(t: float) -> str:
+    import time as _time
+    return _time.strftime("%Y-%m-%dT%H:%M:%SZ", _time.gmtime(t))
+
+
+def _projects_dir(fx: Fx) -> Path:
+    return fx.base / "projects" / "-sandbox-proj"
+
+
+def agent_transcript_of(fx: Fx, session: str, agent_id: str) -> Path:
+    return _projects_dir(fx) / session / "subagents" / f"agent-{agent_id}.jsonl"
+
+
+def ledger_env(fx: Fx, fixture: str, *, session: "str | None" = None,
+               agent_id: "str | None" = None, name: "str | None" = None,
+               tool_use_id: "str | None" = None) -> dict:
+    """A probed envelope with its paths moved into the sandbox: the parent transcript at
+    `<base>/projects/-sandbox-proj/<session>.jsonl` (so the agent transcript derives inside the
+    sandbox), cwd = the project; the ids replaced when given."""
+    env = json.loads((LEDGER_FIX / f"{fixture}.json").read_text(encoding="utf-8"))
+    sess = session or env["session_id"]
+    env.update(session_id=sess, cwd=str(fx.proj),
+               transcript_path=str(_projects_dir(fx) / f"{sess}.jsonl"))
+    if env.get("hook_event_name") == "SubagentStop":
+        aid = agent_id or env["agent_id"]
+        env["agent_id"] = aid
+        env["agent_transcript_path"] = str(agent_transcript_of(fx, sess, aid))
+        return env
+    tr = env["tool_response"]
+    if agent_id:
+        for k in ("agentId", "agent_id"):
+            if k in tr:
+                tr[k] = agent_id
+    if name:
+        env["tool_input"]["name"] = name
+    if tool_use_id:
+        env["tool_use_id"] = tool_use_id
+    return env
+
+
+def ledger_cmd(fx: Fx, event: str) -> str:
+    """The ONE generated ledger command of `event` (`launch`: PostToolUse matcher `Agent`;
+    `stop`: SubagentStop). Fails (the RED line) when the generator renders none."""
+    hook_event = "PostToolUse" if event == "launch" else "SubagentStop"
+    m, cmd = h.generated_entry(fx.root, hook_event, f"handoff agent --event {event}")
+    if event == "launch":
+        assert m == "Agent", f"the launch entry's matcher is {m!r}, not 'Agent'"
+    return cmd
+
+
+def fire_ledger(fx: Fx, event: str, env: dict, now: float) -> subprocess.CompletedProcess:
+    """The generated ledger command as Claude Code runs it, on the ledger clock `now`: exit 0
+    and NOTHING on stdout (hook text is paid in tokens)."""
+    r = h.run_hook_bytes(ledger_cmd(fx, event), root=fx.root, envelope=env,
+                         RMX_HOME=str(fx.home), **{LEDGER_NOW: str(now)})
+    assert r.returncode == 0, (r.returncode, r.stderr.decode()[-800:])
+    assert r.stdout == b"", f"the {event} entry printed on stdout: {r.stdout[:300]!r}"
+    return r
+
+
+def ledger_file(fx: Fx) -> Path:
+    return fx.root / "agents" / "launches.jsonl"
+
+
+def ledger_rows(fx: Fx) -> "list[dict]":
+    p = ledger_file(fx)
+    assert p.exists(), f"no launch ledger at {p}"
+    return [json.loads(ln) for ln in p.read_text(encoding="utf-8").splitlines() if ln.strip()]
+
+
+# (launch fixture, its stop fixture, status, agent id) as probed.
+_LAUNCH_CASES = [
+    ("post_agent_async", "subagent_stop", "async_launched", "a659ac193970f8872"),
+    ("post_agent_teammate", "subagent_stop", "teammate_spawned",
+     "abuild-agent-ledger-248b7fb51fee673a"),
+    ("post_agent_foreground", "subagent_stop_foreground", "completed", "ac621a73450dd5951"),
+]
+
+
+@pytest.mark.parametrize("fixture,stop_fixture,status,agent_id", _LAUNCH_CASES,
+                         ids=[c[0].replace("post_agent_", "") for c in _LAUNCH_CASES])
+def test_agent_launch_and_stop_rows_from_the_probed_envelopes(fx, fixture, stop_fixture,
+                                                              status, agent_id):
+    """Q141 / L367 (brief build-agent-ledger #build items 1-2), through the generated entries.
+    PostToolUse matcher `Agent` appends ONE `launch` row to `<store>/agents/launches.jsonl`:
+    `ts` (the ledger clock), parent session and transcript, tool_use_id, name, description,
+    subagent type, agent id, status, the derived agent transcript and whether it exists at
+    launch, and the first `workflow/agents/<x>.md` and `/Volumes/littlebig/<dir>` the prompt
+    names; it prints nothing and exits 0. SubagentStop appends ONE `stop` row for that agent
+    id with its transcript path. No prompt, answer or last message reaches the ledger.
+    HEAD: no generated `handoff agent` entry."""
+    env = ledger_env(fx, fixture)
+    at = agent_transcript_of(fx, env["session_id"], agent_id)
+    exists = fixture == "post_agent_teammate"        # one case with the transcript already there
+    if exists:
+        at.parent.mkdir(parents=True, exist_ok=True)
+        at.write_text("", encoding="utf-8")
+    fire_ledger(fx, "launch", env, T_L0)
+    rows = ledger_rows(fx)
+    assert len(rows) == 1, rows
+    ti = env["tool_input"]
+    want = {"event": "launch", "parent_session": env["session_id"],
+            "parent_transcript": env["transcript_path"], "tool_use_id": env["tool_use_id"],
+            "name": ti["name"], "description": ti["description"],
+            "subagent_type": ti["subagent_type"], "agent_id": agent_id, "status": status,
+            "agent_transcript": str(at), "agent_transcript_exists": exists,
+            "brief": PROBE_BRIEF, "clone": PROBE_CLONE}
+    assert {k: rows[0].get(k) for k in want} == want, rows[0]
+    assert rows[0].get("ts") == pytest.approx(T_L0), rows[0].get("ts")
+    stop = ledger_env(fx, stop_fixture, session=env["session_id"], agent_id=agent_id)
+    fire_ledger(fx, "stop", stop, T_L0 + 30)
+    rows = ledger_rows(fx)
+    assert [r.get("event") for r in rows] == ["launch", "stop"], rows
+    assert rows[1].get("agent_id") == agent_id, rows[1]
+    assert rows[1].get("agent_transcript") == str(at), rows[1]
+    assert rows[1].get("ts") == pytest.approx(T_L0 + 30), rows[1]
+    raw = ledger_file(fx).read_bytes()
+    leaked = [c for c in CANARIES if c in raw]
+    assert not leaked, f"prompt / answer / last-message text reached the ledger: {leaked}"
+
+
+def _tool_use(tu: str, tool: str, ts: str) -> dict:
+    return {"type": "assistant", "timestamp": ts, "isSidechain": True, "message": {
+        "role": "assistant", "content": [{"type": "tool_use", "id": tu, "name": tool,
+                                          "input": {}}]}}
+
+
+def _tool_result(tu: str, ts: str) -> dict:
+    return {"type": "user", "timestamp": ts, "isSidechain": True, "message": {
+        "role": "user", "content": [{"type": "tool_result", "tool_use_id": tu,
+                                     "content": "ok"}]}}
+
+
+def _write_agent_transcript(path: Path, records: "list[dict]", mtime: float) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("".join(json.dumps(r) + "\n" for r in records), encoding="utf-8")
+    os.utime(path, (mtime, mtime))
+
+
+def _agent_block(sec: str, agent_id: str) -> str:
+    """The section's lines for `agent_id`: its `- ` line and the indented lines under it."""
+    out, on = [], False
+    for ln in sec.splitlines():
+        if ln.startswith("- "):
+            on = agent_id in ln
+        if on:
+            out.append(ln)
+    assert out, f"{agent_id} is not listed: {sec!r}"
+    return "\n".join(out)
+
+
+def test_recall_state_lists_open_ledger_agents_across_sessions_newest_first(fx):
+    """Q141 / L367 (#build item 3): after a /clear, recall-state's `## Agents in flight` reads
+    the ledger: every launch with no stop, across sessions, newest first, each with name, type,
+    agent id, launch time, parent session, brief, clone, agent transcript path and last
+    activity. An agent whose transcript ends in a `tool_use` with no result is `waiting on
+    <tool> since <ts>` (bug-396's sign); one whose transcript closed its calls shows the
+    transcript's last write; one with no transcript says so. A stopped agent and a foreground
+    agent (`completed`, whose stop row came BEFORE its launch row) are not listed.
+    HEAD: no ledger entry, no ledger in the report."""
+    s_old, s_new = "ledgerold001", "ledgernew001"
+    t_wait = T_L0 + 50
+    wait = ledger_env(fx, "post_agent_async", session=s_old, agent_id="aledgerwait01",
+                      name="waiter", tool_use_id="toolu_wait")
+    mate = ledger_env(fx, "post_agent_teammate", session=s_new, agent_id="aledgermate01",
+                      name="pal-one", tool_use_id="toolu_mate")
+    done = ledger_env(fx, "post_agent_async", session=s_new, agent_id="aledgerdone01",
+                      name="done", tool_use_id="toolu_done")
+    fg = ledger_env(fx, "post_agent_foreground", session=s_new, agent_id="aledgerfg0001",
+                    name="fg", tool_use_id="toolu_fg")
+    fresh = ledger_env(fx, "post_agent_async", session=s_new, agent_id="aledgerfresh1",
+                       name="fresh", tool_use_id="toolu_fresh")
+    _write_agent_transcript(agent_transcript_of(fx, s_old, "aledgerwait01"), [
+        _tool_use("t1", "Read", _iso(T_L0 + 10)), _tool_result("t1", _iso(T_L0 + 11)),
+        _tool_use("t2", "Bash", _iso(t_wait))], mtime=t_wait)
+    _write_agent_transcript(agent_transcript_of(fx, s_new, "aledgermate01"), [
+        _tool_use("t3", "Bash", _iso(T_L0 + 70)), _tool_result("t3", _iso(T_L0 + 80))],
+        mtime=T_L0 + 500)
+    fire_ledger(fx, "launch", wait, T_L0)
+    fire_ledger(fx, "launch", mate, T_L0 + 60)
+    fire_ledger(fx, "launch", done, T_L0 + 120)
+    fire_ledger(fx, "stop", ledger_env(fx, "subagent_stop_foreground", session=s_new,
+                                       agent_id="aledgerfg0001"), T_L0 + 170)
+    fire_ledger(fx, "launch", fg, T_L0 + 180)
+    fire_ledger(fx, "launch", fresh, T_L0 + 240)
+    fire_ledger(fx, "stop", ledger_env(fx, "subagent_stop", session=s_new,
+                                       agent_id="aledgerdone01"), T_L0 + 300)
+    p, _out = start_with(fx, "clear", CLEAR_SESSION, goal_transcript(fx, [], name="fresh.jsonl"))
+    body = p.read_text(encoding="utf-8")
+    sec = agents_section(body)
+    order = list(dict.fromkeys(re.findall(r"aledger\w+", sec)))
+    assert order == ["aledgerfresh1", "aledgermate01", "aledgerwait01"], (
+        f"want the open launches newest first, the stopped and the foreground ones out: {sec!r}")
+    w = _agent_block(sec, "aledgerwait01")
+    for part in ("waiter", "general-purpose", _iso(T_L0), s_old[:8], PROBE_BRIEF, PROBE_CLONE,
+                 str(agent_transcript_of(fx, s_old, "aledgerwait01")),
+                 f"waiting on Bash since {_iso(t_wait)}"):
+        assert part in w, f"{part!r} missing from the waiting agent's lines: {w!r}"
+    m = _agent_block(sec, "aledgermate01")
+    assert "pal-one" in m and s_new[:8] in m and _iso(T_L0 + 60) in m, m
+    assert f"last written {_iso(T_L0 + 500)}" in m and "waiting" not in m, m
+    f = _agent_block(sec, "aledgerfresh1")
+    assert re.search(r"(?i)no transcript", f), f"the missing transcript is not said: {f!r}"
+    assert -1 < body.find("## Agents in flight") < body.find("\ngit branch "), body[:3000]
+
+
+def test_the_ledger_joins_the_save_states_transcript_parse_by_agent_id(fx):
+    """Q141 / L367 (#build item 3): agents the save-state's transcript parse found (bug-318
+    part 3, launched before the ledger existed) still show, joined by agent id: the parse's
+    running agent has no ledger row and is listed after the ledger's own; the parse's idle
+    teammate has a ledger stop row and is not listed. HEAD: the ledger is never read."""
+    tr = goal_transcript(fx, agents_transcript(), name="agents.jsonl")
+    r = h.run_rmx(["save-state", "-s", SESSION, "--transcript", str(tr), "--no-promote",
+                   "--no-sync", "--no-lint"], root=fx.root, RMX_HOME=str(fx.home))
+    assert r.returncode == 0, (r.stdout + r.stderr)[-800:]
+    fire_ledger(fx, "launch", ledger_env(fx, "post_agent_async", session=SESSION,
+                                         agent_id="aledgernew001", name="newer"), T_L0)
+    fire_ledger(fx, "stop", ledger_env(fx, "subagent_stop", session=SESSION,
+                                       agent_id="aidle-mate-01"), T_L0 + 10)
+    p, _out = start_with(fx, "compact", SESSION, tr)
+    sec = agents_section(p.read_text(encoding="utf-8"))
+    run = [ln for ln in sec.splitlines() if "arun00001" in ln]
+    assert len(run) == 1 and RUN_D in run[0], f"the parse's running agent is gone: {sec!r}"
+    assert "aidle-mate-01" not in sec, f"a stopped agent is still listed from the parse: {sec!r}"
+    assert -1 < sec.find("aledgernew001") < sec.find("arun00001"), sec
+
+
+def test_ledger_agents_are_capped_newest_first_within_the_section_budget(fx):
+    """Q141 / L367 (#build item 3: keep the section's output budget): 40 open launches with
+    long descriptions. The section stays within `handoff.AGENTS_SECTION_MAX_BYTES`, lists a
+    newest-first run of them and states how many older ones are not listed.
+    HEAD: no ledger in the report (and no budget constant)."""
+    from refmatrix.handoff import AGENTS_SECTION_MAX_BYTES
+    fire_ledger(fx, "launch", ledger_env(fx, "post_agent_async", agent_id="alot0000"), T_L0)
+    first = ledger_rows(fx)[0]
+    with ledger_file(fx).open("a", encoding="utf-8") as fh:   # 39 more of the producer's rows
+        for i in range(1, 40):
+            fh.write(json.dumps(dict(first, ts=T_L0 + i, agent_id=f"alot{i:04d}",
+                                     tool_use_id=f"toolu_lot{i:04d}",
+                                     description=f"lane agent {i:02d} " + "quasar " * 30))
+                     + "\n")
+    p, _out = start_with(fx, "clear", CLEAR_SESSION, goal_transcript(fx, [], name="fresh.jsonl"))
+    sec = agents_section(p.read_text(encoding="utf-8"))
+    n = len(sec.encode("utf-8"))
+    assert n <= AGENTS_SECTION_MAX_BYTES, f"the section is {n} B > {AGENTS_SECTION_MAX_BYTES}"
+    listed = list(dict.fromkeys(re.findall(r"alot(\d{4})", sec)))
+    k = len(listed)
+    assert k >= 5 and listed == [f"{i:04d}" for i in range(39, 39 - k, -1)], listed
+    assert re.search(rf"\+{40 - k} older", sec), f"the cut is not stated: {sec[-500:]!r}"
+
+
 # ---- L287 (3): the project's recall checks ride the anomalies -----------------------------------
 #
 # The user, 2026-11-26: "we need the pop current at compaction". Every regular file of
