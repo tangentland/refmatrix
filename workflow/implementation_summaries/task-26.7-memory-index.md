@@ -2,7 +2,7 @@
 gmd: "0.1"
 id: impl-task-26.7-memory-index
 title: "Task 26.7: MEMORY.md grouped by subject and folded by value, the no-line rule first (L372)"
-tags: [implementation-summary, plan-26, memory-index, memory-path, l372, bsd-267-early]
+tags: [implementation-summary, plan-26, memory-index, memory-path, l372, bsd-267-early, bsd-267]
 metadata:
   node_type: implementation-summary
   status: complete
@@ -16,11 +16,16 @@ rel: realizes -> [[task-19.3-subject-tiered-index]]
 rel: implements -> [[refmatrix/adr-0007-instruction-architecture#memory-index]]
 rel: depends-on -> [[agent-brief-build-267]]
 rel: evidence-for -> [[task-26.7-red-live-copy-2026-11-30]]
+rel: implements -> [[bsd-267-257fe8f6#findings]]
 
 build-267 (ch-builder), branch `task-26.7-memory-index`, base `87cd6504`, master merged at
 `aebde489` (the early look's ACs). One path (L355): every test committed before its change and
 seen failing; the early ch-bsd look (L369, bsd-267-early, 6B/8S/4M) ran on the test-first
-commit `82fb6fd8` and its ACs (spec `#early-look`) were built here. {#lead}
+commit `82fb6fd8` and its ACs (spec `#early-look`) were built here. The one pass before
+the merge (bsd-267, NO-GO 5B/3S/6M at `257fe8f6`) is answered in [[#bsd-267]]: B1 to B5, S2,
+and M3, M4 and M6 folded (bug-424, bug-427, bug-428, bug-430, with bug-421); M1 (bug-425) is
+answered by B2's result field; M2 and M5 stay rows (bug-426, bug-429); S1 is Q146, the
+user's. {#lead}
 
 ## What changed {#changed}
 
@@ -52,7 +57,8 @@ In a dir with the `.memory-layout` marker (AC-D) the index is the 19.3 render
   and a memory counts as returned only when its full name or entity id fills a table cell
   (`route_returns`). {#routes}
 - **The snapshot (R7, AC-5, AC-6).** `.memory_scores.json` records `{t_snap, source, scores,
-  tiers, subjects, no_line, heads, inbound, type_counts, ids, mtypes, max_chars}`. `render()`
+  tiers, subjects, no_line, heads, inbound, type_counts, ids, mtypes, skipped_edges,
+  max_chars}`. `render()`
   and `check()` read it and never the clock. The no-daemon path reuses it with a dated note
   line (`- index note: …`); with no snapshot at all, virtual scores and their note. {#snapshot}
 - **The triple (R8, S5).** `MEMORY.md`, `.memory_hooks.json` and `.memory_scores.json` are
@@ -65,14 +71,98 @@ In a dir with the `.memory-layout` marker (AC-D) the index is the 19.3 render
   outside the module entry. `named_ids` is the one counter: the shrink guard and AC-1 both
   use it, and `_named_count` is gone. {#allowance}
 - **The graph (R5, B1-B3).** `memory_index.graph_from_store(store)`. The daemon's
-  `memory_index_graph` op is a thin adapter that reads it over the replica: save-state's
-  path, called by `handoff._ss_index_graph` once (`retries=0`) inside the deadline.
-  `compose_save_state` passes `root` and `deadline` (B2). The bridge reads it over the WRITER
-  store under `_store_lock` after its last write (`daemon._bridge_index_graph`, B1). In an
-  organised dir the render owns the index, so a refused render leaves the dir byte-identical
-  (S4). 26.3's line replace runs only where the render cannot run (no memory file on disk),
-  under the index lock (`b05c3d47`). An unmarked dir keeps
-  HEAD's write: no snapshot, no lock file, no daemon call (S7). {#graph}
+  `memory_index_graph` op is a thin adapter that reads it over its own snapshot Store
+  (`private=True`, bsd-267 B1): save-state's path, called by `handoff._ss_index_graph` once
+  (`retries=0`) inside the deadline. `compose_save_state` passes `root` and `deadline` (B2),
+  and `verbs.save_state` passes `verbs.memory_partition` down as `memory_partition(budget)`,
+  so the engine does not import the capability layer (`456b987d`, the L2 ratchet).
+  The bridge reads it over the WRITER store under `_store_lock` after its last write
+  (`daemon._bridge_index_graph`, B1); the CLI's daemon-down bridge calls the same reader over
+  its own store (bug-421). In an organised dir the render owns the index, so a refused render
+  leaves the dir byte-identical (S4), and the save-state result says which save-state the index
+  does not name (bsd-267 B2). 26.3's line replace runs only where the render cannot run (no
+  memory file on disk), under the index lock (`b05c3d47`). An unmarked dir keeps HEAD's write:
+  no snapshot, no lock file, no daemon call (S7). {#graph}
+
+## The bsd-267 fixes {#bsd-267}
+
+The one pass before the merge, [[bsd-267-257fe8f6]] (NO-GO at `257fe8f6`). Tests first at
+`3a8af35b` (log `b267-bsd-red`: 15 failed, 75 passed, each for its finding, E lines in
+[[#seen-failing]]); the fixes at `dd152b25`, the docs at `c4801245`, the verb's docstring at
+`1867283e`.
+
+- **B1 (and S3, bug-424): the graph read is cheap, scoped and private.** `supersede.memory_edges`
+  read the edges in one statement, then looked up their endpoints with one `IN` query per 500
+  ids; it now joins both endpoints in the edge read and resolves an anchored endpoint from one
+  read of the memory rows. `graph_from_store` reads the subjects and their members in one join
+  (it ran `subject_leaves`, a `get_memory` per leaf, per subject). Measured on a copy of the
+  live catalog, best of 3, same results:
+
+  | read | before | after |
+  |---|---|---|
+  | `graph_from_store`, the `refmatrix` partition, on a `_MemMirror` loaded from the copy | 2,252 ms | 116 ms |
+  | the same, file-backed (the `private` path: open the snapshot, read, close) | 2,504 ms | 153 ms |
+  | `graph_from_store`, `sessions-refmatrix`, mirror | 1,932 ms | 18 ms |
+  | `SupersedeView`, unscoped (the push channels' read), mirror | 99 ms | 13 ms (identical edges, names and skipped count) |
+
+  The `refmatrix` partition's graph is identical before and after apart from the new
+  `skipped_edges`; `sessions-refmatrix` loses 27 no-line entries that were another partition's
+  (M3). `memory_index_graph`, `memory_brief` and `top_concepts` (with a partition) now read
+  with `private=True`. The class check is a census, not a list:
+  `tests/test_read_path_partition_and_budget.py` finds every daemon op that reads through
+  `_read_with_fallback`, directly or through a daemon helper (16, `stats` via `_store_health`
+  among them). Each op must appear in `LIVE_COPY_MS`, its read timed on the live copy. Every op
+  at 250 ms or more, and every op that was private before, runs on a real daemon shell under a
+  call-through observer that tries the mirror's use-lock without blocking. Planted must-fails:
+  a helper-reached op the table does not know, and a non-private read seen holding the lock.
+  {#b1}
+- **M3 (bug-427).** `memory_edges(partition_id=)` reads ONE partition's memory edges: the source
+  is a memory row of that partition or a node of one, and so is a memory target. `skipped`
+  then counts only a memory's own rel lines whose target maps to no memory: 695 on the live
+  copy, against 27,668 with the docs' edges counted. The graph carries it as `skipped_edges`,
+  the score snapshot keeps it, and `rmx memory index --check-reach` prints it. The fixture's
+  twin partition holds a same-named memory, superseded there and encoded there. {#m3}
+- **B2 (26.3 AC-5 on the production path).** I took the lead's "report it in the result"
+  route, because AC-S4 requires the dir to stay byte-identical when the save-state index step
+  is refused. An organised save-state whose render did not land (refused, or failed) returns
+  `index: {outcome, said, unnamed: <id>}`. `rmx save-state` prints one unwrapped line:
+  `index: MEMORY.md does not name <id> (refused): <the refusal> -- the save-state is on disk
+  and recall-state reads it`. When the render lands, the pointer names the new save-state
+  (AC-5's one "newest"). The `_ss_update_index` docstring now describes this. The result's
+  `said` carries the write's report and its note, so an MCP caller sees a refusal and the
+  "no daemon graph" note (M1, bug-425). {#b2}
+- **B3 (bug-421).** The CLI's daemon-down `ingest-gmd --as-memory` renders from the graph of
+  its own store. `daemon._bridge_index_graph` runs inside the in-process daemon, the same
+  reader the daemon's bridge uses. The test runs through the CLI with the daemon stopped. {#b3}
+- **B4.** The `[hung]` case is a discriminator that reads no clock to judge. The daemon process
+  is SIGSTOPped, and SIGCONTed when the save-state exits, or 20 s past its 3 s budget,
+  whichever comes first. A save-state that keeps its deadline renders from the snapshot with
+  the note. One that ignores the deadline gets the daemon's late answer and renders no note.
+  bsd's mutant `0f317734`, re-cut onto the fix as `f7ff0041`, is in [[#mutants]]. {#b4}
+- **B5.** `_write_organised`'s refusals are one table, `memory_index.REFUSALS`. A row's remedy
+  is a whole command on its own line, with the memdir shell-quoted:
+  `MEMORY.md: if that is on purpose, run once: rmx memory index <memdir> --allow-shrink`.
+  The test triggers every row that has a command through `rmx memory index` and runs the
+  printed command as printed: one write goes through, and the next plain run over the old
+  index refuses (exit 1). The planted must-fail is a row with no trigger. {#b5}
+- **M4 (bug-428).** `Reach.routed` lists the memories a route had to return (on disk, not
+  named inline, not exempt), and `checked = len(routed)`; the test pins the set. {#m4}
+- **M6 (bug-430).** `memory_index.run` returns `(exit code, refused)`. `rmx memory index` exits
+  1 on any refused write, and `--allow-shrink` exits 1 when refused at either entry. A plain
+  write at the module entry keeps exit 0, because 26.1 AC-5's tests pin it
+  (`tests/test_memory_index_layout.py`). The bridge's line for a refusal is the refusal alone,
+  with no "regenerated (0 line(s))". {#m6}
+- **AC-B5.** `rmx memory index <memdir> [--check | --check-reach [--root <store>] |
+  --allow-shrink]` is in `cli/memory_cmds.py`; the four strict xfails are now passing tests.
+  It is classified `INTERNAL_CLI`: an operator command over files, with no store read, so
+  it has no verb. Its seed is in `tests/test_verb_parity.py`, and the CLI tree is
+  regenerated. {#ac-b5}
+- **S2.** ADR 0007 `#memory-index` and `#removal-order` are amended, with
+  [[refmatrix/adr-0007-instruction-architecture#amend-12]], and so is the spec's `#cap`: under
+  L372, feedback folds at the cap before its unit exists, and its delivery is the type route.
+  The order is left open for Q146. {#s2}
+
+{#bsd-267-body}
 
 ## Seen failing first {#seen-failing}
 
@@ -101,6 +191,17 @@ Later, each seen failing at its own sha:
 - `tests/test_memory_index.py::test_check_reach_follows_every_printed_route_literally` E AssertionError: ('feedback_sec_new', [], [('rmx memory recall --subject daemon_ops --k 15', ['│ 1 │ 230 │ project_s14 │ … 17 158330 …'])]) at `7d89ff54` (log `b267-b6b`). This is the bare-token match the cell matcher `ab939095` fixed: the content number `17` read as an entity id.
 - `tests/test_memory_hook_repair.py::test_an_organised_apply_waits_on_the_index_lock_and_refuses_when_it_is_held` at `126864c8` (log `b267-repair-red`): E AssertionError:   derived      feedback_derived (the repair applied with the lock held; rc 0).
 
+At `3a8af35b` (log `b267-bsd-red`), the bsd-267 tests, before any fix: {#red-bsd267}
+
+- `tests/test_read_path_partition_and_budget.py::test_a_long_read_op_holds_no_mirror_lock[memory_brief]`, `[memory_index_graph]`, `[top_concepts]` E AssertionError: ('memory_index_graph', [False]) (each with its op; B1). `[context]` and `[graph_recall]` passed: private before.
+- `tests/test_memory_index.py::test_the_graph_op_reads_supersedes_through_supersede_py_and_marks_subjects` E AssertionError: {'feedback_encoded': …, 'project_r40': 'superseded by twin_successor', …} (M3); `test_check_reach_follows_every_printed_route_literally` and `test_save_state_writes_the_index_from_the_daemons_graph` fail on the same twin entries.
+- `tests/test_memory_index.py::test_save_state_and_the_bridge_never_pass_the_allowance` E AssertionError: MEMORY.md regenerated in …/memory (0 line(s)) (M6).
+- `tests/test_memory_index.py::test_rmx_memory_index_and_its_flags_run_through_the_cli[flags0..2]` and `test_rmx_memory_index_check_reach_runs_through_the_cli` E AssertionError: Usage: main memory [OPTIONS] COMMAND [ARGS]... Error: No such command 'index'. (AC-B5)
+- `tests/test_memory_index.py::test_a_refused_save_state_render_says_which_save_state_the_index_does_not_name[shrink]`, `[prose]` E AssertionError: ('save-state …', '…; index left untouched') / assert [] (B2: nothing names the save-state).
+- `tests/test_memory_index.py::test_the_daemon_down_bridge_renders_from_its_own_stores_graph` E AssertionError at `assert f"{target}.md" not in text`: the superseded `feedback_f06` keeps its line (B3, bug-421).
+- `tests/test_memory_index.py::test_every_refusal_remedy_runs_as_printed` E AttributeError: module 'refmatrix.memory_index' has no attribute 'REFUSALS' (B5: no table, no runnable remedy).
+- M4's assertion and B4's discriminator are not reached or pass at the RED sha (the twin fails the check-reach test first; the deadline is kept). Both are seen failing on their mutants in [[#mutants]].
+
 The census guards (`test_no_src_module_passes_a_truthy_allowance_outside_the_module_entry`,
 `test_no_second_supersedes_mapper_in_src`) each plant their must-fail inside the test. S8's
 guard fired for real at `17935fd6` (log `b267-green1`, E AssertionError: {'memory_index.py':
@@ -109,7 +210,7 @@ guard fired for real at `17935fd6` (log `b267-green1`, E AssertionError: {'memor
 ## Mutants {#mutants}
 
 Each mutant is its own commit on a `mut/<name>` branch (never merged), cut from `ab939095`
-with `git commit-tree`, so the work tree was never edited. Each ran on its killing test node,
+(the bsd-267 four from `dd152b25`) with `git commit-tree`, so the work tree was never edited. Each ran on its killing test node,
 log `b267-mut-<name>`:
 
 | mutant | mutation | sha | killing test | E line |
@@ -148,6 +249,10 @@ log `b267-mut-<name>`:
 | `named-counts-no-line-r2` | the same, on the strengthened test (`4bb4bc9d`: a subject line names the no-line memories) | `f4a19901` | `tests/test_memory_index.py::test_named_memories_are_counted_over_those_that_keep_a_line` | AssertionError: assert {'feedback_en...edback_plain'} == {'feedback_ne...edback_plain'} |
 | `lock-released-early-r2` | the same, re-locking with a blocking wait so only a torn read can kill it | `0f3faa59` | `tests/test_memory_index.py::test_two_concurrent_writers_leave_each_sidecar_one_writers_complete_output` | AssertionError: a reader holding the lock saw MEMORY.md and its snapshot torn: [24000, 6000, 6000] |
 | `default-daemon-call-r2` | the same, on the hang-guarded test (`f83c78b8`) | `861496b2` | `tests/test_memory_index.py::test_save_state_is_bounded_when_the_daemon_cannot_answer[hung]` | subprocess.TimeoutExpired: Command '['…/rmx', 'save-state', …] (the 60 s hang guard) |
+| `bsd-ignores-deadline` | bsd's `0f317734` re-cut onto the fix: the graph read waits 30 s whatever the deadline (bsd-267 B4) | `f7ff0041` | `tests/test_memory_index.py::test_save_state_is_bounded_when_the_daemon_cannot_answer[hung]` (1 failed, 2 passed) | AssertionError: ("the graph read outlived save-state's deadline and took the daemon's late answer", … |
+| `bridge-cli-no-graph` | the CLI's daemon-down bridge writes with no graph (bug-421) | `b19dcc75` | `tests/test_memory_index.py::test_the_daemon_down_bridge_renders_from_its_own_stores_graph` | AssertionError: - [Amendment](feedback/feedback_am_new.md) — the amendment |
+| `reach-checked-is-disk` | `Reach.checked = len(disk)` (bsd-267 M4) | `b1d53157` | `tests/test_memory_index.py::test_check_reach_follows_every_printed_route_literally` | AssertionError: Reach(ok=True, … and 119 == 100) |
+| `graph-unscoped` | `graph_from_store` reads every partition's edges (bsd-267 M3) | `13cce821` | `tests/test_memory_index.py::test_the_graph_op_reads_supersedes_through_supersede_py_and_marks_subjects` | AssertionError: {…, 'project_r40': 'superseded by twin_successor', …} |
 
 `named-counts-no-line` SURVIVED on the first fixture, on its node and on its whole file
 (`b267-mut-named-counts-no-line-file` at `4540ba31`: 62 passed, 4 xfailed): a no-line memory
@@ -173,6 +278,14 @@ The verify set: every test file importing a changed module (`memory_index`, `sup
 | `b267-green-final` | `4bb4bc9d` | the 9 `memory_index` importers | 2 failed, 447 passed, 4 xfailed, 1 xpassed |
 | `b267-green-final2` | `26a7011d` | `test_savestate_subfolder.py`, `test_memory_hook_repair.py` | 79 passed |
 | `b267-guards-final` | `f83c78b8` | the two guards, `test_memory_index.py` | 146 passed, 4 xfailed (the four strict "29.5 merge" cases) |
+| `b267-bsd-red` | `3a8af35b` | `test_read_path_partition_and_budget.py`, `test_memory_index.py` | 15 failed (each for its finding, [[#red-bsd267]]), 75 passed |
+| `b267-bsd-green1` | `dd152b25` | `test_read_path_partition_and_budget.py`, `test_memory_index.py`, `test_verb_parity.py`, `test_docs_generated.py` | 266 passed |
+| `b267-bsd-green2` | `dd152b25` | `test_memory_index_layout.py`, `test_memory_hook_repair.py`, `test_savestate_subfolder.py`, `test_scan_prompt_dedup.py`, `test_verbs_memory_recall.py`, `test_memory_bridge.py`, `test_brief_detectors.py`, `test_brief_surfaces.py`, `test_memory_index_char_budget.py` | 307 passed |
+| `b267-bsd-verify-A` | `1867283e` | 132 (half of the 263-file set below) | 6 failed (bug-297's 5, and the getsource guard on my census), 2259 passed, 1 skipped |
+| `b267-bsd-verify-B` | `1867283e` | 131 | 1 failed (the L2 layering ratchet, mine), 3204 passed, 3 xfailed |
+| `b267-bsd-final` | `409815aa` | `test_read_path_partition_and_budget.py`, `test_plan7_10_remedy_r4.py`, `test_memory_index.py` | 102 passed |
+| `b267-bsd-final2` | `456b987d` | `test_import_layering_census.py`, `test_memory_index.py`, `test_verb_parity.py` | 255 passed |
+| `b267-bsd-final3` | `456b987d` | `test_savestate_subfolder.py`, `test_save_state.py`, `test_bug225_handoff_trunk.py`, `test_memory_bridge.py`, `test_mcp_tools.py` | 144 passed |
 
 {#verify-table}
 
@@ -197,6 +310,24 @@ At the head, `b05c3d47`, the whole verify set is clean apart from bug-297 (`b267
 - The xpass: `test_task25_1_recall_budget.py`'s `replica-on` case,
   `xfail(strict=False, reason="bug-312 (flaky)")`. Pre-existing.
 
+The bsd-267 verify set is every test file that imports or runs a changed module: `memory_index`, `supersede`,
+`daemon`, `handoff`, `ingest_gmd`, `verbs`, and the `cli` package. That is 254 files by grep, plus the nine
+repo guards: 263 files, run at `1867283e` on two group-B lanes. Its failures, by E line:
+
+- `tests/test_bug179_anchor_parity.py` x5 (verify-A): bug-297, the same bug-254 E line as
+  `b267-verify-A2` and `full-0900`, with only the slot path differing.
+- `tests/test_plan7_10_remedy_r4.py::test_no_test_reinterprets_a_loaded_code_object_against_an_edited_file`
+  (verify-A), E AssertionError: ['test_read_path_partition_and_budget.py'] assert on
+  inspect.getsource. This was mine: B1's census read daemon functions through
+  `inspect.getsource`. Fixed at `409815aa` (an `ast` slice of the source snapshotted at
+  import); `b267-bsd-final` passed 102.
+- `tests/test_import_layering_census.py::test_l2_the_engine_imports_of_verbs_do_not_rise`
+  (verify-B), E AssertionError: … 'handoff.py: 2 imports of refmatrix.verbs, ratchet 1'. This
+  was mine too. 29.5's ratchet (ADR 0006 `#census-verbs`) landed after 26.7's `_ss_index_graph`
+  imported `verbs` for `memory_partition`. Fixed at `456b987d`: `verbs.save_state`, the one
+  production caller of `compose_save_state`, passes `verbs.memory_partition` down. An engine
+  call without it takes the snapshot path and says so.
+
 {#verify-failures}
 
 {#verify-body}
@@ -215,6 +346,7 @@ so no child reached the live hub):
 | route lines | 56 subjects, 4 type folds (feedback, project, reference, and 52 save-states behind HEAD's pointer), the impressions pointer |
 | `check_reach` | ok over all 455: 0 missing, 27 exempt, 61 routes run (26 s) |
 | idempotence | a second write is byte-identical; `check()` reads in sync |
+| at `1867283e` (the bsd-267 fixes) | the render byte-identical to `b05c3d47`'s; `check_reach` ok: 326 memories judged by a route (M4's `routed`), 0 missing, 27 exempt, 61 routes run (22 s) |
 
 {#s1-table}
 
@@ -229,73 +361,79 @@ to look at; the index now keeps both on a line. {#s1-finding}
 ```
 1 real:     graph_from_store over a copy of catalog.read.duckdb + memory_index.write over a copy
             of the live memory dir with the marker placed on the copy (HOME a scratch dir) ->
-            "chars 23997 bytes 24581 lines 155" at b05c3d47; check_reach "ok True checked 455
-            missing 0 exempt 27 failed 0 commands 61"; a second write byte-identical, check()
-            True. The real `rmx save-state`
-            ran in the suite (B1, B2, B3 cases) over sandbox stores.
-2 wiring:   test_save_state_writes_the_index_from_the_daemons_graph and
-            test_save_state_is_bounded_when_the_daemon_cannot_answer[held-writer|hung|down]
-            enter via `rmx save-state` (CLI subprocess -> compose_save_state -> the daemon's
-            memory_index_graph op); test_the_bridge_renders_from_the_writers_graph_after_its_last_write
-            via `rmx save-state` with its bridge (the daemon's ingest_gmd op ->
-            _bridge_index_graph); test_recall_pack_prints_each_curated_hook_after_the_regroup via
-            `rmx memory recall --pack`; test_the_allowance_is_a_flag_of_the_module_entry_point
-            and the 26.1 run_entry cases via `python -m refmatrix.memory_index`; check_reach runs
-            every route through `python -m refmatrix.cli`. `rmx memory index` itself: strict
-            xfail until 29.5 (B5).
-3 census:   writers of MEMORY.md / the sidecar / the snapshot: _write_organised (the locked
-            triple), repair_cut_hooks (now under the same lock in an organised dir: 126864c8 /
-            47ca60b5), _ss_update_index's needle in an organised dir with no memory file (under
-            the same lock, b05c3d47), the un-organised write, needle and save_hooks (HEAD's, no
-            lock, S7). Callers of
-            write: handoff._ss_update_index (graph + deadline), ingest_gmd.regenerate_memory_index
-            (daemon: read_graph over the writer; cli.py:11546 in-process: none -> the snapshot
-            path, left for 29.5, R9), memory_index.main. Edge-to-memory mapping:
-            supersede.memory_edges, used by SupersedeView, encoded_as and graph_from_store's
-            inbound; guard test_no_second_supersedes_mapper_in_src. The allowance: one site
-            (main); guard test_no_src_module_passes_a_truthy_allowance_outside_the_module_entry.
-            The named counter: named_ids only (_named_count removed; its layout test moved).
-            Route match: route_returns only (check_reach and the B6 plant). The 26.1 and 26.3
-            tests of the organised render moved to the 19.3 shape (82d1fe2b), each keeping
-            its rule; 26.3's AC-5 tests restored as written and met in code (b05c3d47),
-            keeping its rule.
+            "chars 23997 bytes 24581 lines 155"; the same render byte for byte at 1867283e;
+            check_reach "ok True checked 326 missing 0 exempt 27 failed 0 commands 61 22s".
+            bsd-267 B1 on the same copy, old code vs new, best of 3: graph_from_store 2252 ->
+            116 ms (mirror), 2504 -> 153 ms (file-backed, the private path), SupersedeView
+            99 -> 13 ms, outputs identical but for skipped_edges and M3's 27 foreign entries.
+            The real `rmx save-state`, `rmx ingest-gmd --as-memory` (daemon down) and
+            `rmx memory index` ran in the suite over sandbox stores.
+2 wiring:   rmx save-state: test_save_state_writes_the_index_from_the_daemons_graph,
+            test_save_state_is_bounded_when_the_daemon_cannot_answer[held-writer|hung|down],
+            test_a_refused_save_state_render_says_which_save_state_the_index_does_not_name
+            [shrink|prose] (B2: the printed index line); with its bridge:
+            test_the_bridge_renders_from_the_writers_graph_after_its_last_write; rmx ingest-gmd
+            --as-memory, daemon stopped: test_the_daemon_down_bridge_renders_from_its_own_stores_graph
+            (bug-421); rmx memory index and its three flags: the four former xfails and
+            test_every_refusal_remedy_runs_as_printed (the printed remedy run as printed); the
+            daemon ops on a real daemon shell: test_a_long_read_op_holds_no_mirror_lock[5 ops];
+            rmx memory recall --pack: test_recall_pack_prints_each_curated_hook_after_the_regroup.
+3 census:   daemon read ops: every OPS entry reaching _read_with_fallback, by a closure over
+            daemon helpers (16; stats via _store_health), held to LIVE_COPY_MS by
+            test_every_read_op_is_timed_on_the_live_catalog; the five at >= 250 ms or private
+            before are probed. memory_edges callers: SupersedeView (scan, supersede.live_rows,
+            graph_from_store), encoded_as / encoded_as_counted, graph_from_store's inbound;
+            only graph_from_store scopes (partition_id). Writers of the index triple:
+            _write_organised (the locked triple), repair_cut_hooks (same lock), the needle in an
+            organised dir with no memory file (same lock), the un-organised write (HEAD's).
+            Callers of write: handoff._ss_update_index (graph + deadline; its outcome in the
+            result; its partition resolver passed down from verbs.save_state, the one
+            production caller of compose_save_state), ingest_gmd.regenerate_memory_index (daemon: _bridge_index_graph over the
+            writer; CLI daemon-down: the same reader over its own store, bug-421), memory_index
+            .run (the module entry and rmx memory index). Refusals: the four rows of REFUSALS,
+            one _refuse. The allowance: main and run only (census guard). Edge mapping:
+            memory_edges only (census guard). The 26.1 tests of the organised render moved to
+            the 19.3 shape at 82d1fe2b. 26.3's two AC-5 tests did NOT keep their rule at
+            26a7011d: they were changed to pass the new code, the lead ruled it a regression,
+            and 75fa9124 restored them as written (bsd-267 B2); B2's production path is above.
 4 bound:    save-state's index step: verbs.memory_partition(timeout=budget) + daemon.call(
             memory_index_graph, timeout=max(0.5, left), retries=0) + the lock wait
-            (max(0.5, remaining)); worst case deadline + 1.0 s (with no deadline, 10 + 0.5 + 10 s).
-            The bridge, in-daemon: _store_lock acquired as the ingest body acquires it, then the
-            lock wait (10 s). check_reach (an operator command, not a hook): N routes x 120 s
-            each (61 routes ran in 26 s on the live copy).
-5 busy:     held writer -> the graph read is lock-free over the replica, the index takes the
-            fresh graph ([held-writer]); a daemon that answers nothing (SIGSTOP) -> one bounded
-            call, the snapshot + its note, rc 0 under the 60 s hang guard ([hung]); down -> the
-            snapshot + its note ([down]). A held index lock -> the write refuses, the triple
-            untouched (test_a_writer_that_cannot_take_the_lock_says_so_and_leaves_the_triple).
-6 guard:    the no-line drop fires on an inbound supersedes edge with a live head (the syn store
-            and the live copy: 7 lines gone); M3's head check fires when the head is no file;
-            the routable rule fires on the live data (a memory stored as curated, a memory never
-            bridged); the shrink guard fires on 25 of 40 superseded (_shrink_fixture), the
-            allowance passes one write; every one handed its state by its test, none patched.
-7 loud:     forced a corrupt .memory_scores.json -> exit 0, stderr "MEMORY.md: …/.memory_scores.json:
-            score snapshot unreadable (JSONDecodeError: …); rendering with virtual scores" and the
-            note line in the index; forced a held .memory_index.lock -> write returns 0, stderr
-            "MEMORY.md: could not take .memory_index.lock within 0.2s (another index write holds
-            it); .memory_hooks.json and .memory_scores.json also untouched; index left
-            untouched"; no daemon on save-state -> stderr "MEMORY.md: no daemon graph (…); the
-            index renders from the last snapshot". check_reach failure -> module exit 1, each
-            unreachable memory and each command that could not run named.
-8 handoff:  rmx memory index (plain, --check, --allow-shrink, --check-reach) -> spec
-            #early-look AC-B5, strict xfail("29.5 merge") x4; the CLI in-process bridge's graph
-            -> no AC yet: the lead's to place with 29.5 (named in #open); Q145 (the live marker)
-            -> with the user. No other deferral.
-9 measure:  23,997 chars on the live copy under the 24,000 budget (false would read > 24,000 or
-            STILL OVER); named 263 vs 1.5 x 143 (HEAD's inline count on the same copy, the
-            control); reach 455/455 (it read 453/455 before 85520173, so the number can fail);
-            one read of a copy taken 2026-11-30, no interval (a snapshot measurement).
-10 power:   every new test failed at its base for its stated reason (#seen-failing, logs
-            b267-red2..5, b267-b6b, b267-repair-red); 31 mutations each killed on its node, 2 of them after a re-cut
-            (#mutants); must-fail plants inside B6 (three), S4's and S8's censuses; fixtures
-            sized for the property (the tier test forces feedback to fold, B4's orders disagree,
-            the AC-0 dir holds 119 memories with six live subjects).
+            (max(0.5, remaining)); worst case deadline + 1.0 s. The daemon side: the graph op
+            now reads its own snapshot Store (~150 ms on the live copy), so it holds no mirror
+            lock (B1); the bridge holds _store_lock for the same ~120 ms read (was 2.3-3 s, S3).
+            check_reach (an operator command): N routes x 120 s (61 in 22 s on the live copy).
+5 busy:     held writer -> the graph read does not wait on the writer: it reads a private
+            snapshot store (before bsd-267 B1 it held the mirror's ONE reader lock: "lock-free"
+            was true only of the writer), the index takes the fresh graph ([held-writer]); a
+            daemon that answers nothing (SIGSTOP) -> the snapshot + its note, and the
+            discriminator proves the deadline, not the hang guard, ended the wait ([hung], B4);
+            down -> the snapshot + its note ([down]); the CLI bridge with the daemon down reads
+            its own store (bug-421). A held index lock -> the write refuses, the triple
+            untouched, and save-state's result names the save-state it did not index.
+6 guard:    the no-line drop fires on an inbound supersedes edge with a live head; the twin
+            partition's same-named edges do not fire it (M3); the routable rule fires on the
+            live data; the shrink guard fires on 25 of 40 superseded; the read-op census fires
+            on a planted helper-reached op; the mirror probe fires on a planted non-private
+            read; the remedy census fires on a planted row with no trigger.
+7 loud:     a corrupt .memory_scores.json -> stderr "score snapshot unreadable (…)" and the note
+            line; a held .memory_index.lock -> "could not take .memory_index.lock within …; index
+            left untouched", exit 1 from rmx memory index; a shrink -> the refusal plus
+            "MEMORY.md: if that is on purpose, run once: rmx memory index <memdir>
+            --allow-shrink"; rmx save-state over a refused render -> "index: MEMORY.md does not
+            name <id> (refused): <the refusal> -- the save-state is on disk and recall-state
+            reads it"; the bridge's refusal line is the refusal alone (M6).
+8 handoff:  AC-B5 and bug-421 are built here (no xfail left). Q146 (the feedback fold order)
+            and Q145 (the live marker) are the user's. bug-426 (M2, the op's writer fallback
+            unbounded server-side) and bug-429 (M5) stay rows. The module entry's plain refused
+            write keeps exit 0 (26.1 AC-5's tests pin it): named in #open for a ruling.
+9 measure:  23,997 chars on the live copy under 24,000 (false would read > 24,000); named 263 vs
+            1.5 x 143 (HEAD's inline count, the control); reach ok, 326 judged by a route; the
+            B1 timings against the old code on the same copy, best of 3, with output equality
+            checked (a false speed-up would show a different graph). One copy, 2026-11-30.
+10 power:   every new test failed at its base for its stated reason (#seen-failing: b267-red2..5,
+            b267-b6b, b267-repair-red, b267-bsd-red); 35 mutations killed on their nodes, 2 after
+            a re-cut (#mutants), bsd's 0f317734 among them (B4); must-fail plants in the B1, B5,
+            S4, S8 and B6 checks.
 ```
 
 {#self-audit-body}
@@ -306,13 +444,19 @@ to look at; the index now keeps both on a line. {#s1-finding}
   `MEMORY.md` until the lead places it (bsd's conditions: its own POP row after the deploy,
   backed up, the 26.5/26.8 amendments in the same change). AC-S1 above is the re-measure on
   the copy that it asks for before the live write.
-- **29.5 (R9).** `rmx memory index <memdir>`, `--check`, `--allow-shrink` and `--check-reach`
-  are strict xfails until 29.5 merges `cli/memory_cmds.py`. The CLI's in-process bridge path
-  (`cli.py:11546`, daemon down) calls `regenerate_memory_index_reported` with no `read_graph`,
-  so it takes the no-daemon snapshot path with its note. It gets the writer graph when the
-  same 29.5 window lets `cli/` pass it.
-- **B3's busy case.** The graph read is lock-free over the replica, so a held writer does not
-  stop it (the test asserts the fresh graph). The case that answers nothing is a real daemon
+- **Q146, with the user.** The fold order within the feedback tier (bsd-267 S1). The
+  tie-break is unchanged, as the lead asked; ADR 0007 `#amend-12` keeps the order open.
+- **The module entry's plain refused write exits 0** (`python3 -m refmatrix.memory_index
+  <memdir>`), because 26.1 AC-5's tests in `tests/test_memory_index_layout.py` assert it. The
+  new `rmx memory index` exits 1, and so does `--allow-shrink` at either entry (bug-430).
+  Making the module entry exit 1 as well would change another task's tests: that needs a
+  ruling.
+- **`rmx memory index` is `INTERNAL_CLI`** (no verb, no MCP tool): an operator command over
+  files, citing the user's 2026-10-06 decision. If agents should call it through MCP, it needs
+  a `rmx_memory` action instead.
+- **bug-426 (M2) and bug-429 (M5)** stay open rows: they were not folded.
+- **B3's busy case.** The graph read takes a private snapshot store, not the writer, so a held
+  writer does not stop it (the test asserts the fresh graph). The case that answers nothing is a real daemon
   under SIGSTOP. No separate busy-pool case was built.
 - **The live data defects** in [[#s1-finding]], for the lead.
 
