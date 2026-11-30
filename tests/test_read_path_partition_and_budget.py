@@ -310,7 +310,7 @@ def _daemon_read_census() -> list:
     """The census over `daemon.py`'s top-level functions, each sliced from the module source
     snapshotted at this file's import (`_DAEMON_SRC`) by `ast`, never `inspect.getsource`:
     that re-reads the current file against a loaded code object's line numbers
-    (tests/test_memory_brief_cli.py, ch-bsd r4 #m-4-r4)."""
+    (tests/test_plan7_10_remedy_r4.py, ch-bsd r4 #m-4-r4)."""
     import ast
     from refmatrix import daemon as dm
     tree = ast.parse(_DAEMON_SRC)

@@ -1822,7 +1822,7 @@ def test_every_refusal_remedy_runs_as_printed(tmp_path):
 
 
 # bsd-267 confirm B5: `memory_index.py` as of this file's import, for the refusal census (an
-# `ast` read of the source, never `inspect.getsource`: tests/test_memory_brief_cli.py).
+# `ast` read of the source, never `inspect.getsource`: tests/test_plan7_10_remedy_r4.py).
 _MI_SRC = Path(mi.__file__).read_text(encoding="utf-8")
 # The index write's refusal paths: the function that refuses an empty dir and the organised one.
 REFUSING_WRITERS = ("write", "_write_organised")
