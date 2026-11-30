@@ -5,9 +5,9 @@ title: "bsd-pass: when ch-bsd runs, its severity levels, repeated breaches, patt
 tags: [instruction-unit, skill, bsd-pass, ch-bsd, review]
 metadata:
   node_type: skill
-  version: 2.1.0
+  version: 3.0.0
 name: bsd-pass
-description: "Run or act on a ch-bsd pass: once per release; on a critical-path task an early look at its spec and test-first commit, then one pass before the merge; a finding goes to its code area's owner; the consequence-rated severity table; a repeated instruction breach or a known pattern is BULLSHIT; misleading documentation is fixed before the merge; what BULLSHIT, SKETCHY and MEH each earn."
+description: "Run or act on a ch-bsd pass: once per release; on a critical-path task an early look at its spec and test-first commit, then one pass before the merge; a finding goes to its code area's owner; the consequence-rated severity table; a repeated instruction breach is BULLSHIT; code is rated by consequence, and an independent recurrence raises it one level; a confirm checks only the first pass's BULLSHIT; misleading documentation is fixed before the merge; what BULLSHIT, SKETCHY and MEH each earn."
 unit:
   kind: skill
   bind:
@@ -52,8 +52,9 @@ Before dispatching ch-bsd:
    self-audit answers, and what to check against: the project's instructions ([[#repeats]]),
    the impressions and PATTERN files, and the registry's recurring rows ([[#patterns]]).
 3. **On the report:** only BULLSHIT holds the merge or release. BULLSHIT → fixed before it (a
-   repeated breach's or a pattern's fix closes the class), then ONE confirm by probe on the fix;
-   no further round. Misleading documentation → its text fixed before the merge or release
+   repeated breach's fix adds an enforcing mechanism; an escalated code finding's fix closes
+   the class), then ONE confirm by probe of the first pass's BULLSHIT only ([[#confirm]]); no
+   further round. Misleading documentation → its text fixed before the merge or release
    ([[#docs]]). Other SKETCHY and MEH → a bug row with an owner, folded only when it is a
    one-line fix in the same commit. One builder owns each code area for a release: a finding
    or a fold in an area goes to that area's owner, never to whoever is free.
@@ -67,16 +68,19 @@ Then retry the call.
 
 ## Severity levels {#severity}
 
-Severity follows CONSEQUENCE on shipped behaviour, never category, with two exceptions that are
-BULLSHIT whatever the consequence: a repeated breach of a project instruction ([[#repeats]]) and
-a known pattern ([[#patterns]]). Misleading documentation sits on the border ([[#docs]]). Rate by
-what the code, the documents and the change at HEAD do.
+Code is rated by its CONSEQUENCE on shipped behaviour, never by category and never by a pattern
+match alone. The one exception is an instruction: a repeated breach of a project instruction is
+BULLSHIT whatever its consequence ([[#repeats]]). An independent recurrence of a recorded code
+mechanism raises a finding one level ([[#patterns]]). Misleading documentation sits on the border
+([[#docs]]). Rate by what the code, the documents and the change at HEAD do. (The user,
+2026-11-30, L380: "no consequence is meant to apply to breaches of claude.md and other
+instructions - not code. Code should always be rated by consequence".)
 
 | Level | The code, the documents or the change at HEAD … | Action |
 |-------|-------------------------------------------------|--------|
-| **BULLSHIT** | (1) breaks a real entry point (CLI, MCP tool, daemon op, hook); (2) silently loses or corrupts state, or skews a measurement the release relies on; (3) traps the user or holds the harness without a bound; (4) holds documentation that has already led someone astray ([[#docs]]). **Or**, whatever the consequence: (5) breaches a project instruction that was breached before ([[#repeats]]); (6) matches a known pattern ([[#patterns]]). | Holds the merge or release. Fixed before it; for (5) and (6) the fix closes the class. One confirm by probe on the fix. |
-| **SKETCHY** | works on shipped behaviour, but leaves a gap: documentation that would lead the next reader astray ([[#docs]]); a test or guard that cannot fail for the property it claims; dead, stubbed or unwired code; a cheap fix that moves the symptom; a first breach of a project instruction; a stale or unanchored deferral; heuristic quality; letter versus intent; a missing pin with no live consequence. | Misleading documentation: its text is fixed before the merge or release. The rest: a bug row with an owner, folded only when it is a one-line fix in the same commit, never holding the merge. Its second sighting is BULLSHIT, by (5) or (6). |
-| **MEH** | has a minor gap. | A bug row with an owner. Never holds the merge. Its second sighting is SKETCHY. |
+| **BULLSHIT** | (1) breaks a real entry point (CLI, MCP tool, daemon op, hook); (2) silently loses or corrupts state, or skews a measurement the release relies on; (3) traps the user or holds the harness without a bound; (4) holds documentation that has already led someone astray ([[#docs]]). **Or**, whatever the consequence: (5) breaches a project instruction that was breached before ([[#repeats]]). **Or** (6) a SKETCHY finding raised one level by an independent recurrence ([[#patterns]]). | Holds the merge or release. Fixed before it; for (5) the fix makes the instruction enforced by a mechanism, for (6) it closes the class. One confirm by probe on the fix ([[#confirm]]). |
+| **SKETCHY** | works on shipped behaviour, but leaves a gap: documentation that would lead the next reader astray ([[#docs]]); a test or guard that cannot fail for the property it claims; dead, stubbed or unwired code; a cheap fix that moves the symptom; a first breach of a project instruction; a stale or unanchored deferral; heuristic quality; letter versus intent; a missing pin with no live consequence. | Misleading documentation: its text is fixed before the merge or release. The rest: a bug row with an owner, folded only when it is a one-line fix in the same commit, never holding the merge. A second breach of the same instruction is BULLSHIT (5); an independent recurrence of the same code mechanism raises it to BULLSHIT (6). |
+| **MEH** | has a minor gap. | A bug row with an owner. Never holds the merge. An independent recurrence raises it to SKETCHY ([[#patterns]]). |
 
 Report what you find, every time, at the level it earns. Never soften, merge away or leave out a
 finding to spare the author: an unreported sighting is one the next pass cannot count, so the
@@ -103,18 +107,25 @@ boundary the project is drifting across.
 
 {#repeats-body}
 
-## Patterns {#patterns}
+## Code patterns: rated by consequence, raised by an independent recurrence {#patterns}
 
-A **pattern** is a defect mechanism with two or more recorded sightings: an impression or a
-PATTERN file in `workflow/bullshit/`; a `workflow/bug_registry.md` row that is `recurring` or has
-Seen ≥ 2; or an earlier ch-bsd finding of the same mechanism. Match by mechanism (the root-cause
-words, the registry `Family`), never by file name.
+A code finding is rated by its consequence (the table above), whatever pattern it matches. A
+**recorded mechanism** is a defect mechanism already on record: an impression or a PATTERN file
+in `workflow/bullshit/`, a `workflow/bug_registry.md` row, or an earlier ch-bsd finding. Match by
+mechanism (the root-cause words, the registry `Family`), never by file name.
 
-- A finding that matches a pattern is BULLSHIT, whatever its consequence, and names the pattern
-  and every earlier sighting found.
-- **The fix closes the class:** one shared function or guard used at every site, plus a check
-  that fails when a site bypasses it. Fixing only the reported site leaves the BULLSHIT open.
-- A pattern's third sighting also gets a PATTERN file,
+- **A sighting is counted once per defect.** Re-finding an item already on record (an `OPEN.md`
+  row, a bug row, an earlier finding of the same task, a carried-over row re-checked) is not a new
+  sighting and never escalates: report it as "already on record" under its id. Same defect = the
+  same record id and the same anchored symbol (`module::function`, which survives line moves); a
+  mechanical key for this is POP row 1h (Q152), and until it exists you judge it by those two.
+- **An independent recurrence** is the recorded mechanism in other code (another function,
+  another module, another task's change), or back in the same code after its recorded fix merged.
+  It raises the finding **one level** above its consequence (MEH → SKETCHY, SKETCHY → BULLSHIT),
+  never more, names the mechanism and every earlier sighting, and its fix **closes the class**:
+  one shared function or guard used at every site, plus a check that fails when a site bypasses
+  it. A BULLSHIT by consequence stays BULLSHIT.
+- A mechanism's third independent sighting also gets a PATTERN file,
   `workflow/bullshit/{date}-PATTERN-{slug}.md`, naming the sightings and the class fix.
 
 {#patterns-body}
@@ -132,7 +143,8 @@ safely.
 - It is SKETCHY at least, never MEH, and it does not wait in a bug row: its text is fixed before
   the merge or release. A text fix costs minutes; the reader it misleads costs a task.
 - It is BULLSHIT when it has already led someone astray (a finding, a bug row or a commit traces
-  back to it), and on its second sighting ([[#repeats]], [[#patterns]]).
+  back to it), and when it is an independent recurrence of a recorded documentation defect
+  ([[#patterns]]: one level up).
 
 {#docs-body}
 
@@ -149,4 +161,13 @@ against reality first (re-run its "ran it for real" command, re-grep its census)
 BULLSHIT name the self-audit question that should have caught it; the lead copies it into the
 row's `question` cell. If none would have, say so and propose a new question or a mechanical
 check (name the rule). Only BULLSHIT earns a review after the pass: one confirm by probe on the
-fix.
+fix ([[#confirm]]).
+
+## The confirm, for ch-bsd {#confirm}
+
+A confirm checks **only the first pass's BULLSHIT rows**: for each, that it holds on the path
+production runs and that its fix covers what the row asked (the class the row named, for (5) the
+mechanism). It is not a new review of the range or the fix's diff. Anything else you notice is
+listed under "Seen, not rated" with its `file:line`; the lead makes each a bug row with an owner,
+and none holds the merge or release. A first-pass row that does not hold stays open with the
+probe that shows it; nothing else is re-rated. (The user, 2026-11-30, Q151 = a, L380.)

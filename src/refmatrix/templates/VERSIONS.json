@@ -25,6 +25,10 @@
       {
         "sha": "b9788e5aff5de856419df6da27e3da8a6116a045670130829603876c58158dba",
         "version": "2.0.1"
+      },
+      {
+        "sha": "108af3707ff707b7bc0473555ccbab54abb116abba842e5bcb2396f48b339b7d",
+        "version": "3.0.0"
       }
     ],
     "agents/ch-builder.md": [
@@ -425,6 +429,10 @@
       {
         "sha": "37b24f5c50ccae7e6da3bc5cd06910671690416fa6c114632ed6846840f6b522",
         "version": "2.1.0"
+      },
+      {
+        "sha": "9ffb9cc5ed43dcfbd18dbbf47fbb47ff7f5051ee83ed461da51c41d8ea115355",
+        "version": "3.0.0"
       }
     ],
     "skills/ch-bsd-node/SKILL.md": [
