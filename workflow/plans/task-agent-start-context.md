@@ -8,7 +8,7 @@ metadata:
   status: approved
   plan: plan-32-instruction-architecture
   created: 2026-11-14
-  updated: 2026-11-25
+  updated: 2026-11-30
   author: ch-architect (Fable 5.2)
 ---
 
@@ -62,7 +62,11 @@ SubagentStart envelope's fields and shows that injected context reaches the suba
   `subagent_type`. SubagentStart takes the oldest file for its session and agent type and
   deletes it; a file older than 120 s is reaped, never delivered. A busy or absent daemon
   leaves the skip line in the file. SubagentStart itself never calls the daemon. Two spawns
-  of one type made in the same moment may swap packs. {#d4}
+  of one type made in the same moment may swap packs. **A call the PreToolUse dispatcher
+  denies or gates writes no pack** (it spawns nothing), and SubagentStart pairs on session,
+  agent type **and `prompt_id`** (both real envelopes carry it): a pack of another `prompt_id`
+  is never delivered, and the 120 s reap removes it (bsd-i1g-early B1, 2026-11-30; settles D4
+  against risk 3). {#d4}
 - **D5 The ladder.** Over the channel, the recall block becomes one pointer line first; then
   the primer is cut from its tail; units follow I1.b3's overflow rule. {#d5}
 - **D6 The rows.** One `spawned` row per start (agent type, bytes, the units carried, the
@@ -119,6 +123,48 @@ cases extend `tests/test_instruction_dispatch.py`. {#acceptance-lead}
   unwritable `spawns/` directory, both commands exit 0, the start returns what it could
   build, and the failure counter gains a row. `…::test_agent_start_failures[case]`. {#ac-10}
 
+## Early-look ACs (L369, bsd-i1g-early, 2026-11-30) {#early-look}
+
+The early ch-bsd look at this spec and RED `d1d33de8` ([[bsd-i1g-early-d1d33de8]]): GREEN may
+start only with these in its brief. Each is one line for the builder; B1's RED edits come first.
+{#early-look-lead}
+
+- **AC-6b (B1):** a call the PreToolUse dispatcher denies or gates writes no pack; a gated Agent
+  call of type T, its retry, then T's start: the start gets the retry's recall and `spawns/` is
+  empty.
+- **AC-6c (B1):** pairing keys on `prompt_id` too; a pack of another `prompt_id` (a declined ask's
+  orphan) is never delivered.
+- **RED edit (B1):** every case fires the gated call, then its retry; `agent_env` carries the
+  start's `prompt_id`; `test_agent_start_bound.py` times the retry (a denied call no longer
+  recalls, so M11 would pass vacuously).
+- **AC-10 (G1):** with `spawns/` unwritable, and with a recall that raises, the PreToolUse command
+  still prints the call's own decision (the first call's gate deny, the retry's brief-gate
+  context), exits 0 and writes one failure row.
+- **S1:** with SubagentStart listed, the PreToolUse entry renders and its prefilter carries the
+  recall step's own `Agent` literal; tested in a sandbox with no packaged units (L303 helper).
+- **S2:** AC-2's payload holds no text of a `skill` unit bound to SubagentStart for the type.
+- **S3:** beside the held writer the start returns with the writer still held
+  (`test_agent_start_bound.py`); AC-1 asserts the entry's `timeout = DISPATCH_TIMEOUT_S`.
+- **S4 (docs, before the merge):** strike `i1g-red-notes.md` trap 5's mtime sentence; each pack
+  carries its write time on the instruction clock (`RMX_INSTRUCTIONS_NOW`) and the reap reads it.
+- **S5:** `templates/triggers/agent-no-registry-ids.md` carries `metadata.version: 1.0.0` and its
+  `VERSIONS.json` row (`--append`); `test_template_versions` is in GREEN's verify set.
+- **S6:** R137 has one home per agent: `agent-lookups` skips agents whose preloads carry it, or
+  the role overlays drop the line.
+- **S7:** AC-9 adds a teammate spawn (`Pteam/probe.sh`), or the PreToolUse step skips calls with
+  `tool_input.name` until a probe shows SubagentStart fires for teammates.
+- **S8:** GREEN's first commit is D1 alone; a lane run there records each case's own E line.
+- **M1:** the `spawned` row's `bytes` equals the stdout payload's length.
+- **M2:** `recall-pointer` asserts its precondition from the compiled table's sizes (units +
+  primer + pointer fit; units + primer + recall do not).
+- **M3:** the pack name goes through `stm._safe`, and pairing uses the same safe form.
+- **M4:** any start or PreToolUse of the session reaps every type's packs older than 120 s.
+- **Merge:** two append-only conflicts (`tests/instruction_units_support.py`,
+  `tests/test_hooks_reproducible.py`), keep both; no test goes stale (22 failed / 671 passed on the
+  trial merge `b7c9cc69`). GREEN fetches before `merge-master.sh` (bug-402).
+
+{#early-look-body}
+
 ## Mutations {#mutations}
 
 | # | Mutation | Must fail |
@@ -156,8 +202,8 @@ cases extend `tests/test_instruction_dispatch.py`. {#acceptance-lead}
    only in addition.
 3. **Census:** the agent forms: foreground, background and fork are observed; a teammate is
    not, and a fork has no `skills:` list, so it writes no `preloaded` row. The other
-   PreToolUse producers on `Agent` (I1.d's three gates) run in the same command; a gated call
-   still writes its pack, and the retry replaces it. Both stores a recall may answer from
+   PreToolUse producers on `Agent` (I1.d's three gates) run in the same command; a gated or denied
+   call writes no pack, and its retry writes the one the start takes (D4). Both stores a recall may answer from
    (`--scope both`).
 4. **Bound:** the parent's step is one recall under 3 s with `retries=0`; SubagentStart reads
    files only. The worst case added to a spawn is that bound, once.

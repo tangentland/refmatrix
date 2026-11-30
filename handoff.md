@@ -9,138 +9,107 @@ metadata:
 
 # Session Handoff for refmatrix {#root}
 
-Date: 2026-11-29, saved 23:3x PST (session 9080ba4d, before a user restart). **0.89.1 is
-deployed; window 1 is installed in ask mode.** H1.c2 waits on one confirm; agent-defs (row 4b) is
-built and waits for H1.c2's merge. The previous handoff is archived as
-[[handoff-027-767af9df-086-deployed]].
+Date: 2026-11-30, saved 02:4x PST (session 32c160d3). **Release 0.90.0 is cut (`e01aaa82`) and
+its gate is running** (full-0900 on `rmxtest7`, bsd-0900). H1.c3, 29.5, the bsd-pass text (1d)
+and the I1.g early look are in flight on their own agents. The previous handoff is archived as
+[[handoff-028-9080ba4d-0891-window1]].
 
-rel: supersedes -> [[handoff-027-767af9df-086-deployed]]
+rel: supersedes -> [[handoff-028-9080ba4d-0891-window1]]
 rel: depends-on -> [[plan-of-plans#queue]]
 rel: depends-on -> [[orchestration]]
 
 ## Active goal {#active-goal}
 
-**`/goal finish the required work to get to the beginning of the mod work`** (re-set 2026-11-29,
-session 9080ba4d). Restore by re-issuing `/goal <that exact text>`. {#active-goal-body}
+**`/goal finish the required work to get to the beginning of the mod work`** (set 2026-11-30T07:53Z,
+this session). Restore by re-issuing `/goal finish the required work to get to the beginning of the
+mod work`. {#active-goal-body}
 
-**Scope, as cut by L355 (the user, "yes on all four"):** the queue at the top of
-[[plan-of-plans#queue]]:
-1. window 1 in ask mode (I1.c's 15 denies as `ask`);
-2. H1.c2, then H1.c3;
-3. I1.g's GREEN, then window 2 in ask mode;
-4. 29.5, lean: the `cli.py` package move only (4b, the builder and runner agent definitions,
-   comes first, L363);
-5. row 16, the plan-24 revision, on the inputs that exist now;
-6. mod start.
+**Scope (L355):** the queue at the top of [[plan-of-plans#queue]]: 1 window 1 in ask mode (done);
+2 H1.c2 (merged), then H1.c3; 3 I1.g's GREEN, then window 2 in ask mode; 4 29.5 lean (the
+`cli.py` package move; 4b, the agent definitions, merged); 5 row 16, the plan-24 revision
+(approved, L365); 6 mod start. Riders: 1b bug-398 (merged), 1c the launch ledger (merged), 1d
+bsd-pass text (in flight), 1e 26.7 pulled ahead (L372, after fix-0900 merges), R release 0.90.x. Everything else is post-mod. {#scope}
 
-Everything else is post-mod ([[plan-of-plans#post-mod-l355]]). **Done when** items 1-5 are
-merged, released and installed, and row 16's revision is approved. {#scope}
+**Done when** items 1-5 are merged, released and installed, and row 16's revision is approved
+(it is). {#done-when}
 
-**How work runs now (L355-L358, L362, L363; ORCHESTRATION `#task-one-path`, `#pop-truth`):**
-- One agent writes the test and the change, the test seen failing first; the lead reads the diff;
-  the changed area's tests pass; merge. No RED/GREEN split, no mutation loop, no confirm pass, no
-  replay gate, no pre-mod measurement row.
-- ch-bsd runs once per release (beside its full suite) and once on a critical-path task (code
-  inside a hook, store writes, release / deploy). A BULLSHIT on shipped behaviour holds the
-  merge or release and gets one confirm by probe; everything else is a bug row.
-- At most 3 rows in flight, release work excluded (L352).
-- Agent type and effort by role (L362): ch-bsd xhigh; `ch-builder` xhigh for `src/` (from H1.c3
-  on, L363); ch-architect on Fable high; `ch-runner` medium; never `general-purpose` for rmx
-  work once the builder and runner exist.
-- Rulings only for the user's decisions; the lead's reasons go in commit messages. The POP is one
-  line per item.
-- Window 1 and window 2 install in ask mode; after 7 days with zero wrongful blocks the user did
-  not approve, one ruling promotes them to `deny` (L351).
-
-{#how}
+**How work runs (L355-L358, L362, L363, L369, L370; ORCHESTRATION `#task-one-path`):** one
+`ch-builder` per task writes the test and the change, the test seen failing first; the lead reads
+the diff; merge. ch-bsd once per release and once on a critical-path task's code; a critical-path
+task also gets an **early ch-bsd look at its spec + test-first commit, task scope only** (L369),
+whose findings become ACs. One builder owns each code area per release (L370: composition = the
+H1.c builder; I1.g's area = the I1.g builder). WIP ≤ 3 rows besides release work. {#how}
 
 **Position.**
-- **Done:** row 1 (window 1 installed on 0.89.1 `7c45d897`, the 7-day count to 2026-12-07);
-  row 5 (plan-24 and its ten specs approved, L365; Q140 = `mcp__rmx__<verb>`, L364).
-- **Row 2, H1.c2:** built `cf013d9a`; r1's B1/B2 (bug-391/392) fixed in the fold `ad9d1675` and
-  upheld by bsd-h1c2's confirm, which found B3 (OPEN `h1c2-c-B3`). B3's RED `8c5fea6f`, fix
-  `123b9f66` (each user-level `--check` hint names the route of its project kind). Head
-  `5a68dac9`, paused clean: focused runs green (`h1c2-b3-iu-9fdfe033` 410 passed; the 5
-  failures of `h1c2-b3-focused-123b9f66` were the intended 1.0.1 bumps of five units master's
-  0.89.1 edited at 1.0.0, accepted by the lead).
-- **Row 4b, agent-defs:** built `ccc8b9f1`, folded `de6b763f` (the packaged brief item neutral,
-  L362's table in PROJECT_PROFILE `#agents`, the project-specifics guard reads packaged skills);
-  verify green (1287 passed, 1 skipped); the lead read the diff. Waits for H1.c2's merge.
-- **Next, in order:**
-  0. **bug-398's 18 red tests first** (POP row 1b, L366): the merge of `123a3704` lowered
-     `MAX_LINE_CHARS` to 150 before its verify run ended (the user's call). `bug398-verify`
-     (log in `/Volumes/littlebig/refmatrix-bug398/workflow/review-output/`): 9 failed, 11 errors;
-     18 are fixtures sized for the 200 cap (`test_bug199_r2_remedy`, `test_bug199_repair_rewrites_index`
-     "precondition: the line has room"; `test_memory_index_layout` cut-link lines;
-     `test_memory_index_char_budget::test_char_budget_cuts_gists_first...` "the fixture must fit
-     whole at first"; `test_r3_one_parser...`); the 2 `test_gmd_lint_requires_version` failures are
-     bug-155's clone-only gate, same E at `332d3227`. Fix each fixture (check none is a real
-     regression), re-run the 11 memory_index importers + the nine guards, commit on master.
-  1. bsd-h1c2 (re-dispatch from its brief's `#resume-point`): the one confirm of B3 on
-     `5a68dac9`.
-  2. On GO: build-h1c2 (re-dispatch from its brief's `#resume-point`) runs the verify set on the
-     head; read its logs yourself after their expected duration (agent lane notices did not
-     arrive twice this session). Then merge H1.c2 `--no-ff`; close h1c2-r1-B1, -B2, -c-B3 (and
-     S1, S3 if done) in OPEN.md with the merge sha; bug-391..394 fixed; POP row 2.
-  3. agent-defs (re-dispatch from its brief's `#resume-point`): merge master, VERSIONS rows, one
-     verify run. The lead merges it with the census lines (ORCHESTRATION `#task-one-path`,
-     `#task-small`, `#full-suite`; CLAUDE.md `#agent-skill-workflow`;
-     `scripts/agent-isolated.sh` `--agent ch-builder`, the flag exists).
-  4. **A session restart after agent-defs merges** so `ch-builder` / `ch-runner` load (agent
-     definitions load at session start: bsd-0890 ran the pre-r4 ch-bsd text). Check that they
-     appear in the Agent tool's list. The restart now does not load them: they are not on master.
-  5. Then H1.c3 (ch-builder), 29.5 (ch-builder, group B, its own full-suite baseline on
-     `rmxtest7`, `cli.py` is 29.5's alone) and, after H1.c3, I1.g's GREEN on `d1d33de8` (one
-     ch-bsd pass), then window 2.
-- **No user decision is pending.** Open proposals from the user, to bring back later as
-  questions: Q127 (the replay as a table-driven test), Q128 (ch-bsd on spec + RED before GREEN),
-  Q129 (one RED/GREEN pair per code area). {#position}
+- **Release 0.90.0** (`e01aaa82`, major: 1b, 1c, H1.c2, 4b, bug-399, bug-401): **bsd-0900
+  NO-GO, 3B/3S/3M** ([[bsd-0900-r1-e01aaa82]], persisted `101dd479`). Fixes in flight: fix-0900
+  (`ch-builder`, `/Volumes/littlebig/refmatrix-fix-0900`: B1 bug-403, B3 bug-404, S1 bug-405, S3
+  text, M1, M3) and fix-0900-b2 (build-h1c3, the composition owner, L370:
+  `/Volumes/littlebig/refmatrix-fix-0900-b2`, B2 bug-406 + bug-400). Then bsd-0900 runs the one
+  confirm by probe (it stands by), the lead merges both and 1d, cuts **0.90.1** (minor; the verify
+  set on merged master; full-0900 stays the major's suite). S2: Q143 = a (L372), POP row 1e builds 26.7 before the mod. bug-407 (the
+  tdd dispatch gate still teaches RED/GREEN here) is H1.c3's area.
+  On GO (no open BULLSHIT; full-0900's failures equal full-0890's by E line): deploy by
+  the `release-deploy` skill `#checklist-deploy`, fleet `install-hooks`, the live check, then
+  the dev-tree reingest (L371: `rmx reingest --force`, after backing up `catalog.read.duckdb`,
+  `facts.log`, `active`; announce it first). 1c's launch ledger goes live at this deploy.
+- **Row 1d** (fix-bsdpass-l369): built, head `1ad109a4` (test first `697bce4d`, change
+  `f20e9cc6`, summary); its two lane runs `bsdpass-l369-first` and `bsdpass-l369-green` were
+  running at save time and their logs not yet copied. Read them, read the diff, merge.
+- **Row 2, H1.c3** (build-h1c3): tests first, then it **stops** and reports the test-first sha;
+  the lead dispatches the early ch-bsd look (L369) on the H1.c spec `#c3` + those tests and
+  sends its findings back as ACs; then it builds. bug-400 folded in. Must not edit `cli.py`.
+- **Row 3, I1.g** (bsd-i1g-early): the early look at RED `d1d33de8` is running; its findings
+  become ACs in the I1.g GREEN brief. GREEN starts after H1.c3 merges.
+- **Row 4, 29.5** (build-295): R0 inventories, tool, guards; its full suite at the base waits for
+  slot 7 until full-0900 ends (~03:55 PST). The `cli.py` window is held: no other branch edits
+  `cli.py`. D23's store step is the lead's at the merge.
+- **Row 1e** (L372): 26.7 (superseded memories get no index line; tiered fold, feedback last)
+  starts when fix-0900 merges; early ch-bsd look on its test-first commit.
+- **No user decision is pending.** {#position}
 
-**Agents at save time** (in-process; the restart ends them; re-dispatch each from its brief, whose
-`#amendments` hold every message sent after dispatch and whose `#resume-point` says where it
-stood):
+**Agents at save time** (in-process teammates; a restart ends them; re-dispatch each from its
+brief, whose `#dispatch` holds its ids):
 
-| agent | type | work | clone / branch | base | at save time | brief |
+| agent | type | work | clone / branch | base | expected artifact | brief |
 |---|---|---|---|---|---|---|
-| build-h1c2 | general-purpose (L363: ch-builder from H1.c3 on) | H1.c2 + its folds; B3's fix | `/Volumes/littlebig/refmatrix-h1c2` / `task-H1.c2-replace-safely` | `2d1af3cd` era master, merged to `4ffa77b6` | paused clean at `5a68dac9`; reported | `workflow/agents/build-h1c2.md` |
-| bsd-h1c2 | ch-bsd | H1.c2's critical-path pass; one confirm of B3 left | `/Volumes/littlebig/refmatrix-bsd-h1c2` / `bsd-h1c2` | `cf013d9a` | standing by | `workflow/agents/bsd-h1c2.md` |
-| agent-defs | general-purpose | row 4b: ch-builder, ch-runner, ch-bsd xhigh, brief item 8 | `/Volumes/littlebig/refmatrix-agent-defs` / `task-agent-defs-builder-runner` | `b25d8c15` | head `de6b763f`; waits for H1.c2 | `workflow/agents/agent-defs.md` |
+| full-0900 | ch-runner | 0.90.0 full suite, E lines vs full-0890 | dev tree, slot `rmxtest7` | `e01aaa82` | `workflow/review-output/full-0900.log` (this tree) + text report | `workflow/agents/full-0900.md` |
+| bsd-0900 | ch-bsd | reported NO-GO; stands by for the one confirm by probe on the fix heads | `/Volumes/littlebig/refmatrix-bsd-0900` / `bsd-0900` | `e01aaa82` | confirm verdict as text | `workflow/agents/bsd-0900.md` |
+| fix-0900 | ch-builder | 0.90.0's NO-GO fixes B1, B3, S1, S3, M1, M3 | `/Volumes/littlebig/refmatrix-fix-0900` / `fix-0900` | `4cb2d13a` | branch head + `implementation_summaries/fix-0900.md` + text report | `workflow/agents/fix-0900.md` |
+| build-h1c3 | ch-builder | H1.c3 practice packs, AC-16..22; plus B2 + bug-400 on fix-0900-b2 (amendment 1) | `/Volumes/littlebig/refmatrix-h1c3` / `task-H1.c3-practice` (test-first `cdd387e9`); `/Volumes/littlebig/refmatrix-fix-0900-b2` / `fix-0900-b2` (`4cb2d13a`) | `a91039ba` | step-3 E lines; fix-0900-b2 head; then H1.c3 head + summary | `workflow/agents/build-h1c3.md` |
+| build-295 | ch-builder | 29.5 `cli.py` → `cli/` package | `/Volumes/littlebig/refmatrix-295` / `task-29.5-cli-package` | `a91039ba` | branch head + summary + two full-suite tallies | `workflow/agents/build-295.md` |
+| fix-bsdpass-l369 | ch-builder | bsd-pass 2.1.0 (L369, L370) | `/Volumes/littlebig/refmatrix-bsdpass-l369` / `fix-bsdpass-l369` | `a91039ba` | head `1ad109a4`; report after its two lane logs | `workflow/agents/fix-bsdpass-l369.md` |
+| bsd-i1g-early | ch-bsd | early look at I1.g spec + RED | `/Volumes/littlebig/refmatrix-bsd-i1g-early` / `bsd-i1g-early` | `d1d33de8` | text report: findings as ACs, stale tests on merge | `workflow/agents/bsd-i1g-early.md` |
 
-Idle and done (their work is merged or parked): red-i1g (I1.g RED `d1d33de8`, waiting for item
-3), spec-295, green-311, red-311, bsd-311, fix-ask-mode, bsd-pass-r4, full-0890, bsd-0890,
-fix-0890-b1, plan-24-rev. Lane registrations: `scripts/lane-groups.conf` (only build-h1c2 has a
-box). {#agents}
+Idle and done (merged): fix-398-fixtures, bsd-h1c2, build-agent-ledger, build-h1c2, agent-defs.
+No DB or role prefixes. Background: `scripts/utilization.py watch` (task `blscr672h`, 90 min).
+{#agents}
 
 ## This session {#did}
 
-- **The process reset (L351-L358):** window 1 in ask mode; WIP ≤ 3; one process path; ch-bsd per
-  release and per critical-path task; the POP at one line per item.
-- **31.1 R1-R5** merged; **I1.g RED** `d1d33de8`; **ADR 0006** Accepted; **29.5** cut to the lean
-  `cli.py` move and approved.
-- **Release 0.89.0** (full suite on `rmxtest7`; ch-bsd r4's first release pass, DIRTY with B1 =
-  bug-388), then **0.89.1** with B1's class fix (L360), bug-389 and S3's text; deployed; window 1
-  installed (`18d3ae80`).
-- **Plan-24** revised to L361 and approved with its ten specs (L364, L365).
-- **Effort by role and no general-purpose (L362, L363)**; row 4b built.
-- **H1.c2:** two ch-bsd rounds (B1/B2, then B3), each fixed by its builder.
-- **Bugs logged late:** bug-396 (a window-1 ask from a background subagent stalls it until the
-  user answers; build-h1c2 waited 4.5 h) and bug-397 (`utilization.py` reads every slot busy).
+- bug-398 and its fixtures merged; H1.c2's B3 class fix confirmed and merged (`396c0afd`); the
+  subagent launch ledger built and merged (`375d09bb`); agent-defs merged (`154edf70`);
+  bug-399's strict xfail (`9880f650`).
+- **Release 0.90.0 cut** (`e01aaa82`); gate dispatched (full-0900, bsd-0900).
+- **Rulings L368-L371** (Q127, Q128, Q129, Q142): the replay as a table test at window 1's first
+  over-block batch; the early ch-bsd look (L369); one builder per code area (L370); the dev-tree
+  reingest at 0.90.0's deploy (L371).
+- Dispatched build-h1c3, build-295, fix-bsdpass-l369, bsd-i1g-early.
 
 ## Open {#open}
 
-- **Not pushed:** master is ~1,060 commits ahead of `origin/main` (the user pushes).
-- **OPEN.md:** h1c2-r1-B1/B2 and h1c2-c-B3 close at H1.c2's merge; 0890-r1-S1 (subagent asks;
-  bug-396 is its first real case), 0890-r1-S4 (bug-390) before window 1's day 7; the older
-  handed-off SKETCHY rows.
-- The utilization watch alerts at the first stale box; clear a box when its agent ends.
+- **Not pushed:** master is ~1,140 commits ahead of `origin/main` (the user pushes).
+- A log monitor over the clones must baseline the logs that already exist at start: the clones'
+  committed `review-output/*.log` carry checkout mtimes, so an mtime window floods it (it did).
+- OPEN.md: the handed-off SKETCHY rows; 0890-r1-S1 / bug-396 and 0890-r1-S4 / bug-390 before
+  window 1's day 7 (2026-12-07).
 
 ## Resume {#resume}
 
 1. Read the compaction handoff file if one is named; `/recall-state`; this file;
    [[plan-of-plans#queue]].
-2. `ListAgents`: after a restart none of the `#agents` rows is alive. For each, check its clone
-   (`git log`, `git status`, its `workflow/review-output/` logs) against the brief's
-   `#resume-point`, then re-dispatch from the brief file.
-3. Follow `#position`'s next steps; keep to `#how`.
+2. `ListAgents`; for each `#agents` row not alive, check its clone and logs against its brief and
+   re-dispatch from the brief file.
+3. Read full-0900's log after ~04:00 PST and bsd-0900's report; then `#position`'s steps.
 
 {#resume-body}

@@ -1,7 +1,7 @@
 ---
 gmd: "0.1"
 id: bsd-pattern-hint-route-not-followed
-title: "PATTERN: a printed remedy names a command that does not fix the state in some project kind, because no test follows every hint (3 sightings)"
+title: "PATTERN: a printed remedy names a command that does not fix the state in some project kind, because no test follows every hint (4 sightings)"
 tags: [ch-bsd, pattern, compose, install-hooks, init, hints, docs]
 metadata:
   node_type: bsd-pattern
@@ -25,6 +25,10 @@ class test listed the reported classes by hand. {#shape}
    uncomposed project (f-U6).
 3. h1c2-c-B3 on `5a68dac9` (`#b3-open`): the out-of-sync branch of the same `class_lines`
    still named it; the hint-following test covered 2 of the 4 printed classes, by hand.
+4. 0900-r1-B2 (release 0.90.0, [[bsd-0900-r1-e01aaa82#b2]]): `_check_git_hooks`' "marker, renders
+   no such hook (remove it, or `--apply --force`)" line; `--apply --force` leaves the hook in both
+   kinds. B3's class test derived its cases from one line function (`USER_LEVEL_CLASSES`), so the
+   git-hook function stayed a hand list. The class covers every function that prints a hint.
 
 {#sightings}
 

@@ -9,18 +9,6 @@ tags: [bsd, impressions]
 Window: the newest run bullets; this whole file is capped at 50 lines (`wc -l`). Fold the oldest bullets VERBATIM, ids unchanged, into one new `impression_bsd_ledger_*` memory, add one pointer line per folded id to [[bsd-impression-anchors]], and rewrite each `bsd-impressions#<id>` citation of a folded id to `bsd-impression-anchors#<id>`. Never delete an id.
 rel: related-to -> [[bsd-impression-anchors]]
 
-- 2026-11-25 (bug-318 confirm, ee36bb10): A CONFIRM REPLAYS THE r1 PROBE LIST VERBATIM BEFORE
-  WIDENING. The fold coded "content verb wins" as "beats push/checkout/switch", so the exact r1
-  probe (`git reset -q p && git commit`) still recorded `reset` with no rationale.
-  {#imp-confirm-replays-r1-probes}
-- 2026-11-25 (bug-318 r1, 9954e391): A CAPTURE RULE JUDGED ON THE HOOK ENVELOPE'S CWD MISSES THE
-  ORCHESTRATED SESSION'S DOMINANT FORM. Subagent hooks land in the lead's ring with cwd = the dev
-  tree while their commands run `cd /Volumes/littlebig/<clone> && git …` (360/551 live git
-  events). Any STM capture keyed on cwd needs a test where envelope cwd differs from the target
-  repo. {#imp-capture-cwd-is-not-the-repo}
-- 2026-11-25 (bug-318 r1): A GAP DISCLOSED IN A DOCSTRING WITHOUT A COUNT IS THE CHEAP FIX AGAIN.
-  "`cd X && git ...` is not followed" was the majority case. Ask for the real-data count before
-  accepting a disclosed limitation. {#imp-disclosed-gap-needs-a-count}
 - 2026-11-15 (scan-order r1): A SHAPE SCORE BUILT FOR RANKING IS NOT A CLASSIFIER. `> 0` on `_token_shape_score` admits every word of 12 or more letters through its length bonus, so `implementation` became a "named identifier". Reusing a ranking score as a gate needs its own threshold and a must-fail case of plain prose. {#imp-score-is-not-classifier}
 - 2026-11-15 (T0 fresh r1, 5b04e2d): AN ORIGIN FALLBACK THAT FOLLOWS ONE HOP MISSES THE LAYOUT REVIEWERS ACTUALLY USE: CLONES OF CLONES. Count real origins before calling a residual "not live" (8 of 33 refmatrix clones point at another clone; every bsd review clone cut by the standard brief). {#imp-origin-chain-is-the-review-layout}
 - 2026-11-15 (T0 fresh r1): "ROUTED TO TASK X'S RELEASE" WITH NO AC IN X IS A DEFERRAL WEARING A SCHEDULE. Check that the receiving spec holds the AC, both for P1 into 29.2 and for row 7's flags into 29.4 R2. {#imp-routed-needs-receiver-ac}
@@ -50,3 +38,7 @@ rel: related-to -> [[bsd-impression-anchors]]
 - 2026-11-15 (T0.8 r1): a time-window join between two logs was checked against a copy of the live logs (613/613 within 1 s, none gained up to 30 s). Measuring the join on real rows settled the window question that reasoning about stamp order could not. {#imp-measure-join-on-real-rows}
 - 2026-11-29 (release 0.89.0 r1): A fold that fixes one base of a resolver (FRESH) leaves its sibling base (`?cd`) open: probe every mover after every kind of unknown base. {#imp-resolver-sibling-base}
 - 2026-11-29 (release 0.89.0 r1): "Fails closed at cwd" is closed only at a store cwd; every littlebig clone is a no-store cwd, so there it fails open. {#imp-closed-only-at-store-cwd}
+- 2026-11-30 (release 0.90.0 r1): A class fix derived from one line function's classes is still a hand list at the function level: enumerate every function that prints a hint. {#imp-class-fix-per-function-is-a-hand-list}
+- 2026-11-30 (release 0.90.0 r1): A counted-failure producer added after a "report whenever counting is on" fix bypasses it unless a census test walks the producers. {#imp-counted-producer-bypasses-coupling}
+- 2026-11-30 (release 0.90.0 r1): A transition guard sized to the old shape passes the very mutant it names: plant the mutant whose output fits the old cap but not the new one. {#imp-transition-guard-fits-old-shape}
+- 2026-11-30 (H1.c3 early look): A spec written before a process ruling carries the old process into the texts it generates: check every practice text against the newest ruling. {#imp-spec-predates-process-ruling}

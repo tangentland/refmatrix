@@ -1,7 +1,7 @@
 ---
 gmd: "0.1"
 id: bsd-pattern-handoff-without-sibling-ac
-title: "PATTERN: work handed to a sibling task by decision or registry row, with no acceptance criterion in the sibling's spec (5 runs)"
+title: "PATTERN: work handed to a sibling task by decision or registry row, with no acceptance criterion in the sibling's spec (6 runs)"
 tags: [bsd, pattern, deferral, specs]
 metadata:
   node_type: bsd-pattern
@@ -28,3 +28,11 @@ is absent, add the requirement and an AC there in the same change (as done for 2
 Fifth sighting (2026-11-14, bsd-251 on 25.1 at `f656f78`, b-1): bug-224's row handed "say so in the payload" to 25.1b, whose approved spec had no requirement for it; L68 added 25.1b R18 / AC-28. {#fifth}
 
 rel: evidence-for -> [[bsd-plan25-task251-premerge-f656f78]]
+
+Sixth sighting (2026-11-30, bsd-h1c3-early on H1.c3 at `da17caa4`, B1): the lead's registry rows
+handed bug-400, bug-407 and bug-408 to H1.c3, whose spec named none of them; the ACs went into
+[[task-H1.c-composition-and-detection#early-look-c3]] (AC-23..27). **Class fix (bug-410):** a
+hand-off cell names `[[<spec-id>#<ac-anchor>]]`, and a check fails an open row whose anchored AC
+does not name the bug id. {#sixth}
+
+rel: evidence-for -> [[bsd-h1c3-early-da17caa4]]

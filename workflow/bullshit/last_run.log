@@ -180,3 +180,6 @@
 2026-11-30T00:31:09Z commit=cf013d9a verdict=DIRTY findings=8 (2B/0G/4S/2M) report=2026-11-29-1630-h1c2-r1-cf013d9a.md
 2026-11-30T02:40:00Z commit=ad9d1675 verdict=NO-GO findings=3 (1B/0G/0S/2M) report=2026-11-29-1630-h1c2-r1-cf013d9a.md#confirm
 2026-11-30T07:59:44Z commit=5a68dac9 verdict=NO-GO findings=2 (1B/0G/1S/0M) report=2026-11-29-1630-h1c2-r1-cf013d9a.md#confirm-2
+2026-11-30T10:39:19Z commit=e01aaa82 verdict=NO-GO findings=9 (3B/0G/3S/3M) report=2026-11-30-0237-bsd-0900-r1-e01aaa82.md
+2026-11-30T10:56:52Z commit=d1d33de8 verdict=GREEN-after-ACs findings=14 (1B/1G/8S/4M) report=2026-11-30-0256-bsd-i1g-early-d1d33de8.md (early look, L369)
+2026-11-30T11:15:00Z commit=da17caa4 verdict=BUILD-after-ACs findings=18 (1B/0G/11S/6M) report=2026-11-30-0315-bsd-h1c3-early-da17caa4.md (early look, L369)

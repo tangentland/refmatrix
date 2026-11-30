@@ -5,10 +5,10 @@ title: "bsd-pass: when ch-bsd runs, its severity levels, repeated breaches, patt
 tags: [instruction-unit, skill, bsd-pass, ch-bsd, review]
 metadata:
   node_type: skill
-  version: 2.0.0
-  installed_from: "0.89.0+1f0cba82c034"
+  version: 2.1.0
+  installed_from: "0.90.0+37b24f5c50cc"
 name: bsd-pass
-description: "Run or act on a ch-bsd pass: once per release and once per critical-path task; the consequence-rated severity table; a repeated instruction breach or a known pattern is BULLSHIT; misleading documentation is fixed before the merge; what BULLSHIT, SKETCHY and MEH each earn."
+description: "Run or act on a ch-bsd pass: once per release; on a critical-path task an early look at its spec and test-first commit, then one pass before the merge; a finding goes to its code area's owner; the consequence-rated severity table; a repeated instruction breach or a known pattern is BULLSHIT; misleading documentation is fixed before the merge; what BULLSHIT, SKETCHY and MEH each earn."
 unit:
   kind: skill
   bind:
@@ -43,10 +43,12 @@ breaches, patterns and misleading documentation, and what each level earns. ch-b
 Before dispatching ch-bsd:
 
 1. **When:** one pass per release, over its range, beside its full suite; and one pass on a
-   critical-path task before it merges. A critical path is `src/` code that runs inside a hook
-   (the dispatcher, the matcher, the compiler, the hook producers), code that writes the store
-   (daemon write ops, ingest, sync, the memory bridge, save-state), and the release and deploy
-   path. No other change gets a pass unless the user asks for one.
+   critical-path task before it merges. A critical-path task also gets an **early look** at its
+   spec and its test-first commit, before the change, scoped to the task only; its findings
+   become the task's acceptance criteria ([[#one-pass]]). A critical path is `src/` code that
+   runs inside a hook (the dispatcher, the matcher, the compiler, the hook producers), code that
+   writes the store (daemon write ops, ingest, sync, the memory bridge, save-state), and the
+   release and deploy path. No other change gets a pass unless the user asks for one.
 2. **The brief names** the range (base and head sha), the spec, the builder's summary with its
    self-audit answers, and what to check against: the project's instructions ([[#repeats]]),
    the impressions and PATTERN files, and the registry's recurring rows ([[#patterns]]).
@@ -54,7 +56,8 @@ Before dispatching ch-bsd:
    repeated breach's or a pattern's fix closes the class), then ONE confirm by probe on the fix;
    no further round. Misleading documentation → its text fixed before the merge or release
    ([[#docs]]). Other SKETCHY and MEH → a bug row with an owner, folded only when it is a
-   one-line fix in the same commit.
+   one-line fix in the same commit. One builder owns each code area for a release: a finding
+   or a fold in an area goes to that area's owner, never to whoever is free.
 4. **You may raise a severity, never lower it,** and record the reason that decided.
 5. **For each BULLSHIT** ch-bsd names the self-audit question that should have caught it, the
    earlier knowledge that covered it, where the author could have met it, and the class of the
@@ -136,9 +139,15 @@ safely.
 
 ## One pass, for ch-bsd {#one-pass}
 
-You review a release, or a critical-path task, once. The author answers the self-audit questions
-in its summary: check those answers against reality first (re-run its "ran it for real" command,
-re-grep its census). For each BULLSHIT name the self-audit question that should have caught it;
-the lead copies it into the row's `question` cell. If none would have, say so and propose a new
-question or a mechanical check (name the rule). Only BULLSHIT earns a second look: one confirm by
-probe on the fix.
+You review a release once, and a critical-path task once before it merges. An **early look**
+at a critical-path task reads its spec and its test-first commit before the change exists, and
+only that task: no range, no re-check of open findings, no carried-over section. Rate each
+finding as usual and state it as an acceptance criterion the change must meet; the pass before
+the merge checks them.
+
+In a pass, the author has answered the self-audit questions in its summary: check those answers
+against reality first (re-run its "ran it for real" command, re-grep its census). For each
+BULLSHIT name the self-audit question that should have caught it; the lead copies it into the
+row's `question` cell. If none would have, say so and propose a new question or a mechanical
+check (name the rule). Only BULLSHIT earns a review after the pass: one confirm by probe on the
+fix.
