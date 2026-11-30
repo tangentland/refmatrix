@@ -80,12 +80,17 @@ SHA=$(git -C "$REPO" rev-parse --verify "$REF^{commit}") || { echo "mini-lane: b
 GIT_SSH_COMMAND="ssh -o BatchMode=yes -o ForwardX11=no" \
   git -C "$REPO" push -q -f rmxtest@mini:/Users/Shared/rmx-lane/refmatrix.git "$SHA:refs/lane/$NAME" </dev/null 2>&1 \
   | grep -v 'X11\|cargo' >&2
-# bug-417 (2026-11-30): every test marked `repo_guard` at $SHA joins the run, whatever files it
-# names, as on the local lane (scripts/repo-guards.py; a run that cannot list them does not run).
+# bug-417 (2026-11-30): every test marked `repo_guard` at $SHA joins a run that names a whole
+# test file, as on the local lane (scripts/repo-guards.py; a run that cannot list them does not
+# run); a run of node ids only gets none (amendment 3). Log line 2 says which.
 GUARDS=$(python3 "$(cd "$(dirname "$0")" && pwd)/repo-guards.py" "$REPO" "$SHA" "${_kept[@]}") \
   || { echo "mini-lane: the repo-wide guards at $SHA could not be listed (scripts/repo-guards.py) — DID NOT RUN" >&2; exit 2; }
-NGUARD=0
-for _g in $GUARDS; do _kept+=("$_g"); NGUARD=$((NGUARD+1)); done
+NGUARD=0; GUARD_NOTE=" by scripts/repo-guards.py"; KIND=
+for _g in $GUARDS; do
+  if [ -z "$KIND" ]; then KIND=$_g; continue; fi
+  _kept+=("$_g"); NGUARD=$((NGUARD+1))
+done
+[ "$KIND" = node-only ] && GUARD_NOTE=" (node-only run: not a verify run)"
 ARGS=$(printf '%q ' "${_kept[@]}")
 WAIT=${MINI_LANE_WAIT_S:-3600}; waited=0
 while :; do
@@ -111,7 +116,7 @@ mkdir -p ~/lane/runs ~/lane/logs
   # 2026-11-15, bug-279). Raise the soft limit to match this workstation; fail loudly if refused.
   ulimit -n 65536 || { echo "mini-lane: cannot raise open-file limit (soft \$(ulimit -n))"; exit 2; }
   { echo "# mini-lane slot=\$(whoami) sha=$SHA host=\$(hostname) macOS \$(sw_vers -productVersion) py=\$(~/.venv-lane/bin/python -V 2>&1) start=\$(date "+%F %T") load=\$(sysctl -n vm.loadavg) nofile=\$(ulimit -n)"
-    echo "# mini-lane repo guards added: $NGUARD by scripts/repo-guards.py"
+    echo "# mini-lane repo guards added: $NGUARD$GUARD_NOTE"
     HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 PYTHONPATH="\$WT/src" ~/.venv-lane/bin/python -m pytest -q -p no:cacheprovider $ARGS
     echo "exit \$?"; } > "\$LOG" 2>&1
   RC=\$(tail -1 "\$LOG" | awk "{print \\\$2}")

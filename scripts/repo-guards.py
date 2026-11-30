@@ -13,8 +13,10 @@ carries the marker, the lane scripts add every marked test to every run (`lane-l
 
     scripts/repo-guards.py <repo> <sha> [pytest args...]
 
-prints, one per line, the node id of every marked test at <sha> that the args do not already
-select (a node of a file the args name, or of a directory they name, is already selected).
+prints the run's kind (`file` or `node-only`, `run_kind`), then, for a file run, one per line,
+the node id of every marked test at <sha> that the args do not already select (a node of a
+file the args name, or of a directory they name, is already selected). A node-only run (a red,
+mutant or seen-failing run naming node ids) gets none: verify evidence comes from a file run.
 Exit 1, naming why, when <sha> cannot be read; a lane run that cannot list its guards does not
 run. The two library halves, `marked_nodes` and `scanner_nodes`, read {path: text} and are what
 the census test uses on the working tree.
@@ -443,11 +445,45 @@ def _git(repo: str, *args: str) -> str:
     return r.stdout
 
 
+def run_kind(repo: str, sha: str, args: "list[str]") -> str:
+    """`file` when an arg names a whole test file or directory at `sha` (a verify set: files
+    plus importers), else `node-only` (node ids only: a red, mutant or seen-failing run, which
+    gets no guard; amendment 3). An option's value (`-k expr`, `--timeout 5`) names no path at
+    the sha, so it does not count; the args' shape decides, there is no flag."""
+    paths = []
+    for a in args:
+        if a.startswith("-") or "::" in a:
+            continue
+        a = a.rstrip("/")
+        if a in ("", "."):
+            return "file"
+        paths.append(a)
+    if not paths:
+        return "node-only"
+    r = subprocess.run(["git", "-C", repo, "cat-file", "--batch-check"],
+                       input="".join(f"{sha}:{x}\n" for x in paths),
+                       capture_output=True, text=True)
+    if r.returncode != 0:
+        raise SystemExit(f"repo-guards: git cat-file at {sha} failed in {repo}: "
+                         f"{r.stderr.strip()}")
+    return "file" if any(not ln.endswith(" missing") for ln in r.stdout.splitlines()) \
+        else "node-only"
+
+
 def main(argv: "list[str]") -> int:
     if len(argv) < 2:
         print("usage: repo-guards.py <repo> <sha> [pytest args...]", file=sys.stderr)
         return 2
     repo, sha, args = argv[0], argv[1], argv[2:]
+    v = subprocess.run(["git", "-C", repo, "rev-parse", "--verify", "-q", f"{sha}^{{commit}}"],
+                       capture_output=True, text=True)
+    if v.returncode != 0:
+        print(f"repo-guards: {sha} is not a commit in {repo}", file=sys.stderr)
+        return 1
+    kind = run_kind(repo, sha, args)
+    print(kind)
+    if kind == "node-only":
+        return 0
     r = subprocess.run(["git", "-C", repo, "grep", "-l", "-F", f"mark.{MARK}", sha, "--",
                         "tests/*.py"], capture_output=True, text=True)
     if r.returncode not in (0, 1):            # 1: no file carries the marker
