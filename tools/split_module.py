@@ -929,14 +929,23 @@ def dump(m: dict, tree_root: Path, out: Path, python: str = sys.executable) -> N
             raise SplitError(f"dump at {tree_root} failed:\n{r.stderr[-3000:]}")
 
 
-def gate(m: dict, parent: str, repo: Path, python: str = sys.executable) -> list:
-    """R4's gate table for HEAD against <parent>. Returns failures, each naming its gate."""
+def _core_text(m: dict, root: Path) -> str:
+    """The core's text: `cli/__init__.py`, or `cli.py` on a commit before the rename."""
+    for rel in (m["core"], m["core_before_rename"]):
+        if (root / rel).exists():
+            return (root / rel).read_text()
+    raise SplitError(f"no core under {root}")
+
+
+def gate(m: dict, parent: str, repo: Path, python: str = sys.executable,
+         head: str = "HEAD") -> list:
+    """R4's gate table for <head> against <parent>. Returns failures, each naming its gate."""
     fails = []
     with tempfile.TemporaryDirectory(prefix="rmxgate") as td:
         pdir, hdir = Path(td) / "p", Path(td) / "h"
         pdir.mkdir(), hdir.mkdir()
         full = ["src", "scripts", "docs", "README.md", "tools"]
-        for ref, d in ((parent, pdir), ("HEAD", hdir)):
+        for ref, d in ((parent, pdir), (head, hdir)):
             data = subprocess.run(["git", "archive", ref, *full], cwd=repo, check=True,
                                   capture_output=True).stdout
             subprocess.run(["tar", "-x", "-C", str(d)], input=data, check=True)
@@ -955,9 +964,8 @@ def gate(m: dict, parent: str, repo: Path, python: str = sys.executable) -> list
             fails.append(f"GATE the surface: inventory names no longer on refmatrix.cli: "
                          f"{surf['missing']}")
         # every name that left the core is in the map, in a member that exists
-        pt, pu = parse_units((pdir / m["core"]).read_text()) if (pdir / m["core"]).exists() \
-            else parse_units((pdir / m["core_before_rename"]).read_text())
-        ht, hu = parse_units((hdir / m["core"]).read_text())
+        pt, pu = parse_units(_core_text(m, pdir))
+        ht, hu = parse_units(_core_text(m, hdir))
         left = {n for u in pu for n in u.names} - {n for u in hu for n in u.names}
         moved = set(_moved_members(m, hdir))
         unmapped = sorted(n for n in left if m["symbols"].get(n) not in moved)
@@ -1007,6 +1015,7 @@ def main(argv: "list | None" = None) -> int:
     s = sub.add_parser("move"); s.add_argument("map"); s.add_argument("member")
     s = sub.add_parser("check"); s.add_argument("map"); s.add_argument("parent")
     s = sub.add_parser("gate"); s.add_argument("map"); s.add_argument("parent")
+    s.add_argument("--head", default="HEAD", help="the commit gated (default HEAD)")
     s = sub.add_parser("dump"); s.add_argument("map"); s.add_argument("out")
     s = sub.add_parser("naming"); s.add_argument("dirs", nargs="+")
     s = sub.add_parser("plan"); s.add_argument("map")
@@ -1028,8 +1037,8 @@ def main(argv: "list | None" = None) -> int:
               f"symtable clean")
         return 1 if probs else 0
     if a.cmd == "gate":
-        fails = gate(m, a.parent, REPO)
-        print("\n".join(fails) or f"gates: HEAD equals {a.parent} (click tree, help text, "
+        fails = gate(m, a.parent, REPO, head=a.head)
+        print("\n".join(fails) or f"gates: {a.head} equals {a.parent} (click tree, help text, "
               f"tools-primer, the surface, gen-cli-tree --check)")
         return 1 if fails else 0
     if a.cmd == "dump":
