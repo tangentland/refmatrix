@@ -172,6 +172,19 @@ row_provenance` (the walk is recursive); `test_deferrals_clean`
 `cli.learn_cmds:_plant_open [raw] (line 126)`; `test_brief_surfaces` (`Store(` planted in the
 moved `memory_brief`, `13c14da8`, lane `295-plant-brief`): `the CLI must not construct a Store`. {#ac-1-body}
 
+## Seen failing: the five tests the merge check (R057) named {#seen-failing}
+
+One line per test, full node id, its E line, the sha it failed at and the lane log. The first
+three were seen failing after the merge, each on one mutant on a throwaway branch of the head
+`940f0626`, with only `tests/test_split_module.py` run (the lead, 2026-11-30); the last two are
+copied from the plant runs in [[#ac-1]]. {#seen-failing-lead}
+
+- `tests/test_split_module.py::test_the_symtable_recheck_names_a_wrong_rewrite` E `AssertionError: []` (all 3 cases; `symtable_check` always returns `[]`, `19bcdfc4` on `scratch-295-mut-recheck-pass`, lane `295-mut-recheck-pass`: 3 failed, 24 passed) {#sf-names-wrong}
+- `tests/test_split_module.py::test_the_symtable_recheck_passes_a_right_rewrite` E `AssertionError: assert ['MUTANT: the...always flags'] == []` (both cases; `symtable_check` always flags, `6efb9c90` on `scratch-295-mut-recheck-flag`, lane `295-mut-recheck-flag`: 6 failed, 21 passed, `test_check_passes_a_tool_made_move_and_names_a_hand_edit` among them) {#sf-passes-right}
+- `tests/test_split_module.py::test_a_partition_flag_reaches_the_moved_command` E `assert (True and (None,) == ('probe-part',)` (the moved `derive denotes` reads `RMX_PARTITION` instead of `_cli._partition_override`, `88344d69` on `scratch-295-mut-partition-default`, lane `295-mut-partition-default`: 1 failed, 26 passed) {#sf-partition-flag}
+- `tests/test_split_module.py::test_the_naming_check_names_a_stdlib_stem` E `assert ['/Users/rmxt...stalled name'] == []` ("Left contains one more item: \".../src/refmatrix/cli/json.py: stem 'json' is a standard-library or installed name\""; a planted `cli/json.py`, `9f49bb66`, lane `295-plant-members`) {#sf-naming}
+- `tests/test_split_module.py::test_a_patch_on_refmatrix_cli_reaches_the_moved_command[_root]` E `assert False` / `where False = isinstance(None, _Hit)` (`from refmatrix.cli import _root` and a bare `_root()` in `handoff_precompact`: the command ran the real `_root`, `036f31a2`, lane `295-plant-ac3-bug212`) {#sf-patch-root}
+
 ## The suites {#suites}
 
 The verify set is this task's tests, the 150 test files that import `refmatrix.cli`, the nine
