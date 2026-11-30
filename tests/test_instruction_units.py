@@ -3663,7 +3663,8 @@ def test_practice_amendments(case, _c3_site):
 
 def _check_exception(case: str, pp: dict) -> None:
     root, p = u.sandbox()
-    run = "true" if case == "check-exception" else "exit 1"
+    # the exception exits 0 (taken: fixp-check skipped) in both the JSON and the text case
+    run = "exit 1" if case == "check-exception-not-taken" else "true"
     exc = u.check_unit_md("my-check-skip", "commit", run, "MY-CHECK-SKIP: an exception test.",
                           binds=[])
     head, sep, body = exc.partition("\n---\n")
