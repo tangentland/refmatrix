@@ -121,6 +121,20 @@ Mirrored into `.claude/hooks/hooks.env` (`CORPUS_PATHS`, `SRC_DIR`, `ADR_DIR`).
 - **Hooks** — `hooks.py` / `search_hooks.py` GENERATE the Claude Code hook config; the installed
   config must equal the generated one (`rmx install-hooks --check`).
 
+## Agents and effort {#agents}
+
+The agent table the `brief` skill's checklist item 8 points at (L362, L363). Every role rmx
+dispatches has its own definition; a subagent starts at its definition's `effort:`, not the
+session's. Never `general-purpose` for rmx work (the packaged `general-purpose.md` stays for
+consumers until the mod build-out retires it).
+
+- `ch-bsd`: effort `xhigh`.
+- `ch-builder` (the one-path builder): effort `xhigh` for `src/` code; effort `high` passed on the call for text, unit data and mechanical edits.
+- `ch-architect`: on Fable (`model: fable`), effort `high`, for planning.
+- `ch-runner` (lane suites, E-line comparison): effort `medium`.
+- A read-only lookup: effort `low` to `medium`.
+- `general-purpose`: Never, for rmx work. The `cavecrew-*` agents are outside this table.
+
 ## Domain glossary {#glossary}
 
 - **bridge** — the path that ingests the curated memory dir into the store as memory rows.

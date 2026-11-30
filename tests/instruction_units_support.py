@@ -279,11 +279,14 @@ def overlay_pythonpath(site: Path) -> str:
 # ---- task-H1.b: the stack-neutral cores, the SDD commands and the pack files ---------------
 #
 # The names H1.b packages (task-H1.b #m-roles, #m-commands): twelve role cores beside the
-# curator, thirteen SDD commands beside H1.a's six project and two user-level commands.
+# curator, thirteen SDD commands beside H1.a's six project and two user-level commands. The
+# one-path builder and the runner (agent-defs, L363: no general-purpose agent for rmx work,
+# L362) make fourteen.
 
-CORE_ROLES = ("ch-alignment", "ch-architect", "ch-bsd", "ch-code-reviewer", "ch-doc-writer",
-              "ch-gap-master", "ch-implementer", "ch-performance-tuner", "ch-security-auditor",
-              "ch-test-engineer", "ch-work-summary", "general-purpose")
+CORE_ROLES = ("ch-alignment", "ch-architect", "ch-bsd", "ch-builder", "ch-code-reviewer",
+              "ch-doc-writer", "ch-gap-master", "ch-implementer", "ch-performance-tuner",
+              "ch-runner", "ch-security-auditor", "ch-test-engineer", "ch-work-summary",
+              "general-purpose")
 SDD_COMMANDS = ("ch-analyze", "ch-audit", "ch-bsd", "ch-clarify", "ch-constitution",
                 "ch-crucible", "ch-handoff", "ch-implement", "ch-plan", "ch-review",
                 "ch-specify", "ch-tasks", "ch-test-gen")
@@ -1460,18 +1463,47 @@ def bump(text: str, to: str) -> str:
     return new.rstrip("\n") + f"\n\n{NEWER_MARK}\n"
 
 
-def build_newer_site(dest: Path, to: str,
+_BUMP_PARTS = ("patch", "minor", "major")
+
+
+def version_above(v: str, part: str) -> str:
+    """`v` bumped at `part` (`patch`, `minor` or `major`). A planted or "newer release" version is
+    relative to the file's OWN version, never an absolute one: H1.c2's fixtures shipped
+    self-audit at an absolute 1.1.0 and 2.0.0 and expected `1.0.0 -> 1.1.0`, so agent-defs' bump
+    of self-audit to 1.1.0 (L363) failed them on the fixture, not on the class they test."""
+    assert part in _BUMP_PARTS, f"not a semver part: {part!r}"
+    major, minor, patch = (int(x) for x in v.split("."))
+    return {"patch": f"{major}.{minor}.{patch + 1}", "minor": f"{major}.{minor + 1}.0",
+            "major": f"{major + 1}.0.0"}[part]
+
+
+def newer_pair(rel: str, part: str) -> str:
+    """`<this checkout's version> -> <the newer release's>` of a template (`rel` under
+    templates/), as `--check` and `--apply` print it for a copy `build_newer_site(..., part)`
+    classes stale."""
+    from refmatrix import instructions
+    v = instructions.file_version((TEMPLATES / rel).read_text(encoding="utf-8"))
+    assert v, f"fixture: {rel} carries no `metadata.version`"
+    return f"{v} -> {version_above(v, part)}"
+
+
+def build_newer_site(dest: Path, part: str,
                      rels: "tuple[str, ...]" = tuple(r for _, r in CLASS_FILES.values())
                      + (USER_LEVEL_FILE,)) -> str:
     """The child PYTHONPATH of a refmatrix that ships each of `rels` (paths under templates/)
-    bumped to version `to` (`bump`), its rows appended by the real script."""
+    bumped at `part` above its own version (`version_above`, `bump`), its rows appended by the
+    real script."""
+    from refmatrix import instructions
     site = build_overlay_site(Path(dest), ships=())
     templates = Path(site) / "refmatrix" / "templates"
     for rel in rels:
         f = templates / rel
-        f.write_text(bump(f.read_text(encoding="utf-8"), to), encoding="utf-8")
+        text = f.read_text(encoding="utf-8")
+        v = instructions.file_version(text)
+        assert v, f"fixture: {rel} carries no `metadata.version` to bump"
+        f.write_text(bump(text, version_above(v, part)), encoding="utf-8")
     r = versions_script("--templates", templates, "--append")
-    assert r.returncode == 0, f"fixture: the script did not append the {to} rows:\n{r.stderr}"
+    assert r.returncode == 0, f"fixture: the script did not append the {part} rows:\n{r.stderr}"
     r = versions_script("--templates", templates)
-    assert r.returncode == 0, f"fixture: the {to} release fails its own guard:\n{r.stderr}"
+    assert r.returncode == 0, f"fixture: the {part} release fails its own guard:\n{r.stderr}"
     return overlay_pythonpath(site)

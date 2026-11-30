@@ -5,7 +5,7 @@ title: "brief: what a dispatch brief names before an agent starts"
 tags: [instruction-unit, skill, brief, dispatch]
 metadata:
   node_type: skill
-  version: 1.0.0
+  version: 1.1.0
 name: brief
 description: "Write an agent brief: the clone, branch, base sha, what to read, the artifact, the hard rules, the orient-first step, and every ruling the agent needs."
 unit:
@@ -54,6 +54,9 @@ Before dispatching, the brief names:
    bug-registry search on the area, with the findings named in the report.
 6. **Every ruling it needs,** sent with the brief, not only written to the plan.
 7. **A time box,** and that it reports when done or when blocked.
+8. **The agent type and effort by role,** from the project's agent table (its profile or the
+   brief overlay): a defined role for every dispatch; never a general-purpose agent where a
+   role fits.
 
 If this call was held, retry it.
 

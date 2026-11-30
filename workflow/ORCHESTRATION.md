@@ -54,10 +54,10 @@ rel: depends-on -> [[plan-of-plans#ledgers]]
 
 ## 3. Task and bug path {#task}
 
-**One path (L355, the user, 2026-11-29). It governs where the text below differs.** One agent writes the test and the change, with the test seen failing first by its E line; the lead reads the diff; the changed area's tests pass on a lane; merge. ch-bsd runs once per release, over the release's range, beside its full suite (L356), and once on a task that touches a critical path (L357: `src/` code that runs inside a hook, code that writes the store, the release / deploy path), before it merges. What each finding earns, and what holds the merge or release, is the `bsd-pass` skill (`#severity`, `#repeats`, `#patterns`, `#docs`). No RED/GREEN split, no mutation loop, no confirm pass (a BULLSHIT fix gets bsd-pass's one confirm by probe), no replay gate, no measurement row before mod start. Rulings record only the user's decisions; the lead's go in commit messages. The POP gets one line per row, at merge. Progress is task merges and installed features per day. {#task-one-path}
+**One path (L355, the user, 2026-11-29). It governs where the text below differs.** One agent writes the test and the change, with the test seen failing first by its E line; the lead reads the diff; the changed area's tests pass on a lane; merge. ch-bsd runs once per release, over the release's range, beside its full suite (L356), and once on a task that touches a critical path (L357: `src/` code that runs inside a hook, code that writes the store, the release / deploy path), before it merges. What each finding earns, and what holds the merge or release, is the `bsd-pass` skill (`#severity`, `#repeats`, `#patterns`, `#docs`). No RED/GREEN split, no mutation loop, no confirm pass (a BULLSHIT fix gets bsd-pass's one confirm by probe), no replay gate, no measurement row before mod start. Rulings record only the user's decisions; the lead's go in commit messages. The POP gets one line per row, at merge. Progress is task merges and installed features per day. The one agent is `ch-builder` and a lane suite run on its own is `ch-runner`, at the effort `.claude/PROJECT_PROFILE.md` `#agents` sets (L362, L363); never `general-purpose` for rmx work. {#task-one-path}
 
 **Small** (one module, a test-side fix, or under ~100 `src` lines, no change to a shared path):
-one **isolated** agent (`scripts/agent-isolated.sh`, a headless Claude as a local `rmxtestN` user, L174)
+one `ch-builder` in its own littlebig clone, or one **isolated** agent (`scripts/agent-isolated.sh`, a headless Claude as a local `rmxtestN` user, L174; its `--agent ch-builder` launch is unprobed under `--setting-sources user`)
 writes the test and the fix, shows the test failing before the fix by its E line,
 runs the verify set below, and reports. The summary answers [[self-audit]]. The lead reads the diff and merges. No mutations, no
 ch-bsd. {#task-small}
@@ -163,7 +163,7 @@ store-changing release needs its own user go.
   The release gate's full suite never uses group A's or group B's slots. It runs on merged
   `master` on its own isolated slot, `LANE_GROUP=FULL scripts/lane-local.sh <dev tree> <sha>
   <log> tests/` (user `rmxtest7`, set up by `scripts/lane-slot-add.sh 7`). It is driven by one
-  subagent dispatched for that run alone, which polls the log with a deadline. The slot's lock
+  `ch-runner` subagent dispatched for that run alone, which polls the log with a deadline. The slot's lock
   makes a second full suite wait for the first. The single `lockf
   /private/tmp/claude-501/rmx-test-lane.lock` lane is left for dev-tree-only tests. Batch fixes
   waiting on a gate into one release. {#full-suite}

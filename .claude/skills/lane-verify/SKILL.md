@@ -16,6 +16,10 @@ unit:
       who: agent:ch-implementer
     - event: SubagentStart
       who: agent:ch-bsd
+    - event: SubagentStart
+      who: agent:ch-builder
+    - event: SubagentStart
+      who: agent:ch-runner
   priority: 10
   census: [R059, R060, R061, R062, R194]
   fixtures:
@@ -35,6 +39,16 @@ unit:
           session_id: fixture-session
           agent_id: fixture-agent
           agent_type: ch-bsd
+      - envelope:
+          hook_event_name: SubagentStart
+          session_id: fixture-session
+          agent_id: fixture-agent
+          agent_type: ch-builder
+      - envelope:
+          hook_event_name: SubagentStart
+          session_id: fixture-session
+          agent_id: fixture-agent
+          agent_type: ch-runner
     pass:
       - envelope:
           hook_event_name: SubagentStart
@@ -47,7 +61,8 @@ unit:
 
 The one home of how this repo runs tests (census R059 to R062, R194; C14). `lane-verify-gate`
 gives the main session `#checklist` at its first test run or lane script; the test engineer,
-the implementer and ch-bsd preload the whole skill. Never shipped: it names this repo's lanes.
+the implementer, the builder, the runner and ch-bsd preload the whole skill. Never shipped: it
+names this repo's lanes.
 {#lead}
 
 ## Checklist {#checklist}

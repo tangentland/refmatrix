@@ -242,17 +242,50 @@ def _required_packaged() -> "set[str]":
                + _iu.USER_COMMANDS})
 
 
+def _packaged_skills() -> "list[tuple[str, str]]":
+    """(path under templates/, text) for every packaged skill: `skills/<name>/SKILL.md` and a
+    practice's `practices/<p>/skills/<name>/SKILL.md`, read through `importlib.resources`.
+
+    agent-defs fold (the lead's diff read, 2026-11-29): the project-specifics guard read agents
+    and commands only, so the brief skill shipped a ruling id (L362) and this repo's agent table
+    to every consumer unseen. A packaged skill is as project-neutral as a core."""
+    tree = _iu.packaged_tree(("skills", "practices"))
+    return sorted((rel, data.decode("utf-8")) for rel, data in tree.items()
+                  if rel.endswith("/SKILL.md"))
+
+
+# The skills every install ships (an empty skill set would pass the guard vacuously).
+_REQUIRED_SKILLS = ("skills/brief/SKILL.md", "skills/bsd-pass/SKILL.md",
+                    "skills/self-audit/SKILL.md",
+                    "practices/tdd/skills/dispatch-red-green/SKILL.md")
+
+
 def test_packaged_templates_hold_no_project_specifics():
-    files = _packaged_markdown()
+    files = _packaged_markdown() + _packaged_skills()
     names = {n for n, _ in files}
-    # the nine files both installers ship (H1.a), the twelve cores and thirteen SDD commands
-    # (H1.b AC-2); an empty package would pass vacuously
-    missing = sorted(_required_packaged() - names)
+    # the nine files both installers ship (H1.a), the cores and the SDD commands (H1.b AC-2),
+    # and the packaged skills (agent-defs fold); an empty package would pass vacuously
+    missing = sorted((_required_packaged() | set(_REQUIRED_SKILLS)) - names)
     hits = [h for n, t in files for h in project_specifics(n, t)]
     assert not missing and not hits, (
         f"packaged files missing: {missing}\n"
-        "packaged agent/command text names one workstation or project; write it neutrally or "
-        "move it to the project's overlay:\n" + "\n".join(hits))
+        "packaged agent/command/skill text names one workstation or project; write it neutrally "
+        "or move it to the project's overlay or profile:\n" + "\n".join(hits))
+
+
+@pytest.mark.parametrize("line,pattern", [
+    ("Effort by role, as ruled in L362.", None),
+    ("Deploy: see ~/refmatrix/somewhere.", "~/refmatrix")])
+def test_project_specifics_guard_reads_packaged_skills(line, pattern):
+    """The fold's must-fail case: a line planted in a real packaged skill (the brief) is
+    reported on that line, as in a core; the guard's file set holds the skills."""
+    files = dict(_packaged_skills())
+    name = "skills/brief/SKILL.md"
+    assert name in files, f"{name} is not read as a packaged skill: {sorted(files)}"
+    planted = files[name] + f"\n{line}\n"
+    n = len(planted.splitlines())
+    want = f"{name}:{n}: {pattern or LQ_ID}"
+    assert want in project_specifics(name, planted), project_specifics(name, planted)
 
 
 _PLANTED_SPECIFICS = (
@@ -546,6 +579,46 @@ def test_core_preamble(role):
     assert not problems, f"{name}: " + "; ".join(problems)
 
 
+# L362 (effort by role) and L363 (agent-defs): the effort a packaged core starts at, from its
+# frontmatter (a subagent does not inherit the session's effort), and the tools a role must not
+# hold. ch-bsd and the src/ builder run at xhigh, the runner at medium; the runner changes no
+# file but its copied log, so it holds no editing tool and dispatches no agent.
+_CORE_EFFORT = {"ch-bsd": "xhigh", "ch-builder": "xhigh", "ch-runner": "medium"}
+_CORE_NO_TOOLS = {"ch-runner": ("Write", "Edit", "MultiEdit", "NotebookEdit", "Task", "Agent")}
+
+
+def effort_problems(role: str, text: str) -> "list[str]":
+    """What is wrong with `text`'s frontmatter `effort:` and `tools:` for `role` (L362)."""
+    fm = text.split("\n---\n", 1)[0] if text.startswith("---\n") else ""
+    m = re.search(r"^effort:\s*(\S+)\s*$", fm, re.M)
+    out = []
+    if (m.group(1) if m else None) != _CORE_EFFORT[role]:
+        out.append(f"effort {m.group(1) if m else None!r}; want {_CORE_EFFORT[role]!r}")
+    t = re.search(r"^tools:\s*\[(.*)\]\s*$", fm, re.M)
+    tools = {x.strip().strip("'\"") for x in t.group(1).split(",")} if t else set()
+    if not tools:
+        out.append("no `tools:` list")
+    held = sorted(tools & set(_CORE_NO_TOOLS.get(role, ())))
+    if held or ("*" in tools and role in _CORE_NO_TOOLS):
+        out.append(f"holds {held or ['*']}, which this role must not")
+    return out
+
+
+@pytest.mark.parametrize("role,plant", [(r, None) for r in sorted(_CORE_EFFORT)]
+                         + [("ch-bsd", "effort-high"), ("ch-runner", "tool-edit")])
+def test_core_effort_by_role(role, plant):
+    files = dict(_packaged_markdown())
+    name = f"agents/{role}.md"
+    assert name in files, f"{name} is not packaged"
+    text = files[name]
+    if plant == "effort-high":
+        text = re.sub(r"(?m)^effort:.*$", "effort: high", text, count=1)
+    elif plant == "tool-edit":
+        text = text.replace("tools: [Read,", "tools: [Read, Edit,", 1)
+    problems = effort_problems(role, text)
+    assert bool(problems) is (plant is not None), f"{name}: {problems}"
+
+
 def _plant_preamble(text: str, plant: str) -> str:
     lines = text.splitlines()
     role = _PLANT_CORE[7:-3]
@@ -678,6 +751,11 @@ _SEEDED_0880 = ("practices/tdd/triggers/commit-before-mutation.md",
                 "practices/tdd/triggers/no-skipped-groups.md",
                 "practices/tdd/triggers/test-output-to-file.md", "skills/brief/SKILL.md",
                 "triggers/brief-gate.md", "triggers/find-from-root.md", "triggers/hub-start.md")
+# The plants' file. They are relative to its own version (`_iu.version_above`): agent-defs
+# (L363) bumped self-audit to 1.1.0 and the plants, written at its 1.0.0, failed on the version,
+# not on the guard.
+_PLANT_REL = "skills/self-audit/SKILL.md"
+_version_above = _iu.version_above
 
 
 @pytest.mark.parametrize("case", ["repo", "stamp-keeps-sha", "unreadable-table",
@@ -741,20 +819,22 @@ def test_template_versions(case, tmp_path):
         return
     copy = tmp_path / "templates"
     shutil.copytree(_iu.TEMPLATES, copy, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
-    rel = "skills/self-audit/SKILL.md"
+    rel = _PLANT_REL
     f = copy / rel
     text = f.read_text(encoding="utf-8")
     v = instructions.file_version(text)
-    assert v == "1.0.0", f"the plant expects {rel} at 1.0.0, not {v}"
+    assert instructions.version_key(v) is not None, f"the plant needs a semver {rel}, not {v!r}"
     if case == "body-edit-no-bump":
         f.write_text(text + "\nPLANTED: a body edit with no version bump.\n", encoding="utf-8")
         need = "no version bump"
     elif case == "bump-no-row":
-        f.write_text(text.replace("  version: 1.0.0", "  version: 1.0.1", 1), encoding="utf-8")
+        bumped = text.replace(f"  version: {v}", f"  version: {_version_above(v, 'patch')}", 1)
+        assert bumped != text, f"the plant found no `  version: {v}` line in {rel}"
+        f.write_text(bumped, encoding="utf-8")
         need = "has no row"
     else:
         rows = _json.loads((copy / "VERSIONS.json").read_text())
-        rows["files"][rel].append({"version": "1.1.0", "sha": "0" * 64})
+        rows["files"][rel].append({"version": _version_above(v, "minor"), "sha": "0" * 64})
         (copy / "VERSIONS.json").write_text(_json.dumps(rows, indent=2))
         need = "lower than its last row"
     table_before = (copy / "VERSIONS.json").read_bytes()
@@ -802,24 +882,33 @@ def _history_row(tmp_path) -> None:
     row the table already holds."""
     import json as _json
     import shutil
+
+    from refmatrix import instructions
     copy = tmp_path / "templates"
     shutil.copytree(_iu.TEMPLATES, copy, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
-    rel = "skills/self-audit/SKILL.md"
+    rel = _PLANT_REL
+    text = (copy / rel).read_text(encoding="utf-8")
+    v = instructions.file_version(text)
     old = tmp_path / "old" / rel
     old.parent.mkdir(parents=True)
-    old.write_text((copy / rel).read_text(encoding="utf-8") + "\nAN OLDER 1.0.0 BODY.\n",
-                   encoding="utf-8")
+    old.write_text(text + "\nAN OLDER BODY AT THE SAME VERSION.\n", encoding="utf-8")
     table = copy / "VERSIONS.json"
-    last = _json.loads(table.read_text())["files"][rel][-1]
+    before = _json.loads(table.read_text())["files"][rel]
+    last = before[-1]
+    assert last["version"] == v, f"fixture: {rel}'s last row {last} is not its own {v}"
     r = _iu.versions_script("--templates", tmp_path / "old", "--versions", table, "--history")
     assert r.returncode == 0, r.stderr
     rows = _json.loads(table.read_text())["files"][rel]
-    assert rows[-1] == last and len(rows) == 2 and rows[0]["version"] == "1.0.0", rows
+    held = {"version": v, "sha": instructions.source_sha(old.read_text(encoding="utf-8"))}
+    assert rows[-1] == last and len(rows) == len(before) + 1 and held in rows[:-1], rows
     assert _iu.versions_script("--templates", copy).returncode == 0, (
         "the guard fails after a history row")
     r = _iu.versions_script("--templates", tmp_path / "old", "--versions", table, "--history")
-    assert r.returncode == 0 and len(_json.loads(table.read_text())["files"][rel]) == 2, (
-        "a second --history duplicated the row")
-    old.write_text(old.read_text().replace("  version: 1.0.0", "  version: 9.0.0", 1))
+    assert r.returncode == 0 and len(_json.loads(table.read_text())["files"][rel]) == len(
+        before) + 1, "a second --history duplicated the row"
+    above = old.read_text().replace(f"  version: {v}", f"  version: {_version_above(v, 'major')}",
+                                    1)
+    assert above != old.read_text(), f"the plant found no `  version: {v}` line in {rel}"
+    old.write_text(above)
     r = _iu.versions_script("--templates", tmp_path / "old", "--versions", table, "--history")
     assert r.returncode == 1 and "--append" in r.stderr, r.stderr

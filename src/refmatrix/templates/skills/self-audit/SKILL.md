@@ -5,7 +5,7 @@ title: "self-audit: the ten questions every builder answers, with evidence, befo
 tags: [instruction-unit, skill, self-audit, review]
 metadata:
   node_type: skill
-  version: 1.0.0
+  version: 1.1.0
 name: self-audit
 description: "Answer the ten self-audit questions (SA-1 to SA-10) with evidence in the summary before reporting a change done: real run, wiring, census, bound, busy, guard, loud, handoff, measure, power."
 unit:
@@ -19,6 +19,8 @@ unit:
       who: agent:ch-architect
     - event: SubagentStart
       who: agent:ch-bsd
+    - event: SubagentStart
+      who: agent:ch-builder
   priority: 10
   census: [R145, R146, R147, R148, R149, R150, R151, R152]
   fixtures:
@@ -43,6 +45,11 @@ unit:
           session_id: fixture-session
           agent_id: fixture-agent
           agent_type: ch-bsd
+      - envelope:
+          hook_event_name: SubagentStart
+          session_id: fixture-session
+          agent_id: fixture-agent
+          agent_type: ch-builder
     pass:
       - envelope:
           hook_event_name: SubagentStart
