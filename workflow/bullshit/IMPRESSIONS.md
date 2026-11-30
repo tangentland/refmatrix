@@ -41,3 +41,4 @@ rel: related-to -> [[bsd-impression-anchors]]
 - 2026-11-30 (release 0.90.0 r1): A class fix derived from one line function's classes is still a hand list at the function level: enumerate every function that prints a hint. {#imp-class-fix-per-function-is-a-hand-list}
 - 2026-11-30 (release 0.90.0 r1): A counted-failure producer added after a "report whenever counting is on" fix bypasses it unless a census test walks the producers. {#imp-counted-producer-bypasses-coupling}
 - 2026-11-30 (release 0.90.0 r1): A transition guard sized to the old shape passes the very mutant it names: plant the mutant whose output fits the old cap but not the new one. {#imp-transition-guard-fits-old-shape}
+- 2026-11-30 (H1.c3 early look): A spec written before a process ruling carries the old process into the texts it generates: check every practice text against the newest ruling. {#imp-spec-predates-process-ruling}
