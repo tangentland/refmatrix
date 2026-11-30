@@ -1151,8 +1151,10 @@ def init(path: Path | None, hooks: bool, memory_hooks: bool, agents: bool,
             "composes a project's agents and commands and never writes them into "
             "~/.claude/agents or ~/.claude/commands. Run rmx init in a project directory; "
             "`rmx install-hooks --scope user` installs the user-level hooks") from exc
-    except (instructions.CompileRefused, compose.ComposeRefused,
-            stacks.DetectionError) as exc:
+    except compose.ComposeRefused as exc:
+        # bsd-h1c2 confirm MEH: the refusal names the command the user typed
+        raise click.ClickException(exc.message("rmx init")) from exc
+    except (instructions.CompileRefused, stacks.DetectionError) as exc:
         # task-I1.b1 #d3: a refused instruction unit stops the hook install, loudly; so does a
         # refused composition or a stack detection that could not run (task-H1.c).
         raise click.ClickException(str(exc)) from exc

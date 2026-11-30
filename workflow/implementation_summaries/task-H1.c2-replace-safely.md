@@ -168,11 +168,14 @@ local skills); `check_artifacts` ok=True.
   files in each consumer at release step 3, and fail this tree's `test_repo_hooks_in_sync` at
   every version bump until it was re-applied. A copy whose stamp names the current source is
   current, whichever release wrote it: the stamp says which release installed the copy.
-- **User-level commands are printed, not failed.** They are shared by every project and only
-  `rmx init` or `--force` writes them; a failing `--check` that no plain `--apply` can fix
-  would be the one class without an `--apply` route. The live `~/.claude/commands/
-  recall-state.md` on this workstation is a pre-H1.b body (`d3194211`), which reads `local
-  edit` (no release row covers it).
+- **User-level commands are printed, not failed.** They are shared by every project. Which
+  command writes them depends on the project kind (bsd-h1c2 confirm B3): in a composed project
+  `rmx install-hooks --apply` and `rmx init` write a missing or stale pair (the stale copy
+  backed up), and either with `--force` replaces a local edit, backed up first; in an
+  uncomposed project `install-hooks` writes no command, so `rmx init` (and `rmx init --force`
+  for a local edit) is the one route. Each `--check` line names the route of its project kind.
+  The live `~/.claude/commands/recall-state.md` on this workstation is a pre-H1.b body
+  (`d3194211`), which reads `local edit` (no release row covers it).
 - **A git hook that differs is a local edit, marked or not.** There are no release rows for
   git hooks, so a marked hook with another body cannot be told from a hand-edited one; it is
   kept unless `--force` and backed up first, as before plus the backup.

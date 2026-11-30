@@ -169,10 +169,12 @@ lead's `--apply --roster all`, c2's a plain `--apply`, c3's a plain `--apply` on
   template sha is current, whichever rmx release wrote it: the stamp's rmx version is
   provenance, not a class input (H1.c2, 2026-11-29). The user-level `save-state` and
   `recall-state` are classed the same way and printed, never failed: one copy serves every
-  project (H1.c2, 2026-11-29). `rmx init` and `install-hooks --apply` write a missing or stale
-  pair, the stale copy backed up; `rmx init --force` and `install-hooks --apply --force` also
-  replace a local edit of it, backed up first to `<user home>/backups/commands/` (bsd-h1c2 r1
-  S1, M2, 2026-11-29). {#d8}
+  project (H1.c2, 2026-11-29). In a composed project `install-hooks --apply` and `rmx init`
+  write a missing or stale pair, the stale copy backed up, and either with `--force` replaces a
+  local edit of it, backed up first to `<user home>/backups/commands/`; in an uncomposed
+  project `install-hooks` writes no command, so `rmx init` (`--force` for a local edit) is the
+  one route. Each user-level `--check` line names the route of its project kind (bsd-h1c2 r1
+  S1, M2 and confirm B3, 2026-11-29). {#d8}
 
 ## c3: practice {#c3}
 

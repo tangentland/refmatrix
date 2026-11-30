@@ -75,14 +75,17 @@ class ComposeAtHome(Exception):
 
 class ComposeRefused(Exception):
     """The composition was refused; nothing was written. `problems` are one-line causes, each
-    naming the file or the name at fault."""
+    naming the file or the name at fault. `message(command)` is the refusal as the command the
+    user typed says it (bsd-h1c2 confirm MEH: `rmx init` printed `rmx install-hooks:`)."""
 
     def __init__(self, problems: "list[str]"):
         self.problems = list(problems)
-        lines = [f"rmx install-hooks: refused {len(self.problems)} composition problem(s); "
+        super().__init__(self.message("rmx install-hooks"))
+
+    def message(self, command: str) -> str:
+        lines = [f"{command}: refused {len(self.problems)} composition problem(s); "
                  "nothing was written:"]
-        lines += [f"  {p}" for p in self.problems]
-        super().__init__("\n".join(lines))
+        return "\n".join(lines + [f"  {p}" for p in self.problems])
 
 
 # ---- what the package ships ------------------------------------------------------------------
@@ -471,9 +474,36 @@ def standing(installed: str, want: str, rows: "list[dict]") -> Standing:
     return Standing(LOCAL_EDIT, want=wv)
 
 
-def _bind_hint(role: str) -> str:
-    return (f"bind each in its SKILL.md (`unit:` with a SubagentStart bind, `who: "
-            f"agent:{role}`) to keep it preloaded")
+def _bind_hint(role: str, names: "list[str] | None" = None, *, composed: bool = True) -> str:
+    """How to keep a dropped preload (bsd-h1c2 confirm MEH). In an uncomposed project the
+    `skills:` line is hand-written: re-adding it from the backup is the route (a copy that
+    differs from its core only in `id:` and `skills:` stays current). In a composed one the
+    render writes the line from SubagentStart binds: a project skill under `.claude/skills/`
+    binds itself; a packaged skill is never edited in place (that is a local edit), so the route
+    is a project skill of the project's own that binds to the role."""
+    if not composed:
+        return ("an uncomposed project's preloads are hand-written: re-add the line from the "
+                "backup (a copy that differs from its core only in `id:` and `skills:` stays "
+                "current)")
+    packaged = _packaged_skill_names()
+    own = [n for n in names or [] if n not in packaged]
+    shipped = [n for n in names or [] if n in packaged]
+    parts = []
+    if own or not names:
+        parts.append(f"bind {', '.join(own) or 'each'} in its .claude/skills/<name>/SKILL.md "
+                     f"(`unit:` with a SubagentStart bind, `who: agent:{role}`) to keep it "
+                     "preloaded")
+    if shipped:
+        parts.append(f"{', '.join(shipped)} ship with refmatrix and are never edited in place: "
+                     f"keep a project skill of your own under .claude/skills/ that binds to "
+                     f"agent:{role}")
+    return "; ".join(parts)
+
+
+def _packaged_skill_names() -> "set[str]":
+    from refmatrix import instructions
+    return {pf.installed.split("/")[2] for pf in instructions.packaged_files()
+            if pf.installs and pf.installed.startswith(".claude/skills/")}
 
 
 class BackupFailed(ComposeRefused, OSError):
@@ -485,8 +515,11 @@ class BackupFailed(ComposeRefused, OSError):
     def __init__(self, rel: str, where: Path, err: OSError):
         self.problems = [f"{rel}: cannot back it up to {where} ({type(err).__name__}: "
                          f"{err.strerror or err}); nothing was replaced"]
-        Exception.__init__(self, "rmx install-hooks: a backup failed, so nothing was replaced:"
-                           + "".join(f"\n  {p}" for p in self.problems))
+        Exception.__init__(self, self.message("rmx install-hooks"))
+
+    def message(self, command: str) -> str:
+        return (f"{command}: a backup failed, so nothing was replaced:"
+                + "".join(f"\n  {p}" for p in self.problems))
 
 
 def backup_root() -> Path:
@@ -881,7 +914,7 @@ def _dropped(have: str, want: str) -> "list[str]":
     return [n for n in (skills_line(have) or []) if n not in (skills_line(want) or [])]
 
 
-def _forced(data: bytes, current: bytes, note: str, *, rel: str,
+def _forced(data: bytes, current: bytes, note: str, *, rel: str, kind: str = "",
             standing: "Standing | None" = None) -> Decision:
     """The ONE replace that backs the copy up first (bsd-h1c2 r1 B1, bug-391): a local edit
     under `--force`, a stale user-level command, an out-of-sync agent whose rewrite drops a
@@ -899,7 +932,7 @@ def _forced(data: bytes, current: bytes, note: str, *, rel: str,
     dropped = _dropped(cur_t, want_t)
     if dropped:
         note += (f"; it drops {', '.join(dropped)} from the `skills:` line: "
-                 f"{_bind_hint(Path(rel).stem)}")
+                 f"{_bind_hint(Path(rel).stem, dropped, composed=kind != 'core')}")
     return Decision("write", want_t.encode("utf-8"), note, backup=True, standing=standing)
 
 
@@ -942,26 +975,26 @@ def decide(kind: str, current: "bytes | None", data: bytes, force: bool, *,
                 note = " (out of sync: generated stamp rewritten)"
             if st.dropped:
                 return _forced(data, current, note + ", backed up first", rel=rel,
-                               standing=st)
+                               kind=kind, standing=st)
             return Decision("write", want, note, standing=st)
         if st.cls == STALE:
             if kind == USER_COMMAND:
                 # M2: refmatrix's own older copy, shared by every project: replaced by a plain
                 # --apply or `rmx init`, backed up as a differing user-level copy always was
                 return _forced(data, current, f" (stale {st.versions()}: replaced)", rel=rel,
-                               standing=st)
+                               kind=kind, standing=st)
             return Decision("write", want, f" (stale {st.versions()}: replaced)", standing=st)
         if not force:
             return Decision("skip", want, f" (local edit: it equals no released version; "
                                           f"{_FORCE_HINT})", standing=st)
         return _forced(data, current, " (local edit, replaced under --force)", rel=rel,
-                       standing=st)
+                       kind=kind, standing=st)
     if kind == "overlay":
         if is_generated_overlay(current):
             return Decision("write", data, " (out of sync with its overlay)")
         if not force:
             return Decision("skip", data, f" (not the generated overlay skill; {_FORCE_HINT})")
-        return _forced(data, current, " (replaced under --force)", rel=rel)
+        return _forced(data, current, " (replaced under --force)", rel=rel, kind=kind)
     if kind in ("compiled", "generated"):
         return Decision("write", data)
     if kind == "core":
@@ -974,7 +1007,7 @@ def decide(kind: str, current: "bytes | None", data: bytes, force: bool, *,
         what = {"githook": "the generated hook", "briefing": "the generated briefing"}.get(
             kind, "the packaged copy")
         return Decision("skip", data, f" (differs from {what}; {_FORCE_HINT})")
-    return _forced(data, current, " (replaced under --force)", rel=rel)
+    return _forced(data, current, " (replaced under --force)", rel=rel, kind=kind)
 
 
 def _shown(project_root: Path, target: Path) -> str:
@@ -1237,8 +1270,8 @@ def _version_tail(data: bytes) -> str:
 
 
 def class_lines(rel: str, have: str, want: str, versions: "Versions", *,
-                render_list: "list[str] | None" = None, user_level: bool = False
-                ) -> "tuple[bool, list[str]]":
+                render_list: "list[str] | None" = None, user_level: bool = False,
+                composed: bool = True) -> "tuple[bool, list[str]]":
     """(passes, lines) of `--check` for one versioned copy that differs from its render bytes
     (task-H1.c D8): `generated` (only its own `id:` or the stamp's release differs: current),
     `out of sync` (the source is current, a generated part differs; the `skills:` entries a
@@ -1265,17 +1298,26 @@ def class_lines(rel: str, have: str, want: str, versions: "Versions", *,
                     "run `rmx install-hooks --apply`")
         if st.dropped:
             line += (f"; the rewrite drops {', '.join(st.dropped)}, "
-                     f"{_bind_hint(Path(rel).stem)}")
+                     f"{_bind_hint(Path(rel).stem, st.dropped)}")
         return not fail, [line + tail]
+    # bsd-h1c2 confirm B3: a user-level hint names the commands that write the pair in THIS
+    # project kind: a composed project's `install-hooks --apply` and `rmx init` both do; an
+    # uncomposed project's `install-hooks` writes no command, so only `rmx init` does there
+    # (`tests/test_install_commands_user_level.py::test_every_user_level_hint_works` runs each)
     if st.cls == STALE:
-        # bsd-h1c2 r1 M1, M2: one hint; a stale user-level copy is replaced, backed up, by a
-        # plain `rmx init` or `install-hooks --apply`
-        how = ("`rmx init` or `rmx install-hooks --apply` backs it up and" if user_level
-               else "`rmx install-hooks --apply`")
+        # bsd-h1c2 r1 M1, M2: one hint; a stale user-level copy is replaced, backed up
+        if user_level:
+            how = ("`rmx install-hooks --apply` or `rmx init` backs it up and" if composed
+                   else "`rmx init` backs it up and")
+        else:
+            how = "`rmx install-hooks --apply`"
         return not fail, [f"  stale     {rel} {st.versions()}: an older release's copy; {how} "
                           f"replaces it{tail}"]
-    how = ("`rmx init --force` or `rmx install-hooks --apply --force`" if user_level
-           else "`rmx install-hooks --apply --force`")
+    if user_level:
+        how = ("`rmx install-hooks --apply --force` or `rmx init --force`" if composed
+               else "`rmx init --force`")
+    else:
+        how = "`rmx install-hooks --apply --force`"
     return not fail, ([f"  local edit {rel}: it equals no released version of its template "
                        f"({st.want}); {how} backs it up, then replaces it (a project's own "
                        f"change goes in a unit of its own){tail}:"]
@@ -1287,7 +1329,7 @@ def instructions_stamp(text: str) -> "str | None":
     return instructions.stamp_of(text)
 
 
-def user_level_lines(names) -> "list[str]":
+def user_level_lines(names, *, composed: bool = True) -> "list[str]":
     """`--check`'s lines for the user-level commands `names` (`save-state.md`, ...), each classed
     by its release rows and printed, never failed (`class_lines`, AC-14). Both `--check` paths
     call it."""
@@ -1310,7 +1352,8 @@ def user_level_lines(names) -> "list[str]":
         if text == templates[name]:
             lines.append(f"  generated {shown}{_version_tail(text.encode('utf-8'))}")
             continue
-        lines += class_lines(shown, text, templates[name], versions, user_level=True)[1]
+        lines += class_lines(shown, text, templates[name], versions, user_level=True,
+                             composed=composed)[1]
     return lines
 
 
@@ -1454,6 +1497,6 @@ def check(project_root: "Path | str", comp: Composition) -> "tuple[bool, list[st
                                  "compared)")
                 continue
             lines.append(f"  local     {rel}")
-    lines += user_level_lines(rend.user_commands)
+    lines += user_level_lines(rend.user_commands, composed=True)
     return ok, lines
 

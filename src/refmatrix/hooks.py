@@ -1482,7 +1482,7 @@ def _check_agents_and_commands(project_root: Path) -> list[str]:
                              "project: printed, not failed; `rmx init --force` backs it up, "
                              "then replaces it):")
                 lines += _diff_lines(rel, want, text)
-    lines += compose.user_level_lines(init_agents.USER_LEVEL_COMMANDS)
+    lines += compose.user_level_lines(init_agents.USER_LEVEL_COMMANDS, composed=False)
     return lines
 
 
