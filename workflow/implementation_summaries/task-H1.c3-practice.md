@@ -1,0 +1,215 @@
+---
+gmd: "0.1"
+id: impl-task-H1.c3-practice
+title: "H1.c3: practice packs (D9-D14), bug-408 folded, bug-400 by B2's test; the one-path build with the early look's ACs"
+tags: [implementation-summary, plan-32, h1, practice, compose, install-hooks, bug-408]
+metadata:
+  node_type: implementation-summary
+  created: 2026-11-30
+  author: build-h1c3 (ch-builder)
+---
+
+# H1.c3: practice packs {#root}
+
+rel: implements -> [[task-H1.c-composition-and-detection#c3]]
+rel: implements -> [[task-H1.c-composition-and-detection#early-look-c3]]
+rel: derives-from -> [[agent-brief-build-h1c3]]
+rel: depends-on -> [[impl-task-H1.c2-replace-safely]]
+
+One path (L355), with L369's early look. The clone is `refmatrix-h1c3` and the branch is
+`task-H1.c3-practice`. It merges master `4027565a` (as `9592027d`) and fix-0900-b2 `e1e876a1`
+(as `b14fccd5`): c3 builds bug-408 and AC-38 on B2's git-hook table.
+
+Test-first commits:
+
+- `cdd387e9`, `27029caa`, `da17caa4`: the step-3 stop.
+- `11e1d0bc`, `ad931abc`: the early look's ACs.
+
+Change commits:
+
+- `571ecb62`: the change.
+- `ea39af16`: this checkout's generated copies.
+- `a300e13e`, `a7a6f4b7`, `e00cbeeb`: fixes found by the GREEN runs.
+
+{#lead}
+
+## What changed {#changed}
+
+- **`src/refmatrix/practices.py` (new).** It holds:
+  - the slot contract (D9);
+  - the selection of packaged and local packs (D10, `selection_problems`);
+  - the stance, through `with_stance` for agents and `claude_md` for `CLAUDE.md`'s region (D11);
+  - `resolve`, which checks each active pack, applies the project's `rel: supersedes` and
+    `rel: amends` by kind, and fills `{{param}}` from the selected stacks' `supplies:`
+    (D12, D13);
+  - the D14 lines, all printed through `PRACTICE_LINES`;
+  - `practice_lines(root, raw)`, the SessionStart line;
+  - `announced(hooks)`, which judges "not announced" on the rendered hook block (S2).
+
+  Two rules shape the uncomposed project:
+
+  - It has every packaged pack active, as I1.c left it.
+  - Its `CLAUDE.md` is never touched (S1).
+  - The two-packs-in-one-slot rule judges a selection only, so it does not apply there.
+
+- **`instructions`.**
+  - `needs` joins the unit keys.
+  - `PRACTICE_EDGE_RE` reads a unit's edge.
+  - `_validate_amendment` holds a deny's amendment to `unless`, `match`, `who`, `where` and
+    `when` (an `event` or a `tool` is refused as "use supersedes"; a `prefilter` or a `mode` is
+    refused by name). A text amendment carries no bind. A check's amendment carries `run`.
+  - `load_layers(practices=, stacks=)` loads local packs and calls `practices.resolve`.
+  - The compiled file records `practices: [{name, source}]` in both kinds.
+  - A check's `exception` reaches the compiled entry.
+  - `practice_lines` is the entry point for `rules_fire`.
+- **`checks`.** An exception test that exits 0 skips its check (outcome `skipped`, the reason
+  naming the amendment). The skip is counted in `Report`/`as_dict` and printed by
+  `format_report`. An exception that exits non-zero, cannot start, or times out never skips.
+- **`compose`.**
+  - `load` takes local pack names, refuses a local pack named like a packaged one, and selects
+    tdd by default only where the release ships it.
+  - `render` passes the selection and the stacks' `supplies:` to the loader, puts the stance at
+    each rostered agent's marker, and renders `CLAUDE.md` as kind `claude-md`.
+  - `decide` rewrites the `claude-md` region. Inserting the pair goes through `_forced`, so the
+    file is backed up first.
+  - `check` compares the region only, prints the D14 lines and returns the compiled bytes.
+  - `remove_orphans` is B2's.
+- **`hooks`.**
+  - `compiled_of` and `wants_commit_msg` decide the commit-msg hook at `install` and at both
+    `--check` legs (bug-408).
+  - The practice lines print in both kinds.
+  - `--apply` and `--check` print not-announced, judged on the rendered block.
+- **The tdd pack.**
+  - `practice.md` 1.1.0 has D9's slot map (AC-31) and one anchor per unit (M6).
+  - `stance.md` 1.0.0 holds a neutral test-first text; its final text waits on Q144 (AC-30).
+  - The VERSIONS rows were appended by `scripts/template-versions.py`.
+- **This checkout.** The clone's dev code (`compose.write_files`, throwaway HOME) re-rendered:
+  - every agent, with the stance;
+  - the compiled file, with the practices record;
+  - `CLAUDE.md`'s `#practice-stance` region. I placed the pair by hand.
+
+{#changed-body}
+
+## The ACs and their seen-failing E lines {#acs}
+
+| AC | test | seen failing (log, E line) |
+|---|---|---|
+| 16 | `test_instruction_units.py::test_apply_refuses[practice-*]` | A `cdd387e9`: `stderr names none of [.../.claude/practices/fixp/practice.md]`. At base a local pack is unknown, so this cannot be told from "contract unenforced"; AC-32's packaged cases can (below) |
+| 17 | `test_composition.py::test_practice_selection[fixture,none,local]` | B `cdd387e9`: `the compiled file does not record the active pack and its source: None`; `--apply with practices ['fixp'] exited 1` |
+| 18 | `test_composition.py::test_stance[pair,no-pair,no-file,agent-edited,claude-md-edited]` | B `cdd387e9`: `.claude/agents/fixrole.md does not hold the stance at its marker: []` |
+| 19 | `test_instruction_units.py::test_practice_amendments[*]` | C `27029caa` / D `da17caa4`: `M20: the superseded fixp-deny is still compiled`; `--apply refused amended-deny` (`bind[0] needs an event`); `stderr does not name the rule (event / tool / fire / no-such-unit / practice-tdd)`; `--apply accepted refused-supersede-other-kind` |
+| 20 | `[check-exception]` (JSON) and `[check-exception-text]` (strict xfail, 29.5) | C: `the exception exited 0, yet the run failed` |
+| 21 | `test_practice_parameters[*]` | C: `--apply refused a unit with needs:` (`unknown key: needs`) |
+| 22, 29 | `test_hook_wiring.py::test_practice_none_line[*]`; `test_instruction_units.py::test_practice_lines[*]` | red2-B `11e1d0bc`: option-off `--apply and --check do not both say not announced`; red2-A: `AttributeError: ... no attribute 'practice_lines'`. startup, resume and pretooluse-only are strict xfails until 29.5 (amendment 2) |
+| 23, 24 | `test_hooks_reproducible.py::test_commit_msg_rendered_in_every_kind[*]`; B2's `[composed-missing]` with no xfail | red2-A: `bug-408: --apply --instructions wrote no commit-msg hook in a composed-empty project ...` (both composed kinds, both cases) |
+| 25 | `test_commit_msg_one_rule[source, plant-composed-leg-no-input]` | red2-A: `a git-hook leg decides commit-msg on no compiled bytes: ['line 979: ...', 'line 1594: _check_git_hooks with no commit_msg', ...]` |
+| 27 | B2's `test_every_git_hook_hint_works[*-missing]` (my duplicate cases dropped) | `b2-red-507129da`: `bug-400: the missing line names ... --force` |
+| 28 | `test_stance[uncomposed-*]` | red2-B: `the uncomposed compiled file does not record its packs as packaged: None` |
+| 31 | `test_practice_tdd_names_its_slots` | red2-A: `practice.md's slot map is not D9's: None` |
+| 32 | `test_apply_refuses[practice-packaged-*]`; `test_practice_packs_hold_their_contract[packaged, plant-*]` | red2-A: `--apply accepted a bad unit (practice-packaged-slot-missing)`; `a packaged pack breaks the slot contract: ['tdd: practice.md has no practice.slots map']` |
+| 33 | `[check-exception-not-taken]` (FIXP-CHECK-TEXT, no skip line, the exception never a check of its own) | passes at base (control) |
+| 34 | `[refused-prefilter, -mode, -text-over-size, -not-practice, amend-fixture-fails]` | red2-A: `stderr does not name the rule (prefilter / mode / size / practice)`; `--apply refused amend-fixture-fails` |
+| 35 | `test_practice_selection[fixture]` empty-slot lines | red2-B (the compiled record fails first in that case) |
+| 36 | `test_practice_parameters` through `u.fire_dispatch` and the sidecar | red2-A (`unknown key: needs`) |
+| 37 | `test_stance[backup-fails]`; `_project_files` adds `CLAUDE.md` | red2-B: `a failed backup was ignored` |
+| 38 | `test_composition.py::test_every_practice_hint_works[kind-cls]`; `test_practice_hint_guard[*]` | red2-B: `the stance-missing-file plant did not print one stance-missing-file line` |
+| M1, M3 | `[practice-stance-multibyte]`, `test_stance[to-none]` | red2-A, red2-B |
+
+Logs `h1c3-red2-11e1d0bc-A` (47 failed, 57 passed) and `-B` (18 failed, 56 passed, 3 xfailed)
+are in the clone's `workflow/review-output/`. Not built: AC-26 and AC-30, which wait on Q144.
+{#acs-body}
+
+## Install note {#install-note}
+
+bug-408 turns on I1.e's commit-time checks in every composed project where the instructions
+option is on and a check is compiled. This repo is such a project (`roster: all`,
+`instructions` on).
+
+- After this merges, `rmx install-hooks --check` in the dev tree fails with
+  `missing .git/hooks/commit-msg` until an `--apply` writes the hook.
+- Once written, the hook runs these 11 compiled checks, by event:
+  - commit: `fixed-is-reachable`, `gmd-lint`, `impressions-cap`, `no-local-mcp`,
+    `question-cell`, `pop-in-commit`, `registry-row`;
+  - merge: `never-red`, `seen-failing`, `self-audit-section`;
+  - release: `open-findings`.
+- The lead announces this to the user before that install. That is I1.e D3's approved
+  behaviour.
+
+{#install-note-body}
+
+## Wiring after 29.5 {#wiring-after-295}
+
+Amendment 2, ruling (d): two cli.py-only additions wait for 29.5's move of cli.py into its
+package. Each case that needs them is a strict xfail naming the amendment.
+
+1. **`rules_fire`'s SessionStart branch.** It needs
+   `lines += instructions.practice_lines(root, raw)` after the failure report. Strict xfails:
+   `test_practice_none_line[startup, resume, pretooluse-only]`.
+2. **`rules_check`'s text report.** It rebuilds a `checks.Report` from the verb's `failed` and
+   `passed` only, so a skipped check (D12's exception) is missing from the text report. It
+   needs about 2 lines: `+ [checks.Result(id=s["id"], ..., outcome=checks.SKIPPED,
+   why=s["why"]) for s in res.get("skipped", [])]`. The verb and `--json` already carry it.
+   Strict xfail: `test_practice_amendments[check-exception-text]`.
+
+{#wiring-after-295-body}
+
+## Self-audit {#self-audit}
+
+```text
+1 real:     throwaway project, the clone's dev rmx, throwaway HOME (scratchpad c3smoke/):
+            - roster all: --apply inserted the stance under CLAUDE.md's first heading, backed up
+              to rmxhome/backups/instructions/.../CLAUDE.md; --check rc 0 with
+              "practice  tdd (packaged: ...)" and "slot test-authoring empty".
+            - practices []: the region emptied; "practice: none ..." and "not announced" from
+              --apply and --check; the tdd skills removed as orphans.
+            - a local pack whose stance holds a heading: --apply rc 1,
+              ".claude/practices/mine/stance.md: stance holds a heading ..."; fixed, rc 0, the
+              stance in ch-builder.md and CLAUDE.md.
+2 wiring:   every AC enters through `rmx install-hooks --apply/--check`, `rmx init`,
+            `rmx rules check` (--json now) or the generated dispatcher (`u.fire_dispatch`,
+            AC-19, AC-36). practice_lines is unit-tested until rules_fire calls it (29.5).
+3 census:   the commit-msg rule: install (compiled_of), the uncomposed and the composed --check
+            legs, the two refusal legs (commit_msg=False: nothing rendered); guarded by
+            test_commit_msg_one_rule. The c3 lines naming `rmx`: CLAUDE.md missing / no pair /
+            differs, all in PRACTICE_LINES; guarded by test_practice_hint_guard. Loader
+            callers: compose.render (composed) and hooks._check_artifacts /
+            render_artifacts (uncomposed), both through load_layers.
+4 bound:    no daemon, no retry. New subprocesses: the check exception (one sh -c bounded by
+            the check's own limit), and `run_fixtures` of the merged deny (fixtures' bounded
+            git). Worst case per check: two runs of RMX_CHECK_TIMEOUT_S.
+5 busy:     nothing here calls the daemon or the hub; busy or down changes nothing.
+6 guard:    two-packs rule on a selection: test_apply_refuses[practice-two-fill-one-slot];
+            the merged deny must still fire: [refused-no-packaged-fire]; claude-md insert
+            backs up first: test_stance[no-pair], [backup-fails].
+7 loud:     forced a bad stance (rc 1, the file and the rule on stderr); a failed CLAUDE.md
+            backup -> rc 1, "a backup failed, so nothing was replaced" (test_stance[backup-fails]).
+            An unreadable CLAUDE.md is a named refusal in compose.render; a compiled file that
+            cannot be read raises ValueError in practice_lines (counted by the dispatcher
+            wrapper once wired).
+8 handoff:  AC-26, AC-30 -> Q144 (the lead). The two cli.py lines -> #wiring-after-295
+            (amendment 2). Local pack SKILLS are compiled but not installed into
+            .claude/skills/ -> not built, open (#open).
+9 measure:  "11 checks turned on" counted from this checkout's compiled file (kind check);
+            false would read a different set at the dev tree's --apply.
+10 power:   [[#acs]] lists each new test's E line at its test-first sha; the guards plant
+            must-fail cases (plant-composed-leg-no-input, plant-bypass,
+            plant-class-without-plant, plant-slot-missing / unit-in-no-slot / no-anchor).
+            Mutations M16-M24 were not run as a loop (L355's one path).
+```
+
+{#self-audit-body}
+
+## Open items {#open}
+
+- **AC-26 (bug-407) and AC-30 (the stance text)** wait on Q144. tdd's `stance.md` holds a
+  neutral test-first text until then. Changing it needs a new VERSIONS row.
+- **The two cli.py lines** ([[#wiring-after-295]]) come after 29.5's merge.
+- **Local pack skills.** A local pack's `skills/<id>/SKILL.md` units compile, but they are not
+  copied into `.claude/skills/` (Claude Code reads only there). The fixture local pack holds
+  triggers only. A registry row is needed (id from the lead).
+- **M2 and M4's two-binds / more-match-pairs cases** are not written as tests. The merge code
+  handles both (each bind of the target; new match keys only).
+- **The merge order.** This branch carries fix-0900-b2. When B2 lands on master, the later
+  master merge is a no-op for it; the bug-406 and bug-400 rows move to `fixed` there.
+
+{#open-body}
