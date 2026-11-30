@@ -18,7 +18,7 @@ Moved out of [[plan-of-plans]] on 2026-11-26 (the user, 2026-11-26: "we need to 
 ## Questions {#questions}
 
 
-Next id: **Q123**. Open: none (Q122 answered). Each reply that asks anything ends with the ids still open.
+Next id: **Q142**. Open: none (Q141 answered, L367). Each reply that asks anything ends with the ids still open.
 
 | id | asked | question | options (lead's recommendation first) | status |
 |---|---|---|---|---|
@@ -94,4 +94,5 @@ Next id: **Q123**. Open: none (Q122 answered). Each reply that asks anything end
 | Q138 | 2026-11-29 | plan-24 revision (row 16): Agent, SendMessage and MCP calls on the STM ring ([[plan-24-mod-transport#q-ring]]) | (a) textless (tool name only) on both transports, as U1 D2c (L255); (b) the mod stores a capped prompt and string arguments | answered: ring textless + a full-text log keyed by tool_use_id, L361 |
 | Q139 | 2026-11-29 | plan-24 revision (row 16): The handoff on the mod path ([[plan-24-mod-transport#q-handoff]]) | (a) C1's pointer, read gate, pull marker, reminder, the PreCompact save and 10.3's marker stay shell entries; (b) move them in 24.6 | answered (a), L361 |
 | Q140 | 2026-11-30 | plan-24 (`#open`): with the plugin named `rmx` (L361), the mod's MCP tools are listed under `mcp__rmx__`, not `mcp__refmatrix__`. What is the tool name form? Specs 24.4 and 24.8 are written on (a); 24.8 sweeps every `mcp__refmatrix__` name in the commit that removes `.mcp.json` | (a) `mcp__rmx__context`: the verb registered without its `rmx_` prefix, as the user ruled for agents (the namespace keeps it unique); verbs keep their names in VERBS, the CLI and other MCP clients; (b) `mcp__rmx__rmx_context`: the verb name unchanged | answered (a), L364 |
+| Q141 | 2026-11-30 | The user: "we should record process/session_ids of subagents after their launch so we can keep track of them after a clear or restart". Today recall finds agents only by parsing the parent transcript at save-state (`handoff.read_agents_in_flight`, newest 12, no agent transcript path, clone or brief); Claude Code already writes `<session>/subagents/agent-<id>.jsonl` + `.meta.json`. Subagents are in-process (no pid of their own; they die on restart, not on /clear). When is the launch record built? | **(a, rec)** now, as a pre-mod queue row (small, hook runtime so one ch-bsd pass): a generated PostToolUse hook on `Agent` appends one row per launch to `.refmatrix/agents/launches.jsonl` (parent session, tool_use_id, name, type, agent_id, agent transcript path, brief and clone named in the prompt); SubagentStop closes it; recall-state lists every open row across sessions with its transcript's last activity (bug-396's stall shows); the lead records by hand until it ships; (b) post-mod (the mod's hooks); the lead records by hand meanwhile; (c) by hand only, in each brief's `#dispatch` section | answered (a), no ch-bsd pass: L367 |
 {#questions-table}

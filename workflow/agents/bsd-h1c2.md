@@ -70,3 +70,51 @@ Points the lead wants checked, beside your own:
   report file; the lead persists it. Box: 120 minutes; report when done or when blocked.
 
 {#rules-body}
+
+## Amendments after dispatch {#amendments}
+
+The lead's messages to this agent after its brief, verbatim, oldest first.
+
+### Amendment 1, 2026-11-30T00:53:35.169Z {#amendment-1}
+
+```text
+Lead: report persisted as workflow/bullshit/2026-11-29-1630-h1c2-r1-cf013d9a.md (id bsd-h1c2-r1-cf013d9a), OPEN rows h1c2-r1-B1/B2/S1/S3, the PATTERN file write-outside-the-preflight, last_run line; I added test_template_versions to the repo-guards memory (S3). build-h1c2 is fixing B1 (bug-391), B2 (bug-392), S1-S4 and M1/M2 in its branch. Stand by: when it reports, I'll send you its head for ONE confirm by probe (your consU2/consU3/consA/consA2 probes), scoped to B1/B2/S1 plus anything BULLSHIT in the fold's diff.
+```
+
+### Amendment 2, 2026-11-30T02:24:54.194Z {#amendment-2}
+
+```text
+Lead: build-h1c2's fold is at ad9d1675 (branch task-H1.c2-replace-safely, /Volumes/littlebig/refmatrix-h1c2; fix 90058036, tests fe82d4bd, rows ad9d1675). Fetch it read-only into your clone and run your ONE confirm: B1 (consU2 `rmx init --force` keeps the own id and names the dropped preload; consA's local-edit sibling), B2 (consU3 / consA2 with backups/commands a file: a clean refusal before any write, nothing replaced), S1's text (release-deploy step 6, #d8, the user-level --check line), plus anything BULLSHIT in the fold's diff (3d... no: cddfb8fb..ad9d1675 beyond the master merge 3bcf3d38). Note the fold also changed cli.py (compose.uncomposed_init_targets), added `compose._forced` and the WriteOutsidePreflight runtime guard, `template-versions.py --history`, and made an unmarked hook at a refmatrix name a failing local edit (bug-394; the builder surveyed the 9 store repos: none has one). Report as text: the confirm result, any BULLSHIT, and a GO / NO-GO for the H1.c2 merge.
+```
+
+### Amendment 3, 2026-11-30T02:25:01.341Z {#amendment-3}
+
+```text
+Lead, correction to the range in my last message: the fold's diff is cf013d9a..ad9d1675, excluding what the master merge 3bcf3d38 brought (read it as `git diff 3bcf3d38..ad9d1675` for the fold's own changes). Ignore the "3d... / cddfb8fb" text.
+```
+
+### Amendment 4, 2026-11-30T02:37:29.485Z {#amendment-4}
+
+```text
+Lead: your confirm is persisted (4ffa77b6: the report's #confirm and #b3; OPEN h1c2-c-B3). I ruled fix (a), text per project kind, plus the follow-the-hint test, and folded both MEH. build-h1c2 is on it. Stand by for ONE confirm by probe on B3's fix (f-U6 and the composed case). B1/B2/S3 close at the merge.
+```
+
+{#amendments-body}
+
+## Resume point at save time (2026-11-29 23:3x PST) {#resume-point}
+
+Standing by for B3's fix. The fix is `123b9f66` in `/Volumes/littlebig/refmatrix-h1c2` (RED
+`8c5fea6f`); the branch head is `5a68dac9` (`9fdfe033` test data, `5a68dac9` summary only). A fresh ch-bsd re-dispatched from this file runs the **one confirm by probe** of B3
+(OPEN `h1c2-c-B3`) on head `5a68dac9`: every user-level `--check` hint followed, in a
+composed and an uncomposed throwaway project, turns its line current; the fold's diff since
+`ad9d1675` has no new BULLSHIT. GO or NO-GO as text to team-lead. No other pass.
+
+{#resume-point-body}
+
+## Dispatch record {#dispatch}
+
+| launched | parent session | agent id | type | agent transcript |
+|---|---|---|---|---|
+| 2026-11-29T23:55 PST | `32c160d3-bbbe-4d52-a5bb-d3af4478aac1` | `absd-h1c2-4a048bc3b169db9f` | ch-bsd (in-process teammate) | `/Users/tholley/.claude/projects/-Users-tholley-claude-tools-refmatrix/32c160d3-bbbe-4d52-a5bb-d3af4478aac1/subagents/agent-absd-h1c2-4a048bc3b169db9f.jsonl` |
+
+{#dispatch-body}
