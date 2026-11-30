@@ -1,0 +1,88 @@
+---
+gmd: "0.1"
+id: agent-brief-build-h1c3
+title: "Brief: build-h1c3, H1.c3 practice packs (D9-D14, AC-16..22), the composition owner (L370), early ch-bsd look after the test-first commit (L369)"
+tags: [agent-brief, ch-builder, h1c, compose, practice, deploy-path]
+metadata:
+  node_type: brief
+  created: 2026-11-30
+---
+
+# build-h1c3: practice packs {#root}
+
+rel: depends-on -> [[agent-brief-build-h1c2]]
+
+You are the composition area's builder for this release (L370): H1.c3 now, and any fold or
+finding in compose / the install path while you live. One path (L355): you write the tests and
+the change, each test seen failing first by its E line; the lead reads the diff. H1.c3 is a
+critical path (L357): its D14 line is printed by the SessionStart dispatcher entry (hook
+runtime) and it writes project trees through `install-hooks` / `rmx init` (deploy path). So,
+under L369, the tests come first and **you stop after the test-first commit**: the lead runs an
+early ch-bsd look at the spec plus those tests, scoped to this task, and sends you its findings
+as acceptance criteria. Then you build. One ch-bsd pass on the code follows before the merge.
+{#lead}
+
+## Where {#where}
+
+- Clone `/Volumes/littlebig/refmatrix-h1c3`, branch `task-H1.c3-practice`, base master
+  `a91039ba` (lane group A). Commit only there. Merge master in with
+  `scripts/merge-master.sh <clone>` when master moves, after `git -C <clone> fetch origin` and
+  a fast-forward of the clone's local `master` (bug-402: the script does not fetch).
+- **Do not edit `src/refmatrix/cli.py`**: 29.5 moves it into a package in parallel (its window,
+  R9). If c3 needs a CLI change, stop and report.
+
+{#where-body}
+
+## What to build {#build}
+
+- The spec: [[task-H1.c-composition-and-detection#c3]] (D9 to D14) and
+  [[task-H1.c-composition-and-detection#ac-c3]] (AC-16 to AC-22), plus the `#files` rows for c3
+  (`practices.py` new, `instructions.py`, `hooks.py`, `templates/practices/tdd/stance.md`, this
+  repo's `CLAUDE.md` stance region, the named test files). Read the whole H1.c file first.
+- The notes of the builders before you: `workflow/implementation_summaries/task-H1.c1-composition.md`
+  and `task-H1.c2-replace-safely.md` (its `#fold-confirm-2` census of hint texts and bug-401's
+  fixture helpers `version_above` / `newer_pair` in `tests/instruction_units_support.py`: never
+  plant an absolute version of a real template).
+- **Fold bug-400** (yours as the area owner): `hooks._check_git_hooks`' missing-`commit-msg` line
+  names `--apply --force`; plain `--apply` writes it. The line names `install-hooks --apply`, and
+  a test follows the hint on a project missing `commit-msg` beside a local-edit copy that must
+  survive (PATTERN hint-route-not-followed's class fix: every hint you add or touch is followed
+  by a test in each project kind where it prints).
+- Extend existing test files (CLAUDE.md `#test-discipline`); each guard has a planted must-fail
+  case. Any new template file gets its `VERSIONS.json` row via `scripts/template-versions.py
+  --append`; `tests/test_hooks.py::test_template_versions` guards it.
+
+{#build-body}
+
+## Steps {#steps}
+
+1. Orient (below). 2. Write every AC's test, commit, run them on a lane and record each E line
+(the tests fail for the reason they name). 3. **Stop and report** the test-first sha and the E
+lines; wait for the lead's message with the early look's ACs. 4. Build, test, verify set.
+5. Summary and report.
+
+{#steps-body}
+
+## Rules and report {#rules}
+
+- **Orient first:** a memory recall on practice packs / compose / install-hooks hints, context
+  lookups on `compose.py`, `hooks.py`, `instructions.py`, and a bug-registry search by mechanism
+  (`generated-config` family; bug-387, bug-391..394, bug-400, bug-401). Name what you found.
+- Read-only against every live store; lookups via
+  `/Users/tholley/claude_tools/refmatrix/scripts/rmx-master` read verbs or the read-only MCP
+  tools; never export `REFMATRIX_ROOT`; never run `rmx sync/ingest/memory add|forget/daemon/hub`;
+  never search the filesystem from `/`. A dev-code `install-hooks` / `rmx init` runs only in your
+  clone or a throwaway project, with a throwaway HOME and `REFMATRIX_ROOT` unset. Avoid
+  `cd "$VAR"` (a window-1 ask stalls a background agent until the user answers).
+- Tests only through `scripts/lane-mini.sh` / `lane-local.sh` (group A) on committed shas, at
+  most 2 in flight, never slot 7. Verify set: the H1.c test files, every importer of a module you
+  change, the nine repo guards and `test_template_versions`. Lane notices often do not reach
+  agents: watch your log files yourself with a deadline. `./scripts/lint-gmd.sh` with
+  `RMX_DEV_PYTHON`: 0/0.
+- Write `workflow/implementation_summaries/task-H1.c3-practice.md` (GMD) with the self-audit
+  answers (`self-audit` skill). Bug rows only under ids the lead gives.
+- Report as text (your final message, and at the step-3 stop): head sha, each AC with its test
+  and seen-failing E line, verify tallies with log names, open items. Box: 60 minutes to the
+  step-3 stop; 180 minutes for the build after it.
+
+{#rules-body}
