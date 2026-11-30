@@ -428,6 +428,15 @@ handoff-without-sibling-ac). {#early-look-c3-lead}
 - **AC-38 (S11):** every c3 line naming `rmx …` prints through b2's `GIT_HOOK_LINES`-style table
   (AC-B2c) and is followed literally in both kinds until it turns current; a line printed around
   the table fails the source guard.
+- **AC-39 (bug-413, from bsd-0900's B2 confirm):** `_CENSUS_CASES` gains an unpreflighted-orphan
+  case: `compose.remove_orphans` called with no preflight raises `WriteOutsidePreflight` and the
+  file stays; deleting the `_PREFLIGHTED` check fails it.
+- **AC-40 (bug-414):** the PATTERN `#census` AST scan becomes a ratchet test: today's untabled
+  hint-printing functions are allowlisted by name, any new one fails; the install-hooks / init
+  hint functions it names next get their tables in this task.
+- **AC-41 (bug-415):** `preflight_targets` records an orphan as preflighted only for the force it
+  was checked under; a skipped edited orphan is not swept by a later forced call without its
+  writability check (a planted two-force sequence fails today).
 - **MEH (bug rows, the builder's):** M1 multibyte 600 B cases; M2 the amendment's own fire
   envelope; M3 active → `[]` empties the region; M4 gone/inactive targets, two binds, more match
   pairs; M5 drop the duplicate hint cases; M6 in AC-32's guard.
