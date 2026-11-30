@@ -938,9 +938,9 @@ _GIT_KINDS = ("uncomposed", "composed")
 _OTHER_EDIT = Path(".claude") / "skills" / "self-audit" / "SKILL.md"
 _HINT_RE = _re.compile(r"`(rmx [^`]+)`")
 _MARKED = "#!/usr/bin/env bash\n# refmatrix: {what}\nrmx sync >/dev/null 2>&1 || true\n"
-# a composed project renders no commit-msg hook (hooks.install reads the uncomposed artifacts),
-# so the `missing` class cannot be planted there
-_COMPOSED_NO_COMMIT_MSG = "bug-NNN"
+# bug-408: a composed project renders no commit-msg hook (hooks.install reads the uncomposed
+# artifacts), so the `missing` class cannot be planted there until H1.c3 fixes it
+_COMPOSED_NO_COMMIT_MSG = "bug-408"
 
 
 def _git_line_re(template: str) -> "_re.Pattern":
