@@ -1745,13 +1745,14 @@ _INSTALL_MODULES = ("compose.py", "hooks.py", "init_agents.py")
 _WRITERS = {
     "compose.py": {"place": "the one writer: preflighted targets only (D8)",
                    "save": "Backup.save, the backup itself",
-                   "write_files": "the orphan sweep: preflighted orphans only"},
+                   # bsd-0900 r1 B2 (bug-406): the sweep left write_files for one function
+                   # that write_files and the git hooks share
+                   "remove_orphans": "the orphan sweep: preflighted orphans only"},
     "hooks.py": {"record_flags": "the flags file (generator state, not a D8 artifact)",
                  "_install_claude_hooks": "settings.json (the generated hook block)",
                  "_install_agent_env": "~/.claude/agent-bashrc.sh and settings env",
                  "_reap_claude_hooks": "settings.json, rmx entries reaped",
-                 "_remove_stale_sidecar": "the wholly generated sidecar, removed",
-                 "_install_git_hooks": "the marked commit-msg the render no longer has, removed"},
+                 "_remove_stale_sidecar": "the wholly generated sidecar, removed"},
     "init_agents.py": {},
 }
 _WRITE_CALLS = ("write_text", "write_bytes", "unlink", "rmdir", "chmod", "rename", "replace",
