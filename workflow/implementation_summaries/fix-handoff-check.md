@@ -62,8 +62,12 @@ judges only rows that newly read `fixed`, so no old row blocks a commit. The rep
 ## bug-418 {#bug-418}
 
 seen-failing (R057) now reads each naming line's error and fails a test whose every naming
-line gives none (`E none`, `E -`, an empty E, a table row whose error cell is `-`), unless
-that line names a mutant, its commit sha and a `.log`. A renamed or xfail entry keeps its own
+line gives none, judged by the E text's first word (`none`, `n/a`, `nothing`, `passes`, a
+dash, empty), so prose after it ("E none: a transition guard ..., passes at the base by
+design", 89078c41) does not count. The exception is a line that names a mutant, a hex token
+that is a commit of the repo judged, and a `.log` present under `workflow/review-output/` at
+the commit judged. Both were folded after bsd-0900's confirm of B3 (NO-GO at `957dcb2e`), test
+first at `a156fddd`. A renamed or xfail entry keeps its own
 pass. The tdd pack's `seen-failing.md` text does not state the mutant exception; that file is
 in H1.c3's set, so it is a question to the lead, not an edit here. {#bug-418-body}
 

@@ -980,12 +980,17 @@ def _table_row_with_e_line(line: str, node: "re.Pattern") -> bool:
 
 # bug-418 (rule 7, bsd-0900 B3): an E text that names no error. B3's transition guard was
 # entered `E none` and never seen failing; the check took any text after `E` as an error.
-_NO_ERROR = frozenset({"", "none", "-", "--", "\u2014", "\u2013", "n/a", "na", "nothing",
-                       "no error", "passes", "passed"})
-# The exception: the same line names the mutant commit the test failed on, and its log.
+# Judged by the E text's FIRST WORD (bsd-0900's confirm of B3, NO-GO at 957dcb2e): prose after
+# it ("none: a transition guard ..., passes at the base by design", 89078c41) is no error.
+_NO_ERROR_RE = re.compile(
+    r"(?i)[`'\"]*(?:none|n/?a|nothing|passe[sd]|no error|[-\u2013\u2014]+)(?![\w/])")
+# The exception: the same line names the mutant, a commit of the repo judged that it failed on,
+# and that run's log present under workflow/review-output/ at the commit judged (not three
+# tokens: "not a mutant run; deadbeef; see verify.log" passed the token match).
 _MUTANT_RE = re.compile(r"(?i)\bmutant\b")
 _HEX_RE = re.compile(r"(?<![0-9A-Za-z])[0-9a-f]{7,40}(?![0-9A-Za-z])")
-_LOG_RE = re.compile(r"\S+\.log\b")
+_LOG_RE = re.compile(r"[\w./-]+\.log\b")
+REVIEW_OUTPUT_DIR = "workflow/review-output/"
 
 
 def _error_text(line: str, node: "re.Pattern") -> "str | None":
@@ -1005,14 +1010,25 @@ def _error_text(line: str, node: "re.Pattern") -> "str | None":
 
 
 def _names_no_error(text: "str | None") -> bool:
+    """Does an E text give no error? Empty, or its first word is a no-error word."""
     if text is None:
         return False
-    first = re.split(r"[;,(]| at base| \u2014 ", text, maxsplit=1)[0]
-    return first.strip().strip("`'\".:").lower() in _NO_ERROR
+    return not text.strip() or _NO_ERROR_RE.match(text.strip()) is not None
 
 
-def _names_mutant_and_log(line: str) -> bool:
-    return bool(_MUTANT_RE.search(line) and _HEX_RE.search(line) and _LOG_RE.search(line))
+def _names_mutant_and_log(env: _Env, line: str) -> bool:
+    """The line names a mutant, a hex token that is a commit of `env.repo`, and a `.log` that
+    exists under workflow/review-output/ at the commit judged (the index while it is made)."""
+    if not _MUTANT_RE.search(line):
+        return False
+    if not any(_rev(env.repo, h) for h in _HEX_RE.findall(line)):
+        return False
+    for log in _LOG_RE.findall(line):
+        rel = (log if log.startswith(REVIEW_OUTPUT_DIR)
+               else REVIEW_OUTPUT_DIR + log.rsplit("/", 1)[-1])
+        if env.new(rel) is not None:
+            return True
+    return False
 
 
 def builtin_seen_failing(env: _Env) -> "list[str]":
@@ -1047,7 +1063,7 @@ def builtin_seen_failing(env: _Env) -> "list[str]":
             empty = [ln for ln in named
                      if _names_no_error(_error_text(ln, node))
                      and not re.search(r"\b(?:renamed|xfail)\b", ln)
-                     and not _names_mutant_and_log(ln)]
+                     and not _names_mutant_and_log(env, ln)]
             if not named:
                 problems.append(f"{path}::{m.group(1)} is added in this merge and is not named "
                                 "with its E line (`<file>::<test> E <error>`) in the merge "
