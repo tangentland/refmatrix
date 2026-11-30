@@ -833,19 +833,24 @@ def _unreadable_import_is_noted() -> None:
 def _hook_failures_are_counted() -> None:
     """S4 (bsd-i1b3 r1): task-I1.b3 risk 7 names `rmx telemetry --context` as a loud point for
     the dispatcher's failures, so the `instructions` view reports `<store>/hook_failures.jsonl`.
-    The file holds three rows in the wrapper's shape (two dispatcher, one capture). JSON:
+    The file holds four rows in the wrapper's shape (two dispatcher, one capture, one of the
+    subagent launch ledger's entry, kind `agents`: Q141, L367). JSON:
     `instructions.hook_failures` is an object (lead ruling on RED's trap (a), 2026-11-26:
-    `{rows, dispatcher, capture, unreadable_lines, last, last_cause}`) with `rows == 3`,
-    `dispatcher == 2`, `capture == 1`. Text: one line naming hook failures (`hook failures:` or
-    `hook_failures`) followed by the count 3.
-    `7b6c8bef`: the view does not read the file."""
+    `{rows, dispatcher, capture, agents, unreadable_lines, last, last_cause}`) with
+    `rows == 4`, `dispatcher == 2`, `capture == 1`, `agents == 1` (an `agents` row is not a
+    dispatcher failure). Text: one line naming hook failures (`hook failures:` or
+    `hook_failures`) followed by the count 4.
+    `7b6c8bef`: the view does not read the file. `9d46ac76`: the `agents` row counts as a
+    dispatcher failure."""
     root, _proj = iu.sandbox()
     rows = [{"ts": 1764140000, "hook": "rules fire PreToolUse", "kind": "dispatcher", "exit": 1,
              "stderr": "Error: compiled table unreadable"},
             {"ts": 1764140060, "hook": "rules fire PreToolUse", "kind": "dispatcher", "exit": 2,
              "stderr": "Error: No such command 'rules'."},
             {"ts": 1764140120, "hook": "focus hook tool", "kind": "capture", "event": "tool",
-             "exit": 1, "stderr": "PermissionError: stm"}]
+             "exit": 1, "stderr": "PermissionError: stm"},
+            {"ts": 1764140180, "hook": "handoff agent launch", "kind": "agents",
+             "event": "launch", "exit": 1, "stderr": "PermissionError: agents"}]
     (root / "hook_failures.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows),
                                               encoding="utf-8")
     j = iu.telemetry_context(root, json_format=True)
@@ -855,11 +860,11 @@ def _hook_failures_are_counted() -> None:
     hf = view.get("hook_failures")
     assert isinstance(hf, dict), (
         f"S4: the instructions view does not report hook_failures: {view}")
-    assert (hf.get("rows"), hf.get("dispatcher"), hf.get("capture")) == (3, 2, 1), (
-        f"S4: hook_failures' count or its split is wrong: {hf}")
-    lines = [ln for ln in t.stdout.splitlines() if re.search(r"hook[ _]failures:? 3\b", ln)]
+    assert (hf.get("rows"), hf.get("dispatcher"), hf.get("capture"), hf.get("agents")) == (
+        4, 2, 1, 1), f"S4: hook_failures' count or its split is wrong: {hf}"
+    lines = [ln for ln in t.stdout.splitlines() if re.search(r"hook[ _]failures:? 4\b", ln)]
     assert len(lines) == 1, (
-        "S4: want one text line naming hook failures with the count 3; got "
+        "S4: want one text line naming hook failures with the count 4; got "
         f"{[ln for ln in t.stdout.splitlines() if 'failure' in ln]}")
 
 
