@@ -94,6 +94,50 @@ def is_global_root(root: Path) -> bool:
         return False
 
 
+def root_from_projects_slug(cwd: Path) -> "Path | None":
+    """When `cwd` is inside `~/.claude/projects/<slug>/...`, resolve the project
+    store whose slug matches `<slug>`. The slug is Claude Code's lossy cwd
+    encoding (`/` and `_` → `-`) of the project dir — the same encoding
+    `handoff.default_memory_dir` uses — so match it against the discovered
+    roots' encoded parent dirs rather than trying to invert it (lossy). Moved here
+    from `cli` with `resolve_root` (bug-389)."""
+    projects = Path.home() / ".claude" / "projects"
+    try:
+        rel = cwd.relative_to(projects)
+    except ValueError:
+        return None
+    if not rel.parts:
+        return None
+    slug = rel.parts[0]
+    for root in discover_roots():
+        proj = root.parent
+        encoded = str(proj.resolve()).replace("/", "-").replace("_", "-")
+        if encoded == slug:
+            return root
+    return None
+
+
+def resolve_root(cwd: Path) -> Path:
+    """The store `rmx` opens from directory `cwd` when no root is named (`REFMATRIX_ROOT`
+    unset, no `--root`): a `~/.claude/projects/<slug>/` cwd's project store first (the
+    generic walk would climb past it to the home store and mis-resolve every memory op run
+    there to partition `global`), else the nearest project `.refmatrix` at or above `cwd`,
+    else the user-level GLOBAL store (`user_home()`), never an auto-created
+    `cwd/.refmatrix`.
+
+    The ONE resolver: `cli._root` calls it with the process's cwd, and the instruction
+    dispatcher (`instructions._opens_user_store`, `where: user-store`) with a call's target
+    (bug-389, bsd-0890 r1 S2 and the lead's ruling, 2026-11-29: from a clone, which has no
+    store, a subagent's `rmx sync` writes the global store)."""
+    proj_root = root_from_projects_slug(cwd)
+    if proj_root is not None:
+        return proj_root
+    for p in [cwd, *cwd.parents]:
+        if (p / ".refmatrix").is_dir():
+            return p / ".refmatrix"
+    return user_home()
+
+
 def _cwd_root() -> Path | None:
     """`REFMATRIX_ROOT`, else the nearest `.refmatrix/` walking up from the cwd.
 

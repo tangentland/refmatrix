@@ -395,6 +395,13 @@ def _validate_spec(spec: dict, where: str) -> None:
     _validate_fixtures(spec.get("fixtures"), where)
 
 
+# `where:` values besides `path:<glob>`. `user-store` (bug-389, 2026-11-29): the call opens a
+# user-level store (`~/.refmatrix` or one under it), by its named root or, with none, by the
+# store `rmx` resolves from its target (`discovery.resolve_root`: no project store at or
+# above it means the global one).
+WHERE_SPECS = ("any", "store", "no-store", "user-store")
+
+
 def _validate_bind(b, kind: str, where: str, i: int) -> None:
     what = f"bind[{i}]"
     if not isinstance(b, dict):
@@ -431,10 +438,11 @@ def _validate_bind(b, kind: str, where: str, i: int) -> None:
         raise UnitError(where, "bad binding",
                         f"{what}.who is {who!r}; any, main, subagent or agent:<type>")
     wh = b.get("where", "any")
-    if not isinstance(wh, str) or not (wh in ("any", "store", "no-store")
+    if not isinstance(wh, str) or not (wh in WHERE_SPECS
                                         or (wh.startswith("path:") and len(wh) > 5)):
         raise UnitError(where, "bad binding",
-                        f"{what}.where is {wh!r}; any, store, no-store or path:<glob>")
+                        f"{what}.where is {wh!r}; any, store, no-store, user-store or "
+                        "path:<glob>")
     when = b.get("when")
     if when is not None:
         if not isinstance(when, dict) or not when:
@@ -945,6 +953,8 @@ def _where(spec: str, cwd: "str | None", roots: "tuple[str, ...]" = ()) -> bool:
     no store (L341 (2), bug-380 P11)."""
     if spec == "any" or cwd == UNKNOWN_ROOT:
         return True             # bug-384 (b): an unknown exported root fails closed
+    if spec == "user-store":
+        return _opens_user_store(None, cwd)     # a target with no call: judged by its walk
     if cwd == FRESH_DIR:
         return spec == "no-store"
     if spec == "store":
@@ -1326,15 +1336,45 @@ def effective_targets(env: dict) -> "list[str | None]":
 
 
 def _where_at(spec: str, target: "str | None", cwd: "str | None",
-              roots: "tuple[str, ...]" = ()) -> bool:
+              roots: "tuple[str, ...]" = (), call=None) -> bool:
     """`where:` on one call's target. L360 (the user, Q130 = a; bug-388): an `UNRESOLVED`
     target is UNKNOWN on `where: store` (it holds, so the unit asks from any cwd) and judged at
     the envelope's `cwd` by every other `where:`. Judged at `cwd` alone, a store unit passed an
     unresolved `cd $X && rmx sync` from a no-store cwd (a clone), the PATTERN
-    unresolved-target-judged-at-cwd that bug-381, bug-384 (b) and bug-388 each met."""
+    unresolved-target-judged-at-cwd that bug-381, bug-384 (b) and bug-388 each met.
+    `user-store` reads the call's named root (`call`, None for a call that names none)."""
     if target == UNRESOLVED:
-        return spec == "store" or _where(spec, cwd, roots)
+        if spec == "store":
+            return True
+        target = cwd
+    if spec == "user-store" and target != UNKNOWN_ROOT:
+        return _opens_user_store(call, target)
     return _where(spec, target, roots)
+
+
+def _opens_user_store(call, target: "str | None") -> bool:
+    """`where: user-store` (bug-389, bsd-0890 r1 S2 and the lead's ruling, 2026-11-29): does
+    the call open a user-level store, `user_home()` or a store under it (`~/.refmatrix/global`)?
+    A call that names a root (`--root X`, `REFMATRIX_ROOT=X`; `target` is the tree it serves)
+    opens that root. One that names none opens the store `rmx` resolves from `target`, by the
+    resolver `cli._root` uses (`discovery.resolve_root`): with no project store at or above
+    it, the GLOBAL store, so a subagent's `rmx sync` from a clone writes `~/.refmatrix`. A
+    fresh directory (P5) is a sandbox, whose recipe runs `rmx init` there first: no."""
+    if not target or target == FRESH_DIR or target.startswith("?"):
+        return False
+    from refmatrix import discovery
+    from refmatrix.taxonomy import user_home
+    home = os.path.realpath(user_home())
+
+    def user_level(path) -> bool:
+        return _under(os.path.realpath(path), home)
+
+    named = call is not None and (call.env.get("REFMATRIX_ROOT") is not None
+                                  or _root_flag(call.words) is not None)
+    if named:
+        # `_store_home` made `<tree>/.refmatrix` its tree, and left any other root as is
+        return user_level(os.path.join(target, ".refmatrix")) or user_level(target)
+    return user_level(discovery.resolve_root(Path(target)))
 
 
 def _bind_fires(b: dict, env: dict, deadline: "float | None" = None,
@@ -1359,7 +1399,7 @@ def _bind_fires(b: dict, env: dict, deadline: "float | None" = None,
         cwd = env.get("cwd") or None
         for c in _command_hits(b, cmd, cwd):
             target = _call_target(c, cwd)
-            if not _where_at(spec, target, cwd, roots):
+            if not _where_at(spec, target, cwd, roots, call=c):
                 continue
             # an unknown root (exported or not) has no state to read: `when` is read at cwd
             at = cwd if target in (UNKNOWN_ROOT, UNRESOLVED) else target

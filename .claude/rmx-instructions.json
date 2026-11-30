@@ -1320,17 +1320,7 @@
           },
           "prefilter": "rmx",
           "tool": "Bash",
-          "where": "path:~",
-          "who": "subagent"
-        },
-        {
-          "event": "PreToolUse",
-          "match": {
-            "command": "^([A-Za-z_][A-Za-z0-9_]*=[^\\s;&|]*\\s+)*(([^\\s=;&|]*/)?(env|time|nice|timeout|caffeinate)\\s+([^\\s;&|]+\\s+)*?)?([^\\s=;&|]*/)?rmx(\\s+--?[A-Za-z][A-Za-z0-9_-]*(=\\S+|\\s+[^-\\s;&|]\\S*)?)*?\\s+(sync|ingest|ingest-gmd|reingest|memory\\s+(add|forget|organise)|memory\\s+compile(\\s+[^\\s;&|]+)*?\\s+--apply|protect|noise|forget|partition|daemon|hub)(?=\\s|$|[;&|)])"
-          },
-          "prefilter": "rmx",
-          "tool": "Bash",
-          "where": "path:~/.refmatrix*",
+          "where": "user-store",
           "who": "subagent"
         }
       ],
@@ -1343,7 +1333,7 @@
       "id": "subagent-store-write",
       "kind": "ask",
       "priority": 60,
-      "sha": "36f1551b14b5f0df2000b4381c49686dbbfe8e29d1ba106bec41691d0a904b77",
+      "sha": "1f3719c25cddcdba7fcaf94243363e4fb546f892267a7adc1b0217a1a9a432b9",
       "source": ".claude/triggers/subagent-store-write.md",
       "text": "Subagents are read-only on every live store: no `rmx` write or lifecycle verb (`sync`,\n`ingest`, `memory add|forget|organise`, `memory compile --apply`, `protect`, `noise`,\n`forget`, `partition`, `daemon`, `hub`). Writes to a live store are the lead's.\n\nInstead: read with `scripts/rmx-master <verb>` or the read-only rmx MCP tools, run the verb\nunder a `mkdtemp()` root, or hand the write to the lead."
     },
