@@ -99,11 +99,13 @@ S = "i1b2sess01"
 
 
 def _strip_instruction_entries(hooks: dict) -> dict:
-    """`hooks` minus every command carrying the marker, the loaded writer or the dispatcher
-    (task-I1.b3 #d1: `rules fire`, incl. its SessionStart report entry), empty entries and
-    events dropped, with the four STM capture commands reduced to their event name (task-I1.b3
-    #d9 renders them through the counted-failure helper whenever the option is on; AC-8 pins
-    their text): what the render must equal with the option absent."""
+    """`hooks` minus every command carrying the marker, the loaded writer or the tool events'
+    dispatcher (task-I1.b3 #d1: `rules fire`), empty entries and events dropped, with the four
+    STM capture commands reduced to their event name (task-I1.b3 #d9 renders them through the
+    counted-failure helper whenever the option is on; AC-8 pins their text): what the render
+    must equal with the option absent. The SessionStart report entry stays: it renders whenever
+    a counted producer does, and the launch ledger's two render whatever the option (bsd-0900
+    B1, bug-403)."""
     out: dict = {}
     for ev, entries in hooks.items():
         kept = []
@@ -111,7 +113,8 @@ def _strip_instruction_entries(hooks: dict) -> dict:
             hs = [_capture_key(hk) for hk in e.get("hooks", [])
                   if iu.MARKER_NEEDLE not in hk.get("command", "")
                   and iu.LOADED_NEEDLE not in hk.get("command", "")
-                  and iu.FIRE_NEEDLE not in hk.get("command", "")]
+                  and (iu.FIRE_NEEDLE not in hk.get("command", "")
+                       or "rules fire --event SessionStart" in hk.get("command", ""))]
             if hs:
                 kept.append({**e, "hooks": hs})
         if kept:
@@ -712,19 +715,26 @@ LEDGER_FAILED_RE = re.compile(r"rmx handoff agent: (\d+) agent-ledger failures? 
                               r"\(last: (\S+): (.+)\)")
 
 
-def test_agent_ledger_failures_are_counted():
+@pytest.mark.parametrize("option", ["all", "off"])
+def test_agent_ledger_failures_are_counted(option):
     """Q141 / L367 (#build item 1: "a failure is recorded the way the generated capture hooks
     record theirs (`hook_failures.jsonl`), never swallowed"). The ledger's launch entry is one
     command with no `2>/dev/null` and no `|| true`; fired with `<store>/agents` unwritable it
     exits 0 with no stdout and `hook_failures.jsonl` gains ONE row of kind `agents`, event
     `launch`; the next SessionStart prints exactly one `rmx handoff agent: 1 agent-ledger
     failure since <ts> (last: launch: <cause>)` line and no dispatcher or capture line; fired
-    again it prints none. HEAD: the generator renders no ledger entry."""
+    again it prints none. HEAD: the generator renders no ledger entry.
+    `off` (bsd-0900 B1, bug-403): the `instructions` option absent, every consumer's default.
+    The ledger entries render and count all the same, so the report must render too; at
+    4cb2d13a it rendered only when the option listed an event, and the row was never said.
+    Both ledger entries carry a Claude Code `timeout` of 10 s, as the dispatcher's do (bsd-0900
+    M1: the append's lock has no timeout of its own)."""
     root, proj = iu.sandbox()
     iu.install_local(proj)
     r = iu.apply(root)
     assert r.returncode == 0, iu.out_of(r)[-1500:]
-    hooks = iu.dispatch_hooks(proj)
+    hooks = (iu.dispatch_hooks(proj) if option == "all"
+             else iu.render_hooks(proj, instructions=None))
     cmds = [hk["command"] for e in hooks.get("PostToolUse", [])
             if iu.matches(e.get("matcher"), "Agent") for hk in e.get("hooks", [])
             if "handoff agent --event launch" in hk.get("command", "")]
@@ -755,3 +765,162 @@ def test_agent_ledger_failures_are_counted():
         f"a ledger failure was reported as a dispatcher or capture failure: {out1!r}")
     out2, _res = iu.session_report(root, hooks, proj, "ledgerfail01")
     assert not LEDGER_FAILED_RE.search(out2), f"said twice for one count: {out2!r}"
+    timeouts = {ev: [hk.get("timeout") for e in hooks.get(ev, []) for hk in e.get("hooks", [])
+                     if "handoff agent --event" in hk.get("command", "")]
+                for ev in ("PostToolUse", "SubagentStop")}
+    assert timeouts == {"PostToolUse": [10], "SubagentStop": [10]}, (
+        f"M1: a ledger entry carries no 10 s Claude Code timeout: {timeouts}")
+
+
+# ---- bsd-0900 B1 (bug-403): every counted producer is said at SessionStart ----------------------
+#
+# i1b3-r1-B3 coupled the SessionStart report to the `instructions` option ("whenever counting is
+# on"), and the launch ledger then added two counted producers that render with the option off,
+# so their failures were counted and never said. The census walks every command of the rendered
+# block that appends to `hook_failures.jsonl` (`hooks._counted`'s row), under every option
+# setting, and asks two things of each: a SessionStart entry that fires at `startup` runs the
+# report on the SAME store, and the report names the producer's kind (the line each firing test
+# matches: dispatcher, capture, agents). A new counted producer that bypasses the coupling, or a
+# new kind the report would lump under another name (bsd-0900 M2: 0.89.1 said ledger rows as
+# "dispatcher failed"), fails it.
+
+_COUNTED_ROW_RE = re.compile(r">> '([^']+)/hook_failures\.jsonl'")
+_COUNTED_KIND_RE = re.compile(r'"kind": "([^"]+)"')
+_REPORT_RE = re.compile(r"REFMATRIX_ROOT='([^']+)' rmx rules fire --event SessionStart")
+_REPORTED_KINDS = {"dispatcher": iu.DISPATCH_FAILED_RE, "capture": iu.CAPTURE_FAILED_RE,
+                   "agents": LEDGER_FAILED_RE}
+_CENSUS_OPTIONS = {
+    "off": dict(instructions=None),
+    "off-no-memory-hooks": dict(instructions=None, memory_hooks=False),
+    "empty": dict(instructions=()),
+    **{f"only-{ev}": dict(instructions=(ev,)) for ev in iu.DISPATCH_EVENTS},
+    "all": dict(instructions=iu.DISPATCH_EVENTS),
+}
+
+
+def _counted_producers(hooks: dict) -> "list[tuple[str, str, str]]":
+    """(hook event, kind, store) of every command of `hooks` that counts its failure."""
+    out = []
+    for ev, entries in hooks.items():
+        for e in entries:
+            for hk in e.get("hooks", []):
+                c = hk.get("command", "")
+                m = _COUNTED_ROW_RE.search(c)
+                if m:
+                    out += [(ev, k, m.group(1)) for k in (_COUNTED_KIND_RE.findall(c) or ["?"])]
+    return out
+
+
+def _unreported_counted(hooks: dict) -> "list[str]":
+    """`<event>: <kind> (<why>)` for every counted producer no SessionStart report says."""
+    reports = {m.group(1) for e in hooks.get("SessionStart", [])
+               if iu.matches(e.get("matcher"), "startup") for hk in e.get("hooks", [])
+               for m in [_REPORT_RE.search(hk.get("command", ""))] if m}
+    out = []
+    for ev, kind, store in _counted_producers(hooks):
+        if store not in reports:
+            out.append(f"{ev}: {kind} (no SessionStart report on {store})")
+        elif kind not in _REPORTED_KINDS:
+            out.append(f"{ev}: {kind} (the report names no such kind)")
+    return out
+
+
+def test_every_counted_producer_is_reported_at_session_start():
+    """bsd-0900 B1 (bug-403), the class: under every `instructions` setting (absent, empty, each
+    event alone, all, and absent with the memory hooks off) the rendered block's counted
+    producers are each said by a SessionStart report on their store, under their own kind. The
+    census is seen to fire on two planted bypasses: the report entry dropped from a render, and
+    a counted producer of a kind the report does not name.
+    4cb2d13a: with the option absent or empty, the ledger's PostToolUse and SubagentStop
+    producers have no SessionStart report."""
+    from refmatrix import hooks as hooks_mod
+    root, proj = iu.sandbox()
+    iu.install_local(proj)
+    r = iu.apply(root)
+    assert r.returncode == 0, iu.out_of(r)[-1500:]
+
+    planted = iu.render_hooks(proj, instructions=iu.DISPATCH_EVENTS)
+    planted["SessionStart"] = [e for e in planted.get("SessionStart", [])
+                               if not any(_REPORT_RE.search(hk.get("command", ""))
+                                          for hk in e.get("hooks", []))]
+    kinds = {k for _ev, k, _s in _counted_producers(planted)}
+    assert kinds >= {"dispatcher", "capture", "agents"}, f"the census walks too little: {kinds}"
+    missed = _unreported_counted(planted)
+    assert len(missed) == len(_counted_producers(planted)), (
+        f"the census passed a render with no report entry: {missed}")
+    planted = iu.render_hooks(proj, instructions=iu.DISPATCH_EVENTS)
+    planted.setdefault("PostToolUse", []).append({"hooks": [{"type": "command", "command": (
+        hooks_mod._counted("true", root, hook="planted", kind="planted"))}]})
+    assert _unreported_counted(planted) == [
+        "PostToolUse: planted (the report names no such kind)"], _unreported_counted(planted)
+
+    misses = {}
+    for name, kw in _CENSUS_OPTIONS.items():
+        hooks = iu.render_hooks(proj, **kw)
+        assert ("PostToolUse", "agents", str(root)) in _counted_producers(hooks), (name, hooks)
+        missed = _unreported_counted(hooks)
+        if missed:
+            misses[name] = missed
+    assert not misses, f"counted producers no SessionStart report says, by option: {misses}"
+
+
+# bsd-0900 M2: a row is said once, whatever release said it. (rows in the file as (kind, event),
+# the report state an earlier report left, {kind: N} the next report says).
+_SAID_ONCE_CASES = {
+    # 0.89.1 split the rows into `capture` and everything else: it said 3 ledger rows as
+    # "dispatcher failed 3 times" and kept {dispatcher: 3}
+    "after-0.89.1": ([("agents", "launch")] * 3,
+                     {"capture": 0, "dispatcher": 3, "unreadable": 0}, {}),
+    # this release said 3 rows, then a rollback to 0.89.1 said 2 more ledger rows as dispatcher
+    # failures and kept the keys it does not know
+    "rollback-to-0.89.1": ([("dispatcher", None)] + [("agents", "launch")] * 4,
+                           {"agents": 2, "capture": 0, "dispatcher": 5, "rows": 3,
+                            "unreadable": 0}, {}),
+    # the file was cut below the count said: the report counts from its start
+    "cut": ([("agents", "stop")] * 2,
+            {"agents": 5, "capture": 0, "dispatcher": 0, "rows": 5, "unreadable": 0},
+            {"agents": 2}),
+}
+
+
+def _failure_row(kind: str, event: "str | None", ts: int) -> dict:
+    row = {"ts": ts, "hook": f"handoff agent {event}" if kind == "agents" else "rules fire x",
+           "kind": kind, "exit": 2, "stderr": "Error: No such command 'agent'."}
+    if event:
+        row["event"] = event
+    return row
+
+
+def _said(out: str) -> "dict[str, int]":
+    return {k: sum(int(m[0]) for m in rx.findall(out))
+            for k, rx in _REPORTED_KINDS.items() if rx.search(out)}
+
+
+@pytest.mark.parametrize("case", list(_SAID_ONCE_CASES))
+def test_a_failure_row_is_said_once_across_releases(case):
+    """bsd-0900 M2 (AC-B1a: "check failure_report's reset so one row is not said twice"). The
+    report state an earlier release left decides which rows were said: 0.89.1 said ledger rows
+    as dispatcher failures, so its counts are per ITS split, and the next report must not say
+    them again under the ledger's name (nor reset the dispatcher count and say the rest again).
+    A file cut below the count is still read from its start. Then one new ledger row is said
+    once. Through the generated SessionStart report entry.
+    4cb2d13a: `after-0.89.1` says the 3 ledger rows again; `rollback-to-0.89.1` says 1 dispatcher
+    and 2 ledger rows again."""
+    from refmatrix import instructions
+    rows, state, want = _SAID_ONCE_CASES[case]
+    root, proj = iu.sandbox()
+    iu.install_local(proj)
+    r = iu.apply(root)
+    assert r.returncode == 0, iu.out_of(r)[-1500:]
+    hooks = iu.dispatch_hooks(proj)
+    path = root / instructions.HOOK_FAILURES_REL
+    path.write_text("".join(json.dumps(_failure_row(k, ev, 1764140000 + i)) + "\n"
+                            for i, (k, ev) in enumerate(rows)), encoding="utf-8")
+    (root / instructions.FAILURES_REPORTED_REL).write_text(json.dumps(state) + "\n",
+                                                           encoding="utf-8")
+    out1, _res = iu.session_report(root, hooks, proj, "saidonce01")
+    assert _said(out1) == want, f"{case}: rows said again, or a cut file not read: {out1!r}"
+    with path.open("a", encoding="utf-8") as fh:
+        fh.write(json.dumps(_failure_row("agents", "launch", 1764149999)) + "\n")
+    out2, _res = iu.session_report(root, hooks, proj, "saidonce01")
+    assert _said(out2) == {"agents": 1}, f"{case}: one new row, said {out2!r}"

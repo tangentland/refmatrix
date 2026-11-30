@@ -1721,13 +1721,14 @@ def _ledger_agent_lines(a: dict) -> "list[str]":
 
 def agents_in_flight_text(view: "dict | None", saved: "str | None") -> "str | None":
     """recall-state's `## Agents in flight` block (Q141, L367, 2026-11-30): the launch ledger's
-    open launches (`agent_ledger.open_agents`, across sessions, newest first), then the lines
-    of the save-state's transcript parse (`saved`, bug-318 part 3) whose agent the ledger has
-    no launch row for: agents launched before the ledger existed. A ledger stop row closes a
-    parse line of a background agent (`ASYNC_RUNNING`), never a teammate's (lead fold,
-    2026-11-30: a teammate stays listed with its last state). Bounded by
-    `AGENTS_SECTION_MAX_BYTES`: the parse's lines are cut first, then the oldest launches, each
-    cut counted. With no ledger the save-state's section is carried whole, as before; None when
+    open launches (`agent_ledger.open_agents`, across sessions; the waiting ones first, then
+    newest first: bsd-0900 S1), then the lines of the save-state's transcript parse (`saved`,
+    bug-318 part 3) whose agent the ledger has no launch row for: agents launched before the
+    ledger existed. A ledger stop row closes a parse line of a background agent
+    (`ASYNC_RUNNING`), never a teammate's (lead fold, 2026-11-30: a teammate stays listed with
+    its last state). Bounded by `AGENTS_SECTION_MAX_BYTES`: the parse's lines are cut first,
+    then the launches from the end of that order (the oldest that are not waiting), each cut
+    counted. With no ledger the save-state's section is carried whole, as before; None when
     there is neither."""
     state = (view or {}).get("state")
     if state in (None, "absent"):
@@ -1762,8 +1763,8 @@ def agents_in_flight_text(view: "dict | None", saved: "str | None") -> "str | No
             L.append("- none open: every background launch in the ledger has a stop row")
         dropped = cut + len(items) - n_items
         if dropped:
-            L.append(f"- +{dropped} older open launch(es) not listed (the newest {n_items} "
-                     f"are); every row is in the ledger")
+            L.append(f"- +{dropped} older open launch(es) not listed (listed: the waiting ones "
+                     f"first, then the newest); every row is in the ledger")
         L.append(src)
         if legacy:
             L.append("- from the save-state's transcript parse (not in the ledger: launched "
