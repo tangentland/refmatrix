@@ -751,9 +751,16 @@ def test_core_preamble(role):
 
 # L362 (effort by role) and L363 (agent-defs): the effort a packaged core starts at, from its
 # frontmatter (a subagent does not inherit the session's effort), and the tools a role must not
-# hold. ch-bsd and the src/ builder run at xhigh, the runner at medium; the runner changes no
-# file but its copied log, so it holds no editing tool and dispatches no agent.
-_CORE_EFFORT = {"ch-bsd": "xhigh", "ch-builder": "xhigh", "ch-runner": "medium"}
+# hold. L390 (2026-11-30): every packaged core states its effort (the ones unset before are
+# `high`); ch-bsd, ch-architect, ch-performance-tuner and ch-security-auditor run at xhigh, the
+# builder at high, the runner at medium. The runner changes no file but its copied log, so it
+# holds no editing tool and dispatches no agent.
+_CORE_EFFORT = {"ch-alignment": "high", "ch-architect": "xhigh", "ch-bsd": "xhigh",
+                "ch-builder": "high", "ch-code-reviewer": "high", "ch-doc-writer": "high",
+                "ch-gap-master": "high", "ch-implementer": "high",
+                "ch-performance-tuner": "xhigh", "ch-runner": "medium",
+                "ch-security-auditor": "xhigh", "ch-test-engineer": "high",
+                "ch-work-summary": "high", "general-purpose": "high", "gmd-curator": "high"}
 _CORE_NO_TOOLS = {"ch-runner": ("Write", "Edit", "MultiEdit", "NotebookEdit", "Task", "Agent")}
 
 
@@ -764,7 +771,7 @@ def effort_problems(role: str, text: str) -> "list[str]":
     out = []
     if (m.group(1) if m else None) != _CORE_EFFORT[role]:
         out.append(f"effort {m.group(1) if m else None!r}; want {_CORE_EFFORT[role]!r}")
-    t = re.search(r"^tools:\s*\[(.*)\]\s*$", fm, re.M)
+    t = re.search(r"^tools:\s*\[?(.*?)\]?\s*$", fm, re.M)   # a flow list or a bare one
     tools = {x.strip().strip("'\"") for x in t.group(1).split(",")} if t else set()
     if not tools:
         out.append("no `tools:` list")

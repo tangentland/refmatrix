@@ -1106,9 +1106,10 @@ def test_practice_tdd_names_its_slots():
 # amends it: a `src/` change has a RED agent (ch-test-engineer) and a separate GREEN agent
 # (ch-implementer), each at xhigh; ch-builder keeps text and test-only work at high. The packaged
 # brief skill is project-neutral (agent-defs fold): its item points at "the project's agent table".
+# L389, L390: ch-architect runs on Opus 5.5 at xhigh.
 _EFFORT_BY_ROLE = (("ch-bsd", ("xhigh",)), ("ch-builder", ("high",)),
                    ("ch-test-engineer", ("xhigh",)), ("ch-implementer", ("xhigh",)),
-                   ("ch-architect", ("Fable", "high")), ("ch-runner", ("medium",)),
+                   ("ch-architect", ("Opus", "xhigh")), ("ch-runner", ("medium",)),
                    ("lookup", ("low", "medium")), ("general-purpose", ("Never",)))
 _BRIEF_ITEM_WORDS = ("effort by role", "the project's agent table", "general-purpose")
 
@@ -1140,7 +1141,7 @@ def test_brief_checklist_names_effort_by_role(plant):
     effort by role, from the project's agent table, so the lead's gate at the first Agent call
     carries it; this repo's table (PROJECT_PROFILE `#agents`) gives ch-bsd xhigh, the RED and
     GREEN agents of a `src/` change (ch-test-engineer, ch-implementer) xhigh and ch-builder high
-    (L379), ch-architect on Fable high, ch-runner medium, lookups low to medium, never
+    (L379), ch-architect on Opus 5.5 at xhigh (L389, L390), ch-runner medium, lookups low to medium, never
     general-purpose. The plants must fail."""
     brief = _skill_file("brief").read_text(encoding="utf-8")
     profile = (u.REPO / ".claude" / "PROJECT_PROFILE.md").read_text(encoding="utf-8")
