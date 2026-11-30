@@ -119,6 +119,14 @@ release. Do it as a separate release-fix branch while the early look at your tes
   most 2 lanes in flight. Report the head sha, each AC with its seen-failing E line, and the
   tallies. Box: 60 minutes. Then return to H1.c3 when the early look's ACs reach you.
 
+**Amendment 2, 2026-11-30T11:30Z (sent by SendMessage).** D14's `practice: none` line needs the
+SessionStart envelope's `source`, which only `cli.rules_fire` reads. Ruling (d): build and test
+`instructions.practice_lines(root, raw)` now; keep AC-22/AC-29's end-to-end cases red under a
+strict xfail naming 29.5's merge; after 29.5 merges, fetch, merge master and add the ~5-line call
+in the `cli/` member that holds `rules_fire` (removing the xfail). H1.c3 merges after 29.5. Not
+(a) a `cli.py` edit now (29.5's window, R9), (b) a change inside the mechanical move, or (c) a
+second, silent SessionStart path. Summary anchor `#wiring-after-295`.
+
 {#amendments-body}
 
 ## Dispatch record {#dispatch}

@@ -193,9 +193,15 @@ lead's `--apply --roster all`, c2's a plain `--apply`, c3's a plain `--apply` on
     slots:
       stance: stance.md
       test-run: [test-output-to-file, no-skipped-groups]
-      proof: [commit-before-mutation]
-      completion: "none: built in I1.e"
+      test-authoring: "none: H1.d"
+      dispatch: [dispatch-red-green, dispatch-red-green-gate]
+      proof: [mutation-loop, mutation-loop-gate, commit-before-mutation]
+      completion: [never-red, seen-failing]
   ```
+
+  (Corrected 2026-11-30, bsd-h1c3-early S4 / AC-31: the example now fills all six slots with
+  tdd's real unit ids; tdd's `practice.md` is rewritten to this form, version bumped, with its
+  and `stance.md`'s `VERSIONS.json` rows.)
 
   The slots are `stance`, `test-run`, `test-authoring`, `dispatch`, `proof`, `completion`.
   Refused, with the file and the rule named: a slot missing; a unit id the pack does not
@@ -207,8 +213,9 @@ lead's `--apply --roster all`, c2's a plain `--apply`, c3's a plain `--apply` on
   `--check`. `practices` absent in a composed project is `["tdd"]`. `[]` compiles no
   practice unit and renders no stance. The compiled file records the active packs and
   where each comes from. {#d10}
-- **D11 The stance has two generated copies.** In each rostered agent, at the core's
-  marker. In `CLAUDE.md`, between `<!-- rmx:practice-stance:begin -->` and `:end -->`: the
+- **D11 The stance has two generated copies, in a composed project** (an uncomposed project's
+  `CLAUDE.md` is never touched: #parts-release, bsd-h1c3-early S1 / AC-28). In each rostered
+  agent, at the core's marker. In `CLAUDE.md`, between `<!-- rmx:practice-stance:begin -->` and `:end -->`: the
   project places the pair; with no pair `--apply` inserts it under the first heading, after
   a backup, and with no file writes one. `--check` compares the region only. {#d11}
 - **D12 Supersede and amend.** A local unit with `rel: supersedes` or `rel: amends` to
@@ -229,8 +236,10 @@ lead's `--apply --roster all`, c2's a plain `--apply`, c3's a plain `--apply` on
   or superseded unit with the local unit that does it, each empty slot with its reason, or
   `practice: none`. With `practices: []` the dispatcher's SessionStart entry
   ([[task-I1.b3-dispatcher#d8]]) prints one line on `startup` and `resume`, read from the
-  compiled file; where `instructions` does not enable SessionStart, `--apply` and `--check`
-  say the line is not announced. {#d14}
+  compiled file; where no rendered SessionStart command prints it, `--apply` and `--check` say
+  the line is not announced. The condition is judged against the rendered config, not the
+  option list; a compiled file with no `practices` key prints no line (a missing key is never
+  `[]`) (bsd-h1c3-early S2 / AC-29). {#d14}
 
 ## Acceptance criteria {#acceptance}
 
@@ -363,6 +372,80 @@ extend the existing files. {#acceptance-lead}
 | M19 | c3 | the "still fires on a packaged envelope" test dropped | AC-19 |
 | M20 | c3 | a superseded pack unit still compiled | AC-19 |
 | M21 | c3 | the `practice: none` line printed on `compact` | AC-22 |
+
+## c3: early-look ACs (L369, bsd-h1c3-early, 2026-11-30) {#early-look-c3}
+
+The early ch-bsd look at c3's spec and test-first commits `a91039ba..da17caa4`
+([[bsd-h1c3-early-da17caa4]]). These ACs join `#ac-c3`; the build starts with them. bug-400,
+bug-407 and bug-408 are H1.c3's by these ACs, not by their registry rows alone (B1, PATTERN
+handoff-without-sibling-ac). {#early-look-c3-lead}
+
+- **AC-23 (bug-408, render):** in a git sandbox of each kind (uncomposed; composed, empty roster;
+  composed, `--roster all`) with a check compiled and `--instructions` on, `install-hooks --apply`
+  writes `.git/hooks/commit-msg` == `COMMIT_MSG_HOOK`; with no check or the option off, none;
+  `rmx init` then `--apply --instructions …` writes it too.
+- **AC-24 (bug-408, check):** `--check` demands exactly what `--apply` renders in each kind; b2's
+  `test_every_git_hook_hint_works[composed-missing]` passes with its strict xfail removed.
+- **AC-25 (bug-408, class):** one function computes want-commit-msg from the kind's compiled bytes
+  and the recorded option; `install`, the uncomposed and the composed `--check` legs all call it;
+  a planted must-fail (the composed leg with no input) fails the guard. The summary's
+  `#install-note` names the checks this repo's next `--apply` turns on; the lead announces first.
+- **AC-26 (bug-407):** after c3's dev-tree install, this checkout's compiled dispatch units carry
+  the one-path text (L355): by the packaged change if Q144 rules it, else by local units with
+  `rel: supersedes -> [[practice-tdd#dispatch-red-green]]` and `…#dispatch-red-green-gate`;
+  `test_repo_hooks_in_sync` asserts it, with a planted must-fail.
+- **AC-27 (bug-400):** b2's derived test is bug-400's one test; H1.c3 drops its own copy.
+- **AC-28 (S1):** in an uncomposed project `--apply` and `--apply --force` leave `CLAUDE.md`
+  byte-identical (no pair, a pair with text, no file: absent stays absent), write no
+  `backups/instructions/**/CLAUDE.md`, and `--check` prints no stance line; the compiled file
+  records `practices` with `source: packaged`; the mutation "stance written in an uncomposed
+  project" fails it.
+- **AC-29 (S2):** `not-announced` (plus an option-off case) fires every rendered SessionStart
+  command on `startup`: the line prints iff neither `--apply` nor `--check` says "not announced";
+  `stale-flags` (apply with tdd, flags set to `[]` without `--apply`): no line; `no-key`: no line.
+- **AC-30 (S3):** tdd's `stance.md` (≤ 600 B) holds the text Q144 rules; `test_repo_hooks_in_sync`
+  asserts this checkout's `CLAUDE.md` region and every rostered agent region equal it.
+- **AC-31 (S4):** D9's example as corrected above; `#formats` and `#files` match it.
+- **AC-32 (S5):** `test_apply_refuses[practice-packaged-slot-missing | -unit-in-no-slot |
+  -stance-over-size]` via `u.ship_pack`, stderr naming the packaged file; a repo guard runs the
+  contract over every `templates/practices/*/` (one `{#<unit-id>}` anchor per unit; a planted broken
+  pack must fail it); at GREEN each local case is shown failing at its own rule.
+- **AC-33 (S6):** `check-exception-not-taken` asserts FIXP-CHECK-TEXT and no fixp-check skip line;
+  the exception is never reported as a check of its own; M22 (the exception's exit status
+  ignored) fails it.
+- **AC-34 (S7):** (a) the amendment's pass envelope fires the merged unit, so `--check` exits 1
+  naming the fixture; (b) a bind holding `prefilter` or `mode` is refused, naming it; (c) an
+  appended sum over the kind's size is refused; (d) `rel: amends` to a non-practice unit is refused,
+  naming "practice".
+- **AC-35 (S8):** `test_practice_selection[fixture]` asserts one `--check` line per empty slot with
+  its reason.
+- **AC-36 (S9):** the fixture writes `{{test-runner}}` in its prefilter too; through
+  `u.fire_dispatch`, `fixtest -q` and `fixtest --web -q` are denied and `pytest -q` is not; the
+  prefilter sidecar holds no `{{`.
+- **AC-37 (S10):** M23 (pair inserted with no backup) fails no-pair; M24 (`CLAUDE.md` rewritten
+  outside the region) fails pair; with `<RMX_HOME>/backups` a file, `--apply` exits non-zero and
+  `CLAUDE.md` is unchanged; `_project_files` adds the project's `CLAUDE.md`.
+- **AC-38 (S11):** every c3 line naming `rmx …` prints through b2's `GIT_HOOK_LINES`-style table
+  (AC-B2c) and is followed literally in both kinds until it turns current; a line printed around
+  the table fails the source guard.
+- **AC-39 (bug-413, from bsd-0900's B2 confirm):** `_CENSUS_CASES` gains an unpreflighted-orphan
+  case: `compose.remove_orphans` called with no preflight raises `WriteOutsidePreflight` and the
+  file stays; deleting the `_PREFLIGHTED` check fails it.
+- **AC-40 (bug-414):** the PATTERN `#census` AST scan becomes a ratchet test: today's untabled
+  hint-printing functions are allowlisted by name, any new one fails; the install-hooks / init
+  hint functions it names next get their tables in this task.
+- **AC-41 (bug-415):** `preflight_targets` records an orphan as preflighted only for the force it
+  was checked under; a skipped edited orphan is not swept by a later forced call without its
+  writability check (a planted two-force sequence fails today).
+- **MEH (bug rows, the builder's):** M1 multibyte 600 B cases; M2 the amendment's own fire
+  envelope; M3 active → `[]` empties the region; M4 gone/inactive targets, two binds, more match
+  pairs; M5 drop the duplicate hint cases; M6 in AC-32's guard.
+- **Stale on the master merge:** H1.c3's commit-msg-missing-hint cases and helpers (dropped, AC-27);
+  b2's `[composed-missing]` xfail (removed by AC-24); `test_practice_none_line[not-announced]`
+  under fix-0900's AC-B1a (AC-29); `_check_git_hooks` sites (rebase onto b2); `VERSIONS.json`
+  (append-only, rebase, re-run `template-versions.py`); AC-15 re-applies the dev tree after both.
+
+{#early-look-c3-body}
 
 ## Files {#files}
 
