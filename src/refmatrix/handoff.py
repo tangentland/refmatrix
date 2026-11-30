@@ -1560,6 +1560,9 @@ def goal_pointer_lines(g: "dict | None", ss_id: str, *, max_bytes: int) -> "list
 # ---- bug-318 part 3: background agents in flight -------------------------------------------
 
 AGENTS_MAX = 12      # the newest 12 launches are listed; the rest are counted in a cut line
+# How the transcript parse's section ends a background agent's line (`_agents_block_lines`):
+# the join tells a background agent (a stop row closes it) from a teammate (it stays) by it.
+ASYNC_RUNNING = "running (no completion notification yet)"
 _AGENT_MARKS = ('"Agent"', '"SendMessage"', "async_launched", "teammate_spawned",
                 "<task-notification>", "<teammate-message")
 _TASK_NOTE = re.compile(r"<task-notification>.*?<tool-use-id>([^<]*)</tool-use-id>", re.S)
@@ -1656,7 +1659,7 @@ def _agents_block_lines(r: dict) -> "list[str]":
     for a in r["agents"]:
         label = f"**{a['name']}**: {a['desc']}" if a.get("name") else str(a.get("desc") or "?")
         if a["kind"] == "async_launched":
-            state = "running (no completion notification yet)"
+            state = ASYNC_RUNNING
         else:
             state = a["last"] or "running (no message or idle notice yet)"
             state += (f"; last message {a['said']}" if a["said"]
@@ -1690,6 +1693,8 @@ def _activity_text(act: dict) -> str:
         out = f"waiting on {act.get('tool')} since {_utc_second(act.get('since'))}"
     elif st == "written":
         out = f"last written {agent_ledger.iso(act.get('mtime'))}"
+    elif st == "idle":
+        out = f"idle since {agent_ledger.iso(act.get('since'))}"
     elif st == "missing":
         out = "no transcript yet"
     else:
@@ -1717,28 +1722,33 @@ def _ledger_agent_lines(a: dict) -> "list[str]":
 def agents_in_flight_text(view: "dict | None", saved: "str | None") -> "str | None":
     """recall-state's `## Agents in flight` block (Q141, L367, 2026-11-30): the launch ledger's
     open launches (`agent_ledger.open_agents`, across sessions, newest first), then the lines
-    of the save-state's transcript parse (`saved`, bug-318 part 3) whose agent id the ledger
-    does not know: agents launched before the ledger existed. A stop row in the ledger closes a
-    parse line too. Bounded by `AGENTS_SECTION_MAX_BYTES`: the parse's lines go first, then the
-    oldest launches, each cut counted. With no ledger the save-state's section is carried whole,
-    as before; None when there is neither."""
+    of the save-state's transcript parse (`saved`, bug-318 part 3) whose agent the ledger has
+    no launch row for: agents launched before the ledger existed. A ledger stop row closes a
+    parse line of a background agent (`ASYNC_RUNNING`), never a teammate's (lead fold,
+    2026-11-30: a teammate stays listed with its last state). Bounded by
+    `AGENTS_SECTION_MAX_BYTES`: the parse's lines are cut first, then the oldest launches, each
+    cut counted. With no ledger the save-state's section is carried whole, as before; None when
+    there is neither."""
     state = (view or {}).get("state")
     if state in (None, "absent"):
         return re.sub(r"\n{2,}", "\n", saved.strip()) + "\n" if saved else None
     head = ["## Agents in flight {#agents-in-flight}"]
     if state == "read":
-        agents, cut, known = view["agents"], view.get("cut") or 0, set(view.get("known_ids") or [])
+        agents, cut = view["agents"], view.get("cut") or 0
+        launched, stopped = set(view.get("launched_ids") or []), set(view.get("stopped_ids") or [])
         bad = view.get("unreadable") or 0
         src = (f"- launch ledger: `{view.get('ledger')}`"
                + (f" ({bad} unreadable line{'s' if bad != 1 else ''})" if bad else ""))
     else:
-        agents, cut, known = [], 0, set()
+        agents, cut, launched, stopped = [], 0, set(), set()
         src = (f"- launch ledger: `{view.get('ledger')}` could not be read "
                f"({view.get('note') or 'no reason recorded'})")
     legacy, legacy_src = [], None
     for ln in (saved or "").splitlines():
         m = _SAVED_AGENT_LINE.match(ln)
-        if (m and m.group(1) not in known) or ln.startswith(("- unknown:", "- +")):
+        closed = m and (m.group(1) in launched
+                        or (m.group(1) in stopped and ln.endswith(": " + ASYNC_RUNNING)))
+        if (m and not closed) or ln.startswith(("- unknown:", "- +")):
             legacy.append(ln)
         elif ln.startswith("- source:"):
             legacy_src = ln.replace("- source:", "- transcript parse source:", 1)
@@ -1749,7 +1759,7 @@ def agents_in_flight_text(view: "dict | None", saved: "str | None") -> "str | No
         for it in items[:n_items]:
             L.extend(it)
         if not agents and state == "read":
-            L.append("- none open: every launch in the ledger has a stop row")
+            L.append("- none open: every background launch in the ledger has a stop row")
         dropped = cut + len(items) - n_items
         if dropped:
             L.append(f"- +{dropped} older open launch(es) not listed (the newest {n_items} "

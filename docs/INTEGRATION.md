@@ -197,11 +197,13 @@ the user, 2026-11-14). No hook can suppress the compaction summary or trigger `/
   transcript path, and the first `workflow/agents/<x>.md` and `/Volumes/littlebig/<dir>` its
   prompt names. The prompt itself is never stored. `--event stop` (SubagentStop) appends the
   stop row. Neither prints anything; a failure is one `hook_failures.jsonl` row of kind
-  `agents`, said at the next SessionStart. recall-state's `## Agents in flight` lists every
-  launch with no stop, across sessions, newest first. Each row shows its transcript and last
-  activity: `waiting on <tool> since <ts>` when the transcript ends in a call with no result
-  (a running call, or one held on a permission ask). Below them come the save-state's
-  transcript-parse lines for agents the ledger does not know. The section stays under
+  `agents`, said at the next SessionStart. recall-state's `## Agents in flight` lists, across
+  sessions and newest first, every background launch with no stop row and every teammate. A
+  teammate's stop row does not close it: a teammate can be resumed by SendMessage. It shows
+  `idle since <stop>` unless its transcript moved on after the stop. Each row shows its
+  transcript and last activity: `waiting on <tool> since <ts>` when the transcript ends in a
+  call with no result (a running call, or one held on a permission ask). Below them come the
+  save-state's transcript-parse lines for agents the ledger has no launch row for. The section stays under
   `handoff.AGENTS_SECTION_MAX_BYTES`. Rows are kept 7 days (`RMX_AGENTS_NOW` is the clock
   knob for tests).
 - **Telemetry**: `rmx telemetry --context` reports `handoff` (written, pulls with path, bytes and

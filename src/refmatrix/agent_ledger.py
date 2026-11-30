@@ -30,7 +30,10 @@ The prompt is never stored (no raw prompts in a ledger that can reach the repo):
 no store open: a file append, so a subagent's hook may write it.
 
 The reader (`open_agents`) joins stops to launches by agent id in any order and returns the
-launches with no stop, newest first, each with its transcript's last activity.
+open launches, newest first, each with its transcript's last activity. A stop closes a
+background agent; a teammate stays listed, `idle since <stop>` (lead fold, 2026-11-30: it can be
+resumed by SendMessage, and whether SubagentStop fires at its every idle is unprobed; the reader
+is correct either way).
 """
 from __future__ import annotations
 
@@ -50,6 +53,10 @@ AGENTS_MAX = 12                  # open launches the reader inspects; the rest a
 TAIL_BYTES = 256 * 1024          # first tail window read from an agent transcript
 TAIL_MAX_BYTES = 4 * 1024 * 1024  # widest window (a transcript line measured up to ~160 KB)
 CLOSED_AT_LAUNCH = ("completed",)  # a foreground agent: done when its PostToolUse fires
+# A stop row does not close these (lead fold, 2026-11-30, bug-318 part 3's rule "a teammate
+# stays listed with its last state"): a teammate can be resumed by SendMessage, and nothing
+# shows whether SubagentStop fires at its every idle. It is listed `idle since <stop>`.
+STAYS_AFTER_STOP = ("teammate_spawned",)
 
 _BRIEF_RE = re.compile(r"[^\s`'\"()<>\[\]{},;]*workflow/agents/[A-Za-z0-9_.-]+\.md")
 _CLONE_RE = re.compile(r"/Volumes/littlebig/[A-Za-z0-9_.-]*[A-Za-z0-9_-]")
@@ -228,12 +235,36 @@ def last_activity(path: "str | None") -> dict:
     return out
 
 
+def _epoch_of(ts) -> "float | None":
+    """A transcript record's ISO `timestamp` as epoch seconds, or None when it does not parse."""
+    from datetime import datetime, timezone
+    try:
+        dt = datetime.fromisoformat(str(ts).replace("Z", "+00:00"))
+    except (TypeError, ValueError):
+        return None
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    return dt.timestamp()
+
+
+def _after_stop(act: dict, stop_t: float) -> dict:
+    """A teammate with a stop row: `idle since <stop>` when the stop is newer than the
+    transcript's last activity (a pending call's start, else its last write; none when there is
+    no transcript), else the transcript's activity (it was resumed after the stop)."""
+    seen = (_epoch_of(act.get("since")) if act.get("state") == "waiting"
+            else act.get("mtime") if act.get("state") == "written" else None)
+    if seen is None or stop_t > float(seen):
+        return {"state": "idle", "since": stop_t}
+    return act
+
+
 def open_agents(root: Path) -> dict:
-    """The ledger's launches with no stop row (stops join by agent id in any order; a
-    `completed` launch is closed), newest first: `{"state": "read", "ledger", "agents": [row +
-    "activity"], "cut", "known_ids", "unreadable"}` where `agents` holds the newest
-    `AGENTS_MAX`, `cut` counts the rest and `known_ids` every agent id the ledger names (launch
-    or stop). `{"state": "absent"}` when there is no ledger, `{"state": "unknown", "note"}` when
+    """The ledger's open launches, newest first: no stop row (stops join by agent id in any
+    order), or a teammate whatever its stop rows say (`STAYS_AFTER_STOP`: listed `idle since
+    <newest stop>` unless its transcript moved on after it); a `completed` launch is closed.
+    `{"state": "read", "ledger", "agents": [row + "activity"], "cut", "launched_ids",
+    "stopped_ids", "unreadable"}` where `agents` holds the newest `AGENTS_MAX` and `cut` counts
+    the rest. `{"state": "absent"}` when there is no ledger, `{"state": "unknown", "note"}` when
     it cannot be read. Never raises for a ledger or transcript it cannot read: says it."""
     p = ledger_path(root)
     if not p.exists():
@@ -242,16 +273,26 @@ def open_agents(root: Path) -> dict:
         rows, bad = jsonl_ledger.read(p)
     except OSError as e:
         return {"state": "unknown", "ledger": str(p), "note": f"{type(e).__name__}: {e}"}
-    stopped = {str(r["agent_id"]) for r in rows if r.get("event") == "stop" and r.get("agent_id")}
+    stops: "dict[str, float]" = {}
     launches: dict = {}
     for r in rows:
-        if r.get("event") == "launch" and r.get("agent_id"):
-            launches[str(r["agent_id"])] = r            # the newest launch row of an id wins
+        aid = str(r["agent_id"]) if r.get("agent_id") else None
+        if aid is None:
+            continue
+        if r.get("event") == "stop":
+            stops[aid] = max(stops.get(aid, float("-inf")), _row_epoch(r) or 0.0)
+        elif r.get("event") == "launch":
+            launches[aid] = r                           # the newest launch row of an id wins
     live = [r for aid, r in launches.items()
-            if aid not in stopped and r.get("status") not in CLOSED_AT_LAUNCH]
+            if r.get("status") not in CLOSED_AT_LAUNCH
+            and (aid not in stops or r.get("status") in STAYS_AFTER_STOP)]
     live.sort(key=lambda r: _row_epoch(r) or 0.0, reverse=True)
-    shown = [dict(r, activity=last_activity(r.get("agent_transcript")))
-             for r in live[:AGENTS_MAX]]
+    shown = []
+    for r in live[:AGENTS_MAX]:
+        act = last_activity(r.get("agent_transcript"))
+        if str(r["agent_id"]) in stops:
+            act = _after_stop(act, stops[str(r["agent_id"])])
+        shown.append(dict(r, activity=act))
     return {"state": "read", "ledger": str(p), "agents": shown,
-            "cut": max(0, len(live) - AGENTS_MAX),
-            "known_ids": sorted(set(launches) | stopped), "unreadable": bad}
+            "cut": max(0, len(live) - AGENTS_MAX), "launched_ids": sorted(launches),
+            "stopped_ids": sorted(stops), "unreadable": bad}
