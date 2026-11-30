@@ -137,6 +137,8 @@ All sent by SendMessage on 2026-11-30, ~13:50-14:20 PST.
    and GREEN as two instances (effort `high`); the pins follow; the packaged tdd texts name roles
    ("the RED agent", "the GREEN agent"), not agent types. Its own commit, after part 3.
 
+9. **Process v2** (sent ~14:14 PST, after its parts 1-3 report): the `ch-builder` core's step 5: a task runs its own tests at its committed sha, no importer sweep, no repo-guard set; verification is the release's full suite. Version, VERSIONS row, re-render; a test first if a pin covers it. Its last item; the other cores wait for Q156; the lead takes the RED/GREEN memory and bug-407's closure note.
+
 Also sent: the XPASS on `test_repo_instruction_artifacts_match_their_render` is the lead's
 unconditional bug-441 xfail; make it conditional on the dev-tree state (instructions option on and
 no `.git/hooks/commit-msg`), strict, reason bug-441.
