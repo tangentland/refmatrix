@@ -27,7 +27,7 @@ registry row ─▶ triage ─┬▶ bug fix (one agent) ───────�
                         └▶ bug-fix group ─▶ run as a feature (above)                        │
 change (one agent) ──────────────────────────────────────────▶ lead reads ─▶ merge ──────────┤
    plan complete ─▶ ch-bsd over the plan's range (narrowing) ◀───────────────────────────────┤
-   release ─▶ full suite + ch-bsd over the release range + flow report ─▶ user go/no-go ◀─┘
+   release ─▶ ch-bsd over the merged range ─▶ user go/no-go (pull-ins) ─▶ cut + full suite ◀─┘
 ```
 
 ## Four kinds of work {#kinds}
@@ -80,11 +80,13 @@ area) and run them together as a feature. Defining the tests first makes the rev
 
 ## Release go / no-go {#go-no-go}
 
-Before a release deploys, the user reviews one list and says go or no-go (L388): what the release
-process found (the release pass's BULLSHIT, SKETCHY and MEH; the full suite's failures by E line,
-known or new; the bug rows opened since the last release), each with its consequence and the
-lead's recommendation (fix before the release, or ship with the row open). Nothing deploys
-without the go.
+**Before the cut** (L401), once the release's scope is merged, the user reviews one list and says
+what is pulled in (L388): the release pass's BULLSHIT, SKETCHY and MEH over the merged range, the
+bug rows opened since the last release and any candidate rows, each with its consequence and the
+lead's recommendation (pull in and fix before the release, or ship with the row open). The
+pull-ins merge; then the cut, the full suite (failures by E line, known or new) and the flow
+report. Anything the suite finds that the list did not gets a second, short go / no-go. Nothing
+deploys without the go.
 
 ## Spec feedback {#spec-feedback}
 
