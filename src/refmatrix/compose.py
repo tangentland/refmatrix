@@ -508,6 +508,42 @@ def _bind_hint(role: str, names: "list[str] | None" = None, *, composed: bool = 
     return "; ".join(parts)
 
 
+def _drop_hint(rel: str, names: "list[str]", kind: str) -> str:
+    """How to keep the `skills:` entries `names` that a rewrite of `rel` drops, by the kind of
+    copy: the ONE route per kind, for `--check` (`class_lines`) and the writer (`_forced`).
+    bsd-h1c2 confirm-2 h1c2-c2-S1: `_forced` chose by `kind != 'core'`, so a user-level command
+    (and a composed project's command) got the agent bind route, `who: agent:<command>`.
+
+    - a composed agent: its line is the render of SubagentStart binds (`_bind_hint`);
+    - an uncomposed agent or command core: its preloads are hand-written, and a copy differing
+      from its core only in `id:` and `skills:` stays current, so the line is re-added from the
+      backup (`_bind_hint(composed=False)`);
+    - every other copy (the user-level pair, a composed project's command, a packaged rule or
+      skill, an overlay skill): its render has no `skills:` line and no bind writes one
+      (SubagentStart binds name agents). Re-adding the line would only make the copy out of
+      sync again, so the route is the backup the rewrite makes first."""
+    if kind == "agent":
+        return _bind_hint(Path(rel).stem, names)
+    if kind == "core":
+        return _bind_hint(Path(rel).stem, names, composed=False)
+    who = ("a user-level command is refmatrix's own copy, shared by every project"
+           if kind == USER_COMMAND else
+           "its render has no `skills:` line and no bind writes one (binds name agents)")
+    return f"{who}: the rewrite backs the copy up first, and the line is kept in that backup"
+
+
+def _user_route(composed: bool, *, force: bool = False) -> str:
+    """The commands that write the user-level pair in a project of this kind, as a hint names
+    them (bsd-h1c2 confirm B3 and confirm-2): a composed project's `install-hooks --apply` and
+    `rmx init` both do; an uncomposed project's `install-hooks` writes no command, so `rmx init`
+    is the one route there. Every user-level `--check` hint takes its route from here
+    (`tests/test_install_commands_user_level.py::test_every_user_level_hint_works` follows each,
+    one case per class in `USER_LEVEL_CLASSES`)."""
+    f = " --force" if force else ""
+    return (f"`rmx install-hooks --apply{f}` or `rmx init{f}`" if composed
+            else f"`rmx init{f}`")
+
+
 def _packaged_skill_names() -> "set[str]":
     from refmatrix import instructions
     return {pf.installed.split("/")[2] for pf in instructions.packaged_files()
@@ -929,9 +965,10 @@ def _forced(data: bytes, current: bytes, note: str, *, rel: str, kind: str = "",
     preload. Whatever the kind, the written bytes keep the copy's own generated parts (`adopt`:
     its GMD `id:` and a stamp naming the same source; bug-387's fix for every kind with an
     `id:`, the uncomposed core and the overlay included), and every `skills:` entry the write
-    drops is named with how to bind it (h1c1-r1-S2). Every `Decision(..., backup=True)` is
-    built here: `tests/test_hooks_reproducible.py::test_every_install_writer_is_preflighted`
-    fails one built anywhere else."""
+    drops is named with the route of its kind (h1c1-r1-S2; `_drop_hint`, h1c2-c2-S1). Every
+    `Decision(..., backup=True)` is built here:
+    `tests/test_hooks_reproducible.py::test_every_install_writer_is_preflighted` fails one built
+    anywhere else."""
     try:
         cur_t, want_t = current.decode("utf-8"), data.decode("utf-8")
     except UnicodeDecodeError:
@@ -940,7 +977,7 @@ def _forced(data: bytes, current: bytes, note: str, *, rel: str, kind: str = "",
     dropped = _dropped(cur_t, want_t)
     if dropped:
         note += (f"; it drops {', '.join(dropped)} from the `skills:` line: "
-                 f"{_bind_hint(Path(rel).stem, dropped, composed=kind != 'core')}")
+                 f"{_drop_hint(rel, dropped, kind)}")
     return Decision("write", want_t.encode("utf-8"), note, backup=True, standing=standing)
 
 
@@ -1277,56 +1314,54 @@ def _version_tail(data: bytes) -> str:
     return f" ({v}, current)" if v else ""
 
 
-def class_lines(rel: str, have: str, want: str, versions: "Versions", *,
-                render_list: "list[str] | None" = None, user_level: bool = False,
+def class_lines(rel: str, have: str, want: str, versions: "Versions", *, kind: str,
+                render_list: "list[str] | None" = None,
                 composed: bool = True) -> "tuple[bool, list[str]]":
     """(passes, lines) of `--check` for one versioned copy that differs from its render bytes
     (task-H1.c D8): `generated` (only its own `id:` or the stamp's release differs: current),
     `out of sync` (the source is current, a generated part differs; the `skills:` entries a
-    rewrite drops are named), `stale A -> B` (`pending major` when B is a higher major) or
-    `local edit` with the diff. Everything but current fails, except a user-level command
-    (`user_level`), shared by every project: it is printed, never failed, as before H1.c2
-    (AC-14). `rmx init` and `install-hooks --apply` write a missing or stale one (the stale one
-    backed up, M2), and either with `--force` replaces a local edit, backed up first."""
+    rewrite drops are named with the route of `kind`, `_drop_hint`), `stale A -> B` (`pending
+    major` when B is a higher major) or `local edit` with the diff. Everything but current
+    fails, except a user-level command (`kind` `user-command`), shared by every project: it is
+    printed, never failed, as before H1.c2 (AC-14), and each of its hints names the commands
+    that write it in a project of this kind (`_user_route`; `composed` says which kind). `kind`
+    is required: the drop hint's route depends on it (h1c2-c2-S1)."""
     from refmatrix.hooks import _diff_lines
+    user_level = kind == USER_COMMAND
     want = adopt(want, have)
     st = standing(have, want, versions.rows(versions.source(rel)))
     if st.cls == CURRENT:
         return True, [f"  generated {rel}{_version_tail(want.encode('utf-8'))}"]
     fail = not user_level
     tail = " (user-level: printed, not failed)" if user_level else ""
+    # bsd-h1c2 confirm B3 and confirm-2: a user-level hint names the route of THIS project kind
+    # on every branch (`_user_route`); a project's own copy is written by `install-hooks --apply`
+    # in both kinds (packaged rules and skills) or in the composed one only (agents, commands:
+    # `check` classes them only there)
     if st.cls == OUT_OF_SYNC:
+        how = (f"{_user_route(composed)} rewrites it" if user_level
+               else "run `rmx install-hooks --apply`")
         if skills_line(have) != skills_line(want):
-            line = (f"  out of sync {rel}: its `skills:` line is {skills_line(have)}, the "
+            line = (f"  {OUT_OF_SYNC} {rel}: its `skills:` line is {skills_line(have)}, the "
                     f"render's is {render_list if render_list is not None else skills_line(want)}"
-                    ": run `rmx install-hooks --apply`")
+                    f": {how}")
         else:
-            line = (f"  out of sync {rel}: its stamp `installed_from` is "
+            line = (f"  {OUT_OF_SYNC} {rel}: its stamp `installed_from` is "
                     f"{instructions_stamp(have)!r}, the render's {instructions_stamp(want)!r}: "
-                    "run `rmx install-hooks --apply`")
+                    f"{how}")
         if st.dropped:
-            line += (f"; the rewrite drops {', '.join(st.dropped)}, "
-                     f"{_bind_hint(Path(rel).stem, st.dropped)}")
+            line += (f"; the rewrite drops {', '.join(st.dropped)}: "
+                     f"{_drop_hint(rel, st.dropped, kind)}")
         return not fail, [line + tail]
-    # bsd-h1c2 confirm B3: a user-level hint names the commands that write the pair in THIS
-    # project kind: a composed project's `install-hooks --apply` and `rmx init` both do; an
-    # uncomposed project's `install-hooks` writes no command, so only `rmx init` does there
-    # (`tests/test_install_commands_user_level.py::test_every_user_level_hint_works` runs each)
     if st.cls == STALE:
         # bsd-h1c2 r1 M1, M2: one hint; a stale user-level copy is replaced, backed up
-        if user_level:
-            how = ("`rmx install-hooks --apply` or `rmx init` backs it up and" if composed
-                   else "`rmx init` backs it up and")
-        else:
-            how = "`rmx install-hooks --apply`"
-        return not fail, [f"  stale     {rel} {st.versions()}: an older release's copy; {how} "
+        how = (f"{_user_route(composed)} backs it up and" if user_level
+               else "`rmx install-hooks --apply`")
+        return not fail, [f"  {STALE}     {rel} {st.versions()}: an older release's copy; {how} "
                           f"replaces it{tail}"]
-    if user_level:
-        how = ("`rmx install-hooks --apply --force` or `rmx init --force`" if composed
-               else "`rmx init --force`")
-    else:
-        how = "`rmx install-hooks --apply --force`"
-    return not fail, ([f"  local edit {rel}: it equals no released version of its template "
+    how = (_user_route(composed, force=True) if user_level
+           else "`rmx install-hooks --apply --force`")
+    return not fail, ([f"  {LOCAL_EDIT} {rel}: it equals no released version of its template "
                        f"({st.want}); {how} backs it up, then replaces it (a project's own "
                        f"change goes in a unit of its own){tail}:"]
                       + _diff_lines(rel, want, have))
@@ -1351,16 +1386,17 @@ def user_level_lines(names, *, composed: bool = True) -> "list[str]":
         p = user_dir / name
         shown = f"~/.claude/commands/{name}"
         if not p.exists():
-            lines.append(f"  not installed {shown} (user-level; `rmx init` installs it)")
+            lines.append(f"  {NOT_INSTALLED} {shown} (user-level; {_user_route(composed)} "
+                         "installs it)")
             continue
         text, err = _read_text(p)
         if text is None:
-            lines.append(f"  unreadable {shown}: {err} (user-level: printed, not failed)")
+            lines.append(f"  {UNREADABLE} {shown}: {err} (user-level: printed, not failed)")
             continue
         if text == templates[name]:
             lines.append(f"  generated {shown}{_version_tail(text.encode('utf-8'))}")
             continue
-        lines += class_lines(shown, text, templates[name], versions, user_level=True,
+        lines += class_lines(shown, text, templates[name], versions, kind=USER_COMMAND,
                              composed=composed)[1]
     return lines
 
@@ -1446,7 +1482,7 @@ def check(project_root: "Path | str", comp: Composition) -> "tuple[bool, list[st
             lines.append(f"  out of sync {rel}: not the render of {overlay_path(role)} (edit "
                          "the overlay, then run `rmx install-hooks --apply`)")
             continue
-        line_ok, more = class_lines(rel, have_t, want_t, versions,
+        line_ok, more = class_lines(rel, have_t, want_t, versions, kind=kind,
                                     render_list=rend.lists.get(Path(rel).stem)
                                     if kind == "agent" else None)
         ok = ok and line_ok

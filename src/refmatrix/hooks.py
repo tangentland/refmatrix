@@ -1583,7 +1583,8 @@ def _check_artifacts(project_root: Path) -> "tuple[bool, str]":
             lines.append(f"  generated {pf.installed}{compose._version_tail(want_b)}")
             continue
         line_ok, more = compose.class_lines(pf.installed, text,
-                                            want_b.decode("utf-8", errors="replace"), versions)
+                                            want_b.decode("utf-8", errors="replace"), versions,
+                                            kind="packaged")
         ok = ok and line_ok
         lines += more
     # pack files of an unselected stack: neither rendered nor demanded (task-H1.b D6, L271)
