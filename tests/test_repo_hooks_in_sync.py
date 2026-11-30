@@ -446,6 +446,12 @@ def test_this_checkout_is_composed_and_current(tmp_path):
     comp = compose.load(clone)
     assert comp is not None, "this checkout records no roster: it is not composed"
     rend = compose.render(clone, comp, strict=False)
+    # bug-408 (H1.c3): a composed checkout with a check compiled and the option on demands its
+    # commit-msg hook; git hooks are per clone (untracked), so the fresh clone gets the ones
+    # `--apply` writes before its tracked artifacts are compared
+    want_msg = hooks_mod.wants_commit_msg(clone, hooks_mod.recorded_instructions(clone),
+                                          rend.compiled)
+    hooks_mod._install_git_hooks(clone, apply=True, force=False, commit_msg=want_msg)
     ok, report = hooks_mod.check_artifacts(clone)
     assert ok, "this checkout's artifacts are not current — run `rmx install-hooks --apply`:\n" \
         + report

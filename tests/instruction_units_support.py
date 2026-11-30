@@ -290,10 +290,15 @@ def cohere_packs(templates: Path) -> None:
             ufm, _ = frontmatter_of(f.read_text(encoding="utf-8"))
             if isinstance(ufm.get("unit"), dict):
                 ids.add(ufm.get("id"))
+        changed = False
         for slot, v in list(slots.items()):
             if isinstance(v, list):
                 kept = [x for x in v if x in ids]
-                slots[slot] = kept or "none: not shipped in this fixture release"
+                if kept != v:
+                    changed = True
+                    slots[slot] = kept or "none: not shipped in this fixture release"
+        if not changed:
+            continue                    # a release that ships the whole pack keeps its bytes
         man.write_text("---\n" + yaml.safe_dump(fm, sort_keys=False, allow_unicode=True)
                        + "---\n" + body, encoding="utf-8")
 
