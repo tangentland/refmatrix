@@ -80,9 +80,10 @@ In a dir with the `.memory-layout` marker (AC-D) the index is the 19.3 render
   (`daemon._bridge_index_graph`, B1); the CLI's daemon-down bridge calls the same reader over
   its own store (bug-421). In an organised dir the render owns the index, so a refused render
   leaves the dir byte-identical (S4), and the save-state result says which save-state the index
-  does not name (bsd-267 B2). 26.3's line replace runs only where the render cannot run (no
-  memory file on disk), under the index lock (`b05c3d47`). An unmarked dir keeps HEAD's write:
-  no snapshot, no lock file, no daemon call (S7). {#graph}
+  does not name (bsd-267 B2), judged again after the bridge renders. No line is written around
+  the render, even where it cannot run: 26.3 AC-5 is amended to this, and the needle branch is
+  removed (the lead's decision on bsd-267's confirm, `3a885178`). An unmarked dir keeps HEAD's
+  write: no snapshot, no lock file, no daemon call (S7). {#graph}
 
 ## The bsd-267 fixes {#bsd-267}
 
@@ -163,6 +164,52 @@ The one pass before the merge, [[bsd-267-257fe8f6]] (NO-GO at `257fe8f6`). Tests
   The order is left open for Q146. {#s2}
 
 {#bsd-267-body}
+
+### The bsd-267 confirm (NO-GO on `6d8cdb8c`), folded {#bsd-267-confirm}
+
+Tests first at `d513c33f` (log `b267-confirm-red`: 3 failed, 57 passed, each for its finding);
+the fixes at `3a885178` (log `b267-confirm-green`: `test_memory_index.py`,
+`test_savestate_subfolder.py`, `test_save_state.py`, `test_memory_index_layout.py`,
+`test_memory_hook_repair.py`, 269 passed).
+
+- **267-B4.** The no-deadline default is now a knob, `RMX_SS_GRAPH_TIMEOUT_S` (10 s). The hung
+  discriminator holds it at 6 × `GATE_MARGIN_S` (120 s). A read that ignores the deadline and
+  falls back to the default is therefore still waiting when the daemon resumes. Evidence:
+  - bsd's `8c633e3e`, re-cut onto the fix as `6caf3de0`, fails `[hung]`.
+  - The same mutant at the RED sha, `4b3dd5b8`, passes 3 of 3: the knob is what kills it.
+  - `0f317734`, re-cut as `ab802f62`, still fails `[hung]`.
+  - Not covered: a mutant that hard-codes its own constant under the gate's ~23 s would still
+    pass. The gate is not tightened, because it is sized for a loaded lane's CLI start. {#confirm-b4}
+- **267-B5.** An `ast` census holds the index write (`write`, `_write_organised`) to the table.
+  Neither function may `return 0` outside `return _refuse(...)` or hold a string literal that
+  says a refusal or prints a remedy; docstrings are excepted.
+  - Its planted must-fail is a free-form remedy printed around the table.
+  - It fired on the real source at RED: `write`'s empty-dir refusal (`write:1882: return 0
+    outside _refuse`). That refusal is now `REFUSALS["empty"]`.
+  - `repair_cut_hooks`, a separate command with its own exit codes, is outside the census. {#confirm-b5}
+- **267-B2 (the needle; the lead's decision).** 26.3 AC-5 is amended in its spec. In an
+  organised dir the index is the render's alone. A refused, failed or impossible render
+  leaves MEMORY.md byte-identical, and the result and the stdout line name the save-state the
+  index does not name.
+  - `_ss_update_index`'s organised needle branch is removed. The un-organised needle is HEAD's,
+    unchanged.
+  - `test_savestate_subfolder.py`'s needle test is re-pointed and renamed
+    `test_ac5_an_organised_index_the_render_cannot_write_names_the_save_state_in_the_result`.
+    At RED it failed with E AssertionError: assert '- [New Title….md) — keep\n' == '- [Old](save….md) — keep\n'.
+  - The landed-render AC-5 test (`test_ac5_a_save_in_an_organised_dir_leaves_no_top_level_link`)
+    also asserts the result names nothing as unnamed.
+  - The pointer test (`test_ac5_the_pointer_line_and_recall_state_name_the_same_newest`)
+    already matches the ruled route and is unchanged.
+  - The changed-assertion commit check is not this task's (a process task the user is ruling
+    on). {#confirm-b2}
+- **MEH: the stale "does not name" line.** `_ss_index_names` is the one judge.
+  `finalize_save_state` re-judges `index.unnamed` after its bridge renders the index; a
+  bridge-written index sets `outcome: written by the bridge`.
+  - The test runs `rmx save-state` with its bridge and the daemon down. Save-state's own render
+    shrinks on the snapshot's stale no-line set, then the bridge renders from its store.
+  - RED E line: AssertionError: (['index: MEMORY.md does not name savestate_b267989f91
+    (refused): the render would keep 16 of 40 content lines …'.
+  - Mutant `06f55d37` (no re-judge) fails it. {#confirm-meh}
 
 ## Seen failing first {#seen-failing}
 
@@ -253,6 +300,10 @@ log `b267-mut-<name>`:
 | `bridge-cli-no-graph` | the CLI's daemon-down bridge writes with no graph (bug-421) | `b19dcc75` | `tests/test_memory_index.py::test_the_daemon_down_bridge_renders_from_its_own_stores_graph` | AssertionError: - [Amendment](feedback/feedback_am_new.md) — the amendment |
 | `reach-checked-is-disk` | `Reach.checked = len(disk)` (bsd-267 M4) | `b1d53157` | `tests/test_memory_index.py::test_check_reach_follows_every_printed_route_literally` | AssertionError: Reach(ok=True, … and 119 == 100) |
 | `graph-unscoped` | `graph_from_store` reads every partition's edges (bsd-267 M3) | `13cce821` | `tests/test_memory_index.py::test_the_graph_op_reads_supersedes_through_supersede_py_and_marks_subjects` | AssertionError: {…, 'project_r40': 'superseded by twin_successor', …} |
+| `b267c-default-10s` | bsd's `8c633e3e` re-cut onto `3a885178`: the deadline ignored, the no-deadline default kept (confirm B4) | `6caf3de0` | `tests/test_memory_index.py::test_save_state_is_bounded_when_the_daemon_cannot_answer[hung]` (1 failed, 2 passed) | AssertionError: ("the graph read outlived save-state's deadline and took the daemon's late answer", … |
+| `b267c-ignores-deadline-30s` | `0f317734` re-cut onto `3a885178` | `ab802f62` | the same `[hung]` (1 failed, 2 passed) | the same |
+| `b267c-default-10s-at-red` | `8c633e3e` at the RED sha, before the knob (control) | `4b3dd5b8` | the same node | SURVIVES, 3 passed: the knob is what kills it |
+| `b267c-unnamed-not-rejudged` | `finalize_save_state` never re-judges `unnamed` (confirm MEH) | `06f55d37` | `tests/test_memory_index.py::test_a_save_state_whose_bridge_writes_the_index_does_not_say_it_is_unnamed` | AssertionError: (['index: MEMORY.md does not name savestate_b26790dfef (refused): … |
 
 `named-counts-no-line` SURVIVED on the first fixture, on its node and on its whole file
 (`b267-mut-named-counts-no-line-file` at `4540ba31`: 62 passed, 4 xfailed): a no-line memory
@@ -389,8 +440,10 @@ to look at; the index now keeps both on a line. {#s1-finding}
             before are probed. memory_edges callers: SupersedeView (scan, supersede.live_rows,
             graph_from_store), encoded_as / encoded_as_counted, graph_from_store's inbound;
             only graph_from_store scopes (partition_id). Writers of the index triple:
-            _write_organised (the locked triple), repair_cut_hooks (same lock), the needle in an
-            organised dir with no memory file (same lock), the un-organised write (HEAD's).
+            _write_organised (the locked triple), repair_cut_hooks (same lock), the un-organised
+            write and needle (HEAD's); the organised needle is removed (3a885178). Refusals of
+            the write: write's empty-dir row and _write_organised's four, all REFUSALS rows,
+            held by the ast census.
             Callers of write: handoff._ss_update_index (graph + deadline; its outcome in the
             result; its partition resolver passed down from verbs.save_state, the one
             production caller of compose_save_state), ingest_gmd.regenerate_memory_index (daemon: _bridge_index_graph over the
