@@ -133,7 +133,7 @@ CLASS_MAP_REL = "reference/reference_impression_classes.md"
 # shows 24 of 50 lessons at 3,019 B, where 200 showed 10.
 CLASS_LINE_CHARS = 300
 CLASS_GIST_FLOOR = 30
-# Ids are shown without this prefix (M9's measured shape); `_named_count`
+# Ids are shown without this prefix (M9's measured shape); `named_ids`
 # resolves them back with it.
 _IMP_ID_PREFIX = "impression_bsd_"
 _MORE_RE = re.compile(r" \(\+\d+ more\)$")
@@ -750,7 +750,7 @@ def _read_class_map(memdir: Path) -> "list | None":
     then every lesson of the class in rank order, `- [[<id>]] — <gist>` or
     `- [[<id>#<anchor>]] — <gist>`. Other prose and `rel:` lines are the
     curator's and are skipped. A `;` in a gist becomes `,`, so the rendered
-    `gist (id); gist (id)` hook splits back into its lessons (`_named_count`),
+    `gist (id); gist (id)` hook splits back into its lessons (`named_ids`),
     and a trailing `…` / `...` is dropped, so on a rendered line the marker
     only ever means "cut by the renderer" (the user, 2026-11-25)."""
     p = memdir / CLASS_MAP_REL
@@ -1047,8 +1047,8 @@ REL_VERBS = ("amends", "implements", "realizes", "derives-from", "evidence-for",
              "instance-of", "example-of", "solves")
 
 # The lock wait of a write with no caller budget (R8). save-state passes what its deadline
-# leaves (bsd-267-early B3).
-DEFAULT_LOCK_TIMEOUT_S = 10.0
+# leaves (bsd-267-early B3). `RMX_MEMORY_INDEX_LOCK_S` is the test-sized knob.
+DEFAULT_LOCK_TIMEOUT_S = float(os.environ.get("RMX_MEMORY_INDEX_LOCK_S") or 10.0)
 # The subject line shows this many top member hooks before its command.
 SUBJECT_HOOK_ITEMS = 2
 
@@ -2164,18 +2164,34 @@ def repair_cut_hooks(memdir: Path, *, apply: bool = False,
         return 1
     for bak, _content in backups:
         print(f"backup: {bak}", file=out)
+    # Task 26.7 R8: in an organised dir the index triple has ONE writer at a time, under
+    # `.memory_index.lock`; this repair writes two of its files, so it takes the same lock. An
+    # un-organised dir has no lock file (ADR-0005 #marker), as at HEAD.
+    fd = None
+    if memory_layout.is_organised(memdir):
+        fd = _take_lock(memdir, DEFAULT_LOCK_TIMEOUT_S)
+        if fd is None:
+            print(f"refused: could not take {LOCK_NAME} within {DEFAULT_LOCK_TIMEOUT_S:.1f}s "
+                  f"(another index write holds it); {memdir / HOOKS_SIDECAR} and "
+                  f"{memdir / INDEX_NAME} left untouched, backed up in {bakdir}",
+                  file=sys.stderr)
+            return 1
     try:
-        _store_sidecar(memdir, new)
-    except OSError as exc:
-        print(f"refused: writing {memdir / HOOKS_SIDECAR} failed "
-              f"({type(exc).__name__}: {exc}); the old sidecar and index are "
-              f"intact and backed up in {bakdir}", file=sys.stderr)
-        return 1
-    if written:
         try:
-            _atomic_write_text(memdir, INDEX_NAME, index.text)
+            _store_sidecar(memdir, new)
         except OSError as exc:
-            return _roll_back_sidecar(memdir, raw, bakdir, exc)
+            print(f"refused: writing {memdir / HOOKS_SIDECAR} failed "
+                  f"({type(exc).__name__}: {exc}); the old sidecar and index are "
+                  f"intact and backed up in {bakdir}", file=sys.stderr)
+            return 1
+        if written:
+            try:
+                _atomic_write_text(memdir, INDEX_NAME, index.text)
+            except OSError as exc:
+                return _roll_back_sidecar(memdir, raw, bakdir, exc)
+    finally:
+        if fd is not None:
+            os.close(fd)
     print(f"applied: dropped {dropped} key(s), restored {len(wanted)}, rewrote "
           f"{len(written)} {INDEX_NAME} line(s) ({len(replaced)} replacing a hand edit), "
           f"kept {len(kept)} hand-edited line(s); {len(new)} hook(s) remain", file=out)
