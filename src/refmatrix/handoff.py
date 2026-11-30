@@ -410,14 +410,15 @@ def _ss_index_graph(root: Path, deadline: "float | None") -> "dict | None":
     try:
         part = verbs.memory_partition(root, timeout=budget)
         left = max(0.5, t_end - time.monotonic())
-        graph = daemon_mod.call(root, "memory_index_graph", {"partition": part},
-                                timeout=left, retries=0)
+        resp = daemon_mod.call(root, "memory_index_graph", {"partition": part},
+                               timeout=left, retries=0)
     except Exception as exc:  # noqa: BLE001 — said; the index falls back to the snapshot
         print(f"MEMORY.md: no daemon graph ({type(exc).__name__}: {exc}); the index renders "
               f"from the last snapshot", file=sys.stderr)
         return None
+    graph = resp.get("result") if isinstance(resp, dict) and resp.get("ok") else None
     if not isinstance(graph, dict) or "no_line" not in graph or "subjects" not in graph:
-        print(f"MEMORY.md: the daemon's memory_index_graph answered {str(graph)[:200]}; the "
+        print(f"MEMORY.md: the daemon's memory_index_graph answered {str(resp)[:200]}; the "
               f"index renders from the last snapshot", file=sys.stderr)
         return None
     return graph

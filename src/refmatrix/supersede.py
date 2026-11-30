@@ -62,7 +62,8 @@ MIN_BUDGET_S = 1.0
 _VERBS = ("supersedes", "amends")
 
 
-def memory_edges(store: "Store", verbs, *, target_memory: bool = True):
+def memory_edges(store: "Store", verbs, *, target_memory: bool = True,
+                 pending: bool = False):
     """THE mapping from a GMD edge to memory rows (bug-325; L372: the memory index reads edges
     through it, never through a second parse). Returns `(edges, names, skipped)`: `edges` is
     `[(source memory id, target, verb)]`, `names` maps every memory id it resolved to its name,
@@ -73,7 +74,11 @@ def memory_edges(store: "Store", verbs, *, target_memory: bool = True):
     `X#<anchor>` names a section, not the memory, and is skipped. Without it (an `encoded-as`
     edge names a unit, not a memory) the target is the target entity's name, as written. A
     memory's edge to itself (its root mirror) is dropped, not counted. Endpoint names resolve
-    in the endpoint's own partition."""
+    in the endpoint's own partition.
+
+    `pending` (with `target_memory=False` only) adds the `rel:` lines whose target never
+    resolved to an entity -- the bridge keeps those in `pending_refs` (bug-216 R10) -- with the
+    target name as written: a unit an `encoded-as` edge names is no ingested doc (task 26.7)."""
     verbs = tuple(verbs)
     if not verbs:
         return [], {}, 0
@@ -82,9 +87,15 @@ def memory_edges(store: "Store", verbs, *, target_memory: bool = True):
         "SELECT el.concept_id AS src, el.entity_id AS tgt, lt.name AS verb "
         "FROM entity_links el JOIN linkage_types lt ON lt.id = el.linkage_id "
         f"WHERE lt.name IN ({marks})", verbs).fetchall()
-    if not rows:
+    pend = []
+    if pending and not target_memory:
+        pend = store._read().execute(
+            "SELECT source_id AS src, target_name AS tgt, linkage AS verb FROM pending_refs "
+            f"WHERE linkage IN ({marks})", verbs).fetchall()
+    if not rows and not pend:
         return [], {}, 0
-    ids = sorted({int(r["src"]) for r in rows} | {int(r["tgt"]) for r in rows})
+    ids = sorted({int(r["src"]) for r in rows} | {int(r["tgt"]) for r in rows}
+                 | {int(r["src"]) for r in pend})
     ents: dict[int, tuple[str, str, int]] = {}
     for i in range(0, len(ids), 500):
         chunk = ids[i:i + 500]
@@ -140,6 +151,12 @@ def memory_edges(store: "Store", verbs, *, target_memory: bool = True):
         if src == tgt:
             continue                  # the root mirror of a memory's own edge
         edges.append((src, tgt, r["verb"]))
+    for r in pend:
+        src = memory(int(r["src"]), source=True)
+        if src is None or not r["tgt"]:
+            skipped += 1
+            continue
+        edges.append((src, str(r["tgt"]), r["verb"]))
     return edges, names, skipped
 
 
@@ -147,7 +164,8 @@ def encoded_as(store: "Store") -> "dict[str, str]":
     """`{memory name: unit}` for every memory with its own `rel: encoded-as -> [[unit]]` edge
     (ADR 0007 #memory-index: a memory encoded as a unit has no index line), through
     `memory_edges`. Two units for one memory name both, sorted."""
-    edges, names, _skipped = memory_edges(store, ("encoded-as",), target_memory=False)
+    edges, names, _skipped = memory_edges(store, ("encoded-as",), target_memory=False,
+                                          pending=True)
     out: dict[str, set] = {}
     for src, unit, _verb in edges:
         out.setdefault(names[src], set()).add(str(unit).split("#", 1)[0])

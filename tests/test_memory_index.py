@@ -1220,8 +1220,8 @@ SYN_NO_LINE = {"feedback_old": "superseded by feedback_new",
                "feedback_encoded": "encoded as unit-r001"}
 # S3: exactly the targets of a `rel:` edge from a curated memory (feedback, project,
 # reference), never from an impression or a save-state; a section target is not the memory.
-SYN_INBOUND = sorted(SYN_REST[:10] + [SYN_REST[13], "feedback_am_old", "feedback_old",
-                                      "feedback_old2"])
+# A superseded target is not in it: it has no line, so its tier never matters (S8).
+SYN_INBOUND = sorted(SYN_REST[:10] + [SYN_REST[13], "feedback_am_old"])
 
 # HEAD 87cd6504's inline count of `build_synthetic` at SYN_BUDGET, measured when the fixture
 # was last changed (the build, 2026-11-30, after bsd-267-early) by rendering it with HEAD's
@@ -1326,8 +1326,9 @@ def _graph(root: Path, part: str) -> dict:
     """The daemon's graph op (R5), asserted to have answered as one."""
     from refmatrix import daemon as dm
 
-    g = dm.call(root, "memory_index_graph", {"partition": part}, timeout=60, retries=0)
-    assert isinstance(g, dict) and "no_line" in g and "subjects" in g, g
+    r = dm.call(root, "memory_index_graph", {"partition": part}, timeout=60, retries=0)
+    g = r.get("result") if r.get("ok") else None
+    assert isinstance(g, dict) and "no_line" in g and "subjects" in g, r
     return g
 
 

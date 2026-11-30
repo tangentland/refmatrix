@@ -1039,7 +1039,9 @@ FOLD_TIERS = ("rest", "curated-inbound", "feedback")
 CURATED_SOURCE_TYPES = frozenset({"feedback", "project", "reference"})
 # The GMD `rel:` verbs a curated memory states (the GMD primer's vocabulary plus the memory
 # verbs of MEMORY-RULES). Structural linkages (`mentions`, `defines`, ...) are not `rel:` edges.
-REL_VERBS = ("supersedes", "amends", "implements", "realizes", "derives-from", "evidence-for",
+# Not the supersede verb: its target has no line, so its tier never matters, and this module
+# never maps that edge itself (L372; `SupersedeView` does).
+REL_VERBS = ("amends", "implements", "realizes", "derives-from", "evidence-for",
              "depends-on", "contradicts", "defined-in", "part-of", "motivates", "catalogs",
              "specifies", "specified-by", "reinforces", "recalls", "related-to", "supports",
              "instance-of", "example-of", "solves")
@@ -1614,7 +1616,10 @@ def _write_organised(memdir: Path, entries: list, *, max_lines: int, max_chars: 
     else:
         old = _read_snapshot(memdir)
         if old is not None:
-            snap = {**old, "source": "snapshot", "max_lines": max_lines, "max_chars": max_chars}
+            # A snapshot that was never a daemon graph stays "virtual": re-writing it must not
+            # change its note, or the no-daemon write is not idempotent (bug-050's property).
+            src = "virtual" if old.get("source") == "virtual" else "snapshot"
+            snap = {**old, "source": src, "max_lines": max_lines, "max_chars": max_chars}
         else:
             snap = _snapshot_of(_virtual_graph(), entries, source="virtual", t_snap=time.time(),
                                 max_lines=max_lines, max_chars=max_chars)
