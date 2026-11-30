@@ -358,3 +358,44 @@ def test_without_a_runner_the_slot_runs_plain_pytest_as_before(lane_repo, tmp_pa
     assert not (_review(repo) / name).exists(), "a run directory came back from a plain run"
     assert [c[-1] for c in slots.root_calls()] == [f"/Users/{user}/lane/logs/{name}.log"], \
         slots.root_calls()
+
+
+_GUARD_CASE = '''"""bug-417 fixture: a marked repo-wide guard, and an unmarked test beside it."""
+import pytest
+
+
+@pytest.mark.repo_guard
+def test_reads_the_tree():
+    pass
+
+
+def test_not_a_guard():
+    pass
+'''
+
+
+@pytest.mark.parametrize("named,added,tally", [
+    (("tests/test_trivial.py",), True, "2 passed"),
+    (("tests/test_trivial.py", "tests/test_guard_case.py"), False, "3 passed"),
+], ids=["guard-not-named", "guard-file-named"])
+def test_a_slot_run_carries_every_marked_repo_guard(tmp_path, named, added, tally):
+    """bug-417: whatever files a group run names, the slot's pytest also gets every test marked
+    `repo_guard` at the run's sha (`scripts/repo-guards.py`), so a verify set cannot omit a
+    repo-wide guard; a guard whose file the run already names is not passed twice.
+    `fbc1ad46`: the slot runs only the named files."""
+    tree = sht.build(tmp_path / "repo", {"test_trivial.py": "case_trivial"})
+    (tree / ".venv-eval").unlink()
+    (tree / "tests" / "test_guard_case.py").write_text(_GUARD_CASE)
+    _git(tree, "init", "-q")
+    _git(tree, "add", "-A")
+    _git(tree, "commit", "-q", "-m", "guard fixture")
+    sha = _git(tree, "rev-parse", "HEAD")
+    slots = _Slots(tmp_path)
+    name = f"guards-{len(named)}"
+    r = slots.run(tree, sha, name, *named, group="A")
+    assert r.returncode == 0, (r.stdout + r.stderr)[-3000:]
+    cmd = slots.slot_calls()[0][1]
+    node = "tests/test_guard_case.py::test_reads_the_tree"
+    assert (node in cmd) is added, f"guard node {'missing from' if added else 'doubled in'}: {cmd}"
+    log = (_review(tree) / f"{name}.log").read_text().splitlines()
+    assert log[-1] == "exit 0" and any(tally in ln for ln in log), log[-5:]
