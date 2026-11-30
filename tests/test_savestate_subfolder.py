@@ -363,18 +363,20 @@ def test_ac4_recall_state_recents_carry_no_savestate(base, memdir):
 
 # ---- AC-5: the index link, and ONE definition of "newest" ------------------------------------
 
-def test_ac5_update_index_in_an_organised_dir_appends_nothing_before_the_render(memdir):
-    """Task 26.7 (bsd-267-early S4): an organised dir's index is rendered whole from the files
-    -- its save-states pointer links `savestates/` and names the newest -- so `_ss_update_index`
-    appends no line first. With no memory file on disk the compaction refuses (`write` never
-    renders an empty dir) and the index stays byte-identical. The link itself is
-    `test_ac5_a_save_in_an_organised_dir_leaves_no_top_level_link`'s."""
+def test_ac5_update_index_links_savestates_and_replaces_the_legacy_line(memdir):
+    """The needle, observed on its own: with no memory file on disk the compaction refuses
+    (`memory_index.write` never renders an empty dir), so the line `_ss_update_index` wrote is
+    what stays."""
     organise(memdir)
     idx = memdir / "MEMORY.md"
-    before = "- [Old](savestate_x.md) — old hook\n- [Keep](other.md) — keep\n"
-    idx.write_text(before, encoding="utf-8")
+    idx.write_text("- [Old](savestate_x.md) — old hook\n- [Keep](other.md) — keep\n",
+                   encoding="utf-8")
     handoff._ss_update_index(memdir, "savestate_x", "New Title", "new hook")
-    assert idx.read_text(encoding="utf-8") == before
+    body = idx.read_text(encoding="utf-8")
+    assert body.count("](savestates/savestate_x.md)") == 1, body
+    assert "](savestate_x.md)" not in body, body
+    assert "old hook" not in body and "New Title" in body
+    assert "](other.md) — keep" in body
 
 
 def test_ac5_update_index_in_an_unorganised_dir_is_heads(memdir):
@@ -394,10 +396,8 @@ def test_ac5_the_pointer_line_and_recall_state_name_the_same_newest(memdir):
     mi.write(memdir, out=io.StringIO())
     ptr = [ln for ln in (memdir / "MEMORY.md").read_text(encoding="utf-8").splitlines()
            if ln.startswith("- [Save-states (")]
-    # Task 26.7: in an organised dir the pointer carries its route (R4), the command that
-    # returns every save-state.
     assert ptr == ["- [Save-states (2), newest savestate_n](savestates/savestate_n.md) — "
-                   "rmx memory list --type session/recall-state --limit 2"], ptr
+                   "session handoffs; `rmx recall-state` reads the newest"], ptr
     assert latest(memdir) == "savestate_n"
 
 
