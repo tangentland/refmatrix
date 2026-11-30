@@ -560,7 +560,9 @@ installed like any packaged unit, so the practice is simply on. {#practice-inter
   `templates/VERSIONS.json` keeps every `(version, sha)` of each file, and a guard test fails
   a template whose content changes without a higher version. The installer stamps each copy
   with `metadata.installed_from` (the rmx version and the template's sha). `--check` reads
-  the copy's class from those rows ([[#layers]]) and names a pending major. A file still
+  the copy's class from those rows ([[#layers]]) and names a pending major. A copy whose
+  `installed_from` names the current template sha is current, whichever rmx release wrote it:
+  the stamp's rmx version is provenance, not a class input (H1.c2, 2026-11-29). A file still
   changes in a release and reaches a project at its install window, which stays user-gated.
   {#dist-version}
 

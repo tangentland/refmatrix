@@ -165,7 +165,11 @@ lead's `--apply --roster all`, c2's a plain `--apply`, c3's a plain `--apply` on
   edit is skipped unless `--force`, and then backed up first, to
   `<user home>/backups/instructions/<project>-<stamp>/<path>`; a failed backup replaces
   nothing and exits non-zero. One helper does it for agents, commands, rules, skills, a git
-  hook with no marker, and `CLAUDE.md`. {#d8}
+  hook with no marker, and `CLAUDE.md`. A copy whose `installed_from` names the current
+  template sha is current, whichever rmx release wrote it: the stamp's rmx version is
+  provenance, not a class input (H1.c2, 2026-11-29). The user-level `save-state` and
+  `recall-state` are classed the same way and printed, never failed: one copy serves every
+  project and only `rmx init` or `--force` writes it (H1.c2, 2026-11-29). {#d8}
 
 ## c3: practice {#c3}
 
