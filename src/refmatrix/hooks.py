@@ -1335,6 +1335,43 @@ def check(project_root: Path) -> "tuple[bool, str]":
 GIT_HOOK_MARKER_RE = re.compile(r"(?m)^# refmatrix:")
 _DIFF_MAX_LINES = 80
 
+# bsd-0900 r1 B2 (bug-406) and bug-400, 2026-11-30: every line `_check_git_hooks` prints, by
+# class. A line that names a command names the one that fixes its state (PATTERN
+# hint-route-not-followed, #class-fix): `tests/test_hooks_reproducible.py`
+# `test_every_git_hook_hint_works` plants each class in both project kinds, follows the printed
+# route literally and asserts the line turns current, so a class added here cannot skip it;
+# `test_git_hook_lines_go_through_the_table` fails a line printed around this table.
+GIT_HOOK_LINES: "dict[str, str]" = {
+    "no-git": "  git hooks: no .git directory here, none compared",
+    "no-hooks-dir": "  git hooks: no .git/hooks directory, none compared",
+    "generated": "  generated {rel}",
+    "unreadable": "  unreadable {rel}: cannot read it ({err}), so it cannot be compared",
+    "local": "  local     {rel} (no refmatrix marker; not compared)",
+    "local-edit": ("  local edit {rel}: not refmatrix's hook (no refmatrix marker), so "
+                   "refmatrix's {name} never runs here; `rmx install-hooks --apply --force` "
+                   "backs it up, then replaces it"),
+    "not-rendered": ("  drift     {rel}: a generated commit-msg hook, and this project compiles "
+                     "no check or has the instructions option off (`rmx install-hooks --apply` "
+                     "removes it)"),
+    "not-rendered-edited": ("  drift     {rel}: an edited generated commit-msg hook, and this "
+                            "project compiles no check or has the instructions option off "
+                            "(`rmx install-hooks --apply --force` backs it up, then removes "
+                            "it)"),
+    "unrendered-name": ("  drift     {rel}: carries the refmatrix marker, but this version "
+                        "renders no such hook (remove it, or `rmx install-hooks --apply "
+                        "--force`)"),
+    "differs": ("  drift     {rel} differs from the generated hook (`rmx install-hooks --apply "
+                "--force`):"),
+    "missing": ("  missing   {rel}: a check is compiled and the instructions option is on; run "
+                "`rmx install-hooks --apply --force`"),
+}
+GIT_HOOK_CLASSES = tuple(GIT_HOOK_LINES)
+
+
+def _git_hook_line(cls: str, **fields: str) -> str:
+    """The `--check` line of git-hook class `cls` (GIT_HOOK_LINES), its fields filled."""
+    return GIT_HOOK_LINES[cls].format(**fields)
+
 
 def render_artifacts(project_root: Path) -> "dict[str, bytes]":
     """{project-relative path: bytes} of every instruction artifact `--apply` writes: the
