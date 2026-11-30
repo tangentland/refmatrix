@@ -395,6 +395,10 @@ _AC7 = {
     "handoff-ac/registry-old-prose-row-untouched": False,   # a row the commit leaves alone
     "handoff-ac/open-md-handed-off-no-link": True,
     "handoff-ac/open-md-handed-off-with-link": False,
+    # never-red reads registry ids through the one reader too: a row after the comment counts,
+    # a reason naming no row does not.
+    "never-red/xfail-strict-row-after-a-comment": False,
+    "never-red/xfail-strict-naming-no-row": True,
 }
 # The registry's bug-001 at the fixture's first commit, where a state needs another one.
 _BASE_ROW = {"handoff-ac/registry-old-prose-row-untouched": ("open", "open: fold into X1")}
@@ -578,9 +582,13 @@ def test_builtin(cs):
             files = {"tests/conftest.py": ("import pytest\n\nXF = pytest.param(1, marks="
                                            "pytest.mark.xfail(reason=\"flaky\"))\n")}
         else:
-            args = 'reason="flaky"' if state == "xfail-not-strict" \
-                else 'strict=True, reason="bug-001"'
+            args = {"xfail-not-strict": 'reason="flaky"',
+                    "xfail-strict-naming-no-row": 'strict=True, reason="bug-777"'}.get(
+                state, 'strict=True, reason="bug-001"')
             files = {"tests/test_alpha.py": _XFAIL_FILE.format(args=args)}
+            if state == "xfail-strict-row-after-a-comment":
+                files["workflow/bug_registry.md"] = _REGISTRY_SPLIT.format(status="open",
+                                                                           fix="none yet")
         argv = _merge(proj, env, files, "merge topic\n\n" + _NAMED + "\n" + _SELF_AUDIT)
     before = iu.head(proj, env)
     rc, out, secs = iu.run_bounded(argv, cwd=proj, env=env, timeout=120)

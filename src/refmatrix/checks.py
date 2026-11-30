@@ -592,7 +592,8 @@ def _table_rows(text: str, key: str, row_id: "str | None" = None) -> "list[dict[
     are not table rows, and only the rows whose first cell matches are read. fix-handoff-check
     (2026-11-30): `workflow/bug_registry.md` carries its convention comment between rows (lines
     88-97 at 4027565a), and the plain reader dropped the header there, so fixed-is-reachable
-    judged 44 of its 394 rows. Every reader of the registry goes through `registry_rows`."""
+    judged 44 of its 394 rows. Every reader of the registry's cells goes through
+    `registry_rows`."""
     rows: "list[dict[str, str]]" = []
     header: "list[str] | None" = None
     for ln in text.splitlines():
@@ -620,7 +621,10 @@ def registry_rows(text: "str | None") -> "dict[str, dict[str, str]]":
 
 
 def _registry_ids(text: "str | None") -> "set[int]":
-    return {int(rid[4:]) for rid in registry_rows(text)}
+    """The registry's bug ids, read by line (`| bug-NNN |`): no header needed, so every row
+    counts whatever stands between them (registry-row, never-red). A reader of a row's CELLS
+    goes through `registry_rows`."""
+    return {int(m) for m in re.findall(r"(?m)^\|\s*bug-(\d+)\s*\|", text or "")}
 
 
 def _plan_status(text: "str | None") -> "str | None":
@@ -745,9 +749,12 @@ def builtin_fixed_is_reachable(env: _Env) -> "list[str]":
 HANDOFF_LINK_RE = re.compile(r"\[\[([^\]#|\s]+)#([^\]|\s]+)\]\]")
 # Prose that hands a registry row's work to someone else. A row the commit adds or changes
 # that reads like this and carries no link fails; one that does not hand off may drop the word.
+# Tightened on the replay (2026-11-30, `instruction-check-replay.md` #handoff): a bare `owner`
+# ("has no owner yet") and the past `folded into` ("notes folded into a pointer") describe, they
+# do not hand off.
 HANDOFF_PHRASE_RE = re.compile(
-    r"(?i)\bowner\b|\bfold(?:ed|s)?\s+into\b|\bhand(?:ed|s)?(?:[- ]off)?\s+(?:to|over)\b"
-    r"|\bhanded[- ]off\b|'s\s+area\b")
+    r"(?i)\bowner\s*[:=]|\bowner\s+(?:task|is)\b|\bfolds?\s+into\b"
+    r"|\bhand(?:ed|s)?(?:[- ]off)?\s+(?:to|over)\b|\bhanded[- ]off\b|'s\s+area\b")
 # A registry Status that closes the row: such a row hands nothing off.
 _CLOSED_STATUS_RE = re.compile(
     r"[`*_ ]*(fixed|closed|superseded|wontfix|won't fix|resolved|remedied|ruled|withdrawn"
