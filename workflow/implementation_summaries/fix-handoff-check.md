@@ -1,8 +1,8 @@
 ---
 gmd: "0.1"
 id: impl-fix-handoff-check
-title: "fix-handoff-check: bug-410's handoff-ac check, and bug-412's one registry reader"
-tags: [implementation-summary, checks, hand-off, registry, bug-410, bug-412]
+title: "fix-handoff-check: bug-410's handoff-ac check, bug-412's one registry reader, bug-418's E-none rule"
+tags: [implementation-summary, checks, hand-off, registry, bug-410, bug-412, bug-418]
 metadata:
   node_type: implementation-summary
   status: complete
@@ -27,8 +27,9 @@ the check, I found bug-412: the registry row reader saw 44 of the 394 rows. {#le
   rule the next time they are touched. Closed registry rows (`fixed`, `superseded`, ...) are
   never judged.
 - **How a row says it hands off:** a registry row whose Status is open and whose Status or Fix
-  cell matches the phrase list (`owner`, `fold into`, `handed to` / `hand off to`,
-  `<x>'s area`). An OPEN.md row whose level reads `handed off` (the column value that already
+  cell matches the phrase list (`owner:` / `owner =` / `owner task|is`, `fold(s) into`,
+  `handed to` / `hand off to`, `<x>'s area`; a bare `owner` and the past `folded into` were
+  dropped after the replay found them describing, not handing off). An OPEN.md row whose level reads `handed off` (the column value that already
   exists there).
 - **The link:** `[[<spec-id>#<ac-anchor>]]`, written in the registry's Status cell
   (`open → [[spec#ac]]`, the shape bug-136 already used) or in OPEN.md's `owner / next` cell.
@@ -49,10 +50,22 @@ the check, I found bug-412: the registry row reader saw 44 of the 394 rows. {#le
 `_table_rows` reset its header at any non-table line. `workflow/bug_registry.md`'s
 convention comment (lines 88-97) therefore hid every row after bug-074 from
 fixed-is-reachable (R162). Now `_table_rows(..., row_id=)` keeps the header across non-table
-lines, and `registry_rows` is the one registry reader: fixed-is-reachable, `_registry_ids`
-(registry-row, never-red) and handoff-ac all use it. fixed-is-reachable still judges only
-rows that newly read `fixed`, so no old row blocks a commit. The over-master survey is in the
-lead's report. {#bug-412-body}
+lines, and `registry_rows` is the one reader of the registry's cells (fixed-is-reachable,
+handoff-ac). `_registry_ids` (registry-row, never-red) stays a header-free line read: it
+never had the defect, and a header-bound reader would lose every id in a project whose
+registry header differs. never-red's stop at the fix-0900-b2 merge was not this defect: at the
+range tip the reason is `_COMPOSED_NO_COMMIT_MSG`, an `ast.Name` the check cannot read (the
+same stop from `git archive 1ff29294 src` and from this branch). fixed-is-reachable still
+judges only rows that newly read `fixed`, so no old row blocks a commit. The replay is
+[[instruction-check-replay#handoff]]. {#bug-412-body}
+
+## bug-418 {#bug-418}
+
+seen-failing (R057) now reads each naming line's error and fails a test whose every naming
+line gives none (`E none`, `E -`, an empty E, a table row whose error cell is `-`), unless
+that line names a mutant, its commit sha and a `.log`. A renamed or xfail entry keeps its own
+pass. The tdd pack's `seen-failing.md` text does not state the mutant exception; that file is
+in H1.c3's set, so it is a question to the lead, not an edit here. {#bug-418-body}
 
 ## Self-audit {#self-audit}
 
@@ -65,7 +78,7 @@ lead's report. {#bug-412-body}
 5 busy:     N/A: no daemon or store call (builtin over git state)
 6 guard:    handoff-ac fires on an added/changed hand-off row with no link, a dead link, or an AC that omits the id; tests test_builtin[handoff-ac/registry-prose-handoff|registry-link-omits-the-row|registry-link-unresolved|open-md-handed-off-no-link]
 7 loud:     forced unknown builtin -> exit 1, stderr "rules builtin nope: no builtin check 'nope'"
-8 handoff:  37 untouched rows read as hand-offs with no AC -> the lead (listed in the report); cli.py help line vs the 29.5 move -> the lead
+8 handoff:  untouched open rows that read as hand-offs with no AC -> the lead (replay #handoff-check); seen-failing.md text -> the lead (H1.c3's set)
 9 measure:  none: no performance number
 10 power:   test_builtin[handoff-ac/registry-prose-handoff] fails at f5653748 (no such check; let through); must-fail: the omitting case's #files section names bug-001 outside the AC
 ```

@@ -978,6 +978,43 @@ def _table_row_with_e_line(line: str, node: "re.Pattern") -> bool:
         c and not node.search(c) and not re.fullmatch(r":?-{2,}:?", c) for c in cells)
 
 
+# bug-418 (rule 7, bsd-0900 B3): an E text that names no error. B3's transition guard was
+# entered `E none` and never seen failing; the check took any text after `E` as an error.
+_NO_ERROR = frozenset({"", "none", "-", "--", "\u2014", "\u2013", "n/a", "na", "nothing",
+                       "no error", "passes", "passed"})
+# The exception: the same line names the mutant commit the test failed on, and its log.
+_MUTANT_RE = re.compile(r"(?i)\bmutant\b")
+_HEX_RE = re.compile(r"(?<![0-9A-Za-z])[0-9a-f]{7,40}(?![0-9A-Za-z])")
+_LOG_RE = re.compile(r"\S+\.log\b")
+
+
+def _error_text(line: str, node: "re.Pattern") -> "str | None":
+    """The error a naming line gives: the text after its `E` (to the end of the line), or in a
+    table row the `E …` cell, else the last other non-empty cell; None when it gives none."""
+    if line.lstrip().startswith("|"):
+        cells = [c.strip().strip("`") for c in _cells(line)]
+        others = [c for c in cells if c and not node.search(c)
+                  and not re.fullmatch(r":?-{2,}:?", c)]
+        for c in others:
+            m = re.match(r"E(?:\s+(.*)|$)", c)
+            if m:
+                return (m.group(1) or "").strip()
+        return others[-1] if others else None
+    m = re.search(r"(?:^|\s)E(?:\s+(.*)|\s*$)", line[node.search(line).end():])
+    return (m.group(1) or "").strip() if m else None
+
+
+def _names_no_error(text: "str | None") -> bool:
+    if text is None:
+        return False
+    first = re.split(r"[;,(]| at base| \u2014 ", text, maxsplit=1)[0]
+    return first.strip().strip("`'\".:").lower() in _NO_ERROR
+
+
+def _names_mutant_and_log(line: str) -> bool:
+    return bool(_MUTANT_RE.search(line) and _HEX_RE.search(line) and _LOG_RE.search(line))
+
+
 def builtin_seen_failing(env: _Env) -> "list[str]":
     """R057, L229, L230: every test the range adds is named in the merge message or a summary
     the range adds or changes, as `<file>::<test>` with its E line on the same line
@@ -1005,10 +1042,21 @@ def builtin_seen_failing(env: _Env) -> "list[str]":
             named = [ln for ln in sources if node.search(ln)
                      and (re.search(r"(?:^|\s)E\s+\S|\b(?:renamed|xfail)\b", ln)
                           or _table_row_with_e_line(ln, node))]
+            # bug-418: an entry whose E text names no error is not seen failing, unless the
+            # line names the mutant commit and its log (or the test is renamed / xfail).
+            empty = [ln for ln in named
+                     if _names_no_error(_error_text(ln, node))
+                     and not re.search(r"\b(?:renamed|xfail)\b", ln)
+                     and not _names_mutant_and_log(ln)]
             if not named:
                 problems.append(f"{path}::{m.group(1)} is added in this merge and is not named "
                                 "with its E line (`<file>::<test> E <error>`) in the merge "
                                 "message or a summary it adds (R057)")
+            elif len(empty) == len(named):
+                problems.append(f"{path}::{m.group(1)} is named with an E line that names no "
+                                f"error ({empty[0].strip()[:80]!r}): name the error it failed "
+                                "on, or the mutant commit it failed on and that run's log "
+                                "(R057, bug-418)")
     return problems
 
 
