@@ -93,3 +93,11 @@ failing first by its E line; the lead reads the diff. No ch-bsd pass (the user, 
   tallies, open items. Box: 120 minutes; report when done or blocked.
 
 {#rules-body}
+
+## Dispatch record {#dispatch}
+
+| launched | parent session | agent id | type | agent transcript |
+|---|---|---|---|---|
+| 2026-11-30T00:00 PST | `32c160d3-bbbe-4d52-a5bb-d3af4478aac1` | `abuild-agent-ledger-248b7fb51fee673a` | general-purpose (in-process teammate) | `/Users/tholley/.claude/projects/-Users-tholley-claude-tools-refmatrix/32c160d3-bbbe-4d52-a5bb-d3af4478aac1/subagents/agent-abuild-agent-ledger-248b7fb51fee673a.jsonl` |
+
+{#dispatch-body}
