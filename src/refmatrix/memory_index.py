@@ -1710,8 +1710,8 @@ def _write_organised(memdir: Path, entries: list, *, max_lines: int, max_chars: 
     `graph` is a fresh store graph (`graph_from_store`); without one this is the no-daemon
     path, and the last snapshot is reused with the note (19.3 R7), else virtual scores.
     `allow_shrink` lets THIS write past the content-shrink guard (spec #cap, Q112 = a): it is
-    never a default, never read from the environment, and only the module entry point (later
-    `rmx memory index --allow-shrink`) passes it."""
+    never a default, never read from the environment, and only `run` passes it: the module
+    entry's and `rmx memory index`'s `--allow-shrink`, the remedy a shrink refusal prints."""
     idx = memdir / INDEX_NAME
     before_lines = _index_lines(memdir)
     prose = _prose_lines(before_lines)

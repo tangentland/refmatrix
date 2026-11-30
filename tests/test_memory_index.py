@@ -919,9 +919,10 @@ def _allowance_sites(src: str) -> list:
 
 
 def test_no_src_module_passes_a_truthy_allowance_outside_the_module_entry():
-    """bsd-267-early S4's census: the allowance is passed only by `memory_index.main` (later
-    `rmx memory index --allow-shrink`): no save-state, bridge or compile path hard-wires it.
-    Planted must-fail: a hard-wired call is caught."""
+    """bsd-267-early S4's census: the allowance is passed only by `memory_index.main` and `run`
+    (the module entry and `rmx memory index --allow-shrink`, which passes its own flag
+    through): no save-state, bridge or compile path hard-wires it. Planted must-fail: a
+    hard-wired call is caught."""
     assert _allowance_sites("mi.write(memdir, out=buf, allow_shrink=True)") == [
         "allow_shrink=True"]
     src = Path(mi.__file__).parent

@@ -17,8 +17,10 @@ the external boundary.
 """
 from __future__ import annotations
 
+import importlib.util
 import threading
 import time
+from pathlib import Path
 
 import pytest
 
@@ -269,6 +271,9 @@ LIVE_COPY_MS = {
     "top_concepts": 416,
 }
 LONG_MS = 250
+# daemon.py's source as of this file's import (the census reads it; see `_daemon_read_census`).
+_DAEMON_SRC = Path(importlib.util.find_spec("refmatrix.daemon").origin).read_text(
+    encoding="utf-8")
 # How each op that must be private runs on the test daemon below: its args, and the daemon
 # attributes its non-read steps need (the reranker is off; the model call is skipped).
 PRIVATE_OP_RUN = {
@@ -302,10 +307,15 @@ def _read_census(sources: dict, ops: dict) -> list:
 
 
 def _daemon_read_census() -> list:
-    import inspect
+    """The census over `daemon.py`'s top-level functions, each sliced from the module source
+    snapshotted at this file's import (`_DAEMON_SRC`) by `ast`, never `inspect.getsource`:
+    that re-reads the current file against a loaded code object's line numbers
+    (tests/test_plan7_10_remedy_r4.py, ch-bsd r4 #m-4-r4)."""
+    import ast
     from refmatrix import daemon as dm
-    sources = {n: inspect.getsource(f) for n, f in vars(dm).items()
-               if inspect.isfunction(f) and f.__module__ == dm.__name__}
+    tree = ast.parse(_DAEMON_SRC)
+    sources = {n.name: ast.get_source_segment(_DAEMON_SRC, n) or "" for n in tree.body
+               if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))}
     return _read_census(sources, {op: getattr(fn, "__name__", "") for op, fn in dm.OPS.items()})
 
 
