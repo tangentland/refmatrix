@@ -386,8 +386,8 @@ def rules_builtin(name):
     the runner describes in RMX_CHECK_ON / _FILES / _RANGE / _MESSAGE / _COMMIT, from the
     current repository. Each problem is one stderr line and the exit is 1; a state it cannot
     read is one stderr line and exit 1 too. No daemon call, no store. Names: pop-in-commit,
-    registry-row, fixed-is-reachable, open-findings, self-audit-section, seen-failing,
-    never-red."""
+    registry-row, handoff-ac, fixed-is-reachable, open-findings, self-audit-section,
+    seen-failing, never-red."""
     from refmatrix import checks
     try:
         problems = checks.run_builtin(name, _cli._cwd())

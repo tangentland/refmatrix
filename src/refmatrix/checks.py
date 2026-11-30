@@ -584,14 +584,22 @@ def _cells(line: str) -> "list[str]":
     return [c.strip() for c in re.split(r"(?<!\\)\|", s)]
 
 
-def _table_rows(text: str, key: str) -> "list[dict[str, str]]":
+def _table_rows(text: str, key: str, row_id: "str | None" = None) -> "list[dict[str, str]]":
     """Every row of every table in `text` whose header has a `key` column (compared
-    case-insensitively), as {lower-case header: cell}."""
+    case-insensitively), as {lower-case header: cell}.
+
+    With `row_id` (a pattern a row's first cell fullmatches) the header holds across lines that
+    are not table rows, and only the rows whose first cell matches are read. fix-handoff-check
+    (2026-11-30): `workflow/bug_registry.md` carries its convention comment between rows (lines
+    88-97 at 4027565a), and the plain reader dropped the header there, so fixed-is-reachable
+    judged 44 of its 394 rows. Every reader of the registry's cells goes through
+    `registry_rows`."""
     rows: "list[dict[str, str]]" = []
     header: "list[str] | None" = None
     for ln in text.splitlines():
         if not ln.lstrip().startswith("|"):
-            header = None
+            if row_id is None:
+                header = None
             continue
         cells = _cells(ln)
         low = [c.lower() for c in cells]
@@ -600,11 +608,22 @@ def _table_rows(text: str, key: str) -> "list[dict[str, str]]":
             continue
         if header is None or all(re.fullmatch(r":?-{2,}:?", c) for c in cells if c):
             continue
+        if row_id is not None and not re.fullmatch(row_id, cells[0] if cells else ""):
+            continue
         rows.append({h: (cells[i] if i < len(cells) else "") for i, h in enumerate(header)})
     return rows
 
 
+def registry_rows(text: "str | None") -> "dict[str, dict[str, str]]":
+    """{`bug-NNN`: row} of the bug registry `text`, every row whatever stands between them (the
+    one reader of the registry's rows; see `_table_rows`)."""
+    return {r["id"]: r for r in _table_rows(text or "", "id", row_id=r"bug-\d+")}
+
+
 def _registry_ids(text: "str | None") -> "set[int]":
+    """The registry's bug ids, read by line (`| bug-NNN |`): no header needed, so every row
+    counts whatever stands between them (registry-row, never-red). A reader of a row's CELLS
+    goes through `registry_rows`."""
     return {int(m) for m in re.findall(r"(?m)^\|\s*bug-(\d+)\s*\|", text or "")}
 
 
@@ -680,10 +699,8 @@ def builtin_fixed_is_reachable(env: _Env) -> "list[str]":
     """R162: a registry row that newly reads `fixed` names a sha that is an ancestor of the
     commit being made (or judged), and that commit is on master (the fix is recorded once it is
     reachable from the trunk, never from a branch)."""
-    new_rows = {r.get("id", ""): r for r in _table_rows(env.new(REGISTRY_REL) or "", "id")
-                if re.fullmatch(r"bug-\d+", r.get("id", ""))}
-    old_rows = {r.get("id", ""): r for r in _table_rows(env.old(REGISTRY_REL) or "", "id")
-                if re.fullmatch(r"bug-\d+", r.get("id", ""))}
+    new_rows = registry_rows(env.new(REGISTRY_REL))
+    old_rows = registry_rows(env.old(REGISTRY_REL))
     newly = [(bid, r) for bid, r in sorted(new_rows.items())
              if _is_fixed(r.get("status", ""))
              and (bid not in old_rows
@@ -720,6 +737,142 @@ def builtin_fixed_is_reachable(env: _Env) -> "list[str]":
     if not trunk_ok:
         problems.append(f"{', '.join(b for b, _ in newly)} newly read fixed in a commit that is "
                         f"not on {TRUNK}: a fix is recorded on the trunk (R162)")
+    return problems
+
+
+# ---- bug-410: a hand-off names the receiving AC ----------------------------------------------
+#
+# PATTERN handoff-without-sibling-ac, 6th sighting (bsd-h1c3-early B1, 2026-11-30): registry rows
+# said "open: H1.c3's area" and H1.c3's spec named none of them, so the work had an owner on
+# paper and no test anywhere. The receiving AC is now a wikilink in the row, and its section
+# must name the row.
+HANDOFF_LINK_RE = re.compile(r"\[\[([^\]#|\s]+)#([^\]|\s]+)\]\]")
+# Prose that hands a registry row's work to someone else. A row the commit adds or changes
+# that reads like this and carries no link fails; one that does not hand off may drop the word.
+# Tightened on the replay (2026-11-30, `instruction-check-replay.md` #handoff): a bare `owner`
+# ("has no owner yet") and the past `folded into` ("notes folded into a pointer") describe, they
+# do not hand off.
+HANDOFF_PHRASE_RE = re.compile(
+    r"(?i)\bowner\s*[:=]|\bowner\s+(?:task|is)\b|\bfolds?\s+into\b"
+    r"|\bhand(?:ed|s)?(?:[- ]off)?\s+(?:to|over)\b|\bhanded[- ]off\b|'s\s+area\b")
+# A registry Status that closes the row: such a row hands nothing off.
+_CLOSED_STATUS_RE = re.compile(
+    r"[`*_ ]*(fixed|closed|superseded|wontfix|won't fix|resolved|remedied|ruled|withdrawn"
+    r"|duplicate)\b", re.I)
+OPEN_OWNER_KEY = "owner / next"
+_HEADING_RE = re.compile(r"^(#{1,6})[ \t]")
+
+
+def _anchored_text(text: str, anchor: str) -> "str | None":
+    """The text `{#anchor}` labels in a GMD doc: under a heading, the section up to the next
+    heading of the same or a higher level; on a paragraph or list item, its block (the
+    contiguous non-blank lines); alone on its line, the block above it. None when no line
+    carries it (fenced code is skipped)."""
+    tag = "{#" + anchor + "}"
+    lines = text.splitlines()
+    fence = False
+    for i, ln in enumerate(lines):
+        if ln.lstrip().startswith("```"):
+            fence = not fence
+            continue
+        if fence or tag not in ln:
+            continue
+        m = _HEADING_RE.match(ln)
+        if m:
+            out = []
+            for nxt in lines[i + 1:]:
+                m2 = _HEADING_RE.match(nxt)
+                if m2 and len(m2.group(1)) <= len(m.group(1)):
+                    break
+                out.append(nxt)
+            return "\n".join(out)
+        lo = i - 1 if ln.strip() == tag else i
+        while lo > 0 and lines[lo - 1].strip():
+            lo -= 1
+        hi = i
+        while hi + 1 < len(lines) and lines[hi + 1].strip():
+            hi += 1
+        return "\n".join(lines[lo:hi + 1])
+    return None
+
+
+def _doc_paths(env: _Env, doc: str) -> "list[str]":
+    """The `.md` files of the commit judged (the index while it is being made) whose GMD
+    frontmatter `id:` is `doc`, else whose file stem is `doc`."""
+    where = [env.commit] if env.commit else ["--cached"]
+    r = _git(env.repo, "grep", "-l", "-F", "-e", f"id: {doc}", *where, "--", "*.md",
+             ok=(0, 1))
+    pre = f"{env.commit}:" if env.commit else ""
+    hits = []
+    for p in r.stdout.splitlines():
+        p = p[len(pre):] if pre and p.startswith(pre) else p
+        head = (_show(env.repo, f"{env.commit}:{p}" if env.commit else f":{p}") or "")
+        if not head.startswith("---\n"):
+            continue
+        fm = head[4:].partition("\n---")[0]
+        if re.search(rf"(?m)^id:[ \t]*['\"]?{re.escape(doc)}['\"]?[ \t]*$", fm):
+            hits.append(p)
+    if hits:
+        return hits
+    ls = (_git(env.repo, "ls-tree", "-r", "--name-only", env.commit) if env.commit
+          else _git(env.repo, "ls-files"))
+    return [p for p in ls.stdout.splitlines() if p.rsplit("/", 1)[-1] == f"{doc}.md"]
+
+
+def _changed_rows(new: "dict[str, dict]", old: "dict[str, dict]") -> "list[tuple[str, dict]]":
+    return [(rid, r) for rid, r in sorted(new.items()) if old.get(rid) != r]
+
+
+def builtin_handoff_ac(env: _Env) -> "list[str]":
+    """bug-410: every open row the commit adds or changes that hands work to another task
+    names the receiving acceptance criterion as `[[<spec-id>#<ac-anchor>]]`, and the section
+    that anchor labels names the row's id.
+
+    A row hands off when it is a registry row whose Status is open and whose Status or Fix
+    cell says so (`HANDOFF_PHRASE_RE`: owner, fold into, handed to, …'s area), or an OPEN.md row
+    whose level reads `handed off`. Its link stands in the registry's Status cell or OPEN.md's
+    `owner / next` cell; every link there is judged, a hand-off or not. Rows the commit leaves
+    alone are not judged, so an old row is held to the rule when it is next touched. A project
+    with neither file keeps no hand-offs, and is not checked."""
+    reg, opn = env.new(REGISTRY_REL), env.new(OPEN_REL)
+    if reg is None and opn is None:
+        return []
+    judged: "list[tuple[str, str, str, bool]]" = []   # (id, cell name, cell, hands off)
+    for rid, r in _changed_rows(registry_rows(reg), registry_rows(env.old(REGISTRY_REL))):
+        status = r.get("status", "")
+        if _CLOSED_STATUS_RE.match(status):
+            continue
+        hands = HANDOFF_PHRASE_RE.search(f"{status} {r.get('fix', '')}") is not None
+        judged.append((rid, f"{REGISTRY_REL} Status", status, hands))
+
+    def _open_rows(text):
+        return {r.get("id", ""): r for r in _table_rows(text or "", "level") if r.get("id")}
+
+    for rid, r in _changed_rows(_open_rows(opn), _open_rows(env.old(OPEN_REL))):
+        hands = re.search(r"(?i)\bhanded[- ]off\b", r.get("level", "")) is not None
+        judged.append((rid, f"{OPEN_REL} `{OPEN_OWNER_KEY}`", r.get(OPEN_OWNER_KEY, ""), hands))
+    problems = []
+    for rid, where, cell, hands in judged:
+        links = HANDOFF_LINK_RE.findall(cell)
+        if hands and not links:
+            problems.append(f"{rid} hands its work off, and its {where} cell names no "
+                            "`[[<spec-id>#<ac-anchor>]]`: add the AC to the receiving spec "
+                            "(naming " + rid + ") and link it, or do not hand the row off "
+                            "(bug-410)")
+        for doc, anchor in links:
+            paths = _doc_paths(env, doc)
+            if len(paths) != 1:
+                problems.append(f"{rid}: [[{doc}#{anchor}]] names "
+                                + ("no doc" if not paths else f"{len(paths)} docs "
+                                   f"({', '.join(paths)})") + " in this commit (bug-410)")
+                continue
+            spec = env.new(paths[0]) or ""
+            body = _anchored_text(spec, anchor)
+            if body is None:
+                problems.append(f"{rid}: {paths[0]} has no `{{#{anchor}}}` (bug-410)")
+            elif not re.search(rf"(?<![\w-]){re.escape(rid)}(?![\w-])", body):
+                problems.append(f"{rid}: the section `{{#{anchor}}}` of {paths[0]} does not name "
+                                f"{rid}: write the receiving AC there (bug-410)")
     return problems
 
 
@@ -825,6 +978,59 @@ def _table_row_with_e_line(line: str, node: "re.Pattern") -> bool:
         c and not node.search(c) and not re.fullmatch(r":?-{2,}:?", c) for c in cells)
 
 
+# bug-418 (rule 7, bsd-0900 B3): an E text that names no error. B3's transition guard was
+# entered `E none` and never seen failing; the check took any text after `E` as an error.
+# Judged by the E text's FIRST WORD (bsd-0900's confirm of B3, NO-GO at 957dcb2e): prose after
+# it ("none: a transition guard ..., passes at the base by design", 89078c41) is no error.
+_NO_ERROR_RE = re.compile(
+    r"(?i)[`'\"]*(?:none|n/?a|nothing|passe[sd]|no error|[-\u2013\u2014]+)(?![\w/])")
+# The exception: the same line names the mutant, a commit of the repo judged that it failed on,
+# and that run's log present under workflow/review-output/ at the commit judged (not three
+# tokens: "not a mutant run; deadbeef; see verify.log" passed the token match).
+_MUTANT_RE = re.compile(r"(?i)\bmutant\b")
+_HEX_RE = re.compile(r"(?<![0-9A-Za-z])[0-9a-f]{7,40}(?![0-9A-Za-z])")
+_LOG_RE = re.compile(r"[\w./-]+\.log\b")
+REVIEW_OUTPUT_DIR = "workflow/review-output/"
+
+
+def _error_text(line: str, node: "re.Pattern") -> "str | None":
+    """The error a naming line gives: the text after its `E` (to the end of the line), or in a
+    table row the `E …` cell, else the last other non-empty cell; None when it gives none."""
+    if line.lstrip().startswith("|"):
+        cells = [c.strip().strip("`") for c in _cells(line)]
+        others = [c for c in cells if c and not node.search(c)
+                  and not re.fullmatch(r":?-{2,}:?", c)]
+        for c in others:
+            m = re.match(r"E(?:\s+(.*)|$)", c)
+            if m:
+                return (m.group(1) or "").strip()
+        return others[-1] if others else None
+    m = re.search(r"(?:^|\s)E(?:\s+(.*)|\s*$)", line[node.search(line).end():])
+    return (m.group(1) or "").strip() if m else None
+
+
+def _names_no_error(text: "str | None") -> bool:
+    """Does an E text give no error? Empty, or its first word is a no-error word."""
+    if text is None:
+        return False
+    return not text.strip() or _NO_ERROR_RE.match(text.strip()) is not None
+
+
+def _names_mutant_and_log(env: _Env, line: str) -> bool:
+    """The line names a mutant, a hex token that is a commit of `env.repo`, and a `.log` that
+    exists under workflow/review-output/ at the commit judged (the index while it is made)."""
+    if not _MUTANT_RE.search(line):
+        return False
+    if not any(_rev(env.repo, h) for h in _HEX_RE.findall(line)):
+        return False
+    for log in _LOG_RE.findall(line):
+        rel = (log if log.startswith(REVIEW_OUTPUT_DIR)
+               else REVIEW_OUTPUT_DIR + log.rsplit("/", 1)[-1])
+        if env.new(rel) is not None:
+            return True
+    return False
+
+
 def builtin_seen_failing(env: _Env) -> "list[str]":
     """R057, L229, L230: every test the range adds is named in the merge message or a summary
     the range adds or changes, as `<file>::<test>` with its E line on the same line
@@ -852,10 +1058,21 @@ def builtin_seen_failing(env: _Env) -> "list[str]":
             named = [ln for ln in sources if node.search(ln)
                      and (re.search(r"(?:^|\s)E\s+\S|\b(?:renamed|xfail)\b", ln)
                           or _table_row_with_e_line(ln, node))]
+            # bug-418: an entry whose E text names no error is not seen failing, unless the
+            # line names the mutant commit and its log (or the test is renamed / xfail).
+            empty = [ln for ln in named
+                     if _names_no_error(_error_text(ln, node))
+                     and not re.search(r"\b(?:renamed|xfail)\b", ln)
+                     and not _names_mutant_and_log(env, ln)]
             if not named:
                 problems.append(f"{path}::{m.group(1)} is added in this merge and is not named "
                                 "with its E line (`<file>::<test> E <error>`) in the merge "
                                 "message or a summary it adds (R057)")
+            elif len(empty) == len(named):
+                problems.append(f"{path}::{m.group(1)} is named with an E line that names no "
+                                f"error ({empty[0].strip()[:80]!r}): name the error it failed "
+                                "on, or the mutant commit it failed on and that run's log "
+                                "(R057, bug-418)")
     return problems
 
 
@@ -918,6 +1135,7 @@ def builtin_never_red(env: _Env) -> "list[str]":
 BUILTINS = {
     "pop-in-commit": builtin_pop_in_commit,
     "registry-row": builtin_registry_row,
+    "handoff-ac": builtin_handoff_ac,
     "fixed-is-reachable": builtin_fixed_is_reachable,
     "open-findings": builtin_open_findings,
     "self-audit-section": builtin_self_audit_section,

@@ -308,6 +308,24 @@ _OPEN = """# Open ch-bsd findings {#root}
 |---|---|---|---|---|---|---|---|---|---|---|
 | x1-r1-B1 | [[bsd-x1]] | BULLSHIT | SA-1 | none | n/a | novel | a defect | a consequence | X1 fold | 2026-11-26 |
 """
+# The row reader (fix-handoff-check): the dev tree's registry carries its convention comment
+# between rows (lines 88-97 at 4027565a); every row after it was invisible to the row reader, so
+# fixed-is-reachable read 44 of 394 rows. The judged row (bug-001) stands after such a comment here.
+_REGISTRY_SPLIT = _REGISTRY.replace(
+    "| bug-001 |",
+    "| bug-000 | a symptom | `a.py` | a cause | `aaaaaaa` | t | fixed `aaaaaaa` | 1 | other "
+    "| `none` / n/a / novel | prose-only |\n\n<!--\nEntry conventions: one row per bug.\n-->\n"
+    "| bug-001 |")
+# bug-410: the receiving spec of a hand-off. Its AC-1 section names `{names}`; the `#files`
+# section names bug-001 too, so a check that read the whole file, not the anchored section,
+# would pass the omitting case.
+_SPEC_REL = "workflow/plans/plan-x-tasks/spec-x.md"
+_SPEC = ('---\ngmd: "0.1"\nid: spec-x\ntitle: "X"\ntags: [spec]\n---\n\n# X {{#root}}\n\n'
+         "## AC-1 {{#ac-1}}\n\n- **AC-1 ({names}):** the receiving task builds it.\n\n"
+         "## Files {{#files}}\n\nbug-001 and x1-r1-S1 are named here, outside the AC.\n")
+# The OPEN.md row a hand-off adds (`owner / next` holds the hand-off).
+_OPEN_HANDOFF = ("| x1-r1-S1 | [[bsd-x1]] | SKETCHY (handed off) | - | - | - | - | a gap | a "
+                 "consequence | {owner} | 2026-11-30 |\n")
 _PLAN = "---\ngmd: \"0.1\"\nid: plan-x\ntitle: \"X\"\ntags: [plan]\nmetadata:\n  status: {s}\n---\n\n# X {{#root}}\n"
 _POP = "# POP {{#root}}\n\nrow {n}\n"
 _PYPROJECT = '[project]\nname = "x"\nversion = "{v}"\n'
@@ -356,6 +374,20 @@ _AC7 = {
     "seen-failing/test-named-in-table-row-plain-error-cell": False,
     # Its must-fail twin: a `…::test` shorthand is not the full node id (ruled to fail).
     "seen-failing/test-named-in-table-row-shorthand": True,
+    # bug-418 (rule 7, bsd-0900 B3 left open): an entry whose E text names no error (`E none`,
+    # `E -`, a table row whose error cell is `-`) is not seen failing, unless the same line names
+    # the mutant commit and its log.
+    "seen-failing/test-named-e-none": True,
+    "seen-failing/test-named-in-table-row-e-dash": True,
+    "seen-failing/test-named-e-none-with-mutant-and-log": False,
+    # bsd-0900's confirm of B3 (NO-GO at 957dcb2e): the E text is judged by its first word, so
+    # prose after a no-error word does not make it an error (89078c41's own line first) ...
+    "seen-failing/test-named-e-none-colon-prose": True,
+    "seen-failing/test-named-e-none-period-prose": True,
+    "seen-failing/test-named-e-na-dash-prose": True,
+    # ... and the mutant exception needs a commit of the repo judged and a log present under
+    # workflow/review-output/ at the commit judged, not three tokens.
+    "seen-failing/test-named-e-none-fake-mutant": True,
     "never-red/xfail-not-strict": True,
     "never-red/xfail-strict-with-row": False,
     # GREEN's survivors (L314 item 3).
@@ -365,7 +397,25 @@ _AC7 = {
     "pop-in-commit/no-pop-in-project": False,         # the no-POP skip
     "registry-row/no-registry-in-project": False,     # the no-file skip
     "open-findings/no-open-md-in-project": False,     # the no-file skip
+    # The row reader (fix-handoff-check): the judged row stands after a comment between rows.
+    "fixed-is-reachable/sha-not-ancestor-after-a-comment": True,
+    # bug-410 (PATTERN handoff-without-sibling-ac): an open row the commit adds or changes that
+    # hands work to another task names `[[<spec-id>#<ac-anchor>]]` (the registry's Status cell,
+    # OPEN.md's `owner / next` cell), and that section names the row's id.
+    "handoff-ac/registry-link-names-the-row": False,
+    "handoff-ac/registry-link-omits-the-row": True,
+    "handoff-ac/registry-link-unresolved": True,
+    "handoff-ac/registry-prose-handoff": True,
+    "handoff-ac/registry-old-prose-row-untouched": False,   # a row the commit leaves alone
+    "handoff-ac/open-md-handed-off-no-link": True,
+    "handoff-ac/open-md-handed-off-with-link": False,
+    # never-red reads registry ids through the one reader too: a row after the comment counts,
+    # a reason naming no row does not.
+    "never-red/xfail-strict-row-after-a-comment": False,
+    "never-red/xfail-strict-naming-no-row": True,
 }
+# The registry's bug-001 at the fixture's first commit, where a state needs another one.
+_BASE_ROW = {"handoff-ac/registry-old-prose-row-untouched": ("open", "open: fold into X1")}
 # States whose project keeps no such file (the builtin's no-file skip, GREEN's decision).
 _NO_FILE = {"pop-in-commit/no-pop-in-project": "workflow/plan-of-plans.md",
             "registry-row/no-registry-in-project": "workflow/bug_registry.md",
@@ -421,6 +471,24 @@ def _commit(proj, env, files: dict, message: str):
     return ["git", "commit", "-m", message]
 
 
+def _handoff_commit(proj, env, state: str) -> "list[str]":
+    """bug-410's states: the commit adds the receiving spec and a hand-off row (the registry's
+    bug-001 or OPEN.md's x1-r1-S1), with or without the link; or touches no row at all."""
+    if state == "registry-old-prose-row-untouched":
+        return _commit(proj, env, {"a.txt": "a\n"}, "unrelated work")
+    names = "bug-002" if state == "registry-link-omits-the-row" else "bug-001, x1-r1-S1"
+    files = {_SPEC_REL: _SPEC.format(names=names)}
+    if state.startswith("registry"):
+        link = {"registry-link-unresolved": " → [[spec-x#ac-9]]",
+                "registry-prose-handoff": ""}.get(state, " → [[spec-x#ac-1]]")
+        files["workflow/bug_registry.md"] = _REGISTRY.format(status="open" + link,
+                                                             fix="open: fold into X1")
+    else:
+        owner = "X2 builds it" + ("" if state.endswith("no-link") else ": [[spec-x#ac-1]]")
+        files["workflow/bullshit/OPEN.md"] = _OPEN + _OPEN_HANDOFF.format(owner=owner)
+    return _commit(proj, env, files, "registry: hand the row off")
+
+
 @pytest.mark.repo_guard
 @pytest.mark.parametrize("cs", list(_AC7))
 def test_builtin(cs):
@@ -437,14 +505,17 @@ def test_builtin(cs):
     adding a test the message does not name with its E line; an `xfail` without `strict=True`
     and a registry row. L314 item 3, GREEN's own branches: an xfail in a module pytest does not
     collect passes, one in `conftest.py` fails; a POP staged in the merge commit itself passes;
-    a project with no POP, no registry or no OPEN.md passes the check that reads it. HEAD: no
-    hook, nothing is checked."""
+    a project with no POP, no registry or no OPEN.md passes the check that reads it. The row
+    reader: a row after a comment between registry rows is judged too. bug-410: an open row
+    the commit adds or changes that hands work off names `[[<spec-id>#<ac-anchor>]]`, and that
+    section (not the rest of the spec) names the row's id. HEAD: no hook, nothing is checked."""
     check_id, state = cs.split("/")
     fails = _AC7[cs]
     root, proj = iu.sandbox()
     if check_id == "fixed-is-reachable":
         _copy_local_check(proj, "fixed-is-reachable")
-    env = iu.checks_repo(root, proj, _base_files(without=_NO_FILE.get(cs)))
+    env = iu.checks_repo(root, proj, _base_files(*_BASE_ROW.get(cs, ("fixed", "`aaaaaaa`")),
+                                                 without=_NO_FILE.get(cs)))
     hook = iu.commit_msg_hook(proj)
     assert hook.is_file(), "D3: no generated commit-msg hook (the packaged checks are compiled)"
     if check_id == "pop-in-commit":
@@ -476,15 +547,18 @@ def test_builtin(cs):
         iu.git_ok(proj, "commit", "-q", "-m", "unmerged work", env=env)
         off = iu.head(proj, env)
         iu.git_ok(proj, "checkout", "-q", "master", env=env)
-        iu.write_files(proj, {"workflow/bug_registry.md": _REGISTRY.format(
+        reg = _REGISTRY_SPLIT if state.endswith("after-a-comment") else _REGISTRY
+        iu.write_files(proj, {"workflow/bug_registry.md": reg.format(
             status="open", fix="none yet")})
         iu.git_ok(proj, "add", "workflow/bug_registry.md", env=env)
         iu.git_ok(proj, "commit", "-q", "-m", "registry: bug-001 open", env=env)
-        sha = off if state == "sha-not-ancestor" else iu.head(proj, env)
+        sha = off if state.startswith("sha-not-ancestor") else iu.head(proj, env)
         if state == "sha-ancestor-on-task-branch":
             iu.git_ok(proj, "checkout", "-q", "-b", "task-x", env=env)
-        argv = _commit(proj, env, {"workflow/bug_registry.md": _REGISTRY.format(
+        argv = _commit(proj, env, {"workflow/bug_registry.md": reg.format(
             status=f"fixed `{sha[:8]}`", fix=f"`{sha[:8]}`")}, "registry: bug-001 fixed")
+    elif check_id == "handoff-ac":
+        argv = _handoff_commit(proj, env, state)
     elif check_id == "open-findings":
         msg = "release 0.2.0" + ("\n\nx1-r1-B1 ruled L12" if state == "release-rules-the-row"
                                  else "")
@@ -510,9 +584,31 @@ def test_builtin(cs):
                  "test-named-in-table-row-shorthand": (
                      "| test | AC | E line |\n|---|---|---|\n"
                      "| \u2026::test_alpha_one | AC-1 | AssertionError: alpha missing |\n"),
+                 "test-named-e-none": "- tests/test_alpha.py::test_alpha_one E none\n",
+                 "test-named-in-table-row-e-dash": (
+                     "| test | AC | E line |\n|---|---|---|\n"
+                     "| tests/test_alpha.py::test_alpha_one | AC-1 | - |\n"),
+                 # a real mutant line: the fixture's first commit stands for the mutant commit,
+                 # and the branch adds its log under workflow/review-output/
+                 "test-named-e-none-with-mutant-and-log": (
+                     "- tests/test_alpha.py::test_alpha_one E none at base; it fails on mutant "
+                     f"`{iu.head(proj, env)[:10]}` (`alpha-mut1.log`)\n"),
+                 # 89078c41's line, the one that made bsd-0900 B3 a finding
+                 "test-named-e-none-colon-prose": (
+                     "- tests/test_alpha.py::test_alpha_one E none: a transition guard (bug-193), "
+                     "passes at the base by design; it fails when the caps differ\n"),
+                 "test-named-e-none-period-prose": (
+                     "- tests/test_alpha.py::test_alpha_one E none. passes by design\n"),
+                 "test-named-e-na-dash-prose": (
+                     "- tests/test_alpha.py::test_alpha_one E n/a - a guard\n"),
+                 "test-named-e-none-fake-mutant": (
+                     "- tests/test_alpha.py::test_alpha_one E none; not a mutant run; deadbeef; "
+                     "see verify.log\n"),
                  }[state]
-        argv = _merge(proj, env, {"tests/test_alpha.py": _TEST_FILE},
-                      "merge topic\n\n" + named + "\n" + _SELF_AUDIT)
+        files = {"tests/test_alpha.py": _TEST_FILE}
+        if state == "test-named-e-none-with-mutant-and-log":
+            files["workflow/review-output/alpha-mut1.log"] = "E AssertionError: alpha missing\n"
+        argv = _merge(proj, env, files, "merge topic\n\n" + named + "\n" + _SELF_AUDIT)
     else:
         if state == "xfail-in-fixture-module":
             # A fixture module that holds an xfail as data: pytest does not collect it, so it is
@@ -523,9 +619,13 @@ def test_builtin(cs):
             files = {"tests/conftest.py": ("import pytest\n\nXF = pytest.param(1, marks="
                                            "pytest.mark.xfail(reason=\"flaky\"))\n")}
         else:
-            args = 'reason="flaky"' if state == "xfail-not-strict" \
-                else 'strict=True, reason="bug-001"'
+            args = {"xfail-not-strict": 'reason="flaky"',
+                    "xfail-strict-naming-no-row": 'strict=True, reason="bug-777"'}.get(
+                state, 'strict=True, reason="bug-001"')
             files = {"tests/test_alpha.py": _XFAIL_FILE.format(args=args)}
+            if state == "xfail-strict-row-after-a-comment":
+                files["workflow/bug_registry.md"] = _REGISTRY_SPLIT.format(status="open",
+                                                                           fix="none yet")
         argv = _merge(proj, env, files, "merge topic\n\n" + _NAMED + "\n" + _SELF_AUDIT)
     before = iu.head(proj, env)
     rc, out, secs = iu.run_bounded(argv, cwd=proj, env=env, timeout=120)
@@ -546,6 +646,7 @@ _TABLE = {
     "gmd-lint": (".claude/checks", "commit"),
     "pop-in-commit": ("src/refmatrix/templates/checks", "commit"),
     "registry-row": ("src/refmatrix/templates/checks", "commit"),
+    "handoff-ac": ("src/refmatrix/templates/checks", "commit"),      # bug-410
     "fixed-is-reachable": (".claude/checks", "commit"),
     "no-local-mcp": (".claude/checks", "commit"),
     "impressions-cap": (".claude/checks", "commit"),
@@ -560,7 +661,8 @@ _TABLE = {
 @pytest.mark.repo_guard
 @pytest.mark.parametrize("uid", list(_TABLE))
 def test_first_checks_table(uid):
-    """#checks. Each of the eleven checks is one unit file in its layer (T `templates/checks/`,
+    """#checks. Each of the eleven checks (and bug-410's `handoff-ac`) is one unit file in
+    its layer (T `templates/checks/`,
     P `templates/practices/tdd/checks/`, L this checkout's `.claude/checks/`), a `check` with the
     table's `on`, loading clean; every packaged one carries `metadata.version: 1.0.0` (L241);
     a local one's `run:` names a file that exists in this checkout (AC-8), unless it calls a
