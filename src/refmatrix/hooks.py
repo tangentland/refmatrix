@@ -942,10 +942,24 @@ def install(
                 compose.preflight(project_root, composed.files, composed.kinds, force=force,
                                   orphans=composed.orphans)
 
+    want_msg = False
     if git:
         want_msg = wants_commit_msg(
             project_root, instructions,
             artifacts.get(_compiled_rel()) if artifacts is not None else None)
+    if apply:
+        # task-H1.c D8: the git hooks and the briefing are checked and backed up with the
+        # artifacts above, before any file is written, so a failed backup replaces nothing
+        from refmatrix import compose
+        compose.preflight_targets(
+            project_root,
+            (git_hook_targets(project_root, want_msg) if git else [])
+            + ([briefing_target(project_root, refmatrix_root)] if briefing else [])
+            # bsd-h1c2 r1 B2 (bug-392): the user-level pair with every other target
+            + (compose.user_level_targets(composed.user_commands)
+               if composed is not None else []),
+            force=force)
+    if git:
         out.extend(_install_git_hooks(project_root, apply=apply, force=force,
                                       commit_msg=want_msg))
     if claude:
@@ -1054,20 +1068,27 @@ def _install_composed(project_root: Path, composed, *, apply: bool, force: bool)
     commands; the composition summary and every detection line first."""
     from rich.markup import escape
 
-    from refmatrix import compose, init_agents
+    from refmatrix import compose
     out = [f"composition: {escape(compose.summary(composed.comp))}"]
     out += [escape(ln) for ln in composed.notes]
+    targets = compose.user_level_targets(composed.user_commands)
+    if apply:
+        # bsd-h1c2 r1 B2 (bug-392): the project's files, the orphans and the user-level pair are
+        # checked and backed up together before any of them is written (`rmx init --no-hooks`
+        # reaches this with no earlier preflight)
+        root = Path(project_root)
+        compose.preflight_targets(
+            root, [(rel, root / rel, data, composed.kinds.get(rel, "packaged"))
+                   for rel, data in composed.files.items()] + targets,
+            force=force, orphans=composed.orphans, versions=compose.Versions())
     out += compose.write_files(project_root, composed.files, composed.kinds, apply=apply,
                                force=force, orphans=composed.orphans)
     out += _remove_stale_sidecar(project_root, composed.files, apply=apply)
-    for name in sorted(composed.user_commands):
-        target = init_agents.user_commands_dir() / name
-        if not apply:
-            out.append(f"[dim]user-level[/] {target} (written by --apply)")
-            continue
-        text = init_agents.packaged_md("commands")[name]
-        out.append(init_agents._install_user_level(target, text, force=force,
-                                                   backup_dir=init_agents.command_backup_dir()))
+    for shown, target, data, kind, bdir in targets:
+        # bsd-h1c2 r1 B2 (bug-392): through the preflight and `place`, the one writer
+        out.append(compose.place(project_root, shown, target, data, kind, apply=apply,
+                                 force=force, backup_dir=bdir))
+        name = target.name
         local = Path(project_root) / ".claude" / "commands" / name
         if local.exists():
             out.append(f"[yellow]warn[/] {local} is a project-local copy of the user-level "
@@ -1272,7 +1293,12 @@ def check(project_root: Path) -> "tuple[bool, str]":
 # shown as a diff) or local (a name the template does not have: listed, its fixtures run).
 # Drift fails for rules, skills, the compiled file and the git hooks; agent and command drift
 # is printed and never fails until H1.c adds backup-before-replace (task-I1.b1 #agents-leg).
-# None of these legs calls the daemon or opens the store.
+# task-H1.c2 (D7, D8): drift is two classes, told apart by `templates/VERSIONS.json`: `stale`
+# (an older release's copy: `--apply` replaces it) and `local edit` (no release's: `--force`
+# backs it up first), and `out of sync` names a copy whose generated parts alone differ. Rules
+# and skills are classed so in every project, agents and commands in a composed one; an
+# uncomposed project's agents and commands are still printed only. None of these legs calls
+# the daemon or opens the store.
 
 GIT_HOOK_MARKER_RE = re.compile(r"(?m)^# refmatrix:")
 _DIFF_MAX_LINES = 80
@@ -1292,7 +1318,9 @@ def render_artifacts(project_root: Path) -> "dict[str, bytes]":
     if comp is not None:
         return dict(compose.render(project_root, comp).files)
     layers = instructions.load_layers(project_root)
-    out = {pf.installed: pf.data for pf in layers.packaged if pf.installs}
+    # task-H1.c D7: every installed copy carries the stamp of the release that wrote it
+    out = {pf.installed: instructions.stamp_bytes(pf.data) for pf in layers.packaged
+           if pf.installs}
     out[instructions.COMPILED_REL] = instructions.compile_layers(layers)
     # task-I1.b3 #d2: the dispatcher's prefilter sidecar, rendered from the same compile; only
     # when some unit delivers on a tool event (no file in a project with nothing to dispatch).
@@ -1382,6 +1410,14 @@ def _check_git_hooks(project_root: Path,
             lines.append(f"  unreadable {rel}: cannot read it ({err}), so it cannot be compared")
             continue
         if not GIT_HOOK_MARKER_RE.search(text):
+            if p.name in GIT_HOOK_SCRIPTS or (p.name == "commit-msg" and commit_msg):
+                # task-H1.c D8 (bsd-h1c2 r1 S4, bug-394): a project's own hook at a name
+                # refmatrix writes is a local edit of refmatrix's hook: its hook never runs here
+                ok = False
+                lines.append(f"  local edit {rel}: not refmatrix's hook (no refmatrix marker), "
+                             f"so refmatrix's {p.name} never runs here; `rmx install-hooks "
+                             "--apply --force` backs it up, then replaces it")
+                continue
             lines.append(f"  local     {rel} (no refmatrix marker; not compared)")
             continue
         want = GENERATED_GIT_HOOKS.get(p.name)
@@ -1410,10 +1446,12 @@ def _check_git_hooks(project_root: Path,
 
 
 def _check_agents_and_commands(project_root: Path) -> list[str]:
-    """Agents, project commands and the two user-level commands, classed and printed. Never a
-    failure before H1.c (task-I1.b1 #agents-leg). A copy that differs from its template only by
-    its frontmatter `id:` or `skills:` is generated (task-H1.a AC-2, task-H1.b D7)."""
-    from refmatrix import init_agents
+    """Agents, project commands and the two user-level commands of an UNCOMPOSED project,
+    classed and printed, never failed (task-I1.b1 #agents-leg; task-H1.c D8 classes agents and
+    commands by release rows in a composed project only). A copy that differs from its template
+    only by its generated parts (`id:`, `skills:`, the stamp) is generated (task-H1.a AC-2,
+    task-H1.b D7, task-H1.c D7). The user-level pair: `compose.user_level_lines`."""
+    from refmatrix import compose, init_agents
     lines: list[str] = []
     for kind in ("agents", "commands"):
         templates = init_agents.packaged_md(kind)
@@ -1424,12 +1462,13 @@ def _check_agents_and_commands(project_root: Path) -> list[str]:
             rel = f".claude/{kind}/{p.name}"
             text, err = _read_text(p)
             if text is None:
-                lines.append(f"  unreadable {rel}: {err} (printed, not failed until H1.c)")
+                lines.append(f"  unreadable {rel}: {err} (an uncomposed project: printed, "
+                             "not failed)")
                 continue
             if kind == "commands" and p.name in init_agents.USER_LEVEL_COMMANDS:
                 lines.append(f"  drift     {rel}: a project copy of the user-level "
                              f"/{p.name[:-3]}; remove it so the command is defined once "
-                             "(printed, not failed until H1.c)")
+                             "(the project's own file: printed, never failed or removed)")
                 continue
             want = templates.get(p.name)
             if want is None:
@@ -1439,30 +1478,26 @@ def _check_agents_and_commands(project_root: Path) -> list[str]:
             if cls == "generated":
                 lines.append(f"  generated {rel}")
             else:
-                lines.append(f"  drift     {rel} differs from its template "
-                             "(printed, not failed until H1.c):")
+                lines.append(f"  drift     {rel} differs from its template (an uncomposed "
+                             "project: printed, not failed; `rmx init --force` backs it up, "
+                             "then replaces it):")
                 lines += _diff_lines(rel, want, text)
-    templates = init_agents.packaged_md("commands")
-    user_dir = init_agents.user_commands_dir()
-    for name in sorted(init_agents.USER_LEVEL_COMMANDS):
-        p = user_dir / name
-        shown = f"~/.claude/commands/{name}"
-        if not p.exists():
-            lines.append(f"  not installed {shown} (user-level; `rmx init` installs it)")
-            continue
-        text, err = _read_text(p)
-        if text is None:
-            lines.append(f"  unreadable {shown}: {err} (printed, not failed until H1.c)")
-        elif init_agents.template_copy_class(text, templates[name]) == "generated":
-            lines.append(f"  generated {shown}")
-        else:
-            lines.append(f"  drift     {shown} differs from its template "
-                         "(printed, not failed until H1.c):")
-            lines += _diff_lines(shown, templates[name], text)
+    lines += compose.user_level_lines(init_agents.USER_LEVEL_COMMANDS, composed=False)
     return lines
 
 
 def check_artifacts(project_root: Path) -> "tuple[bool, str]":
+    """`_check_artifacts`, with a package whose release rows cannot be read (task-H1.c D7:
+    `instructions.VersionsUnreadable`) reported as a refused line, exit 1, not a traceback."""
+    from refmatrix import instructions
+    try:
+        return _check_artifacts(project_root)
+    except instructions.VersionsUnreadable as e:
+        _, git_lines = _check_git_hooks(project_root)
+        return False, "\n".join(["instruction artifacts:", f"  refused   {e}"] + git_lines)
+
+
+def _check_artifacts(project_root: Path) -> "tuple[bool, str]":
     """The artifact legs of `--check` (task-I1.b1 #d5): (ok, report). Fails on a refused
     unit, on drift in a packaged rule or skill (or one missing), on a compiled file that
     differs from a fresh compile, on a failed fixture of a local unit, and on a refmatrix git
@@ -1526,7 +1561,9 @@ def check_artifacts(project_root: Path) -> "tuple[bool, str]":
         ok = ok and ok_side
         lines += side_lines
     # packaged rules and skills (a local file at a packaged trigger's or check's path is a
-    # refused unit, reported by the compile above: bsd-i1b1 r1 #s-3)
+    # refused unit, reported by the compile above: bsd-i1b1 r1 #s-3), each classed by its
+    # release rows (task-H1.c D8): everything but current fails
+    versions = compose.Versions()
     for pf in layers.packaged:
         if not pf.installs:
             continue
@@ -1541,15 +1578,15 @@ def check_artifacts(project_root: Path) -> "tuple[bool, str]":
             ok = False
             lines.append(f"  unreadable {pf.installed}: {err}")
             continue
-        want = pf.data.decode("utf-8", errors="replace")
-        if target.read_bytes() == pf.data:
-            lines.append(f"  generated {pf.installed}")
-        else:
-            ok = False
-            lines.append(f"  drift     {pf.installed} differs from the packaged copy "
-                         "(`rmx install-hooks --apply --force`; a project's own change goes "
-                         "in a unit of its own):")
-            lines += _diff_lines(pf.installed, want, text)
+        want_b = instructions.stamp_bytes(pf.data)
+        if target.read_bytes() == want_b:
+            lines.append(f"  generated {pf.installed}{compose._version_tail(want_b)}")
+            continue
+        line_ok, more = compose.class_lines(pf.installed, text,
+                                            want_b.decode("utf-8", errors="replace"), versions,
+                                            kind="packaged")
+        ok = ok and line_ok
+        lines += more
     # pack files of an unselected stack: neither rendered nor demanded (task-H1.b D6, L271)
     if layers.unselected:
         stacks = sorted({instructions.pack_stack(pf.rel) for pf in layers.unselected})
@@ -1638,23 +1675,47 @@ def _compiled_rel() -> str:
     return COMPILED_REL
 
 
+def git_hook_scripts(commit_msg: bool) -> "dict[str, str]":
+    """{hook name: script} of the git hooks `install` writes (`GIT_HOOK_SCRIPTS`, plus the
+    generated `commit-msg` when `commit_msg`)."""
+    scripts = dict(GIT_HOOK_SCRIPTS)
+    if commit_msg:
+        scripts["commit-msg"] = COMMIT_MSG_HOOK
+    return scripts
+
+
+def git_hook_targets(project_root: Path,
+                     commit_msg: bool) -> "list[tuple[str, Path, bytes, str]]":
+    """The git hooks as writer targets, (shown path, path, bytes, kind `githook`): what
+    `install` preflights and backs up before any write (task-H1.c D8). None without `.git`."""
+    git_dir = Path(project_root) / ".git"
+    if not git_dir.is_dir():
+        return []
+    return [(f".git/hooks/{name}", git_dir / "hooks" / name, script.encode("utf-8"), "githook")
+            for name, script in git_hook_scripts(commit_msg).items()]
+
+
 def _install_git_hooks(project_root: Path, apply: bool, force: bool,
                        commit_msg: bool = False) -> list[str]:
     """Write the sync hooks (`GIT_HOOK_SCRIPTS`) and, when `commit_msg` (D3's render rule,
     `wants_commit_msg`), the generated `commit-msg` hook. A generated `commit-msg` the render no
     longer has (the last check removed, the option turned off) is removed, or it would keep
-    judging commits against a table it no longer matches."""
+    judging commits against a table it no longer matches.
+
+    task-H1.c D8: each hook goes through `compose.place`, the one way a file is replaced: an
+    equal hook is left alone, a missing one written, and one that differs (a project's own hook
+    with no marker, or a marked hook with another body) is kept unless `--force`, and backed up
+    first under it."""
+    from refmatrix import compose
     out: list[str] = []
     git_dir = project_root / ".git"
     if not git_dir.is_dir():
         out.append(f"[yellow]skip git hooks:[/] no .git in {project_root}")
         return out
     hooks_dir = git_dir / "hooks"
-    hooks_dir.mkdir(exist_ok=True)
-    scripts = dict(GIT_HOOK_SCRIPTS)
-    if commit_msg:
-        scripts["commit-msg"] = COMMIT_MSG_HOOK
-    else:
+    if apply:
+        hooks_dir.mkdir(exist_ok=True)
+    if not commit_msg:
         stale = hooks_dir / "commit-msg"
         text, _err = _read_text(stale) if stale.is_file() else (None, None)
         if text is not None and GIT_HOOK_MARKER_RE.search(text):
@@ -1662,15 +1723,13 @@ def _install_git_hooks(project_root: Path, apply: bool, force: bool,
                        "option is off)")
             if apply:
                 stale.unlink()
-    for name, script in scripts.items():
-        target = hooks_dir / name
-        if target.exists() and not force:
-            out.append(f"[yellow]skip[/] {target} (exists; pass --force to overwrite)")
-            continue
-        out.append(f"[green]write[/] {target}")
-        if apply:
-            target.write_text(script)
-            target.chmod(target.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+    targets = git_hook_targets(project_root, commit_msg)
+    if apply:
+        compose.preflight_targets(project_root, targets, force=force)
+    for shown, target, data, kind in targets:
+        out.append(compose.place(project_root, shown, target, data, kind, apply=apply,
+                                 force=force,
+                                 mode=stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH))
     return out
 
 
@@ -2035,22 +2094,30 @@ def _install_agent_env(
     return out
 
 
+def briefing_target(project_root: Path,
+                    refmatrix_root: Path) -> "tuple[str, Path, bytes, str]":
+    """The briefing as a writer target (shown path, path, bytes, kind `briefing`)."""
+    from refmatrix import compose
+    target = Path(refmatrix_root) / "CLAUDE.md"
+    return (compose._shown(project_root, target), target, CLAUDE_BRIEFING.encode("utf-8"),
+            "briefing")
+
+
 def _install_briefing(
     project_root: Path,
     refmatrix_root: Path,
     apply: bool,
     force: bool,
 ) -> list[str]:
-    """Write .refmatrix/CLAUDE.md and print the import suggestion."""
+    """Write .refmatrix/CLAUDE.md and print the import suggestion. task-H1.c D8: through
+    `compose.place`, so a briefing that differs (an edited one, or an older release's) is kept
+    unless `--force`, and backed up first under it."""
+    from refmatrix import compose
     out: list[str] = []
-    target = refmatrix_root / "CLAUDE.md"
-    if target.exists() and not force:
-        out.append(f"[yellow]skip[/] {target} (exists; pass --force to overwrite)")
-    else:
-        out.append(f"[green]write[/] {target}")
-        if apply:
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_text(CLAUDE_BRIEFING)
+    shown, target, data, kind = briefing_target(project_root, refmatrix_root)
+    if apply:
+        compose.preflight_targets(project_root, [(shown, target, data, kind)], force=force)
+    out.append(compose.place(project_root, shown, target, data, kind, apply=apply, force=force))
 
     # Suggest (don't write) an import line for the project's main CLAUDE.md.
     try:

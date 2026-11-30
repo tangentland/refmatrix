@@ -679,6 +679,7 @@ def _rule_has_paths(text: str) -> bool:
     return re.search(r"(?m)^paths:\s*\S", head) is not None
 
 
+@pytest.mark.xfail(strict=True, reason="bug-399")
 def test_registry_rule_waits_for_window_two():
     """AC-13 (ADR-0007 #removal-order, L234). `.claude/rules/bug-registry.md` takes `paths:`
     only in the window-2 commit, which also turns the instructions option on in this

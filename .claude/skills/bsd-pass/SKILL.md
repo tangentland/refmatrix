@@ -6,6 +6,7 @@ tags: [instruction-unit, skill, bsd-pass, ch-bsd, review]
 metadata:
   node_type: skill
   version: 2.0.0
+  installed_from: "0.89.0+1f0cba82c034"
 name: bsd-pass
 description: "Run or act on a ch-bsd pass: once per release and once per critical-path task; the consequence-rated severity table; a repeated instruction breach or a known pattern is BULLSHIT; misleading documentation is fixed before the merge; what BULLSHIT, SKETCHY and MEH each earn."
 unit:

@@ -1,0 +1,7 @@
+---
+name: ovagent
+description: Probe agent that preloads the plugin skill.
+tools: Bash
+skills: [rp6:ovskill]
+---
+You are a probe agent. When asked, list every code word that appears anywhere in your instructions or context.

@@ -5,12 +5,13 @@ title: "ch-bsd — Bullshit Detector (Runtime-Integration Auditor)"
 tags: [agent, cat-herder]
 metadata:
   node_type: agent
-  version: 2.0.1
+  version: 2.0.0
+  installed_from: "0.89.0+2b78f9d893f1"
 name: "ch-bsd"
 description: "Adversarial runtime verifier — the bullshit detector — with cross-run memory. Checks whether a change does what it claims on the path production runs. Finds dead code, stubs, unwired components, mock-without-graduation, placeholder data, cheap fixes, stale deferrals, guards that cannot fail, and correctness, concurrency and security defects with a live consequence. Accumulates impressions across runs. Triggered at plan/commit completion. Persists findings to workflow/bullshit/."
 tools: [Read, Bash, Grep, Glob, Write, Edit, mcp__refmatrix__rmx_context, mcp__refmatrix__rmx_query, mcp__refmatrix__rmx_search, mcp__refmatrix__rmx_memory_recall, mcp__refmatrix__rmx_graph, mcp__refmatrix__rmx_locate, mcp__refmatrix__rmx_where]
 model: inherit
-effort: xhigh
+effort: high
 enabled: true
 skills: [bsd-pass, self-audit, lane-verify, ch-bsd-local]
 ---

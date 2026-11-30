@@ -5,7 +5,7 @@ title: "Task 24.4: the verb-schema export becomes one committed artifact, and th
 tags: [task, plan-24, mod, codegen, verbs, parity, transport, typescript]
 metadata:
   node_type: task
-  status: drafting
+  status: approved
   created: 2026-10-20
   updated: 2026-11-29
 ---
@@ -13,8 +13,10 @@ metadata:
 # Task 24.4: the generated mod surface {#root}
 
 > Plan: [plan-24-mod-transport](../plan-24-mod-transport.md)
-> Status: Drafting until the user approves plan-24 (spec written 2026-10-20; amended 2026-11-29,
-> [[#rev-2026-11-29]]). Critical path (L357): no.
+> Status: Approved by the user 2026-11-30 (L365); open items below are build-time gates. The user's answers are applied (L361). Open: the
+> form of the mod's tool names (d4; [[plan-24-mod-transport#open]]); where `claude` is installed
+> for the TS gates (d9; re-probe row 26); re-probe row 21. Spec written 2026-10-20; amended
+> 2026-11-29 ([[#rev-2026-11-29]]). Critical path (L357): no.
 > Depends on: [[task-3.7-verb-it-backlog]] merged (its 8 verbs — `rmx_curate`, `rmx_taxonomy`,
 > `rmx_curator`, `rmx_graph`, `rmx_canon`, `rmx_matrix`, `rmx_session`, `rmx_refine` — are part
 > of the generated surface, read in the 3.7 clone for this spec), [[task-24.2a-hook-verbs-explicit-session]]
@@ -49,13 +51,13 @@ the busy / absent rule (busy never spawns, D4) needs a twin held to the original
 | d1 | The generator is `src/refmatrix/modgen.py` (`python -m refmatrix.modgen --write \| --check`), a sibling of `hooks.py`'s generator | the repo's rule for generated config: one generator, a `--check` that diffs installed against generated (as `install-hooks --check`) |
 | d2 | Generated files are COMMITTED under `mod/src/generated/` and carry a header naming the generator and the schema hash | the engine loads `.ts` directly with no build step; a marketplace install must work from a tag with no Python run |
 | d3 | One artifact, `mod/src/generated/verb-schema.json`, is `verbs.verb_schema()` (24.1) written out; every other generated file is rendered from the artifact, not from `VERBS` a second time | one source per run; a test asserts artifact == fresh export |
-| d4 | Tool names are the verb names: `$.tool.register({ name: "rmx_context" })` lists as `mcp__refmatrix__rmx_context`, the name the `refmatrix` MCP server's tool has today | prompts, skills, agent overlays and memories that name `mcp__refmatrix__rmx_*` keep working through 24.8 |
+| d4 | A tool is registered under its verb's name without the `rmx_` prefix: `$.tool.register({ name: "context" })` lists as `mcp__rmx__context` (the plugin's name is the server segment, d10). `ROUTES` and every request keep the verb's own name (`rmx_context`). **Open:** [[plan-24-mod-transport#open]] asks the user to confirm this form against `mcp__rmx__rmx_context` | the user's rule for agents, applied to tools: the namespace already keeps the name unique (L361, Q134). The old `mcp__refmatrix__rmx_*` names are not preserved (plan D9); 24.8 sweeps them |
 | d5 | Only `surface == "model"` verbs become tool specs; every verb (both surfaces) becomes a route entry with its `tier` | the model calls tools; the mod's own hooks call engine verbs |
 | d6 | The classifier twin is HAND-WRITTEN (`mod/src/transport.ts`) and held by a case table generated from `tests/fixtures/transport_errors.json`, which pytest runs against Python and `claude plugin test` runs against TypeScript | the twin classifies TS-side rejections no Python can raise; what can be shared is the cases and the expected class and words |
 | d7 | No client-side race timer: the engine aborts EVERY `$.http.fetch` at 30 s (`aborted: no complete answer within 30000ms`) and a raced-away fetch is not cancelled ([[plan-24-mod-transport#probes-batch2]]); the bound is the server's `deadline_s ≤ 25` (24.5 R3) under the engine's 30 s, and the engine abort is classified BUSY ("not confirmed" for a write) | a race frees nothing and the hook budget pauses during `$` calls, so the engine's abort is the only client bound there is (r3) |
 | d8 | The case table's TypeScript inputs come from a recorded probe, not from guesses | the types declare `$.http.fetch`'s resolution, not its rejection shapes; the twin may only match what the engine actually throws |
 | d9 | `claude plugin validate` and `claude plugin test` are build gates; a missing `claude` binary is a FAILURE naming the gap, never a skip. They run where `claude` is installed: the release gate's dev-tree leg and the lead's verify, not a lane slot (the `rmxtest*` users and the mini have no `claude`; putting it there is a system change the user approves) | "ALL tests run"; on 2.1.332 `validate` exits 1 on a hooks module the loader would refuse and 0 on one it loads ([[plan-24-mod-transport#reprobe]] row 2) |
-| d10 | The mod's directory is `mod/` at the repo root (D5), its plugin name `refmatrix` | D5's one source; the name makes the `mcp__refmatrix__` prefix (d4) |
+| d10 | The mod's directory is `mod/` at the repo root (D5), its plugin name `rmx` | the user, L361 (Q133): "the namespace should be rmx: not refmatrix"; the plugin's name is the tools' server segment (d4) |
 
 ## Requirements {#requirements}
 
@@ -67,14 +69,16 @@ the busy / absent rule (busy never spawns, D4) needs a twin held to the original
      computed per action from the declared timeout: `submit` when it is over 25 or null, else
      `sync` (the one place 24.5 d16's rule is evaluated);
    - `mod/src/generated/client.ts`: `callVerb($, target, name, args, opts)` with `opts = {
-     session, caller?, deadlineS? }` (`deadlineS` capped at 25). It POSTs 24.2 R5's body with
+     session, caller?, deadlineS?, idempotencyKey? }` (`deadlineS` capped at 25). It POSTs 24.2 R5's body with
      `X-Rmx-Schema`, awaits the fetch (no race, d7), parses 24.2 R6's body and returns the
      result or throws a typed error. For a `submit` action it sends `mode: "submit"`, expects
      `202 { job_id }` and polls `rmx_job(job_id, wait_s: 20)` until `done` or `error`. On
-     `UnknownJob` it re-submits ONCE when the action's `idempotentBy` is `natural` or a field,
-     reports `NotConfirmed` when it is null, and reports a read as lost;
+     A write submit carries `idempotencyKey` (the client generates one when the caller gave
+     none). On `UnknownJob` it re-submits a keyed write ONCE with the SAME key (24.2 R13) and
+     reports a read as lost; a 425 `InFlight` waits `Retry-After` and retries;
    - `mod/src/generated/errors.ts`: `VerbArgsError`, `SessionRequired`, `SessionUnresolved`,
-     `SchemaMismatch`, `NotConfirmed`, `UnknownJob`, `HubJobUnsupported`, `VerbBusyError`,
+     `SchemaMismatch`, `InFlight`, `NotConfirmed`, `UnknownJob`, `HubJobUnsupported`,
+     `VerbBusyError`,
      `VerbAbsentError`, `VerbError`, `HostError`, and the twin's `TransportAbsent` /
      `TransportBusy` / `TransportUndialable`. The class is picked by the body's `error.type`,
      NEVER by the HTTP status; an unknown `type` is `HostError` naming it;
@@ -153,11 +157,13 @@ the busy / absent rule (busy never spawns, D4) needs a twin held to the original
    every verb, `rmx_focus_observe` as engine / store / writes, `rmx_where` as model / hub;
    `ROUTES.rmx_graph.modes.recall == "submit"` and `.describe == "sync"`, `rmx_save_state` is
    `submit` (null timeout), matching 24.5 R3's table. `client.ts` under `claude plugin test`,
-   with `http.fetch` answered beneath: a `submit` call sends `mode: "submit"`, gets 202, polls
-   `rmx_job` until `done` and returns the result; a 410 `UnknownJob` leads to exactly one
-   re-submit for a `natural` action and to `NotConfirmed` for a null one; each error of 24.2
-   R6 maps to its class by `error.type` (two 503 bodies typed `VerbBusyError` and
-   `NotConfirmed` map by type alone). `prefilter.ts` agrees with the bash prefilter on every
+   with `http.fetch` answered beneath: a write `submit` call sends `mode: "submit"` and a generated key, gets
+   202, polls `rmx_job` until `done` and returns the result; a 410 `UnknownJob` on a write
+   leads to exactly one re-submit with the SAME key; a 425 is retried after `Retry-After`;
+   each error of 24.2 R6 maps to its class by `error.type` (two 503 bodies typed
+   `VerbBusyError` and `NotConfirmed` map by type alone). `TOOLS[i].name` is the verb's name
+   without `rmx_`, `ROUTES` is keyed by the verb's name, and a verb whose name lacks the
+   prefix fails generation. `prefilter.ts` agrees with the bash prefilter on every
    unit fixture, and `hookargs.ts` equals what `hooks.py` renders. {#ac-2}
 3. **AC-3 (R3, R4, R5).** pytest's Python half and `claude plugin test`'s TS half both pass over
    the same case table; `eval/mod_probe/fetch_rejections.json` exists with the engine version, and
@@ -208,5 +214,6 @@ classes chosen by `error.type`) are folded into the text above; their tables are
 | where the TS gates run (L275, L286: verify runs as `rmxtest*` and on the mini) | d9, R7 |
 | the generator must also emit the instruction prefilter and the hook arguments | R1 `prefilter.ts`, `hookargs.ts`; AC-2 |
 | the loader's form rule, found on 2.1.332 | R1's last paragraph; d9 |
-| the catalog key ledger waits on 24.2a R14's census ([[plan-24-mod-transport#q-keys]]) | `client.ts` sends no idempotency key; `InFlight` (425) is gone; `ROUTES` carries `idempotentBy` |
+| the catalog key table is built (L361, Q136 = b) | `client.ts` keeps its idempotency key, the 425 retry and the keyed re-submit, as in r4; `ROUTES` carries `idempotentBy` |
+| the plugin is named `rmx` (L361, Q133); the move is one-way (plan D9) | d4, d10: tools are `mcp__rmx__…`; nothing is kept under `mcp__refmatrix__`; 24.8 sweeps the old name |
 | `test_task24_4_*` file names | [[#test-strategy]] |

@@ -395,6 +395,13 @@ def _validate_spec(spec: dict, where: str) -> None:
     _validate_fixtures(spec.get("fixtures"), where)
 
 
+# `where:` values besides `path:<glob>`. `user-store` (bug-389, 2026-11-29): the call opens a
+# user-level store (`~/.refmatrix` or one under it), by its named root or, with none, by the
+# store `rmx` resolves from its target (`discovery.resolve_root`: no project store at or
+# above it means the global one).
+WHERE_SPECS = ("any", "store", "no-store", "user-store")
+
+
 def _validate_bind(b, kind: str, where: str, i: int) -> None:
     what = f"bind[{i}]"
     if not isinstance(b, dict):
@@ -431,10 +438,11 @@ def _validate_bind(b, kind: str, where: str, i: int) -> None:
         raise UnitError(where, "bad binding",
                         f"{what}.who is {who!r}; any, main, subagent or agent:<type>")
     wh = b.get("where", "any")
-    if not isinstance(wh, str) or not (wh in ("any", "store", "no-store")
+    if not isinstance(wh, str) or not (wh in WHERE_SPECS
                                         or (wh.startswith("path:") and len(wh) > 5)):
         raise UnitError(where, "bad binding",
-                        f"{what}.where is {wh!r}; any, store, no-store or path:<glob>")
+                        f"{what}.where is {wh!r}; any, store, no-store, user-store or "
+                        "path:<glob>")
     when = b.get("when")
     if when is not None:
         if not isinstance(when, dict) or not when:
@@ -584,6 +592,177 @@ def pack_stack(rel: str) -> "str | None":
 def is_pack_file(rel: str) -> bool:
     """Is the packaged file at `templates/<rel>` part of a stack pack (`pack_stack`)?"""
     return pack_stack(rel) is not None
+
+
+# ---- per-file versions (task-H1.c D7, L241) ---------------------------------------------------
+#
+# task-H1.c2 (2026-11-29). Until here a template's version was the rmx version, so `--check`
+# could only say an installed copy "differs": an older release's body and a project's own edit
+# read the same, and `--force` replaced both with no way back (bug-319's stale curator copies).
+# Every packaged agent, command, skill, rule and unit now carries `metadata.version`;
+# `templates/VERSIONS.json` keeps every released (version, source_sha) row per file, append-only,
+# written by `scripts/template-versions.py`; and each installed copy is stamped with
+# `metadata.installed_from: "<rmx version>+<source_sha, 12 hex>"`. `source_sha` hashes a file
+# with its generated parts removed, so a copy's id, its generated preload list and its stamp never
+# decide which release it equals.
+
+STAMP_KEY = "installed_from"
+VERSIONS_REL = "VERSIONS.json"
+STAMP_SHA_HEX = 12
+# task-H1.c D11 (c3): the stance a render writes between this pair; the core holds the marker
+STANCE_BEGIN = "<!-- rmx:practice-stance:begin -->"
+STANCE_END = "<!-- rmx:practice-stance:end -->"
+STANCE_MARKER = "<!-- rmx:practice-stance -->"
+_STANCE_RE = re.compile(re.escape(STANCE_BEGIN) + r".*?" + re.escape(STANCE_END), re.S)
+# Frontmatter keys an installed copy holds that the render writes for the project: its GMD `id:`
+# (the project's own, task-H1.a AC-2) and the agent's `skills:` preload list (task-H1.b D7).
+GENERATED_KEYS = ("id", "skills")
+_STAMP_LINE_RE = re.compile(r"^[ \t]*" + STAMP_KEY + r":")
+_VERSION_LINE_RE = re.compile(r"^[ \t]+version:[ \t]*['\"]?([^'\"\s#]+)")
+_SEMVER_RE = re.compile(r"^(\d+)\.(\d+)\.(\d+)$")
+
+
+def strip_generated(text: str) -> str:
+    """`text` with its generated parts removed (task-H1.c D7): in the leading frontmatter block,
+    each GENERATED_KEYS key with its continuation lines (an indented or `- ` block list) and every
+    `installed_from:` line; in the whole text, the stance between its markers, reduced to the
+    core's one marker. Nothing else changes, so every other frontmatter line (`tools:`, `model:`,
+    `metadata.version`, ...) still counts."""
+    text = _STANCE_RE.sub(STANCE_MARKER, text)
+    lines = text.splitlines(keepends=True)
+    if not lines or lines[0].rstrip("\n") != "---":
+        return text
+    out = [lines[0]]
+    i = 1
+    while i < len(lines):
+        ln = lines[i]
+        if ln.rstrip("\n") == "---":
+            return "".join(out + lines[i:])
+        key = ln.split(":", 1)[0] if ":" in ln and not ln[:1].isspace() else None
+        if key in GENERATED_KEYS:
+            i += 1
+            while i < len(lines) and lines[i].rstrip("\n") != "---" and (
+                    lines[i][:1].isspace() or lines[i].startswith("- ")):
+                i += 1
+            continue
+        if _STAMP_LINE_RE.match(ln):
+            i += 1
+            continue
+        out.append(ln)
+        i += 1
+    return text
+
+
+def source_sha(text: str) -> str:
+    """The sha256 (hex) of `text` with its generated parts removed (`strip_generated`): the
+    identity a VERSIONS.json row records and an installed copy is classed by."""
+    return hashlib.sha256(strip_generated(text).encode("utf-8")).hexdigest()
+
+
+def _frontmatter_close(lines: "list[str]") -> "int | None":
+    if not lines or lines[0].rstrip("\n") != "---":
+        return None
+    return next((i for i in range(1, len(lines)) if lines[i].rstrip("\n") == "---"), None)
+
+
+def _version_index(lines: "list[str]", close: int) -> "int | None":
+    """The line index of `metadata.version` in a frontmatter block (`  version:` under the
+    top-level `metadata:` key), or None."""
+    in_meta = False
+    for i in range(1, close):
+        ln = lines[i]
+        if ln[:1] not in (" ", "\t"):
+            in_meta = ln.split(":", 1)[0] == "metadata"
+            continue
+        if in_meta and _VERSION_LINE_RE.match(ln):
+            return i
+    return None
+
+
+def file_version(text: str) -> "str | None":
+    """A file's `metadata.version`, or None when its frontmatter carries none."""
+    lines = text.splitlines(keepends=True)
+    close = _frontmatter_close(lines)
+    if close is None:
+        return None
+    i = _version_index(lines, close)
+    return None if i is None else _VERSION_LINE_RE.match(lines[i]).group(1)
+
+
+def version_key(v: "str | None") -> "tuple[int, int, int] | None":
+    """`1.2.3` as (1, 2, 3); None for anything that is not a plain semver."""
+    m = _SEMVER_RE.match(v or "")
+    return tuple(int(x) for x in m.groups()) if m else None
+
+
+def stamp(text: str, rmx_version: "str | None" = None) -> str:
+    """`text` with `metadata.installed_from: "<rmx version>+<source_sha, 12 hex>"` on the line
+    after its `metadata.version` (task-H1.c D7), replacing any stamp it had. A file whose
+    frontmatter carries no version is returned unchanged: the guard
+    (`scripts/template-versions.py`) gives every packaged file one, so only a test fixture lacks
+    it. `source_sha` of the result equals that of `text`."""
+    if rmx_version is None:
+        from refmatrix import __version__ as rmx_version
+    lines = text.splitlines(keepends=True)
+    close = _frontmatter_close(lines)
+    if close is None:
+        return text
+    lines = lines[:1] + [ln for ln in lines[1:close] if not _STAMP_LINE_RE.match(ln)] + \
+        lines[close:]
+    close = _frontmatter_close(lines)
+    i = _version_index(lines, close)
+    if i is None:
+        return text
+    indent = lines[i][:len(lines[i]) - len(lines[i].lstrip())]
+    value = f"{rmx_version}+{source_sha(text)[:STAMP_SHA_HEX]}"
+    lines.insert(i + 1, f'{indent}{STAMP_KEY}: "{value}"\n')
+    return "".join(lines)
+
+
+def stamp_bytes(data: bytes) -> bytes:
+    """`stamp` of a packaged file's bytes (UTF-8); bytes that are not UTF-8 are returned as
+    they are (the loader refuses them by name)."""
+    try:
+        text = data.decode("utf-8")
+    except UnicodeDecodeError:
+        return data
+    return stamp(text).encode("utf-8")
+
+
+def stamp_of(text: str) -> "str | None":
+    """The `installed_from` value of a copy's frontmatter, or None."""
+    lines = text.splitlines(keepends=True)
+    close = _frontmatter_close(lines)
+    if close is None:
+        return None
+    for ln in lines[1:close]:
+        if _STAMP_LINE_RE.match(ln):
+            return ln.split(":", 1)[1].strip().strip("'\"")
+    return None
+
+
+class VersionsUnreadable(ValueError):
+    """The package's `templates/VERSIONS.json` is missing or is not a table (task-H1.c D7). A
+    ValueError, so `install-hooks --apply` and `rmx init` exit 1 naming it; `--check` reports it
+    as a refused line (`hooks.check_artifacts`)."""
+
+
+def versions_table() -> dict:
+    """`templates/VERSIONS.json` of the package this process imports: `{"files": {path under
+    templates/: [{"version", "sha"}, ...]}}`, oldest row first. A package without it, or with
+    one that is not that shape, raises ValueError naming the file: a release that cannot say
+    which version a copy came from must not guess one."""
+    node = resources.files(TEMPLATE_PKG) / VERSIONS_REL
+    try:
+        doc = json.loads(node.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        raise VersionsUnreadable(f"refmatrix/templates/{VERSIONS_REL}: cannot read it "
+                                 f"({type(e).__name__}: {e}); the package is broken") from e
+    files = doc.get("files") if isinstance(doc, dict) else None
+    if not isinstance(files, dict):
+        raise VersionsUnreadable(f"refmatrix/templates/{VERSIONS_REL}: no `files` map; the "
+                                 "package is broken")
+    return files
 
 
 def _local_candidates(project_root: Path) -> "list[tuple[str, str, Path]]":
@@ -945,6 +1124,8 @@ def _where(spec: str, cwd: "str | None", roots: "tuple[str, ...]" = ()) -> bool:
     no store (L341 (2), bug-380 P11)."""
     if spec == "any" or cwd == UNKNOWN_ROOT:
         return True             # bug-384 (b): an unknown exported root fails closed
+    if spec == "user-store":
+        return _opens_user_store(None, cwd)     # a target with no call: judged by its walk
     if cwd == FRESH_DIR:
         return spec == "no-store"
     if spec == "store":
@@ -1032,13 +1213,15 @@ def _when(when: dict, cwd: "str | None", deadline: "float | None" = None, *,
     if not cwd:
         raise StateUnreadable("the call has no known directory, so its `when:` state cannot "
                               "be read")
-    if cwd == FRESH_DIR:
-        return False        # a directory the call just made (P5): no repository, no state
     for state, arg in when.items():
         if state == "copy-into-worktree":
+            # reads the call's own source and destination, not `cwd`, so it is judged in a
+            # fresh directory too (bug-388: `cd $S && cp -r <store> <clone>/` passed there)
             if not _copy_into_worktree(call, deadline):
                 return False
             continue
+        if cwd == FRESH_DIR:
+            return False    # a directory the call just made (P5): no repository, no state
         repo = Path(cwd) / arg.get("repo", ".")
         paths = list(arg.get("paths") or [])
         if arg.get("others") and own_file:
@@ -1083,9 +1266,11 @@ def _copy_into_worktree(call, deadline: "float | None") -> bool:
     whose destination (its last word) lies inside a git work tree other than the one its
     `.refmatrix` source is in: a store copied or linked into a clone. A destination that is not
     in a work tree (a backup, a scratch store) passes. Accepted under-match (L294 (4)): a
-    destination that is a variable (`$R/.refmatrix/`) or sits after an unfollowed `cd` is not
-    resolved, and passes."""
-    if call is None or len(call.words) < 3 or call.here.startswith("?"):
+    destination that is a variable (`$R/.refmatrix/`), or a relative path after an unfollowed
+    `cd`, is not resolved, and passes. An absolute (or `~`) source and destination are judged
+    as themselves after any `cd` (`shell_calls.resolve_dir`, bug-388: before, any unknown or
+    fresh `here` passed the call)."""
+    if call is None or len(call.words) < 3:
         return False
     from refmatrix import shell_calls
     args = [w for w in call.words[1:] if not w.startswith("-")]
@@ -1094,10 +1279,14 @@ def _copy_into_worktree(call, deadline: "float | None") -> bool:
     dest, srcs = args[-1], [a for a in args[:-1] if ".refmatrix" in a]
     if "$" in dest or "`" in dest or not srcs or "$" in srcs[0]:
         return False
-    dest_top = _worktree(shell_calls.resolve_dir(call.here, dest), deadline)
+    dest_dir = shell_calls.resolve_dir(call.here, dest)
+    src_dir = shell_calls.resolve_dir(call.here, srcs[0])
+    if dest_dir.startswith("?") or src_dir.startswith("?"):
+        return False            # a relative path from a base not known: not resolved
+    dest_top = _worktree(dest_dir, deadline)
     if dest_top is None:
         return False
-    src_top = _worktree(shell_calls.resolve_dir(call.here, srcs[0]), deadline)
+    src_top = _worktree(src_dir, deadline)
     return dest_top != src_top
 
 
@@ -1153,6 +1342,11 @@ FRESH_DIR = "?fresh-dir"
 # not resolve (`$PWD` after an unfollowed `cd $X`): not known, so every `where:` holds there
 # (fail closed). Never a real path, so nothing walks it.
 UNKNOWN_ROOT = "?unknown-root"
+# L360 (the user, Q130 = a; bug-388): a command target the walk could not resolve (`?cd $X`, a
+# `--root` / `REFMATRIX_ROOT=` through a `$` it did not resolve) after `shell_calls.resolve_dir`
+# made every absolute and `~` move known. `where: store` holds there (UNKNOWN, so the unit
+# asks); every other `where:` judges it at the envelope's `cwd` (`_where_at`). Never a path.
+UNRESOLVED = "?unresolved"
 _FRESH_SUBST_RE = re.compile(r"^[\"']?\$\(\s*(?:mktemp|cat)\b")
 _PWD_RE = re.compile(r"\$PWD(?!\w)|\$\{PWD\}")
 
@@ -1177,8 +1371,15 @@ def _call_target(c, cwd: "str | None") -> "str | None":
     `FRESH_DIR`, no store). Before, P5 was a regex over the whole command that ignored order,
     so `S=$(mktemp -d); S=<dev tree>; cd $S && git add -A` was judged fresh.
 
-    A target the walk could not resolve (`?cd $X`) fails closed at the envelope's `cwd` (P5,
-    L320 (4), L324 (2)), except an EXPORTED root (bug-384 (b)): `export REFMATRIX_ROOT=$PWD/…`
+    An absolute or `~` root leaves any base (`shell_calls.resolve_dir`, bug-388): after an
+    unfollowed `cd $X`, `--root <store tree>` is judged at that tree. A target the walk still
+    could not resolve (`?cd $X`, `cd $HOME/…`, a root through a `$` it did not resolve) is
+    `UNRESOLVED` (L360, Q130 = a): `where: store` holds there, so a store unit asks from any
+    cwd; every other `where:` judges it at the envelope's `cwd` (P5, L320 (4), L324 (2);
+    `_where_at`). Before L360 every `where:` judged it at `cwd`, which is closed only at a
+    store cwd: from a no-store cwd (a clone, where subagents work) a store unit passed it
+    (PATTERN unresolved-target-judged-at-cwd). The
+    exception is an EXPORTED root (bug-384 (b)): `export REFMATRIX_ROOT=$PWD/…`
     after an unfollowed `cd $X` is `UNKNOWN_ROOT`, which every `where:` accepts, so
     `no-store-export` fires from any cwd; at cwd it passed from a no-store one (bug-380 P12
     moved the `$PWD` form onto `where:`). bug-380 P12: an exported root names its store tree as
@@ -1201,7 +1402,7 @@ def _call_target(c, cwd: "str | None") -> "str | None":
         return FRESH_DIR        # a root that is itself `$(mktemp …)` / `$(cat …)` (P5)
     if moved and "$" in moved:
         # fold 4 (L320 (4), bsd-i1c c2-M2): a root through a variable the line did not resolve
-        return UNKNOWN_ROOT if exported else cwd
+        return UNKNOWN_ROOT if exported else UNRESOLVED
     if moved:
         t = shell_calls.move(c.here, moved)
         if not t.startswith("?"):
@@ -1209,7 +1410,7 @@ def _call_target(c, cwd: "str | None") -> "str | None":
     if t == shell_calls.FRESH:
         return FRESH_DIR
     if t and t.startswith("?cd "):
-        return UNKNOWN_ROOT if exported else cwd
+        return UNKNOWN_ROOT if exported else UNRESOLVED
     return None if (not t or t.startswith("?")) else t
 
 
@@ -1275,8 +1476,10 @@ def effective_targets(env: dict) -> "list[str | None]":
     A call whose `tool_input` has a `command` (Bash) yields one target per simple command of
     the line (`shell_calls.calls`, the walk bug-318's milestone capture shares): `cwd` moved by
     a leading `cd X &&` / `pushd X`, then by `git -C X`, `--root X` or `REFMATRIX_ROOT=X` (a
-    store root counts as the tree it serves). An unfollowed `cd $X` is resolved as L288 P5
-    rules (`_call_target`: fail-closed at cwd). A file tool's call (a `file_path` in its `tool_input`) has one
+    store root counts as the tree it serves); an absolute or `~` move leaves any base, an
+    unfollowed `cd $X` included (bug-388). A target still unresolved is `UNRESOLVED`
+    (`_call_target`, L360): `where: store` holds there and every other `where:` judges it at
+    cwd (`_where_at`). A file tool's call (a `file_path` in its `tool_input`) has one
     target, the directory of that file (`file_target`, task-I1.c D3). Any other call has one
     target, `cwd`. Distinct targets, in order.
 
@@ -1303,6 +1506,48 @@ def effective_targets(env: dict) -> "list[str | None]":
     return out or [cwd]
 
 
+def _where_at(spec: str, target: "str | None", cwd: "str | None",
+              roots: "tuple[str, ...]" = (), call=None) -> bool:
+    """`where:` on one call's target. L360 (the user, Q130 = a; bug-388): an `UNRESOLVED`
+    target is UNKNOWN on `where: store` (it holds, so the unit asks from any cwd) and judged at
+    the envelope's `cwd` by every other `where:`. Judged at `cwd` alone, a store unit passed an
+    unresolved `cd $X && rmx sync` from a no-store cwd (a clone), the PATTERN
+    unresolved-target-judged-at-cwd that bug-381, bug-384 (b) and bug-388 each met.
+    `user-store` reads the call's named root (`call`, None for a call that names none)."""
+    if target == UNRESOLVED:
+        if spec == "store":
+            return True
+        target = cwd
+    if spec == "user-store" and target != UNKNOWN_ROOT:
+        return _opens_user_store(call, target)
+    return _where(spec, target, roots)
+
+
+def _opens_user_store(call, target: "str | None") -> bool:
+    """`where: user-store` (bug-389, bsd-0890 r1 S2 and the lead's ruling, 2026-11-29): does
+    the call open a user-level store, `user_home()` or a store under it (`~/.refmatrix/global`)?
+    A call that names a root (`--root X`, `REFMATRIX_ROOT=X`; `target` is the tree it serves)
+    opens that root. One that names none opens the store `rmx` resolves from `target`, by the
+    resolver `cli._root` uses (`discovery.resolve_root`): with no project store at or above
+    it, the GLOBAL store, so a subagent's `rmx sync` from a clone writes `~/.refmatrix`. A
+    fresh directory (P5) is a sandbox, whose recipe runs `rmx init` there first: no."""
+    if not target or target == FRESH_DIR or target.startswith("?"):
+        return False
+    from refmatrix import discovery
+    from refmatrix.taxonomy import user_home
+    home = os.path.realpath(user_home())
+
+    def user_level(path) -> bool:
+        return _under(os.path.realpath(path), home)
+
+    named = call is not None and (call.env.get("REFMATRIX_ROOT") is not None
+                                  or _root_flag(call.words) is not None)
+    if named:
+        # `_store_home` made `<tree>/.refmatrix` its tree, and left any other root as is
+        return user_level(os.path.join(target, ".refmatrix")) or user_level(target)
+    return user_level(discovery.resolve_root(Path(target)))
+
+
 def _bind_fires(b: dict, env: dict, deadline: "float | None" = None,
                 roots: "tuple[str, ...]" = ()) -> bool:
     if env.get("hook_event_name") != b["event"]:
@@ -1325,10 +1570,10 @@ def _bind_fires(b: dict, env: dict, deadline: "float | None" = None,
         cwd = env.get("cwd") or None
         for c in _command_hits(b, cmd, cwd):
             target = _call_target(c, cwd)
-            if not _where(spec, target, roots):
+            if not _where_at(spec, target, cwd, roots, call=c):
                 continue
-            # an unknown exported root has no state to read: `when` is read at cwd
-            at = cwd if target == UNKNOWN_ROOT else target
+            # an unknown root (exported or not) has no state to read: `when` is read at cwd
+            at = cwd if target in (UNKNOWN_ROOT, UNRESOLVED) else target
             if b.get("when") and not _when(b["when"], at, deadline, call=c):
                 continue
             return True
@@ -1342,10 +1587,12 @@ def _bind_fires(b: dict, env: dict, deadline: "float | None" = None,
     if isinstance(fp, str) and fp.strip():
         own = os.path.normpath(os.path.join(env.get("cwd") or "", os.path.expanduser(fp.strip())))
         own = own if os.path.isabs(own) else None
+    cwd = env.get("cwd") or None
     for target in effective_targets(env):
-        if not _where(spec, target, roots):
+        if not _where_at(spec, target, cwd, roots):
             continue
-        if b.get("when") and not _when(b["when"], target, deadline, own_file=own):
+        at = cwd if target == UNRESOLVED else target
+        if b.get("when") and not _when(b["when"], at, deadline, own_file=own):
             continue
         return True
     return False

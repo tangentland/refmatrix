@@ -1,11 +1,11 @@
 ---
 gmd: "0.1"
 id: hub-start
-title: "Template deny: never rmx hub start; restart the hub through launchd (R037)"
-tags: [instruction-unit, deny, template, hub]
+title: "Template ask (window 1, L351): never rmx hub start; restart the hub through launchd (R037)"
+tags: [instruction-unit, ask, template, hub]
 metadata:
   node_type: unit
-  version: 1.0.0
+  version: 1.0.1
 unit:
   # L351: ask in window 1; promoted to deny by an L-row after 7 days of no unapproved wrongful block
   kind: ask

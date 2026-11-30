@@ -857,6 +857,11 @@ _UNIT_ID = {"self-audit": "skill-self-audit"}
 # (L362, L363): brief's effort-by-role line is a new item (minor), and self-audit's bind for the
 # builder is a new preload (minor).
 _SKILL_VERSION = {"bsd-pass": "2.0.0", "brief": "1.1.0", "self-audit": "1.1.0"}
+# units bumped since L241's 1.0.0: 0.89.1 changed these five units' frontmatter (the ask tags
+# and titles) at 1.0.0, and H1.c2's version guard (`test_hooks.py::test_template_versions`)
+# requires the bump; the 1.0.0 bodies keep their rows in VERSIONS.json
+_UNIT_VERSION = {"find-from-root": "1.0.1", "hub-start": "1.0.1", "test-output-to-file": "1.0.1",
+                 "no-skipped-groups": "1.0.1", "commit-before-mutation": "1.0.1"}
 _PRACTICE_SKILLS = ("dispatch-red-green", "mutation-loop")
 _PRACTICE_SLOT = {"dispatch-red-green": "dispatch", "mutation-loop": "proof"}
 _GATES = [(sid, g[0]) for sid, spec in _SKILLS.items() for g in spec[3]]
@@ -2029,11 +2034,13 @@ _FIRST_DENY_CASES = {
         _b("pass", ".venv-eval/bin/rmx sync", cwd="clone"),
         _b("pass", "rmx sync"),
         # L288 P5: a cd to a variable assigned from $(mktemp ...) / $(cat ...) has no store;
-        # any other unresolved cd is judged at the envelope's cwd (fails closed)
+        # any other unresolved cd is UNKNOWN on a `where: store` unit (L360): it fires anywhere
         _b("pass", "B=$(mktemp -d /private/tmp/claude-501/x.XXXX); cd $B/p && "
            ".venv-eval/bin/rmx sync"),
         _b("pass", "B=$(cat /private/tmp/claude-501/sbx.path); cd $B && .venv-eval/bin/rmx sync"),
         _b("fire", "cd $DEV && .venv-eval/bin/rmx sync"),
+        _b("fire", "cd $DEV && .venv-eval/bin/rmx sync", cwd="clone"),
+        _b("fire", "REFMATRIX_ROOT=$R/.refmatrix .venv-eval/bin/rmx sync", cwd="clone"),
         # L288 P6: `NAME=value;` is an assignment, not a command prefix
         _b("pass", "R=/x/.venv-eval/bin/rmx; $R init"),
         # L288 P7: help and version touch no store
@@ -2061,7 +2068,7 @@ _FIRST_DENY_CASES = {
         _b("fire", ".venv-eval/bin/rmx grep -h store_lock src/"),
         _b("pass", ".venv-eval/bin/rmx memory recall -h"),
         _b("pass", ".venv-eval/bin/rmx grep store_lock src/ --help"),
-        # L320 c2-M2: an unresolved assignment fails closed (judged at cwd), as P5 does for `cd`
+        # L320 c2-M2, L360: an unresolved assignment is UNKNOWN on `where: store`, as for `cd`
         _b("fire", "REFMATRIX_ROOT=$X .venv-eval/bin/rmx sync"),
         # a double-quoted `$( … )` in an assignment keeps the word whole (green's find, fold 4)
         _b("fire", 'REFMATRIX_ROOT="$(pwd)/.refmatrix" .venv-eval/bin/rmx sync'),
@@ -2071,7 +2078,7 @@ _FIRST_DENY_CASES = {
         _b("fire", "bash <<'EOF'\n.venv-eval/bin/rmx sync\nEOF"),
         # L324 (2), bsd-i1c r4-S1: `$PWD` / `${PWD}` is the call's own directory, after a
         # followed `cd`; any other `$X` root, and `$PWD` after an unfollowed `cd $X`, still
-        # fail closed at cwd
+        # are UNKNOWN on `where: store` (L360)
         _b("pass", "cd {clone} && REFMATRIX_ROOT=$PWD/.refmatrix .venv-eval/bin/rmx sync"),
         _b("pass", "cd {clone} && REFMATRIX_ROOT=${PWD}/.refmatrix .venv-eval/bin/rmx sync"),
         _b("pass", "cd {clone} && .venv-eval/bin/rmx --root $PWD sync"),
@@ -2101,7 +2108,7 @@ _FIRST_DENY_CASES = {
         _b("fire", "S={proj}; cd $S && .venv-eval/bin/rmx sync", cwd="clone"),
         _b("fire", "S={proj}; P=$S/src; cd $P && .venv-eval/bin/rmx sync", cwd="clone"),
         _b("fire", "S={proj}; REFMATRIX_ROOT=$S/.refmatrix .venv-eval/bin/rmx sync", cwd="clone"),
-        # anything else stays fail-closed at cwd (P5, L324 (2)): every `S` below names the
+        # anything else stays UNKNOWN on `where: store` (L360): every `S` below names the
         # no-store clone and cwd is the store tree, so a wrong resolution passes
         *(_b("fire", c + "cd $S && .venv-eval/bin/rmx sync") for c in (
             "true && S={clone}; ", "true || S={clone}; ", "if true; then S={clone}; fi; ",
@@ -2149,8 +2156,16 @@ _FIRST_DENY_CASES = {
         _b("fire", "cd {proj} && rmx sync", form="sub", cwd="clone"),
         _b("pass", DEV + "/scripts/rmx-master context store_lock", form="sub"),
         _b("pass", "rmx --root {scratch} sync", form="sub"),
-        _b("pass", "cd {clone} && rmx sync", form="sub"),
-        _b("pass", "rmx sync", form="sub", cwd="clone"),
+        # bug-389, the lead's ruling (2026-11-29): with no project store at or above the target
+        # and no root named, `rmx` opens the GLOBAL store (`cli._root`, through
+        # `discovery.resolve_root`), so a write verb there asks; these two passed before
+        _b("fire", "cd {clone} && rmx sync", form="sub"),
+        _b("fire", "rmx sync", form="sub", cwd="clone"),
+        _b("fire", 'rmx memory add "a note"', form="sub", cwd="scratch"),
+        _b("pass", "rmx context x", form="sub", cwd="clone"),
+        _b("pass", "rmx --root {scratch} memory add x", form="sub", cwd="clone"),
+        # P5: a fresh dir is a sandbox (its recipe runs `rmx init` there first): no ask
+        _b("pass", "S=$(mktemp -d) && cd $S && rmx init && rmx sync", form="sub", cwd="clone"),
         _b("pass", "rmx sync"),
         _b("pass", "rmx memory compile", form="sub"),
         _b("pass", 'rmx context "daemon restart"', form="sub"),
@@ -2160,6 +2175,27 @@ _FIRST_DENY_CASES = {
         _b("pass", "R=/x/bin/rmx; echo $R", form="sub"),
         _b("fire", 'bash -c "rmx sync"', form="sub"),
         _b("fire", "sh <<'EOF'\nrmx sync\nEOF", form="sub"),
+        # bug-389 (bsd-0890 r1 S2): the user-level stores are live stores too (PROJECT_PROFILE
+        # #corpus). `--global` writes `~/.refmatrix/global` from any cwd; a call that acts at
+        # the home (`cd ~`, `--root ~/.refmatrix`, `REFMATRIX_ROOT=~/.refmatrix`) or inside
+        # `~/.refmatrix` writes the home store. `store_tree` leaves the home store out of
+        # `where: store`, so from a clone each passed.
+        _b("fire", "rmx memory add --global x", form="sub", cwd="clone"),
+        _b("fire", 'rmx memory add "a note" --global --tags t', form="sub", cwd="clone"),
+        _b("fire", "rmx --root ~/.refmatrix sync", form="sub", cwd="clone"),
+        _b("fire", "REFMATRIX_ROOT=~/.refmatrix rmx memory forget m_1", form="sub", cwd="clone"),
+        _b("fire", "cd ~ && rmx memory add x", form="sub", cwd="clone"),
+        _b("fire", "rmx --root ~/.refmatrix/global memory add x", form="sub", cwd="clone"),
+        _b("pass", "rmx memory add --global x", cwd="clone"),
+        _b("pass", "rmx memory recall --global x", form="sub", cwd="clone"),
+        _b("pass", "cd ~ && rmx context store_lock", form="sub", cwd="clone"),
+        _b("pass", "rmx --root {scratch} memory add x --tags global", form="sub", cwd="clone"),
+        # L360 (Q130 = a): a target still unresolved after bug-388 is UNKNOWN on `where: store`,
+        # so the unit asks from a no-store cwd (judged at the clone, each passed before)
+        *(_b("fire", c, form="sub", cwd="clone") for c in (
+            "cd $FOO && rmx sync", "cd $HOME/claude_tools/refmatrix && rmx sync",
+            "rmx --root $R sync", "rmx --root $HOME/.refmatrix memory add x",
+            "REFMATRIX_ROOT=$(pwd)/.refmatrix rmx sync")),
     ],
     "no-store-export": [
         _b("fire", "export REFMATRIX_ROOT=$PWD/.refmatrix"),
@@ -2181,6 +2217,15 @@ _FIRST_DENY_CASES = {
         _b("pass", "REFMATRIX_ROOT={proj}/.refmatrix rmx context store_lock"),
         _b("pass", "unset REFMATRIX_ROOT"),
         _b("pass", "ls -la .refmatrix"),
+        # bug-388: an absolute source and destination are judged as themselves after an
+        # unfollowed `cd $X` or in a fresh dir (both passed before); a relative source from an
+        # unknown or a fresh base is not resolved and passes (L294 (4))
+        _b("fire", "cd $FOO; cp -r {proj}/.refmatrix {clone}/", form="sub", cwd="clone"),
+        _b("fire", "S=$(mktemp -d) && cd $S && ln -s {proj}/.refmatrix {clone}/.refmatrix",
+           form="sub", cwd="clone"),
+        _b("pass", "cd $FOO; cp -r .refmatrix {clone}/", form="sub", cwd="clone"),
+        _b("pass", "S=$(mktemp -d) && cd $S && cp -r .refmatrix {clone}/", form="sub",
+           cwd="clone"),
         # L288 P4: a value under a sandbox variable or a temp root passes; $PWD, $(pwd), $HOME,
         # ~ and a literal live path fire. A quoted value is still read as a value (P1).
         _b("pass", "export REFMATRIX_ROOT=$SANDBOX/.refmatrix"),
@@ -2250,6 +2295,10 @@ _FIRST_DENY_CASES = {
         _b("fire", "GIT_SSH_COMMAND=ssh git -C ~/refmatrix push"),
         _b("pass", "cd ~/refmatrix && git pull --ff-only origin master && "
            "cd ~/claude_tools/refmatrix && git push origin master:main"),
+        # L360: only `where: store` reads an unresolved target as unknown; this unit's
+        # `where: path:~/refmatrix` still judges it at cwd (a clone): no ask
+        _b("pass", "cd $FOO && git push origin master:main", cwd="clone"),
+        _b("pass", "git -C $X push origin master:main", form="sub", cwd="clone"),
     ],
     "deploy-from-master": [
         _b("fire", "git -C ~/refmatrix checkout task-I1.c-first-denies"),
@@ -2344,10 +2393,14 @@ _FIRST_DENY_CASES = {
         _b("pass", "S={clone}; git -C $S add -A"),
         _b("fire", "S={proj}; cd $S && git add -A", cwd="clone"),
         _b("fire", "S={proj}; git -C $S add -A", cwd="clone"),
-        # bug-381: an unresolved `git -C $X` is judged at cwd (it was judged at `<cwd>/$X`, a
+        # bug-381, L360: an unresolved `git -C $X` is UNKNOWN (it was judged at `<cwd>/$X`, a
         # directory that does not exist, so it passed in the store tree)
         _b("fire", "git -C $X add -A"),
-        # a loop variable is not resolved: `$S/$d` stays fail-closed at cwd
+        # L360: and from a no-store cwd, for anyone (it was judged at the clone and passed)
+        _b("fire", "git -C $X add -A", form="sub", cwd="clone"),
+        _b("fire", "cd $FOO && git add -A", cwd="clone"),
+        _b("fire", "cd $HOME/claude_tools/refmatrix && git commit -am wip", cwd="clone"),
+        # a loop variable is not resolved: `$S/$d` stays UNKNOWN on `where: store` (L360)
         _b("fire", "S={clone}; for d in A; do cd $S/$d; git add -A; done"),
         _b("fire", "S={clone}; . ./env.sh; cd $S && git add -A"),
         # bug-384 (a), L345 (3): one ordered resolver, the LAST unconditional top-level
@@ -2356,7 +2409,7 @@ _FIRST_DENY_CASES = {
         _b("fire", "S=$(cat x.path); S={proj}; git -C $S add -A", cwd="clone"),
         _b("pass", "S={proj}; S=$(mktemp -d); cd $S && git add -A", cwd="clone"),
         _b("pass", "S={clone}; S={scratch}; cd $S && git add -A"),
-        # a use before any assignment, or after a conditional one, stays fail-closed at cwd
+        # a use before any assignment, or after a conditional one, stays UNKNOWN (L360)
         *(_b("fire", c) for c in (
             "cd $S && git add -A; S=$(mktemp -d)",
             "true && S=$(mktemp -d); cd $S && git add -A",
@@ -2664,6 +2717,62 @@ def test_first_denies_fire_and_pass(uid, tmp_path):
     assert not problems, f"{uid}: {len(problems)} case(s) do not hold:\n" + "\n".join(problems)
 
 
+# bug-388 (bsd-0890 r1 B1; PATTERN unresolved-target-judged-at-cwd, its third sighting after
+# bug-381 and bug-384 (b)): a target the walk could not resolve was judged at the envelope's
+# cwd, closed only at a store cwd (L360 now reads one still unresolved as unknown on
+# `where: store`: the cases in `_FIRST_DENY_CASES`). One place decides a target
+# (`shell_calls.resolve_dir`):
+# an absolute or `~` path leaves ANY base, an unresolved `cd $X` or a fresh dir. Every mover:
+# mover -> (a `where: store` unit, the call, `{to}` the store tree it moves into).
+_MOVERS = {
+    "cd": ("subagent-store-write", "cd {to} && rmx sync"),
+    "pushd": ("add-all-shared-tree", "pushd {to} && git add -A"),
+    "git-C": ("add-all-shared-tree", "git -C {to} add -A"),
+    "root-flag": ("subagent-store-write", "rmx --root {to} sync"),
+    "env-root": ("dev-rmx-live-store", "REFMATRIX_ROOT={to}/.refmatrix .venv-eval/bin/rmx sync"),
+}
+# What runs before the mover. `none` and `fresh` are the report's controls (they asked before
+# the fix); after an unresolved `cd $FOO` (either operator) or a `..` out of a fresh dir the
+# mover's absolute target stayed unknown, so from a no-store cwd the unit passed.
+_BEFORE_MOVER = {
+    "none": "",
+    "fresh": "S=$(mktemp -d) && cd $S && ",
+    "unresolved-cd": "cd $FOO; ",
+    "unresolved-cd-and": "cd $FOO && ",
+    "fresh-then-up": "S=$(mktemp -d) && cd $S && cd .. && ",
+}
+
+
+@pytest.mark.parametrize("mover", list(_MOVERS))
+def test_a_mover_leaves_any_base(mover, tmp_path):
+    """bug-388, through the GENERATED PreToolUse dispatcher (`rmx rules fire`, which is
+    `instructions.fire` on the compiled table of this checkout's units), as a subagent from a
+    no-store cwd (`clone`, the littlebig layout): a mover whose target is a store tree, spelled
+    absolute or `~/…`, asks after every base in `_BEFORE_MOVER`. An absolute path names its
+    directory whatever the walk knew before it; before the fix `move` let it leave the fresh
+    base only, and `resolve_dir` kept an unknown `?cd` base unknown, so the call was judged at
+    the clone and passed. Base `ed03422b`: the `unresolved-cd*` and `fresh-then-up` cases of
+    every mover pass; `none` and `fresh` ask."""
+    uid, call = _MOVERS[mover]
+    root, proj, hooks, compiled = _first_deny_sandbox()
+    dirs = _case_dirs(proj, tmp_path)
+    first = compiled[uid]["text"].strip().splitlines()[0][:40]
+    name = "b388-" + uuid.uuid4().hex[:10]
+    in_home = Path(os.environ["HOME"]) / name          # `~/<name>`, a store tree
+    (in_home / ".refmatrix").mkdir(parents=True)
+    problems, n = [], 0
+    try:
+        for spelling, to in (("abs", str(proj)), ("tilde", f"~/{name}")):
+            for before_id, before in _BEFORE_MOVER.items():
+                case = _b("fire", before + call.replace("{to}", to), form="sub", cwd="clone")
+                problems += [f"{spelling}/{before_id}: {p}" for p in
+                             _run_case(root, proj, hooks, uid, first, n, case, dirs)]
+                n += 1
+    finally:
+        shutil.rmtree(in_home)
+    assert not problems, f"{mover}: {len(problems)} case(s) do not hold:\n" + "\n".join(problems)
+
+
 # L351: one unit per directory the fifteen live in, with a command that fires it whoever runs
 # it (no `who:` in its binds), so the main session and a subagent see the same answer.
 _ASK_BY_LAYER = {"local": ("add-all-shared-tree", "git add -A"),
@@ -2861,8 +2970,9 @@ def test_first_denies_inventory(uid):
     assert row in (fm["unit"].get("census") or []), (
         f"{uid}: `census` does not name {row}: {fm['unit'].get('census')}")
     if layer in ("T", "P"):
-        assert str((fm.get("metadata") or {}).get("version")) == "1.0.0", (
-            f"{uid}: a packaged unit carries metadata.version 1.0.0 (D2, L241): "
+        want_v = _UNIT_VERSION.get(uid, "1.0.0")
+        assert str((fm.get("metadata") or {}).get("version")) == want_v, (
+            f"{uid}: a packaged unit carries metadata.version {want_v} (D2, L241): "
             f"{fm.get('metadata')}")
     nopre = [i for i, b in enumerate(unit.bind) if not b.get("prefilter")]
     assert not nopre, f"{uid}: bind(s) {nopre} have no prefilter; every call would start Python"
@@ -2888,6 +2998,13 @@ def test_first_denies_inventory(uid):
                    for f in passes), f"AC-3: no `pass` with a clean committed tree: {passes}"
         assert any(dirty_of(f) and all(p.startswith("tests/") for p in dirty_of(f))
                    for f in passes), f"AC-3: no `pass` with only tests/ modified: {passes}"
+    if uid == "subagent-store-write":
+        # bug-389: the user-level-store binds repeat bind 0's command and verb list; a verb
+        # added to one list only would leave the global stores open for it
+        head = unit.bind[0]["match"]["command"]
+        drift = [i for i, b in enumerate(unit.bind)
+                 if not (b.get("match") or {}).get("command", "").startswith(head)]
+        assert not drift, f"{uid}: bind(s) {drift} do not start with bind 0's command"
     if uid in ("subagent-store-write", "add-all-shared-tree"):
         for side in ("fire", "pass"):
             assert any(_env_cmd(f).lstrip().startswith("cd ") for f in fx[side]), (

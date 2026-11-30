@@ -7,6 +7,7 @@ model: inherit
 enabled: true
 metadata:
   version: 1.0.0
+  installed_from: "0.89.0+7d80dc1a3589"
 ---
 
 # /ch-crucible — Architectural clarity gate {#root}

@@ -17,7 +17,8 @@ Claude Code 2.1.332, `claude -p --model haiku --setting-sources project --strict
 --plugin-dir rp2 [--plugin-dir rp3]`, each run in an empty scratch directory, with
 `--allowedTools "Bash(echo:*)" Agent Task Skill ToolSearch mcp__rp2__rp2_ping`. No store, no
 settings file of this machine read or written (run 5 reads the scratch project's own
-`.claude/settings.json`). Five runs by plan-24-rev for the plan-24 freshness revision.
+`.claude/settings.json`; run 6 reads the scratch project's own skills and agent). Six runs by
+plan-24-rev for the plan-24 freshness revision and its amendment to L361.
 Headless only: every row marked interactive in [[plan-24-mod-transport#reprobe]] is still to
 probe. {#method}
 
@@ -31,6 +32,12 @@ probe. {#method}
   `session.start` and logs `agentId` and `tool_use_id`, with the scratch project's settings
   hooks (`hook.sh` on SessionStart, PreToolUse and SubagentStart) that log the envelope's ids
   and the variable (`settings.json` was the project's `.claude/settings.json`).
+- `mods/rp6` and `mods/rp6-project/` (run 6): a mod that registers an agent with
+  `$.agent.register` (its prompt is a core text plus an overlay file read from the project with
+  `$.fs.read`, its `skills:` names a bare project skill) and appends a project overlay file to a
+  plugin skill at `skill.prompt`; the scratch project held a skill with the plugin skill's bare
+  name, a second skill, an agent preloading the plugin skill, and the two overlay files
+  (`rp6-project/` is that project's `.claude/`, each file with `.txt` added).
 - `logs/run<N>/probe.log`, `probe3.log`, `settings-hook.log`: the mods' event logs, filtered (the last line of each
   says what was dropped). The model's output is not committed
   ([[eval-mod-probe-readme#excluded]]); the code words below are the probe's own strings.
@@ -64,11 +71,18 @@ probe. {#method}
 | 21 | the mod's `e.agentId` is the hook envelope's `agent_id` | **yes**, the same string (`ac82b5f08e8bb20f9`) in `tool.call` and in the subagent's PreToolUse and SubagentStart envelopes | run 5, both logs |
 | 22 | the mod's `tool_use_id` is the hook envelope's | **yes**, for the main loop's and the subagent's calls | run 5, both logs |
 | 23 | the hook envelope carries `agent_type` for a subagent's call | **yes** (`rp5:rp5agent` on PreToolUse and SubagentStart); the mod's tool events do not (row 6) | run 5 `settings-hook.log` |
+| 24 | a plugin skill and a project skill of the same bare name | **coexist, no shadowing:** `rp6:ovskill` gives the plugin's body, `ovskill` the project's | run 6: the model gave KESTREL for the first and DUNLIN for the second |
+| 25 | a plugin skill takes a local overlay | **yes, through the mod:** `skill.prompt` fires for the plugin skill and text the hook appended from a project file reached the model | run 6 `skill.prompt skill=rp6:ovskill … source=plugin`; the model gave KESTREL and WHIMBREL |
+| 26 | `skill.prompt` fires for an agent's `skills:` preload | **yes**, at the spawn, with `agentId` absent (the parent's context), for a plugin skill and for a project skill; the overlay reached the subagent | run 6 rows after each `agent.spawn`; `ovagent` gave KESTREL and WHIMBREL |
+| 27 | `$.agent.register` exists, and how the agent is named | **yes; namespaced:** `$.agent.register({ name, description, prompt, tools, skills })` answered `{"agent":"rp6:regagent"}`; `agent.offer` lists it with `source=plugin`; the bare name `regagent` is not a type | run 6 `agent.register OK`; the model spawned `rp6:regagent` |
+| 28 | a registered agent's `skills:` may name a bare project skill, and its body is preloaded | **yes** | run 6: the registered agent gave CURLEW; `skill.prompt skill=projskill` at its spawn |
+| 29 | a registered agent's prompt composed from a core and a project overlay file | **yes:** the mod read the overlay with `$.fs.read` and joined it to the core text; the agent held both | run 6: the registered agent gave IBIS and GODWIT |
 
 ## Not run {#not-run}
 
 `session.compact` in a subagent (needs a forced compaction, as P5 of
 [[instruction-probes-2026-11-25#verdicts]] ran); `ask` from `tool.check` and anything
 interactive; teammates; an installed copy against a `--plugin-dir` copy; `skill.prompt` for a
-skill preloaded by an agent's `skills:` list or invoked by a subagent (the probe agent had no
-Skill tool); the fetch re-probe (30 s abort, 101 and 104 byte paths). {#not-run-body}
+skill a subagent invokes itself; a registered agent in the background, re-registered after
+`session.start`, or with a `tools:` list checked; the fetch re-probe (30 s abort, 101 and 104
+byte paths). {#not-run-body}

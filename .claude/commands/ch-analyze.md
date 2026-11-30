@@ -7,6 +7,7 @@ model: inherit
 enabled: true
 metadata:
   version: 1.0.0
+  installed_from: "0.89.0+bad3c85cbb78"
 ---
 
 # /ch-analyze — Pre-implement consistency gate {#root}

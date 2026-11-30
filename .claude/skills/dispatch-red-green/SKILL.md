@@ -6,6 +6,7 @@ tags: [instruction-unit, skill, practice-tdd, dispatch, red, green]
 metadata:
   node_type: skill
   version: 1.0.0
+  installed_from: "0.89.0+4b0ee891faf0"
   practice: tdd
   slot: dispatch
 name: dispatch-red-green

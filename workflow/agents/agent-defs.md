@@ -88,3 +88,59 @@ reads the diff. No ch-bsd pass (no hook runtime, store write or deploy step chan
   merges; the VERSIONS step follows its merge.
 
 {#rules-body}
+
+## Amendments after dispatch {#amendments}
+
+The lead's messages to this agent after its brief, verbatim, oldest first.
+
+### Amendment 1, 2026-11-30T04:18:00.546Z {#amendment-1}
+
+```text
+Both of your lane runs finished hours ago; the completion notices never reached you. Lead read them: agent-defs-verify.log (mini rmxtest2, ccc8b9f1) = 1284 passed, 1 skipped, exit 0, 17:44; agent-defs-red.log (5a4120a5) = 22 failed, 552 passed. Read both logs yourself, check the 22 RED E lines are each the intended reason (e.g. test_preload_guard_fails_on_a_planted_input and test_check_classes[init-then-check] and test_repo_hooks_in_sync are in the RED set: say why each fails at 5a4120a5 and is not an unrelated breakage), then send your report to team-lead by SendMessage as the brief says: head sha, the seen-failing E lines, tallies with log names, the general-purpose census with one-line fixes, open items. H1.c2 has not merged yet (its builder is held on a permission prompt), so the VERSIONS step still waits; do not merge master now. No new lane runs unless the report needs one.
+```
+
+### Amendment 2, 2026-11-30T06:17:54.323Z {#amendment-2}
+
+```text
+Fold for agent-defs, which the lead's diff read found. The cause is the lead's brief: you flagged it yourself, and it is right to fix it now. Packaged skill text must be stack- and project-neutral, like the cores (H1.b), but templates/skills/brief/SKILL.md item 8 names L362, "rmx work", ch-bsd and Fable. The project-specifics guard (test_packaged_templates_hold_no_project_specifics and its LQ_ID / ROLE / _PROJECT_SPECIFIC checks) reads agents and commands only, so a packaged skill can carry a workstation or project fact unseen. That is a sibling gap: fix the class, not the site.
+1. Census first: run project_specifics() over every packaged skill under src/refmatrix/templates/skills/ (brief, bsd-pass, self-audit, the ch-*-<stack> skills) and list the hits per file.
+2. Make the packaged brief item 8 neutral: "The agent type and effort by role, from the project's agent table (its profile or the brief overlay): a defined role for every dispatch; never a general-purpose agent where a role fits." Move the concrete table (ch-bsd xhigh; ch-builder xhigh for src/, high passed on the call for text, unit data and mechanical edits; ch-architect on Fable high; ch-runner medium; read-only lookups low to medium; never general-purpose for rmx work; L362) to this repo's .claude/PROJECT_PROFILE.md as a new `## Agents and effort {#agents}` section, and point the installed brief copy to it however this repo's generator allows. If the installed copy can only equal the template, the profile section is enough: the brief's line names "the project's agent table".
+3. Extend the guard to packaged skills (_packaged_markdown or a sibling), with one planted must-fail case for a skill, seen failing first at a commit holding the test and not the text fix: the brief's L362 line is the natural E line.
+4. If the census in 1 finds hits in other packaged skills, fix each in text when it is a one-line neutral rewrite. If it is more than that (e.g. bsd-pass is project-bound by design), stop and report the list before changing anything; do not widen scope on your own.
+Bump versions by L241 (brief is already at 1.1.0 on this branch; a further text change on an unmerged branch stays 1.1.0). Verify on group B as before: one RED run, one verify run, at most 2 in flight. This time, read your own logs after the expected duration; do not wait on a notice (the last two never arrived). Report as text to team-lead. H1.c2 is still unmerged, so the VERSIONS step waits. Box: 60 min.
+```
+
+{#amendments-body}
+
+### Amendment after the restart, 2026-11-30T09:26Z {#amendment-restart}
+
+```text
+Lead: H1.c2 merged on master at 396c0afd (bug-399's strict xfail 9880f650 and bug-398's fixtures
+0ab6ca31 are on master too). Resume from #resume-point: scripts/merge-master.sh on your clone; the
+scripts/template-versions.py rows for every packaged file this branch changed (ch-builder,
+ch-runner, ch-bsd, ch-doc-writer, ch-performance-tuner, the brief and self-audit skills; H1.c2's
+test_template_versions now guards them, so a missing row fails it); one verify run (the changed
+area's tests, importers, the nine guards and test_template_versions); report. Known non-yours:
+bug-282's mini-only pair, bug-399 (xfail strict).
+```
+
+## Resume point at save time (2026-11-29 23:3x PST) {#resume-point}
+
+Built and folded: head `de6b763f` (`ccc8b9f1` the change, `00459104`/`6130c176` the fold's tests).
+RED `agent-defs-red.log` (22, intended) and `agent-defs-fold-red.log` (2, intended); verify
+`agent-defs-verify.log` (1284) and `agent-defs-fold-verify.log` (1287 passed, 1 skipped), all in
+the clone's `workflow/review-output/`. The lead read the diff. Left: after H1.c2 merges,
+`scripts/merge-master.sh`, then `scripts/template-versions.py` rows for ch-builder, ch-runner,
+ch-bsd, ch-doc-writer, ch-performance-tuner, the brief and self-audit skills; one verify run; report.
+The lead then merges with its census lines (ORCHESTRATION `#task-one-path`, `#task-small`,
+`#full-suite`; CLAUDE.md `#agent-skill-workflow`; `scripts/agent-isolated.sh` `--agent ch-builder`).
+
+{#resume-point-body}
+
+## Dispatch record {#dispatch}
+
+| launched | parent session | agent id | type | agent transcript |
+|---|---|---|---|---|
+| 2026-11-30T01:27 PST | `32c160d3-bbbe-4d52-a5bb-d3af4478aac1` | `aagent-defs-2337c340a112e34e` | general-purpose (in-process teammate) | `/Users/tholley/.claude/projects/-Users-tholley-claude-tools-refmatrix/32c160d3-bbbe-4d52-a5bb-d3af4478aac1/subagents/agent-aagent-defs-2337c340a112e34e.jsonl` |
+
+{#dispatch-body}

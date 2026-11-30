@@ -7,6 +7,7 @@ model: inherit
 enabled: true
 metadata:
   version: 1.0.0
+  installed_from: "0.89.0+b83bc8c2bb7f"
 ---
 
 # /ch-tasks — Executable task list {#root}

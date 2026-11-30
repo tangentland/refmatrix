@@ -3,6 +3,8 @@ description: Return from a soft branch detour — rewind focus to the bookmark
 argument-hint: "[detour label or index]"
 allowed-tools: [Bash]
 model: inherit
+metadata:
+  version: 1.0.0
 ---
 
 # Return

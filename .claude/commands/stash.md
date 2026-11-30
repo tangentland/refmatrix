@@ -3,6 +3,9 @@ description: Stash current work — git working tree + focus state — to switch
 argument-hint: "[description] [--branch <name>]"
 allowed-tools: [Bash]
 model: inherit
+metadata:
+  version: 1.0.0
+  installed_from: "0.89.0+a819e2cb841b"
 ---
 
 # Stash
