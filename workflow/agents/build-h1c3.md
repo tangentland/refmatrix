@@ -138,6 +138,10 @@ the guard and `test_hooks_reproducible.py` at the committed sha; bug row **bug-4
 `fix0900-guardfold.log`, 145 passed) before this reached it, so its fold stands, fix-0900 fills
 in the bug-416 row, and H1.c3 resumes.
 
+**Amendment 4, ~2026-11-30T15:17Z (sent by SendMessage): 29.5 merged.** 29.5 is merged on master (d9a48a37): cli.py is now the cli/ package (core in cli/__init__.py, commands in cli/*_cmds.py); the window is released. Your D14 change (AC-22/AC-29, the `practice: none` line on startup/resume) goes in now: fetch, fast-forward local master to d9a48a37, scripts/merge-master.sh, then put the change in the member that owns the command, with its test through the CLI. A member reaches core names as `_cli.<name>` (never `from refmatrix.cli import`, never `global` on a core name); each member under 3,000 lines. Then the verify set on the merged sha.
+
+**Amendment 5, ~2026-11-30T19:17Z (sent by SendMessage): Q144 answered.** L376, then L377/L379 (master affc5a1a): the user restored the RED/GREEN split here, and the packaged tdd practice keeps its split as shipped. AC-30's tdd stance teaches RED and GREEN in separate hands (for a change to source code the agent that writes the tests never makes them pass; the RED tests are part of the spec, approved with it; GREEN never changes a spec test without a ruling). AC-26 / bug-407: no packaged change and no local supersede; bug-407 closes as "ruled: the split stands (L376)". The in-flight build finishes on its current path (L378). Follow-up: "source code" (not src/) is right for the packaged stance; keep it.
+
 {#amendments-body}
 
 ## Dispatch record {#dispatch}
