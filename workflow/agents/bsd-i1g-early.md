@@ -69,3 +69,11 @@ starts (the user: "run the I1.g early look now"). {#lead}
   report when done or blocked.
 
 {#rules-body}
+
+## Dispatch record {#dispatch}
+
+| launched | parent session | agent id | type | agent transcript |
+|---|---|---|---|---|
+| 2026-11-30T02:32 PST | `32c160d3-bbbe-4d52-a5bb-d3af4478aac1` | `absd-i1g-early-faf6c28257df912e` | ch-bsd (in-process teammate) | `/Users/tholley/.claude/projects/-Users-tholley-claude-tools-refmatrix/32c160d3-bbbe-4d52-a5bb-d3af4478aac1/subagents/agent-absd-i1g-early-faf6c28257df912e.jsonl` |
+
+{#dispatch-body}
