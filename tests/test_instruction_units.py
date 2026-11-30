@@ -3582,16 +3582,10 @@ _AMEND_CASES = ["superseded", "amended-text", "amended-deny", "refused-event", "
                 "refused-not-practice", "amend-fixture-fails"]
 
 
-# Amendment 2 (`#wiring-after-295`): `rmx rules check`'s TEXT report is rebuilt in cli.py from
-# the verb's `failed` and `passed`, so a skip reaches it only with a ~2-line change there after
-# 29.5's move; the verb and `--json` carry it now.
-_TEXT_AFTER_295 = pytest.mark.xfail(
-    strict=True, reason="H1.c3 amendment 2: rules check's text report lists skips after 29.5")
-
-
+# Amendment 2 (`#wiring-after-295`): `rmx rules check`'s TEXT report (`cli/admin_cmds.py`,
+# after 29.5's move) lists the verb's `skipped` beside `failed` and `passed`.
 @pytest.mark.parametrize("case", _AMEND_CASES + [
-    "check-exception", pytest.param("check-exception-text", marks=_TEXT_AFTER_295),
-    "check-exception-not-taken"])
+    "check-exception", "check-exception-text", "check-exception-not-taken"])
 def test_practice_amendments(case, _c3_site):
     """task-H1.c3 AC-19 (#d12). Superseded: the pack's unit is absent from the compiled file,
     the local one present, `--check` prints the pair. Amended text: appended to the pack

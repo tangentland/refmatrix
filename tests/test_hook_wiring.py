@@ -929,21 +929,15 @@ def test_a_failure_row_is_said_once_across_releases(case):
 # ---- task-H1.c3 AC-22 (#d14): `practice: none` at SessionStart ------------------------------
 
 S22 = "h1c3none01"
-# Amendment 2 (ruling (d)): `rules_fire`'s SessionStart branch calls
-# `instructions.practice_lines(root, raw)` once 29.5's move of cli.py lands; until then the
-# cases whose line must print stay red under this strict xfail (`#wiring-after-295`).
-_AFTER_295 = pytest.mark.xfail(
-    strict=True, reason="H1.c3 amendment 2: rules_fire's SessionStart wiring lands after 29.5")
 # Since bsd-0900 B1 (`fbc1ad46`) the report entry (`rules fire --event SessionStart`, no matcher)
 # renders beside every counted producer, and the launch ledger's entries always render: every
 # project whose Claude hook block is managed announces the line, the `instructions` option off
 # included. The one render that does not is a project with no rmx block (`--no-claude`).
 _NOT_ANNOUNCED = ("no-claude",)
-_NONE_CASES = [pytest.param("startup", marks=_AFTER_295), pytest.param("resume", marks=_AFTER_295),
-               "compact", "clear", "active-startup",
-               pytest.param("pretooluse-only", marks=_AFTER_295),
-               pytest.param("option-off", marks=_AFTER_295), "no-claude", "stale-flags",
-               "no-key"]
+# Amendment 2 (ruling (d)): `rules_fire`'s SessionStart branch (`cli/admin_cmds.py`, after
+# 29.5's move) calls `instructions.practice_lines(root, raw)`.
+_NONE_CASES = ["startup", "resume", "compact", "clear", "active-startup", "pretooluse-only",
+               "option-off", "no-claude", "stale-flags", "no-key"]
 
 
 @pytest.mark.parametrize("source", _NONE_CASES)

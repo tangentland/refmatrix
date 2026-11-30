@@ -1637,7 +1637,55 @@ def _install_cases():
     from refmatrix import compose
     return [pytest.param(kind, cls, id=f"{kind}-{cls}")
             for cls, (_t, kinds) in compose.INSTALL_LINES.items()
-            for kind in ("uncomposed", "composed") if kind in kinds]
+            for kind in kinds if kind != "user-level"]
+
+
+def _home(site: str, base: Path):
+    """(home, env, run) of a home directory that is no project: `rmx` runs there with HOME and
+    RMX_HOME its own (as `_init_at_home`)."""
+    from tests import task21_1_support as h
+    home = base / "h1c3home"
+    home.mkdir()
+    env = h.clean_env(HOME=str(home), RMX_HOME=str(home / ".refmatrix"), REFMATRIX_ROOT=None,
+                      PYTHONPATH=site)
+
+    def run_home(*args):
+        return subprocess.run([h.rmx_bin(), *args], env=env, cwd=str(home),
+                              capture_output=True, text=True, timeout=180)
+    return home, run_home
+
+
+def _user_hooks(home: Path) -> "list[str]":
+    """The rmx hook commands in the user-level `~/.claude/settings.json`."""
+    p = home / ".claude" / "settings.json"
+    if not p.is_file():
+        return []
+    hooks = json.loads(p.read_text(encoding="utf-8")).get("hooks") or {}
+    return [hk.get("command", "") for entries in hooks.values() for e in entries
+            for hk in e.get("hooks", []) if "rmx " in hk.get("command", "")]
+
+
+def _home_hint_works(cls: str, site: str, tmp_path: Path) -> None:
+    """A `home` class: `rmx init` in a home directory that is no project is refused with the
+    line, and the route it names, run there literally, does what the line says: it installs
+    the user-level hooks (H1.c3 AC-40, after 29.5)."""
+    import re as _re
+    assert cls == "init-at-home", f"no plant for the home class {cls!r}: add one"
+    home, run_home = _home(site, tmp_path)
+    r = run_home("init")
+    out = (r.stdout or "") + (r.stderr or "")
+    assert r.returncode == 1, f"`rmx init` at home exited {r.returncode}:\n{out}"
+    hits = [ln.removeprefix("Error: ") for ln in out.splitlines()
+            if cls in _install_classes_of(ln.removeprefix("Error: "))]
+    assert len(hits) == 1, f"`rmx init` at home printed no {cls} line:\n{out}"
+    hints = [x.split()[1:] for x in _re.findall(r"`(rmx [^`]+)`", hits[0])]
+    assert hints, f"{cls}: the line names no command: {hits[0]}"
+    for args in hints:
+        r = run_home(*args)
+        assert r.returncode == 0, f"`rmx {' '.join(args)}` failed:\n{r.stdout}{r.stderr}"
+        assert _user_hooks(home), (
+            f"AC-40: `rmx {' '.join(args)}`, which the {cls} line names, installed no "
+            f"user-level hook:\n{hits[0]}\n---\n{r.stdout}{r.stderr}")
 
 
 @pytest.mark.parametrize("kind,cls", _install_cases())
@@ -1646,6 +1694,9 @@ def test_every_install_hint_works(kind, cls, site, no_units_site, tmp_path):
     `compose.INSTALL_LINES`, planted in each project kind the table names: the plant prints
     one line of the class about the planted file, and every command it names, run literally,
     leaves the file with no routed line (`_follow_install`)."""
+    if kind == "home":
+        _home_hint_works(cls, site, tmp_path)
+        return
     env = {"RMX_HOME": str(tmp_path / "rmxhome")}
     first = no_units_site if cls == "sidecar-stale" else site
     root, proj = _install_project(kind, cls, first, env)

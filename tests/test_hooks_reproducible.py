@@ -1173,8 +1173,9 @@ def test_git_hook_hint_guard(case, tmp_path):
 # backtick-quoted `rmx <verb>` prints a hint, and a hint is a claim that a test follows (B2's
 # class fix). A hint lives in a class table that a derived test follows in every project kind
 # (`_HINT_TABLES`), or in one of today's untabled scopes (`_UNTABLED_HINTS`, measured on the
-# H1.c3 branch 2026-11-30: 104 of 115 scopes; the 9 install-hooks / init functions the census
-# named next were tabled in this task, `cli.py`'s two after 29.5's move, #wiring-after-295).
+# H1.c3 branch 2026-11-30: 104 of 115 scopes; the install-hooks / init functions the census
+# named next were tabled in this task, `cli/ingest_cmds.py`'s `init` after 29.5's move;
+# `cli/admin_cmds.py`'s `install_hooks` holds only click help texts).
 # A hint added in any other scope fails; a listed scope that no longer prints one fails until
 # it is dropped from the list, so the list only shrinks. Docstrings are not hints.
 
@@ -1190,18 +1191,27 @@ _HINT_TABLES = {
 _UNTABLED_HINTS = {
     "brief.py": ("render_gmd",),
     "checks.py": ("load_checks",),
-    "cli.py": ("_bail", "_bridge_wait_for_active_job", "_file_under_active_subject",
-        "_get_reader", "_precompact_hook", "_read_store", "_replica_read", "_replica_store",
-        "_require_hub", "_respawn", "_say_vector_delete_failures", "_store_rw", "_sync_stale",
-        "_trailer", "_verify_relaunch", "canon_find", "canon_siblings", "context",
-        "coref_link_cmd", "curator_scan", "curator_status", "daemon_launchctl_install",
-        "daemon_restart", "daemon_start", "daemon_status", "derive_denotes_cmd", "derive_log",
-        "describe", "embed_cmd", "focus_context", "focus_subject", "focus_subjects",
-        "focus_summarize", "grep", "hub_pause", "hub_start", "hub_status", "import_",
-        "ingest_gmd", "init", "install_hooks", "memory_compile", "memory_get", "memory_recall",
-        "memory_sync_disk", "partition_drop", "partition_merge", "partition_rename", "rebuild",
-        "recall_state", "render_derive_warning", "repair_index", "replica_audit", "save_state",
-        "session_launchctl_install"),
+    "cli/__init__.py": ("_bridge_wait_for_active_job", "_get_reader", "_read_store",
+        "_replica_read", "_replica_store", "_say_vector_delete_failures", "_store_rw"),
+    # click `help=` texts naming the commands its hooks run, never a remedy line
+    "cli/admin_cmds.py": ("install_hooks",),
+    "cli/catalog_cmds.py": ("derive_denotes_cmd", "derive_log", "partition_drop",
+        "partition_merge", "partition_rename", "rebuild", "repair_index", "replica_audit"),
+    "cli/daemon_cmds.py": ("_respawn", "_verify_relaunch", "daemon_launchctl_install",
+        "daemon_restart", "daemon_start", "daemon_status", "render_derive_warning"),
+    "cli/focus_cmds.py": ("_file_under_active_subject", "focus_context", "focus_subject",
+        "focus_subjects", "focus_summarize"),
+    "cli/graph_cmds.py": ("canon_find", "canon_siblings", "coref_link_cmd"),
+    "cli/grep_cmds.py": ("grep",),
+    "cli/hub_cmds.py": ("_require_hub", "_trailer", "curator_scan", "curator_status", "hub_pause",
+        "hub_start", "hub_status"),
+    "cli/ingest_cmds.py": ("_bail", "_sync_stale", "import_", "ingest_gmd"),
+    "cli/memory_cmds.py": ("memory_compile", "memory_get", "memory_recall", "memory_sync_disk"),
+    "cli/query_cmds.py": ("describe",),
+    "cli/search_cmds.py": ("context",),
+    "cli/session_cmds.py": ("session_launchctl_install",),
+    "cli/state_cmds.py": ("_precompact_hook", "recall_state", "save_state"),
+    "cli/vectors_cmds.py": ("embed_cmd",),
     "compose.py": ("__init__",),
     "consolidate.py": ("render_gmd",),
     "context.py": ("render_text_spans",),
