@@ -91,7 +91,7 @@ on the other except at the points named here. The `group` column gives each row'
 | # | item | state | refs |
 |---|---|---|---|
 | 1 | **Window 1, ask mode** (I1.c's 15 denies as `ask`) | flip merged `85adc685`; 0.89.0 cut `0e02f931`, full suite done (8 failed, all bug-297's lane family); held by bsd-0890's B1: fix-0890-b1 at `3d7f3102` (bug-388/389, L360; verify B running) ∥ bsd-0890's confirm; then deploy, install with backups | L351, L355, L356, L360 |
-| 2 | **H1.c2, then H1.c3** (composition) | H1.c2 built `cf013d9a` (build-h1c2); ch-bsd pass in flight: bsd-h1c2 (`/Volumes/littlebig/refmatrix-bsd-h1c2`); merges after 0.89.0; H1.c3 next | L352, L355 |
+| 2 | **H1.c2, then H1.c3** (composition) | H1.c2 built `cf013d9a`; bsd-h1c2 DIRTY 2B/4S/2M (B1 bug-391, B2 bug-392 hold the merge): build-h1c2 fixing (`/Volumes/littlebig/refmatrix-h1c2`), then bsd-h1c2's confirm; merges after 0.89.0; H1.c3 next | L352, L355 |
 | 3 | **I1.g's GREEN, then window 2** (ask) | RED done `d1d33de8` (red-i1g); GREEN after 2; one ch-bsd pass (critical path) | L343, L344, L357 |
 | 4 | **29.5, lean:** the `cli.py` package move | spec approved (`46e58b2a`); build starts after 0.89.0 is cut, beside 2-3 (none of them edits `cli.py`) | L355 (b) |
 | 5 | **Row 16: the plan-24 revision**, on the inputs that exist now | merged `a43fa1ee`; Q131-Q139 answered (L361); plan-24-rev amending the specs to L361 (`/Volumes/littlebig/refmatrix-row16`); then the user's approval | L355, L361 |
