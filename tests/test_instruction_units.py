@@ -3582,7 +3582,16 @@ _AMEND_CASES = ["superseded", "amended-text", "amended-deny", "refused-event", "
                 "refused-not-practice", "amend-fixture-fails"]
 
 
-@pytest.mark.parametrize("case", _AMEND_CASES + ["check-exception", "check-exception-not-taken"])
+# Amendment 2 (`#wiring-after-295`): `rmx rules check`'s TEXT report is rebuilt in cli.py from
+# the verb's `failed` and `passed`, so a skip reaches it only with a ~2-line change there after
+# 29.5's move; the verb and `--json` carry it now.
+_TEXT_AFTER_295 = pytest.mark.xfail(
+    strict=True, reason="H1.c3 amendment 2: rules check's text report lists skips after 29.5")
+
+
+@pytest.mark.parametrize("case", _AMEND_CASES + [
+    "check-exception", pytest.param("check-exception-text", marks=_TEXT_AFTER_295),
+    "check-exception-not-taken"])
 def test_practice_amendments(case, _c3_site):
     """task-H1.c3 AC-19 (#d12). Superseded: the pack's unit is absent from the compiled file,
     the local one present, `--check` prints the pair. Amended text: appended to the pack
@@ -3669,6 +3678,17 @@ def _check_exception(case: str, pp: dict) -> None:
     _write(p / ".claude" / "checks" / "my-check-skip.md", exc)
     u.compose_flags(p, practices=[_AMEND_PACK])
     u.checks_repo(root, p, {"a.txt": "a\n"}, **pp)
+    if case == "check-exception":
+        # through the verb's JSON: the skip is counted, with its reason; nothing failed
+        r = u.rmx(root, "rules", "check", "--on", "commit", "--json", timeout=180, **pp)
+        assert r.returncode == 0, (
+            f"AC-20: the exception exited 0, yet the run failed:\n{u.out_of(r)}")
+        res = json.loads(r.stdout)
+        assert [x["id"] for x in res.get("skipped") or []] == ["fixp-check"], (
+            f"AC-20: fixp-check is not reported skipped: {res}")
+        assert "my-check-skip" in res["skipped"][0]["why"], res["skipped"]
+        assert not res["failed"] and "my-check-skip" not in res["passed"], res
+        return
     r = u.rmx(root, "rules", "check", "--on", "commit", timeout=180, **pp)
     out = u.out_of(r)
     assert "Traceback" not in out, out[-2000:]

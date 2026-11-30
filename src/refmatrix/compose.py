@@ -238,7 +238,9 @@ def load(project_root: "Path | str", roster_arg: "str | None" = None) -> "Compos
             problems.append(f"{FLAGS_REL}: `stacks.{key}` names unknown stack(s) "
                             f"{', '.join(bad)} (known: {', '.join(sorted(known)) or 'none'})")
     practices = rec.get("practices")
-    practices = (list(DEFAULT_PRACTICES) if practices is None
+    # D10: absent is ["tdd"], where the release ships it (a release built with no practice pack
+    # files has no default to select; a recorded name it lacks is still refused below)
+    practices = ([p for p in DEFAULT_PRACTICES if p in known_practices()] if practices is None
                  else _name_list(practices, "practices", problems))
     # task-H1.c3 D9/D10: a name is a packaged pack or a local one (`.claude/practices/<name>/`);
     # a local pack named like a packaged one is refused
