@@ -980,7 +980,9 @@ def test_practice_none_line(source):
     said = [t for t in (out, cout) if iu.lines_with(t, iu.PRACTICE_NONE, "not announced")]
     fired = "startup" if source in ("active-startup", "pretooluse-only", "option-off",
                                     "no-claude", "stale-flags", "no-key") else source
-    hooks = iu.settings_hooks(proj)
+    # `--no-claude` writes no settings.json: no rmx hook runs at all
+    hooks = (iu.settings_hooks(proj) if (proj / ".claude" / "settings.json").is_file()
+             else {})
     all_out = ""
     for e in hooks.get("SessionStart", []):
         if not iu.matches(e.get("matcher"), fired):
