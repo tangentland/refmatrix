@@ -161,6 +161,51 @@ local skills); `check_artifacts` ok=True.
 
 {#fold-r1-body}
 
+## Confirm fold (bsd-h1c2 confirm B3, the two MEH) {#fold-confirm}
+
+rel: derives-from -> [[bsd-h1c2-r1-cf013d9a#b3]]
+
+Master merged as `c0eca769` (0.89.1: two conflicts resolved by keeping both bug rows and
+master's flags `version`). The version guard then failed on master's own edits: five units'
+frontmatter (the ask tags and titles) changed at 1.0.0 with no bump, so `05212dc4` bumps them
+to 1.0.1 with rows (the 1.0.0 bodies keep theirs), and `9fdfe033` lets the first-denies
+inventory read those five versions. RED `8c5fea6f`, fix `123b9f66`.
+
+- **B3.** A user-level `--check` hint names the route of its project kind: composed,
+  `rmx install-hooks --apply` or `rmx init` (`--force` for a local edit); uncomposed, `rmx
+  init` (`rmx init --force`), since an uncomposed `install-hooks` writes no command. The same
+  text is in #d8, [[#choices]] and release-deploy step 6. The class check,
+  `tests/test_install_commands_user_level.py::test_every_user_level_hint_works[kind-cls]`, runs
+  every `rmx …` command a stale or local-edit user-level line names, in a composed and an
+  uncomposed sandbox, and requires the line to turn `generated`.
+- **MEH.** A refusal raised under `rmx init` says `rmx init:` (`ComposeRefused.message`); the
+  uncomposed drop hint says "re-add the line from the backup" (an uncomposed project's preloads
+  are hand-written), and the composed one sends a packaged skill's user to a project skill of
+  their own, never into a packaged SKILL.md.
+
+Seen failing at `4a293e7e` (`ad9d1675` plus the test commit, `h1c2-b3red-4a293e7e`: 4 failed,
+3 passed; the composed cases pass there, as B3 says):
+
+| test | E line |
+|---|---|
+| `test_every_user_level_hint_works[uncomposed-stale]` | B3: in a uncomposed project `rmx install-hooks --apply`, which the stale line names, left ~/.claude/commands/recall-state.md stale: |
+| `[uncomposed-local-edit]` | B3: in a uncomposed project `rmx install-hooks --apply --force`, which the local-edit line names, left … local-edit: |
+| `test_a_failed_user_level_backup_replaces_nothing[uncomposed-init]` | the refusal names another command: |
+| `test_replace_with_backup[core-force-keeps-id]` | the uncomposed drop hint names the wrong route: … bind each in its SKILL.md … |
+
+Runs (mini lane): `h1c2-b3-focused-123b9f66` (the six H1.c files, the new test among them):
+698 passed, 1 skipped, 5 failed, all `test_first_denies_inventory[<unit>]` on the 1.0.1 bumps
+("a packaged unit carries metadata.version 1.0.0"), fixed as an intended change in `9fdfe033`;
+`h1c2-b3-iu-9fdfe033` (`test_instruction_units.py` and `test_template_versions`): **410
+passed**. Real run (throwaway uncomposed project): `--check` says `local edit
+~/.claude/commands/recall-state.md: … \`rmx init --force\` backs it up, then replaces it`;
+`rmx init --force` writes it with its backup, and `--check` then reads `generated …
+(1.0.0, current)`; with `backups/commands` a file, `rmx init --force` exits 1 with `Error: rmx
+init: a backup failed, so nothing was replaced:`. `./scripts/lint-gmd.sh`: 0 errors, 0
+warnings.
+
+{#fold-confirm-body}
+
 ## Choices for the lead {#choices}
 
 - **The stamp keeps its release** (`adopt`). D7 says the render stamps `<rmx version>+<sha>`;
