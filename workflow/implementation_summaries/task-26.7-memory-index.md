@@ -286,6 +286,8 @@ The verify set: every test file importing a changed module (`memory_index`, `sup
 | `b267-bsd-final` | `409815aa` | `test_read_path_partition_and_budget.py`, `test_plan7_10_remedy_r4.py`, `test_memory_index.py` | 102 passed |
 | `b267-bsd-final2` | `456b987d` | `test_import_layering_census.py`, `test_memory_index.py`, `test_verb_parity.py` | 255 passed |
 | `b267-bsd-final3` | `456b987d` | `test_savestate_subfolder.py`, `test_save_state.py`, `test_bug225_handoff_trunk.py`, `test_memory_bridge.py`, `test_mcp_tools.py` | 144 passed |
+| `b267-bsd-verify-A2` | `6aa96988` | the same 132 | 5 failed (bug-297 only, the same bug-254 E lines), 2260 passed, 1 skipped |
+| `b267-bsd-verify-B2` | `6aa96988` | the same 131 | 3205 passed, 3 xfailed |
 
 {#verify-table}
 
@@ -327,6 +329,9 @@ repo guards: 263 files, run at `1867283e` on two group-B lanes. Its failures, by
   imported `verbs` for `memory_partition`. Fixed at `456b987d`: `verbs.save_state`, the one
   production caller of `compose_save_state`, passes `verbs.memory_partition` down. An engine
   call without it takes the snapshot path and says so.
+
+At the head, `6aa96988`, the whole 263-file set is clean apart from bug-297
+(`b267-bsd-verify-A2`, `b267-bsd-verify-B2`).
 
 {#verify-failures}
 
