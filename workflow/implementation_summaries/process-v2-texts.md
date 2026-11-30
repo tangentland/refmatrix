@@ -86,7 +86,27 @@ meant to fail. {#seen-failing-body}
 
 ## Runs {#runs}
 
-{#runs-body}
+All runs are on `scripts/lane-local.sh`, group A. Line 2 of each log reads `repo guards added:
+0 (a task run: …)`, as part 1's lane change intends.
+
+- `1j-p1-A` at `ee0b77dd`: tests/test_test_lanes.py and tests/test_instruction_units.py. 481
+  passed.
+- `1j-p1-B` at `ee0b77dd`: test_repo_hooks_in_sync, test_composition and
+  test_hooks.py::test_template_versions. 2 failed, 128 passed, 1 skipped:
+  - the AC-30 stance guard, which still pinned L376's clauses; fixed at `abd6f2ff`;
+  - the bug-441 XPASS below.
+- `1j-p2-checks` at `d40fb7f8`: tests/test_instruction_checks.py. 79 passed, 1 xfailed.
+- `1j-head-A` at `6b7a0c39`: tests/test_instruction_units.py and
+  tests/test_repo_hooks_in_sync.py. 1 failed, 474 passed, 1 skipped. The failure is the bug-441
+  XPASS.
+- `1j-head-B` at `6b7a0c39`: tests/test_composition.py and test_hooks.py::test_template_versions.
+  103 passed.
+- `1j-head-C` at `6b7a0c39`: tests/test_hooks.py and tests/test_hooks_reproducible.py. 270
+  passed.
+- `1j-base-441` at base `05688aa2`: the same test fails the same way, `[XPASS(strict)]
+  bug-441`. So the XPASS is the lane environment, not this branch.
+
+No full suite was run (brief `#rules`). {#runs-body}
 
 ## Self-audit {#self-audit}
 
@@ -99,9 +119,28 @@ SA-1 real:     seen-failing replayed on the real merges with RMX_CHECK_* set (cl
 SA-10 power:   see #seen-failing; each new test failed at its test-first sha for its reason.
                The must-fail plants are test_spec_lessons_feed_the_architect[edited-general,
                no-subject, template-line] and the twins …-file-elsewhere and …-e-dash.
-SA-8 handoff:  see #open.
+SA-8 handoff:  each open item in #open names its owner (the lead, Q156, bug-441, bug-446);
+               no deferred AC.
 ```
 
 ## Open items {#open}
+
+- **bug-441's strict xfail XPASSes on a lane worktree.** It does so at base `05688aa2` and at
+  head, in test_repo_hooks_in_sync. It is a devtree-tier test that lanes do not normally name.
+  The registry row needs a note, or the test needs a tier mark (the lead's call). This branch
+  did not touch it.
+- **The retired checks are still in the deployed rmx.** It reports
+  `handoff-ac: no builtin check` on every commit here (bug-446). After this merges and deploys,
+  the compiled tables of fleet repos that still list the three checks hit the same error until
+  each runs `install-hooks --apply` (release-deploy step 6).
+- **Not in this brief's list, still teaching pre-v2:**
+  - the packaged `ch-builder` core's `#one-path` step 5: "the verify set … every test file that
+    imports a module you changed, and the project's repo-wide guards";
+  - the ch-implementer and ch-test-engineer cores, which belong to the packaged chain (Q156);
+  - the RED/GREEN memory that process-v2 `#changes` item 4 names, which is the lead's;
+  - bug-407's closure on L376 (bsd-h1c3 partial S1).
+- **The fold is not built.** `workflow/spec-lessons.md` is seeded only; the lead folds it at
+  release. No bug row's `spec-gap:` field exists yet, and no check enforces the `spec issues:`
+  line.
 
 {#open-body}
