@@ -5,7 +5,7 @@ title: "Plan 24: refmatrix's Claude Code integration as a mod — tighter integr
 tags: [plan, mod, plugin, hooks, mcp, transport, http, integration]
 metadata:
   node_type: plan
-  status: approved
+  status: drafting
   created: 2026-10-20
   updated: 2026-11-29
 ---
@@ -14,10 +14,11 @@ metadata:
 
 **Date:** 2026-10-20; revised 2026-11-29 ([[#revision]]) and amended the same day to the user's
 answers ([[#questions]], L361).
-**Status:** Approved by the user's answers to its nine questions (L361, Q131 to Q139). The ten
-task specs are at master `0044a4e3`'s code (rmx 0.89.0, Claude Code 2.1.332). Eight are
-`approved`; 24.4 and 24.8 stay `drafting` on one naming item ([[#open]]). The transition was
-DECIDED on 2026-10-20.
+**Status:** Drafting; approval is the user's. The user's answers to its nine questions are
+applied (L361, Q131 to Q139), and the ten task specs, at master `0044a4e3`'s code (rmx 0.89.0,
+Claude Code 2.1.332), are all `drafting`. What is still open is one naming question for the
+user ([[#open]]) and the `to probe` rows of [[#reprobe]]; [[#tasks]] lists it per spec. The
+transition was DECIDED on 2026-10-20.
 **Origin:** [[exploration-claude-code-mod-transport]]; the wave change is
 [[plan-review-2026-10-14#t13-mod-gate]].
 
@@ -94,8 +95,8 @@ moves into the mod work that uses the transport and is specified with it, and th
 fully specified before any of it is implemented. Plan-24 re-specifies none of them, and 24.8
 keeps a pointer ([[#mod-work]]). {#d1-superseded}
 
-**The mod work** is what is built on this transport once plan-24 has built it: the held items
-and the rest of [[plan-of-plans#post-mod]]. It is specified in full before any of it is
+**The mod work** is what is built on this transport once plan-24 has built it (row 7 of
+[[plan-of-plans#queue]]): the held items and the rest of [[plan-of-plans#post-mod]]. It is specified in full before any of it is
 implemented (L361). This revision sends it, by the user's answers: the held hook-shaped specs
 (plan-16; 19.5 and 19.6's frozen parts; 21.2 to 21.4; plan-10's dedupe with 25.1b; 25.2 and
 25.3); the pane, `rmx_bus_wait` and the wake, with A1 (c) (Q137); mod-registered agents and
@@ -115,7 +116,10 @@ rename touches: the agent files under `src/refmatrix/templates/agents/` and each
 installed copies and roster; `subagent_type` in commands, skills, briefs
 (`workflow/agents/`) and `workflow/ORCHESTRATION.md`; `who: agent:` binds in units; the
 overlays (`.claude/agents/<name>.local.md`) and their `<role>-local` skills; the agent list
-in `CLAUDE.md`; and `agent_type` in ledger rows, where the switch is a regime mark. {#agents}
+in `CLAUDE.md`; and `agent_type` in ledger rows, where the switch is a regime mark. The set
+of agents registered is the one L362 fixes: a definition for every role rmx dispatches (a
+builder, a runner and a prober are added in the mod work) and no `general-purpose` agent.
+{#agents}
 
 **What D9 changes in these specs, and what is still kept.** Changed: 24.2 builds the catalog
 key table (Q136); the mod's tools are `mcp__rmx__…`, not `mcp__refmatrix__…`, and 24.8 sweeps
@@ -131,20 +135,22 @@ found (24.3 R3). {#breaks}
 
 ## Tasks {#tasks}
 
-"State" is the spec's `metadata.status` after the user's answers (L361). {#tasks-lead}
+Every spec is `drafting` until the user approves the plan. "Open" is what is not yet settled
+in it: a question for the user, or a `to probe` row of [[#reprobe]] the spec waits on.
+{#tasks-lead}
 
-| task | what | goal | state |
+| task | what | goal | open |
 |------|------|------|--------|
-| [[task-24.0-hook-cost-baseline]] | the cost of each generated hook command, before and after the mod, timed around the process by I1.b0's harness; a baseline, not a gate | secondary | approved (Q135) |
-| [[task-24.1-store-runtime-identity]] | the store records what it runs (rmx binary, version, verb-schema hash per verb, sockets) in `.refmatrix/identity.json` on daemon start | G4, D4, D5 | approved |
-| [[task-24.2a-hook-verbs-explicit-session]] | the hook paths the mod takes over become verbs; every session-dependent verb takes an explicit `session`; a caller context replaces the pid ladder in-host | G1, G3 | approved |
-| [[task-24.2-daemon-verb-host-http]] | in-daemon verb host + the per-store HTTP socket (`rmxd-http.sock`), verbs only (D3); the catalog key table | G4 | approved (Q136) |
-| [[task-24.3-hub-http-discovery]] | hub HTTP on `hub-http.sock`: discovery (cwd → store socket + identity), global memory, federated verbs (D2) | G4 | approved (Q137) |
-| [[task-24.4-generated-mod-surface]] | verb-schema export; the mod's tools and routes GENERATED from `VERBS`; the instruction prefilter generated for TS; a transport-error classifier twin with cross-language parity | G4 | drafting: [[#open]] |
-| [[task-24.5-mod-core]] | the mod: `session.start` handshake, real session identity end to end, tool registration, status line + toasts, outbox, `userConfig` | G1, G4, G5, G6 | approved (Q136, Q137) |
-| [[task-24.6-context-and-observation]] | context and observation move in: `prompt.submit`, `tool.call`, `turn.complete`; `tool.check` as a transport of the compiled table; the tool-event builder and the call log; shell entries stand down per class while the mod is live | G1, G2, G3, G6 | approved (Q132, Q138, Q139) |
-| [[task-24.7-distribution]] | distribution: marketplace file, deploy `CLAUDE_CODE_PLUGIN_DIRS`, the plugin `rmx` carrying the hooks module only, the double-load rule (D5) | — | approved (Q133, Q134) |
-| [[task-24.8-retire-mcp-and-retarget]] | retire `rmx mcp` on the Claude Code path; the tool-name sweep; a pointer to the mod work | G4 | drafting: [[#open]] |
+| [[task-24.0-hook-cost-baseline]] | the cost of each generated hook command, before and after the mod, timed around the process by I1.b0's harness; a baseline, not a gate | secondary | nothing |
+| [[task-24.1-store-runtime-identity]] | the store records what it runs (rmx binary, version, verb-schema hash per verb, sockets) in `.refmatrix/identity.json` on daemon start | G4, D4, D5 | nothing |
+| [[task-24.2a-hook-verbs-explicit-session]] | the hook paths the mod takes over become verbs; every session-dependent verb takes an explicit `session`; a caller context replaces the pid ladder in-host | G1, G3 | nothing |
+| [[task-24.2-daemon-verb-host-http]] | in-daemon verb host + the per-store HTTP socket (`rmxd-http.sock`), verbs only (D3); the catalog key table | G4 | its ADR is unwritten; row 21 |
+| [[task-24.3-hub-http-discovery]] | hub HTTP on `hub-http.sock`: discovery (cwd → store socket + identity), global memory, federated verbs (D2) | G4 | nothing |
+| [[task-24.4-generated-mod-surface]] | verb-schema export; the mod's tools and routes GENERATED from `VERBS`; the instruction prefilter generated for TS; a transport-error classifier twin with cross-language parity | G4 | the tool-name form ([[#open]]); rows 21, 26 |
+| [[task-24.5-mod-core]] | the mod: `session.start` handshake, real session identity end to end, tool registration, status line + toasts, outbox, `userConfig` | G1, G4, G5, G6 | rows 17, 21, 23, 24 |
+| [[task-24.6-context-and-observation]] | context and observation move in: `prompt.submit`, `tool.call`, `turn.complete`; `tool.check` as a transport of the compiled table; the tool-event builder and the call log; shell entries stand down per class while the mod is live | G1, G2, G3, G6 | rows 5, 6, 7, 19, 20, 24; the call log's cap (65,536 B) and action name are the spec's choices |
+| [[task-24.7-distribution]] | distribution: marketplace file, deploy `CLAUDE_CODE_PLUGIN_DIRS`, the plugin `rmx` carrying the hooks module only, the double-load rule (D5) | — | row 22 |
+| [[task-24.8-retire-mcp-and-retarget]] | retire `rmx mcp` on the Claude Code path; the tool-name sweep; a pointer to the mod work | G4 | the tool-name form ([[#open]]); rows 17, 23, 24 |
 
 ## Phasing {#phasing}
 
@@ -190,7 +196,7 @@ Queue item 5 (row 16, L355), on the inputs that exist: ADR 0007 and what shipped
    mod-registered in the mod work (D11); `skill.prompt` fires on 2.1.332 ([[#reprobe]] row 8).
    The ADR's dated note is [[refmatrix/adr-0007-instruction-architecture#amend-11]].
 5. **The re-probe:** [[#reprobe]].
-6. **Size.** The ten specs were 2,526 lines and are 1,799 (100 to 277 each). The text
+6. **Size.** The ten specs were 2,526 lines and are 1,810 (100 to 278 each). The text
    cut is at master `0044a4e3`; each spec's "Cut" or "Revision 2026-11-29" section names what
    left and why.
 7. **Amended to the user's answers** (L361): [[#questions]] lists each answer and where it is
@@ -341,8 +347,8 @@ question, with its options, is at master `403d28a9`. {#questions-lead}
 
 ### Still open {#open}
 
-One item, raised by the answer to Q133 and not asked before. It holds 24.4 and 24.8 at
-`drafting` and nothing else. {#open-lead}
+One question for the user, raised by the answer to Q133 and not asked before. It touches
+24.4 d4, 24.5's tool matcher and 24.8 R7. {#open-lead}
 
 1. **The mod's tool names.** A mod's tools are listed under its plugin's name, so with the
    plugin named `rmx` every tool changes from `mcp__refmatrix__rmx_context` to

@@ -5,7 +5,7 @@ title: "Task 24.2a: the hook paths the mod takes over become verbs with an expli
 tags: [task, plan-24, verbs, hooks, session, mod, telemetry]
 metadata:
   node_type: task
-  status: approved
+  status: drafting
   created: 2026-10-20
   updated: 2026-11-29
 ---
@@ -13,8 +13,9 @@ metadata:
 # Task 24.2a: hook verbs with an explicit session {#root}
 
 > Plan: [[plan-24-mod-transport]]
-> Status: Approved (the user's answers, L361). Re-specified 2026-11-29 ([[#cut]]); the r6 text
-> is at master `0044a4e3`.
+> Status: Drafting; approval is the user's. The user's answers are applied (L361). Open:
+> nothing; R14's class for each write action is settled at build and listed in the summary.
+> Re-specified 2026-11-29 ([[#cut]]); the r6 text is at master `0044a4e3`.
 > Depends on: [[task-3.7-verb-it-backlog]] (met: `91ddbe0`, 0.81.0); the lean 29.5 merged
 > (this task edits `refmatrix/cli/` members).
 > Feeds: 24.2 (the host serves these verbs and seeds the caller context), 24.4 (generates from

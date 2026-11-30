@@ -5,7 +5,7 @@ title: "Task 24.0: the hook-cost baseline — what each generated hook command c
 tags: [task, plan-24, hooks, telemetry, measurement, baseline]
 metadata:
   node_type: task
-  status: approved
+  status: drafting
   created: 2026-10-20
   updated: 2026-11-29
 ---
@@ -13,9 +13,9 @@ metadata:
 # Task 24.0: the hook-cost baseline {#root}
 
 > Plan: [[plan-24-mod-transport]]
-> Status: Approved (the user's answer, L361: Q135 = a). Re-specified 2026-11-29 ([[#cut]]); the
-> r2 text (an entry module that stamps every `rmx` process, two 7-day windows) is at master
-> `0044a4e3`.
+> Status: Drafting; approval is the user's. The user's answer is applied (L361: Q135 = a).
+> Open: nothing. Re-specified 2026-11-29 ([[#cut]]); the r2 text (an entry module that stamps
+> every `rmx` process, two 7-day windows) is at master `0044a4e3`.
 > Depends on: window 2 installed (the hook set the mod replaces). Nothing waits on this task.
 > Critical path (L357): no (`eval/` and a report; no `src/`).
 

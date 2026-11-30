@@ -13,9 +13,10 @@ metadata:
 # Task 24.8: retire `rmx mcp` on the Claude Code path; sweep the tool names {#root}
 
 > Plan: [[plan-24-mod-transport]]
-> Status: Drafting on ONE item, the form of the mod's tool names ([[plan-24-mod-transport#open]]),
-> which fixes the names R7 sweeps to; everything else is decided (L361). Re-specified
-> 2026-11-29 ([[#cut]]); the r4 text is at master `0044a4e3`.
+> Status: Drafting; approval is the user's. The user's answers are applied (L361: Q131, Q133).
+> Open: the form of the mod's tool names ([[plan-24-mod-transport#open]]), which fixes what R7
+> sweeps to; re-probe rows 17, 23 and 24 (R1's gate). Re-specified 2026-11-29 ([[#cut]]); the
+> r4 text is at master `0044a4e3`.
 > Depends on: [[task-24.7-distribution]] (the deploy copy loads in every session),
 > [[task-24.5-mod-core]], [[task-24.6-context-and-observation]].
 > Critical path (L357): yes (R7 edits the hook generator's capture matcher).

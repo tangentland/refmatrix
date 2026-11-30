@@ -5,7 +5,7 @@ title: "Task 24.7: distribution — a marketplace file in the public repo, the d
 tags: [task, plan-24, mod, distribution, marketplace, deploy, release]
 metadata:
   node_type: task
-  status: approved
+  status: drafting
   created: 2026-10-20
   updated: 2026-11-29
 ---
@@ -13,8 +13,9 @@ metadata:
 # Task 24.7: distribution {#root}
 
 > Plan: [[plan-24-mod-transport]]
-> Status: Approved (the user's answers, L361: Q133, Q134). Re-specified 2026-11-29 ([[#cut]]);
-> the r3 text is at master `0044a4e3`.
+> Status: Drafting; approval is the user's. The user's answers are applied (L361: Q133, Q134).
+> Open: re-probe row 22 (an installed copy against a `--plugin-dir` copy). Re-specified
+> 2026-11-29 ([[#cut]]); the r3 text is at master `0044a4e3`.
 > Depends on: [[task-24.5-mod-core]] (the loadable mod), [[task-24.6-context-and-observation]]
 > (the deploy carries the event map and the stand-down marker together).
 > Feeds: 24.8. Critical path (L357): yes (the release and deploy path).

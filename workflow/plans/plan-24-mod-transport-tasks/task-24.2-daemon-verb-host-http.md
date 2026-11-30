@@ -5,7 +5,7 @@ title: "Task 24.2: the in-daemon verb host and the per-store HTTP socket rmxd-ht
 tags: [task, plan-24, daemon, http, verbs, mod, transport]
 metadata:
   node_type: task
-  status: approved
+  status: drafting
   created: 2026-10-20
   updated: 2026-11-29
 ---
@@ -13,8 +13,10 @@ metadata:
 # Task 24.2: the in-daemon verb host and `rmxd-http.sock` {#root}
 
 > Plan: [[plan-24-mod-transport]]
-> Status: Approved (the user's answers, L361; Q136 = b). Spec written 2026-10-20; amended
-> 2026-11-29 ([[#rev-2026-11-29]]); the r5 text is at master `0044a4e3`.
+> Status: Drafting; approval is the user's. The user's answer is applied (L361: Q136 = b).
+> Open: the ADR of d12 is not written yet; re-probe row 21 (the 30 s abort on 2.1.332). Spec
+> written 2026-10-20; amended 2026-11-29 ([[#rev-2026-11-29]]); the r5 text is at master
+> `0044a4e3`.
 > Depends on: [[task-24.2a-hook-verbs-explicit-session]] (the `Caller` context, `@verb` fields,
 > the write classes), [[task-24.1-store-runtime-identity]] (the identity file this task
 > completes).

@@ -13,9 +13,10 @@ metadata:
 # Task 24.4: the generated mod surface {#root}
 
 > Plan: [plan-24-mod-transport](../plan-24-mod-transport.md)
-> Status: Drafting on ONE item, the form of the mod's tool names ([[plan-24-mod-transport#open]]);
-> everything else is decided (L361). Spec written 2026-10-20; amended 2026-11-29
-> ([[#rev-2026-11-29]]). Critical path (L357): no.
+> Status: Drafting; approval is the user's. The user's answers are applied (L361). Open: the
+> form of the mod's tool names (d4; [[plan-24-mod-transport#open]]); where `claude` is installed
+> for the TS gates (d9; re-probe row 26); re-probe row 21. Spec written 2026-10-20; amended
+> 2026-11-29 ([[#rev-2026-11-29]]). Critical path (L357): no.
 > Depends on: [[task-3.7-verb-it-backlog]] merged (its 8 verbs — `rmx_curate`, `rmx_taxonomy`,
 > `rmx_curator`, `rmx_graph`, `rmx_canon`, `rmx_matrix`, `rmx_session`, `rmx_refine` — are part
 > of the generated surface, read in the 3.7 clone for this spec), [[task-24.2a-hook-verbs-explicit-session]]
