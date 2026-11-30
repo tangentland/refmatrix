@@ -45,7 +45,9 @@ In a dir with the `.memory-layout` marker (AC-D) the index is the 19.3 render
   live finding of AC-S1, see [[#s1]]. {#fold}
 - **Routes (R4, B6).** One module table, `ROUTES`: subject lines, one type fold per type
   (`rmx memory list --type <t> --limit <n>`, n the larger of the files on disk and the store's
-  count), the save-states and impressions pointers. Class lines (M9 R3) are kept and counted.
+  count), and the impressions and save-states pointers. The save-states pointer is HEAD's line
+  byte for byte (26.3 AC-5, the lead's ruling on `b267-green-final`): it links the newest, and
+  the rest are reached by their type route. Class lines (M9 R3) are kept and counted.
   `check_reach(memdir, root=)` runs every route LITERALLY through `python -m refmatrix.cli`,
   and a memory counts as returned only when its full name or entity id fills a table cell
   (`route_returns`). {#routes}
@@ -67,7 +69,9 @@ In a dir with the `.memory-layout` marker (AC-D) the index is the 19.3 render
   path, called by `handoff._ss_index_graph` once (`retries=0`) inside the deadline.
   `compose_save_state` passes `root` and `deadline` (B2). The bridge reads it over the WRITER
   store under `_store_lock` after its last write (`daemon._bridge_index_graph`, B1). In an
-  organised dir save-state appends no line before the render (S4). An unmarked dir keeps
+  organised dir the render owns the index, so a refused render leaves the dir byte-identical
+  (S4). 26.3's line replace runs only where the render cannot run (no memory file on disk),
+  under the index lock (`b05c3d47`). An unmarked dir keeps
   HEAD's write: no snapshot, no lock file, no daemon call (S7). {#graph}
 
 ## Seen failing first {#seen-failing}
@@ -145,7 +149,11 @@ log `b267-mut-<name>`:
 | `lock-released-early-r2` | the same, re-locking with a blocking wait so only a torn read can kill it | `0f3faa59` | `tests/test_memory_index.py::test_two_concurrent_writers_leave_each_sidecar_one_writers_complete_output` | AssertionError: a reader holding the lock saw MEMORY.md and its snapshot torn: [24000, 6000, 6000] |
 | `default-daemon-call-r2` | the same, on the hang-guarded test (`f83c78b8`) | `861496b2` | `tests/test_memory_index.py::test_save_state_is_bounded_when_the_daemon_cannot_answer[hung]` | subprocess.TimeoutExpired: Command '['…/rmx', 'save-state', …] (the 60 s hang guard) |
 
-`named-counts-no-line` SURVIVED its node on the first fixture: a no-line memory has no line to be named by, so the count could not see it. `4bb4bc9d` strengthened the test; the re-cut `-r2` is killed. `lock-released-early` first failed by crashing the writer (its re-lock returned None), which was not the guarded property; the re-cut `-r2` re-locks with a blocking wait and is killed by the shared-lock reader. `default-daemon-call` is killed by the `[hung]` case only (`[held-writer]` and `[down]` pass under it, as designed): the save-state subprocess ran past its 60 s hang guard.
+`named-counts-no-line` SURVIVED on the first fixture, on its node and on its whole file
+(`b267-mut-named-counts-no-line-file` at `4540ba31`: 62 passed, 4 xfailed): a no-line memory
+has no line to be named by, so the count could not see it. Its run on the full verify set was
+not made: the strengthened test settles it, and only the 9 `memory_index` importers reach
+`named_ids`. `4bb4bc9d` strengthened the test; the re-cut `-r2` is killed. `lock-released-early` first failed by crashing the writer (its re-lock returned None), which was not the guarded property; the re-cut `-r2` re-locks with a blocking wait and is killed by the shared-lock reader. `default-daemon-call` is killed by the `[hung]` case only (`[held-writer]` and `[down]` pass under it, as designed): the save-state subprocess ran past its 60 s hang guard.
 
 {#mutants-body}
 
@@ -159,20 +167,30 @@ The verify set: every test file importing a changed module (`memory_index`, `sup
 |---|---|---|---|
 | `b267-verify-A` | `6c1b15d4` | 104 | 8 failed, 2251 passed, 5 xfailed, 1 xpassed |
 | `b267-verify-B` | `26a7011d` | 103 | 2 failed, 2357 passed |
+| `b267-focus-b05` | `b05c3d47` | `test_savestate_subfolder.py`, `test_memory_index.py`, `test_memory_index_layout.py`, `test_memory_index_char_budget.py`, `test_memory_hook_repair.py` | 263 passed, 4 xfailed |
+| `b267-verify-A2` | `b05c3d47` | 104 | 5 failed (bug-297: the 5 `test_bug179_anchor_parity` cases, the same bug-254 E line as `full-0900`), 2254 passed, 5 xfailed, 1 xpassed |
+| `b267-verify-B2` | `b05c3d47` | 103 | 2359 passed |
 | `b267-green-final` | `4bb4bc9d` | the 9 `memory_index` importers | 2 failed, 447 passed, 4 xfailed, 1 xpassed |
 | `b267-green-final2` | `26a7011d` | `test_savestate_subfolder.py`, `test_memory_hook_repair.py` | 79 passed |
 | `b267-guards-final` | `f83c78b8` | the two guards, `test_memory_index.py` | 146 passed, 4 xfailed (the four strict "29.5 merge" cases) |
 
 {#verify-table}
 
-Every failure, by its E line:
+At the head, `b05c3d47`, the whole verify set is clean apart from bug-297 (`b267-verify-A2`, `b267-verify-B2`). Every failure across all the runs, by its E line:
 - `tests/test_bug179_anchor_parity.py` x5 (verify-A): the same reason as the 0.90.0 baseline
   `full-0900`, "bug-254: the gate's resolver finds no memory dir for <the slot's run dir>",
   with only the slot path differing. Pre-existing, from the slot environment.
 - `test_check_reach_follows_every_printed_route_literally` (verify-A, at `6c1b15d4`): the
   bare-token match, fixed at `ab939095` (`b267-b6c` passed; `b267-green-final` passed).
-- `test_savestate_subfolder.py` x2 (verify-A, green-final): 26.3's organised-index tests,
-  moved to the 19.3 shape at `26a7011d` (`b267-green-final2`: 79 passed).
+- `test_savestate_subfolder.py` x2 (verify-A, green-final): 26.3's AC-5 tests. The lead
+  ruled them a regression in the save-states line class. Restored as written at `75fa9124`
+  and fixed at `b05c3d47` (the pointer is HEAD's line, and the needle runs under the lock where
+  the render cannot): `b267-focus-b05`, 263 passed. Seen failing at `4bb4bc9d`:
+  `tests/test_savestate_subfolder.py::test_ac5_update_index_links_savestates_and_replaces_the_legacy_line`
+  E AssertionError: - [Old](savestate_x.md) — old hook;
+  `tests/test_savestate_subfolder.py::test_ac5_the_pointer_line_and_recall_state_name_the_same_newest`
+  E AssertionError: ['- [Save-states (2), newest savestate_n](savestates/savestate_n.md) — rmx
+  memory list --type session/recall-state --limit 2'].
 - `test_mock_registry_coverage`, `test_wallclock_census` (verify-B): my own. B4's clock double
   had no registry row, and B3 asserted an elapsed-time upper bound. Both fixed at `f83c78b8`
   (`b267-guards-final`).
@@ -191,10 +209,10 @@ so no child reached the live hub):
 
 | what | value |
 |---|---|
-| render | 23,899 chars (24,481 bytes), 154 lines, under the 24,000 budget |
+| render | 23,997 chars (24,581 bytes), 155 lines, under the 24,000 budget (`b05c3d47`) |
 | the 7 superseded memories that had a line | none has one |
 | named (inline or by a subject line) | 263, against 1.5 × HEAD's 143 = 214.5 |
-| route lines | 56 subjects, 3 type folds (feedback 20, project 13, reference 14 folded), the save-states and impressions pointers |
+| route lines | 56 subjects, 4 type folds (feedback, project, reference, and 52 save-states behind HEAD's pointer), the impressions pointer |
 | `check_reach` | ok over all 455: 0 missing, 27 exempt, 61 routes run (26 s) |
 | idempotence | a second write is byte-identical; `check()` reads in sync |
 
@@ -211,9 +229,9 @@ to look at; the index now keeps both on a line. {#s1-finding}
 ```
 1 real:     graph_from_store over a copy of catalog.read.duckdb + memory_index.write over a copy
             of the live memory dir with the marker placed on the copy (HOME a scratch dir) ->
-            "MEMORY.md: 144 -> 154 lines, 23899 chars (caps 200 lines / 24000 chars; 455
-            memories on disk)"; check_reach "ok True checked 455 missing 0 exempt 27 failed 0
-            commands 61"; a second write byte-identical, check() True. The real `rmx save-state`
+            "chars 23997 bytes 24581 lines 155" at b05c3d47; check_reach "ok True checked 455
+            missing 0 exempt 27 failed 0 commands 61"; a second write byte-identical, check()
+            True. The real `rmx save-state`
             ran in the suite (B1, B2, B3 cases) over sandbox stores.
 2 wiring:   test_save_state_writes_the_index_from_the_daemons_graph and
             test_save_state_is_bounded_when_the_daemon_cannot_answer[held-writer|hung|down]
@@ -227,7 +245,9 @@ to look at; the index now keeps both on a line. {#s1-finding}
             xfail until 29.5 (B5).
 3 census:   writers of MEMORY.md / the sidecar / the snapshot: _write_organised (the locked
             triple), repair_cut_hooks (now under the same lock in an organised dir: 126864c8 /
-            47ca60b5), the un-organised write and save_hooks (HEAD's, no lock, S7). Callers of
+            47ca60b5), _ss_update_index's needle in an organised dir with no memory file (under
+            the same lock, b05c3d47), the un-organised write, needle and save_hooks (HEAD's, no
+            lock, S7). Callers of
             write: handoff._ss_update_index (graph + deadline), ingest_gmd.regenerate_memory_index
             (daemon: read_graph over the writer; cli.py:11546 in-process: none -> the snapshot
             path, left for 29.5, R9), memory_index.main. Edge-to-memory mapping:
@@ -236,7 +256,8 @@ to look at; the index now keeps both on a line. {#s1-finding}
             (main); guard test_no_src_module_passes_a_truthy_allowance_outside_the_module_entry.
             The named counter: named_ids only (_named_count removed; its layout test moved).
             Route match: route_returns only (check_reach and the B6 plant). The 26.1 and 26.3
-            tests of the organised render moved to the 19.3 shape (82d1fe2b, 26a7011d), each
+            tests of the organised render moved to the 19.3 shape (82d1fe2b), each keeping
+            its rule; 26.3's AC-5 tests restored as written and met in code (b05c3d47),
             keeping its rule.
 4 bound:    save-state's index step: verbs.memory_partition(timeout=budget) + daemon.call(
             memory_index_graph, timeout=max(0.5, left), retries=0) + the lock wait
@@ -266,7 +287,7 @@ to look at; the index now keeps both on a line. {#s1-finding}
             #early-look AC-B5, strict xfail("29.5 merge") x4; the CLI in-process bridge's graph
             -> no AC yet: the lead's to place with 29.5 (named in #open); Q145 (the live marker)
             -> with the user. No other deferral.
-9 measure:  23,899 chars on the live copy under the 24,000 budget (false would read > 24,000 or
+9 measure:  23,997 chars on the live copy under the 24,000 budget (false would read > 24,000 or
             STILL OVER); named 263 vs 1.5 x 143 (HEAD's inline count on the same copy, the
             control); reach 455/455 (it read 453/455 before 85520173, so the number can fail);
             one read of a copy taken 2026-11-30, no interval (a snapshot measurement).
