@@ -339,6 +339,10 @@ The verify set: every test file importing a changed module (`memory_index`, `sup
 | `b267-bsd-final3` | `456b987d` | `test_savestate_subfolder.py`, `test_save_state.py`, `test_bug225_handoff_trunk.py`, `test_memory_bridge.py`, `test_mcp_tools.py` | 144 passed |
 | `b267-bsd-verify-A2` | `6aa96988` | the same 132 | 5 failed (bug-297 only, the same bug-254 E lines), 2260 passed, 1 skipped |
 | `b267-bsd-verify-B2` | `6aa96988` | the same 131 | 3205 passed, 3 xfailed |
+| `b267-confirm-red` | `d513c33f` | the confirm's three new or re-pointed tests, `[hung]`, `test_savestate_subfolder.py` | 3 failed (each for its finding, [[#bsd-267-confirm]]), 57 passed |
+| `b267-confirm-green` | `3a885178` | `test_memory_index.py`, `test_savestate_subfolder.py`, `test_save_state.py`, `test_memory_index_layout.py`, `test_memory_hook_repair.py` | 269 passed |
+| `b267-confirm-verify-A` | `a2f916ff` | the same 132 | 5 failed (bug-297 only, the same bug-254 E lines), 2262 passed, 1 skipped |
+| `b267-confirm-verify-B` | `3a885178` (its lane read the head before the summary commit `a2f916ff` landed; the two differ in this file only) | the same 131 | 3205 passed, 2 xfailed, 1 xpassed (bug-312's `xfail(strict=False)` replica-on case, the set's only non-strict xfail) |
 
 {#verify-table}
 
@@ -383,6 +387,8 @@ repo guards: 263 files, run at `1867283e` on two group-B lanes. Its failures, by
 
 At the head, `6aa96988`, the whole 263-file set is clean apart from bug-297
 (`b267-bsd-verify-A2`, `b267-bsd-verify-B2`).
+After the confirm's fold, the set is clean again apart from bug-297
+(`b267-confirm-verify-A` at `a2f916ff`, `b267-confirm-verify-B` at `3a885178`, the same code).
 
 {#verify-failures}
 
