@@ -125,10 +125,13 @@ def resolve_root(cwd: Path) -> Path:
     else the user-level GLOBAL store (`user_home()`), never an auto-created
     `cwd/.refmatrix`.
 
-    The ONE resolver: `cli._root` calls it with the process's cwd, and the instruction
-    dispatcher (`instructions._opens_user_store`, `where: user-store`) with a call's target
-    (bug-389, bsd-0890 r1 S2 and the lead's ruling, 2026-11-29: from a clone, which has no
-    store, a subagent's `rmx sync` writes the global store)."""
+    `cli._root` calls it with the process's cwd. In the instruction dispatcher only
+    `where: user-store` calls it (`instructions._opens_user_store`, with a call's target;
+    bug-389, bsd-0890 r1 S2 and the lead's ruling, 2026-11-29: from a clone, which has no
+    store, a subagent's `rmx sync` writes the global store). `where: store` still judges with
+    `instructions.store_tree`, which skips the home store and knows no projects-slug mapping,
+    so it can disagree with this resolver: a write from a `~/.claude/projects/<slug>/` cwd
+    reaches the slug's project store here but is no store there (bug-395, open)."""
     proj_root = root_from_projects_slug(cwd)
     if proj_root is not None:
         return proj_root

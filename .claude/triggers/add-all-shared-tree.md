@@ -2,7 +2,7 @@
 gmd: "0.1"
 id: add-all-shared-tree
 title: "refmatrix local ask (window 1, L351): no git add -A / commit -a in a store tree, the shared tree (R030)"
-tags: [instruction-unit, deny, local, git, shared-tree]
+tags: [instruction-unit, ask, local, git, shared-tree]
 metadata:
   node_type: unit
 unit:

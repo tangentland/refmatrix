@@ -138,8 +138,9 @@ def _root() -> Path:
     `.refmatrix` at or above it, else the user-level GLOBAL store (`~/.refmatrix`)
     rather than auto-creating a junk `cwd/.refmatrix` — store creation is
     explicit (`rmx init`) only. The walk lives in `discovery` so the instruction
-    dispatcher judges a call's store with the same resolver (bug-389, 2026-11-29:
-    a subagent's `rmx sync` from a clone writes the global store)."""
+    dispatcher's `where: user-store` judges a call's store with the same resolver
+    (bug-389, 2026-11-29: a subagent's `rmx sync` from a clone writes the global
+    store); `where: store` does not use it yet (bug-395)."""
     env = os.environ.get("REFMATRIX_ROOT")
     if env:
         return Path(env)

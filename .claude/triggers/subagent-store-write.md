@@ -2,7 +2,7 @@
 gmd: "0.1"
 id: subagent-store-write
 title: "refmatrix local ask (window 1, L351): a subagent runs no rmx write or lifecycle verb on a live store (R003)"
-tags: [instruction-unit, deny, local, store-safety, subagent]
+tags: [instruction-unit, ask, local, store-safety, subagent]
 metadata:
   node_type: unit
 unit:

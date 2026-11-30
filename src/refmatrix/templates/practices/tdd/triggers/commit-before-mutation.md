@@ -2,7 +2,7 @@
 gmd: "0.1"
 id: commit-before-mutation
 title: "practice/tdd, slot proof: the test engineer commits before mutating (R065)"
-tags: [instruction-unit, deny, practice-tdd, proof]
+tags: [instruction-unit, ask, practice-tdd, proof]
 metadata:
   node_type: unit
   version: 1.0.0

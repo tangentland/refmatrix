@@ -2,7 +2,7 @@
 gmd: "0.1"
 id: deploy-tree-edit
 title: "refmatrix local ask (window 1, L351): the deploy tree ~/refmatrix is never edited (R007)"
-tags: [instruction-unit, deny, local, deploy]
+tags: [instruction-unit, ask, local, deploy]
 metadata:
   node_type: unit
 unit:

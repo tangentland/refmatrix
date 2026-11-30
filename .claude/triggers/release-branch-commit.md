@@ -2,7 +2,7 @@
 gmd: "0.1"
 id: release-branch-commit
 title: "refmatrix local ask (window 1, L351): never check out, switch to or push to the release branch (R012)"
-tags: [instruction-unit, deny, local, git]
+tags: [instruction-unit, ask, local, git]
 metadata:
   node_type: unit
 unit:

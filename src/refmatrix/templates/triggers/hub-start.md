@@ -2,7 +2,7 @@
 gmd: "0.1"
 id: hub-start
 title: "Template ask (window 1, L351): never rmx hub start; restart the hub through launchd (R037)"
-tags: [instruction-unit, deny, template, hub]
+tags: [instruction-unit, ask, template, hub]
 metadata:
   node_type: unit
   version: 1.0.0

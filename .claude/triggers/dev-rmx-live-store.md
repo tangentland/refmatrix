@@ -2,7 +2,7 @@
 gmd: "0.1"
 id: dev-rmx-live-store
 title: "refmatrix local ask (window 1, L351): the dev-venv rmx never runs against a live store (R001)"
-tags: [instruction-unit, deny, local, store-safety]
+tags: [instruction-unit, ask, local, store-safety]
 metadata:
   node_type: unit
 unit:

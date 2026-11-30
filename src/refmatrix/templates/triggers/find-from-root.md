@@ -2,7 +2,7 @@
 gmd: "0.1"
 id: find-from-root
 title: "Template ask (window 1, L351): find, fd or bfs never searches from / (R021)"
-tags: [instruction-unit, deny, template, search]
+tags: [instruction-unit, ask, template, search]
 metadata:
   node_type: unit
   version: 1.0.0
