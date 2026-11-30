@@ -86,3 +86,11 @@ lines; wait for the lead's message with the early look's ACs. 4. Build, test, ve
   step-3 stop; 180 minutes for the build after it.
 
 {#rules-body}
+
+## Dispatch record {#dispatch}
+
+| launched | parent session | agent id | type | agent transcript |
+|---|---|---|---|---|
+| 2026-11-30T02:36 PST | `32c160d3-bbbe-4d52-a5bb-d3af4478aac1` | `abuild-h1c3-5a009f56c862e5f8` | ch-builder (in-process teammate) | `/Users/tholley/.claude/projects/-Users-tholley-claude-tools-refmatrix/32c160d3-bbbe-4d52-a5bb-d3af4478aac1/subagents/agent-abuild-h1c3-5a009f56c862e5f8.jsonl` |
+
+{#dispatch-body}

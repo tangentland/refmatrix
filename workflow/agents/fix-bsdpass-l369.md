@@ -63,3 +63,11 @@ regenerate, run the guard set; the lead reads the diff. {#lead}
   verify tallies with log names, open items. Box: 60 minutes.
 
 {#rules-body}
+
+## Dispatch record {#dispatch}
+
+| launched | parent session | agent id | type | agent transcript |
+|---|---|---|---|---|
+| 2026-11-30T02:36 PST | `32c160d3-bbbe-4d52-a5bb-d3af4478aac1` | `afix-bsdpass-l369-c0b26659a557afb2` | ch-builder (in-process teammate) | `/Users/tholley/.claude/projects/-Users-tholley-claude-tools-refmatrix/32c160d3-bbbe-4d52-a5bb-d3af4478aac1/subagents/agent-afix-bsdpass-l369-c0b26659a557afb2.jsonl` |
+
+{#dispatch-body}

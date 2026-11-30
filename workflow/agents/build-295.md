@@ -68,3 +68,11 @@ mechanical move is not a critical path: no ch-bsd (L355 (c)). {#lead}
   minutes; report when done or blocked.
 
 {#rules-body}
+
+## Dispatch record {#dispatch}
+
+| launched | parent session | agent id | type | agent transcript |
+|---|---|---|---|---|
+| 2026-11-30T02:36 PST | `32c160d3-bbbe-4d52-a5bb-d3af4478aac1` | `abuild-295-699ec103f85f0889` | ch-builder (in-process teammate) | `/Users/tholley/.claude/projects/-Users-tholley-claude-tools-refmatrix/32c160d3-bbbe-4d52-a5bb-d3af4478aac1/subagents/agent-abuild-295-699ec103f85f0889.jsonl` |
+
+{#dispatch-body}
