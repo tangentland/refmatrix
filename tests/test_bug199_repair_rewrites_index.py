@@ -38,8 +38,14 @@ from tests.test_memory_hook_repair import (  # noqa: F401 (rmx_home is a fixture
 
 # The full curated text an operator recovered from git: it starts with the cut's prefix (so
 # the stale index line reads as a `prefix…` of it) and FITS its line (so `_index_hook_wins`
-# lets the stale cut win -- the 26-of-29 live shape).
-RESTORED = CURATED_CUT[:-1] + " it short, and git still had the whole of it."
+# lets the stale cut win -- the 26-of-29 live shape). "Fits" is sized from MAX_LINE_CHARS, not
+# a literal: the 113-char sentence fit the 200 cap and broke every organised fixture at 150
+# (bug-398, room 108). It is cut at a word to the room of the longest curated line these tests
+# render (the organised link; flat and r2's moved `sub/` link are shorter), so it fits each.
+_RESTORED_FULL = CURATED_CUT[:-1] + " it short, and git still had the whole of it."
+_RESTORED_ROOM = mi.MAX_LINE_CHARS - len("- [Curated](project/project_curated.md) — ")
+RESTORED = (_RESTORED_FULL if len(_RESTORED_FULL) <= _RESTORED_ROOM
+            else _RESTORED_FULL[:_RESTORED_ROOM + 1].rsplit(" ", 1)[0])
 
 
 def _quiet():
@@ -108,6 +114,8 @@ def stale(request, tmp_path, rmx_home):
     mi.write(d, out=_quiet())
     for link, _key in keys.values():
         assert _hook_of(d, link).endswith("…"), f"precondition: {link} line carries the cut"
+    assert RESTORED.startswith(CURATED_CUT[:-1]) and len(RESTORED) > len(CURATED_CUT), \
+        f"precondition: the restored text extends the cut's prefix: {RESTORED!r}"
     assert len(RESTORED) <= _room(d, keys["curated"][0]), "precondition: the line has room"
     assert len(DERIVED_PROSE) <= _room(d, keys["derived"][0]), "precondition: room"
     return d, keys

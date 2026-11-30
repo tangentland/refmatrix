@@ -341,9 +341,13 @@ def _class_dir(tmp_path, rows, *, projects: int = 0, feedback: int = 0):
     write_class_map(d, rows, empty=())
     for kind, n in (("project", projects), ("feedback", feedback)):
         for i in range(n):
+            # The hook fills its line's room exactly, sized from MAX_LINE_CHARS: a literal
+            # 120 fit the 200 cap whole and was cut (`…`) at 150 (bug-398), so a fixture that
+            # "must fit whole at first" no longer did.
+            room = mi.MAX_LINE_CHARS - len(f"- [{kind} {i:03d}]({kind}_e{i:03d}.md) — ")
             (d / f"{kind}_e{i:03d}.md").write_text(
                 f'---\ngmd: "0.1"\nid: {kind}_e{i:03d}\ntitle: "{kind} {i:03d}"\n'
-                f"metadata:\n  type: {kind}\n---\n\n# E {{#root}}\n\n" + "x" * 120 + "\n",
+                f"metadata:\n  type: {kind}\n---\n\n# E {{#root}}\n\n" + "x" * room + "\n",
                 encoding="utf-8")
     return d
 

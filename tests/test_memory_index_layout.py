@@ -984,8 +984,13 @@ def test_fu_hooks_a_hook_deleted_from_a_line_with_room_is_cleared_marker_off_as_
 # and before it (8). The memories exist; the first render after the fix links them again. The
 # report must not call that "dropped ... whose file is gone" -- only a link to a truly absent
 # file is counted there.
+#
+# The title is sized from MAX_LINE_CHARS so HEAD's cut (at MAX_LINE_CHARS - 1) lands 14 chars
+# into `](rel)` at any cap: `- [` + title + `](` ends at MAX_LINE_CHARS - 15, and every rel
+# here is over 14 chars. A literal 180 did that at the 200 cap and cut inside the title at 150
+# (bug-398).
 
-CUT_TITLE = "T" * 180
+CUT_TITLE = "T" * (mi.MAX_LINE_CHARS - 20)
 
 
 @_layouts()
