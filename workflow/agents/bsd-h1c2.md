@@ -104,8 +104,8 @@ Lead: your confirm is persisted (4ffa77b6: the report's #confirm and #b3; OPEN h
 ## Resume point at save time (2026-11-29 23:3x PST) {#resume-point}
 
 Standing by for B3's fix. The fix is `123b9f66` in `/Volumes/littlebig/refmatrix-h1c2` (RED
-`8c5fea6f`). A fresh ch-bsd re-dispatched from this file runs the **one confirm by probe** of B3
-(OPEN `h1c2-c-B3`) on build-h1c2's reported head: every user-level `--check` hint followed, in a
+`8c5fea6f`); the branch head is `5a68dac9` (`9fdfe033` test data, `5a68dac9` summary only). A fresh ch-bsd re-dispatched from this file runs the **one confirm by probe** of B3
+(OPEN `h1c2-c-B3`) on head `5a68dac9`: every user-level `--check` hint followed, in a
 composed and an uncomposed throwaway project, turns its line current; the fold's diff since
 `ad9d1675` has no new BULLSHIT. GO or NO-GO as text to team-lead. No other pass.
 

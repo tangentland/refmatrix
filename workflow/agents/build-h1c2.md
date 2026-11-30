@@ -109,22 +109,23 @@ Then a focused run (the six H1.c files + the new test), lint 0/0, and report the
 
 {#amendments-body}
 
-## Resume point at save time (2026-11-29 23:3x PST) {#resume-point}
+## Resume point at save time (2026-11-29 23:40 PST) {#resume-point}
 
-Head `9fdfe033` on `task-H1.c2-replace-safely` (B3's fix `123b9f66`, its RED `8c5fea6f`; the
-focused run `h1c2-b3-focused-123b9f66` had 5 failures in `test_instruction_units.py`, which
-`9fdfe033` addresses). The run `h1c2-b3-iu-9fdfe033` on the mini was in flight when the lead saved
-state, and the lead asked the agent to report and stop after it; the session restart ends this
-agent and may end the run. If its report reached team-lead, it is in the lead's transcript. A fresh agent of the same type (L363: `ch-builder` is
-used from H1.c3 on; H1.c2 finishes as dispatched) re-dispatched from this file:
+**Paused clean** at head `5a68dac9` on `task-H1.c2-replace-safely`; no lane run in flight; its
+report is in the lead's transcript (2026-11-30T07:36Z). The chain since `ad9d1675`: `c0eca769`
+master merged; `05212dc4` the five units master's 0.89.1 edited at 1.0.0 (find-from-root,
+hub-start, commit-before-mutation, no-skipped-groups, test-output-to-file) bumped to 1.0.1 with
+rows (the lead accepts: a text change is a patch, L241); `8c5fea6f` B3's test (seen failing at
+`4a293e7e` = `ad9d1675` + the test, log `h1c2-b3red-4a293e7e`, 4 failed for B3's reason and the
+two MEHs); `123b9f66` the fix; `9fdfe033` the inventory test reads the five versions; `5a68dac9`
+the summary's `#fold-confirm`. Runs: `h1c2-b3-focused-123b9f66` 698 passed, 1 skipped, 5 failed
+(the intended 1.0.1 bumps); `h1c2-b3-iu-9fdfe033` 410 passed. Lint 0/0.
 
-1. Read the clone's logs `workflow/review-output/h1c2-b3-focused-123b9f66.log` and
-   `h1c2-b3-iu-9fdfe033.log`; say what the 5 failures were and whether `9fdfe033` fixed them as an
-   intended change; if the second log has no final tally, run it again on the head (group A, at
-   most 2 runs at once).
-2. Run the verify set on the head: the task's tests, every importer of a changed module, the nine
-   repo guards and `test_template_versions`; read each log yourself after its expected duration.
-3. Update the summary's confirm section (B3's seen-failing E line at `8c5fea6f`, the tallies) and
-   report as text to team-lead: head sha, E lines, tallies with log names.
+Left, for a fresh agent of the same type re-dispatched from this file, after bsd-h1c2's confirm
+says GO: the verify set on the head (three shards on the mini: the six H1.c files, the importers
+of compose, hooks, init_agents, instructions and cli, the support-module importers, the nine repo
+guards and `test_template_versions`; the shard file lists were in the old session's scratchpad
+`h1c2/shardB.txt` and `shardC.txt`, rebuild them if gone). Compare with the last full run on
+`90058036` (694 / 1580 / 1936 passed, bug-282's two known failures) by E line. Report as text.
 
 {#resume-point-body}

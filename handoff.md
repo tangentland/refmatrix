@@ -59,19 +59,20 @@ merged, released and installed, and row 16's revision is approved. {#scope}
   row 5 (plan-24 and its ten specs approved, L365; Q140 = `mcp__rmx__<verb>`, L364).
 - **Row 2, H1.c2:** built `cf013d9a`; r1's B1/B2 (bug-391/392) fixed in the fold `ad9d1675` and
   upheld by bsd-h1c2's confirm, which found B3 (OPEN `h1c2-c-B3`). B3's RED `8c5fea6f`, fix
-  `123b9f66` (each user-level `--check` hint names the route of its project kind). Its focused
-  run (`h1c2-b3-focused-123b9f66`) had 5 failures; build-h1c2 committed `9fdfe033` and its run
-  `h1c2-b3-iu-9fdfe033` on the mini was in flight at save time. The lead told it to report and
-  stop after that run.
+  `123b9f66` (each user-level `--check` hint names the route of its project kind). Head
+  `5a68dac9`, paused clean: focused runs green (`h1c2-b3-iu-9fdfe033` 410 passed; the 5
+  failures of `h1c2-b3-focused-123b9f66` were the intended 1.0.1 bumps of five units master's
+  0.89.1 edited at 1.0.0, accepted by the lead).
 - **Row 4b, agent-defs:** built `ccc8b9f1`, folded `de6b763f` (the packaged brief item neutral,
   L362's table in PROJECT_PROFILE `#agents`, the project-specifics guard reads packaged skills);
   verify green (1287 passed, 1 skipped); the lead read the diff. Waits for H1.c2's merge.
 - **Next, in order:**
-  1. build-h1c2 (re-dispatch from its brief's `#resume-point`): the focused run, the verify set,
-     the report. Read its logs yourself after their expected duration: agent lane notices did
-     not arrive twice this session.
-  2. bsd-h1c2 (re-dispatch from its brief's `#resume-point`): the one confirm of B3. GO → merge
-     H1.c2 `--no-ff`; close h1c2-r1-B1, -B2, -c-B3 in OPEN.md with the merge sha; POP row 2.
+  1. bsd-h1c2 (re-dispatch from its brief's `#resume-point`): the one confirm of B3 on
+     `5a68dac9`.
+  2. On GO: build-h1c2 (re-dispatch from its brief's `#resume-point`) runs the verify set on the
+     head; read its logs yourself after their expected duration (agent lane notices did not
+     arrive twice this session). Then merge H1.c2 `--no-ff`; close h1c2-r1-B1, -B2, -c-B3 (and
+     S1, S3 if done) in OPEN.md with the merge sha; bug-391..394 fixed; POP row 2.
   3. agent-defs (re-dispatch from its brief's `#resume-point`): merge master, VERSIONS rows, one
      verify run. The lead merges it with the census lines (ORCHESTRATION `#task-one-path`,
      `#task-small`, `#full-suite`; CLAUDE.md `#agent-skill-workflow`;
@@ -92,7 +93,7 @@ stood):
 
 | agent | type | work | clone / branch | base | at save time | brief |
 |---|---|---|---|---|---|---|
-| build-h1c2 | general-purpose (L363: ch-builder from H1.c3 on) | H1.c2 + its folds; B3's fix | `/Volumes/littlebig/refmatrix-h1c2` / `task-H1.c2-replace-safely` | `2d1af3cd` era master, merged to `4ffa77b6` | head `9fdfe033`; run `h1c2-b3-iu-9fdfe033` in flight; told to report and stop | `workflow/agents/build-h1c2.md` |
+| build-h1c2 | general-purpose (L363: ch-builder from H1.c3 on) | H1.c2 + its folds; B3's fix | `/Volumes/littlebig/refmatrix-h1c2` / `task-H1.c2-replace-safely` | `2d1af3cd` era master, merged to `4ffa77b6` | paused clean at `5a68dac9`; reported | `workflow/agents/build-h1c2.md` |
 | bsd-h1c2 | ch-bsd | H1.c2's critical-path pass; one confirm of B3 left | `/Volumes/littlebig/refmatrix-bsd-h1c2` / `bsd-h1c2` | `cf013d9a` | standing by | `workflow/agents/bsd-h1c2.md` |
 | agent-defs | general-purpose | row 4b: ch-builder, ch-runner, ch-bsd xhigh, brief item 8 | `/Volumes/littlebig/refmatrix-agent-defs` / `task-agent-defs-builder-runner` | `b25d8c15` | head `de6b763f`; waits for H1.c2 | `workflow/agents/agent-defs.md` |
 
