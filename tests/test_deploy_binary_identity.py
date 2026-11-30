@@ -1384,7 +1384,7 @@ def test_daemon_ping_carries_the_dev_reason(tmp_path, monkeypatch):
     monkeypatch.setattr(upgrade, "runtime_identity", lambda **kw: _dev_ident())
 
     class D:
-        root_task4_6_r5_remedy = tmp_path
+        root = tmp_path
         store = None
     res = dm._op_ping(D(), {})
     assert res["dev_tree"] is True
