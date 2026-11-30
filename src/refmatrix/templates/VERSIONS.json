@@ -47,6 +47,10 @@
       {
         "sha": "4b841b2fd1aae62a33f4c62be4e2214e0d88d8b85cc77ffaaa18ac162490d49c",
         "version": "1.1.0"
+      },
+      {
+        "sha": "4d86d07aa4538b230d0cb7eb5bcb5e995a8b94c846c9a235ba922bb3b35049c3",
+        "version": "1.1.1"
       }
     ],
     "agents/ch-gap-master.md": [

@@ -196,16 +196,22 @@ the user, 2026-11-14). No hook can suppress the compaction summary or trigger `/
   transcript, tool_use_id, name, description, subagent type, agent id, status, the agent's
   transcript path, and the first `workflow/agents/<x>.md` and `/Volumes/littlebig/<dir>` its
   prompt names. The prompt itself is never stored. `--event stop` (SubagentStop) appends the
-  stop row. Neither prints anything; a failure is one `hook_failures.jsonl` row of kind
-  `agents`, said at the next SessionStart. recall-state's `## Agents in flight` lists, across
-  sessions and newest first, every background launch with no stop row and every teammate. A
-  teammate's stop row does not close it: a teammate can be resumed by SendMessage. It shows
-  `idle since <stop>` unless its transcript moved on after the stop. Each row shows its
-  transcript and last activity: `waiting on <tool> since <ts>` when the transcript ends in a
-  call with no result (a running call, or one held on a permission ask). Below them come the
-  save-state's transcript-parse lines for agents the ledger has no launch row for. The section stays under
-  `handoff.AGENTS_SECTION_MAX_BYTES`. Rows are kept 7 days (`RMX_AGENTS_NOW` is the clock
-  knob for tests).
+  stop row. Neither prints anything; each carries a 10 s Claude Code `timeout`. A failure is
+  one `hook_failures.jsonl` row of kind `agents`, said at the next SessionStart as
+  `rmx handoff agent: N agent-ledger failure(s) ...`: the SessionStart report entry
+  (`rmx rules fire --event SessionStart`) renders whenever any rendered command counts its
+  failures, so with the `instructions` option on or off (bsd-0900 B1). recall-state's
+  `## Agents in flight` covers, across sessions, every background launch with no stop row and
+  every teammate (a teammate stays for the ledger's 7 days). A teammate's stop row does not
+  close it: a teammate can be resumed by SendMessage. It shows `idle since <stop>` unless its
+  transcript moved on after the stop. Each row shows its transcript and last activity:
+  `waiting on <tool> since <ts>` when the transcript ends in a call with no result (a running
+  call, or one held on a permission ask). The `waiting` ones come first, then the rest newest
+  first; at most 12 are listed (`agent_ledger.AGENTS_MAX`), and a line counts the rest
+  (bsd-0900 S1). Below them come the save-state's transcript-parse lines for agents the ledger
+  has no launch row for. The section stays under `handoff.AGENTS_SECTION_MAX_BYTES`; over it,
+  the parse lines are cut first, then launches from the end of that order. Rows are kept 7
+  days (`RMX_AGENTS_NOW` is the clock knob for tests).
 - **Telemetry**: `rmx telemetry --context` reports `handoff` (written, pulls with path, bytes and
   seconds to the Read, stand-downs, reaps) from `.refmatrix/handoffs/ledger.jsonl`.
 

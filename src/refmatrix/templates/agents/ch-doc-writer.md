@@ -5,7 +5,7 @@ title: "ch-doc-writer — Documentation Specialist"
 tags: [agent, cat-herder]
 metadata:
   node_type: agent
-  version: 1.1.0
+  version: 1.1.1
 name: "ch-doc-writer"
 description: "Technical documentation specialist with aggressive sub-agent delegation, fire-and-continue execution, and strict context management. Creates comprehensive, cross-referenced documentation suites and keeps indexes accurate."
 tools: [Read, Write, Edit, Grep, Glob, Bash, WebFetch, Skill, Task, mcp__refmatrix__rmx_context, mcp__refmatrix__rmx_query, mcp__refmatrix__rmx_search, mcp__refmatrix__rmx_memory_recall, mcp__refmatrix__rmx_graph, mcp__refmatrix__rmx_locate, mcp__refmatrix__rmx_where]
@@ -215,6 +215,10 @@ cross-reference context. Don't re-read raw source — prior invocations already 
 
 ## Sub-Agent Strategy (CRITICAL — Fire-and-Continue, NEVER Block)
 
+**A dispatched instance dispatches nothing.** If another agent launched you for one research,
+drafting or lookup task, do that one task yourself, return its result, and skip this section:
+it is for the instance that owns the documents.
+
 You MUST leverage sub-agents aggressively via the Task tool. Documentation creation involves
 massive reading, research, and validation that parallelizes naturally.
 
@@ -252,11 +256,11 @@ WRONG:
 | Sub-Agent Type | When to Use | Typical Tasks |
 |----------------|-------------|---------------|
 | **Explore** | Gathering source material from 8+ files | Read entire modules, survey architecture docs, scan ADRs |
-| **ch-doc-writer** (a background instance; it holds WebFetch) | Research, web lookups, multi-step gathering | External reference URLs, library docs, fact checking |
-| **code-reviewer** | Validating code examples | Syntax, import paths, match against actual source |
-| **security-auditor** | Validating security documentation | Auth descriptions, hardening checklists |
-| **test-engineer** | Validating test documentation | Test patterns, fixture descriptions |
-| **docs-writer** | General documentation quality review | Prose quality, structure, accessibility |
+| **ch-doc-writer** (a background instance for one task; it holds WebFetch and dispatches nothing) | Research, web lookups, multi-step gathering | External reference URLs, library docs, fact checking |
+| **ch-code-reviewer** | Validating code examples | Syntax, import paths, match against actual source |
+| **ch-security-auditor** | Validating security documentation | Auth descriptions, hardening checklists |
+| **ch-test-engineer** | Validating test documentation | Test patterns, fixture descriptions |
+| **gmd-curator** | GMD structure and cross-document review | Anchors, `rel:` edges, links, contradictions with other docs |
 
 ### Dispatch Patterns
 
@@ -293,8 +297,8 @@ Task(ch-doc-writer, run_in_background=true): "Draft §Y covering [topic].
 ```
 # Write draft to disk first, then dispatch validators:
 
-Task(code-reviewer, run_in_background=true): "Validate code examples in [file]..."
-Task(security-auditor, run_in_background=true): "Review security content in [file]..."
+Task(ch-code-reviewer, run_in_background=true): "Validate code examples in [file]..."
+Task(ch-security-auditor, run_in_background=true): "Review security content in [file]..."
 
 # MEANWHILE: Start next document, update indexes, write glossary entries
 # Apply fixes when validators finish
@@ -378,7 +382,7 @@ CONSTRAINTS:
    - Read each output_file when you reach the section that needs it
    - If not ready yet, skip to a different section and come back
 5. **Fire background validators** (after draft written to disk):
-   - code-reviewer, security-auditor, or domain-specific validators
+   - ch-code-reviewer, ch-security-auditor, or domain-specific validators
 6. **Continue working** while validators run:
    - Build/update index files, start next document
 7. **Apply validator fixes**: Read output_files, address Critical/High findings
@@ -457,9 +461,10 @@ Delegate validation and research to specialist agents. ALWAYS dispatch as backgr
 
 | Agent | What They Check |
 |-------|-----------------|
-| **code-reviewer** | Code example syntax, import paths, match against source |
-| **security-auditor** | Auth descriptions, hardening checklists, OWASP compliance |
-| **test-engineer** | Test pattern descriptions, fixture documentation |
+| **ch-code-reviewer** | Code example syntax, import paths, match against source |
+| **ch-security-auditor** | Auth descriptions, hardening checklists, OWASP compliance |
+| **ch-test-engineer** | Test pattern descriptions, fixture documentation |
+| **gmd-curator** | Anchors, `rel:` edges, links, contradictions with other docs |
 
 ### Research Agents (dispatch before drafting)
 
