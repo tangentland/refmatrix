@@ -33,6 +33,7 @@ import sys
 import time
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Callable
 
 # Shell/path tokens that pollute the STM focus graph (Bash hooks extract them
 # from command lines). Dropped from the handoff Focus section so it surfaces
@@ -397,18 +398,28 @@ def _ss_render(*, mem_id: str, session: str, repo: Path, message: str | None,
 SS_GRAPH_TIMEOUT_S = 10.0
 
 
-def _ss_index_graph(root: Path, deadline: "float | None") -> "dict | None":
+def _ss_index_graph(root: Path, deadline: "float | None",
+                    partition_of: "Callable[[float], str] | None") -> "dict | None":
     """The store's memory index graph for save-state's index write (task 26.7, 19.3 R5): the
-    daemon's `memory_index_graph` op over the replica, ONE attempt (`retries=0`) inside what
-    the deadline leaves -- the index is written before the commit, and a timeout must never
-    lose the commit (L203; bsd-267-early B3). Down, busy or slow: None, said on stderr, and
-    the write takes the no-daemon path (the last snapshot plus its note)."""
-    from refmatrix import daemon as daemon_mod, verbs
+    daemon's `memory_index_graph` op, ONE attempt (`retries=0`) inside what the deadline
+    leaves -- the index is written before the commit, and a timeout must never lose the
+    commit (L203; bsd-267-early B3). Down, busy or slow: None, said on stderr, and the write
+    takes the no-daemon path (the last snapshot plus its note).
 
+    `partition_of(budget)` names the memory partition. It is `verbs.memory_partition`, THE
+    legacy-aware routing, passed down by `verbs.save_state`: the engine does not import the
+    capability layer (ADR 0006 #census-verbs, the L2 ratchet, which this read had breached).
+    Without one (an engine call, not `rmx save-state`) there is no graph, and that is said."""
+    from refmatrix import daemon as daemon_mod
+
+    if partition_of is None:
+        print("MEMORY.md: no memory-partition resolver passed (an engine call, not "
+              "`rmx save-state`); the index renders from the last snapshot", file=sys.stderr)
+        return None
     budget = _remaining(deadline) if deadline is not None else SS_GRAPH_TIMEOUT_S
     t_end = time.monotonic() + budget
     try:
-        part = verbs.memory_partition(root, timeout=budget)
+        part = partition_of(budget)
         left = max(0.5, t_end - time.monotonic())
         resp = daemon_mod.call(root, "memory_index_graph", {"partition": part},
                                timeout=left, retries=0)
@@ -425,7 +436,8 @@ def _ss_index_graph(root: Path, deadline: "float | None") -> "dict | None":
 
 
 def _ss_update_index(memdir: Path, mem_id: str, title: str, hook: str, *,
-                     root: "Path | None" = None, deadline: "float | None" = None) -> dict:
+                     root: "Path | None" = None, deadline: "float | None" = None,
+                     partition_of: "Callable[[float], str] | None" = None) -> dict:
     """Bring MEMORY.md up to date for this save-state, and return what happened.
 
     An un-organised dir keeps HEAD's link, needle and per-line replacement byte for byte, then
@@ -512,7 +524,8 @@ def _ss_update_index(memdir: Path, mem_id: str, title: str, hook: str, *,
             # Task 26.7: the 19.3 render reads the store's graph as of this save (the daemon
             # op, bounded), and the lock wait takes what the deadline leaves (B3). An
             # un-organised dir makes no daemon call and writes HEAD's index (AC-S7).
-            graph = _ss_index_graph(root, deadline) if root is not None else None
+            graph = (_ss_index_graph(root, deadline, partition_of) if root is not None
+                     else None)
             lock_s = (_remaining(deadline) if deadline is not None
                       else _mi.DEFAULT_LOCK_TIMEOUT_S)
             if graph is not None or not _mi.check(memdir):
@@ -685,8 +698,12 @@ class SaveStateWriteError(OSError):
 def compose_save_state(s, root: Path, *, repo: Path, memdir: Path, today: str,
                        message: str | None = None, promote: bool = True,
                        dry_run: bool = False, transcript: "str | None" = None,
-                       deadline: "float | None" = None) -> dict:
+                       deadline: "float | None" = None,
+                       memory_partition: "Callable[[float], str] | None" = None) -> dict:
     """Compile + persist the session handoff memory. `s` is a live Stm.
+
+    `memory_partition(budget)` names the store's memory partition for the index graph
+    (`verbs.save_state` passes `verbs.memory_partition`; see `_ss_index_graph`).
 
     Returns a structured result the caller renders. Side effects (unless
     dry_run): writes the GMD handoff file, refreshes the MEMORY.md index, and
@@ -798,7 +815,7 @@ def compose_save_state(s, root: Path, *, repo: Path, memdir: Path, today: str,
     hook = (message or f"{repo.name} @ {head_sha}")[:90]
     title = f"Save-state {today}: {message or repo.name + ' @ ' + head_sha}"
     result["index"] = _ss_update_index(memdir, mem_id, title, hook, root=root,
-                                       deadline=deadline)
+                                       deadline=deadline, partition_of=memory_partition)
 
     if promote:
         result["promoted"] = _promote_digest(

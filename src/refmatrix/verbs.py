@@ -1813,7 +1813,8 @@ def save_state(root: Path, *, message: str | None = None,
         res = handoff.compose_save_state(
             s, root, repo=repo, memdir=memdir,
             today=_time.strftime("%Y-%m-%d"), message=message,
-            promote=promote, dry_run=dry_run, transcript=transcript, deadline=deadline)
+            promote=promote, dry_run=dry_run, transcript=transcript, deadline=deadline,
+            memory_partition=lambda budget: memory_partition(root, timeout=budget))
     except handoff.SaveStateWriteError as exc:
         # A save that could not write is an error to EVERY caller, never a
         # result with a `target` (task 26.3 remedy-r1).
