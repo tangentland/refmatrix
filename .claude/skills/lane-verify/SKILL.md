@@ -59,7 +59,8 @@ the implementer and ch-bsd preload the whole skill. Never shipped: it names this
    a changed module (by grep), and the nine repo guards: `test_tmp_root_census`,
    `test_suite_discipline`, `test_docs_generated`, `test_mock_registry_coverage`,
    `test_deferrals_clean`, `test_wallclock_census`, `test_budget_outcome_census`,
-   `test_verb_parity`, `test_bug212_r4_red`.
+   `test_verb_parity`, `test_bug212_r4_red`; and the version guard
+   `tests/test_hooks.py::test_template_versions` (H1.c2, bsd-h1c2 r1 S3).
 3. **Bounded:** at most 3 runs in flight per clone; a mutant runs on the file of its killing
    test only; a wait has a deadline.
 4. **Read the tally from the log,** never from streamed output.

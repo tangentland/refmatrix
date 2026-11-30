@@ -274,7 +274,7 @@ def _render_the_same(iu, subprocess, json, proj1, root1, root2, root3) -> None:
 # The user-level pair installs exactly as above (this file passes unchanged), and `--check`
 # classes a copy by the release rows (task-H1.c D8): one this checkout wrote, read by a release
 # that ships recall-state 1.1.0, is `stale 1.0.0 -> 1.1.0`. It is printed, not failed: the copy
-# is shared by every project and only `rmx init` or `--force` writes it.
+# is shared by every project.
 
 def test_a_stale_user_level_copy_is_stale_in_check(tmp_path_factory, tmp_path, monkeypatch):
     from tests import instruction_units_support as iu

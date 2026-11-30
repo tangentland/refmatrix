@@ -418,7 +418,9 @@ class Standing:
     dropped: "list[str]" = field(default_factory=list)
 
     def versions(self) -> str:
-        return (f"{self.have} -> {self.want}" + (" (pending major)" if self.major else ""))
+        # bsd-h1c2 r1 S2: an earlier body released at the version the template still has
+        have = f"{self.have} (an earlier body)" if self.have == self.want else self.have
+        return f"{have} -> {self.want}" + (" (pending major)" if self.major else "")
 
 
 class Versions:
@@ -474,10 +476,11 @@ def _bind_hint(role: str) -> str:
             f"agent:{role}`) to keep it preloaded")
 
 
-class BackupFailed(ComposeRefused):
+class BackupFailed(ComposeRefused, OSError):
     """A copy that `--force` would replace could not be backed up first; nothing was replaced
     (task-H1.c D8). A ComposeRefused, so every caller that refuses a composition (exit 1,
-    stderr naming the cause) refuses this the same way."""
+    stderr naming the cause) refuses this the same way; and an OSError, the class a failed
+    user-level backup raised before it went through the preflight (bsd-h1c2 r1 B2, bug-392)."""
 
     def __init__(self, rel: str, where: Path, err: OSError):
         self.problems = [f"{rel}: cannot back it up to {where} ({type(err).__name__}: "
@@ -494,34 +497,41 @@ def backup_root() -> Path:
 
 
 class Backup:
-    """One run's backups of a project: `<backup_root>/<project>-<stamp>/<path>`. `save` is
-    idempotent for the same bytes, so the preflight (which backs up before any write) and the
-    writer (which checks it is backed up before it replaces) share it."""
+    """One run's backups of a project: `<backup_root>/<project>-<stamp>/<path>`, or, for a target
+    that names its own backup directory (the user-level pair: `<user home>/backups/commands/`,
+    as before H1.c2), `<that dir>/<name>.<stamp>`. `save` is idempotent for the same bytes, so
+    the preflight (which backs up before any write) and the writer (which checks it is backed
+    up before it replaces) share it."""
 
     def __init__(self, project_root: Path):
         self.project_root = Path(project_root)
         self.dir: "Path | None" = None
         self.saved: "dict[str, tuple[str, Path]]" = {}
 
-    def _fresh_dir(self) -> Path:
+    @staticmethod
+    def _stamp() -> str:
         from datetime import datetime
-        stamp = datetime.now().strftime("%Y%m%dT%H%M%S%f")
-        return backup_root() / f"{self.project_root.name}-{stamp}"
+        return datetime.now().strftime("%Y%m%dT%H%M%S%f")
 
-    def save(self, rel: str, data: bytes) -> Path:
+    def save(self, rel: str, data: bytes, backup_dir: "Path | None" = None) -> Path:
         import hashlib
         digest = hashlib.sha256(data).hexdigest()
         had = self.saved.get(rel)
         if had is not None and had[0] == digest:
             return had[1]
-        if self.dir is None or had is not None:
-            self.dir = self._fresh_dir()
-        target = self.dir / rel.lstrip("/")
+        if backup_dir is not None:
+            where = Path(backup_dir)
+            target = where / f"{Path(rel).name}.{self._stamp()}"
+        else:
+            if self.dir is None or had is not None:
+                self.dir = backup_root() / f"{self.project_root.name}-{self._stamp()}"
+            where = self.dir
+            target = self.dir / rel.lstrip("/")
         try:
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(data)
         except OSError as e:
-            raise BackupFailed(rel, self.dir, e) from e
+            raise BackupFailed(rel, where, e) from e
         self.saved[rel] = (digest, target)
         return target
 
@@ -860,28 +870,62 @@ class Decision:
 
 
 _FORCE_HINT = "`--force` backs it up, then replaces it"
+# the kinds whose rendered bytes are refmatrix's own when they equal a release row; `core` (an
+# uncomposed project's agent or command) is classed by `template_copy_class` instead, and
+# `user-command` (the user-level pair) by the rows of `commands/<name>`
+USER_COMMAND = "user-command"
+
+
+def _dropped(have: str, want: str) -> "list[str]":
+    """The `skills:` entries of `have` that a write of `want` drops."""
+    return [n for n in (skills_line(have) or []) if n not in (skills_line(want) or [])]
+
+
+def _forced(data: bytes, current: bytes, note: str, *, rel: str,
+            standing: "Standing | None" = None) -> Decision:
+    """The ONE replace that backs the copy up first (bsd-h1c2 r1 B1, bug-391): a local edit
+    under `--force`, a stale user-level command, an out-of-sync agent whose rewrite drops a
+    preload. Whatever the kind, the written bytes keep the copy's own generated parts (`adopt`:
+    its GMD `id:` and a stamp naming the same source; bug-387's fix for every kind with an
+    `id:`, the uncomposed core and the overlay included), and every `skills:` entry the write
+    drops is named with how to bind it (h1c1-r1-S2). Every `Decision(..., backup=True)` is
+    built here: `tests/test_hooks_reproducible.py::test_every_install_writer_is_preflighted`
+    fails one built anywhere else."""
+    try:
+        cur_t, want_t = current.decode("utf-8"), data.decode("utf-8")
+    except UnicodeDecodeError:
+        return Decision("write", data, note, backup=True, standing=standing)
+    want_t = adopt(want_t, cur_t)
+    dropped = _dropped(cur_t, want_t)
+    if dropped:
+        note += (f"; it drops {', '.join(dropped)} from the `skills:` line: "
+                 f"{_bind_hint(Path(rel).stem)}")
+    return Decision("write", want_t.encode("utf-8"), note, backup=True, standing=standing)
 
 
 def decide(kind: str, current: "bytes | None", data: bytes, force: bool, *,
            rel: str = "", versions: "Versions | None" = None) -> Decision:
     """The ONE decision for every file `rmx init` and `install-hooks --apply` write (task-H1.c
-    D8): agents, commands, rules and skills by their release rows (`standing`); a generated
-    overlay skill, the compiled file and the sidecar rewritten; and the files with no release
-    rows (an uncomposed project's agent or command core, a git hook, the briefing CLAUDE.md),
-    whose differing copy is a local edit. `write_files` acts on it, `preflight` checks and backs
-    up by it (bsd-h1c1 c-M1, L334), `--check` prints the same classes.
+    D8): agents, commands, rules and skills by their release rows (`standing`); the user-level
+    pair by the rows of its command; a generated overlay skill, the compiled file and the
+    sidecar rewritten; an uncomposed project's agent or command core by `template_copy_class`
+    (the class its `--check` prints: one classifier, bug-391); and the files with no release
+    rows (a git hook, the briefing CLAUDE.md), whose differing copy is a local edit.
+    `write_files`, `place` and `preflight_targets` act on it (bsd-h1c1 c-M1, L334).
 
     - missing: written; current: left alone (its own `id:` and stamp kept, `adopt`);
     - out of sync and stale: written, no backup (refmatrix's own copy); an out-of-sync agent
-      whose `skills:` rewrite drops an entry names it, and is backed up first (S2, L332 (3));
-    - local edit: skipped unless `force`, and then backed up first."""
+      whose `skills:` rewrite drops an entry, and a stale user-level command, are backed up
+      first;
+    - local edit: skipped unless `force`, and then backed up first. Every backed-up write goes
+      through `_forced`."""
     if current == data:
         return Decision("ok", data, " (current)")
     if kind == "compiled" and current is None and not json.loads(data)["units"]:
         return Decision("none", data)
     if current is None:
         return Decision("write", data)
-    if kind in VERSIONED:
+    if kind in VERSIONED or kind == USER_COMMAND:
         cur_t = current.decode("utf-8", errors="replace")
         want_t = adopt(data.decode("utf-8"), cur_t)
         want = want_t.encode("utf-8")
@@ -897,31 +941,40 @@ def decide(kind: str, current: "bytes | None", data: bytes, force: bool, *,
             else:
                 note = " (out of sync: generated stamp rewritten)"
             if st.dropped:
-                role = Path(rel).stem
-                note += (f"; it drops {', '.join(st.dropped)} from the `skills:` line, so the "
-                         f"copy is backed up first: {_bind_hint(role)}")
-            return Decision("write", want, note, backup=bool(st.dropped), standing=st)
+                return _forced(data, current, note + ", backed up first", rel=rel,
+                               standing=st)
+            return Decision("write", want, note, standing=st)
         if st.cls == STALE:
+            if kind == USER_COMMAND:
+                # M2: refmatrix's own older copy, shared by every project: replaced by a plain
+                # --apply or `rmx init`, backed up as a differing user-level copy always was
+                return _forced(data, current, f" (stale {st.versions()}: replaced)", rel=rel,
+                               standing=st)
             return Decision("write", want, f" (stale {st.versions()}: replaced)", standing=st)
         if not force:
             return Decision("skip", want, f" (local edit: it equals no released version; "
                                           f"{_FORCE_HINT})", standing=st)
-        return Decision("write", want, " (local edit, replaced under --force)", backup=True,
-                        standing=st)
+        return _forced(data, current, " (local edit, replaced under --force)", rel=rel,
+                       standing=st)
     if kind == "overlay":
         if is_generated_overlay(current):
             return Decision("write", data, " (out of sync with its overlay)")
         if not force:
             return Decision("skip", data, f" (not the generated overlay skill; {_FORCE_HINT})")
-        return Decision("write", data, " (replaced under --force)", backup=True)
+        return _forced(data, current, " (replaced under --force)", rel=rel)
     if kind in ("compiled", "generated"):
         return Decision("write", data)
+    if kind == "core":
+        from refmatrix import init_agents
+        cur_t = current.decode("utf-8", errors="replace")
+        if init_agents.template_copy_class(cur_t, data.decode("utf-8")) == "generated":
+            return Decision("ok", current, " (current; its own `id:` and `skills:` kept)")
     # `core`, `githook`, `briefing`: no release rows, so a differing copy is a local edit
     if not force:
         what = {"githook": "the generated hook", "briefing": "the generated briefing"}.get(
             kind, "the packaged copy")
         return Decision("skip", data, f" (differs from {what}; {_FORCE_HINT})")
-    return Decision("write", data, " (replaced under --force)", backup=True)
+    return _forced(data, current, " (replaced under --force)", rel=rel)
 
 
 def _shown(project_root: Path, target: Path) -> str:
@@ -933,8 +986,22 @@ def _shown(project_root: Path, target: Path) -> str:
         return target.resolve().as_posix()
 
 
-def preflight_targets(project_root: Path,
-                      targets: "list[tuple[str, Path, bytes, str]]", *, force: bool,
+class WriteOutsidePreflight(RuntimeError):
+    """A writer of `install` / `rmx init` wrote, or was about to write, a target that no
+    `preflight_targets` call checked and backed up first (PATTERN write-outside-the-preflight,
+    bsd-h1c2 r1 B2, bug-392). A defect in the caller, refused before the write."""
+
+
+# Every target a `preflight_targets` call in this process saw (resolved paths): `place` and the
+# orphan sweep write nothing else.
+_PREFLIGHTED: "set[str]" = set()
+
+
+def _key(target: Path) -> str:
+    return str(Path(target).resolve())
+
+
+def preflight_targets(project_root: Path, targets: list, *, force: bool,
                       orphans: "list[Orphan] | None" = None,
                       versions: "Versions | None" = None) -> None:
     """bsd-h1c1 r1 M2 (L332): every target the writer will read must be readable, and every
@@ -942,11 +1009,16 @@ def preflight_targets(project_root: Path,
     named in one ComposeRefused (exit 1). c-M1 (L334): writability is checked only where
     `decide` says `write`. task-H1.c D8: then every copy the writers will replace with a backup
     is backed up (`backup_session`), so a failed backup (BackupFailed, exit 1) leaves every
-    file as it was. `targets` are (shown path, absolute path, bytes, kind)."""
+    file as it was; and each target is recorded, so `place` refuses one no preflight saw
+    (bug-392). `targets` are (shown path, absolute path, bytes, kind[, backup dir])."""
     import os
     problems: "list[str]" = []
-    to_save: "list[tuple[str, bytes]]" = []
-    for shown, target, data, kind in sorted(targets, key=lambda x: x[0]):
+    to_save: "list[tuple[str, bytes, Path | None]]" = []
+    seen: "list[Path]" = []
+    for t in sorted(targets, key=lambda x: x[0]):
+        shown, target, data, kind = t[:4]
+        bdir = t[4] if len(t) > 4 else None
+        seen.append(target)
         current = None
         if target.exists():
             try:
@@ -959,7 +1031,7 @@ def preflight_targets(project_root: Path,
         if d.action != "write":
             continue
         if d.backup and current is not None:
-            to_save.append((shown, current))
+            to_save.append((shown, current, bdir))
         if current is not None:
             if not os.access(target, os.W_OK):
                 problems.append(f"{shown}: cannot write it (not writable); fix its permissions")
@@ -971,23 +1043,25 @@ def preflight_targets(project_root: Path,
             problems.append(f"{shown}: cannot create it ({p} is not writable); fix its "
                             "permissions")
     for o in orphans or []:
+        target = Path(project_root) / o.rel
+        seen.append(target)
         if not o.stale and not force:
             continue
-        target = Path(project_root) / o.rel
         parent = target.parent
         if not os.access(parent, os.W_OK | os.X_OK):
             problems.append(f"{o.rel}: cannot remove it ({parent} is not writable)")
         elif not o.stale:
             try:
-                to_save.append((o.rel, target.read_bytes()))
+                to_save.append((o.rel, target.read_bytes(), None))
             except OSError as e:
                 problems.append(f"{o.rel}: cannot read it ({type(e).__name__}: "
                                 f"{e.strerror or e}); fix its permissions")
     if problems:
         raise ComposeRefused(problems)
     session = backup_session(project_root)
-    for shown, data in to_save:
-        session.save(shown, data)
+    for shown, data, bdir in to_save:
+        session.save(shown, data, bdir)
+    _PREFLIGHTED.update(_key(p) for p in seen)
 
 
 def preflight(project_root: Path, files: "dict[str, bytes]",
@@ -1008,12 +1082,18 @@ def _versions_for(kinds: "dict[str, str]") -> "Versions | None":
 
 def place(project_root: Path, shown: str, target: Path, data: bytes, kind: str, *,
           apply: bool, force: bool, versions: "Versions | None" = None,
-          mode: "int | None" = None) -> str:
+          mode: "int | None" = None, backup_dir: "Path | None" = None) -> str:
     """Write ONE target through `decide` (task-H1.c D8): the one way any installed file is
-    replaced. A copy that needs a backup is backed up before it is written (already, when the
-    run's preflight did it); a failed backup raises BackupFailed and the file is unchanged.
-    `mode`: permission bits to add after a write (a git hook's execute bits). Returns the
-    plan line."""
+    replaced. With `apply`, the target must have been through `preflight_targets` in this
+    process (WriteOutsidePreflight otherwise, before anything is written: bug-392); a copy that
+    needs a backup is backed up before it is written (already, by that preflight); a failed
+    backup raises BackupFailed and the file is unchanged. `mode`: permission bits to add after
+    a write (a git hook's execute bits); `backup_dir`: the target's own backup directory (the
+    user-level pair). Returns the plan line."""
+    if apply and _key(target) not in _PREFLIGHTED:
+        raise WriteOutsidePreflight(f"{shown}: `place` was asked to write {target}, which no "
+                                    "preflight checked and backed up first (a writer outside "
+                                    "compose.preflight_targets)")
     current = target.read_bytes() if target.exists() else None
     d = decide(kind, current, data, force, rel=shown, versions=versions)
     if d.action == "ok":
@@ -1026,7 +1106,7 @@ def place(project_root: Path, shown: str, target: Path, data: bytes, kind: str, 
     if d.backup and current is not None:
         if apply:
             session = backup_session(project_root)
-            saved = session.has(shown, current) or session.save(shown, current)
+            saved = session.has(shown, current) or session.save(shown, current, backup_dir)
             note += f"; the previous copy is backed up to {saved}"
         else:
             note += "; the previous copy is backed up first"
@@ -1036,6 +1116,20 @@ def place(project_root: Path, shown: str, target: Path, data: bytes, kind: str, 
         if mode is not None:
             target.chmod(target.stat().st_mode | mode)
     return f"[green]write[/] {target}{note}"
+
+
+def user_level_targets(names, *, user_dir: "Path | None" = None,
+                       backup_dir: "Path | None" = None) -> list:
+    """The user-level commands `names` (`save-state.md`, ...) as writer targets, kind
+    `user-command`, each with its own backup directory (`<user home>/backups/commands/`, as
+    before H1.c2): what `install`, `install_commands` and `rmx init` preflight with every other
+    target, so a failed user-level backup replaces nothing (bsd-h1c2 r1 B2, bug-392)."""
+    from refmatrix import init_agents
+    user_dir = user_dir if user_dir is not None else init_agents.user_commands_dir()
+    backup_dir = backup_dir if backup_dir is not None else init_agents.command_backup_dir()
+    templates = init_agents.packaged_md("commands")
+    return [(f"~/.claude/commands/{n}", Path(user_dir) / n, templates[n].encode("utf-8"),
+             USER_COMMAND, Path(backup_dir)) for n in sorted(names)]
 
 
 def write_files(project_root: Path, files: "dict[str, bytes]", kinds: "dict[str, str]", *,
@@ -1051,8 +1145,8 @@ def write_files(project_root: Path, files: "dict[str, bytes]", kinds: "dict[str,
       sync and stale copies are written, a local edit only under `--force`, backed up first;
     - `overlay`: a generated overlay skill is rewritten; a hand-written file at its path only
       under `--force`, backed up first;
-    - `core` (an uncomposed project's agent or command): a differing copy only under `--force`,
-      backed up first.
+    - `core` (an uncomposed project's agent or command): a copy that differs beyond its own
+      `id:` and `skills:` only under `--force`, backed up first.
 
     A stale orphan is removed (and its emptied skill directory); an edited one only under
     `--force`, backed up first. Every target is checked and backed up first (`preflight`): an
@@ -1070,6 +1164,9 @@ def write_files(project_root: Path, files: "dict[str, bytes]", kinds: "dict[str,
             out.append(f"[yellow]skip[/] {target} ({o.why}, edited: pass --force to remove it)")
             continue
         note = ""
+        if apply and _key(target) not in _PREFLIGHTED:
+            raise WriteOutsidePreflight(f"{o.rel}: the orphan sweep was asked to remove it, "
+                                        "and no preflight saw it")
         if not o.stale:
             if apply:
                 data = target.read_bytes()
@@ -1085,6 +1182,19 @@ def write_files(project_root: Path, files: "dict[str, bytes]", kinds: "dict[str,
                     and not any(parent.iterdir())):
                 parent.rmdir()
     return out
+
+
+def uncomposed_init_targets(project_root: Path) -> list:
+    """Every target `rmx init` writes in an UNCOMPOSED project beside `install()`'s: the
+    packaged agent and command cores and the user-level pair, preflighted (checked and backed
+    up) before `install()` writes anything (bsd-h1c1 c-S1, bsd-h1c2 r1 B2)."""
+    from refmatrix import init_agents
+    root = Path(project_root)
+    out = []
+    for kind in ("agents", "commands"):
+        files, kinds = core_files(kind)
+        out += [(rel, root / rel, data, kinds[rel]) for rel, data in files.items()]
+    return out + user_level_targets(init_agents.USER_LEVEL_COMMANDS)
 
 
 def install_cores(project_root: Path, kind: str, *, force: bool) -> "list[str]":
@@ -1134,16 +1244,16 @@ def class_lines(rel: str, have: str, want: str, versions: "Versions", *,
     `out of sync` (the source is current, a generated part differs; the `skills:` entries a
     rewrite drops are named), `stale A -> B` (`pending major` when B is a higher major) or
     `local edit` with the diff. Everything but current fails, except a user-level command
-    (`user_level`), shared by every project and written only by `rmx init` or `--force`: it is
-    printed, never failed, as before H1.c2 (AC-14)."""
+    (`user_level`), shared by every project: it is printed, never failed, as before H1.c2
+    (AC-14). `rmx init` and `install-hooks --apply` write a missing or stale one (the stale one
+    backed up, M2), and either with `--force` replaces a local edit, backed up first."""
     from refmatrix.hooks import _diff_lines
     want = adopt(want, have)
     st = standing(have, want, versions.rows(versions.source(rel)))
     if st.cls == CURRENT:
         return True, [f"  generated {rel}{_version_tail(want.encode('utf-8'))}"]
     fail = not user_level
-    tail = (" (user-level: printed, not failed; `rmx init --force` backs it up and replaces it)"
-            if user_level else "")
+    tail = " (user-level: printed, not failed)" if user_level else ""
     if st.cls == OUT_OF_SYNC:
         if skills_line(have) != skills_line(want):
             line = (f"  out of sync {rel}: its `skills:` line is {skills_line(have)}, the "
@@ -1158,10 +1268,14 @@ def class_lines(rel: str, have: str, want: str, versions: "Versions", *,
                      f"{_bind_hint(Path(rel).stem)}")
         return not fail, [line + tail]
     if st.cls == STALE:
-        how = "`rmx init --force`" if user_level else "`rmx install-hooks --apply`"
+        # bsd-h1c2 r1 M1, M2: one hint; a stale user-level copy is replaced, backed up, by a
+        # plain `rmx init` or `install-hooks --apply`
+        how = ("`rmx init` or `rmx install-hooks --apply` backs it up and" if user_level
+               else "`rmx install-hooks --apply`")
         return not fail, [f"  stale     {rel} {st.versions()}: an older release's copy; {how} "
                           f"replaces it{tail}"]
-    how = ("`rmx init --force`" if user_level else "`rmx install-hooks --apply --force`")
+    how = ("`rmx init --force` or `rmx install-hooks --apply --force`" if user_level
+           else "`rmx install-hooks --apply --force`")
     return not fail, ([f"  local edit {rel}: it equals no released version of its template "
                        f"({st.want}); {how} backs it up, then replaces it (a project's own "
                        f"change goes in a unit of its own){tail}:"]

@@ -954,7 +954,10 @@ def install(
         compose.preflight_targets(
             project_root,
             (git_hook_targets(project_root, want_msg) if git else [])
-            + ([briefing_target(project_root, refmatrix_root)] if briefing else []),
+            + ([briefing_target(project_root, refmatrix_root)] if briefing else [])
+            # bsd-h1c2 r1 B2 (bug-392): the user-level pair with every other target
+            + (compose.user_level_targets(composed.user_commands)
+               if composed is not None else []),
             force=force)
     if git:
         out.extend(_install_git_hooks(project_root, apply=apply, force=force,
@@ -1065,20 +1068,27 @@ def _install_composed(project_root: Path, composed, *, apply: bool, force: bool)
     commands; the composition summary and every detection line first."""
     from rich.markup import escape
 
-    from refmatrix import compose, init_agents
+    from refmatrix import compose
     out = [f"composition: {escape(compose.summary(composed.comp))}"]
     out += [escape(ln) for ln in composed.notes]
+    targets = compose.user_level_targets(composed.user_commands)
+    if apply:
+        # bsd-h1c2 r1 B2 (bug-392): the project's files, the orphans and the user-level pair are
+        # checked and backed up together before any of them is written (`rmx init --no-hooks`
+        # reaches this with no earlier preflight)
+        root = Path(project_root)
+        compose.preflight_targets(
+            root, [(rel, root / rel, data, composed.kinds.get(rel, "packaged"))
+                   for rel, data in composed.files.items()] + targets,
+            force=force, orphans=composed.orphans, versions=compose.Versions())
     out += compose.write_files(project_root, composed.files, composed.kinds, apply=apply,
                                force=force, orphans=composed.orphans)
     out += _remove_stale_sidecar(project_root, composed.files, apply=apply)
-    for name in sorted(composed.user_commands):
-        target = init_agents.user_commands_dir() / name
-        if not apply:
-            out.append(f"[dim]user-level[/] {target} (written by --apply)")
-            continue
-        text = init_agents.packaged_md("commands")[name]
-        out.append(init_agents._install_user_level(target, text, force=force,
-                                                   backup_dir=init_agents.command_backup_dir()))
+    for shown, target, data, kind, bdir in targets:
+        # bsd-h1c2 r1 B2 (bug-392): through the preflight and `place`, the one writer
+        out.append(compose.place(project_root, shown, target, data, kind, apply=apply,
+                                 force=force, backup_dir=bdir))
+        name = target.name
         local = Path(project_root) / ".claude" / "commands" / name
         if local.exists():
             out.append(f"[yellow]warn[/] {local} is a project-local copy of the user-level "
@@ -1400,6 +1410,14 @@ def _check_git_hooks(project_root: Path,
             lines.append(f"  unreadable {rel}: cannot read it ({err}), so it cannot be compared")
             continue
         if not GIT_HOOK_MARKER_RE.search(text):
+            if p.name in GIT_HOOK_SCRIPTS or (p.name == "commit-msg" and commit_msg):
+                # task-H1.c D8 (bsd-h1c2 r1 S4, bug-394): a project's own hook at a name
+                # refmatrix writes is a local edit of refmatrix's hook: its hook never runs here
+                ok = False
+                lines.append(f"  local edit {rel}: not refmatrix's hook (no refmatrix marker), "
+                             f"so refmatrix's {p.name} never runs here; `rmx install-hooks "
+                             "--apply --force` backs it up, then replaces it")
+                continue
             lines.append(f"  local     {rel} (no refmatrix marker; not compared)")
             continue
         want = GENERATED_GIT_HOOKS.get(p.name)
@@ -1704,7 +1722,10 @@ def _install_git_hooks(project_root: Path, apply: bool, force: bool,
                        "option is off)")
             if apply:
                 stale.unlink()
-    for shown, target, data, kind in git_hook_targets(project_root, commit_msg):
+    targets = git_hook_targets(project_root, commit_msg)
+    if apply:
+        compose.preflight_targets(project_root, targets, force=force)
+    for shown, target, data, kind in targets:
         out.append(compose.place(project_root, shown, target, data, kind, apply=apply,
                                  force=force,
                                  mode=stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH))
@@ -2093,6 +2114,8 @@ def _install_briefing(
     from refmatrix import compose
     out: list[str] = []
     shown, target, data, kind = briefing_target(project_root, refmatrix_root)
+    if apply:
+        compose.preflight_targets(project_root, [(shown, target, data, kind)], force=force)
     out.append(compose.place(project_root, shown, target, data, kind, apply=apply, force=force))
 
     # Suggest (don't write) an import line for the project's main CLAUDE.md.

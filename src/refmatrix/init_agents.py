@@ -11,7 +11,6 @@ user-level rewrite had lost the memory-dir rules the project copies carried.
 """
 from __future__ import annotations
 
-from datetime import datetime
 from importlib import resources
 from pathlib import Path
 
@@ -56,26 +55,34 @@ def install_commands(project_root: Path, force: bool = False, *,
     per-project.
 
     A user-level file is shared by every project, so one project's `rmx init` never replaces it
-    silently: an identical copy is left alone, a differing copy is kept unless `force`, and
-    `force` writes the old copy to `backup_dir` first (a failed backup raises and replaces
-    nothing). A project-local copy of a user-level command is named, never deleted: it is the
+    silently: an identical copy is left alone; a stale one (an older release's, task-H1.c D8) is
+    replaced, its old copy written to `backup_dir` first (bsd-h1c2 r1 M2); any other differing
+    copy is kept unless `force`, and `force` backs it up first (a failed backup raises and
+    replaces nothing). A project-local copy of a user-level command is named, never deleted: it is the
     user's file, and while it exists that project defines the command twice (which one Claude
     Code runs was not probed; ch-bsd r1 #m-2), so the line asks for its removal."""
+    from refmatrix import compose
     user_dir = user_dir if user_dir is not None else user_commands_dir()
     backup_dir = backup_dir if backup_dir is not None else command_backup_dir()
-    from refmatrix import compose
-    project_dir = Path(project_root) / ".claude" / "commands"
-    out = compose.install_cores(Path(project_root), "commands", force=force)
-    pkg = resources.files(COMMANDS_PKG)
-    for name in sorted(USER_LEVEL_COMMANDS):
-        text = (pkg / name).read_text(encoding="utf-8")
-        out.append(_install_user_level(user_dir / name, text, force=force,
-                                       backup_dir=backup_dir))
-        local = project_dir / name
+    root = Path(project_root)
+    project_dir = root / ".claude" / "commands"
+    # bsd-h1c2 r1 B2 (bug-392): the project cores and the pair are checked and backed up
+    # together before either is written, then go through `compose.place`, the one writer; a
+    # failed backup is BackupFailed (an OSError, as before) and replaces nothing
+    targets = compose.user_level_targets(USER_LEVEL_COMMANDS, user_dir=user_dir,
+                                         backup_dir=backup_dir)
+    files, kinds = compose.core_files("commands")
+    compose.preflight_targets(root, [(rel, root / rel, data, kinds[rel])
+                                     for rel, data in files.items()] + targets, force=force)
+    out = compose.install_cores(root, "commands", force=force)
+    for shown, target, data, kind, bdir in targets:
+        out.append(compose.place(root, shown, target, data, kind, apply=True,
+                                 force=force, backup_dir=bdir))
+        local = project_dir / target.name
         if local.exists():
             out.append(
                 f"[yellow]warn[/] {local} is a project-local copy of the user-level "
-                f"/{name[:-3]} ({user_dir / name}); remove it so the command is defined once"
+                f"/{target.name[:-3]} ({target}); remove it so the command is defined once"
             )
     return out
 
@@ -120,22 +127,3 @@ def packaged_md(kind: str) -> "dict[str, str]":
     return {p.name: p.read_text(encoding="utf-8")
             for p in sorted(pkg.iterdir(), key=lambda c: c.name)
             if p.is_file() and p.name.endswith(".md")}
-
-
-def _install_user_level(target: Path, text: str, *, force: bool, backup_dir: Path) -> str:
-    if target.exists():
-        current = target.read_text(encoding="utf-8")
-        if current == text:
-            return f"[green]ok[/] {target} (current)"
-        if not force:
-            return (f"[yellow]skip[/] {target} (differs from the packaged command; pass "
-                    f"--force to overwrite it, the current file is backed up first)")
-        backup_dir.mkdir(parents=True, exist_ok=True)
-        stamp = datetime.now().strftime("%Y%m%dT%H%M%S%f")
-        backup = backup_dir / f"{target.name}.{stamp}"
-        backup.write_text(current, encoding="utf-8")
-        target.write_text(text, encoding="utf-8")
-        return f"[green]write[/] {target} (previous copy backed up to {backup})"
-    target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(text, encoding="utf-8")
-    return f"[green]write[/] {target}"

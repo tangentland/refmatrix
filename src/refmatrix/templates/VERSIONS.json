@@ -305,6 +305,10 @@
     ],
     "practices/tdd/triggers/commit-before-mutation.md": [
       {
+        "sha": "263e5b13fcd7a7c549a19c91272e255aeaf955a2b040320a6938dbb4ac7936b9",
+        "version": "1.0.0"
+      },
+      {
         "sha": "a63e6dd0a5c2e333d5bd009c0f14852cdf09326d63afa1e65a262212b6bb3c91",
         "version": "1.0.0"
       }
@@ -323,11 +327,19 @@
     ],
     "practices/tdd/triggers/no-skipped-groups.md": [
       {
+        "sha": "bc459d2618e50596cd2d727af6a92593317dd6cb9e89925b89bcd4b4ac25abb9",
+        "version": "1.0.0"
+      },
+      {
         "sha": "edafeadcabc56ebec34af5da9c73e0e76cc887d6d0ac08aff2d79f6da178f510",
         "version": "1.0.0"
       }
     ],
     "practices/tdd/triggers/test-output-to-file.md": [
+      {
+        "sha": "634cc8b22e6456a6adf9df5a7aff5335b177c62d538c7c489b4fb92e19ac0dac",
+        "version": "1.0.0"
+      },
       {
         "sha": "cfe268c3774053db138e97a36da861b2cc8d516713a5c4a2d6509176b8d94292",
         "version": "1.0.0"
@@ -340,6 +352,10 @@
       }
     ],
     "skills/brief/SKILL.md": [
+      {
+        "sha": "87793c24f93a6991bb4483bf8d64a689d033e6069afb5909ce59078ea96edf51",
+        "version": "1.0.0"
+      },
       {
         "sha": "5870631ad3ab8a2e74a8cdef53903098b6cb1b32c63851fac83ed44c46509acb",
         "version": "1.0.0"
@@ -443,6 +459,10 @@
     ],
     "triggers/brief-gate.md": [
       {
+        "sha": "2b24f6b91e5d5e72981a0d8bd1709fd5bf4cbd9b2549682dde7a67a0e6d2b543",
+        "version": "1.0.0"
+      },
+      {
         "sha": "0564f3d5b37cba09ff00a7d8c7f6c05365f1aa345c50390cc0be00714be099da",
         "version": "1.0.0"
       }
@@ -455,11 +475,19 @@
     ],
     "triggers/find-from-root.md": [
       {
+        "sha": "600252d4cf61a5c448b8ffe1b429f5612ff403ad23cbf526c629b17a3d8a93df",
+        "version": "1.0.0"
+      },
+      {
         "sha": "6f9459442cf2fe39a8606bdb6aed1acab60827a036662fe08246215674ab655d",
         "version": "1.0.0"
       }
     ],
     "triggers/hub-start.md": [
+      {
+        "sha": "e57bd2f031450be9d5421b4ee838d308fcd697f8bf1c4996815af103a28efcb6",
+        "version": "1.0.0"
+      },
       {
         "sha": "d9cc0cfdc3c84c7219342fa173dd045280f823704673e46c509f35eea335dcf1",
         "version": "1.0.0"

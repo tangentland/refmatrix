@@ -93,12 +93,43 @@ def problems(files: "dict[str, str]", table: dict, *, appending: bool,
     return bad, add
 
 
+def history(files: "dict[str, str]", table: dict,
+            unversioned: "str | None" = None) -> "tuple[list, list]":
+    """(problems, (rel, index, row) inserts) for `--history`: each file of an OLDER release's
+    tree is recorded at its place among the rows, before the first row of an equal or higher
+    version, so the last row stays the template's own (bsd-h1c2 r1 S2, bug-393: 0.88.0 shipped
+    1.0.0 bodies that the current 1.0.0 replaced with no bump). A body the table already holds
+    is skipped; a version above a file's last row, or a file with no row, is `--append`'s."""
+    bad, ins = [], []
+    for rel, text in files.items():
+        v = instructions.file_version(text) or unversioned
+        sha = instructions.source_sha(text)
+        rows = table["files"].get(rel) or []
+        if instructions.version_key(v) is None:
+            bad.append(f"{rel}: no semver `metadata.version` in its frontmatter (found {v!r})")
+            continue
+        if any(r.get("sha") == sha for r in rows):
+            continue
+        if not rows or instructions.version_key(v) > instructions.version_key(
+                rows[-1]["version"]):
+            bad.append(f"{rel}: version {v} is above its last row (or it has none): a newer "
+                       "body is `--append`'s, not `--history`'s")
+            continue
+        at = next(i for i, r in enumerate(rows)
+                  if instructions.version_key(r["version"]) >= instructions.version_key(v))
+        ins.append((rel, at, {"version": v, "sha": sha}))
+    return bad, ins
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--templates", type=Path, default=REPO / "src" / "refmatrix" / "templates")
     ap.add_argument("--versions", type=Path, default=None)
     ap.add_argument("--append", action="store_true",
                     help="append a row for each file whose version is above its last row")
+    ap.add_argument("--history", action="store_true",
+                    help="record the bodies of an OLDER release's tree (--templates) at their "
+                         "place among the rows, before the last; never the last row")
     ap.add_argument("--unversioned-as", default=None, metavar="VERSION",
                     help="with --append, seeding an older release's tree: record a file that "
                          "carries no metadata.version (a body released before versions) at "
@@ -110,8 +141,25 @@ def main(argv=None) -> int:
         print(f"template-versions: no packaged file under {a.templates}", file=sys.stderr)
         return 1
     table = load(versions)
-    if a.unversioned_as and not a.append:
-        ap.error("--unversioned-as seeds rows: it needs --append")
+    if a.unversioned_as and not (a.append or a.history):
+        ap.error("--unversioned-as seeds rows: it needs --append or --history")
+    if a.history and a.append:
+        ap.error("--history and --append are two writers; pass one")
+    if a.history:
+        bad, ins = history(files, table, unversioned=a.unversioned_as)
+        if bad:
+            print(f"template-versions: {len(bad)} file(s) refused by --history; nothing was "
+                  "written:", file=sys.stderr)
+            for b in bad:
+                print(f"  {b}", file=sys.stderr)
+            return 1
+        for rel, at, row in sorted(ins, key=lambda x: (x[0], -x[1])):
+            table["files"][rel].insert(at, row)
+            print(f"history {rel} {row['version']} {row['sha'][:12]} (row {at + 1})")
+        versions.write_text(json.dumps(table, indent=2, sort_keys=True) + "\n",
+                            encoding="utf-8")
+        print(f"template-versions: {len(ins)} history row(s) recorded in {versions}")
+        return 0
     bad, add = problems(files, table, appending=a.append, unversioned=a.unversioned_as)
     if bad:
         print(f"template-versions: {len(bad)} file(s) disagree with {versions}"

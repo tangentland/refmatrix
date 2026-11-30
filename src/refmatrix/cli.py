@@ -1147,9 +1147,10 @@ def init(path: Path | None, hooks: bool, memory_hooks: bool, agents: bool,
             # bsd-h1c1 c-S1 (L334): the cores this branch writes are preflighted BEFORE
             # install() writes the git hooks and settings.json, so a refusal is true to its
             # "nothing was written" (install() preflights its own artifacts the same way)
-            for kind in ("agents", "commands"):
-                files, kinds = compose.core_files(kind)
-                compose.preflight(project_root, files, kinds, force=force)
+            # bsd-h1c2 r1 B2 (bug-392): the user-level pair is checked and backed up here too
+            compose.preflight_targets(project_root,
+                                      compose.uncomposed_init_targets(project_root),
+                                      force=force)
         if hooks:
             plan = install(
                 project_root=project_root, refmatrix_root=store_root,
