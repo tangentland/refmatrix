@@ -170,14 +170,15 @@ def test_a_budget_that_cannot_be_met_is_announced_not_faked(tmp_path, capsys):
     )
 
 
-def _live_shaped(tmp_path):
+def _live_shaped(tmp_path, *, title_chars: int = 95, hook_chars: int = 160):
     """The live index's shape on 2026-11-29 (bug-398): 143 entries, nearly all
     feedback and reference (which never fold), long titles and long hooks, so
     every line reached the 200-char line cap: 25,148 chars against Claude Code's
     documented 25KB load limit ("the first 200 lines or 25KB of MEMORY.md,
     whichever comes first"), the tail cut on every session start."""
-    d = _memdir(tmp_path, 130, kind="feedback", title_chars=95, hook_chars=160)
-    _memdir(tmp_path, 13, kind="reference", title_chars=95, hook_chars=160, start=130)
+    d = _memdir(tmp_path, 130, kind="feedback", title_chars=title_chars, hook_chars=hook_chars)
+    _memdir(tmp_path, 13, kind="reference", title_chars=title_chars, hook_chars=hook_chars,
+            start=130)
     return d
 
 
@@ -197,20 +198,39 @@ def test_a_live_shaped_index_fits_the_load_limit_without_folding(tmp_path, capsy
     assert max(len(l) for l in kept) <= mi.MAX_LINE_CHARS
 
 
-def test_the_first_render_at_a_lower_line_cap_keeps_every_full_hook(tmp_path, monkeypatch):
+# (title chars, hook chars) of the memories the previous release indexed (bsd-0900 B3, bug-404):
+# the live shape, whose hooks the 200 cap already cut, and hooks that fit a line's 200-cap room
+# but not its 150-cap room, the case a parser still computing its room at 200 loses.
+_TRANSITION_CASES = {"cut-by-both-caps": (95, 160), "fits-the-old-cap-only": (10, 100)}
+
+
+@pytest.mark.parametrize("case", list(_TRANSITION_CASES))
+def test_the_first_render_at_a_lower_line_cap_keeps_every_full_hook(tmp_path, monkeypatch,
+                                                                    case):
     """bug-398's transition, guarding bug-193: an index written by the previous
     release cut each hook at the 200-char cap. The next render, at the lower cap,
     must read those cut hooks as the renderer's cuts, never as the user's own
-    shortening, so the sidecar keeps every hook whole."""
-    d = _live_shaped(tmp_path)
+    shortening, so the sidecar keeps every hook whole. It renders twice at the
+    lower cap: the first writes its own cuts into the index, the second reads them
+    back, so the index-line parser must compute each line's hook room at the cap
+    `Entry.line` cut with.
+    bsd-0900 B3: `fits-the-old-cap-only` is the case a parser still computing its
+    room at 200 loses (the cut hook, 98 chars, replaces the 100-char hook). Seen
+    failing on the planted mutant commit (marked MUTANT, never merged), passing on
+    the real code; `cut-by-both-caps` passes the mutant (the cut is in both rooms)."""
+    title_chars, hook_chars = _TRANSITION_CASES[case]
+    d = _live_shaped(tmp_path, title_chars=title_chars, hook_chars=hook_chars)
     monkeypatch.setattr(mi, "MAX_LINE_CHARS", 200)      # the index 0.89.1 wrote
     mi.write(d, out=io.StringIO())
     before = json.loads((d / ".memory_hooks.json").read_text(encoding="utf-8"))
     monkeypatch.undo()
     mi.write(d, out=io.StringIO())
+    mi.write(d, out=io.StringIO())
     after = json.loads((d / ".memory_hooks.json").read_text(encoding="utf-8"))
-    assert after == before and all(len(h) >= 160 for h in after.values()), (
-        "a hook cut by the old cap replaced its full text in the sidecar")
+    short = sorted({len(h) for h in after.values() if len(h) < hook_chars})
+    assert after == before and not short, (
+        f"a hook cut by a line cap replaced its full text in the sidecar "
+        f"({hook_chars}-char hooks now {short} chars)")
 
 
 def test_folding_prefers_old_project_notes_over_feedback(tmp_path):

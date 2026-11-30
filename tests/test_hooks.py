@@ -443,6 +443,169 @@ def test_missing_core_guard_fails_on_a_planted_omission(absent, tmp_path):
     assert missing_cores_and_commands(names) == [absent]
 
 
+# ---- bsd-0900 S3 (bug-409): the dispatch graph the packaged texts form ------------------------
+#
+# agent-defs' census (`ccc8b9f1`) swapped every `general-purpose` dispatch to a ch-* type, and
+# inside ch-doc-writer the swap was its own type: each instance, told "You MUST leverage
+# sub-agents aggressively", fired more of itself, bounded only by the harness depth. The guard
+# reads every packaged instruction text (agents, commands, skills, triggers, checks, rules and
+# the practice packs; the body, not the frontmatter's test fixtures), builds who-dispatches-whom,
+# and fails a type that dispatches itself, a cycle (a recursion through two or more types), and
+# a named type that does not exist. A dispatch is named by `Task(<type>`, `subagent_type:
+# <type>`, an `@<kebab-type>` mention, "dispatch(es|ing) [a|the|...] **<type>**", or the first
+# cell of a row in a table headed `Sub-Agent Type` / `Subagent` / `Agent`. The dispatcher is the
+# agent file's `name:`, a skill's or trigger's bound agents (`who: agent:<x>`), else the lead
+# (which no agent dispatches, so the lead never closes a cycle). A type exists when it is a
+# packaged agent or one of Claude Code's own (`Explore`, `Plan`).
+
+_BUILTIN_AGENT_TYPES = ("Explore", "Plan")
+_TYPE_NAME = r"[A-Za-z][A-Za-z0-9_-]*"
+_DISPATCH_FORMS = (
+    ("Task(", re.compile(rf"\bTask\(\s*({_TYPE_NAME})")),
+    ("subagent_type", re.compile(rf"\bsubagent_type\b[\"']?\s*[:=]\s*[\"']?({_TYPE_NAME})")),
+    ("@", re.compile(r"(?<![\w.@/])@([a-z][a-z0-9]*(?:-[a-z0-9]+)+)")),
+    ("dispatch", re.compile(rf"\b[Dd]ispatch(?:es|ing)?\s+(?:(?:an?|the|one|each|every|more|"
+                            rf"another|background)\s+)*[*`]+@?({_TYPE_NAME})[*`]+")),
+)
+_DISPATCH_TABLE_HEADS = ("sub-agent type", "subagent", "subagent type", "agent")
+_DISPATCH_TABLE_ROW = re.compile(rf"^\|\s*\*\*@?({_TYPE_NAME})\*\*")
+_AGENT_FILE = re.compile(r"(^|/)agents/[^/]+\.md$")
+
+
+def _packaged_instruction_texts() -> "dict[str, str]":
+    """{path under templates/: text} of every packaged instruction file (`.md`)."""
+    tree = _iu.packaged_tree(("agents", "commands", "skills", "triggers", "checks", "rules",
+                              "practices"))
+    return {rel: data.decode("utf-8") for rel, data in tree.items() if rel.endswith(".md")}
+
+
+def _split_frontmatter(text: str) -> "tuple[str, str, int]":
+    """(frontmatter, body, the body's first line number)."""
+    if text.startswith("---\n"):
+        end = text.find("\n---\n", 4)
+        if end != -1:
+            head = text[: end + 5]
+            return head, text[end + 5:], head.count("\n") + 1
+    return "", text, 1
+
+
+def _dispatchers(rel: str, head: str) -> "list[str]":
+    if _AGENT_FILE.search(rel):
+        m = re.search(r"^name:\s*[\"']?([A-Za-z0-9_-]+)", head, re.M)
+        return [m.group(1) if m else Path(rel).stem]
+    return sorted(set(re.findall(r"who:\s*[\"']?agent:([A-Za-z0-9_-]+)", head))) or ["lead"]
+
+
+def _dispatch_graph(files: "dict[str, str]") -> "tuple[set[str], list[tuple[str, str, str]]]":
+    """(the types that exist, [(dispatcher, named type, `rel:line (form)`)])."""
+    known = set(_BUILTIN_AGENT_TYPES)
+    edges = []
+    for rel, text in sorted(files.items()):
+        head, body, first = _split_frontmatter(text)
+        srcs = _dispatchers(rel, head)
+        if _AGENT_FILE.search(rel):
+            known.update(srcs)
+        table = False
+        for i, line in enumerate(body.splitlines(), first):
+            named = [(m.group(1), form) for form, rx in _DISPATCH_FORMS for m in rx.finditer(line)]
+            if line.startswith("|"):
+                cell = line.strip("|").split("|")[0].strip().strip("*").lower()
+                if not table and cell in _DISPATCH_TABLE_HEADS:
+                    table = True
+                elif table and _DISPATCH_TABLE_ROW.match(line):
+                    named.append((_DISPATCH_TABLE_ROW.match(line).group(1), "table"))
+            else:
+                table = False
+            edges += [(s, t, f"{rel}:{i} ({form})") for s in srcs for t, form in named]
+    return known, edges
+
+
+def dispatch_problems(files: "dict[str, str]") -> "list[str]":
+    """Every self-dispatch, cycle and unknown type of the packaged texts' dispatch graph."""
+    known, edges = _dispatch_graph(files)
+    out = [f"{w}: {s} names unknown type {t!r}" for s, t, w in edges if t not in known]
+    out += [f"{w}: {t} dispatches itself" for s, t, w in edges if s == t]
+    adj: "dict[str, dict[str, str]]" = {}
+    for s, t, w in edges:
+        if s != t and s != "lead" and t in known:
+            adj.setdefault(s, {}).setdefault(t, w)
+    said: set = set()
+
+    def walk(node: str, path: "list[str]") -> None:
+        for nxt in sorted(adj.get(node, {})):
+            if nxt in path:
+                cyc = path[path.index(nxt):] + [nxt]
+                if frozenset(cyc) not in said:
+                    said.add(frozenset(cyc))
+                    out.append("cycle: " + " -> ".join(cyc) + " ("
+                               + "; ".join(adj[a][b] for a, b in zip(cyc, cyc[1:])) + ")")
+            else:
+                walk(nxt, path + [nxt])
+
+    for n in sorted(adj):
+        walk(n, [n])
+    return out
+
+
+def test_packaged_dispatch_graph_has_no_self_dispatch_cycle_or_unknown_type():
+    """bsd-0900 S3 (bug-409), the class: no packaged type dispatches itself, no dispatch cycle,
+    every named type exists. The graph is read from the real package and is not empty (the
+    census reads ch-doc-writer's Explore dispatch and ch-work-summary's subagent table).
+    ch-doc-writer 1.1.0 (`ccc8b9f1`): it dispatches itself (`Task(ch-doc-writer, ...)`, its
+    tables), names four types that do not exist (`code-reviewer`, `security-auditor`,
+    `test-engineer`, `docs-writer`), and ch-code-reviewer and ch-security-auditor each invoke
+    the other (`@...` in their Collaboration tables)."""
+    files = _packaged_instruction_texts()
+    assert {"agents/ch-doc-writer.md", "skills/brief/SKILL.md",
+            "practices/tdd/skills/dispatch-red-green/SKILL.md"} <= set(files), sorted(files)
+    _known, edges = _dispatch_graph(files)
+    pairs = {(s, t) for s, t, _w in edges}
+    assert {("ch-doc-writer", "Explore"), ("ch-work-summary", "ch-doc-writer")} <= pairs, (
+        f"the census reads too little of the package: {sorted(pairs)}")
+    problems = dispatch_problems(files)
+    assert not problems, (
+        f"{len(problems)} dispatch-graph problem(s) in the packaged texts (a self-dispatch or a "
+        "cycle recurses until the harness depth limit; an unknown type fails at dispatch):\n"
+        + "\n".join(problems))
+
+
+_DISPATCH_PLANTS = [
+    pytest.param({"agents/ch-architect.md": 'Task(ch-architect, run_in_background=true): "x"'},
+                 "agents/ch-architect.md:{n} (Task(): ch-architect dispatches itself", id="self"),
+    pytest.param({"agents/ch-architect.md": 'Task(ch-gap-master, run_in_background=true): "x"',
+                  "agents/ch-gap-master.md": "When stuck, dispatch **ch-architect**."},
+                 "cycle: ch-architect -> ch-gap-master -> ch-architect", id="cycle"),
+    *[pytest.param({"agents/ch-test-engineer.md": line},
+                   f"agents/ch-test-engineer.md:{{n}} ({form}): ch-test-engineer names unknown "
+                   "type 'docs-writer'", id=f"unknown-{form}")
+      for form, line in (("Task(", 'Task(docs-writer, run_in_background=true): "x"'),
+                         ("subagent_type", "Launch it with `subagent_type: docs-writer`."),
+                         ("@", "Ask @docs-writer for a prose pass."),
+                         ("dispatch", "Then dispatch a **docs-writer** for the prose."),
+                         ("table", "| Agent | Why |\n|---|---|\n| **docs-writer** | prose |"))],
+    pytest.param({"skills/brief/SKILL.md": 'Task(docs-writer, run_in_background=true): "x"'},
+                 "skills/brief/SKILL.md:{n} (Task(): lead names unknown type 'docs-writer'",
+                 id="unknown-in-a-lead-skill"),
+]
+
+
+@pytest.mark.parametrize("plants,want", _DISPATCH_PLANTS)
+def test_dispatch_graph_guard_fails_on_a_planted_dispatch(plants, want):
+    """The guard's must-fail cases, planted in the real packaged texts: a self-dispatch, a
+    two-type cycle, and an unknown type in each form the guard reads (and in a skill the lead
+    runs). Each planted line is reported, at its line, under its form."""
+    files = _packaged_instruction_texts()
+    n = None
+    for rel, line in plants.items():
+        assert rel in files, rel
+        files[rel] = files[rel].rstrip("\n") + "\n\n" + line + "\n"
+        n = len(files[rel].splitlines())
+    problems = dispatch_problems(files)
+    assert want.format(n=n) in problems or any(p.startswith(want.format(n=n))
+                                               for p in problems), (
+        f"the planted dispatch was not reported: want {want.format(n=n)!r}\n" + "\n".join(problems))
+
+
 _PLANT_CORE = "agents/ch-test-engineer.md"
 _TERM_PLANTS = ([pytest.param(pat, sample, id=pat) for pat, sample in STACK_TERM_SEED]
                 + [pytest.param(f"pack:{n}", form, id=f"pack:{n}={form}")

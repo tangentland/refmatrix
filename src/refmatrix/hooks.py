@@ -592,13 +592,44 @@ def _claude_hook_block(refmatrix_root: Path, primer: bool = True,
     _add_enforce_entries(block, project_root, enforce)
     _add_instruction_entries(block, refmatrix_root, instructions)
     _add_agent_ledger_entries(block, refmatrix_root)
+    # LAST, after every producer: the report renders whenever the render counts a failure.
+    _add_failure_report_entry(block, refmatrix_root)
     return block
+
+
+def _add_failure_report_entry(block: dict, refmatrix_root: Path) -> None:
+    """THE coupling of counted failures to the one thing that says them (bsd-0900 B1,
+    bug-403, 2026-11-30): when any command of the render goes through `_counted` (its
+    `hook_failures.jsonl` append on THIS store is in the command), append the SessionStart
+    report entry (`_report_cmd`, no matcher: every session start), in an entry of its own.
+
+    Why it reads the render instead of an option. i1b3-r1-B3 tied the report to the
+    `instructions` option ("whenever counting is on": any listed event turns the capture
+    commands' counting on), and the launch ledger then added two counted producers that render
+    with the option off, every consumer's default: their failures were counted and never said.
+    Deriving the report from the render covers every producer, present or later, that goes
+    through `_counted`; `tests/test_hook_wiring.py::
+    test_every_counted_producer_is_reported_at_session_start` walks the rendered producers
+    under every option setting and fails a producer with no report, or of a kind the report
+    does not name. Called last in `_claude_hook_block`, so a producer appended after it is a
+    bypass that census catches. In a render with the option on, the entry lands where
+    task-I1.b3 put it (after b2's SessionStart marker; nothing else appends to SessionStart
+    after it)."""
+    from refmatrix.instructions import HOOK_FAILURES_REL
+    sink = f">> '{Path(refmatrix_root)}/{HOOK_FAILURES_REL}'"
+    hooks = block["hooks"]
+    if any(sink in hk.get("command", "") for entries in hooks.values() for e in entries
+           for hk in e.get("hooks", [])):
+        hooks.setdefault("SessionStart", []).append(
+            {"hooks": [{"type": "command", "command": _report_cmd(refmatrix_root)}]})
 
 
 def _agent_ledger_cmd(refmatrix_root: Path, event: str) -> str:
     """`rmx handoff agent --event <event>` on THIS store, through the counted-failure wrapper:
     no stdout of its own, exit 0 always, a failure ONE `hook_failures.jsonl` row of kind
-    `agents` said at the next SessionStart (`instructions.failure_report`)."""
+    `agents`, said at the next SessionStart (`instructions.failure_report`) by the report entry
+    `_add_failure_report_entry` renders beside every counted producer, with the `instructions`
+    option on or off (bsd-0900 B1)."""
     return HOOK_ENV + _counted(
         f"REFMATRIX_ROOT='{Path(refmatrix_root)}' rmx handoff agent --event {event}",
         refmatrix_root, hook=f"handoff agent {event}", kind="agents", event=event)
@@ -616,14 +647,19 @@ def _add_agent_ledger_entries(block: dict, refmatrix_root: Path) -> None:
 
     Always rendered, not behind an option: recall-state reads the ledger whatever hooks a
     project runs, and an append costs one `rmx` start per launch or stop. Counted whether or not
-    the `instructions` option is on (`_counted`; no `2>/dev/null`, no `|| true`): with the
-    option off nothing says the count at SessionStart, `rmx telemetry --context` still does."""
+    the `instructions` option is on (`_counted`; no `2>/dev/null`, no `|| true`), and said at the
+    next SessionStart either way (`_add_failure_report_entry`, bsd-0900 B1). Each carries a
+    Claude Code `timeout` (`agent_ledger.HOOK_TIMEOUT_S`, as the dispatcher's entries carry
+    theirs; bsd-0900 M1): the append's lock (`jsonl_ledger`) waits with no bound of its own."""
+    from refmatrix.agent_ledger import HOOK_TIMEOUT_S
     hooks = block["hooks"]
     hooks.setdefault("PostToolUse", []).append(
         {"matcher": "Agent", "hooks": [{"type": "command",
-                                        "command": _agent_ledger_cmd(refmatrix_root, "launch")}]})
+                                        "command": _agent_ledger_cmd(refmatrix_root, "launch"),
+                                        "timeout": HOOK_TIMEOUT_S}]})
     hooks.setdefault("SubagentStop", []).append(
-        {"hooks": [{"type": "command", "command": _agent_ledger_cmd(refmatrix_root, "stop")}]})
+        {"hooks": [{"type": "command", "command": _agent_ledger_cmd(refmatrix_root, "stop"),
+                    "timeout": HOOK_TIMEOUT_S}]})
 
 
 def _capture_cmd(event: str, refmatrix_root: Path, *, counted: bool) -> str:
@@ -647,12 +683,14 @@ def _counted(body: str, refmatrix_root: Path, *, hook: str, kind: str,
 
     Runs `body` with its stdout passed through untouched and its stderr captured (then
     re-said on stderr). A non-zero exit appends ONE JSON row to `<store>/hook_failures.jsonl`:
-    `ts` (epoch seconds), `hook`, `kind` (`dispatcher` or `capture`), `event` for a capture,
-    `exit` and `stderr` (the last stderr line, JSON-escaped in bash, cut at
+    `ts` (epoch seconds), `hook`, `kind` (`dispatcher`, `capture` or `agents`: a kind
+    `instructions.failure_report` names, or the census test fails), `event` for a capture or a
+    ledger entry, `exit` and `stderr` (the last stderr line, JSON-escaped in bash, cut at
     `instructions.CAUSE_MAX_CHARS`: bsd-i1b3 r1 M1). Then exit 0, ALWAYS:
     Claude Code reads a PreToolUse exit 2 as a block, and click exits 2 for a usage error, so
     an older deployed `rmx` must never block a call (bug-308); a failure is counted, not shown
-    (ADR 0007), and the SessionStart dispatcher says the count once. The command's stdout is
+    (ADR 0007), and the SessionStart report (`_add_failure_report_entry`, rendered beside every
+    counted producer) says the count once. The command's stdout is
     kept even on a failure: `rmx rules fire` prints its decision and THEN exits 1 to have a
     problem counted, and Claude Code reads that JSON because the wrapper exits 0.
 
@@ -789,9 +827,10 @@ def _add_instruction_entries(block: dict, refmatrix_root: Path,
     task-I1.b3 #d1, #d8 adds the dispatcher's entries, each its own entry, after b2's:
 
     - SessionStart, no matcher: `rmx rules fire --event SessionStart`, the once-per-count
-      report of `hook_failures.jsonl` (D8, D9), rendered whenever the option lists any event
-      (counting is on then; bsd-i1b3 r1 B3). Its
-      shell preamble says, in one line, that `rmx` is not on PATH when it is not.
+      report of `hook_failures.jsonl` (D8, D9). Not rendered here since bsd-0900 B1: it renders
+      whenever the render holds a counted producer, option or not (`_add_failure_report_entry`,
+      called after the launch ledger's entries). Its shell preamble says, in one line, that
+      `rmx` is not on PATH when it is not.
     - PreToolUse (no matcher: the prefilter decides) and PostToolUse (matcher: the tools its
       units bind, L314 (5)): `_dispatch_cmd`, each
       rendered when its event is listed AND a compiled unit's outcome lands on it
@@ -811,12 +850,9 @@ def _add_instruction_entries(block: dict, refmatrix_root: Path,
         hooks.setdefault("InstructionsLoaded", []).append(
             {"hooks": [{"type": "command",
                         "command": HOOK_ENV + _baked_rmx(refmatrix_root, "rules loaded")}]})
-    if events:
-        # Whenever counting is on (any listed event turns `_counted` on for the four capture
-        # commands), not only when SessionStart is listed (bsd-i1b3 r1 B3): with
-        # `--instructions PreToolUse` the capture failures were counted and never said.
-        hooks.setdefault("SessionStart", []).append(
-            {"hooks": [{"type": "command", "command": _report_cmd(refmatrix_root)}]})
+    # The SessionStart report is not rendered here (bsd-0900 B1): `_add_failure_report_entry`
+    # renders it after every producer, whenever one counts (bsd-i1b3 r1 B3's "whenever counting
+    # is on", widened to the producers no option turns on).
     tool_events = [ev for ev in ("PreToolUse", "PostToolUse") if ev in events]
     if tool_events:
         from refmatrix import instructions as instructions_mod

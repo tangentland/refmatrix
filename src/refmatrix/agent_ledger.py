@@ -30,7 +30,8 @@ The prompt is never stored (no raw prompts in a ledger that can reach the repo):
 no store open: a file append, so a subagent's hook may write it.
 
 The reader (`open_agents`) joins stops to launches by agent id in any order and returns the
-open launches, newest first, each with its transcript's last activity. A stop closes a
+open launches, the waiting ones first (bsd-0900 S1), then newest first, each with its
+transcript's last activity. A stop closes a
 background agent; a teammate stays listed, `idle since <stop>` (lead fold, 2026-11-30: it can be
 resumed by SendMessage, and whether SubagentStop fires at its every idle is unprobed; the reader
 is correct either way).
@@ -49,7 +50,8 @@ from refmatrix import jsonl_ledger
 LEDGER_REL = "agents/launches.jsonl"
 KEEP_S = 7 * 24 * 3600           # an agent in flight longer than a week is not one
 NOW_ENV = "RMX_AGENTS_NOW"       # the ledger clock (epoch seconds); a test knob (rule 6)
-AGENTS_MAX = 12                  # open launches the reader inspects; the rest are counted
+AGENTS_MAX = 12                  # open launches the reader lists; the rest are counted
+HOOK_TIMEOUT_S = 10              # the generated entries' Claude Code `timeout` (bsd-0900 M1)
 TAIL_BYTES = 256 * 1024          # first tail window read from an agent transcript
 TAIL_MAX_BYTES = 4 * 1024 * 1024  # widest window (a transcript line measured up to ~160 KB)
 CLOSED_AT_LAUNCH = ("completed",)  # a foreground agent: done when its PostToolUse fires
@@ -258,14 +260,43 @@ def _after_stop(act: dict, stop_t: float) -> dict:
     return act
 
 
+def _idle_by_stop(row: dict, stop_t: "float | None") -> "dict | None":
+    """`idle since <stop>` by one stat, when the launch has a stop newer than its transcript's
+    last write (or no transcript): what `_after_stop` says after reading the tail, since a
+    pending call's start is never after the file's last write. None when the tail must be read:
+    no stop row, a transcript written at or after the stop (resumed), or a stat that failed
+    (`last_activity` says why)."""
+    if stop_t is None:
+        return None
+    path = row.get("agent_transcript")
+    if not path:
+        return {"state": "idle", "since": stop_t}
+    try:
+        mtime = Path(path).stat().st_mtime
+    except FileNotFoundError:
+        return {"state": "idle", "since": stop_t}
+    except OSError:
+        return None
+    return {"state": "idle", "since": stop_t} if stop_t > mtime else None
+
+
 def open_agents(root: Path) -> dict:
-    """The ledger's open launches, newest first: no stop row (stops join by agent id in any
-    order), or a teammate whatever its stop rows say (`STAYS_AFTER_STOP`: listed `idle since
-    <newest stop>` unless its transcript moved on after it); a `completed` launch is closed.
+    """The ledger's open launches, the `waiting` ones first, then the rest, each group newest
+    first: no stop row (stops join by agent id in any order), or a teammate whatever its stop
+    rows say (`STAYS_AFTER_STOP`: listed `idle since <newest stop>` unless its transcript moved
+    on after it); a `completed` launch is closed.
     `{"state": "read", "ledger", "agents": [row + "activity"], "cut", "launched_ids",
-    "stopped_ids", "unreadable"}` where `agents` holds the newest `AGENTS_MAX` and `cut` counts
-    the rest. `{"state": "absent"}` when there is no ledger, `{"state": "unknown", "note"}` when
-    it cannot be read. Never raises for a ledger or transcript it cannot read: says it."""
+    "stopped_ids", "unreadable"}` where `agents` holds the first `AGENTS_MAX` in that order and
+    `cut` counts the rest. `{"state": "absent"}` when there is no ledger, `{"state": "unknown",
+    "note"}` when it cannot be read. Never raises for a ledger or transcript it cannot read:
+    says it.
+
+    Waiting first (bsd-0900 S1, bug-405, 2026-11-30): a teammate stays listed for the ledger's
+    `KEEP_S`, so by launch time alone a teammate stalled on a permission ask (bug-396's sign)
+    was cut behind a dozen newer idle ones, which is the agent the lead most needs to see. So
+    every open launch's activity is known before the cut: one stat for a launch whose stop is
+    newer than its transcript (`_idle_by_stop`), one transcript tail (`last_activity`, at most
+    `TAIL_MAX_BYTES`) for each other one. Rows older than `KEEP_S` are reaped on append."""
     p = ledger_path(root)
     if not p.exists():
         return {"state": "absent", "ledger": str(p)}
@@ -287,12 +318,17 @@ def open_agents(root: Path) -> dict:
             if r.get("status") not in CLOSED_AT_LAUNCH
             and (aid not in stops or r.get("status") in STAYS_AFTER_STOP)]
     live.sort(key=lambda r: _row_epoch(r) or 0.0, reverse=True)
-    shown = []
-    for r in live[:AGENTS_MAX]:
-        act = last_activity(r.get("agent_transcript"))
-        if str(r["agent_id"]) in stops:
-            act = _after_stop(act, stops[str(r["agent_id"])])
-        shown.append(dict(r, activity=act))
+    rows_act = []
+    for r in live:
+        aid = str(r["agent_id"])
+        act = _idle_by_stop(r, stops.get(aid))
+        if act is None:
+            act = last_activity(r.get("agent_transcript"))
+            if aid in stops:
+                act = _after_stop(act, stops[aid])
+        rows_act.append(dict(r, activity=act))
+    rows_act.sort(key=lambda a: a["activity"].get("state") != "waiting")   # stable: newest first
+    shown = rows_act[:AGENTS_MAX]
     return {"state": "read", "ledger": str(p), "agents": shown,
             "cut": max(0, len(live) - AGENTS_MAX), "launched_ids": sorted(launches),
             "stopped_ids": sorted(stops), "unreadable": bad}
