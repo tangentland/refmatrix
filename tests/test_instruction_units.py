@@ -1107,10 +1107,12 @@ def test_practice_tdd_names_its_slots():
 # (ch-implementer), each at xhigh; ch-builder keeps text and test-only work at high. The packaged
 # brief skill is project-neutral (agent-defs fold): its item points at "the project's agent table".
 # L389, L390: ch-architect runs on Opus 5.5 at xhigh.
-_EFFORT_BY_ROLE = (("ch-bsd", ("xhigh",)), ("ch-builder", ("high",)),
-                   ("ch-test-engineer", ("xhigh",)), ("ch-implementer", ("xhigh",)),
+# L392: one build agent type; ch-builder is RED and GREEN as two instances, and the table names
+# no ch-test-engineer or ch-implementer line.
+_EFFORT_BY_ROLE = (("ch-bsd", ("xhigh",)), ("ch-builder", ("two instances", "high")),
                    ("ch-architect", ("Opus", "xhigh")), ("ch-runner", ("medium",)),
                    ("lookup", ("low", "medium")), ("general-purpose", ("Never",)))
+_RETIRED_ROLES = ("ch-test-engineer", "ch-implementer")
 _BRIEF_ITEM_WORDS = ("effort by role", "the project's agent table", "general-purpose")
 
 
@@ -1131,18 +1133,21 @@ def effort_line_problems(brief: str, profile: str) -> "list[str]":
     clauses = re.split(r";|\.\s|\n", table)
     return out + [f"the agent table does not give {role} {words}"
                   for role, words in _EFFORT_BY_ROLE
-                  if not any(role in c and all(w in c for w in words) for c in clauses)]
+                  if not any(role in c and all(w in c for w in words) for c in clauses)] + [
+        f"the agent table still names {role} (L392: one build agent type)"
+        for role in _RETIRED_ROLES if f"`{role}`" in table]
 
 
 @pytest.mark.repo_guard
-@pytest.mark.parametrize("plant", [None, "drop-runner", "drop-item", "drop-pointer"])
+@pytest.mark.parametrize("plant", [None, "drop-runner", "drop-item", "drop-pointer",
+                                   "retired-role"])
 def test_brief_checklist_names_effort_by_role(plant):
     """agent-defs (L362, L363; the fold): the brief skill's checklist names the agent type and
     effort by role, from the project's agent table, so the lead's gate at the first Agent call
-    carries it; this repo's table (PROJECT_PROFILE `#agents`) gives ch-bsd xhigh, the RED and
-    GREEN agents of a `src/` change (ch-test-engineer, ch-implementer) xhigh and ch-builder high
-    (L379), ch-architect on Opus 5.5 at xhigh (L389, L390), ch-runner medium, lookups low to medium, never
-    general-purpose. The plants must fail."""
+    carries it; this repo's table (PROJECT_PROFILE `#agents`) gives ch-bsd xhigh, ch-builder
+    high as the one build agent (RED and GREEN as two instances, L392; no ch-test-engineer or
+    ch-implementer line), ch-architect on Opus 5.5 at xhigh (L389, L390), ch-runner medium,
+    lookups low to medium, never general-purpose. The plants must fail."""
     brief = _skill_file("brief").read_text(encoding="utf-8")
     profile = (u.REPO / ".claude" / "PROJECT_PROFILE.md").read_text(encoding="utf-8")
     if plant == "drop-runner":
@@ -1151,6 +1156,8 @@ def test_brief_checklist_names_effort_by_role(plant):
         brief = brief.replace("effort by role", "effort")
     elif plant == "drop-pointer":
         brief = brief.replace("the project's agent table", "the table")
+    elif plant == "retired-role":
+        profile = profile.replace("- `ch-runner`", "- `ch-implementer` (GREEN): effort `high`.\n- `ch-runner`")
     problems = effort_line_problems(brief, profile)
     assert bool(problems) is (plant is not None), problems
 

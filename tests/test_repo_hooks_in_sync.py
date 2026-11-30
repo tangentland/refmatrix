@@ -497,6 +497,28 @@ def test_this_checkout_is_composed_and_current(tmp_path):
         f"the planted unstamped ch-bsd agent passed --check:\n{report}")
 
 
+# ---- L392: one build agent type; this checkout's roster leaves out the retired roles ---------
+
+_OFF_ROSTER = ("ch-test-engineer", "ch-implementer", "ch-gap-master")
+
+
+def test_this_checkout_rosters_one_build_agent():
+    """L392 (process-v2-texts amendment 8): ch-builder is RED and GREEN as two instances, so
+    this checkout's composition record rosters neither ch-test-engineer nor ch-implementer, nor
+    ch-gap-master, and holds no copy of them or of their generated overlay skills. The packaged
+    templates stay (consumers keep their rosters). HEAD: `roster: all`."""
+    from refmatrix import compose
+    comp = compose.load(REPO)
+    assert comp is not None, "this checkout is not composed"
+    kept = [a for a in _OFF_ROSTER if a in comp.agents]
+    assert not kept, f"L392: the roster still holds {kept}"
+    copies = [rel for a in _OFF_ROSTER
+              for rel in (f".claude/agents/{a}.md", f".claude/skills/{a}-local/SKILL.md")
+              if (REPO / rel).exists()]
+    assert not copies, f"L392: copies of off-roster agents remain: {copies}"
+    assert "ch-builder" in comp.agents
+
+
 # ---- task-H1.c3 AC-30 (Q144 = L376, with L377 and L379): the tdd stance teaches the split ------
 #
 # The packaged tdd practice keeps RED and GREEN in separate hands (L376), and this checkout runs
