@@ -221,7 +221,7 @@ def test_the_fallback_renderer_exists_exactly_once(tmp_path):
     bug-058 then patched both siblings instead of removing one. `-c` was fixed
     twice and `-o` missed twice. A second copy must fail the build, not wait for
     the next report."""
-    src = Path(cli_mod.__file__).read_text()
+    src = "".join(p.read_text() for p in sorted(Path(cli_mod.__file__).parent.glob("*.py")))
     assert src.count('g_letters = ') == 1, (
         "a second rg/grep command builder reappeared — route it through "
         "_grep_rg_fallback instead")
