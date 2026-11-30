@@ -247,6 +247,33 @@ def test_an_organised_id_keyed_sidecar_is_classified_by_memory_id(tmp_path, rmx_
     assert new.get("project_vanished") == GONE_CUT
 
 
+def test_an_organised_apply_waits_on_the_index_lock_and_refuses_when_it_is_held(
+        tmp_path, rmx_home, monkeypatch):
+    """Task 26.7 R8: in an organised dir, `MEMORY.md`, the hook sidecar and the score snapshot
+    are written under one lock on `.memory_index.lock`; the repair writes two of them, so it
+    takes the same lock and refuses -- the sidecar byte-identical -- while another index write
+    holds it. The lock wait is the module's budget knob (`RMX_MEMORY_INDEX_LOCK_S`), test-sized
+    here."""
+    import fcntl
+
+    from refmatrix import memory_index as mi
+
+    d = tmp_path / "org" / "memory"
+    d.mkdir(parents=True)
+    (d / ".memory-layout").write_text(json.dumps({"layout": 1}), encoding="utf-8")
+    _mem(d, "feedback/feedback_derived", title="Derived", body=DERIVED_PROSE,
+         mtype="feedback")
+    _write_sidecar(d, {"feedback_derived": DERIVED_CUT})
+    before = _sidecar_bytes(d)
+    with open(d / mi.LOCK_NAME, "a+") as held:
+        fcntl.flock(held.fileno(), fcntl.LOCK_EX)
+        monkeypatch.setenv("RMX_MEMORY_INDEX_LOCK_S", "0.2")
+        rc, out = _run(d, "--apply")
+    assert rc == 1, out
+    assert mi.LOCK_NAME in out and "untouched" in out, out
+    assert _sidecar_bytes(d) == before
+
+
 # ---- AC-5: a backup that cannot be written refuses the apply -------------------------
 
 def test_unwritable_backup_root_refuses_and_leaves_the_sidecar(memdir, rmx_home):
