@@ -395,7 +395,10 @@ def _ss_render(*, mem_id: str, session: str, repo: Path, message: str | None,
 
 # The graph read's budget on save-state's path when the caller gave no deadline (the CLI's
 # interactive save-state): one attempt, never the library's 60 s x 3 (bsd-267-early B3).
-SS_GRAPH_TIMEOUT_S = 10.0
+# `RMX_SS_GRAPH_TIMEOUT_S` is its knob: the hung test holds it far ABOVE its gate, so a read
+# that ignores the deadline and falls back to this default is still waiting when the daemon
+# resumes (bsd-267 confirm B4: at 10 s it passed under the gate).
+SS_GRAPH_TIMEOUT_S = float(os.environ.get("RMX_SS_GRAPH_TIMEOUT_S") or 10.0)
 
 
 def _ss_index_graph(root: Path, deadline: "float | None",
@@ -449,64 +452,33 @@ def _ss_update_index(memdir: Path, mem_id: str, title: str, hook: str, *,
     with the rest of the old text. Nothing is appended first, so a render the shrink guard,
     the carried prose or a held lock refuses leaves MEMORY.md byte-identical (AC-S4). Then the
     index does not name the new save-state, and the result SAYS so (bsd-267 B2): `unnamed` is
-    its id, `said` the refusal; `rmx save-state` prints it and an MCP caller reads it. Only an
-    organised dir with no memory file at all (the render cannot run) takes 26.3's needle, under
-    the index lock.
+    its id, `said` the refusal; `rmx save-state` prints it and an MCP caller reads it. No line
+    is written around the render, not even where it cannot run (26.3 AC-5 as amended
+    2026-11-30); `finalize_save_state` judges `unnamed` again after its bridge renders.
 
     Returns `{"outcome": written|current|refused|failed|unorganised, "said": <the index
     write's report>, "unnamed": <mem_id>?}`."""
     from refmatrix import memory_layout
     idx = memdir / "MEMORY.md"
-    legacy = f"]({mem_id}.md)"
     organised = memory_layout.is_organised(memdir)
-    if organised:
-        rel = f"{memory_layout.SAVESTATE_FOLDER}/{mem_id}.md"
-        needles = (f"]({rel})", legacy)
-    else:
-        rel = f"{mem_id}.md"
-        needles = (legacy,)
-    line = f"- [{title}]({rel}) — {hook}"
-    # Task 26.7: an organised dir's index is rendered whole from the files (its save-states
-    # pointer names the newest), so no line is appended first: a render the shrink guard
-    # refuses leaves MEMORY.md byte-identical (bsd-267-early S4). An un-organised dir keeps
-    # HEAD's append-then-compact byte for byte (ADR-0005 #marker).
-    #
-    # One exception keeps 26.3 AC-5's needle: an organised dir with NO memory file, where the
-    # render cannot run (`write` never renders an empty dir). There the line is replaced as at
-    # HEAD, under the index lock (R8: the index has one writer at a time).
-    def _needle(lines: list) -> str:
-        out, replaced = [], False
-        for ln in lines:
-            if any(n in ln for n in needles):
-                # Organised: the legacy line and the `savestates/` line are ONE entry, so a
-                # second match is dropped, not duplicated.
-                if not (organised and replaced):
-                    out.append(line)
-                replaced = True
-            else:
-                out.append(ln)
-        if not replaced:
-            out.append(line)
-        return "\n".join(out) + "\n"
-
+    # An organised dir's index is the 19.3 render's alone (task 26.7; 26.3 AC-5 as amended
+    # 2026-11-30, the lead's decision on bsd-267's confirm #b2): nothing is written around it,
+    # so a render that is refused, fails or cannot run (no memory file) leaves MEMORY.md
+    # byte-identical (AC-S4), and the result names the save-state it does not name. The line
+    # replace that ran where the render could not was reached by no production save-state
+    # (`compose_save_state` writes the save-state file first) and is gone.
     if not organised:
+        # HEAD's link, needle and per-line replacement, byte for byte (ADR-0005 #marker).
+        needle = f"]({mem_id}.md)"
+        line = f"- [{title}]({mem_id}.md) — {hook}"
         try:
             lines = idx.read_text().splitlines() if idx.exists() else []
         except OSError:
             lines = []
-        idx.write_text(_needle(lines))
-    elif next(memory_layout.iter_memory_files(memdir), None) is None:
-        from refmatrix import memory_index as _mi_lock
-        fd = _mi_lock._take_lock(memdir, _mi_lock.DEFAULT_LOCK_TIMEOUT_S)
-        if fd is None:
-            print(f"MEMORY.md: could not take {_mi_lock.LOCK_NAME}; the save-state line was "
-                  f"not written", file=sys.stderr)
-        else:
-            try:
-                lines = idx.read_text().splitlines() if idx.exists() else []
-                _mi_lock._atomic_write_text(memdir, "MEMORY.md", _needle(lines))
-            finally:
-                os.close(fd)
+        out = [line if needle in ln else ln for ln in lines]
+        if not any(needle in ln for ln in lines):
+            out.append(line)
+        idx.write_text("\n".join(out) + "\n")
     # Appending is what made the index unusable: it grew one line per memory,
     # past the 200-line cap `MEMORY-RULES.md` sets, and everything beyond that
     # is CUT when the file loads into a session — 234 lines / 34 KB on
@@ -541,14 +513,24 @@ def _ss_update_index(memdir: Path, mem_id: str, title: str, hook: str, *,
               f"{type(exc).__name__}: {exc}", file=sys.stderr)
         report.update(outcome="failed", said=f"{type(exc).__name__}: {exc}")
     if organised:
-        try:
-            named = f"]({rel})" in idx.read_text(errors="replace")
-        except OSError as exc:
-            named = False
-            report["said"] = (report["said"] + f"\ncould not read {idx}: {exc}").strip()
+        named, why = _ss_index_names(memdir, mem_id)
+        if why:
+            report["said"] = (report["said"] + f"\n{why}").strip()
         if not named:
             report["unnamed"] = mem_id
     return report
+
+
+def _ss_index_names(memdir: Path, mem_id: str) -> "tuple[bool, str]":
+    """`(named, why)`: whether an organised MEMORY.md links this save-state
+    (`](savestates/<id>.md)`, the pointer naming the newest), and why it could not tell. One
+    judge for `_ss_update_index` and for `finalize_save_state` after the bridge."""
+    from refmatrix import memory_layout
+    rel = f"{memory_layout.SAVESTATE_FOLDER}/{mem_id}.md"
+    try:
+        return f"]({rel})" in (memdir / "MEMORY.md").read_text(errors="replace"), ""
+    except OSError as exc:
+        return False, f"could not read {memdir / 'MEMORY.md'}: {exc}"
 
 
 _WEAK_VERBS = ("push", "checkout", "switch")
@@ -874,6 +856,12 @@ def finalize_save_state(s, root: Path, result: dict, *, repo: Path,
             # SessionStart `--detach` catch-up), not just save-state. Its
             # counts ride back here for the caller to print.
             out["embed"] = (out["sync"] or {}).get("embed")
+            # bsd-267 confirm MEH: the bridge renders the index again, from the store it just
+            # wrote; when that render names the save-state, the compose step's `unnamed` is stale.
+            index = result.get("index") or {}
+            if index.get("unnamed") and _ss_index_names(Path(memdir), index["unnamed"])[0]:
+                index.pop("unnamed")
+                index["outcome"] = "written by the bridge"
     if lint:
         lint_py = Path.home() / "claude_tools" / "gmd" / "lint.py"
         target = result.get("target")

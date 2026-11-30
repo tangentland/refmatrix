@@ -1667,8 +1667,11 @@ class Refusal(NamedTuple):
     command: "str | None" = None
 
 
-# THE refusals of `_write_organised`. Every row with a command is triggered and its printed
-# command run as printed by tests/test_memory_index.py::test_every_refusal_remedy_runs_as_printed.
+# THE refusals of the index write (`write`, `_write_organised`). Every row with a command is
+# triggered and its printed command run as printed by
+# tests/test_memory_index.py::test_every_refusal_remedy_runs_as_printed, and an ast census
+# (test_every_refusal_of_the_index_write_goes_through_the_table) holds every refusal to this
+# table (bsd-267 confirm B5).
 REFUSALS = {
     "prose-share": Refusal(
         "the carried hand-written prose ({prose} prose lines, {block} chars) leaves less than "
@@ -1684,6 +1687,8 @@ REFUSALS = {
     "lock": Refusal(
         "could not take {lock} within {wait:.1f}s (another index write holds it); {hooks} and "
         "{scores} also untouched"),
+    # `write`'s, before either render: an empty dir is never rendered (2026-09-16).
+    "empty": Refusal("no memory files found under {memdir}"),
 }
 
 
@@ -1877,9 +1882,7 @@ def write(memdir: Path, *, max_lines: int = MAX_LINES,
     # every entry. Found by `test_update_index_replaces_not_duplicates`, which
     # exercises exactly that shape (2026-09-16).
     if not entries:
-        print(f"{INDEX_NAME}: no memory files found under {memdir}; "
-              f"index left untouched", file=out)
-        return 0
+        return _refuse(out, "empty", memdir=memdir)
     if memory_layout.is_organised(memdir):
         return _write_organised(memdir, entries, max_lines=max_lines,
                                 max_chars=max_chars, out=out, graph=graph,
