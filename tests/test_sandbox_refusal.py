@@ -227,6 +227,7 @@ def test_inner_probes_on_registered_store_roots_fail(pytester):
     _assert_refused(result, _new_touches(before), names)
 
 
+@pytest.mark.repo_guard
 def test_record_only_connect_is_gone():
     """R3: 'The record-only `_recording_connect` is replaced by it.'"""
     src = (_REPO / "tests" / "conftest.py").read_text()

@@ -97,6 +97,7 @@ IMPRESSION_FILES = ["IMPRESSIONS.md", "IMPRESSION_ANCHORS.md"]
 WINDOW_CAP = 50
 
 
+@pytest.mark.repo_guard
 @pytest.mark.parametrize("name", IMPRESSION_FILES)
 def test_the_two_parsers_agree_on_the_ledger_that_exposed_this(name):
     """The regression that started it: the lint's anchor set and the store's
@@ -132,6 +133,7 @@ def _over_cap(text: str, cap: int = WINDOW_CAP) -> bool:
     return len(text.splitlines()) > cap
 
 
+@pytest.mark.repo_guard
 def test_impressions_window_is_under_its_cap():
     """F7: every run reads the whole window, so the file is the cap (50 lines,
     `wc -l`). The guard is shown able to fail on a planted 51-line text."""
@@ -151,6 +153,7 @@ def _anchor_problems(text: str) -> list[str]:
     return bad
 
 
+@pytest.mark.repo_guard
 def test_register_lines_carry_one_id_and_no_id_is_in_both_files():
     planted = "- `imp-a` -> [[m#imp-a]]. {#imp-a} {#imp-b}\n"
     assert _anchor_problems(planted), "a packed line must fail"

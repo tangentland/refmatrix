@@ -421,6 +421,7 @@ def _commit(proj, env, files: dict, message: str):
     return ["git", "commit", "-m", message]
 
 
+@pytest.mark.repo_guard
 @pytest.mark.parametrize("cs", list(_AC7))
 def test_builtin(cs):
     """AC-7 (D5). Through the generated hook, so through `rmx rules check`, in a sandbox
@@ -556,6 +557,7 @@ _TABLE = {
 }
 
 
+@pytest.mark.repo_guard
 @pytest.mark.parametrize("uid", list(_TABLE))
 def test_first_checks_table(uid):
     """#checks. Each of the eleven checks is one unit file in its layer (T `templates/checks/`,
@@ -651,6 +653,7 @@ def test_check_rows(no_check_pp):
 
 # ---- AC-9: measured before window 2 ---------------------------------------------------------
 
+@pytest.mark.repo_guard
 def test_replay_record():
     """AC-9 (D6, L295 (4)). `workflow/measurements/instruction-check-replay.md` is GMD and
     names each of the eleven checks with the commits or merges scanned, the failures and a
@@ -679,6 +682,7 @@ def _rule_has_paths(text: str) -> bool:
     return re.search(r"(?m)^paths:\s*\S", head) is not None
 
 
+@pytest.mark.repo_guard
 @pytest.mark.xfail(strict=True, reason="bug-399")
 def test_registry_rule_waits_for_window_two():
     """AC-13 (ADR-0007 #removal-order, L234). `.claude/rules/bug-registry.md` takes `paths:`
@@ -773,6 +777,7 @@ def _install_gmd_lint(proj: Path) -> None:
 _GOOD_DOC = '---\ngmd: "0.1"\nid: i1e-b2-doc\ntitle: "B2"\ntags: [t]\n---\n\n# B2 {#root}\n\nok\n'
 
 
+@pytest.mark.repo_guard
 @pytest.mark.parametrize("case", ["no-interpreter", "origin-venv-eval", "two-hop-origin"])
 def test_gmd_lint_in_a_clone(case, tmp_path, no_check_pp):
     """i1e-r1-B2 (L323 (1)). A clone has no `.venv-eval`. `no-interpreter`: a lint-scope commit

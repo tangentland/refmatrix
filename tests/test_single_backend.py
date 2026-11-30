@@ -541,6 +541,7 @@ def test_the_allow_list_entries_each_carry_a_reason_and_an_owner():
     assert all(v.strip() for v in EXCLUDED_FILES.values())
 
 
+@pytest.mark.repo_guard
 def test_no_sqlite_backend_trace_outside_the_bus_the_refusal_and_the_allow_list():
     """AC-3. At the base this lists every site GREEN deletes (src/, scripts/, eval/**/*.py);
     test-side sites were removed by RED."""

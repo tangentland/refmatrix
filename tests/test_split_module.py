@@ -221,6 +221,7 @@ _PROBES = [
 ]
 
 
+@pytest.mark.repo_guard
 @pytest.mark.parametrize("name,argv,reader", _PROBES, ids=[p[0] for p in _PROBES])
 def test_a_patch_on_refmatrix_cli_reaches_the_moved_command(tmp_path, monkeypatch, name, argv,
                                                             reader):

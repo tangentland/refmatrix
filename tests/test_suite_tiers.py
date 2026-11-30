@@ -141,6 +141,7 @@ _REAL_HOME_DEVTREE = ("test_grep_learning_replay.py", "test_bug179_anchor_parity
                       "test_repo_hooks_in_sync.py")
 
 
+@pytest.mark.repo_guard
 @pytest.mark.parametrize("name", _SANDBOX_SELF_TESTS + _REAL_HOME_DEVTREE, ids=lambda v: v)
 def test_real_home_readers_are_devtree_except_the_sandbox_self_tests(name):
     """Ruling L192 (1). Every file here reads the real home (checked, so a file that stops
@@ -356,6 +357,7 @@ def test_no_fixture_file_matches_pytests_default_test_patterns():
     assert hits == [], f"fixture files pytest would collect: {hits}"
 
 
+@pytest.mark.repo_guard
 def test_norecursedirs_keeps_a_planted_test_file_out_of_the_plain_collection(tmp_path):
     """task-29.4 #r1-fixtures: `[tool.pytest.ini_options]` `norecursedirs` holds `fixtures` and
     `sandbox_site`, so a `test_*.py` dropped under either is not collected by the plain

@@ -82,6 +82,7 @@ def test_tally_on_the_committed_ledger():
     assert total > 0
 
 
+@pytest.mark.repo_guard
 def test_committed_ledgers_carry_prior_reach_and_class_after_question():
     for name in ("OPEN.md", "CLOSED.md"):
         header = next(l for l in (LEDGER_DIR / name).read_text().splitlines()
@@ -131,6 +132,7 @@ def _plant_rows(tmp_path: Path, *builders) -> tuple[Path, Path]:
     return o, c
 
 
+@pytest.mark.repo_guard
 @pytest.mark.parametrize("case,over", [
     ("empty-cell", {"question": ""}),
     ("dash", {"question": "-"}),
@@ -161,6 +163,7 @@ def test_tally_refuses_a_bad_row(tmp_path, case, over):
     assert "plant-x1" in r.stderr, (case, r.stderr)
 
 
+@pytest.mark.repo_guard
 def test_tally_accepts_a_planted_good_row(tmp_path):
     """The planted rows above fail for their cell, not for being planted."""
     o, c = _plant_rows(tmp_path, _row())
@@ -168,6 +171,7 @@ def test_tally_accepts_a_planted_good_row(tmp_path):
     assert r.returncode == 0, r.stderr
 
 
+@pytest.mark.repo_guard
 def test_pending_m7_is_counted_not_refused(tmp_path):
     base = _class_counts(_run(LEDGER_DIR / "OPEN.md",
                               LEDGER_DIR / "CLOSED.md").stdout)
@@ -181,6 +185,7 @@ def test_pending_m7_is_counted_not_refused(tmp_path):
         {k: v for k, v in base.items() if k != "pending"}
 
 
+@pytest.mark.repo_guard
 def test_class_tally_matches_a_planted_table(tmp_path):
     """Each M7 class read from its column, over BULLSHIT-level and GATE rows only."""
     def r(**kw):

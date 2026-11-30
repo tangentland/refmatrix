@@ -153,14 +153,17 @@ def member_census(pkg: Path) -> "list[str]":
     return bad
 
 
+@pytest.mark.repo_guard
 def test_l1_nothing_outside_the_cli_imports_it():
     assert l1_census(SRC, L1_ALLOWED) == []
 
 
+@pytest.mark.repo_guard
 def test_l2_the_engine_imports_of_verbs_do_not_rise():
     assert l2_census(SRC, L2_RATCHET) == []
 
 
+@pytest.mark.repo_guard
 def test_a_member_reads_the_core_late_and_holds_no_global():
     assert member_census(SRC / "cli") == []
 
@@ -182,6 +185,7 @@ _BASE = {
 }
 
 
+@pytest.mark.repo_guard
 @pytest.mark.parametrize("label,files,allowed,want", [
     ("a third importer", {"store.py": "def c():\n    from refmatrix import cli\n"},
      L1_ALLOWED, "store.py:2: imports refmatrix.cli"),

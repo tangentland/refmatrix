@@ -53,6 +53,7 @@ def _floor_interpreter():
     return None, (major, minor)
 
 
+@pytest.mark.repo_guard
 def test_every_src_module_compiles_on_the_declared_floor():
     exe, floor = _floor_interpreter()
     if exe is None:

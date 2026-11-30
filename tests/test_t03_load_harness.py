@@ -29,6 +29,7 @@ def _h():
     return mod
 
 
+@pytest.mark.repo_guard
 def test_the_load_list_is_stage_0s_top25_frozen():
     """`#t0-3-r0`: the 25 files of `task-29.4-r0-durations#top25`, in that order."""
     text = R0_SUMMARY.read_text()

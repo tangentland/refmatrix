@@ -164,6 +164,7 @@ def test_the_hooks_pin_is_decided_the_way_the_hooks_test_decides_it(pytestconfig
     assert set(build(checkout)) == set(HOOKS_PINS)
 
 
+@pytest.mark.repo_guard
 def test_every_pin_is_its_tests_own_reason_verbatim(pytestconfig, tmp_path):
     """R1.2: with every condition true, the builder pins exactly the hooks nodeid (stage 2
     retired the 18 venv pins, `#t0-2-bug253`), and its value is a `reason="…"` string literal

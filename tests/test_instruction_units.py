@@ -999,6 +999,7 @@ def effort_line_problems(brief: str, profile: str) -> "list[str]":
                   if not any(role in c and all(w in c for w in words) for c in clauses)]
 
 
+@pytest.mark.repo_guard
 @pytest.mark.parametrize("plant", [None, "drop-runner", "drop-item", "drop-pointer"])
 def test_brief_checklist_names_effort_by_role(plant):
     """agent-defs (L362, L363; the fold): the brief skill's checklist names the agent type and
@@ -1819,6 +1820,7 @@ def _pointer_section(text: str, how: str) -> "str | None":
     return before[before.rfind("{#") + 1:] if "{#" in before else before
 
 
+@pytest.mark.repo_guard
 @pytest.mark.parametrize("site", sorted(_POINTERS))
 def test_rule_sources_point_at_their_skill(site):
     """task-I1.d AC-7 (#sources): after AC-1 to AC-5, each place the procedure was stated keeps
@@ -3217,6 +3219,7 @@ def _planted_record(drop: str = "", hits_without_verdict: str = "") -> str:
     return "\n".join(parts)
 
 
+@pytest.mark.repo_guard
 @pytest.mark.parametrize("case", ["record", "planted-good", "planted-missing-unit",
                                   "planted-hit-without-verdict"])
 def test_replay_record_covers_first_denies(case):

@@ -288,6 +288,7 @@ def test_session_start_guardrail_entry_is_not_silenced(tmp_path):
     assert guard[0].lstrip().startswith("if [ -d")
 
 
+@pytest.mark.repo_guard
 def test_hand_docs_teach_the_canonical_bridge_command():
     for rel in (".claude/agents/ch-bsd.md", ".claude/p20-0/README.md",
                 ".claude/p20-0/compile_guardrails.py"):
