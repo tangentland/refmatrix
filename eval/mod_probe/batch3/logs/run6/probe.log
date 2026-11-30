@@ -1,0 +1,17 @@
+2026-11-30T00:52:11.492Z overlay read type=string len=54
+2026-11-30T00:52:11.494Z agent.register OK result={"agent":"rp6:regagent"}
+2026-11-30T00:52:11.515Z agent.offer agent=claude source=built-in
+2026-11-30T00:52:11.515Z agent.offer agent=Explore source=built-in
+2026-11-30T00:52:11.515Z agent.offer agent=general-purpose source=built-in
+2026-11-30T00:52:11.516Z agent.offer agent=ovagent source=projectSettings
+2026-11-30T00:52:11.516Z agent.offer agent=Plan source=built-in
+2026-11-30T00:52:11.516Z agent.offer agent=rp6:regagent source=plugin
+2026-11-30T00:52:11.516Z agent.offer agent=statusline-setup source=built-in
+2026-11-30T00:52:11.516Z agent.offer agent=web-fetch source=built-in
+2026-11-30T00:52:13.135Z skill.prompt skill=rp6:ovskill agentId=MAIN source=plugin pluginName=rp6 ekeys=skill,text,frontmatter,source,pluginName,path
+2026-11-30T00:52:14.453Z skill.prompt skill=ovskill agentId=MAIN source=projectSettings pluginName=undefined ekeys=skill,text,frontmatter,source,path
+2026-11-30T00:52:15.836Z agent.spawn type=ovagent ekeys=tool_use_id,prompt,description,subagentType,provider,model,parentModel,permissionMode,background,fork,name,cwd
+2026-11-30T00:52:15.847Z skill.prompt skill=rp6:ovskill agentId=MAIN source=plugin pluginName=rp6 ekeys=skill,text,frontmatter,source,pluginName,path
+2026-11-30T00:52:22.163Z agent.spawn type=rp6:regagent ekeys=tool_use_id,prompt,description,subagentType,provider,model,parentModel,permissionMode,background,fork,name,cwd
+2026-11-30T00:52:22.168Z skill.prompt skill=projskill agentId=MAIN source=projectSettings pluginName=undefined ekeys=skill,text,frontmatter,source,path
+# filtered: 80 repeated agent.offer rows dropped (the same eight agents are offered before every model request); skill.prompt text heads dropped

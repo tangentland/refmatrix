@@ -1,7 +1,7 @@
 ---
 gmd: "0.1"
 id: task-24.6-context-and-observation
-title: "Task 24.6: context and observation move into the engine as a second transport — prompt.submit carries scan and recall, tool.call observes every tool with its result through one tool-event builder, turn.complete replaces the Stop entries, tool.check carries the compiled table; a shell entry stands down by class only where the mod's event is shown to fire"
+title: "Task 24.6: context and observation move into the engine as a second transport — prompt.submit carries scan and recall, tool.call observes every tool with its result through one tool-event builder, turn.complete replaces the Stop entries, tool.check carries the compiled table, a session log keeps what the ring leaves out; a shell entry stands down by class only where the mod's event is shown to fire"
 tags: [task, plan-24, mod, hooks, context, observation, stm, fallback, instructions]
 metadata:
   node_type: task
@@ -13,8 +13,10 @@ metadata:
 # Task 24.6: context and observation move in {#root}
 
 > Plan: [[plan-24-mod-transport]]
-> Status: Drafting until the user approves plan-24. Re-specified 2026-11-29 ([[#cut]]); the r7
-> text is at master `0044a4e3`.
+> Status: Drafting; approval is the user's. The user's answers are applied (L361: Q132, Q138,
+> Q139). Open: re-probe rows 5, 6, 7, 19, 20 and 24 (AC-7); in R9 the 65,536-byte cap and the
+> `call_text` action are this spec's choices, not the user's words. Re-specified 2026-11-29
+> ([[#cut]]); the r7 text is at master `0044a4e3`.
 > Depends on: [[task-24.2a-hook-verbs-explicit-session]] (every verb called here),
 > [[task-24.5-mod-core]] (handshake, routing, outbox, the agent map),
 > [[task-24.4-generated-mod-surface]] (the generated hook arguments and prefilter).
@@ -30,6 +32,7 @@ rel: derives-from -> [[plan-24-mod-transport#reprobe]]
 rel: derives-from -> [[spec-alignment-2026-11-26-reports#rows-14-16]]
 rel: related-to -> [[task-U1-use-observations#d2c]]
 rel: related-to -> [[feedback_install_hooks_no_claude_reaps]]
+rel: related-to -> [[feedback_no_raw_prompts_in_public_repo]]
 
 ## Why {#why}
 
@@ -54,7 +57,7 @@ nothing. {#why-lead}
 | Stop: `sync --flush-queue`, `focus hook --event say`, `focus summarize --promote`; SubagentStop: flush | `turn.complete`: main loop: `rmx_focus_observe(say, text=e.answer)`, `rmx_focus(summarize, promote=True)`, `rmx_sync(flush)`; with `agentId`: `rmx_sync(flush)` | `stop` |
 | PreToolUse / PostToolUse dispatcher: `rmx rules fire --event …` behind its shell prefilter | `tool.check` and `tool.call`'s post half: the generated TS prefilter, then `rmx_rules_fire` ([[#r6]]) | `rules`, off until [[#r6]]'s probes read |
 | SubagentStart dispatcher (I1.g, window 2) | none: `agent.spawn` cannot key the once-ledger before the agent exists; the mod reads `agent.spawn` only for the agent map (24.5 R2) | — |
-| C1's entries (`handoff gate / pulled / remind`, SessionStart `recall-state --handoff`, the PreCompact save or `handoff precompact`) and 10.3's marker entries | none ([[plan-24-mod-transport#q-handoff]]) | — |
+| C1's entries (`handoff gate / pulled / remind`, SessionStart `recall-state --handoff`, the PreCompact save or `handoff precompact`) and 10.3's marker entries | none: they stay shell entries (L361, Q139) | — |
 | SessionStart: `focus hook --event session-start`, `memory recall --session-start`, `focus context` on resume, `curator status`, the flush, the PRIMER regeneration, the memory bridge (`ingest-gmd --as-memory --detach`), `rules fire --event SessionStart` | none: a `prompt.context` block is shared with every subagent, which would repeat I1.g's block; the PRIMER is `CLAUDE.md`'s import and the bridge is a memory path | — |
 | InstructionsLoaded `rules loaded`; a Stop check entry once I1.e's Stop trigger is installed (re-probe row 18); the hand-written `.claude/hooks/*`; the user-global grep hooks; p20-0 | none | — |
 
@@ -66,7 +69,7 @@ nothing. {#why-lead}
 | d2 | Arguments and budgets are the generated ones: `--k 12 --scope both --pack`, `--max-tokens 2000`, the timeouts and the recorded flags (`scan_prompt`, `memory_hooks`, `composite_every`, `stop_promote`) come from the ONE table `hooks.py` renders, emitted for the mod by `modgen` (24.4 R1). No `userConfig` field repeats one | the r7 text had `recall_k` 5 against the generated 12; two sources drift |
 | d3 | What was delivered is the VERB's knowledge: the composite's sent marker and the `.emitted/` ledger, reset by 10.3's marker. The mod keeps no delivered set in `$.state` and passes no `skip_block_shas` | a second set is never reset at compaction ([[refmatrix/adr-0007-instruction-architecture#once]]) |
 | d4 | On the mod path the push is a verb call that says so: with `caller.hook_event = "UserPromptSubmit"`, `rmx_scan_prompt` and `rmx_memory_recall` write 31.5's capture row, apply U1's held-out arm and emit the delivered events exactly as the CLI emitters do (24.2a R4). A verb call with no `hook_event` still writes no capture | 31.5 AC-0-11 pins "a verb call writes no capture"; without this the capture, the held-out arm and `cue` go dark on the mod |
-| d5 | ONE ring policy on both transports: Agent, Task, SendMessage and `mcp__*` calls are recorded by name only (U1 D2c, L255) | [[plan-24-mod-transport#q-ring]] |
+| d5 | ONE ring policy on both transports: Agent, Task, SendMessage and `mcp__*` calls are recorded by tool name only (U1 D2c, L255). The mod also keeps each such call's full text in a session log keyed by `tool_use_id` ([[#r9]]) | the user, L361 (Q138): "I assume the ring holds a reference key that can be used for efficient log lookup/access" |
 | d6 | A tool call seen by both transports is recorded once: the observe is idempotent by `tool_use_id` (24.2a R3), which the hook envelope and the mod event both carry, as the same string ([[plan-24-mod-transport#reprobe]] row 25) | the stand-down is then an economy, not what keeps the ring single |
 | d7 | Engine writes go to the daemon on every call; a failed observe is an outbox entry (24.5), never a failed tool call; `$.state` holds no STM | 24.5 d7 |
 | d8 | The stand-down marker is `$.env.set("RMX_MOD_LIVE", "<epoch s>")` and `RMX_MOD_EVENTS` (the class list), set first in `session.start` and refreshed every 10 s by its own timer; the guard window is 45 s. The generated guard tests `[ -n "$RMX_MOD_LIVE" ]` before it calls `date`, so a session without the mod pays nothing | a dead mod must hand the events back within a minute; the dispatcher's miss path is held to 10 ms ([[refmatrix/adr-0007-instruction-architecture#dispatcher-cost]]) |
@@ -116,14 +119,14 @@ nothing. {#why-lead}
      verdict. The mod never returns `allow` of its own
      ([[refmatrix/adr-0007-instruction-architecture#dispatcher-allow]]).
    - **Every failure allows, counted:** a verb error, a busy daemon or a timeout returns
-     `next(e)`, adds one to `refmatrix.health`'s failure count (24.5 R5), and is said at once
+     `next(e)`, adds one to `rmx.health`'s failure count (24.5 R5), and is said at once
      on the status line and in one transcript line
      ([[refmatrix/adr-0007-instruction-architecture#dispatcher-failure]]).
    - **On or off:** `rules` joins `RMX_MOD_EVENTS`, and the shell dispatcher takes the guard,
      only when [[plan-24-mod-transport#reprobe]] rows 5 (background, fork, teammate,
      interactive), 6 (`ask`) and 7 (context with no decision) all read yes. Until then this
-     leg is built, tested and off, and exactly one path enforces
-     ([[plan-24-mod-transport#q-check]]).
+     leg is built, tested and off, and exactly one path enforces (the user, L361, Q132:
+     "After rows 5-7 pass").
 7. **R7, the stand-down (d8 to d10).** `hooks.py` gains `MOD_GUARD(event_class)`, prefixed to
    the moved entries when `mod_guard` is recorded: `[ -n "${RMX_MOD_LIVE:-}" ] && [ $(( $(date
    +%s) - RMX_MOD_LIVE )) -lt 45 ] && case ",${RMX_MOD_EVENTS:-}," in *,<class>,*) exit 0;;
@@ -138,6 +141,23 @@ nothing. {#why-lead}
    (`scan-prompt`, `curator status`, the PRIMER regeneration) go through `hooks._counted`
    like the four capture commands: counted in `hook_failures.jsonl`, said at the next
    SessionStart. No `hooks.stderr.log`. {#r8}
+9. **R9, the call log (plan D12; L361, Q138).** The ring row of an Agent, Task, SendMessage or
+   `mcp__*` call holds the tool name and its `tool_use_id` (d5, R4), never its text. On the mod
+   path the `tool-pre` observe ALSO appends that call's full text (an Agent or Task `prompt`,
+   a SendMessage `message`, an MCP call's string arguments), capped at 65,536 bytes per call
+   with `truncated` and the full length recorded, to the session log
+   `stm/<session>.calls.log`, and one line `tool_use_id offset length` to its index
+   `stm/<session>.calls.idx`. {#r9}
+   - ONE writer, `stm.call_log_append`, once per `tool_use_id`; ONE reader,
+     `stm.call_log_get(session, tool_use_id)`, which reads the index and seeks to the record.
+     It never scans the log.
+   - Read on demand only: `rmx_focus(action="call_text", tool_use_id=…)` and its CLI twin.
+   - Never injected and never an input: scan, recall, the composite, topics, `summarize`,
+     digests, save-state and the handoff do not open it. A guard test over `src/` holds that
+     the reader has one caller, and fails on a planted second one.
+   - The log is runtime state beside the ring, reaped with it, never committed
+     ([[feedback_no_raw_prompts_in_public_repo]]). The shell twin writes no log: U1 D2c stands
+     unchanged on that path.
 
 ## Acceptance criteria {#acceptance}
 
@@ -172,11 +192,19 @@ nothing. {#why-lead}
 9. **AC-9, through the engine.** In a scratch project with `--plugin-dir mod` and a test
    store: one prompt, one tool call and one subagent tool call leave ring events under the
    session id `$.session.id()` gave. {#ac-9}
+10. **AC-10 (R9).** An Agent call observed under a mod caller leaves a ring event with the tool
+    name and `tool_use_id` and no prompt, and `call_text` for that id returns the prompt; a
+    70,000-byte prompt comes back as 65,536 bytes with `truncated` and its full length; a
+    second `tool-pre` for the id appends nothing; with every earlier record of the log
+    overwritten by junk bytes the get for a later id still answers (it did not scan); the same
+    envelope through the shell twin writes no log; a code word that is only in the prompt is
+    absent from `summarize`'s digest and from the next prompt's context; the guard fails on its
+    planted reader. {#ac-10}
 
 ## Tests and files {#files}
 
 Tests extend the feature files (`tests/test_hooks.py` and its siblings for the render and the
-guard, the STM ring tests for R4, the instruction dispatcher's tests for R6) and
+guard, the STM ring tests for R4 and R9, the instruction dispatcher's tests for R6) and
 `mod/tests/*.test.ts`; daemon behaviour runs on a real test daemon, never a patched `call`.
 Re-applying the live hooks follows [[feedback_install_hooks_no_claude_reaps]]: back up
 `settings.json`, `--apply`, diff. {#test-strategy}
@@ -184,7 +212,8 @@ Re-applying the live hooks follows [[feedback_install_hooks_no_claude_reaps]]: b
 | file | change |
 |---|---|
 | `mod/src/context.ts`, `observe.ts`, `stop.ts`, `rules.ts`, `standdown.ts`, `index.ts` | R1 to R3, R5 to R7 |
-| `src/refmatrix/stm.py`, `refmatrix.cli` (the member holding `focus hook`) | the builder (R4) |
+| `src/refmatrix/stm.py`, `refmatrix.cli` (the member holding `focus hook`) | the builder (R4); the call log's writer and reader (R9) |
+| `src/refmatrix/verbs.py` | `rmx_focus` action `call_text` and its `CLI_ACTIONS` twin (R9) |
 | `src/refmatrix/hooks.py` | `MOD_GUARD`, the `mod_guard` option, `_counted` on the three masked entries (R7, R8) |
 | `.claude/settings.json`, `.claude/rmx-hooks.json` | regenerated by `rmx install-hooks --apply`, at the user's window |
 
@@ -195,11 +224,11 @@ rel: derives-from -> [[spec-alignment-2026-11-26-reports#rows-14-16]]
 | r7 item | why it left | where it is now |
 |---|---|---|
 | `tool.check` removed as scope creep (r2 s9) | ADR 0007 made it the transport of the compiled table | [[#r6]] |
-| `refmatrix.injected`, `skip_block_shas`; `refmatrix.delivered`, `mentions`, `result_mentions` | a second delivered set (d3); the result-mention leg belongs to 21.5 phase B, frozen | row 18 |
-| the `refmatrix:memory` section, the `prompt.context` block, `classic.SessionStart` handling | always-on text outside ADR 0007 `#always-on`; a shared block repeats I1.g's | row 18 |
+| `refmatrix.injected`, `skip_block_shas`; `refmatrix.delivered`, `mentions`, `result_mentions` | a second delivered set (d3); the result-mention leg belongs to 21.5 phase B, frozen | the mod work |
+| the `refmatrix:memory` section, the `prompt.context` block, `classic.SessionStart` handling | always-on text outside ADR 0007 `#always-on`; a shared block repeats I1.g's | the mod work |
 | the `agent.spawn` brief (d17, R12, AC-13) | I1.g delivers agent-start context by SubagentStart, verified for foreground, background and fork (P9) | I1.g |
-| reasoning capture by `session.append` (d13, d14, R5, AC-9, AC-10) | a new feature, not a transport | row 18 |
-| `session.compact` (d12, R11, AC-11) | C1 replaced "promote then save-state"; [[plan-24-mod-transport#q-handoff]] | row 18 |
+| reasoning capture by `session.append` (d13, d14, R5, AC-9, AC-10) | a new feature, not a transport | the mod work |
+| `session.compact` (d12, R11, AC-11) | C1 replaced "promote then save-state"; the handoff entries stay shell (L361, Q139) | the mod work |
 | `hooks.stderr.log` (d11) | a second failure surface beside `hook_failures.jsonl` (I1.b3) | [[#r8]] |
 | `userConfig` knobs for k, scope, tokens, timeouts | d2 | 24.4 R1 |
 | 24.0's "after window opens" (R10) | 24.0 is two harness runs | [[task-24.0-hook-cost-baseline]] |

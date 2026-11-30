@@ -13,9 +13,9 @@ metadata:
 # Task 24.0: the hook-cost baseline {#root}
 
 > Plan: [[plan-24-mod-transport]]
-> Status: Drafting until the user approves plan-24. Re-specified 2026-11-29 ([[#cut]]) on
-> [[plan-24-mod-transport#q-240]] option (a); the r2 text (an entry module that stamps every
-> `rmx` process, two 7-day windows) is at master `0044a4e3` and returns if the user chooses (b).
+> Status: Drafting; approval is the user's. The user's answer is applied (L361: Q135 = a).
+> Open: nothing. Re-specified 2026-11-29 ([[#cut]]); the r2 text (an entry module that stamps
+> every `rmx` process, two 7-day windows) is at master `0044a4e3`.
 > Depends on: window 2 installed (the hook set the mod replaces). Nothing waits on this task.
 > Critical path (L357): no (`eval/` and a report; no `src/`).
 

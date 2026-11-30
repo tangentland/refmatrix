@@ -1,7 +1,7 @@
 ---
 gmd: "0.1"
 id: task-24.2-daemon-verb-host-http
-title: "Task 24.2: the in-daemon verb host and the per-store HTTP socket rmxd-http.sock — verbs only, run in-process without a self-dial, on bounded lanes of their own, with a required session, a 25 s synchronous budget and submit-then-poll for longer verbs"
+title: "Task 24.2: the in-daemon verb host and the per-store HTTP socket rmxd-http.sock — verbs only, run in-process without a self-dial, on bounded lanes of their own, with a required session, a 25 s synchronous budget, submit-then-poll for longer verbs, and idempotency keys settled in the write's own transaction"
 tags: [task, plan-24, daemon, http, verbs, mod, transport]
 metadata:
   node_type: task
@@ -13,10 +13,12 @@ metadata:
 # Task 24.2: the in-daemon verb host and `rmxd-http.sock` {#root}
 
 > Plan: [[plan-24-mod-transport]]
-> Status: Drafting until the user approves plan-24 (spec written 2026-10-20; amended
-> 2026-11-29, [[#rev-2026-11-29]]; the r5 text is at master `0044a4e3`).
+> Status: Drafting; approval is the user's. The user's answer is applied (L361: Q136 = b).
+> Open: the ADR of d12 is not written yet; re-probe row 21 (the 30 s abort on 2.1.332). Spec
+> written 2026-10-20; amended 2026-11-29 ([[#rev-2026-11-29]]); the r5 text is at master
+> `0044a4e3`.
 > Depends on: [[task-24.2a-hook-verbs-explicit-session]] (the `Caller` context, `@verb` fields,
-> the census of writes), [[task-24.1-store-runtime-identity]] (the identity file this task
+> the write classes), [[task-24.1-store-runtime-identity]] (the identity file this task
 > completes).
 > Feeds: 24.3 (reuses `httpsock`), 24.4 (routes generated from the same `VERBS`), 24.5.
 > Critical path (L357): yes (daemon write path). An ADR comes first (d12).
@@ -56,7 +58,9 @@ execution path of its own. {#why-lead}
 | d7 | A request naming another store is refused 400 `VerbArgsError` ("use that store's socket") | a host serving other stores would open their writer in-process |
 | d8 | `snapshot_read` in-host goes THROUGH `dispatch`, with the same in-flight entry, deadline drop and fast-exit check as an op; `local_write` in-host raises `VerbError` | one execution path for everything that touches the store in-process |
 | d9 | The CLI gets one generic twin, `rmx verb run <name> [--session S] [--json]`, reading args JSON on stdin and sharing the host's request handler | D4's absent path spawns the PROJECT's rmx with exactly the host's semantics |
-| d10 | **A write is confirmed by its class, and the host keeps no key ledger.** `natural`: running it again is safe, so a lost answer is answered by running it again. A stored field (`tool_use_id`): the verb skips the duplicate. `None`: not confirmable, so a lost answer is `NotConfirmed`, said to the caller and never re-run by host or client | 24.2a R14's census; [[plan-24-mod-transport#q-keys]]. The r5 design (an `idempotency_keys` catalog table written in the effect's transaction and to `facts.log`) is specified only for an action the census marks `needs-key` |
+| d10 | A write carrying `idempotency_key` is applied at most once, and the key is SETTLED ATOMICALLY WITH THE EFFECT, by the write's declared class (24.2a R14). `"transaction"` (catalog writes): the key and its result go into an `idempotency_keys` table inside the SAME DuckDB transaction as the write, so after a crash "key present" means landed and "key absent" means safe to re-run. A stored field (`tool_use_id`, or the key itself in a ring or JSONL record): the verb skips a record whose field is present. `"natural"`: the verb simply runs. `None`, not confirmable: a durable `pending` marker is fsynced before the write, and a key still pending after a restart answers `NotConfirmed`, never a re-run | the user, L361 (Q136 = b): the table is built here; the move to the mod is one-way, so a DDL change is expected (plan D9). A job lives in memory, so after a fast-exit only the key can say whether a write happened |
+| d10b | The key table is a CATALOG fact like every other: its DDL is in `duckdb_catalog.CATALOG_DDL`, and every key write is ALSO a `facts.log` event of kind `idempotency`, carried in the EFFECT'S OWN post-commit `_log_events` batch. So the key and the effect are in the log together or absent together, `rebuild_index_from_log` restores keys, `dump_catalog_to_log` emits the keys still inside retention, and a replica merge keeps one row per key | a key that a rebuild loses would let a replayed write land twice |
+| d10c | Every SUBMITTED write carries an `idempotency_key`; a submit of a `writes` action without one is 400. While a keyed request runs, a second with its key answers 425 `InFlight` from an in-memory reservation | after a restart only the key can settle a lost job; two copies of one write must not run side by side |
 | d11 | The global store's daemon does not bind `rmxd-http.sock` | its verbs are served by the hub (24.3) |
 | d12 | An ADR records the two-tier verb host, authored by ch-architect before this task is built, under the next free number (0005 to 0007 are taken) | the daemon gains a second public surface and five lanes: an architectural decision |
 
@@ -77,7 +81,7 @@ execution path of its own. {#why-lead}
    the daemon keeps serving line-JSON. `http_socket_bytes` is recorded on success. {#r4}
 5. **R5, the request.** `POST /v1/verbs/<name>`, JSON body `{"args": {...}, "session": str,
    "caller": {"hook_event"?, "prompt_id"?, "agent_id"?}, "deadline_s"?: number, "mode"?:
-   "submit"}`; header `X-Rmx-Schema: <per-verb hash>` optional. Body cap 8 MiB. The whole
+   "submit", "idempotency_key"?: str}`; header `X-Rmx-Schema: <per-verb hash>` optional. Body cap 8 MiB. The whole
    request must arrive within 30 s on the selector thread, else the connection is closed with
    a log line. {#r5}
 6. **R6, the response and the error map.** Success `200 {"ok": true, "result": …}`. Errors
@@ -90,9 +94,10 @@ execution path of its own. {#why-lead}
    | unknown verb / wrong method | 404 / 405 |
    | `X-Rmx-Schema` ≠ the verb's hash (`SchemaMismatch`, both hashes; the verb does not run) | 409 |
    | `rmx_job` for an unknown or expired id (`UnknownJob`) | 410 |
+   | an idempotency key whose request is still running (`InFlight`, `Retry-After: 2`; nothing runs) | 425 |
    | other `VerbError` | 422 |
    | `VerbAbsentError`: always ANOTHER daemon (hub, global store), never the mod's spawn signal | 424 |
-   | `VerbBusyError`; a full wait lane; a write past its deadline (`NotConfirmed`, "may still complete") | 503 |
+   | `VerbBusyError`; a full wait lane; a write past its deadline, or a not-confirmable write's key pending from before a restart (`NotConfirmed`, "may still complete / may have completed") | 503 |
    | a queued read past its deadline: never run (bug-116); a write is never dropped | 504 |
    | anything else: logged with its traceback; `_fast_exit_if_invalidated` applies | 500 |
 
@@ -101,11 +106,20 @@ execution path of its own. {#why-lead}
    21). The host passes it as the verb's `timeout` when the caller left that unset, and to
    every `dispatch` the verb makes. The mod has no fetch timeout of its own, so this
    server-side bound is the one that holds. {#r7}
-8. **R8, write confirmation (d10).** The host reads the action's `idempotent_by` and does
-   nothing more for `natural` and field-keyed actions. For a `None` action, a job lost to a
-   restart or past its deadline is answered `NotConfirmed`, and the host never re-runs it.
-   When 23.1 makes every `memory_add` an enqueue (L183), that action stays `natural` and
-   nothing here changes; C2's `hook_writes.spool` stays the shell producers' path. {#r8}
+8. **R8, idempotency (d10 to d10c).** Keys up to 128 chars. The host reads the action's
+   `idempotent_by` and passes the key down. `"transaction"`: into every daemon op the verb
+   makes, as `<key>#<op-index>`, where ONE helper, `Store.record_idempotency(key, verb,
+   result)`, checks and inserts `(key, verb, key_ts, result_json)` inside the op's own
+   transaction and returns the `idempotency` log record for that op's `_log_events` batch. A
+   key already present skips the effect and returns the recorded result; when every op of a
+   request answered from a recorded key the response is `200` with `"replayed": true`. A
+   field name: into the verb, which skips the duplicate and answers `replayed`. `None`: the
+   marker file `.refmatrix/idempotency-pending.jsonl` (`pending`, then `done` or `released`).
+   Rows and markers are kept 7 days, pruned by the existing maintenance tick; the mod's
+   outbox caps an entry's age at 3 days (24.5 d10). A failure to record is a `rmxd.log` line
+   and a `warnings` entry in the response. C2's `hook_writes.spool` stays the shell
+   producers' path; when 23.1 makes every `memory_add` an enqueue (L183), its key travels in
+   the queue entry. {#r8}
 9. **R9, one telemetry row per call.** Each request appends a `cli.log` row through the helper
    the shell rows use: `invocation: "mod"`, `cmd: "verb <name>"`, `hook_event` (a Claude Code
    hook event name, `SubagentStart` and `InstructionsLoaded` included; any other value is
@@ -124,11 +138,12 @@ execution path of its own. {#why-lead}
     and `docs/INDEX.md` rows. {#r12}
 13. **R13, submit-then-poll.** A request with `"mode": "submit"` is validated and answered at
     once `202 {"ok": true, "job_id"}`; the verb runs on the job lane its `writes` class picks,
-    under the caller's `deadline_s` (≤ 600). `rmx_job(job_id, wait_s = 20)` (engine, read)
+    under the caller's `deadline_s` (≤ 600). A write submit needs a key (d10c). `rmx_job(job_id, wait_s = 20)` (engine, read)
     runs on `verb_wait_pool` and answers `running`, `done` with the result, or `error`. At its
     deadline a READ job is `DeadlineExceeded` (abandoned); a WRITE job still running is
     `NotConfirmed` while the write runs on. Jobs are kept in memory 10 min after they end; an
-    unknown id is `UnknownJob`, never a silent empty answer. {#r13}
+    unknown id is `UnknownJob`, never a silent empty answer: the client re-submits a keyed
+    write with the same key, and reports a read as lost. {#r13}
 
 ## Acceptance criteria {#acceptance}
 
@@ -148,9 +163,11 @@ execution path of its own. {#why-lead}
    and never runs; a write whose op is held past its deadline answers 503 `NotConfirmed` and
    its effect lands after release; with the write lane saturated a read still answers 200; a
    synchronous `deadline_s: 60` is clamped to 25. {#ac-6}
-7. **AC-7 (R8).** Two `rmx_focus_observe` `tool` requests with one `tool_use_id` leave one ring
-   event, also across a daemon restart; a `natural` write sent twice leaves the state of one;
-   a `None` write job killed with the daemon is never re-run by the host. {#ac-7}
+7. **AC-7 (R8, d10).** Two requests with one key: a ring write (`rmx_focus_observe`, keyed by
+   `tool_use_id`) leaves one event and the second answers `replayed`, also across a daemon
+   restart; a catalog write (`rmx_memory_add`, `"transaction"`) leaves one memory row and one
+   `idempotency_keys` row; a repeat sent while the first is held in its op answers 425
+   `InFlight`, and after release answers `replayed`. {#ac-7}
 8. **AC-8 (R9).** Each request of AC-2 leaves one `cli.log` row with `invocation: "mod"`, its
    session, `hook_event` and `prompt_id`, and `wall_ms ≥ queue_ms`. {#ac-8}
 9. **AC-9 (R10).** A daemon fast-exited mid-request gives the client a reset; the respawned
@@ -166,7 +183,19 @@ execution path of its own. {#why-lead}
     `rmx_job` answers `running` within `wait_s`, then `done`; after a daemon restart the id
     answers `UnknownJob`; three waiting polls and a long read job leave a synchronous
     `rmx_context` answering 200; a write job starts while two read jobs hold the read job
-    lane. {#ac-13}
+    lane; a write submit without a key answers 400. {#ac-13}
+14. **AC-14 (d10, d10c: kill mid-job).** A catalog write job killed with the daemon AFTER the
+    reservation and BEFORE its transaction commits: after respawn a re-submit with the same
+    key RUNS the write and the store holds exactly one effect. Killed after the commit and
+    before the response: the re-submit answers `replayed`, still one effect. A not-confirmable
+    write (`rmx_save_state`) killed mid-run: the re-submit answers `NotConfirmed` and does
+    not run. {#ac-14}
+15. **AC-15 (d10b: rebuild).** A keyed `rmx_memory_add` lands; `rebuild_index_from_log` runs;
+    a re-submit with the same key answers `replayed` and the store holds ONE row.
+    `dump_catalog_to_log` of a store with a 6-day-old and an 8-day-old key emits only the
+    first; a replica merge of two slots holding one key keeps one row. {#ac-15}
+16. **AC-16 (24.2a R14).** The parity test fails on a copied registry with a `writes` action
+    lacking `idempotent_by`, and lists exactly the declared `None` actions. {#ac-16}
 
 ## Tests and files {#files}
 
@@ -178,7 +207,8 @@ one test per budget. {#test-strategy}
 | file | change |
 |---|---|
 | `src/refmatrix/httpsock.py` | new: the selector loop, request parsing, the lanes (d3, d4) |
-| `src/refmatrix/daemon.py` | `dispatch`, the socket's bind and stop, the job registry, identity fields (R1, R3, R4, R10, R13) |
+| `src/refmatrix/daemon.py` | `dispatch`, the socket's bind and stop, the job registry, the key reservation, identity fields (R1, R3, R4, R8, R10, R13) |
+| `src/refmatrix/duckdb_catalog.py`, `src/refmatrix/store.py`, `src/refmatrix/replica_merge.py` | the `idempotency_keys` DDL, `Store.record_idempotency`, the log event in rebuild and dump, the merge rule (d10b, R8) |
 | `src/refmatrix/verbs.py` | the in-host short-circuit; `rmx_job`; `TRANSPORT_CLI` (R2, R11, R13) |
 | `src/refmatrix/telemetry.py`, `refmatrix.cli` | the mod row; `rmx verb run` (R9, R11) |
 | `docs/adr/`, `docs/INDEX.md` | the ADR (R12) |
@@ -188,8 +218,8 @@ one test per budget. {#test-strategy}
 | point | state at `0044a4e3` | change |
 |---|---|---|
 | d12's ADR number 0005 | taken (0005 memory layout, 0006 module layout, 0007 instructions) | d12: the next free number |
-| d16's "SQLite mirror in `store.py`" | gone; `store.py` has no `CATALOG_DDL` | cut with the table |
-| idempotency keys in a catalog table (d10, d13, d15, d16, R8; AC-7, AC-14, AC-16, AC-17) | overlaps C2's `hook_writes.spool` and L183's enqueue-and-return; nothing is known to need it | d10, R8: three classes, no ledger, no `idempotency_key` field, no 425 `InFlight`; the table returns only for a `needs-key` action ([[plan-24-mod-transport#q-keys]]) |
+| d16's "SQLite mirror in `store.py`" | gone; `store.py` has no `CATALOG_DDL` | d10b names `duckdb_catalog.CATALOG_DDL` alone |
+| idempotency keys in a catalog table (r5's d10, d13, d15, d16, R8) | this revision first cut them pending a census; the user chose to build them (L361, Q136 = b) | d10 to d10c, R8, AC-7, AC-14 to AC-16: r5's design, shorter, with the classes read from 24.2a R14 |
 | 24.0 R2's shared row schema | 24.0 no longer defines one | R9 lists its fields |
-| pre-compact save-state as the submit example | compaction stays on the shell entries ([[plan-24-mod-transport#q-handoff]]) | R13 keeps submit-then-poll for long model tools (24.5 R3) |
+| pre-compact save-state as the submit example | compaction stays on the shell entries (L361, Q139) | R13 keeps submit-then-poll for long model tools (24.5 R3) |
 | `tests/test_task24_2_*`, logged RED runs | CLAUDE.md `#test-discipline`; L355 (c) | [[#files]] |

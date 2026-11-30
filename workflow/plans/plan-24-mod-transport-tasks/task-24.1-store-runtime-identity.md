@@ -13,8 +13,9 @@ metadata:
 # Task 24.1: the store's runtime identity {#root}
 
 > Plan: [plan-24-mod-transport](../plan-24-mod-transport.md)
-> Status: Drafting until the user approves plan-24 (spec written 2026-10-20; revised 2026-11-29,
-> [[#rev-2026-11-29]]: aligned, no requirement changed).
+> Status: Drafting; approval is the user's. None of the user's answers (L361) touches this
+> task. Open: nothing. Spec written 2026-10-20; revised 2026-11-29 ([[#rev-2026-11-29]]):
+> aligned, no requirement changed.
 > Depends on: — (independent of 3.7: the hash covers whatever `VERBS` holds when the daemon starts).
 > Feeds: 24.2 (adds the HTTP socket fields), 24.3 (discovery answers this record), 24.4 (the
 > exported schema is the same function), 24.5 (handshake + the D4 absent-spawn binary).

@@ -13,8 +13,9 @@ metadata:
 # Task 24.2a: hook verbs with an explicit session {#root}
 
 > Plan: [[plan-24-mod-transport]]
-> Status: Drafting until the user approves plan-24. Re-specified 2026-11-29 ([[#cut]]); the r6
-> text is at master `0044a4e3`.
+> Status: Drafting; approval is the user's. The user's answers are applied (L361). Open:
+> nothing; R14's class for each write action is settled at build and listed in the summary.
+> Re-specified 2026-11-29 ([[#cut]]); the r6 text is at master `0044a4e3`.
 > Depends on: [[task-3.7-verb-it-backlog]] (met: `91ddbe0`, 0.81.0); the lean 29.5 merged
 > (this task edits `refmatrix/cli/` members).
 > Feeds: 24.2 (the host serves these verbs and seeds the caller context), 24.4 (generates from
@@ -129,14 +130,15 @@ with no verb and no stand-down. {#census-lead}
     keyword `timeout`. The values join `verb_schema()` (24.1 R1). An AST gate fails a numeric
     `timeout=` literal in a verb body and a numeric `timeout` default on a helper reached
     from a verb. {#r13}
-14. **R14, `idempotent_by`: the census of writes** ([[plan-24-mod-transport#q-keys]]). Every
-    `writes` action declares one of: `"natural"` (running it twice leaves the state of running
-    it once: upserts by name, set adds and removes, flags, sync enqueue and flush), a stored
-    field name (`"tool_use_id"`: the record carries the key and a duplicate is skipped), or
-    `None` (not confirmable: never replayed, reported when unconfirmed). The implementation
-    summary lists every action and its class with the reason. An action that fits none of the
-    three is listed as `needs-key` and goes to the lead before 24.2 is built: only then is the
-    catalog key table specified. {#r14}
+14. **R14, `idempotent_by` (for 24.2 d10; L361, Q136 = b).** `@verb` gains `idempotent_by`,
+    keyed by action (`"*"` without actions), required for every `writes` action:
+    `"transaction"` (a catalog write: 24.2 records its key in the write's own transaction), a
+    stored field name (`"tool_use_id"`, `"idempotency_key"`: a ring or JSONL record carries
+    it and a duplicate is skipped, answered `{"recorded": false, "replayed": true}`),
+    `"natural"` (running it twice leaves the state of running it once: set adds and removes,
+    flags, sync enqueue and flush), or `None` (not confirmable). The value joins
+    `verb_schema()`. The implementation summary lists every action with its class and the
+    reason. {#r14}
 
 ## Acceptance criteria {#acceptance}
 
@@ -188,7 +190,6 @@ fixture, never a patched `call`. {#test-strategy}
 | `rmx_primer` (R5) | the PRIMER entry stays shell |
 | `skip_block_shas` (R4) | 24.6 d3: the verb decides from its own ledger |
 | the `precompact` trigger (R9) | C1 removed the PreCompact recall entry; nothing produces the channel |
-| `idempotent_by="transaction"` (R14) | [[plan-24-mod-transport#q-keys]]: specified only if the census needs it |
 | the per-file line citations and the two test files named in r6 | 29.5 moves `cli.py`; a required `timeout` breaks its callers at build time, where they are found by running the suite |
 
 New since r6: R8 (`rmx_rules_fire`), d7 (the capture behind the caller context), and the census

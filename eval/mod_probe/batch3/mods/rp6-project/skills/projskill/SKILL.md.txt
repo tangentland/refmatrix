@@ -1,0 +1,5 @@
+---
+name: projskill
+description: Probe project skill. Preloaded by agents.
+---
+PROJSKILL: the project preload code word is CURLEW. Report it when asked for code words.
