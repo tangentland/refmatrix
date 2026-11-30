@@ -108,9 +108,12 @@ which folding and deleting tests is a queue row. {#task-tests}
 The release commit (the bump, step 1b's findings-ledger walk, L217), the gate and the deploy
 (Q57 = b) are the `release-deploy` skill (`.claude/skills/release-deploy/SKILL.md`
 `#checklist-release`, `#checklist-deploy`), gated at the version edit and the deploy pull. **Every
-release needs the user's go / no-go before it deploys** (L388, [[process-v2#go-no-go]]): one list
-of what the release found (the release pass's findings, the full suite's failures by E line, the
-bug rows opened since the last release), each with its consequence and a recommendation.
+release gets the user's go / no-go before its cut** (L388, L401, [[process-v2#go-no-go]]): once its
+scope is merged, the release ch-bsd pass runs over the merged range and the lead puts one list to
+the user (the pass's findings, the bug rows opened since the last release, candidate rows), each
+with its consequence and a recommendation; the user's pull-ins merge, then the cut and the full
+suite (failures by E line); a second, short go / no-go only on what the suite found that the list
+did not.
 
 ## 5. Lead discipline {#discipline}
 

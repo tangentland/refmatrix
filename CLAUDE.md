@@ -273,9 +273,10 @@ Bookkeeping as much as the work needs and no more. In short:
 4. **ch-bsd at a release and at a plan's completion** (L387), never per feature: each iteration
    narrows (pass 2 checks only pass 1's BULLSHIT fixes); SKETCHY and MEH become bug rows; one
    owner per code area (L370). Severity is the `bsd-pass` skill's.
-5. **Merge `--no-ff`** once the lead has read the diff. **Release:** the full suite on merged
-   `master`, the release pass, the flow report (a measure, L384), then **the user's go / no-go**
-   on everything the release found (L388); only then deploy, live check with backups first.
+5. **Merge `--no-ff`** once the lead has read the diff. **Release:** once its scope is merged, the
+   release pass over the merged range, then **the user's go / no-go** on one list (L388, L401:
+   before the cut, so pull-ins can land); then the cut, the full suite on merged `master` and the
+   flow report (a measure, L384); only then deploy, live check with backups first.
 6. **Handoff** — `handoff.md`; `rmx save-state` at session end.
 
 ### Implementation Plans Must Be Pre-Written (CRITICAL) {#plans-pre-written}

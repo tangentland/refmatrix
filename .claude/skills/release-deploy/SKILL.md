@@ -46,6 +46,9 @@ shipped: it names this workstation's deploy tree. {#lead}
 
 ## Release checklist {#checklist-release}
 
+0. **The go / no-go review came first** (L401): the release pass over the merged range and the
+   bug rows since the last release were put to the user as one list before this bump, and the
+   pull-ins the user chose are merged. If not, stop: review first.
 1. **Bump both files** in the release commit on `master`: `pyproject.toml` and
    `src/refmatrix/__init__.py`. A shared path is **major** (`0.N.0`); a fix in a few modules is
    **minor** (`0.N.x`); when unsure, major. Never bump on a task branch.
@@ -60,19 +63,17 @@ shipped: it names this workstation's deploy tree. {#lead}
 4. **The flow report** (a measure, not a guard; L384) in the same body: the (overhead + tests) :
    code ratio by L384's definition, and per task the agents, lane runs, review passes and wall
    time (launch ledger, lane logs).
-5. **The gate on merged `master`:** major -> the full suite (the `rmxtest7` slot); minor -> the
-   verify set (`LANE_GUARDS=1`). Compare failures by E line with the previous release's log. The
-   release's ch-bsd pass runs over the range beside it (`bsd-pass`, L387).
-6. **The user's go / no-go** (L388) before any deploy, on one list: the release pass's
-   findings, the suite's failures by E line, the bug rows opened since the last release, each
-   with its consequence and your recommendation. No go, no deploy.
+5. **The gate on merged `master`:** the full suite (the `rmxtest7` slot). Compare failures by
+   E line with the previous release's log.
+6. **A second, short go / no-go** only on what the suite found that item 0's list did not
+   (L401); otherwise item 0's go stands. No go, no deploy.
 
 Then retry the edit.
 
 ## Deploy checklist {#checklist-deploy}
 
-0. **The user's go** on this release's list (`#checklist-release` item 6, L388): no go, no
-   deploy.
+0. **The user's go** on this release's list (`#checklist-release` items 0 and 6, L388, L401):
+   no go, no deploy.
 1. **First** `git -C ~/refmatrix status --short`: name every file that differs; the deploy tree
    is never edited in place (Q57 = b).
 2. `git -C ~/refmatrix pull --ff-only origin master` (a committed `master` sha only).
