@@ -134,6 +134,9 @@ names `test_hooks_reproducible.py` (75c4acde's `_inspect.getsource(hooks_mod)`, 
 `fix-getsource-b2` off master in the fix-0900-b2 clone: read the source as the guard says; lane-run
 the guard and `test_hooks_reproducible.py` at the committed sha; bug row **bug-416** (Family
 `test-isolation`). It holds 0.90.1; H1.c3 pauses for it.
+**Cancelled minutes later:** fix-0900 had already folded the same fix (`110315d0`, verified by
+`fix0900-guardfold.log`, 145 passed) before this reached it, so its fold stands, fix-0900 fills
+in the bug-416 row, and H1.c3 resumes.
 
 {#amendments-body}
 
