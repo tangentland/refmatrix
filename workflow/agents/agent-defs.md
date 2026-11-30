@@ -112,6 +112,18 @@ Bump versions by L241 (brief is already at 1.1.0 on this branch; a further text 
 
 {#amendments-body}
 
+### Amendment after the restart, 2026-11-30T09:26Z {#amendment-restart}
+
+```text
+Lead: H1.c2 merged on master at 396c0afd (bug-399's strict xfail 9880f650 and bug-398's fixtures
+0ab6ca31 are on master too). Resume from #resume-point: scripts/merge-master.sh on your clone; the
+scripts/template-versions.py rows for every packaged file this branch changed (ch-builder,
+ch-runner, ch-bsd, ch-doc-writer, ch-performance-tuner, the brief and self-audit skills; H1.c2's
+test_template_versions now guards them, so a missing row fails it); one verify run (the changed
+area's tests, importers, the nine guards and test_template_versions); report. Known non-yours:
+bug-282's mini-only pair, bug-399 (xfail strict).
+```
+
 ## Resume point at save time (2026-11-29 23:3x PST) {#resume-point}
 
 Built and folded: head `de6b763f` (`ccc8b9f1` the change, `00459104`/`6130c176` the fold's tests).
