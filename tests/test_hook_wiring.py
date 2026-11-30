@@ -755,3 +755,42 @@ def test_agent_ledger_failures_are_counted():
         f"a ledger failure was reported as a dispatcher or capture failure: {out1!r}")
     out2, _res = iu.session_report(root, hooks, proj, "ledgerfail01")
     assert not LEDGER_FAILED_RE.search(out2), f"said twice for one count: {out2!r}"
+
+
+# ---- task-H1.c3 AC-22 (#d14): `practice: none` at SessionStart ------------------------------
+
+S22 = "h1c3none01"
+_NONE_CASES = ["startup", "resume", "compact", "clear", "active-startup", "not-announced"]
+
+
+@pytest.mark.parametrize("source", _NONE_CASES)
+def test_practice_none_line(source):
+    """AC-22 (#d14; needs I1.b2 and I1.b3). A composed project with `practices: []` and the
+    instructions option on (SessionStart enabled): the generated SessionStart commands print
+    ONE `practice: none` line on `startup` and `resume`, read from the compiled file, and none
+    on `compact` or `clear` (M21). With a practice active (`active-startup`: tdd), never.
+    `not-announced`: with SessionStart not in the option (`--instructions PreToolUse`), both
+    `--apply` and `--check` say the line is not announced."""
+    root, proj = iu.sandbox()
+    iu.compose_flags(proj, practices=["tdd"] if source == "active-startup" else [])
+    events = "PreToolUse" if source == "not-announced" else ",".join(iu.DISPATCH_EVENTS)
+    r = iu.rmx(root, *iu.APPLY_ARGS, "--instructions", events, timeout=180)
+    out = iu.out_of(r)
+    assert r.returncode == 0, out[-2000:]
+    if source == "not-announced":
+        c = iu.check(root, timeout=120)
+        cout = iu.out_of(c)
+        for what, text in (("--apply", out), ("--check", cout)):
+            assert iu.lines_with(text, iu.PRACTICE_NONE, "not announced"), (
+                f"D14: {what} does not say the `{iu.PRACTICE_NONE}` line is not announced:\n"
+                f"{text}")
+        return
+    hooks = iu.settings_hooks(proj)
+    said, _res = iu.session_report(root, hooks, proj, S22,
+                                   source="startup" if source == "active-startup" else source)
+    lines = [ln for ln in said.splitlines() if iu.PRACTICE_NONE in ln]
+    if source in ("startup", "resume"):
+        assert len(lines) == 1, (
+            f"D14: want one `{iu.PRACTICE_NONE}` line on {source}: {said!r}")
+    else:
+        assert not lines, f"D14: a `{iu.PRACTICE_NONE}` line on {source}: {lines!r}"

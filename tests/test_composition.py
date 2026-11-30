@@ -32,7 +32,9 @@ FLAGS = Path(".claude") / "rmx-hooks.json"
 SHIPS = ("agents/fixrole.md", "rules/stack-fixlang.md", "rules/stack-fixlang-web.md",
          "skills/fixrole-fixlang/SKILL.md", "skills/fixrole-fixlang-web/SKILL.md",
          "skills/ch-test-engineer-fixlang/SKILL.md", "skills/guide-for-fixrole/SKILL.md",
-         "practices/fixture-practice/skills/practice-fixrole-skill/SKILL.md")
+         "practices/fixture-practice/skills/practice-fixrole-skill/SKILL.md",
+         # task-H1.c3 (#d9): the fixture practice's manifest and stance
+         "practices/fixture-practice/practice.md", "practices/fixture-practice/stance.md")
 # install-hooks with no user-level writes; never `--force` (a fresh sandbox has nothing to force)
 BASE = ("install-hooks", "--no-git", "--no-briefing", "--no-agent-env", "--no-search")
 # task-H1.c #d2 `LS_FILES_TIMEOUT_S` (10 s) and #d5 `PRELOAD_BUDGET_BYTES` (50,000): "a test knob"
@@ -1065,3 +1067,166 @@ def test_preload_budget(case, site, tmp_path):
                    for ln in hits), f"a body over 10,000 B is not printed:\n{out}"
     else:
         raise AssertionError(case)
+
+
+# ---- task-H1.c3: practice selection (#d10, AC-17) and the stance (#d11, AC-18) -------------
+
+FIXTURE_STANCE = "FIXTURE-PRACTICE-STANCE"
+STANCE_ROLES = ("fixrole", "ch-test-engineer")
+_TDD_UNITS = ("test-output-to-file", "no-skipped-groups", "commit-before-mutation")
+
+
+def compiled_doc(proj: Path) -> dict:
+    p = proj / iu.COMPILED
+    assert p.is_file(), f"no compiled file at {p}"
+    return json.loads(p.read_text(encoding="utf-8"))
+
+
+def compiled_ids(proj: Path) -> "set[str]":
+    return {u["id"] for u in compiled_doc(proj)["units"]}
+
+
+def compose_roles(proj: Path, practices, roles=STANCE_ROLES) -> None:
+    iu.compose_flags(proj, practices=practices,
+                     roster={"agents": list(roles), "commands": []})
+
+
+@pytest.mark.parametrize("case", ["fixture", "none", "local"])
+def test_practice_selection(case, site):
+    """AC-17 (#d10, #d14). `fixture`: the fixture practice selected, its units are compiled
+    (and tdd's are not), the compiled file records it with its source, `--check` prints it
+    with `packaged`. `none` (`practices: []`): no practice unit in the compiled file, no
+    stance in any file, `--check` prints `practice: none`. `local`: a local pack
+    (`.claude/practices/fixp/`) selected is compiled, printed as `local`, and `--check` runs
+    its fixtures (a planted failing fixture fails it, named). M17 (`[]` still compiling the
+    pack) fails `none`."""
+    root, proj = iu.sandbox()
+    repo(proj, MANIFEST)
+    practices = {"fixture": ["fixture-practice"], "none": [], "local": [iu.FIXP]}[case]
+    if case == "local":
+        iu.write_local_pack(proj)
+    compose_roles(proj, practices)
+    ok(apply(root, site), f"--apply with practices {practices}")
+    ids = compiled_ids(proj)
+    recorded = compiled_doc(proj).get("practices")
+    c = check(root, site)
+    out = iu.out_of(c)
+    assert c.returncode == 0, f"--check is not clean after --apply:\n{out}"
+    tdd_in = sorted(set(_TDD_UNITS) & ids)
+    if case == "fixture":
+        assert "practice-fixrole-skill" in ids, f"D10: fixture-practice is not compiled: {ids}"
+        assert not tdd_in, f"D10: tdd is compiled, not selected: {tdd_in}"
+        assert recorded == [{"name": "fixture-practice", "source": "packaged"}], (
+            f"D10: the compiled file does not record the active pack and its source: "
+            f"{recorded!r}")
+        assert iu.lines_with(out, "practice", "fixture-practice", "packaged"), (
+            f"D14: --check does not print the active practice with its source:\n{out}")
+    elif case == "none":
+        assert not tdd_in and "practice-fixrole-skill" not in ids, (
+            f"M17: `practices: []` still compiles practice units: {tdd_in}")
+        assert recorded == [], f"D10: the compiled file records {recorded!r} for []"
+        for rel, data in tree(proj).items():
+            text = data.decode("utf-8", errors="replace")
+            assert FIXTURE_STANCE not in text, f"D10: a stance in {rel} with practices []"
+            assert all(not (r or "").strip() for r in iu.stance_regions(text)), (
+                f"D10: a stance region with text in {rel} with practices []")
+        assert iu.lines_with(out, iu.PRACTICE_NONE), (
+            f"D14: --check does not print `{iu.PRACTICE_NONE}`:\n{out}")
+    else:
+        assert {"fixp-deny", "fixp-gate"} <= ids, f"D10: the local pack is not compiled: {ids}"
+        assert not tdd_in, f"D10: tdd is compiled, not selected: {tdd_in}"
+        assert recorded == [{"name": iu.FIXP, "source": "local"}], recorded
+        assert iu.lines_with(out, "practice", iu.FIXP, "local"), (
+            f"D14: --check does not print the local practice as local:\n{out}")
+        assert iu.lines_with(out, "fixp-deny", "fixtures"), (
+            f"D10: --check does not run the local pack's fixtures:\n{out}")
+        deny = proj / iu.LOCAL_PRACTICES / iu.FIXP / "triggers" / "fixp-deny.md"
+        deny.write_text(iu.unit_md("fixp-deny", iu.zap_deny(passes=("zapme --quiet",)),
+                                   iu.FIXP_DENY_TEXT), encoding="utf-8")
+        c = check(root, site)
+        out = iu.out_of(c)
+        assert c.returncode == 1, f"D10: a failing fixture of the local pack passed:\n{out}"
+        assert iu.lines_with(out, "FAILED", "fixp-deny"), (
+            f"D10: the failing fixture of fixp-deny is not named:\n{out}")
+
+
+_STANCE_CASES = ["pair", "no-pair", "no-file", "agent-edited", "claude-md-edited"]
+_CLAUDE_HEAD = "# Fixture project {#root}\n\nThe project's own words.\n"
+_CLAUDE_TAIL = "\n## Later {#later}\n\nMore of the project's own words.\n"
+
+
+@pytest.mark.parametrize("case", _STANCE_CASES)
+def test_stance(case, site, tmp_path):
+    """AC-18 (#d11). The active practice's stance is rendered twice, as the same bytes: in
+    every rostered agent at its core's marker, and in `CLAUDE.md` between the marker pair.
+    `pair`: only the region changes. `no-pair`: the pair is inserted under the first heading,
+    after a backup of the old file. `no-file`: a `CLAUDE.md` is written. `agent-edited`,
+    `claude-md-edited`: either copy edited by hand fails `--check` (exit 1), naming the file;
+    an edit outside the region does not. M18 (the stance in the agents only) fails every
+    case."""
+    root, proj = iu.sandbox()
+    repo(proj, MANIFEST)
+    rmx_home = tmp_path / "rmxhome"
+    env = {"RMX_HOME": str(rmx_home)}
+    claude = proj / "CLAUDE.md"
+    old = None
+    if case == "no-pair":
+        old = _CLAUDE_HEAD + _CLAUDE_TAIL
+    elif case != "no-file":
+        old = (_CLAUDE_HEAD + "\n" + iu.STANCE_BEGIN + "\nan old stance\n" + iu.STANCE_END
+               + "\n" + _CLAUDE_TAIL)
+    if old is not None:
+        claude.write_text(old, encoding="utf-8")
+    compose_roles(proj, ["fixture-practice"])
+    ok(apply(root, site, **env), "--apply with the fixture practice")
+    regions = {}
+    for role in STANCE_ROLES:
+        rel = f".claude/agents/{role}.md"
+        got = iu.stance_regions((proj / rel).read_text(encoding="utf-8"))
+        assert len(got) == 1 and got[0] and FIXTURE_STANCE in got[0], (
+            f"D11: {rel} does not hold the stance at its marker: {got!r}")
+        regions[rel] = got[0]
+    assert claude.is_file(), f"D11: no CLAUDE.md written ({case})"
+    text = claude.read_text(encoding="utf-8")
+    got = iu.stance_regions(text)
+    assert len(got) == 1 and got[0] and FIXTURE_STANCE in got[0], (
+        f"M18: CLAUDE.md does not hold the stance between its markers: {got!r}\n{text}")
+    regions["CLAUDE.md"] = got[0]
+    assert len(set(regions.values())) == 1, f"D11: the copies differ: {regions!r}"
+    if case == "pair":
+        b, e = old.index(iu.STANCE_BEGIN), old.index(iu.STANCE_END) + len(iu.STANCE_END)
+        nb, ne = text.index(iu.STANCE_BEGIN), text.index(iu.STANCE_END) + len(iu.STANCE_END)
+        assert (text[:nb], text[ne:]) == (old[:b], old[e:]), (
+            f"D11: --apply changed CLAUDE.md outside the region:\n{text}")
+    if case == "no-pair":
+        first = old.splitlines(keepends=True)[0]
+        assert text.startswith(first), f"D11: the first heading moved:\n{text}"
+        assert text.index(iu.STANCE_BEGIN) < text.index("The project's own words."), (
+            f"D11: the pair is not under the first heading:\n{text}")
+        assert "More of the project's own words." in text, text
+        saved = [p for p in (rmx_home / "backups" / "instructions").rglob("CLAUDE.md")]
+        assert saved and saved[0].read_text(encoding="utf-8") == old, (
+            f"D11: no backup of the old CLAUDE.md before the pair was inserted: {saved}")
+    c = check(root, site, **env)
+    assert c.returncode == 0, f"--check is not clean after --apply:\n{iu.out_of(c)}"
+    if case == "agent-edited":
+        p = proj / ".claude" / "agents" / "fixrole.md"
+        p.write_text(p.read_text(encoding="utf-8").replace(FIXTURE_STANCE, "MY-OWN-STANCE"),
+                     encoding="utf-8")
+        c = check(root, site, **env)
+        out = iu.out_of(c)
+        assert c.returncode == 1, f"D11: a hand-edited stance in an agent passed:\n{out}"
+        assert iu.lines_with(out, ".claude/agents/fixrole.md"), out
+    elif case == "claude-md-edited":
+        claude.write_text(text.replace("More of the project's own words.", "Mine, edited."),
+                          encoding="utf-8")
+        c = check(root, site, **env)
+        assert c.returncode == 0, (
+            f"D11: an edit outside the region failed --check:\n{iu.out_of(c)}")
+        claude.write_text(claude.read_text(encoding="utf-8").replace(FIXTURE_STANCE,
+                                                                     "MY-OWN-STANCE"),
+                          encoding="utf-8")
+        c = check(root, site, **env)
+        out = iu.out_of(c)
+        assert c.returncode == 1, f"D11: a hand-edited stance in CLAUDE.md passed:\n{out}"
+        assert iu.lines_with(out, "CLAUDE.md"), out

@@ -812,7 +812,11 @@ _GIT_CASES = ["marked-body-rewritten", "unmarked-hook-listed", "marked-hook-unkn
               "unmarked-at-refmatrix-name"]
 # task-I1.e AC-4 (D3): the generated commit-msg hook exists only where a check does.
 _COMMIT_MSG_CASES = ["no-check-no-commit-msg", "check-off-no-commit-msg",
-                     "check-renders-commit-msg", "commit-msg-edited", "commit-msg-removed"]
+                     "check-renders-commit-msg", "commit-msg-edited", "commit-msg-removed",
+                     # bug-400 (H1.c3 fold): the missing line's hint, followed in each kind
+                     "commit-msg-missing-hint-uncomposed", "commit-msg-missing-hint-composed"]
+# bug-400: a packaged skill both project kinds install, edited by the project (a local edit)
+_HINT_LOCAL_EDIT = Path(".claude") / "skills" / "self-audit" / "SKILL.md"
 
 
 @pytest.fixture(scope="module")
@@ -831,6 +835,8 @@ def _commit_msg_case(case: str, pp: str) -> None:
     root, proj = _iu.sandbox()
     _subprocess.run(["git", "init", "-q", str(proj)], check=True, capture_output=True,
                     timeout=10)
+    if case.startswith("commit-msg-missing-hint-"):
+        return _commit_msg_missing_hint(case, root, proj, pp)
     if case != "no-check-no-commit-msg":
         _iu.install_check(proj, "i1e-ac4", "commit", "true", "I1E-AC4 check.")
     if case == "check-off-no-commit-msg":
@@ -858,6 +864,48 @@ def _commit_msg_case(case: str, pp: str) -> None:
     out = _iu.out_of(c)
     assert c.returncode == 1, f"{case}: --check passed:\n{out}"
     assert _iu.lines_with(out, "commit-msg"), f"{case}: commit-msg is not named:\n{out}"
+
+
+def _commit_msg_missing_hint(case: str, root: Path, proj: Path, pp: str) -> None:
+    """bug-400 (H1.c3 fold; PATTERN hint-route-not-followed #class-fix). In each project kind
+    (uncomposed; composed with the empty roster), with a local check compiled and the
+    instructions option on: `.git/hooks/commit-msg` removed and a packaged skill edited by the
+    project (a local edit). `--check` prints the `missing` line; every `rmx ...` it names is
+    run literally; the hook is then written (`--check` reads it `generated`, exit 0 but for the
+    local edit it still prints) and the local edit is unchanged, byte for byte: a missing file
+    needs no `--force`, and `--force` replaces every other local edit in the project."""
+    if case.endswith("-composed"):
+        _iu.compose_flags(proj, practices=[])
+    _iu.install_check(proj, "i1e-ac4", "commit", "true", "I1E-AC4 check.")
+    r = _iu.apply_checks(root, PYTHONPATH=pp)
+    assert r.returncode == 0, _iu.out_of(r)
+    hook = _iu.commit_msg_hook(proj)
+    assert hook.is_file(), "fixture: --apply rendered no commit-msg hook"
+    mine = proj / _HINT_LOCAL_EDIT
+    assert mine.is_file(), f"fixture: {_HINT_LOCAL_EDIT} is not installed ({case})"
+    mine.write_text(mine.read_text(encoding="utf-8") + "\nThe project's own line.\n",
+                    encoding="utf-8")
+    edited = mine.read_bytes()
+    hook.unlink()
+    c = _iu.check(root, PYTHONPATH=pp)
+    out = _iu.out_of(c)
+    assert c.returncode == 1, f"{case}: --check passed with commit-msg missing:\n{out}"
+    line = [ln for ln in out.splitlines() if ln.strip().startswith("missing")
+            and "commit-msg" in ln]
+    assert len(line) == 1, f"{case}: no one `missing` line for commit-msg:\n{out}"
+    hints = _iu.hint_commands(line[0])
+    assert hints, f"{case}: the missing line names no command: {line[0]}"
+    for args in hints:
+        rr = _iu.rmx(root, *args, timeout=180, PYTHONPATH=pp)
+        assert rr.returncode == 0, f"`rmx {' '.join(args)}` failed:\n{_iu.out_of(rr)}"
+        assert mine.read_bytes() == edited, (
+            f"bug-400: `rmx {' '.join(args)}`, which the missing commit-msg line names, "
+            f"replaced the local edit {_HINT_LOCAL_EDIT} ({case}): {line[0].strip()}")
+        assert hook.is_file() and "# refmatrix" in hook.read_text(), (
+            f"bug-400: `rmx {' '.join(args)}` did not write the commit-msg hook ({case})")
+        after = _iu.out_of(_iu.check(root, PYTHONPATH=pp))
+        assert _iu.lines_with(after, "generated", ".git/hooks/commit-msg"), (
+            f"bug-400: after `rmx {' '.join(args)}` commit-msg is not generated:\n{after}")
 
 
 @pytest.mark.parametrize("case", _GIT_CASES + _COMMIT_MSG_CASES)
