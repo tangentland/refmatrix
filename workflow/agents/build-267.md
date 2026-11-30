@@ -31,9 +31,10 @@ code follows before the merge. {#lead}
 - **Do not edit `src/refmatrix/cli.py`**: 29.5 is moving it into the `cli/` package (its
   window, R9). Ruling for 26.7 (as H1.c3's amendment 2): build and test everything else now
   (`memory_index.py`, the daemon read op, `handoff._ss_update_index`); the
-  `rmx memory index --check-reach` flag goes into `cli/memory_cmds.py` after 29.5 merges
-  (fetch, merge master, add it, test it through the CLI). Until then its end-to-end case is
-  `xfail(strict=True, reason="29.5 merge")`.
+  `rmx memory index` command (`<memdir>`, `--check`, `--allow-shrink`, `--check-reach`) goes into
+  `cli/memory_cmds.py` after 29.5 merges
+  (fetch, merge master, add it, test it through the CLI). Until then each of those four CLI cases is
+  `xfail(strict=True, reason="29.5 merge")` (AC-B5).
 
 {#where-body}
 

@@ -24,8 +24,8 @@ for your ACs. {#lead}
 - Clone `/Volumes/littlebig/refmatrix-bsd-267-early`, branch `bsd-267-early` at `82fb6fd8` (lane
   group B). This is a read-only review: commit nothing but probe scripts, and only here. The base
   of the test commits is `87cd6504` (master; it holds fix-0900's merge `fbc1ad46`).
-- In flight elsewhere, not yours: 29.5 moves `cli.py` into `cli/` (so 26.7's `--check-reach` and
-  `--allow-shrink` CLI flags wait, strict-xfailed); bug-417 (fix-0900, `fix-guard-set`) replaces
+- In flight elsewhere, not yours: 29.5 moves `cli.py` into `cli/` (so 26.7's `rmx memory index` command and its flags wait; at the test-first commit only
+  `--check-reach` had a strict xfail, see B5); bug-417 (fix-0900, `fix-guard-set`) replaces
   the verify set's nine-guard list with a marker.
 
 {#where-body}
