@@ -18,7 +18,7 @@ Moved out of [[plan-of-plans]] on 2026-11-26 (the user, 2026-11-26: "we need to 
 ## Questions {#questions}
 
 
-Next id: **Q155**. Open: none. Q151-Q153 answered (L380), Q154 (L381). Q148 (L379), Q144 (L376), Q149 (L377), Q150 (L378), Q146 (L375), Q145 (L373), Q147 (L374) answered. Q143 answered (L372); Q127-Q129 and Q142 answered (L368-L371). Each reply that asks anything ends with the ids still open.
+Next id: **Q156**. Open: none. Q155 answered (L383). Q151-Q153 answered (L380), Q154 (L381). Q148 (L379), Q144 (L376), Q149 (L377), Q150 (L378), Q146 (L375), Q145 (L373), Q147 (L374) answered. Q143 answered (L372); Q127-Q129 and Q142 answered (L368-L371). Each reply that asks anything ends with the ids still open.
 
 | id | asked | question | options (lead's recommendation first) | status |
 |---|---|---|---|---|
@@ -108,4 +108,5 @@ Next id: **Q155**. Open: none. Q151-Q153 answered (L380), Q154 (L381). Q148 (L37
 | Q152 | 2026-11-30 | The user asked whether escalation is allowed because a second review finds the same item. It is: a sighting is "an earlier ch-bsd finding of the same mechanism" in any range (`#patterns`, `#repeats`), and nothing says a re-find of an item already on record is not a new sighting; defects are tracked by id and prose (no file:line or text key), so a re-find cannot be told apart mechanically. Count a sighting once per defect? | **(a, rec)** yes, with a mechanical key: every finding and bug row carries a mechanism tag (a fixed list) plus its anchored symbol (`module::function`, which survives line moves); a re-find of the same id + symbol is marked "already on record" by a tool and never escalates; escalation needs an independent recurrence (the mechanism in other code, or back after its recorded fix merged); (b) yes, by rule only (ch-bsd judges a re-find by reading); (c) no, keep counting re-finds | answered (a), L380 |
 | Q153 | 2026-11-30 | The ladder rewrite in one change: (1) a repeated instruction breach is BULLSHIT whatever its consequence; (2) code rated by consequence, an independent recurrence raises one level and its fix closes the class, a re-find never escalates (Q152's key); (3) a confirm checks only the first pass's BULLSHIT (Q151). Approve? | **(a, rec)** approve as written; (b) approve with no one-level bump; (c) change the wording | answered (a), "lets walk through it after the rewrite", L380 |
 | Q154 | 2026-11-30 | About 13 open BULLSHIT rows were rated by code pattern with no live consequence (26.7's 267-B2/B4/B5 among them). Re-rate the open rows now? | **(a, rec)** re-rate now; (b) only from now on | answered (a), L381 |
+| Q155 | 2026-11-30 | Under L382 a `CLASS-FIX` row holds the next release. Which of the 14 existing PATTERN files get rows now? | **(a, rec)** from now on (an existing file at its next independent sighting; owned fixes finish in their tasks); (b) all 14, due after 0.90.1; (c) all 14, before 0.90.1 | answered (a), L383 |
 {#questions-table}
