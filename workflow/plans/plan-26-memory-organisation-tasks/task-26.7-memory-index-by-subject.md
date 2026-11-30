@@ -173,6 +173,83 @@ rel: depends-on -> [[refmatrix/adr-0005-memory-dir-layout#hooks]]
   indexes before plan-27 backs them up. Test: one twin with the marker and one without.
 - **AC-E: 25.1's curated-hook lookup survives the regroup (D-Q2, rev 3).** See [[#ac-e]].
 
+## Early-look ACs (L369, bsd-267-early, 2026-11-30) {#early-look}
+
+The early ch-bsd look at the test-first commits `87cd6504..82fb6fd8` ([[bsd-267-early-82fb6fd8]]).
+These ACs join `#acceptance`; the build starts with them. The MEH items fold in the build. {#early-look-lead}
+
+- **AC-B1 (the bridge renders from the writer's graph):** in an organised dir the bridge's index
+  write (daemon and CLI in-process) renders from a graph read through the op's own function over
+  `d._st()` under `d._store_lock` after its last memory write; never the replica, mirror,
+  cached_replica, `Store(read_only=True)` or a `daemon.call` to itself. Test with
+  `RMX_SNAPSHOT_DEBOUNCE_MS=60000`: write a memory that `supersedes` an indexed one, run the bridge
+  (or `rmx save-state`), read `MEMORY.md` with no sleep: the superseded line is gone, the subject
+  block present. Planted mutant: the bridge calls `write(memdir)` with no graph, seen failing.
+- **AC-B2 (through save-state):** one case through the entry point (`rmx save-state`, or
+  `verbs.save_state` = compose + finalize) over the syn store asserts the final `MEMORY.md` (after
+  the bridge) carries the subject block and the no-line drop. Planted mutant: `compose_save_state`
+  omits `root=`, seen failing. One end-to-end test may carry AC-B1 and AC-B2.
+- **AC-B3 (bounded on save-state's path):** `_ss_update_index(root=)` takes the remaining deadline;
+  the graph call runs with `retries=0` and `timeout=_remaining(deadline)`, and the lock wait is
+  bounded the same way. A held writer (the lock-hold fixture), a busy daemon and a stopped daemon
+  each give the last snapshot plus the one-line note within the budget, and the file, index and
+  commit still land. Planted mutant: a default `daemon.call`, seen failing on the held-writer case.
+- **AC-B4 (the clock test can fail):** the fixture's snapshot scores sit above the floor, their
+  order differs from `created` order, under a budget that folds; every wall clock is advanced
+  (`time.time`, `time.time_ns`, `datetime.now`). Two planted mutants, seen failing and logged:
+  render recomputes each score as `max(floor, s*2^-(now-t_snap)/half_life)` (10 half-lives clamp
+  the scores and the fold reorders); the no-daemon note prints the snapshot's age.
+- **AC-B5 (`rmx memory index`, all three flags):** strict-xfail(`"29.5 merge"`) CLI cases for
+  `rmx memory index <memdir>`, `--check` and `--allow-shrink` (one write, counts and names printed,
+  a following plain run refused), beside `--check-reach`'s; after 29.5 merges all four go into
+  `cli/memory_cmds.py` and the xfails come off.
+- **AC-B6 (routes followed literally):** every route line comes from one module table of line
+  classes (subject, one type fold per type, the save-states pointer, the impressions pointer and
+  class lines). `check_reach` runs each printed command literally through the `rmx` CLI
+  (subprocess or CliRunner, the reader's default partition and width); a memory counts as
+  returned only if its entity id or full name appears in that stdout. The test derives one case
+  per table class (≥2 save-states, impressions with an overflowing class map, a folded feedback
+  memory) and asserts `checked == len(collect(memdir))`. Planted must-fails: snapshot members that
+  disagree with the store; a printed command that cannot run (daemon stopped: a failure naming the
+  command, never "reachable"); a type line whose `--limit` is short by one.
+- **AC-S1:** at GREEN, re-run `task-26.7-red-live-copy` on the build: a copy of the live dir with
+  the marker placed on the copy, the graph from the catalog copy by the op's own function; record
+  chars ≤ 24,000, the 7 superseded lines gone, named ≥ 1.5× HEAD's 143 inline, and check_reach
+  ok/missing/exempt over all 455; render twice and confirm `check()` reads in sync.
+- **AC-S2:** a memory on disk but not in the snapshot renders at its R7 virtual score (never
+  dropped, never a crash); a type fold's `--limit` = that type's files on disk at render time,
+  no-line ones included. Test: add a file after `write()`, render under a folding budget,
+  check_reach ok.
+- **AC-S3:** `inbound` equals the expected set exactly; the fixture adds edges from an impression
+  and a save-state (not counted), one from a feedback memory (counted), and an `amends` pair whose
+  target keeps its line.
+- **AC-S4:** over `_shrink_fixture`, the save-state index step and the bridge both refuse with the
+  dir byte-identical (planted mutant: `allow_shrink=True` hard-wired at the save-state call); a
+  `src/` census fails any truthy `allow_shrink` outside the module entry (later the CLI), with a
+  planted must-fail; all 25 names asserted, each with its reason.
+- **AC-S5:** AC-7's mutants: a sidecar write that truncates, writes half, flushes, sleeps 50 ms and
+  writes the rest, seen failing in the poller; the lock released between `MEMORY.md` and the
+  sidecars, killed by a reader that holds the lock shared and asserts `MEMORY.md == render(the
+  budget the snapshot recorded)`.
+- **AC-S6:** AC-A2, AC-B, AC-C, AC-D and AC-E(a)(b)(c) are each seen failing on their spec mutant,
+  logged with the mutant sha: AC-A2 class lines dropped or left out of the count; AC-B prose
+  outside the count; AC-C and AC-E(c) hooks keyed by path; AC-E(a) a shortened member hook and
+  folded entries dropped from `save_hooks`; AC-D the 19.3 render run unmarked; AC-E(b) a second
+  render that is not idempotent.
+- **AC-S7:** an unmarked write leaves HEAD's file set and bytes (no `.memory_scores.json`, no
+  `.memory_index.lock`), and `_ss_update_index(root=)` on an unmarked dir makes no daemon call.
+- **AC-S8:** `no_line` comes from `supersede.SupersedeView`; a census test fails a second
+  `supersedes` target mapper in `src/` (planted must-fail).
+- **Folds (MEH):** M1 the char-budget write half asserts `write() > 0` and `MEMORY.md == render`;
+  M2 subject members that are not memory files are never inlined or counted (one in the fixture);
+  M3 a no-line memory is exempt only when its head is a memory on disk, else it keeps its line;
+  M4 each syn_store case starts from a known state.
+- **Contracts** (build-267's step-3 list): accepted with the conditions above; the graph op is a
+  thin adapter over one function the bridge also calls in-daemon; `named_ids` is the one counter
+  (the shrink guard uses it); the subject slug resolves through `subject_slug`.
+
+{#early-look-body}
+
 ## Files to Create / Modify {#files}
 
 19.3's [[task-19.3-subject-tiered-index#files-to-modify]] list applies:
