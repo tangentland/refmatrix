@@ -15,7 +15,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "export RMX_INVOCATION_SOURCE=hook PATH=\"$HOME/bin:$HOME/.local/bin:$PATH\"; export OBJC_DISABLE_INITIALIZE_FORK_SAFETY=YES; export TOKENIZERS_PARALLELISM=false; rmx focus hook --event tool 2>/dev/null || true"
+            "command": "export RMX_INVOCATION_SOURCE=hook PATH=\"$HOME/bin:$HOME/.local/bin:$PATH\"; export OBJC_DISABLE_INITIALIZE_FORK_SAFETY=YES; export TOKENIZERS_PARALLELISM=false; exec 3>&1; E=$( { rmx focus hook --event tool ; } 2>&1 1>&3 3>&- ); s=$?; exec 3>&-; if [ -n \"$E\" ]; then printf '%s\\n' \"$E\" >&2; fi; if [ $s -ne 0 ]; then L=${E##*$'\\n'}; LC_ALL=C; L=${L:0:200}; case $L in *[$'\\xc0'-$'\\xf7']) L=${L%?};; *[$'\\xe0'-$'\\xf7'][$'\\x80'-$'\\xbf']) L=${L%??};; *[$'\\xf0'-$'\\xf7'][$'\\x80'-$'\\xbf'][$'\\x80'-$'\\xbf']) L=${L%???};; esac; B='\\'; Q='\"'; L=${L//\"$B\"/\"$B$B\"}; L=${L//\"$Q\"/\"$B$Q\"}; L=${L//$'\\t'/ }; L=${L//[[:cntrl:]]/}; if [ -d '/Users/tholley/claude_tools/refmatrix/.refmatrix' ]; then printf '{\"ts\": %s, \"hook\": \"capture tool\", \"kind\": \"capture\", \"event\": \"tool\", \"exit\": %s, \"stderr\": \"%s\"}\\n' \"$(/bin/date +%s)\" \"$s\" \"$L\" >> '/Users/tholley/claude_tools/refmatrix/.refmatrix/hook_failures.jsonl'; else printf 'rmx capture tool: failed (exit %s); no store at /Users/tholley/claude_tools/refmatrix/.refmatrix counts it\\n' \"$s\" >&2; fi; fi; exit 0"
           }
         ]
       },
@@ -34,6 +34,16 @@
           {
             "type": "command",
             "command": "if [ -x \"$CLAUDE_PROJECT_DIR/.claude/hooks/adr-gate.sh\" ]; then \"$CLAUDE_PROJECT_DIR/.claude/hooks/adr-gate.sh\"; fi"
+          }
+        ]
+      },
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "export RMX_INVOCATION_SOURCE=hook PATH=\"$HOME/bin:$HOME/.local/bin:$PATH\"; export OBJC_DISABLE_INITIALIZE_FORK_SAFETY=YES; export TOKENIZERS_PARALLELISM=false; J=$(cat); P=; G=0; F='/Users/tholley/claude_tools/refmatrix/.claude/rmx-instructions.prefilter'; if [ -r \"$F\" ]; then while IFS=$'\\t' read -r e p; do if [ \"$e\" = PostToolUse ]; then P=$p; G=1; break; fi; done < \"$F\"; fi; if [ $G = 1 ] && [ -n \"$P\" ]; then [[ $J =~ $P ]]; if [ $? -eq 1 ]; then exit 0; fi; fi; exec 3>&1; E=$( { printf '%s' \"$J\" | REFMATRIX_ROOT='/Users/tholley/claude_tools/refmatrix/.refmatrix' rmx rules fire --event PostToolUse ; } 2>&1 1>&3 3>&- ); s=$?; exec 3>&-; if [ -n \"$E\" ]; then printf '%s\\n' \"$E\" >&2; fi; if [ $s -ne 0 ]; then L=${E##*$'\\n'}; LC_ALL=C; L=${L:0:200}; case $L in *[$'\\xc0'-$'\\xf7']) L=${L%?};; *[$'\\xe0'-$'\\xf7'][$'\\x80'-$'\\xbf']) L=${L%??};; *[$'\\xf0'-$'\\xf7'][$'\\x80'-$'\\xbf'][$'\\x80'-$'\\xbf']) L=${L%???};; esac; B='\\'; Q='\"'; L=${L//\"$B\"/\"$B$B\"}; L=${L//\"$Q\"/\"$B$Q\"}; L=${L//$'\\t'/ }; L=${L//[[:cntrl:]]/}; if [ -d '/Users/tholley/claude_tools/refmatrix/.refmatrix' ]; then printf '{\"ts\": %s, \"hook\": \"rules fire PostToolUse\", \"kind\": \"dispatcher\", \"exit\": %s, \"stderr\": \"%s\"}\\n' \"$(/bin/date +%s)\" \"$s\" \"$L\" >> '/Users/tholley/claude_tools/refmatrix/.refmatrix/hook_failures.jsonl'; else printf 'rmx rules fire PostToolUse: failed (exit %s); no store at /Users/tholley/claude_tools/refmatrix/.refmatrix counts it\\n' \"$s\" >&2; fi; fi; exit 0",
+            "timeout": 10
           }
         ]
       },
@@ -57,7 +67,7 @@
           },
           {
             "type": "command",
-            "command": "export RMX_INVOCATION_SOURCE=hook PATH=\"$HOME/bin:$HOME/.local/bin:$PATH\"; export OBJC_DISABLE_INITIALIZE_FORK_SAFETY=YES; export TOKENIZERS_PARALLELISM=false; rmx focus hook --event say 2>/dev/null || true"
+            "command": "export RMX_INVOCATION_SOURCE=hook PATH=\"$HOME/bin:$HOME/.local/bin:$PATH\"; export OBJC_DISABLE_INITIALIZE_FORK_SAFETY=YES; export TOKENIZERS_PARALLELISM=false; exec 3>&1; E=$( { rmx focus hook --event say ; } 2>&1 1>&3 3>&- ); s=$?; exec 3>&-; if [ -n \"$E\" ]; then printf '%s\\n' \"$E\" >&2; fi; if [ $s -ne 0 ]; then L=${E##*$'\\n'}; LC_ALL=C; L=${L:0:200}; case $L in *[$'\\xc0'-$'\\xf7']) L=${L%?};; *[$'\\xe0'-$'\\xf7'][$'\\x80'-$'\\xbf']) L=${L%??};; *[$'\\xf0'-$'\\xf7'][$'\\x80'-$'\\xbf'][$'\\x80'-$'\\xbf']) L=${L%???};; esac; B='\\'; Q='\"'; L=${L//\"$B\"/\"$B$B\"}; L=${L//\"$Q\"/\"$B$Q\"}; L=${L//$'\\t'/ }; L=${L//[[:cntrl:]]/}; if [ -d '/Users/tholley/claude_tools/refmatrix/.refmatrix' ]; then printf '{\"ts\": %s, \"hook\": \"capture say\", \"kind\": \"capture\", \"event\": \"say\", \"exit\": %s, \"stderr\": \"%s\"}\\n' \"$(/bin/date +%s)\" \"$s\" \"$L\" >> '/Users/tholley/claude_tools/refmatrix/.refmatrix/hook_failures.jsonl'; else printf 'rmx capture say: failed (exit %s); no store at /Users/tholley/claude_tools/refmatrix/.refmatrix counts it\\n' \"$s\" >&2; fi; fi; exit 0"
           },
           {
             "type": "command",
@@ -138,6 +148,23 @@
             "command": "if [ -d \"$CLAUDE_PROJECT_DIR/.claude/p20-0\" ] && command -v rmx >/dev/null 2>&1; then python3 \"$CLAUDE_PROJECT_DIR/.claude/p20-0/compile_guardrails.py\"; fi"
           }
         ]
+      },
+      {
+        "matcher": "compact|clear",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "export RMX_INVOCATION_SOURCE=hook PATH=\"$HOME/bin:$HOME/.local/bin:$PATH\"; export OBJC_DISABLE_INITIALIZE_FORK_SAFETY=YES; export TOKENIZERS_PARALLELISM=false; REFMATRIX_ROOT='/Users/tholley/claude_tools/refmatrix/.refmatrix' rmx focus hook --event compact-marker; s=$?; if [ $s -eq 2 ]; then exit 1; fi; exit $s"
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "export RMX_INVOCATION_SOURCE=hook PATH=\"$HOME/bin:$HOME/.local/bin:$PATH\"; export OBJC_DISABLE_INITIALIZE_FORK_SAFETY=YES; export TOKENIZERS_PARALLELISM=false; if ! command -v rmx >/dev/null 2>&1; then echo \"rmx rules: rmx is not on PATH, so the instruction dispatcher and every rmx hook cannot run (PATH=$PATH)\"; exit 0; fi; exec 3>&1; E=$( { REFMATRIX_ROOT='/Users/tholley/claude_tools/refmatrix/.refmatrix' rmx rules fire --event SessionStart ; } 2>&1 1>&3 3>&- ); s=$?; exec 3>&-; if [ -n \"$E\" ]; then printf '%s\\n' \"$E\" >&2; fi; if [ $s -ne 0 ]; then L=${E##*$'\\n'}; LC_ALL=C; L=${L:0:200}; case $L in *[$'\\xc0'-$'\\xf7']) L=${L%?};; *[$'\\xe0'-$'\\xf7'][$'\\x80'-$'\\xbf']) L=${L%??};; *[$'\\xf0'-$'\\xf7'][$'\\x80'-$'\\xbf'][$'\\x80'-$'\\xbf']) L=${L%???};; esac; B='\\'; Q='\"'; L=${L//\"$B\"/\"$B$B\"}; L=${L//\"$Q\"/\"$B$Q\"}; L=${L//$'\\t'/ }; L=${L//[[:cntrl:]]/}; if [ -d '/Users/tholley/claude_tools/refmatrix/.refmatrix' ]; then printf '{\"ts\": %s, \"hook\": \"rules fire SessionStart\", \"kind\": \"dispatcher\", \"exit\": %s, \"stderr\": \"%s\"}\\n' \"$(/bin/date +%s)\" \"$s\" \"$L\" >> '/Users/tholley/claude_tools/refmatrix/.refmatrix/hook_failures.jsonl'; else printf 'rmx rules fire SessionStart: failed (exit %s); no store at /Users/tholley/claude_tools/refmatrix/.refmatrix counts it\\n' \"$s\" >&2; fi; fi; exit 0"
+          }
+        ]
       }
     ],
     "UserPromptSubmit": [
@@ -149,7 +176,7 @@
           },
           {
             "type": "command",
-            "command": "export RMX_INVOCATION_SOURCE=hook PATH=\"$HOME/bin:$HOME/.local/bin:$PATH\"; export OBJC_DISABLE_INITIALIZE_FORK_SAFETY=YES; export TOKENIZERS_PARALLELISM=false; rmx focus hook --event input 2>/dev/null || true"
+            "command": "export RMX_INVOCATION_SOURCE=hook PATH=\"$HOME/bin:$HOME/.local/bin:$PATH\"; export OBJC_DISABLE_INITIALIZE_FORK_SAFETY=YES; export TOKENIZERS_PARALLELISM=false; exec 3>&1; E=$( { rmx focus hook --event input ; } 2>&1 1>&3 3>&- ); s=$?; exec 3>&-; if [ -n \"$E\" ]; then printf '%s\\n' \"$E\" >&2; fi; if [ $s -ne 0 ]; then L=${E##*$'\\n'}; LC_ALL=C; L=${L:0:200}; case $L in *[$'\\xc0'-$'\\xf7']) L=${L%?};; *[$'\\xe0'-$'\\xf7'][$'\\x80'-$'\\xbf']) L=${L%??};; *[$'\\xf0'-$'\\xf7'][$'\\x80'-$'\\xbf'][$'\\x80'-$'\\xbf']) L=${L%???};; esac; B='\\'; Q='\"'; L=${L//\"$B\"/\"$B$B\"}; L=${L//\"$Q\"/\"$B$Q\"}; L=${L//$'\\t'/ }; L=${L//[[:cntrl:]]/}; if [ -d '/Users/tholley/claude_tools/refmatrix/.refmatrix' ]; then printf '{\"ts\": %s, \"hook\": \"capture input\", \"kind\": \"capture\", \"event\": \"input\", \"exit\": %s, \"stderr\": \"%s\"}\\n' \"$(/bin/date +%s)\" \"$s\" \"$L\" >> '/Users/tholley/claude_tools/refmatrix/.refmatrix/hook_failures.jsonl'; else printf 'rmx capture input: failed (exit %s); no store at /Users/tholley/claude_tools/refmatrix/.refmatrix counts it\\n' \"$s\" >&2; fi; fi; exit 0"
           }
         ]
       },
@@ -176,7 +203,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "export RMX_INVOCATION_SOURCE=hook PATH=\"$HOME/bin:$HOME/.local/bin:$PATH\"; export OBJC_DISABLE_INITIALIZE_FORK_SAFETY=YES; export TOKENIZERS_PARALLELISM=false; rmx focus hook --event tool-pre 2>/dev/null || true"
+            "command": "export RMX_INVOCATION_SOURCE=hook PATH=\"$HOME/bin:$HOME/.local/bin:$PATH\"; export OBJC_DISABLE_INITIALIZE_FORK_SAFETY=YES; export TOKENIZERS_PARALLELISM=false; exec 3>&1; E=$( { rmx focus hook --event tool-pre ; } 2>&1 1>&3 3>&- ); s=$?; exec 3>&-; if [ -n \"$E\" ]; then printf '%s\\n' \"$E\" >&2; fi; if [ $s -ne 0 ]; then L=${E##*$'\\n'}; LC_ALL=C; L=${L:0:200}; case $L in *[$'\\xc0'-$'\\xf7']) L=${L%?};; *[$'\\xe0'-$'\\xf7'][$'\\x80'-$'\\xbf']) L=${L%??};; *[$'\\xf0'-$'\\xf7'][$'\\x80'-$'\\xbf'][$'\\x80'-$'\\xbf']) L=${L%???};; esac; B='\\'; Q='\"'; L=${L//\"$B\"/\"$B$B\"}; L=${L//\"$Q\"/\"$B$Q\"}; L=${L//$'\\t'/ }; L=${L//[[:cntrl:]]/}; if [ -d '/Users/tholley/claude_tools/refmatrix/.refmatrix' ]; then printf '{\"ts\": %s, \"hook\": \"capture tool-pre\", \"kind\": \"capture\", \"event\": \"tool-pre\", \"exit\": %s, \"stderr\": \"%s\"}\\n' \"$(/bin/date +%s)\" \"$s\" \"$L\" >> '/Users/tholley/claude_tools/refmatrix/.refmatrix/hook_failures.jsonl'; else printf 'rmx capture tool-pre: failed (exit %s); no store at /Users/tholley/claude_tools/refmatrix/.refmatrix counts it\\n' \"$s\" >&2; fi; fi; exit 0"
           }
         ]
       },
@@ -202,6 +229,15 @@
         ]
       },
       {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "export RMX_INVOCATION_SOURCE=hook PATH=\"$HOME/bin:$HOME/.local/bin:$PATH\"; export OBJC_DISABLE_INITIALIZE_FORK_SAFETY=YES; export TOKENIZERS_PARALLELISM=false; J=$(cat); P=; G=0; F='/Users/tholley/claude_tools/refmatrix/.claude/rmx-instructions.prefilter'; if [ -r \"$F\" ]; then while IFS=$'\\t' read -r e p; do if [ \"$e\" = PreToolUse ]; then P=$p; G=1; break; fi; done < \"$F\"; fi; if [ $G = 1 ] && [ -n \"$P\" ]; then [[ $J =~ $P ]]; if [ $? -eq 1 ]; then exit 0; fi; fi; exec 3>&1; E=$( { printf '%s' \"$J\" | REFMATRIX_ROOT='/Users/tholley/claude_tools/refmatrix/.refmatrix' rmx rules fire --event PreToolUse ; } 2>&1 1>&3 3>&- ); s=$?; exec 3>&-; if [ -n \"$E\" ]; then printf '%s\\n' \"$E\" >&2; fi; if [ $s -ne 0 ]; then L=${E##*$'\\n'}; LC_ALL=C; L=${L:0:200}; case $L in *[$'\\xc0'-$'\\xf7']) L=${L%?};; *[$'\\xe0'-$'\\xf7'][$'\\x80'-$'\\xbf']) L=${L%??};; *[$'\\xf0'-$'\\xf7'][$'\\x80'-$'\\xbf'][$'\\x80'-$'\\xbf']) L=${L%???};; esac; B='\\'; Q='\"'; L=${L//\"$B\"/\"$B$B\"}; L=${L//\"$Q\"/\"$B$Q\"}; L=${L//$'\\t'/ }; L=${L//[[:cntrl:]]/}; if [ -d '/Users/tholley/claude_tools/refmatrix/.refmatrix' ]; then printf '{\"ts\": %s, \"hook\": \"rules fire PreToolUse\", \"kind\": \"dispatcher\", \"exit\": %s, \"stderr\": \"%s\"}\\n' \"$(/bin/date +%s)\" \"$s\" \"$L\" >> '/Users/tholley/claude_tools/refmatrix/.refmatrix/hook_failures.jsonl'; else printf 'rmx rules fire PreToolUse: failed (exit %s); no store at /Users/tholley/claude_tools/refmatrix/.refmatrix counts it\\n' \"$s\" >&2; fi; fi; exit 0",
+            "timeout": 10
+          }
+        ]
+      },
+      {
         "matcher": "Bash",
         "hooks": [
           {
@@ -218,6 +254,24 @@
             "type": "command",
             "command": "export RMX_INVOCATION_SOURCE=hook PATH=\"$HOME/bin:$HOME/.local/bin:$PATH\"; export OBJC_DISABLE_INITIALIZE_FORK_SAFETY=YES; export TOKENIZERS_PARALLELISM=false; rmx save-state --precompact --no-sync --timeout 10 -m \"auto: pre-compact checkpoint\"",
             "timeout": 40
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "export RMX_INVOCATION_SOURCE=hook PATH=\"$HOME/bin:$HOME/.local/bin:$PATH\"; export OBJC_DISABLE_INITIALIZE_FORK_SAFETY=YES; export TOKENIZERS_PARALLELISM=false; REFMATRIX_ROOT='/Users/tholley/claude_tools/refmatrix/.refmatrix' rmx focus hook --event compact-marker; s=$?; if [ $s -eq 2 ]; then exit 1; fi; exit $s"
+          }
+        ]
+      }
+    ],
+    "InstructionsLoaded": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "export RMX_INVOCATION_SOURCE=hook PATH=\"$HOME/bin:$HOME/.local/bin:$PATH\"; export OBJC_DISABLE_INITIALIZE_FORK_SAFETY=YES; export TOKENIZERS_PARALLELISM=false; REFMATRIX_ROOT='/Users/tholley/claude_tools/refmatrix/.refmatrix' rmx rules loaded; s=$?; if [ $s -eq 2 ]; then exit 1; fi; exit $s"
           }
         ]
       }

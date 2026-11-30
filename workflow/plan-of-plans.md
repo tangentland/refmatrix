@@ -90,7 +90,7 @@ on the other except at the points named here. The `group` column gives each row'
 
 | # | item | state | refs |
 |---|---|---|---|
-| 1 | **Window 1, ask mode** (I1.c's 15 denies as `ask`) | 0.89.0 cut `0e02f931` (full suite: 8 failed, bug-297's lane family) held by B1; fix merged `c73f4852` (bug-388/389, L360) and cut as **0.89.1** (verify set; bsd-0890 confirm GO); next: deploy, install with backups, the 7-day count | L351, L355, L356, L360 |
+| 1 | **Window 1, ask mode** (I1.c's 15 denies as `ask`) | **installed** 2026-11-30 on 0.89.1 (`7c45d897`, deployed; fleet hooks in sync); the 7-day count runs to 2026-12-07 (L351); open: S1 (a subagent's `ask` is unprobed for 3 units), S4/bug-390 (the count's instrument) before day 7 | L351, L355, L356, L360 |
 | 2 | **H1.c2, then H1.c3** (composition) | H1.c2 built `cf013d9a`; bsd-h1c2 DIRTY 2B/4S/2M (B1 bug-391, B2 bug-392 hold the merge): build-h1c2 fixing (`/Volumes/littlebig/refmatrix-h1c2`), then bsd-h1c2's confirm; merges after 0.89.0; H1.c3 next | L352, L355 |
 | 3 | **I1.g's GREEN, then window 2** (ask) | RED done `d1d33de8` (red-i1g); GREEN after 2; one ch-bsd pass (critical path) | L343, L344, L357 |
 | 4 | **29.5, lean:** the `cli.py` package move | spec approved (`46e58b2a`); build starts after 0.89.0 is cut, beside 2-3 (none of them edits `cli.py`) | L355 (b) |
