@@ -486,12 +486,15 @@ def test_this_checkout_is_composed_and_current(tmp_path):
 # The packaged tdd practice keeps RED and GREEN in separate hands (L376), and this checkout runs
 # it: its stance (`templates/practices/tdd/stance.md`, at most 600 B of plain text, D9) states
 # the split, and this checkout's `CLAUDE.md` region and every rostered agent's region hold it.
-# Each clause names one ruling: the hands are separate (L376), the agent that writes the tests
-# never makes them pass (L379), the tests are part of the spec and approved with it, and GREEN
-# changes a spec test only under a ruling (L377).
+# Process v2 (L385, L386; process-v2-texts, bsd-h1c3 partial S1) narrows the split to features
+# and bug-fix groups; each clause names its rule: the hands are separate for a feature or a
+# group, RED's tests come with the spec, GREEN never changes them and runs them before it
+# reports, and a change or a single bug fix is one agent whose test is seen failing first.
 
-_SPLIT_CLAUSES = ("separate hands", "never makes them pass", "part of the spec",
-                  "approved with it", "without a ruling")
+_SPLIT_CLAUSES = ("A feature or a bug-fix group has RED and GREEN in separate hands",
+                  "with the spec", "never changes them", "runs them before it reports",
+                  "A change or a single bug fix is one agent",
+                  "seen failing before the fix")
 
 
 def test_the_tdd_stance_teaches_the_split_and_this_checkout_carries_it():
