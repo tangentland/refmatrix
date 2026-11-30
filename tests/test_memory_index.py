@@ -539,7 +539,12 @@ def test_named_memories_are_counted_over_those_that_keep_a_line(memdir):
     """AC-1 as amended: the named count (inline or in a subject line) excludes the no-line
     memories. Mutation: counting them."""
     _no_line_fixture(memdir)
+    # A live subject whose store members include both no-line memories: its line names its
+    # members, and only the no-line rule keeps those two out of the count.
+    _snap(memdir, no_line=NO_LINE, type_counts={"feedback": 4}, subjects=[
+        _subject("rules", ["feedback_new", "feedback_old", "feedback_encoded"])])
     text = mi.render(memdir)
+    assert "- **rules** (3 memories)" in text, text
     assert mi.named_ids(memdir, text.splitlines()) == {"feedback_new", "feedback_plain"}
 
 
