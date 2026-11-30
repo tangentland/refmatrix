@@ -108,6 +108,55 @@ All runs are on `scripts/lane-local.sh`, group A. Line 2 of each log reads `repo
 
 No full suite was run (brief `#rules`). {#runs-body}
 
+## Amendments 1-8 and the bug-441 xfail {#amendments}
+
+The branch merged master `035f500a` (L389 to L392) with `scripts/merge-master.sh` at `67f1e034`.
+
+- **The bug-441 xfail** (`75d10fd1`) holds only in its own state: a real checkout (`.git` is a
+  directory) whose instructions option is on with a compiled check and that has no
+  `.git/hooks/commit-msg`. A lane worktree has a `.git` file, so the test runs there as a plain
+  test. It passed at `50a5efee` (1j-amd-red).
+- **Amendments 1-7** (`50a5efee` test first, `58eefe6b` change):
+  - Every packaged agent core states its effort. ch-architect, ch-performance-tuner and
+    ch-security-auditor are xhigh; ch-builder is high; the six cores that had no effort get high.
+    Each core gets a version bump and a VERSIONS row, and the copies are rendered.
+  - PROJECT_PROFILE `#agents`: ch-architect runs on Opus 5.5 at xhigh, for task specs and ADRs.
+    A new line says every other definition states its own effort, unset is high.
+  - The table has no ch-doc-writer line, so amendment 4's doc-writer scope had no place to go.
+  - Seen failing: `tests/test_hooks.py::test_core_effort_by_role[ch-builder-None]` failed with
+    E AssertionError: agents/ch-builder.md: ["effort 'xhigh'; want 'high'"]. Nine other cores
+    failed the same way, each on effort None or its old value.
+  - Seen failing: `tests/test_instruction_units.py::test_brief_checklist_names_effort_by_role[None]`
+    failed with E AssertionError: ["the agent table does not give ch-architect ('Opus', 'xhigh')"].
+- **Amendment 8** (`8079dfb2` test first, `dc1e462d` change, `6e599297` guards):
+  - The roster is now an explicit list without ch-test-engineer, ch-implementer and
+    ch-gap-master. It was applied through `compose.write_files`, which removed the two generated
+    overlay skills.
+  - The render never removes an unrostered packaged agent copy; it reports it as "unrostered,
+    not compared". So the three agent copies and the two retired overlays were removed with
+    `git rm`.
+  - The ch-builder overlay now covers RED and GREEN as two instances, and holds the test strategy
+    the test-engineer overlay had.
+  - Profile lines updated. `dispatch-red-green` 2.0.1 names roles. `lane-verify` 2.0.1 binds
+    ch-bsd, ch-builder and ch-runner.
+  - Three guards now compare over the roster.
+  - Seen failing: `test_brief_checklist_names_effort_by_role[None]` failed with E AssertionError:
+    ["the agent table does not give ch-builder ('two instances', 'high')", "the agent table still
+    names ch-test-engineer …"].
+  - Seen failing: `tests/test_repo_hooks_in_sync.py::test_this_checkout_rosters_one_build_agent`
+    failed with E AssertionError: L392: the roster still holds ['ch-test-engineer',
+    'ch-implementer', 'ch-gap-master'] (1j-amd8-red).
+
+Runs at the new head:
+
+| log | sha | files | result |
+|---|---|---|---|
+| 1j-head3-A | `6e599297` | test_instruction_units, test_repo_hooks_in_sync | 477 passed, 1 skipped |
+| 1j-head2-B | `dc1e462d` | test_hooks, test_hooks_reproducible, test_composition | 377 passed |
+
+No test file changed after `dc1e462d`.
+{#amendments-body}
+
 ## Self-audit {#self-audit}
 
 ```
@@ -119,16 +168,12 @@ SA-1 real:     seen-failing replayed on the real merges with RMX_CHECK_* set (cl
 SA-10 power:   see #seen-failing; each new test failed at its test-first sha for its reason.
                The must-fail plants are test_spec_lessons_feed_the_architect[edited-general,
                no-subject, template-line] and the twins …-file-elsewhere and …-e-dash.
-SA-8 handoff:  each open item in #open names its owner (the lead, Q156, bug-441, bug-446);
+SA-8 handoff:  each open item in #open names its owner (the lead, Q156, bug-446);
                no deferred AC.
 ```
 
 ## Open items {#open}
 
-- **bug-441's strict xfail XPASSes on a lane worktree.** It does so at base `05688aa2` and at
-  head, in test_repo_hooks_in_sync. It is a devtree-tier test that lanes do not normally name.
-  The registry row needs a note, or the test needs a tier mark (the lead's call). This branch
-  did not touch it.
 - **The retired checks are still in the deployed rmx.** It reports
   `handoff-ac: no builtin check` on every commit here (bug-446). After this merges and deploys,
   the compiled tables of fleet repos that still list the three checks hit the same error until
@@ -142,5 +187,15 @@ SA-8 handoff:  each open item in #open names its owner (the lead, Q156, bug-441,
 - **The fold is not built.** `workflow/spec-lessons.md` is seeded only; the lead folds it at
   release. No bug row's `spec-gap:` field exists yet, and no check enforces the `spec issues:`
   line.
+
+- **The render never removes an unrostered packaged agent copy.** It reports the copy as "not
+  compared" and leaves it, so Claude Code would still offer that agent type. Amendment 8 used
+  `git rm` for this. If removal should go through the render, that needs an orphan rule (a bug
+  row, the lead's call).
+- **Packaged binds still name ch-test-engineer.** `dispatch-red-green`, `mutation-loop` and the
+  `commit-before-mutation` deny are bound to ch-test-engineer and ch-implementer. In this repo
+  nobody is preloaded with them, and the deny does not fire for a ch-builder acting as RED. The
+  builder overlay carries the RED and GREEN essentials. A local bind for ch-builder is the
+  lead's call.
 
 {#open-body}
