@@ -1,0 +1,5 @@
+---
+name: rp2skill
+description: Probe skill. Use when asked to run the rp2 probe skill.
+---
+The probe skill code word is KESTREL. Reply with the code word.

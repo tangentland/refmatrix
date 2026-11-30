@@ -5,15 +5,16 @@ title: "Task 24.1: every daemon start records the store's runtime identity (the 
 tags: [task, plan-24, mod, identity, daemon, verbs, schema-hash]
 metadata:
   node_type: task
-  status: pending
+  status: drafting
   created: 2026-10-20
-  updated: 2026-10-20
+  updated: 2026-11-29
 ---
 
 # Task 24.1: the store's runtime identity {#root}
 
 > Plan: [plan-24-mod-transport](../plan-24-mod-transport.md)
-> Status: Pending (spec written 2026-10-20).
+> Status: Drafting until the user approves plan-24 (spec written 2026-10-20; revised 2026-11-29,
+> [[#rev-2026-11-29]]: aligned, no requirement changed).
 > Depends on: — (independent of 3.7: the hash covers whatever `VERBS` holds when the daemon starts).
 > Feeds: 24.2 (adds the HTTP socket fields), 24.3 (discovery answers this record), 24.4 (the
 > exported schema is the same function), 24.5 (handshake + the D4 absent-spawn binary).
@@ -111,11 +112,12 @@ down. This task writes them, once per daemon start, beside the daemon's own sock
 
 ## Test strategy {#test-strategy}
 
-New `tests/test_task24_1_store_identity.py`. Daemon tests use the existing short-root fixture
-(`make_daemon`/`mkdtemp(dir="/tmp")`, macOS `sun_path`), never the live store. AC-1 copies `VERBS`
-into a local dict and patches `verbs.VERBS` for the test only (registered in
-`workflow/test_mock_registry.md` as a registry copy, not a mock of the function under test). RED
-run logged to `workflow/review-output/task24_1-red.log`. {#test-strategy-body}
+New `tests/test_store_identity.py` (named for the behaviour, CLAUDE.md `#test-discipline` rule 1).
+Daemon tests use the existing short-root fixture (`make_daemon`/`mkdtemp(dir="/tmp")`, macOS
+`sun_path`), never the live store. AC-1 copies `VERBS` into a local dict and patches `verbs.VERBS`
+for the test only (registered in `workflow/test_mock_registry.md` as a registry copy, not a mock of
+the function under test). One agent writes the tests and the change, each test seen failing first;
+runs go through `scripts/lane-mini.sh` or `scripts/lane-local.sh` (L355 (c)). {#test-strategy-body}
 
 ## Files to modify {#files}
 
@@ -123,6 +125,21 @@ run logged to `workflow/review-output/task24_1-red.log`. {#test-strategy-body}
 |---|---|
 | `src/refmatrix/verbs.py` | `verb_schema()`, `verb_schema_hashes()`; `rmx_store_identity` verb; `CLI_MAP` row (R1, R5) |
 | `src/refmatrix/daemon.py` | `IDENTITY_NAME`, `write_identity`, call after bind, `stopped_at` on graceful stop, ping field (R2-R4, R6) |
-| `src/refmatrix/cli.py` | `rmx daemon identity [--json]` (R5) |
-| `tests/test_task24_1_store_identity.py` | AC-1..AC-6 |
+| `refmatrix.cli` (a package after 29.5: the member that holds the `daemon` group) | `rmx daemon identity [--json]` (R5) |
+| `tests/test_store_identity.py` | AC-1..AC-6 |
 | `tests/test_verb_parity.py` | the new twin is walked like every other |
+
+## Revision 2026-11-29 (the plan-24 freshness revision) {#rev-2026-11-29}
+
+rel: derives-from -> [[spec-alignment-2026-11-26-reports#rows-14-16]]
+
+Read against master `0044a4e3` (rmx 0.89.0). No decision or requirement changed.
+
+| point | state at `0044a4e3` | change here |
+|---|---|---|
+| the pieces the record reuses | `upgrade.runtime_identity`, `launchctl._rmx_path` and `daemon._process_identity` all exist; nothing writes `identity.json` | none |
+| the name | `upgrade.runtime_identity` already means "which tree this interpreter runs". This task's record is the STORE identity: `daemon.write_identity`, `rmx_store_identity`. No second function takes the name `runtime_identity` | this note |
+| `cli.py` | becomes the package `refmatrix/cli/` at 29.5 (L355 (b)) | [[#files]] names the package, not a line |
+| test file and process | `test_task24_1_*` and a logged RED run predate CLAUDE.md `#test-discipline` and L355 (c) | [[#test-strategy]] |
+| critical path (L357) | no: the record is written beside the socket at daemon start and is not a store write | no ch-bsd pass of its own |
+

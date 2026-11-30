@@ -1,0 +1,4 @@
+2026-11-29T22:09:26.986Z session.start env set
+2026-11-29T22:09:27.923Z tool.call tool=Bash agentId=MAIN tool_use_id=toolu_01EWL3jTZhS9hpTAi4uz9LjL
+2026-11-29T22:09:28.303Z tool.call tool=Agent agentId=MAIN tool_use_id=toolu_01AEtK2HwGFrMKwDVMW7c16b
+2026-11-29T22:09:29.191Z tool.call tool=Bash agentId=ac82b5f08e8bb20f9 tool_use_id=toolu_0116BoBiZuyS7pv21V3cqxy9

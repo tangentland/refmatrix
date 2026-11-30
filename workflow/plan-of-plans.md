@@ -90,17 +90,19 @@ on the other except at the points named here. The `group` column gives each row'
 
 | # | item | state | refs |
 |---|---|---|---|
-| 1 | **Window 1, ask mode** (I1.c's 15 denies as `ask`) | flip merged `85adc685`; 0.89.0 cut `0e02f931`; held by bsd-0890's B1 (bug-388): fix-0890-b1 in flight (`/Volumes/littlebig/refmatrix-fix-0890-b1`); full-0890 running; then the confirm by probe, deploy, install with backups | L351, L355, L356 |
-| 2 | **H1.c2, then H1.c3** (composition) | H1.c2 in flight: build-h1c2 (`/Volumes/littlebig/refmatrix-h1c2`; one ch-bsd pass before merge, deploy path); H1.c3 next | L352, L355 |
+| 1 | **Window 1, ask mode** (I1.c's 15 denies as `ask`) | flip merged `85adc685`; 0.89.0 cut `0e02f931`, full suite done (8 failed, all bug-297's lane family); held by bsd-0890's B1: fix-0890-b1 at `3d7f3102` (bug-388/389, L360; verify B running) ∥ bsd-0890's confirm; then deploy, install with backups | L351, L355, L356, L360 |
+| 2 | **H1.c2, then H1.c3** (composition) | H1.c2 built `cf013d9a`; bsd-h1c2 DIRTY 2B/4S/2M (B1 bug-391, B2 bug-392 hold the merge): build-h1c2 fixing (`/Volumes/littlebig/refmatrix-h1c2`), then bsd-h1c2's confirm; merges after 0.89.0; H1.c3 next | L352, L355 |
 | 3 | **I1.g's GREEN, then window 2** (ask) | RED done `d1d33de8` (red-i1g); GREEN after 2; one ch-bsd pass (critical path) | L343, L344, L357 |
 | 4 | **29.5, lean:** the `cli.py` package move | spec approved (`46e58b2a`); build starts after 0.89.0 is cut, beside 2-3 (none of them edits `cli.py`) | L355 (b) |
-| 5 | **Row 16: the plan-24 revision**, on the inputs that exist now | in flight: plan-24-rev (Fable, `/Volumes/littlebig/refmatrix-row16`) | L355 |
-| 6 | **Mod start** (24.0 ∥ 24.1) | after 5 | — |
+| 5 | **Row 16: the plan-24 revision**, on the inputs that exist now | merged `a43fa1ee`; Q131-Q139 answered (L361); plan-24-rev amending the specs to L361 (`/Volumes/littlebig/refmatrix-row16`); then the user's approval | L355, L361 |
+| 6 | **Mod start: the transport** (plan-24, 24.0 ∥ 24.1 → … → 24.8; plugin `rmx`, hooks module only) | after 5 | L361 |
+| 7 | **The mod work, fully specced before any of it is built** (L361): D1's eleven held items; A1 (c) with the pane, `rmx_bus_wait` and the wake; mod-registered agents and the `ch-` → `rmx:`/`rmx-` rename; plugin skills if they take a local override; the `prompt.context` / `session.compact` handoff forms. The move to the mod is one-way: breaking API and DDL changes are expected | spec after 6's transport, build after its approval | L361 |
 
 Merged since 0.88.0, shipping in 0.89.0: I1.v `1ff42a00`, bug-380 `cea749f0`, bug-384 `68a537fe`, 31.1 R1-R5 `e692cb81`, window 1's ask flip `85adc685`, ch-bsd r4 text + bug-387 `f874e9a5`. The queue table as it stood before the cut is [[finished-pop-rewrites#queue-2026-11-29]]. {#queue-state}
 
 **After the mod's initial work** (not part of this queue): every post-mod item is re-evaluated
-against the mod as built (keep, re-spec, merge or drop) before any is built (L127, L129).
+against the mod as built (keep, re-spec, merge or drop) before any is built (L127, L129); the items
+row 7 names are specified with the mod work, not re-evaluated one by one (L361).
 {#queue-after}
 
 ### What sequences around 29.5 {#queue-quiet}
@@ -203,7 +205,7 @@ is post-mod. {#plans-lead}
 | 21 | [[plan-21-agent-context-usage]] | in-progress | 21.2 → 21.4 (pull side); 21.5 phase M. **Frozen** (D-Q3, D-Q4): 21.3 and 21.5 phase B. 21.6 waits on 24.6 R4. 21.7 is a drafting row with no spec | 21.2, 21.4 R1-R3: step 14; 21.4 R4: I1.h (L226). Phase M: step 15. 21.3, phase B, 21.6, 21.7: post-mod ([[#post-mod]]) | D-Q3, D-Q4, L35, L51, L128; `b1be2e4` |
 | 22 | [[plan-22-audited-removal-and-repair]] | approved | 22.6 R4 is built inside 31.2. The rest: 22.1a → 22.2 → 22.5 ∥ 22.6 → 22.3, then 22.1 (needs 16.1). 22.1a walks only registered store roots (store review D3, L106). 22.4 is two deferral rows with no host plan (L22) | R4: step 9. The rest: post-mod ([[#post-mod]]) | L2, L6, L22, L49, L69, L106 |
 | 23 | [[plan-23-bounded-write-harness]] | in-progress | 23.2 → 23.1 → 23.3 ∥ 23.5. 23.1 closes bug-099, bug-106 and bug-177; 23.5 carries plan-2's #s-3 rider and the `memory_compile` hold (R9). 23.4 is a read-only measurement with an approved op table (store review D4) | step 13. 23.4: post-mod ([[#post-mod]]) | L1, L4, L21, L31; [[plan-23-bounded-write-harness#merge-order]] |
-| 24 | [[plan-24-mod-transport]] | drafting | The mod: 24.0 ∥ 24.1 → 24.2a → 24.2 → 24.3 → 24.4 → 24.5 → 24.6 → 24.7 → 24.8. Specs written 2026-10-20; ch-bsd r6 was DIRTY (0B/1S/1M) and the r7 fold was never confirmed. Its freshness revision to approval is the last pre-mod step; 24.6 takes the tool-event builder; D1 is superseded (D-Q5) | steps 16, 17 | L128, L129; [[bsd-plan24-spec-review-r6-34fedb1]] |
+| 24 | [[plan-24-mod-transport]] | drafting | The mod: 24.0 ∥ 24.1 → 24.2a → 24.2 → 24.3 → 24.4 → 24.5 → 24.6 → 24.7 → 24.8. Specs written 2026-10-20; freshness revision merged `a43fa1ee` (2026-11-29, row 16: D1 recorded superseded, 24.6 takes the tool-event builder, re-probe on 2.1.332); specs `drafting` until the user answers Q131-Q139 | steps 16, 17 | L128, L129; [[bsd-plan24-spec-review-r6-34fedb1]] |
 | 25 | [[plan-25-cliquedb-field-report]] | in-progress | 25.2 (bug-165), 25.3 (bug-166). 25.1b (the hook output ladder; bug-182 as R15, bug-224 as R18, plan-2's riders) | 25.2, 25.3: step 12. 25.1b: post-mod ([[#post-mod]]) | D-Q2, L15, L34, L39, L43, L44, L68 |
 | 26 | [[plan-26-memory-organisation]] | in-progress | 26.5 → 26.7 → the 26.6 R3 residual → 26.8 → 26.9 | step 11 | L1, L9, L10, L37; `3be7676` |
 | 27 | [[plan-27-memory-fleet-rollout]] | approved | 27.0 → 27.1 → 27.2a, 27.2 → 27.3 → 27.4 → 27.5 → 27.6, after 26.8 | step 11 | L10, L13, L78 |
@@ -292,8 +294,8 @@ One line each; the full cells as they stood are in [[finished-pop-rewrites#queue
 - **Plan-29 cleanup:** row 4 (T0.7's clean run; 29.5 now runs its own baseline), 29.1 (registry triage), 29.3 ∥ 29.2 (converge shapes; mypy gate), 29.5's `store.py` half, 29.6 (citation re-point), T1 steps 2-4 (test hygiene).
 - **Plan-31:** 31.2 (purge / vacuum / replay agree), 31.5 steps 1-3, 31.6 (one wikilink resolver; brief `red-316` drafted), bug-185 (bulk GMD ingest).
 - **Plan-30 with G22 and G30** (materialisation; 30.0-30.6).
-- **Memory and recall:** T2 (26.5, 26.7, 26.8, 26.9, 27.x), 25.2 / 25.3, 23.x bounded writes, 21.2 / 21.4, 21.5 phase M.
-- **Infrastructure:** T0.9 (test isolation), W1 (model workers as a service), E1 (environments from the lock), A1 (agent messaging), P1 (lean-reset follow-through).
+- **Memory and recall:** T2 (26.5, 26.7, 26.8, 26.9, 27.x), 23.x bounded writes, 21.5 phase M; 25.2 / 25.3 and 21.2 / 21.4 are D1 held items, specified with the mod work (row 7, L361).
+- **Infrastructure:** T0.9 (test isolation), W1 (model workers as a service), E1 (environments from the lock), A1 (agent messaging; A1 (c) is in row 7 with the pane and wake, L361), P1 (lean-reset follow-through).
 - **Measurements:** the M-rows still open (M4-M6 follow-ups); U1 / SC follow-ups.
 - **Route-only rows:** bug-317 (`memory dedup` on the live catalog), MB1d (the open GATE).
 
@@ -380,6 +382,8 @@ in [[pop-finished]]. What is left: {#flags-lead}
   hook-cost data, so 24.0 runs first and its week passes while 24.1-24.5 build. The probes ran
   on Claude Code 2.1.304 and this machine runs 2.1.325; `skill.prompt` and an installed plugin
   against a `--plugin-dir` copy are unprobed ([[plan-24-mod-transport#probes-consequences]]).
+  **Done (2026-11-29):** the freshness revision (`a43fa1ee`) wrote the D1, `#phase-now` and
+  `#phase-held` amends and the 24.8 R5 rows; 24.0 is re-specified onto I1.b0's harness (Q135).
   {#p-notes}
 
 ## Status lifecycle (files follow this file) {#status-lifecycle}
@@ -428,7 +432,7 @@ reason. {#pending-status}
 
 | file | edit | why it is still here | evidence |
 |---|---|---|---|
-| `plan-24-mod-transport.md` | dated amends notes for D-Q5 and L128 on `#decisions`, `#phase-now` and `#phase-held`, and the citation of its `plan-24 · D1` row | **stays:** the plan-24 freshness revision writes them ([[#queue]] step 16) | L38, L128; [[#flags]] |
+| `plan-24-mod-transport.md` | dated amends notes for D-Q5 and L128 on `#decisions`, `#phase-now` and `#phase-held`, and the citation of its `plan-24 · D1` row | **done:** the plan-24 freshness revision wrote them (`a43fa1ee`, 2026-11-29) | L38, L128; [[#flags]] |
 | `task-26.5-memory-organise-verb.md` | cite the `plan-26 · 26.5 split` row | **stays:** the split is a proposal with no ruling, and no text in the spec holds it yet | [[#decisions]] |
 | `bug_registry.md` rows 164, 181, 167, 174 and the suite figures in `CLAUDE.md` | not edited by hand | **stays:** 29.1 owns them ([[#queue]] step 6) | [[task-29.1-registry-triage#root]] |
 
