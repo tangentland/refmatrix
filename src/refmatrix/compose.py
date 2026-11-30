@@ -388,6 +388,14 @@ def keep_id(rendered: str, installed: str) -> str:
 # ---- task-H1.c2: the four classes and the one way to replace (D7, D8) --------------------------
 
 CURRENT, OUT_OF_SYNC, STALE, LOCAL_EDIT = "current", "out of sync", "stale", "local edit"
+# the classes `standing` returns
+CLASSES = (CURRENT, OUT_OF_SYNC, STALE, LOCAL_EDIT)
+# every class a user-level `--check` line can print (`user_level_lines`): the two it reads before
+# classing, and D8's. The hint-following test runs one case per entry in a composed and an
+# uncomposed project, so a class added here without a case fails it (bsd-h1c2 confirm-2, the
+# PATTERN hint-route-not-followed: its hand list covered 2 of the 4 printed classes)
+NOT_INSTALLED, UNREADABLE = "not installed", "unreadable"
+USER_LEVEL_CLASSES = (NOT_INSTALLED, UNREADABLE) + CLASSES
 # the writer kinds D8 classes by release rows: agents and commands of a composed project, and
 # the packaged rules and skills of every project
 VERSIONED = ("agent", "command", "packaged")
