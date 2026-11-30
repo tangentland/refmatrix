@@ -931,8 +931,11 @@ def test_check_covers_git_hooks(case, request):
 # it was.
 
 import ast as _ast  # noqa: E402
-import inspect as _inspect  # noqa: E402
 import re as _re  # noqa: E402
+
+# hooks.py's source, snapshotted at import (test_plan7_10_remedy_r4's guard: reading the source
+# through the loaded module slices the current file with an already-loaded code object).
+_HOOKS_SRC = Path(hooks_mod.__file__).read_text(encoding="utf-8")
 
 _GIT_KINDS = ("uncomposed", "composed")
 _OTHER_EDIT = Path(".claude") / "skills" / "self-audit" / "SKILL.md"
@@ -1152,7 +1155,7 @@ def test_git_hook_hint_guard(case, tmp_path):
     fix its state (a marked hook this version does not render, `--apply` named) fails
     `_follow`."""
     if case == "source":
-        bad = _table_bypasses(_inspect.getsource(hooks_mod))
+        bad = _table_bypasses(_HOOKS_SRC)
         assert not bad, f"_check_git_hooks prints around GIT_HOOK_LINES: {bad}"
     elif case == "plant-bypass":
         assert _table_bypasses(_BYPASS_SRC), "the guard did not find a line printed around it"
