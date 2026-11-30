@@ -1613,6 +1613,11 @@ def test_the_bridge_renders_from_the_writers_graph_after_its_last_write(syn_fres
 # so a passing run never waits this out); one that ignores the deadline is still waiting on the
 # daemon, which then answers it. Generous, so a loaded lane's CLI start cannot reach it.
 GATE_MARGIN_S = 20.0
+# bsd-267 confirm B4: a read that ignores the deadline and falls back to the no-deadline default
+# (`RMX_SS_GRAPH_TIMEOUT_S`, 10 s in production) waited 10 s, under the gate, and passed (bsd's
+# mutant 8c633e3e). The hung case sets that knob far above the gate, so such a read is still
+# waiting when the daemon resumes.
+NO_DEADLINE_GRAPH_S = 6 * GATE_MARGIN_S
 
 
 @pytest.mark.parametrize("state", ["held-writer", "hung", "down"])
@@ -1628,7 +1633,8 @@ def test_save_state_is_bounded_when_the_daemon_cannot_answer(tmp_path, state):
     keeps its deadline rendered from the snapshot, with the note, before the daemon could
     answer; one that ignores it takes the daemon's late, fresh graph and renders no note.
     Mutations: a default `daemon.call` (60 s x 3); bsd's `0f317734`, a graph read that waits
-    30 s whatever the deadline."""
+    30 s whatever the deadline; bsd's `8c633e3e`, one that takes the no-deadline default
+    (held at NO_DEADLINE_GRAPH_S here, the knob `RMX_SS_GRAPH_TIMEOUT_S`)."""
     import signal
 
     from refmatrix import daemon as dm
@@ -1679,7 +1685,9 @@ def test_save_state_is_bounded_when_the_daemon_cannot_answer(tmp_path, state):
             p = subprocess.Popen(
                 [h.rmx_bin(), "save-state", "-s", sess, "--memory-dir", str(mem), "--no-lint",
                  "--no-sync", "--timeout", str(budget)],
-                env=h.rmx_env(root, RMX_SESSION=sess), cwd=str(root.parent),
+                env=h.rmx_env(root, RMX_SESSION=sess,
+                              RMX_SS_GRAPH_TIMEOUT_S=str(NO_DEADLINE_GRAPH_S)),
+                cwd=str(root.parent),
                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
             try:
                 p.wait(timeout=budget + GATE_MARGIN_S)
@@ -1811,3 +1819,85 @@ def test_every_refusal_remedy_runs_as_printed(tmp_path):
         again = h.run_rmx(["memory", "index", str(mem)], root=root, timeout=HANG_GUARD_S)
         assert again.returncode == 1 and "untouched" in again.stdout, (key, again.stdout)
         assert (mem / "MEMORY.md").read_text() == old_index
+
+
+# bsd-267 confirm B5: `memory_index.py` as of this file's import, for the refusal census (an
+# `ast` read of the source, never `inspect.getsource`: tests/test_plan7_10_remedy_r4.py).
+_MI_SRC = Path(mi.__file__).read_text(encoding="utf-8")
+# The index write's refusal paths: the function that refuses an empty dir and the organised one.
+REFUSING_WRITERS = ("write", "_write_organised")
+_REFUSAL_TEXT = re.compile(r"untouched|--allow-shrink|run once|refus", re.IGNORECASE)
+
+
+def _refusal_breaches(src: str, funcs=REFUSING_WRITERS) -> list:
+    """Every refusal of the index write goes through `_refuse` and its table: in `funcs`, no
+    `return 0` outside `return _refuse(...)`, and no string literal (an f-string's parts
+    included; the docstring excepted) that says a refusal or prints a remedy."""
+    import ast
+
+    out = []
+    for node in ast.parse(src).body:
+        if not (isinstance(node, ast.FunctionDef) and node.name in funcs):
+            continue
+        doc = node.body[0] if node.body and isinstance(node.body[0], ast.Expr) else None
+        for n in ast.walk(node):
+            if isinstance(n, ast.Return) and isinstance(n.value, ast.Constant) \
+                    and n.value.value == 0:
+                out.append(f"{node.name}:{n.lineno}: return 0 outside _refuse")
+            if (isinstance(n, ast.Constant) and isinstance(n.value, str)
+                    and _REFUSAL_TEXT.search(n.value)
+                    and not (doc is not None and n is doc.value)):
+                out.append(f"{node.name}:{n.lineno}: free-form refusal text {n.value[:50]!r}")
+    return out
+
+
+def test_every_refusal_of_the_index_write_goes_through_the_table():
+    """bsd-267 confirm B5 (the class of hint-route-not-followed): the index write refuses only
+    through `_refuse` and a `REFUSALS` row, so the remedy test above reaches every remedy the
+    write can print. Planted must-fail: a free-form remedy printed around the table."""
+    planted = (
+        'def _write_organised(memdir, out):\n'
+        '    """Every refusal leaves the index untouched."""\n'
+        '    if memdir:\n'
+        '        print(f"MEMORY.md: shrinks; run once: rmx memory index {memdir} '
+        '--allow-shrink", file=out)\n'
+        '        return 0\n'
+        '    return _refuse(out, "lock", lock="x")\n')
+    got = _refusal_breaches(planted)
+    assert any("return 0" in g for g in got) and any("run once" in g for g in got), got
+    assert not any("untouched" in g for g in got), ("the docstring is not a refusal", got)
+    assert _refusal_breaches(_MI_SRC) == []
+
+
+def test_a_save_state_whose_bridge_writes_the_index_does_not_say_it_is_unnamed(tmp_path):
+    """bsd-267 confirm MEH: save-state's own render is refused (daemon down, so the snapshot's
+    stale no-line set makes it shrink), then its bridge renders from the store it just wrote
+    and the index names the save-state. `rmx save-state` must not print the stale "does not
+    name" line: `index.unnamed` is judged after the bridge."""
+    import rmx_sandbox
+    from tests import task21_1_support as h
+    from refmatrix.handoff import default_memory_dir
+    from refmatrix.store import Store
+
+    root = rmx_sandbox.new_store_root(Path(os.environ["RMX_SANDBOX_ROOT"]))
+    st = Store(root)
+    try:
+        st.init()
+    finally:
+        st.close()
+    mem = default_memory_dir(root.parent)
+    mem.mkdir(parents=True)
+    try:
+        _shrink_fixture(mem)
+        r, _t = _save_state(root, mem, "--no-promote", "--timeout", "120", timeout=600)
+        assert r.returncode == 0, (r.stdout[-2000:], r.stderr[-2000:])
+        saves = sorted(p.stem for p in (mem / "savestates").glob("savestate_*.md"))
+        assert len(saves) == 1, saves
+        text = (mem / "MEMORY.md").read_text()
+        assert f"](savestates/{saves[0]}.md)" in text, (text, r.stdout[-2000:])
+        stale = [ln for ln in r.stdout.splitlines() if "does not name" in ln]
+        assert stale == [], (stale, r.stdout[-2000:])
+    finally:
+        import shutil
+        shutil.rmtree(mem, ignore_errors=True)
+
