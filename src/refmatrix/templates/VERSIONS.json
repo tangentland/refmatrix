@@ -47,6 +47,10 @@
       {
         "sha": "57800a0541820c9bed3a06fe77a74fc03ba117a3535380967318eaa79c610bdb",
         "version": "1.0.2"
+      },
+      {
+        "sha": "98163a3ac6149d11ce64fbb1219c6bdf6e9d7179e9dd67082019639974fbf8b2",
+        "version": "1.1.0"
       }
     ],
     "agents/ch-code-reviewer.md": [
