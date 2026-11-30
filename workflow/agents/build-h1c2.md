@@ -109,6 +109,26 @@ Then a focused run (the six H1.c files + the new test), lint 0/0, and report the
 
 {#amendments-body}
 
+### Amendment 4, 2026-11-30 (after the restart; the re-dispatch prompt) {#amendment-4}
+
+```text
+Lead: bsd-h1c2's confirm on 5a68dac9 is NO-GO: B3 is not closed (report #confirm-2 in
+workflow/bullshit/2026-11-29-1630-h1c2-r1-cf013d9a.md; OPEN h1c2-c-B3 updated, h1c2-c2-S1 new;
+PATTERN bsd-pattern-hint-route-not-followed, its 3rd sighting). Fix, test first, closing the class:
+(1) compose.class_lines' OUT_OF_SYNC branch names the per-kind route when user_level is true
+(composed: install-hooks --apply or rmx init; uncomposed: rmx init), like the stale and
+local-edit branches; (2) test_every_user_level_hint_works derives its classes from every class
+user_level_lines can print (not installed, stale, local edit, out of sync), not a hand list, in a
+composed and an uncomposed sandbox, and follows each hint literally until the line reads current
+(plant out of sync with `skills: [x]` after `model: inherit`); (3) h1c2-c2-S1: a user-level
+command's drop hint is the backup route (no bind text, never `who: agent:<command>`), in both
+kinds; compose._forced's composed=kind != 'core' is the cause; (4) #d8, the summary's #choices and
+#fold-confirm say what is now true. The probes: the lead's scratchpad probe_b3.py / probe_oos.py
+(see the re-dispatch prompt for the path). Then the verify set (#resume-point) on the new head.
+No further ch-bsd round (bsd-pass: one confirm by probe on a fix): the class test and the lead's
+re-run of the two probes are the proof.
+```
+
 ## Resume point at save time (2026-11-29 23:40 PST) {#resume-point}
 
 **Paused clean** at head `5a68dac9` on `task-H1.c2-replace-safely`; no lane run in flight; its
