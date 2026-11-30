@@ -513,6 +513,36 @@
     {
       "bind": [
         {
+          "event": "PostToolUse",
+          "match": {
+            "command": "git +(-C +\\S+ +)?commit( |$)"
+          },
+          "prefilter": " commit",
+          "tool": "Bash"
+        },
+        {
+          "event": "PostToolUse",
+          "match": {
+            "command": "git +(-C +\\S+ +)?merge( |$)"
+          },
+          "prefilter": " merge",
+          "tool": "Bash",
+          "unless": "git +(-C +\\S+ +)?merge +--(abort|quit)"
+        }
+      ],
+      "census": [],
+      "id": "handoff-ac",
+      "kind": "check",
+      "on": "commit",
+      "priority": 20,
+      "run": "rmx rules builtin handoff-ac",
+      "sha": "80db56c7eae111cc4e9603d499bb5dfea9486170c13b1e200d26c285802a4eb7",
+      "source": "refmatrix/templates/checks/handoff-ac.md",
+      "text": "An open row this commit adds or changes in `workflow/bug_registry.md` or `workflow/bullshit/OPEN.md` that hands its work to another task names the receiving acceptance criterion as `[[<spec-id>#<ac-anchor>]]`: in the registry's Status cell (`open → [[spec#ac]]`), in OPEN.md's `owner / next` cell. The section that anchor labels names the row's id. A registry row hands off when its Status or Fix cell says owner, fold into, handed to or another task's area; an OPEN.md row when its level reads `handed off`. A hand-off with no AC in the receiving spec has an owner on paper and no test anywhere.\n\nFix: write the AC in the receiving spec, naming the row's id, and link it from the row; or keep the work in the row's own task and drop the hand-off wording."
+    },
+    {
+      "bind": [
+        {
           "event": "PreToolUse",
           "match": {
             "command": "^([A-Za-z_][A-Za-z0-9_]*=[^\\s;&|]*\\s+)*([^\\s=;&|]*/)?rmx(\\s+--?[A-Za-z][A-Za-z0-9_-]*(=\\S+|\\s+[^-\\s;&|]\\S*)?)*?\\s+hub\\s+start(?=\\s|$|[;&|)])"

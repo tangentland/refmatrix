@@ -111,6 +111,12 @@
         "version": "1.0.0"
       }
     ],
+    "checks/handoff-ac.md": [
+      {
+        "sha": "28778d36fad3e5cfc5b97e470d3f8e3bfe8ed4dec65038209dfe93bea0c3ddc7",
+        "version": "1.0.0"
+      }
+    ],
     "checks/open-findings.md": [
       {
         "sha": "b97dfbfce4d0682de8f564ba2fb3c456d1c97adcefa3d545c5d7065d5ce81922",
