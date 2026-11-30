@@ -32,7 +32,8 @@ rel: depends-on -> [[plan-of-plans#ledgers]]
   **read-only against every live store**: lookups via `scripts/rmx-master` read verbs or the
   read-only MCP tools; tests on throwaway stores under a short `mkdtemp()` root; never export
   `REFMATRIX_ROOT`. Agents allocate no registry ids. {#roles-agents}
-- **Models.** Plans and specs on Opus 5.5 (`model: opus`, L389); everything else on the agent default.
+- **Plans, specs, ADRs.** The lead writes plans (L391). `ch-architect` writes task specs and ADRs, on
+  Opus 5.5 (`model: opus`, L389) at effort `xhigh` (L390). Every agent definition states its effort.
   {#roles-models}
 - **Briefs:** what a brief names is the `brief` skill (`.claude/skills/brief/SKILL.md`
   `#checklist`, gated at the first Agent call); here, the orient-first step uses
