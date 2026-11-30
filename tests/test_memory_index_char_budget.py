@@ -515,5 +515,6 @@ def test_the_19_3_render_folds_feedback_last_to_fit_a_multibyte_char_budget(tmp_
     assert len(fold) == 1, text
     assert fold[0].endswith("rmx memory list --type feedback --limit 60"), fold
     buf = io.StringIO()
-    mi.write(d, max_chars=budget, out=buf)
+    assert mi.write(d, max_chars=budget, out=buf) > 0, buf.getvalue()
     assert "STILL OVER" not in buf.getvalue(), buf.getvalue()
+    assert (d / "MEMORY.md").read_text(encoding="utf-8") == mi.render(d, max_chars=budget)
