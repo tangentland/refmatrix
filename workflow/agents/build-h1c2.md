@@ -72,3 +72,59 @@ c1 is merged, and its summary and the bsd-h1c1 report are the notes of the agent
   done or as soon as you are blocked.
 
 {#rules-body}
+
+## Amendments after dispatch {#amendments}
+
+The lead's messages to this agent after its brief, verbatim, oldest first.
+
+### Amendment 1, 2026-11-30T00:09:21.727Z {#amendment-1}
+
+```text
+Lead, rulings on your five readings (8bd73f2e): all five accepted. One follow-up, because the misleading-docs rule (bsd-pass #docs) applies: choice 1 contradicts the literal text. ADR 0007 :272 ("out of sync (the source is the current version and a generated part differs)") and the H1.c spec's D7/D8 read as if the stamp's rmx version were a generated part. Add one dated sentence to each, in place: ADR 0007 #dist-version (after "names a pending major.") and task-H1.c #d8: "A copy whose `installed_from` names the current template sha is current, whichever rmx release wrote it: the stamp's rmx version is provenance, not a class input (H1.c2, 2026-11-29)." Also add a sentence for choice 2 (user-level save/recall-state: classed and printed, not failed) to #d8. Commit, run the repo lint gate (0/0), and send me the head. No lane rerun for docs. Then stand by: a ch-bsd pass reviews this branch next (deploy path, L357).
+```
+
+### Amendment 2, 2026-11-30T00:53:26.733Z {#amendment-2}
+
+```text
+Lead: bsd-h1c2's pass is DIRTY 2B/4S/2M, persisted on master as workflow/bullshit/2026-11-29-1630-h1c2-r1-cf013d9a.md (a356121a). Read it whole; its probe scripts are in /private/tmp/claude-501/-Users-tholley-claude-tools-refmatrix/9080ba4d-61da-4124-82a9-4e5d897eb977/scratchpad/h1c2/ (read only, do not write there). Merge master into your branch with scripts/merge-master.sh first. Fix all of these in the branch, each test seen failing first by its E line, class fixes as the report gives them:
+- B1 = bug-391: one function for every forced write in compose.decide that keeps the copy's generated parts (adopt/keep_id for every kind with an `id:`, core and overlay included) and names `dropped` for every branch that rewrites a `skills:` line (LOCAL_EDIT and core). decide's core branch must read id/skills-only differences as current, the same as template_copy_class: one classifier. A test through `rmx init --force` on an uncomposed project asserts the own id and a named dropped preload, plus the composed LOCAL_EDIT sibling. Plus a check that fails when a backup=True write is built from raw `data` outside that function.
+- B2 = bug-392: the user-level pair goes through preflight_targets (decide + Backup) with every other target, before any write, so a failed backup is a clean BackupFailed exit 1 and nothing is replaced. Plus a census check that fails when an install/init writer writes a target the preflight did not see. It is the PATTERN file's class fix (workflow/bullshit/2026-11-29-PATTERN-write-outside-the-preflight.md). AC-14's file stays passing.
+- S1 (docs, before the merge): `.claude/skills/release-deploy/SKILL.md` step 6 becomes `--check`, then `--apply`, then read each remaining `local edit` diff, then `--apply --force` only for the edits being dropped (backups in `~/.refmatrix/backups/instructions/`). #d8 and the user-level `--check` line say `install-hooks --apply --force` replaces the user-level pair too.
+- S2 = bug-393: seed 0.88.0's same-version rows so a pristine 0.88.0 copy reads stale, not local edit (the 7 files the report names). The script gets a way to add a non-last same-version row.
+- S3: add `test_hooks.py::test_template_versions` to the lane-verify skill's guard list (I updated the memory).
+- S4 = bug-394: per D8, `--check` prints an unmarked git hook as `local edit` with the --force line (and fails, as D8 says everything but current and local does). If that turns every consumer with its own post-commit red, say so with the count and stop for my ruling instead.
+- M1: drop the duplicated hint. M2: a stale user-level copy is refmatrix's own, so plain `--apply` / `rmx init` replace it, as D8's "--apply writes what is missing, out of sync or stale" says (no --force needed); keep the backup.
+Write the bug-391..394 rows (all columns). Then the verify set (your 52 files + the new tests + the nine guards + test_template_versions), lint 0/0, and report: head, the E lines, tallies. Box: 120 minutes.
+```
+
+### Amendment 3, 2026-11-30T02:37:23.219Z {#amendment-3}
+
+```text
+Lead: bsd-h1c2's confirm on ad9d1675 closed B1 and B2, and is NO-GO on one new BULLSHIT, B3 (persisted at master 4ffa77b6: workflow/bullshit/2026-11-29-1630-h1c2-r1-cf013d9a.md #b3). Your stale user-level `--check` line (compose.class_lines, user-level STALE branch) and #d8 say `rmx install-hooks --apply` writes the stale pair. In an uncomposed project it does not: probe f-U6, exit 0, 0 lines, still stale. That is the second sighting of S1's misleading-docs defect, so BULLSHIT by rule. My ruling is fix (a), text, because uncomposed install-hooks deliberately writes no commands:
+1. Name the route per project kind on that line, in #d8, and in the summary's #choices (which still says "only `rmx init` or `--force` writes them"): composed is `install-hooks --apply` or `rmx init`; uncomposed is `rmx init`. Every user-level line that hints at a command must name the one that works in that project kind.
+2. The class fix: one test that follows every user-level `--check` hint, in a composed and an uncomposed sandbox, runs the named command, and asserts the line turns current. It must be seen failing first, at ad9d1675, on the uncomposed case.
+3. Fold the two MEH, both one-liners: the refusal names the command actually typed (`rmx init`, not `rmx install-hooks:`). In an uncomposed project the dropped-preload hint must not tell the user to edit a packaged skill's SKILL.md; say "keep it in a project skill under .claude/skills/" or whatever the real route is.
+Then a focused run (the six H1.c files + the new test), lint 0/0, and report the head. No full verify rerun: text plus one test.
+```
+
+{#amendments-body}
+
+## Resume point at save time (2026-11-29 23:3x PST) {#resume-point}
+
+Head `9fdfe033` on `task-H1.c2-replace-safely` (B3's fix `123b9f66`, its RED `8c5fea6f`; the
+focused run `h1c2-b3-focused-123b9f66` had 5 failures in `test_instruction_units.py`, which
+`9fdfe033` addresses). The run `h1c2-b3-iu-9fdfe033` on the mini was in flight when the lead saved
+state, and the lead asked the agent to report and stop after it; the session restart ends this
+agent and may end the run. If its report reached team-lead, it is in the lead's transcript. A fresh agent of the same type (L363: `ch-builder` is
+used from H1.c3 on; H1.c2 finishes as dispatched) re-dispatched from this file:
+
+1. Read the clone's logs `workflow/review-output/h1c2-b3-focused-123b9f66.log` and
+   `h1c2-b3-iu-9fdfe033.log`; say what the 5 failures were and whether `9fdfe033` fixed them as an
+   intended change; if the second log has no final tally, run it again on the head (group A, at
+   most 2 runs at once).
+2. Run the verify set on the head: the task's tests, every importer of a changed module, the nine
+   repo guards and `test_template_versions`; read each log yourself after its expected duration.
+3. Update the summary's confirm section (B3's seen-failing E line at `8c5fea6f`, the tallies) and
+   report as text to team-lead: head sha, E lines, tallies with log names.
+
+{#resume-point-body}
