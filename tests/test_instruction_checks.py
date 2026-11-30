@@ -380,6 +380,14 @@ _AC7 = {
     "seen-failing/test-named-e-none": True,
     "seen-failing/test-named-in-table-row-e-dash": True,
     "seen-failing/test-named-e-none-with-mutant-and-log": False,
+    # bsd-0900's confirm of B3 (NO-GO at 957dcb2e): the E text is judged by its first word, so
+    # prose after a no-error word does not make it an error (89078c41's own line first) ...
+    "seen-failing/test-named-e-none-colon-prose": True,
+    "seen-failing/test-named-e-none-period-prose": True,
+    "seen-failing/test-named-e-na-dash-prose": True,
+    # ... and the mutant exception needs a commit of the repo judged and a log present under
+    # workflow/review-output/ at the commit judged, not three tokens.
+    "seen-failing/test-named-e-none-fake-mutant": True,
     "never-red/xfail-not-strict": True,
     "never-red/xfail-strict-with-row": False,
     # GREEN's survivors (L314 item 3).
@@ -579,12 +587,27 @@ def test_builtin(cs):
                  "test-named-in-table-row-e-dash": (
                      "| test | AC | E line |\n|---|---|---|\n"
                      "| tests/test_alpha.py::test_alpha_one | AC-1 | - |\n"),
+                 # a real mutant line: the fixture's first commit stands for the mutant commit,
+                 # and the branch adds its log under workflow/review-output/
                  "test-named-e-none-with-mutant-and-log": (
                      "- tests/test_alpha.py::test_alpha_one E none at base; it fails on mutant "
-                     "`abc1234f` (`alpha-mut1.log`)\n"),
+                     f"`{iu.head(proj, env)[:10]}` (`alpha-mut1.log`)\n"),
+                 # 89078c41's line, the one that made bsd-0900 B3 a finding
+                 "test-named-e-none-colon-prose": (
+                     "- tests/test_alpha.py::test_alpha_one E none: a transition guard (bug-193), "
+                     "passes at the base by design; it fails when the caps differ\n"),
+                 "test-named-e-none-period-prose": (
+                     "- tests/test_alpha.py::test_alpha_one E none. passes by design\n"),
+                 "test-named-e-na-dash-prose": (
+                     "- tests/test_alpha.py::test_alpha_one E n/a - a guard\n"),
+                 "test-named-e-none-fake-mutant": (
+                     "- tests/test_alpha.py::test_alpha_one E none; not a mutant run; deadbeef; "
+                     "see verify.log\n"),
                  }[state]
-        argv = _merge(proj, env, {"tests/test_alpha.py": _TEST_FILE},
-                      "merge topic\n\n" + named + "\n" + _SELF_AUDIT)
+        files = {"tests/test_alpha.py": _TEST_FILE}
+        if state == "test-named-e-none-with-mutant-and-log":
+            files["workflow/review-output/alpha-mut1.log"] = "E AssertionError: alpha missing\n"
+        argv = _merge(proj, env, files, "merge topic\n\n" + named + "\n" + _SELF_AUDIT)
     else:
         if state == "xfail-in-fixture-module":
             # A fixture module that holds an xfail as data: pytest does not collect it, so it is
