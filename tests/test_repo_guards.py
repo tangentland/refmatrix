@@ -13,9 +13,13 @@ What the census sees (`scanner_nodes`): a test that lists a directory of the rep
 (`glob`, `rglob`, `iterdir`, `walk`, `os.listdir`, `glob.glob`) whose path's root operand is the
 repo (`__file__`, a name assigned from it, a relative `src/` / `tests/` / `workflow/` / `docs/`
 path, the `refmatrix` package's resources), in its body or through a function it calls, the path
-passed down as an argument or a default. A guard of another form (a committed file compared with
-its render, a registry read) is marked by its author; the nine files the skill named carry the
-mark on the file.
+passed down as an argument or a default. bsd-0900's confirm (`#confirm-bug417-b1`): it also sees
+a test that reads one such file by a fixed path (`read_text`, `read_bytes`, `open`, so
+`json.load` of an opened file) outside the module under test: a ledger, a rule, a doc, a script,
+the flags file, another test file. Exempt, each for its reason: a read under `src/` (the module
+under test, code or packaged data: the verify set's importer rule selects its tests), a read
+under a `fixtures` dir (test data), and the test reading its own file. The nine files the skill
+named carry the mark on the file.
 """
 from __future__ import annotations
 
@@ -83,6 +87,40 @@ _PLANTS = {
     "marked-file": ({"tests/test_planted.py": _HEAD + (
         "pytestmark = pytest.mark.repo_guard\n\n"
         "def test_walks():\n    assert list((REPO / 'src').rglob('*.py'))\n")}, []),
+    "unmarked-rooted-reads": ({"tests/test_planted.py": _HEAD + (
+        "def test_reads_a_ledger():\n"
+        "    assert (REPO / 'workflow' / 'bug_registry.md').read_text()\n"
+        "def test_opens_a_rule():\n"
+        "    with open(REPO / '.claude' / 'rules' / 'bug-registry.md') as f:\n"
+        "        assert f.read()\n"
+        "def test_loads_the_flags():\n"
+        "    assert json.load((REPO / '.claude' / 'rmx-hooks.json').open())\n"
+        "def test_reads_another_test_file():\n"
+        "    assert (Path('tests') / 'conftest.py').read_bytes()\n")},
+        ["tests/test_planted.py::test_loads_the_flags",
+         "tests/test_planted.py::test_opens_a_rule",
+         "tests/test_planted.py::test_reads_a_ledger",
+         "tests/test_planted.py::test_reads_another_test_file"]),
+    "unmarked-read-through-a-helper": ({"tests/test_planted.py": _HEAD + (
+        "LEDGERS = REPO / 'workflow' / 'bullshit'\n\n"
+        "def _ledger(name):\n    return (LEDGERS / name).read_text()\n\n"
+        "def _read(p):\n    return p.read_bytes()\n\n"
+        "def test_tallies_open():\n    assert _ledger('OPEN.md')\n"
+        "def test_reads_a_doc():\n    assert _read(REPO / 'docs' / 'SYSTEM.md')\n"
+        "def test_reads_a_tmp_file(tmp_path):\n    assert _read(tmp_path / 'x') is None\n")},
+        ["tests/test_planted.py::test_reads_a_doc",
+         "tests/test_planted.py::test_tallies_open"]),
+    "module-under-test-fixture-and-own-file-reads": ({"tests/test_planted.py": _HEAD + (
+        "SRC = REPO / 'src' / 'refmatrix'\n\n"
+        "def test_reads_the_module_under_test():\n"
+        "    assert (SRC / 'hooks.py').read_text()\n"
+        "    assert open(REPO / 'src' / 'refmatrix' / 'templates' / 'VERSIONS.json').read()\n"
+        "    assert (resources.files('refmatrix.templates') / 'x.md').read_text()\n"
+        "def test_reads_a_fixture():\n"
+        "    assert (REPO / 'tests' / 'fixtures' / 'x.json').read_text()\n"
+        "def test_reads_its_own_file():\n    assert Path(__file__).read_text()\n"
+        "def test_reads_a_tmp_file(tmp_path):\n    assert (tmp_path / 'x').read_text()\n")},
+        []),
     "tmp-and-fixtures-walks": ({"tests/test_planted.py": _HEAD + (
         "def test_tmp(tmp_path):\n    assert not list(tmp_path.glob('*'))\n"
         "def test_fixtures():\n    assert list((REPO / 'tests' / 'fixtures').glob('*'))\n"
@@ -96,7 +134,10 @@ def test_the_census_flags_a_planted_unmarked_scanner(case):
     """The census's must-fail cases on planted modules: an unmarked walk of the tree (by a
     rooted name, by a relative path, through a support module's default, through a parameter)
     is flagged; a marked test, a marked file, and walks of a tmp dir, of fixtures or to copy a
-    sandbox are not."""
+    sandbox are not. bsd-0900's confirm: an unmarked fixed-path read of a ledger, a rule, the
+    flags file or another test file (directly, through a helper, or a path handed to one) is
+    flagged; a read of the module under test (`src/`, the package's resources), of a fixture,
+    of the test's own file or of a tmp file is not. `1fc098e9`: no read is seen."""
     files, want = _PLANTS[case]
     assert sorted(_rg().unmarked_scanners(files)) == want
 
@@ -107,7 +148,7 @@ def test_the_lane_helper_lists_the_marked_guards_a_run_does_not_name(tmp_path):
     already select, and nothing for a node of a file or directory the args name. Amendment 3:
     a run that names no whole file or directory at the sha (node ids only; an option's value is
     not a file) is `node-only` and gets no guard; one file beside node ids makes it a `file`
-    run."""
+    run. A file run with `-k`, `-m`, `--deselect` or `--ignore` is `filtered` and gets none."""
     import subprocess
     import sys
     repo = tmp_path / "repo"
@@ -140,6 +181,14 @@ def test_the_lane_helper_lists_the_marked_guards_a_run_does_not_name(tmp_path):
     assert run("tests/test_plain.py::test_plain[a-1]") == ["node-only"]
     assert run("tests/test_plain.py::test_plain", "tests/test_f.py") == [
         "file", "tests/test_g.py::test_guard"]
+    # bsd-0900's confirm S1: a file run whose selection an option narrows drops the guards it
+    # was given, so it gets none and is not a verify run (`1fc098e9`: `file`, every guard).
+    assert run("tests/test_plain.py", "-k", "plain") == ["filtered"]
+    assert run("-m", "slow", "tests/") == ["filtered"]
+    assert run("tests/test_plain.py", "--deselect", "tests/test_plain.py::test_plain") == [
+        "filtered"]
+    assert run("tests/", "--ignore=tests/test_f.py") == ["filtered"]
+    assert run("tests/test_plain.py", "-kplain") == ["filtered"]
     r = subprocess.run([sys.executable, str(REPO / "scripts" / "repo-guards.py"), str(repo),
                         "0" * 40, "tests/test_plain.py"], capture_output=True, text=True)
     assert r.returncode == 1 and "repo-guards:" in r.stderr, (r.returncode, r.stderr)
