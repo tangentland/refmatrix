@@ -53,7 +53,8 @@ mod work`. {#active-goal-body}
 
 **Position.**
 - **0.90.1 (row R):** cut `c3e00d42`; the full suite `full-0901` on rmxtest7 (runner full-0900),
-  ~65% at 14:20, seven failures so far in the bug-297 pattern. Next: compare by E line with
+  67% after 68 min (start 12:53:56; overruns its 90-min box by ~20 min, told to continue), 8 F
+  marks so far (log lines 10, 32, 54: 7%, 29%, 51%). Next: compare by E line with
   `full-0900.log`, then **the go / no-go list** for the user (the suite's failures; bugs opened
   since 0.90.0: bug-436..446; bsd-h1c3's partial findings), then deploy by `release-deploy`.
   Every commit shows "handoff-ac: no builtin check" until then (bug-446, version skew).
