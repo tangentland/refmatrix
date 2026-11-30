@@ -960,36 +960,50 @@ def test_practice_tdd_names_its_slots():
 
 
 # L362 as the brief skill states it: the agent type and effort by role, one checklist item.
+# L362 in this repo's agent table (`.claude/PROJECT_PROFILE.md` `#agents`). The packaged brief
+# skill is project-neutral (agent-defs fold): its item points at "the project's agent table".
 _EFFORT_BY_ROLE = (("ch-bsd", ("xhigh",)), ("ch-builder", ("xhigh", "high")),
                    ("ch-architect", ("Fable", "high")), ("ch-runner", ("medium",)),
                    ("lookup", ("low", "medium")), ("general-purpose", ("Never",)))
+_BRIEF_ITEM_WORDS = ("effort by role", "the project's agent table", "general-purpose")
 
 
-def effort_line_problems(body: str) -> "list[str]":
-    """What the brief skill's `#checklist` lacks of L362: ONE item naming the agent type and
-    effort by role, each role with its effort words, and never general-purpose."""
+def effort_line_problems(brief: str, profile: str) -> "list[str]":
+    """What L362 lacks: in the brief skill's `#checklist`, ONE item naming the agent type and
+    effort by role that points at the project's agent table; in the profile's `#agents`
+    section, each role with its effort words, and never general-purpose."""
     from refmatrix import instructions
-    items = re.split(r"\n(?=\d+\. )", instructions.section(body, "checklist") or "")
+    items = re.split(r"\n(?=\d+\. )", instructions.section(brief, "checklist") or "")
     hits = [" ".join(i.split()) for i in items if "effort by role" in i]
     if len(hits) != 1:
         return [f"{len(hits)} checklist item(s) name the effort by role; want one"]
-    clauses = re.split(r";|\.\s", hits[0])
-    return [f"the effort item does not give {role} {words}" for role, words in _EFFORT_BY_ROLE
-            if not any(role in c and all(w in c for w in words) for c in clauses)]
+    out = [f"the brief's effort item does not say {w!r}" for w in _BRIEF_ITEM_WORDS
+           if w not in hits[0]]
+    table = instructions.section(profile, "agents")
+    if table is None:
+        return out + ["the project profile has no {#agents} section"]
+    clauses = re.split(r";|\.\s|\n", table)
+    return out + [f"the agent table does not give {role} {words}"
+                  for role, words in _EFFORT_BY_ROLE
+                  if not any(role in c and all(w in c for w in words) for c in clauses)]
 
 
-@pytest.mark.parametrize("plant", [None, "drop-runner", "drop-item"])
+@pytest.mark.parametrize("plant", [None, "drop-runner", "drop-item", "drop-pointer"])
 def test_brief_checklist_names_effort_by_role(plant):
-    """agent-defs (L362, L363): the brief skill's checklist names the agent type and effort by
-    role (ch-bsd xhigh; ch-builder xhigh, high on the call for text; ch-architect on Fable,
-    high; ch-runner medium; lookups low to medium; never general-purpose), so the lead's gate
-    at the first Agent call carries it. The plants must fail."""
-    body = _skill_file("brief").read_text(encoding="utf-8")
+    """agent-defs (L362, L363; the fold): the brief skill's checklist names the agent type and
+    effort by role, from the project's agent table, so the lead's gate at the first Agent call
+    carries it; this repo's table (PROJECT_PROFILE `#agents`) gives ch-bsd xhigh, ch-builder
+    xhigh (high on the call for text), ch-architect on Fable high, ch-runner medium, lookups low
+    to medium, never general-purpose. The plants must fail."""
+    brief = _skill_file("brief").read_text(encoding="utf-8")
+    profile = (u.REPO / ".claude" / "PROJECT_PROFILE.md").read_text(encoding="utf-8")
     if plant == "drop-runner":
-        body = body.replace("`ch-runner` `medium`", "`ch-runner`")
+        profile = re.sub(r"`ch-runner`[^\n;]*medium", "`ch-runner`", profile)
     elif plant == "drop-item":
-        body = body.replace("effort by role", "effort")
-    problems = effort_line_problems(body)
+        brief = brief.replace("effort by role", "effort")
+    elif plant == "drop-pointer":
+        brief = brief.replace("the project's agent table", "the table")
+    problems = effort_line_problems(brief, profile)
     assert bool(problems) is (plant is not None), problems
 
 
