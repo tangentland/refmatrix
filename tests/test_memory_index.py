@@ -1447,15 +1447,33 @@ def test_check_reach_follows_every_printed_route_literally(syn_store):
         rep = mi.check_reach(mem, root=mem / "MEMORY.md")
         assert not rep.ok and len(rep.failed) == len(rep.commands), rep
         assert all(cmd.startswith("rmx memory ") and why for cmd, why in rep.failed), rep
-        # (3) Every feedback line folded; the feedback route's `--limit` short by one.
-        mi.write(mem, graph=_graph(root, part), max_chars=600)
+        # (3) A type route's `--limit` short by one. `rmx memory list` orders by entity id, so
+        # the row it drops is the type's highest id: the plant takes a route whose highest-id
+        # memory is folded, keeps a line, and no live subject returns -- then exactly it is
+        # missing.
+        g = _graph(root, part)
+        mi.write(mem, graph=g, max_chars=600)
         idx = mem / "MEMORY.md"
         text = idx.read_text()
-        fb = next(ln for ln in text.splitlines() if " feedback memories folded" in ln)
-        n = int(fb.rsplit(" ", 1)[1])
-        idx.write_text(text.replace(fb, fb.rsplit(" ", 1)[0] + f" {n - 1}"))
+        inline = _ids(text)
+        live_members = {m for sj in g["subjects"] if not sj["stale"] and sj["scope"] != "pattern"
+                        for m in sj["members"]}
+        plant = None
+        for ln in text.splitlines():
+            rm = mi.ROUTES["type-fold"].match(ln)
+            if not rm:
+                continue
+            rows = [(max(v), n) for n, v in g["ids"].items() if rm["type"] in g["mtypes"][n]]
+            top = max(rows)[1]
+            if top not in inline and top not in SYN_NO_LINE and top not in live_members:
+                plant = (ln, top)
+                break
+        assert plant, f"no type route whose last row is a folded memory: {text}"
+        ln, top = plant
+        n = int(ln.rsplit(" ", 1)[1])
+        idx.write_text(text.replace(ln, ln.rsplit(" ", 1)[0] + f" {n - 1}"))
         rep = mi.check_reach(mem, root=root)
-        assert not rep.ok and len(rep.missing) == 1, rep
+        assert not rep.ok and rep.missing == [top], (top, rep)
     finally:
         mi.write(mem, graph=_graph(root, part), max_chars=SYN_BUDGET)
         assert dm.ping(root)

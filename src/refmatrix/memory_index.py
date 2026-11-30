@@ -1103,7 +1103,19 @@ def _virtual_scores(entries: list) -> dict:
 
 def _virtual_graph() -> dict:
     return {"source": "virtual", "subjects": [], "no_line": {}, "heads": {}, "inbound": [],
-            "type_counts": {}, "ids": {}, "scores": {}}
+            "type_counts": {}, "ids": {}, "mtypes": {}, "scores": {}}
+
+
+def _type_routable(e: Entry, graph: dict) -> bool:
+    """Whether `rmx memory list --type <e.mtype>` can return `e` (19.3 R4). With store facts in
+    the graph, only when the store holds the memory under that type: on the live copy two
+    memories were folded behind routes that could not return them -- one never bridged, one
+    stored as `curated` while its file says `reference` (task 26.7 AC-S1, 2026-11-30). Without
+    store facts (no snapshot yet) the route is assumed, as the virtual render must."""
+    known = graph.get("mtypes")
+    if not known:
+        return True
+    return e.mtype in (known.get(e.id) or [])
 
 
 def _read_snapshot(memdir: Path) -> "dict | None":
@@ -1239,7 +1251,10 @@ def _tiered_body(memdir: Path, entries: list, graph: dict, *, max_lines: int,
                 for k in ("feedback", "reference", "project")}
     # R3: tier first; within a tier the lower score folds first, at equal score the NEWER
     # `created` first, then by name (three stable sorts, last key first).
-    queue = sorted(line_entries, key=lambda e: e.id)
+    # R4: a memory folds only behind a route that returns it -- a subject member (the store's
+    # own subject) or a memory the store holds under its type; any other keeps its line.
+    queue = [e for e in sorted(line_entries, key=lambda e: e.id)
+             if e.id in assigned or _type_routable(e, graph)]
     queue.sort(key=lambda e: e.created, reverse=True)
     queue.sort(key=lambda e: (FOLD_TIERS.index(_tier(e, inbound)), scores[e.id]))
     lines_of = {e.id: e.line() for e in line_entries}
@@ -1261,8 +1276,15 @@ def _tiered_body(memdir: Path, entries: list, graph: dict, *, max_lines: int,
             counts[e.mtype] = counts.get(e.mtype, 0) + 1
         return sorted(counts, key=lambda m: (-counts[m], m))
 
+    # Save-states and impressions are reached through their pointer's type route; one the
+    # store does not hold under that type gets its own line (R4), unless a class line names it.
+    lessons = ({t.split("#", 1)[0] for _t, _s, ls in classes for t, _g in ls}
+               if classes else set())
+    unrouted = sorted((e for e in imps + by.get("savestate", [])
+                       if not _type_routable(e, graph) and e.id not in lessons),
+                      key=lambda e: e.id)
     extra_types: list = []
-    pointer_tail: list = []
+    pointer_tail: list = [e.line() for e in unrouted]
     if imps:
         types = route_types(imps)
         pointer_tail.append(f"- [ch-bsd impressions ({len(imps)})](impressions/) — "
@@ -1350,6 +1372,7 @@ def _snapshot_of(graph: dict, entries: list, *, source: str, t_snap: float,
             "inbound": sorted(inbound),
             "type_counts": dict(sorted((graph.get("type_counts") or {}).items())),
             "ids": dict(sorted((graph.get("ids") or {}).items())),
+            "mtypes": dict(sorted((graph.get("mtypes") or {}).items())),
             "max_lines": max_lines, "max_chars": max_chars}
 
 
@@ -1471,9 +1494,11 @@ def graph_from_store(store) -> dict:
         "WHERE e.kind = 'memory' AND e.partition_id = ?", (pid,)).fetchall()
     mtype_of = {int(r["id"]): str(r["mtype"] or "") for r in rows}
     ids: dict = {}
+    mtypes: dict = {}
     type_counts: dict = {}
     for r in rows:
         ids.setdefault(str(r["name"]), []).append(int(r["id"]))
+        mtypes.setdefault(str(r["name"]), set()).add(str(r["mtype"] or ""))
         mt = str(r["mtype"] or "")
         type_counts[mt] = type_counts.get(mt, 0) + 1
     edges, names, _skipped = supersede.memory_edges(store, REL_VERBS)
@@ -1483,7 +1508,8 @@ def graph_from_store(store) -> dict:
                       and not mtype_of.get(s, "").startswith(("session", "impression"))})
     return {"source": "daemon", "subjects": subjects, "no_line": no_line, "heads": heads,
             "inbound": inbound, "type_counts": dict(sorted(type_counts.items())),
-            "ids": {k: sorted(v) for k, v in sorted(ids.items())}, "scores": {}}
+            "ids": {k: sorted(v) for k, v in sorted(ids.items())},
+            "mtypes": {k: sorted(v) for k, v in sorted(mtypes.items())}, "scores": {}}
 
 
 class Reach(NamedTuple):
