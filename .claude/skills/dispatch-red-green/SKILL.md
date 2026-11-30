@@ -5,8 +5,8 @@ title: "dispatch-red-green: classify the work, then RED and GREEN in separate ha
 tags: [instruction-unit, skill, practice-tdd, dispatch, red, green]
 metadata:
   node_type: skill
-  version: 2.0.0
-  installed_from: "0.90.1+9582dcb9670b"
+  version: 2.0.1
+  installed_from: "0.90.1+a4cb64372e75"
   practice: tdd
   slot: dispatch
 name: dispatch-red-green
@@ -56,9 +56,10 @@ Before dispatching build work:
 2. **A change or a bug fix:** one agent writes the test (when behaviour changes, or the bug
    needs one) and the fix, and shows the test failing before the fix by its E line. No spec,
    no mutations, no review pass. A bug fix that needs a review is the signal to group it.
-3. **A feature or a group:** RED (the test engineer) writes the tests with the spec, then
-   GREEN (the implementer), in separate hands, even when the work is urgent: an author's tests
-   only model the author's view.
+3. **A feature or a group:** the RED agent writes the tests with the spec, then the GREEN
+   agent makes them pass: two agents, in separate hands, even when the work is urgent (an
+   author's tests only model the author's view). Which agent type fills each role is per the
+   project's agent table.
 4. **RED first:** GREEN starts only from RED's committed tests and notes, never from its own.
 
 Then retry the call.

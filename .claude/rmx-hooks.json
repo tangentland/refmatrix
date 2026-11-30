@@ -19,7 +19,45 @@
       "InstructionsLoaded"
     ]
   },
-  "roster": "all",
+  "roster": {
+    "agents": [
+      "ch-alignment",
+      "ch-architect",
+      "ch-bsd",
+      "ch-builder",
+      "ch-code-reviewer",
+      "ch-doc-writer",
+      "ch-performance-tuner",
+      "ch-runner",
+      "ch-security-auditor",
+      "ch-work-summary",
+      "general-purpose",
+      "gmd-curator"
+    ],
+    "commands": [
+      "ch-analyze",
+      "ch-audit",
+      "ch-bsd",
+      "ch-clarify",
+      "ch-constitution",
+      "ch-crucible",
+      "ch-handoff",
+      "ch-implement",
+      "ch-plan",
+      "ch-review",
+      "ch-specify",
+      "ch-tasks",
+      "ch-test-gen",
+      "commit-state",
+      "detour",
+      "recall-state",
+      "return",
+      "save-state",
+      "stash-list",
+      "stash-pop",
+      "stash"
+    ]
+  },
   "stacks": {
     "include": [],
     "exclude": [

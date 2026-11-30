@@ -405,6 +405,10 @@
       {
         "sha": "9582dcb9670b6df44ba1a09b80ba2cdbcbe758f27ec42a21412ac2c751da519d",
         "version": "2.0.0"
+      },
+      {
+        "sha": "a4cb64372e753c15f5b39987d6cb1d4e803a8501c870e6db20743621c7d6fac8",
+        "version": "2.0.1"
       }
     ],
     "practices/tdd/skills/mutation-loop/SKILL.md": [

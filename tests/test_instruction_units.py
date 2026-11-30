@@ -953,7 +953,9 @@ _SKILLS = {
                        (("checklist-release", ("Edit", "MultiEdit", "Write", "Bash"), "main",
                          "store", "gate", None),
                         ("checklist-deploy", "Bash", "main", None, "gate", None))),
-    "lane-verify": ("L", (_TE, _IM, _BSD, _BU, _RU), 6_000,
+    # L392: ch-test-engineer and ch-implementer left this repo's roster; the local skill binds
+    # the three build and review roles that remain.
+    "lane-verify": ("L", (_BSD, _BU, _RU), 6_000,
                     (("checklist", "Bash", "main", None, "context", "gate"),)),
     "brief": ("T", (), 6_000, (("checklist", "Agent", "main", None, "context", "gate"),)),
     # bsd-pass r4 (the user's approved text, 2026-11-29: repeats, patterns, misleading docs) is
@@ -981,7 +983,7 @@ _UNIT_ID = {"self-audit": "skill-self-audit", "spec-lessons": "skill-spec-lesson
 # template and kind of work, self-audit's three questions, dispatch-red-green's four kinds of
 # work: each a change of the contract's shape (major).
 _SKILL_VERSION = {"bsd-pass": "4.0.0", "brief": "2.0.0", "self-audit": "2.0.0",
-                  "dispatch-red-green": "2.0.0"}
+                  "dispatch-red-green": "2.0.1"}
 # units bumped since L241's 1.0.0: 0.89.1 changed these five units' frontmatter (the ask tags
 # and titles) at 1.0.0, and H1.c2's version guard (`test_hooks.py::test_template_versions`)
 # requires the bump; the 1.0.0 bodies keep their rows in VERSIONS.json

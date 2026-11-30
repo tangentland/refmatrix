@@ -5,16 +5,12 @@ title: "lane-verify: run a task's own tests in an isolated lane on a committed s
 tags: [instruction-unit, skill, lane, verify, tests, local]
 metadata:
   node_type: skill
-  version: 2.0.0
+  version: 2.0.1
 name: lane-verify
 description: "Run tests the way this repo does: an isolated lane slot (scripts/lane-mini.sh or scripts/lane-local.sh) on a committed sha; a task runs its own tests, no importer sweep and no repo guards (LANE_GUARDS=1 opts in); re-run only a test that is wrong, insufficient, broken or regressed; verification is the release's full suite; tallies read from the log, failures compared by E line."
 unit:
   kind: skill
   bind:
-    - event: SubagentStart
-      who: agent:ch-test-engineer
-    - event: SubagentStart
-      who: agent:ch-implementer
     - event: SubagentStart
       who: agent:ch-bsd
     - event: SubagentStart
@@ -25,16 +21,6 @@ unit:
   census: [R059, R060, R061, R062, R194]
   fixtures:
     fire:
-      - envelope:
-          hook_event_name: SubagentStart
-          session_id: fixture-session
-          agent_id: fixture-agent
-          agent_type: ch-test-engineer
-      - envelope:
-          hook_event_name: SubagentStart
-          session_id: fixture-session
-          agent_id: fixture-agent
-          agent_type: ch-implementer
       - envelope:
           hook_event_name: SubagentStart
           session_id: fixture-session
@@ -61,8 +47,8 @@ unit:
 # lane-verify {#root}
 
 The one home of how this repo runs tests (census R059 to R062, R194; C14). `lane-verify-gate`
-gives the main session `#checklist` at its first test run or lane script; the test engineer,
-the implementer, the builder, the runner and ch-bsd preload the whole skill. Never shipped: it
+gives the main session `#checklist` at its first test run or lane script; the builder, the runner
+and ch-bsd preload the whole skill. Never shipped: it
 names this repo's lanes.
 {#lead}
 
