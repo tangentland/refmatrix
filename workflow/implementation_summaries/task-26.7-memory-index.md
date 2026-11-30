@@ -445,20 +445,17 @@ to look at; the index now keeps both on a line. {#s1-finding}
 
 ## Open items {#open}
 
-- **Q145, with the user.** The live dir has no marker, so nothing here changes the live
-  `MEMORY.md` until the lead places it (bsd's conditions: its own POP row after the deploy,
-  backed up, the 26.5/26.8 amendments in the same change). AC-S1 above is the re-measure on
-  the copy that it asks for before the live write.
+- **Q145, answered (L373).** The marker goes on the live dir after the deploy, as the lead's
+  step. Until then nothing here changes the live `MEMORY.md`. AC-S1 above is the re-measure on
+  the copy that bsd asked for before the live write.
 - **Q146, with the user.** The fold order within the feedback tier (bsd-267 S1). The
   tie-break is unchanged, as the lead asked; ADR 0007 `#amend-12` keeps the order open.
-- **The module entry's plain refused write exits 0** (`python3 -m refmatrix.memory_index
-  <memdir>`), because 26.1 AC-5's tests in `tests/test_memory_index_layout.py` assert it. The
-  new `rmx memory index` exits 1, and so does `--allow-shrink` at either entry (bug-430).
-  Making the module entry exit 1 as well would change another task's tests: that needs a
-  ruling.
-- **`rmx memory index` is `INTERNAL_CLI`** (no verb, no MCP tool): an operator command over
-  files, citing the user's 2026-10-06 decision. If agents should call it through MCP, it needs
-  a `rmx_memory` action instead.
+- **Ruled by the lead (2026-11-30), on this report:** B2's route stands (AC-S4 holds; the
+  save-state result and its stdout line name the save-state the index does not name; no
+  needle on a refusal). The module entry's plain refused write keeps exit 0
+  (`python3 -m refmatrix.memory_index <memdir>`, pinned by 26.1 AC-5's tests);
+  `rmx memory index`, the user-facing route, exits 1, as does `--allow-shrink` at either
+  entry (bug-430). `rmx memory index` stays `INTERNAL_CLI` (no verb, no MCP tool).
 - **bug-426 (M2) and bug-429 (M5)** stay open rows: they were not folded.
 - **B3's busy case.** The graph read takes a private snapshot store, not the writer, so a held
   writer does not stop it (the test asserts the fresh graph). The case that answers nothing is a real daemon
