@@ -42,6 +42,20 @@ after master `6fbe2b6f` was merged in (`ccc76fbf`):
 - `4478c691`: the `overlay-local-edit` line;
 - `31d12b90`: the bug rows.
 
+Master `1dabe2f6` was then merged in as `e4b9b958`. It holds fix-0900's merge `fbc1ad46`,
+which brings bug-416's guard fix `110315d0`. The conflicts were resolved row by row:
+
+- `workflow/bug_registry.md`: this branch's bug-408 and bug-413 to bug-415, master's other rows
+  (no row changed on both sides);
+- `tests/test_hook_wiring.py`: master's continuation of
+  `test_agent_ledger_failures_are_counted` first, then this branch's section.
+
+After that merge:
+
+- `42b85671` and `33560591`: AC-29's option-off case. fix-0900's B1 renders the SessionStart
+  report entry beside every counted producer, with the option off as well, so that project is
+  announced.
+
 {#lead}
 
 ## What changed {#changed}
@@ -129,7 +143,7 @@ after master `6fbe2b6f` was merged in (`ccc76fbf`):
 | 19 | `test_instruction_units.py::test_practice_amendments[*]` | C `27029caa` / D `da17caa4`: `M20: the superseded fixp-deny is still compiled`; `--apply refused amended-deny` (`bind[0] needs an event`); `stderr does not name the rule (event / tool / fire / no-such-unit / practice-tdd)`; `--apply accepted refused-supersede-other-kind` |
 | 20 | `[check-exception]` (JSON) and `[check-exception-text]` (strict xfail, 29.5) | C: `the exception exited 0, yet the run failed` |
 | 21 | `test_practice_parameters[*]` | C: `--apply refused a unit with needs:` (`unknown key: needs`) |
-| 22, 29 | `test_hook_wiring.py::test_practice_none_line[*]`; `test_instruction_units.py::test_practice_lines[*]` | red2-B `11e1d0bc`: option-off `--apply and --check do not both say not announced`; red2-A: `AttributeError: ... no attribute 'practice_lines'`. startup, resume and pretooluse-only are strict xfails until 29.5 (amendment 2) |
+| 22, 29 | `test_hook_wiring.py::test_practice_none_line[*]`; `test_instruction_units.py::test_practice_lines[*]` | red2-B `11e1d0bc`: option-off `--apply and --check do not both say not announced`; red2-A: `AttributeError: ... no attribute 'practice_lines'`. startup, resume and pretooluse-only are strict xfails until 29.5 (amendment 2). After fix-0900's B1 (`fbc1ad46`) option-off is announced. It joined them at `42b85671`: the case asserts AC-29's invariant (the line iff neither command says "not announced"). `no-claude` holds the not-announced class (`h1c3-none-33560591`: 6 passed, 4 xfailed) |
 | 23, 24 | `test_hooks_reproducible.py::test_commit_msg_rendered_in_every_kind[*]`; B2's `[composed-missing]` with no xfail | red2-A: `bug-408: --apply --instructions wrote no commit-msg hook in a composed-empty project ...` (both composed kinds, both cases) |
 | 25 | `test_commit_msg_one_rule[source, plant-composed-leg-no-input]` | red2-A: `a git-hook leg decides commit-msg on no compiled bytes: ['line 979: ...', 'line 1594: _check_git_hooks with no commit_msg', ...]` |
 | 27 | B2's `test_every_git_hook_hint_works[*-missing]` (my duplicate cases dropped) | `b2-red-507129da`: `bug-400: the missing line names ... --force` |
@@ -168,7 +182,8 @@ nine repo guards, and `test_template_versions`. It ran on `e00cbeeb`.
   only its region is generated, so the test now exempts kind `claude-md`. Fixed at `5779fff2`
   and re-run (third row).
 - **The xfails:**
-  - the five strict cases of [[#wiring-after-295]];
+  - the strict cases of [[#wiring-after-295]] (five at `31d12b90`; option-off makes six
+    after the `e4b9b958` merge);
   - the earlier strict xfail in test_instruction_checks (bug-399);
   - the xpass is an earlier non-strict one.
 - **The master merges:**
@@ -204,7 +219,9 @@ package. Each case that needs them is a strict xfail naming the amendment.
 
 1. **`rules_fire`'s SessionStart branch.** It needs
    `lines += instructions.practice_lines(root, raw)` after the failure report. Strict xfails:
-   `test_practice_none_line[startup, resume, pretooluse-only]`.
+   `test_practice_none_line[startup, resume, pretooluse-only, option-off]`. option-off joined
+   them at `42b85671`: since fix-0900's B1 (`fbc1ad46`) the report entry renders with the
+   option off too, so that project is announced and its line waits for this wiring as well.
 2. **`rules_check`'s text report.** It rebuilds a `checks.Report` from the verb's `failed` and
    `passed` only, so a skipped check (D12's exception) is missing from the text report. It
    needs about 2 lines: `+ [checks.Result(id=s["id"], ..., outcome=checks.SKIPPED,
