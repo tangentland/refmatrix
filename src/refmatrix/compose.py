@@ -56,6 +56,8 @@ OVERLAY_SUFFIX = ".local.md"
 # The generated overlay skill carries this frontmatter key: it tells a skill the render wrote
 # (rewritten, and removed with its overlay) from a hand-written `<role>-local` (refused, D6).
 OVERLAY_KEY = "generated-from"
+# task-H1.c3 D11: the project file that holds the stance's second copy, between its markers
+CLAUDE_MD = "CLAUDE.md"
 D6_FIX = "add the stack to the template"
 DESC_MAX = 120
 
@@ -98,14 +100,10 @@ def packaged_names() -> "tuple[list[str], list[str]]":
 
 
 def known_practices() -> "list[str]":
-    """The practice packs the package ships: a practice is known when
-    `templates/practices/<name>/` exists (L281 T1; no name is special)."""
-    node = resources.files("refmatrix.templates") / "practices"
-    try:
-        return sorted(c.name for c in node.iterdir()
-                      if c.is_dir() and c.name != "__pycache__")
-    except (FileNotFoundError, NotADirectoryError):
-        return []
+    """The practice packs the package ships (L281 T1; no name is special): one place decides,
+    `practices.packaged_names` (task-H1.c3: a pack directory holding files)."""
+    from refmatrix import practices
+    return practices.packaged_names()
 
 
 def known_stacks(packaged=None) -> "set[str]":
@@ -242,12 +240,10 @@ def load(project_root: "Path | str", roster_arg: "str | None" = None) -> "Compos
     practices = rec.get("practices")
     practices = (list(DEFAULT_PRACTICES) if practices is None
                  else _name_list(practices, "practices", problems))
-    shipped = known_practices()
-    bad = [p for p in practices if p not in shipped]
-    if bad:
-        problems.append(f"{FLAGS_REL}: `practices` names unknown practice(s) {', '.join(bad)}: "
-                        f"no templates/practices/<name>/ pack (shipped: "
-                        f"{', '.join(shipped) or 'none'})")
+    # task-H1.c3 D9/D10: a name is a packaged pack or a local one (`.claude/practices/<name>/`);
+    # a local pack named like a packaged one is refused
+    from refmatrix import practices as practices_mod
+    problems += practices_mod.selection_problems(Path(project_root), practices)
     if problems:
         raise ComposeRefused(problems)
     det = stacks.get("detected")
@@ -669,6 +665,8 @@ class Render:
     compile_error: object = None
     unselected_packs: "list" = field(default_factory=list)
     unrostered_cells: "list" = field(default_factory=list)
+    # task-H1.c3 D11: the active practice's stance (None: no practice, or none filled)
+    stance: "str | None" = None
 
     def record(self) -> dict:
         return record_keys(self.comp, self.detection)
@@ -805,10 +803,34 @@ def render(project_root: "Path | str", comp: Composition, *, strict: bool = True
             continue
         orphans.append(Orphan(pf.installed, why, _ours(have, pf, versions)))
 
+    # task-H1.c3: the active packs and the selected stacks' `supplies:` (D10, D13)
+    pack_map = stacks.packs()
+    supplies = {s: dict((pack_map.get(s).supplies if pack_map.get(s) else None) or {})
+                for s in sorted(selected)}
     layers = instructions.load_layers(project_root, keep=keep,
-                                      skip_local=set(generated) | refused_local)
+                                      skip_local=set(generated) | refused_local,
+                                      practices=practices, stacks=supplies)
     rend = Render(comp=comp, detection=detection, layers=layers, refusals=refusals,
                   orphans=orphans, refused_local=refused_local)
+    from refmatrix import practices as practices_mod
+    rend.stance = layers.practice.stance if layers.practice is not None else None
+    # task-H1.c3 D11: the stance's second copy, `CLAUDE.md`'s region (a composed project only;
+    # an uncomposed project's CLAUDE.md is never touched: bsd-h1c3-early S1)
+    cm = project_root / CLAUDE_MD
+    current: "str | None" = None
+    if cm.exists():
+        try:
+            current = cm.read_bytes().decode("utf-8")
+        except (OSError, UnicodeDecodeError) as e:
+            refusals.append(f"{CLAUDE_MD}: cannot read it ({type(e).__name__}: {e}), so its "
+                            "practice stance region cannot be rendered")
+            current = None
+            cm = None
+    if cm is not None:
+        want = practices_mod.claude_md(current, rend.stance)
+        if want is not None:
+            rend.files[CLAUDE_MD] = want.encode("utf-8")
+            rend.kinds[CLAUDE_MD] = "claude-md"
     rend.notes = list(detection.lines)
     rend.unselected_packs = [pf for pf in layers.unselected
                              if instructions.pack_stack(pf.rel) not in selected
@@ -893,8 +915,10 @@ def render(project_root: "Path | str", comp: Composition, *, strict: bool = True
                 f"(PRELOAD_BUDGET_BYTES, {PRELOAD_BUDGET_ENV}); the list:"
                 + "".join(f"\n    {role}: {n} {b:,} B" for n, b in sizes))
         rel = f".claude/agents/{role}.md"
-        rend.files[rel] = instructions.stamp(with_skills(
-            cores[f"{role}.md"], names, f"templates/agents/{role}.md")).encode("utf-8")
+        # task-H1.c3 D11: the active practice's stance at the core's marker
+        rend.files[rel] = instructions.stamp(practices_mod.with_stance(with_skills(
+            cores[f"{role}.md"], names, f"templates/agents/{role}.md"),
+            rend.stance)).encode("utf-8")
         rend.kinds[rel] = "agent"
     cmds = init_agents.packaged_md("commands")
     for name in comp.commands:
@@ -1042,6 +1066,16 @@ def decide(kind: str, current: "bytes | None", data: bytes, force: bool, *,
         return _forced(data, current, " (replaced under --force)", rel=rel, kind=kind)
     if kind in ("compiled", "generated"):
         return Decision("write", data)
+    if kind == "claude-md":
+        # task-H1.c3 D11: the render keeps every byte outside the stance region, so a copy
+        # that holds the pair only has its region rewritten; inserting the pair changes the
+        # project's own file, and is backed up first (`_forced`)
+        from refmatrix.instructions import STANCE_BEGIN, STANCE_END
+        cur_t = current.decode("utf-8", errors="replace")
+        if STANCE_BEGIN in cur_t and STANCE_END in cur_t:
+            return Decision("write", data, " (the practice stance region rewritten)")
+        return _forced(data, current, " (the practice stance pair inserted under the first "
+                       "heading)", rel=rel, kind=kind)
     if kind == "core":
         from refmatrix import init_agents
         cur_t = current.decode("utf-8", errors="replace")
@@ -1413,13 +1447,15 @@ def user_level_lines(names, *, composed: bool = True) -> "list[str]":
     return lines
 
 
-def check(project_root: "Path | str", comp: Composition) -> "tuple[bool, list[str]]":
+def check(project_root: "Path | str", comp: Composition, *, out: "dict | None" = None,
+          announce_hooks: "dict | None" = None) -> "tuple[bool, list[str]]":
     """The composed project's artifact legs of `--check` (D3-D6): every file the render holds
     is generated, or the line says what it is and names `--apply`; a pack of a stack no
     longer selected, a list or an overlay skill out of sync, a refusal, a failed detection
     and a detection record that differs (names and what detected each, never counts) each
     fail. Returns (ok, lines)."""
     from refmatrix import init_agents, instructions, stacks
+    from refmatrix import practices as practices_mod
     project_root = Path(project_root)
     lines = [f"  {summary(comp)}"]
     try:
@@ -1429,7 +1465,15 @@ def check(project_root: "Path | str", comp: Composition) -> "tuple[bool, list[st
     except ComposeRefused as e:
         return False, lines + [f"  refused   {p}" for p in e.problems]
     ok = True
+    if out is not None:
+        out["compiled"] = rend.compiled
     lines += [f"  {ln}" for ln in rend.notes]
+    if rend.layers.practice is not None:
+        # task-H1.c3 D14: the active practice and its source, each empty slot, each amended or
+        # superseded unit, each inert one; `practice: none` (and whether it is announced)
+        lines += rend.layers.practice.lines(composed=True)
+        if not comp.practices and not practices_mod.announced(announce_hooks or {}):
+            lines.append(practices_mod.practice_line("not-announced"))
     want = rend.detection.signature()
     have = {k: str((v or {}).get("by")) for k, v in comp.recorded_detected.items()
             if isinstance(v, dict) or v is None}
@@ -1473,6 +1517,23 @@ def check(project_root: "Path | str", comp: Composition) -> "tuple[bool, list[st
             continue
         data = rend.files[rel]
         target = project_root / rel
+        if kind == "claude-md" and not target.exists():
+            ok = False
+            lines.append(practices_mod.practice_line("stance-missing-file"))
+            continue
+        if kind == "claude-md" and target.is_file():
+            # task-H1.c3 D11: `--check` compares the region only
+            try:
+                have_t = target.read_bytes().decode("utf-8", errors="replace")
+            except OSError as e:
+                ok = False
+                lines.append(f"  unreadable {rel}: {e}")
+                continue
+            if (practices_mod.regions(have_t)
+                    and practices_mod.regions(have_t) == practices_mod.regions(
+                        data.decode("utf-8"))):
+                lines.append(practices_mod.practice_line("stance-current"))
+                continue
         if not target.exists():
             ok = False
             lines.append(f"  missing   {rel}: run `rmx install-hooks --apply`")
@@ -1488,6 +1549,12 @@ def check(project_root: "Path | str", comp: Composition) -> "tuple[bool, list[st
             continue
         have_t = have_b.decode("utf-8", errors="replace")
         want_t = data.decode("utf-8", errors="replace")
+        if kind == "claude-md":
+            ok = False
+            cls = ("stance-no-pair" if not practices_mod.regions(have_t)
+                   else "stance-differs")
+            lines.append(practices_mod.practice_line(cls))
+            continue
         if kind == "overlay":
             ok = False
             role = Path(rel).parent.name[:-len("-local")]
@@ -1511,9 +1578,14 @@ def check(project_root: "Path | str", comp: Composition) -> "tuple[bool, list[st
     if rend.unrostered_cells:
         lines.append(f"  not rostered {len(rend.unrostered_cells)} cell(s) of selected "
                      "stack(s): their roles are not in the roster")
+    inert = {w for _u, w, _k in (rend.layers.practice.inert
+                                  if rend.layers.practice is not None else [])}
     for lf in sorted(rend.layers.local, key=lambda f: f.where):
         if lf.error is not None:
             lines.append(f"  local     {lf.where} (refused: {lf.error})")
+            continue
+        if lf.where in inert:
+            lines.append(f"  local     {lf.where} (inert: not compiled, its fixtures not run)")
             continue
         if lf.unit is None:
             lines.append(f"  local     {lf.where} (native: no unit map; not compiled)")

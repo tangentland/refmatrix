@@ -5,8 +5,16 @@ title: "Practice pack practice/tdd: the TDD stance, its slots and its units"
 tags: [practice-pack, practice-tdd, instruction-units, manifest]
 metadata:
   node_type: manifest
-  version: 1.0.0
+  version: 1.1.0
   practice: tdd
+practice:
+  slots:
+    stance: stance.md
+    test-run: [test-output-to-file, no-skipped-groups]
+    test-authoring: "none: H1.d (the test-discipline rule and its guard)"
+    dispatch: [dispatch-red-green, dispatch-red-green-gate]
+    proof: [mutation-loop, mutation-loop-gate, commit-before-mutation]
+    completion: [never-red, seen-failing]
 ---
 
 # practice/tdd {#root}
@@ -15,7 +23,9 @@ The pack that owns refmatrix's TDD stance: RED before GREEN, in separate hands; 
 seen failing first; tests go through the entry point; real states, faked boundaries only;
 never red. Other units refer to a slot, never to a unit id, so changing the pack leaves
 nothing dangling. The units sit in `triggers/` and `skills/` beside this file and compile into
-every project (task-I1.c D2, task-I1.d). {#lead}
+every project (task-I1.c D2, task-I1.d). The slot map is the frontmatter's `practice.slots`
+(task-H1.c3 D9): `rmx install-hooks` refuses a pack whose map misses a slot, names a unit the
+pack does not hold, or leaves a unit in no slot. {#lead}
 
 rel: implements -> [[refmatrix/adr-0007-instruction-architecture#practice-packs]]
 rel: implements -> [[refmatrix/adr-0007-instruction-architecture#practice-slots]]
@@ -25,17 +35,18 @@ rel: derives-from -> [[task-I1.c-first-denies#d2]]
 
 | Slot | Filled by | State |
 |---|---|---|
-| `stance` (required) | the stance block | unfilled: H1.d (or the task that renders the stance) |
+| `stance` (required) | `stance.md` | filled (task-H1.c3); rendered into every rostered agent and `CLAUDE.md` |
 | `test-run` | [[#test-output-to-file]], [[#no-skipped-groups]] | filled (task-I1.c) |
-| `test-authoring` | the test-discipline rule and its guard | unfilled: H1.d |
-| `dispatch` | [[#dispatch-red-green]] | filled (task-I1.d) |
-| `proof` | [[#mutation-loop]]; [[#commit-before-mutation]] | filled (deny: task-I1.c; skill: task-I1.d) |
-| `completion` | the never-red and seen-failing checks | unfilled: H1.d |
+| `test-authoring` | the test-discipline rule and its guard | empty: H1.d |
+| `dispatch` | [[#dispatch-red-green]], [[#dispatch-red-green-gate]] | filled (task-I1.d) |
+| `proof` | [[#mutation-loop]], [[#mutation-loop-gate]], [[#commit-before-mutation]] | filled (deny: task-I1.c; skill and gate: task-I1.d) |
+| `completion` | [[#never-red]], [[#seen-failing]] | filled (task-I1.e) |
 
-An unfilled slot is named here with the task that fills it; it is printed, never inferred.
-Until a stack pack supplies the values these units need (`test-runner`, `test-paths`), they
-carry the literals the hand-written hook used: the runner `pytest` (`python -m pytest`) and
-the test paths `tests/`. H1.d moves them into the python stack pack. {#slots-body}
+An empty slot is named in the slot map with its reason (`"none: <reason>"`) and printed by
+`--check`; it is never inferred. Until a stack pack supplies the values these units need
+(`test-runner`, `test-paths`), they carry the literals the hand-written hook used: the runner
+`pytest` (`python -m pytest`) and the test paths `tests/`. H1.d moves them into the python stack
+pack (`needs:`, task-H1.c3 D13). {#slots-body}
 
 ## Units {#units}
 
@@ -69,3 +80,23 @@ Slot `proof`, census R064, R066. The skill `mutation-loop` fills the `proof` slo
 [[#commit-before-mutation]] (`skills/mutation-loop/SKILL.md`): the mutation pass on the `src`
 change. Preloaded by `ch-test-engineer`; `triggers/mutation-loop-gate.md` gives its `#checklist`
 at the first in-place edit (`sed -i`, `perl -pi`) of a file outside `tests/`, in any context.
+
+### dispatch-red-green-gate {#dispatch-red-green-gate}
+
+Slot `dispatch`. The inject that gives the lead the `dispatch-red-green` skill's `#lead` section
+at the first Agent call of a context (`triggers/dispatch-red-green-gate.md`).
+
+### mutation-loop-gate {#mutation-loop-gate}
+
+Slot `proof`. The inject that gives the `mutation-loop` skill's `#checklist` at the first
+in-place edit of a file outside `tests/` (`triggers/mutation-loop-gate.md`).
+
+### never-red {#never-red}
+
+Slot `completion`. The check (on merge) that no test stays red: an xfail is strict and names
+its bug (`checks/never-red.md`, task-I1.e).
+
+### seen-failing {#seen-failing}
+
+Slot `completion`. The check that every new test was seen failing before its change
+(`checks/seen-failing.md`, task-I1.e).

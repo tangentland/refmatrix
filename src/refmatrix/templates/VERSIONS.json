@@ -313,6 +313,10 @@
       {
         "sha": "37e0a457376b79e5044aa611a650c21b1bc1ffc1b3eebc2216b99ff9cb62d226",
         "version": "1.0.0"
+      },
+      {
+        "sha": "3a5600a25c38f1af97c8aeaac9909cccbc2d5b83431906ac88ed4b32336784c3",
+        "version": "1.1.0"
       }
     ],
     "practices/tdd/skills/dispatch-red-green/SKILL.md": [
@@ -324,6 +328,12 @@
     "practices/tdd/skills/mutation-loop/SKILL.md": [
       {
         "sha": "7ceb4636af59a7e3ff6ab19440902ab8991743d8b2bc8e87f2180f8c91a97726",
+        "version": "1.0.0"
+      }
+    ],
+    "practices/tdd/stance.md": [
+      {
+        "sha": "6caefe05dc4859d4118e0b34dc9bcd5972e2e5ab844c946376460ee95251310f",
         "version": "1.0.0"
       }
     ],
