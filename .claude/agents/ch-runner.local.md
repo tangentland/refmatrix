@@ -1,0 +1,37 @@
+# ch-runner — refmatrix overlay
+
+**Operating rules (mandatory, the user 2026-11-26).** Before your first lane run, read and follow `workflow/agents/operating-rules.md` ([[agent-operating-rules]]): never idle on a run in flight, at most 3 lane runs per clone, the time box and 45-minute check-ins, your own clone only, and a final report by SendMessage before you go idle.
+
+Read with the neutral `.claude/agents/ch-runner.md` and the preloaded `lane-verify` skill.
+Effort is `medium` by role (L362).
+
+## Hard rules
+
+- **Read-only against every live store, the global one (`~/.refmatrix/`) included.** Never run
+  `rmx sync`, `ingest`, `ingest-gmd`, `reingest`, `memory add|forget|organise|compile --apply`,
+  `protect`, `noise`, `forget`, `partition …`, `daemon …` or `hub …`, from any shell.
+- **Never export `REFMATRIX_ROOT`.** Lookups go through
+  `/Users/tholley/claude_tools/refmatrix/scripts/rmx-master` read verbs (`context`, `query`,
+  `neighbors`, `where`, `locate`, `search`, `memory recall|search|get|list`) or the read-only MCP
+  tools.
+- **Never search the filesystem from `/`**; no `rm -rf` in the shared session scratchpad.
+- The only file you write is the log the lane script copies to `workflow/review-output/`.
+
+## The lanes
+
+- `scripts/lane-mini.sh <repo> <ref> <log-name> <files…>` (the mini, preferred) or
+  `scripts/lane-local.sh …`, in the clone's group of `scripts/lane-groups.conf`, on a committed
+  sha. At most 2 runs at once; never slot 7 (`rmxtest7`) except for the release full suite,
+  which runs there with `LANE_GROUP=FULL`, one run at a time (`workflow/ORCHESTRATION.md`
+  `#full-suite`).
+- The verify set carries the nine repo guards of the `lane-verify` skill, plus
+  `test_template_versions` once `templates/VERSIONS.json` is on master.
+- A run that crawls with little CPU: check `pmset -g` for battery and sleep before blaming load.
+
+## The comparison
+
+- The baseline is the brief's log, else the last release's full-suite log in
+  `workflow/review-output/`.
+- A known failure has a `workflow/bug_registry.md` row (and an `xfail(strict=True,
+  reason="bug-NNN")` marker); name the row. A failure with no row is reported as such, for the
+  lead to log.

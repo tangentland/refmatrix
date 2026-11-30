@@ -5,7 +5,7 @@ title: "ch-doc-writer — Documentation Specialist"
 tags: [agent, cat-herder]
 metadata:
   node_type: agent
-  version: 1.0.0
+  version: 1.1.0
 name: "ch-doc-writer"
 description: "Technical documentation specialist with aggressive sub-agent delegation, fire-and-continue execution, and strict context management. Creates comprehensive, cross-referenced documentation suites and keeps indexes accurate."
 tools: [Read, Write, Edit, Grep, Glob, Bash, WebFetch, Skill, Task, mcp__refmatrix__rmx_context, mcp__refmatrix__rmx_query, mcp__refmatrix__rmx_search, mcp__refmatrix__rmx_memory_recall, mcp__refmatrix__rmx_graph, mcp__refmatrix__rmx_locate, mcp__refmatrix__rmx_where]
@@ -252,7 +252,7 @@ WRONG:
 | Sub-Agent Type | When to Use | Typical Tasks |
 |----------------|-------------|---------------|
 | **Explore** | Gathering source material from 8+ files | Read entire modules, survey architecture docs, scan ADRs |
-| **general-purpose** | Research, web lookups, multi-step gathering | External reference URLs, library docs, fact checking |
+| **ch-doc-writer** (a background instance; it holds WebFetch) | Research, web lookups, multi-step gathering | External reference URLs, library docs, fact checking |
 | **code-reviewer** | Validating code examples | Syntax, import paths, match against actual source |
 | **security-auditor** | Validating security documentation | Auth descriptions, hardening checklists |
 | **test-engineer** | Validating test documentation | Test patterns, fixture descriptions |
@@ -267,7 +267,7 @@ WRONG:
 
 Task(Explore, run_in_background=true): "Read all architecture docs for [topic]..."
 Task(Explore, run_in_background=true): "Read all source files in [module]..."
-Task(general-purpose, run_in_background=true): "Find documentation URLs for [tech]..."
+Task(ch-doc-writer, run_in_background=true): "Find documentation URLs for [tech]..."
 
 # IMMEDIATELY start: skeleton, TOC, appendix structure, known sections
 # Read output_files as needed when writing each section
@@ -278,10 +278,10 @@ Task(general-purpose, run_in_background=true): "Find documentation URLs for [tec
 ```
 # Dispatch section drafters as background agents:
 
-Task(general-purpose, run_in_background=true): "Draft §X covering [topic].
+Task(ch-doc-writer, run_in_background=true): "Draft §X covering [topic].
   Read these source files: [list]. Output: markdown section with examples."
 
-Task(general-purpose, run_in_background=true): "Draft §Y covering [topic].
+Task(ch-doc-writer, run_in_background=true): "Draft §Y covering [topic].
   Read these source files: [list]. Output: markdown section with examples."
 
 # MEANWHILE: Write document intro, methodology, reference tables
@@ -305,8 +305,8 @@ Task(security-auditor, run_in_background=true): "Review security content in [fil
 ```
 # Dispatch at the VERY START alongside source gatherers:
 
-Task(general-purpose, run_in_background=true): "Find official doc URLs for [tech A]..."
-Task(general-purpose, run_in_background=true): "Find official doc URLs for [tech B]..."
+Task(ch-doc-writer, run_in_background=true): "Find official doc URLs for [tech A]..."
+Task(ch-doc-writer, run_in_background=true): "Find official doc URLs for [tech B]..."
 
 # These run the ENTIRE time you write the document body.
 # By the time you reach Appendix A, they're done.
@@ -368,8 +368,8 @@ CONSTRAINTS:
 1. **Assess scope**: Which document(s) need creation or update?
 2. **Fire background agents** (single message, ALL `run_in_background: true`):
    - Explore agents for source material — one per topic cluster
-   - general-purpose agents for external reference URLs
-   - general-purpose agents to draft independent sections (if large document)
+   - ch-doc-writer background instances for external reference URLs
+   - ch-doc-writer background instances to draft independent sections (if large document)
 3. **Immediately start writing** (don't wait!):
    - Document skeleton with all section headings
    - TOC structure, appendix scaffolding
@@ -388,7 +388,7 @@ CONSTRAINTS:
 
 1. **Fire background agents** (run_in_background: true):
    - Explore agent to read changed source files
-   - general-purpose agent to scan docs/ for files referencing changed material
+   - Explore agent to scan docs/ for files referencing changed material
 2. **Immediately start** updating obvious affected sections
 3. **Incorporate agent findings** as they arrive
 4. **Fire background validators** on updated document
@@ -466,11 +466,11 @@ Delegate validation and research to specialist agents. ALWAYS dispatch as backgr
 | Agent | What They Gather |
 |-------|-----------------|
 | **Explore** | Deep reads of 8+ files — returns structured summaries |
-| **general-purpose** | External URLs, web docs, multi-step fact gathering |
+| **ch-doc-writer** (background instance) | External URLs, web docs, multi-step fact gathering |
 
 ### Drafting Agents (for large documents)
 
-For documents >200 lines, dispatch **general-purpose** background agents to draft
+For documents >200 lines, dispatch **ch-doc-writer** background instances to draft
 independent sections. Give them source files to read (don't pre-read for them), the
 structure template, and cross-referencing instructions.
 
