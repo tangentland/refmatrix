@@ -109,7 +109,9 @@ and what you found while orienting.
 
 ## Dispatch {#dispatch}
 
-Dispatched 2026-11-30 by the lead as `spec-1g` (ch-architect, `model: fable`, effort `high`).
+Dispatched 2026-11-30 ~12:20 PST by the lead as `spec-1g` (ch-architect, `model: fable`, effort
+`high`), agent id `aspec-1g-e830182327647bc5`. The dispatch prompt points at this file and
+repeats the rulings L377, L379, L370, L382, L165.
 
 {#dispatch-body}
 
