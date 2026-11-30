@@ -28,7 +28,7 @@ mod work`. {#active-goal-body}
 2 H1.c2 (merged), then H1.c3; 3 I1.g's GREEN, then window 2 in ask mode; 4 29.5 lean (the
 `cli.py` package move; 4b, the agent definitions, merged); 5 row 16, the plan-24 revision
 (approved, L365); 6 mod start. Riders: 1b bug-398 (merged), 1c the launch ledger (merged), 1d
-bsd-pass text (in flight), R release 0.90.0. Everything else is post-mod. {#scope}
+bsd-pass text (in flight), 1e 26.7 pulled ahead (L372, after fix-0900 merges), R release 0.90.x. Everything else is post-mod. {#scope}
 
 **Done when** items 1-5 are merged, released and installed, and row 16's revision is approved
 (it is). {#done-when}
@@ -47,7 +47,7 @@ H1.c builder; I1.g's area = the I1.g builder). WIP ≤ 3 rows besides release wo
   text, M1, M3) and fix-0900-b2 (build-h1c3, the composition owner, L370:
   `/Volumes/littlebig/refmatrix-fix-0900-b2`, B2 bug-406 + bug-400). Then bsd-0900 runs the one
   confirm by probe (it stands by), the lead merges both and 1d, cuts **0.90.1** (minor; the verify
-  set on merged master; full-0900 stays the major's suite). S2 is Q143 for the user. bug-407 (the
+  set on merged master; full-0900 stays the major's suite). S2: Q143 = a (L372), POP row 1e builds 26.7 before the mod. bug-407 (the
   tdd dispatch gate still teaches RED/GREEN here) is H1.c3's area.
   On GO (no open BULLSHIT; full-0900's failures equal full-0890's by E line): deploy by
   the `release-deploy` skill `#checklist-deploy`, fleet `install-hooks`, the live check, then
@@ -64,6 +64,8 @@ H1.c builder; I1.g's area = the I1.g builder). WIP ≤ 3 rows besides release wo
 - **Row 4, 29.5** (build-295): R0 inventories, tool, guards; its full suite at the base waits for
   slot 7 until full-0900 ends (~03:55 PST). The `cli.py` window is held: no other branch edits
   `cli.py`. D23's store step is the lead's at the merge.
+- **Row 1e** (L372): 26.7 (superseded memories get no index line; tiered fold, feedback last)
+  starts when fix-0900 merges; early ch-bsd look on its test-first commit.
 - **No user decision is pending.** {#position}
 
 **Agents at save time** (in-process teammates; a restart ends them; re-dispatch each from its
