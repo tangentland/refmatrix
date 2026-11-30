@@ -133,27 +133,19 @@ class _RmxGroup(click.Group):
 def _root() -> Path:
     """Resolve the active store root.
 
-    REFMATRIX_ROOT env wins. Else walk up from cwd for a project `.refmatrix`.
-    If none is found, fall back to the user-level GLOBAL store (`~/.refmatrix`)
+    REFMATRIX_ROOT env wins. Else `discovery.resolve_root` from the cwd: a
+    `~/.claude/projects/<slug>/` cwd's project store, else the nearest project
+    `.refmatrix` at or above it, else the user-level GLOBAL store (`~/.refmatrix`)
     rather than auto-creating a junk `cwd/.refmatrix` — store creation is
-    explicit (`rmx init`) only."""
+    explicit (`rmx init`) only. The walk lives in `discovery` so the instruction
+    dispatcher's `where: user-store` judges a call's store with the same resolver
+    (bug-389, 2026-11-29: a subagent's `rmx sync` from a clone writes the global
+    store); `where: store` does not use it yet (bug-395)."""
     env = os.environ.get("REFMATRIX_ROOT")
     if env:
         return Path(env)
-    cur = _cwd().resolve()
-    # A `~/.claude/projects/<slug>/` cwd (e.g. a curated-memory dir) encodes the
-    # project in its slug. Resolve THAT project's store FIRST — before the
-    # generic ancestor walk, which would otherwise climb past it and hit the
-    # home store's `~/.refmatrix` at `/Users/<user>`, mis-resolving every memory
-    # op run from inside the projects dir to partition `global`.
-    proj_root = _root_from_projects_slug(cur)
-    if proj_root is not None:
-        return proj_root
-    for p in [cur, *cur.parents]:
-        if (p / ".refmatrix").is_dir():
-            return p / ".refmatrix"
-    from refmatrix.taxonomy import user_home
-    return user_home()  # global/home store; never auto-create cwd/.refmatrix
+    from refmatrix import discovery
+    return discovery.resolve_root(_cwd().resolve())
 
 
 def _root_without_cwd() -> Path:
@@ -169,26 +161,9 @@ def _root_without_cwd() -> Path:
 
 
 def _root_from_projects_slug(cwd: Path) -> "Path | None":
-    """When `cwd` is inside `~/.claude/projects/<slug>/...`, resolve the project
-    store whose slug matches `<slug>`. The slug is Claude Code's lossy cwd
-    encoding (`/` and `_` → `-`) of the project dir — the same encoding
-    `handoff.default_memory_dir` uses — so match it against the discovered
-    roots' encoded parent dirs rather than trying to invert it (lossy)."""
-    projects = Path.home() / ".claude" / "projects"
-    try:
-        rel = cwd.relative_to(projects)
-    except ValueError:
-        return None
-    if not rel.parts:
-        return None
-    slug = rel.parts[0]
+    """`discovery.root_from_projects_slug` (moved there with `_root`'s walk, bug-389)."""
     from refmatrix import discovery
-    for root in discovery.discover_roots():
-        proj = root.parent
-        encoded = str(proj.resolve()).replace("/", "-").replace("_", "-")
-        if encoded == slug:
-            return root
-    return None
+    return discovery.root_from_projects_slug(cwd)
 
 
 # Set by main()'s --partition flag, consumed by _store() and init. None means
