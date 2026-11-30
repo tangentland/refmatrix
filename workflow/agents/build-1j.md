@@ -115,4 +115,28 @@ Dispatched 2026-11-30 ~13:45 PST by the lead (`ch-builder`, effort `high`).
 
 ## Amendments {#amendments}
 
-None yet.
+All sent by SendMessage on 2026-11-30, ~13:50-14:20 PST.
+
+1. **L389:** PROJECT_PROFILE `#agents` ch-architect on Opus 5.5 (`model: opus`); the test pin
+   `_EFFORT_BY_ROLE` ch-architect `("Opus", ...)`.
+2. **L390:** every packaged agent template states its effort: ch-architect xhigh; add `effort:
+   high` to ch-code-reviewer, ch-doc-writer, ch-gap-master, ch-work-summary, general-purpose,
+   gmd-curator; version bumps, VERSIONS rows, re-render. Profile: ch-architect "on Opus 5.5
+   (`model: opus`, L389), effort `xhigh`"; a line "Every other definition states its own effort;
+   unset is `high` (L390)"; pin `("Opus", "xhigh")`.
+3. **L390:** ch-performance-tuner `effort: xhigh`.
+4. **The user:** the architect owns ADRs; profile scope "task specs and ADRs"; ch-doc-writer "docs
+   other than ADRs".
+5. **L391:** the lead writes plans; ch-architect's scope is task specs and ADRs (no plans).
+6. **L390:** ch-security-auditor `effort: xhigh`.
+7. **L390:** ch-builder's definition effort xhigh -> high.
+8. **L392:** one build agent type: the roster drops ch-test-engineer, ch-implementer and
+   ch-gap-master (the composition record's `roster` becomes the explicit list, re-rendered, copies
+   removed through the render); ch-test-engineer's test-strategy content moves into ch-builder's
+   overlay; the profile drops the two lines and ch-builder's line covers a change, a bug fix and RED
+   and GREEN as two instances (effort `high`); the pins follow; the packaged tdd texts name roles
+   ("the RED agent", "the GREEN agent"), not agent types. Its own commit, after part 3.
+
+Also sent: the XPASS on `test_repo_instruction_artifacts_match_their_render` is the lead's
+unconditional bug-441 xfail; make it conditional on the dev-tree state (instructions option on and
+no `.git/hooks/commit-msg`), strict, reason bug-441.
