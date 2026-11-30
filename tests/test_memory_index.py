@@ -882,7 +882,9 @@ def test_a_moved_memorys_curated_hook_appears_on_its_subject_member_line(memdir)
     (memdir / mi.HOOKS_SIDECAR).write_text(json.dumps(
         {f"{members[0]}.md": "the hand-written hook of the moved member"}))
     lines = mi.render(memdir).splitlines()
-    at = next(i for i, ln in enumerate(lines) if ln.startswith("- **daemon ops**"))
+    at = [i for i, ln in enumerate(lines) if ln.startswith("- **daemon ops**")]
+    assert at, f"no subject line: {lines}"
+    at = at[0]
     assert lines[at + 1].endswith(f"](project/{members[0]}.md) — the hand-written hook of the "
                                   "moved member"), lines[at:at + 2]
 
@@ -1051,14 +1053,22 @@ def syn_store():
         shutil.rmtree(mem, ignore_errors=True)
 
 
+def _graph(root: Path, part: str) -> dict:
+    """The daemon's graph op (R5), asserted to have answered as one."""
+    from refmatrix import daemon as dm
+
+    g = dm.call(root, "memory_index_graph", {"partition": part}, timeout=60, retries=0)
+    assert isinstance(g, dict) and "no_line" in g and "subjects" in g, g
+    return g
+
+
 def test_the_graph_op_reads_supersedes_through_supersede_py_and_marks_subjects(syn_store):
     """R5 (save-state's path, over the replica) and spec #adr-0007-delta: the `supersedes`
     edges are mapped by `supersede.py` (bug-325) -- a plain target and an `X#root` target are
     the memory, a SECTION target is not -- and `encoded-as` is the memory's own edge."""
-    from refmatrix import daemon as dm
 
     root, _mem, part = syn_store
-    g = dm.call(root, "memory_index_graph", {"partition": part}, timeout=60, retries=0)
+    g = _graph(root, part)
     assert g["no_line"] == SYN_NO_LINE, g["no_line"]
     subj = {s["slug"]: s for s in g["subjects"]}
     assert sorted(subj["daemon_ops"]["members"]) == SYN_MEMBERS, subj
@@ -1088,11 +1098,9 @@ def test_ac0_the_synthetic_dir_fits_and_names_half_again_heads_inline_count(syn_
     """AC-0 / AC-1 on the synthetic organised dir: the render fits the budget, and the memories
     NAMED (inline or in a subject line, over those that keep a line) are >= 1.5x HEAD's inline
     count, frozen at RED."""
-    from refmatrix import daemon as dm
 
     root, mem, part = syn_store
-    g = dm.call(root, "memory_index_graph", {"partition": part}, timeout=60, retries=0)
-    mi.write(mem, graph=g, max_chars=SYN_BUDGET, allow_shrink=True)
+    mi.write(mem, graph=_graph(root, part), max_chars=SYN_BUDGET)
     text = (mem / "MEMORY.md").read_text()
     assert len(text) <= SYN_BUDGET, len(text)
     named = mi.named_ids(mem, text.splitlines())
@@ -1106,11 +1114,9 @@ def test_check_reach_executes_every_printed_command_against_the_store(syn_store)
     exactly that subject's folded members; a subject line whose `--k` is too small fails too.
     Mutations: reachability judged by "a fold line names a command" without running it; the
     check made vacuous."""
-    from refmatrix import daemon as dm
 
     root, mem, part = syn_store
-    g = dm.call(root, "memory_index_graph", {"partition": part}, timeout=60, retries=0)
-    mi.write(mem, graph=g, max_chars=SYN_BUDGET, allow_shrink=True)
+    mi.write(mem, graph=_graph(root, part), max_chars=SYN_BUDGET)
     rep = mi.check_reach(mem, root=root)
     assert rep.ok and rep.missing == [], rep
     assert rep.exempt == SYN_NO_LINE, rep
@@ -1136,11 +1142,9 @@ def test_recall_pack_prints_each_curated_hook_after_the_regroup(syn_store):
     store prints each named hit's curated hook, not its first sentence (25.1 AC-9's id-keyed
     case). Mutation: keying the 19.3 render's hooks by path (the moved member)."""
     from tests import task21_1_support as h
-    from refmatrix import daemon as dm
 
     root, mem, part = syn_store
-    g = dm.call(root, "memory_index_graph", {"partition": part}, timeout=60, retries=0)
-    mi.write(mem, graph=g, max_chars=SYN_BUDGET, allow_shrink=True)
+    mi.write(mem, graph=_graph(root, part), max_chars=SYN_BUDGET)
     r = h.run_rmx(["memory", "recall", "--recent", "--pack", "--k", "200",
                    "--max-bytes", "200000"], root=root, timeout=120)
     assert r.returncode == 0, r.stderr[-2000:]
