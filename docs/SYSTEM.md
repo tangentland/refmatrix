@@ -69,7 +69,7 @@ tldr does not perform.
   docstring, code preview, CFG/DFG summary, unit_type, language.
 - `.tldr/cache/call_graph.json` — leaner: `(from_file, from_func) → [callees]`.
 
-`rmx tldr-warm` shells out to `llm-tldr` (`src/refmatrix/cli.py:1425`), then
+`rmx tldr-warm` shells out to `llm-tldr` (`src/refmatrix/cli/ingest_cmds.py`, `tldr_warm`), then
 `rmx ingest` chooses the richest available source in this priority order
 (`src/refmatrix/ingest.py:40-48`):
 

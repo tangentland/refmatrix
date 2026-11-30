@@ -572,13 +572,44 @@ def _claude_hook_block(refmatrix_root: Path, primer: bool = True,
     _add_enforce_entries(block, project_root, enforce)
     _add_instruction_entries(block, refmatrix_root, instructions)
     _add_agent_ledger_entries(block, refmatrix_root)
+    # LAST, after every producer: the report renders whenever the render counts a failure.
+    _add_failure_report_entry(block, refmatrix_root)
     return block
+
+
+def _add_failure_report_entry(block: dict, refmatrix_root: Path) -> None:
+    """THE coupling of counted failures to the one thing that says them (bsd-0900 B1,
+    bug-403, 2026-11-30): when any command of the render goes through `_counted` (its
+    `hook_failures.jsonl` append on THIS store is in the command), append the SessionStart
+    report entry (`_report_cmd`, no matcher: every session start), in an entry of its own.
+
+    Why it reads the render instead of an option. i1b3-r1-B3 tied the report to the
+    `instructions` option ("whenever counting is on": any listed event turns the capture
+    commands' counting on), and the launch ledger then added two counted producers that render
+    with the option off, every consumer's default: their failures were counted and never said.
+    Deriving the report from the render covers every producer, present or later, that goes
+    through `_counted`; `tests/test_hook_wiring.py::
+    test_every_counted_producer_is_reported_at_session_start` walks the rendered producers
+    under every option setting and fails a producer with no report, or of a kind the report
+    does not name. Called last in `_claude_hook_block`, so a producer appended after it is a
+    bypass that census catches. In a render with the option on, the entry lands where
+    task-I1.b3 put it (after b2's SessionStart marker; nothing else appends to SessionStart
+    after it)."""
+    from refmatrix.instructions import HOOK_FAILURES_REL
+    sink = f">> '{Path(refmatrix_root)}/{HOOK_FAILURES_REL}'"
+    hooks = block["hooks"]
+    if any(sink in hk.get("command", "") for entries in hooks.values() for e in entries
+           for hk in e.get("hooks", [])):
+        hooks.setdefault("SessionStart", []).append(
+            {"hooks": [{"type": "command", "command": _report_cmd(refmatrix_root)}]})
 
 
 def _agent_ledger_cmd(refmatrix_root: Path, event: str) -> str:
     """`rmx handoff agent --event <event>` on THIS store, through the counted-failure wrapper:
     no stdout of its own, exit 0 always, a failure ONE `hook_failures.jsonl` row of kind
-    `agents` said at the next SessionStart (`instructions.failure_report`)."""
+    `agents`, said at the next SessionStart (`instructions.failure_report`) by the report entry
+    `_add_failure_report_entry` renders beside every counted producer, with the `instructions`
+    option on or off (bsd-0900 B1)."""
     return HOOK_ENV + _counted(
         f"REFMATRIX_ROOT='{Path(refmatrix_root)}' rmx handoff agent --event {event}",
         refmatrix_root, hook=f"handoff agent {event}", kind="agents", event=event)
@@ -596,14 +627,19 @@ def _add_agent_ledger_entries(block: dict, refmatrix_root: Path) -> None:
 
     Always rendered, not behind an option: recall-state reads the ledger whatever hooks a
     project runs, and an append costs one `rmx` start per launch or stop. Counted whether or not
-    the `instructions` option is on (`_counted`; no `2>/dev/null`, no `|| true`): with the
-    option off nothing says the count at SessionStart, `rmx telemetry --context` still does."""
+    the `instructions` option is on (`_counted`; no `2>/dev/null`, no `|| true`), and said at the
+    next SessionStart either way (`_add_failure_report_entry`, bsd-0900 B1). Each carries a
+    Claude Code `timeout` (`agent_ledger.HOOK_TIMEOUT_S`, as the dispatcher's entries carry
+    theirs; bsd-0900 M1): the append's lock (`jsonl_ledger`) waits with no bound of its own."""
+    from refmatrix.agent_ledger import HOOK_TIMEOUT_S
     hooks = block["hooks"]
     hooks.setdefault("PostToolUse", []).append(
         {"matcher": "Agent", "hooks": [{"type": "command",
-                                        "command": _agent_ledger_cmd(refmatrix_root, "launch")}]})
+                                        "command": _agent_ledger_cmd(refmatrix_root, "launch"),
+                                        "timeout": HOOK_TIMEOUT_S}]})
     hooks.setdefault("SubagentStop", []).append(
-        {"hooks": [{"type": "command", "command": _agent_ledger_cmd(refmatrix_root, "stop")}]})
+        {"hooks": [{"type": "command", "command": _agent_ledger_cmd(refmatrix_root, "stop"),
+                    "timeout": HOOK_TIMEOUT_S}]})
 
 
 def _capture_cmd(event: str, refmatrix_root: Path, *, counted: bool) -> str:
@@ -627,12 +663,14 @@ def _counted(body: str, refmatrix_root: Path, *, hook: str, kind: str,
 
     Runs `body` with its stdout passed through untouched and its stderr captured (then
     re-said on stderr). A non-zero exit appends ONE JSON row to `<store>/hook_failures.jsonl`:
-    `ts` (epoch seconds), `hook`, `kind` (`dispatcher` or `capture`), `event` for a capture,
-    `exit` and `stderr` (the last stderr line, JSON-escaped in bash, cut at
+    `ts` (epoch seconds), `hook`, `kind` (`dispatcher`, `capture` or `agents`: a kind
+    `instructions.failure_report` names, or the census test fails), `event` for a capture or a
+    ledger entry, `exit` and `stderr` (the last stderr line, JSON-escaped in bash, cut at
     `instructions.CAUSE_MAX_CHARS`: bsd-i1b3 r1 M1). Then exit 0, ALWAYS:
     Claude Code reads a PreToolUse exit 2 as a block, and click exits 2 for a usage error, so
     an older deployed `rmx` must never block a call (bug-308); a failure is counted, not shown
-    (ADR 0007), and the SessionStart dispatcher says the count once. The command's stdout is
+    (ADR 0007), and the SessionStart report (`_add_failure_report_entry`, rendered beside every
+    counted producer) says the count once. The command's stdout is
     kept even on a failure: `rmx rules fire` prints its decision and THEN exits 1 to have a
     problem counted, and Claude Code reads that JSON because the wrapper exits 0.
 
@@ -769,9 +807,10 @@ def _add_instruction_entries(block: dict, refmatrix_root: Path,
     task-I1.b3 #d1, #d8 adds the dispatcher's entries, each its own entry, after b2's:
 
     - SessionStart, no matcher: `rmx rules fire --event SessionStart`, the once-per-count
-      report of `hook_failures.jsonl` (D8, D9), rendered whenever the option lists any event
-      (counting is on then; bsd-i1b3 r1 B3). Its
-      shell preamble says, in one line, that `rmx` is not on PATH when it is not.
+      report of `hook_failures.jsonl` (D8, D9). Not rendered here since bsd-0900 B1: it renders
+      whenever the render holds a counted producer, option or not (`_add_failure_report_entry`,
+      called after the launch ledger's entries). Its shell preamble says, in one line, that
+      `rmx` is not on PATH when it is not.
     - PreToolUse (no matcher: the prefilter decides) and PostToolUse (matcher: the tools its
       units bind, L314 (5)): `_dispatch_cmd`, each
       rendered when its event is listed AND a compiled unit's outcome lands on it
@@ -791,12 +830,9 @@ def _add_instruction_entries(block: dict, refmatrix_root: Path,
         hooks.setdefault("InstructionsLoaded", []).append(
             {"hooks": [{"type": "command",
                         "command": HOOK_ENV + _baked_rmx(refmatrix_root, "rules loaded")}]})
-    if events:
-        # Whenever counting is on (any listed event turns `_counted` on for the four capture
-        # commands), not only when SessionStart is listed (bsd-i1b3 r1 B3): with
-        # `--instructions PreToolUse` the capture failures were counted and never said.
-        hooks.setdefault("SessionStart", []).append(
-            {"hooks": [{"type": "command", "command": _report_cmd(refmatrix_root)}]})
+    # The SessionStart report is not rendered here (bsd-0900 B1): `_add_failure_report_entry`
+    # renders it after every producer, whenever one counts (bsd-i1b3 r1 B3's "whenever counting
+    # is on", widened to the producers no option turns on).
     tool_events = [ev for ev in ("PreToolUse", "PostToolUse") if ev in events]
     if tool_events:
         from refmatrix import instructions as instructions_mod
@@ -990,7 +1026,9 @@ def install(
             # bsd-h1c2 r1 B2 (bug-392): the user-level pair with every other target
             + (compose.user_level_targets(composed.user_commands)
                if composed is not None else []),
-            force=force)
+            force=force,
+            # bsd-0900 r1 B2 (bug-406): the marked hooks the render drops, with the rest
+            orphans=git_hook_orphans(project_root, want_msg) if git else None)
     if git:
         out.extend(_install_git_hooks(project_root, apply=apply, force=force,
                                       commit_msg=want_msg))
@@ -1335,6 +1373,43 @@ def check(project_root: Path) -> "tuple[bool, str]":
 GIT_HOOK_MARKER_RE = re.compile(r"(?m)^# refmatrix:")
 _DIFF_MAX_LINES = 80
 
+# bsd-0900 r1 B2 (bug-406) and bug-400, 2026-11-30: every line `_check_git_hooks` prints, by
+# class. A line that names a command names the one that fixes its state (PATTERN
+# hint-route-not-followed, #class-fix): `tests/test_hooks_reproducible.py`
+# `test_every_git_hook_hint_works` plants each class in both project kinds, follows the printed
+# route literally and asserts the line turns current, so a class added here cannot skip it;
+# `test_git_hook_lines_go_through_the_table` fails a line printed around this table.
+GIT_HOOK_LINES: "dict[str, str]" = {
+    "no-git": "  git hooks: no .git directory here, none compared",
+    "no-hooks-dir": "  git hooks: no .git/hooks directory, none compared",
+    "generated": "  generated {rel}",
+    "unreadable": "  unreadable {rel}: cannot read it ({err}), so it cannot be compared",
+    "local": "  local     {rel} (no refmatrix marker; not compared)",
+    "local-edit": ("  local edit {rel}: not refmatrix's hook (no refmatrix marker), so "
+                   "refmatrix's {name} never runs here; `rmx install-hooks --apply --force` "
+                   "backs it up, then replaces it"),
+    "not-rendered": ("  drift     {rel}: a generated commit-msg hook, and this project compiles "
+                     "no check or has the instructions option off (`rmx install-hooks --apply` "
+                     "removes it)"),
+    "not-rendered-edited": ("  drift     {rel}: an edited generated commit-msg hook, and this "
+                            "project compiles no check or has the instructions option off "
+                            "(`rmx install-hooks --apply --force` backs it up, then removes "
+                            "it)"),
+    "unrendered-name": ("  drift     {rel}: carries the refmatrix marker, but this version "
+                        "renders no such hook; `rmx install-hooks --apply --force` backs it "
+                        "up, then removes it"),
+    "differs": ("  drift     {rel} differs from the generated hook (`rmx install-hooks --apply "
+                "--force`):"),
+    "missing": ("  missing   {rel}: a check is compiled and the instructions option is on; run "
+                "`rmx install-hooks --apply`"),
+}
+GIT_HOOK_CLASSES = tuple(GIT_HOOK_LINES)
+
+
+def _git_hook_line(cls: str, **fields: str) -> str:
+    """The `--check` line of git-hook class `cls` (GIT_HOOK_LINES), its fields filled."""
+    return GIT_HOOK_LINES[cls].format(**fields)
+
 
 def render_artifacts(project_root: Path) -> "dict[str, bytes]":
     """{project-relative path: bytes} of every instruction artifact `--apply` writes: the
@@ -1425,13 +1500,24 @@ def _check_git_hooks(project_root: Path,
     version's `GENERATED_GIT_HOOKS[name]`; a hook without the marker is listed, never failed.
     task-I1.e D3: with `commit_msg` (the render has the hook) a missing `commit-msg` is drift
     (RED's trap 9, L304); without it a marked `commit-msg` is drift too (rendered for no
-    check)."""
+    check).
+
+    bsd-0900 r1 B2 (bug-406) and bug-400, 2026-11-30: every line is a GIT_HOOK_LINES class, and
+    the command it names is the one that fixes it: a marked hook the render does not hold is
+    removed by the same orphan sweep `--apply` runs (`git_hook_orphans`), by plain `--apply`
+    when it is the generated body, by `--apply --force` after a backup otherwise; a missing
+    `commit-msg` is written by plain `--apply`. With `commit_msg` and no `.git/hooks`
+    directory the missing hook is named too (it was `none compared`, exit 0)."""
     hooks_dir = Path(project_root) / ".git" / "hooks"
     if not (Path(project_root) / ".git").is_dir():
-        return True, ["  git hooks: no .git directory here, none compared"]
-    if not hooks_dir.is_dir():
-        return True, ["  git hooks: no .git/hooks directory, none compared"]
+        return True, [_git_hook_line("no-git")]
     ok, lines = True, []
+    if not hooks_dir.is_dir():
+        lines.append(_git_hook_line("no-hooks-dir"))
+        if commit_msg:
+            ok = False
+            lines.append(_git_hook_line("missing", rel=".git/hooks/commit-msg"))
+        return ok, lines
     for p in sorted(hooks_dir.iterdir()):
         if not p.is_file() or p.name.endswith(".sample"):
             continue
@@ -1439,41 +1525,34 @@ def _check_git_hooks(project_root: Path,
         text, err = _read_text(p)
         if text is None:
             ok = False
-            lines.append(f"  unreadable {rel}: cannot read it ({err}), so it cannot be compared")
+            lines.append(_git_hook_line("unreadable", rel=rel, err=err))
             continue
         if not GIT_HOOK_MARKER_RE.search(text):
             if p.name in GIT_HOOK_SCRIPTS or (p.name == "commit-msg" and commit_msg):
                 # task-H1.c D8 (bsd-h1c2 r1 S4, bug-394): a project's own hook at a name
                 # refmatrix writes is a local edit of refmatrix's hook: its hook never runs here
                 ok = False
-                lines.append(f"  local edit {rel}: not refmatrix's hook (no refmatrix marker), "
-                             f"so refmatrix's {p.name} never runs here; `rmx install-hooks "
-                             "--apply --force` backs it up, then replaces it")
+                lines.append(_git_hook_line("local-edit", rel=rel, name=p.name))
                 continue
-            lines.append(f"  local     {rel} (no refmatrix marker; not compared)")
+            lines.append(_git_hook_line("local", rel=rel))
             continue
         want = GENERATED_GIT_HOOKS.get(p.name)
         if p.name == "commit-msg" and not commit_msg:
             ok = False
-            lines.append(f"  drift     {rel}: a generated commit-msg hook, and this project "
-                         "compiles no check or has the instructions option off (`rmx "
-                         "install-hooks --apply` removes it)")
+            lines.append(_git_hook_line("not-rendered" if text == want
+                                        else "not-rendered-edited", rel=rel))
         elif want is None:
             ok = False
-            lines.append(f"  drift     {rel}: carries the refmatrix marker, but this version "
-                         "renders no such hook (remove it, or `rmx install-hooks --apply "
-                         "--force`)")
+            lines.append(_git_hook_line("unrendered-name", rel=rel))
         elif text != want:
             ok = False
-            lines.append(f"  drift     {rel} differs from the generated hook "
-                         "(`rmx install-hooks --apply --force`):")
+            lines.append(_git_hook_line("differs", rel=rel))
             lines += _diff_lines(rel, want, text)
         else:
-            lines.append(f"  generated {rel}")
+            lines.append(_git_hook_line("generated", rel=rel))
     if commit_msg and not (hooks_dir / "commit-msg").is_file():
         ok = False
-        lines.append("  missing   .git/hooks/commit-msg: a check is compiled and the "
-                     "instructions option is on; run `rmx install-hooks --apply --force`")
+        lines.append(_git_hook_line("missing", rel=".git/hooks/commit-msg"))
     return ok, lines
 
 
@@ -1727,6 +1806,40 @@ def git_hook_targets(project_root: Path,
             for name, script in git_hook_scripts(commit_msg).items()]
 
 
+def git_hook_orphans(project_root: Path, commit_msg: bool) -> "list":
+    """Every `.git/hooks/<name>` that carries the refmatrix marker and that this render does not
+    hold (`git_hook_scripts(commit_msg)`), as a `compose.Orphan` (bsd-0900 r1 B2, bug-406,
+    2026-11-30): a generated `commit-msg` the render no longer has (stale when it is this
+    version's body, so plain `--apply` removes it; edited otherwise), and a hook of a name this
+    version does not render (an older version's, or a hand copy: never provably unedited, so
+    only `--apply --force` removes it, after a backup). Before this the commit-msg was unlinked
+    outside the preflight with no backup, and an unknown marked hook was never removed although
+    `--check` named `--apply --force` for it. An unreadable hook is no orphan (`--check` names
+    it)."""
+    from refmatrix import compose
+    hooks_dir = Path(project_root) / ".git" / "hooks"
+    if not hooks_dir.is_dir():
+        return []
+    rendered = git_hook_scripts(commit_msg)
+    out = []
+    for p in sorted(hooks_dir.iterdir()):
+        if not p.is_file() or p.name.endswith(".sample") or p.name in rendered:
+            continue
+        text, _err = _read_text(p)
+        if text is None or not GIT_HOOK_MARKER_RE.search(text):
+            continue
+        if p.name == "commit-msg":
+            out.append(compose.Orphan(f".git/hooks/{p.name}",
+                                      "a generated commit-msg hook, and this project compiles "
+                                      "no check or has the instructions option off",
+                                      text == COMMIT_MSG_HOOK))
+        else:
+            out.append(compose.Orphan(f".git/hooks/{p.name}",
+                                      "carries the refmatrix marker, but this version renders "
+                                      "no such hook", False))
+    return out
+
+
 def _install_git_hooks(project_root: Path, apply: bool, force: bool,
                        commit_msg: bool = False) -> list[str]:
     """Write the sync hooks (`GIT_HOOK_SCRIPTS`) and, when `commit_msg` (D3's render rule,
@@ -1747,21 +1860,15 @@ def _install_git_hooks(project_root: Path, apply: bool, force: bool,
     hooks_dir = git_dir / "hooks"
     if apply:
         hooks_dir.mkdir(exist_ok=True)
-    if not commit_msg:
-        stale = hooks_dir / "commit-msg"
-        text, _err = _read_text(stale) if stale.is_file() else (None, None)
-        if text is not None and GIT_HOOK_MARKER_RE.search(text):
-            out.append(f"[green]remove[/] {stale} (no check is compiled, or the instructions "
-                       "option is off)")
-            if apply:
-                stale.unlink()
     targets = git_hook_targets(project_root, commit_msg)
+    orphans = git_hook_orphans(project_root, commit_msg)
     if apply:
-        compose.preflight_targets(project_root, targets, force=force)
+        compose.preflight_targets(project_root, targets, force=force, orphans=orphans)
     for shown, target, data, kind in targets:
         out.append(compose.place(project_root, shown, target, data, kind, apply=apply,
                                  force=force,
                                  mode=stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH))
+    out += compose.remove_orphans(project_root, orphans, apply=apply, force=force)
     return out
 
 

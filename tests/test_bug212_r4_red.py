@@ -251,9 +251,9 @@ def test_the_save_state_promote_fallback_refuses_a_git_tracked_catalog(tracked_r
 # Sites (`module:qualname`) that must call the one store-level check (directly or via one
 # wrapper) before they open or replace a catalog:
 CHECKED_OPENERS = {
-    "cli:_store_rw",          # the CLI's in-process writer (L72)
+    "cli.__init__:_store_rw",          # the CLI's in-process writer (L72)
     "verbs:local_write",      # the verbs' in-process writer (L72)
-    "cli:compact",            # raw open + rename over the writer slot (L95)
+    "cli.catalog_cmds:compact",            # raw open + rename over the writer slot (L95)
 }
 # Library sites that open or replace a catalog for a caller, by the function name callers
 # call; every caller in src/ must be a checked site.
@@ -483,9 +483,9 @@ def test_the_census_scanner_sees_the_known_openers():
     daemon's writer reopen (L95: a "sees" guard on `cli:compact`). S1 deleted the other raw
     site this named, `migrate:migrate_catalog`."""
     seen = {(site, fam) for site, _, fam in _census()}
-    for must in (("cli:_store_rw", "store"), ("verbs:local_write", "store"),
-                 ("daemon:Daemon._reopen_writer", "store"), ("cli:compact", "raw"),
-                 ("cli:compact", "move")):
+    for must in (("cli.__init__:_store_rw", "store"), ("verbs:local_write", "store"),
+                 ("daemon:Daemon._reopen_writer", "store"), ("cli.catalog_cmds:compact", "raw"),
+                 ("cli.catalog_cmds:compact", "move")):
         assert must in seen, f"the census scanner did not find {must}; it is broken"
 
 

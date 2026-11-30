@@ -119,6 +119,25 @@ release. Do it as a separate release-fix branch while the early look at your tes
   most 2 lanes in flight. Report the head sha, each AC with its seen-failing E line, and the
   tallies. Box: 60 minutes. Then return to H1.c3 when the early look's ACs reach you.
 
+**Amendment 2, 2026-11-30T11:30Z (sent by SendMessage).** D14's `practice: none` line needs the
+SessionStart envelope's `source`, which only `cli.rules_fire` reads. Ruling (d): build and test
+`instructions.practice_lines(root, raw)` now; keep AC-22/AC-29's end-to-end cases red under a
+strict xfail naming 29.5's merge; after 29.5 merges, fetch, merge master and add the ~5-line call
+in the `cli/` member that holds `rules_fire` (removing the xfail). H1.c3 merges after 29.5. Not
+(a) a `cli.py` edit now (29.5's window, R9), (b) a change inside the mechanical move, or (c) a
+second, silent SessionStart path. Summary anchor `#wiring-after-295`.
+
+**Amendment 3, 2026-11-30T12:07Z (sent by SendMessage).** Master is red on a repo guard since the
+fix-0900-b2 merge `1ff29294`: `tests/test_plan7_10_remedy_r4.py::test_no_test_reinterprets_a_loaded_code_object_against_an_edited_file`
+names `test_hooks_reproducible.py` (75c4acde's `_inspect.getsource(hooks_mod)`, line 1155;
+`fix0900-verify-m1.log`). The guard is outside the nine, so b2's verify set missed it. Fix on branch
+`fix-getsource-b2` off master in the fix-0900-b2 clone: read the source as the guard says; lane-run
+the guard and `test_hooks_reproducible.py` at the committed sha; bug row **bug-416** (Family
+`test-isolation`). It holds 0.90.1; H1.c3 pauses for it.
+**Cancelled minutes later:** fix-0900 had already folded the same fix (`110315d0`, verified by
+`fix0900-guardfold.log`, 145 passed) before this reached it, so its fold stands, fix-0900 fills
+in the bug-416 row, and H1.c3 resumes.
+
 {#amendments-body}
 
 ## Dispatch record {#dispatch}

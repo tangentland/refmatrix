@@ -2896,18 +2896,20 @@ def hook_failures_view(root: Path) -> dict:
     not read the file (bsd-i1b3 r1 S4). {"rows", "dispatcher", "capture", "agents" (the
     subagent launch ledger's entries, Q141 / L367), "unreadable_lines", "last" (the newest
     row's time, ISO), "last_cause"}, or {"error"} when the file exists and cannot be read. Every
-    row is counted; the report's once-per-count state is not consulted."""
+    row is counted; the report's once-per-count state is not consulted. Split by the report's
+    own `instructions._failure_kind` (bsd-0900 M2: one split, so the two surfaces cannot name a
+    row differently)."""
     from refmatrix import instructions, jsonl_ledger
     p = Path(root) / instructions.HOOK_FAILURES_REL
     try:
         rows, bad = jsonl_ledger.read(p)
     except OSError as e:
         return {"error": f"{p}: {type(e).__name__}: {e}"}
-    cap = sum(1 for r in rows if r.get("kind") == "capture")
-    agents = sum(1 for r in rows if r.get("kind") == "agents")
+    counts = {k: 0 for k in instructions.FAILURE_KINDS}
+    for r in rows:
+        counts[instructions._failure_kind(r)] += 1
     last = rows[-1] if rows else None
-    return {"rows": len(rows), "dispatcher": len(rows) - cap - agents, "capture": cap,
-            "agents": agents, "unreadable_lines": bad,
+    return {"rows": len(rows), **counts, "unreadable_lines": bad,
             "last": instructions._row_ts(last) if last else None,
             "last_cause": instructions._row_cause(last) if last else None}
 

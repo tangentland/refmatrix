@@ -47,6 +47,14 @@
       {
         "sha": "4b841b2fd1aae62a33f4c62be4e2214e0d88d8b85cc77ffaaa18ac162490d49c",
         "version": "1.1.0"
+      },
+      {
+        "sha": "4d86d07aa4538b230d0cb7eb5bcb5e995a8b94c846c9a235ba922bb3b35049c3",
+        "version": "1.1.1"
+      },
+      {
+        "sha": "88f7d764b8ccbcf3cff991b9ce1b82852ccd3acd3abd96b9743e0eb78072c77f",
+        "version": "1.2.0"
       }
     ],
     "agents/ch-gap-master.md": [
@@ -81,6 +89,10 @@
       {
         "sha": "ea252d1abb760f1ac651ab985700819b3f7255e6cb57c30dfe1fd081cfb43af0",
         "version": "1.0.0"
+      },
+      {
+        "sha": "bed81e3211aee75db1b1b94607049ae620388f314d2bd15e76809df2b7707e79",
+        "version": "1.1.0"
       }
     ],
     "agents/ch-test-engineer.md": [

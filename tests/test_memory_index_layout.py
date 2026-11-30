@@ -483,7 +483,8 @@ def test_ac9_nested_marker_off_lists_every_entry_drops_prose_keeps_path_keys(mem
 
 # ---- task 26.1 remedy, ch-bsd 26.1 #b-1: an entry line never loses its link ---------------
 #
-# `Entry.line` cut every line at MAX_LINE_CHARS (200). With a long title the cut landed before
+# `Entry.line` cut every line at MAX_LINE_CHARS (200 then; 150 since bug-398). With a long title
+# the cut landed before
 # `](rel)`: the line kept `- [` but lost its link, so the next ORGANISED render read it as prose,
 # carried it, and rendered the same entry again -- the carried block grew every pass (real
 # cliquedb: 8 -> 16 -> ... -> 64 lines, frozen at 40,458 chars). Marker-off, HEAD's cut made the

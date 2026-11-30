@@ -2853,6 +2853,36 @@ def _row_cause(r: dict) -> str:
     return s or f"exit {r.get('exit')}"
 
 
+# The kinds `failure_report` says, each under its own name and in this order. A row of any other
+# kind (a newer release's) is said as the dispatcher's, never dropped; a rendered producer of a
+# kind not here fails `tests/test_hook_wiring.py::
+# test_every_counted_producer_is_reported_at_session_start` (bsd-0900 B1).
+FAILURE_KINDS = ("dispatcher", "capture", "agents")
+
+
+def _failure_kind(row: dict) -> str:
+    k = row.get("kind")
+    return k if k in FAILURE_KINDS else "dispatcher"
+
+
+def _said_rows(state: dict) -> int:
+    """How many rows of `hook_failures.jsonl`, from its start, a report already said (bsd-0900
+    M2). Every report sets each count it keeps to that kind's rows in the whole file, so the
+    counts one release knows sum to the rows it read; this release also keeps that sum as
+    `rows`. 0.89.1 knows two counts, `capture` and `dispatcher` (everything else, the ledger's
+    rows included), and carries keys it does not know as it found them. So: `rows` while it
+    still equals the three counts' sum (this release wrote last); when it does not, a 0.89.1
+    report wrote after this one (a rollback) and its two counts cover the file; with no `rows`
+    (0.89.1's state, or 0.90.0's three counts), the sum of the counts there."""
+    def n(key: str) -> int:
+        v = state.get(key)
+        return v if isinstance(v, int) and not isinstance(v, bool) and v > 0 else 0
+    two = n("dispatcher") + n("capture")
+    if "rows" in state:
+        return n("rows") if n("rows") == two + n("agents") else two
+    return two + n("agents")
+
+
 def failure_report(root: Path) -> "tuple[list[str], list[str]]":
     """(lines for stdout, problems) of the SessionStart report over `<store>/hook_failures.jsonl`
     (D8, D9): `rmx rules: dispatcher failed N time(s) since <ts> (last: <cause>)` for the
@@ -2864,7 +2894,12 @@ def failure_report(root: Path) -> "tuple[list[str], list[str]]":
 
     The subagent launch ledger's entries (`hooks._agent_ledger_cmd`, kind `agents`; Q141,
     L367, 2026-11-30) are a third count, `rmx handoff agent: N agent-ledger failure(s) since
-    <ts> (last: <event>: <cause>)`: before it, every kind but `capture` was the dispatcher's."""
+    <ts> (last: <event>: <cause>)`: before it, every kind but `capture` was the dispatcher's.
+
+    Said once across that change (bsd-0900 M2): which rows were said is one position in the
+    file (`_said_rows`), not a count per kind. 0.89.1 said the ledger's rows as "dispatcher
+    failed N times"; read per kind, the next report reset the dispatcher count (said > rows)
+    and said the same rows again as agent-ledger failures."""
     from refmatrix import jsonl_ledger
     root = Path(root)
     if not root.is_dir():
@@ -2879,17 +2914,14 @@ def failure_report(root: Path) -> "tuple[list[str], list[str]]":
         state = {}
     except (OSError, ValueError):
         state = {}
-    kinds = {"dispatcher": [r for r in rows if r.get("kind") not in ("capture", "agents")],
-             "capture": [r for r in rows if r.get("kind") == "capture"],
-             "agents": [r for r in rows if r.get("kind") == "agents"]}
+    said = _said_rows(state)
+    if said > len(rows):
+        said = 0                      # the file was cut: count from its start
     lines: "list[str]" = []
-    new_state = dict(state)
-    for kind, rs in kinds.items():
-        said = state.get(kind) if isinstance(state.get(kind), int) else 0
-        if said > len(rs):
-            said = 0                  # the file was cut: count from its start
-        new = rs[said:]
-        new_state[kind] = len(rs)
+    new_state = dict(state, rows=len(rows))
+    for kind in FAILURE_KINDS:
+        new_state[kind] = sum(1 for r in rows if _failure_kind(r) == kind)
+        new = [r for r in rows[said:] if _failure_kind(r) == kind]
         if not new:
             continue
         n = len(new)

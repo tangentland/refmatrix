@@ -42,3 +42,6 @@ rel: related-to -> [[bsd-impression-anchors]]
 - 2026-11-30 (release 0.90.0 r1): A counted-failure producer added after a "report whenever counting is on" fix bypasses it unless a census test walks the producers. {#imp-counted-producer-bypasses-coupling}
 - 2026-11-30 (release 0.90.0 r1): A transition guard sized to the old shape passes the very mutant it names: plant the mutant whose output fits the old cap but not the new one. {#imp-transition-guard-fits-old-shape}
 - 2026-11-30 (H1.c3 early look): A spec written before a process ruling carries the old process into the texts it generates: check every practice text against the newest ruling. {#imp-spec-predates-process-ruling}
+- 2026-11-30 (26.7 pass): A tie-break written for real scores decides everything under flat virtual ones: check WHICH memories a fold removes on the real distribution, not how many it names. {#imp-tiebreak-under-flat-scores}
+- 2026-11-30 (26.7 pass): A 60 s hang guard passed a 30 s deadline-ignoring mutant: assert a bound through a behavioural discriminator (release the hung daemon after the budget, then read which graph was taken). {#imp-hang-guard-is-not-a-deadline-test}
+- 2026-11-30 (26.7 pass): A new read op on the mirror is a lock every reader waits on: time it on the live catalog before it runs without `private=True`. {#imp-new-mirror-read-is-a-shared-lock}
