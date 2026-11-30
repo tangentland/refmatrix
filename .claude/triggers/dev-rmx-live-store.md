@@ -18,8 +18,8 @@ unit:
     # c-B2; fold 4, L320 (2), c2-S1: a `-h` mid-call is an option, not help). Redirects
     # after `-h` / `-V` (`2>&1`, `> x`, `>> x`, `< x`) are not words (L324 (2), r4-M1:
     # `rmx memory -h 2>&1 | head -5` is help). `$PWD` / `${PWD}` in a root is the call's
-    # own directory (r4-S1); any other `$` root is judged at cwd (c2-M2), closed only at a
-    # store cwd. Accepted
+    # own directory (r4-S1); any other `$` root is unknown, so `where: store` holds (c2-M2,
+    # L360). Accepted
     # under-matches: `version` as a plain argument (`rmx context version`), and a trailing
     # `-h` that is not help (`rmx grep store_lock src/ -h`: grep's `-h` is no-filename,
     # its help is `--help` only), pass too.
@@ -29,7 +29,7 @@ unit:
     # L290 (2), per parsed call: `instructions.command_calls`): `bash -c`, `eval` and a heredoc fed to a shell are read;
     # a heredoc fed to `python3 -` is not, even when it shells out (L289 (5)). A `cd $B`
     # whose `B` the same command took from `$(mktemp …)` / `$(cat …)` is no store; any other
-    # unresolved `cd` is judged at the envelope's cwd (L288 P5). L341 (3), bug-380 P10: a
+    # unresolved `cd` is unknown and `where: store` holds from any cwd (L360). L341 (3), P10: a
     # variable the same command assigned EARLIER, unconditionally, from a literal absolute path,
     # `$(mktemp …)` or a resolved variable plus a literal suffix (`P=$S/p`) resolves in `cd`,
     # `git -C`, `--root` and `REFMATRIX_ROOT=`, and is judged as itself (`shell_calls.calls`).

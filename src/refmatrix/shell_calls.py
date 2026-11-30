@@ -387,8 +387,8 @@ def resolve_dir(base: str, path: str) -> str:
     here, which kept it unknown, so `cd $FOO; cd <store tree> && rmx sync` (and `pushd`,
     `git -C`, `--root`, `REFMATRIX_ROOT=` after it) was judged at the envelope's cwd and passed
     every `where: store` unit from a clone. A relative path from an unknown base stays unknown
-    (nothing is guessed); from the fresh base it stays fresh, and a `..` out of it is
-    `?cd <path>`."""
+    (nothing is guessed; the dispatcher reads it as unknown on `where: store`, L360); from the
+    fresh base it stays fresh, and a `..` out of it is `?cd <path>`."""
     p = os.path.expanduser(path)
     if os.path.isabs(p):
         return os.path.normpath(p)
@@ -450,8 +450,8 @@ def calls(cmd: str, cwd: str = "", *, dispatch: bool = False) -> "list[Call]":
     (`_never_resolved`). Anything else stays `?cd $X` (or, for `git -C $X`, `?cd $X` too,
     bug-381: it was `<cwd>/$X`, a directory that does not exist, so a store unit passed in the
     store tree) until an absolute or `~` move leaves it (`resolve_dir`, bug-388). The
-    dispatcher judges a `?cd` target at the envelope's cwd (P5, L324 (2)): closed only at a
-    store cwd; from a no-store cwd (a clone) a `where: store` unit passes it."""
+    dispatcher reads a `?cd` target as unknown: `where: store` holds there, every other
+    `where:` judges it at the envelope's cwd (L360, `instructions._where_at`)."""
     out: "list[Call]" = []
     here, stack = cwd, []
     kinds: "list[str]" = []          # group id -> kind: "(", "{", "loop"

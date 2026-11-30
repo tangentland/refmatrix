@@ -24,7 +24,8 @@ unit:
     # (`store_tree` skips the home store). The same verbs with `--global` (`memory add
     # --global` writes `~/.refmatrix/global`) from any cwd; a call that acts at the home
     # (`cd ~ &&`, `--root ~/.refmatrix`, `REFMATRIX_ROOT=~/.refmatrix`: a store root is the
-    # tree it serves) or inside `~/.refmatrix`. A `$HOME/…` spelling is not resolved (Q130).
+    # tree it serves) or inside `~/.refmatrix`. A `$HOME/…` spelling is not resolved: bind 0
+    # holds on it, an unresolved target being unknown on `where: store` (L360).
     - event: PreToolUse
       tool: Bash
       match:

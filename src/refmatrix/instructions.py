@@ -1161,6 +1161,11 @@ FRESH_DIR = "?fresh-dir"
 # not resolve (`$PWD` after an unfollowed `cd $X`): not known, so every `where:` holds there
 # (fail closed). Never a real path, so nothing walks it.
 UNKNOWN_ROOT = "?unknown-root"
+# L360 (the user, Q130 = a; bug-388): a command target the walk could not resolve (`?cd $X`, a
+# `--root` / `REFMATRIX_ROOT=` through a `$` it did not resolve) after `shell_calls.resolve_dir`
+# made every absolute and `~` move known. `where: store` holds there (UNKNOWN, so the unit
+# asks); every other `where:` judges it at the envelope's `cwd` (`_where_at`). Never a path.
+UNRESOLVED = "?unresolved"
 _FRESH_SUBST_RE = re.compile(r"^[\"']?\$\(\s*(?:mktemp|cat)\b")
 _PWD_RE = re.compile(r"\$PWD(?!\w)|\$\{PWD\}")
 
@@ -1186,11 +1191,13 @@ def _call_target(c, cwd: "str | None") -> "str | None":
     so `S=$(mktemp -d); S=<dev tree>; cd $S && git add -A` was judged fresh.
 
     An absolute or `~` root leaves any base (`shell_calls.resolve_dir`, bug-388): after an
-    unfollowed `cd $X`, `--root <store tree>` is judged at that tree. A target the walk could
-    not resolve (`?cd $X`, a root through a `$` it did not resolve) is judged at the
-    envelope's `cwd` (P5, L320 (4), L324 (2)). That is closed only at a store cwd: from a
-    no-store cwd (a clone, where subagents work) a `where: store` unit passes it, a residual
-    the user rules on (Q130; PATTERN unresolved-target-judged-at-cwd #class-fix). The
+    unfollowed `cd $X`, `--root <store tree>` is judged at that tree. A target the walk still
+    could not resolve (`?cd $X`, `cd $HOME/…`, a root through a `$` it did not resolve) is
+    `UNRESOLVED` (L360, Q130 = a): `where: store` holds there, so a store unit asks from any
+    cwd; every other `where:` judges it at the envelope's `cwd` (P5, L320 (4), L324 (2);
+    `_where_at`). Before L360 every `where:` judged it at `cwd`, which is closed only at a
+    store cwd: from a no-store cwd (a clone, where subagents work) a store unit passed it
+    (PATTERN unresolved-target-judged-at-cwd). The
     exception is an EXPORTED root (bug-384 (b)): `export REFMATRIX_ROOT=$PWD/…`
     after an unfollowed `cd $X` is `UNKNOWN_ROOT`, which every `where:` accepts, so
     `no-store-export` fires from any cwd; at cwd it passed from a no-store one (bug-380 P12
@@ -1214,7 +1221,7 @@ def _call_target(c, cwd: "str | None") -> "str | None":
         return FRESH_DIR        # a root that is itself `$(mktemp …)` / `$(cat …)` (P5)
     if moved and "$" in moved:
         # fold 4 (L320 (4), bsd-i1c c2-M2): a root through a variable the line did not resolve
-        return UNKNOWN_ROOT if exported else cwd
+        return UNKNOWN_ROOT if exported else UNRESOLVED
     if moved:
         t = shell_calls.move(c.here, moved)
         if not t.startswith("?"):
@@ -1222,7 +1229,7 @@ def _call_target(c, cwd: "str | None") -> "str | None":
     if t == shell_calls.FRESH:
         return FRESH_DIR
     if t and t.startswith("?cd "):
-        return UNKNOWN_ROOT if exported else cwd
+        return UNKNOWN_ROOT if exported else UNRESOLVED
     return None if (not t or t.startswith("?")) else t
 
 
@@ -1289,9 +1296,9 @@ def effective_targets(env: dict) -> "list[str | None]":
     the line (`shell_calls.calls`, the walk bug-318's milestone capture shares): `cwd` moved by
     a leading `cd X &&` / `pushd X`, then by `git -C X`, `--root X` or `REFMATRIX_ROOT=X` (a
     store root counts as the tree it serves); an absolute or `~` move leaves any base, an
-    unfollowed `cd $X` included (bug-388). A target still unresolved is judged at cwd as L288
-    P5 rules (`_call_target`): closed only at a store cwd, open from a no-store one. A file
-    tool's call (a `file_path` in its `tool_input`) has one
+    unfollowed `cd $X` included (bug-388). A target still unresolved is `UNRESOLVED`
+    (`_call_target`, L360): `where: store` holds there and every other `where:` judges it at
+    cwd (`_where_at`). A file tool's call (a `file_path` in its `tool_input`) has one
     target, the directory of that file (`file_target`, task-I1.c D3). Any other call has one
     target, `cwd`. Distinct targets, in order.
 
@@ -1318,6 +1325,18 @@ def effective_targets(env: dict) -> "list[str | None]":
     return out or [cwd]
 
 
+def _where_at(spec: str, target: "str | None", cwd: "str | None",
+              roots: "tuple[str, ...]" = ()) -> bool:
+    """`where:` on one call's target. L360 (the user, Q130 = a; bug-388): an `UNRESOLVED`
+    target is UNKNOWN on `where: store` (it holds, so the unit asks from any cwd) and judged at
+    the envelope's `cwd` by every other `where:`. Judged at `cwd` alone, a store unit passed an
+    unresolved `cd $X && rmx sync` from a no-store cwd (a clone), the PATTERN
+    unresolved-target-judged-at-cwd that bug-381, bug-384 (b) and bug-388 each met."""
+    if target == UNRESOLVED:
+        return spec == "store" or _where(spec, cwd, roots)
+    return _where(spec, target, roots)
+
+
 def _bind_fires(b: dict, env: dict, deadline: "float | None" = None,
                 roots: "tuple[str, ...]" = ()) -> bool:
     if env.get("hook_event_name") != b["event"]:
@@ -1340,10 +1359,10 @@ def _bind_fires(b: dict, env: dict, deadline: "float | None" = None,
         cwd = env.get("cwd") or None
         for c in _command_hits(b, cmd, cwd):
             target = _call_target(c, cwd)
-            if not _where(spec, target, roots):
+            if not _where_at(spec, target, cwd, roots):
                 continue
-            # an unknown exported root has no state to read: `when` is read at cwd
-            at = cwd if target == UNKNOWN_ROOT else target
+            # an unknown root (exported or not) has no state to read: `when` is read at cwd
+            at = cwd if target in (UNKNOWN_ROOT, UNRESOLVED) else target
             if b.get("when") and not _when(b["when"], at, deadline, call=c):
                 continue
             return True
@@ -1357,10 +1376,12 @@ def _bind_fires(b: dict, env: dict, deadline: "float | None" = None,
     if isinstance(fp, str) and fp.strip():
         own = os.path.normpath(os.path.join(env.get("cwd") or "", os.path.expanduser(fp.strip())))
         own = own if os.path.isabs(own) else None
+    cwd = env.get("cwd") or None
     for target in effective_targets(env):
-        if not _where(spec, target, roots):
+        if not _where_at(spec, target, cwd, roots):
             continue
-        if b.get("when") and not _when(b["when"], target, deadline, own_file=own):
+        at = cwd if target == UNRESOLVED else target
+        if b.get("when") and not _when(b["when"], at, deadline, own_file=own):
             continue
         return True
     return False
