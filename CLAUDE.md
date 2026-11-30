@@ -260,9 +260,13 @@ Continuous Implementation Mode. **The procedure is `workflow/ORCHESTRATION.md`**
 
 1. **The lead orchestrates** — agents work in their own `/Volumes/littlebig/<project>-<worker>`
    clones, read-only against every live store.
-2. **Next task** from `workflow/plan-of-plans.md`; specced just in time, one page.
-3. **One path (L355):** one agent writes the test and the change, the test shown failing first;
-   the lead reads the diff; the changed area's tests pass; merge.
+2. **Next task** from `workflow/plan-of-plans.md`; specced just in time, one page. For a `src/`
+   change its RED tests are part of the spec: written at spec time, seen failing there, approved
+   with it (L377).
+3. **RED and GREEN in separate hands for `src/` changes (L376, L379):** the agent that wrote the
+   tests never makes them pass, and GREEN never changes a spec test without a ruling (L377). Text,
+   docs, unit data and test-only work keep one agent (L354). The lead reads the diff; the changed
+   area's tests pass; merge.
 4. **ch-bsd once per release** (L356) and **once on a critical-path task** (L357: code that runs
    inside a hook, writes the store, or releases / deploys), or whenever the user asks. A
    critical-path task also gets an early look at its spec and test-first commit, task scope
