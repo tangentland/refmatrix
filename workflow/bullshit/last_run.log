@@ -186,3 +186,4 @@
 2026-11-30T11:22:38Z commit=e1e876a1 verdict=GO findings=3 (0B/0G/2S/1M) report=2026-11-30-0237-bsd-0900-r1-e01aaa82.md (B2 confirm by probe; S/M as bug-413..415)
 2026-11-30T12:43:01Z commit=449b87f3 verdict=GO-merge,0.90.1-held findings=1B (0900-c-B1, bug-417; B3 enforcement bug-418) report=2026-11-30-0237-bsd-0900-r1-e01aaa82.md (fix-0900 confirm by probe)
 2026-11-30T13:20:00Z commit=82fb6fd8 verdict=BUILD-after-ACs findings=18 (6B/0G/8S/4M) report=2026-11-30-0520-bsd-267-early-82fb6fd8.md (early look, L369)
+2026-11-30T15:35:00Z commit=257fe8f6 verdict=DIRTY findings=14 (5B/0G/3S/6M) report=2026-11-30-0735-bsd-267-257fe8f6.md (the one pass before 26.7's merge)

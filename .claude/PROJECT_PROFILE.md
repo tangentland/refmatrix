@@ -36,7 +36,9 @@ task; they never hardcode these facts. Per-role detail lives in `.claude/agents/
 
 ## Directory layout {#layout}
 
-- **Source root:** `src/refmatrix/` — `cli.py` (click tree), `daemon.py` (ops registry, single
+- **Source root:** `src/refmatrix/` — `cli/` (the click tree, a package since task 29.5: the core
+  `cli/__init__.py`, one `<area>_cmds.py` member per command area, `__main__.py` for `-m`; the
+  symbol map is `tools/split_maps/cli.json`, the rules ADR 0006), `daemon.py` (ops registry, single
   writer), `store.py`, `hub.py`, `verbs.py` (agent-facing capability layer), `mcp.py` (MCP server),
   `hooks.py` + `search_hooks.py` (hook generators), `handoff.py` (save/recall-state engine),
   `ingest*.py`, `context.py`, `stm.py`, `templates/` (commands + agents shipped to projects).

@@ -164,11 +164,19 @@ def test_the_cli_command_calls_the_verb_rather_than_reimplementing_it(monkeypatc
 
 def test_the_cli_never_opens_a_write_store_directly():
     """`feedback_store_calls_via_daemon`: writes go through the daemon op."""
+    from pathlib import Path
+    from types import SimpleNamespace
+
     from refmatrix import cli as cli_mod
     from tests.conftest import source_of
 
-    # Sliced by name from disk, not `inspect.getsource` — see #m-4-r4.
-    src = source_of(cli_mod, "memory_brief")
+    # Sliced by name from disk, not `inspect.getsource` — see #m-4-r4. Read from whichever file
+    # of the cli package defines it (task 29.5: a move puts a command in a member, so one named
+    # file goes blind on the next move); exactly one file may define it.
+    homes = [p for p in sorted(Path(cli_mod.__file__).parent.glob("*.py"))
+             if any(ln.startswith("def memory_brief") for ln in p.read_text().splitlines())]
+    assert len(homes) == 1, f"`def memory_brief` in {len(homes)} files of the cli package: {homes}"
+    src = source_of(SimpleNamespace(__file__=str(homes[0])), "memory_brief")
     assert "Store(" not in src, "the CLI must not construct a Store"
     assert "_store(write" not in src
 
