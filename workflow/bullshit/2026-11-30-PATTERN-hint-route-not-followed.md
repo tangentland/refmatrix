@@ -35,3 +35,43 @@ class test listed the reported classes by hand. {#shape}
 **Class fix.** A test follows every printed hint literally, in every project kind, and asserts
 the line turns current; its cases are derived from every class the line function can print
 (not a hand list), so a new branch cannot skip it. {#class-fix}
+
+**The class is every function that prints a hint, not one line function** (sighting 4, bsd's
+impression `imp-class-fix-per-function-is-a-hand-list`). For each such function:
+
+- its lines live in one module table of classes, and the function prints only through it, with
+  a guard that fails a line printed around the table;
+- one test derives its cases from that table, in every project kind, plants each class and
+  follows each printed route literally;
+- a route that names `--force` must need it (the plain command leaves the line as it was:
+  bug-400);
+- a route without `--force` leaves the project's other local edits as they were;
+- a line that promises a backup or a removal is checked for it;
+- a class with no plant fails, and the guard's must-fail cases are planted.
+
+{#class-fix-per-function}
+
+rel: derives-from -> [[bsd-0900-r1-e01aaa82#b2]]
+
+**Where it stands (fix-0900-b2, 2026-11-30).** Two hint-printing functions are done this way:
+
+- `compose`'s user-level lines (`USER_LEVEL_CLASSES`,
+  `test_install_commands_user_level.py::test_every_user_level_hint_works`, H1.c2);
+- `hooks._check_git_hooks` (`GIT_HOOK_LINES` / `GIT_HOOK_CLASSES`,
+  `test_hooks_reproducible.py::test_every_git_hook_hint_works` and `::test_git_hook_hint_guard`,
+  B2).
+
+The census finds the rest: an AST scan of `src/refmatrix/` for functions whose string literals
+name a backtick-quoted `rmx <verb>`. On `8cf5583a` it counts 108 functions.
+`_check_git_hooks` is no longer among them, because its lines are the module table.
+`compose._user_route` and `class_lines` still are: they are covered for the user-level copies
+only. The ones on install-hooks and `rmx init` are next, since this PATTERN's sightings are all
+there:
+
+- `hooks`: `install`, `install_composition`, `check`, `_check_agents_and_commands`,
+  `_check_artifacts`, `check_sidecar`;
+- `compose`: `check`, `class_lines`, `_user_route`;
+- `cli`: `install_hooks`, `init`.
+
+The rest (daemon, hub, memory, partition and launchctl lines) are a hand list until each gets
+its table and test. {#census}
