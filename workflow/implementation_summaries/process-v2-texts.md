@@ -155,6 +155,16 @@ Runs at the new head:
 | 1j-head2-B | `dc1e462d` | test_hooks, test_hooks_reproducible, test_composition | 377 passed |
 
 No test file changed after `dc1e462d`.
+
+- **Amendment 9** (`8fd84745`): the ch-builder core 1.1.0.
+  - Step 5 now runs the task's own tests at its committed sha: no importer sweep and no repo-guard
+    set. Tests re-run only when one is wrong, insufficient or broken, or on a regression.
+    Verification is the release's full suite.
+  - The report's item 3 now says "the test tallies".
+  - The overlay sentence no longer names "the guards every verify set carries".
+  - It has a VERSIONS row, and the copy is rendered.
+  - No pin covers the text, so there was no test first.
+  - 1j-amd9 (test_hooks, test_repo_hooks_in_sync): 156 passed, 1 skipped.
 {#amendments-body}
 
 ## Self-audit {#self-audit}
@@ -178,12 +188,8 @@ SA-8 handoff:  each open item in #open names its owner (the lead, Q156, bug-446)
   `handoff-ac: no builtin check` on every commit here (bug-446). After this merges and deploys,
   the compiled tables of fleet repos that still list the three checks hit the same error until
   each runs `install-hooks --apply` (release-deploy step 6).
-- **Not in this brief's list, still teaching pre-v2:**
-  - the packaged `ch-builder` core's `#one-path` step 5: "the verify set … every test file that
-    imports a module you changed, and the project's repo-wide guards";
-  - the ch-implementer and ch-test-engineer cores, which belong to the packaged chain (Q156);
-  - the RED/GREEN memory that process-v2 `#changes` item 4 names, which is the lead's;
-  - bug-407's closure on L376 (bsd-h1c3 partial S1).
+- **The other packaged cores still describe the old process.** They wait for Q156. The
+  RED/GREEN memory and bug-407's closure note are the lead's.
 - **The fold is not built.** `workflow/spec-lessons.md` is seeded only; the lead folds it at
   release. No bug row's `spec-gap:` field exists yet, and no check enforces the `spec issues:`
   line.
