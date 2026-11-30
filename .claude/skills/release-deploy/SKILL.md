@@ -53,7 +53,8 @@ shipped: it names this workstation's deploy tree. {#lead}
    `workflow/bullshit/OPEN.md`. A row whose fix sha is reachable from `master`
    (`git merge-base --is-ancestor <sha> master`), or that an L-row ruled, moves to
    `CLOSED.md` with that evidence and its outcome (upheld / overruled). An open BULLSHIT or GATE
-   row on code this release ships holds the release unless an L-row rules it.
+   row on code this release ships holds the release unless an L-row rules it, and so does every
+   open `CLASS-FIX` row (a pattern's class fix, due before the next release, L382).
 3. **The commit body** states the counts (closed this release, still open) and the lines of
    `python3 scripts/bsd-tally.py` (it exits 1 on an unfilled or contradictory cell).
 4. **The gate on merged `master`:** major -> the full suite (the `rmxtest7` slot); minor -> the

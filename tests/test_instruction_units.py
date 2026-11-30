@@ -862,7 +862,7 @@ _UNIT_ID = {"self-audit": "skill-self-audit"}
 # (L362, L363): brief's effort-by-role line is a new item (minor), and self-audit's bind for the
 # builder is a new preload (minor). fix-bsdpass-l369 (L369, L370): bsd-pass's early look on a
 # critical-path task and its code-area owners are new rules (minor), 2.1.0.
-_SKILL_VERSION = {"bsd-pass": "2.1.0", "brief": "1.1.0", "self-audit": "1.1.0"}
+_SKILL_VERSION = {"bsd-pass": "3.0.0", "brief": "1.1.0", "self-audit": "1.1.0"}
 # units bumped since L241's 1.0.0: 0.89.1 changed these five units' frontmatter (the ask tags
 # and titles) at 1.0.0, and H1.c2's version guard (`test_hooks.py::test_template_versions`)
 # requires the bump; the 1.0.0 bodies keep their rows in VERSIONS.json
