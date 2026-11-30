@@ -67,7 +67,8 @@ its path. {#task-one-path}
    never modifies RED's tests; before reporting done it runs RED's tests and any it added, at its
    committed sha on a lane. Nothing else is run.
 4. **No per-feature review:** ch-bsd runs at the release and at the plan's completion
-   ([[process-v2#review]], L387); its findings on this feature come back as bug rows.
+   ([[process-v2#review]], L387); its findings on this feature come back as bug rows. The pass
+   and its severity are the `bsd-pass` skill.
 5. **Merge:** the lead reads the diff (`git diff --stat <red>..<green> -- <RED's test files>` is
    empty or names a ruling), runs `scripts/ptest.sh --merge-gate` in the dev tree (the `devtree`
    tier no lane can run; bug-440 for its one known false failure), merges `--no-ff`. {#task-feature}
@@ -105,8 +106,10 @@ which folding and deleting tests is a queue row. {#task-tests}
 
 The release commit (the bump, step 1b's findings-ledger walk, L217), the gate and the deploy
 (Q57 = b) are the `release-deploy` skill (`.claude/skills/release-deploy/SKILL.md`
-`#checklist-release`, `#checklist-deploy`), gated at the version edit and the deploy pull. A
-store-changing release needs its own user go.
+`#checklist-release`, `#checklist-deploy`), gated at the version edit and the deploy pull. **Every
+release needs the user's go / no-go before it deploys** (L388, [[process-v2#go-no-go]]): one list
+of what the release found (the release pass's findings, the full suite's failures by E line, the
+bug rows opened since the last release), each with its consequence and a recommendation.
 
 ## 5. Lead discipline {#discipline}
 

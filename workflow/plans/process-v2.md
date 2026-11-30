@@ -1,7 +1,7 @@
 ---
 gmd: "0.1"
 id: process-v2
-title: "Process v2: specs for plan features, one agent for changes and bugs, verification and review at the release or a plan's completion (L385-L387)"
+title: "Process v2: specs for plan features, one agent for changes and bugs, verification and review at the release or a plan's completion, the user's go before a release (L385-L388)"
 tags: [process, workflow, orchestration, tdd, bugs, ch-bsd]
 metadata:
   node_type: plan
@@ -27,7 +27,7 @@ registry row ─▶ triage ─┬▶ bug fix (one agent) ───────�
                         └▶ bug-fix group ─▶ run as a feature (above)                        │
 change (one agent) ──────────────────────────────────────────▶ lead reads ─▶ merge ──────────┤
    plan complete ─▶ ch-bsd over the plan's range (narrowing) ◀───────────────────────────────┤
-   release ─▶ full suite + ch-bsd over the release range (narrowing) + flow report ◀─────────┘
+   release ─▶ full suite + ch-bsd over the release range + flow report ─▶ user go/no-go ◀─┘
 ```
 
 ## Four kinds of work {#kinds}
@@ -78,6 +78,34 @@ area) and run them together as a feature. Defining the tests first makes the rev
 - Severity is the `bsd-pass` skill's (code by consequence; a repeated instruction breach is
   BULLSHIT; a re-find never escalates).
 
+## Release go / no-go {#go-no-go}
+
+Before a release deploys, the user reviews one list and says go or no-go (L388): what the release
+process found (the release pass's BULLSHIT, SKETCHY and MEH; the full suite's failures by E line,
+known or new; the bug rows opened since the last release), each with its consequence and the
+lead's recommendation (fix before the release, or ship with the row open). Nothing deploys
+without the go.
+
+## Spec feedback {#spec-feedback}
+
+A spec's deficiencies feed the next spec (the user, 2026-11-30). Three steps, each on an event
+that already happens:
+
+1. **Capture.** GREEN's summary has one line, "spec issues: none" or the AC that was ambiguous,
+   wrong or untestable and how it was resolved. A release or plan-completion ch-bsd finding names
+   its cause (`spec` is one) with the spec's anchor. A bug row whose root cause is a spec carries
+   `spec-gap: <kind>`. Each carries its **subject**: the code area of the spec's files.
+2. **Fold.** `workflow/spec-lessons.md` is curated, not a log: `#general` (at most 10 lessons, any
+   spec) and one `#subject-<area>` section per code area (at most 8 each: memory, instructions
+   and composition, store and daemon, CLI, lanes and tests, retrieval). Each lesson is "a spec
+   that does X → write Y", with a count and one example anchor. The lead folds new items at
+   release beside the flow report; a lesson seen in two subjects moves to `#general`; a stale one
+   is dropped. The user sees the changes in the release go / no-go.
+3. **Feed.** `#general` is a skill preloaded into `ch-architect`. A spec's brief names its
+   subjects, and the architect's orient step reads those sections (their anchors are in the
+   index, so `rmx context` on the spec's modules reaches them too). The spec template ends with
+   "check the lessons for your subjects".
+
 ## Bookkeeping that stays {#bookkeeping}
 
 The plan-of-plans (one line per item); a spec per feature or group; a brief (a fixed template
@@ -111,4 +139,6 @@ they show where the process is getting fat.
    `ORCHESTRATION.md` `#task`, `PROJECT_PROFILE.md` `#agents`, the `bsd-pass`, `brief`,
    `self-audit`, `lane-verify` and `dispatch-red-green` skills, the RED/GREEN memory. The packaged
    chain (Q156) follows the same shape for consumers.
-5. In flight: work already dispatched finishes on its current path.
+5. Spec feedback (`#spec-feedback`): `workflow/spec-lessons.md` seeded from 2026-11-30's five
+   cases, the preloaded skill, GREEN's summary line, the template line. One `ch-builder`.
+6. In flight: work already dispatched finishes on its current path.

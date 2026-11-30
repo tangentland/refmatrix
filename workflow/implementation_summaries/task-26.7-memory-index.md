@@ -522,3 +522,57 @@ to look at; the index now keeps both on a line. {#s1-finding}
 - **The live data defects** in [[#s1-finding]], for the lead.
 
 {#open-body}
+
+## Every added test, seen failing (for the merge check) {#seen-failing-all}
+
+build-267, after the merge (8982e089): each test the branch added, with the first E line seen,
+its log and sha. Two source-scan guards were never seen failing on the real tree; their planted
+case fails inside the test.
+
+- tests/test_memory_hook_repair.py::test_an_organised_apply_waits_on_the_index_lock_and_refuses_when_it_is_held E AssertionError:   derived      feedback_derived  (log b267-repair-red, sha 126864c8)
+- tests/test_memory_index.py::test_a_superseded_or_encoded_memory_has_no_line_and_a_plain_feedback_keeps_its_own E AssertionError: - [Encoded rule](feedback/feedback_encoded.md) — body  (log b267-red2, sha 023338de)
+- tests/test_memory_index.py::test_check_reach_names_each_no_line_memory_as_exempt_and_fails_on_one_with_neither_edge E AttributeError: module 'refmatrix.memory_index' has no attribute 'check_reach'  (log b267-red2, sha 023338de)
+- tests/test_memory_index.py::test_named_memories_are_counted_over_those_that_keep_a_line E AttributeError: module 'refmatrix.memory_index' has no attribute 'named_ids'  (log b267-red2, sha 023338de)
+- tests/test_memory_index.py::test_a_live_subject_renders_one_line_whose_command_returns_every_member E AssertionError: ['- [feedback_f0](feedback/feedback_f0.md) — feedback rule 0', '- [feedback_f1](feedback/feedback_f1.md) — feedback ru… (no subject line)  (log b267-red2, sha 023338de)
+- tests/test_memory_index.py::test_a_pattern_scope_or_stale_subject_renders_no_line_and_its_members_stay_reachable[pattern] E AssertionError: - [feedback_f0](feedback/feedback_f0.md) — feedback rule 0  (log b267-red2, sha 023338de)
+- tests/test_memory_index.py::test_folding_takes_rest_then_curated_inbound_then_feedback_last E AssertionError: feedback never folded: {'project_c01': 1281, 'project_c02': 1281, 'project_c00': 1281, 'project_c03': 1201, 'project_r00': 1121, …  (log b267-red2, sha 023338de)
+- tests/test_memory_index.py::test_at_equal_score_the_newer_memory_folds_first E AssertionError: {'project_newer': 209, 'project_older': 209}  (log b267-red2, sha 023338de)
+- tests/test_memory_index.py::test_write_records_a_score_snapshot_and_check_ignores_the_clock E FileNotFoundError: [Errno 2] No such file or directory: '…/test_write_records_a_score_sna0/memory/.memory_scores.json'  (log b267-red2, sha 023338de)
+- tests/test_memory_index.py::test_with_no_daemon_the_render_uses_snapshot_scores_never_mtime E AssertionError: - [project_p5](project/project_p5.md) — note 5 yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy  (log b267-red2, sha 023338de)
+- tests/test_memory_index.py::test_two_concurrent_writers_leave_each_sidecar_one_writers_complete_output E AssertionError: no index lock file  (log b267-red2, sha 023338de)
+- tests/test_memory_index.py::test_a_writer_that_cannot_take_the_lock_says_so_and_leaves_the_triple E FileNotFoundError: [Errno 2] No such file or directory: '…/test_a_writer_that_cannot_take0/memory/.memory_scores.json'  (log b267-red2, sha 023338de)
+- tests/test_memory_index.py::test_the_shrink_guard_refuses_unless_the_one_write_carries_the_allowance E AssertionError: MEMORY.md: 40 -> 40 lines, 2520 chars (caps 200 lines / 24000 chars; 40 memories on disk)  (log b267-red2, sha 023338de)
+- tests/test_memory_index.py::test_save_state_and_the_bridge_never_pass_the_allowance E AssertionError: assert {PosixPath('....ewest\n', ...} == {PosixPath('....ule\n\n', ...}  (log b267-red3, sha 735ebe88)
+- tests/test_memory_index.py::test_no_src_module_passes_a_truthy_allowance_outside_the_module_entry never seen failing (a census guard: its planted must-fail, a hard-wired allow_shrink=True call, fails inside the test; the real tree never failed it)
+- tests/test_memory_index.py::test_no_second_supersedes_mapper_in_src E AssertionError: {'memory_index.py': 1}  (log b267-green1, sha 17935fd6; fired on the real tree: REL_VERBS named the supersede verb)
+- tests/test_memory_index.py::test_a_subject_member_that_is_no_file_is_never_inlined_or_counted E AssertionError: - [feedback_f0](feedback/feedback_f0.md) — feedback rule 0  (log b267-red3, sha 735ebe88)
+- tests/test_memory_index.py::test_a_superseded_memory_with_no_head_on_disk_keeps_its_line E AssertionError: - [feedback_kept](feedback/feedback_kept.md) — body  (log b267-red3, sha 735ebe88)
+- tests/test_memory_index.py::test_a_memory_written_after_the_snapshot_renders_and_counts_in_its_type_limit E AssertionError: - [Encoded rule](feedback/feedback_encoded.md) — body  (log b267-red3, sha 735ebe88)
+- tests/test_memory_index.py::test_a_memory_no_route_returns_keeps_its_line E AssertionError: - [reference_r4](reference/reference_r4.md) — ref 4 rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr  (log b267-red5, sha 3f3f13d4)
+- tests/test_memory_index.py::test_an_unmarked_dir_gets_heads_files_and_save_state_asks_no_daemon E TypeError: _ss_update_index() got an unexpected keyword argument 'root'  (log b267-red3, sha 735ebe88)
+- tests/test_memory_index.py::test_rmx_memory_index_and_its_flags_run_through_the_cli[flags0] E AssertionError: Usage: main memory [OPTIONS] COMMAND [ARGS]... Error: No such command 'index'.  (log b267-bsd-red, sha 3a8af35b; strict xfail "29.5 merge" before that)
+- tests/test_memory_index.py::test_the_allowance_is_a_flag_of_the_module_entry_point E AssertionError: unknown flag --allow-shrink  (log b267-red2, sha 023338de)
+- tests/test_memory_index.py::test_the_19_3_render_runs_only_where_the_layout_marker_is E AssertionError: assert '- **daemon ops** (15 memories)' in '- [feedback_f0](feedback/feedback_f0.md) — feedback rule 0\n- [feedback_f1](feedback/feedback_f1.md) — feedback rule …'  (log b267-red2, sha 023338de)
+- tests/test_memory_index.py::test_the_impression_class_lines_survive_the_regroup_and_count_against_the_budget E AssertionError: assert '- **daemon ops** (15 memories)' in '- [A](feedback_a.md) — body\n- [feedback_f0](feedback/feedback_f0.md) — feedback rule 0\n…'  (log b267-red2, sha 023338de)
+- tests/test_memory_index.py::test_carried_prose_survives_the_19_3_render_and_counts_against_the_budget E AssertionError: assert '- **daemon ops** (15 memories)' in '<!-- carried from the hand-written index; edit freely -->\n# My memory index\nHand-written: read feedback first.\n…'  (log b267-red2, sha 023338de)
+- tests/test_memory_index.py::test_a_moved_memorys_curated_hook_appears_on_its_subject_member_line E AssertionError: no subject line: ['- [feedback_f0](feedback/feedback_f0.md) — feedback rule 0', '- [feedback_f1](feedback/feedback_f1.md) — feedback rule 1', …]  (log b267-red2, sha 023338de)
+- tests/test_memory_index.py::test_curated_hooks_read_back_unchanged_after_the_regroup E AssertionError: - [feedback_f0](feedback/feedback_f0.md) — feedback rule 0  (log b267-red2, sha 023338de)
+- tests/test_memory_index.py::test_the_graph_op_reads_supersedes_through_supersede_py_and_marks_subjects E AssertionError: {'error': "unknown op: 'memory_index_graph'", 'ok': False}  (log b267-red2, sha 023338de)
+- tests/test_memory_index.py::test_ac0_the_synthetic_dir_fits_and_names_half_again_heads_inline_count E AssertionError: {'error': "unknown op: 'memory_index_graph'", 'ok': False}  (log b267-red2, sha 023338de)
+- tests/test_memory_index.py::test_check_reach_follows_every_printed_route_literally E AssertionError: {'error': "unknown op: 'memory_index_graph'", 'ok': False}  (log b267-red3, sha 735ebe88)
+- tests/test_memory_index.py::test_recall_pack_prints_each_curated_hook_after_the_regroup E AssertionError: {'error': "unknown op: 'memory_index_graph'", 'ok': False}  (log b267-red2, sha 023338de)
+- tests/test_memory_index.py::test_save_state_writes_the_index_from_the_daemons_graph E TypeError: _ss_update_index() got an unexpected keyword argument 'root'  (log b267-red2, sha 023338de)
+- tests/test_memory_index.py::test_the_bridge_renders_from_the_writers_graph_after_its_last_write E AssertionError: - [Amendment](feedback/feedback_am_new.md) — the amendment  (log b267-red3, sha 735ebe88)
+- tests/test_memory_index.py::test_save_state_is_bounded_when_the_daemon_cannot_answer[held-writer] E AssertionError: - [feedback_f0](feedback/feedback_f0.md) — feedback rule 0  (log b267-red3, sha 735ebe88; the [hung] discriminator after B4 fails on mutants f7ff0041 and 6caf3de0 with E AssertionError: ("the graph read outlived save-state's deadline and took the daemon's late answer", …), logs b267-mut-bsd-ignores-deadline and b267c-mut-default-10s)
+- tests/test_memory_index.py::test_rmx_memory_index_check_reach_runs_through_the_cli E AssertionError: Usage: main memory [OPTIONS] COMMAND [ARGS]... Error: No such command 'index'.  (log b267-bsd-red, sha 3a8af35b; strict xfail "29.5 merge" before that)
+- tests/test_memory_index.py::test_a_refused_save_state_render_says_which_save_state_the_index_does_not_name[shrink] E AssertionError: ('save-state …; a shrink on purpose is one write with --allow-shrink; index left untouched') / E assert []  (log b267-bsd-red, sha 3a8af35b; [prose] the same with the prose refusal)
+- tests/test_memory_index.py::test_the_daemon_down_bridge_renders_from_its_own_stores_graph E AssertionError: - [Amendment](feedback/feedback_am_new.md) — the amendment  (log b267-bsd-red, sha 3a8af35b)
+- tests/test_memory_index.py::test_every_refusal_remedy_runs_as_printed E AttributeError: module 'refmatrix.memory_index' has no attribute 'REFUSALS'  (log b267-bsd-red, sha 3a8af35b)
+- tests/test_memory_index.py::test_every_refusal_of_the_index_write_goes_through_the_table E assert ['write:1882:...t untouched'"] == []  (log b267-confirm-red, sha d513c33f)
+- tests/test_memory_index.py::test_a_save_state_whose_bridge_writes_the_index_does_not_say_it_is_unnamed E AssertionError: (['index: MEMORY.md does not name savestate_b267989f91 (refused): the render would keep 16 of 40 content lines …'], …)  (log b267-confirm-red, sha d513c33f)
+- tests/test_memory_index_char_budget.py::test_the_19_3_render_folds_feedback_last_to_fit_a_multibyte_char_budget E AssertionError: 9000  (log b267-red2, sha 023338de)
+- tests/test_read_path_partition_and_budget.py::test_every_read_op_is_timed_on_the_live_catalog never seen failing (a census guard: its planted must-fail, a helper-reached op the timing table does not know, fails inside the test; the real tree never failed it)
+- tests/test_read_path_partition_and_budget.py::test_a_long_read_op_holds_no_mirror_lock[memory_brief] E AssertionError: ('memory_brief', [False])  (log b267-bsd-red, sha 3a8af35b; [memory_index_graph] and [top_concepts] the same with their op names)
+- tests/test_savestate_subfolder.py::test_ac5_an_organised_index_the_render_cannot_write_names_the_save_state_in_the_result E AssertionError: assert '- [New Title....md) — keep\n' == '- [Old](save....md) — keep\n'  (log b267-confirm-red, sha d513c33f; the re-pointed AC-5 needle test)
+
+{#seen-failing-all-body}
