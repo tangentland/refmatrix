@@ -90,7 +90,7 @@ on the other except at the points named here. The `group` column gives each row'
 
 | # | item | state | refs |
 |---|---|---|---|
-| 1 | **Window 1, ask mode** (I1.c's 15 denies as `ask`) | flip merged `85adc685`; 0.89.0 cut `0e02f931`, full suite done (8 failed, all bug-297's lane family); held by bsd-0890's B1: fix-0890-b1 at `3d7f3102` (bug-388/389, L360; verify B running) ∥ bsd-0890's confirm; then deploy, install with backups | L351, L355, L356, L360 |
+| 1 | **Window 1, ask mode** (I1.c's 15 denies as `ask`) | 0.89.0 cut `0e02f931` (full suite: 8 failed, bug-297's lane family) held by B1; fix merged `c73f4852` (bug-388/389, L360) and cut as **0.89.1** (verify set; bsd-0890 confirm GO); next: deploy, install with backups, the 7-day count | L351, L355, L356, L360 |
 | 2 | **H1.c2, then H1.c3** (composition) | H1.c2 built `cf013d9a`; bsd-h1c2 DIRTY 2B/4S/2M (B1 bug-391, B2 bug-392 hold the merge): build-h1c2 fixing (`/Volumes/littlebig/refmatrix-h1c2`), then bsd-h1c2's confirm; merges after 0.89.0; H1.c3 next | L352, L355 |
 | 3 | **I1.g's GREEN, then window 2** (ask) | RED done `d1d33de8` (red-i1g); GREEN after 2; one ch-bsd pass (critical path) | L343, L344, L357 |
 | 4 | **29.5, lean:** the `cli.py` package move | spec approved (`46e58b2a`); build starts after 0.89.0 is cut, beside 2-3 (none of them edits `cli.py`) | L355 (b) |
@@ -99,7 +99,7 @@ on the other except at the points named here. The `group` column gives each row'
 | 6 | **Mod start: the transport** (plan-24, 24.0 ∥ 24.1 → … → 24.8; plugin `rmx`, hooks module only) | after 5 | L361 |
 | 7 | **The mod work, fully specced before any of it is built** (L361): D1's eleven held items; A1 (c) with the pane, `rmx_bus_wait` and the wake; mod-registered agents and the `ch-` → `rmx:`/`rmx-` rename; plugin skills if they take a local override; the `prompt.context` / `session.compact` handoff forms; agent definitions for every role rmx dispatches, so no `general-purpose` agent is used (L362: the prober, the builder and runner being row 4b's (L363); ch-implementer / ch-test-engineer reconciled with L355; effort by role). The move to the mod is one-way: breaking API and DDL changes are expected | spec after 6's transport, build after its approval | L361, L362 |
 
-Merged since 0.88.0, shipping in 0.89.0: I1.v `1ff42a00`, bug-380 `cea749f0`, bug-384 `68a537fe`, 31.1 R1-R5 `e692cb81`, window 1's ask flip `85adc685`, ch-bsd r4 text + bug-387 `f874e9a5`. The queue table as it stood before the cut is [[finished-pop-rewrites#queue-2026-11-29]]. {#queue-state}
+Merged since 0.88.0, shipping in 0.89.0: I1.v `1ff42a00`, bug-380 `cea749f0`, bug-384 `68a537fe`, 31.1 R1-R5 `e692cb81`, window 1's ask flip `85adc685`, ch-bsd r4 text + bug-387 `f874e9a5`; in 0.89.1: B1's class fix + bug-389 `c73f4852`, plan-24 approved `46141fe8`. The queue table as it stood before the cut is [[finished-pop-rewrites#queue-2026-11-29]]. {#queue-state}
 
 **After the mod's initial work** (not part of this queue): every post-mod item is re-evaluated
 against the mod as built (keep, re-spec, merge or drop) before any is built (L127, L129); the items
