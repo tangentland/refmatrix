@@ -1249,6 +1249,21 @@
     {
       "bind": [
         {
+          "event": "SubagentStart",
+          "who": "agent:ch-architect"
+        }
+      ],
+      "census": [],
+      "id": "skill-spec-lessons",
+      "kind": "skill",
+      "priority": 10,
+      "sha": "8686da6aa733a4c18efdbd39f1704fcfd61bca6438bf9b39490981da207deab9",
+      "source": ".claude/skills/spec-lessons/SKILL.md",
+      "text": "rel: derives-from -> [[spec-lessons#general]]\n\nWhat earlier specs got wrong, folded by the lead at each release from GREEN's `spec issues:`\nlines, the release ch-bsd findings whose cause is a spec, and `spec-gap:` bug rows\n(`process-v2#spec-feedback`). Never shipped: it is this repo's history. The general lessons are\nbelow, copied from `workflow/spec-lessons.md` `#general` (a test keeps the two equal).\n{#lead}\n\n## Your subjects {#subjects}\n\nYour brief names your spec's subjects (the code areas of its files). Before you write, read\n`workflow/spec-lessons.md` `#subject-<area>` for each: `memory`, `instructions` (instructions\nand composition), `store-daemon`, `cli`, `lanes-tests`, `retrieval`. Name the lessons that apply\nin the spec's risks.\n\n## General {#general}\n\n- **A spec written below a plan's feature level** (a mechanism for one review finding, a check\n  for one breach) → specify at the feature level only, and choose the smallest mechanism that\n  closes the gap; a smaller fix is a change or a bug fix, with no spec. Seen 1; example\n  [[agent-brief-spec-1g]] (POP row 1g, dropped by L386 for the lead's merge read). {#g-level}"
+    },
+    {
+      "bind": [
+        {
           "event": "PreToolUse",
           "match": {
             "command": "^([A-Za-z_][A-Za-z0-9_]*=[^\\s;&|]*\\s+)*(([^\\s=;&|]*/)?(env|time|nice|timeout|caffeinate)\\s+([^\\s;&|]+\\s+)*?)?([^\\s=;&|]*/)?rmx(\\s+--?[A-Za-z][A-Za-z0-9_-]*(=\\S+|\\s+[^-\\s;&|]\\S*)?)*?\\s+(sync|ingest|ingest-gmd|reingest|memory\\s+(add|forget|organise)|memory\\s+compile(\\s+[^\\s;&|]+)*?\\s+--apply|protect|noise|forget|partition|daemon|hub)(?=\\s|$|[;&|)])"

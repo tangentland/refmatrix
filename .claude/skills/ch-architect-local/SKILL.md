@@ -17,6 +17,9 @@ found in your report (one line each; "nothing" is an answer):
    `rmx_context` / `rmx_memory_recall`).
 3. A search of `workflow/bug_registry.md` for the area (`rmx-master context "<area>"` or a grep
    of the registry): an earlier bug with the same root cause is a known fix.
+4. For a spec: the spec lessons. `#general` is preloaded (the `spec-lessons` skill); read
+   `workflow/spec-lessons.md` `#subject-<area>` for each subject the brief names, and name the
+   lessons that apply in the spec's risks.
 
 In a littlebig clone a plain `rmx` has no store and falls back to grep: use `rmx-master` or the
 MCP tools. `rmx-master` answers about `master` as last synced; code your branch changed is read

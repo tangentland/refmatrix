@@ -46,3 +46,7 @@ metadata:
 ## Test Strategy {#test-strategy}
 
 - <What to test, what to mock, edge cases>
+
+Your subjects are the code areas of this spec's files (`workflow/spec-lessons.md`,
+`#subject-<area>`).
+Before approval, check the lessons for your subjects. {#spec-lessons}
