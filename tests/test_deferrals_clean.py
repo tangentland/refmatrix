@@ -102,7 +102,7 @@ ALLOW: "list[tuple[str, str, str, int | None, str, str | None]]" = [
      None, "describes a runtime state (events buffered before emit), not deferred work", None),
     ("src/refmatrix/cli/focus_cmds.py", "TODO without a plan id", "`ok`, `TODO`, closing markers",
      None, "names the token as data the rationale filter skips", None),
-    ("src/refmatrix/cli/__init__.py", "TODO without a plan id", 'rg -l TODO | rmx grep "FIXME"',
+    ("src/refmatrix/cli/grep_cmds.py", "TODO without a plan id", 'rg -l TODO | rmx grep "FIXME"',
      None, "a usage example in the grep help text", None),
 ]
 
