@@ -1118,6 +1118,9 @@ def compose_recall_state(s, root: Path, *, repo: Path, memdir: Path,
         else:
             anomalies.append(f"daemon pid {pid} present but the process is gone (stale)")
     anomalies.extend(recall_check_anomalies(repo))
+    # Q141 / L367: the subagent launch ledger, across sessions (a file read; an unreadable
+    # ledger or transcript is said in the section, never raised).
+    from refmatrix import agent_ledger
 
     return {
         "session": s.session,
@@ -1128,6 +1131,7 @@ def compose_recall_state(s, root: Path, *, repo: Path, memdir: Path,
         "recent_memories": recents,
         "daemon": daemon_info,
         "anomalies": anomalies,
+        "agent_ledger": agent_ledger.open_agents(root),
     }
 
 
@@ -1161,9 +1165,12 @@ def recall_state_blocks(rep: dict, *, handoff_lines: int = 24,
     if goal_text:
         # R6 (L198): second, right after the head, so a byte budget keeps it before the excerpt.
         blocks.append(goal_text + "\n")
-    if ss and ss.get("agents_in_flight"):
-        # bug-318 part 3: the save-state's section whole, after the goal, inside the byte fit.
-        blocks.append(re.sub(r"\n{2,}", "\n", ss["agents_in_flight"].strip()) + "\n")
+    # bug-318 part 3 + Q141 / L367: the agents section after the goal, inside the byte fit: the
+    # launch ledger's open launches, then the save-state's transcript-parse lines it lacks.
+    agents = agents_in_flight_text(rep.get("agent_ledger"),
+                                   ss.get("agents_in_flight") if ss else None)
+    if agents:
+        blocks.append(agents)
     if ss and ss.get("body"):
         excerpt = "\n".join(str(ss["body"]).splitlines()[:handoff_lines])
         blocks.append(excerpt.rstrip("\n") + "\n")
@@ -1663,6 +1670,110 @@ def _agents_block_lines(r: dict) -> "list[str]":
     n = r.get("skipped") or 0
     return L + [f"- source: `{r.get('transcript')}`"
                 + (f" ({n} unparsable line{'s' if n != 1 else ''} skipped)" if n else "")]
+
+
+# ---- Q141 / L367: recall-state's agents section reads the subagent launch ledger ----------------
+
+# The section's bound (brief build-agent-ledger #build item 3, "keep the section's output
+# budget"): about what bug-318 part 3's 12 transcript-parse lines took. Rows that do not fit are
+# dropped oldest first and counted in a cut line, so the 9,000 B inline fallback keeps the blocks
+# after it.
+AGENTS_SECTION_MAX_BYTES = 5_000
+_SAVED_AGENT_LINE = re.compile(r"^- .*\(`([^`]*)`\) launched ")
+_LEDGER_KIND = {"async_launched": "background", "teammate_spawned": "teammate"}
+
+
+def _activity_text(act: dict) -> str:
+    from refmatrix import agent_ledger
+    st = act.get("state")
+    if st == "waiting":
+        out = f"waiting on {act.get('tool')} since {_utc_second(act.get('since'))}"
+    elif st == "written":
+        out = f"last written {agent_ledger.iso(act.get('mtime'))}"
+    elif st == "missing":
+        out = "no transcript yet"
+    else:
+        out = f"transcript unreadable ({act.get('error') or 'no reason recorded'})"
+    n = act.get("unparsable") or 0
+    return out + (f" ({n} unparsable tail line{'s' if n != 1 else ''})" if n else "")
+
+
+def _ledger_agent_lines(a: dict) -> "list[str]":
+    """One open launch: who it is and what it last did, then where its brief, clone and
+    transcript are."""
+    from refmatrix import agent_ledger
+    label = (f"**{_clip(str(a['name']), 60)}**" if a.get("name")
+             else _clip(str(a.get("description") or "(no name)"), 80))
+    kind = _LEDGER_KIND.get(a.get("status"), a.get("status") or "?")
+    by = f" by agent `{a['parent_agent']}`" if a.get("parent_agent") else ""
+    head = (f"- {label} {a.get('subagent_type') or '?'} {kind} `{a.get('agent_id')}`, launched "
+            f"{agent_ledger.iso(a.get('ts'))} in session {str(a.get('parent_session'))[:8]}{by}: "
+            f"{_activity_text(a.get('activity') or {})}")
+    paths = (f"  brief `{a.get('brief') or '-'}` · clone `{a.get('clone') or '-'}` · "
+             f"transcript `{a.get('agent_transcript') or '?'}`")
+    return [head, paths]
+
+
+def agents_in_flight_text(view: "dict | None", saved: "str | None") -> "str | None":
+    """recall-state's `## Agents in flight` block (Q141, L367, 2026-11-30): the launch ledger's
+    open launches (`agent_ledger.open_agents`, across sessions, newest first), then the lines
+    of the save-state's transcript parse (`saved`, bug-318 part 3) whose agent id the ledger
+    does not know: agents launched before the ledger existed. A stop row in the ledger closes a
+    parse line too. Bounded by `AGENTS_SECTION_MAX_BYTES`: the parse's lines go first, then the
+    oldest launches, each cut counted. With no ledger the save-state's section is carried whole,
+    as before; None when there is neither."""
+    state = (view or {}).get("state")
+    if state in (None, "absent"):
+        return re.sub(r"\n{2,}", "\n", saved.strip()) + "\n" if saved else None
+    head = ["## Agents in flight {#agents-in-flight}"]
+    if state == "read":
+        agents, cut, known = view["agents"], view.get("cut") or 0, set(view.get("known_ids") or [])
+        bad = view.get("unreadable") or 0
+        src = (f"- launch ledger: `{view.get('ledger')}`"
+               + (f" ({bad} unreadable line{'s' if bad != 1 else ''})" if bad else ""))
+    else:
+        agents, cut, known = [], 0, set()
+        src = (f"- launch ledger: `{view.get('ledger')}` could not be read "
+               f"({view.get('note') or 'no reason recorded'})")
+    legacy, legacy_src = [], None
+    for ln in (saved or "").splitlines():
+        m = _SAVED_AGENT_LINE.match(ln)
+        if (m and m.group(1) not in known) or ln.startswith(("- unknown:", "- +")):
+            legacy.append(ln)
+        elif ln.startswith("- source:"):
+            legacy_src = ln.replace("- source:", "- transcript parse source:", 1)
+    items = [_ledger_agent_lines(a) for a in agents]
+
+    def render(n_items: int, n_legacy: int) -> str:
+        L = list(head)
+        for it in items[:n_items]:
+            L.extend(it)
+        if not agents and state == "read":
+            L.append("- none open: every launch in the ledger has a stop row")
+        dropped = cut + len(items) - n_items
+        if dropped:
+            L.append(f"- +{dropped} older open launch(es) not listed (the newest {n_items} "
+                     f"are); every row is in the ledger")
+        L.append(src)
+        if legacy:
+            L.append("- from the save-state's transcript parse (not in the ledger: launched "
+                     "before it):")
+            L.extend(legacy[:n_legacy])
+            if n_legacy < len(legacy):
+                L.append(f"- +{len(legacy) - n_legacy} more transcript-parse line(s) not listed")
+            if legacy_src:
+                L.append(legacy_src)
+        return "\n".join(L) + "\n"
+
+    n_items, n_legacy = len(items), len(legacy)
+    text = render(n_items, n_legacy)
+    while _nbytes(text) > AGENTS_SECTION_MAX_BYTES and (n_items or n_legacy):
+        if n_legacy:
+            n_legacy -= 1
+        else:
+            n_items -= 1
+        text = render(n_items, n_legacy)
+    return text
 
 
 # ---- R3: the per-session handoff file and its pointer ---------------------------------------

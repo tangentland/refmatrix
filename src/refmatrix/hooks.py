@@ -571,7 +571,39 @@ def _claude_hook_block(refmatrix_root: Path, primer: bool = True,
     # script is on disk under the project.
     _add_enforce_entries(block, project_root, enforce)
     _add_instruction_entries(block, refmatrix_root, instructions)
+    _add_agent_ledger_entries(block, refmatrix_root)
     return block
+
+
+def _agent_ledger_cmd(refmatrix_root: Path, event: str) -> str:
+    """`rmx handoff agent --event <event>` on THIS store, through the counted-failure wrapper:
+    no stdout of its own, exit 0 always, a failure ONE `hook_failures.jsonl` row of kind
+    `agents` said at the next SessionStart (`instructions.failure_report`)."""
+    return HOOK_ENV + _counted(
+        f"REFMATRIX_ROOT='{Path(refmatrix_root)}' rmx handoff agent --event {event}",
+        refmatrix_root, hook=f"handoff agent {event}", kind="agents", event=event)
+
+
+def _add_agent_ledger_entries(block: dict, refmatrix_root: Path) -> None:
+    """The subagent launch ledger's two producers (Q141, L367, 2026-11-30; `agent_ledger`),
+    each in an entry of its OWN appended after every other entry, so nothing else in the render
+    moves:
+
+    - PostToolUse matcher `Agent`: the `launch` row (ids, transcript paths, brief, clone; never
+      the prompt). It fires once per launch, after the tool returns: a background agent's
+      `async_launched` / `teammate_spawned`, a foreground agent's `completed`.
+    - SubagentStop, no matcher: the `stop` row for the envelope's `agent_id`.
+
+    Always rendered, not behind an option: recall-state reads the ledger whatever hooks a
+    project runs, and an append costs one `rmx` start per launch or stop. Counted whether or not
+    the `instructions` option is on (`_counted`; no `2>/dev/null`, no `|| true`): with the
+    option off nothing says the count at SessionStart, `rmx telemetry --context` still does."""
+    hooks = block["hooks"]
+    hooks.setdefault("PostToolUse", []).append(
+        {"matcher": "Agent", "hooks": [{"type": "command",
+                                        "command": _agent_ledger_cmd(refmatrix_root, "launch")}]})
+    hooks.setdefault("SubagentStop", []).append(
+        {"hooks": [{"type": "command", "command": _agent_ledger_cmd(refmatrix_root, "stop")}]})
 
 
 def _capture_cmd(event: str, refmatrix_root: Path, *, counted: bool) -> str:

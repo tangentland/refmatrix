@@ -191,6 +191,19 @@ the user, 2026-11-14). No hook can suppress the compaction summary or trigger `/
 - **The active goal** (R6): save-state reads the newest uncleared `/goal <text>` from the
   transcript into its `{#active-goal}` block; recall-state and the pointer carry
   `active goal: /goal <text>` with the instruction to re-issue it if a bare `/goal` shows none.
+- **Agents in flight** (Q141, L367): `rmx handoff agent --event launch` (PostToolUse matcher
+  `Agent`) appends one row per launch to `.refmatrix/agents/launches.jsonl`: parent session and
+  transcript, tool_use_id, name, description, subagent type, agent id, status, the agent's
+  transcript path, and the first `workflow/agents/<x>.md` and `/Volumes/littlebig/<dir>` its
+  prompt names. The prompt itself is never stored. `--event stop` (SubagentStop) appends the
+  stop row. Neither prints anything; a failure is one `hook_failures.jsonl` row of kind
+  `agents`, said at the next SessionStart. recall-state's `## Agents in flight` lists every
+  launch with no stop, across sessions, newest first. Each row shows its transcript and last
+  activity: `waiting on <tool> since <ts>` when the transcript ends in a call with no result
+  (a running call, or one held on a permission ask). Below them come the save-state's
+  transcript-parse lines for agents the ledger does not know. The section stays under
+  `handoff.AGENTS_SECTION_MAX_BYTES`. Rows are kept 7 days (`RMX_AGENTS_NOW` is the clock
+  knob for tests).
 - **Telemetry**: `rmx telemetry --context` reports `handoff` (written, pulls with path, bytes and
   seconds to the Read, stand-downs, reaps) from `.refmatrix/handoffs/ledger.jsonl`.
 

@@ -2689,7 +2689,11 @@ def failure_report(root: Path) -> "tuple[list[str], list[str]]":
     <cause>)` for the capture entries' rows, each counted apart, each said once per count: N is
     the rows since the last report, and the counts said are kept in
     `FAILURES_REPORTED_REL`. Unreadable lines are counted and said too. `problems` are what the
-    report could not do (the state not kept); the caller says them and exits 1."""
+    report could not do (the state not kept); the caller says them and exits 1.
+
+    The subagent launch ledger's entries (`hooks._agent_ledger_cmd`, kind `agents`; Q141,
+    L367, 2026-11-30) are a third count, `rmx handoff agent: N agent-ledger failure(s) since
+    <ts> (last: <event>: <cause>)`: before it, every kind but `capture` was the dispatcher's."""
     from refmatrix import jsonl_ledger
     root = Path(root)
     if not root.is_dir():
@@ -2704,8 +2708,9 @@ def failure_report(root: Path) -> "tuple[list[str], list[str]]":
         state = {}
     except (OSError, ValueError):
         state = {}
-    kinds = {"dispatcher": [r for r in rows if r.get("kind") != "capture"],
-             "capture": [r for r in rows if r.get("kind") == "capture"]}
+    kinds = {"dispatcher": [r for r in rows if r.get("kind") not in ("capture", "agents")],
+             "capture": [r for r in rows if r.get("kind") == "capture"],
+             "agents": [r for r in rows if r.get("kind") == "agents"]}
     lines: "list[str]" = []
     new_state = dict(state)
     for kind, rs in kinds.items():
@@ -2720,6 +2725,10 @@ def failure_report(root: Path) -> "tuple[list[str], list[str]]":
         if kind == "dispatcher":
             lines.append(f"rmx rules: dispatcher failed {n} time{'' if n == 1 else 's'} since "
                          f"{_row_ts(new[0])} (last: {_row_cause(new[-1])})")
+        elif kind == "agents":
+            lines.append(f"rmx handoff agent: {n} agent-ledger failure{'' if n == 1 else 's'} "
+                         f"since {_row_ts(new[0])} (last: {new[-1].get('event') or '?'}: "
+                         f"{_row_cause(new[-1])})")
         else:
             lines.append(f"rmx focus hook: {n} capture failure{'' if n == 1 else 's'} since "
                          f"{_row_ts(new[0])} (last: {new[-1].get('event') or '?'}: "

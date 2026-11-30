@@ -3860,6 +3860,11 @@ INTERNAL_CLI: dict[tuple[str, ...], str] = {
     # by a check unit's `run:` (`rmx rules builtin <name>`); its logic is `checks.BUILTINS`.
     ("rules", "builtin"): (f"hook plumbing, invoked only by a check unit's `run:` line: the "
                            f"packaged checks' builtins (task-I1.e) — {_INTERNAL_DECISION}"),
+    # Q141 / L367 (2026-11-30): the subagent launch ledger's writer; its logic is
+    # `agent_ledger.record`, its reader is recall-state.
+    ("handoff", "agent"): (f"hook plumbing, invoked only by the generated PostToolUse(Agent) and "
+                           f"SubagentStop entries: the subagent launch ledger's row writer "
+                           f"(Q141, L367) — {_INTERNAL_DECISION}"),
 }
 
 # The six `_alias` copies: a HIDDEN command running the same callback as a
