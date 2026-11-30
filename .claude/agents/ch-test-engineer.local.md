@@ -57,11 +57,10 @@ lacks `_st` (bug registry). Fix it; do not skip it.
 
 ## Self-audit before you report done (mandatory, L166)
 
-Answer the ten questions of the `self-audit` skill (`workflow/SELF_AUDIT.md`) in your summary, using its `## Self-audit`
-form, with evidence (command + output, grep list, test node). "N/A" needs a reason. An
-unanswered question blocks the merge. The questions are ch-bsd's recurring findings: running the
-real path, the test reaching the wiring, the census of callers and siblings, the whole path
-bounded, busy is not absent, the guard can fire, failures loud, nothing handed off on paper.
+Answer the three questions of the `self-audit` skill (SA-1 ran it for real, SA-10 the test
+fails for the reason it names, SA-8 nothing handed off on paper) in your notes, using its
+`## Self-audit` form, with evidence (command + output, test node + E line, link). "N/A" needs a
+reason.
 
 ## RED is the second view, not a second typist (L167)
 

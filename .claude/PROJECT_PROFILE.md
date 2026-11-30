@@ -125,7 +125,7 @@ Mirrored into `.claude/hooks/hooks.env` (`CORPUS_PATHS`, `SRC_DIR`, `ADR_DIR`).
 
 ## Agents and effort {#agents}
 
-The agent table the `brief` skill's checklist item 8 points at (L362, L363). Every role rmx
+The agent table the `brief` skill's checklist item 9 points at (L362, L363). Every role rmx
 dispatches has its own definition; a subagent starts at its definition's `effort:`, not the
 session's. Never `general-purpose` for rmx work (the packaged `general-purpose.md` stays for
 consumers until the mod build-out retires it).

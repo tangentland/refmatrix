@@ -35,6 +35,10 @@
       {
         "sha": "8b5cd94b6f69356a583cbcee9fdf011c50cb783a8f588872ef70dc4a8be48b6e",
         "version": "1.0.0"
+      },
+      {
+        "sha": "29779ae33521ac2c1a1d884ab9ef7cdeda14745353699002c17d022b00b2cdfe",
+        "version": "1.0.1"
       }
     ],
     "agents/ch-code-reviewer.md": [
@@ -339,12 +343,20 @@
       {
         "sha": "3a5600a25c38f1af97c8aeaac9909cccbc2d5b83431906ac88ed4b32336784c3",
         "version": "1.1.0"
+      },
+      {
+        "sha": "93698548109a72ce0288720772300524bff7fb5f06c6651b953bcf05dcb1a7e2",
+        "version": "1.2.0"
       }
     ],
     "practices/tdd/skills/dispatch-red-green/SKILL.md": [
       {
         "sha": "4b0ee891faf06dae6260c8bac093595d66812b3aefd56854548d3b2123a8ec71",
         "version": "1.0.0"
+      },
+      {
+        "sha": "9582dcb9670b6df44ba1a09b80ba2cdbcbe758f27ec42a21412ac2c751da519d",
+        "version": "2.0.0"
       }
     ],
     "practices/tdd/skills/mutation-loop/SKILL.md": [
@@ -361,6 +373,10 @@
       {
         "sha": "b91a92588fbb8946d6faa1e01db137838d33585500f45e11dca6f8ab9e1d8330",
         "version": "1.1.0"
+      },
+      {
+        "sha": "45ce24f86153c46d3f5455f5ed19028f7fede9949fd64127b19a7d6f311b3462",
+        "version": "2.0.0"
       }
     ],
     "practices/tdd/triggers/commit-before-mutation.md": [
@@ -435,6 +451,10 @@
       {
         "sha": "258e928600193c96816e742322bfeb16d2756458126828cd30178528df38bf8c",
         "version": "1.1.0"
+      },
+      {
+        "sha": "c0926868859909312fe2a5c58abd2d3ca87863e072f3831fbb2dbf0854bdc5dd",
+        "version": "2.0.0"
       }
     ],
     "skills/bsd-pass/SKILL.md": [
@@ -453,6 +473,10 @@
       {
         "sha": "41ac60abaaa8c1fee2912b5361d78ead9a31a3c43e2962baf3d61fed1aa68235",
         "version": "3.0.0"
+      },
+      {
+        "sha": "14e15ffd6a16121952512a8a33e29c02a9487925d551a5b320896f4741cffa04",
+        "version": "4.0.0"
       }
     ],
     "skills/ch-bsd-node/SKILL.md": [
@@ -543,6 +567,10 @@
       {
         "sha": "762289646e4a0ad282d5a0b8ddc33d775e2a5c947185085d622e4bba52765423",
         "version": "1.1.0"
+      },
+      {
+        "sha": "19521b640b458c183113888939d67e7019c982c3276faa764125b4792203607b",
+        "version": "2.0.0"
       }
     ],
     "triggers/brief-gate.md": [

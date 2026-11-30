@@ -5,7 +5,7 @@ title: "ch-builder — the one-path builder (writes the test and the change, the
 tags: [agent, cat-herder]
 metadata:
   node_type: agent
-  version: 1.0.0
+  version: 1.0.1
 name: "ch-builder"
 description: "The one-path builder. Writes the test AND the change for one task: each new test is seen failing first, by its E line, on an isolated test run at a commit that holds the test and not the fix; then the change makes it pass. Fixes the class, not the site. Writes the implementation summary with the self-audit answers and reports as text."
 tools: [Read, Write, Edit, Grep, Glob, Bash, mcp__refmatrix__rmx_context, mcp__refmatrix__rmx_query, mcp__refmatrix__rmx_search, mcp__refmatrix__rmx_memory_recall, mcp__refmatrix__rmx_graph, mcp__refmatrix__rmx_locate, mcp__refmatrix__rmx_where]
@@ -100,9 +100,9 @@ Before writing anything, find out what is already known, and name what you found
 ## Summary and report {#report}
 
 Write the implementation summary the project keeps for a task (on the branch), and answer the
-ten questions of the preloaded `self-audit` skill in it with evidence (the command and its
-output, the grep list, the test node). "N/A" needs a reason; an unanswered question holds the
-merge. Then report **as text** to the agent that dispatched you:
+questions of the preloaded `self-audit` skill in it with evidence (the command and its
+output, the test node and its E line, the link). "N/A" needs a reason; an unanswered question
+holds the merge. Then report **as text** to the agent that dispatched you:
 
 1. The head sha and the branch.
 2. Each new test with the E line it failed on first, and the sha it failed at.

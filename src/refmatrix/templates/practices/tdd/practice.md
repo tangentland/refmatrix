@@ -5,7 +5,7 @@ title: "Practice pack practice/tdd: the TDD stance, its slots and its units"
 tags: [practice-pack, practice-tdd, instruction-units, manifest]
 metadata:
   node_type: manifest
-  version: 1.1.0
+  version: 1.2.0
   practice: tdd
 practice:
   slots:
@@ -19,9 +19,9 @@ practice:
 
 # practice/tdd {#root}
 
-The pack that owns refmatrix's TDD stance: RED before GREEN, in separate hands; a new test is
-seen failing first; tests go through the entry point; real states, faked boundaries only;
-never red. Other units refer to a slot, never to a unit id, so changing the pack leaves
+The pack that owns refmatrix's TDD stance: for a feature or a bug-fix group, RED before GREEN,
+in separate hands; a change or a single bug fix is one agent; a new test is seen failing first;
+tests go through the entry point; real states, faked boundaries only; never red. Other units refer to a slot, never to a unit id, so changing the pack leaves
 nothing dangling. The units sit in `triggers/` and `skills/` beside this file and compile into
 every project (task-I1.c D2, task-I1.d). The slot map is the frontmatter's `practice.slots`
 (task-H1.c3 D9): `rmx install-hooks` refuses a pack whose map misses a slot, names a unit the
@@ -70,8 +70,8 @@ Slot `proof`, census R065. A deny on `ch-test-engineer` changing a file outside 
 ### dispatch-red-green {#dispatch-red-green}
 
 Slot `dispatch`, census R057, R067 to R069. The skill `dispatch-red-green` fills the `dispatch`
-slot (`skills/dispatch-red-green/SKILL.md`): classify a task, then RED and GREEN in separate
-hands. Preloaded by `ch-test-engineer` and `ch-implementer`; `triggers/dispatch-red-green-gate.md`
+slot (`skills/dispatch-red-green/SKILL.md`): classify the work (feature, change, bug fix,
+bug-fix group), then RED and GREEN in separate hands for a feature or a group. Preloaded by `ch-test-engineer` and `ch-implementer`; `triggers/dispatch-red-green-gate.md`
 gives the lead its `#lead` section at the first Agent call of a context, packed after `brief`.
 
 ### mutation-loop {#mutation-loop}

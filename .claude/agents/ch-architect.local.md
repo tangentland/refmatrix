@@ -46,8 +46,8 @@ interactions (launchd + hub watchdog: never SIGKILL a busy daemon), and "two way
 ## Specs are one page, and their risks are the self-audit (L165, L166)
 
 A task spec is one page: goal, acceptance criteria (each naming its test), files, risks. The
-risks section answers the ten questions of the `self-audit` skill (`workflow/SELF_AUDIT.md`) for this change, one line
-each: the real path to run, the entry point the tests use, the callers and siblings (grep it),
+risks section covers ch-bsd's finding classes (`workflow/SELF_AUDIT.md`, SA-1 to SA-10) for this
+change, one line each: the real path to run, the entry point the tests use, the callers and siblings (grep it),
 every call's bound, busy vs down, how each guard is reached, the loud failure, and where any
 deferred item lands (an AC in that spec, or a registry row). No fold tables, no revision history.
 

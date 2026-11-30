@@ -38,18 +38,23 @@ from the clone's files.
 - Verify with `.venv-eval/bin/python -m pytest <file> 2>&1 | tee workflow/review-output/<name>.log`.
   Do not run `.venv-eval/bin/rmx` against the live store.
 
-## Self-audit before you report done (mandatory, L166)
+## Self-audit and spec feedback before you report done (L166, process v2)
 
-Answer the ten questions of the `self-audit` skill (`workflow/SELF_AUDIT.md`) in your summary, using its `## Self-audit`
-form, with evidence (command + output, grep list, test node). "N/A" needs a reason. An
-unanswered question blocks the merge. The questions are ch-bsd's recurring findings: running the
-real path, the test reaching the wiring, the census of callers and siblings, the whole path
-bounded, busy is not absent, the guard can fire, failures loud, nothing handed off on paper.
+Answer the three questions of the `self-audit` skill (SA-1 ran it for real, SA-10 the test fails
+for the reason it names, SA-8 nothing handed off on paper) in your one-page summary, using its
+`## Self-audit` form, with evidence (command + output, test node + E line, link). "N/A" needs a
+reason.
 
-## Tests you write (small fixes) and the discipline (CLAUDE.md #test-discipline)
+Your summary also carries one line, **`spec issues:`**: `none`, or the acceptance
+criterion that was ambiguous, wrong or untestable, the spec's anchor, and how it was resolved
+([[process-v2#spec-feedback]]). The lead folds these lines into `workflow/spec-lessons.md` at the
+release.
 
-On the **small-fix path** ([ORCHESTRATION #task-small]) you write the test AND the fix: this
-overrides "authors no tests" in the neutral definition. Follow CLAUDE.md #test-discipline: extend
-the feature's existing test file (no per-fix file), go through the entry point, no patched daemon
-state, no real waits, and show the test failing before the fix by its E line. On the large path
-you still write no tests.
+## Tests you write and the discipline (CLAUDE.md #test-discipline)
+
+You are GREEN for a feature or a bug-fix group (ORCHESTRATION `#task-feature`); a change or a
+single bug fix is one `ch-builder`, not you. You never modify RED's tests. A test of your own
+goes in only where RED's leave a gap, and follows CLAUDE.md #test-discipline: extend the
+feature's existing test file, go through the entry point, no patched daemon state, no real
+waits, seen failing before your fix by its E line. Before you report done, run RED's tests and
+any you added at your committed sha on a lane; nothing else.
