@@ -2048,12 +2048,12 @@ def _envelope_task21_1_recall_skip() -> dict:
             "cwd": "", "transcript_path": ""}
 
 
-def _recall_cmd(root_task21_1_recall_skip: Path) -> str:
-    return h.generated_cmd(root_task21_1_recall_skip, "UserPromptSubmit", "memory recall --stdin-json")
+def _recall_cmd(root: Path) -> str:
+    return h.generated_cmd(root, "UserPromptSubmit", "memory recall --stdin-json")
 
 
-def _recall_rows(root_task21_1_recall_skip: Path) -> list[dict]:
-    return [r for r in h.query_rows(root_task21_1_recall_skip) if r.get("kind") == "recall"]
+def _recall_rows(root: Path) -> list[dict]:
+    return [r for r in h.query_rows(root) if r.get("kind") == "recall"]
 
 
 def _stdout_is_empty(out: str) -> bool:
@@ -2064,7 +2064,7 @@ def _stdout_is_empty(out: str) -> bool:
     return out == ""
 
 
-def _bootstrap_window(root_task21_1_recall_skip: Path) -> None:
+def _bootstrap_window(root: Path) -> None:
     """Put the sandbox store in the state whose hook traffic the spec records for HEAD
     ([ping, partition_list, ping, memory_recall], AC-2b / round-11 #s11-1): a rotated store
     (`active` = A, `catalog.A.duckdb`) whose lock-free reader slot does not exist yet. A fresh
@@ -2073,22 +2073,22 @@ def _bootstrap_window(root_task21_1_recall_skip: Path) -> None:
     HEAD d4bf001); without a reader slot the probe asks the daemon (`ping`, `partition_list`,
     `_legacy_memory_partition_exists` path 2) and the replica recall leg falls through to
     `require_daemon` (`ping`) and the `memory_recall` op."""
-    (root_task21_1_recall_skip / "catalog.duckdb").rename(root_task21_1_recall_skip / "catalog.A.duckdb")
-    wal = root_task21_1_recall_skip / "catalog.duckdb.wal"
+    (root / "catalog.duckdb").rename(root / "catalog.A.duckdb")
+    wal = root / "catalog.duckdb.wal"
     if wal.exists():
-        wal.rename(root_task21_1_recall_skip / "catalog.A.duckdb.wal")
-    (root_task21_1_recall_skip / "active").write_text("A")
+        wal.rename(root / "catalog.A.duckdb.wal")
+    (root / "active").write_text("A")
     for name in ("catalog.read.duckdb", "read_only.duckdb", "catalog.B.duckdb"):
-        assert not (root_task21_1_recall_skip / name).exists(), name
+        assert not (root / name).exists(), name
 
 
 class _SilentListener:
     """A plain AF_UNIX listener at the daemon socket path that accepts and NEVER replies (the
     spec's busy-leg peer; same shape as the registry's `_SilentDaemon`)."""
 
-    def __init__(self, root_task21_1_recall_skip: Path):
+    def __init__(self, root: Path):
         from refmatrix import daemon as daemon_mod
-        self.path = daemon_mod.socket_path(root_task21_1_recall_skip)
+        self.path = daemon_mod.socket_path(root)
         if self.path.exists():
             self.path.unlink()
         self.sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
@@ -2177,9 +2177,9 @@ def test_ac2b_busy_daemon_skip_writes_one_skipped_budget_recall_row(root_task21_
 
 # ---- ok leg: a live sandbox daemon ------------------------------------------------------------
 
-def _seed_memories(root_task21_1_recall_skip: Path) -> None:
+def _seed_memories(root: Path) -> None:
     from refmatrix.store import Store
-    s = Store(root_task21_1_recall_skip)
+    s = Store(root)
     try:
         for i in range(3):
             s.add_memory(name=f"feedback_widget_{i}",
@@ -2314,18 +2314,18 @@ def _row(**kw) -> dict:
 _FLAGS = ("session_start", "stdin_json", "recent")
 
 
-def _write_query_log(root_task21_1_recall_skip: Path, rows: list[dict]) -> None:
-    proj = str(root_task21_1_recall_skip.parent)
-    with (root_task21_1_recall_skip / "query.log").open("a") as f:
+def _write_query_log(root: Path, rows: list[dict]) -> None:
+    proj = str(root.parent)
+    with (root / "query.log").open("a") as f:
         for r in rows:
             r = dict(r)
             r["cwd"] = r["cwd"] or proj
-            r["root"] = r["root"] or str(root_task21_1_recall_skip)
+            r["root"] = r["root"] or str(root)
             f.write(json.dumps(r) + "\n")
 
 
-def _agent_usage(root_task21_1_recall_skip: Path, *args) -> "h.subprocess.CompletedProcess":
-    return h.run_rmx(["telemetry", "--agent-usage", *args], root=root_task21_1_recall_skip, timeout=120)
+def _agent_usage(root: Path, *args) -> "h.subprocess.CompletedProcess":
+    return h.run_rmx(["telemetry", "--agent-usage", *args], root=root, timeout=120)
 
 
 def test_ac2b_report_counts_prompt_recall_outcomes(root_task21_1_recall_skip):
@@ -2371,7 +2371,7 @@ def test_ac2b_report_counts_outcome_invalid_rows(root_task21_1_recall_skip):
     in-process writer half is the validation unit leg, owned by another file)."""
     from refmatrix import telemetry
     with telemetry.log_query(None, kind="recall", body=PROMPT, source="memory-recall",
-                             root_task21_1_recall_skip=root_task21_1_recall_skip) as t:
+                             root=root_task21_1_recall_skip) as t:
         t.outcome = "timeout"
     rows = [r for r in h.query_rows(root_task21_1_recall_skip) if r.get("kind") == "recall"]
     if not rows or rows[-1].get("error") != "outcome-invalid: timeout":
@@ -2429,11 +2429,11 @@ def root_task21_1_mcp_route(monkeypatch, live_guard) -> Path:
     ptr.unlink(missing_ok=True)
 
 
-def _session_start_cmd(root_task21_1_mcp_route: Path) -> str:
+def _session_start_cmd(root: Path) -> str:
     """The generated SessionStart pointer writer (D4). When the generator lacks it (HEAD) the
     literal command the spec names is used, so this leg's recorded failure is the row, not
     the generator lookup (the generator leg is AC-1b's own test)."""
-    hits = [c for ev, _m, c in h.hook_entries(root_task21_1_mcp_route, "SessionStart")
+    hits = [c for ev, _m, c in h.hook_entries(root, "SessionStart")
             if "focus hook --event session-start" in c]
     if hits:
         return hits[0]

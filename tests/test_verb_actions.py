@@ -636,16 +636,16 @@ def root_task3_7_curator(monkeypatch):
     rm(base)
 
 
-def spool(root_task3_7_curator: Path) -> Path:
-    return root_task3_7_curator / "curator.spool"
+def spool(root: Path) -> Path:
+    return root / "curator.spool"
 
 
 _SEQ = [0]
 
 
-def flush(root_task3_7_curator: Path, paths, *, raw_lines=()) -> str:
+def flush(root: Path, paths, *, raw_lines=()) -> str:
     """One watcher flush in the WATCHER's format, named the way the spec names it."""
-    d = spool(root_task3_7_curator)
+    d = spool(root)
     d.mkdir(exist_ok=True)
     _SEQ[0] += 1
     name = f"{time.time_ns() + _SEQ[0]:020d}-{uuid.uuid4()}.jsonl"
@@ -818,8 +818,8 @@ def test_an_unreadable_spool_file_raises_not_skipped(root_task3_7_curator):
 # ---- the legacy queue rollout ---------------------------------------------------
 
 
-def _legacy(root_task3_7_curator, paths):
-    q = root_task3_7_curator / "curator.queue"
+def _legacy(root, paths):
+    q = root / "curator.queue"
     q.write_text("".join(json.dumps({"ts": 1.0, "path": p, "reason": "fs-change"}) + "\n"
                          for p in paths))
     return q
@@ -1039,15 +1039,15 @@ def test_the_gmd_curator_flow_snapshots_with_json_and_drains_by_token(rel):
 def test_a_real_daemon_watcher_writes_one_spool_file_per_flush_and_sweeps_tmp(monkeypatch):
     monkeypatch.delenv("RMX_PARTITION", raising=False)
     base, root = short_root("r37w-")
-    proj = root_task3_7_curator.parent
+    proj = root.parent
     try:
-        Store(root_task3_7_curator).init()
+        Store(root).init()
         (proj / "docs" / "adr").mkdir(parents=True)   # a curator-relevant segment
-        spool(root_task3_7_curator).mkdir()
-        stale = spool(root_task3_7_curator) / f"{1:020d}-{uuid.uuid4()}.jsonl.tmp"
+        spool(root).mkdir()
+        stale = spool(root) / f"{1:020d}-{uuid.uuid4()}.jsonl.tmp"
         stale.write_text("{}\n")
-        pid = dm.spawn_daemon_subprocess(root_task3_7_curator, watch_root=[proj])
-        assert pid and dm.ping(root_task3_7_curator)
+        pid = dm.spawn_daemon_subprocess(root, watch_root=[proj])
+        assert pid and dm.ping(root)
         deadline = time.monotonic() + 20
         while stale.exists() and time.monotonic() < deadline:
             time.sleep(0.2)
@@ -1062,7 +1062,7 @@ def test_a_real_daemon_watcher_writes_one_spool_file_per_flush_and_sweeps_tmp(mo
         files: list = []
         n = 0
         while time.monotonic() < deadline:
-            files = sorted(spool(root_task3_7_curator).glob("*.jsonl"))
+            files = sorted(spool(root).glob("*.jsonl"))
             if files:
                 break
             if time.monotonic() >= next_touch:
@@ -1075,10 +1075,10 @@ def test_a_real_daemon_watcher_writes_one_spool_file_per_flush_and_sweeps_tmp(mo
         rows = [json.loads(ln) for f in files for ln in f.read_text().splitlines() if ln]
         assert any(r.get("path", "").endswith("ADR-0001-notes.md") for r in rows), rows
         assert all({"ts", "path", "reason"} <= set(r) for r in rows), rows
-        assert not (root_task3_7_curator / "curator.queue").exists(), "the watcher still appends the legacy queue"
+        assert not (root / "curator.queue").exists(), "the watcher still appends the legacy queue"
     finally:
-        if dm.ping(root_task3_7_curator):
-            dm.stop_daemon(root_task3_7_curator)
+        if dm.ping(root):
+            dm.stop_daemon(root)
         rm(base)
 
 
@@ -1158,15 +1158,15 @@ def root_task3_7_focus(monkeypatch):
     rm(base)
 
 
-def _ring(root_task3_7_focus, session, lines):
-    s = stm_mod.Stm(root_task3_7_focus, session)
+def _ring(root, session, lines):
+    s = stm_mod.Stm(root, session)
     for ln in lines:
         s.record("input", ln)
     return s
 
 
-def _ring_files(root_task3_7_focus, session):
-    return sorted(p.name for p in (root_task3_7_focus / "stm").glob(f"{session}*"))
+def _ring_files(root, session):
+    return sorted(p.name for p in (root / "stm").glob(f"{session}*"))
 
 
 # ---- the dispatcher ----------------------------------------------------------
@@ -1296,10 +1296,10 @@ def test_cli_focus_clear_with_rmx_session_clears_that_ring_and_names_it(root_tas
 # ---- #fam-focus-subjects -------------------------------------------------------
 
 
-def _legacy_partition_answers(root_task3_7_focus, subject_rows):
-    legacy = f"memory-{discovery.store_name(root_task3_7_focus)}"
+def _legacy_partition_answers(root, subject_rows):
+    legacy = f"memory-{discovery.store_name(root)}"
     return legacy, {
-        "partition_list": {"ok": True, "result": {"rows": [{"name": discovery.store_name(root_task3_7_focus)},
+        "partition_list": {"ok": True, "result": {"rows": [{"name": discovery.store_name(root)},
                                                            {"name": legacy}]}},
         "subject_list": {"ok": True, "result": {"rows": subject_rows}},
     }
@@ -1365,10 +1365,10 @@ def test_subjects_with_no_daemon_reads_the_legacy_memory_partition_in_process(ro
 # ---- #fam-focus-composite ------------------------------------------------------
 
 
-def _two_rings(root_task3_7_focus):
-    _ring(root_task3_7_focus, "sA", ["AlphaParser alpha_lexer AlphaToken working"] * 4)
-    _ring(root_task3_7_focus, "sB", ["BetaWidget beta_gadget BetaSprocket working"] * 4)  # newest
-    assert stm_mod.latest_session(root_task3_7_focus) == "sB"
+def _two_rings(root):
+    _ring(root, "sA", ["AlphaParser alpha_lexer AlphaToken working"] * 4)
+    _ring(root, "sB", ["BetaWidget beta_gadget BetaSprocket working"] * 4)  # newest
+    assert stm_mod.latest_session(root) == "sB"
 
 
 def test_composite_uses_the_explicit_session_not_the_newest_ring(root_task3_7_focus):
@@ -1505,16 +1505,16 @@ def silent_with_snapshot(monkeypatch):
 
 
 def test_neighbors_with_no_daemon_reads_in_process(gstore):
-    root_task3_7_graph, ids = gstore
-    out = verbs.graph(root_task3_7_graph, action="neighbors", concept="alpha")
+    root, ids = gstore
+    out = verbs.graph(root, action="neighbors", concept="alpha")
     assert sorted(e["id"] for e in out["entities"]) == ids["docs"][:4], out
     assert out["cardinality"] == 4 and out["source"] == "in-process", out
     assert {"id", "kind", "name", "path"} <= set(out["entities"][0])
 
 
 def test_neighbors_limit_truncates_rows_not_the_cardinality(gstore):
-    root_task3_7_graph, _ids = gstore
-    out = verbs.graph(root_task3_7_graph, action="neighbors", concept="alpha", limit=2)
+    root, _ids = gstore
+    out = verbs.graph(root, action="neighbors", concept="alpha", limit=2)
     assert len(out["entities"]) == 2 and out["cardinality"] == 4, out
 
 
@@ -1543,8 +1543,8 @@ def test_cli_neighbors_on_a_busy_daemon_is_worded_as_a_read_not_a_write(monkeypa
 
 
 def test_co_occur_reads_with_no_daemon_and_no_snapshot(gstore):
-    root_task3_7_graph, _ids = gstore
-    out = verbs.graph(root_task3_7_graph, action="co_occur", concept="alpha")
+    root, _ids = gstore
+    out = verbs.graph(root, action="co_occur", concept="alpha")
     assert out["rows"] == [{"concept": "beta", "overlap": 2}], out
     assert out["source"] == "in-process"
 
@@ -1558,8 +1558,8 @@ def test_cli_co_occur_works_on_a_daemonless_store(gstore):
 
 
 def test_top_ranks_by_weight(gstore):
-    root_task3_7_graph, ids = gstore
-    out = verbs.graph(root_task3_7_graph, action="top", concept="alpha", k=3)
+    root, ids = gstore
+    out = verbs.graph(root, action="top", concept="alpha", k=3)
     d = ids["docs"]
     assert [r["id"] for r in out["rows"]] == [d[3], d[2], d[1]], out
     assert [r["weight"] for r in out["rows"]] == [4.0, 3.0, 2.0]
@@ -1567,9 +1567,9 @@ def test_top_ranks_by_weight(gstore):
 
 
 def test_top_of_an_unknown_concept_is_a_verb_error(gstore):
-    root_task3_7_graph, _ids = gstore
+    root, _ids = gstore
     with pytest.raises(verbs.VerbError):
-        verbs.graph(root_task3_7_graph, action="top", concept="nope")
+        verbs.graph(root, action="top", concept="nope")
 
 
 # ---- describe ---------------------------------------------------------------------
@@ -1595,8 +1595,8 @@ def test_describe_refusal_is_a_verb_error(root_task3_7_graph, monkeypatch):
 
 
 def test_describe_with_no_daemon_reads_in_process(gstore):
-    root_task3_7_graph, ids = gstore
-    out = verbs.graph(root_task3_7_graph, action="describe", ref="d3.md", no_vectors=True)
+    root, ids = gstore
+    out = verbs.graph(root, action="describe", ref="d3.md", no_vectors=True)
     assert out["found"] is not None and out["source"] == "in-process", out
 
 
@@ -1639,8 +1639,8 @@ def test_recall_transport_timeout_is_busy(root_task3_7_graph, monkeypatch):
 def test_cli_recall_never_loads_an_embedder_in_process(gstore, monkeypatch):
     """The defect: `rmx recall` built `Embedder()` (sentence-transformers) in the
     CLI process. Through the verb the daemon embeds."""
-    root_task3_7_graph, _ids = gstore
-    make_snapshot(root_task3_7_graph)
+    root, _ids = gstore
+    make_snapshot(root)
 
     class _NoLocalModel:
         def __init__(self, *a, **k):
@@ -1676,19 +1676,19 @@ def test_graph_recall_op_reproduces_the_base_cli_rank_order(gstore, case):
     algorithm server-side — bitmap_prefilter → dense_recall, hybrid_recall when -s,
     the symbolic-only fallback — no rerank, no BM25 fusion. ONE deterministic
     embedder is injected through the daemon's `_embedder()` cache."""
-    root_task3_7_graph, _ids = gstore
-    make_snapshot(root_task3_7_graph)
+    root, _ids = gstore
+    make_snapshot(root)
     assert "graph_recall" in dm.OPS, "no graph_recall daemon op"
     args, expected = _BASE_ORDER[case]
-    s = Store(root_task3_7_graph)
+    s = Store(root)
     s.init()
-    d = dm.Daemon(root_task3_7_graph)
+    d = dm.Daemon(root)
     d.store = s
     d._log = lambda msg: None
     d._embedder_inst = HashEmbedder()
     try:
         out = dm.OPS["graph_recall"](d, {"k": 10, "kinds": None,
-                                          "partition": discovery.store_name(root_task3_7_graph), **args})
+                                          "partition": discovery.store_name(root), **args})
     finally:
         s.close()
     got = [(h["id"], round(float(h["score"]), 4)) for h in out["hits"]]
@@ -1731,8 +1731,8 @@ def test_cli_search_dense_forwards_the_cli_partition(root_task3_7_graph, monkeyp
 
 
 def test_stats_reads_counts_from_the_snapshot_route(gstore):
-    root_task3_7_graph, _ids = gstore
-    out = verbs.graph(root_task3_7_graph, action="stats")
+    root, _ids = gstore
+    out = verbs.graph(root, action="stats")
     assert out["entities"] == {"doc": 6, "concept": 2}, out
     assert out["source"] == "in-process"
 
@@ -1749,8 +1749,8 @@ def test_stats_stale_goes_through_the_daemon_stats_op(root_task3_7_graph, monkey
 
 
 def test_stats_stale_with_no_daemon_is_in_process(gstore):
-    root_task3_7_graph, _ids = gstore
-    out = verbs.graph(root_task3_7_graph, action="stats", stale=True)
+    root, _ids = gstore
+    out = verbs.graph(root, action="stats", stale=True)
     assert "stale_files" in out and out["source"] == "in-process", out
 
 
@@ -1787,10 +1787,10 @@ def _rw_store_opens(monkeypatch) -> list:
     opened: list = []
     real = Store.__init__
 
-    def rec(self, root_task3_7_graph, *a, **kw):
+    def rec(self, root, *a, **kw):
         if not kw.get("read_only") and not (len(a) >= 3 and a[2]):
-            opened.append(str(root_task3_7_graph))
-        return real(self, root_task3_7_graph, *a, **kw)
+            opened.append(str(root))
+        return real(self, root, *a, **kw)
     monkeypatch.setattr(Store, "__init__", rec)
     return opened
 
@@ -1815,8 +1815,8 @@ def test_cli_timeline_json_carries_the_failed_leg(silent_with_snapshot):
 
 def test_timeline_git_leg_outside_a_repo_is_a_warning(gstore):
     """C8: a leg skipped by design (no git repo) reports it."""
-    root_task3_7_graph, _ids = gstore
-    out = verbs.graph(root_task3_7_graph, action="timeline", concept="alpha", git=True)
+    root, _ids = gstore
+    out = verbs.graph(root, action="timeline", concept="alpha", git=True)
     assert any("git" in w.lower() for w in out["warnings"]), out
 
 
@@ -1903,43 +1903,43 @@ def test_graph_action_defaults_resolve_the_shared_param_conflicts():
 # RMX_RERANK=0 keeps the cross-encoder (on by default) out of both paths.
 
 
-def _op_result(root_task3_7_graph, op, args):
-    s = Store(root_task3_7_graph)
+def _op_result(root, op, args):
+    s = Store(root)
     s.init()
-    d = dm.Daemon(root_task3_7_graph)
+    d = dm.Daemon(root)
     d.store = s
     d._log = lambda msg: None
     try:
-        return dm.OPS[op](d, {"partition": discovery.store_name(root_task3_7_graph), **args})
+        return dm.OPS[op](d, {"partition": discovery.store_name(root), **args})
     finally:
         s.close()
 
 
 @pytest.mark.parametrize("case", sorted(_BASE_ORDER))
 def test_recall_with_no_daemon_ranks_exactly_as_the_daemon_op(gstore, monkeypatch, case):
-    root_task3_7_graph, _ids = gstore
+    root, _ids = gstore
     monkeypatch.setenv("RMX_RERANK", "0")
-    monkeypatch.setattr("refmatrix.recall.shared_embedder", lambda root_task3_7_graph, *a, **k: HashEmbedder())
-    assert not dm.ping(root_task3_7_graph)
+    monkeypatch.setattr("refmatrix.recall.shared_embedder", lambda root, *a, **k: HashEmbedder())
+    assert not dm.ping(root)
     args, expected = _BASE_ORDER[case]
-    out = verbs.graph(root_task3_7_graph, action="recall", k=10, **args)
+    out = verbs.graph(root, action="recall", k=10, **args)
     got = [(h["id"], round(float(h["score"]), 4)) for h in out["hits"]]
     assert got == expected, (case, got)
     assert out["source"] == "in-process", out
     assert "graph_recall" in dm.OPS
-    op = _op_result(root_task3_7_graph, "graph_recall", {"k": 10, "kinds": None, **args})
+    op = _op_result(root, "graph_recall", {"k": 10, "kinds": None, **args})
     assert [(h["id"], round(float(h["score"]), 4)) for h in op["hits"]] == got, (
         "the no-daemon path and the daemon op disagree")
 
 
 def test_dense_with_no_daemon_ranks_exactly_as_the_ann_search_op(gstore, monkeypatch):
-    root_task3_7_graph, _ids = gstore
+    root, _ids = gstore
     monkeypatch.setenv("RMX_RERANK", "0")
-    monkeypatch.setattr("refmatrix.recall.shared_embedder", lambda root_task3_7_graph, *a, **k: HashEmbedder())
-    assert not dm.ping(root_task3_7_graph)
-    out = verbs.graph(root_task3_7_graph, action="dense", query="document number 3", k=10)
+    monkeypatch.setattr("refmatrix.recall.shared_embedder", lambda root, *a, **k: HashEmbedder())
+    assert not dm.ping(root)
+    out = verbs.graph(root, action="dense", query="document number 3", k=10)
     assert out["source"] == "in-process", out
-    op = _op_result(root_task3_7_graph, "ann_search", {"query": "document number 3", "k": 10,
+    op = _op_result(root, "ann_search", {"query": "document number 3", "k": 10,
                                          "rerank": False})
     want = [(h["id"], round(float(h["distance"]), 4)) for h in op["hits"]]
     got = [(h["id"], round(float(h["distance"]), 4)) for h in out["hits"]]
@@ -1953,7 +1953,7 @@ def test_recall_and_dense_on_a_busy_daemon_never_run_in_process(silent_with_snap
                                                                 monkeypatch, action, kw):
     loaded: list = []
     monkeypatch.setattr("refmatrix.recall.shared_embedder",
-                        lambda root_task3_7_graph, *a, **k: loaded.append("shared_embedder") or HashEmbedder())
+                        lambda root, *a, **k: loaded.append("shared_embedder") or HashEmbedder())
 
     class _NoModel:
         def __init__(self, *a, **k):
@@ -1963,9 +1963,9 @@ def test_recall_and_dense_on_a_busy_daemon_never_run_in_process(silent_with_snap
     opened: list = []
     real = Store.__init__
 
-    def rec(self, root_task3_7_graph, *a, **k):
-        opened.append((str(root_task3_7_graph), k.get("read_only")))
-        return real(self, root_task3_7_graph, *a, **k)
+    def rec(self, root, *a, **k):
+        opened.append((str(root), k.get("read_only")))
+        return real(self, root, *a, **k)
     monkeypatch.setattr(Store, "__init__", rec)
     with pytest.raises(verbs.VerbBusyError):
         verbs.graph(silent_with_snapshot.root, action=action, **kw)
@@ -1975,12 +1975,12 @@ def test_recall_and_dense_on_a_busy_daemon_never_run_in_process(silent_with_snap
 
 def test_the_daemon_embedder_accessor_delegates_to_the_one_shared_seam(gstore, monkeypatch):
     """The daemon path and the in-process path provably share ONE embedder seam."""
-    root_task3_7_graph, _ids = gstore
+    root, _ids = gstore
     sentinel = HashEmbedder()
     seen: list = []
     monkeypatch.setattr("refmatrix.recall.shared_embedder",
                         lambda r, *a, **k: seen.append(r) or sentinel)
-    d = dm.Daemon(root_task3_7_graph)
+    d = dm.Daemon(root)
     d._log = lambda msg: None
     assert d._embedder() is sentinel, "Daemon._embedder does not delegate to recall.shared_embedder"
     assert seen, "recall.shared_embedder was never asked"
@@ -1990,7 +1990,7 @@ def test_the_daemon_embedder_accessor_delegates_to_the_one_shared_seam(gstore, m
                                        ("dense", {"query": "document number 3"})])
 def test_the_no_daemon_path_never_constructs_a_daemon(gstore, monkeypatch, action, kw):
     """C3: never an in-process `Daemon(...)` — the old search-dense fallback built one."""
-    root_task3_7_graph, _ids = gstore
+    root, _ids = gstore
     monkeypatch.setenv("RMX_RERANK", "0")
     monkeypatch.setattr("refmatrix.recall.shared_embedder", lambda r, *a, **k: HashEmbedder())
     built: list = []
@@ -2000,7 +2000,7 @@ def test_the_no_daemon_path_never_constructs_a_daemon(gstore, monkeypatch, actio
         built.append(a[:1])
         return real(self, *a, **k)
     monkeypatch.setattr(dm.Daemon, "__init__", rec)
-    out = verbs.graph(root_task3_7_graph, action=action, k=10, **kw)
+    out = verbs.graph(root, action=action, k=10, **kw)
     assert out["source"] == "in-process", out
     assert built == [], f"Daemon(...) constructed on the in-process {action} path: {built}"
 
@@ -2019,10 +2019,10 @@ def root_task3_7_matrix(monkeypatch):
 # ---- #fam-matrix-edit-partition: the two ops honour `partition` ----------------------
 
 
-def _daemon_on(root_task3_7_matrix):
-    s = Store(root_task3_7_matrix)
+def _daemon_on(root):
+    s = Store(root)
     s.init()
-    d = dm.Daemon(root_task3_7_matrix)
+    d = dm.Daemon(root)
     d.store = s
     d._log = lambda msg: None
     return d, s
@@ -2330,9 +2330,9 @@ def _card(i, *, project="/w/proj", branch="main", ended=None, body="worked on pa
                          "ended": ended or f"2026-10-0{i}T10:00:00", "turn_count": i}}
 
 
-def _seed(root_task3_7_session, cards):
-    init_store(root_task3_7_session)
-    s = Store(root_task3_7_session)
+def _seed(root, cards):
+    init_store(root)
+    s = Store(root)
     try:
         with s.with_partition("sessions-proj"):
             for c in cards:
@@ -2596,10 +2596,10 @@ def test_cli_add_on_a_corrupt_file_fails_and_keeps_the_file(home, root_task3_7_t
 # ---- tag_warnings parity -----------------------------------------------------------
 
 
-def _memory_daemon(monkeypatch, root_task3_7_taxonomy):
+def _memory_daemon(monkeypatch, root):
     from refmatrix import discovery
     return FakeDaemon({
-        "partition_list": {"ok": True, "result": {"rows": [{"name": discovery.store_name(root_task3_7_taxonomy)}]}},
+        "partition_list": {"ok": True, "result": {"rows": [{"name": discovery.store_name(root)}]}},
         "memory_add": {"ok": True, "result": {"id": 11}},
         "memory_retag": lambda a: {"ok": True, "result": {"tags": list(a.get("add") or [])}},
     }).install(monkeypatch)
@@ -2700,8 +2700,8 @@ def test_cli_drain_removes_exactly_the_files_it_printed(root_task3_7_remedy_r1):
 # ---- R-B2 ---------------------------------------------------------------------------------
 
 
-def _marker(root_task3_7_remedy_r1, name):
-    (root_task3_7_remedy_r1 / "partition").write_text(name + "\n")
+def _marker(root, name):
+    (root / "partition").write_text(name + "\n")
 
 
 def test_project_partition_reads_the_partition_marker(root_task3_7_remedy_r1, monkeypatch):
@@ -2783,10 +2783,10 @@ def test_focus_composite_reads_the_partition_it_is_given(root_task3_7_remedy_r1,
 # ---- R-S1 (op level): the write ops resolve NAMES under the writer --------------------------
 
 
-def _daemon_with(root_task3_7_remedy_r1):
-    s = Store(root_task3_7_remedy_r1)
+def _daemon_with(root):
+    s = Store(root)
     s.init()
-    d = dm.Daemon(root_task3_7_remedy_r1)
+    d = dm.Daemon(root)
     d.store = s
     d._log = lambda msg: None
     d._request_snapshot = lambda: None
@@ -2837,8 +2837,8 @@ def test_the_verbs_send_names_not_snapshot_ids(root_task3_7_remedy_r1, monkeypat
 # ---- R-S2: unknown partition reads EMPTY (kills M11 / M18) ----------------------------------
 
 
-def _partition_one_is_proj(root_task3_7_remedy_r1):
-    s = Store(root_task3_7_remedy_r1, read_only=True)
+def _partition_one_is_proj(root):
+    s = Store(root, read_only=True)
     try:
         row = s._connect().execute("SELECT id FROM partitions WHERE name=?",
                                    ("proj",)).fetchone()
@@ -2964,13 +2964,13 @@ class _SwapInLock:
         return getattr(self.lock, n)
 
 
-def _sentinel_daemon(root_task3_7_remedy_r1, monkeypatch):
-    graph_store(root_task3_7_remedy_r1)
-    make_snapshot(root_task3_7_remedy_r1)
+def _sentinel_daemon(root, monkeypatch):
+    graph_store(root)
+    make_snapshot(root)
     monkeypatch.setattr("refmatrix.recall.shared_embedder", lambda r, *a, **k: HashEmbedder())
-    s = Store(root_task3_7_remedy_r1)
+    s = Store(root)
     s.init()
-    d = dm.Daemon(root_task3_7_remedy_r1)
+    d = dm.Daemon(root)
     d._log = lambda msg: None
     d._embedder_inst = HashEmbedder()
     d._store_lock = _SwapInLock(d, d._store_lock, s)
@@ -3026,9 +3026,9 @@ def test_a_taxonomy_write_that_cannot_write_names_the_file(tmp_path, root_task3_
 # ---- R-L ------------------------------------------------------------------------------------
 
 
-def _session_cards(root_task3_7_remedy_r1):
-    init_store(root_task3_7_remedy_r1)
-    s = Store(root_task3_7_remedy_r1)
+def _session_cards(root):
+    init_store(root)
+    s = Store(root)
     try:
         with s.with_partition("sessions-proj"):
             for i in (1, 2):
@@ -3408,13 +3408,13 @@ def test_a_private_fallback_returns_to_the_hub_once_it_answers_again(rig, monkey
     # bound below is a count of calls, not of wall-clock seconds.
     monkeypatch.setenv("RMX_SHARED_REPROBE_S", "0")
     monkeypatch.setenv("RMX_SHARED_REPROBE_MAX_S", "0")
-    root_task3_7_remedy_r3, logs = rig["root"], []
+    root, logs = rig["root"], []
     hub = rig["start_hub"]()
-    first = _one_call(root_task3_7_remedy_r3, logs)
+    first = _one_call(root, logs)
     assert first["ok"] and first["model"] == "stub/hub", first
 
     rig["kill_hub"](hub)
-    down = [_one_call(root_task3_7_remedy_r3, logs) for _ in range(3)]
+    down = [_one_call(root, logs) for _ in range(3)]
     # Precondition (r2's contract, green at HEAD): the process fell back to ONE private
     # worker while the hub was down.
     assert down[-1]["ok"] and down[-1]["model"] == "stub/private", _shown(down)
@@ -3426,10 +3426,10 @@ def test_a_private_fallback_returns_to_the_hub_once_it_answers_again(rig, monkey
     rig["start_hub"]()
     back: list = []
     for _ in range(3):                      # the bound: three calls after the hub returns
-        back.append(_one_call(root_task3_7_remedy_r3, logs))
+        back.append(_one_call(root, logs))
         if back[-1]["ok"] and back[-1]["model"] == "stub/hub":
             break
-    back.append(_one_call(root_task3_7_remedy_r3, logs))      # and it STAYS on the hub
+    back.append(_one_call(root, logs))      # and it STAYS on the hub
     shown = _shown(back, private)
 
     assert back[-2]["ok"] and back[-2]["model"] == "stub/hub", (
@@ -3455,10 +3455,10 @@ def test_a_private_fallback_returns_to_the_hub_once_it_answers_again(rig, monkey
 
 
 def test_a_healthy_hub_client_is_reused_across_calls_without_a_rebuild(rig):
-    root_task3_7_remedy_r3, logs = rig["root"], []
+    root, logs = rig["root"], []
     rig["start_hub"]()
     before = recall_mod._EMBED_CLIENT_REBUILDS
-    calls = [_one_call(root_task3_7_remedy_r3, logs) for _ in range(2)]
+    calls = [_one_call(root, logs) for _ in range(2)]
     shown = _shown(calls)
     assert all(o["ok"] and o["model"] == "stub/hub" for o in calls), shown
     assert isinstance(calls[0]["client"], modelsrv.SharedWorkerClient), shown
@@ -3474,11 +3474,11 @@ def test_a_healthy_hub_client_is_reused_across_calls_without_a_rebuild(rig):
 
 
 def test_the_atexit_closer_is_registered_once_across_a_crash_and_rebuild(rig):
-    root_task3_7_remedy_r3, logs = rig["root"], []
+    root, logs = rig["root"], []
     hub = rig["start_hub"]()
-    assert _one_call(root_task3_7_remedy_r3, logs)["ok"]
+    assert _one_call(root, logs)["ok"]
     rig["kill_hub"](hub)
-    after = [_one_call(root_task3_7_remedy_r3, logs) for _ in range(3)]
+    after = [_one_call(root, logs) for _ in range(3)]
     assert recall_mod._EMBED_CLIENT_REBUILDS == 1, _shown(after)   # precondition
     assert len(rig["registered"]) == 1, (
         f"recall registered {len(rig['registered'])} atexit callable(s) for one "
@@ -3591,9 +3591,9 @@ def root_task3_7_remedy_r3(monkeypatch):
     rm(base)
 
 
-def _legacy_task3_7_remedy_r3(root_task3_7_remedy_r3, text):
-    (root_task3_7_remedy_r3 / "curator.queue").write_text(text)
-    out = verbs.curator(root_task3_7_remedy_r3, action="status")
+def _legacy_task3_7_remedy_r3(root, text):
+    (root / "curator.queue").write_text(text)
+    out = verbs.curator(root, action="status")
     return [(e["path"], e["reason"]) for e in out["entries"]], out["warnings"]
 
 

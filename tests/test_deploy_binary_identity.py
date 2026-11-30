@@ -892,13 +892,13 @@ def test_version_json_carries_the_deploy_root_and_reason(tmp_path, monkeypatch):
 
 # ---- AC-16..AC-21 (r5 #s-3): the session indexer joins the plist lifecycle -------------
 
-def _session_plist(root_task4_6_r5_remedy: Path, *, exit_timeout: bool = True, **flags) -> Path:
+def _session_plist(root: Path, *, exit_timeout: bool = True, **flags) -> Path:
     """Write the session plist rendered for `$RMX_BIN` (optionally WITHOUT ExitTimeOut —
     the 0/6 installed labels' shape)."""
-    d = plistlib.loads(slc.render_plist(root_task4_6_r5_remedy, **flags))
+    d = plistlib.loads(slc.render_plist(root, **flags))
     if not exit_timeout:
         d.pop("ExitTimeOut", None)
-    p = slc.plist_path(root_task4_6_r5_remedy)
+    p = slc.plist_path(root)
     p.write_bytes(plistlib.dumps(d))
     return p
 

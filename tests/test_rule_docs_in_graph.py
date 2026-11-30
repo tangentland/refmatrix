@@ -163,8 +163,8 @@ EXPECTED_OLD = {"docs/finding.md", "docs/other.md"}
 
 def _make_proj() -> tuple[Path, Path, Path]:
     """(base, proj, store_root). `store_root` = `<proj>/.refmatrix` with an initialised store."""
-    base_bug216_remedy_r1 = Path(rmx_sandbox.short_root("b216")).resolve()
-    proj = base_bug216_remedy_r1 / "proj"
+    base = Path(rmx_sandbox.short_root("b216")).resolve()
+    proj = base / "proj"
     files = {
         "CLAUDE.md": CLAUDE_MD,
         ".claude/PROJECT_PROFILE.md": PROFILE_MD_bug216_remedy_r1,
@@ -185,7 +185,7 @@ def _make_proj() -> tuple[Path, Path, Path]:
         s.init()
     finally:
         s.close()
-    return base_bug216_remedy_r1, proj, root
+    return base, proj, root
 
 
 def _write_spec(proj: Path, lines: list[str]) -> None:
@@ -198,18 +198,18 @@ def _write_spec(proj: Path, lines: list[str]) -> None:
 
 @pytest.fixture
 def proj_new():
-    base_bug216_remedy_r1, proj, root = _make_proj()
+    base, proj, root = _make_proj()
     _write_spec(proj, NEW_SPEC)
     yield proj, root
-    shutil.rmtree(base_bug216_remedy_r1)
+    shutil.rmtree(base)
 
 
 @pytest.fixture
 def proj_old():
-    base_bug216_remedy_r1, proj, root = _make_proj()
+    base, proj, root = _make_proj()
     _write_spec(proj, OLD_SPEC)
     yield proj, root
-    shutil.rmtree(base_bug216_remedy_r1)
+    shutil.rmtree(base)
 
 
 def _all_files(proj: Path) -> list[Path]:
@@ -561,7 +561,7 @@ def _bump(p: Path) -> None:
 def test_ac3_a_path_that_becomes_reincluded_is_picked_up_by_the_next_sync():
     """Ingest with the profile excluded, then add `!.claude/PROJECT_PROFILE.md`: the next sync
     that names the profile ingests it. Its citing doc re-syncs (touched) and the edge lands."""
-    base_bug216_remedy_r1, proj, root = _make_proj()
+    base, proj, root = _make_proj()
     try:
         _write_spec(proj, [".claude"])
         _sync(proj, root, [p.relative_to(proj).as_posix() for p in _all_files(proj)])
@@ -588,13 +588,13 @@ def test_ac3_a_path_that_becomes_reincluded_is_picked_up_by_the_next_sync():
         finally:
             s.close()
     finally:
-        shutil.rmtree(base_bug216_remedy_r1)
+        shutil.rmtree(base)
 
 
 def test_ac3_a_path_that_becomes_ignored_is_purged_by_the_next_sync():
     """Existing behaviour, re-asserted over a re-included file: drop the re-include and the next
     sync naming the profile purges its doc and nodes, and the edge into it goes with them."""
-    base_bug216_remedy_r1, proj, root = _make_proj()
+    base, proj, root = _make_proj()
     try:
         _write_spec(proj, NEW_SPEC)
         _sync(proj, root, [p.relative_to(proj).as_posix() for p in _all_files(proj)])
@@ -620,7 +620,7 @@ def test_ac3_a_path_that_becomes_ignored_is_purged_by_the_next_sync():
         finally:
             s.close()
     finally:
-        shutil.rmtree(base_bug216_remedy_r1)
+        shutil.rmtree(base)
 
 
 def test_ac3_purge_of_a_path_that_becomes_ignored_is_unchanged_for_a_plain_path():
@@ -628,7 +628,7 @@ def test_ac3_purge_of_a_path_that_becomes_ignored_is_unchanged_for_a_plain_path(
     hidden dir): ingested under the R4 config, then the old `CLAUDE.md` line comes back and the
     next sync naming it purges it. Existing behaviour — green at HEAD; it pins that R1 did not
     break the purge branch of `_sync_one`."""
-    base_bug216_remedy_r1, proj, root = _make_proj()
+    base, proj, root = _make_proj()
     try:
         _write_spec(proj, NEW_SPEC)
         _sync(proj, root, [p.relative_to(proj).as_posix() for p in _all_files(proj)])
@@ -647,7 +647,7 @@ def test_ac3_purge_of_a_path_that_becomes_ignored_is_unchanged_for_a_plain_path(
         finally:
             s.close()
     finally:
-        shutil.rmtree(base_bug216_remedy_r1)
+        shutil.rmtree(base)
 
 
 # ---------------------------------------------------------------- guard: the memory walk
@@ -659,15 +659,15 @@ def test_the_memory_walk_is_not_put_through_should_ignore():
     (`memory_layout.iter_memory_files`, ADR-0005 #one-walk) must not be, or every memory is
     dropped. Green at HEAD; a guard for the implementation."""
     from refmatrix.ingest_gmd import collect_gmd_files
-    base_bug216_remedy_r1 = Path(rmx_sandbox.short_root("b216m")).resolve()
+    base = Path(rmx_sandbox.short_root("b216m")).resolve()
     try:
-        mem = base_bug216_remedy_r1 / ".claude" / "projects" / "p" / "memory"
+        mem = base / ".claude" / "projects" / "p" / "memory"
         mem.mkdir(parents=True)
         (mem / "feedback_x.md").write_text(_mini("feedback_x"))
         files = collect_gmd_files([mem], as_memory=True, skipped=[])
         assert [p.name for p in files] == ["feedback_x.md"], files
     finally:
-        shutil.rmtree(base_bug216_remedy_r1)
+        shutil.rmtree(base)
 
 
 # ---- folded from test_bug216_binding.py: bug-216 rev 2/3 — AC-7 (R6), AC-8 rev 3 (R7 `denotes`) and AC-10 (R9). 
@@ -695,8 +695,8 @@ A_MD = _gmd("a", "Intro.\n\n## Cite {#cite}\n\nCitation section.\n\n"
 
 @pytest.fixture
 def env():
-    base_bug216_remedy_r1 = Path(rmx_sandbox.short_root("b216b")).resolve()
-    proj = base_bug216_remedy_r1 / "proj"
+    base = Path(rmx_sandbox.short_root("b216b")).resolve()
+    proj = base / "proj"
     (proj / "docs").mkdir(parents=True)
     root = proj / ".refmatrix"
     root.mkdir()
@@ -704,7 +704,7 @@ def env():
     s.init()
     s.close()
     yield proj, root
-    shutil.rmtree(base_bug216_remedy_r1)
+    shutil.rmtree(base)
 
 
 def _write(proj: Path, rel: str, body: str) -> Path:
@@ -1059,9 +1059,9 @@ def test_ac10_expansion_walk_reaches_b_at_one_hop(env, monkeypatch):
     monkeypatch.setenv("RMX_EXPAND_HOPS", "1")
     s = _open(root)
     try:
-        base_bug216_remedy_r1 = {e for e, _ in s.content_rank([WALK_TERM], limit=200)}
-        assert st["c"] in base_bug216_remedy_r1 or st["a_root"] in base_bug216_remedy_r1 or st["a_doc"] in base_bug216_remedy_r1, base_bug216_remedy_r1
-        assert st["b_doc"] in base_bug216_remedy_r1, (
+        base = {e for e, _ in s.content_rank([WALK_TERM], limit=200)}
+        assert st["c"] in base or st["a_root"] in base or st["a_doc"] in base, base
+        assert st["b_doc"] in base, (
             "hops=1 from A must reach B through the path-less concept: `denotes` is a "
             "zero-cost hop")
         monkeypatch.setenv("RMX_EXPAND_HOPS", "0")
@@ -1121,8 +1121,8 @@ LAYOUTS = ("dot-claude", "visible")
 
 
 def _make(layout: str = "dot-claude") -> dict:
-    base_bug216_remedy_r1 = Path(rmx_sandbox.short_root("b216h")).resolve()
-    proj = base_bug216_remedy_r1 / "proj"
+    base = Path(rmx_sandbox.short_root("b216h")).resolve()
+    proj = base / "proj"
     mem = (proj / ".claude" / "projects" / "x" / "memory" if layout == "dot-claude"
            else proj / "notes" / "memory")
     files = {
@@ -1143,7 +1143,7 @@ def _make(layout: str = "dot-claude") -> dict:
     s = Store(root)
     s.init()
     s.close()
-    return {"base": base_bug216_remedy_r1, "proj": proj, "root": root, "mem": mem,
+    return {"base": base, "proj": proj, "root": root, "mem": mem,
             "dot_dirs": [mem / ".organise-rollback-1", mem / ".hidden"],
             "profile": proj / ".claude" / "PROJECT_PROFILE.md",
             "agent": proj / ".claude" / "agents" / "x.md"}
@@ -1340,24 +1340,24 @@ def _memory_names(e) -> set[str]:
 def test_c_the_bridge_op_lands_memories_under_a_dot_claude_path(dot_claude_env, monkeypatch):
     """The memdir's absolute path contains `.claude` and the project ignore file lists `.claude`;
     the --as-memory daemon op must still land both memories and exclude only the dot-dirs."""
-    env_bug216_hidden_no_pollution = dot_claude_env
-    assert ".claude" in env_bug216_hidden_no_pollution["mem"].parts
-    res = r_bridge_op(env_bug216_hidden_no_pollution, monkeypatch)
-    assert {"keep_top", "keep_nested"} <= _memory_names(env_bug216_hidden_no_pollution), (
+    env = dot_claude_env
+    assert ".claude" in env["mem"].parts
+    res = r_bridge_op(env, monkeypatch)
+    assert {"keep_top", "keep_nested"} <= _memory_names(env), (
         f"the bridge dropped memories under a .claude path: {res.get('report')}")
     skipped = {Path(p) for p in res.get("skipped_paths") or []}
     assert not any(p.name.startswith("keep_") for p in skipped), skipped
-    assert {p.parent for p in skipped} >= set(env_bug216_hidden_no_pollution["dot_dirs"]), skipped
+    assert {p.parent for p in skipped} >= set(env["dot_dirs"]), skipped
     assert "keep_" not in "\n".join(
         ln for ln in str(res.get("report")).splitlines() if "ignored" in ln or "skipped" in ln)
 
 
 def test_c_the_in_process_bridge_lands_memories_under_a_dot_claude_path(dot_claude_env,
                                                                        monkeypatch):
-    env_bug216_hidden_no_pollution = dot_claude_env
-    assert ".claude" in env_bug216_hidden_no_pollution["mem"].parts
-    out = r_bridge_cli(env_bug216_hidden_no_pollution, monkeypatch)["report"]
-    assert {"keep_top", "keep_nested"} <= _memory_names(env_bug216_hidden_no_pollution), out
+    env = dot_claude_env
+    assert ".claude" in env["mem"].parts
+    out = r_bridge_cli(env, monkeypatch)["report"]
+    assert {"keep_top", "keep_nested"} <= _memory_names(env), out
     exclusion_lines = [ln for ln in out.splitlines() if "ignored" in ln or "skipped" in ln]
     assert not any("keep_" in ln for ln in exclusion_lines), exclusion_lines
     assert any(".organise-rollback-1" in ln for ln in exclusion_lines), out
@@ -1371,10 +1371,10 @@ SRC = Path(ingest_mod.__file__).resolve().parent
 
 @pytest.fixture
 def root():
-    base_bug216_remedy_r1 = Path(rmx_sandbox.short_root("b216i")).resolve()
-    assert not any(seg.startswith(".") for seg in base_bug216_remedy_r1.parts[1:]), base_bug216_remedy_r1
-    yield base_bug216_remedy_r1
-    shutil.rmtree(base_bug216_remedy_r1)
+    base = Path(rmx_sandbox.short_root("b216i")).resolve()
+    assert not any(seg.startswith(".") for seg in base.parts[1:]), base
+    yield base
+    shutil.rmtree(base)
 
 
 def _spec(root: Path, *lines: str) -> Path:
@@ -1876,9 +1876,9 @@ finally:
 """
 
 
-def _old_src_bug216_remedy_r1(base_bug216_remedy_r1: Path) -> Path:
+def _old_src_bug216_remedy_r1(base: Path) -> Path:
     """`src/` at OLD_SHA, extracted from this checkout's history (read-only on the repo)."""
-    out = base_bug216_remedy_r1 / "oldsrc"
+    out = base / "oldsrc"
     out.mkdir()
     arch = subprocess.run(["git", "-C", str(REPO), "archive", OLD_SHA, "src"],
                           capture_output=True, check=True)
@@ -2746,10 +2746,10 @@ def base_bug216_remedy_r3():
     shutil.rmtree(b)
 
 
-def _diverged(base_bug216_remedy_r3: Path) -> "tuple[Path, Path]":
+def _diverged(base: Path) -> "tuple[Path, Path]":
     """(A_root, B_root): stores at `<X>/proj/.refmatrix` (partition `proj`), B a file copy of A."""
-    a_root = base_bug216_remedy_r3 / "A" / "proj" / ".refmatrix"
-    b_root = base_bug216_remedy_r3 / "B" / "proj" / ".refmatrix"
+    a_root = base / "A" / "proj" / ".refmatrix"
+    b_root = base / "B" / "proj" / ".refmatrix"
     _new_store_bug216_remedy_r1(a_root)
     return a_root, b_root
 
@@ -2765,9 +2765,9 @@ def _merge_bug216_remedy_r3(a_root: Path, b_root: Path, target: Path) -> dict:
     return merge_slots(a_root / "catalog.duckdb", b_root / "catalog.duckdb", target)
 
 
-def _store_on(target: Path, base_bug216_remedy_r3: Path, name: str) -> Store:
+def _store_on(target: Path, base: Path, name: str) -> Store:
     """A Store over a COPY of a merged catalog (read-only use)."""
-    root = base_bug216_remedy_r3 / name / "proj" / ".refmatrix"
+    root = base / name / "proj" / ".refmatrix"
     root.mkdir(parents=True)
     shutil.copy2(target, root / "catalog.duckdb")
     s = Store(root)
@@ -2778,12 +2778,12 @@ def _store_on(target: Path, base_bug216_remedy_r3: Path, name: str) -> Store:
 # ================================================================ S1
 
 
-def _term_slots(base_bug216_remedy_r3: Path) -> dict:
+def _term_slots(base: Path) -> dict:
     """bsd's probe: a base doc d0 mentions the term; after the copy, A adds `adoc` and B adds
     `bdoc`, each mentioning it, so the new entities collide on id and B's are moved. Both slots
     hold the `(proj, mentions)` fragment row."""
-    a_root, b_root = _diverged(base_bug216_remedy_r3)
-    src = base_bug216_remedy_r3 / "docs"
+    a_root, b_root = _diverged(base)
+    src = base / "docs"
     d0 = _write_bug216_remedy_r1(src, "d0.md", _gmd_bug216_remedy_r1("d0", f"The {TERM} sings.\n"))
     s = _open(a_root)
     try:
@@ -2847,11 +2847,11 @@ def test_s1_a_shared_fragment_row_keeps_b_bits_on_their_remapped_ids(base_bug216
 # ================================================================ M1 / M2
 
 
-def _memory_slots(base_bug216_remedy_r3: Path, n_moves: int = 2) -> dict:
+def _memory_slots(base: Path, n_moves: int = 2) -> dict:
     """Both slots diverge from one copy that already holds an embedded memory (`keep`), then
     each writes `n_moves` new memories: same ids, different names, so B's are moved. Every
     entity is marked embedded in its slot (the state a live store is in after `rmx embed`)."""
-    a_root, b_root = _diverged(base_bug216_remedy_r3)
+    a_root, b_root = _diverged(base)
     s = _open(a_root)
     try:
         keep = s.add_memory("keep", "an unmoved, embedded memory")
@@ -2894,9 +2894,9 @@ def test_m2_both_ids_of_every_move_are_requeued_for_embedding(base_bug216_remedy
 DIM = 4
 
 
-def _op_daemon(base_bug216_remedy_r3: Path, m: dict):
+def _op_daemon(base: Path, m: dict):
     from refmatrix import daemon as dm
-    droot = base_bug216_remedy_r3 / "D" / "proj" / ".refmatrix"
+    droot = base / "D" / "proj" / ".refmatrix"
     droot.mkdir(parents=True)
     shutil.copy2(m["a"] / "catalog.duckdb", droot / "catalog.A.duckdb")
     shutil.copy2(m["b"] / "catalog.duckdb", droot / "catalog.B.duckdb")
@@ -3027,9 +3027,9 @@ def _named(path: Path, sql: str) -> list:
 # ---------------------------------------------------------------- slot builders
 
 
-def _slot_roots(base_bug216_remedy_r4: Path) -> "tuple[Path, Path]":
-    a_root = base_bug216_remedy_r4 / "A" / "proj" / ".refmatrix"
-    b_root = base_bug216_remedy_r4 / "B" / "proj" / ".refmatrix"
+def _slot_roots(base: Path) -> "tuple[Path, Path]":
+    a_root = base / "A" / "proj" / ".refmatrix"
+    b_root = base / "B" / "proj" / ".refmatrix"
     _new_store_bug216_remedy_r1(a_root)
     s = _open(a_root)
     try:
@@ -3338,8 +3338,8 @@ def base_bug216_remedy_r5():
     shutil.rmtree(b)
 
 
-def _daemon_root(base_bug216_remedy_r5: Path, a_root: Path, b_root: Path) -> Path:
-    droot = base_bug216_remedy_r5 / "D" / "proj" / ".refmatrix"
+def _daemon_root(base: Path, a_root: Path, b_root: Path) -> Path:
+    droot = base / "D" / "proj" / ".refmatrix"
     droot.mkdir(parents=True)
     shutil.copy2(a_root / "catalog.duckdb", droot / "catalog.A.duckdb")
     shutil.copy2(b_root / "catalog.duckdb", droot / "catalog.B.duckdb")
@@ -4548,10 +4548,10 @@ def _gmd_bug241_r2_l112(doc_id: str, i: int) -> str:
             f"# {doc_id} {{#root}}\n\n## Part {i} {{#p{i}}}\n\nBody {i} about frobnication.\n")
 
 
-def _project(base_bug241_r2_l112: Path, cache: str, *, n_md: int = 3, extra: "dict | None" = None) -> Path:
+def _project(base: Path, cache: str, *, n_md: int = 3, extra: "dict | None" = None) -> Path:
     """A code+docs tree: one Python file, `n_md` GMD docs, `extra` ({relpath: str | bytes}) and
     the tldr cache named by `cache`."""
-    proj = base_bug241_r2_l112 / "proj"
+    proj = base / "proj"
     files = {"src/pkg/a.py": "def hello():\n    return bye()\n\n\ndef bye():\n    return 1\n"}
     for i in range(n_md):
         files[f"docs/d{i:02d}.md"] = _gmd_bug241_r2_l112(f"d{i:02d}", i)
@@ -4819,11 +4819,11 @@ def test_m1_the_gmd_pass_yields_per_doc_under_the_daemons_code_cadence(base_bug2
 # ---- M2 ---------------------------------------------------------------------------------
 
 
-def _run_job(base_bug241_r2_l112, *, patched: bool) -> dict:
+def _run_job(base, *, patched: bool) -> dict:
     """`rmx_ingest(path=<tree>)` through the verb on a real daemon; the finished job record.
     `patched`: the daemon is the patch script, whose GMD pass raises (task 31.1 R4)."""
     from refmatrix.verbs import VERBS
-    proj = _project(base_bug241_r2_l112, "metadata")
+    proj = _project(base, "metadata")
     root, env = _init(proj)
     proc = None
     if patched:
