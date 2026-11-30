@@ -67,6 +67,15 @@ merged, released and installed, and row 16's revision is approved. {#scope}
   L362's table in PROJECT_PROFILE `#agents`, the project-specifics guard reads packaged skills);
   verify green (1287 passed, 1 skipped); the lead read the diff. Waits for H1.c2's merge.
 - **Next, in order:**
+  0. **bug-398's 18 red tests first** (POP row 1b, L366): the merge of `123a3704` lowered
+     `MAX_LINE_CHARS` to 150 before its verify run ended (the user's call). `bug398-verify`
+     (log in `/Volumes/littlebig/refmatrix-bug398/workflow/review-output/`): 9 failed, 11 errors;
+     18 are fixtures sized for the 200 cap (`test_bug199_r2_remedy`, `test_bug199_repair_rewrites_index`
+     "precondition: the line has room"; `test_memory_index_layout` cut-link lines;
+     `test_memory_index_char_budget::test_char_budget_cuts_gists_first...` "the fixture must fit
+     whole at first"; `test_r3_one_parser...`); the 2 `test_gmd_lint_requires_version` failures are
+     bug-155's clone-only gate, same E at `332d3227`. Fix each fixture (check none is a real
+     regression), re-run the 11 memory_index importers + the nine guards, commit on master.
   1. bsd-h1c2 (re-dispatch from its brief's `#resume-point`): the one confirm of B3 on
      `5a68dac9`.
   2. On GO: build-h1c2 (re-dispatch from its brief's `#resume-point`) runs the verify set on the
