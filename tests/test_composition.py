@@ -32,7 +32,9 @@ FLAGS = Path(".claude") / "rmx-hooks.json"
 SHIPS = ("agents/fixrole.md", "rules/stack-fixlang.md", "rules/stack-fixlang-web.md",
          "skills/fixrole-fixlang/SKILL.md", "skills/fixrole-fixlang-web/SKILL.md",
          "skills/ch-test-engineer-fixlang/SKILL.md", "skills/guide-for-fixrole/SKILL.md",
-         "practices/fixture-practice/skills/practice-fixrole-skill/SKILL.md")
+         "practices/fixture-practice/skills/practice-fixrole-skill/SKILL.md",
+         # task-H1.c3 (#d9): the fixture practice's manifest and stance
+         "practices/fixture-practice/practice.md", "practices/fixture-practice/stance.md")
 # install-hooks with no user-level writes; never `--force` (a fresh sandbox has nothing to force)
 BASE = ("install-hooks", "--no-git", "--no-briefing", "--no-agent-env", "--no-search")
 # task-H1.c #d2 `LS_FILES_TIMEOUT_S` (10 s) and #d5 `PRELOAD_BUDGET_BYTES` (50,000): "a test knob"
@@ -181,6 +183,13 @@ def without_stamp(text: str) -> str:
     """`text` without its `metadata.installed_from` stamp line (task-H1.c D7)."""
     return "".join(ln for ln in text.splitlines(keepends=True)
                    if not ln.lstrip().startswith("installed_from:"))
+
+
+def without_stance(text: str) -> str:
+    """`text` with its generated stance region reduced to the core's marker (task-H1.c3 D11)."""
+    import re as _re
+    return _re.sub(_re.escape(iu.STANCE_BEGIN) + r".*?" + _re.escape(iu.STANCE_END),
+                   iu.STANCE_MARKER, text, flags=_re.S)
 
 
 def without_skills_line(text: str) -> str:
@@ -717,8 +726,9 @@ def test_agent_render(case, site, tmp_path, monkeypatch):
         text = agent(proj, "fixrole")
         assert skills_of(text) == FIXROLE_LIST, (
             f"fixrole's list is {skills_of(text)}; D3's order is {FIXROLE_LIST}")
-        assert without_skills_line(without_stamp(text)) == core, (
-            "the installed agent is not its core plus the one `skills:` line and the stamp")
+        assert without_skills_line(without_stamp(without_stance(text))) == core, (
+            "the installed agent is not its core plus the one `skills:` line, the stance and "
+            "the stamp")
         assert "installed_from:" in text, "task-H1.c D7: the installed agent carries no stamp"
         missing = [s for s in FIXROLE_LIST if not skill_file(proj, s).is_file()]
         assert not missing, f"listed skills not installed: {missing}"
@@ -731,7 +741,7 @@ def test_agent_render(case, site, tmp_path, monkeypatch):
         text = agent(proj, "ch-alignment")
         assert skills_of(text) is None, f"a role with no skill got a list: {skills_of(text)}"
         want = (site_templates(site) / "agents" / "ch-alignment.md").read_text(encoding="utf-8")
-        assert without_stamp(text) == want and "installed_from:" in text, (
+        assert without_stamp(without_stance(text)) == want and "installed_from:" in text, (
             "a role with no skill is not its core, byte for byte, plus its stamp (H1.c D7)")
     elif case == "hand-edited-list":
         p = proj / ".claude" / "agents" / "fixrole.md"
@@ -974,7 +984,7 @@ def test_overlay_skill(case, site, tmp_path, monkeypatch):
             encoding="utf-8")
         line = overlay_line("ch-test-engineer")
         assert line in core, f"the ch-test-engineer core lacks the canonical line {line!r}"
-        assert without_skills_line(without_stamp(text)) == core, (
+        assert without_skills_line(without_stamp(without_stance(text))) == core, (
             "the composed agent is not its core (canonical line unchanged) plus one `skills:` "
             "line and its stamp (H1.c D7)")
         assert skills_of(text)[-1] == "ch-test-engineer-local", skills_of(text)
@@ -1065,3 +1075,675 @@ def test_preload_budget(case, site, tmp_path):
                    for ln in hits), f"a body over 10,000 B is not printed:\n{out}"
     else:
         raise AssertionError(case)
+
+
+# ---- task-H1.c3: practice selection (#d10, AC-17) and the stance (#d11, AC-18) -------------
+
+FIXTURE_STANCE = "FIXTURE-PRACTICE-STANCE"
+STANCE_ROLES = ("fixrole", "ch-test-engineer")
+_TDD_UNITS = ("test-output-to-file", "no-skipped-groups", "commit-before-mutation")
+
+
+def compiled_doc(proj: Path) -> dict:
+    p = proj / iu.COMPILED
+    assert p.is_file(), f"no compiled file at {p}"
+    return json.loads(p.read_text(encoding="utf-8"))
+
+
+def compiled_ids(proj: Path) -> "set[str]":
+    return {u["id"] for u in compiled_doc(proj)["units"]}
+
+
+def compose_roles(proj: Path, practices, roles=STANCE_ROLES) -> None:
+    iu.compose_flags(proj, practices=practices,
+                     roster={"agents": list(roles), "commands": []})
+
+
+@pytest.mark.parametrize("case", ["fixture", "none", "local"])
+def test_practice_selection(case, site):
+    """AC-17 (#d10, #d14). `fixture`: the fixture practice selected, its units are compiled
+    (and tdd's are not), the compiled file records it with its source, `--check` prints it
+    with `packaged`. `none` (`practices: []`): no practice unit in the compiled file, no
+    stance in any file, `--check` prints `practice: none`. `local`: a local pack
+    (`.claude/practices/fixp/`) selected is compiled, printed as `local`, and `--check` runs
+    its fixtures (a planted failing fixture fails it, named). M17 (`[]` still compiling the
+    pack) fails `none`."""
+    root, proj = iu.sandbox()
+    repo(proj, MANIFEST)
+    practices = {"fixture": ["fixture-practice"], "none": [], "local": [iu.FIXP]}[case]
+    if case == "local":
+        iu.write_local_pack(proj)
+    compose_roles(proj, practices)
+    ok(apply(root, site), f"--apply with practices {practices}")
+    ids = compiled_ids(proj)
+    recorded = compiled_doc(proj).get("practices")
+    c = check(root, site)
+    out = iu.out_of(c)
+    assert c.returncode == 0, f"--check is not clean after --apply:\n{out}"
+    tdd_in = sorted(set(_TDD_UNITS) & ids)
+    if case == "fixture":
+        assert "practice-fixrole-skill" in ids, f"D10: fixture-practice is not compiled: {ids}"
+        assert not tdd_in, f"D10: tdd is compiled, not selected: {tdd_in}"
+        assert recorded == [{"name": "fixture-practice", "source": "packaged"}], (
+            f"D10: the compiled file does not record the active pack and its source: "
+            f"{recorded!r}")
+        assert iu.lines_with(out, "practice", "fixture-practice", "packaged"), (
+            f"D14: --check does not print the active practice with its source:\n{out}")
+        # AC-35 (bsd-h1c3-early S8): one line per empty slot, with its reason
+        for slot in ("test-run", "test-authoring", "proof", "completion"):
+            hit = iu.lines_with(out, "fixture-practice", f"slot {slot}", "a fixture practice")
+            assert len(hit) == 1, f"D14: no one empty-slot line for {slot}:\n{out}"
+    elif case == "none":
+        assert not tdd_in and "practice-fixrole-skill" not in ids, (
+            f"M17: `practices: []` still compiles practice units: {tdd_in}")
+        assert recorded == [], f"D10: the compiled file records {recorded!r} for []"
+        for rel, data in tree(proj).items():
+            text = data.decode("utf-8", errors="replace")
+            assert FIXTURE_STANCE not in text, f"D10: a stance in {rel} with practices []"
+            assert all(not (r or "").strip() for r in iu.stance_regions(text)), (
+                f"D10: a stance region with text in {rel} with practices []")
+        assert iu.lines_with(out, iu.PRACTICE_NONE), (
+            f"D14: --check does not print `{iu.PRACTICE_NONE}`:\n{out}")
+    else:
+        assert {"fixp-deny", "fixp-gate"} <= ids, f"D10: the local pack is not compiled: {ids}"
+        assert not tdd_in, f"D10: tdd is compiled, not selected: {tdd_in}"
+        assert recorded == [{"name": iu.FIXP, "source": "local"}], recorded
+        assert iu.lines_with(out, "practice", iu.FIXP, "local"), (
+            f"D14: --check does not print the local practice as local:\n{out}")
+        assert iu.lines_with(out, "fixp-deny", "fixtures"), (
+            f"D10: --check does not run the local pack's fixtures:\n{out}")
+        deny = proj / iu.LOCAL_PRACTICES / iu.FIXP / "triggers" / "fixp-deny.md"
+        deny.write_text(iu.unit_md("fixp-deny", iu.zap_deny(passes=("zapme --quiet",)),
+                                   iu.FIXP_DENY_TEXT), encoding="utf-8")
+        c = check(root, site)
+        out = iu.out_of(c)
+        assert c.returncode == 1, f"D10: a failing fixture of the local pack passed:\n{out}"
+        assert iu.lines_with(out, "FAILED", "fixp-deny"), (
+            f"D10: the failing fixture of fixp-deny is not named:\n{out}")
+
+
+_STANCE_CASES = ["pair", "no-pair", "no-file", "agent-edited", "claude-md-edited",
+                 # bsd-h1c3-early M3, S10 (AC-37), S1 (AC-28)
+                 "to-none", "backup-fails", "uncomposed-no-pair", "uncomposed-pair",
+                 "uncomposed-no-file"]
+_CLAUDE_HEAD = "# Fixture project {#root}\n\nThe project's own words.\n"
+_CLAUDE_TAIL = "\n## Later {#later}\n\nMore of the project's own words.\n"
+
+
+@pytest.mark.parametrize("case", _STANCE_CASES)
+def test_stance(case, site, tmp_path):
+    """AC-18 (#d11). The active practice's stance is rendered twice, as the same bytes: in
+    every rostered agent at its core's marker, and in `CLAUDE.md` between the marker pair.
+    `pair`: only the region changes. `no-pair`: the pair is inserted under the first heading,
+    after a backup of the old file. `no-file`: a `CLAUDE.md` is written. `agent-edited`,
+    `claude-md-edited`: either copy edited by hand fails `--check` (exit 1), naming the file;
+    an edit outside the region does not. M18 (the stance in the agents only) fails every
+    case."""
+    root, proj = iu.sandbox()
+    repo(proj, MANIFEST)
+    rmx_home = tmp_path / "rmxhome"
+    env = {"RMX_HOME": str(rmx_home)}
+    claude = proj / "CLAUDE.md"
+    if case.startswith("uncomposed-"):
+        return _stance_uncomposed(case, root, proj, site, env, rmx_home)
+    old = None
+    if case in ("no-pair", "backup-fails"):
+        old = _CLAUDE_HEAD + _CLAUDE_TAIL
+    elif case != "no-file":
+        old = (_CLAUDE_HEAD + "\n" + iu.STANCE_BEGIN + "\nan old stance\n" + iu.STANCE_END
+               + "\n" + _CLAUDE_TAIL)
+    if old is not None:
+        claude.write_text(old, encoding="utf-8")
+    compose_roles(proj, ["fixture-practice"])
+    if case == "backup-fails":
+        # AC-37 (S10): with `<RMX_HOME>/backups` a file the backup before the insert fails:
+        # --apply exits non-zero and CLAUDE.md is unchanged
+        rmx_home.mkdir(parents=True, exist_ok=True)
+        (rmx_home / "backups").write_text("not a directory\n")
+        r = apply(root, site, **env)
+        assert r.returncode != 0, f"AC-37: a failed backup was ignored:\n{iu.out_of(r)}"
+        assert claude.read_text(encoding="utf-8") == old, "AC-37: CLAUDE.md changed"
+        return
+    ok(apply(root, site, **env), "--apply with the fixture practice")
+    regions = {}
+    for role in STANCE_ROLES:
+        rel = f".claude/agents/{role}.md"
+        got = iu.stance_regions((proj / rel).read_text(encoding="utf-8"))
+        assert len(got) == 1 and got[0] and FIXTURE_STANCE in got[0], (
+            f"D11: {rel} does not hold the stance at its marker: {got!r}")
+        regions[rel] = got[0]
+    assert claude.is_file(), f"D11: no CLAUDE.md written ({case})"
+    text = claude.read_text(encoding="utf-8")
+    got = iu.stance_regions(text)
+    assert len(got) == 1 and got[0] and FIXTURE_STANCE in got[0], (
+        f"M18: CLAUDE.md does not hold the stance between its markers: {got!r}\n{text}")
+    regions["CLAUDE.md"] = got[0]
+    assert len(set(regions.values())) == 1, f"D11: the copies differ: {regions!r}"
+    if case == "pair":
+        b, e = old.index(iu.STANCE_BEGIN), old.index(iu.STANCE_END) + len(iu.STANCE_END)
+        nb, ne = text.index(iu.STANCE_BEGIN), text.index(iu.STANCE_END) + len(iu.STANCE_END)
+        assert (text[:nb], text[ne:]) == (old[:b], old[e:]), (
+            f"D11: --apply changed CLAUDE.md outside the region:\n{text}")
+    if case == "no-pair":
+        first = old.splitlines(keepends=True)[0]
+        assert text.startswith(first), f"D11: the first heading moved:\n{text}"
+        assert text.index(iu.STANCE_BEGIN) < text.index("The project's own words."), (
+            f"D11: the pair is not under the first heading:\n{text}")
+        assert "More of the project's own words." in text, text
+        saved = [p for p in (rmx_home / "backups" / "instructions").rglob("CLAUDE.md")]
+        assert saved and saved[0].read_text(encoding="utf-8") == old, (
+            f"D11: no backup of the old CLAUDE.md before the pair was inserted: {saved}")
+    c = check(root, site, **env)
+    assert c.returncode == 0, f"--check is not clean after --apply:\n{iu.out_of(c)}"
+    if case == "agent-edited":
+        p = proj / ".claude" / "agents" / "fixrole.md"
+        p.write_text(p.read_text(encoding="utf-8").replace(FIXTURE_STANCE, "MY-OWN-STANCE"),
+                     encoding="utf-8")
+        c = check(root, site, **env)
+        out = iu.out_of(c)
+        assert c.returncode == 1, f"D11: a hand-edited stance in an agent passed:\n{out}"
+        assert iu.lines_with(out, ".claude/agents/fixrole.md"), out
+    elif case == "to-none":
+        # M3: an active practice deselected (`[]`) empties both copies' regions
+        compose_roles(proj, [])
+        ok(apply(root, site, **env), "--apply with practices []")
+        assert all(not r.strip() for r in iu.stance_regions(claude.read_text())), (
+            f"M3: CLAUDE.md keeps the stance after `practices: []`:\n{claude.read_text()}")
+        for role in STANCE_ROLES:
+            text = (proj / ".claude" / "agents" / f"{role}.md").read_text()
+            assert FIXTURE_STANCE not in text, f"M3: {role} keeps the stance"
+        c = check(root, site, **env)
+        assert c.returncode == 0, iu.out_of(c)
+    elif case == "claude-md-edited":
+        claude.write_text(text.replace("More of the project's own words.", "Mine, edited."),
+                          encoding="utf-8")
+        c = check(root, site, **env)
+        assert c.returncode == 0, (
+            f"D11: an edit outside the region failed --check:\n{iu.out_of(c)}")
+        claude.write_text(claude.read_text(encoding="utf-8").replace(FIXTURE_STANCE,
+                                                                     "MY-OWN-STANCE"),
+                          encoding="utf-8")
+        c = check(root, site, **env)
+        out = iu.out_of(c)
+        assert c.returncode == 1, f"D11: a hand-edited stance in CLAUDE.md passed:\n{out}"
+        assert iu.lines_with(out, "CLAUDE.md"), out
+
+
+def _stance_uncomposed(case, root, proj, site, env, rmx_home) -> None:
+    """AC-28 (bsd-h1c3-early S1): an uncomposed project's CLAUDE.md is never touched. `--apply`
+    and `--apply --force` leave it byte-identical (no pair; a pair holding text; no file stays
+    absent), write no `backups/instructions/**/CLAUDE.md`, and `--check` prints no stance line;
+    the compiled file records the active packs (every packaged one) with `source: packaged`."""
+    claude = proj / "CLAUDE.md"
+    old = {"uncomposed-no-pair": _CLAUDE_HEAD + _CLAUDE_TAIL,
+           "uncomposed-pair": (_CLAUDE_HEAD + "\n" + iu.STANCE_BEGIN + "\nthe project's own "
+                               "words here\n" + iu.STANCE_END + "\n" + _CLAUDE_TAIL),
+           "uncomposed-no-file": None}[case]
+    if old is not None:
+        claude.write_text(old, encoding="utf-8")
+    for more in ((), ("--force",)):
+        ok(apply(root, site, *more, **env), f"uncomposed --apply {' '.join(more)}")
+        if old is None:
+            assert not claude.exists(), "AC-28: an uncomposed --apply wrote a CLAUDE.md"
+        else:
+            assert claude.read_text(encoding="utf-8") == old, (
+                f"AC-28: an uncomposed --apply {' '.join(more)} changed CLAUDE.md")
+    saved = list((rmx_home / "backups" / "instructions").rglob("CLAUDE.md"))
+    assert not saved, f"AC-28: an uncomposed --apply backed up CLAUDE.md: {saved}"
+    c = check(root, site, **env)
+    out = iu.out_of(c)
+    assert not [ln for ln in out.splitlines() if "CLAUDE.md" in ln and "stance" in ln], (
+        f"AC-28: an uncomposed --check prints a stance line:\n{out}")
+    recorded = compiled_doc(proj).get("practices")
+    assert recorded and all(x.get("source") == "packaged" for x in recorded), (
+        f"AC-28: the uncomposed compiled file does not record its packs as packaged: "
+        f"{recorded!r}")
+
+
+# ---- task-H1.c3 AC-38 (S11): every c3 line that names a command, followed ------------------
+#
+# The c3 lines are `practices.PRACTICE_LINES` (the class table, like B2's GIT_HOOK_LINES); each
+# class names the project kinds it prints in. A class whose line names `rmx ...` is planted in
+# each of those kinds and its command run literally; the line must turn current
+# (`stance-current`). In a kind it does not print in, the plant prints no line of the class.
+
+def _practice_line_re(template: str):
+    import re as _re
+    parts = _re.split(r"\{(\w+)\}", template)
+    return _re.compile("^" + "".join(_re.escape(x) if i % 2 == 0 else ".+?"
+                                     for i, x in enumerate(parts)) + "$")
+
+
+def _practice_classes_of(line: str) -> "list[str]":
+    from refmatrix import practices
+    return [c for c, (t, _k) in practices.PRACTICE_LINES.items()
+            if _practice_line_re(t).match(line)]
+
+
+def _routed_classes() -> "list[str]":
+    from refmatrix import practices
+    return [c for c, (t, _k) in practices.PRACTICE_LINES.items() if "`rmx " in t]
+
+
+def _plant_stance(cls: str, proj: Path) -> None:
+    claude = proj / "CLAUDE.md"
+    if cls == "stance-missing-file":
+        if claude.exists():
+            claude.unlink()
+    elif cls == "stance-no-pair":
+        claude.write_text(_CLAUDE_HEAD + _CLAUDE_TAIL, encoding="utf-8")
+    elif cls == "stance-differs":
+        assert claude.is_file(), "D11: --apply wrote no CLAUDE.md to plant an edit of its region"
+        text = claude.read_text(encoding="utf-8")
+        assert iu.STANCE_BEGIN in text, f"fixture: no stance pair to edit:\n{text}"
+        claude.write_text(text.replace(FIXTURE_STANCE, "MY-OWN-STANCE"), encoding="utf-8")
+    else:
+        pytest.fail(f"no plant for the practice line class {cls!r}: add one, so its hint is "
+                    "followed")
+
+
+def _practice_cases():
+    from refmatrix import practices
+    return [pytest.param(kind, cls, id=f"{kind}-{cls}")
+            for cls in _routed_classes() for kind in ("uncomposed", "composed")
+            if kind in practices.PRACTICE_LINES[cls][1] or kind == "uncomposed"]
+
+
+@pytest.mark.parametrize("kind,cls", _practice_cases())
+def test_every_practice_hint_works(kind, cls, site, tmp_path):
+    """AC-38 (bsd-h1c3-early S11; PATTERN hint-route-not-followed #class-fix-per-function).
+    Each class of `practices.PRACTICE_LINES` whose line names `rmx ...`, planted in each kind
+    the table names: `--check` prints exactly that class, every command it names is run
+    literally, and the line turns `stance-current`. In a kind the class does not print in
+    (uncomposed: CLAUDE.md is never touched, AC-28) the plant prints no line of the class."""
+    from refmatrix import practices
+    root, proj = iu.sandbox()
+    repo(proj, MANIFEST)
+    env = {"RMX_HOME": str(tmp_path / "rmxhome")}
+    if kind == "composed":
+        compose_roles(proj, ["fixture-practice"])
+    else:
+        write(proj, {"CLAUDE.md": _CLAUDE_HEAD + "\n" + iu.STANCE_BEGIN + "\n" + FIXTURE_STANCE
+                     + "\n" + iu.STANCE_END + "\n" + _CLAUDE_TAIL})
+    ok(apply(root, site, **env), f"the first --apply ({kind})")
+    _plant_stance(cls, proj)
+    c = check(root, site, **env)
+    out = iu.out_of(c)
+    hits = [ln for ln in out.splitlines() if cls in _practice_classes_of(ln)]
+    if kind not in practices.PRACTICE_LINES[cls][1]:
+        assert not hits, f"AC-28: the {cls} line prints in an {kind} project:\n{out}"
+        return
+    assert len(hits) == 1 and _practice_classes_of(hits[0]) == [cls], (
+        f"the {cls} plant did not print one {cls} line:\n{out}")
+    import re as _re
+    for cmd in _re.findall(r"`(rmx [^`]+)`", hits[0]):
+        args = cmd.split()[1:]
+        r = run(root, site, *args, timeout=180, **env)
+        assert r.returncode == 0, f"`{cmd}` failed:\n{iu.out_of(r)}"
+        after = iu.out_of(check(root, site, **env))
+        now = [ln for ln in after.splitlines() if _practice_classes_of(ln)
+               and _practice_classes_of(ln)[0].startswith("stance-")]
+        assert now and _practice_classes_of(now[0]) == ["stance-current"], (
+            f"AC-38: `{cmd}`, which the {cls} line names, left it:\n{hits[0]}\n---\n{now}")
+
+
+_PRACTICE_BYPASS = """
+def check(project_root, comp):
+    lines.append(practice_line("stance-current"))
+    lines.append("  out of sync CLAUDE.md: the practice stance region differs; run "
+                 "`rmx install-hooks --apply`")
+"""
+
+
+def _practice_bypasses(src: str) -> "list[str]":
+    """String literals outside `PRACTICE_LINES` (docstrings aside) that print a c3 line naming
+    a command: a literal naming `rmx ...` and the practice stance or a practice line."""
+    import ast as _ast
+    tree = _ast.parse(src)
+    inside: "set[int]" = set()
+    for n in _ast.walk(tree):
+        if isinstance(n, (_ast.Module, _ast.FunctionDef, _ast.AsyncFunctionDef, _ast.ClassDef)):
+            if n.body and isinstance(n.body[0], _ast.Expr) and isinstance(
+                    n.body[0].value, _ast.Constant):
+                inside.add(id(n.body[0].value))
+    for n in _ast.walk(tree):
+        if isinstance(n, _ast.Assign) and any(getattr(t, "id", None) == "PRACTICE_LINES"
+                                              for t in n.targets):
+            inside.update(id(x) for x in _ast.walk(n))
+        if isinstance(n, _ast.AnnAssign) and getattr(n.target, "id", None) == "PRACTICE_LINES":
+            inside.update(id(x) for x in _ast.walk(n))
+    bad = []
+    for n in _ast.walk(tree):
+        if id(n) in inside or not isinstance(n, _ast.Constant) or not isinstance(n.value, str):
+            continue
+        v = n.value
+        if "`rmx " in v and any(w in v for w in ("practice stance", "practice:", "practice  ")):
+            bad.append(f"line {n.lineno}: {v[:80]!r}")
+    return bad
+
+
+@pytest.mark.parametrize("case", ["source", "plant-bypass", "plant-class-without-plant"])
+def test_practice_hint_guard(case, tmp_path):
+    """AC-38's guard: no c3 line naming `rmx ...` is printed around `PRACTICE_LINES`
+    (compose.py, hooks.py, practices.py); the planted must-fail cases (a literal around the
+    table; a routed class with no plant) each fail."""
+    if case == "source":
+        bad = []
+        for m in ("compose.py", "hooks.py", "practices.py"):
+            bad += [f"{m}:{b}" for b in _practice_bypasses(
+                (iu.SRC / "refmatrix" / m).read_text())]
+        assert not bad, f"AC-38: a c3 line names a command around PRACTICE_LINES: {bad}"
+        return
+    if case == "plant-bypass":
+        assert _practice_bypasses(_PRACTICE_BYPASS), "the guard missed a line around the table"
+        return
+    with pytest.raises(pytest.fail.Exception):
+        _plant_stance("stance-no-such-class", tmp_path)
+
+
+# ---- H1.c3 AC-40 (bug-414): every install-path hint, followed ---------------------------------
+#
+# The install path's lines that name a command are `compose.INSTALL_LINES` (the class table, like
+# GIT_HOOK_LINES and PRACTICE_LINES), and the census ratchet
+# (`tests/test_hooks_reproducible.py::test_hint_census_ratchet`) fails a hint printed around it.
+# Each class is planted in each project kind the table names; `--check` (`--apply` for
+# `roster-none`, its own line) prints it for the planted file; every command it names is run
+# literally, and the file then prints no routed line. A route that names `--force` must need it
+# (the same command without it leaves the line); a route without it leaves the project's other
+# local edit as it was; a line that promises a backup or a removal is checked for it. The
+# `user-level` classes are followed by `test_every_user_level_hint_works`.
+
+_PKG = ".claude/skills/brief/SKILL.md"           # a packaged skill both kinds install
+_OTHER = ".claude/skills/self-audit/SKILL.md"    # the project's other local edit
+_OVERLAY_SKILL = ".claude/skills/ch-test-engineer-local/SKILL.md"
+_PRACTICE_SKILL = ".claude/skills/practice-fixrole-skill/SKILL.md"
+_APPLY_PRINTED = ("roster-none",)
+# the user-level classes and the USER_LEVEL_CLASSES entry whose case follows each
+_USER_LEVEL_OF = {"user-not-installed": "not installed", "user-out-of-sync": "out of sync",
+                  "user-stale": "stale", "user-local-edit": "local edit"}
+
+
+def _install_line_re(template: str):
+    import re as _re
+    parts = _re.split(r"\{(\w+)\}", template)
+    return _re.compile("^" + "".join(_re.escape(x) if i % 2 == 0 else ".*?"
+                                     for i, x in enumerate(parts)) + "$")
+
+
+def _install_classes_of(line: str) -> "list[str]":
+    from refmatrix import compose
+    return [c for c, (t, _k) in compose.INSTALL_LINES.items()
+            if _install_line_re(t).match(line)]
+
+
+def _install_hits(out: str, cls: "str | None", rel: "str | None") -> "list[str]":
+    """The lines of `out` of class `cls` (any routed class when None) about `rel` (any file when
+    None); a diff line is not a class line."""
+    hits = []
+    for ln in out.splitlines():
+        if ln.lstrip().startswith(("---", "+++", "@@")) or ln.startswith("      "):
+            continue
+        classes = _install_classes_of(ln)
+        if (classes and (cls is None or cls in classes)
+                and (rel is None or rel in ln)):
+            hits.append(ln)
+    return hits
+
+
+def _install_backups(env: dict) -> "list[Path]":
+    d = Path(env["RMX_HOME"]) / "backups" / "instructions"
+    return sorted(p for p in d.rglob("*") if p.is_file()) if d.is_dir() else []
+
+
+@pytest.fixture(scope="module")
+def no_units_site(tmp_path_factory) -> str:
+    """A release that ships no unit (so no tool-event unit): the sidecar's render is none."""
+    return iu.overlay_pythonpath(iu.build_overlay_site(
+        tmp_path_factory.mktemp("compose-site-nounits"), ships=(), strip_packaged=True))
+
+
+def _install_project(kind: str, cls: str, site: str, env: dict):
+    """(root, project) of `kind`, applied on `site`: the fixture stack detected; a composed one
+    rosters fixrole and ch-test-engineer (with an overlay) and the fixture practice, except on
+    the release with no unit (`sidecar-stale`), which ships neither fixrole nor the practice."""
+    root, proj = iu.sandbox()
+    repo(proj, MANIFEST)
+    if kind == "composed":
+        bare = cls == "sidecar-stale"
+        compose_roles(proj, [] if bare else ["fixture-practice"],
+                      roles=("ch-test-engineer",) if bare else STANCE_ROLES)
+        write(proj, {OVERLAY: OVERLAY_BODY})
+    ok(apply(root, site, **env), f"the first --apply ({kind}, {cls})")
+    return root, proj
+
+
+def _plant_install(cls: str, kind: str, proj: Path, site: str, tmp_path: Path):
+    """(the planted file's rel or None, its planted bytes or None, the site to check and follow
+    on) for one class of `compose.INSTALL_LINES`."""
+    def edit(rel: str, line: str) -> "tuple[str, bytes]":
+        f = proj / rel
+        assert f.is_file(), f"fixture: {rel} is not installed ({kind})"
+        f.write_text(f.read_text(encoding="utf-8").rstrip("\n") + f"\n{line}\n",
+                     encoding="utf-8")
+        return rel, f.read_bytes()
+    compiled = str(iu.COMPILED)
+    if cls == "generated-missing":
+        (proj / compiled).unlink()
+        return compiled, None, site
+    if cls == "generated-drift":
+        return (*edit(compiled, ""), site)
+    if cls == "sidecar-stale":
+        rel = ".claude/rmx-instructions.prefilter"
+        assert not (proj / rel).exists(), "fixture: the release with no unit wrote a sidecar"
+        (proj / rel).write_text("a stale pattern\n", encoding="utf-8")
+        return rel, None, site
+    if cls == "out-of-sync":
+        f = proj / _PKG
+        text = f.read_text(encoding="utf-8")
+        import re as _re
+        assert _re.search(r'(?m)^  installed_from: "[^"]+"$', text), f"fixture: no stamp:\n{text}"
+        f.write_text(_re.sub(r'(?m)^  installed_from: "[^"]+"$',
+                             '  installed_from: "0.0.1+000000000000"', text, count=1),
+                     encoding="utf-8")
+        return _PKG, None, site
+    if cls == "stale":
+        newer = iu.build_newer_site(tmp_path / "newer", "minor", rels=("skills/brief/SKILL.md",),
+                                    ships=SHIPS)
+        return _PKG, None, newer
+    if cls == "local-edit":
+        return (*edit(_PKG, "MY OWN LINE: a project's edit of a packaged skill."), site)
+    if cls == "detected-out-of-sync":
+        edit_flags(proj, lambda d: d["stacks"].__setitem__("detected", {}))
+        return "stacks.detected", None, site
+    if cls == "file-missing":
+        (proj / ".claude" / "agents" / "fixrole.md").unlink()
+        return ".claude/agents/fixrole.md", None, site
+    if cls == "overlay-out-of-sync":
+        (proj / OVERLAY).write_text(OVERLAY_BODY + "OVERLAY-EDIT-40: one more fact.\n",
+                                    encoding="utf-8")
+        return _OVERLAY_SKILL, None, site
+    if cls == "overlay-local-edit":
+        (proj / _OVERLAY_SKILL).write_text("my own notes, not the overlay's render\n",
+                                           encoding="utf-8")
+        return _OVERLAY_SKILL, (proj / _OVERLAY_SKILL).read_bytes(), site
+    if cls in ("orphan-stale", "orphan-edited"):
+        assert (proj / _PRACTICE_SKILL).is_file(), "fixture: the practice skill is not installed"
+        edit_flags(proj, lambda d: d.__setitem__("practices", []))
+        if cls == "orphan-edited":
+            return (*edit(_PRACTICE_SKILL, "MY OWN LINE in an orphan."), site)
+        return _PRACTICE_SKILL, None, site
+    if cls in ("roster-none", "roster-none-check"):
+        return None, None, site
+    if cls == "packaged-missing":
+        (proj / _PKG).unlink()
+        return _PKG, None, site
+    if cls == "core-drift":
+        rel = ".claude/agents/ch-bsd.md"
+        core = (site_templates(site) / "agents" / "ch-bsd.md").read_text(encoding="utf-8")
+        write(proj, {rel: core + "\nMY OWN LINE in a core.\n"})
+        return rel, (proj / rel).read_bytes(), site
+    if cls == "no-flags":
+        (proj / FLAGS).unlink()
+        # the settings leg's line, not the artifact leg's roster line, which names it too
+        return f"{FLAGS} —", None, site
+    pytest.fail(f"no plant for the install line class {cls!r}: add one, so its hint is "
+                "followed")
+
+
+def _observe(cls: str, root: Path, site: str, env: dict) -> str:
+    if cls in _APPLY_PRINTED:
+        return ok(apply(root, site, **env), "--apply (the observation)")
+    return iu.out_of(check(root, site, **env))
+
+
+def _follow_install(cls: str, root: Path, proj: Path, site: str, env: dict,
+                    rel: "str | None", planted: "bytes | None", line: str) -> None:
+    """Run every command `line` names, literally; then `rel` prints no routed line."""
+    import re as _re
+    hints = [h.split()[1:] for h in _re.findall(r"`(rmx [^`]+)`", line)]
+    assert hints, f"{cls}: the line names no command: {line}"
+    for args in hints:
+        shown = "rmx " + " ".join(args)
+        other = proj / _OTHER
+        if other.is_file():
+            other.write_text(other.read_text(encoding="utf-8").rstrip("\n")
+                             + "\nThe project's own line.\n", encoding="utf-8")
+        edited = other.read_bytes() if other.is_file() else None
+        if "--force" in args:
+            plain = [a for a in args if a != "--force"]
+            ok(run(root, site, *plain, timeout=180, **env), f"`rmx {' '.join(plain)}`")
+            still = _install_hits(_observe(cls, root, site, env), cls, rel)
+            assert still, (f"the {cls} line names `{shown}`, but `rmx {' '.join(plain)}` "
+                           f"already fixes it, and --force also replaces every other local "
+                           f"edit of the project:\n{line}")
+        before = _install_backups(env)
+        ok(run(root, site, *args, timeout=180, **env), f"`{shown}`")
+        after = _observe(cls, root, site, env)
+        left = _install_hits(after, cls if rel is None else None, rel)
+        assert not left, (f"AC-40: `{shown}`, which the {cls} line names, left it:\n{line}\n"
+                          f"---\n{left}")
+        if "removes it" in line:
+            assert not (proj / rel).exists(), f"`{shown}` did not remove {rel}"
+        if "backs it up" in line and planted is not None:
+            saved = [p for p in _install_backups(env) if p not in before
+                     and p.read_bytes() == planted]
+            assert saved, f"`{shown}` promised a backup of {rel}; none holds its bytes"
+        if "--force" not in args and edited is not None:
+            assert other.read_bytes() == edited, (
+                f"`{shown}` replaced the project's other local edit {_OTHER}")
+
+
+def _install_cases():
+    from refmatrix import compose
+    return [pytest.param(kind, cls, id=f"{kind}-{cls}")
+            for cls, (_t, kinds) in compose.INSTALL_LINES.items()
+            for kind in kinds if kind != "user-level"]
+
+
+def _home(site: str, base: Path):
+    """(home, env, run) of a home directory that is no project: `rmx` runs there with HOME and
+    RMX_HOME its own (as `_init_at_home`)."""
+    from tests import task21_1_support as h
+    home = base / "h1c3home"
+    home.mkdir()
+    env = h.clean_env(HOME=str(home), RMX_HOME=str(home / ".refmatrix"), REFMATRIX_ROOT=None,
+                      PYTHONPATH=site)
+
+    def run_home(*args):
+        return subprocess.run([h.rmx_bin(), *args], env=env, cwd=str(home),
+                              capture_output=True, text=True, timeout=180)
+    return home, run_home
+
+
+def _user_hooks(home: Path) -> "list[str]":
+    """The rmx hook commands in the user-level `~/.claude/settings.json`."""
+    p = home / ".claude" / "settings.json"
+    if not p.is_file():
+        return []
+    hooks = json.loads(p.read_text(encoding="utf-8")).get("hooks") or {}
+    return [hk.get("command", "") for entries in hooks.values() for e in entries
+            for hk in e.get("hooks", []) if "rmx " in hk.get("command", "")]
+
+
+def _home_hint_works(cls: str, site: str, tmp_path: Path) -> None:
+    """A `home` class: `rmx init` in a home directory that is no project is refused with the
+    line, and the route it names, run there literally, does what the line says: it installs
+    the user-level hooks (H1.c3 AC-40, after 29.5)."""
+    import re as _re
+    assert cls == "init-at-home", f"no plant for the home class {cls!r}: add one"
+    home, run_home = _home(site, tmp_path)
+    r = run_home("init")
+    out = (r.stdout or "") + (r.stderr or "")
+    assert r.returncode == 1, f"`rmx init` at home exited {r.returncode}:\n{out}"
+    hits = [ln.removeprefix("Error: ") for ln in out.splitlines()
+            if cls in _install_classes_of(ln.removeprefix("Error: "))]
+    assert len(hits) == 1, f"`rmx init` at home printed no {cls} line:\n{out}"
+    hints = [x.split()[1:] for x in _re.findall(r"`(rmx [^`]+)`", hits[0])]
+    assert hints, f"{cls}: the line names no command: {hits[0]}"
+    for args in hints:
+        r = run_home(*args)
+        ran = (r.stdout or "") + (r.stderr or "")
+        assert r.returncode == 0, f"`rmx {' '.join(args)}` failed:\n{ran}"
+        # the line's claim, checked as it is worded (user scope never merges into the
+        # user's settings by itself: `hooks._install_claude_hooks` prints the block)
+        if "installs the user-level hooks" in hits[0]:
+            assert _user_hooks(home), (
+                f"AC-40: `rmx {' '.join(args)}`, which the {cls} line names, installed no "
+                f"user-level hook:\n{hits[0]}\n---\n{ran}")
+        elif "prints the user-level hook block" in hits[0]:
+            assert "merge into ~/.claude/settings.json" in ran and "rmx " in ran, (
+                f"AC-40: `rmx {' '.join(args)}`, which the {cls} line names, printed no "
+                f"user-level hook block:\n{hits[0]}\n---\n{ran}")
+        else:
+            pytest.fail(f"the {cls} line makes no claim this test checks: {hits[0]}")
+
+
+@pytest.mark.parametrize("kind,cls", _install_cases())
+def test_every_install_hint_works(kind, cls, site, no_units_site, tmp_path):
+    """AC-40 (bug-414; PATTERN hint-route-not-followed #class-fix-per-function). Each class of
+    `compose.INSTALL_LINES`, planted in each project kind the table names: the plant prints
+    one line of the class about the planted file, and every command it names, run literally,
+    leaves the file with no routed line (`_follow_install`)."""
+    if kind == "home":
+        _home_hint_works(cls, site, tmp_path)
+        return
+    env = {"RMX_HOME": str(tmp_path / "rmxhome")}
+    first = no_units_site if cls == "sidecar-stale" else site
+    root, proj = _install_project(kind, cls, first, env)
+    rel, planted, follow = _plant_install(cls, kind, proj, first, tmp_path)
+    out = _observe(cls, root, follow, env)
+    hits = _install_hits(out, cls, rel)
+    assert len(hits) == 1, (f"the {cls} plant did not print one {cls} line about {rel} "
+                            f"({kind}):\n{out}")
+    assert cls in _install_classes_of(hits[0]), hits[0]
+    _follow_install(cls, root, proj, follow, env, rel, planted, hits[0])
+
+
+@pytest.mark.parametrize("case", ["user-level-delegated", "plant-class-without-plant",
+                                  "plant-unfollowed-route"])
+def test_install_hint_guard(case, site, tmp_path):
+    """AC-40's guard (the source side is the census ratchet). `user-level-delegated`: every
+    `user-level` class is one `test_every_user_level_hint_works` follows (USER_LEVEL_CLASSES),
+    and no other class is skipped. Planted must-fail cases: a class with no plant fails; a line
+    whose route does not fix its file (a hand-written overlay skill, plain `--apply` named)
+    fails `_follow_install`."""
+    from refmatrix import compose
+    if case == "user-level-delegated":
+        user = {c for c, (_t, k) in compose.INSTALL_LINES.items() if "user-level" in k}
+        assert user == set(_USER_LEVEL_OF), (user, set(_USER_LEVEL_OF))
+        assert {_USER_LEVEL_OF[c] for c in user} <= set(compose.USER_LEVEL_CLASSES)
+        assert all(k == ("user-level",) or "user-level" not in k
+                   for _t, k in compose.INSTALL_LINES.values())
+        return
+    if case == "plant-class-without-plant":
+        with pytest.raises(pytest.fail.Exception):
+            _plant_install("no-such-class", "composed", tmp_path, site, tmp_path)
+        return
+    env = {"RMX_HOME": str(tmp_path / "rmxhome")}
+    root, proj = _install_project("composed", "overlay-local-edit", site, env)
+    rel, planted, follow = _plant_install("overlay-local-edit", "composed", proj, site, tmp_path)
+    fake = (f"  out of sync {rel}: not the render of {OVERLAY} (edit the overlay, then run "
+            "`rmx install-hooks --apply`)")
+    with pytest.raises(AssertionError):
+        _follow_install("overlay-out-of-sync", root, proj, follow, env, rel, planted, fake)
+

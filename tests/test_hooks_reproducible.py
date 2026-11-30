@@ -942,8 +942,8 @@ _GIT_KINDS = ("uncomposed", "composed")
 _OTHER_EDIT = Path(".claude") / "skills" / "self-audit" / "SKILL.md"
 _HINT_RE = _re.compile(r"`(rmx [^`]+)`")
 _MARKED = "#!/usr/bin/env bash\n# refmatrix: {what}\nrmx sync >/dev/null 2>&1 || true\n"
-# bug-408: a composed project renders no commit-msg hook (hooks.install reads the uncomposed
-# artifacts), so the `missing` class cannot be planted there until H1.c3 fixes it
+
+
 def _git_line_re(template: str) -> "_re.Pattern":
     parts = _re.split(r"\{(\w+)\}", template)
     return _re.compile("^" + "".join(_re.escape(p) if i % 2 == 0 else ".+?"
@@ -1070,14 +1070,10 @@ def _follow(root: Path, proj: Path, env: dict, cls: str, rel: "str | None",
 
 
 def _git_cases():
-    out = []
-    for kind in _GIT_KINDS:
-        for cls in hooks_mod.GIT_HOOK_CLASSES:
-            marks = ()
-            if kind == "composed" and cls == "missing":
-                marks = pytest.mark.xfail(strict=True, reason="bug-408: composed, no commit-msg")
-            out.append(pytest.param(kind, cls, id=f"{kind}-{cls}", marks=marks))
-    return out
+    # H1.c3 AC-24 (bug-408): the composed `missing` case runs like every other (its strict
+    # xfail is gone with the fix)
+    return [pytest.param(kind, cls, id=f"{kind}-{cls}")
+            for kind in _GIT_KINDS for cls in hooks_mod.GIT_HOOK_CLASSES]
 
 
 @pytest.mark.parametrize("kind,cls", _git_cases())
@@ -1170,6 +1166,158 @@ def test_git_hook_hint_guard(case, tmp_path):
         with pytest.raises(AssertionError):
             _follow(root, proj, env, "unrendered-name", rel, planted, fake)
 
+
+
+# ---- H1.c3 AC-40 (bug-414): the hint census is a ratchet ------------------------------------
+#
+# PATTERN hint-route-not-followed `#census`: a function whose string literals name a
+# backtick-quoted `rmx <verb>` prints a hint, and a hint is a claim that a test follows (B2's
+# class fix). A hint lives in a class table that a derived test follows in every project kind
+# (`_HINT_TABLES`), or in one of today's untabled scopes (`_UNTABLED_HINTS`, measured on the
+# H1.c3 branch 2026-11-30: 103 of 107 scopes after 29.5's move; the install-hooks / init
+# functions the census named next were tabled in this task, `cli/ingest_cmds.py`'s `init` after
+# the move; `cli/admin_cmds.py`'s `install_hooks` holds only click help texts).
+# A hint added in any other scope fails; a listed scope that no longer prints one fails until
+# it is dropped from the list, so the list only shrinks. Docstrings are not hints.
+
+_CENSUS_HINT_RE = _re.compile(r"`rmx [a-z]")
+# {module:table}: the test that derives its cases from the table and follows every route
+_HINT_TABLES = {
+    "hooks.py:GIT_HOOK_LINES": "test_hooks_reproducible.py::test_every_git_hook_hint_works",
+    "practices.py:PRACTICE_LINES": "test_composition.py::test_every_practice_hint_works",
+    "compose.py:INSTALL_LINES": "test_composition.py::test_every_install_hint_works",
+    "compose.py:USER_ROUTES": (
+        "test_install_commands_user_level.py::test_every_user_level_hint_works"),
+}
+_UNTABLED_HINTS = {
+    "brief.py": ("render_gmd",),
+    "checks.py": ("load_checks",),
+    "cli/__init__.py": ("_bridge_wait_for_active_job", "_get_reader", "_read_store",
+        "_replica_read", "_replica_store", "_say_vector_delete_failures", "_store_rw"),
+    # click `help=` texts naming the commands its hooks run, never a remedy line
+    "cli/admin_cmds.py": ("install_hooks",),
+    "cli/catalog_cmds.py": ("derive_denotes_cmd", "derive_log", "partition_drop",
+        "partition_merge", "partition_rename", "rebuild", "repair_index", "replica_audit"),
+    "cli/daemon_cmds.py": ("_respawn", "_verify_relaunch", "daemon_launchctl_install",
+        "daemon_restart", "daemon_start", "daemon_status", "render_derive_warning"),
+    "cli/focus_cmds.py": ("_file_under_active_subject", "focus_context", "focus_subject",
+        "focus_subjects", "focus_summarize"),
+    "cli/graph_cmds.py": ("canon_find", "canon_siblings", "coref_link_cmd"),
+    "cli/grep_cmds.py": ("grep",),
+    "cli/hub_cmds.py": ("_require_hub", "_trailer", "curator_scan", "curator_status", "hub_pause",
+        "hub_start", "hub_status"),
+    "cli/ingest_cmds.py": ("_bail", "_sync_stale", "import_", "ingest_gmd"),
+    "cli/memory_cmds.py": ("memory_compile", "memory_get", "memory_recall", "memory_sync_disk"),
+    "cli/query_cmds.py": ("describe",),
+    "cli/search_cmds.py": ("context",),
+    "cli/session_cmds.py": ("session_launchctl_install",),
+    "cli/state_cmds.py": ("_precompact_hook", "recall_state", "save_state"),
+    "cli/vectors_cmds.py": ("embed_cmd",),
+    "compose.py": ("__init__",),
+    "consolidate.py": ("render_gmd",),
+    "context.py": ("render_text_spans",),
+    "daemon.py": ("_op_partition_merge", "_op_replica_merge", "_refuse_filesystem_ingest",
+        "refuse_unsupervised_start", "spawn_daemon_subprocess"),
+    "duckdb_catalog.py": ("CATALOG_DDL",),
+    "handoff.py": ("_focus_digest", "_latest_savestate", "_ss_index_graph"),  # 26.7, merged before this ratchet
+    "hooks.py": ("AGENT_BASHRC_SECTION", "CLAUDE_BRIEFING"),
+    "hub.py": ("run",),
+    "ingest.py": ("ingest_path",),
+    "ingest_gmd.py": ("render_memory_embed_line",),
+    "instructions.py": ("_read_table", "_with_check_text", "fire"),
+    "launchctl.py": ("_refuse_dev_tree", "check", "check_hub", "kickstart"),
+    "learn_switch.py": ("set_enabled",),
+    "mcp.py": ("_target_root",),
+    "memory_index.py": ("_assemble", "_render_entries", "ROUTES", "_tiered_body"),  # 26.7
+    "primer.py": ("build_primer",),
+    "search_hooks.py": ("GUARD_TEMPLATE", "REWRITER_TEMPLATE", "TEACH_TEMPLATE"),
+    "session_launchctl.py": ("check",),
+    "store.py": ("_note_vector_delete_failure", "link_cross_doc_coref"),
+    "taxonomy.py": ("tag_warnings",),
+    "upgrade.py": ("_default_restart", "dev_tree_message", "upgrade"),
+    "verbs.py": ("LEGACY_UNPAIRED", "MCP_ONLY", "_hub_rpc", "_local_id", "_resolve_concept_id",
+        "curate", "local_write", "memory", "snapshot_read"),
+}
+
+
+def _hint_scopes(source: str) -> "dict[str, list[int]]":
+    """{scope: [line, ...]} of every non-docstring string literal in `source` naming
+    `rmx <verb>` in backticks; the scope is the innermost function, or at module level the name
+    a constant is assigned to (a class table is one), else `<module>`."""
+    tree = _ast.parse(source)
+    docs = {id(n.body[0].value) for n in _ast.walk(tree)
+            if isinstance(n, (_ast.Module, _ast.ClassDef, _ast.FunctionDef,
+                              _ast.AsyncFunctionDef))
+            and n.body and isinstance(n.body[0], _ast.Expr)
+            and isinstance(n.body[0].value, _ast.Constant)}
+    out: "dict[str, list[int]]" = {}
+
+    def visit(node, scope):
+        for ch in _ast.iter_child_nodes(node):
+            s = scope
+            if isinstance(ch, (_ast.FunctionDef, _ast.AsyncFunctionDef)):
+                s = ch.name
+            elif scope == "<module>" and isinstance(ch, (_ast.Assign, _ast.AnnAssign)):
+                t = ch.targets[0] if isinstance(ch, _ast.Assign) else ch.target
+                s = t.id if isinstance(t, _ast.Name) else scope
+            if (isinstance(ch, _ast.Constant) and isinstance(ch.value, str)
+                    and id(ch) not in docs and _CENSUS_HINT_RE.search(ch.value)):
+                out.setdefault(s, []).append(ch.lineno)
+            visit(ch, s)
+    visit(tree, "<module>")
+    return out
+
+
+def _hint_census(sources: "dict[str, str]") -> "set[str]":
+    return {f"{m}:{s}" for m, src in sources.items() for s in _hint_scopes(src)}
+
+
+def _ratchet(found: "set[str]", untabled: "dict[str, tuple]") -> "tuple[list, list, list]":
+    """(new untabled scopes, listed scopes that print no hint, registered tables that hold
+    none)."""
+    allowed = {f"{m}:{f}" for m, fs in untabled.items() for f in fs}
+    return (sorted(found - allowed - set(_HINT_TABLES)), sorted(allowed - found),
+            sorted(set(_HINT_TABLES) - found))
+
+
+def _package_sources() -> "dict[str, str]":
+    src = _iu.SRC / "refmatrix"
+    return {p.relative_to(src).as_posix(): p.read_text(encoding="utf-8")
+            for p in sorted(src.rglob("*.py"))}
+
+
+@pytest.mark.parametrize("case", ["ratchet", "plant-new", "plant-gone", "plant-table-gone"])
+def test_hint_census_ratchet(case):
+    """AC-40 (bug-414). `ratchet`: every hint-printing scope of the package is a class table
+    or listed in `_UNTABLED_HINTS`, every listed scope still prints one, and every registered
+    table holds hints. Planted must-fail cases: a new function printing a hint is found; a
+    listed scope that prints none is found; a registered table that holds none is found."""
+    sources = _package_sources()
+    if case == "plant-new":
+        base, _gone, _t = _ratchet(_hint_census(sources), _UNTABLED_HINTS)
+        sources["hooks.py"] += ("\n\ndef _planted():\n"
+                                "    return 'run `rmx install-hooks --apply`'\n")
+        new, _gone, _t = _ratchet(_hint_census(sources), _UNTABLED_HINTS)
+        assert sorted(set(new) - set(base)) == ["hooks.py:_planted"], (
+            f"the ratchet missed a planted hint: {new}")
+        return
+    if case == "plant-gone":
+        untabled = {**_UNTABLED_HINTS, "hooks.py": ("_no_such_function",)}
+        _new, gone, _t = _ratchet(_hint_census(sources), untabled)
+        assert "hooks.py:_no_such_function" in gone, gone
+        return
+    if case == "plant-table-gone":
+        sources["hooks.py"] = sources["hooks.py"].replace("GIT_HOOK_LINES", "_RENAMED")
+        _new, _gone, tables = _ratchet(_hint_census(sources), _UNTABLED_HINTS)
+        assert "hooks.py:GIT_HOOK_LINES" in tables, tables
+        return
+    new, gone, tables = _ratchet(_hint_census(sources), _UNTABLED_HINTS)
+    assert not new, ("hint-printing functions outside a class table (PATTERN "
+                     "hint-route-not-followed #class-fix; table each, with a derived "
+                     "hint-following test): " + ", ".join(new))
+    assert not gone, ("listed in _UNTABLED_HINTS but printing no hint now (drop them, so the "
+                      "list only shrinks): " + ", ".join(gone))
+    assert not tables, "registered hint tables that hold no hint: " + ", ".join(tables)
 
 # ---- the fold of bsd-i1b1 r1: s-1 (no compiled file) and s-3 (a local unit at a packaged path)
 
@@ -1802,17 +1950,42 @@ def _forced_outside(source: str) -> "list[int]":
     return bad
 
 
-_CENSUS_CASES = ["writers", "writers-plant", "forced", "forced-plant", "unpreflighted"]
+_CENSUS_CASES = ["writers", "writers-plant", "forced", "forced-plant", "unpreflighted",
+                 "unpreflighted-orphan", "force-orphan", "force-target", "preflighted-read",
+                 "preflighted-read-plant"]
+
+
+def _preflighted_readers(source: str) -> "list[str]":
+    """Functions of compose.py that name `_PREFLIGHTED` other than its writer
+    (`preflight_targets`) and its one check (`_preflighted`, H1.c3 AC-41): a writer that reads
+    the set itself can skip the force it was checked under (bug-415)."""
+    import ast
+    out = []
+
+    def visit(node, fn):
+        for child in ast.iter_child_nodes(node):
+            name = child.name if isinstance(child, (ast.FunctionDef,
+                                                    ast.AsyncFunctionDef)) else fn
+            if (isinstance(child, ast.Name) and child.id == "_PREFLIGHTED"
+                    and fn not in ("<module>", "preflight_targets", "_preflighted")):
+                out.append(f"{fn}:{child.lineno}")
+            visit(child, name)
+    visit(ast.parse(source), "<module>")
+    return out
 
 
 @pytest.mark.parametrize("case", _CENSUS_CASES)
-def test_every_install_writer_is_preflighted(case, tmp_path):
+def test_every_install_writer_is_preflighted(case, tmp_path, monkeypatch):
     """B2's and B1's class checks (bug-392, bug-391). `writers`: each file-writing call in the
     install modules sits in a function `_WRITERS` names; `writers-plant`: a planted stray
     `write_bytes` in a new function is flagged. `forced`: every `Decision(..., backup=...)` is
     built in `compose._forced`; `forced-plant`: one built elsewhere is flagged.
     `unpreflighted`: `compose.place` refuses, by name and before writing, a target that no
-    preflight saw."""
+    preflight saw. H1.c3 AC-39 (bug-413): `unpreflighted-orphan`, the same for the orphan sweep
+    (`compose.remove_orphans`), so deleting its check fails a case. AC-41 (bug-415): a
+    preflight records a target or an orphan for the force it was checked under, so a skipped
+    local edit (`force-target`, a git hook) or edited orphan (`force-orphan`) is refused by a
+    later forced write in the same process, which no writability check or backup preceded."""
     src = _iu.SRC / "refmatrix"
     if case == "writers":
         bad = [f"{m}:{line} {call}() in {fn}" for m in _INSTALL_MODULES
@@ -1836,12 +2009,56 @@ def test_every_install_writer_is_preflighted(case, tmp_path):
             "\n\ndef _planted(d):\n    return Decision('write', d, '', backup=True)\n")
         assert _forced_outside(planted), "the forced-write check missed a planted Decision"
         return
+    if case == "preflighted-read":
+        bad = _preflighted_readers((src / "compose.py").read_text())
+        assert not bad, ("_PREFLIGHTED read outside compose._preflighted, the one check of "
+                         "the force a preflight covered (bug-415): " + ", ".join(bad))
+        return
+    if case == "preflighted-read-plant":
+        planted = (src / "compose.py").read_text() + (
+            "\n\ndef _planted(t):\n    return _key(t) in _PREFLIGHTED\n")
+        assert [r for r in _preflighted_readers(planted) if r.startswith("_planted:")], (
+            "the read check missed a planted reader")
+        return
     from refmatrix import compose
-    target = tmp_path / "never-preflighted.md"
+    if case == "unpreflighted":
+        target = tmp_path / "never-preflighted.md"
+        with pytest.raises(compose.WriteOutsidePreflight) as e:
+            compose.place(tmp_path, "never-preflighted.md", target, b"x", "packaged",
+                          apply=True, force=False)
+        assert "never-preflighted.md" in str(e.value) and not target.exists()
+        return
+    monkeypatch.setenv("RMX_HOME", str(tmp_path / "rmxhome"))
+    rel = ".claude/skills/gone-pack/SKILL.md"
+    target = tmp_path / rel
+    target.parent.mkdir(parents=True)
+    target.write_bytes(b"an edited orphan\n")
+    if case == "unpreflighted-orphan":
+        o = compose.Orphan(rel=rel, why="a pack file of a stack not selected", stale=True)
+        with pytest.raises(compose.WriteOutsidePreflight) as e:
+            compose.remove_orphans(tmp_path, [o], apply=True, force=False)
+        assert rel in str(e.value) and target.exists(), (
+            "bug-413: the orphan sweep removed an orphan no preflight saw")
+        return
+    if case == "force-orphan":
+        o = compose.Orphan(rel=rel, why="a pack file of a stack not selected", stale=False)
+        compose.preflight_targets(tmp_path, [], force=False, orphans=[o])
+        with pytest.raises(compose.WriteOutsidePreflight) as e:
+            compose.remove_orphans(tmp_path, [o], apply=True, force=True)
+        assert rel in str(e.value) and target.exists(), (
+            "bug-415: a forced sweep removed an edited orphan that a preflight without --force "
+            "skipped (no writability check, no backup before the first write)")
+        return
+    hook = tmp_path / ".git" / "hooks" / "post-commit"
+    hook.parent.mkdir(parents=True)
+    hook.write_bytes(b"#!/bin/sh\necho mine\n")
+    t = (".git/hooks/post-commit", hook, b"#!/bin/sh\necho generated\n", "githook")
+    compose.preflight_targets(tmp_path, [t], force=False)
     with pytest.raises(compose.WriteOutsidePreflight) as e:
-        compose.place(tmp_path, "never-preflighted.md", target, b"x", "packaged", apply=True,
-                      force=False)
-    assert "never-preflighted.md" in str(e.value) and not target.exists()
+        compose.place(tmp_path, *t, apply=True, force=True)
+    assert ".git/hooks/post-commit" in str(e.value) and b"mine" in hook.read_bytes(), (
+        "bug-415: a forced write replaced a local edit that a preflight without --force "
+        "skipped")
 
 
 def _stale_same_version(tmp_path: Path) -> None:
@@ -1871,3 +2088,133 @@ def _stale_same_version(tmp_path: Path) -> None:
     assert not [ln for ln in mine if "local edit" in ln], out
     r = _iu.rmx(root, *_c2_args(), **pp)
     assert r.returncode == 0 and "AN OLDER" not in f.read_text(encoding="utf-8"), _iu.out_of(r)
+
+
+# ---- H1.c3 AC-23..25 (bug-408): one commit-msg rule in every project kind ------------------
+#
+# task-I1.e D3: the generated `commit-msg` hook exists where the instructions option is on and
+# the compiled table holds a check. Until H1.c3 `install` read the compiled table from the
+# UNCOMPOSED render only (`artifacts`, None in a composed project) and the composed `--check`
+# leg passed no rule at all, so no composed project got the hook (the dev tree among them) and
+# `--check` never asked for it.
+
+_C408_KINDS = ("uncomposed", "composed-empty", "composed-all")
+
+
+def _c408_project(kind: str):
+    root, proj = _iu.sandbox()
+    _subprocess.run(["git", "init", "-q", str(proj)], check=True, capture_output=True,
+                    timeout=10)
+    if kind != "uncomposed":
+        (proj / ".claude").mkdir(parents=True, exist_ok=True)
+        roster = "all" if kind == "composed-all" else {"agents": [], "commands": []}
+        (proj / ".claude" / "rmx-hooks.json").write_text(json.dumps(
+            {"flags": {}, "roster": roster}) + "\n")
+    return root, proj
+
+
+@pytest.mark.parametrize("case", ["checks-on", "option-off", "init-then-instructions"])
+@pytest.mark.parametrize("kind", _C408_KINDS)
+def test_commit_msg_rendered_in_every_kind(kind, case):
+    """AC-23 (bug-408, render) and AC-24 (check). With a check compiled (this checkout ships
+    checks) and `--instructions` on, `install-hooks --apply` writes `.git/hooks/commit-msg` ==
+    `COMMIT_MSG_HOOK` in each kind, and `--check` then demands exactly it: removed, `--check`
+    exits 1 with the `missing` line. With the option off: no hook, and `--check` demands none.
+    `init-then-instructions`: `rmx init`, then `--apply --instructions ...`, writes it too.
+    Before H1.c3 both composed kinds fail: no hook is written."""
+    if case == "init-then-instructions" and kind != "uncomposed":
+        root, proj = _iu.sandbox()
+        _subprocess.run(["git", "init", "-q", str(proj)], check=True, capture_output=True,
+                        timeout=10)
+        if kind == "composed-empty":
+            (proj / ".claude").mkdir(parents=True, exist_ok=True)
+            (proj / ".claude" / "rmx-hooks.json").write_text(json.dumps(
+                {"flags": {}, "roster": {"agents": [], "commands": []}}) + "\n")
+        r = _iu.rmx(root, "init", timeout=240)
+        assert r.returncode == 0, _iu.out_of(r)[-2000:]
+        r = _iu.apply_checks(root)
+    elif case == "init-then-instructions":
+        root, proj = _iu.sandbox()
+        _subprocess.run(["git", "init", "-q", str(proj)], check=True, capture_output=True,
+                        timeout=10)
+        (proj / ".claude").mkdir(parents=True, exist_ok=True)
+        (proj / ".claude" / "rmx-hooks.json").write_text('{"flags": {}}\n')
+        r = _iu.rmx(root, "init", timeout=240)
+        assert r.returncode == 0, _iu.out_of(r)[-2000:]
+        r = _iu.apply_checks(root)
+    else:
+        root, proj = _c408_project(kind)
+        r = _iu.apply_checks(root) if case != "option-off" else _iu.apply(root, git=True)
+    assert r.returncode == 0, _iu.out_of(r)[-2000:]
+    hook = _iu.commit_msg_hook(proj)
+    if case == "option-off":
+        assert not hook.exists(), f"M6: a commit-msg hook was rendered with the option off ({kind})"
+        c = _iu.check(root)
+        assert not [ln for ln in _iu.out_of(c).splitlines()
+                    if "commit-msg" in ln and ln.lstrip().startswith("missing")], (
+            f"--check demands a commit-msg the render does not write ({kind}):\n{_iu.out_of(c)}")
+        return
+    assert hook.is_file(), (
+        f"bug-408: --apply --instructions wrote no commit-msg hook in a {kind} project though "
+        "a check is compiled and the option is on")
+    assert hook.read_text() == hooks_mod.COMMIT_MSG_HOOK, f"{kind}: not the generated hook"
+    c = _iu.check(root)
+    assert _iu.lines_with(_iu.out_of(c), "generated", ".git/hooks/commit-msg"), (
+        f"--check does not read the commit-msg hook generated ({kind}):\n{_iu.out_of(c)}")
+    hook.unlink()
+    c = _iu.check(root)
+    out = _iu.out_of(c)
+    assert c.returncode == 1 and [ln for ln in out.splitlines()
+                                  if ln.lstrip().startswith("missing") and "commit-msg" in ln], (
+        f"bug-408: --check does not demand the commit-msg --apply renders ({kind}):\n{out}")
+
+
+def _commit_msg_rule_problems(src: str) -> "list[str]":
+    """AC-25's guard over hooks.py: every `_check_git_hooks(...)` call names its `commit_msg`
+    (a leg that passes none is the composed leg's bug-408); every `wants_commit_msg(...)` call's
+    compiled argument is not the constant None or a conditional with a None branch (the shape
+    that read the uncomposed artifacts only)."""
+    tree = _ast.parse(src)
+    bad = []
+    for n in _ast.walk(tree):
+        if not isinstance(n, _ast.Call):
+            continue
+        name = getattr(n.func, "id", None)
+        if name == "_check_git_hooks" and not any(k.arg == "commit_msg" for k in n.keywords) \
+                and len(n.args) < 2:
+            bad.append(f"line {n.lineno}: _check_git_hooks with no commit_msg")
+        if name == "wants_commit_msg":
+            arg = n.args[2] if len(n.args) > 2 else next(
+                (k.value for k in n.keywords if k.arg == "compiled"), None)
+            if arg is None or (isinstance(arg, _ast.Constant) and arg.value is None) or (
+                    isinstance(arg, _ast.IfExp) and any(
+                        isinstance(x, _ast.Constant) and x.value is None
+                        for x in (arg.body, arg.orelse))):
+                bad.append(f"line {n.lineno}: wants_commit_msg with no compiled bytes of its "
+                           "kind")
+    return bad
+
+
+_COMMIT_MSG_PLANT = """
+def _check_artifacts(project_root):
+    if comp is not None:
+        ok_git, git_lines = _check_git_hooks(project_root)
+"""
+
+
+@pytest.mark.parametrize("case", ["source", "plant-composed-leg-no-input"])
+def test_commit_msg_one_rule(case):
+    """AC-25 (bug-408, the class). `source`: every git-hook leg of hooks.py (install, the
+    uncomposed and the composed `--check`) decides the commit-msg hook through
+    `wants_commit_msg` with the compiled bytes of its kind. The planted must-fail: the composed
+    leg calling `_check_git_hooks(project_root)` with no input is flagged."""
+    if case == "source":
+        src = (_iu.SRC / "refmatrix" / "hooks.py").read_text()
+        bad = _commit_msg_rule_problems(src)
+        assert not bad, f"bug-408: a git-hook leg decides commit-msg on no compiled bytes: {bad}"
+        assert "def compiled_of(" in src, (
+            "bug-408: no one function gives install the compiled bytes of its kind")
+        return
+    assert _commit_msg_rule_problems(_COMMIT_MSG_PLANT), (
+        "the guard missed a composed leg with no commit_msg input")
+

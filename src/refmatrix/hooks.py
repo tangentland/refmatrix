@@ -200,6 +200,26 @@ exec rmx rules check --on auto --message "$1"
 GENERATED_GIT_HOOKS: dict[str, str] = {**GIT_HOOK_SCRIPTS, "commit-msg": COMMIT_MSG_HOOK}
 
 
+def _recorded_hooks(project_root: Path) -> dict:
+    """The managed hook block under the recorded flags (what `--check` compares), for D14's
+    "announced" (bsd-h1c3-early S2: judged on the rendered config); {} when it cannot be
+    rendered (the settings leg names why)."""
+    fp = Path(project_root) / FLAGS_FILE
+    try:
+        flags = json.loads(fp.read_text()).get("flags") or {}
+        return render_managed(Path(project_root), flags)["hooks"]
+    except (OSError, ValueError, AttributeError):
+        return {}
+
+
+def compiled_of(artifacts: "dict[str, bytes] | None", composed) -> "bytes | None":
+    """The compiled table an install renders, in either project kind (bug-408): a composed
+    project's `compose.render(...).compiled`, an uncomposed one's from `render_artifacts`."""
+    if composed is not None:
+        return composed.compiled
+    return artifacts.get(_compiled_rel()) if artifacts is not None else None
+
+
 def wants_commit_msg(project_root: Path, instructions: "list[str] | None",
                      compiled: "bytes | None") -> bool:
     """D3's render rule: the `commit-msg` hook exists only where the `instructions` option is
@@ -1012,9 +1032,11 @@ def install(
 
     want_msg = False
     if git:
-        want_msg = wants_commit_msg(
-            project_root, instructions,
-            artifacts.get(_compiled_rel()) if artifacts is not None else None)
+        # bug-408 (H1.c3 AC-23..25): the compiled bytes of THIS project's kind; the composed
+        # path's were never read (`artifacts` is None there), so no composed project got a
+        # commit-msg hook
+        want_msg = wants_commit_msg(project_root, instructions,
+                                    compiled_of(artifacts, composed))
     if apply:
         # task-H1.c D8: the git hooks and the briefing are checked and backed up with the
         # artifacts above, before any file is written, so a failed backup replaces nothing
@@ -1056,9 +1078,21 @@ def install(
                                      apply=apply, force=force))
     if composed is not None:
         out.extend(_install_composed(project_root, composed, apply=apply, force=force))
+        from rich.markup import escape
+
+        from refmatrix import practices as practices_mod
+        if composed.layers.practice is not None:
+            out += [escape(ln.strip()) for ln in composed.layers.practice.lines(composed=True)]
+        if not composed.comp.practices:
+            block = (render_managed(project_root, dict(
+                claude=claude, memory_hooks=memory_hooks, primer=primer,
+                scan_prompt=scan_prompt, search=search, **hook_opts,
+                **({"instructions": list(instructions)} if instructions else {})))["hooks"]
+                if scope == "project" else {})
+            if not practices_mod.announced(block):
+                out.append(escape(practices_mod.practice_line("not-announced").strip()))
     elif artifacts is not None:
-        out.append(f"roster: none recorded in {FLAGS_FILE}; agents and commands are not "
-                   "composed (`rmx install-hooks --apply --roster all` composes them)")
+        out.append(compose.install_line("roster-none", flags=FLAGS_FILE))
         out.extend(_install_artifacts(project_root, artifacts, apply=apply, force=force))
     if apply and scope == "project":
         record_flags(project_root, dict(claude=claude, memory_hooks=memory_hooks,
@@ -1123,8 +1157,7 @@ def install_composition(project_root: Path, *, roster: "str | None", apply: bool
     project_root = Path(project_root).resolve()
     comp = compose.load(project_root, roster)
     if comp is None:
-        return [f"roster: none recorded in {FLAGS_FILE}; agents and commands are not composed "
-                "(`rmx install-hooks --apply --roster all` composes them)"]
+        return [compose.install_line("roster-none", flags=FLAGS_FILE)]
     composed = compose.render(project_root, comp)
     out = _install_composed(project_root, composed, apply=apply, force=force)
     if apply:
@@ -1295,8 +1328,8 @@ def check(project_root: Path) -> "tuple[bool, str]":
     project_root = Path(project_root)
     fp = project_root / FLAGS_FILE
     if not fp.exists():
-        return False, (f"no {fp} — run `rmx install-hooks --apply` "
-                       "(this records the generator flags --check needs)")
+        from refmatrix import compose
+        return False, compose.install_line("no-flags", rel=str(fp))
     try:
         flags = json.loads(fp.read_text()).get("flags") or {}
     except json.JSONDecodeError as e:
@@ -1589,9 +1622,7 @@ def _check_agents_and_commands(project_root: Path) -> list[str]:
             if cls == "generated":
                 lines.append(f"  generated {rel}")
             else:
-                lines.append(f"  drift     {rel} differs from its template (an uncomposed "
-                             "project: printed, not failed; `rmx init --force` backs it up, "
-                             "then replaces it):")
+                lines.append(compose.install_line("core-drift", rel=rel))
                 lines += _diff_lines(rel, want, text)
     lines += compose.user_level_lines(init_agents.USER_LEVEL_COMMANDS, composed=False)
     return lines
@@ -1604,7 +1635,8 @@ def check_artifacts(project_root: Path) -> "tuple[bool, str]":
     try:
         return _check_artifacts(project_root)
     except instructions.VersionsUnreadable as e:
-        _, git_lines = _check_git_hooks(project_root)
+        # nothing was rendered, so no commit-msg is demanded (the refusal fails --check)
+        _, git_lines = _check_git_hooks(project_root, commit_msg=False)
         return False, "\n".join(["instruction artifacts:", f"  refused   {e}"] + git_lines)
 
 
@@ -1621,18 +1653,27 @@ def _check_artifacts(project_root: Path) -> "tuple[bool, str]":
     except compose.ComposeAtHome as e:
         return False, "\n".join(["instruction artifacts:", f"  refused   {e}"])
     except compose.ComposeRefused as e:
-        _, git_lines = _check_git_hooks(project_root)
+        # nothing was rendered, so no commit-msg is demanded (the refusal fails --check)
+        _, git_lines = _check_git_hooks(project_root, commit_msg=False)
         return False, "\n".join(["instruction artifacts:"]
                                 + [f"  refused   {p}" for p in e.problems] + git_lines)
+    try:
+        recorded = recorded_instructions(project_root)
+    except ValueError:
+        recorded = None                 # `check` (the settings leg) names the unreadable file
     if comp is not None:
         # task-H1.c D3: a composed project's legs (agents and commands fail here, D1)
-        ok_c, lines_c = compose.check(project_root, comp)
-        ok_git, git_lines = _check_git_hooks(project_root)
+        rendered: dict = {}
+        ok_c, lines_c = compose.check(project_root, comp, out=rendered,
+                                      announce_hooks=_recorded_hooks(project_root))
+        # bug-408: the composed render's compiled bytes decide the commit-msg hook, as they do
+        # for `--apply` (one rule, `wants_commit_msg`, at every site)
+        ok_git, git_lines = _check_git_hooks(
+            project_root, commit_msg=wants_commit_msg(project_root, recorded,
+                                                      rendered.get("compiled")))
         return ok_c and ok_git, "\n".join(["instruction artifacts:"] + lines_c + git_lines)
     ok = True
-    lines = ["instruction artifacts:",
-             f"  roster    none recorded in {FLAGS_FILE}: agents and commands are not composed "
-             "(`rmx install-hooks --apply --roster all` composes them)"]
+    lines = ["instruction artifacts:", compose.install_line("roster-none-check", flags=FLAGS_FILE)]
     layers = instructions.load_layers(project_root)
     compiled: "bytes | None" = None
     try:
@@ -1640,6 +1681,9 @@ def _check_artifacts(project_root: Path) -> "tuple[bool, str]":
     except instructions.CompileRefused as e:
         ok = False
         lines += [f"  refused   {err}" for err in e.errors]
+    if layers.practice is not None:
+        # task-H1.c3 D14: the active packs (every packaged one here) and what they did
+        lines += layers.practice.lines(composed=False)
     # the compiled file
     crel = instructions.COMPILED_REL
     cpath = project_root / crel
@@ -1651,7 +1695,7 @@ def _check_artifacts(project_root: Path) -> "tuple[bool, str]":
             lines.append(f"  generated {crel} (0 units: not written, none needed)")
         elif not cpath.exists():
             ok = False
-            lines.append(f"  missing   {crel}: run `rmx install-hooks --apply` to write it")
+            lines.append(compose.install_line("generated-missing", rel=crel))
         else:
             try:
                 have = cpath.read_bytes()
@@ -1663,8 +1707,7 @@ def _check_artifacts(project_root: Path) -> "tuple[bool, str]":
                     lines.append(f"  generated {crel} ({n_units} unit(s))")
                 else:
                     ok = False
-                    lines.append(f"  drift     {crel} is out of sync with its units: run "
-                                 "`rmx install-hooks --apply`")
+                    lines.append(compose.install_line("generated-drift", rel=crel))
     # the dispatcher's prefilter sidecar (task-I1.b3 #d2): equal to its render, absent when
     # the render has none
     if compiled is not None:
@@ -1681,8 +1724,7 @@ def _check_artifacts(project_root: Path) -> "tuple[bool, str]":
         target = project_root / pf.installed
         if not target.exists():
             ok = False
-            lines.append(f"  missing   {pf.installed}: a packaged file; run "
-                         "`rmx install-hooks --apply`")
+            lines.append(compose.install_line("packaged-missing", rel=pf.installed))
             continue
         text, err = _read_text(target)
         if text is None:
@@ -1721,10 +1763,6 @@ def _check_artifacts(project_root: Path) -> "tuple[bool, str]":
             lines.append(f"  fixture FAILED {lf.unit.id} {r.side}[{r.index}] ({lf.where}): "
                          f"{r.reason}")
     lines += _check_agents_and_commands(project_root)
-    try:
-        recorded = recorded_instructions(project_root)
-    except ValueError:
-        recorded = None                 # `check` (the settings leg) names the unreadable file
     ok_git, git_lines = _check_git_hooks(project_root,
                                          commit_msg=wants_commit_msg(project_root, recorded,
                                                                      compiled))
@@ -1737,7 +1775,7 @@ def check_sidecar(project_root: Path, compiled: bytes) -> "tuple[bool, list[str]
     """The dispatcher's prefilter sidecar (task-I1.b3 #d2) against its render from `compiled`:
     equal, or absent when the render has none. Both `--check` paths call it (the composed one
     since the H1.c1 merge of I1.c)."""
-    from refmatrix import instructions
+    from refmatrix import compose, instructions
     srel = instructions.SIDECAR_REL
     spath = Path(project_root) / srel
     want_side = instructions.render_sidecar(compiled)
@@ -1748,14 +1786,12 @@ def check_sidecar(project_root: Path, compiled: bytes) -> "tuple[bool, list[str]
     if want_side is None and have_side is None:
         return True, []
     if want_side is None:
-        return False, [f"  drift     {srel}: no unit delivers on a tool event, so it is "
-                       "stale: run `rmx install-hooks --apply`"]
+        return False, [compose.install_line("sidecar-stale", rel=srel)]
     if have_side is None:
-        return False, [f"  missing   {srel}: run `rmx install-hooks --apply` to write it"]
+        return False, [compose.install_line("generated-missing", rel=srel)]
     if have_side == want_side:
         return True, [f"  generated {srel}"]
-    return False, [f"  drift     {srel} is out of sync with its units: run "
-                   "`rmx install-hooks --apply`"]
+    return False, [compose.install_line("generated-drift", rel=srel)]
 
 
 class CheckReport(NamedTuple):

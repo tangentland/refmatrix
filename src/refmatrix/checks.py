@@ -284,6 +284,29 @@ def check_timeout_s() -> float:
 
 # ---- running them ------------------------------------------------------------------------------
 
+# task-H1.c3 D12: a practice check whose project amendment's exception test exited 0
+SKIPPED = "skipped"
+
+
+def _exception(e: dict, ctx: "Context", env: dict, limit: float) -> "str | None":
+    """Run `e`'s exception test (a project's `rel: amends` of a practice check, task-H1.c3
+    D12) and return why the check is skipped, or None when it runs: the test exited non-zero,
+    could not start, or was stopped at the check's own bound (an exception that cannot answer
+    never skips a check)."""
+    exc = e.get("exception")
+    if not isinstance(exc, dict) or not isinstance(exc.get("run"), str):
+        return None
+    try:
+        r = subprocess.run(["/bin/sh", "-c", exc["run"]], cwd=str(ctx.repo), env=env,
+                           stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                           stderr=subprocess.DEVNULL, timeout=limit, start_new_session=True)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    if r.returncode != 0:
+        return None
+    return f"its exception test ({exc.get('by') or 'the project'}'s amendment) exited 0"
+
+
 @dataclass
 class Result:
     """One check's verdict: `outcome` is `pass`, `fail` or `could not run`; `why` says what
@@ -307,11 +330,16 @@ class Report:
 
     @property
     def failed(self) -> "list[Result]":
-        return [r for r in self.results if r.outcome != "pass"]
+        return [r for r in self.results if r.outcome not in ("pass", SKIPPED)]
+
+    @property
+    def skipped(self) -> "list[Result]":
+        return [r for r in self.results if r.outcome == SKIPPED]
 
     def as_dict(self) -> dict:
         return {"event": self.event, "ran": len(self.results), "next": self.next,
                 "passed": [r.id for r in self.results if r.outcome == "pass"],
+                "skipped": [{"id": r.id, "on": r.on, "why": r.why} for r in self.skipped],
                 "failed": [{"id": r.id, "on": r.on, "outcome": r.outcome, "why": r.why,
                             "text": r.text, "stderr": r.stderr,
                             "seconds": round(r.seconds, 3)} for r in self.failed]}
@@ -360,6 +388,11 @@ def run_checks(entries: "list[dict]", ctx: Context, *,
             err = Path(tmp) / f"{i}.err"
             res = Result(id=e["id"], sha=e.get("sha"), on=e["on"], text=str(e.get("text") or ""),
                          outcome="pass")
+            why = _exception(e, ctx, env, max(end - time.monotonic(), 0.1))
+            if why is not None:
+                res.outcome, res.why = SKIPPED, why
+                rep.results.append(res)
+                continue
             try:
                 with err.open("wb") as ef:
                     # stdout joins stderr: a check that says why on stdout (bsd-tally.py)
@@ -409,9 +442,13 @@ def format_report(rep: Report, *, where: str = "") -> "list[str]":
     lines; a one-line pass summary when nothing failed."""
     if not rep.results:
         return [f"rmx rules check: no checks for {rep.event}{where}"]
+    # task-H1.c3 D12: each skip is printed with its reason, and counted
+    out = [f"rmx rules check: {r.id} skipped ({r.on} check, {rep.event}{where}): {r.why}"
+           for r in rep.skipped]
+    n_skip = f", {len(rep.skipped)} skipped" if rep.skipped else ""
     if not rep.failed:
-        return [f"rmx rules check: {len(rep.results)} check(s) for {rep.event}{where} passed"]
-    out = []
+        ran = len(rep.results) - len(rep.skipped)
+        return out + [f"rmx rules check: {ran} check(s) for {rep.event}{where} passed{n_skip}"]
     for r in rep.failed:
         out.append(f"rmx rules check: {r.id} {r.outcome} ({r.on} check, {rep.event}{where}): "
                    f"{r.why}")
@@ -419,7 +456,7 @@ def format_report(rep: Report, *, where: str = "") -> "list[str]":
         if r.stderr:
             out += [f"  | {ln}" for ln in r.stderr.splitlines()]
     out.append(f"rmx rules check: {len(rep.failed)} of {len(rep.results)} check(s) for "
-               f"{rep.event}{where} did not pass")
+               f"{rep.event}{where} did not pass{n_skip}")
     if rep.next:
         out.append(f"rmx rules check: {rep.next}")
     return out

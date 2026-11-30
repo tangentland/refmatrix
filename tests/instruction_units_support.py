@@ -258,6 +258,7 @@ def build_overlay_site(dest: Path,
         if not init.exists():
             init.write_text("")
         shutil.copyfile(PACKAGED_SAMPLE / rel, target)
+    cohere_packs(pkg / "templates")
     pp = overlay_pythonpath(dest)
     r = subprocess.run([sys.executable, "-c", "import refmatrix; print(refmatrix.__file__)"],
                        env=h.clean_env(PYTHONPATH=pp), capture_output=True, text=True,
@@ -267,6 +268,39 @@ def build_overlay_site(dest: Path,
     if probes_off:
         _assert_probes_off(pp)
     return Path(dest)
+
+
+def cohere_packs(templates: Path) -> None:
+    """Keep each packaged practice manifest of a fixture release (`templates/practices/*/`)
+    true to the units the release still ships (task-H1.c3 D9): a site that removes unit files
+    (`build_no_unit_site`, `build_no_check_site`) would otherwise ship a manifest naming units
+    it does not hold, which the slot contract refuses. A slot whose units are all gone becomes
+    `"none: not shipped in this fixture release"`."""
+    for man in sorted(Path(templates).glob("practices/*/practice.md")):
+        text = man.read_text(encoding="utf-8")
+        head, sep, body = text[4:].partition("\n---\n")
+        fm = yaml.safe_load(head) or {}
+        slots = (fm.get("practice") or {}).get("slots")
+        if not isinstance(slots, dict):
+            continue
+        ids = set()
+        for f in man.parent.rglob("*.md"):
+            if f.name in ("practice.md", "stance.md"):
+                continue
+            ufm, _ = frontmatter_of(f.read_text(encoding="utf-8"))
+            if isinstance(ufm.get("unit"), dict):
+                ids.add(ufm.get("id"))
+        changed = False
+        for slot, v in list(slots.items()):
+            if isinstance(v, list):
+                kept = [x for x in v if x in ids]
+                if kept != v:
+                    changed = True
+                    slots[slot] = kept or "none: not shipped in this fixture release"
+        if not changed:
+            continue                    # a release that ships the whole pack keeps its bytes
+        man.write_text("---\n" + yaml.safe_dump(fm, sort_keys=False, allow_unicode=True)
+                       + "---\n" + body, encoding="utf-8")
 
 
 def overlay_pythonpath(site: Path) -> str:
@@ -1145,6 +1179,7 @@ def build_no_unit_site(dest: Path, ships: "tuple[str, ...]" = (), *,
         if not init.exists():
             init.write_text("")
         shutil.copyfile(PACKAGED_SAMPLE / rel, target)
+    cohere_packs(t)
     pp = overlay_pythonpath(dest)
     r = subprocess.run([sys.executable, "-c",
                         "import refmatrix, refmatrix.instructions as i; "
@@ -1292,6 +1327,7 @@ def build_no_check_site(dest: Path) -> Path:
     t = pkg / "templates"
     for p in list((t / "checks").glob("**/*.md")) + list(t.glob("practices/*/checks/**/*.md")):
         p.unlink()
+    cohere_packs(t)
     pp = overlay_pythonpath(dest)
     r = subprocess.run([sys.executable, "-c", "import refmatrix; print(refmatrix.__file__)"],
                        env=h.clean_env(PYTHONPATH=pp), capture_output=True, text=True,
@@ -1489,12 +1525,13 @@ def newer_pair(rel: str, part: str) -> str:
 
 def build_newer_site(dest: Path, part: str,
                      rels: "tuple[str, ...]" = tuple(r for _, r in CLASS_FILES.values())
-                     + (USER_LEVEL_FILE,)) -> str:
+                     + (USER_LEVEL_FILE,), *, ships: "tuple[str, ...]" = ()) -> str:
     """The child PYTHONPATH of a refmatrix that ships each of `rels` (paths under templates/)
     bumped at `part` above its own version (`version_above`, `bump`), its rows appended by the
-    real script."""
+    real script; `ships` as `build_overlay_site` (the fixture files the older release shipped
+    too, so a project composed on it still renders)."""
     from refmatrix import instructions
-    site = build_overlay_site(Path(dest), ships=())
+    site = build_overlay_site(Path(dest), ships=ships)
     templates = Path(site) / "refmatrix" / "templates"
     for rel in rels:
         f = templates / rel
@@ -1507,3 +1544,152 @@ def build_newer_site(dest: Path, part: str,
     r = versions_script("--templates", templates)
     assert r.returncode == 0, f"fixture: the {part} release fails its own guard:\n{r.stderr}"
     return overlay_pythonpath(site)
+
+
+# ---- task-H1.c3: practice packs (D9 to D14) ------------------------------------------------
+#
+# task-H1.c3 (plan-32; ADR-0007 #practice-select #practice-stance #practice-slots). A practice
+# pack is a manifest (`practice.md`, whose frontmatter `practice.slots` maps the six slots), a
+# stance (`stance.md`) and units. These helpers write a LOCAL pack (`.claude/practices/<name>/`,
+# D10: the same contract as a packaged one) and select it in a composed project, so a test
+# plants one fault in a pack that is otherwise whole. Nothing in `src/` is patched.
+
+PRACTICE_SLOTS = ("stance", "test-run", "test-authoring", "dispatch", "proof", "completion")
+STANCE_BEGIN = "<!-- rmx:practice-stance:begin -->"
+STANCE_END = "<!-- rmx:practice-stance:end -->"
+STANCE_MARKER = "<!-- rmx:practice-stance -->"
+STANCE_MAX_BYTES = 600          # task-H1.c #d9
+PRACTICE_NONE = "practice: none"  # task-H1.c #d14
+LOCAL_PRACTICES = Path(".claude") / "practices"
+FIXP = "fixp"
+FIXP_STANCE = "FIXP-STANCE-TEXT: a new test is seen failing before the change that passes it."
+FIXP_DENY_TEXT = "FIXP-DENY-TEXT: zapme is never run in place.\nInstead: run `zapme --dry-run`."
+FIXP_GATE_TEXT = "FIXP-GATE-TEXT: before shipit --prod, read the release checklist."
+FIXP_CHECK_TEXT = "FIXP-CHECK-TEXT: this commit fails the fixture practice's completion check."
+
+
+def _bash_envelope(cmd: str, event: str = "PreToolUse") -> dict:
+    return {"envelope": {"hook_event_name": event, "session_id": "fixture-session",
+                         "tool_name": "Bash", "tool_input": {"command": cmd}}}
+
+
+def unit_md(uid: str, unit: dict, body: str, *, rel_lines=(), metadata=None) -> str:
+    """A unit file: frontmatter (`metadata` when given, then `unit`), an H1 with `{#root}`, the
+    `rel:` lines at column 0 (a supersede or amend, D12), then `body`."""
+    fm: dict = {"gmd": "0.1", "id": uid, "title": f"H1.c3 fixture {uid}",
+                "tags": ["instruction-unit", "h1c3-fixture"]}
+    if metadata:
+        fm["metadata"] = metadata
+    fm["unit"] = unit
+    rels = "".join(f"{ln}\n" for ln in rel_lines)
+    return ("---\n" + yaml.safe_dump(fm, sort_keys=False, allow_unicode=True) + "---\n\n"
+            + f"# {uid} {{#root}}\n\n" + (rels + "\n" if rels else "") + body + "\n")
+
+
+def zap_deny(*, kind: str = "deny", fire=("zapme --all", "zapme now"),
+             passes=("ls -la",), **bind_extra) -> dict:
+    """A Bash deny (or ask) on `zapme` in command position."""
+    bind = {"event": "PreToolUse", "tool": "Bash", "match": {"command": "^zapme( |$)"},
+            "prefilter": "zapme", **bind_extra}
+    return {"kind": kind, "bind": [bind], "priority": 30, "census": ["R997"],
+            "fixtures": {"fire": [_bash_envelope(c) for c in fire],
+                         "pass": [_bash_envelope(c) for c in passes]}}
+
+
+def ship_gate(*, fire=("shipit --prod",), passes=("shipit --staging",)) -> dict:
+    """An inject (gate) on `shipit --prod`: a text unit."""
+    bind = {"event": "PreToolUse", "tool": "Bash", "match": {"command": "shipit +--prod"},
+            "prefilter": "shipit", "mode": "gate"}
+    return {"kind": "inject", "bind": [bind], "priority": 40, "census": ["R996"],
+            "fixtures": {"fire": [_bash_envelope(c) for c in fire],
+                         "pass": [_bash_envelope(c) for c in passes]}}
+
+
+def practice_md(name: str, slots: dict) -> str:
+    """A practice manifest (D9): `practice.slots` in its frontmatter."""
+    fm = {"gmd": "0.1", "id": f"practice-{name}", "title": f"H1.c3 fixture practice {name}",
+          "tags": ["practice-pack", "h1c3-fixture"],
+          "metadata": {"node_type": "manifest", "version": "1.0.0", "practice": name},
+          "practice": {"slots": slots}}
+    return ("---\n" + yaml.safe_dump(fm, sort_keys=False, allow_unicode=True) + "---\n\n"
+            + f"# practice/{name} {{#root}}\n\nThe fixture practice {name}.\n")
+
+
+def stance_md(text: str) -> str:
+    """A stance file (D9, D11): frontmatter, then the stance text itself (no heading)."""
+    return ('---\nid: practice-stance\ntitle: "H1.c3 fixture stance"\n'
+            "metadata:\n  version: 1.0.0\n---\n\n" + text + "\n")
+
+
+def fixp_slots() -> dict:
+    return {"stance": "stance.md", "test-run": ["fixp-deny"],
+            "test-authoring": "none: a fixture practice", "dispatch": ["fixp-gate"],
+            "proof": "none: a fixture practice", "completion": "none: a fixture practice"}
+
+
+def write_local_pack(proj: Path, name: str = FIXP, **kw) -> Path:
+    """`.claude/practices/<name>/` (`write_pack`). Returns the pack directory."""
+    return write_pack(Path(proj) / LOCAL_PRACTICES / name, name, **kw)
+
+
+def ship_pack(site_pp: str, name: str, **kw) -> Path:
+    """`templates/practices/<name>/` in the overlay package of `site_pp` (a PYTHONPATH from
+    `overlay_pythonpath`): a PACKAGED pack of that release, so a test reaches D12 and D13 with
+    a pack the release already knows (`write_pack`). Returns the pack directory."""
+    d = Path(site_pp.split(os.pathsep)[0]) / "refmatrix" / "templates" / "practices" / name
+    write_pack(d, name, **kw)
+    for sub in [d] + [c for c in d.rglob("*") if c.is_dir()]:
+        init = sub / "__init__.py"
+        if not init.exists():
+            init.write_text("")
+    return d
+
+
+def write_pack(d: Path, name: str, *, slots: "dict | None" = None,
+               stance: "str | None" = FIXP_STANCE,
+               units: "dict[str, str] | None" = None) -> Path:
+    """A pack at `d`: `practice.md`, `stance.md` (unless `stance` is None) and `units`
+    (pack-relative path -> text; default `fixp-deny` and `fixp-gate`)."""
+    if units is None:
+        units = {"triggers/fixp-deny.md": unit_md("fixp-deny", zap_deny(), FIXP_DENY_TEXT),
+                 "triggers/fixp-gate.md": unit_md("fixp-gate", ship_gate(), FIXP_GATE_TEXT)}
+    files = {"practice.md": practice_md(name, fixp_slots() if slots is None else slots),
+             **units}
+    if stance is not None:
+        files["stance.md"] = stance_md(stance)
+    for rel, text in files.items():
+        p = d / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(text, encoding="utf-8")
+    return d
+
+
+def compose_flags(proj: Path, *, practices, roster=None, **more) -> None:
+    """Record a composition in `proj`'s flags file (D1), keeping what is there: `roster`
+    (default the empty roster, no agent and no command) and `practices`."""
+    p = Path(proj) / ".claude" / "rmx-hooks.json"
+    d = json.loads(p.read_text(encoding="utf-8")) if p.is_file() else {"flags": {}}
+    d["roster"] = {"agents": [], "commands": []} if roster is None else roster
+    d["practices"] = list(practices)
+    d.update(more)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(json.dumps(d, indent=2) + "\n", encoding="utf-8")
+
+
+def stance_regions(text: str) -> "list[str]":
+    """The text between each stance marker pair (D11)."""
+    out, rest = [], text
+    while STANCE_BEGIN in rest:
+        rest = rest.split(STANCE_BEGIN, 1)[1]
+        if STANCE_END not in rest:
+            out.append(None)
+            break
+        region, rest = rest.split(STANCE_END, 1)
+        out.append(region)
+    return out
+
+
+def hint_commands(line: str) -> "list[list[str]]":
+    """Every `rmx …` command a line names in backticks, as argv after `rmx`."""
+    import re
+    return [c.split()[1:] for c in re.findall(r"`(rmx [^`]+)`", line)]

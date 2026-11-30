@@ -152,8 +152,9 @@ def init(path: Path | None, hooks: bool, memory_hooks: bool, agents: bool,
         _verbs.require_daemon(store_root)
         daemon_up = True
     except _verbs.VerbBusyError as exc:
+        # names the command refused, no route: not a hint (H1.c3 AC-40's census)
         raise click.ClickException(
-            f"{exc} -- `rmx init` will not open the catalog in-process under it") from exc
+            f"{exc} -- rmx init will not open the catalog in-process under it") from exc
     except _verbs.VerbAbsentError:
         daemon_up = False
     if daemon_up:
@@ -215,12 +216,10 @@ def init(path: Path | None, hooks: bool, memory_hooks: bool, agents: bool,
             plan += install_agents(project_root=project_root, force=force)
             plan += install_commands(project_root=project_root, force=force)
     except compose.ComposeAtHome as exc:
-        # bsd-h1c1 c-M2 (L334): name `rmx init`, which the user typed, not `--roster`
-        raise click.ClickException(
-            f"rmx init: {exc.where} is the user's home directory, not a project: rmx init "
-            "composes a project's agents and commands and never writes them into "
-            "~/.claude/agents or ~/.claude/commands. Run rmx init in a project directory; "
-            "`rmx install-hooks --scope user` installs the user-level hooks") from exc
+        # bsd-h1c1 c-M2 (L334): name `rmx init`, which the user typed, not `--roster`; the
+        # line is an INSTALL_LINES class, its route followed (H1.c3 AC-40)
+        raise click.ClickException(compose.install_line("init-at-home",
+                                                        where=str(exc.where))) from exc
     except compose.ComposeRefused as exc:
         # bsd-h1c2 confirm MEH: the refusal names the command the user typed
         raise click.ClickException(exc.message("rmx init")) from exc

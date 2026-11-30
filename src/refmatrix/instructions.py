@@ -85,7 +85,12 @@ SIZE_LIMITS = {"deny": 600, "ask": 600, "inject": 2000, "rule": 4000, "skill": 2
 SIZE_NAMES = {"deny": "reason", "ask": "reason", "inject": "checklist", "rule": "rule",
               "skill": "skill body", "check": "check message"}
 
-UNIT_KEYS = frozenset({"kind", "bind", "priority", "census", "fixtures", "from", "on", "run"})
+# `needs` (task-H1.c3 D13): the parameters a practice unit's patterns and text name.
+UNIT_KEYS = frozenset({"kind", "bind", "priority", "census", "fixtures", "from", "on", "run",
+                       "needs"})
+# task-H1.c3 D12: the keys a deny's (or an ask's) amendment may hold in its binds; `event`,
+# `tool`, `prefilter` and `mode` would make it another unit, not an amendment of this one.
+AMEND_BIND_KEYS = frozenset({"unless", "match", "who", "where", "when"})
 BIND_KEYS = frozenset({"event", "tool", "match", "unless", "prefilter", "who", "where", "when",
                        "mode", "fallback"})
 FIXTURE_SIDES = ("fire", "pass")
@@ -126,6 +131,11 @@ COMPILED_SCHEMA = 1
 TEMPLATE_PKG = "refmatrix.templates"
 
 _INSTEAD_RE = re.compile(r"(?m)^[ \t]*Instead:")
+# task-H1.c3 D12: a local unit's typed edge to a practice unit, `rel: supersedes|amends ->
+# [[practice-<name>#<unit>]]`, at column 0 of its body. Any supersede or amend edge of a unit is
+# read (a target that is not a practice unit is refused, AC-34 (d)).
+PRACTICE_EDGE_RE = re.compile(
+    r"(?m)^rel:[ \t]*(supersedes|amends)[ \t]*->[ \t]*\[\[([^\]#\s]+)#([^\]\s]+)\]\][ \t]*$")
 _UNIT_LINE_RE = re.compile(r"(?m)^unit:")
 _HEADING_RE = re.compile(r"^(#{1,6})[ \t]")
 _WHO_RE = re.compile(r"^(any|main|subagent|agent:[A-Za-z0-9_.:-]+)$")
@@ -182,6 +192,8 @@ class Unit:
     where: str
     rel: str
     layer: str
+    # task-H1.c3 D12: (verb, target doc id, target unit id) of a local unit's practice edge
+    edge: "tuple[str, str, str] | None" = None
 
     @property
     def bind(self) -> list:
@@ -229,6 +241,8 @@ class Layers:
     errors: "list[UnitError]" = field(default_factory=list)
     # pack files of stacks the project did not select: not rendered, compiled or demanded
     unselected: "list[PackagedFile]" = field(default_factory=list)
+    # task-H1.c3: the active practice packs and what resolving them did (`practices.resolve`)
+    practice: "object | None" = None
 
 
 def _split_frontmatter(text: str, where: str) -> "tuple[str | None, str]":
@@ -318,7 +332,15 @@ def _parse(data: bytes, where: str, rel: str, layer: str, *,
     if not isinstance(uid, str) or not uid.strip():
         raise UnitError(where, "no id", "the frontmatter needs a GMD `id:`")
     spec = fm["unit"]
-    _validate_spec(spec, where)
+    edges = PRACTICE_EDGE_RE.findall(body)
+    if len(edges) > 1:
+        raise UnitError(where, "two practice edges",
+                        "a unit supersedes or amends one practice unit (task-H1.c D12)")
+    edge = edges[0] if edges else None
+    if edge is not None and edge[0] == "amends":
+        _validate_amendment(spec, where)
+    else:
+        _validate_spec(spec, where)
     if layer_dir is not None and KIND_DIR[spec["kind"]] != layer_dir:
         raise UnitError(where, "kind in the wrong directory",
                         f"a {spec['kind']} unit belongs in {KIND_DIR[spec['kind']]}/, not "
@@ -327,8 +349,10 @@ def _parse(data: bytes, where: str, rel: str, layer: str, *,
         json.dumps(spec, allow_nan=False)
     except (TypeError, ValueError) as e:
         raise UnitError(where, "unit map is not plain data", str(e)) from e
+    # the edge line is a graph edge, not instruction text
     return Unit(id=uid.strip(), kind=spec["kind"], spec=spec, body=body,
-                text=_drop_title(body), where=where, rel=rel, layer=layer)
+                text=_drop_title(PRACTICE_EDGE_RE.sub("", body)), where=where, rel=rel,
+                layer=layer, edge=edge)
 
 
 def load_unit(path: "Path | str") -> Unit:
@@ -392,7 +416,83 @@ def _validate_spec(spec: dict, where: str) -> None:
         for k in ("on", "run"):
             if k in spec:
                 raise UnitError(where, "unknown key", f"`{k}` belongs to a check, not a {kind}")
+    _validate_needs(spec, where)
     _validate_fixtures(spec.get("fixtures"), where)
+
+
+def _validate_needs(spec: dict, where: str) -> None:
+    needs = spec.get("needs")
+    if needs is not None and (not isinstance(needs, list) or not needs or not all(
+            isinstance(n, str) and re.fullmatch(r"[a-z][a-z0-9-]*", n) for n in needs)):
+        raise UnitError(where, "bad needs",
+                        "`needs` is a list of parameter names (`test-runner`, `test-paths`)")
+
+
+def _validate_amendment(spec: dict, where: str) -> None:
+    """The `unit:` map of a local unit carrying `rel: amends -> [[practice-<name>#<unit>]]`
+    (task-H1.c3 D12): what it may hold depends on its kind, and it is merged into the target at
+    compile (`practices.resolve`), so the keys a whole unit needs are not asked for here.
+
+    - deny / ask: `bind` maps holding only `unless`, `match`, `who`, `where`, `when`
+      (AMEND_BIND_KEYS), merged into each bind of the target; an `event` or a `tool` makes it
+      another unit (refused: use `supersedes`), a `prefilter` or a `mode` is the target's
+      (refused, named: AC-34 (b));
+    - rule, skill, inject: no `bind`; its text is appended to the target's;
+    - check: `run`, the exception test; no `bind`.
+
+    Its fixtures run against the merged unit (`--check`): at least one envelope, on either
+    side (an amendment that only excepts has no `fire` envelope of its own)."""
+    _unknown(where, spec, UNIT_KEYS, "unit")
+    kind = spec.get("kind")
+    if kind not in KINDS:
+        raise UnitError(where, "bad kind", f"`kind` is {kind!r}; one of {', '.join(KINDS)}")
+    binds = spec.get("bind")
+    if kind in ("deny", "ask"):
+        if not isinstance(binds, list) or not binds:
+            raise UnitError(where, "no binding",
+                            "a deny's amendment holds `bind` maps of `unless`, `match`, `who`, "
+                            "`where` or `when`")
+        for i, b in enumerate(binds):
+            if not isinstance(b, dict):
+                raise UnitError(where, "bad binding", f"bind[{i}] must be a map")
+            for k in ("event", "tool"):
+                if k in b:
+                    raise UnitError(where, "amendment changes the binding",
+                                    f"bind[{i}].{k}: an amendment cannot change `{k}`; a unit "
+                                    "with its own event or tool supersedes the target "
+                                    "(`rel: supersedes`), it does not amend it")
+            extra = sorted(set(b) - AMEND_BIND_KEYS)
+            if extra:
+                raise UnitError(where, "amendment holds a key it cannot",
+                                f"bind[{i}] holds {', '.join(f'`{k}`' for k in extra)}: a deny's "
+                                "amendment may hold only `unless`, `match`, `who`, `where` and "
+                                "`when` (task-H1.c D12)")
+            _validate_bind(dict(b, event="PreToolUse"), kind, where, i)
+    elif binds:
+        raise UnitError(where, "amendment holds a key it cannot",
+                        f"a {kind}'s amendment holds no `bind`: "
+                        + ("its `run` is an exception test for the target's"
+                           if kind == "check" else "its text is appended to the target's"))
+    if kind == "check":
+        if not isinstance(spec.get("run"), str) or not spec["run"].strip():
+            raise UnitError(where, "bad check",
+                            "a check's amendment needs `run`, its exception test")
+        if spec.get("on") is not None and spec["on"] not in CHECK_ON:
+            raise UnitError(where, "bad check", f"`on` is one of {', '.join(CHECK_ON)}")
+    else:
+        for k in ("on", "run"):
+            if k in spec:
+                raise UnitError(where, "unknown key", f"`{k}` belongs to a check, not a {kind}")
+    census = spec.get("census", [])
+    if not isinstance(census, list) or not all(isinstance(c, str) for c in census):
+        raise UnitError(where, "bad census", "`census` must be a list of row ids")
+    fx = spec.get("fixtures")
+    if not isinstance(fx, dict) or not any(fx.get(side) for side in FIXTURE_SIDES):
+        raise UnitError(where, "missing fixture",
+                        "an amendment proves itself with at least one fixture envelope (its "
+                        "fixtures run against the merged unit)")
+    _validate_fixtures({side: fx.get(side) or [{"envelope": {"hook_event_name": "x"}}]
+                        for side in FIXTURE_SIDES}, where)
 
 
 # `where:` values besides `path:<glob>`. `user-store` (bug-389, 2026-11-29): the call opens a
@@ -783,7 +883,9 @@ def _local_candidates(project_root: Path) -> "list[tuple[str, str, Path]]":
 
 
 def load_layers(project_root: "Path | str", *, keep=None,
-                skip_local: "set[str] | frozenset" = frozenset()) -> Layers:
+                skip_local: "set[str] | frozenset" = frozenset(),
+                practices: "list[str] | None" = None,
+                stacks: "dict[str, dict] | None" = None) -> Layers:
     """Both layers of `project_root`. Never raises for a bad unit: each problem is an entry of
     `.errors` (the compile refuses on them; `--check` prints them). A local file at an
     installed packaged file's `.claude/` path (a rule or a skill) is that file's copy, compared
@@ -805,7 +907,14 @@ def load_layers(project_root: "Path | str", *, keep=None,
     local unit until `--apply` removed it). `skip_local` names the generated files (the overlay
     skills) and the D6-refused files, which are not local units either. With no `keep` the
     project is not composed and I1.b1's split above stands (H1.b's G2: a local file at a pack
-    path is local)."""
+    path is local).
+
+    task-H1.c3 (D9-D13): `practices` names the active packs of a composed project (None: an
+    uncomposed one, whose active packs are every packaged one, as I1.c left it); a local pack
+    (`.claude/practices/<name>/`) among them is loaded here as local units. `stacks` maps each
+    selected stack to its `supplies:` (D13). `practices.resolve` then checks the slot contract,
+    applies the supersedes and amends, fills the parameters and records the active packs
+    (`.practice`); every problem is an entry of `.errors`."""
     project_root = Path(project_root)
     packaged = packaged_files()
     if keep is None:
@@ -854,6 +963,23 @@ def load_layers(project_root: "Path | str", *, keep=None,
         layers.local.append(LocalFile(where=rel, rel=f"{d}/{inner}", unit=unit))
         if unit is not None:
             layers.units.append(unit)
+    from refmatrix import practices as practices_mod
+    for name in practices_mod.local_names(project_root, practices):
+        for d, inner, path in practices_mod.local_candidates(project_root, name):
+            where = f"{practices_mod.LOCAL_DIR}/{name}/{d}/{inner}"
+            rel = f"practices/{name}/{d}/{inner}"
+            try:
+                unit = _parse(_read_bytes(path, where), where, rel, "local",
+                              require_unit=d in UNIT_ONLY_DIRS, layer_dir=d)
+            except UnitError as e:
+                layers.errors.append(e)
+                layers.local.append(LocalFile(where=where, rel=rel, unit=None,
+                                              error=f"{e.rule}: {e.detail}"))
+                continue
+            layers.local.append(LocalFile(where=where, rel=rel, unit=unit))
+            if unit is not None:
+                layers.units.append(unit)
+    layers.practice = practices_mod.resolve(layers, project_root, practices, stacks)
     return layers
 
 
@@ -928,7 +1054,7 @@ def _entry(u: Unit, text: str) -> dict:
     e = {"id": u.id, "kind": u.kind, "bind": u.bind, "priority": u.priority,
          "census": list(u.spec.get("census") or []), "text": text,
          "source": u.where}
-    for k in ("from", "on", "run"):
+    for k in ("from", "on", "run", "exception"):
         if k in u.spec:
             e[k] = u.spec[k]
     e["sha"] = hashlib.sha256(json.dumps(e, sort_keys=True, ensure_ascii=False)
@@ -985,6 +1111,9 @@ def compile_layers(layers: Layers) -> bytes:
     doc = {"schema": COMPILED_SCHEMA,
            "generated_by": "rmx install-hooks --apply (task-I1.b1; do not edit)",
            "units": entries, "prefilter": prefilter_table(entries)}
+    if layers.practice is not None:
+        # task-H1.c3 D10: the active packs and where each comes from (both project kinds)
+        doc["practices"] = layers.practice.record
     return (json.dumps(doc, indent=2, sort_keys=True, ensure_ascii=False) + "\n").encode("utf-8")
 
 
@@ -2951,3 +3080,13 @@ def failure_report(root: Path) -> "tuple[list[str], list[str]]":
             problems.append(f"the report state {sp} was not written ({type(e).__name__}: {e}); "
                             "the same lines print again next session")
     return lines, problems
+
+
+# ---- the SessionStart practice line (task-H1.c3 D14) -------------------------------------------
+
+def practice_lines(root: "Path | str", raw: str) -> "list[str]":
+    """D14's SessionStart line (`practices.practice_lines`): what `rmx rules fire --event
+    SessionStart` prints after the failure report (`cli/admin_cmds.py` `rules_fire`, wired
+    after 29.5 moved cli.py into its package: amendment 2 of build-h1c3, ruling (d))."""
+    from refmatrix import practices
+    return practices.practice_lines(root, raw)

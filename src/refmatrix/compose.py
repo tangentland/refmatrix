@@ -56,6 +56,8 @@ OVERLAY_SUFFIX = ".local.md"
 # The generated overlay skill carries this frontmatter key: it tells a skill the render wrote
 # (rewritten, and removed with its overlay) from a hand-written `<role>-local` (refused, D6).
 OVERLAY_KEY = "generated-from"
+# task-H1.c3 D11: the project file that holds the stance's second copy, between its markers
+CLAUDE_MD = "CLAUDE.md"
 D6_FIX = "add the stack to the template"
 DESC_MAX = 120
 
@@ -98,14 +100,10 @@ def packaged_names() -> "tuple[list[str], list[str]]":
 
 
 def known_practices() -> "list[str]":
-    """The practice packs the package ships: a practice is known when
-    `templates/practices/<name>/` exists (L281 T1; no name is special)."""
-    node = resources.files("refmatrix.templates") / "practices"
-    try:
-        return sorted(c.name for c in node.iterdir()
-                      if c.is_dir() and c.name != "__pycache__")
-    except (FileNotFoundError, NotADirectoryError):
-        return []
+    """The practice packs the package ships (L281 T1; no name is special): one place decides,
+    `practices.packaged_names` (task-H1.c3: a pack directory holding files)."""
+    from refmatrix import practices
+    return practices.packaged_names()
 
 
 def known_stacks(packaged=None) -> "set[str]":
@@ -240,14 +238,14 @@ def load(project_root: "Path | str", roster_arg: "str | None" = None) -> "Compos
             problems.append(f"{FLAGS_REL}: `stacks.{key}` names unknown stack(s) "
                             f"{', '.join(bad)} (known: {', '.join(sorted(known)) or 'none'})")
     practices = rec.get("practices")
-    practices = (list(DEFAULT_PRACTICES) if practices is None
+    # D10: absent is ["tdd"], where the release ships it (a release built with no practice pack
+    # files has no default to select; a recorded name it lacks is still refused below)
+    practices = ([p for p in DEFAULT_PRACTICES if p in known_practices()] if practices is None
                  else _name_list(practices, "practices", problems))
-    shipped = known_practices()
-    bad = [p for p in practices if p not in shipped]
-    if bad:
-        problems.append(f"{FLAGS_REL}: `practices` names unknown practice(s) {', '.join(bad)}: "
-                        f"no templates/practices/<name>/ pack (shipped: "
-                        f"{', '.join(shipped) or 'none'})")
+    # task-H1.c3 D9/D10: a name is a packaged pack or a local one (`.claude/practices/<name>/`);
+    # a local pack named like a packaged one is refused
+    from refmatrix import practices as practices_mod
+    problems += practices_mod.selection_problems(Path(project_root), practices)
     if problems:
         raise ComposeRefused(problems)
     det = stacks.get("detected")
@@ -400,6 +398,96 @@ USER_LEVEL_CLASSES = (NOT_INSTALLED, UNREADABLE) + CLASSES
 # the packaged rules and skills of every project
 VERSIONED = ("agent", "command", "packaged")
 
+# ---- H1.c3 AC-40 (bug-414): every line of the install path that names a route ----------------
+#
+# PATTERN hint-route-not-followed (#class-fix): a printed remedy is a claim, so a test follows
+# it. Every line `install-hooks --check` / `--apply` prints that names an `rmx` command is a
+# class here, (template, the project kinds it prints in), printed only through `install_line`:
+# `tests/test_composition.py::test_every_install_hint_works` plants each class in each kind and
+# follows its route literally until the line turns current, and the census ratchet
+# (`tests/test_hooks_reproducible.py::test_hint_census_ratchet`) fails a hint printed anywhere
+# else. The `user-level` classes take their route from `USER_ROUTES` and are followed by
+# `tests/test_install_commands_user_level.py::test_every_user_level_hint_works`.
+_BOTH, _COMPOSED, _UNCOMPOSED = ("uncomposed", "composed"), ("composed",), ("uncomposed",)
+INSTALL_LINES: "dict[str, tuple[str, tuple[str, ...]]]" = {
+    # the wholly generated files: the compiled table and the prefilter sidecar
+    "generated-missing": ("  missing   {rel}: run `rmx install-hooks --apply` to write it", _BOTH),
+    "generated-drift": ("  drift     {rel} is out of sync with its units: run "
+                        "`rmx install-hooks --apply`", _BOTH),
+    "sidecar-stale": ("  drift     {rel}: no unit delivers on a tool event, so it is stale: run "
+                      "`rmx install-hooks --apply`", _BOTH),
+    # a project's copy of a packaged rule or skill, agent or command, by D8 class
+    "out-of-sync": ("  out of sync {rel}: {what}: run `rmx install-hooks --apply`{dropped}", _BOTH),
+    "stale": ("  stale     {rel} {versions}: an older release's copy; `rmx install-hooks --apply` "
+              "replaces it", _BOTH),
+    "local-edit": ("  local edit {rel}: it equals no released version of its template ({want}); "
+                   "`rmx install-hooks --apply --force` backs it up, then replaces it (a "
+                   "project's own change goes in a unit of its own):", _BOTH),
+    # a composed project
+    "detected-out-of-sync": ("  out of sync stacks.detected: recorded {have}; detected now "
+                             "{want}: run `rmx install-hooks --apply`", _COMPOSED),
+    "file-missing": ("  missing   {rel}: run `rmx install-hooks --apply`", _COMPOSED),
+    "overlay-out-of-sync": ("  out of sync {rel}: not the render of {overlay} (edit the overlay, "
+                            "then run `rmx install-hooks --apply`)", _COMPOSED),
+    # H1.c3 AC-40: a hand-written file at an overlay skill's path printed the line above, and
+    # `--apply` keeps a file that is not the generated skill (D8), so the route left it
+    "overlay-local-edit": ("  local edit {rel}: not the generated skill of {overlay}; `rmx "
+                           "install-hooks --apply --force` backs it up, then writes the render "
+                           "(put the text in {overlay})", _COMPOSED),
+    "orphan-stale": ("  out of sync {rel}: {why}; `rmx install-hooks --apply` removes it",
+                     _COMPOSED),
+    "orphan-edited": ("  out of sync {rel}: {why}; edited: `rmx install-hooks --apply --force` "
+                      "removes it", _COMPOSED),
+    # a project that is not composed: `roster-none` is `--apply`'s line, the rest `--check`'s
+    "roster-none": ("roster: none recorded in {flags}; agents and commands are not composed "
+                    "(`rmx install-hooks --apply --roster all` composes them)", _UNCOMPOSED),
+    "roster-none-check": ("  roster    none recorded in {flags}: agents and commands are not "
+                          "composed (`rmx install-hooks --apply --roster all` composes them)",
+                          _UNCOMPOSED),
+    "packaged-missing": ("  missing   {rel}: a packaged file; run `rmx install-hooks --apply`",
+                         _UNCOMPOSED),
+    "core-drift": ("  drift     {rel} differs from its template (an uncomposed project: printed, "
+                   "not failed; `rmx init --force` backs it up, then replaces it):", _UNCOMPOSED),
+    "no-flags": ("no {rel} — run `rmx install-hooks --apply` (this records the generator flags "
+                 "--check needs)", _UNCOMPOSED),
+    # `rmx init` in a home directory that is no project (bsd-h1c1 c-M2, L334): refused, naming
+    # the route to user-level hooks (`cli/ingest_cmds.py` `init`, after 29.5's move). H1.c3
+    # AC-40: it said the route "installs the user-level hooks"; user scope never merges into
+    # the user's settings by itself (`hooks._install_claude_hooks` prints the block), with or
+    # without `--apply`
+    "init-at-home": ("rmx init: {where} is the user's home directory, not a project: rmx init "
+                     "composes a project's agents and commands and never writes them into "
+                     "~/.claude/agents or ~/.claude/commands. Run rmx init in a project "
+                     "directory; `rmx install-hooks --scope user` prints the user-level hook "
+                     "block to merge into ~/.claude/settings.json", ("home",)),
+    # the user-level pair, printed (never failed) in both kinds, the route by kind
+    "user-not-installed": ("  not installed {rel} (user-level; {route} installs it)",
+                           ("user-level",)),
+    "user-out-of-sync": ("  out of sync {rel}: {what}: {route} rewrites it{dropped} (user-level: "
+                         "printed, not failed)", ("user-level",)),
+    "user-stale": ("  stale     {rel} {versions}: an older release's copy; {route} backs it up "
+                   "and replaces it (user-level: printed, not failed)", ("user-level",)),
+    "user-local-edit": ("  local edit {rel}: it equals no released version of its template "
+                        "({want}); {route} backs it up, then replaces it (a project's own change "
+                        "goes in a unit of its own) (user-level: printed, not failed):",
+                        ("user-level",)),
+}
+INSTALL_CLASSES = tuple(INSTALL_LINES)
+# (composed, force): the commands that write the user-level pair (bsd-h1c2 confirm B3 and
+# confirm-2): a composed project's `install-hooks --apply` and `rmx init` both do; an uncomposed
+# project's `install-hooks` writes no command, so `rmx init` is the one route there
+USER_ROUTES: "dict[tuple[bool, bool], str]" = {
+    (True, False): "`rmx install-hooks --apply` or `rmx init`",
+    (True, True): "`rmx install-hooks --apply --force` or `rmx init --force`",
+    (False, False): "`rmx init`",
+    (False, True): "`rmx init --force`",
+}
+
+
+def install_line(cls: str, **fields: str) -> str:
+    """The line of install-path class `cls` (INSTALL_LINES), its fields filled."""
+    return INSTALL_LINES[cls][0].format(**fields)
+
 
 def adopt(rendered: str, installed: str) -> str:
     """`rendered` as THIS copy's render: the project's own `id:` kept (task-H1.a AC-2, bug-387),
@@ -538,10 +626,8 @@ def _user_route(composed: bool, *, force: bool = False) -> str:
     `rmx init` both do; an uncomposed project's `install-hooks` writes no command, so `rmx init`
     is the one route there. Every user-level `--check` hint takes its route from here
     (`tests/test_install_commands_user_level.py::test_every_user_level_hint_works` follows each,
-    one case per class in `USER_LEVEL_CLASSES`)."""
-    f = " --force" if force else ""
-    return (f"`rmx install-hooks --apply{f}` or `rmx init{f}`" if composed
-            else f"`rmx init{f}`")
+    one case per class in `USER_LEVEL_CLASSES`). H1.c3 AC-40: read from `USER_ROUTES`."""
+    return USER_ROUTES[(bool(composed), bool(force))]
 
 
 def _packaged_skill_names() -> "set[str]":
@@ -669,6 +755,8 @@ class Render:
     compile_error: object = None
     unselected_packs: "list" = field(default_factory=list)
     unrostered_cells: "list" = field(default_factory=list)
+    # task-H1.c3 D11: the active practice's stance (None: no practice, or none filled)
+    stance: "str | None" = None
 
     def record(self) -> dict:
         return record_keys(self.comp, self.detection)
@@ -805,10 +893,34 @@ def render(project_root: "Path | str", comp: Composition, *, strict: bool = True
             continue
         orphans.append(Orphan(pf.installed, why, _ours(have, pf, versions)))
 
+    # task-H1.c3: the active packs and the selected stacks' `supplies:` (D10, D13)
+    pack_map = stacks.packs()
+    supplies = {s: dict((pack_map.get(s).supplies if pack_map.get(s) else None) or {})
+                for s in sorted(selected)}
     layers = instructions.load_layers(project_root, keep=keep,
-                                      skip_local=set(generated) | refused_local)
+                                      skip_local=set(generated) | refused_local,
+                                      practices=practices, stacks=supplies)
     rend = Render(comp=comp, detection=detection, layers=layers, refusals=refusals,
                   orphans=orphans, refused_local=refused_local)
+    from refmatrix import practices as practices_mod
+    rend.stance = layers.practice.stance if layers.practice is not None else None
+    # task-H1.c3 D11: the stance's second copy, `CLAUDE.md`'s region (a composed project only;
+    # an uncomposed project's CLAUDE.md is never touched: bsd-h1c3-early S1)
+    cm = project_root / CLAUDE_MD
+    current: "str | None" = None
+    if cm.exists():
+        try:
+            current = cm.read_bytes().decode("utf-8")
+        except (OSError, UnicodeDecodeError) as e:
+            refusals.append(f"{CLAUDE_MD}: cannot read it ({type(e).__name__}: {e}), so its "
+                            "practice stance region cannot be rendered")
+            current = None
+            cm = None
+    if cm is not None:
+        want = practices_mod.claude_md(current, rend.stance)
+        if want is not None:
+            rend.files[CLAUDE_MD] = want.encode("utf-8")
+            rend.kinds[CLAUDE_MD] = "claude-md"
     rend.notes = list(detection.lines)
     rend.unselected_packs = [pf for pf in layers.unselected
                              if instructions.pack_stack(pf.rel) not in selected
@@ -893,8 +1005,10 @@ def render(project_root: "Path | str", comp: Composition, *, strict: bool = True
                 f"(PRELOAD_BUDGET_BYTES, {PRELOAD_BUDGET_ENV}); the list:"
                 + "".join(f"\n    {role}: {n} {b:,} B" for n, b in sizes))
         rel = f".claude/agents/{role}.md"
-        rend.files[rel] = instructions.stamp(with_skills(
-            cores[f"{role}.md"], names, f"templates/agents/{role}.md")).encode("utf-8")
+        # task-H1.c3 D11: the active practice's stance at the core's marker
+        rend.files[rel] = instructions.stamp(practices_mod.with_stance(with_skills(
+            cores[f"{role}.md"], names, f"templates/agents/{role}.md"),
+            rend.stance)).encode("utf-8")
         rend.kinds[rel] = "agent"
     cmds = init_agents.packaged_md("commands")
     for name in comp.commands:
@@ -1042,6 +1156,16 @@ def decide(kind: str, current: "bytes | None", data: bytes, force: bool, *,
         return _forced(data, current, " (replaced under --force)", rel=rel, kind=kind)
     if kind in ("compiled", "generated"):
         return Decision("write", data)
+    if kind == "claude-md":
+        # task-H1.c3 D11: the render keeps every byte outside the stance region, so a copy
+        # that holds the pair only has its region rewritten; inserting the pair changes the
+        # project's own file, and is backed up first (`_forced`)
+        from refmatrix.instructions import STANCE_BEGIN, STANCE_END
+        cur_t = current.decode("utf-8", errors="replace")
+        if STANCE_BEGIN in cur_t and STANCE_END in cur_t:
+            return Decision("write", data, " (the practice stance region rewritten)")
+        return _forced(data, current, " (the practice stance pair inserted under the first "
+                       "heading)", rel=rel, kind=kind)
     if kind == "core":
         from refmatrix import init_agents
         cur_t = current.decode("utf-8", errors="replace")
@@ -1070,13 +1194,25 @@ class WriteOutsidePreflight(RuntimeError):
     bsd-h1c2 r1 B2, bug-392). A defect in the caller, refused before the write."""
 
 
-# Every target a `preflight_targets` call in this process saw (resolved paths): `place` and the
-# orphan sweep write nothing else.
-_PREFLIGHTED: "set[str]" = set()
+# Every target a `preflight_targets` call in this process saw (resolved path -> whether it was
+# checked under `--force`): `place` and the orphan sweep write nothing else, and a forced write
+# only what a forced preflight checked (H1.c3 AC-41, bug-415). Read only through `_preflighted`.
+_PREFLIGHTED: "dict[str, bool]" = {}
 
 
 def _key(target: Path) -> str:
     return str(Path(target).resolve())
+
+
+def _preflighted(target: Path, force: bool) -> bool:
+    """Did a `preflight_targets` call in this process check `target` for a write under `force`?
+    The one check `place` and `remove_orphans` make (bug-392, bug-413). A preflight without
+    `--force` skips a local edit and an edited orphan (no writability check, no backup), so it
+    covers only a write without `--force`; a forced one covers both, since `decide` writes a
+    superset under `--force` (bug-415: a skipped edited orphan was swept by a later forced call
+    in the same process with neither)."""
+    seen = _PREFLIGHTED.get(_key(target))
+    return seen is not None and (seen or not force)
 
 
 def preflight_targets(project_root: Path, targets: list, *, force: bool,
@@ -1139,7 +1275,9 @@ def preflight_targets(project_root: Path, targets: list, *, force: bool,
     session = backup_session(project_root)
     for shown, data, bdir in to_save:
         session.save(shown, data, bdir)
-    _PREFLIGHTED.update(_key(p) for p in seen)
+    for p in seen:
+        k = _key(p)
+        _PREFLIGHTED[k] = _PREFLIGHTED.get(k, False) or force
 
 
 def preflight(project_root: Path, files: "dict[str, bytes]",
@@ -1168,10 +1306,11 @@ def place(project_root: Path, shown: str, target: Path, data: bytes, kind: str, 
     backup raises BackupFailed and the file is unchanged. `mode`: permission bits to add after
     a write (a git hook's execute bits); `backup_dir`: the target's own backup directory (the
     user-level pair). Returns the plan line."""
-    if apply and _key(target) not in _PREFLIGHTED:
-        raise WriteOutsidePreflight(f"{shown}: `place` was asked to write {target}, which no "
-                                    "preflight checked and backed up first (a writer outside "
-                                    "compose.preflight_targets)")
+    if apply and not _preflighted(target, force):
+        raise WriteOutsidePreflight(f"{shown}: `place` was asked to write {target}"
+                                    f"{' under --force' if force else ''}, which no preflight "
+                                    "checked and backed up first (a writer outside "
+                                    "compose.preflight_targets, or one under another --force)")
     current = target.read_bytes() if target.exists() else None
     d = decide(kind, current, data, force, rel=shown, versions=versions)
     if d.action == "ok":
@@ -1254,9 +1393,10 @@ def remove_orphans(project_root: Path, orphans: "list[Orphan]", *, apply: bool,
                        "it)")
             continue
         note = ""
-        if apply and _key(target) not in _PREFLIGHTED:
-            raise WriteOutsidePreflight(f"{o.rel}: the orphan sweep was asked to remove it, "
-                                        "and no preflight saw it")
+        if apply and not _preflighted(target, force):
+            raise WriteOutsidePreflight(f"{o.rel}: the orphan sweep was asked to remove it"
+                                        f"{' under --force' if force else ''}, and no "
+                                        "preflight checked it for that")
         if not o.stale:
             if apply:
                 data = target.read_bytes()
@@ -1345,37 +1485,29 @@ def class_lines(rel: str, have: str, want: str, versions: "Versions", *, kind: s
     if st.cls == CURRENT:
         return True, [f"  generated {rel}{_version_tail(want.encode('utf-8'))}"]
     fail = not user_level
-    tail = " (user-level: printed, not failed)" if user_level else ""
     # bsd-h1c2 confirm B3 and confirm-2: a user-level hint names the route of THIS project kind
     # on every branch (`_user_route`); a project's own copy is written by `install-hooks --apply`
     # in both kinds (packaged rules and skills) or in the composed one only (agents, commands:
     # `check` classes them only there)
+    # H1.c3 AC-40: every line below is an INSTALL_LINES class, a user-level one by kind
+    pre = "user-" if user_level else ""
     if st.cls == OUT_OF_SYNC:
-        how = (f"{_user_route(composed)} rewrites it" if user_level
-               else "run `rmx install-hooks --apply`")
         if skills_line(have) != skills_line(want):
-            line = (f"  {OUT_OF_SYNC} {rel}: its `skills:` line is {skills_line(have)}, the "
-                    f"render's is {render_list if render_list is not None else skills_line(want)}"
-                    f": {how}")
+            what = (f"its `skills:` line is {skills_line(have)}, the render's is "
+                    f"{render_list if render_list is not None else skills_line(want)}")
         else:
-            line = (f"  {OUT_OF_SYNC} {rel}: its stamp `installed_from` is "
-                    f"{instructions_stamp(have)!r}, the render's {instructions_stamp(want)!r}: "
-                    f"{how}")
-        if st.dropped:
-            line += (f"; the rewrite drops {', '.join(st.dropped)}: "
-                     f"{_drop_hint(rel, st.dropped, kind)}")
-        return not fail, [line + tail]
+            what = (f"its stamp `installed_from` is {instructions_stamp(have)!r}, the render's "
+                    f"{instructions_stamp(want)!r}")
+        dropped = (f"; the rewrite drops {', '.join(st.dropped)}: "
+                   f"{_drop_hint(rel, st.dropped, kind)}" if st.dropped else "")
+        return not fail, [install_line(pre + "out-of-sync", rel=rel, what=what, dropped=dropped,
+                                       route=_user_route(composed))]
     if st.cls == STALE:
         # bsd-h1c2 r1 M1, M2: one hint; a stale user-level copy is replaced, backed up
-        how = (f"{_user_route(composed)} backs it up and" if user_level
-               else "`rmx install-hooks --apply`")
-        return not fail, [f"  {STALE}     {rel} {st.versions()}: an older release's copy; {how} "
-                          f"replaces it{tail}"]
-    how = (_user_route(composed, force=True) if user_level
-           else "`rmx install-hooks --apply --force`")
-    return not fail, ([f"  {LOCAL_EDIT} {rel}: it equals no released version of its template "
-                       f"({st.want}); {how} backs it up, then replaces it (a project's own "
-                       f"change goes in a unit of its own){tail}:"]
+        return not fail, [install_line(pre + "stale", rel=rel, versions=st.versions(),
+                                       route=_user_route(composed))]
+    return not fail, ([install_line(pre + "local-edit", rel=rel, want=str(st.want),
+                                    route=_user_route(composed, force=True))]
                       + _diff_lines(rel, want, have))
 
 
@@ -1398,8 +1530,8 @@ def user_level_lines(names, *, composed: bool = True) -> "list[str]":
         p = user_dir / name
         shown = f"~/.claude/commands/{name}"
         if not p.exists():
-            lines.append(f"  {NOT_INSTALLED} {shown} (user-level; {_user_route(composed)} "
-                         "installs it)")
+            lines.append(install_line("user-not-installed", rel=shown,
+                                      route=_user_route(composed)))
             continue
         text, err = _read_text(p)
         if text is None:
@@ -1413,13 +1545,15 @@ def user_level_lines(names, *, composed: bool = True) -> "list[str]":
     return lines
 
 
-def check(project_root: "Path | str", comp: Composition) -> "tuple[bool, list[str]]":
+def check(project_root: "Path | str", comp: Composition, *, out: "dict | None" = None,
+          announce_hooks: "dict | None" = None) -> "tuple[bool, list[str]]":
     """The composed project's artifact legs of `--check` (D3-D6): every file the render holds
     is generated, or the line says what it is and names `--apply`; a pack of a stack no
     longer selected, a list or an overlay skill out of sync, a refusal, a failed detection
     and a detection record that differs (names and what detected each, never counts) each
     fail. Returns (ok, lines)."""
     from refmatrix import init_agents, instructions, stacks
+    from refmatrix import practices as practices_mod
     project_root = Path(project_root)
     lines = [f"  {summary(comp)}"]
     try:
@@ -1429,7 +1563,15 @@ def check(project_root: "Path | str", comp: Composition) -> "tuple[bool, list[st
     except ComposeRefused as e:
         return False, lines + [f"  refused   {p}" for p in e.problems]
     ok = True
+    if out is not None:
+        out["compiled"] = rend.compiled
     lines += [f"  {ln}" for ln in rend.notes]
+    if rend.layers.practice is not None:
+        # task-H1.c3 D14: the active practice and its source, each empty slot, each amended or
+        # superseded unit, each inert one; `practice: none` (and whether it is announced)
+        lines += rend.layers.practice.lines(composed=True)
+        if not comp.practices and not practices_mod.announced(announce_hooks or {}):
+            lines.append(practices_mod.practice_line("not-announced"))
     want = rend.detection.signature()
     have = {k: str((v or {}).get("by")) for k, v in comp.recorded_detected.items()
             if isinstance(v, dict) or v is None}
@@ -1438,8 +1580,7 @@ def check(project_root: "Path | str", comp: Composition) -> "tuple[bool, list[st
 
         def fmt(d):
             return ", ".join(f"{k} ({v})" for k, v in sorted(d.items())) or "none"
-        lines.append(f"  out of sync stacks.detected: recorded {fmt(have)}; detected now "
-                     f"{fmt(want)}: run `rmx install-hooks --apply`")
+        lines.append(install_line("detected-out-of-sync", have=fmt(have), want=fmt(want)))
     for p in rend.refusals:
         ok = False
         lines.append(f"  refused   {p}")
@@ -1454,13 +1595,12 @@ def check(project_root: "Path | str", comp: Composition) -> "tuple[bool, list[st
             lines.append(f"  generated {crel} (0 units: not written, none needed)")
         elif not cpath.exists():
             ok = False
-            lines.append(f"  missing   {crel}: run `rmx install-hooks --apply` to write it")
+            lines.append(install_line("generated-missing", rel=crel))
         elif cpath.read_bytes() == rend.compiled:
             lines.append(f"  generated {crel} ({n_units} unit(s))")
         else:
             ok = False
-            lines.append(f"  drift     {crel} is out of sync with its units: run "
-                         "`rmx install-hooks --apply`")
+            lines.append(install_line("generated-drift", rel=crel))
     from refmatrix.hooks import _diff_lines, check_sidecar
     if rend.compiled is not None:
         ok_side, side_lines = check_sidecar(project_root, rend.compiled)
@@ -1473,9 +1613,26 @@ def check(project_root: "Path | str", comp: Composition) -> "tuple[bool, list[st
             continue
         data = rend.files[rel]
         target = project_root / rel
+        if kind == "claude-md" and not target.exists():
+            ok = False
+            lines.append(practices_mod.practice_line("stance-missing-file"))
+            continue
+        if kind == "claude-md" and target.is_file():
+            # task-H1.c3 D11: `--check` compares the region only
+            try:
+                have_t = target.read_bytes().decode("utf-8", errors="replace")
+            except OSError as e:
+                ok = False
+                lines.append(f"  unreadable {rel}: {e}")
+                continue
+            if (practices_mod.regions(have_t)
+                    and practices_mod.regions(have_t) == practices_mod.regions(
+                        data.decode("utf-8"))):
+                lines.append(practices_mod.practice_line("stance-current"))
+                continue
         if not target.exists():
             ok = False
-            lines.append(f"  missing   {rel}: run `rmx install-hooks --apply`")
+            lines.append(install_line("file-missing", rel=rel))
             continue
         try:
             have_b = target.read_bytes()
@@ -1488,11 +1645,20 @@ def check(project_root: "Path | str", comp: Composition) -> "tuple[bool, list[st
             continue
         have_t = have_b.decode("utf-8", errors="replace")
         want_t = data.decode("utf-8", errors="replace")
+        if kind == "claude-md":
+            ok = False
+            cls = ("stance-no-pair" if not practices_mod.regions(have_t)
+                   else "stance-differs")
+            lines.append(practices_mod.practice_line(cls))
+            continue
         if kind == "overlay":
             ok = False
             role = Path(rel).parent.name[:-len("-local")]
-            lines.append(f"  out of sync {rel}: not the render of {overlay_path(role)} (edit "
-                         "the overlay, then run `rmx install-hooks --apply`)")
+            # H1.c3 AC-40: `--apply` rewrites the generated skill only (D8, `decide`); a
+            # hand-written file at its path is replaced under `--force`, backed up first
+            lines.append(install_line("overlay-out-of-sync" if is_generated_overlay(have_b)
+                                      else "overlay-local-edit", rel=rel,
+                                      overlay=overlay_path(role)))
             continue
         line_ok, more = class_lines(rel, have_t, want_t, versions, kind=kind,
                                     render_list=rend.lists.get(Path(rel).stem)
@@ -1501,9 +1667,8 @@ def check(project_root: "Path | str", comp: Composition) -> "tuple[bool, list[st
         lines += more
     for o in rend.orphans:
         ok = False
-        how = ("`rmx install-hooks --apply` removes it" if o.stale
-               else "edited: `rmx install-hooks --apply --force` removes it")
-        lines.append(f"  out of sync {o.rel}: {o.why}; {how}")
+        lines.append(install_line("orphan-stale" if o.stale else "orphan-edited", rel=o.rel,
+                                  why=o.why))
     if rend.unselected_packs:
         names = sorted({instructions.pack_stack(pf.rel) for pf in rend.unselected_packs})
         lines.append(f"  not selected {len(rend.unselected_packs)} pack file(s) of stack(s) "
@@ -1511,9 +1676,14 @@ def check(project_root: "Path | str", comp: Composition) -> "tuple[bool, list[st
     if rend.unrostered_cells:
         lines.append(f"  not rostered {len(rend.unrostered_cells)} cell(s) of selected "
                      "stack(s): their roles are not in the roster")
+    inert = {w for _u, w, _k in (rend.layers.practice.inert
+                                  if rend.layers.practice is not None else [])}
     for lf in sorted(rend.layers.local, key=lambda f: f.where):
         if lf.error is not None:
             lines.append(f"  local     {lf.where} (refused: {lf.error})")
+            continue
+        if lf.where in inert:
+            lines.append(f"  local     {lf.where} (inert: not compiled, its fixtures not run)")
             continue
         if lf.unit is None:
             lines.append(f"  local     {lf.where} (native: no unit map; not compiled)")

@@ -1,5 +1,11 @@
 {
   "generated_by": "rmx install-hooks --apply (task-I1.b1; do not edit)",
+  "practices": [
+    {
+      "name": "tdd",
+      "source": "packaged"
+    }
+  ],
   "prefilter": {
     "PreToolUse": [
       ".refmatrix",

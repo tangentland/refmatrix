@@ -269,7 +269,96 @@ def _bad(case: str, proj_dir: Path) -> "tuple[list[Path], list[tuple[str, ...]]]
                    _md("refused-case", _unit("deny"), ok_text))
         f.chmod(0)
         return [f], [("permission", "cannot read", "unreadable", "not readable")]
+    if case.startswith("practice-"):
+        return _bad_practice(case, proj_dir)
     raise AssertionError(case)
+
+
+def _bad_packaged_site(case: str, tmp: Path) -> str:
+    """A release whose packaged practice `fxbad` breaks D9 one way (AC-32)."""
+    pp = u.overlay_pythonpath(u.build_overlay_site(tmp / "site", ships=()))
+    slots = u.fixp_slots()
+    units = None
+    stance = u.FIXP_STANCE
+    if case == "practice-packaged-slot-missing":
+        del slots["completion"]
+    elif case == "practice-packaged-unit-in-no-slot":
+        units = {"triggers/fixp-deny.md": u.unit_md("fixp-deny", u.zap_deny(), u.FIXP_DENY_TEXT),
+                 "triggers/fixp-gate.md": u.unit_md("fixp-gate", u.ship_gate(), u.FIXP_GATE_TEXT),
+                 "triggers/fixp-extra.md": u.unit_md(
+                     "fixp-extra", u.zap_deny(fire=("zapme extra",)), u.FIXP_DENY_TEXT)}
+    else:
+        stance = "s" * (u.STANCE_MAX_BYTES + 1)
+    u.ship_pack(pp, "fxbad", slots=slots, units=units, stance=stance)
+    return pp
+
+
+def _bad_practice(case: str, proj_dir: Path) -> "tuple[list[Path], list[tuple[str, ...]]]":
+    """task-H1.c3 AC-16 (#d9): one refusal of the slot contract, in a local pack (D10: the
+    same contract as a packaged one) selected in a composed project that is otherwise whole."""
+    slots = u.fixp_slots()
+    units = None
+    stance = u.FIXP_STANCE
+    practices = [u.FIXP]
+    pack = proj_dir / u.LOCAL_PRACTICES / u.FIXP
+    manifest, stance_file = pack / "practice.md", pack / "stance.md"
+    if case == "practice-slot-missing":
+        del slots["completion"]
+        named, groups = [manifest], [("slot",), ("completion",)]
+    elif case == "practice-unknown-unit":
+        slots["test-run"] = ["fixp-deny", "no-such-unit"]
+        named, groups = [manifest], [("no-such-unit",)]
+    elif case == "practice-unit-in-no-slot":
+        units = {"triggers/fixp-deny.md": u.unit_md("fixp-deny", u.zap_deny(), u.FIXP_DENY_TEXT),
+                 "triggers/fixp-gate.md": u.unit_md("fixp-gate", u.ship_gate(), u.FIXP_GATE_TEXT),
+                 "triggers/fixp-extra.md": u.unit_md(
+                     "fixp-extra", u.zap_deny(fire=("zapme extra",)), u.FIXP_DENY_TEXT)}
+        named = [manifest, pack / "triggers" / "fixp-extra.md"]
+        groups = [("fixp-extra",), ("slot",)]
+    elif case == "practice-stance-over-size":
+        stance = "s" * (u.STANCE_MAX_BYTES + 1)
+        named, groups = [stance_file], [("600",)]
+    elif case == "practice-stance-heading":
+        stance = u.FIXP_STANCE + "\n\n## A heading\n\nmore"
+        named, groups = [stance_file], [("heading",)]
+    elif case == "practice-stance-wikilink":
+        stance = u.FIXP_STANCE + " See [[practice-fixp#root]]."
+        named, groups = [stance_file], [("wikilink",)]
+    elif case == "practice-stance-rel":
+        stance = u.FIXP_STANCE + "\n\nrel: depends-on -> [[practice-fixp]]"
+        named, groups = [stance_file], [("rel:",)]
+    elif case == "practice-two-fill-one-slot":
+        # tdd (packaged) and fixp (local) both fill `stance`, `test-run` and `dispatch`
+        practices = ["tdd", u.FIXP]
+        named, groups = [manifest], [("slot",), ("stance", "test-run", "dispatch"), ("tdd",)]
+    elif case == "practice-unknown-name":
+        practices = ["no-such-practice"]
+        named, groups = [proj_dir / ".claude" / "rmx-hooks.json"], [("no-such-practice",)]
+    elif case == "practice-stance-multibyte":
+        # M1 (bsd-h1c3-early): 301 two-byte characters are 602 B; the limit counts bytes
+        stance = "\u00e9" * 301
+        named, groups = [stance_file], [("600",)]
+    elif case.startswith("practice-packaged-"):
+        name = "fxbad"
+        u.compose_flags(proj_dir, practices=[name])
+        rel = {"practice-packaged-slot-missing": "practice.md",
+               "practice-packaged-unit-in-no-slot": "triggers/fixp-extra.md",
+               "practice-packaged-stance-over-size": "stance.md"}[case]
+        tokens = {"practice-packaged-slot-missing": [("slot",), ("completion",)],
+                  "practice-packaged-unit-in-no-slot": [("fixp-extra",), ("slot",)],
+                  "practice-packaged-stance-over-size": [("600",)]}[case]
+        # named by its package path: `refmatrix/templates/practices/fxbad/<rel>`
+        return [proj_dir / "refmatrix" / "templates" / "practices" / name / rel], tokens
+    elif case == "practice-local-named-like-packaged":
+        u.write_local_pack(proj_dir, "tdd")
+        u.compose_flags(proj_dir, practices=["tdd"])
+        return [proj_dir / u.LOCAL_PRACTICES / "tdd" / "practice.md"], [("tdd",), ("packaged",)]
+    else:
+        raise AssertionError(case)
+    if case != "practice-unknown-name":
+        u.write_local_pack(proj_dir, u.FIXP, slots=slots, stance=stance, units=units)
+    u.compose_flags(proj_dir, practices=practices)
+    return named, groups
 
 
 _REFUSALS = ["unknown-key", "unknown-bind-key", "no-fire-fixture", "no-pass-fixture",
@@ -281,13 +370,25 @@ _REFUSALS = ["unknown-key", "unknown-bind-key", "no-fire-fixture", "no-pass-fixt
              "prefilter-quote", "prefilter-backslash", "prefilter-colon",
              "fixture-commits-over-cap",
              # the fold of bsd-i1b3 r1 (M3)
-             "prefilter-tab", "prefilter-control"]
+             "prefilter-tab", "prefilter-control",
+             # task-H1.c3 AC-16 (#d9): the slot contract of a practice pack
+             "practice-slot-missing", "practice-unknown-unit", "practice-unit-in-no-slot",
+             "practice-stance-over-size", "practice-stance-heading", "practice-stance-wikilink",
+             "practice-stance-rel", "practice-two-fill-one-slot", "practice-unknown-name",
+             "practice-local-named-like-packaged",
+             # bsd-h1c3-early S5 (AC-32) and M1
+             "practice-packaged-slot-missing", "practice-packaged-unit-in-no-slot",
+             "practice-packaged-stance-over-size", "practice-stance-multibyte"]
 
 
 @pytest.mark.parametrize("case", _REFUSALS)
-def test_apply_refuses(case, proj):
+def test_apply_refuses(case, proj, tmp_path):
     """AC-2: one case per refusal in #d3. `--apply` exits non-zero, stderr names the file and
     the rule, and the compiled file is unchanged.
+
+    `practice-*` (task-H1.c3 AC-16, #d9): one case per refusal of the slot contract, planted in
+    a local pack selected in a composed project (`_bad_practice`); the flags file and
+    `CLAUDE.md` are unchanged too. M16 (an unfilled slot accepted) fails `practice-slot-missing`.
 
     `*-probe-off` (task-I1.v, L284): P2 and P1b held, so both constants are on and an `ask`
     unit or a `context` inject with no `fallback` compiles in this checkout
@@ -302,6 +403,12 @@ def test_apply_refuses(case, proj):
     before = u.compiled_bytes(p)
     settings_before = (p / ".claude" / "settings.json").read_bytes()
     files, groups = _bad(case, p)
+    if case.startswith("practice-packaged-"):
+        # AC-32 (bsd-h1c3-early S5): the same contract on a PACKAGED pack of the release that
+        # runs the refused --apply (`u.ship_pack`); stderr names the packaged file
+        extra = dict(PYTHONPATH=_bad_packaged_site(case, tmp_path))
+    flags_before = (p / ".claude" / "rmx-hooks.json").read_bytes()
+    claude_md = (p / "CLAUDE.md").read_bytes() if (p / "CLAUDE.md").exists() else None
     try:
         r = u.apply(root, **extra)
     finally:
@@ -322,6 +429,11 @@ def test_apply_refuses(case, proj):
     assert u.compiled_bytes(p) == before, "a refused --apply changed the compiled file"
     assert (p / ".claude" / "settings.json").read_bytes() == settings_before, (
         "a refused --apply rewrote settings.json")
+    # task-H1.c3 AC-16: nothing written includes the flags file and CLAUDE.md's stance (D11)
+    assert (p / ".claude" / "rmx-hooks.json").read_bytes() == flags_before, (
+        "a refused --apply rewrote .claude/rmx-hooks.json")
+    now_md = (p / "CLAUDE.md").read_bytes() if (p / "CLAUDE.md").exists() else None
+    assert now_md == claude_md, "a refused --apply wrote CLAUDE.md"
 
 
 @pytest.mark.parametrize("case", ["ask", "context-without-fallback"])
@@ -955,6 +1067,14 @@ def test_first_skills_are_units(sid):
                 f"{gate.id}: a packaged trigger carries metadata.version: 1.0.0 (L241)")
 
 
+_TDD_SLOTS = {"stance": "stance.md",
+              "test-run": ["test-output-to-file", "no-skipped-groups"],
+              "test-authoring": "none: H1.d (the test-discipline rule and its guard)",
+              "dispatch": ["dispatch-red-green", "dispatch-red-green-gate"],
+              "proof": ["mutation-loop", "mutation-loop-gate", "commit-before-mutation"],
+              "completion": ["never-red", "seen-failing"]}
+
+
 def test_practice_tdd_names_its_slots():
     """task-I1.d #skills / ADR-0007 #practice-slots: the practice manifest (`practice.md`, id
     `practice-tdd`, one anchor per unit, L241's version) fills the `dispatch` slot with
@@ -963,7 +1083,11 @@ def test_practice_tdd_names_its_slots():
     assert p.is_file(), f"no practice manifest at {p.relative_to(u.REPO)}"
     fm, body = u.frontmatter(p)
     assert fm.get("id") == "practice-tdd", fm.get("id")
-    assert str((fm.get("metadata") or {}).get("version")) == "1.0.0", fm.get("metadata")
+    assert re.fullmatch(r"\d+\.\d+\.\d+", str((fm.get("metadata") or {}).get("version"))), (
+        fm.get("metadata"))
+    # task-H1.c3 AC-31 (bsd-h1c3-early S4): D9's example, tdd's real slot map
+    assert (fm.get("practice") or {}).get("slots") == _TDD_SLOTS, (
+        f"AC-31: practice.md's slot map is not D9's: {(fm.get('practice') or {}).get('slots')}")
     for sid, slot in _PRACTICE_SLOT.items():
         assert "{#" + sid + "}" in body, f"practice.md has no anchor for its unit `{sid}`"
         lines = [ln for ln in body.splitlines() if sid in ln and re.search(rf"\b{slot}\b", ln)]
@@ -3336,3 +3460,457 @@ def test_a_path_ref_resolves_to_its_gmd_doc(route):
             assert "linked" in u.out_of(r), u.out_of(r)
     finally:
         d.stop()
+
+
+
+# ---- task-H1.c3: supersede and amend (#d12, AC-19, AC-20), parameters (#d13, AC-21) ---------
+#
+# The target pack is a PACKAGED pack of the child's release (`u.ship_pack` into an overlay
+# package), so each case reaches D12 / D13 with a pack the release already knows; the local
+# pack path (D10) is AC-16's and AC-17's. `fixture-amend` holds the deny `fixp-deny`
+# (`test-run`), the gate `fixp-gate` (`dispatch`) and the check `fixp-check` (`completion`,
+# `run: exit 1`). Each case selects it in a composed project with the empty roster, adds the
+# project's own unit carrying `rel: supersedes` or `rel: amends` to
+# `practice-fixture-amend#<unit>`, and runs `rmx install-hooks --apply` with the instructions
+# option on. The amended deny is judged through the generated dispatcher; the check exception
+# through `rmx rules check --on commit` (task-I1.e's runner).
+
+_C3_SESSION = "h1c3amend01"
+_AMEND_PACK = "fixture-amend"
+_PARAM_PACK = "fixture-param"
+_AMEND = "rel: amends -> [[practice-fixture-amend#{}]]"
+_SUPERSEDE = "rel: supersedes -> [[practice-fixture-amend#{}]]"
+_MY_TEXT = "MY-AMEND-TEXT: and name the rollback plan."
+_MY_DENY_TEXT = "MY-ZAP-TEXT: the project's own zapme rule.\nInstead: run `zapme --plan`."
+_PARAM_SHIPS = ("rules/stack-fixlang.md", "rules/stack-fixlang-web.md")
+_RUNNER_UNIT = "fixp-runner"
+
+
+def _fixp_units(**more) -> "dict[str, str]":
+    return {"triggers/fixp-deny.md": u.unit_md("fixp-deny", u.zap_deny(), u.FIXP_DENY_TEXT),
+            "triggers/fixp-gate.md": u.unit_md("fixp-gate", u.ship_gate(), u.FIXP_GATE_TEXT),
+            **more}
+
+
+def _runner_unit() -> str:
+    """D13's unit: `needs: [test-runner]`, `{{test-runner}}` in its pattern and its text."""
+    runner = dict(u.zap_deny(fire=("fixtest -q",), passes=("ls -q",)), needs=["test-runner"])
+    runner["bind"][0]["match"] = {"command": "^{{test-runner}}( |$)"}
+    runner["bind"][0]["prefilter"] = "{{test-runner}}"
+    return u.unit_md(_RUNNER_UNIT, runner, "FIXP-RUNNER-TEXT: run the runner through tee.\n"
+                     "Instead: `{{test-runner}} 2>&1 | tee run.log`.")
+
+
+@pytest.fixture(scope="module")
+def _c3_site(tmp_path_factory) -> str:
+    """A refmatrix that also ships the fixture stack `fixlang` (supplies `fixtest`), the
+    framework `fixlang-web` on it (supplies `fixtest --web`), and the packaged practices
+    `fixture-amend` (AC-19, AC-20) and `fixture-param` (AC-21)."""
+    pp = u.overlay_pythonpath(u.build_overlay_site(tmp_path_factory.mktemp("c3-site"),
+                                                   ships=_PARAM_SHIPS))
+    check = u.check_unit_md("fixp-check", "commit", "exit 1", u.FIXP_CHECK_TEXT)
+    u.ship_pack(pp, _AMEND_PACK, slots=dict(u.fixp_slots(), completion=["fixp-check"]),
+                units=_fixp_units(**{"checks/fixp-check.md": check}))
+    u.ship_pack(pp, _PARAM_PACK,
+                slots=dict(u.fixp_slots(), **{"test-run": ["fixp-deny", _RUNNER_UNIT]}),
+                units=_fixp_units(**{f"triggers/{_RUNNER_UNIT}.md": _runner_unit()}))
+    return pp
+
+
+def _deny_amendment(uid: str, bind: dict, *, fire=("zapme --all",),
+                    passes=("zapme --dry-run",), target: str = "fixp-deny",
+                    edge: str = _AMEND) -> "tuple[str, str]":
+    unit = {"kind": "deny", "bind": [bind], "census": ["R995"],
+            "fixtures": {"fire": [u._bash_envelope(c) for c in fire],
+                         "pass": [u._bash_envelope(c) for c in passes]}}
+    return f"triggers/{uid}.md", u.unit_md(uid, unit, "", rel_lines=(edge.format(target),))
+
+
+def _amend_case(case: str) -> "tuple[dict[str, str], list[tuple[str, ...]] | None]":
+    """(the project's own files under .claude/, the token groups of a refusal; None when the
+    case is accepted)."""
+    if case == "superseded":
+        unit = u.zap_deny(fire=("zapme --all",))
+        return {"triggers/my-zap.md": u.unit_md(
+            "my-zap", unit, _MY_DENY_TEXT, rel_lines=(_SUPERSEDE.format("fixp-deny"),))}, None
+    if case == "amended-text":
+        unit = {"kind": "inject", "census": ["R994"],
+                "fixtures": u.ship_gate()["fixtures"]}
+        return {"triggers/my-gate-more.md": u.unit_md(
+            "my-gate-more", unit, _MY_TEXT, rel_lines=(_AMEND.format("fixp-gate"),))}, None
+    if case == "amended-deny":
+        rel, text = _deny_amendment("my-zap-dry", {"unless": "--dry-run"})
+        return {rel: text}, None
+    if case == "refused-event":
+        rel, text = _deny_amendment("my-zap-dry", {"event": "PostToolUse",
+                                                   "unless": "--dry-run"})
+        return {rel: text}, [("event",), ("amend",)]
+    if case == "refused-tool":
+        rel, text = _deny_amendment("my-zap-dry", {"tool": "Edit", "unless": "--dry-run"})
+        return {rel: text}, [("tool",), ("amend",)]
+    if case == "refused-no-packaged-fire":
+        # every one of fixp-deny's own `fire` envelopes is excepted: a replacement, not an
+        # amendment (M19)
+        rel, text = _deny_amendment("my-zap-dry", {"unless": "zapme"}, fire=(),
+                                    passes=("zapme --all",))
+        return {rel: text}, [("fire",), ("replacement", "supersede")]
+    if case == "refused-supersede-other-kind":
+        return {"triggers/my-zap.md": u.unit_md(
+            "my-zap", u.ship_gate(), _MY_TEXT,
+            rel_lines=(_SUPERSEDE.format("fixp-deny"),))}, [("kind",), ("supersede",)]
+    if case == "refused-target-gone":
+        rel, text = _deny_amendment("my-zap-dry", {"unless": "--dry-run"},
+                                    target="no-such-unit")
+        return {rel: text}, [("no-such-unit",), ("amend",)]
+    if case == "refused-prefilter":
+        # AC-34 (b): the prefilter is the target's
+        rel, text = _deny_amendment("my-zap-dry", {"prefilter": "zapme", "unless": "--dry-run"})
+        return {rel: text}, [("prefilter",)]
+    if case == "refused-mode":
+        rel, text = _deny_amendment("my-zap-dry", {"mode": "gate", "unless": "--dry-run"})
+        return {rel: text}, [("mode",)]
+    if case == "refused-text-over-size":
+        # AC-34 (c): the appended sum over the inject's 2,000 B
+        unit = {"kind": "inject", "census": ["R994"], "fixtures": u.ship_gate()["fixtures"]}
+        return {"triggers/my-gate-more.md": u.unit_md(
+            "my-gate-more", unit, "M" * 1990, rel_lines=(_AMEND.format("fixp-gate"),))}, [
+            ("size",), ("2,000", "2000")]
+    if case == "refused-not-practice":
+        # AC-34 (d): only a practice unit is amended
+        rel, text = _deny_amendment("my-zap-dry", {"unless": "--dry-run"},
+                                    target="root", edge="rel: amends -> [[hub-start#{}]]")
+        return {rel: text}, [("practice",)]
+    if case == "amend-fixture-fails":
+        # AC-34 (a): its pass envelope fires the MERGED unit (no `unless` covers it)
+        rel, text = _deny_amendment("my-zap-dry", {"unless": "--dry-run"},
+                                    passes=("zapme --all",))
+        return {rel: text}, None
+    if case == "refused-target-inactive":
+        # tdd is not selected here (practices: [fixture-amend]): not an active pack
+        rel, text = _deny_amendment("my-zap-dry", {"unless": "--dry-run"},
+                                    target="test-output-to-file",
+                                    edge="rel: amends -> [[practice-tdd#{}]]")
+        return {rel: text}, [("practice-tdd", "tdd"), ("active",)]
+    raise AssertionError(case)
+
+
+def _c3_apply(root: Path, **extra):
+    return u.rmx(root, *u.APPLY_ARGS, "--instructions", ",".join(u.DISPATCH_EVENTS),
+                 timeout=180, **extra)
+
+
+_AMEND_CASES = ["superseded", "amended-text", "amended-deny", "refused-event", "refused-tool",
+                "refused-no-packaged-fire", "refused-supersede-other-kind",
+                "refused-target-gone", "refused-target-inactive",
+                # bsd-h1c3-early S7 (AC-34)
+                "refused-prefilter", "refused-mode", "refused-text-over-size",
+                "refused-not-practice", "amend-fixture-fails"]
+
+
+# Amendment 2 (`#wiring-after-295`): `rmx rules check`'s TEXT report (`cli/admin_cmds.py`,
+# after 29.5's move) lists the verb's `skipped` beside `failed` and `passed`.
+@pytest.mark.parametrize("case", _AMEND_CASES + [
+    "check-exception", "check-exception-text", "check-exception-not-taken"])
+def test_practice_amendments(case, _c3_site):
+    """task-H1.c3 AC-19 (#d12). Superseded: the pack's unit is absent from the compiled file,
+    the local one present, `--check` prints the pair. Amended text: appended to the pack
+    unit's text. Amended deny: through the generated dispatcher the excepted envelope passes
+    and another still fires. Refused (`--apply` exits non-zero, names the file and the rule,
+    writes nothing): an amendment that changes `event` or `tool`; one after which no packaged
+    `fire` envelope fires (M19); a superseding unit of another kind; a target the pack no
+    longer holds; a target in a pack that is not active.
+    AC-20 (`check-exception*`, needs I1.e): a check's amendment is an exception test. Through
+    `rmx rules check --on commit`: its `run` exiting 0 skips the pack's check, and the skip is
+    counted and printed; exiting non-zero, the pack's check runs (and fails here).
+    M20 (a superseded pack unit still compiled) fails `superseded`."""
+    pp = {"PYTHONPATH": _c3_site}
+    if case.startswith("check-exception"):
+        return _check_exception(case, pp)
+    root, p = u.sandbox()
+    u.compose_flags(p, practices=[_AMEND_PACK])
+    r0 = _c3_apply(root, **pp)
+    assert r0.returncode == 0, f"fixture: {_AMEND_PACK} alone is refused:\n{u.out_of(r0)}"
+    own, refused = _amend_case(case)
+    for rel, text in own.items():
+        _write(p / ".claude" / rel, text)
+    before = u.compiled_bytes(p)
+    r = _c3_apply(root, **pp)
+    out = u.out_of(r)
+    if refused is not None:
+        assert r.returncode != 0, f"D12: --apply accepted {case}:\n{out}"
+        err = r.stderr or ""
+        files = [p / ".claude" / rel for rel in own]
+        assert [f for f in files if str(f) in err or str(f.relative_to(p)) in err], (
+            f"D12: stderr does not name the project's unit {list(own)}:\n{err}")
+        rest = err
+        for f in files:
+            rest = rest.replace(str(f), "").replace(str(f.relative_to(p)), "")
+        for group in refused:
+            assert any(t.lower() in rest.lower() for t in group), (
+                f"D12: stderr does not name the rule ({' | '.join(group)}):\n{err}")
+        assert u.compiled_bytes(p) == before, "a refused --apply changed the compiled file"
+        return
+    assert r.returncode == 0, f"D12: --apply refused {case}:\n{out}"
+    units = u.compiled_units(p)
+    c = u.check(root, **pp)
+    cout = u.out_of(c)
+    if case == "amend-fixture-fails":
+        assert c.returncode == 1 and u.lines_with(cout, "FAILED", "my-zap-dry.md"), (
+            f"AC-34 (a): the amendment's pass envelope fires the merged unit, and --check does "
+            f"not fail naming it:\n{cout}")
+        return
+    assert c.returncode == 0, f"--check is not clean after --apply ({case}):\n{cout}"
+    if case == "superseded":
+        assert "fixp-deny" not in units, "M20: the superseded fixp-deny is still compiled"
+        assert "my-zap" in units, f"the superseding my-zap is not compiled: {sorted(units)}"
+        assert u.lines_with(cout, "fixp-deny", "my-zap"), (
+            f"D14: --check does not print the superseded pair on one line:\n{cout}")
+    elif case == "amended-text":
+        text = units["fixp-gate"]["text"]
+        assert "FIXP-GATE-TEXT" in text and _MY_TEXT in text, (
+            f"D12: the amendment is not appended to fixp-gate's text: {text!r}")
+        assert text.index("FIXP-GATE-TEXT") < text.index("MY-AMEND-TEXT"), text
+        assert "my-gate-more" not in units, "the text amendment is compiled as its own unit"
+        assert u.lines_with(cout, "fixp-gate", "my-gate-more"), (
+            f"D14: --check does not print the amended pair on one line:\n{cout}")
+    else:
+        hooks = u.settings_hooks(p)
+        u.assert_nothing(u.fire_dispatch(root, hooks, u.bash_env(p, _C3_SESSION,
+                                                                 "zapme --dry-run all"),
+                                         **pp),
+                         "D12: the excepted envelope")
+        u.assert_denied(u.fire_dispatch(root, hooks, u.bash_env(p, _C3_SESSION,
+                                                                "zapme --all"), **pp),
+                        "FIXP-DENY-TEXT")
+        assert u.lines_with(cout, "fixp-deny", "my-zap-dry"), (
+            f"D14: --check does not print the amended pair on one line:\n{cout}")
+
+
+def _check_exception(case: str, pp: dict) -> None:
+    root, p = u.sandbox()
+    # the exception exits 0 (taken: fixp-check skipped) in both the JSON and the text case
+    run = "exit 1" if case == "check-exception-not-taken" else "true"
+    exc = u.check_unit_md("my-check-skip", "commit", run, "MY-CHECK-SKIP: an exception test.",
+                          binds=[])
+    head, sep, body = exc.partition("\n---\n")
+    exc = head + sep + body.replace("{#root}\n", "{#root}\n\n" + _AMEND.format("fixp-check")
+                                    + "\n", 1)
+    _write(p / ".claude" / "checks" / "my-check-skip.md", exc)
+    u.compose_flags(p, practices=[_AMEND_PACK])
+    u.checks_repo(root, p, {"a.txt": "a\n"}, **pp)
+    if case == "check-exception":
+        # through the verb's JSON: the skip is counted, with its reason; nothing failed
+        r = u.rmx(root, "rules", "check", "--on", "commit", "--json", timeout=180, **pp)
+        assert r.returncode == 0, (
+            f"AC-20: the exception exited 0, yet the run failed:\n{u.out_of(r)}")
+        res = json.loads(r.stdout)
+        assert [x["id"] for x in res.get("skipped") or []] == ["fixp-check"], (
+            f"AC-20: fixp-check is not reported skipped: {res}")
+        assert "my-check-skip" in res["skipped"][0]["why"], res["skipped"]
+        assert not res["failed"] and "my-check-skip" not in res["passed"], res
+        return
+    r = u.rmx(root, "rules", "check", "--on", "commit", timeout=180, **pp)
+    out = u.out_of(r)
+    assert "Traceback" not in out, out[-2000:]
+    # AC-33 (S6): the exception is never reported as a check of its own
+    assert not [ln for ln in out.splitlines() if "my-check-skip" in ln
+                and re.search(r"\b(fail|pass|could not run)\b", ln)], (
+        f"AC-33: the exception test is reported as a check of its own:\n{out}")
+    if case == "check-exception-not-taken":
+        assert r.returncode != 0, (
+            f"D12: the exception exited 1, yet fixp-check did not fail:\n{out}")
+        assert "FIXP-CHECK-TEXT" in out, f"AC-33: fixp-check's text is not printed:\n{out}"
+        assert not [ln for ln in out.splitlines()
+                    if "fixp-check" in ln and re.search(r"skip", ln, re.I)], (
+            f"M22: fixp-check reads skipped though its exception exited 1:\n{out}")
+        return
+    assert r.returncode == 0, f"AC-20: the exception exited 0, yet the run failed:\n{out}"
+    hit = [ln for ln in out.splitlines() if "fixp-check" in ln and re.search(r"skip", ln, re.I)]
+    assert hit, f"AC-20: the skipped fixp-check is not printed:\n{out}"
+    assert re.search(r"\b1\b", " ".join(hit)) or re.search(r"1 skipped", out), (
+        f"AC-20: the skip is not counted:\n{out}")
+
+
+def _param_repo(p: Path, files: "dict[str, str]") -> None:
+    import subprocess
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    gid = ["-c", "user.name=h1c3", "-c", "user.email=h1c3@example.invalid",
+           "-c", "commit.gpgsign=false"]
+    subprocess.run(["git", *gid, "init", "-q", str(p)], check=True, capture_output=True,
+                   timeout=20, env=env)
+    for rel, text in files.items():
+        _write(p / rel, text)
+    subprocess.run(["git", *gid, "-C", str(p), "add", "--", *files], check=True,
+                   capture_output=True, timeout=20, env=env)
+    subprocess.run(["git", *gid, "-C", str(p), "commit", "-q", "-m", "fixture"], check=True,
+                   capture_output=True, timeout=20, env=env)
+
+
+@pytest.mark.parametrize("case", ["two-stacks", "stack-supplies-none", "no-supplier"])
+def test_practice_parameters(case, _c3_site):
+    """task-H1.c3 AC-21 (#d13). The packaged practice `fixture-param`'s unit `fixp-runner`
+    lists `needs: [test-runner]` and writes `{{test-runner}}` in its pattern. Two selected
+    stacks (`fixlang`, `fixlang-web`): the compiled pattern holds both values (it matches a
+    run of each, and no `{{` is left). A selected stack that supplies none (`docker`, by its
+    Dockerfile): printed by `--apply` and `--check`. No supplier (no stack selected): the unit
+    is not compiled, `--check` prints it as inert and exits 0."""
+    pp = {"PYTHONPATH": _c3_site}
+    root, p = u.sandbox()
+    files = {"README.md": "readme\n"}
+    if case in ("two-stacks", "stack-supplies-none"):
+        files["fixlang.toml"] = "name = 'app'\n"
+    if case == "two-stacks":
+        files["package.json"] = json.dumps({"dependencies": {"fixweb": "^1.0.0"}}) + "\n"
+    if case == "stack-supplies-none":
+        files["Dockerfile"] = "FROM scratch\n"
+    _param_repo(p, files)
+    u.compose_flags(p, practices=[_PARAM_PACK])
+    r = _c3_apply(root, **pp)
+    out = u.out_of(r)
+    assert r.returncode == 0, f"D13: --apply refused a unit with `needs:`:\n{out}"
+    c = u.check(root, **pp)
+    cout = u.out_of(c)
+    assert c.returncode == 0, f"D13: --check is not clean after --apply ({case}):\n{cout}"
+    units_c = u.compiled_units(p)
+    if case == "no-supplier":
+        assert _RUNNER_UNIT not in units_c, (
+            f"D13: a unit with no supplier of test-runner is compiled: {units_c[_RUNNER_UNIT]}")
+        assert u.lines_with(cout, _RUNNER_UNIT, "inert"), (
+            f"D13: --check does not print {_RUNNER_UNIT} as inert:\n{cout}")
+        return
+    assert _RUNNER_UNIT in units_c, f"D13: {_RUNNER_UNIT} is not compiled: {sorted(units_c)}"
+    entry = units_c[_RUNNER_UNIT]
+    assert "{{" not in json.dumps(entry), f"D13: a parameter is left unfilled: {entry}"
+    pat = entry["bind"][0]["match"]["command"]
+    want = ["fixtest -q"] + (["fixtest --web -q"] if case == "two-stacks" else [])
+    for cmd in want:
+        assert re.search(pat, cmd), f"D13: the compiled pattern {pat!r} misses {cmd!r}"
+    assert not re.search(pat, "pytest -q"), f"D13: the compiled pattern {pat!r} matches pytest"
+    side = p / ".claude" / "rmx-instructions.prefilter"
+    assert not side.exists() or "{{" not in side.read_text(), (
+        f"AC-36: the prefilter sidecar holds an unfilled parameter:\n{side.read_text()}")
+    hooks = u.settings_hooks(p)
+    for cmd in want:
+        u.assert_denied(u.fire_dispatch(root, hooks, u.bash_env(p, "h1c3param01", cmd), **pp),
+                        "FIXP-RUNNER-TEXT")
+    u.assert_nothing(u.fire_dispatch(root, hooks, u.bash_env(p, "h1c3param01", "pytest -q"),
+                                     **pp), "AC-36: pytest is not a fixlang runner")
+    if case == "two-stacks":
+        assert "web" in pat, f"D13: the second stack's value is not in the pattern: {pat!r}"
+    else:
+        for text in (out, cout):
+            assert u.lines_with(text, "docker", "supplies"), (
+                f"D13: a selected stack that supplies none is not printed:\n{text}")
+
+
+# ---- task-H1.c3 AC-32 (S5, M6): every packaged pack holds the slot contract ----------------
+
+def _pack_contract_problems(pack: Path) -> "list[str]":
+    """D9 over one pack directory, read from the files (no `src/` import): the six slots named;
+    every slot id a unit of the pack; every unit in a slot; a stance file within its size and
+    plain; one `{#<unit-id>}` anchor per unit in `practice.md` (M6)."""
+    out = []
+    man = pack / "practice.md"
+    if not man.is_file():
+        return [f"{pack.name}: no practice.md"]
+    fm, body = u.frontmatter(man)
+    slots = (fm.get("practice") or {}).get("slots")
+    if not isinstance(slots, dict):
+        return [f"{pack.name}: practice.md has no `practice.slots` map"]
+    ids = set()
+    for f in sorted(pack.rglob("*.md")):
+        if f.name in ("practice.md", "stance.md"):
+            continue
+        ufm, _ = u.frontmatter(f)
+        if isinstance(ufm.get("unit"), dict):
+            ids.add(ufm["id"])
+    placed = set()
+    for slot in u.PRACTICE_SLOTS:
+        v = slots.get(slot)
+        if v is None:
+            out.append(f"{pack.name}: slot {slot} missing")
+        elif isinstance(v, str) and v.startswith("none:"):
+            continue
+        elif slot == "stance":
+            st = pack / v
+            if not st.is_file():
+                out.append(f"{pack.name}: stance file {v} missing")
+                continue
+            text = st.read_text(encoding="utf-8").split("\n---\n", 1)[-1].strip()
+            if len(text.encode()) > u.STANCE_MAX_BYTES or re.search(r"(?m)^#|\[\[|^rel:", text):
+                out.append(f"{pack.name}: stance over its size or not plain text")
+        else:
+            for x in v:
+                if x not in ids:
+                    out.append(f"{pack.name}: slot {slot} names {x}, no unit of the pack")
+                placed.add(x)
+    out += [f"{pack.name}: unit {x} in no slot" for x in sorted(ids - placed)]
+    out += [f"{pack.name}: practice.md has no {{#{x}}} anchor" for x in sorted(ids)
+            if "{#" + x + "}" not in body]
+    return out
+
+
+_PACK_GUARD_PLANTS = ["slot-missing", "unit-in-no-slot", "no-anchor"]
+
+
+@pytest.mark.parametrize("case", ["packaged"] + [f"plant-{c}" for c in _PACK_GUARD_PLANTS])
+def test_practice_packs_hold_their_contract(case, tmp_path):
+    """AC-32's repo guard: every `templates/practices/*/` of this checkout holds D9's contract
+    and one anchor per unit. Planted must-fail packs (a slot missing, a unit in no slot, a unit
+    with no anchor) each fail it."""
+    if case == "packaged":
+        packs = [d for d in sorted((u.TEMPLATES / "practices").iterdir())
+                 if d.is_dir() and any(f.suffix == ".md" for f in d.rglob("*"))]
+        assert packs, "no packaged practice pack"
+        bad = [x for d in packs for x in _pack_contract_problems(d)]
+        assert not bad, f"AC-32: a packaged pack breaks the slot contract: {bad}"
+        return
+    plant = case[len("plant-"):]
+    slots = u.fixp_slots()
+    if plant == "slot-missing":
+        del slots["proof"]
+    if plant == "unit-in-no-slot":
+        slots["test-run"] = "none: planted"
+    d = u.write_pack(tmp_path / "planted", "planted", slots=slots)
+    if plant == "no-anchor":
+        pass                                # write_pack's manifest holds no unit anchor
+    else:
+        man = d / "practice.md"
+        man.write_text(man.read_text() + "\n## Units {#units}\n\n### fixp-deny {#fixp-deny}\n"
+                       "\n### fixp-gate {#fixp-gate}\n")
+    assert _pack_contract_problems(d), f"the contract guard missed the planted {plant}"
+
+
+# ---- task-H1.c3 AC-29 (ruling (d)): the SessionStart line, through `practice_lines` ---------
+
+@pytest.mark.parametrize("case", ["startup", "resume", "compact", "clear", "active",
+                                  "stale-flags", "no-key"])
+def test_practice_lines(case):
+    """D14's line, read from the compiled file by `instructions.practice_lines(root, raw)` (the
+    function `rmx rules fire --event SessionStart` calls once 29.5's move lands, amendment 2):
+    `practices: []` compiled prints one `practice: none` line on `startup` and `resume`, none on
+    `compact` or `clear`; with a practice active, none; `stale-flags` (compiled with tdd, the
+    flags then set to `[]` with no `--apply`): none; `no-key` (a compiled file without the
+    `practices` key, an older release's): none, a missing key is never `[]`."""
+    from refmatrix import instructions
+    root, p = u.sandbox()
+    u.compose_flags(p, practices=["tdd"] if case in ("active", "stale-flags") else [])
+    r = u.apply(root)
+    assert r.returncode == 0, u.out_of(r)[-1500:]
+    if case == "stale-flags":
+        u.compose_flags(p, practices=[])
+    if case == "no-key":
+        cp = p / u.COMPILED
+        doc = json.loads(cp.read_text())
+        doc.pop("practices", None)
+        cp.write_text(json.dumps(doc))
+    source = case if case in ("startup", "resume", "compact", "clear") else "startup"
+    raw = json.dumps({"hook_event_name": "SessionStart", "session_id": "h1c3-lines",
+                      "source": source})
+    lines = instructions.practice_lines(root, raw)
+    if case in ("startup", "resume"):
+        assert len(lines) == 1 and "practice: none" in lines[0], (
+            f"D14: want one `practice: none` line on {source}: {lines}")
+    else:
+        assert lines == [], f"D14: a line printed for {case}: {lines}"
+

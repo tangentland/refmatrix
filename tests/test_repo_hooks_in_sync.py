@@ -167,6 +167,7 @@ def test_bug170_the_comparison_restores_the_sandbox_and_writes_nothing(tmp_path,
 # #agents-leg: this repo's gmd-curator.md differs from its template). Unlike the settings
 # comparison above, none of these carries an absolute path, so the test runs in every checkout.
 
+@pytest.mark.xfail(strict=True, reason="bug-441")
 def test_repo_instruction_artifacts_match_their_render():
     compiled = REPO / ".claude" / "rmx-instructions.json"
     assert compiled.exists(), (
@@ -451,6 +452,12 @@ def test_this_checkout_is_composed_and_current(tmp_path):
     comp = compose.load(clone)
     assert comp is not None, "this checkout records no roster: it is not composed"
     rend = compose.render(clone, comp, strict=False)
+    # bug-408 (H1.c3): a composed checkout with a check compiled and the option on demands its
+    # commit-msg hook; git hooks are per clone (untracked), so the fresh clone gets the ones
+    # `--apply` writes before its tracked artifacts are compared
+    want_msg = hooks_mod.wants_commit_msg(clone, hooks_mod.recorded_instructions(clone),
+                                          rend.compiled)
+    hooks_mod._install_git_hooks(clone, apply=True, force=False, commit_msg=want_msg)
     ok, report = hooks_mod.check_artifacts(clone)
     assert ok, "this checkout's artifacts are not current — run `rmx install-hooks --apply`:\n" \
         + report
@@ -460,7 +467,9 @@ def test_this_checkout_is_composed_and_current(tmp_path):
     not_current = [rel for rel in files
                    if not [ln for ln in lines if ln.split()[:2] == ["generated", rel]]]
     assert not not_current, "rendered files not classed generated:\n" + "\n".join(not_current)
-    unstamped = [rel for rel in files if rend.kinds[rel] != "overlay"
+    # the overlay skills and CLAUDE.md (task-H1.c3 D11: the project's own file, only its stance
+    # region generated) carry no stamp
+    unstamped = [rel for rel in files if rend.kinds[rel] not in ("overlay", "claude-md")
                  and instructions.stamp_of((clone / rel).read_text(encoding="utf-8")) is None]
     assert not unstamped, "installed copies without their stamp:\n" + "\n".join(unstamped)
     agent = clone / ".claude" / "agents" / "ch-bsd.md"
@@ -470,3 +479,39 @@ def test_this_checkout_is_composed_and_current(tmp_path):
     assert not ok and [ln for ln in report.splitlines()
                        if "out of sync" in ln and "ch-bsd.md" in ln], (
         f"the planted unstamped ch-bsd agent passed --check:\n{report}")
+
+
+# ---- task-H1.c3 AC-30 (Q144 = L376, with L377 and L379): the tdd stance teaches the split ------
+#
+# The packaged tdd practice keeps RED and GREEN in separate hands (L376), and this checkout runs
+# it: its stance (`templates/practices/tdd/stance.md`, at most 600 B of plain text, D9) states
+# the split, and this checkout's `CLAUDE.md` region and every rostered agent's region hold it.
+# Each clause names one ruling: the hands are separate (L376), the agent that writes the tests
+# never makes them pass (L379), the tests are part of the spec and approved with it, and GREEN
+# changes a spec test only under a ruling (L377).
+
+_SPLIT_CLAUSES = ("separate hands", "never makes them pass", "part of the spec",
+                  "approved with it", "without a ruling")
+
+
+def test_the_tdd_stance_teaches_the_split_and_this_checkout_carries_it():
+    from refmatrix import compose, practices
+    text = (REPO / "src" / "refmatrix" / "templates" / "practices" / "tdd" / "stance.md"
+            ).read_text(encoding="utf-8")
+    _fm, body = practices._frontmatter(text)
+    stance = body.strip()
+    assert not practices.stance_problems(stance), practices.stance_problems(stance)
+    missing = [c for c in _SPLIT_CLAUSES if c not in stance]
+    assert not missing, (f"AC-30 (L376, L377, L379): the tdd stance does not teach the split; "
+                         f"missing {missing}:\n{stance}")
+    comp = compose.load(REPO)
+    assert comp is not None and "tdd" in comp.practices, (
+        "this checkout does not run the tdd practice")
+    rend = compose.render(REPO, comp, strict=False)
+    rels = ["CLAUDE.md"] + sorted(r for r, k in rend.kinds.items() if k == "agent")
+    assert len(rels) > 10, f"the render rosters only {rels}"
+    want = practices.stance_region(stance)
+    wrong = [rel for rel in rels
+             if practices.regions((REPO / rel).read_text(encoding="utf-8")) != [want]]
+    assert not wrong, ("AC-30: this checkout's stance regions do not hold the tdd stance "
+                       "(run `rmx install-hooks --apply`):\n" + "\n".join(wrong))

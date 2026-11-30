@@ -305,6 +305,13 @@ def rules_fire(event):
             raise click.ClickException(" ".join(f"rules fire SessionStart: the failure report "
                                                 f"could not be read: {type(e).__name__}: "
                                                 f"{e}".split())) from None
+        lines, problems = list(lines), list(problems)
+        # task-H1.c3 D14 (AC-22): `practice: none` on startup and resume, read from the
+        # compiled file; an envelope or a table it cannot read is a counted problem
+        try:
+            lines += instructions.practice_lines(root, raw)
+        except ValueError as e:
+            problems.append(f"the practice line: {e}")
         for line in lines:
             click.echo(line)
         if problems:
@@ -356,11 +363,15 @@ def rules_check(on, message, as_json):
     if as_json:
         click.echo(json.dumps(res, indent=2, sort_keys=True))
     else:
+        # task-H1.c3 D12 (AC-20): a check an exception skipped is listed and counted too
         rep = checks.Report(event=res["event"], results=[
             checks.Result(id=f["id"], sha=None, on=f["on"], text=f["text"],
                           outcome=f["outcome"], why=f["why"], stderr=f["stderr"])
             for f in failed] + [checks.Result(id=i, sha=None, on="", text="", outcome="pass")
-                                for i in res["passed"]], next=res.get("next"))
+                                for i in res["passed"]]
+            + [checks.Result(id=s["id"], sha=None, on=s.get("on", ""), text="",
+                             outcome=checks.SKIPPED, why=s["why"])
+               for s in res.get("skipped", [])], next=res.get("next"))
         for line in checks.format_report(rep):
             click.echo(line, err=bool(failed))
     if res.get("unrecorded"):
