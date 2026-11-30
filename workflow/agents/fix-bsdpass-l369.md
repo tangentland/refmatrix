@@ -64,6 +64,33 @@ regenerate, run the guard set; the lead reads the diff. {#lead}
 
 {#rules-body}
 
+## Amendments {#amendments}
+
+**Amendment 1, 2026-11-30T11:40Z (sent by SendMessage).** Row 1d merged (`d06cd49f`). Second
+task, bug-410 (the class fix of bsd-h1c3-early B1, PATTERN handoff-without-sibling-ac's 6th
+sighting; it holds H1.c3's merge):
+
+- **Where:** in your clone, `git fetch origin`, then a new branch `fix-handoff-check` from master
+  `d06cd49f` (lane group B). Leave `fix-bsdpass-l369` as it is.
+- **The check:** an open row that hands work to another task names the receiving AC as a
+  wikilink, `[[<spec-id>#<ac-anchor>]]`, in `workflow/bug_registry.md` (its fix/status cell) and
+  `workflow/bullshit/OPEN.md` (its owner / next cell); the anchored section of that spec names the
+  row's id (bug-NNN or the OPEN id). A check fails a row whose anchor does not resolve or does not
+  name the id. Build it beside the existing `registry-row` commit check
+  (`src/refmatrix/templates/checks/registry-row.md`): read that unit, its runner and its tests
+  first, and match their shape (packaged check unit, version, VERSIONS row, fixtures, a planted
+  must-fail).
+- **Scope of rows:** decide and report how a row says it hands off (a phrase list, or a column
+  value) and whether old open rows are converted in the same commit or exempted by date; keep the
+  rule small. The current open rows bug-400, bug-407, bug-408 (→
+  `[[task-H1.c-composition-and-detection#early-look-c3]]`) and bug-410 itself are the first
+  cases to convert.
+- Each new test is seen failing first by its E line; verify set: the check's tests, every importer
+  of a module you change, and the nine repo guards. Report the head sha, the rule as built, the E
+  lines and tallies. Box: 90 minutes.
+
+{#amendments-body}
+
 ## Dispatch record {#dispatch}
 
 | launched | parent session | agent id | type | agent transcript |
