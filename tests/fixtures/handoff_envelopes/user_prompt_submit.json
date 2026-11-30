@@ -1,0 +1,9 @@
+{
+ "cwd": "/Users/u/agents/probe-1k",
+ "hook_event_name": "UserPromptSubmit",
+ "permission_mode": "default",
+ "prompt": "CANARY-PROMPT",
+ "prompt_id": "00000003-0000-4000-8000-000000000003",
+ "session_id": "00000001-0000-4000-8000-000000000001",
+ "transcript_path": "/Users/u/.claude/projects/-Users-u-agents-probe-1k/00000001-0000-4000-8000-000000000001.jsonl"
+}

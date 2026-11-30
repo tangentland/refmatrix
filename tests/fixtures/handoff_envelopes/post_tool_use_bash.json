@@ -1,0 +1,25 @@
+{
+ "cwd": "/Users/u/agents/probe-1k",
+ "duration_ms": 27,
+ "effort": {
+  "level": "medium"
+ },
+ "hook_event_name": "PostToolUse",
+ "permission_mode": "default",
+ "prompt_id": "00000003-0000-4000-8000-000000000003",
+ "session_id": "00000001-0000-4000-8000-000000000001",
+ "tool_input": {
+  "command": "echo probe1k",
+  "description": "Print probe1k"
+ },
+ "tool_name": "Bash",
+ "tool_response": {
+  "interrupted": false,
+  "isImage": false,
+  "noOutputExpected": false,
+  "stderr": "",
+  "stdout": "probe1k"
+ },
+ "tool_use_id": "toolu_01PROBE1K0000000000000000",
+ "transcript_path": "/Users/u/.claude/projects/-Users-u-agents-probe-1k/00000001-0000-4000-8000-000000000001.jsonl"
+}

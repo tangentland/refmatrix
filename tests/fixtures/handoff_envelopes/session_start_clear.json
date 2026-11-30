@@ -1,0 +1,7 @@
+{
+ "cwd": "/Users/u/agents/probe-1k",
+ "hook_event_name": "SessionStart",
+ "session_id": "00000006-0000-4000-8000-000000000006",
+ "source": "clear",
+ "transcript_path": "/Users/u/.claude/projects/-Users-u-agents-probe-1k/00000006-0000-4000-8000-000000000006.jsonl"
+}
