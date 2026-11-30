@@ -399,3 +399,26 @@ def test_a_slot_run_carries_every_marked_repo_guard(tmp_path, named, added, tall
     assert (node in cmd) is added, f"guard node {'missing from' if added else 'doubled in'}: {cmd}"
     log = (_review(tree) / f"{name}.log").read_text().splitlines()
     assert log[-1] == "exit 0" and any(tally in ln for ln in log), log[-5:]
+
+
+def _lanes_without_guards(scripts: "dict[str, str]") -> "list[str]":
+    """Every verify lane (`scripts/lane-*.sh` that runs pytest: CLAUDE.md `#test-discipline`
+    rule 9's two) that does not add the marked repo-wide guards through `repo-guards.py`."""
+    return sorted(n for n, t in scripts.items()
+                  if n.startswith("lane-") and "m pytest" in t and "repo-guards.py" not in t)
+
+
+@pytest.mark.repo_guard
+def test_every_verify_lane_adds_the_marked_repo_guards():
+    """bug-417: both verify lanes take the guard list from the one helper; a lane script that
+    runs pytest without it is named (planted: lane-mini.sh with the call removed).
+    `fbc1ad46`: neither lane adds them."""
+    scripts = {p.name: p.read_text(encoding="utf-8")
+               for p in sorted((_REPO / "scripts").glob("*.sh"))}
+    lanes = {n for n, t in scripts.items() if n.startswith("lane-") and "m pytest" in t}
+    assert lanes == {"lane-local.sh", "lane-mini.sh"}, lanes
+    planted = dict(scripts, **{"lane-mini.sh": scripts["lane-mini.sh"].replace(
+        "repo-guards.py", "repo-guards-gone.py")})
+    assert "lane-mini.sh" in _lanes_without_guards(planted), "the guard cannot fire"
+    assert _lanes_without_guards(scripts) == [], (
+        f"verify lanes that do not add the marked repo-wide guards: {_lanes_without_guards(scripts)}")
