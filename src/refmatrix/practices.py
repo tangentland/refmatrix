@@ -379,7 +379,9 @@ def resolve(layers, project_root: "Path | str", practices: "list[str] | None",
                 state.empty.append((pack.name, slot, v.strip()[len(EMPTY_PREFIX):].strip()
                                     or "(no reason given)"))
     seen: "dict[str, str]" = {}
-    for pack in state.packs:
+    # two packs filling one slot is a SELECTION's fault (D9): an uncomposed project selects
+    # nothing (every packaged pack compiles, as task-I1.c left it), so the rule is not its
+    for pack in (state.packs if practices is not None else []):
         for slot in sorted(_filled(pack.slots)):
             if slot in seen:
                 err(pack.manifest_where, "two packs fill one slot",

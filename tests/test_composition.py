@@ -185,6 +185,13 @@ def without_stamp(text: str) -> str:
                    if not ln.lstrip().startswith("installed_from:"))
 
 
+def without_stance(text: str) -> str:
+    """`text` with its generated stance region reduced to the core's marker (task-H1.c3 D11)."""
+    import re as _re
+    return _re.sub(_re.escape(iu.STANCE_BEGIN) + r".*?" + _re.escape(iu.STANCE_END),
+                   iu.STANCE_MARKER, text, flags=_re.S)
+
+
 def without_skills_line(text: str) -> str:
     return "".join(ln for ln in text.splitlines(keepends=True) if not ln.startswith("skills:"))
 
@@ -719,8 +726,9 @@ def test_agent_render(case, site, tmp_path, monkeypatch):
         text = agent(proj, "fixrole")
         assert skills_of(text) == FIXROLE_LIST, (
             f"fixrole's list is {skills_of(text)}; D3's order is {FIXROLE_LIST}")
-        assert without_skills_line(without_stamp(text)) == core, (
-            "the installed agent is not its core plus the one `skills:` line and the stamp")
+        assert without_skills_line(without_stamp(without_stance(text))) == core, (
+            "the installed agent is not its core plus the one `skills:` line, the stance and "
+            "the stamp")
         assert "installed_from:" in text, "task-H1.c D7: the installed agent carries no stamp"
         missing = [s for s in FIXROLE_LIST if not skill_file(proj, s).is_file()]
         assert not missing, f"listed skills not installed: {missing}"
@@ -733,7 +741,7 @@ def test_agent_render(case, site, tmp_path, monkeypatch):
         text = agent(proj, "ch-alignment")
         assert skills_of(text) is None, f"a role with no skill got a list: {skills_of(text)}"
         want = (site_templates(site) / "agents" / "ch-alignment.md").read_text(encoding="utf-8")
-        assert without_stamp(text) == want and "installed_from:" in text, (
+        assert without_stamp(without_stance(text)) == want and "installed_from:" in text, (
             "a role with no skill is not its core, byte for byte, plus its stamp (H1.c D7)")
     elif case == "hand-edited-list":
         p = proj / ".claude" / "agents" / "fixrole.md"
@@ -976,7 +984,7 @@ def test_overlay_skill(case, site, tmp_path, monkeypatch):
             encoding="utf-8")
         line = overlay_line("ch-test-engineer")
         assert line in core, f"the ch-test-engineer core lacks the canonical line {line!r}"
-        assert without_skills_line(without_stamp(text)) == core, (
+        assert without_skills_line(without_stamp(without_stance(text))) == core, (
             "the composed agent is not its core (canonical line unchanged) plus one `skills:` "
             "line and its stamp (H1.c D7)")
         assert skills_of(text)[-1] == "ch-test-engineer-local", skills_of(text)

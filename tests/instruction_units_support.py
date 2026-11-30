@@ -258,6 +258,7 @@ def build_overlay_site(dest: Path,
         if not init.exists():
             init.write_text("")
         shutil.copyfile(PACKAGED_SAMPLE / rel, target)
+    cohere_packs(pkg / "templates")
     pp = overlay_pythonpath(dest)
     r = subprocess.run([sys.executable, "-c", "import refmatrix; print(refmatrix.__file__)"],
                        env=h.clean_env(PYTHONPATH=pp), capture_output=True, text=True,
@@ -267,6 +268,34 @@ def build_overlay_site(dest: Path,
     if probes_off:
         _assert_probes_off(pp)
     return Path(dest)
+
+
+def cohere_packs(templates: Path) -> None:
+    """Keep each packaged practice manifest of a fixture release (`templates/practices/*/`)
+    true to the units the release still ships (task-H1.c3 D9): a site that removes unit files
+    (`build_no_unit_site`, `build_no_check_site`) would otherwise ship a manifest naming units
+    it does not hold, which the slot contract refuses. A slot whose units are all gone becomes
+    `"none: not shipped in this fixture release"`."""
+    for man in sorted(Path(templates).glob("practices/*/practice.md")):
+        text = man.read_text(encoding="utf-8")
+        head, sep, body = text[4:].partition("\n---\n")
+        fm = yaml.safe_load(head) or {}
+        slots = (fm.get("practice") or {}).get("slots")
+        if not isinstance(slots, dict):
+            continue
+        ids = set()
+        for f in man.parent.rglob("*.md"):
+            if f.name in ("practice.md", "stance.md"):
+                continue
+            ufm, _ = frontmatter_of(f.read_text(encoding="utf-8"))
+            if isinstance(ufm.get("unit"), dict):
+                ids.add(ufm.get("id"))
+        for slot, v in list(slots.items()):
+            if isinstance(v, list):
+                kept = [x for x in v if x in ids]
+                slots[slot] = kept or "none: not shipped in this fixture release"
+        man.write_text("---\n" + yaml.safe_dump(fm, sort_keys=False, allow_unicode=True)
+                       + "---\n" + body, encoding="utf-8")
 
 
 def overlay_pythonpath(site: Path) -> str:
@@ -1145,6 +1174,7 @@ def build_no_unit_site(dest: Path, ships: "tuple[str, ...]" = (), *,
         if not init.exists():
             init.write_text("")
         shutil.copyfile(PACKAGED_SAMPLE / rel, target)
+    cohere_packs(t)
     pp = overlay_pythonpath(dest)
     r = subprocess.run([sys.executable, "-c",
                         "import refmatrix, refmatrix.instructions as i; "
@@ -1292,6 +1322,7 @@ def build_no_check_site(dest: Path) -> Path:
     t = pkg / "templates"
     for p in list((t / "checks").glob("**/*.md")) + list(t.glob("practices/*/checks/**/*.md")):
         p.unlink()
+    cohere_packs(t)
     pp = overlay_pythonpath(dest)
     r = subprocess.run([sys.executable, "-c", "import refmatrix; print(refmatrix.__file__)"],
                        env=h.clean_env(PYTHONPATH=pp), capture_output=True, text=True,
