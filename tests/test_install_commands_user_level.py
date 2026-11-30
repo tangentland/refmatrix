@@ -446,6 +446,13 @@ def _put(user: Path, plant: object) -> None:
         user.write_bytes(plant)
 
 
+def _class_line(out: str) -> "list[str]":
+    """The `--check` line(s) classing the user-level recall-state (a local edit's diff lines,
+    which name the path too, excluded)."""
+    return [ln for ln in out.splitlines() if _SHOWN in ln
+            and not ln.lstrip().startswith(("---", "+++"))]
+
+
 def _no_bind(text: str) -> "list[str]":
     """The lines of `text` on the user-level recall-state that send the user to a bind."""
     return [ln for ln in text.splitlines() if "recall-state" in ln
@@ -463,7 +470,7 @@ def test_every_user_level_hint_works(kind, cls, tmp_path_factory, tmp_path, monk
     _put(user, plant)
     c = iu.check(root, **pp)
     out = iu.out_of(c)
-    lines = [ln for ln in out.splitlines() if _SHOWN in ln]
+    lines = _class_line(out)
     label = "generated" if cls == _compose.CURRENT else cls
     assert len(lines) == 1 and lines[0].strip().startswith(f"{label} "), (
         f"the {cls} plant did not print one `{label}` line for {_SHOWN}:\n{out}")
@@ -480,7 +487,7 @@ def test_every_user_level_hint_works(kind, cls, tmp_path_factory, tmp_path, monk
         ran = iu.out_of(r)
         assert r.returncode == 0, f"`rmx {' '.join(args)}` failed:\n{ran}"
         after = iu.out_of(iu.check(root, **pp))
-        now = [ln for ln in after.splitlines() if _SHOWN in ln]
+        now = _class_line(after)
         assert now and now[0].strip().startswith("generated "), (
             f"B3: in a {kind} project `rmx {' '.join(args)}`, which the {cls} line names, left "
             f"{_SHOWN} {cls}:\n{line}\n---\n{after}")
