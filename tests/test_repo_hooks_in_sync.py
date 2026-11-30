@@ -461,7 +461,9 @@ def test_this_checkout_is_composed_and_current(tmp_path):
     not_current = [rel for rel in files
                    if not [ln for ln in lines if ln.split()[:2] == ["generated", rel]]]
     assert not not_current, "rendered files not classed generated:\n" + "\n".join(not_current)
-    unstamped = [rel for rel in files if rend.kinds[rel] != "overlay"
+    # the overlay skills and CLAUDE.md (task-H1.c3 D11: the project's own file, only its stance
+    # region generated) carry no stamp
+    unstamped = [rel for rel in files if rend.kinds[rel] not in ("overlay", "claude-md")
                  and instructions.stamp_of((clone / rel).read_text(encoding="utf-8")) is None]
     assert not unstamped, "installed copies without their stamp:\n" + "\n".join(unstamped)
     agent = clone / ".claude" / "agents" / "ch-bsd.md"
