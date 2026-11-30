@@ -94,6 +94,29 @@ failing first by its E line; the lead reads the diff. No ch-bsd pass (the user, 
 
 {#rules-body}
 
+## Amendments after dispatch {#amendments}
+
+### Amendment 1, 2026-11-30T08:58Z {#amendment-1}
+
+```text
+Lead: one fold before your report, answering your #open-teammate-stop. Whether SubagentStop fires at
+each teammate idle is not settled by this session's evidence (no log of its firings), so make the
+reader correct either way, as bug-318 part 3's rule for the transcript parse already says ("a
+teammate stays listed with its last state"): (1) for a launch with status `teammate_spawned`, a stop
+row does NOT close it: it stays in the open list as "idle since <stop ts>" (the newest stop for that
+agent id, if newer than the last transcript activity; else the transcript's activity). A teammate
+can be resumed by SendMessage, and every agent this lead dispatches is a teammate: with your current
+reader, agent-defs (idle, owed work) would vanish after one idle. (2) For `async_launched`, a stop
+row still closes it; `completed` is closed at launch, as now. (3) The 12-row cap and the 5,000 B
+budget still bound the section, newest first. Test first: one entry-point case through the generated
+SubagentStop command for a teammate (idle, still listed) and one for a background agent (closed).
+Say in the summary's #open that the idle-firing question is unprobed and the reader does not depend
+on it. Your verify-a log reads 2231 passed, 1 xfailed, exit 0. After the fold, one verify over the
+changed area, then report.
+```
+
+{#amendments-body}
+
 ## Dispatch record {#dispatch}
 
 | launched | parent session | agent id | type | agent transcript |
