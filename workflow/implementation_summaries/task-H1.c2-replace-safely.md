@@ -171,13 +171,13 @@ frontmatter (the ask tags and titles) changed at 1.0.0 with no bump, so `05212dc
 to 1.0.1 with rows (the 1.0.0 bodies keep theirs), and `9fdfe033` lets the first-denies
 inventory read those five versions. RED `8c5fea6f`, fix `123b9f66`.
 
-- **B3.** A user-level `--check` hint names the route of its project kind: composed,
-  `rmx install-hooks --apply` or `rmx init` (`--force` for a local edit); uncomposed, `rmx
-  init` (`rmx init --force`), since an uncomposed `install-hooks` writes no command. The same
-  text is in #d8, [[#choices]] and release-deploy step 6. The class check,
-  `tests/test_install_commands_user_level.py::test_every_user_level_hint_works[kind-cls]`, runs
-  every `rmx …` command a stale or local-edit user-level line names, in a composed and an
-  uncomposed sandbox, and requires the line to turn `generated`.
+- **B3.** As built at `123b9f66`, the stale and local-edit user-level lines named the route of
+  their project kind, but the out-of-sync line still named `rmx install-hooks --apply` in
+  both kinds, and the class check followed the stale and local-edit lines only, from a hand
+  list. bsd-h1c2's confirm-2 found it (B3 open, third sighting). It is closed in
+  [[#fold-confirm-2]]: every user-level line, all four printed classes, takes its route from
+  `compose._user_route`, and the class check runs one case per class in
+  `compose.USER_LEVEL_CLASSES`.
 - **MEH.** A refusal raised under `rmx init` says `rmx init:` (`ComposeRefused.message`); the
   uncomposed drop hint says "re-add the line from the backup" (an uncomposed project's preloads
   are hand-written), and the composed one sends a packaged skill's user to a project skill of
@@ -206,6 +206,87 @@ warnings.
 
 {#fold-confirm-body}
 
+## Confirm-2 fold (B3 open, h1c2-c2-S1) {#fold-confirm-2}
+
+rel: derives-from -> [[bsd-h1c2-r1-cf013d9a#b3-open]]
+rel: derives-from -> [[bsd-h1c2-r1-cf013d9a#s-drop-hint]]
+rel: implements -> [[bsd-pattern-hint-route-not-followed#class-fix]]
+
+bsd-h1c2's confirm on `5a68dac9` was NO-GO: the out-of-sync user-level line still named
+`rmx install-hooks --apply` (a no-op in an uncomposed project), and the class check covered 2
+of the 4 printed classes from a hand list. Commits: RED `312e415d` (the class constants, added
+and unused, plus the test), `e532a965` (the test's line pick skips a local edit's diff lines),
+`23a4a4a9` (the command drop-hint case), fix `9c13fa66`. {#fc2-lead}
+
+- **One route function.** `compose._user_route(composed, force=)` is the only text that names
+  the commands writing the user-level pair: composed, `rmx install-hooks --apply` or `rmx init`;
+  uncomposed, `rmx init`; `--force` on each for a local edit. The not-installed, out-of-sync,
+  stale and local-edit lines all take it. `class_lines` takes a required `kind`
+  (`user_level` is `kind == "user-command"`), so no caller falls back to a route by default.
+- **One drop-hint function.** `compose._drop_hint(rel, names, kind)`, called by `class_lines`
+  (`--check`) and `_forced` (the writer): a composed agent's route is a SubagentStart bind; an
+  uncomposed core's is re-adding the line from the backup; every other copy's (the user-level
+  pair in both kinds, a composed project's command, a packaged rule or skill, an overlay skill)
+  is the backup alone. Re-adding the line to such a copy would only make it out of sync again,
+  and no bind names a command. The cause was `_forced`'s `composed=kind != 'core'`, and
+  `class_lines` called `_bind_hint` with its composed default for every kind.
+- **The class check.** `test_every_user_level_hint_works[kind-cls]` is parametrized over
+  `compose.USER_LEVEL_CLASSES` (`not installed`, `unreadable`, and `standing`'s four, from
+  `compose.CLASSES`), in a composed and an uncomposed sandbox: 12 cases. A class with no plant
+  fails (`pytest.fail`), so a class added to the module cannot skip it. Each line is planted
+  (out of sync: `skills: [my-notes]` after `model: inherit`), and each `rmx …` the line names
+  is run literally. The line must then read `generated`, and neither the command's output nor
+  the `--check` line may send the dropped preload to a bind. `current` and `unreadable` must
+  name no command. `test_replace_with_backup[command-dropped-preload]` covers the composed
+  command sibling in `--check` and `--apply`.
+
+Seen failing (mini lane):
+
+| run | test | E line |
+|---|---|---|
+| `h1c2-c2red-e532a965` (2 failed, 30 passed) | `test_every_user_level_hint_works[uncomposed-out-of-sync]` | B3: in a uncomposed project `rmx install-hooks --apply`, which the out of sync line names, left ~/.claude/commands/recall-state.md out of sync: |
+| same | `[composed-out-of-sync]` | h1c2-c2-S1: `rmx install-hooks --apply` sends a user-level command's dropped preload to a bind: |
+| `h1c2-c2red-cmd-23a4a4a9` (1 failed, 1 passed) | `test_replace_with_backup[command-dropped-preload]` | h1c2-c2-S1: --check sends a command's dropped preload to a bind: |
+
+The first RED run, `h1c2-c2red-312e415d`, also failed the two local-edit cases for the
+test's own reason (its one-line pick counted the diff lines); `e532a965` fixed the pick, not
+the code. {#fc2-red}
+
+**Probes** (bsd-h1c2's `probe_b3.py` / `probe_oos.py`, copied with `CLONE` pointed at this
+clone, run at `9c13fa66` with a throwaway HOME and RMX_HOME, `REFMATRIX_ROOT` unset; the
+probe prints the import path as the clone's `src`): all 12 followed hints turn the line
+`generated`, uncomposed out of sync via `rmx init` among them; the two stamp cases are
+unreachable (no user-level copy carries `installed_from`). `probe_oos`: plain `rmx init` and
+`rmx init --force` both rewrite an uncomposed out-of-sync copy with a backup and the backup-route
+hint, and `--check` then reads `generated`. {#fc2-probes}
+
+**Census of hint texts (SA-3).** Every command a `--check` or write line names, in
+`class_lines`, `user_level_lines`, `decide` and the other lines of the two `--check` paths:
+
+| # | line (where) | route printed | holds in | evidence |
+|---|---|---|---|---|
+| 1 | user-level not installed (`user_level_lines`) | `_user_route` | both kinds | class test, probe |
+| 2 | user-level unreadable | none (names the OS error) | n/a | class test |
+| 3 | user-level / project generated | none | n/a | class test |
+| 4 | user-level out of sync (`class_lines`) | `_user_route` + rewrites it; drop: backup route | both | class test, probes |
+| 5 | user-level stale | `_user_route` + backs it up and replaces it | both | class test, probe |
+| 6 | user-level local edit | `_user_route(force)` | both | class test, probe |
+| 7 | project out of sync, stale, local edit (`class_lines`, kinds agent, command: composed `check` only; packaged: both kinds) | `rmx install-hooks --apply` (`--force` for a local edit) | the kinds it is printed in: the composed writer writes agents and commands; the uncomposed one writes packaged files (`_install_artifacts`) | `test_replace_with_backup[*]` |
+| 8 | drop hint (`_drop_hint`) | agent: bind; core: re-add from backup; other kinds: backup | per kind | `[agent-dropped-preload]`, `[command-dropped-preload]`, `[core-force-keeps-id]`, class test |
+| 9 | write/skip notes (`decide`) | `` `--force` backs it up, then replaces it `` (a flag on the command typed) | both | `[*-local-skipped]`, `[*-force-backup]` |
+| 10 | composed `check`: stacks out of sync, missing file, compiled drift, overlay, orphans | `rmx install-hooks --apply` (`--force` for an edited orphan) | composed only, where they print | AC tests of c1/c2 |
+| 11 | uncomposed agents/commands drift (`hooks` agents leg) | `rmx init --force` | uncomposed | `test_replace_with_backup[core-force-backup]` |
+| 12 | packaged missing, compiled/sidecar missing or drift (`hooks._check_artifacts`, `check_sidecar`) | `rmx install-hooks --apply` | both | I1 tests |
+| 13 | git hooks (`_check_git_hooks`): unmarked local edit, marked drift | `rmx install-hooks --apply --force` | both (git hooks are written in both) | `[githook-*]` |
+| 14 | git hooks: stale commit-msg | `rmx install-hooks --apply` removes it | both | I1.e tests |
+| 15 | git hooks: missing commit-msg | `rmx install-hooks --apply --force` | works, but `--force` is not needed (a missing file is written by plain `--apply`) and would also replace every other local edit, backed up | not changed here: [[#open]] |
+| 16 | not composed (`hooks` 991/1057/1524) | `rmx install-hooks --apply --roster all` | composes; any kind | c1 tests |
+
+Only rows 1 to 6 and 8 are user-level or drop hints, and they are the rows this fold changes;
+rows 1, 4, 5, 6 and 8 are now each followed by a test in both kinds. {#fc2-census}
+
+{#fold-confirm-2-body}
+
 ## Choices for the lead {#choices}
 
 - **The stamp keeps its release** (`adopt`). D7 says the render stamps `<rmx version>+<sha>`;
@@ -214,11 +295,15 @@ warnings.
   every version bump until it was re-applied. A copy whose stamp names the current source is
   current, whichever release wrote it: the stamp says which release installed the copy.
 - **User-level commands are printed, not failed.** They are shared by every project. Which
-  command writes them depends on the project kind (bsd-h1c2 confirm B3): in a composed project
-  `rmx install-hooks --apply` and `rmx init` write a missing or stale pair (the stale copy
-  backed up), and either with `--force` replaces a local edit, backed up first; in an
-  uncomposed project `install-hooks` writes no command, so `rmx init` (and `rmx init --force`
-  for a local edit) is the one route. Each `--check` line names the route of its project kind.
+  command writes them depends on the project kind (bsd-h1c2 confirm B3, confirm-2): in a
+  composed project `rmx install-hooks --apply` and `rmx init` write a missing, out-of-sync or
+  stale pair (the stale copy, and an out-of-sync one that drops a `skills:` entry, backed up),
+  and either with `--force` replaces a local edit, backed up first; in an uncomposed project
+  `install-hooks` writes no command, so `rmx init` (and `rmx init --force` for a local edit)
+  is the one route. Every user-level `--check` line, whatever its class (not installed, out of
+  sync, stale, local edit), names the route of its project kind from one function,
+  `compose._user_route`. A `skills:` entry dropped from a user-level command is named with the
+  backup route in both kinds (the copy is refmatrix's own; no bind names a command).
   The live `~/.claude/commands/recall-state.md` on this workstation is a pre-H1.b body
   (`d3194211`), which reads `local edit` (no release row covers it).
 - **A git hook that differs is a local edit, marked or not.** There are no release rows for
@@ -226,8 +311,11 @@ warnings.
   kept unless `--force` and backed up first, as before plus the backup.
 - **The briefing** (`.refmatrix/CLAUDE.md`, the one CLAUDE.md `install` writes today) goes
   through the helper; c3's stance region calls the same helper.
-- **An out-of-sync agent whose rewrite drops a hand-written preload is backed up** (S2, L332
-  (3)): the line names each dropped entry and how to bind it.
+- **An out-of-sync copy whose rewrite drops a hand-written preload is backed up** (S2, L332
+  (3)): the line names each dropped entry and the route of the copy's kind
+  (`compose._drop_hint`): a composed agent's is a SubagentStart bind, an uncomposed core's is
+  re-adding the line from the backup, and every other copy's (the user-level pair, a composed
+  project's command, a packaged rule or skill) is the backup alone (h1c2-c2-S1).
 - **0.0.0 rows** for bodies released before versions, as above; `pending major` is not printed
   for a 0.x copy.
 
@@ -400,5 +488,10 @@ included); then `check_artifacts` ok=True.
   lead decides whether the ADR line needs it ([[#choices]]).
 - **Clone housekeeping:** `scratch-h1c2-src` and `mut-h1c2-*` exist in the clone only; never
   merged.
+- **The missing-commit-msg hint** ([[#fc2-census]] row 15, `hooks._check_git_hooks`, I1.e's
+  line): `run \`rmx install-hooks --apply --force\`` writes the hook, but plain `--apply`
+  does too, and `--force` would also replace every other local edit in the project (backed up).
+  Not changed in this fold (not a user-level or drop hint); the lead decides whether it drops
+  `--force` (a one-word change and its test's needle).
 
 {#open-body}
