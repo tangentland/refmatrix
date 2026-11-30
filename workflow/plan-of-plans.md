@@ -294,8 +294,8 @@ One line each; the full cells as they stood are in [[finished-pop-rewrites#queue
 - **Plan-29 cleanup:** row 4 (T0.7's clean run; 29.5 now runs its own baseline), 29.1 (registry triage), 29.3 ∥ 29.2 (converge shapes; mypy gate), 29.5's `store.py` half, 29.6 (citation re-point), T1 steps 2-4 (test hygiene).
 - **Plan-31:** 31.2 (purge / vacuum / replay agree), 31.5 steps 1-3, 31.6 (one wikilink resolver; brief `red-316` drafted), bug-185 (bulk GMD ingest).
 - **Plan-30 with G22 and G30** (materialisation; 30.0-30.6).
-- **Memory and recall:** T2 (26.5, 26.7, 26.8, 26.9, 27.x), 25.2 / 25.3, 23.x bounded writes, 21.2 / 21.4, 21.5 phase M.
-- **Infrastructure:** T0.9 (test isolation), W1 (model workers as a service), E1 (environments from the lock), A1 (agent messaging), P1 (lean-reset follow-through).
+- **Memory and recall:** T2 (26.5, 26.7, 26.8, 26.9, 27.x), 23.x bounded writes, 21.5 phase M; 25.2 / 25.3 and 21.2 / 21.4 are D1 held items, specified with the mod work (row 7, L361).
+- **Infrastructure:** T0.9 (test isolation), W1 (model workers as a service), E1 (environments from the lock), A1 (agent messaging; A1 (c) is in row 7 with the pane and wake, L361), P1 (lean-reset follow-through).
 - **Measurements:** the M-rows still open (M4-M6 follow-ups); U1 / SC follow-ups.
 - **Route-only rows:** bug-317 (`memory dedup` on the live catalog), MB1d (the open GATE).
 
