@@ -1173,9 +1173,9 @@ def test_git_hook_hint_guard(case, tmp_path):
 # backtick-quoted `rmx <verb>` prints a hint, and a hint is a claim that a test follows (B2's
 # class fix). A hint lives in a class table that a derived test follows in every project kind
 # (`_HINT_TABLES`), or in one of today's untabled scopes (`_UNTABLED_HINTS`, measured on the
-# H1.c3 branch 2026-11-30: 104 of 115 scopes; the install-hooks / init functions the census
-# named next were tabled in this task, `cli/ingest_cmds.py`'s `init` after 29.5's move;
-# `cli/admin_cmds.py`'s `install_hooks` holds only click help texts).
+# H1.c3 branch 2026-11-30: 103 of 107 scopes after 29.5's move; the install-hooks / init
+# functions the census named next were tabled in this task, `cli/ingest_cmds.py`'s `init` after
+# the move; `cli/admin_cmds.py`'s `install_hooks` holds only click help texts).
 # A hint added in any other scope fails; a listed scope that no longer prints one fails until
 # it is dropped from the list, so the list only shrinks. Docstrings are not hints.
 

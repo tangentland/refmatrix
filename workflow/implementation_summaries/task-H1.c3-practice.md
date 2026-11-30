@@ -56,6 +56,16 @@ After that merge:
   report entry beside every counted producer, with the option off as well, so that project is
   announced.
 
+29.5 merged (`d9a48a37`, `cli.py` became the `cli/` package), and master was merged in as
+`df3110f4`. Then [[#wiring-after-295]] was built:
+
+- `452a0fc4`, `f1b59064`: tests first. The strict xfails are removed; the ratchet names `cli/`
+  by member; the home kind of the derived test is added. `f1b59064` fixes a test fault: the
+  text case's exception exited 1, a fault the strict xfail had hidden.
+- `8ecc9666`: the change, in `cli/admin_cmds.py` and `cli/ingest_cmds.py`.
+- `aaf4397d`, `ab8016f8`: the 6th sighting. `ad22f1e5`'s `--apply` was a wrong first fix and
+  is undone.
+
 {#lead}
 
 ## What changed {#changed}
@@ -159,6 +169,8 @@ After that merge:
 | M1, M3 | `[practice-stance-multibyte]`, `test_stance[to-none]` | red2-A, red2-B |
 | 39 | `test_hooks_reproducible.py::test_every_install_writer_is_preflighted[unpreflighted-orphan]` | passes at head (the check exists); on mutant `2cb81ea4` (side branch `task-H1.c3-practice-mut39`, never merged; `remove_orphans`' check deleted): `Failed: DID NOT RAISE <class 'refmatrix.compose.WriteOutsidePreflight'>` (`h1c3-mut39-2cb81ea4`) |
 | 40 | `test_hooks_reproducible.py::test_hint_census_ratchet[ratchet, plant-new, plant-gone, plant-table-gone]`; `test_composition.py::test_every_install_hint_works[kind-cls]`, `::test_install_hint_guard[*]` | `h1c3-red3-f984c555`: `hint-printing functions outside a class table (...): compose.py:_user_route, compose.py:check, compose.py:class_lines, hooks.py:_check_agents_and_commands, hooks.py:_check_artifacts, hooks.py:check, ...`; `h1c3-ac40-fec42525`: `the overlay-local-edit plant did not print one overlay-local-edit line about .claude/skills/ch-test-engineer-local/SKILL.md (composed)` (the line was `out of sync ...: not the render of ... (edit the overlay, then run rmx install-hooks --apply)`). The other 22 derived cases passed at once: those routes already worked |
+| 22, 29 (wired) | `test_practice_none_line[startup, resume, pretooluse-only, option-off]` and `test_practice_amendments[check-exception-text]`, no xfail | `h1c3-red295-452a0fc4`: `D14: want one practice: none line on startup: ''` (four cases); `h1c3-red295b-f1b59064`: `AC-20: the skipped fixp-check is not printed: rmx rules check: 2 check(s) for commit passed` |
+| 40 (init) | `test_every_install_hint_works[home-init-at-home]`; the ratchet without `cli/ingest_cmds.py:init` | `h1c3-red295-452a0fc4`: `hint-printing functions outside a class table (...): cli/ingest_cmds.py:init`; `h1c3-c295-8ecc9666`: `` `rmx install-hooks --scope user`, which the init-at-home line names, installed no user-level hook `` (the 6th sighting; `h1c3-c295-ab8016f8`: 32 passed) |
 | 41 | `[force-orphan]`, `[force-target]`, `[preflighted-read]` (planted: `[preflighted-read-plant]`) | `h1c3-red3-f984c555`: `Failed: DID NOT RAISE <class 'refmatrix.compose.WriteOutsidePreflight'>` (both); `h1c3-red4-9be9137d`: `_PREFLIGHTED read outside compose._preflighted ...: place:1207, remove_orphans:1293` |
 
 Logs `h1c3-red2-11e1d0bc-A` (47 failed, 57 passed) and `-B` (18 failed, 56 passed, 3 xfailed)
@@ -214,8 +226,21 @@ option is on and a check is compiled. This repo is such a project (`roster: all`
 
 ## Wiring after 29.5 {#wiring-after-295}
 
-Amendment 2, ruling (d): two cli.py-only additions wait for 29.5's move of cli.py into its
-package. Each case that needs them is a strict xfail naming the amendment.
+Amendment 2, ruling (d): two cli.py-only additions waited for 29.5's move of cli.py into its
+package, each case that needed them a strict xfail naming the amendment. **Built after 29.5's
+merge** (master `d9a48a37`, merged as `df3110f4`) in `cli/admin_cmds.py`, the member that owns
+`rules`, with no xfail left:
+
+- `rules_fire` adds `practice_lines` after the failure report. An envelope or a table it cannot
+  read is a counted problem.
+- `rules_check`'s text report lists the verb's `skipped`, and `Report.as_dict`'s skipped
+  entries now carry `on`.
+- AC-40's `cli/ingest_cmds.py` `init` prints its at-home refusal through
+  `INSTALL_LINES["init-at-home"]`. The busy refusal names the command it refuses, without
+  backticks: it has no route. `cli/admin_cmds.py` `install_hooks` stays on the ratchet's list:
+  its hints are click help texts.
+
+What was planned:
 
 1. **`rules_fire`'s SessionStart branch.** It needs
    `lines += instructions.practice_lines(root, raw)` after the failure report. Strict xfails:
@@ -263,8 +288,10 @@ package. Each case that needs them is a strict xfail naming the amendment.
             remove_orphans (AST, census case preflighted-read); both now ask _preflighted,
             and the sibling (a skipped target, not only an orphan) is fixed by it. AC-40: the
             scan of src/refmatrix/ found 115 hint scopes. 2 were tables, and the 9 that the
-            PATTERN names next are now INSTALL_LINES / USER_ROUTES. That leaves 104, listed,
-            with cli.py's 2 after 29.5. The c3 lines naming `rmx`: CLAUDE.md missing / no pair /
+            PATTERN names next are now INSTALL_LINES / USER_ROUTES. After 29.5's move, cli/'s
+            init joined them: 103 of 107 are listed, and cli/admin_cmds.py install_hooks is
+            click help text. D14's wiring: rules_fire is the one SessionStart reader of
+            practice_lines (grep: instructions.practice_lines has one caller). The c3 lines naming `rmx`: CLAUDE.md missing / no pair /
             differs, all in PRACTICE_LINES; guarded by test_practice_hint_guard. Loader
             callers: compose.render (composed) and hooks._check_artifacts /
             render_artifacts (uncomposed), both through load_layers.
@@ -280,8 +307,8 @@ package. Each case that needs them is a strict xfail naming the amendment.
             An unreadable CLAUDE.md is a named refusal in compose.render; a compiled file that
             cannot be read raises ValueError in practice_lines (counted by the dispatcher
             wrapper once wired).
-8 handoff:  AC-26, AC-30 -> Q144 (the lead). The two cli.py lines -> #wiring-after-295
-            (amendment 2). Local pack SKILLS are compiled but not installed into
+8 handoff:  AC-26, AC-30 -> Q144 (the lead). The two cli.py lines: built after 29.5
+            (#wiring-after-295), no xfail left. Local pack SKILLS are compiled but not installed into
             .claude/skills/ -> not built, open (#open).
 9 measure:  "11 checks turned on" counted from this checkout's compiled file (kind check);
             false would read a different set at the dev tree's --apply.
@@ -299,7 +326,6 @@ package. Each case that needs them is a strict xfail naming the amendment.
 
 - **AC-26 (bug-407) and AC-30 (the stance text)** wait on Q144. tdd's `stance.md` holds a
   neutral test-first text until then. Changing it needs a new VERSIONS row.
-- **The two cli.py lines** ([[#wiring-after-295]]) come after 29.5's merge.
 - **Local pack skills.** A local pack's `skills/<id>/SKILL.md` units compile, but they are not
   copied into `.claude/skills/` (Claude Code reads only there). The fixture local pack holds
   triggers only. A registry row is needed (id from the lead).

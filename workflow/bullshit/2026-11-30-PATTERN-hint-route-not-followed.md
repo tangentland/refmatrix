@@ -1,7 +1,7 @@
 ---
 gmd: "0.1"
 id: bsd-pattern-hint-route-not-followed
-title: "PATTERN: a printed remedy names a command that does not fix the state in some project kind, because no test follows every hint (5 sightings)"
+title: "PATTERN: a printed remedy names a command that does not fix the state in some project kind, because no test follows every hint (6 sightings)"
 tags: [ch-bsd, pattern, compose, install-hooks, init, hints, docs]
 metadata:
   node_type: bsd-pattern
@@ -34,6 +34,10 @@ class test listed the reported classes by hand. {#shape}
    the overlay (edit the overlay, then run `rmx install-hooks --apply`)"; `--apply` keeps a file
    that is not the generated skill (D8), so the line stayed. It is its own class now,
    `overlay-local-edit`, routed to `--apply --force` (backed up first).
+6. H1.c3 AC-40 after 29.5 (the same test, its `home` kind): `rmx init` in a home directory said
+   "`rmx install-hooks --scope user` installs the user-level hooks". The route exits 0 and
+   writes no `~/.claude/settings.json`, with or without `--apply`: user scope prints the block
+   to merge by hand. The line now says that.
 
 {#sightings}
 
@@ -63,17 +67,18 @@ derived from it in every project kind:
 
 - `compose.INSTALL_LINES` (with `USER_ROUTES`): every install-hooks / `rmx init` line of
   `hooks.install`, `install_composition`, `check`, `_check_agents_and_commands`,
-  `_check_artifacts`, `check_sidecar` and `compose.check`, `class_lines`, `user_level_lines`
-  (`test_composition.py::test_every_install_hint_works`, `::test_install_hint_guard`; the
-  user-level classes by `test_install_commands_user_level.py::test_every_user_level_hint_works`);
+  `_check_artifacts`, `check_sidecar`, `compose.check`, `class_lines`, `user_level_lines`
+  and `cli/ingest_cmds.py` `init` (`test_composition.py::test_every_install_hint_works`,
+  `::test_install_hint_guard`; the user-level classes by
+  `test_install_commands_user_level.py::test_every_user_level_hint_works`);
 - `hooks.GIT_HOOK_LINES` (`test_hooks_reproducible.py::test_every_git_hook_hint_works`, B2);
 - `practices.PRACTICE_LINES` (`test_composition.py::test_every_practice_hint_works`, H1.c3).
 
 The census is a ratchet test, `test_hooks_reproducible.py::test_hint_census_ratchet`: an AST
 scan of `src/refmatrix/` for the scopes (a function, or a module constant) whose non-docstring
 string literals name a backtick-quoted `rmx <verb>`. Today's untabled scopes are listed by
-name (`_UNTABLED_HINTS`: 104 of 115 on the H1.c3 branch); a hint in any other scope fails, and
-a listed scope that prints none fails until it is dropped, so the list only shrinks. `cli.py`'s
-`init` and `install_hooks` stay listed until 29.5's move of `cli.py` (H1.c3
-`#wiring-after-295`); the rest (daemon, hub, memory, partition and launchctl lines) leave the
-list as each gets its table and test. {#census}
+name (`_UNTABLED_HINTS`: 103 of 107 on the H1.c3 branch after 29.5's move); a hint in any
+other scope fails, and a listed scope that prints none fails until it is dropped, so the list
+only shrinks. `cli/admin_cmds.py` `install_hooks` stays listed: its hints are click help texts
+naming what each hook runs, not remedies. The rest (daemon, hub, memory, partition and
+launchctl lines) leave the list as each gets its table and test. {#census}
