@@ -242,17 +242,50 @@ def _required_packaged() -> "set[str]":
                + _iu.USER_COMMANDS})
 
 
+def _packaged_skills() -> "list[tuple[str, str]]":
+    """(path under templates/, text) for every packaged skill: `skills/<name>/SKILL.md` and a
+    practice's `practices/<p>/skills/<name>/SKILL.md`, read through `importlib.resources`.
+
+    agent-defs fold (the lead's diff read, 2026-11-29): the project-specifics guard read agents
+    and commands only, so the brief skill shipped a ruling id (L362) and this repo's agent table
+    to every consumer unseen. A packaged skill is as project-neutral as a core."""
+    tree = _iu.packaged_tree(("skills", "practices"))
+    return sorted((rel, data.decode("utf-8")) for rel, data in tree.items()
+                  if rel.endswith("/SKILL.md"))
+
+
+# The skills every install ships (an empty skill set would pass the guard vacuously).
+_REQUIRED_SKILLS = ("skills/brief/SKILL.md", "skills/bsd-pass/SKILL.md",
+                    "skills/self-audit/SKILL.md",
+                    "practices/tdd/skills/dispatch-red-green/SKILL.md")
+
+
 def test_packaged_templates_hold_no_project_specifics():
-    files = _packaged_markdown()
+    files = _packaged_markdown() + _packaged_skills()
     names = {n for n, _ in files}
-    # the nine files both installers ship (H1.a), the twelve cores and thirteen SDD commands
-    # (H1.b AC-2); an empty package would pass vacuously
-    missing = sorted(_required_packaged() - names)
+    # the nine files both installers ship (H1.a), the cores and the SDD commands (H1.b AC-2),
+    # and the packaged skills (agent-defs fold); an empty package would pass vacuously
+    missing = sorted((_required_packaged() | set(_REQUIRED_SKILLS)) - names)
     hits = [h for n, t in files for h in project_specifics(n, t)]
     assert not missing and not hits, (
         f"packaged files missing: {missing}\n"
-        "packaged agent/command text names one workstation or project; write it neutrally or "
-        "move it to the project's overlay:\n" + "\n".join(hits))
+        "packaged agent/command/skill text names one workstation or project; write it neutrally "
+        "or move it to the project's overlay or profile:\n" + "\n".join(hits))
+
+
+@pytest.mark.parametrize("line,pattern", [
+    ("Effort by role, as ruled in L362.", None),
+    ("Deploy: see ~/refmatrix/somewhere.", "~/refmatrix")])
+def test_project_specifics_guard_reads_packaged_skills(line, pattern):
+    """The fold's must-fail case: a line planted in a real packaged skill (the brief) is
+    reported on that line, as in a core; the guard's file set holds the skills."""
+    files = dict(_packaged_skills())
+    name = "skills/brief/SKILL.md"
+    assert name in files, f"{name} is not read as a packaged skill: {sorted(files)}"
+    planted = files[name] + f"\n{line}\n"
+    n = len(planted.splitlines())
+    want = f"{name}:{n}: {pattern or LQ_ID}"
+    assert want in project_specifics(name, planted), project_specifics(name, planted)
 
 
 _PLANTED_SPECIFICS = (
