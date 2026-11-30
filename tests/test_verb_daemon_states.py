@@ -48,7 +48,9 @@ from tests import transport_guard as _tg
 # daemon never answers, so a test against one waits out the whole `verbs.MEMORY_READ_BUDGET_S`
 # (10 s). Every test that takes this fixture asserts the MECHANISM (`assert_one_deadline`, or
 # `<= verbs.MEMORY_READ_BUDGET_S` on what reached the transport), read at assert time, so it holds
-# at any budget and still fails a fixed or per-call timeout. ONE test keeps the real 10 s:
+# at any budget and still fails a fixed or per-call timeout; the three plan-3 r6 tests keep their
+# absolute bounds (< 20 s, < 36 s against the 90 s and 180 s they caught). ONE test keeps the real
+# 10 s:
 # test_list_and_search_twins_reach_the_replica_within_the_budget_on_a_held_writer. The tests
 # that bound wall time with a fixed slack (`elapsed < budget + 3.0`) keep the real budget too: a
 # smaller budget would let their defect (a probe spent twice) fit inside the slack.
@@ -1118,7 +1120,7 @@ def test_memory_get_degree_routes_through_the_attach_context_verb(answering, mon
 
 
 @pytest.mark.timeout(60)
-def test_memory_get_degree_on_a_held_writer_degrades_by_name(held_replica_plan3_remedy_r6, monkeypatch):
+def test_memory_get_degree_on_a_held_writer_degrades_by_name(held_replica_plan3_remedy_r6, monkeypatch, short_read_budget):
     """The held-writer probe reached the same crash line (10.1 s, replica rows
     rendered, then NameError). Busy is a named degradation, never a traceback."""
     monkeypatch.setattr(cli_mod, "_root", lambda: held_replica_plan3_remedy_r6.root)
@@ -1135,7 +1137,7 @@ def test_memory_get_degree_on_a_held_writer_degrades_by_name(held_replica_plan3_
 # ---- #b-2 promote is a bounded read like its three siblings ------------------------------
 
 @pytest.mark.timeout(60)
-def test_promote_on_a_held_writer_says_busy_within_the_budget(held_replica_plan3_remedy_r6, monkeypatch):
+def test_promote_on_a_held_writer_says_busy_within_the_budget(held_replica_plan3_remedy_r6, monkeypatch, short_read_budget):
     """180.2 s and an EMPTY message on the deployed build. The group's other
     three read paths answer inside the verb's budget with a typed word."""
     monkeypatch.setattr(cli_mod, "_root", lambda: held_replica_plan3_remedy_r6.root)
@@ -1167,7 +1169,7 @@ def test_promote_twin_routes_through_the_memory_verb(held_replica_plan3_remedy_r
 
 
 @pytest.mark.timeout(60)
-def test_promote_verb_read_is_single_attempt_under_the_action_budget(held_replica_plan3_remedy_r6):
+def test_promote_verb_read_is_single_attempt_under_the_action_budget(held_replica_plan3_remedy_r6, short_read_budget):
     """Q11 says the promote read uses `retries=0`; the code took the library
     default, so the verb itself waited 90.2 s (ping, ping, memory_get x 3)."""
     t0 = time.monotonic()
