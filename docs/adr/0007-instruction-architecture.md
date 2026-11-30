@@ -532,7 +532,9 @@ installed like any packaged unit, so the practice is simply on. {#practice-inter
 - **Post-mod, the plugin carries** skills (process skills and the packs' role half),
   commands and hooks from the same tree ([[exploration-claude-code-mod-transport#distribution]],
   24.7). The copy step stands down per component while the plugin is live, the rule 24.6
-  already has for shell hooks. {#dist-post-mod}
+  already has for shell hooks. **Amended 2026-11-29 (L361, [[#amend-11]]):** the plugin is
+  named `rmx` and carries the hooks module only; commands stay installed; skills may move
+  into it in the mod work. {#dist-post-mod}
 - **A plugin cannot carry path-scoped rules or a `CLAUDE.md`** (the docs). So the rule half of
   every stack pack, a project's T2 rules, the nested `CLAUDE.md` files and the pointer list
   stay installed by `rmx init` / `install-hooks` after the mod, under the same parity gate.
@@ -546,7 +548,9 @@ installed like any packaged unit, so the practice is simply on. {#practice-inter
   per project with its computed list (`$.agent.register`, read from the recorded stacks). The
   second is a 24.5 / 24.7 design point. Whether a project agent's `skills:` may name a plugin
   skill, and how plugin agents are named, is [[#open]] P10; a binding that matches an agent
-  type accepts both the bare and the namespaced name from the start. {#dist-agent-lists}
+  type accepts both the bare and the namespaced name from the start. **Amended 2026-11-29
+  (L361, [[#amend-11]]):** the second is the target, and the agents are renamed.
+  {#dist-agent-lists}
 - **Also installed, always:** a project's local units, its overlays and the generated
   `<role>-local` skills, and the workflow skeleton. {#dist-local}
 - **The practice is rendered per project too.** Which pack is active, what is amended and
@@ -706,7 +710,7 @@ design: {#split-lead}
 | `skill.prompt` | T3 checklists with live store facts | **never fired in the 2026-10-20 probe** ([[plan-24-mod-transport#probes-batch2]]): probe before 24.8 counts on it |
 | `tool.describe` | the discovery-ladder pointer at the Grep tool itself (21.3) | |
 | `turn.complete` | the Stop check | |
-| plugin distribution | the copy step for skills, commands and hooks. Never rules or `CLAUDE.md` | 24.7; [[#dist-rules-stay]] |
+| plugin distribution | the copy step for skills, commands and hooks. Never rules or `CLAUDE.md` | 24.7; [[#dist-rules-stay]]; hooks only in plan-24 ([[#amend-11]]) |
 
 **T2 and T8 do not move to `prompt.section`.** plan-32's table sends them there, but
 `prompt.section` and `prompt.compose` do not fire for a subagent
@@ -1066,3 +1070,34 @@ rel: derives-from -> [[spec-alignment-2026-11-26#rows-11-13]]
   encoded as a unit, and the shrink guard's announced one-time allowance. I1.h lowers the cap
   once the units exist, and announces the allowance then. Lowering it with 26.7, with no unit
   installed, would remove a feedback memory's only delivery, against [[#removal-order]].
+
+**2026-11-29, what the plugin carries, and the agents** (L361; Q133, Q134; plan-24's
+revision): {#amend-11}
+
+rel: derives-from -> [[plan-24-mod-transport#questions]]
+rel: evidence-for -> [[mod-probe-batch3-results]]
+
+- **The plugin is named `rmx` and carries the hooks module and its tools only**
+  ([[#dist-post-mod]]; the user: "the namespace should be rmx: not refmatrix"). A plugin's
+  commands, skills and agents are namespaced `<plugin>:<name>` (P10; the 2.1.332 re-probe),
+  so carrying one renames it. Commands stay installer-generated under their bare names.
+- **Skills may move into the plugin, in the mod work,** because a plugin skill takes a local
+  overlay: `skill.prompt` fires for it, also when an agent's `skills:` list preloads it, and
+  project text the mod appends there reaches the model
+  ([[plan-24-mod-transport#reprobe]] rows 27, 28). A project skill of the same bare name does
+  not shadow a plugin skill; the two coexist. The move is specified with the mod work, with
+  the per-component stand-down of the copy step that [[#dist-post-mod]] names.
+- **Agents: the target is mod-registered agents** ([[#dist-agent-lists]]'s second option).
+  At `session.start` the mod registers each agent from its core and the project's `.local.md`
+  overlay, with `skills:` rebuilt from the project's current stacks and practices, so a
+  change to the project changes the agents at the next session. `$.agent.register` exists,
+  takes a `skills:` list naming bare installer skills, and a prompt composed from a core and
+  an overlay reaches the agent (rows 29 to 31, headless). Until the switch, H1.c's installed
+  files stay.
+- **The agents are renamed either way:** registration is namespaced, so `rmx:<role>` without
+  the `ch-` prefix (`rmx:architect`); had it been bare, `rmx-<role>`. The rename lands with
+  the registration in the mod work
+  ([[plan-24-mod-transport#agents]] lists what it touches). A binding on an agent type
+  accepts the old and the new name until then.
+- **Never rules or a `CLAUDE.md`** ([[#dist-rules-stay]]) is unchanged, and the installer
+  stays permanent.

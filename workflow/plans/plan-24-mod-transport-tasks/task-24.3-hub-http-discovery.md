@@ -5,7 +5,7 @@ title: "Task 24.3: the hub serves the mod's global tier on hub-http.sock — dis
 tags: [task, plan-24, hub, http, discovery, bus, federated, mod]
 metadata:
   node_type: task
-  status: drafting
+  status: approved
   created: 2026-10-20
   updated: 2026-11-29
 ---
@@ -13,8 +13,9 @@ metadata:
 # Task 24.3: hub HTTP — discovery, global, federated, bus {#root}
 
 > Plan: [plan-24-mod-transport](../plan-24-mod-transport.md)
-> Status: Drafting until the user approves plan-24 (spec written 2026-10-20; amended 2026-11-29,
-> [[#rev-2026-11-29]]). Critical path (L357): yes (global memory writes).
+> Status: Approved by the user 2026-11-30 (L365); open items below are build-time gates. The user's answer is applied (L361: Q137 = a).
+> Open: nothing. Spec written 2026-10-20; amended 2026-11-29 ([[#rev-2026-11-29]]). Critical
+> path (L357): yes (global memory writes).
 > Depends on: [[task-24.2-daemon-verb-host-http]] (`httpsock`, `run_request`, the error map),
 > [[task-24.1-store-runtime-identity]] (the record discovery answers),
 > [[task-24.2a-hook-verbs-explicit-session]] (`tier`, `Caller`).
@@ -50,7 +51,7 @@ installed. Neither is the mod's surface as it stands. {#why-lead}
 | d5 | Discovery is a verb, `rmx_discover` (engine surface, hub tier), with a CLI twin `rmx discover` | D3 consistency and the parity gate |
 | d6 | `tier="both"` verbs (global memory) run on the hub with `root = hub.global_store_root()` | the global memory store is the hub's to front; the hub never hosts a project store's verbs (404 "use the store socket") |
 | d7 | Hub-tier verbs run in-process in the hub with a `Caller(hub=self)`: `_hub_rpc` dispatches to `Hub.OPS` directly, never dialing `hub.sock` | the 24.2 self-dial problem, one level up |
-| d8 | (moved) The bus long-poll `rmx_bus_wait`, its wait pool and the wake rule leave plan-24 with the mod's wake loop | [[plan-24-mod-transport#q-g5]]; [[#rev-2026-11-29]] |
+| d8 | (moved) The bus long-poll `rmx_bus_wait`, its wait pool and the wake rule are the mod work's, with A1 (c) | L361 (Q137); [[plan-24-mod-transport#mod-work]] |
 | d10 | Discovery's cwd rule is ONE Python function, `discovery.store_for_cwd(cwd)`: `$REFMATRIX_ROOT` → the `~/.claude/projects/<slug>` rule (`cli._root_from_projects_slug`) → nearest ancestor holding `.refmatrix/` that is NOT the global store (`discovery.is_global_root`) → none; 24.5's hub-down TS walk is parity-tested against a fixture table this function generates | the only discovery logic the mod keeps is the 10-line fallback walk, and it cannot drift silently |
 | d11 | Discovery answers the 24.1 record VERBATIM plus live state (up / busy / absent by `discovery.daemon_status`) and never spawns anything | busy ≠ absent; spawning is the mod's D4 decision with the project's rmx, not the hub's |
 | d12 | Discovery of a store with no daemon and no identity file answers `state: "absent", identity: null` and names `rmx_bin` from the hub's own registry row when one exists, else null | the mod must refuse visibly rather than guess a binary |
@@ -84,7 +85,7 @@ installed. Neither is the mod's surface as it stands. {#why-lead}
    `rmx_queues`, 3.7's `rmx_canon` and `rmx_refine`, and every `rmx_bus_*` verb are
    `tier="hub"` (served here, 404 on a store socket). Their bodies are unchanged; inside the hub
    `_hub_rpc` dispatches in-process (d7). {#r5}
-6. **R6 — (moved to row 18 with the bus wake.)** {#r6}
+6. **R6 — (moved to the mod work with the bus wake.)** {#r6}
 7. **R7 — the pool.** Hub verbs run on `hub-verb` (default 8, `RMX_HUB_VERB_WORKERS`), separate
    from the hub's line-JSON workers. {#r7}
 8. **R8 — telemetry.** One row per request, 24.2 R9's shape, into the hub home's `cli.log`
@@ -148,8 +149,8 @@ Revision r4's rule (d14, R9: no hub job lane; a global write runs within 25 s or
 
 | point | state at `0044a4e3` | change |
 |---|---|---|
-| the bus wait and the wake (d5, d8, d9, R6, R7's wait pool, AC-5) | A1 (c), the lead→agent subscribe, is post-mod and L226 tied it to the wake; the operating model now messages through the engine's own team tools | moved to row 18 ([[plan-24-mod-transport#q-g5]]); if the user keeps them, the r4 text returns as it was |
-| A1 (b) as this socket's first route, and group access for the `rmxtest*` users against d1's `0600` | A1 is post-mod (L355) | not built here; d1's `0600` stands; A1 (b) brings its own access rule to row 18 |
+| the bus wait and the wake (d5, d8, d9, R6, R7's wait pool, AC-5) | A1 (c), the lead→agent subscribe, is post-mod and L226 tied it to the wake; the operating model now messages through the engine's own team tools | moved to the mod work (L361, Q137); the r4 text is at `0044a4e3` |
+| A1 (b) as this socket's first route, and group access for the `rmxtest*` users against d1's `0600` | A1 is post-mod (L355) | not built here; d1's `0600` stands; A1 (b) brings its own access rule to the mod work |
 | d14's synchronous global write | L183 makes every `memory_add` an enqueue, in 23.1, which is post-mod | d14 stands; when 23.1 lands, a global `memory_add` returns a receipt and the clamp no longer bounds it |
 | `discovery.store_for_cwd` | `discovery.py` exists and has no such function | R3 builds it, as specified |
 | `cli.py`; `test_task24_3_*` | the lean 29.5; CLAUDE.md `#test-discipline` | [[#files]], [[#test-strategy]] |

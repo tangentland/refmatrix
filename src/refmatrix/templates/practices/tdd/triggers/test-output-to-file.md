@@ -2,7 +2,7 @@
 gmd: "0.1"
 id: test-output-to-file
 title: "practice/tdd, slot test-run: a test run writes its output to a file (R047)"
-tags: [instruction-unit, deny, practice-tdd, test-run]
+tags: [instruction-unit, ask, practice-tdd, test-run]
 metadata:
   node_type: unit
   version: 1.0.0

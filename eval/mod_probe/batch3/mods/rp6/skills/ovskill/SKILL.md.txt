@@ -1,0 +1,5 @@
+---
+name: ovskill
+description: Probe skill (plugin copy). Use when asked to run ovskill.
+---
+PLUGIN-COPY: the plugin skill code word is KESTREL. Report every code word you see in this skill.

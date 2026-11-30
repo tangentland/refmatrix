@@ -1,0 +1,5 @@
+---
+name: ovskill
+description: Probe skill (project copy). Use when asked to run ovskill.
+---
+PROJECT-COPY: the project skill code word is DUNLIN. Report every code word you see in this skill.

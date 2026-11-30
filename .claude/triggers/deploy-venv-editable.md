@@ -1,8 +1,8 @@
 ---
 gmd: "0.1"
 id: deploy-venv-editable
-title: "refmatrix local deny: the deploy venv never pip-installs the dev tree (R008)"
-tags: [instruction-unit, deny, local, deploy]
+title: "refmatrix local ask (window 1, L351): the deploy venv never pip-installs the dev tree (R008)"
+tags: [instruction-unit, ask, local, deploy]
 metadata:
   node_type: unit
 unit:

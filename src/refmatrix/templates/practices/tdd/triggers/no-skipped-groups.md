@@ -2,7 +2,7 @@
 gmd: "0.1"
 id: no-skipped-groups
 title: "practice/tdd, slot test-run: no test group is skipped or filtered away (R048)"
-tags: [instruction-unit, deny, practice-tdd, test-run]
+tags: [instruction-unit, ask, practice-tdd, test-run]
 metadata:
   node_type: unit
   version: 1.0.0
