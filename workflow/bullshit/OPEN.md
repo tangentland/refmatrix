@@ -45,6 +45,7 @@ rel: specified-by -> [[agent-brief-m7-prior-knowledge#labels]]
 | h1c2-r1-S1 | [[bsd-h1c2-r1-cf013d9a]] | SKETCHY (docs, fixed before the merge) | - | - | - | - | release-deploy step 6 forces every out-of-sync repo though plain --apply suffices; #d8 and the user-level line omit install-hooks --apply --force | step 6 would replace consumer edits and their own git hooks needlessly | build-h1c2, in the branch, before the merge | 2026-11-29 |
 | h1c2-r1-S3 | [[bsd-h1c2-r1-cf013d9a]] | SKETCHY (handed off) | - | - | - | - | test_template_versions is a repo-wide guard not in lane-verify's nine | a no-bump template edit merges on a minor release | build-h1c2 (the skill's list) + the lead (the memory) | 2026-11-29 |
 | 0890-c-C1 | [[bsd-0890-r1-0e02f931]] | SKETCHY (handed off) | - | - | - | - | a subagent in ~/.claude/projects/<slug>/ gets no ask for a dev-tree store write: where: store's store_tree knows no slug mapping, cli._root does | a subagent memory-dir write to the live store passes unasked (0 in 30 days) | bug-395: where: store asks discovery.resolve_root; after 0.89.0 | 2026-11-30 |
+| h1c2-c-B3 | [[bsd-h1c2-r1-cf013d9a]] | BULLSHIT | SA-1 | bsd-h1c2-r1-cf013d9a#s1 | brief | salience-miss | the stale user-level --check line and #d8 say install-hooks --apply writes the pair; uncomposed install-hooks does not (f-U6: 0 lines, still stale) | the hint's reader gets no effect; the pair stays stale (printed, not failed) | build-h1c2: per-kind text + a follow-the-hint test; one confirm by probe; holds the H1.c2 merge | 2026-11-30 |
 
 {#open-table}
 
