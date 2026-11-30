@@ -45,3 +45,4 @@ rel: related-to -> [[bsd-impression-anchors]]
 - 2026-11-30 (26.7 pass): A tie-break written for real scores decides everything under flat virtual ones: check WHICH memories a fold removes on the real distribution, not how many it names. {#imp-tiebreak-under-flat-scores}
 - 2026-11-30 (26.7 pass): A 60 s hang guard passed a 30 s deadline-ignoring mutant: assert a bound through a behavioural discriminator (release the hung daemon after the budget, then read which graph was taken). {#imp-hang-guard-is-not-a-deadline-test}
 - 2026-11-30 (26.7 pass): A new read op on the mirror is a lock every reader waits on: time it on the live catalog before it runs without `private=True`. {#imp-new-mirror-read-is-a-shared-lock}
+- 2026-11-30 (26.7 confirm): A fix for "test sized below its property" was itself sized to the named mutant (a 20 s margin killed only the 30 s plant): plant the realistic regression, not only the reported one. {#imp-fix-sized-to-the-named-mutant}
