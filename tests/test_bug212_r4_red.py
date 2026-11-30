@@ -253,7 +253,7 @@ def test_the_save_state_promote_fallback_refuses_a_git_tracked_catalog(tracked_r
 CHECKED_OPENERS = {
     "cli.__init__:_store_rw",          # the CLI's in-process writer (L72)
     "verbs:local_write",      # the verbs' in-process writer (L72)
-    "cli.__init__:compact",            # raw open + rename over the writer slot (L95)
+    "cli.catalog_cmds:compact",            # raw open + rename over the writer slot (L95)
 }
 # Library sites that open or replace a catalog for a caller, by the function name callers
 # call; every caller in src/ must be a checked site.
@@ -484,8 +484,8 @@ def test_the_census_scanner_sees_the_known_openers():
     site this named, `migrate:migrate_catalog`."""
     seen = {(site, fam) for site, _, fam in _census()}
     for must in (("cli.__init__:_store_rw", "store"), ("verbs:local_write", "store"),
-                 ("daemon:Daemon._reopen_writer", "store"), ("cli.__init__:compact", "raw"),
-                 ("cli.__init__:compact", "move")):
+                 ("daemon:Daemon._reopen_writer", "store"), ("cli.catalog_cmds:compact", "raw"),
+                 ("cli.catalog_cmds:compact", "move")):
         assert must in seen, f"the census scanner did not find {must}; it is broken"
 
 
