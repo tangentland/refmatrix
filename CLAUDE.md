@@ -255,7 +255,10 @@ Continuous Implementation Mode. **The procedure is `workflow/ORCHESTRATION.md`**
 3. **One path (L355):** one agent writes the test and the change, the test shown failing first;
    the lead reads the diff; the changed area's tests pass; merge.
 4. **ch-bsd once per release** (L356) and **once on a critical-path task** (L357: code that runs
-   inside a hook, writes the store, or releases / deploys), or whenever the user asks. What holds
+   inside a hook, writes the store, or releases / deploys), or whenever the user asks. A
+   critical-path task also gets an early look at its spec and test-first commit, task scope
+   only, its findings its acceptance criteria (L369); one builder owns each code area per
+   release and gets its findings (L370) (both in `bsd-pass` `#checklist-lead`). What holds
    the merge or release is the `bsd-pass` skill (`#severity`, `#repeats`, `#patterns`, `#docs`):
    BULLSHIT is fixed before it and gets one confirm by probe; misleading documentation has its
    text fixed before it; the rest become bug rows. No other confirm passes, no replays, no
@@ -284,8 +287,9 @@ After each plan: triage `docs/architecture/todo.md`, graduate mocks in
 
 - [ ] `src/` fully concrete; no new silent failure on a memory path
 - [ ] Verify set passes (log captured); a new test was seen failing before its fix
-- [ ] A release, or a critical-path task (L357): its one ch-bsd run has no open BULLSHIT and no
-      unfixed misleading-documentation finding (`bsd-pass` `#docs`)
+- [ ] A release, or a critical-path task (L357): its one ch-bsd pass has no open BULLSHIT and no
+      unfixed misleading-documentation finding (`bsd-pass` `#docs`); a critical-path task's
+      early-look findings (L369) are met as acceptance criteria
 - [ ] GMD lint exit 0: zero errors and zero warnings (`./scripts/lint-gmd.sh`, memory files via
       `tools/gmd/lint.py`)
 - [ ] `rmx install-hooks --check` clean; verb parity test green

@@ -72,8 +72,8 @@ several modules):
 4. **Verify** (below).
 5. **Review: one ch-bsd pass** over the range. Superseded by [[#task-one-path]] and the
    `bsd-pass` skill's `#checklist-lead` item 1: ch-bsd runs once per release and once on a
-   critical-path task. The pass, the severity levels and what each
-   earns are the `bsd-pass` skill (`.claude/skills/bsd-pass/SKILL.md`, gated at the ch-bsd
+   critical-path task, which also gets the early look (L369). The pass, the severity levels
+   and what each earns are the `bsd-pass` skill (`.claude/skills/bsd-pass/SKILL.md`, gated at the ch-bsd
    dispatch; consequence package, L213): what holds the merge and what becomes a bug row are its
    `#severity`, `#repeats`, `#patterns` and `#docs`.
 6. **Summary** (short, on the branch) with the [[self-audit]] answers. Before the merge, the
