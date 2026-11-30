@@ -44,9 +44,9 @@ from refmatrix import ingest_gmd
 from refmatrix import sync as syncmod
 from refmatrix.store import Store
 from tests.test_rule_docs_in_graph import _init, _project, _rmx_bug241_r2_l112 as _rmx, _start, base_bug241_r2_l112 as base
-from tests.test_bridge_move_safety_r1 import _pin_child_pythonpath
+from tests.test_bridge_move_safety import _pin_child_pythonpath
 from tests.test_gmd_edit_keeps_anchors import _edges, _ids, _mentions_term, _relpath_links, _rows
-from tests.test_sync_fails_loudly_r1 import _cli_env, _log_lines
+from tests.test_sync_fails_loudly import _cli_env, _log_lines
 
 REPO = Path(__file__).resolve().parents[1]
 

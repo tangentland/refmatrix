@@ -6,7 +6,7 @@ root (macOS `sun_path` is ~104 bytes, so daemon sockets need it), a real
 `FakeDaemon`, the canned-RPC daemon the project's mock registry classifies as
 `external` (the daemon process boundary; row "task 3.7 batch A" in
 workflow/test_mock_registry.md). The busy / held cases use the existing REAL
-socket fixtures `_SilentDaemon` / `_PingOnlyDaemon` (tests/test_plan2_remedy.py).
+socket fixtures `_SilentDaemon` / `_PingOnlyDaemon` (tests/test_hook_install_and_promote.py).
 """
 from __future__ import annotations
 
@@ -68,7 +68,7 @@ def entity_names(root: Path, kind: str, *, partition: "str | None" = None) -> se
 
 def make_snapshot(root: Path) -> Path:
     """Write `catalog.read.duckdb` the way the daemon does (the
-    tests/test_plan3_remedy_r4.py `_snapshot` shape) from the current primary."""
+    tests/test_verb_daemon_states.py `_snapshot` shape) from the current primary."""
     s = Store(root)
     s.init()
     try:

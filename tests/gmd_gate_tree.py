@@ -1,7 +1,7 @@
 """The ONE builder of a throwaway checkout holding the GMD lint gate (task 31.3 R6, 2026-11-29).
 
 WHY (ruling L133, ch-bsd 31.3 spec r1 `B2`). Three test helpers built such a checkout by hand,
-each copying its own list of the gate's files: `_gate_root` in `tests/test_bug179_anchor_parity.py`
+each copying its own list of the gate's files: `_gate_root` in `tests/test_gmd_anchor_parity.py`
 (also used by `tests/test_bug230_repo_scope_gate.py`), `_gate_root` in `tests/test_rule_docs_in_graph.py`
 and `_root` in `tests/test_bug216_scope_parity.py`. All three had to learn about
 `scripts/gmd_memdir.py` in T0.1' (ruling L126, MEH-2), and would each have had to learn about

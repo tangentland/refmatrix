@@ -74,7 +74,7 @@ ALWAYS_FILES: dict = {
     "tests/test_docs_generated.py":
         "generated artifacts: the CLI tree and the hooks table (task-29.4 #r6-parts always)",
     "tests/test_verb_parity.py": "MCP / CLI parity over the verb registry (#r6-parts always)",
-    "tests/test_bug212_r4_red.py": "the catalog-opener census (#r6-parts always)",
+    "tests/test_git_hooks_and_store_guard.py": "the catalog-opener census (#r6-parts always)",
     "tests/test_repo_hooks_in_sync.py":
         "the installed hooks equal the generated ones (#r6-parts always)",
     "tests/test_version_single_source.py": "one version string (#r6-parts always)",

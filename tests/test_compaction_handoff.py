@@ -1133,7 +1133,7 @@ def test_precompact_overrun_still_instructs_and_never_loses_the_commit(spool):
     import os
     from refmatrix import verbs
     from tests.held_writer import flat, spool_dir, spool_files
-    from tests.test_plan2_remedy import _PingOnlyDaemon
+    from tests.test_hook_install_and_promote import _PingOnlyDaemon
     d = _PingOnlyDaemon(seeded=True)
     sp = spool_dir(d.root)
     if spool == "unwritable":

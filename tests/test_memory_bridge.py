@@ -192,7 +192,7 @@ def test_finalize_skips_the_bridge_on_sync_false_and_dry_run(live):
 
 # ---- r1 remedy: busy is not absent on the bridge; coverage needs as_memory --------
 
-from tests.test_plan2_remedy import _SilentDaemon  # noqa: E402
+from tests.test_hook_install_and_promote import _SilentDaemon
 
 
 def test_bridge_never_opens_the_slot_under_a_busy_daemon(monkeypatch):

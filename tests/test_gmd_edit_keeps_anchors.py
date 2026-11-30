@@ -35,8 +35,8 @@ from refmatrix import cli as cli_mod
 from refmatrix import daemon as dm
 from refmatrix.store import Store
 from tests.test_bridge_move_safety import _with_store
-from tests.test_bridge_move_safety_r1 import _pin_child_pythonpath
-from tests.test_sync_fails_loudly_r1 import _log_lines
+from tests.test_bridge_move_safety import _pin_child_pythonpath
+from tests.test_sync_fails_loudly import _log_lines
 
 
 # ---- fixture text -------------------------------------------------------------------------
@@ -1013,7 +1013,7 @@ def test_m1_foreground_watch_prints_anchors_removed(proj_inproc):
     import signal
     import subprocess
     import sys
-    from tests.test_sync_fails_loudly_r1 import _cli_env
+    from tests.test_sync_fails_loudly import _cli_env
     base, proj, root = proj_inproc
     docs = proj / "docs"
     _write(docs / "p1.md", PLAIN.format(n=1))

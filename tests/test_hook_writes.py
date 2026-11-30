@@ -16,7 +16,7 @@ What lives here: the module (`newest_by_ts`, the spool write), the drain's order
 exactly-once rules on an in-process daemon (AC-3, AC-4), unreadable entries (AC-6) including a
 wrong value type and an entry `add_memory` rejects (bsd-c2 r1 s-1), the daemon-death case on
 real daemon processes (AC-2), and the boot `.tmp` sweep's age rule (bsd-c2 r1 g-1). The Stop-hook entry point is in
-`tests/test_plan2_remedy.py` (AC-1, AC-5, AC-6's failing enqueue), save-state in
+`tests/test_hook_install_and_promote.py` (AC-1, AC-5, AC-6's failing enqueue), save-state in
 `tests/test_save_state.py` (AC-8), the replay of the authoring time in
 `tests/test_memory_content_log.py` (AC-7).
 

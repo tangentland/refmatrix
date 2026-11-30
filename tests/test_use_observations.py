@@ -2,7 +2,7 @@
 
 The held-out arm on the two prompt channels (D3-D7), the cue / path / mode fields (D2, D2b) and
 the read-only outcome report `rmx telemetry --use` (D8, D9). The event-schema cases live in
-`tests/test_task21_1_emitters.py` and `tests/test_task21_1_agent_usage_report.py` (AC-8), the
+`tests/test_agent_context_usage.py` and `tests/test_agent_context_usage.py` (AC-8), the
 ring capture of spawns in `tests/test_stm.py` (AC-7c).
 
 Every hook leg fires the GENERATED UserPromptSubmit command (`/bin/bash -c`, the envelope on

@@ -1,6 +1,6 @@
 """A REAL daemon whose writer lock the test holds (task-hook-writes-queue RED, 2026-11-24).
 
-Not a test module (no `test_` prefix): the harness `tests/test_plan2_remedy.py`,
+Not a test module (no `test_` prefix): the harness `tests/test_hook_install_and_promote.py`,
 `tests/test_save_state.py` and `tests/test_hook_writes.py` share for the hook-writes queue
 (23.1 R11 on an interim spool; bug-309, bug-177).
 
