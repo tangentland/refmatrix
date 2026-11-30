@@ -1682,10 +1682,20 @@ def _home_hint_works(cls: str, site: str, tmp_path: Path) -> None:
     assert hints, f"{cls}: the line names no command: {hits[0]}"
     for args in hints:
         r = run_home(*args)
-        assert r.returncode == 0, f"`rmx {' '.join(args)}` failed:\n{r.stdout}{r.stderr}"
-        assert _user_hooks(home), (
-            f"AC-40: `rmx {' '.join(args)}`, which the {cls} line names, installed no "
-            f"user-level hook:\n{hits[0]}\n---\n{r.stdout}{r.stderr}")
+        ran = (r.stdout or "") + (r.stderr or "")
+        assert r.returncode == 0, f"`rmx {' '.join(args)}` failed:\n{ran}"
+        # the line's claim, checked as it is worded (user scope never merges into the
+        # user's settings by itself: `hooks._install_claude_hooks` prints the block)
+        if "installs the user-level hooks" in hits[0]:
+            assert _user_hooks(home), (
+                f"AC-40: `rmx {' '.join(args)}`, which the {cls} line names, installed no "
+                f"user-level hook:\n{hits[0]}\n---\n{ran}")
+        elif "prints the user-level hook block" in hits[0]:
+            assert "merge into ~/.claude/settings.json" in ran and "rmx " in ran, (
+                f"AC-40: `rmx {' '.join(args)}`, which the {cls} line names, printed no "
+                f"user-level hook block:\n{hits[0]}\n---\n{ran}")
+        else:
+            pytest.fail(f"the {cls} line makes no claim this test checks: {hits[0]}")
 
 
 @pytest.mark.parametrize("kind,cls", _install_cases())
