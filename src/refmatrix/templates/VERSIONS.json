@@ -347,6 +347,10 @@
       {
         "sha": "6caefe05dc4859d4118e0b34dc9bcd5972e2e5ab844c946376460ee95251310f",
         "version": "1.0.0"
+      },
+      {
+        "sha": "b91a92588fbb8946d6faa1e01db137838d33585500f45e11dca6f8ab9e1d8330",
+        "version": "1.1.0"
       }
     ],
     "practices/tdd/triggers/commit-before-mutation.md": [
