@@ -1280,10 +1280,12 @@ def test_hint_census_ratchet(case):
     listed scope that prints none is found; a registered table that holds none is found."""
     sources = _package_sources()
     if case == "plant-new":
+        base, _gone, _t = _ratchet(_hint_census(sources), _UNTABLED_HINTS)
         sources["hooks.py"] += ("\n\ndef _planted():\n"
                                 "    return 'run `rmx install-hooks --apply`'\n")
         new, _gone, _t = _ratchet(_hint_census(sources), _UNTABLED_HINTS)
-        assert new == ["hooks.py:_planted"], f"the ratchet missed a planted hint: {new}"
+        assert sorted(set(new) - set(base)) == ["hooks.py:_planted"], (
+            f"the ratchet missed a planted hint: {new}")
         return
     if case == "plant-gone":
         untabled = {**_UNTABLED_HINTS, "hooks.py": ("_no_such_function",)}
@@ -1935,7 +1937,27 @@ def _forced_outside(source: str) -> "list[int]":
 
 
 _CENSUS_CASES = ["writers", "writers-plant", "forced", "forced-plant", "unpreflighted",
-                 "unpreflighted-orphan", "force-orphan", "force-target"]
+                 "unpreflighted-orphan", "force-orphan", "force-target", "preflighted-read",
+                 "preflighted-read-plant"]
+
+
+def _preflighted_readers(source: str) -> "list[str]":
+    """Functions of compose.py that name `_PREFLIGHTED` other than its writer
+    (`preflight_targets`) and its one check (`_preflighted`, H1.c3 AC-41): a writer that reads
+    the set itself can skip the force it was checked under (bug-415)."""
+    import ast
+    out = []
+
+    def visit(node, fn):
+        for child in ast.iter_child_nodes(node):
+            name = child.name if isinstance(child, (ast.FunctionDef,
+                                                    ast.AsyncFunctionDef)) else fn
+            if (isinstance(child, ast.Name) and child.id == "_PREFLIGHTED"
+                    and fn not in ("<module>", "preflight_targets", "_preflighted")):
+                out.append(f"{fn}:{child.lineno}")
+            visit(child, name)
+    visit(ast.parse(source), "<module>")
+    return out
 
 
 @pytest.mark.parametrize("case", _CENSUS_CASES)
@@ -1972,6 +1994,17 @@ def test_every_install_writer_is_preflighted(case, tmp_path, monkeypatch):
         planted = (src / "compose.py").read_text() + (
             "\n\ndef _planted(d):\n    return Decision('write', d, '', backup=True)\n")
         assert _forced_outside(planted), "the forced-write check missed a planted Decision"
+        return
+    if case == "preflighted-read":
+        bad = _preflighted_readers((src / "compose.py").read_text())
+        assert not bad, ("_PREFLIGHTED read outside compose._preflighted, the one check of "
+                         "the force a preflight covered (bug-415): " + ", ".join(bad))
+        return
+    if case == "preflighted-read-plant":
+        planted = (src / "compose.py").read_text() + (
+            "\n\ndef _planted(t):\n    return _key(t) in _PREFLIGHTED\n")
+        assert [r for r in _preflighted_readers(planted) if r.startswith("_planted:")], (
+            "the read check missed a planted reader")
         return
     from refmatrix import compose
     if case == "unpreflighted":
