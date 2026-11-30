@@ -1,24 +1,24 @@
 ---
 gmd: "0.1"
 id: task-24.5-mod-core
-title: "Task 24.5: the mod core — a session.start handshake (discovery, identity, version and per-verb schema check), the store's tools registered in the engine, absent spawns the project's rmx while busy never does, a status line, toasts, a pane and a bus wake, with every failure said"
-tags: [task, plan-24, mod, session, handshake, status-line, outbox, state, bus]
+title: "Task 24.5: the mod core — a session.start handshake (discovery, identity, version and per-verb schema check), the store's tools registered in the engine, absent spawns the project's rmx while busy never does, a status line and toasts, with every failure said"
+tags: [task, plan-24, mod, session, handshake, status-line, outbox, state]
 metadata:
   node_type: task
-  status: pending
+  status: drafting
   created: 2026-10-20
-  updated: 2026-10-20
+  updated: 2026-11-29
 ---
 
 # Task 24.5: the mod core {#root}
 
 > Plan: [plan-24-mod-transport](../plan-24-mod-transport.md)
-> Status: Pending (spec written 2026-10-20; `$.state` / `$.store` roles folded in from the user's
-> question of 2026-10-20, "how do we leverage the $.state and $.store facilities in rmx memory";
-> G5's pane and bus wake homed here per ch-bsd s5).
+> Status: Drafting until the user approves plan-24 (spec written 2026-10-20; amended 2026-11-29,
+> [[#rev-2026-11-29]]; the r5 text is at master `0044a4e3`). Critical path (L357): yes (the mod
+> is the hook surface).
 > Depends on: [[task-24.4-generated-mod-surface]] (tools, client, errors, the twin),
-> [[task-24.3-hub-http-discovery]] (discovery, bus wait), [[task-24.2-daemon-verb-host-http]]
-> (the per-store socket, `rmx verb run`, idempotency), [[task-24.1-store-runtime-identity]].
+> [[task-24.3-hub-http-discovery]] (discovery), [[task-24.2-daemon-verb-host-http]]
+> (the per-store socket, `rmx verb run`), [[task-24.1-store-runtime-identity]].
 > Feeds: 24.6 (events and state build on this core), 24.7 (packaging), 24.8 (MCP retirement).
 
 rel: part-of -> [[plan-24-mod-transport]]
@@ -46,31 +46,31 @@ guessing the session, and without ever spawning over a busy daemon. {#why-lead}
 
 | # | decision | reason |
 |---|----------|--------|
-| d1 | The session id is `await $.session.id()` (the transcript's name), read per call, never cached past a `session.end`; on `session.end` reason `clear` the timers, the bus loop and 24.6's stand-down marker KEEP RUNNING and re-key to the new id; they stop only for the other reasons (exit, logout, resume, signal, the end of a `-p` run) | G1; `/clear` ends the session with no new `session.start` (types: SessionEndInput, session.start), so a cached id would name the dead session, and timers stopped there would never restart for the rest of the process (r2 b1) |
+| d1 | The session id is `await $.session.id()` (the transcript's name), read per call, never cached past a `session.end`; on `session.end` reason `clear` the timers and 24.6's stand-down marker KEEP RUNNING and re-key to the new id; they stop only for the other reasons (exit, logout, resume, signal, the end of a `-p` run) | G1; `/clear` ends the session with no new `session.start` (types: SessionEndInput, session.start), so a cached id would name the dead session, and timers stopped there would never restart for the rest of the process (r2 b1) |
 | d2 | Discovery: hub `rmx_discover(cwd)` first; hub down → walk `$.session.root()`'s ancestors with `$.fs.stat` for `.refmatrix/identity.json` (24.3 d10's rule, parity-tested by `discovery_cases.ts`) and `$.fs.read` it | D5's hub-down source; the only discovery logic in TS is that walk |
 | d3 | Per verb: register when `VERB_HASHES[name] == identity.verb_hashes[name]`; otherwise skip it and say so (toast + status `schema: N skipped`); a version difference with equal hashes registers and shows `vX≠vY` | D5: never serve a mismatched schema silently; equal schemas across versions are safe |
 | d4 | A tool result is a STRING: `{ result: JSON.stringify(dict) }`, the text the `refmatrix` MCP server returns today; a verb error is `{ isError: true, result: "<type>: <message>" }` | the engine validates a hook's answer against the tool's output shape and refused an object ("expected string, received object", [[plan-24-mod-transport#probes]], r2 b2); `deny` means a refusal and is logged as one |
 | d5 | Absent (24.4's twin says `TransportAbsent` on THIS store's socket) → `$.process.run([identity.rmx_bin, "verb", "run", name, "--session", s, "--json"], { stdin, cwd: project_root, timeoutMs })`; busy / undialable → the typed error, never a spawn; `rmx_bin` null → an error naming `identity.json` | D4; the spawned CLI re-classifies the daemon itself (24.2 R11), so the mod never decides "absent" alone and never opens a store |
-| d6 | `$.state` contract `refmatrix.{focus, health, injected, delivered}` in `mod/types/index.d.ts`; this task owns `focus` and `health` (24.6 owns `injected`, `delivered`) | render subscription redraws the status line and pane on `set`, no `invalidate`; survives a hot reload |
+| d6 | `$.state` contract `refmatrix.{focus, health}` in `mod/types/index.d.ts`. No delivered or injected set lives there (24.6 d3) | a render subscription redraws the status line on `set`; the state is a projection of the store |
 | d7 | NEITHER `$.state` NOR `$.store` is a system of record for memory or STM: the daemon's store and the GMD memory files stay authoritative | a crash or a worker loss drops `$.state`; the CLI, subagents, the shell fallback and save-state all read the ring from the store |
 | d8 | `$.store` keys: `discovery:<cwd>` (a CACHE of discovery: socket, identity hash, version, last-seen; invalidated on any mismatch with the live answer), `settings`, `outbox` | cross-session, per plugin, JSON, 4 MiB total: fit for a cache and a small queue, not for data |
-| d9 | The outbox holds ENGINE-surface writes only (24.6's observe events, focus records) that failed twice (absent AND the spawn failed); model tool writes return the error to the model instead | the model must know a write did not land; queuing it silently would change the tool's meaning |
-| d10 | Outbox entries carry an idempotency key (`sha256(verb, args, session, first-attempt ts)`) and replay FIFO at `session.start` and on the health tick that sees the daemon up. A replay answered busy or 425 `InFlight` stops the pass and is retried next tick; a replay answered `NotConfirmed` is TERMINAL: the entry is dropped with a toast and a transcript line naming the verb and its age, never retried, and the pass CONTINUES with the next entry (it never blocks the entries behind it). An entry older than 3 days is dropped the same way (below the daemon's 7-day idempotency retention, 24.2 R8, so a replay can always be recognised). Cap 1 MiB of JSON or 2,000 entries | 24.2 d10 / d15 settle every confirmable key atomically, so a replay is exactly-once or explicitly not confirmed; a not-confirmed head that blocked the queue would hold every later STM event hostage (r5, ch-bsd r4 s1) |
-| d11 | Outbox overflow drops the OLDEST entry and raises a toast, a transcript line and a status count every time; nothing is dropped silently | "decay may demote, never lose" cannot hold for a client queue with a hard cap, so the loss is made loud instead |
-| d12 | Pane and bus wake live here (ch-bsd s5): `/rmx` opens the pane; a long-poll loop on `rmx_bus_wait` turns a wake message into `$.prompt.submit` | G5 had no home; both are core surfaces, not context injection |
+| d9 | The outbox holds ENGINE-surface writes only (24.6's observe events, sync enqueues) that failed twice (absent AND the spawn failed); a model tool's write returns the error to the model instead | the model must know a write did not land |
+| d10 | Outbox entries are safe to replay by their class: `natural` or keyed by a stored field (24.2 d10); a `None` action is never queued. They replay FIFO at `session.start` and on the health tick that sees the daemon up; a busy answer stops the pass until the next tick; an entry older than 3 days is dropped unsent, loudly | no key ledger is needed for a queue that holds only re-runnable writes ([[plan-24-mod-transport#q-keys]]) |
+| d11 | Outbox overflow drops the OLDEST entry and raises a toast, a transcript line and a status count every time; nothing is dropped silently | a client queue with a hard cap cannot "demote, never lose", so the loss is made loud |
+| d12 | (moved) The pane and the bus wake leave plan-24 | [[plan-24-mod-transport#q-g5]]; [[#rev-2026-11-29]] |
 | d13 | Collision with a `refmatrix` MCP server: every `$.tool.register` is wrapped in `try`, so its throw ("the session already has an MCP server named …") never skips the rest of `session.start`; a collision registers nothing further and says so once; every `mcp__refmatrix__*` `tool.call` handler calls `next(e)` for a tool the mod did not register in THIS session, so the MCP server keeps serving its own tools | batch 2 #p7: the register throws and skips the hook, and a plugin's `tool.call` hook intercepts `mcp__<name>__*` calls even for tools it never registered; 24.8 removes the server (r3) |
-| d16 | Every mod verb call carries `deadline_s ≤ 25`. A (verb, action) whose effective default timeout is over 25 s, or unbounded, runs SUBMIT-THEN-POLL through 24.2 R13 (`mode: "submit"` → a job id; `rmx_job(job_id, wait_s ≤ 20)` until done), each fetch under 25 s; the rule is computed by `modgen` into `ROUTES[name].modes` per action from the verb's DECLARED `@verb(timeouts=…)` (24.2a R13; an AST gate forbids literal timeouts in bodies), so a new long action cannot be served synchronously by accident. Every submitted write carries an idempotency key, and a write job lost to a restart is re-submitted once with the same key (24.4 `client.ts`) | the engine aborts every `$.http.fetch` at 30 s (batch 2 #p5); a synchronous 60-180 s verb would always fail (r3) |
+| d16 | Every mod verb call carries `deadline_s ≤ 25`. A (verb, action) whose effective default timeout is over 25 s, or unbounded, runs SUBMIT-THEN-POLL through 24.2 R13 (`mode: "submit"` → a job id; `rmx_job(job_id, wait_s ≤ 20)` until done), each fetch under 25 s; the rule is computed by `modgen` into `ROUTES[name].modes` per action from the verb's DECLARED `@verb(timeouts=…)` (24.2a R13; an AST gate forbids literal timeouts in bodies), so a new long action cannot be served synchronously by accident. A write job lost to a restart is re-submitted once when its class allows it, else reported `NotConfirmed` (24.4 `client.ts`; 24.2 d10) | the engine aborts every `$.http.fetch` at 30 s (batch 2 #p5); a synchronous 60-180 s verb would always fail (r3) |
 | d17 | After `/clear` (no `session.start`, `$.state` wiped, timers alive: batch 2 #p8) the mod detects the new session by a `$.session.id()` change on the next tick or hook and RE-SEEDS `refmatrix.focus` / `refmatrix.health` from the store (`rmx_store_identity`, `rmx_focus(context)`) | the state is a projection; the store holds the truth, so re-seeding loses nothing (r3) |
-| d14 | Tunables are `userConfig` fields in `plugin.json` (rows in `/config`, read as `register`'s `options`; a change reloads the module with new options); no env-var-only knobs on the mod path | the engine's own settings surface, stored per plugin under `pluginConfigs`; a picker for enumerations |
+| d14 | `userConfig` holds mod-only knobs: `health_interval_s`, `status_line`, `outbox_max_entries`. Every hook argument comes from the generated `hookargs.ts` and the project's recorded flags in `.claude/rmx-hooks.json`, read at the handshake (24.4 R1, 24.6 d2) | one source per value; `--check` re-renders from the recorded flags |
 
 ## Requirements {#requirements}
 
 1. **R1 — module shape.** `mod/src/index.ts` exports `register: Register`; hooks: `session.start`
-   (handshake), `session.end` (reason `clear`: re-key timers, `health`, the bus loop and 24.6's
+   (handshake), `session.end` (reason `clear`: re-key timers, `health` and 24.6's
    marker to the new `$.session.id()` and reset per-session state; any other reason: stop timers,
    clear `health`), `tool.call` with one matcher per
-   registered tool (`{ tool: "mcp__refmatrix__<name>" }`), `ui.render` for the pane, `command.run`
-   for `/rmx`. Every hook body runs in a `try` whose `catch` writes `$.ui.log(<plugin>: <event>:
+   registered tool (`{ tool: "mcp__refmatrix__<name>" }`), and `agent.spawn` for the agent map
+   (R2). Each `on("<event>", hook)` call names its event literally (24.4 R1). Every hook body runs in a `try` whose `catch` writes `$.ui.log(<plugin>: <event>:
    <type>: <message>)` (transcript and debug log, G6) and then continues the chain (`next(e)`)
    where the event allows; a guard-free observer never blocks the user's work. {#r1}
 2. **R2 — the handshake, awaited in `session.start`.** (0) FIRST, synchronously, before any
@@ -78,8 +78,12 @@ guessing the session, and without ever spawning over a busy daemon. {#why-lead}
    d2 (hub socket `$.env.get("RMX_HOME")` else `$.env.get("HOME")` + `/.refmatrix/hub-http.sock`);
    (c) identity from the answer or the file; (d) compare per d3; (e) `await $.tool.register` for
    each passing model tool (`isDeferred` from `TOOLS`) BEFORE `next(e)` resolves, so they are
-   listed by turn one; (f) write `health`; (g) start the health tick and the bus loop
-   (`$.clock.every` / `$.clock.after`, which outlive the dispatch); (h) replay the outbox. No
+   listed by turn one; (f) write `health`; (g) start the health tick (`$.clock.every`,
+   which outlives the dispatch); (h) replay the outbox; (i) read the project's recorded hook
+   flags from `<root>/.claude/rmx-hooks.json`. **The agent map:** the `agent.spawn` hook passes
+   the event on unchanged and records `agentId → subagentType` from `next`'s answer in module
+   memory; 24.6 R6 reads it, because tool events carry no agent type
+   ([[plan-24-mod-transport#reprobe]] row 11). An agent missing from the map sends no type. No
    store for the root → no tools, status `rmx: no store here`, nothing else. Each failed step is a
    line naming the step. {#r2}
 3. **R3 — routing a tool call.** `ROUTES[name].tier` picks the target: `store` → the store's
@@ -107,14 +111,13 @@ guessing the session, and without ever spawning over a busy daemon. {#why-lead}
    The D4 spawn path (`rmx verb run`) is not a fetch: it runs the verb synchronously with
    `timeoutMs` = the verb's own timeout (≤ 10 min, `$.process.run`'s cap).
 4. **R4 — absent, busy, undialable (d5).** As d5; a spawn's nonzero exit maps 2 → args, 3 →
-   busy, 4 → absent dependency, 5 → error, other → `HostError` with stderr's first line. The
-   spawn's own `cli.log` row carries 24.0's spawn split (interp / reexec / import), so 24.0's after
-   window counts it. A spawn timeout is busy. {#r4}
+   busy, 4 → absent dependency, 5 → error, other → `HostError` with stderr's first line. A spawn
+   timeout is busy. {#r4}
 5. **R5 — `$.state` (d6, d7).** `refmatrix.focus = { session, subject, top: string[], updated,
-   promptSeq: number }` (`promptSeq`: 24.6 d16's per-session prompt counter, reset on a new session)
+   promptSeq: number }` (`promptSeq`: 24.6 R1's per-session prompt counter, reset on a new session)
    (written from `rmx_focus` after each turn by 24.6 and at the handshake here);
    `refmatrix.health = { store, state, pid, version, modVersion, skew, schemaSkipped: string[],
-   queueDepth, outbox, lastFastExit, crashes5m, hub: "up" | "down", httpError }`. Writes use
+   queueDepth, outbox, lastFastExit, crashes5m, hub: "up" | "down", httpError, failures (24.6 R6's counted hook failures) }`. Writes use
    `update($, ref, fn)` (`ifVersion`, retried on a miss). Declared in `mod/types/index.d.ts`,
    named in `plugin.json` `"types"`. {#r5}
 6. **R6 — the health tick (every `health_interval_s`, default 15 s).** `rmx_store_identity` on the store socket (or the file
@@ -127,64 +130,39 @@ guessing the session, and without ever spawning over a busy daemon. {#why-lead}
    `outbox:N`, `hub↓`, `http: <error>`. Busy shows `◐busy`, absent `○absent`. {#r7}
 8. **R8 — the outbox (d9-d11).** `mod/src/outbox.ts`: `enqueue`, `replay`, `count`; stored under
    `$.store` `outbox` as a list; size checked as JSON length before each `set`; overflow per d11;
-   replay sends `idempotencyKey` (24.2 R8). {#r8}
-9. **R9 — the pane (d12).** `$.command.register({ name: "rmx", description })` at the handshake;
-   `/rmx` → `$.ui.open({ id: "refmatrix", title: "refmatrix" })`; the `ui.render` hook for that
-   pane draws, from `$.state` reads (subscribed): focus (subject, top symbols), the latest
-   recall-state summary (`rmx_recall_state`, fetched on open and on each `turn.complete`), bus
-   unread per channel (`rmx_bus_stats`), and `health`. {#r9}
-10. **R10 — the bus wake (d12, 24.3 d9).** A loop started at the handshake: `rmx_bus_wait({
-    channels: ["proj:<store_name>:*"], agent: <session id> })`; a `wake` message → `$.prompt.submit({
-    text: "[rmx bus] <from> on <channel>: <body, first 2,000 chars>" })` at most once per 60 s
-    (later wakes in the window are coalesced into one prompt listing them); a non-wake → toast and
-    the pane's unread count; after acting, `rmx_bus_mark_read` up to the last handled id (24.3 R6:
-    the wait never advances the cursor, so an unhandled message comes back). 503 → back off 5 s; hub down → back off 30 s; each loop error is a
-    debug-log line. Stopped at `session.end` except reason `clear` (d1), where it re-subscribes with
-    the new session id as `agent`. {#r10}
+   replay sends the entry as it was recorded (d10). {#r8}
+9. **R9 — (moved to row 18: the pane.)** {#r9}
+10. **R10 — (moved to row 18: the bus wake.)** {#r10}
 11. **R11 — collision (d13).** Each `$.tool.register` is in `try`; the first throw naming an MCP
     server stops further registration, sets status `rmx: MCP server "refmatrix" still configured
-    (24.8)` and writes one transcript line, and `session.start` CONTINUES (health, bus, outbox,
+    (24.8)` and writes one transcript line, and `session.start` CONTINUES (health, outbox,
     marker). The `tool.call` handlers (registered for every generated tool name at load) check the
     session's registered set and call `next(e)` for any name not in it. {#r11}
-12. **R12 — probes, before the GREEN commit, in a scratch project.** Each result is written to
-    `eval/mod_probe/<probe>.json` with `$.session.version()`, and a decision row is added to this
-    spec from it: {#r12}
-    - **P-sub-state — ANSWERED: shared** ([[plan-24-mod-transport#probes-batch2]]): a subagent,
-      foreground or background, reads the parent's `$.state` and the same `$.session.id()`.
-    - **P-sub-tools — ANSWERED yes** ([[plan-24-mod-transport#probes]], `-p`): a subagent is
-      offered a registered tool, calls it, and the mod serves it; `tool.call` sees subagent calls
-      with `agentId`.
-    - **P-interactive — ANSWERED** (batch 2 #p8): `/clear` raises `session.end` reason `clear`, no
-      `session.start`, a new id, timers survive, `$.state` wiped (d1, d17). Still open: subagent
-      tool service in an interactive session (the batch-2 subagent runs were `-p`).
-    - **P-print — ANSWERED for `session.start`, `prompt.compose`, `tool.call`**. Remaining: where
-      `$.ui.status` / `$.ui.toast` / `$.ui.log` go under `-p` (the reference says `ui_log`
-      messages and stderr).
-    - **P-collision — ANSWERED** (batch 2 #p7): `$.tool.register` throws and skips the rest of the
-      hook; the plugin's `tool.call` hook intercepts `mcp__<name>__*` (d13, R11).
-    - **P-socket (open):** a 124-byte path fails `ENAMETOOLONG`; exactly 101 and 104 bytes are
-      untested (24.4 R5). The mod's largest accepted `socketPath` against 24.2's
-      `http_socket_bytes`; a store above it shows `http: path too long for the mod` and is served
-      by the spawn path.
+12. **R12 — probes.** The facts this task relies on are rows of
+    [[plan-24-mod-transport#reprobe]], each with its result or `to probe`: the module loads
+    and its form (1, 2), the agent map (11), tool offer and deferral (17), subagent tool
+    service interactively (23), teammates (24), fetch rejection shapes and the 30 s abort on
+    2.1.332 (21). Rows 17, 21, 23 and 24 are read before this task merges; a result that
+    contradicts a decision here adds a row to [[#rev-2026-11-29]]. Answered on 2.1.304 and
+    kept: `$.state` and `$.session.id()` are shared with subagents; `/clear` raises
+    `session.end` reason `clear`, no `session.start`, a new id, live timers and a wiped
+    `$.state` (d1, d17); a same-named MCP server makes `$.tool.register` throw (d13). Routing
+    is by the SESSION's root, not an agent's cwd: an agent working in a littlebig clone reaches
+    the session's store, as `scripts/rmx-master` does today, and what it may call stays its
+    `tools:` list and the units keyed on `who: subagent`, which hold because tool names do
+    not change (24.4 d4). {#r12}
 13. **R13 — tests (`claude plugin test mod`).** `mod/tests/*.test.ts` drive the hooks with the
     engine's `$` and answer the `$` ops beneath the plugin (`http.fetch`, `process.run`,
     `store.*`, `env.get` are op events) with recorded host bodies; `mock.clock` advances the tick.
     {#r13}
-14. **R14 — `userConfig` (d14).** Fields (each with a default equal to today's generated hook
-    argument): `scan_max_tokens` 2000, `scan_timeout_s` 5, `recall_k` 5, `recall_scope`
-    (picker: project / global / both, default both), `composite_every` 3, `health_interval_s` 15,
-    `status_line` (picker: full / compact / off), `bus_wake` (picker: on / off), `outbox_max_entries`
-    2000. 24.6 reads the scan / recall / composite fields; this task the rest. Validated by
-    `claude plugin validate`; a test runs `test(name, { options }, body)` with a non-default value
-    and sees it used. {#r14}
-15. **R15 — timers.** The health tick and the bus loop run on `$.clock.every` /
-    `$.clock.after` started in `session.start` (they outlive the dispatch, are cancelled on reload
-    and at `session.end` except reason `clear`, d1, where batch 2 shows they survive); the bus loop
-    re-arms with `$.clock.after(0)` after each long-poll returns, never with `$.clock.sleep` inside a hook (a sleep spends the hook budget). {#r15}
+14. **R14 — `userConfig` (d14).** `health_interval_s` 15, `status_line` (picker: full / compact
+    / off), `outbox_max_entries` 2000. Validated by `claude plugin validate`; a test runs with
+    a non-default value and sees it used. {#r14}
+15. **R15 — timers.** The health tick runs on `$.clock.every` started in `session.start` (it outlives the dispatch, is cancelled on reload and at `session.end` except reason `clear`,
+    d1, where batch 2 shows it survives). No hook sleeps: a sleep spends the hook budget. {#r15}
 16. **R16 — re-seed after `/clear` (d17).** Every hook and the tick compare `$.session.id()` with
     the last seen id; on a change: reset per-session module state, re-seed `refmatrix.focus` and
-    `refmatrix.health` from the store, restart the per-session prompt counter (24.6 d16), and
-    re-key the bus loop (d1). Two things are NOT per-session and are never reset or rewritten here:
+    `refmatrix.health` from the store, and restart the per-session prompt counter (24.6 R1). Two things are NOT per-session and are never reset or rewritten here:
     the set of tools registered in the engine (PROCESS-scoped: registration happened once at
     `session.start` and the tools stay registered across `/clear`; only R11's collision path leaves
     it empty), and queued outbox entries, which keep the session they were recorded under (only
@@ -209,16 +187,15 @@ guessing the session, and without ever spawning over a busy daemon. {#why-lead}
 5. **AC-5 (R6, R7).** Over a mocked clock: pid 10 → 11 with no `stopped_at` raises the fast-exit
    toast; three changes in 5 min raise crash-loop; the status line text matches R7 for up / busy /
    absent / skew / hub down. {#ac-5}
-6. **AC-6 (R8, d9-d11).** An engine write that fails absent + spawn-failed is enqueued with a key;
-   the next tick with the daemon up replays it once with that key; a model tool write in the same
-   state returns an error result and enqueues nothing; filling past 2,000 entries drops the oldest
-   with a toast and a transcript line each time; the status shows `outbox:N`. An outbox replay
-   answered 425 `InFlight` (24.2 d10) stays queued, is retried after `Retry-After` / the backoff,
-   and is neither dropped nor counted as a schema mismatch; when the retry answers `replayed`, the
-   entry leaves the outbox. {#ac-6}
-7. **AC-7 (R9, R10).** `/rmx` opens the pane and it draws focus / bus unread from `$.state`; a
-   `wake` message from a mocked `rmx_bus_wait` causes exactly one `$.prompt.submit` and a second
-   within 60 s none (coalesced into the next); a non-wake causes a toast and no submit. {#ac-7}
+6. **AC-6 (R8, d9-d11).** An engine write that fails absent + spawn-failed is enqueued; the next
+   tick with the daemon up replays it once and it leaves the outbox; a model tool write in the
+   same state returns an error result and enqueues nothing; a `None` action is never
+   enqueued; filling past 2,000 entries drops the oldest with a toast and a transcript line
+   each time; an entry 3 days + 1 minute old is dropped unsent with the same notices; a busy
+   answer stops the pass and the entry is retried next tick. {#ac-6}
+7. **AC-7 (R2, the agent map).** A mocked `agent.spawn` whose `next` answers `{ agentId: "a1" }`
+   for `subagentType: "ch-implementer"` makes the next `tool.check` envelope for `a1` carry
+   that type; the hook returns `next`'s answer unchanged. {#ac-7}
 8. **AC-8 (R11, d13).** With an `.mcp.json` server named `refmatrix` present (a scratch project
    whose stdio server serves `rmx_context` and `only_mcp`): `$.tool.register` throws, the rest of
    `session.start` still runs (the status line is set, the health tick fires), the status names the
@@ -226,17 +203,15 @@ guessing the session, and without ever spawning over a busy daemon. {#why-lead}
    the MCP server (its log shows both `tools/call`s), i.e. the mod's handlers passed them on. The
    same assertions run under `claude plugin test` with the register op answered by the probe's
    exact throw. {#ac-8}
-9. **AC-9 (R12).** The open probes of R12 (interactive subagent service, P-print's UI half,
-   P-socket) have files under `eval/mod_probe/`, and each probe, answered or open, has
-   its decision row in this spec. {#ac-9}
+9. **AC-9 (R12).** Rows 17, 21, 23 and 24 of [[plan-24-mod-transport#reprobe]] hold results, with
+   their records under `eval/mod_probe/`. {#ac-9}
 10. **AC-10 (R1).** A hook forced to throw (a mocked `http.fetch` that throws a non-Error) leaves a
     transcript line naming the event, and the tool call still answers with an error result. {#ac-10}
 11. **AC-11 (R14, R15).** With `options.health_interval_s = 5`, the mocked clock shows a tick
-    every 5 s; `bus_wake: "off"` makes a `wake` message toast instead of submitting; after
-    `session.end` reason `exit` no timer fires. {#ac-11}
-12. **AC-12 (R1, R10, d1 — r2 b1).** Simulated `/clear`: `session.end` reason `clear`, then
+    every 5 s; after `session.end` reason `exit` no timer fires. {#ac-11}
+12. **AC-12 (R1, d1 — r2 b1).** Simulated `/clear`: `session.end` reason `clear`, then
     `$.session.id()` answers a new id. The mocked clock still fires the health tick, the next
-    `rmx_store_identity` and `rmx_bus_wait` requests carry the NEW session / agent, 24.6's
+    `rmx_store_identity` request carries the NEW session, 24.6's
     `RMX_MOD_LIVE` was set within the last 15 s, and `$.state` `health` / `focus` and NEW outbox
     entries are keyed to the new id. Because `/clear` WIPES `$.state` (batch 2 #p8), the simulation also
     resets every `refmatrix.*` value to version 0; after the next tick they are re-seeded from the
@@ -254,21 +229,16 @@ guessing the session, and without ever spawning over a busy daemon. {#why-lead}
     `done` answer and returns its result as the tool's string; a mocked fetch rejected with the
     probe's `aborted: no complete answer within 30000ms` is reported busy (write: "not confirmed").
     `modgen`'s computed modes equal R3's table for 3.7's registry. {#ac-14}
-15. **AC-15 (d10 — r5).** An outbox of three entries whose head replays `NotConfirmed`: the head is
-    dropped with one toast and one transcript line, and entries two and three replay in the SAME
-    pass; an entry stamped 3 days + 1 minute old is dropped unsent with the same notices; a 503
-    typed `VerbBusyError` stops the pass and the entry is retried next tick. {#ac-15}
 
 ## Test strategy {#test-strategy}
 
-TypeScript tests under `mod/tests/` (`handshake.test.ts`, `routing.test.ts`, `health.test.ts`,
-`outbox.test.ts`, `pane_bus.test.ts`, `config.test.ts`, `clear.test.ts`, `result_shape.test.ts`), run by `claude plugin test mod` from
-`tests/test_task24_4_mod_gates.py` (24.4 R7), logs captured. Host bodies come from recorded 24.2 /
-24.3 responses committed under `mod/tests/fixtures/` (produced by the Python suites, not written by
-hand). The op answers beneath the plugin and `mock.clock` are doubles of the host and are registered
-in `workflow/test_mock_registry.md` (r2 m3). Probes (R12) run in a scratch project with `--plugin-dir`, never against this repo's live
-store or settings. RED first: each test file committed failing against a `register` that does
-nothing, logged to `workflow/review-output/task24_5-red.log`. {#test-strategy-body}
+TypeScript tests under `mod/tests/` (`handshake`, `routing`, `health`, `outbox`, `config`,
+`clear`, `result_shape`), run by `claude plugin test mod` from `tests/test_mod_gates.py` (24.4
+R7). Host bodies come from recorded 24.2 / 24.3 responses committed under
+`mod/tests/fixtures/`, produced by the Python suites. The op answers beneath the plugin and
+`mock.clock` are doubles of the host, registered in `workflow/test_mock_registry.md`. Probes
+run in a scratch project with `--plugin-dir`, never against this repo's live store or
+settings. Each test is seen failing first (L355 (c)). {#test-strategy-body}
 
 ## Files to modify {#files}
 
@@ -276,47 +246,27 @@ nothing, logged to `workflow/review-output/task24_5-red.log`. {#test-strategy-bo
 |---|---|
 | `mod/src/index.ts` | `register`, hook wiring (R1) |
 | `mod/src/handshake.ts`, `mod/src/discovery.ts`, `mod/src/route.ts` | R2, R3, R4, R11 |
-| `mod/src/health.ts`, `mod/src/status.ts`, `mod/src/pane.tsx`, `mod/src/bus.ts` | R6, R7, R9, R10 |
+| `mod/src/health.ts`, `mod/src/status.ts`, `mod/src/agents.ts` | R6, R7, the agent map (R2) |
 | `mod/src/outbox.ts` | R8 |
 | `mod/types/index.d.ts`, `mod/.claude-plugin/plugin.json` | the `PluginState` contract, `"types"`, `version` (R5), `userConfig` (R14) |
 | `mod/tests/*.test.ts`, `mod/tests/fixtures/` | AC-1..AC-13 |
 | `workflow/test_mock_registry.md` | the TS op answers beneath the plugin (`http.fetch`, `process.run`, `store.*`, `env.get`) and `mock.clock`, each classified (r2 m3) |
 | `eval/mod_probe/` | R12's records |
 
-## Revision r2 (2026-10-20, ch-bsd r2 03c2d1f) {#rev-r2}
+## Revision 2026-11-29 (the plan-24 freshness revision) {#rev-2026-11-29}
 
-| finding | change |
-|---|---|
-| b1 `/clear` killed the timers and the marker | d1, R1, R10, R15: timers, bus loop and marker survive reason `clear` and re-key; AC-11 now uses reason `exit`; new AC-12 through a simulated clear |
-| b2 tool results were objects the engine rejects | d4: `JSON.stringify` string result, `isError` errors; new AC-13 through `$.tool.call` |
-| s9 SendMessage→bus mirroring served no goal | d15, R16, AC-12 (old), P-send removed; listed in 24.8's candidates |
-| s2 secret scrub (24.6) | `scrub_secrets` removed from R14 |
-| m3 TS doubles unregistered | test strategy + files: registered in `workflow/test_mock_registry.md` |
-| m4 probe evidence moved | R12: P-sub-tools and P-print answered from [[plan-24-mod-transport#probes]] (`-p`); P-interactive added for interactive parity |
+rel: derives-from -> [[spec-alignment-2026-11-26-reports#rows-14-16]]
 
-## Revision r3 (2026-10-20, probe batch 2) {#rev-r3}
+Revisions r2 to r5 are folded into the text above (timers surviving `/clear`, string tool
+results, `deadline_s ≤ 25` with submit-then-poll, the collision rule, the re-seed, the
+process-scoped tool set). Their tables are at master `0044a4e3`. {#rev-earlier}
 
-| finding | change |
-|---|---|
-| the engine aborts every fetch at 30 s | d16 / R3: `deadline_s ≤ 25`, per-verb mode table, submit-then-poll via 24.2 R13; AC-14 |
-| a same-named MCP server makes `$.tool.register` throw and skip `session.start`; the plugin's `tool.call` hook intercepts its tools | d13 / R11: register in `try`, handlers pass `next(e)` for unregistered tools; AC-8 with a real `.mcp.json` server |
-| `/clear` wipes `$.state`, fires no `session.start`, changes the id | d17 / R16: re-seed on an id change; AC-12 wipes state in the simulation |
-| `$.state` / `$.session.id()` shared with subagents; interactive `/clear` parity | R12: P-sub-state and P-interactive answered ([[plan-24-mod-transport#probes-batch2]]) |
-
-## Revision r4 (2026-10-20, ch-bsd r3 6d3575b) {#rev-r4}
-
-| finding | change |
-|---|---|
-| s3 modes could not be computed from `ACTION_DEFAULTS` | d16: modes come from `@verb(timeouts=…)` (24.2a R13) via `modgen` |
-| s2 submitted writes had no key | d16: every submitted write is keyed; re-submit once with the same key on `UnknownJob` (24.4 client) |
-| s4 global long writes had no hub job lane | R3 table: `scope="global"` writes are synchronous within 25 s or refused `HubJobUnsupported` (24.3 d14) |
-| s5 `InFlight` vs 409 | AC-6: an outbox replay meeting 425 `InFlight` is retried after backoff, never dropped |
-| s6 the re-seed could empty the registered-tool set and re-attribute queued writes | R16: the registered set is process-scoped and untouched; queued outbox entries keep their session; AC-12 |
-| m2 `promptSeq` missing from the contract | R5: `refmatrix.focus.promptSeq` |
-
-## Revision r5 (2026-10-20, ch-bsd r4 08b1518) {#rev-r5}
-
-| finding | change |
-|---|---|
-| s1 `NotConfirmed` in the outbox; entry age vs ledger retention | d10: `NotConfirmed` is terminal (dropped loudly, never blocks later entries); entries older than 3 days dropped (retention is 7); AC-15 |
-
+| point | state at `0044a4e3` | change |
+|---|---|---|
+| the pane and the bus wake (d12, R9, R10, AC-7, `bus_wake`) | A1 (c) is post-mod; the wake serves a messaging design not yet made | moved to row 18 ([[plan-24-mod-transport#q-g5]]); the r5 text returns if the user keeps them |
+| `userConfig` repeating hook arguments (`recall_k` 5 against the generated 12) | the arguments are generated and the flags are recorded per project | d14, R14 |
+| outbox keys, 425 `InFlight`, terminal `NotConfirmed` (d10, AC-6, AC-15) | 24.2 keeps no key ledger | d10: the outbox holds only re-runnable writes |
+| `refmatrix.injected` / `delivered` in the `$.state` contract | cut from 24.6 | d6 |
+| the agent type for `who: agent:<type>` units | tool events carry `agentId` only (re-probe row 11) | R2's agent map; AC-7 |
+| teammates; an agent whose cwd is a clone; `e.agentId` against the envelope's `agent_id` | teammates are unprobed and the operating model runs on them (re-probe row 24); the two ids are the same string (row 25) | R12 |
+| the loader's form rule | found on 2.1.332 | R1 |

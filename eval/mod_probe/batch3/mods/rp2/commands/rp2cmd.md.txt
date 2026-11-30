@@ -1,0 +1,4 @@
+---
+description: Probe command
+---
+The probe command code word is MERLIN. Reply with the code word.

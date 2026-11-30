@@ -1,0 +1,74 @@
+2026-11-29T21:56:20.150Z classic.SessionStart source=startup ekeys=session_id,transcript_path,cwd,scratchpad_dir,prompt_id,permission_mode,agent_id,agent_type,effort,hook_event_name,source,model,session_title
+2026-11-29T21:56:20.253Z agent.offer agent=claude source=built-in ekeys=agent,description,source,provider
+2026-11-29T21:56:20.253Z agent.offer agent=Explore source=built-in ekeys=agent,description,source,provider
+2026-11-29T21:56:20.254Z agent.offer agent=general-purpose source=built-in ekeys=agent,description,source,provider
+2026-11-29T21:56:20.254Z agent.offer agent=Plan source=built-in ekeys=agent,description,source,provider
+2026-11-29T21:56:20.254Z agent.offer agent=rp2:rp2agent source=plugin ekeys=agent,description,source,provider
+2026-11-29T21:56:20.254Z agent.offer agent=statusline-setup source=built-in ekeys=agent,description,source,provider
+2026-11-29T21:56:20.254Z agent.offer agent=web-fetch source=built-in ekeys=agent,description,source,provider
+2026-11-29T21:56:20.307Z tool.describe tool=CronCreate ekeys=tool,description,provider,isDeferred
+2026-11-29T21:56:20.307Z tool.describe tool=CronDelete ekeys=tool,description,provider,isDeferred
+2026-11-29T21:56:20.307Z tool.describe tool=CronList ekeys=tool,description,provider,isDeferred
+2026-11-29T21:56:20.308Z tool.describe tool=DesignSync ekeys=tool,description,provider,isDeferred
+2026-11-29T21:56:20.308Z tool.describe tool=Edit ekeys=tool,description,provider
+2026-11-29T21:56:20.308Z tool.describe tool=EnterWorktree ekeys=tool,description,provider,isDeferred
+2026-11-29T21:56:20.308Z tool.describe tool=ExitWorktree ekeys=tool,description,provider,isDeferred
+2026-11-29T21:56:20.308Z tool.describe tool=ListAgents ekeys=tool,description,provider
+2026-11-29T21:56:20.308Z tool.describe tool=McpTaskCheck ekeys=tool,description,provider,isDeferred
+2026-11-29T21:56:20.308Z tool.describe tool=Monitor ekeys=tool,description,provider,isDeferred
+2026-11-29T21:56:20.308Z tool.describe tool=NotebookEdit ekeys=tool,description,provider,isDeferred
+2026-11-29T21:56:20.308Z tool.describe tool=PushNotification ekeys=tool,description,provider,isDeferred
+2026-11-29T21:56:20.308Z tool.describe tool=Read ekeys=tool,description,provider
+2026-11-29T21:56:20.308Z tool.describe tool=RemoteTrigger ekeys=tool,description,provider,isDeferred
+2026-11-29T21:56:20.308Z tool.describe tool=ReportFindings ekeys=tool,description,provider
+2026-11-29T21:56:20.308Z tool.describe tool=ScheduleWakeup ekeys=tool,description,provider
+2026-11-29T21:56:20.308Z tool.describe tool=SendMessage ekeys=tool,description,provider,isDeferred
+2026-11-29T21:56:20.308Z tool.describe tool=TaskStop ekeys=tool,description,provider,isDeferred
+2026-11-29T21:56:20.308Z tool.describe tool=ToolSearch ekeys=tool,description,provider
+2026-11-29T21:56:20.309Z tool.describe tool=WebSearch ekeys=tool,description,provider,isDeferred
+2026-11-29T21:56:20.309Z tool.describe tool=Workflow ekeys=tool,description,provider
+2026-11-29T21:56:20.309Z tool.describe tool=Write ekeys=tool,description,provider
+2026-11-29T21:56:20.310Z tool.describe tool=mcp__rp2__rp2_ping ekeys=tool,description,provider,mcpServer
+2026-11-29T21:56:20.312Z tool.describe tool=Agent ekeys=tool,description,provider
+2026-11-29T21:56:20.312Z tool.describe tool=Skill ekeys=tool,description,provider
+2026-11-29T21:56:20.312Z tool.describe tool=Bash ekeys=tool,description,provider
+2026-11-29T21:56:22.098Z session.measure ekeys=context,rateLimits,cost,changed e=<values dropped: context{tokens,window,percent}, rateLimits[{kind,percentUsed,resetsAt}], cost{usd}, changed[]>
+2026-11-29T21:56:22.451Z agent.offer agent=claude source=built-in ekeys=agent,description,source,provider
+2026-11-29T21:56:22.451Z agent.offer agent=Explore source=built-in ekeys=agent,description,source,provider
+2026-11-29T21:56:22.451Z agent.offer agent=general-purpose source=built-in ekeys=agent,description,source,provider
+2026-11-29T21:56:22.451Z agent.offer agent=Plan source=built-in ekeys=agent,description,source,provider
+2026-11-29T21:56:22.451Z agent.offer agent=rp2:rp2agent source=plugin ekeys=agent,description,source,provider
+2026-11-29T21:56:22.451Z agent.offer agent=statusline-setup source=built-in ekeys=agent,description,source,provider
+2026-11-29T21:56:22.452Z agent.offer agent=web-fetch source=built-in ekeys=agent,description,source,provider
+2026-11-29T21:56:23.230Z agent.offer agent=claude source=built-in ekeys=agent,description,source,provider
+2026-11-29T21:56:23.230Z agent.offer agent=Explore source=built-in ekeys=agent,description,source,provider
+2026-11-29T21:56:23.230Z agent.offer agent=general-purpose source=built-in ekeys=agent,description,source,provider
+2026-11-29T21:56:23.230Z agent.offer agent=Plan source=built-in ekeys=agent,description,source,provider
+2026-11-29T21:56:23.230Z agent.offer agent=rp2:rp2agent source=plugin ekeys=agent,description,source,provider
+2026-11-29T21:56:23.230Z agent.offer agent=statusline-setup source=built-in ekeys=agent,description,source,provider
+2026-11-29T21:56:23.230Z agent.offer agent=web-fetch source=built-in ekeys=agent,description,source,provider
+2026-11-29T21:56:23.996Z agent.offer agent=claude source=built-in ekeys=agent,description,source,provider
+2026-11-29T21:56:23.996Z agent.offer agent=Explore source=built-in ekeys=agent,description,source,provider
+2026-11-29T21:56:23.997Z agent.offer agent=general-purpose source=built-in ekeys=agent,description,source,provider
+2026-11-29T21:56:23.997Z agent.offer agent=Plan source=built-in ekeys=agent,description,source,provider
+2026-11-29T21:56:23.997Z agent.offer agent=rp2:rp2agent source=plugin ekeys=agent,description,source,provider
+2026-11-29T21:56:23.997Z agent.offer agent=statusline-setup source=built-in ekeys=agent,description,source,provider
+2026-11-29T21:56:23.997Z agent.offer agent=web-fetch source=built-in ekeys=agent,description,source,provider
+2026-11-29T21:56:25.463Z agent.offer agent=claude source=built-in ekeys=agent,description,source,provider
+2026-11-29T21:56:25.463Z agent.offer agent=Explore source=built-in ekeys=agent,description,source,provider
+2026-11-29T21:56:25.464Z agent.offer agent=general-purpose source=built-in ekeys=agent,description,source,provider
+2026-11-29T21:56:25.464Z agent.offer agent=Plan source=built-in ekeys=agent,description,source,provider
+2026-11-29T21:56:25.464Z agent.offer agent=rp2:rp2agent source=plugin ekeys=agent,description,source,provider
+2026-11-29T21:56:25.464Z agent.offer agent=statusline-setup source=built-in ekeys=agent,description,source,provider
+2026-11-29T21:56:25.464Z agent.offer agent=web-fetch source=built-in ekeys=agent,description,source,provider
+2026-11-29T21:56:25.481Z tool.describe tool=mcp__rp2__rp2_ping ekeys=tool,description,provider,mcpServer
+2026-11-29T21:56:25.481Z tool.describe tool=Bash ekeys=tool,description,provider
+2026-11-29T21:56:30.099Z agent.offer agent=claude source=built-in ekeys=agent,description,source,provider
+2026-11-29T21:56:30.099Z agent.offer agent=Explore source=built-in ekeys=agent,description,source,provider
+2026-11-29T21:56:30.099Z agent.offer agent=general-purpose source=built-in ekeys=agent,description,source,provider
+2026-11-29T21:56:30.099Z agent.offer agent=Plan source=built-in ekeys=agent,description,source,provider
+2026-11-29T21:56:30.099Z agent.offer agent=rp2:rp2agent source=plugin ekeys=agent,description,source,provider
+2026-11-29T21:56:30.099Z agent.offer agent=statusline-setup source=built-in ekeys=agent,description,source,provider
+2026-11-29T21:56:30.099Z agent.offer agent=web-fetch source=built-in ekeys=agent,description,source,provider
+2026-11-29T21:56:33.744Z session.measure ekeys=context,rateLimits,cost,changed e=<values dropped: context{tokens,window,percent}, rateLimits[{kind,percentUsed,resetsAt}], cost{usd}, changed[]>
+# filtered: 0 core prompt.section rows dropped; 28 tool.describe rows cut to tool and keys; tool.check input JSON and session.measure values dropped
