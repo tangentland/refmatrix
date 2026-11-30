@@ -136,3 +136,11 @@ The lead then merges with its census lines (ORCHESTRATION `#task-one-path`, `#ta
 `#full-suite`; CLAUDE.md `#agent-skill-workflow`; `scripts/agent-isolated.sh` `--agent ch-builder`).
 
 {#resume-point-body}
+
+## Dispatch record {#dispatch}
+
+| launched | parent session | agent id | type | agent transcript |
+|---|---|---|---|---|
+| 2026-11-30T01:27 PST | `32c160d3-bbbe-4d52-a5bb-d3af4478aac1` | `aagent-defs-2337c340a112e34e` | general-purpose (in-process teammate) | `/Users/tholley/.claude/projects/-Users-tholley-claude-tools-refmatrix/32c160d3-bbbe-4d52-a5bb-d3af4478aac1/subagents/agent-aagent-defs-2337c340a112e34e.jsonl` |
+
+{#dispatch-body}
