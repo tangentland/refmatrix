@@ -279,11 +279,14 @@ def overlay_pythonpath(site: Path) -> str:
 # ---- task-H1.b: the stack-neutral cores, the SDD commands and the pack files ---------------
 #
 # The names H1.b packages (task-H1.b #m-roles, #m-commands): twelve role cores beside the
-# curator, thirteen SDD commands beside H1.a's six project and two user-level commands.
+# curator, thirteen SDD commands beside H1.a's six project and two user-level commands. The
+# one-path builder and the runner (agent-defs, L363: no general-purpose agent for rmx work,
+# L362) make fourteen.
 
-CORE_ROLES = ("ch-alignment", "ch-architect", "ch-bsd", "ch-code-reviewer", "ch-doc-writer",
-              "ch-gap-master", "ch-implementer", "ch-performance-tuner", "ch-security-auditor",
-              "ch-test-engineer", "ch-work-summary", "general-purpose")
+CORE_ROLES = ("ch-alignment", "ch-architect", "ch-bsd", "ch-builder", "ch-code-reviewer",
+              "ch-doc-writer", "ch-gap-master", "ch-implementer", "ch-performance-tuner",
+              "ch-runner", "ch-security-auditor", "ch-test-engineer", "ch-work-summary",
+              "general-purpose")
 SDD_COMMANDS = ("ch-analyze", "ch-audit", "ch-bsd", "ch-clarify", "ch-constitution",
                 "ch-crucible", "ch-handoff", "ch-implement", "ch-plan", "ch-review",
                 "ch-specify", "ch-tasks", "ch-test-gen")

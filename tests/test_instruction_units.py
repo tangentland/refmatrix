@@ -828,6 +828,7 @@ def test_replay_names_unmeasurable_binds(case, proj):
 # skill's `#<anchor>` section (`from:`), so a gate pointed at the root (M3) is a different unit.
 
 _TE, _IM, _AR, _BSD = "ch-test-engineer", "ch-implementer", "ch-architect", "ch-bsd"
+_BU, _RU = "ch-builder", "ch-runner"        # agent-defs (L363): the one-path builder, the runner
 _SKILLS = {
     "release-deploy": ("L", (), 10_000,
                        # L329 (1) B1: the version bump as the lead types it (Bash `sed -i`),
@@ -835,14 +836,14 @@ _SKILLS = {
                        (("checklist-release", ("Edit", "MultiEdit", "Write", "Bash"), "main",
                          "store", "gate", None),
                         ("checklist-deploy", "Bash", "main", None, "gate", None))),
-    "lane-verify": ("L", (_TE, _IM, _BSD), 6_000,
+    "lane-verify": ("L", (_TE, _IM, _BSD, _BU, _RU), 6_000,
                     (("checklist", "Bash", "main", None, "context", "gate"),)),
     "brief": ("T", (), 6_000, (("checklist", "Agent", "main", None, "context", "gate"),)),
     # bsd-pass r4 (the user's approved text, 2026-11-29: repeats, patterns, misleading docs) is
     # 8,711 B; the limit moved to 10,000 B with it, as release-deploy's (#preloads, amended).
     "bsd-pass": ("T", (_BSD,), 10_000,
                  (("checklist-lead", "Agent", "main", None, "gate", None),)),
-    "self-audit": ("T", (_IM, _TE, _AR, _BSD), 6_000, ()),
+    "self-audit": ("T", (_IM, _TE, _AR, _BSD, _BU), 6_000, ()),
     "dispatch-red-green": ("P", (_TE, _IM), 6_000, (("lead", "Agent", "main", None, "gate", None),)),
     "mutation-loop": ("P", (_TE,), 6_000, (("checklist", "Bash", "any", None, "gate", None),)),
 }
@@ -852,12 +853,18 @@ _SKILLS = {
 # `skills:` lines); its id, and so its unit id, is `skill-self-audit`.
 _UNIT_ID = {"self-audit": "skill-self-audit"}
 # L241's semver per packaged skill: 1.0.0 as I1.d shipped them, but bsd-pass r4 (the user's
-# approved text, 2026-11-29) is 2.0.0, a major bump (the contract changed shape).
-_SKILL_VERSION = {"bsd-pass": "2.0.0"}
+# approved text, 2026-11-29) is 2.0.0, a major bump (the contract changed shape). agent-defs
+# (L362, L363): brief's effort-by-role line is a new item (minor), and self-audit's bind for the
+# builder is a new preload (minor).
+_SKILL_VERSION = {"bsd-pass": "2.0.0", "brief": "1.1.0", "self-audit": "1.1.0"}
 _PRACTICE_SKILLS = ("dispatch-red-green", "mutation-loop")
 _PRACTICE_SLOT = {"dispatch-red-green": "dispatch", "mutation-loop": "proof"}
 _GATES = [(sid, g[0]) for sid, spec in _SKILLS.items() for g in spec[3]]
 _PRELOAD_LIST_MAX = 24_000
+# agent-defs (L363): the two new roles' whole `skills:` lines in this repo, in D3's order
+# (template skills, local skills, `<role>-local`): the composition reaches each core.
+_ROLE_LISTS = {_BU: ["self-audit", "lane-verify", "ch-builder-local"],
+               _RU: ["lane-verify", "ch-runner-local"]}
 
 
 def _skill_file(sid: str) -> Path:
@@ -950,6 +957,40 @@ def test_practice_tdd_names_its_slots():
         assert "{#" + sid + "}" in body, f"practice.md has no anchor for its unit `{sid}`"
         lines = [ln for ln in body.splitlines() if sid in ln and re.search(rf"\b{slot}\b", ln)]
         assert lines, f"practice.md does not put `{sid}` in its `{slot}` slot on one line"
+
+
+# L362 as the brief skill states it: the agent type and effort by role, one checklist item.
+_EFFORT_BY_ROLE = (("ch-bsd", ("xhigh",)), ("ch-builder", ("xhigh", "high")),
+                   ("ch-architect", ("Fable", "high")), ("ch-runner", ("medium",)),
+                   ("lookup", ("low", "medium")), ("general-purpose", ("Never",)))
+
+
+def effort_line_problems(body: str) -> "list[str]":
+    """What the brief skill's `#checklist` lacks of L362: ONE item naming the agent type and
+    effort by role, each role with its effort words, and never general-purpose."""
+    from refmatrix import instructions
+    items = re.split(r"\n(?=\d+\. )", instructions.section(body, "checklist") or "")
+    hits = [" ".join(i.split()) for i in items if "effort by role" in i]
+    if len(hits) != 1:
+        return [f"{len(hits)} checklist item(s) name the effort by role; want one"]
+    clauses = re.split(r";|\.\s", hits[0])
+    return [f"the effort item does not give {role} {words}" for role, words in _EFFORT_BY_ROLE
+            if not any(role in c and all(w in c for w in words) for c in clauses)]
+
+
+@pytest.mark.parametrize("plant", [None, "drop-runner", "drop-item"])
+def test_brief_checklist_names_effort_by_role(plant):
+    """agent-defs (L362, L363): the brief skill's checklist names the agent type and effort by
+    role (ch-bsd xhigh; ch-builder xhigh, high on the call for text; ch-architect on Fable,
+    high; ch-runner medium; lookups low to medium; never general-purpose), so the lead's gate
+    at the first Agent call carries it. The plants must fail."""
+    body = _skill_file("brief").read_text(encoding="utf-8")
+    if plant == "drop-runner":
+        body = body.replace("`ch-runner` `medium`", "`ch-runner`")
+    elif plant == "drop-item":
+        body = body.replace("effort by role", "effort")
+    problems = effort_line_problems(body)
+    assert bool(problems) is (plant is not None), problems
 
 
 _GMD_ID_RE = re.compile(r"^id:\s*['\"]?([^'\"\s]+)", re.M)
@@ -1046,6 +1087,9 @@ def preload_problems(tree: Path) -> "list[str]":
         if by_skill.get(sid, set()) != set(preloaded):
             out.append(f"`{sid}` is preloaded in {sorted(by_skill.get(sid, set()))}; the spec's "
                        f"list is {sorted(preloaded)}")
+    for agent, want in sorted(_ROLE_LISTS.items()):
+        if lists.get(agent) != want:
+            out.append(f"{agent}: its skills: line is {lists.get(agent)}; want {want}")
     for agent, names in sorted(lists.items()):
         practice = [i for i, s in enumerate(names) if s in _PRACTICE_SKILLS]
         other = [i for i, s in enumerate(names) if s not in _PRACTICE_SKILLS]

@@ -546,6 +546,46 @@ def test_core_preamble(role):
     assert not problems, f"{name}: " + "; ".join(problems)
 
 
+# L362 (effort by role) and L363 (agent-defs): the effort a packaged core starts at, from its
+# frontmatter (a subagent does not inherit the session's effort), and the tools a role must not
+# hold. ch-bsd and the src/ builder run at xhigh, the runner at medium; the runner changes no
+# file but its copied log, so it holds no editing tool and dispatches no agent.
+_CORE_EFFORT = {"ch-bsd": "xhigh", "ch-builder": "xhigh", "ch-runner": "medium"}
+_CORE_NO_TOOLS = {"ch-runner": ("Write", "Edit", "MultiEdit", "NotebookEdit", "Task", "Agent")}
+
+
+def effort_problems(role: str, text: str) -> "list[str]":
+    """What is wrong with `text`'s frontmatter `effort:` and `tools:` for `role` (L362)."""
+    fm = text.split("\n---\n", 1)[0] if text.startswith("---\n") else ""
+    m = re.search(r"^effort:\s*(\S+)\s*$", fm, re.M)
+    out = []
+    if (m.group(1) if m else None) != _CORE_EFFORT[role]:
+        out.append(f"effort {m.group(1) if m else None!r}; want {_CORE_EFFORT[role]!r}")
+    t = re.search(r"^tools:\s*\[(.*)\]\s*$", fm, re.M)
+    tools = {x.strip().strip("'\"") for x in t.group(1).split(",")} if t else set()
+    if not tools:
+        out.append("no `tools:` list")
+    held = sorted(tools & set(_CORE_NO_TOOLS.get(role, ())))
+    if held or ("*" in tools and role in _CORE_NO_TOOLS):
+        out.append(f"holds {held or ['*']}, which this role must not")
+    return out
+
+
+@pytest.mark.parametrize("role,plant", [(r, None) for r in sorted(_CORE_EFFORT)]
+                         + [("ch-bsd", "effort-high"), ("ch-runner", "tool-edit")])
+def test_core_effort_by_role(role, plant):
+    files = dict(_packaged_markdown())
+    name = f"agents/{role}.md"
+    assert name in files, f"{name} is not packaged"
+    text = files[name]
+    if plant == "effort-high":
+        text = re.sub(r"(?m)^effort:.*$", "effort: high", text, count=1)
+    elif plant == "tool-edit":
+        text = text.replace("tools: [Read,", "tools: [Read, Edit,", 1)
+    problems = effort_problems(role, text)
+    assert bool(problems) is (plant is not None), f"{name}: {problems}"
+
+
 def _plant_preamble(text: str, plant: str) -> str:
     lines = text.splitlines()
     role = _PLANT_CORE[7:-3]
