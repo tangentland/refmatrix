@@ -1479,7 +1479,18 @@ def test_check_reach_follows_every_printed_route_literally(syn_store):
         ln, short_ln, top = plant
         idx.write_text(text.replace(ln, short_ln))
         rep = mi.check_reach(mem, root=root)
-        assert not rep.ok and rep.missing == [top], (top, rep)
+
+        def who_returns() -> list:
+            out = []
+            for c in rep.commands:
+                o, _w = mi._run_route(c, root, 120.0)
+                if o and mi.route_returns(o, top, g["ids"].get(top, [])):
+                    hit = [x for x in o.splitlines() if top in x or any(
+                        str(i) in x for i in g["ids"].get(top, []))]
+                    out.append((c, hit[:3]))
+            return out
+
+        assert not rep.ok and rep.missing == [top], (top, rep.missing, who_returns())
     finally:
         mi.write(mem, graph=_graph(root, part), max_chars=SYN_BUDGET)
         assert dm.ping(root)
