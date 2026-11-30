@@ -96,9 +96,12 @@ _PLANTS = {
         "def test_loads_the_flags():\n"
         "    assert json.load((REPO / '.claude' / 'rmx-hooks.json').open())\n"
         "def test_reads_another_test_file():\n"
-        "    assert (Path('tests') / 'conftest.py').read_bytes()\n")},
+        "    assert (Path('tests') / 'conftest.py').read_bytes()\n"
+        "def test_parses_a_test_file():\n"
+        "    assert ast.parse((REPO / 'tests' / 'conftest.py').read_text())\n")},
         ["tests/test_planted.py::test_loads_the_flags",
          "tests/test_planted.py::test_opens_a_rule",
+         "tests/test_planted.py::test_parses_a_test_file",
          "tests/test_planted.py::test_reads_a_ledger",
          "tests/test_planted.py::test_reads_another_test_file"]),
     "unmarked-read-through-a-helper": ({"tests/test_planted.py": _HEAD + (
@@ -121,6 +124,15 @@ _PLANTS = {
         "def test_reads_its_own_file():\n    assert Path(__file__).read_text()\n"
         "def test_reads_a_tmp_file(tmp_path):\n    assert (tmp_path / 'x').read_text()\n")},
         []),
+    "code-parsed-and-run-output-reads": ({"tests/test_planted.py": _HEAD + (
+        "def test_reads_the_script_it_tests():\n"
+        "    assert (REPO / 'scripts' / 'lint-gmd.sh').read_text()\n"
+        "    assert (REPO / 'bin' / 'rmxgrep').read_bytes()\n"
+        "def test_parses_a_gate_file(rel):\n"
+        "    assert ast.parse((REPO / rel).read_text())\n"
+        "def test_reads_its_run_log():\n"
+        "    assert open(REPO / 'workflow' / 'review-output' / 'touches.log').read()\n")},
+        []),
     "tmp-and-fixtures-walks": ({"tests/test_planted.py": _HEAD + (
         "def test_tmp(tmp_path):\n    assert not list(tmp_path.glob('*'))\n"
         "def test_fixtures():\n    assert list((REPO / 'tests' / 'fixtures').glob('*'))\n"
@@ -135,9 +147,11 @@ def test_the_census_flags_a_planted_unmarked_scanner(case):
     rooted name, by a relative path, through a support module's default, through a parameter)
     is flagged; a marked test, a marked file, and walks of a tmp dir, of fixtures or to copy a
     sandbox are not. bsd-0900's confirm: an unmarked fixed-path read of a ledger, a rule, the
-    flags file or another test file (directly, through a helper, or a path handed to one) is
-    flagged; a read of the module under test (`src/`, the package's resources), of a fixture,
-    of the test's own file or of a tmp file is not. `1fc098e9`: no read is seen."""
+    flags file or another test file (directly, through a helper, or a path handed to one, or
+    a test file parsed as Python) is flagged; a read of the module under test (`src/`, the
+    package's resources, a script or `bin/` file, any file parsed as Python outside tests/), of
+    a fixture, of the test's own file, of a run's log or of a tmp file is not. `1fc098e9`: no
+    read is seen."""
     files, want = _PLANTS[case]
     assert sorted(_rg().unmarked_scanners(files)) == want
 
