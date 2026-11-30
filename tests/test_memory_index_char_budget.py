@@ -35,15 +35,17 @@ import pytest
 from refmatrix import memory_index as mi
 
 
-def _memdir(tmp_path, n: int, *, hook_chars: int = 120, kind: str = "project"):
+def _memdir(tmp_path, n: int, *, hook_chars: int = 120, kind: str = "project",
+            title_chars: int = 0, start: int = 0):
     d = tmp_path / "memory"
-    d.mkdir()
-    for i in range(n):
+    d.mkdir(exist_ok=True)
+    for i in range(start, start + n):
+        title = f"Entry {i:04d}" + (" " + "t" * title_chars if title_chars else "")
         (d / f"{kind}_entry_{i:04d}.md").write_text(
             "---\n"
             'gmd: "0.1"\n'
             f"id: {kind}_entry_{i:04d}\n"
-            f'title: "Entry {i:04d}"\n'
+            f'title: "{title}"\n'
             "metadata:\n"
             f"  type: {kind}\n"
             f"  created: 2026-09-{(i % 28) + 1:02d}\n"
@@ -166,6 +168,49 @@ def test_a_budget_that_cannot_be_met_is_announced_not_faked(tmp_path, capsys):
         "an index that cannot meet the budget must say so; a quiet one is the "
         "silence bug-042 created"
     )
+
+
+def _live_shaped(tmp_path):
+    """The live index's shape on 2026-11-29 (bug-398): 143 entries, nearly all
+    feedback and reference (which never fold), long titles and long hooks, so
+    every line reached the 200-char line cap: 25,148 chars against Claude Code's
+    documented 25KB load limit ("the first 200 lines or 25KB of MEMORY.md,
+    whichever comes first"), the tail cut on every session start."""
+    d = _memdir(tmp_path, 130, kind="feedback", title_chars=95, hook_chars=160)
+    _memdir(tmp_path, 13, kind="reference", title_chars=95, hook_chars=160, start=130)
+    return d
+
+
+def test_a_live_shaped_index_fits_the_load_limit_without_folding(tmp_path, capsys):
+    """bug-398: with nothing left to fold, the per-line cap decides whether the
+    index loads whole. Through `write()`, the save-state path: every entry kept,
+    the file inside the budget, no STILL OVER."""
+    d = _live_shaped(tmp_path)
+    mi.write(d)
+    err = capsys.readouterr().err
+    text = (d / "MEMORY.md").read_text(encoding="utf-8")
+    kept = [l for l in text.splitlines() if l.startswith("- [")]
+    assert "STILL OVER" not in err, (
+        f"bug-398: a 143-entry feedback/reference index is still over the budget "
+        f"at a {mi.MAX_LINE_CHARS}-char line cap: {len(text)} chars")
+    assert len(kept) == 143 and len(text) <= mi.MAX_INDEX_CHARS, (len(kept), len(text))
+    assert max(len(l) for l in kept) <= mi.MAX_LINE_CHARS
+
+
+def test_the_first_render_at_a_lower_line_cap_keeps_every_full_hook(tmp_path, monkeypatch):
+    """bug-398's transition, guarding bug-193: an index written by the previous
+    release cut each hook at the 200-char cap. The next render, at the lower cap,
+    must read those cut hooks as the renderer's cuts, never as the user's own
+    shortening, so the sidecar keeps every hook whole."""
+    d = _live_shaped(tmp_path)
+    monkeypatch.setattr(mi, "MAX_LINE_CHARS", 200)      # the index 0.89.1 wrote
+    mi.write(d, out=io.StringIO())
+    before = json.loads((d / ".memory_hooks.json").read_text(encoding="utf-8"))
+    monkeypatch.undo()
+    mi.write(d, out=io.StringIO())
+    after = json.loads((d / ".memory_hooks.json").read_text(encoding="utf-8"))
+    assert after == before and all(len(h) >= 160 for h in after.values()), (
+        "a hook cut by the old cap replaced its full text in the sidecar")
 
 
 def test_folding_prefers_old_project_notes_over_feedback(tmp_path):
