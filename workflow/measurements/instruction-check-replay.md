@@ -56,6 +56,7 @@ Window: the 1,278 first-parent commits of `master` from `79d80c86` (2026-09-02) 
 | `self-audit-section` | merge | 216 merges, 119 of them build merges (L314 (a)) | 116 (was 213) | real miss ([[#self-audit]]) |
 | `seen-failing` | merge | 216 merges | 149 | real miss under the ruled forms ([[#seen-failing]]) |
 | `never-red` | merge | 216 merges | 0 (was 1) | the 1 was a check bug, fixed and re-run ([[#never-red]]) |
+| `handoff-ac` | commit | 537 commits since 2026-09-01 that change the registry or OPEN.md (a commit that changes neither changes no row, so it passes by construction) | 66 commits, 119 problems (was 77, 146) | real miss: 115 hand-offs with no AC link (59 rows), 3 a link whose section omits the id (bug-136's rider), 1 a link to a report not yet committed (bug-202); the 27 cleared were check bugs (two phrase forms), fixed and re-run ([[#handoff]]) |
 
 {#results-table}
 
@@ -143,6 +144,37 @@ a call the prefilter rejects costs the bash spawn (5 to 6 ms); one that reaches 
 about 0.2 s.
 
 {#post-cost-body}
+
+## bug-410 and bug-412: handoff-ac, and fixed-is-reachable re-read (2026-11-30) {#handoff}
+
+Added by fix-handoff-check after the eleven, with the same method ([[#method]]): each commit
+judged by `checks.head_context`, the builtins in-process
+(`instruction-check-replay/handoff.py`). The window is every commit of `4027565a`'s history
+since 2026-09-01 that changes `workflow/bug_registry.md` or `workflow/bullshit/OPEN.md`
+(537 commits). Both checks judge only rows a commit adds or changes, so a commit that
+changes neither file passes by construction. {#handoff-window}
+
+- **handoff-ac (bug-410).** The first pass flagged 77 commits (146 problems). Reading them
+  turned up two check bugs in the hand-off phrase list. A bare `owner` matched "has no owner
+  yet", and the past tense `folded into` matched "notes folded into a pointer"; both
+  describe a row and hand nothing off. The list now takes `owner:` / `owner =` /
+  `owner task|is`, and `fold(s) into` only. The re-run flags 66 commits and 119 problems
+  across 59 rows, all of them real misses under the rule: 115 open rows that hand work to a
+  task or an owner with no AC link (the PATTERN's shape, from 2026-09-15 to 2026-11-30), 3
+  sightings of bug-136's `[[task-23.5-read-path-and-holder-bounds#bug136-rider]]`, whose
+  section never names bug-136, and 1 bug-202 Status linking
+  `bsd-task-26.2-r2-remedy-9204814`, a report that was not yet committed at that commit.
+  {#handoff-check}
+- **fixed-is-reachable with the repaired reader (bug-412).** The old reader stopped at the
+  registry's convention comment and judged bug-001..bug-074 only: 32 commits flagged (46
+  problems). With `registry_rows` it flags 146 commits (229 problems). 221 are a row newly
+  reading `fixed` with no backticked sha (the form before R162; 33 of them
+  from 2026-11-15 on, among them bug-357, 367, 381, 382 and 384 on 2026-11-29). 6 are a sha not yet an
+  ancestor of the commit that recorded it (bug-093, 126, 245, 249, 331), all reachable from
+  master now. 2 are another repository's sha (bug-068 `8a65aa2`, upstream gmd; bug-214
+  `74bea2d`, cliquet). Each is a real miss of R162's form; none names a refmatrix fix that
+  is off master. The check still judges only rows newly reading `fixed`, so none of them
+  stops a commit now. {#handoff-fixed}
 
 ## Cost {#cost}
 

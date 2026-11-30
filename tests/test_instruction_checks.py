@@ -374,6 +374,12 @@ _AC7 = {
     "seen-failing/test-named-in-table-row-plain-error-cell": False,
     # Its must-fail twin: a `…::test` shorthand is not the full node id (ruled to fail).
     "seen-failing/test-named-in-table-row-shorthand": True,
+    # bug-418 (rule 7, bsd-0900 B3 left open): an entry whose E text names no error (`E none`,
+    # `E -`, a table row whose error cell is `-`) is not seen failing, unless the same line names
+    # the mutant commit and its log.
+    "seen-failing/test-named-e-none": True,
+    "seen-failing/test-named-in-table-row-e-dash": True,
+    "seen-failing/test-named-e-none-with-mutant-and-log": False,
     "never-red/xfail-not-strict": True,
     "never-red/xfail-strict-with-row": False,
     # GREEN's survivors (L314 item 3).
@@ -569,6 +575,13 @@ def test_builtin(cs):
                  "test-named-in-table-row-shorthand": (
                      "| test | AC | E line |\n|---|---|---|\n"
                      "| \u2026::test_alpha_one | AC-1 | AssertionError: alpha missing |\n"),
+                 "test-named-e-none": "- tests/test_alpha.py::test_alpha_one E none\n",
+                 "test-named-in-table-row-e-dash": (
+                     "| test | AC | E line |\n|---|---|---|\n"
+                     "| tests/test_alpha.py::test_alpha_one | AC-1 | - |\n"),
+                 "test-named-e-none-with-mutant-and-log": (
+                     "- tests/test_alpha.py::test_alpha_one E none at base; it fails on mutant "
+                     "`abc1234f` (`alpha-mut1.log`)\n"),
                  }[state]
         argv = _merge(proj, env, {"tests/test_alpha.py": _TEST_FILE},
                       "merge topic\n\n" + named + "\n" + _SELF_AUDIT)
