@@ -1139,14 +1139,15 @@ _C2_ROSTER = "ch-alignment,ch-analyze"
 
 @pytest.fixture(scope="module")
 def _newer_minor(tmp_path_factory):
-    """A refmatrix whose `CLASS_FILES` and recall-state are at 1.1.0: the child PYTHONPATH."""
-    return _iu.build_newer_site(tmp_path_factory.mktemp("newer-minor"), "1.1.0")
+    """A refmatrix whose `CLASS_FILES` and recall-state are each one minor above this checkout's
+    version: the child PYTHONPATH."""
+    return _iu.build_newer_site(tmp_path_factory.mktemp("newer-minor"), "minor")
 
 
 @pytest.fixture(scope="module")
 def _newer_major(tmp_path_factory):
-    """The same at 2.0.0: a pending major."""
-    return _iu.build_newer_site(tmp_path_factory.mktemp("newer-major"), "2.0.0")
+    """The same one major above: a pending major."""
+    return _iu.build_newer_site(tmp_path_factory.mktemp("newer-major"), "major")
 
 
 def _c2_args(*more: str, force: bool = False, git: bool = False) -> "list[str]":
@@ -1178,11 +1179,12 @@ def _without_stamp(text: str) -> str:
 def _class_case(cls: str, kind: str, request) -> None:
     """AC-12 (D8; M13). On an agent, a command, a rule and a skill of a composed project:
     `current` (exit 0); `out of sync`: the stamp removed, as a copy written before H1.c2
-    (exit 1; `--apply` restores it); `stale`: classed by a release that ships 1.1.0 (`stale
-    1.0.0 -> 1.1.0`, exit 1); `pending-major`: the same at 2.0.0 prints `pending major`;
-    `local edit`: a hand edit (the diff, exit 1); `missing` (exit 1)."""
+    (exit 1; `--apply` restores it); `stale`: classed by a release that ships the file one minor
+    above (`stale 1.0.0 -> 1.1.0` for a 1.0.0 file, exit 1); `pending-major`: the same one major
+    above prints `pending major`; `local edit`: a hand edit (the diff, exit 1); `missing`
+    (exit 1)."""
     root, proj = _c2_project()
-    rel, _ = _iu.CLASS_FILES[kind]
+    rel, trel = _iu.CLASS_FILES[kind]
     f = proj / rel
     pp: dict = {}
     if cls == "out-of-sync":
@@ -1214,7 +1216,7 @@ def _class_case(cls: str, kind: str, request) -> None:
         assert "installed_from:" in f.read_text(encoding="utf-8"), "--apply did not re-stamp it"
         assert _iu.check(root).returncode == 0, "--check fails after --apply re-stamped it"
     elif cls in ("stale", "pending-major"):
-        want = "1.0.0 -> 1.1.0" if cls == "stale" else "1.0.0 -> 2.0.0"
+        want = _iu.newer_pair(trel, "minor" if cls == "stale" else "major")
         hit = [ln for ln in mine if "stale" in ln and want in ln]
         assert hit, f"no `stale {want}` line for {rel}:\n{out}"
         assert ("pending major" in hit[0]) == (cls == "pending-major"), (
@@ -1252,8 +1254,9 @@ def _backups(rmx_home: Path) -> "list[Path]":
 @pytest.mark.parametrize("case", _REPLACE_CASES)
 def test_replace_with_backup(case, request, tmp_path):
     """AC-13 (D8; M14, M15). For an agent, a command, a rule, a skill and a git hook with no
-    marker. `--apply` replaces a stale copy (a release that ships 1.1.0 over this checkout's
-    1.0.0) and the line names both versions, with no backup; a local edit is skipped, unchanged,
+    marker. `--apply` replaces a stale copy (a release that ships the file one minor above this
+    checkout's) and the line names both versions, with no backup; a local edit is skipped,
+    unchanged,
     with the `--force` line. `--apply --force` backs the old bytes up to
     `<user home>/backups/instructions/<project>-<stamp>/<path>`, then replaces the file. An
     unwritable backup directory: exit non-zero, the file and the rest of the project unchanged.
@@ -1276,7 +1279,7 @@ def test_replace_with_backup(case, request, tmp_path):
         f.write_text(_OWN_HOOK)
         f.chmod(0o755)
     else:
-        rel, _ = _iu.CLASS_FILES[kind]
+        rel, trel = _iu.CLASS_FILES[kind]
         f = proj / rel
     git = kind == "githook"
     if sub == "stale-replaced":
@@ -1286,7 +1289,7 @@ def test_replace_with_backup(case, request, tmp_path):
         assert r.returncode == 0, out
         assert _iu.NEWER_MARK in f.read_text(encoding="utf-8"), (
             f"a plain --apply did not replace the stale {kind}:\n{out}")
-        assert _iu.lines_with(out, rel.rsplit("/", 1)[-1], "1.0.0 -> 1.1.0"), (
+        assert _iu.lines_with(out, rel.rsplit("/", 1)[-1], _iu.newer_pair(trel, "minor")), (
             f"the line does not name both versions:\n{out}")
         assert not _backups(home), f"a stale copy was backed up: {_backups(home)}"
         assert _iu.check(root, PYTHONPATH=newer).returncode == 0

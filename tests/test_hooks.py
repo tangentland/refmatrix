@@ -751,16 +751,11 @@ _SEEDED_0880 = ("practices/tdd/triggers/commit-before-mutation.md",
                 "practices/tdd/triggers/no-skipped-groups.md",
                 "practices/tdd/triggers/test-output-to-file.md", "skills/brief/SKILL.md",
                 "triggers/brief-gate.md", "triggers/find-from-root.md", "triggers/hub-start.md")
-# The plants' file. They are relative to its own version: agent-defs (L363) bumped self-audit to
-# 1.1.0 and the plants, written at its 1.0.0, failed on the version, not on the guard.
+# The plants' file. They are relative to its own version (`_iu.version_above`): agent-defs
+# (L363) bumped self-audit to 1.1.0 and the plants, written at its 1.0.0, failed on the version,
+# not on the guard.
 _PLANT_REL = "skills/self-audit/SKILL.md"
-
-
-def _version_above(v: str, part: str) -> str:
-    """`v` bumped at `part` (`patch`, `minor` or `major`): a version above the plant file's own."""
-    major, minor, patch = (int(x) for x in v.split("."))
-    return {"patch": f"{major}.{minor}.{patch + 1}", "minor": f"{major}.{minor + 1}.0",
-            "major": f"{major + 1}.0.0"}[part]
+_version_above = _iu.version_above
 
 
 @pytest.mark.parametrize("case", ["repo", "stamp-keeps-sha", "unreadable-table",

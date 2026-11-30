@@ -274,16 +274,17 @@ def _render_the_same(iu, subprocess, json, proj1, root1, root2, root3) -> None:
 #
 # The user-level pair installs exactly as above (this file passes unchanged), and `--check`
 # classes a copy by the release rows (task-H1.c D8): one this checkout wrote, read by a release
-# that ships recall-state 1.1.0, is `stale 1.0.0 -> 1.1.0`. It is printed, not failed: the copy
-# is shared by every project.
+# that ships recall-state one minor above, is `stale 1.0.0 -> 1.1.0` (for a 1.0.0 file). It is
+# printed, not failed: the copy is shared by every project.
 
 def test_a_stale_user_level_copy_is_stale_in_check(tmp_path_factory, tmp_path, monkeypatch):
     from tests import instruction_units_support as iu
     home = tmp_path / "home"
     home.mkdir()
     monkeypatch.setenv("HOME", str(home))
-    newer = iu.build_newer_site(tmp_path_factory.mktemp("newer-user"), "1.1.0",
+    newer = iu.build_newer_site(tmp_path_factory.mktemp("newer-user"), "minor",
                                 rels=(iu.USER_LEVEL_FILE,))
+    pair = iu.newer_pair(iu.USER_LEVEL_FILE, "minor")
     root, proj = iu.sandbox()
     r = iu.rmx(root, "install-hooks", "--no-git", "--no-briefing", "--no-agent-env",
                "--no-search", "--apply", "--roster", "recall-state")
@@ -297,8 +298,8 @@ def test_a_stale_user_level_copy_is_stale_in_check(tmp_path_factory, tmp_path, m
         iu.out_of(c))
     c = iu.check(root, PYTHONPATH=newer)
     out = iu.out_of(c)
-    hit = iu.lines_with(out, "stale", "~/.claude/commands/recall-state.md", "1.0.0 -> 1.1.0")
-    assert hit, f"a stale user-level copy is not `stale 1.0.0 -> 1.1.0`:\n{out}"
+    hit = iu.lines_with(out, "stale", "~/.claude/commands/recall-state.md", pair)
+    assert hit, f"a stale user-level copy is not `stale {pair}`:\n{out}"
     assert c.returncode == 0, f"a stale user-level copy failed --check (printed only):\n{out}"
 
 
@@ -367,11 +368,11 @@ def test_a_failed_user_level_backup_replaces_nothing(where, tmp_path, monkeypatc
 
 def test_a_stale_user_level_copy_is_replaced_by_a_plain_apply(tmp_path_factory, tmp_path,
                                                               monkeypatch):
-    """M2, M1. This checkout's recall-state read by a release that ships 1.1.0: a plain `--apply`
-    (no --force) replaces it, backing the old copy up to `<user home>/backups/commands/`; the
-    `--check` line before it names the fix once."""
+    """M2, M1. This checkout's recall-state read by a release that ships it one minor above: a
+    plain `--apply` (no --force) replaces it, backing the old copy up to
+    `<user home>/backups/commands/`; the `--check` line before it names the fix once."""
     iu, root, proj, home, rmx_home, env = _user_project(tmp_path, monkeypatch, roster=True)
-    newer = iu.build_newer_site(tmp_path_factory.mktemp("newer-m2"), "1.1.0",
+    newer = iu.build_newer_site(tmp_path_factory.mktemp("newer-m2"), "minor",
                                 rels=(iu.USER_LEVEL_FILE,))
     user = home / ".claude" / "commands" / "recall-state.md"
     old = user.read_bytes()
@@ -428,7 +429,7 @@ def _plant(cls: str, user: Path, tmp_path_factory, iu) -> "tuple[object, dict]":
                             1).encode("utf-8"), {}
     if cls == _compose.STALE:
         return user.read_bytes(), {"PYTHONPATH": iu.build_newer_site(
-            tmp_path_factory.mktemp("newer-user"), "1.1.0", rels=(iu.USER_LEVEL_FILE,))}
+            tmp_path_factory.mktemp("newer-user"), "minor", rels=(iu.USER_LEVEL_FILE,))}
     if cls == _compose.LOCAL_EDIT:
         return b"my own recall-state\n", {}
     pytest.fail(f"no plant for the user-level class {cls!r}: add one, so its hint is followed")
