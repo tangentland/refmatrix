@@ -32,7 +32,7 @@ rel: depends-on -> [[plan-of-plans#ledgers]]
   **read-only against every live store**: lookups via `scripts/rmx-master` read verbs or the
   read-only MCP tools; tests on throwaway stores under a short `mkdtemp()` root; never export
   `REFMATRIX_ROOT`. Agents allocate no registry ids. {#roles-agents}
-- **Models.** Plans and specs on Fable (`model: fable`); everything else on the agent default.
+- **Models.** Plans and specs on Opus 5.5 (`model: opus`, L389); everything else on the agent default.
   {#roles-models}
 - **Briefs:** what a brief names is the `brief` skill (`.claude/skills/brief/SKILL.md`
   `#checklist`, gated at the first Agent call); here, the orient-first step uses
@@ -60,7 +60,7 @@ its path. {#task-one-path}
 
 **Feature** (functionality a plan defines; a bug-fix group runs the same way):
 
-1. **Spec** (ch-architect on Fable, `#planning`): one page with the ACs and the RED test list.
+1. **Spec** (ch-architect on Opus 5.5, `#planning`): one page with the ACs and the RED test list.
 2. **RED** (`ch-test-engineer`): the listed tests, committed without the fix and seen failing at
    that sha by their E lines; the spec is approved with them (L377).
 3. **GREEN** (`ch-implementer`, writes no tests beyond its own additions): makes them pass and
