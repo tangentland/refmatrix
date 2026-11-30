@@ -3383,20 +3383,59 @@ def test_a_path_ref_resolves_to_its_gmd_doc(route):
         d.stop()
 
 
+
 # ---- task-H1.c3: supersede and amend (#d12, AC-19, AC-20), parameters (#d13, AC-21) ---------
 #
-# Each case selects the local pack `fixp` (`u.write_local_pack`: the deny `fixp-deny` in
-# `test-run`, the gate `fixp-gate` in `dispatch`) in a composed project with the empty roster,
-# adds the project's own unit carrying `rel: supersedes` or `rel: amends` to
-# `practice-fixp#<unit>`, and runs `rmx install-hooks --apply` with the instructions option on.
-# The amended deny is judged through the generated dispatcher; the check exception through
-# `rmx rules check --on commit` (task-I1.e's runner).
+# The target pack is a PACKAGED pack of the child's release (`u.ship_pack` into an overlay
+# package), so each case reaches D12 / D13 with a pack the release already knows; the local
+# pack path (D10) is AC-16's and AC-17's. `fixture-amend` holds the deny `fixp-deny`
+# (`test-run`), the gate `fixp-gate` (`dispatch`) and the check `fixp-check` (`completion`,
+# `run: exit 1`). Each case selects it in a composed project with the empty roster, adds the
+# project's own unit carrying `rel: supersedes` or `rel: amends` to
+# `practice-fixture-amend#<unit>`, and runs `rmx install-hooks --apply` with the instructions
+# option on. The amended deny is judged through the generated dispatcher; the check exception
+# through `rmx rules check --on commit` (task-I1.e's runner).
 
 _C3_SESSION = "h1c3amend01"
-_AMEND = "rel: amends -> [[practice-fixp#{}]]"
-_SUPERSEDE = "rel: supersedes -> [[practice-fixp#{}]]"
+_AMEND_PACK = "fixture-amend"
+_PARAM_PACK = "fixture-param"
+_AMEND = "rel: amends -> [[practice-fixture-amend#{}]]"
+_SUPERSEDE = "rel: supersedes -> [[practice-fixture-amend#{}]]"
 _MY_TEXT = "MY-AMEND-TEXT: and name the rollback plan."
 _MY_DENY_TEXT = "MY-ZAP-TEXT: the project's own zapme rule.\nInstead: run `zapme --plan`."
+_PARAM_SHIPS = ("rules/stack-fixlang.md", "rules/stack-fixlang-web.md")
+_RUNNER_UNIT = "fixp-runner"
+
+
+def _fixp_units(**more) -> "dict[str, str]":
+    return {"triggers/fixp-deny.md": u.unit_md("fixp-deny", u.zap_deny(), u.FIXP_DENY_TEXT),
+            "triggers/fixp-gate.md": u.unit_md("fixp-gate", u.ship_gate(), u.FIXP_GATE_TEXT),
+            **more}
+
+
+def _runner_unit() -> str:
+    """D13's unit: `needs: [test-runner]`, `{{test-runner}}` in its pattern and its text."""
+    runner = dict(u.zap_deny(fire=("fixtest -q",), passes=("ls -q",)), needs=["test-runner"])
+    runner["bind"][0]["match"] = {"command": "^{{test-runner}}( |$)"}
+    runner["bind"][0]["prefilter"] = "fixtest"
+    return u.unit_md(_RUNNER_UNIT, runner, "FIXP-RUNNER-TEXT: run the runner through tee.\n"
+                     "Instead: `{{test-runner}} 2>&1 | tee run.log`.")
+
+
+@pytest.fixture(scope="module")
+def _c3_site(tmp_path_factory) -> str:
+    """A refmatrix that also ships the fixture stack `fixlang` (supplies `fixtest`), the
+    framework `fixlang-web` on it (supplies `fixtest --web`), and the packaged practices
+    `fixture-amend` (AC-19, AC-20) and `fixture-param` (AC-21)."""
+    pp = u.overlay_pythonpath(u.build_overlay_site(tmp_path_factory.mktemp("c3-site"),
+                                                   ships=_PARAM_SHIPS))
+    check = u.check_unit_md("fixp-check", "commit", "exit 1", u.FIXP_CHECK_TEXT)
+    u.ship_pack(pp, _AMEND_PACK, slots=dict(u.fixp_slots(), completion=["fixp-check"]),
+                units=_fixp_units(**{"checks/fixp-check.md": check}))
+    u.ship_pack(pp, _PARAM_PACK,
+                slots=dict(u.fixp_slots(), **{"test-run": ["fixp-deny", _RUNNER_UNIT]}),
+                units=_fixp_units(**{f"triggers/{_RUNNER_UNIT}.md": _runner_unit()}))
+    return pp
 
 
 def _deny_amendment(uid: str, bind: dict, *, fire=("zapme --all",),
@@ -3426,10 +3465,10 @@ def _amend_case(case: str) -> "tuple[dict[str, str], list[tuple[str, ...]] | Non
     if case == "refused-event":
         rel, text = _deny_amendment("my-zap-dry", {"event": "PostToolUse",
                                                    "unless": "--dry-run"})
-        return {rel: text}, [("event",)]
+        return {rel: text}, [("event",), ("amend",)]
     if case == "refused-tool":
         rel, text = _deny_amendment("my-zap-dry", {"tool": "Edit", "unless": "--dry-run"})
-        return {rel: text}, [("tool",)]
+        return {rel: text}, [("tool",), ("amend",)]
     if case == "refused-no-packaged-fire":
         # every one of fixp-deny's own `fire` envelopes is excepted: a replacement, not an
         # amendment (M19)
@@ -3437,15 +3476,15 @@ def _amend_case(case: str) -> "tuple[dict[str, str], list[tuple[str, ...]] | Non
                                     passes=("zapme --all",))
         return {rel: text}, [("fire",), ("replacement", "supersede")]
     if case == "refused-supersede-other-kind":
-        unit = u.ship_gate()
         return {"triggers/my-zap.md": u.unit_md(
-            "my-zap", unit, _MY_TEXT, rel_lines=(_SUPERSEDE.format("fixp-deny"),))}, [("kind",)]
+            "my-zap", u.ship_gate(), _MY_TEXT,
+            rel_lines=(_SUPERSEDE.format("fixp-deny"),))}, [("kind",), ("supersede",)]
     if case == "refused-target-gone":
         rel, text = _deny_amendment("my-zap-dry", {"unless": "--dry-run"},
                                     target="no-such-unit")
-        return {rel: text}, [("no-such-unit",)]
+        return {rel: text}, [("no-such-unit",), ("amend",)]
     if case == "refused-target-inactive":
-        # tdd is not selected here (practices: [fixp]): its units are not in an active pack
+        # tdd is not selected here (practices: [fixture-amend]): not an active pack
         rel, text = _deny_amendment("my-zap-dry", {"unless": "--dry-run"},
                                     target="test-output-to-file",
                                     edge="rel: amends -> [[practice-tdd#{}]]")
@@ -3464,7 +3503,7 @@ _AMEND_CASES = ["superseded", "amended-text", "amended-deny", "refused-event", "
 
 
 @pytest.mark.parametrize("case", _AMEND_CASES + ["check-exception", "check-exception-not-taken"])
-def test_practice_amendments(case):
+def test_practice_amendments(case, _c3_site):
     """task-H1.c3 AC-19 (#d12). Superseded: the pack's unit is absent from the compiled file,
     the local one present, `--check` prints the pair. Amended text: appended to the pack
     unit's text. Amended deny: through the generated dispatcher the excepted envelope passes
@@ -3476,18 +3515,18 @@ def test_practice_amendments(case):
     `rmx rules check --on commit`: its `run` exiting 0 skips the pack's check, and the skip is
     counted and printed; exiting non-zero, the pack's check runs (and fails here).
     M20 (a superseded pack unit still compiled) fails `superseded`."""
+    pp = {"PYTHONPATH": _c3_site}
     if case.startswith("check-exception"):
-        return _check_exception(case)
+        return _check_exception(case, pp)
     root, p = u.sandbox()
-    u.write_local_pack(p)
-    u.compose_flags(p, practices=[u.FIXP])
-    r0 = _c3_apply(root)
-    assert r0.returncode == 0, f"fixture: the whole pack fixp is refused:\n{u.out_of(r0)}"
+    u.compose_flags(p, practices=[_AMEND_PACK])
+    r0 = _c3_apply(root, **pp)
+    assert r0.returncode == 0, f"fixture: {_AMEND_PACK} alone is refused:\n{u.out_of(r0)}"
     own, refused = _amend_case(case)
     for rel, text in own.items():
         _write(p / ".claude" / rel, text)
     before = u.compiled_bytes(p)
-    r = _c3_apply(root)
+    r = _c3_apply(root, **pp)
     out = u.out_of(r)
     if refused is not None:
         assert r.returncode != 0, f"D12: --apply accepted {case}:\n{out}"
@@ -3505,11 +3544,11 @@ def test_practice_amendments(case):
         return
     assert r.returncode == 0, f"D12: --apply refused {case}:\n{out}"
     units = u.compiled_units(p)
-    c = u.check(root)
+    c = u.check(root, **pp)
     cout = u.out_of(c)
     assert c.returncode == 0, f"--check is not clean after --apply ({case}):\n{cout}"
     if case == "superseded":
-        assert "fixp-deny" not in units, f"M20: the superseded fixp-deny is still compiled"
+        assert "fixp-deny" not in units, "M20: the superseded fixp-deny is still compiled"
         assert "my-zap" in units, f"the superseding my-zap is not compiled: {sorted(units)}"
         assert u.lines_with(cout, "fixp-deny", "my-zap"), (
             f"D14: --check does not print the superseded pair on one line:\n{cout}")
@@ -3524,36 +3563,32 @@ def test_practice_amendments(case):
     else:
         hooks = u.settings_hooks(p)
         u.assert_nothing(u.fire_dispatch(root, hooks, u.bash_env(p, _C3_SESSION,
-                                                                 "zapme --dry-run all")),
+                                                                 "zapme --dry-run all"),
+                                         **pp),
                          "D12: the excepted envelope")
         u.assert_denied(u.fire_dispatch(root, hooks, u.bash_env(p, _C3_SESSION,
-                                                                "zapme --all")),
+                                                                "zapme --all"), **pp),
                         "FIXP-DENY-TEXT")
         assert u.lines_with(cout, "fixp-deny", "my-zap-dry"), (
             f"D14: --check does not print the amended pair on one line:\n{cout}")
 
 
-def _check_exception(case: str) -> None:
+def _check_exception(case: str, pp: dict) -> None:
     root, p = u.sandbox()
-    check = u.check_unit_md("fixp-check", "commit", "exit 1", u.FIXP_CHECK_TEXT)
-    slots = dict(u.fixp_slots(), completion=["fixp-check"])
-    units = {"triggers/fixp-deny.md": u.unit_md("fixp-deny", u.zap_deny(), u.FIXP_DENY_TEXT),
-             "triggers/fixp-gate.md": u.unit_md("fixp-gate", u.ship_gate(), u.FIXP_GATE_TEXT),
-             "checks/fixp-check.md": check}
-    u.write_local_pack(p, slots=slots, units=units)
     run = "true" if case == "check-exception" else "exit 1"
     exc = u.check_unit_md("my-check-skip", "commit", run, "MY-CHECK-SKIP: an exception test.")
     head, sep, body = exc.partition("\n---\n")
     exc = head + sep + body.replace("{#root}\n", "{#root}\n\n" + _AMEND.format("fixp-check")
                                     + "\n", 1)
     _write(p / ".claude" / "checks" / "my-check-skip.md", exc)
-    u.compose_flags(p, practices=[u.FIXP])
-    u.checks_repo(root, p, {"a.txt": "a\n"})
-    r = u.rmx(root, "rules", "check", "--on", "commit", timeout=180)
+    u.compose_flags(p, practices=[_AMEND_PACK])
+    u.checks_repo(root, p, {"a.txt": "a\n"}, **pp)
+    r = u.rmx(root, "rules", "check", "--on", "commit", timeout=180, **pp)
     out = u.out_of(r)
     assert "Traceback" not in out, out[-2000:]
     if case == "check-exception-not-taken":
-        assert r.returncode != 0, f"D12: the exception exited 1, yet fixp-check did not fail:\n{out}"
+        assert r.returncode != 0, (
+            f"D12: the exception exited 1, yet fixp-check did not fail:\n{out}")
         assert "fixp-check" in out, out
         return
     assert r.returncode == 0, f"AC-20: the exception exited 0, yet the run failed:\n{out}"
@@ -3563,24 +3598,11 @@ def _check_exception(case: str) -> None:
         f"AC-20: the skip is not counted:\n{out}")
 
 
-# AC-21 (#d13): the parameter `{{test-runner}}`, filled from the selected stacks' `supplies:`.
-_PARAM_SHIPS = ("rules/stack-fixlang.md", "rules/stack-fixlang-web.md")
-_RUNNER_UNIT = "fixp-runner"
-
-
-@pytest.fixture(scope="module")
-def _param_site(tmp_path_factory) -> str:
-    """A refmatrix that also ships the fixture stack `fixlang` (supplies `fixtest`) and the
-    framework `fixlang-web` on it (supplies `fixtest --web`)."""
-    return u.overlay_pythonpath(u.build_overlay_site(tmp_path_factory.mktemp("c3-param"),
-                                                     ships=_PARAM_SHIPS))
-
-
 def _param_repo(p: Path, files: "dict[str, str]") -> None:
+    import subprocess
     env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
     gid = ["-c", "user.name=h1c3", "-c", "user.email=h1c3@example.invalid",
            "-c", "commit.gpgsign=false"]
-    import subprocess
     subprocess.run(["git", *gid, "init", "-q", str(p)], check=True, capture_output=True,
                    timeout=20, env=env)
     for rel, text in files.items():
@@ -3592,13 +3614,14 @@ def _param_repo(p: Path, files: "dict[str, str]") -> None:
 
 
 @pytest.mark.parametrize("case", ["two-stacks", "stack-supplies-none", "no-supplier"])
-def test_practice_parameters(case, _param_site):
-    """task-H1.c3 AC-21 (#d13). The local pack's unit `fixp-runner` lists `needs:
-    [test-runner]` and writes `{{test-runner}}` in its pattern. Two selected stacks
-    (`fixlang`, `fixlang-web`): the compiled pattern holds both values (it matches a run of
-    each, and no `{{` is left). A selected stack that supplies none (`docker`, by its
+def test_practice_parameters(case, _c3_site):
+    """task-H1.c3 AC-21 (#d13). The packaged practice `fixture-param`'s unit `fixp-runner`
+    lists `needs: [test-runner]` and writes `{{test-runner}}` in its pattern. Two selected
+    stacks (`fixlang`, `fixlang-web`): the compiled pattern holds both values (it matches a
+    run of each, and no `{{` is left). A selected stack that supplies none (`docker`, by its
     Dockerfile): printed by `--apply` and `--check`. No supplier (no stack selected): the unit
     is not compiled, `--check` prints it as inert and exits 0."""
+    pp = {"PYTHONPATH": _c3_site}
     root, p = u.sandbox()
     files = {"README.md": "readme\n"}
     if case in ("two-stacks", "stack-supplies-none"):
@@ -3608,21 +3631,11 @@ def test_practice_parameters(case, _param_site):
     if case == "stack-supplies-none":
         files["Dockerfile"] = "FROM scratch\n"
     _param_repo(p, files)
-    runner = dict(u.zap_deny(fire=("fixtest -q",), passes=("ls -q",)), needs=["test-runner"])
-    runner["bind"][0]["match"] = {"command": "^{{test-runner}}( |$)"}
-    runner["bind"][0]["prefilter"] = "fixtest"
-    slots = dict(u.fixp_slots(), **{"test-run": ["fixp-deny", _RUNNER_UNIT]})
-    units = {"triggers/fixp-deny.md": u.unit_md("fixp-deny", u.zap_deny(), u.FIXP_DENY_TEXT),
-             "triggers/fixp-gate.md": u.unit_md("fixp-gate", u.ship_gate(), u.FIXP_GATE_TEXT),
-             f"triggers/{_RUNNER_UNIT}.md": u.unit_md(
-                 _RUNNER_UNIT, runner, "FIXP-RUNNER-TEXT: run the runner through tee.\n"
-                 "Instead: `{{test-runner}} 2>&1 | tee run.log`.")}
-    u.write_local_pack(p, slots=slots, units=units)
-    u.compose_flags(p, practices=[u.FIXP])
-    r = _c3_apply(root, PYTHONPATH=_param_site)
+    u.compose_flags(p, practices=[_PARAM_PACK])
+    r = _c3_apply(root, **pp)
     out = u.out_of(r)
     assert r.returncode == 0, f"D13: --apply refused a unit with `needs:`:\n{out}"
-    c = u.check(root, PYTHONPATH=_param_site)
+    c = u.check(root, **pp)
     cout = u.out_of(c)
     assert c.returncode == 0, f"D13: --check is not clean after --apply ({case}):\n{cout}"
     units_c = u.compiled_units(p)
@@ -3641,8 +3654,7 @@ def test_practice_parameters(case, _param_site):
         assert re.search(pat, cmd), f"D13: the compiled pattern {pat!r} misses {cmd!r}"
     assert not re.search(pat, "pytest -q"), f"D13: the compiled pattern {pat!r} matches pytest"
     if case == "two-stacks":
-        assert re.search(pat, "fixtest --web -q") and "web" in pat, (
-            f"D13: the second stack's value is not in the pattern: {pat!r}")
+        assert "web" in pat, f"D13: the second stack's value is not in the pattern: {pat!r}"
     else:
         for text in (out, cout):
             assert u.lines_with(text, "docker", "supplies"), (

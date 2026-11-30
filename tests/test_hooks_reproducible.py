@@ -880,7 +880,10 @@ def _commit_msg_missing_hint(case: str, root: Path, proj: Path, pp: str) -> None
     r = _iu.apply_checks(root, PYTHONPATH=pp)
     assert r.returncode == 0, _iu.out_of(r)
     hook = _iu.commit_msg_hook(proj)
-    assert hook.is_file(), "fixture: --apply rendered no commit-msg hook"
+    assert hook.is_file(), (
+        f"{case}: --apply rendered no commit-msg hook though a check is compiled and the "
+        "instructions option is on (task-I1.e D3), so the missing line and its hint can never "
+        "be reached in this project kind")
     mine = proj / _HINT_LOCAL_EDIT
     assert mine.is_file(), f"fixture: {_HINT_LOCAL_EDIT} is not installed ({case})"
     mine.write_text(mine.read_text(encoding="utf-8") + "\nThe project's own line.\n",

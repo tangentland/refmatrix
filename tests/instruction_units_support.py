@@ -1590,13 +1590,29 @@ def fixp_slots() -> dict:
             "proof": "none: a fixture practice", "completion": "none: a fixture practice"}
 
 
-def write_local_pack(proj: Path, name: str = FIXP, *, slots: "dict | None" = None,
-                     stance: "str | None" = FIXP_STANCE,
-                     units: "dict[str, str] | None" = None) -> Path:
-    """`.claude/practices/<name>/`: `practice.md`, `stance.md` (unless `stance` is None) and
-    `units` (pack-relative path -> text; default `fixp-deny` and `fixp-gate`). Returns the
-    pack directory."""
-    d = Path(proj) / LOCAL_PRACTICES / name
+def write_local_pack(proj: Path, name: str = FIXP, **kw) -> Path:
+    """`.claude/practices/<name>/` (`write_pack`). Returns the pack directory."""
+    return write_pack(Path(proj) / LOCAL_PRACTICES / name, name, **kw)
+
+
+def ship_pack(site_pp: str, name: str, **kw) -> Path:
+    """`templates/practices/<name>/` in the overlay package of `site_pp` (a PYTHONPATH from
+    `overlay_pythonpath`): a PACKAGED pack of that release, so a test reaches D12 and D13 with
+    a pack the release already knows (`write_pack`). Returns the pack directory."""
+    d = Path(site_pp.split(os.pathsep)[0]) / "refmatrix" / "templates" / "practices" / name
+    write_pack(d, name, **kw)
+    for sub in [d] + [c for c in d.rglob("*") if c.is_dir()]:
+        init = sub / "__init__.py"
+        if not init.exists():
+            init.write_text("")
+    return d
+
+
+def write_pack(d: Path, name: str, *, slots: "dict | None" = None,
+               stance: "str | None" = FIXP_STANCE,
+               units: "dict[str, str] | None" = None) -> Path:
+    """A pack at `d`: `practice.md`, `stance.md` (unless `stance` is None) and `units`
+    (pack-relative path -> text; default `fixp-deny` and `fixp-gate`)."""
     if units is None:
         units = {"triggers/fixp-deny.md": unit_md("fixp-deny", zap_deny(), FIXP_DENY_TEXT),
                  "triggers/fixp-gate.md": unit_md("fixp-gate", ship_gate(), FIXP_GATE_TEXT)}
