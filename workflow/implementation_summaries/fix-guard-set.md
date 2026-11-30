@@ -65,6 +65,49 @@ before its change. {#lead}
 
 {#tests-body}
 
+## Amendment 3: guards only in file-level runs {#amendment-3}
+
+About 10 minutes of guards on every run would slow each red, mutant and seen-failing run (a
+few seconds, naming node ids) about 50 times on contended slots. The rule (`d4cedd1c`): the
+guards join every run that names a whole test file or directory (a verify set: files plus
+importers); a run whose args are all node ids gets none. `repo-guards.py` prints the run's kind
+first (`run_kind`: a positional arg without `::` that names a path at the sha makes it `file`;
+an option's value names none). No flag: the args' shape decides, so a verify set cannot skip the
+guards without also not being a verify set. Log line 2: `repo guards added: N by
+scripts/repo-guards.py`, `0 (node-only run: not a verify run)`, or on FULL `0 (FULL: the whole
+suite)`. lane-verify 1.2.0: verify evidence comes from a file-level run, whose log line 2 counts
+the guards.
+
+- Seen failing at `9dae1c0b` (log `guardset-red3`, 2 failed, 3 passed):
+  `test_a_slot_run_carries_every_marked_repo_guard[node-only]` E `AssertionError: guard node
+  added to: <the slot's command>`;
+  `test_the_lane_helper_lists_the_marked_guards_a_run_does_not_name` E `AssertionError: assert
+  ['tests/test_...::test_guard'] == ['file', 'tes...::test_guard']`.
+- `guardset-nodeonly` (local, `d4cedd1c`, the two tests by node id: the 4 lane cases and the
+  helper test): line 2 `# local-lane repo guards added: 0 (node-only run: not a verify run)`,
+  5 passed in 4.39 s, 7 s wall.
+
+{#amendment-3-body}
+
+## What the guards cost on a file run {#guard-cost}
+
+`guardset-cost` (mini rmxtest1, `d4cedd1c`, `--durations=0 tests/test_repo_guards.py`): line 2
+`repo guards added: 59`, 820 passed in 626.8 s. Summed from the durations (setup + call +
+teardown): 622 s, of which the named file is 28.9 s and the 59 guard nodes 593 s:
+
+| file | s | share |
+|---|---|---|
+| `test_instruction_units.py` (18 marked tests: sandbox applies of this checkout's units) | 342.9 | 58 % |
+| `test_bug212_r4_red.py` (pytestmark: the store-open census) | 113.9 | 19 % |
+| `test_hooks_reproducible.py::test_check_classes` | 57.6 | 10 % |
+| the other 39 nodes (eight guard files, 30 more census-found tests, the lane-script guard) | 78.6 | 13 % |
+
+The nine files ran in every verify set before this change; the new cost is the 49 census
+nodes, about 400 s of it `test_instruction_units.py` and `test_check_classes`. A node-only run
+pays none of it.
+
+{#guard-cost-body}
+
 ## Self-audit {#self-audit}
 
 ```
