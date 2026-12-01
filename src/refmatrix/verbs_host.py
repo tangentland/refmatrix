@@ -470,19 +470,19 @@ class Handler:
         try:
             out, replayed, warnings = self.run_in_host(call, deadline)
         except Exception as exc:  # noqa: BLE001 -- mapped by class (R6); a 500 is logged
-            return self._failure(call, exc)
+            return self._failure(call, exc, deadline)
         body: dict = {"ok": True, "result": out, "replayed": replayed}
         if warnings:
             body["warnings"] = warnings
         return httpsock.Response(200, body)
 
-    def _failure(self, call: Call, exc: BaseException) -> httpsock.Response:
-        status, etype = map_exception(exc)
+    def _failure(self, call: Call, exc: BaseException, deadline: float) -> httpsock.Response:
+        status, etype = map_for(call, exc, deadline)
         if status == 500:
             tb = "".join(traceback.format_exception(type(exc), exc, exc.__traceback__))
             self.daemon._log(f"verb {call.name} raised (500): {exc!r}\n{tb.rstrip()}")
             self.daemon._fast_exit_if_invalidated(exc, f"verb {call.name}")
-        return _error(status, etype, str(exc) or type(exc).__name__)
+        return _error(status, etype, message_for(etype, exc))
 
     def run_in_host(self, call: Call, deadline: float) -> "tuple[Any, bool, list[str]]":
         """Run the verb in THIS lane thread: the caller context and the in-host marker set
@@ -558,13 +558,13 @@ class Handler:
                 try:
                     out, replayed, warnings = self.run_in_host(call, job.deadline)
                 except Exception as exc:  # noqa: BLE001 -- the job's error, read by rmx_job
-                    status, etype = map_exception(exc)
+                    status, etype = map_for(call, exc, job.deadline)
                     if status == 500:
                         tb = "".join(traceback.format_exception(type(exc), exc,
                                                                 exc.__traceback__))
                         self.daemon._log(f"job {job.id} {call.name} raised: {exc!r}\n{tb}")
                         self.daemon._fast_exit_if_invalidated(exc, f"job {call.name}")
-                    job.error = {"type": etype, "message": str(exc) or etype}
+                    job.error = {"type": etype, "message": message_for(etype, exc)}
                 else:
                     job.result, job.replayed, job.warnings = out, replayed, warnings
             finally:
@@ -645,6 +645,25 @@ class Handler:
             mod_version=req.headers.get("x-rmx-mod-version"),
             mod_provenance=req.headers.get("x-rmx-mod-provenance"),
             hook_events=HOOK_EVENTS)
+
+
+def map_for(call: Call, exc: BaseException, deadline: float) -> "tuple[int, str]":
+    """R6 for one call: a WRITE verb that met a busy daemon past its deadline is `NotConfirmed`
+    (503, "may still complete"): its op was handed to the daemon and runs on, so the client must
+    re-send with its key, never report a failure. Decided here, for every write verb, rather
+    than by each `_call` site's `write=` flag (task 24.2 R6's "a write past its deadline")."""
+    status, etype = map_exception(exc)
+    if (etype == "VerbBusyError" and call.writes and time.monotonic() >= deadline):
+        return 503, "NotConfirmed"
+    return status, etype
+
+
+def message_for(etype: str, exc: BaseException) -> str:
+    """The error's words; a `NotConfirmed` always says the write may still land."""
+    msg = str(exc) or type(exc).__name__
+    if etype == "NotConfirmed" and "may still complete" not in msg:
+        msg += " -- the write is not confirmed: it may still complete or may have completed"
+    return msg
 
 
 def map_status(etype: str) -> int:

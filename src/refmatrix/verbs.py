@@ -1280,7 +1280,7 @@ def _memory_add_write(root: Path, payload: dict, *, to_global: bool, timeout: fl
         # is started.
         return global_write("memory_add", payload)
     return _call(root, "memory_add", {**payload, "partition": memory_partition(root)},
-                 timeout=timeout)
+                 timeout=timeout, write=True)
 
 
 _RECALL_DESCRIPTIONS = {
