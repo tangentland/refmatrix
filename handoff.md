@@ -36,11 +36,9 @@ GREEN + window 2) are post-mod (L407, L408). {#scope}
 **Position.**
 - **0.90.1 deployed** 14:39-14:50 over 0.89.1 (L397); fleet hooks applied; backups at
   `/Volumes/littlebig/refmatrix-backup-0901-20261130-1438`.
-- **0.90.2 deployed** 2026-11-30 ~18:15 (`47119223`; bug-441's fix in, L409): 8 daemons + hub on
-  0.90.2, fleet hooks applied (`--apply --force` in the bdep repos; dev tree plain `--apply`, no
-  commit-msg hook), 0 FatalException, live context and recall ok. Backups
-  `/Volumes/littlebig/refmatrix-backup-0902-20261130-1804`. Next: 0.90.3 (1l, then 1m's RED/GREEN;
-  change-set tests only, no bsd, L412), then mod start.
+- **0.90.2 deployed** (`47119223`) and **0.90.3 deployed** 2026-11-30 ~23:55 (`ed83e448`: 1l, 1m;
+  change-set tests 1055 passed, no bsd, no full suite, L412): 8 daemons + hub on 0.90.3, fleet hooks
+  applied, 0 FatalException. Next: **mod start** (POP row 6). Open from 0.90.3: bug-465, bug-466.
 - **Reingests** (the user asked): 6 of 7 stores done (atlftpd, orderly, atldb clean; cliquet,
   viascope, cliquedb main clean, their sessions partitions still flagged: one bug row owed); the
   dev-tree store was still running at save (started 15:27, log
