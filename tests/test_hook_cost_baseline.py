@@ -256,45 +256,72 @@ def test_the_baseline_script_calls_the_harness_it_keeps_no_second_timer():
 
 # --------------------------------------------------------------------------------------- AC-2
 
-TOOLS_A = list(range(10))                 # tool calls of session A's ten prompts
-TOOLS_B = [1] * 9 + [40]                  # session B's: nine of one, one of forty
+TOOLS_A = list(range(10))                 # tool calls of cwd A's ten prompts
+TOOLS_B = [1] * 9 + [40]                  # cwd B's: nine of one, one of forty
+EARLY_SCAN = (1, 3, 5)                    # B's prompts whose `scan-prompt` is logged 1 s BEFORE its marker
 PROMPT = ["focus", "hook", "--event", "input"]
 SCAN = ["scan-prompt", "--composite-every", "3", "--max-tokens", "2000", "--timeout", "5"]
 RECALL = ["memory", "recall", "--stdin-json", "--k", "12", "--scope", "both", "--pack"]
 TOOL_PRE = ["focus", "hook", "--event", "tool-pre"]
 TOOL = ["focus", "hook", "--event", "tool"]
+CWD_A = "/Users/zz-secret-user/proj-A"   # two sessions at once = two cwds (L417 (1)): the dev tree
+CWD_B = "/Users/zz-secret-user/proj-B"   # and a second checkout that also takes prompts
+CWD_CLONE = "/Volumes/littlebig/zz-clone"   # an agent's clone: no prompt marker, ever
+T0 = "2026-11-30T00:00:00"
 
 
-def _row(argv, session, source="hook", ts=None, **extra) -> dict:
-    row = {"ts": ts, "argv": argv, "cwd": "/Users/zz-secret-user/proj", "exit_code": 0,
-           "latency_ms": 5, "outcome": "ok", "error": None, "pid": 1, "source": source}
-    if session is not _ABSENT:
-        row["session"] = session
-    row.update(extra)
-    return row
+def _ts(sec: int, day: str = "2026-11-30") -> str:
+    return f"{day}T{sec // 3600:02d}:{sec % 3600 // 60:02d}:{sec % 60:02d}"
 
 
 _ABSENT = object()
 
 
-def _session_rows(sid: str, tools: list[int], before: list[list[str]]) -> list[dict]:
-    rows = [_row(a, sid) for a in before]
-    for k in tools:
-        rows += [_row(a, sid) for a in (PROMPT, SCAN, RECALL)]
-        for _ in range(k):
-            rows += [_row(TOOL_PRE, sid), _row(TOOL, sid)]
+def _row(argv, cwd, source="hook", ts=None, **extra) -> dict:
+    """One `cli.log` row, as `telemetry.log_cli` writes it: NO `session` field (L417 (1)); a row's
+    session is its `cwd`. `cwd` `_ABSENT` leaves the key out."""
+    row = {"ts": ts, "argv": argv, "exit_code": 0, "latency_ms": 5, "outcome": "ok",
+           "error": None, "pid": 1, "source": source}
+    if cwd is not _ABSENT:
+        row["cwd"] = cwd
+    row.update(extra)
+    return row
+
+
+def _cwd_rows(cwd: str, tools: list[int], *, start: int, before: list[list[str]],
+              early_scan: tuple = ()) -> list[dict]:
+    """A cwd's rows on its own clock. A prompt: marker, `scan-prompt`, `memory recall` in one second
+    T, then each tool call's `tool-pre` and `tool` rows at T+1+i; the next prompt starts 3 s after the
+    last row. A prompt in `early_scan` logs its `scan-prompt` at T-1, before the marker (the sibling
+    that runs in parallel and lands first)."""
+    rows = []
+    t = start
+    for a in before:
+        rows.append(_row(a, cwd, ts=_ts(t)))
+        t += 1
+    t += 4
+    for i, k in enumerate(tools):
+        if i in early_scan:                       # the sibling lands first, 1 s before its marker
+            rows += [_row(SCAN, cwd, ts=_ts(t - 1)), _row(PROMPT, cwd, ts=_ts(t)),
+                     _row(RECALL, cwd, ts=_ts(t))]
+        else:
+            rows += [_row(PROMPT, cwd, ts=_ts(t)), _row(SCAN, cwd, ts=_ts(t)),
+                     _row(RECALL, cwd, ts=_ts(t))]
+        for j in range(k):
+            rows += [_row(TOOL_PRE, cwd, ts=_ts(t + 1 + j)), _row(TOOL, cwd, ts=_ts(t + 1 + j))]
+        t += k + 3
     return rows
 
 
 def _write_cli_log(path: Path, rows_in_order: list, garbage_at: int | None = None) -> int:
-    """Stamp ascending in-window `ts` on the rows that have none, write one JSON line each (a garbage
-    line at `garbage_at`, a blank line, both uncounted by the file's own row total); returns the
-    number of non-blank lines written."""
+    """Stamp ascending in-window `ts` (one second apiece) on the rows that have none, write one JSON
+    line each (a garbage line at `garbage_at`, a blank line, both outside the returned total);
+    returns the number of non-blank lines written."""
     lines = []
     sec = 0
     for r in rows_in_order:
         if r["ts"] is None:
-            r["ts"] = f"2026-11-30T{sec // 3600:02d}:{sec % 3600 // 60:02d}:{sec % 60:02d}"
+            r["ts"] = _ts(sec)
             sec += 1
         lines.append(json.dumps(r))
     if garbage_at is not None:
@@ -305,14 +332,18 @@ def _write_cli_log(path: Path, rows_in_order: list, garbage_at: int | None = Non
 
 
 def _interleaved_log(tmp_path: Path) -> tuple[Path, dict]:
-    a = _session_rows("sess-A", TOOLS_A, before=[["sync", "--flush-queue", "--async"],
-                                                  ["save-state", "--precompact", "-m", "SECRET-MSG"]])
-    b = _session_rows("sess-B", TOOLS_B, before=[])
-    merged = [r for pair in itertools.zip_longest(a, b) for r in pair if r is not None]
-    old = [_row(TOOL_PRE, "sess-A", ts="2026-11-20T00:00:00") for _ in range(2)]
-    nosess = [_row(TOOL_PRE, _ABSENT), _row(TOOL_PRE, _ABSENT), _row(TOOL_PRE, None)]
-    notrook = [_row(["context", "SECRET-QUERY"], "sess-A", source="agent") for _ in range(4)]
-    rows = old + merged[:60] + nosess[:2] + merged[60:150] + notrook + nosess[2:] + merged[150:]
+    a = _cwd_rows(CWD_A, TOOLS_A, start=0, before=[["sync", "--flush-queue", "--async"],
+                                                    ["save-state", "--precompact", "-m", "SECRET-MSG"]])
+    b = _cwd_rows(CWD_B, TOOLS_B, start=1, before=[], early_scan=EARLY_SCAN)
+    old = [_row(TOOL_PRE, CWD_A, ts="2026-11-20T00:00:00") for _ in range(2)]
+    nocwd = [_row(TOOL_PRE, _ABSENT, ts=_ts(30)), _row(TOOL_PRE, _ABSENT, ts=_ts(60)),
+             _row(TOOL_PRE, None, ts=_ts(90))]
+    not_hook = [_row(["context", "SECRET-QUERY"], CWD_A, source="agent", ts=_ts(40 + i))
+                for i in range(4)]
+    clone = ([_row(TOOL_PRE, CWD_CLONE, ts=_ts(20 + i)) for i in range(3)]
+             + [_row(["rules", "fire", "--event", "PreToolUse"], CWD_CLONE, ts=_ts(50 + i))
+                for i in range(2)])
+    rows = old + sorted(a + b + nocwd + not_hook + clone, key=lambda r: r["ts"])   # stable: file = time
     p = tmp_path / "cli.log"
     n = _write_cli_log(p, rows, garbage_at=100)
     return p, {"rows_read": n, "a_rows": len(a), "b_rows": len(b)}
@@ -371,7 +402,7 @@ def _p(values: list[int], q: float) -> float:
 
 
 def test_counts_per_prompt_are_exact_over_two_interleaved_sessions(tmp_path):
-    """AC-2 (R2): rows of two sessions interleaved in the file are attributed by session, and the
+    """AC-2 (R2, L417 (1)): rows of two cwds (two sessions) interleaved in the file are attributed by cwd, and the
     per-prompt run count of each hook command (p50 and p95 over the 20 prompts, p95 the nearest rank)
     and the tool calls per prompt are exact; a prompt is a `focus hook --event input` row."""
     log, _ = _interleaved_log(tmp_path)
@@ -391,16 +422,41 @@ def test_counts_per_prompt_are_exact_over_two_interleaved_sessions(tmp_path):
 
 
 def test_rows_that_are_not_counted_are_counted_as_excluded_never_dropped_silently(tmp_path):
-    """AC-2 (R2): a row without a session (absent or null), an unparseable line, a row older than the
-    window, a row before its session's first prompt and a non-hook row each land in a named excluded
-    count, and every non-blank line is accounted for exactly once."""
+    """AC-2 (R2, L417 (1)): a row without a `cwd` (absent or null), an unparseable line, a row older
+    than the window, a row before its cwd's first prompt, a non-hook row and a row of a cwd that never
+    has a prompt marker (an agent's clone) each land in a named excluded count, and every non-blank
+    line is accounted for exactly once. The clone's rows and `tool-pre` calls are also summarised as
+    one line's worth of figures."""
     log, meta = _interleaved_log(tmp_path)
     res = _report_json(tmp_path, log)
-    assert res["excluded"] == {"no_session": 3, "unparseable": 1, "outside_window": 2,
-                               "before_first_prompt": 2, "not_hook": 4}
+    assert res["excluded"] == {"no_cwd": 3, "unparseable": 1, "outside_window": 2,
+                               "before_first_prompt": 2, "not_hook": 4, "no_prompt_cwd": 5}
+    assert res["no_prompt_cwds"] == {"cwds": 1, "rows": 5, "tool_pre": 3}
     assert res["rows_read"] == meta["rows_read"]
     assert res["rows_counted"] == meta["a_rows"] + meta["b_rows"] - 2
     assert res["rows_read"] == res["rows_counted"] + sum(res["excluded"].values())
+
+
+def test_a_sibling_logged_just_before_its_marker_still_counts_toward_its_prompt(tmp_path):
+    """AC-2 (L417 (2)): a UserPromptSubmit row goes with the nearest marker within 2 s on either side,
+    so a `scan-prompt` logged 1 s before its `focus hook --event input` marker belongs to THAT
+    prompt, not the previous one (three such prompts: attributed wrongly they would give p95 2)."""
+    log, _ = _interleaved_log(tmp_path)
+    res = _report_json(tmp_path, log)
+    assert res["commands"]["scan-prompt --composite-every"] == {"p50": 1.0, "p95": 1.0}
+
+
+def test_only_a_prompt_event_row_reaches_back_to_the_next_marker(tmp_path):
+    """AC-2 (L417 (2)): every row other than a UserPromptSubmit sibling goes with the last marker AT OR
+    BEFORE it, however near the next marker is: a `tool-pre` row 1 s before the first marker has no
+    marker at or before it, so it is excluded as before-first-prompt, not counted for that prompt."""
+    rows = [_row(TOOL_PRE, "/w/a", ts=_ts(5)), _row(PROMPT, "/w/a", ts=_ts(6)),
+            _row(TOOL_PRE, "/w/a", ts=_ts(7))]
+    log = tmp_path / "cli.log"
+    _write_cli_log(log, rows)
+    res = _report_json(tmp_path, log)
+    assert res["excluded"]["before_first_prompt"] == 1
+    assert res["prompts"] == 1 and res["tool_calls"] == {"p50": 1.0, "p95": 1.0}
 
 
 def test_wait_per_event_is_its_longest_command_and_the_sum_is_printed_beside_it(tmp_path):
@@ -434,7 +490,7 @@ def test_a_row_is_keyed_by_its_subcommand_path_and_first_flag_never_its_values(
     value only when it is `--event`): enough to tell `memory recall --stdin-json` from
     `--session-start`, and carrying no argv value (no path, no message)."""
     log = tmp_path / "cli.log"
-    _write_cli_log(log, [_row(PROMPT, "s"), _row(argv, "s")])
+    _write_cli_log(log, [_row(PROMPT, "/w/a"), _row(argv, "/w/a")])
     r = _report(tmp_path, log)
     assert r.returncode == 0, r.stdout + r.stderr
     assert key in json.loads(r.stdout)["commands"]
@@ -466,6 +522,7 @@ def _assert_report_shape(text: str, *, sha: str | None = None) -> None:
     assert any(all(w in ln for w in ("median", "p95", "floor", "added")) for ln in header), (
         "no per-command table (median, p95, floor, added)")
     assert any("wait" in ln and "sum" in ln for ln in header), "no per-prompt table (wait, sum)"
+    assert re.search(r"limitation.*same cwd", text, re.I), "the merged-sessions limitation is unstated"
     assert '"argv"' not in text and '"cwd"' not in text and "/Users/" not in text
     assert "unmeasured" in low
 
@@ -482,7 +539,9 @@ def test_the_report_after_a_run_lints_clean_and_holds_no_argv(tmp_path):
     text = out.read_text()
     _assert_report_shape(text, sha=SHA)
     assert "grep-rewrite-guard.sh" in text and "12.5" in text
-    for leak in ("SECRET", "ZZ-CMD-MARK", "zz-secret-user"):
+    assert re.search(r"no prompt marker.*1 cwd.*5 rows.*3 tool-pre", text, re.I), (
+        "the clone's rows are not summarised in one line")
+    for leak in ("SECRET", "ZZ-CMD-MARK", "zz-secret-user", "zz-clone"):
         assert leak not in text, leak
     code, other = _lint(out, SPEC)
     assert code == 0, other
