@@ -1354,3 +1354,73 @@ def test_post_leg_bind_and_once(case, tmp_path, no_check_pp_dispatch):
     again, _r = _leg(iu.as_post(iu.bash_env(proj, sess, "git commit -m 'again'", cwd=proj)),
                      root, hooks, **pp)
     assert not again, f"S2: the same HEAD was reported twice in one session: {again!r}"
+
+
+# ---- task 24.2a AC-5 (R8): `rmx_rules_fire`, the dispatcher behind a verb -----------------------
+
+_DISPATCH_UNITS = ("dispatch-deny-sub-store", "dispatch-deny-edit-store",
+                   "dispatch-deny-edit-no-store", "dispatch-deny-multiedit-unless",
+                   "dispatch-deny-when", "dispatch-gate-any")
+
+
+def _dispatch_fixtures():
+    """(unit id, side, index, fixture) of every `fire` and `pass` fixture of the six packaged
+    dispatch units, read from the unit files."""
+    out = []
+    for uid in _DISPATCH_UNITS:
+        text = (iu.DISPATCH / "triggers" / f"{uid}.md").read_text(encoding="utf-8")
+        fm = yaml.safe_load(text.split("---", 2)[1])
+        for side in ("fire", "pass"):
+            for i, fx in enumerate(fm["unit"]["fixtures"].get(side) or []):
+                out.append((uid, side, i, fx))
+    return out
+
+
+def _decision_of_stdout(raw: bytes) -> dict:
+    """What `rmx rules fire` printed, as the verb's data: `{"decision", "reason", "context"}`."""
+    text = raw.decode("utf-8", "replace").strip()
+    if not text:
+        return {"decision": None, "reason": None, "context": None}
+    out = json.loads(text)["hookSpecificOutput"]
+    return {"decision": out.get("permissionDecision"),
+            "reason": out.get("permissionDecisionReason"),
+            "context": out.get("additionalContext")}
+
+
+def test_rules_fire_verb_returns_the_decision_the_cli_prints_for_every_fixture(tmp_path):
+    """AC-5 (R8). For every `fire` and `pass` fixture of the compiled dispatch units, through
+    `instructions._build_state`'s real repo / store state: `rmx_rules_fire` (in-process, its own
+    session) returns the decision `rmx rules fire --event PreToolUse` prints for the same
+    envelope (decision `deny` | `ask` | None, the reason, the context), writes the same ledger
+    rows (the unit and outcome of each), and `units` is a list. At least one fixture is a
+    decided call (the fixture set is not vacuous). HEAD: no `rmx_rules_fire` verb."""
+    from refmatrix import instructions, verbs
+    root, proj, _hooks = _setup(*_DISPATCH_UNITS)
+    seen_decisions = 0
+    for uid, side, i, fx in _dispatch_fixtures():
+        state = tmp_path / f"{uid}-{side}-{i}"
+        state.mkdir()
+        if "repo" in fx or "store" in fx:
+            instructions._build_state(state, fx)
+        env_in = dict(fx["envelope"], cwd=str(state))
+        results = {}
+        for path in ("cli", "verb"):
+            env_p = dict(env_in, session_id=f"{S}-{uid}-{side}-{i}-{path}")
+            before = len(_ledger(root))
+            if path == "cli":
+                r = h.run_rmx(["rules", "fire", "--event", "PreToolUse"], root=root, cwd=proj,
+                              input=json.dumps(env_p), timeout=120)
+                assert r.returncode == 0, f"{uid} {side}[{i}]: rc={r.returncode} {r.stderr[-500:]}"
+                got = _decision_of_stdout(r.stdout.encode())
+            else:
+                res = verbs.VERBS["rmx_rules_fire"].run(
+                    root, {"event": "PreToolUse", "session": env_p["session_id"],
+                           "envelope": env_p})
+                assert isinstance(res["units"], list), res
+                got = {"decision": res["decision"], "reason": res["reason"] or None,
+                       "context": res["context"] or None}
+            rows = [(r_.get("unit"), r_.get("outcome")) for r_ in _ledger(root)[before:]]
+            results[path] = (got, sorted(rows, key=str))
+        assert results["verb"] == results["cli"], f"{uid} {side}[{i}]: verb != CLI"
+        seen_decisions += bool(results["cli"][0]["decision"] or results["cli"][0]["context"])
+    assert seen_decisions, "fixture: no dispatch fixture produced a decision"

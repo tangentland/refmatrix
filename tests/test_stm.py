@@ -393,3 +393,148 @@ def test_capture_records_spawns_textless(tool):
         assert isinstance(e.get("mode"), dict) and e["mode"].get(bucket) == 1, (
             f"D2b: the {tool} call is not in the next row's {bucket} bucket: {e.get('mode')}")
     assert secret not in json.dumps(rows)
+
+
+# ---- task 24.2a AC-2 (R3): `rmx_focus_observe`, the capture hook's body as a verb -----------------
+#
+# `focus hook`'s body moves behind `verbs.VERBS["rmx_focus_observe"]` (engine surface, a write),
+# `session` REQUIRED, the tool's name, input AND result as data. The golden: the CLI twin and the
+# verb run the same pre/post pair against two fixture stores and one real git repository, and
+# leave the same ring (timestamps aside). The registry entry is the interface (the Python
+# function's name is GREEN's; the twin wiring in tests/test_verb_parity.py names `focus_observe`).
+
+_OBS_TIME_KEYS = ("ts", "t", "wall")
+
+
+def _obs_store():
+    import os
+    from pathlib import Path
+
+    import rmx_sandbox
+
+    from refmatrix.store import Store
+    root = rmx_sandbox.new_store_root(Path(os.environ["RMX_SANDBOX_ROOT"]))
+    s = Store(root)
+    s.init()
+    s.close()
+    return root
+
+
+def _obs_git(repo, *args):
+    import subprocess
+
+    from tests import task21_1_support as h
+    env = h.clean_env(GIT_CONFIG_GLOBAL="/dev/null", GIT_CONFIG_NOSYSTEM="1",
+                      HOME=__import__("os").environ["HOME"], GIT_AUTHOR_NAME="t",
+                      GIT_AUTHOR_EMAIL="t@t", GIT_COMMITTER_NAME="t",
+                      GIT_COMMITTER_EMAIL="t@t")
+    r = subprocess.run(["git", *args], cwd=str(repo), env=env, capture_output=True, text=True,
+                       timeout=60)
+    assert r.returncode == 0, f"git {args}: {r.stderr}"
+
+
+def _obs_ring(root, session):
+    """The ring's events with their clocks removed."""
+    return [{k: v for k, v in e.items() if k not in _OBS_TIME_KEYS}
+            for e in Stm(root, session).all_events()]
+
+
+def _observe(root, **args):
+    from refmatrix import verbs
+    return verbs.VERBS["rmx_focus_observe"].run(root, args)
+
+
+def test_observe_leaves_the_ring_the_shell_hook_leaves_and_drops_a_duplicate_tool_event():
+    """AC-2 (R3, 24.6 d6). `tool-pre` then `tool` for one `tool_use_id` (a Bash `git commit` and
+    its result), once through `rmx focus hook` and once through the verb, leave the SAME ring
+    (the git milestone, the harvested why: the in-flight park keyed by `tool_use_id`, the
+    sig taken before the commit). A second `tool` for that id records nothing and answers
+    `{"recorded": false}`, also from a fresh process (a daemon restart: the answer is read from
+    the ring, never kept in memory). HEAD: no such verb."""
+    import json
+    import os
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    import rmx_sandbox
+
+    from tests import task21_1_support as h
+    sid, tuid = "sess-obs-24-2a", "toolu_obs24"
+    shell_root, verb_root = _obs_store(), _obs_store()
+    repo = shell_root.parent / "repo"
+    repo.mkdir()
+    try:
+        _obs_git(repo, "init", "-q")
+        (repo / "a.txt").write_text("a\n")
+        _obs_git(repo, "add", "-A")
+        _obs_git(repo, "commit", "-q", "-m", "first")
+        cmd = "git commit -q --allow-empty -m milestone-24-2a-x"
+        ti = {"command": cmd}
+        pre_env = {"session_id": sid, "hook_event_name": "PreToolUse", "tool_name": "Bash",
+                   "tool_input": ti, "tool_use_id": tuid, "cwd": str(repo)}
+        for ev, env_in in (("tool-pre", pre_env),):
+            r = h.run_rmx(["focus", "hook", "--event", ev], root=shell_root, cwd=repo,
+                          input=json.dumps(env_in), RMX_INVOCATION_SOURCE="hook")
+            assert r.returncode == 0, r.stderr[-800:]
+        pre = _observe(verb_root, event="tool-pre", session=sid, tool="Bash", input=ti,
+                       tool_use_id=tuid, cwd=str(repo))
+        assert isinstance(pre, dict), pre
+        _obs_git(repo, "commit", "-q", "--allow-empty", "-m", "milestone-24-2a-x")
+        result = {"stdout": "[main abc] milestone-24-2a-x", "stderr": "", "interrupted": False}
+        post_env = dict(pre_env, hook_event_name="PostToolUse", tool_response=result)
+        r = h.run_rmx(["focus", "hook", "--event", "tool"], root=shell_root, cwd=repo,
+                      input=json.dumps(post_env), RMX_INVOCATION_SOURCE="hook")
+        assert r.returncode == 0, r.stderr[-800:]
+        _observe(verb_root, event="tool", session=sid, tool="Bash", input=ti, result=result,
+                 tool_use_id=tuid, cwd=str(repo))
+        shell, verb = _obs_ring(shell_root, sid), _obs_ring(verb_root, sid)
+        assert any(e.get("kind") == "git" for e in shell), f"fixture: no git milestone: {shell}"
+        assert verb == shell, "the verb's ring differs from the shell hook's for one envelope pair"
+
+        n = len(verb)
+        dup = _observe(verb_root, event="tool", session=sid, tool="Bash", input=ti,
+                       result=result, tool_use_id=tuid, cwd=str(repo))
+        assert dup.get("recorded") is False, dup
+        assert _obs_ring(verb_root, sid) == verb and len(verb) == n
+        # A restart: a NEW process, so only the ring can say the id was recorded.
+        code = ("import json, sys\nfrom pathlib import Path\nfrom refmatrix import verbs\n"
+                "print(json.dumps(verbs.VERBS['rmx_focus_observe'].run("
+                "Path(sys.argv[1]), json.loads(sys.argv[2]))))")
+        args = {"event": "tool", "session": sid, "tool": "Bash", "input": ti, "result": result,
+                "tool_use_id": tuid, "cwd": str(repo)}
+        p = subprocess.run([sys.executable, "-I", "-c", code, str(verb_root), json.dumps(args)],
+                           env=h.rmx_env(verb_root), capture_output=True, text=True,
+                           cwd=str(repo), timeout=120)
+        assert p.returncode == 0, p.stderr[-800:]
+        assert json.loads(p.stdout.strip().splitlines()[-1]).get("recorded") is False, p.stdout
+        assert _obs_ring(verb_root, sid) == verb, "a restarted process recorded the duplicate"
+    finally:
+        rmx_sandbox.remove_tree(shell_root.parent)
+        rmx_sandbox.remove_tree(verb_root.parent)
+
+
+def test_observe_say_records_the_turns_answer_and_session_is_required():
+    """AC-2 (R3): `say` with `text` records one `say` event (d3: the mod has the turn's answer,
+    the verb reads no transcript); `session` is REQUIRED (an absent one is a refused call that
+    writes no ring: the verb never resolves it by the pid ladder)."""
+    import os
+    from pathlib import Path
+
+    import rmx_sandbox
+
+    from refmatrix import verbs
+    root = _obs_store()
+    try:
+        _observe(root, event="say", session="sess-say-24-2a", text="the answer, in full")
+        ev = Stm(root, "sess-say-24-2a").all_events()
+        assert [(e["kind"], e["terse"]) for e in ev] == [("say", "the answer, in full")], ev
+        v = verbs.VERBS["rmx_focus_observe"]
+        assert "session" in v.schema["required"] and "event" in v.schema["required"], v.schema
+        before = sorted(p.name for p in (root / "stm").glob("*")) if (root / "stm").exists() else []
+        with __import__("pytest").raises(verbs.VerbArgsError):
+            v.run(root, {"event": "say", "text": "no session"})
+        after = sorted(p.name for p in (root / "stm").glob("*")) if (root / "stm").exists() else []
+        assert after == before, "a call without a session wrote a ring"
+    finally:
+        rmx_sandbox.remove_tree(root.parent)
