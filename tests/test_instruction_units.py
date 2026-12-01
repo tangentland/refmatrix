@@ -985,7 +985,7 @@ _UNIT_ID = {"self-audit": "skill-self-audit", "spec-lessons": "skill-spec-lesson
 # process-v2-texts (L385-L388): bsd-pass at a release or a plan's completion only, brief's fixed
 # template and kind of work, self-audit's three questions, dispatch-red-green's four kinds of
 # work: each a change of the contract's shape (major).
-_SKILL_VERSION = {"bsd-pass": "4.0.0", "brief": "2.0.0", "self-audit": "2.0.0",
+_SKILL_VERSION = {"bsd-pass": "4.0.0", "brief": "2.1.0", "self-audit": "2.0.0",
                   "dispatch-red-green": "2.0.1"}
 # units bumped since L241's 1.0.0: 0.89.1 changed these five units' frontmatter (the ask tags
 # and titles) at 1.0.0, and H1.c2's version guard (`test_hooks.py::test_template_versions`)

@@ -2895,16 +2895,13 @@ def fire(root: Path, event: str, raw: str, *, started: float) -> FireResult:
         if step.deny:
             res.stdout = json.dumps(_payload(event, "deny", step.deny))
             return res
-    outcome = _fire_units(root, event, env, res, started)
-    if step is not None and outcome not in ("deny", "gate"):
-        res.failures.extend(step.count())
-    return res
 
+    def finish(outcome: "str | None") -> FireResult:
+        # D6: counted after the units decided, unless the final outcome was a deny or a gate
+        if step is not None and outcome not in ("deny", "gate"):
+            res.failures.extend(step.count())
+        return res
 
-def _fire_units(root: Path, event: str, env: dict, res: FireResult, started: float
-                ) -> "str | None":
-    """`fire`'s decision over the compiled table: fills `res`, returns the final outcome (deny,
-    ask, gate, context, post) or None when nothing was delivered."""
     project = root.parent
     store = root.is_dir()
     try:
@@ -2913,7 +2910,7 @@ def _fire_units(root: Path, event: str, env: dict, res: FireResult, started: flo
         deadline = started + fire_budget_s()
     except ValueError as e:
         res.failures.append(str(e))
-        return None
+        return finish(None)
     table = {e["id"]: e for e in entries}
     if event in delivery_prefilter(entries) and not _sidecar_has(project, event):
         res.failures.append(f"the prefilter sidecar {project / SIDECAR_REL} is missing or has "
@@ -2933,7 +2930,7 @@ def _fire_units(root: Path, event: str, env: dict, res: FireResult, started: flo
                   if it.entry["id"] not in seen]
     else:
         res.failures.append(f"`rules fire --event {event}` decides tool events only")
-        return None
+        return finish(None)
 
     # `_decide_each` calls `decide` one entry at a time, so `decide`'s own sort never ran
     # across entries: over the cap units were packed by id, not priority (bsd-i1b3 r1 B2; probe
@@ -3005,7 +3002,7 @@ def _fire_units(root: Path, event: str, env: dict, res: FireResult, started: flo
                 break
             if wrote.get("reap_error"):
                 res.failures.append(f"ledger reap failed: {wrote['reap_error']}")
-    return outcome
+    return finish(outcome)
 
 
 # ---- the SessionStart report (D8, D9) ----------------------------------------------------------
