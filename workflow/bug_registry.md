@@ -184,6 +184,8 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 | bug-474 | 2026-12-01 | - | [15 capture rows Error: focus hook tool: STM not written: FileNotFoundError: ……](#bug-474) | open | - | 1 | memory-session | tests/test_hook_wiring.py::test_no_capt… |
 | bug-475 | 2026-12-01 | - | [a subagent's report reaches the lead as a UserPromptSubmit whose prompt starts…](#bug-475) | open | - | 1 | retrieval-ranking | tests/test_scan_prompt_dedup.py::test_a… |
 | bug-476 | 2026-12-01 | - | [curator-queue: 249 curator-relevant file change(s) since last drain … came back…](#bug-476) | open | - | 1 | budget-latency | tests/test_scan_prompt_dedup.py::test_t… |
+| bug-478 | 2026-12-01 | - | [tests/test_import_layering_census.py::test_l2_the_engine_imports_of_verbs_do_not_rise…](#bug-478) | open | - | 1 | generated-config | tests/test_import_layering_census.py::t… |
+| bug-479 | 2026-12-01 | - | [tests/test_import_layering_census.py::test_a_member_reads_the_core_late_and_holds_no_glob…](#bug-479) | open | - | 1 | generated-config | tests/test_import_layering_census.py::t… |
 
 ## Details {#details}
 
@@ -2019,6 +2021,32 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 - **Tags:** hooks, curator, injection, tokens
 - **Prior:** `feedback_injection_presentation_rules` / injected / salience-miss
 - **Seen:** 1 · family budget-latency · guard `tests/test_scan_prompt_dedup.py::test_the_curator_line_is_said_once_per_change_per_session`
+
+### bug-478 {#bug-478}
+
+- **Opened:** 2026-12-01
+- **Release:** -
+- **Symptom:** `tests/test_import_layering_census.py::test_l2_the_engine_imports_of_verbs_do_not_rise` fails on master `287a7cca` (lane `lead-l2-census`, 2026-12-01): `AssertionError: assert ['daemon.py: ...s, ratchet 1'] == []`; found by arch-242 reading the code
+- **Files:** `src/refmatrix/daemon.py:3553` (`_verb_schema_hashes`)
+- **Root cause:** 24.1 GREEN (`3348fc44`) added `from refmatrix import verbs` in the engine, against ADR 0006 L2; `L2_RATCHET` does not list `daemon`; 24.1's lane run did not include the census file
+- **Fix:** open: 24.2's GREEN moves the hash behind the host slot ADR 0008 `#layering` proposes (Q173); no ratchet raise
+- **Status:** open
+- **Tags:** layering, adr-0006, census, 24.1
+- **Prior:** `refmatrix/adr-0006-module-layout-and-layering` / read / check-gap
+- **Seen:** 1 · family generated-config · guard `tests/test_import_layering_census.py::test_l2_the_engine_imports_of_verbs_do_not_rise`
+
+### bug-479 {#bug-479}
+
+- **Opened:** 2026-12-01
+- **Release:** -
+- **Symptom:** `tests/test_import_layering_census.py::test_a_member_reads_the_core_late_and_holds_no_global` fails on master `287a7cca`: `state_cmds.py:427: binds from the package (refmatrix.cli.ingest_cmds import BridgeStartRefused, start_bridge_job)`
+- **Files:** `src/refmatrix/cli/state_cmds.py:427`
+- **Root cause:** green-1k (`402f67bc`, 2026-11-30, task 1k D1/D2) imported a sibling member's names, against ADR 0006's member rule; 0.90.2/0.90.3's runs did not stop it
+- **Fix:** open: read the sibling through the core late, as the member rule says (a small fix)
+- **Status:** open
+- **Tags:** layering, adr-0006, census, 1k
+- **Prior:** `refmatrix/adr-0006-module-layout-and-layering` / read / check-gap
+- **Seen:** 1 · family generated-config · guard `tests/test_import_layering_census.py::test_a_member_reads_the_core_late_and_holds_no_global`
 
 ## Archived rows {#archived}
 

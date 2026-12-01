@@ -7,7 +7,7 @@ tags: [adr, meta]
 
 # ADR-0000: Architecture Decision Records {#root}
 
-> Status: Living Document · Last Updated: 2026-11-29
+> Status: Living Document · Last Updated: 2026-12-01
 
 Architecture Decision Records for refmatrix. This page is the authoring rules and
 the index. The prose rules are loose by design — what is **required** is three
@@ -23,6 +23,7 @@ rel: catalogs -> [[adr-0004-unified-location-space-index]]
 rel: catalogs -> [[refmatrix/adr-0005-memory-dir-layout]]
 rel: catalogs -> [[refmatrix/adr-0006-module-layout-and-layering]]
 rel: catalogs -> [[refmatrix/adr-0007-instruction-architecture]]
+rel: catalogs -> [[refmatrix/adr-0008-two-tier-verb-host]]
 rel: related-to -> [[adr-format]]
 
 ## The three requirements {#requirements}
@@ -62,6 +63,7 @@ rel: related-to -> [[adr-format]]
 | [[refmatrix/adr-0005-memory-dir-layout]] | Curated memory dir laid out by type and lifecycle; topic is a derived subject | Accepted |
 | [[refmatrix/adr-0006-module-layout-and-layering]] | Module layout and import layering: a file-size split under one namespace per family, imports that point down, a 3,000-line ceiling | Accepted |
 | [[refmatrix/adr-0007-instruction-architecture]] | Every rule delivered by the event that makes it actionable, from one generated source, with a recorded delivery | Accepted |
+| [[refmatrix/adr-0008-two-tier-verb-host]] | The two-tier verb host: each store's daemon serves its verbs over its own HTTP unix socket, in process, on lanes of its own; the hub serves the global tier; raw ops stay on line-JSON | Proposed |
 
 > ADR-0001 predates the GMD-required rule; converted to GMD 2026-09-06. It keeps the
 > extractor's key/value header from [[adr-format]] (id = filename stem, not adr-NNNN-slug).
