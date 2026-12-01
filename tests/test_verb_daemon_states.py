@@ -53,7 +53,10 @@ from tests import transport_guard as _tg
 # 10 s:
 # test_list_and_search_twins_reach_the_replica_within_the_budget_on_a_held_writer. The tests
 # that bound wall time with a fixed slack (`elapsed < budget + 3.0`) keep the real budget too: a
-# smaller budget would let their defect (a probe spent twice) fit inside the slack.
+# smaller budget would let their defect (a probe spent twice) fit inside the slack. So does
+# test_read_twins_on_a_held_writer_without_a_replica_never_say_reading_the_replica: its partition
+# probe is capped at min(5 s, budget) and the read then gets a floor, so under a 5 s budget the
+# two timeouts sum past it by design (full-1j4: 2.42 s against 2 s).
 SHORT_READ_BUDGET_S = 2.0
 
 
@@ -919,7 +922,7 @@ def test_list_and_search_twins_route_through_the_memory_verb(held_replica, monke
                                   ["memory", "search", "held"],
                                   ["memory", "recall", "--recent", "--timeout", "5"]])
 def test_read_twins_on_a_held_writer_without_a_replica_never_say_reading_the_replica(
-        held_plan3_remedy_r5, monkeypatch, argv, short_read_budget):
+        held_plan3_remedy_r5, monkeypatch, argv):
     _no_replica(held_plan3_remedy_r5.root)
     monkeypatch.setattr(cli_mod, "_root", lambda: held_plan3_remedy_r5.root)
     # 29.4 R3 class B (T0.3 + 29.4c, 2026-11-15): `elapsed < 36.0` is replaced by the mechanism:
