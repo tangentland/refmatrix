@@ -342,8 +342,10 @@ _AC2 = {
     "edit-miss": ({}, "PreToolUse", "Edit",
                   lambda p: {"file_path": str(p / "src" / "app.py"), "old_string": "a",
                              "new_string": "b"}, False),
+    # task 1m D8 (0.90.3): a subagent envelope carries `agent_id`, a sidecar literal, so every
+    # subagent call starts the dispatcher (the limits step counts it); bug-470
     "subagent-miss": (iu.SUBAGENT, "PreToolUse", "Bash", lambda p: {"command": "git status"},
-                      False),
+                      True),
     "post-miss": ({}, "PostToolUse", "Bash", lambda p: {"command": "ls -la"}, False),
     "hit": ({}, "PreToolUse", "Bash", lambda p: {"command": "shipit --prod"}, True),
     "literal-only": ({}, "PreToolUse", "Bash", lambda p: {"command": "echo shipit-notes"}, True),
@@ -396,8 +398,8 @@ def test_prefilter_starts_no_process(case, tmp_path):
         assert r.stdout == b"" and r.stderr == b"", (r.stdout[:300], r.stderr[:300])
         return
     assert "rules fire" in started, f"a matching call never reached `rmx rules fire`: {started!r}"
-    if case == "literal-only":
-        iu.assert_nothing(r, case)
+    if case in ("literal-only", "subagent-miss"):
+        iu.assert_nothing(r, case)   # subagent-miss: the limits step counts it, prints nothing
 
 
 # ---- AC-3: gate, once per context (D5) -----------------------------------------------------

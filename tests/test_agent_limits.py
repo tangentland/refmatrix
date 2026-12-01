@@ -214,7 +214,8 @@ def _apply_with_option(root: Path, events: str, **pp) -> subprocess.CompletedPro
 def test_pretooluse_entry_renders_with_no_pretooluse_unit_and_the_sidecar_holds_agent_id():
     """AC-1 `[render]` (amends I1.b3 D1): a release that ships no unit, `--instructions` listing
     PreToolUse and PostToolUse, still renders exactly one PreToolUse dispatcher entry (D8: the
-    limits step needs it) and its prefilter sidecar line is the `agent_id` literal alone; no
+    limits step needs it) and its prefilter sidecar line is the `agent_id` literal and the
+    brief-path literal `workflow/agents/` (bug-467: the lead's dispatch hold); no
     PostToolUse entry (no unit lands on it); `install-hooks --check` is clean after `--apply`."""
     import tempfile
     root, proj = iu.sandbox()
@@ -230,7 +231,10 @@ def test_pretooluse_entry_renders_with_no_pretooluse_unit_and_the_sidecar_holds_
         f"{len(pre)} / {len(post)}")
     line = prefilter_line(proj)
     assert line is not None, "D8: the sidecar has no PreToolUse line"
-    assert _alternatives(line) == {"agent_id"}, f"D8: the PreToolUse line is {line!r}"
+    from refmatrix import instructions as _ins
+    want = {"agent_id", _ins.prefilter_ere(["workflow/agents/"])}
+    assert _alternatives(line) == want, (
+        f"D8, bug-467: the PreToolUse line is agent_id and the brief-path literal: {line!r}")
     c = iu.check(root, **pp)
     assert c.returncode == 0, f"install-hooks --check after --apply: {iu.out_of(c)[-1200:]}"
     # D8: the entry follows the recorded option: PreToolUse absent from it, no entry
@@ -252,7 +256,8 @@ def test_pretooluse_sidecar_line_is_the_units_ere_plus_agent_id():
     units = json.loads(instructions.compile_layers(instructions.load_layers(proj)))["units"]
     lits = instructions.delivery_prefilter(units)["PreToolUse"]
     assert lits, "fixture: the project's units hold no PreToolUse literal"
-    want = {instructions.prefilter_ere([lit]) for lit in lits} | {"agent_id"}
+    want = ({instructions.prefilter_ere([lit]) for lit in lits}
+            | {"agent_id", instructions.prefilter_ere(["workflow/agents/"])})
     line = prefilter_line(proj)
     assert line is not None, "D8: the sidecar has no PreToolUse line"
     assert _alternatives(line) == want, (
@@ -925,3 +930,94 @@ def test_watch_stops_on_an_agent_waiting_over_thirty_minutes(tmp_path, minutes, 
     if exits == 3:
         assert "waiting-agent" in out and "Bash" in out, (
             f"the alert must name the agent and the tool:\n{out[-1200:]}")
+
+
+# ---- bug-467, L416: the lead's dispatch states its run limits --------------------------------
+# Written by the lead (the user, 2026-12-01: on a bug fix the lead writes the tests, the fixer
+# makes them pass). red-240 and red-241 went out from briefs with no `limits:` line: the hook
+# enforced the class defaults and neither brief told the agent its limits.
+
+_HOLD_CASES = [
+    # (case, brief text or None for a brief that does not exist, held?)
+    ("no-line", brief_text(), True),
+    ("line-only-in-a-fence", brief_text(middle=("```", "limits: commits=3", "```", "")), True),
+    ("indented-or-quoted-line", brief_text(middle=("  limits: commits=3",
+                                                   "`limits: commits=3`", "")), True),
+    ("missing-brief", None, True),
+    ("first-line", brief_text(first="limits: commits=3"), False),
+    ("line-below-amendments", brief_text(amendments=("limits: tool_calls=50",)), False),
+]
+
+
+def _dispatch(rig: Rig, prompt: str) -> subprocess.CompletedProcess:
+    """The lead's Agent call (no `agent_id`) through the generated dispatcher."""
+    return rig.call(None, "Agent", {"description": "probe", "name": "probe",
+                                    "subagent_type": "ch-builder", "prompt": prompt})
+
+
+@pytest.mark.parametrize("ref", ["absolute", "relative"])
+@pytest.mark.parametrize("case,text,held", _HOLD_CASES, ids=[c[0] for c in _HOLD_CASES])
+def test_the_leads_dispatch_is_held_until_its_brief_states_its_limits(case, text, held, ref):
+    """bug-467, L416: a main-session Agent call whose prompt names a brief (the launch row's
+    rule: the first `workflow/agents/<x>.md`, relative against the project root) is DENIED
+    (never asked) when that brief has no column-0 `limits:` line outside a fence, or cannot be
+    read; the reason names the brief and the line to add. A brief with the line, first or
+    below `## Amendments`, lets the call through untouched. The rig installs no unit that
+    matches Agent, so the dispatcher's prefilter must pass a main-session Agent call itself."""
+    rig = Rig()
+    name = f"hold-{case}"
+    if text is not None:
+        rig.brief(name, text)
+    rel = f"workflow/agents/{name}.md"
+    shown = str(rig.proj / rel) if ref == "absolute" else rel
+    r = _dispatch(rig, f"You are {name}. Your brief is {shown}: read it first. Report as text.")
+    if not held:
+        iu.assert_nothing(r, f"{case} ({ref}): a brief that states its limits")
+        return
+    out = iu.assert_denied(r, f"{name}.md", "limits: tool_calls=N commits=N lane_runs=N "
+                           "active_min=N")
+    raw = r.stdout.decode("utf-8", "replace") + r.stderr.decode("utf-8", "replace")
+    assert '"ask"' not in raw, f"{case}: the hold used an ask: {raw[:400]!r}"
+    assert "L416" in str(out.get("permissionDecisionReason")), out
+
+
+@pytest.mark.parametrize("case", ["no-brief-named", "limits-off"])
+def test_the_leads_dispatch_passes_with_no_brief_or_with_limits_off(case):
+    """bug-467: a dispatch that names no brief passes (its agent runs on the class defaults,
+    which the hook enforces); with `<store>/agents/limits.off` present a brief with no line
+    passes too (the off switch turns the hold off with the counting)."""
+    rig = Rig()
+    if case == "no-brief-named":
+        prompt = "Look up where the launch ledger is written. Report as text."
+    else:
+        rig.brief("hold-off", brief_text())
+        (rig.agents).mkdir(parents=True, exist_ok=True)
+        (rig.agents / "limits.off").write_text("", encoding="utf-8")
+        prompt = "Your brief is workflow/agents/hold-off.md: read it first."
+    iu.assert_nothing(_dispatch(rig, prompt), case)
+
+
+def test_the_hold_reads_only_the_first_brief_the_prompt_names():
+    """bug-467: the brief the hold judges is the one the launch row will record (the first
+    match), so a prompt naming a brief with the line first and one without it second passes,
+    and the reverse order is held."""
+    rig = Rig()
+    rig.brief("hold-good", brief_text(first="limits: commits=3"))
+    rig.brief("hold-bad", brief_text())
+    good, bad = "workflow/agents/hold-good.md", "workflow/agents/hold-bad.md"
+    iu.assert_nothing(_dispatch(rig, f"Brief {good}; the previous agent's was {bad}."),
+                      "the first brief states its limits")
+    iu.assert_denied(_dispatch(rig, f"Brief {bad}; the previous agent's was {good}."),
+                     "hold-bad.md", "L416")
+
+
+def test_a_subagent_call_is_never_held_for_a_brief():
+    """bug-467: the hold is the lead's; a subagent's Agent call (an envelope with `agent_id`)
+    naming a brief with no line is counted as any call and not held."""
+    rig = Rig()
+    rig.brief("hold-sub", brief_text())
+    r = rig.call("lim-sub-spawn", "Agent", {"description": "probe", "name": "probe",
+                                             "subagent_type": "Explore",
+                                             "prompt": "Brief workflow/agents/hold-sub.md."})
+    iu.assert_not_blocked(r, "a subagent's Agent call")
+    assert len(rig.counts("lim-sub-spawn")) == 1
