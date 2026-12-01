@@ -148,7 +148,7 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 | bug-390 | 2026-11-29 | - | [bsd-0890 r1 S4 (2026-11-29): an asked ledger row (instructions._row) carries no…](#bug-390) | open | - | 1 | other | prose-only |
 | bug-395 | 2026-11-29 | - | [bsd-0890's confirm on 3d7f3102 (C1, OPEN 0890-c-C1, 2026-11-29): a subagent whose cwd is…](#bug-395) | open | - | 1 | other | prose-only |
 | bug-396 | 2026-11-29 | - | [the lead, 2026-11-29 20:10 PST: build-h1c2 (a background subagent) sat 88 min on one…](#bug-396) | open | - | 1 | budget-latency | prose-only |
-| bug-397 | 2026-11-29 | - | [the lead, 2026-11-29 20:09 PST: scripts/utilization.py watch reports slots: 1:busy ……](#bug-397) | open | - | 1 | other | prose-only |
+| bug-397 | 2026-11-29 | - | [the lead, 2026-11-29 20:09 PST: scripts/utilization.py watch reports slots: 1:busy ……](#bug-397) | open | - | 2 | other | prose-only |
 | bug-398 | 2026-11-29 | - | [save-state, 2026-11-29 23:3x: MEMORY.md: STILL OVER the 24000-char budget at 25148 chars…](#bug-398) | recurring | `89078c41` | 3 | memory-session | test_memory_index_char_budget.py::test_… |
 | bug-399 | 2026-11-30 | - | [tests/test_instruction_checks.py::test_registry_rule_waits_for_window_two fails on…](#bug-399) | open | - | 1 | docs-process | test_instruction_checks.py::test_regist… |
 | bug-402 | 2026-12-01 | - | [agent-defs' report (2026-11-30): scripts/merge-master.sh merged the clone's local…](#bug-402) | open | - | 1 | docs-process | prose-only |
@@ -1557,13 +1557,14 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 - **Opened:** 2026-11-29
 - **Release:** -
 - **Symptom:** the lead, 2026-11-29 20:09 PST: `scripts/utilization.py watch` reports `slots: 1:busy … 7:busy` with `runs 0` and no test process anywhere
+- **Seen again:** 2026-12-01 10:52 PST: the watch ENDED (exit 3) on a false STOP alert, `lane run green-242a-run3 … waiting 24 min for a slot`, while that run was executing on slot rmxtest4 (its log: 10:28 to 10:52, 1,580 passed); `has_test_descendant` reads `running: False` for a live run, so every local run longer than the threshold stops the watch
 - **Files:** `scripts/utilization.py` (`classify`, `lanes`)
 - **Root cause:** `classify` returns `tests` for every process a slot user owns. Each `rmxtest<N>` keeps idle macOS per-user agents alive for days (`distnoted`, `cfprefsd`, `lsd`, `trustd`, `secd`, `containermanagerd`, ages 3 to 14 days), so every slot always reads busy and the slot column carries no signal
 - **Fix:** not built: a slot is busy only when a slot user's process descends from a `lane-local.sh` run or is a python/rmx process; the per-user system agents are not lane work
 - **Status:** open
 - **Tags:** utilization, lanes, slots, classify
 - **Prior:** `none` / n/a / novel
-- **Seen:** 1 · family other · guard prose-only
+- **Seen:** 2 · family other · guard prose-only
 
 ### bug-398 {#bug-398}
 
