@@ -3076,7 +3076,9 @@ def failure_report(root: Path) -> "tuple[list[str], list[str]]":
     Said once across that change (bsd-0900 M2): which rows were said is one position in the
     file (`_said_rows`), not a count per kind. 0.89.1 said the ledger's rows as "dispatcher
     failed N times"; read per kind, the next report reset the dispatcher count (said > rows)
-    and said the same rows again as agent-ledger failures."""
+    and said the same rows again as agent-ledger failures.
+
+    Every line ends `, newest <ts>`, the newest row it counts (bug-473, 2026-12-01)."""
     from refmatrix import jsonl_ledger
     root = Path(root)
     if not root.is_dir():
@@ -3102,13 +3104,16 @@ def failure_report(root: Path) -> "tuple[list[str], list[str]]":
         if not new:
             continue
         n = len(new)
+        # bug-473 (2026-12-01): `since` names the first row; without the newest row's time a
+        # line of rows from before a fix reads as a live failure. Every line ends with it.
+        newest = f", newest {_row_ts(new[-1])}"
         if kind == "dispatcher":
             lines.append(f"rmx rules: dispatcher failed {n} time{'' if n == 1 else 's'} since "
-                         f"{_row_ts(new[0])} (last: {_row_cause(new[-1])})")
+                         f"{_row_ts(new[0])} (last: {_row_cause(new[-1])}){newest}")
         elif kind == "agents":
             lines.append(f"rmx handoff agent: {n} agent-ledger failure{'' if n == 1 else 's'} "
                          f"since {_row_ts(new[0])} (last: {new[-1].get('event') or '?'}: "
-                         f"{_row_cause(new[-1])})")
+                         f"{_row_cause(new[-1])}){newest}")
         elif kind == "handoff":
             last = new[-1]
             cause = ("the memory ingest job was not started; the post-compaction pointer "
@@ -3116,11 +3121,11 @@ def failure_report(root: Path) -> "tuple[list[str], list[str]]":
                      else _row_cause(last))
             lines.append(f"rmx handoff: {n} compaction hook failure{'' if n == 1 else 's'} "
                          f"since {_row_ts(new[0])} (last: {last.get('event') or '?'}: "
-                         f"{cause})")
+                         f"{cause}){newest}")
         else:
             lines.append(f"rmx focus hook: {n} capture failure{'' if n == 1 else 's'} since "
                          f"{_row_ts(new[0])} (last: {new[-1].get('event') or '?'}: "
-                         f"{_row_cause(new[-1])})")
+                         f"{_row_cause(new[-1])}){newest}")
     said_bad = state.get("unreadable") if isinstance(state.get("unreadable"), int) else 0
     new_state["unreadable"] = bad
     if bad > said_bad:
