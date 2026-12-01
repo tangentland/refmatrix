@@ -17,8 +17,22 @@ afternoon every overhead was visible from the shell long before anyone looked:
   scripts/utilization.py watch --interval 300 --until 7200 [--log FILE]
         sample every --interval s for at most --until s, appending each sample as one JSON line
         to --log (default workflow/review-output/utilization.jsonl). Exit 3 at the first
-        sample with an alert, printing the alerts, so a background run notifies whoever armed it.
-        Exit 0 at the deadline with no alert. Re-arm after handling.
+        sample with a STOP alert, printing the alerts, so a background run notifies whoever armed
+        it. Exit 0 at the deadline with no stop alert. Re-arm after handling.
+
+  Both modes take `--store DIR` (default `<repo>/.refmatrix`: the launch ledger and the agent
+  run limits files are read from it) and `--groups FILE` (default scripts/lane-groups.conf).
+
+Two classes of alert (task 1m D13, bug-452: on 2026-11-30 the watch exited three times in 20 min
+on load and POP drift and on stale registrations, and was not armed when a real stop came):
+- STOP (the watch exits 3): an agent stopped at a run limit (task 1m D10: a `stop` row written
+  after the watch started; rows already there are its baseline); an open launch-ledger agent
+  whose last tool call has been waiting over 30 min (a stalled ask, which no hook can see);
+  memory free below its floor; a lane run waiting for a slot past its threshold.
+- ADVISORY (printed once when it first appears, logged in every sample, the watch goes on): load,
+  Spotlight, hogs, the per-repo lane cap, POP drift, an agent past 150% of a lane-groups.conf box,
+  an unreadable lane-groups.conf line. The hook enforces time now, and the ledger alert catches
+  stalls.
 
 Reads only; never kills or changes anything. Uses sudo nowhere. Run it as the lead.
 """
@@ -34,7 +48,11 @@ import time
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO / "src"))   # the dev tree's agent_ledger / agent_limits, read-only
 GROUPS_CONF = REPO / "scripts" / "lane-groups.conf"
+DEFAULT_STORE = REPO / ".refmatrix"     # read-only: the launch ledger and the limits files
+DEFAULT_GROUPS = GROUPS_CONF
+STORE = DEFAULT_STORE
 HOLDS = Path("/private/tmp/lane-local-holds")
 SLOT_GROUP = {1: "A", 2: "A", 3: "A", 4: "B", 5: "B", 6: "B", 7: "FULL"}
 
@@ -48,6 +66,8 @@ WAIT_MAX_S = 20 * 60        # a lane run waiting for a slot longer than this
 PER_REPO_MAX = 3            # lane runs in flight per repo (lane-local.sh's cap)
 AGENT_QUIET_S = 30 * 60     # a registered clone with no lane run and nothing new for this long
 POP_DRIFT_MIN_AGE_MIN = 45  # an agent head the POP has not named past one check-in interval (L287)
+WAITING_MAX_MIN = 30        # a ledger agent whose last tool call has no result this long (D13)
+LIMIT_NEAR = 0.8            # an agent at this fraction of any run limit gets a snapshot line (D10)
 
 
 def sh(*cmd: str, timeout: float = 20) -> str:
@@ -205,9 +225,10 @@ def sample(state: dict) -> dict:
     hogs = [p for p in ps if p["cpu"] >= HOG_CPU and classify(p) not in ("tests", "claude")]
     # Only our own work can raise a hog alert. A desktop app (a browser tab, an IDE) is listed in
     # the report but is the user's, not the lead's, to act on.
-    alerts = []
+    alerts: list[str] = []        # STOP: the watch exits 3 (D13)
+    advisories: list[str] = []    # printed once, logged, the watch goes on (D13)
     if m["ncpu"] and m["load"] and m["load"][0] > LOAD_PER_CPU * m["ncpu"]:
-        alerts.append(f"load {m['load'][0]:.1f} over {LOAD_PER_CPU}x{m['ncpu']} cores")
+        advisories.append(f"load {m['load'][0]:.1f} over {LOAD_PER_CPU}x{m['ncpu']} cores")
     if m["mem_free_pct"] is not None and m["mem_free_pct"] < MEM_FREE_MIN:
         alerts.append(f"memory free {m['mem_free_pct']}% < {MEM_FREE_MIN}%")
     # Two samples in a row, like a hog: root's mds and the lead's mdworker index the dev tree's own
@@ -215,7 +236,7 @@ def sample(state: dict) -> dict:
     if cpu.get("spotlight", 0) > SPOTLIGHT_CPU_MAX:
         state["spotlight_seen"] = state.get("spotlight_seen", 0) + 1
         if state["spotlight_seen"] >= HOG_SAMPLES:
-            alerts.append(f"spotlight at {cpu['spotlight']:.0f}% CPU in {state['spotlight_seen']} "
+            advisories.append(f"spotlight at {cpu['spotlight']:.0f}% CPU in {state['spotlight_seen']} "
                           f"samples (tests {cpu.get('tests', 0):.0f}%)")
     else:
         state["spotlight_seen"] = 0
@@ -242,7 +263,7 @@ def sample(state: dict) -> dict:
             p = {**p, "cpu": used}
         now_hogs[sig] = seen.get(sig, 0) + 1
         if now_hogs[sig] >= HOG_SAMPLES:
-            alerts.append(f"hog {p['cpu']:.0f}% CPU in {now_hogs[sig]} samples: {sig}")
+            advisories.append(f"hog {p['cpu']:.0f}% CPU in {now_hogs[sig]} samples: {sig}")
     state["hog_seen"] = now_hogs
     per_repo: dict[str, int] = {}
     for r in ln["runs"]:
@@ -251,16 +272,16 @@ def sample(state: dict) -> dict:
             alerts.append(f"lane run {r['name']} ({r['repo']}) waiting {r['age_s'] // 60} min for a slot")
     for repo, n in per_repo.items():
         if n > PER_REPO_MAX:
-            alerts.append(f"{n} lane runs in flight for {repo} (cap {PER_REPO_MAX})")
+            advisories.append(f"{n} lane runs in flight for {repo} (cap {PER_REPO_MAX})")
     grp = clones()
     for path, r in registrations().items():
         if "start" in r:
             used = (time.time() - r["start"]) / 60
             if used > 1.5 * r["budget_min"]:
-                alerts.append(f"agent {r['agent']} at {used:.0f} min, past 150% of its "
-                              f"{r['budget_min']} min box ({Path(path).name})")
+                advisories.append(f"agent {r['agent']} at {used:.0f} min, past 150% of its "
+                                  f"{r['budget_min']} min box ({Path(path).name})")
         if "bad_budget_line" in r:
-            alerts.append(f"lane-groups.conf line unreadable: {r['bad_budget_line']}")
+            advisories.append(f"lane-groups.conf line unreadable: {r['bad_budget_line']}")
     agents = {}
     for path, g in grp.items():
         a = clone_activity(path)
@@ -284,7 +305,10 @@ def sample(state: dict) -> dict:
     # L287: an agent clone head the POP does not name is drift, and drift is an alert, so the
     # watch exits and the lead records the report before a compaction can lose it.
     pop_drift = pop_drift_lines()
-    alerts.extend(pop_drift)
+    advisories.extend(pop_drift)
+    lim = agent_limits_state(STORE)
+    alerts.extend(limit_stop_alerts(lim, state))
+    alerts.extend(waiting_alerts(STORE, advisories))
     # a group's waiters while another group's slots idle is a balance signal, not an alert
     waiting = {g: 0 for g in ("A", "B", "FULL")}
     for r in ln["runs"]:
@@ -297,7 +321,107 @@ def sample(state: dict) -> dict:
             "slots": ln["slots"], "waiting_by_group": waiting, "idle_by_group": idle,
             "runs": ln["runs"], "agents": agents,
             "hogs": [{"cpu": p["cpu"], "cmd": p["cmd"][:120]} for p in hogs],
-            "pop_drift": pop_drift, "alerts": alerts}
+            "pop_drift": pop_drift, "limits": lim, "alerts": alerts, "advisories": advisories}
+
+
+def agent_limits_state(store: Path) -> dict:
+    """Task 1m D10: every agent's run-limit counts, read-only from `<store>/agents/limits/`.
+    `{"off": bool, "agents": [{id, name, counts, limits, near, stopped, since, denied}],
+    "problems": [...]}`; a store with no limits directory has no agents. A file or a brief that
+    cannot be read is a `problems` line, never a skip."""
+    from refmatrix import agent_limits, jsonl_ledger
+    out: dict = {"off": (store / agent_limits.OFF_REL).exists(), "agents": [], "problems": []}
+    d = agent_limits.limits_dir(store)
+    if not d.is_dir():
+        return out
+    from refmatrix import agent_ledger
+    try:
+        launches, _bad = jsonl_ledger.read(agent_ledger.ledger_path(store))
+    except OSError as e:
+        launches = []
+        out["problems"].append(f"launch ledger unreadable: {e}")
+    ids = {agent_limits.safe_id(str(r["agent_id"])): str(r["agent_id"])
+           for r in launches if r.get("event") == "launch" and r.get("agent_id")}
+    for f in sorted(d.glob("*.jsonl")):
+        try:
+            rows, bad = jsonl_ledger.read(f)
+        except OSError as e:
+            out["problems"].append(f"{f.name}: {e}")
+            continue
+        if bad:
+            out["problems"].append(f"{f.name}: {bad} unreadable line(s)")
+        aid = ids.get(f.stem, f.stem)
+        res = agent_limits.resolve(store, aid)
+        out["problems"] += [f"{res.name}: {x}" for x in res.failures]
+        t = agent_limits.tally(rows)
+        stop, denied = agent_limits.stopped_state(rows)
+        near = any(t[k] >= LIMIT_NEAR * res.limits[k] for k in agent_limits.KEYS)
+        out["agents"].append({
+            "id": aid, "file": f.stem, "name": res.name,
+            "counts": {k: t[k] for k in agent_limits.KEYS}, "limits": res.limits,
+            "near": near, "stopped": stop["stop"] if stop else None,
+            "since": stop["t"] if stop else None, "denied": denied,
+            "stops": [(r["t"], r["stop"]) for r in rows if "stop" in r]})
+    return out
+
+
+def limit_line(a: dict) -> str:
+    """D10's line: `limit <name>: calls a/b commits c/d lanes e/f active g/h min[, stopped
+    <limit> since <ts>, denied k]`."""
+    from refmatrix.agent_limits import fmt
+    c, lm = a["counts"], a["limits"]
+    line = (f"limit {a['name']}: calls {fmt(c['tool_calls'])}/{lm['tool_calls']} "
+            f"commits {fmt(c['commits'])}/{lm['commits']} lanes {fmt(c['lane_runs'])}/"
+            f"{lm['lane_runs']} active {fmt(c['active_min'])}/{lm['active_min']} min")
+    if a["stopped"]:
+        from refmatrix.agent_ledger import iso
+        line += f", stopped {a['stopped']} since {iso(a['since'])}, denied {a['denied']}"
+    return line
+
+
+def limit_stop_alerts(lim: dict, state: dict) -> list[str]:
+    """STOP alerts (D10): a `stop` row that was not there when the watch started. The first
+    sample's stop rows are the baseline (`state["limit_baseline"]`), so a snapshot (one sample)
+    and a watch over old stops raise none."""
+    seen = {(a["file"], t, lim_) for a in lim["agents"] for t, lim_ in a["stops"]}
+    if "limit_baseline" not in state:
+        state["limit_baseline"] = seen
+        return []
+    out = []
+    for a in lim["agents"]:
+        for t, lim_ in a["stops"]:
+            if (a["file"], t, lim_) not in state["limit_baseline"]:
+                state["limit_baseline"].add((a["file"], t, lim_))
+                c, mx = a["counts"].get(lim_), a["limits"].get(lim_)
+                out.append(f"agent {a['name']} stopped at its {lim_} run limit "
+                           f"({c}/{mx}): it was denied every tool but SendMessage (L403)")
+    return out
+
+
+def waiting_alerts(store: Path, advisories: list[str]) -> list[str]:
+    """STOP alerts (D13): a launch-ledger agent whose last tool call has had no result for over
+    `WAITING_MAX_MIN` (a stalled ask no hook can see: bug-396). An unreadable ledger is an
+    advisory line, not a skip."""
+    from refmatrix import agent_ledger
+    st = agent_ledger.open_agents(store)
+    if st.get("state") == "unknown":
+        advisories.append(f"agent ledger unreadable: {st.get('note')}")
+        return []
+    now = agent_ledger.now()
+    out = []
+    for a in st.get("agents", []):
+        act = a.get("activity", {})
+        if act.get("state") != "waiting":
+            continue
+        since = agent_ledger._epoch_of(act.get("since"))
+        if since is None:
+            continue
+        mins = (now - since) / 60
+        if mins > WAITING_MAX_MIN:
+            out.append(f"agent {a.get('name') or a.get('agent_id')} waiting on "
+                       f"{act.get('tool')} for {mins:.0f} min (a stalled ask or a hung call: "
+                       "no hook can see it)")
+    return out
 
 
 def pop_drift_lines() -> list[str]:
@@ -331,10 +455,19 @@ def render(s: dict) -> str:
                    if "agent" in a else "")
             out.append(f"  [{a['group']}] {Path(path).name}: runs {a['lane_runs']}, last commit {ca}, "
                        f"last log {la}{box}{extra}")
-    for d in s.get("pop_drift", []):
-        out.append(f"  {d}")
     for h in s["hogs"]:
         out.append(f"  hog {h['cpu']:.0f}%: {h['cmd']}")
+    lim = s["limits"]
+    shown = [a for a in lim["agents"] if a["near"] or a["stopped"]]
+    for a in shown:
+        out.append(limit_line(a))
+    stopped = sum(1 for a in lim["agents"] if a["stopped"])
+    out.append(f"limits: {stopped} stopped, {len(shown) - stopped} near a limit"
+               + (f", {len(lim['problems'])} unreadable source(s)" if lim["problems"] else ""))
+    if lim["off"]:
+        out.append("limits off (agents/limits.off exists: nothing is counted or denied)")
+    if s.get("advisories"):
+        out.append("ADVISORY: " + "; ".join(s["advisories"]))
     out.append("ALERTS: " + ("; ".join(s["alerts"]) if s["alerts"] else "none"))
     return "\n".join(out)
 
@@ -345,11 +478,18 @@ def main() -> int:
     sn = sub.add_parser("snapshot")
     sn.add_argument("--json", action="store_true")
     w = sub.add_parser("watch")
+    for sp in (sn, w):
+        sp.add_argument("--store", default=str(DEFAULT_STORE),
+                        help="the store whose launch ledger and agent limits files are read")
+        sp.add_argument("--groups", default=str(DEFAULT_GROUPS),
+                        help="the lane-groups.conf to read registrations from")
     w.add_argument("--interval", type=int, default=300)
     w.add_argument("--until", type=int, default=7200, help="deadline in seconds (required bound)")
     w.add_argument("--log", default=str(REPO / "workflow" / "review-output" / "utilization.jsonl"))
     a = ap.parse_args()
-    state: dict = {}
+    global STORE, GROUPS_CONF
+    STORE, GROUPS_CONF = Path(a.store), Path(a.groups)
+    state: dict = {"advised": set()}
     if a.mode == "snapshot":
         s = sample(state)
         print(json.dumps(s, indent=1) if a.json else render(s))
@@ -360,11 +500,19 @@ def main() -> int:
         s = sample(state)
         with open(a.log, "a") as f:
             f.write(json.dumps(s) + "\n")
+        # D13: an advisory is said once when it first appears (digits normalised, so a moving
+        # load figure is the same advisory); only a STOP alert ends the watch
+        for adv in s["advisories"]:
+            key = re.sub(r"[\d.]+", "#", adv)
+            if key not in state["advised"]:
+                state["advised"].add(key)
+                print(f"advisory: {adv}", flush=True)
         if s["alerts"]:
             print(render(s))
             return 3
         if time.time() + a.interval > end:
-            print(f"utilization watch: no alert before the {a.until}s deadline; last sample:\n{render(s)}")
+            print(f"utilization watch: no stop alert before the {a.until}s deadline; "
+                  f"last sample:\n{render(s)}")
             return 0
         time.sleep(a.interval)
 

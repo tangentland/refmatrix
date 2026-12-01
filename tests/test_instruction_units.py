@@ -558,7 +558,9 @@ def _through_the_command(path: Path, unit, side: str, index: int, outcome, tmp_p
     the same call). `pass`: nothing, at the call and after it, from every dispatcher entry the
     render HAS: an event no unit's outcome lands on has no entry (D1, RED's trap 1, lead
     ruling 2026-11-26), so a deny-only project's call is never sent to a PostToolUse entry and
-    a `post` delivery still requires exactly one. A prefilter that under-matches
+    a `post` delivery still requires exactly one. Task 1m D8 (L403) amends it for PreToolUse:
+    that entry renders whenever PreToolUse is in the option (the agent limits step runs on it),
+    so a post-only project's PreToolUse entry exists and prints nothing for a main-session call. A prefilter that under-matches
     (AC-11) turns a `fire` into nothing. Kinds b3 does not dispatch (check, rule, skill) stop
     after the runner. task-I1.v (L284): ASK_VERIFIED is on, so an `ask` unit (`sample-ask`)
     compiles and goes through the command too (`permissionDecision: ask`)."""
@@ -597,9 +599,10 @@ def _through_the_command(path: Path, unit, side: str, index: int, outcome, tmp_p
     is_pre = env_in["hook_event_name"] == "PreToolUse"
 
     def every_entry(ev_in: dict) -> list:
-        """Every dispatcher entry the event renders for the call, fired; an event the render
-        leaves out (no unit's outcome lands on it: D1, RED's trap 1, lead ruling 2026-11-26)
-        delivers nothing and contributes nothing."""
+        """Every dispatcher entry the event renders for the call, fired; a PostToolUse event the
+        render leaves out (no unit's outcome lands on it: D1, RED's trap 1, lead ruling
+        2026-11-26) delivers nothing and contributes nothing. A PreToolUse entry always renders
+        (task 1m D8); for a main-session call it prints nothing (the limits step skips it)."""
         return [u.run_entry(hk["command"], root, ev_in, timeout=60)
                 for _e, hk in u.dispatch_hooks_of(hooks, ev_in["hook_event_name"], ev_in)]
 
@@ -984,8 +987,9 @@ _UNIT_ID = {"self-audit": "skill-self-audit", "spec-lessons": "skill-spec-lesson
 # work: each a change of the contract's shape (major).
 # row 1l (L413-L415, bug-456, bug-457): dispatch-red-green draws the RED/GREEN line (2.1.0),
 # its and mutation-loop's binds move to ch-builder (mutation-loop 1.1.0), self-audit drops the two
-# retired binds (2.0.1), bsd-pass's release pass runs before the cut (4.0.1).
-_SKILL_VERSION = {"bsd-pass": "4.0.1", "brief": "2.0.0", "self-audit": "2.0.1",
+# retired binds (2.0.1), bsd-pass's release pass runs before the cut (4.0.1); row 1m's
+# brief `limits:` line (2.1.0).
+_SKILL_VERSION = {"bsd-pass": "4.0.1", "brief": "2.1.0", "self-audit": "2.0.1",
                   "dispatch-red-green": "2.1.0", "mutation-loop": "1.1.0"}
 # units bumped since L241's 1.0.0: 0.89.1 changed these five units' frontmatter (the ask tags
 # and titles) at 1.0.0, and H1.c2's version guard (`test_hooks.py::test_template_versions`)

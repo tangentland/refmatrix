@@ -778,12 +778,21 @@ def _ours(have: bytes, pf, versions: "Versions") -> bool:
     return st.cls != LOCAL_EDIT
 
 
-def render(project_root: "Path | str", comp: Composition, *, strict: bool = True) -> Render:
+def render(project_root: "Path | str", comp: Composition, *, strict: bool = True,
+           option: "list[str] | tuple[str, ...] | None" = None) -> Render:
     """Every file of the composed project (D3). `strict` (the `--apply` path) raises
     ComposeRefused, `stacks.DetectionError` or `instructions.CompileRefused` before anything is
     written; `--check` passes strict=False and reads `refusals` and `compile_error` instead
-    (a failed detection always raises: nothing can be rendered without it)."""
+    (a failed detection always raises: nothing can be rendered without it).
+
+    task 1m D8: `option` is the `instructions` option the render is for (the recorded one when
+    None); the sidecar's PreToolUse line exists only when it lists PreToolUse."""
     from refmatrix import init_agents, instructions, stacks
+    from refmatrix.hooks import sidecar_events
+    try:
+        side_events = sidecar_events(Path(project_root), option)
+    except ValueError:
+        side_events = []        # an unreadable flags file: `--check` names it (check_all)
     project_root = Path(project_root)
     detection = stacks.detect(project_root, include=comp.include, exclude=comp.exclude,
                               known=known_stacks())
@@ -1025,7 +1034,7 @@ def render(project_root: "Path | str", comp: Composition, *, strict: bool = True
         rend.kinds[instructions.COMPILED_REL] = "compiled"
         # task-I1.b3 #d2: the dispatcher's prefilter sidecar, from the same compile, only when
         # some unit delivers on a tool event (merged with I1.c, 2026-11-27)
-        side = instructions.render_sidecar(rend.compiled)
+        side = instructions.render_sidecar(rend.compiled, side_events)
         if side is not None:
             rend.files[instructions.SIDECAR_REL] = side
             rend.kinds[instructions.SIDECAR_REL] = "generated"

@@ -152,7 +152,8 @@ _AC1_OPTIONS = {
     "only-precompact": dict(),
     "off": dict(),
     # task-I1.b3 D1 / RED's trap 1 (lead ruling 2026-11-26): a tool event's dispatcher entry
-    # renders only when a compiled unit's outcome lands on it.
+    # renders only when a compiled unit's outcome lands on it; task 1m D8 (L403): except
+    # PreToolUse, which renders whenever it is in the option.
     "tool-units-deny-gate": dict(),
     "tool-units-context": dict(),
     "tool-units-post-fallback": dict(),
@@ -169,15 +170,15 @@ _TOOL_UNITS = {"tool-units-deny-gate": ("sample-deny", "sample-gate", "sample-sk
 
 
 def _tool_entries_follow_the_units(option: str) -> None:
-    """task-I1.b3 D1 + RED's trap 1: with every b3 event in the option, after a real
-    `install-hooks --apply`, a project whose units deliver only at PreToolUse (deny, gate)
-    renders exactly one PreToolUse dispatcher entry and NO PostToolUse one. A project whose only
-    unit is a `context` inject with `fallback: post`: `tool-units-context` (task-I1.v, L284:
-    CONTEXT_VERIFIED on) renders exactly one PreToolUse entry and NO PostToolUse one;
-    `tool-units-post-fallback` (a release with the probes off) exactly one PostToolUse entry and
-    NO PreToolUse one.
-    Base (`902d4649`, CONTEXT_VERIFIED off): `tool-units-context` renders the PostToolUse entry
-    and no PreToolUse one."""
+    """task-I1.b3 D1 + RED's trap 1, as task 1m D8 amends it (L403): with every b3 event in the
+    option, after a real `install-hooks --apply`, a project whose units deliver only at
+    PreToolUse (deny, gate) renders exactly one PreToolUse dispatcher entry and NO PostToolUse
+    one. A project whose only unit is a `context` inject with `fallback: post`:
+    `tool-units-context` (task-I1.v, L284: CONTEXT_VERIFIED on) renders exactly one PreToolUse
+    entry and NO PostToolUse one; `tool-units-post-fallback` (a release with the probes off)
+    exactly one PostToolUse entry AND one PreToolUse one: the PreToolUse entry no longer follows
+    the units, it renders whenever PreToolUse is in the option (the agent limits step runs on
+    it). The PostToolUse entry still renders only when a unit's outcome lands on it."""
     from refmatrix import instructions
     root, proj = iu.sandbox()
     iu.install_local(proj, _TOOL_UNITS[option])
@@ -216,7 +217,9 @@ def _tool_entries_follow_the_units(option: str) -> None:
             f"rendered: {[hk['command'][-90:] for _e, hk in post]}")
         return
     assert not packaged, packaged                          # empty here (L303 (2))
-    want_pre, want_post = (1, 0) if option == "tool-units-context" else (0, 1)
+    # task 1m D8: PreToolUse in the option renders its entry whatever the units (the limits
+    # step); the post-fallback release has no PreToolUse unit and still gets one
+    want_pre, want_post = (1, 0) if option == "tool-units-context" else (1, 1)
     assert (len(pre), len(post)) == (want_pre, want_post), (
         f"D1/trap 1 ({option}): PreToolUse / PostToolUse dispatcher entries "
         f"{len(pre)} / {len(post)}, want {want_pre} / {want_post}")

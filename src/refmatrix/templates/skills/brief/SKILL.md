@@ -5,7 +5,7 @@ title: "brief: what a dispatch brief names before an agent starts"
 tags: [instruction-unit, skill, brief, dispatch]
 metadata:
   node_type: skill
-  version: 2.0.0
+  version: 2.1.0
 name: brief
 description: "Write an agent brief: a fixed template plus the task's delta, 40 lines or fewer; the kind of work, the clone, branch, base sha, what to read, the artifact, the hard rules, the orient-first step, and every ruling the agent needs."
 unit:
@@ -59,7 +59,12 @@ Before dispatching, the brief names:
 6. **Orient first:** a memory recall on the task, a context lookup on each named file, and a
    bug-registry search on the area, with the findings named in the report.
 7. **Every ruling it needs,** sent with the brief, not only written to the plan.
-8. **A time box,** and that it reports when done or when blocked.
+8. **A time box and the run limits,** and that it reports when done or when blocked. The
+   limits are one column-0 line in the brief, `limits: tool_calls=N commits=N lane_runs=N
+   active_min=N` (any subset; a key left out keeps its class default: build 400 / 30 / 12 /
+   180, review 300 / 10 / 6 / 120). At a limit the hook denies every tool but SendMessage and
+   the agent reports; the agent cannot edit its brief, and a raise is a `limits:` line the lead
+   writes below `## Amendments`.
 9. **The agent type and effort by role,** from the project's agent table (its profile or the
    brief overlay): a defined role for every dispatch; never a general-purpose agent where a
    role fits.

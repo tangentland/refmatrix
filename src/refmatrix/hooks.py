@@ -921,8 +921,9 @@ def _add_instruction_entries(block: dict, refmatrix_root: Path,
       units bind, L314 (5)): `_dispatch_cmd`, each
       rendered when its event is listed AND a compiled unit's outcome lands on it
       (`instructions.delivery_events`, RED's trap 1; a `context` unit's `post` fallback lands
-      on PostToolUse). It carries a Claude Code `timeout`; the dispatcher stops one second
-      inside it."""
+      on PostToolUse; task 1m D8: the PreToolUse entry always renders when listed, the agent
+      run limits step runs there). It carries a Claude Code `timeout`; the dispatcher stops
+      one second inside it."""
     events = parse_instruction_events(list(instructions) if instructions else None) or []
     hooks = block["hooks"]
     marker = HOOK_ENV + _baked_rmx(refmatrix_root, "focus hook --event compact-marker")
@@ -948,7 +949,9 @@ def _add_instruction_entries(block: dict, refmatrix_root: Path,
         # keeps no matcher (task-I1.b3 D1: the prefilter decides).
         matchers = instructions_mod.delivery_matchers(Path(refmatrix_root).parent) or {}
         for ev in tool_events:
-            if landing is not None and ev not in landing:
+            # task 1m D8: the PreToolUse entry is the agent run limits step's, so it renders
+            # whenever the option lists PreToolUse, whether or not a unit lands on it
+            if ev != "PreToolUse" and landing is not None and ev not in landing:
                 continue
             entry: dict = {"hooks": [{"type": "command",
                                       "command": _dispatch_cmd(refmatrix_root, ev),
@@ -1112,12 +1115,12 @@ def install(
         from refmatrix import compose
         comp = compose.load(project_root, roster)
         if comp is None:
-            artifacts = render_artifacts(project_root)
+            artifacts = render_artifacts(project_root, instructions or ())
             if apply:
                 compose.preflight(project_root, artifacts, artifact_kinds(artifacts),
                                   force=force)
         else:
-            composed = compose.render(project_root, comp)
+            composed = compose.render(project_root, comp, option=instructions or ())
             if apply:
                 # bsd-h1c1 r1 M2: refuse an unreadable or unwritable target before the git
                 # hooks and settings.json are written, not after
@@ -1308,6 +1311,17 @@ def recorded_instructions(project_root: Path) -> "list[str] | None":
         raise ValueError(f"{fp}: cannot read the recorded `instructions` option "
                          f"({type(e).__name__}: {e}); pass --instructions to set it") from e
     return parse_instruction_events(flags.get("instructions"))
+
+
+def sidecar_events(project_root: Path, instructions: "list[str] | tuple[str, ...] | None" = None
+                   ) -> "list[str]":
+    """The events the prefilter sidecar is rendered for (task 1m D8): `instructions` (the option
+    an install is applying) when given, else the one recorded in `.claude/rmx-hooks.json`; empty
+    when none. A recorded flags file that cannot be read raises `ValueError` naming it, as
+    `recorded_instructions` does: the install and `--check` legs say it."""
+    if instructions is not None:
+        return parse_instruction_events(list(instructions)) or []
+    return recorded_instructions(project_root) or []
 
 
 def _managed_entries(hooks: dict) -> "set[tuple[str, str, str]]":
@@ -1541,7 +1555,8 @@ def _git_hook_line(cls: str, **fields: str) -> str:
     return GIT_HOOK_LINES[cls].format(**fields)
 
 
-def render_artifacts(project_root: Path) -> "dict[str, bytes]":
+def render_artifacts(project_root: Path, option: "list[str] | tuple[str, ...] | None" = None
+                     ) -> "dict[str, bytes]":
     """{project-relative path: bytes} of every instruction artifact `--apply` writes: the
     packaged rules and skills, and `.claude/rmx-instructions.json` compiled from both layers.
     Raises `instructions.CompileRefused` (nothing is rendered) on a bad unit.
@@ -1549,11 +1564,15 @@ def render_artifacts(project_root: Path) -> "dict[str, bytes]":
     task-H1.c D3: in a composed project (a recorded `roster`) it is `compose.render`'s files:
     the rostered agents and commands, the selected packs and the rostered roles' cells, the
     overlay skills and the compiled file (`install` calls `compose.render` itself, for the
-    orphans and the detection lines that go with them)."""
+    orphans and the detection lines that go with them).
+
+    task 1m D8: `option` is the `instructions` option the render is for (the recorded one when
+    None); the sidecar's PreToolUse line exists only when it lists PreToolUse."""
     from refmatrix import compose, instructions
+    events = sidecar_events(project_root, option)
     comp = compose.load(project_root)
     if comp is not None:
-        return dict(compose.render(project_root, comp).files)
+        return dict(compose.render(project_root, comp, option=events).files)
     layers = instructions.load_layers(project_root)
     # task-H1.c D7: every installed copy carries the stamp of the release that wrote it
     out = {pf.installed: instructions.stamp_bytes(pf.data) for pf in layers.packaged
@@ -1561,7 +1580,7 @@ def render_artifacts(project_root: Path) -> "dict[str, bytes]":
     out[instructions.COMPILED_REL] = instructions.compile_layers(layers)
     # task-I1.b3 #d2: the dispatcher's prefilter sidecar, rendered from the same compile; only
     # when some unit delivers on a tool event (no file in a project with nothing to dispatch).
-    side = instructions.render_sidecar(out[instructions.COMPILED_REL])
+    side = instructions.render_sidecar(out[instructions.COMPILED_REL], events)
     if side is not None:
         out[instructions.SIDECAR_REL] = side
     return out
@@ -1875,7 +1894,11 @@ def check_sidecar(project_root: Path, compiled: bytes) -> "tuple[bool, list[str]
     from refmatrix import compose, instructions
     srel = instructions.SIDECAR_REL
     spath = Path(project_root) / srel
-    want_side = instructions.render_sidecar(compiled)
+    try:
+        events = sidecar_events(project_root)
+    except ValueError as e:
+        return False, [f"  unreadable {FLAGS_FILE}: {e}"]
+    want_side = instructions.render_sidecar(compiled, events)
     try:
         have_side = spath.read_bytes() if spath.exists() else None
     except OSError as e:
