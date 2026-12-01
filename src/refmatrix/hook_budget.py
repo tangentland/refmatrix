@@ -83,8 +83,8 @@ HOOK_COMMAND_CHANNELS: "dict[str, tuple[str, ...]]" = {
     "handoff_remind_cmd": ("handoff_remind",),
     "instruction_pre_cmd": ("instruction_pre",),
     "instruction_post_cmd": ("instruction_post",),
-    "recall_state_cmd": ("recall_state",),
     "compaction_nudge_cmd": ("compaction_nudge",),
+    "recall_state_cmd": ("recall_state",),
 }
 
 # The rmx producers on each event, with the share each would get under a PER-EVENT cap
