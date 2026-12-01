@@ -2125,7 +2125,8 @@ def _c408_project(kind: str):
     return root, proj
 
 
-@pytest.mark.parametrize("case", ["checks-on", "option-off", "init-then-instructions"])
+@pytest.mark.parametrize("case", ["checks-on", "option-off", "init-then-instructions",
+                                  "window-1", "window-1-stale-hook", "window-2-opt-in"])
 @pytest.mark.parametrize("kind", _C408_KINDS)
 def test_commit_msg_rendered_in_every_kind(kind, case):
     """AC-23 (bug-408, render) and AC-24 (check). With a check compiled (this checkout ships
@@ -2133,7 +2134,17 @@ def test_commit_msg_rendered_in_every_kind(kind, case):
     `COMMIT_MSG_HOOK` in each kind, and `--check` then demands exactly it: removed, `--check`
     exits 1 with the `missing` line. With the option off: no hook, and `--check` demands none.
     `init-then-instructions`: `rmx init`, then `--apply --instructions ...`, writes it too.
-    Before H1.c3 both composed kinds fail: no hook is written."""
+    Before H1.c3 both composed kinds fail: no hook is written.
+
+    bug-441 (window 1): the hook blocks commits on check failures, which is window 2's install
+    step, so it waits for the recorded `commit_msg` option (`--commit-msg`), default off.
+    `window-1`: checks compiled, instructions on, the option off -> no hook, `--check` clean.
+    `window-1-stale-hook`: a generated hook an earlier `--apply` wrote is removed by the next
+    one and `--check` is clean. `window-2-opt-in`: `--commit-msg` writes the hook, a plain
+    `--apply` keeps the recorded option and the hook, `--no-commit-msg` removes it."""
+    if case.startswith("window-"):
+        _bug441_window(kind, case)
+        return
     if case == "init-then-instructions" and kind != "uncomposed":
         root, proj = _iu.sandbox()
         _subprocess.run(["git", "init", "-q", str(proj)], check=True, capture_output=True,
@@ -2179,6 +2190,57 @@ def test_commit_msg_rendered_in_every_kind(kind, case):
     assert c.returncode == 1 and [ln for ln in out.splitlines()
                                   if ln.lstrip().startswith("missing") and "commit-msg" in ln], (
         f"bug-408: --check does not demand the commit-msg --apply renders ({kind}):\n{out}")
+
+
+def _bug441_window(kind: str, case: str) -> None:
+    root, proj = _c408_project(kind)
+    hook = _iu.commit_msg_hook(proj)
+
+    def clean_check(why: str):
+        c = _iu.check(root)
+        out = _iu.out_of(c)
+        assert c.returncode == 0 and not [
+            ln for ln in out.splitlines() if "commit-msg" in ln and ln.lstrip().startswith(
+                ("missing", "drift"))], f"bug-441: --check not clean {why} ({kind}):\n{out}"
+        return out
+
+    if case == "window-2-opt-in":
+        r = _iu.apply_checks(root, commit_msg=True)
+        assert r.returncode == 0, _iu.out_of(r)[-2000:]
+        assert hook.is_file() and hook.read_text() == hooks_mod.COMMIT_MSG_HOOK, (
+            f"bug-441: --commit-msg wrote no generated commit-msg hook ({kind})")
+        clean_check("with the window-2 option on")
+        r = _iu.apply_checks(root, commit_msg=None)  # no --commit-msg: the recorded option is kept
+        assert r.returncode == 0, _iu.out_of(r)[-2000:]
+        assert hook.is_file(), f"bug-441: a plain --apply dropped the recorded option ({kind})"
+        hook.unlink()
+        c = _iu.check(root)
+        assert c.returncode == 1 and _iu.lines_with(_iu.out_of(c), "missing", "commit-msg"), (
+            f"bug-441: --check does not demand the hook with the option on ({kind})")
+        r = _iu.apply_checks(root, commit_msg=None)     # the recorded option rewrites it
+        assert hook.is_file(), _iu.out_of(r)[-2000:]
+        r = _iu.apply_checks(root, commit_msg=False)
+        assert r.returncode == 0 and not hook.exists(), (
+            f"bug-441: --no-commit-msg left the hook ({kind}):\n{_iu.out_of(r)[-2000:]}")
+        clean_check("after --no-commit-msg")
+        return
+    if case == "window-1-stale-hook":
+        # what H1.c3 (an earlier --apply) left in a checkout: the generated hook, marker and all
+        r = _iu.apply_checks(root, commit_msg=None)
+        assert r.returncode == 0, _iu.out_of(r)[-2000:]
+        hook.write_text(hooks_mod.COMMIT_MSG_HOOK)
+        hook.chmod(0o755)
+        r = _iu.apply_checks(root, commit_msg=None)
+        assert r.returncode == 0, _iu.out_of(r)[-2000:]
+        assert not hook.exists(), (
+            f"bug-441: --apply left the blocking commit-msg hook in a window-1 checkout ({kind})")
+        clean_check("after the stale hook was removed")
+        return
+    r = _iu.apply_checks(root, commit_msg=None)     # window 1: checks compiled, option on
+    assert r.returncode == 0, _iu.out_of(r)[-2000:]
+    assert not hook.exists(), (
+        f"bug-441: --apply wrote the blocking commit-msg hook in a window-1 checkout ({kind})")
+    clean_check("in window 1")
 
 
 def _commit_msg_rule_problems(src: str) -> "list[str]":
