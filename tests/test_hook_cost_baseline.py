@@ -329,6 +329,12 @@ def _report(tmp_path: Path, log: Path, *, harness_json: Path | None = None, out:
     return subprocess.run(cmd, env=_env(), capture_output=True, text=True, timeout=120)
 
 
+def _report_json(tmp_path: Path, log: Path, **kw) -> dict:
+    r = _report(tmp_path, log, **kw)
+    assert r.returncode == 0, r.stdout + r.stderr
+    return json.loads(r.stdout)
+
+
 def _entries() -> list[dict]:
     def e(event, key, median, matcher=None):
         return {"event": event, "matcher": matcher, "key": key, "median_ms": median,
@@ -369,9 +375,7 @@ def test_counts_per_prompt_are_exact_over_two_interleaved_sessions(tmp_path):
     per-prompt run count of each hook command (p50 and p95 over the 20 prompts, p95 the nearest rank)
     and the tool calls per prompt are exact; a prompt is a `focus hook --event input` row."""
     log, _ = _interleaved_log(tmp_path)
-    r = _report(tmp_path, log)
-    assert r.returncode == 0, r.stdout + r.stderr
-    res = json.loads(r.stdout)
+    res = _report_json(tmp_path, log)
     tools = TOOLS_A + TOOLS_B
     assert res["prompts"] == 20
     assert res["tool_calls"] == {"p50": statistics.median(tools), "p95": _p(tools, 0.95)}
@@ -391,7 +395,7 @@ def test_rows_that_are_not_counted_are_counted_as_excluded_never_dropped_silentl
     window, a row before its session's first prompt and a non-hook row each land in a named excluded
     count, and every non-blank line is accounted for exactly once."""
     log, meta = _interleaved_log(tmp_path)
-    res = json.loads(_report(tmp_path, log).stdout)
+    res = _report_json(tmp_path, log)
     assert res["excluded"] == {"no_session": 3, "unparseable": 1, "outside_window": 2,
                                "before_first_prompt": 2, "not_hook": 4}
     assert res["rows_read"] == meta["rows_read"]
@@ -405,7 +409,7 @@ def test_wait_per_event_is_its_longest_command_and_the_sum_is_printed_beside_it(
     with no row (key null) runs once per prompt on a prompt event and once per tool call on a tool
     event; a SessionStart command adds nothing per prompt; a logged key with no timing is named."""
     log, _ = _interleaved_log(tmp_path)
-    res = json.loads(_report(tmp_path, log, harness_json=_harness_json(tmp_path)).stdout)
+    res = _report_json(tmp_path, log, harness_json=_harness_json(tmp_path))
     tools = TOOLS_A + TOOLS_B
     wait = [100.0 + 10.0 * k for k in tools]       # UPS: max(100, 80, 20, 30); PreToolUse: max(10k, 5k)
     total = [230.0 + 15.0 * k for k in tools]      # 100 + 80 + 20 + 30, plus 10k + 5k
