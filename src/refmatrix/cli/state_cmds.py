@@ -447,8 +447,7 @@ def _precompact_bridge(root: Path, session: "str | None", memdir: Path, *, tag: 
         return None
     target = (saved or {}).get("target") or "the save-state file"
     click.echo(f"{tag}: memory bridge not started: {cause}. {target} is on disk; the next "
-               f"SessionStart catch-up or `rmx ingest-gmd --as-memory {memdir}` brings it into "
-               f"the store.", err=True)
+               f"SessionStart catch-up brings {memdir} into the store.", err=True)
     _handoff.record_precompact_bridge(root, session, job=None, cause=cause)
     return cause
 
@@ -585,11 +584,13 @@ def recall_state(session, memory_dir, as_json, max_bytes, handoff_file, focus_to
         # task 1k D8/D9: the plain report is the WHOLE recall-state, the handoff file's text
         # (its head says the source rule of the session's last handoff); --json and
         # --max-bytes stay the verb's structured and budgeted forms.
-        whole = not as_json and max_bytes is None
-        rep = _verbs.recall_state_report(root, session=session,
-                                         memory_dir=str(memory_dir) if memory_dir else None,
-                                         max_bytes=max_bytes, whole=whole,
-                                         focus_top=focus_top)
+        mdir = str(memory_dir) if memory_dir else None
+        if not as_json and max_bytes is None:
+            rep = _verbs.recall_state_report(root, session=session, memory_dir=mdir,
+                                             whole=True, focus_top=focus_top)
+        else:
+            rep = _verbs.recall_state(root, session=session, memory_dir=mdir,
+                                      max_bytes=max_bytes)
         if as_json:
             import json as _json
             out, nl = _json.dumps(rep, default=str, indent=2), True

@@ -315,6 +315,10 @@
       {
         "sha": "a2859e242d42215c5013a2d7d759678061f4c5f44f4ec39b96497f7ab18d4efd",
         "version": "1.0.0"
+      },
+      {
+        "sha": "b08d3bf1bd407941bade5346e52861a820db4ad9643443f68d569e533139e717",
+        "version": "1.1.0"
       }
     ],
     "commands/return.md": [
@@ -335,6 +339,10 @@
       {
         "sha": "4f3b9885e1f8796269c999540def56b343aea8badd22ba1d9c6c028ac19ba9c0",
         "version": "1.0.0"
+      },
+      {
+        "sha": "87abb7549a63e53c0e12a8ca0f62117f7c8ee0da0dac2d451fa0c47529be0826",
+        "version": "1.1.0"
       }
     ],
     "commands/stash-list.md": [

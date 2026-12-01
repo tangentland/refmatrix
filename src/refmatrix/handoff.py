@@ -2117,8 +2117,8 @@ def handoff_pointer(written: dict, *, source: str, savestate: "dict | None",
     if bridge_cause:
         lines.append(_clip(" ".join(f"The memory bridge PreCompact starts was refused: "
                                     f"{bridge_cause}; the save-state file is on disk, and the "
-                                    f"next catch-up or `rmx ingest-gmd --as-memory` brings it "
-                                    f"into the store.".split()), 700))
+                                    f"next SessionStart catch-up brings it into the "
+                                    f"store.".split()), 700))
     room = cap - _nbytes("\n".join(lines) + "\n") - 1
     if savestate:
         lines.extend(goal_pointer_lines(savestate.get("active_goal"), savestate.get("id") or "?",
@@ -2899,8 +2899,7 @@ def bridge_state(root: Path, memdir: Path, daemon_up: bool) -> dict:
     from refmatrix import daemon as daemon_mod
     if not daemon_up:
         return {"note": "the daemon is not running, so no bridge job can be read; the next "
-                        "SessionStart catch-up or `rmx ingest-gmd --as-memory` brings the "
-                        "memory files in"}
+                        "SessionStart catch-up brings the memory files in"}
     try:
         r = daemon_mod.call(root, "ingest_gmd_status", {}, timeout=2.0, retries=0)
     except Exception as e:  # noqa: BLE001 -- said in the block
@@ -3072,10 +3071,12 @@ def session_start_pack(root: Path, session: "str | None" = None) -> dict:
     return {"text": r.stdout if r.stdout.endswith("\n") else r.stdout + "\n"}
 
 
-def focus_context_lines(fres: dict, top: int) -> "list[str]":
+def focus_context_lines(fres: dict, top: int, *, milestones: bool = True) -> "list[str]":
     """`rmx focus context`'s lines as rich markup, from the verb's `context` result (the ONE
     renderer: the command prints them, the handoff file's focus block (D9 10) fits their plain
-    text). Empty when the graph has no node."""
+    text). Empty when the graph has no node. `milestones=False` (the handoff file) leaves out
+    the git milestones: the STM digest below it lists them, one line per sha (bug-318 G2), and
+    a line said twice in one handoff is paid twice."""
     from rich.markup import escape as _esc
     g = fres["graph"]
     nodes = _ss_clean_focus(g["nodes"], limit=top)
@@ -3096,7 +3097,7 @@ def focus_context_lines(fres: dict, top: int) -> "list[str]":
             dim = "" if k == "input" else "[dim]"
             undim = "" if k == "input" else "[/]"
             lines.append(f"  {mark} {dim}{_esc(d['terse'][:84])}{undim} [dim]L{d['line']}[/]")
-    gits = fres.get("milestones") or []
+    gits = (fres.get("milestones") or []) if milestones else []
     if gits:
         lines.append("[bold]milestones[/] [dim](git)[/]")
         for m in gits[-6:]:
@@ -3138,7 +3139,7 @@ def focus_block(s, *, top: int = FOCUS_TOP) -> str:
     channel's bytes; a graph with no node is its header and one line."""
     from refmatrix import verbs
     fres = verbs._focus_context(s, top=max(top * 3, 30))
-    lines = focus_context_lines(fres, top)
+    lines = focus_context_lines(fres, top, milestones=False)
     if not lines:
         return (f"focus · {fres['graph'].get('events', 0)} events · session {s.session}\n"
                 f"  no focus yet\n")

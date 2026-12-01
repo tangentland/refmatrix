@@ -63,13 +63,13 @@ CHANNEL_BUDGET_BYTES: "dict[str, int]" = {
     # pointer line and a `dropped_bytes` ledger row (`instructions.pack`).
     "instruction_pre": 6_000,
     "instruction_post": 4_000,
-    # R11 (rev 6): `rmx recall-state --max-bytes N` on SessionStart compact|clear|resume, own
-    # command (task 1k D7, L395). Since 1k D10 it is also the pointer block's bound.
-    "recall_state": 9_000,
     # task 1k D3/D6 (L393, L396): `rmx handoff nudge` on PostToolUse and UserPromptSubmit, ONE
     # line telling the lead to run /save-state (no commit, no deploy) before the auto-compact
     # point. 512 B holds the line with both numbers and the rule; it fires once per crossing.
     "compaction_nudge": 512,
+    # R11 (rev 6): `rmx recall-state --max-bytes N` on SessionStart compact|clear|resume, own
+    # command (task 1k D7, L395). Since 1k D10 it is also the pointer block's bound.
+    "recall_state": 9_000,
 }
 
 # Which channels write into ONE generated hook command (hooks._claude_hook_block). A command's

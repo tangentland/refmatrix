@@ -1207,18 +1207,22 @@ _UNTABLED_HINTS = {
         "partition_merge", "partition_rename", "rebuild", "repair_index", "replica_audit"),
     "cli/daemon_cmds.py": ("_respawn", "_verify_relaunch", "daemon_launchctl_install",
         "daemon_restart", "daemon_start", "daemon_status", "render_derive_warning"),
-    "cli/focus_cmds.py": ("_file_under_active_subject", "focus_context", "focus_subject",
+    # task 1k: `focus_context`'s render moved to `handoff.focus_context_lines` /
+    # `fit_focus_lines` (one renderer for the command and the handoff file's focus block)
+    "cli/focus_cmds.py": ("_file_under_active_subject", "focus_subject",
         "focus_subjects", "focus_summarize"),
     "cli/graph_cmds.py": ("canon_find", "canon_siblings", "coref_link_cmd"),
     "cli/grep_cmds.py": ("grep",),
     "cli/hub_cmds.py": ("_require_hub", "_trailer", "curator_scan", "curator_status", "hub_pause",
         "hub_start", "hub_status"),
-    "cli/ingest_cmds.py": ("_bail", "_sync_stale", "import_", "ingest_gmd"),
+    # task 1k D1: `start_bridge_job` holds the `--detach` refusal `ingest_gmd` printed (moved)
+    "cli/ingest_cmds.py": ("_bail", "_sync_stale", "import_", "ingest_gmd", "start_bridge_job"),
     "cli/memory_cmds.py": ("memory_compile", "memory_get", "memory_recall", "memory_sync_disk"),
     "cli/query_cmds.py": ("describe",),
     "cli/search_cmds.py": ("context",),
     "cli/session_cmds.py": ("session_launchctl_install",),
-    "cli/state_cmds.py": ("_precompact_hook", "recall_state", "save_state"),
+    # task 1k: `_precompact_hook`'s deferral line no longer names a command (dropped)
+    "cli/state_cmds.py": ("recall_state", "save_state"),
     "cli/vectors_cmds.py": ("embed_cmd",),
     "compose.py": ("__init__",),
     "consolidate.py": ("render_gmd",),
@@ -1226,7 +1230,8 @@ _UNTABLED_HINTS = {
     "daemon.py": ("_op_partition_merge", "_op_replica_merge", "_refuse_filesystem_ingest",
         "refuse_unsupervised_start", "spawn_daemon_subprocess"),
     "duckdb_catalog.py": ("CATALOG_DDL",),
-    "handoff.py": ("_focus_digest", "_latest_savestate", "_ss_index_graph"),  # 26.7, merged before this ratchet
+    "handoff.py": ("_focus_digest", "_latest_savestate", "_ss_index_graph",  # 26.7, merged before this ratchet
+        "fit_focus_lines", "focus_context_lines"),  # task 1k: moved from focus_cmds.focus_context
     "hooks.py": ("AGENT_BASHRC_SECTION", "CLAUDE_BRIEFING"),
     "hub.py": ("run",),
     "ingest.py": ("ingest_path",),

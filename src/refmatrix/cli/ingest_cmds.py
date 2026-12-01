@@ -1125,7 +1125,15 @@ def start_bridge_job(root: Path, targets: "list[Path]", *, budget_s: float,
     if partition_of is not None:
         partition = partition_of(timeout=left(10.0))
     elif as_memory and not _cli._partition_override and not os.environ.get("RMX_PARTITION"):
-        partition = _cli._memory_partition_default(timeout=left(10.0))
+        # The memory partition, or no job: PreCompact's bridge (no `partition_of`) never falls
+        # back to the project partition on a failed probe the way the CLI's resolver does
+        # (`_memory_partition_default`), since a job started there would file the memory rows
+        # where recall does not look (and the fallback's warning read as a failure, 1k build).
+        from refmatrix import verbs as _verbs
+        try:
+            partition = _verbs.memory_partition(root, timeout=left(10.0))
+        except _verbs.VerbError as e:
+            raise BridgeStartRefused(f"the memory partition could not be resolved ({e})") from e
     else:
         partition = _cli._resolve_partition()
     op_args = {"targets": [str(p) for p in targets], "verbose": verbose,

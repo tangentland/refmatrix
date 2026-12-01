@@ -4,7 +4,7 @@ argument-hint: "[optional one-line headline for this session]"
 allowed-tools: [Bash, Read, Write, Edit, Grep, Glob]
 model: inherit
 metadata:
-  version: 1.0.0
+  version: 1.1.0
 ---
 
 # Save State

@@ -1704,7 +1704,8 @@ def _ups_budget_of(cmd: str) -> "int | None":
         return s.command_budget("scan_cmd")
     for needle, chan in (("rmx focus hook --event input", "focus_input"),
                          ("rmx memory recall --stdin-json", "prompt_recall"),
-                         ("rmx handoff remind", "handoff_remind")):
+                         ("rmx handoff remind", "handoff_remind"),
+                         ("rmx handoff nudge", "compaction_nudge")):
         if needle in cmd:
             return hb.budget(chan) if chan in hb.CHANNEL_BUDGET_BYTES else None
     return None
@@ -1725,8 +1726,9 @@ def test_ac12_each_user_prompt_submit_command_within_its_command_budget(fx):
     handed off first (the generated compact|clear `recall-state` entry, source clear) and the
     prompt is that session's: its one line names the longest real path under this short root.
     The gate is lifted afterwards through the generated PostToolUse Read hook, so the module's
-    other tests see no pending handoff. Must-fail case: a 5th, unbudgeted command has no
-    budget. cbbe9e3f: `hook_budget` has no `handoff_remind` channel."""
+    other tests see no pending handoff. Must-fail case: a 6th, unbudgeted command has no
+    budget. cbbe9e3f: `hook_budget` has no `handoff_remind` channel. Task 1k D3: the early
+    save-state nudge is the 5th command, against its own `compaction_nudge` channel."""
     (_m, rs_cmd), = [(m, c) for _e, m, c in h.hook_entries(fx.root, "SessionStart")
                      if "recall-state" in c]
     r = s.run_cmd(fx, rs_cmd, env_in=s.envelope("", session=_REMIND_SESSION,
@@ -1740,7 +1742,7 @@ def test_ac12_each_user_prompt_submit_command_within_its_command_budget(fx):
         for _ev, _m2, cmd in h.hook_entries(fx.root, "UserPromptSubmit"):
             rr = s.run_cmd(fx, cmd, env_in=s.envelope(QUESTION, session=_REMIND_SESSION))
             got[cmd] = rr.stdout
-        assert len(got) == 4, [s.after_env(c)[:50] for c in got]
+        assert len(got) == 5, [s.after_env(c)[:50] for c in got]
         reminder = [out for c, out in got.items() if "rmx handoff remind" in c]
         assert len(reminder) == 1 and path.encode() in reminder[0], (
             "fixture: the reminder did not fire for the handed-off session", reminder)
