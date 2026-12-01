@@ -624,23 +624,27 @@ def test_sync_flush_against_a_held_writer_raises_busy_and_opens_no_catalog():
     """AC-4 (R6). `rmx_sync(action="flush")` on a REAL daemon whose writer lock the test holds
     raises `VerbBusyError` within its (test-sized) `timeout`, never falls back to an in-process
     flush, and leaves every catalog file as it was. The `enqueue` action appends to
-    `dirty.queue` and needs no daemon. HEAD: no `rmx_sync` verb."""
+    `dirty.queue` (no catalog is opened). HEAD: no `rmx_sync` verb (the daemon, the hold and the
+    catalog snapshot run first and are the fixture's proof)."""
     from refmatrix import verbs
     from tests.held_writer import HeldWriterDaemon
     root = Path(os.environ["REFMATRIX_ROOT"])
     (root / "dirty.queue").unlink(missing_ok=True)
-    sync_verb = verbs.VERBS["rmx_sync"]
-    out = sync_verb.run(root, {"action": "enqueue", "files": ["a/queued-24-2a.py"]})
-    assert isinstance(out, dict), out
-    assert "a/queued-24-2a.py" in (root / "dirty.queue").read_text(), "enqueue wrote no queue line"
+
+    def sync(**args):
+        return verbs.VERBS["rmx_sync"].run(root, args)
     with HeldWriterDaemon(root, flush_s=3600) as hd:
         before = {p.name: p.stat().st_mtime_ns for p in root.glob("catalog*")}
         hd.hold()
+        assert hd.is_held() and before, f"fixture: the writer is not held or no catalog: {before}"
         t0 = time.monotonic()
         with pytest.raises(verbs.VerbBusyError):
-            sync_verb.run(root, {"action": "flush", "timeout": 1.0})
+            sync(action="flush", timeout=1.0)
         assert time.monotonic() - t0 < 30, "the flush sat out a production timeout"
         assert hd.is_held() and hd.proc.poll() is None
         after = {p.name: p.stat().st_mtime_ns for p in root.glob("catalog*")}
         assert after == before, f"a catalog file changed while the writer was held: {before} {after}"
         hd.release()
+        out = sync(action="enqueue", files=["a/queued-24-2a.py"])
+        assert isinstance(out, dict), out
+        assert "a/queued-24-2a.py" in (root / "dirty.queue").read_text(), "enqueue wrote no line"

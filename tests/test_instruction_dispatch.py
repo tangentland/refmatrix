@@ -1396,31 +1396,34 @@ def test_rules_fire_verb_returns_the_decision_the_cli_prints_for_every_fixture(t
     decided call (the fixture set is not vacuous). HEAD: no `rmx_rules_fire` verb."""
     from refmatrix import instructions, verbs
     root, proj, _hooks = _setup(*_DISPATCH_UNITS)
-    seen_decisions = 0
+    cases = []
     for uid, side, i, fx in _dispatch_fixtures():
         state = tmp_path / f"{uid}-{side}-{i}"
         state.mkdir()
         if "repo" in fx or "store" in fx:
             instructions._build_state(state, fx)
-        env_in = dict(fx["envelope"], cwd=str(state))
-        results = {}
-        for path in ("cli", "verb"):
-            env_p = dict(env_in, session_id=f"{S}-{uid}-{side}-{i}-{path}")
-            before = len(_ledger(root))
-            if path == "cli":
-                r = h.run_rmx(["rules", "fire", "--event", "PreToolUse"], root=root, cwd=proj,
-                              input=json.dumps(env_p), timeout=120)
-                assert r.returncode == 0, f"{uid} {side}[{i}]: rc={r.returncode} {r.stderr[-500:]}"
-                got = _decision_of_stdout(r.stdout.encode())
-            else:
-                res = verbs.VERBS["rmx_rules_fire"].run(
-                    root, {"event": "PreToolUse", "session": env_p["session_id"],
-                           "envelope": env_p})
-                assert isinstance(res["units"], list), res
-                got = {"decision": res["decision"], "reason": res["reason"] or None,
-                       "context": res["context"] or None}
-            rows = [(r_.get("unit"), r_.get("outcome")) for r_ in _ledger(root)[before:]]
-            results[path] = (got, sorted(rows, key=str))
-        assert results["verb"] == results["cli"], f"{uid} {side}[{i}]: verb != CLI"
-        seen_decisions += bool(results["cli"][0]["decision"] or results["cli"][0]["context"])
-    assert seen_decisions, "fixture: no dispatch fixture produced a decision"
+        cases.append((f"{uid} {side}[{i}]", dict(fx["envelope"], cwd=str(state))))
+
+    def ledger_rows_since(before: int) -> list:
+        return sorted(((r_.get("unit"), r_.get("outcome")) for r_ in _ledger(root)[before:]),
+                      key=str)
+    # The CLI's answer for every fixture first (the control, which runs at HEAD).
+    cli = {}
+    for label, env_in in cases:
+        env_p = dict(env_in, session_id=f"{S}-{label.replace(' ', '-')}-cli")
+        before = len(_ledger(root))
+        r = h.run_rmx(["rules", "fire", "--event", "PreToolUse"], root=root, cwd=proj,
+                      input=json.dumps(env_p), timeout=120)
+        assert r.returncode == 0, f"{label}: rc={r.returncode} {r.stderr[-500:]}"
+        cli[label] = (_decision_of_stdout(r.stdout.encode()), ledger_rows_since(before))
+    assert any(d["decision"] or d["context"] for d, _rows in cli.values()), (
+        "fixture: no dispatch fixture produced a decision")
+    for label, env_in in cases:
+        env_p = dict(env_in, session_id=f"{S}-{label.replace(' ', '-')}-verb")
+        before = len(_ledger(root))
+        res = verbs.VERBS["rmx_rules_fire"].run(
+            root, {"event": "PreToolUse", "session": env_p["session_id"], "envelope": env_p})
+        assert isinstance(res["units"], list), res
+        got = {"decision": res["decision"], "reason": res["reason"] or None,
+               "context": res["context"] or None}
+        assert (got, ledger_rows_since(before)) == cli[label], f"{label}: verb != CLI"
