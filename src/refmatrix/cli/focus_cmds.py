@@ -271,84 +271,65 @@ def focus_summarize(session, promote, is_global, timeout):
     `QUEUED_WRITE_MSG` are printed and the exit is 0; the daemon applies it on its next drain.
     Absent still refuses (exit 1, no spool entry); refused, undiallable and an enqueue that
     fails stay loud (exit 1 with the cause)."""
-    import time as _time
-    # The deadline FIRST, before any probe (R11.4, round 12 m5): the probe's cost comes out
-    # of --timeout, so the dial's budget is what is really left.
-    deadline = _time.monotonic() + float(timeout)
-    s = _stm(session, prefer_latest=True)
-    digest = _focus_digest(s)
-    if not promote:
-        click.echo(digest)
-        return
-    import re as _re
-    slug = _re.sub(r"[^A-Za-z0-9]+", "", s.session)[:12] or "default"
-    name = f"focus_summary_{slug}"
-    args = {"name": name, "content": digest, "mtype": "session/digest",
-            "tags": [f"session:{s.session}", "summary"],
-            "metadata": {"title": f"Session summary {s.session[:8]}"},
-            "protected": False}
-    if is_global:
-        # THE global write path, under --timeout (task 3.6 #r11-amend, ch-bsd
-        # plan-3 r11 #obs-summarize-global, 2026-10-19): this called
-        # `hub.global_call` directly — unbudgeted (60 s x 3) under a hook that
-        # promises --timeout, and bypassing `verbs.global_write`'s up / busy /
-        # absent classification (an absent global daemon is started inside the
-        # budget, a held one is busy, never spawned over). The global legs are
-        # outside the hook-writes queue (R11 non-goal).
-        from refmatrix import verbs as _verbs
-        try:
-            res = _verbs.global_write("memory_add", args, timeout=float(timeout))
-        except _verbs.VerbError as e:
+    # Task 24.2a R7: the body is the `rmx_focus` action `summarize`; this command maps its
+    # options to it and renders the answer (the words below are this command's, the verb raises
+    # typed errors and returns data).
+    from refmatrix import verbs as _verbs
+    try:
+        res = _verbs.focus(_cli._root(), action="summarize", session=session, promote=promote,
+                           global_=is_global, timeout=float(timeout),
+                           partition=_cli._resolve_partition())
+    except _verbs.SessionUnresolved as e:
+        click.echo(f"rmx: {e}", err=True)
+        raise SystemExit(2)
+    except _verbs.VerbAbsentError as e:
+        if is_global:
             raise click.ClickException(
                 f"promote --global: {e} — the next PreCompact / save-state promote "
                 f"catches up") from e
-        eid = res.get("id")
-    else:
-        from refmatrix import verbs as _verbs
-        root = _cli._root()
-        # The authoring time, stamped into the ONE payload the dial and the queued entry
-        # share (R11.3 item 2): whichever lands second is skipped by `add_memory`'s guard.
-        args["updated_at"] = _time.time()
-        subj = s.get_subject()
-        label = (subj.get("label") or subj.get("subject")) if subj else None
-        try:
-            res = _verbs._write_or_local(
-                root, "memory_add", args, timeout=float(timeout), local=None,
-                partition=_cli._resolve_partition(), queue=_verbs.HOOK_WRITES_QUEUE,
-                deadline=deadline, subject=label, origin="stop-hook")
-        except _verbs.VerbAbsentError as e:
-            # Store-through-daemon (constitution VII): the Stop hook runs
-            # this every turn; opening the active slot from a CLI process
-            # while a daemon may hold it is how the 2026-09-14 lock crashes
-            # started. Refuse loudly instead (plan-2 Q4). An absent daemon
-            # will not drain a queue either, so nothing is queued.
-            raise click.ClickException(
-                f"daemon not running for {root} — `focus summarize --promote` "
-                f"writes durable memory through the daemon; start it "
-                f"(`rmx daemon start`) or run `rmx focus summarize` without "
-                f"--promote to print the digest only") from e
-        except _verbs.VerbError as e:
-            # Refused, undiallable, or a spool that could not take the entry: worded by
-            # the verb (the transport classifier / the enqueue), never a queued success.
-            raise click.ClickException(
-                f"promote: {e} — the next PreCompact / save-state promote "
-                f"catches up") from e
-        if res.get("queued"):
-            # Plain echo, not rich: the name and the message carry no markup to parse.
-            # The subject filing rides in the entry; nothing else to do this turn.
-            click.echo(f"queued: {res['queued']}")
-            click.echo(_verbs.QUEUED_WRITE_MSG.format(name=res["queued"]))
-            return
-        eid = res.get("id")
+        # Store-through-daemon (constitution VII): the Stop hook runs this every turn; opening
+        # the active slot from a CLI process while a daemon may hold it is how the 2026-09-14
+        # lock crashes started. Refuse loudly instead (plan-2 Q4). An absent daemon will not
+        # drain a queue either, so nothing is queued.
+        raise click.ClickException(
+            f"daemon not running for {_cli._root()} — `focus summarize --promote` "
+            f"writes durable memory through the daemon; start it "
+            f"(`rmx daemon start`) or run `rmx focus summarize` without "
+            f"--promote to print the digest only") from e
+    except _verbs.VerbError as e:
+        # Refused, undiallable, or a spool that could not take the entry: worded by the verb
+        # (the transport classifier / the enqueue), never a queued success.
+        what = "promote --global" if is_global else "promote"
+        raise click.ClickException(
+            f"{what}: {e} — the next PreCompact / save-state promote catches up") from e
+    if not promote:
+        click.echo(res["digest"])
+        return
+    name = res["name"]
+    if res.get("queued"):
+        # Plain echo, not rich: the name and the message carry no markup to parse.
+        click.echo(f"queued: {res['queued']}")
+        click.echo(_verbs.QUEUED_WRITE_MSG.format(name=res["queued"]))
+        return
+    eid = res.get("id")
     _cli.console.print(f"[green]promoted[/] {name} (id={eid}) — recall with "
                   f"`rmx memory recall summary` or `rmx context {name}`")
     if not is_global:
-        # ONE deadline covers the whole hook path — the subject filing is two
-        # more daemon calls and each gets only what is left of --timeout
-        # (bsd-plan2-r3 #b-1: 180 s with a subject set; r4 #m-3: additive
-        # per-call budgets were up to 3 x --timeout).
-        _file_under_active_subject(s, eid, timeout=float(timeout), retries=0,
-                                   daemon_up=True, deadline=deadline)
+        fe = res.get("filing_error")
+        if fe:
+            # A failure is loud (ClickException), never a quiet `pass` — the promote already
+            # landed and the operator must know the subject index does not reach it. A daemon
+            # REFUSAL is named as such; only a timeout is "not confirmed" (bsd-plan2-r4 #m-4).
+            if fe["kind"] == "refused":
+                raise click.ClickException(
+                    f"promoted id={fe['id']} but the daemon refused the subject filing "
+                    f"under {fe['label']!r}: {fe['message']} — `rmx focus subject` to inspect")
+            raise click.ClickException(
+                f"promoted id={fe['id']} but subject filing under {fe['label']!r}: "
+                f"{fe['message']} — `rmx focus subject` / `rmx memory recall --subject "
+                f"{fe['label']}` to verify")
+        if res.get("subject"):
+            _cli.console.print(f"[dim]  filed under subject {res['subject']}[/]")
 
 
 def _file_under_active_subject(s, leaf_eid: "int | None", *,
@@ -719,223 +700,21 @@ def focus_size(session):
                   f"session={s.session}  (set RMX_STM_SIZE to change)")
 
 
-def _last_assistant_text(transcript_path: str) -> str:
-    """Extract the most recent assistant message text from a Claude Code
-    transcript JSONL. Each line is `{type, message:{role, content:[...]}}`;
-    we want the last `type==assistant` with text blocks (tool-only turns are
-    skipped). Returns collapsed whitespace, '' on any failure."""
-    import re as _re
-    try:
-        lines = Path(transcript_path).read_text().splitlines()
-    except OSError:
-        return ""
-    for ln in reversed(lines):
-        try:
-            d = json.loads(ln)
-        except json.JSONDecodeError:
-            continue
-        if d.get("type") != "assistant":
-            continue
-        msg = d.get("message")
-        content = msg.get("content") if isinstance(msg, dict) else None
-        if isinstance(content, str):
-            text = content
-        elif isinstance(content, list):
-            text = " ".join(b.get("text", "") for b in content
-                            if isinstance(b, dict) and b.get("type") == "text")
-        else:
-            text = ""
-        text = _re.sub(r"\s+", " ", text).strip()
-        if text:
-            return text
-    return ""
-
-
-_CONTENT_VERBS = ("commit", "merge", "cherry-pick", "revert")
-
-
-def _git_ref_sig(repo: str) -> str:
-    """HEAD plus every ref, as one string: it changes iff a commit, merge, reset, checkout,
-    tag, pull or push moved something. RAISES when the state cannot be read (git missing, a
-    timeout, not a repo): the caller records that, it never means "nothing moved"."""
-    import hashlib
-    import subprocess
-    h = subprocess.run(["git", "-C", repo, "rev-parse", "HEAD"], capture_output=True,
-                       text=True, timeout=5)
-    refs = subprocess.run(["git", "-C", repo, "for-each-ref"], capture_output=True,
-                          text=True, timeout=5)
-    if h.returncode or refs.returncode or not h.stdout.strip():
-        raise RuntimeError(f"git exit {h.returncode}/{refs.returncode} in {repo}")
-    return f"{h.stdout.strip()}:{hashlib.sha1(refs.stdout.encode()).hexdigest()[:12]}"
-
-
-def _git_head_line(repo: str) -> str:
-    """`<short-sha> <subject>` of HEAD, read from git, never from a command's output.
-    RAISES when it cannot be read."""
-    import subprocess
-    r = subprocess.run(["git", "-C", repo, "log", "-1", "--format=%h %s", "HEAD"],
-                       capture_output=True, text=True, timeout=5)
-    if r.returncode or not r.stdout.strip():
-        raise RuntimeError(f"git log exit {r.returncode} in {repo}")
-    return r.stdout.strip()
-
-
-def _git_diff_summary(repo: str) -> "tuple[str, list[str]]":
-    """(diffstat summary, changed files) for the just-created HEAD commit.
-    Captured right after a milestone so the event carries WHAT changed; the
-    changed files become refs so they enter the focus graph as real signal."""
-    import subprocess
-    try:
-        r = subprocess.run(
-            ["git", "-C", repo, "show", "--stat", "--format=", "HEAD"],
-            capture_output=True, text=True, timeout=5)
-    except Exception:
-        return "", []
-    lines = [ln for ln in r.stdout.splitlines() if ln.strip()]
-    summary = lines[-1].strip() if lines and "changed" in lines[-1] else ""
-    files = [ln.split("|")[0].strip() for ln in lines if "|" in ln]
-    return summary, files[:10]
-
-
-# Line comments the codebase actually uses. `--` would collide with diff
-# metadata, so SQL comments are matched only with following whitespace.
-_COMMENT_RE = _re_mod.compile(r"^\+\s*(#|//|\*|--\s)")
-
-
-# Comment lines that carry no rationale: directives, noqa pragmas, shebangs,
-# and section rules like `# ----------`.
-_COMMENT_NOISE_RE = _re_mod.compile(
-    r"^(#!|#\s*(type:|noqa|pragma|pylint|ruff|fmt:|isort:|-{3,}|={3,})"
-    r"|//\s*(eslint|@ts-|prettier))"
+# The STM capture helpers moved to `refmatrix.stm_capture` with the body of `focus hook` (task
+# 24.2a R3): one copy for this command and the `rmx_focus_observe` verb. Kept under their old
+# names here because callers and tests read them as `cli._last_assistant_text` and the like.
+from refmatrix.stm_capture import (  # noqa: E402,F401
+    _git_added_comments, _git_commit_rationale, _git_diff_summary, _git_head_line,
+    _git_ref_sig, _last_assistant_text, _tool_call_key, _tool_event_fields,
 )
 
 
-def _git_commit_rationale(repo: str) -> str:
-    """The commit message BODY (everything after the subject line).
-
-    The densest rationale an agent produces, and structurally mandatory — it
-    gets written to finish the task, not because someone asked for memory.
-    `_git_diff_summary`'s sibling event kept only the subject (the first line
-    of `git commit` output), discarding exactly the part that says WHY."""
-    import subprocess
-    try:
-        r = subprocess.run(
-            ["git", "-C", repo, "log", "-1", "--format=%B", "HEAD"],
-            capture_output=True, text=True, timeout=5)
-    except Exception:
-        return ""
-    parts = (r.stdout or "").split("\n", 1)
-    body = parts[1].strip() if len(parts) > 1 else ""
-    # Drop trailers (Co-Authored-By, Signed-off-by, …) — provenance, not why.
-    keep = [ln for ln in body.splitlines()
-            if not _re_mod.match(r"^[A-Z][A-Za-z-]+-[Bb]y:\s", ln.strip())]
-    return "\n".join(keep).strip()
-
-
-def _git_added_comments(repo: str, limit: int = 12) -> "tuple[list[str], list[str]]":
-    """(rendered `file: comment` lines, files that gained them) for HEAD.
-
-    Where the LOCAL why lives: a comment sits next to the code it explains, and
-    in this codebase writing one is near-mandatory by style. Mined from the
-    diff rather than requested, so it costs no new discipline."""
-    import subprocess
-    try:
-        r = subprocess.run(
-            ["git", "-C", repo, "show", "--unified=0", "--no-color",
-             "--format=", "HEAD"],
-            capture_output=True, text=True, timeout=5)
-    except Exception:
-        return [], []
-    out: list[str] = []
-    files: list[str] = []
-    cur = ""
-    for ln in (r.stdout or "").splitlines():
-        if ln.startswith("+++ b/"):
-            cur = ln[6:].strip()
-            continue
-        if not _COMMENT_RE.match(ln):
-            continue
-        text = ln[1:].strip().lstrip("#/*- ").strip()
-        if not text or _COMMENT_NOISE_RE.match(ln[1:].strip()):
-            continue
-        if len(text) < 12:      # `ok`, `TODO`, closing markers — no rationale
-            continue
-        out.append(f"{cur}: {text}" if cur else text)
-        if cur and cur not in files:
-            files.append(cur)
-        if len(out) >= limit:
-            break
-    return out, files[:10]
-
-
 def _is_ambient_prompt(text: str) -> bool:
-    """True for machine-injected turns that are NOT user intent: hub/bus channel
-    messages (`<channel …>`) and system/task notifications. Claude Code delivers
-    these as 'user' prompts in the UserPromptSubmit envelope, but they carry no
-    topical signal — recording them pollutes the STM focus graph (and every
-    downstream topic composite), so the input hook skips them."""
-    t = (text or "").lstrip()
-    return (
-        t.startswith("<channel")
-        or t.startswith("<task-notification")
-        or t.startswith("[SYSTEM NOTIFICATION")
-    )
-
-
-def _tool_call_key(d: dict) -> str:
-    """Stable id pairing a PreToolUse with its PostToolUse. Prefers the
-    harness-supplied tool_use_id; falls back to a hash of (tool, input) so the
-    pairing still works on envelopes that omit it."""
-    tid = d.get("tool_use_id") or d.get("toolUseId")
-    if isinstance(tid, str) and tid:
-        return tid
-    import hashlib
-    raw = json.dumps(
-        [d.get("tool_name"), d.get("tool_input")], sort_keys=True, default=str)
-    return "h:" + hashlib.sha1(raw.encode("utf-8", "replace")).hexdigest()[:16]
-
-
-_TEXTLESS_TOOLS = ("Agent", "Task", "SendMessage")
-
-
-def _tool_event_fields(d: dict) -> tuple[str, list[str], str | None]:
-    """(terse, refs, detail) for one tool envelope — shared by the pre and post
-    hooks so a parked call and its completion describe themselves identically.
-
-    `refs` is the graph-facing token set (file paths only, explicitly passed so
-    `record()` never ref-extracts a whole command line). `detail` is the
-    verbatim action — the command string, the grep pattern — which `terse`
-    drops as soon as any path ref is extractable."""
-    tool = d.get("tool_name") or "tool"
-    if tool in _TEXTLESS_TOOLS or str(tool).startswith("mcp__"):
-        # Task U1 D2c (bug-326): a spawn's prompt, a message's text and an MCP call's input
-        # never reach the ring (nor the in-flight sidecar): the tool name only.
-        return str(tool), [], None
-    ti = d.get("tool_input") or {}
-    refs: list[str] = []
-    fp = ti.get("file_path")
-    if isinstance(fp, str):
-        refs.append(fp)
-    for e in (ti.get("edits") or []):
-        if isinstance(e, dict) and isinstance(e.get("file_path"), str):
-            refs.append(e["file_path"])
-    cmd = ti.get("command")
-    if not refs and isinstance(cmd, str):
-        from refmatrix import stm as _stm_mod
-        refs = [m for m in _stm_mod._PATH_RE.findall(cmd)
-                if ("/" in m or "." in m)][:8]
-    if isinstance(cmd, str) and cmd.strip():
-        detail = cmd.strip()
-    elif isinstance(ti, dict) and ti:
-        # Grep/Read/Glob and friends: keep the structured input, minus bulk
-        # payloads that would swamp the ring.
-        slim = {k: v for k, v in ti.items()
-                if k not in ("content", "new_string", "old_string", "edits")}
-        detail = json.dumps(slim, default=str) if slim else None
-    else:
-        detail = None
-    terse = f"{tool} {' '.join(refs) or (cmd or '')}".strip()[:300]
-    return terse, refs, detail
+    """True for machine-injected turns that are NOT user intent (`stm.is_ambient_text`, the one
+    predicate the capture verb reads too, task 24.2a): hub/bus channel messages and
+    system/task notifications."""
+    from refmatrix import stm as stm_mod
+    return stm_mod.is_ambient_text(text)
 
 
 def _hook_write_pointer(stm_mod, root: Path, session: str, *, hook: str) -> "int | None":
@@ -1067,137 +846,21 @@ def focus_hook(event):
     # task-I1.b3 #d9 (C13): a capture write that fails (an unwritable `stm/`) is ONE
     # `Error:` line and exit 1, never a traceback and never swallowed: with the
     # `instructions` option on, the generated entry counts it in `hook_failures.jsonl`.
+    # The body is the `rmx_focus_observe` verb's (task 24.2a R3, D7): this command maps the
+    # envelope to its parameters and calls it. The pid pointer stays HERE (d4): it exists only
+    # for callers that cannot name the session.
+    from refmatrix import verbs as _verbs
+    owner = None
+    if event == "input":
+        # Task 21.1 R9, in THIS order: (1) bug-109's pointer write, then the verb: (2) the
+        # pre-prompt snapshot, (3) the sweep of parked calls, (4) the input record.
+        owner = _hook_write_pointer(stm_mod, root, session, hook="input")
     try:
-        s = stm_mod.Stm(root, session)
-        if event == "tool-pre":
-            terse, refs, detail = _tool_event_fields(d)
-            cmd = (d.get("tool_input") or {}).get("command")
-            # bug-318: the ref state BEFORE a command that runs a ref-moving git verb, so the
-            # post hook can tell a milestone (something moved) from a failed or no-op verb.
-            sig = None
-            if isinstance(cmd, str):
-                sig = {}
-                for _verb, prepo in _cli._git_milestone_calls(cmd, d.get("cwd") or str(_cli._root().parent)):
-                    if prepo.startswith("?"):
-                        continue
-                    try:
-                        sig[prepo] = _git_ref_sig(prepo)
-                    except Exception as e:  # noqa: BLE001 -- the post hook records it, visibly
-                        sig[prepo] = f"!{type(e).__name__}"
-                sig = sig or None
-            s.inflight_begin(_tool_call_key(d), terse=terse, refs=refs,
-                             detail=detail, sig=sig)
-            return
-        if event == "input":
-            # Task 21.1 R9, in THIS order: (1) bug-109's pointer write, (2) the pre-prompt
-            # snapshot — the FIRST state change, for every non-empty prompt, ambient included,
-            # because the parallel recall / scan hooks read the ring and the graph this hook
-            # changes; (3) the sweep of parked calls; (4) the input record (non-ambient only).
-            _hook_write_pointer(stm_mod, root, session, hook="input")
-            prompt = env.prompt
-            if prompt:
-                s.snapshot_pre_prompt(prompt)
-            # Top of a turn: anything still parked from the previous one never
-            # completed. Fold it in before recording the new prompt so the
-            # abandoned call sits in front of it on the timeline. A failure is said and
-            # recorded (`sweep-failed`), never swallowed.
-            try:
-                s.inflight_sweep()
-            except Exception as e:  # noqa: BLE001 — reported and recorded below
-                click.echo(f"rmx focus hook: in-flight sweep failed: {type(e).__name__}: {e}",
-                           err=True)
-                owner, _ = stm_mod.owner_lookup()
-                if not stm_mod.record_pointer_error("sweep-failed", root=root, owner=owner,
-                                                    error=f"{type(e).__name__}: {e}",
-                                                    session=session):
-                    stm_mod.say_unrecorded("sweep-failed", who="rmx focus hook")
-            if prompt and not _is_ambient_prompt(prompt):
-                s.record("input", prompt[:300], extra={"prompt_sha": stm_mod.prompt_sha(prompt)})
-        elif event == "say":
-            # Stop hook: capture my reply from the transcript. refs=[] keeps it
-            # text-only (visible in the intent thread) without admitting prose
-            # tokens into the focus graph.
-            text = _last_assistant_text(d.get("transcript_path") or "")
-            if text:
-                s.record("say", text[:300], refs=[])
-        else:
-            parked = s.inflight_end(_tool_call_key(d)) or {}
-            terse, refs, detail = _tool_event_fields(d)
-            tool = d.get("tool_name") or "tool"
-            ti = d.get("tool_input") or {}
-            cmd = ti.get("command")
-            # Git milestones (bug-318): EVERY ref-moving git call the command ran, each judged in
-            # the repo it ran in; recorded as `<verb> <short-sha> <subject>` read from git, never
-            # from the output. Nothing is guessed (L221: STM capture is a memory path): a state that
-            # cannot be read, before or after, is recorded as such; only a read that shows no
-            # movement drops the event.
-            calls = (_cli._git_milestone_calls(cmd, d.get("cwd") or str(_cli._root().parent))
-                     if isinstance(cmd, str) else [])
-            per_repo: "dict[str, str]" = {}
-            for verb, repo in calls:       # one event per repo: the verb that carries content
-                if repo not in per_repo or (per_repo[repo] not in _CONTENT_VERBS
-                                            and verb in _CONTENT_VERBS):
-                    per_repo[repo] = verb
-            parked_sig = parked.get("sig")
-            if not isinstance(parked_sig, dict):   # parked by an older build: a str
-                parked_sig = {}
-            recorded = False
-            for repo, sub in per_repo.items():
-                if repo.startswith("?"):
-                    s.record("git", f"{sub} (repo unknown: {repo[1:]})"[:300], refs=[], detail=detail)
-                    recorded = True
-                    continue
-                before = parked_sig.get(repo)
-                try:
-                    after = _git_ref_sig(repo)
-                except Exception as e:  # noqa: BLE001
-                    s.record("git", f"{sub} (ref state unreadable: {type(e).__name__})"[:300],
-                             refs=[], detail=detail)
-                    recorded = True
-                    continue
-                if before is None:
-                    s.record("git", f"{sub} (ref state before unknown: no PreToolUse record)"[:300],
-                             refs=[], detail=detail)
-                    recorded = True
-                    continue
-                if before.startswith("!"):
-                    s.record("git", f"{sub} (ref state before unreadable: {before[1:]})"[:300],
-                             refs=[], detail=detail)
-                    recorded = True
-                    continue
-                if after == before:
-                    continue
-                try:
-                    terse = f"{sub} {_git_head_line(repo)}"
-                except Exception as e:  # noqa: BLE001
-                    terse = f"{sub} (head unreadable: {type(e).__name__})"
-                diff_refs: list[str] = []
-                if sub in ("commit", "merge", "cherry-pick", "revert"):
-                    diff_refs = _git_diff_summary(repo)[1]
-                s.record("git", terse[:300], refs=diff_refs, detail=detail)
-                recorded = True
-                # Harvest the WHY from the two channels that are already mandatory,
-                # rather than asking the agent to volunteer it (a `focus note` the
-                # agent must remember to call is, empirically, not called). A merge
-                # is skipped: its body is generated, not authored.
-                if sub in ("commit", "cherry-pick", "revert"):
-                    body = _git_commit_rationale(repo)
-                    if body:
-                        head = body.splitlines()[0].strip()
-                        s.record("reason", f"why {sub}: {head}"[:300],
-                                 refs=diff_refs, detail=body)
-                    comments, cfiles = _git_added_comments(repo)
-                    if comments:
-                        s.record(
-                            "reason",
-                            f"comments added ({len(comments)}): "
-                            f"{comments[0]}"[:300],
-                            refs=cfiles or diff_refs,
-                            detail="\n".join(comments),
-                        )
-            if recorded:
-                return
-            s.record("tool", terse, refs=refs, detail=detail)
-    except OSError as e:
-        raise click.ClickException(" ".join(f"focus hook {event}: STM not written: "
-                                            f"{type(e).__name__}: {e}".split())) from None
+        _verbs.focus_observe(
+            root, event=event, session=session, tool=d.get("tool_name"),
+            input=d.get("tool_input"), result=d.get("tool_response"),
+            tool_use_id=d.get("tool_use_id") or d.get("toolUseId"), prompt=env.prompt,
+            transcript_path=d.get("transcript_path"), agent_id=d.get("agent_id"),
+            cwd=d.get("cwd"), owner_pid=owner)
+    except _verbs.VerbError as e:
+        raise click.ClickException(" ".join(f"focus hook {event}: {e}".split())) from None

@@ -148,7 +148,7 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 | bug-390 | 2026-11-29 | - | [bsd-0890 r1 S4 (2026-11-29): an asked ledger row (instructions._row) carries no…](#bug-390) | open | - | 1 | other | prose-only |
 | bug-395 | 2026-11-29 | - | [bsd-0890's confirm on 3d7f3102 (C1, OPEN 0890-c-C1, 2026-11-29): a subagent whose cwd is…](#bug-395) | open | - | 1 | other | prose-only |
 | bug-396 | 2026-11-29 | - | [the lead, 2026-11-29 20:10 PST: build-h1c2 (a background subagent) sat 88 min on one…](#bug-396) | open | - | 1 | budget-latency | prose-only |
-| bug-397 | 2026-11-29 | - | [the lead, 2026-11-29 20:09 PST: scripts/utilization.py watch reports slots: 1:busy ……](#bug-397) | open | - | 1 | other | prose-only |
+| bug-397 | 2026-11-29 | - | [the lead, 2026-11-29 20:09 PST: scripts/utilization.py watch reports slots: 1:busy ……](#bug-397) | open | - | 2 | other | prose-only |
 | bug-398 | 2026-11-29 | - | [save-state, 2026-11-29 23:3x: MEMORY.md: STILL OVER the 24000-char budget at 25148 chars…](#bug-398) | recurring | `89078c41` | 3 | memory-session | test_memory_index_char_budget.py::test_… |
 | bug-399 | 2026-11-30 | - | [tests/test_instruction_checks.py::test_registry_rule_waits_for_window_two fails on…](#bug-399) | open | - | 1 | docs-process | test_instruction_checks.py::test_regist… |
 | bug-402 | 2026-12-01 | - | [agent-defs' report (2026-11-30): scripts/merge-master.sh merged the clone's local…](#bug-402) | open | - | 1 | docs-process | prose-only |
@@ -183,9 +183,8 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 | bug-478 | 2026-12-01 | - | [tests/test_import_layering_census.py::test_l2_the_engine_imports_of_verbs_do_not_rise…](#bug-478) | open | - | 1 | generated-config | tests/test_import_layering_census.py::t… |
 | bug-479 | 2026-12-01 | - | [tests/test_import_layering_census.py::test_a_member_reads_the_core_late_and_holds_no_glob…](#bug-479) | open | - | 1 | generated-config | tests/test_import_layering_census.py::t… |
 | bug-480 | 2026-12-01 | - | [a brief's `limits: … lane_runs=0` passes the dispatch hold (it checks only that the line…](#bug-480) | open | - | 1 | docs-process | prose-only |
-| bug-481 | 2026-12-01 | - | [2 test_compaction_handoff tests: ModuleNotFoundError: No module named 'tests.test_plan2_remedy'…](#bug-481) | open | - | 1 | test-isolation | tests/test_compaction_handoff.py (import fails loudly) |
-| bug-482 | 2026-12-01 | - | [tests/test_telemetry_outcomes.py does not collect alone: `import run` before its eval/ path insert…](#bug-482) | open | - | 1 | test-isolation | tests/test_telemetry_outcomes.py (collection fails loudly) |
 | bug-483 | 2026-12-01 | - | [`<store>/curator_said/<session>.sha` (bug-476's state) gains a file per session; nothing removes…](#bug-483) | open | - | 1 | other | prose-only |
+| bug-484 | 2026-12-01 | - | [`tools/split_maps/cli.json` lists under `focus_cmds` the eight helpers 24.2a moved to `stm_capture`…](#bug-484) | open | - | 1 | docs-process | prose-only |
 
 ## Details {#details}
 
@@ -1559,13 +1558,14 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 - **Opened:** 2026-11-29
 - **Release:** -
 - **Symptom:** the lead, 2026-11-29 20:09 PST: `scripts/utilization.py watch` reports `slots: 1:busy … 7:busy` with `runs 0` and no test process anywhere
+- **Seen again:** 2026-12-01 10:52 PST: the watch ENDED (exit 3) on a false STOP alert, `lane run green-242a-run3 … waiting 24 min for a slot`, while that run was executing on slot rmxtest4 (its log: 10:28 to 10:52, 1,580 passed); `has_test_descendant` reads `running: False` for a live run, so every local run longer than the threshold stops the watch
 - **Files:** `scripts/utilization.py` (`classify`, `lanes`)
 - **Root cause:** `classify` returns `tests` for every process a slot user owns. Each `rmxtest<N>` keeps idle macOS per-user agents alive for days (`distnoted`, `cfprefsd`, `lsd`, `trustd`, `secd`, `containermanagerd`, ages 3 to 14 days), so every slot always reads busy and the slot column carries no signal
 - **Fix:** not built: a slot is busy only when a slot user's process descends from a `lane-local.sh` run or is a python/rmx process; the per-user system agents are not lane work
 - **Status:** open
 - **Tags:** utilization, lanes, slots, classify
 - **Prior:** `none` / n/a / novel
-- **Seen:** 1 · family other · guard prose-only
+- **Seen:** 2 · family other · guard prose-only
 
 ### bug-398 {#bug-398}
 
@@ -1988,8 +1988,9 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 - **Opened:** 2026-12-01
 - **Release:** -
 - **Symptom:** `tests/test_import_layering_census.py::test_a_member_reads_the_core_late_and_holds_no_global` fails on master `287a7cca`: `state_cmds.py:427: binds from the package (refmatrix.cli.ingest_cmds import BridgeStartRefused, start_bridge_job)`
-- **Files:** `src/refmatrix/cli/state_cmds.py:427`
-- **Root cause:** green-1k (`402f67bc`, 2026-11-30, task 1k D1/D2) imported a sibling member's names, against ADR 0006's member rule; 0.90.2/0.90.3's runs did not stop it
+- **Seen again:** 2026-12-01 (green-242a's lane, base `02d43ff4`): `test_l2_the_engine_imports_of_verbs_do_not_rise` also names `handoff.py`, 2 verbs imports (lines 649, 3140) against `L2_RATCHET["handoff"] = 1`; the second came with green-1k (`402f67bc` / `2fdaa151`)
+- **Files:** `src/refmatrix/cli/state_cmds.py:427`; `src/refmatrix/handoff.py:3140`
+- **Root cause:** green-1k (`402f67bc`, 2026-11-30, task 1k D1/D2) imported a sibling member's names, against ADR 0006's member rule, and added an engine import of `verbs` in `handoff.py` past its L2 ratchet; 0.90.2/0.90.3's runs did not stop either
 - **Fix:** open: read the sibling through the core late, as the member rule says (a small fix)
 - **Status:** open
 - **Tags:** layering, adr-0006, census, 1k
@@ -2009,32 +2010,6 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 - **Prior:** `task-1m-agent-run-limits#d4` / not-reached / retrieval-miss (session 99ebb612's transcript never opens the spec; the brief skill does not carry the rule)
 - **Seen:** 1 · family docs-process · guard prose-only
 
-### bug-481 {#bug-481}
-
-- **Opened:** 2026-12-01
-- **Release:** -
-- **Symptom:** `tests/test_compaction_handoff.py::test_a_refused_bridge_start_is_loud_counted_and_pointed_at[writer-held]` and `::test_versions_and_bridge_blocks_say_state_version_and_lag[behind]` fail with `E ModuleNotFoundError: No module named 'tests.test_plan2_remedy'` (fix-hooknoise lane r1, 2026-12-01; also at master)
-- **Files:** `tests/test_compaction_handoff.py` (`_held_fx`, the lookalike daemon class)
-- **Root cause:** the test fold (`472e8fb4`, 2026-11-30) moved `_PingOnlyDaemon` and `rmx_lookalike_process` into `tests/test_hook_install_and_promote.py` and deleted `test_plan2_remedy.py`; two function-local imports still named the old module, so only a run of those two tests could see it
-- **Fix:** the two imports name `tests.test_hook_install_and_promote` (the lead, 2026-12-01)
-- **Status:** open
-- **Tags:** tests, fold, imports
-- **Prior:** `none` / n/a / novel
-- **Seen:** 1 · family test-isolation · guard `tests/test_compaction_handoff.py` (the import fails loudly)
-
-### bug-482 {#bug-482}
-
-- **Opened:** 2026-12-01
-- **Release:** -
-- **Symptom:** `tests/test_telemetry_outcomes.py` does not collect in a run that does not first put `eval/production/longmemeval` on `sys.path` (fix-hooknoise lane r2, 2026-12-01: a collection error on `import run as lme`)
-- **Files:** `tests/test_telemetry_outcomes.py`
-- **Root cause:** the test fold hoisted the folded file's `import run as lme` to the module top, above the `sys.path.insert` it depends on; a full suite passes only when another file inserted the path first
-- **Fix:** the import sits right after its path insert (the lead, 2026-12-01)
-- **Status:** open
-- **Tags:** tests, fold, imports, eval
-- **Prior:** `none` / n/a / novel
-- **Seen:** 1 · family test-isolation · guard `tests/test_telemetry_outcomes.py` (collection fails loudly)
-
 ### bug-483 {#bug-483}
 
 - **Opened:** 2026-12-01
@@ -2047,6 +2022,19 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 - **Tags:** curator, state, reap
 - **Prior:** `none` / n/a / novel
 - **Seen:** 1 · family other · guard prose-only
+
+### bug-484 {#bug-484}
+
+- **Opened:** 2026-12-01
+- **Release:** -
+- **Symptom:** green-242a's summary (`#open`, 2026-12-01): `tools/split_maps/cli.json` still lists under `focus_cmds` the eight helpers 24.2a GREEN moved to `src/refmatrix/stm_capture.py` (they are imported back into `focus_cmds`)
+- **Files:** `tools/split_maps/cli.json`
+- **Root cause:** the map records task 29.5's split; a later move of a member's helpers out of the CLI package has no step that updates it
+- **Fix:** open (a change, L425 (3), after 24.2a merges): the map names the helpers' new home, or records that the map is 29.5's history and is not kept current
+- **Status:** open
+- **Tags:** split-map, cli, 24.2a
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family docs-process · guard prose-only
 
 ## Archived rows {#archived}
 
@@ -2379,6 +2367,8 @@ rel: catalogs -> [[finished-bugs]]
 | bug-475 | fixed (`94ab77ad`) | `94ab77ad` | unreleased |
 | bug-476 | fixed (`03ad49cf`) | `03ad49cf` | unreleased |
 | bug-477 | fixed (`6dea8d69`) | `6dea8d69` | unreleased |
+| bug-481 | fixed (`83b238fd`) | `83b238fd` | unreleased |
+| bug-482 | fixed (`83b238fd`) | `83b238fd` | unreleased |
 
 ## New rows {#new}
 

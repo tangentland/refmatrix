@@ -92,6 +92,13 @@ class Verb:
     schema: dict = field(default_factory=dict)
     defaults: dict = field(default_factory=dict)
     aliases: dict = field(default_factory=dict)   # tool arg -> verb param
+    # task 24.2a d5/R11-R14: what the host and the mod read off the verb, never a side table.
+    surface: str = "model"       # "model" (an MCP tool) | "engine" (the mod's own hook paths)
+    writes: "bool | frozenset[str]" = False   # True, or the set of the verb's write actions
+    tier: str = "store"          # "store" | "hub" | "both": which daemon serves it
+    deferred: bool = True        # the mod may register the tool deferred (24.4)
+    timeouts: "dict[str, float | None] | None" = None   # action -> default bound; "*" = all
+    idempotent_by: "dict[str, str | None] | None" = None   # write action -> how a repeat is told
 
     def run(self, root: Path, args: dict) -> dict:
         """Invoke with an MCP-style args dict: unknown keys are ignored so
@@ -189,15 +196,37 @@ _TRANSPORT_PROPS = {
 }
 
 
+VERB_SURFACES = ("model", "engine")
+VERB_TIERS = ("store", "hub", "both")
+
+
 def verb(name: str, description: str, *,
          aliases: "dict[str, str] | None" = None,
-         descriptions: "dict[str, str] | None" = None) -> Callable:
+         descriptions: "dict[str, str] | None" = None,
+         surface: str = "model", writes: "bool | set[str] | frozenset[str]" = False,
+         tier: str = "store", deferred: bool = True,
+         timeouts: "dict[str, float | None] | None" = None,
+         idempotent_by: "dict[str, str | None] | None" = None) -> Callable:
     """Register `fn` as the ONE implementation of tool `name`. `aliases` maps
     an extra tool-arg spelling onto a verb param (`{"from": "sender"}` —
     `from` is a Python keyword; `{"note": "text"}` — a documented convenience).
     The alias is part of the generated schema, and a param that has an alias
     is no longer `required` (either spelling satisfies it). `descriptions`
-    maps params to the per-property text the schema carries."""
+    maps params to the per-property text the schema carries.
+
+    The fields of task 24.2a (d5, R11-R14), defaults `surface="model"`, `writes=False`,
+    `tier="store"`, `deferred=True`, are set explicitly on every verb whose truth differs:
+    `surface` ("model": an MCP tool; "engine": a verb only the mod's own hook paths call),
+    `writes` (True, or the set of the verb's write actions), `tier`, `deferred`, `timeouts`
+    (action -> the default bound the body applies, `"*"` without actions, `None` = deliberately
+    unbounded; bodies read it through `verb_timeout`) and `idempotent_by` (R14, required for every
+    write action: `"transaction"`, a stored field name, `"natural"`, or `None` = not confirmable)."""
+    if surface not in VERB_SURFACES:
+        raise ValueError(f"@verb {name}: surface {surface!r} is not one of {VERB_SURFACES}")
+    if tier not in VERB_TIERS:
+        raise ValueError(f"@verb {name}: tier {tier!r} is not one of {VERB_TIERS}")
+    write_set: "bool | frozenset[str]" = (writes if isinstance(writes, bool)
+                                           else frozenset(writes))
     aliases = dict(aliases or {})
     descriptions = dict(descriptions or {})
 
@@ -215,7 +244,11 @@ def verb(name: str, description: str, *,
                               if r not in aliased_params]
         schema["properties"] = {**schema["properties"], **_TRANSPORT_PROPS}
         VERBS[name] = Verb(name=name, fn=fn, description=description,
-                           schema=schema, defaults=defaults, aliases=aliases)
+                           schema=schema, defaults=defaults, aliases=aliases,
+                           surface=surface, writes=write_set, tier=tier, deferred=deferred,
+                           timeouts=dict(timeouts) if timeouts is not None else None,
+                           idempotent_by=(dict(idempotent_by) if idempotent_by is not None
+                                          else None))
         return fn
     return _register
 
@@ -292,9 +325,11 @@ def classify_transport_error(e: BaseException, *, op: str, root: "Path | str",
                          f"treating the daemon as busy")
 
 
-def _call(root: Path, op: str, payload: dict, *, timeout: float = 60.0,
+def _call(root: Path, op: str, payload: dict, *, timeout: float,
           retries: int = 2, write: bool = False) -> dict:
-    """`retries=0` for budgeted paths: `daemon.call` retries on timeout, so a
+    """`timeout` is REQUIRED (task 24.2a R13): a helper a verb reaches carries no bound of its
+    own, the verb declares it (`@verb(timeouts=...)`, read through `verb_timeout`).
+    `retries=0` for budgeted paths: `daemon.call` retries on timeout, so a
     5 s bound with the library default is a 15 s wait. `write=True` for a WRITE
     op: a timeout then also says the write is not confirmed (task 3.7 C5)."""
     require_daemon(root, retries=0 if retries == 0 else 2)
@@ -785,7 +820,7 @@ def mt_excluded(mtype: "str | None", patterns) -> bool:
 
 
 def global_recall_rows(q: "str | None", *, k: int, recent: bool,
-                       since_s: "float | None", timeout: float = 30.0,
+                       since_s: "float | None", timeout: float,
                        retries: int = 2) -> list[dict]:
     """Rows from the hub-owned global behavior store, routed through ITS
     daemon (never a direct Store open). Lexical/recent only — no embedder —
@@ -853,7 +888,7 @@ def merge_scope(project_rows: list, global_rows: list, k: int, scope: str) -> li
 def attach_context(root: Path, rows: list[dict], degree: int,
                    partition: "str | None" = None,
                    warnings: "list[str] | None" = None,
-                   timeout: float = 120.0) -> list[dict]:
+                   *, timeout: float) -> list[dict]:
     """degree>0: stash a rendered context bundle on each row (`row["context"]`)
     via the daemon `context` op — the same op `rmx context` uses. A row whose
     bundle failed carries `context=None` AND `context_error=<why>`, and the
@@ -986,14 +1021,34 @@ class SessionUnresolved(VerbError):
     the newest ring or the default id. The message names the sources tried."""
 
 
+# The caller context lives in `refmatrix.caller` (below telemetry and use_observations, which read
+# it without importing this module); these are the same objects under their verb-layer names.
+from refmatrix.caller import CALLER, Caller, caller, push_caller  # noqa: E402,F401
+
+
+def verb_timeout(name: str, action: "str | None" = None) -> "float | None":
+    """The default bound `@verb(timeouts=...)` declares for `name` (R13): the entry for `action`,
+    else the `"*"` entry. `None` is a deliberate "unbounded". An undeclared verb or action is a
+    programming error and raises: no body invents a bound of its own."""
+    v = VERBS[name]
+    t = v.timeouts or {}
+    if action is not None and action in t:
+        return t[action]
+    if "*" in t:
+        return t["*"]
+    raise KeyError(f"{name}: no declared timeout for action {action!r} (declared: {sorted(t)})")
+
+
 def resolve_session_source(root: Path, session: "str | None" = None, *,
                            envelope: "dict | None" = None,
                            purpose: typing.Literal["write", "read", "event"]
                            ) -> SessionResolution:
     """THE session resolver (bug-109, extended by task 21.1 D1/D2). `source` is one of
-    explicit / envelope / pointer / env / latest / default / none.
+    explicit / caller / envelope / pointer / env / latest / default / none.
 
-    Order: `session` (explicit) → `envelope["session_id"]` (a hook's stdin envelope) →
+    Order: `session` (explicit) → `CALLER.session` (task 24.2a d1: the mod's own session; with
+    `CALLER.in_host` and nothing named the ladder below NEVER runs, d2) →
+    `envelope["session_id"]` (a hook's stdin envelope) →
     long-lived (`rmx mcp`): the pid pointer for `os.getppid()`, then `$RMX_SESSION`;
     per-call: `$RMX_SESSION`, then the pointer for the pid `owner_lookup()` returns → the
     TAIL of `purpose`, which is REQUIRED so every caller states what it does with the answer:
@@ -1019,8 +1074,23 @@ def resolve_session_source(root: Path, session: "str | None" = None, *,
         raise ValueError(f"resolve_session_source: unknown purpose {purpose!r}")
     if session:
         return SessionResolution(session, "explicit")
+    c = CALLER.get()
+    if c is not None and c.session:
+        return SessionResolution(c.session, "caller")
     if envelope and envelope.get("session_id"):
         return SessionResolution(str(envelope["session_id"]), "envelope")
+    if c is not None and c.in_host:
+        # d2 (task 24.2a): the host's process ancestry is launchd's, so ANY ladder answer there
+        # is a guess. Said once per call, recorded as a miss of its own (never as
+        # `pointer-unresolved`, which names a ladder that did not run).
+        if not stm_mod.record_pointer_error("host-no-session", root=root, owner=None,
+                                            long_lived=False, purpose=purpose):
+            stm_mod.say_unrecorded("host-no-session")
+        if purpose == "event":
+            return SessionResolution(None, "none")
+        raise SessionUnresolved(
+            "SessionUnresolved: the host was given no session for this call (a call from the "
+            "mod names its session; the host never guesses one from a process ancestry)")
     if _LONG_LIVED:
         owner, status = os.getppid(), "found"
     else:
@@ -1067,13 +1137,14 @@ def resolve_session_source(root: Path, session: "str | None" = None, *,
 @verb("rmx_context",
       "Token-budgeted context bundle for a symbol/concept (anchor + typed "
       "neighbors + helix staleness notes). expand=N adds source lines per "
-      "code hit; hit_lines=nums|text lists every hit line per file.")
+      "code hit; hit_lines=nums|text lists every hit line per file.",
+      timeouts={"*": 60.0})
 def context(root: Path, ref: str, *, degree: int = 1, expand: int = 0,
             hit_lines: typing.Literal["first", "nums", "text"] = "first",
             max_entities: int | None = None, max_tokens: int | None = None,
             linkage: str | None = None, fuse: bool = False,
             strict: bool = False, include_sessions: bool = False,
-            grep_backstop: bool = True) -> dict:
+            grep_backstop: bool = True, session: str | None = None) -> dict:
     """The MCP `rmx_context` route (task 21.1 R3: `source=context-mcp`). The query.log row is
     written HERE, on the caller side — never inside the daemon op, never under its writer
     lock — and so are the call's recall events (R11) and its `context_by_name` uses (R12),
@@ -1088,9 +1159,9 @@ def context(root: Path, ref: str, *, degree: int = 1, expand: int = 0,
         grep_backstop=grep_backstop)
     payload["partition"] = discovery.store_name(root)
     with tel.log_query(None, kind="context", body=ref, source="context-mcp", root=root) as t:
-        session = tel.resolve_event_session(root)
+        session = tel.resolve_event_session(root, session=session)
         t.session = session
-        result = _call(root, "context", payload, timeout=60.0)
+        result = _call(root, "context", payload, timeout=verb_timeout("rmx_context"))
         items = result.pop("items", None) or []
         out = result
         body = result.get("body")
@@ -1120,16 +1191,18 @@ def context(root: Path, ref: str, *, degree: int = 1, expand: int = 0,
 
 @verb("rmx_query",
       "Run a refmatrix DSL query in the current project "
-      "(e.g. 'mentions:parser AND defines:parser').")
+      "(e.g. 'mentions:parser AND defines:parser').",
+      timeouts={"*": 30.0})
 def query(root: Path, dsl: str) -> dict:
     from refmatrix import discovery
     payload = {**payload_query(dsl), "partition": discovery.store_name(root)}
-    return _call(root, "query", payload, timeout=30.0)
+    return _call(root, "query", payload, timeout=verb_timeout("rmx_query"))
 
 
 @verb("rmx_memory_add",
       "Add or update a durable memory in the project memory store "
-      "(daemon-routed write; legacy-aware partition).")
+      "(daemon-routed write; legacy-aware partition).",
+      writes=True, timeouts={"*": 30.0}, idempotent_by={"*": "natural"})
 def memory_add(root: Path, name: str, content: str, *,
                mtype: str = "observation",
                tags: list[str] | None = None,
@@ -1146,11 +1219,12 @@ def memory_add(root: Path, name: str, content: str, *,
     warns = tax.tag_warnings(tags or [])
     payload = {"name": name, "content": content, "mtype": mtype, "tags": tags,
                "metadata": metadata, "protected": protect}
-    res = _memory_add_write(root, payload, to_global=to_global)
+    res = _memory_add_write(root, payload, to_global=to_global,
+                            timeout=verb_timeout("rmx_memory_add"))
     return {**res, "tag_warnings": warns} if warns else res
 
 
-def _memory_add_write(root: Path, payload: dict, *, to_global: bool) -> dict:
+def _memory_add_write(root: Path, payload: dict, *, to_global: bool, timeout: float) -> dict:
     if to_global:
         # DELIBERATELY unbounded (`timeout=None`), unlike the `promote` action's
         # global write, which passes its remaining budget. The difference is the
@@ -1163,7 +1237,7 @@ def _memory_add_write(root: Path, payload: dict, *, to_global: bool) -> dict:
         # is started.
         return global_write("memory_add", payload)
     return _call(root, "memory_add", {**payload, "partition": memory_partition(root)},
-                 timeout=30.0)
+                 timeout=timeout)
 
 
 _RECALL_DESCRIPTIONS = {
@@ -1311,7 +1385,7 @@ def pack_recall(root: Path, rows: "list[dict]", *, mode: str, query: "str | None
       "max_bytes UTF-8 budget. Pass `project` (name) or `root` to target another store. "
       "`warnings` names the leg that served (replica snapshot or daemon RPC, and which "
       "embedder) and any degraded leg — never a silent partial answer.",
-      descriptions=_RECALL_DESCRIPTIONS)
+      descriptions=_RECALL_DESCRIPTIONS, timeouts={"*": 30.0})
 def memory_recall(root: Path, *, query: str | None = None, k: int = 10,
                   scope: typing.Literal["project", "global", "both"] = "project",
                   kinds: list[str] | None = None, fuse: bool = False,
@@ -1325,7 +1399,9 @@ def memory_recall(root: Path, *, query: str | None = None, k: int = 10,
                   subject: str | None = None, degree: int = 0,
                   partition: str | None = None,
                   pack: bool = False, max_bytes: int | None = None,
-                  timeout: float | None = 30.0, **internal) -> dict:
+                  timeout: float | None = 30.0, trigger: typing.Literal[
+                      "prompt", "session_start"] | None = None,
+                  session: str | None = None, **internal) -> dict:
     """The recall verb: ONE which-rows computation for the hooks, the interactive CLI and MCP
     (task 25.1 R5, d6).
 
@@ -1337,8 +1413,13 @@ def memory_recall(root: Path, *, query: str | None = None, k: int = 10,
 
     `**internal` (never in the MCP schema; `Verb.run` drops any MCP argument of these names):
     `trace`, `embedder_policy` ("shared" default, "hub_only" for the hook modes, d10 / r4 #n2)
-    and `channel` (the 21.1 channel the CLI is serving, the pack header's name)."""
-    params = {k: v for k, v in locals().items() if k not in ("root", "internal")}
+    and `channel` (the 21.1 channel the CLI is serving, the pack header's name).
+
+    Task 24.2a R9/R2: `trigger` names the channel a caller that has no CLI flags is serving
+    (`prompt` -> `prompt_recall`, `session_start`), read before any inference; `session` is the
+    caller's own session, used verbatim for the call's row and events."""
+    params = {k: v for k, v in locals().items()
+              if k not in ("root", "internal", "trigger", "session")}
     policy = internal.get("embedder_policy", "shared")
     channel = internal.get("channel")
     trace = internal.get("trace")
@@ -1346,20 +1427,27 @@ def memory_recall(root: Path, *, query: str | None = None, k: int = 10,
         return _memory_recall_rows(root, trace=trace, embedder_policy=policy,
                                    channel=channel, cue=internal.get("cue"), **params)
     import json as _json
-    from refmatrix import context as context_mod, telemetry as tel
+    from refmatrix import context as context_mod, stm as stm_mod, telemetry as tel
+    if trigger == "prompt" and query and stm_mod.is_agent_message(query):
+        # bug-475 (fix-hooknoise): a subagent's report is no prompt: nothing searched, no query
+        # row, no recall events, as the CLI's `--stdin-json` path answers it.
+        return {"memories": [], "mode": "dense", "widened": False, "since_seconds": None,
+                "warnings": []}
     inv = tel.invocation_source()
     trace = []
     with tel.log_query(None, kind="recall", body=(query or "")[:200],
                        source="memory-recall-mcp", root=root, budget_s=timeout) as t:
-        t.extra.update(session_start=bool(session_start), stdin_json=False,
-                       recent=bool(recent or session_start))
-        session = tel.resolve_event_session(root)
+        t.extra.update(session_start=bool(session_start or trigger == "session_start"),
+                       stdin_json=trigger == "prompt",
+                       recent=bool(recent or session_start or trigger == "session_start"))
+        session = tel.resolve_event_session(root, session=session)
         t.session = session
         res = _memory_recall_rows(root, trace=trace, embedder_policy=policy,
                                   channel=channel, **params)
     payload = _json.dumps(res, default=str).encode("utf-8")
     ev_channel = tel.recall_channel(session_start=bool(session_start), stdin_json=False,
-                                    recent=bool(recent or session_start), invocation=inv)
+                                    recent=bool(recent or session_start), invocation=inv,
+                                    trigger=trigger)
     rows = res.get("memories") or []
     tel.emit_call(root, channel=ev_channel, invocation=inv, session=session,
                   query_id=t.query_id,
@@ -1554,7 +1642,7 @@ def _memory_recall_rows(root: Path, *, query: str | None = None, k: int = 10,
                         subject: str | None = None,
                         degree: int = 0, partition: str | None = None,
                         pack: bool = False, max_bytes: int | None = None,
-                        timeout: float | None = 30.0, trace: "list | None" = None,
+                        timeout: "float | None", trace: "list | None" = None,
                         embedder_policy: str = "shared",
                         channel: "str | None" = None, cue: "dict | None" = None) -> dict:
     """ONE implementation of "which memories come back" for the CLI (hook and interactive) and
@@ -1740,7 +1828,8 @@ def _memory_recall_rows(root: Path, *, query: str | None = None, k: int = 10,
 
 @verb("rmx_ingest",
       "Fire-and-poll ingest/embed: enqueues on the daemon, returns a job_id "
-      "immediately; poll rmx_ingest_status. mode=embed for dense vectors.")
+      "immediately; poll rmx_ingest_status. mode=embed for dense vectors.",
+      writes=True, timeouts={"*": 30.0}, idempotent_by={"*": "natural"})
 def ingest(root: Path, *, path: str | None = None,
            mode: typing.Literal["ingest", "embed"] = "ingest",
            source: str = "auto", semantic: bool = True,
@@ -1755,7 +1844,7 @@ def ingest(root: Path, *, path: str | None = None,
                          ("rebuild", rebuild)):
             if val is not None:
                 payload[key] = val
-        return _call(root, "embed_start", payload, timeout=30.0)
+        return _call(root, "embed_start", payload, timeout=verb_timeout("rmx_ingest"))
     # semantic default True matches the CLI: a semantic-less ingest is the
     # 0.48.0 termless-corpus failure ("main path must exercise core
     # mechanisms").
@@ -1771,7 +1860,7 @@ def ingest(root: Path, *, path: str | None = None,
     return _call(root, "ingest_path_start", {
         "path": target, "source": source,
         "semantic": semantic, "partition": part,
-    }, timeout=30.0)
+    }, timeout=verb_timeout("rmx_ingest"))
 
 
 @verb("rmx_save_state",
@@ -1779,7 +1868,8 @@ def ingest(root: Path, *, path: str | None = None,
       "focus + tasks), promote the STM digest, lint, file it under the "
       "active subject, and run the memory bridge (ingest-gmd --as-memory "
       "over the memory dir so the next SessionStart recall sees every "
-      "memory file) — identical post-steps to the CLI.")
+      "memory file) — identical post-steps to the CLI.",
+      writes=True, idempotent_by={"*": None})
 def save_state(root: Path, *, message: str | None = None,
                promote: bool = True, dry_run: bool = False,
                session: str | None = None, memory_dir: str | None = None,
@@ -1872,6 +1962,7 @@ ACTION_DEFAULTS: dict[tuple[str, str], dict[str, Any]] = {
     ("rmx_focus", "show"): {"context": 0},
     ("rmx_focus", "composite"): {"k": 3, "max_tokens": 1200},
     ("rmx_focus", "subjects"): {"timeout": 10.0},
+    ("rmx_focus", "summarize"): {"timeout": 60.0},
 }
 
 
@@ -1885,6 +1976,9 @@ def action_default(verb_name: str, action: str, param: str, value: Any) -> Any:
 
 # STM actions that WRITE a ring file: an unresolved session is refused (task 21.1 D2).
 _FOCUS_WRITES = frozenset({"clear_subject", "detour", "return", "clear"})
+# `summarize --promote` writes durable memory; it reads the session's ring, so (as before) its
+# session resolves as a READ and falls back to the newest ring when nothing names one.
+_FOCUS_WRITE_ACTIONS = frozenset({"clear_subject", "detour", "return", "clear", "summarize"})
 
 
 @verb("rmx_focus",
@@ -1892,15 +1986,26 @@ _FOCUS_WRITES = frozenset({"clear_subject", "detour", "return", "clear"})
       "task stack + intent dialogue; tail / show / export / topics read the session log; "
       "subject / subjects / clear_subject manage the active subject; detour / detours / "
       "return are soft return-points; composite is the GMD topic composite; clear empties "
-      "the session ring.")
+      "the session ring; summarize condenses the session's STM into a digest (promote=true "
+      "writes it to durable memory).",
+      writes=_FOCUS_WRITE_ACTIONS,
+      # R13: `subjects` is a 10 s read, `summarize` a 60 s promote (the Stop hook passes 5);
+      # every other action is a local read or ring write.
+      timeouts={"*": None, "subjects": 10.0, "summarize": 60.0},
+      # R14: a ring or subject write is `natural` when a repeat leaves the state of one run; a
+      # detour or a return pushes or pops a mark, so a repeat is not confirmable.
+      idempotent_by={"clear_subject": "natural", "clear": "natural", "summarize": "natural",
+                     "detour": None, "return": None})
 def focus(root: Path, *, action: typing.Literal[
               "context", "tail", "show", "topics", "subject", "subjects", "clear_subject",
-              "composite", "export", "detour", "detours", "return", "clear"] = "context",
+              "composite", "export", "detour", "detours", "return", "clear",
+              "summarize"] = "context",
           top: int | None = None, session: str | None = None, n: int | None = None,
           line: int | None = None, context: int | None = None, label: str | None = None,
           selector: str | None = None, k: int | None = None, max_tokens: int | None = None,
           no_expand: bool = False, no_autoscale: bool = False,
-          timeout: float | None = None, partition: str | None = None) -> dict:
+          timeout: float | None = None, partition: str | None = None,
+          promote: bool = False, global_: bool = False) -> dict:
     """One dispatcher over the `rmx focus` group (task 3.7 #fam-focus). `context` is the
     pre-3.7 behaviour unchanged — existing MCP callers send no `action`.
 
@@ -1923,6 +2028,10 @@ def focus(root: Path, *, action: typing.Literal[
         root, session, purpose="write" if action in _FOCUS_WRITES else "read")
     prov = {"session": sess, "session_source": source}
     s = stm_mod.Stm(root, sess)
+    if action == "summarize":
+        return _focus_summarize(root, s, promote=promote, to_global=global_,
+                                timeout=float(ad("timeout", timeout)), partition=partition,
+                                prov=prov)
     if action == "context":
         return {**_focus_context(s, top=int(ad("top", top))), **prov}
     if action == "tail":
@@ -1974,6 +2083,101 @@ def focus(root: Path, *, action: typing.Literal[
         return {**snapshot_read(root, _run, partition=partition or project_partition(root)),
                 **prov}
     raise VerbArgsError(f"unknown focus action {action!r}")
+
+
+def _focus_summarize(root: Path, s, *, promote: bool, to_global: bool, timeout: float,
+                     partition: "str | None", prov: dict) -> dict:
+    """`rmx focus summarize` as a `rmx_focus` action (task 24.2a R7): the body of the CLI command,
+    which is now its `CLI_ACTIONS` twin. Without `promote` the answer is the session's digest;
+    with it the digest is written to durable memory, and what the command printed is data:
+    `{"name", "id", ...}`, or `{"queued": <name>}` when a busy writer made the write a spool
+    entry (task-hook-writes-queue, L212; bug-309), plus `filing_error` when the subject filing
+    that follows a project promote failed (the promote itself landed).
+
+    `timeout` bounds the whole call: the Stop hook passes 5 so a busy daemon never holds the turn
+    (bsd-plan2-r2 #s-1: it took 55 s / 15 s / 6 s on 2026-09-14). The project promote is one
+    probe and one dial under what is left of it; a busy or timed-out writer queues the digest
+    (with the session's active subject), an ABSENT daemon raises `VerbAbsentError` (a hook never
+    opens the Store, constitution VII) and refused, undiallable and a failed enqueue raise
+    `VerbError` with the cause. The global leg runs under `global_write` (task 3.6 #r11-amend:
+    an absent global daemon is started inside the budget, a held one is busy)."""
+    import re as _re
+    import time as _time
+    from refmatrix.handoff import _focus_digest
+    # The deadline FIRST, before any probe (R11.4, round 12 m5): the probe's cost comes out of
+    # the timeout, so the dial's budget is what is really left.
+    deadline = _time.monotonic() + float(timeout)
+    digest = _focus_digest(s)
+    if not promote:
+        return {"digest": digest, **prov}
+    slug = _re.sub(r"[^A-Za-z0-9]+", "", s.session)[:12] or "default"
+    name = f"focus_summary_{slug}"
+    args = {"name": name, "content": digest, "mtype": "session/digest",
+            "tags": [f"session:{s.session}", "summary"],
+            "metadata": {"title": f"Session summary {s.session[:8]}"},
+            "protected": False}
+    if to_global:
+        res = global_write("memory_add", args, timeout=float(timeout))
+        return {"name": name, "id": res.get("id"), "scope": "global", **prov}
+    # The authoring time, stamped into the ONE payload the dial and the queued entry share
+    # (R11.3 item 2): whichever lands second is skipped by `add_memory`'s guard.
+    args["updated_at"] = _time.time()
+    subj = s.get_subject()
+    label = (subj.get("label") or subj.get("subject")) if subj else None
+    res = _write_or_local(
+        root, "memory_add", args, timeout=float(timeout), local=None,
+        partition=partition or project_partition(root), queue=HOOK_WRITES_QUEUE,
+        deadline=deadline, subject=label, origin="stop-hook")
+    if res.get("queued"):
+        # The subject filing rides in the entry; nothing else to do this turn.
+        return {"name": name, "queued": res["queued"], **prov}
+    eid = res.get("id")
+    out = {"name": name, "id": eid, "subject": label, **prov}
+    if label and eid:
+        # ONE deadline covers the whole hook path: the filing is two more daemon calls and
+        # each gets only what is left (bsd-plan2-r3 #b-1: 180 s with a subject set; r4 #m-3).
+        err = _file_under_subject(root, int(eid), label, partition=partition or
+                                  project_partition(root), timeout=float(timeout),
+                                  deadline=deadline)
+        if err:
+            out["filing_error"] = err
+    return out
+
+
+def _file_under_subject(root: Path, leaf_eid: int, label: str, *, partition: str,
+                        timeout: float, deadline: float) -> "dict | None":
+    """File a just-promoted leaf under the session's subject (`part-of`), two daemon calls each
+    given only what is left of `deadline`. None on success, else `{"kind", "message", "label",
+    "id"}`: the promote already landed, so a failure is DATA the caller words (the CLI raises
+    it, the host reports it), never a quiet pass. `kind`: `refused` (an answered `ok:false`),
+    `transport` (a timeout or an empty reply: not confirmed) or `down` (no daemon)."""
+    import json as _json
+    import socket as _socket
+    import time as _time
+    from refmatrix import daemon as daemon_mod
+
+    def left() -> float:
+        return max(0.05, min(timeout, deadline - _time.monotonic()))
+    op = "subject_upsert"
+    try:
+        r = daemon_mod.call(root, op, {"label": label, "partition": partition},
+                            timeout=left(), retries=0)
+        if not r.get("ok"):
+            raise RuntimeError(r.get("error", "subject_upsert failed"))
+        sid = (r.get("result") or {}).get("id")
+        if sid:
+            op = "subject_link"
+            r = daemon_mod.call(root, op, {"leaf_id": int(leaf_eid), "subject_id": int(sid),
+                                           "partition": partition},
+                                timeout=left(), retries=0)
+            if not r.get("ok"):
+                raise RuntimeError(r.get("error", "subject_link failed"))
+    except (TimeoutError, _socket.timeout, OSError, _json.JSONDecodeError) as e:
+        c = classify_transport_error(e, op=op, root=root, timeout=timeout, write=True)
+        return {"kind": "transport", "message": str(c), "label": label, "id": leaf_eid}
+    except RuntimeError as e:
+        return {"kind": "refused", "message": str(e), "label": label, "id": leaf_eid}
+    return None
 
 
 def _focus_context(s, *, top: int) -> dict:
@@ -2057,7 +2261,8 @@ def _focus_subjects(root: Path, *, timeout: float) -> dict:
 @verb("rmx_focus_note",
       "Record a deliberate reasoning note into the project's short-term "
       "memory — the WHY behind a decision/tradeoff. `note` is an accepted "
-      "alias for `text`.", aliases={"note": "text"})
+      "alias for `text`.", aliases={"note": "text"},
+      writes=True, idempotent_by={"*": None})
 def focus_note(root: Path, text: str, *, session: str | None = None) -> dict:
     """A `write`: an unresolved session raises `SessionUnresolved` (task 21.1 D2), never the
     newest ring. The note is also R12's `focus_note` evidence: every delivered name it names
@@ -2081,7 +2286,8 @@ def focus_note(root: Path, text: str, *, session: str | None = None) -> dict:
 @verb("rmx_change_subject",
       "Set the active subject (named STM partition + durable LTM container) "
       "for this session's thread of work. `subject` is an accepted alias "
-      "for `label`.", aliases={"subject": "label"})
+      "for `label`.", aliases={"subject": "label"}, writes=True, timeouts={"*": 30.0},
+      idempotent_by={"*": "natural"})
 def change_subject(root: Path, label: str, *,
                    session: str | None = None) -> dict:
     from refmatrix import stm as stm_mod
@@ -2096,7 +2302,7 @@ def change_subject(root: Path, label: str, *,
     try:
         try:
             r = _call(root, "subject_upsert", {"label": label, "partition": part},
-                      timeout=30.0)
+                      timeout=verb_timeout("rmx_change_subject"))
             eid = r.get("id")
         except VerbAbsentError:
             # No daemon at all (bootstrap): in-process. A BUSY daemon raises —
@@ -2116,7 +2322,8 @@ def change_subject(root: Path, label: str, *,
 @verb("rmx_projects",
       "List all refmatrix projects on this machine: name, store root, "
       "daemon + supervision state; footprint=true adds disk usage "
-      "(slower — stats every store).")
+      "(slower — stats every store).",
+      tier="hub")
 def projects(root: Path, *, footprint: bool = False) -> dict:
     # `root` is the transport convention; discovery is machine-wide.
     from refmatrix import discovery
@@ -2126,26 +2333,30 @@ def projects(root: Path, *, footprint: bool = False) -> dict:
 # ---- verbs migrated from mcp.py (plan-3, 2026-09-14): every tool is a verb ----
 
 
-@verb("rmx_where", "Find where something is across ALL your refmatrix projects + global memory — code, docs, concepts, memories. The 'where are my keys?' tool.")
+@verb("rmx_where", "Find where something is across ALL your refmatrix projects + global memory — code, docs, concepts, memories. The 'where are my keys?' tool.",
+      tier="hub")
 def where(root: Path, query: str, *, limit: int = 40) -> dict:
     from refmatrix import search as search_mod
     return search_mod.federated_where(query, limit=int(limit))
 
 
-@verb("rmx_search", "Run a refmatrix DSL query across all projects (e.g. 'mentions:parser AND defines:parser').")
+@verb("rmx_search", "Run a refmatrix DSL query across all projects (e.g. 'mentions:parser AND defines:parser').",
+      tier="hub")
 def search(root: Path, dsl: str, *, limit: int = 50) -> dict:
     from refmatrix import search as search_mod
     return search_mod.federated_query(dsl, limit=int(limit))
 
 
-@verb("rmx_locate", 'Locate full filesystem paths by filename (basename, no path) and/or keywords/concepts, across all live stores.')
+@verb("rmx_locate", 'Locate full filesystem paths by filename (basename, no path) and/or keywords/concepts, across all live stores.',
+      tier="hub")
 def locate(root: Path, *, file: str | None = None,
            keywords: list[str] | None = None, n: int = 10) -> dict:
     from refmatrix import search as search_mod
     return search_mod.federated_locate(file, keywords or [], limit=int(n))
 
 
-@verb("rmx_task", 'Task pushdown stack for the active session: push, pop, list, current, swap. Snapshots focus on push; restores it on pop (git-stash semantics).')
+@verb("rmx_task", 'Task pushdown stack for the active session: push, pop, list, current, swap. Snapshots focus on push; restores it on pop (git-stash semantics).',
+      writes={"push", "pop", "swap"}, idempotent_by={"push": None, "pop": None, "swap": None})
 def task(root: Path, *, action: typing.Literal["push", "pop", "list", "current", "swap"] = "list",
          desc: str | None = None, selector: str | None = None,
          session: str | None = None) -> dict:
@@ -2172,17 +2383,19 @@ def task(root: Path, *, action: typing.Literal["push", "pop", "list", "current",
     raise VerbError(f"unknown task action {action!r}")
 
 
-@verb("rmx_queues", 'Change-queue visibility: pending sync/stale work per project + refinement-queue depth.')
+@verb("rmx_queues", 'Change-queue visibility: pending sync/stale work per project + refinement-queue depth.',
+      tier="hub")
 def queues(root: Path) -> dict:
     return _hub_rpc("queues")
 
 
-@verb("rmx_ingest_status", 'Poll an ingest/embed job started by rmx_ingest. Omit job_id to list all jobs; since_seq streams new events.')
+@verb("rmx_ingest_status", 'Poll an ingest/embed job started by rmx_ingest. Omit job_id to list all jobs; since_seq streams new events.',
+      timeouts={"*": 15.0})
 def ingest_status(root: Path, *, job_id: str | None = None,
                   since_seq: int | None = None, limit: int | None = None) -> dict:
     payload = {k: v for k, v in (("job_id", job_id), ("since_seq", since_seq),
                                  ("limit", limit)) if v is not None}
-    return _call(root, "ingest_gmd_status", payload, timeout=15.0)
+    return _call(root, "ingest_gmd_status", payload, timeout=verb_timeout("rmx_ingest_status"))
 
 
 @verb("rmx_recall_state", "Recall session state — pull the prior handoff and orient (read-only). Returns: the latest save-state handoff (prior git/focus/tasks/recent-memory links), the live session's STM focus digest (top symbols, topics, milestones, intent arc), recent memories, current git state, daemon health, and anomalies (dirty tree, unmerged/undeployed commits, stale daemon, and each stdout line or failure of the project's .claude/recall-checks/ executables, run only in a project listed in ~/.refmatrix/recall-checks.allow). Mirror of rmx_save_state.")
@@ -2247,6 +2460,7 @@ def recall_state_report(root: Path, *, session: str | None = None,
 # past it, the MCP tool reports busy.
 MEMORY_READ_ACTIONS = frozenset({"get", "list", "search", "brief"})
 MEMORY_READ_BUDGET_S = 10.0
+MEMORY_COMPILE_TIMEOUT_S = 600.0     # declared here so `rmx_memory` can name it (R13)
 
 _MEMORY_OPS = {
     "get": "memory_get", "list": "memory_iter", "search": "memory_search",
@@ -2334,7 +2548,7 @@ def _memory_payload(action: str, a: dict) -> dict:
     return {}
 
 
-_RECALL_FORWARD = ("query", "k", "scope", "since", "since_seconds", "recent",
+_RECALL_FORWARD = ("session", "query", "k", "scope", "since", "since_seconds", "recent",
                    "exclude_mtype", "include_session", "subject", "kinds", "fuse",
                    "degree", "partition")
 
@@ -2364,7 +2578,21 @@ _MEMORY_DESCRIPTIONS = {
 
 
 @verb("rmx_memory", "Full access to the project memory store — parity with the CLI `rmx memory` group. `action` selects the op; pass that op's params alongside.",
-      descriptions=_MEMORY_DESCRIPTIONS)
+      descriptions=_MEMORY_DESCRIPTIONS,
+      writes={"add", "forget", "reclassify", "retag", "link", "score", "bulk_forget", "dedup",
+              "promote", "brief"},
+      # R13: the read actions run under the read budget with ONE attempt, a compiling `brief`
+      # under the compile bound (the `compile` entry: a mode of `brief`, not an action), every
+      # other action under 120 s.
+      timeouts={"*": 120.0, "get": MEMORY_READ_BUDGET_S, "list": MEMORY_READ_BUDGET_S,
+                "search": MEMORY_READ_BUDGET_S, "brief": MEMORY_READ_BUDGET_S,
+                "promote": MEMORY_READ_BUDGET_S, "compile": MEMORY_COMPILE_TIMEOUT_S},
+      # R14: every write below is keyed by the stored name or id it names, so a repeat leaves the
+      # state of running it once; `add` and `promote` upsert by name (`add_memory`'s guard).
+      idempotent_by={"add": "natural", "forget": "natural", "reclassify": "natural",
+                     "retag": "natural", "link": "natural", "score": "natural",
+                     "bulk_forget": "natural", "dedup": "natural", "promote": "natural",
+                     "brief": "natural"})
 def memory(root: Path, action: typing.Literal[
                "recall", "add", "get", "list", "search", "forget", "reclassify",
                "retag", "link", "score", "bulk_forget", "dedup", "promote",
@@ -2392,7 +2620,7 @@ def memory(root: Path, action: typing.Literal[
            plan: dict | None = None,
            compile_scope: typing.Literal["memory", "pattern"] | None = None,
            compile: bool = False, orphan_blocks: bool | None = None,
-           timeout: float | None = None) -> dict:
+           timeout: float | None = None, session: str | None = None) -> dict:
     """One dispatcher over the CLI `rmx memory` group. recall/add reuse the
     dedicated verbs (recall forwards every recall knob it accepts); promote
     copies project→global; everything else routes to the daemon's memory_*
@@ -2433,7 +2661,9 @@ def memory(root: Path, action: typing.Literal[
     if action == "recall":
         kw = {k: v for k, v in a.items()
               if k in _RECALL_FORWARD and v is not None}
-        return memory_recall(root, **kw)
+        # Through the registry: the recall verb is its own entry with its own declared bound
+        # (R13), not a helper of this one.
+        return VERBS["rmx_memory_recall"].run(root, kw)
     if action == "add":
         if not name or content is None:
             raise VerbError("memory add requires name and content")
@@ -2456,6 +2686,8 @@ def memory(root: Path, action: typing.Literal[
     # its own process, unbounded, and only the derivation met the budget. It
     # gets what a compile gets (one attempt either way).
     compiling = action == "brief" and bool(compile)
+    # The module constants are the test-sized knob (a test patches `MEMORY_READ_BUDGET_S`); the
+    # declared `timeouts` above name the same values for the schema (R13).
     read_budget = MEMORY_COMPILE_TIMEOUT_S if compiling else MEMORY_READ_BUDGET_S
     import time as _time
     budget = (float(timeout) if timeout is not None else read_budget) if budgeted else None
@@ -2513,7 +2745,8 @@ def memory(root: Path, action: typing.Literal[
     # A compiling `brief --save` gets ONE attempt, as `memory_compile` does: three
     # 600 s attempts would be a half-hour wait (feedback_daemon_call_retries_multiply_timeouts).
     res = _call(root, op, payload, timeout=float(timeout) if timeout is not None
-                else (MEMORY_COMPILE_TIMEOUT_S if compiling else 120.0),
+                else (MEMORY_COMPILE_TIMEOUT_S if compiling
+                      else verb_timeout("rmx_memory", action)),
                 retries=0 if compiling else 2)
     if action == "retag":
         # Task 3.7 #fam-taxonomy (r1 M6): MCP retags got no off-vocabulary note.
@@ -2557,8 +2790,8 @@ def _memory_get_global(root: Path, *, name: "str | None", id: "int | None", scop
 
 # A compile reads the memory vector matrix and holds the writer for the plan AND
 # the apply; on a ~1,000-memory store that is seconds, but a busy writer queue
-# adds its wait on top. One attempt (retries=0) bounded by this.
-MEMORY_COMPILE_TIMEOUT_S = 600.0
+# adds its wait on top. One attempt (retries=0) bounded by `MEMORY_COMPILE_TIMEOUT_S`
+# (defined above `rmx_memory`, which names it in its declared timeouts).
 
 
 @verb("rmx_memory_compile",
@@ -2577,7 +2810,9 @@ MEMORY_COMPILE_TIMEOUT_S = 600.0
           "exclude_mtypes": "mtype globs kept out of clustering; default "
                             "session*/digest*/subject",
           "prune": "re-file this scope's compiled leaves (false accretes)",
-      })
+      },
+      writes=True, timeouts={"*": MEMORY_COMPILE_TIMEOUT_S, "status": 10.0},
+      idempotent_by={"*": "natural"})
 def memory_compile(root: Path, *,
                    scope: typing.Literal["memory", "pattern"] = "memory",
                    apply: bool = False,
@@ -2609,7 +2844,8 @@ def memory_compile(root: Path, *,
     part = partition or memory_partition(root)
     if status:
         return _call(root, "memory_compile_status", {"partition": part},
-                     timeout=float(timeout) if timeout is not None else 10.0,
+                     timeout=float(timeout) if timeout is not None
+                     else verb_timeout("rmx_memory_compile", "status"),
                      retries=0)
     payload = {"scope": scope, "dry_run": not apply, "invoked_by": invoked_by,
                "partition": part, "prune": bool(prune),
@@ -2637,7 +2873,8 @@ DERIVE_DENOTES_TIMEOUT_S = 600.0
       "nothing. Returns {added, concepts, targets, multi_target}. Needs the daemon.",
       descriptions={
           "partition": "partition to derive (default: the daemon's bound partition)",
-      })
+      },
+      writes=True, timeouts={"*": DERIVE_DENOTES_TIMEOUT_S}, idempotent_by={"*": "natural"})
 def derive_denotes(root: Path, *, partition: str | None = None,
                    timeout: float | None = None) -> dict:
     """The `denotes` derive as a verb (bug-216 R14, 2026-11-13). Before this it
@@ -2668,7 +2905,9 @@ def derive_denotes(root: Path, *, partition: str | None = None,
           "on": "commit, merge, release, or auto (read from the repository)",
           "message": "path of the commit message file the checks read (RMX_CHECK_MESSAGE)",
           "repo": "the repository to check (default: the store's project directory)",
-      })
+      },
+      # every run appends ledger rows, so a repeat is not confirmable
+      writes=True, idempotent_by={"*": None})
 def rules_check(root: Path, on: typing.Literal["commit", "merge", "release", "auto"], *,
                 message: "str | None" = None, repo: "str | None" = None) -> dict:
     """task-I1.e #d1 (plan-32; ADR-0007 #contract): the check runner as the ONE capability the
@@ -2718,6 +2957,322 @@ def rules_check(root: Path, on: typing.Literal["commit", "merge", "release", "au
             if wrote.get("reap_error"):
                 out["problems"].append(f"ledger reap failed: {wrote['reap_error']}")
     return out
+
+
+# ---- the hook paths the mod takes over (task 24.2a R3, R4, R6, R8) ---------------------------
+#
+# Engine verbs (`surface="engine"`, d6): the model never calls them and they are no MCP tools; the
+# mod's own hook paths do, and so do the CLI twins that stand for the shell entries. Each verb is
+# the CLI command's own body moved here, the CLI a thin adapter (D7): the shell entries' output and
+# exit codes do not change.
+
+
+@verb("rmx_focus_observe",
+      "Record one Claude Code hook event (UserPromptSubmit input, PreToolUse tool-pre, "
+      "PostToolUse tool, Stop say) in the named session's short-term memory ring. `session` is "
+      "required and used as given. A `tool` event for a tool_use_id the ring already holds is "
+      "dropped and answered recorded=false.",
+      surface="engine", writes=True, timeouts={"*": None},
+      idempotent_by={"*": "tool_use_id"})
+def focus_observe(root: Path, event: typing.Literal["input", "tool-pre", "tool", "say"],
+                  session: str, *, tool: str | None = None, input: dict | None = None,
+                  result: dict | str | None = None, tool_use_id: str | None = None,
+                  prompt: str | None = None, text: str | None = None,
+                  transcript_path: str | None = None, agent_id: str | None = None,
+                  cwd: str | None = None, owner_pid: int | None = None) -> dict:
+    """task 24.2a R3: `rmx focus hook --event input / tool-pre / tool / say`'s body
+    (`stm_capture.observe`), with the tool's name, input AND result as data (d3). The session is
+    never resolved here (R2): the caller names it. A ring that cannot be written raises
+    `VerbError` (the CLI twin's one `Error:` line and exit 1), never swallowed."""
+    from refmatrix import stm_capture
+    try:
+        return stm_capture.observe(
+            root, event, session, tool=tool, input=input, result=result,
+            tool_use_id=tool_use_id, prompt=prompt, text=text, transcript_path=transcript_path,
+            agent_id=agent_id, cwd=cwd, owner_pid=owner_pid)
+    except OSError as e:
+        raise VerbError(f"STM not written: {type(e).__name__}: {e}") from None
+
+
+@verb("rmx_scan_prompt",
+      "Read a prompt and emit the context bundles for the symbols it mentions, plus the session's "
+      "topic composite. Returns {text, blocks: [{block_id, block_sha, text}], warnings}. Under a "
+      "caller that stands for UserPromptSubmit it is the push the hook is: the injection "
+      "capture record and the held-out arm.",
+      surface="engine", timeouts={"*": 5.0})
+def scan_prompt(root: Path, *, text: str, session: str | None, max_tokens: int = 2000,
+                per_concept_tokens: int = 600, max_concepts: int = 5,
+                exclude_namespace: list[str] = ["keyword"], include_noise: bool = False,
+                fmt: typing.Literal["text", "json"] = "text",
+                degree: int = 0,
+                rank: typing.Literal["salience", "ppr", "enrich", "net", "assoc"] = "ppr",
+                content: bool = True, content_tokens: int = 600, composite: bool = True,
+                composite_max_tokens: int = 1200, composite_k: int = 3,
+                composite_no_expand: bool = False, composite_every: int = 1,
+                composite_intra_edges: int = 3, timeout: float = 5.0,
+                max_bytes: int | None = None, **internal) -> dict:
+    """task 24.2a R4, d7: `rmx scan-prompt`'s body moved out of the CLI, which is now its twin.
+    `session` is the call's own session (the CLI's resolved one, which may be None: rows and
+    events then carry null, never a guess), used verbatim for the row, the events, the STM seeds
+    and the composite (R2: bug-100). The payload is `text` without the trailing newline the
+    CLI's echo adds (L421 (2)). What is already delivered is decided as the CLI decides it, from
+    the composite's sent marker.
+
+    d7 / L421 (1): under a caller whose `hook_event` is `UserPromptSubmit` (a push) the call also
+    writes the injection capture record (31.5 S0) and runs U1's hold-out (`use_observations.plan`
+    asks `observed`); with no such caller it is a pull and writes neither. `**internal` (never in
+    the schema): `partition` (the CLI's `-p`), `wall_t0` (the process start the phase fields
+    measure from) and `deliver` (called with the text the moment it is ready, before the call's
+    events and capture record are written, so a failure there never costs the hook its output)."""
+    import hashlib
+    import time as _time
+    from refmatrix import discovery, hook_budget as _hb, stm as stm_mod, telemetry as _tel
+    from refmatrix import use_observations as _uo
+    from refmatrix.context import annotate_items
+    from refmatrix.scan import scan_prompt as _scan
+    from refmatrix.telemetry import log_query
+    t_call = _time.time()
+    # Task 25.1 R0b: the text render is byte-capped (a JSON render is a structured answer, not a
+    # hook payload, so a cap is refused there rather than silently ignored).
+    if fmt == "json":
+        if max_bytes is not None:
+            raise VerbArgsError("--max-bytes caps the text format; drop it or "
+                                "use --format text")
+        cap = None
+    else:
+        try:
+            cap = _hb.resolve("scan_prompt", max_bytes)
+        except ValueError as e:
+            raise VerbArgsError(str(e)) from e
+    prompt = text
+    # bug-475 (fix-hooknoise): a subagent's report is no prompt: nothing scanned, nothing written.
+    # The predicate is `stm.is_agent_message`, the one the CLI's envelope reader asks too.
+    if not prompt.strip() or stm_mod.is_agent_message(prompt):
+        return {"text": "", "blocks": [], "warnings": []}
+    composite_root = root if composite else None
+    # Task 31.5 S0 (release A, 2026-11-15): the injection capture's switch and mode, read ONCE
+    # per call, and only for the push. A JSON render is an answer, not a hook payload: never
+    # captured (R0.3).
+    capture = (_tel.capture_state(root)
+               if fmt == "text" and push_caller() is not None else None)
+    capture_mode = capture.mode if capture is not None else None
+    # Task U1 D3-D7: the hold-out plan, read ONCE when the call starts (None unless this is the
+    # hook's text payload). With the store's rate above 0 and no record possible, it already
+    # said so on stderr (which the generated command discards, so the row counts it too, T5).
+    uo_plan = (_uo.plan(root, channel="scan_prompt", invocation=_tel.invocation_source(),
+                        session=session) if fmt == "text" else None)
+    gate = _uo.gate_terms(prompt) if uo_plan is not None else []
+    part = internal.get("partition") or discovery.resolve_partition(root, override=None)
+
+    def _run(s) -> dict:
+        trace: dict = {}
+        with log_query(s, kind="scan", body=prompt[:200], source="scan-prompt",
+                       session=session) as tlog:
+            result = _scan(
+                s, prompt,
+                max_tokens=max_tokens,
+                per_concept_tokens=per_concept_tokens,
+                max_concepts=max_concepts,
+                rank=rank,
+                degree=degree,
+                exclude_namespaces=tuple(exclude_namespace),
+                include_noise=include_noise,
+                fmt=fmt,
+                composite=composite,
+                composite_root=composite_root,
+                composite_k=composite_k,
+                composite_expand=not composite_no_expand,
+                composite_max_tokens=composite_max_tokens,
+                content=content,
+                content_tokens=content_tokens,
+                composite_every=composite_every,
+                composite_intra_edges=composite_intra_edges,
+                rerank_timeout=timeout,
+                trace=trace,
+                # One byte held back for the newline the CLI's echo writes: the cap is on what
+                # the hook PRINTS (2026-11-13: a text of exactly `cap` bytes was cap+1 on the wire).
+                max_bytes=None if cap is None else max(1, cap - 1),
+                capture=capture_mode,
+                session=session,
+            )
+            tlog.cardinality = result.count("=== context for") if result else 0
+            # bug-325: the call's successor substitutions and supersedes cycles, on its row
+            # (the generated command discards stderr, so a cycle is COUNTED here).
+            sup = trace.get("supersede") or {}
+            tlog.extra.update({f"supersede_{k}": int(v) for k, v in sup.items()})
+            # The item rows' partitions, read on the store that served them (R10).
+            annotate_items(s, trace.get("retrieved") or [])
+            annotate_items(s, trace.get("delivered") or [])
+            held: list = []
+            if uo_plan is not None and result:
+                result, held = _scan_holdout(s, uo_plan, result, trace, gate)
+            if uo_plan is not None and uo_plan.skip:
+                tlog.extra["holdout_skipped"] = uo_plan.skip
+            if held:
+                tlog.extra["held_out"] = len(held)
+        return {"result": result, "trace": trace, "qid": tlog.query_id, "held": held}
+
+    ran = snapshot_read(root, _run, partition=part)
+    out, trace, qid, held = ran["result"], ran["trace"], ran["qid"], ran["held"]
+    payload = (out + "\n").encode("utf-8") if out else None
+    if out and internal.get("deliver") is not None:
+        internal["deliver"](out)        # the CLI twin prints it NOW, before any row is written
+    # R11: the scan_prompt channel's ONE emission, after the payload is out; the phase inputs
+    # come from ONE pre-prompt state read (R9), never a second read of live files.
+    # bug-268 (2026-11-15): a focus graph of the wrong shape raised here, after the payload,
+    # and the call exited 1 with no events; it is now counted (`stm_error`), never raised.
+    phase, stm_error = stm_mod.phase_fields_checked(
+        root, session, prompt, t0=internal.get("wall_t0", t_call), prompt_time=True)
+    obs = None
+    if uo_plan is not None:
+        # D2b: the activity mode over the ring as it stood before this prompt.
+        mode, mode_n = _uo.mode_counts(root, session, phase.get("stm_events_n"))
+        obs = uo_plan.obs(cue_n=len(gate), mode=mode, mode_n=mode_n)
+    _tel.emit_call(root, channel="scan_prompt", invocation=_tel.invocation_source(),
+                   session=session, query_id=qid,
+                   retrieved=trace.get("retrieved") or [],
+                   delivered=(trace.get("delivered") or []) if payload else [],
+                   payload=payload, block_id=_tel.RECALL_BLOCK_IDS["scan_prompt"],
+                   # bug-348: a hold-out that cut every section (the content bundle is cut
+                   # whole too now) prints nothing, and its held_out rows are still the
+                   # observation; `held` is empty whenever no hold-out ran.
+                   phase=phase, held=held, obs=obs)
+    if capture_mode is not None:
+        # Task 31.5 R0.2: ONE capture record per call, after the payload is out. The outcome
+        # lives on the record; the query.log row is already written (R0.2-outcome).
+        cap_info = trace.get("capture") or {}
+        _tel.write_capture(root, channel="scan_prompt", invocation=_tel.invocation_source(),
+                           session=session, query_id=qid, prompt=prompt, budget_bytes=cap,
+                           max_tokens=max_tokens, payload=payload, mode=capture_mode,
+                           blocks=cap_info.get("blocks") or [],
+                           blocks_error=cap_info.get("error"),
+                           capture_built=int(cap_info.get("built") or 0),
+                           build_ms=float(cap_info.get("build_ms") or 0.0),
+                           composite_error=trace.get("composite_error"),
+                           stm_error=stm_error, t0=_time.perf_counter())
+    warnings = [w for w in (trace.get("composite_error"),
+                            f"stm: {stm_error}" if stm_error else None) if w]
+    blocks = ([{"block_id": _tel.RECALL_BLOCK_IDS["scan_prompt"],
+                "block_sha": hashlib.sha256(payload).hexdigest(), "text": out}]
+              if payload else [])
+    return {"text": out, "blocks": blocks, "warnings": warnings}
+
+
+def _scan_holdout(s, plan, result: str, trace: dict, gate: "list[str]") -> "tuple[str, list]":
+    """Task U1 D2/D3 on scan-prompt's text payload: the cue and path of every delivered item
+    (ONE read on the snapshot `s` the call already holds), then the plan's chosen items cut out
+    of the payload, nothing in their place. `trace["delivered"]` becomes what stays (offsets
+    moved); returns (the payload text, the withheld items with their retrieved rank)."""
+    from refmatrix import use_observations as _uo
+    delivered = trace.get("delivered") or []
+    # The concepts the scan already resolved its candidates to (`match_concepts`), so the cue
+    # costs no second concept lookup; only the items' paths are read.
+    resolved = trace.get("concepts") or {}
+    term_ids, name_ids = _uo.cue_from_resolved(gate, resolved)
+    _t, _n, paths = _uo.cue_and_paths(
+        s, [], [], [i for it in delivered if (i := it.get("entity_id")) is not None])
+    _uo.set_paths(delivered, paths, Path(s.root).parent)
+    _uo.annotate(delivered, term_ids=term_ids, name_ids=name_ids,
+                 names=_uo.name_map((n, c) for n, (c, _tok) in resolved.items()), terms=gate)
+    chosen = plan.select(delivered)
+    if not chosen:
+        return result, []
+    base = result.encode("utf-8")
+    # L291 (1) B1: a symbol section whose every item is withheld goes whole (`section_cut`).
+    sections = [tuple(c) for it in delivered if (c := it.get("section_cut"))]
+    # L298 (2): a group whose every entry is withheld goes with its label.
+    sections += [(int(it["offset_bytes"]) + int(g[0]), int(it["offset_bytes"]) + int(g[0])
+                  + int(g[1])) for it in delivered
+                 if (g := it.get("group_cut")) and it.get("offset_bytes") is not None]
+    gone: list = []
+    payload, kept, done = _uo.withhold(base, delivered, chosen, extra=sections, applied=gone)
+    # L317 (bug-348): a kept pathless anchor whose every entry went is cut with its section, as
+    # rate 0 drops a bundle with nothing left to show: retrieved, not delivered, not held out.
+    drop = _uo.emptied_anchors(delivered, done)
+    held_idx = done
+    if drop:
+        gone = []
+        payload, kept, done = _uo.withhold(base, delivered, sorted(set(done) | set(drop)),
+                                           extra=sections, applied=gone)
+        held_idx = [i for i in done if i not in set(drop)]
+    held = _uo.held_rows(delivered, held_idx, trace.get("retrieved") or [])
+    if done:
+        # L291 (1) B1 the tier headers name no removed section; L291 (9) M1 the footers count
+        # what is left. Both edit the cut payload (the kept items' offsets move with them).
+        payload, kept = _uo.apply_edits(
+            payload, kept, _uo.header_edits(payload, delivered, gone)
+            + _uo.footer_edits(base, payload, delivered, done, gone))
+    trace["delivered"] = kept
+    return payload.decode("utf-8"), held
+
+
+# R6: ONE attempt per call; busy is `VerbBusyError`, never an in-process fallback for `flush`.
+@verb("rmx_sync",
+      "Drain the store's dirty queue (action=flush: one attempt, answered with the flush's counts; "
+      "wait=true allows the long bound a big queue needs) or append paths to it "
+      "(action=enqueue, files required). A busy daemon is VerbBusyError, never an in-process "
+      "flush.",
+      surface="engine", writes=True,
+      # `flush`: the one attempt a hook-time caller makes; `flush-wait`: a caller that will wait
+      # for a big drain; `flush-async`: the CLI twin's `--async` hand-off (an ack, not a flush)
+      timeouts={"flush": 60.0, "flush-wait": 600.0, "flush-async": 60.0, "enqueue": None},
+      idempotent_by={"flush": "natural", "enqueue": "natural"})
+def sync(root: Path, action: typing.Literal["flush", "enqueue"], *,
+         files: list[str] | None = None, wait: bool = False,
+         timeout: float | None = None, **internal) -> dict:
+    """task 24.2a R6: `rmx sync --flush-queue` / `--enqueue-only` as a verb. `flush` dials the
+    daemon's `flush_queue` op ONCE (`retries=0`), under `timeout` (default: the declared `flush`
+    bound, or `flush-wait` with `wait=True`); the answer is the op's own dict (`added`,
+    `updated`, `purged`, `touched`). The op takes the writer, so a held writer makes the call
+    time out as `VerbBusyError` (the caller retries later), never an in-process flush.
+    `enqueue` appends `files` to `dirty.queue` and opens no catalog; with no store directory
+    there is nothing to enqueue against and it is a no-op (a hook fires on edits outside any
+    indexed project). `**internal` (never in the schema): `project_root`, `semantic` and
+    `async_handoff` (dial `flush_queue_async`, which acks and flushes on a daemon thread: the CLI
+    twin's `--async`, the Stop hook's form; it answers `queued` / `sync_errors`)."""
+    from refmatrix import sync as syncmod
+    if action == "enqueue":
+        if not files:
+            raise VerbArgsError("sync enqueue requires files")
+        if not Path(root).is_dir():
+            return {"enqueued": 0, "skipped": f"no store at {root}"}
+        syncmod.enqueue(Path(root), [str(p) for p in files])
+        return {"enqueued": len(files)}
+    if action != "flush":
+        raise VerbArgsError(f"unknown sync action {action!r}")
+    handoff = bool(internal.get("async_handoff"))
+    key = "flush-async" if handoff else "flush-wait" if wait else "flush"
+    t = float(timeout) if timeout is not None else verb_timeout("rmx_sync", key)
+    op = "flush_queue_async" if handoff else "flush_queue"
+    payload = {"project_root": str(internal.get("project_root") or Path(root).parent),
+               "semantic": bool(internal.get("semantic", False))}
+    return _call(root, op, payload, timeout=t, retries=0, write=True)
+
+
+@verb("rmx_rules_fire",
+      "Run one tool call through the compiled instruction table: the dispatcher behind the "
+      "PreToolUse / PostToolUse hook entries. Returns the decision as data: {decision: deny | "
+      "ask | null, reason, context, units, failures}.",
+      surface="engine", writes=True,
+      # DISPATCH_TIMEOUT_S (10) minus the one second the dispatcher keeps for itself (D8)
+      timeouts={"*": 9.0},
+      # a repeat appends its own ledger rows and the once-ledger answers it differently
+      idempotent_by={"*": None})
+def rules_fire(root: Path, event: typing.Literal["PreToolUse", "PostToolUse"], session: str,
+               envelope: dict, **internal) -> dict:
+    """task 24.2a R8 (ADR 0007 #dispatcher): `instructions.fire` behind a verb, with the same
+    compiled table, `decide`, once-ledger, budget and ledger rows. `session` is the call's own
+    (used verbatim: it replaces the envelope's `session_id`, the key `fire` reads). `failures` is
+    what the CLI twin counts and exits 1 on, AFTER the decision is printed (D8, bug-308).
+    `**internal`: `started`, a `time.monotonic()` value, the start of the dispatcher's budget (the
+    CLI passes its process start)."""
+    import time as _time
+    from refmatrix import instructions
+    env = {**envelope, "session_id": session} if session else dict(envelope)
+    res = instructions.fire(Path(root), event, json.dumps(env),
+                            started=internal.get("started", _time.monotonic()))
+    return {**instructions.decision_of(res.stdout), "units": list(res.units),
+            "failures": list(res.failures)}
 
 
 def emit_memory_get_used(root: Path, name: str, *, scope: str = "project") -> int:
@@ -2781,7 +3336,8 @@ def _hub_rpc(op: str, args: "dict | None" = None) -> dict:
 @verb("rmx_bus_pub", "Publish a message to the agent bus (proj:<name>:<topic> or global:<topic>). `from` defaults to this server's project; pass `reply_to` (a prior message id) to thread a reply. `about` tags the message with the project it concerns (default: the <name> of a proj:<name>: channel); it is a tag, never a store lookup. `project` is the transport target like on every tool: publish FROM that registered store.", aliases={"from": "sender"},
       descriptions={"about": "The project this message is about: a free tag stored on the "
                              "message (the hub row's `project`), never resolved to a store. "
-                             "Default: the <name> of a proj:<name>:<topic> channel."})
+                             "Default: the <name> of a proj:<name>:<topic> channel."},
+      tier="hub", writes=True, idempotent_by={"*": None})
 def bus_pub(root: Path, channel: str, body: str, *, type: str = "announce",
             sender: str | None = None, about: str | None = None,
             reply_to: str | None = None) -> dict:
@@ -2798,13 +3354,15 @@ def bus_pub(root: Path, channel: str, body: str, *, type: str = "announce",
                                 "reply_to": reply_to})
 
 
-@verb("rmx_bus_history", 'Read recent messages on a bus channel.')
+@verb("rmx_bus_history", 'Read recent messages on a bus channel.',
+      tier="hub")
 def bus_history(root: Path, channel: str, *, n: int = 20,
                 status: typing.Literal["active", "archived", "deleted", "all"] = "active") -> dict:
     return _hub_rpc("bus_history", {"channel": channel, "n": int(n), "status": status})
 
 
-@verb("rmx_bus_channels", 'List live bus channels (with message counts), optionally filtered by a glob like `proj:*` or `proj:cliquedb:*`. Channel discovery for the bus.')
+@verb("rmx_bus_channels", 'List live bus channels (with message counts), optionally filtered by a glob like `proj:*` or `proj:cliquedb:*`. Channel discovery for the bus.',
+      tier="hub")
 def bus_channels(root: Path, *, glob: str | None = None) -> dict:
     import fnmatch
     chans = _hub_rpc("bus_channels").get("channels", [])
@@ -2813,7 +3371,8 @@ def bus_channels(root: Path, *, glob: str | None = None) -> dict:
     return {"channels": chans}
 
 
-@verb("rmx_bus_read", 'Read bus messages you have NOT seen yet across matching channels, advancing your read-cursor (unless peek=true). `channels` is a list of patterns (`proj:*`, `global:`, exact); default `*`. Use this instead of bus_history to poll for new messages without re-reading old ones.', aliases={"from": "agent"})
+@verb("rmx_bus_read", 'Read bus messages you have NOT seen yet across matching channels, advancing your read-cursor (unless peek=true). `channels` is a list of patterns (`proj:*`, `global:`, exact); default `*`. Use this instead of bus_history to poll for new messages without re-reading old ones.', aliases={"from": "agent"},
+      tier="hub", writes=True, idempotent_by={"*": "natural"})
 def bus_read(root: Path, *, channels: list[str] | None = None, channel: str | None = None,
              agent: str | None = None, peek: bool = False, n: int | None = None) -> dict:
     chans = channels if channels is not None else ([channel] if channel else ["*"])
@@ -2823,36 +3382,42 @@ def bus_read(root: Path, *, channels: list[str] | None = None, channel: str | No
                                  "peek": bool(peek), "n": n})
 
 
-@verb("rmx_bus_mark_read", 'Mark a channel read up to a point (default: everything) without returning the messages.', aliases={"from": "agent"})
+@verb("rmx_bus_mark_read", 'Mark a channel read up to a point (default: everything) without returning the messages.', aliases={"from": "agent"},
+      tier="hub", writes=True, idempotent_by={"*": "natural"})
 def bus_mark_read(root: Path, channel: str, *, agent: str | None = None,
                   upto_seq: int | None = None) -> dict:
     return _hub_rpc("bus_mark_read", {"agent": _bus_sender(root, agent),
                                       "channel": channel, "upto_seq": upto_seq})
 
 
-@verb("rmx_bus_delete", 'Soft-delete a bus message by id — hidden from history/read, recoverable until purge.')
+@verb("rmx_bus_delete", 'Soft-delete a bus message by id — hidden from history/read, recoverable until purge.',
+      tier="hub", writes=True, idempotent_by={"*": "natural"})
 def bus_delete(root: Path, id: str) -> dict:
     return _hub_rpc("bus_delete", {"id": id})
 
 
-@verb("rmx_bus_archive", 'Archive bus messages (still readable via bus_history status=archived): by `id`, or a whole `channel` (optionally only those with ts < `before_ts`).')
+@verb("rmx_bus_archive", 'Archive bus messages (still readable via bus_history status=archived): by `id`, or a whole `channel` (optionally only those with ts < `before_ts`).',
+      tier="hub", writes=True, idempotent_by={"*": "natural"})
 def bus_archive(root: Path, *, id: str | None = None, channel: str | None = None,
                 before_ts: float | None = None) -> dict:
     return _hub_rpc("bus_archive", {"id": id, "channel": channel, "before_ts": before_ts})
 
 
-@verb("rmx_bus_unarchive", 'Restore an archived bus message to active.')
+@verb("rmx_bus_unarchive", 'Restore an archived bus message to active.',
+      tier="hub", writes=True, idempotent_by={"*": "natural"})
 def bus_unarchive(root: Path, id: str) -> dict:
     return _hub_rpc("bus_unarchive", {"id": id})
 
 
-@verb("rmx_bus_purge", 'Hard-remove bus messages — the only destructive path. Default reaps soft-deleted rows; status=archived reaps the archive; status=all + before_ts prunes old history.')
+@verb("rmx_bus_purge", 'Hard-remove bus messages — the only destructive path. Default reaps soft-deleted rows; status=archived reaps the archive; status=all + before_ts prunes old history.',
+      tier="hub", writes=True, idempotent_by={"*": "natural"})
 def bus_purge(root: Path, *, status: str = "deleted", channel: str | None = None,
               before_ts: float | None = None) -> dict:
     return _hub_rpc("bus_purge", {"status": status, "channel": channel, "before_ts": before_ts})
 
 
-@verb("rmx_bus_stats", 'Bus overview: per-status totals + per-channel breakdown (active/archived/deleted) + your unread counts.', aliases={"from": "agent"})
+@verb("rmx_bus_stats", 'Bus overview: per-status totals + per-channel breakdown (active/archived/deleted) + your unread counts.', aliases={"from": "agent"},
+      tier="hub")
 def bus_stats(root: Path, *, agent: str | None = None) -> dict:
     return _hub_rpc("bus_stats", {"agent": _bus_sender(root, agent)})
 
@@ -2867,7 +3432,8 @@ _CURATE_FLAGS = {"protect": ("protected", True), "unprotect": ("protected", Fals
       "Entity curation — the PRIMER's `rmx protect|unprotect|noise|unnoise|forget <sel>`. "
       "Select by names, like (SQL LIKE glob), namespace, and/or kind. forget previews by "
       "default (dry_run=true); a destructive forget selected only by kind/namespace also "
-      "needs broad=true.")
+      "needs broad=true.",
+      writes=True, idempotent_by={"*": "natural"})
 def curate(root: Path, action: typing.Literal["protect", "unprotect", "noise", "unnoise",
                                               "forget"], *,
            names: list[str] | None = None, like: str | None = None,
@@ -2920,7 +3486,8 @@ def curate(root: Path, action: typing.Literal["protect", "unprotect", "noise", "
 @verb("rmx_taxonomy",
       "The shared memory-tag vocabulary (~/.refmatrix/taxonomy.json): list it, add a tag "
       "under a category, or remove a tag. Memory tags outside it come back as tag_warnings "
-      "from rmx_memory_add / rmx_memory retag.")
+      "from rmx_memory_add / rmx_memory retag.",
+      writes={"add", "remove"}, idempotent_by={"add": "natural", "remove": "natural"})
 def taxonomy(root: Path, action: typing.Literal["list", "add", "remove"], *,
              category: str | None = None, tag: str | None = None,
              desc: str = "", color: str = "#64748b") -> dict:
@@ -2958,7 +3525,8 @@ def taxonomy(root: Path, action: typing.Literal["list", "add", "remove"], *,
       "The gmd-curator change queue (a spool of watcher flushes). action=status returns the "
       "queued {ts, path, reason} entries of the oldest spool files plus a `token` naming "
       "exactly those files; action=drain with that token deletes exactly them — a flush "
-      "written after the status is never in the token, so nothing is drained unread.")
+      "written after the status is never in the token, so nothing is drained unread.",
+      writes={"drain"}, idempotent_by={"drain": "natural"})
 def curator(root: Path, action: typing.Literal["status", "drain"] = "status", *,
             max_entries: int = 500, token: list[str] | None = None) -> dict:
     """Task 3.7 #fam-refine-drain (r1 B3, redesigned r4). The shared `curator.queue` file was
@@ -3017,7 +3585,7 @@ def _as_list(v: "str | list[str] | None") -> "list[str] | None":
     return [v] if isinstance(v, str) else list(v)
 
 
-def session_memories(root: Path, *, partition: str, timeout: float = 60.0,
+def session_memories(root: Path, *, partition: str, timeout: float,
                      query: "str | None" = None, limit: int = 100000) -> list[dict]:
     """Session cards (`mtype == "session"`) from the sessions partition through THE read
     routing (task 3.7 #fam-session-store / #fam-graph-read): the daemon's `memory_search`
@@ -3044,7 +3612,7 @@ def session_memories(root: Path, *, partition: str, timeout: float = 60.0,
 
 
 def session_memory_get(root: Path, name: str, *, partition: str,
-                       timeout: float = 60.0) -> "dict | None":
+                       timeout: float) -> "dict | None":
     """One session card by memory name through THE read routing: the daemon's `memory_get`
     op, one bounded attempt; an ABSENT daemon reads in-process read-only (C4a). Replaces
     `_resolve_session`'s direct read-WRITE `Store(...)` open (task 3.7 #fam-session-store)."""
@@ -3316,7 +3884,8 @@ def _graph_timeline(root: Path, concept: str, *, hops: int, since: "str | None",
       "Cross-project canon view beside rmx_where. action=find (which live stores host a "
       "concept; `skipped` names stores that could not be read), siblings (concepts in other "
       "partitions sharing this concept's canon hub), link (wire this partition's concept to "
-      "a canonical concept, created if missing).")
+      "a canonical concept, created if missing).",
+      writes={"link"}, idempotent_by={"link": "natural"})
 def canon(root: Path, action: typing.Literal["find", "siblings", "link"], *,
           concept: str | None = None, canon_name: str | None = None,
           canon_partition: str = "canon", partition: str | None = None,
@@ -3395,7 +3964,12 @@ def _matrix_write(root: Path, op: str, payload: dict, *, partition: str, timeout
 @verb("rmx_matrix",
       "Low-level matrix edits and saved queries: add_concept / add_entity / "
       "add_linkage_type, link / unlink a (linkage, concept, entity) bit, list_entities / "
-      "list_linkages / list_queries, save_query and run a saved query.")
+      "list_linkages / list_queries, save_query and run a saved query.",
+      writes={"add_concept", "add_entity", "add_linkage_type", "link", "unlink", "save_query"},
+      timeouts={"*": _MATRIX_WRITE_BUDGET_S},
+      idempotent_by={"add_concept": "natural", "add_entity": "natural",
+                     "add_linkage_type": "natural", "link": "natural", "unlink": "natural",
+                     "save_query": "natural"})
 def matrix(root: Path, action: typing.Literal[
                "add_concept", "add_entity", "add_linkage_type", "link", "unlink",
                "list_entities", "list_linkages", "list_queries", "run", "save_query"], *,
@@ -3573,7 +4147,8 @@ def session_passes_filters(mem: dict, *, project_filter: "str | None" = None,
 @verb("rmx_session",
       "Session-history lookup over the sessions-<project> index: action=list (paginated, "
       "newest first), recall (search cards by query + metadata filters), show (one card by "
-      "session id, 8-char prefix or memory name). project_filter filters by project.")
+      "session id, 8-char prefix or memory name). project_filter filters by project.",
+      timeouts={"*": 60.0})
 def session(root: Path, action: typing.Literal["list", "recall", "show"], *,
             query: str | None = None, project_filter: str | None = None,
             branch: str | None = None, commit: str | None = None,
@@ -3589,7 +4164,7 @@ def session(root: Path, action: typing.Literal["list", "recall", "show"], *,
     `--project` FILTER: `project` is the MCP store selector (C9, r1 S2)."""
     from refmatrix import graphread
     part = partition or graphread.sessions_partition(root)
-    t = float(timeout) if timeout is not None else 60.0
+    t = float(timeout) if timeout is not None else verb_timeout("rmx_session")
     since_iso, until_iso = graphread.since_to_iso(since), graphread.since_to_iso(until)
     filt = {"project_filter": project_filter, "branch": branch, "commit": commit,
             "touched": touched, "since_iso": since_iso, "until_iso": until_iso}
@@ -3708,8 +4283,9 @@ def verb_schema() -> dict:
     """The export every consumer of the verb surface reads (the daemon's identity record, the
     mod's handshake, 24.4's artifact): `{"format": 1, "verbs": [{name, description, schema,
     defaults, aliases}, ...]}` sorted by `name`, JSON-safe. A pure function of `VERBS`, no I/O,
-    so two calls and two interpreter runs give the same bytes. 24.2a's `@verb` fields join each
-    entry (and so the hash) when they land."""
+    so two calls and two interpreter runs give the same bytes. 24.2a's `@verb` fields (`surface`,
+    `writes`, `tier`, `deferred`, `timeouts`, `idempotent_by`) joined each entry, and so its hash,
+    when they landed."""
     entries = []
     for name in sorted(VERBS):
         v = VERBS[name]
@@ -3719,6 +4295,14 @@ def verb_schema() -> dict:
             "schema": json.loads(json.dumps(v.schema)),
             "defaults": {k: _json_safe_default(d) for k, d in sorted(v.defaults.items())},
             "aliases": dict(sorted(v.aliases.items())),
+            # task 24.2a d5, R11-R14: the fields the host and the mod read off the verb. A
+            # declared timeout or idempotency class that changes changes THIS verb's hash only.
+            "surface": v.surface,
+            "writes": sorted(v.writes) if isinstance(v.writes, frozenset) else v.writes,
+            "tier": v.tier,
+            "deferred": v.deferred,
+            "timeouts": dict(sorted((v.timeouts or {}).items())),
+            "idempotent_by": dict(sorted((v.idempotent_by or {}).items())),
         })
     return {"format": 1, "verbs": entries}
 
@@ -3828,6 +4412,14 @@ CLI_MAP: dict[str, "tuple[str, ...] | None"] = {
     "rules_check": ("rules", "check"),
     # task 24.1 R5 (plan-24): the store's runtime identity.
     "rmx_store_identity": ("daemon", "identity"),
+    # task 24.2a R10 (plan-24): the hook paths the mod takes over are twins of their engine verbs.
+    # `focus hook` keeps `session-start` and `compact-marker` and `rules fire` keeps
+    # `SessionStart` and `SubagentStart` as CLI bodies (SessionStart is not moved); `sync` is two
+    # actions behind one command (`--flush-queue`, `--enqueue-only`) and its other forms stay CLI.
+    "rmx_focus_observe": ("focus", "hook"),
+    "rmx_scan_prompt": ("scan-prompt",),
+    "rmx_sync": ("sync",),
+    "rmx_rules_fire": ("rules", "fire"),
 }
 # How each twin is WIRED to its verb (asserted by test_verb_parity.py by
 # recording the call while the click command runs — ch-bsd plan-3 r1 #bs-1
@@ -3897,6 +4489,8 @@ CLI_ACTIONS: dict[tuple[str, ...], tuple[str, str]] = {
     ("focus", "detours"): ("rmx_focus", "detours"),
     ("focus", "return"): ("rmx_focus", "return"),
     ("focus", "clear"): ("rmx_focus", "clear"),
+    # task 24.2a R7: `focus summarize` is the verb action `summarize` (the Stop hook's promote).
+    ("focus", "summarize"): ("rmx_focus", "summarize"),
     ("unprotect",): ("rmx_curate", "unprotect"),
     ("noise",): ("rmx_curate", "noise"),
     ("unnoise",): ("rmx_curate", "unnoise"),
@@ -3965,12 +4559,10 @@ INTERNAL_CLI: dict[tuple[str, ...], str] = {
     ("rules", "loaded"): (f"hook plumbing, invoked only by the generated InstructionsLoaded "
                           f"entry: the instruction ledger's `loaded` row writer (task-I1.b2) "
                           f"— {_INTERNAL_DECISION}"),
-    # task-I1.b3 #d1 (plan-32): the generated PreToolUse / PostToolUse / SessionStart entries'
-    # dispatcher, hook plumbing (ADR 0007 #dispatcher); its logic is `instructions.fire` and
-    # `instructions.failure_report`.
-    ("rules", "fire"): (f"hook plumbing, invoked only by the generated dispatcher entries: "
-                        f"the instruction dispatcher and its SessionStart failure report "
-                        f"(task-I1.b3) — {_INTERNAL_DECISION}"),
+    # task-I1.b3 #d1 (plan-32): `rules fire` was hook plumbing here; task 24.2a R8 moved it to
+    # `CLI_MAP` (the twin of `rmx_rules_fire`: PreToolUse / PostToolUse). Its SessionStart and
+    # SubagentStart events keep their CLI bodies (`instructions.failure_report`), named by the
+    # path's row in `CLI_MAP`.
     # task-I1.e #d5 (plan-32): the packaged checks' logic over git state and files, called only
     # by a check unit's `run:` (`rmx rules builtin <name>`); its logic is `checks.BUILTINS`.
     ("rules", "builtin"): (f"hook plumbing, invoked only by a check unit's `run:` line: the "
@@ -4023,11 +4615,11 @@ def _legacy(category: str, reason: str, *paths: "tuple[str, ...]") -> dict:
 
 LEGACY_UNPAIRED: dict[tuple[str, ...], tuple[str, str]] = {
     # -- hook: called by the generated Claude Code hooks (hooks.py /
-    #    search_hooks.py), not by agents. Every focus hook runs `focus hook
-    #    --event …`; `focus record` is not among them (r9 #m-1).
+    #    search_hooks.py), not by agents. `focus hook`, `focus summarize`, `scan-prompt` and
+    #    `sync` left this category with task 24.2a (they are the twins of verbs the mod calls);
+    #    `primer`, `grep` and `ingest-gmd` stay (not moved).
     **_legacy("hook", "invoked by a generated Claude Code hook (hooks.py / search_hooks.py)",
-              ("focus", "hook"), ("focus", "summarize"), ("scan-prompt",), ("primer",),
-              ("grep",), ("sync",), ("ingest-gmd",)),
+              ("primer",), ("grep",), ("ingest-gmd",)),
     # -- operator: process supervision and store administration.
     **_legacy("operator", "the human approval gate of the \"no silent writes\" refinement "
               "queue (accept writes a memory, reject drops it); the hub UI is the other "

@@ -293,7 +293,8 @@ def test_action_defaults_keys_name_real_verbs_and_actions():
 
 _BATCH_A_ACTIONS = {
     "rmx_focus": {"context", "tail", "show", "topics", "subject", "subjects", "clear_subject",
-                  "composite", "export", "detour", "detours", "return", "clear"},
+                  "composite", "export", "detour", "detours", "return", "clear",
+                  "summarize"},                  # 24.2a R7 (L421 (7))
     "rmx_curate": {"protect", "unprotect", "noise", "unnoise", "forget"},
     "rmx_taxonomy": {"list", "add", "remove"},
     "rmx_curator": {"status", "drain"},
@@ -1428,7 +1429,7 @@ def test_global_recall_rows_keeps_an_answered_refusal_plain(global_store, monkey
     monkeypatch.setattr(hub_mod, "global_call",
                         lambda *a, **k: {"ok": False, "error": "CANARY-refused"})
     with pytest.raises(verbs.VerbError) as ei:
-        verbs.global_recall_rows("x", k=3, recent=False, since_s=None)
+        verbs.global_recall_rows("x", k=3, recent=False, since_s=None, timeout=30.0)  # R13
     assert "CANARY-refused" in str(ei.value)
     assert not isinstance(ei.value, (verbs.VerbBusyError, verbs.VerbAbsentError))
 

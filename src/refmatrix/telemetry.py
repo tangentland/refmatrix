@@ -66,7 +66,7 @@ CLI_LOG_NAME = "cli.log"
 #                 greps of its window, because an agent's Bash call has no tty
 #                 and no hint, so agent adoption could not be counted at all.
 # `unknown`     — pre-source-field logs, or no tty + no hint
-INVOCATION_SOURCES = ("hook", "interactive", "mcp", "internal", "agent", "unknown")
+INVOCATION_SOURCES = ("hook", "interactive", "mcp", "internal", "agent", "unknown", "mod")
 
 
 # What actually happened on a logged call. `error` is reserved for the LAST
@@ -233,7 +233,16 @@ def invocation_source() -> str:
     `agent`, and a bare grep the grep-rewrite-guard rewrote to `rmx grep` logs
     `agent` although the agent never chose rmx — adoption reads separate
     chosen calls by `source`, never by `invocation` alone. Always returns a
-    member of INVOCATION_SOURCES."""
+    member of INVOCATION_SOURCES.
+
+    Task 24.2a R1: a verb call under a caller context (`verbs.CALLER`, set by the host for the
+    mod's calls) answers the caller's `invocation` ahead of every rung above: the host process
+    has no hook environment of its own, and the env var names the process, not the call."""
+    from refmatrix.caller import CALLER
+    c = CALLER.get()
+    if c is not None and c.invocation:
+        inv = c.invocation.strip().lower()
+        return inv if inv in INVOCATION_SOURCES else "unknown"
     src = os.environ.get("RMX_INVOCATION_SOURCE")
     if src:
         src = src.strip().lower()
@@ -455,8 +464,8 @@ class _Unresolved:
 SESSION_UNRESOLVED = _Unresolved()
 
 
-def resolve_event_session(root: "Path | None", envelope: "dict | None" = None
-                          ) -> "str | None":
+def resolve_event_session(root: "Path | None", envelope: "dict | None" = None, *,
+                          session: "str | None" = None) -> "str | None":
     """The session a telemetry row or recall event carries: R9's ONE resolver
     with `purpose="event"` (null when nothing resolves — never the newest
     ring). Telemetry never fails the command it describes, so a resolver that
@@ -473,7 +482,7 @@ def resolve_event_session(root: "Path | None", envelope: "dict | None" = None
     try:
         from refmatrix import verbs
         return verbs.resolve_session_source(
-            Path(root), None, envelope=envelope, purpose="event").session
+            Path(root), session, envelope=envelope, purpose="event").session
     except Exception as e:  # noqa: BLE001 — telemetry must not fail the command
         print(f"rmx: telemetry session not resolved: {type(e).__name__}: {e}",
               file=sys.stderr)
@@ -1363,11 +1372,22 @@ def event_kind(entity_kind: "str | None", mtype: "str | None") -> "str | None":
 
 
 def recall_channel(*, session_start: bool, stdin_json: bool, recent: bool,
-                   invocation: str) -> str:
+                   invocation: str, trigger: "str | None" = None) -> str:
     """R11: which channel a `memory recall` call is, first match wins. The only
     generated hook that runs `--recent` is PreCompact's, so `--recent` is
     `precompact` only under `invocation == "hook"`; an agent's or a human's
-    `--recent` is `recall`."""
+    `--recent` is `recall`.
+
+    Task 24.2a R9: a call that NAMES its trigger is believed before any inference of the
+    flags: `prompt` is `prompt_recall`, `session_start` is `session_start` (the mod's calls
+    carry no CLI flags). `precompact` has no trigger: nothing has produced the channel since
+    C1."""
+    if trigger is not None:
+        if trigger == "prompt":
+            return "prompt_recall"
+        if trigger == "session_start":
+            return "session_start"
+        raise ValueError(f"recall_channel: unknown trigger {trigger!r}")
     if session_start:
         return "session_start"
     if stdin_json:

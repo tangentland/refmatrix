@@ -223,10 +223,22 @@ class Plan:
 
 def observed(channel: "str | None", invocation: "str | None") -> bool:
     """THE rule for which calls U1 observes (D3, D4): a hook-invoked `scan_prompt` or
-    `prompt_recall` call. `plan` and the prompt recall's cue request both ask it, so the rule
+    `prompt_recall` call, or one the host serves as the push (`CALLER.hook_event ==
+    "UserPromptSubmit"`, `in_host`: task 24.2a L421 (1)). `plan` and the prompt recall's cue request both ask it, so the rule
     has one copy (lead ruling with L283: the recall call site had its own `invocation` check,
     which hid a mutant of this one)."""
-    return channel in OBSERVED_CHANNELS and invocation == "hook"
+    return channel in OBSERVED_CHANNELS and (invocation == "hook" or _push_from_host())
+
+
+def _push_from_host() -> bool:
+    """Task 24.2a L421 (1), d7: a call the host serves for the mod on behalf of
+    `UserPromptSubmit` is the hook's push whatever its transport, so it is observed exactly as a
+    hook-invoked call is (ONE ledger). A CLI process that merely stands for the hook sets
+    `hook_event` too (the capture follows it) but is not `in_host`, so its `invocation` still
+    decides."""
+    from refmatrix.caller import push_caller
+    c = push_caller()
+    return c is not None and c.in_host
 
 
 def plan(root: Path, *, channel: str, invocation: str, session: "str | None") -> "Plan | None":

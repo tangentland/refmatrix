@@ -95,9 +95,12 @@ def _maybe_learn_grep_backstop(root, daemon_mod, ref, bundle, grep_backstop):
 @click.option("--stdin-json", is_flag=True,
               help="Read the query from a UserPromptSubmit JSON envelope on "
                    "stdin ({\"prompt\": ...}) instead of an argument.")
+@click.option("--session", "session", default=None,
+              help="The session this call serves, used as given for its row and events "
+                   "(default: resolved from the hook envelope, $RMX_SESSION or the pid pointer).")
 def context(symbol, linkage, max_entities, max_tokens, fmt, since, fuse, strict,
             via_replica, degree, include_sessions, expand, hit_lines,
-            grep_backstop, text, stdin_json):
+            grep_backstop, text, stdin_json, session):
     """Token-budgeted context bundle: anchor + neighbors + their tldr blobs."""
     _cli.phase_mark("click-parse")
     from refmatrix.context import (annotate_items, build_context, render_json,
@@ -111,8 +114,8 @@ def context(symbol, linkage, max_entities, max_tokens, fmt, since, fuse, strict,
                                            read_stdin=False)
     # Task 21.1 R3/R4: every route writes ONE `kind=context` row carrying the session,
     # resolved ONCE here for the row and the call's recall events.
-    _ctx_session = (_tel.resolve_event_session(_cli._root(), _envelope) if symbol and not since
-                    else _tel.SESSION_UNRESOLVED)
+    _ctx_session = (_tel.resolve_event_session(_cli._root(), _envelope, session=session)
+                    if symbol and not since else _tel.SESSION_UNRESOLVED)
     _cli.phase_mark("dispatch")
     # Detect whether the user actually passed --max-entities / --max-tokens
     # so the auto-scale (degree>0) knows whether to multiply or not. An
