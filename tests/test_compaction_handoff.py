@@ -2072,3 +2072,822 @@ def test_recall_checks_ride_the_anomalies_of_recall_state_the_verb_and_the_hando
         p, _out = written_handoff(fx, "compact", SESSION)
         got_file = _check_lines(_text_anomalies(p.read_text(encoding="utf-8")), names)
         assert got_file == want, f"the compact handoff file's anomalies: {got_file!r}"
+
+
+# ==== task 1k (POP row 1k; L393-L397): compaction gets the whole save-state and recall-state =====
+#
+# Spec: `workflow/plans/task-1k-compaction-save-state.md` (approved, L397), AC-1..AC-14. RED by
+# red-1k; GREEN never changes these tests. Every test fails at base `544f9c30` for the reason its
+# docstring names (`workflow/implementation_summaries/task-1k-red-notes.md` has each E line).
+#
+# R0-c (2026-11-30, Claude Code 2.1.333, lane slot rmxtest1, `claude -p --setting-sources project`
+# in a throwaway project whose only hooks copied each stdin raw): `resume` (`--resume <sid>`),
+# `compact` (`--resume <sid> "/compact"`) and `clear` (`--resume <sid> "/clear"`) all fire
+# headless. The envelopes are committed in `tests/fixtures/handoff_envelopes/`, ids and paths
+# replaced, every key kept:
+# - SessionStart `resume` carries `context_tokens`, `seconds_since_last_response`,
+#   `prompt_cache_likely_expired`, `estimated_cache_write_usd`; `compact` carries `model` and
+#   `prompt_id`; `clear` and `startup` carry only the five common keys;
+# - the manual PreCompact has `custom_instructions: null` (not "");
+# - `assistant_usage_row.json` is the newest main-chain assistant row before the boundary
+#   (content replaced): its usage sum 18,322 trailed the boundary's `preTokens` 18,327.
+#
+# THE CONTRACT THESE TESTS PIN FOR GREEN where the spec names no text (said in the notes'
+# `spec issues:` line):
+# - a counted row (D2 `precompact-bridge`, D4 `nudge-off`, AC-6 `nudge`) is a row of
+#   `<store>/hook_failures.jsonl` whose `hook` or `stderr` holds the name as a word;
+# - the handoffs-ledger cause (D2) is a `<store>/handoffs/ledger.jsonl` row whose `event` names
+#   the bridge and which has a non-empty `cause`;
+# - the D9 blocks are found by their first line: 1 `recall-state · session`, 2 `active goal` or
+#   the status file's `{#active-goal}`, 3 `## Agents in flight`, 4 `git branch `, 5 `daemon ` and
+#   `hub `, 6 `memory bridge`, 7 `anomalies`, 8 the save-state body, 9 the `--pack` header
+#   `# rmx recall · `, 10 `focus · N events`, 11 `STM digest`;
+# - an agent row (D9 3) says `N commit(s)`, `N dirty` (or `clean`), `<branch>@<tip>` and its
+#   class word `DONE` / `PARTIAL` / `NOT-STARTED` / `LIVE`.
+
+ENV_DIR = Path(__file__).resolve().parent / "fixtures" / "handoff_envelopes"
+OPUS = "claude-opus-5-5"
+PCT_KNOB = "CLAUDE_AUTOCOMPACT_PCT_OVERRIDE"
+T_PCT70 = 583_100               # floor(0.85 x 70/100 x (1,000,000 - 20,000)), D4
+P_BAND = (681_763, 691_285)     # the observed last-usage .. preTokens band at pct 70 (evidence #point)
+T_NOPCT = 850_000               # floor(0.85 x 1,000,000), D4 / L396 (1)
+NUDGE_MAX = 512                 # D3 / D6: the `compaction_nudge` channel
+POINTER_1K_MAX = 9_000          # D10
+GOAL_MAX = 8_000                # D9 2
+HANDOFF_GOAL = "land the 1k handoff with every recall leg"
+GOAL_BLOCK = (
+    "## Active goal {#active-goal}\n\n"
+    f"**`/goal {HANDOFF_GOAL}`** (set 2026-11-30T07:53Z, this session). Restore by re-issuing "
+    f"`/goal {HANDOFF_GOAL}`. {{#active-goal-body}}\n\n"
+    "**Scope:** GOAL-SCOPE-1K the queue rows 1k, R and the mod start. {#scope}\n\n"
+    "**Position.** GOAL-POSITION-1K red-1k writing the tests; GREEN next. {#position}\n")
+AFTER_GOAL = "## Next section {#next}\n\nNOT-THE-GOAL-1K this paragraph is outside the block.\n"
+USAGE_ROW = json.loads((ENV_DIR / "assistant_usage_row.json").read_text(encoding="utf-8"))
+
+
+def real_env(fx: Fx, name: str, session: str, *, transcript: "Path | str | None" = None,
+             **extra) -> dict:
+    """A recorded envelope (R0-c) with its session, cwd and transcript moved into the sandbox;
+    every other key as Claude Code sent it."""
+    env = json.loads((ENV_DIR / f"{name}.json").read_text(encoding="utf-8"))
+    env.update(session_id=session, cwd=str(fx.proj),
+               transcript_path=str(transcript if transcript is not None else fx.transcript))
+    env.update(extra)
+    return env
+
+
+def usage_row(n: int, *, model: str = OPUS, ts: str = "2026-11-30T22:47:45.779Z") -> dict:
+    """The recorded assistant row with its usage summing to `n` (input + cache creation + cache
+    read, evidence #usage), iterations and cache split kept consistent."""
+    r = json.loads(json.dumps(USAGE_ROW))
+    inp, cc = 2, 1_000
+    cr = n - inp - cc
+    u = r["message"]["usage"]
+    for d in (u, u["iterations"][0]):
+        d.update(input_tokens=inp, cache_creation_input_tokens=cc, cache_read_input_tokens=cr)
+        d["cache_creation"]["ephemeral_1h_input_tokens"] = cc
+    r["message"]["model"] = model
+    r["requestedModel"] = model
+    r.update(timestamp=ts, sessionId=SESSION, uuid=f"u1k-{n}-{ts}")
+    return r
+
+
+def synthetic_row(ts: str = "2026-11-30T22:48:00.000Z") -> dict:
+    """A `<synthetic>` assistant row (Claude Code's own, usage all zero): never the usage."""
+    r = usage_row(10_000, ts=ts)
+    r["message"]["model"] = "<synthetic>"
+    r.pop("requestedModel", None)
+    for d in (r["message"]["usage"], r["message"]["usage"]["iterations"][0]):
+        d.update(input_tokens=0, cache_creation_input_tokens=0, cache_read_input_tokens=0)
+    return r
+
+
+def tool_result_row(ts: str = "2026-11-30T22:47:50.000Z") -> dict:
+    return _rec("user", ts, [{"type": "tool_result", "tool_use_id": "toolu_01PROBE1K", "content":
+                              "probe1k"}])
+
+
+def usage_transcript(fx: Fx, n: int, *, model: str = OPUS, name: str = "usage.jsonl") -> Path:
+    """A lead transcript whose newest main-chain usage sums to `n`: an older smaller row, the
+    row, a tool result and a `<synthetic>` row after it (the reader must skip both)."""
+    recs = [usage_row(1_000, model=model, ts="2026-11-30T22:40:00.000Z"),
+            usage_row(n, model=model), tool_result_row(), synthetic_row()]
+    return goal_transcript(fx, recs, name=name)
+
+
+def nudge_cmd(fx: Fx, event: str) -> str:
+    """The ONE generated `rmx handoff nudge` command of `event` (D3). Fails (the RED line) when
+    the generator renders none."""
+    return h.generated_cmd(fx.root, event, "handoff nudge")
+
+
+def run_nudge(fx: Fx, event: str, env: dict, *, pct: "str | None" = "70"
+              ) -> subprocess.CompletedProcess:
+    r = h.run_hook_bytes(nudge_cmd(fx, event), root=fx.root, envelope=env,
+                         RMX_HOME=str(fx.home), **{PCT_KNOB: pct})
+    assert r.returncode == 0, (event, r.returncode, r.stderr.decode()[-600:])
+    return r
+
+
+def nudge_lines(r: subprocess.CompletedProcess) -> "list[str]":
+    """The nudge lines a hook delivered: `hookSpecificOutput.additionalContext` when stdout is
+    JSON, else stdout; a nudge line names `/save-state`."""
+    out = r.stdout.decode("utf-8", "replace")
+    text = out
+    try:
+        j = json.loads(out) if out.strip() else None
+    except ValueError:
+        j = None
+    if isinstance(j, dict):
+        text = str((j.get("hookSpecificOutput") or {}).get("additionalContext") or "")
+    return [ln for ln in text.splitlines() if "/save-state" in ln]
+
+
+def nudge_at(fx: Fx, event: str, n: int, *, pct: "str | None" = "70", model: str = OPUS,
+             session: str = SESSION, **extra) -> "list[str]":
+    tr = usage_transcript(fx, n, model=model, name=f"usage-{n}-{model}.jsonl")
+    name = "post_tool_use_bash" if event == "PostToolUse" else "user_prompt_submit"
+    return nudge_lines(run_nudge(fx, event, real_env(fx, name, session, transcript=tr, **extra),
+                                 pct=pct))
+
+
+def counted_rows(root: Path, name: str) -> "list[dict]":
+    """`<store>/hook_failures.jsonl` rows naming `name` as a word in `hook` or `stderr`."""
+    p = Path(root) / "hook_failures.jsonl"
+    rows = h.jsonl(p) if p.exists() else []
+    pat = re.compile(rf"(?<![\w-]){re.escape(name)}(?![\w-])")
+    return [r for r in rows if pat.search(f"{r.get('hook', '')} {r.get('stderr', '')}")]
+
+
+def handoff_ledger(root: Path) -> "list[dict]":
+    p = Path(root) / "handoffs" / "ledger.jsonl"
+    return h.jsonl(p) if p.exists() else []
+
+
+def numbers_in(line: str) -> "list[int]":
+    return [int(x.replace(",", "")) for x in re.findall(r"\d[\d,]*\d|\d", line)]
+
+
+def wait_until(pred, deadline_s: float, step: float = 0.5):
+    """Poll `pred` until truthy or the deadline; returns the last value (a real job, never a
+    production timeout sat out)."""
+    import time as _time
+    end = _time.monotonic() + deadline_s
+    while True:
+        v = pred()
+        if v or _time.monotonic() >= end:
+            return v
+        _time.sleep(step)
+
+
+def memory_row(fx_root: Path, home: Path, name: str) -> bool:
+    g = h.run_rmx(["memory", "get", name], root=fx_root, RMX_HOME=str(home))
+    return g.returncode == 0 and name in g.stdout
+
+
+def ingest_jobs(root: Path) -> "list[dict]":
+    from refmatrix import daemon as daemon_mod
+    r = daemon_mod.call(root, "ingest_gmd_status", {}, timeout=10, retries=0)
+    assert r.get("ok"), r
+    return list((r.get("result") or {}).get("jobs") or [])
+
+
+def instruction_ok(out: str) -> None:
+    """C1's instruction contract (R2) and nothing about the bridge: stdout stays the summary
+    instruction alone (D1, D2: the bridge's outcome goes to stderr and the ledgers)."""
+    low = out.lower()
+    assert out.strip(), "no instruction printed"
+    assert len(out.encode()) <= 1000 and len(out.strip().splitlines()) <= 3, out
+    for phrase in ("one line", "authoritative", "do not restate"):
+        assert phrase in low, (phrase, out)
+    for word in ("bridge", "ingest", "daemon", "job"):
+        assert word not in low, f"D1/D2: the instruction carries bridge text ({word!r}): {out!r}"
+
+
+# ---- AC-1 / AC-2 / AC-3: PreCompact starts the bridge as a detached job ------------------------
+
+
+def test_precompact_starts_the_bridge_after_the_save_and_prints_the_exact_instruction(fx):
+    """AC-1 (mutation: `--no-sync` restored): with a real sandbox daemon, the recorded manual
+    PreCompact (`custom_instructions: null`) prints only the instruction, exits 0, and the
+    bridge it starts after the save makes the new `savestate_<session>` a memory row (the job
+    reads the memory dir after the save wrote the file). HEAD: `--no-sync`, so no bridge runs
+    and the save-state never becomes a row."""
+    with h.SandboxDaemon(fx.root, RMX_HOME=str(fx.home)):
+        assert not memory_row(fx.root, fx.home, f"savestate_{SESSION}")
+        res = fire(fx, "PreCompact", "manual", real_env(fx, "pre_compact_manual", SESSION))
+        printing = _printing(res)
+        assert len(printing) == 1, [s.after_env(c)[:70] for c, _r in printing]
+        _c, r = printing[0]
+        assert r.returncode == 0, r.stderr.decode()[-600:]
+        instruction_ok(r.stdout.decode("utf-8"))
+        assert savestates_of(fx, SESSION), "R1: no save-state file"
+        got = wait_until(lambda: memory_row(fx.root, fx.home, f"savestate_{SESSION}"), 90)
+        assert got, (f"AC-1: savestate_{SESSION} never became a memory row: PreCompact started "
+                     f"no bridge job; jobs: {ingest_jobs(fx.root)}")
+
+
+def _held_fx() -> "tuple[object, Fx]":
+    """A `_PingOnlyDaemon` holding the writer (the registered held-writer simulation) with an
+    Fx view of its tree: project = the daemon's base, the save-state fixture and a ring."""
+    from tests.test_plan2_remedy import _PingOnlyDaemon
+    d = _PingOnlyDaemon(seeded=True)
+    f = Fx.__new__(Fx)
+    f.base, f.proj, f.root = d.base, d.root.parent, d.root
+    f.home = d.base / "g" / ".refmatrix"
+    f.memdir = s.memdir_of(f.proj)
+    f.transcript = d.base / "t.jsonl"
+    f.transcript.write_text("")
+    s._init_store(f.home, partition="global")
+    s.copy_memdir(f.proj, include={"savestate_fx01"})
+    s.seed_ring(d.root, session=SESSION, n=4)
+    return d, f
+
+
+@pytest.mark.parametrize("how", ["daemon-stopped", "writer-held"])
+def test_a_refused_bridge_start_is_loud_counted_and_pointed_at(fx, how):
+    """AC-2 (mutations: the refusal swallowed; a synchronous bridge): the bridge start is
+    refused (no daemon; a daemon that holds the writer, `RMX_DETACH_WAIT_S=1` and the save's
+    budget test-sized). PreCompact still prints exactly the instruction and exits 0, inside the
+    subprocess's 60 s deadline; stderr has one cause line naming the bridge; one
+    `precompact-bridge` row is counted; the handoffs ledger carries the cause; and (no daemon)
+    the next `compact` pointer has one line naming the bridge's cause. HEAD: `--no-sync`: no
+    start is tried, so nothing is said or counted."""
+    d = None
+    f = fx
+    if how == "writer-held":
+        d, f = _held_fx()
+    try:
+        entry, n = precompact_save_entry(f.root)
+        cmd = entry["command"].replace(f"--timeout {n}", "--timeout 2")
+        r = h.run_hook_bytes(cmd, root=f.root, envelope=real_env(f, "pre_compact_manual", SESSION),
+                             RMX_HOME=str(f.home), RMX_DETACH_WAIT_S="1", timeout=60)
+        out, err = r.stdout.decode("utf-8", "replace"), r.stderr.decode("utf-8", "replace")
+        assert r.returncode == 0, (r.returncode, err[-800:])
+        instruction_ok(out)
+        cause = [ln for ln in err.splitlines() if re.search(r"(?i)bridge", ln)]
+        assert len(cause) == 1, f"D2: want one stderr cause line naming the bridge: {err[-1200:]!r}"
+        rows = counted_rows(f.root, "precompact-bridge")
+        assert len(rows) == 1, f"D2: want one counted precompact-bridge row: {rows}"
+        led = [x for x in handoff_ledger(f.root)
+               if "bridge" in str(x.get("event", "")) and str(x.get("cause") or "").strip()]
+        assert len(led) == 1, f"D2: the handoffs ledger has no bridge cause: {handoff_ledger(f.root)}"
+        if how == "daemon-stopped":
+            ptr = stdout_of(fire(f, "SessionStart", "compact",
+                                 real_env(f, "session_start_compact", SESSION)))
+            said = [ln for ln in ptr.splitlines() if re.search(r"(?i)bridge", ln)]
+            assert len(said) == 1, f"D2: the compact pointer does not name the bridge cause: {ptr!r}"
+    finally:
+        if d is not None:
+            d.close()
+
+
+def test_subagent_precompact_starts_no_bridge_job_and_prints_nothing(fx):
+    """AC-3: a subagent's compaction (the recorded PreCompact plus `agent_id`/`agent_type`) starts
+    no bridge job and prints nothing; the lead's PreCompact right after it starts one (the
+    positive control, so "no job" is not "no bridge at all"). HEAD: the subagent half holds;
+    the control fails: no PreCompact starts a job (`--no-sync`)."""
+    with h.SandboxDaemon(fx.root, RMX_HOME=str(fx.home)):
+        res = fire(fx, "PreCompact", "manual",
+                   real_env(fx, "pre_compact_manual", SESSION, **SUBAGENT))
+        assert not stdout_of(res).strip(), f"AC-3: a subagent's PreCompact printed: {stdout_of(res)!r}"
+        assert ingest_jobs(fx.root) == [], "AC-3: a subagent's PreCompact started a bridge job"
+        fire(fx, "PreCompact", "manual", real_env(fx, "pre_compact_manual", SESSION))
+        jobs = wait_until(lambda: ingest_jobs(fx.root), 30)
+        assert jobs, "AC-3 control: the lead's PreCompact started no bridge job"
+
+
+# ---- AC-4 .. AC-7: the early save-state nudge ---------------------------------------------------
+
+
+def test_nudge_fires_once_per_crossing_and_again_after_precompact(fx):
+    """AC-4 (mutation: no `.nudged` write): on the recorded PostToolUse and UserPromptSubmit
+    envelopes with a real-shape usage row (pct 70, so T = 583,100): below T nothing; above T
+    one line, then nothing on either event; after the lead's PreCompact, one line again.
+    HEAD: no generated `handoff nudge` command."""
+    below = usage_transcript(fx, 500_000, name="below.jsonl")
+    above = usage_transcript(fx, 600_000, name="above.jsonl")
+    post = lambda tr: nudge_lines(run_nudge(fx, "PostToolUse",                      # noqa: E731
+                                            real_env(fx, "post_tool_use_bash", SESSION, transcript=tr)))
+    sub = lambda tr: nudge_lines(run_nudge(fx, "UserPromptSubmit",                   # noqa: E731
+                                           real_env(fx, "user_prompt_submit", SESSION, transcript=tr)))
+    assert post(below) == [] and sub(below) == [], "below T: no line"
+    first = post(above)
+    assert len(first) == 1, f"AC-4: want one line on the crossing: {first}"
+    assert sub(above) == [] and post(above) == [], "AC-4: the nudge repeated in one crossing"
+    fire(fx, "PreCompact", "manual", real_env(fx, "pre_compact_manual", SESSION, transcript=above))
+    again = sub(above)
+    assert len(again) == 1, f"AC-4: no line after PreCompact reset the crossing: {again}"
+
+
+@pytest.mark.parametrize("case", ["pct70", "no-pct", "unknown-model"])
+def test_nudge_threshold_follows_the_override_the_window_table_or_stays_off(fx, case):
+    """AC-5 (mutations: the override ignored; a guessed window). pct 70 + `claude-opus-5-5`: the
+    line at usage 600,000 names N and a point P inside the observed 681,763-691,285 band; no
+    override: T = 850,000, a line at 850,000 and none at 849,999; an unknown model: no line at
+    900,000, and one `nudge-off` row for the session however many calls. HEAD: no generated
+    `handoff nudge` command."""
+    if case == "pct70":
+        lines = nudge_at(fx, "PostToolUse", 600_000, pct="70")
+        assert len(lines) == 1, lines
+        nums = numbers_in(lines[0])
+        assert 600_000 in nums, f"D6: the line does not name N: {lines[0]!r}"
+        assert any(P_BAND[0] <= x <= P_BAND[1] for x in nums), (
+            f"D4: no point P in {P_BAND} in {lines[0]!r}")
+    elif case == "no-pct":
+        assert nudge_at(fx, "PostToolUse", T_NOPCT - 1, pct=None) == [], "fired below 850,000"
+        lines = nudge_at(fx, "PostToolUse", T_NOPCT, pct=None)
+        assert len(lines) == 1, f"L396 (1): no line at 850,000 without the override: {lines}"
+    else:
+        for event in ("PostToolUse", "UserPromptSubmit", "PostToolUse"):
+            assert nudge_at(fx, event, 900_000, model="claude-unknown-9") == []
+        rows = counted_rows(fx.root, "nudge-off")
+        assert len(rows) == 1, f"D4: want one nudge-off row per session: {rows}"
+
+
+@pytest.mark.parametrize("case", ["agent_id", "missing", "garbage"])
+def test_nudge_never_fires_for_a_subagent_or_an_unreadable_transcript(fx, case):
+    """AC-6: a call with `agent_id` (above T) gives no line and writes no marker: the lead's call
+    after it still gets its line. A missing or garbage transcript: no line, exit 0, one `nudge`
+    row. HEAD: no generated `handoff nudge` command."""
+    if case == "agent_id":
+        assert nudge_at(fx, "PostToolUse", 600_000, **SUBAGENT) == []
+        lines = nudge_at(fx, "PostToolUse", 600_000)
+        assert len(lines) == 1, f"AC-6: the subagent's call marked the lead nudged: {lines}"
+        return
+    tr = fx.base / "nope.jsonl"
+    if case == "garbage":
+        tr.write_bytes(b"\x00\xff not json {\n" + json.dumps(usage_row(900_000))[:40].encode())
+    r = run_nudge(fx, "PostToolUse", real_env(fx, "post_tool_use_bash", SESSION, transcript=tr))
+    assert nudge_lines(r) == [], r.stdout[:300]
+    rows = counted_rows(fx.root, "nudge")
+    assert len(rows) == 1, f"AC-6: want one nudge row for a {case} transcript: {rows}"
+
+
+def _triggered_run_problems(text: str) -> "list[str]":
+    """D6's rule on `templates/commands/save-state.md`: ONE paragraph starting "Triggered run"
+    that skips steps 1 and 4, names `--commit` and says no deploy."""
+    paras = re.split(r"\n\s*\n", text)
+    hits = [p for p in paras if re.match(r"\s*(\*\*)?Triggered run", p)]
+    if len(hits) != 1:
+        return [f"want one 'Triggered run' paragraph, found {len(hits)}"]
+    p, out = hits[0], []
+    if not re.search(r"steps? 1 and 4", p):
+        out.append("it does not skip steps 1 and 4")
+    if "--commit" not in p:
+        out.append("it does not name --commit")
+    if not re.search(r"(?i)deploy", p):
+        out.append("it does not say no deploy")
+    return out
+
+
+def test_the_nudge_says_no_commit_no_deploy_and_the_template_says_how(fx):
+    """AC-7: the line (<= 512 B) tells the lead to run /save-state now with no commit and no
+    deploy; the shipped save-state template has the "Triggered run" paragraph (a guard on D6,
+    with planted must-fail cases: the paragraph gone, `--commit` gone). HEAD: no generated
+    `handoff nudge` command."""
+    import refmatrix
+    tpl = Path(refmatrix.__file__).parent / "templates" / "commands" / "save-state.md"
+    good = ("**Triggered run** (the compaction nudge): skip steps 1 and 4, run save-state "
+            "without `--commit`; no deploy.")
+    assert _triggered_run_problems("# x\n\n" + good + "\n") == []
+    assert _triggered_run_problems("# x\n\nno such paragraph\n"), "planted: paragraph gone"
+    assert _triggered_run_problems("# x\n\n" + good.replace("`--commit`", "commit") + "\n"), (
+        "planted: --commit gone")
+    lines = nudge_at(fx, "UserPromptSubmit", 600_000)
+    assert len(lines) == 1, lines
+    line = lines[0]
+    assert len(line.encode()) <= NUDGE_MAX, len(line.encode())
+    assert re.search(r"(?i)no commit", line) and re.search(r"(?i)no deploy", line), line
+    probs = _triggered_run_problems(tpl.read_text(encoding="utf-8"))
+    assert probs == [], f"D6: {tpl}: {probs}"
+
+
+# ---- AC-8 .. AC-13: the whole recall-state on compact, clear and resume -------------------------
+
+SOURCES = [("compact", SESSION), ("clear", CLEAR_SESSION), ("resume", SESSION)]
+BLOCKS = [  # (name, pattern of the block's first line), D9 order
+    ("head", r"\Arecall-state · session"),
+    ("goal", r"(?m)^active goal|\{#active-goal\}"),
+    ("agents", r"(?m)^## Agents in flight"),
+    ("git", r"(?m)^git branch "),
+    ("versions", r"(?m)^(daemon|hub) "),
+    ("bridge", r"(?m)^memory bridge"),
+    ("anomalies", r"(?m)^anomalies$"),
+    ("excerpt", r"SAVESTATE-fx01"),
+    ("memories", r"(?m)^# rmx recall · "),
+    ("focus", r"(?m)^focus · \d+ events"),
+    ("digest", r"(?m)^STM digest"),
+]
+
+
+def block_offsets(text: str) -> "dict[str, int]":
+    out = {}
+    for name, pat in BLOCKS:
+        m = re.search(pat, text)
+        out[name] = m.start() if m else -1
+    return out
+
+
+def head_block(text: str) -> str:
+    offs = [o for o in block_offsets(text).values() if o > 0]
+    return text[:min(offs)] if offs else text
+
+
+def seed_recall_legs(fx: Fx) -> None:
+    """Every D9 leg has something to say: a status file with the goal block, an open ledger
+    launch, a recall check (anomalies) the user allowed, rings for both sessions."""
+    (fx.proj / "handoff.md").write_text("# Handoff {#root}\n\n" + GOAL_BLOCK + "\n" + AFTER_GOAL,
+                                        encoding="utf-8")
+    fire_ledger(fx, "launch", ledger_env(fx, "post_agent_async", agent_id="a1kopen0001"), T_L0)
+    d = fx.proj / ".claude" / "recall-checks"
+    d.mkdir(parents=True)
+    (d / "drift").write_text(RC_SH + "echo 'POP behind 1k'\n", encoding="utf-8")
+    os.chmod(d / "drift", 0o755)
+    (fx.home / "recall-checks.allow").write_text(f"{fx.proj}\n", encoding="utf-8")
+    s.seed_ring(fx.root, session=CLEAR_SESSION, n=12)
+
+
+def start_real(fx: Fx, source: str, session: str, **extra) -> "tuple[Path, str, list]":
+    """Every generated SessionStart command matching `source`, fed the recorded envelope: (the
+    handoff file the stdout names, all stdout, the results). Fails when none is named."""
+    res = fire(fx, "SessionStart", source,
+               real_env(fx, f"session_start_{source}", session, **extra))
+    out = stdout_of(res)
+    p = handoff_path(fx, out)
+    assert p is not None, (f"L395: SessionStart({source}) named no handoff file; stdout "
+                           f"{len(out.encode())} B starting {out[:300]!r}")
+    return p, out, res
+
+
+@pytest.mark.parametrize("source,session", SOURCES, ids=[x for x, _ in SOURCES])
+def test_compact_clear_and_resume_write_the_whole_recall_state_and_arm_the_gate(
+        fx, source, session):
+    """AC-8 (mutation: `resume` dropped from the matcher): the recorded `compact` / `clear` /
+    `resume` envelope writes the handoff file, prints a pointer to it, arms the gate (a Bash
+    call is then denied), and the file holds blocks 1-11 in D9 order with the head naming
+    `ListAgents`. HEAD: `resume` writes no file; `compact` / `clear` files lack the new blocks
+    (`hub`, `memory bridge`, the pack, focus) and the status file's goal block."""
+    seed_recall_legs(fx)
+    p, out, _res = start_real(fx, source, session)
+    assert p.is_file()
+    assert pointer_lines(fx, out, p), f"no pointer line for {p}: {out!r}"
+    assert denials(pre_tool(fx, session, "Bash", {"command": "ls"})), (
+        f"L396 (2): the {source} handoff did not arm the gate")
+    body = p.read_text(encoding="utf-8")
+    offs = block_offsets(body)
+    missing = [k for k, v in offs.items() if v < 0]
+    assert not missing, f"D9: blocks missing from the {source} file: {missing}"
+    order = sorted(offs, key=offs.get)
+    assert order == [b for b, _ in BLOCKS], f"D9: blocks out of order: {order}"
+    assert re.search(r"(?m)^daemon ", body) and re.search(r"(?m)^hub ", body), "D9 5"
+    assert "ListAgents" in head_block(body), f"D9 1: the head does not name ListAgents: {head_block(body)!r}"
+
+
+@pytest.mark.parametrize("source,session", SOURCES, ids=[x for x, _ in SOURCES])
+def test_compact_says_continue_and_clear_or_resume_say_report_and_wait(fx, source, session):
+    """AC-9 (mutation: swapped): the head of the file and the pointer's source-rule line say,
+    after `compact`, continue the task; after `clear` or `resume`, report and wait for
+    direction. HEAD: no source rule (and no `resume` file)."""
+    p, out, _res = start_real(fx, source, session)
+    head = head_block(p.read_text(encoding="utf-8"))
+    for where, text in (("file head", head), ("pointer", out)):
+        if source == "compact":
+            assert re.search(r"(?i)\bcontinue\b", text) and not re.search(r"(?i)\bwait\b", text), (
+                f"L395: after compact the {where} must say continue: {text[:800]!r}")
+        else:
+            assert re.search(r"(?i)\breport\b", text) and re.search(r"(?i)\bwait\b", text) \
+                and not re.search(r"(?i)\bcontinue\b", text), (
+                f"L395: after {source} the {where} must say report and wait: {text[:800]!r}")
+
+
+def _git(cwd: Path, *args: str, when: "float | None" = None) -> str:
+    env = dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@x", GIT_COMMITTER_NAME="t",
+               GIT_COMMITTER_EMAIL="t@x")
+    if when is not None:
+        env["GIT_AUTHOR_DATE"] = env["GIT_COMMITTER_DATE"] = f"@{int(when)} +0000"
+    r = subprocess.run(["git", "-C", str(cwd), *args], capture_output=True, text=True, env=env,
+                       timeout=60)
+    assert r.returncode == 0, (args, r.stderr)
+    return r.stdout.strip()
+
+
+def make_clone(fx: Fx, trunk: Path, name: str, commits: "list[float]", dirty: int) -> "tuple[Path, str]":
+    """A clone of `trunk` on branch `<name>` with one commit per time in `commits` and `dirty`
+    uncommitted paths (one modified tracked file, the rest untracked). Returns (clone, tip)."""
+    c = fx.base / "clones" / name
+    c.parent.mkdir(exist_ok=True)
+    subprocess.run(["git", "clone", "-q", str(trunk), str(c)], check=True, timeout=60,
+                   capture_output=True)
+    _git(c, "checkout", "-q", "-b", name)
+    for i, t in enumerate(commits):
+        (c / f"work{i}.txt").write_text(f"{name} {i}\n")
+        _git(c, "add", f"work{i}.txt")
+        _git(c, "commit", "-q", "-m", f"{name} {i}", when=t)
+    if dirty:
+        (c / "base.txt").write_text("changed\n")
+        for j in range(dirty - 1):
+            (c / f"untracked{j}.txt").write_text("x\n")
+    return c, _git(c, "rev-parse", "HEAD")
+
+
+def _send_message(tu: str, ts: str) -> dict:
+    return {"type": "assistant", "timestamp": ts, "isSidechain": True, "message": {
+        "role": "assistant", "content": [{"type": "tool_use", "id": tu, "name": "SendMessage",
+                                          "input": {"to": "team-lead", "message": "report"}}]}}
+
+
+def test_agent_rows_are_classified_from_their_clones_transcripts_and_ledger(fx):
+    """AC-10 (mutation: dirty ignored): four teammates from the probed ledger rows, each with a
+    temp clone of one trunk:
+    - DONE: 2 commits, clean, a message to the lead after its last commit, then idle;
+    - PARTIAL: 1 commit and a message after it, but 2 dirty paths, then idle;
+    - NOT-STARTED: no transcript, no commits, clean;
+    - LIVE: waiting on a tool call (no result);
+    each row says its commits since the merge-base, its dirty count and (with commits)
+    `<branch>@<tip>`; a fifth row whose clone is gone says so in a cause line.
+    HEAD: rows carry no commits, dirty count, artifact or class."""
+    trunk = fx.base / "trunk"
+    trunk.mkdir()
+    _git(trunk, "init", "-q", "-b", "master")
+    (trunk / "base.txt").write_text("base\n")
+    _git(trunk, "add", "base.txt")
+    _git(trunk, "commit", "-q", "-m", "base", when=T_L0 - 3600)
+    s_ = "ledger1k0001"
+    specs = {  # name: (commits, dirty)
+        "done": ([T_L0 + 100, T_L0 + 200], 0), "partial": ([T_L0 + 100], 2),
+        "fresh": ([], 0), "live": ([T_L0 + 100], 0)}
+    clones = {k: make_clone(fx, trunk, f"red-{k}", c, dty) for k, (c, dty) in specs.items()}
+    fire_ledger(fx, "launch", ledger_env(fx, "post_agent_teammate", session=s_,
+                                         agent_id="a1kdone00001", name="mate-done",
+                                         tool_use_id="toolu_1kdone"), T_L0)
+    launch = ledger_rows(fx)[0]
+    ids = {k: f"a1k{k}0001" for k in specs}
+    ids["done"] = "a1kdone00001"
+    gone = str(fx.base / "clones" / "gone")
+    ids["gone"] = "a1kgone0001"
+    rows = [dict(launch, clone=str(clones["done"][0]))]     # the producer's row, its clone moved
+    for k in ("partial", "fresh", "live", "gone"):            # copies of it, one per teammate
+        rows.append(dict(launch, ts=T_L0 + 1, agent_id=ids[k], name=f"mate-{k}",
+                         tool_use_id=f"toolu_1k{k}",
+                         agent_transcript=str(agent_transcript_of(fx, s_, ids[k])),
+                         clone=str(clones[k][0]) if k in clones else gone))
+    ledger_file(fx).write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+    _write_agent_transcript(agent_transcript_of(fx, s_, ids["done"]), [
+        _tool_use("d1", "Bash", _iso(T_L0 + 50)), _tool_result("d1", _iso(T_L0 + 60)),
+        _send_message("d2", _iso(T_L0 + 300)), _tool_result("d2", _iso(T_L0 + 301))],
+        mtime=T_L0 + 301)
+    _write_agent_transcript(agent_transcript_of(fx, s_, ids["partial"]), [
+        _tool_use("p1", "Bash", _iso(T_L0 + 50)), _tool_result("p1", _iso(T_L0 + 60)),
+        _send_message("p2", _iso(T_L0 + 300)), _tool_result("p2", _iso(T_L0 + 301))],
+        mtime=T_L0 + 301)
+    _write_agent_transcript(agent_transcript_of(fx, s_, ids["live"]), [
+        _tool_use("l1", "Read", _iso(T_L0 + 50)), _tool_result("l1", _iso(T_L0 + 60)),
+        _tool_use("l2", "Bash", _iso(T_L0 + 400))], mtime=T_L0 + 400)
+    for k in ("done", "partial"):
+        fire_ledger(fx, "stop", ledger_env(fx, "subagent_stop", session=s_, agent_id=ids[k]),
+                    T_L0 + 1000)
+    r = h.run_hook_bytes(handoff_cmd(fx, "clear"), root=fx.root,
+                         envelope=real_env(fx, "session_start_clear", CLEAR_SESSION),
+                         RMX_HOME=str(fx.home), **{LEDGER_NOW: str(T_L0 + 7200)})
+    assert r.returncode == 0, r.stderr.decode()[-800:]
+    p = handoff_path(fx, r.stdout.decode("utf-8"))
+    assert p is not None, r.stdout[:300]
+    sec = agents_section(p.read_text(encoding="utf-8"))
+    want = {"done": ("DONE", 2, 0), "partial": ("PARTIAL", 1, 2), "fresh": ("NOT-STARTED", 0, 0),
+            "live": ("LIVE", 1, 0)}
+    classes = ("DONE", "PARTIAL", "NOT-STARTED", "LIVE")
+    for k, (cls, ncommits, ndirty) in want.items():
+        b = _agent_block(sec, ids[k])
+        got = [c for c in classes if re.search(rf"(?<![\w-]){c}(?![\w-])", b)]
+        assert got == [cls], f"D9 3: {k} is classed {got}, want {cls}: {b!r}"
+        assert re.search(rf"\b{ncommits} commits?\b", b), f"D9 3: {k}: no '{ncommits} commit(s)': {b!r}"
+        if ndirty:
+            assert re.search(rf"\b{ndirty} dirty\b", b), f"D9 3: {k}: no '{ndirty} dirty': {b!r}"
+        else:
+            assert re.search(r"\b0 dirty\b|\bclean\b", b), f"D9 3: {k}: not said clean: {b!r}"
+        if ncommits:
+            clone, tip = clones[k]
+            m = re.search(rf"red-{k}@([0-9a-f]{{7,40}})", b)
+            assert m and tip.startswith(m.group(1)), f"D9 3: {k}: no red-{k}@<tip>: {b!r}"
+    g = _agent_block(sec, ids["gone"])
+    assert re.search(r"(?i)(missing|not found|no such|does not exist)", g) and gone in g, (
+        f"D9 3: the missing clone is not said: {g!r}")
+
+
+@pytest.mark.parametrize("case", ["handoff.md", "STATUS.md", "oversize", "none"])
+def test_goal_block_is_the_status_files_active_goal_verbatim(fx, case):
+    """AC-11: the goal block holds the transcript's `/goal` line first, then the status file's
+    `{#active-goal}` block verbatim (`handoff.md`, else `workflow/STATUS.md`) with its restore
+    command, never the section after it; a block over 8,000 B is cut there and the cut named;
+    no status file is one line. HEAD: the status file is never read."""
+    tail = "GOAL-TAIL-1K the last line of an oversize block\n"
+    block = GOAL_BLOCK
+    if case == "oversize":
+        block = GOAL_BLOCK + "".join(f"- position row {i:03d} " + "quasar ledger flux " * 6 + "\n"
+                                     for i in range(110)) + tail
+        assert len(block.encode()) > GOAL_MAX + 2000
+    text = "# Handoff {#root}\n\n" + block + "\n" + AFTER_GOAL
+    if case in ("handoff.md", "oversize"):
+        (fx.proj / "handoff.md").write_text(text, encoding="utf-8")
+    elif case == "STATUS.md":
+        (fx.proj / "workflow").mkdir()
+        (fx.proj / "workflow" / "STATUS.md").write_text(text, encoding="utf-8")
+    tr = goal_transcript(fx, x_then_y())
+    precompact_with(fx, SESSION, tr)
+    p, _out = start_with(fx, "compact", SESSION, tr)
+    body = p.read_text(encoding="utf-8")
+    assert "NOT-THE-GOAL-1K" not in body, "D9 2: the section after the goal block was copied"
+    if case == "none":
+        said = [ln for ln in body.splitlines()
+                if re.search(r"(?i)status file|handoff\.md|STATUS\.md", ln)
+                and re.search(r"(?i)\bno\b|not found|missing|none", ln)]
+        assert len(said) == 1, f"D9 2: want one line saying there is no status file: {said}"
+        return
+    assert f"/goal {HANDOFF_GOAL}" in body, "D9 2: no restore command"
+    tg, sg = body.find(f"active goal: /goal {GOAL_Y}"), body.find("{#active-goal}")
+    assert -1 < tg < sg, f"D9 2: the transcript goal is not first: {(tg, sg)}"
+    if case == "oversize":
+        assert GOAL_BLOCK.strip() in body, "D9 2: the head of an oversize block is not verbatim"
+        assert "GOAL-TAIL-1K" not in body, "D9 2: an oversize block was not cut at 8,000 B"
+        assert re.search(r"(?i)(cut|omitted|truncated).{0,80}8,?000 B|8,?000 B.{0,80}(cut|omitted"
+                         r"|truncated)", body), "D9 2: the cut is not named"
+    else:
+        assert GOAL_BLOCK.strip() in body, f"D9 2: the {case} goal block is not verbatim"
+
+
+class _VersionDaemon:
+    """A daemon at `root` that answers `ping` with `version` and every other op with an error,
+    the way an older daemon answers ops it lacks (the `_OldOpDaemon` pattern, registered as a
+    "daemon older than the dev tree" simulation: a real daemon of an older version cannot be
+    started from the dev tree). Nothing faked below the socket; the pid file names a live
+    rmx-lookalike process."""
+
+    def __init__(self, root: Path, version: str):
+        import socket as _socket
+        import threading as _threading
+        from refmatrix import daemon as daemon_mod
+        from tests.test_plan2_remedy import rmx_lookalike_process
+        self.root, self.version, self._stop = root, version, False
+        self.proc = rmx_lookalike_process()
+        self.pid = self.proc.pid
+        daemon_mod.pid_path(root).write_text(str(self.pid))
+        self.sock = _socket.socket(_socket.AF_UNIX, _socket.SOCK_STREAM)
+        self.sock.bind(str(daemon_mod.socket_path(root)))
+        self.sock.listen(16)
+        _threading.Thread(target=self._accept, daemon=True).start()
+
+    def _accept(self):
+        while not self._stop:
+            try:
+                c, _ = self.sock.accept()
+            except OSError:
+                return
+            try:
+                buf = b""
+                while not buf.endswith(b"\n"):
+                    chunk = c.recv(65536)
+                    if not chunk:
+                        break
+                    buf += chunk
+                op = json.loads(buf.decode() or "{}").get("op")
+                resp = ({"ok": True, "result": {"pid": self.pid, "version": self.version}}
+                        if op == "ping" else {"ok": False, "error": f"unknown op {op}"})
+                c.sendall((json.dumps(resp) + "\n").encode())
+            except (OSError, ValueError):
+                pass
+            finally:
+                c.close()
+
+    def close(self):
+        from refmatrix import daemon as daemon_mod
+        self._stop = True
+        self.sock.close()
+        self.proc.kill()
+        self.proc.wait()
+        for f in (daemon_mod.socket_path(self.root), daemon_mod.pid_path(self.root)):
+            Path(f).unlink(missing_ok=True)
+
+
+@pytest.mark.parametrize("case", ["current", "behind", "down"])
+def test_versions_and_bridge_blocks_say_state_version_and_lag(fx, case):
+    """AC-12: block 5 names the daemon's and the hub's state and version against the hook's own
+    `rmx` version, `restart pending` when the daemon is behind; block 6 names the newest
+    as-memory job and how many memory files changed after it; a daemon that is down is a cause
+    line in both. `current`: a real sandbox daemon after a real bridge job, 2 files touched
+    after it. `behind`: a daemon answering ping as 0.0.1. The hub is not running in the
+    sandbox (a real state, its own cause line). HEAD: no hub line, no `memory bridge` block,
+    no version on the daemon line."""
+    import refmatrix
+    import time as _time
+    shipped = refmatrix.__version__
+    daemon = None
+    try:
+        if case == "current":
+            daemon = h.SandboxDaemon(fx.root, RMX_HOME=str(fx.home))
+            g = h.run_rmx(["ingest-gmd", "--as-memory", str(fx.memdir)], root=fx.root,
+                          RMX_HOME=str(fx.home), timeout=300)
+            assert g.returncode == 0, (g.stdout + g.stderr)[-800:]
+            later = _time.time() + 120
+            for f in sorted(fx.memdir.rglob("cah_long_*.md"))[:2]:
+                os.utime(f, (later, later))
+        elif case == "behind":
+            daemon = _VersionDaemon(fx.root, "0.0.1")
+        p, _out = start_with(fx, "compact", SESSION, fx.transcript)
+        body = p.read_text(encoding="utf-8")
+    finally:
+        if daemon is not None:
+            daemon.stop() if case == "current" else daemon.close()
+    dl = [ln for ln in body.splitlines() if ln.startswith("daemon ")]
+    hl = [ln for ln in body.splitlines() if ln.startswith("hub ")]
+    bl = body[body.find("\nmemory bridge"):] if "\nmemory bridge" in body else ""
+    bl = bl[:bl.find("\n\n", 1)] if "\n\n" in bl[1:] else bl
+    assert len(dl) == 1 and len(hl) == 1, f"D9 5: want one daemon and one hub line: {dl} {hl}"
+    assert re.search(r"(?i)not running|down|no hub|unreachable", hl[0]), f"hub cause: {hl}"
+    assert bl, "D9 6: no `memory bridge` block"
+    if case == "current":
+        assert shipped in dl[0] and "restart pending" not in dl[0], dl
+        assert re.search(r"(?i)\bjob\b", bl), f"D9 6: no job named: {bl!r}"
+        assert re.search(r"\b2\b[^\n]*modified|modified[^\n]*\b2\b", bl), (
+            f"D9 6: the 2 files modified after the job are not counted: {bl!r}")
+    elif case == "behind":
+        assert "0.0.1" in dl[0] and "restart pending" in dl[0] and shipped in dl[0], dl
+    else:
+        assert re.search(r"(?i)not running|down|no daemon", dl[0]), dl
+        assert re.search(r"(?i)not running|down|no daemon|cannot|could not", bl), bl
+
+
+def test_an_oversize_handoff_keeps_blocks_1_to_5_whole_the_pointer_small_and_memories_once(fx):
+    """AC-13: memories, milestones, a 7,000 B goal block and 40 agents push the report over
+    40,000 B: the file is <= 40,000 B with the cut stated, blocks 1-5 whole (head, the goal
+    block to its last line, agents, git, the daemon and hub lines); the pointer is <= 9,000 B;
+    and on `resume` the session-start pack is in the file once and in no hook's stdout.
+    HEAD: `resume` writes no file (and the status file's goal block is never read)."""
+    big_goal = GOAL_BLOCK + "".join(f"- position row {i:03d} " + "quasar ledger flux " * 4 + "\n"
+                                    for i in range(70)) + "GOAL-LAST-1K\n"
+    assert 6_000 < len(big_goal.encode()) < GOAL_MAX
+    (fx.proj / "handoff.md").write_text("# Handoff {#root}\n\n" + big_goal + "\n" + AFTER_GOAL,
+                                        encoding="utf-8")
+    _seed_milestones(fx, SESSION)
+    for i in range(LONG_N):
+        f = fx.memdir / f"cah_long_{i}.md"
+        f.write_text(re.sub(r'(?m)^title: ".*"$', 'title: "' + "quasar ledger flux " * 400 + '"',
+                            f.read_text(encoding="utf-8")), encoding="utf-8")
+    fire_ledger(fx, "launch", ledger_env(fx, "post_agent_async", agent_id="a1kbig0000"), T_L0)
+    first = ledger_rows(fx)[0]
+    with ledger_file(fx).open("a", encoding="utf-8") as fh:
+        for i in range(1, 40):
+            fh.write(json.dumps(dict(first, ts=T_L0 + i, agent_id=f"a1kbig{i:04d}",
+                                     tool_use_id=f"toolu_1kbig{i:04d}")) + "\n")
+    p, out, res = start_real(fx, "resume", SESSION)
+    body = p.read_text(encoding="utf-8")
+    n = len(body.encode("utf-8"))
+    assert n <= HANDOFF_MAX, f"D10: the file is {n} B"
+    assert re.search(r"omitted to fit 40,?000 B", body), "D10: the cut is not stated"
+    assert body.startswith(PRE_LINE) and "GOAL-LAST-1K" in body, "D10: block 1 or 2 was cut"
+    assert "## Agents in flight" in body and "\ngit branch " in body, "D10: block 3 or 4 was cut"
+    assert re.search(r"(?m)^daemon ", body) and re.search(r"(?m)^hub ", body), "D10: block 5 cut"
+    assert len(out.encode()) <= POINTER_1K_MAX, f"D10: the pointer is {len(out.encode())} B"
+    packs_in_stdout = sum(r.stdout.decode("utf-8", "replace").count("# rmx recall · ")
+                          for _c, r in res)
+    assert packs_in_stdout == 0, f"D8: the session-start pack is still printed on resume"
+    assert body.count("# rmx recall · ") == 1, "D8: the pack is not in the resume file once"
+
+
+def test_installed_hooks_carry_the_nudge_the_bridge_and_the_three_source_recall(fx):
+    """AC-14: `install-hooks --apply`, then `--check` is clean, and the installed settings have
+    the nudge on PostToolUse (no matcher) and UserPromptSubmit, no `--no-sync` anywhere, the
+    `recall-state --handoff` entry on compact, clear and resume (not startup), the
+    `memory recall --session-start` entry on startup only, no `focus context` entry, and the
+    `compaction_nudge` channel at 512 B in `hook_budget`. HEAD: none of these."""
+    from refmatrix import hook_budget
+    a = _install(fx, "--apply")
+    assert a.returncode == 0, a.stderr[-800:]
+    c = _install(fx, "--check")
+    assert c.returncode == 0, (c.stdout[-800:], c.stderr[-800:])
+    hooks = json.loads((fx.proj / ".claude" / "settings.json").read_text())["hooks"]
+    entries = [(ev, e.get("matcher"), hk["command"]) for ev, es in hooks.items() for e in es
+               for hk in e.get("hooks", [])]
+    problems = []
+    post = [m for ev, m, c_ in entries if ev == "PostToolUse" and "handoff nudge" in c_]
+    if post != [None]:
+        problems.append(f"PostToolUse nudge entries (want one, no matcher): {post}")
+    if len([1 for ev, _m, c_ in entries if ev == "UserPromptSubmit" and "handoff nudge" in c_]) != 1:
+        problems.append("want one UserPromptSubmit nudge entry")
+    if [c_ for _e, _m, c_ in entries if "--no-sync" in c_]:
+        problems.append("a command still has --no-sync")
+    rs = [m for ev, m, c_ in entries if ev == "SessionStart" and "recall-state --handoff" in c_]
+    if len(rs) != 1 or not all(_matches(rs[0], x) for x in ("compact", "clear", "resume")) \
+            or _matches(rs[0], "startup"):
+        problems.append(f"recall-state --handoff matchers: {rs}")
+    mr = [m for ev, m, c_ in entries if ev == "SessionStart" and "memory recall --session-start" in c_]
+    if len(mr) != 1 or not _matches(mr[0], "startup") or any(
+            _matches(mr[0], x) for x in ("compact", "clear", "resume")):
+        problems.append(f"memory recall --session-start matchers: {mr}")
+    if [c_ for _e, _m, c_ in entries if "focus context" in c_]:
+        problems.append("a focus context entry remains")
+    if hook_budget.CHANNEL_BUDGET_BYTES.get("compaction_nudge") != NUDGE_MAX:
+        problems.append("no compaction_nudge channel at 512 B")
+    if not any("compaction_nudge" in v for v in hook_budget.HOOK_COMMAND_CHANNELS.values()):
+        problems.append("no command maps to compaction_nudge")
+    assert not problems, problems

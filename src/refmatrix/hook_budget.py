@@ -49,7 +49,9 @@ CHANNEL_BUDGET_BYTES: "dict[str, int]" = {
     # later print cannot grow unbounded beside the other three UserPromptSubmit commands.
     "focus_input": 256,
     "session_start": 9_000,
-    "focus_context": 1_500,
+    # (`focus_context`, 1,500 B, is no hook producer since task 1k D8, L395: the resume
+    # `rmx focus context` entry went, and its block rides the handoff file under
+    # `handoff.FOCUS_BLOCK_MAX_BYTES`, which is also the command's default `--max-bytes`.)
     # task-compaction-as-handoff R3b (L202 fold, 2026-11-24): `rmx handoff remind`, ONE line
     # naming `<store>/handoffs/<session>.txt` while a handoff is unread. 512 B holds the line
     # with a UUID session under a deep store path (the line is ~200 B plus the path).
@@ -61,7 +63,12 @@ CHANNEL_BUDGET_BYTES: "dict[str, int]" = {
     # pointer line and a `dropped_bytes` ledger row (`instructions.pack`).
     "instruction_pre": 6_000,
     "instruction_post": 4_000,
-    # R11 (rev 6): `rmx recall-state --max-bytes N` on SessionStart compact|clear, own command.
+    # task 1k D3/D6 (L393, L396): `rmx handoff nudge` on PostToolUse and UserPromptSubmit, ONE
+    # line telling the lead to run /save-state (no commit, no deploy) before the auto-compact
+    # point. 512 B holds the line with both numbers and the rule; it fires once per crossing.
+    "compaction_nudge": 512,
+    # R11 (rev 6): `rmx recall-state --max-bytes N` on SessionStart compact|clear|resume, own
+    # command (task 1k D7, L395). Since 1k D10 it is also the pointer block's bound.
     "recall_state": 9_000,
 }
 
@@ -73,10 +80,10 @@ HOOK_COMMAND_CHANNELS: "dict[str, tuple[str, ...]]" = {
     "focus_input_cmd": ("focus_input",),
     "prompt_recall_cmd": ("prompt_recall",),
     "session_start_cmd": ("session_start",),
-    "focus_context_cmd": ("focus_context",),
     "handoff_remind_cmd": ("handoff_remind",),
     "instruction_pre_cmd": ("instruction_pre",),
     "instruction_post_cmd": ("instruction_post",),
+    "compaction_nudge_cmd": ("compaction_nudge",),
     "recall_state_cmd": ("recall_state",),
 }
 
@@ -89,10 +96,9 @@ HOOK_COMMAND_CHANNELS: "dict[str, tuple[str, ...]]" = {
 EVENT_SPLIT: "dict[str, dict[str, int]]" = {
     "UserPromptSubmit": {c: CHANNEL_BUDGET_BYTES[c]
                          for c in ("scan_prompt", "curator_status", "focus_input",
-                                   "prompt_recall", "handoff_remind")},
+                                   "prompt_recall", "handoff_remind", "compaction_nudge")},
     "SessionStart": {c: CHANNEL_BUDGET_BYTES[c]
-                     for c in ("curator_status", "session_start", "focus_context",
-                               "recall_state")},
+                     for c in ("curator_status", "session_start", "recall_state")},
 }
 
 # Bytes the user's NON-rmx hooks add per event, rounded up to 512 B (R0 #reserve-rounded):

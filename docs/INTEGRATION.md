@@ -167,11 +167,46 @@ the user, 2026-11-14). No hook can suppress the compaction summary or trigger `/
   save prints its cause on stderr, exits 0 and names the last good save-state. A manual
   `/compact <text>` saves and prints nothing. With `precompact_checkpoint` off the entry is
   `rmx handoff precompact` (no save).
-- **SessionStart `compact|clear`** runs `rmx recall-state --handoff --max-bytes N`: the FULL
-  report (a full one measured 45,870 B, over the ~10 KB hook cap) goes to
-  `.refmatrix/handoffs/<session>.txt` and only a pointer is injected (path, bytes, "read it
-  before any other action; it is the authoritative state"). If the file cannot be written, a
-  line says so and the budgeted inline report follows.
+- **The memory bridge at PreCompact** (task 1k D1/D2, L396 (3)): after the save, the same
+  command starts the bridge (`ingest-gmd --as-memory` over the memory dir) as a detached daemon
+  job, through the one start `ingest-gmd --detach` uses, with what is left of N (2 s at
+  least). The bridge takes 14-93 s, so it finishes after compaction. A refused start (no
+  daemon, a busy one past the budget, an ingest already active) leaves the instruction as it
+  is, says one stderr line naming the bridge and its cause, writes a `precompact_bridge` row
+  to the handoffs ledger, and exits 1 after the instruction; the generated wrapper
+  (`hooks._counted`, hook `precompact-bridge`, kind `handoff`) counts it in
+  `hook_failures.jsonl` and exits 0. The next post-compaction pointer names the cause in one
+  line. `rmx save-state --precompact --no-sync` skips the bridge.
+- **The early save-state nudge** (task 1k D3-D6, L393, L396 (1)): `rmx handoff nudge` on
+  PostToolUse (no matcher) and UserPromptSubmit reads the newest main-chain usage row of the
+  session's transcript (input + cache creation + cache read; `<synthetic>` and sidechain rows
+  skipped). W comes from a table (`handoff.CONTEXT_WINDOWS`; any `[1m]` model is 1M). With
+  `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE` set, T = floor(0.85 x pct/100 x (W - 20,000)); without it,
+  T = floor(0.85 x W). At or over T it says ONE line (at most 512 B, channel
+  `compaction_nudge`, JSON `additionalContext`): run /save-state now, no commit, no deploy
+  (the save-state command's "Triggered run" paragraph). `.refmatrix/handoffs/<session>.point`
+  records the rule used and `.nudged` the crossing; the lead's PreCompact removes both. A bash
+  fast path answers most calls with no Python start. An unknown model is `nudge-off`: no line,
+  one counted row per session. A missing or garbage transcript: no line, one counted row.
+- **SessionStart `compact|clear|resume`** runs `rmx recall-state --handoff --max-bytes N
+  --focus-top 15`: the WHOLE report (a full one measured 45,870 B, over the ~10 KB hook cap)
+  goes to `.refmatrix/handoffs/<session>.txt` and only a pointer is injected (path, bytes,
+  "read it before any other action; it is the authoritative state", the source rule, a refused
+  bridge's cause, the active goal). `resume` arms the read gate as compact and clear do (L396
+  (2)). If the file cannot be written, a line says so and the budgeted inline report follows.
+  The file (task 1k D8-D10, L395) is a plain `rmx recall-state` for the session, in blocks:
+  1 the head with the source rule (continue after compaction; report and wait after a clear or
+  a resume) and `ListAgents`; 2 the goal (the save-state's `/goal`, then the status file's
+  `{#active-goal}` block verbatim, cut at 8,000 B, with its restore command); 3 the agents, each
+  with its clone's commits since the trunk, dirty count, `branch@tip` or last message, and a
+  class (LIVE, DONE, PARTIAL, NOT-STARTED; 2 s per git call, 10 s for the block, 7,000 B); 4
+  git; 5 the daemon and hub with their versions against the hook's own (`restart pending` when
+  behind); 6 the memory bridge's newest as-memory job and the memory files modified after it;
+  7 anomalies; 8 the save-state excerpt; 9 the session-start memory pack (the startup entry's
+  own command, folded in: that entry now fires on `startup` only), then the recent memory
+  files; 10 the focus context (1,500 B; the resume `rmx focus context` entry is gone); 11 the
+  STM digest. A leg that fails is one cause line in its block. Over 40,000 B whole blocks are
+  cut from the end, the cut stated; blocks 1-5 are never cut. The pointer keeps 9,000 B.
 - **The read gate**:
   - Until that file is Read (from its start), `rmx handoff gate` denies every other tool call
     of the session. The deny is JSON `permissionDecision: deny` at exit 0. The wrapper never
@@ -213,9 +248,11 @@ the user, 2026-11-14). No hook can suppress the compaction summary or trigger `/
   the parse lines are cut first, then launches from the end of that order. Rows are kept 7
   days (`RMX_AGENTS_NOW` is the clock knob for tests).
 - **Telemetry**: `rmx telemetry --context` reports `handoff` (written, pulls with path, bytes and
-  seconds to the Read, stand-downs, reaps) from `.refmatrix/handoffs/ledger.jsonl`.
+  seconds to the Read, stand-downs, reaps, PreCompact bridge starts) from
+  `.refmatrix/handoffs/ledger.jsonl`.
 
 rel: specified-by -> [[task-compaction-as-handoff]]
+rel: specified-by -> [[task-1k-compaction-save-state]]
 
 ### Briefing doc {#briefing-doc}
 

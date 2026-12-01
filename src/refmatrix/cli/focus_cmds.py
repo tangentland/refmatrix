@@ -119,17 +119,15 @@ def focus_tail(n, session):
               help="Session id to read. Default: active Claude session.")
 @click.option("--max-bytes", "max_bytes", type=int, default=None,
               help="UTF-8 byte cap of the output, whole lines only in render order, with a "
-                   "one-line omitted trailer. Default: refmatrix.hook_budget's "
-                   "focus_context entry (the SessionStart resume hook passes no flag).")
+                   "one-line omitted trailer. Default: 1,500 B, the bound of the handoff "
+                   "file's focus block (handoff.FOCUS_BLOCK_MAX_BYTES).")
 def focus_context(top, session, max_bytes):
     """Show the current focus mini-graph (recency-weighted)."""
     from rich.markup import escape as _esc
-    from rich.text import Text as _Text
-    from refmatrix import hook_budget as _hb, verbs as _verbs
-    try:
-        cap = _hb.resolve("focus_context", max_bytes)
-    except ValueError as e:
-        raise click.ClickException(str(e)) from e
+    from refmatrix import handoff as _handoff, verbs as _verbs
+    if max_bytes is not None and max_bytes <= 0:
+        raise click.ClickException(f"max_bytes must be a positive byte count, got {max_bytes!r}")
+    cap = max_bytes or _handoff.FOCUS_BLOCK_MAX_BYTES
     sess = _resolve_stm_session(session, prefer_latest=True)
     s = _stm(sess)
     # Pull a wider slice, then drop shell-token noise at render time so a graph
@@ -139,76 +137,22 @@ def focus_context(top, session, max_bytes):
     # provenance below is CLI rendering over the same ring.
     fres = _verbs.focus(_cli._root(), top=max(top * 3, 30), session=sess,
                         partition=_cli._resolve_partition())
-    g = fres["graph"]
-    nodes = _ss_clean_focus(g["nodes"], limit=top)
-    if not nodes:
+    # Task 25.1 R0b (2026-11-11): every line is one BLOCK of markup, fitted as plain text to
+    # `cap` UTF-8 bytes in render order. The lines are `handoff.focus_context_lines`, the ONE
+    # renderer the handoff file's focus block (task 1k D9 10) fits too; everything renders the
+    # VERB's result (what rmx_focus returns: ch-bsd plan-3 r2 #s-3).
+    lines = _handoff.focus_context_lines(fres, top)
+    if not lines:
         _cli.console.print("[yellow]no focus yet[/]")
         return
-    # Task 25.1 R0b (2026-11-11): every line below is one BLOCK of markup, fitted as plain
-    # text to `cap` UTF-8 bytes in render order (the resume hook printed 3,300 B uncapped on
-    # the fixture's ring, beside the recall and the curator line on the same SessionStart).
-    lines: list[str] = [
-        f"[bold]focus[/] · {g['events']} events · session {_esc(str(g['session']))}",
-        "[dim]L<n> = line in the full log; `rmx focus show <n>` for depth[/]",
-    ]
-    # Everything below renders the VERB's result (what rmx_focus returns), so
-    # an MCP caller and this command see the same dialogue / milestones /
-    # L<n> provenance (ch-bsd plan-3 r2 #s-3).
-    last_line: dict[str, int] = fres.get("last_line") or {}
-    # Intent thread — the dialogue: user inputs (UserPromptSubmit) interleaved
-    # with my replies (Stop → `say`). Short prompts ("deploy") extract no refs
-    # so they're invisible in the ref-graph below; the dialogue gives the graph
-    # its "why" and makes a bare "yes" legible against what I'd just proposed.
-    dialogue = fres.get("dialogue") or []
-    if dialogue:
-        lines.append("[bold]intent[/] [dim](dialogue + reasoning)[/]")
-        _marks = {"input": "[magenta]▸[/]", "say": "[green]◂[/]",
-                  "reason": "[blue]✎[/]"}
-        for d in dialogue[-7:]:
-            k = d["kind"]
-            mark = _marks.get(k, " ")
-            dim = "" if k == "input" else "[dim]"
-            undim = "" if k == "input" else "[/]"
-            lines.append(f"  {mark} {dim}{_esc(d['terse'][:84])}{undim} [dim]L{d['line']}[/]")
-    # Milestones — git ops captured with their output (commit/push/merge/...).
-    gits = fres.get("milestones") or []
-    if gits:
-        lines.append("[bold]milestones[/] [dim](git)[/]")
-        for m in gits[-6:]:
-            lines.append(f"  [yellow]⎇[/] [dim]{_esc(m['terse'][:84])}[/] [dim]L{m['line']}[/]")
-    # Per-row +1 neighbors from the focus edges (co-occurrence within the
-    # rolling window) — the graph structure, not just the ranked list. Noise
-    # neighbors are dropped so a row points only at real symbols.
-    nbr: dict[str, list[tuple[float, str]]] = {}
-    for ed in g.get("edges", []):
-        a, b, w = ed["source"], ed["target"], ed["weight"]
-        if b.lower() not in _SS_FOCUS_NOISE:
-            nbr.setdefault(a, []).append((w, b))
-        if a.lower() not in _SS_FOCUS_NOISE:
-            nbr.setdefault(b, []).append((w, a))
-    lines.append("[bold]graph[/]")
-    for nd in nodes:
-        tops = sorted(nbr.get(nd["name"], []), reverse=True)[:3]
-        arrow = ("  [dim]→[/] " + ", ".join(_esc(n) for _, n in tops)) if tops else ""
-        ln = last_line.get(nd["name"])
-        lref = f"  [dim]L{ln}[/]" if ln else ""
-        lines.append(f"  {nd['weight']:>5.2f}  [cyan]{_esc(nd['name'])}[/] "
-                     f"[dim]{_esc(str(nd['kind']))} ×{nd['count']}[/]{arrow}{lref}")
-    plain = [_Text.from_markup(ln).plain + "\n" for ln in lines]
-    # One byte held back for the newline written after a trailer: the cap is on what is
-    # PRINTED (2026-11-13).
-    f = _hb.fit_blocks(plain, max(1, cap - 1), trailer=lambda n: f"+{n} line(s) omitted to fit {cap} B; "
-                                                     f"`rmx focus context --max-bytes N` "
-                                                     f"for more")
+    text, kept = _handoff.fit_focus_lines(lines, cap)
     if _cli.console.is_terminal:
-        for ln in lines[:f.kept]:
+        for ln in lines[:kept]:
             _cli.console.print(ln, soft_wrap=True)
-        if f.dropped:
-            _cli.console.print(f"[dim]{_esc(f.text.rstrip(chr(10)).splitlines()[-1])}[/]")
+        if kept < len(lines):
+            _cli.console.print(f"[dim]{_esc(text.rstrip(chr(10)).splitlines()[-1])}[/]")
         return
-    click.echo(f.text, nl=False)
-    if not f.text.endswith("\n"):
-        click.echo("")
+    click.echo(text, nl=False)
 
 
 @focus.command("export")

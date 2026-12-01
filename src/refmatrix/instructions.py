@@ -2986,7 +2986,13 @@ def _row_cause(r: dict) -> str:
 # kind (a newer release's) is said as the dispatcher's, never dropped; a rendered producer of a
 # kind not here fails `tests/test_hook_wiring.py::
 # test_every_counted_producer_is_reported_at_session_start` (bsd-0900 B1).
-FAILURE_KINDS = ("dispatcher", "capture", "agents")
+FAILURE_KINDS = ("dispatcher", "capture", "agents", "handoff")
+# task 1k (L393-L396): the `handoff` kind is the compaction producers' (`hooks._counted` with
+# kind `handoff`): PreCompact's bridge start (hook `precompact-bridge`, D2) and the nudge (hook
+# `handoff nudge`, D3/D4). A PreCompact row's cause is NOT repeated by the report: the
+# post-compaction pointer, printed by the same SessionStart, names it (D2), and a warning said
+# twice in one injection is paid twice (the user, 2026-11-26).
+PRECOMPACT_BRIDGE_HOOK = "precompact-bridge"
 
 
 def _failure_kind(row: dict) -> str:
@@ -3061,6 +3067,14 @@ def failure_report(root: Path) -> "tuple[list[str], list[str]]":
             lines.append(f"rmx handoff agent: {n} agent-ledger failure{'' if n == 1 else 's'} "
                          f"since {_row_ts(new[0])} (last: {new[-1].get('event') or '?'}: "
                          f"{_row_cause(new[-1])})")
+        elif kind == "handoff":
+            last = new[-1]
+            cause = ("the memory ingest job was not started; the post-compaction pointer "
+                     "names why" if last.get("hook") == PRECOMPACT_BRIDGE_HOOK
+                     else _row_cause(last))
+            lines.append(f"rmx handoff: {n} compaction hook failure{'' if n == 1 else 's'} "
+                         f"since {_row_ts(new[0])} (last: {last.get('event') or '?'}: "
+                         f"{cause})")
         else:
             lines.append(f"rmx focus hook: {n} capture failure{'' if n == 1 else 's'} since "
                          f"{_row_ts(new[0])} (last: {new[-1].get('event') or '?'}: "

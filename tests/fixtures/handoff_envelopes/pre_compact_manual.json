@@ -1,0 +1,9 @@
+{
+ "custom_instructions": null,
+ "cwd": "/Users/u/agents/probe-1k",
+ "hook_event_name": "PreCompact",
+ "prompt_id": "00000004-0000-4000-8000-000000000004",
+ "session_id": "00000001-0000-4000-8000-000000000001",
+ "transcript_path": "/Users/u/.claude/projects/-Users-u-agents-probe-1k/00000001-0000-4000-8000-000000000001.jsonl",
+ "trigger": "manual"
+}

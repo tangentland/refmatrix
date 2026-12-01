@@ -116,14 +116,15 @@ def version_cmd(verbose: bool, as_json: bool):
 @click.option("--composite-every", type=int, default=3, show_default=True,
               help="scan-prompt --composite-every N (0 = off).")
 @click.option("--precompact-checkpoint/--no-precompact-checkpoint", default=True,
-              help="PreCompact `rmx save-state --precompact --no-sync --timeout N`: save "
-                   "state (with promote), then print the one-line summary instruction. Off: "
-                   "`rmx handoff precompact` prints the instruction only, naming the newest "
-                   "save-state.")
+              help="PreCompact `rmx save-state --precompact --timeout N`: save state (with "
+                   "promote), start the memory bridge as a detached job, then print the "
+                   "one-line summary instruction. Off: `rmx handoff precompact` prints the "
+                   "instruction only, naming the newest save-state.")
 @click.option("--stop-promote/--no-stop-promote", default=True,
               help="Stop runs `rmx focus summarize --promote`.")
 @click.option("--resume-focus", type=int, default=15, show_default=True,
-              help="SessionStart(resume) `rmx focus context --top N` (0 = off).")
+              help="Rows of the focus block in the handoff file SessionStart compact, clear "
+                   "and resume write (`recall-state --handoff --focus-top N`; 0 = off).")
 @click.option("--instructions", "instructions_opt", default=None, metavar="EVENTS",
               help="Comma-separated events whose instruction entries are rendered "
                    "(PreCompact, SessionStart, InstructionsLoaded: the compaction marker and "

@@ -3,7 +3,7 @@ description: Recall state — orient on the prior session before doing anything
 argument-hint: "[optional focus hint]"
 model: inherit
 metadata:
-  version: 1.0.0
+  version: 1.1.0
 ---
 
 # Recall State
@@ -18,6 +18,14 @@ step, then WAIT for direction — the orient pass is the whole job.
 - **Trunk** — `refs/remotes/origin/HEAD` (the repo's default branch) when it resolves to a
   commit, else the first of `origin/main`, `origin/master`, `main`, `master` that does.
 - **Memory dir** — `~/.claude/projects/<slug>/memory/` (layout: refmatrix ADR-0005).
+
+**After compaction, /clear or a resume** the SessionStart hook has already run this pass: the
+whole recall-state, the session-start memory pack, the focus context, the status file's
+`{#active-goal}` block, each agent's clone state and class, the daemon and hub versions and the
+memory bridge's lag are in `.refmatrix/handoffs/<session>.txt`, and every other tool call is
+denied until that file is Read. Read it, run `ListAgents` (it overrides any LIVE class there),
+then do the steps below only for what the file says it could not read. After compaction,
+continue the task in progress; after a clear or a resume, report and wait.
 
 1. **Latest handoff** — read the status file's current-state header, then pull the prior
    session's save-state handoff — the newest save-state (`savestates/`, legacy top-level) in

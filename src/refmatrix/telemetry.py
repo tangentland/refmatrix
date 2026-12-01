@@ -1036,7 +1036,9 @@ def hook_producer(command: str, argv: "list") -> "str | None":
     recall-state` hook landed in `by_command` beside every interactive run of the same
     command, so nothing read the HOOK's bytes against its budget. The memory-recall producers
     follow `recall_channel`'s first-match order (`--session-start`, then `--stdin-json`).
-    `rmx handoff remind` (task-compaction-as-handoff R3b) is the `handoff_remind` producer;
+    `rmx handoff remind` (task-compaction-as-handoff R3b) is the `handoff_remind` producer,
+    `rmx handoff nudge` (task 1k D3) the `compaction_nudge` one (`rmx focus context` is none
+    since 1k D8 folded its resume entry into the handoff file);
     `rmx rules fire --event PreToolUse|PostToolUse` (task-I1.b3) `instruction_pre|_post`."""
     flags = {str(a) for a in argv}
     if command == "memory recall":
@@ -1056,8 +1058,9 @@ def hook_producer(command: str, argv: "list") -> "str | None":
                 "PostToolUse": "instruction_post"}.get(_flag_value(argv, "--event") or "")
     return {"recall-state": "recall_state", "scan-prompt": "scan_prompt",
             "curator status": "curator_status",
-            "focus context": "focus_context",
-            "handoff remind": "handoff_remind"}.get(command)
+            "handoff remind": "handoff_remind",
+            # task 1k D3: the early save-state nudge's own channel.
+            "handoff nudge": "compaction_nudge"}.get(command)
 
 
 def summarize_context(root: Path, *, since: "str | None" = None,
@@ -2894,7 +2897,8 @@ def hook_failures_view(root: Path) -> dict:
     """The counted hook failures (`<store>/hook_failures.jsonl`, task-I1.b3 #d8, #d9) for
     `telemetry --context`: risk 7 names it a loud point beside the SessionStart line, and it did
     not read the file (bsd-i1b3 r1 S4). {"rows", "dispatcher", "capture", "agents" (the
-    subagent launch ledger's entries, Q141 / L367), "unreadable_lines", "last" (the newest
+    subagent launch ledger's entries, Q141 / L367), "handoff" (the compaction producers, task
+    1k), "unreadable_lines", "last" (the newest
     row's time, ISO), "last_cause"}, or {"error"} when the file exists and cannot be read. Every
     row is counted; the report's once-per-count state is not consulted. Split by the report's
     own `instructions._failure_kind` (bsd-0900 M2: one split, so the two surfaces cannot name a
@@ -2939,7 +2943,7 @@ def instructions_lines(view: dict) -> "list[str]":
             tail = (f", last {hf['last']}: {hf['last_cause']}" if hf.get("last") else "")
             out.append(f"  hook_failures: {hf.get('rows', 0)} (dispatcher "
                        f"{hf.get('dispatcher', 0)}, capture {hf.get('capture', 0)}, agents "
-                       f"{hf.get('agents', 0)}), "
+                       f"{hf.get('agents', 0)}, handoff {hf.get('handoff', 0)}), "
                        f"{hf.get('unreadable_lines', 0)} unreadable line(s){tail}")
     for n in view.get("notes") or []:
         out.append(f"  note: {n}")
