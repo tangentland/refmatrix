@@ -41,8 +41,18 @@ def _snapshot_sig(s) -> "tuple | None":
 
 def cached_replica(root: Path):
     """Return (store, lock) for a root, opening on first use and REOPENING
-    when the snapshot file underneath has been replaced since."""
+    when the snapshot file underneath has been replaced since.
+
+    Inside the verb host of `root`'s own daemon (task 24.2 d8, ADR 0008 #file-helpers) there
+    is no replica cache: a second read-only attach of `catalog.read.duckdb` in the process
+    that rotates it is bug-135, and a cached one outlives the rotation. `FileNotFoundError`
+    ("no replica"), which every caller already routes to the daemon op, dispatched in
+    process."""
+    from refmatrix import httpsock
     from refmatrix.store import Store
+    if httpsock.in_host_for(root) is not None:
+        raise FileNotFoundError(f"no replica cache inside the verb host of {root}: the "
+                                f"daemon's own read path answers")
     key = str(Path(root).resolve())
     with _REPLICA_CACHE_LOCK:
         hit = _REPLICA_CACHE.get(key)

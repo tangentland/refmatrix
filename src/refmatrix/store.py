@@ -499,6 +499,20 @@ def remap_fragment(bm: "BitMap64", id_map: "dict[int, int]") -> "tuple[BitMap64,
 # rebuild_index_from_log(). The catalog and fragments stay authoritative for
 # reads; phase-2 will flip that.
 LOG_FILENAME = "facts.log"
+# task 24.2 R8: idempotency keys (rows and the host's pending markers) are kept 7 days; the
+# mod's outbox drops an entry older than 3 days (24.5 d10), so no replay outlives its key.
+IDEMPOTENCY_RETENTION_S = 7 * 86400.0
+
+
+def _json_obj(text: "str | None") -> "dict | None":
+    """A recorded `result_json` back to its dict (a rebuild replays the key with its answer)."""
+    if not text:
+        return None
+    try:
+        out = json.loads(text)
+    except (TypeError, ValueError):
+        return None
+    return out if isinstance(out, dict) else {"result": out}
 
 
 def _log_enabled() -> bool:
@@ -2427,6 +2441,50 @@ class Store:
             updated_at=stamp,
         )
         return eid, True
+
+    # ---- idempotency keys (task 24.2 R8, d10, d10b) ------------------------
+
+    def recorded_idempotency(self, key: str) -> "dict | None":
+        """The result recorded for `key`, or None when the key is absent. Read inside the keyed
+        write's transaction, before the effect (`daemon._keyed_write`)."""
+        row = self._connect().execute(
+            "SELECT result_json FROM idempotency_keys WHERE key=?", (key,)).fetchone()
+        if row is None:
+            return None
+        try:
+            out = json.loads(row[0]) if row[0] else {}
+        except (TypeError, ValueError):
+            out = {}
+        return out if isinstance(out, dict) else {"result": out}
+
+    def record_idempotency(self, key: str, verb: str, result: "dict | None",
+                           *, key_ts: "float | None" = None) -> dict:
+        """THE insert of a settled key (R8): `(key, verb, key_ts, result_json)` in the CALLER's
+        transaction, so the row commits with the effect or not at all. Returns the
+        `idempotency` facts.log record, which the caller appends after its commit beside the
+        effect's own events (d10b). A key already present is left as it is (the first answer
+        is the answer)."""
+        ts = time.time() if key_ts is None else float(key_ts)
+        blob = json.dumps(result if result is not None else {}, sort_keys=True, default=str)
+        con = self._connect()
+        con.execute(
+            "INSERT INTO idempotency_keys (key, verb, key_ts, result_json) VALUES (?,?,?,?) "
+            "ON CONFLICT (key) DO NOTHING", (key, verb, ts, blob))
+        self._maybe_commit(con)
+        return {"op": "idempotency", "key": key, "verb": verb, "key_ts": ts,
+                "result_json": blob}
+
+    def prune_idempotency_keys(self, *, now: "float | None" = None,
+                               keep_s: float = IDEMPOTENCY_RETENTION_S) -> int:
+        """Drop key rows older than the retention (R8's 7 days); returns how many."""
+        cut = (time.time() if now is None else float(now)) - keep_s
+        con = self._connect()
+        n = con.execute("SELECT count(*) FROM idempotency_keys WHERE key_ts < ?",
+                        (cut,)).fetchone()[0]
+        if n:
+            con.execute("DELETE FROM idempotency_keys WHERE key_ts < ?", (cut,))
+            self._maybe_commit(con)
+        return int(n)
 
     def refresh_memory_source_path(self, eids: "list[int]", source_path: str) -> int:
         """Point `memory_content.metadata.source_path` of each row in `eids` at
@@ -8508,7 +8566,7 @@ class Store:
         counts = {
             "entity": 0, "protect": 0, "noise": 0, "memory_content": 0,
             "link": 0, "evidence": 0, "track": 0, "linkage_type": 0,
-            "pending_ref": 0,
+            "pending_ref": 0, "idempotency": 0,
         }
         default_linkages = {row[0] for row in DEFAULT_LINKAGES}
         # Stream into a temp file then atomic-rename so a crash mid-dump
@@ -8680,6 +8738,19 @@ class Store:
                         "path": row["path"], "mtime": row["mtime"],
                     })
                     counts["track"] += 1
+
+            # task 24.2 d10b: the idempotency keys still inside retention, so a compaction
+            # never drops a key a replay could still present (a key older than 7 days is gone,
+            # as the prune leaves it).
+            cut = time.time() - IDEMPOTENCY_RETENTION_S
+            for row in con.execute(
+                "SELECT key, verb, key_ts, result_json FROM idempotency_keys "
+                "WHERE key_ts >= ? ORDER BY key_ts, key", (cut,)
+            ):
+                emit({"ts": row["key_ts"], "op": "idempotency", "key": row["key"],
+                      "verb": row["verb"], "key_ts": row["key_ts"],
+                      "result_json": row["result_json"]})
+                counts["idempotency"] += 1
 
         tmp.replace(self.log_path)
         return counts
@@ -8962,11 +9033,18 @@ class Store:
         # set from link/unlink/evidence events and register the missing ones
         # before replay or `get_linkage_id` blows up mid-replay.
         linkage_types_seen: dict[str, dict] = {}
+        # task 24.2 d10b: idempotency keys, one per key (the first recorded answer stands, as
+        # `record_idempotency` leaves a present key as it is).
+        idempotency_keys: dict[str, dict] = {}
 
         for ev in events:
             op = ev.get("op")
             ts = ev.get("ts", 0)
             part = ev.get("partition") or dpart
+            if op == "idempotency":
+                if ev.get("key") and ev["key"] not in idempotency_keys:
+                    idempotency_keys[ev["key"]] = ev
+                continue
             if op == "linkage_type":
                 name = ev["name"]
                 cur = linkage_types_seen.setdefault(name, {
@@ -9237,11 +9315,17 @@ class Store:
                             updated_at=ev.get("updated_at"),
                         )
                         counts["memory_content"] += 1
+            for key, ev in idempotency_keys.items():
+                self.record_idempotency(
+                    key, str(ev.get("verb") or ""),
+                    _json_obj(ev.get("result_json")),
+                    key_ts=float(ev.get("key_ts") or ev.get("ts") or 0.0))
         finally:
             self._replay_mode = False
 
         self.flush_fragments()
         return {
+            "idempotency_keys": len(idempotency_keys),
             "entities": counts["entities"],
             "links": counts["links"],
             "evidence": counts["evidence"],

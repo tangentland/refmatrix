@@ -410,11 +410,58 @@ def log_cli_invocation(
         # The process's working directory was gone (bug-212, 2026-11-11): `cwd` is null and
         # this says why, so a reader sees an unknown cwd rather than a row that vanished.
         record["cwd_error"] = cwd_error
+    _append_cli_row(root, record)
+
+
+def _append_cli_row(root: Path, record: dict) -> None:
+    """THE cli.log append: the shell rows (`log_cli_invocation`) and the verb host's `mod`
+    rows (`log_mod_verb`, task 24.2 R9) are one table written one way."""
     try:
         with (root / CLI_LOG_NAME).open("a") as f:
             f.write(json.dumps(record) + "\n")
     except OSError:
         pass
+
+
+def log_mod_verb(root: Path, *, verb: str, session: "str | None", hook_event: "str | None",
+                 prompt_id: "str | None", agent_id: "str | None", t_start_ms: int,
+                 t_end_ms: int, queue_ms: int, wall_ms: int, status: int,
+                 mod_version: "str | None", mod_provenance: "str | None",
+                 hook_events: "frozenset[str]") -> None:
+    """One `cli.log` row per verb-host request (task 24.2 R9): `invocation: "mod"`, `cmd: "verb
+    <name>"`, the caller's session, hook event, prompt and agent ids, the timings, the HTTP
+    status and 24.7 d8's two mod headers. No argv and no args body: the row says what was
+    called and how it went, never what it was asked. A `hook_event` outside the Claude Code
+    events is `other`, its raw value beside it in `hook_event_raw`."""
+    if _disabled() or not root.is_dir():
+        return
+    record: dict[str, Any] = {
+        "ts": time.strftime("%Y-%m-%dT%H:%M:%S"),
+        "invocation": "mod",
+        "source": "mod",
+        "cmd": f"verb {verb}",
+        "session": session,
+        "hook_event": None,
+        "prompt_id": prompt_id,
+        "agent_id": agent_id,
+        "t_start_ms": int(t_start_ms),
+        "t_end_ms": int(t_end_ms),
+        "queue_ms": int(queue_ms),
+        "wall_ms": int(wall_ms),
+        "latency_ms": int(wall_ms),
+        "status": int(status),
+        "outcome": "ok" if 200 <= int(status) < 300 else "error",
+        "mod_version": mod_version,
+        "mod_provenance": mod_provenance,
+        "pid": os.getpid(),
+    }
+    if hook_event is not None:
+        if hook_event in hook_events:
+            record["hook_event"] = hook_event
+        else:
+            record["hook_event"] = "other"
+            record["hook_event_raw"] = str(hook_event)
+    _append_cli_row(root, record)
 
 
 def log_cli_intent(

@@ -42,6 +42,13 @@ class VerbBusyError(VerbError):
     under the writer (ch-bsd plan-3 r2 #b-2, 3rd sighting of busy≠absent)."""
 
 
+class VerbNotConfirmedError(VerbBusyError):
+    """A WRITE the daemon has (or may have) taken was not confirmed within the caller's bound:
+    it may still complete, or may have completed (task 24.2 R6's `NotConfirmed`). Busy, so every
+    busy handler still sees it; the verb host answers it 503 with `type: NotConfirmed`, and a
+    keyed client re-sends with the same key instead of reporting a failure."""
+
+
 class VerbAbsentError(VerbError):
     """No daemon for this store (no process, no socket). The ONLY condition a
     documented bootstrap fallback may act on."""
@@ -259,7 +266,13 @@ def verb(name: str, description: str, *,
 def require_daemon(root: Path, *, retries: int = 2) -> dict:
     """Classify the store's daemon: up → the status dict; busy → VerbBusyError
     (typed, so no caller string-matches a message); absent → VerbAbsentError."""
-    from refmatrix import discovery
+    import os as _os
+    from refmatrix import discovery, httpsock
+    if httpsock.in_host_for(root) is not None:
+        # task 24.2 R2: inside this store's verb host the daemon is the caller's own process
+        # and is serving it: its status, without a socket or a `ps`.
+        return {"up": True, "pid": _os.getpid(), "busy": False, "socket": True,
+                "rss_mb": None, "in_host": True}
     st = discovery.daemon_status(root, retries=retries)
     if st.get("up"):
         return st
@@ -315,7 +328,7 @@ def classify_transport_error(e: BaseException, *, op: str, root: "Path | str",
         # leaks into a busy message (`_promote_digest`).
         why = f" ({e})" if str(e) else ""
         if write:
-            return VerbBusyError(f"daemon op {op} on {root} did not answer within "
+            return VerbNotConfirmedError(f"daemon op {op} on {root} did not answer within "
                                  f"{timeout:g}s{why}; the daemon is busy — the write is "
                                  f"not confirmed within {timeout:g}s and the daemon may "
                                  f"still complete it")
@@ -461,9 +474,16 @@ def memory_partition(root: Path, *, timeout: "float | None" = None) -> str:
     library's two retries a held writer cost every prompt ~20 s on
     2026-09-14 (ch-bsd plan-2 r5 #b-1)."""
     import logging
-    from refmatrix import daemon as daemon_mod, discovery
+    from refmatrix import daemon as daemon_mod, discovery, httpsock
     project = discovery.store_name(root)
     legacy = f"memory-{project}"
+    if httpsock.in_host_for(root) is not None:
+        # In this store's verb host (task 24.2 d8): the daemon's own lock-free read path, the
+        # in-host replica probe below. Never `partition_list`, which waits on the writer.
+        held = snapshot_read(root, lambda s: {"legacy": s._connect().execute(
+            "SELECT 1 FROM partitions WHERE name=?", (legacy,)).fetchone() is not None},
+            partition=None)
+        return legacy if held["legacy"] else project
     # Busy is not absent (ch-bsd plan-3 r3 #s-3): a daemon that holds the
     # store raises (the caller must not write around it); NO daemon keeps
     # the project default — the bootstrap case.
@@ -566,9 +586,26 @@ def snapshot_read(root: Path, fn: "Callable[[Any], dict]", *, partition: str) ->
 
     A partition with no row in the catalog reads as EMPTY: the read-only open's own fallback
     is partition id 1, which would answer from whichever partition owns that id."""
-    from refmatrix import discovery
+    from refmatrix import discovery, httpsock
     from refmatrix.store import Store
     root = Path(root)
+    marker = httpsock.in_host_for(root)
+    if marker is not None:
+        # In the verb host of this store (task 24.2 d8, ADR 0008 #file-helpers): through
+        # `Daemon.dispatch` -- the same in-flight entry, deadline drop and fast-exit check as an
+        # op -- onto the daemon's own read path; never a second attach (bug-135).
+        import time as _time
+        left = (None if marker.deadline is None
+                else max(0.001, marker.deadline - _time.monotonic()))
+        try:
+            r = marker.daemon.dispatch("snapshot_read", {"fn": fn, "partition": partition},
+                                       left)
+        except TimeoutError as e:
+            raise classify_transport_error(e, op="snapshot_read", root=root,
+                                           timeout=left or 0.0) from e
+        if not r.get("ok"):
+            raise VerbError(str(r.get("error")))
+        return r["result"]
     st = discovery.daemon_status(root, retries=0)
     s = Store(root, partition=partition, read_only=True)
     if not st.get("up") and not st.get("busy"):
@@ -625,7 +662,13 @@ def local_write(root: Path, fn: "Callable[[Any], dict]", *, partition: "str | No
     and the three bootstrap fallbacks whose hand-rolled `Store(root)` always created it
     (`change_subject`, MCP `rmx_memory_add`, the save-state promote) -- routing them here
     changes only the tracked-catalog check, not what they do on a store with no catalog."""
+    from refmatrix import httpsock
     from refmatrix.store import Store, TrackedCatalogRefused, refuse_tracked_catalog_open
+    if httpsock.in_host() is not None:
+        # task 24.2 d8: C4a is the ABSENT path, and inside the verb host the daemon is present:
+        # opening the writer slot here would open it under the writer.
+        raise VerbError(f"local_write refused inside the verb host of {root}: the daemon is "
+                        f"present, so the write goes through it (C4a is the absent path only)")
     s = Store(Path(root), partition=partition)
     if not create and not s.db_path.exists():
         raise VerbError(f"no refmatrix catalog at {root} ({s.db_path.name} missing) — "
@@ -1202,7 +1245,7 @@ def query(root: Path, dsl: str) -> dict:
 @verb("rmx_memory_add",
       "Add or update a durable memory in the project memory store "
       "(daemon-routed write; legacy-aware partition).",
-      writes=True, timeouts={"*": 30.0}, idempotent_by={"*": "natural"})
+      writes=True, timeouts={"*": 30.0}, idempotent_by={"*": "transaction"})
 def memory_add(root: Path, name: str, content: str, *,
                mtype: str = "observation",
                tags: list[str] | None = None,
@@ -4420,6 +4463,8 @@ CLI_MAP: dict[str, "tuple[str, ...] | None"] = {
     "rmx_scan_prompt": ("scan-prompt",),
     "rmx_sync": ("sync",),
     "rmx_rules_fire": ("rules", "fire"),
+    # task 24.2 R13: the job poll lives in the daemon's verb host (jobs are its memory).
+    "rmx_job": None,
 }
 # How each twin is WIRED to its verb (asserted by test_verb_parity.py by
 # recording the call while the click command runs — ch-bsd plan-3 r1 #bs-1
@@ -4436,6 +4481,9 @@ CLI_WIRING: dict[str, str] = {
        if p is not None and n not in ("rmx_context", "rmx_query", "rmx_ingest")},
 }
 MCP_ONLY: dict[str, str] = {
+    "rmx_job": "the poll of a submitted job (task 24.2 R13): jobs live in the daemon's verb "
+               "host, so it is served there only (an engine verb, not an MCP tool); `rmx verb "
+               "run` reaches it over the host's socket",
     "rmx_where": "federated cross-store lookup for agents; the CLI equivalent "
                  "is `rmx locate` (paths) + per-store `rmx context`",
     "rmx_search": "federated DSL over every live store; the CLI `query` is "
@@ -4690,3 +4738,19 @@ LEGACY_UNPAIRED: dict[tuple[str, ...], tuple[str, str]] = {
               "hook runs it (every focus hook runs `focus hook --event …`)",
               ("focus", "record")),
 }
+
+
+# ---- task 24.2 R11: the transport twin ----------------------------------------------------------
+# `rmx verb run <name>` runs ANY verb through the host's request handler (over `rmxd-http.sock`
+# when the daemon answers, else in process). It is no verb's twin, so the reverse walk lists it
+# here: the parity walk's one TRANSPORT_CLI entry.
+TRANSPORT_CLI: dict[tuple[str, ...], str] = {
+    ("verb", "run"): "the generic transport twin of every store-tier verb (task 24.2 R11, d9): "
+                     "the mod's absent path spawns it with the host's exact semantics",
+}
+
+
+# The `verbs` family members, imported LAST (ADR 0006 rule 5): each reads the core late, by
+# attribute. `verbs_host` registers the verb host into the engine's slot (ADR 0008
+# #host-registration), so any process that imports `refmatrix.verbs` can serve verbs.
+from refmatrix import verbs_host  # noqa: E402,F401

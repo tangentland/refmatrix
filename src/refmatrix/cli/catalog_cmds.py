@@ -924,6 +924,7 @@ def compact(keep_backup: bool):
             _cli.console.print(f"  pre-compact backup: {backup}")
     finally:
         if daemon_was_up:
+            from refmatrix import verbs_host  # noqa: F401 -- the verb host registers (ADR 0008)
             daemon_mod.spawn_daemon(root, partition=_cli._resolve_partition())
 
 
@@ -1333,6 +1334,7 @@ def repair_index(entities: bool, fragments: bool, dry_run: bool):
     )
     if daemon_was_up:
         _cli.console.print("[yellow]restarting daemon...[/]")
+        from refmatrix import verbs_host  # noqa: F401 -- the verb host registers (ADR 0008)
         pid = daemon_mod.spawn_daemon(root)
         _cli.console.print(f"[green]daemon up pid={pid}[/]")
 

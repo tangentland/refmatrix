@@ -281,6 +281,19 @@ CREATE TABLE IF NOT EXISTS pending_refs (
     detail       TEXT,
     created_at   DOUBLE NOT NULL
 );
+
+-- task 24.2 d10 / d10b (L361: Q136 = b): an idempotency key settled IN the write's own
+-- transaction, one row per `<key>#<op-index>` of a keyed request. "Key present" means the
+-- effect landed; "key absent" means a re-run is safe. A catalog fact like every other: each
+-- row is also a facts.log `idempotency` event (rebuild restores it), the compaction dump
+-- re-emits the rows inside the 7-day retention, and a replica merge keeps one row per key.
+-- `key_ts` is epoch seconds (L422 (3)); `result_json` is the op's recorded answer.
+CREATE TABLE IF NOT EXISTS idempotency_keys (
+    key          TEXT PRIMARY KEY,
+    verb         TEXT NOT NULL,
+    key_ts       DOUBLE NOT NULL,
+    result_json  TEXT
+);
 """
 
 def init_catalog(con, *, sequence_starts: dict[str, int] | None = None) -> None:

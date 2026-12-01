@@ -1596,25 +1596,41 @@ def _surface_failures(tools: "set[str]", model: "set[str]") -> "list[str]":
     return sorted(tools ^ model)
 
 
-def _idempotent_failures(rows: "dict[str, tuple]") -> "list[str]":
-    """R14: every `writes` action has an `idempotent_by` entry (its action key, or `*`).
-    `rows`: verb -> (writes, idempotent_by, actions of the verb)."""
-    bad = []
-    for name, (writes, idem, actions) in sorted(rows.items()):
-        if not writes:
-            continue
-        need = set(writes) if isinstance(writes, (set, frozenset, list, tuple)) else (
-            set(actions) or {"*"})
-        for a in sorted(need):
-            if a not in idem and "*" not in idem:
-                bad.append(f"{name}.{a}: no idempotent_by entry")
-    return bad
-
-
 def _verb_actions(v) -> "set[str]":
     import typing as _t
+    if getattr(v, "fn", None) is None:
+        return set()
     hint = _t.get_type_hints(v.fn).get("action")
     return set(_t.get_args(hint)) if hint is not None else set()
+
+
+# ---- THE idempotency gate (L422 (6), folded at 24.2's GREEN) ------------------------------------
+# One helper for 24.2a R12 (b)/R14 and 24.2 AC-16 (test discipline rule 1): a verb's write
+# actions are its `writes` set, else (`writes=True`) `*` when it declares one class for all
+# (`idempotent_by` has `*`) or it has no actions, else each of its actions; a write action is
+# classified when `idempotent_by` names it or has `*`.
+
+def _write_actions(v) -> "list[str]":
+    """The write actions a verb declares, as its class map is keyed."""
+    w = getattr(v, "writes")
+    if isinstance(w, (set, frozenset, list, tuple)):
+        return sorted(w)
+    if not w:
+        return []
+    idem = getattr(v, "idempotent_by", None) or {}
+    acts = set() if "*" in idem else _verb_actions(v)
+    return sorted(acts) or ["*"]
+
+
+def _idempotency_gaps(registry: dict) -> "list[str]":
+    """Every `<verb>.<write action>` with no `idempotent_by` entry, named."""
+    out = []
+    for name, v in sorted(registry.items()):
+        declared = getattr(v, "idempotent_by", None) or {}
+        for action in _write_actions(v):
+            if action not in declared and "*" not in declared:
+                out.append(f"{name}.{action}")
+    return out
 
 
 _PLANT_SRC = '''
@@ -1702,10 +1718,11 @@ def test_the_idempotency_gate_fails_on_a_planted_write_and_every_write_action_is
     named; on the tree every `writes` action has one (its action key, or `*`), and the three new
     write verbs say how a repeat is recognised: `rmx_focus_observe` by the stored `tool_use_id`,
     `rmx_sync` `natural` for both actions."""
-    assert _idempotent_failures({"x": ({"a", "b"}, {"a": "natural"}, {"a", "b"})}) == [
-        "x.b: no idempotent_by entry"]
-    rows = {n: (v.writes, v.idempotent_by or {}, _verb_actions(v)) for n, v in verbs.VERBS.items()}
-    assert not _idempotent_failures(rows), _idempotent_failures(rows)
+    import types
+    planted = types.SimpleNamespace(writes=frozenset({"a", "b"}), idempotent_by={"a": "natural"},
+                                    fn=None)
+    assert _idempotency_gaps({"x": planted}) == ["x.b"]
+    assert not _idempotency_gaps(verbs.VERBS), _idempotency_gaps(verbs.VERBS)
     assert "tool_use_id" in set((verbs.VERBS["rmx_focus_observe"].idempotent_by or {}).values())
     sync_by = verbs.VERBS["rmx_sync"].idempotent_by
     assert {sync_by.get("flush", sync_by.get("*")), sync_by.get("enqueue", sync_by.get("*"))} == {
@@ -1739,24 +1756,7 @@ def test_a_declared_timeout_is_read_through_verb_timeout_and_joins_the_schema_ha
 # `None` is NOT confirmable (24.2 d10: its key is a durable `pending` marker, answered
 # `NotConfirmed` after a restart). Written 2026-12-01 by red-242, before the build.
 
-def _write_actions(v) -> "list[str]":
-    """The write actions a verb declares: `writes` True -> ["*"] (or its action set)."""
-    w = getattr(v, "writes")
-    if isinstance(w, (set, frozenset, list, tuple)):
-        return sorted(w)
-    return ["*"] if w else []
-
-
-def _idempotency_gaps(registry: dict) -> "list[str]":
-    """Every (verb, write action) with no `idempotent_by` entry, named."""
-    out = []
-    for name, v in sorted(registry.items()):
-        declared = getattr(v, "idempotent_by", None) or {}
-        for action in _write_actions(v):
-            if action not in declared:
-                out.append(f"{name}.{action}")
-    return out
-
+# `_write_actions` and `_idempotency_gaps` are THE gate above (L422 (6)).
 
 def _not_confirmable(registry: dict) -> "list[str]":
     """The declared `None` actions, listed."""

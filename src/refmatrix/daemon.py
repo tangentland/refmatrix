@@ -34,12 +34,14 @@ from collections import deque
 from pathlib import Path
 from typing import Any, Callable
 
+from refmatrix import httpsock
 from refmatrix.envknob import env_float
 from refmatrix.store import Store, version_key
 from refmatrix.subproc import subproc_embed_enabled
 
 
 SOCKET_NAME = "rmxd.sock"
+HTTP_SOCKET_NAME = "rmxd-http.sock"
 PID_NAME = "rmxd.pid"
 LOG_NAME = "rmxd.log"
 # task 24.1 (plan-24): the store runtime identity, one atomic JSON file beside the socket.
@@ -75,6 +77,10 @@ HEARTBEAT_INTERVAL_S = env_float("RMX_HEARTBEAT_S", 5.0, logger=__name__)
 # Older than this, a heartbeat no longer means "working" — shared by the
 # hub watchdog and the daemon's own adoption/reap decisions (one number).
 HEARTBEAT_STALE_S = env_float("RMX_HUB_HEARTBEAT_STALE_S", 60.0, logger=__name__)
+
+
+class _WaitExpired(Exception):
+    """`Daemon.dispatch`'s in-process wait ran out (raised to the caller as `TimeoutError`)."""
 
 
 class DeadlineExceeded(Exception):
@@ -595,6 +601,10 @@ def ping(root: Path, timeout: float = 0.5, retries: int = 2,
     Cost is unchanged when the daemon is healthy — one round trip, capped at
     `timeout`. The extra attempts are only paid on the path that is about to
     declare a daemon dead, which is the expensive thing to get wrong."""
+    if httpsock.in_host_for(root) is not None:
+        # Inside the verb host of this very store (ADR 0008 #short-circuit, Q174): the daemon
+        # asking is the daemon asked, and it is serving this call. No socket.
+        return True
     sock = socket_path(root)
     if not sock.exists():
         return False
@@ -653,6 +663,13 @@ def call(root: Path, op: str, args: dict | None = None,
     2 retries). Long enough to absorb a swap window; short enough
     not to compound CLI latency.
     """
+    marker = httpsock.in_host_for(root)
+    if marker is not None:
+        # ADR 0008 #short-circuit (Q174 = a, L424): code running in the verb host that calls the
+        # host's own store is dispatched in process, never through its own socket (the
+        # self-dial: an op queued behind the request waiting for it, a second snapshot attach,
+        # bug-135). The reply and the transport failures are the socket's.
+        return _inproc_call(marker, op, args or {}, float(timeout))
     sock = socket_path(root)
     payload = json.dumps({"op": op, "args": args or {},
                           "deadline_s": float(timeout)}).encode() + b"\n"
@@ -682,6 +699,40 @@ def call(root: Path, op: str, args: dict | None = None,
             time.sleep(backoff)
             backoff *= 2
     raise last_exc  # type: ignore[misc]
+
+
+# The ops that settle an idempotency key inside their own transaction (task 24.2 R8, d10): a
+# request whose class is "transaction" passes `<key>#<index>` to each of them, counted in call
+# order. ONE place lists them; `_keyed_write` is the one helper they use.
+KEYED_OPS: frozenset = frozenset({"memory_add"})
+
+
+def _inproc_call(marker: "httpsock.InHost", op: str, args: dict, timeout: float) -> dict:
+    """`call` for a verb running in this store's host: `Daemon.dispatch` with the request's
+    deadline as the bound (R7), the args and the reply passed through JSON exactly as the socket
+    would carry them, and a keyed op given its `<key>#<index>` (R8). A wait past the bound
+    raises `TimeoutError` as the socket's read would; the op itself runs on (a write is never
+    dropped)."""
+    t = float(timeout)
+    if marker.deadline is not None:
+        t = min(t, max(0.001, marker.deadline - time.monotonic()))
+    a = json.loads(json.dumps(args))
+    keyed = False
+    if op in KEYED_OPS:
+        k = marker.next_key()
+        if k is not None:
+            a["idempotency_key"] = k
+            a["idempotency_verb"] = marker.verb or ""
+            keyed = True
+    resp = json.loads(json.dumps(marker.daemon.dispatch(op, a, t)))
+    if keyed and resp.get("ok"):
+        res = resp.get("result")
+        if isinstance(res, dict):
+            if res.get("replayed") is True:
+                marker.replayed_ops += 1
+            if res.get("idempotency_warning"):
+                marker.warnings.append(str(res["idempotency_warning"]))
+    return resp
 
 
 def _recv_line(s: socket.socket, timeout: float,
@@ -1796,6 +1847,50 @@ class Daemon:
                 pass
         return True
 
+    def _start_http(self) -> str:
+        """Bind `rmxd-http.sock` and start the verb host on it (task 24.2 R3, R4, d11; ADR 0008
+        #socket-bind). Called after `rmxd.sock` is bound, so `_reap_predecessor` has already
+        succeeded and a stale file may be unlinked. Every reason there is no HTTP socket is
+        recorded (`_http_error`, which the identity record carries) and logged as one
+        `rmxd.log` line; the daemon keeps serving line-JSON. Returns the lanes' part of the
+        pools line."""
+        self._http = None
+        self._http_socket: "str | None" = None
+        self._http_socket_bytes: "int | None" = None
+        self._http_error: "str | None" = None
+        path = self.root / HTTP_SOCKET_NAME
+        host = httpsock.registered_host()
+        if os.environ.get("RMX_DAEMON_HTTP", "1").strip() == "0":
+            self._http_error = "disabled by RMX_DAEMON_HTTP=0"
+        elif self.memory_only:
+            self._http_error = ("the global store's daemon binds no HTTP socket: the hub "
+                                "serves its verbs (24.2 d11)")
+        elif host is None:
+            self._http_error = httpsock.NO_HOST_ERROR
+        else:
+            n = len(os.fsencode(str(path)))
+            if n >= httpsock.SUN_PATH_MAX:
+                self._http_error = (f"HTTP socket path {path} is {n} bytes; AF_UNIX allows at "
+                                    f"most {httpsock.SUN_PATH_MAX - 1} (macOS sun_path)")
+            else:
+                try:
+                    if path.exists() or path.is_symlink():
+                        path.unlink()               # a predecessor's (R10): it was reaped
+                    server = host.serve(self, path)
+                    server.bind()
+                    server.start()
+                except Exception as exc:  # noqa: BLE001 -- recorded and logged; line-JSON serves on
+                    self._http_error = f"bind failed: {path}: {exc!r}"
+                else:
+                    self._http = server
+                    self._http_socket = os.path.abspath(path)
+                    self._http_socket_bytes = n
+        if self._http_error is not None:
+            self._log(f"http socket NOT bound: {self._http_error}")
+            return " http=off"
+        lanes = self._http.lanes
+        return " " + " ".join(f"verb_{k}={v.workers}" for k, v in lanes.items())
+
     def _sweep_stale_curator_tmp(self) -> None:
         """Startup sweep of `curator.spool/*.tmp` (task 3.7 #fam-refine-drain). A
         failure is logged, never fatal to the boot: the leftovers are invisible to
@@ -2038,8 +2133,6 @@ class Daemon:
         os.chmod(sock_path, 0o600)
         srv.listen(16)
         srv.settimeout(1.0)
-        # task 24.1 R2: the socket is bound, so this daemon is the store's; record who it is
-        write_identity(self)
 
         def _shutdown(*_):
             self._stop = True
@@ -2102,10 +2195,16 @@ class Daemon:
         self._cli_pool = cli_pool
         self._bg_pool = bg_pool
         self._disp_pool = disp_pool
+        # task 24.2 R3/d3: the verb host's HTTP socket binds AFTER rmxd.sock (above), with
+        # lanes of its own that no op pool shares; their sizes ride on the pools line (L422 (1)).
+        lanes_line = self._start_http()
         self._log(
             f"pools cli={cli_workers} bg={bg_workers} "
-            f"disp={cli_workers + bg_workers + 4}"
+            f"disp={cli_workers + bg_workers + 4}" + lanes_line
         )
+        # task 24.1 R2 (+ 24.2 R3, R4): both sockets are settled, so this daemon is the store's;
+        # record who it is, with the HTTP socket or why there is none
+        write_identity(self)
         self._start_embedder_warmup()
 
         def _run_handler(c) -> None:
@@ -2198,6 +2297,16 @@ class Daemon:
             shutdown_timeout = float(
                 os.environ.get("RMX_DAEMON_SHUTDOWN_TIMEOUT_S", "10") or "10"
             )
+            # task 24.2 R10: the HTTP selector stops first (no new request is read), then its
+            # five lanes drain by the same bounded path as the op pools, before them: a verb
+            # thread waits on op futures, never the other way (ADR 0008 #acyclic).
+            http = getattr(self, "_http", None)
+            if http is not None:
+                http.stop(timeout_s=_stop_dl.budget(2.0, reserve=_close_reserve))
+                for _lane in http.lanes.values():
+                    self._drain_pool(
+                        f"verb-{_lane.name}", _lane.pool,
+                        _stop_dl.budget(shutdown_timeout, reserve=_close_reserve))
             for _name, _pool in (("disp", disp_pool), ("cli", cli_pool),
                                  ("bg", bg_pool)):
                 self._drain_pool(
@@ -2714,11 +2823,32 @@ class Daemon:
                 except Exception as exc:
                     self._log(f"periodic facts.log compaction failed: {exc!r}")
                     self._fast_exit_if_invalidated(exc, "facts.log compaction")
+                self._prune_idempotency()
 
         self._factslog_thread = _t.Thread(
             target=_runner, name="rmxd-factslog", daemon=True,
         )
         self._factslog_thread.start()
+
+    def _prune_idempotency(self) -> None:
+        """task 24.2 R8: keys and pending markers are kept 7 days, pruned by this maintenance
+        tick. A failure is a log line (and a fast-exit on an invalidation), never silent."""
+        try:
+            with self._store_lock:
+                n = self._st().prune_idempotency_keys()
+            if n:
+                self._log(f"idempotency keys pruned: {n} older than 7 days")
+        except Exception as exc:  # noqa: BLE001 -- logged; the next tick retries
+            self._log(f"idempotency key prune failed: {exc!r}")
+            self._fast_exit_if_invalidated(exc, "idempotency prune")
+        host = httpsock.registered_host()
+        if host is not None and getattr(self, "_http", None) is not None:
+            try:
+                n = host.prune_markers(self.root)
+                if n:
+                    self._log(f"idempotency pending markers pruned: {n} older than 7 days")
+            except OSError as exc:
+                self._log(f"idempotency marker prune failed: {exc!r}")
 
     # ---- read replica (rotation) ----------------------------------------
 
@@ -3411,6 +3541,105 @@ class Daemon:
             f"debounce={self.watch_debounce_ms}ms"
         )
 
+    def dispatch(self, op, args, deadline_s):
+        """THE execution path of an op once its request is parsed (task 24.2 R1, d2; ADR 0008
+        #dispatch): the line-JSON `_handle` and the verb host both call it, so the pool choice,
+        the deadline drop (bug-116), the in-flight table, the heartbeat and the fast-exit check
+        exist once. Returns the reply `{"ok": ..., "result" | "error": ...}` the socket sends.
+
+        Called in process (the host), the wait for the op is bounded by `deadline_s`, as the
+        socket client's read is: past it this raises `TimeoutError` and the op runs on (a
+        write is never dropped). `_handle` passes no bound: its client owns the wait."""
+        wait = (float(deadline_s) if isinstance(deadline_s, (int, float))
+                and not isinstance(deadline_s, bool) and deadline_s > 0 else None)
+        return self._dispatch(op, args or {}, deadline_s, self._cli_pool, self._bg_pool,
+                              wait_s=wait, inproc=True)
+
+    def _inflight_pop(self, token: int) -> None:
+        with self._inflight_lock:
+            self._inflight_ops.pop(token, None)
+
+    def _dispatch(self, op, args: dict, deadline_s, cli_pool, bg_pool, *,
+                  wait_s: "float | None", inproc: bool = False) -> dict:
+        """`dispatch`'s body with the pools named (a test drives `_handle` with pools of its
+        own). The ONE copy; nothing else routes an op. `inproc`: the caller is in this process,
+        so the in-process-only ops (`INPROC_OPS`, whose args carry a callable no socket can)
+        are reachable too."""
+        handler = OPS.get(op)
+        if handler is None and inproc:
+            handler = INPROC_OPS.get(op)
+        if handler is None:
+            return {"ok": False, "error": f"unknown op: {op!r}"}
+        if op == "ping":
+            # Liveness is answered HERE, on the dispatcher thread, never from a work
+            # pool (bug-115). `ping` takes no lock and reads one cached identity; queued
+            # FIFO behind four multi-second reads it went unanswered, and the hub read a
+            # busy daemon as wedged (2026-10-15 00:13:18 restart). A deadlock in the cli
+            # pool is still caught: the heartbeat ticks only on cli-pool completions.
+            return {"ok": True, "result": handler(self, args)}
+        is_cli = op in CLI_OPS or op in INPROC_OPS
+        target_pool = cli_pool if is_cli else bg_pool
+        # The caller's patience (bug-116). A READ whose caller has stopped
+        # waiting is never started: its answer has no reader, and running it
+        # holds a cli worker the next caller needs. Writes are never dropped —
+        # a client that timed out on a write has not withdrawn the write.
+        expires = (time.monotonic() + float(deadline_s)
+                   if is_cli and op not in CLI_WRITE_OPS
+                   and isinstance(deadline_s, (int, float)) and deadline_s > 0
+                   else None)
+        run = handler
+        if expires is not None:
+            def run(d, a, _h=handler, _exp=expires, _op=op):
+                late = time.monotonic() - _exp
+                if late > 0:
+                    self._note_expired_read(_op, late)
+                    raise DeadlineExceeded(
+                        f"deadline exceeded: {_op} waited past its caller's "
+                        f"{float(deadline_s):g}s budget in the cli queue; not run")
+                return _h(d, a)
+        try:
+            with self._inflight_lock:
+                self._inflight_seq += 1
+                token = self._inflight_seq
+                self._inflight_ops[token] = (op, time.time())
+            try:
+                fut = target_pool.submit(run, self, args)
+            except BaseException:
+                self._inflight_pop(token)
+                raise
+            # THIS call's token, popped when the op ENDS — popping by name cleared a
+            # concurrent twin that was still running (bug-053), and an in-process caller
+            # that stopped waiting (`wait_s`) must not take the op out of the table.
+            fut.add_done_callback(lambda _f, _t=token: self._inflight_pop(_t))
+            if is_cli:
+                # Any cli completion proves the pool is serving, so it beats
+                # (bug-115). The heartbeat's own no-op joins the BACK of the
+                # queue; with a queue deeper than the 60 s stale window that
+                # read a draining pool as a wedge.
+                fut.add_done_callback(self._heartbeat_touch)
+            if wait_s is None:
+                result = fut.result()
+            else:
+                import concurrent.futures as _cf
+                try:
+                    result = fut.result(timeout=wait_s)
+                except _cf.TimeoutError:
+                    raise _WaitExpired(f"timed out: {op} did not answer within "
+                                       f"{wait_s:g}s in process") from None
+            return {"ok": True, "result": result}
+        except _WaitExpired as exc:
+            # The in-process caller's read timing out, as the socket's would: raised, never
+            # a reply (the op runs on).
+            raise TimeoutError(str(exc)) from None
+        except DeadlineExceeded as exc:
+            # Counted and logged (rate-limited) in `_note_expired_read`; not a
+            # fault of the op, so it never reaches the invalidation check.
+            return {"ok": False, "error": str(exc)}
+        except Exception as exc:
+            self._log(f"op {op} raised: {exc!r}")
+            self._fast_exit_if_invalidated(exc, f"op {op}")
+            return {"ok": False, "error": str(exc)}
+
     def _handle(self, conn: socket.socket, cli_pool, bg_pool) -> None:
         """Read one request, route it to the right pool, return the response.
 
@@ -3458,68 +3687,8 @@ class Daemon:
                         f"byte(s) with no newline; no op ran")
                 return
             req = json.loads(req_bytes.decode("utf-8"))
-            op = req.get("op")
-            args = req.get("args") or {}
-            handler = OPS.get(op)
-            if handler is None:
-                resp = {"ok": False, "error": f"unknown op: {op!r}"}
-            elif op == "ping":
-                # Liveness is answered HERE, on the dispatcher thread, never from a work
-                # pool (bug-115). `ping` takes no lock and reads one cached identity; queued
-                # FIFO behind four multi-second reads it went unanswered, and the hub read a
-                # busy daemon as wedged (2026-10-15 00:13:18 restart). A deadlock in the cli
-                # pool is still caught: the heartbeat ticks only on cli-pool completions.
-                resp = {"ok": True, "result": handler(self, args)}
-            else:
-                is_cli = op in CLI_OPS
-                target_pool = cli_pool if is_cli else bg_pool
-                # The caller's patience (bug-116). A READ whose caller has stopped
-                # waiting is never started: its answer has no reader, and running it
-                # holds a cli worker the next caller needs. Writes are never dropped —
-                # a client that timed out on a write has not withdrawn the write.
-                deadline_s = req.get("deadline_s")
-                expires = (time.monotonic() + float(deadline_s)
-                           if is_cli and op not in CLI_WRITE_OPS
-                           and isinstance(deadline_s, (int, float)) and deadline_s > 0
-                           else None)
-                run = handler
-                if expires is not None:
-                    def run(d, a, _h=handler, _exp=expires, _op=op):
-                        late = time.monotonic() - _exp
-                        if late > 0:
-                            self._note_expired_read(_op, late)
-                            raise DeadlineExceeded(
-                                f"deadline exceeded: {_op} waited past its caller's "
-                                f"{float(deadline_s):g}s budget in the cli queue; not run")
-                        return _h(d, a)
-                try:
-                    with self._inflight_lock:
-                        self._inflight_seq += 1
-                        token = self._inflight_seq
-                        self._inflight_ops[token] = (op, time.time())
-                    try:
-                        fut = target_pool.submit(run, self, args)
-                        if is_cli:
-                            # Any cli completion proves the pool is serving, so it beats
-                            # (bug-115). The heartbeat's own no-op joins the BACK of the
-                            # queue; with a queue deeper than the 60 s stale window that
-                            # read a draining pool as a wedge.
-                            fut.add_done_callback(self._heartbeat_touch)
-                        result = fut.result()
-                    finally:
-                        # THIS call's token — popping by name cleared a
-                        # concurrent twin that was still running (bug-053).
-                        with self._inflight_lock:
-                            self._inflight_ops.pop(token, None)
-                    resp = {"ok": True, "result": result}
-                except DeadlineExceeded as exc:
-                    # Counted and logged (rate-limited) in `_note_expired_read`; not a
-                    # fault of the op, so it never reaches the invalidation check.
-                    resp = {"ok": False, "error": str(exc)}
-                except Exception as exc:
-                    self._log(f"op {op} raised: {exc!r}")
-                    resp = {"ok": False, "error": str(exc)}
-                    self._fast_exit_if_invalidated(exc, f"op {op}")
+            resp = self._dispatch(req.get("op"), req.get("args") or {}, req.get("deadline_s"),
+                                  cli_pool, bg_pool, wait_s=None)
         except Exception as exc:
             resp = {"ok": False, "error": f"protocol error: {exc!r}"}
         try:
@@ -3542,20 +3711,20 @@ def _iso_ms(epoch: float) -> str:
     return t.strftime("%Y-%m-%dT%H:%M:%S.") + f"{t.microsecond // 1000:03d}Z"
 
 
-_VERB_SCHEMA: "tuple | None" = None
-
-
 def _verb_schema_hashes() -> tuple:
-    """`(all_hash, {verb: hash})`, computed once per process like `_process_identity` (the
-    registry cannot change within a process; the ping and the record share this one answer)."""
-    global _VERB_SCHEMA
-    if _VERB_SCHEMA is None:
-        from refmatrix import verbs as _verbs
-        _VERB_SCHEMA = _verbs.verb_schema_hashes()
-    return _VERB_SCHEMA
+    """`(all_hash, {verb: hash})` from the registered verb host (ADR 0008 #engine-no-verbs,
+    bug-478: the engine never imports `verbs`; the host, registered when `verbs` is imported,
+    computes them once per process). Raises `LookupError` when no host is registered: the
+    ping says so on the wire and the identity record carries nulls."""
+    host = httpsock.registered_host()
+    if host is None:
+        raise LookupError(httpsock.NO_HOST_ERROR)
+    return host.schema_hashes()
 
 
-def build_identity(root: Path, started_epoch: "float | None" = None) -> dict:
+def build_identity(root: Path, started_epoch: "float | None" = None, *,
+                   http_socket: "str | None" = None, http_socket_bytes: "int | None" = None,
+                   http_error: "str | None" = None) -> dict:
     """The record R2 lists. `code_path` / `dev_tree` / `dev_reason` / `identity_error` are the
     ping's (one `_process_identity()` computation); the binary comes from the ONE resolver,
     `launchctl._rmx_path` (`$RMX_BIN`, else an rmx argv[0]), never a PATH lookup (R7, bug-028): a
@@ -3570,7 +3739,10 @@ def build_identity(root: Path, started_epoch: "float | None" = None) -> dict:
         bin_error: "str | None" = None
     except FileNotFoundError as e:
         rmx_bin, bin_source, bin_error = None, None, str(e)
-    all_hash, per_verb = _verb_schema_hashes()
+    try:
+        all_hash, per_verb = _verb_schema_hashes()
+    except LookupError:
+        all_hash, per_verb = None, {}
     store_root = os.path.abspath(root)
     return {
         "format": 1,
@@ -3593,9 +3765,10 @@ def build_identity(root: Path, started_epoch: "float | None" = None) -> dict:
         "verb_schema_hash": all_hash,
         "verb_hashes": per_verb,
         "verb_count": len(per_verb),
-        # 24.2 fills the HTTP fields
-        "http_socket": None,
-        "http_error": None,
+        # task 24.2 R3, R4: the HTTP socket, its byte length, or why there is none
+        "http_socket": http_socket,
+        "http_socket_bytes": http_socket_bytes,
+        "http_error": http_error,
     }
 
 
@@ -3645,7 +3818,10 @@ def write_identity(d: "Daemon") -> None:
     remember what was written for the stop rewrite. A failure is logged and serving goes on."""
     path = identity_path(d.root)
     try:
-        rec = build_identity(d.root, getattr(d, "_started_epoch", None))
+        rec = build_identity(d.root, getattr(d, "_started_epoch", None),
+                             http_socket=getattr(d, "_http_socket", None),
+                             http_socket_bytes=getattr(d, "_http_socket_bytes", None),
+                             http_error=getattr(d, "_http_error", None))
         write_identity_file(d.root, rec)
     except Exception as exc:  # noqa: BLE001 -- logged by name and errno; serving goes on
         _identity_failed(d, "write", getattr(exc, "filename", None) or path, exc)
@@ -5472,14 +5648,51 @@ def _op_memory_add(d: Daemon, args: dict) -> dict:
     # `updated_at`: the content's authoring time (23.1 R11.3 item 2, task-hook-writes-queue,
     # 2026-11-24). The hook producers stamp it into the payload they both dial AND queue, so
     # whichever of the two lands second is skipped by `add_memory`'s guard. Absent = today.
-    with d._store_lock, d._st().with_partition(_memory_partition(d, args)):
+    def _write() -> dict:
         eid = d._st().add_memory(
             name=name, content=content, mtype=mtype,
             tags=tags, metadata=metadata, protected=protected,
             updated_at=args.get("updated_at"),
         )
+        return {"id": eid}
+
+    with d._store_lock, d._st().with_partition(_memory_partition(d, args)):
+        out = _keyed_write(d, args, _write)
     d._request_snapshot()
-    return {"id": eid}
+    return out
+
+
+def _keyed_write(d: Daemon, args: dict, write: "Callable[[], dict]") -> dict:
+    """THE helper every op in `KEYED_OPS` runs its write through (task 24.2 R8, d10, d10b).
+    Called under `_store_lock`. With no `idempotency_key` in `args` it is `write()`.
+
+    With one: inside ONE transaction, a key already recorded skips the effect and answers the
+    recorded result with `replayed: true`; else the write runs and `Store.record_idempotency`
+    inserts the key row in the SAME transaction, so after a crash "key present" means landed
+    and "key absent" means safe to re-run. The key's `idempotency` event is appended to
+    facts.log right after the commit, beside the effect's own events, so `rebuild_index_from_log`
+    restores it. A key that cannot be recorded never undoes the write and is never silent: one
+    `rmxd.log` line and `idempotency_warning` in the result, which the host lifts into the
+    response's `warnings` (R8)."""
+    key = args.get("idempotency_key")
+    if not key:
+        return write()
+    st = d._st()
+    verb_name = str(args.get("idempotency_verb") or "")
+    rec = None
+    with st.transaction():
+        prior = st.recorded_idempotency(str(key))
+        if prior is not None:
+            return {**prior, "replayed": True}
+        out = write()
+        try:
+            rec = st.record_idempotency(str(key), verb_name, out)
+        except Exception as exc:  # noqa: BLE001 -- the effect stands; the miss is reported
+            d._log(f"idempotency key {key!r} NOT recorded for {verb_name or '?'}: {exc!r}")
+            d._fast_exit_if_invalidated(exc, "record_idempotency")
+            return {**out, "idempotency_warning": f"key {key} not recorded: {exc}"}
+    st._log_events([rec])
+    return out
 
 
 def _read_with_fallback(d: Daemon, partition: str, fn, *, private: bool = False,
@@ -7257,6 +7470,28 @@ OPS: dict[str, Callable[[Daemon, dict], Any]] = {
     "repair_entities": _op_repair_entities,
     "repair_fragments": _op_repair_fragments,
 }
+
+def _op_snapshot_read(d: Daemon, args: dict) -> dict:
+    """`verbs.snapshot_read` for a verb running in this daemon's host (task 24.2 d8, ADR 0008
+    #file-helpers): `fn(store)` on the daemon's own read path (`_read_with_fallback`: the
+    mirror, the snapshot it already holds, the writer under the lock), never a second attach
+    of `catalog.read.duckdb` in the process that rotates it (bug-135). `args["fn"]` is a
+    callable, so the op is reachable only in process (`INPROC_OPS`)."""
+    fn = args.get("fn")
+    if not callable(fn):
+        raise ValueError("snapshot_read takes a callable `fn`; it runs only in process")
+    out = _read_with_fallback(d, args.get("partition"), fn)
+    if not isinstance(out, dict):
+        raise TypeError(f"snapshot_read: fn must return a dict, got {type(out).__name__}")
+    return {**out, "source": "snapshot"}
+
+
+# Ops `Daemon.dispatch` runs for a caller in this process only: their args carry what JSON
+# cannot, so `_handle` (the socket) never reaches them. They run on the cli pool as reads.
+INPROC_OPS: "dict[str, Callable[[Daemon, dict], Any]]" = {
+    "snapshot_read": _op_snapshot_read,
+}
+
 
 # Ops dispatched to the small `cli_pool` — latency-sensitive, mostly
 # reads, expected to complete in milliseconds-to-low-seconds. Everything

@@ -60,7 +60,7 @@ def _scalar(cur: Any) -> Any:
 # 2026-11-13): `pending_refs` arrived with bug-216 R10, and every writer open
 # adds it, but a slot nobody has opened since predates it. Such a slot counts
 # 0 rows and contributes none; a missing CORE table still raises.
-OPTIONAL_TABLES = frozenset({"pending_refs"})
+OPTIONAL_TABLES = frozenset({"pending_refs", "idempotency_keys"})
 
 
 def _has_table(con, table: str, db: "str | None" = None) -> bool:
@@ -106,7 +106,7 @@ def merge_slots(
         "partitions", "linkage_types", "entities", "concepts",
         "memory_content", "entity_links", "tracked_files",
         "linkage_evidence", "saved_queries", "bitmap_fragments",
-        "pending_refs",
+        "pending_refs", "idempotency_keys",
     )
     # Every connection this function opens is closed on every exit path
     # (bug-113): a connection left open after an error kept slot A ATTACHed,
@@ -645,6 +645,20 @@ def _merge_into(con, a_path: Path, b_path: Path, tables, *, dry_run: bool,
     # ---- 11. saved_queries: composite PK, A wins on conflict ---------
     con.execute("INSERT INTO saved_queries BY NAME SELECT * FROM a.saved_queries ON CONFLICT DO NOTHING")
     con.execute("INSERT INTO saved_queries BY NAME SELECT * FROM b.saved_queries ON CONFLICT DO NOTHING")
+
+    # ---- 11b. idempotency_keys (task 24.2 d10b): one row per key ------
+    # A key settled in either slot is settled: both slots' rows, one per key, the earliest
+    # `key_ts` (its first answer) kept. A slot predating the table gives none.
+    _key_sides = [f"SELECT * FROM {side}.idempotency_keys" for side in ("a", "b")
+                  if _has_table(con, "idempotency_keys", side)]
+    if _key_sides:
+        con.execute(f"""
+            INSERT INTO idempotency_keys BY NAME
+            SELECT key, arg_min(verb, key_ts) AS verb, min(key_ts) AS key_ts,
+                   arg_min(result_json, key_ts) AS result_json
+            FROM ({" UNION ALL ".join(_key_sides)})
+            GROUP BY key
+        """)
 
     # ---- 12. bitmap_fragments: A's rows + every B bit, both remapped ----
     # Nothing recomputes fragments after the merge (a flush rewrites only the
