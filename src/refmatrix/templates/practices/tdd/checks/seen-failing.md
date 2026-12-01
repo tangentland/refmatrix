@@ -5,7 +5,7 @@ title: "Every new test was seen failing"
 tags: [instruction-unit, check, task-I1.e]
 metadata:
   node_type: check
-  version: 1.1.0
+  version: 1.2.0
 unit:
   kind: check
   on: merge
@@ -55,5 +55,7 @@ unit:
 # Every new test was seen failing {#root}
 
 Each test the merged branch adds is named, with its E line, in the merge message or a summary the branch adds: `<file>::<test> E <error>` on one line (a renamed or strict-xfail test: with its reason). A test never seen failing may not be able to fail.
+
+A bug fix or a change has no red run: the lead's brief names any test and the bregistry symptom is its evidence. A summary or merge message that declares `kind: bug fix` or `kind: change` on a line of its own needs no E line; a feature (and a group, or no declaration) does.
 
 Fix: run the new test at the base and copy its E line into the summary (one line, a notes table row with its full node id, or a table row with its short name where the row or its section names the file).

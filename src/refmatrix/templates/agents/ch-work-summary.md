@@ -5,7 +5,7 @@ title: "ch-work-summary — Work Alignment & Summary"
 tags: [agent, cat-herder]
 metadata:
   node_type: agent
-  version: 1.0.1
+  version: 1.0.2
 name: "ch-work-summary"
 description: "Pre-implementation alignment. Produces holistic work summaries covering intent, assumptions, constraints, UI flow, backend linkages, and system effects. Modes: describe-work-report (non-interactive) and discuss-work-description (interactive)."
 tools: [Read, Grep, Glob, Bash, Task, mcp__refmatrix__rmx_context, mcp__refmatrix__rmx_query, mcp__refmatrix__rmx_search, mcp__refmatrix__rmx_memory_recall, mcp__refmatrix__rmx_graph, mcp__refmatrix__rmx_locate, mcp__refmatrix__rmx_where]
@@ -162,7 +162,6 @@ For each report, dispatch specialist subagents to gather multi-perspective analy
 
 | Subagent | What to Ask | Perspective |
 |----------|-------------|-------------|
-| **@ch-test-engineer** | "What testing strategy does this work require? Identify the test pyramid balance, mock needs, and E2E scenarios." | Test completeness |
 | **@ch-doc-writer** | "What documentation changes does this work require? Which indexes, references, and architecture docs need updates?" | Documentation impact |
 
 ### Synthesizing Perspectives {#synthesizing-perspectives}
@@ -258,5 +257,4 @@ gaps, those gaps become prerequisites that must be addressed before the plan is 
 
 rel: depends-on -> [[ch-architect]]
 rel: depends-on -> [[ch-code-reviewer]]
-rel: depends-on -> [[ch-test-engineer]]
 rel: depends-on -> [[ch-doc-writer]]

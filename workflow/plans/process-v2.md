@@ -23,9 +23,9 @@ work at the level of a plan's features, not of every change (the user, L385). {#
 
 ```
 plan ─▶ feature spec + RED tests ─▶ GREEN ─▶ tests clean ─▶ lead reads ─▶ merge ──────────┐
-registry row ─▶ triage ─┬▶ bug fix (one agent) ──────────────▶ lead reads ─▶ merge ──────────┤
-                        └▶ bug-fix group ─▶ run as a feature (above)                        │
-change (one agent) ──────────────────────────────────────────▶ lead reads ─▶ merge ──────────┤
+registry row ─▶ triage ─┬▶ bug fix (one agent, no red run) ──▶ lead reads ─▶ merge ──────────┤
+                        └▶ major finding or class fix ─▶ RED and GREEN (above)             │
+change (one agent, no red run) ──────────────────────────────▶ lead reads ─▶ merge ──────────┤
    plan complete ─▶ ch-bsd over the plan's range (narrowing) ◀───────────────────────────────┤
    release ─▶ ch-bsd over the merged range ─▶ user go/no-go (pull-ins) ─▶ cut + full suite ◀─┘
 ```
@@ -34,14 +34,18 @@ change (one agent) ────────────────────�
 
 | kind | what it is | spec | tests | hands | review |
 |---|---|---|---|---|---|
-| **Feature** | functionality a plan defines | one page: ACs + the RED test list | RED writes them, seen failing at a commit without the fix | RED and GREEN: two `ch-builder` instances (L392) | the lead reads the diff; ch-bsd at the plan's completion or the release |
-| **Change** | anything else small: one area, no new contract | none | a test when behaviour changes, seen failing first | one agent | the lead reads the diff |
-| **Bug fix** | one registry row | none | a new test, if needed, written and seen failing before the fix | one agent: bug-fix-test | the lead reads the diff |
-| **Bug-fix group** | adjacent bugs whose fix needs review | one page: the rows and their tests | all tests defined before any fix | run as a feature | as a feature; the release pass covers it |
+| **Feature** | functionality a plan defines (its first build) | one page: ACs + the RED test list | RED writes them, seen failing at a commit without the fix | RED and GREEN: two `ch-builder` instances (L392) | the lead reads the diff; ch-bsd at the plan's completion or the release |
+| **Change** | anything else small: one area, no new contract | none | the lead's brief names any test; no red run (L413, L414) | one agent | the lead reads the diff and the test output |
+| **Bug fix** | one registry row | none | the lead's brief names any test; the row's symptom is the seen-failing evidence; no red run (L413) | one agent | the lead reads the diff and the test output |
+| **Bug-fix group** | adjacent bugs fixed together (one mechanism or area) | one page: the rows and their tests | the lead's brief names them; RED and GREEN only when the group holds a major finding or a class fix (L415) | one agent, or RED and GREEN under that condition | as the kind it runs as; the release pass covers it |
 
-A bug fix that needs a review is the signal to group: look for adjacent rows (same mechanism or
-area) and run them together as a feature. Defining the tests first makes the review perfunctory.
-{#kinds-body}
+**The dividing line (L415).** RED and GREEN in separate hands for **initial development** (a
+feature's first build, with its spec), a **major ch-bsd finding** (BULLSHIT or GATE) and a
+**pattern-driven action** (a PATTERN file's class fix, a CLASS-FIX row). **The efficient path**
+for every later bug and small change, SKETCHY and MEH bug rows included: one agent, the lead's
+brief names any test, no red run, the agent runs it once at its committed sha, and the lead
+reviews the diff and the output before the merge. The `seen-failing` check reads the summary's
+declared kind (`kind: bug fix` or `kind: change` needs no E line; a feature does). {#kinds-body}
 
 ## Bugs {#bugs}
 
@@ -55,8 +59,9 @@ area) and run them together as a feature. Defining the tests first makes the rev
 
 ## Testing {#testing}
 
-- **RED** (features, groups): seen failing at a commit holding the test, not the fix; the E line
-  goes in the summary.
+- **RED** (a feature's first build, a major finding, a class fix): seen failing at a commit
+  holding the test, not the fix; the E line goes in the summary. **No red run** for a bug fix or
+  a change (L413, L414): the registry symptom is its evidence, and the lead reviews the output.
 - **GREEN, or the single agent:** runs RED's tests and any it added, at its committed sha on a
   lane, before it reports done. GREEN never modifies RED's tests; the lead's merge read checks it
   (`git diff --stat <red>..<green> -- <RED's test files>` is empty, or a ruling is named).
@@ -70,8 +75,8 @@ area) and run them together as a feature. Defining the tests first makes the rev
 
 ## Review {#review}
 
-- ch-bsd reviews **at a release** (over the release range, beside the full suite) and **at a
-  plan's completion** (over the plan's range, once its features have merged), never per feature
+- ch-bsd reviews **at a release** (over the release range, before the cut, L401: the user's go
+  / no-go reads its findings, then the cut and the full suite) and **at a plan's completion** (over the plan's range, once its features have merged), never per feature
   and never on a spec (L387). Features and groups merge on clean tests and the lead's read.
 - **Each iteration narrows:** pass 1 is the range; pass 2 checks only pass 1's BULLSHIT fixes; a
   BULLSHIT left after pass 2 goes to the user. SKETCHY and MEH become bug rows, which the bug path
@@ -145,3 +150,10 @@ they show where the process is getting fat.
 5. Spec feedback (`#spec-feedback`): `workflow/spec-lessons.md` seeded from 2026-11-30's five
    cases, the preloaded skill, GREEN's summary line, the template line. One `ch-builder`.
 6. In flight: work already dispatched finishes on its current path.
+7. L413-L415 (2026-11-30, row 1l) amend items 1 and 4 and `#kinds`: a bug fix and a change run
+   with no red run (the lead's brief names any test, the lead reviews the diff and the output);
+   RED and GREEN stay for initial development, a major ch-bsd finding and a pattern's class fix.
+   The packaged chain (`/ch-specify`, `/ch-tasks`, `/ch-implement`, `/ch-review`, `/ch-test-gen`)
+   follows, `ch-test-engineer`, `ch-implementer` and `ch-gap-master` leave the packaged set
+   (`ch-builder` is the one build agent), and the practice stance, `dispatch-red-green`,
+   `ch-builder` and the `seen-failing` check say it.

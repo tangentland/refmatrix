@@ -46,7 +46,7 @@ existing code). Then proceed.
    `.claude/hooks/hooks.env` to this project's real layout (mirrors PROFILE §layout/§corpus).
 5. **Create per-agent overlays as needed** — copy `.claude/agents/<name>.local.md.example` →
    `.claude/agents/<name>.local.md` and fill project-specific guidance for the roles that need it
-   (at minimum `ch-architect`, `ch-test-engineer`). Overlays are committed (they're this project's
+   (at minimum `ch-architect`, `ch-builder`). Overlays are committed (they're this project's
    customization); the neutral committed `<name>.md` stays untouched.
 6. **Set the constitution** — run `/ch-constitution` to record this project's governing principles
    under `## Project-specific principles` in `workflow/CONSTITUTION.md` (the non-negotiables ship

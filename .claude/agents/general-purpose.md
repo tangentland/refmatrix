@@ -18,7 +18,7 @@ enabled: true
 ## Project profile {#project-profile}
 
 <!-- rmx:practice-stance:begin -->
-Practice: test-driven. A feature or a bug-fix group has RED and GREEN in separate hands: RED writes the tests with the spec, seen failing for the reason they name; GREEN makes them pass, never changes them, and runs them before it reports. A change or a single bug fix is one agent: a test it needs is seen failing before the fix. Tests go through the entry point users call, with real states and only process boundaries faked. No test stays red or is skipped away: a known failure is a strict xfail naming its bug.
+Practice: test-driven. A feature's first build, a major ch-bsd finding and a pattern's class fix have RED and GREEN in separate hands: RED writes the tests with the spec, seen failing for the reason they name; GREEN makes them pass, never changes them, and runs them before it reports. A later bug fix or small change is one agent with no red run: the brief names any test, the agent runs it once, the lead reviews. Tests go through the entry point users call, with real states and only process boundaries faked. No test stays red or is skipped away: a known failure is a strict xfail naming its bug.
 <!-- rmx:practice-stance:end -->
 
 This definition is **project-neutral**: it ships in the rmx agent template and works unmodified in

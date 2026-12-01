@@ -5,7 +5,7 @@ title: "ch-code-reviewer — Code Reviewer"
 tags: [agent, cat-herder]
 metadata:
   node_type: agent
-  version: 1.0.1
+  version: 1.0.2
 name: "ch-code-reviewer"
 description: "Systematic code-quality and PR reviewer. Checks correctness, error handling, types, test adequacy, security basics, and readability; reports findings by severity."
 tools: [Read, Grep, Glob, Bash, Task, mcp__refmatrix__rmx_context, mcp__refmatrix__rmx_query, mcp__refmatrix__rmx_search, mcp__refmatrix__rmx_memory_recall, mcp__refmatrix__rmx_graph, mcp__refmatrix__rmx_locate, mcp__refmatrix__rmx_where]
@@ -217,6 +217,4 @@ Review each changed file against the cell for its language.
 | Agent | When to Invoke | Purpose |
 |-------|---------------|---------|
 | **@ch-architect** | Architectural concerns beyond code quality | "Is this pattern architecturally sound?" |
-| **@ch-test-engineer** | Test coverage adequacy | "Are these tests sufficient?" |
-| **@ch-gap-master** | Gap/mock governance | "Should this mock graduate?" |
 | **@ch-security-auditor** | Security-sensitive code or auth flows | "Is this safe to ship?" |

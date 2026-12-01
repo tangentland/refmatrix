@@ -315,12 +315,12 @@ def overlay_pythonpath(site: Path) -> str:
 # The names H1.b packages (task-H1.b #m-roles, #m-commands): twelve role cores beside the
 # curator, thirteen SDD commands beside H1.a's six project and two user-level commands. The
 # one-path builder and the runner (agent-defs, L363: no general-purpose agent for rmx work,
-# L362) make fourteen.
+# L362) make fourteen; row 1l (L392) retires ch-test-engineer, ch-implementer and ch-gap-master:
+# eleven cores remain.
 
 CORE_ROLES = ("ch-alignment", "ch-architect", "ch-bsd", "ch-builder", "ch-code-reviewer",
-              "ch-doc-writer", "ch-gap-master", "ch-implementer", "ch-performance-tuner",
-              "ch-runner", "ch-security-auditor", "ch-test-engineer", "ch-work-summary",
-              "general-purpose")
+              "ch-doc-writer", "ch-performance-tuner", "ch-runner", "ch-security-auditor",
+              "ch-work-summary", "general-purpose")
 SDD_COMMANDS = ("ch-analyze", "ch-audit", "ch-bsd", "ch-clarify", "ch-constitution",
                 "ch-crucible", "ch-handoff", "ch-implement", "ch-plan", "ch-review",
                 "ch-specify", "ch-tasks", "ch-test-gen")
@@ -397,7 +397,11 @@ PACK_CELL_MAX_BYTES = 6000      # task-H1.b #d4, ADR-0007 #composition-rules
 DETECT_KEYS = frozenset({"manifests", "extensions", "requires", "dependencies"})  # H1.c #d2
 # L241's semver per pack file: 1.0.0 as H1.b shipped them; the ch-bsd cells are 1.1.0 since
 # bsd-pass r4 (2026-11-29: their per-rule levels went, one pointer line to the bsd-pass table).
-PACK_VERSIONS = {"skills/ch-bsd-node/SKILL.md": "1.1.0", "skills/ch-bsd-python/SKILL.md": "1.1.0"}
+# row 1l: the ch-performance-tuner cells' pass fixtures name ch-architect, not the retired
+# ch-test-engineer (1.0.1); the ch-test-engineer cells became ch-builder's, new at 1.0.0.
+PACK_VERSIONS = {"skills/ch-bsd-node/SKILL.md": "1.1.0", "skills/ch-bsd-python/SKILL.md": "1.1.0",
+                 "skills/ch-performance-tuner-node/SKILL.md": "1.0.1",
+                 "skills/ch-performance-tuner-python/SKILL.md": "1.0.1"}
 
 
 def pack_problems(tree: "dict[str, bytes]", roles) -> "list[str]":

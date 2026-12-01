@@ -5,7 +5,7 @@ title: "ch-performance-tuner, Node / TypeScript UI stack: what this role does di
 tags: [instruction-unit, skill, stack-pack, pack-node, ch-performance-tuner]
 metadata:
   node_type: skill
-  version: 1.0.0
+  version: 1.0.1
   pack: node
 name: ch-performance-tuner-node
 description: "ch-performance-tuner on a Node/TypeScript UI: jsdom, Chromium and Playwright budgets."
@@ -27,7 +27,7 @@ unit:
           hook_event_name: SubagentStart
           session_id: fixture-session
           agent_id: fixture-agent
-          agent_type: ch-test-engineer
+          agent_type: ch-architect
 ---
 
 # ch-performance-tuner on a Node / TypeScript UI stack {#root}

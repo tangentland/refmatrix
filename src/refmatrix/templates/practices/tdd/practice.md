@@ -5,7 +5,7 @@ title: "Practice pack practice/tdd: the TDD stance, its slots and its units"
 tags: [practice-pack, practice-tdd, instruction-units, manifest]
 metadata:
   node_type: manifest
-  version: 1.3.0
+  version: 1.4.0
   practice: tdd
 practice:
   slots:
@@ -19,9 +19,11 @@ practice:
 
 # practice/tdd {#root}
 
-The pack that owns refmatrix's TDD stance: for a feature or a bug-fix group, RED before GREEN,
-in separate hands; a change or a single bug fix is one agent; a new test is seen failing first;
-tests go through the entry point; real states, faked boundaries only; never red. Other units refer to a slot, never to a unit id, so changing the pack leaves
+The pack that owns refmatrix's TDD stance: for initial development (a feature's first build), a
+major ch-bsd finding and a pattern's class fix, RED before GREEN, in separate hands; every later
+bug fix and small change is one agent with no red run (the lead's brief names any test, the lead
+reviews the diff and the output, L413-L415); tests go through the entry point; real states,
+faked boundaries only; never red. Other units refer to a slot, never to a unit id, so changing the pack leaves
 nothing dangling. The units sit in `triggers/` and `skills/` beside this file and compile into
 every project (task-I1.c D2, task-I1.d). The slot map is the frontmatter's `practice.slots`
 (task-H1.c3 D9): `rmx install-hooks` refuses a pack whose map misses a slot, names a unit the
@@ -63,22 +65,22 @@ Slot `test-run`, census R048. A deny on a test run with `--ignore`, `--ignore-gl
 
 ### commit-before-mutation {#commit-before-mutation}
 
-Slot `proof`, census R065. A deny on `ch-test-engineer` changing a file outside `tests/`
-(Edit, Write, MultiEdit, or a Bash `sed -i` / `perl -i`) while a tracked file outside
-`tests/` already differs from HEAD, read with top-anchored pathspecs where the change lands.
+Slot `proof`, census R065. An ask on `ch-bsd` changing a `src/` file
+(Edit, Write, MultiEdit, or a Bash `sed -i` / `perl -i`) while another tracked `src/` file
+already differs from HEAD, read with top-anchored pathspecs where the change lands.
 
 ### dispatch-red-green {#dispatch-red-green}
 
 Slot `dispatch`, census R057, R067 to R069. The skill `dispatch-red-green` fills the `dispatch`
 slot (`skills/dispatch-red-green/SKILL.md`): classify the work (feature, change, bug fix,
-bug-fix group), then RED and GREEN in separate hands for a feature or a group. Preloaded by `ch-test-engineer` and `ch-implementer`; `triggers/dispatch-red-green-gate.md`
+bug-fix group), then RED and GREEN in separate hands for initial development, a major finding or a class fix, one agent with no red run otherwise. Preloaded by `ch-builder`; `triggers/dispatch-red-green-gate.md`
 gives the lead its `#lead` section at the first Agent call of a context, packed after `brief`.
 
 ### mutation-loop {#mutation-loop}
 
 Slot `proof`, census R064, R066. The skill `mutation-loop` fills the `proof` slot beside
 [[#commit-before-mutation]] (`skills/mutation-loop/SKILL.md`): the mutation pass on the `src`
-change. Preloaded by `ch-test-engineer`; `triggers/mutation-loop-gate.md` gives its `#checklist`
+change. Preloaded by `ch-builder`; `triggers/mutation-loop-gate.md` gives its `#checklist`
 at the first in-place edit (`sed -i`, `perl -pi`) of a file outside `tests/`, in any context.
 
 ### dispatch-red-green-gate {#dispatch-red-green-gate}

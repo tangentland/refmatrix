@@ -5,6 +5,10 @@
       {
         "sha": "e6c7b443859436b6b16595f392e69f87e0ab7bc4f8810dfdaa71393adc44217e",
         "version": "1.0.0"
+      },
+      {
+        "sha": "e45431ac08cee265e297f7db67e4acaa2b981b7b2a84b96609114bec0d6d8110",
+        "version": "1.0.1"
       }
     ],
     "agents/ch-architect.md": [
@@ -15,6 +19,10 @@
       {
         "sha": "58a02170bdc08a43409f95f277ed1fbcf6a12d51ebb15a74f47c546e4216523e",
         "version": "1.0.1"
+      },
+      {
+        "sha": "ab7dd11051b3c7bc04b860eead4485a3983a91368ad8c0983337cad0bc21bc44",
+        "version": "1.0.2"
       }
     ],
     "agents/ch-bsd.md": [
@@ -33,6 +41,10 @@
       {
         "sha": "9bb60c45f9de5bb1bd0134683575ef03ced14a23250954bd18f01a8e29c0de7e",
         "version": "3.0.0"
+      },
+      {
+        "sha": "1b2ab7b4a1a9103a897043494b4e485e25213128dc18478069eac24d6002b95c",
+        "version": "3.0.1"
       }
     ],
     "agents/ch-builder.md": [
@@ -51,6 +63,10 @@
       {
         "sha": "98163a3ac6149d11ce64fbb1219c6bdf6e9d7179e9dd67082019639974fbf8b2",
         "version": "1.1.0"
+      },
+      {
+        "sha": "2eb375e06053238338212709a058d9c14ab48b08b7716705a163b6197892bee9",
+        "version": "1.2.0"
       }
     ],
     "agents/ch-code-reviewer.md": [
@@ -61,6 +77,10 @@
       {
         "sha": "77890d97fe00a90788ddf1c8e7a7bac45b3d2baf4c84b2f2de904ced6f8c95b9",
         "version": "1.0.1"
+      },
+      {
+        "sha": "3f0efd672fd672dbda0ebd91ebd4308ad0cb2a5f2d5dbd5ce37ad55953c2407d",
+        "version": "1.0.2"
       }
     ],
     "agents/ch-doc-writer.md": [
@@ -83,6 +103,10 @@
       {
         "sha": "4d4e79888a602043e4fdceaacabe89b024e1ed7597248df7319552cd16f214f2",
         "version": "1.2.1"
+      },
+      {
+        "sha": "e67bcadc0dd79d2c4f1627d219705457dc5f14b86bbce9f3237ec4b711299b1f",
+        "version": "1.2.2"
       }
     ],
     "agents/ch-gap-master.md": [
@@ -113,6 +137,10 @@
       {
         "sha": "f8257e64a4cca2538f54a41085a894c8d5cb97aced41c3a16aa101b05a91f51f",
         "version": "1.0.2"
+      },
+      {
+        "sha": "cbae899aea445eba1f262017930fb795f1b5ef643e97f1fa2a89b7f258130c85",
+        "version": "1.0.3"
       }
     ],
     "agents/ch-runner.md": [
@@ -133,6 +161,10 @@
       {
         "sha": "2178396598d4b21e470ad848efbf117cf70612cb9abc9b6fe76188cfd950efba",
         "version": "1.1.1"
+      },
+      {
+        "sha": "4bcb7a44019244604ed50be887ab02387ea92a0552452b086f441f149d36a190",
+        "version": "1.1.2"
       }
     ],
     "agents/ch-test-engineer.md": [
@@ -149,6 +181,10 @@
       {
         "sha": "87a0e9e71aa2b478e5d3ec9b36492d4cf3c74466caed4c8c4d3073c54bda4ecc",
         "version": "1.0.1"
+      },
+      {
+        "sha": "2d91c356010ecfbb85912b994ee19d7b7c8a07dfd624699787ac101a9ba98df1",
+        "version": "1.0.2"
       }
     ],
     "agents/general-purpose.md": [
@@ -255,6 +291,10 @@
       {
         "sha": "f1729ff5763ac094dd0d932fd054c1f77dda50351a1466c70c91cb03631b4c87",
         "version": "1.0.0"
+      },
+      {
+        "sha": "7ea80c46fafc68acbc0b10044dede30f38cfedba5ceee3c3be2e6ee9fe386d11",
+        "version": "2.0.0"
       }
     ],
     "commands/ch-plan.md": [
@@ -267,24 +307,40 @@
       {
         "sha": "8b218435bd348addfcbc755d8f82c83f49fe6b8baba771e23d1ed0331a029854",
         "version": "1.0.0"
+      },
+      {
+        "sha": "8cd2557d31b344b37be5f1946f0f91169012dfffecebcf6759b5f52cf6cd7f03",
+        "version": "2.0.0"
       }
     ],
     "commands/ch-specify.md": [
       {
         "sha": "9f9a2171ebb780b7fcf4864f84115b945eb5dba40aa43466561a6ace7f531133",
         "version": "1.0.0"
+      },
+      {
+        "sha": "59b3687637927a577354c2b05e97fe927d61810033acdbc0fbc47b4d4f6fbc98",
+        "version": "1.1.0"
       }
     ],
     "commands/ch-tasks.md": [
       {
         "sha": "b83bc8c2bb7fced76d9b817d771f28864e7f01acc8efabceb26825a77ea7b1cf",
         "version": "1.0.0"
+      },
+      {
+        "sha": "3115a5aa3e21ffa36923bd1e1c36c74e6ceafc686c068683f046232a9f815307",
+        "version": "1.1.0"
       }
     ],
     "commands/ch-test-gen.md": [
       {
         "sha": "caf1c9daf7944c461dd36463724a19adbc0bf000a0393b06a73cbe2e9f2f2937",
         "version": "1.0.0"
+      },
+      {
+        "sha": "060dcef14129e4af4afd4cc4e30e050ddb7fd09c0f1229efee6d716fba6a0548",
+        "version": "1.1.0"
       }
     ],
     "commands/commit-state.md": [
@@ -389,6 +445,10 @@
       {
         "sha": "27c39e254eedaf55d3240807f662fcc2f26ce6f784730169e30e6ce3718a2cfc",
         "version": "1.1.0"
+      },
+      {
+        "sha": "0c7a90580888283e889ca3176fb4d1052e4d2516465981760fa209555c9a9459",
+        "version": "1.2.0"
       }
     ],
     "practices/tdd/practice.md": [
@@ -407,6 +467,10 @@
       {
         "sha": "7e3ef6f838e6b6c66b86b57ece6077576dc7bed72b785fcca8e243c7e3a33bc1",
         "version": "1.3.0"
+      },
+      {
+        "sha": "dbd6e68098117ae530507a7131e0782ea7e64f400e95ceb57a24095922acba52",
+        "version": "1.4.0"
       }
     ],
     "practices/tdd/skills/dispatch-red-green/SKILL.md": [
@@ -421,12 +485,20 @@
       {
         "sha": "a4cb64372e753c15f5b39987d6cb1d4e803a8501c870e6db20743621c7d6fac8",
         "version": "2.0.1"
+      },
+      {
+        "sha": "ba52e023e7c4ea4eeaa266f2e4fee0cf9b857562e30801a4d7d22a6d29a7e3ab",
+        "version": "2.1.0"
       }
     ],
     "practices/tdd/skills/mutation-loop/SKILL.md": [
       {
         "sha": "7ceb4636af59a7e3ff6ab19440902ab8991743d8b2bc8e87f2180f8c91a97726",
         "version": "1.0.0"
+      },
+      {
+        "sha": "d16b56d7ba30632653561161d872411f2d1732a4475b01f8c543511cd4e1b67f",
+        "version": "1.1.0"
       }
     ],
     "practices/tdd/stance.md": [
@@ -441,6 +513,10 @@
       {
         "sha": "45ce24f86153c46d3f5455f5ed19028f7fede9949fd64127b19a7d6f311b3462",
         "version": "2.0.0"
+      },
+      {
+        "sha": "3dbab0558e4c982e3c16dc61442f034c3ad8abe3ae92b166f57b2fc4e396738f",
+        "version": "3.0.0"
       }
     ],
     "practices/tdd/triggers/commit-before-mutation.md": [
@@ -455,18 +531,30 @@
       {
         "sha": "e5f79a3d40a60ec243b934224cca30327fbc5826e2b6fa52e8b2b72cd3555d64",
         "version": "1.0.1"
+      },
+      {
+        "sha": "a7568d615df9dc66595fd497b80515a2f2820bd0fb4d817f934f33455638dceb",
+        "version": "1.1.0"
       }
     ],
     "practices/tdd/triggers/dispatch-red-green-gate.md": [
       {
         "sha": "ab67ac361b53bef1adfd762b31456d511578cf7d6defcbafb4982fd17bc160b8",
         "version": "1.0.0"
+      },
+      {
+        "sha": "8ed1bafb5b8dff9fa5f90eedd8e90a3172f3ef6cbbb530d3ebdd68d99438afcd",
+        "version": "1.0.1"
       }
     ],
     "practices/tdd/triggers/mutation-loop-gate.md": [
       {
         "sha": "86d6290d407c254baca7b47fa31c7885b5fc79f6e73fdc1bd76303357b32b931",
         "version": "1.0.0"
+      },
+      {
+        "sha": "b92b4201c0c79cf09c7e3cac0389bf430123ca6864348ffbb0bd89a7c7fdfc87",
+        "version": "1.0.1"
       }
     ],
     "practices/tdd/triggers/no-skipped-groups.md": [
@@ -481,6 +569,10 @@
       {
         "sha": "7801b73096d03ce2db71930e1d30c4d8ab85ec6004f8db218d14d74d0ad31f1b",
         "version": "1.0.1"
+      },
+      {
+        "sha": "19cd040f6f666f0115c6bb15869e312ba48a253894ab5bcc48acdc7629b01021",
+        "version": "1.0.2"
       }
     ],
     "practices/tdd/triggers/test-output-to-file.md": [
@@ -495,6 +587,10 @@
       {
         "sha": "3f11f10b41abf32003da72963bfa1c63cf509a221f0f9b9465338c96cc613820",
         "version": "1.0.1"
+      },
+      {
+        "sha": "2c1f612c4d9fbc982a5e3073155d52c8c4e8db40e71217eb98e9a638296f682d",
+        "version": "1.0.2"
       }
     ],
     "rules/stack-docker.md": [
@@ -541,6 +637,10 @@
       {
         "sha": "14e15ffd6a16121952512a8a33e29c02a9487925d551a5b320896f4741cffa04",
         "version": "4.0.0"
+      },
+      {
+        "sha": "0981e85672b5130be16191a35a6ec97c467f040eb8e1f848f9fd13173c6e5a09",
+        "version": "4.0.1"
       }
     ],
     "skills/ch-bsd-node/SKILL.md": [
@@ -563,6 +663,24 @@
         "version": "1.1.0"
       }
     ],
+    "skills/ch-builder-docker/SKILL.md": [
+      {
+        "sha": "5f86a599c8681f15454ce1808f7958d73169a4da06cf992251a509ff57f3e897",
+        "version": "1.0.0"
+      }
+    ],
+    "skills/ch-builder-node/SKILL.md": [
+      {
+        "sha": "7e817a2956917a847c63983fbe4ce479c01b65b9fe20a12553712d82fc9c99f7",
+        "version": "1.0.0"
+      }
+    ],
+    "skills/ch-builder-python/SKILL.md": [
+      {
+        "sha": "719621a5998e917ae6cc418b4671dca01aaf5fe4eef13b0d1c9d14274abe7c92",
+        "version": "1.0.0"
+      }
+    ],
     "skills/ch-code-reviewer-node/SKILL.md": [
       {
         "sha": "b61d2f810f7dac385e8a69950cf2d519ce72cd1211b2811d2c3779c02fe3dbb9",
@@ -579,12 +697,20 @@
       {
         "sha": "20a1262ea01e375a1c2cf2d633cc1a9ca8f0a87b893238b0373970dc02f7ad03",
         "version": "1.0.0"
+      },
+      {
+        "sha": "3df5eb4c3817a91e715a0c7380e174d6b398234ccf5176fd65add60009991e7d",
+        "version": "1.0.1"
       }
     ],
     "skills/ch-performance-tuner-python/SKILL.md": [
       {
         "sha": "a057bec379ba8b5d73a24439f61a93b324f143e50e5f284d9dfde7b1d569ee4c",
         "version": "1.0.0"
+      },
+      {
+        "sha": "af94b05857c4b147146818e4b6280cab9c92602b622ebcd669fecc15bd67a128",
+        "version": "1.0.1"
       }
     ],
     "skills/ch-security-auditor-docker/SKILL.md": [
@@ -635,6 +761,10 @@
       {
         "sha": "19521b640b458c183113888939d67e7019c982c3276faa764125b4792203607b",
         "version": "2.0.0"
+      },
+      {
+        "sha": "ed123ff043f30aeb0824584c44530d49815b144d2e36ccb8655f2b903e724b0c",
+        "version": "2.0.1"
       }
     ],
     "triggers/brief-gate.md": [
@@ -645,12 +775,20 @@
       {
         "sha": "0564f3d5b37cba09ff00a7d8c7f6c05365f1aa345c50390cc0be00714be099da",
         "version": "1.0.0"
+      },
+      {
+        "sha": "75f888fd90db446acc8a8a386287c6cb46a0668961606880fbb138d4b1456774",
+        "version": "1.0.1"
       }
     ],
     "triggers/bsd-pass-gate.md": [
       {
         "sha": "28f6012a4d002f428391ff04194c3e18b8529bd2605ecb3f8e300bc69b208607",
         "version": "1.0.0"
+      },
+      {
+        "sha": "30c8931bf640d7bc2f1278e96b3e0f16a262d0ed5538010fb9e6cabddbc3a7bb",
+        "version": "1.0.1"
       }
     ],
     "triggers/find-from-root.md": [

@@ -5,7 +5,7 @@ title: "ch-performance-tuner, Python stack: what this role does differently here
 tags: [instruction-unit, skill, stack-pack, pack-python, ch-performance-tuner]
 metadata:
   node_type: skill
-  version: 1.0.0
+  version: 1.0.1
   pack: python
 name: ch-performance-tuner-python
 description: "ch-performance-tuner on a Python project: cProfile, pytest durations, tracemalloc, timing."
@@ -27,7 +27,7 @@ unit:
           hook_event_name: SubagentStart
           session_id: fixture-session
           agent_id: fixture-agent
-          agent_type: ch-test-engineer
+          agent_type: ch-architect
 ---
 
 # ch-performance-tuner on a Python stack {#root}

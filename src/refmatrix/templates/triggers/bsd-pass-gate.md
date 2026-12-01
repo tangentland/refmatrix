@@ -5,7 +5,7 @@ title: "Gate: the first ch-bsd dispatch of the main session gets the bsd-pass le
 tags: [instruction-unit, trigger, gate, bsd-pass, ch-bsd]
 metadata:
   node_type: trigger
-  version: 1.0.0
+  version: 1.0.1
 unit:
   kind: inject
   bind:
@@ -36,7 +36,7 @@ unit:
           hook_event_name: PreToolUse
           session_id: fixture-session
           agent_id: a999
-          agent_type: ch-implementer
+          agent_type: ch-builder
           tool_name: Agent
           tool_input: {description: "fixture", prompt: "Review the range.", subagent_type: ch-bsd}
       - envelope:

@@ -5,17 +5,13 @@ title: "self-audit: the three questions every builder answers, with evidence, be
 tags: [instruction-unit, skill, self-audit, review]
 metadata:
   node_type: skill
-  version: 2.0.0
-  installed_from: "0.90.1+19521b640b45"
+  version: 2.0.1
+  installed_from: "0.90.2+ed123ff043f3"
 name: self-audit
 description: "Answer the three self-audit questions with evidence in the summary before reporting done: SA-1 ran it for real, SA-10 the test fails for the reason it names, SA-8 nothing handed off on paper."
 unit:
   kind: skill
   bind:
-    - event: SubagentStart
-      who: agent:ch-implementer
-    - event: SubagentStart
-      who: agent:ch-test-engineer
     - event: SubagentStart
       who: agent:ch-architect
     - event: SubagentStart
@@ -26,16 +22,6 @@ unit:
   census: [R145, R146, R147, R148, R149, R150, R151, R152]
   fixtures:
     fire:
-      - envelope:
-          hook_event_name: SubagentStart
-          session_id: fixture-session
-          agent_id: fixture-agent
-          agent_type: ch-implementer
-      - envelope:
-          hook_event_name: SubagentStart
-          session_id: fixture-session
-          agent_id: fixture-agent
-          agent_type: ch-test-engineer
       - envelope:
           hook_event_name: SubagentStart
           session_id: fixture-session

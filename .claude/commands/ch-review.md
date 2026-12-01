@@ -6,8 +6,8 @@ allowed-tools: [Task, Read, Grep, Glob, Bash]
 model: inherit
 enabled: true
 metadata:
-  version: 1.0.0
-  installed_from: "0.89.0+8b218435bd34"
+  version: 2.0.0
+  installed_from: "0.90.2+8cd2557d31b3"
 ---
 
 # Four-Phase Agent Review
@@ -28,13 +28,15 @@ Dispatch in parallel:
 
 ## Phase 2 — Tests {#phase-2}
 
-- `ch-test-engineer` — coverage adequacy, mock governance, real-auth tests for new protected
-  endpoints, contract tests for new UI-facing shapes.
+- `ch-code-reviewer` (tests mode) — coverage adequacy, mock governance, real-auth tests for
+  new protected endpoints, contract tests for new UI-facing shapes; each new test was seen
+  failing first or its summary declares a bug fix or a change.
 
 ## Phase 3 — Gaps & Concreteness {#phase-3}
 
-- `ch-gap-master` — no mocks/stubs/workarounds in `src/`; `docs/architecture/todo.md` and
-  `workflow/plan-of-plans.md` current; mock registry updated.
+- `ch-code-reviewer` (gaps mode) — no mocks/stubs/workarounds in `src/`;
+  `docs/architecture/todo.md` and `workflow/plan-of-plans.md` current; mock registry updated.
+  A runtime-integration audit is `ch-bsd`'s, at a release or a plan's completion (not here).
 
 ## Phase 4 — Documentation {#phase-4}
 

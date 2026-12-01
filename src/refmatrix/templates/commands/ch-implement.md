@@ -6,7 +6,7 @@ allowed-tools: [Task, Read, Write, Edit, Grep, Glob, Bash]
 model: inherit
 enabled: true
 metadata:
-  version: 1.0.0
+  version: 2.0.0
 ---
 
 # /ch-implement — Execute the plan {#root}
@@ -23,9 +23,22 @@ Runs the tasks to working code. Last in the SDD chain; hands off to the review g
    - Stop at each user-story **checkpoint** and verify that story is independently testable before
      moving on.
    - Mark each task done in `tasks.md` as it lands.
+
+   Dispatch each task to `ch-builder` by its kind (process v2; the `dispatch-red-green` skill
+   has the line, the lead's brief names the kind):
+   - **Initial development** (a feature's first build), a **major `ch-bsd` finding** (BULLSHIT
+     or GATE) and a **pattern's class fix**: RED and GREEN as two `ch-builder` instances in
+     separate hands. RED writes the spec's tests and sees each fail at a commit without the fix
+     (its E line); GREEN starts from RED's committed tests, makes them pass, never modifies
+     them, and runs RED's tests and its own at its committed sha before it reports.
+   - **Every later bug fix and small change**: one `ch-builder`, no red run. The lead's brief
+     names any test; the agent fixes, runs it once at its committed sha and declares
+     `kind: bug fix` or `kind: change` in its summary; the lead reviews the diff and the test
+     output before the merge.
 4. Honor the constitution: concrete `src/` only (no stubs/mocks/workarounds), mocks confined to
    tests per `workflow/test_mock_registry.md`, real-auth tests for new protected endpoints,
-   contract tests for new UI-facing shapes. Tests run in the project's canonical env — all of them.
+   contract tests for new UI-facing shapes. Tests run in the project's canonical env — all of them: a task runs its own tests, and the
+   full suite runs once, at the release.
 5. Keep artifacts current: update `docs/architecture/ARCHITECTURE_INDEX.md`,
    write an implementation summary to
    `workflow/implementation_summaries/<feature>.md`.
@@ -34,6 +47,7 @@ Runs the tasks to working code. Last in the SDD chain; hands off to the review g
 ## Next {#next}
 
 Post-implementation gates (see `CLAUDE.md` Quality Gates):
-- `/ch-review` — four-phase multi-agent review (code, architecture, tests, gaps/docs).
-- `@ch-bsd` — runtime-integration audit: prove the code executes in production paths.
+- `/ch-review` — optional multi-agent review (code, architecture, tests, gaps/docs).
+- `@ch-bsd` — runtime-integration audit: prove the code executes in production paths. It runs
+  at a release and at a plan's completion, never per feature.
 Resolve Critical/High before commit.

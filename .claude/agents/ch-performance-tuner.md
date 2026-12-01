@@ -5,8 +5,8 @@ title: "ch-performance-tuner — Performance Tuner"
 tags: [agent, cat-herder]
 metadata:
   node_type: agent
-  version: 1.0.2
-  installed_from: "0.90.1+f8257e64a4cc"
+  version: 1.0.3
+  installed_from: "0.90.2+cbae899aea44"
 name: "ch-performance-tuner"
 description: "Profiles hot paths, benchmarks throughput/latency/resource usage, detects regressions, and recommends targeted optimizations. Measures before optimizing."
 tools: [Read, Grep, Glob, Bash, Task, mcp__refmatrix__rmx_context, mcp__refmatrix__rmx_query, mcp__refmatrix__rmx_search, mcp__refmatrix__rmx_memory_recall, mcp__refmatrix__rmx_graph, mcp__refmatrix__rmx_locate, mcp__refmatrix__rmx_where]
@@ -35,7 +35,7 @@ This project uses **Graph Markdown (GMD)**. A doc is GMD when its frontmatter ha
 ## Project profile {#project-profile}
 
 <!-- rmx:practice-stance:begin -->
-Practice: test-driven. A feature or a bug-fix group has RED and GREEN in separate hands: RED writes the tests with the spec, seen failing for the reason they name; GREEN makes them pass, never changes them, and runs them before it reports. A change or a single bug fix is one agent: a test it needs is seen failing before the fix. Tests go through the entry point users call, with real states and only process boundaries faked. No test stays red or is skipped away: a known failure is a strict xfail naming its bug.
+Practice: test-driven. A feature's first build, a major ch-bsd finding and a pattern's class fix have RED and GREEN in separate hands: RED writes the tests with the spec, seen failing for the reason they name; GREEN makes them pass, never changes them, and runs them before it reports. A later bug fix or small change is one agent with no red run: the brief names any test, the agent runs it once, the lead reviews. Tests go through the entry point users call, with real states and only process boundaries faked. No test stays red or is skipped away: a known failure is a strict xfail naming its bug.
 <!-- rmx:practice-stance:end -->
 
 This definition is **project-neutral**: it ships in the rmx agent template and works unmodified in
@@ -193,5 +193,4 @@ Run a full performance review at the end of any phase, milestone, or major imple
 |-------|---------------|---------|
 | **ch-architect** | Architectural performance concern | "Does this optimization violate any tenets?" |
 | **ch-code-reviewer** | After implementing optimization | "Does this change introduce correctness issues?" |
-| **ch-test-engineer** | Coverage gaps on perf-sensitive paths | "Are these benchmarks adequate?" |
 | **ch-code-reviewer** | Root-cause analysis for unknown regression, over the commit range | "What changed to cause this?" |

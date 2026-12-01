@@ -6,7 +6,7 @@ allowed-tools: [Task, Read, Write, Edit, Bash, Glob, Grep]
 model: inherit
 enabled: true
 metadata:
-  version: 1.0.0
+  version: 1.1.0
 ---
 
 # Test Generator
@@ -14,9 +14,14 @@ metadata:
 Generate tests following the project's testing architecture, mock governance, and its
 test-execution rules.
 
+Whose tests these are (process v2): for a **feature**, the RED agent's (a `ch-builder`
+instance): each is seen failing at a commit without the fix, its E line in the summary, and
+GREEN never changes it. For a **change** or a **bug fix**, the lead's brief names the test and
+one `ch-builder` writes it and runs it once; there is no red run.
+
 ## Test Tiers
 
-The tiers, their runners, file patterns and markers come from the `ch-test-engineer` agent's
+The tiers, their runners, file patterns and markers come from the `ch-builder` agent's
 stack cells for the stacks this project uses, and from its project overlay; the run command comes
 from the project profile's `#commands` (`.claude/PROJECT_PROFILE.md`). For each tier the change
 needs:

@@ -764,11 +764,11 @@ def _no_roster(pythonpath: str) -> None:
 _PACK_SHAPED = {
     ".claude/rules/stack-x.md": ("---\npaths: [\"**/*.x\"]\n---\n\n# x stack\n\nLOCAL-STACK-X\n",
                                  True),
-    ".claude/skills/ch-test-engineer-x/SKILL.md": (
-        "---\nname: ch-test-engineer-x\ndescription: \"A local cell.\"\n---\n\n# x\n\nLOCAL-CELL\n",
+    ".claude/skills/ch-builder-x/SKILL.md": (
+        "---\nname: ch-builder-x\ndescription: \"A local cell.\"\n---\n\n# x\n\nLOCAL-CELL\n",
         True),
-    ".claude/skills/ch-test-engineer-local/SKILL.md": (
-        "---\nname: ch-test-engineer-local\ndescription: \"Hand-written.\"\n---\n\n# l\n\nHAND\n",
+    ".claude/skills/ch-builder-local/SKILL.md": (
+        "---\nname: ch-builder-local\ndescription: \"Hand-written.\"\n---\n\n# l\n\nHAND\n",
         False),
 }
 

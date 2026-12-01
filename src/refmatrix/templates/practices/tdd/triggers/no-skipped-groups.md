@@ -5,7 +5,7 @@ title: "practice/tdd, slot test-run: no test group is skipped or filtered away (
 tags: [instruction-unit, ask, practice-tdd, test-run]
 metadata:
   node_type: unit
-  version: 1.0.1
+  version: 1.0.2
   practice: tdd
   slot: test-run
 unit:
@@ -24,8 +24,7 @@ unit:
         command: '^([A-Za-z_][A-Za-z0-9_]*=[^\s;&|]*\s+)*(([^\s=;&|]*/)?(env|time|nice|timeout|caffeinate|lockf)\s+([^\s;&|]+\s+)*?)?([^\s=;&|]*/)?(pytest|python[0-9.]*(\s+-\S+)*?\s+-m\s+pytest)(?!(\s+[^\s;&|]+)*?\s+(--help|--version)(?=\s|$)|(\s+[^\s;&|]+)*?\s+(-h|-V)(?=(\s+[0-9]*(&>>?|>>?|<)(&[0-9]+|&-|\s*[^\s;&|<>]+))*(\s*$|\s+\|)))(?=\s|$)([^;&|\n]*?)\s(--ignore(-glob)?(=|\s)|--deselect(=|\s)|-[km]\s*("[^"]*|''[^'']*|\S*)\bnot\b)'
       prefilter: 'pytest'
   priority: 50
-  census: [R048, "C#system-dependent-tests", "C#test-discipline", "a:ch-implementer",
-           "a:ch-test-engineer"]
+  census: [R048, "C#system-dependent-tests", "C#test-discipline", "a:ch-builder"]
   fixtures:
     fire:
       - envelope:

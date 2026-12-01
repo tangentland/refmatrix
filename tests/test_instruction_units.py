@@ -789,7 +789,7 @@ _PACK_FILE_CASES = [
     ("rules/stack-docker.md", True), ("rules/stack-python.md", True),
     ("rules/bug-registry.md", False), ("rules/stackdocker.md", False),
     ("skills/gmd-curator-docker/SKILL.md", True), ("skills/gmd-curator-docker/notes.md", True),
-    ("skills/ch-test-engineer-docker/SKILL.md", True),
+    ("skills/ch-builder-docker/SKILL.md", True),
     ("skills/ch-security-auditor-python/SKILL.md", True),
     ("skills/sample-packaged-skill/SKILL.md", False), ("skills/self-audit/SKILL.md", False),
     ("skills/gmd-curator/SKILL.md", False), ("skills/gmd-curatorial/SKILL.md", False),
@@ -944,7 +944,7 @@ def test_replay_names_unmeasurable_binds(case, proj):
 # lane-verify are `context` with `fallback: gate` (L243, #context-fallback). A gate's text is the
 # skill's `#<anchor>` section (`from:`), so a gate pointed at the root (M3) is a different unit.
 
-_TE, _IM, _AR, _BSD = "ch-test-engineer", "ch-implementer", "ch-architect", "ch-bsd"
+_AR, _BSD = "ch-architect", "ch-bsd"
 _BU, _RU = "ch-builder", "ch-runner"        # agent-defs (L363): the one-path builder, the runner
 _SKILLS = {
     "release-deploy": ("L", (), 10_000,
@@ -953,8 +953,8 @@ _SKILLS = {
                        (("checklist-release", ("Edit", "MultiEdit", "Write", "Bash"), "main",
                          "store", "gate", None),
                         ("checklist-deploy", "Bash", "main", None, "gate", None))),
-    # L392: ch-test-engineer and ch-implementer left this repo's roster; the local skill binds
-    # the three build and review roles that remain.
+    # L392: ch-test-engineer and ch-implementer left this repo's roster (and, row 1l, the
+    # packaged set); the local skill binds the three build and review roles that remain.
     "lane-verify": ("L", (_BSD, _BU, _RU), 6_000,
                     (("checklist", "Bash", "main", None, "context", "gate"),)),
     "brief": ("T", (), 6_000, (("checklist", "Agent", "main", None, "context", "gate"),)),
@@ -962,11 +962,11 @@ _SKILLS = {
     # 8,711 B; the limit moved to 10,000 B with it, as release-deploy's (#preloads, amended).
     "bsd-pass": ("T", (_BSD,), 10_000,
                  (("checklist-lead", "Agent", "main", None, "gate", None),)),
-    "self-audit": ("T", (_IM, _TE, _AR, _BSD, _BU), 6_000, ()),
-    "dispatch-red-green": ("P", (_TE, _IM), 6_000, (("lead", "Agent", "main", None, "gate", None),)),
+    "self-audit": ("T", (_AR, _BSD, _BU), 6_000, ()),
+    "dispatch-red-green": ("P", (_BU,), 6_000, (("lead", "Agent", "main", None, "gate", None),)),
     # process-v2 #spec-feedback: the spec lessons' #general, preloaded by the architect.
     "spec-lessons": ("L", (_AR,), 6_000, ()),
-    "mutation-loop": ("P", (_TE,), 6_000, (("checklist", "Bash", "any", None, "gate", None),)),
+    "mutation-loop": ("P", (_BU,), 6_000, (("checklist", "Bash", "any", None, "gate", None),)),
 }
 # L303 (3): a skill's unit id IS its GMD `id:` (`instructions._parse`), and the packaged
 # self-audit skill's `self-audit` is `workflow/SELF_AUDIT.md`'s id, so a tree that ingests both
@@ -982,13 +982,18 @@ _UNIT_ID = {"self-audit": "skill-self-audit", "spec-lessons": "skill-spec-lesson
 # process-v2-texts (L385-L388): bsd-pass at a release or a plan's completion only, brief's fixed
 # template and kind of work, self-audit's three questions, dispatch-red-green's four kinds of
 # work: each a change of the contract's shape (major).
-_SKILL_VERSION = {"bsd-pass": "4.0.0", "brief": "2.0.0", "self-audit": "2.0.0",
-                  "dispatch-red-green": "2.0.1"}
+# row 1l (L413-L415, bug-456, bug-457): dispatch-red-green draws the RED/GREEN line (2.1.0),
+# its and mutation-loop's binds move to ch-builder (mutation-loop 1.1.0), self-audit drops the two
+# retired binds (2.0.1), bsd-pass's release pass runs before the cut (4.0.1).
+_SKILL_VERSION = {"bsd-pass": "4.0.1", "brief": "2.0.0", "self-audit": "2.0.1",
+                  "dispatch-red-green": "2.1.0", "mutation-loop": "1.1.0"}
 # units bumped since L241's 1.0.0: 0.89.1 changed these five units' frontmatter (the ask tags
 # and titles) at 1.0.0, and H1.c2's version guard (`test_hooks.py::test_template_versions`)
 # requires the bump; the 1.0.0 bodies keep their rows in VERSIONS.json
-_UNIT_VERSION = {"find-from-root": "1.0.1", "hub-start": "1.0.1", "test-output-to-file": "1.0.1",
-                 "no-skipped-groups": "1.0.1", "commit-before-mutation": "1.0.1"}
+_UNIT_VERSION = {"find-from-root": "1.0.1", "hub-start": "1.0.1", "test-output-to-file": "1.0.2",
+                 "no-skipped-groups": "1.0.2", "commit-before-mutation": "1.1.0",
+                 "mutation-loop-gate": "1.0.1", "dispatch-red-green-gate": "1.0.1",
+                 "bsd-pass-gate": "1.0.1", "brief-gate": "1.0.1"}
 _PRACTICE_SKILLS = ("dispatch-red-green", "mutation-loop")
 _PRACTICE_SLOT = {"dispatch-red-green": "dispatch", "mutation-loop": "proof"}
 _GATES = [(sid, g[0]) for sid, spec in _SKILLS.items() for g in spec[3]]
@@ -1271,7 +1276,7 @@ def preload_problems(tree: Path) -> "list[str]":
 
     L392: in a composed tree only rostered agents have files, so a bind (and the spec's preload
     list) is compared over the roster: this checkout rosters no ch-test-engineer or
-    ch-implementer, whose packaged binds stay for consumers."""
+    ch-implementer (row 1l retired both from the packaged set as well)."""
     from refmatrix import compose, instructions
     tree = Path(tree)
     comp = compose.load(tree)
@@ -2208,7 +2213,9 @@ DEV = "/Users/tholley/claude_tools/refmatrix"
 
 # Envelope forms (Claude Code 2.1.331, probe P3): the main session has no agent_id.
 _FORMS = {"main": {}, "sub": u.SUBAGENT, "team": u.TEAMMATE,
-          "tester": {"agent_id": "a777", "agent_type": "ch-test-engineer"},
+          # row 1l: ch-test-engineer left the packaged set, so `commit-before-mutation` binds
+          # `ch-bsd` alone; the `tester` form is a second ch-bsd agent id
+          "tester": {"agent_id": "a777", "agent_type": "ch-bsd"},
           "bsd": {"agent_id": "a888", "agent_type": "ch-bsd"}}
 
 
@@ -2769,7 +2776,7 @@ _FIRST_DENY_CASES = {
         _b("fire", "pytest --ignore=tests/test_help.py " + _TEE),
     ],
     "commit-before-mutation": [
-        # L290 (6), S2: a `src/` edit by ch-test-engineer or ch-bsd while ANOTHER `src/` file
+        # L290 (6), S2: a `src/` edit by ch-bsd (row 1l: not ch-test-engineer's, retired) while ANOTHER `src/` file
         # differs from HEAD (`srcdirty`: src/refmatrix/store.py modified)
         _e("fire", _PY % "srcdirty", form="tester", cwd="srcdirty"),
         _b("fire", "sed -i '' 's/x = 1/x = 2/' src/refmatrix/cli.py", form="tester",
@@ -3299,7 +3306,7 @@ def test_this_checkouts_local_units(uid, tmp_path):
 @pytest.mark.parametrize("case", ["no-repo", "corrupt-config"])
 def test_commit_before_mutation_git_state(case, tmp_path):
     """GREEN's flag 1 (L288). `commit-before-mutation`'s `git-dirty` state, read by the
-    generated dispatcher for a ch-test-engineer Edit: outside any git repo (`git` says `not a
+    generated dispatcher for a ch-bsd Edit: outside any git repo (`git` says `not a
     git repository`) the rule does not apply, so nothing is printed and no failure is counted;
     in a repo whose `.git/config` is not parseable (`git` exits 128 with `bad config line`)
     the call is allowed and ONE failure is counted. (The row's 200-char cause cap cuts the git
