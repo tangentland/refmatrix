@@ -75,7 +75,7 @@ is a shell job, not an agent. {#agents}
 ## Resume {#resume}
 
 1. Read the compaction handoff file if named; `/recall-state`; this file; [[plan-of-plans#queue]].
-2. Cut 0.90.2 as in `#position`; run its full suite in the background; deploy on the user's go.
+2. Cut 0.90.2 as in `#position` (no full suite, L408); deploy on the user's go.
 3. Then mod start (row 6).
 
 {#resume-body}
