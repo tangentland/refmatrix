@@ -31,6 +31,11 @@ approved L365). **Both releases are deployed**; every pre-mod item is done. {#sc
 
 **Done when** mod start (row 6) begins: the RED agents for 24.0 and 24.1 are dispatched. {#done-when}
 
+**Status: MET (2026-12-01).** red-240 and red-241 were dispatched; 24.0 and 24.1 are merged. The
+goal stays set until the user clears it with a bare `/goal` (the stop hook cannot). The next work
+(24.2 and 24.2a REDs) is held by the user for a fresh session; re-issue the goal only if the user
+wants it to cover that. {#goal-status}
+
 **Position.**
 - **Goal met** (2026-12-01): mod start began. red-240 and red-241 were dispatched; **24.1 merged**
   (`c09912d7`, store runtime identity) and **24.0 merged** (`5ae44cea`, the hook-cost harness and its
