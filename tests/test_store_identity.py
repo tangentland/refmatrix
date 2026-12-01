@@ -62,6 +62,9 @@ _CHILD = r'''
 import sys, threading, time
 from pathlib import Path
 from refmatrix import daemon as dm
+# ADR 0008 #host-registration (24.2, L421 (7)): the engine never imports verbs; the host registers
+# its schema hashes when `refmatrix.verbs` is imported, as `rmx daemon start` does in production.
+from refmatrix import verbs  # noqa: F401,E402
 
 root, ctl = Path(sys.argv[2]), Path(sys.argv[3])
 while not (ctl / "start").exists():          # the test pre-seeds the root, then opens the gate

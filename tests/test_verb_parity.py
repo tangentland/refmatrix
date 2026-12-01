@@ -891,6 +891,8 @@ def _classes() -> dict:
         "INTERNAL_CLI": set(verbs.INTERNAL_CLI),
         "HIDDEN_ALIASES": set(verbs.HIDDEN_ALIASES),
         "LEGACY_UNPAIRED": set(verbs.LEGACY_UNPAIRED),
+        # 24.2 R11 (L421 (7), the lead): `rmx verb run` is the ONE transport path, its own class
+        "TRANSPORT_CLI": set(verbs.TRANSPORT_CLI),
     }
 
 
