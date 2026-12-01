@@ -136,6 +136,20 @@ def scan_prompt_cmd(query, text, max_tokens, per_concept_tokens, max_concepts,
                                           read_stdin=True)
     if not prompt.strip():
         return
+    # L423 (1), 2026-12-01 (0.90.4, ported from master's `verbs.scan_prompt` gate, which needs
+    # 24.2a's verb): `rmx switch scan-prompt off` pauses the hook's push, so scan-prompt can be
+    # compared with tool-keyed injection. The INVOCATION decides: only the hook's text render
+    # is paused; an explicit `rmx scan-prompt` still answers. Paused: nothing printed, nothing
+    # written (no query row, no events, no capture record, no hold-out).
+    if fmt == "text" and _tel.invocation_source() == "hook":
+        from refmatrix import switches as _sw
+        sw = _sw.state(_cli._root(), "scan-prompt")
+        if sw.marker_error:
+            # An unreadable marker is not an answer (the walk fell through it), but it is SAID.
+            click.echo(f"rmx: switch scan-prompt: marker UNREADABLE ({sw.marker_error}); the "
+                       f"switch reads {'ON' if sw.on else 'OFF'} (rule: {sw.rule})", err=True)
+        if not sw.on:
+            return
     composite_root = _cli._root() if composite else None
     # Task 21.1 R4/R9: the row's and the events' session, resolved ONCE (the hook's
     # envelope first; null when nothing resolves — never the newest ring).

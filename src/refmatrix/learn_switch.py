@@ -112,6 +112,40 @@ def marker_state(p: Path) -> str:
         return "unreadable"
 
 
+def first_marker(markers: "list[tuple[str, Path]]") -> "tuple[str | None, str | None]":
+    """Walk `(rule, marker)` pairs in order: the first PRESENT marker's rule (None when every
+    one is absent or unreadable), and the read failures met on the way, `; `-joined (None when
+    there were none).
+
+    The ONE marker walk (L423 (1), 2026-12-01): `decision()` here and `refmatrix.switches`'
+    injection switches both ask it, so the unreadable-marker rule cannot drift between them.
+    An unreadable marker is not an answer, so the walk falls through to the next scope, but it
+    is SAID (#m-3): the failures travel with whichever rule decided. That covers the ch-bsd r2
+    MEH case too: a store marker that could not be read stays reported when the global marker
+    answers.
+    """
+    problems: list = []
+    for rule, p in markers:
+        try:
+            if _marker_present(p):
+                return rule, ("; ".join(problems) or None)
+        except OSError as e:
+            problems.append(f"{p}: {type(e).__name__}: {e}")
+    return None, ("; ".join(problems) or None)
+
+
+def write_marker(marker: Path, on: bool, body: str) -> Path:
+    """Clear (`on`) or write (off) one marker file; returns its path. Existence is the signal,
+    so `body` is for a human reading the file, never parsed: a truncated or empty file still
+    means off. Shared by `set_enabled` and `refmatrix.switches` (L423 (1))."""
+    if on:
+        marker.unlink(missing_ok=True)
+        return marker
+    marker.parent.mkdir(parents=True, exist_ok=True)
+    marker.write_text(body)
+    return marker
+
+
 def _env_value() -> "tuple[bool | None, str | None]":
     """(decision, rejected_text). Both None means the variable is unset."""
     raw = os.environ.get(ENV_VAR)
@@ -136,27 +170,11 @@ def decision(root: "str | os.PathLike | None" = None) -> Decision:
     env_enabled, rejected = _env_value()
     if env_enabled is not None:
         return Decision(env_enabled, "env", rejected)
-    problems: list = []
-    if root is not None:
-        try:
-            if _marker_present(store_marker(root)):
-                return Decision(False, "store-marker", rejected)
-        except OSError as e:
-            # An unreadable store dir is not an answer; fall through to the
-            # scope that is readable rather than inventing one — but say so
-            # (#m-3), because the fall-through lands on ON.
-            problems.append(f"{store_marker(root)}: {type(e).__name__}: {e}")
-    try:
-        if _marker_present(global_marker()):
-            # Carry the STORE marker's read failure even though the global one
-            # answered (ch-bsd r2 MEH): the operator's per-store marker was
-            # unreadable, and the fact that a different scope happened to
-            # supply an answer does not make that disappear.
-            return Decision(False, "global-marker", rejected,
-                            "; ".join(problems) if problems else None)
-    except OSError as e:
-        problems.append(f"{global_marker()}: {type(e).__name__}: {e}")
-    note = "; ".join(problems) if problems else None
+    markers = [("store-marker", store_marker(root))] if root is not None else []
+    markers.append(("global-marker", global_marker()))
+    rule, note = first_marker(markers)
+    if rule is not None:
+        return Decision(False, rule, rejected, note)
     return Decision(True, "default", rejected, note)
 
 
@@ -182,16 +200,8 @@ def set_enabled(root: "str | os.PathLike | None", on: bool, *,
         marker = store_marker(root)
     else:
         marker = global_marker()
-    if on:
-        marker.unlink(missing_ok=True)
-        return marker
-    marker.parent.mkdir(parents=True, exist_ok=True)
-    # The body is for a human reading the file, never parsed: existence is the
-    # signal, so a truncated or empty file still means off.
-    marker.write_text(
+    return write_marker(marker, on, (
         "off\n"
         "# rmx learning is DISABLED for this scope.\n"
-        f"# Written by `rmx learn off`. Remove this file (or `rmx learn on`)\n"
-        "# to let `rmx grep` teach the graph again.\n"
-    )
-    return marker
+        "# Written by `rmx learn off`. Remove this file (or `rmx learn on`)\n"
+        "# to let `rmx grep` teach the graph again.\n"))

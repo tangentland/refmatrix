@@ -3851,6 +3851,10 @@ INTERNAL_CLI: dict[tuple[str, ...], str] = {
     # refusal prints as its remedy (bsd-267 B5); its logic is `memory_index.run`.
     ("memory", "index"): (f"the memory index's operator command, the remedy a shrink refusal "
                           f"prints (task 26.7) — {_INTERNAL_DECISION}"),
+    # L423 (1), 2026-12-01: an operator command, not an agent verb: it pauses an injection
+    # point for a comparison (POP row 7); its logic is `refmatrix.switches`.
+    ("switch",): (f"the injection-point switch (scan-prompt pause, L423) — "
+                  f"{_INTERNAL_DECISION}"),
     ("learn",): f"the grep→graph learning switch, bare form — {_INTERNAL_DECISION}",
     ("learn", "on"): f"the grep→graph learning switch — {_INTERNAL_DECISION}",
     ("learn", "off"): f"the grep→graph learning switch — {_INTERNAL_DECISION}",

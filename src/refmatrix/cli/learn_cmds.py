@@ -1,4 +1,4 @@
-"""`learn`: `refmatrix.cli.learn_cmds`, a member of the CLI package (task 29.5, ADR 0006).
+"""`learn` and `switch` (L423): `refmatrix.cli.learn_cmds`, a CLI package member (29.5, ADR 0006).
 
 Moved out of `cli.py` by `tools/split_module.py` from `tools/split_maps/cli.json`; never
 hand-edited in the move. A core name is read late as `_cli.<name>`, so a test's patch on
@@ -119,3 +119,79 @@ def learn_off(is_global):
 def learn_on(is_global):
     """Let the graph learn again."""
     _set_learning(True, is_global)
+
+
+# ---- L423 (1): the injection-point switch --------------------------------------------------
+
+def _switch_names() -> list:
+    from refmatrix import switches as _sw
+    return sorted(_sw.SWITCHES)
+
+
+@_cli.main.command("switch")
+@click.argument("name", type=click.Choice(_switch_names()))
+@click.argument("action", type=click.Choice(["status", "on", "off"]), default="status",
+                required=False)
+@click.option("--global", "is_global", is_flag=True,
+              help="on/off: write or clear the user-level marker (<rmx home>/switches/"
+                   "NAME.off, rmx home = RMX_HOME, else ~/.refmatrix) instead of this store's.")
+def switch_cmd(name, action, is_global):
+    """Pause or resume an injection point; bare `rmx switch NAME` is its status.
+
+    L423 (1), 2026-12-01: `scan-prompt` pauses the generated UserPromptSubmit entry's context
+    block (a hook or mod push; an explicit `rmx scan-prompt` still answers), so it can be
+    compared with tool-keyed injection. A store marker and a user-level marker; either one
+    turns the point off. Every flip is a dated line, shown by status.
+    """
+    from refmatrix import switches as _sw
+    root = _cli._root()
+    if action == "status":
+        if is_global:
+            raise click.UsageError("--global goes with on or off; status reads both scopes")
+        _switch_status(root, name)
+        return
+    on = action == "on"
+    scope = "global" if is_global else "store"
+    try:
+        marker = _sw.set_on(root, name, on, scope=scope)
+    except OSError as e:
+        raise click.ClickException(
+            f"switch {name} {action} ({scope}): {type(e).__name__}: {e} -- see "
+            f"`rmx switch {name}` for what took effect (the marker is written before the "
+            f"flip line)") from e
+    _cli.console.print(f"{name} {action} for the {scope} scope ({marker})", soft_wrap=True)
+    st = _sw.state(root, name)
+    if st.marker_error:
+        click.echo(f"rmx: switch {name}: marker UNREADABLE: {st.marker_error}", err=True)
+    if st.on is not on:
+        # The scopes are independent: on here can leave it off overall (as `rmx learn on`).
+        _cli.console.print(f"[yellow]note[/] effective state is still "
+                           f"{'ON' if st.on else 'OFF'} (rule: {st.rule})")
+
+
+def _switch_status(root, name: str) -> None:
+    from refmatrix import learn_switch as _ls, switches as _sw
+    st = _sw.state(root, name)
+    word = "[green]ON[/]" if st.on else "[red]OFF[/]"
+    _cli.console.print(f"{name} {word}  (rule: {st.rule})")
+    _cli.console.print(f"  pauses: {_sw.SWITCHES[name]}", soft_wrap=True)
+    if st.marker_error:
+        # The walk falls through an unreadable marker, so the answer can read ON while the
+        # operator's OFF marker is there: said here AND on stderr, never read as absent.
+        _cli.console.print(f"[red]marker UNREADABLE[/] {st.marker_error} -- the switch reads "
+                           f"{'ON' if st.on else 'OFF'} because that marker could not be read",
+                           soft_wrap=True)
+        click.echo(f"rmx: switch {name}: marker UNREADABLE: {st.marker_error}", err=True)
+    for label, m in (("store ", _sw.store_marker(root, name)), ("global", _sw.global_marker(name))):
+        ms = _ls.marker_state(m)
+        shown = {"present": "present", "absent": "-"}.get(ms, "[red]UNREADABLE[/]")
+        _cli.console.print(f"  {label} marker: {m}  {shown}", soft_wrap=True)
+    flip, problems = _sw.last_flip(root, name)
+    for p in problems:
+        _cli.console.print(f"[yellow]flip log[/] {p}", soft_wrap=True)
+        click.echo(f"rmx: switch {name}: flip log: {p}", err=True)
+    if flip is None:
+        _cli.console.print("  last flip: none")
+    else:
+        _cli.console.print(f"  last flip: {flip['at']} {flip.get('state', '?')} "
+                           f"({flip.get('scope', '?')})", soft_wrap=True)

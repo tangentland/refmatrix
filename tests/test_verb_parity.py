@@ -621,6 +621,8 @@ _INTERNAL_SEED = {
     # task 26.7 AC-B5: `rmx memory index`, the memory index's operator command over files.
     ("memory", "index"),
     ("learn",), ("learn", "on"), ("learn", "off"), ("learn", "status"),
+    # L423 (1): `rmx switch NAME [status|on|off]`, the injection-point switch (operator).
+    ("switch",),
     # task-compaction-as-handoff R3b hook plumbing (L204): the generated PreToolUse gate,
     # PostToolUse pull marker, UserPromptSubmit reminder and PreCompact instruction-only form.
     ("handoff", "gate"), ("handoff", "pulled"), ("handoff", "remind"), ("handoff", "precompact"),
