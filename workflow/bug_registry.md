@@ -186,6 +186,7 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 | bug-476 | 2026-12-01 | - | [curator-queue: 249 curator-relevant file change(s) since last drain … came back…](#bug-476) | open | - | 1 | budget-latency | tests/test_scan_prompt_dedup.py::test_t… |
 | bug-478 | 2026-12-01 | - | [tests/test_import_layering_census.py::test_l2_the_engine_imports_of_verbs_do_not_rise…](#bug-478) | open | - | 1 | generated-config | tests/test_import_layering_census.py::t… |
 | bug-479 | 2026-12-01 | - | [tests/test_import_layering_census.py::test_a_member_reads_the_core_late_and_holds_no_glob…](#bug-479) | open | - | 1 | generated-config | tests/test_import_layering_census.py::t… |
+| bug-480 | 2026-12-01 | - | [a brief's `limits: … lane_runs=0` passes the dispatch hold (it checks only that the line…](#bug-480) | open | - | 1 | docs-process | prose-only |
 
 ## Details {#details}
 
@@ -2047,6 +2048,19 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 - **Tags:** layering, adr-0006, census, 1k
 - **Prior:** `refmatrix/adr-0006-module-layout-and-layering` / read / check-gap
 - **Seen:** 1 · family generated-config · guard `tests/test_import_layering_census.py::test_a_member_reads_the_core_late_and_holds_no_global`
+
+### bug-480 {#bug-480}
+
+- **Opened:** 2026-12-01
+- **Release:** -
+- **Symptom:** the session start after a /clear (2026-12-01) said `rmx rules: dispatcher failed 57 times since 2026-12-01T09:53:42-08:00 (last: Error: rules fire PreToolUse: /Volumes/littlebig/refmatrix-arch-242/workflow/agents/arch-242.md: line 49: `lane_runs=0` is not a positive integer)`: every tool call of arch-242 counted a failure, and its lane limit silently stayed the review default (6), not the 0 the lead meant
+- **Files:** `src/refmatrix/agent_limits.py` (`hold_reason`, `has_limits_line`), `src/refmatrix/templates/skills/brief/SKILL.md` (item 8)
+- **Root cause:** the lead's brief wrote `limits: … lane_runs=0` (a review agent with no lane runs); D4 allows positive integers only, and the brief skill's item 8 shows `lane_runs=N` without saying so. The dispatch hold (bug-467) checks only that a `limits:` line exists (`has_limits_line`), so a malformed line passes the hold and fails open on every later call
+- **Fix:** open (a change, L413): the hold also holds an `Agent` call whose brief's `limits:` lines have problems (`parse_brief_limits`), naming each; the brief skill's item 8 says each N is a positive integer and that an agent with no lane runs says so in its rules, not with `=0`
+- **Status:** open
+- **Tags:** agent-limits, brief, dispatch-hold, 1m
+- **Prior:** `task-1m-agent-run-limits#d4` / not-reached / retrieval-miss (session 99ebb612's transcript never opens the spec; the brief skill does not carry the rule)
+- **Seen:** 1 · family docs-process · guard prose-only
 
 ## Archived rows {#archived}
 

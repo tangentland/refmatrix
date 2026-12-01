@@ -199,7 +199,7 @@ a queue row already carries are named in `slot`; every other row is post-mod by 
 | F | Daemon & hub | 10 | 099 136 194 203 207 210 226 286 322 426 | W1: 286; plan-23: 099 136 |
 | G | Budget & latency (verb-side) | 9 | 097 182 185 237 243 246 306 337 429 | 30.4: 243; 30.5: 246; plan-31's bulk GMD ingest: 185 |
 | H | CLI errors & env knobs | 10 | 096 125 188 201 232 250 321 355 459 463 | env knobs 188 459 are one fix group |
-| I | Generated config, practices, instruction units | 14 | 169 261 324 333 356 390 395 396 438 442 443 444 447 448 | **row 1 (window 1, before 2026-12-07): 390 396**; I1.b3: 333; H1.c: 438; H1.d: 442; 31.5: 261 |
+| I | Generated config, practices, instruction units | 15 | 169 261 324 333 356 390 395 396 438 442 443 444 447 448 480 | **row 1 (window 1, before 2026-12-07): 390 396**; I1.b3: 333; H1.c: 438; H1.d: 442; 31.5: 261; agent-limits dispatch hold (a change): 480 |
 | J | Process tooling (checks, scripts, docs) | 18 | 346 371 385 397 399 402 439 445 446 450 451 453 454 455 458 465 468 469 | **row 3 (window 2): 399**; `seen-failing` 439 453 454 455 is one fix group (454 = open finding 0902-r1-B1) |
 | K | Test isolation & suite | 11 | 189 282 289 291 298 305 327 328 339 432 440 | T0.9: 282 289; T1: 291 305 |
 | L | Eval harnesses | 2 | 055 471 | **row 6 (24.0's harness HOME): 471** |

@@ -44,6 +44,10 @@ Row 6 has moved on to 24.2a and 24.2. {#goal-status}
 - **Outside the repo:** `~/.claude/statusline.sh` shows `Wk:<pct>% <tokens>` from
   `rate_limits.seven_day.used_percentage`.
 - **Due 2026-12-07:** `scripts/stats-window1-asks.py` (L351) and `scripts/stats-limits-review.py`.
+  Both run clean on live data (2026-12-01, `.venv-eval`). `stats-limits-review.py snapshot` taken
+  12-01 (868 rows, 14 limits files): run it again by 12-06, and on 12-07 before `review` (rows
+  are reaped after 7 days). Day 1: every limit `keep`, 0 stops. Window 1 at day 3: 9 approved
+  asks for the lead to judge on day 7, 0 declined, 1 unjoined (a synthetic live check).
   {#position}
 
 **Pending user decisions:** none. Decided this session: L423 (the scan-prompt switch; the
