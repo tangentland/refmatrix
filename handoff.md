@@ -28,7 +28,7 @@ Restore by re-issuing `/goal finish the required work to get to the beginning of
 
 **Scope, as cut today (L407):** release 0.90.2 (now holding 26.7, H1.c3, process v2 with the test
 fold, and 1k), deploy it, then mod start (POP row 6, plan-24 approved, L365). 0.90.3 then
-carries 1l (packaged chain) and 1m (agent run limits) and the full suite once (L408); 1f and 3 (I1.g
+carries 1l (packaged chain) and 1m (agent run limits) with only the change set's tests (no bsd, no full suite, L412); 1f and 3 (I1.g
 GREEN + window 2) are post-mod (L407, L408). {#scope}
 
 **Done when** 0.90.2 is deployed and mod start (row 6) begins. {#done-when}
@@ -39,7 +39,7 @@ GREEN + window 2) are post-mod (L407, L408). {#scope}
 - **0.90.2: next is the cut.** master `610ac968` holds its scope. The version bump was held by the
   version gate (its checklist shown) and never retried: retry `sed` on `pyproject.toml` and
   `src/refmatrix/__init__.py` (0.90.1 → 0.90.2), step 1b (OPEN.md walk; 0902-r1-B1 does not hold,
-  L406), counts and `bsd-tally` in the body, a short flow line. **No full suite for 0.90.2** (L408; 0.90.3 runs it). Then deploy by `release-deploy`, but do
+  L406), counts and `bsd-tally` in the body, a short flow line. **No full suite for 0.90.2** (L408; none before the mod, L412). Then deploy by `release-deploy`, but do
   **not** `install-hooks --apply` in the dev tree (bug-441's blocking commit-msg, L406). No bsd
   pass (L406, L407).
 - **Hooks in this dev tree** now render 1k's `rmx handoff nudge` and `--focus-top`, which deployed
