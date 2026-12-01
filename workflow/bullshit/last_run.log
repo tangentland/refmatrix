@@ -188,3 +188,4 @@
 2026-11-30T13:20:00Z commit=82fb6fd8 verdict=BUILD-after-ACs findings=18 (6B/0G/8S/4M) report=2026-11-30-0520-bsd-267-early-82fb6fd8.md (early look, L369)
 2026-11-30T15:35:00Z commit=257fe8f6 verdict=DIRTY findings=14 (5B/0G/3S/6M) report=2026-11-30-0735-bsd-267-257fe8f6.md (the one pass before 26.7's merge)
 2026-11-30T19:12:00Z commit=6d8cdb8c verdict=NO-GO (confirm) findings=B1,B3 close at merge; B4 open; B2,B5 class short; MEH bug-433 report=2026-11-30-0735-bsd-267-257fe8f6.md#confirm
+2026-12-01T14:19:04-0800 commit=4eccd37d verdict=DIRTY findings=10 (2B/0G/3S/5M) report=2026-12-01-1419-bsd-0904-4eccd37d.md
