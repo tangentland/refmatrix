@@ -98,3 +98,9 @@ One test file for the harness and the report, under the eval tests. {#test-strat
 | two windows of 7 days and 5 sessions (R9) | two harness runs; 24.6's deploy waits on nothing |
 | the OBJC fork-safety prerequisite (R8) | met: `HOOK_ENV` exports it (`hooks.py`) |
 | the unmeasured-hook list (R6 b) | stale: `enforce-test-to-file` is a unit now; R3 lists what exists at the run |
+
+## Amendments {#amendments}
+
+- **2026-12-01, L417** (red-240's spec issues): rows are attributed to a session by their `cwd` (d3 holds: no new field); a prompt runs from one `focus hook --event input` marker to the next in its cwd, and a UserPromptSubmit row goes with the nearest marker within 2 s; RED's `#interface` is the contract. {#amend-l417}
+
+rel: amends -> [[#ac-2]]

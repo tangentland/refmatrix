@@ -144,3 +144,7 @@ Read against master `0044a4e3` (rmx 0.89.0). No decision or requirement changed.
 | test file and process | `test_task24_1_*` and a logged RED run predate CLAUDE.md `#test-discipline` and L355 (c) | [[#test-strategy]] |
 | critical path (L357) | no: the record is written beside the socket at daemon start and is not a store write | no ch-bsd pass of its own |
 
+## Amendments {#amendments}
+
+- **2026-12-01, L419** (red-241's spec issues): AC-3's daemon is a child with a known pid; the R3 log line names `identity.json.tmp.<pid>` and the errno; `heartbeat_age_s` and `consistent` are `null` when there is no heartbeat / no live daemon; `project_root` is the store dir's parent and `store_name` is `discovery.store_name`'s. {#amend-l419}
+
