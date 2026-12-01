@@ -602,6 +602,9 @@ def test_the_scan_prompt_switch_pauses_only_the_hook_entry(supersede_store, tmp_
     on = hook(scan_cmd)
     assert "=== context for" in on, f"control: scan-prompt delivered no block: {on[:400]!r}"
     assert "curator-queue: 1 " in on, f"control: no curator line: {on[-400:]!r}"
+    # The module's first recall on a fresh store can come back empty inside the hook's 5 s
+    # budget (lane lead-scanswitch-control, 2026-12-01: the [store] case alone); warm it once.
+    hook(recall_cmd)
     assert hook(recall_cmd).strip(), "control: prompt recall delivered nothing"
     assert "ON" in switch(), "the switch starts on"
     try:
