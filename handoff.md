@@ -48,7 +48,15 @@ approved L365). **Both releases are deployed**; every pre-mod item is done. {#sc
 - **Gate reading (bug-464):** during a `--no-commit` merge the devtree tests clone the pre-merge
   HEAD; re-run `scripts/ptest.sh --tier devtree` after the merge commit, and after a template
   change re-render with `hooks.install_composition` (dev code, throwaway HOME). Read the gate's
-  verdict line, never a pipeline's exit code. {#position}
+  verdict line, never a pipeline's exit code.
+- **Bug registry tidied** (`db0a35c2`, the user): `scripts/bug-registry-tidy.py` (re-runnable) moved
+  257 fixed/closed rows to `workflow/finished/bugs.md`, repaired 33, left 192 + a one-line index per
+  archived row (577 KB -> 228 KB). A per-bug-file layout was discussed as a post-mod feature.
+- **Deferred-stats scripts** (`fb39a729`, the user): `scripts/stats-window1-asks.py` (L351's
+  exit count, bug-390's join; day 3: 10 asks, 9 ran, 0 declined), `scripts/stats-limits-review.py`
+  (1m's 7-day bands; `snapshot` first if run after 12-07, rows reap at 7 days),
+  `scripts/stats-hook-bytes.py` (25.1's live check, Q86's growth: 12.7 MB/day, 1 GiB in ~72 days).
+  **Due 2026-12-07:** run the first two and bring the window 1 count to the user. {#position}
 
 **Pending user decisions:**
 1. Dispatch red-240 and red-241 (mod start) — rec: yes, first thing next session.
