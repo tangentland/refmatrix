@@ -47,14 +47,15 @@ def _project(tmp_path, *, enforce_scripts=False):
 
 # ---- 2.1 the production hooks are first-class generator options ----
 
-def test_precompact_checkpoint_is_loud_and_no_sync(tmp_path):
+def test_precompact_checkpoint_is_loud_and_starts_the_bridge(tmp_path):
     block = _claude_hook_block(tmp_path / ".refmatrix")
     pre = [c for _, _, c in _cmds(block, "PreCompact")]
     ss = [c for c in pre if "rmx save-state" in c]
     assert ss, "PreCompact must checkpoint via save-state"
     # task-compaction-as-handoff R1 (L195, 2026-11-24): PreCompact's save-state runs WITH
     # promote, first; it was `--no-promote` beside a separate `focus summarize --promote`.
-    assert "--no-sync" in ss[0] and "--no-promote" not in ss[0], ss[0]
+    # task 1k D1 (L396 (3)): `--no-sync` went; the save starts the bridge as a detached job.
+    assert "--no-sync" not in ss[0] and "--no-promote" not in ss[0], ss[0]
     assert ">/dev/null" not in ss[0] and "|| true" not in ss[0]
     off = _claude_hook_block(tmp_path / ".refmatrix", precompact_checkpoint=False)
     assert not [c for _, _, c in _cmds(off, "PreCompact") if "save-state" in c]
@@ -69,11 +70,17 @@ def test_stop_promotes_stm_loud(tmp_path):
     assert not [c for _, _, c in _cmds(off, "Stop") if "focus summarize" in c]
 
 
-def test_resume_focus_context_entry(tmp_path):
+def test_resume_focus_rides_the_handoff_entry(tmp_path):
+    """task 1k D8 (L395): the resume `rmx focus context --top N` entry is folded into the
+    handoff file; `resume_focus` is its focus block's N on the compact|clear|resume entry."""
     block = _claude_hook_block(tmp_path / ".refmatrix")
-    hits = [(m, c) for _, m, c in _cmds(block, "SessionStart") if "focus context --top 15" in c]
-    assert hits and hits[0][0] == "resume"
-    assert "2>/dev/null" not in hits[0][1]
+    assert not [c for _, _, c in _cmds(block, "SessionStart") if "focus context" in c]
+    hits = [(m, c) for _, m, c in _cmds(block, "SessionStart") if "recall-state --handoff" in c]
+    assert len(hits) == 1 and hits[0][0] == "compact|clear|resume", hits
+    assert "--focus-top 15" in hits[0][1] and "2>/dev/null" not in hits[0][1]
+    off = _claude_hook_block(tmp_path / ".refmatrix", resume_focus=None)
+    assert [c for _, _, c in _cmds(off, "SessionStart")
+            if "recall-state --handoff" in c and "--focus-top 0" in c]
 
 
 def test_scan_prompt_composite_every(tmp_path):

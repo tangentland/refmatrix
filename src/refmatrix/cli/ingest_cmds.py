@@ -1024,118 +1024,40 @@ def ingest_gmd(targets: tuple[Path, ...], verbose: bool,
             f"missing={report['missing']}"
         )
         return
-    daemon_up: "bool | None" = None
     if detach or progress:
-        # A detached job is a DAEMON job. Falling through to the in-process
-        # path would turn the SessionStart bridge hook into a 25 s+ foreground
-        # ingest — say so instead (loud: this is a memory path). Busy is not
-        # absent (bsd-plan2 #s-11): a daemon mid-startup or mid-write gets
-        # RMX_DETACH_WAIT_S of retries and a busy-specific message. ONE cheap
-        # probe classifies it; the wait is measured from that probe, so the
-        # message reports what the operator actually waited (bsd-plan2-r3
-        # #s-3: three full-cost pings ahead of the loop cost 6 s unreported).
-        import time as _time
-        from refmatrix import discovery as _disc
-        t0 = _time.monotonic()
-        st = _disc.daemon_status(root, retries=0)
-        daemon_up = bool(st.get("up"))
-        if not daemon_up and st.get("busy"):
-            budget = float(os.environ.get("RMX_DETACH_WAIT_S", "10") or "10")
-            # wall-clock budget: each ping already costs its own timeout
-            while _time.monotonic() - t0 < budget:
-                if daemon_mod.ping(root, timeout=0.5, retries=0):
-                    daemon_up = True
-                    break
-                _time.sleep(0.25)
-            if not daemon_up:
-                waited = _time.monotonic() - t0
-                raise click.ClickException(
-                    f"daemon busy pid={st.get('pid')} for {root} (alive, not "
-                    f"answering for {waited:.1f}s) — catch-up skipped; retry "
-                    f"shortly or run without --detach")
-        elif not daemon_up:
-            raise click.ClickException(
-                f"no daemon running for {root} — --detach/--progress need the "
-                f"daemon (`rmx daemon start`), or run without the flag")
-    if daemon_up is None:
-        daemon_up = daemon_mod.ping(root)
-    # The legacy-partition probe is `verbs.memory_partition` (task 3.6
-    # #r10-amend S1): replica first, then ONE bounded ping (`retries=0` under
-    # a timeout) — it no longer reuses this classification.
-    # On the hook path (--detach/--progress) ONE deadline covers the probe,
-    # the legacy-partition probe and the start op (bsd-plan2-r4 #s-1, r5
-    # #m-3: separate budgets summed to 20 s and the message named one leg).
-    import time as _time2
-    _detach_budget = float(os.environ.get("RMX_DETACH_WAIT_S", "10") or "10")
-    _detach_deadline = (t0 + _detach_budget) if (detach or progress) else None
-
-    def _detach_left(default: float) -> float:
-        if _detach_deadline is None:
-            return default
-        return max(0.5, min(default, _detach_deadline - _time2.monotonic()))
-
-    ingest_partition = _ingest_partition(timeout=_detach_left(10.0))
-    if daemon_up:
-        op_args = {
-            "targets": [str(p) for p in resolved],
-            "verbose": verbose,
-            "as_memory": as_memory,
-            "memory_mtype": memory_mtype,
-            "partition": ingest_partition,
-        }
-        if detach or progress:
-            # The start op runs on the bg pool; a saturated pool or a held
-            # writer used to stall it 60 s x 3 behind the "one cheap probe"
-            # and end in a blank traceback (bsd-plan2-r4 #s-1). Same budget,
-            # same loud message as the silent-socket branch.
-            import socket as _socket
-            try:
-                resp = daemon_mod.call(
-                    root, "ingest_gmd_start", op_args,
-                    timeout=_detach_left(_detach_budget), retries=0,
-                )
-            except (TimeoutError, _socket.timeout, OSError) as e:
-                # Typed and worded by THE classifier (task 3.6 #2, ch-bsd plan-3
-                # r9 #s-1): every OSError here used to read "daemon busy",
-                # including a refused or missing socket. The budget detail
-                # and the pid stay — they are what the operator acts on.
-                pid = daemon_mod.read_pid(root)
-                waited = _time2.monotonic() - t0
-                from refmatrix import verbs as _verbs
-                c = _verbs.classify_transport_error(
-                    e, op="ingest_gmd_start", root=root,
-                    timeout=_detach_left(_detach_budget))
-                raise click.ClickException(
-                    f"{c} (pid={pid or '?'}; the ingest job was not accepted; waited "
-                    f"{waited:.1f}s of a {_detach_budget:g}s budget) — catch-up "
-                    f"skipped; retry shortly or run without --detach") from e
-            if not resp.get("ok"):
-                raise click.ClickException(
-                    resp.get("error", "daemon error")
-                )
-            job = resp["result"]
-            # The start reply names what the memory walk skipped; print it
-            # here, the only place a `--detach` caller looks (ch-bsd 26.1 #s-3).
-            skip_line = render_memory_skip_line(job.get("skipped_paths") or [])
-            if skip_line:
-                click.echo(skip_line)
-            if "job_id" not in job:
-                # nothing to ingest: the op returned without starting a job
-                click.echo(str(job.get("report") or "no candidate files found"))
-                return
-            job_id = job["job_id"]
-            files_total = job.get("files_total", 0)
-            if detach:
-                _cli.console.print(
-                    f"ingest job {job_id} started "
-                    f"({files_total} files). "
-                    f"poll with: rmx ingest-status {job_id}"
-                )
-                return
-            # --progress: foreground poll loop. Tail events + print one
-            # line per file. Exit when job status flips off "running".
-            _tail_ingest_progress(root, job_id, files_total)
+        # A detached job is a DAEMON job (task 1k D1: ONE start, shared with PreCompact's
+        # bridge, `start_bridge_job`). Its refusal is the command's one `Error:` line.
+        budget = float(os.environ.get("RMX_DETACH_WAIT_S", "10") or "10")
+        try:
+            job = start_bridge_job(root, resolved, budget_s=budget, verbose=verbose,
+                                   as_memory=as_memory, memory_mtype=memory_mtype,
+                                   partition_of=_ingest_partition)
+        except BridgeStartRefused as e:
+            raise click.ClickException(f"{e} — catch-up skipped; retry shortly, or run "
+                                       f"without --detach") from e
+        # The start reply names what the memory walk skipped; print it
+        # here, the only place a `--detach` caller looks (ch-bsd 26.1 #s-3).
+        skip_line = render_memory_skip_line(job.get("skipped_paths") or [])
+        if skip_line:
+            click.echo(skip_line)
+        if "job_id" not in job:
+            # nothing to ingest: the op returned without starting a job
+            click.echo(str(job.get("report") or "no candidate files found"))
             return
+        job_id = job["job_id"]
+        files_total = job.get("files_total", 0)
+        if detach:
+            _cli.console.print(
+                f"ingest job {job_id} started "
+                f"({files_total} files). "
+                f"poll with: rmx ingest-status {job_id}"
+            )
+            return
+        # --progress: foreground poll loop. Tail events + print one
+        # line per file. Exit when job status flips off "running".
+        _tail_ingest_progress(root, job_id, files_total)
+        return
+    ingest_partition = _ingest_partition()
     # Synchronous path (default), daemon-up or in-process. Daemon errors
     # immediately if another ingest is already active. The report quotes
     # unresolved `[[wikilinks]]` verbatim — Rich would eat them as markup
@@ -1152,6 +1074,79 @@ def ingest_gmd(targets: tuple[Path, ...], verbose: bool,
     if refused:
         from refmatrix.sync import refusal_summary
         raise click.ClickException(f"ingest-gmd failed: {refusal_summary(refused)}")
+
+
+class BridgeStartRefused(Exception):
+    """A detached ingest job that was not started: no daemon, a daemon busy past the budget, an
+    ingest already active, or a start op that failed. The message is the one cause line."""
+
+
+def start_bridge_job(root: Path, targets: "list[Path]", *, budget_s: float,
+                     verbose: bool = False, as_memory: bool = True,
+                     memory_mtype: str = "curated",
+                     partition_of: "Callable[..., str] | None" = None) -> dict:
+    """THE start of a detached ingest job on the store's daemon: `ingest-gmd --detach` /
+    `--progress` and PreCompact's memory bridge (task 1k D1, L396 (3)) call this one function.
+    Returns the start op's reply (`job_id`, `files_total`, `skipped_paths`; or `report` when
+    there was nothing to ingest). Raises `BridgeStartRefused` with one line naming why.
+
+    ONE deadline, `budget_s` from the first probe, covers the probe, a busy daemon's wait, the
+    memory-partition probe and the start op (bsd-plan2-r4 #s-1, r5 #m-3: separate budgets
+    summed to 20 s). A detached job is a DAEMON job: with no daemon it is refused, never run in
+    process (the SessionStart bridge would become a 25 s+ foreground ingest). Busy is not absent
+    (bsd-plan2 #s-11): a daemon mid-startup or mid-write gets the budget's retries and a
+    busy-specific message. PreCompact passes the remainder of its save's deadline with a 2 s
+    floor (D1); `ingest-gmd` passes `RMX_DETACH_WAIT_S` (default 10)."""
+    import socket as _socket
+    import time as _time
+    from refmatrix import daemon as daemon_mod, discovery as _disc
+    t0 = _time.monotonic()
+    deadline = t0 + float(budget_s)
+
+    def left(default: float) -> float:
+        return max(0.5, min(default, deadline - _time.monotonic()))
+
+    st = _disc.daemon_status(root, retries=0)
+    up = bool(st.get("up"))
+    if not up and st.get("busy"):
+        # wall-clock budget: each ping already costs its own timeout
+        while _time.monotonic() < deadline:
+            if daemon_mod.ping(root, timeout=0.5, retries=0):
+                up = True
+                break
+            _time.sleep(0.25)
+        if not up:
+            raise BridgeStartRefused(
+                f"daemon busy pid={st.get('pid')} for {root} (alive, not answering for "
+                f"{_time.monotonic() - t0:.1f}s)")
+    elif not up:
+        raise BridgeStartRefused(f"no daemon running for {root}: a detached ingest job needs "
+                                 f"the daemon (`rmx daemon start`)")
+    if partition_of is not None:
+        partition = partition_of(timeout=left(10.0))
+    elif as_memory and not _cli._partition_override and not os.environ.get("RMX_PARTITION"):
+        partition = _cli._memory_partition_default(timeout=left(10.0))
+    else:
+        partition = _cli._resolve_partition()
+    op_args = {"targets": [str(p) for p in targets], "verbose": verbose,
+               "as_memory": as_memory, "memory_mtype": memory_mtype, "partition": partition}
+    # The start op runs on the bg pool; a saturated pool or a held writer used to stall it
+    # 60 s x 3 behind the "one cheap probe" and end in a blank traceback (bsd-plan2-r4 #s-1).
+    try:
+        resp = daemon_mod.call(root, "ingest_gmd_start", op_args, timeout=left(budget_s),
+                               retries=0)
+    except (TimeoutError, _socket.timeout, OSError) as e:
+        # Typed and worded by THE classifier (task 3.6 #2, ch-bsd plan-3 r9 #s-1): every
+        # OSError here used to read "daemon busy", including a refused or missing socket.
+        from refmatrix import verbs as _verbs
+        c = _verbs.classify_transport_error(e, op="ingest_gmd_start", root=root,
+                                            timeout=left(budget_s))
+        raise BridgeStartRefused(
+            f"{c} (pid={daemon_mod.read_pid(root) or '?'}; the ingest job was not accepted; "
+            f"waited {_time.monotonic() - t0:.1f}s of a {budget_s:g}s budget)") from e
+    if not resp.get("ok"):
+        raise BridgeStartRefused(str(resp.get("error") or "daemon error"))
+    return resp["result"]
 
 
 def _ingest_gmd_dry_run(resolved: list[Path], *, as_memory: bool, dry_run: bool,

@@ -30,7 +30,8 @@ from refmatrix import cli as _cli
 @click.option("--no-sync", "no_sync", is_flag=True,
               help="Skip the memory bridge (ingest-gmd --as-memory over the "
                    "memory dir) that normally runs after the handoff is "
-                   "written.")
+                   "written. With --precompact the bridge is a detached daemon "
+                   "job started after the save (task 1k D1); this skips it.")
 @click.option("--transcript", type=click.Path(path_type=str), default=None,
               help="The session's Claude Code transcript (JSONL); its active `/goal` is "
                    "written to the handoff's {#active-goal} block. Default: the transcript "
@@ -44,7 +45,10 @@ from refmatrix import cli as _cli
               help="The PreCompact hook form: the session and transcript come from the hook "
                    "envelope on stdin, nothing but the one-line summary instruction reaches "
                    "stdout (progress and errors go to stderr), and it exits 0 even when the "
-                   "save fails, so the instruction still reaches the summary.")
+                   "save fails, so the instruction still reaches the summary. After the save it "
+                   "starts the memory bridge as a detached daemon job (it finishes after "
+                   "compaction); a refused start is one stderr line and exit 1, AFTER the "
+                   "instruction, for the generated wrapper to count.")
 def save_state(message, commit, session, memory_dir, dry_run, no_lint, promote,
                no_sync, transcript, timeout, precompact):
     """Compile + persist a session handoff — the resume point for the next instance.
@@ -73,6 +77,8 @@ def save_state(message, commit, session, memory_dir, dry_run, no_lint, promote,
     the store before the next instance's SessionStart recall runs (the
     SessionStart hook re-runs the bridge detached, as catch-up only).
     `--no-sync` skips the bridge. `--commit` commits repo CODE only.
+    `--precompact` (the PreCompact hook) starts the bridge as a detached daemon
+    job after the save instead, so it finishes after compaction (task 1k D1).
     `--dry-run` renders the file to stdout and writes nothing. Mirror of
     `recall-state`.
     """
@@ -85,7 +91,7 @@ def save_state(message, commit, session, memory_dir, dry_run, no_lint, promote,
 
     if precompact:
         _precompact_hook(root, save=True, message=message, promote=promote,
-                         memory_dir=memory_dir, lint=not no_lint, sync=not no_sync,
+                         memory_dir=memory_dir, lint=not no_lint, bridge=not no_sync,
                          timeout=timeout)
         return
 
@@ -286,9 +292,14 @@ def _hook_envelope(root: Path, hook: str) -> "dict | None":
                                       prose_ok=False).envelope
 
 
+# task 1k D1 (L396 (3)): the bridge start gets what is left of the save's `--timeout`, never
+# under this floor, so a save that spent its budget still makes one short start attempt.
+PRECOMPACT_BRIDGE_FLOOR_S = 2.0
+
+
 def _precompact_hook(root: Path, *, save: bool, message: "str | None" = None,
                      promote: bool = True, memory_dir: "Path | None" = None,
-                     lint: bool = True, sync: bool = False,
+                     lint: bool = True, bridge: bool = True,
                      timeout: "float | None" = None) -> None:
     """PreCompact (task-compaction-as-handoff R1/R2/R4, L195, 2026-11-24): save state WITH
     promote for the envelope's session (its `transcript_path` feeds R6's goal), THEN print the
@@ -307,8 +318,18 @@ def _precompact_hook(root: Path, *, save: bool, message: "str | None" = None,
     A subagent's compaction (`agent_id` in the envelope; it carries the LEAD's session id)
     saves nothing and prints nothing, so Claude Code's own summary stands for it (bsd-cah r1
     #b-2, bug-307, 2026-11-24). `timeout` is ONE bound on the save (s-2, L203): the file is
-    written first; a store commit that overruns is said as deferred, never lost."""
+    written first; a store commit that overruns is said as deferred, never lost.
+
+    task 1k (L393, L396): the lead's PreCompact also removes the nudge markers (D5: a new
+    crossing starts) and, after the save, starts the memory bridge as a detached daemon job
+    (D1; `bridge=False` is `--no-sync`): the bridge takes 14-93 s, so it finishes after
+    compaction. A refused start (no daemon, busy, an ingest already active, past the deadline)
+    is D2: the instruction prints exactly as without it, then ONE stderr line naming the bridge
+    and its cause, a handoffs-ledger row the next pointer names, and exit 1, which the
+    generated wrapper (`hooks._counted`, hook `precompact-bridge`) counts and turns into 0."""
+    import time as _time
     from refmatrix import handoff as _handoff, verbs as _verbs
+    t0 = _time.monotonic()
     tag = "rmx save-state --precompact" if save else "rmx handoff precompact"
     d = _hook_envelope(root, tag) or {}
     if _handoff.is_subagent(d):
@@ -316,6 +337,10 @@ def _precompact_hook(root: Path, *, save: bool, message: "str | None" = None,
                    f"saved, no instruction; Claude Code's own summary stands", err=True)
         return
     session = str(d["session_id"]) if d.get("session_id") else None
+    if session:
+        why = _handoff.reset_nudge(root, session)
+        if why:
+            click.echo(f"{tag}: {why}", err=True)
     trigger = str(d.get("trigger") or "auto")
     custom = str(d.get("custom_instructions") or "")
     saved, failed = None, False
@@ -329,16 +354,15 @@ def _precompact_hook(root: Path, *, save: bool, message: "str | None" = None,
             try:
                 saved = _verbs.save_state(
                     root, message=message, promote=promote, session=session,
-                    memory_dir=str(memory_dir) if memory_dir else None, lint=lint, sync=sync,
+                    memory_dir=str(memory_dir) if memory_dir else None, lint=lint, sync=False,
                     transcript=str(d.get("transcript_path") or "") or None, timeout=timeout)
             except _verbs.SaveStateIncompleteError as e:
                 saved, err, incomplete = e.result, None, True   # the handoff file WAS written
+                # No "bridge" word here: the bridge's own outcome is its ONE line below (D2).
                 click.echo(f"{tag}: the store commit was deferred: "
                            f"{' '.join(str(e).split())}. {saved.get('target')} is on disk and "
                            f"is the durable record; a promote the daemon did not confirm is "
-                           f"applied when the writer frees, and the memory bridge (the "
-                           f"SessionStart catch-up, or the next `rmx save-state`) brings the "
-                           f"file into the store.", err=True)
+                           f"applied when the writer frees.", err=True)
             except _verbs.VerbError as e:
                 failed, err = True, str(e)
             except Exception as e:  # noqa: BLE001 -- said on stderr; PreCompact exits 0
@@ -365,10 +389,16 @@ def _precompact_hook(root: Path, *, save: bool, message: "str | None" = None,
                            err=True)
             if err:
                 click.echo(f"{tag}: FAILED: {' '.join(err.split())}", err=True)
-    if trigger == "manual" and custom.strip():
-        return
     memdir = (Path(memory_dir).resolve() if memory_dir
               else _handoff.default_memory_dir(root.parent))
+    refused = None
+    if save and bridge:
+        refused = _precompact_bridge(root, session, memdir, tag=tag, saved=saved,
+                                     deadline=(t0 + float(timeout)) if timeout else None)
+    if trigger == "manual" and custom.strip():
+        if refused:
+            raise SystemExit(1)
+        return
     try:
         text = _handoff.precompact_instruction(root, session, memdir=memdir, saved=saved,
                                                save_failed=failed, checkpoint=save)
@@ -379,20 +409,65 @@ def _precompact_hook(root: Path, *, save: bool, message: "str | None" = None,
                 "Do not restate files, decisions or plans; the handoff injected after "
                 "compaction is authoritative.\n")
     click.echo(text, nl=False)
+    if refused:
+        sys.stdout.flush()
+        raise SystemExit(1)
+
+
+def _precompact_bridge(root: Path, session: "str | None", memdir: Path, *, tag: str,
+                       saved: "dict | None", deadline: "float | None") -> "str | None":
+    """task 1k D1/D2: start the memory bridge (`ingest_cmds.start_bridge_job`, the one start
+    `ingest-gmd --detach` uses) over the memory dir as a detached daemon job, with what is left
+    of the save's deadline (`PRECOMPACT_BRIDGE_FLOOR_S` at least; `RMX_DETACH_WAIT_S` without
+    one). Says the outcome in ONE stderr line, records it in the handoffs ledger, and returns
+    the refusal's cause (None when the job started or there was nothing to ingest)."""
+    import os
+    import time as _time
+    from refmatrix import handoff as _handoff
+    from refmatrix.cli.ingest_cmds import BridgeStartRefused, start_bridge_job
+    if deadline is not None:
+        budget = max(PRECOMPACT_BRIDGE_FLOOR_S, deadline - _time.monotonic())
+    else:
+        budget = float(os.environ.get("RMX_DETACH_WAIT_S", "10") or "10")
+    try:
+        job = start_bridge_job(root, [memdir], budget_s=budget)
+    except BridgeStartRefused as e:
+        cause = " ".join(str(e).split())
+    except Exception as e:  # noqa: BLE001 -- a refusal like any other: said, counted, pointed at
+        cause = " ".join(f"{type(e).__name__}: {e}".split())
+    else:
+        _handoff.record_precompact_bridge(root, session, job=job.get("job_id"), cause=None)
+        if job.get("job_id"):
+            click.echo(f"{tag}: memory bridge job {job['job_id']} started "
+                       f"({job.get('files_total', 0)} files); it finishes after compaction",
+                       err=True)
+        else:
+            click.echo(f"{tag}: memory bridge: {job.get('report') or 'nothing to ingest'}",
+                       err=True)
+        return None
+    target = (saved or {}).get("target") or "the save-state file"
+    click.echo(f"{tag}: memory bridge not started: {cause}. {target} is on disk; the next "
+               f"SessionStart catch-up or `rmx ingest-gmd --as-memory {memdir}` brings it into "
+               f"the store.", err=True)
+    _handoff.record_precompact_bridge(root, session, job=None, cause=cause)
+    return cause
 
 
 def _recall_state_handoff(root: Path, memory_dir: "Path | None",
-                          max_bytes: "int | None") -> None:
-    """`rmx recall-state --handoff`, the SessionStart(compact|clear) entry
-    (task-compaction-as-handoff R3/R3b/R6, L195, 2026-11-24): write the report, byte for
+                          max_bytes: "int | None", focus_top: int = 15) -> None:
+    """`rmx recall-state --handoff`, the SessionStart(compact|clear|resume) entry
+    (task-compaction-as-handoff R3/R3b/R6, L195, 2026-11-24; `resume` since task 1k D7, L395):
+    write the WHOLE report (task 1k D8/D9: the session-start pack and the focus context folded
+    in, the source rule, the goal block, the agents' clones, versions and the bridge), byte for
     byte what `rmx recall-state --session <s>` prints (over `handoff.HANDOFF_MAX_BYTES`,
-    40,000 B, the fitted report with the cut stated: bug-318), to `<store>/handoffs/<session>.txt`,
-    arm the session's read gate, and print only the pointer (path, bytes, "before any other
-    action", "authoritative", the active goal). A full handoff measured 45,870 B on
-    2026-11-14, over the hook cap and the Bash tool's output cap; a Read carries neither.
-    The file cannot be written (or the envelope names no session): one line saying so, then
-    25.1's budgeted inline report (`--max-bytes N`), exit 0. A report that cannot be built is
-    one `Error:` line and exit 1, as without `--handoff`."""
+    40,000 B, the fitted report with the cut stated: bug-318, D10), to
+    `<store>/handoffs/<session>.txt`, arm the session's read gate, and print only the pointer
+    (path, bytes, "before any other action", "authoritative", the source rule, a refused
+    PreCompact bridge's cause, the active goal), at most `--max-bytes`. A full handoff measured
+    45,870 B on 2026-11-14, over the hook cap and the Bash tool's output cap; a Read carries
+    neither. The file cannot be written (or the envelope names no session): one line saying
+    so, then 25.1's budgeted inline report (`--max-bytes N`), exit 0. A report that cannot be
+    built is one `Error:` line and exit 1, as without `--handoff`."""
     from refmatrix import handoff as _handoff, hook_budget, verbs as _verbs
     d = _hook_envelope(root, "recall-state --handoff") or {}
     if _handoff.is_subagent(d):
@@ -406,9 +481,10 @@ def _recall_state_handoff(root: Path, memory_dir: "Path | None",
     session = str(d["session_id"]) if d.get("session_id") else None
     source = str(d.get("source") or "")
     try:
-        rep = _verbs.recall_state(root, session=session,
-                                  memory_dir=str(memory_dir) if memory_dir else None,
-                                  max_bytes=max_bytes)
+        rep = _verbs.recall_state_report(root, session=session,
+                                         memory_dir=str(memory_dir) if memory_dir else None,
+                                         max_bytes=max_bytes, whole=True,
+                                         source=source or None, focus_top=focus_top)
         # bug-318: the file stays under the Read cap; the cut is stated in it.
         full = _handoff.fit_recall_state(rep, _handoff.HANDOFF_MAX_BYTES)[0]
         fitted = rep.get("text")
@@ -423,6 +499,8 @@ def _recall_state_handoff(root: Path, memory_dir: "Path | None",
     if session is None:
         out = _handoff.handoff_fallback("the hook envelope carries no session_id", fitted)
     else:
+        # D2: a PreCompact bridge start refused since this session's last handoff, named once.
+        bridge_cause = _handoff.last_bridge_refusal(root, session)
         try:
             written = _handoff.write_pulled_handoff(root, session, full, source=source)
         except OSError as e:
@@ -431,7 +509,8 @@ def _recall_state_handoff(root: Path, memory_dir: "Path | None",
             out = _handoff.handoff_fallback(f"{type(e).__name__}: {e}", fitted)
         else:
             out = _handoff.handoff_pointer(written, source=source,
-                                           savestate=rep.get("savestate"))
+                                           savestate=rep.get("savestate"),
+                                           bridge_cause=bridge_cause, max_bytes=max_bytes)
     click.echo(out, nl=False)
 
 
@@ -444,16 +523,21 @@ def _recall_state_handoff(root: Path, memory_dir: "Path | None",
               help="Emit the structured resume payload as JSON.")
 @click.option("--max-bytes", "max_bytes", type=int, default=None,
               help="Fit the report into N UTF-8 bytes, whole blocks only (handoff head, "
-                   "anomalies, git, daemon, recent memories, STM digest), with a trailer "
-                   "naming `rmx recall-state` when anything was cut. The SessionStart "
-                   "compact|clear hook passes hook_budget's recall_state entry.")
+                   "goal, agents, git, daemon, anomalies, excerpt, recent memories, STM "
+                   "digest), with a trailer naming `rmx recall-state` when anything was cut. "
+                   "The SessionStart compact|clear|resume hook passes hook_budget's "
+                   "recall_state entry.")
 @click.option("--handoff", "handoff_file", is_flag=True,
-              help="The SessionStart compact|clear hook form: write the report (over 40,000 B the fitted one, cut stated) to "
+              help="The SessionStart compact|clear|resume hook form: write the whole "
+                   "report (over 40,000 B the fitted one, cut stated) to "
                    "<store>/handoffs/<session>.txt (session from the hook envelope on "
                    "stdin), gate the session's tools until that file is Read, and print "
-                   "only a pointer to it. If the file cannot be written, the --max-bytes "
-                   "report prints inline instead.")
-def recall_state(session, memory_dir, as_json, max_bytes, handoff_file):
+                   "only a pointer to it (at most --max-bytes). If the file cannot be "
+                   "written, the --max-bytes report prints inline instead.")
+@click.option("--focus-top", "focus_top", type=int, default=15, show_default=True,
+              help="Rows of the focus block (the session's focus context, task 1k D9 10) in "
+                   "the whole report and the handoff file; 0 = no focus block.")
+def recall_state(session, memory_dir, as_json, max_bytes, handoff_file, focus_top):
     """Pull the prior session's handoff and orient — the mirror of save-state.
 
     Read-only. PULLS and reports, so the next instance starts warm instead of
@@ -462,15 +546,19 @@ def recall_state(session, memory_dir, as_json, max_bytes, handoff_file):
     \b
       • Latest save-state handoff (`savestate_<session>`) — the durable
         resume point: prior git state, focus, tasks, recent-memory links
-      • STM focus digest — the live session's short-term working memory
-        condensed (top symbols, topics, milestones, intent arc). Cold at a
-        fresh session start; populated when recalled mid-session.
-      • Recent memories — the most-recently-touched memory files
+      • the active goal — the save-state's `/goal`, then the status file's
+        `{#active-goal}` block (handoff.md, else workflow/STATUS.md)
+      • agents in flight — the launch ledger's open agents, each with its
+        clone's commits, dirty count, artifact and class
       • git state — branch, HEAD, commits-ahead-of-trunk, dirty tree
-      • daemon health — running / pid for the active store
+      • daemon and hub — state and version against this rmx
+      • the memory bridge — its newest job and the files modified since
       • Anomalies — dirty tree, unmerged/undeployed commits, a stale daemon,
         and each line of the project's `.claude/recall-checks/` (L287; only in a
         project listed in `~/.refmatrix/recall-checks.allow`)
+      • the session-start memory pack and the recent memory files
+      • the focus context and the STM focus digest (top symbols, topics,
+        milestones, intent arc)
 
     `--json` emits the raw payload (what the `rmx_recall_state` MCP tool
     returns). After this, decide the next action — recall-state does not start
@@ -483,7 +571,7 @@ def recall_state(session, memory_dir, as_json, max_bytes, handoff_file):
     """
     root = _cli._root()
     if handoff_file:
-        _recall_state_handoff(root, memory_dir, max_bytes)
+        _recall_state_handoff(root, memory_dir, max_bytes, focus_top)
         return
     from refmatrix import handoff as _handoff, verbs as _verbs
     # ANY failure is one `Error:` line (bsd-251 m-5, ruling L68, 2026-11-14): only the verb's
@@ -494,9 +582,14 @@ def recall_state(session, memory_dir, as_json, max_bytes, handoff_file):
     try:
         # The verb resolves (bug-109 r2 #s-2: a CLI-resolved session reached it as
         # `explicit`), after it has read the pointer-error clauses (task 21.1 D6).
-        rep = _verbs.recall_state(root, session=session,
-                                  memory_dir=str(memory_dir) if memory_dir else None,
-                                  max_bytes=max_bytes)
+        # task 1k D8/D9: the plain report is the WHOLE recall-state, the handoff file's text
+        # (its head says the source rule of the session's last handoff); --json and
+        # --max-bytes stay the verb's structured and budgeted forms.
+        whole = not as_json and max_bytes is None
+        rep = _verbs.recall_state_report(root, session=session,
+                                         memory_dir=str(memory_dir) if memory_dir else None,
+                                         max_bytes=max_bytes, whole=whole,
+                                         focus_top=focus_top)
         if as_json:
             import json as _json
             out, nl = _json.dumps(rep, default=str, indent=2), True
@@ -583,6 +676,30 @@ def handoff_precompact():
     """PreCompact with the checkpoint off (`precompact_checkpoint=False`): no save; print the
     one-line summary instruction naming the newest save-state and the handoff file."""
     _precompact_hook(_cli._root(), save=False)
+
+
+@handoff_grp.command("nudge")
+def handoff_nudge():
+    """PostToolUse / UserPromptSubmit (task 1k D3-D6, L393, L396): once the context in use
+    passes 85% of the way to the auto-compact point, ONE line telling the lead to run
+    /save-state now with no commit and no deploy, as JSON `additionalContext`; then nothing
+    until the next PreCompact. The generated command answers most calls in bash first (a
+    subagent, the `.nudged` marker, a `.point` that is off, usage below the point); a failure
+    (`nudge-off` for an unknown window, once per session; a missing or garbage transcript) is
+    one stderr line and exit 1, which the generated wrapper counts."""
+    from refmatrix import handoff as _handoff
+    root = _cli._root()
+    d = _hook_envelope(root, "handoff nudge")
+    if d is None:
+        raise SystemExit(1)             # the parser said why on stderr and recorded it
+    line, problem = _handoff.nudge(root, d)
+    if line:
+        click.echo(json.dumps({"hookSpecificOutput": {
+            "hookEventName": str(d.get("hook_event_name") or "PostToolUse"),
+            "additionalContext": line}}))
+    if problem:
+        click.echo(f"rmx handoff {problem}", err=True)
+        raise SystemExit(1)
 
 
 @handoff_grp.command("agent")

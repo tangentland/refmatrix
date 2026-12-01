@@ -130,10 +130,11 @@ def _pack(r, what) -> "s.Pack":
 # PreCompact recall, and bsd-cah r1 #m-4 (L202) retires its budget channel with it; plus
 # `handoff_remind`, the R3b UserPromptSubmit reminder's own channel (L202 fold); plus the
 # dispatcher's two channels, `instruction_pre` (6,000 B) and `instruction_post` (4,000 B)
-# (task-I1.b3 #d6, ADR-0007 #cap).
+# (task-I1.b3 #d6, ADR-0007 #cap). Task 1k (L395, L396): `focus_context` retired (its resume
+# entry is folded into the handoff file, D8) and `compaction_nudge` (512 B, D3) added.
 CHANNELS = {"prompt_recall", "scan_prompt", "curator_status", "focus_input", "session_start",
-            "focus_context", "recall_state", "handoff_remind", "instruction_pre",
-            "instruction_post"}
+            "recall_state", "handoff_remind", "instruction_pre", "instruction_post",
+            "compaction_nudge"}
 EVENTS = {"UserPromptSubmit", "SessionStart"}
 
 
@@ -152,7 +153,7 @@ def test_r1_hook_budget_table_names_every_channel_event_and_command():
     assert set(hb.EVENT_SPLIT["UserPromptSubmit"]) >= {"scan_prompt", "curator_status",
                                                        "focus_input", "prompt_recall"}
     assert set(hb.EVENT_SPLIT["SessionStart"]) >= {"curator_status", "session_start",
-                                                   "focus_context"}
+                                                   "recall_state"}
     assert hb.MIN_USEFUL_RECALL_BYTES == 2000
     assert hb.budget("prompt_recall") >= hb.MIN_USEFUL_RECALL_BYTES
 
@@ -1762,29 +1763,30 @@ def test_ac12_each_user_prompt_submit_command_within_its_command_budget(fx):
 
 
 def test_ac12b_focus_context_within_its_budget(fx):
-    """AC-12b (R0b): the generated resume `rmx focus context --top N` (STM ring sized > 3,000 B
-    at HEAD: 3,319 B) ≤ budget("focus_context")."""
-    cmds = [c for _e, m, c in h.hook_entries(fx.root, "SessionStart") if "focus context" in c]
-    assert len(cmds) == 1, cmds
-    r = s.run_cmd(fx, cmds[0], env_in=s.envelope("", event="SessionStart", source="resume"))
+    """AC-12b (R0b): `rmx focus context --top 15` (STM ring sized > 3,000 B at HEAD: 3,319 B)
+    within its default 1,500 B. Task 1k D8 (L395): no hook runs it any more (its resume entry
+    is the handoff file's focus block, bounded by the same `handoff.FOCUS_BLOCK_MAX_BYTES`)."""
+    from refmatrix.handoff import FOCUS_BLOCK_MAX_BYTES
+    assert not [c for _e, m, c in h.hook_entries(fx.root, "SessionStart")
+                if "focus context" in c]
+    r = s.run_cmd(fx, s.HOOK_ENV + "rmx focus context --top 15",
+                  env_in=s.envelope("", event="SessionStart", source="resume"))
     _ok(r, "focus context")
     assert r.stdout, "fixture: focus context printed nothing"
-    s.assert_within(len(r.stdout), "focus_context", "AC-12b focus context")
+    assert len(r.stdout) <= FOCUS_BLOCK_MAX_BYTES, (len(r.stdout), FOCUS_BLOCK_MAX_BYTES)
 
 
 def test_ac12b_each_session_start_command_within_its_budget(fx):
-    """AC-12b under outcome (A), resume matcher, in order: `sess_cmd` ≤ its command budget,
-    recall ≤ session_start, focus context ≤ focus_context. (`ingest-gmd --detach` is a one-line
-    job handoff and is not run here: it would enqueue a re-ingest on the shared fixture
-    daemon mid-module.)"""
+    """AC-12b under outcome (A), in order: `sess_cmd` ≤ its command budget (resume matcher),
+    recall ≤ session_start (startup: task 1k D8 narrowed the session-start pack to `startup`).
+    (`ingest-gmd --detach` is a one-line job handoff and is not run here: it would enqueue a
+    re-ingest on the shared fixture daemon mid-module.)"""
     env_in = s.envelope("", event="SessionStart", source="resume")
     sess = [c for _e, m, c in h.hook_entries(fx.root, "SessionStart")
             if "curator status" in c and "primer" in c]
     assert len(sess) == 1, sess
     checks = [(sess[0], s.command_budget("sess_cmd")),
-              (s.recall_cmd(fx.root, "SessionStart"), s.budget_or_none("session_start")),
-              ([c for _e, m, c in h.hook_entries(fx.root, "SessionStart")
-                if "focus context" in c][0], s.budget_or_none("focus_context"))]
+              (s.recall_cmd(fx.root, "SessionStart"), s.budget_or_none("session_start"))]
     for cmd, b in checks:
         r = s.run_cmd(fx, cmd, env_in=env_in)
         assert b is not None, f"R1 not built; {s.after_env(cmd)[:60]!r} printed {len(r.stdout)} B"
@@ -2053,7 +2055,7 @@ _PRODUCER_OF = (
     ("UserPromptSubmit", "rmx focus hook --event input", "focus_input"),
     ("UserPromptSubmit", "rmx memory recall --stdin-json", "prompt_recall"),
     ("SessionStart", "rmx memory recall --session-start", "session_start"),
-    ("SessionStart", "rmx focus context", "focus_context"),
+    ("UserPromptSubmit", "rmx handoff nudge", "compaction_nudge"),
     ("SessionStart", "rmx recall-state", "recall_state"),
     ("UserPromptSubmit", "rmx handoff remind", "handoff_remind"),
     # task-I1.b3 #d6: the dispatcher entries, rendered only under the recorded `instructions`

@@ -2196,6 +2196,18 @@ def recall_state(root: Path, *, session: str | None = None,
     2026-11-10 rule: a failure fails loudly on the console, never as a traceback); no daemon is
     NOT a failure -- the file-based blocks (handoff, git) still render and the daemon block
     says it is not running."""
+    return recall_state_report(root, session=session, memory_dir=memory_dir,
+                               max_bytes=max_bytes)
+
+
+def recall_state_report(root: Path, *, session: str | None = None,
+                        memory_dir: str | None = None, max_bytes: int | None = None,
+                        whole: bool = False, source: str | None = None,
+                        focus_top: int | None = None) -> dict:
+    """`recall_state`'s body. `whole` / `source` (task 1k D8/D9, L395): compose the WHOLE
+    recall-state the handoff file and a plain `rmx recall-state` print
+    (`handoff.compose_recall_state`): CLI-only, so the MCP tool keeps its structured payload
+    without the slower legs (the pack child, the clones' git reads)."""
     import os as _os
     from refmatrix import handoff, stm as stm_mod
     repo = Path(root).parent
@@ -2206,15 +2218,16 @@ def recall_state(root: Path, *, session: str | None = None,
     # The pointer-error clauses are read BEFORE this call resolves its session: a read that
     # misses records a row, and the report is about the rows that were there (task 21.1 D6).
     pointer_clauses = handoff.session_pointer_anomalies(root)
-    sess, source = resolve_session_source(root, session, purpose="read")
+    sess, sess_source = resolve_session_source(root, session, purpose="read")
     s = stm_mod.Stm(root, sess)
     try:
         rep = handoff.compose_recall_state(s, root, repo=repo, memdir=memdir,
-                                           pointer_anomalies=pointer_clauses)
+                                           pointer_anomalies=pointer_clauses, whole=whole,
+                                           source=source, focus_top=focus_top)
     except OSError as e:
         raise VerbError(f"recall-state: {type(e).__name__}: {e}") from e
     rep.setdefault("session", sess)
-    rep.setdefault("session_source", source)
+    rep.setdefault("session_source", sess_source)
     if max_bytes is not None:
         from refmatrix import hook_budget
         try:
@@ -3873,6 +3886,10 @@ INTERNAL_CLI: dict[tuple[str, ...], str] = {
     ("handoff", "agent"): (f"hook plumbing, invoked only by the generated PostToolUse(Agent) and "
                            f"SubagentStop entries: the subagent launch ledger's row writer "
                            f"(Q141, L367) — {_INTERNAL_DECISION}"),
+    # task 1k D3 (L393, L396): the early save-state nudge; its logic is `handoff.nudge`.
+    ("handoff", "nudge"): (f"hook plumbing, invoked only by the generated PostToolUse and "
+                           f"UserPromptSubmit nudge entries: one line telling the lead to run "
+                           f"/save-state before compaction (task 1k) — {_INTERNAL_DECISION}"),
 }
 
 # The six `_alias` copies: a HIDDEN command running the same callback as a

@@ -86,13 +86,14 @@ def _ss_sh(args: list[str], cwd: Path, *, timeout: float = 20) -> str:
 _SS_TRUNK_FALLBACK = ("origin/main", "origin/master", "main", "master")
 
 
-def _ss_git_run(repo: Path, *args: str) -> tuple[int | None, str, str]:
+def _ss_git_run(repo: Path, *args: str, timeout: float = 20) -> tuple[int | None, str, str]:
     """(exit code, stdout, stderr) of one git call; exit None when git could not run
-    (OSError, or the 20 s timeout). Unlike `_ss_sh` it lets the caller tell "not
-    found" from "failed" -- the trunk reads need that (bug-225 r2, ruling L96)."""
+    (OSError, or the timeout: 20 s, or 2 s per call on an agent's clone, task 1k D9 3). Unlike
+    `_ss_sh` it lets the caller tell "not found" from "failed" -- the trunk reads need that
+    (bug-225 r2, ruling L96)."""
     try:
         r = subprocess.run(["git", *args], cwd=str(repo), capture_output=True,
-                           text=True, timeout=20)
+                           text=True, timeout=timeout)
     except (OSError, subprocess.SubprocessError) as e:
         return None, "", f"{type(e).__name__}: {e}"
     return r.returncode, r.stdout.strip(), r.stderr.strip()
@@ -109,7 +110,7 @@ def _ss_git_failure(args: tuple[str, ...], rc: int | None, out: str, err: str) -
     return f"{cmd} exited {rc}: {text or '(no output)'}"
 
 
-def _ss_origin_head(repo: Path) -> tuple[str, str]:
+def _ss_origin_head(repo: Path, *, timeout: float = 20) -> tuple[str, str]:
     """(short ref origin/HEAD names, error) -- `("", "")` when origin/HEAD is unset.
 
     Why (bug-225, 2026-11-14): the trunk was guessed from a fixed name list, so in
@@ -123,7 +124,7 @@ def _ss_origin_head(repo: Path) -> tuple[str, str]:
     The name is not verified here; `_ss_trunk` verifies it like every candidate.
     """
     args = ("symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD")
-    rc, out, err = _ss_git_run(repo, *args)
+    rc, out, err = _ss_git_run(repo, *args, timeout=timeout)
     if rc == 0:
         return out, ""
     if rc == 1 and not err:
@@ -158,13 +159,31 @@ def _ss_trunk(repo: Path, facts: dict) -> None:
     "no trunk" reads differently from "measurement missing", but not a fault, so
     not a recall-state anomaly and not `trunk_error` (L100 M1)."""
     problems: list[tuple[str, str]] = facts["trunk_errors"]
-    origin_head, oh_err = _ss_origin_head(repo)
+    base = _ss_pick_trunk(repo, facts)
+    if not base:
+        return
+    args = ("log", "--oneline", f"{base}..HEAD")
+    rc, out, err = _ss_git_run(repo, *args)
+    if rc == 0:
+        facts["ahead_base"], facts["ahead"] = base, out
+    else:
+        problems.append((f"commits ahead of `{base}` not measured",
+                         _ss_git_failure(args, rc, out, err)))
+
+
+def _ss_pick_trunk(repo: Path, facts: dict, *, timeout: float = 20) -> str:
+    """`_ss_trunk`'s walk (the docstring there): the verified trunk name, or "" with the
+    problems in `facts["trunk_errors"]` and `facts["trunk_info"]` set when nothing resolves.
+    Its own function since task 1k D9 3: an agent's clone is measured against its trunk by
+    the same walk, each git call bounded by `timeout`."""
+    problems: list[tuple[str, str]] = facts["trunk_errors"]
+    origin_head, oh_err = _ss_origin_head(repo, timeout=timeout)
     candidates = ([origin_head] if origin_head else []) + \
         [b for b in _SS_TRUNK_FALLBACK if b != origin_head]
     base, stopped_at = "", ""
     for cand in candidates:
         args = ("rev-parse", "--verify", "--quiet", f"{cand}^{{commit}}")
-        rc, out, err = _ss_git_run(repo, *args)
+        rc, out, err = _ss_git_run(repo, *args, timeout=timeout)
         if rc == 0:
             base = cand
             break
@@ -184,19 +203,11 @@ def _ss_trunk(repo: Path, facts: dict) -> None:
     elif origin_head and base != origin_head and stopped_at != origin_head:
         problems.insert(0, (f"origin/HEAD names `{origin_head}`, which does not "
                             f"resolve; {fallback}", ""))
-    if not base:
-        if not (origin_head or oh_err or stopped_at):
-            facts["trunk_info"] = ("none (origin/HEAD unset; no "
-                                   + ", ".join(_SS_TRUNK_FALLBACK[:-1]) + " or "
-                                   + _SS_TRUNK_FALLBACK[-1] + ")")
-        return
-    args = ("log", "--oneline", f"{base}..HEAD")
-    rc, out, err = _ss_git_run(repo, *args)
-    if rc == 0:
-        facts["ahead_base"], facts["ahead"] = base, out
-    else:
-        problems.append((f"commits ahead of `{base}` not measured",
-                         _ss_git_failure(args, rc, out, err)))
+    if not base and not (origin_head or oh_err or stopped_at):
+        facts["trunk_info"] = ("none (origin/HEAD unset; no "
+                               + ", ".join(_SS_TRUNK_FALLBACK[:-1]) + " or "
+                               + _SS_TRUNK_FALLBACK[-1] + ")")
+    return base
 
 
 def _ss_trunk_lines(git: dict, *, sep: str, close: str) -> list[str]:
@@ -1164,13 +1175,21 @@ def recall_check_anomalies(project: Path) -> "list[str]":
 
 
 def compose_recall_state(s, root: Path, *, repo: Path, memdir: Path,
-                         pointer_anomalies: "list[str] | None" = None) -> dict:
+                         pointer_anomalies: "list[str] | None" = None,
+                         whole: bool = False, source: "str | None" = None,
+                         focus_top: "int | None" = None) -> dict:
     """Pull everything needed to resume: the latest save-state handoff, the
     live STM focus digest, recent memories, git state, and daemon health.
 
     `s` is a live Stm for the active session. Returns a structured dict; the
     caller renders the resume report. Writes nothing itself; the last anomalies are the
     lines of the project's recall checks (`recall_check_anomalies`, L287 (3)), which run.
+
+    `whole` (task 1k D8/D9, L395): the WHOLE recall-state the handoff file and a plain
+    `rmx recall-state` carry: also the source rule (`source`, else the session's last handoff
+    source), the status file's goal block, each ledger agent's clone facts and class, the
+    daemon's and hub's versions, the bridge's newest job and lag, the session-start pack and
+    the focus context. Off for the budgeted forms (`--max-bytes`, the verb's `text`).
     """
     from refmatrix import daemon as daemon_mod
 
@@ -1219,7 +1238,7 @@ def compose_recall_state(s, root: Path, *, repo: Path, memdir: Path,
     # ledger or transcript is said in the section, never raised).
     from refmatrix import agent_ledger
 
-    return {
+    rep = {
         "session": s.session,
         "events": len(events),
         "git": git,
@@ -1230,6 +1249,18 @@ def compose_recall_state(s, root: Path, *, repo: Path, memdir: Path,
         "anomalies": anomalies,
         "agent_ledger": agent_ledger.open_agents(root),
     }
+    if not whole:
+        return rep
+    rep["whole"] = True
+    rep["source"] = source or last_handoff_source(root, s.session)
+    rep["status_goal"] = status_goal(repo)
+    annotate_agents(rep["agent_ledger"])
+    rep["versions"] = versions_state(root, daemon_info)
+    rep["bridge"] = bridge_state(root, memdir, daemon_info["running"])
+    rep["pack"] = session_start_pack(root, s.session)
+    top = FOCUS_TOP if focus_top is None else int(focus_top)
+    rep["focus_text"] = focus_block(s, top=top) if top > 0 else None
+    return rep
 
 
 # ---- the recall-state text (task 25.1 R11) -------------------------------------------------
@@ -1240,40 +1271,59 @@ NEWEST_RING_LABEL = "(newest ring; not resolved)"
 def recall_state_blocks(rep: dict, *, handoff_lines: int = 24,
                         recent_limit: int = 8) -> "list[str]":
     """`rmx recall-state`'s report as WHOLE text blocks, in the order a byte budget keeps them
-    (task 25.1 R11, user 2026-11-11): the handoff head (the session line and which save-state
-    is the handoff), the save-state's active goal (task-compaction-as-handoff R6, when its
-    `{#active-goal}` block exists), the handoff's body head, anomalies, git, daemon, recent
-    memories, the STM digest. Each block ends with a newline.
+    (task 25.1 R11, user 2026-11-11), which is task 1k D9's order (L395): 1 the head (the
+    session line, which save-state is the handoff, the source rule and `ListAgents`), 2 the
+    goal (the save-state's active goal, R6, then the status file's `{#active-goal}` block), 3
+    the agents, 4 git, 5 the daemon and hub, 6 the memory bridge, 7 anomalies, 8 the
+    save-state excerpt, 9 the memories (the session-start pack, then the recent memory files),
+    10 the focus context, 11 the STM digest. The legs a `whole` report adds (`compose_recall_
+    state`) render only when composed; a failed leg is one cause line in its block. Each block
+    ends with a newline.
 
-    ONE renderer for the CLI and the `recall_state` verb's `text` (`max_bytes`), so a hook's
-    fitted output and an interactive run start with the same lines. Plain text: a hook's
-    stdout is not a terminal, and rich markup in a payload is bytes the model pays for."""
+    ONE renderer for the CLI, the handoff file and the `recall_state` verb's `text`
+    (`max_bytes`), so a hook's fitted output and an interactive run start with the same lines.
+    Plain text: a hook's stdout is not a terminal, and rich markup in a payload is bytes the
+    model pays for."""
     sess = rep.get("session") or "?"
     if rep.get("session_source") == "latest":
         sess = f"{sess} {NEWEST_RING_LABEL}"
     ss = rep.get("savestate")
+    whole = bool(rep.get("whole"))
     head = [f"recall-state · session {sess} ({rep.get('events', 0)} STM events)"]
     if ss:
         head.append(f"handoff {ss['id']} {ss['path']}")
     else:
         head.append("no prior save-state handoff found")
+    if rep.get("source") in SOURCE_RULES:
+        head.append(SOURCE_RULES[rep["source"]])
+    if whole:
+        head.append(LIST_AGENTS_LINE)
     blocks = ["\n".join(head) + "\n"]
+    goal = []
     goal_text = active_goal_report_line(ss.get("active_goal"), ss["id"]) if ss else None
     if goal_text:
-        # R6 (L198): second, right after the head, so a byte budget keeps it before the excerpt.
-        blocks.append(goal_text + "\n")
+        # R6 (L198): right after the head, so a byte budget keeps it before the excerpt.
+        goal.append(goal_text)
+    sg = rep.get("status_goal") if whole else None
+    if sg:
+        if sg.get("state") == "read":
+            goal.append(f"status file {sg['path']}, its {{#active-goal}} block:")
+            goal.append(sg["text"].rstrip("\n"))
+            if sg.get("cut"):
+                goal.append(f"… the block is {sg['bytes']:,} B; cut at {GOAL_BLOCK_MAX_BYTES:,} B "
+                            f"({sg['cut']:,} B omitted): read {sg['path']} for the rest.")
+            goal.append(f"restore: re-issue `{sg['restore']}`" if sg.get("restore")
+                        else "restore: the block names no `/goal` command")
+        else:
+            goal.append(sg.get("note") or "status file: none")
+    if goal:
+        blocks.append("\n".join(goal) + "\n")
     # bug-318 part 3 + Q141 / L367: the agents section after the goal, inside the byte fit: the
     # launch ledger's open launches, then the save-state's transcript-parse lines it lacks.
     agents = agents_in_flight_text(rep.get("agent_ledger"),
                                    ss.get("agents_in_flight") if ss else None)
     if agents:
         blocks.append(agents)
-    if ss and ss.get("body"):
-        excerpt = "\n".join(str(ss["body"]).splitlines()[:handoff_lines])
-        blocks.append(excerpt.rstrip("\n") + "\n")
-    anomalies = rep.get("anomalies") or []
-    if anomalies:
-        blocks.append("anomalies\n" + "".join(f"  ! {a}\n" for a in anomalies))
     git = rep.get("git") or {}
     gl = [f"git branch {git.get('branch') or '?'} · HEAD {git.get('head') or '?'}"]
     if git.get("ahead_base"):
@@ -1285,11 +1335,46 @@ def recall_state_blocks(rep: dict, *, handoff_lines: int = 24,
     state = (f"running pid={d.get('pid')}" if d.get("running")
              else (f"busy pid {d.get('pid')}" if d.get("busy")
                    else (f"stale pid {d.get('pid')}" if d.get("pid") else "not running")))
-    blocks.append(f"daemon {state}\n")
+    vs = rep.get("versions") if whole else None
+    if vs:
+        dv = vs.get("daemon") or {}
+        if d.get("running"):
+            state += (f" ({dv['note']})" if dv.get("note")
+                      else _version_note(dv.get("version"), vs["rmx"]))
+        hv = vs.get("hub") or {}
+        hub = (f"hub running pid={hv.get('pid')}" + _version_note(hv.get("version"), vs["rmx"])
+               if hv.get("running") else f"hub not running ({hv.get('note') or 'no answer'})")
+        blocks.append(f"daemon {state}\n{hub}\n")
+    else:
+        blocks.append(f"daemon {state}\n")
+    br = rep.get("bridge") if whole else None
+    if br is not None:
+        if br.get("job"):
+            from refmatrix import agent_ledger
+            line = (f"memory bridge: newest as-memory job {br['job']} {br.get('status')}"
+                    + (f" ({br['error']})" if br.get("error") else "")
+                    + (f", ended {agent_ledger.iso(br['ended'])}" if br.get("ended")
+                       else f", started {agent_ledger.iso(br.get('started'))}")
+                    + f"; {br.get('modified', 0)} memory file(s) modified after it"
+                    + (f" ({br['unreadable']} unreadable)" if br.get("unreadable") else ""))
+        else:
+            line = f"memory bridge: {br.get('note')}"
+        blocks.append(line + "\n")
+    anomalies = rep.get("anomalies") or []
+    if anomalies:
+        blocks.append("anomalies\n" + "".join(f"  ! {a}\n" for a in anomalies))
+    if ss and ss.get("body"):
+        excerpt = "\n".join(str(ss["body"]).splitlines()[:handoff_lines])
+        blocks.append(excerpt.rstrip("\n") + "\n")
+    pk = rep.get("pack") if whole else None
+    if pk is not None:
+        blocks.append(pk["text"] if pk.get("text") else f"memories: {pk.get('error')}\n")
     recents = rep.get("recent_memories") or []
     if recents:
         blocks.append("recent memories\n" + "".join(
             f"  {mid} — {title}\n" for mid, title in recents[:recent_limit]))
+    if whole and rep.get("focus_text"):
+        blocks.append(rep["focus_text"])
     if rep.get("stm_digest"):
         # bug-318: the digest as one block per `## ` section, the sections a byte budget cuts
         # FIRST last (touched files, then milestones), so a cut drops them and not the whole digest.
@@ -1340,7 +1425,10 @@ HANDOFFS_DIR = "handoffs"
 # The handoff ledger (writes, pulls, stand-downs, reaps). Not `*events.jsonl`: that name family
 # is reserved for recall items (21.1 AC-9: one recall sink, named in telemetry.py only).
 HANDOFF_LEDGER = "ledger.jsonl"
-POINTER_MAX_BYTES = 1024        # the SessionStart pointer block (RED's contract)
+# The SessionStart pointer block: the `recall_state` channel's 9,000 B since task 1k D10 (was
+# 1,024 B; the source-rule line, a bridge cause and the goal lines ride it now). In practice it is
+# ~0.5 KB: the path, its bytes, the read rule, the source rule.
+POINTER_MAX_BYTES = 9_000
 PRECOMPACT_MAX_BYTES = 1000     # the PreCompact instruction (RED's contract; 3 lines at most)
 FALLBACK_HEAD_MAX_BYTES = 500   # the "could not be written" line above the inline fallback
 GATE_EXPIRY_S = 24 * 3600       # an unread handoff older than this stands its gate down
@@ -1778,7 +1866,7 @@ def _agents_block_lines(r: dict) -> "list[str]":
 # budget"): about what bug-318 part 3's 12 transcript-parse lines took. Rows that do not fit are
 # dropped oldest first and counted in a cut line, so the 9,000 B inline fallback keeps the blocks
 # after it.
-AGENTS_SECTION_MAX_BYTES = 5_000
+AGENTS_SECTION_MAX_BYTES = 7_000      # task 1k D9 3 (was 5,000: a row gained its work line)
 _SAVED_AGENT_LINE = re.compile(r"^- .*\(`([^`]*)`\) launched ")
 _LEDGER_KIND = {"async_launched": "background", "teammate_spawned": "teammate"}
 
@@ -1813,7 +1901,8 @@ def _ledger_agent_lines(a: dict) -> "list[str]":
             f"{_activity_text(a.get('activity') or {})}")
     paths = (f"  brief `{a.get('brief') or '-'}` · clone `{a.get('clone') or '-'}` · "
              f"transcript `{a.get('agent_transcript') or '?'}`")
-    return [head, paths]
+    # task 1k D9 3: the whole report's clone facts and class (`annotate_agents`).
+    return [head, paths] + ([_agent_work_line(a)] if a.get("class") else [])
 
 
 def agents_in_flight_text(view: "dict | None", saved: "str | None") -> "str | None":
@@ -1966,6 +2055,15 @@ def reap_handoffs(root: Path, *, keep: "Path | None" = None) -> dict:
                                         f"was written (past the {GATE_EXPIRY_S // 3600} h expiry)")
             out["gates"] += 1
     keep_s = str(keep) if keep else None
+    # task 1k D5: a session's nudge markers go once they are a week old, like its file.
+    for f in sorted([*d.glob("*.nudged"), *d.glob("*.point")]):
+        try:
+            if now - f.stat().st_mtime > HANDOFF_KEEP_S:
+                f.unlink()
+                out["files"] += 1
+        except OSError as e:
+            out["errors"] += 1
+            _say(f"rmx handoff: could not reap {f}: {type(e).__name__}: {e}")
     for f in sorted(d.glob("*.txt")):
         if keep_s and str(f) == keep_s:
             continue
@@ -1995,10 +2093,15 @@ def reap_handoffs(root: Path, *, keep: "Path | None" = None) -> dict:
     return out
 
 
-def handoff_pointer(written: dict, *, source: str, savestate: "dict | None") -> str:
-    """The block SessionStart(compact|clear) injects instead of the report: the file's
+def handoff_pointer(written: dict, *, source: str, savestate: "dict | None",
+                    bridge_cause: "str | None" = None,
+                    max_bytes: "int | None" = None) -> str:
+    """The block SessionStart(compact|clear|resume) injects instead of the report: the file's
     absolute path, its byte count, "read it before any other action; it is the authoritative
-    state", and the R6 goal lines; at most `POINTER_MAX_BYTES`."""
+    state", the source rule (task 1k D9 1: continue after compaction; report and wait after a
+    clear or a resume), the PreCompact bridge's refusal cause when there was one (D2), and the
+    R6 goal lines; at most `max_bytes` (`POINTER_MAX_BYTES`, D10)."""
+    cap = int(max_bytes or POINTER_MAX_BYTES)
     when = {"compact": "compaction", "clear": "/clear"}.get(source, source or "session start")
     path, n = written["path"], written["bytes"]
     lines = [f"Handoff after {when}: the full recall-state report is in {path} ({n} B)."]
@@ -2009,11 +2112,18 @@ def handoff_pointer(written: dict, *, source: str, savestate: "dict | None") -> 
     else:
         lines.append(f"Read {path} before any other action: it is the authoritative state; "
                      f"every other tool call is denied until it is read.")
-    room = POINTER_MAX_BYTES - _nbytes("\n".join(lines) + "\n") - 1
+    if source in SOURCE_RULES:
+        lines.append(SOURCE_RULES[source])
+    if bridge_cause:
+        lines.append(_clip(" ".join(f"The memory bridge PreCompact starts was refused: "
+                                    f"{bridge_cause}; the save-state file is on disk, and the "
+                                    f"next catch-up or `rmx ingest-gmd --as-memory` brings it "
+                                    f"into the store.".split()), 700))
+    room = cap - _nbytes("\n".join(lines) + "\n") - 1
     if savestate:
         lines.extend(goal_pointer_lines(savestate.get("active_goal"), savestate.get("id") or "?",
                                         max_bytes=room))
-    return _clip("\n".join(lines) + "\n", POINTER_MAX_BYTES)
+    return _clip("\n".join(lines) + "\n", cap)
 
 
 def handoff_fallback(reason: str, fitted: str) -> str:
@@ -2249,6 +2359,7 @@ def handoff_events(root: Path, *, since: "str | None" = None) -> dict:
     `seconds` is from the write (the session's start) to the Read. Unreadable lines are
     counted, never skipped silently."""
     out: dict = {"written": [], "pulls": [], "stand_downs": [], "reaps": [],
+                 "precompact_bridge": [],
                  "precompact": {"saves": 0, "save_failures": 0, "commits_deferred": 0,
                                 "commits_deferred_by_bound": 0},
                  # L204's no-go signal: one row per PreCompact store commit deferred by the
@@ -2269,7 +2380,9 @@ def handoff_events(root: Path, *, since: "str | None" = None) -> dict:
     keys = {"write": ("written", ("session", "path", "bytes", "source", "gate_error")),
             "pull": ("pulls", ("session", "path", "bytes", "seconds")),
             "stand_down": ("stand_downs", ("session", "path", "reason")),
-            "reap": ("reaps", ("gates", "files", "rows", "errors"))}
+            "reap": ("reaps", ("gates", "files", "rows", "errors")),
+            # task 1k D1/D2: PreCompact's bridge starts, a job id or a refusal's cause.
+            PRECOMPACT_BRIDGE_EVENT: ("precompact_bridge", ("session", "job", "cause"))}
     for row in rows:
         if row.get("event") not in (*keys, "precompact"):
             out["unreadable_lines"] += 1
@@ -2338,3 +2451,695 @@ def precompact_instruction(root: Path, session: "str | None", *, memdir: Path,
     if _nbytes(text) > PRECOMPACT_MAX_BYTES:
         text = compose(False)
     return _clip(text, PRECOMPACT_MAX_BYTES)
+
+
+# ==== task 1k: the whole save-state and the whole recall-state at compaction (L393-L397) =======
+#
+# The user, 2026-11-30 (L393-L395): compaction gets what /save-state and /recall-state give a
+# /clear. Spec `workflow/plans/task-1k-compaction-save-state.md` (approved L397):
+# - D1/D2: PreCompact starts the memory bridge as a detached daemon job after the save (the
+#   bridge takes 14-93 s, so it finishes after compaction); a refused start is said on stderr,
+#   counted, recorded here (`record_precompact_bridge`) and named in the next pointer.
+# - D3-D6: `rmx handoff nudge` tells the lead to run /save-state (no commit, no deploy) once
+#   the context passes 85% of the way to the auto-compact point, while a save can still run.
+# - D7-D10: `recall-state --handoff` on compact, clear AND resume writes the whole recall-state:
+#   the session-start pack and the focus context folded in, the status file's goal block, the
+#   agents classified from their clones, the daemon and hub versions, the bridge's lag.
+
+# ---- D3-D6: the early save-state nudge ------------------------------------------------------
+
+# D4: the context window W by model id (one row, risk 4). A model id ending in `[1m]` is the 1M
+# window whatever its name. Any other model is `nudge-off`: said once per session, counted.
+CONTEXT_WINDOWS: "dict[str, int]" = {"claude-opus-5-5": 1_000_000}
+ONE_M_SUFFIX = "[1m]"
+ONE_M_WINDOW = 1_000_000
+AUTOCOMPACT_PCT_ENV = "CLAUDE_AUTOCOMPACT_PCT_OVERRIDE"
+# The tokens Claude Code holds back from the window before its auto-compact percentage applies
+# (`workflow/measurements/1k-compaction-evidence.md` #point: at pct 70 the boundaries' preTokens
+# sat at 0.70 x (W - 20,000) within 0.1-1%).
+AUTOCOMPACT_RESERVE_TOKENS = 20_000
+NUDGE_SHARE_PCT = 85                  # the nudge fires at 85% of the point (L396 (1))
+NUDGE_TAIL_BYTES = 256 * 1024         # the first transcript tail window read for the usage row
+NUDGE_TAIL_MAX_BYTES = 4 * 1024 * 1024
+SYNTHETIC_MODEL = "<synthetic>"       # Claude Code's own rows (all-zero usage): never the usage
+
+
+def context_window(model: "str | None") -> "int | None":
+    """W for `model` (D4), or None when the table does not know it."""
+    if not model:
+        return None
+    m = str(model)
+    if m.endswith(ONE_M_SUFFIX):
+        return ONE_M_WINDOW
+    return CONTEXT_WINDOWS.get(m)
+
+
+def nudge_point(model: "str | None", pct_raw: "str | None") -> dict:
+    """The nudge threshold T for `model` under the `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE` value
+    `pct_raw` (D4, L396 (1)), as the `.point` marker records it:
+
+    - override set: P = floor(pct/100 x (W - 20,000)), the auto-compact point; T = floor(0.85 x
+      P's fraction), computed exactly (no float rounding at the boundary);
+    - no override: T = floor(0.85 x W); P = W (Claude Code's default point is not modelled:
+      risk 4);
+    - an unknown window, or an override that is not a percentage in (0, 100]: `state: off`
+      with the reason.
+    """
+    from fractions import Fraction
+    w = context_window(model)
+    if w is None:
+        return {"state": "off", "model": model,
+                "why": f"no context window is known for model {model!r} (the table holds "
+                       f"{', '.join(sorted(CONTEXT_WINDOWS))} and any `{ONE_M_SUFFIX}` id)"}
+    raw = (pct_raw or "").strip()
+    if raw:
+        try:
+            pct = Fraction(raw)
+        except (ValueError, ZeroDivisionError):
+            pct = None
+        if pct is None or not 0 < pct <= 100:
+            return {"state": "off", "model": model,
+                    "why": f"{AUTOCOMPACT_PCT_ENV}={raw!r} is not a percentage in (0, 100]"}
+        span = w - AUTOCOMPACT_RESERVE_TOKENS
+        p = int(pct * span / 100)
+        t = int(Fraction(NUDGE_SHARE_PCT, 100) * pct * span / 100)
+        return {"state": "on", "model": model, "w": w, "p": p, "t": t,
+                "rule": f"{AUTOCOMPACT_PCT_ENV}={raw}: T = {NUDGE_SHARE_PCT}% of the "
+                        f"auto-compact point P = {raw}% of (W - {AUTOCOMPACT_RESERVE_TOKENS:,})"}
+    t = int(Fraction(NUDGE_SHARE_PCT, 100) * w)
+    return {"state": "on", "model": model, "w": w, "p": w, "t": t,
+            "rule": f"no {AUTOCOMPACT_PCT_ENV}: T = {NUDGE_SHARE_PCT}% of the {w:,}-token "
+                    f"window"}
+
+
+def _usage_tokens(rec: dict) -> "tuple[int, str] | None":
+    """(input + cache creation + cache read, model) of a main-chain assistant row that carries
+    usage (evidence #usage), or None for any other record (a `<synthetic>` row, a sidechain)."""
+    if rec.get("type") != "assistant" or rec.get("isSidechain"):
+        return None
+    msg = rec.get("message")
+    if not isinstance(msg, dict) or msg.get("model") == SYNTHETIC_MODEL:
+        return None
+    u = msg.get("usage")
+    if not isinstance(u, dict):
+        return None
+    try:
+        n = sum(int(u.get(k) or 0) for k in ("input_tokens", "cache_creation_input_tokens",
+                                             "cache_read_input_tokens"))
+    except (TypeError, ValueError):
+        return None
+    return n, str(msg.get("model") or rec.get("requestedModel") or "")
+
+
+def transcript_usage(transcript: "str | Path | None") -> dict:
+    """The context in use: the NEWEST main-chain assistant row's usage in the transcript's tail
+    (widening to `NUDGE_TAIL_MAX_BYTES` until one is found). `{"state": "read", "tokens",
+    "model"}`; `{"state": "none"}` when the file holds no usage row yet; `{"state":
+    "unreadable", "note"}` when it is missing, cannot be read, or holds no JSON line at all.
+    Lines that are not JSON are counted in `unparsable`, never dropped silently."""
+    if not transcript:
+        return {"state": "unreadable", "note": "the hook envelope names no transcript_path"}
+    p = Path(str(transcript))
+    try:
+        size = p.stat().st_size
+        window = NUDGE_TAIL_BYTES
+        with open(p, "rb") as f:
+            while True:
+                start = max(0, size - window)
+                f.seek(start)
+                lines = f.read(size - start).split(b"\n")
+                if start > 0:
+                    lines = lines[1:]          # the window began inside a line
+                parsed = bad = 0
+                found = None
+                for ln in reversed(lines):
+                    if not ln.strip():
+                        continue
+                    try:
+                        rec = json.loads(ln)
+                    except (ValueError, RecursionError):
+                        bad += 1
+                        continue
+                    parsed += 1
+                    if isinstance(rec, dict) and found is None:
+                        found = _usage_tokens(rec)
+                        if found is not None:
+                            break
+                if found is not None or start == 0 or window >= NUDGE_TAIL_MAX_BYTES:
+                    break
+                window *= 4
+    except OSError as e:
+        return {"state": "unreadable",
+                "note": f"the transcript {p} could not be read ({type(e).__name__}: "
+                        f"{e.strerror or e})"}
+    if found is not None:
+        return {"state": "read", "tokens": found[0], "model": found[1], "unparsable": bad}
+    if parsed == 0 and bad:
+        return {"state": "unreadable",
+                "note": f"the transcript {p} holds no JSON line ({bad} line(s) read)"}
+    return {"state": "none", "unparsable": bad}
+
+
+def nudge_line(tokens: int, point: dict) -> str:
+    """D6: the one line (at most the `compaction_nudge` channel's bytes) naming N and the
+    point P, and saying how to save: now, no commit, no deploy."""
+    from refmatrix import hook_budget
+    if point.get("p") != point.get("w"):
+        where = (f"85% of the way to auto-compaction at {point['p']:,} tokens "
+                 f"({AUTOCOMPACT_PCT_ENV}, window {point['w']:,})")
+    else:
+        where = f"85% of the {point['w']:,}-token context window"
+    line = (f"rmx: context at {tokens:,} tokens, past {where}: run /save-state now as a "
+            f"triggered run, no commit and no deploy (skip steps 1 and 4, no --commit).")
+    return _clip(line, hook_budget.resolve("compaction_nudge", None))
+
+
+def _read_json_marker(p: Path) -> "dict | None":
+    try:
+        v = json.loads(p.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError):
+        return None                          # rewritten below; an unreadable marker is redone
+    return v if isinstance(v, dict) else None
+
+
+def _write_marker(p: Path, data: dict) -> None:
+    """Write a marker atomically (temp file, `os.replace`): the shell fast path may read it
+    while it is written."""
+    p.parent.mkdir(parents=True, exist_ok=True)
+    tmp = p.with_name(f".{p.name}.{os.getpid()}.tmp")
+    try:
+        tmp.write_text(json.dumps(data) + "\n", encoding="utf-8")
+        os.replace(tmp, p)
+    except OSError:
+        tmp.unlink(missing_ok=True)
+        raise
+
+
+def nudge(root: Path, envelope: dict) -> "tuple[str | None, str | None]":
+    """`rmx handoff nudge` (D3-D5): `(line, problem)`. The line is said once per crossing of T
+    (the `.nudged` marker; main-thread PreCompact removes it, `reset_nudge`); `problem` is the
+    ONE stderr line of a failure the caller counts (exit 1 through `hooks._counted`):
+
+    - `nudge-off: …` once per session, when no window is known for the model (the `.point`
+      marker then says `off`, so the shell fast path answers every later call);
+    - `nudge: …` when the transcript is missing or holds no JSON (no line, no marker).
+
+    A subagent's call (`agent_id`) gives nothing and writes nothing (bug-307's rule)."""
+    if is_subagent(envelope):
+        return None, None
+    session = envelope.get("session_id")
+    if not session:
+        return None, "nudge: the hook envelope carries no session_id"
+    session = str(session)
+    nudged = _marker_path(root, session, "nudged")
+    pmark = _marker_path(root, session, "point")
+    if nudged.exists():
+        return None, None
+    point = _read_json_marker(pmark)
+    if point and point.get("state") == "off":
+        return None, None
+    u = transcript_usage(envelope.get("transcript_path"))
+    if u["state"] == "unreadable":
+        return None, f"nudge: no context usage read: {u['note']}"
+    if u["state"] != "read":
+        return None, None                    # no assistant row yet: nothing to measure
+    if not point or point.get("model") != u["model"]:
+        point = nudge_point(u["model"], os.environ.get(AUTOCOMPACT_PCT_ENV))
+        try:
+            _write_marker(pmark, {**point, "session": session, "ts": _now_ts()})
+        except OSError as e:
+            return None, (f"nudge: the point marker {pmark} could not be written "
+                          f"({type(e).__name__}: {e})")
+        if point["state"] == "off":
+            return None, f"nudge-off: {point['why']}; no compaction nudge this session"
+    if u["tokens"] < int(point["t"]):
+        return None, None
+    line = nudge_line(u["tokens"], point)
+    try:
+        _write_marker(nudged, {"session": session, "tokens": u["tokens"], "t": point["t"],
+                               "ts": _now_ts()})
+    except OSError as e:
+        return line, (f"nudge: the line was given but its marker {nudged} could not be written "
+                      f"({type(e).__name__}: {e}), so it may repeat")
+    return line, None
+
+
+def reset_nudge(root: Path, session: str) -> "str | None":
+    """Main-thread PreCompact (D5): a new crossing starts, so `.nudged` and `.point` go. Returns
+    the one line saying a marker could not be removed, else None."""
+    for kind in ("nudged", "point"):
+        p = _marker_path(root, session, kind)
+        try:
+            p.unlink(missing_ok=True)
+        except OSError as e:
+            return (f"the nudge marker {p} could not be removed ({type(e).__name__}: {e}); "
+                    f"the nudge stays silent until it is")
+    return None
+
+
+# ---- D1/D2: the bridge PreCompact starts ----------------------------------------------------
+
+PRECOMPACT_BRIDGE_EVENT = "precompact_bridge"
+
+
+def record_precompact_bridge(root: Path, session: "str | None", *, job: "str | None",
+                             cause: "str | None") -> None:
+    """One handoffs-ledger row per PreCompact bridge start (D2): the job id it started, or the
+    `cause` it was refused for. `last_bridge_refusal` reads it for the next pointer."""
+    row = {"event": PRECOMPACT_BRIDGE_EVENT, "session": str(session or "")}
+    if job:
+        row["job"] = job
+    if cause:
+        row["cause"] = " ".join(str(cause).split())[:300]
+    _record_event(root, row)
+
+
+def last_bridge_refusal(root: Path, session: str) -> "str | None":
+    """The cause of the session's newest PreCompact bridge start when that start was refused
+    and no handoff has been written for the session since (D2: the post-compaction pointer
+    names it once), else None."""
+    from refmatrix import jsonl_ledger
+    p = handoffs_dir(root) / HANDOFF_LEDGER
+    if not p.is_file():
+        return None
+    try:
+        rows, _bad = jsonl_ledger.read(p)
+    except OSError as e:
+        return f"the handoffs ledger {p} could not be read ({type(e).__name__}: {e})"
+    for row in reversed(rows):
+        if str(row.get("session")) != str(session):
+            continue
+        if row.get("event") == "write":
+            return None
+        if row.get("event") == PRECOMPACT_BRIDGE_EVENT:
+            return row.get("cause") or None
+    return None
+
+
+def last_handoff_source(root: Path, session: "str | None") -> "str | None":
+    """The source (`compact`, `clear`, `resume`) of the session's newest handoff write, from
+    the handoffs ledger: what a later `rmx recall-state` for that session says in its head, so
+    a re-run says what the handoff said. None when the session was never handed off."""
+    from refmatrix import jsonl_ledger
+    p = handoffs_dir(root) / HANDOFF_LEDGER
+    if not session or not p.is_file():
+        return None
+    try:
+        rows, _bad = jsonl_ledger.read(p)
+    except OSError:
+        return None
+    for row in reversed(rows):
+        if row.get("event") == "write" and str(row.get("session")) == str(session):
+            return str(row.get("source") or "") or None
+    return None
+
+
+# ---- D7-D10: the whole recall-state ---------------------------------------------------------
+
+# D9 1 (L395): what the session does after reading the handoff, by SessionStart source; the
+# file's head and the pointer say the same line.
+SOURCE_RULES: "dict[str, str]" = {
+    "compact": "After compaction: continue the task in progress from this handoff.",
+    "clear": "After /clear: report this state to the user, then wait for direction.",
+    "resume": "After resume: report this state to the user, then wait for direction.",
+}
+LIST_AGENTS_LINE = ("Agents: run ListAgents before acting on the agents block; it is the one "
+                    "live view, and what it shows overrides any LIVE class below.")
+# D9 2: the status file the goal block is read from, first that exists.
+STATUS_FILES = ("handoff.md", "workflow/STATUS.md")
+GOAL_BLOCK_MAX_BYTES = 8_000
+# D9 3: each git call on an agent's clone, and the whole agents block's git reads.
+AGENT_GIT_TIMEOUT_S = 2.0
+AGENT_BLOCK_BUDGET_S = 10.0
+LIVE_WINDOW_S = 600           # a transcript written this recently is LIVE
+AGENT_CLASSES = ("LIVE", "DONE", "PARTIAL", "NOT-STARTED")
+FOCUS_TOP = 15                # D9 10: the focus graph's rows (the retired resume entry's N)
+# D9 10: the focus block's bound, the retired `focus_context` hook channel's 1,500 B; also
+# `rmx focus context`'s default `--max-bytes`.
+FOCUS_BLOCK_MAX_BYTES = 1_500
+# D8: the session-start pack folded into the file, the SAME argv as the generated startup entry
+# (`hooks._claude_hook_block` renders this tuple), run as a child of this interpreter.
+SESSION_START_PACK_ARGV = ("memory", "recall", "--session-start", "--k", "12", "--scope",
+                           "both", "--pack", "--timeout", "10")
+SESSION_START_PACK_DEADLINE_S = 25.0
+
+
+def status_goal(repo: Path) -> dict:
+    """D9 2: the `{#active-goal}` block of the project's status file (`STATUS_FILES`, the
+    first that exists), verbatim from its heading to the next heading of the same or a higher
+    level, cut at `GOAL_BLOCK_MAX_BYTES` on a line boundary with the cut named, and its restore
+    command (the first `/goal …` in backticks). `{"state": "read", "path", "text", "cut",
+    "bytes", "restore"}`, `{"state": "none", "note"}` with no status file or no block, or
+    `{"state": "unreadable", "note"}`."""
+    path = next((Path(repo) / f for f in STATUS_FILES if (Path(repo) / f).is_file()), None)
+    if path is None:
+        return {"state": "none",
+                "note": f"status file: none (no {' or '.join(STATUS_FILES)} in {repo})"}
+    try:
+        text = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as e:
+        return {"state": "unreadable",
+                "note": f"status file {path} could not be read ({type(e).__name__}: {e})"}
+    lines = text.splitlines(keepends=True)
+    start = level = None
+    for i, ln in enumerate(lines):
+        m = re.match(r"(#{1,6}) ", ln)
+        if m and "{#active-goal}" in ln:
+            start, level = i, len(m.group(1))
+            break
+    if start is None:
+        return {"state": "none",
+                "note": f"status file {path} has no {{#active-goal}} block (no active goal "
+                        f"recorded there)"}
+    end = len(lines)
+    for j in range(start + 1, len(lines)):
+        m = re.match(r"(#{1,6}) ", lines[j])
+        if m and len(m.group(1)) <= level:
+            end = j
+            break
+    block = lines[start:end]
+    while block and not block[-1].strip():
+        block.pop()
+    whole = "".join(block)
+    m = re.search(r"`(/goal [^`\n]+)`", whole)
+    out = {"state": "read", "path": str(path), "bytes": _nbytes(whole),
+           "restore": m.group(1) if m else None, "cut": 0}
+    if _nbytes(whole) <= GOAL_BLOCK_MAX_BYTES:
+        out["text"] = whole
+        return out
+    kept, used = [], 0
+    for ln in block:
+        if used + _nbytes(ln) > GOAL_BLOCK_MAX_BYTES:
+            break
+        kept.append(ln)
+        used += _nbytes(ln)
+    out["text"] = "".join(kept)
+    out["cut"] = _nbytes(whole) - used
+    return out
+
+
+def _version_tuple(v: "str | None") -> "tuple[int, ...] | None":
+    nums = re.findall(r"\d+", str(v or ""))
+    return tuple(int(x) for x in nums[:4]) if nums else None
+
+
+def _version_note(theirs: "str | None", ours: str) -> str:
+    """`, as this rmx` / `, this rmx X: restart pending` (behind) / `, this rmx X` (other)."""
+    if not theirs:
+        return f", version unknown (this rmx {ours})"
+    if theirs == ours:
+        return f" · version {theirs}, as this rmx"
+    a, b = _version_tuple(theirs), _version_tuple(ours)
+    if a is not None and b is not None and a < b:
+        return f" · version {theirs}, this rmx {ours}: restart pending"
+    return f" · version {theirs}, this rmx {ours}"
+
+
+def versions_state(root: Path, daemon_info: dict) -> dict:
+    """D9 5: the daemon's and the hub's state and version against this process's own `rmx`
+    version. The daemon's version comes from its `ping` (the code that process imported); the
+    hub's from `hub_info`. Each failure is a cause in its line, never raised."""
+    import refmatrix
+    from refmatrix import daemon as daemon_mod
+    ours = str(getattr(refmatrix, "__version__", "?"))
+    d: dict = {}
+    if daemon_info.get("running"):
+        try:
+            r = daemon_mod.call(root, "ping", {}, timeout=1.0, retries=0)
+            res = r.get("result") if isinstance(r, dict) and r.get("ok") else None
+            d["version"] = (res or {}).get("version") if isinstance(res, dict) else None
+            if res is None:
+                d["note"] = f"its ping answered {str(r)[:120]}"
+        except Exception as e:  # noqa: BLE001 -- said in the daemon line
+            d["note"] = f"its ping failed ({type(e).__name__}: {e})"
+    from refmatrix import hub as hub_mod
+    h: dict = {"running": False}
+    sp = hub_mod.hub_sock_path()
+    if not sp.exists():
+        h["note"] = f"no hub socket at {sp}"
+    else:
+        try:
+            r = hub_mod.rpc("hub_info", timeout=1.0)
+            if r.get("ok"):
+                res = r.get("result") or {}
+                h.update(running=True, pid=res.get("pid"), version=res.get("version"))
+            else:
+                h["note"] = f"its socket answered {str(r.get('error'))[:120]}"
+        except Exception as e:  # noqa: BLE001 -- said in the hub line
+            h["note"] = f"its socket {sp} did not answer ({type(e).__name__}: {e})"
+    return {"rmx": ours, "daemon": d, "hub": h}
+
+
+def bridge_state(root: Path, memdir: Path, daemon_up: bool) -> dict:
+    """D9 6: the newest as-memory ingest job the daemon knows (`ingest_gmd_status`) and how many
+    memory files were modified after it, i.e. what the next bridge still has to bring in. A
+    daemon that is down, or a status op that fails, is the block's cause line."""
+    from refmatrix import daemon as daemon_mod
+    if not daemon_up:
+        return {"note": "the daemon is not running, so no bridge job can be read; the next "
+                        "SessionStart catch-up or `rmx ingest-gmd --as-memory` brings the "
+                        "memory files in"}
+    try:
+        r = daemon_mod.call(root, "ingest_gmd_status", {}, timeout=2.0, retries=0)
+    except Exception as e:  # noqa: BLE001 -- said in the block
+        return {"note": f"could not read the daemon's ingest jobs ({type(e).__name__}: {e})"}
+    if not r.get("ok"):
+        return {"note": f"could not read the daemon's ingest jobs: {str(r.get('error'))[:200]}"}
+    jobs = [j for j in (r.get("result") or {}).get("jobs") or []
+            if isinstance(j, dict) and (j.get("args") or {}).get("as_memory")]
+    if not jobs:
+        return {"note": "no as-memory ingest job since the daemon started"}
+    job = max(jobs, key=lambda j: float(j.get("started_at") or 0))
+    since = float(job.get("ended_at") or job.get("started_at") or 0)
+    modified, unreadable = 0, 0
+    if memdir.is_dir():
+        for f in memdir.rglob("*.md"):
+            try:
+                if f.stat().st_mtime > since:
+                    modified += 1
+            except OSError:
+                unreadable += 1
+    return {"job": job.get("id"), "status": job.get("status"), "error": job.get("error"),
+            "ended": job.get("ended_at"), "started": job.get("started_at"),
+            "modified": modified, "unreadable": unreadable}
+
+
+def _clone_work(clone: str, deadline: float) -> dict:
+    """D9 3's git facts of one agent clone: branch, tip, commits since its trunk's merge-base
+    (`_ss_pick_trunk`'s walk), the newest of those commits' time, and the dirty path count;
+    each git call bounded by `AGENT_GIT_TIMEOUT_S`, all of them by the block's `deadline`."""
+    p = Path(clone)
+    if not p.is_dir():
+        return {"error": f"clone {clone} is missing (no such directory)"}
+    if time.monotonic() >= deadline:
+        return {"error": f"clone {clone} not read: the agents block's {AGENT_BLOCK_BUDGET_S:g} s "
+                         f"git budget is spent"}
+
+    def git(*args: str) -> "tuple[int | None, str, str]":
+        left = max(0.1, min(AGENT_GIT_TIMEOUT_S, deadline - time.monotonic()))
+        return _ss_git_run(p, *args, timeout=left)
+
+    args = ("status", "--porcelain=v2", "--branch")
+    rc, out, err = git(*args)
+    if rc != 0:
+        return {"error": _ss_git_failure(args, rc, out, err)}
+    branch, tip, dirty = "?", "", 0
+    for ln in out.splitlines():
+        if ln.startswith("# branch.head "):
+            branch = ln.split(" ", 2)[2]
+        elif ln.startswith("# branch.oid "):
+            tip = ln.split(" ", 2)[2]
+        elif ln and not ln.startswith("#"):
+            dirty += 1
+    facts: dict = {"trunk_errors": [], "trunk_info": ""}
+    base = _ss_pick_trunk(p, facts, timeout=max(0.1, min(AGENT_GIT_TIMEOUT_S,
+                                                         deadline - time.monotonic())))
+    work = {"branch": branch, "tip": tip[:7] if tip and tip != "(initial)" else "",
+            "dirty": dirty, "trunk": base}
+    if not base:
+        why = "; ".join(h + (f" ({d})" if d else "") for h, d in facts["trunk_errors"])
+        work["commits_error"] = why or f"no trunk resolves ({facts['trunk_info']})"
+        return work
+    args = ("log", "--format=%ct", f"{base}..HEAD")
+    rc, out, err = git(*args)
+    if rc != 0:
+        work["commits_error"] = _ss_git_failure(args, rc, out, err)
+        return work
+    stamps = [int(x) for x in out.split() if x.isdigit()]
+    work["commits"] = len(stamps)
+    work["last_commit"] = max(stamps) if stamps else None
+    return work
+
+
+def classify_agent(a: dict, work: dict, facts: dict, now: float) -> str:
+    """D9 3's class, computed (risk 5: `ListAgents` overrides LIVE):
+    LIVE = waiting on a call, or its transcript written within `LIVE_WINDOW_S` and not idle;
+    NOT-STARTED = no transcript, or no commits, a clean clone and no tool call;
+    DONE = not live, a message (SendMessage) after its last commit, and a clean clone when it
+    has one; else PARTIAL."""
+    act = a.get("activity") or {}
+    st = act.get("state")
+    if st == "waiting" or (st == "written" and act.get("mtime") is not None
+                           and now - float(act["mtime"]) <= LIVE_WINDOW_S):
+        return "LIVE"
+    has_clone = bool(a.get("clone"))
+    clean = work.get("dirty") == 0 if has_clone else True
+    commits = work.get("commits") if has_clone else 0
+    if st == "missing" or facts.get("state") == "missing":
+        return "NOT-STARTED"
+    if commits == 0 and clean and not facts.get("tool_calls"):
+        return "NOT-STARTED"
+    msg = facts.get("last_message")
+    last_commit = work.get("last_commit")
+    if msg and clean and "error" not in work and (last_commit is None or msg > last_commit):
+        return "DONE"
+    return "PARTIAL"
+
+
+def annotate_agents(view: "dict | None") -> None:
+    """D9 3: each open launch of the ledger view gets `work` (its clone's git facts) and `class`
+    (`classify_agent`), within the block's `AGENT_BLOCK_BUDGET_S`."""
+    from refmatrix import agent_ledger
+    if not view or view.get("state") != "read":
+        return
+    deadline = time.monotonic() + AGENT_BLOCK_BUDGET_S
+    now = agent_ledger.now()
+    for a in view.get("agents") or []:
+        work = _clone_work(str(a["clone"]), deadline) if a.get("clone") else {}
+        facts = agent_ledger.transcript_facts(a.get("agent_transcript"))
+        a["work"] = work
+        a["class"] = classify_agent(a, work, facts, now)
+        a["last_message"] = facts.get("last_message")
+        if facts.get("state") == "unreadable":
+            a["work"]["transcript_error"] = facts.get("error")
+
+
+def _agent_work_line(a: dict) -> str:
+    """The indented third line of an agent row (D9 3): commits, dirty, artifact, class."""
+    from refmatrix import agent_ledger
+    w = a.get("work") or {}
+    parts: "list[str]" = []
+    if not a.get("clone"):
+        parts.append("no clone recorded")
+    elif w.get("error"):
+        parts.append(w["error"])
+    else:
+        if w.get("commits_error"):
+            parts.append(f"commits not counted: {w['commits_error']}")
+        else:
+            n = w.get("commits", 0)
+            parts.append(f"{n} commit{'' if n == 1 else 's'} since {w.get('trunk')}")
+        parts.append("clean" if w.get("dirty") == 0 else f"{w.get('dirty')} dirty")
+    if a.get("clone") and not w.get("error") and w.get("commits"):
+        parts.append(f"{w.get('branch')}@{w.get('tip')}")
+    elif a.get("last_message"):
+        parts.append(f"last message {agent_ledger.iso(a['last_message'])}")
+    if w.get("transcript_error"):
+        parts.append(f"transcript unreadable ({w['transcript_error']})")
+    return f"  work: {', '.join(parts)} · {a.get('class') or '?'}"
+
+
+def session_start_pack(root: Path, session: "str | None" = None) -> dict:
+    """D8: the session-start pack, folded into the handoff file: the generated startup entry's
+    own command (`SESSION_START_PACK_ARGV`), run as a child of this interpreter on this store,
+    so the pack is the one the startup hook injects, built by the one implementation.
+    `{"text"}`, or `{"error"}` naming the exit and the child's last stderr line.
+
+    The child gets the report's session as `RMX_SESSION`: a hook's child has no session
+    pointer of its own, and resolving none recorded a `pointer-unresolved` row on every
+    handoff (seen 2026-11-30 building 1k: the next report's anomalies counted them)."""
+    env = dict(os.environ, REFMATRIX_ROOT=str(root))
+    if session:
+        env["RMX_SESSION"] = str(session)
+    argv = [sys.executable, "-m", "refmatrix.cli", *SESSION_START_PACK_ARGV]
+    try:
+        r = subprocess.run(argv, capture_output=True, text=True, env=env,
+                           cwd=str(Path(root).parent), timeout=SESSION_START_PACK_DEADLINE_S)
+    except subprocess.TimeoutExpired:
+        return {"error": f"the session-start pack did not finish within "
+                         f"{SESSION_START_PACK_DEADLINE_S:g} s"}
+    except OSError as e:
+        return {"error": f"the session-start pack could not run ({type(e).__name__}: {e})"}
+    last = next((ln.strip() for ln in reversed(r.stderr.splitlines()) if ln.strip()), "")
+    if r.returncode != 0:
+        return {"error": f"the session-start pack exited {r.returncode}"
+                         + (f": {last}" if last else "")}
+    if not r.stdout.strip():
+        return {"error": "the session-start pack printed nothing"
+                         + (f" ({last})" if last else "")}
+    return {"text": r.stdout if r.stdout.endswith("\n") else r.stdout + "\n"}
+
+
+def focus_context_lines(fres: dict, top: int) -> "list[str]":
+    """`rmx focus context`'s lines as rich markup, from the verb's `context` result (the ONE
+    renderer: the command prints them, the handoff file's focus block (D9 10) fits their plain
+    text). Empty when the graph has no node."""
+    from rich.markup import escape as _esc
+    g = fres["graph"]
+    nodes = _ss_clean_focus(g["nodes"], limit=top)
+    if not nodes:
+        return []
+    lines: list[str] = [
+        f"[bold]focus[/] · {g['events']} events · session {_esc(str(g['session']))}",
+        "[dim]L<n> = line in the full log; `rmx focus show <n>` for depth[/]",
+    ]
+    last_line: dict[str, int] = fres.get("last_line") or {}
+    dialogue = fres.get("dialogue") or []
+    if dialogue:
+        lines.append("[bold]intent[/] [dim](dialogue + reasoning)[/]")
+        _marks = {"input": "[magenta]▸[/]", "say": "[green]◂[/]", "reason": "[blue]✎[/]"}
+        for d in dialogue[-7:]:
+            k = d["kind"]
+            mark = _marks.get(k, " ")
+            dim = "" if k == "input" else "[dim]"
+            undim = "" if k == "input" else "[/]"
+            lines.append(f"  {mark} {dim}{_esc(d['terse'][:84])}{undim} [dim]L{d['line']}[/]")
+    gits = fres.get("milestones") or []
+    if gits:
+        lines.append("[bold]milestones[/] [dim](git)[/]")
+        for m in gits[-6:]:
+            lines.append(f"  [yellow]⎇[/] [dim]{_esc(m['terse'][:84])}[/] [dim]L{m['line']}[/]")
+    nbr: dict[str, list[tuple[float, str]]] = {}
+    for ed in g.get("edges", []):
+        a, b, w = ed["source"], ed["target"], ed["weight"]
+        if b.lower() not in _SS_FOCUS_NOISE:
+            nbr.setdefault(a, []).append((w, b))
+        if a.lower() not in _SS_FOCUS_NOISE:
+            nbr.setdefault(b, []).append((w, a))
+    lines.append("[bold]graph[/]")
+    for nd in nodes:
+        tops = sorted(nbr.get(nd["name"], []), reverse=True)[:3]
+        arrow = ("  [dim]→[/] " + ", ".join(_esc(n) for _, n in tops)) if tops else ""
+        ln = last_line.get(nd["name"])
+        lref = f"  [dim]L{ln}[/]" if ln else ""
+        lines.append(f"  {nd['weight']:>5.2f}  [cyan]{_esc(nd['name'])}[/] "
+                     f"[dim]{_esc(str(nd['kind']))} ×{nd['count']}[/]{arrow}{lref}")
+    return lines
+
+
+def fit_focus_lines(lines: "list[str]", cap: int) -> "tuple[str, int]":
+    """The markup lines as plain text fitted to `cap` UTF-8 bytes, whole lines in render order
+    with a one-line omitted trailer: (text, lines kept). One byte is held back for the newline
+    written after a trailer (2026-11-13: the cap is on what is printed)."""
+    from rich.text import Text as _Text
+    from refmatrix import hook_budget
+    plain = [_Text.from_markup(ln).plain + "\n" for ln in lines]
+    f = hook_budget.fit_blocks(plain, max(1, cap - 1),
+                               trailer=lambda n: f"+{n} line(s) omitted to fit {cap} B; "
+                                                 f"`rmx focus context --max-bytes N` for more")
+    text = f.text if f.text.endswith("\n") else f.text + "\n"
+    return text, f.kept
+
+
+def focus_block(s, *, top: int = FOCUS_TOP) -> str:
+    """D9 10: the session's focus context (`focus_context_lines`), at most the `focus_context`
+    channel's bytes; a graph with no node is its header and one line."""
+    from refmatrix import verbs
+    fres = verbs._focus_context(s, top=max(top * 3, 30))
+    lines = focus_context_lines(fres, top)
+    if not lines:
+        return (f"focus · {fres['graph'].get('events', 0)} events · session {s.session}\n"
+                f"  no focus yet\n")
+    return fit_focus_lines(lines, FOCUS_BLOCK_MAX_BYTES)[0]

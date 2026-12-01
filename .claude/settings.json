@@ -29,6 +29,15 @@
         ]
       },
       {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "export RMX_INVOCATION_SOURCE=hook PATH=\"$HOME/bin:$HOME/.local/bin:$PATH\"; export OBJC_DISABLE_INITIALIZE_FORK_SAFETY=YES; export TOKENIZERS_PARALLELISM=false; J=$(cat); ra='\"agent_id\"[[:space:]]*:[[:space:]]*\"[^\"]'; if [[ $J =~ $ra ]]; then exit 0; fi; rs='\"session_id\"[[:space:]]*:[[:space:]]*\"([A-Za-z0-9_-]+)\"'; if [[ $J =~ $rs ]]; then S=${BASH_REMATCH[1]}; if [ -e '/Users/tholley/claude_tools/refmatrix/.refmatrix/handoffs/'\"$S\".nudged ]; then exit 0; fi; P=; if [ -r '/Users/tholley/claude_tools/refmatrix/.refmatrix/handoffs/'\"$S\".point ]; then P=$(<'/Users/tholley/claude_tools/refmatrix/.refmatrix/handoffs/'\"$S\".point); fi; ro='\"state\"[[:space:]]*:[[:space:]]*\"off\"'; if [[ $P =~ $ro ]]; then exit 0; fi; rt='\"t\"[[:space:]]*:[[:space:]]*([0-9]+)'; rp='\"transcript_path\"[[:space:]]*:[[:space:]]*\"([^\"\\]+)\"'; if [[ $P =~ $rt ]]; then T=${BASH_REMATCH[1]}; if [[ $J =~ $rp ]] && [ -r \"${BASH_REMATCH[1]}\" ]; then U=$(tail -c 262144 \"${BASH_REMATCH[1]}\"); ru='.*\"usage\"[[:space:]]*:[[:space:]]*\\{[[:space:]]*\"input_tokens\"[[:space:]]*:[[:space:]]*([0-9]+)[[:space:]]*,[[:space:]]*\"cache_creation_input_tokens\"[[:space:]]*:[[:space:]]*([0-9]+)[[:space:]]*,[[:space:]]*\"cache_read_input_tokens\"[[:space:]]*:[[:space:]]*([0-9]+)'; if [[ $U != *'<synthetic>'* ]] && [[ $U =~ $ru ]] && [ $((BASH_REMATCH[1]+BASH_REMATCH[2]+BASH_REMATCH[3])) -lt \"$T\" ]; then exit 0; fi; fi; fi; fi; exec 3>&1; E=$( { printf '%s' \"$J\" | REFMATRIX_ROOT='/Users/tholley/claude_tools/refmatrix/.refmatrix' rmx handoff nudge ; } 2>&1 1>&3 3>&- ); s=$?; exec 3>&-; if [ -n \"$E\" ]; then printf '%s\\n' \"$E\" >&2; fi; if [ $s -ne 0 ]; then L=${E##*$'\\n'}; LC_ALL=C; L=${L:0:200}; case $L in *[$'\\xc0'-$'\\xf7']) L=${L%?};; *[$'\\xe0'-$'\\xf7'][$'\\x80'-$'\\xbf']) L=${L%??};; *[$'\\xf0'-$'\\xf7'][$'\\x80'-$'\\xbf'][$'\\x80'-$'\\xbf']) L=${L%???};; esac; B='\\'; Q='\"'; L=${L//\"$B\"/\"$B$B\"}; L=${L//\"$Q\"/\"$B$Q\"}; L=${L//$'\\t'/ }; L=${L//[[:cntrl:]]/}; if [ -d '/Users/tholley/claude_tools/refmatrix/.refmatrix' ]; then printf '{\"ts\": %s, \"hook\": \"handoff nudge\", \"kind\": \"handoff\", \"event\": \"PostToolUse\", \"exit\": %s, \"stderr\": \"%s\"}\\n' \"$(/bin/date +%s)\" \"$s\" \"$L\" >> '/Users/tholley/claude_tools/refmatrix/.refmatrix/hook_failures.jsonl'; else printf 'rmx handoff nudge: failed (exit %s); no store at /Users/tholley/claude_tools/refmatrix/.refmatrix counts it\\n' \"$s\" >&2; fi; fi; exit 0",
+            "timeout": 10
+          }
+        ]
+      },
+      {
         "matcher": "Edit|Write|MultiEdit|NotebookEdit",
         "hooks": [
           {
@@ -129,12 +138,17 @@
         ]
       },
       {
-        "matcher": "startup|resume|clear",
+        "matcher": "startup",
         "hooks": [
           {
             "type": "command",
             "command": "export RMX_INVOCATION_SOURCE=hook PATH=\"$HOME/bin:$HOME/.local/bin:$PATH\"; export OBJC_DISABLE_INITIALIZE_FORK_SAFETY=YES; export TOKENIZERS_PARALLELISM=false; rmx memory recall --session-start --k 12 --scope both --pack --timeout 10"
-          },
+          }
+        ]
+      },
+      {
+        "matcher": "startup|resume|clear",
+        "hooks": [
           {
             "type": "command",
             "command": "export RMX_INVOCATION_SOURCE=hook PATH=\"$HOME/bin:$HOME/.local/bin:$PATH\"; export OBJC_DISABLE_INITIALIZE_FORK_SAFETY=YES; export TOKENIZERS_PARALLELISM=false; rmx ingest-gmd --as-memory --detach '/Users/tholley/.claude/projects/-Users-tholley-claude-tools-refmatrix/memory'"
@@ -142,20 +156,11 @@
         ]
       },
       {
-        "matcher": "compact|clear",
+        "matcher": "compact|clear|resume",
         "hooks": [
           {
             "type": "command",
-            "command": "export RMX_INVOCATION_SOURCE=hook PATH=\"$HOME/bin:$HOME/.local/bin:$PATH\"; export OBJC_DISABLE_INITIALIZE_FORK_SAFETY=YES; export TOKENIZERS_PARALLELISM=false; rmx recall-state --handoff --max-bytes 9000"
-          }
-        ]
-      },
-      {
-        "matcher": "resume",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "export RMX_INVOCATION_SOURCE=hook PATH=\"$HOME/bin:$HOME/.local/bin:$PATH\"; export OBJC_DISABLE_INITIALIZE_FORK_SAFETY=YES; export TOKENIZERS_PARALLELISM=false; rmx focus context --top 15"
+            "command": "export RMX_INVOCATION_SOURCE=hook PATH=\"$HOME/bin:$HOME/.local/bin:$PATH\"; export OBJC_DISABLE_INITIALIZE_FORK_SAFETY=YES; export TOKENIZERS_PARALLELISM=false; rmx recall-state --handoff --max-bytes 9000 --focus-top 15"
           }
         ]
       },
@@ -204,6 +209,15 @@
           {
             "type": "command",
             "command": "export RMX_INVOCATION_SOURCE=hook PATH=\"$HOME/bin:$HOME/.local/bin:$PATH\"; export OBJC_DISABLE_INITIALIZE_FORK_SAFETY=YES; export TOKENIZERS_PARALLELISM=false; J=$(cat); re='\"session_id\"[[:space:]]*:[[:space:]]*\"([A-Za-z0-9_-]+)\"'; if [[ $J =~ $re ]] && [ ! -e '/Users/tholley/claude_tools/refmatrix/.refmatrix/handoffs/'\"${BASH_REMATCH[1]}\".gate ]; then exit 0; fi; printf '%s' \"$J\" | REFMATRIX_ROOT='/Users/tholley/claude_tools/refmatrix/.refmatrix' rmx handoff remind; s=$?; if [ $s -eq 2 ]; then exit 1; fi; exit $s"
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "export RMX_INVOCATION_SOURCE=hook PATH=\"$HOME/bin:$HOME/.local/bin:$PATH\"; export OBJC_DISABLE_INITIALIZE_FORK_SAFETY=YES; export TOKENIZERS_PARALLELISM=false; J=$(cat); ra='\"agent_id\"[[:space:]]*:[[:space:]]*\"[^\"]'; if [[ $J =~ $ra ]]; then exit 0; fi; rs='\"session_id\"[[:space:]]*:[[:space:]]*\"([A-Za-z0-9_-]+)\"'; if [[ $J =~ $rs ]]; then S=${BASH_REMATCH[1]}; if [ -e '/Users/tholley/claude_tools/refmatrix/.refmatrix/handoffs/'\"$S\".nudged ]; then exit 0; fi; P=; if [ -r '/Users/tholley/claude_tools/refmatrix/.refmatrix/handoffs/'\"$S\".point ]; then P=$(<'/Users/tholley/claude_tools/refmatrix/.refmatrix/handoffs/'\"$S\".point); fi; ro='\"state\"[[:space:]]*:[[:space:]]*\"off\"'; if [[ $P =~ $ro ]]; then exit 0; fi; rt='\"t\"[[:space:]]*:[[:space:]]*([0-9]+)'; rp='\"transcript_path\"[[:space:]]*:[[:space:]]*\"([^\"\\]+)\"'; if [[ $P =~ $rt ]]; then T=${BASH_REMATCH[1]}; if [[ $J =~ $rp ]] && [ -r \"${BASH_REMATCH[1]}\" ]; then U=$(tail -c 262144 \"${BASH_REMATCH[1]}\"); ru='.*\"usage\"[[:space:]]*:[[:space:]]*\\{[[:space:]]*\"input_tokens\"[[:space:]]*:[[:space:]]*([0-9]+)[[:space:]]*,[[:space:]]*\"cache_creation_input_tokens\"[[:space:]]*:[[:space:]]*([0-9]+)[[:space:]]*,[[:space:]]*\"cache_read_input_tokens\"[[:space:]]*:[[:space:]]*([0-9]+)'; if [[ $U != *'<synthetic>'* ]] && [[ $U =~ $ru ]] && [ $((BASH_REMATCH[1]+BASH_REMATCH[2]+BASH_REMATCH[3])) -lt \"$T\" ]; then exit 0; fi; fi; fi; fi; exec 3>&1; E=$( { printf '%s' \"$J\" | REFMATRIX_ROOT='/Users/tholley/claude_tools/refmatrix/.refmatrix' rmx handoff nudge ; } 2>&1 1>&3 3>&- ); s=$?; exec 3>&-; if [ -n \"$E\" ]; then printf '%s\\n' \"$E\" >&2; fi; if [ $s -ne 0 ]; then L=${E##*$'\\n'}; LC_ALL=C; L=${L:0:200}; case $L in *[$'\\xc0'-$'\\xf7']) L=${L%?};; *[$'\\xe0'-$'\\xf7'][$'\\x80'-$'\\xbf']) L=${L%??};; *[$'\\xf0'-$'\\xf7'][$'\\x80'-$'\\xbf'][$'\\x80'-$'\\xbf']) L=${L%???};; esac; B='\\'; Q='\"'; L=${L//\"$B\"/\"$B$B\"}; L=${L//\"$Q\"/\"$B$Q\"}; L=${L//$'\\t'/ }; L=${L//[[:cntrl:]]/}; if [ -d '/Users/tholley/claude_tools/refmatrix/.refmatrix' ]; then printf '{\"ts\": %s, \"hook\": \"handoff nudge\", \"kind\": \"handoff\", \"event\": \"UserPromptSubmit\", \"exit\": %s, \"stderr\": \"%s\"}\\n' \"$(/bin/date +%s)\" \"$s\" \"$L\" >> '/Users/tholley/claude_tools/refmatrix/.refmatrix/hook_failures.jsonl'; else printf 'rmx handoff nudge: failed (exit %s); no store at /Users/tholley/claude_tools/refmatrix/.refmatrix counts it\\n' \"$s\" >&2; fi; fi; exit 0",
+            "timeout": 10
           }
         ]
       },
@@ -271,7 +285,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "export RMX_INVOCATION_SOURCE=hook PATH=\"$HOME/bin:$HOME/.local/bin:$PATH\"; export OBJC_DISABLE_INITIALIZE_FORK_SAFETY=YES; export TOKENIZERS_PARALLELISM=false; rmx save-state --precompact --no-sync --timeout 10 -m \"auto: pre-compact checkpoint\"",
+            "command": "export RMX_INVOCATION_SOURCE=hook PATH=\"$HOME/bin:$HOME/.local/bin:$PATH\"; export OBJC_DISABLE_INITIALIZE_FORK_SAFETY=YES; export TOKENIZERS_PARALLELISM=false; exec 3>&1; E=$( { rmx save-state --precompact --timeout 10 -m \"auto: pre-compact checkpoint\" ; } 2>&1 1>&3 3>&- ); s=$?; exec 3>&-; if [ -n \"$E\" ]; then printf '%s\\n' \"$E\" >&2; fi; if [ $s -ne 0 ]; then L=${E##*$'\\n'}; LC_ALL=C; L=${L:0:200}; case $L in *[$'\\xc0'-$'\\xf7']) L=${L%?};; *[$'\\xe0'-$'\\xf7'][$'\\x80'-$'\\xbf']) L=${L%??};; *[$'\\xf0'-$'\\xf7'][$'\\x80'-$'\\xbf'][$'\\x80'-$'\\xbf']) L=${L%???};; esac; B='\\'; Q='\"'; L=${L//\"$B\"/\"$B$B\"}; L=${L//\"$Q\"/\"$B$Q\"}; L=${L//$'\\t'/ }; L=${L//[[:cntrl:]]/}; if [ -d '/Users/tholley/claude_tools/refmatrix/.refmatrix' ]; then printf '{\"ts\": %s, \"hook\": \"precompact-bridge\", \"kind\": \"handoff\", \"event\": \"PreCompact\", \"exit\": %s, \"stderr\": \"%s\"}\\n' \"$(/bin/date +%s)\" \"$s\" \"$L\" >> '/Users/tholley/claude_tools/refmatrix/.refmatrix/hook_failures.jsonl'; else printf 'rmx precompact-bridge: failed (exit %s); no store at /Users/tholley/claude_tools/refmatrix/.refmatrix counts it\\n' \"$s\" >&2; fi; fi; exit 0",
             "timeout": 40
           }
         ]

@@ -787,8 +787,10 @@ def test_agent_ledger_failures_are_counted(option):
 _COUNTED_ROW_RE = re.compile(r">> '([^']+)/hook_failures\.jsonl'")
 _COUNTED_KIND_RE = re.compile(r'"kind": "([^"]+)"')
 _REPORT_RE = re.compile(r"REFMATRIX_ROOT='([^']+)' rmx rules fire --event SessionStart")
+# task 1k (L393-L396): the compaction producers' kind (PreCompact's bridge start, the nudge).
+HANDOFF_FAILED_RE = re.compile(r"rmx handoff: (\d+) compaction hook failures? since (\S+) ")
 _REPORTED_KINDS = {"dispatcher": iu.DISPATCH_FAILED_RE, "capture": iu.CAPTURE_FAILED_RE,
-                   "agents": LEDGER_FAILED_RE}
+                   "agents": LEDGER_FAILED_RE, "handoff": HANDOFF_FAILED_RE}
 _CENSUS_OPTIONS = {
     "off": dict(instructions=None),
     "off-no-memory-hooks": dict(instructions=None, memory_hooks=False),

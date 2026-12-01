@@ -168,8 +168,12 @@ def record(root: Path, env: dict, event: str, *, t: "float | None" = None
 # ---- the reader -------------------------------------------------------------------------------
 
 
-def _scan(data: bytes, partial_head: bool) -> "tuple[dict | None, set, int]":
-    """(the last `tool_use` {tool, id, ts}, the tool_result ids after it, unparsable lines)."""
+def _scan(data: bytes, partial_head: bool,
+          seen: "dict | None" = None) -> "tuple[dict | None, set, int]":
+    """(the last `tool_use` {tool, id, ts}, the tool_result ids after it, unparsable lines).
+    `seen`, when given, also collects `tool_calls` (how many `tool_use` records the window
+    holds) and `last_message` (the newest `SendMessage` call's timestamp): task 1k D9 3's
+    agent class reads them."""
     lines = data.split(b"\n")
     if partial_head:
         lines = lines[1:]               # the window began inside a line
@@ -196,6 +200,10 @@ def _scan(data: bytes, partial_head: bool) -> "tuple[dict | None, set, int]":
             if rec.get("type") == "assistant" and c.get("type") == "tool_use":
                 last = {"tool": c.get("name"), "id": c.get("id"), "ts": rec.get("timestamp")}
                 results_after = set()
+                if seen is not None:
+                    seen["tool_calls"] = seen.get("tool_calls", 0) + 1
+                    if c.get("name") == "SendMessage":
+                        seen["last_message"] = rec.get("timestamp")
             elif rec.get("type") == "user" and c.get("type") == "tool_result":
                 results_after.add(c.get("tool_use_id"))
     return last, results_after, bad
@@ -235,6 +243,38 @@ def last_activity(path: "str | None") -> dict:
     else:
         out["state"] = "written"
     return out
+
+
+def transcript_facts(path: "str | None") -> dict:
+    """What task 1k's agent class (D9 3) needs from an agent transcript, read in one pass over
+    its tail (`TAIL_BYTES`, widened to `TAIL_MAX_BYTES` until a call is in the window):
+    `{"state": "read", "tool_calls", "last_message" (the newest SendMessage call's epoch
+    seconds, or None), "mtime"}`; `missing` with no file; `unreadable` with the error."""
+    if not path:
+        return {"state": "missing"}
+    p = Path(path)
+    try:
+        st = p.stat()
+    except FileNotFoundError:
+        return {"state": "missing"}
+    except OSError as e:
+        return {"state": "unreadable", "error": f"{type(e).__name__}: {e}"}
+    size, window = st.st_size, TAIL_BYTES
+    try:
+        with open(p, "rb") as f:
+            while True:
+                start = max(0, size - window)
+                f.seek(start)
+                seen: dict = {}
+                _scan(f.read(size - start), start > 0, seen)
+                if seen.get("last_message") or start == 0 or window >= TAIL_MAX_BYTES:
+                    break
+                window *= 4
+    except OSError as e:
+        return {"state": "unreadable", "error": f"{type(e).__name__}: {e}"}
+    msg = seen.get("last_message")
+    return {"state": "read", "tool_calls": seen.get("tool_calls", 0),
+            "last_message": _epoch_of(msg) if msg else None, "mtime": st.st_mtime}
 
 
 def _epoch_of(ts) -> "float | None":

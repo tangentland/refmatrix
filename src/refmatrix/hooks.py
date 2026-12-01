@@ -256,11 +256,15 @@ def _claude_hook_block(refmatrix_root: Path, primer: bool = True,
     Options (recorded in `.claude/rmx-hooks.json` on apply so --check can
     re-render identically):
       composite_every       scan-prompt `--composite-every N` (None = off)
-      precompact_checkpoint PreCompact `rmx save-state --precompact --no-sync` (saves with
-                            promote, then prints the one-line summary instruction); off =
-                            `rmx handoff precompact` (the instruction only)
+      precompact_checkpoint PreCompact `rmx save-state --precompact` (saves with promote,
+                            starts the memory bridge as a detached job, then prints the
+                            one-line summary instruction); off = `rmx handoff precompact`
+                            (the instruction only)
       stop_promote          Stop runs `rmx focus summarize --promote`
-      resume_focus          SessionStart(resume) `rmx focus context --top N`
+      resume_focus          N of the handoff file's focus block, `recall-state --handoff
+                            --focus-top N` (SessionStart compact|clear|resume; task 1k D8
+                            folded the resume `rmx focus context --top N` entry into the
+                            file); None = no focus block
       enforce               emit the cat-herder enforcement hooks
                             (enforce-test-to-file, enforce-rmx-grep, adr-gate,
                             p20-0 guardrail compile); None = auto, i.e. each
@@ -465,35 +469,34 @@ def _claude_hook_block(refmatrix_root: Path, primer: bool = True,
         # memory path, so it is never silenced). Claude Code runs an event's
         # hooks in parallel, so this cannot be ordered before the recall
         # below; save-state's own synchronous bridge is the primary path.
-        from refmatrix.handoff import default_memory_dir
+        from refmatrix.handoff import SESSION_START_PACK_ARGV, default_memory_dir
         memdir = default_memory_dir(refmatrix_root.parent)
+        # Task 25.1 R7 (bug-164, 2026-11-11): `--pack`, not `--json` -- a pointer per hit
+        # under hook_budget's session_start bytes (R0: Claude Code previews any one hook over
+        # 10,000 UTF-16 units). No budget variable in the argv: the CLI resolves its own
+        # default. `--k 12`, not 30 (task 25.1 rev 7 J5, 2026-11-13, R7 amended): R3 puts every
+        # hook line before any body, and 30 lines took 5,961 of the 9,000 B, so no body could
+        # follow them; the `+N more` trailer points at the rest.
+        # task 1k D8 (L395): on `startup` only. After compact, clear and resume the SAME pack
+        # (`handoff.SESSION_START_PACK_ARGV`, one argv for both) is folded into the handoff
+        # file, so it is read once, never injected beside the pointer.
         block["hooks"].setdefault("SessionStart", []).append({
+            "matcher": "startup",
+            "hooks": [{"type": "command",
+                       "command": HOOK_ENV + "rmx " + " ".join(SESSION_START_PACK_ARGV)}],
+        })
+        # The bridge catch-up is a WRITE, so it stays its own entry (D8); on `compact` the
+        # PreCompact entry's detached bridge (D1) is the catch-up.
+        block["hooks"]["SessionStart"].append({
             "matcher": "startup|resume|clear",
-            "hooks": [
-                {
-                    "type": "command",
-                    # Task 25.1 R7 (bug-164, 2026-11-11): `--pack`, not `--json` -- a
-                    # pointer per hit under hook_budget's session_start bytes (R0: Claude
-                    # Code previews any one hook over 10,000 UTF-16 units). No budget
-                    # variable in the argv: the CLI resolves its own default.
-                    # `--k 12`, not 30 (task 25.1 rev 7 J5, 2026-11-13, R7 amended): R3 puts
-                    # every hook line before any body, and 30 lines took 5,961 of the 9,000 B,
-                    # so no body could follow them; the `+N more` trailer points at the rest.
-                    "command": (
-                        HOOK_ENV
-                        + "rmx memory recall --session-start "
-                        "--k 12 --scope both --pack --timeout 10"
-                    ),
-                },
-                {
-                    "type": "command",
-                    "command": (
-                        HOOK_ENV
-                        + "rmx ingest-gmd --as-memory --detach '"
-                        + str(memdir) + "'"
-                    ),
-                },
-            ],
+            "hooks": [{
+                "type": "command",
+                "command": (
+                    HOOK_ENV
+                    + "rmx ingest-gmd --as-memory --detach '"
+                    + str(memdir) + "'"
+                ),
+            }],
         })
         # Task 25.1 R11 (user, 2026-11-11): after compaction and after /clear, re-orient
         # from the save-state handoff -- PreCompact's checkpoint (below) is the newest one
@@ -507,14 +510,18 @@ def _claude_hook_block(refmatrix_root: Path, primer: bool = True,
         # `--handoff` writes the FULL report to `.refmatrix/handoffs/<session>.txt` and
         # injects only a pointer (a full handoff measured 45,870 B, over the hook cap); the
         # budgeted `--max-bytes N` report is the fallback when the file cannot be written.
+        # task 1k D7-D10 (L395, L396 (2)): `resume` too, and the file is the WHOLE
+        # recall-state (the session-start pack and the focus context folded in, D8); the
+        # pointer keeps `--max-bytes` (D10).
         from refmatrix.hook_budget import CHANNEL_BUDGET_BYTES
+        focus = f" --focus-top {int(resume_focus)}" if resume_focus else " --focus-top 0"
         block["hooks"]["SessionStart"].append({
-            "matcher": "compact|clear",
+            "matcher": "compact|clear|resume",
             "hooks": [{
                 "type": "command",
                 "command": HOOK_ENV
                 + "rmx recall-state --handoff --max-bytes "
-                + f"{int(CHANNEL_BUDGET_BYTES['recall_state'])}",
+                + f"{int(CHANNEL_BUDGET_BYTES['recall_state'])}" + focus,
             }],
         })
         # R3b (L93): until the session reads that file, every other tool call is denied, the
@@ -533,16 +540,17 @@ def _claude_hook_block(refmatrix_root: Path, primer: bool = True,
             "hooks": [{"type": "command",
                        "command": _handoff_cmd(refmatrix_root, "remind", per_session=True)}],
         })
-        if resume_focus:
-            # The prior session's live STM threads, on resume only.
-            block["hooks"]["SessionStart"].append({
-                "matcher": "resume",
-                "hooks": [{
-                    "type": "command",
-                    "command": HOOK_ENV
-                    + f"rmx focus context --top {int(resume_focus)}",
-                }],
-            })
+        # task 1k D3 (L393, L396 (1)): the early save-state nudge, on every tool call (no
+        # matcher) and every prompt, each its own entry, counted (`_nudge_cmd`).
+        block["hooks"]["PostToolUse"].append({
+            "hooks": [{"type": "command", "command": _nudge_cmd(refmatrix_root, "PostToolUse"),
+                       "timeout": NUDGE_HOOK_TIMEOUT_S}],
+        })
+        block["hooks"]["UserPromptSubmit"].append({
+            "hooks": [{"type": "command",
+                       "command": _nudge_cmd(refmatrix_root, "UserPromptSubmit"),
+                       "timeout": NUDGE_HOOK_TIMEOUT_S}],
+        })
         block["hooks"].setdefault("UserPromptSubmit", []).append({
             "hooks": [{
                 "type": "command",
@@ -569,18 +577,25 @@ def _claude_hook_block(refmatrix_root: Path, primer: bool = True,
         # `focus summarize --promote` did beside it moved in, first), and only then prints
         # the one-line summary instruction: every PreCompact stdout byte becomes summary
         # instructions, so the `memory recall --recent` pack and save-state's progress lines
-        # that used to print here are gone (progress and errors go to stderr). --no-sync: a
-        # 30 s bridge at compaction is the wrong moment; SessionStart catch-up and manual
-        # save-state cover the store. It exits 0 even when the save fails (lead ruling L200),
-        # naming the last good save-state. Checkpoint off: the instruction only.
+        # that used to print here are gone (progress and errors go to stderr). It exits 0 even
+        # when the save fails (lead ruling L200), naming the last good save-state. Checkpoint
+        # off: the instruction only.
         # s-2 (bsd-cah r1, L203): ONE overall bound, `PRECOMPACT_SAVE_TIMEOUT_S`, and the
         # entry's Claude Code `timeout` above it, so rmx fails loud (commit deferred, the
         # instruction still printed) before the harness could kill the hook.
+        # task 1k D1/D2 (L396 (3)): `--no-sync` went. After the save the command starts the
+        # memory bridge as a detached daemon job (14-93 s, it finishes after compaction); a
+        # refused start exits 1 after the instruction, and `_counted` (hook
+        # `precompact-bridge`) counts it and exits 0.
         if precompact_checkpoint:
+            from refmatrix.instructions import PRECOMPACT_BRIDGE_HOOK
             pre_hook = {"type": "command",
-                        "command": (HOOK_ENV + "rmx save-state --precompact --no-sync "
-                                    f"--timeout {int(PRECOMPACT_SAVE_TIMEOUT_S)} "
-                                    "-m \"auto: pre-compact checkpoint\""),
+                        "command": HOOK_ENV + _counted(
+                            "rmx save-state --precompact "
+                            f"--timeout {int(PRECOMPACT_SAVE_TIMEOUT_S)} "
+                            "-m \"auto: pre-compact checkpoint\"",
+                            refmatrix_root, hook=PRECOMPACT_BRIDGE_HOOK, kind="handoff",
+                            event="PreCompact"),
                         "timeout": int(PRECOMPACT_SAVE_TIMEOUT_S + PRECOMPACT_HOOK_MARGIN_S)}
         else:
             pre_hook = {"type": "command", "command": HOOK_ENV + "rmx handoff precompact"}
@@ -759,6 +774,51 @@ def _handoff_cmd(refmatrix_root: Path, sub: str, *, per_session: bool) -> str:
                 f"if [[ $J =~ $re ]] && [ ! -e '{hd}/'\"${{BASH_REMATCH[1]}}\".gate ]; "
                 f"then exit 0; fi; printf '%s' \"$J\" | {run}")
     return (HOOK_ENV + f"set -- '{hd}/'*.gate; if [ ! -e \"$1\" ]; then exit 0; fi; {run}")
+
+
+# task 1k D3/D5: the nudge's Claude Code timeout, and the transcript tail its shell fast path
+# reads (the Python side widens past it, `handoff.NUDGE_TAIL_BYTES`).
+NUDGE_HOOK_TIMEOUT_S = 10
+_NUDGE_TAIL_BYTES = 262144
+_ENVELOPE_AGENT_RE = '"agent_id"[[:space:]]*:[[:space:]]*"[^"]'
+_ENVELOPE_TRANSCRIPT_RE = '"transcript_path"[[:space:]]*:[[:space:]]*"([^"\\]+)"'
+_POINT_OFF_RE = '"state"[[:space:]]*:[[:space:]]*"off"'
+_POINT_T_RE = '"t"[[:space:]]*:[[:space:]]*([0-9]+)'
+# The LAST usage object in Claude Code's own key order (input, cache creation, cache read
+# first): a greedy `.*` before it makes the match the newest one. Any other order does not
+# match and the call falls through to Python (risk 3: slower, never wrong).
+_USAGE_TAIL_RE = ('.*"usage"[[:space:]]*:[[:space:]]*\\{[[:space:]]*"input_tokens"[[:space:]]*:'
+                  '[[:space:]]*([0-9]+)[[:space:]]*,[[:space:]]*"cache_creation_input_tokens"'
+                  '[[:space:]]*:[[:space:]]*([0-9]+)[[:space:]]*,[[:space:]]*'
+                  '"cache_read_input_tokens"[[:space:]]*:[[:space:]]*([0-9]+)')
+
+
+def _nudge_cmd(refmatrix_root: Path, event: str) -> str:
+    """`rmx handoff nudge` behind a shell fast path (task 1k D5, `_handoff_cmd` style): it fires
+    on every tool call and every prompt, so bash answers first and exits 0 on a subagent's
+    call (`agent_id`), a session already nudged (`.nudged`), a session whose `.point` is off,
+    or a transcript whose newest usage (`_USAGE_TAIL_RE` over its last 256 KB; a `<synthetic>`
+    row in that tail sends the call on) is below the point's T. Anything else, a session with
+    no `.point` yet included, goes to Python, which writes `.point` / `.nudged` and prints the
+    line. Through `_counted` (kind `handoff`, D3): a failure is one `hook_failures.jsonl` row
+    and exit 0. Python decides on the SAME store the shell tested (`REFMATRIX_ROOT` baked)."""
+    hd = str(Path(refmatrix_root) / "handoffs")
+    root = str(Path(refmatrix_root))
+    fast = (f"J=$(cat); ra='{_ENVELOPE_AGENT_RE}'; if [[ $J =~ $ra ]]; then exit 0; fi; "
+            f"rs='{_ENVELOPE_SESSION_RE}'; if [[ $J =~ $rs ]]; then S=${{BASH_REMATCH[1]}}; "
+            f"if [ -e '{hd}/'\"$S\".nudged ]; then exit 0; fi; P=; "
+            f"if [ -r '{hd}/'\"$S\".point ]; then P=$(<'{hd}/'\"$S\".point); fi; "
+            f"ro='{_POINT_OFF_RE}'; if [[ $P =~ $ro ]]; then exit 0; fi; "
+            f"rt='{_POINT_T_RE}'; rp='{_ENVELOPE_TRANSCRIPT_RE}'; "
+            "if [[ $P =~ $rt ]]; then T=${BASH_REMATCH[1]}; "
+            "if [[ $J =~ $rp ]] && [ -r \"${BASH_REMATCH[1]}\" ]; then "
+            f"U=$(tail -c {_NUDGE_TAIL_BYTES} \"${{BASH_REMATCH[1]}}\"); ru='{_USAGE_TAIL_RE}'; "
+            "if [[ $U != *'<synthetic>'* ]] && [[ $U =~ $ru ]] && "
+            "[ $((BASH_REMATCH[1]+BASH_REMATCH[2]+BASH_REMATCH[3])) -lt \"$T\" ]; "
+            "then exit 0; fi; fi; fi; fi; ")
+    return HOOK_ENV + fast + _counted(
+        f"printf '%s' \"$J\" | REFMATRIX_ROOT='{root}' rmx handoff nudge", refmatrix_root,
+        hook="handoff nudge", kind="handoff", event=event)
 
 
 def _baked_rmx(refmatrix_root: Path, args: str) -> str:

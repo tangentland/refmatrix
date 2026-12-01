@@ -19,6 +19,12 @@ promote** — the working memory graduates to durable memory.
 - **Agent brief dir** — `workflow/agents/`.
 - **Memory dir** — `~/.claude/projects/<slug>/memory/` (layout: refmatrix ADR-0005).
 
+**Triggered run** (the compaction nudge: `rmx handoff nudge` says the context is past 85% of
+the way to auto-compaction): run this save now, before compaction takes the session, and keep
+it to the state: skip steps 1 and 4 (no commit, no deploy), run step 3's save-state without
+`--commit`, and in step 1a update the plan index without committing it. Steps 2, 3a and 5 run
+as written; the report says the run was triggered and that nothing was committed or deployed.
+
 Do all of this, in this order:
 
 1. **Commit** outstanding intentional work (multiple commits if it spans

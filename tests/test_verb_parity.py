@@ -639,6 +639,9 @@ _INTERNAL_SEED = {
     # Q141 / L367 (brief build-agent-ledger): `rmx handoff agent --event launch|stop`, the
     # generated PostToolUse(Agent) / SubagentStop entries' launch-ledger writer -- hook plumbing.
     ("handoff", "agent"),
+    # task 1k D3 (L393, L396): `rmx handoff nudge`, the generated PostToolUse / UserPromptSubmit
+    # early save-state nudge -- hook plumbing.
+    ("handoff", "nudge"),
 }
 _ACTIONS_SEED = {
     ("memory", "list"): ("rmx_memory", "list"),
