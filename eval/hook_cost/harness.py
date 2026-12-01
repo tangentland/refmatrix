@@ -325,6 +325,12 @@ def measure(project_root, *, runs: int, warmups: int,
     cmd_env = dict(base, REFMATRIX_ROOT=str(store), RMX_HOME=str(rmx_home),
                    CLAUDE_PROJECT_DIR=str(project_root))
     cmd_env["PATH"] = f"{base.get('HOME', '')}/bin{os.pathsep}{base.get('PATH', '')}"
+    # the instruction dispatcher reads the project's compiled table and prefilter sidecar from the
+    # root's `.claude/` (the rendered commands name `<root>/.claude/rmx-instructions.*`): stage a
+    # READ-ONLY copy, or `rules fire` times its missing-table error path, not the dispatcher
+    (tmp / ".claude").mkdir()
+    for art in sorted((project_root / ".claude").glob("rmx-instructions*")):
+        shutil.copyfile(art, tmp / ".claude" / art.name)
     block = (render(project_root, flags) if render is not None
              else render_block(project_root, flags, store))
     started = False
@@ -342,6 +348,9 @@ def measure(project_root, *, runs: int, warmups: int,
         entries = []
         commands = list(block_commands(block))
         for event, matcher, command in commands:
+            # a fresh session per entry: an earlier entry's state files (a compact-marker's gate,
+            # a nudge's marker) would send a later entry down a path a new session does not take
+            shutil.rmtree(store / "handoffs", ignore_errors=True)
             stdin = json.dumps(envelope(event, matcher, str(cwd), str(transcript)))
             ms, failed = run_series(["/bin/bash", "-c", command], stdin, runs=runs, warmups=warmups,
                                     cwd=str(cwd), env=cmd_env)

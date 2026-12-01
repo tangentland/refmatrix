@@ -161,6 +161,10 @@ def join_timings(prompts: "list[Counter]", entries: "list[dict]") -> dict:
             "untimed_keys": untimed}
 
 
+def _cell(x) -> str:
+    return str(x).replace("|", "\\|")        # a matcher holds `|`; unescaped it splits the table cell
+
+
 def _f(x) -> str:
     return "-" if x is None else f"{x:g}" if isinstance(x, (int, float)) else str(x)
 
@@ -195,14 +199,14 @@ def write_report(path: Path, res: dict, hj: dict, *, window_days: int, now: str)
         "### Per command {#per-command}", "",
         "Timed around the process, one fixture envelope per event and matcher. `key` is the "
         "`cli.log` key its rows land under (none: the entry leaves no row of its own, or only on a "
-        "hit). Added = median minus the floor.", "",
+        "hit). Added = median minus the floor (below zero: under the floor's own noise).", "",
         "| # | event | matcher | key | median ms | p95 ms | floor ms | added ms | failed runs | runs per prompt p50 / p95 |",
         "|---|---|---|---|---|---|---|---|---|---|"]
     cmds = res["stats"]["commands"]
     for i, e in enumerate(hj["entries"], 1):
         c = cmds.get(e.get("key") or "")
         per = f"{_f(c['p50'])} / {_f(c['p95'])}" if c else "-"
-        lines.append(f"| {i} | {e['event']} | {e.get('matcher') or '-'} | {e.get('key') or '-'} | "
+        lines.append(f"| {i} | {e['event']} | {_cell(e.get('matcher') or '-')} | {e.get('key') or '-'} | "
                      f"{_f(e['median_ms'])} | {_f(e['p95_ms'])} | {_f(e['floor_ms'])} | "
                      f"{_f(e['added_ms'])} | {e.get('failed_runs', 0)} | {per} |")
     lines += ["", "### Per prompt {#per-prompt}", "",
@@ -235,6 +239,11 @@ def write_report(path: Path, res: dict, hj: dict, *, window_days: int, now: str)
               f"{npc['tool_pre']} tool-pre calls (an agent's clone runs hooks and has no prompt).",
               "- Limitation: two sessions at once in the same cwd merge into one stream of prompts; "
               "their rows are attributed by time alone.",
+              "- Fixture: one fresh session per command (no gate or nudge state from an earlier "
+              "entry); the instruction dispatcher's compiled table and prefilter are a read-only copy "
+              "of the project's, and the fixture tool call matches no prefilter pattern, so a "
+              "`rules fire` entry is timed on the miss path most calls take; a session's own state "
+              "files (a handoff point, a nudge marker) are absent.",
               "- Limitation: counts come from `cli.log`, which a prefiltered entry that never starts "
               "`rmx` leaves no row in; those entries are timed by the harness and counted once per "
               "prompt or tool call.", ""]
