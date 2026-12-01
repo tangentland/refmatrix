@@ -94,7 +94,7 @@ on the other except at the points named here. The `group` column gives each row'
 | 1f | **Feedback class map** (L375): feedback memories rendered one line per class, like ch-bsd impressions, through `CLASS_MAP_REL`; a check fails on an unclassified feedback memory | **to spec** (26.7 merged): a feature under process v2: ch-architect (Opus 5.5, xhigh) writes the one-page spec with its RED test list; RED and GREEN two ch-builder instances (L392); before the live marker (L373); also closes bug-398's class (feedback never folds; from archived row 1b, L398); **deferred to post-mod** (L407, L408) | post-mod | L373, L375, L377, L379 |
 | 3 | **I1.g's GREEN, then window 2** (ask; owner = the I1.g builder, L370) | RED `d1d33de8`; early look done ([[bsd-i1g-early-d1d33de8]]); **next:** GREEN (a ch-builder with the GREEN brief, L392; B1's RED edits first), merges on clean tests (L387); then window 2 (installs the commit-msg hook, bug-441); **deferred to post-mod** (L407, L408) | post-mod | L343, L357, L369 |
 | 5 | **Row 16: the plan-24 revision**, on the inputs that exist now | **approved** (L365): plan-24 and its ten specs; re-probe rows are build-time gates; Q140 = `mcp__rmx__<verb>` (L364) | none (a plan; rows 6-7 build it) | L355, L361, L364, L365 |
-| 6 | **Mod start: the transport** (plan-24, 24.0 ∥ 24.1 → … → 24.8; plugin `rmx`, hooks module only) | **24.2a ∥ 24.2 REDs in flight** (red-242a, red-242, dispatched 2026-12-01; 24.2's ADR (R12) is due before its GREEN); **24.0 merged** (branch `green-240`: RED red-240 `a02ad985`, GREEN `7723eae9`, L417; the BEFORE report `workflow/measurements/hook-cost-baseline.md`: wait per prompt p50 3.8 s, p95 38 s; bug-471 open: the harness's HOME isolation); **bug-467 + bug-470 merged** (branch `fix-467b`: the lead's dispatch is held until its brief states its limits, L416; the lead's tests, L418); **24.1 merged** (`c09912d7`: RED red-241 `92229e25`, GREEN `3e6643cb`, L419; ships in the mod's first release); Sonnet (L405), RED first (L415), limits stated (L416) | after 0.90.3: the mod's first release | L361 |
+| 6 | **Mod start: the transport** (plan-24, 24.0 ∥ 24.1 → … → 24.8; plugin `rmx`, hooks module only) | **24.2a GREEN in flight** (green-242a from red-242a `bb48d18f`, L421); **24.2 RED done** (red-242 `02047353`, 62 failing); 24.2's GREEN waits on 24.2a's merge and ADR 0008 (arch-242 writing it, Proposed); **24.0 merged** (branch `green-240`: RED red-240 `a02ad985`, GREEN `7723eae9`, L417; the BEFORE report `workflow/measurements/hook-cost-baseline.md`: wait per prompt p50 3.8 s, p95 38 s; bug-471 open: the harness's HOME isolation); **bug-467 + bug-470 merged** (branch `fix-467b`: the lead's dispatch is held until its brief states its limits, L416; the lead's tests, L418); **24.1 merged** (`c09912d7`: RED red-241 `92229e25`, GREEN `3e6643cb`, L419; ships in the mod's first release); Sonnet (L405), RED first (L415), limits stated (L416) | after 0.90.3: the mod's first release | L361 |
 | 7 | **The mod work, fully specced before any of it is built** (L361): D1's eleven held items; A1 (c) with the pane, `rmx_bus_wait` and the wake; mod-registered agents and the `ch-` → `rmx:`/`rmx-` rename; plugin skills if they take a local override; the `prompt.context` / `session.compact` handoff forms; agent definitions for every role rmx dispatches, so no `general-purpose` agent is used (L362: the prober, the builder and runner being row 4b's (L363); ch-implementer / ch-test-engineer reconciled with L355; effort by role). The move to the mod is one-way: breaking API and DDL changes are expected | spec after 6's transport, build after its approval | the mod's releases | L361, L362 |
 
 Merged since 0.88.0, shipping in 0.89.0: I1.v `1ff42a00`, bug-380 `cea749f0`, bug-384 `68a537fe`, 31.1 R1-R5 `e692cb81`, window 1's ask flip `85adc685`, ch-bsd r4 text + bug-387 `f874e9a5`; in 0.89.1: B1's class fix + bug-389 `c73f4852`, plan-24 approved `46141fe8`. The queue table as it stood before the cut is [[finished-pop-rewrites#queue-2026-11-29]]. {#queue-state}
@@ -183,8 +183,8 @@ at `1cf3b9f`; 0.83.0 and 0.84.0 shipped after. {#queue-stale-lead}
 
 ## Open bug groups (L420) {#bug-groups}
 
-The 134 open rows of [[bug_registry#registry]] after the 2026-12-01 triage (L420), one line per
-code area. A group is a bucket, not a fix group: release planning cuts each into fix groups of at
+The 141 open rows of [[bug_registry#registry]]: the 134 the 2026-12-01 triage kept (L420), bug-103,
+bug-180 and bug-332 reopened the same day, and bug-473 to bug-476. One line per code area. A group is a bucket, not a fix group: release planning cuts each into fix groups of at
 most ~5 rows by mechanism, one owner per code area per release ([[process-v2#bugs]], L370). Rows
 a queue row already carries are named in `slot`; every other row is post-mod by the freeze rule
 ([[#freeze-rule]]) and is re-evaluated against the mod before it is built. {#bug-groups-lead}
@@ -194,8 +194,8 @@ a queue row already carries are named in `slot`; every other row is post-mod by 
 | A | Store & graph integrity | 21 | 106 107 123 124 151 152 153 154 219 220 221 251 263 265 266 350 372 373 386 423 460 | 31.2: 107 219 266; 31.6: 221 251 265 372 373 386; T2 26.5: 220; refine queue 151-154 is one fix group |
 | B | facts.log, replay, replica | 9 | 119 120 121 186 247 248 259 260 262 | 31.2: 247 259 260 262; 16.6: 120 |
 | C | Retrieval & query | 14 | 075 086 165 218 223 234 235 236 238 312 313 314 315 323 | PQL/DSL 234 235 236 238 and content terms 313 314 315 323 are fix groups; plan-22: 086 |
-| D | rmx grep | 4 | 102 167 222 281 | plan-16 16.1-16.5 (post-mod); T0.9 (c): 281 |
-| E | Memory, STM & save-state | 12 | 100 104 208 213 233 317 320 342 343 354 398 449 | **row 1f: 398**; T2 26.5: 208 213; 31.4: 343; route-only: 317; 24.2a's explicit session: 100 |
+| D | rmx grep | 5 | 102 167 180 222 281 | plan-16 16.1-16.5 (post-mod); T0.9 (c): 281 |
+| E | Memory, STM & save-state | 14 | 100 103 104 208 213 233 317 320 332 342 343 354 398 449 | **row 1f: 398**; 24.6 (capture in the engine): 103 332; T2 26.5: 208 213; 31.4: 343; route-only: 317; 24.2a's explicit session: 100 |
 | F | Daemon & hub | 10 | 099 136 194 203 207 210 226 286 322 426 | W1: 286; plan-23: 099 136 |
 | G | Budget & latency (verb-side) | 9 | 097 182 185 237 243 246 306 337 429 | 30.4: 243; 30.5: 246; plan-31's bulk GMD ingest: 185 |
 | H | CLI errors & env knobs | 10 | 096 125 188 201 232 250 321 355 459 463 | env knobs 188 459 are one fix group |
@@ -203,6 +203,7 @@ a queue row already carries are named in `slot`; every other row is post-mod by 
 | J | Process tooling (checks, scripts, docs) | 18 | 346 371 385 397 399 402 439 445 446 450 451 453 454 455 458 465 468 469 | **row 3 (window 2): 399**; `seen-failing` 439 453 454 455 is one fix group (454 = open finding 0902-r1-B1) |
 | K | Test isolation & suite | 11 | 189 282 289 291 298 305 327 328 339 432 440 | T0.9: 282 289; T1: 291 305 |
 | L | Eval harnesses | 2 | 055 471 | **row 6 (24.0's harness HOME): 471** |
+| M | Hook text and capture noise | 4 | 473 474 475 476 | **fix-hooknoise** (one ch-builder, the lead's tests, L418; dispatched 2026-12-01) |
 
 {#bug-groups-table}
 
