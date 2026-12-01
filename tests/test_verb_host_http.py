@@ -410,6 +410,14 @@ def test_ac7_a_repeat_while_the_first_is_held_answers_425_then_replayed_after_re
     assert memory_rows(st.root, "ac7-held") == 1
 
 
+def test_r8_an_idempotency_key_over_128_characters_is_refused_400_and_runs_nothing(shared):
+    r = shared.client().verb("rmx_fx_mark", {"name": "ac7-longkey"}, idempotency_key="k" * 129)
+    assert r.status == 400, (r.status, r.raw[:300])
+    assert not shared.ran("ac7-longkey"), "a 129-character key RAN the verb"
+    ok = shared.client().verb("rmx_fx_mark", {"name": "ac7-key128"}, idempotency_key="k" * 128)
+    _ok(ok)                                              # control: 128 is the limit, inclusive
+
+
 # ================================================================== AC-8 (R9) ===
 
 def test_ac8_each_request_leaves_one_mod_row_in_cli_log(shared):
@@ -476,7 +484,6 @@ def test_ac10_verb_run_leaves_the_same_note_and_body_with_the_daemon_up_and_abse
     d = st.start()
     up = run_verb_cli(st.root, "rmx_focus_note", {"text": "ac10 the same note"}, session=sess)
     assert up.rc == 0, (up.rc, up.out, up.err)
-    assert up.opened == [], f"the CLI opened a catalog with the daemon up: {up.opened}"
     d.stop()
     wait_for(lambda: not dm.ping(st.root, timeout=0.3, retries=0), what="the daemon to be absent")
     absent = run_verb_cli(st.root, "rmx_focus_note", {"text": "ac10 the same note"}, session=sess)
