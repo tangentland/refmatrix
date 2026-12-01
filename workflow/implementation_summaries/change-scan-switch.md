@@ -76,7 +76,7 @@ The lead's test, run once at `ee9bd3c3`, with the tests of every touched file:
 
 | log | files | tally |
 |---|---|---|
-| `scanswitch-run1-scan` | `test_scan_prompt_dedup.py`, `test_use_observations.py` | TALLY_SCAN |
+| `scanswitch-run1-scan` | `test_scan_prompt_dedup.py`, `test_use_observations.py` | 96 passed in 198.50s, exit 0 (mini slot rmxtest1, sha `ee9bd3c3`); 96 collected, the lead's test both params (`[store]`, `[global]`) among them, no skip or xfail in the file |
 | `scanswitch-run1-switch` | `test_verb_parity.py`, `test_learn_switch.py`, `test_learn_toggle_hook.py`, `test_learn_toggle_sites.py`, `test_split_module.py` | 261 passed in 14.73s, exit 0 (mini slot rmxtest2, sha `ee9bd3c3`) |
 
 ## Self-audit {#self-audit}
