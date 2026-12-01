@@ -90,8 +90,9 @@ RED's tests and the files of the code touched, at the shas named. Verdict lines 
 | run2 | `fdcf495d` | the 34-file touched-code set | collection error, `tests/test_telemetry_outcomes.py`: `E ModuleNotFoundError: No module named 'run'` (master's bug-481/482 fix covers its imports) |
 | run3 | `fdcf495d` | the same set without that file | `5 failed, 1580 passed, 1 xfailed` |
 | run4 | `86d79ddb` (code as of `1c763125`) | RED's 8 files, `test_verb_daemon_states`, `test_verb_actions`, `test_store_identity`, the hook suites, `test_scan_prompt_dedup`, `test_telemetry_outcomes`, `test_compaction_handoff`, `test_injection_capture`, `test_hook_writes` | `5 failed, 1423 passed`: exactly the five spec-conflicting tests below; every RED test, `test_memory_get_verb_is_bounded_on_a_held_writer` and master's new tests pass |
+| run5 | `28188135` (the lead's test edits merged, `bdac34e7`) | `test_store_identity`, `test_verb_actions`, `test_verb_daemon_states` | `469 passed`: the five conflicting tests pass |
 
-Failures, by their E line:
+Failures, by their E line (the five spec conflicts were edited by the lead and pass in run5):
 
 - run1 `test_sync_flush_against_a_held_writer_raises_busy_and_opens_no_catalog` (RED's test):
   `Failed: DID NOT RAISE VerbBusyError`: `flush` had dialled the async op. Fixed in `fdcf495d`; passes
