@@ -3558,7 +3558,7 @@ def _verb_schema_hashes() -> tuple:
 def build_identity(root: Path, started_epoch: "float | None" = None) -> dict:
     """The record R2 lists. `code_path` / `dev_tree` / `dev_reason` / `identity_error` are the
     ping's (one `_process_identity()` computation); the binary comes from the ONE resolver,
-    `launchctl._rmx_path` (`$RMX_BIN`, else an rmx argv[0]), never `which rmx` (R7, bug-028): a
+    `launchctl._rmx_path` (`$RMX_BIN`, else an rmx argv[0]), never a PATH lookup (R7, bug-028): a
     failure records `null` + `rmx_bin_error`, never a guess (d5)."""
     from refmatrix import __version__ as _v
     from refmatrix import discovery, launchctl
