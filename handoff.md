@@ -36,14 +36,11 @@ GREEN + window 2) are post-mod (L407, L408). {#scope}
 **Position.**
 - **0.90.1 deployed** 14:39-14:50 over 0.89.1 (L397); fleet hooks applied; backups at
   `/Volumes/littlebig/refmatrix-backup-0901-20261130-1438`.
-- **0.90.2: next is the cut.** master `610ac968` holds its scope. The version bump was held by the
-  version gate (its checklist shown) and never retried: retry `sed` on `pyproject.toml` and
-  `src/refmatrix/__init__.py` (0.90.1 → 0.90.2), step 1b (OPEN.md walk; 0902-r1-B1 does not hold,
-  L406), counts and `bsd-tally` in the body, a short flow line. **No full suite for 0.90.2** (L408; none before the mod, L412). Then deploy by `release-deploy`, but do
-  **not** `install-hooks --apply` in the dev tree (bug-441's blocking commit-msg, L406). No bsd
-  pass (L406, L407).
-- **Hooks in this dev tree** now render 1k's `rmx handoff nudge` and `--focus-top`, which deployed
-  0.90.1 lacks: hook errors until 0.90.2 deploys (accepted, L407).
+- **0.90.2 deployed** 2026-11-30 ~18:15 (`47119223`; bug-441's fix in, L409): 8 daemons + hub on
+  0.90.2, fleet hooks applied (`--apply --force` in the bdep repos; dev tree plain `--apply`, no
+  commit-msg hook), 0 FatalException, live context and recall ok. Backups
+  `/Volumes/littlebig/refmatrix-backup-0902-20261130-1804`. Next: 0.90.3 (1l, then 1m's RED/GREEN;
+  change-set tests only, no bsd, L412), then mod start.
 - **Reingests** (the user asked): 6 of 7 stores done (atlftpd, orderly, atldb clean; cliquet,
   viascope, cliquedb main clean, their sessions partitions still flagged: one bug row owed); the
   dev-tree store was still running at save (started 15:27, log
