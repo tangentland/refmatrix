@@ -125,6 +125,20 @@ file is a template bug — promote it into `hooks.py` or delete it (constitution
 
 The full generated list is the README hooks table (`scripts/gen-cli-tree.py`).
 
+### Agent run limits {#agent-run-limits}
+
+The generated PreToolUse dispatcher (`rmx rules fire --event PreToolUse`, rendered whenever the
+recorded `instructions` option lists PreToolUse, with `agent_id` in its prefilter) counts each
+subagent's tool calls, commits, lane runs and active minutes in
+`<store>/agents/limits/<agent_id>.jsonl`, and at a limit denies every tool but `SendMessage`
+until the lead writes a `limits:` line below `## Amendments` in the agent's brief (the class
+default of its launch row, then the brief's first `limits:` line; the lead session is never
+limited; `<store>/agents/limits.off` is the lead's off switch). A failure of the step allows the
+call and is counted in `hook_failures.jsonl`. `scripts/utilization.py snapshot` shows the agents
+near or at a limit and `watch` exits on a new stop. L403; `src/refmatrix/agent_limits.py`.
+
+rel: implements -> [[task-1m-agent-run-limits#decisions]]
+
 ### Hook writes enqueue and return {#hook-writes-queue}
 
 The Stop hook's `rmx focus summarize --promote --timeout 8` and the save-state promote never
