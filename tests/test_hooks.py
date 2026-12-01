@@ -578,7 +578,7 @@ _DISPATCH_PLANTS = [
                  "agents/ch-architect.md:{n} (Task(): ch-architect dispatches itself", id="self"),
     pytest.param({"agents/ch-architect.md": 'Task(ch-alignment, run_in_background=true): "x"',
                   "agents/ch-alignment.md": "When stuck, dispatch **ch-architect**."},
-                 "cycle: ch-architect -> ch-alignment -> ch-architect", id="cycle"),
+                 "cycle: ch-alignment -> ch-architect -> ch-alignment", id="cycle"),
     *[pytest.param({"agents/ch-builder.md": line},
                    f"agents/ch-builder.md:{{n}} ({form}): ch-builder names unknown "
                    "type 'docs-writer'", id=f"unknown-{form}")

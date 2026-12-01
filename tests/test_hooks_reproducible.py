@@ -653,8 +653,9 @@ def _assert_not_selected_line(out: str, n: int, stacks: "set[str]") -> None:
 # ---- task-H1.b AC-6: `rmx init` installs the cores and `--check` classes them --------------
 
 def _init_then_check(tmp_path: Path, monkeypatch) -> None:
-    """In a fresh git project under a fresh HOME: `rmx init` writes fifteen agents, nineteen
-    project commands and the two user-level ones; `--check` prints each `generated` and exits
+    """In a fresh git project under a fresh HOME: `rmx init` writes twelve agents (fifteen until
+    row 1l retired ch-test-engineer, ch-implementer and ch-gap-master), nineteen project commands
+    and the two user-level ones; `--check` prints each `generated` and exits
     0; no pack file is installed (nothing selects a stack before H1.c)."""
     root, proj = _iu.sandbox()
     home = tmp_path / "home"
@@ -673,7 +674,7 @@ def _init_then_check(tmp_path: Path, monkeypatch) -> None:
     have_agents = sorted(p.name for p in (proj / ".claude" / "agents").glob("*.md"))
     have_cmds = sorted(p.name for p in (proj / ".claude" / "commands").glob("*.md"))
     have_user = sorted(p.name for p in (home / ".claude" / "commands").glob("*.md"))
-    assert (len(want_agents), len(want_cmds), len(want_user)) == (15, 19, 2)
+    assert (len(want_agents), len(want_cmds), len(want_user)) == (12, 19, 2)
     assert (have_agents, have_cmds, have_user) == (want_agents, want_cmds, want_user), (
         f"agents missing {sorted(set(want_agents) - set(have_agents))}, extra "
         f"{sorted(set(have_agents) - set(want_agents))}; commands missing "

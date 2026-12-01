@@ -1000,7 +1000,10 @@ _GATES = [(sid, g[0]) for sid, spec in _SKILLS.items() for g in spec[3]]
 _PRELOAD_LIST_MAX = 24_000
 # agent-defs (L363): the two new roles' whole `skills:` lines in this repo, in D3's order
 # (template skills, local skills, `<role>-local`): the composition reaches each core.
-_ROLE_LISTS = {_BU: ["self-audit", "lane-verify", "ch-builder-local"],
+# row 1l (bug-456): ch-builder is the one build agent, so the tdd practice skills (D3: practice
+# skills first) are its too.
+_ROLE_LISTS = {_BU: ["dispatch-red-green", "mutation-loop", "self-audit", "lane-verify",
+                     "ch-builder-local"],
                _RU: ["lane-verify", "ch-runner-local"]}
 
 
@@ -1077,8 +1080,9 @@ def test_first_skills_are_units(sid):
             assert b.get("fallback") == fallback, (where_b, "fallback", b.get("fallback"), fallback)
         if layer in ("T", "P"):
             gfm, _ = u.frontmatter(files[0])
-            assert str((gfm.get("metadata") or {}).get("version")) == "1.0.0", (
-                f"{gate.id}: a packaged trigger carries metadata.version: 1.0.0 (L241)")
+            want_v = _UNIT_VERSION.get(gate.id, "1.0.0")
+            assert str((gfm.get("metadata") or {}).get("version")) == want_v, (
+                f"{gate.id}: a packaged trigger carries metadata.version: {want_v} (L241)")
 
 
 _TDD_SLOTS = {"stance": "stance.md",
