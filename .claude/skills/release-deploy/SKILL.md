@@ -63,8 +63,9 @@ shipped: it names this workstation's deploy tree. {#lead}
 4. **The flow report** (a measure, not a guard; L384) in the same body: the (overhead + tests) :
    code ratio by L384's definition, and per task the agents, lane runs, review passes and wall
    time (launch ledger, lane logs).
-5. **The gate on merged `master`:** the full suite (the `rmxtest7` slot). Compare failures by
-   E line with the previous release's log.
+5. **The gate on merged `master`:** the full suite, once (the `rmxtest7` slot). Compare failures
+   by E line with the previous release's log. A fix after it is re-tested by targeted runs only
+   (the failed tests and the touched files' tests), never a second full suite (L404).
 6. **A second, short go / no-go** only on what the suite found that item 0's list did not
    (L401); otherwise item 0's go stands. No go, no deploy.
 

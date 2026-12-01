@@ -63,7 +63,8 @@ area) and run them together as a feature. Defining the tests first makes the rev
 - **No re-runs** of tests already run, unless a test is judged wrong, insufficient or broken, or a
   regression appears.
 - **Verification is the release's:** the full suite once on merged `master`, failures by E line
-  against the last release. No importer sweeps or repo-guard sets on task runs.
+  against the last release. No importer sweeps or repo-guard sets on task runs. After the full suite, a fix is re-tested by **targeted** runs only: the tests that failed and
+  the test files of the code it touched; never a second full suite (L404).
 - **The suite has a time budget:** 45 minutes on the full-suite slot. Past it, folding and
   deleting tests is a queue row, not optional work.
 

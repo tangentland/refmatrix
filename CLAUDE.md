@@ -121,7 +121,8 @@ that writes or reviews a test follows them.
    The release gate's full suite runs on the isolated `rmxtest7` slot from one direct subagent
    (L286; ORCHESTRATION `#full-suite`). Daemon
    tests use a SHORT `mkdtemp()` root (`sun_path` ~104 bytes). A task runs its own tests (RED's
-   and those it added), never the full suite; the full suite runs once, at the release (L385).
+   and those it added), never the full suite; the full suite runs once, at the release (L385), and a fix after it
+   re-runs only the tests that failed and its touched files' tests (L404).
 
 ## Development Guidelines {#development-guidelines}
 

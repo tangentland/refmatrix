@@ -66,7 +66,8 @@ names this repo's lanes.
    mark; `tests/test_repo_guards.py` fails one that does not.
 3. **No re-runs:** a test already run is run again only when it is judged wrong, insufficient
    or broken, or a regression appears. **Verification is the release's:** the full suite once on
-   merged `master`, failures by E line against the last release.
+   merged `master`, failures by E line against the last release; after it, a fix re-runs only
+   the tests that failed and its touched files' tests, never a second full suite (L404).
 4. **Bounded:** at most 3 runs in flight per clone; a mutant runs on the file of its killing
    test only; a wait has a deadline.
 5. **Read the tally from the log,** never from streamed output.
