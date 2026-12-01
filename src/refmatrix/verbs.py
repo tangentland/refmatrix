@@ -23,6 +23,7 @@ MUST build op payloads via the verb's `payload_*` helpers.
 from __future__ import annotations
 
 import inspect
+import json
 import typing
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -3689,6 +3690,97 @@ def refine(root: Path, action: typing.Literal["list", "show"], *,
     raise VerbArgsError(f"unknown refine action {action!r}")
 
 
+# ---- the verb-schema export and its hashes (task 24.1 R1) ------------------
+
+
+def _json_safe_default(value):
+    """A registered default as the export carries it: itself when JSON-serializable, else its
+    `repr` (R1). A `repr` that embeds an address would differ between runs; the tests list the
+    non-JSON defaults, so a new one is seen."""
+    try:
+        json.dumps(value)
+    except (TypeError, ValueError):
+        return repr(value)
+    return value
+
+
+def verb_schema() -> dict:
+    """The export every consumer of the verb surface reads (the daemon's identity record, the
+    mod's handshake, 24.4's artifact): `{"format": 1, "verbs": [{name, description, schema,
+    defaults, aliases}, ...]}` sorted by `name`, JSON-safe. A pure function of `VERBS`, no I/O,
+    so two calls and two interpreter runs give the same bytes. 24.2a's `@verb` fields join each
+    entry (and so the hash) when they land."""
+    entries = []
+    for name in sorted(VERBS):
+        v = VERBS[name]
+        entries.append({
+            "name": name,
+            "description": v.description,
+            "schema": json.loads(json.dumps(v.schema)),
+            "defaults": {k: _json_safe_default(d) for k, d in sorted(v.defaults.items())},
+            "aliases": dict(sorted(v.aliases.items())),
+        })
+    return {"format": 1, "verbs": entries}
+
+
+def _canonical_sha256(obj) -> str:
+    import hashlib
+    blob = json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return hashlib.sha256(blob.encode("utf-8")).hexdigest()
+
+
+def verb_schema_hashes() -> "tuple[str, dict[str, str]]":
+    """`(all_hash, {verb name: hash})`: sha256 over the canonical JSON of the full export and of
+    each verb's entry. The whole-set hash is the fast equality check; the per-verb hashes let a
+    client register only the tools whose schema matches (plan-24 D5)."""
+    export = verb_schema()
+    return (_canonical_sha256(export),
+            {e["name"]: _canonical_sha256(e) for e in export["verbs"]})
+
+
+@verb("rmx_store_identity",
+      "Read this store's recorded runtime identity (`<store>/.refmatrix/identity.json`, written "
+      "by every daemon start): the rmx binary and version it runs, the verb-schema hash and a "
+      "hash per verb, its sockets, started_at (and stopped_at after a graceful stop). Adds "
+      "`live: {up, busy, pid, heartbeat_age_s}` from the daemon's own state and `consistent` "
+      "(the recorded pid is the live pid; null when no daemon is up). With no record and no "
+      "daemon the store is absent (the one condition that licenses a fallback); with no record "
+      "and a daemon up or booting the record's write failed, and the error says so.")
+def store_identity(root: Path) -> dict:
+    """task 24.1 R5 (plan-24, d6): the read side of `daemon.write_identity`. Reads the file
+    (never the live store), asks `discovery.daemon_status(root, retries=0)` for the live half,
+    and says in `consistent` whether the two name the same process. `heartbeat_age_s` is null
+    with no live daemon or no heartbeat file."""
+    from refmatrix import daemon as daemon_mod
+    from refmatrix import discovery
+    path = daemon_mod.identity_path(root)
+    st = discovery.daemon_status(root, retries=0)
+    served = bool(st["up"] or st["busy"])
+    try:
+        rec = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        if served:
+            raise VerbError(
+                f"{path} is missing although a daemon is {'up' if st['up'] else 'starting'} "
+                f"(pid {st['pid']}): its identity write failed or has not run yet; see "
+                f"{Path(root) / daemon_mod.LOG_NAME}") from None
+        raise VerbAbsentError(
+            f"this store has never recorded an identity: no {path} and no daemon") from None
+    except (OSError, ValueError) as e:
+        raise VerbError(f"{path} cannot be read as the identity record: {e}") from None
+    if not isinstance(rec, dict):
+        raise VerbError(f"{path} is not an identity record (a JSON object)")
+    age = daemon_mod.heartbeat_age(root) if served else float("inf")
+    live = {
+        "up": bool(st["up"]),
+        "busy": bool(st["busy"]),
+        "pid": st["pid"] if served else None,
+        "heartbeat_age_s": None if age == float("inf") else round(age, 3),
+    }
+    return {**rec, "live": live,
+            "consistent": (rec.get("pid") == live["pid"]) if st["up"] else None}
+
+
 # ---- CLI twins (asserted by tests/test_verb_parity.py) --------------------
 # verb name -> click command path. None = MCP-only, with the reason in MCP_ONLY.
 CLI_MAP: dict[str, "tuple[str, ...] | None"] = {
@@ -3734,6 +3826,8 @@ CLI_MAP: dict[str, "tuple[str, ...] | None"] = {
     # bug-216 R14: the `denotes` derive (the op `denotes_link`).
     "rmx_derive_denotes": ("derive", "denotes"),
     "rules_check": ("rules", "check"),
+    # task 24.1 R5 (plan-24): the store's runtime identity.
+    "rmx_store_identity": ("daemon", "identity"),
 }
 # How each twin is WIRED to its verb (asserted by test_verb_parity.py by
 # recording the call while the click command runs — ch-bsd plan-3 r1 #bs-1
