@@ -489,3 +489,65 @@ def test_scan_prompt_capture_past_a_tier_one_stop_maps_the_other_symbols(
     cut = {_base(n) for b in blocks if b.get("state") == "dropped_tokens"
            for n in b.get("names") or []}
     assert "b325_plain_old" not in cut, sorted(cut)
+
+
+# ---- bug-475: an agent's report is not a prompt to scan ------------------------------------
+#
+# 2026-12-01: a subagent's report reaches the lead as a UserPromptSubmit whose prompt starts
+# `<agent-message from="...">`; the scan-prompt and memory-recall entries injected context for
+# the symbols in the agent's text (HF_HUB_OFFLINE, ADOPT_GRACE_S, ...) on every report. The
+# generated entries print nothing for such a prompt; the same text as the user's own prompt
+# still gets its context (the control). The skip lives where the prompt is read, so the mod's
+# `prompt.submit` (24.6), which calls the same verbs, inherits it.
+
+_AGENT_WRAP = '<agent-message from="a0b1c2d3e4f5">\n{}\n</agent-message>'
+
+
+@pytest.mark.parametrize("needle", ["scan-prompt", "memory recall"])
+def test_an_agent_message_prompt_gets_no_injected_context(supersede_store,
+                                                          _live_logs_untouched_here, needle):
+    root = supersede_store
+    cmd = h.generated_cmd(root, "UserPromptSubmit", needle)
+
+    def run(prompt: str) -> str:
+        r = h.run_hook_bytes(cmd, root=root, envelope={
+            "session_id": "sess-b475", "prompt": prompt,
+            "hook_event_name": "UserPromptSubmit", "cwd": "", "transcript_path": ""})
+        assert r.returncode == 0, r.stderr[-2000:]
+        return r.stdout.decode("utf-8")
+
+    assert run(_SUP["plain"]).strip(), f"control: {needle} delivered nothing for the prompt"
+    out = run(_AGENT_WRAP.format(_SUP["plain"]))
+    assert out.strip() == "", (
+        f"bug-475: {needle} injected context for an agent's report: {out[:400]!r}")
+
+
+# ---- bug-476: the curator line is said once per change per session -------------------------
+#
+# 2026-12-01: `curator-queue: 249 curator-relevant file change(s) ...` came back unchanged on
+# every prompt of a session (~500 B each). Claude Code sets `CLAUDE_CODE_SESSION_ID` in every
+# child of the session; with it set, `rmx curator status` prints its line once per session and
+# again only when the line changes. Without it, every call prints, as before.
+
+def test_the_curator_line_is_said_once_per_change_per_session(tmp_path):
+    import os
+    from pathlib import Path
+    from refmatrix import gmd_curator
+    root = Path(os.environ["REFMATRIX_ROOT"])
+    root.mkdir(parents=True, exist_ok=True)
+    proj = root.parent
+    gmd_curator.write_spool(root, [str(proj / "docs" / f"b476_change_{i}.md") for i in range(3)])
+
+    def status(session: "str | None") -> str:
+        r = h.run_rmx(["curator", "status"], root=root, CLAUDE_CODE_SESSION_ID=session)
+        assert r.returncode == 0, r.stderr[-1500:]
+        return r.stdout
+
+    assert "curator-queue: 3 " in status("sess-b476a"), "control: no curator line"
+    assert status("sess-b476a").strip() == "", "bug-476: an unchanged line said twice"
+    assert "curator-queue: 3 " in status("sess-b476b"), "another session never saw the line"
+    gmd_curator.write_spool(root, [str(proj / "docs" / "b476_change_3.md")])
+    assert "curator-queue: 4 " in status("sess-b476a"), "a changed line was not said"
+    assert status("sess-b476a").strip() == "", "bug-476: the changed line said twice"
+    assert "curator-queue: 4 " in status(None), "with no session every call prints (1)"
+    assert "curator-queue: 4 " in status(None), "with no session every call prints (2)"
