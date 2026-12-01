@@ -2290,7 +2290,7 @@ def test_precompact_starts_the_bridge_after_the_save_and_prints_the_exact_instru
 def _held_fx() -> "tuple[object, Fx]":
     """A `_PingOnlyDaemon` holding the writer (the registered held-writer simulation) with an
     Fx view of its tree: project = the daemon's base, the save-state fixture and a ring."""
-    from tests.test_plan2_remedy import _PingOnlyDaemon
+    from tests.test_hook_install_and_promote import _PingOnlyDaemon
     d = _PingOnlyDaemon(seeded=True)
     f = Fx.__new__(Fx)
     f.base, f.proj, f.root = d.base, d.root.parent, d.root
@@ -2727,7 +2727,7 @@ class _VersionDaemon:
         import socket as _socket
         import threading as _threading
         from refmatrix import daemon as daemon_mod
-        from tests.test_plan2_remedy import rmx_lookalike_process
+        from tests.test_hook_install_and_promote import rmx_lookalike_process
         self.root, self.version, self._stop = root, version, False
         self.proc = rmx_lookalike_process()
         self.pid = self.proc.pid
