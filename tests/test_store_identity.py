@@ -89,8 +89,10 @@ class IdentityDaemon:
 
     def __init__(self, root: Path, *, rmx_bin: "Path | None" = None):
         self.root = Path(root)
-        self.ctl = self.root.parent / "identity.ctl"
-        self.ctl.mkdir(exist_ok=True)
+        # one control dir per child: the fast-exit file of a first daemon must not fire a second's
+        n = len(list(self.root.parent.glob("identity-daemon-*.log")))
+        self.ctl = self.root.parent / f"identity-{n}.ctl"
+        self.ctl.mkdir()
         env = rmx_env(self.root, RMX_BIN=str(rmx_bin) if rmx_bin else None, **QUIET_ENV)
         # one stderr file per child: a second daemon on the same root must not truncate the first's
         self.stderr_path = self.root.parent / f"identity-daemon-{len(list(self.root.parent.glob('identity-daemon-*.log')))}.stderr.log"
