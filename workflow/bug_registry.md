@@ -1987,8 +1987,9 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 - **Opened:** 2026-12-01
 - **Release:** -
 - **Symptom:** `tests/test_import_layering_census.py::test_a_member_reads_the_core_late_and_holds_no_global` fails on master `287a7cca`: `state_cmds.py:427: binds from the package (refmatrix.cli.ingest_cmds import BridgeStartRefused, start_bridge_job)`
-- **Files:** `src/refmatrix/cli/state_cmds.py:427`
-- **Root cause:** green-1k (`402f67bc`, 2026-11-30, task 1k D1/D2) imported a sibling member's names, against ADR 0006's member rule; 0.90.2/0.90.3's runs did not stop it
+- **Seen again:** 2026-12-01 (green-242a's lane, base `02d43ff4`): `test_l2_the_engine_imports_of_verbs_do_not_rise` also names `handoff.py`, 2 verbs imports (lines 649, 3140) against `L2_RATCHET["handoff"] = 1`; the second came with green-1k (`402f67bc` / `2fdaa151`)
+- **Files:** `src/refmatrix/cli/state_cmds.py:427`; `src/refmatrix/handoff.py:3140`
+- **Root cause:** green-1k (`402f67bc`, 2026-11-30, task 1k D1/D2) imported a sibling member's names, against ADR 0006's member rule, and added an engine import of `verbs` in `handoff.py` past its L2 ratchet; 0.90.2/0.90.3's runs did not stop either
 - **Fix:** open: read the sibling through the core late, as the member rule says (a small fix)
 - **Status:** open
 - **Tags:** layering, adr-0006, census, 1k
