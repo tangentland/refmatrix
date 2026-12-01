@@ -42,6 +42,11 @@ from tests.task21_1_support import SRC, clean_env, rmx_env
 from tests.timing import HANG_GUARD_S, wait_for
 
 IDENTITY = "identity.json"
+# The record is written by the daemon right after its socket binds, so by the time ping answers it
+# exists: this is a bound on a write that already happened, not a wait on work in flight. Short on
+# purpose, so a daemon that never writes it fails the test at once instead of sitting out the hang
+# guard (RED at base: seven tests would otherwise wait 60 s each).
+RECORD_WAIT_S = 5.0
 VERB = "rmx_store_identity"
 
 # R2's field list, verbatim from the spec (`#r2`); `stopped_at` / `stopped_epoch` are R4's and
@@ -121,7 +126,7 @@ class IdentityDaemon:
     def read_identity(self) -> dict:
         """The recorded file, once it exists (waits for it: ping can answer a moment before the
         record is written)."""
-        wait_for(self.identity_path.exists,
+        wait_for(self.identity_path.exists, timeout=RECORD_WAIT_S,
                  what=f"{IDENTITY} to be written beside {dm.SOCKET_NAME}")
         return json.loads(self.identity_path.read_text(encoding="utf-8"))
 
@@ -337,7 +342,7 @@ def test_ac3_a_failed_identity_write_is_logged_once_and_the_daemon_keeps_serving
     def _lines() -> list:
         return [ln for ln in log.read_text(errors="replace").splitlines() if tmp.name in ln]
 
-    lines = wait_for(_lines, what=f"rmxd.log to name {tmp.name}")
+    lines = wait_for(_lines, timeout=RECORD_WAIT_S, what=f"rmxd.log to name {tmp.name}")
     assert len(lines) == 1, f"one line, not {len(lines)}: {lines}"
     assert re.search(r"errno\W*21|EISDIR", lines[0], re.I), (
         f"the line names the path but not the errno: {lines[0]!r}")
@@ -360,7 +365,7 @@ def test_ac4_a_graceful_stop_adds_stopped_at_and_keeps_the_rest(store, monkeypat
     assert r.exit_code == 0, r.output
     d.proc.poll()
     wait_for(lambda: json.loads(d.identity_path.read_text(encoding="utf-8")).get("stopped_at"),
-             what=f"{IDENTITY} to gain stopped_at after `rmx daemon stop`")
+             timeout=RECORD_WAIT_S, what=f"{IDENTITY} to gain stopped_at after `rmx daemon stop`")
     stopped = json.loads(d.identity_path.read_text(encoding="utf-8"))
     assert stopped["pid"] == running["pid"] == d.pid
     assert isinstance(stopped["stopped_epoch"], (int, float))
