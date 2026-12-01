@@ -137,6 +137,14 @@ limited; `<store>/agents/limits.off` is the lead's off switch). A failure of the
 call and is counted in `hook_failures.jsonl`. `scripts/utilization.py snapshot` shows the agents
 near or at a limit and `watch` exits on a new stop. L403; `src/refmatrix/agent_limits.py`.
 
+Every dispatch states its limits (bug-467, L416). The main session's `Agent` call whose prompt
+names a brief (the first `workflow/agents/<x>.md`, the launch row's rule) that has no column-0
+`limits:` line outside a code fence is denied, the reason naming the brief and the line to add
+(`limits: tool_calls=N commits=N lane_runs=N active_min=N`); a brief that cannot be read is denied
+too, and a prompt that names no brief passes (the class defaults apply). `limits.off` turns the
+hold off. The sidecar's PreToolUse line carries `agent_id` and `workflow/agents/` beside the
+units' literals, so the lead's brief-naming call reaches the step.
+
 rel: implements -> [[task-1m-agent-run-limits#decisions]]
 
 ### Hook writes enqueue and return {#hook-writes-queue}
