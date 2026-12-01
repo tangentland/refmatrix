@@ -4161,3 +4161,81 @@ rel: part-of -> [[bug_registry]]
 - **Tags:** rmx-master, subagents, read-only, grep
 - **Prior:** `none` / n/a / novel
 - **Seen:** 1 · family other · guard prose-only
+
+### bug-473 {#bug-473}
+
+- **Opened:** 2026-12-01
+- **Release:** unreleased
+- **Symptom:** the session start after a /clear (2026-12-01) said `rmx handoff agent: 94 agent-ledger failures since 2026-11-30T02:28:19-08:00` and `rmx handoff: 70 compaction hook failures since …`: every row was from 11-30, before 0.90.x added `handoff agent` and `handoff nudge`, and nothing on the line said they had stopped
+- **Files:** `src/refmatrix/instructions.py` (`failure_report`)
+- **Root cause:** each line names its first row's time (`since <ts>`) and its newest row's cause, never the newest row's time
+- **Fix:** `failure_report`: every line ends `, newest <ts>`, the newest row it counts (branch `fix-hooknoise`, merged 2026-12-01)
+- **Status:** fixed (`03ad49cf`)
+- **Tags:** hooks, session-start, failure-report
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family other · guard `tests/test_hook_wiring.py::test_a_failure_line_names_its_newest_row`
+
+### bug-474 {#bug-474}
+
+- **Opened:** 2026-12-01
+- **Release:** unreleased
+- **Symptom:** 15 capture rows `Error: focus hook tool: STM not written: FileNotFoundError: … <session>.focus.json.tmp` in the dev store, the last 2026-12-01T02:16
+- **Files:** `src/refmatrix/stm.py` (`_save_graph`, the input hook's pre-snapshot, every fixed `.json.tmp`)
+- **Root cause:** the focus graph and the pre-snapshot are written through one fixed temp name per file, so parallel captures of one session take each other's temp file (S2, 2026-11-26, fixed only the inflight write)
+- **Fix:** `stm._tmp_for`: every STM temp write (11 sites) takes a per-process `.<name>.<pid>.tmp` (branch `fix-hooknoise`, merged 2026-12-01)
+- **Status:** fixed (`03ad49cf`)
+- **Tags:** stm, capture, race, temp-file
+- **Prior:** `finished-bugs#bug-332` / read / salience-miss
+- **Seen:** 1 · family memory-session · guard `tests/test_hook_wiring.py::test_no_capture_write_goes_through_a_fixed_temp_name`
+
+### bug-475 {#bug-475}
+
+- **Opened:** 2026-12-01
+- **Release:** unreleased
+- **Symptom:** a subagent's report reaches the lead as a UserPromptSubmit whose prompt starts `<agent-message from="…">`; the scan-prompt and memory-recall entries searched it and injected context for the symbols in the agent's text (HF_HUB_OFFLINE, ADOPT_GRACE_S, …) on every report (2026-12-01)
+- **Files:** `refmatrix.cli` (`scan-prompt`, `memory recall --stdin-json`, `curator status`), where the prompt is read
+- **Root cause:** the UserPromptSubmit entries treat every prompt as the user's
+- **Fix:** `stm.is_agent_message`, read in `cli._resolve_query_env`: an agent report resolves to no prompt; memory recall writes no query row and no capture (`log_query.suppress`); 03ad49cf + 94ab77ad (branch `fix-hooknoise`, merged 2026-12-01)
+- **Status:** fixed (`94ab77ad`)
+- **Tags:** hooks, scan-prompt, recall, injection, tokens
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family retrieval-ranking · guard `tests/test_scan_prompt_dedup.py::test_an_agent_message_prompt_gets_no_injected_context`
+
+### bug-476 {#bug-476}
+
+- **Opened:** 2026-12-01
+- **Release:** unreleased
+- **Symptom:** `curator-queue: 249 curator-relevant file change(s) since last drain …` came back unchanged on every prompt of a session (2026-12-01, ~500 B each)
+- **Files:** `src/refmatrix/cli/hub_cmds.py` (`curator_status`)
+- **Root cause:** the UserPromptSubmit entry prints the line on every prompt and nothing keeps what was said
+- **Fix:** `hub_cmds._curator_line_already_said`: with `CLAUDE_CODE_SESSION_ID` set, the line prints once per session and again when it changes (`<store>/curator_said/<session>.sha`) (branch `fix-hooknoise`, merged 2026-12-01)
+- **Status:** fixed (`03ad49cf`)
+- **Tags:** hooks, curator, injection, tokens
+- **Prior:** `feedback_injection_presentation_rules` / injected / salience-miss
+- **Seen:** 1 · family budget-latency · guard `tests/test_scan_prompt_dedup.py::test_the_curator_line_is_said_once_per_change_per_session`
+
+### bug-481 {#bug-481}
+
+- **Opened:** 2026-12-01
+- **Release:** unreleased
+- **Symptom:** `tests/test_compaction_handoff.py::test_a_refused_bridge_start_is_loud_counted_and_pointed_at[writer-held]` and `::test_versions_and_bridge_blocks_say_state_version_and_lag[behind]` fail with `E ModuleNotFoundError: No module named 'tests.test_plan2_remedy'` (fix-hooknoise lane r1, 2026-12-01; also at master)
+- **Files:** `tests/test_compaction_handoff.py` (`_held_fx`, the lookalike daemon class)
+- **Root cause:** the test fold (`472e8fb4`, 2026-11-30) moved `_PingOnlyDaemon` and `rmx_lookalike_process` into `tests/test_hook_install_and_promote.py` and deleted `test_plan2_remedy.py`; two function-local imports still named the old module, so only a run of those two tests could see it
+- **Fix:** the two imports name `tests.test_hook_install_and_promote` (the lead, 2026-12-01)
+- **Status:** fixed (`83b238fd`); lane `lead-bug481-482` at 83b238fd: 34 passed
+- **Tags:** tests, fold, imports
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family test-isolation · guard `tests/test_compaction_handoff.py` (the import fails loudly)
+
+### bug-482 {#bug-482}
+
+- **Opened:** 2026-12-01
+- **Release:** unreleased
+- **Symptom:** `tests/test_telemetry_outcomes.py` does not collect in a run that does not first put `eval/production/longmemeval` on `sys.path` (fix-hooknoise lane r2, 2026-12-01: a collection error on `import run as lme`)
+- **Files:** `tests/test_telemetry_outcomes.py`
+- **Root cause:** the test fold hoisted the folded file's `import run as lme` to the module top, above the `sys.path.insert` it depends on; a full suite passes only when another file inserted the path first
+- **Fix:** the import sits right after its path insert (the lead, 2026-12-01)
+- **Status:** fixed (`83b238fd`); lane `lead-bug481-482` at 83b238fd: 34 passed
+- **Tags:** tests, fold, imports, eval
+- **Prior:** `none` / n/a / novel
+- **Seen:** 1 · family test-isolation · guard `tests/test_telemetry_outcomes.py` (collection fails loudly)

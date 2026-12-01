@@ -545,6 +545,9 @@ class log_query:
         self.answered_by: str | None = None
         self.learn: bool | None = None
         self.t0: float = 0.0
+        # bug-475: a call that was never a query (a subagent's report arriving as a prompt)
+        # writes no row: a row for it would count a search nobody asked for.
+        self.suppress: bool = False
 
     def _log_dir(self) -> "Path | None":
         if self.store is not None:
@@ -562,7 +565,7 @@ class log_query:
         return self
 
     def __exit__(self, exc_type, exc_val, _exc_tb) -> None:
-        if _disabled():
+        if _disabled() or self.suppress:
             return
         log_dir = self._log_dir()
         if log_dir is None:

@@ -180,10 +180,10 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 | bug-468 | 2026-12-01 | - | [the process texts still say a bug fix's brief NAMES its tests and the agent writes them…](#bug-468) | open | - | 1 | docs-process | prose-only |
 | bug-469 | 2026-12-01 | - | [merging master into a task clone trips fixed-is-reachable on bug-registry rows the merge…](#bug-469) | open | - | 2 | generated-config | prose-only |
 | bug-471 | 2026-12-01 | - | [24.0's hook-cost harness (green-240's runs, 2026-12-01) wrote into the user's LIVE…](#bug-471) | open | `5ae44cea` | 2 | test-isolation | prose-only |
-| bug-473 | 2026-12-01 | - | [the session start after a /clear (2026-12-01) said rmx handoff agent: 94 agent-ledger…](#bug-473) | open | - | 1 | other | tests/test_hook_wiring.py::test_a_failu… |
-| bug-474 | 2026-12-01 | - | [15 capture rows Error: focus hook tool: STM not written: FileNotFoundError: ……](#bug-474) | open | - | 1 | memory-session | tests/test_hook_wiring.py::test_no_capt… |
-| bug-475 | 2026-12-01 | - | [a subagent's report reaches the lead as a UserPromptSubmit whose prompt starts…](#bug-475) | open | - | 1 | retrieval-ranking | tests/test_scan_prompt_dedup.py::test_a… |
-| bug-476 | 2026-12-01 | - | [curator-queue: 249 curator-relevant file change(s) since last drain … came back…](#bug-476) | open | - | 1 | budget-latency | tests/test_scan_prompt_dedup.py::test_t… |
+| bug-478 | 2026-12-01 | - | [tests/test_import_layering_census.py::test_l2_the_engine_imports_of_verbs_do_not_rise…](#bug-478) | open | - | 1 | generated-config | tests/test_import_layering_census.py::t… |
+| bug-479 | 2026-12-01 | - | [tests/test_import_layering_census.py::test_a_member_reads_the_core_late_and_holds_no_glob…](#bug-479) | open | - | 1 | generated-config | tests/test_import_layering_census.py::t… |
+| bug-480 | 2026-12-01 | - | [a brief's `limits: … lane_runs=0` passes the dispatch hold (it checks only that the line…](#bug-480) | open | - | 1 | docs-process | prose-only |
+| bug-483 | 2026-12-01 | - | [`<store>/curator_said/<session>.sha` (bug-476's state) gains a file per session; nothing removes…](#bug-483) | open | - | 1 | other | prose-only |
 
 ## Details {#details}
 
@@ -1968,57 +1968,57 @@ One line per open bug; the ID links to its section in [[#details]]. Fixed and cl
 - **Prior:** `project-profile#corpus` / brief / check-gap
 - **Seen:** 2 · family test-isolation · guard prose-only
 
-### bug-473 {#bug-473}
+### bug-478 {#bug-478}
 
 - **Opened:** 2026-12-01
 - **Release:** -
-- **Symptom:** the session start after a /clear (2026-12-01) said `rmx handoff agent: 94 agent-ledger failures since 2026-11-30T02:28:19-08:00` and `rmx handoff: 70 compaction hook failures since …`: every row was from 11-30, before 0.90.x added `handoff agent` and `handoff nudge`, and nothing on the line said they had stopped
-- **Files:** `src/refmatrix/instructions.py` (`failure_report`)
-- **Root cause:** each line names its first row's time (`since <ts>`) and its newest row's cause, never the newest row's time
-- **Fix:** open: each line ends `, newest <ts of the newest row>` (branch `fix-hooknoise`)
+- **Symptom:** `tests/test_import_layering_census.py::test_l2_the_engine_imports_of_verbs_do_not_rise` fails on master `287a7cca` (lane `lead-l2-census`, 2026-12-01): `AssertionError: assert ['daemon.py: ...s, ratchet 1'] == []`; found by arch-242 reading the code
+- **Files:** `src/refmatrix/daemon.py:3553` (`_verb_schema_hashes`)
+- **Root cause:** 24.1 GREEN (`3348fc44`) added `from refmatrix import verbs` in the engine, against ADR 0006 L2; `L2_RATCHET` does not list `daemon`; 24.1's lane run did not include the census file
+- **Fix:** open: 24.2's GREEN moves the hash behind the host slot ADR 0008 `#layering` proposes (Q173); no ratchet raise
 - **Status:** open
-- **Tags:** hooks, session-start, failure-report
+- **Tags:** layering, adr-0006, census, 24.1
+- **Prior:** `refmatrix/adr-0006-module-layout-and-layering` / read / check-gap
+- **Seen:** 1 · family generated-config · guard `tests/test_import_layering_census.py::test_l2_the_engine_imports_of_verbs_do_not_rise`
+
+### bug-479 {#bug-479}
+
+- **Opened:** 2026-12-01
+- **Release:** -
+- **Symptom:** `tests/test_import_layering_census.py::test_a_member_reads_the_core_late_and_holds_no_global` fails on master `287a7cca`: `state_cmds.py:427: binds from the package (refmatrix.cli.ingest_cmds import BridgeStartRefused, start_bridge_job)`
+- **Files:** `src/refmatrix/cli/state_cmds.py:427`
+- **Root cause:** green-1k (`402f67bc`, 2026-11-30, task 1k D1/D2) imported a sibling member's names, against ADR 0006's member rule; 0.90.2/0.90.3's runs did not stop it
+- **Fix:** open: read the sibling through the core late, as the member rule says (a small fix)
+- **Status:** open
+- **Tags:** layering, adr-0006, census, 1k
+- **Prior:** `refmatrix/adr-0006-module-layout-and-layering` / read / check-gap
+- **Seen:** 1 · family generated-config · guard `tests/test_import_layering_census.py::test_a_member_reads_the_core_late_and_holds_no_global`
+
+### bug-480 {#bug-480}
+
+- **Opened:** 2026-12-01
+- **Release:** -
+- **Symptom:** the session start after a /clear (2026-12-01) said `rmx rules: dispatcher failed 57 times since 2026-12-01T09:53:42-08:00 (last: Error: rules fire PreToolUse: /Volumes/littlebig/refmatrix-arch-242/workflow/agents/arch-242.md: line 49: `lane_runs=0` is not a positive integer)`: every tool call of arch-242 counted a failure, and its lane limit silently stayed the review default (6), not the 0 the lead meant
+- **Files:** `src/refmatrix/agent_limits.py` (`hold_reason`, `has_limits_line`), `src/refmatrix/templates/skills/brief/SKILL.md` (item 8)
+- **Root cause:** the lead's brief wrote `limits: … lane_runs=0` (a review agent with no lane runs); D4 allows positive integers only, and the brief skill's item 8 shows `lane_runs=N` without saying so. The dispatch hold (bug-467) checks only that a `limits:` line exists (`has_limits_line`), so a malformed line passes the hold and fails open on every later call
+- **Fix:** open (a change, L413): the hold also holds an `Agent` call whose brief's `limits:` lines have problems (`parse_brief_limits`), naming each; the brief skill's item 8 says each N is a positive integer and that an agent with no lane runs says so in its rules, not with `=0`
+- **Status:** open
+- **Tags:** agent-limits, brief, dispatch-hold, 1m
+- **Prior:** `task-1m-agent-run-limits#d4` / not-reached / retrieval-miss (session 99ebb612's transcript never opens the spec; the brief skill does not carry the rule)
+- **Seen:** 1 · family docs-process · guard prose-only
+
+### bug-483 {#bug-483}
+
+- **Opened:** 2026-12-01
+- **Release:** -
+- **Symptom:** bug-476's fix (`03ad49cf`) writes `<store>/curator_said/<session>.sha` once per session that sees a curator line, and nothing removes them (found in the lead's review of fix-hooknoise, 2026-12-01)
+- **Files:** `src/refmatrix/cli/hub_cmds.py` (`_curator_line_already_said`)
+- **Root cause:** per-session state with no reap; a few hundred bytes per session, unbounded over months
+- **Fix:** open: reap files older than the session retention when the line is written (as the STM rings are), counted on stderr
+- **Status:** open
+- **Tags:** curator, state, reap
 - **Prior:** `none` / n/a / novel
-- **Seen:** 1 · family other · guard `tests/test_hook_wiring.py::test_a_failure_line_names_its_newest_row`
-
-### bug-474 {#bug-474}
-
-- **Opened:** 2026-12-01
-- **Release:** -
-- **Symptom:** 15 capture rows `Error: focus hook tool: STM not written: FileNotFoundError: … <session>.focus.json.tmp` in the dev store, the last 2026-12-01T02:16
-- **Files:** `src/refmatrix/stm.py` (`_save_graph`, the input hook's pre-snapshot, every fixed `.json.tmp`)
-- **Root cause:** the focus graph and the pre-snapshot are written through one fixed temp name per file, so parallel captures of one session take each other's temp file (S2, 2026-11-26, fixed only the inflight write)
-- **Fix:** open: a per-process temp name for every STM temp write, as `mark_compaction` does (branch `fix-hooknoise`)
-- **Status:** open
-- **Tags:** stm, capture, race, temp-file
-- **Prior:** `finished-bugs#bug-332` / read / salience-miss
-- **Seen:** 1 · family memory-session · guard `tests/test_hook_wiring.py::test_no_capture_write_goes_through_a_fixed_temp_name`
-
-### bug-475 {#bug-475}
-
-- **Opened:** 2026-12-01
-- **Release:** -
-- **Symptom:** a subagent's report reaches the lead as a UserPromptSubmit whose prompt starts `<agent-message from="…">`; the scan-prompt and memory-recall entries searched it and injected context for the symbols in the agent's text (HF_HUB_OFFLINE, ADOPT_GRACE_S, …) on every report (2026-12-01)
-- **Files:** `refmatrix.cli` (`scan-prompt`, `memory recall --stdin-json`, `curator status`), where the prompt is read
-- **Root cause:** the UserPromptSubmit entries treat every prompt as the user's
-- **Fix:** open: one predicate where the prompt is read; scan, recall and the curator line print nothing for an agent's report; the mod's `prompt.submit` calls the same verbs and inherits it (branch `fix-hooknoise`)
-- **Status:** open
-- **Tags:** hooks, scan-prompt, recall, injection, tokens
-- **Prior:** `none` / n/a / novel
-- **Seen:** 1 · family retrieval-ranking · guard `tests/test_scan_prompt_dedup.py::test_an_agent_message_prompt_gets_no_injected_context`
-
-### bug-476 {#bug-476}
-
-- **Opened:** 2026-12-01
-- **Release:** -
-- **Symptom:** `curator-queue: 249 curator-relevant file change(s) since last drain …` came back unchanged on every prompt of a session (2026-12-01, ~500 B each)
-- **Files:** `src/refmatrix/cli/hub_cmds.py` (`curator_status`)
-- **Root cause:** the UserPromptSubmit entry prints the line on every prompt and nothing keeps what was said
-- **Fix:** open: with `CLAUDE_CODE_SESSION_ID` set (Claude Code sets it in every child of a session), print once per session and again only when the line changes; without it, as before (branch `fix-hooknoise`)
-- **Status:** open
-- **Tags:** hooks, curator, injection, tokens
-- **Prior:** `feedback_injection_presentation_rules` / injected / salience-miss
-- **Seen:** 1 · family budget-latency · guard `tests/test_scan_prompt_dedup.py::test_the_curator_line_is_said_once_per_change_per_session`
+- **Seen:** 1 · family other · guard prose-only
 
 ## Archived rows {#archived}
 
@@ -2346,7 +2346,13 @@ rel: catalogs -> [[finished-bugs]]
 | bug-467 | fixed (`71dc8cdb`) | `71dc8cdb` | unreleased |
 | bug-470 | fixed (`71dc8cdb`) | `71dc8cdb` | unreleased |
 | bug-472 | closed: fixed at master, verified in code, no single fix sha (L420 triage 2026-12-01: deployed rmx exits 1 on no match (checked 2026-12-01)) | - | - |
+| bug-473 | fixed (`03ad49cf`) | `03ad49cf` | unreleased |
+| bug-474 | fixed (`03ad49cf`) | `03ad49cf` | unreleased |
+| bug-475 | fixed (`94ab77ad`) | `94ab77ad` | unreleased |
+| bug-476 | fixed (`03ad49cf`) | `03ad49cf` | unreleased |
 | bug-477 | fixed (`6dea8d69`) | `6dea8d69` | unreleased |
+| bug-481 | fixed (`83b238fd`) | `83b238fd` | unreleased |
+| bug-482 | fixed (`83b238fd`) | `83b238fd` | unreleased |
 
 ## New rows {#new}
 

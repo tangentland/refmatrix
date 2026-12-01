@@ -1132,3 +1132,84 @@ def test_bare_corpus_grep_passes_while_learn_off_is_set(tmp_path):
     (home / ".refmatrix").mkdir(parents=True)
     (home / ".refmatrix" / "learn.off").write_text("decoy marker (test)\n")
     assert _grep_hook_exit(REPO, home, "grep -rn foo src") == 0
+
+
+# ---- bug-473: a failure line names its newest row's time -----------------------------------
+#
+# 2026-12-01: the session start after a /clear said "94 agent-ledger failures since
+# 2026-11-30T02:28:19-08:00" and "70 compaction hook failures since ..." -- every row was from
+# 11-30, before 0.90.x added `handoff agent` and `handoff nudge`, and nothing on the line said
+# they had stopped. Each line now ends with the newest row it counts: `..., newest <ts>`.
+
+@pytest.mark.parametrize("kind", list(_REPORTED_KINDS))
+def test_a_failure_line_names_its_newest_row(kind):
+    from refmatrix import instructions
+    root, proj = iu.sandbox()
+    iu.install_local(proj)
+    r = iu.apply(root)
+    assert r.returncode == 0, iu.out_of(r)[-1500:]
+    hooks = iu.dispatch_hooks(proj)
+    first, newest = 1764140000, 1764190000
+    ev = {"agents": "stop", "capture": "tool"}.get(kind)
+    rows = [_failure_row(kind, ev, first), _failure_row(kind, ev, first + 60),
+            _failure_row(kind, ev, newest)]
+    (root / instructions.HOOK_FAILURES_REL).write_text(
+        "".join(json.dumps(x) + "\n" for x in rows), encoding="utf-8")
+    out, _res = iu.session_report(root, hooks, proj, "newest473")
+    lines = [ln for ln in out.splitlines() if _REPORTED_KINDS[kind].search(ln)]
+    assert len(lines) == 1, f"{kind}: want one report line: {out!r}"
+    assert _said(out) == {kind: 3}, out
+    assert instructions.ledger_ts(first) in lines[0], lines[0]
+    assert lines[0].rstrip().endswith(f"newest {instructions.ledger_ts(newest)}"), (
+        f"bug-473: the {kind} line does not end with its newest row's time: {lines[0]!r}")
+
+
+# ---- bug-474: no capture write goes through a fixed temp name ------------------------------
+#
+# 2026-12-01: 15 capture rows `FileNotFoundError: ... <session>.focus.json.tmp` in the dev store.
+# S2's fix above gave the tool-pre inflight write a per-process temp name; the focus graph
+# (`_save_graph`) and the input hook's pre-snapshot still write through one fixed name
+# (`<file>.json.tmp`), so two parallel captures of one session take each other's temp file.
+# Deterministic form: a directory planted at the fixed temp name of every json file the session
+# has fails any write through that name; a per-process temp name never meets it. The lost update
+# under the read-modify-write stays bug-332 and is not asserted here.
+
+@pytest.mark.parametrize("event", iu.CAPTURE_EVENTS)
+def test_no_capture_write_goes_through_a_fixed_temp_name(event):
+    root, proj = iu.sandbox()
+    iu.install_local(proj)
+    r = iu.apply(root)
+    assert r.returncode == 0, iu.out_of(r)[-1500:]
+    caps = _capture_commands(iu.dispatch_hooks(proj))
+    (_ev, cmd), = caps[event]
+    env_in = _capture_envelope(proj, event)
+    # The graph is saved when an event admits refs: the tool and say cases name some (the live
+    # rows were `focus hook tool` captures of real work).
+    if event == "tool":
+        env_in = iu.bash_env(proj, S8, "grep -n alpha_beta_gamma src/refmatrix/parser_core.py",
+                             event="PostToolUse")
+    elif event == "say":
+        (proj / "say-transcript.jsonl").write_text(json.dumps({"type": "assistant", "message": {
+            "role": "assistant", "content": [{"type": "text", "text":
+                "I read alpha_beta_gamma in src/refmatrix/parser_core.py and fixed "
+                "parse_tokens_fast."}]}}) + "\n")
+    # A session's focus graph starts at its first prompt: the input capture runs first, as in a
+    # live session, then this event's own capture creates whatever else it writes.
+    (_ev, in_cmd), = caps["input"]
+    for c, e in ((in_cmd, _capture_envelope(proj, "input")), (cmd, env_in)):
+        r = iu.run_entry(c, root, e, timeout=60)
+        assert r.returncode == 0 and iu.failure_rows(root) == [], (
+            f"a setup capture failed before the {event} case: {iu.failure_rows(root)}")
+    stm = root / "stm"
+    planted = []
+    for p in sorted(stm.rglob("*.json")):
+        t = p.with_name(p.name + ".tmp")
+        t.mkdir()
+        planted.append(t.name)
+    assert planted, f"the {event} capture wrote no json file under {stm}"
+    r = iu.run_entry(cmd, root, env_in, timeout=60)
+    rows = iu.failure_rows(root)
+    assert r.returncode == 0, (r.returncode, r.stderr.decode()[-600:])
+    assert rows == [], (
+        f"bug-474: a {event} capture wrote through a fixed temp name {planted}: "
+        f"{[x.get('stderr') for x in rows][:2]}")

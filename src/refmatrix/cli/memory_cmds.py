@@ -836,6 +836,12 @@ def memory_recall(query, prompt_query, text, stdin_json, k, recent, since,
     rec.emit()
 
 
+def _stm_mod_agent(envelope: dict) -> bool:
+    """True when the hook envelope's prompt is a subagent's report (bug-475)."""
+    from refmatrix import stm as stm_mod
+    return stm_mod.HookEnvelope(envelope, None).is_agent_message
+
+
 def _memory_recall_impl(query, prompt_query, text, stdin_json, k, recent, since,
                         session_start, as_json, as_gmd, kinds, exclude_mtype,
                         include_session, degree, fuse, scope, subject, rerank, timeout,
@@ -886,6 +892,15 @@ def _memory_recall_impl(query, prompt_query, text, stdin_json, k, recent, since,
     q, _envelope = _cli._resolve_query_env(query, text, prompt_query, stdin_json=stdin_json,
                                       read_stdin=False)
     rec.set_query(q, _envelope)
+    if stdin_json and not q and _envelope is not None and _stm_mod_agent(_envelope):
+        # bug-475: a subagent's report is no prompt: nothing searched, no query.log row, no
+        # recall events, nothing printed (`--pack`, the hook's form, prints nothing either way).
+        rec.nothing_asked = True
+        if rec.tlog is not None:
+            rec.tlog.suppress = True
+        if as_json:
+            click.echo("[]")
+        return
     if stdin_json and not q:
         # UserPromptSubmit hook fired with an empty prompt (slash command,
         # /clear, /resume etc): non-fatal — emit a parseable empty artifact so
@@ -1543,6 +1558,8 @@ class _RecallCall:
         every exit that reaches here, an empty or degraded one included (a prompt the
         pipeline had nothing for is part of the denominator, R0.2)."""
         from refmatrix import telemetry as _tel
+        if self.tlog is not None and self.tlog.suppress:
+            return                      # bug-475: an agent's report is no prompt: no capture
         channel = _tel.recall_channel(session_start=self.session_start,
                                       stdin_json=self.stdin_json, recent=self.recent,
                                       invocation=self.invocation, trigger=self.trigger)
