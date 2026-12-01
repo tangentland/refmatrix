@@ -1427,7 +1427,12 @@ def memory_recall(root: Path, *, query: str | None = None, k: int = 10,
         return _memory_recall_rows(root, trace=trace, embedder_policy=policy,
                                    channel=channel, cue=internal.get("cue"), **params)
     import json as _json
-    from refmatrix import context as context_mod, telemetry as tel
+    from refmatrix import context as context_mod, stm as stm_mod, telemetry as tel
+    if trigger == "prompt" and query and stm_mod.is_agent_message(query):
+        # bug-475 (fix-hooknoise): a subagent's report is no prompt: nothing searched, no query
+        # row, no recall events, as the CLI's `--stdin-json` path answers it.
+        return {"memories": [], "mode": "dense", "widened": False, "since_seconds": None,
+                "warnings": []}
     inv = tel.invocation_source()
     trace = []
     with tel.log_query(None, kind="recall", body=(query or "")[:200],
@@ -3039,7 +3044,9 @@ def scan_prompt(root: Path, *, text: str, session: str | None, max_tokens: int =
         except ValueError as e:
             raise VerbArgsError(str(e)) from e
     prompt = text
-    if not prompt.strip():
+    # bug-475 (fix-hooknoise): a subagent's report is no prompt: nothing scanned, nothing written.
+    # The predicate is `stm.is_agent_message`, the one the CLI's envelope reader asks too.
+    if not prompt.strip() or stm_mod.is_agent_message(prompt):
         return {"text": "", "blocks": [], "warnings": []}
     composite_root = root if composite else None
     # Task 31.5 S0 (release A, 2026-11-15): the injection capture's switch and mode, read ONCE
