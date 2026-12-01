@@ -1444,11 +1444,10 @@ def _resolve_query_env(
                                      prose_ok=not stdin_json)
     if stdin_json and env.envelope is None:
         raise click.ClickException("--stdin-json: invalid JSON on stdin")
-    prompt = env.prompt.strip()
-    if stm_mod.is_agent_message(prompt):
+    if env.is_agent_message:
         # bug-475: a subagent's report is not the user's prompt: nothing to search or inject.
         return "", env.envelope
-    return prompt, env.envelope
+    return env.prompt.strip(), env.envelope
 
 
 # ---- hook installation ----------------------------------------------------
