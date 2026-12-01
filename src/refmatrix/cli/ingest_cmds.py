@@ -591,74 +591,91 @@ def sync(files, since, flush_queue, invalidate, project_root, semantic,
     # --enqueue-only is the hottest hook path (fires on every Edit/Write).
     # Don't open the DuckDB catalog just to append to a text queue file —
     # that triggers a write-lock acquisition that contends with concurrent
-    # rmx invocations from other hooks.
+    # rmx invocations from other hooks. Task 24.2a R6: it is the `rmx_sync` verb's `enqueue`
+    # action; with no store directory the verb is a no-op (a hook fires on edits outside any
+    # indexed project), so the command prints nothing there.
+    from refmatrix import verbs as _verbs
     if enqueue_only:
         if not files:
             raise click.ClickException("--enqueue-only requires --files")
         root = _cli._root()
         if not root.is_dir():
-            # No .refmatrix in this tree — nothing to enqueue against. Treat
-            # as a silent no-op so hook callers don't fail when they fire on
-            # edits outside any indexed project.
             return
-        syncmod.enqueue(root, [str(p) for p in files])
+        try:
+            _verbs.sync(root, action="enqueue", files=[str(p) for p in files])
+        except _verbs.VerbError as e:
+            raise click.ClickException(str(e)) from e
         _cli.console.print(f"[green]enqueued[/] {len(files)} paths")
         return
 
-    # Try the daemon for sync paths first — it holds the Store open across
-    # many calls so we skip DuckDB lock acquisition. Falls back to
-    # in-process when no daemon is running.
-    if (flush_queue
-            or (files and not since and not invalidate)
+    # `--flush-queue` is the `rmx_sync` verb's `flush` action (task 24.2a R6): ONE attempt on the
+    # daemon, `--async` handing the flush over and returning (`wait=False`). A daemon that is
+    # absent or busy (the verb raises, it never falls back in-process) takes the branches below
+    # as it always did: the store is daemon-managed, so the work is queued; otherwise the flush
+    # runs in this process.
+    root = _cli._root()
+    r = None
+    daemon_answered = False
+    if flush_queue:
+        proot = (project_root or _cli._cwd()).resolve()
+        op = "flush_queue_async" if async_flag else "flush_queue"
+        try:
+            r = _verbs.sync(root, action="flush", wait=not async_flag,
+                            project_root=str(proot), semantic=semantic)
+            daemon_answered = True
+        except (_verbs.VerbAbsentError, _verbs.VerbBusyError):
+            pass
+        except _verbs.VerbError as e:
+            raise click.ClickException(f"daemon {op} failed: {e}") from e
+    # Try the daemon for the other sync paths — it holds the Store open across many calls so we
+    # skip DuckDB lock acquisition. Falls back to in-process when no daemon is running.
+    elif ((files and not since and not invalidate)
             or (since and not invalidate)):
         from refmatrix import daemon as daemon_mod
-        root = _cli._root()
         if daemon_mod.ping(root):
             proot = (project_root or _cli._cwd()).resolve()
             args: dict = {"project_root": str(proot), "semantic": semantic}
-            if async_flag and flush_queue:
-                op = "flush_queue_async"
-            elif flush_queue:
-                op = "flush_queue"
-            elif since:
+            if since:
                 op = "sync_since"
                 args["git_ref"] = since
             else:
                 op = "sync_files"
                 args["files"] = [str(p) for p in files]
             # `--since` over a big diff can take real time; bump the client
-            # socket timeout to match. Async path stays sub-second.
-            timeout = 60.0 if op == "flush_queue_async" else 600.0
-            resp = daemon_mod.call(root, op, args, timeout=timeout)
+            # socket timeout to match.
+            resp = daemon_mod.call(root, op, args, timeout=600.0)
             if not resp.get("ok"):
                 raise click.ClickException(
                     f"daemon {op} failed: {resp.get('error')}"
                 )
             r = resp["result"]
-            if op == "flush_queue_async":
-                tag = "queued" if r.get("queued") else "coalesced"
-                _cli.console.print(f"[green]flush {tag}[/] [daemon]")
-                # The async flush runs on a daemon thread with no terminal. Its
-                # failure is recorded on the daemon and handed back on the NEXT
-                # invocation's ACK, which the Stop / SubagentStop / SessionStart
-                # hooks run: this flush is still queued (it retries the refused
-                # paths), and the recorded error goes to stderr with exit 1
-                # (task 26.2, ch-bsd r2 #b2-1, user requirement 2026-11-10: "if
-                # the sync stops in an error, it needs to fail loudly on the
-                # commandline or console, not just logs").
-                errs = r.get("sync_errors") or []
-                if errs:
-                    raise click.ClickException(" || ".join(
-                        _cli.render_sync_error(e) for e in errs))
-            else:
-                _cli.console.print(
-                    f"[green]synced[/] +{r['added']} ~{r['updated']} "
-                    f"-{r['purged']} (touched={r['touched']}) [daemon]"
-                )
-                _cli._say_memory_anchors_kept(r)
-                _cli._say_anchors_removed(r)
-                _cli._say_vector_delete_failures(r, "sync")
-            return
+            daemon_answered = True
+    if daemon_answered:
+        if flush_queue and async_flag:
+            tag = "queued" if r.get("queued") else "coalesced"
+            _cli.console.print(f"[green]flush {tag}[/] [daemon]")
+            # The async flush runs on a daemon thread with no terminal. Its
+            # failure is recorded on the daemon and handed back on the NEXT
+            # invocation's ACK, which the Stop / SubagentStop / SessionStart
+            # hooks run: this flush is still queued (it retries the refused
+            # paths), and the recorded error goes to stderr with exit 1
+            # (task 26.2, ch-bsd r2 #b2-1, user requirement 2026-11-10: "if
+            # the sync stops in an error, it needs to fail loudly on the
+            # commandline or console, not just logs").
+            errs = r.get("sync_errors") or []
+            if errs:
+                raise click.ClickException(" || ".join(
+                    _cli.render_sync_error(e) for e in errs))
+        else:
+            _cli.console.print(
+                f"[green]synced[/] +{r['added']} ~{r['updated']} "
+                f"-{r['purged']} (touched={r['touched']}) [daemon]"
+            )
+            _cli._say_memory_anchors_kept(r)
+            _cli._say_anchors_removed(r)
+            _cli._say_vector_delete_failures(r, "sync")
+        return
+    if flush_queue or (files and not since and not invalidate) or (since and not invalidate):
         # Daemon-managed store but the daemon isn't reachable (down or
         # restarting). Do NOT open the catalog directly — a direct write
         # grabs the exclusive lock and can block the daemon from starting

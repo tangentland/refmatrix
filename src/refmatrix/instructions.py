@@ -2503,6 +2503,7 @@ class FireResult:
     line each; the CLI says them and exits 1 so the generated wrapper counts them, D8)."""
     stdout: "str | None" = None
     failures: "list[str]" = field(default_factory=list)
+    units: "list[str]" = field(default_factory=list)   # ids of the units whose text was shown
 
 
 @dataclass
@@ -2864,6 +2865,40 @@ def _with_check_text(stdout: "str | None", event: str, text: str) -> str:
     return json.dumps(_payload(event, "post", body))
 
 
+def parse_envelope(raw: str) -> "tuple[dict | None, str | None]":
+    """`(envelope, None)`, or `(None, why)` when `raw` is not a JSON object: the ONE reading of
+    the dispatcher's stdin, shared by `fire` and `rmx rules fire` (task 24.2a R8)."""
+    try:
+        env = json.loads(raw)
+    except ValueError as e:
+        return None, f"the hook envelope is not JSON ({e})"
+    if not isinstance(env, dict):
+        return None, "the hook envelope is not a JSON object"
+    return env, None
+
+
+def decision_of(stdout: "str | None") -> dict:
+    """What `fire` printed, as data: `{"decision": "deny" | "ask" | None, "reason", "context"}`
+    (the inverse of `render_decision`)."""
+    if not stdout:
+        return {"decision": None, "reason": None, "context": None}
+    out = json.loads(stdout)["hookSpecificOutput"]
+    return {"decision": out.get("permissionDecision"),
+            "reason": out.get("permissionDecisionReason"),
+            "context": out.get("additionalContext")}
+
+
+def render_decision(event: str, decision: "str | None", reason: "str | None",
+                    context: "str | None") -> "str | None":
+    """The one JSON object the dispatcher prints for a decision (`decision_of`'s inverse), or
+    None for "nothing": a deny or an ask carries its reason, anything else its context."""
+    if decision in ("deny", "ask"):
+        return json.dumps(_payload(event, decision, reason or ""))
+    if context:
+        return json.dumps(_payload(event, "context", context))
+    return None
+
+
 def fire(root: Path, event: str, raw: str, *, started: float) -> FireResult:
     """One tool call through the compiled table (task-I1.b3 D3-D7): what the generated
     `rmx rules fire --event <event>` prints and the failures it must count. `root` is the
@@ -2882,13 +2917,9 @@ def fire(root: Path, event: str, raw: str, *, started: float) -> FireResult:
     final outcome was a deny or a gate (a gated call and its retry count once)."""
     res = FireResult()
     root = Path(root)
-    try:
-        env = json.loads(raw)
-    except ValueError as e:
-        res.failures.append(f"the hook envelope is not JSON ({e})")
-        return res
-    if not isinstance(env, dict):
-        res.failures.append("the hook envelope is not a JSON object")
+    env, why = parse_envelope(raw)
+    if env is None:
+        res.failures.append(why)
         return res
     step = None
     if event == "PreToolUse":
@@ -2987,6 +3018,7 @@ def fire(root: Path, event: str, raw: str, *, started: float) -> FireResult:
         cap = budget(CHANNEL_OF[event])
         out, whole, pointed, hidden = pack(chosen, event, outcome, table, cap)
         res.stdout = out
+        res.units = [it.entry["id"] for it in whole + pointed]
         for it in whole:
             rows.append(_row(env, event, it.entry, _ROW_OUTCOME[outcome],
                              nbytes=len(it.entry["text"].encode("utf-8"))))

@@ -778,6 +778,13 @@ def _render_memory_gmd_spans(rows, *, query: str | None = None,
 @click.option("--verbose", "verbose", is_flag=True, default=False,
               help="Also say on stderr which leg served the recall (replica snapshot or "
                    "daemon RPC, and which embedder). Never changes the rows.")
+@click.option("--trigger", "trigger", type=click.Choice(["prompt", "session_start"]),
+              default=None, hidden=True,
+              help="The channel this call serves, named instead of inferred from the flags "
+                   "(task 24.2a R9). `--stdin-json` and `--session-start` imply theirs.")
+@click.option("--session", "session", default=None,
+              help="The session this call serves, used as given for its row and events "
+                   "(default: resolved from the hook envelope, $RMX_SESSION or the pid pointer).")
 @click.option("--timeout", "timeout", type=float, default=30.0, show_default=True,
               help="Budget in seconds for the WHOLE recall (partition probe, "
                    "recall, per-hit fetch, global store, rerank, context) — the "
@@ -789,7 +796,8 @@ def _render_memory_gmd_spans(rows, *, query: str | None = None,
 def memory_recall(query, prompt_query, text, stdin_json, k, recent, since,
                   session_start, as_json, as_gmd, kinds, exclude_mtype,
                   include_subjects, pack, max_bytes,
-                  include_session, degree, fuse, scope, subject, rerank, verbose, timeout):
+                  include_session, degree, fuse, scope, subject, rerank, verbose, session,
+                  trigger, timeout):
     """Memory retrieval. Three modes:
 
     Dense (default): pure dense ANN (cosine over bge-small vectors) on the
@@ -813,7 +821,7 @@ def memory_recall(query, prompt_query, text, stdin_json, k, recent, since,
     # so a skipped prompt is never read as "recall ran and delivered 0" — and ONE emission
     # of the call's recall events, after its payload is written.
     rec = _RecallCall(stdin_json=bool(stdin_json), session_start=bool(session_start),
-                      recent=bool(recent or session_start))
+                      recent=bool(recent or session_start), session=session, trigger=trigger)
     with log_query(None, kind="recall", body="", source="memory-recall", root=_cli._root,
                    budget_s=float(timeout)) as tlog:
         rec.tlog = tlog
@@ -855,7 +863,7 @@ def _memory_recall_impl(query, prompt_query, text, stdin_json, k, recent, since,
     from refmatrix import telemetry as _tel_mod
     rec_channel = _tel_mod.recall_channel(session_start=bool(session_start),
                                           stdin_json=bool(stdin_json), recent=bool(recent),
-                                          invocation=rec.invocation)
+                                          invocation=rec.invocation, trigger=rec.trigger)
     pack_bytes = None
     if pack:
         from refmatrix import hook_budget as _hb
@@ -1021,7 +1029,8 @@ def _memory_recall_impl(query, prompt_query, text, stdin_json, k, recent, since,
         root = _cli._root()
         if daemon_mod.ping(root):
             ws: list[str] = []
-            rows = _verbs.attach_context(root, rows, degree, _cli._resolve_partition(), ws)
+            rows = _verbs.attach_context(root, rows, degree, _cli._resolve_partition(), ws,
+                                         timeout=120.0)
             for w in ws:
                 _warn(w)
             return rows
@@ -1409,9 +1418,15 @@ class _RecallCall:
     envelope, the retrieved hits/rows, the delivered rows, the payload it wrote, and a
     degrade; the wrapper writes the row and calls `emit` once after the payload is out."""
 
-    def __init__(self, *, stdin_json: bool, session_start: bool, recent: bool):
+    def __init__(self, *, stdin_json: bool, session_start: bool, recent: bool,
+                 session: "str | None" = None, trigger: "str | None" = None):
         from refmatrix import telemetry as _tel
         self.stdin_json, self.session_start, self.recent = stdin_json, session_start, recent
+        # Task 24.2a R2/R9: the session the caller NAMED (`--session`, used verbatim), and the
+        # trigger this call serves, which `recall_channel` reads before any inference.
+        self.explicit_session = session
+        self.trigger = trigger or ("session_start" if session_start else
+                                   "prompt" if stdin_json else None)
         self.invocation = _tel.invocation_source()
         self.tlog = None
         self.query = ""
@@ -1446,7 +1461,8 @@ class _RecallCall:
         call, not two): the hold-out needs it before the payload is written."""
         from refmatrix import telemetry as _tel
         if not self._session_resolved:
-            self.session = _tel.resolve_event_session(_cli._root(), self.envelope)
+            self.session = _tel.resolve_event_session(_cli._root(), self.envelope,
+                                                      session=self.explicit_session)
             self._session_resolved = True
         return self.session
 
@@ -1455,7 +1471,7 @@ class _RecallCall:
         from refmatrix import telemetry as _tel, use_observations as _uo
         channel = _tel.recall_channel(session_start=self.session_start,
                                       stdin_json=self.stdin_json, recent=self.recent,
-                                      invocation=self.invocation)
+                                      invocation=self.invocation, trigger=self.trigger)
         if self.json_mode:
             return None
         if self.uo_plan is None:
@@ -1529,7 +1545,7 @@ class _RecallCall:
         from refmatrix import telemetry as _tel
         channel = _tel.recall_channel(session_start=self.session_start,
                                       stdin_json=self.stdin_json, recent=self.recent,
-                                      invocation=self.invocation)
+                                      invocation=self.invocation, trigger=self.trigger)
         stm_error = None
         if not (self.skipped or self.nothing_asked or not (self.retrieved or self.delivered)):
             stm_error = self._emit_events(channel)

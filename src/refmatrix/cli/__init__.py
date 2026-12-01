@@ -946,25 +946,11 @@ def _subject_link(leaf_id: int, subject_id: int, *, timeout: float = 60.0,
 
 
 import re as _re_mod
-# A git MILESTONE (bug-318) is a ref-moving git verb that the command RAN as a command (not a
-# `git ...` inside a quoted string, an echo, a grep pattern, a `rmx focus note`) and that moved
-# HEAD or a ref (`_git_ref_sig` differs from before the call). Read-only and non-moving verbs
-# are not milestones.
-_GIT_MILESTONE_VERBS = ("commit", "push", "merge", "rebase", "checkout", "switch", "tag",
-                        "reset", "revert", "cherry-pick", "pull")
-# The tokenizer and the directory walk live in `shell_calls` (task-I1.b3, 2026-11-26; lead
-# ruling on RED's trap 21): the instruction dispatcher judges `where` on the same walk, so it is
-# one helper, and only the milestone filter below is this side's.
-from refmatrix import shell_calls as _shell_calls  # noqa: E402
-
-
-def _git_milestone_calls(cmd: str, cwd: str = "") -> "list[tuple[str, str]]":
-    """(verb, repo dir) for EVERY ref-moving git verb `cmd` runs as a command, in order. The
-    repo is where that call runs: `cwd`, moved by the `cd`/`pushd` before it in the same chain
-    or subshell (a `( ... )` restores it), then by each `-C <path>` of the call (`~` expanded,
-    relative to the directory so far): `shell_calls.calls`, filtered to the milestone verbs."""
-    return [(c.git_verb, c.repo) for c in _shell_calls.calls(cmd, cwd)
-            if c.git_verb in _GIT_MILESTONE_VERBS]
+# A git MILESTONE (bug-318): the definition and the walk live in `refmatrix.stm_capture` with the
+# body of `rmx focus hook` (task 24.2a R3): one copy for this command and the capture verb.
+from refmatrix.stm_capture import (  # noqa: E402
+    GIT_MILESTONE_VERBS as _GIT_MILESTONE_VERBS, git_milestone_calls as _git_milestone_calls,
+)
 
 
 def _git_milestone_subcmd(cmd: str) -> str | None:

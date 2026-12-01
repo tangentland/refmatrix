@@ -115,7 +115,9 @@ def _target_root(args: dict) -> Path:
 # handler is `_verb_tool(name)`, which resolves the store root from the
 # transport args and runs the verb. A tool that called daemon/handoff/hub
 # directly cannot exist here any more; tests/test_verb_parity.py asserts
-# `set(TOOLS) == set(VERBS)` and that every handler dispatches to its verb.
+# `set(TOOLS) == the model-surface verbs` (task 24.2a d6, R11: an engine verb such as
+# `rmx_focus_observe` is the mod's own hook path, never a tool the model can call) and that every
+# handler dispatches to its verb.
 
 
 def _verb_tool(name: str):
@@ -185,7 +187,7 @@ def _build_tools() -> dict:
     from refmatrix.verbs import VERBS
     return {name: {"description": v.description, "schema": v.schema,
                    "fn": _SPECIAL.get(name) or _verb_tool(name)}
-            for name, v in VERBS.items()}
+            for name, v in VERBS.items() if v.surface == "model"}
 
 
 TOOLS: dict[str, dict] = _build_tools()
